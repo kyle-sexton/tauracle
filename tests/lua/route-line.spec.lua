@@ -10,6 +10,7 @@
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua
+-- loads: addon/Tauracle/Display/Arrow.lua
 -- loads: tests/fixtures/route/Route.lua
 -- loads: addon/Tauracle/Sources/RestedXP/Adapter.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
@@ -56,6 +57,7 @@ api.QuestObjectiveDone = function() return false end
 api.MapPosFromWorld = function() return nil end
 api.MapName = function() return "Mulgore" end
 api.PlayerMapPosition = function() return nil end
+api.WorldVector = function() return 0, 10 end
 ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
 
 TauracleCharacter = { mode = "fast" }
@@ -79,11 +81,13 @@ describe("Route line text", function()
 end)
 
 describe("Route line", function()
-  it("draws one named line for the current step, without warnings outside safe mode", function()
+  it("draws one named line and the arrow for the current step", function()
     ns.Facade.Route.lastId = nil
     ns.Facade.Route:Refresh()
-    expect(#frames).to_equal(1)
+    expect(#frames).to_equal(2)
     expect(frames[1].name).to_equal("TauracleRouteLine")
+    expect(frames[2].name).to_equal("TauracleArrow")
+    expect(ns.Arrow.target.uiMapId ~= nil).to_equal(true)
     expect(ns.RouteLine.frame.text.text).to_equal("Route: Talk to Grull Hawkwind - Accept 747 (Mulgore 44.9, 77.1)")
     expect(ns.RouteLine.frame.shown).to_equal(true)
   end)
@@ -122,5 +126,13 @@ describe("Route line", function()
     expect(ns.RouteLine.frame.shown).to_equal(false)
     ns.Features:Set("routeLine", true)
     expect(ns.RouteLine.frame.shown).to_equal(true)
+  end)
+
+  it("hides the arrow alone when its switch is off", function()
+    ns.Features:Set("routeArrow", false)
+    expect(ns.Arrow.frame.shown).to_equal(false)
+    expect(ns.RouteLine.frame.shown).to_equal(true)
+    ns.Features:Set("routeArrow", true)
+    expect(ns.Arrow.frame.shown).to_equal(true)
   end)
 end)

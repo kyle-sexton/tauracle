@@ -45,6 +45,12 @@ export function vendorLibs(addonsDir, outRoot) {
     mkdirSync(join(dest, '..'), { recursive: true });
     writeFileSync(dest, text.replace(/"HereBeDragons-(2\.0|Pins-2\.0)"/g, '"HereBeDragonsTauracle-$1"'));
   }
+  // The route arrow's art (Display/Arrow.lua).
+  const arrow = join(addonsDir, 'RXPGuides', 'Textures', 'rxp_navigation_arrow-1.blp');
+  if (existsSync(arrow)) {
+    mkdirSync(join(outRoot, 'Tauracle', 'Vendor', 'Textures'), { recursive: true });
+    cpSync(arrow, join(outRoot, 'Tauracle', 'Vendor', 'Textures', 'arrow.blp'));
+  }
   return { source: 'RXPGuides-Libs', version: 'copied' };
 }
 

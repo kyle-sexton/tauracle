@@ -129,6 +129,21 @@ function ClientApi.MapPosFromWorld(instance, x, y, uiMapId)
   return plain(mx), plain(my)
 end
 
+--- The direction to a point (0..1 on uiMapId) turned by the player's facing, in radians for
+--- Texture:SetRotation, and the distance in yards, as RestedXP's arrow (RXPGuides map.lua:123-139). nil without
+--- a facing (instances) or when the point is on another world.
+function ClientApi.WorldVector(uiMapId, x, y)
+  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  if not hbd then return nil end
+  local wx, wy, instance = hbd:GetWorldCoordinatesFromZone(x, y, uiMapId)
+  local px, py, playerInstance = hbd:GetPlayerWorldPosition()
+  if not (wx and px) or instance ~= playerInstance then return nil end
+  local angle, yards = hbd:GetWorldVector(instance, px, py, wx, wy)
+  local facing = plain(GetPlayerFacing())
+  if not (angle and yards and facing) then return nil end
+  return angle - facing, yards
+end
+
 --- Runs fn once after `seconds`.
 function ClientApi.After(seconds, fn) C_Timer.After(seconds, fn) end
 

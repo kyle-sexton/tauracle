@@ -10,6 +10,7 @@
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua
+-- loads: addon/Tauracle/Display/Arrow.lua
 -- loads: tests/fixtures/route/Route.lua
 -- loads: tests/fixtures/route/Aggregate.lua
 -- loads: addon/Tauracle/Sources/RestedXP/Adapter.lua
@@ -49,6 +50,7 @@ api.MapContinent = function(uiMapId) return continents[uiMapId] end
 api.Print = function() end
 ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
 ns.RouteLine.Show = function() end
+ns.Arrow.SetTarget = function() end
 
 TauracleCharacter = { mode = "fast" }
 TauracleJournal = nil

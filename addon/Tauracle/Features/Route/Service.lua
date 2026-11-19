@@ -131,6 +131,7 @@ function Route:Refresh()
     highlight = ns.RoutePort.Highlight(step, ctx, state)
   end
   ns.RouteLine:Show(view)
+  ns.Arrow:SetTarget(current and ns.Features:IsOn("routeArrow") and self:Point(current.value) or nil)
   self.highlight = highlight
   if not self.highlightQueued then
     self.highlightQueued = true
@@ -166,10 +167,12 @@ ns.Events:On("PLAYER_LEVEL_UP", function(level)
 end)
 
 -- A switch or a new wizard choice (mode, safe) redraws the line even when the step stays the same.
-ns.Features:OnChange("routeLine", function()
+local function redraw()
   Route.lastId = false
   Route:Refresh()
-end)
+end
+ns.Features:OnChange("routeLine", redraw)
+ns.Features:OnChange("routeArrow", redraw)
 
 ns.Facade:Register("Route", Route)
 ns.Boot:Step("Features\\Route\\Service.lua")

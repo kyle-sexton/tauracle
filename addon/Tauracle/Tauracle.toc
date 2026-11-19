@@ -36,6 +36,7 @@ Kernel\SourceRegistry.lua
 Display\Dialog.lua
 Display\MapPins.lua
 Display\RouteLine.lua
+Display\Arrow.lua
 Display\OptionsPanel.lua
 Display\ComboHint.lua
 
