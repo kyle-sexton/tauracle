@@ -35,15 +35,17 @@ function vendorQuestieDB(addonsDir, outRoot) {
   return { source: 'QuestieDB', version: contract ? `contract-${contract[1]}` : 'unknown' };
 }
 
-function vendorLibs(addonsDir, outRoot) {
+// Upstream LibStub libraries from RXPGuides (Questie's HereBeDragons is a QuestieLoader module that needs
+// Questie loaded). HereBeDragons is renamed so it never shares an instance with another addon's copy.
+export function vendorLibs(addonsDir, outRoot) {
   for (const file of LIBS) {
+    const text = readFileSync(join(addonsDir, 'RXPGuides', 'libs', file), 'utf8');
+    if (file.startsWith('HereBeDragons/') && !/LibStub:NewLibrary\(/.test(text)) throw new Error(`${file} is not a LibStub library; update tools/vendor.mjs`);
     const dest = join(outRoot, 'Tauracle', 'Vendor', 'Libs', file);
     mkdirSync(join(dest, '..'), { recursive: true });
-    // Questie ships HereBeDragons under its own LibStub names; rename ours so the two never share an instance.
-    const text = readFileSync(join(addonsDir, 'Questie', 'Libs', file), 'utf8').replaceAll('HereBeDragonsQuestie', 'HereBeDragonsTauracle');
-    writeFileSync(dest, text);
+    writeFileSync(dest, text.replace(/"HereBeDragons-(2\.0|Pins-2\.0)"/g, '"HereBeDragonsTauracle-$1"'));
   }
-  return { source: 'Questie-Libs', version: 'copied' };
+  return { source: 'RXPGuides-Libs', version: 'copied' };
 }
 
 // Questie's zone tables are Lua source held in strings ([[return { ... }]]); the override table wins.

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { vendorAll, vendorFiles } from '../tools/vendor.mjs';
+import { vendorAll, vendorFiles, vendorLibs } from '../tools/vendor.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
@@ -40,12 +40,23 @@ test('the QuestieDB copy publishes its own global and leaves LibQuestieDB and Qu
   assert.doesNotMatch(api, /^\s*_G\[entityType\.name/m);
 });
 
-test('the copied map-pin libraries are renamed so they never share Questie\'s instance', (t) => {
+test('the map-pin libraries are LibStub libraries renamed so they never share another addon\'s instance', (t) => {
   const { out } = run(t);
-  const pins = readFileSync(join(out, 'Tauracle', 'Vendor', 'Libs', 'HereBeDragons', 'HereBeDragons-Pins-2.0.lua'), 'utf8');
+  const dir = join(out, 'Tauracle', 'Vendor', 'Libs', 'HereBeDragons');
+  const core = readFileSync(join(dir, 'HereBeDragons-2.0.lua'), 'utf8');
+  const pins = readFileSync(join(dir, 'HereBeDragons-Pins-2.0.lua'), 'utf8');
+  assert.match(core, /"HereBeDragonsTauracle-2\.0"/);
   assert.match(pins, /"HereBeDragonsTauracle-Pins-2\.0"/);
   assert.match(pins, /LibStub\("HereBeDragonsTauracle-2\.0"\)/);
-  assert.doesNotMatch(pins, /HereBeDragonsQuestie/);
+  assert.doesNotMatch(core + pins, /"HereBeDragons-/);
+});
+
+test('a map library that is not a LibStub library (Questie\'s QuestieLoader module) is refused', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-libs-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(addonsDir, dir, { recursive: true });
+  writeFileSync(join(dir, 'RXPGuides', 'libs', 'HereBeDragons', 'HereBeDragons-2.0.lua'), 'local HereBeDragons = QuestieLoader:CreateModule("HBD")\n');
+  assert.throws(() => vendorLibs(dir, join(dir, 'out')), /HereBeDragons-2\.0\.lua is not a LibStub library/);
 });
 
 test('the map-pin libraries are copied into Tauracle/Vendor/Libs', (t) => {
@@ -97,5 +108,5 @@ test('GatherLite\'s node kinds and Forever node positions are vendored as data, 
 
 test('the report names each source and its version', async (t) => {
   const { report } = await runAsync(t);
-  assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'Questie-Libs:copied', 'QuestieDB-Zones:3-areas', 'Pawn-Scales:2-scales', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:3-objects']);
+  assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'RXPGuides-Libs:copied', 'QuestieDB-Zones:3-areas', 'Pawn-Scales:2-scales', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:3-objects']);
 });
