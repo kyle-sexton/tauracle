@@ -13,6 +13,11 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 
 - `npm test`: every test, including the Lua specs, the Lua 5.1 lint and the acting-call scan.
 - `node tools/link.mjs [--check]`: link each `addon/*` folder into the game's `Interface/AddOns`.
+- `node tools/vendor.mjs`: copy QuestieDB, the map libraries, the zone table and Pawn's scales from the install.
+- `node tools/plan.mjs`: write `addon/Tauracle/Generated/Plan.lua` from `data/research/*.json` for each configured character.
+- `node tools/journal.mjs --character <name> [--kind <kind>] [--last]`: read the Journal after `/reload`.
+- `node tools/ask.mjs --character <name>`: the latest gear and bag snapshot.
+- `node tools/snapshot.mjs --character <name>`: turn `/taur dump quests` output into test fixtures.
 
 Machine settings live in `tauracle.config.json` (git-ignored); start from `tauracle.config.example.json`.
 

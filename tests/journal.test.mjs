@@ -25,6 +25,18 @@ test('formatEntry prints the subject then flattened key=value pairs', async () =
   assert.equal(formatEntry(pins), 'quest-pins map:1438 count=12 sample.id=2 sample.level=30 uiMapId=1438');
 });
 
+test('describeSnapshot lists level, scale, equipped items by slot and bag items by name', async () => {
+  const { describeSnapshot } = await import('../tools/ask.mjs');
+  const lines = describeSnapshot({ subject: 'Turok', data: { level: 22, class: 'DRUID', scale: 'Feral (Damage)',
+    equipped: { 16: '|cff1eff00|Hitem:15268:0:0|h[Twin-bladed Axe]|h|r', 5: '|cffffffff|Hitem:85:0|h[Dirty Leather Vest]|h|r' },
+    bags: ['|cff1eff00|Hitem:6505:0|h[Crescent Staff]|h|r'] } });
+  assert.deepEqual(lines, [
+    'Turok level=22 class=DRUID scale=Feral (Damage)',
+    'Equipped:', '  Chest: Dirty Leather Vest (85)', '  Main hand: Twin-bladed Axe (15268)',
+    'Bags:', '  Crescent Staff (6505)',
+  ]);
+});
+
 test('writeSnapshots turns dump-quests entries into one fixture file per map', async (t) => {
   const out = mkdtempSync(join(tmpdir(), 'tauracle-snap-'));
   t.after(() => rmSync(out, { recursive: true, force: true }));

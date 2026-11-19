@@ -1,3 +1,12 @@
 {
-  "wowRoot": "C:/Program Files (x86)/World of Warcraft/_forever_"
+  "wowRoot": "C:/Program Files (x86)/World of Warcraft/_forever_",
+  "characters": [
+    {
+      "name": "YourCharacter",
+      "classId": 11,
+      "specId": 2,
+      "scaleName": "Feral (Damage)",
+      "research": "data/research/druid-feral.json"
+    }
+  ]
 }

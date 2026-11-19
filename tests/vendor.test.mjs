@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { vendorAll } from '../tools/vendor.mjs';
+import { vendorAll, vendorFiles } from '../tools/vendor.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
@@ -11,7 +11,13 @@ const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
 function run(t) {
   const out = mkdtempSync(join(tmpdir(), 'tauracle-vendor-'));
   t.after(() => rmSync(out, { recursive: true, force: true }));
-  return { out, report: vendorAll(addonsDir, out) };
+  return { out, report: vendorFiles(addonsDir, out) };
+}
+
+async function runAsync(t) {
+  const out = mkdtempSync(join(tmpdir(), 'tauracle-vendor-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  return { out, report: await vendorAll(addonsDir, out) };
 }
 
 test('QuestieDB is copied as Tauracle_QuestieDB with a manifest the game will load', (t) => {
@@ -56,7 +62,15 @@ test('the area-to-map table is generated with overrides applied', async (t) => {
   assert.deepEqual(ns.AreaToUiMap, { 0: 0, 1: 1426, 12: 1453, 141: 1438 });
 });
 
-test('the report names each source and its version', (t) => {
-  const { report } = run(t);
-  assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'Questie-Libs:copied', 'QuestieDB-Zones:3-areas']);
+test('Pawn\'s Forever scales are extracted as data, keyed by class and spec', async (t) => {
+  const { out } = await runAsync(t);
+  const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'Pawn', 'Scales.lua'), 'utf8');
+  const { ns } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)`, ['ns']);
+  assert.deepEqual(ns.PawnScales['11']['2'], { Strength: 1.3, Agility: 1, MeleeDps: 6, HitRating: 5 });
+  assert.deepEqual(ns.PawnScales['4']['0'], { IsShield: -1000000, Agility: 1 });
+});
+
+test('the report names each source and its version', async (t) => {
+  const { report } = await runAsync(t);
+  assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'Questie-Libs:copied', 'QuestieDB-Zones:3-areas', 'Pawn-Scales:2-scales']);
 });

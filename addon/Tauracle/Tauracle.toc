@@ -11,6 +11,8 @@ Vendor\Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-2.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-Pins-2.0.lua
 Vendor\Zones\AreaToUiMap.lua
+Vendor\Pawn\Scales.lua
+Generated\Plan.lua
 
 Core\Facade.lua
 Core\ClientApi.lua
@@ -25,8 +27,13 @@ Kernel\SourceRegistry.lua
 Display\MapPins.lua
 
 Sources\QuestieDB\Adapter.lua
+Sources\Pawn\Adapter.lua
 
 Features\Quests\Service.lua
 Features\Quests\Pins.lua
+Features\Gear\Service.lua
+Features\Gear\Tooltip.lua
+Features\Gear\Rewards.lua
+Features\Gear\Snapshot.lua
 
 Core\Bootstrap.lua
