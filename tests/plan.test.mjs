@@ -36,6 +36,15 @@ test('the rendered Lua keys plans by class and spec, with each class\'s leveling
   assert.deepEqual(ns.GeneratedPlan.defaults, { 11: 2 });
 });
 
+test('class and spec ids are numeric keys in Lua, the way the game looks them up', async () => {
+  const lua = renderPlanLua([buildPlan(character, research)]);
+  const { found } = await readGlobals(
+    `ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)\nlocal p = ns.GeneratedPlan\nfound = p.plans[11] ~= nil and p.plans[11][2] ~= nil and p.defaults[11] == 2`,
+    ['found'],
+  );
+  assert.equal(found, true);
+});
+
 test('two leveling defaults for one class fail instead of picking one silently', () => {
   const second = { ...character, specId: 3 };
   assert.throws(() => renderPlanLua([buildPlan(character, research), buildPlan(second, research)]), /two leveling specs for class 11/);

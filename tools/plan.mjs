@@ -51,7 +51,9 @@ const lua = (v, indent = '') => {
   if (Array.isArray(v)) return `{ ${v.map((x) => lua(x, indent)).join(', ')} }`;
   if (v && typeof v === 'object') {
     const inner = `${indent}  `;
-    const body = Object.entries(v).map(([k, x]) => `${inner}${/^[A-Za-z_]\w*$/.test(k) ? k : `[${JSON.stringify(k)}]`} = ${lua(x, inner)},`);
+    // Integer keys (class and spec ids) stay numbers in Lua; the game looks them up as numbers.
+    const key = (k) => (/^\d+$/.test(k) ? `[${k}]` : /^[A-Za-z_]\w*$/.test(k) ? k : `[${JSON.stringify(k)}]`);
+    const body = Object.entries(v).map(([k, x]) => `${inner}${key(k)} = ${lua(x, inner)},`);
     return `{\n${body.join('\n')}\n${indent}}`;
   }
   return typeof v === 'string' ? JSON.stringify(v) : String(v);
