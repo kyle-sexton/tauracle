@@ -244,13 +244,13 @@ describe("RestedXP adapter", function()
     expect(detail).to_equal("guides=5 version=fixture point=1412:0.450,0.770 guide=0.449,0.771 off=0.001")
   end)
 
-  it("fails the probe when Generated/Route.lua did not load", function()
+  it("fails the probe when the route data did not load", function()
     local route = ns.GeneratedRoute
     ns.GeneratedRoute = nil
     local ok, detail = ns.SourceAdapters.RestedXP.probe()
     ns.GeneratedRoute = route
     expect(ok).to_equal(false)
-    expect(detail).to_equal("Generated/Route.lua not loaded (run node tools/route.mjs)")
+    expect(detail).to_equal("route data not loaded (run node tools/route.mjs)")
   end)
 end)
 

@@ -45,6 +45,9 @@ function ClientApi.CreateFrame(...) return CreateFrame(...) end
 function ClientApi.Print(text) DEFAULT_CHAT_FRAME:AddMessage(text) end
 function ClientApi.Library(name) return LibStub and LibStub(name, true) end
 
+--- The screen's height in UIParent units, or nil without UIParent.
+function ClientApi.ScreenHeight() return UIParent and UIParent:GetHeight() or nil end
+
 -- The named globals a slice may read: frames to parent and anchor to, and the QuestieDB copy's table. Any
 -- other name returns nil, so ClientApi.Global cannot hand out a game function (tools/addon-scan.mjs).
 local GLOBALS = { UIParent = true, GameTooltip = true, WorldMapFrame = true, Minimap = true, TauracleQuestieDB = true }

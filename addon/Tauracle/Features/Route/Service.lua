@@ -171,12 +171,19 @@ function Route:Orphans(ctx, st)
   return out
 end
 
---- Recomputes the step; on a change it journals the step, redraws the line and moves the pin highlight.
+local stepListeners = {}
+
+--- Calls fn() each time the route's current step changes.
+function Route:OnStep(fn) stepListeners[#stepListeners + 1] = fn end
+
+--- Recomputes the step; on a change it journals the step, redraws the line, moves the pin highlight and tells the
+--- OnStep listeners.
 function Route:Refresh()
   local current = ns.Features:IsOn("routeLine") and self:Current() or nil
   local id = current and current.value.id or nil
   if id == self.lastId then return current end
   self.lastId = id
+  for _, fn in ipairs(stepListeners) do fn() end
   local view, highlight
   if current then
     local step, ctx = current.value, self:Context()
@@ -224,13 +231,18 @@ ns.Events:On("PLAYER_LEVEL_UP", function(level)
   schedule()
 end)
 
--- A switch or a new wizard choice (mode, safe) redraws the line even when the step stays the same.
+--- True until the faction's route data has loaded (Features/Route/Data.lua); the route has no step meanwhile.
+function Route:Loading() return ns.RouteData ~= nil and ns.RouteData:Loading() end
+
+-- A switch, a new wizard choice (mode, safe) or the route data arriving redraws the line even when the step stays
+-- the same.
 local function redraw()
   Route.lastId = false
   Route:Refresh()
 end
 ns.Features:OnChange("routeLine", redraw)
 ns.Features:OnChange("routeArrow", redraw)
+if ns.RouteData then ns.RouteData:OnLoaded(redraw) end
 
 ns.Facade:Register("Route", Route)
 ns.Boot:Step("Features\\Route\\Service.lua")

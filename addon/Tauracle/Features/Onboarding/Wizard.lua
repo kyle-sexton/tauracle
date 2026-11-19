@@ -39,15 +39,12 @@ local function build(model, rows)
   local d = ns.Dialog.New("TauracleWizard", "Tauracle setup", 480)
   local protect = function(fn) return ns.ClientApi.Protect("TauracleWizard", fn) end
   Wizard.stepLine = d:Text("")
-  Wizard.introLine = d:Text("", 3)
-  local top = d:Cursor()
+  Wizard.introLine = d:Text("")
   Wizard.mode = d:Dropdown("Goal", model.modes, protect(function(goal) Wizard:Edit(function(f) f:SetGoal(goal) end) end))
-  d:Cursor(top)
   Wizard.classLine = d:Text("")
   Wizard.tabsLine = d:Text("")
   Wizard.spec = d:Dropdown("Spec", model.specs, protect(function(spec) Wizard:Edit(function(f) f:SetSpec(spec) end) end))
   Wizard.keep = d:Check(protect(function(on) Wizard:Edit(function(f) f:SetKeep(on) end) end))
-  d:Cursor(top)
   Wizard.rows, Wizard.keys = {}, {}
   for i = 1, rows do
     Wizard.rows[i] = d:Check(protect(function(on) Wizard:Edit(function(f) f:SetValue(Wizard.keys[i], on) end) end))
@@ -82,6 +79,7 @@ function Wizard:Render()
   end
   self.back:SetShown(not step.first)
   self.next:SetText(step.last and "Finish" or "Next")
+  self.dialog:Layout()
 end
 
 function Wizard:Edit(change)

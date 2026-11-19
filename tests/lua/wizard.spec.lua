@@ -27,6 +27,9 @@ local function fake()
   object.SetChecked = function(self, on) self.checked = on end
   object.GetChecked = function(self) return self.checked end
   object.SetScript = function(self, name, fn) self.scripts[name] = fn end
+  object.SetHeight = function(self, h) self.height = h end
+  object.SetWordWrap = function(self, on) self.wrap = on end
+  object.GetText = function(self) return self.text end
   object.CreateFontString = function() return fake() end
   return setmetatable(object, { __index = function() return function() end end })
 end
@@ -109,6 +112,16 @@ describe("Setup wizard view", function()
     row(1).scripts.OnClick(row(1))
     expect(row(1).checked).to_equal(true)
     expect(W.rows[1].label.text).to_equal("Route line |cff999999(recommended: off)|r")
+  end)
+
+  it("wraps each switch's description in full and fits the frame to the step: two switches stand taller than one", function()
+    expect(W.rows[1].description.wrap).to_equal(true)
+    local route = W.dialog.frame.height
+    click(nextButton)
+    local combat = W.dialog.frame.height
+    expect(route > combat).to_equal(true)
+    click(back)
+    expect(W.dialog.frame.height).to_equal(route)
   end)
 
   it("keeps the edit through Back, and ends on Combat setup with Finish", function()

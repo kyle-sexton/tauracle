@@ -24,8 +24,9 @@ function Options:PanelModel()
   return model
 end
 
---- At All characters no target is passed, so an option declared perCharacter still saves for this character.
-function Options:Set(key, value) ns.Settings:Set(key, value, self.target == "character" and "character" or nil) end
+--- Saves for the menu's target, so each control edits the value it shows; a perCharacter option too, since at
+--- All characters the menu shows the account's value.
+function Options:Set(key, value) ns.Settings:Set(key, value, self.target) end
 
 --- Clears the target's values: one key, a group name, or "all". For This character only, its overrides.
 function Options:Reset(scope) ns.Settings:Reset(scope, self.target) end

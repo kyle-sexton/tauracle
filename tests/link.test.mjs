@@ -26,6 +26,18 @@ test('createLinks links every addon folder into the game AddOns folder, and chec
   assert.ok(existsSync(join(wowRoot, 'Interface', 'AddOns', 'Tauracle', 'Tauracle.toc')));
 });
 
+test('createLinks links the per-faction route data addons tools/route.mjs writes, beside the others', (t) => {
+  const { base, addonRoot, wowRoot } = sandbox();
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  for (const name of ['Tauracle_RouteHorde', 'Tauracle_RouteAlliance']) {
+    mkdirSync(join(addonRoot, name));
+    writeFileSync(join(addonRoot, name, `${name}.toc`), '## LoadOnDemand: 1\n');
+  }
+  createLinks(addonRoot, wowRoot);
+  assert.deepEqual(checkLinks(addonRoot, wowRoot).map((r) => `${r.name}:${r.status}`),
+    ['Tauracle:ok', 'Tauracle_QuestieDB:ok', 'Tauracle_RouteAlliance:ok', 'Tauracle_RouteHorde:ok']);
+});
+
 test('createLinks refuses to replace a real folder already in the game AddOns folder', (t) => {
   const { base, addonRoot, wowRoot } = sandbox();
   t.after(() => rmSync(base, { recursive: true, force: true }));

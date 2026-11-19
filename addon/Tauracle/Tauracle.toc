@@ -37,8 +37,6 @@ Vendor\GatherLite\Objects.lua
 Vendor\GatherLite\Nodes.lua
 Vendor\Questie\Policy.lua
 Generated\Plan.lua
-Generated\Route.lua
-Generated\Aggregate.lua
 
 Core\Facade.lua
 Core\ClientApi\Base.lua
@@ -118,6 +116,7 @@ Features\Settings\Service.lua
 Features\Route\Options.lua
 Features\Route\Filter.lua
 Features\Route\Port.lua
+Features\Route\Data.lua
 Features\Route\Service.lua
 Features\Automation\Options.lua
 Features\Automation\Service.lua

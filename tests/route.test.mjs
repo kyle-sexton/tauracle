@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileGuideText, compileRoutes, factionSummary, renderRouteLua, zoneIds } from '../tools/route.mjs';
+import { compileGuideText, compileRoutes, factionSummary, guidesFor, renderRouteLua, writeFactionData, zoneIds } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const rxp = join(import.meta.dirname, 'fixtures', 'addons', 'RXPGuides');
@@ -129,6 +131,47 @@ test('the rendered Lua loads in Lua and keeps quest ids as numbers', async () =>
   const guide = ns.GeneratedRoute.guides.find((g) => g.name === '1-6 Mulgore');
   assert.equal(guide.steps[1].elements[0].questId, 747);
   assert.equal(ns.GeneratedRoute.rxp.version, '4.11.35');
+});
+
+test('a faction\'s route holds its own guides and those for either faction, never the other faction\'s', () => {
+  const guides = [{ name: 'H', faction: 'Horde' }, { name: 'A', faction: 'Alliance' }, { name: 'Both' }];
+  assert.deepEqual(guidesFor(guides, 'Horde').map((g) => g.name), ['H', 'Both']);
+  assert.deepEqual(guidesFor(guides, 'Alliance').map((g) => g.name), ['A', 'Both']);
+});
+
+test('each faction\'s data is a LoadOnDemand addon needing Tauracle, its TOC listing the data files it holds, then Export.lua', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'taur-route-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  assert.deepEqual(writeFactionData(root, 'Horde', 'Route.lua', 'local _, ns = ...\n'), ['Route.lua', 'Export.lua']);
+  const dir = join(root, 'Tauracle_RouteHorde');
+  const toc = () => readFileSync(join(dir, 'Tauracle_RouteHorde.toc'), 'utf8').split('\n');
+  assert.ok(toc().includes('## Interface: 16001'));
+  assert.ok(toc().includes('## LoadOnDemand: 1'));
+  assert.ok(toc().includes('## Dependencies: Tauracle'));
+  assert.deepEqual(toc().filter((l) => l && !l.startsWith('#')), ['Route.lua', 'Export.lua']);
+  writeFactionData(root, 'Horde', 'Aggregate.lua', 'local _, ns = ...\n');
+  assert.deepEqual(toc().filter((l) => l && !l.startsWith('#')), ['Route.lua', 'Aggregate.lua', 'Export.lua']);
+  assert.deepEqual(readdirSync(root), ['Tauracle_RouteHorde']);
+  assert.deepEqual(readdirSync(dir).sort(), ['Aggregate.lua', 'Export.lua', 'Route.lua', 'Tauracle_RouteHorde.toc']);
+  assert.throws(() => writeFactionData(root, 'Horde', 'Other.lua', ''), /not a route data file/);
+});
+
+test('Export.lua hands the data the addon\'s own files set to Tauracle.RouteData:Receive', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'taur-route-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const route = renderRouteLua({ guides: guidesFor(compileRoutes(rxp).guides, 'Horde'), report: { version: 'v', hash: 'h' } });
+  writeFactionData(root, 'Horde', 'Route.lua', route);
+  const dir = join(root, 'Tauracle_RouteHorde');
+  const file = (f) => readFileSync(join(dir, f), 'utf8');
+  const { got } = await readGlobals([
+    'got = nil',
+    'Tauracle = { RouteData = { Receive = function(_, data) got = data end } }',
+    'local ns = {}',
+    `assert(load([==[${file('Route.lua')}]==]))("Tauracle_RouteHorde", ns)`,
+    `assert(load([==[${file('Export.lua')}]==]))("Tauracle_RouteHorde", ns)`,
+  ].join('\n'), ['got']);
+  assert.deepEqual([...new Set(got.route.guides.map((g) => g.faction))], ['Horde']);
+  assert.equal(got.aggregate, undefined);
 });
 
 test('zone names resolve to a uiMapId from the zone table comments; numbers, aliases and continents too', () => {

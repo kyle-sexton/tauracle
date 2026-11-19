@@ -1,5 +1,6 @@
--- RouteSource over Generated/Route.lua (RestedXP's guide text compiled by tools/route.mjs; RXPGuides code never
--- loads). The file is git-ignored and regenerated; when it is absent the probe fails and the route is off.
+-- RouteSource over the faction's Route.lua (RestedXP's guide text compiled by tools/route.mjs into
+-- Tauracle_Route<Faction>, loaded after login by Features/Route/Data.lua; RXPGuides code never loads). The data is
+-- git-ignored and regenerated; until it loads the probe fails with "route loading", then it is probed again.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -41,7 +42,9 @@ ns.SourceAdapters.RestedXP = {
   provides = { RouteSource = RouteSource },
   probe = function()
     local data = route()
-    if not (data and data.guides) then return false, "Generated/Route.lua not loaded (run node tools/route.mjs)" end
+    if not (data and data.guides) then
+      return false, ns.RouteData and ns.RouteData:Missing() or "route data not loaded (run node tools/route.mjs)"
+    end
     local p = samplePoint(data.guides, api.PlayerFaction())
     if not p then return false, "no guide for faction " .. tostring(api.PlayerFaction()) end
     local head = string.format("guides=%d version=%s", #data.guides, tostring(data.rxp and data.rxp.version))

@@ -9,17 +9,19 @@ local TARGETS = { { value = "account", label = "All characters" }, { value = "ch
 
 --- { target, groups = { { name, options = { { key, kind?, label, description, value, choices?, status, note, useAccount } }, reset } },
 --- actions }: the "Change settings for" choice (`target`, "account" unless given), groups in menu order, each with
---- its "Reset this group" action, and the menu-wide actions in button order. An option this character overrides
---- carries the note "(this character)" and its "Use account setting" action; any other carries neither. A switch has
+--- its "Reset this group" action, and the menu-wide actions in button order. Each value is the target's: at All
+--- characters the account's (or the default), at This character only what this character sees; there an option
+--- this character overrides carries the note "(this character)" and its "Use account setting" action. A switch has
 --- no kind; a "set" option's value is { [key] = true } over its choices { [key] = label }.
 function OptionsView.Model(settings, target)
+  target = target or "account"
   local groups = {}
   for _, name in ipairs(settings:Groups()) do
     local options = {}
     for _, o in ipairs(settings:Options(name)) do
-      local entry = { key = o.key, kind = o.kind, label = o.label, description = o.description, value = settings:Get(o.key),
+      local entry = { key = o.key, kind = o.kind, label = o.label, description = o.description, value = settings:Value(o.key, target),
         choices = o.choices and o.choices(), status = settings:Status(o.key) }
-      if settings:Overridden(o.key) then
+      if target == "character" and settings:Overridden(o.key) then
         entry.note = "(this character)"
         entry.useAccount = { label = "Use account setting", method = "UseAccount", arg = o.key }
       end
@@ -28,7 +30,7 @@ function OptionsView.Model(settings, target)
     groups[#groups + 1] = { name = name, options = options, reset = { label = "Reset this group", method = "Reset", arg = name } }
   end
   return {
-    target = { label = "Change settings for", value = target or "account", choices = TARGETS, method = "SetTarget" },
+    target = { label = "Change settings for", value = target, choices = TARGETS, method = "SetTarget" },
     groups = groups,
     actions = {
       { label = "Rerun setup", method = "RunSetupAgain" },

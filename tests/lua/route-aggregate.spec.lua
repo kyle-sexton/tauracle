@@ -136,7 +136,7 @@ describe("Aggregate adapter", function()
     ns.GeneratedAggregate = saved
   end)
 
-  it("fails the probe when Generated/Aggregate.lua did not load", function()
+  it("fails the probe when the aggregate route did not load", function()
     local saved = ns.GeneratedAggregate
     ns.GeneratedAggregate = nil
     local ok, detail = ns.SourceAdapters.Aggregate.probe()

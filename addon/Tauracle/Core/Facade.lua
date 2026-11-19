@@ -14,8 +14,9 @@ end
 ns.Facade = Facade
 Tauracle = Facade
 
--- The vendored and generated data files load before this one; each that did not shows in the boot trace.
-for _, key in ipairs({ "AreaToUiMap", "PawnScales", "RXPStatWeights", "TrainerSpells", "GatherObjects", "GatherNodes", "QuestiePolicy", "GeneratedPlan", "GeneratedRoute", "GeneratedAggregate" }) do
+-- The vendored and generated data files load before this one; each that did not shows in the boot trace. The route
+-- data loads after login instead (Features/Route/Data.lua).
+for _, key in ipairs({ "AreaToUiMap", "PawnScales", "RXPStatWeights", "TrainerSpells", "GatherObjects", "GatherNodes", "QuestiePolicy", "GeneratedPlan" }) do
   if ns[key] == nil then ns.Boot:Step("missing:" .. key) end
 end
 ns.Boot:Step("Core\\Facade.lua")

@@ -88,6 +88,7 @@ function commands.route(sub, arg)
   if sub == "preview" then return preview(arg) end
   local route = ns.Facade.Route
   local current = route:Current()
+  if not current and route:Loading() then return api.Print("Tauracle: route loading.") end
   if not current then
     return api.Print("Tauracle: no route step (mode " .. ns.Plan:Mode() .. ", RestedXP " .. tostring(ns.Sources:Status("RestedXP"))
       .. ", Aggregate " .. tostring(ns.Sources:Status("Aggregate")) .. ")")

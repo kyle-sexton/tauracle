@@ -5,7 +5,7 @@ local _, ns = ...
 
 local Confirm = {}
 
-local function dialog(key, name, title, yes, lines)
+local function dialog(key, name, title, yes)
   if Confirm[key] then return Confirm[key] end
   local d = ns.Dialog.New(name, title, 460)
   -- A failure in the answer is caught here, like every Tauracle handler, never left to the game's error handler.
@@ -13,7 +13,7 @@ local function dialog(key, name, title, yes, lines)
     d:Hide()
     if d.onAnswer then d.onAnswer(yes) end
   end)
-  d.body = d:Text("", lines)
+  d.body = d:Text("")
   d:Text("Nothing changes in combat.")
   d:Button(yes, function() answer(true) end)
   d:Button("Not now", function() answer(false) end)
@@ -29,13 +29,13 @@ end
 
 --- Lists the offer (Setup.lua's Offer model) and asks.
 function Confirm:ShowSetup(text, onAnswer)
-  local d = dialog("setup", "TauracleCombatSetup", "Set up your combat buttons?", "Set up", 12)
+  local d = dialog("setup", "TauracleCombatSetup", "Set up your combat buttons?", "Set up")
   self.body = d.body
   show(d, text, onAnswer)
 end
 
 function Confirm:ShowLoot(text, onAnswer)
-  show(dialog("loot", "TauracleLootSettings", "Turn on the loot settings?", "Turn on", 3), text, onAnswer)
+  show(dialog("loot", "TauracleLootSettings", "Turn on the loot settings?", "Turn on"), text, onAnswer)
 end
 
 function Confirm:IsShown()

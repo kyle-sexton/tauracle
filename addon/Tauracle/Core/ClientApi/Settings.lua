@@ -1,4 +1,5 @@
--- CVars, the options panel, other addons' automation switches, and combat setup (macros, bars, bindings).
+-- CVars, the options panel, other addons' automation switches, loading Tauracle's own data addons, and combat
+-- setup (macros, bars, bindings).
 local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
@@ -25,6 +26,15 @@ end
 
 function ClientApi.CloseOptions()
   if SettingsPanel and SettingsPanel:IsShown() then SettingsPanel:Hide() end
+end
+
+--- Loads a LoadOnDemand addon of Tauracle's own (the faction's route data). True, or false and the game's reason
+--- ("DISABLED", "MISSING", ...).
+function ClientApi.LoadAddOn(name)
+  local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+  if not load then return false, "NO_LOADADDON" end
+  local loaded, reason = load(name)
+  return loaded and true or false, plain(reason)
 end
 
 local function addonLoaded(name)

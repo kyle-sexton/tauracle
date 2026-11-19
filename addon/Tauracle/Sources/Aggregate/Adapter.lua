@@ -1,5 +1,5 @@
--- RouteSource over Generated/Aggregate.lua (tools/route.mjs --aggregate: QuestieDB quests per faction, level band
--- and zone, nearest-first). It answers for every character of the faction (race and class filters sit on the
+-- RouteSource over the faction's Aggregate.lua (tools/route.mjs --aggregate: QuestieDB quests per faction, level band
+-- and zone, nearest-first; loaded after login with the faction's route data, Features/Route/Data.lua). It answers for every character of the faction (race and class filters sit on the
 -- steps) and both modes; the route service asks it when RestedXP has no guide for the player's level.
 -- Inside a band, the zone the player stands in comes first, then the band's zones on the player's continent.
 local _, ns = ...
@@ -65,7 +65,8 @@ ns.SourceAdapters.Aggregate = {
   probe = function()
     local d = data()
     if not (d and d.factions) then
-      return false, "Generated/Aggregate.lua not loaded (/taur dump quests all, node tools/snapshot.mjs --all, node tools/route.mjs --aggregate)"
+      if ns.RouteData and ns.RouteData:Loading() then return false, "route loading" end
+      return false, "aggregate route not loaded (/taur dump quests all, node tools/snapshot.mjs --all, node tools/route.mjs --aggregate)"
     end
     local guides = d.factions[api.PlayerFaction()] or {}
     if #guides == 0 then return false, "no aggregate guide for faction " .. tostring(api.PlayerFaction()) end

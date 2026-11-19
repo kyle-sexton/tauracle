@@ -1,5 +1,6 @@
--- Source adapters register here. Each is probed once at load; a failing one is marked down and only
--- its fields fall back (Brief AC15). Ask answers one port field from the best up source (Brief AC14).
+-- Source adapters register here. Each is probed at load, and again when its data arrives later (Probe: the route
+-- data, Features/Route/Data.lua); a failing one is marked down and only its fields fall back (Brief AC15). Ask
+-- answers one port field from the best up source (Brief AC14).
 local _, ns = ...
 
 local SourceRegistry = {}
@@ -14,13 +15,16 @@ function SourceRegistry:Register(adapter)
   self.byId[adapter.id] = adapter
 end
 
+--- Probes one source, sets its status and journals a `source-status` entry.
+function SourceRegistry:Probe(id)
+  local ok, healthy, detail = pcall(self.byId[id].probe)
+  local up = ok and healthy == true
+  self.status[id] = up and "up" or "down"
+  ns.Journal:Append("source-status", id, { status = self.status[id], detail = tostring(ok and detail or healthy) })
+end
+
 function SourceRegistry:Load()
-  for _, id in ipairs(self.order) do
-    local ok, healthy, detail = pcall(self.byId[id].probe)
-    local up = ok and healthy == true
-    self.status[id] = up and "up" or "down"
-    ns.Journal:Append("source-status", id, { status = self.status[id], detail = tostring(ok and detail or healthy) })
-  end
+  for _, id in ipairs(self.order) do self:Probe(id) end
 end
 
 function SourceRegistry:Status(id) return self.status[id] end

@@ -113,6 +113,16 @@ function Settings:Get(key)
   return resolve(o, self.store)
 end
 
+--- The value one layer gives: target "account" the account's value (else the default), ignoring this
+--- character's override; target "character" what this character sees (Get).
+function Settings:Value(key, target)
+  local o = option(self, key)
+  if checked(target) == "character" then return self:Get(key) end
+  local value = self.store and self.store:Read(key, "account")
+  if value == nil then return o.default end
+  return value
+end
+
 --- True when this character has its own value for the key, hiding the account's.
 function Settings:Overridden(key)
   option(self, key)

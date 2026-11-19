@@ -120,6 +120,81 @@ describe("Objective pins", function()
     ns.Features:Set("questObjectives", true)
     expect(#drawn.objectives).to_equal(3)
   end)
+
+  describe("with a route", function()
+    -- Quest 55 is in the log but on no route step; the route's current and next steps name 50 and 56.
+    quests[55] = { id = 55, name = "Off Route", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
+      objectives = { { kind = "creature", id = 302, name = "Zhevra", count = 4, points = { P(0.8, 0.8), P(0.81, 0.81) }, npcs = { 302 } } } }
+    quests[56] = { id = 56, name = "Next Step", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
+      objectives = { { kind = "object", id = 303, name = "Water Pool", count = 1, points = { P(0.302, 0.3) }, npcs = {} } } }
+    local window
+    local function withRoute(fn)
+      log[55], log[56] = true, true
+      window = { { part = 1, step = { elements = { { kind = "complete", questId = 50, objective = 1 } } } },
+        { part = 2, step = { elements = { { kind = "text", text = "Run east" }, { kind = "complete", questId = 56, objective = 1 } } } } }
+      rawset(ns.Facade, "Route", { Window = function() return window end })
+      fn()
+      ns.Facade.Route, log[55], log[56] = nil, nil, nil
+      ns.QuestObjectives:Refresh()
+    end
+    local function last()
+      for i = #TauracleJournal.entries, 1, -1 do
+        local entry = TauracleJournal.entries[i]
+        if entry.kind == "objective-pins" then return entry end
+      end
+    end
+
+    it("marks only the current and next route steps' quests, and journals the count with scope=route", function()
+      withRoute(function()
+        ns.QuestObjectives:Refresh()
+        local titles = {}
+        for _, pin in ipairs(ns.QuestObjectives:PinsFor(1413, ns.QuestObjectives:Scope())) do titles[pin.title] = (titles[pin.title] or 0) + 1 end
+        expect(titles).to_equal({ ["Raptor Hunt"] = 3, ["Next Step"] = 1 })
+        expect(last().kind).to_equal("objective-pins")
+        expect(last().data).to_equal({ uiMapId = 1413, count = 4, scope = "route" })
+      end)
+    end)
+
+    it("draws a route quest's pin within the merge radius of another as one pin holding both", function()
+      withRoute(function()
+        ns.QuestObjectives:Refresh()
+        expect(#drawn.objectives).to_equal(3)
+        local front = drawn.objectives[1]
+        expect(front.key).to_equal("objective:50:1:1413:0.300:0.300")
+        expect(#front.members).to_equal(1)
+        expect(front.members[1].key).to_equal("objective:56:1:1413:0.302:0.300")
+      end)
+    end)
+
+    it("marks every quest in the log again with Objective areas for every quest in your log (off by default)", function()
+      expect(ns.Settings:Option("questObjectivesAll").default).to_equal(false)
+      withRoute(function()
+        ns.Features:Set("questObjectivesAll", true)
+        expect(last().data).to_equal({ uiMapId = 1413, count = 6, scope = "all" })
+        ns.Features:Set("questObjectivesAll", false)
+        expect(last().data.scope).to_equal("route")
+      end)
+    end)
+
+    it("marks none while the route data is still loading, then the route's once it has loaded", function()
+      withRoute(function()
+        ns.Facade.Route.Loading = function() return true end
+        ns.QuestObjectives:Refresh()
+        expect(#drawn.objectives).to_equal(0)
+        ns.Facade.Route.Loading = function() return false end
+        ns.QuestObjectives:Refresh()
+        expect(#drawn.objectives).to_equal(3)
+      end)
+    end)
+
+    it("marks every quest in the log when the route gives no steps (complete mode, no route source)", function()
+      withRoute(function()
+        window = nil
+        ns.QuestObjectives:Refresh()
+        expect(last().data).to_equal({ uiMapId = 1413, count = 6, scope = "all" })
+      end)
+    end)
+  end)
 end)
 
 describe("Quest tooltips", function()

@@ -35,6 +35,8 @@ local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, 
   gatheringLearn = true, mapPinMerge = true }
 -- Phase 21's route automations and helpers, each its own switch, on by default.
 local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true }
+-- Phase 26's switch back to objective areas for every quest in the log, off by default.
+local PHASE26 = { questObjectivesAll = false }
 local function switches()
   local out = {}
   for _, o in ipairs(S:Options()) do if o.kind == nil then out[#out + 1] = o end end
@@ -53,9 +55,11 @@ describe("Each slice's Options.lua", function()
     expect(S:Get("gearLevelingWeights")).to_equal(false)
     for key, default in pairs(PHASE18) do expect({ key, S:Get(key) }).to_equal({ key, default }) end
     for key, default in pairs(PHASE21) do expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Automation" }) end
+    for key, default in pairs(PHASE26) do expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Questing" }) end
     local added = 0
     for _ in pairs(PHASE18) do added = added + 1 end
     for _ in pairs(PHASE21) do added = added + 1 end
+    for _ in pairs(PHASE26) do added = added + 1 end
     expect(#switches()).to_equal(#SWITCHES + 2 + added)
     expect(S:Option("training.ignored").kind).to_equal("set")
     expect(S:Get("training.ignored")).to_equal({})

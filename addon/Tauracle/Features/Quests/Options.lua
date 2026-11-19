@@ -8,7 +8,7 @@ ns.Settings:Define({ key = "questPins", group = "Questing", label = "Quest pins 
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "questObjectives", group = "Questing", label = "Objective areas on the map",
-  description = "Marks where the mobs, objects and drops for the quests in your log are, until each objective is done.",
+  description = "Marks where the mobs, objects and drops for the quests of your current and next route steps are, until each objective is done.",
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "questXp", group = "Questing", label = "Quest experience on pins",
@@ -43,5 +43,9 @@ ns.Settings:Define({ key = "breadcrumbWarning", group = "Questing", label = "Los
 ns.Settings:Define({ key = "townsfolkPins", group = "Questing", label = "Flight masters, innkeepers and food on the map",
   description = "Marks flight masters, innkeepers and the vendors of food and drink for your level on the zone map.",
   default = true, recommended = ALL })
+
+ns.Settings:Define({ key = "questObjectivesAll", group = "Questing", label = "Objective areas for every quest in your log",
+  description = "Marks the objective areas of every quest in your log, not only the route's. Without a route (Complete everything) every quest is marked anyway.",
+  default = false, recommended = { fast = false, safe = false, complete = true } })
 
 ns.Boot:Step("Features\\Quests\\Options.lua")
