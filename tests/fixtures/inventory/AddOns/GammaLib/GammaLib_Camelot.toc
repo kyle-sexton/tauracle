@@ -1,0 +1,7 @@
+## Interface: 11507, 16001
+## Title: GammaLib
+## Version: 2.0-forever
+## SavedVariables: GammaClassicDB [AllowLoadGameType classic][ExcludeLoadGameType camelot]
+## SavedVariables: GammaForeverDB, GammaShared [AllowLoadGameType camelot]
+
+Gamma.lua

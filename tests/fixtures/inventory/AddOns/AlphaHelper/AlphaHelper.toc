@@ -1,0 +1,11 @@
+﻿## Interface: 16001
+## Title: |cff33ff99Alpha|r Helper
+## Notes: Suggests the next quest.
+## Version: 1.2.3
+## Author: Ann Example
+## Dependencies: GammaLib
+## SavedVariables: AlphaDB
+## SavedVariablesPerCharacter: AlphaCharDB, AlphaCharCache
+
+Libs\LibStub\LibStub.lua
+Core.lua

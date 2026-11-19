@@ -1,0 +1,5 @@
+## Interface: 11507
+## Title: GammaLib
+## Version: 1.0-classic
+
+Gamma.lua
