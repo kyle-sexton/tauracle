@@ -64,7 +64,7 @@ function Onboarding:Model()
   local classId = api.PlayerClassId()
   local tabs = api.TalentTabs()
   local preselect = self.Preselect(classId, tabPoints(tabs))
-  local mode = ns.Plan:Mode() == "complete" and "complete" or (ns.Plan:Safe() and "safe" or "fast")
+  local mode = ns.Plan:Goal()
   return {
     classId = classId, classFile = api.PlayerClass(), className = api.PlayerClassName(), tabs = tabs,
     preselect = preselect, spec = ns.Plan:WizardDone() and ns.Plan:Spec() or preselect,

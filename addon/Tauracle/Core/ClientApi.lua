@@ -246,6 +246,27 @@ function ClientApi.RadioDropdown(parent, entries, isSelected, onSelect)
   return dropdown
 end
 
+local optionsCategoryId
+
+--- Lists a canvas frame under the game's AddOns settings (Settings.RegisterCanvasLayoutCategory and
+--- RegisterAddOnCategory, as installed Baganator and Auctionator do). False when the game has no such API.
+function ClientApi.RegisterOptionsPanel(frame, name)
+  if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return false end
+  local category = Settings.RegisterCanvasLayoutCategory(frame, name)
+  category.ID = name
+  Settings.RegisterAddOnCategory(category)
+  optionsCategoryId = category:GetID()
+  return true
+end
+
+function ClientApi.OpenOptions()
+  if optionsCategoryId and Settings.OpenToCategory then Settings.OpenToCategory(optionsCategoryId) end
+end
+
+function ClientApi.CloseOptions()
+  if SettingsPanel and SettingsPanel:IsShown() then SettingsPanel:Hide() end
+end
+
 function ClientApi.UnspentTalentPoints()
   if GetUnspentTalentPoints then return plain(GetUnspentTalentPoints()) end
   return plain(UnitCharacterPoints("player"))

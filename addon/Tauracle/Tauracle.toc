@@ -36,6 +36,7 @@ Kernel\SourceRegistry.lua
 Display\Dialog.lua
 Display\MapPins.lua
 Display\RouteLine.lua
+Display\OptionsPanel.lua
 
 Sources\QuestieDB\Adapter.lua
 Sources\Pawn\Adapter.lua
@@ -62,5 +63,6 @@ Features\Route\Port.lua
 Features\Route\Service.lua
 Features\Onboarding\Service.lua
 Features\Onboarding\Wizard.lua
+Features\Options\Service.lua
 
 Core\Bootstrap.lua

@@ -41,6 +41,15 @@ function Plan:SaveChoice(spec, mode, safe)
   c.schema, c.spec, c.mode, c.safe, c.wizardDone = 1, spec, mode == "complete" and "complete" or "fast", safe == true, true
 end
 
+--- The goal the wizard offers: "complete", "safe" (fast on the survival route) or "fast".
+function Plan:Goal() return self:Mode() == "complete" and "complete" or (self:Safe() and "safe" or "fast") end
+
+--- Saves a goal (a Goal value) alone: mode and safe; the spec and wizardDone stay as they are.
+function Plan:SetGoal(goal)
+  local c = self:Character()
+  c.schema, c.mode, c.safe = 1, goal == "complete" and "complete" or "fast", goal == "safe"
+end
+
 --- Clears wizardDone so the wizard opens again.
 function Plan:ResetWizard() self:Character().wizardDone = nil end
 

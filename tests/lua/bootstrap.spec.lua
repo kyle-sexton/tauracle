@@ -56,6 +56,19 @@ describe("Bootstrap", function()
     expect(TauracleJournal.entries[#TauracleJournal.entries]).to_equal(last)
   end)
 
+  it("opens the options panel on a bare /taur and keeps the source report under /taur status", function()
+    local opened = 0
+    ns.Facade.Options = { Open = function() opened = opened + 1 end }
+    printed = {}
+    slash["/taur"]("")
+    expect(opened).to_equal(1)
+    expect(#printed).to_equal(0)
+    slash["/taur"]("options")
+    expect(opened).to_equal(2)
+    slash["/taur"]("status")
+    expect(printed[1]).to_equal("Tauracle: Fake up")
+  end)
+
   it("saves the quest rows for a map with /taur dump quests", function()
     slash["/taur"]("dump quests 1438")
     local last = TauracleJournal.entries[#TauracleJournal.entries]

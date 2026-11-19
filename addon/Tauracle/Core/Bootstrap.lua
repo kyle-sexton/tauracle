@@ -88,6 +88,10 @@ end
 -- /taur setup: the first-login wizard again (spec and goal).
 function commands.setup() ns.Facade.Onboarding:Open() end
 
+-- /taur (bare) or /taur options: the options panel.
+function commands.options() ns.Facade.Options:Open() end
+
+-- /taur status: each source's state.
 function commands.status()
   for _, id in ipairs(ns.Sources.order) do api.Print("Tauracle: " .. id .. " " .. tostring(ns.Sources:Status(id))) end
 end
@@ -95,8 +99,8 @@ end
 api.RegisterSlash("TAURACLE", "/taur", function(input)
   local words = {}
   for word in string.gmatch(input or "", "%S+") do words[#words + 1] = word end
-  local command = commands[words[1] or "status"]
-  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur status | setup | train | talents | route [preview <level>] | dump quests [uiMapId | all]") end
+  local command = commands[words[1] or "options"]
+  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur [options] | status | setup | train | talents | route [preview <level>] | dump quests [uiMapId | all]") end
 end)
 
 ns.Events:Attach()
