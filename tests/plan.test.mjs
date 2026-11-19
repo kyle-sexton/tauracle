@@ -45,6 +45,18 @@ test('class and spec ids are numeric keys in Lua, the way the game looks them up
   assert.equal(found, true);
 });
 
+test('the rendered Lua lists each class\'s specs with name and talent tab, for the first-login wizard', async () => {
+  const tank = { ...character, specId: 3, scaleName: 'Feral (Tank)', leveling: false, tab: 2, primaryForTab: false };
+  const lua = renderPlanLua([buildPlan({ ...character, tab: 2, primaryForTab: true }, research), buildPlan(tank, research)]);
+  const { ns } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)`, ['ns']);
+  assert.deepEqual(ns.GeneratedPlan.specs['11'], { 2: { name: 'Feral (Damage)', tab: 2, primaryForTab: true }, 3: { name: 'Feral (Tank)', tab: 2, primaryForTab: false } });
+});
+
+test('shields count as usable armor when the research lists them', () => {
+  const plan = buildPlan({ ...character, classId: 1, specId: 3 }, { ...research, class: 'WARRIOR', armor: ['Mail', 'Plate', 'Shields'] });
+  assert.deepEqual(plan.usable.armor, [0, 3, 4, 6]);
+});
+
 test('two leveling defaults for one class fail instead of picking one silently', () => {
   const second = { ...character, specId: 3 };
   assert.throws(() => renderPlanLua([buildPlan(character, research), buildPlan(second, research)]), /two leveling specs for class 11/);

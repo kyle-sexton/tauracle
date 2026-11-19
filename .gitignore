@@ -3,3 +3,8 @@ tauracle.config.json
 addon/*/Vendor/
 addon/*/Generated/
 addon/Tauracle_*/
+data/web-cache/
+data/refresh.json
+data/refresh.json.lock
+data/live/
+data/quests/
