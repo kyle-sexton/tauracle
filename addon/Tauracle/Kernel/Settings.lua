@@ -11,6 +11,8 @@ local GOALS = { "fast", "safe", "complete" }
 local TARGETS = { account = true, character = true }
 -- Kept in the account layer once a character's old switches have seeded it.
 local SEEDED = "_seededFromCharacter"
+-- Kept in the account layer once a character has finished the setup wizard.
+local SET_UP = "_setUp"
 
 local Settings = { options = {}, order = {}, listeners = {}, statuses = {} }
 
@@ -183,6 +185,22 @@ function Settings:Migrate(character)
   adapter:Write(SEEDED, true, "account")
   character.settingsMigrated = 2
   return moved
+end
+
+--- True once the account has settings: a character finished the setup (MarkSetUp), or an option has an account
+--- value (a migrated character's switches, a menu change).
+function Settings:AccountSetUp()
+  if not self.adapter then return false end
+  if self.adapter:Read(SET_UP, "account") ~= nil then return true end
+  for _, o in ipairs(self.order) do
+    if self.adapter:Read(o.key, "account") ~= nil then return true end
+  end
+  return false
+end
+
+function Settings:MarkSetUp()
+  bound(self)
+  self.adapter:Write(SET_UP, true, "account")
 end
 
 --- Decorator: a write or reset made in combat waits until combat ends (Core/CombatQueue.lua).

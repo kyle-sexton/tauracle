@@ -58,8 +58,16 @@ ns.GeneratedPlan = {
   },
 }
 
+-- The setup's spec and goal answers, finished with every option group kept (setup-steps.spec.lua covers the groups).
 local shown
-ns.Wizard = { Show = function(_, model, onConfirm) shown = { model = model, confirm = onConfirm } end }
+ns.Wizard = { Show = function(_, model, flow, onFinish)
+  shown = { model = model, confirm = function(spec, goal)
+    flow:SetSpec(spec)
+    flow:SetGoal(goal)
+    flow:SetKeep(true)
+    onFinish(flow:Result())
+  end }
+end }
 
 TauracleJournal, TauracleCharacter = nil, nil
 ns.Journal:Init()
