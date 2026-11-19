@@ -15,6 +15,7 @@
 -- loads: addon/Tauracle/Features/Automation/Options.lua
 -- loads: addon/Tauracle/Features/Settings/Options.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Options.lua
+-- loads: addon/Tauracle/Features/Survival/Options.lua
 
 local ns = __addon_ns
 ns.ClientApi.Now = function() return 1 end
@@ -39,6 +40,8 @@ local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, qu
 local PHASE26 = { questObjectivesAll = false }
 -- Phase 26b and 26c: chat notices off by default, the game's chat log on.
 local DISPLAY26 = { chatNotices = false, chatLog = true }
+-- Phase 22's survival alerts and danger pins, in the Combat group; only the earlier warning starts off.
+local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, survivalDrowning = true, dangerPins = true }
 local function switches()
   local out = {}
   for _, o in ipairs(S:Options()) do if o.kind == nil then out[#out + 1] = o end end
@@ -66,6 +69,10 @@ describe("Each slice's Options.lua", function()
       expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Display" })
       added = added + 1
     end
+    for key, default in pairs(PHASE22) do
+      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Combat" })
+      added = added + 1
+    end
     expect(#switches()).to_equal(#SWITCHES + 2 + added)
     expect(S:Option("training.ignored").kind).to_equal("set")
     expect(S:Get("training.ignored")).to_equal({})
@@ -88,6 +95,10 @@ describe("Each slice's Options.lua", function()
       local kind = o.kind == "set" and "table" or "boolean"
       for _, goal in ipairs({ "fast", "safe", "complete" }) do expect(type(o.recommended[goal])).to_equal(kind) end
     end
+  end)
+
+  it("warns earlier for the safe goal only", function()
+    expect(S:Option("survivalEarlyWarning").recommended).to_equal({ fast = false, safe = true, complete = false })
   end)
 
   it("puts the route on screen only for goals that follow the route", function()

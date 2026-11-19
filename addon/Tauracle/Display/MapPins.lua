@@ -19,7 +19,7 @@ local ZONE_ONLY = 0
 local MERGE_RADIUS = 0.0065
 -- GatherLite's minimap defaults (scripts/config.lua): 400 yards out, hidden within 70.
 local MINIMAP_NEAR, MINIMAP_FAR = 70, 400
-local LAYER_ORDER = { "turnins", "quests", "objectives", "townsfolk", "gathering" }
+local LAYER_ORDER = { "turnins", "quests", "objectives", "dangers", "townsfolk", "gathering" }
 
 local rank = {}
 for i, layer in ipairs(LAYER_ORDER) do rank[layer] = i end

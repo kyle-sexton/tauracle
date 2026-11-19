@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { join } from 'node:path';
 import { addonRoot, loadConfig } from './config.mjs';
 import { readGlobals } from './lua.mjs';
+import { zoneIds } from './route.mjs';
 
 // Paths under RXPGuides' libs/, in the load order of its embeds_Mainline.xml (the file this client loads);
 // a `mainline/` copy lands without that prefix. Only the AceGUI widgets the options dialog builds are copied:
@@ -150,7 +151,7 @@ const luaValue = (v) =>
   Array.isArray(v)
     ? `{ ${v.map(luaValue).join(', ')} }`
     : typeof v === 'object'
-      ? `{ ${Object.entries(v).map(([k, x]) => `${/^\d+$/.test(k) ? `[${k}]` : k} = ${luaValue(x)}`).join(', ')} }`
+      ? `{ ${Object.entries(v).map(([k, x]) => `${/^\d+$/.test(k) ? `[${k}]` : /^[A-Za-z_]\w*$/.test(k) ? k : `[${JSON.stringify(k)}]`} = ${luaValue(x)}`).join(', ')} }`
       : typeof v === 'string' ? JSON.stringify(v) : String(v);
 
 async function vendorPawn(addonsDir, outRoot) {
@@ -222,6 +223,102 @@ async function vendorRXPTrainerList(src, dest) {
     `ns.RXPTrainerSpells = ${luaValue(byClass)}`,
     '',
   ].join('\n'));
+}
+
+/** The text of the table literal assigned to `name` in Lua source (`name = { ... }`), braces balanced, or null. */
+export function tableLiteral(src, name) {
+  const start = new RegExp(`${name.replace(/\./g, '\\.')}\\s*=\\s*\\{`).exec(src);
+  if (!start) return null;
+  let depth = 0, quote = null;
+  for (let i = start.index + start[0].length - 1; i < src.length; i++) {
+    const c = src[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return src.slice(start.index + start[0].length - 1, i + 1);
+  }
+  return null;
+}
+
+// RestedXP keys a race's emergency spells by its English name; the game's race token has no space (UnitRace's second
+// return, RXPGuides.lua:243), so 'Night Elf' never matched.
+const RACE_TOKENS = { 'Night Elf': 'NightElf' };
+
+/** One place per row from a dangerous-mob Location: each `.pin` point, and a `.line` patrol at its first point. */
+export function dangerPlaces(location, zones) {
+  const places = [], seen = new Set();
+  let unresolved = 0;
+  for (const part of location.split(/[;\r\n]+/)) {
+    const m = /^\s*\.(pin|line)\s+([^,]+),(.*)$/.exec(part);
+    if (!m) continue;
+    const uiMapId = zones.get(m[2].trim());
+    const [x, y] = m[3].split(',').map((s) => Number.parseFloat(s));
+    if (uiMapId === undefined) { unresolved++; continue; }
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const key = `${uiMapId}:${x}:${y}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    places.push({ uiMapId, x: Math.round(x * 100) / 10000, y: Math.round(y * 100) / 10000, ...(m[1] === 'line' ? { patrol: true } : {}) });
+  }
+  return { places, unresolved };
+}
+
+// RestedXP's low-health tables (DB/forever/db.lua emergencyItems, emergencySpells: only the two literals are run) and its
+// dangerous mobs (DB/forever/dangerousMobs.lua, both factions), as ns.RXPEmergency = { items = { [itemId] = name },
+// spells = { [race token or class] = { [spellId] = name } } } and ns.RXPDangers[faction][uiMapId] = { { name, min, max,
+// class, move?, notes?, x, y, patrol? } }. Zone names resolve through QuestieDB's zone table; Outland zones do not.
+async function vendorRXPSurvival(addonsDir, outRoot) {
+  const src = join(addonsDir, 'RXPGuides', 'DB', 'forever');
+  if (!existsSync(join(src, 'db.lua')) || !existsSync(join(src, 'dangerousMobs.lua'))) return { source: 'RXPGuides-Survival', version: 'missing' };
+  const db = readFileSync(join(src, 'db.lua'), 'utf8');
+  const literals = ['addon.emergencyItems', 'addon.emergencySpells'].map((name) => {
+    const text = tableLiteral(db, name);
+    if (!text) throw new Error(`RXPGuides db.lua has no ${name} table; update tools/vendor.mjs`);
+    return text;
+  });
+  const { __items, __spells } = await readGlobals(`__items = ${literals[0]}\n__spells = ${literals[1]}`, ['__items', '__spells']);
+  const spells = {};
+  for (const [key, list] of Object.entries(__spells)) {
+    if (list && Object.keys(list).length) spells[RACE_TOKENS[key] ?? key] = list;
+  }
+  const body = readFileSync(join(src, 'dangerousMobs.lua'), 'utf8').replace(/^﻿/, '');
+  const last = /^addon\.dangerousMobs = dangerousMobs\[_G\.UnitFactionGroup\("player"\)\]\s*$/m;
+  if (!last.test(body)) throw new Error('RXPGuides dangerousMobs.lua no longer ends by picking the faction; update tools/vendor.mjs');
+  const chunk = body.replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp').replace(last, '__mobs = dangerousMobs');
+  const { __mobs } = await readGlobals(`__rxp = { game = "FOREVER" }\n${chunk}`, ['__mobs']);
+  const zones = zoneIds(readFileSync(join(addonsDir, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
+  const dangers = {};
+  let count = 0, unresolved = 0;
+  for (const [faction, byZone] of Object.entries(__mobs ?? {})) {
+    const mobs = Object.values(byZone).flatMap((zone) => Object.entries(zone)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const [name, list] of mobs) {
+      for (const mob of list) {
+        const found = dangerPlaces(mob.Location ?? '', zones);
+        unresolved += found.unresolved;
+        for (const p of found.places) {
+          const row = { name, min: mob.MinLevel, max: mob.MaxLevel, class: mob.Classification };
+          if (mob.Movement) row.move = mob.Movement;
+          if (mob.Notes) row.notes = mob.Notes;
+          Object.assign(row, { x: p.x, y: p.y }, p.patrol ? { patrol: true } : {});
+          (((dangers[faction] ??= {})[p.uiMapId]) ??= []).push(row);
+          count++;
+        }
+      }
+    }
+  }
+  const dest = join(outRoot, 'Tauracle', 'Vendor', 'RestedXP');
+  mkdirSync(dest, { recursive: true });
+  writeFileSync(join(dest, 'Survival.lua'), [
+    '-- Generated by tools/vendor.mjs from RXPGuides DB/forever/db.lua and dangerousMobs.lua (CC BY-NC-SA 4.0, LICENSE beside it). Do not edit.',
+    'local _, ns = ...',
+    `ns.RXPEmergency = ${luaValue({ items: __items, spells })}`,
+    `ns.RXPDangers = ${luaValue(dangers)}`,
+    '',
+  ].join('\n'));
+  copyLicence(join(addonsDir, 'RXPGuides'), dest, 'RXPGuides');
+  return { source: 'RXPGuides-Survival', version: `${count}-places-${unresolved}-unresolved` };
 }
 
 // MIT asks that its notice travel with every copy: the source's LICENSE goes beside the vendored files.
@@ -464,7 +561,7 @@ export function vendorFiles(addonsDir, outRoot) {
 /** Vendors every source, including the ones extracted by running their code. */
 export async function vendorAll(addonsDir, outRoot) {
   return [...vendorFiles(addonsDir, outRoot), await vendorPawn(addonsDir, outRoot), await vendorRXPWeights(addonsDir, outRoot),
-    await vendorWhatsTraining(addonsDir, outRoot), await vendorGatherLite(addonsDir, outRoot), await vendorQuestie(addonsDir, outRoot)];
+    await vendorRXPSurvival(addonsDir, outRoot), await vendorWhatsTraining(addonsDir, outRoot), await vendorGatherLite(addonsDir, outRoot), await vendorQuestie(addonsDir, outRoot)];
 }
 
 if (import.meta.main) {

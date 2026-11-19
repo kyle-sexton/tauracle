@@ -187,10 +187,36 @@ test('RestedXP\'s curated trainer list is vendored per class as a set of spell i
   assert.deepEqual(list, { DRUID: { 1126: true, 774: true, 8921: true } });
 });
 
+// Expected values are read off the synthetic db.lua and dangerousMobs.lua fixtures by hand: map percentages over 100,
+// Elwynn Forest 1429 and Dun Morogh 1426 from the fixture zone table, Hellfire Peninsula absent from it.
+test('RestedXP\'s low-health tables are vendored with the Night Elf key as the game\'s race token, empty lists dropped', async (t) => {
+  const { out } = await runAsync(t);
+  const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'RestedXP', 'Survival.lua'), 'utf8');
+  const { em } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)\nem = ns.RXPEmergency`, ['em']);
+  assert.deepEqual(em, {
+    items: { 118: 'minor healing potion', 1251: 'linen bandage', 6898: 'orb of soran\'ruk' },
+    spells: { Tauren: { 20549: 'Warstomp' }, NightElf: { 20580: 'shadowmeld' }, DRUID: { 22812: 'barkskin' } },
+  });
+});
+
+test('RestedXP\'s dangerous mobs are vendored per faction and map, one row per place, a patrol at its first point', async (t) => {
+  const { out } = await runAsync(t);
+  const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'RestedXP', 'Survival.lua'), 'utf8');
+  const { d } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)\nd = ns.RXPDangers`, ['d']);
+  assert.deepEqual(d, {
+    Alliance: { 1429: [
+      { name: 'Fixture Murloc', min: 6, max: 6, class: 'Normal', move: 'Fast Patrol', x: 0.5545, y: 0.6811, patrol: true },
+      { name: 'Fixture Ogre', min: 11, max: 12, class: 'Elite', move: 'Idle', notes: 'Charge / Stun', x: 0.254, y: 0.938 },
+      { name: 'Fixture Ogre', min: 11, max: 12, class: 'Elite', move: 'Idle', notes: 'Charge / Stun', x: 0.286, y: 0.916 },
+    ] },
+    Horde: { 1426: [{ name: 'Fixture Yeti', min: 9, max: 10, class: 'Rare', x: 0.4, y: 0.5 }] },
+  }, 'the repeated spot is kept once, the Outland zone and the target-only location give no row');
+});
+
 test('the report names each source and its version', async (t) => {
   const { report } = await runAsync(t);
   assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'RXPGuides-Libs:copied', 'QuestieDB-Zones:3-areas',
-    'Pawn-Scales:3-scales', 'RXPGuides-StatWeights:3-sets', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:4-objects', 'Questie-Policy:4-hidden-2-tags']);
+    'Pawn-Scales:3-scales', 'RXPGuides-StatWeights:3-sets', 'RXPGuides-Survival:4-places-1-unresolved', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:4-objects', 'Questie-Policy:4-hidden-2-tags']);
 });
 
 test('Questie\'s blacklist, tag corrections and auto-quest deny lists are vendored as the Forever client sees them', async (t) => {

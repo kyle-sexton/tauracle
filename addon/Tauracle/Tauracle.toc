@@ -32,6 +32,7 @@ Vendor\Zones\AreaToUiMap.lua
 Vendor\Pawn\Scales.lua
 Vendor\RestedXP\StatWeights.lua
 Vendor\RestedXP\Spells.lua
+Vendor\RestedXP\Survival.lua
 Vendor\WhatsTraining\Spells.lua
 Vendor\GatherLite\Objects.lua
 Vendor\GatherLite\Nodes.lua
@@ -49,6 +50,7 @@ Core\ClientApi\Settings.lua
 Core\ClientApi\Automation.lua
 Core\ClientApi\Frames.lua
 Core\ClientApi\Pawn.lua
+Core\ClientApi\Survival.lua
 Core\Events.lua
 Core\CombatQueue.lua
 
@@ -72,6 +74,7 @@ Display\OptionsPanel.lua
 Display\ComboHint.lua
 Display\Window.lua
 Display\MinimapButton.lua
+Display\Alert.lua
 
 Adapters\OptionsView\AceConfig.lua
 
@@ -84,6 +87,7 @@ Sources\Gathered\Adapter.lua
 Sources\RestedXP\Adapter.lua
 Sources\RestedXP\Weights.lua
 Sources\RestedXP\Trainer.lua
+Sources\RestedXP\Survival.lua
 Sources\Aggregate\Adapter.lua
 
 Features\Quests\Options.lua
@@ -134,5 +138,8 @@ Features\CombatSetup\Confirm.lua
 Features\CombatSetup\Setup.lua
 Features\Window\Models.lua
 Features\Window\Service.lua
+Features\Survival\Options.lua
+Features\Survival\Service.lua
+Features\Survival\Dangers.lua
 
 Core\Bootstrap.lua
