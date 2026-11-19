@@ -1,0 +1,35 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { formatEntry, readJournal } from '../tools/journal.mjs';
+import { writeSnapshots } from '../tools/snapshot.mjs';
+
+const wtfDir = join(import.meta.dirname, 'fixtures', 'wtf');
+
+test('readJournal finds a character by name and returns its entries filtered by kind', async () => {
+  const entries = await readJournal(wtfDir, 'Turok', { kind: 'quest-pins' });
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].data.count, 12);
+});
+
+test('readJournal fails clearly when the character has no save file', async () => {
+  await assert.rejects(readJournal(wtfDir, 'Nobody', {}), /no Tauracle save file for Nobody/);
+});
+
+test('formatEntry prints the subject then flattened key=value pairs', async () => {
+  const [entry] = await readJournal(wtfDir, 'Turok', { kind: 'source-status' });
+  assert.equal(formatEntry(entry), "source-status QuestieDB detail=quest:2 name=Sharptalon's Claw status=up");
+  const [pins] = await readJournal(wtfDir, 'Turok', { kind: 'quest-pins' });
+  assert.equal(formatEntry(pins), 'quest-pins map:1438 count=12 sample.id=2 sample.level=30 uiMapId=1438');
+});
+
+test('writeSnapshots turns dump-quests entries into one fixture file per map', async (t) => {
+  const out = mkdtempSync(join(tmpdir(), 'tauracle-snap-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const entries = await readJournal(wtfDir, 'Turok', { kind: 'dump-quests' });
+  assert.deepEqual(writeSnapshots(entries, out), ['1438.json']);
+  const rows = JSON.parse(readFileSync(join(out, '1438.json'), 'utf8'));
+  assert.equal(rows[0].name, "Sharptalon's Claw");
+});

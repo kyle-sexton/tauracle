@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: QuestieDB
+## IconTexture: Interface\AddOns\QuestieDB\icons\QuestieTDB_64x64.png
+## X-Contract-Version: 4
+## X-Quest-2-S: oQOBGT+x
+
+src\config.lua

@@ -18,6 +18,12 @@ function setupFor(specSource) {
     const chunk = readFileSync(join(root, file), 'utf8');
     lines.push(`assert(load(${luaString(chunk)}, ${luaString('@' + file)}))(${luaString(addonName)}, __addon_ns)`);
   }
+  // `-- defer: <path>` compiles a file without running it: the spec calls __deferred[path](addonName, ns).
+  lines.push('__deferred = {}');
+  for (const [, file] of specSource.matchAll(/^-- defer: (\S+)$/gm)) {
+    const chunk = readFileSync(join(root, file), 'utf8');
+    lines.push(`__deferred[ ${luaString(file)} ] =assert(load(${luaString(chunk)}, ${luaString('@' + file)}))`);
+  }
   return lines.join('\n');
 }
 

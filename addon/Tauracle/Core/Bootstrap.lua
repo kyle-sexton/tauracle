@@ -1,0 +1,47 @@
+-- Loads last. Opens the Journal when the save file is ready, probes every source at login, and wires
+-- the /taur command. Events:Attach hands the registered events to the game.
+local addonName, ns = ...
+
+local api = ns.ClientApi
+
+ns.Events:On("ADDON_LOADED", function(name)
+  if name == addonName then ns.Journal:Init() end
+end)
+
+ns.Events:On("PLAYER_LOGIN", function()
+  local registry = ns.SourceRegistry.New()
+  local ids = {}
+  for id in pairs(ns.SourceAdapters or {}) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do registry:Register(ns.SourceAdapters[id]) end
+  registry:Load()
+  ns.Sources = registry
+  ns.Journal:Append("load", api.PlayerName() or "?", {
+    class = api.PlayerClass(), level = api.PlayerLevel(), sources = #ids,
+  })
+end)
+
+local commands = {}
+
+-- /taur dump quests [uiMapId]: saves the decoded quest rows for a map, for test fixtures (tools/snapshot.mjs).
+function commands.dump(what, uiMapId)
+  if what ~= "quests" then return api.Print("Tauracle: /taur dump quests [uiMapId]") end
+  local map = tonumber(uiMapId) or api.PlayerMapId()
+  local answer = ns.Sources:Ask("QuestSource", "QuestsOn", map)
+  local rows = answer and answer.value or {}
+  ns.Journal:Append("dump-quests", "map:" .. tostring(map), { uiMapId = map, rows = rows })
+  api.Print(string.format("Tauracle: saved %d quests for map %s. /reload to write them to disk.", #rows, tostring(map)))
+end
+
+function commands.status()
+  for _, id in ipairs(ns.Sources.order) do api.Print("Tauracle: " .. id .. " " .. tostring(ns.Sources:Status(id))) end
+end
+
+api.RegisterSlash("TAURACLE", "/taur", function(input)
+  local words = {}
+  for word in string.gmatch(input or "", "%S+") do words[#words + 1] = word end
+  local command = commands[words[1] or "status"]
+  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur status | dump quests [uiMapId]") end
+end)
+
+ns.Events:Attach()
