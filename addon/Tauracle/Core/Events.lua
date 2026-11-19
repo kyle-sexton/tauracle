@@ -10,7 +10,7 @@ function Events:On(event, handler)
     self.handlers[event] = list
     if self.frame then self.frame:RegisterEvent(event) end
   end
-  list[#list + 1] = handler
+  list[#list + 1] = ns.ClientApi.Protect(event, handler)
 end
 
 function Events:Dispatch(event, ...)

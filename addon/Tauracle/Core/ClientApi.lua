@@ -47,7 +47,14 @@ function ClientApi.ItemInfo(link)
   return { itemId = itemId, equipLoc = equipLoc, classId = classId, subclassId = subclassId }
 end
 
-function ClientApi.ItemStats(link) return C_Item.GetItemStats(link) or {} end
+--- The item's stats, without any the game marks secret.
+function ClientApi.ItemStats(link)
+  local stats = {}
+  for key, value in pairs(C_Item.GetItemStats(link) or {}) do
+    if plain(key) ~= nil and plain(value) ~= nil then stats[key] = value end
+  end
+  return stats
+end
 function ClientApi.EquippedLink(slot) return GetInventoryItemLink("player", slot) end
 function ClientApi.ItemName(link) return (C_Item.GetItemInfo(link)) end
 
@@ -66,9 +73,11 @@ end
 
 --- Calls handler(tooltip, itemLink) after the game fills any item tooltip.
 function ClientApi.OnItemTooltip(handler)
+  local safe = ClientApi.Protect("item tooltip", handler)
   TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip)
-    local _, link = tooltip:GetItem()
-    if link then handler(tooltip, link) end
+    local ok, _, link = pcall(tooltip.GetItem, tooltip)
+    link = ok and plain(link) or nil
+    if link then safe(tooltip, link) end
   end)
 end
 
@@ -133,15 +142,25 @@ function ClientApi.OnFrameShow(frameName, handler)
   watcher:SetScript("OnEvent", function(self) if hook() then self:UnregisterAllEvents() end end)
 end
 
---- Counts Lua errors from now on, passing each to the game's own handler; returns a function giving the count.
-function ClientApi.WatchErrors()
-  local count, previous = 0, geterrorhandler()
-  seterrorhandler(function(...)
-    count = count + 1
-    return previous(...)
-  end)
-  return function() return count end
+-- Tauracle's own failures are caught here so none reaches the game's error handler (which, replaced or
+-- reached in combat, can taint Blizzard code). ClientApi.OnError(where, message) hears the first per place.
+local errorCount, reportedAt = 0, {}
+
+--- fn wrapped so a failure returns nil, is counted, and is reported once for `where`.
+function ClientApi.Protect(where, fn)
+  local function finish(ok, ...)
+    if ok then return ... end
+    errorCount = errorCount + 1
+    if not reportedAt[where] and ClientApi.OnError then
+      reportedAt[where] = true
+      ClientApi.OnError(where, tostring((...)))
+    end
+    return nil
+  end
+  return function(...) return finish(pcall(fn, ...)) end
 end
+
+function ClientApi.ErrorCount() return errorCount end
 
 function ClientApi.GetCVar(name) return C_CVar.GetCVar(name) end
 function ClientApi.SetCVar(name, value) C_CVar.SetCVar(name, value) end

@@ -18,7 +18,7 @@ api.PlayerMapId = function() return 1438 end
 api.Print = function(text) printed[#printed + 1] = text end
 api.RegisterSlash = function(key, command, handler) slash[command] = handler end
 errors = 0
-api.WatchErrors = function() return function() return errors end end
+api.ErrorCount = function() return errors end
 local registered = {}
 api.CreateFrame = function()
   return { RegisterEvent = function(_, e) registered[e] = true end, SetScript = function() end }
