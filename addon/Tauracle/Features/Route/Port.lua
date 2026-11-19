@@ -106,7 +106,25 @@ end
 --- after the last step with a finished quest or xp element, so a quest the player skipped never pulls the
 --- route back. Aggregate steps never set that mark: their quests are done in any order (some through RestedXP).
 --- Guides whose top level is below the player's are skipped.
+-- Aggregate routes run to thousands of steps and set no mark, so one pass stops at the n-th open step.
+local function upcomingAggregate(steps, ctx, state, n, level)
+  local out = {}
+  for i, step in ipairs(steps) do
+    if (step.top == nil or step.top >= level) and not step.optional and not step.completewith and Port.Applies(step, ctx, state) then
+      for _, element in ipairs(step.elements) do
+        if Port.Element(element, ctx, state) == "open" then
+          out[#out + 1] = { step = step, position = i }
+          if #out >= n then return out end
+          break
+        end
+      end
+    end
+  end
+  return out
+end
+
 function Port.Upcoming(steps, ctx, state, n)
+  if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
   local level, open, mark = state:Level(), {}, 1
   for i, step in ipairs(steps) do
     if (step.top == nil or step.top >= level) and Port.Applies(step, ctx, state) then
