@@ -2,12 +2,12 @@
 // Usage: node tools/refresh.mjs --check      prints due=<sources,route,research | none> stale=<hours since lastRun | never>
 //        node tools/refresh.mjs --record     writes the RefreshRecord to data/refresh.json (after a refresh succeeded)
 //        node tools/refresh.mjs --research [--dry-run]   re-reads the due specs' sources through web.mjs
-//        node tools/refresh.mjs --promote    copies newer data/live/research/ files into data/research/
+//        node tools/refresh.mjs --promote    moves newer data/live/research/ files into data/research/
 // --check, --record and --research take --addons <AddOns dir>, --ledger <refresh.json> and --specs <specs.json>.
 // Due: sources when an installed source's TOC version differs from the recorded one; route when the RXPGuides
 // version or guide hash differs; research when a spec's asOf is over 24 hours old and it was not attempted today.
 // It writes only git-ignored files (data/refresh.json); --promote writes data/research/ for an attended commit.
-import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from './config.mjs';
@@ -76,7 +76,8 @@ export async function record(ctx) {
   });
 }
 
-/** Copies each live research file whose asOf is newer than or equal to the tracked one, and differs; returns paths. */
+/** Moves each live research file whose asOf is newer than or equal to the tracked one into data/research/, and drops
+ *  one identical to it, so a promoted copy never shadows a later tracked edit; returns the tracked paths written. */
 export function promote(ctx) {
   const out = [];
   for (const s of specs(ctx)) {
@@ -84,9 +85,12 @@ export function promote(ctx) {
     const tracked = join(ctx.repo, s.research);
     if (!existsSync(live)) continue;
     const [a, b] = [readFileSync(live, 'utf8'), readFileSync(tracked, 'utf8')];
-    if (a === b || Date.parse(JSON.parse(a).asOf) < Date.parse(JSON.parse(b).asOf)) continue;
-    copyFileSync(live, tracked);
-    out.push(s.research);
+    if (a !== b && Date.parse(JSON.parse(a).asOf) < Date.parse(JSON.parse(b).asOf)) continue;
+    if (a !== b) {
+      copyFileSync(live, tracked);
+      out.push(s.research);
+    }
+    rmSync(live);
   }
   return out;
 }

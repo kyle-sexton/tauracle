@@ -139,7 +139,18 @@ test('--promote copies live research newer than or changed from the tracked file
   write(join(ctx.liveDir, 'druid-feral.json'), { ...feral, asOf: '2026-11-20' });
   assert.deepEqual(promote(ctx), ['data/research/druid-feral.json']);
   assert.equal(JSON.parse(readFileSync(join(ctx.repo, SPEC.research), 'utf8')).asOf, '2026-11-20');
+  assert.equal(existsSync(join(ctx.liveDir, 'druid-feral.json')), false, 'the promoted live copy is moved, so it never shadows a later tracked edit');
   assert.deepEqual(promote(ctx), []);
+});
+
+test('--promote drops a live copy identical to the tracked file, and keeps an older one', async (t) => {
+  const { ctx } = sandbox(t, { asOf: '2026-11-19' });
+  write(join(ctx.liveDir, 'druid-feral.json'), readFileSync(join(ctx.repo, SPEC.research), 'utf8'));
+  assert.deepEqual(promote(ctx), []);
+  assert.equal(existsSync(join(ctx.liveDir, 'druid-feral.json')), false);
+  write(join(ctx.liveDir, 'druid-feral.json'), { ...feral, asOf: '2026-11-18' });
+  promote(ctx);
+  assert.equal(existsSync(join(ctx.liveDir, 'druid-feral.json')), true);
 });
 
 const cached = (ctx, url, via, fetchedAt, body = 'old') => {
