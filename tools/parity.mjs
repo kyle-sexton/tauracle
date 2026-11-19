@@ -10,7 +10,8 @@ import { repoRoot } from './config.mjs';
 export const PARITY_DIR = join(repoRoot, 'data', 'parity');
 const VALUES = ['high', 'medium', 'low'];
 const STATUSES = ['todo', 'ported', 'covered', 'waived'];
-const PHASES = { min: 16, max: 22 };
+// Phases that deliver ports (Phase 23 closes the ledgers, Phase 24 is an interview).
+const PHASES = [16, 17, 18, 19, 20, 21, 22, 25];
 
 const gating = (row) => row.value !== 'low' && row.status === 'todo';
 
@@ -26,8 +27,8 @@ export function validateLedger(ledger) {
     if (!VALUES.includes(row.value)) errors.push(`${at}: value ${row.value} is not ${VALUES.join('|')}`);
     if (!STATUSES.includes(row.status)) errors.push(`${at}: status ${row.status} is not ${STATUSES.join('|')}`);
     if (typeof row.evidence !== 'string' || !row.evidence) errors.push(`${at}: evidence is missing`);
-    if (row.phase !== null && !(Number.isInteger(row.phase) && row.phase >= PHASES.min && row.phase <= PHASES.max)) {
-      errors.push(`${at}: phase ${row.phase} is not null or ${PHASES.min}..${PHASES.max}`);
+    if (row.phase !== null && !PHASES.includes(row.phase)) {
+      errors.push(`${at}: phase ${row.phase} is not null or one of ${PHASES.join(", ")}`);
     }
     if (row.phase !== null && !gating(row)) errors.push(`${at}: only a high or medium todo row names a phase`);
   });

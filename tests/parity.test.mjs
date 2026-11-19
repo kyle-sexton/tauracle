@@ -51,13 +51,14 @@ test('--report prints counts per addon and every unphased high or medium todo ro
   ]);
 });
 
-test('the schema check rejects unknown values, phases outside 16..22, and a phase on a row that needs none', () => {
+test('the schema check rejects unknown values, phases outside 16..22 and 25, and a phase on a row that needs none', () => {
   const row = { feature: 'X', value: 'high', status: 'todo', phase: 16, evidence: 'e' };
   const ledger = (r) => ({ addon: 'A', gate: true, rows: [{ ...row, ...r }] });
   assert.deepEqual(validateLedger(ledger({})), []);
   assert.match(validateLedger(ledger({ value: 'H' })).join(), /value H/);
   assert.match(validateLedger(ledger({ status: 'done' })).join(), /status done/);
   assert.match(validateLedger(ledger({ phase: 23 })).join(), /phase 23/);
+  assert.deepEqual(validateLedger(ledger({ phase: 25 })), []);
   assert.match(validateLedger(ledger({ status: 'ported' })).join(), /only a high or medium todo row names a phase/);
   assert.match(validateLedger(ledger({ evidence: '' })).join(), /evidence is missing/);
 });
