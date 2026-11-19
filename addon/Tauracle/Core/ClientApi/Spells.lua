@@ -19,7 +19,7 @@ function ClientApi.PetSpellInBook(spellId)
 end
 
 -- Skill line ids, read by id so the game's language does not matter (as GatherLite's compat.lua does).
-local SKILL_LINE = { herbalism = 182, mining = 186 }
+local SKILL_LINE = { herbalism = 182, mining = 186, fishing = 356 }
 
 --- The character's skill in a gathering profession (rank plus bonuses), or 0 when it is not trained.
 function ClientApi.GatheringSkill(skill)

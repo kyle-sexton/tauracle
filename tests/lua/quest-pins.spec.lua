@@ -27,12 +27,20 @@
 -- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
+-- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Quests/Service.lua
 -- loads: addon/Tauracle/Features/Quests/Pins.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
+api.PlayerLevel = function() return 30 end
+api.PlayerFaction = function() return "Horde" end
+api.QuestGreenRange = function() return 5 end
+api.SkillRank = function() return nil end
+api.MapType = function() return 3 end
+api.QuestTagId = function() return nil end
+api.MaxLevel = function() return 60 end
 api.Now = function() return 7 end
 api.InCombat = function() return false end
 api.PlayerMapId = function() return 1438 end
@@ -54,24 +62,29 @@ TauracleJournal = nil
 ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
 registry:Register({ id = "Snapshot", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-  QuestsOn = function() return { { id = 2, name = "Sharptalon's Claw", level = 30, starts = { { uiMapId = 1438, x = 0.5, y = 0.25 } } } } end,
+  QuestsOn = function(_, map)
+    if map == 1439 then return { { id = 3, name = "Far Quest", level = 30, starts = { { uiMapId = 1439, x = 0.2, y = 0.2 } } } } end
+    return { { id = 2, name = "Sharptalon's Claw", level = 30, starts = { { uiMapId = 1438, x = 0.5, y = 0.25 } } } }
+  end,
+  Xp = function(_, id) if id == 2 then return { level = 30, xp = 2000 } end end,
+  Rules = function(_, id) if id == 2 then return { reputation = { { 76, 250 } }, children = { 6 } } end return {} end,
   Quest = function(_, id) return { id = id, name = "Quest " .. id, level = 7, starts = {}, ends = { { uiMapId = 1438, x = 0.3, y = 0.4 }, { uiMapId = 1, x = 0, y = 0 } } } end,
 } } })
 registry:Load()
 ns.Sources = registry
 
 describe("Quest pins", function()
-  it("draws a pin per quest start on the player's map, labelled with the quest level", function()
+  it("draws a pin per quest start on the player's map, labelled with the quest level and the experience it gives", function()
     ns.QuestPins:Refresh()
     expect(#drawn).to_equal(1)
-    expect(drawn[1].label).to_equal("30")
+    expect(drawn[1].label).to_equal("30 2000xp")
     expect(drawn[1].title).to_equal("Sharptalon's Claw")
   end)
 
   it("records what it drew in the Journal", function()
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect(last.kind).to_equal("quest-pins")
-    expect(last.data).to_equal({ uiMapId = 1438, count = 1, sample = { id = 2, level = 30 } })
+    expect(last.data).to_equal({ uiMapId = 1438, count = 1, sample = { id = 2, level = 30, xp = 2000 } })
   end)
 
   it("names on its pin the class spell a quest teaches (Features/Training)", function()
@@ -119,5 +132,46 @@ describe("Quest pins", function()
     ns.Features:Set("questPins", true)
     expect(#drawn).to_equal(1)
     expect(#turnins).to_equal(1)
+  end)
+
+  it("tags the title, and lists the experience, the reputation and the quests it leads to in the tooltip", function()
+    api.FactionStanding = function(id) if id == 76 then return 4, "Orgrimmar" end end
+    api.QuestRewardMoney = function(id) return id == 2 and 150 or 0 end
+    api.MoneyText = function(copper) return copper .. "c" end
+    ns.QuestPins:Refresh()
+    expect(drawn[1].lines()).to_equal({ { "[30] Sharptalon's Claw" }, { "2000 experience", 0.6, 0.8, 1 }, { "150c", 1, 1, 1 },
+      { "+250 reputation with Orgrimmar", 0.4, 1, 0.4 }, { "Leads to Quest 6", 1, 0.82, 0 } })
+    api.QuestTagId = function(id) return id == 2 and 1 or nil end
+    ns.QuestPins:Refresh()
+    expect(drawn[1].label).to_equal("30+ 2000xp")
+    expect(drawn[1].lines()[1]).to_equal({ "[30+] Sharptalon's Claw" })
+    api.QuestTagId = function() return nil end
+  end)
+
+  it("leaves the experience off with its switch, and hides a grey quest unless grey quests are on", function()
+    ns.Features:Set("questXp", false)
+    expect(drawn[1].label).to_equal("30")
+    ns.Features:Set("questXp", true)
+    api.PlayerLevel = function() return 40 end
+    ns.QuestPins:Refresh()
+    expect(#drawn).to_equal(0)
+    ns.Features:Set("questTrivial", true)
+    expect(#drawn).to_equal(1)
+    ns.Features:Set("questTrivial", false)
+    api.PlayerLevel = function() return 30 end
+    ns.QuestPins:Refresh()
+  end)
+
+  it("draws the quests of the zone the world map shows, and none for the player's own map", function()
+    local view = {}
+    local renderer = ns.MapPins.renderer
+    ns.MapPins.renderer = { Clear = function(_, layer) if layer == "quests:view" then view = {} end end,
+      Draw = function(_, layer, pin) if layer == "quests:view" then view[#view + 1] = pin end end }
+    ns.QuestPins:View(1439)
+    expect(#view).to_equal(1)
+    expect(view[1].title).to_equal("Far Quest")
+    ns.QuestPins:View(1438)
+    expect(#view).to_equal(0)
+    ns.MapPins.renderer = renderer
   end)
 end)

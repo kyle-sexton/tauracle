@@ -1,0 +1,213 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Core/ClientApi/Map.lua
+-- loads: addon/Tauracle/Core/ClientApi/Items.lua
+-- loads: addon/Tauracle/Core/ClientApi/Quests.lua
+-- loads: addon/Tauracle/Core/ClientApi/Spells.lua
+-- loads: addon/Tauracle/Core/ClientApi/Settings.lua
+-- loads: addon/Tauracle/Core/ClientApi/Automation.lua
+-- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Provenance.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
+-- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Display/MapPins.lua
+-- loads: addon/Tauracle/Features/Quests/Rules.lua
+-- loads: addon/Tauracle/Features/Quests/Service.lua
+-- loads: addon/Tauracle/Features/Quests/Objectives.lua
+-- loads: addon/Tauracle/Features/Quests/Tooltips.lua
+-- loads: addon/Tauracle/Features/Quests/Nameplates.lua
+-- loads: addon/Tauracle/Features/Quests/Breadcrumbs.lua
+-- loads: addon/Tauracle/Features/Quests/Townsfolk.lua
+
+local ns = __addon_ns
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
+local api = ns.ClientApi
+local done, log, objectiveDone, progress = {}, { [50] = true, [51] = true }, {}, { ["50:1"] = { 2, 6 } }
+api.Now = function() return 1 end
+api.InCombat = function() return false end
+api.InInstance = function() return false end
+api.PlayerMapId = function() return 1413 end
+api.PlayerLevel = function() return 12 end
+api.PlayerRaceId = function() return 6 end -- tauren: race bit 32
+api.PlayerClassId = function() return 11 end
+api.PlayerFaction = function() return "Horde" end
+api.SkillRank = function() return nil end
+api.HasBit = function(mask, bitValue) return math.floor(mask / bitValue) % 2 == 1 end
+api.QuestLogIds = function() local ids = {} for id in pairs(log) do ids[#ids + 1] = id end table.sort(ids) return ids end
+api.IsQuestInLog = function(id) return log[id] == true end
+api.IsQuestCompleted = function(id) return done[id] == true end
+api.IsQuestComplete = function(id) return id == 51 end
+api.QuestObjectiveDone = function(q, i) return objectiveDone[q .. ":" .. i] == true end
+api.QuestObjectiveProgress = function(q, i) local p = progress[q .. ":" .. i] if p then return "x", p[1], p[2] end end
+api.QuestTagId = function() return nil end
+api.After = function(_, fn) fn() end
+local printed = {}
+local errors = {}
+api.OnError = function(where, message) errors[#errors + 1] = where .. ": " .. message end
+api.Print = function(text) printed[#printed + 1] = text end
+
+local drawn = {}
+ns.MapPins.renderer = {
+  Clear = function(_, layer) drawn[layer] = {} end,
+  Draw = function(_, layer, pin) drawn[layer] = drawn[layer] or {} table.insert(drawn[layer], pin) end,
+}
+
+local P = function(x, y) return { uiMapId = 1413, x = x, y = y } end
+local quests = {
+  [50] = { id = 50, name = "Raptor Hunt", level = 12, requiredLevel = 10, starts = {}, ends = {},
+    objectives = {
+      { kind = "creature", id = 300, name = "Sunscale Raptor", count = 6, points = { P(0.3, 0.3), { uiMapId = 1412, x = 0.1, y = 0.1 } }, npcs = { 300 } },
+      { kind = "item", id = 400, name = "Raptor Claw", count = 4, points = { P(0.4, 0.4) }, npcs = { 301 } },
+    },
+    extraObjectives = { { kind = "extra", text = "Light the signal fire", index = 2, points = { P(0.6, 0.6) } } } },
+  [51] = { id = 51, name = "Follow-up", level = 12, requiredLevel = 10, starts = {}, ends = {}, objectives = {}, extraObjectives = {} },
+  [52] = { id = 52, name = "Breadcrumb", level = 10, requiredLevel = 8, starts = {}, ends = {}, objectives = {}, extraObjectives = {} },
+  [53] = { id = 53, name = "Help the Camp", level = 11, requiredLevel = 9, starts = {}, ends = {}, objectives = {}, extraObjectives = {} },
+  [54] = { id = 54, name = "Alliance Breadcrumb", level = 10, requiredLevel = 8, races = 1, starts = {}, ends = {}, objectives = {}, extraObjectives = {} },
+}
+local rules = { [51] = { breadcrumbs = { 52, 54 } } }
+local npcs = {
+  [500] = { id = 500, name = "Innkeeper Boorand", friendly = "H", points = { P(0.52, 0.3) } },
+  [501] = { id = 501, name = "Innkeeper Sorn", friendly = "A", points = { P(0.1, 0.9) } },
+  [600] = { id = 600, name = "Grub Vendor", friendly = "AH", points = { P(0.55, 0.32) } },
+}
+TauracleJournal = nil
+ns.Journal:Init()
+local registry = ns.SourceRegistry.New()
+registry:Register({ id = "Snapshot", trust = "verified", probe = function() return true end, provides = { QuestSource = {
+  Quest = function(_, id) return quests[id] end,
+  Rules = function(_, id) return rules[id] or {} end,
+  NpcQuests = function(_, id) if id == 500 then return { starts = { 53, 52 }, ends = { 51, 50 } } end end,
+  DropRate = function(_, item, npc) if item == 400 and npc == 301 then return 35.5 end end,
+  NpcFlags = function() return { FLIGHT_MASTER = 8, INNKEEPER = 128 } end,
+  NpcsWithFlags = function(_, masks) return { FLIGHT_MASTER = {}, INNKEEPER = masks.INNKEEPER == 128 and { npcs[500], npcs[501] } or {} } end,
+  Npc = function(_, id) return npcs[id] end,
+  ItemVendors = function(_, id)
+    local items = { [4540] = { vendors = { 600 }, requiredLevel = 5 }, [4542] = { vendors = { 601 }, requiredLevel = 25 } }
+    return items[id]
+  end,
+} } })
+registry:Load()
+ns.Sources = registry
+ns.QuestiePolicy = { supplies = { food = { 4540, 4542 }, drink = {} } }
+
+describe("Objective pins", function()
+  it("marks each open objective's spots on the player's map, extra objectives too, on the minimap as well", function()
+    ns.QuestObjectives:Refresh()
+    expect(errors).to_equal({})
+    local keys = {}
+    for i, pin in ipairs(drawn.objectives) do keys[i] = pin.key end
+    expect(keys).to_equal({ "objective:50:1:1413:0.300:0.300", "objective:50:2:1413:0.400:0.400", "objective:50:2:1413:0.600:0.600" })
+    expect(drawn.objectives[1].minimap).to_equal(true)
+    expect(drawn.objectives[1].lines).to_equal({ { "Raptor Hunt" }, { "Kill Sunscale Raptor x6", 1, 1, 1 } })
+  end)
+
+  it("drops an objective's pins once the game marks it done", function()
+    objectiveDone["50:1"] = true
+    ns.Events:Dispatch("QUEST_LOG_UPDATE")
+    expect(#drawn.objectives).to_equal(2)
+    objectiveDone["50:1"] = nil
+    ns.Features:Set("questObjectives", false)
+    expect(#drawn.objectives).to_equal(0)
+    ns.Features:Set("questObjectives", true)
+    expect(#drawn.objectives).to_equal(3)
+  end)
+end)
+
+describe("Quest tooltips", function()
+  it("names the quest a mob is needed for with the objective's progress, and a drop with its chance", function()
+    expect(ns.QuestTooltips:NpcLines(300)).to_equal({ { "Raptor Hunt: Kill Sunscale Raptor x6 (2/6)", 1, 0.82, 0 } })
+    expect(ns.QuestTooltips:NpcLines(301)).to_equal({ { "Raptor Hunt: Collect Raptor Claw x4, 35.5% drop", 1, 0.82, 0 } })
+    expect(ns.QuestTooltips:NpcLines(999)).to_equal({})
+  end)
+
+  it("lists the quests an NPC starts that the player can take, and the ones in the log it takes back", function()
+    expect(ns.QuestTooltips:NpcLines(500)).to_equal({
+      { "Starts [11] Help the Camp", 1, 1, 0 }, { "Starts [10] Breadcrumb", 1, 1, 0 },
+      { "Turn in Follow-up", 0.4, 1, 0.4 }, { "Takes back Raptor Hunt", 0.7, 0.7, 0.7 } })
+  end)
+end)
+
+describe("Quest nameplates", function()
+  local plate = {}
+  local function frame()
+    local f = {}
+    setmetatable(f, { __index = function() return function() return f end end })
+    return f
+  end
+  api.CreateFrame = function() return frame() end
+  api.NameplateFor = function(unit) if unit == "nameplate1" then return plate, 300 elseif unit == "nameplate2" then return plate, 999 end end
+
+  it("puts the icon on a needed mob's plate only, and never in an instance", function()
+    ns.Events:Dispatch("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    ns.Events:Dispatch("NAME_PLATE_UNIT_ADDED", "nameplate2")
+    expect({ ns.QuestNameplates.icons.nameplate1 ~= nil, ns.QuestNameplates.icons.nameplate2 ~= nil, ns.QuestNameplates.count }).to_equal({ true, false, 1 })
+    ns.Events:Dispatch("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    expect(ns.QuestNameplates.count).to_equal(0)
+    api.InInstance = function() return true end
+    ns.Events:Dispatch("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    api.InInstance = function() return false end
+    expect(ns.QuestNameplates.count).to_equal(0)
+  end)
+
+  it("takes the icon off when its objective is done", function()
+    ns.Events:Dispatch("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    objectiveDone["50:1"] = true
+    ns.Events:Dispatch("QUEST_LOG_UPDATE")
+    expect(ns.QuestNameplates.count).to_equal(0)
+    objectiveDone["50:1"] = nil
+  end)
+end)
+
+describe("Breadcrumb warning", function()
+  it("says once that taking the follow-up lost a breadcrumb the player could have taken, not one for another race", function()
+    printed = {}
+    ns.Events:Dispatch("QUEST_ACCEPTED", 51)
+    ns.Events:Dispatch("QUEST_ACCEPTED", 51)
+    expect(printed).to_equal({ "Tauracle: you took Follow-up before its breadcrumb Breadcrumb; that breadcrumb's experience is now lost." })
+    local last = TauracleJournal.entries[#TauracleJournal.entries]
+    expect({ last.kind, last.data.breadcrumb }).to_equal({ "breadcrumb-lost", 52 })
+  end)
+
+  it("says nothing when the breadcrumb is done or in the log", function()
+    done[52] = true
+    expect(ns.QuestBreadcrumbs:Missed(51)).to_equal({})
+    done[52] = nil
+  end)
+end)
+
+describe("Why a quest is or is not available", function()
+  it("gives the quest and every rule it fails", function()
+    local q, reasons = Tauracle.Quests:Why(54)
+    expect(q.name).to_equal("Alliance Breadcrumb")
+    expect(reasons).to_equal({ { "race", "not for your race" } })
+    local _, none = Tauracle.Quests:Why(53)
+    expect(none).to_equal({})
+    expect(Tauracle.Quests:Why(9999)).to_be_nil()
+  end)
+end)
+
+describe("Townsfolk pins", function()
+  it("marks innkeepers friendly to the player and food vendors for the player's level", function()
+    ns.Townsfolk:Refresh()
+    local titles = {}
+    for i, pin in ipairs(drawn.townsfolk) do titles[i] = pin.title end
+    expect(titles).to_equal({ "Innkeeper Boorand", "Grub Vendor" })
+    expect(drawn.townsfolk[2].lines[2][1]).to_equal("Food and drink for your level")
+  end)
+
+  it("counts a supply while its required level is within 20 below the player's", function()
+    -- 4540 needs level 5, 4542 level 25.
+    expect(ns.Townsfolk.SupplyVendors({ 4540, 4542 }, 12)).to_equal({ [600] = true })
+    expect(ns.Townsfolk.SupplyVendors({ 4540, 4542 }, 25)).to_equal({ [600] = true, [601] = true })
+    expect(ns.Townsfolk.SupplyVendors({ 4540, 4542 }, 26)).to_equal({ [601] = true })
+  end)
+end)

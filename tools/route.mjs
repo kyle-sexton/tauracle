@@ -16,7 +16,8 @@ import { readGlobals } from './lua.mjs';
 const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable']);
 // Directives that ask the player to do something by hand: shown as text only, never acted on.
-const TEXT = new Set(['train', 'trainer', 'vendor', 'fly', 'fp', 'abandon', 'hs', 'home', 'bindlocation', 'use', 'usespell', 'cast', 'equip', 'destroy']);
+const TEXT = new Set(['train', 'trainer', 'vendor', 'fly', 'fp', 'abandon', 'hs', 'home', 'bindlocation', 'use', 'usespell', 'cast', 'equip', 'destroy',
+  'emote', 'stable']);
 const IGNORED = new Set(['target', 'mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 'subzoneskip', 'group', 'skill', 'dungeon',
   'waypoint', 'zone', 'unitscan', 'skipgossipid', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'deathskip', 'pin', 'line', 'timer',
   'aura', 'macro', 'solo', 'skipgossip', 'bankdeposit', 'bronzetube', 'showwhiledead', 'gossipoption', 'addquestitem', 'bankwithdraw',
@@ -110,6 +111,7 @@ function parseStep(lines, report, zones) {
       const p = parsePoint(arg.trim(), zones);
       report[p.kind] += 1;
       if (p.kind === 'zone' && !p.resolved) {
+        step.unresolvedZone = p.name;
         report.unresolved += 1;
         report.unresolvedZones[p.name] = (report.unresolvedZones[p.name] ?? 0) + 1;
       }
@@ -174,21 +176,81 @@ function parseGuide(text, variant, faction, report, zones) {
 
 const emptyReport = () => ({ listed: 0, skipped: 0, parsed: 0, world: 0, zone: 0, unresolved: 0, unresolvedZones: {}, ignored: {}, unknown: {} });
 
+// Adds an extra guide's directive counts to the route's report; its unresolved zones went with its dropped steps.
+function mergeCounts(report, own) {
+  report.world += own.world;
+  report.zone += own.zone;
+  for (const key of ['ignored', 'unknown']) for (const [k, n] of Object.entries(own[key])) report[key][k] = (report[key][k] ?? 0) + n;
+}
+
 /** { guide, report } for one guide's text (the body of RXPGuides.RegisterGuide). */
 export function compileGuideText(text, { variant = 'standard', faction, zones } = {}) {
   const report = emptyReport();
   return { guide: parseGuide(text, variant, faction, report, zones), report };
 }
 
-// The guide files GuideList-forever.xml lists that the route uses, each with its variant (standard or survival).
+// The free TBC/Wrath-era guides (#tbc #wotlk) that carry the route on to level 30, where the Forever guides stop at 22-23.
+// GuideList-forever.xml does not list them; only their steps whose quests the Forever dump (data/quests) holds are kept.
+export const EXTRA_GUIDES = ['Guides/RestedXP Horde 20-30.lua', 'Guides/RestedXP Alliance 23-30.lua'];
+
+// The guide files the route uses, each with its variant (standard or survival): those GuideList-forever.xml lists,
+// then the extra guides that are installed.
 function routeFiles(rxpDir) {
+  const read = (file) => () => readFileSync(join(rxpDir, ...file.split('/')), 'utf8');
   const list = readFileSync(join(rxpDir, 'Guides', 'GuideList-forever.xml'), 'utf8');
-  return [...list.matchAll(/<Script file="([^"]+)"/g)].map((m) => {
+  const listed = [...list.matchAll(/<Script file="([^"]+)"/g)].map((m) => {
     const file = m[1];
     const variant = file.startsWith('Guides/forever/') && !file.includes('/dungeon/') ? 'standard' : file.startsWith('Guides/SurvivalGuide/') ? 'survival' : null;
-    return { file, variant, read: () => readFileSync(join(rxpDir, ...file.split('/')), 'utf8') };
+    return { file, variant, read: read(file) };
   });
+  const extra = EXTRA_GUIDES.filter((file) => existsSync(join(rxpDir, ...file.split('/')))).map((file) => ({ file, variant: 'standard', extra: true, read: read(file) }));
+  return [...listed, ...extra];
 }
+
+const QUEST_KINDS = new Set(['accept', 'turnin', 'complete']);
+
+/** Drops the quest elements whose quest `questIds` lacks, and each step left with none; returns the steps dropped. */
+function keepKnownQuests(guide, questIds) {
+  const before = guide.steps.length;
+  guide.steps = guide.steps.filter((step) => {
+    const quests = step.elements.filter((e) => QUEST_KINDS.has(e.kind));
+    if (!quests.length) return true;
+    step.elements = step.elements.filter((e) => !QUEST_KINDS.has(e.kind) || questIds.has(e.questId));
+    return step.elements.some((e) => QUEST_KINDS.has(e.kind));
+  });
+  return before - guide.steps.length;
+}
+
+const nextNames = (next) => (next ?? '').split(';').map((entry) => {
+  const name = entry.split('<<')[0].trim();
+  return name.slice(name.lastIndexOf('\\') + 1);
+}).filter(Boolean);
+
+/**
+ * A guide whose `next` names no guide this route has (it points into RestedXP's paid guides) continues with the
+ * extra guides of its faction and variant that start above it, lowest level first; Features/Route/Port.lua takes
+ * the first that applies to the character. A Forever guide may jump ahead (the levels between fall to the
+ * aggregate route); an extra guide only continues into one starting by its own top level + 1, and the extra guides
+ * that end the faction's levels continue nowhere, so the alternative (JJ) chains are never spliced in.
+ */
+function linkExtraGuides(guides) {
+  const extra = guides.filter((g) => g.extra);
+  for (const guide of guides) {
+    if (!guide.next) continue;
+    const peers = guides.filter((g) => g.variant === guide.variant && (g.faction === undefined || guide.faction === undefined || g.faction === guide.faction));
+    if (nextNames(guide.next).some((name) => peers.some((g) => g.name === name))) continue;
+    const ahead = extra.filter((g) => peers.includes(g));
+    const from = firstLevel(guide.name) ?? 0;
+    const top = topLevel(guide.name) ?? 0;
+    if (guide.extra && top >= Math.max(...ahead.map((g) => topLevel(g.name) ?? 0))) continue;
+    const onward = ahead.filter((g) => (firstLevel(g.name) ?? 0) > from && (!guide.extra || (firstLevel(g.name) ?? 0) <= top + 1))
+      .sort((a, b) => (firstLevel(a.name) ?? 99) - (firstLevel(b.name) ?? 99));
+    if (onward.length) guide.next = [guide.next, ...onward.map((g) => g.name)].join(';');
+  }
+}
+
+const firstLevel = (name) => Number(/^(\d+)/.exec(name ?? '')?.[1] ?? NaN) || undefined;
+const topLevel = (name) => Number(/^\d+-(\d+)/.exec(name ?? '')?.[1] ?? NaN) || undefined;
 
 /** The installed RXPGuides version and a hash of the guide files the route compiles: { version, hash }. */
 export function guideHash(rxpDir) {
@@ -201,21 +263,52 @@ const rxpVersion = (rxpDir) => /^## Version:\s*(\S+)/m.exec(readFileSync(join(rx
 
 /**
  * { guides, report } for an RXPGuides folder: every guide GuideList-forever.xml lists, standard and survival.
- * `zones` (zoneIds) resolves `.goto Zone,x,y` names; a name it lacks counts as unresolved.
+ * `zones` (zoneIds) resolves `.goto Zone,x,y` names; a name it lacks counts as unresolved. The extra guides
+ * (EXTRA_GUIDES) compile only with `questIds`, the quest ids of the Forever dump; without it they are skipped.
  */
-export function compileRoutes(rxpDir, { zones } = {}) {
+export function compileRoutes(rxpDir, { zones, questIds } = {}) {
   const files = routeFiles(rxpDir);
-  const report = { ...emptyReport(), listed: files.length };
+  const report = { ...emptyReport(), listed: files.filter((f) => !f.extra).length, extra: 0, extraSkipped: 0, dropped: 0 };
   const guides = [];
-  for (const { variant, read } of files) {
+  for (const { variant, extra, read } of files) {
     if (!variant) { report.skipped += 1; continue; }
+    if (extra && !questIds) { report.extraSkipped += 1; continue; }
     const source = read();
-    report.parsed += 1;
+    if (extra) report.extra += 1;
+    else report.parsed += 1;
     const faction = /if faction == "Alliance" then return end/.test(source) ? 'Horde' : /if faction == "Horde" then return end/.test(source) ? 'Alliance' : undefined;
-    for (const m of source.matchAll(/RXPGuides\.RegisterGuide\(\s*\[\[([\s\S]*?)\]\]\s*\)/g)) guides.push(parseGuide(m[1], variant, faction, report, zones));
+    for (const m of source.matchAll(/RXPGuides\.RegisterGuide\(\s*\[\[([\s\S]*?)\]\]\s*\)/g)) {
+      const own = extra ? emptyReport() : report;
+      const guide = parseGuide(m[1], variant, faction, own, zones);
+      if (extra) {
+        // A step in a zone Forever lacks (Blood Elf and Draenei starts) is dropped, not reported as unresolved.
+        const before = guide.steps.length;
+        guide.steps = guide.steps.filter((s) => s.unresolvedZone === undefined);
+        guide.extra = true;
+        guide.dropped = before - guide.steps.length + keepKnownQuests(guide, questIds);
+        report.dropped += guide.dropped;
+        mergeCounts(report, own);
+      }
+      for (const s of guide.steps) delete s.unresolvedZone;
+      guides.push(guide);
+    }
   }
+  if (report.extra) linkExtraGuides(guides);
   Object.assign(report, guideHash(rxpDir));
   return { guides, report };
+}
+
+/** Per faction: { guides, maxLevel, dropped } for the standard guides, maxLevel from the guide names' top levels. */
+export function factionSummary(guides) {
+  const out = {};
+  for (const g of guides) {
+    if (g.variant !== 'standard') continue;
+    const f = (out[g.faction ?? 'any'] ??= { guides: 0, maxLevel: 0, dropped: 0 });
+    f.guides += 1;
+    f.maxLevel = Math.max(f.maxLevel, topLevel(g.name) ?? 0);
+    f.dropped += g.dropped ?? 0;
+  }
+  return out;
 }
 
 const lua = (v) => {
@@ -246,7 +339,7 @@ const FACTION_LETTER = { Horde: 'H', Alliance: 'A' };
 const QUEST_FLAG = { raid: 64, periodic: [4096, 32768, 65536] };
 const DANGER_RADIUS = 0.05;
 const DANGER_LEVELS = 3;
-const VERB = { creature: 'Kill', object: 'Use', item: 'Collect' };
+const VERB = { creature: 'Kill', killcredit: 'Kill', object: 'Use', item: 'Collect', event: 'Go to', spell: 'Cast', reputation: 'Gain reputation' };
 
 /** Bit test without 32-bit truncation: Forever's Skyborne race bits are 2^32 and 2^33. */
 const hasBit = (mask, bit) => Math.floor((mask ?? 0) / bit) % 2 === 1;
@@ -268,17 +361,49 @@ function questFilter(quest, faction) {
   return parts.map((p) => (p.includes('/') ? `(${p})` : p)).join(' ');
 }
 
-/** Why a quest cannot be on a solo leveling route, or null. `routable` holds the uiMapIds of every band zone. */
+const onRoute = (points, routable) => (points ?? []).some((p) => routable.has(p.uiMapId));
+
+/**
+ * Why a quest cannot be on a solo leveling route, or null; `unroutable` also says which end is off the route
+ * (start, end or start+end). `routable` holds the uiMapIds of every band zone. An objective with no point on the
+ * route does not exclude its quest: it becomes a text step (routableQuest).
+ */
 function exclusion(quest, xp, routable) {
-  if (hasBit(quest.flags, QUEST_FLAG.raid)) return 'raid';
-  if (quest.skill) return 'profession';
-  if (hasBit(quest.special, 1) || QUEST_FLAG.periodic.some((bit) => hasBit(quest.flags, bit))) return 'repeatable';
-  if ((quest.objectives ?? []).some((o) => o.elite)) return 'elite';
+  if (hasBit(quest.flags, QUEST_FLAG.raid)) return { why: 'raid' };
+  if (quest.skill) return { why: 'profession' };
+  if (hasBit(quest.special, 1) || QUEST_FLAG.periodic.some((bit) => hasBit(quest.flags, bit))) return { why: 'repeatable' };
+  if ((quest.objectives ?? []).some((o) => o.elite)) return { why: 'elite' };
   const known = xp.get(quest.id);
-  if (known && known[1] <= 0) return 'noxp';
-  const onRoute = (points) => (points ?? []).some((p) => routable.has(p.uiMapId));
-  if (!onRoute(quest.starts) || !onRoute(quest.ends) || !(quest.objectives ?? []).every((o) => onRoute(o.points))) return 'unroutable';
+  if (known && known[1] <= 0) return { why: 'noxp' };
+  const ends = [onRoute(quest.starts, routable) ? null : 'start', onRoute(quest.ends, routable) ? null : 'end'].filter(Boolean);
+  if (ends.length) return { why: 'unroutable', reason: ends.join('+') };
   return null;
+}
+
+/** The quest with each objective that has no point on the route kept as text only (no points). */
+function routableQuest(quest, routable) {
+  if ((quest.objectives ?? []).every((o) => onRoute(o.points, routable))) return [quest, 0];
+  let text = 0;
+  const objectives = quest.objectives.map((o) => {
+    if (onRoute(o.points, routable)) return o;
+    text += 1;
+    return { ...o, points: [] };
+  });
+  return [{ ...quest, objectives }, text];
+}
+
+/** The levels from..to no guide covers, as "none" or ranges ("51,53-54"). */
+export function levelGaps(guides, from, to) {
+  const missing = [];
+  for (let level = from; level <= to; level += 1) if (!guides.some((g) => g.from <= level && level <= g.to)) missing.push(level);
+  if (!missing.length) return 'none';
+  const ranges = [];
+  for (const level of missing) {
+    const last = ranges.at(-1);
+    if (last && last[1] === level - 1) last[1] = level;
+    else ranges.push([level, level]);
+  }
+  return ranges.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(',');
 }
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -313,12 +438,13 @@ function orderTasks(quests, start) {
     let pick = null;
     let pickDistance = Infinity;
     for (const t of open.length ? open : left) {
-      const [point, d] = nearest(t.points, at);
+      // A text-only objective (no point on the route) is done where the player already is.
+      const [point, d] = t.points.length ? nearest(t.points, at) : [null, 0];
       if (d < pickDistance) [pick, pickDistance] = [{ task: t, point }, d];
     }
     out.push(pick);
     done.add(pick.task.key);
-    at = pick.point;
+    at = pick.point ?? at;
     left = left.filter((t) => t !== pick.task);
   }
   return out;
@@ -340,7 +466,8 @@ function dangersNear(point, npcs, faction, band) {
 function toStep({ task, point }, filter, xp, npcs, faction, band) {
   const q = task.quest;
   const element = { kind: task.kind, questId: q.id, text: q.name };
-  const step = { point: { uiMapId: point.uiMapId, zx: point.x, zy: point.y, space: 'map' }, elements: [element], guards: [], warnings: [] };
+  const step = { elements: [element], guards: [], warnings: [] };
+  if (point) step.point = { uiMapId: point.uiMapId, zx: point.x, zy: point.y, space: 'map' };
   if (task.kind === 'accept') {
     step.text = 'Accept';
     const reward = xp.get(q.id)?.[1];
@@ -357,7 +484,7 @@ function toStep({ task, point }, filter, xp, npcs, faction, band) {
     step.text = 'Turn in';
   }
   if (filter) step.filter = filter;
-  step.dangers = dangersNear(point, npcs, faction, band);
+  step.dangers = point ? dangersNear(point, npcs, faction, band) : [];
   return step;
 }
 
@@ -380,19 +507,33 @@ export function buildAggregate({ maps, leveling, zones, xp }) {
     return uiMapId === undefined ? [] : [[name, uiMapId]];
   });
   const routable = new Set(Object.values(leveling.factions).flatMap((bands) => bands.flatMap((b) => bandZones(b).map(([, id]) => id))));
-  const report = { excluded: {} };
+  const report = { excluded: {}, unroutable: {}, unroutableQuests: [], textObjectives: 0 };
   const usable = [];
   for (const q of [...quests.values()].sort((a, b) => a.id - b.id)) {
-    const why = exclusion(q, xp, routable);
-    if (why) report.excluded[why] = (report.excluded[why] ?? 0) + 1;
-    else usable.push(q);
+    const out = exclusion(q, xp, routable);
+    if (out) {
+      report.excluded[out.why] = (report.excluded[out.why] ?? 0) + 1;
+      if (out.reason) {
+        report.unroutable[out.reason] = (report.unroutable[out.reason] ?? 0) + 1;
+        report.unroutableQuests.push({ id: q.id, name: q.name, reason: out.reason });
+      }
+      continue;
+    }
+    const [kept, text] = routableQuest(q, routable);
+    report.textObjectives += text;
+    usable.push(kept);
   }
   const allNpcs = [...npcs.values()];
   const factions = {};
   for (const [faction, bands] of Object.entries(leveling.factions)) {
     const guides = [];
     const placed = new Set();
+    // Contiguous levels: a band no quest fills widens the guides of the band before it (or, for the first band,
+    // the band after it), so every level from the first band to the last has a guide.
+    let previous = null;
+    let pendingFrom = null;
     for (const band of bands) {
+      const bandGuides = [];
       for (const [zone, uiMapId] of bandZones(band)) {
         const here = usable.filter((q) => {
           const level = q.level > 0 ? q.level : q.requiredLevel;
@@ -405,14 +546,25 @@ export function buildAggregate({ maps, leveling, zones, xp }) {
         const start = first.starts.find((p) => p.uiMapId === uiMapId);
         const mapNpcs = allNpcs.filter((n) => (n.points ?? []).some((p) => p.uiMapId === uiMapId));
         const steps = orderTasks(here, start).map((t) => toStep(t, questFilter(t.task.quest, faction), xp, mapNpcs, faction, band));
-        guides.push({ name: `${band.from}-${band.to} ${zone}`, faction, from: band.from, to: band.to, zone, uiMapId, source: `QuestieDB;leveling-zones ${band.source ?? ''}`.trim(), steps });
+        bandGuides.push({ name: '', faction, from: pendingFrom ?? band.from, to: band.to, zone, uiMapId, source: `QuestieDB;leveling-zones ${band.source ?? ''}`.trim(), steps });
+      }
+      if (bandGuides.length) {
+        pendingFrom = null;
+        previous = bandGuides;
+        guides.push(...bandGuides);
+      } else if (previous) {
+        for (const g of previous) g.to = band.to;
+      } else {
+        pendingFrom ??= band.from;
       }
     }
+    for (const g of guides) g.name = `${g.from}-${g.to} ${g.zone}`;
     const offband = usable.filter((q) => !placed.has(q.id) && questFilter(q, faction) !== null).length;
     factions[faction] = guides;
     report[faction] = {
       bands: bands.length, maxLevel: Math.max(...bands.map((b) => b.to)), guides: guides.length,
       quests: placed.size, steps: guides.reduce((n, g) => n + g.steps.length, 0), offband,
+      gaps: levelGaps(guides, Math.min(...bands.map((b) => b.from)), Math.max(...bands.map((b) => b.to))),
     };
   }
   report.unresolvedZones = [...unresolved].sort();
@@ -452,7 +604,7 @@ const NO_DATA = (dir) => [
   '  4. node tools/route.mjs --aggregate',
 ].join('\n');
 
-async function aggregateMain({ data, out }) {
+async function aggregateMain({ data, out, listUnroutable }) {
   const maps = readQuestData(data);
   if (!maps.length) {
     console.error(NO_DATA(data));
@@ -472,32 +624,41 @@ async function aggregateMain({ data, out }) {
   const r = built.report;
   for (const faction of Object.keys(built.factions)) {
     const f = r[faction];
-    console.log(`faction=${faction} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband}`);
+    console.log(`faction=${faction} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} gaps=${f.gaps}`);
   }
-  console.log(`maps=${maps.length} excluded=${Object.entries(r.excluded).map(([k, n]) => `${k}:${n}`).join(',')}`);
+  const counts = (o) => Object.entries(o).map(([k, n]) => `${k}:${n}`).join(',');
+  console.log(`maps=${maps.length} excluded=${counts(r.excluded)}`);
+  console.log(`unroutable=${r.unroutableQuests.length} by=${counts(r.unroutable) || 'none'} textObjectives=${r.textObjectives}`);
+  if (listUnroutable) for (const q of r.unroutableQuests) console.log(`unroutable quest=${q.id} reason=${q.reason} name="${q.name}"`);
   if (r.unresolvedZones.length) console.error(`unresolved zones: ${r.unresolvedZones.join(', ')}`);
 }
 
 const { values: cli } = import.meta.main
-  ? parseArgs({ options: { aggregate: { type: 'boolean' }, data: { type: 'string' }, out: { type: 'string' } } })
+  ? parseArgs({ options: { aggregate: { type: 'boolean' }, data: { type: 'string' }, out: { type: 'string' }, unroutable: { type: 'boolean' } } })
   : { values: {} };
 
 if (import.meta.main && cli.aggregate) {
   await aggregateMain({
     data: cli.data ?? join(repoRoot, 'data', 'quests'),
     out: cli.out ?? join(addonRoot, 'Tauracle', 'Generated', 'Aggregate.lua'),
+    listUnroutable: cli.unroutable,
   });
 } else if (import.meta.main) {
   const addons = join(loadConfig().wowRoot, 'Interface', 'AddOns');
   const zones = zoneIds(readFileSync(join(addons, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
-  const compiled = compileRoutes(join(addons, 'RXPGuides'), { zones });
+  const maps = readQuestData(cli.data ?? join(repoRoot, 'data', 'quests'));
+  const questIds = maps.length ? new Set(maps.flatMap((m) => (m.quests ?? []).map((q) => q.id))) : undefined;
+  if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (/taur dump quests all, node tools/snapshot.mjs --all)');
+  const compiled = compileRoutes(join(addons, 'RXPGuides'), { zones, questIds });
   const r = compiled.report;
   const steps = compiled.guides.reduce((n, g) => n + g.steps.length, 0);
+  for (const g of compiled.guides.filter((x) => x.extra)) console.log(`guide="${g.name}" faction=${g.faction} steps=${g.steps.length} dropped=${g.dropped}`);
+  for (const [faction, f] of Object.entries(factionSummary(compiled.guides))) console.log(`faction=${faction} guides=${f.guides} maxLevel=${f.maxLevel} dropped=${f.dropped}`);
   const dest = join(addonRoot, 'Tauracle', 'Generated', 'Route.lua');
   mkdirSync(join(dest, '..'), { recursive: true });
   writeFileSync(`${dest}.tmp`, renderRouteLua(compiled));
   renameSync(`${dest}.tmp`, dest);
-  console.log(`listed=${r.listed} skipped=${r.skipped} parsed=${r.parsed} guides=${compiled.guides.length} steps=${steps} world=${r.world} zone=${r.zone} unresolved=${r.unresolved} unknown=${Object.keys(r.unknown).length} version=${r.version} hash=${r.hash}`);
+  console.log(`listed=${r.listed} skipped=${r.skipped} parsed=${r.parsed} extra=${r.extra} dropped=${r.dropped} guides=${compiled.guides.length} steps=${steps} world=${r.world} zone=${r.zone} unresolved=${r.unresolved} unknown=${Object.keys(r.unknown).length} version=${r.version} hash=${r.hash}`);
   console.log(`ignored=${Object.entries(r.ignored).map(([k, n]) => `${k}:${n}`).join(',')}`);
   if (r.unresolved) console.error(`unresolved zones: ${JSON.stringify(r.unresolvedZones)}`);
   if (Object.keys(r.unknown).length || r.unresolved) {

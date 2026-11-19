@@ -156,9 +156,11 @@ test('GatherLite\'s node kinds and Forever node positions are vendored as data, 
   const objects = readFileSync(join(dir, 'Objects.lua'), 'utf8');
   const nodes = readFileSync(join(dir, 'Nodes.lua'), 'utf8');
   const { ns } = await readGlobals(`ns = {}\nassert(load([==[${objects}]==]))("Tauracle", ns)\nassert(load([==[${nodes}]==]))("Tauracle", ns)`, ['ns']);
-  assert.deepEqual(ns.GatherObjects['2055'], { kind: 'ore', name: 'copper_vein', minSkill: 1, icon: 'Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\icons\\Ore\\copper' });
+  assert.deepEqual(ns.GatherObjects['2055'], { kind: 'ore', name: 'copper_vein', label: 'Copper Vein', aliases: ['Weak Copper Vein'], minSkill: 1,
+    levels: [1, 25, 50, 100], icon: 'Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\icons\\Ore\\copper' });
   assert.equal(ns.GatherObjects['2843'].minSkill, undefined, 'chests need no skill');
-  assert.equal(ns.GatherObjects['180582'], undefined, 'fishing schools are not gathering pins');
+  assert.deepEqual(ns.GatherObjects['180582'], { kind: 'fishing', name: 'oily_blackmouth_school', label: 'Oily Blackmouth School',
+    icon: 'Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\icons\\Fish\\fish' }, 'fishing pools are vendored too');
   assert.deepEqual(ns.GatherNodes['1731']['1413'], [0.5, 0.25, 0.51, 0.26]);
   assert.ok(existsSync(join(dir, 'icons', 'Ore', 'copper.tga')));
 });
@@ -188,7 +190,20 @@ test('RestedXP\'s curated trainer list is vendored per class as a set of spell i
 test('the report names each source and its version', async (t) => {
   const { report } = await runAsync(t);
   assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'RXPGuides-Libs:copied', 'QuestieDB-Zones:3-areas',
-    'Pawn-Scales:3-scales', 'RXPGuides-StatWeights:3-sets', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:3-objects']);
+    'Pawn-Scales:3-scales', 'RXPGuides-StatWeights:3-sets', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:4-objects', 'Questie-Policy:4-hidden-2-tags']);
+});
+
+test('Questie\'s blacklist, tag corrections and auto-quest deny lists are vendored as the Forever client sees them', async (t) => {
+  const { out } = await runAsync(t);
+  const dir = join(out, 'Tauracle', 'Vendor', 'Questie');
+  const source = readFileSync(join(dir, 'Policy.lua'), 'utf8');
+  const { policy } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)\npolicy = ns.QuestiePolicy`, ['policy']);
+  assert.deepEqual(policy.blacklist, { 7462: true, 1374: true, 78124: 'map', 78132: true },
+    'a false entry and an expression false on Forever (Era content, not Cataclysm) are dropped; HIDE_ON_MAP hides the pin only');
+  assert.deepEqual(policy.tags, { 17: 81, 19: 1 }, 'a correction for TBC and later is not Forever\'s');
+  assert.deepEqual(policy.autoDeny, { npcs: { 15176: true }, accept: { 155: true }, turnIn: { 7810: true, 7811: true } });
+  assert.deepEqual(policy.supplies, { food: [4540, 4541, 117], drink: [159, 1179] }, 'the townsfolk menu\'s food and drink lists');
+  assert.deepEqual(readFileSync(join(dir, 'LICENSE.md')), readFileSync(join(addonsDir, 'Questie', 'LICENSE.md')));
 });
 
 test('WhatsTraining\'s and GatherLite\'s MIT licence files travel with their vendored copies', async (t) => {

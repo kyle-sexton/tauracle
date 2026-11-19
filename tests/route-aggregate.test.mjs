@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildAggregate, readQuestData, readQuestXp, renderAggregateLua } from '../tools/route.mjs';
+import { buildAggregate, levelGaps, readQuestData, readQuestXp, renderAggregateLua } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const fixtures = join(import.meta.dirname, 'fixtures');
@@ -50,11 +50,43 @@ test('each faction gets one guide per band and zone, named by its levels, with e
 test('other faction, elite, raid, profession, repeatable, no-xp, unroutable and off-band quests are left out', async () => {
   const { factions, report } = await build();
   const horde = factions.Horde.flatMap((g) => g.steps.map((s) => s.elements[0].questId));
-  for (const q of [104, 106, 108, 109, 111, 112, 113, 115, 201]) assert.ok(!horde.includes(q), `quest ${q} left out`);
-  for (const q of [101, 102, 103, 105, 107, 110, 114, 116]) assert.ok(horde.includes(q), `quest ${q} kept`);
+  for (const q of [104, 106, 108, 109, 111, 112, 115, 118, 201]) assert.ok(!horde.includes(q), `quest ${q} left out`);
+  for (const q of [101, 102, 103, 105, 107, 110, 113, 114, 116]) assert.ok(horde.includes(q), `quest ${q} kept`);
   assert.deepEqual(factions.Alliance[0].steps.map((s) => s.elements[0].questId), [201, 201, 201]);
   assert.deepEqual(report.excluded, { elite: 1, raid: 1, profession: 1, repeatable: 1, noxp: 1, unroutable: 1 });
   assert.equal(report.Horde.offband, 1);
+});
+
+test('an unroutable quest names the end that is off the route; one whose only objective is off it stays, that objective as text', async () => {
+  const { factions, report } = await build();
+  assert.deepEqual(report.unroutable, { end: 1 });
+  assert.deepEqual(report.unroutableQuests, [{ id: 118, name: 'Letter to the City', reason: 'end' }]);
+  assert.equal(report.textObjectives, 1);
+  const order = steps(factions.Horde[0]);
+  const kill = factions.Horde[0].steps[at(order, 'complete:113')];
+  assert.equal(kill.text, 'Kill Deviate Ravager x3');
+  assert.equal(kill.point, undefined, 'no point to walk to');
+  assert.ok(at(order, 'accept:113') < at(order, 'complete:113') && at(order, 'complete:113') < at(order, 'turnin:113'));
+});
+
+test('a band no quest fills widens the band before it, so the levels stay contiguous and gaps are none', async () => {
+  const contiguous = {
+    ...leveling,
+    factions: {
+      Horde: [{ from: 1, to: 9, zones: ['Darkshore'] }, ...leveling.factions.Horde, { from: 22, to: 23, zones: ['Darkshore'] }],
+      Alliance: leveling.factions.Alliance,
+    },
+  };
+  const { factions, report } = buildAggregate({ maps: readQuestData(join(fixtures, 'quests')), leveling: contiguous, zones, xp: await readQuestXp(join(fixtures, 'questxp')) });
+  assert.deepEqual(factions.Horde.map((g) => g.name), ['1-17 The Barrens', '18-23 Stonetalon Mountains']);
+  assert.equal(report.Horde.gaps, 'none');
+  assert.equal(report.Alliance.gaps, 'none');
+});
+
+test('gaps list the levels no guide covers as single levels and ranges', () => {
+  assert.equal(levelGaps([{ from: 1, to: 9 }, { from: 12, to: 12 }], 1, 14), '10-11,13-14');
+  assert.equal(levelGaps([{ from: 1, to: 5 }, { from: 6, to: 6 }], 1, 6), 'none');
+  assert.equal(levelGaps([{ from: 2, to: 5 }], 1, 6), '1,6');
 });
 
 test('class and race quests carry a route filter; a full faction mask, Skyborne included, carries none', async () => {

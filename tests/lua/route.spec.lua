@@ -253,3 +253,26 @@ describe("RestedXP adapter", function()
     expect(detail).to_equal("Generated/Route.lua not loaded (run node tools/route.mjs)")
   end)
 end)
+
+describe("Route orphans and quest experience", function()
+  it("lists the quests in the log no step from the current one on names, and none when there is no route", function()
+    reset()
+    game.log = { [747] = true, [9001] = true }
+    api.QuestLogIds = function() local ids = {} for id in pairs(game.log) do ids[#ids + 1] = id end table.sort(ids) return ids end
+    expect(Route:Orphans()).to_equal({ 9001 })
+    TauracleCharacter.mode = "complete"
+    expect(Route:Orphans()).to_equal({})
+    TauracleCharacter.mode = "fast"
+  end)
+
+  it("adds the experience a quest gives at the player's level to its open quest text, replacing a base figure", function()
+    reset()
+    ns.Facade.Quests = { Xp = function(_, id, level) return id == 747 and level == 1 and 420 or 0 end }
+    local step = { text = "Speak", elements = { { kind = "accept", questId = 747, text = "The Hunt Begins (875 xp)" }, { kind = "accept", questId = 750, text = "Other" } }, guards = {}, warnings = {} }
+    expect(Route:View(step).text).to_equal("Speak - The Hunt Begins (420 xp), Other")
+    ns.Features:Set("questXp", false)
+    expect(Route:View(step).text).to_equal("Speak - The Hunt Begins (875 xp), Other")
+    ns.Features:Set("questXp", true)
+    ns.Facade.Quests = nil
+  end)
+end)

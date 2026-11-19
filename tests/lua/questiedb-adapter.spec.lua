@@ -19,6 +19,13 @@ local quests = {
     objectives = { { { 300, "Kill Sharptalon", 1 } }, { { 200, nil, 2 } }, { { 400, nil, 3 } }, nil, { { { 301, 302 }, 303, "Help a wisp", 1 } } } },
   [3] = { name = "Object start", questLevel = 4, requiredLevel = 1, startedBy = { nil, { 200 } }, requiredRaces = 8 },
   [4] = { name = "Elsewhere", questLevel = 9, requiredLevel = 5, startedBy = { { 101 } } },
+  [5] = { name = "Claws First", questLevel = 12, requiredLevel = 10, startedBy = { { 100, 310 } }, requiredMaxLevel = 20,
+    requiredSpell = -133, disabledByQuest = 11, availableUntilCompleted = 12,
+    nextQuestInChain = 6, parentQuest = 7, breadcrumbForQuestId = 8, breadcrumbs = { 9 }, childQuests = { 10 },
+    reputationReward = { { 76, 250 } },
+    objectives = { { { 300, nil, 1 } }, nil, { { 400, nil, 5 } }, { 76, 3000 }, nil, { { 133, "Cast it" } } },
+    triggerEnd = { "Find the camp", { [141] = { { 60, 60 } } } },
+    extraObjectives = { { { [141] = { { 70, 70 } } }, "event", "Use the totem", 2 }, { nil, "slay", "Unplaced", 1 } } },
 }
 local npcs = {
   [100] = { name = "Starter", spawns = { [141] = { { 50, 25 } } }, friendlyToFaction = "AH" },
@@ -26,7 +33,7 @@ local npcs = {
   [300] = { name = "Sharptalon", minLevel = 31, maxLevel = 32, rank = 1, spawns = { [141] = { { 40, 40 } } } },
   [301] = { name = "Wisp", rank = 0, spawns = { [141] = { { 1, 2 } } } },
   [302] = { name = "Elder Wisp", rank = 2, spawns = { [141] = { { 3, 4 } } } },
-  [303] = { name = "Wisp credit" },
+  [303] = { name = "Wisp credit", questStarts = { 5 }, questEnds = { 2, 5 } },
   [310] = { name = "Crowd", minLevel = 5, maxLevel = 6, rank = 0, friendlyToFaction = "A", spawns = { [141] = {} } },
 }
 for i = 1, 45 do npcs[310].spawns[141][i] = { i, i } end
@@ -38,7 +45,12 @@ local function entity(rows)
     GetAllIds = function() local ids = {} for id in pairs(rows) do ids[#ids + 1] = id end table.sort(ids) return ids end,
   }
 end
-TauracleQuestieDB = { contractVersion = 4, Quest = entity(quests), Npc = entity(npcs), Object = entity(objects), Item = entity(items) }
+local support = {
+  QuestXP = { db = { [5] = { 12, 875 } } },
+  QuestieClassicItemDrops = { wowheadData = "return { [400] = { [300] = 35.5 } }", cmangosData = "return { [400] = { [300] = 20, [301] = 4 } }" },
+}
+TauracleQuestieDB = { contractVersion = 4, Quest = entity(quests), Npc = entity(npcs), Object = entity(objects), Item = entity(items),
+  ObjectiveFirst = { itemObjectiveFirst = { [5] = true } }, Support = { Get = function(name) return support[name] end } }
 ns.ClientApi.Global = function(name) return _G[name] end
 ns.AreaToUiMap = { [141] = 1438, [1] = 1426 }
 
@@ -53,7 +65,7 @@ describe("QuestieDB adapter", function()
 
   it("lists the quests whose starters stand on a map, with points converted to 0-1", function()
     local list = adapter.provides.QuestSource:QuestsOn(1438)
-    expect(#list).to_equal(2)
+    expect(#list).to_equal(3)
     expect(list[1].id).to_equal(2)
     expect(list[1].level).to_equal(30)
     expect(list[1].starts).to_equal({ { uiMapId = 1438, x = 0.5, y = 0.25 } })
@@ -75,7 +87,7 @@ describe("QuestieDB adapter", function()
     local o = adapter.provides.QuestSource:Quest(2).objectives
     expect(#o).to_equal(4)
     expect(o[1]).to_equal({ kind = "creature", id = 300, name = "Sharptalon", text = "Kill Sharptalon", count = 1, elite = true,
-      points = { { uiMapId = 1438, x = 0.4, y = 0.4 } } })
+      points = { { uiMapId = 1438, x = 0.4, y = 0.4 } }, npcs = { 300 } })
     expect(o[2]).to_equal({ kind = "object", id = 200, name = "Chest", count = 2, elite = false,
       points = { { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } } })
     expect(o[3].kind).to_equal("item")
@@ -83,6 +95,7 @@ describe("QuestieDB adapter", function()
     expect(o[3].elite).to_equal(true)
     expect(o[3].points).to_equal({ { uiMapId = 1438, x = 0.4, y = 0.4 } })
     expect(o[4].id).to_equal(303)
+    expect({ o[3].npcs, o[4].npcs }).to_equal({ { 300 }, { 301, 302 } })
     expect(o[4].elite).to_equal(false)
     expect(#o[4].points).to_equal(2)
   end)
@@ -103,6 +116,36 @@ describe("QuestieDB adapter", function()
     expect(#crowd.points >= 15).to_equal(true)
     expect(qs:Npc(9999)).to_be_nil()
     expect(qs:NpcIds()).to_equal({ 100, 101, 300, 301, 302, 303, 310 })
+  end)
+
+  it("orders objectives as the game does: QuestieDB's ObjectiveFirst moves the item to the front; reputation, spell and event follow", function()
+    local o = adapter.provides.QuestSource:Quest(5).objectives
+    local kinds = {}
+    for i, x in ipairs(o) do kinds[i] = x.kind end
+    expect(kinds).to_equal({ "item", "creature", "reputation", "spell", "event" })
+    expect({ o[3].id, o[3].count }).to_equal({ 76, 3000 })
+    expect({ o[5].text, o[5].points }).to_equal({ "Find the camp", { { uiMapId = 1438, x = 0.6, y = 0.6 } } })
+    expect(adapter.provides.QuestSource:Quest(2).objectives[4].kind).to_equal("killcredit")
+  end)
+
+  it("gives the extra objectives that have spawns, each with the game's objective index", function()
+    expect(adapter.provides.QuestSource:Quest(5).extraObjectives).to_equal({
+      { kind = "extra", text = "Use the totem", index = 2, points = { { uiMapId = 1438, x = 0.7, y = 0.7 } } } })
+  end)
+
+  it("gives the fields the eligibility rules read, with each starter's friendliness", function()
+    local r = adapter.provides.QuestSource:Rules(5)
+    expect({ r.maxLevel, r.nextInChain, r.parent, r.breadcrumbFor, r.breadcrumbs, r.children, r.reputation, r.starterFactions, r.spell, r.disabledBy, r.untilDone })
+      .to_equal({ 20, 6, 7, 8, { 9 }, { 10 }, { { 76, 250 } }, { "AH", "A" }, -133, 11, 12 })
+  end)
+
+  it("gives a quest's base experience, an NPC's quests and an item's drop rate, Wowhead's before cmangos'", function()
+    local qs = adapter.provides.QuestSource
+    expect(qs:Xp(5)).to_equal({ level = 12, xp = 875 })
+    expect(qs:Xp(2)).to_be_nil()
+    expect(qs:NpcQuests(303)).to_equal({ starts = { 5 }, ends = { 2, 5 } })
+    expect(qs:NpcQuests(9999)).to_be_nil()
+    expect({ qs:DropRate(400, 300), qs:DropRate(400, 301), qs:DropRate(400, 302) }).to_equal({ 35.5, 4 })
   end)
 
   it("fails the probe when the copy is missing", function()

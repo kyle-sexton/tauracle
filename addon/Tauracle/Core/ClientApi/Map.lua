@@ -45,6 +45,67 @@ function ClientApi.MapPosFromWorld(instance, x, y, uiMapId)
   return plain(mx), plain(my)
 end
 
+--- Enum.UIMapType of a map (3 = Zone, 2 = Continent), or nil.
+function ClientApi.MapType(uiMapId)
+  local info = uiMapId and C_Map.GetMapInfo(uiMapId)
+  return info and plain(info.mapType)
+end
+
+--- Yards from the player to a point (0..1 on uiMapId), or nil when either is unknown or on another world.
+function ClientApi.YardsTo(uiMapId, x, y)
+  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  if not hbd then return nil end
+  local px, py, playerMap = hbd:GetPlayerZonePosition()
+  if not (px and playerMap) then return nil end
+  return hbd:GetZoneDistance(playerMap, px, py, uiMapId, x, y)
+end
+
+-- The world map is read from an own frame's OnUpdate, never through a hook on Blizzard's map frame (GatherLite's
+-- worldmap.lua does the same, so its protected transitions are never tainted).
+local mapWatchers, watchedMap, mapWatcher = {}, false, nil
+
+--- Calls fn(uiMapId) when the world map opens on, or moves to, another map; fn(nil) when it closes.
+function ClientApi.WatchWorldMap(fn)
+  mapWatchers[#mapWatchers + 1] = ClientApi.Protect("world map watch", fn)
+  if mapWatcher then return end
+  mapWatcher = CreateFrame("Frame")
+  local elapsed = 0
+  mapWatcher:SetScript("OnUpdate", function(_, dt)
+    elapsed = elapsed + dt
+    if elapsed < 0.25 then return end
+    elapsed = 0
+    local map = WorldMapFrame and WorldMapFrame:IsVisible() and plain(WorldMapFrame:GetMapID()) or nil
+    if map == watchedMap then return end
+    watchedMap = map
+    for _, watcher in ipairs(mapWatchers) do watcher(map) end
+  end)
+end
+
+-- Find Minerals and Find Herbs, the tracking spells GatherLite's tracking.lua looks for.
+local GATHER_TRACKING = { [2580] = "mining", [2383] = "herbalism" }
+
+--- The minimap tracking as read: { active = whether any spell tracking is on, kinds = { mining = name, herbalism = name } }
+--- naming the gathering trackers the character has; nil when this client has no tracking API. Read only: turning
+--- tracking on (C_Minimap.SetTracking) is an acting call this addon never makes.
+function ClientApi.GatheringTracking()
+  if not (C_Minimap and C_Minimap.GetNumTrackingTypes and C_Minimap.GetTrackingInfo) then return nil end
+  local out = { active = false, kinds = {} }
+  for index = 1, plain(C_Minimap.GetNumTrackingTypes()) or 0 do
+    local info = C_Minimap.GetTrackingInfo(index)
+    if info then
+      local id = plain(info.spellID)
+      if not id and C_Spell and C_Spell.GetSpellName then
+        for spellId in pairs(GATHER_TRACKING) do
+          if plain(info.name) and plain(info.name) == C_Spell.GetSpellName(spellId) then id = spellId end
+        end
+      end
+      if plain(info.active) and (plain(info.type) == "spell" or id) then out.active = true end
+      if GATHER_TRACKING[id] then out.kinds[GATHER_TRACKING[id]] = plain(info.name) end
+    end
+  end
+  return out
+end
+
 --- The direction to a point (0..1 on uiMapId) turned by the player's facing, in radians for
 --- Texture:SetRotation, and the distance in yards, as RestedXP's arrow (RXPGuides map.lua:123-139). nil without
 --- a facing (instances) or when the point is on another world.

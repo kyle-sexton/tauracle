@@ -10,6 +10,7 @@
 -- loads: addon/Tauracle/Display/MapPins.lua
 
 local ns = __addon_ns
+local api = ns.ClientApi
 local drawn, cleared = {}, 0
 ns.MapPins.renderer = {
   Clear = function(_, layer) cleared = cleared + 1 drawn = {} end,
@@ -62,5 +63,113 @@ describe("MapPins", function()
   it("marks a pin unverified when its source is untrusted", function()
     ns.MapPins:Replace("quests", { { key = "a", point = { uiMapId = 1, x = 0, y = 0 }, label = "5", provenance = unverified } })
     expect(drawn[1].unverified).to_equal(true)
+  end)
+end)
+
+describe("MapPins merge", function()
+  local byLayer = {}
+  local function track()
+    byLayer = {}
+    ns.MapPins.renderer = {
+      Clear = function(_, layer) byLayer[layer] = {} end,
+      Draw = function(_, layer, pin) byLayer[layer] = byLayer[layer] or {} table.insert(byLayer[layer], pin) end,
+    }
+    ns.MapPins.layers, ns.MapPins.drawn, ns.MapPins.signatures, ns.MapPins.shown = {}, {}, {}, {}
+  end
+
+  it("draws a quest and a gathering pin within the merge radius as one quest pin listing both", function()
+    track()
+    ns.MapPins:Replace("gathering", { { key = "node:1", point = { uiMapId = 1413, x = 0.500, y = 0.500 }, label = "", title = "Copper Vein", provenance = verified } })
+    ns.MapPins:Replace("quests", { { key = "quest:9:1413", point = { uiMapId = 1413, x = 0.504, y = 0.503 }, label = "12", title = "Raptor Hunt", provenance = verified } })
+    expect(#byLayer.quests).to_equal(1)
+    expect(#byLayer.gathering).to_equal(0)
+    local group = ns.MapPins.Group(byLayer.quests[1])
+    expect({ group[1].title, group[2].title }).to_equal({ "Raptor Hunt", "Copper Vein" })
+  end)
+
+  it("keeps pins apart beyond the merge radius, and on another map at the same spot", function()
+    track()
+    ns.MapPins:Replace("gathering", {
+      { key = "node:1", point = { uiMapId = 1413, x = 0.500, y = 0.500 }, label = "", provenance = verified },
+      { key = "node:2", point = { uiMapId = 1413, x = 0.508, y = 0.500 }, label = "", provenance = verified },
+      { key = "node:3", point = { uiMapId = 1412, x = 0.500, y = 0.500 }, label = "", provenance = verified },
+    })
+    expect(#byLayer.gathering).to_equal(3)
+  end)
+
+  it("with the merge switch off keeps nearby pins apart, merging only the very same spot", function()
+    track()
+    ns.Features = { IsOn = function(_, key) return key ~= "mapPinMerge" end }
+    ns.Settings = { Option = function() return { key = "mapPinMerge" } end }
+    ns.MapPins:Replace("gathering", {
+      { key = "node:1", point = { uiMapId = 1413, x = 0.500, y = 0.500 }, label = "", provenance = verified },
+      { key = "node:2", point = { uiMapId = 1413, x = 0.503, y = 0.500 }, label = "", provenance = verified },
+      { key = "node:3", point = { uiMapId = 1413, x = 0.500, y = 0.500 }, label = "", provenance = verified },
+    })
+    ns.Features, ns.Settings = nil, nil
+    expect(#byLayer.gathering).to_equal(2)
+  end)
+
+  it("puts a turn-in in front of an objective and a quest at one spot, and highlights the group by any of its keys", function()
+    track()
+    ns.MapPins:Replace("objectives", { { key = "objective:7:1", point = { uiMapId = 1, x = 0.2, y = 0.2 }, label = "", provenance = verified } })
+    ns.MapPins:Replace("quests", { { key = "quest:8:1", point = { uiMapId = 1, x = 0.201, y = 0.2 }, label = "3", provenance = verified } })
+    ns.MapPins:Replace("turnins", { { key = "turnin:7:1", point = { uiMapId = 1, x = 0.2, y = 0.201 }, label = "", provenance = verified } })
+    expect(#byLayer.turnins).to_equal(1)
+    expect(#byLayer.quests).to_equal(0)
+    expect(#byLayer.objectives).to_equal(0)
+    expect(#ns.MapPins.Group(byLayer.turnins[1])).to_equal(3)
+    expect(ns.MapPins:Highlight("quest:8:")).to_equal(1)
+    expect(byLayer.turnins[1].highlighted).to_equal(true)
+  end)
+end)
+
+describe("MapPins minimap", function()
+  it("shows a minimap pin beyond 70 yards and within 400, as GatherLite does", function()
+    local visible = ns.MapPins.MinimapVisible
+    expect({ visible(69, 70, 400), visible(70, 70, 400), visible(71, 70, 400), visible(400, 70, 400), visible(401, 70, 400), visible(nil, 70, 400) })
+      .to_equal({ false, false, true, true, false, false })
+    expect({ visible(71), visible(399), visible(500) }).to_equal({ true, true, false })
+  end)
+
+  it("shows only the minimap pins in range, tells the layer's listeners the count, and hides a pin the player walked up to", function()
+    local shown, counts = {}, {}
+    ns.MapPins.renderer = { Clear = function() end, Draw = function() end,
+      SetMinimap = function(_, layer, pin, on) shown[pin.key] = on or nil end }
+    ns.MapPins.layers, ns.MapPins.drawn, ns.MapPins.signatures, ns.MapPins.shown, ns.MapPins.minimapCounts = {}, {}, {}, {}, nil
+    ns.MapPins:OnMinimapCount("gathering", function(n) counts[#counts + 1] = n end)
+    local yards = { ["node:near"] = 30, ["node:mid"] = 150, ["node:far"] = 900, ["node:world"] = 150 }
+    local function pin(key, x, minimap) return { key = key, point = { uiMapId = 1413, x = x, y = 0.5 }, label = "", minimap = minimap, provenance = verified } end
+    ns.MapPins:Replace("gathering", { pin("node:near", 0.1, true), pin("node:mid", 0.2, true), pin("node:far", 0.3, true), pin("node:world", 0.4, false) })
+    local by = {}
+    for _, p in ipairs(ns.MapPins.drawn.gathering) do by[p.point.x] = p.key end
+    ns.MapPins:UpdateMinimap(function(point) return yards[by[point.x]] end)
+    expect(shown).to_equal({ ["node:mid"] = true })
+    expect(ns.MapPins:MinimapCount("gathering")).to_equal(1)
+    yards["node:mid"] = 50
+    ns.MapPins:UpdateMinimap(function(point) return yards[by[point.x]] end)
+    expect(shown).to_equal({})
+    expect(counts[#counts]).to_equal(0)
+  end)
+
+  it("puts world-map pins on their own zone map only and minimap pins without edge floating", function()
+    local added = {}
+    local frame = {}
+    setmetatable(frame, { __index = function() return function() return frame end end })
+    local fakeLib = {
+      AddWorldMapIconMap = function(_, _, _, uiMapId, x, y, flag) added[#added + 1] = { "world", uiMapId, flag } end,
+      AddMinimapIconMap = function(_, _, _, uiMapId, x, y, parent, float) added[#added + 1] = { "minimap", uiMapId, parent, float } end,
+      RemoveWorldMapIcon = function() end, RemoveMinimapIcon = function() end,
+    }
+    local library, createFrame, global = api.Library, api.CreateFrame, api.Global
+    api.Library = function() return fakeLib end
+    api.CreateFrame = function() return frame end
+    api.Global = function() return frame end
+    local renderer = ns.MapPins.HbdRenderer
+    local p = { key = "node:x", point = { uiMapId = 1413, x = 0.5, y = 0.5 }, label = "", provenance = verified }
+    renderer:Draw("gathering", p)
+    renderer:SetMinimap("gathering", p, true)
+    api.Library, api.CreateFrame, api.Global = library, createFrame, global
+    expect(added).to_equal({ { "world", 1413, 0 }, { "minimap", 1413, false, false } })
   end)
 end)

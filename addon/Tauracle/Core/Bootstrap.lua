@@ -96,6 +96,27 @@ function commands.route(sub, arg)
   api.Print(ns.RouteLine.Text(route:View(current.value)))
 end
 
+-- /taur why <questId>: why a quest is or is not on the map, rule by rule (Features/Quests/Rules.lua).
+function commands.why(id)
+  local questId = tonumber(id)
+  if not questId then return api.Print("Tauracle: /taur why <questId>") end
+  local q, reasons = ns.Facade.Quests:Why(questId)
+  if not q then return api.Print("Tauracle: no source knows quest " .. questId .. ".") end
+  if #reasons == 0 then return api.Print(string.format("Tauracle: %s (%d) is available to you.", q.name, questId)) end
+  for _, why in ipairs(reasons) do api.Print(string.format("Tauracle: %s (%d) %s: %s.", q.name, questId, why[1], why[2])) end
+end
+
+-- /taur orphans: the quests in the log the route no longer uses; abandoning one is yours to do.
+function commands.orphans()
+  local ids = ns.Facade.Route:Orphans()
+  if #ids == 0 then return api.Print("Tauracle: every quest in your log is on the route.") end
+  for _, id in ipairs(ids) do
+    local answer = ns.Sources:Ask("QuestSource", "Quest", id)
+    api.Print(string.format("Tauracle: not on the route: %s (%d)", answer and answer.value.name or "?", id))
+  end
+  ns.Journal:Append("route-orphans", "log", { count = #ids, first = ids[1] })
+end
+
 -- /taur setup: the first-login wizard again (spec and goal).
 function commands.setup() ns.Facade.Onboarding:Open() end
 
@@ -111,7 +132,7 @@ api.RegisterSlash("TAURACLE", "/taur", function(input)
   local words = {}
   for word in string.gmatch(input or "", "%S+") do words[#words + 1] = word end
   local command = commands[words[1] or "options"]
-  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur [options] | status | setup | train | talents | route [preview <level>] | check gear | dump quests [uiMapId | all]") end
+  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur [options] | status | setup | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all]") end
 end)
 
 ns.Events:Attach()

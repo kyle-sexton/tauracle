@@ -30,6 +30,9 @@
 -- loads: addon/Tauracle/Sources/GatherLite/Adapter.lua
 -- loads: addon/Tauracle/Features/Gathering/Service.lua
 -- loads: addon/Tauracle/Features/Gathering/Pins.lua
+-- loads: addon/Tauracle/Sources/Gathered/Adapter.lua
+-- loads: addon/Tauracle/Features/Gathering/Learn.lua
+-- loads: addon/Tauracle/Features/Gathering/Tracking.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -46,10 +49,13 @@ ns.MapPins.renderer = {
   Draw = function(_, layer, pin) drawn[layer][#drawn[layer] + 1] = pin end,
 }
 
+local copper = { kind = "ore", name = "copper_vein", label = "Copper Vein", aliases = { "Weak Copper Vein" }, minSkill = 1,
+  levels = { 1, 25, 50, 100 }, icon = "Ore\\copper" }
 ns.GatherObjects = {
-  [1731] = { kind = "ore", name = "copper_vein", minSkill = 1, icon = "Ore\\copper" },
-  [2055] = { kind = "ore", name = "copper_vein", minSkill = 1, icon = "Ore\\copper" },
-  [1732] = { kind = "ore", name = "tin_vein", minSkill = 65, icon = "Ore\\tin" },
+  [1731] = copper,
+  [2055] = copper,
+  [1732] = { kind = "ore", name = "tin_vein", label = "Tin Vein", minSkill = 65, levels = { 65, 90, 115, 165 }, icon = "Ore\\tin" },
+  [180582] = { kind = "fishing", name = "oily_blackmouth_school", label = "Oily Blackmouth School", icon = "Fish\\hook" },
   [1617] = { kind = "herb", name = "silverleaf", minSkill = 1, icon = "Herb\\silverleaf" },
   [2843] = { kind = "container", name = "battered_chest", icon = "Open\\Chest" },
 }
@@ -59,12 +65,14 @@ ns.GatherNodes = {
   [1617] = { [1413] = { 0.3, 0.3 } },
   [2843] = { [1413] = { 0.7, 0.7 } },
   [1732] = { [1413] = { 0.9, 0.9 } },
+  [180582] = { [1413] = { 0.2, 0.8 } },
 }
 
 TauracleJournal = nil
 ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.GatherLite)
+registry:Register(ns.SourceAdapters.Gathered)
 registry:Load()
 ns.Sources = registry
 
@@ -106,5 +114,177 @@ describe("Gathering", function()
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect(last.kind).to_equal("gather-pins")
     expect(last.data.uiMapId).to_equal(1413)
+  end)
+end)
+
+local function kinds()
+  local out = {}
+  for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do out[n.kind] = (out[n.kind] or 0) + 1 end
+  return out
+end
+
+describe("Gathering switches", function()
+  it("hides one kind with its switch and shows fishing pools only with Fishing trained", function()
+    expect(kinds()).to_equal({ ore = 3, container = 1 })
+    professions.fishing = 1
+    expect(kinds()).to_equal({ ore = 3, container = 1, fishing = 1 })
+    ns.Features:Set("gatherFishing", false)
+    ns.Features:Set("gatherContainer", false)
+    expect(kinds()).to_equal({ ore = 3 })
+    ns.Features:Set("gatherFishing", true)
+    ns.Features:Set("gatherContainer", true)
+    professions.fishing = nil
+  end)
+
+  it("never marks a resource on the ignore list", function()
+    ns.Settings:Set("gathering.ignored", { copper_vein = true })
+    expect(kinds()).to_equal({ container = 1 })
+    ns.Settings:Set("gathering.ignored", {})
+  end)
+
+  it("offers every shipped resource by its English name for the ignore list", function()
+    expect(ns.Settings:Option("gathering.ignored").choices().copper_vein).to_equal("Copper Vein")
+  end)
+
+  it("keeps gathering pins off the minimap and the zone map when their display switches are off", function()
+    ns.Features:Set("gatheringMinimap", false)
+    ns.Features:Set("gatheringWorldMap", false)
+    ns.GatheringPins:Refresh()
+    expect({ drawn.gathering[1].minimap, drawn.gathering[1].world }).to_equal({ false, false })
+    ns.Features:Set("gatheringMinimap", true)
+    ns.Features:Set("gatheringWorldMap", true)
+    ns.GatheringPins:Refresh()
+    expect({ drawn.gathering[1].minimap, drawn.gathering[1].world }).to_equal({ true, true })
+  end)
+end)
+
+describe("Gathering skill-up colour", function()
+  it("colours a node by GatherLite's tiers: red below, then orange, yellow, green and grey at each tier's skill", function()
+    local tier = Tauracle.Gathering.Tier
+    local levels = { 1, 25, 50, 100 }
+    expect({ tier(levels, 0), tier(levels, 1), tier(levels, 24), tier(levels, 25), tier(levels, 50), tier(levels, 99), tier(levels, 100) })
+      .to_equal({ "red", "orange", "orange", "yellow", "green", "green", "grey" })
+    expect(tier(nil, 10)).to_be_nil()
+  end)
+
+  it("names the profession and skill in the pin tooltip, in the tier colour for the character's skill", function()
+    professions.mining = 60
+    local text, colour, t = Tauracle.Gathering:Requirement(copper)
+    expect({ text, colour, t }).to_equal({ "Requires Mining (1)", { 0.12, 1, 0 }, "green" })
+    expect(Tauracle.Gathering:Requirement(ns.GatherObjects[2843])).to_be_nil()
+    ns.GatheringPins:Refresh()
+    local pin
+    for _, p in ipairs(drawn.gathering) do if p.title == "Copper Vein" then pin = p end end
+    expect(pin.lines()).to_equal({ { "Copper Vein" }, { "Requires Mining (1)", 0.12, 1, 0 } })
+  end)
+
+  it("puts the same line on the tooltip of a tracking dot or node named after a resource", function()
+    local text, colour = ns.GatherTracking.Line("Weak Copper Vein")
+    expect({ text, colour }).to_equal({ "Requires Mining (1)", { 0.12, 1, 0 } })
+    expect(ns.GatherTracking.Line("Peacebloom")).to_be_nil()
+  end)
+end)
+
+describe("Gathering minimap count", function()
+  it("journals the minimap count as the player walks, at most once a minute, so tools/journal.mjs can read it", function()
+    local yards, clock = 150, 100
+    api.Now = function() return clock end
+    ns.MapPins:UpdateMinimap(function() return yards end)
+    local last = TauracleJournal.entries[#TauracleJournal.entries]
+    expect({ last.kind, last.data.uiMapId, last.data.minimap }).to_equal({ "gather-pins", 1413, 3 })
+    local entries = #TauracleJournal.entries
+    yards, clock = 2000, 130
+    ns.MapPins:UpdateMinimap(function() return yards end)
+    expect(#TauracleJournal.entries).to_equal(entries)
+    yards, clock = 150, 170
+    ns.MapPins:UpdateMinimap(function() return yards end)
+    yards, clock = 2000, 240
+    ns.MapPins:UpdateMinimap(function() return yards end)
+    last = TauracleJournal.entries[#TauracleJournal.entries]
+    expect(last.data.minimap).to_equal(0)
+    api.Now = function() return 1 end
+  end)
+end)
+
+describe("Gathering pins for the viewed map", function()
+  it("draws the zone the world map shows, world map only, and clears it on the player's own map or a continent", function()
+    api.MapType = function(id) return id == 1414 and 2 or 3 end
+    ns.GatheringPins:View(1411)
+    expect(#drawn["gathering:view"]).to_equal(1)
+    expect(drawn["gathering:view"][1].minimap).to_equal(false)
+    ns.GatheringPins:View(1414)
+    expect(#drawn["gathering:view"]).to_equal(0)
+    ns.GatheringPins:View(1411)
+    ns.GatheringPins:View(1413)
+    expect(#drawn["gathering:view"]).to_equal(0)
+  end)
+end)
+
+describe("Gathering learned nodes", function()
+  local Learn = ns.GatherLearn
+  api.InInstance = function() return false end
+  api.PlayerMapPosition = function() return 1413, 0.4, 0.4 end
+
+  it("matches a cast's target to a resource by its English name or alias, the lowest object id first", function()
+    expect({ Learn.ObjectFor("Copper Vein"), Learn.ObjectFor("weak copper vein"), Learn.ObjectFor("Mageroyal") }).to_equal({ 1731, 1731 })
+  end)
+
+  it("saves a gathered node no source knows, after the cast succeeds, and serves it beside the shipped ones", function()
+    TauracleCharacter = {}
+    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-1", 2575)
+    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 2575)
+    expect(TauracleCharacter.gathered).to_equal({ { objectId = 1731, uiMapId = 1413, x = 0.4, y = 0.4, date = 1 } })
+    local learned = 0
+    for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do if n.learned then learned = learned + 1 end end
+    expect(learned).to_equal(1)
+  end)
+
+  it("does not save a node near a known one, after a failed cast, for another unit, or in an instance", function()
+    api.PlayerMapPosition = function() return 1413, 0.5003, 0.2503 end
+    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-2", 2575)
+    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 2575)
+    api.PlayerMapPosition = function() return 1413, 0.6, 0.6 end
+    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-3", 2575)
+    ns.Events:Dispatch("UNIT_SPELLCAST_FAILED", "player", "cast-3", 2575)
+    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "party1", "Copper Vein", "cast-4", 2575)
+    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "party1", "cast-4", 2575)
+    api.InInstance = function() return true end
+    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-5", 2575)
+    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-5", 2575)
+    api.InInstance = function() return false end
+    expect(#TauracleCharacter.gathered).to_equal(1)
+    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-6", 2575)
+    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-6", 2575)
+    expect(#TauracleCharacter.gathered).to_equal(2)
+  end)
+
+  it("learns from a higher rank of a gathering spell by its name, and ignores another spell", function()
+    api.SpellName = function(id) return (id == 2575 or id == 2576) and "Mining" or (id == 133 and "Fireball") or nil end
+    expect({ Learn.KindOf(2576), Learn.KindOf(133), Learn.KindOf(2366) }).to_equal({ "ore", nil, "herb" })
+    api.PlayerMapPosition = function() return 1413, 0.8, 0.1 end
+    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-7", 2576)
+    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-7", 2576)
+    expect(#TauracleCharacter.gathered).to_equal(3)
+  end)
+end)
+
+describe("Gathering tracking notice", function()
+  it("says which trained gathering tracker to turn on when no tracking is on, and nothing otherwise", function()
+    local notice = ns.GatherTracking.Notice
+    local state = { active = false, kinds = { mining = "Find Minerals", herbalism = "Find Herbs" } }
+    expect(notice(state, { mining = 60 })).to_equal("Tauracle: no minimap tracking is on. Find Minerals shows nodes as minimap dots (minimap tracking menu).")
+    expect(notice(state, { mining = 60, herbalism = 5 })).to_equal("Tauracle: no minimap tracking is on. Find Minerals or Find Herbs shows nodes as minimap dots (minimap tracking menu).")
+    expect(notice({ active = true, kinds = state.kinds }, { mining = 60 })).to_be_nil()
+    expect(notice(state, {})).to_be_nil()
+    expect(notice(nil, { mining = 60 })).to_be_nil()
+  end)
+
+  it("prints the notice once a session", function()
+    local printed = {}
+    api.Print = function(text) printed[#printed + 1] = text end
+    api.GatheringTracking = function() return { active = false, kinds = { mining = "Find Minerals" } } end
+    ns.GatherTracking:Check()
+    ns.GatherTracking:Check()
+    expect(#printed).to_equal(1)
   end)
 end)

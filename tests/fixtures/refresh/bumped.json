@@ -8,6 +8,6 @@
     { "id": "WhatsTraining", "version": "11.4.8", "changed": false },
     { "id": "GatherLite", "version": "8.4.12", "changed": false }
   ],
-  "rxp": { "version": "4.11.35", "hash": "59cd58f7e333098e" },
+  "rxp": { "version": "4.11.35", "hash": "81699b87bcc446ec" },
   "specs": []
 }

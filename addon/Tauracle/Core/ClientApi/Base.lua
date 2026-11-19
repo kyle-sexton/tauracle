@@ -63,6 +63,12 @@ function ClientApi.PlayerXP() return plain(UnitXP("player")) or 0, plain(UnitXPM
 --- Runs fn once after `seconds`.
 function ClientApi.After(seconds, fn) C_Timer.After(seconds, fn) end
 
+--- Runs fn every `seconds` until the returned ticker is cancelled.
+function ClientApi.Ticker(seconds, fn) return C_Timer.NewTicker(seconds, fn) end
+
+--- Whether the player is in a dungeon, raid, battleground or arena (where unit data is secret on Forever).
+function ClientApi.InInstance() return plain(IsInInstance()) == true end
+
 --- The class name in the game's language ("Druid").
 function ClientApi.PlayerClassName() return plain((UnitClass("player"))) end
 

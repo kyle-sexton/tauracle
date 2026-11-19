@@ -62,15 +62,25 @@ local function careful(step, level)
   return #lines > 0 and lines or nil
 end
 
---- What the route line shows for a step: its text with the open quest texts, where it is, the step's
---- warnings and the dangerous mobs near it. `ctx` and `st` default to the player.
+-- An open quest element's text with the experience the quest gives at the player's level (the aggregate route's
+-- text carries the base experience, which this replaces).
+local function questText(element, level)
+  local text, quests = element.text, ns.Facade.Quests
+  if not (quests and element.questId and (element.kind == "accept" or element.kind == "turnin") and ns.Features:IsOn("questXp")) then return text end
+  local xp = quests:Xp(element.questId, level)
+  if xp <= 0 then return text end
+  return (string.gsub(text, " %(%d+ xp%)$", "")) .. " (" .. xp .. " xp)"
+end
+
+--- What the route line shows for a step: its text with the open quest texts (and the experience each gives), where
+--- it is, the step's warnings and the dangerous mobs near it. `ctx` and `st` default to the player.
 function Route:View(step, ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local parts = {}
   if step.text then parts[1] = step.text end
   local quests = {}
   for _, element in ipairs(step.elements) do
-    if element.text and ns.RoutePort.Element(element, ctx, st) == "open" then quests[#quests + 1] = element.text end
+    if element.text and ns.RoutePort.Element(element, ctx, st) == "open" then quests[#quests + 1] = questText(element, ctx.level) end
   end
   if #quests > 0 then parts[#parts + 1] = table.concat(quests, ", ") end
   local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step" }
@@ -111,6 +121,26 @@ local function questIds(step)
     end
   end
   return ids
+end
+
+--- The quests in the log the route no longer uses: no step from the current one on names them (RestedXP's
+--- QuestLog.lua lists these as orphans). Listed only; abandoning one is the player's call. Returns { questId }.
+function Route:Orphans(ctx, st)
+  ctx, st = ctx or self:Context(), st or state
+  local current = self:Current(ctx, st)
+  local used = {}
+  if current then
+    for i = current.position, #current.steps do
+      for _, element in ipairs(current.steps[i].elements) do
+        if element.questId and ns.RoutePort.Element(element, ctx, st) ~= nil then used[element.questId] = true end
+      end
+    end
+  end
+  local out = {}
+  for _, id in ipairs(api.QuestLogIds()) do
+    if current and not used[id] then out[#out + 1] = id end
+  end
+  return out
 end
 
 --- Recomputes the step; on a change it journals the step, redraws the line and moves the pin highlight.

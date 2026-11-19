@@ -12,10 +12,14 @@
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Quests/Service.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
+api.PlayerLevel = function() return 5 end
+api.PlayerFaction = function() return "Alliance" end
+api.SkillRank = function() return nil end
 local completed, inLog = { [10] = true }, { [11] = true }
 api.Now = function() return 1 end
 api.PlayerRaceId = function() return 4 end   -- night elf: race bit 8

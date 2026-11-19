@@ -1,6 +1,7 @@
 -- Frames, the chat frame, libraries, slash commands and named globals.
 local _, ns = ...
 local ClientApi = ns.ClientApi
+local plain = ClientApi.plain
 
 function ClientApi.RewardButton(index)
   local frame = QuestInfoRewardsFrame
@@ -29,6 +30,15 @@ function ClientApi.OnFrameShow(frameName, handler)
   local watcher = CreateFrame("Frame")
   watcher:RegisterEvent("ADDON_LOADED")
   watcher:SetScript("OnEvent", function(self) if hook() then self:UnregisterAllEvents() end end)
+end
+
+--- The nameplate frame of a unit and the NPC id behind it, or nil (a player, a secret GUID, no plate).
+function ClientApi.NameplateFor(unit)
+  local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit(unit)
+  if not plate then return nil end
+  local npcId = ClientApi.NpcIdFromGuid(plain(UnitGUID(unit)))
+  if not npcId then return nil end
+  return plate, npcId
 end
 
 function ClientApi.CreateFrame(...) return CreateFrame(...) end

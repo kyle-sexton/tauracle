@@ -25,6 +25,14 @@ function ClientApi.QuestObjectiveDone(questId, index)
   return objective ~= nil and plain(objective.finished) == true
 end
 
+--- Objective `index` of a quest in the log: its text, how many are done and how many it needs; nil when unknown.
+function ClientApi.QuestObjectiveProgress(questId, index)
+  local objectives = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)
+  local o = objectives and objectives[index]
+  if not o then return nil end
+  return plain(o.text), plain(o.numFulfilled), plain(o.numRequired)
+end
+
 --- The ids of the quests in the player's log, headers left out.
 function ClientApi.QuestLogIds()
   local ids = {}
@@ -76,5 +84,30 @@ function ClientApi.QuestChoiceLinks()
 end
 
 function ClientApi.QuestId() return GetQuestID() end
+
+--- The game's tag id for a quest (1 elite, 41 PvP, 62 raid, 81 dungeon, ...), or nil when it has none or no data yet.
+function ClientApi.QuestTagId(questId)
+  local info = C_QuestLog.GetQuestTagInfo and C_QuestLog.GetQuestTagInfo(questId)
+  return info and plain(info.tagID) or nil
+end
+
+--- The level offset below the player's within which a quest is still green, not grey (Questie's
+--- QuestieCompat.GetQuestGreenRange: C_QuestLog.GetTrivialRange on Forever, else GetQuestGreenRange).
+function ClientApi.QuestGreenRange()
+  if C_QuestLog.GetTrivialRange then return plain(C_QuestLog.GetTrivialRange()) end
+  if GetQuestGreenRange then return plain(GetQuestGreenRange()) end
+  return nil
+end
+
+function ClientApi.MaxLevel() return plain(GetMaxPlayerLevel()) end
+
+--- The money a quest rewards, in copper, as the game knows it (Questie's QuestXP.GetQuestRewardMoney reads the same
+--- call); 0 when the game has no data for it yet.
+function ClientApi.QuestRewardMoney(questId)
+  return GetQuestLogRewardMoney and plain(GetQuestLogRewardMoney(questId)) or 0
+end
+
+--- Copper as the game writes money, with coin icons.
+function ClientApi.MoneyText(copper) return GetCoinTextureString(copper) end
 
 ns.Boot:Step("Core\\ClientApi\\Quests.lua")

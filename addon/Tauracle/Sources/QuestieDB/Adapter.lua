@@ -34,33 +34,66 @@ local function npcPoints(lib, ids)
   return points, elite
 end
 
--- QuestieDB objectives = { creatures, objects, items, reputation, killCredits }, each entry { id, text?, count }
--- (killCredits { npcIds, creditId, text?, count }); items are found where their drop NPCs and objects spawn.
+-- Whether QuestieDB's objective-order hints (LibQuestieDB.ObjectiveFirst, `<kind>ObjectiveFirst[questId]`) move
+-- this quest's objectives of `kind` to the front.
+local function first(lib, kind, id)
+  local hints = lib.ObjectiveFirst and lib.ObjectiveFirst[kind .. "ObjectiveFirst"]
+  return hints ~= nil and hints[id] == true
+end
+
+-- QuestieDB objectives = { creatures, objects, items, reputation, killCredits, spells }, each entry { id, text?, count }
+-- (reputation { factionId, value }; killCredits { npcIds, creditId, text?, count }; spells { spellId, text? }), then the
+-- event objective (triggerEnd { text, spawns }). Items are found where their drop NPCs and objects spawn. The order is
+-- the game's: Questie's QuestieDB.GetQuest builds the same list, and a kind ObjectiveFirst names goes to the front.
 local function objectives(lib, id)
   local raw, out = lib.Quest.Get(id, "objectives") or {}, {}
-  local function add(kind, objectiveId, name, text, count, points, elite)
-    out[#out + 1] = { kind = kind, id = objectiveId, name = name, text = text, count = count, points = points, elite = elite }
+  local function add(hint, kind, objectiveId, name, text, count, points, elite, npcs)
+    local o = { kind = kind, id = objectiveId, name = name, text = text, count = count, points = points, elite = elite, npcs = npcs }
+    if hint and first(lib, hint, id) then table.insert(out, 1, o) else out[#out + 1] = o end
   end
   for _, o in ipairs(raw[1] or {}) do
     local points, elite = npcPoints(lib, { o[1] })
-    add("creature", o[1], lib.Npc.Get(o[1], "name"), o[2], o[3], points, elite)
+    add(nil, "creature", o[1], lib.Npc.Get(o[1], "name"), o[2], o[3], points, elite, { o[1] })
   end
   for _, o in ipairs(raw[2] or {}) do
     local points = {}
     addPoints(points, lib.Object.Get(o[1], "spawns"), POINTS)
-    add("object", o[1], lib.Object.Get(o[1], "name"), o[2], o[3], points, false)
+    add("object", "object", o[1], lib.Object.Get(o[1], "name"), o[2], o[3], points, false)
   end
   for _, o in ipairs(raw[3] or {}) do
-    local points, elite = npcPoints(lib, lib.Item.Get(o[1], "npcDrops") or {})
+    local droppers = lib.Item.Get(o[1], "npcDrops") or {}
+    local points, elite = npcPoints(lib, droppers)
     for _, objectId in ipairs(lib.Item.Get(o[1], "objectDrops") or {}) do
       addPoints(points, lib.Object.Get(objectId, "spawns"), POINTS)
       elite = false
     end
-    add("item", o[1], lib.Item.Get(o[1], "name"), o[2], o[3], points, elite)
+    add("item", "item", o[1], lib.Item.Get(o[1], "name"), o[2], o[3], points, elite, droppers)
   end
+  if raw[4] then add(nil, "reputation", raw[4][1], nil, nil, raw[4][2], {}, false) end
   for _, o in ipairs(raw[5] or {}) do
     local points, elite = npcPoints(lib, o[1] or {})
-    add("creature", o[2], lib.Npc.Get(o[2], "name"), o[3], o[4], points, elite)
+    add("killCredit", "killcredit", o[2], lib.Npc.Get(o[2], "name"), o[3], o[4], points, elite, o[1] or {})
+  end
+  for _, o in ipairs(raw[6] or {}) do add("spell", "spell", o[1], nil, o[2], 1, {}, false) end
+  local trigger = lib.Quest.Get(id, "triggerEnd")
+  if trigger then
+    local points = {}
+    addPoints(points, trigger[2], POINTS)
+    add("event", "event", nil, nil, trigger[1], 1, points, false)
+  end
+  return out
+end
+
+-- Hidden objectives QuestieDB adds (extraObjectives { spawns?, icon, text?, objectiveIndex }): only those with
+-- spawns, each tied to the game's objective `index`.
+local function extraObjectives(lib, id)
+  local out = {}
+  for _, o in ipairs(lib.Quest.Get(id, "extraObjectives") or {}) do
+    if o[1] then
+      local points = {}
+      addPoints(points, o[1], POINTS)
+      out[#out + 1] = { kind = "extra", text = o[3], index = o[4], points = points }
+    end
   end
   return out
 end
@@ -132,9 +165,113 @@ function QuestSource:Quest(id)
   for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(q.ends, lib.Npc.Get(npcId, "spawns")) end
   for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(q.ends, lib.Object.Get(objectId, "spawns")) end
   q.objectives = objectives(lib, id)
+  q.extraObjectives = extraObjectives(lib, id)
   q.flags, q.special = lib.Quest.Get(id, "questFlags"), lib.Quest.Get(id, "specialFlags")
   q.sort, q.skill, q.exclusiveTo = lib.Quest.Get(id, "zoneOrSort"), lib.Quest.Get(id, "requiredSkill"), lib.Quest.Get(id, "exclusiveTo")
   return q
+end
+
+local rules = {}
+
+--- The fields the eligibility rules read beyond QuestsOn's (Features/Quests/Rules.lua), read once per quest:
+--- { maxLevel, skill = { skillId, value }, exclusiveTo, nextInChain, parent, breadcrumbFor, breadcrumbs, flags,
+--- special, children, reputation = { { factionId, value } }, starterFactions = { "A" | "H" | "AH" | false }, spell (a spell
+--- the character must know, or must not when negative), disabledBy, untilDone }.
+function QuestSource:Rules(id)
+  if rules[id] then return rules[id] end
+  local lib = db()
+  if not lib then return nil end
+  local Q = lib.Quest
+  local factions = {}
+  for _, npcId in ipairs((Q.Get(id, "startedBy") or {})[1] or {}) do factions[#factions + 1] = lib.Npc.Get(npcId, "friendlyToFaction") or false end
+  local r = {
+    maxLevel = Q.Get(id, "requiredMaxLevel"), skill = Q.Get(id, "requiredSkill"), exclusiveTo = Q.Get(id, "exclusiveTo"),
+    nextInChain = Q.Get(id, "nextQuestInChain"), parent = Q.Get(id, "parentQuest"), breadcrumbFor = Q.Get(id, "breadcrumbForQuestId"),
+    breadcrumbs = Q.Get(id, "breadcrumbs"), flags = Q.Get(id, "questFlags"), special = Q.Get(id, "specialFlags"),
+    children = Q.Get(id, "childQuests"), reputation = Q.Get(id, "reputationReward"), starterFactions = factions,
+    spell = Q.Get(id, "requiredSpell"), disabledBy = Q.Get(id, "disabledByQuest"), untilDone = Q.Get(id, "availableUntilCompleted"),
+  }
+  rules[id] = r
+  return r
+end
+
+--- QuestieDB's QuestXP support table entry for a quest: its level and base experience, or nil.
+function QuestSource:Xp(id)
+  local lib = db()
+  local support = lib and lib.Support and lib.Support.Get and lib.Support.Get("QuestXP")
+  local row = support and support.db and support.db[id]
+  if row then return { level = row[1], xp = row[2] } end
+  return nil
+end
+
+--- The quests an NPC starts and ends: { starts = { questId }, ends = { questId } }, or nil for an unknown NPC.
+function QuestSource:NpcQuests(npcId)
+  local lib = db()
+  if not lib or lib.Npc.Get(npcId, "name") == nil then return nil end
+  return { starts = lib.Npc.Get(npcId, "questStarts") or {}, ends = lib.Npc.Get(npcId, "questEnds") or {} }
+end
+
+local drops
+
+-- Questie's drop tables, Lua source held in strings: Wowhead's rates first, cmangos' where Wowhead has none.
+local function dropTables(lib)
+  if drops then return drops end
+  drops = {}
+  local support = lib.Support and lib.Support.Get and lib.Support.Get("QuestieClassicItemDrops")
+  for _, field in ipairs({ "wowheadData", "cmangosData" }) do
+    local chunk = support and type(support[field]) == "string" and (loadstring or load)(support[field])
+    local ok, data = false, nil
+    if chunk then ok, data = pcall(chunk) end
+    if ok and type(data) == "table" then drops[#drops + 1] = data end
+  end
+  return drops
+end
+
+--- The percent chance an NPC drops an item, or nil when QuestieDB's drop tables have no rate for the pair.
+function QuestSource:DropRate(itemId, npcId)
+  local lib = db()
+  if not lib then return nil end
+  for _, data in ipairs(dropTables(lib)) do
+    local rate = data[itemId] and data[itemId][npcId]
+    if rate then return rate end
+  end
+  return nil
+end
+
+--- The NPCs whose npcFlags hold each bit of `masks` ({ [name] = bit }, LibQuestieDB.Enum.npcFlags), in one pass over
+--- every NPC: { [name] = { { id, name, subName, friendly, points } } }.
+function QuestSource:NpcsWithFlags(masks)
+  local lib = db()
+  if not lib then return nil end
+  local out = {}
+  for key in pairs(masks) do out[key] = {} end
+  for _, id in ipairs(lib.Npc.GetAllIds()) do
+    local flags = lib.Npc.Get(id, "npcFlags")
+    if flags and flags > 0 then
+      for key, mask in pairs(masks) do
+        local name = api.HasBit(flags, mask) and lib.Npc.Get(id, "name")
+        if name and string.sub(name, 1, 5) ~= "[DND]" then
+          local points = {}
+          addPoints(points, lib.Npc.Get(id, "spawns"), POINTS)
+          table.insert(out[key], { id = id, name = name, subName = lib.Npc.Get(id, "subName"), friendly = lib.Npc.Get(id, "friendlyToFaction"), points = points })
+        end
+      end
+    end
+  end
+  return out
+end
+
+--- One item's vendors and required level: { vendors = { npcId }, requiredLevel }.
+function QuestSource:ItemVendors(itemId)
+  local lib = db()
+  if not lib then return nil end
+  return { vendors = lib.Item.Get(itemId, "vendors") or {}, requiredLevel = lib.Item.Get(itemId, "requiredLevel") }
+end
+
+--- The active flavor's npcFlags constants (LibQuestieDB.Enum.npcFlags), or nil.
+function QuestSource:NpcFlags()
+  local lib = db()
+  return lib and lib.Enum and lib.Enum.npcFlags
 end
 
 --- One NPC: levels, rank, which factions it is friendly to ("A", "H", "AH" or nil) and where it spawns.

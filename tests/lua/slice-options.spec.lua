@@ -28,6 +28,11 @@ S:Use(ns.SettingsAdapters.Memory.New(), S.CombatDeferred, S.Journaled)
 -- the trainer window summary.
 local SWITCHES = { "questPins", "gearVerdicts", "rewardHighlight", "trainerNotice", "talentPlan", "gatheringPins", "routeLine",
   "routeArrow", "questAutomation", "gameSettings", "combatSetup", "lootSettings", "comboHint", "trainerOverlay" }
+-- Phase 18's switches and their defaults: grey and repeatable quests stay off the map, as in Questie's defaults.
+local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, questRepeatable = false, questGroup = true,
+  questTooltips = true, questNameplates = true, breadcrumbWarning = true, townsfolkPins = true, gatherOre = true, gatherHerb = true,
+  gatherContainer = true, gatherFishing = true, gatheringMinimap = true, gatheringWorldMap = true, gatheringTrackingNotice = true,
+  gatheringLearn = true, mapPinMerge = true }
 local function switches()
   local out = {}
   for _, o in ipairs(S:Options()) do if o.kind == nil then out[#out + 1] = o end end
@@ -44,10 +49,22 @@ describe("Each slice's Options.lua", function()
     end
     expect(S:Get("sellJunk")).to_equal(false)
     expect(S:Get("gearLevelingWeights")).to_equal(false)
-    expect(#switches()).to_equal(#SWITCHES + 2)
+    for key, default in pairs(PHASE18) do expect({ key, S:Get(key) }).to_equal({ key, default }) end
+    local phase18 = 0
+    for _ in pairs(PHASE18) do phase18 = phase18 + 1 end
+    expect(#switches()).to_equal(#SWITCHES + 2 + phase18)
     expect(S:Option("training.ignored").kind).to_equal("set")
     expect(S:Get("training.ignored")).to_equal({})
-    expect(#S:Options()).to_equal(#SWITCHES + 3)
+    expect(S:Option("gathering.ignored").kind).to_equal("set")
+    expect(S:Get("gathering.ignored")).to_equal({})
+    expect(#S:Options()).to_equal(#SWITCHES + 4 + phase18)
+  end)
+
+  it("lets the fast goal skip chests, fishing and every detour quest, as Questie hides grey and repeatable quests", function()
+    expect(S:Option("gatherContainer").recommended).to_equal({ fast = false, safe = true, complete = true })
+    expect(S:Option("gatherFishing").recommended).to_equal({ fast = false, safe = false, complete = true })
+    expect(S:Option("questTrivial").recommended).to_equal({ fast = false, safe = false, complete = true })
+    expect(S:Option("questGroup").recommended).to_equal({ fast = false, safe = false, complete = true })
   end)
 
   it("gives each option a menu group, a label, a one-line description and a recommended value per goal", function()

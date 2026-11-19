@@ -1,0 +1,164 @@
+-- Quests slice rules, pure functions over QuestInfo (QuestSource:QuestsOn), the quest's rule fields
+-- (QuestSource:Rules) and the player: who = { level, raceBit, classBit, faction ("Horde" | "Alliance"),
+-- done(id), inLog(id), skill(skillLineId) -> rank?, knows(spellId), blacklist = { [questId] = true | "map" } }.
+-- Written from the behaviour of Questie's QuestieDB.IsDoable (Database/QuestieDB.lua), its level filter
+-- (Modules/Quest/AvailableQuests/IsLevelRequirementFulfilled.lua) and its XP model (Database/QuestXP/QuestieXP.lua).
+local _, ns = ...
+
+local api = ns.ClientApi
+
+local Rules = {}
+
+local function allowedBy(mask, playerBit)
+  return mask == nil or mask == 0 or api.HasBit(mask, playerBit)
+end
+
+local function firstTaken(ids, who)
+  for _, id in ipairs(ids or {}) do
+    if who.done(id) or who.inLog(id) then return id end
+  end
+end
+
+local OTHER = { Horde = "A", Alliance = "H" }
+
+-- Each rule returns nil when the quest passes it, else why not, in the words /taur why prints.
+local CHECKS = {
+  { "blacklist", function(q, _, who) if who.blacklist and who.blacklist[q.id] == true then return "Questie lists it as not in Forever" end end },
+  { "done", function(q, _, who) if who.done(q.id) then return "already turned in" end end },
+  { "log", function(q, _, who) if who.inLog(q.id) then return "already in your quest log" end end },
+  { "race", function(q, _, who) if not allowedBy(q.races, who.raceBit) then return "not for your race" end end },
+  { "class", function(q, _, who) if not allowedBy(q.classes, who.classBit) then return "not for your class" end end },
+  -- Questie's AvailableQuests.lua drops only a starter friendly to the other faction alone; one hostile to both
+  -- (no friendliness) still shows.
+  { "faction", function(_, r, who)
+    local starters = r and r.starterFactions or {}
+    if #starters == 0 then return nil end
+    local other = OTHER[who.faction]
+    for _, f in ipairs(starters) do
+      if f ~= other then return nil end
+    end
+    return "its quest giver serves the other faction"
+  end },
+  { "level", function(q, r, who)
+    local required = (q.requiredLevel or 0) > 0 and q.requiredLevel or (q.level or 0)
+    if required > who.level then return "needs level " .. required end
+    local max = r and r.maxLevel or 0
+    if max > 0 and who.level > max then return "only up to level " .. max end
+  end },
+  { "profession", function(_, r, who)
+    local skill = r and r.skill
+    if not skill or not skill[1] then return nil end
+    local rank = who.skill(skill[1])
+    if not rank then return "needs the profession with skill line " .. skill[1] end
+    if rank < (skill[2] or 0) then return string.format("needs skill %d in skill line %d (you have %d)", skill[2], skill[1], rank) end
+  end },
+  { "prerequisite", function(q, _, who)
+    for _, id in ipairs(q.preQuestGroup or {}) do
+      if not who.done(id) then return "needs quest " .. id .. " turned in first" end
+    end
+    local single = q.preQuestSingle or {}
+    if #single == 0 then return nil end
+    for _, id in ipairs(single) do if who.done(id) then return nil end end
+    return "needs one of quests " .. table.concat(single, ", ") .. " turned in first"
+  end },
+  { "parent", function(_, r, who)
+    local parent = r and r.parent
+    if parent and parent > 0 and not who.inLog(parent) then return "needs quest " .. parent .. " in your quest log" end
+  end },
+  { "chain", function(_, r, who)
+    local nextQuest = r and r.nextInChain
+    if nextQuest and nextQuest > 0 and (who.done(nextQuest) or who.inLog(nextQuest)) then return "you are past it: quest " .. nextQuest .. " is taken" end
+  end },
+  { "exclusive", function(_, r, who)
+    local taken = firstTaken(r and r.exclusiveTo, who)
+    if taken then return "you took quest " .. taken .. " instead" end
+  end },
+  { "spell", function(_, r, who)
+    local spell = r and r.spell
+    if not spell or spell == 0 or not who.knows then return nil end
+    local known = who.knows(math.abs(spell))
+    if spell > 0 and not known then return "needs spell " .. spell end
+    if spell < 0 and known then return "not once you know spell " .. -spell end
+  end },
+  { "disabled", function(_, r, who)
+    local by = r and r.disabledBy
+    if by and by > 0 and who.inLog(by) then return "closed while quest " .. by .. " is in your log" end
+    local untilDone = r and r.untilDone
+    if untilDone and untilDone > 0 and who.done(untilDone) then return "gone once quest " .. untilDone .. " is done" end
+  end },
+  { "breadcrumb", function(_, r, who)
+    local target = r and r.breadcrumbFor
+    if target and target > 0 and (who.done(target) or who.inLog(target)) then return "the quest it leads to (" .. target .. ") is taken" end
+  end },
+}
+
+--- Why the player cannot take a quest now: { { rule, reason } } in rule order, empty when it can be taken.
+function Rules.Why(q, r, who)
+  local out = {}
+  for _, check in ipairs(CHECKS) do
+    local reason = check[2](q, r, who)
+    if reason then out[#out + 1] = { check[1], reason } end
+  end
+  return out
+end
+
+--- Whether the player can take a quest now.
+function Rules.Doable(q, r, who)
+  for _, check in ipairs(CHECKS) do
+    if check[2](q, r, who) then return false end
+  end
+  return true
+end
+
+-- QuestieDB enums (src/corrections/enum/quests.lua): questFlags RAID 64, DAILY 4096, WEEKLY 32768; specialFlags REPEATABLE 1.
+local RAID, PERIODIC = 64, { 4096, 32768 }
+-- The game's quest tag ids (QuestieDB.questTagIds) that mark a group quest.
+local GROUP_TAGS = { [1] = true, [62] = true, [81] = true, [88] = true, [89] = true }
+
+local function repeatable(r)
+  if r and r.special and api.HasBit(r.special, 1) then return true end
+  for _, f in ipairs(PERIODIC) do if r and r.flags and api.HasBit(r.flags, f) then return true end end
+  return false
+end
+
+--- Whether a quest the player can take belongs on the map, by the display filters:
+--- filters = { trivial, repeatable, group } (true shows that kind), greenRange (the game's trivial range) and the
+--- quest's tag id. A quest Questie marks HIDE_ON_MAP never shows.
+function Rules.Shown(q, r, who, filters, tag)
+  filters = filters or {}
+  if who.blacklist and who.blacklist[q.id] == "map" then return false end
+  local level = q.level or 0
+  if not filters.trivial and level > 0 and level < who.level - (filters.greenRange or 5) then return false end
+  if not filters.repeatable and repeatable(r) then return false end
+  if not filters.group and (GROUP_TAGS[tag or 0] or (r and r.flags and api.HasBit(r.flags, RAID))) then return false end
+  return true
+end
+
+local SUFFIX = { [1] = "+", [81] = "D", [62] = "R", [88] = "R", [89] = "R", [85] = "H", [83] = "++", [82] = "W" }
+
+--- Questie's title tag: "[12+] " for an elite quest, "[24D] " for a dungeon, "[60R] " for a raid.
+function Rules.LevelTag(level, tag)
+  return "[" .. tostring(level or "?") .. (SUFFIX[tag or 0] or "") .. "] "
+end
+
+--- The experience a quest gives at `playerLevel`: the base XP times cmangos' level penalty
+--- (2 * (questLevel - playerLevel) + 20, kept within 1..10, over 10), rounded as the server rounds it; 0 at maxLevel.
+function Rules.Xp(base, questLevel, playerLevel, maxLevel)
+  if not base or base <= 0 or not questLevel or questLevel <= 0 then return 0 end
+  if playerLevel >= (maxLevel or 60) then return 0 end
+  local multiplier = math.max(1, math.min(10, 2 * (questLevel - playerLevel) + 20))
+  local xp = base * multiplier / 10
+  if xp <= 100 then
+    xp = 5 * math.floor((xp + 2) / 5)
+  elseif xp <= 500 then
+    xp = 10 * math.floor((xp + 5) / 10)
+  elseif xp <= 1000 then
+    xp = 25 * math.floor((xp + 12) / 25)
+  else
+    xp = 50 * math.floor((xp + 25) / 50)
+  end
+  return math.floor(xp)
+end
+
+ns.QuestRules = Rules
+ns.Boot:Step("Features\\Quests\\Rules.lua")

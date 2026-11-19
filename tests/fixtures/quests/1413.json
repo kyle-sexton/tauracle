@@ -39,7 +39,9 @@
       "starts": [{ "uiMapId": 1413, "x": 0.5, "y": 0.5 }], "ends": [{ "uiMapId": 1413, "x": 0.5, "y": 0.5 }], "objectives": [] },
     { "id": 116, "name": "Oasis Water", "level": 16, "requiredLevel": 10, "exclusiveTo": [117],
       "starts": [{ "uiMapId": 1413, "x": 0.7, "y": 0.3 }], "ends": [{ "uiMapId": 1413, "x": 0.7, "y": 0.3 }],
-      "objectives": [{ "kind": "object", "id": 701, "name": "Oasis Pool", "count": 1, "elite": false, "points": [{ "uiMapId": 1413, "x": 0.72, "y": 0.32 }] }] }
+      "objectives": [{ "kind": "object", "id": 701, "name": "Oasis Pool", "count": 1, "elite": false, "points": [{ "uiMapId": 1413, "x": 0.72, "y": 0.32 }] }] },
+    { "id": 118, "name": "Letter to the City", "level": 12, "requiredLevel": 10,
+      "starts": [{ "uiMapId": 1413, "x": 0.5, "y": 0.5 }], "ends": [{ "uiMapId": 9999, "x": 0.5, "y": 0.5 }], "objectives": [] }
   ],
   "npcs": [
     { "id": 900, "name": "Kolkar Bloodcharger", "minLevel": 14, "maxLevel": 15, "rank": 1, "points": [{ "uiMapId": 1413, "x": 0.56, "y": 0.56 }] },

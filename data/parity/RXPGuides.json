@@ -19,7 +19,7 @@
     { "feature": "Guide import", "value": "low", "status": "todo", "phase": null, "evidence": "GuideLoader.lua:1398-1611; no imported guides exist" },
     { "feature": "Gold assistant and farm guides", "value": "low", "status": "waived", "phase": null, "evidence": "not loaded on Forever: not in Guides/GuideList-forever.xml" },
     { "feature": "Quest log size model", "value": "low", "status": "todo", "phase": null, "evidence": "SettingsPanel.lua:171,3400" },
-    { "feature": "Orphaned quest list", "value": "medium", "status": "todo", "phase": 18, "evidence": "QuestLog.lua:454-852; list only, abandoning is acting and dropped" },
+    { "feature": "Orphaned quest list", "value": "medium", "status": "ported", "phase": 18, "evidence": "/taur orphans (Core/Bootstrap.lua:110) over Features/Route/Service.lua:128, list only; spec route \"lists the quests in the log no step from the current one on names\"" },
     { "feature": "Standby mode, lock frames, hide in raid", "value": "low", "status": "todo", "phase": null, "evidence": "SettingsPanel.lua:671,679,704" },
     { "feature": "Quest auto accept and hand in with Ctrl skip", "value": "high", "status": "ported", "phase": null, "evidence": "addon/Tauracle/Features/Automation/Service.lua" },
     { "feature": "Route-scoped accept: only quests of the current or next step", "value": "high", "status": "todo", "phase": 21, "evidence": "RXPGuides.lua:300-307; Tauracle accepts every quest" },

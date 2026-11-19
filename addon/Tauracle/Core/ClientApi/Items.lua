@@ -76,6 +76,48 @@ function ClientApi.OnItemTooltip(handler)
   end)
 end
 
+--- Calls handler(tooltip, title) after the game fills the tooltip of a world object or of a minimap tracking dot
+--- (GatherLite main.lua hooks the same two data types); `title` is its first line without colour or texture codes.
+function ClientApi.OnObjectTooltip(handler)
+  local types = Enum and Enum.TooltipDataType
+  if not (TooltipDataProcessor and types) then return end
+  local safe = ClientApi.Protect("object tooltip", handler)
+  local function post(tooltip, data)
+    if tooltip ~= GameTooltip or (tooltip.IsForbidden and tooltip:IsForbidden()) then return end
+    local lines = data and plain(data.lines)
+    local title = lines and lines[1] and plain(lines[1].leftText)
+    if type(title) ~= "string" then return end
+    title = title:gsub("|A.-|a", ""):gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$")
+    safe(tooltip, title)
+  end
+  for _, kind in ipairs({ "MinimapMouseover", "Object" }) do
+    if types[kind] then TooltipDataProcessor.AddTooltipPostCall(types[kind], post) end
+  end
+end
+
+--- Calls handler(tooltip, npcId) after the game fills a creature's tooltip, outside instances (Forever makes unit
+--- data secret there, as Questie's Tooltips/Tooltip.lua guards).
+function ClientApi.OnUnitTooltip(handler)
+  local types = Enum and Enum.TooltipDataType
+  if not (TooltipDataProcessor and types and types.Unit) then return end
+  local safe = ClientApi.Protect("unit tooltip", handler)
+  TooltipDataProcessor.AddTooltipPostCall(types.Unit, function(tooltip)
+    if tooltip ~= GameTooltip or ClientApi.InInstance() then return end
+    local ok, _, unit = pcall(tooltip.GetUnit, tooltip)
+    local guid = ok and unit and plain(UnitGUID(unit))
+    local npcId = ClientApi.NpcIdFromGuid(guid)
+    if npcId then safe(tooltip, npcId) end
+  end)
+end
+
+--- The NPC id in a creature GUID ("Creature-0-...-<npcId>-<spawn>"), or nil for a player or pet.
+function ClientApi.NpcIdFromGuid(guid)
+  if type(guid) ~= "string" then return nil end
+  local kind, id = string.match(guid, "^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")
+  if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
+  return nil
+end
+
 function ClientApi.BagLinks()
   local links = {}
   for bag = 0, 4 do

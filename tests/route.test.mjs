@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { compileGuideText, compileRoutes, renderRouteLua, zoneIds } from '../tools/route.mjs';
+import { compileGuideText, compileRoutes, factionSummary, renderRouteLua, zoneIds } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const rxp = join(import.meta.dirname, 'fixtures', 'addons', 'RXPGuides');
@@ -97,6 +97,29 @@ test('guard arguments keep their number before a comment or label, and a coordin
   const { guide } = compileGuideText(text);
   assert.deepEqual(guide.steps[0].guards, [{ kind: 'isOnQuest', questId: 747 }, { kind: 'maxlevel', level: 11 }]);
   assert.equal(guide.steps[0].point.y, -623.92);
+});
+
+test('the 20-30 guides compile only with the Forever dump, keeping the quests it has and dropping the steps left empty', () => {
+  assert.equal(compileRoutes(rxp).guides.some((g) => g.name === '20-23 Stonetalon'), false);
+  assert.equal(compileRoutes(rxp).report.extraSkipped, 1);
+  const { guides, report } = compileRoutes(rxp, { questIds: new Set([747]) });
+  const guide = guides.find((g) => g.name === '20-23 Stonetalon');
+  assert.deepEqual(guide.steps.map((s) => s.elements.map((e) => `${e.kind}:${e.questId ?? e.text}`)), [['accept:747'], ['text:Salute the guard']]);
+  assert.equal(guide.dropped, 2, 'the TBC-only turn-in and the Silvermoon City step');
+  assert.equal(report.dropped, 2);
+  assert.equal(report.unresolved, 0, 'a zone Forever lacks drops its step instead of failing the build');
+  assert.deepEqual(report.unknown, { frobnicate: 1 });
+});
+
+test('a guide whose next guide is missing continues into the 20-30 guides; their own ends link only onward and never past the top', () => {
+  const { guides } = compileRoutes(rxp, { questIds: new Set([747]) });
+  const next = (name) => guides.find((g) => g.name === name).next;
+  assert.equal(next('1-6 Mulgore'), '6-12 Mulgore;20-23 Stonetalon;23-30 Hillsbrad;24-27 Hillsbrad JJ');
+  assert.equal(next('20-23 Stonetalon'), '23-27 Paid Guide;23-30 Hillsbrad;24-27 Hillsbrad JJ');
+  assert.equal(next('23-30 Hillsbrad'), 'Synthetic Horde 30-45\\30-33 Arathi');
+  assert.equal(next('24-27 Hillsbrad JJ'), '27-30 Paid Guide JJ');
+  assert.equal(next('1-13 Mulgore'), undefined, 'the survival guide stays as written');
+  assert.deepEqual(factionSummary(guides).Horde, { guides: 4, maxLevel: 30, dropped: 2 });
 });
 
 test('rendering refuses a value that is not a finite number, which Lua would read as nil', () => {

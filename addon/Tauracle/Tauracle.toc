@@ -35,6 +35,7 @@ Vendor\RestedXP\Spells.lua
 Vendor\WhatsTraining\Spells.lua
 Vendor\GatherLite\Objects.lua
 Vendor\GatherLite\Nodes.lua
+Vendor\Questie\Policy.lua
 Generated\Plan.lua
 Generated\Route.lua
 Generated\Aggregate.lua
@@ -78,14 +79,21 @@ Sources\Pawn\Adapter.lua
 Sources\Pawn\Live.lua
 Sources\WhatsTraining\Adapter.lua
 Sources\GatherLite\Adapter.lua
+Sources\Gathered\Adapter.lua
 Sources\RestedXP\Adapter.lua
 Sources\RestedXP\Weights.lua
 Sources\RestedXP\Trainer.lua
 Sources\Aggregate\Adapter.lua
 
 Features\Quests\Options.lua
+Features\Quests\Rules.lua
 Features\Quests\Service.lua
 Features\Quests\Pins.lua
+Features\Quests\Objectives.lua
+Features\Quests\Tooltips.lua
+Features\Quests\Nameplates.lua
+Features\Quests\Breadcrumbs.lua
+Features\Quests\Townsfolk.lua
 Features\Quests\Dump.lua
 Features\Gear\Options.lua
 Features\Gear\ItemReader.lua
@@ -103,6 +111,8 @@ Features\Talents\Panel.lua
 Features\Gathering\Options.lua
 Features\Gathering\Service.lua
 Features\Gathering\Pins.lua
+Features\Gathering\Learn.lua
+Features\Gathering\Tracking.lua
 Features\Settings\Options.lua
 Features\Settings\Service.lua
 Features\Route\Options.lua

@@ -98,7 +98,9 @@ describe("Options panel without AceConfig-3.0", function()
     local panel = registered[1].frame
     panel.scripts.OnShow()
     expect(#checks).to_equal(#keys)
-    expect(#keys).to_equal(#ns.Settings:Options() - 1)
+    local switches = 0
+    for _, o in ipairs(ns.Settings:Options()) do if o.kind == nil then switches = switches + 1 end end
+    expect(#keys).to_equal(switches)
     for i, check in ipairs(checks) do expect(check:GetChecked()).to_equal(ns.Settings:Option(keys[i]).default) end
     expect(#dropdowns).to_equal(2)
     expect(dropdowns[1].entries).to_equal({ { value = "account", label = "All characters" }, { value = "character", label = "This character only" } })
