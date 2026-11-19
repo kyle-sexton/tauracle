@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { loadedFiles, scanActingCalls, scanLua52Features } from '../tools/addon-scan.mjs';
+import { SETUP_APIS, loadedFiles, scanActingCalls, scanLua52Features, scanSetupCalls } from '../tools/addon-scan.mjs';
 
 const fixtures = join(import.meta.dirname, 'fixtures', 'scan');
 const addonRoot = join(import.meta.dirname, '..', 'addon');
@@ -18,6 +18,9 @@ test('the acting-call scan finds calls and references, never comments or strings
     'BadAddon/Bad.lua:4:GetQuestReward',
     'BadAddon/Bad.lua:8:TakeTaxiNode',
     'BadAddon/Bad.lua:9:TargetUnit',
+    'BadAddon/Bad.lua:10:RunMacro',
+    'BadAddon/Bad.lua:11:CastSpell',
+    'BadAddon/Bad.lua:12:LootSlot',
   ]);
 });
 
@@ -35,4 +38,20 @@ test('no file any Tauracle addon loads calls an acting API', () => {
 
 test('no file any Tauracle addon loads uses a Lua 5.2+ feature', () => {
   assert.deepEqual(names(scanLua52Features(addonRoot)), []);
+});
+
+test('the setup-call scan finds raw macro, bar and binding calls outside ClientApi, never ClientApi wrappers', () => {
+  assert.deepEqual(names(scanSetupCalls(fixtures)), [
+    'BadAddon/Bad.lua:13:CreateMacro',
+    'BadAddon/Bad.lua:14:PlaceAction',
+  ]);
+  for (const name of ['CreateMacro', 'EditMacro', 'PickupMacro', 'PlaceAction', 'SetBinding', 'SetBindingMacro', 'SaveBindings', 'GetComboPoints', 'C_CVar.SetCVar']) {
+    assert.ok(SETUP_APIS.includes(name), name);
+  }
+});
+
+test('macro, bar, binding, CVar and combo-point calls appear only in Core/ClientApi.lua', () => {
+  const outside = scanSetupCalls(addonRoot).filter((h) => h.file !== 'Tauracle/Core/ClientApi.lua');
+  assert.deepEqual(names(outside), []);
+  assert.ok(scanSetupCalls(addonRoot).some((h) => h.match === 'CreateMacro'), 'ClientApi wraps CreateMacro');
 });

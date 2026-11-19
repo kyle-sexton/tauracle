@@ -1,0 +1,319 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Core/ClientApi.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Display/Dialog.lua
+-- loads: addon/Tauracle/Features/CombatSetup/Service.lua
+-- loads: addon/Tauracle/Features/CombatSetup/Confirm.lua
+-- loads: addon/Tauracle/Features/CombatSetup/Setup.lua
+
+local ns = __addon_ns
+local api = ns.ClientApi
+local real = { CreateMacro = api.CreateMacro, EditMacro = api.EditMacro, PlaceMacro = api.PlaceMacro, SetBinding = api.SetBinding,
+  SaveBindings = api.SaveBindings, SetCVar = api.SetCVar, InCombat = api.InCombat }
+
+-- The game, as far as combat setup sees it: macros, bar slots, bindings, CVars, known spells.
+local game
+local function reset()
+  game = {
+    macros = {}, free = 18, slots = {}, bindings = {}, cvars = { autoLootDefault = "0", SoftTargetInteract = "1" },
+    known = { [1082] = true, [5221] = true, [1079] = true, [768] = true }, level = 22, inCombat = false, writes = 0,
+    saved = 0,
+  }
+end
+reset()
+local NAMES = { [1082] = "Claw", [5221] = "Shred", [1079] = "Rip", [768] = "Cat Form", [1850] = "Dash", [1328618] = "Ferocious Bite" }
+
+api.Now = function() return 1 end
+api.After = function(_, fn) fn() end
+api.InCombat = function() return game.inCombat end
+api.PlayerLevel = function() return game.level end
+api.PlayerClassId = function() return 11 end
+api.KnownSpell = function(id) return game.known[id] == true end
+api.SpellName = function(id) return NAMES[id] end
+api.FormIndex = function(id) return id == 768 and 2 or nil end
+api.Macros = function()
+  local list = {}
+  for name, body in pairs(game.macros) do list[#list + 1] = { name = name, body = body } end
+  return { list = list, free = game.free }
+end
+local function write() game.writes = game.writes + 1 end
+api.CreateMacro = function(name, body)
+  if game.inCombat or game.free < 1 then return false end
+  write()
+  game.macros[name], game.free = body, game.free - 1
+  return true
+end
+api.EditMacro = function(name, body)
+  if game.inCombat or not game.macros[name] then return false end
+  write()
+  game.macros[name] = body
+  return true
+end
+api.HasAction = function(slot) return game.slots[slot] ~= nil end
+api.PlacedMacros = function()
+  local placed = {}
+  for slot, what in pairs(game.slots) do if game.macros[what] then placed[what] = slot end end
+  return placed
+end
+api.PlaceMacro = function(name, slot)
+  if game.inCombat or game.slots[slot] then return false end
+  write()
+  game.slots[slot] = name
+  return true
+end
+api.BindingAction = function(key) return game.bindings[key] or "" end
+api.SetBinding = function(key, command)
+  if game.inCombat then return false end
+  write()
+  game.bindings[key] = command
+  return true
+end
+api.SaveBindings = function()
+  if game.inCombat then return false end
+  game.saved = game.saved + 1
+  return true
+end
+api.GetCVar = function(name) return game.cvars[name] end
+api.SetCVar = function(name, value)
+  if game.inCombat then return false end
+  write()
+  game.cvars[name] = value
+  return true
+end
+
+-- Frames: a no-op stand-in that keeps text, shown state and scripts; buttons in creation order.
+local function fake()
+  local object = { shown = false, scripts = {} }
+  object.SetText = function(self, text) self.text = text end
+  object.Show = function(self) self.shown = true end
+  object.Hide = function(self) self.shown = false end
+  object.IsShown = function(self) return self.shown end
+  object.SetScript = function(self, name, fn) self.scripts[name] = fn end
+  object.CreateFontString = function() return fake() end
+  return setmetatable(object, { __index = function() return function() end end })
+end
+local buttons, frames = {}, {}
+api.CreateFrame = function(kind, name, parent)
+  local frame = fake()
+  frame.parent = parent
+  if kind == "Button" then buttons[#buttons + 1] = frame end
+  if name then frames[name] = frame end
+  return frame
+end
+api.Global = function() return fake() end
+
+local MACROS = {
+  { name = "TAUR_Builder", role = "builder", learnedAt = 20, body = "#showtooltip\n/startattack\n/cast [stealth] {5221}; {1082}" },
+  { name = "TAUR_Finisher", role = "finisher", learnedAt = 20, body = "#showtooltip\n/startattack\n/cast {1079}" },
+  { name = "TAUR_Bite", role = "finisher", learnedAt = 24, body = "#showtooltip\n/startattack\n/cast {1328618}" },
+  { name = "TAUR_CatDash", role = "utility", learnedAt = 26, body = "/cast [noform:{form:768}] !{768}\n/cast [form:{form:768}] {1850}" },
+}
+ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+TauracleJournal, TauracleCharacter = nil, { wizardDone = true, spec = 2 }
+ns.Journal:Init()
+local CS = Tauracle.CombatSetup
+local function last(kind)
+  for i = #TauracleJournal.entries, 1, -1 do
+    local e = TauracleJournal.entries[i]
+    if e.kind == kind then return e end
+  end
+end
+local function setupDialog() return frames.TauracleCombatSetup end
+local function lootDialog() return frames.TauracleLootSettings end
+-- The dialogs' buttons: setup [Set up, Not now], loot [Turn on, Not now], built on first show.
+local function click(dialogName, which)
+  for _, b in ipairs(buttons) do
+    if b.parent == frames[dialogName] and b.text == which then return b.scripts.OnClick() end
+  end
+  error("no button " .. which .. " on " .. dialogName)
+end
+
+describe("Combat setup templates", function()
+  it("resolves {spellId} to the client's spell name and {form:spellId} to the form's stance-bar index", function()
+    local env = { spellName = api.SpellName, formIndex = api.FormIndex }
+    expect(CS.Resolve(MACROS[1].body, env)).to_equal("#showtooltip\n/startattack\n/cast [stealth] Shred; Claw")
+    expect(CS.Resolve(MACROS[4].body, env)).to_equal("/cast [noform:2] !Cat Form\n/cast [form:2] Dash")
+  end)
+
+  it("gives nil and the id when a name is not loaded yet", function()
+    local body, missing = CS.Resolve("/cast {999}", { spellName = api.SpellName, formIndex = api.FormIndex })
+    expect(body).to_be_nil()
+    expect(missing).to_equal(999)
+  end)
+
+  it("wants only macros at or below the level whose spells are all known", function()
+    local wanted, skipped = CS.Wanted(MACROS, { level = 22, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex })
+    expect(#wanted).to_equal(2)
+    expect(wanted[1].name).to_equal("TAUR_Builder")
+    expect(wanted[2].name).to_equal("TAUR_Finisher")
+    expect(skipped[1].name).to_equal("TAUR_Bite")
+    expect(skipped[1].reason).to_equal("level 24")
+  end)
+
+  it("diffs against the current macros: create the new, edit a changed body, leave an equal one", function()
+    local wanted = { { name = "TAUR_A", body = "a" }, { name = "TAUR_B", body = "b" }, { name = "TAUR_C", body = "c" } }
+    local diff = CS.Diff(wanted, { TAUR_A = "a", TAUR_B = "old" }, 18)
+    expect(diff.unchanged).to_equal(1)
+    expect(#diff.edit).to_equal(1)
+    expect(diff.edit[1].name).to_equal("TAUR_B")
+    expect(#diff.create).to_equal(1)
+    expect(diff.create[1].name).to_equal("TAUR_C")
+  end)
+
+  it("never creates more than the free per-character slots", function()
+    local wanted = { { name = "TAUR_A", body = "a" }, { name = "TAUR_B", body = "b" } }
+    local diff = CS.Diff(wanted, {}, 1)
+    expect(#diff.create).to_equal(1)
+    expect(diff.full[1]).to_equal("TAUR_B")
+  end)
+
+  it("places on empty slots only, the side bars first, never over a slot holding something else", function()
+    local placements = CS.Slots({ "TAUR_A", "TAUR_B" }, function(slot) return slot ~= 61 end)
+    expect(placements[1].name).to_equal("TAUR_A")
+    expect(placements[1].slot).to_equal(62)
+    expect(placements[2].slot).to_equal(63)
+  end)
+end)
+
+describe("First setup on Turok", function()
+  it("offers, after the wizard, the macros, their bar slots and the three mouse buttons; nothing changes yet", function()
+    game.slots[61] = "Attack"
+    game.bindings.BUTTON5 = "TOGGLEAUTORUN"
+    CS:Offer("login")
+    expect(setupDialog().shown).to_equal(true)
+    expect(game.writes).to_equal(0)
+    local text = ns.CombatSetupConfirm.body.text
+    expect(text:find("TAUR_Builder", 1, true) ~= nil).to_equal(true)
+    expect(text:find("slot 62", 1, true) ~= nil).to_equal(true)
+    expect(text:find("BUTTON5: TAUR_Finisher (now TOGGLEAUTORUN)", 1, true) ~= nil).to_equal(true)
+    expect(text:find("BUTTON3: Interact", 1, true) ~= nil).to_equal(true)
+  end)
+
+  it("declining changes nothing and does not ask again at the next login", function()
+    click("TauracleCombatSetup", "Not now")
+    expect(game.writes).to_equal(0)
+    expect(next(game.macros)).to_be_nil()
+    expect(game.bindings.BUTTON4).to_be_nil()
+    expect(game.bindings.BUTTON5).to_equal("TOGGLEAUTORUN")
+    expect(TauracleCharacter.combatSetup.confirmed).to_be_nil()
+    expect(setupDialog().shown).to_equal(false)
+    expect(lootDialog().shown).to_equal(true)
+    click("TauracleLootSettings", "Not now")
+    expect(game.cvars.autoLootDefault).to_equal("0")
+    expect(game.writes).to_equal(0)
+    CS:Offer("login")
+    expect(setupDialog().shown).to_equal(false)
+    expect(lootDialog().shown).to_equal(false)
+  end)
+
+  it("Set up again offers it once more", function()
+    CS:Offer("again")
+    expect(setupDialog().shown).to_equal(true)
+  end)
+
+  it("a click in combat writes nothing; the queue runs the setup when combat ends", function()
+    game.inCombat = true
+    click("TauracleCombatSetup", "Set up")
+    expect(game.writes).to_equal(0)
+    game.inCombat = false
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(game.macros.TAUR_Builder).to_equal("#showtooltip\n/startattack\n/cast [stealth] Shred; Claw")
+    expect(game.macros.TAUR_Finisher).to_equal("#showtooltip\n/startattack\n/cast Rip")
+    expect(game.slots[61]).to_equal("Attack")
+    expect(game.slots[62]).to_equal("TAUR_Builder")
+    expect(game.slots[63]).to_equal("TAUR_Finisher")
+    expect(game.bindings.BUTTON4).to_equal("MACRO TAUR_Builder")
+    expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
+    expect(game.bindings.BUTTON3).to_equal("INTERACTTARGET")
+    expect(game.saved).to_equal(1)
+    expect(TauracleCharacter.combatSetup.confirmed).to_equal(true)
+  end)
+
+  it("asks a second time for the loot settings and journals the whole setup once answered", function()
+    expect(lootDialog().shown).to_equal(true)
+    expect(game.cvars.autoLootDefault).to_equal("0")
+    click("TauracleLootSettings", "Turn on")
+    expect(game.cvars.autoLootDefault).to_equal("1")
+    expect(game.cvars.SoftTargetInteract).to_equal("3")
+    local e = last("combat-setup")
+    expect(e.subject).to_equal("setup")
+    expect(e.data.created).to_equal("TAUR_Builder,TAUR_Finisher")
+    expect(e.data.placed).to_equal("TAUR_Builder@62,TAUR_Finisher@63")
+    expect(e.data.bindings).to_equal("BUTTON4=MACRO TAUR_Builder,BUTTON5=MACRO TAUR_Finisher,BUTTON3=INTERACTTARGET")
+    expect(e.data.edits).to_equal(0)
+    expect(e.data.autoLootDefault).to_equal("1")
+    expect(e.data.SoftTargetInteract).to_equal("3")
+    expect(e.data.skipped).to_equal("TAUR_Bite:level 24,TAUR_CatDash:level 26")
+  end)
+end)
+
+describe("Later logins", function()
+  it("an unchanged body makes no edit and journals edits=0", function()
+    lootDialog():Hide()
+    setupDialog():Hide()
+    local writes = game.writes
+    CS:Offer("login")
+    expect(game.writes).to_equal(writes)
+    expect(setupDialog().shown).to_equal(false)
+    local e = last("combat-setup")
+    expect(e.subject).to_equal("sync")
+    expect(e.data.edits).to_equal(0)
+  end)
+
+  it("a changed body is edited without asking (the first confirm covers Tauracle's own macros)", function()
+    game.macros.TAUR_Finisher = "/cast Rip"
+    CS:Offer("login")
+    expect(game.macros.TAUR_Finisher).to_equal("#showtooltip\n/startattack\n/cast Rip")
+    expect(last("combat-setup").data.edits).to_equal(1)
+    expect(setupDialog().shown).to_equal(false)
+  end)
+
+  it("a learned spell adds one macro, after the same confirm, on a free slot and with no binding change", function()
+    game.level, game.known[1328618] = 24, true
+    ns.Events:Dispatch("LEARNED_SPELL_IN_SKILL_LINE")
+    expect(setupDialog().shown).to_equal(true)
+    expect(game.macros.TAUR_Bite).to_be_nil()
+    game.bindings.BUTTON4 = "MOVEFORWARD"
+    click("TauracleCombatSetup", "Set up")
+    expect(game.macros.TAUR_Bite).to_equal("#showtooltip\n/startattack\n/cast Ferocious Bite")
+    expect(game.slots[64]).to_equal("TAUR_Bite")
+    expect(game.bindings.BUTTON4).to_equal("MOVEFORWARD")
+    expect(last("combat-setup").data.created).to_equal("TAUR_Bite")
+  end)
+
+  it("does nothing while its switch is off", function()
+    setupDialog():Hide()
+    ns.Features:Set("combatSetup", false)
+    game.level, game.known[1850] = 26, true
+    CS:Offer("learned")
+    expect(setupDialog().shown).to_equal(false)
+    ns.Features:Set("combatSetup", true)
+    expect(setupDialog().shown).to_equal(true)
+  end)
+end)
+
+describe("ClientApi writes", function()
+  it("refuse in combat, and never call the game", function()
+    local calls = 0
+    local saved = {}
+    for _, name in ipairs({ "CreateMacro", "EditMacro", "PickupMacro", "PlaceAction", "SetBinding", "SetBindingMacro", "SaveBindings", "InCombatLockdown" }) do
+      saved[name] = _G[name]
+      _G[name] = function() calls = calls + 1 return true end
+    end
+    _G.InCombatLockdown = function() return true end
+    api.InCombat = real.InCombat
+    expect(real.CreateMacro("TAUR_X", "/cast x")).to_equal(false)
+    expect(real.EditMacro("TAUR_X", "/cast x")).to_equal(false)
+    expect(real.PlaceMacro("TAUR_X", 61)).to_equal(false)
+    expect(real.SetBinding("BUTTON4", "MACRO TAUR_X")).to_equal(false)
+    expect(real.SaveBindings()).to_equal(false)
+    expect(real.SetCVar("autoLootDefault", "1")).to_equal(false)
+    expect(calls).to_equal(0)
+    for name, fn in pairs(saved) do _G[name] = fn end
+  end)
+end)

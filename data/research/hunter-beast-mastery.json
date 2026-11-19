@@ -72,6 +72,20 @@
       "url": "https://www.warcrafttavern.com/forever/tools/talent-calculator/hunter#?t=A1111144222889aaeeeeehjjaammmmmpB222226666655555eeeee",
       "published": "not shown",
       "forever": true
+    },
+    {
+      "id": "S11",
+      "title": "mmonster - WoW Forever Macros: rules, commands, macros by class",
+      "url": "https://mmonster.co/wow-forever/guides/macros",
+      "published": "2026-11-03 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S12",
+      "title": "WhatsTraining Classes/Camelot/Hunter.lua (installed 16001 addon): trainer spell ids and levels on Forever",
+      "url": "https://www.curseforge.com/wow/addons/whatstraining",
+      "published": "installed copy, read 2026-11-19",
+      "forever": true
     }
   ],
   "talents": [
@@ -667,6 +681,48 @@
     {
       "text": "Pages not read: Mobalytics community hunter builds (Vareion, LudiDeo, Sanctum), kami-labs.fr, zockify.com and wowhead.com/forever hunter pages. A search snippet claims a Mobalytics Survival guide (LudiDeo) calls Survival top damage; it was not read and is not used.",
       "source": null
+    }
+  ],
+  "macros": [
+    {
+      "name": "TAUR_Builder",
+      "role": "builder",
+      "learnedAt": 1,
+      "body": "#showtooltip {75}\n/petfollow [@target,noexists]\n/petattack [@pettarget,noexists]\n/cast !{75}",
+      "source": "S5,S8",
+      "note": "S5 \"Pet Attack on Autoshot\": the ! never cancels Auto Shot; the pet attacks your target, or follows with no target. Auto Shot 75 from S5 and S8. Hunters have no finisher, so BUTTON5 stays unbound."
+    },
+    {
+      "name": "TAUR_Mark",
+      "role": "opener",
+      "learnedAt": 6,
+      "body": "#showtooltip {1130}\n/petattack\n/cast {1130}",
+      "source": "S5,S11,S12",
+      "note": "S5 \"Pet Attack on Hunter's Mark\"; S11 puts /petattack on one opener only. Hunter's Mark rank 1 is 1130 at 6 (S12)."
+    },
+    {
+      "name": "TAUR_Pet",
+      "role": "utility",
+      "learnedAt": 12,
+      "body": "#showtooltip\n/cast [target=pet,dead] {982}; [target=pet,exists] {136}; {982}",
+      "source": "S1,S8,S12",
+      "note": "S1: Revive Pet when it is dead, Mend Pet when it lives. Revive Pet 982 (S8), Mend Pet 136 at 12 (S12)."
+    },
+    {
+      "name": "TAUR_PetFollow",
+      "role": "utility",
+      "learnedAt": 10,
+      "body": "/petstopattack\n/petpassive\n/petfollow",
+      "source": "S5",
+      "note": "S5 \"Pet Follow Attacking Macro\": the pet stops and comes back. Pets come at 10."
+    },
+    {
+      "name": "TAUR_Feign",
+      "role": "utility",
+      "learnedAt": 30,
+      "body": "#showtooltip {5384}\n/petfollow [mod:ctrl]\n/cast {5384}",
+      "source": "S11,S12",
+      "note": "S11 \"Feign Death, pet back with Ctrl\". Feign Death 5384 at 30 (S12)."
     }
   ]
 }

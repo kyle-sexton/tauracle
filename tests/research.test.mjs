@@ -54,5 +54,68 @@ for (const [s, file] of files) {
       assert.ok(Number.isInteger(t.level) && Number.isInteger(t.rank) && t.rank >= 1, `talent ${t.talent} level and rank`);
     }
     assert.ok(Array.isArray(r.armor) && r.armor.length > 0, 'armor types');
+    for (const m of r.macros ?? []) checkMacro(m, ids);
+    if (r.comboPoints !== undefined) {
+      assert.ok(Number.isInteger(r.comboPoints.finisherAt) && r.comboPoints.finisherAt >= 1 && r.comboPoints.finisherAt <= 5, 'finisherAt 1..5');
+      cited([r.comboPoints], 'comboPoints');
+    }
   });
 }
+
+const ROLES = ['builder', 'finisher', 'opener', 'utility'];
+// A spell is named only by a {spellId} token (resolved to the client's own name in game); a form index only by
+// {form:spellId}. Lines that run code, step through a sequence or change settings stay out (research/macros.md).
+const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
+const BANNED = /^\/(run|script|console|castsequence|click)\b/i;
+
+function checkMacro(m, ids) {
+  const what = `macro ${m.name}`;
+  assert.match(m.name, /^TAUR_\w+$/, `${what} has a TAUR_ name`);
+  assert.ok(m.name.length <= 16, `${what} name fits 16 characters`);
+  assert.ok(ROLES.includes(m.role), `${what} role ${m.role}`);
+  assert.ok(Number.isInteger(m.learnedAt) && m.learnedAt >= 1, `${what} learnedAt`);
+  const refs = String(m.source ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  assert.ok(refs.length > 0 && refs.every((id) => ids.has(id)), `${what} cites known sources`);
+  assert.equal(typeof m.body, 'string');
+  assert.ok(m.body.length <= 255, `${what} body fits 255 characters`);
+  assert.equal(m.body, m.body.trim(), `${what} body has no leading or trailing blank`);
+  for (const line of m.body.split('\n')) {
+    assert.ok(!BANNED.test(line.trim()), `${what} line "${line}" is not allowed`);
+    const words = line.trim().match(/^(#showtooltip|\/\w+)\s*(.*)$/);
+    assert.ok(words, `${what} line "${line}" is a command`);
+    const [, command, rest] = words;
+    if (command === '#showtooltip' || SPELL_COMMANDS.test(command)) {
+      const args = rest.replace(/\[[^\]]*\]/g, ' ').split(/[;,]/).map((a) => a.trim().replace(/^!/, '')).filter(Boolean);
+      for (const arg of args) assert.match(arg, /^\{\d+\}$/, `${what} names spell "${arg}" by a {spellId} token`);
+    }
+    for (const cond of rest.match(/\[[^\]]*\]/g) ?? []) {
+      assert.ok(!/\{(?!form:\d+\})/.test(cond), `${what} conditional ${cond} uses only {form:spellId} tokens`);
+    }
+  }
+  assert.ok(/\{\d+\}/.test(m.body) || /^\/pet/m.test(m.body), `${what} names a spell by id or only commands the pet`);
+}
+
+test('the two played specs carry a cited macro set: a builder each, the Feral finisher and its combo points', () => {
+  const feral = read('data/research/druid-feral.json');
+  const hunter = read('data/research/hunter-beast-mastery.json');
+  for (const r of [feral, hunter]) {
+    assert.ok(r.macros.length > 0 && r.macros.length <= 18, `${r.class} macro count`);
+    assert.ok(r.macros.some((m) => m.role === 'builder'), `${r.class} has a builder`);
+    assert.equal(new Set(r.macros.map((m) => m.name)).size, r.macros.length, `${r.class} macro names are unique`);
+  }
+  assert.ok(feral.macros.some((m) => m.role === 'finisher' && m.learnedAt <= 22), 'Feral has a finisher by level 22');
+  assert.equal(feral.comboPoints.finisherAt, 5);
+});
+
+test('the macro check rejects /run, spell names in plain text and long names', () => {
+  const ids = new Set(['S1']);
+  const ok = { name: 'TAUR_Builder', role: 'builder', learnedAt: 1, source: 'S1', body: '#showtooltip\n/startattack\n/cast [stealth] {5221}; {1082}' };
+  checkMacro(ok, ids);
+  checkMacro({ ...ok, body: '/cast [noform:{form:768}] !{768}\n/cast [form:{form:768}] {1850}' }, ids);
+  assert.throws(() => checkMacro({ ...ok, body: '/run print(1)' }, ids));
+  assert.throws(() => checkMacro({ ...ok, body: '/cast Claw' }, ids));
+  assert.throws(() => checkMacro({ ...ok, body: '/castsequence {1}, {2}' }, ids));
+  assert.throws(() => checkMacro({ ...ok, name: 'Builder' }, ids));
+  assert.throws(() => checkMacro({ ...ok, name: 'TAUR_ABCDEFGHIJKL' }, ids));
+  assert.throws(() => checkMacro({ ...ok, source: 'S9' }, ids));
+});

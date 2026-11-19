@@ -37,7 +37,7 @@ end
 describe("Feature switches", function()
   it("are all on until switched off", function()
     for _, feature in ipairs(F.list) do expect(F:IsOn(feature.name)).to_equal(true) end
-    expect(#F.list).to_equal(8)
+    expect(#F.list).to_equal(11)
   end)
 
   it("save a switch in TauracleCharacter.features and tell the slice out of combat", function()

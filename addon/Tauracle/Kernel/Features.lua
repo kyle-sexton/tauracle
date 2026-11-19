@@ -13,6 +13,9 @@ local Features = {
     { name = "gatheringPins", label = "Gathering pins" },
     { name = "routeLine", label = "Route line" },
     { name = "gameSettings", label = "Game settings from the plan" },
+    { name = "combatSetup", label = "Combat setup: macros, bars and mouse buttons" },
+    { name = "lootSettings", label = "Offer the loot settings" },
+    { name = "comboHint", label = "Combo points and finisher hint" },
   },
   listeners = {},
 }

@@ -39,6 +39,15 @@ function Options:RunSetupAgain()
   end)
 end
 
+--- Offers the combat setup and the loot settings again (Features/CombatSetup), over the closed settings window.
+function Options:CombatSetupAgain()
+  ns.Journal:Append("options", "combat-setup", { setup = "again" })
+  ns.CombatQueue:Run(function()
+    api.CloseOptions()
+    ns.Facade.CombatSetup:Offer("again")
+  end)
+end
+
 --- Builds the panel and lists it under the game's AddOns settings; once.
 function Options:Register()
   if self.registered then return end

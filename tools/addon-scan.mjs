@@ -5,7 +5,17 @@ import { dirname, join, relative, resolve } from 'node:path';
 const actingApis = JSON.parse(readFileSync(join(import.meta.dirname, 'acting-apis.json'), 'utf8')).apis;
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const ACTING = actingApis.map((api) => ({ name: api, re: new RegExp(`(?<![\\w.:])${escape(api)}(?!\\w)`, 'g') }));
+const named = (api) => ({ name: api, re: new RegExp(`(?<![\\w.:])${escape(api)}(?!\\w)`, 'g') });
+const ACTING = actingApis.map(named);
+
+// Game calls that change macros, bars, bindings or settings, or read combo points: UI setup done only out of combat
+// after the player's confirm (AC23), so only Core/ClientApi.lua may make them.
+export const SETUP_APIS = [
+  'CreateMacro', 'EditMacro', 'DeleteMacro', 'PickupMacro', 'PickupAction', 'PlaceAction', 'ClearCursor',
+  'SetBinding', 'SetBindingClick', 'SetBindingMacro', 'SetBindingSpell', 'SaveBindings', 'SetCVar', 'C_CVar.SetCVar',
+  'GetComboPoints', 'C_SpellBook.IsSpellKnown',
+];
+const SETUP = SETUP_APIS.map(named);
 
 const LUA52 = [
   { name: '//', re: /\/\//g },
@@ -112,3 +122,6 @@ export const scanActingCalls = (root) => scan(root, ACTING);
 
 /** Syntax and libraries that exist only in Lua 5.2 or later; the game runs Lua 5.1. */
 export const scanLua52Features = (root) => scan(root, LUA52);
+
+/** Raw calls or references to the macro, bar, binding, CVar and combo-point game functions. */
+export const scanSetupCalls = (root) => scan(root, SETUP);

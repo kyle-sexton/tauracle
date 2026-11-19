@@ -33,14 +33,15 @@ local function grow(self, height)
   self.frame:SetHeight(-self.y + 50)
 end
 
---- A line of text; returns the font string so its text can change.
-function Dialog:Text(text)
+--- Text over `lines` lines (default one); returns the font string so its text can change.
+function Dialog:Text(text, lines)
   local line = self.frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   line:SetPoint("TOPLEFT", 20, self.y)
   line:SetPoint("RIGHT", -20, 0)
   line:SetJustifyH("LEFT")
+  line:SetJustifyV("TOP")
   line:SetText(text)
-  grow(self, 20)
+  grow(self, 20 * (lines or 1))
   return line
 end
 

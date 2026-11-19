@@ -1,5 +1,5 @@
 -- The options canvas (Features/Options/Service.lua registers it under the game's AddOns settings): a switch per
--- feature, the goal dropdown, "Run setup again" and the data dates. It shows the service's model and hands each
+-- feature, the goal dropdown, "Run setup again", "Set up combat again" and the data dates. It shows the service's model and hands each
 -- change back; it refreshes from the model each time it opens.
 local _, ns = ...
 
@@ -61,6 +61,11 @@ function Panel:Build(service)
   button:SetPoint("TOPLEFT", 20, y)
   button:SetText("Run setup again")
   button:SetScript("OnClick", function() service:RunSetupAgain() end)
+  local combat = api.CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  combat:SetSize(180, 24)
+  combat:SetPoint("TOPLEFT", 170, y)
+  combat:SetText("Set up combat again")
+  combat:SetScript("OnClick", function() service:CombatSetupAgain() end)
   y = y - ROW - 8
   self.dateLine = line(frame, y, "")
   self.refreshLine = line(frame, y - 20, "")

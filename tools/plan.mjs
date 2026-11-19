@@ -1,5 +1,5 @@
 // Writes addon/Tauracle/Generated/Plan.lua: per class and spec, the Pawn scale, usable gear, talent order and
-// source priority, each with the research it came from. Usage: node tools/plan.mjs
+// source priority, macro templates and the finisher point count, each with the research it came from. Usage: node tools/plan.mjs
 // Specs come from data/specs.json: { "specs": [ { classId, specId, scaleName, research, leveling } ] }
 // Per spec it reads the newer of data/research/<file> and the refresh job's data/live/research/<file> (live wins a
 // tie), and refuses to write when any spec's research would be older than the plan on disk.
@@ -34,7 +34,7 @@ export function buildPlan(character, research) {
     .sort((a, b) => a - b);
   const armor = [MISC_ARMOR, ...research.armor.map((a) => ARMOR_SUBCLASS[a])];
   if (RELIC[research.class] !== undefined) armor.push(RELIC[research.class]);
-  return {
+  const plan = {
     leveling: character.leveling === true,
     tab: character.tab,
     primaryForTab: character.primaryForTab === true,
@@ -50,7 +50,12 @@ export function buildPlan(character, research) {
         'plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for'],
     },
     researchAsOf: research.asOf,
+    ...(research.macros ? { macros: research.macros.map(({ name, role, learnedAt, body }) => ({ name, role, learnedAt, body })) } : {}),
+    ...(research.comboPoints ? { comboPoints: { finisherAt: research.comboPoints.finisherAt } } : {}),
   };
+  if (research.macros) plan.citations.macros = cite(research, research.macros.map((m) => m.source));
+  if (research.comboPoints) plan.citations.comboPoints = cite(research, [research.comboPoints.source]);
+  return plan;
 }
 
 const lua = (v, indent = '') => {

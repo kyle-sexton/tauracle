@@ -28,6 +28,19 @@ test('a citation naming several sources ("S1,S3") resolves each to its title and
   for (const line of plan.citations.scale.slice(1)) assert.match(line, / <https:\/\//, line);
 });
 
+test('the plan carries the spec\'s macro templates and finisher point count, cited; a spec without them has none', async () => {
+  const plan = buildPlan(character, research);
+  assert.deepEqual(plan.macros[0], { name: 'TAUR_Builder', role: 'builder', learnedAt: 20, body: '#showtooltip\n/startattack\n/cast [stealth] {5221}; {1082}' });
+  assert.equal(plan.macros.length, research.macros.length);
+  assert.deepEqual(plan.comboPoints, { finisherAt: 5 });
+  assert.ok(plan.citations.macros.length > 0 && plan.citations.comboPoints.length > 0);
+  const bare = buildPlan(character, { ...research, macros: undefined, comboPoints: undefined });
+  assert.equal(bare.macros, undefined);
+  assert.equal(bare.comboPoints, undefined);
+  const { body } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[1].body`, ['body']);
+  assert.equal(body, research.macros[0].body);
+});
+
 test('an unknown weapon type in the research fails instead of being dropped', () => {
   const bad = { ...research, weapons: [...research.weapons, { type: 'Laser Swords' }] };
   assert.throws(() => buildPlan(character, bad), /unknown weapon type: Laser Swords/);

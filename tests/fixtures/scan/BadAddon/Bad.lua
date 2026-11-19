@@ -7,3 +7,9 @@ goto done
 ::done::
 TakeTaxiNode(3)
 local target = TargetUnit
+RunMacro("TAUR_Builder")
+CastSpell(1, "spell")
+LootSlot(1)
+CreateMacro("TAUR_X", "INV_MISC_QUESTIONMARK", "/cast x", true)
+local place = PlaceAction
+local ok = api.CreateMacro
