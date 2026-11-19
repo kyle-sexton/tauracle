@@ -30,8 +30,10 @@ Core\CombatQueue.lua
 Kernel\Provenance.lua
 Kernel\Journal.lua
 Kernel\Plan.lua
+Kernel\Features.lua
 Kernel\SourceRegistry.lua
 
+Display\Dialog.lua
 Display\MapPins.lua
 Display\RouteLine.lua
 
@@ -58,5 +60,7 @@ Features\Settings\Service.lua
 Features\Route\Filter.lua
 Features\Route\Port.lua
 Features\Route\Service.lua
+Features\Onboarding\Service.lua
+Features\Onboarding\Wizard.lua
 
 Core\Bootstrap.lua

@@ -6,6 +6,7 @@
 -- loads: addon/Tauracle/Kernel/Provenance.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua
@@ -112,5 +113,14 @@ describe("Route line", function()
     ns.Facade.Route:Refresh()
     expect(ns.RouteLine.frame.shown).to_equal(false)
     TauracleCharacter = { mode = "fast" }
+  end)
+
+  it("hides when its switch is off, and draws the step again when switched on", function()
+    ns.Facade.Route:Refresh()
+    expect(ns.RouteLine.frame.shown).to_equal(true)
+    ns.Features:Set("routeLine", false)
+    expect(ns.RouteLine.frame.shown).to_equal(false)
+    ns.Features:Set("routeLine", true)
+    expect(ns.RouteLine.frame.shown).to_equal(true)
   end)
 end)

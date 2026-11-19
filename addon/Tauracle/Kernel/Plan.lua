@@ -23,6 +23,27 @@ end
 
 local function choice() return type(TauracleCharacter) == "table" and TauracleCharacter or {} end
 
+--- The character's saved choice (CharacterChoice), made when missing. Read at call time: the game restores
+--- the save after every file has run.
+function Plan:Character()
+  if type(TauracleCharacter) ~= "table" then TauracleCharacter = {} end
+  return TauracleCharacter
+end
+
+--- The spec the character chose in the wizard, or nil.
+function Plan:Spec() return choice().spec end
+
+function Plan:WizardDone() return choice().wizardDone == true end
+
+--- Saves the wizard's answer: spec id, mode ("fast" | "complete") and safe; marks the wizard done.
+function Plan:SaveChoice(spec, mode, safe)
+  local c = self:Character()
+  c.schema, c.spec, c.mode, c.safe, c.wizardDone = 1, spec, mode == "complete" and "complete" or "fast", safe == true, true
+end
+
+--- Clears wizardDone so the wizard opens again.
+function Plan:ResetWizard() self:Character().wizardDone = nil end
+
 --- The character's leveling mode: "fast" (follow the route, the default) or "complete" (route off).
 function Plan:Mode() return choice().mode == "complete" and "complete" or "fast" end
 

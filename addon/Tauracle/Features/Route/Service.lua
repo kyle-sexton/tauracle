@@ -115,7 +115,7 @@ end
 
 --- Recomputes the step; on a change it journals the step, redraws the line and moves the pin highlight.
 function Route:Refresh()
-  local current = self:Current()
+  local current = ns.Features:IsOn("routeLine") and self:Current() or nil
   local id = current and current.value.id or nil
   if id == self.lastId then return current end
   self.lastId = id
@@ -163,6 +163,12 @@ end)
 ns.Events:On("PLAYER_LEVEL_UP", function(level)
   levelUp = tonumber(level)
   schedule()
+end)
+
+-- A switch or a new wizard choice (mode, safe) redraws the line even when the step stays the same.
+ns.Features:OnChange("routeLine", function()
+  Route.lastId = false
+  Route:Refresh()
 end)
 
 ns.Facade:Register("Route", Route)

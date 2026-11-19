@@ -26,6 +26,7 @@ local function render()
 end
 
 local function showBeside(talentFrame)
+  if not ns.Features:IsOn("talentPlan") then return end
   ns.CombatQueue:Run(function()
     local frame = render()
     frame:ClearAllPoints()
@@ -50,6 +51,10 @@ ns.Events:On("PLAYER_LEVEL_UP", function()
   ns.Facade.Talents:Notify()
 end)
 ns.Events:On("LEARNED_SPELL_IN_SKILL_LINE", function() ns.Facade.Training:Notify() end)
+ns.Features:OnChange("talentPlan", function()
+  if not panel or not panel:IsShown() then return end
+  if ns.Features:IsOn("talentPlan") then render() else panel:Hide() end
+end)
 ns.Events:On("CHARACTER_POINTS_CHANGED", function()
   ns.Facade.Talents:Notify()
   if panel and panel:IsShown() then render() end

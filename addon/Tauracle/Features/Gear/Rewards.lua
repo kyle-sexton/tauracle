@@ -28,6 +28,7 @@ end
 
 function Rewards:OnQuestComplete()
   self:Clear()
+  if not ns.Features:IsOn("rewardHighlight") then return end
   local links = api.QuestChoiceLinks()
   if #links < 2 then return end
   local pick = ns.Facade.Gear:ChooseReward(api.QuestId(), links)
@@ -37,6 +38,7 @@ function Rewards:OnQuestComplete()
 end
 
 ns.Events:On("QUEST_COMPLETE", function() Rewards:OnQuestComplete() end)
+ns.Features:OnChange("rewardHighlight", function() Rewards:Clear() end)
 
 ns.Rewards = Rewards
 ns.Boot:Step("Features\\Gear\\Rewards.lua")

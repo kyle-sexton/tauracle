@@ -17,6 +17,7 @@ function GearTooltip.Line(v)
 end
 
 function GearTooltip.Handle(tooltip, link)
+  if not ns.Features:IsOn("gearVerdicts") then return end
   local v = ns.Facade.Gear:EvaluateItem(link)
   if not v then return end
   local text, color = GearTooltip.Line(v)

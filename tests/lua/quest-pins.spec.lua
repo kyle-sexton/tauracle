@@ -6,6 +6,7 @@
 -- loads: addon/Tauracle/Kernel/Provenance.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
 -- loads: addon/Tauracle/Features/Quests/Service.lua
@@ -80,5 +81,14 @@ describe("Quest pins", function()
     drawn = {}
     ns.Events:Dispatch("ZONE_CHANGED_NEW_AREA")
     expect(#drawn).to_equal(1)
+  end)
+
+  it("clears the quest and turn-in pins when its switch is off, and draws them again when on", function()
+    ns.Features:Set("questPins", false)
+    expect(#drawn).to_equal(0)
+    expect(#turnins).to_equal(0)
+    ns.Features:Set("questPins", true)
+    expect(#drawn).to_equal(1)
+    expect(#turnins).to_equal(1)
   end)
 end)

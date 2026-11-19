@@ -51,7 +51,7 @@ describe("Bootstrap", function()
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect(last.kind).to_equal("load")
-    expect(last.data).to_equal({ class = "DRUID", level = 12, sources = 1, errors = 2 })
+    expect(last.data).to_equal({ class = "DRUID", level = 12, sources = 1, errors = 2, wizardDone = false, mode = "fast", safe = false })
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
     expect(TauracleJournal.entries[#TauracleJournal.entries]).to_equal(last)
   end)

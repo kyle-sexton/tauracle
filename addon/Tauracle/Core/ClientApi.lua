@@ -215,6 +215,37 @@ function ClientApi.TalentRanks()
   return ranks
 end
 
+--- { name, points, raw } per talent tab. Two return shapes exist: (id, name, description, icon, pointsSpent)
+--- as installed Details core/gears.lua reads it, and (name, icon, pointsSpent, ...) where the third return
+--- is a number, as installed RXPGuides ItemUpgrades.lua tells them apart. `raw` keeps the first five returns.
+function ClientApi.TalentTabs()
+  local tabs = {}
+  for tab = 1, plain(GetNumTalentTabs()) or 0 do
+    local a, b, c, d, e = GetTalentTabInfo(tab)
+    a, b, c, d, e = plain(a), plain(b), plain(c), plain(d), plain(e)
+    local raw = table.concat({ tostring(a), tostring(b), type(c) == "number" and tostring(c) or type(c), tostring(d), tostring(e) }, "|")
+    if type(c) == "number" then
+      tabs[tab] = { name = a, points = c, raw = raw }
+    else
+      tabs[tab] = { name = b, points = tonumber(e) or 0, raw = raw }
+    end
+  end
+  return tabs
+end
+
+--- The class name in the game's language ("Druid").
+function ClientApi.PlayerClassName() return plain((UnitClass("player"))) end
+
+--- A dropdown with one radio entry per { label, value }, the template installed Baganator and Auctionator use
+--- (WowStyle1DropdownTemplate, MenuUtil.CreateRadioMenu as Baganator's CustomiseDialog/Components.lua does).
+function ClientApi.RadioDropdown(parent, entries, isSelected, onSelect)
+  local dropdown = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+  local args = {}
+  for i, entry in ipairs(entries) do args[i] = { entry.label, entry.value } end
+  MenuUtil.CreateRadioMenu(dropdown, isSelected, onSelect, unpack(args))
+  return dropdown
+end
+
 function ClientApi.UnspentTalentPoints()
   if GetUnspentTalentPoints then return plain(GetUnspentTalentPoints()) end
   return plain(UnitCharacterPoints("player"))

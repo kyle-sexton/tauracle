@@ -9,6 +9,10 @@ local QuestPins = {}
 function QuestPins:RefreshTurnIns()
   local uiMapId = ns.ClientApi.PlayerMapId()
   if not uiMapId then return end
+  if not ns.Features:IsOn("questPins") then
+    self.turnInCount = nil
+    return ns.CombatQueue:Run(function() ns.MapPins:Replace("turnins", {}) end)
+  end
   local pins = {}
   for _, sourced in ipairs(ns.Facade.Quests:TurnInsOn(uiMapId)) do
     local q = sourced.value
@@ -37,6 +41,9 @@ function QuestPins:Refresh()
   local uiMapId = ns.ClientApi.PlayerMapId()
   if not uiMapId then return end
   refreshTurnIns()
+  if not ns.Features:IsOn("questPins") then
+    return ns.CombatQueue:Run(function() ns.MapPins:Replace("quests", {}) end)
+  end
   local pins, sample = {}, nil
   for _, sourced in ipairs(ns.Facade.Quests:AvailableOn(uiMapId)) do
     local q = sourced.value
@@ -63,6 +70,7 @@ local function refresh() QuestPins:Refresh() end
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUEST_ACCEPTED", "QUEST_TURNED_IN" }) do
   ns.Events:On(event, refresh)
 end
+ns.Features:OnChange("questPins", refresh)
 
 -- Quest log updates come in bursts; one turn-in redraw per burst.
 ns.Events:On("QUEST_LOG_UPDATE", function()

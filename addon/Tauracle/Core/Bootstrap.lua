@@ -30,6 +30,7 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
   ns.Boot:Step("entering-world")
   ns.Journal:Append("load", api.PlayerName() or "?", {
     class = api.PlayerClass(), level = api.PlayerLevel(), sources = #ns.Sources.order, errors = api.ErrorCount(),
+    wizardDone = ns.Plan:WizardDone(), spec = ns.Plan:Spec(), mode = ns.Plan:Mode(), safe = ns.Plan:Safe(),
   })
 end)
 
@@ -84,6 +85,9 @@ function commands.route(sub, arg)
   api.Print(ns.RouteLine.Text(route:View(current.value, ns.Plan:Safe())))
 end
 
+-- /taur setup: the first-login wizard again (spec and goal).
+function commands.setup() ns.Facade.Onboarding:Open() end
+
 function commands.status()
   for _, id in ipairs(ns.Sources.order) do api.Print("Tauracle: " .. id .. " " .. tostring(ns.Sources:Status(id))) end
 end
@@ -92,7 +96,7 @@ api.RegisterSlash("TAURACLE", "/taur", function(input)
   local words = {}
   for word in string.gmatch(input or "", "%S+") do words[#words + 1] = word end
   local command = commands[words[1] or "status"]
-  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur status | train | talents | route [preview <level>] | dump quests [uiMapId | all]") end
+  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur status | setup | train | talents | route [preview <level>] | dump quests [uiMapId | all]") end
 end)
 
 ns.Events:Attach()

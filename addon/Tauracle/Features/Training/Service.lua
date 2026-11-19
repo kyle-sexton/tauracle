@@ -28,6 +28,7 @@ end
 
 --- Prints what to train when the list differs from the last one told, and records it.
 function Training:Notify()
+  if not ns.Features:IsOn("trainerNotice") then return end
   local due = self:Due()
   local key = {}
   for i, s in ipairs(due) do key[i] = s.spellId end

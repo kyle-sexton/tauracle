@@ -21,6 +21,7 @@ end
 
 --- Prints and records where the next point goes while points are unspent.
 function Talents:Notify()
+  if not ns.Features:IsOn("talentPlan") then return end
   if (api.UnspentTalentPoints() or 0) <= 0 then return end
   local step = self:Next()
   if not step then return end

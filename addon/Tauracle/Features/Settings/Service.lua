@@ -21,16 +21,18 @@ end
 
 --- Applies the plan's CVars when this character has not had this plan's settings yet.
 function Settings:ApplyPlan()
+  if not ns.Features:IsOn("gameSettings") then return end
   local plan = ns.Plan:Get()
   if not plan.cvars then return end
-  if type(TauracleCharacter) ~= "table" then TauracleCharacter = {} end
+  local c = ns.Plan:Character()
   local stamp = plan.researchAsOf or "plan"
-  if TauracleCharacter.settingsApplied == stamp then return end
-  TauracleCharacter.settingsApplied = stamp
+  if c.settingsApplied == stamp then return end
+  c.settingsApplied = stamp
   self:Apply(plan.cvars, "plan:" .. stamp)
 end
 
 ns.Events:On("PLAYER_LOGIN", function() Settings:ApplyPlan() end)
+ns.Features:OnChange("gameSettings", function() Settings:ApplyPlan() end)
 
 ns.Facade:Register("Settings", Settings)
 ns.Boot:Step("Features\\Settings\\Service.lua")

@@ -5,6 +5,7 @@
 -- loads: addon/Tauracle/Core/CombatQueue.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
 -- loads: addon/Tauracle/Features/Settings/Service.lua
 
 local ns = __addon_ns
