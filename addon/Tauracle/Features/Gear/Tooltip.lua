@@ -33,3 +33,4 @@ end
 ns.Events:On("PLAYER_LOGIN", function() ns.ClientApi.OnItemTooltip(GearTooltip.Handle) end)
 
 ns.GearTooltip = GearTooltip
+ns.Boot:Step("Features\\Gear\\Tooltip.lua")

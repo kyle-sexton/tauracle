@@ -48,3 +48,14 @@ TauracleJournal = {
 },
 },
 }
+TauracleCharacter = {
+["boots"] = 3,
+["boot"] = {
+"Core\\Boot.lua",
+"Core\\Facade.lua",
+"missing:GatherNodes",
+"skipped-event:LEARNED_SPELL_IN_TAB",
+"events-wired",
+"addon-loaded",
+},
+}

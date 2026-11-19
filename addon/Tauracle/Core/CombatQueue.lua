@@ -18,3 +18,4 @@ ns.Events:On("PLAYER_REGEN_ENABLED", function()
 end)
 
 ns.CombatQueue = CombatQueue
+ns.Boot:Step("Core\\CombatQueue.lua")

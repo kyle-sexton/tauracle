@@ -88,3 +88,4 @@ ns.SourceAdapters.QuestieDB = {
     return true, "quest:2 name=" .. name
   end,
 }
+ns.Boot:Step("Sources\\QuestieDB\\Adapter.lua")

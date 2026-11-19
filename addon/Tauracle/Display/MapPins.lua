@@ -89,3 +89,5 @@ function MapPins:Replace(layer, pins)
 end
 
 ns.MapPins = MapPins
+if not api.Library(PINS_LIB) then ns.Boot:Step("missing:" .. PINS_LIB) end
+ns.Boot:Step("Display\\MapPins.lua")

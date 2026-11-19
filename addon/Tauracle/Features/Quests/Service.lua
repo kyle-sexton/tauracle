@@ -44,3 +44,4 @@ function Quests:AvailableOn(uiMapId)
 end
 
 ns.Facade:Register("Quests", Quests)
+ns.Boot:Step("Features\\Quests\\Service.lua")

@@ -6,6 +6,8 @@
 ## OptionalDeps: Tauracle_QuestieDB
 ## SavedVariablesPerCharacter: TauracleJournal, TauracleCharacter
 
+Core\Boot.lua
+
 Vendor\Libs\LibStub\LibStub.lua
 Vendor\Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-2.0.lua

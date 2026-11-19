@@ -32,3 +32,4 @@ ns.SourceAdapters.WhatsTraining = {
     return true, "classes=" .. count
   end,
 }
+ns.Boot:Step("Sources\\WhatsTraining\\Adapter.lua")

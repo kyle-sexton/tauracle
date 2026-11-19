@@ -39,3 +39,4 @@ end
 ns.Events:On("QUEST_COMPLETE", function() Rewards:OnQuestComplete() end)
 
 ns.Rewards = Rewards
+ns.Boot:Step("Features\\Gear\\Rewards.lua")

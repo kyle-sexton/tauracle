@@ -1,3 +1,4 @@
+-- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Core/ClientApi.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
 

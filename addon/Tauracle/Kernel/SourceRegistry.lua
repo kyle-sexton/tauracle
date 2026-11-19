@@ -49,3 +49,4 @@ function SourceRegistry:Ask(portName, method, ...)
 end
 
 ns.SourceRegistry = SourceRegistry
+ns.Boot:Step("Kernel\\SourceRegistry.lua")

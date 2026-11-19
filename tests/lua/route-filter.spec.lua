@@ -1,3 +1,4 @@
+-- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 
 local ns = __addon_ns

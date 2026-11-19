@@ -1,15 +1,19 @@
 -- Loads last. When this addon's save file is ready it opens the Journal and probes every source, so slices
 -- can ask sources from their PLAYER_LOGIN handlers; the load is recorded, with the Lua error count, once the
 -- player is in the world (errors = Tauracle's own failures, caught by ClientApi.Protect). It also wires the
--- /taur command. Events:Attach hands the events to the game.
+-- /taur command. Events:Attach hands the events to the game; the boot trace (Core/Boot.lua) gets the
+-- load milestones.
 local addonName, ns = ...
 
 local api = ns.ClientApi
 
 ns.Events:On("ADDON_LOADED", function(name)
   if name ~= addonName then return end
+  ns.Boot:Flush()
+  ns.Boot:Step("addon-loaded")
   api.OnError = function(where, message) ns.Journal:Append("error", where, { message = message }) end
   ns.Journal:Init()
+  for _, event in ipairs(ns.Events.skipped) do ns.Journal:Append("unknown-event", event, {}) end
   local registry = ns.SourceRegistry.New()
   local ids = {}
   for id in pairs(ns.SourceAdapters or {}) do ids[#ids + 1] = id end
@@ -19,8 +23,11 @@ ns.Events:On("ADDON_LOADED", function(name)
   ns.Sources = registry
 end)
 
+ns.Events:On("PLAYER_LOGIN", function() ns.Boot:Step("player-login") end)
+
 ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
   if not (isLogin or isReload) then return end
+  ns.Boot:Step("entering-world")
   ns.Journal:Append("load", api.PlayerName() or "?", {
     class = api.PlayerClass(), level = api.PlayerLevel(), sources = #ns.Sources.order, errors = api.ErrorCount(),
   })
@@ -61,3 +68,4 @@ api.RegisterSlash("TAURACLE", "/taur", function(input)
 end)
 
 ns.Events:Attach()
+ns.Boot:Step("Core\\Bootstrap.lua")

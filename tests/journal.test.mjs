@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { formatEntry, readJournal } from '../tools/journal.mjs';
+import { formatBoot, formatEntry, readBoot, readJournal } from '../tools/journal.mjs';
 import { writeSnapshots } from '../tools/snapshot.mjs';
 
 const wtfDir = join(import.meta.dirname, 'fixtures', 'wtf');
@@ -23,6 +23,19 @@ test('formatEntry prints the subject then flattened key=value pairs', async () =
   assert.equal(formatEntry(entry), "source-status QuestieDB detail=quest:2 name=Sharptalon's Claw status=up");
   const [pins] = await readJournal(wtfDir, 'Turok', { kind: 'quest-pins' });
   assert.equal(formatEntry(pins), 'quest-pins map:1438 count=12 sample.id=2 sample.level=30 uiMapId=1438');
+});
+
+test('readBoot returns the last boot trace and the boot count, and formatBoot prints one step per line', async () => {
+  const boot = await readBoot(wtfDir, 'Turok');
+  assert.equal(boot.boots, 3);
+  assert.deepEqual(formatBoot(boot), [
+    'boots=3 steps=6',
+    'Core\\Boot.lua', 'Core\\Facade.lua', 'missing:GatherNodes', 'skipped-event:LEARNED_SPELL_IN_TAB', 'events-wired', 'addon-loaded',
+  ]);
+});
+
+test('formatBoot says when no boot trace was saved', () => {
+  assert.deepEqual(formatBoot({ boots: 0, steps: [] }), ['no boot trace saved: Tauracle code never reached its first frame']);
 });
 
 test('describeSnapshot lists level, scale, equipped items by slot and bag items by name', async () => {

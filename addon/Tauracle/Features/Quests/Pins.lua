@@ -34,3 +34,4 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUES
 end
 
 ns.QuestPins = QuestPins
+ns.Boot:Step("Features\\Quests\\Pins.lua")

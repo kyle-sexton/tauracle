@@ -76,3 +76,4 @@ function Gear:ChooseReward(questId, links)
 end
 
 ns.Facade:Register("Gear", Gear)
+ns.Boot:Step("Features\\Gear\\Service.lua")

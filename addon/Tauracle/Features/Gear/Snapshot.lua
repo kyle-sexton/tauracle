@@ -22,3 +22,4 @@ end
 ns.Events:On("PLAYER_LOGOUT", function() Snapshot:Take() end)
 
 ns.Snapshot = Snapshot
+ns.Boot:Step("Features\\Gear\\Snapshot.lua")

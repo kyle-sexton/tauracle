@@ -42,3 +42,4 @@ function Training:Notify()
 end
 
 ns.Facade:Register("Training", Training)
+ns.Boot:Step("Features\\Training\\Service.lua")

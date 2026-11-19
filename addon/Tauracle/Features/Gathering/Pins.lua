@@ -29,3 +29,4 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "SKIL
 end
 
 ns.GatheringPins = GatheringPins
+ns.Boot:Step("Features\\Gathering\\Pins.lua")

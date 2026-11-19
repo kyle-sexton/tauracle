@@ -36,3 +36,4 @@ ns.SourceAdapters.GatherLite = {
     return true, "objects=" .. objects
   end,
 }
+ns.Boot:Step("Sources\\GatherLite\\Adapter.lua")

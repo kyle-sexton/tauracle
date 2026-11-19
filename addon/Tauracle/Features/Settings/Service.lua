@@ -33,3 +33,4 @@ end
 ns.Events:On("PLAYER_LOGIN", function() Settings:ApplyPlan() end)
 
 ns.Facade:Register("Settings", Settings)
+ns.Boot:Step("Features\\Settings\\Service.lua")

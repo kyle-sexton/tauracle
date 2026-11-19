@@ -47,3 +47,4 @@ ns.SourceAdapters.Pawn = {
     return true, "classes=" .. count
   end,
 }
+ns.Boot:Step("Sources\\Pawn\\Adapter.lua")

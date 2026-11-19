@@ -22,3 +22,4 @@ function Journal:Append(kind, subject, data)
 end
 
 ns.Journal = Journal
+ns.Boot:Step("Kernel\\Journal.lua")

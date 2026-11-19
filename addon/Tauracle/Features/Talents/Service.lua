@@ -41,3 +41,4 @@ function Talents:PlanLines(count)
 end
 
 ns.Facade:Register("Talents", Talents)
+ns.Boot:Step("Features\\Talents\\Service.lua")

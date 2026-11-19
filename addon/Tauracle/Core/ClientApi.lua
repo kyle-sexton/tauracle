@@ -167,6 +167,12 @@ function ClientApi.SetCVar(name, value) C_CVar.SetCVar(name, value) end
 
 function ClientApi.HasBit(mask, bitValue) return bit.band(mask, bitValue) ~= 0 end
 
+--- Whether this client has the event; registering one it does not have raises an error.
+function ClientApi.IsEventKnown(event)
+  if C_EventUtils and C_EventUtils.IsEventValid then return C_EventUtils.IsEventValid(event) == true end
+  return true
+end
+
 function ClientApi.CreateFrame(...) return CreateFrame(...) end
 function ClientApi.Print(text) DEFAULT_CHAT_FRAME:AddMessage(text) end
 function ClientApi.Library(name) return LibStub and LibStub(name, true) end
@@ -178,3 +184,4 @@ function ClientApi.RegisterSlash(key, command, handler)
 end
 
 ns.ClientApi = ClientApi
+ns.Boot:Step("Core\\ClientApi.lua")

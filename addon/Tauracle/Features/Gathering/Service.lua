@@ -24,3 +24,4 @@ function Gathering:NodesOn(uiMapId)
 end
 
 ns.Facade:Register("Gathering", Gathering)
+ns.Boot:Step("Features\\Gathering\\Service.lua")

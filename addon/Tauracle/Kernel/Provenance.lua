@@ -11,3 +11,4 @@ function Provenance.New(sourceId, trust, field)
 end
 
 ns.Provenance = Provenance
+ns.Boot:Step("Kernel\\Provenance.lua")

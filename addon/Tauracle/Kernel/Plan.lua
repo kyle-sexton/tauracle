@@ -28,3 +28,4 @@ function Plan:SourceOrder(portName, field)
 end
 
 ns.Plan = Plan
+ns.Boot:Step("Kernel\\Plan.lua")
