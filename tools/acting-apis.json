@@ -50,7 +50,9 @@
     "FollowUnit",
     "DeleteCursorItem",
     "SelectAvailableQuest",
-    "SelectActiveQuest"
+    "SelectActiveQuest",
+    "C_Minimap.SetTracking",
+    "SetTracking"
   ],
   "automation": [
     "AcceptQuest",
