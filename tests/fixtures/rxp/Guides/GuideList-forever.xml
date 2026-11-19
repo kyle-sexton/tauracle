@@ -1,0 +1,7 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Script file="Guides/Import.lua"/>
+    <Script file="Guides/forever/Horde-1-12_Mulgore.lua"/>
+    <Script file="Guides/forever/dungeon/Horde-1-12_Mulgore.lua"/>
+    <Script file="Guides/SurvivalGuide/H-Classic-Horde-1-13_Mulgore.lua"/>
+    <Script file="Guides/Classic-0.5.lua"/>
+</Ui>
