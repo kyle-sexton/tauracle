@@ -22,7 +22,7 @@ local function reset()
   game = {
     macros = {}, free = 18, slots = {}, bindings = {}, cvars = { autoLootDefault = "0", SoftTargetInteract = "1" },
     known = { [1082] = true, [5221] = true, [1079] = true, [768] = true }, level = 22, inCombat = false, writes = 0,
-    saved = 0,
+    saved = 0, accountBindings = true,
   }
 end
 reset()
@@ -67,6 +67,7 @@ api.PlaceMacro = function(name, slot)
   return true
 end
 api.BindingAction = function(key) return game.bindings[key] or "" end
+api.AccountBindings = function() return game.accountBindings end
 api.SetBinding = function(key, command)
   if game.inCombat then return false end
   write()
@@ -192,6 +193,7 @@ describe("First setup on Turok", function()
     expect(text:find("slot 62", 1, true) ~= nil).to_equal(true)
     expect(text:find("BUTTON5: TAUR_Finisher (now TOGGLEAUTORUN)", 1, true) ~= nil).to_equal(true)
     expect(text:find("BUTTON3: Interact", 1, true) ~= nil).to_equal(true)
+    expect(text:find("account-wide: the mouse buttons change on every character", 1, true) ~= nil).to_equal(true)
   end)
 
   it("declining changes nothing and does not ask again at the next login", function()

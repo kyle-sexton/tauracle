@@ -238,13 +238,12 @@ describe("Aggregate warnings", function()
     end
   end
 
-  it("in safe mode names elites near the step and mobs 3+ levels above the player", function()
+  it("names elites near the step and mobs 3+ levels above the player", function()
     reset(13)
-    expect(Route:View(stepFor("complete", 101), true).careful).to_equal({ "Kolkar Bloodcharger (level 15 elite) nearby" })
-    expect(Route:View(stepFor("complete", 103), true).careful).to_equal({ "Razormane Mystic (level 16) nearby" })
+    expect(Route:View(stepFor("complete", 101)).careful).to_equal({ "Kolkar Bloodcharger (level 15 elite) nearby" })
+    expect(Route:View(stepFor("complete", 103)).careful).to_equal({ "Razormane Mystic (level 16) nearby" })
     reset(14)
-    expect(Route:View(stepFor("complete", 103), true).careful).to_be_nil()
-    expect(Route:View(stepFor("complete", 101), false).careful).to_be_nil()
+    expect(Route:View(stepFor("complete", 103)).careful).to_be_nil()
   end)
 end)
 

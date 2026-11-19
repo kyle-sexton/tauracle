@@ -62,9 +62,9 @@ local function careful(step, level)
   return #lines > 0 and lines or nil
 end
 
---- What the route line shows for a step: its text with the open quest texts, where it is, and in safe mode
---- the step's warnings and the dangerous mobs near it. `ctx` and `st` default to the player.
-function Route:View(step, safe, ctx, st)
+--- What the route line shows for a step: its text with the open quest texts, where it is, the step's
+--- warnings and the dangerous mobs near it. `ctx` and `st` default to the player.
+function Route:View(step, ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local parts = {}
   if step.text then parts[1] = step.text end
@@ -78,7 +78,7 @@ function Route:View(step, safe, ctx, st)
   if point then
     view.where = string.format("%s %.1f, %.1f", api.MapName(point.uiMapId) or ("map " .. point.uiMapId), point.x * 100, point.y * 100)
   end
-  if safe then view.careful = careful(step, ctx.level) end
+  view.careful = careful(step, ctx.level)
   return view
 end
 
@@ -127,7 +127,7 @@ function Route:Refresh()
       guide = step.guide, index = step.index, variant = step.variant, level = ctx.level, quests = questIds(step),
       text = step.text, source = current.provenance.sourceId, uiMapId = uiMapId, x = x, y = y,
     })
-    view = self:View(step, ctx.safe)
+    view = self:View(step)
     highlight = ns.RoutePort.Highlight(step, ctx, state)
   end
   ns.RouteLine:Show(view)

@@ -1,5 +1,5 @@
--- The route line: one movable line on screen with the next route step, where it is, and (safe mode) the
--- step's warnings before it. Changes wait for combat to end, and only the latest is drawn then.
+-- The route line: one movable line on screen with the next route step, where it is, and the step's
+-- warnings before it. Changes wait for combat to end, and only the latest is drawn then.
 -- View = { text, where?, careful? = string[] }; nil hides the line. The named frame is made at login, hidden,
 -- so the game can restore a dragged position (not yet seen in game).
 local _, ns = ...

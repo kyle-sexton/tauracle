@@ -68,7 +68,7 @@ local function preview(level)
   if #upcoming == 0 then return api.Print("Tauracle: no route step at level " .. level .. ".") end
   for i, item in ipairs(upcoming) do
     api.Print(string.format("Tauracle: %d. %s (%s)", i, item.step.id, item.step.variant))
-    api.Print(ns.RouteLine.Text(route:View(item.step, true, ctx, st)))
+    api.Print(ns.RouteLine.Text(route:View(item.step, ctx, st)))
   end
   api.Print("Tauracle: /reload to save the preview to the Journal.")
 end
@@ -83,7 +83,7 @@ function commands.route(sub, arg)
       .. ", Aggregate " .. tostring(ns.Sources:Status("Aggregate")) .. ")")
   end
   api.Print("Tauracle: " .. current.value.id)
-  api.Print(ns.RouteLine.Text(route:View(current.value, ns.Plan:Safe())))
+  api.Print(ns.RouteLine.Text(route:View(current.value)))
 end
 
 -- /taur setup: the first-login wizard again (spec and goal).

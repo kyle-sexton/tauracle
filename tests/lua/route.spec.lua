@@ -191,12 +191,11 @@ describe("Route service", function()
     TauracleCharacter = { mode = "fast" }
   end)
 
-  it("puts the step's warnings in the line only in safe mode", function()
+  it("puts the step's warnings in the line in every mode", function()
     reset()
     local step = ns.RoutePort.Chain(ns.GeneratedRoute.guides, tauren)[9]
-    expect(Route:View(step, false).careful).to_be_nil()
-    expect(Route:View(step, true).careful).to_equal({ "Plainstriders hit hard at level 1" })
-    expect(Route:View(step, false).where).to_equal("Mulgore 47.4, 83.1")
+    expect(Route:View(step).careful).to_equal({ "Plainstriders hit hard at level 1" })
+    expect(Route:View(step).where).to_equal("Mulgore 47.4, 83.1")
   end)
 
   it("hides the line when no step is left", function()

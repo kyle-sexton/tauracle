@@ -390,6 +390,9 @@ function ClientApi.SetBinding(key, command)
   return (ok ~= nil and ok ~= false) or ClientApi.BindingAction(key) == command
 end
 
+--- True when the key bindings in use are the account-wide set (ACCOUNT_BINDINGS = 1).
+function ClientApi.AccountBindings() return GetCurrentBindingSet() == 1 end
+
 --- Saves the bindings to the set in use (account or character); false in combat.
 function ClientApi.SaveBindings()
   if ClientApi.InCombat() then return false end

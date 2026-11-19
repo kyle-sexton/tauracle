@@ -83,6 +83,9 @@ local function setupText(offer, read)
   for _, b in ipairs(offer.bindings) do
     lines[#lines + 1] = "  " .. b.key .. ": " .. b.label .. (b.was ~= "" and (" (now " .. b.was .. ")") or "")
   end
+  if #offer.bindings > 0 and api.AccountBindings() then
+    lines[#lines + 1] = "Your key bindings are account-wide: the mouse buttons change on every character."
+  end
   return table.concat(lines, "\n")
 end
 
