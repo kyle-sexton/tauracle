@@ -4,8 +4,8 @@
 ## Author: kyle-sexton
 ## Version: 0.1.0
 ## OptionalDeps: Tauracle_QuestieDB
-## SavedVariables: TauracleDump
-## SavedVariablesPerCharacter: TauracleJournal, TauracleCharacter, TauracleSettings
+## SavedVariables: TauracleDump, TauracleAccountSettings
+## SavedVariablesPerCharacter: TauracleJournal, TauracleCharacter
 
 Core\Boot.lua
 

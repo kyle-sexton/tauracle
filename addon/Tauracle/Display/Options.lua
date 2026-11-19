@@ -5,23 +5,36 @@ local _, ns = ...
 
 local OptionsView = {}
 
---- { groups = { { name, options = { { key, label, description, value, status } }, reset } }, actions }: groups in
---- menu order, each with its "Reset this group" action; the menu-wide actions in button order.
-function OptionsView.Model(settings)
+local TARGETS = { { value = "account", label = "All characters" }, { value = "character", label = "This character only" } }
+
+--- { target, groups = { { name, options = { { key, label, description, value, status, note, useAccount } }, reset } },
+--- actions }: the "Change settings for" choice (`target`, "account" unless given), groups in menu order, each with
+--- its "Reset this group" action, and the menu-wide actions in button order. An option this character overrides
+--- carries the note "(this character)" and its "Use account setting" action; any other carries neither.
+function OptionsView.Model(settings, target)
   local groups = {}
   for _, name in ipairs(settings:Groups()) do
     local options = {}
     for _, o in ipairs(settings:Options(name)) do
-      options[#options + 1] = { key = o.key, label = o.label, description = o.description, value = settings:Get(o.key),
+      local entry = { key = o.key, label = o.label, description = o.description, value = settings:Get(o.key),
         status = settings:Status(o.key) }
+      if settings:Overridden(o.key) then
+        entry.note = "(this character)"
+        entry.useAccount = { label = "Use account setting", method = "UseAccount", arg = o.key }
+      end
+      options[#options + 1] = entry
     end
     groups[#groups + 1] = { name = name, options = options, reset = { label = "Reset this group", method = "Reset", arg = name } }
   end
-  return { groups = groups, actions = {
-    { label = "Rerun setup", method = "RunSetupAgain" },
-    { label = "Set up combat again", method = "CombatSetupAgain" },
-    { label = "Reset everything", method = "Reset", arg = "all" },
-  } }
+  return {
+    target = { label = "Change settings for", value = target or "account", choices = TARGETS, method = "SetTarget" },
+    groups = groups,
+    actions = {
+      { label = "Rerun setup", method = "RunSetupAgain" },
+      { label = "Set up combat again", method = "CombatSetupAgain" },
+      { label = "Reset everything", method = "Reset", arg = "all" },
+    },
+  }
 end
 
 --- Calls the action's Options service method.

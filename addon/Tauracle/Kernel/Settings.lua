@@ -1,11 +1,16 @@
 -- The settings port (T13). Each slice defines its options in its own Features/<slice>/Options.lua; an adapter
--- (Adapters/Settings/AceDB.lua in the game, Memory.lua in tests) holds the values, wrapped by decorators that
--- share the adapter's shape: Read(key), Write(key, value), Reset(keys, scope). Until Use binds an adapter
--- (Core/Bootstrap.lua, once the save file is loaded), Get answers each option's default.
+-- (Adapters/Settings/AceDB.lua in the game, Memory.lua in tests) holds two layers, the account's values and this
+-- character's overrides, wrapped by decorators that share the adapter's shape: Read(key, target),
+-- Write(key, value, target), Reset(keys, scope, target), where target is "account" or "character". A value
+-- resolves to the character's override, else the account's value, else the option's default; until Use binds an
+-- adapter (Core/Bootstrap.lua, once the save file is loaded), Get answers the default.
 local _, ns = ...
 
 local GROUPS = { "Questing", "Route", "Gear", "Training and Talents", "Gathering", "Combat", "Automation", "Display" }
 local GOALS = { "fast", "safe", "complete" }
+local TARGETS = { account = true, character = true }
+-- Kept in the account layer once a character's old switches have seeded it.
+local SEEDED = "_seededFromCharacter"
 
 local Settings = { options = {}, order = {}, listeners = {}, statuses = {} }
 
@@ -18,7 +23,8 @@ local function option(self, key)
   return o
 end
 
---- Adds an option: { key, group, label, description, default, recommended = { fast, safe, complete } }.
+--- Adds an option: { key, group, label, description, default, recommended = { fast, safe, complete } }, and
+--- perCharacter = true for one bound to the character, which then writes to the character unless told otherwise.
 function Settings:Define(o)
   local function need(ok, what) if not ok then error("Tauracle: setting " .. tostring(o.key) .. " needs " .. what, 3) end end
   need(type(o.key) == "string", "a key")
@@ -56,19 +62,38 @@ local function notify(self, key)
   for _, fn in ipairs(self.listeners[key] or {}) do fn() end
 end
 
--- The innermost store: writes the adapter, then tells each changed key's listeners.
+-- What this character sees, through anything with the store's Read.
+local function resolve(o, reader)
+  local value = reader:Read(o.key, "character")
+  if value == nil then value = reader:Read(o.key, "account") end
+  if value == nil then return o.default end
+  return value
+end
+
+-- The innermost store: writes the adapter, then tells the listeners of each key whose resolved value changed.
 local function applying(self, adapter)
+  local function write(keys, value, target)
+    local before = {}
+    for i, key in ipairs(keys) do before[i] = resolve(self.options[key], adapter) end
+    for _, key in ipairs(keys) do adapter:Write(key, value, target) end
+    for i, key in ipairs(keys) do
+      if resolve(self.options[key], adapter) ~= before[i] then notify(self, key) end
+    end
+  end
   return {
-    Read = function(_, key) return adapter:Read(key) end,
-    Write = function(_, key, value)
-      adapter:Write(key, value)
-      notify(self, key)
-    end,
-    Reset = function(_, keys)
-      for _, key in ipairs(keys) do adapter:Write(key, nil) end
-      for _, key in ipairs(keys) do notify(self, key) end
-    end,
+    Read = function(_, key, target) return adapter:Read(key, target) end,
+    Write = function(_, key, value, target) write({ key }, value, target) end,
+    Reset = function(_, keys, _, target) write(keys, nil, target) end,
   }
+end
+
+local function bound(self)
+  if not self.store then error("Tauracle: the settings store is not bound yet", 3) end
+end
+
+local function checked(target)
+  if not TARGETS[target] then error("Tauracle: no settings target called " .. tostring(target), 3) end
+  return target
 end
 
 --- Binds the adapter, wrapped by each decorator given (the first given is the outermost).
@@ -80,19 +105,31 @@ end
 
 function Settings:Get(key)
   local o = option(self, key)
-  local value = self.store and self.store:Read(key)
-  if value == nil then return o.default end
-  return value
+  if not self.store then return o.default end
+  return resolve(o, self.store)
 end
 
-function Settings:Set(key, value)
+--- True when this character has its own value for the key, hiding the account's.
+function Settings:Overridden(key)
   option(self, key)
-  if not self.store then error("Tauracle: the settings store is not bound yet", 2) end
-  self.store:Write(key, value)
+  return self.store ~= nil and self.store:Read(key, "character") ~= nil
 end
 
---- Returns options to their defaults. Scope: an option key, a group name, or "all".
-function Settings:Reset(scope)
+--- Saves a value for the account, or for this character when target is "character". Without a target, an
+--- option declared perCharacter goes to the character and every other to the account.
+function Settings:Set(key, value, target)
+  local o = option(self, key)
+  target = checked(target or (o.perCharacter and "character" or "account"))
+  bound(self)
+  self.store:Write(key, value, target)
+end
+
+--- Removes this character's own value, so the account's shows again.
+function Settings:ClearOverride(key) self:Reset(key, "character") end
+
+--- Clears the account's values (target "account", the default) or this character's overrides (target
+--- "character"). Scope: an option key, a group name, or "all".
+function Settings:Reset(scope, target)
   local keys = {}
   if self.options[scope] then
     keys[1] = scope
@@ -101,11 +138,12 @@ function Settings:Reset(scope)
   else
     error("Tauracle: no setting or group called " .. tostring(scope), 2)
   end
-  if not self.store then error("Tauracle: the settings store is not bound yet", 2) end
-  self.store:Reset(keys, scope)
+  target = checked(target or "account")
+  bound(self)
+  self.store:Reset(keys, scope, target)
 end
 
---- Calls fn() after the key's value changes (a set or a reset that reached the store).
+--- Calls fn() after the value this character sees for the key changes, whichever layer the change reached.
 function Settings:OnChange(key, fn)
   local list = self.listeners[key]
   if not list then
@@ -123,45 +161,49 @@ end
 
 function Settings:Status(key) return self.statuses[key] end
 
---- Moves the switches the character saved before the port (TauracleCharacter.features) into the store, once:
---- the character is marked, so a re-run (or one after a reset) changes nothing. The old table stays. Returns
---- how many switches moved.
+--- Moves the switches the character saved before the port (TauracleCharacter.features) into the store, once
+--- per character: the first character seeds the account's values; a later one keeps, as its overrides, only the
+--- switches that differ from what the account then gives. The character is marked, so a re-run (or one after a
+--- reset) changes nothing; the old table stays. Returns how many switches moved.
 function Settings:Migrate(character)
-  if type(character) ~= "table" or character.settingsMigrated then return 0 end
-  local moved = 0
-  if type(character.features) == "table" then
-    for _, o in ipairs(self.order) do
-      local value = character.features[o.key]
-      if type(value) == "boolean" then
-        self.adapter:Write(o.key, value)
-        moved = moved + 1
-      end
+  -- A marker of 1 means the character's switches are not in this store.
+  if type(character) ~= "table" or (tonumber(character.settingsMigrated) or 0) >= 2 then return 0 end
+  local adapter, moved = self.adapter, 0
+  local seeding = adapter:Read(SEEDED, "account") == nil
+  local features = type(character.features) == "table" and character.features or {}
+  for _, o in ipairs(self.order) do
+    local value = features[o.key]
+    if type(value) == "boolean" and (seeding or value ~= resolve(o, adapter)) then
+      adapter:Write(o.key, value, seeding and "account" or "character")
+      moved = moved + 1
     end
   end
-  character.settingsMigrated = 1
+  adapter:Write(SEEDED, true, "account")
+  character.settingsMigrated = 2
   return moved
 end
 
 --- Decorator: a write or reset made in combat waits until combat ends (Core/CombatQueue.lua).
 function Settings.CombatDeferred(store)
   return {
-    Read = function(_, key) return store:Read(key) end,
-    Write = function(_, key, value) ns.CombatQueue:Run(function() store:Write(key, value) end) end,
-    Reset = function(_, keys, scope) ns.CombatQueue:Run(function() store:Reset(keys, scope) end) end,
+    Read = function(_, key, target) return store:Read(key, target) end,
+    Write = function(_, key, value, target) ns.CombatQueue:Run(function() store:Write(key, value, target) end) end,
+    Reset = function(_, keys, scope, target) ns.CombatQueue:Run(function() store:Reset(keys, scope, target) end) end,
   }
 end
 
---- Decorator: each change appends a `setting` Journal entry (key=value; a reset, scope=<scope>).
+--- Decorator: each change appends a `setting` Journal entry with scope=<key, group or all> and
+--- target=account|character, and a write's key=value.
 function Settings.Journaled(store)
   return {
-    Read = function(_, key) return store:Read(key) end,
-    Write = function(_, key, value)
-      store:Write(key, value)
-      ns.Journal:Append("setting", key, { [key] = value })
+    Read = function(_, key, target) return store:Read(key, target) end,
+    Write = function(_, key, value, target)
+      store:Write(key, value, target)
+      ns.Journal:Append("setting", key, { [key] = value, scope = key, target = target })
     end,
-    Reset = function(_, keys, scope)
-      store:Reset(keys, scope)
-      ns.Journal:Append("setting", scope, { scope = scope })
+    Reset = function(_, keys, scope, target)
+      store:Reset(keys, scope, target)
+      ns.Journal:Append("setting", scope, { scope = scope, target = target })
     end,
   }
 end

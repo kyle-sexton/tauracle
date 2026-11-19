@@ -25,18 +25,21 @@ api.InCombat = function() return false end
 TauracleJournal, TauracleCharacter = nil, nil
 ns.Journal:Init()
 local S = ns.Settings
-S:Use(ns.SettingsAdapters.Memory.New(), S.CombatDeferred, S.Journaled)
+S:Define({ key = "boundHint", group = "Display", label = "Bound hint", description = "A hint bound to the character.",
+  default = true, perCharacter = true, recommended = { fast = true, safe = true, complete = true } })
+local memory = ns.SettingsAdapters.Memory.New()
+S:Use(memory, S.CombatDeferred, S.Journaled)
 local function last() return TauracleJournal.entries[#TauracleJournal.entries] end
 
 -- AceConfig-3.0 as its documentation describes it: RegisterOptionsTable(appName, options) where options may be a
 -- function returning the table (AceConfigRegistry-3.0), AddToBlizOptions(appName, name) returning the panel's frame
 -- and category id (AceConfigDialog-3.0), and NotifyChange(appName) asking open dialogs to redraw.
-local ace = { tables = {}, panels = {}, notified = 0 }
+local ace = { tables = {}, panels = {}, notified = 0, hooks = {} }
 local libraries = {
   ["AceConfig-3.0"] = { RegisterOptionsTable = function(_, app, options) ace.tables[app] = options end },
   ["AceConfigDialog-3.0"] = { AddToBlizOptions = function(_, app, name)
     ace.panels[#ace.panels + 1] = { app = app, name = name }
-    return {}, "category-7"
+    return { HookScript = function(_, script, fn) ace.hooks[script] = fn end }, "category-7"
   end },
   ["AceConfigRegistry-3.0"] = { NotifyChange = function() ace.notified = ace.notified + 1 end },
 }
@@ -68,13 +71,35 @@ describe("The options view model", function()
     local model = ns.OptionsView.Model(S)
     local names = {}
     for _, g in ipairs(model.groups) do names[#names + 1] = g.name end
-    expect(names).to_equal({ "Questing", "Route", "Automation" })
+    expect(names).to_equal({ "Questing", "Route", "Automation", "Display" })
     local pins = model.groups[1].options[1]
     expect(pins.key).to_equal("questPins")
     expect(pins.label).to_equal("Quest pins on the map")
     expect(pins.description).to_equal(S:Option("questPins").description)
     expect(pins.value).to_equal(true)
     expect(pins.status).to_be_nil()
+  end)
+
+  it("opens on Change settings for: All characters, offering This character only", function()
+    local target = ns.OptionsView.Model(S).target
+    expect(target.label).to_equal("Change settings for")
+    expect(target.value).to_equal("account")
+    expect(target.choices).to_equal({ { value = "account", label = "All characters" }, { value = "character", label = "This character only" } })
+    expect(ns.OptionsView.Model(S, "character").target.value).to_equal("character")
+  end)
+
+  it("marks only an option this character overrides, with (this character) and Use account setting", function()
+    S:Set("routeArrow", false, "character")
+    local route = ns.OptionsView.Model(S).groups[2]
+    local line, arrow = route.options[1], route.options[2]
+    expect(arrow.key).to_equal("routeArrow")
+    expect(arrow.value).to_equal(false)
+    expect(arrow.note).to_equal("(this character)")
+    expect(arrow.useAccount).to_equal({ label = "Use account setting", method = "UseAccount", arg = "routeArrow" })
+    expect(line.note).to_be_nil()
+    expect(line.useAccount).to_be_nil()
+    S:ClearOverride("routeArrow")
+    expect(ns.OptionsView.Model(S).groups[2].options[2].note).to_be_nil()
   end)
 
   it("carries a status line an option was given, such as another addon doing its job", function()
@@ -119,28 +144,101 @@ describe("The AceConfig view", function()
     expect(groupNamed("Automation").args.sellJunkStatus).to_be_nil()
   end)
 
-  it("reads and writes each switch through the settings port, journalled, and redraws when a value changes", function()
+  it("reads and writes each switch through the settings port, for the account, journalled, and redraws when a value changes", function()
     local line = groupNamed("Route").args.routeLine
     expect(line.get()).to_equal(true)
     local before = ace.notified
     line.set(nil, false)
     expect(S:Get("routeLine")).to_equal(false)
+    expect(memory:Read("routeLine", "account")).to_equal(false)
     expect(last().kind).to_equal("setting")
-    expect(last().data).to_equal({ routeLine = false })
+    expect(last().data).to_equal({ routeLine = false, scope = "routeLine", target = "account" })
     expect(ace.notified > before).to_equal(true)
     expect(groupNamed("Route").args.routeLine.get()).to_equal(false)
   end)
 
-  it("resets one group with Reset this group, and everything with Reset everything (journalled scope=all)", function()
+  it("puts Change settings for first, as radio buttons in All characters, This character only order", function()
+    local target = optionsTable().args.target
+    expect(target.type).to_equal("select")
+    expect(target.style).to_equal("radio")
+    expect(target.order).to_equal(0)
+    expect(target.name).to_equal("Change settings for")
+    expect(target.values).to_equal({ account = "All characters", character = "This character only" })
+    expect(target.sorting).to_equal({ "account", "character" })
+    expect(target.get()).to_equal("account")
+  end)
+
+  it("at This character only writes an override, marks the switch and offers Use account setting, which clears it", function()
+    optionsTable().args.target.set(nil, "character")
+    expect(optionsTable().args.target.get()).to_equal("character")
+    expect(groupNamed("Route").args.routeArrowUseAccount).to_be_nil()
+    groupNamed("Route").args.routeArrow.set(nil, false)
+    expect(memory:Read("routeArrow", "character")).to_equal(false)
+    expect(memory:Read("routeArrow", "account")).to_be_nil()
+    expect(last().data).to_equal({ routeArrow = false, scope = "routeArrow", target = "character" })
+    local route = groupNamed("Route").args
+    expect(route.routeArrow.name).to_equal("Route arrow (this character)")
+    expect(route.routeLine.name).to_equal("Route line")
+    expect(route.routeArrowUseAccount.name).to_equal("Use account setting")
+    local before = ace.notified
+    route.routeArrowUseAccount.func()
+    expect(S:Overridden("routeArrow")).to_equal(false)
+    expect(S:Get("routeArrow")).to_equal(true)
+    expect(last().data).to_equal({ scope = "routeArrow", target = "character" })
+    expect(ace.notified > before).to_equal(true)
+    expect(groupNamed("Route").args.routeArrowUseAccount).to_be_nil()
+  end)
+
+  it("redraws after an account write that an override hides, so the switch shows the override", function()
+    S:Set("routeArrow", false, "character")
+    optionsTable().args.target.set(nil, "account")
+    local before = ace.notified
+    groupNamed("Route").args.routeArrow.set(nil, true)
+    expect(memory:Read("routeArrow", "account")).to_equal(true)
+    expect(S:Get("routeArrow")).to_equal(false)
+    expect(ace.notified > before).to_equal(true)
+    expect(groupNamed("Route").args.routeArrow.get()).to_equal(false)
+    S:ClearOverride("routeArrow")
+    S:Reset("routeArrow")
+  end)
+
+  it("at All characters still saves a perCharacter option for this character", function()
+    groupNamed("Display").args.boundHint.set(nil, false)
+    expect(memory:Read("boundHint", "character")).to_equal(false)
+    expect(memory:Read("boundHint", "account")).to_be_nil()
+    expect(groupNamed("Display").args.boundHint.name).to_equal("Bound hint (this character)")
+    S:ClearOverride("boundHint")
+  end)
+
+  it("returns to All characters when the menu closes, so it opens there next time", function()
+    optionsTable().args.target.set(nil, "character")
+    ace.hooks.OnHide()
+    expect(optionsTable().args.target.get()).to_equal("account")
+  end)
+
+  it("resets one group with Reset this group, and everything with Reset everything (journalled scope=all), for the account", function()
     S:Set("routeArrow", false)
     S:Set("questPins", false)
     groupNamed("Route").args.reset.func()
     expect(S:Get("routeArrow")).to_equal(true)
     expect(S:Get("questPins")).to_equal(false)
-    expect(last().data).to_equal({ scope = "Route" })
+    expect(last().data).to_equal({ scope = "Route", target = "account" })
     button("Reset everything").func()
     expect(S:Get("questPins")).to_equal(true)
-    expect(last().data).to_equal({ scope = "all" })
+    expect(last().data).to_equal({ scope = "all", target = "account" })
+  end)
+
+  it("at This character only, Reset everything clears this character's overrides and keeps the account values", function()
+    S:Set("questPins", false)
+    S:Set("routeLine", false, "character")
+    optionsTable().args.target.set(nil, "character")
+    button("Reset everything").func()
+    expect(S:Overridden("routeLine")).to_equal(false)
+    expect(S:Get("routeLine")).to_equal(true)
+    expect(S:Get("questPins")).to_equal(false)
+    expect(last().data).to_equal({ scope = "all", target = "character" })
+    ace.hooks.OnHide()
+    S:Reset("all")
   end)
 
   it("reruns the setup wizard with Rerun setup", function()

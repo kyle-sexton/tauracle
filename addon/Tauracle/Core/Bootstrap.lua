@@ -1,5 +1,5 @@
 -- Loads last. When this addon's save file is ready it opens the Journal, binds the settings store (AceDB-3.0 over
--- TauracleSettings, else an in-memory one) and moves the old feature switches into it, and probes every source, so slices
+-- the account-wide TauracleAccountSettings, else an in-memory one) and moves the old feature switches into it, and probes every source, so slices
 -- can ask sources from their PLAYER_LOGIN handlers; the load is recorded, with the Lua error count, once the
 -- player is in the world (errors = Tauracle's own failures, caught by ClientApi.Protect). It also wires the
 -- /taur command. Events:Attach hands the events to the game; the boot trace (Core/Boot.lua) gets the
@@ -18,7 +18,7 @@ ns.Events:On("ADDON_LOADED", function(name)
   local aceDB = api.Library("AceDB-3.0")
   if not aceDB then ns.Boot:Step("missing:AceDB-3.0") end
   local adapters = ns.SettingsAdapters
-  ns.Settings:Use(aceDB and adapters.AceDB.New(aceDB, "TauracleSettings", ns.Settings:Options()) or adapters.Memory.New(),
+  ns.Settings:Use(aceDB and adapters.AceDB.New(aceDB, "TauracleAccountSettings") or adapters.Memory.New(),
     ns.Settings.CombatDeferred, ns.Settings.Journaled)
   local moved = ns.Settings:Migrate(ns.Plan:Character())
   if moved > 0 then ns.Journal:Append("settings-migrated", "features", { moved = moved }) end

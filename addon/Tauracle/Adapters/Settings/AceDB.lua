@@ -1,21 +1,20 @@
--- A settings adapter over AceDB-3.0 (Vendor/Libs, copied from RXPGuides by tools/vendor.mjs). The values live in
--- the profile of the SavedVariables table it is given, with each option's default registered, so AceDB drops a
--- value equal to its default at logout. No default profile is passed: AceDB then gives each character its own
--- profile (true would share one "Default" profile), so two characters never share settings.
+-- A settings adapter over AceDB-3.0 (Vendor/Libs, copied from RXPGuides by tools/vendor.mjs), on an account-wide
+-- SavedVariables table: the account's values live in AceDB's `global` section and each character's overrides in
+-- its `char` section, which AceDB keys by "<name> - <realm key>". No AceDB defaults are registered: at logout AceDB
+-- drops every value equal to its default, which would erase an override that restores an option's default over
+-- a different account value. The port answers defaults itself.
 local _, ns = ...
 
 local AceDB = {}
 AceDB.__index = AceDB
 
---- `lib` is the AceDB-3.0 library, `savedVariables` the TOC's SavedVariables name, `options` the port's options.
-function AceDB.New(lib, savedVariables, options)
-  local defaults = {}
-  for _, o in ipairs(options) do defaults[o.key] = o.default end
-  return setmetatable({ db = lib:New(savedVariables, { profile = defaults }) }, AceDB)
-end
+local SECTIONS = { account = "global", character = "char" }
 
-function AceDB:Read(key) return self.db.profile[key] end
-function AceDB:Write(key, value) self.db.profile[key] = value end
+--- `lib` is the AceDB-3.0 library, `savedVariables` the TOC's SavedVariables name.
+function AceDB.New(lib, savedVariables) return setmetatable({ db = lib:New(savedVariables) }, AceDB) end
+
+function AceDB:Read(key, target) return self.db[SECTIONS[target]][key] end
+function AceDB:Write(key, value, target) self.db[SECTIONS[target]][key] = value end
 
 ns.SettingsAdapters = ns.SettingsAdapters or {}
 ns.SettingsAdapters.AceDB = AceDB

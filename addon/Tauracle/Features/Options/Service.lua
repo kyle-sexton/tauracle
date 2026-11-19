@@ -5,10 +5,16 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
-local Options = {}
+-- `target` is the menu's "Change settings for" choice: "account" (All characters) or "character".
+local Options = { target = "account" }
 
---- The view model: the settings port's groups and options.
-function Options:Model() return ns.OptionsView.Model(ns.Settings) end
+--- The view model: the settings port's groups and options, and the menu's target.
+function Options:Model() return ns.OptionsView.Model(ns.Settings, self.target) end
+
+function Options:SetTarget(target) self.target = target end
+
+--- Each view calls this as the menu opens or closes, so the menu starts on All characters each time.
+function Options:ResetTarget() self.target = "account" end
 
 --- The canvas's model: the view model, the goals and the saved one, and the data dates.
 function Options:PanelModel()
@@ -18,10 +24,14 @@ function Options:PanelModel()
   return model
 end
 
-function Options:Set(key, value) ns.Settings:Set(key, value) end
+--- At All characters no target is passed, so an option declared perCharacter still saves for this character.
+function Options:Set(key, value) ns.Settings:Set(key, value, self.target == "character" and "character" or nil) end
 
---- Returns options to their defaults: one key, a group name, or "all".
-function Options:Reset(scope) ns.Settings:Reset(scope) end
+--- Clears the target's values: one key, a group name, or "all". For This character only, its overrides.
+function Options:Reset(scope) ns.Settings:Reset(scope, self.target) end
+
+--- Drops this character's override, so the option shows the account's value again.
+function Options:UseAccount(key) ns.Settings:ClearOverride(key) end
 
 function Options:SetGoal(goal)
   ns.Plan:SetGoal(goal)

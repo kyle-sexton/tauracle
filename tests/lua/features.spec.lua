@@ -71,7 +71,7 @@ describe("Feature switches", function()
     inCombat = false
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
     expect(F:IsOn("trainerNotice")).to_equal(false)
-    expect(ns.Settings.adapter:Read("trainerNotice")).to_equal(false)
+    expect(ns.Settings.adapter:Read("trainerNotice", "account")).to_equal(false)
     expect(TauracleCharacter).to_be_nil()
     expect(told).to_equal(1)
     F:Set("trainerNotice", true)

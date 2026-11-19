@@ -56,12 +56,13 @@ describe("Each slice's Options.lua", function()
 end)
 
 describe("Features through the Memory adapter", function()
-  it("switches every slice's option off and on, and Reset everything brings each back to its default", function()
+  it("switches every slice's option off and on, and Reset everything for the account and the character brings each back to its default", function()
     for _, o in ipairs(S:Options()) do
       F:Set(o.key, not o.default)
       expect(F:IsOn(o.key)).to_equal(not o.default)
     end
     S:Reset("all")
+    S:Reset("all", "character")
     for _, o in ipairs(S:Options()) do expect(F:IsOn(o.key)).to_equal(o.default) end
   end)
 
@@ -73,6 +74,19 @@ describe("Features through the Memory adapter", function()
     expect(told).to_equal({ "questPins" })
     F:Changed()
     expect(told).to_equal({ "questPins", "questPins", "comboHint" })
+  end)
+
+  it("saves combat setup, the combo hint and the talent plan for this character, and every other option for the account", function()
+    local perCharacter = { combatSetup = true, comboHint = true, talentPlan = true }
+    for _, o in ipairs(S:Options()) do
+      F:Set(o.key, not o.default)
+      local target = perCharacter[o.key] and "character" or "account"
+      local other = perCharacter[o.key] and "account" or "character"
+      expect(S.adapter:Read(o.key, target) == (not o.default) and o.key).to_equal(o.key)
+      expect(S.adapter:Read(o.key, other) == nil and o.key).to_equal(o.key)
+    end
+    S:Reset("all")
+    S:Reset("all", "character")
   end)
 
   it("refuses a switch no slice declares", function()

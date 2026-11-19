@@ -1,6 +1,7 @@
 -- Renders the options view model (Display/Options.lua) as an AceConfig-3.0 dialog in the game's AddOns settings.
--- The options table is a function, so AceConfig rebuilds it from a fresh model each time it draws; a settings
--- change asks it to redraw.
+-- The options table is a function, so AceConfig rebuilds it from a fresh model each time it draws. Every change
+-- made in the dialog asks it to redraw (an account write under this character's override changes no value a
+-- listener hears, but the switch must still show the overriding value), and so does each settings change.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -9,20 +10,36 @@ local APP = "Tauracle"
 
 local AceConfigView = {}
 
-local function execute(service, action, order)
-  return { type = "execute", name = action.label, order = order, func = function() ns.OptionsView.Run(service, action) end }
-end
-
-local function build(service)
+local function build(service, redraw)
   local model = service:Model()
-  local args = {}
-  for i, action in ipairs(model.actions) do args["action" .. i] = execute(service, action, i) end
+  local function execute(action, order)
+    return { type = "execute", name = action.label, order = order, func = function()
+      ns.OptionsView.Run(service, action)
+      redraw()
+    end }
+  end
+  local target, values, sorting = model.target, {}, {}
+  for i, choice in ipairs(target.choices) do values[choice.value], sorting[i] = choice.label, choice.value end
+  -- Radio style draws with the InlineGroup and CheckBox widgets the TOC loads; the dropdown style needs a widget it
+  -- does not.
+  local args = { target = { type = "select", style = "radio", name = target.label, order = 0, values = values, sorting = sorting,
+    get = function() return target.value end,
+    set = function(_, value)
+      service[target.method](service, value)
+      redraw()
+    end } }
+  for i, action in ipairs(model.actions) do args["action" .. i] = execute(action, i) end
   for i, group in ipairs(model.groups) do
-    local groupArgs = { reset = execute(service, group.reset, 1000) }
+    local groupArgs = { reset = execute(group.reset, 1000) }
     for j, o in ipairs(group.options) do
-      groupArgs[o.key] = { type = "toggle", name = o.label, desc = o.description, descStyle = "inline", width = "full",
-        order = j * 2, get = function() return o.value end, set = function(_, value) service:Set(o.key, value) end }
-      if o.status then groupArgs[o.key .. "Status"] = { type = "description", name = o.status, order = j * 2 + 1 } end
+      groupArgs[o.key] = { type = "toggle", name = o.note and (o.label .. " " .. o.note) or o.label, desc = o.description,
+        descStyle = "inline", width = "full", order = j * 3, get = function() return o.value end,
+        set = function(_, value)
+          service:Set(o.key, value)
+          redraw()
+        end }
+      if o.status then groupArgs[o.key .. "Status"] = { type = "description", name = o.status, order = j * 3 + 1 } end
+      if o.useAccount then groupArgs[o.key .. "UseAccount"] = execute(o.useAccount, j * 3 + 2) end
     end
     args["group" .. i] = { type = "group", name = group.name, order = 10 + i, args = groupArgs }
   end
@@ -33,12 +50,13 @@ end
 function AceConfigView:Register(service)
   local config, dialog, registry = api.Library("AceConfig-3.0"), api.Library("AceConfigDialog-3.0"), api.Library("AceConfigRegistry-3.0")
   if not (config and dialog and registry) then return false end
-  config:RegisterOptionsTable(APP, function() return build(service) end)
-  local _, categoryId = dialog:AddToBlizOptions(APP, APP)
+  local function redraw() registry:NotifyChange(APP) end
+  config:RegisterOptionsTable(APP, function() return build(service, redraw) end)
+  local frame, categoryId = dialog:AddToBlizOptions(APP, APP)
   api.UseOptionsCategory(categoryId)
-  for _, o in ipairs(ns.Settings:Options()) do
-    ns.Settings:OnChange(o.key, function() registry:NotifyChange(APP) end)
-  end
+  -- HookScript, not SetScript: AceConfigDialog draws the panel from this frame's own OnShow and OnHide.
+  frame:HookScript("OnHide", function() service:ResetTarget() end)
+  for _, o in ipairs(ns.Settings:Options()) do ns.Settings:OnChange(o.key, redraw) end
   return true
 end
 
