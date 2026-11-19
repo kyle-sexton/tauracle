@@ -1,3 +1,4 @@
+-- synthetic
 MIT License
 
 Copyright (c) Ann Example

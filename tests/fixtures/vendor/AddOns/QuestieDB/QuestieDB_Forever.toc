@@ -1,3 +1,4 @@
+# licence: GPL-3.0 QuestieDB, cut down to the lines tools/vendor.mjs and tools/route.mjs read
 ## Interface: 16001
 ## Title: QuestieDB
 ## IconTexture: Interface\AddOns\QuestieDB\icons\QuestieTDB_64x64.png

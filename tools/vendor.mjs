@@ -126,6 +126,14 @@ async function vendorPawn(addonsDir, outRoot) {
   return { source: 'Pawn-Scales', version: `${__scales.length}-scales` };
 }
 
+// MIT asks that its notice travel with every copy: the source's LICENSE goes beside the vendored files.
+function copyLicence(src, dest, source) {
+  const file = join(src, 'LICENSE');
+  if (!existsSync(file)) throw new Error(`${source} has no LICENSE file; update tools/vendor.mjs`);
+  mkdirSync(dest, { recursive: true });
+  cpSync(file, join(dest, 'LICENSE'));
+}
+
 // WhatsTraining's Forever class files register spells per level with wt.forClass(token). Run each in wasmoon
 // with that entry point stubbed and keep only the numbers: ns.TrainerSpells[classFile][level] = spells.
 async function vendorWhatsTraining(addonsDir, outRoot) {
@@ -150,12 +158,14 @@ async function vendorWhatsTraining(addonsDir, outRoot) {
   const dest = join(outRoot, 'Tauracle', 'Vendor', 'WhatsTraining', 'Spells.lua');
   mkdirSync(join(dest, '..'), { recursive: true });
   writeFileSync(dest, lines.join('\n'));
+  copyLicence(join(addonsDir, 'WhatsTraining'), join(dest, '..'), 'WhatsTraining');
   return { source: 'WhatsTraining-Spells', version: `${Object.keys(byClass).length}-classes` };
 }
 
 // GatherLite: its object list (nodes.lua, code that fills a table) is run in wasmoon and kept as
 // ns.GatherObjects[objectId] = { kind, name, icon }; its Forever node positions (a plain table) are copied
-// as ns.GatherNodes[objectId][uiMapId] = { x, y, ... }; its icons are copied beside them. Fishing is left out.
+// as ns.GatherNodes[objectId][uiMapId] = { x, y, ... }; its icons and MIT LICENSE are copied beside them. Fishing is
+// left out, and nothing under plugins/routes/navigation/ (GPL-3.0, which would make Tauracle GPL) is ever read.
 const GATHER_KINDS = new Set(['ore', 'herb', 'container']);
 const GATHER_ICONS = 'Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\icons\\';
 
@@ -185,6 +195,7 @@ async function vendorGatherLite(addonsDir, outRoot) {
   if (!/^ns\.GatherNodes = \{$/m.test(body)) throw new Error('GatherLite forever.lua no longer sets addon.predefined; update tools/vendor.mjs');
   writeFileSync(join(dest, 'Nodes.lua'), `-- Copied by tools/vendor.mjs from GatherLite plugins/database/data/forever.lua. Do not edit.\n${body}`);
   cpSync(join(src, 'icons'), join(dest, 'icons'), { recursive: true });
+  copyLicence(src, dest, 'GatherLite');
   const kinds = new Set(Object.values(objects).map((o) => o.name));
   return { source: 'GatherLite-Nodes', version: `${kinds.size}-objects` };
 }

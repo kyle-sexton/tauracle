@@ -1,5 +1,5 @@
 {
-  "description": "Game functions that act for the player. Tauracle calls none of them, except the quest automation the player chose (2026-11-19, Q6): the \"automation\" names, from Core/ClientApi.lua only. Read by tests/addon-scan.test.mjs.",
+  "description": "Game functions that act for the player. Tauracle calls none of them except the automations the player approved (AC10; Q6 and Q7, 2026-11-19): each \"automation\" call maps to the one ClientApi file allowed to make it. Read by tools/addon-scan.mjs; npm test fails any other call, any _G.<name> or _G[\"<name>\"] read, and any quoted acting name.",
   "apis": [
     "CastSpell",
     "CastSpellByName",
@@ -62,15 +62,17 @@
     "QuestLogPushQuest",
     "RetrieveCorpse",
     "RepopMe",
-    "AcceptResurrect"
+    "AcceptResurrect",
+    "C_GossipInfo.SelectOptionByIndex",
+    "C_MerchantFrame.SellAllJunkItems"
   ],
-  "automation": [
-    "AcceptQuest",
-    "CompleteQuest",
-    "GetQuestReward",
-    "SelectAvailableQuest",
-    "SelectActiveQuest",
-    "C_GossipInfo.SelectAvailableQuest",
-    "C_GossipInfo.SelectActiveQuest"
-  ]
+  "automation": {
+    "AcceptQuest": "Tauracle/Core/ClientApi/Automation.lua",
+    "CompleteQuest": "Tauracle/Core/ClientApi/Automation.lua",
+    "GetQuestReward": "Tauracle/Core/ClientApi/Automation.lua",
+    "SelectAvailableQuest": "Tauracle/Core/ClientApi/Automation.lua",
+    "SelectActiveQuest": "Tauracle/Core/ClientApi/Automation.lua",
+    "C_GossipInfo.SelectAvailableQuest": "Tauracle/Core/ClientApi/Automation.lua",
+    "C_GossipInfo.SelectActiveQuest": "Tauracle/Core/ClientApi/Automation.lua"
+  }
 }

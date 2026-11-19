@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { vendorAll, vendorFiles, vendorLibs } from '../tools/vendor.mjs';
@@ -77,8 +77,8 @@ test('Pawn\'s Forever scales are extracted as data, keyed by class and spec', as
   const { out } = await runAsync(t);
   const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'Pawn', 'Scales.lua'), 'utf8');
   const { ns } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)`, ['ns']);
-  assert.deepEqual(ns.PawnScales['11']['2'], { Strength: 1.3, Agility: 1, MeleeDps: 6, HitRating: 5 });
-  assert.deepEqual(ns.PawnScales['4']['0'], { IsShield: -1000000, Agility: 1 });
+  assert.deepEqual(ns.PawnScales['11']['2'], { Strength: 2, Agility: 1.5, MeleeDps: 4, HitRating: 2 });
+  assert.deepEqual(ns.PawnScales['4']['0'], { IsShield: -1000000, Agility: 1.2 });
 });
 
 test('WhatsTraining\'s Forever trainer spells are extracted as data, keyed by class file and level', async (t) => {
@@ -109,4 +109,27 @@ test('GatherLite\'s node kinds and Forever node positions are vendored as data, 
 test('the report names each source and its version', async (t) => {
   const { report } = await runAsync(t);
   assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'RXPGuides-Libs:copied', 'QuestieDB-Zones:3-areas', 'Pawn-Scales:2-scales', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:3-objects']);
+});
+
+test('WhatsTraining\'s and GatherLite\'s MIT licence files travel with their vendored copies', async (t) => {
+  const { out } = await runAsync(t);
+  for (const source of ['WhatsTraining', 'GatherLite']) {
+    assert.deepEqual(readFileSync(join(out, 'Tauracle', 'Vendor', source, 'LICENSE')), readFileSync(join(addonsDir, source, 'LICENSE')), source);
+  }
+});
+
+test('a source without its LICENSE file is refused', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-licence-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(addonsDir, dir, { recursive: true });
+  rmSync(join(dir, 'GatherLite', 'LICENSE'));
+  await assert.rejects(vendorAll(dir, join(dir, 'out')), /GatherLite has no LICENSE file/);
+});
+
+test('nothing from GatherLite\'s GPL route library is copied', async (t) => {
+  const { out } = await runAsync(t);
+  const files = readdirSync(join(out, 'Tauracle'), { recursive: true }).map((f) => String(f).replaceAll('\\', '/'));
+  assert.ok(files.length > 0);
+  assert.deepEqual(files.filter((f) => /routes|navigation/i.test(f)), []);
+  for (const f of files.filter((x) => x.endsWith('.lua'))) assert.doesNotMatch(readFileSync(join(out, 'Tauracle', f), 'utf8'), /NavigationFixture/, f);
 });

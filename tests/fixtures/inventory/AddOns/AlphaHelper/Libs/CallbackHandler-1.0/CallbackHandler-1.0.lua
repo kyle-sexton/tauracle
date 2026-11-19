@@ -1,1 +1,2 @@
+-- synthetic
 local CallbackHandler = {}

@@ -1,4 +1,12 @@
 {
-  "description": "Source addons Tauracle replaces; tools/sources.mjs --disable turns them off per character. Baganator and Syndicator stay on for bags; the original QuestieDB stays on (the copy publishes only TauracleQuestieDB). Questie and QuestieTrace stay on until Phase 9 adds turn-in pins (user, 2026-11-18).",
-  "replaced": ["Pawn", "WhatsTraining", "GatherLite", "RXPGuides"]
+  "description": "Source addons Tauracle replaces. tools/sources.mjs --check reports any a character still loads (Questie, QuestieDB and QuestieTrace have been off since the player's Q2 choice, so a re-enable shows up); --disable --addon <name> turns one off once its parity ledger in data/parity passes. Baganator and Syndicator stay on for bags. Tauracle reads its own QuestieDB copy (Tauracle_QuestieDB), never the original.",
+  "replaced": [
+    "Pawn",
+    "WhatsTraining",
+    "GatherLite",
+    "RXPGuides",
+    "Questie",
+    "QuestieDB",
+    "QuestieTrace"
+  ]
 }

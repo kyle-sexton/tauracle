@@ -1,3 +1,4 @@
+# synthetic
 ## Interface: 16001
 ## Title: BadAddon
 

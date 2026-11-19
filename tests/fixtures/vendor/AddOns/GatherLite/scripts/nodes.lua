@@ -1,3 +1,4 @@
+-- licence: MIT GatherLite (Wuild), cut down to the shape tools/vendor.mjs reads
 local name, _GatherLite = ...;
 
 _GatherLite.iconPath = "Interface\\AddOns\\" .. _GatherLite.name .. "\\icons\\"

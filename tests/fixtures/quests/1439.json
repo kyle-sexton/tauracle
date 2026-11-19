@@ -1,4 +1,5 @@
 {
+  "licence": "synthetic",
   "uiMapId": 1439,
   "quests": [
     { "id": 201, "name": "Darkshore Mysteries", "level": 12, "requiredLevel": 10, "races": 8,

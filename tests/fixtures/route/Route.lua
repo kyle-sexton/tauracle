@@ -1,3 +1,4 @@
+-- synthetic
 -- A small compiled route in the shape tools/route.mjs writes (Generated/Route.lua), for the Route specs.
 -- Tauren start in Mulgore over two chained guides; a Durotar guide (Orc/Troll), a survival Tauren guide and
 -- an Alliance guide must not be picked for a Tauren standard route.

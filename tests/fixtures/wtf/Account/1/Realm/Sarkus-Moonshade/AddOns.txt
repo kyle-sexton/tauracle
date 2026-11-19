@@ -1,3 +1,4 @@
+-- synthetic
 Questie: disabled
 GatherLite: disabled
 WhatsTraining: disabled

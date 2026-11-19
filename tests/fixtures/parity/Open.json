@@ -1,0 +1,29 @@
+{
+  "licence": "synthetic",
+  "addon": "Open",
+  "gate": true,
+  "note": "two rows to port",
+  "rows": [
+    {
+      "feature": "Verdict",
+      "value": "high",
+      "status": "todo",
+      "phase": 16,
+      "evidence": "phase 16"
+    },
+    {
+      "feature": "Overlay",
+      "value": "medium",
+      "status": "todo",
+      "phase": null,
+      "evidence": "no phase names it"
+    },
+    {
+      "feature": "Cosmetic",
+      "value": "low",
+      "status": "todo",
+      "phase": null,
+      "evidence": "nice to have"
+    }
+  ]
+}

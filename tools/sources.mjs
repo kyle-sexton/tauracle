@@ -1,10 +1,13 @@
 // Turns off the source addons Tauracle replaces, per character, in the game's AddOns.txt files.
-// Usage: node tools/sources.mjs --check | --disable | --restore
-// The list is data/sources.json `replaced`. --disable keeps a backup of each file (the first one is never
-// overwritten); --restore puts the oldest backup back. Both refuse while the game runs.
+// Usage: node tools/sources.mjs --check | --disable --addon <name> | --restore   [--wtf <WTF folder>] [--parity <folder>]
+// The list is data/sources.json `replaced`. --disable turns off one listed addon, and only once its parity ledger
+// passes (`node tools/parity.mjs --check <name>`, AC24); it keeps a backup of each file (the first one is never
+// overwritten); --restore puts the oldest backup back. Both refuse while the game runs. --wtf defaults to the
+// configured game's WTF folder; tests always pass a fixture copy.
 import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, refuseWhileGameRuns, repoRoot } from './config.mjs';
+import { PARITY_DIR, checkLedger, readLedger } from './parity.mjs';
 
 const BACKUP = 'AddOns.txt.tauracle-backup-';
 
@@ -54,18 +57,40 @@ export function restoreSources(wtfRoot) {
   }
 }
 
+/** Why `addon` may not be turned off yet, or null: it must be a replaced addon whose parity ledger passes. */
+export function disableRefusal(addon, replaced, parityDir = PARITY_DIR) {
+  if (!addon) return '--disable needs --addon <name>: addons are turned off one at a time, each after its parity check';
+  if (!replaced.includes(addon)) return `${addon} is not in data/sources.json replaced (${replaced.join(', ')})`;
+  const ledger = readLedger(addon, parityDir);
+  if (!ledger) return `${addon} has no parity ledger in ${parityDir}; node tools/parity.mjs --check ${addon} must pass first`;
+  const result = checkLedger(ledger);
+  if (!result.ok) return `node tools/parity.mjs --check ${addon} fails: ${result.todo.length} high or medium rows are still todo`;
+  return null;
+}
+
 if (import.meta.main) {
-  const wtf = join(loadConfig().wowRoot, 'WTF');
+  const args = process.argv.slice(2);
+  const option = (name) => {
+    const i = args.indexOf(name);
+    return i === -1 ? undefined : args[i + 1];
+  };
+  const wtf = option('--wtf') ?? join(loadConfig().wowRoot, 'WTF');
   const { replaced } = JSON.parse(readFileSync(join(repoRoot, 'data', 'sources.json'), 'utf8'));
-  const action = process.argv[2];
+  const action = args[0];
   if (action === '--disable') {
-    refuseWhileGameRuns('turn source addons off');
-    disableSources(wtf, replaced, new Date().toISOString().replace(/[:.]/g, '-'));
+    const addon = option('--addon');
+    const refusal = disableRefusal(addon, replaced, option('--parity') ?? PARITY_DIR);
+    if (refusal) {
+      console.error(`refused: ${refusal}`);
+      process.exit(1);
+    }
+    refuseWhileGameRuns(`turn ${addon} off`);
+    disableSources(wtf, [addon], new Date().toISOString().replace(/[:.]/g, '-'));
   } else if (action === '--restore') {
     refuseWhileGameRuns('restore AddOns.txt');
     restoreSources(wtf);
   } else if (action !== '--check') {
-    throw new Error('usage: node tools/sources.mjs --check | --disable | --restore');
+    throw new Error('usage: node tools/sources.mjs --check | --disable --addon <name> | --restore [--wtf <folder>] [--parity <folder>]');
   }
   const rows = checkSources(wtf, replaced);
   for (const r of rows) console.log(`character=${r.character} duplicates=${r.enabled.length}${r.enabled.length ? ` enabled=${r.enabled.join(',')}` : ''}`);

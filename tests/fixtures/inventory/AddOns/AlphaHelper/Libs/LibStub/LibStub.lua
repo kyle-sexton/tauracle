@@ -1,1 +1,2 @@
+-- synthetic
 LibStub = LibStub or {}

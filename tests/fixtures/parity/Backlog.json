@@ -1,0 +1,15 @@
+{
+  "licence": "synthetic",
+  "addon": "Backlog",
+  "gate": false,
+  "note": "a backlog, never a gate",
+  "rows": [
+    {
+      "feature": "Icons",
+      "value": "high",
+      "status": "todo",
+      "phase": null,
+      "evidence": "no phase"
+    }
+  ]
+}

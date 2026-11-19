@@ -38,7 +38,7 @@ test('per-character state comes from each AddOns.txt, matched without case, unli
 });
 
 test('acting calls in loaded code are listed per addon; comments and strings are not calls', () => {
-  assert.deepEqual(entry('AlphaHelper').actingCalls, { found: true, hits: [{ file: 'Core.lua', line: 2, match: 'AcceptQuest' }] });
+  assert.deepEqual(entry('AlphaHelper').actingCalls, { found: true, hits: [{ file: 'Core.lua', line: 3, match: 'AcceptQuest' }] });
   assert.deepEqual(entry('BetaMap').actingCalls, { found: false, hits: [] });
 });
 

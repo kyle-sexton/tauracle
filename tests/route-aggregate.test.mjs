@@ -115,8 +115,9 @@ test('the rendered aggregate loads in Lua and matches the fixture the Lua specs 
   assert.equal(ns.GeneratedAggregate.factions.Horde[0].steps[0].elements[0].questId, 110);
   const fixture = join(fixtures, 'route', 'Aggregate.lua');
   // TAURACLE_WRITE_FIXTURES=1 rewrites the fixture after a deliberate change to the builder.
-  if (process.env.TAURACLE_WRITE_FIXTURES === '1') writeFileSync(fixture, lua);
-  assert.equal(lua, readFileSync(fixture, 'utf8'));
+  // The fixture's first line is its licence notice (tests/fixture-licence.test.mjs); the rest is the tool's output.
+  if (process.env.TAURACLE_WRITE_FIXTURES === '1') writeFileSync(fixture, `-- synthetic\n${lua}`);
+  assert.equal(`-- synthetic\n${lua}`, readFileSync(fixture, 'utf8'));
 });
 
 test('--aggregate with no quest data names the in-game step, writes nothing and exits 1', () => {

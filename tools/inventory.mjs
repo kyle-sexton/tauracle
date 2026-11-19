@@ -165,7 +165,8 @@ function describe(addonsDir, name, characters, actingHits) {
 export function buildInventory(addonsDir, wtfDir) {
   const characters = readCharacters(wtfDir);
   const actingHits = new Map();
-  for (const hit of scanActingCalls(addonsDir)) {
+  // A quoted name (a label, an event) is not a call in another addon; Tauracle's own scan counts it.
+  for (const hit of scanActingCalls(addonsDir).filter((h) => h.shape !== 'quoted')) {
     const [addon, ...rest] = hit.file.split('/');
     if (!actingHits.has(addon)) actingHits.set(addon, []);
     actingHits.get(addon).push({ file: rest.join('/'), line: hit.line, match: hit.match });

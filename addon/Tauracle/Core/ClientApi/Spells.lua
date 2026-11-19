@@ -1,0 +1,127 @@
+-- Spells, professions, talents, forms and combo points.
+local _, ns = ...
+local ClientApi = ns.ClientApi
+local plain = ClientApi.plain
+
+function ClientApi.KnownSpell(spellId)
+  return plain(C_SpellBook.IsSpellKnown(spellId, Enum.SpellBookSpellBank.Player)) == true
+end
+
+-- Skill line ids, read by id so the game's language does not matter (as GatherLite's compat.lua does).
+local SKILL_LINE = { herbalism = 182, mining = 186 }
+
+--- The character's skill in a gathering profession (rank plus bonuses), or 0 when it is not trained.
+function ClientApi.GatheringSkill(skill)
+  local info = SKILL_LINE[skill] and C_SkillInfo.GetSkillLineInfoByID(SKILL_LINE[skill])
+  if not info then return 0 end
+  return (plain(info.rank) or 0) + (plain(info.modifier) or 0)
+end
+
+function ClientApi.SpellName(spellId)
+  local info = C_Spell.GetSpellInfo(spellId)
+  return info and plain(info.name)
+end
+
+-- Forever keeps the class's three trees as trait groups of the active config's one trait tree, as installed
+-- EllesmereUI_SharedHelpers.lua (ForeverTalentTrees) reads them. Returns the config and tree ids, or nil.
+local function traitTree()
+  if not (C_ClassTalents and C_Traits) then return nil end
+  local configId = plain(C_ClassTalents.GetActiveConfigID())
+  local config = configId and C_Traits.GetConfigInfo(configId)
+  local treeId = config and config.treeIDs and plain(config.treeIDs[1])
+  if treeId then return configId, treeId end
+end
+
+local function traitName(configId, info)
+  local entryId = info.activeEntry and info.activeEntry.entryID or info.entryIDs[1]
+  local entry = entryId and C_Traits.GetEntryInfo(configId, entryId)
+  local def = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+  local spell = def and def.spellID and C_Spell.GetSpellInfo(def.spellID)
+  return plain(def and def.overrideName) or plain(spell and spell.name)
+end
+
+--- { [talentName] = rank } over every talent tab.
+function ClientApi.TalentRanks()
+  local ranks = {}
+  local configId, treeId = traitTree()
+  if configId then
+    for _, node in ipairs(C_Traits.GetTreeNodes(treeId) or {}) do
+      local info = C_Traits.GetNodeInfo(configId, node)
+      if info and info.isVisible and info.entryIDs and info.entryIDs[1] then
+        local name = traitName(configId, info)
+        if name then ranks[name] = plain(info.currentRank) or 0 end
+      end
+    end
+    return ranks
+  end
+  if not GetNumTalentTabs then return ranks end
+  -- Classic: GetTalentInfo returns name, icon, tier, column, rank.
+  for tab = 1, GetNumTalentTabs() do
+    for index = 1, GetNumTalents(tab) do
+      local name, _, _, _, rank = GetTalentInfo(tab, index)
+      if name then ranks[name] = plain(rank) or 0 end
+    end
+  end
+  return ranks
+end
+
+--- { name, points, raw } per talent tab. Two return shapes exist: (id, name, description, icon, pointsSpent)
+--- as installed Details core/gears.lua reads it, and (name, icon, pointsSpent, ...) where the third return
+--- is a number, as installed RXPGuides ItemUpgrades.lua tells them apart. `raw` keeps the first five returns.
+local function talentTabs()
+  local tabs = {}
+  local configId, treeId = traitTree()
+  if configId then
+    local groups = C_Traits.GetGroupDisplayInfoByTreeID(treeId) or {}
+    table.sort(groups, function(a, b) return a.orderIndex < b.orderIndex end)
+    for i, g in ipairs(groups) do
+      local currency = (C_Traits.GetGroupCurrencyInfo(configId, { g.groupID }) or {})[1]
+      local info = currency and currency.currencyInfos and currency.currencyInfos[1]
+      local points = plain(info and info.spent) or 0
+      tabs[i] = { name = plain(g.displayName), points = points, raw = "traits|" .. tostring(g.groupID) .. "|" .. tostring(points) }
+    end
+    return tabs
+  end
+  if not GetNumTalentTabs then return tabs end
+  for tab = 1, plain(GetNumTalentTabs()) or 0 do
+    local a, b, c, d, e = GetTalentTabInfo(tab)
+    a, b, c, d, e = plain(a), plain(b), plain(c), plain(d), plain(e)
+    local raw = table.concat({ tostring(a), tostring(b), type(c) == "number" and tostring(c) or type(c), tostring(d), tostring(e) }, "|")
+    if type(c) == "number" then
+      tabs[tab] = { name = a, points = c, raw = raw }
+    else
+      tabs[tab] = { name = b, points = tonumber(e) or 0, raw = raw }
+    end
+  end
+  return tabs
+end
+ClientApi.TalentTabs = talentTabs
+
+--- Unspent talent points: Forever's trait tree currency; else the classic calls; else one point a level
+--- from 10 (level - 9) minus the points in the tabs.
+function ClientApi.UnspentTalentPoints()
+  local configId, treeId = traitTree()
+  if configId then
+    local currency = (C_Traits.GetTreeCurrencyInfo(configId, treeId, false) or {})[1]
+    return plain(currency and currency.quantity) or 0
+  end
+  if GetUnspentTalentPoints then return plain(GetUnspentTalentPoints()) end
+  if UnitCharacterPoints then return plain(UnitCharacterPoints("player")) end
+  local unspent = math.max(0, (plain(UnitLevel("player")) or 0) - 9)
+  for _, tab in ipairs(talentTabs()) do unspent = unspent - tab.points end
+  return math.max(0, unspent)
+end
+
+--- The stance-bar index of the form a spell id gives (Cat Form 768), or nil when the character lacks it.
+function ClientApi.FormIndex(spellId)
+  for index = 1, plain(GetNumShapeshiftForms()) or 0 do
+    local _, _, _, formSpell = GetShapeshiftFormInfo(index)
+    if plain(formSpell) == spellId then return index end
+  end
+  return nil
+end
+
+--- The player's combo points on the target (GetComboPoints; never energy), or nil when the game hides the count.
+function ClientApi.ComboPoints() return plain(GetComboPoints("player", "target")) end
+
+ns.Boot:Step("Core\\ClientApi\\Spells.lua")

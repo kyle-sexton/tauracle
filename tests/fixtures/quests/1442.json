@@ -1,4 +1,5 @@
 {
+  "licence": "synthetic",
   "uiMapId": 1442,
   "quests": [
     { "id": 114, "name": "Stonetalon Venture", "level": 19, "requiredLevel": 12, "races": 178,

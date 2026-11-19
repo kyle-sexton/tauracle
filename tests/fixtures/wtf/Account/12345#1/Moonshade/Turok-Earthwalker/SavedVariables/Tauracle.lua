@@ -1,3 +1,4 @@
+-- synthetic
 
 TauracleJournal = {
 ["version"] = 1,

@@ -1,3 +1,4 @@
+-- synthetic
 RXPGuides.RegisterGuide([[
 #name dungeon
 step

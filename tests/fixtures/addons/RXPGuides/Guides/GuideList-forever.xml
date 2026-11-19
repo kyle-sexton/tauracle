@@ -1,3 +1,4 @@
+<!-- synthetic -->
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
     <Script file="Guides/Import.lua"/>
     <Script file="Guides/forever/Horde-1-12_Mulgore.lua"/>

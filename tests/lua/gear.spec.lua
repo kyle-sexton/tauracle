@@ -1,6 +1,13 @@
 -- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Core/Facade.lua
--- loads: addon/Tauracle/Core/ClientApi.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Core/ClientApi/Map.lua
+-- loads: addon/Tauracle/Core/ClientApi/Items.lua
+-- loads: addon/Tauracle/Core/ClientApi/Quests.lua
+-- loads: addon/Tauracle/Core/ClientApi/Spells.lua
+-- loads: addon/Tauracle/Core/ClientApi/Settings.lua
+-- loads: addon/Tauracle/Core/ClientApi/Automation.lua
+-- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Kernel/Provenance.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
@@ -13,7 +20,7 @@ local api = ns.ClientApi
 api.Now = function() return 1 end
 api.PlayerName = function() return "Turok" end
 
-ns.PawnScales = { [11] = { [2] = { Strength = 1.3, Agility = 1, Stamina = 0.3, MeleeDps = 6 } } }
+ns.PawnScales = { [11] = { [2] = { Strength = 2, Agility = 1.5, Stamina = 0.5, MeleeDps = 4 } } }
 api.PlayerClassId = function() return 11 end
 TauracleCharacter = nil
 ns.GeneratedPlan = { defaults = { [11] = 2 }, plans = { [11] = { [2] = {
@@ -24,7 +31,7 @@ ns.GeneratedPlan = { defaults = { [11] = 2 }, plans = { [11] = { [2] = {
   sourcePriority = { ItemValue = { Score = { "Pawn" } } } } } } }
 ns.PawnScales[11][3] = { Stamina = 1 }
 
--- Items: link -> { info, stats }. Armor class 4 (subclass 2 leather, 3 mail), weapon class 2.
+-- Invented weights (not Pawn's). Items: link -> { info, stats }. Armor class 4 (subclass 2 leather, 3 mail), weapon class 2.
 local items = {
   equippedChest = { info = { itemId = 1, equipLoc = "INVTYPE_CHEST", classId = 4, subclassId = 2 }, stats = { ITEM_MOD_AGILITY_SHORT = 4 } },
   betterChest = { info = { itemId = 2, equipLoc = "INVTYPE_CHEST", classId = 4, subclassId = 2 }, stats = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 3 } },
@@ -47,8 +54,8 @@ ns.Sources = registry
 describe("Gear service", function()
   it("scores an item on the plan's Pawn scale and calls it an upgrade over what is equipped", function()
     local v = Tauracle.Gear:EvaluateItem("betterChest")
-    expect(v.score).to_equal(5 * 1.3 + 3 * 0.3)
-    expect(v.equippedScore).to_equal(4)
+    expect(v.score).to_equal(5 * 2 + 3 * 0.5)
+    expect(v.equippedScore).to_equal(6)
     expect(v.isUpgrade).to_equal(true)
     expect(v.scale).to_equal("Feral (Damage)")
     expect(v.provenance.sourceId).to_equal("Pawn")
@@ -65,7 +72,7 @@ describe("Gear service", function()
   end)
 
   it("counts weapon DPS, which matters for feral in Forever", function()
-    expect(Tauracle.Gear:EvaluateItem("staff").score).to_equal(63)
+    expect(Tauracle.Gear:EvaluateItem("staff").score).to_equal(42)
   end)
 
   it("returns nil for an item that is not gear", function()

@@ -1,6 +1,13 @@
 -- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Core/Facade.lua
--- loads: addon/Tauracle/Core/ClientApi.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Core/ClientApi/Map.lua
+-- loads: addon/Tauracle/Core/ClientApi/Items.lua
+-- loads: addon/Tauracle/Core/ClientApi/Quests.lua
+-- loads: addon/Tauracle/Core/ClientApi/Spells.lua
+-- loads: addon/Tauracle/Core/ClientApi/Settings.lua
+-- loads: addon/Tauracle/Core/ClientApi/Automation.lua
+-- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Core/Events.lua
 -- loads: addon/Tauracle/Kernel/Provenance.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua

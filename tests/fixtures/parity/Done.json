@@ -1,0 +1,36 @@
+{
+  "licence": "synthetic",
+  "addon": "Done",
+  "gate": true,
+  "note": "every high and medium row settled",
+  "rows": [
+    {
+      "feature": "Arrow",
+      "value": "high",
+      "status": "ported",
+      "phase": null,
+      "evidence": "Display/Arrow.lua"
+    },
+    {
+      "feature": "Forbidden click",
+      "value": "medium",
+      "status": "waived",
+      "phase": null,
+      "evidence": "acts for the player (AC10)"
+    },
+    {
+      "feature": "Game does it",
+      "value": "medium",
+      "status": "covered",
+      "phase": null,
+      "evidence": "the game's own tracker"
+    },
+    {
+      "feature": "Cosmetic",
+      "value": "low",
+      "status": "todo",
+      "phase": null,
+      "evidence": "nice to have"
+    }
+  ]
+}

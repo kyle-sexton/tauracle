@@ -1,3 +1,4 @@
+-- licence: GPL-3.0 QuestieDB, cut down to the lines tools/vendor.mjs and tools/route.mjs read
 local ZoneDB = QuestieLoader:ImportModule("ZoneDB")
 
 ZoneDB.private.areaIdToUiMapIdOverride = [[return {

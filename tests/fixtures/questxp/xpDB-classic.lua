@@ -1,3 +1,4 @@
+-- licence: GPL-3.0 QuestieDB, cut down to the lines tools/vendor.mjs and tools/route.mjs read
 -- A small QuestXP table in the shape of QuestieDB's support/Forever/QuestXP/xpDB-classic.lua.
 ---@type QuestXP
 local QuestXP = QuestieLoader:ImportModule("QuestXP");

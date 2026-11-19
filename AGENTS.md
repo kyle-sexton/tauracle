@@ -25,7 +25,7 @@ Machine settings live in `tauracle.config.json` (git-ignored); start from `taura
 
 ## Rules
 
-- Never call, store or pass a function listed in `tools/acting-apis.json`. The scan in `npm test` fails on any.
+- Never call, store or pass a function listed in `tools/acting-apis.json` `apis`, by name, through `_G` or as a quoted name. The only exceptions are the approved automations under `automation`, each called from the one ClientApi file it maps to. The scan in `npm test` fails on anything else.
 - The game runs Lua 5.1; the tests run Lua 5.4. Write 5.1 only; the lint rejects 5.2+ syntax.
-- Only `Core/ClientApi.lua` calls game APIs; slices read data through their port.
+- Only `Core/ClientApi/<Area>.lua` calls game APIs (one area file per concern, all filling `ns.ClientApi`); slices read data through their port.
 - A spec names the addon files it needs with `-- loads: <path>` lines.

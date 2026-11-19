@@ -1,19 +1,18 @@
-local ScaleProviderName = "Classic"
+-- synthetic
+-- Invented weights in the call shape tools/vendor.mjs stubs: a provider registering scales per game flavour.
+local Provider = "Fixture"
 
-function PawnClassicScaleProvider_AddScales()
-	local HitRatingPer
-	if VgerCore.IsClassic or VgerCore.IsForever then
-		HitRatingPer = 10
-	end
-	if VgerCore.IsClassic or VgerCore.IsBurningCrusade then
-		PawnAddPluginScaleFromTemplate(ScaleProviderName, 11, 2, { Strength=1.48, MeleeDps=0 })
+local function AddScales()
+	local hitPer = 8
+	if VgerCore.IsClassic then
+		PawnAddPluginScaleFromTemplate(Provider, 11, 2, { Strength = 9, MeleeDps = 9 })
 	elseif VgerCore.IsForever then
-		PawnAddPluginScaleFromTemplate(ScaleProviderName, 11, 2, { Strength=1.3, Agility=1, MeleeDps=6, HitRating=HitRatingPer*0.5 })
-		PawnAddPluginScaleFromTemplate(ScaleProviderName, 4, nil, { IsShield=PawnIgnoreStatValue, Agility=1 }).LocalizedName = select(1, PawnGetClassInfo(4)) .. ": " .. SECONDARYHANDSLOT
+		PawnAddPluginScaleFromTemplate(Provider, 11, 2, { Strength = 2, Agility = 1.5, MeleeDps = 4, HitRating = hitPer * 0.25 })
+		local shield = PawnAddPluginScaleFromTemplate(Provider, 4, nil, { IsShield = PawnIgnoreStatValue, Agility = 1.2 })
+		shield.LocalizedName = PawnGetClassInfo(4) .. " " .. SECONDARYHANDSLOT
 	end
-	local _, Class = UnitClass("player")
-	PawnSetAllScaleProviderScalesVisible(ScaleProviderName, false)
+	PawnSetAllScaleProviderScalesVisible(Provider, false)
 	if PawnGetVisibleScaleCount() == 0 then PawnEnableAllScalesForClass() end
 end
 
-PawnAddPluginScaleProvider(ScaleProviderName, PawnLocal.UI.StarterProvider, PawnClassicScaleProvider_AddScales)
+PawnAddPluginScaleProvider(Provider, PawnLocal.UI.StarterProvider, AddScales)

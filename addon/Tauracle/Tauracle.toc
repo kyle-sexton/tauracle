@@ -23,7 +23,14 @@ Generated\Route.lua
 Generated\Aggregate.lua
 
 Core\Facade.lua
-Core\ClientApi.lua
+Core\ClientApi\Base.lua
+Core\ClientApi\Map.lua
+Core\ClientApi\Items.lua
+Core\ClientApi\Quests.lua
+Core\ClientApi\Spells.lua
+Core\ClientApi\Settings.lua
+Core\ClientApi\Automation.lua
+Core\ClientApi\Frames.lua
 Core\Events.lua
 Core\CombatQueue.lua
 

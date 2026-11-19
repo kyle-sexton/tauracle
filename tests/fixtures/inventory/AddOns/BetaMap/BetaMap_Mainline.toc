@@ -1,3 +1,4 @@
+# synthetic
 ## Interface: 110200
 ## Title: Beta Map
 

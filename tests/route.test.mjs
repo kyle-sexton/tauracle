@@ -28,10 +28,10 @@ test('each line becomes an element with its own filter, and a step keeps its gua
   const talk = steps[1];
   assert.deepEqual(talk.elements.filter((e) => e.kind === 'accept').map((e) => [e.questId, e.filter ?? null]), [[747, null], [752, 'Druid'], [9999, 'Orc']]);
   assert.deepEqual(talk.point, { uiMapId: 1412, instance: 1, x: -259.85, y: -2914.28, zone: 'Mulgore', zx: 0.4492, zy: 0.7712, space: 'world' });
-  assert.equal(talk.text, 'Talk to Grull Hawkwind');
+  assert.equal(talk.text, 'Speak with Grull Hawkwind');
   assert.deepEqual(steps[2].guards, [{ kind: 'isOnQuest', questId: 747 }]);
   assert.equal(steps[2].optional, true);
-  assert.deepEqual(steps[2].elements, [{ kind: 'xp', level: 3, xp: 1150, text: 'Grind to 1150+/1400xp' }]);
+  assert.deepEqual(steps[2].elements, [{ kind: 'xp', level: 3, xp: 1150, text: 'Level up to 1150 of 1400 xp' }]);
 });
 
 test('.xp <N,1 and .xp >N,1 are level guards on the step; .xp N-M is a checkpoint M xp short of level N', () => {
@@ -39,8 +39,8 @@ test('.xp <N,1 and .xp >N,1 are level guards on the step; .xp N-M is a checkpoin
   const turnin = steps[steps.length - 1];
   assert.deepEqual(turnin.guards, [{ kind: 'minlevel', level: 5 }, { kind: 'belowlevel', level: 20, xp: 500 }]);
   assert.deepEqual(turnin.elements.filter((e) => e.kind === 'xp'), [
-    { kind: 'xp', level: 5, text: 'Grind to level 5' },
-    { kind: 'xp', level: 6, xp: -400, text: 'Grind until you are 400xp away from level 6' },
+    { kind: 'xp', level: 5, text: 'Reach level 5' },
+    { kind: 'xp', level: 6, xp: -400, text: 'Stop 400 xp short of level 6' },
   ]);
   assert.equal(compileRoutes(rxp).report.ignored.xp, undefined);
 });
@@ -48,11 +48,11 @@ test('.xp <N,1 and .xp >N,1 are level guards on the step; .xp N-M is a checkpoin
 test('warnings keep their text without colour codes; acting directives become text only', () => {
   const steps = compileRoutes(rxp).guides.find((g) => g.name === '1-6 Mulgore').steps;
   const kill = steps[3];
-  assert.deepEqual(kill.warnings, ['Be careful! Elder Plainstriders hit hard']);
+  assert.deepEqual(kill.warnings, ['Old striders bite harder']);
   assert.deepEqual(kill.elements.map((e) => e.kind), ['complete', 'text']);
-  assert.equal(kill.elements[1].text, 'Train Healing Touch');
+  assert.equal(kill.elements[1].text, 'Learn spell 5185');
   const survival = compileRoutes(rxp).guides.find((g) => g.name === '1-13 Mulgore');
-  assert.deepEqual(survival.steps[1].warnings, ['Be careful of Bristleback Quilboars in packs']);
+  assert.deepEqual(survival.steps[1].warnings, ['Watch for Bristleback Quilboars in groups']);
 });
 
 test('steps for other seasons are dropped, unknown directives are counted, and every directive is accounted for', () => {
