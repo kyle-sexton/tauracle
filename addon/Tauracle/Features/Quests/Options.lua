@@ -48,4 +48,8 @@ ns.Settings:Define({ key = "questObjectivesAll", group = "Questing", label = "Ob
   description = "Marks the objective areas of every quest in your log, not only the route's. Without a route (Complete everything) every quest is marked anyway.",
   default = false, recommended = { fast = false, safe = false, complete = true } })
 
+ns.Settings:Define({ key = "shareSpots", group = "Questing", label = "Share learned spots",
+  description = "Sends where you finish objectives to your group and guild, and takes theirs; a shared spot is used once two players agree on it and you have none of your own.",
+  default = true, recommended = ALL })
+
 ns.Boot:Step("Features\\Quests\\Options.lua")

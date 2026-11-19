@@ -111,6 +111,14 @@ function Port.Applies(step, ctx, state)
   return true
 end
 
+--- Whether the player set a step aside (Features/Route/Choices.lua): ctx.skipped = { [stepId] = true } names it, or
+--- ctx.excluded = { [uiMapId] = name } holds the map its point is on. A step set aside is never a step to do.
+function Port.Skipped(step, ctx)
+  if ctx.skipped and ctx.skipped[step.id] then return true end
+  local point = step.point
+  return ctx.excluded ~= nil and point ~= nil and point.uiMapId ~= nil and ctx.excluded[point.uiMapId] ~= nil
+end
+
 --- Up to n steps to do, from now on, each { step, position }: steps that apply, block and are not done, at or
 --- after the last step with a finished quest or xp element, so a quest the player skipped never pulls the
 --- route back. Aggregate steps never set that mark: their quests are done in any order (some through RestedXP).
@@ -119,7 +127,8 @@ end
 local function upcomingAggregate(steps, ctx, state, n, level)
   local out = {}
   for i, step in ipairs(steps) do
-    if (step.top == nil or step.top >= level) and not step.optional and not step.completewith and Port.Applies(step, ctx, state) then
+    if (step.top == nil or step.top >= level) and not step.optional and not step.completewith and not Port.Skipped(step, ctx)
+      and Port.Applies(step, ctx, state) then
       for _, element in ipairs(step.elements) do
         if Port.Element(element, ctx, state) == "open" then
           out[#out + 1] = { step = step, position = i }
@@ -136,7 +145,7 @@ function Port.Upcoming(steps, ctx, state, n)
   if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
   local level, open, mark = state:Level(), {}, 1
   for i, step in ipairs(steps) do
-    if (step.top == nil or step.top >= level) and Port.Applies(step, ctx, state) then
+    if (step.top == nil or step.top >= level) and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state) then
       local count = 0
       for _, element in ipairs(step.elements) do
         local status = Port.Element(element, ctx, state)

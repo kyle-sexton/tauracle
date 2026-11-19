@@ -24,11 +24,12 @@ local Route = {}
 
 --- RouteContext for the logged-in character (uiMapId: the map the player stands on, nil in an instance).
 function Route:Context()
-  local safe = ns.Plan:Safe()
+  local safe, choices = ns.Plan:Safe(), ns.RouteChoices
   return {
     class = api.PlayerClass(), race = api.PlayerRaceFile(), faction = api.PlayerFaction(), level = state:Level(),
     game = "FOREVER", gender = api.PlayerGender(), locale = api.Locale(), uiMapId = (api.PlayerMapPosition()),
     mode = ns.Plan:Mode(), safe = safe, variant = safe and "survival" or "standard",
+    skipped = choices and choices:Skipped(), excluded = choices and choices:Excluded(),
   }
 end
 
@@ -75,6 +76,70 @@ function Route:GuideReward(questId, ctx)
 end
 
 function Route:Point(step) return (ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld)) end
+
+-- The learned spot (Features/Quests/Spots.lua) of the first open objective a step's complete elements name.
+local function stepSpot(step)
+  local spots = ns.QuestSpots
+  if not spots then return nil end
+  for _, e in ipairs(step.elements) do
+    if e.kind == "complete" and e.questId and state:InLog(e.questId) then
+      local objectives = api.QuestObjectives(e.questId)
+      for i = 1, math.max(#objectives, e.objective or 0) do
+        if (not e.objective or e.objective == i) and not (objectives[i] and objectives[i].finished) then
+          local spot = spots:Best(e.questId, i)
+          if spot then return spot end
+        end
+      end
+    end
+  end
+  return nil
+end
+
+local function world(point)
+  if not point then return nil end
+  local x, y, inst = api.MapToWorld(point.uiMapId, point.x, point.y)
+  return x and { x = x, y = y, inst = inst } or nil
+end
+
+-- Next Step's docks and crossings with their world points, built once.
+local travel
+local function travelData()
+  if travel then return travel end
+  local function ask(method, ...)
+    local answer = ns.Sources and ns.Sources:Ask("SpotSource", method, ...)
+    return answer and answer.value or {}
+  end
+  travel = { ports = {}, crossings = {} }
+  for _, p in ipairs(ask("Ports", api.PlayerFaction())) do
+    p.world = world(p.point)
+    if p.world then travel.ports[#travel.ports + 1] = p end
+  end
+  for _, c in ipairs(ask("Crossings")) do
+    c.world = world(c.point)
+    if c.world then travel.crossings[#travel.crossings + 1] = c end
+  end
+  return travel
+end
+
+--- Where the arrow points for a step and the travel leg on the way (Features/Route/Guide.lua): { kind, arrow, text?,
+--- key }, or nil when the step has no place.
+function Route:Guide(step)
+  local point, spot = self:Point(step), stepSpot(step)
+  local guide = ns.RouteGuide
+  if not guide then return point and { kind = "step", arrow = point, key = "step" } or nil end
+  local input = { step = point, spot = spot, target = world(point) or spot, zoneName = api.MapName }
+  local px, py, pinst = api.PlayerWorldPosition()
+  if px then
+    input.player = { x = px, y = py, inst = pinst }
+    local data = travelData()
+    input.ports, input.crossings = data.ports, data.crossings
+    input.zone = api.MapZone(api.PlayerMapId())
+    input.targetZone = point and (api.MapZone(point.uiMapId) or point.uiMapId)
+    input.sub = api.SubZoneText()
+    if spot and spot.sub then input.entrance = ns.QuestSpots:Entrance(spot.sub, spot) end
+  end
+  return guide.Plan(input)
+end
 
 -- Mobs this many levels above the player count as a danger near a step.
 local DANGER_LEVELS = 3
@@ -127,6 +192,8 @@ function Route:Ahead(count)
   if not current then return {} end
   local views = {}
   for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count + 1)) do views[#views + 1] = self:View(item.step, ctx, state) end
+  local plan = views[1] and self:Guide(current.value)
+  if plan then views[1].travel = plan.text end
   return views
 end
 
@@ -183,18 +250,34 @@ end
 
 local stepListeners = {}
 
+--- Draws the route line (with the travel leg) and points the arrow, for the current step and its guide plan.
+function Route:Draw(current, plan)
+  self.guideKey = plan and plan.key or nil
+  local view = current and self:View(current.value) or nil
+  if view and plan then view.travel = plan.text end
+  ns.RouteLine:Show(view)
+  ns.Arrow:SetTarget(plan and ns.Features:IsOn("routeArrow") and plan.arrow or nil)
+end
+
 --- Calls fn() each time the route's current step changes.
 function Route:OnStep(fn) stepListeners[#stepListeners + 1] = fn end
 
---- Recomputes the step; on a change it journals the step, redraws the line, moves the pin highlight and tells the
---- OnStep listeners.
+--- Recomputes the step; on a change it journals the step, moves the pin highlight and tells the OnStep listeners.
+--- The line and the arrow are redrawn on a step change and whenever the arrow's target or travel leg moves (a new
+--- zone, walking into the cave), with no new step.
 function Route:Refresh()
   local current = ns.Features:IsOn("routeLine") and self:Current() or nil
   local id = current and current.value.id or nil
-  if id == self.lastId then return current end
+  local moved = id ~= self.lastId
+  local plan = current and self:Guide(current.value) or nil
+  local key = plan and plan.key or nil
+  if not moved then
+    if key ~= self.guideKey then self:Draw(current, plan) end
+    return current
+  end
   self.lastId = id
   for _, fn in ipairs(stepListeners) do fn() end
-  local view, highlight
+  local highlight
   if current then
     local step, ctx = current.value, self:Context()
     local uiMapId, x, y = api.PlayerMapPosition()
@@ -202,11 +285,9 @@ function Route:Refresh()
       guide = step.guide, index = step.index, variant = step.variant, level = ctx.level, quests = questIds(step),
       text = step.text, source = current.provenance.sourceId, uiMapId = uiMapId, x = x, y = y,
     })
-    view = self:View(step)
     highlight = ns.RoutePort.Highlight(step, ctx, state)
   end
-  ns.RouteLine:Show(view)
-  ns.Arrow:SetTarget(current and ns.Features:IsOn("routeArrow") and self:Point(current.value) or nil)
+  self:Draw(current, plan)
   self.highlight = highlight
   if not self.highlightQueued then
     self.highlightQueued = true
@@ -229,7 +310,8 @@ function Route:Schedule()
 end
 
 local function schedule() Route:Schedule() end
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE" }) do
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "QUEST_ACCEPTED",
+  "QUEST_REMOVED", "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE" }) do
   ns.Events:On(event, schedule)
 end
 ns.Events:On("QUEST_TURNED_IN", function(questId)

@@ -1,6 +1,6 @@
 -- The route line: one movable line on screen with the next route step, where it is, and the step's
 -- warnings before it. Changes wait for combat to end, and only the latest is drawn then.
--- View = { text, where?, careful? = string[] }; nil hides the line. The named frame is made at login, hidden,
+-- View = { text, where?, careful? = string[], travel? = the leg before the step }; nil hides the line. The named frame is made at login, hidden,
 -- so the game can restore a dragged position (not yet seen in game).
 local _, ns = ...
 
@@ -12,6 +12,7 @@ local RouteLine = {}
 function RouteLine.Text(view)
   local lines = {}
   for _, warning in ipairs(view.careful or {}) do lines[#lines + 1] = "Careful: " .. warning end
+  if view.travel then lines[#lines + 1] = "First: " .. view.travel end
   lines[#lines + 1] = "Route: " .. view.text .. (view.where and (" (" .. view.where .. ")") or "")
   return table.concat(lines, "\n")
 end

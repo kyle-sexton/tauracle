@@ -22,3 +22,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Next Step 0.9.5 by Seratur (CurseForge project 1807838, https://www.curseforge.com/wow/addons/next-step).
+The listing says All Rights Reserved; the author granted this project a full licence to reuse his code and data,
+relayed by the owner on 2026-11-19: "My friend says he wants me to basically just integrate everything, or as much
+as we want to take or need, into our own add-on, so he gave me a full license there."
+Under that grant Tauracle commits his shipped data (Learned.lua's spots, cave entrances and notes; Travel.lua's
+docks and zone crossings) as Sources/NextStep/Data.lua, made by tools/nextstep.mjs, and follows his learning,
+cave-entrance and travel logic (Features/Quests/Spots.lua, Features/Quests/Learn.lua, Features/Route/Guide.lua).

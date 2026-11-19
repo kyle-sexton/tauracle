@@ -1,7 +1,7 @@
 -- The Tauracle window's tabs as data. Each model is built from plain inputs only (Features/Window/Service.lua
 -- gathers them from the slices), so a spec builds it from a hand-written table. A tab is a list of sections:
 --   Section = { title, lines = { string }, actions? = { Action }, choice? = { label, value, choices, command } }
---   Action  = { label, command, args? = { string }, input? = { label, value } }
+--   Action  = { label, command, args? = { string }, input? = { label, value, text? } } (text: any characters, not a number)
 -- An action names a /taur command (Core/Bootstrap.lua) and its words; one with an input asks the window for a value,
 -- which becomes the last word.
 local _, ns = ...
@@ -17,7 +17,7 @@ Models.TABS = {
 -- The tab each /taur command opens with its output.
 Models.COMMAND_TABS = {
   route = "now", train = "training", talents = "training", check = "gear", why = "quests", orphans = "quests",
-  dump = "tools", status = "tools", options = "settings",
+  dump = "tools", status = "tools", options = "settings", note = "now", share = "tools",
 }
 
 local function add(sections, title, lines, extra)
@@ -37,6 +37,7 @@ end
 local function routeLines(view)
   local lines = {}
   for _, warning in ipairs(view.careful or {}) do lines[#lines + 1] = "Careful: " .. warning end
+  if view.travel then lines[#lines + 1] = "First: " .. view.travel end
   lines[#lines + 1] = view.text .. (view.where and (" (" .. view.where .. ")") or "")
   return lines
 end
@@ -175,8 +176,9 @@ function Models.Log(entries, kind, clock)
     choice = { label = "Show", value = kind or "all", choices = kinds, command = "log" } } }
 end
 
---- Tools: the report, a button for every command, and each source's state ({ { id, status } }).
-function Models.Tools(report, sources)
+--- Tools: the report, a button for every command, each source's state ({ { id, status } }), and the learned spots
+--- (spots = { own, caves, shared, agreed }, when known).
+function Models.Tools(report, sources, spots)
   local sections = withReport(report)
   add(sections, "Commands", {}, { actions = {
     { label = "Check gear", command = "check", args = { "gear" } },
@@ -191,6 +193,12 @@ function Models.Tools(report, sources)
   local lines = {}
   for i, s in ipairs(sources) do lines[i] = s.id .. ": " .. tostring(s.status) end
   add(sections, "Sources", lines)
+  if spots then
+    add(sections, "Learned spots", {
+      string.format("Yours: %d objective spots, %d cave entrances.", spots.own, spots.caves),
+      string.format("Shared by your group and guild: %d, %d objectives two players agree on (kept 30 days).", spots.shared, spots.agreed),
+    }, { actions = { { label = "Clear shared spots", command = "share", args = { "clear" } } } })
+  end
   return sections
 end
 

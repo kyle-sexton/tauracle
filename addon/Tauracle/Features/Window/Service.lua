@@ -81,7 +81,13 @@ local BUILD = {
   tools = function(self)
     local sources = {}
     for _, id in ipairs(ns.Sources and ns.Sources.order or {}) do sources[#sources + 1] = { id = id, status = ns.Sources:Status(id) } end
-    return ns.WindowModels.Tools(self.reports.tools, sources)
+    local spots
+    if ns.QuestSpots and ns.QuestShare then
+      local own, caves = ns.QuestSpots:Counts()
+      local shared, agreed = ns.QuestShare:Counts()
+      spots = { own = own, caves = caves, shared = shared, agreed = agreed }
+    end
+    return ns.WindowModels.Tools(self.reports.tools, sources, spots)
   end,
 }
 
@@ -118,9 +124,10 @@ function Window:Toggle()
   self:Open(ns.Notices:Unread() > 0 and "now" or nil)
 end
 
---- Redraws the tab shown, if the window is open.
+--- Redraws the tab shown, if the window is open and the player is not typing in it (a note, a quest id).
 function Window:Refresh()
-  if self.open then draw(self) end
+  local view = ns.WindowView
+  if self.open and not (view and view.Typing and view:Typing()) then draw(self) end
 end
 
 --- A command's output: kept as the first section of `tab` until the next report there, and the window opens on it.

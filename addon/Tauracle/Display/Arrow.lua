@@ -10,7 +10,12 @@ local TEXTURE = "Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow"
 
 function Arrow:Draw()
   local t = self.target
-  local rotation, yards = api.WorldVector(t.uiMapId, t.x, t.y)
+  local rotation, yards
+  if t.instance then
+    rotation, yards = api.WorldVectorAt(t.instance, t.x, t.y)
+  else
+    rotation, yards = api.WorldVector(t.uiMapId, t.x, t.y)
+  end
   if not rotation then
     self.frame:SetAlpha(0)
     return
@@ -44,7 +49,8 @@ local function build()
   return frame
 end
 
---- Points the arrow at { uiMapId, x, y } (0..1 on that map); nil hides it.
+--- Points the arrow at { uiMapId, x, y } (0..1 on that map) or at a world point { instance, x, y } (yards); nil
+--- hides it.
 function Arrow:SetTarget(point)
   self.target = point
   if not point then

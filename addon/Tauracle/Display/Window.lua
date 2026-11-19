@@ -113,16 +113,19 @@ local function place(self, row, y)
     label:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(y + 5))
     local box = pool(self, "input", function()
       local e = api.CreateFrame("EditBox", nil, content, "InputBoxTemplate")
-      e:SetSize(80, 20)
       e:SetAutoFocus(false)
-      e:SetNumeric(true)
       return e
     end)
+    -- A text input (a note) is wide and takes any characters; a number input is short and numeric.
+    local width = a.input.text and 300 or 80
+    box:SetSize(width, 20)
+    box:SetNumeric(not a.input.text)
+    box:SetMaxLetters(a.input.text and 200 or 0)
     box:SetPoint("TOPLEFT", content, "TOPLEFT", 90, -(y + 1))
     box:SetText(a.input.value or "")
     local b = button(self)
     b:SetText(a.label)
-    b:SetPoint("TOPLEFT", content, "TOPLEFT", 186, -y)
+    b:SetPoint("TOPLEFT", content, "TOPLEFT", 96 + width + 10, -y)
     local function go()
       box:ClearFocus()
       run(a, box:GetText())
@@ -296,6 +299,15 @@ function WindowView:Show(tab, sections)
     size(self, y)
   end
   self.frame:Show()
+end
+
+--- True while the player types in one of the window's input boxes; a redraw then would wipe the text.
+function WindowView:Typing()
+  local inputs = self.pools and self.pools.input
+  for i = 1, inputs and inputs.used or 0 do
+    if inputs[i]:HasFocus() then return true end
+  end
+  return false
 end
 
 function WindowView:Hide()

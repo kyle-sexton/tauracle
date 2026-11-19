@@ -38,6 +38,8 @@ local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, 
 local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true }
 -- Phase 26's switch back to objective areas for every quest in the log, off by default.
 local PHASE26 = { questObjectivesAll = false }
+-- Phase 27's switch for sharing learned spots with the group and guild, on by default (PLAN Phase 27).
+local PHASE27 = { shareSpots = true }
 -- Phase 26b and 26c: chat notices off by default, the game's chat log on.
 local DISPLAY26 = { chatNotices = false, chatLog = true }
 -- Phase 22's survival alerts and danger pins, in the Combat group; only the earlier warning starts off.
@@ -65,6 +67,10 @@ describe("Each slice's Options.lua", function()
     for _ in pairs(PHASE18) do added = added + 1 end
     for _ in pairs(PHASE21) do added = added + 1 end
     for _ in pairs(PHASE26) do added = added + 1 end
+    for key, default in pairs(PHASE27) do
+      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Questing" })
+      added = added + 1
+    end
     for key, default in pairs(DISPLAY26) do
       expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Display" })
       added = added + 1

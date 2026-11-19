@@ -33,6 +33,15 @@ function ClientApi.QuestObjectiveProgress(questId, index)
   return plain(o.text), plain(o.numFulfilled), plain(o.numRequired)
 end
 
+--- The objectives of a quest in the log, in the game's order: { { fulfilled, required, finished } }; {} when unknown.
+function ClientApi.QuestObjectives(questId)
+  local out = {}
+  for i, o in ipairs((C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)) or {}) do
+    out[i] = { fulfilled = plain(o.numFulfilled) or 0, required = plain(o.numRequired) or 0, finished = plain(o.finished) == true }
+  end
+  return out
+end
+
 --- The ids of the quests in the player's log, headers left out.
 function ClientApi.QuestLogIds()
   local ids = {}

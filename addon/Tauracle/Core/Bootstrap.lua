@@ -97,10 +97,57 @@ local function preview(level)
   report("route", title, lines)
 end
 
+-- The route's current step, as the Now tab shows it, or nil.
+local function currentStep()
+  local current = ns.Facade.Route and ns.Facade.Route:Current()
+  return current and current.value
+end
+
+-- The route and the window drawn again after a choice changed which step comes next.
+local function rerouted()
+  local route = ns.Facade.Route
+  route.lastId = false
+  route:Refresh()
+  open("route")
+end
+
+-- /taur route skip | unskip | exclude | include <uiMapId>: set the current step or its zone aside, or take that back
+-- (Features/Route/Choices.lua).
+local CHOICES = {
+  skip = function() local step = currentStep() return step and ns.RouteChoices:Skip(step.id) end,
+  unskip = function() return ns.RouteChoices:Unskip() end,
+  exclude = function()
+    local step = currentStep()
+    local map = step and step.point and step.point.uiMapId
+    return map and ns.RouteChoices:Exclude(map, api.MapName(map))
+  end,
+  include = function(arg) return ns.RouteChoices:Include(tonumber(arg)) end,
+}
+
 -- /taur route: the Now tab, whose route step is what the route line shows.
 function commands.route(sub, arg)
   if sub == "preview" then return preview(arg) end
+  if CHOICES[sub] and ns.RouteChoices then
+    CHOICES[sub](arg)
+    return rerouted()
+  end
   open("route")
+end
+
+-- /taur note <text>: the note on the current route step (no text removes it).
+function commands.note(_, _, rest)
+  local step = currentStep()
+  if not (step and ns.RouteChoices) then return report("note", "Note", { "No route step to note now." }) end
+  ns.RouteChoices:SetNote(step.id, rest)
+  open("note")
+end
+
+-- /taur share clear: forgets the spots other players shared (Features/Quests/Share.lua).
+function commands.share(what)
+  if what ~= "clear" or not ns.QuestShare then return report("share", "Shared spots", { "/taur share clear" }) end
+  local count = ns.QuestShare:Clear()
+  if ns.QuestObjectives then ns.QuestObjectives:Refresh() end
+  report("share", "Shared spots", { string.format("Cleared %d spots other players shared.", count) })
 end
 
 -- /taur why <questId>: why a quest is or is not on the map, rule by rule (Features/Quests/Rules.lua).
@@ -132,7 +179,8 @@ function commands.options() open("options") end
 function commands.status() open("status") end
 
 local USAGE = { "/taur [now | training | gear | quests | gathering | log | tools | settings]",
-  "/taur status | setup | combat | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all]" }
+  "/taur status | setup | combat | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all]",
+  "/taur route skip | unskip | exclude | include <uiMapId> | note [text] | share clear" }
 
 -- Guarded: a /reload after an update that added the window's files, before a client restart loads them, must still
 -- reach Events:Attach below.
@@ -149,7 +197,7 @@ function ns.Commands.Run(input)
   if not name then return window():Toggle() end
   if tabs[name] then return window():Open(name) end
   local command = commands[name]
-  if command then return command(words[2], words[3]) end
+  if command then return command(words[2], words[3], string.match(input, "^%s*%S+%s*(.-)%s*$")) end
   window():Report("tools", "Commands", USAGE)
 end
 

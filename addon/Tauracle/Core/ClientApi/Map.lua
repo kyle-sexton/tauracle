@@ -63,6 +63,59 @@ function ClientApi.MapPosFromWorld(instance, x, y, uiMapId)
   return plain(mx), plain(my)
 end
 
+--- A world point (yards, HereBeDragons' convention) as 0..1 on uiMapId, only when it lies on that map's world
+--- `instance` and inside the map; nil otherwise, or without the vendored HereBeDragons.
+function ClientApi.WorldToMap(instance, x, y, uiMapId)
+  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  if not (hbd and instance and x and y and uiMapId) then return nil end
+  return hbd:GetZoneCoordinatesFromWorldInstance(x, y, instance, uiMapId)
+end
+
+--- A point 0..1 on uiMapId as world yards and the world instance, or nil.
+function ClientApi.MapToWorld(uiMapId, x, y)
+  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  if not (hbd and uiMapId and x and y) then return nil end
+  return hbd:GetWorldCoordinatesFromZone(x, y, uiMapId)
+end
+
+--- The player's world position: x, y in yards and the world instance; nil when hidden (instances, secret values).
+function ClientApi.PlayerWorldPosition()
+  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  if not hbd then return nil end
+  local x, y, instance = hbd:GetPlayerWorldPosition()
+  x, y, instance = plain(x), plain(y), plain(instance)
+  if not (x and y and instance) then return nil end
+  return x, y, instance
+end
+
+--- WorldVector for a world point (yards on `instance`): the turned direction and the distance, or nil.
+function ClientApi.WorldVectorAt(instance, x, y)
+  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  if not hbd then return nil end
+  local px, py, playerInstance = ClientApi.PlayerWorldPosition()
+  if not px or playerInstance ~= instance then return nil end
+  local angle, yards = hbd:GetWorldVector(instance, px, py, x, y)
+  local facing = plain(GetPlayerFacing())
+  if not (angle and yards and facing) then return nil end
+  return angle - facing, yards
+end
+
+--- The name of the spot the player stands in ("Jangolode Mine"), "" between spots.
+function ClientApi.SubZoneText() return plain(GetSubZoneText and GetSubZoneText()) or "" end
+
+--- The zone map (Enum.UIMapType.Zone = 3) a map lies in: the map itself, or the first zone among its parents.
+function ClientApi.MapZone(uiMapId)
+  local info = uiMapId and C_Map.GetMapInfo(uiMapId)
+  for _ = 1, 8 do
+    if not info then return nil end
+    local mapType, parent = plain(info.mapType), plain(info.parentMapID)
+    if mapType == 3 then return plain(info.mapID) end
+    if not parent or parent == 0 or mapType == nil or mapType < 3 then return nil end
+    info = C_Map.GetMapInfo(parent)
+  end
+  return nil
+end
+
 --- Enum.UIMapType of a map (3 = Zone, 2 = Continent), or nil.
 function ClientApi.MapType(uiMapId)
   local info = uiMapId and C_Map.GetMapInfo(uiMapId)

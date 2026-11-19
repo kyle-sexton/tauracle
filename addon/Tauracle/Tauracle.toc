@@ -51,6 +51,7 @@ Core\ClientApi\Automation.lua
 Core\ClientApi\Frames.lua
 Core\ClientApi\Pawn.lua
 Core\ClientApi\Survival.lua
+Core\ClientApi\Comms.lua
 Core\Events.lua
 Core\CombatQueue.lua
 
@@ -89,6 +90,8 @@ Sources\RestedXP\Weights.lua
 Sources\RestedXP\Trainer.lua
 Sources\RestedXP\Survival.lua
 Sources\Aggregate\Adapter.lua
+Sources\NextStep\Data.lua
+Sources\NextStep\Adapter.lua
 
 Features\Quests\Options.lua
 Features\Quests\Rules.lua
@@ -100,6 +103,10 @@ Features\Quests\Nameplates.lua
 Features\Quests\Breadcrumbs.lua
 Features\Quests\Townsfolk.lua
 Features\Quests\Dump.lua
+Features\Quests\Spots.lua
+Features\Quests\Share.lua
+Features\Quests\Learn.lua
+Features\Quests\Sync.lua
 Features\Gear\Options.lua
 Features\Gear\ItemReader.lua
 Features\Gear\Service.lua
@@ -124,7 +131,9 @@ Features\Route\Options.lua
 Features\Route\Filter.lua
 Features\Route\Port.lua
 Features\Route\Data.lua
+Features\Route\Guide.lua
 Features\Route\Service.lua
+Features\Route\Choices.lua
 Features\Automation\Options.lua
 Features\Automation\Service.lua
 Features\Automation\Route.lua

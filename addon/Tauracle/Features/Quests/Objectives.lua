@@ -67,13 +67,33 @@ function Objectives:Scope()
   return ids, "route"
 end
 
---- The pins of the open objectives on `uiMapId`; with `only` ({ [questId] = true }), only those quests'.
+local ORIGIN = { own = "where you finished it", seed = "where Next Step players finished it", shared = "where %d players in your group or guild finished it" }
+
+-- An objective with a learned spot (Features/Quests/Spots.lua) gets one pin there instead of its spawn area, on the
+-- maps the spot lies on.
+local function spotPin(uiMapId, open, tip)
+  if not ns.QuestSpots then return nil end
+  local spot, origin, senders = ns.QuestSpots:Best(open.quest.id, open.index)
+  if not spot then return nil end
+  local x, y = api.WorldToMap(spot.inst, spot.x, spot.y, uiMapId)
+  if not x then return false end
+  local q = open.quest
+  local lines = { tip[1], tip[2], { "Learned spot: " .. string.format(ORIGIN[origin], senders or 0), 0.6, 0.8, 1 } }
+  return { key = string.format("objective:%d:%d:spot", q.id, open.index), point = { uiMapId = uiMapId, x = x, y = y }, label = "",
+    title = q.name, icon = ICON[open.objective.kind], minimap = true, lines = lines, provenance = open.provenance, learned = origin }
+end
+
+--- The pins of the open objectives on `uiMapId`; with `only` ({ [questId] = true }), only those quests'. An
+--- objective with a learned spot shows that one spot (nothing here when the spot is on another map), else every
+--- QuestieDB spawn on the map.
 function Objectives:PinsFor(uiMapId, only)
   local pins = {}
   for _, open in ipairs(self:Open()) do
     local q, o = open.quest, open.objective
-    if not only or only[q.id] then
-      local tip = { { q.name }, { Objectives.Text(o), 1, 1, 1 } }
+    local tip = { { q.name }, { Objectives.Text(o), 1, 1, 1 } }
+    local spot = (not only or only[q.id]) and spotPin(uiMapId, open, tip)
+    if spot then pins[#pins + 1] = spot end
+    if spot == nil and (not only or only[q.id]) then
       for _, p in ipairs(o.points or {}) do
         if p.uiMapId == uiMapId then
           pins[#pins + 1] = {
