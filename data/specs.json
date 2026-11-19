@@ -1,0 +1,6 @@
+{
+  "description": "One entry per class and spec Tauracle has a plan for. classId and specId follow the game and Pawn's scale ids; research names the cited research file; leveling marks the class's recommended leveling spec (one per class).",
+  "specs": [
+    { "classId": 11, "specId": 2, "scaleName": "Feral (Damage)", "research": "data/research/druid-feral.json", "leveling": true }
+  ]
+}

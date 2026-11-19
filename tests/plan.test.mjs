@@ -6,7 +6,7 @@ import { buildPlan, renderPlanLua } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
-const character = { name: 'Turok', classId: 11, specId: 2, scaleName: 'Feral (Damage)', research: 'data/research/druid-feral.json' };
+const character = { classId: 11, specId: 2, scaleName: 'Feral (Damage)', research: 'data/research/druid-feral.json', leveling: true };
 
 test('the plan names the Pawn scale, usable gear, talent order and source priority, each with a citation', () => {
   const plan = buildPlan(character, research);
@@ -26,9 +26,17 @@ test('an unknown weapon type in the research fails instead of being dropped', ()
   assert.throws(() => buildPlan(character, bad), /unknown weapon type: Laser Swords/);
 });
 
-test('the rendered Lua loads in the game shape ns.GeneratedPlan.characters[name]', async () => {
-  const lua = renderPlanLua([buildPlan(character, research)]);
+test('the rendered Lua keys plans by class and spec, with each class\'s leveling spec as its default', async () => {
+  const tank = { ...character, specId: 3, scaleName: 'Feral (Tank)', leveling: false };
+  const lua = renderPlanLua([buildPlan(character, research), buildPlan(tank, research)]);
   const { ns } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)`, ['ns']);
-  assert.equal(ns.GeneratedPlan.characters.Turok.scale.name, 'Feral (Damage)');
-  assert.equal(ns.GeneratedPlan.characters.Turok.talentBuild.length, 51);
+  assert.equal(ns.GeneratedPlan.plans['11']['2'].scale.name, 'Feral (Damage)');
+  assert.equal(ns.GeneratedPlan.plans['11']['3'].scale.name, 'Feral (Tank)');
+  assert.equal(ns.GeneratedPlan.plans['11']['2'].talentBuild.length, 51);
+  assert.deepEqual(ns.GeneratedPlan.defaults, { 11: 2 });
+});
+
+test('two leveling defaults for one class fail instead of picking one silently', () => {
+  const second = { ...character, specId: 3 };
+  assert.throws(() => renderPlanLua([buildPlan(character, research), buildPlan(second, research)]), /two leveling specs for class 11/);
 });

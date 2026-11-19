@@ -13,11 +13,15 @@ api.Now = function() return 1 end
 api.PlayerName = function() return "Turok" end
 
 ns.PawnScales = { [11] = { [2] = { Strength = 1.3, Agility = 1, Stamina = 0.3, MeleeDps = 6 } } }
-ns.GeneratedPlan = { characters = { Turok = {
+api.PlayerClassId = function() return 11 end
+TauracleCharacter = nil
+ns.GeneratedPlan = { defaults = { [11] = 2 }, plans = { [11] = { [2] = {
   scale = { class = 11, spec = 2, name = "Feral (Damage)" },
   usable = { armor = { 0, 1, 2 }, weapons = { 4, 5, 6, 10, 13, 15 } },
   sourcePriority = { ItemValue = { Score = { "Pawn" } } },
-} } }
+}, [3] = { scale = { class = 11, spec = 3, name = "Feral (Tank)" }, usable = { armor = { 0, 1, 2 }, weapons = { 4, 5, 6, 10, 13, 15 } },
+  sourcePriority = { ItemValue = { Score = { "Pawn" } } } } } } }
+ns.PawnScales[11][3] = { Stamina = 1 }
 
 -- Items: link -> { info, stats }. Armor class 4 (subclass 2 leather, 3 mail), weapon class 2.
 local items = {
@@ -78,5 +82,18 @@ describe("Gear service", function()
 
   it("returns nil when no reward is usable gear", function()
     expect(Tauracle.Gear:ChooseReward(78, { "potion", "mailChest" })).to_be_nil()
+  end)
+
+  it("uses the spec the character saved instead of the class default", function()
+    TauracleCharacter = { spec = 3 }
+    expect(Tauracle.Gear:EvaluateItem("betterChest").scale).to_equal("Feral (Tank)")
+    expect(Tauracle.Gear:EvaluateItem("betterChest").score).to_equal(3)
+    TauracleCharacter = nil
+  end)
+
+  it("has no scale for a class with no plan", function()
+    api.PlayerClassId = function() return 1 end
+    expect(Tauracle.Gear:EvaluateItem("betterChest").score).to_be_nil()
+    api.PlayerClassId = function() return 11 end
   end)
 end)

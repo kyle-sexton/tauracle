@@ -4,7 +4,7 @@
 ## Author: kyle-sexton
 ## Version: 0.1.0
 ## OptionalDeps: Tauracle_QuestieDB
-## SavedVariablesPerCharacter: TauracleJournal
+## SavedVariablesPerCharacter: TauracleJournal, TauracleCharacter
 
 Vendor\Libs\LibStub\LibStub.lua
 Vendor\Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
