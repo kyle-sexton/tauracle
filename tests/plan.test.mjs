@@ -15,7 +15,9 @@ test('the plan names the Pawn scale, usable gear, talent order and source priori
   assert.deepEqual(plan.usable.weapons, [4, 5, 6, 10, 13, 15]);
   assert.equal(plan.talentBuild.length, 51);
   assert.deepEqual(plan.talentBuild[0], { level: 10, talent: 'Ferocity', tree: 'Feral Combat', rank: 1 });
-  assert.deepEqual(plan.sourcePriority, { ItemValue: { Score: ['Pawn'] }, QuestSource: { QuestsOn: ['QuestieDB'] } });
+  assert.deepEqual(plan.sourcePriority, {
+    ItemValue: { Score: ['Pawn'] }, QuestSource: { QuestsOn: ['QuestieDB'] }, RouteSource: { StepsFor: ['RestedXP', 'Aggregate'] },
+  });
   for (const field of ['scale', 'usable', 'talentBuild', 'sourcePriority']) {
     assert.ok(plan.citations[field]?.length, `${field} has a citation`);
   }

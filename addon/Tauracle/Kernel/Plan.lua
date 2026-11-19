@@ -29,10 +29,14 @@ function Plan:Mode() return choice().mode == "complete" and "complete" or "fast"
 --- Whether the character follows the survival route and sees its warnings.
 function Plan:Safe() return choice().safe == true end
 
---- The source ids the plan ranks for one port field, or nil when it ranks none.
+-- Source order when the plan ranks none for a field whose sources must not fall back to load (id) order.
+local DEFAULT_ORDER = { RouteSource = { StepsFor = { "RestedXP", "Aggregate" } } }
+
+--- The source ids the plan ranks for one port field, else the built-in order, else nil.
 function Plan:SourceOrder(portName, field)
   local byPort = self:Get().sourcePriority[portName]
-  return byPort and byPort[field]
+  local defaults = DEFAULT_ORDER[portName]
+  return (byPort and byPort[field]) or (defaults and defaults[field])
 end
 
 ns.Plan = Plan

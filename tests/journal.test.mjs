@@ -25,6 +25,13 @@ test('formatEntry prints the subject then flattened key=value pairs', async () =
   assert.equal(formatEntry(pins), 'quest-pins map:1438 count=12 sample.id=2 sample.level=30 uiMapId=1438');
 });
 
+test('formatEntry prints each of a route preview\'s three steps and their variant', () => {
+  const entry = { kind: 'route-preview', subject: 'level:30', data: { level: 30, count: 3, source: 'Aggregate', variant: 'aggregate',
+    s1: '28-29 Thousand Needles#1', s2: '28-29 Thousand Needles#2', s3: '28-29 Thousand Needles#4' } };
+  assert.equal(formatEntry(entry), 'route-preview level:30 count=3 level=30 s1=28-29 Thousand Needles#1 s2=28-29 Thousand Needles#2 '
+    + 's3=28-29 Thousand Needles#4 source=Aggregate variant=aggregate');
+});
+
 test('readBoot returns the last boot trace and the boot count, and formatBoot prints one step per line', async () => {
   const boot = await readBoot(wtfDir, 'Turok');
   assert.equal(boot.boots, 3);

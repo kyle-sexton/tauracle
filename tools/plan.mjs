@@ -38,12 +38,13 @@ export function buildPlan(character, research) {
     scale: { class: character.classId, spec: character.specId, name: character.scaleName },
     usable: { armor: armor.sort((a, b) => a - b), weapons },
     talentBuild: research.talents.map(({ level, talent, tree, rank }) => ({ level, talent, tree, rank })),
-    sourcePriority: { ItemValue: { Score: ['Pawn'] }, QuestSource: { QuestsOn: ['QuestieDB'] } },
+    sourcePriority: { ItemValue: { Score: ['Pawn'] }, QuestSource: { QuestsOn: ['QuestieDB'] }, RouteSource: { StepsFor: ['RestedXP', 'Aggregate'] } },
     citations: {
       scale: ['Pawn ClassicHawsJon.lua, Forever scales curated by HawsJon', ...cite(research, research.statPriority.map((s) => s.source))],
       usable: cite(research, research.weapons.map((w) => w.source)),
       talentBuild: cite(research, research.talents.map((t) => t.source)),
-      sourcePriority: ['design T4: one source per field until the audit finds a better one'],
+      sourcePriority: ['design T4: one source per field until the audit finds a better one',
+        'plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for'],
     },
     researchAsOf: research.asOf,
   };

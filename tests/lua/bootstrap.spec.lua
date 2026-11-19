@@ -62,4 +62,26 @@ describe("Bootstrap", function()
     expect(last.kind).to_equal("dump-quests")
     expect(last.data.rows).to_equal({ { id = 2 } })
   end)
+
+  it("starts the all-maps dump with /taur dump quests all", function()
+    local started = 0
+    ns.QuestDump = { Start = function() started = started + 1 end }
+    slash["/taur"]("dump quests all")
+    expect(started).to_equal(1)
+  end)
+
+  it("previews the route at a level with /taur route preview <level>", function()
+    local asked
+    local step = { id = "10-17 The Barrens#1", variant = "aggregate" }
+    ns.Facade.Route = {
+      Preview = function(_, level) asked = level return { { step = step, position = 1 } } end,
+      View = function() return { text = "Accept - Raptor Hunt" } end,
+    }
+    ns.RouteLine = { Text = function(view) return "Route: " .. view.text end }
+    printed = {}
+    slash["/taur"]("route preview 30")
+    expect(asked).to_equal(30)
+    expect(printed[1]).to_equal("Tauracle: 1. 10-17 The Barrens#1 (aggregate)")
+    expect(printed[2]).to_equal("Route: Accept - Raptor Hunt")
+  end)
 end)

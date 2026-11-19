@@ -21,37 +21,56 @@ local state = {
 
 local Route = {}
 
---- RouteContext for the logged-in character.
+--- RouteContext for the logged-in character (uiMapId: the map the player stands on, nil in an instance).
 function Route:Context()
   local safe = ns.Plan:Safe()
   return {
     class = api.PlayerClass(), race = api.PlayerRaceFile(), faction = api.PlayerFaction(), level = state:Level(),
-    game = "FOREVER", gender = api.PlayerGender(), locale = api.Locale(),
+    game = "FOREVER", gender = api.PlayerGender(), locale = api.Locale(), uiMapId = (api.PlayerMapPosition()),
     mode = ns.Plan:Mode(), safe = safe, variant = safe and "survival" or "standard",
   }
 end
 
 --- Sourced<RouteStep>?: the step to do now; nil when the route is off, no source answers, or the route ends.
-function Route:Current()
-  local ctx = self:Context()
+--- Sources are asked in plan order (RestedXP, then Aggregate); the first with a guide for the level and a step
+--- left wins, so the aggregate fills every level RestedXP has no guide for. `ctx` and `st` default to the player.
+function Route:Current(ctx, st)
+  ctx, st = ctx or self:Context(), st or state
   if ctx.mode == "complete" or not ns.Sources then return nil end
-  local answer = ns.Sources:Ask("RouteSource", "StepsFor", ctx)
-  if not answer then return nil end
-  local step, position = ns.RoutePort.Current(answer.value, ctx, state)
-  if not step then return nil end
-  return { value = step, position = position, provenance = answer.provenance }
+  for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
+    if ns.RoutePort.Serves(answer.value, ctx.level) then
+      local step, position = ns.RoutePort.Current(answer.value, ctx, st)
+      if step then return { value = step, position = position, provenance = answer.provenance, steps = answer.value } end
+    end
+  end
+  return nil
 end
 
 function Route:Point(step) return (ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld)) end
 
+-- Mobs this many levels above the player count as a danger near a step.
+local DANGER_LEVELS = 3
+
+local function careful(step, level)
+  local lines = {}
+  for _, warning in ipairs(step.warnings) do lines[#lines + 1] = warning end
+  for _, d in ipairs(step.dangers or {}) do
+    if d.elite or (d.level or 0) >= level + DANGER_LEVELS then
+      lines[#lines + 1] = string.format("%s (level %s%s) nearby", d.name or "?", tostring(d.level or "?"), d.elite and " elite" or "")
+    end
+  end
+  return #lines > 0 and lines or nil
+end
+
 --- What the route line shows for a step: its text with the open quest texts, where it is, and in safe mode
---- the step's warnings.
-function Route:View(step, safe)
-  local ctx, parts = self:Context(), {}
+--- the step's warnings and the dangerous mobs near it. `ctx` and `st` default to the player.
+function Route:View(step, safe, ctx, st)
+  ctx, st = ctx or self:Context(), st or state
+  local parts = {}
   if step.text then parts[1] = step.text end
   local quests = {}
   for _, element in ipairs(step.elements) do
-    if element.text and ns.RoutePort.Element(element, ctx, state) == "open" then quests[#quests + 1] = element.text end
+    if element.text and ns.RoutePort.Element(element, ctx, st) == "open" then quests[#quests + 1] = element.text end
   end
   if #quests > 0 then parts[#parts + 1] = table.concat(quests, ", ") end
   local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step" }
@@ -59,8 +78,27 @@ function Route:View(step, safe)
   if point then
     view.where = string.format("%s %.1f, %.1f", api.MapName(point.uiMapId) or ("map " .. point.uiMapId), point.x * 100, point.y * 100)
   end
-  if safe and #step.warnings > 0 then view.careful = step.warnings end
+  if safe then view.careful = careful(step, ctx.level) end
   return view
+end
+
+--- The next three steps as if the player were `level`, journalled as `route-preview` (steps keyed s1..s3 so
+--- tools/journal.mjs prints each). Returns the steps ({ step, position }), and the context and state used.
+function Route:Preview(level)
+  local ctx = self:Context()
+  ctx.level = level
+  local st = setmetatable({ Level = function() return level end, Xp = function() return 0, 1 end }, { __index = state })
+  local current = self:Current(ctx, st)
+  local upcoming = current and ns.RoutePort.Upcoming(current.steps, ctx, st, 3) or {}
+  local data = { level = level, count = #upcoming, source = current and current.provenance.sourceId or "none" }
+  local variant
+  for i, item in ipairs(upcoming) do
+    data["s" .. i] = item.step.id
+    variant = (variant == nil or variant == item.step.variant) and item.step.variant or "mixed"
+  end
+  data.variant = variant or "none"
+  ns.Journal:Append("route-preview", "level:" .. level, data)
+  return upcoming, ctx, st
 end
 
 local function questIds(step)

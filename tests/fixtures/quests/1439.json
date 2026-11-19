@@ -1,0 +1,11 @@
+{
+  "uiMapId": 1439,
+  "quests": [
+    { "id": 201, "name": "Darkshore Mysteries", "level": 12, "requiredLevel": 10, "races": 8,
+      "starts": [{ "uiMapId": 1439, "x": 0.37, "y": 0.44 }], "ends": [{ "uiMapId": 1439, "x": 0.37, "y": 0.44 }],
+      "objectives": [{ "kind": "creature", "id": 510, "name": "Moonstalker", "count": 5, "elite": false, "points": [{ "uiMapId": 1439, "x": 0.4, "y": 0.5 }] }] }
+  ],
+  "npcs": [
+    { "id": 903, "name": "Crossroads Guard", "minLevel": 55, "maxLevel": 55, "rank": 1, "friendly": "H", "points": [{ "uiMapId": 1439, "x": 0.41, "y": 0.5 }] }
+  ]
+}

@@ -1,7 +1,8 @@
 -- Route slice port (RouteSource, implemented by Sources/*) and the route rules every route source shares.
 --   RouteSource: StepsFor(ctx) -> RouteStep[], the steps of the guides chained for the character, in order
 --   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival" }
---   RouteStep = { id, guide, index, top, variant, elements, guards, warnings, text?, point?, filter?, optional?, completewith? }
+--   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
+--     optional?, completewith? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step)
 --   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "text", questId?, objective?, level?, xp?, text?, filter? }
 -- A route state answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level, needed).
 -- Progress counts quest and xp elements only; text and travel steps are hints; optional and completewith steps never block.
@@ -40,7 +41,8 @@ function Port.Chain(guides, ctx)
   while guide and not seen[guide] do
     seen[guide] = true
     for i, step in ipairs(guide.steps) do
-      step.id, step.guide, step.index, step.variant, step.top = guide.name .. "#" .. i, guide.name, i, guide.variant, topLevel(guide.name)
+      step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, guide.variant
+      step.first, step.top = firstLevel(guide.name), topLevel(guide.name)
       steps[#steps + 1] = step
     end
     guide = nextGuide(guide, ctx, byName)
@@ -80,6 +82,14 @@ local GUARDS = {
   isQuestNotComplete = function(g, state) return not (state:InLog(g.questId) and state:Complete(g.questId)) end,
   isQuestTurnedIn = function(g, state) return state:Done(g.questId) end,
   isQuestAvailable = function(g, state) return not state:Done(g.questId) and not state:InLog(g.questId) end,
+  anyTurnedIn = function(g, state)
+    for _, q in ipairs(g.questIds) do if state:Done(q) then return true end end
+    return false
+  end,
+  noneTurnedIn = function(g, state)
+    for _, q in ipairs(g.questIds) do if state:Done(q) then return false end end
+    return true
+  end,
 }
 
 --- Whether a step is for this character now: its filter and every guard that applies to them.
@@ -92,26 +102,55 @@ function Port.Applies(step, ctx, state)
   return true
 end
 
---- The step to do now and its position: the first step that applies, blocks and is not done, at or after the
---- last step with a finished quest or xp element, so a quest the player skipped never pulls the route back.
+--- Up to n steps to do, from now on, each { step, position }: steps that apply, block and are not done, at or
+--- after the last step with a finished quest or xp element, so a quest the player skipped never pulls the
+--- route back. Aggregate steps never set that mark: their quests are done in any order (some through RestedXP).
 --- Guides whose top level is below the player's are skipped.
-function Port.Current(steps, ctx, state)
+function Port.Upcoming(steps, ctx, state, n)
   local level, open, mark = state:Level(), {}, 1
   for i, step in ipairs(steps) do
     if (step.top == nil or step.top >= level) and Port.Applies(step, ctx, state) then
       local count = 0
       for _, element in ipairs(step.elements) do
         local status = Port.Element(element, ctx, state)
-        if status == "done" then mark = i elseif status == "open" then count = count + 1 end
+        if status == "done" then
+          if step.variant ~= "aggregate" then mark = i end
+        elseif status == "open" then
+          count = count + 1
+        end
       end
       open[i] = count
     end
   end
+  local out = {}
   for i = mark, #steps do
     local step = steps[i]
-    if (open[i] or 0) > 0 and not step.optional and not step.completewith then return step, i end
+    if (open[i] or 0) > 0 and not step.optional and not step.completewith then
+      out[#out + 1] = { step = step, position = i }
+      if #out >= n then break end
+    end
   end
+  return out
+end
+
+--- The step to do now and its position (Port.Upcoming's first).
+function Port.Current(steps, ctx, state)
+  local first = Port.Upcoming(steps, ctx, state, 1)[1]
+  if first then return first.step, first.position end
   return nil
+end
+
+--- Whether a route has a guide for this level: one whose level range (step.first..step.top) holds it, or no
+--- guide with a level range at all. A route that only has guides above or below the level gives way to the next.
+function Port.Serves(steps, level)
+  local ranged = false
+  for _, step in ipairs(steps) do
+    if step.first and step.top then
+      ranged = true
+      if step.first <= level and level <= step.top then return true end
+    end
+  end
+  return not ranged
 end
 
 --- The pin key prefix to highlight for a step: its first open accept ("quest:<id>:") or turn-in ("turnin:<id>:").

@@ -4,6 +4,7 @@
 ## Author: kyle-sexton
 ## Version: 0.1.0
 ## OptionalDeps: Tauracle_QuestieDB
+## SavedVariables: TauracleDump
 ## SavedVariablesPerCharacter: TauracleJournal, TauracleCharacter
 
 Core\Boot.lua
@@ -19,6 +20,7 @@ Vendor\GatherLite\Objects.lua
 Vendor\GatherLite\Nodes.lua
 Generated\Plan.lua
 Generated\Route.lua
+Generated\Aggregate.lua
 
 Core\Facade.lua
 Core\ClientApi.lua
@@ -38,9 +40,11 @@ Sources\Pawn\Adapter.lua
 Sources\WhatsTraining\Adapter.lua
 Sources\GatherLite\Adapter.lua
 Sources\RestedXP\Adapter.lua
+Sources\Aggregate\Adapter.lua
 
 Features\Quests\Service.lua
 Features\Quests\Pins.lua
+Features\Quests\Dump.lua
 Features\Gear\Service.lua
 Features\Gear\Tooltip.lua
 Features\Gear\Rewards.lua

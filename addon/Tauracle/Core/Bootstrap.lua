@@ -36,8 +36,10 @@ end)
 local commands = {}
 
 -- /taur dump quests [uiMapId]: saves the decoded quest rows for a map, for test fixtures (tools/snapshot.mjs).
+-- /taur dump quests all: every map's quests and hostile NPCs into TauracleDump (Features/Quests/Dump.lua).
 function commands.dump(what, uiMapId)
-  if what ~= "quests" then return api.Print("Tauracle: /taur dump quests [uiMapId]") end
+  if what ~= "quests" then return api.Print("Tauracle: /taur dump quests [uiMapId | all]") end
+  if uiMapId == "all" then return ns.QuestDump:Start() end
   local map = tonumber(uiMapId) or api.PlayerMapId()
   local answer = ns.Sources:Ask("QuestSource", "QuestsOn", map)
   local rows = answer and answer.value or {}
@@ -56,12 +58,27 @@ function commands.talents()
   for _, text in ipairs(ns.Facade.Talents:PlanLines(8)) do api.Print("Tauracle: " .. text) end
 end
 
+-- /taur route preview <level>: the next three steps as if the player were that level, journalled.
+local function preview(level)
+  local route = ns.Facade.Route
+  level = tonumber(level) or api.PlayerLevel() or 1
+  local upcoming, ctx, st = route:Preview(level)
+  if #upcoming == 0 then return api.Print("Tauracle: no route step at level " .. level .. ".") end
+  for i, item in ipairs(upcoming) do
+    api.Print(string.format("Tauracle: %d. %s (%s)", i, item.step.id, item.step.variant))
+    api.Print(ns.RouteLine.Text(route:View(item.step, true, ctx, st)))
+  end
+  api.Print("Tauracle: /reload to save the preview to the Journal.")
+end
+
 -- /taur route: the next route step, as the route line shows it.
-function commands.route()
+function commands.route(sub, arg)
+  if sub == "preview" then return preview(arg) end
   local route = ns.Facade.Route
   local current = route:Current()
   if not current then
-    return api.Print("Tauracle: no route step (mode " .. ns.Plan:Mode() .. ", RestedXP " .. tostring(ns.Sources:Status("RestedXP")) .. ")")
+    return api.Print("Tauracle: no route step (mode " .. ns.Plan:Mode() .. ", RestedXP " .. tostring(ns.Sources:Status("RestedXP"))
+      .. ", Aggregate " .. tostring(ns.Sources:Status("Aggregate")) .. ")")
   end
   api.Print("Tauracle: " .. current.value.id)
   api.Print(ns.RouteLine.Text(route:View(current.value, ns.Plan:Safe())))
@@ -75,7 +92,7 @@ api.RegisterSlash("TAURACLE", "/taur", function(input)
   local words = {}
   for word in string.gmatch(input or "", "%S+") do words[#words + 1] = word end
   local command = commands[words[1] or "status"]
-  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur status | train | talents | route | dump quests [uiMapId]") end
+  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur status | train | talents | route [preview <level>] | dump quests [uiMapId | all]") end
 end)
 
 ns.Events:Attach()

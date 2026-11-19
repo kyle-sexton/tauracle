@@ -103,6 +103,19 @@ function ClientApi.MapName(uiMapId)
   return info and plain(info.name)
 end
 
+--- The uiMapId of the continent a map lies on (Enum.UIMapType.Continent = 2), or nil.
+function ClientApi.MapContinent(uiMapId)
+  local info = uiMapId and C_Map.GetMapInfo(uiMapId)
+  for _ = 1, 8 do
+    if not info then return nil end
+    local mapType, parent = plain(info.mapType), plain(info.parentMapID)
+    if mapType == 2 then return plain(info.mapID) end
+    if not parent or parent == 0 or mapType == nil or mapType < 2 then return nil end
+    info = C_Map.GetMapInfo(parent)
+  end
+  return nil
+end
+
 --- A world point (x, y as RestedXP and HereBeDragons write them, on world `instance`) as 0..1 on uiMapId.
 --- Through the vendored HereBeDragons when it loaded; else C_Map.GetMapPosFromWorldPos, whose vector is
 --- (y, x) in that convention. nil when the point is not on the map.

@@ -1,0 +1,9 @@
+{
+  "uiMapId": 1442,
+  "quests": [
+    { "id": 114, "name": "Stonetalon Venture", "level": 19, "requiredLevel": 12, "races": 178,
+      "starts": [{ "uiMapId": 1442, "x": 0.4, "y": 0.6 }], "ends": [{ "uiMapId": 1442, "x": 0.4, "y": 0.6 }],
+      "objectives": [{ "kind": "creature", "id": 504, "name": "Venture Co. Logger", "count": 8, "elite": false, "points": [{ "uiMapId": 1442, "x": 0.45, "y": 0.65 }] }] }
+  ],
+  "npcs": []
+}

@@ -48,5 +48,18 @@ function SourceRegistry:Ask(portName, method, ...)
   return nil
 end
 
+--- Every up source's non-nil answer for `portName`, in priority order, for a caller that judges the answers.
+function SourceRegistry:Answers(portName, method, ...)
+  local out = {}
+  for _, adapter in ipairs(candidates(self, portName, method)) do
+    local port = adapter.provides[portName]
+    local value = port[method](port, ...)
+    if value ~= nil then
+      out[#out + 1] = { value = value, provenance = ns.Provenance.New(adapter.id, adapter.trust, method) }
+    end
+  end
+  return out
+end
+
 ns.SourceRegistry = SourceRegistry
 ns.Boot:Step("Kernel\\SourceRegistry.lua")
