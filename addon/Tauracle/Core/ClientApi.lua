@@ -83,6 +83,46 @@ function ClientApi.BagLinks()
   return links
 end
 
+function ClientApi.KnownSpell(spellId)
+  return plain(C_SpellBook.IsSpellKnown(spellId, Enum.SpellBookSpellBank.Player)) == true
+end
+
+function ClientApi.SpellName(spellId)
+  local info = C_Spell.GetSpellInfo(spellId)
+  return info and plain(info.name)
+end
+
+--- { [talentName] = rank } over every talent tab (Forever returns name, icon, tier, column, rank).
+function ClientApi.TalentRanks()
+  local ranks = {}
+  for tab = 1, GetNumTalentTabs() do
+    for index = 1, GetNumTalents(tab) do
+      local name, _, _, _, rank = GetTalentInfo(tab, index)
+      if name then ranks[name] = plain(rank) or 0 end
+    end
+  end
+  return ranks
+end
+
+function ClientApi.UnspentTalentPoints()
+  if GetUnspentTalentPoints then return plain(GetUnspentTalentPoints()) end
+  return plain(UnitCharacterPoints("player"))
+end
+
+--- Calls handler(frame) each time the named frame shows; waits for the frame if its addon loads later.
+function ClientApi.OnFrameShow(frameName, handler)
+  local function hook()
+    local frame = _G[frameName]
+    if not frame then return false end
+    frame:HookScript("OnShow", handler)
+    return true
+  end
+  if hook() then return end
+  local watcher = CreateFrame("Frame")
+  watcher:RegisterEvent("ADDON_LOADED")
+  watcher:SetScript("OnEvent", function(self) if hook() then self:UnregisterAllEvents() end end)
+end
+
 function ClientApi.HasBit(mask, bitValue) return bit.band(mask, bitValue) ~= 0 end
 
 function ClientApi.CreateFrame(...) return CreateFrame(...) end

@@ -33,6 +33,17 @@ function commands.dump(what, uiMapId)
   api.Print(string.format("Tauracle: saved %d quests for map %s. /reload to write them to disk.", #rows, tostring(map)))
 end
 
+-- /taur train: what the trainer can teach now. /taur talents: the plan's next steps.
+function commands.train()
+  local due = ns.Facade.Training:Due()
+  if #due == 0 then return api.Print("Tauracle: nothing new to train.") end
+  for _, s in ipairs(due) do api.Print(string.format("Tauracle: train %s (level %d)", api.SpellName(s.spellId) or s.spellId, s.level)) end
+end
+
+function commands.talents()
+  for _, text in ipairs(ns.Facade.Talents:PlanLines(8)) do api.Print("Tauracle: " .. text) end
+end
+
 function commands.status()
   for _, id in ipairs(ns.Sources.order) do api.Print("Tauracle: " .. id .. " " .. tostring(ns.Sources:Status(id))) end
 end
@@ -41,7 +52,7 @@ api.RegisterSlash("TAURACLE", "/taur", function(input)
   local words = {}
   for word in string.gmatch(input or "", "%S+") do words[#words + 1] = word end
   local command = commands[words[1] or "status"]
-  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur status | dump quests [uiMapId]") end
+  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur status | train | talents | dump quests [uiMapId]") end
 end)
 
 ns.Events:Attach()

@@ -70,7 +70,19 @@ test('Pawn\'s Forever scales are extracted as data, keyed by class and spec', as
   assert.deepEqual(ns.PawnScales['4']['0'], { IsShield: -1000000, Agility: 1 });
 });
 
+test('WhatsTraining\'s Forever trainer spells are extracted as data, keyed by class file and level', async (t) => {
+  const { out } = await runAsync(t);
+  const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'WhatsTraining', 'Spells.lua'), 'utf8');
+  const { ns } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)`, ['ns']);
+  assert.deepEqual(ns.TrainerSpells.DRUID['24'], [
+    { id: 1822, cost: 2600, requiredIds: [768] },
+    { id: 3029, cost: 4500, requiredIds: [16942], requiredTalentId: 16942 },
+  ]);
+  assert.deepEqual(ns.TrainerSpells.HUNTER['4'][1], { id: 9999, cost: 100, faction: 'Horde' });
+  assert.doesNotMatch(source, /forClass|overriddenGroups/);
+});
+
 test('the report names each source and its version', async (t) => {
   const { report } = await runAsync(t);
-  assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'Questie-Libs:copied', 'QuestieDB-Zones:3-areas', 'Pawn-Scales:2-scales']);
+  assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'Questie-Libs:copied', 'QuestieDB-Zones:3-areas', 'Pawn-Scales:2-scales', 'WhatsTraining-Spells:2-classes']);
 });

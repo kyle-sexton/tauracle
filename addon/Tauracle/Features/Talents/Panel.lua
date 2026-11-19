@@ -1,0 +1,56 @@
+-- The talent plan beside the game's talent window: the plan's next steps, the next point marked.
+-- Wires the Training and Talents notices to the game events that change them.
+local _, ns = ...
+
+local api = ns.ClientApi
+local LINES = 12
+
+local panel
+
+local function render()
+  if not panel then
+    panel = api.CreateFrame("Frame", "TauracleTalentPlan", api.Global("UIParent"), "BackdropTemplate")
+    panel:SetSize(260, 40 + LINES * 14)
+    panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    panel:SetBackdropColor(0, 0, 0, 0.85)
+    panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    panel.title:SetPoint("TOPLEFT", 10, -10)
+    panel.title:SetText("Tauracle talent plan")
+    panel.body = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    panel.body:SetPoint("TOPLEFT", 10, -30)
+    panel.body:SetJustifyH("LEFT")
+  end
+  local lines = ns.Facade.Talents:PlanLines(LINES)
+  panel.body:SetText(#lines > 0 and table.concat(lines, "\n") or "No talent plan for this spec yet.")
+  return panel
+end
+
+local function showBeside(talentFrame)
+  ns.CombatQueue:Run(function()
+    local frame = render()
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", talentFrame, "TOPRIGHT", 4, 0)
+    frame:Show()
+    if not talentFrame.tauracleHidden then
+      talentFrame:HookScript("OnHide", function() frame:Hide() end)
+      talentFrame.tauracleHidden = true
+    end
+  end)
+end
+
+ns.TalentPanel = { Render = render }
+
+ns.Events:On("PLAYER_LOGIN", function()
+  api.OnFrameShow("PlayerTalentFrame", showBeside)
+  ns.Facade.Training:Notify()
+  ns.Facade.Talents:Notify()
+end)
+ns.Events:On("PLAYER_LEVEL_UP", function()
+  ns.Facade.Training:Notify()
+  ns.Facade.Talents:Notify()
+end)
+ns.Events:On("LEARNED_SPELL_IN_TAB", function() ns.Facade.Training:Notify() end)
+ns.Events:On("CHARACTER_POINTS_CHANGED", function()
+  ns.Facade.Talents:Notify()
+  if panel and panel:IsShown() then render() end
+end)
