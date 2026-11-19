@@ -158,6 +158,41 @@ describe("Talent tabs from the game", function()
     expect(read[2].points).to_equal(9)
   end)
 
+  it("reads Forever's trait tree: tabs in group order with points spent, unspent points, and ranks by talent name", function()
+    local savedNum = GetNumTalentTabs
+    GetNumTalentTabs = nil
+    C_ClassTalents = { GetActiveConfigID = function() return 7 end }
+    C_Traits = {
+      GetConfigInfo = function(id) return id == 7 and { treeIDs = { 9 } } or nil end,
+      GetGroupDisplayInfoByTreeID = function()
+        return { { groupID = 11347, displayName = "Feral Combat", orderIndex = 1 },
+                 { groupID = 11346, displayName = "Balance", orderIndex = 0 },
+                 { groupID = 11348, displayName = "Restoration", orderIndex = 2 } }
+      end,
+      GetGroupCurrencyInfo = function(_, ids)
+        return { { currencyInfos = { { spent = ({ [11347] = 14, [11346] = 0, [11348] = 0 })[ids[1]] } } } }
+      end,
+      GetTreeCurrencyInfo = function() return { { quantity = 2 } } end,
+      GetTreeNodes = function() return { 101, 102 } end,
+      GetNodeInfo = function(_, node)
+        if node == 101 then return { isVisible = true, entryIDs = { 501 }, currentRank = 3 } end
+        return { isVisible = true, entryIDs = { 502 }, currentRank = 0 }
+      end,
+      GetEntryInfo = function(_, entry) return { definitionID = entry + 100 } end,
+      GetDefinitionInfo = function(def) return { spellID = def } end,
+    }
+    local savedSpell = C_Spell
+    C_Spell = { GetSpellInfo = function(id) return { name = ({ [601] = "Ferocity", [602] = "Feral Instinct" })[id] } end }
+    local read = realTalentTabs()
+    expect(#read).to_equal(3)
+    expect(read[1].name).to_equal("Balance")
+    expect(read[2].name).to_equal("Feral Combat")
+    expect(read[2].points).to_equal(14)
+    expect(api.UnspentTalentPoints()).to_equal(2)
+    expect(api.TalentRanks()).to_equal({ Ferocity = 3, ["Feral Instinct"] = 0 })
+    C_ClassTalents, C_Traits, C_Spell, GetNumTalentTabs = nil, nil, savedSpell, savedNum
+  end)
+
   it("counts unspent points as level - 9 minus the points in the tabs when the client has no unspent-points API", function()
     GetUnspentTalentPoints, UnitCharacterPoints = nil, nil
     UnitLevel = function() return 25 end

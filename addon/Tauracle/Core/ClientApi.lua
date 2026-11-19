@@ -203,9 +203,40 @@ function ClientApi.SpellName(spellId)
   return info and plain(info.name)
 end
 
---- { [talentName] = rank } over every talent tab (Forever returns name, icon, tier, column, rank).
+-- Forever keeps the class's three trees as trait groups of the active config's one trait tree, as installed
+-- EllesmereUI_SharedHelpers.lua (ForeverTalentTrees) reads them. Returns the config and tree ids, or nil.
+local function traitTree()
+  if not (C_ClassTalents and C_Traits) then return nil end
+  local configId = plain(C_ClassTalents.GetActiveConfigID())
+  local config = configId and C_Traits.GetConfigInfo(configId)
+  local treeId = config and config.treeIDs and plain(config.treeIDs[1])
+  if treeId then return configId, treeId end
+end
+
+local function traitName(configId, info)
+  local entryId = info.activeEntry and info.activeEntry.entryID or info.entryIDs[1]
+  local entry = entryId and C_Traits.GetEntryInfo(configId, entryId)
+  local def = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+  local spell = def and def.spellID and C_Spell.GetSpellInfo(def.spellID)
+  return plain(def and def.overrideName) or plain(spell and spell.name)
+end
+
+--- { [talentName] = rank } over every talent tab.
 function ClientApi.TalentRanks()
   local ranks = {}
+  local configId, treeId = traitTree()
+  if configId then
+    for _, node in ipairs(C_Traits.GetTreeNodes(treeId) or {}) do
+      local info = C_Traits.GetNodeInfo(configId, node)
+      if info and info.isVisible and info.entryIDs and info.entryIDs[1] then
+        local name = traitName(configId, info)
+        if name then ranks[name] = plain(info.currentRank) or 0 end
+      end
+    end
+    return ranks
+  end
+  if not GetNumTalentTabs then return ranks end
+  -- Classic: GetTalentInfo returns name, icon, tier, column, rank.
   for tab = 1, GetNumTalentTabs() do
     for index = 1, GetNumTalents(tab) do
       local name, _, _, _, rank = GetTalentInfo(tab, index)
@@ -220,6 +251,19 @@ end
 --- is a number, as installed RXPGuides ItemUpgrades.lua tells them apart. `raw` keeps the first five returns.
 local function talentTabs()
   local tabs = {}
+  local configId, treeId = traitTree()
+  if configId then
+    local groups = C_Traits.GetGroupDisplayInfoByTreeID(treeId) or {}
+    table.sort(groups, function(a, b) return a.orderIndex < b.orderIndex end)
+    for i, g in ipairs(groups) do
+      local currency = (C_Traits.GetGroupCurrencyInfo(configId, { g.groupID }) or {})[1]
+      local info = currency and currency.currencyInfos and currency.currencyInfos[1]
+      local points = plain(info and info.spent) or 0
+      tabs[i] = { name = plain(g.displayName), points = points, raw = "traits|" .. tostring(g.groupID) .. "|" .. tostring(points) }
+    end
+    return tabs
+  end
+  if not GetNumTalentTabs then return tabs end
   for tab = 1, plain(GetNumTalentTabs()) or 0 do
     local a, b, c, d, e = GetTalentTabInfo(tab)
     a, b, c, d, e = plain(a), plain(b), plain(c), plain(d), plain(e)
@@ -268,9 +312,14 @@ function ClientApi.CloseOptions()
   if SettingsPanel and SettingsPanel:IsShown() then SettingsPanel:Hide() end
 end
 
---- Unspent talent points. This client has neither GetUnspentTalentPoints nor UnitCharacterPoints, so it
---- counts one point a level from 10 (level - 9) minus the points in the tabs.
+--- Unspent talent points: Forever's trait tree currency; else the classic calls; else one point a level
+--- from 10 (level - 9) minus the points in the tabs.
 function ClientApi.UnspentTalentPoints()
+  local configId, treeId = traitTree()
+  if configId then
+    local currency = (C_Traits.GetTreeCurrencyInfo(configId, treeId, false) or {})[1]
+    return plain(currency and currency.quantity) or 0
+  end
   if GetUnspentTalentPoints then return plain(GetUnspentTalentPoints()) end
   if UnitCharacterPoints then return plain(UnitCharacterPoints("player")) end
   local unspent = math.max(0, (plain(UnitLevel("player")) or 0) - 9)
