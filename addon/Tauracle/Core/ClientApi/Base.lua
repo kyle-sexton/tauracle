@@ -24,6 +24,16 @@ end
 
 function ClientApi.PlayerFaction() return plain(UnitFactionGroup("player")) end
 
+--- The player's money in copper.
+function ClientApi.Money() return plain(GetMoney()) or 0 end
+
+--- The player's reaction with a faction (4 Neutral, 5 Friendly, 6 Honored, ...) and its name, or nil.
+function ClientApi.FactionStanding(factionId)
+  local data = C_Reputation and C_Reputation.GetFactionDataByID and C_Reputation.GetFactionDataByID(factionId)
+  if not data then return nil end
+  return plain(data.reaction), plain(data.name)
+end
+
 function ClientApi.PlayerRaceId()
   local _, _, raceId = UnitRace("player")
   return plain(raceId)

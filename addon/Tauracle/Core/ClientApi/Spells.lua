@@ -7,6 +7,17 @@ function ClientApi.KnownSpell(spellId)
   return plain(C_SpellBook.IsSpellKnown(spellId, Enum.SpellBookSpellBank.Player)) == true
 end
 
+--- True when the spell is in the player's spellbook; a lower rank a higher one replaced can be known yet absent
+--- here, and the reverse, so the trainer checks both (as WhatsTraining's Utils.lua isAbilityKnown does).
+function ClientApi.SpellInBook(spellId)
+  return plain(C_SpellBook.IsSpellInSpellBook(spellId, Enum.SpellBookSpellBank.Player, false)) == true
+end
+
+--- True when the active pet's spellbook holds the spell (a Warlock demon's tome-taught ability).
+function ClientApi.PetSpellInBook(spellId)
+  return plain(C_SpellBook.IsSpellInSpellBook(spellId, Enum.SpellBookSpellBank.Pet, false)) == true
+end
+
 -- Skill line ids, read by id so the game's language does not matter (as GatherLite's compat.lua does).
 local SKILL_LINE = { herbalism = 182, mining = 186 }
 
@@ -15,6 +26,13 @@ function ClientApi.GatheringSkill(skill)
   local info = SKILL_LINE[skill] and C_SkillInfo.GetSkillLineInfoByID(SKILL_LINE[skill])
   if not info then return 0 end
   return (plain(info.rank) or 0) + (plain(info.modifier) or 0)
+end
+
+--- The trained rank (no bonuses) in the skill line with this id, or nil when the character lacks the skill.
+function ClientApi.SkillRank(skillLineId)
+  local info = C_SkillInfo.GetSkillLineInfoByID(skillLineId)
+  local rank = info and plain(info.rank)
+  if rank and rank > 0 then return rank end
 end
 
 function ClientApi.SpellName(spellId)

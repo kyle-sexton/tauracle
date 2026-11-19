@@ -45,16 +45,20 @@ function QuestPins:Refresh()
     return ns.CombatQueue:Run(function() ns.MapPins:Replace("quests", {}) end)
   end
   local pins, sample = {}, nil
+  -- A quest that teaches a class spell (Features/Training) says so on its pin.
+  local training = ns.Facade.Training
+  local teaches = training and training:TeachingQuests() or {}
   for _, sourced in ipairs(ns.Facade.Quests:AvailableOn(uiMapId)) do
     local q = sourced.value
     sample = sample or { id = q.id, level = q.level }
+    local spell = teaches[q.id] and (ns.ClientApi.SpellName(teaches[q.id]) or "a class spell")
     for _, p in ipairs(q.starts) do
       if p.uiMapId == uiMapId then
         pins[#pins + 1] = {
           key = string.format("quest:%d:%d:%.3f:%.3f", q.id, uiMapId, p.x, p.y),
           point = p,
           label = tostring(q.level or "?"),
-          title = q.name,
+          title = spell and string.format("%s (teaches %s)", q.name, spell) or q.name,
           provenance = sourced.provenance,
         }
       end

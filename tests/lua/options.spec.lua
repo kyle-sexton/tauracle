@@ -78,7 +78,9 @@ local function last() return TauracleJournal.entries[#TauracleJournal.entries] e
 -- The option behind each switch, in the order the canvas shows them (menu groups, then definition order).
 local keys = {}
 for _, g in ipairs(ns.OptionsView.Model(ns.Settings).groups) do
-  for _, o in ipairs(g.options) do keys[#keys + 1] = o.key end
+  for _, o in ipairs(g.options) do
+    if o.kind == nil then keys[#keys + 1] = o.key end
+  end
 end
 local function buttonNamed(text)
   for _, b in ipairs(buttons) do if b.text == text then return b end end
@@ -95,7 +97,8 @@ describe("Options panel without AceConfig-3.0", function()
   it("shows one switch per option, the goal dropdown with the wizard's three goals, and the data dates", function()
     local panel = registered[1].frame
     panel.scripts.OnShow()
-    expect(#checks).to_equal(#ns.Settings:Options())
+    expect(#checks).to_equal(#keys)
+    expect(#keys).to_equal(#ns.Settings:Options() - 1)
     for i, check in ipairs(checks) do expect(check:GetChecked()).to_equal(ns.Settings:Option(keys[i]).default) end
     expect(#dropdowns).to_equal(2)
     expect(dropdowns[1].entries).to_equal({ { value = "account", label = "All characters" }, { value = "character", label = "This character only" } })

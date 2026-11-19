@@ -51,7 +51,7 @@ test('--report prints counts per addon and every unphased high or medium todo ro
   ]);
 });
 
-test('the schema check rejects unknown values, phases outside 16..22 and 25, and a phase on a row that needs none', () => {
+test('the schema check rejects unknown values, phases outside 16..22 and 25, and a phase on a waived or low row', () => {
   const row = { feature: 'X', value: 'high', status: 'todo', phase: 16, evidence: 'e' };
   const ledger = (r) => ({ addon: 'A', gate: true, rows: [{ ...row, ...r }] });
   assert.deepEqual(validateLedger(ledger({})), []);
@@ -59,7 +59,10 @@ test('the schema check rejects unknown values, phases outside 16..22 and 25, and
   assert.match(validateLedger(ledger({ status: 'done' })).join(), /status done/);
   assert.match(validateLedger(ledger({ phase: 23 })).join(), /phase 23/);
   assert.deepEqual(validateLedger(ledger({ phase: 25 })), []);
-  assert.match(validateLedger(ledger({ status: 'ported' })).join(), /only a high or medium todo row names a phase/);
+  assert.deepEqual(validateLedger(ledger({ status: 'ported' })), [], 'a ported row keeps the phase that delivered it');
+  assert.deepEqual(validateLedger(ledger({ status: 'covered' })), []);
+  assert.match(validateLedger(ledger({ status: 'waived' })).join(), /only a high or medium todo, ported or covered row names a phase/);
+  assert.match(validateLedger(ledger({ value: 'low' })).join(), /only a high or medium todo, ported or covered row names a phase/);
   assert.match(validateLedger(ledger({ evidence: '' })).join(), /evidence is missing/);
 });
 

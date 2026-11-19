@@ -7,17 +7,18 @@ local OptionsView = {}
 
 local TARGETS = { { value = "account", label = "All characters" }, { value = "character", label = "This character only" } }
 
---- { target, groups = { { name, options = { { key, label, description, value, status, note, useAccount } }, reset } },
+--- { target, groups = { { name, options = { { key, kind?, label, description, value, choices?, status, note, useAccount } }, reset } },
 --- actions }: the "Change settings for" choice (`target`, "account" unless given), groups in menu order, each with
 --- its "Reset this group" action, and the menu-wide actions in button order. An option this character overrides
---- carries the note "(this character)" and its "Use account setting" action; any other carries neither.
+--- carries the note "(this character)" and its "Use account setting" action; any other carries neither. A switch has
+--- no kind; a "set" option's value is { [key] = true } over its choices { [key] = label }.
 function OptionsView.Model(settings, target)
   local groups = {}
   for _, name in ipairs(settings:Groups()) do
     local options = {}
     for _, o in ipairs(settings:Options(name)) do
-      local entry = { key = o.key, label = o.label, description = o.description, value = settings:Get(o.key),
-        status = settings:Status(o.key) }
+      local entry = { key = o.key, kind = o.kind, label = o.label, description = o.description, value = settings:Get(o.key),
+        choices = o.choices and o.choices(), status = settings:Status(o.key) }
       if settings:Overridden(o.key) then
         entry.note = "(this character)"
         entry.useAccount = { label = "Use account setting", method = "UseAccount", arg = o.key }

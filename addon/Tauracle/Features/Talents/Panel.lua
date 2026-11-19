@@ -46,11 +46,25 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function()
   ns.Facade.Training:Notify()
   ns.Facade.Talents:Notify()
 end)
-ns.Events:On("PLAYER_LEVEL_UP", function()
-  ns.Facade.Training:Notify()
+-- The event carries the new level; UnitLevel still reads the old one while it runs (WhatsTraining DataBuilder.lua).
+ns.Events:On("PLAYER_LEVEL_UP", function(level)
+  ns.Facade.Training:Notify(level)
   ns.Facade.Talents:Notify()
 end)
 ns.Events:On("LEARNED_SPELL_IN_SKILL_LINE", function() ns.Facade.Training:Notify() end)
+-- A higher rank replacing a lower one shows as SPELLS_CHANGED, and a profession reaching its next rank as
+-- SKILL_LINES_CHANGED (as WhatsTraining.lua rebuilds); both come in bursts: one check per burst.
+local trainingQueued = false
+local function queueTraining()
+  if trainingQueued then return end
+  trainingQueued = true
+  api.After(0.5, function()
+    trainingQueued = false
+    ns.Facade.Training:Notify()
+  end)
+end
+ns.Events:On("SPELLS_CHANGED", queueTraining)
+ns.Events:On("SKILL_LINES_CHANGED", queueTraining)
 ns.Features:OnChange("talentPlan", function()
   if not panel or not panel:IsShown() then return end
   if ns.Features:IsOn("talentPlan") then render() else panel:Hide() end

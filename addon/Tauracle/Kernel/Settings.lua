@@ -25,6 +25,8 @@ end
 
 --- Adds an option: { key, group, label, description, default, recommended = { fast, safe, complete } }, and
 --- perCharacter = true for one bound to the character, which then writes to the character unless told otherwise.
+--- An option without a kind is a switch (true or false); kind = "set" holds { [key] = true } and names its
+--- choices() -> { [key] = label }; its value is replaced whole, never changed in place.
 function Settings:Define(o)
   local function need(ok, what) if not ok then error("Tauracle: setting " .. tostring(o.key) .. " needs " .. what, 3) end end
   need(type(o.key) == "string", "a key")

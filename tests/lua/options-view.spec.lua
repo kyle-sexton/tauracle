@@ -247,6 +247,25 @@ describe("The AceConfig view", function()
     button("Rerun setup").func()
     expect(reruns).to_equal(1)
   end)
+
+  it("shows a set option as one tick box per choice, and saves a new set for this character on each tick", function()
+    S:Define({ key = "pickList", kind = "set", group = "Display", label = "Picked spells", description = "Spells to leave out.",
+      default = {}, perCharacter = true, recommended = { fast = {}, safe = {}, complete = {} },
+      choices = function() return { Moonfire = "Moonfire", Wrath = "Wrath" } end })
+    local list = groupNamed("Display").args.pickList
+    expect(list.type).to_equal("multiselect")
+    expect(list.values).to_equal({ Moonfire = "Moonfire", Wrath = "Wrath" })
+    expect(list.get(nil, "Moonfire")).to_equal(false)
+    list.set(nil, "Moonfire", true)
+    local first = S:Get("pickList")
+    expect(first).to_equal({ Moonfire = true })
+    expect(memory:Read("pickList", "character")).to_equal({ Moonfire = true })
+    expect(groupNamed("Display").args.pickList.get(nil, "Moonfire")).to_equal(true)
+    groupNamed("Display").args.pickList.set(nil, "Wrath", true)
+    expect(S:Get("pickList")).to_equal({ Moonfire = true, Wrath = true })
+    expect(first).to_equal({ Moonfire = true })
+    S:Reset("pickList", "character")
+  end)
 end)
 
 describe("Without AceConfig", function()

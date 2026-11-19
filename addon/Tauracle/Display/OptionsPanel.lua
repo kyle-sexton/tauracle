@@ -36,11 +36,13 @@ local function button(parent, x, y, width, text, onClick)
   return b
 end
 
---- Every option of the model's groups, in menu order.
+--- Every switch of the model's groups, in menu order; this fallback canvas has no list widget for a set option.
 local function options(model)
   local list = {}
   for _, group in ipairs(model.groups) do
-    for _, o in ipairs(group.options) do list[#list + 1] = o end
+    for _, o in ipairs(group.options) do
+      if o.kind == nil then list[#list + 1] = o end
+    end
   end
   return list
 end

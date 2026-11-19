@@ -126,7 +126,28 @@ test('WhatsTraining\'s Forever trainer spells are extracted as data, keyed by cl
     { id: 3029, cost: 4500, requiredIds: [16942], requiredTalentId: 16942 },
   ]);
   assert.deepEqual(ns.TrainerSpells.HUNTER['4'][1], { id: 9999, cost: 100, faction: 'Horde' });
-  assert.doesNotMatch(source, /forClass|overriddenGroups/);
+  assert.equal(ns.TrainerSpells.WARLOCK, undefined, 'a file with tomes and no spellsByLevel adds no trainer class');
+  assert.doesNotMatch(source, /forClass/);
+});
+
+test('WhatsTraining\'s rank groups, pet abilities, quest spells, trainer factions, tomes, weapon skills and rank-ups are vendored', async (t) => {
+  const { out } = await runAsync(t);
+  const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'WhatsTraining', 'Spells.lua'), 'utf8');
+  const { ns } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)`, ['ns']);
+  const d = ns.TrainerData;
+  assert.deepEqual(d.overridden, { DRUID: [[1822, 1823]] });
+  assert.deepEqual(d.petAbilities, { 4187: true, 24545: true });
+  assert.deepEqual(d.questSpells.DRUID['5487'][1], { races: [6], level: 10, area: 1638, quests: [6002] });
+  assert.deepEqual(d.factions.roles.DRUID.Horde, [81, 609]);
+  assert.deepEqual(d.tomes, { byLevel: { 8: [{ itemId: 16302, cost: 100, family: 'Imp' }] }, taught: { 16302: 3110 }, summons: { 688: true } });
+  assert.deepEqual(d.weapons['227'], { classes: { DRUID: true, WARRIOR: false },
+    trainers: { Alliance: [], Horde: [{ npc: 11869, name: 'Ansekhwa', area: 1638, uiMapId: 1456, x: 40.8, y: 62.6 }] } });
+  assert.deepEqual(d.weapons['200'], { classes: { WARRIOR: true }, level: 20, cost: 10000, trainers: { Alliance: [], Horde: [] } });
+  assert.equal(d.weapons['196'].classes.ROGUE, true, 'the Camelot override runs after the shared weapon file');
+  assert.deepEqual(d.ranks['186'], [
+    { spell: 2576, skill: 50, rank: 'Journeyman', source: 'trainer', cost: 500 },
+    { spell: 3564, skill: 125, rank: 'Expert', source: 'trainer', cost: 5000 },
+  ]);
 });
 
 test('GatherLite\'s node kinds and Forever node positions are vendored as data, with its icons', async (t) => {
@@ -155,6 +176,13 @@ test('RestedXP\'s level-banded Forever stat weights are extracted as data with i
     { class: 'WARRIOR', kind: 'Speedrun', min: 1, max: 9, title: 'Warrior Speedrun 1-9', weights: { ITEM_MOD_STRENGTH_SHORT: 1.25 } },
   ]);
   assert.deepEqual(readFileSync(join(dir, 'LICENSE')), readFileSync(join(addonsDir, 'RXPGuides', 'LICENSE')));
+});
+
+test('RestedXP\'s curated trainer list is vendored per class as a set of spell ids, race keys left out', async (t) => {
+  const { out } = await runAsync(t);
+  const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'RestedXP', 'Spells.lua'), 'utf8');
+  const { list } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)\nlist = ns.RXPTrainerSpells`, ['list']);
+  assert.deepEqual(list, { DRUID: { 1126: true, 774: true, 8921: true } });
 });
 
 test('the report names each source and its version', async (t) => {

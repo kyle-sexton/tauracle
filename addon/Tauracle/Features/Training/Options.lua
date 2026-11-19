@@ -2,7 +2,21 @@
 local _, ns = ...
 
 ns.Settings:Define({ key = "trainerNotice", group = "Training and Talents", label = "Trainer notice",
-  description = "Says in chat when your class trainer has new spells for you.",
+  description = "Says in chat when your class trainer has new spells for you, with their cost.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
+
+ns.Settings:Define({ key = "trainerOverlay", group = "Training and Talents", label = "Trainer window summary",
+  description = "Shows over the class trainer what is left to train there, its cost and the spells you ignore.",
+  default = true, recommended = { fast = true, safe = true, complete = true } })
+
+-- Spells differ by class, so the list belongs to the character. The menu offers only the spells due now or in
+-- the next two levels, and those already ignored.
+ns.Settings:Define({ key = "training.ignored", kind = "set", group = "Training and Talents", label = "Ignored trainer spells",
+  description = "Ticked spells, every rank, leave the trainer notice, /taur train and the trainer summary.",
+  default = {}, perCharacter = true, recommended = { fast = {}, safe = {}, complete = {} },
+  choices = function()
+    local training = ns.Facade.Training
+    return training and ns.Sources and training:IgnoreChoices() or {}
+  end })
 
 ns.Boot:Step("Features\\Training\\Options.lua")

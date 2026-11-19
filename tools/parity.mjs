@@ -17,6 +17,8 @@ const STATUSES = ['todo', 'ported', 'covered', 'waived'];
 const PHASES = [16, 17, 18, 19, 20, 21, 22, 25];
 
 const gating = (row) => row.value !== 'low' && row.status === 'todo';
+// A high or medium row names the phase that delivers it, and keeps it once ported or covered.
+const phased = (row) => row.value !== 'low' && ['todo', 'ported', 'covered'].includes(row.status);
 
 /** The schema problems of one ledger, as strings; [] when it is well formed. */
 export function validateLedger(ledger) {
@@ -33,7 +35,7 @@ export function validateLedger(ledger) {
     if (row.phase !== null && !PHASES.includes(row.phase)) {
       errors.push(`${at}: phase ${row.phase} is not null or one of ${PHASES.join(", ")}`);
     }
-    if (row.phase !== null && !gating(row)) errors.push(`${at}: only a high or medium todo row names a phase`);
+    if (row.phase !== null && !phased(row)) errors.push(`${at}: only a high or medium todo, ported or covered row names a phase`);
   });
   return errors;
 }

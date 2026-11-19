@@ -57,7 +57,9 @@ end
 
 describe("Feature switches", function()
   it("are on until switched off, each as its slice's option declares", function()
-    for _, o in ipairs(ns.Settings:Options()) do expect(F:IsOn(o.key)).to_equal(o.default) end
+    for _, o in ipairs(ns.Settings:Options()) do
+      if o.kind == nil then expect(F:IsOn(o.key)).to_equal(o.default) end
+    end
     expect(F:IsOn("trainerNotice")).to_equal(true)
   end)
 
@@ -123,11 +125,16 @@ describe("A switch off", function()
   end)
 
   it("silences the trainer and talent notices", function()
-    ns.Sources = { Ask = function() return { value = { { spellId = 5, level = 4 } } } end }
+    ns.Sources = { Ask = function(_, _, method)
+      if method == "SpellsFor" then return { value = { { spellId = 5, level = 4 } } } end
+    end }
     api.PlayerClass = function() return "DRUID" end
     api.PlayerFaction = function() return "Horde" end
     api.PlayerLevel = function() return 4 end
     api.KnownSpell = function() return false end
+    api.SpellInBook = function() return false end
+    api.PlayerRaceId = function() return 6 end
+    api.Money = function() return 0 end
     api.SpellName = function() return "Wrath" end
     api.UnspentTalentPoints = function() return 1 end
     api.TalentRanks = function() return {} end

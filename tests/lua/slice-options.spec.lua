@@ -24,28 +24,38 @@ ns.Journal:Init()
 local S, F = ns.Settings, ns.Features
 S:Use(ns.SettingsAdapters.Memory.New(), S.CombatDeferred, S.Journaled)
 
--- The switches Kernel/Features.lua listed before the port, each on until switched off, and the one Phase 19 adds.
+-- The switches Kernel/Features.lua listed before the port, each on until switched off, the one Phase 19 adds and
+-- the trainer window summary.
 local SWITCHES = { "questPins", "gearVerdicts", "rewardHighlight", "trainerNotice", "talentPlan", "gatheringPins", "routeLine",
-  "routeArrow", "questAutomation", "gameSettings", "combatSetup", "lootSettings", "comboHint" }
+  "routeArrow", "questAutomation", "gameSettings", "combatSetup", "lootSettings", "comboHint", "trainerOverlay" }
+local function switches()
+  local out = {}
+  for _, o in ipairs(S:Options()) do if o.kind == nil then out[#out + 1] = o end end
+  return out
+end
 local MENU = { Questing = true, Route = true, Gear = true, ["Training and Talents"] = true, Gathering = true, Combat = true,
   Automation = true, Display = true }
 
 describe("Each slice's Options.lua", function()
-  it("declares every switch that existed before the port, on by default, plus junk selling and leveling weights, off by default", function()
+  it("declares every switch that existed before the port, on by default, plus junk selling and leveling weights, off by default, and the trainer ignore list", function()
     for _, key in ipairs(SWITCHES) do
       expect(S:Option(key) ~= nil and key).to_equal(key)
       expect(S:Get(key)).to_equal(true)
     end
     expect(S:Get("sellJunk")).to_equal(false)
     expect(S:Get("gearLevelingWeights")).to_equal(false)
-    expect(#S:Options()).to_equal(#SWITCHES + 2)
+    expect(#switches()).to_equal(#SWITCHES + 2)
+    expect(S:Option("training.ignored").kind).to_equal("set")
+    expect(S:Get("training.ignored")).to_equal({})
+    expect(#S:Options()).to_equal(#SWITCHES + 3)
   end)
 
   it("gives each option a menu group, a label, a one-line description and a recommended value per goal", function()
     for _, o in ipairs(S:Options()) do
       expect(MENU[o.group] and o.key).to_equal(o.key)
       expect(#o.label > 0 and string.find(o.description, "\n") == nil and #o.description > 0 and o.key).to_equal(o.key)
-      for _, goal in ipairs({ "fast", "safe", "complete" }) do expect(type(o.recommended[goal])).to_equal("boolean") end
+      local kind = o.kind == "set" and "table" or "boolean"
+      for _, goal in ipairs({ "fast", "safe", "complete" }) do expect(type(o.recommended[goal])).to_equal(kind) end
     end
   end)
 
@@ -57,13 +67,15 @@ end)
 
 describe("Features through the Memory adapter", function()
   it("switches every slice's option off and on, and Reset everything for the account and the character brings each back to its default", function()
-    for _, o in ipairs(S:Options()) do
+    for _, o in ipairs(switches()) do
       F:Set(o.key, not o.default)
       expect(F:IsOn(o.key)).to_equal(not o.default)
     end
+    S:Set("training.ignored", { Moonfire = true })
     S:Reset("all")
     S:Reset("all", "character")
-    for _, o in ipairs(S:Options()) do expect(F:IsOn(o.key)).to_equal(o.default) end
+    for _, o in ipairs(switches()) do expect(F:IsOn(o.key)).to_equal(o.default) end
+    expect(S:Get("training.ignored")).to_equal({})
   end)
 
   it("tells a slice's listener when its switch changes, and every listener when the character's choice changes", function()
@@ -76,15 +88,18 @@ describe("Features through the Memory adapter", function()
     expect(told).to_equal({ "questPins", "questPins", "comboHint" })
   end)
 
-  it("saves combat setup, the combo hint and the talent plan for this character, and every other option for the account", function()
+  it("saves combat setup, the combo hint, the talent plan and the trainer ignore list for this character, and every other option for the account", function()
     local perCharacter = { combatSetup = true, comboHint = true, talentPlan = true }
-    for _, o in ipairs(S:Options()) do
+    for _, o in ipairs(switches()) do
       F:Set(o.key, not o.default)
       local target = perCharacter[o.key] and "character" or "account"
       local other = perCharacter[o.key] and "account" or "character"
       expect(S.adapter:Read(o.key, target) == (not o.default) and o.key).to_equal(o.key)
       expect(S.adapter:Read(o.key, other) == nil and o.key).to_equal(o.key)
     end
+    S:Set("training.ignored", { Moonfire = true })
+    expect(S.adapter:Read("training.ignored", "character")).to_equal({ Moonfire = true })
+    expect(S.adapter:Read("training.ignored", "account")).to_equal(nil)
     S:Reset("all")
     S:Reset("all", "character")
   end)

@@ -74,6 +74,16 @@ describe("Quest pins", function()
     expect(last.data).to_equal({ uiMapId = 1438, count = 1, sample = { id = 2, level = 30 } })
   end)
 
+  it("names on its pin the class spell a quest teaches (Features/Training)", function()
+    api.SpellName = function(id) return id == 5487 and "Bear Form" or nil end
+    ns.Facade.Training = { TeachingQuests = function() return { [2] = 5487 } end }
+    ns.QuestPins:Refresh()
+    expect(drawn[1].title).to_equal("Sharptalon's Claw (teaches Bear Form)")
+    ns.Facade.Training = nil
+    ns.QuestPins:Refresh()
+    expect(drawn[1].title).to_equal("Sharptalon's Claw")
+  end)
+
   it("draws a turn-in pin on this map for each quest in the log that is ready to turn in", function()
     ns.QuestPins:RefreshTurnIns()
     expect(#turnins).to_equal(1)

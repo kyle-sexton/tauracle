@@ -32,12 +32,26 @@ local function build(service, redraw)
   for i, group in ipairs(model.groups) do
     local groupArgs = { reset = execute(group.reset, 1000) }
     for j, o in ipairs(group.options) do
-      groupArgs[o.key] = { type = "toggle", name = o.note and (o.label .. " " .. o.note) or o.label, desc = o.description,
-        descStyle = "inline", width = "full", order = j * 3, get = function() return o.value end,
-        set = function(_, value)
-          service:Set(o.key, value)
-          redraw()
-        end }
+      local name = o.note and (o.label .. " " .. o.note) or o.label
+      if o.kind == "set" then
+        -- The default multiselect style draws a CheckBox per choice; the whole set is saved on each tick.
+        groupArgs[o.key] = { type = "multiselect", name = name, desc = o.description, width = "full", order = j * 3,
+          values = o.choices or {}, get = function(_, key) return o.value[key] == true end,
+          set = function(_, key, on)
+            local copy = {}
+            for k, v in pairs(o.value) do copy[k] = v end
+            copy[key] = on and true or nil
+            service:Set(o.key, copy)
+            redraw()
+          end }
+      else
+        groupArgs[o.key] = { type = "toggle", name = name, desc = o.description,
+          descStyle = "inline", width = "full", order = j * 3, get = function() return o.value end,
+          set = function(_, value)
+            service:Set(o.key, value)
+            redraw()
+          end }
+      end
       if o.status then groupArgs[o.key .. "Status"] = { type = "description", name = o.status, order = j * 3 + 1 } end
       if o.useAccount then groupArgs[o.key .. "UseAccount"] = execute(o.useAccount, j * 3 + 2) end
     end

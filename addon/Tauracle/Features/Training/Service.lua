@@ -1,45 +1,394 @@
--- Training slice: which trainer spells the character can learn now, and a notice when that list changes.
--- Port it reads (TrainerSource, implemented by Sources/*): SpellsFor(classFile, faction, level) -> TrainableSpell[]
+-- Training slice: which trainer spells the character can learn now and in the next levels, what they cost, the
+-- class spells quests teach, profession rank-ups, weapon skills and Warlock tomes; a notice when that list changes.
+-- Port it reads (TrainerSource, implemented by Sources/*): SpellsFor(classFile, faction, level, race) ->
+-- TrainableSpell[]; RankGroups, PetAbilities, QuestSpells, TrainerFactions, WeaponSkills, Tomes, RankUps.
 -- It advises only: it never buys or learns anything.
 local _, ns = ...
 
 local api = ns.ClientApi
 
-local function allKnown(ids)
-  for _, id in ipairs(ids or {}) do if not api.KnownSpell(id) then return false end end
+local IGNORED = "training.ignored"
+
+local function ask(method, ...)
+  local answer = ns.Sources:Ask("TrainerSource", method, ...)
+  return answer and answer.value
+end
+
+--- Copper as "1g 2s 3c" without the zero parts ("0c" for none).
+local function money(copper)
+  copper = math.floor(copper or 0)
+  local parts = {}
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  if g > 0 then parts[#parts + 1] = g .. "g" end
+  if s > 0 then parts[#parts + 1] = s .. "s" end
+  if c > 0 or #parts == 0 then parts[#parts + 1] = c .. "c" end
+  return table.concat(parts, " ")
+end
+
+local function inBook(id) return api.KnownSpell(id) or api.SpellInBook(id) end
+
+-- { [spellId] = { group, at } } over the class's rank groups, where a higher rank replaces the lower ones.
+local function rankIndex(classFile)
+  local index = {}
+  for _, group in ipairs(ask("RankGroups", classFile) or {}) do
+    for i, id in ipairs(group) do index[id] = { group = group, at = i } end
+  end
+  return index
+end
+
+-- Known, or replaced by a higher rank of its group that is (WhatsTraining Utils.lua isPreviouslyLearnedAbility).
+local function known(id, index)
+  if inBook(id) then return true end
+  local entry = index[id]
+  if not entry then return false end
+  for i = #entry.group, entry.at + 1, -1 do if inBook(entry.group[i]) then return true end end
+  return false
+end
+
+local function allKnown(ids, index)
+  for _, id in ipairs(ids or {}) do if not known(id, index) then return false end end
   return true
 end
 
-local Training = {}
-
---- Spells learnable now: at or below the player's level, not known, their required spells and talent known.
-function Training:Due()
-  local answer = ns.Sources:Ask("TrainerSource", "SpellsFor", api.PlayerClass(), api.PlayerFaction(), api.PlayerLevel() or 0)
-  local due = {}
-  for _, s in ipairs(answer and answer.value or {}) do
-    if not api.KnownSpell(s.spellId) and allKnown(s.requiredIds)
-      and (s.requiredTalentId == nil or api.KnownSpell(s.requiredTalentId)) then
-      due[#due + 1] = s
-    end
-  end
-  table.sort(due, function(a, b) return a.level < b.level or (a.level == b.level and a.spellId < b.spellId) end)
-  return due
+local function anyDone(ids)
+  for _, id in ipairs(ids or {}) do if api.IsQuestCompleted(id) then return true end end
+  return false
 end
 
---- Prints what to train when the list differs from the last one told, and records it.
-function Training:Notify()
+local function byLevel(a, b) return a.level < b.level or (a.level == b.level and a.spellId < b.spellId) end
+
+local Training = { Money = money }
+
+--- This character's ignore list: { [spellId] = true } for one rank, { [spellName] = true } for every rank.
+function Training:Ignored()
+  local value = ns.Settings:Get(IGNORED)
+  return type(value) == "table" and value or {}
+end
+
+--- False when a curated list (RestedXP's) leaves the spell out, so leveling can skip it; true otherwise.
+function Training:Curated(spellId)
+  local list = ask("Curated", api.PlayerClass())
+  return list == nil or list[spellId] == true
+end
+
+function Training:IsIgnored(spellId, name)
+  local set = self:Ignored()
+  return set[spellId] == true or set[name or api.SpellName(spellId) or ""] == true
+end
+
+--- Adds (on) or removes a spell id, or a spell name for all its ranks, from this character's ignore list.
+function Training:SetIgnored(key, on)
+  local copy = {}
+  for k, v in pairs(self:Ignored()) do copy[k] = v end
+  copy[key] = on and true or nil
+  ns.Settings:Set(IGNORED, copy)
+end
+
+--- Every trainer spell up to `level + ahead`, each with `status`, in WhatsTraining's order of precedence
+--- (DataBuilder.lua categorizeGroup): known, ignored, pet, talent (missing), upcoming, due, or missing (a required
+--- spell is not known). Unlike WhatsTraining, a spell of a coming level is upcoming only when each required spell
+--- is known or on this trainer's list, so a rank that needs a quest spell is not promised. Returns the rows and
+--- the level used.
+function Training:Rows(level, ahead)
+  level = level or api.PlayerLevel() or 0
+  local class = api.PlayerClass()
+  local rows = ask("SpellsFor", class, api.PlayerFaction(), level + (ahead or 0), api.PlayerRaceId()) or {}
+  local index, pets, listed = rankIndex(class), ask("PetAbilities", class) or {}, {}
+  local curated = ask("Curated", class)
+  for _, s in ipairs(rows) do listed[s.spellId] = true end
+  local function reachable(ids)
+    for _, id in ipairs(ids or {}) do if not (listed[id] or known(id, index)) then return false end end
+    return true
+  end
+  for _, s in ipairs(rows) do
+    s.status = known(s.spellId, index) and "known" or self:IsIgnored(s.spellId) and "ignored" or pets[s.spellId] and "pet"
+      or (s.requiredTalentId and not known(s.requiredTalentId, index)) and "talent"
+      or s.level > level and (reachable(s.requiredIds) and "upcoming" or "missing")
+      or allKnown(s.requiredIds, index) and "due" or "missing"
+    s.curated = curated == nil or curated[s.spellId] == true
+  end
+  return rows, level
+end
+
+local function pick(rows, status)
+  local out, total = {}, 0
+  for _, s in ipairs(rows) do
+    if s.status == status then
+      out[#out + 1] = s
+      total = total + (s.cost or 0)
+    end
+  end
+  table.sort(out, byLevel)
+  return out, total
+end
+
+--- The spells to train now at `level` (the player's when not given), each with its `cost`; their total; and
+--- whether the player's money covers the cheapest trainer's price for them.
+function Training:Due(level)
+  local due, total = pick((self:Rows(level, 0)), "due")
+  return due, total, api.Money() >= (self:Price(due))
+end
+
+--- The spells the trainer adds over the next `levels` levels (2 when not given), and their total cost.
+function Training:Upcoming(levels, level)
+  return pick((self:Rows(level, levels or 2)), "upcoming")
+end
+
+--- The cheapest price of `spells` at the class's trainers: Forever trainers give 10% off from Honored with their
+--- faction, a faction charging floor((cost * (100 - pct) + 50) / 100) per spell (WhatsTraining Pricing.lua).
+--- Returns the price, the faction row { name, pct, city } that charges it (nil without one), and the base cost.
+function Training:Price(spells)
+  local base = 0
+  for _, s in ipairs(spells) do base = base + (s.cost or 0) end
+  local best
+  for _, f in ipairs(ask("TrainerFactions", api.PlayerClass(), api.PlayerFaction()) or {}) do
+    local standing, name = api.FactionStanding(f.id)
+    local pct = (standing or 4) >= 6 and 10 or 0
+    local price = 0
+    for _, s in ipairs(spells) do price = price + math.floor(((s.cost or 0) * (100 - pct) + 50) / 100) end
+    if not best or price < best.price or (price == best.price and f.city and not best.city) then
+      best = { price = price, name = name or ("faction " .. f.id), pct = pct, city = f.city }
+    end
+  end
+  return best and best.price or base, best, base
+end
+
+--- The class spells a quest teaches the player's race, reachable at `level`, not known and not ignored, whose
+--- quest is not done: { spellId, level, quests, uiMapIds, gates } sorted by level; `gates` lists the trainer spells
+--- of this and the next two levels that wait on it.
+function Training:QuestTaught(level)
+  level = level or api.PlayerLevel() or 0
+  local class = api.PlayerClass()
+  local index, out = rankIndex(class), {}
+  local rows
+  for _, q in ipairs(ask("QuestSpells", class, api.PlayerRaceId()) or {}) do
+    if q.level <= level and not known(q.spellId, index) and not self:IsIgnored(q.spellId) and not anyDone(q.quests) then
+      rows = rows or self:Rows(level, 2)
+      q.gates = {}
+      for _, s in ipairs(rows) do
+        if s.status == "missing" then
+          for _, id in ipairs(s.requiredIds or {}) do if id == q.spellId then q.gates[#q.gates + 1] = s break end end
+        end
+      end
+      table.sort(q.gates, byLevel)
+      out[#out + 1] = q
+    end
+  end
+  table.sort(out, byLevel)
+  return out
+end
+
+--- { [questId] = spellId }: the quests that teach a spell the character can earn now, for the quest pins.
+function Training:TeachingQuests()
+  local out = {}
+  for _, q in ipairs(self:QuestTaught()) do
+    for _, id in ipairs(q.quests or {}) do out[id] = out[id] or q.spellId end
+  end
+  return out
+end
+
+--- The next profession rank the character can train, per gathering skill and First Aid it has:
+--- { skillLine, spell, skill, rank, source, cost?, item?, quests? } (a higher rank replaces the lower in the spellbook).
+function Training:RankUps(level)
+  level = level or api.PlayerLevel() or 0
+  local faction, out = api.PlayerFaction(), {}
+  for line, ranks in pairs(ask("RankUps") or {}) do
+    local skill = api.SkillRank(line)
+    if skill then
+      local highest = 0
+      for i, r in ipairs(ranks) do if inBook(r.spell) then highest = i end end
+      local r = ranks[highest + 1]
+      if r and skill >= r.skill and level >= (r.level or 0) and not self:IsIgnored(r.spell) then
+        local quests = {}
+        for _, q in ipairs(r.quests or {}) do
+          if q.faction == nil or q.faction == faction then quests[#quests + 1] = q.id end
+        end
+        out[#out + 1] = { skillLine = line, spell = r.spell, skill = r.skill, rank = r.rank, source = r.source, cost = r.cost,
+          item = r.item, quests = quests }
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.skillLine < b.skillLine end)
+  return out
+end
+
+-- The master the player is nearest to (in yards, on the same world), else the first listed.
+local function nearest(masters)
+  local best, bestYards
+  for _, m in ipairs(masters or {}) do
+    local _, yards = nil, nil
+    if m.uiMapId then _, yards = api.WorldVector(m.uiMapId, m.x / 100, m.y / 100) end
+    if yards and (not bestYards or yards < bestYards) then best, bestYards = m, yards end
+  end
+  return best or (masters or {})[1], bestYards
+end
+
+--- The weapon skills the class can learn at `level` and does not know: { spellId, level?, cost?, master, yards? }.
+function Training:WeaponSkills(level)
+  level = level or api.PlayerLevel() or 0
+  local out = {}
+  for _, w in ipairs(ask("WeaponSkills", api.PlayerClass(), api.PlayerFaction()) or {}) do
+    if (w.level or 1) <= level and not inBook(w.spellId) and not self:IsIgnored(w.spellId) then
+      w.master, w.yards = nearest(w.masters)
+      out[#out + 1] = w
+    end
+  end
+  table.sort(out, function(a, b) return a.spellId < b.spellId end)
+  return out
+end
+
+--- The Warlock demon tomes at or below `level` for each demon the character can summon, unless the active
+--- demon already knows the tome's spell: { itemId, level, cost, family }. The other demons' books cannot be read,
+--- so their tomes show until that demon is summoned.
+function Training:Tomes(level)
+  level = level or api.PlayerLevel() or 0
+  local out = {}
+  for _, t in ipairs(ask("Tomes", api.PlayerClass()) or {}) do
+    if t.level <= level and t.summonId and inBook(t.summonId) and not (t.taughtSpell and api.PetSpellInBook(t.taughtSpell)) then
+      out[#out + 1] = t
+    end
+  end
+  table.sort(out, function(a, b) return a.level < b.level or (a.level == b.level and a.itemId < b.itemId) end)
+  return out
+end
+
+local function spellName(id) return api.SpellName(id) or tostring(id) end
+
+local function questName(id)
+  local answer = ns.Sources:Ask("QuestSource", "Quest", id)
+  return answer and answer.value and answer.value.name or ("#" .. id)
+end
+
+-- "6s", "6s (you have 4s)" or "6s, 5s 40c at Orgrimmar (Honored)".
+local function costText(self, spells, total)
+  local price, at = self:Price(spells)
+  local text = money(total)
+  if at and price < total then text = string.format("%s, %s at %s", text, money(price), at.name) end
+  if api.Money() < price then text = string.format("%s (you have %s)", text, money(api.Money())) end
+  return text
+end
+
+local function names(list)
+  local out = {}
+  for i, s in ipairs(list) do out[i] = spellName(s.spellId) end
+  return table.concat(out, ", ")
+end
+
+-- One line per quest that teaches spells: "quest <name> in <zone> teaches A, B, which opens C, D".
+local function questLines(quests)
+  local lines, byQuest, order = {}, {}, {}
+  for _, q in ipairs(quests) do
+    local id = q.quests and q.quests[1]
+    if id then
+      local entry = byQuest[id]
+      if not entry then
+        entry = { spells = {}, gates = {}, uiMapId = q.uiMapIds and q.uiMapIds[1] }
+        byQuest[id] = entry
+        order[#order + 1] = id
+      end
+      entry.spells[#entry.spells + 1] = spellName(q.spellId)
+      for _, s in ipairs(q.gates or {}) do entry.gates[#entry.gates + 1] = spellName(s.spellId) end
+    end
+  end
+  for _, id in ipairs(order) do
+    local entry = byQuest[id]
+    local zone = entry.uiMapId and api.MapName(entry.uiMapId)
+    local line = string.format("Tauracle: quest %s%s teaches %s", questName(id), zone and (" in " .. zone) or "", table.concat(entry.spells, ", "))
+    if #entry.gates > 0 then line = string.format("%s, which opens %s", line, table.concat(entry.gates, ", ")) end
+    lines[#lines + 1] = line .. "."
+  end
+  return lines
+end
+
+local function rankLine(r)
+  local where = r.source == "quest" and #r.quests > 0 and ("from quest " .. questName(r.quests[1]))
+    or r.source == "vendor" and "from a vendor's book" or (r.cost and money(r.cost)) or "at the trainer"
+  return string.format("Tauracle: train %s %s (skill %d), %s.", r.rank, spellName(r.spell), r.skill, where)
+end
+
+-- The Journal entry `trainer` (read by tools/journal.mjs --kind trainer): what was told and the costs.
+local function record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks)
+  local ids = {}
+  for i, s in ipairs(due) do ids[i] = s.spellId end
+  ns.Journal:Append("trainer", "level:" .. tostring(level), { count = #due, spells = table.concat(ids, ","), total = total,
+    money = api.Money(), affordable = affordable, upcoming = #upcoming, upcomingTotal = upcomingTotal,
+    quests = #quests, rankUps = #ranks })
+end
+
+local function dueLine(self, due, total, upcoming, upcomingTotal)
+  local line = string.format("Tauracle: %d new skills at your trainer, %s: %s.", #due, costText(self, due, total), names(due))
+  if #upcoming > 0 then line = string.format("%s Next two levels: %d more, %s.", line, #upcoming, money(upcomingTotal)) end
+  return line
+end
+
+--- Prints what to train when the list differs from the last one told, and records it. `level` is the level to
+--- tell for (PLAYER_LEVEL_UP's argument, since UnitLevel still reads the old level during that event).
+function Training:Notify(level)
   if not ns.Features:IsOn("trainerNotice") then return end
-  local due = self:Due()
+  level = level or api.PlayerLevel() or 0
+  local due, total, affordable = self:Due(level)
+  local quests, ranks = self:QuestTaught(level), self:RankUps(level)
   local key = {}
-  for i, s in ipairs(due) do key[i] = s.spellId end
+  for _, s in ipairs(due) do key[#key + 1] = s.spellId end
+  for _, q in ipairs(quests) do key[#key + 1] = "q" .. q.spellId end
+  for _, r in ipairs(ranks) do key[#key + 1] = "r" .. r.spell end
   key = table.concat(key, ",")
   if key == self.lastTold then return end
   self.lastTold = key
-  if #due == 0 then return end
-  local names = {}
-  for i, s in ipairs(due) do names[i] = api.SpellName(s.spellId) or tostring(s.spellId) end
-  api.Print(string.format("Tauracle: %d new skills at your trainer: %s", #due, table.concat(names, ", ")))
-  ns.Journal:Append("training-due", "level:" .. tostring(api.PlayerLevel()), { count = #due, spells = key })
+  if key == "" then return end
+  local upcoming, upcomingTotal = self:Upcoming(2, level)
+  if #due > 0 then api.Print(dueLine(self, due, total, upcoming, upcomingTotal)) end
+  for _, line in ipairs(questLines(quests)) do api.Print(line) end
+  for _, r in ipairs(ranks) do api.Print(rankLine(r)) end
+  record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks)
+end
+
+--- /taur train: everything the trainers, quests and vendors can teach now, the next two levels, and the costs;
+--- always recorded.
+function Training:Report()
+  local level = api.PlayerLevel() or 0
+  local due, total, affordable = self:Due(level)
+  local upcoming, upcomingTotal = self:Upcoming(2, level)
+  local quests, ranks = self:QuestTaught(level), self:RankUps(level)
+  local weapons, tomes = self:WeaponSkills(level), self:Tomes(level)
+  if #due + #upcoming + #quests + #ranks + #weapons + #tomes == 0 then
+    api.Print("Tauracle: nothing new to train.")
+  end
+  for _, s in ipairs(due) do
+    api.Print(string.format("Tauracle: train %s (level %d, %s)%s", spellName(s.spellId), s.level, money(s.cost),
+      s.curated and "" or ", not on RestedXP's list"))
+  end
+  if #due > 0 then api.Print(string.format("Tauracle: total %s.", costText(self, due, total))) end
+  for _, s in ipairs(upcoming) do
+    api.Print(string.format("Tauracle: at level %d: %s (%s)", s.level, spellName(s.spellId), money(s.cost)))
+  end
+  for _, line in ipairs(questLines(quests)) do api.Print(line) end
+  for _, r in ipairs(ranks) do api.Print(rankLine(r)) end
+  for _, w in ipairs(weapons) do
+    local m = w.master
+    local at = m and string.format(" from %s (%s %.1f, %.1f)", m.name, api.MapName(m.uiMapId) or "?", m.x, m.y) or ""
+    api.Print(string.format("Tauracle: weapon skill %s%s, %s", spellName(w.spellId), at, money(w.cost)))
+  end
+  for _, t in ipairs(tomes) do
+    api.Print(string.format("Tauracle: %s tome %s (level %d, %s)", t.family, api.ItemName("item:" .. t.itemId) or ("item " .. t.itemId), t.level, money(t.cost)))
+  end
+  record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks)
+end
+
+--- { [name] = name } for the ignore list in the menu: the spells due or coming in two levels, by name so every
+--- rank, and every name already on the list. Names only, as AceConfig sorts the keys.
+function Training:IgnoreChoices()
+  local out = {}
+  for _, s in ipairs((self:Rows(nil, 2))) do
+    if s.status == "due" or s.status == "upcoming" or s.status == "ignored" then
+      local name = api.SpellName(s.spellId)
+      if name then out[name] = name end
+    end
+  end
+  for key in pairs(self:Ignored()) do
+    if type(key) == "string" then out[key] = key end
+  end
+  return out
 end
 
 ns.Facade:Register("Training", Training)

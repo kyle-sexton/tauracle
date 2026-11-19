@@ -5,9 +5,12 @@
 -- loads: addon/Tauracle/Core/ClientApi/Items.lua
 -- loads: addon/Tauracle/Core/ClientApi/Quests.lua
 -- loads: addon/Tauracle/Core/ClientApi/Spells.lua
+-- loads: addon/Tauracle/Core/ClientApi/Trainer.lua
 -- loads: addon/Tauracle/Core/ClientApi/Settings.lua
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
 -- loads: addon/Tauracle/Kernel/Provenance.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
@@ -25,37 +28,88 @@
 -- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Sources/WhatsTraining/Adapter.lua
+-- loads: addon/Tauracle/Sources/RestedXP/Trainer.lua
 -- loads: addon/Tauracle/Features/Training/Service.lua
+-- loads: addon/Tauracle/Features/Training/Overlay.lua
 
+-- The trainer rows below copy the shape and the numbers of WhatsTraining's Forever class files (Classes/Camelot);
+-- each expected cost is added up by hand from them.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 api.Now = function() return 1 end
-api.PlayerClass = function() return "DRUID" end
+api.InCombat = function() return false end
+local class, race, level, money = "DRUID", 6, 10, 100000
+api.PlayerClass = function() return class end
 api.PlayerFaction = function() return "Horde" end
-local level = 10
+api.PlayerRaceId = function() return race end
 api.PlayerLevel = function() return level end
+api.Money = function() return money end
 local known = { [1126] = true, [8921] = true, [774] = true, [5487] = true }
+local book = {}
 api.KnownSpell = function(id) return known[id] == true end
+api.SpellInBook = function(id) return book[id] == true end
+api.PetSpellInBook = function() return false end
 api.SpellName = function(id) return "spell" .. id end
+api.ItemName = function() return nil end
+api.MapName = function(uiMapId) return "map" .. uiMapId end
+local done = {}
+api.IsQuestCompleted = function(id) return done[id] == true end
+local standing = {}
+api.FactionStanding = function(id) return standing[id], "faction" .. id end
+local skills = {}
+api.SkillRank = function(line) return skills[line] end
+local yardsTo = {}
+api.WorldVector = function(uiMapId) return 0, yardsTo[uiMapId] end
 local printed = {}
 api.Print = function(text) printed[#printed + 1] = text end
 
-ns.TrainerSpells = { DRUID = {
-  [1] = { { id = 1126, cost = 10 } },
-  [4] = { { id = 8921, cost = 100 }, { id = 774, cost = 100 } },
-  [10] = { { id = 99, cost = 300, requiredIds = { 5487 } }, { id = 5232, cost = 300, requiredIds = { 1126 } },
-           { id = 6807, cost = 300, requiredIds = { 768 } }, { id = 9001, cost = 300, faction = "Alliance" } },
-  [12] = { { id = 5229, cost = 800 } },
-  [24] = { { id = 3029, cost = 4500, requiredIds = { 16942 }, requiredTalentId = 16942 } },
-} }
+ns.TrainerSpells = {
+  DRUID = {
+    [1] = { { id = 1126, cost = 10 } },
+    [4] = { { id = 8921, cost = 100 }, { id = 774, cost = 100 } },
+    [10] = { { id = 99, cost = 300, requiredIds = { 5487 } }, { id = 5232, cost = 300, requiredIds = { 1126 } },
+             { id = 6807, cost = 300, requiredIds = { 768 } }, { id = 9001, cost = 300, faction = "Alliance" } },
+    [12] = { { id = 5229, cost = 800 } },
+    [24] = { { id = 3029, cost = 4500, requiredIds = { 16942 }, requiredTalentId = 16942 } },
+  },
+  PALADIN = {
+    [4] = { { id = 19740, cost = 100 }, { id = 20271, cost = 100 } },
+    [10] = { { id = 20287, cost = 300, requiredIds = { 20154 } } },
+  },
+  HUNTER = {
+    [10] = { { id = 4187, cost = 10 }, { id = 1130, cost = 300 } },
+  },
+  -- Priest.lua:31 tags Shadowguard (19236) for race 3; requiredIds is left out so the race filter alone decides.
+  PRIEST = {
+    [18] = { { id = 527, cost = 1500 }, { id = 19236, cost = 1500, race = 3 }, { id = 9035, cost = 1500, races = { 2, 5 } } },
+  },
+}
+local baseData = {
+  overridden = { PALADIN = { { 20154, 21084 } } },
+  petAbilities = { [4187] = true },
+  questSpells = {},
+  factions = { factions = { [81] = { side = 2, city = true }, [609] = { side = 0 } },
+    roles = { DRUID = { Horde = { 81, 609 } } } },
+  weapons = {},
+  ranks = {},
+}
+ns.TrainerData = baseData
+ns.AreaToUiMap = { [1638] = 1456 }
+-- RestedXP's curated list for the Druid: the trainer rows above and Moonfire rank 2 (8924), not Starfire (5229)
+-- or Rejuvenation rank 3 (1430).
+local curatedDruid = { [1126] = true, [8921] = true, [774] = true, [99] = true, [5232] = true, [6807] = true, [3029] = true, [8924] = true }
+ns.RXPTrainerSpells = { DRUID = curatedDruid }
 
 TauracleJournal = nil
 ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.WhatsTraining)
+registry:Register(ns.SourceAdapters.RestedXPTrainer)
 registry:Load()
 ns.Sources = registry
+
+local T = Tauracle.Training
 
 local function ids(list)
   local out = {}
@@ -64,46 +118,280 @@ local function ids(list)
   return out
 end
 
+local function lastEntry(kind)
+  for i = #TauracleJournal.entries, 1, -1 do
+    local e = TauracleJournal.entries[i]
+    if e.kind == kind then return e end
+  end
+end
+
+local function reset()
+  class, race, level, money, printed, T.lastTold = "DRUID", 6, 10, 100000, {}, nil
+  book, done, standing, skills, yardsTo = {}, {}, {}, {}, {}
+  ns.TrainerData = baseData
+  curatedDruid[5232] = true
+  ns.Settings:Reset("training.ignored", "character")
+end
+
 describe("Training service", function()
   it("lists a level 10 Druid's trainable spells from the snapshot, skipping known ones", function()
-    expect(ids(Tauracle.Training:Due())).to_equal({ 99, 5232 })
+    reset()
+    expect(ids(T:Due())).to_equal({ 99, 5232 })
   end)
 
   it("skips a spell whose required spell is not known", function()
-    for _, s in ipairs(Tauracle.Training:Due()) do expect(s.spellId == 6807).to_equal(false) end
+    reset()
+    for _, s in ipairs(T:Due()) do expect(s.spellId == 6807).to_equal(false) end
   end)
 
   it("skips the other faction's spells and spells above the player's level", function()
-    local due = ids(Tauracle.Training:Due())
+    reset()
+    local due = ids(T:Due())
     for _, id in ipairs(due) do expect(id == 9001 or id == 5229).to_equal(false) end
   end)
 
   it("skips a talent-granted rank until the talent is learned", function()
+    reset()
     level, known[16942] = 24, nil
-    for _, s in ipairs(Tauracle.Training:Due()) do expect(s.spellId == 3029).to_equal(false) end
+    for _, s in ipairs(T:Due()) do expect(s.spellId == 3029).to_equal(false) end
     known[16942] = true
     local found = false
-    for _, s in ipairs(Tauracle.Training:Due()) do if s.spellId == 3029 then found = true end end
+    for _, s in ipairs(T:Due()) do if s.spellId == 3029 then found = true end end
     expect(found).to_equal(true)
-    level, known[16942] = 10, nil
+    known[16942] = nil
   end)
 
-  it("tells the player once what to train and records it", function()
-    printed = {}
-    Tauracle.Training:Notify()
-    Tauracle.Training:Notify()
+  it("counts a spell in the spellbook as known, as well as a known one", function()
+    reset()
+    book[5232] = true
+    expect(ids(T:Due())).to_equal({ 99 })
+  end)
+
+  it("still shows Seal of Righteousness rank 2 at 10 once Judgement replaced rank 1 (overriddenGroups)", function()
+    reset()
+    class = "PALADIN"
+    known[19740], known[20271], known[21084] = true, true, true
+    expect(ids(T:Due())).to_equal({ 20287 })
+    known[21084] = nil
+    expect(ids(T:Due())).to_equal({})
+    known[19740], known[20271] = nil, nil
+  end)
+
+  it("leaves Hunter pet abilities to the pet trainer", function()
+    reset()
+    class = "HUNTER"
+    expect(ids(T:Due())).to_equal({ 1130 })
+  end)
+
+  it("keeps a race-tagged row for its own races only", function()
+    reset()
+    class, level, race = "PRIEST", 18, 6
+    expect(ids(T:Due())).to_equal({ 527 })
+    race = 3
+    expect(ids(T:Due())).to_equal({ 527, 19236 })
+    race = 5
+    expect(ids(T:Due())).to_equal({ 527, 9035 })
+  end)
+
+  it("gives each spell's cost, the total, and whether the player can pay it", function()
+    reset()
+    local due, total, affordable = T:Due()
+    expect(due[1].cost).to_equal(300)
+    expect(total).to_equal(600)
+    expect(affordable).to_equal(true)
+    money = 599
+    expect(select(3, T:Due())).to_equal(false)
+  end)
+
+  it("prices the spells at the cheapest trainer: 10% off from Honored, rounded as WhatsTraining's Pricing.lua", function()
+    reset()
+    expect(T:Price(T:Due())).to_equal(600)
+    standing[81] = 6
+    local price, at, base = T:Price(T:Due())
+    expect(price).to_equal(540)
+    expect(at.name).to_equal("faction81")
+    expect(base).to_equal(600)
+    money = 550
+    expect(select(3, T:Due())).to_equal(true)
+  end)
+
+  it("lists the spells of the next two levels with their total", function()
+    reset()
+    local upcoming, total = T:Upcoming(2)
+    expect(ids(upcoming)).to_equal({ 5229 })
+    expect(total).to_equal(800)
+    level = 9
+    expect(ids((T:Upcoming(2)))).to_equal({ 99, 5232 })
+  end)
+
+  it("lists the class spells a quest teaches the player's race, with the quest, until the quest is done", function()
+    reset()
+    known[5487] = nil
+    ns.TrainerData = { questSpells = { DRUID = {
+      [5487] = { { races = { 4 }, level = 10, area = 1657, quests = { 6001 } }, { races = { 6 }, level = 10, area = 1638, quests = { 6002 } } },
+    } } }
+    local taught = T:QuestTaught()
+    expect(#taught).to_equal(1)
+    expect(taught[1].spellId).to_equal(5487)
+    expect(taught[1].quests).to_equal({ 6002 })
+    expect(taught[1].uiMapIds).to_equal({ 1456 })
+    expect(ids(taught[1].gates)).to_equal({ 99 })
+    expect(T:TeachingQuests()).to_equal({ [6002] = 5487 })
+    level = 9
+    expect(#T:QuestTaught()).to_equal(0)
+    level, done[6002] = 10, true
+    expect(#T:QuestTaught()).to_equal(0)
+    known[5487] = true
+  end)
+
+  it("drops the ignored spells, by name for every rank, and offers the due and coming spells to ignore", function()
+    reset()
+    T:SetIgnored("spell5232", true)
+    expect(ids(T:Due())).to_equal({ 99 })
+    expect(ns.Settings.adapter:Read("training.ignored", "character")).to_equal({ spell5232 = true })
+    expect(T:IgnoreChoices()).to_equal({ spell99 = "spell99", spell5232 = "spell5232", spell5229 = "spell5229" })
+    T:SetIgnored("spell5232", false)
+    expect(ids(T:Due())).to_equal({ 99, 5232 })
+  end)
+
+  it("offers the next profession rank once the skill reaches it, not a rank already trained", function()
+    reset()
+    ns.TrainerData = { ranks = { [186] = {
+      { spell = 2576, skill = 50, rank = "Journeyman", source = "trainer", cost = 500 },
+      { spell = 3564, skill = 125, rank = "Expert", source = "trainer", cost = 5000 },
+    } } }
+    skills[186] = 49
+    expect(#T:RankUps()).to_equal(0)
+    skills[186] = 50
+    local ranks = T:RankUps()
+    expect(#ranks).to_equal(1)
+    expect(ranks[1].rank).to_equal("Journeyman")
+    book[2576], skills[186] = true, 130
+    expect(T:RankUps()[1].rank).to_equal("Expert")
+    book[3564] = true
+    expect(#T:RankUps()).to_equal(0)
+  end)
+
+  it("lists an unknown weapon skill for the class with its nearest weapon master", function()
+    reset()
+    ns.TrainerData = { weapons = { [227] = { classes = { DRUID = true }, trainers = { Horde = {
+      { name = "Sayoc", uiMapId = 1454, x = 81.7, y = 19.6 }, { name = "Ansekhwa", uiMapId = 1456, x = 40.8, y = 62.6 },
+    } } }, [200] = { classes = { DRUID = false }, trainers = {} } } }
+    yardsTo[1454], yardsTo[1456] = 900, 300
+    local weapons = T:WeaponSkills()
+    expect(#weapons).to_equal(1)
+    expect(weapons[1].master.name).to_equal("Ansekhwa")
+    expect(weapons[1].cost).to_equal(1000)
+    known[227] = true
+    expect(#T:WeaponSkills()).to_equal(0)
+    known[227] = nil
+  end)
+
+  it("lists a Warlock's demon tomes for the demons it can summon", function()
+    reset()
+    class = "WARLOCK"
+    ns.TrainerData = { tomes = { byLevel = { [8] = { { itemId = 16302, cost = 100, family = "Imp" } },
+      [10] = { { itemId = 16351, cost = 1200, family = "Voidwalker" } } }, taught = { [16302] = 3110 } } }
+    known[688] = true
+    expect(#T:Tomes()).to_equal(1)
+    expect(T:Tomes()[1].itemId).to_equal(16302)
+    api.PetSpellInBook = function(id) return id == 3110 end
+    expect(#T:Tomes()).to_equal(0)
+    api.PetSpellInBook = function() return false end
+    known[688] = nil
+  end)
+end)
+
+describe("Trainer notice", function()
+  it("tells the player once what to train, the cost and the next two levels, and records it", function()
+    reset()
+    T:Notify()
+    T:Notify()
     expect(#printed).to_equal(1)
-    expect(printed[1]).to_equal("Tauracle: 2 new skills at your trainer: spell99, spell5232")
-    local last = TauracleJournal.entries[#TauracleJournal.entries]
-    expect(last.kind).to_equal("training-due")
+    expect(printed[1]).to_equal("Tauracle: 2 new skills at your trainer, 6s: spell99, spell5232. Next two levels: 1 more, 8s.")
+    local last = lastEntry("trainer")
+    expect(last.subject).to_equal("level:10")
     expect(last.data.count).to_equal(2)
+    expect(last.data.total).to_equal(600)
+    expect(last.data.upcoming).to_equal(1)
+    expect(last.data.affordable).to_equal(true)
+  end)
+
+  it("says what the player is short of, and the discount where a trainer gives one", function()
+    reset()
+    money, standing[81] = 500, 6
+    T:Notify()
+    expect(printed[1]).to_equal("Tauracle: 2 new skills at your trainer, 6s, 5s 40c at faction81 (you have 5s): spell99, spell5232. Next two levels: 1 more, 8s.")
+  end)
+
+  it("uses the level PLAYER_LEVEL_UP passes, while UnitLevel still reads the old one", function()
+    reset()
+    level = 9
+    T:Notify(10)
+    expect(printed[1]).to_equal("Tauracle: 2 new skills at your trainer, 6s: spell99, spell5232. Next two levels: 1 more, 8s.")
+    expect(lastEntry("trainer").subject).to_equal("level:10")
+  end)
+
+  it("names the quest that teaches a spell, and a profession rank-up", function()
+    reset()
+    known[5487] = nil
+    ns.TrainerData = { questSpells = { DRUID = { [5487] = { { races = { 6 }, level = 10, area = 1638, quests = { 6002 } } } } },
+      ranks = { [182] = { { spell = 2368, skill = 50, rank = "Journeyman", source = "trainer", cost = 500 } } } }
+    skills[182] = 60
+    T:Notify()
+    expect(printed[2]).to_equal("Tauracle: quest #6002 in map1456 teaches spell5487, which opens spell99.")
+    expect(printed[3]).to_equal("Tauracle: train Journeyman spell2368 (skill 50), 5s.")
+    known[5487] = true
+  end)
+
+  it("names in /taur train, not in the chat notice, the due spells RestedXP's curated list leaves out", function()
+    reset()
+    curatedDruid[5232] = nil
+    T:Notify()
+    expect(printed[1]).to_equal("Tauracle: 2 new skills at your trainer, 6s: spell99, spell5232. Next two levels: 1 more, 8s.")
+    printed = {}
+    T:Report()
+    expect(printed[2]).to_equal("Tauracle: train spell5232 (level 10, 3s), not on RestedXP's list")
   end)
 
   it("says nothing when nothing is trainable", function()
-    printed = {}
+    reset()
     known[99], known[5232] = true, true
-    Tauracle.Training:Notify()
+    T:Notify()
     expect(#printed).to_equal(0)
     known[99], known[5232] = nil, nil
+  end)
+
+  it("answers /taur train with every spell, its cost and the total, and records it each time", function()
+    reset()
+    T:Report()
+    expect(printed[1]).to_equal("Tauracle: train spell99 (level 10, 3s)")
+    expect(printed[3]).to_equal("Tauracle: total 6s.")
+    expect(printed[4]).to_equal("Tauracle: at level 12: spell5229 (8s)")
+    local count = #TauracleJournal.entries
+    T:Report()
+    expect(#TauracleJournal.entries).to_equal(count + 1)
+    expect(lastEntry("trainer").data.upcomingTotal).to_equal(800)
+  end)
+end)
+
+describe("Trainer window summary", function()
+  local services = {
+    { name = "Rejuvenation", rank = "Rank 3", kind = "available", cost = 300, spellId = 1430 },
+    { name = "Moonfire", rank = "Rank 2", kind = "available", cost = 300, spellId = 8924 },
+    { name = "Wrath", rank = "Rank 1", kind = "used", cost = 0, spellId = 5176 },
+    { name = "Maul", rank = "Rank 2", kind = "unavailable", cost = 600, spellId = 6808 },
+  }
+
+  it("counts what is left to train there and its cost, and names the ignored spells", function()
+    reset()
+    expect(ns.TrainerOverlay.Text(services, T, 100000)).to_equal("Tauracle: 2 to train here, 6s. RestedXP skips: Rejuvenation (Rank 3)")
+    T:SetIgnored("Moonfire", true)
+    expect(ns.TrainerOverlay.Text(services, T, 200)).to_equal("Tauracle: 1 to train here, 3s (you have 2s). RestedXP skips: Rejuvenation (Rank 3). Ignored: Moonfire (Rank 2)")
+  end)
+
+  it("has nothing to say when nothing there is available", function()
+    reset()
+    expect(ns.TrainerOverlay.Text({ services[3], services[4] }, T, 100000)).to_equal(nil)
   end)
 end)

@@ -31,6 +31,7 @@ Vendor\Libs\HereBeDragons\HereBeDragons-Pins-2.0.lua
 Vendor\Zones\AreaToUiMap.lua
 Vendor\Pawn\Scales.lua
 Vendor\RestedXP\StatWeights.lua
+Vendor\RestedXP\Spells.lua
 Vendor\WhatsTraining\Spells.lua
 Vendor\GatherLite\Objects.lua
 Vendor\GatherLite\Nodes.lua
@@ -44,6 +45,7 @@ Core\ClientApi\Map.lua
 Core\ClientApi\Items.lua
 Core\ClientApi\Quests.lua
 Core\ClientApi\Spells.lua
+Core\ClientApi\Trainer.lua
 Core\ClientApi\Settings.lua
 Core\ClientApi\Automation.lua
 Core\ClientApi\Frames.lua
@@ -78,6 +80,7 @@ Sources\WhatsTraining\Adapter.lua
 Sources\GatherLite\Adapter.lua
 Sources\RestedXP\Adapter.lua
 Sources\RestedXP\Weights.lua
+Sources\RestedXP\Trainer.lua
 Sources\Aggregate\Adapter.lua
 
 Features\Quests\Options.lua
@@ -93,6 +96,7 @@ Features\Gear\LootRoll.lua
 Features\Gear\Snapshot.lua
 Features\Training\Options.lua
 Features\Training\Service.lua
+Features\Training\Overlay.lua
 Features\Talents\Options.lua
 Features\Talents\Service.lua
 Features\Talents\Panel.lua
