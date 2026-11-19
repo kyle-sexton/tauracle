@@ -167,3 +167,20 @@ describe("Opening the panel", function()
     expect(opened).to_equal(1)
   end)
 end)
+
+describe("Set up combat again", function()
+  it("closes the settings window, offers the combat setup again and journals it, out of combat", function()
+    local offers = {}
+    ns.Facade.CombatSetup = { Offer = function(_, reason) offers[#offers + 1] = reason end }
+    local closedBefore = closed
+    inCombat = true
+    buttons[2].scripts.OnClick()
+    expect(#offers).to_equal(0)
+    inCombat = false
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(offers).to_equal({ "again" })
+    expect(closed).to_equal(closedBefore + 1)
+    expect(last().subject).to_equal("combat-setup")
+    expect(last().data.setup).to_equal("again")
+  end)
+end)
