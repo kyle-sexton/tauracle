@@ -15,7 +15,7 @@ const ARMOR_SUBCLASS = { Cloth: 1, Leather: 2, Mail: 3, Plate: 4, Shields: 6 };
 const MISC_ARMOR = 0; // necks, rings, trinkets
 const RELIC = { DRUID: 8, PALADIN: 7, SHAMAN: 9 }; // idols, librams, totems
 
-const cite = (research, ids) => [...new Set(ids)].filter(Boolean).map((id) => {
+const cite = (research, ids) => [...new Set(ids.flatMap((id) => String(id ?? '').split(',').map((x) => x.trim())))].filter(Boolean).map((id) => {
   const s = research.sources.find((x) => x.id === id);
   return s ? `${s.title} <${s.url}>` : id;
 });

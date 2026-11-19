@@ -21,6 +21,11 @@ test('the plan names the Pawn scale, usable gear, talent order and source priori
   }
 });
 
+test('a citation naming several sources ("S1,S3") resolves each to its title and URL', () => {
+  const plan = buildPlan(character, research);
+  for (const line of plan.citations.scale.slice(1)) assert.match(line, / <https:\/\//, line);
+});
+
 test('an unknown weapon type in the research fails instead of being dropped', () => {
   const bad = { ...research, weapons: [...research.weapons, { type: 'Laser Swords' }] };
   assert.throws(() => buildPlan(character, bad), /unknown weapon type: Laser Swords/);
