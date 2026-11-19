@@ -13,6 +13,8 @@ Vendor\Libs\HereBeDragons\HereBeDragons-Pins-2.0.lua
 Vendor\Zones\AreaToUiMap.lua
 Vendor\Pawn\Scales.lua
 Vendor\WhatsTraining\Spells.lua
+Vendor\GatherLite\Objects.lua
+Vendor\GatherLite\Nodes.lua
 Generated\Plan.lua
 
 Core\Facade.lua
@@ -30,6 +32,7 @@ Display\MapPins.lua
 Sources\QuestieDB\Adapter.lua
 Sources\Pawn\Adapter.lua
 Sources\WhatsTraining\Adapter.lua
+Sources\GatherLite\Adapter.lua
 
 Features\Quests\Service.lua
 Features\Quests\Pins.lua
@@ -40,5 +43,8 @@ Features\Gear\Snapshot.lua
 Features\Training\Service.lua
 Features\Talents\Service.lua
 Features\Talents\Panel.lua
+Features\Gathering\Service.lua
+Features\Gathering\Pins.lua
+Features\Settings\Service.lua
 
 Core\Bootstrap.lua

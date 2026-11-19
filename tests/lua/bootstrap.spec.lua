@@ -17,6 +17,8 @@ api.PlayerLevel = function() return 12 end
 api.PlayerMapId = function() return 1438 end
 api.Print = function(text) printed[#printed + 1] = text end
 api.RegisterSlash = function(key, command, handler) slash[command] = handler end
+errors = 0
+api.WatchErrors = function() return function() return errors end end
 local registered = {}
 api.CreateFrame = function()
   return { RegisterEvent = function(_, e) registered[e] = true end, SetScript = function() end }
@@ -30,24 +32,27 @@ describe("Bootstrap", function()
   it("registers the game events and the /taur command", function()
     chunk("Tauracle", ns)
     expect(registered.ADDON_LOADED).to_equal(true)
-    expect(registered.PLAYER_LOGIN).to_equal(true)
+    expect(registered.PLAYER_ENTERING_WORLD).to_equal(true)
     expect(type(slash["/taur"])).to_equal("function")
   end)
 
-  it("opens the Journal for this addon only", function()
+  it("opens the Journal and probes sources for this addon only, before any slice's login handler", function()
     TauracleJournal = nil
     ns.Events:Dispatch("ADDON_LOADED", "SomeOtherAddon")
     expect(TauracleJournal).to_be_nil()
     ns.Events:Dispatch("ADDON_LOADED", "Tauracle")
     expect(TauracleJournal.version).to_equal(1)
+    expect(ns.Sources:Status("Fake")).to_equal("up")
   end)
 
-  it("probes sources at login and records the load", function()
-    ns.Events:Dispatch("PLAYER_LOGIN")
-    expect(ns.Sources:Status("Fake")).to_equal("up")
+  it("records the load with the Lua error count once the player is in the world", function()
+    errors = 2
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect(last.kind).to_equal("load")
-    expect(last.data).to_equal({ class = "DRUID", level = 12, sources = 1 })
+    expect(last.data).to_equal({ class = "DRUID", level = 12, sources = 1, errors = 2 })
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
+    expect(TauracleJournal.entries[#TauracleJournal.entries]).to_equal(last)
   end)
 
   it("saves the quest rows for a map with /taur dump quests", function()

@@ -1,6 +1,6 @@
 -- The only code that draws on the world map. Slices hand it pins by layer; one pin per key, so a spot
 -- two sources both know shows once (Brief AC2). Pins from an untrusted source carry the unverified mark.
--- Pin = { key, point = MapPoint, label, title?, provenance }
+-- Pin = { key, point = MapPoint, label, title?, icon?, minimap?, provenance }
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -8,7 +8,7 @@ local PINS_LIB = "HereBeDragonsTauracle-Pins-2.0"
 local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
 
 -- Draws through HereBeDragons-Pins (vendored from Questie's Libs) into pooled frames.
-local hbdRenderer = { frames = {}, used = {} }
+local hbdRenderer = { frames = {}, used = {}, minimap = {} }
 
 local function acquire(self)
   local frame = table.remove(self.frames)
@@ -27,7 +27,7 @@ local function acquire(self)
     local tip = api.Global("GameTooltip")
     tip:SetOwner(f, "ANCHOR_RIGHT")
     tip:AddLine(f.pin.title or f.pin.label)
-    tip:AddLine("Level " .. f.pin.label, 1, 1, 1)
+    if f.pin.label ~= "" then tip:AddLine("Level " .. f.pin.label, 1, 1, 1) end
     local p = f.pin.provenance
     tip:AddLine("Source: " .. p.sourceId .. (f.pin.unverified and " (unverified)" or ""), 0.6, 0.6, 0.6)
     tip:Show()
@@ -43,20 +43,32 @@ function hbdRenderer:Clear(layer)
     frame:Hide()
     self.frames[#self.frames + 1] = frame
   end
-  self.used[layer] = {}
+  for _, frame in ipairs(self.minimap[layer] or {}) do
+    if pins then pins:RemoveMinimapIcon(self, frame) end
+    frame:Hide()
+    self.frames[#self.frames + 1] = frame
+  end
+  self.used[layer], self.minimap[layer] = {}, {}
+end
+
+local function place(self, layer, pin, list)
+  local frame = acquire(self)
+  frame.pin = pin
+  frame.icon:SetTexture(pin.icon or ICON)
+  frame.level:SetText(pin.label)
+  frame.badge:SetShown(pin.unverified)
+  local used = list[layer] or {}
+  list[layer] = used
+  used[#used + 1] = frame
+  return frame
 end
 
 function hbdRenderer:Draw(layer, pin)
   local pins = api.Library(PINS_LIB)
   if not pins then return end
-  local frame = acquire(self)
-  frame.pin = pin
-  frame.level:SetText(pin.label)
-  frame.badge:SetShown(pin.unverified)
-  pins:AddWorldMapIconMap(self, frame, pin.point.uiMapId, pin.point.x, pin.point.y, 3)
-  local used = self.used[layer] or {}
-  self.used[layer] = used
-  used[#used + 1] = frame
+  local p = pin.point
+  pins:AddWorldMapIconMap(self, place(self, layer, pin, self.used), p.uiMapId, p.x, p.y, 3)
+  if pin.minimap then pins:AddMinimapIconMap(self, place(self, layer, pin, self.minimap), p.uiMapId, p.x, p.y, false, true) end
 end
 
 local MapPins = { renderer = hbdRenderer }

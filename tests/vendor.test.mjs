@@ -82,7 +82,19 @@ test('WhatsTraining\'s Forever trainer spells are extracted as data, keyed by cl
   assert.doesNotMatch(source, /forClass|overriddenGroups/);
 });
 
+test('GatherLite\'s node kinds and Forever node positions are vendored as data, with its icons', async (t) => {
+  const { out } = await runAsync(t);
+  const dir = join(out, 'Tauracle', 'Vendor', 'GatherLite');
+  const objects = readFileSync(join(dir, 'Objects.lua'), 'utf8');
+  const nodes = readFileSync(join(dir, 'Nodes.lua'), 'utf8');
+  const { ns } = await readGlobals(`ns = {}\nassert(load([==[${objects}]==]))("Tauracle", ns)\nassert(load([==[${nodes}]==]))("Tauracle", ns)`, ['ns']);
+  assert.deepEqual(ns.GatherObjects['2055'], { kind: 'ore', name: 'copper_vein', icon: 'Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\icons\\Ore\\copper' });
+  assert.equal(ns.GatherObjects['180582'], undefined, 'fishing schools are not gathering pins');
+  assert.deepEqual(ns.GatherNodes['1731']['1413'], [0.5, 0.25, 0.51, 0.26]);
+  assert.ok(existsSync(join(dir, 'icons', 'Ore', 'copper.tga')));
+});
+
 test('the report names each source and its version', async (t) => {
   const { report } = await runAsync(t);
-  assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'Questie-Libs:copied', 'QuestieDB-Zones:3-areas', 'Pawn-Scales:2-scales', 'WhatsTraining-Spells:2-classes']);
+  assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'Questie-Libs:copied', 'QuestieDB-Zones:3-areas', 'Pawn-Scales:2-scales', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:3-objects']);
 });

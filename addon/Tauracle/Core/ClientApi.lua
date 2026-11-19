@@ -87,6 +87,16 @@ function ClientApi.KnownSpell(spellId)
   return plain(C_SpellBook.IsSpellKnown(spellId, Enum.SpellBookSpellBank.Player)) == true
 end
 
+-- Profession spells (Classic ids, the Forever class kit): the skill itself or its Find spell.
+local GATHERING_SPELLS = { mining = { 2575, 2580 }, herbalism = { 2366, 2383 } }
+
+function ClientApi.HasGatheringSkill(skill)
+  for _, id in ipairs(GATHERING_SPELLS[skill] or {}) do
+    if ClientApi.KnownSpell(id) then return true end
+  end
+  return false
+end
+
 function ClientApi.SpellName(spellId)
   local info = C_Spell.GetSpellInfo(spellId)
   return info and plain(info.name)
@@ -122,6 +132,19 @@ function ClientApi.OnFrameShow(frameName, handler)
   watcher:RegisterEvent("ADDON_LOADED")
   watcher:SetScript("OnEvent", function(self) if hook() then self:UnregisterAllEvents() end end)
 end
+
+--- Counts Lua errors from now on, passing each to the game's own handler; returns a function giving the count.
+function ClientApi.WatchErrors()
+  local count, previous = 0, geterrorhandler()
+  seterrorhandler(function(...)
+    count = count + 1
+    return previous(...)
+  end)
+  return function() return count end
+end
+
+function ClientApi.GetCVar(name) return C_CVar.GetCVar(name) end
+function ClientApi.SetCVar(name, value) C_CVar.SetCVar(name, value) end
 
 function ClientApi.HasBit(mask, bitValue) return bit.band(mask, bitValue) ~= 0 end
 

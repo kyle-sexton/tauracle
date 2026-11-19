@@ -1,0 +1,78 @@
+-- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Core/ClientApi.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Provenance.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Display/MapPins.lua
+-- loads: addon/Tauracle/Sources/GatherLite/Adapter.lua
+-- loads: addon/Tauracle/Features/Gathering/Service.lua
+-- loads: addon/Tauracle/Features/Gathering/Pins.lua
+
+local ns = __addon_ns
+local api = ns.ClientApi
+api.Now = function() return 1 end
+api.InCombat = function() return false end
+api.PlayerMapId = function() return 1413 end
+local professions = { mining = true }
+api.HasGatheringSkill = function(kind) return professions[kind] == true end
+
+local drawn = {}
+ns.MapPins.renderer = {
+  Clear = function(_, layer) drawn[layer] = {} end,
+  Draw = function(_, layer, pin) drawn[layer][#drawn[layer] + 1] = pin end,
+}
+
+ns.GatherObjects = {
+  [1731] = { kind = "ore", name = "copper_vein", icon = "Ore\\copper" },
+  [2055] = { kind = "ore", name = "copper_vein", icon = "Ore\\copper" },
+  [1617] = { kind = "herb", name = "silverleaf", icon = "Herb\\silverleaf" },
+  [2843] = { kind = "container", name = "battered_chest", icon = "Open\\Chest" },
+}
+ns.GatherNodes = {
+  [1731] = { [1413] = { 0.5, 0.25, 0.51, 0.26 }, [1411] = { 0.1, 0.1 } },
+  [2055] = { [1413] = { 0.5001, 0.2501 } },
+  [1617] = { [1413] = { 0.3, 0.3 } },
+  [2843] = { [1413] = { 0.7, 0.7 } },
+}
+
+TauracleJournal = nil
+ns.Journal:Init()
+local registry = ns.SourceRegistry.New()
+registry:Register(ns.SourceAdapters.GatherLite)
+registry:Load()
+ns.Sources = registry
+
+describe("Gathering", function()
+  it("lists the nodes on a map with their kind and point", function()
+    local nodes = Tauracle.Gathering:NodesOn(1413)
+    local kinds = {}
+    for _, n in ipairs(nodes) do kinds[n.kind] = (kinds[n.kind] or 0) + 1 end
+    expect(kinds.ore).to_equal(3)
+    expect(kinds.container).to_equal(1)
+    expect(kinds.herb).to_be_nil()
+  end)
+
+  it("draws two objects at one spot as one pin, with the node's icon", function()
+    ns.GatheringPins:Refresh()
+    local pins = drawn.gathering
+    expect(#pins).to_equal(3)
+    expect(pins[1].icon).to_equal("Ore\\copper")
+    expect(pins[1].minimap).to_equal(true)
+  end)
+
+  it("shows herbs once the character can gather them", function()
+    professions.herbalism = true
+    ns.GatheringPins:Refresh()
+    expect(#drawn.gathering).to_equal(4)
+    professions.herbalism = nil
+  end)
+
+  it("records the pin count for the map", function()
+    local last = TauracleJournal.entries[#TauracleJournal.entries]
+    expect(last.kind).to_equal("gather-pins")
+    expect(last.data.uiMapId).to_equal(1413)
+  end)
+end)

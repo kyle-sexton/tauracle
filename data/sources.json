@@ -1,0 +1,4 @@
+{
+  "description": "Source addons Tauracle replaces; tools/sources.mjs --disable turns them off per character. Baganator and Syndicator stay on for bags; the original QuestieDB stays on (the copy publishes only TauracleQuestieDB).",
+  "replaced": ["Questie", "QuestieTrace", "Pawn", "WhatsTraining", "GatherLite", "RXPGuides"]
+}

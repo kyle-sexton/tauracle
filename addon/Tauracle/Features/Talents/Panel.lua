@@ -40,7 +40,7 @@ end
 
 ns.TalentPanel = { Render = render }
 
-ns.Events:On("PLAYER_LOGIN", function()
+ns.Events:On("PLAYER_ENTERING_WORLD", function()
   api.OnFrameShow("PlayerTalentFrame", showBeside)
   ns.Facade.Training:Notify()
   ns.Facade.Talents:Notify()

@@ -1,0 +1,5 @@
+Baganator: enabled
+GatherLite: enabled
+Questie: enabled
+QuestieDB: enabled
+WhatsTraining: disabled

@@ -1,0 +1,5 @@
+Questie: disabled
+GatherLite: disabled
+WhatsTraining: disabled
+Pawn: disabled
+RXPGuides: disabled

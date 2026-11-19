@@ -1,14 +1,15 @@
--- Loads last. Opens the Journal when the save file is ready, probes every source at login, and wires
--- the /taur command. Events:Attach hands the registered events to the game.
+-- Loads last. When this addon's save file is ready it opens the Journal and probes every source, so slices
+-- can ask sources from their PLAYER_LOGIN handlers; the load is recorded, with the Lua error count, once the
+-- player is in the world. It also wires the /taur command. Events:Attach hands the events to the game.
 local addonName, ns = ...
 
 local api = ns.ClientApi
+local errorCount
 
 ns.Events:On("ADDON_LOADED", function(name)
-  if name == addonName then ns.Journal:Init() end
-end)
-
-ns.Events:On("PLAYER_LOGIN", function()
+  if name ~= addonName then return end
+  errorCount = api.WatchErrors()
+  ns.Journal:Init()
   local registry = ns.SourceRegistry.New()
   local ids = {}
   for id in pairs(ns.SourceAdapters or {}) do ids[#ids + 1] = id end
@@ -16,8 +17,12 @@ ns.Events:On("PLAYER_LOGIN", function()
   for _, id in ipairs(ids) do registry:Register(ns.SourceAdapters[id]) end
   registry:Load()
   ns.Sources = registry
+end)
+
+ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
+  if not (isLogin or isReload) then return end
   ns.Journal:Append("load", api.PlayerName() or "?", {
-    class = api.PlayerClass(), level = api.PlayerLevel(), sources = #ids,
+    class = api.PlayerClass(), level = api.PlayerLevel(), sources = #ns.Sources.order, errors = errorCount(),
   })
 end)
 

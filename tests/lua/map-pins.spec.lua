@@ -28,6 +28,14 @@ describe("MapPins", function()
     expect(#drawn).to_equal(0)
   end)
 
+  it("draws two sources for one gathering node as one pin", function()
+    ns.MapPins:Replace("gathering", {
+      { key = "node:1413:0.500:0.250", point = { uiMapId = 1413, x = 0.5, y = 0.25 }, label = "", icon = "Ore\\copper", provenance = verified },
+      { key = "node:1413:0.500:0.250", point = { uiMapId = 1413, x = 0.5001, y = 0.2501 }, label = "", icon = "Ore\\copper", provenance = unverified },
+    })
+    expect(#drawn).to_equal(1)
+  end)
+
   it("marks a pin unverified when its source is untrusted", function()
     ns.MapPins:Replace("quests", { { key = "a", point = { uiMapId = 1, x = 0, y = 0 }, label = "5", provenance = unverified } })
     expect(drawn[1].unverified).to_equal(true)
