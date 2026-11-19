@@ -31,8 +31,24 @@ function Settings:ApplyPlan()
   self:Apply(plan.cvars, "plan:" .. stamp)
 end
 
-ns.Events:On("PLAYER_LOGIN", function() Settings:ApplyPlan() end)
+--- With "Write the game's chat log" on, turns the game's chat log on (switched off, the player's own /chatlog
+--- holds), and journals whether it is on. While it is on and chat notices are on, one probe line goes to chat so
+--- tools/watch.mjs can tell whether the file holds what an addon adds to a chat frame.
+function Settings:ChatLog()
+  if not ns.Features:IsOn("chatLog") then return end
+  local on = api.ChatLogging()
+  if on == false then on = api.ChatLogging(true) end
+  ns.Journal:Append("chat-log", "login", { on = on == true })
+  if on and ns.Features:IsOn("chatNotices") then api.Print("Tauracle: chat log probe " .. api.Clock(api.Now())) end
+end
+
+ns.Events:On("PLAYER_LOGIN", function()
+  Settings:ApplyPlan()
+  Settings:ChatLog()
+end)
 ns.Features:OnChange("gameSettings", function() Settings:ApplyPlan() end)
+-- Only a real change: a wizard save redraws every slice and must not journal the log again.
+ns.Settings:OnChange("chatLog", function() Settings:ChatLog() end)
 
 ns.Facade:Register("Settings", Settings)
 ns.Boot:Step("Features\\Settings\\Service.lua")

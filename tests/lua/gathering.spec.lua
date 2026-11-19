@@ -282,6 +282,7 @@ describe("Gathering tracking notice", function()
   it("prints the notice once a session", function()
     local printed = {}
     api.Print = function(text) printed[#printed + 1] = text end
+    ns.Notices = { Say = function(_, text) api.Print(text) end }
     api.GatheringTracking = function() return { active = false, kinds = { mining = "Find Minerals" } } end
     ns.GatherTracking:Check()
     ns.GatherTracking:Check()

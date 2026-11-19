@@ -16,9 +16,10 @@ local Dialog = {}
 Dialog.__index = Dialog
 
 --- The frame for `content` units of rows on a screen `screen` high (nil: no cap): { height, view, scroll }, where
---- view is the height the rows get and scroll whether they scroll.
-function Dialog.Size(content, screen)
-  local fixed = TOP + GAP + BUTTONS
+--- view is the height the rows get and scroll whether they scroll. `around` is the frame's height outside the rows
+--- (a dialog's title and button row when nil).
+function Dialog.Size(content, screen, around)
+  local fixed = around or (TOP + GAP + BUTTONS)
   local cap = screen and math.floor(screen * CAP)
   if cap and fixed + content > cap then return { height = cap, view = cap - fixed, scroll = true } end
   return { height = fixed + content, view = content, scroll = false }

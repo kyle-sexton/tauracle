@@ -57,6 +57,7 @@ Kernel\Journal.lua
 Kernel\Plan.lua
 Kernel\Settings.lua
 Kernel\Features.lua
+Kernel\Notices.lua
 Kernel\SourceRegistry.lua
 
 Adapters\Settings\Memory.lua
@@ -69,6 +70,8 @@ Display\Arrow.lua
 Display\Options.lua
 Display\OptionsPanel.lua
 Display\ComboHint.lua
+Display\Window.lua
+Display\MinimapButton.lua
 
 Adapters\OptionsView\AceConfig.lua
 
@@ -129,5 +132,7 @@ Features\CombatSetup\Options.lua
 Features\CombatSetup\Service.lua
 Features\CombatSetup\Confirm.lua
 Features\CombatSetup\Setup.lua
+Features\Window\Models.lua
+Features\Window\Service.lua
 
 Core\Bootstrap.lua

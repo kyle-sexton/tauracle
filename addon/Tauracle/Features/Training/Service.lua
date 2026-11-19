@@ -337,42 +337,73 @@ function Training:Notify(level)
   self.lastTold = key
   if key == "" then return end
   local upcoming, upcomingTotal = self:Upcoming(2, level)
-  if #due > 0 then api.Print(dueLine(self, due, total, upcoming, upcomingTotal)) end
-  for _, line in ipairs(questLines(quests)) do api.Print(line) end
-  for _, r in ipairs(ranks) do api.Print(rankLine(r)) end
+  if #due > 0 then ns.Notices:Say(dueLine(self, due, total, upcoming, upcomingTotal)) end
+  for _, line in ipairs(questLines(quests)) do ns.Notices:Say(line) end
+  for _, r in ipairs(ranks) do ns.Notices:Say(rankLine(r)) end
   record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks)
 end
 
---- /taur train: everything the trainers, quests and vendors can teach now, the next two levels, and the costs;
---- always recorded.
-function Training:Report()
-  local level = api.PlayerLevel() or 0
-  local due, total, affordable = self:Due(level)
-  local upcoming, upcomingTotal = self:Upcoming(2, level)
-  local quests, ranks = self:QuestTaught(level), self:RankUps(level)
-  local weapons, tomes = self:WeaponSkills(level), self:Tomes(level)
-  if #due + #upcoming + #quests + #ranks + #weapons + #tomes == 0 then
-    api.Print("Tauracle: nothing new to train.")
+local function section(sections, title, lines)
+  if #lines > 0 then sections[#sections + 1] = { title = title, lines = lines } end
+end
+
+local function collect(self, level)
+  local d = { level = level }
+  d.due, d.total, d.affordable = self:Due(level)
+  d.upcoming, d.upcomingTotal = self:Upcoming(2, level)
+  d.quests, d.ranks = self:QuestTaught(level), self:RankUps(level)
+  d.weapons, d.tomes = self:WeaponSkills(level), self:Tomes(level)
+  return d
+end
+
+local function sectionsOf(self, d)
+  local sections, lines = {}, {}
+  for _, s in ipairs(d.due) do
+    lines[#lines + 1] = string.format("Tauracle: train %s (level %d, %s)%s", spellName(s.spellId), s.level, money(s.cost),
+      s.curated and "" or ", not on RestedXP's list")
   end
-  for _, s in ipairs(due) do
-    api.Print(string.format("Tauracle: train %s (level %d, %s)%s", spellName(s.spellId), s.level, money(s.cost),
-      s.curated and "" or ", not on RestedXP's list"))
+  if #d.due > 0 then lines[#lines + 1] = string.format("Tauracle: total %s.", costText(self, d.due, d.total)) end
+  section(sections, "Due now", lines)
+  lines = {}
+  for _, s in ipairs(d.upcoming) do
+    lines[#lines + 1] = string.format("Tauracle: at level %d: %s (%s)", s.level, spellName(s.spellId), money(s.cost))
   end
-  if #due > 0 then api.Print(string.format("Tauracle: total %s.", costText(self, due, total))) end
-  for _, s in ipairs(upcoming) do
-    api.Print(string.format("Tauracle: at level %d: %s (%s)", s.level, spellName(s.spellId), money(s.cost)))
-  end
-  for _, line in ipairs(questLines(quests)) do api.Print(line) end
-  for _, r in ipairs(ranks) do api.Print(rankLine(r)) end
-  for _, w in ipairs(weapons) do
+  section(sections, "Next two levels", lines)
+  section(sections, "Taught by quests", questLines(d.quests))
+  lines = {}
+  for i, r in ipairs(d.ranks) do lines[i] = rankLine(r) end
+  section(sections, "Ranks from quests and books", lines)
+  lines = {}
+  for i, w in ipairs(d.weapons) do
     local m = w.master
     local at = m and string.format(" from %s (%s %.1f, %.1f)", m.name, api.MapName(m.uiMapId) or "?", m.x, m.y) or ""
-    api.Print(string.format("Tauracle: weapon skill %s%s, %s", spellName(w.spellId), at, money(w.cost)))
+    lines[i] = string.format("Tauracle: weapon skill %s%s, %s", spellName(w.spellId), at, money(w.cost))
   end
-  for _, t in ipairs(tomes) do
-    api.Print(string.format("Tauracle: %s tome %s (level %d, %s)", t.family, api.ItemName("item:" .. t.itemId) or ("item " .. t.itemId), t.level, money(t.cost)))
+  section(sections, "Weapon skills", lines)
+  lines = {}
+  for i, t in ipairs(d.tomes) do
+    lines[i] = string.format("Tauracle: %s tome %s (level %d, %s)", t.family, api.ItemName("item:" .. t.itemId) or ("item " .. t.itemId), t.level, money(t.cost))
   end
-  record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks)
+  section(sections, "Pet tomes", lines)
+  if #sections == 0 then section(sections, "Training", { "Tauracle: nothing new to train." }) end
+  return sections
+end
+
+--- The Training tab: everything the trainers, quests and vendors can teach at `level` (the player's when nil), the
+--- next two levels and the costs, as { { title, lines } }.
+function Training:Sections(level)
+  return sectionsOf(self, collect(self, level or api.PlayerLevel() or 0))
+end
+
+--- /taur train: the Training tab's lines in order, recorded each time.
+function Training:Report()
+  local d = collect(self, api.PlayerLevel() or 0)
+  local out = {}
+  for _, s in ipairs(sectionsOf(self, d)) do
+    for _, line in ipairs(s.lines) do out[#out + 1] = line end
+  end
+  record(d.level, d.due, d.total, d.affordable, d.upcoming, d.upcomingTotal, d.quests, d.ranks)
+  return out
 end
 
 --- { [name] = name } for the ignore list in the menu: the spells due or coming in two levels, by name so every

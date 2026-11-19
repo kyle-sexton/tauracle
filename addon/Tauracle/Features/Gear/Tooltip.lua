@@ -123,13 +123,19 @@ local function checkOne(run, link)
   -- One entry stays free for the summary.
   if run.entries + PER_ITEM > MAX_ENTRIES - 1 then run.capped = run.capped + 1 return end
   run.items = run.items + 1
+  if v.isUpgrade then run.upgrades[#run.upgrades + 1] = { link = link, line = (GearTooltip.Line(v):gsub("^Tauracle: ", "")) } end
   if writeStats(v.itemId, link) then run.entries = run.entries + 1 end
   local data = comparePawn(link, v)
   if not data then return end
   run.entries = run.entries + 1
   if data.status ~= "compared" then return end
   run.compared = run.compared + 1
-  if data.agree then run.agree = run.agree + 1 else run.disagree = run.disagree + 1 end
+  if data.agree then
+    run.agree = run.agree + 1
+  else
+    run.disagree = run.disagree + 1
+    run.disagreements[#run.disagreements + 1] = { link = link, tauracle = data.tauracle, pawn = data.pawn }
+  end
 end
 
 local GearCheck = {}
@@ -145,14 +151,20 @@ local function finish(run, counts)
     run.items, run.agree, run.disagree)
   if run.capped > 0 then text = text .. string.format("; %d more did not fit in the Journal", run.capped) end
   if #run.waiting > 0 then text = text .. string.format("; %d never loaded", #run.waiting) end
-  api.Print(text)
+  GearCheck.last = { time = api.Now(), counts = counts, items = run.items, compared = run.compared, agree = run.agree,
+    disagree = run.disagree, upgrades = run.upgrades, disagreements = run.disagreements, summary = text }
+  ns.Notices:Say(text)
 end
 
+--- Checks every item in reach; GearCheck.last then holds the result the Gear tab shows: { time, counts, items,
+--- compared, agree, disagree, upgrades = { { link, line } }, disagreements = { { link, tauracle, pawn } }, summary },
+--- tauracle and pawn being whether each calls the item an upgrade.
 function GearCheck:Start()
-  if self.running then return api.Print("Tauracle: a gear check is already running.") end
+  if self.running then return ns.Notices:Say("Tauracle: a gear check is already running.") end
   local queue, counts = gather()
   self.running = true
-  local run = { items = 0, entries = 0, compared = 0, agree = 0, disagree = 0, notGear = 0, capped = 0, waiting = {} }
+  local run = { items = 0, entries = 0, compared = 0, agree = 0, disagree = 0, notGear = 0, capped = 0, waiting = {},
+    upgrades = {}, disagreements = {} }
   local one = api.Protect("gear-check", checkOne)
   local done, tries = 0, 0
   local function tick()

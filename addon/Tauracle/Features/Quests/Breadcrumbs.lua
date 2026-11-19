@@ -41,7 +41,7 @@ function Breadcrumbs:Accepted(questId)
   local names = {}
   for i, m in ipairs(missed) do names[i] = m.name end
   local q = ns.Sources:Ask("QuestSource", "Quest", questId)
-  api.Print(string.format("Tauracle: you took %s before its breadcrumb %s; that breadcrumb's experience is now lost.",
+  ns.Notices:Say(string.format("Tauracle: you took %s before its breadcrumb %s; that breadcrumb's experience is now lost.",
     q and q.value.name or ("quest " .. questId), table.concat(names, " or ")))
   ns.Journal:Append("breadcrumb-lost", "quest:" .. questId, { questId = questId, breadcrumb = missed[1].id })
 end

@@ -44,6 +44,7 @@ local realTalentTabs = api.TalentTabs
 api.TalentTabs = function() return tabs end
 local printed = {}
 api.Print = function(text) printed[#printed + 1] = text end
+ns.Notices = { Say = function(_, text) api.Print(text) end }
 
 -- Two classes of Generated/Plan.lua: Druid's four specs share three tabs (Feral Damage and Tank on tab 2), and
 -- Warrior's leveling spec (3) is not tab 1's spec.

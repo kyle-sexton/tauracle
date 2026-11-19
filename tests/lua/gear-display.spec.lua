@@ -42,6 +42,7 @@ api.BagLinks = function() return { "[Boots]" } end
 api.ItemName = function(link) return link end
 local printed = {}
 api.Print = function(text) printed[#printed + 1] = text end
+ns.Notices = { Say = function(_, text) api.Print(text) end }
 TauracleJournal = nil
 ns.Journal:Init()
 

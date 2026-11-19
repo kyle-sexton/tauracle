@@ -25,7 +25,7 @@ function Talents:Notify()
   if (api.UnspentTalentPoints() or 0) <= 0 then return end
   local step = self:Next()
   if not step then return end
-  api.Print(string.format("Tauracle: next talent point: %s %d (%s)", step.talent, step.rank, step.tree))
+  ns.Notices:Say(string.format("Tauracle: next talent point: %s %d (%s)", step.talent, step.rank, step.tree))
   ns.Journal:Append("talent-next", step.talent, { talent = step.talent, rank = step.rank, tree = step.tree, index = step.index })
 end
 

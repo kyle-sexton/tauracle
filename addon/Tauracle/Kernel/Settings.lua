@@ -213,6 +213,17 @@ function Settings:MarkSetUp()
   self.adapter:Write(SET_UP, true, "account")
 end
 
+--- Account-wide state that is no menu option (where a window was dragged): kept in the account layer under
+--- "_" .. name, never journalled; nil until remembered or while no store is bound.
+function Settings:Remembered(name)
+  return self.adapter and self.adapter:Read("_" .. name, "account")
+end
+
+function Settings:Remember(name, value)
+  bound(self)
+  self.adapter:Write("_" .. name, value, "account")
+end
+
 --- Decorator: a write or reset made in combat waits until combat ends (Core/CombatQueue.lua).
 function Settings.CombatDeferred(store)
   return {

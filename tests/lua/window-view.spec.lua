@@ -1,0 +1,154 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Settings/Options.lua
+-- loads: addon/Tauracle/Kernel/Notices.lua
+-- loads: addon/Tauracle/Display/Dialog.lua
+-- loads: addon/Tauracle/Features/Window/Models.lua
+-- loads: addon/Tauracle/Display/Window.lua
+-- loads: addon/Tauracle/Display/MinimapButton.lua
+
+local ns = __addon_ns
+local api = ns.ClientApi
+local V = ns.WindowView
+local B = ns.MinimapButton
+
+-- A frame stand-in that keeps its size, shown state, anchors and scripts; a font string is 12 high per line
+-- ("|n" breaks a line), as in dialog.spec.lua.
+local function fake()
+  local object = { shown = true, points = {}, scripts = {} }
+  object.SetHeight = function(self, h) self.height = h end
+  object.SetSize = function(self, w, h) self.width, self.height = w, h end
+  object.GetWidth = function(self) return rawget(self, "width") or 140 end
+  object.SetText = function(self, text) self.text = text end
+  object.GetText = function(self) return self.text end
+  object.Show = function(self) self.shown = true end
+  object.Hide = function(self)
+    local was = self.shown
+    self.shown = false
+    if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+  end
+  object.SetShown = function(self, shown) self.shown = shown == true end
+  object.IsShown = function(self) return self.shown end
+  object.SetPoint = function(self, ...) self.points[#self.points + 1] = { ... } end
+  object.GetPoint = function(self) return "TOPLEFT", nil, "BOTTOMLEFT", 300, 700 end
+  object.ClearAllPoints = function(self) self.points = {} end
+  object.SetScript = function(self, name, fn) self.scripts[name] = fn end
+  object.GetStringHeight = function(self)
+    local _, breaks = string.gsub(self.text or "", "|n", "")
+    return (self.text or "") == "" and 0 or 12 * (breaks + 1)
+  end
+  object.CreateFontString = function() return fake() end
+  object.CreateTexture = function() return fake() end
+  return setmetatable(object, { __index = function() return function() end end })
+end
+local made = {}
+api.CreateFrame = function(_, name)
+  local f = fake()
+  if name then made[name] = f end
+  return f
+end
+local uiParent, minimap = fake(), fake()
+api.Global = function(name) return (name == "Minimap" and minimap) or uiParent end
+api.ScreenHeight = function() return 768 end
+api.CloseOnEscape = function() end
+api.Library = function() return nil end
+api.Now = function() return 1 end
+api.InCombat = function() return false end
+TauracleJournal = nil
+ns.Journal:Init()
+local account = {}
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(account))
+local toggled, closed = 0, 0
+ns.Facade.Window = { Toggle = function() toggled = toggled + 1 end, Closed = function() closed = closed + 1 end,
+  Open = function() end, Run = function() end }
+
+describe("Window rows", function()
+  it("draw a heading, its lines without the chat prefix, plain buttons three to a row and an input button on its own", function()
+    local rows = V.Rows({
+      { title = "Due now", lines = { "Tauracle: train Moonfire (level 4, 1s)" } },
+      { title = "Commands", lines = {}, actions = { { label = "a", command = "a" }, { label = "b", command = "b" }, { label = "c", command = "c" },
+        { label = "d", command = "d" }, { label = "Why", command = "why", input = { label = "Quest id" } } } },
+    })
+    local kinds = {}
+    for i, r in ipairs(rows) do kinds[i] = r.kind .. (r.actions and #r.actions or "") end
+    expect(kinds).to_equal({ "heading", "line", "gap", "heading", "actions3", "actions1", "input" })
+    expect(rows[2].text).to_equal("train Moonfire (level 4, 1s)")
+  end)
+end)
+
+describe("Window size", function()
+  -- Outside the content: the title and tab row (70) and the bottom margin (16).
+  it("fits the content, a heading (20) and two lines (15 each), with no empty space under it", function()
+    V:Show("now", { { title = "Route step", lines = { "Accept - Raptor Hunt", "Kill raptors" } } })
+    expect(V.frame.height).to_equal(70 + 16 + 20 + 15 + 15)
+    expect(V.frame.shown).to_equal(true)
+  end)
+
+  it("stops at 70% of the screen and scrolls past that", function()
+    local lines = {}
+    for i = 1, 60 do lines[i] = "line " .. i end
+    V:Show("log", { { title = "Journal", lines = lines } })
+    expect(V.frame.height).to_equal(537)
+    expect(V.scroll.height).to_equal(537 - 86)
+  end)
+end)
+
+describe("Window position", function()
+  it("is kept for the account where it was dragged, and used when the window is made again", function()
+    V.frame.scripts.OnDragStop(V.frame)
+    expect(account._window).to_equal({ point = "TOPLEFT", relativePoint = "BOTTOMLEFT", x = 300, y = 700 })
+    V.frame = nil
+    V:Build()
+    expect(V.frame.points[1]).to_equal({ "TOPLEFT", uiParent, "BOTTOMLEFT", 300, 700 })
+  end)
+
+  it("tells the slice when the frame closes, and only then", function()
+    V.frame = nil
+    closed = 0
+    V:Show("now", {})
+    expect(closed).to_equal(0)
+    V:Hide()
+    expect(closed).to_equal(1)
+  end)
+end)
+
+describe("Minimap button", function()
+  it("sits on the minimap's edge at its angle: 0 degrees to the right, 90 above", function()
+    -- A minimap 140 across has radius 70; the button sits 10 past it.
+    local x, y = B.Offset(0, 70)
+    expect({ math.floor(x + 0.5), math.floor(y + 0.5) }).to_equal({ 80, 0 })
+    x, y = B.Offset(90, 70)
+    expect({ math.floor(x + 0.5), math.floor(y + 0.5) }).to_equal({ 0, 80 })
+    expect(B.Angle(100, 0, 0, 0)).to_equal(0)
+    expect(B.Angle(0, 100, 0, 0)).to_equal(90)
+    expect(B.Angle(-100, -100, 0, 0)).to_equal(225)
+  end)
+
+  it("opens and closes the window on a click, and shows its dot while a notice is unread", function()
+    B:Build()
+    made.TauracleMinimapButton.scripts.OnClick()
+    expect(toggled).to_equal(1)
+    expect(B.dot.shown).to_equal(false)
+    ns.Notices:Say("Tauracle: take reward 2, [Leather]")
+    expect(B.dot.shown).to_equal(true)
+    ns.Notices:MarkRead()
+    expect(B.dot.shown).to_equal(false)
+  end)
+
+  it("keeps the angle it was dragged to for the account", function()
+    api.CursorOnMinimap = function() return 0, 100, 0, 0, 70 end
+    local b = made.TauracleMinimapButton
+    b.scripts.OnDragStart()
+    b.scripts.OnUpdate()
+    b.scripts.OnDragStop()
+    expect(account._minimapAngle).to_equal(90)
+  end)
+end)

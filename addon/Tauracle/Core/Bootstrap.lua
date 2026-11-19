@@ -43,98 +43,118 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
   })
 end)
 
+-- Each /taur command answers in the Tauracle window (Features/Window/Service.lua), on the tab
+-- WindowModels.COMMAND_TABS names: a live tab just opens, any other output is that tab's report.
 local commands = {}
+
+local function window() return ns.Facade.Window end
+local function tabFor(name) return ns.WindowModels and ns.WindowModels.COMMAND_TABS[name] end
+local function open(name) window():Open(tabFor(name)) end
+local function report(name, title, lines) window():Report(tabFor(name), title, lines) end
 
 -- /taur dump quests [uiMapId]: saves the decoded quest rows for a map, for test fixtures (tools/snapshot.mjs).
 -- /taur dump quests all: every map's quests and hostile NPCs into TauracleDump (Features/Quests/Dump.lua).
 function commands.dump(what, uiMapId)
-  if what ~= "quests" then return api.Print("Tauracle: /taur dump quests [uiMapId | all]") end
-  if uiMapId == "all" then return ns.QuestDump:Start() end
+  if what ~= "quests" then return report("dump", "Dump", { "/taur dump quests [uiMapId | all]" }) end
+  if uiMapId == "all" then
+    open("dump")
+    return ns.QuestDump:Start()
+  end
   local map = tonumber(uiMapId) or api.PlayerMapId()
   local answer = ns.Sources:Ask("QuestSource", "QuestsOn", map)
   local rows = answer and answer.value or {}
   ns.Journal:Append("dump-quests", "map:" .. tostring(map), { uiMapId = map, rows = rows })
-  api.Print(string.format("Tauracle: saved %d quests for map %s. /reload to write them to disk.", #rows, tostring(map)))
+  report("dump", "Dump", { string.format("Saved %d quests for map %s. /reload to write them to disk.", #rows, tostring(map)) })
 end
 
 -- /taur check gear: what a hover journals, for every item in reach (Features/Gear/Tooltip.lua).
 function commands.check(what)
-  if what ~= "gear" then return api.Print("Tauracle: /taur check gear") end
+  if what ~= "gear" then return report("dump", "Check", { "/taur check gear" }) end
   ns.GearCheck:Start()
+  open("check")
 end
 
--- /taur train: what the trainer can teach now. /taur talents: the plan's next steps.
-function commands.train() ns.Facade.Training:Report() end
-
-function commands.talents()
-  for _, text in ipairs(ns.Facade.Talents:PlanLines(8)) do api.Print("Tauracle: " .. text) end
+-- /taur train: what the trainer can teach now, journalled. /taur talents: the plan's next steps.
+function commands.train()
+  ns.Facade.Training:Report()
+  open("train")
 end
+
+function commands.talents() open("talents") end
 
 -- /taur route preview <level>: the next three steps as if the player were that level, journalled.
 local function preview(level)
   local route = ns.Facade.Route
   level = tonumber(level) or api.PlayerLevel() or 1
   local upcoming, ctx, st = route:Preview(level)
-  if #upcoming == 0 then return api.Print("Tauracle: no route step at level " .. level .. ".") end
+  local title = "Route preview at level " .. level
+  if #upcoming == 0 then return report("route", title, { "No route step at level " .. level .. "." }) end
+  local lines = {}
   for i, item in ipairs(upcoming) do
-    api.Print(string.format("Tauracle: %d. %s (%s)", i, item.step.id, item.step.variant))
-    api.Print(ns.RouteLine.Text(route:View(item.step, ctx, st)))
+    lines[#lines + 1] = string.format("%d. %s (%s)", i, item.step.id, item.step.variant)
+    lines[#lines + 1] = ns.RouteLine.Text(route:View(item.step, ctx, st))
   end
-  api.Print("Tauracle: /reload to save the preview to the Journal.")
+  report("route", title, lines)
 end
 
--- /taur route: the next route step, as the route line shows it.
+-- /taur route: the Now tab, whose route step is what the route line shows.
 function commands.route(sub, arg)
   if sub == "preview" then return preview(arg) end
-  local route = ns.Facade.Route
-  local current = route:Current()
-  if not current and route:Loading() then return api.Print("Tauracle: route loading.") end
-  if not current then
-    return api.Print("Tauracle: no route step (mode " .. ns.Plan:Mode() .. ", RestedXP " .. tostring(ns.Sources:Status("RestedXP"))
-      .. ", Aggregate " .. tostring(ns.Sources:Status("Aggregate")) .. ")")
-  end
-  api.Print("Tauracle: " .. current.value.id)
-  api.Print(ns.RouteLine.Text(route:View(current.value)))
+  open("route")
 end
 
 -- /taur why <questId>: why a quest is or is not on the map, rule by rule (Features/Quests/Rules.lua).
 function commands.why(id)
   local questId = tonumber(id)
-  if not questId then return api.Print("Tauracle: /taur why <questId>") end
+  if not questId then return report("why", "Why", { "Give a quest id: /taur why <questId>" }) end
   local q, reasons = ns.Facade.Quests:Why(questId)
-  if not q then return api.Print("Tauracle: no source knows quest " .. questId .. ".") end
-  if #reasons == 0 then return api.Print(string.format("Tauracle: %s (%d) is available to you.", q.name, questId)) end
-  for _, why in ipairs(reasons) do api.Print(string.format("Tauracle: %s (%d) %s: %s.", q.name, questId, why[1], why[2])) end
+  local title = "Why quest " .. questId
+  if not q then return report("why", title, { "No source knows quest " .. questId .. "." }) end
+  if #reasons == 0 then return report("why", title, { string.format("%s (%d) is available to you.", q.name, questId) }) end
+  local lines = {}
+  for i, why in ipairs(reasons) do lines[i] = string.format("%s (%d) %s: %s.", q.name, questId, why[1], why[2]) end
+  report("why", title, lines)
 end
 
--- /taur orphans: the quests in the log the route no longer uses; abandoning one is yours to do.
+-- /taur orphans: the Quests tab, which lists the quests in the log the route no longer uses, journalled here.
 function commands.orphans()
   local ids = ns.Facade.Route:Orphans()
-  if #ids == 0 then return api.Print("Tauracle: every quest in your log is on the route.") end
-  for _, id in ipairs(ids) do
-    local answer = ns.Sources:Ask("QuestSource", "Quest", id)
-    api.Print(string.format("Tauracle: not on the route: %s (%d)", answer and answer.value.name or "?", id))
-  end
   ns.Journal:Append("route-orphans", "log", { count = #ids, first = ids[1] })
+  open("orphans")
 end
 
--- /taur setup: the first-login wizard again (spec and goal).
-function commands.setup() ns.Facade.Onboarding:Open() end
+-- /taur setup: the first-login wizard again (spec and goal). /taur combat: the combat setup offer again.
+function commands.setup() ns.Facade.Options:RunSetupAgain() end
+function commands.combat() ns.Facade.Options:CombatSetupAgain() end
 
--- /taur (bare) or /taur options: the options panel.
-function commands.options() ns.Facade.Options:Open() end
+-- /taur options: the Settings tab. /taur status: the Tools tab, which lists each source's state.
+function commands.options() open("options") end
+function commands.status() open("status") end
 
--- /taur status: each source's state.
-function commands.status()
-  for _, id in ipairs(ns.Sources.order) do api.Print("Tauracle: " .. id .. " " .. tostring(ns.Sources:Status(id))) end
-end
+local USAGE = { "/taur [now | training | gear | quests | gathering | log | tools | settings]",
+  "/taur status | setup | combat | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all]" }
 
-api.RegisterSlash("TAURACLE", "/taur", function(input)
+-- Guarded: a /reload after an update that added the window's files, before a client restart loads them, must still
+-- reach Events:Attach below.
+local tabs = {}
+for _, tab in ipairs(ns.WindowModels and ns.WindowModels.TABS or {}) do tabs[tab.id] = true end
+
+ns.Commands = {}
+
+--- Runs a /taur line: a command, a tab's name (that tab), or nothing (the window, as the minimap button opens it).
+function ns.Commands.Run(input)
   local words = {}
   for word in string.gmatch(input or "", "%S+") do words[#words + 1] = word end
-  local command = commands[words[1] or "options"]
-  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur [options] | status | setup | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all]") end
-end)
+  local name = words[1] and string.lower(words[1])
+  if not name then return window():Toggle() end
+  if tabs[name] then return window():Open(name) end
+  local command = commands[name]
+  if command then return command(words[2], words[3]) end
+  window():Report("tools", "Commands", USAGE)
+end
+
+api.RegisterSlash("TAURACLE", "/taur", ns.Commands.Run)
+api.NameBinding("TAURACLE_WINDOW", "Open or close the Tauracle window")
 
 ns.Events:Attach()
 ns.Boot:Step("Core\\Bootstrap.lua")

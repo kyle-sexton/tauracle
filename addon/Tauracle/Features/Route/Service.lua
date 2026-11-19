@@ -120,6 +120,16 @@ function Route:View(step, ctx, st)
   return view
 end
 
+--- The views of the step to do now and up to `count` steps after it, for the window's Now tab; {} with no route step.
+function Route:Ahead(count)
+  local ctx = self:Context()
+  local current = self:Current(ctx, state)
+  if not current then return {} end
+  local views = {}
+  for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count + 1)) do views[#views + 1] = self:View(item.step, ctx, state) end
+  return views
+end
+
 --- The next three steps as if the player were `level`, journalled as `route-preview` (steps keyed s1..s3 so
 --- tools/journal.mjs prints each). Returns the steps ({ step, position }), and the context and state used.
 function Route:Preview(level)

@@ -67,6 +67,7 @@ api.PlayerMapPosition = function() return player.map, 0.5, 0.5 end
 local continents = { [1413] = 1414, [1442] = 1414, [1439] = 1414, [1411] = 1414, [1429] = 1415 }
 api.MapContinent = function(uiMapId) return continents[uiMapId] end
 api.Print = function() end
+ns.Notices = { Say = function() end }
 ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
 ns.RouteLine.Show = function() end
 ns.Arrow.SetTarget = function() end

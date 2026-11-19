@@ -11,4 +11,12 @@ ns.Settings:Define({ key = "mapPinMerge", group = "Display", label = "One pin pe
   default = true, recommended = { fast = true, safe = true, complete = true } })
 ns.Features:OnChange("mapPinMerge", function() if ns.MapPins then ns.MapPins:Redraw() end end)
 
+-- Read by Kernel/Notices.lua and Features/Window/Service.lua.
+ns.Settings:Define({ key = "chatNotices", group = "Display", label = "Chat notices",
+  description = "Also prints Tauracle's notices in chat. Off, they show in the Tauracle window's Now tab and light the minimap button.",
+  default = false, recommended = { fast = false, safe = false, complete = false } })
+ns.Settings:Define({ key = "chatLog", group = "Display", label = "Write the game's chat log",
+  description = "Turns on the game's chat log (Logs\\WoWChatLog.txt) at login, so the tools outside the game can read play as it happens.",
+  default = true, recommended = { fast = true, safe = true, complete = true } })
+
 ns.Boot:Step("Features\\Settings\\Options.lua")

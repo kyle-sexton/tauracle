@@ -84,7 +84,7 @@ local function finish(dump, errorsBefore)
   dump.bytes = (quests + npcs) * 150 + points * 40
   dump.errors = api.ErrorCount() - errorsBefore
   ns.QuestDump.running = false
-  api.Print(string.format("Tauracle: dump done: %d quests, %d NPCs on %d maps, %d points, about %.1f MB, %d errors. "
+  ns.Notices:Say(string.format("Tauracle: dump done: %d quests, %d NPCs on %d maps, %d points, about %.1f MB, %d errors. "
     .. "/reload to write it, then close the game and run node tools/snapshot.mjs --all.", quests, npcs, count(dump.maps), points,
     dump.bytes / 1048576, dump.errors))
 end
@@ -92,9 +92,9 @@ end
 local Dump = {}
 
 function Dump:Start()
-  if self.running then return api.Print("Tauracle: a quest dump is already running.") end
+  if self.running then return ns.Notices:Say("Tauracle: a quest dump is already running.") end
   local npcIds = ask("NpcIds")
-  if not npcIds then return api.Print("Tauracle: QuestieDB is not loaded, so there is nothing to dump.") end
+  if not npcIds then return ns.Notices:Say("Tauracle: QuestieDB is not loaded, so there is nothing to dump.") end
   local maps, tasks = mapIds(), {}
   for first = 1, #npcIds, NPC_BATCH do tasks[#tasks + 1] = function(dump) npcBatch(dump, npcIds, first) end end
   for _, uiMapId in ipairs(maps) do tasks[#tasks + 1] = function(dump) mapQuests(dump, uiMapId) end end
@@ -109,7 +109,7 @@ function Dump:Start()
     run(tasks[i])
     api.After(0, tick)
   end
-  api.Print(string.format("Tauracle: dumping %d NPCs and %d maps, one batch per frame (%d frames).", #npcIds, #maps, #tasks))
+  ns.Notices:Say(string.format("Tauracle: dumping %d NPCs and %d maps, one batch per frame (%d frames).", #npcIds, #maps, #tasks))
   api.After(0, tick)
 end
 

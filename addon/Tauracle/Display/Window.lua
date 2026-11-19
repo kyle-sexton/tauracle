@@ -1,0 +1,308 @@
+-- The Tauracle window: one movable frame with a tab row, drawing the sections of the tab shown (Features/Window
+-- Models.lua): a heading, its lines wrapped in full, its buttons (an input box beside one that takes a value) and a
+-- choice. Sized as Display/Dialog.lua sizes a dialog: fixed width, height fitted to the content, at most 70% of the
+-- screen high, scrolling past that. The Settings tab embeds the AceConfig menu (Adapters/OptionsView/AceConfig.lua)
+-- at that cap. Where the window was dragged is kept for the account. Drawn regions are pooled and reused.
+local _, ns = ...
+
+local api = ns.ClientApi
+
+local WIDTH, TOP, BOTTOM, INSET, SCROLLBAR = 640, 70, 16, 16, 26
+local INNER = WIDTH - 2 * INSET - SCROLLBAR
+local GAP, BUTTON_W, BUTTON_H, PER_ROW = 10, 180, 22, 3
+local APP = "Tauracle"
+
+local WindowView = {}
+
+--- The rows a list of sections draws, top to bottom: { kind = "heading" | "line" | "actions" | "input" | "choice", ... }.
+--- Plain buttons share rows of three; a button with an input takes its own row.
+function WindowView.Rows(sections)
+  local rows = {}
+  for i, s in ipairs(sections) do
+    if i > 1 then rows[#rows + 1] = { kind = "gap" } end
+    if s.title and s.title ~= "" then rows[#rows + 1] = { kind = "heading", text = s.title } end
+    if s.choice then rows[#rows + 1] = { kind = "choice", choice = s.choice } end
+    for _, line in ipairs(s.lines or {}) do rows[#rows + 1] = { kind = "line", text = (string.gsub(line, "^Tauracle: ", "")) } end
+    local plain
+    for _, a in ipairs(s.actions or {}) do
+      if a.input then
+        rows[#rows + 1] = { kind = "input", action = a }
+        plain = nil
+      else
+        if not plain or #plain.actions >= PER_ROW then
+          plain = { kind = "actions", actions = {} }
+          rows[#rows + 1] = plain
+        end
+        plain.actions[#plain.actions + 1] = a
+      end
+    end
+  end
+  return rows
+end
+
+local FIXED = { gap = GAP, heading = 20, actions = BUTTON_H + 6, input = BUTTON_H + 6, choice = 32 }
+
+--- A row's height; a line's is its font string's, measured.
+function WindowView.RowHeight(row, measure)
+  return FIXED[row.kind] or (math.max(measure(row.text), 12) + 3)
+end
+
+local function pool(self, kind, make)
+  local p = self.pools[kind]
+  if not p then
+    p = { used = 0 }
+    self.pools[kind] = p
+  end
+  p.used = p.used + 1
+  local region = p[p.used]
+  if not region then
+    region = make()
+    p[p.used] = region
+  end
+  region:ClearAllPoints()
+  region:Show()
+  return region
+end
+
+local function hideAll(self)
+  for _, p in pairs(self.pools) do
+    for i = 1, #p do p[i]:Hide() end
+    p.used = 0
+  end
+end
+
+local function fontString(self, kind, template)
+  return pool(self, kind, function()
+    local s = self.content:CreateFontString(nil, "OVERLAY", template)
+    s:SetJustifyH("LEFT")
+    s:SetJustifyV("TOP")
+    s:SetWordWrap(true)
+    s:SetWidth(INNER)
+    return s
+  end)
+end
+
+local function button(self, parent)
+  local b = pool(self, "button", function() return api.CreateFrame("Button", nil, parent or self.content, "UIPanelButtonTemplate") end)
+  b:SetSize(BUTTON_W - 6, BUTTON_H)
+  return b
+end
+
+local function run(action, input)
+  ns.Facade.Window:Run(action, input)
+end
+
+-- Places one row at `y` below the content's top.
+local function place(self, row, y)
+  local content = self.content
+  if row.kind == "heading" or row.kind == "line" then
+    local s = fontString(self, row.kind, row.kind == "heading" and "GameFontNormal" or "GameFontHighlight")
+    s:SetText(row.text)
+    s:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
+  elseif row.kind == "actions" then
+    for i, a in ipairs(row.actions) do
+      local b = button(self)
+      b:SetText(a.label)
+      b:SetPoint("TOPLEFT", content, "TOPLEFT", (i - 1) * BUTTON_W, -y)
+      b:SetScript("OnClick", function() run(a) end)
+    end
+  elseif row.kind == "input" then
+    local a = row.action
+    local label = fontString(self, "label", "GameFontNormal")
+    label:SetText(a.input.label)
+    label:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(y + 5))
+    local box = pool(self, "input", function()
+      local e = api.CreateFrame("EditBox", nil, content, "InputBoxTemplate")
+      e:SetSize(80, 20)
+      e:SetAutoFocus(false)
+      e:SetNumeric(true)
+      return e
+    end)
+    box:SetPoint("TOPLEFT", content, "TOPLEFT", 90, -(y + 1))
+    box:SetText(a.input.value or "")
+    local b = button(self)
+    b:SetText(a.label)
+    b:SetPoint("TOPLEFT", content, "TOPLEFT", 186, -y)
+    local function go()
+      box:ClearFocus()
+      run(a, box:GetText())
+    end
+    b:SetScript("OnClick", go)
+    box:SetScript("OnEnterPressed", go)
+    box:SetScript("OnEscapePressed", function(e) e:ClearFocus() end)
+  elseif row.kind == "choice" then
+    local c = row.choice
+    local label = fontString(self, "label", "GameFontNormal")
+    label:SetText(c.label)
+    label:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(y + 7))
+    local key = {}
+    for i, choice in ipairs(c.choices) do key[i] = choice.value end
+    key = table.concat(key, ",")
+    if self.choiceKey ~= key then
+      if self.dropdown then self.dropdown:Hide() end
+      self.dropdown = api.RadioDropdown(content, c.choices, function(value) return self.choiceValue == value end,
+        function(value) ns.Facade.Window:ShowKind(value) end)
+      self.dropdown:SetWidth(220)
+      self.choiceKey = key
+    end
+    self.choiceValue = c.value
+    self.dropdown:ClearAllPoints()
+    self.dropdown:SetPoint("TOPLEFT", content, "TOPLEFT", 60, -y)
+    self.dropdown:Show()
+  end
+end
+
+local function savePosition(frame)
+  local point, _, relativePoint, x, y = frame:GetPoint()
+  ns.Settings:Remember("window", { point = point, relativePoint = relativePoint, x = x, y = y })
+end
+
+local function tabRow(self)
+  self.tabs = {}
+  for i, tab in ipairs(ns.WindowModels.TABS) do
+    local b = api.CreateFrame("Button", nil, self.frame, "UIPanelButtonTemplate")
+    b:SetSize(74, 22)
+    b:SetPoint("TOPLEFT", INSET + (i - 1) * 76, -38)
+    b:SetText(tab.label)
+    b:SetScript("OnClick", function() ns.Facade.Window:Open(tab.id) end)
+    self.tabs[tab.id] = b
+  end
+end
+
+--- The window frame, made once and placed where the account last dragged it.
+function WindowView:Build()
+  if self.frame then return self.frame end
+  local frame = api.CreateFrame("Frame", "TauracleWindow", api.Global("UIParent"), "BackdropTemplate")
+  -- Hidden before its OnHide is set: a new frame is shown, and that first hide is no close.
+  frame:Hide()
+  frame:SetSize(WIDTH, 200)
+  frame:SetFrameStrata("HIGH")
+  frame:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+  local saved = ns.Settings:Remembered("window")
+  if type(saved) == "table" and saved.point then
+    frame:SetPoint(saved.point, api.Global("UIParent"), saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
+  else
+    frame:SetPoint("CENTER")
+  end
+  frame:SetMovable(true)
+  frame:SetClampedToScreen(true)
+  frame:EnableMouse(true)
+  frame:RegisterForDrag("LeftButton")
+  frame:SetScript("OnDragStart", function(f) f:StartMoving() end)
+  frame:SetScript("OnDragStop", function(f)
+    f:StopMovingOrSizing()
+    savePosition(f)
+  end)
+  -- Escape closes it too (the game hides the frames listed as special), so the slice hears every close.
+  frame:SetScript("OnHide", function()
+    if self.menu and self.menu.frame:IsShown() then
+      self.menu.frame:Hide()
+      ns.Facade.Options:ResetTarget()
+    end
+    ns.Facade.Window:Closed()
+  end)
+  api.CloseOnEscape("TauracleWindow")
+  local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  title:SetPoint("TOP", 0, -14)
+  title:SetText("Tauracle")
+  local close = api.CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", -4, -4)
+  close:SetScript("OnClick", function() ns.Facade.Window:Hide() end)
+  local scroll = api.CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", INSET, -TOP)
+  scroll:SetWidth(INNER)
+  local content = api.CreateFrame("Frame", nil, scroll)
+  content:SetSize(INNER, 1)
+  scroll:SetScrollChild(content)
+  self.frame, self.scroll, self.content, self.pools = frame, scroll, content, {}
+  tabRow(self)
+  return frame
+end
+
+local function measure(self)
+  local probe = self.probe
+  if not probe then
+    probe = self.content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    probe:SetWidth(INNER)
+    probe:SetWordWrap(true)
+    probe:Hide()
+    self.probe = probe
+  end
+  return function(text)
+    probe:SetText(text)
+    return probe:GetStringHeight() or 12
+  end
+end
+
+local function size(self, contentHeight)
+  local s = ns.Dialog.Size(contentHeight, api.ScreenHeight(), TOP + BOTTOM)
+  self.scroll:SetHeight(s.view)
+  local bar = self.scroll.ScrollBar
+  if type(bar) == "table" then bar:SetShown(s.scroll) end
+  self.frame:SetHeight(s.height)
+  return s
+end
+
+-- The menu, embedded at the height cap; reopened whenever its options table changes while shown.
+local function settings(self, shown)
+  local gui, dialog, registry = api.Library("AceGUI-3.0"), api.Library("AceConfigDialog-3.0"), api.Library("AceConfigRegistry-3.0")
+  if not (gui and dialog and registry) then return false end
+  if not shown then
+    if self.menu and self.menu.frame:IsShown() then
+      self.menu.frame:Hide()
+      ns.Facade.Options:ResetTarget()
+    end
+    return true
+  end
+  local s = ns.Dialog.Size(math.huge, api.ScreenHeight(), TOP + BOTTOM)
+  if not s.scroll then s = ns.Dialog.Size(480, nil, TOP + BOTTOM) end
+  if not self.menu then
+    self.menu = gui:Create("SimpleGroup")
+    self.menu:SetLayout("Fill")
+    self.menu.frame:SetParent(self.frame)
+    self.menu.frame:SetFrameStrata(self.frame:GetFrameStrata())
+    self.menu.frame:SetFrameLevel(self.frame:GetFrameLevel() + 5)
+    registry.RegisterCallback(WindowView, "ConfigTableChange", function(_, app)
+      if app == APP and self.menu.frame:IsShown() then dialog:Open(APP, self.menu) end
+    end)
+  end
+  self.menu.frame:ClearAllPoints()
+  self.menu.frame:SetPoint("TOPLEFT", self.frame, "TOPLEFT", INSET, -TOP)
+  self.menu:SetWidth(WIDTH - 2 * INSET)
+  self.menu:SetHeight(s.view)
+  self.menu.frame:Show()
+  self.frame:SetHeight(s.height)
+  dialog:Open(APP, self.menu)
+  return true
+end
+
+--- Draws `sections` as the tab `tab` and shows the window.
+function WindowView:Show(tab, sections)
+  self:Build()
+  for id, b in pairs(self.tabs) do b:SetEnabled(id ~= tab) end
+  hideAll(self)
+  if self.dropdown then self.dropdown:Hide() end
+  local onSettings = tab == "settings" and settings(self, true)
+  if not onSettings then settings(self, false) end
+  self.scroll:SetShown(not onSettings)
+  if not onSettings then
+    local rows, y, height = WindowView.Rows(sections), 0, measure(self)
+    if tab == "settings" then rows = WindowView.Rows({ { title = "Settings", lines = { "The menu needs AceConfig-3.0, which did not load. Open it from the game's AddOns settings." } } }) end
+    for _, row in ipairs(rows) do
+      place(self, row, y)
+      y = y + WindowView.RowHeight(row, height)
+    end
+    self.content:SetHeight(math.max(y, 1))
+    size(self, y)
+  end
+  self.frame:Show()
+end
+
+function WindowView:Hide()
+  if not self.frame then return end
+  settings(self, false)
+  self.frame:Hide()
+end
+
+ns.WindowView = WindowView
+ns.Boot:Step("Display\\Window.lua")

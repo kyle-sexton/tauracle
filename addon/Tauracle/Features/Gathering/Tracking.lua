@@ -26,7 +26,7 @@ function Tracking:Check()
   local text = Tracking.Notice(api.GatheringTracking(), { mining = api.GatheringSkill("mining"), herbalism = api.GatheringSkill("herbalism") })
   if not text then return end
   self.told = true
-  api.Print(text)
+  ns.Notices:Say(text)
   ns.Journal:Append("gather-tracking-off", "session", { text = text })
 end
 

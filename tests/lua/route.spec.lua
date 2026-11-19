@@ -156,6 +156,16 @@ describe("Route service", function()
     expect(#routeSteps() >= 30).to_equal(true)
   end)
 
+  it("gives the Now tab the current step's view first, then the steps after it, and nothing with the route off", function()
+    reset()
+    local ahead = Route:Ahead(2)
+    expect(#ahead).to_equal(3)
+    expect(ahead[1]).to_equal(Route:View(Route:Current().value))
+    TauracleCharacter.mode = "complete"
+    expect(Route:Ahead(2)).to_equal({})
+    TauracleCharacter.mode = "fast"
+  end)
+
   it("journals each step change once, with its guide, place in the guide and quests", function()
     reset()
     TauracleJournal = nil

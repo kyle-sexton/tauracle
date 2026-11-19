@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="TAURACLE_WINDOW" category="Tauracle">
+		Tauracle.Window:Toggle()
+	</Binding>
+</Bindings>

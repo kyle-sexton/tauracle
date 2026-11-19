@@ -1,0 +1,6 @@
+-- synthetic
+11/19 20:31:02.114  Changed Channel: [1. General - Durotar]
+11/19 20:31:05.201  Tauracle: chat log probe 20:31:05
+11/19 20:31:07.550  [2. Trade] Someone: selling copper ore
+11/19 20:31:09.003  Interface\AddOns\Tauracle\Display\Window.lua:120: attempt to index a nil value
+11/19 20:31:12.870  You receive loot: [Linen Cloth].

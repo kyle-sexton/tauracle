@@ -63,6 +63,7 @@ local yardsTo = {}
 api.WorldVector = function(uiMapId) return 0, yardsTo[uiMapId] end
 local printed = {}
 api.Print = function(text) printed[#printed + 1] = text end
+ns.Notices = { Say = function(_, text) api.Print(text) end }
 
 ns.TrainerSpells = {
   DRUID = {
@@ -349,9 +350,7 @@ describe("Trainer notice", function()
     curatedDruid[5232] = nil
     T:Notify()
     expect(printed[1]).to_equal("Tauracle: 2 new skills at your trainer, 6s: spell99, spell5232. Next two levels: 1 more, 8s.")
-    printed = {}
-    T:Report()
-    expect(printed[2]).to_equal("Tauracle: train spell5232 (level 10, 3s), not on RestedXP's list")
+    expect(T:Report()[2]).to_equal("Tauracle: train spell5232 (level 10, 3s), not on RestedXP's list")
   end)
 
   it("says nothing when nothing is trainable", function()
@@ -362,12 +361,21 @@ describe("Trainer notice", function()
     known[99], known[5232] = nil, nil
   end)
 
+  it("groups the Training tab by due now, the next two levels and how each spell is learned", function()
+    reset()
+    local sections = T:Sections()
+    expect(sections[1].title).to_equal("Due now")
+    expect(sections[1].lines[3]).to_equal("Tauracle: total 6s.")
+    expect(sections[2]).to_equal({ title = "Next two levels", lines = { "Tauracle: at level 12: spell5229 (8s)" } })
+  end)
+
   it("answers /taur train with every spell, its cost and the total, and records it each time", function()
     reset()
-    T:Report()
-    expect(printed[1]).to_equal("Tauracle: train spell99 (level 10, 3s)")
-    expect(printed[3]).to_equal("Tauracle: total 6s.")
-    expect(printed[4]).to_equal("Tauracle: at level 12: spell5229 (8s)")
+    local lines = T:Report()
+    expect(lines[1]).to_equal("Tauracle: train spell99 (level 10, 3s)")
+    expect(lines[3]).to_equal("Tauracle: total 6s.")
+    expect(lines[4]).to_equal("Tauracle: at level 12: spell5229 (8s)")
+    expect(#printed).to_equal(0)
     local count = #TauracleJournal.entries
     T:Report()
     expect(#TauracleJournal.entries).to_equal(count + 1)

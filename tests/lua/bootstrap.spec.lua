@@ -18,6 +18,7 @@
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Adapters/Settings/AceDB.lua
 -- loads: addon/Tauracle/Features/Quests/Options.lua
+-- loads: addon/Tauracle/Features/Window/Models.lua
 -- defer: addon/Tauracle/Core/Bootstrap.lua
 
 local ns = __addon_ns
@@ -115,24 +116,39 @@ describe("Bootstrap", function()
     ns.GeneratedPlan = nil
   end)
 
-  it("opens the options panel on a bare /taur and keeps the source report under /taur status", function()
-    local opened = 0
-    ns.Facade.Options = { Open = function() opened = opened + 1 end }
-    printed = {}
+  -- The window as Features/Window/Service.lua offers it, recording what each command asked of it.
+  local shown
+  ns.Facade.Window = {
+    Toggle = function() shown[#shown + 1] = "toggle" end,
+    Open = function(_, tab) shown[#shown + 1] = "open " .. tostring(tab) end,
+    Report = function(_, tab, title, lines) shown[#shown + 1] = { tab = tab, title = title, lines = lines } end,
+  }
+
+  it("toggles the window on a bare /taur, and opens the tab a command or a tab's name names, printing nothing", function()
+    shown, printed = {}, {}
     slash["/taur"]("")
-    expect(opened).to_equal(1)
-    expect(#printed).to_equal(0)
     slash["/taur"]("options")
-    expect(opened).to_equal(2)
     slash["/taur"]("status")
-    expect(printed[1]).to_equal("Tauracle: Fake up")
+    slash["/taur"]("Gathering")
+    slash["/taur"]("talents")
+    expect(shown).to_equal({ "toggle", "open settings", "open tools", "open gathering", "open training" })
+    expect(#printed).to_equal(0)
   end)
 
-  it("saves the quest rows for a map with /taur dump quests", function()
+  it("answers an unknown command with the command list in the Tools tab", function()
+    shown = {}
+    slash["/taur"]("frobnicate")
+    expect(shown[1].tab).to_equal("tools")
+    expect(string.find(shown[1].lines[2], "check gear", 1, true) ~= nil).to_equal(true)
+  end)
+
+  it("saves the quest rows for a map with /taur dump quests, and says so in the Tools tab", function()
+    shown = {}
     slash["/taur"]("dump quests 1438")
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect(last.kind).to_equal("dump-quests")
     expect(last.data.rows).to_equal({ { id = 2 } })
+    expect(shown[1]).to_equal({ tab = "tools", title = "Dump", lines = { "Saved 1 quests for map 1438. /reload to write them to disk." } })
   end)
 
   it("starts the all-maps dump with /taur dump quests all", function()
@@ -150,10 +166,10 @@ describe("Bootstrap", function()
       View = function() return { text = "Accept - Raptor Hunt" } end,
     }
     ns.RouteLine = { Text = function(view) return "Route: " .. view.text end }
-    printed = {}
+    shown = {}
     slash["/taur"]("route preview 30")
     expect(asked).to_equal(30)
-    expect(printed[1]).to_equal("Tauracle: 1. 10-17 The Barrens#1 (aggregate)")
-    expect(printed[2]).to_equal("Route: Accept - Raptor Hunt")
+    expect(shown[1]).to_equal({ tab = "now", title = "Route preview at level 30",
+      lines = { "1. 10-17 The Barrens#1 (aggregate)", "Route: Accept - Raptor Hunt" } })
   end)
 end)

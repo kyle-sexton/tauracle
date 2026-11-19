@@ -62,4 +62,30 @@ function ClientApi.RegisterSlash(key, command, handler)
   SlashCmdList[key] = handler
 end
 
+--- Lets Escape close the named frame, as the game's own windows close.
+function ClientApi.CloseOnEscape(frameName) table.insert(UISpecialFrames, frameName) end
+
+--- Names a binding Bindings.xml declares in the game's key bindings list (its category is the list's heading, as
+--- the installed ForeverDungeonJournal's Bindings.xml and BINDING_NAME_ line do it).
+function ClientApi.NameBinding(name, label) _G["BINDING_NAME_" .. name] = label end
+
+--- Whether the game writes its chat log (Logs\WoWChatLog.txt), after turning it on or off when `on` is given; nil
+--- when this client has no LoggingChat (UNVERIFIED on 1.60.1: no installed addon calls it).
+function ClientApi.ChatLogging(on)
+  if not LoggingChat then return nil end
+  if on ~= nil then LoggingChat(on) end
+  return plain(LoggingChat()) == true
+end
+
+--- The time of day of a time() value, "20:31:05".
+function ClientApi.Clock(t) return date("%H:%M:%S", t) end
+
+--- The cursor's position, the minimap's centre and its radius, all in the minimap's units (as LibDBIcon reads them).
+function ClientApi.CursorOnMinimap()
+  local scale = Minimap:GetEffectiveScale()
+  local x, y = GetCursorPosition()
+  local cx, cy = Minimap:GetCenter()
+  return x / scale, y / scale, cx, cy, Minimap:GetWidth() / 2
+end
+
 ns.Boot:Step("Core\\ClientApi\\Frames.lua")

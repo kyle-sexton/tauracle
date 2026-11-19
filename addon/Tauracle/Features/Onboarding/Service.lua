@@ -249,7 +249,7 @@ function Onboarding:CheckRespec(event)
   if not (specs[preselect] and specs[saved]) or specs[preselect].tab == specs[saved].tab then return end
   if self.noticed == preselect then return end
   self.noticed = preselect
-  api.Print(string.format("Tauracle: your talent points now point to %s, not %s. /taur setup to choose again.",
+  ns.Notices:Say(string.format("Tauracle: your talent points now point to %s, not %s. /taur setup to choose again.",
     specs[preselect].name, specs[saved].name))
   ns.Journal:Append("spec-notice", tostring(api.PlayerClass()), { event = event, preselect = preselect, spec = saved })
 end

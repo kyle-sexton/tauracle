@@ -32,6 +32,7 @@ ns.Plan:Use({ scale = { class = 11, spec = 2, name = "Feral (Damage)" } })
 
 local printed, frames = {}, {}
 api.Print = function(text) printed[#printed + 1] = text end
+ns.Notices = { Say = function(_, text) api.Print(text) end }
 api.After = function(_, fn) frames[#frames + 1] = fn end
 local function runFrames()
   local n = 0
@@ -119,6 +120,9 @@ describe("/taur check gear", function()
       .to_equal({ 2, 2, 0, 0, 0, 3, 2, 1, 3, 1, 0 })
     expect(list[#list].kind).to_equal("gear-check")
     expect(printed[#printed]).to_equal("Tauracle: checked 3 items (Pawn agrees on 2, disagrees on 1); /reload to save")
+    local last = ns.GearCheck.last
+    expect({ last.items, last.agree, last.disagree }).to_equal({ 3, 2, 1 })
+    expect(last.disagreements).to_equal({ { link = "[Boots]", tauracle = true, pawn = false } })
   end)
 
   it("journals beside the stat API's stats the set Tauracle scores: tooltip Equip bonuses and weapon damage", function()

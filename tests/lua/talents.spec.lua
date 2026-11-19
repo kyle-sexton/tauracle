@@ -34,6 +34,7 @@ local unspent = 1
 api.UnspentTalentPoints = function() return unspent end
 local printed = {}
 api.Print = function(text) printed[#printed + 1] = text end
+ns.Notices = { Say = function(_, text) api.Print(text) end }
 
 ns.Plan:Use({ sourcePriority = {}, talentBuild = {
   { level = 10, talent = "Ferocity", tree = "Feral Combat", rank = 1 },

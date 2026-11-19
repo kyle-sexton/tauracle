@@ -53,6 +53,7 @@ local printed = {}
 local errors = {}
 api.OnError = function(where, message) errors[#errors + 1] = where .. ": " .. message end
 api.Print = function(text) printed[#printed + 1] = text end
+ns.Notices = { Say = function(_, text) api.Print(text) end }
 
 local drawn = {}
 ns.MapPins.renderer = {

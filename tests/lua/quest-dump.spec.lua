@@ -44,6 +44,7 @@ ns.AreaToUiMap = { [215] = 1412, [17] = 1413, [1] = 0 }
 
 local printed, frames = {}, {}
 api.Print = function(text) printed[#printed + 1] = text end
+ns.Notices = { Say = function(_, text) api.Print(text) end }
 api.After = function(_, fn) frames[#frames + 1] = fn end
 api.Now = function() return 100 end
 local function runFrames()
