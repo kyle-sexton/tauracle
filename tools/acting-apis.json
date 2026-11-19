@@ -52,7 +52,17 @@
     "SelectAvailableQuest",
     "SelectActiveQuest",
     "C_Minimap.SetTracking",
-    "SetTracking"
+    "SetTracking",
+    "ConfirmAcceptQuest",
+    "DeclineQuest",
+    "PickupMerchantItem",
+    "C_PlayerInteractionManager.ConfirmationInteraction",
+    "AcceptXPLoss",
+    "SetRaidTarget",
+    "QuestLogPushQuest",
+    "RetrieveCorpse",
+    "RepopMe",
+    "AcceptResurrect"
   ],
   "automation": [
     "AcceptQuest",
