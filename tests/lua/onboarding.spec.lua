@@ -157,4 +157,12 @@ describe("Talent tabs from the game", function()
     expect(read[2].name).to_equal("Feral Combat")
     expect(read[2].points).to_equal(9)
   end)
+
+  it("counts unspent points as level - 9 minus the points in the tabs when the client has no unspent-points API", function()
+    GetUnspentTalentPoints, UnitCharacterPoints = nil, nil
+    UnitLevel = function() return 25 end
+    expect(api.UnspentTalentPoints()).to_equal(2)
+    UnitLevel = function() return 5 end
+    expect(api.UnspentTalentPoints()).to_equal(0)
+  end)
 end)

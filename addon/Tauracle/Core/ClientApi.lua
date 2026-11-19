@@ -218,7 +218,7 @@ end
 --- { name, points, raw } per talent tab. Two return shapes exist: (id, name, description, icon, pointsSpent)
 --- as installed Details core/gears.lua reads it, and (name, icon, pointsSpent, ...) where the third return
 --- is a number, as installed RXPGuides ItemUpgrades.lua tells them apart. `raw` keeps the first five returns.
-function ClientApi.TalentTabs()
+local function talentTabs()
   local tabs = {}
   for tab = 1, plain(GetNumTalentTabs()) or 0 do
     local a, b, c, d, e = GetTalentTabInfo(tab)
@@ -232,6 +232,7 @@ function ClientApi.TalentTabs()
   end
   return tabs
 end
+ClientApi.TalentTabs = talentTabs
 
 --- The class name in the game's language ("Druid").
 function ClientApi.PlayerClassName() return plain((UnitClass("player"))) end
@@ -267,9 +268,14 @@ function ClientApi.CloseOptions()
   if SettingsPanel and SettingsPanel:IsShown() then SettingsPanel:Hide() end
 end
 
+--- Unspent talent points. This client has neither GetUnspentTalentPoints nor UnitCharacterPoints, so it
+--- counts one point a level from 10 (level - 9) minus the points in the tabs.
 function ClientApi.UnspentTalentPoints()
   if GetUnspentTalentPoints then return plain(GetUnspentTalentPoints()) end
-  return plain(UnitCharacterPoints("player"))
+  if UnitCharacterPoints then return plain(UnitCharacterPoints("player")) end
+  local unspent = math.max(0, (plain(UnitLevel("player")) or 0) - 9)
+  for _, tab in ipairs(talentTabs()) do unspent = unspent - tab.points end
+  return math.max(0, unspent)
 end
 
 --- Calls handler(frame) each time the named frame shows; waits for the frame if its addon loads later.
