@@ -6,6 +6,7 @@
 -- loads: addon/Tauracle/Core/Events.lua
 -- loads: addon/Tauracle/Core/CombatQueue.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Kernel/Settings.lua
 -- loads: addon/Tauracle/Kernel/Features.lua
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
@@ -19,7 +20,10 @@ local S = ns.Settings
 S:Use(ns.SettingsAdapters.Memory.New(), S.CombatDeferred, S.Journaled)
 api.Now = function() return 1 end
 api.InCombat = function() return false end
-TauracleJournal = nil
+api.QuestId = function() return 4641 end
+api.TalkingNpcId = function() return nil, false end
+-- Complete everything: every offered quest is accepted (Level fast scopes it to the route, automation-route.spec).
+TauracleCharacter, TauracleJournal = { mode = "complete" }, nil
 ns.Journal:Init()
 
 -- The other addons' saved settings in the shape their files hold them (WTF/Account/<account>/SavedVariables):
@@ -126,5 +130,16 @@ describe("Overlap with DialogueUI", function()
     login()
     expect(quests()).to_equal({ "accept", "complete", "reward" })
     expect(status("questAutomation")).to_equal("DialogueUI already picks gossip")
+  end)
+
+  it("leaves lone gossip options to DialogueUI's auto gossip but still picks the options a route step names", function()
+    dialogueUI(false, true)
+    login()
+    expect({ A:Allowed("skipGossip"), A:Allowed("gossipOption") }).to_equal({ false, true })
+    expect(status("routeGossip")).to_equal("DialogueUI already picks lone gossip options")
+    dialogueUI(false, false)
+    login()
+    expect({ A:Allowed("skipGossip"), A:Allowed("gossipOption") }).to_equal({ true, true })
+    expect(status("routeGossip")).to_be_nil()
   end)
 end)

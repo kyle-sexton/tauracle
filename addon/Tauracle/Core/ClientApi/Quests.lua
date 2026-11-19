@@ -66,15 +66,53 @@ function ClientApi.GossipQuests()
   return active, available
 end
 
---- The quests in an open quest greeting (older NPCs): active { index, complete } and available { index }.
+--- The quests in an open quest greeting (older NPCs): active { index, complete, id? } and available { index, id? }.
+--- The id comes from GetActiveQuestID and from GetAvailableQuestInfo's fifth value, as installed Questie's
+--- QuestieCompat.GetQuestGreetingQuestID reads it on Forever; nil where the client gives none.
 function ClientApi.GreetingQuests()
   local active, available = {}, {}
+  local function id(value)
+    value = plain(value)
+    return (value and value > 0) and value or nil
+  end
   for i = 1, plain(GetNumActiveQuests()) or 0 do
     local _, complete = GetActiveTitle(i)
-    active[#active + 1] = { index = i, complete = plain(complete) == true }
+    active[#active + 1] = { index = i, complete = plain(complete) == true, id = GetActiveQuestID and id(GetActiveQuestID(i)) }
   end
-  for i = 1, plain(GetNumAvailableQuests()) or 0 do available[#available + 1] = { index = i } end
+  for i = 1, plain(GetNumAvailableQuests()) or 0 do
+    available[#available + 1] = { index = i, id = GetAvailableQuestInfo and id((select(5, GetAvailableQuestInfo(i)))) }
+  end
   return active, available
+end
+
+--- The options of an open gossip, in order: { id = gossipOptionID, order = orderIndex, name, kind? }, kind "taxi"
+--- or "binder" from the option's type, else its icon (the icons installed RXPGuides' SelectGossipType matches).
+local OPTION_ICON = { [132057] = "taxi", [132052] = "binder", [136458] = "binder" }
+
+function ClientApi.GossipOptions()
+  local out = {}
+  for _, o in ipairs((C_GossipInfo.GetOptions and C_GossipInfo.GetOptions()) or {}) do
+    local kind = plain(o.type)
+    if kind ~= "taxi" and kind ~= "binder" then kind = OPTION_ICON[plain(o.icon) or 0] end
+    out[#out + 1] = { id = plain(o.gossipOptionID), order = plain(o.orderIndex), name = plain(o.name), kind = kind }
+  end
+  return out
+end
+
+--- The NPC id of the unit offering the open quest or gossip ("questnpc" or "npc"); nil for a player or no unit.
+--- The second value is true when the game hides the GUID (Questie then leaves the window to the player).
+function ClientApi.TalkingNpcId(unit)
+  local guid = UnitGUID(unit)
+  if issecretvalue and issecretvalue(guid) then return nil, true end
+  return ClientApi.NpcIdFromGuid(guid), false
+end
+
+--- Whether a quest or gossip window is still open.
+function ClientApi.QuestWindowsOpen()
+  for _, frame in ipairs({ GossipFrame, QuestFrame }) do
+    if frame and frame:IsVisible() then return true end
+  end
+  return false
 end
 
 function ClientApi.QuestChoiceLinks()

@@ -1,6 +1,7 @@
 -- When a quest offers a choice of rewards (on accepting and on completing it), mark every upgrade (glow), or the
--- reward that sells for most when none is (coin), and flag trinkets, which get no score verdict. It never selects
--- one: the player clicks the reward and the Complete button.
+-- reward that sells for most when none is (coin), and flag trinkets, which get no score verdict. Beside them, a
+-- tick marks the reward the route's guide picks (RestedXP's `.turnin id,N`). It never selects one: the player
+-- clicks the reward and the Complete button.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -9,6 +10,7 @@ local MARKS = {
   upgrade = { texture = "Interface\\Buttons\\CheckButtonHilight", blend = "ADD" },
   vendor = { texture = "Interface\\MoneyFrame\\UI-GoldIcon", size = 16 },
   trinket = { texture = "Interface\\Icons\\INV_Jewelry_Talisman_07", size = 16 },
+  guide = { texture = "Interface\\RaidFrame\\ReadyCheck-Ready", size = 16, point = "TOPLEFT", x = 2 },
 }
 
 local Rewards = {}
@@ -27,11 +29,19 @@ function Rewards:Mark(index, kind)
       mark:SetAllPoints()
     else
       mark:SetSize(style.size, style.size)
-      mark:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
+      local point = style.point or "TOPRIGHT"
+      mark:SetPoint(point, button, point, style.x or -2, -2)
     end
     button.tauracleMarks[kind] = mark
   end
   mark:Show()
+end
+
+--- The reward index the route's guide picks for quest `questId` among `count` choices, or nil.
+function Rewards.GuidePick(questId, count)
+  local route = ns.Facade.Route
+  local pick = questId and route and route:GuideReward(questId)
+  return (pick and pick >= 1 and pick <= count) and pick or nil
 end
 
 function Rewards:Clear()
@@ -47,13 +57,19 @@ function Rewards:Advise(announce)
   if not ns.Features:IsOn("rewardHighlight") then return end
   local links = api.QuestChoiceLinks()
   if #links < 2 then return end
-  local advice = ns.Facade.Gear:AdviseRewards(api.QuestId(), links)
+  local questId = api.QuestId()
+  local advice = ns.Facade.Gear:AdviseRewards(questId, links)
+  local guide = Rewards.GuidePick(questId, #links)
   ns.CombatQueue:Run(function()
     for _, u in ipairs(advice.upgrades) do self:Mark(u.index, "upgrade") end
     for _, index in ipairs(advice.trinkets) do self:Mark(index, "trinket") end
     if advice.vendor then self:Mark(advice.vendor, "vendor") end
+    if guide then self:Mark(guide, "guide") end
   end)
   if not announce then return end
+  if guide and guide ~= advice.best then
+    api.Print(string.format("Tauracle: the route's guide takes reward %d, %s", guide, api.ItemName(links[guide]) or "?"))
+  end
   if advice.best then
     api.Print(string.format("Tauracle: take reward %d, %s", advice.best, api.ItemName(links[advice.best]) or "?"))
   elseif advice.vendor then

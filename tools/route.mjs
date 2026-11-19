@@ -16,19 +16,20 @@ import { readGlobals } from './lua.mjs';
 const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable']);
 // Directives that ask the player to do something by hand: shown as text only, never acted on.
-const TEXT = new Set(['train', 'trainer', 'vendor', 'fly', 'fp', 'abandon', 'hs', 'home', 'bindlocation', 'use', 'usespell', 'cast', 'equip', 'destroy',
-  'emote', 'stable']);
-const IGNORED = new Set(['target', 'mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 'subzoneskip', 'group', 'skill', 'dungeon',
-  'waypoint', 'zone', 'unitscan', 'skipgossipid', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'deathskip', 'pin', 'line', 'timer',
-  'aura', 'macro', 'solo', 'skipgossip', 'bankdeposit', 'bronzetube', 'showwhiledead', 'gossipoption', 'addquestitem', 'bankwithdraw',
-  'clicknext', 'engrave']);
+const TEXT = new Set(['train', 'trainer', 'vendor', 'fp', 'abandon', 'usespell', 'cast', 'equip', 'destroy', 'emote', 'stable']);
+const IGNORED = new Set(['mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 'subzoneskip', 'group', 'skill', 'dungeon',
+  'waypoint', 'zone', 'unitscan', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'deathskip', 'pin', 'line', 'timer',
+  'aura', 'macro', 'solo', 'bankdeposit', 'bronzetube', 'showwhiledead', 'addquestitem', 'bankwithdraw', 'clicknext', 'engrave']);
+/** The numbers of a directive argument list ("141556", "+98031,98032", "1,2 --comment"). */
+const numbers = (arg) => arg.replace(/--.*/, '').split(',').map((s) => s.trim().replace(/^\+/, '')).filter(Boolean).map(Number)
+  .filter(Number.isFinite);
 
 /** Plain text from a guide line: colour codes, textures and links removed. */
 const clean = (s) => s.replace(/\|T[^|]*\|t/g, '').replace(/\|cRXP_[A-Z]+_|\|c[0-9a-fA-F]{8}|\|r/g, '').replace(/\s+/g, ' ').trim();
 
 function splitFilter(line) {
   const i = line.lastIndexOf(' << ');
-  return i < 0 ? [line, undefined] : [line.slice(0, i), line.slice(i + 4).trim()];
+  return i < 0 ? [line, undefined] : [line.slice(0, i), line.slice(i + 4).replace(/\s*--.*$/, '').trim()];
 }
 
 const pct = (s) => Math.round(Number(s) * 100) / 10000;
@@ -117,8 +118,35 @@ function parseStep(lines, report, zones) {
       }
       if (p.point && !step.point) step.point = p.point;
     } else if (QUEST.has(directive)) {
-      const [questId, objective] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
-      step.elements.push(withFilter({ kind: directive, questId, ...(directive === 'complete' && objective ? { objective } : {}), ...(words ? { text: words } : {}) }));
+      // `.turnin id,N`: N is the reward the guide picks (RXPGuides functions.lua turnin); `.complete id,N`: objective N.
+      const [questId, second] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
+      const extra = directive === 'complete' && second ? { objective: second } : directive === 'turnin' && second > 0 ? { reward: second } : {};
+      step.elements.push(withFilter({ kind: directive, questId, ...extra, ...(words ? { text: words } : {}) }));
+    } else if (directive === 'fly') {
+      const location = arg.replace(/--.*/, '').trim();
+      step.elements.push(withFilter({ kind: 'fly', location, text: words ?? `Fly to ${location}` }));
+    } else if (directive === 'hs' || directive === 'home') {
+      // `.home N`: N is the area the guide binds at, when given (RXPGuides functions.lua home).
+      const [areaId] = numbers(arg);
+      step.elements.push(withFilter({ kind: directive, ...(directive === 'home' && areaId ? { areaId } : {}), text: words ?? directive }));
+    } else if (directive === 'bindlocation') {
+      // RXPGuides functions.lua bindlocation: the step is done once the hearth is bound at the area; flag 1 reverses it.
+      const [areaId, flags = 0] = numbers(arg);
+      step.guards.push(withFilter({ kind: 'bindlocation', areaId, ...(flags % 2 === 1 ? { reverse: true } : {}) }));
+    } else if (directive === 'gossipoption' || directive === 'skipgossipid') {
+      step.elements.push(withFilter({ kind: 'gossip', options: numbers(arg), ...(words ? { text: words } : {}) }));
+    } else if (directive === 'skipgossip') {
+      const choices = numbers(arg);
+      step.elements.push(withFilter({ kind: 'skipgossip', ...(choices.length ? { choices } : {}) }));
+    } else if (directive === 'use') {
+      const [itemId] = numbers(arg);
+      if (itemId) step.elements.push(withFilter({ kind: 'use', itemId, ...(words ? { text: words } : {}) }));
+      else report.ignored.use = (report.ignored.use ?? 0) + 1;
+    } else if (directive === 'target') {
+      // `+Name` marks a name RestedXP lists first, `Name::123` carries the NPC id: the macro needs the name alone.
+      for (const name of arg.replace(/--.*/, '').split(',').map((s) => s.trim().replace(/^\+/, '').replace(/::\d+$/, '')).filter(Boolean)) {
+        step.elements.push(withFilter({ kind: 'target', name }));
+      }
     } else if (directive === 'collect') {
       const [, , questId, objective] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
       if (questId) step.elements.push(withFilter({ kind: 'complete', questId, ...(objective ? { objective } : {}) }));

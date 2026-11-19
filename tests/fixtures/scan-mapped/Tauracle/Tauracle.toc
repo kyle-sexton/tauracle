@@ -1,0 +1,5 @@
+# synthetic
+## Interface: 16001
+## Title: Mapped scan fixture
+Core\ClientApi\Automation.lua
+Core\ClientApi\Quests.lua

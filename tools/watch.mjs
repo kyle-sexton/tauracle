@@ -1,6 +1,6 @@
 // Prints one line when the game saves Tauracle's SavedVariables (a /reload or logout) or writes a screenshot,
 // so a session can read the Journal or the picture the moment the player produces it.
-import { watch } from 'node:fs';
+import { statSync, watch } from 'node:fs';
 import { join, sep } from 'node:path';
 import { loadConfig } from './config.mjs';
 
@@ -18,7 +18,12 @@ watch(join(game, 'WTF', 'Account'), { recursive: true }, (_, file) => {
   const parts = file.split(sep);
   emit(`reload ${parts.length > 3 ? parts.at(-3) : 'account'}`);
 });
+// The game touches every old screenshot at load; only a file written in the last minute is new.
 watch(join(game, 'Screenshots'), (_, file) => {
-  if (file && /\.(jpg|png|tga)$/i.test(file)) emit(`screenshot ${join(game, 'Screenshots', file)}`);
+  if (!file || !/\.(jpg|png|tga)$/i.test(file)) return;
+  const path = join(game, 'Screenshots', file);
+  try {
+    if (Date.now() - statSync(path).birthtimeMs < 60000) emit(`screenshot ${path}`);
+  } catch {}
 });
 console.log(`watching ${game}`);

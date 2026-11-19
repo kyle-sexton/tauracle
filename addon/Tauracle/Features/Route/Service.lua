@@ -17,6 +17,7 @@ local state = {
   Objective = function(_, q, i) return api.QuestObjectiveDone(q, i) end,
   Level = function() return math.max(levelUp or 0, api.PlayerLevel() or 1) end,
   Xp = function() return api.PlayerXP() end,
+  Bound = function(_, areaId) return api.BoundAt(areaId) end,
 }
 
 local Route = {}
@@ -41,6 +42,33 @@ function Route:Current(ctx, st)
     if ns.RoutePort.Serves(answer.value, ctx.level) then
       local step, position = ns.RoutePort.Current(answer.value, ctx, st)
       if step then return { value = step, position = position, provenance = answer.provenance, steps = answer.value } end
+    end
+  end
+  return nil
+end
+
+--- The steps the automations and helpers act on now (RoutePort.Window), with the context and state used; nil when
+--- there is no route step (route off, complete mode, no source, route ended). Each item is { step, part }.
+function Route:Window(ctx, st)
+  ctx, st = ctx or self:Context(), st or state
+  local current = self:Current(ctx, st)
+  if not current then return nil end
+  return ns.RoutePort.Window(current.steps, ctx, st), ctx, st
+end
+
+--- The reward the guide picks when it hands in `questId` (`.turnin id,N`), from the first route that names one
+--- for this character; nil when none does. Shown beside Tauracle's own pick, never clicked.
+function Route:GuideReward(questId, ctx)
+  ctx = ctx or self:Context()
+  if not ns.Sources then return nil end
+  for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
+    for _, step in ipairs(answer.value) do
+      for _, element in ipairs(step.elements) do
+        if element.reward and element.kind == "turnin" and element.questId == questId and ns.RouteFilter.Applies(element.filter, ctx)
+          and ns.RouteFilter.Applies(step.filter, ctx) then
+          return element.reward
+        end
+      end
     end
   end
   return nil

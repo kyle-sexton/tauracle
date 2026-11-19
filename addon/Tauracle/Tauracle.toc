@@ -121,6 +121,8 @@ Features\Route\Port.lua
 Features\Route\Service.lua
 Features\Automation\Options.lua
 Features\Automation\Service.lua
+Features\Automation\Route.lua
+Features\Automation\Helpers.lua
 Features\Onboarding\Service.lua
 Features\Onboarding\Wizard.lua
 Features\Options\Service.lua

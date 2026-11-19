@@ -105,8 +105,10 @@ describe("The options view model", function()
   it("carries a status line an option was given, such as another addon doing its job", function()
     S:SetStatus("sellJunk", "EnhanceQoL already sells junk")
     local automation = ns.OptionsView.Model(S).groups[3]
-    expect(automation.options[2].key).to_equal("sellJunk")
-    expect(automation.options[2].status).to_equal("EnhanceQoL already sells junk")
+    local junk
+    for _, o in ipairs(automation.options) do if o.key == "sellJunk" then junk = o end end
+    expect(junk.status).to_equal("EnhanceQoL already sells junk")
+    expect(automation.options[1].status).to_be_nil()
     S:SetStatus("sellJunk", nil)
   end)
 

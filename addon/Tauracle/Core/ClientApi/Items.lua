@@ -129,6 +129,28 @@ function ClientApi.BagLinks()
   return links
 end
 
+--- How many poor-quality (grey) items with a sell price the bags hold, in stacks.
+function ClientApi.JunkCount()
+  local count = 0
+  for bag = 0, 4 do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      if info and plain(info.quality) == 0 and not plain(info.hasNoValue) then count = count + 1 end
+    end
+  end
+  return count
+end
+
+--- How many of item `itemId` the bags hold.
+function ClientApi.ItemCount(itemId)
+  local count = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemId) or (GetItemCount and GetItemCount(itemId))
+  return plain(count) or 0
+end
+
+function ClientApi.ItemIcon(itemId)
+  return (C_Item and C_Item.GetItemIconByID and plain(C_Item.GetItemIconByID(itemId))) or 134400
+end
+
 --- Links of the open merchant's wares, or nil while no merchant window is open.
 function ClientApi.MerchantLinks()
   if not (MerchantFrame and MerchantFrame:IsShown()) then return nil end

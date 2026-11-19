@@ -55,9 +55,33 @@ test('an allowed call is forbidden outside its file, and any _G or quoted shape 
   const hit = (file, shape, name = 'AcceptQuest') => ({ file, line: 1, match: name, name, shape });
   assert.deepEqual(forbiddenActingCalls([hit(own, 'call')]), []);
   for (const bad of [hit('Tauracle/Core/ClientApi/Quests.lua', 'call'), hit('Tauracle/Features/Automation/Service.lua', 'call'),
-    hit(own, '_G'), hit(own, 'quoted'), hit(own, 'call', 'TakeTaxiNode')]) {
+    hit(own, '_G'), hit(own, 'quoted'), hit(own, 'call', 'C_Container.UseContainerItem')]) {
     assert.deepEqual(forbiddenActingCalls([bad]), [bad]);
   }
+});
+
+test('in a scanned addon, only the mapped calls from their own ClientApi file pass; an unmapped call there and a mapped call elsewhere fail', () => {
+  const root = join(import.meta.dirname, 'fixtures', 'scan-mapped');
+  const hits = scanActingCalls(root);
+  assert.deepEqual(names(hits), [
+    'Tauracle/Core/ClientApi/Automation.lua:4:TakeTaxiNode',
+    'Tauracle/Core/ClientApi/Automation.lua:5:C_MerchantFrame.SellAllJunkItems',
+    'Tauracle/Core/ClientApi/Automation.lua:6:C_Container.UseContainerItem',
+    'Tauracle/Core/ClientApi/Quests.lua:4:TakeTaxiNode',
+    'Tauracle/Core/ClientApi/Quests.lua:5:C_GossipInfo.SelectOption',
+  ]);
+  assert.deepEqual(names(forbiddenActingCalls(hits)), [
+    'Tauracle/Core/ClientApi/Automation.lua:6:C_Container.UseContainerItem',
+    'Tauracle/Core/ClientApi/Quests.lua:4:TakeTaxiNode',
+    'Tauracle/Core/ClientApi/Quests.lua:5:C_GossipInfo.SelectOption',
+  ]);
+});
+
+test('the route automations T18 approved map to the automation ClientApi file, and no item-use call is approved', () => {
+  for (const call of ['TakeTaxiNode', 'ConfirmBinder', 'C_GossipInfo.SelectOption', 'C_GossipInfo.SelectOptionByIndex', 'C_MerchantFrame.SellAllJunkItems']) {
+    assert.equal(AUTOMATION[call], 'Tauracle/Core/ClientApi/Automation.lua', call);
+  }
+  for (const call of ['UseContainerItem', 'C_Container.UseContainerItem', 'UseItemByName', 'UseAction']) assert.equal(AUTOMATION[call], undefined, call);
 });
 
 test('no file any Tauracle addon loads makes an acting call AC10 forbids', () => {

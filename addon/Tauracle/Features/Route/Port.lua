@@ -3,8 +3,11 @@
 --   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival" }
 --   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
 --     optional?, completewith? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step)
---   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "text", questId?, objective?, level?, xp?, text?, filter? }
--- A route state answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level, needed).
+--   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "text", questId?, objective?, reward?, level?, xp?, text?, filter? }
+--     or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs", "gossip" (options = gossip
+--     option ids), "skipgossip" (choices?), "use" (itemId), "target" (name)
+-- A route state answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level,
+-- needed), and optionally Bound(areaId) (whether the hearth is bound there; nil when unknown).
 -- Progress counts quest and xp elements only; text and travel steps are hints; optional and completewith steps never block.
 local _, ns = ...
 
@@ -90,6 +93,12 @@ local GUARDS = {
     for _, q in ipairs(g.questIds) do if state:Done(q) then return false end end
     return true
   end,
+  -- The step is done once the hearth is bound at the area (reverse: until it is); a state that cannot tell keeps it.
+  bindlocation = function(g, state)
+    local bound = state.Bound and state:Bound(g.areaId)
+    if bound == nil then return true end
+    return bound == (g.reverse == true)
+  end,
 }
 
 --- Whether a step is for this character now: its filter and every guard that applies to them.
@@ -156,6 +165,69 @@ function Port.Current(steps, ctx, state)
   local first = Port.Upcoming(steps, ctx, state, 1)[1]
   if first then return first.step, first.position end
   return nil
+end
+
+-- Whether a step has an element that counts for progress (Port.Element answers for it).
+local function counted(step, ctx, state)
+  for _, element in ipairs(step.elements) do
+    if Port.Element(element, ctx, state) ~= nil then return true end
+  end
+  return false
+end
+
+-- Earlier steps marked `#completewith <label>` stay active until the labelled step; this far back is looked at.
+local COMPLETEWITH_REACH = 40
+local labelsOf = setmetatable({}, { __mode = "k" })
+
+local function labels(steps)
+  local found = labelsOf[steps]
+  if not found then
+    found = {}
+    for i, step in ipairs(steps) do
+      if step.label and not found[step.label] then found[step.label] = i end
+    end
+    labelsOf[steps] = found
+  end
+  return found
+end
+
+--- The steps whose hints (flights, hearth, gossip, items, targets) apply now: part 1 is the current step, the
+--- hint-only steps just before it, and earlier `#completewith <label>` steps whose labelled step is not passed yet;
+--- part 2 is the next step and the hint-only steps between the two. RestedXP keeps such steps active beside the
+--- current one (RXPGuides `step.active`). Returns { { step, part, position } } in route order, empty when nothing
+--- is left to do.
+function Port.Window(steps, ctx, state)
+  local upcoming = Port.Upcoming(steps, ctx, state, 2)
+  local out, seen = {}, {}
+  local function add(i, part)
+    if seen[i] then return end
+    seen[i] = true
+    out[#out + 1] = { step = steps[i], part = part, position = i }
+  end
+  local function hintsBefore(position, stop, part)
+    for i = position - 1, stop + 1, -1 do
+      local step = steps[i]
+      if counted(step, ctx, state) then return end
+      if Port.Applies(step, ctx, state) then add(i, part) end
+    end
+  end
+  local first = upcoming[1]
+  if not first then return out end
+  hintsBefore(first.position, 0, 1)
+  local byLabel = labels(steps)
+  for i = first.position - 1, math.max(1, first.position - COMPLETEWITH_REACH), -1 do
+    local step = steps[i]
+    local labelled = step.completewith ~= "next" and byLabel[step.completewith or ""]
+    if labelled and labelled >= first.position and not counted(step, ctx, state) and Port.Applies(step, ctx, state) then add(i, 1) end
+  end
+  add(first.position, 1)
+  local second = upcoming[2]
+  if second then
+    hintsBefore(second.position, first.position, 2)
+    add(second.position, 2)
+  end
+  table.sort(out, function(a, b) return a.position < b.position end)
+  return out
 end
 
 --- Whether a route has a guide for this level: one whose level range (step.first..step.top) holds it, or no

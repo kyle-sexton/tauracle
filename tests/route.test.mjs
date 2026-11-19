@@ -60,8 +60,67 @@ test('steps for other seasons are dropped, unknown directives are counted, and e
   const ids = guides.flatMap((g) => g.steps.flatMap((s) => s.elements.map((e) => e.questId))).filter(Boolean);
   assert.ok(!ids.includes(8888), 'Season of Discovery step dropped');
   assert.deepEqual(report.unknown, { frobnicate: 1 });
-  assert.ok(report.ignored.target >= 1 && report.ignored.mob >= 1);
+  assert.ok(report.ignored.mob >= 1);
+  assert.equal(report.ignored.target, undefined, '.target is compiled, not ignored');
+  assert.deepEqual(guides.find((g) => g.name === '1-6 Mulgore').steps[1].elements.at(-1), { kind: 'target', name: 'Grull Hawkwind' });
   assert.equal(report.world, 3);
+});
+
+// Lines in the shapes the installed Forever guides use (Horde-12-22_Barrens.lua and others, read 2026-11-19).
+test('flight, hearth, bind, gossip, item, target and reward directives compile into step elements and guards', () => {
+  const text = [
+    '#name Directives',
+    'step',
+    '    .fly Crossroads >>Fly to The Crossroads',
+    '    .fly Westfall >> Fly to Westfall << !NightElf',
+    '    .target +Dark Cleric Duesten << Priest',
+    '    .target Falfaan Halfwind::271465',
+    'step',
+    '    .home >>Set your Hearthstone to Crossroads',
+    '    .bindlocation 380',
+    'step',
+    '    .hs >> Hearth to Thunder Bluff',
+    '    .bindlocation 1638,1',
+    '    .use 6948',
+    '    .use 2862 << Rogue/Warrior --Rough Sharpening Stone (1)',
+    'step',
+    '    .gossipoption 95406 >> Talk to |cRXP_FRIENDLY_The Threshwackonator 4100|r to start the escort',
+    '    .skipgossipid 137550 --I would like to buy from you.',
+    '    .skipgossip',
+    '    .skipgossip 3544,1,2',
+    'step',
+    '    .turnin 457,2 >> Turn in The Balance of Nature',
+    '    .turnin 458 >> Turn in another',
+    '    .complete 747,1',
+  ].join('\n');
+  const { guide, report } = compileGuideText(text);
+  const [fly, home, hs, gossip, turnin] = guide.steps;
+  assert.deepEqual(fly.elements, [
+    { kind: 'fly', location: 'Crossroads', text: 'Fly to The Crossroads' },
+    { kind: 'fly', location: 'Westfall', text: 'Fly to Westfall', filter: '!NightElf' },
+    { kind: 'target', name: 'Dark Cleric Duesten', filter: 'Priest' },
+    { kind: 'target', name: 'Falfaan Halfwind' },
+  ]);
+  assert.deepEqual(home.elements, [{ kind: 'home', text: 'Set your Hearthstone to Crossroads' }]);
+  assert.deepEqual(home.guards, [{ kind: 'bindlocation', areaId: 380 }]);
+  assert.deepEqual(hs.elements, [
+    { kind: 'hs', text: 'Hearth to Thunder Bluff' },
+    { kind: 'use', itemId: 6948 },
+    { kind: 'use', itemId: 2862, filter: 'Rogue/Warrior' },
+  ]);
+  assert.deepEqual(hs.guards, [{ kind: 'bindlocation', areaId: 1638, reverse: true }]);
+  assert.deepEqual(gossip.elements, [
+    { kind: 'gossip', options: [95406], text: 'Talk to The Threshwackonator 4100 to start the escort' },
+    { kind: 'gossip', options: [137550] },
+    { kind: 'skipgossip' },
+    { kind: 'skipgossip', choices: [3544, 1, 2] },
+  ]);
+  assert.deepEqual(turnin.elements, [
+    { kind: 'turnin', questId: 457, reward: 2, text: 'Turn in The Balance of Nature' },
+    { kind: 'turnin', questId: 458, text: 'Turn in another' },
+    { kind: 'complete', questId: 747, objective: 1 },
+  ]);
+  assert.deepEqual({ unknown: report.unknown, ignored: report.ignored }, { unknown: {}, ignored: {} });
 });
 
 test('the rendered Lua loads in Lua and keeps quest ids as numbers', async () => {

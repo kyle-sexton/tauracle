@@ -73,6 +73,11 @@
     "SelectAvailableQuest": "Tauracle/Core/ClientApi/Automation.lua",
     "SelectActiveQuest": "Tauracle/Core/ClientApi/Automation.lua",
     "C_GossipInfo.SelectAvailableQuest": "Tauracle/Core/ClientApi/Automation.lua",
-    "C_GossipInfo.SelectActiveQuest": "Tauracle/Core/ClientApi/Automation.lua"
+    "C_GossipInfo.SelectActiveQuest": "Tauracle/Core/ClientApi/Automation.lua",
+    "TakeTaxiNode": "Tauracle/Core/ClientApi/Automation.lua",
+    "ConfirmBinder": "Tauracle/Core/ClientApi/Automation.lua",
+    "C_GossipInfo.SelectOption": "Tauracle/Core/ClientApi/Automation.lua",
+    "C_GossipInfo.SelectOptionByIndex": "Tauracle/Core/ClientApi/Automation.lua",
+    "C_MerchantFrame.SellAllJunkItems": "Tauracle/Core/ClientApi/Automation.lua"
   }
 }

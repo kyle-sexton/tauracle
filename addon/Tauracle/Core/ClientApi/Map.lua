@@ -19,6 +19,24 @@ function ClientApi.MapName(uiMapId)
   return info and plain(info.name)
 end
 
+--- Whether the hearthstone is bound at area `areaId` (GetBindLocation's name against C_Map.GetAreaInfo's, as
+--- RestedXP's .bindlocation compares them); nil when either name is unknown.
+function ClientApi.BoundAt(areaId)
+  local bound = GetBindLocation and plain(GetBindLocation())
+  local area = areaId and C_Map.GetAreaInfo and plain(C_Map.GetAreaInfo(areaId))
+  if not (bound and area) then return nil end
+  return bound == area
+end
+
+--- The flight master's nodes while the taxi map is open: { index, name, kind } ("CURRENT", "REACHABLE", "NONE").
+function ClientApi.TaxiNodes()
+  local nodes = {}
+  for i = 1, plain(NumTaxiNodes()) or 0 do
+    nodes[#nodes + 1] = { index = i, name = plain(TaxiNodeName(i)), kind = plain(TaxiNodeGetType(i)) }
+  end
+  return nodes
+end
+
 --- The uiMapId of the continent a map lies on (Enum.UIMapType.Continent = 2), or nil.
 function ClientApi.MapContinent(uiMapId)
   local info = uiMapId and C_Map.GetMapInfo(uiMapId)

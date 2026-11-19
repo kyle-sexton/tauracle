@@ -156,6 +156,22 @@ describe("Reward highlight", function()
     ns.Events:Dispatch("QUEST_FINISHED")
     expect(hidden).to_equal({ "3:Interface\\Buttons\\CheckButtonHilight" })
   end)
+
+  it("ticks the reward the route's guide picks beside Tauracle's own pick and names both, still selecting none", function()
+    buttons()
+    local picks = { [77] = 1 }
+    ns.Facade.Route = { GuideReward = function(_, id) return picks[id] end }
+    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 2 } }, best = 2, trinkets = {} } end }
+    local said = #printed
+    ns.Rewards:OnQuestComplete()
+    expect(shown).to_equal({ "2:Interface\\Buttons\\CheckButtonHilight", "1:Interface\\RaidFrame\\ReadyCheck-Ready" })
+    expect({ printed[said + 1], printed[said + 2] }).to_equal({ "Tauracle: the route's guide takes reward 1, [Mail]", "Tauracle: take reward 2, [Leather]" })
+    buttons()
+    picks[77] = 5
+    ns.Rewards:OnQuestComplete()
+    expect(shown).to_equal({ "2:Interface\\Buttons\\CheckButtonHilight" })
+    ns.Facade.Route = nil
+  end)
 end)
 
 describe("Loot roll overlay", function()
