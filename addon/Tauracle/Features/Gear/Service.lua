@@ -37,10 +37,7 @@ local function planAllows(info)
   return true
 end
 
---- The link without its enchant and gems, so neither side of a comparison counts them.
-local function unenchanted(link)
-  return (link:gsub("(item:%-?%d+):%-?%d*:%-?%d*:%-?%d*:%-?%d*:%-?%d*", "%1:::::"))
-end
+local function unenchanted(link) return ns.ItemReader.Unenchanted(link) end
 
 local function score(item)
   if ns.Features:IsOn("gearLevelingWeights") then

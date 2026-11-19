@@ -15,5 +15,15 @@ TauracleJournal = {
 ["agree"] = true,
 },
 },
+{
+["time"] = 201,
+["kind"] = "item-stats",
+["subject"] = "item:2",
+["data"] = {
+["stats"] = {
+["ITEM_MOD_INTELLECT_SHORT"] = 9,
+},
+},
+},
 },
 }

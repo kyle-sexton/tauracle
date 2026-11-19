@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { PARITY_DIR, checkLedger, formatReport, readLedger, readLedgers, summarize, validateLedger } from '../tools/parity.mjs';
+import { PARITY_DIR, checkLedger, formatCompare, formatReport, readLedger, readLedgers, summarize, validateLedger } from '../tools/parity.mjs';
 
 const fixtures = join(import.meta.dirname, 'fixtures', 'parity');
 const tool = join(import.meta.dirname, '..', 'tools', 'parity.mjs');
@@ -68,6 +68,7 @@ test('the schema check rejects unknown values, phases outside 16..22 and 25, and
 
 // The fixture saves hold, per character, the pawn-compare entries Sources/Pawn/Live.lua writes: Turok compared item 1
 // twice (disagree, then agree after a change), disagreed on item 2 and skipped item 3; Sarkus agreed on item 1.
+// Turok's item 2 has two item-stats entries (the later one is the one the verdicts used); Sarkus has its own.
 const compareWtf = join(fixtures, '..', 'parity-compare', 'WTF');
 
 test('--compare Pawn counts each character\'s latest verdict per item and lists every disagreement', () => {
@@ -75,8 +76,18 @@ test('--compare Pawn counts each character\'s latest verdict per item and lists 
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.trim().split('\n'), [
     'addon=Pawn items=3 agree=2 disagree=1 skipped=1',
-    'disagree character=Turok item=2 scale="Classic":DRUID2 tauracle=true pawn=false tauracleScore=12 pawnValue=11',
+    'disagree character=Turok item=2 scale="Classic":DRUID2 tauracle=true pawn=false tauracleScore=12 pawnValue=11 '
+      + 'scored=AGILITY:5,ATTACK_POWER:14,DPS:7.47,STAMINA:3 raw=AGILITY:5,STAMINA:3',
   ]);
+});
+
+test('--compare prints one scored set when it matches the raw stats, and raw alone for an entry written without one', () => {
+  const disagreement = (stats) => ({ items: 1, agree: 0, disagree: 1, skipped: 0, disagreements: [{ character: 'Turok',
+    entry: { subject: 'item:4', data: { tauracle: true, pawn: false } }, stats }] });
+  assert.equal(formatCompare('Pawn', disagreement({ stats: { ITEM_MOD_SPIRIT_SHORT: 2 }, scored: { ITEM_MOD_SPIRIT_SHORT: 2 } })).split('\n')[1],
+    'disagree character=Turok item=4 tauracle=true pawn=false scored=SPIRIT:2');
+  assert.equal(formatCompare('Pawn', disagreement({ stats: { ITEM_MOD_SPIRIT_SHORT: 2 } })).split('\n')[1],
+    'disagree character=Turok item=4 tauracle=true pawn=false raw=SPIRIT:2');
 });
 
 test('--compare Pawn --character reads one character\'s save only', () => {

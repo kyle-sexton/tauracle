@@ -87,4 +87,27 @@ function ClientApi.BagLinks()
   return links
 end
 
+--- Links of the open merchant's wares, or nil while no merchant window is open.
+function ClientApi.MerchantLinks()
+  if not (MerchantFrame and MerchantFrame:IsShown()) then return nil end
+  local links = {}
+  for i = 1, (GetMerchantNumItems() or 0) do
+    local link = plain(GetMerchantItemLink(i))
+    if link then links[#links + 1] = link end
+  end
+  return links
+end
+
+--- Links on the default auction house's browse page, or nil while it is closed or this client lacks the list calls.
+function ClientApi.AuctionLinks()
+  if not (AuctionFrame and AuctionFrame:IsShown() and type(GetNumAuctionItems) == "function"
+    and type(GetAuctionItemLink) == "function") then return nil end
+  local links = {}
+  for i = 1, (GetNumAuctionItems("list") or 0) do
+    local link = plain(GetAuctionItemLink("list", i))
+    if link then links[#links + 1] = link end
+  end
+  return links
+end
+
 ns.Boot:Step("Core\\ClientApi\\Items.lua")

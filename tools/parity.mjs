@@ -4,7 +4,8 @@
 // --check exits 1 while a high or medium row is `todo` (a ledger with "gate": false is a backlog and always passes);
 // tools/sources.mjs --disable refuses an addon whose check fails. --report prints counts per addon, then each high or
 // medium `todo` row no phase delivers (`unphased`), which are the waiver questions for the player. --compare reads the
-// pawn-compare Journal entries of every character's save (or one) and prints items=N agree=A disagree=D, then each disagreement.
+// pawn-compare Journal entries of every character's save (or one) and prints items=N agree=A disagree=D, then each disagreement
+// with both verdicts and the item's stats from its latest item-stats entry (scored, and raw where it differs).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, repoRoot } from './config.mjs';
@@ -93,24 +94,46 @@ export function formatReport(ledgers) {
 // The Journal kind each source addon's live comparison writes (Sources/<addon>/Live.lua).
 const COMPARE_KINDS = { Pawn: 'pawn-compare' };
 
-/** { items, agree, disagree, skipped, disagreements }: the latest compare entry per character and item. */
+/** { items, agree, disagree, skipped, disagreements }: the latest compare entry per character and item; each
+ *  disagreement carries `stats`, the data of that character's latest item-stats entry for the item. */
 export function compareSummary(saves, kind) {
   const latest = new Map();
+  const stats = new Map();
   for (const { character, entries } of saves) {
-    for (const e of entries) if (e.kind === kind) latest.set(`${character}\0${e.subject}`, { character, entry: e });
+    for (const e of entries) {
+      const key = `${character}\0${e.subject}`;
+      if (e.kind === kind) latest.set(key, { character, entry: e, key });
+      else if (e.kind === 'item-stats') stats.set(key, e.data);
+    }
   }
   const rows = [...latest.values()];
   const compared = rows.filter((r) => r.entry.data?.status === 'compared');
-  const disagreements = compared.filter((r) => r.entry.data.agree !== true);
+  const disagreements = compared.filter((r) => r.entry.data.agree !== true)
+    .map(({ character, entry, key }) => ({ character, entry, stats: stats.get(key) }));
   return { items: compared.length, agree: compared.length - disagreements.length, disagree: disagreements.length,
     skipped: rows.length - compared.length, disagreements };
 }
 
+// AGILITY:5,DPS:7.5 (ITEM_MOD_ and _SHORT dropped, sorted by key, numbers to two decimals).
+const statList = (stats) => Object.entries(stats)
+  .map(([k, v]) => [k.replace(/^ITEM_MOD_/, '').replace(/_SHORT$/, ''), typeof v === 'number' ? Number(v.toFixed(2)) : v])
+  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}:${v}`).join(',');
+
+// scored= is what Tauracle weighed; raw= (the stat API's) only where it differs, or alone for an entry with no scored set.
+const statsField = (data) => {
+  if (!data?.stats) return [];
+  const raw = statList(data.stats);
+  if (!data.scored) return [`raw=${raw}`];
+  const scored = statList(data.scored);
+  return scored === raw ? [`scored=${scored}`] : [`scored=${scored}`, `raw=${raw}`];
+};
+
 export function formatCompare(addon, s) {
   const field = (d, k) => (d[k] === undefined ? [] : [`${k}=${d[k]}`]);
   return [`addon=${addon} items=${s.items} agree=${s.agree} disagree=${s.disagree} skipped=${s.skipped}`,
-    ...s.disagreements.map(({ character, entry }) => [`disagree character=${character} item=${entry.subject.replace(/^item:/, '')}`,
-      ...['scale', 'tauracle', 'pawn', 'tauracleScore', 'pawnValue', 'tauraclePercent', 'pawnPercent'].flatMap((k) => field(entry.data, k))].join(' '))].join('\n');
+    ...s.disagreements.map(({ character, entry, stats }) => [`disagree character=${character} item=${entry.subject.replace(/^item:/, '')}`,
+      ...['scale', 'tauracle', 'pawn', 'tauracleScore', 'pawnValue', 'tauraclePercent', 'pawnPercent'].flatMap((k) => field(entry.data, k)),
+      ...statsField(stats)].join(' '))].join('\n');
 }
 
 async function runCompare(addon, wtfDir, character) {

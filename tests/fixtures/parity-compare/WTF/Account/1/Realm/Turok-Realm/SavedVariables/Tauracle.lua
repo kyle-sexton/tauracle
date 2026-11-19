@@ -36,6 +36,33 @@ TauracleJournal = {
 },
 },
 {
+["time"] = 98,
+["kind"] = "item-stats",
+["subject"] = "item:2",
+["data"] = {
+["stats"] = {
+["ITEM_MOD_AGILITY_SHORT"] = 1,
+},
+},
+},
+{
+["time"] = 99,
+["kind"] = "item-stats",
+["subject"] = "item:2",
+["data"] = {
+["stats"] = {
+["ITEM_MOD_STAMINA_SHORT"] = 3,
+["ITEM_MOD_AGILITY_SHORT"] = 5,
+},
+["scored"] = {
+["ITEM_MOD_STAMINA_SHORT"] = 3,
+["ITEM_MOD_AGILITY_SHORT"] = 5,
+["ITEM_MOD_ATTACK_POWER_SHORT"] = 14,
+["DPS"] = 7.4666666667,
+},
+},
+},
+{
 ["time"] = 103,
 ["kind"] = "pawn-compare",
 ["subject"] = "item:2",

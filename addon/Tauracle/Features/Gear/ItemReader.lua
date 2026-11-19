@@ -128,6 +128,24 @@ function ItemReader.Read(link)
   return item
 end
 
+--- The link without its enchant and gems, so neither side of a comparison counts them.
+function ItemReader.Unenchanted(link)
+  return (link:gsub("(item:%-?%d+):%-?%d*:%-?%d*:%-?%d*:%-?%d*:%-?%d*", "%1:::::"))
+end
+
+--- The stats the Gear slice scores for a read item: the game's keys plus the tooltip's Equip bonuses, and for a
+--- weapon MIN_DAMAGE, MAX_DAMAGE, SPEED and DPS. A copy, so the cached item stays as read.
+function ItemReader.Scored(item)
+  local out = {}
+  for k, v in pairs(item.stats) do out[k] = v end
+  local w = item.weapon
+  if w then
+    out.MIN_DAMAGE, out.MAX_DAMAGE, out.SPEED = w.min, w.max, w.speed
+    if w.speed > 0 then out.DPS = (w.min + w.max) / 2 / w.speed end
+  end
+  return out
+end
+
 --- Forgets cached items (a spec's tests reuse links with new stats).
 function ItemReader.Reset() cache = {} end
 

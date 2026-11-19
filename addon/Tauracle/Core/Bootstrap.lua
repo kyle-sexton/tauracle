@@ -57,6 +57,12 @@ function commands.dump(what, uiMapId)
   api.Print(string.format("Tauracle: saved %d quests for map %s. /reload to write them to disk.", #rows, tostring(map)))
 end
 
+-- /taur check gear: what a hover journals, for every item in reach (Features/Gear/Tooltip.lua).
+function commands.check(what)
+  if what ~= "gear" then return api.Print("Tauracle: /taur check gear") end
+  ns.GearCheck:Start()
+end
+
 -- /taur train: what the trainer can teach now. /taur talents: the plan's next steps.
 function commands.train() ns.Facade.Training:Report() end
 
@@ -105,7 +111,7 @@ api.RegisterSlash("TAURACLE", "/taur", function(input)
   local words = {}
   for word in string.gmatch(input or "", "%S+") do words[#words + 1] = word end
   local command = commands[words[1] or "options"]
-  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur [options] | status | setup | train | talents | route [preview <level>] | dump quests [uiMapId | all]") end
+  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur [options] | status | setup | train | talents | route [preview <level>] | check gear | dump quests [uiMapId | all]") end
 end)
 
 ns.Events:Attach()

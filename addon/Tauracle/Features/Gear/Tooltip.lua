@@ -1,6 +1,7 @@
 -- Adds the Gear verdict to every item tooltip (green border on an upgrade), and journals each item once a session:
 -- its verdict (item-verdict), the raw stats the game reports for it (item-stats), and, while Pawn is loaded,
--- Pawn's own verdict beside Tauracle's (pawn-compare, Sources/Pawn/Live.lua).
+-- Pawn's own verdict beside Tauracle's (pawn-compare, Sources/Pawn/Live.lua). GearCheck writes the same entries
+-- for every item in reach on /taur check gear.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -28,16 +29,32 @@ function GearTooltip.Line(v)
   return string.format("Tauracle: not an upgrade (%s)%s", scale, mark), GREY
 end
 
+-- stats: what the game's stat API reports; scored: what the Gear slice scores (ItemReader.Scored), nil until read.
+local function writeStats(itemId, link)
+  local stats = api.ItemStats(link)
+  if not stats then return false end
+  local reader = ns.ItemReader
+  local item = reader and reader.Read(reader.Unenchanted(link))
+  ns.Journal:Append("item-stats", "item:" .. itemId, { stats = stats, scored = item and reader.Scored(item) })
+  return true
+end
+
 local function journalStats(v, link)
   if GearTooltip.statsLogged[v.itemId] then return end
-  local stats = api.ItemStats(link)
-  if not stats then return end
-  GearTooltip.statsLogged[v.itemId] = true
-  ns.Journal:Append("item-stats", "item:" .. v.itemId, { stats = stats })
+  if writeStats(v.itemId, link) then GearTooltip.statsLogged[v.itemId] = true end
 end
 
 -- Reading Pawn's verdict can fill a tooltip inside this handler; that nested call adds nothing.
 local busy = false
+
+local function comparePawn(link, v)
+  if not ns.PawnLive then return nil end
+  busy = true
+  local ok, data = pcall(ns.PawnLive.Compare, ns.PawnLive, link, v)
+  busy = false
+  if not ok then error(data, 0) end
+  return data
+end
 
 function GearTooltip.Handle(tooltip, link)
   if busy or not ns.Features:IsOn("gearVerdicts") then return end
@@ -69,5 +86,90 @@ ns.Events:On("PLAYER_LOGIN", function() api.OnItemTooltip(GearTooltip.Handle) en
 ns.Features:OnChange("gearVerdicts", function() GearTooltip.logged = {} end)
 ns.Features:OnChange("gearLevelingWeights", function() GearTooltip.logged = {} end)
 
+-- /taur check gear: for every item in reach without hovering it (worn, bags, the open merchant, the auction house's
+-- browse page), the item-stats and pawn-compare entries a hover writes, a few items a frame, then one gear-check
+-- entry with the counts. A run stays under MAX_ENTRIES so it never pushes most of the Journal out.
+local BATCH, MAX_ENTRIES, TRIES, RETRY_SECONDS = 4, 200, 5, 0.5
+local PER_ITEM = 2
+
+local function gather()
+  local seen, queue, counts = {}, {}, { equipped = 0, bags = 0, merchant = 0, auction = 0 }
+  local function add(source, links)
+    for _, link in ipairs(links or {}) do
+      if not seen[link] then
+        seen[link] = true
+        queue[#queue + 1] = link
+        counts[source] = counts[source] + 1
+      end
+    end
+  end
+  local worn = {}
+  for slot = 1, 19 do worn[#worn + 1] = api.EquippedLink(slot) end
+  add("equipped", worn)
+  add("bags", api.BagLinks())
+  add("merchant", api.MerchantLinks())
+  add("auction", api.AuctionLinks())
+  return queue, counts
+end
+
+local function checkOne(run, link)
+  local v = ns.Facade.Gear:EvaluateItem(link)
+  if not v then run.notGear = run.notGear + 1 return end
+  if v.pending then
+    api.ItemLoaded(link)
+    run.waiting[#run.waiting + 1] = link
+    return
+  end
+  -- One entry stays free for the summary.
+  if run.entries + PER_ITEM > MAX_ENTRIES - 1 then run.capped = run.capped + 1 return end
+  run.items = run.items + 1
+  if writeStats(v.itemId, link) then run.entries = run.entries + 1 end
+  local data = comparePawn(link, v)
+  if not data then return end
+  run.entries = run.entries + 1
+  if data.status ~= "compared" then return end
+  run.compared = run.compared + 1
+  if data.agree then run.agree = run.agree + 1 else run.disagree = run.disagree + 1 end
+end
+
+local GearCheck = {}
+
+local function finish(run, counts)
+  GearCheck.running = false
+  ns.Journal:Append("gear-check", api.PlayerName() or "?", {
+    equipped = counts.equipped, bags = counts.bags, merchant = counts.merchant, auction = counts.auction,
+    items = run.items, compared = run.compared, agree = run.agree, disagree = run.disagree,
+    unloaded = #run.waiting, notGear = run.notGear, capped = run.capped,
+  })
+  local text = string.format("Tauracle: checked %d items (Pawn agrees on %d, disagrees on %d); /reload to save",
+    run.items, run.agree, run.disagree)
+  if run.capped > 0 then text = text .. string.format("; %d more did not fit in the Journal", run.capped) end
+  if #run.waiting > 0 then text = text .. string.format("; %d never loaded", #run.waiting) end
+  api.Print(text)
+end
+
+function GearCheck:Start()
+  if self.running then return api.Print("Tauracle: a gear check is already running.") end
+  local queue, counts = gather()
+  self.running = true
+  local run = { items = 0, entries = 0, compared = 0, agree = 0, disagree = 0, notGear = 0, capped = 0, waiting = {} }
+  local one = api.Protect("gear-check", checkOne)
+  local done, tries = 0, 0
+  local function tick()
+    local last = math.min(done + BATCH, #queue)
+    for k = done + 1, last do one(run, queue[k]) end
+    done = last
+    if done < #queue then return api.After(0, tick) end
+    if #run.waiting > 0 and tries < TRIES then
+      tries = tries + 1
+      queue, run.waiting, done = run.waiting, {}, 0
+      return api.After(RETRY_SECONDS, tick)
+    end
+    finish(run, counts)
+  end
+  api.After(0, tick)
+end
+
+ns.GearCheck = GearCheck
 ns.GearTooltip = GearTooltip
 ns.Boot:Step("Features\\Gear\\Tooltip.lua")
