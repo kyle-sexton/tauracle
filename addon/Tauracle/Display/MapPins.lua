@@ -4,7 +4,7 @@
 local _, ns = ...
 
 local api = ns.ClientApi
-local PINS_LIB = "HereBeDragonsQuestie-Pins-2.0"
+local PINS_LIB = "HereBeDragonsTauracle-Pins-2.0"
 local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
 
 -- Draws through HereBeDragons-Pins (vendored from Questie's Libs) into pooled frames.

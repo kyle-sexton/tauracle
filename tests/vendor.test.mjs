@@ -26,6 +26,22 @@ test('QuestieDB is copied as Tauracle_QuestieDB with a manifest the game will lo
   assert.ok(existsSync(join(dir, 'src', 'config.lua')));
 });
 
+test('the QuestieDB copy publishes its own global and leaves LibQuestieDB and QuestDB to the original', (t) => {
+  const { out } = run(t);
+  const api = readFileSync(join(out, 'Tauracle_QuestieDB', 'src', 'api.lua'), 'utf8');
+  assert.match(api, /^_G\.TauracleQuestieDB = LibQuestieDB$/m);
+  assert.doesNotMatch(api, /^\s*_G\.LibQuestieDB\s*=/m);
+  assert.doesNotMatch(api, /^\s*_G\[entityType\.name/m);
+});
+
+test('the copied map-pin libraries are renamed so they never share Questie\'s instance', (t) => {
+  const { out } = run(t);
+  const pins = readFileSync(join(out, 'Tauracle', 'Vendor', 'Libs', 'HereBeDragons', 'HereBeDragons-Pins-2.0.lua'), 'utf8');
+  assert.match(pins, /"HereBeDragonsTauracle-Pins-2\.0"/);
+  assert.match(pins, /LibStub\("HereBeDragonsTauracle-2\.0"\)/);
+  assert.doesNotMatch(pins, /HereBeDragonsQuestie/);
+});
+
 test('the map-pin libraries are copied into Tauracle/Vendor/Libs', (t) => {
   const { out } = run(t);
   for (const file of ['LibStub/LibStub.lua', 'CallbackHandler-1.0/CallbackHandler-1.0.lua', 'HereBeDragons/HereBeDragons-2.0.lua', 'HereBeDragons/HereBeDragons-Pins-2.0.lua']) {

@@ -18,7 +18,7 @@ local function entity(rows)
     GetAllIds = function() local ids = {} for id in pairs(rows) do ids[#ids + 1] = id end table.sort(ids) return ids end,
   }
 end
-LibQuestieDB = { contractVersion = 4, Quest = entity(quests), Npc = entity(npcs), Object = entity(objects) }
+TauracleQuestieDB = { contractVersion = 4, Quest = entity(quests), Npc = entity(npcs), Object = entity(objects) }
 ns.ClientApi.Global = function(name) return _G[name] end
 ns.AreaToUiMap = { [141] = 1438, [1] = 1426 }
 
@@ -46,10 +46,10 @@ describe("QuestieDB adapter", function()
     expect(adapter.provides.QuestSource:QuestsOn(9999)).to_be_nil()
   end)
 
-  it("fails the probe when LibQuestieDB is missing", function()
-    local saved = LibQuestieDB
-    LibQuestieDB = nil
+  it("fails the probe when the copy is missing", function()
+    local saved = TauracleQuestieDB
+    TauracleQuestieDB = nil
     expect(adapter.probe()).to_equal(false)
-    LibQuestieDB = saved
+    TauracleQuestieDB = saved
   end)
 end)

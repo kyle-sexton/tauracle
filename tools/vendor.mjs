@@ -22,6 +22,14 @@ function vendorQuestieDB(addonsDir, outRoot) {
   renameSync(join(dest, 'QuestieDB_Forever.toc'), toc);
   const text = readFileSync(toc, 'utf8').replaceAll('Interface\\AddOns\\QuestieDB\\', 'Interface\\AddOns\\Tauracle_QuestieDB\\');
   writeFileSync(toc, text);
+  // The original QuestieDB and Questie keep the LibQuestieDB and QuestDB/NpcDB/... globals; the copy
+  // publishes only TauracleQuestieDB, so loading after Questie never swaps Questie's data out.
+  const apiFile = join(dest, 'src', 'api.lua');
+  const api = readFileSync(apiFile, 'utf8')
+    .replace(/^(\s*)_G\[entityType\.name \.\. "DB"\] = entity$/m, '$1-- Tauracle copy: entity globals stay with the original QuestieDB')
+    .replace(/^_G\.LibQuestieDB = LibQuestieDB$/m, '_G.TauracleQuestieDB = LibQuestieDB');
+  if (!/^_G\.TauracleQuestieDB = LibQuestieDB$/m.test(api)) throw new Error('QuestieDB src/api.lua no longer sets _G.LibQuestieDB; update tools/vendor.mjs');
+  writeFileSync(apiFile, api);
   const contract = /^## X-Contract-Version: (\d+)/m.exec(text);
   return { source: 'QuestieDB', version: contract ? `contract-${contract[1]}` : 'unknown' };
 }
@@ -30,7 +38,9 @@ function vendorLibs(addonsDir, outRoot) {
   for (const file of LIBS) {
     const dest = join(outRoot, 'Tauracle', 'Vendor', 'Libs', file);
     mkdirSync(join(dest, '..'), { recursive: true });
-    cpSync(join(addonsDir, 'Questie', 'Libs', file), dest);
+    // Questie ships HereBeDragons under its own LibStub names; rename ours so the two never share an instance.
+    const text = readFileSync(join(addonsDir, 'Questie', 'Libs', file), 'utf8').replaceAll('HereBeDragonsQuestie', 'HereBeDragonsTauracle');
+    writeFileSync(dest, text);
   }
   return { source: 'Questie-Libs', version: 'copied' };
 }

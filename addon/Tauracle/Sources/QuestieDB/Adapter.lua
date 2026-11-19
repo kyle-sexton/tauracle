@@ -1,10 +1,10 @@
--- QuestSource over LibQuestieDB (the vendored Tauracle_QuestieDB addon). Questie's conventions:
+-- QuestSource over TauracleQuestieDB (the vendored Tauracle_QuestieDB addon's LibQuestieDB). Questie's conventions:
 -- startedBy = { npcIds, objectIds, itemIds }; spawns = { [areaId] = { { x, y }, ... } } in 0-100.
 local _, ns = ...
 
 local api = ns.ClientApi
 
-local function db() return api.Global("LibQuestieDB") end
+local function db() return api.Global("TauracleQuestieDB") end
 
 local function addStarts(starts, spawns)
   for areaId, points in pairs(spawns or {}) do
