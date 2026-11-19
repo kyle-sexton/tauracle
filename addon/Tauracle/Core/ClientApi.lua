@@ -87,14 +87,14 @@ function ClientApi.KnownSpell(spellId)
   return plain(C_SpellBook.IsSpellKnown(spellId, Enum.SpellBookSpellBank.Player)) == true
 end
 
--- Profession spells (Classic ids, the Forever class kit): the skill itself or its Find spell.
-local GATHERING_SPELLS = { mining = { 2575, 2580 }, herbalism = { 2366, 2383 } }
+-- Skill line ids, read by id so the game's language does not matter (as GatherLite's compat.lua does).
+local SKILL_LINE = { herbalism = 182, mining = 186 }
 
-function ClientApi.HasGatheringSkill(skill)
-  for _, id in ipairs(GATHERING_SPELLS[skill] or {}) do
-    if ClientApi.KnownSpell(id) then return true end
-  end
-  return false
+--- The character's skill in a gathering profession (rank plus bonuses), or 0 when it is not trained.
+function ClientApi.GatheringSkill(skill)
+  local info = SKILL_LINE[skill] and C_SkillInfo.GetSkillLineInfoByID(SKILL_LINE[skill])
+  if not info then return 0 end
+  return (plain(info.rank) or 0) + (plain(info.modifier) or 0)
 end
 
 function ClientApi.SpellName(spellId)

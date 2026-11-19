@@ -11,7 +11,7 @@ function NodeSource:NodesOn(uiMapId)
     local coords = object and maps[uiMapId]
     if coords then
       for i = 1, #coords - 1, 2 do
-        out[#out + 1] = { objectId = objectId, kind = object.kind, name = object.name, icon = object.icon,
+        out[#out + 1] = { objectId = objectId, kind = object.kind, name = object.name, minSkill = object.minSkill, icon = object.icon,
           point = { uiMapId = uiMapId, x = coords[i], y = coords[i + 1] } }
       end
     end

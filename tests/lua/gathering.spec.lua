@@ -16,8 +16,8 @@ local api = ns.ClientApi
 api.Now = function() return 1 end
 api.InCombat = function() return false end
 api.PlayerMapId = function() return 1413 end
-local professions = { mining = true }
-api.HasGatheringSkill = function(kind) return professions[kind] == true end
+local professions = { mining = 60 }
+api.GatheringSkill = function(skill) return professions[skill] or 0 end
 
 local drawn = {}
 ns.MapPins.renderer = {
@@ -26,9 +26,10 @@ ns.MapPins.renderer = {
 }
 
 ns.GatherObjects = {
-  [1731] = { kind = "ore", name = "copper_vein", icon = "Ore\\copper" },
-  [2055] = { kind = "ore", name = "copper_vein", icon = "Ore\\copper" },
-  [1617] = { kind = "herb", name = "silverleaf", icon = "Herb\\silverleaf" },
+  [1731] = { kind = "ore", name = "copper_vein", minSkill = 1, icon = "Ore\\copper" },
+  [2055] = { kind = "ore", name = "copper_vein", minSkill = 1, icon = "Ore\\copper" },
+  [1732] = { kind = "ore", name = "tin_vein", minSkill = 65, icon = "Ore\\tin" },
+  [1617] = { kind = "herb", name = "silverleaf", minSkill = 1, icon = "Herb\\silverleaf" },
   [2843] = { kind = "container", name = "battered_chest", icon = "Open\\Chest" },
 }
 ns.GatherNodes = {
@@ -36,6 +37,7 @@ ns.GatherNodes = {
   [2055] = { [1413] = { 0.5001, 0.2501 } },
   [1617] = { [1413] = { 0.3, 0.3 } },
   [2843] = { [1413] = { 0.7, 0.7 } },
+  [1732] = { [1413] = { 0.9, 0.9 } },
 }
 
 TauracleJournal = nil
@@ -63,11 +65,20 @@ describe("Gathering", function()
     expect(pins[1].minimap).to_equal(true)
   end)
 
-  it("shows herbs once the character can gather them", function()
-    professions.herbalism = true
+  it("shows herbs once the character has trained Herbalism", function()
+    professions.herbalism = 1
     ns.GatheringPins:Refresh()
     expect(#drawn.gathering).to_equal(4)
     professions.herbalism = nil
+  end)
+
+  it("hides nodes above the character's skill and shows them once it is reached", function()
+    for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do expect(n.name == "tin_vein").to_equal(false) end
+    professions.mining = 65
+    local tin = 0
+    for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do if n.name == "tin_vein" then tin = tin + 1 end end
+    expect(tin).to_equal(1)
+    professions.mining = 60
   end)
 
   it("records the pin count for the map", function()

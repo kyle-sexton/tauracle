@@ -1,4 +1,4 @@
--- Gathering slice: where the ore, herbs and chests are on a map, for the kinds this character can gather.
+-- Gathering slice: where the ore, herbs and chests are on a map, for what this character can gather now.
 -- Port it reads (NodeSource, implemented by Sources/*): NodesOn(uiMapId) -> GatherNode[]
 local _, ns = ...
 
@@ -7,13 +7,15 @@ local SKILL = { ore = "mining", herb = "herbalism" }
 
 local Gathering = {}
 
---- Sourced<GatherNode>[] for the map: containers always, ore and herbs when the character has the skill.
+--- Sourced<GatherNode>[] for the map: chests always; ore and herbs only with the profession trained and
+--- the node's minimum skill reached.
 function Gathering:NodesOn(uiMapId)
   local answer = ns.Sources:Ask("NodeSource", "NodesOn", uiMapId)
   local out = {}
   for _, node in ipairs(answer and answer.value or {}) do
     local skill = SKILL[node.kind]
-    if not skill or api.HasGatheringSkill(skill) then
+    local level = skill and api.GatheringSkill(skill) or 0
+    if not skill or (level > 0 and (node.minSkill or 1) <= level) then
       node.provenance = answer.provenance
       out[#out + 1] = node
     end
