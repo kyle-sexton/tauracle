@@ -42,3 +42,4 @@ ns.RouteFilter = {
     return parse(text, ctx)
   end,
 }
+ns.Boot:Step("Features\\Route\\Filter.lua")

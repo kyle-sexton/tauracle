@@ -21,6 +21,14 @@ function Plan:Get()
   return byClass[spec] or EMPTY
 end
 
+local function choice() return type(TauracleCharacter) == "table" and TauracleCharacter or {} end
+
+--- The character's leveling mode: "fast" (follow the route, the default) or "complete" (route off).
+function Plan:Mode() return choice().mode == "complete" and "complete" or "fast" end
+
+--- Whether the character follows the survival route and sees its warnings.
+function Plan:Safe() return choice().safe == true end
+
 --- The source ids the plan ranks for one port field, or nil when it ranks none.
 function Plan:SourceOrder(portName, field)
   local byPort = self:Get().sourcePriority[portName]

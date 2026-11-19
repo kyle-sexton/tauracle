@@ -20,15 +20,22 @@ api.PlayerRaceId = function() return 4 end
 api.PlayerClassId = function() return 11 end
 api.IsQuestCompleted = function() return false end
 api.IsQuestInLog = function() return false end
+api.QuestLogIds = function() return { 5, 6 } end
+api.After = function(_, fn) fn() end
+api.IsQuestComplete = function(id) return id == 5 end
 api.HasBit = function() return true end
-local drawn = {}
-ns.MapPins.renderer = { Clear = function() drawn = {} end, Draw = function(_, _, pin) drawn[#drawn + 1] = pin end }
+local drawn, turnins = {}, {}
+ns.MapPins.renderer = {
+  Clear = function(_, layer) if layer == "turnins" then turnins = {} else drawn = {} end end,
+  Draw = function(_, layer, pin) local list = layer == "turnins" and turnins or drawn list[#list + 1] = pin end,
+}
 
 TauracleJournal = nil
 ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
 registry:Register({ id = "Snapshot", trust = "verified", probe = function() return true end, provides = { QuestSource = {
   QuestsOn = function() return { { id = 2, name = "Sharptalon's Claw", level = 30, starts = { { uiMapId = 1438, x = 0.5, y = 0.25 } } } } end,
+  Quest = function(_, id) return { id = id, name = "Quest " .. id, level = 7, starts = {}, ends = { { uiMapId = 1438, x = 0.3, y = 0.4 }, { uiMapId = 1, x = 0, y = 0 } } } end,
 } } })
 registry:Load()
 ns.Sources = registry
@@ -45,6 +52,19 @@ describe("Quest pins", function()
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect(last.kind).to_equal("quest-pins")
     expect(last.data).to_equal({ uiMapId = 1438, count = 1, sample = { id = 2, level = 30 } })
+  end)
+
+  it("draws a turn-in pin on this map for each quest in the log that is ready to turn in", function()
+    ns.QuestPins:RefreshTurnIns()
+    expect(#turnins).to_equal(1)
+    expect(turnins[1].key).to_equal("turnin:5:1438:0.300:0.400")
+    expect(turnins[1].title).to_equal("Quest 5")
+  end)
+
+  it("redraws the turn-in pins when the quest log changes", function()
+    turnins = {}
+    ns.Events:Dispatch("QUEST_LOG_UPDATE")
+    expect(#turnins).to_equal(1)
   end)
 
   it("redraws when the player changes zone", function()

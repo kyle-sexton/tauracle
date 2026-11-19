@@ -56,6 +56,17 @@ function commands.talents()
   for _, text in ipairs(ns.Facade.Talents:PlanLines(8)) do api.Print("Tauracle: " .. text) end
 end
 
+-- /taur route: the next route step, as the route line shows it.
+function commands.route()
+  local route = ns.Facade.Route
+  local current = route:Current()
+  if not current then
+    return api.Print("Tauracle: no route step (mode " .. ns.Plan:Mode() .. ", RestedXP " .. tostring(ns.Sources:Status("RestedXP")) .. ")")
+  end
+  api.Print("Tauracle: " .. current.value.id)
+  api.Print(ns.RouteLine.Text(route:View(current.value, ns.Plan:Safe())))
+end
+
 function commands.status()
   for _, id in ipairs(ns.Sources.order) do api.Print("Tauracle: " .. id .. " " .. tostring(ns.Sources:Status(id))) end
 end
@@ -64,7 +75,7 @@ api.RegisterSlash("TAURACLE", "/taur", function(input)
   local words = {}
   for word in string.gmatch(input or "", "%S+") do words[#words + 1] = word end
   local command = commands[words[1] or "status"]
-  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur status | train | talents | dump quests [uiMapId]") end
+  if command then command(words[2], words[3]) else api.Print("Tauracle: /taur status | train | talents | route | dump quests [uiMapId]") end
 end)
 
 ns.Events:Attach()

@@ -1,0 +1,234 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Core/ClientApi.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Provenance.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Display/MapPins.lua
+-- loads: addon/Tauracle/Display/RouteLine.lua
+-- loads: tests/fixtures/route/Route.lua
+-- loads: addon/Tauracle/Sources/RestedXP/Adapter.lua
+-- loads: addon/Tauracle/Features/Route/Filter.lua
+-- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Service.lua
+
+local ns = __addon_ns
+local api = ns.ClientApi
+
+-- The game, as far as the route sees it: quests done, in the log, objectives finished, level and xp.
+local game = {}
+local function reset(level)
+  game = { done = {}, log = {}, objectives = {}, level = level or 1, xp = 0, accepted = {} }
+end
+reset()
+api.Now = function() return 1 end
+api.InCombat = function() return false end
+api.After = function(_, fn) fn() end
+api.PlayerClass = function() return "DRUID" end
+api.PlayerRaceFile = function() return "Tauren" end
+api.PlayerFaction = function() return "Horde" end
+api.PlayerGender = function() return "MALE" end
+api.Locale = function() return "enUS" end
+api.PlayerLevel = function() return game.level end
+api.PlayerXP = function() return game.xp, 1000 end
+api.IsQuestCompleted = function(q) return game.done[q] == true end
+api.IsQuestInLog = function(q) return game.log[q] == true end
+api.IsQuestComplete = function() return false end
+api.QuestObjectiveDone = function(q, i) return game.objectives[q .. ":" .. i] == true end
+api.MapPosFromWorld = function() return nil end
+api.MapName = function(uiMapId) return uiMapId == 1412 and "Mulgore" or nil end
+api.PlayerMapPosition = function() return 1412, 0.5, 0.5 end
+ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
+ns.RouteLine.Show = function() end
+
+TauracleCharacter = { mode = "fast" }
+TauracleJournal = nil
+ns.Journal:Init()
+local registry = ns.SourceRegistry.New()
+registry:Register(ns.SourceAdapters.RestedXP)
+registry:Load()
+ns.Sources = registry
+
+local Route = ns.Facade.Route
+local tauren = { class = "DRUID", race = "Tauren", faction = "Horde", level = 1, game = "FOREVER", variant = "standard" }
+
+-- Does what a step asks: accepts, finishes objectives, turns in, levels; never anything a filter excludes.
+local function act(step)
+  local ctx = Route:Context()
+  for _, e in ipairs(step.elements) do
+    if ns.RouteFilter.Applies(e.filter, ctx) then
+      if e.kind == "accept" then
+        game.log[e.questId] = true
+        game.accepted[e.questId] = true
+      elseif e.kind == "complete" then
+        game.objectives[e.questId .. ":" .. (e.objective or 1)] = true
+      elseif e.kind == "turnin" then
+        game.log[e.questId] = nil
+        game.done[e.questId] = true
+      elseif e.kind == "xp" then
+        if e.xp and e.xp < 0 then game.level, game.xp = e.level - 1, 1000 + e.xp
+        else game.level, game.xp = e.level, e.xp or 0 end
+      end
+    end
+  end
+end
+
+local function routeSteps()
+  local out = {}
+  for _, entry in ipairs(TauracleJournal.entries) do
+    if entry.kind == "route-step" then out[#out + 1] = entry end
+  end
+  return out
+end
+
+describe("Route chain", function()
+  it("starts a Tauren at the lowest guide made for Tauren and follows next, skipping a name that is not compiled", function()
+    local steps = ns.RoutePort.Chain(ns.GeneratedRoute.guides, tauren)
+    expect(steps[1].guide).to_equal("1-6 Mulgore")
+    expect(steps[1].id).to_equal("1-6 Mulgore#1")
+    expect(steps[#steps].guide).to_equal("6-12 Mulgore")
+    local guides = {}
+    for _, step in ipairs(steps) do guides[step.guide] = true end
+    expect(guides).to_equal({ ["1-6 Mulgore"] = true, ["6-12 Mulgore"] = true })
+  end)
+
+  it("starts an Orc in Durotar and a Tauren in the survival guide when safe", function()
+    local orc = { class = "WARRIOR", race = "Orc", faction = "Horde", level = 1, game = "FOREVER", variant = "standard" }
+    expect(ns.RoutePort.Chain(ns.GeneratedRoute.guides, orc)[1].guide).to_equal("1-6 Durotar")
+    local safe = { class = "DRUID", race = "Tauren", faction = "Horde", level = 1, game = "FOREVER", variant = "survival" }
+    expect(ns.RoutePort.Chain(ns.GeneratedRoute.guides, safe)[1].guide).to_equal("1-6 Tauren")
+  end)
+end)
+
+describe("Route service", function()
+  it("shows the first step a Tauren Druid has to do: Grull Hawkwind's quest", function()
+    reset()
+    local current = Route:Current()
+    expect(current.value.id).to_equal("1-6 Mulgore#2")
+    expect(current.provenance.sourceId).to_equal("RestedXP")
+  end)
+
+  it("walks 30 steps of the Mulgore route without stalling, in order, and never takes an Orc or Warrior quest", function()
+    reset()
+    local order = {}
+    for i, step in ipairs(ns.RoutePort.Chain(ns.GeneratedRoute.guides, tauren)) do order[step.id] = i end
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
+    local last, reachedSecondGuide = 0, false
+    for _ = 1, 30 do
+      local current = Route:Current()
+      expect(current ~= nil).to_equal(true)
+      local at = order[current.value.id]
+      expect(at > last).to_equal(true)
+      last = at
+      reachedSecondGuide = reachedSecondGuide or current.value.guide == "6-12 Mulgore"
+      act(current.value)
+      ns.Events:Dispatch("QUEST_LOG_UPDATE")
+    end
+    expect(reachedSecondGuide).to_equal(true)
+    expect(game.accepted[9999]).to_be_nil()
+    expect(game.accepted[3091]).to_be_nil()
+    expect(game.accepted[3094]).to_equal(true)
+    expect(#routeSteps() >= 30).to_equal(true)
+  end)
+
+  it("journals each step change once, with its guide, place in the guide and quests", function()
+    reset()
+    TauracleJournal = nil
+    ns.Journal:Init()
+    Route.lastId = nil
+    ns.Events:Dispatch("QUEST_LOG_UPDATE")
+    ns.Events:Dispatch("ZONE_CHANGED_NEW_AREA")
+    local entries = routeSteps()
+    expect(#entries).to_equal(1)
+    expect(entries[1].subject).to_equal("1-6 Mulgore#2")
+    expect(entries[1].data.guide).to_equal("1-6 Mulgore")
+    expect(entries[1].data.index).to_equal(2)
+    expect(entries[1].data.quests).to_equal({ 747 })
+    expect(entries[1].data.variant).to_equal("standard")
+  end)
+
+  it("highlights the quest pin of an accept step, by quest id", function()
+    reset()
+    Route.lastId = nil
+    Route:Refresh()
+    expect(ns.MapPins.highlighted).to_equal("quest:747:")
+  end)
+
+  it("highlights the turn-in pin once a step's quests are ready to turn in", function()
+    reset(2)
+    game.done = { [747] = true, [752] = true }
+    game.log = { [753] = true, [3094] = true, [750] = true }
+    game.objectives = { ["753:1"] = true }
+    Route.lastId = nil
+    Route:Refresh()
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#12")
+    expect(ns.MapPins.highlighted).to_equal("turnin:753:")
+  end)
+
+  it("never goes back to a quest the player skipped once a later step is done", function()
+    reset()
+    game.done = { [747] = true }
+    game.log = { [750] = true }
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#10")
+  end)
+
+  it("drops a level-gated step once the level is reached, and skips guides the player has outlevelled", function()
+    reset(7)
+    local current = Route:Current()
+    expect(current.value.guide).to_equal("6-12 Mulgore")
+  end)
+
+  it("follows the survival route when safe is on, and is off in complete mode", function()
+    reset()
+    TauracleCharacter = { mode = "fast", safe = true }
+    expect(Route:Current().value.guide).to_equal("1-6 Tauren")
+    TauracleCharacter = { mode = "complete" }
+    expect(Route:Current()).to_be_nil()
+    TauracleCharacter = { mode = "fast" }
+  end)
+
+  it("puts the step's warnings in the line only in safe mode", function()
+    reset()
+    local step = ns.RoutePort.Chain(ns.GeneratedRoute.guides, tauren)[9]
+    expect(Route:View(step, false).careful).to_be_nil()
+    expect(Route:View(step, true).careful).to_equal({ "Plainstriders hit hard at level 1" })
+    expect(Route:View(step, false).where).to_equal("Mulgore 47.4, 83.1")
+  end)
+
+  it("hides the line when no step is left", function()
+    reset(60)
+    local calls, last = 0, "unset"
+    ns.RouteLine.Show = function(_, view) calls, last = calls + 1, view end
+    Route.lastId = "x"
+    Route:Refresh()
+    expect(calls).to_equal(1)
+    expect(last).to_be_nil()
+  end)
+end)
+
+describe("RestedXP adapter", function()
+  it("probes the compiled route and converts a point, falling back to the guide's map coordinates", function()
+    local ok, detail = ns.SourceAdapters.RestedXP.probe()
+    expect(ok).to_equal(true)
+    expect(detail).to_equal("guides=5 version=fixture point=1412:0.449,0.771 (guide)")
+  end)
+
+  it("reports the converted point beside the guide's own coordinates when the game converts it", function()
+    api.MapPosFromWorld = function() return 0.45, 0.77 end
+    local _, detail = ns.SourceAdapters.RestedXP.probe()
+    api.MapPosFromWorld = function() return nil end
+    expect(detail).to_equal("guides=5 version=fixture point=1412:0.450,0.770 guide=0.449,0.771 off=0.001")
+  end)
+
+  it("fails the probe when Generated/Route.lua did not load", function()
+    local route = ns.GeneratedRoute
+    ns.GeneratedRoute = nil
+    local ok, detail = ns.SourceAdapters.RestedXP.probe()
+    ns.GeneratedRoute = route
+    expect(ok).to_equal(false)
+    expect(detail).to_equal("Generated/Route.lua not loaded (run node tools/route.mjs)")
+  end)
+end)

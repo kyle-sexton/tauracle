@@ -1,11 +1,39 @@
--- Draws the Quests slice on the world map: one pin per quest start on the player's current map.
+-- Draws the Quests slice on the world map: one pin per quest start on the player's current map, and a turn-in
+-- pin where each finished quest in the log is handed in (so the route can highlight a turn-in step).
 local _, ns = ...
 
+local TURNIN_ICON = "Interface\\GossipFrame\\ActiveQuestIcon"
+
 local QuestPins = {}
+
+function QuestPins:RefreshTurnIns()
+  local uiMapId = ns.ClientApi.PlayerMapId()
+  if not uiMapId then return end
+  local pins = {}
+  for _, sourced in ipairs(ns.Facade.Quests:TurnInsOn(uiMapId)) do
+    local q = sourced.value
+    for _, p in ipairs(q.ends) do
+      if p.uiMapId == uiMapId then
+        pins[#pins + 1] = {
+          key = string.format("turnin:%d:%d:%.3f:%.3f", q.id, uiMapId, p.x, p.y),
+          point = p, label = "", title = q.name, icon = TURNIN_ICON, provenance = sourced.provenance,
+        }
+      end
+    end
+  end
+  ns.CombatQueue:Run(function()
+    local count = ns.MapPins:Replace("turnins", pins)
+    if count ~= self.turnInCount then
+      self.turnInCount = count
+      ns.Journal:Append("turnin-pins", "map:" .. uiMapId, { uiMapId = uiMapId, count = count })
+    end
+  end)
+end
 
 function QuestPins:Refresh()
   local uiMapId = ns.ClientApi.PlayerMapId()
   if not uiMapId then return end
+  self:RefreshTurnIns()
   local pins, sample = {}, nil
   for _, sourced in ipairs(ns.Facade.Quests:AvailableOn(uiMapId)) do
     local q = sourced.value
@@ -32,6 +60,16 @@ local function refresh() QuestPins:Refresh() end
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUEST_ACCEPTED", "QUEST_TURNED_IN" }) do
   ns.Events:On(event, refresh)
 end
+
+-- Quest log updates come in bursts; one turn-in redraw per burst.
+ns.Events:On("QUEST_LOG_UPDATE", function()
+  if QuestPins.turnInsQueued then return end
+  QuestPins.turnInsQueued = true
+  ns.ClientApi.After(0.2, function()
+    QuestPins.turnInsQueued = false
+    QuestPins:RefreshTurnIns()
+  end)
+end)
 
 ns.QuestPins = QuestPins
 ns.Boot:Step("Features\\Quests\\Pins.lua")

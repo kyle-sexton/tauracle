@@ -40,6 +40,83 @@ function ClientApi.IsQuestInLog(questId)
   return plain(C_QuestLog.GetLogIndexForQuestID(questId)) ~= nil
 end
 
+--- Whether a quest in the log has every objective done (ready to turn in).
+function ClientApi.IsQuestComplete(questId)
+  if not C_QuestLog.IsComplete then return false end
+  return plain(C_QuestLog.IsComplete(questId)) == true
+end
+
+--- Whether objective `index` of a quest in the log is finished.
+function ClientApi.QuestObjectiveDone(questId, index)
+  local objectives = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)
+  local objective = objectives and objectives[index]
+  return objective ~= nil and plain(objective.finished) == true
+end
+
+--- The ids of the quests in the player's log, headers left out.
+function ClientApi.QuestLogIds()
+  local ids = {}
+  for i = 1, (C_QuestLog.GetNumQuestLogEntries()) do
+    local questId, isHeader
+    if C_QuestLog.GetInfo then
+      local info = C_QuestLog.GetInfo(i)
+      questId, isHeader = info and info.questID, info and info.isHeader
+    else
+      local _, _, _, header, _, _, _, id = GetQuestLogTitle(i)
+      questId, isHeader = id, header
+    end
+    questId = plain(questId)
+    if questId and questId ~= 0 and not isHeader then ids[#ids + 1] = questId end
+  end
+  return ids
+end
+
+--- The race the game names in filters ("Tauren", "Scourge", "NightElf"), not the localized name.
+function ClientApi.PlayerRaceFile()
+  local _, raceFile = UnitRace("player")
+  return plain(raceFile)
+end
+
+function ClientApi.PlayerGender()
+  local sex = plain(UnitSex("player"))
+  return (sex == 2 and "MALE") or (sex == 3 and "FEMALE") or nil
+end
+
+function ClientApi.Locale() return GetLocale() end
+
+--- Experience into the current level, and the experience the level needs.
+function ClientApi.PlayerXP() return plain(UnitXP("player")) or 0, plain(UnitXPMax("player")) or 1 end
+
+--- uiMapId, x, y (0..1) of the player on their current map, or nil (instances hide the position).
+function ClientApi.PlayerMapPosition()
+  local uiMapId = ClientApi.PlayerMapId()
+  local position = uiMapId and C_Map.GetPlayerMapPosition(uiMapId, "player")
+  if not position then return nil end
+  local x, y = position:GetXY()
+  return uiMapId, plain(x), plain(y)
+end
+
+function ClientApi.MapName(uiMapId)
+  local info = uiMapId and C_Map.GetMapInfo(uiMapId)
+  return info and plain(info.name)
+end
+
+--- A world point (x, y as RestedXP and HereBeDragons write them, on world `instance`) as 0..1 on uiMapId.
+--- Through the vendored HereBeDragons when it loaded; else C_Map.GetMapPosFromWorldPos, whose vector is
+--- (y, x) in that convention. nil when the point is not on the map.
+function ClientApi.MapPosFromWorld(instance, x, y, uiMapId)
+  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  if hbd then return hbd:GetZoneCoordinatesFromWorld(x, y, uiMapId) end
+  if not (C_Map.GetMapPosFromWorldPos and CreateVector2D) then return nil end
+  local _, position = C_Map.GetMapPosFromWorldPos(instance, CreateVector2D(y, x), uiMapId)
+  if not position then return nil end
+  local mx, my = position:GetXY()
+  return plain(mx), plain(my)
+end
+
+--- Runs fn once after `seconds`.
+function ClientApi.After(seconds, fn) C_Timer.After(seconds, fn) end
+
 --- { itemId, equipLoc, classId, subclassId } for an item link, or nil.
 function ClientApi.ItemInfo(link)
   local itemId, _, _, equipLoc, _, classId, subclassId = C_Item.GetItemInfoInstant(link)

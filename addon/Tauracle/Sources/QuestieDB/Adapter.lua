@@ -6,7 +6,7 @@ local api = ns.ClientApi
 
 local function db() return api.Global("TauracleQuestieDB") end
 
-local function addStarts(starts, spawns)
+local function addPoints(starts, spawns)
   for areaId, points in pairs(spawns or {}) do
     local uiMapId = ns.AreaToUiMap and ns.AreaToUiMap[areaId]
     if uiMapId and uiMapId ~= 0 then
@@ -19,8 +19,8 @@ local function toQuest(lib, id)
   local Q = lib.Quest
   local startedBy = Q.Get(id, "startedBy") or {}
   local starts = {}
-  for _, npcId in ipairs(startedBy[1] or {}) do addStarts(starts, lib.Npc.Get(npcId, "spawns")) end
-  for _, objectId in ipairs(startedBy[2] or {}) do addStarts(starts, lib.Object.Get(objectId, "spawns")) end
+  for _, npcId in ipairs(startedBy[1] or {}) do addPoints(starts, lib.Npc.Get(npcId, "spawns")) end
+  for _, objectId in ipairs(startedBy[2] or {}) do addPoints(starts, lib.Object.Get(objectId, "spawns")) end
   return {
     id = id,
     name = Q.Get(id, "name"),
@@ -70,9 +70,16 @@ function QuestSource:QuestsOn(uiMapId)
   return byMap[uiMapId]
 end
 
+--- One quest with `ends` (MapPoint[]): where its finishers (finishedBy = { npcIds, objectIds }) stand.
 function QuestSource:Quest(id)
   local lib = db()
-  return lib and toQuest(lib, id) or nil
+  if not lib then return nil end
+  local q = toQuest(lib, id)
+  local finishedBy = lib.Quest.Get(id, "finishedBy") or {}
+  q.ends = {}
+  for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(q.ends, lib.Npc.Get(npcId, "spawns")) end
+  for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(q.ends, lib.Object.Get(objectId, "spawns")) end
+  return q
 end
 
 ns.SourceAdapters = ns.SourceAdapters or {}

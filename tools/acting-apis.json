@@ -12,6 +12,7 @@
     "SelectGossipOption", "SelectGossipAvailableQuest", "SelectGossipActiveQuest",
     "C_GossipInfo.SelectOption", "C_GossipInfo.SelectAvailableQuest", "C_GossipInfo.SelectActiveQuest",
     "BuyMerchantItem", "RepairAllItems", "SellCursorItem",
-    "SendChatMessage", "C_ChatInfo.SendChatMessage"
+    "SendChatMessage", "C_ChatInfo.SendChatMessage",
+    "TakeTaxiNode", "ConfirmBinder", "TargetUnit", "FollowUnit", "DeleteCursorItem", "SelectAvailableQuest", "SelectActiveQuest"
   ]
 }

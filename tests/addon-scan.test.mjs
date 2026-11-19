@@ -16,6 +16,8 @@ test('the acting-call scan finds calls and references, never comments or strings
   assert.deepEqual(names(scanActingCalls(fixtures)), [
     'BadAddon/Bad.lua:3:C_Container.UseContainerItem',
     'BadAddon/Bad.lua:4:GetQuestReward',
+    'BadAddon/Bad.lua:8:TakeTaxiNode',
+    'BadAddon/Bad.lua:9:TargetUnit',
   ]);
 });
 

@@ -7,7 +7,7 @@ local ns = __addon_ns
 -- A stand-in for LibQuestieDB with QuestieDB's field names and Questie's conventions:
 -- startedBy = { npcIds, objectIds, itemIds }; spawns = { [areaId] = { { x, y }, ... } } in 0-100.
 local quests = {
-  [2] = { name = "Sharptalon's Claw", questLevel = 30, requiredLevel = 20, startedBy = { { 100 } } },
+  [2] = { name = "Sharptalon's Claw", questLevel = 30, requiredLevel = 20, startedBy = { { 100 } }, finishedBy = { { 101 }, { 200 } } },
   [3] = { name = "Object start", questLevel = 4, requiredLevel = 1, startedBy = { nil, { 200 } }, requiredRaces = 8 },
   [4] = { name = "Elsewhere", questLevel = 9, requiredLevel = 5, startedBy = { { 101 } } },
 }
@@ -45,6 +45,11 @@ describe("QuestieDB adapter", function()
 
   it("returns nil for a map with no starters, so another source can answer", function()
     expect(adapter.provides.QuestSource:QuestsOn(9999)).to_be_nil()
+  end)
+
+  it("gives one quest with its turn-in points from finishedBy, NPCs and objects", function()
+    local q = adapter.provides.QuestSource:Quest(2)
+    expect(q.ends).to_equal({ { uiMapId = 1426, x = 0.1, y = 0.1 }, { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } })
   end)
 
   it("fails the probe when the copy is missing", function()

@@ -15,6 +15,7 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 - `node tools/link.mjs [--check]`: link each `addon/*` folder into the game's `Interface/AddOns`.
 - `node tools/vendor.mjs`: copy QuestieDB, the map libraries, the zone table and Pawn's scales from the install.
 - `node tools/plan.mjs`: write `addon/Tauracle/Generated/Plan.lua` from `data/research/*.json` for each configured character.
+- `node tools/route.mjs`: compile RestedXP's Forever guides into `addon/Tauracle/Generated/Route.lua` (zone names from QuestieDB's zone table).
 - `node tools/journal.mjs --character <name> [--kind <kind>] [--last]`: read the Journal after `/reload`; `--boot` prints the last boot trace (`Core/Boot.lua`).
 - `node tools/ask.mjs --character <name>`: the latest gear and bag snapshot.
 - `node tools/snapshot.mjs --character <name>`: turn `/taur dump quests` output into test fixtures.

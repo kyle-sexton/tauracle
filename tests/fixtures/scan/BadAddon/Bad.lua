@@ -5,3 +5,5 @@ GetQuestReward(1)
 local a = 7 // 2
 goto done
 ::done::
+TakeTaxiNode(3)
+local target = TargetUnit

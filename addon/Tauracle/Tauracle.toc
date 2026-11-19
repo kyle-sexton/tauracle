@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Tauracle
-## Notes: One addon for quests, gear, trainers, talents and gathering, answered from a plan prepared outside the game.
+## Notes: One addon for quests, gear, trainers, talents, gathering and the leveling route, answered from a plan prepared outside the game.
 ## Author: kyle-sexton
 ## Version: 0.1.0
 ## OptionalDeps: Tauracle_QuestieDB
@@ -18,6 +18,7 @@ Vendor\WhatsTraining\Spells.lua
 Vendor\GatherLite\Objects.lua
 Vendor\GatherLite\Nodes.lua
 Generated\Plan.lua
+Generated\Route.lua
 
 Core\Facade.lua
 Core\ClientApi.lua
@@ -30,11 +31,13 @@ Kernel\Plan.lua
 Kernel\SourceRegistry.lua
 
 Display\MapPins.lua
+Display\RouteLine.lua
 
 Sources\QuestieDB\Adapter.lua
 Sources\Pawn\Adapter.lua
 Sources\WhatsTraining\Adapter.lua
 Sources\GatherLite\Adapter.lua
+Sources\RestedXP\Adapter.lua
 
 Features\Quests\Service.lua
 Features\Quests\Pins.lua
@@ -48,5 +51,8 @@ Features\Talents\Panel.lua
 Features\Gathering\Service.lua
 Features\Gathering\Pins.lua
 Features\Settings\Service.lua
+Features\Route\Filter.lua
+Features\Route\Port.lua
+Features\Route\Service.lua
 
 Core\Bootstrap.lua

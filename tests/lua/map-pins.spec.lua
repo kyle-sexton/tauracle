@@ -37,6 +37,21 @@ describe("MapPins", function()
     expect(#drawn).to_equal(1)
   end)
 
+  it("highlights the existing pins whose key starts with the given key, and keeps the mark across a redraw", function()
+    local pins = {
+      { key = "quest:747:1412:0.449:0.771", point = { uiMapId = 1412, x = 0.449, y = 0.771 }, label = "1", provenance = verified },
+      { key = "quest:7470:1412:0.100:0.100", point = { uiMapId = 1412, x = 0.1, y = 0.1 }, label = "1", provenance = verified },
+    }
+    ns.MapPins:Replace("quests", pins)
+    expect(ns.MapPins:Highlight("quest:747:")).to_equal(1)
+    expect(drawn[1].highlighted).to_equal(true)
+    expect(drawn[2].highlighted).to_equal(false)
+    ns.MapPins:Replace("quests", pins)
+    expect(drawn[1].highlighted).to_equal(true)
+    expect(ns.MapPins:Highlight(nil)).to_equal(0)
+    expect(drawn[1].highlighted).to_equal(false)
+  end)
+
   it("marks a pin unverified when its source is untrusted", function()
     ns.MapPins:Replace("quests", { { key = "a", point = { uiMapId = 1, x = 0, y = 0 }, label = "5", provenance = unverified } })
     expect(drawn[1].unverified).to_equal(true)

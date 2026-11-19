@@ -1,0 +1,116 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Core/ClientApi.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Provenance.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Display/MapPins.lua
+-- loads: addon/Tauracle/Display/RouteLine.lua
+-- loads: tests/fixtures/route/Route.lua
+-- loads: addon/Tauracle/Sources/RestedXP/Adapter.lua
+-- loads: addon/Tauracle/Features/Route/Filter.lua
+-- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Service.lua
+
+local ns = __addon_ns
+local api = ns.ClientApi
+
+-- A frame stand-in: any method is a no-op, except the text, shown state and size the specs read.
+local frames = {}
+local function fake(kind)
+  local object = { kind = kind, shown = false }
+  object.SetText = function(self, text) self.text = text end
+  object.Show = function(self) self.shown = true end
+  object.Hide = function(self) self.shown = false end
+  object.CreateFontString = function() return fake("FontString") end
+  object.CreateTexture = function() return fake("Texture") end
+  return setmetatable(object, { __index = function() return function() end end })
+end
+api.CreateFrame = function(_, name)
+  local frame = fake("Frame")
+  frame.name = name
+  frames[#frames + 1] = frame
+  return frame
+end
+api.Global = function() return fake("UIParent") end
+
+local inCombat = false
+api.InCombat = function() return inCombat end
+api.Now = function() return 1 end
+api.After = function(_, fn) fn() end
+api.PlayerClass = function() return "DRUID" end
+api.PlayerRaceFile = function() return "Tauren" end
+api.PlayerFaction = function() return "Horde" end
+api.PlayerGender = function() return "MALE" end
+api.Locale = function() return "enUS" end
+api.PlayerLevel = function() return 1 end
+api.PlayerXP = function() return 0, 1000 end
+api.IsQuestCompleted = function() return false end
+api.IsQuestInLog = function() return false end
+api.IsQuestComplete = function() return false end
+api.QuestObjectiveDone = function() return false end
+api.MapPosFromWorld = function() return nil end
+api.MapName = function() return "Mulgore" end
+api.PlayerMapPosition = function() return nil end
+ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
+
+TauracleCharacter = { mode = "fast" }
+TauracleJournal = nil
+ns.Journal:Init()
+local registry = ns.SourceRegistry.New()
+registry:Register(ns.SourceAdapters.RestedXP)
+registry:Load()
+ns.Sources = registry
+
+describe("Route line text", function()
+  it("shows the step and where it is", function()
+    expect(ns.RouteLine.Text({ text = "Kill Plainstriders", where = "Mulgore 47.4, 83.1" }))
+      .to_equal("Route: Kill Plainstriders (Mulgore 47.4, 83.1)")
+  end)
+
+  it("puts each warning before the step, marked Careful", function()
+    expect(ns.RouteLine.Text({ text = "Kill Plainstriders", careful = { "They hit hard", "Elites nearby" } }))
+      .to_equal("Careful: They hit hard\nCareful: Elites nearby\nRoute: Kill Plainstriders")
+  end)
+end)
+
+describe("Route line", function()
+  it("draws one named line for the current step, without warnings outside safe mode", function()
+    ns.Facade.Route.lastId = nil
+    ns.Facade.Route:Refresh()
+    expect(#frames).to_equal(1)
+    expect(frames[1].name).to_equal("TauracleRouteLine")
+    expect(ns.RouteLine.frame.text.text).to_equal("Route: Talk to Grull Hawkwind - Accept 747 (Mulgore 44.9, 77.1)")
+    expect(ns.RouteLine.frame.shown).to_equal(true)
+  end)
+
+  it("shows the survival route's warnings first in safe mode", function()
+    TauracleCharacter = { mode = "fast", safe = true }
+    ns.Facade.Route:Refresh()
+    expect(ns.RouteLine.frame.text.text).to_equal("Careful: Stay away from the Battleboars\nRoute: Talk to Grull Hawkwind - Accept 747")
+    TauracleCharacter = { mode = "fast" }
+  end)
+
+  it("holds changes in combat and shows only the latest once combat ends", function()
+    ns.Facade.Route:Refresh()
+    local before = ns.RouteLine.frame.text.text
+    inCombat = true
+    ns.RouteLine:Show({ text = "first" })
+    ns.RouteLine:Show({ text = "second" })
+    expect(ns.RouteLine.frame.text.text).to_equal(before)
+    expect(#ns.CombatQueue.pending).to_equal(1)
+    inCombat = false
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(ns.RouteLine.frame.text.text).to_equal("Route: second")
+  end)
+
+  it("hides when there is no step, and the route is off in complete mode", function()
+    TauracleCharacter = { mode = "complete" }
+    ns.Facade.Route:Refresh()
+    expect(ns.RouteLine.frame.shown).to_equal(false)
+    TauracleCharacter = { mode = "fast" }
+  end)
+end)

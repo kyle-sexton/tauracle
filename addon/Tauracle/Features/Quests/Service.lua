@@ -1,6 +1,6 @@
 -- Quests slice: every quest the player can pick up on a map, at any level (the completionist view).
--- Port it reads (QuestSource, implemented by Sources/*): QuestsOn(uiMapId) -> QuestInfo[]
---   QuestInfo = { id, name, level, requiredLevel, races?, classes?, preQuestSingle?, preQuestGroup?, starts = MapPoint[] }
+-- Port it reads (QuestSource, implemented by Sources/*): QuestsOn(uiMapId) -> QuestInfo[]; Quest(id) -> QuestInfo (with ends)
+--   QuestInfo = { id, name, level, requiredLevel, races?, classes?, preQuestSingle?, preQuestGroup?, starts = MapPoint[], ends? = MapPoint[] }
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -39,6 +39,22 @@ function Quests:AvailableOn(uiMapId)
   local out = {}
   for _, q in ipairs(answer.value) do
     if available(q, raceBit, classBit) then out[#out + 1] = { value = q, provenance = answer.provenance } end
+  end
+  return out
+end
+
+--- Sourced<QuestInfo>[]: the quests in the log, ready to turn in, whose finisher stands on `uiMapId`.
+function Quests:TurnInsOn(uiMapId)
+  local out = {}
+  for _, id in ipairs(api.QuestLogIds()) do
+    local answer = api.IsQuestComplete(id) and ns.Sources:Ask("QuestSource", "Quest", id)
+    local q = answer and answer.value
+    for _, p in ipairs(q and q.ends or {}) do
+      if p.uiMapId == uiMapId then
+        out[#out + 1] = { value = q, provenance = answer.provenance }
+        break
+      end
+    end
   end
   return out
 end
