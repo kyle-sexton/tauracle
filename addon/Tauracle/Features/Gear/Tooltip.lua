@@ -32,6 +32,8 @@ function GearTooltip.Handle(tooltip, link)
 end
 
 ns.Events:On("PLAYER_LOGIN", function() ns.ClientApi.OnItemTooltip(GearTooltip.Handle) end)
+-- A new choice (spec) or switch: each item's next verdict is journalled again, on the scale now in use.
+ns.Features:OnChange("gearVerdicts", function() GearTooltip.logged = {} end)
 
 ns.GearTooltip = GearTooltip
 ns.Boot:Step("Features\\Gear\\Tooltip.lua")

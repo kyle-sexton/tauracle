@@ -74,6 +74,16 @@ describe("A switch off", function()
     expect(TauracleJournal.entries[entries()].kind).to_equal("item-verdict")
   end)
 
+  it("journals an item's verdict again after the wizard saves a new choice", function()
+    local tip = tooltip()
+    local before = entries()
+    ns.GearTooltip.Handle(tip, "[Item]")
+    expect(entries()).to_equal(before)
+    F:Changed()
+    ns.GearTooltip.Handle(tip, "[Item]")
+    expect(entries()).to_equal(before + 1)
+  end)
+
   it("leaves quest rewards unmarked", function()
     local marked = false
     api.RewardButton = function() return { CreateTexture = function()
