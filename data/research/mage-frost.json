@@ -1,0 +1,601 @@
+{
+  "asOf": "2026-11-19",
+  "class": "MAGE",
+  "spec": "Frost",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "Mobalytics - WoW Forever Mage Leveling Guide (Level 1-60) (by Asuna_qt); the page scrape holds only its Arcane Leveling 1-60 path and the full talent grid with max ranks",
+      "url": "https://mobalytics.gg/wow-forever/classes/mage-leveling-guide",
+      "published": "2026-11-17 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S2",
+      "title": "Method - WoW Forever Mage Leveling Guide & Talents (by Celz)",
+      "url": "https://www.method.gg/wow-forever/wow-forever-mage-leveling-guide-and-talents",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S3",
+      "title": "Method - Forever talent tree data file used by its talent embeds (client data 1.60.1-2nov): node positions, max ranks, row requirements",
+      "url": "https://www.method.gg/dfc/ForeverTalentsData-1.60.1-2nov.json",
+      "published": "not shown (data version 1.60.1-2nov)",
+      "forever": true
+    },
+    {
+      "id": "S4",
+      "title": "Warcraft Tavern - Mage Leveling Guide (by Nevermore), with Arcane, Fire and Frost talent calculator links",
+      "url": "https://www.warcrafttavern.com/forever/guides/mage-leveling/",
+      "published": "not shown (build images uploaded 2026-10)",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Icy Veins - WoW Forever Frost Mage Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/frost-mage-leveling",
+      "published": "2026-11-17 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S6",
+      "title": "Zockify - WoW Forever Mage Leveling Guide",
+      "url": "https://www.zockify.com/forever/mage/leveling/",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S7",
+      "title": "Zockify - WoW Forever Mage (class page: changes from Classic)",
+      "url": "https://www.zockify.com/forever/mage/",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S8",
+      "title": "Kami Labs - Arcane Mage Levelling Build (Level 10-60); says its order is taken from the Mobalytics levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-mage-arcane-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    },
+    {
+      "id": "S9",
+      "title": "Kami Labs - Fire Mage Levelling Build (Level 10-60); says its order is taken from the Mobalytics levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-mage-feu-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    },
+    {
+      "id": "S10",
+      "title": "Kami Labs - Frost Mage Levelling Build (Level 10-60); says its order is taken from the Mobalytics levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-mage-givre-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Improved Frostbolt",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 11,
+      "talent": "Improved Frostbolt",
+      "tree": "Frost",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 12,
+      "talent": "Improved Frostbolt",
+      "tree": "Frost",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 13,
+      "talent": "Improved Frostbolt",
+      "tree": "Frost",
+      "rank": 4,
+      "source": "S2"
+    },
+    {
+      "level": 14,
+      "talent": "Improved Frostbolt",
+      "tree": "Frost",
+      "rank": 5,
+      "source": "S2"
+    },
+    {
+      "level": 15,
+      "talent": "Precision",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 16,
+      "talent": "Precision",
+      "tree": "Frost",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 17,
+      "talent": "Precision",
+      "tree": "Frost",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 18,
+      "talent": "Frostbite",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 19,
+      "talent": "Frostbite",
+      "tree": "Frost",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 20,
+      "talent": "Ice Lance",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 21,
+      "talent": "Frostbite",
+      "tree": "Frost",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 22,
+      "talent": "Ice Shards",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 23,
+      "talent": "Ice Shards",
+      "tree": "Frost",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 24,
+      "talent": "Ice Shards",
+      "tree": "Frost",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 25,
+      "talent": "Ice Block",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 26,
+      "talent": "Shatter",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 27,
+      "talent": "Shatter",
+      "tree": "Frost",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 28,
+      "talent": "Shatter",
+      "tree": "Frost",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 29,
+      "talent": "Ice Shards",
+      "tree": "Frost",
+      "rank": 4,
+      "source": "S2"
+    },
+    {
+      "level": 30,
+      "talent": "Fingers of Frost",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 31,
+      "talent": "Fingers of Frost",
+      "tree": "Frost",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 32,
+      "talent": "Improved Cone of Cold",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 33,
+      "talent": "Improved Cone of Cold",
+      "tree": "Frost",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 34,
+      "talent": "Cold Snap",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 35,
+      "talent": "Winter's Chill",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 36,
+      "talent": "Winter's Chill",
+      "tree": "Frost",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 37,
+      "talent": "Winter's Chill",
+      "tree": "Frost",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 38,
+      "talent": "Winter's Chill",
+      "tree": "Frost",
+      "rank": 4,
+      "source": "S2"
+    },
+    {
+      "level": 39,
+      "talent": "Winter's Chill",
+      "tree": "Frost",
+      "rank": 5,
+      "source": "S2"
+    },
+    {
+      "level": 40,
+      "talent": "Ice Barrier",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 41,
+      "talent": "Improved Cone of Cold",
+      "tree": "Frost",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 42,
+      "talent": "Ice Shards",
+      "tree": "Frost",
+      "rank": 5,
+      "source": "S2"
+    },
+    {
+      "level": 43,
+      "talent": "Improved Channeling",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 44,
+      "talent": "Improved Channeling",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 45,
+      "talent": "Improved Channeling",
+      "tree": "Arcane",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 46,
+      "talent": "Improved Channeling",
+      "tree": "Arcane",
+      "rank": 4,
+      "source": "S2"
+    },
+    {
+      "level": 47,
+      "talent": "Improved Channeling",
+      "tree": "Arcane",
+      "rank": 5,
+      "source": "S2"
+    },
+    {
+      "level": 48,
+      "talent": "Arcane Concentration",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 49,
+      "talent": "Arcane Concentration",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 50,
+      "talent": "Arcane Concentration",
+      "tree": "Arcane",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 51,
+      "talent": "Arcane Concentration",
+      "tree": "Arcane",
+      "rank": 4,
+      "source": "S2"
+    },
+    {
+      "level": 52,
+      "talent": "Arcane Concentration",
+      "tree": "Arcane",
+      "rank": 5,
+      "source": "S2"
+    },
+    {
+      "level": 53,
+      "talent": "Missile Barrage",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 54,
+      "talent": "Missile Barrage",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 55,
+      "talent": "Arcane Subtlety",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 56,
+      "talent": "Arcane Subtlety",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 57,
+      "talent": "Arcane Blast",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 58,
+      "talent": "Arcane Meditation",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 59,
+      "talent": "Arcane Meditation",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 60,
+      "talent": "Arcane Meditation",
+      "tree": "Arcane",
+      "rank": 3,
+      "source": "S2"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Order is S2's talent embed (data-talent leveling string), decoded with S3's node ordering. Totals: 33 Frost / 18 Arcane. S2's prose matches it: 10-25 Improved Frostbolt first, then Precision, Frostbite and Ice Lance, Ice Shards 3 early (4th and 5th after Fingers of Frost and Shatter), Ice Block at 25; 26-42 Shatter, Fingers of Frost, Improved Cone of Cold, Winter's Chill, Cold Snap, Ice Barrier, then max Improved Cone of Cold and Ice Shards; 43-60 the last 18 points in Arcane (Improved Channeling 5 for the first row, Arcane Concentration, Missile Barrage, Arcane Subtlety, Arcane Blast at 57, Arcane Meditation last).",
+      "source": "S2,S3"
+    },
+    {
+      "text": "S2 options: 1-2 points in Improved Blizzard instead of the last Arcane Meditation points for AoE pulls or farming. Wand Specialization is strong early but loses value around levels 20-25; worth it only on an alt or with spare gold for respecs.",
+      "source": "S2"
+    },
+    {
+      "text": "Forever Frost talent notes: Frostbite lets chill effects freeze; Ice Lance cashes in freezes and has an 8-second cooldown after a nerf (S4); Fingers of Frost gives chill a 15% chance to make the next 2 spells act as if the target is frozen (S2); Winter's Chill builds stacks from Frostbolt and Ice Lance that boost the next Cone of Cold (S2); Ice Barrier also raises Frost damage while active (S2, S5); Ice Shards raises Frost crit damage by 100% (S5). Fingers of Frost and Frostbite share the same proc chance and do not stack (S5).",
+      "source": "S2,S4,S5"
+    },
+    {
+      "text": "Trees and max ranks: S1's talent grid and S3. Arcane: Wand Specialization 2, Improved Channeling 5, Arcane Resilience 3, Arcane Subtlety 2, Magic Absorption 2, Arcane Concentration 5, Missile Barrage 2, Arcane Geometry 2, Arcane Impact 3, Arcane Blast 1, Arcane Shielding 2, Improved Counterspell 2, Arcane Meditation 3, Arcane Wrath 1, Presence of Mind 1, Arcane Mind 5, Arcane Instability 3, Arcane Power 1. Fire: Incineration 5, Accelerant 5, Ignite 5, Flame Throwing 2, Impact 3, Burning Soul 3, Improved Flamestrike 3, Pyroblast 1, Improved Fire Blast 2, Improved Scorch 3, Improved Fire Ward 2, Heating Up 1, Master of Elements 3, Critical Mass 3, Blast Wave 1, Fire Power 3, Combustion 1. Frost: Frost Warding 2, Improved Frostbolt 5, Precision 3, Ice Shards 5, Frostbite 3, Improved Frost Nova 2, Permafrost 3, Frost Channeling 3, Improved Blizzard 3, Ice Lance 1, Arctic Reach 2, Ice Block 1, Shatter 3, Improved Cone of Cold 3, Cold Snap 1, Fingers of Frost 2, Winter's Chill 5, Ice Barrier 1. Every order below was checked against S3's row requirements (5 points per row in that tree).",
+      "source": "S1,S3"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Spell Hit",
+      "note": "S5 ranks hit first: every miss loses damage and procs. Precision's points stop misses against same-level targets (S5 says 4%); more hit helps against level 61+.",
+      "source": "S5,S1"
+    },
+    {
+      "stat": "Spell Damage / Frost Damage",
+      "note": "S5: readily available on Forever items and weapons; it also raises wand damage; Frost Damage stacks additively with Spell Damage but only for Frost spells. S2 calls Spell Power arguably the best stat; S4 ranks Spell Damage first.",
+      "source": "S5,S2,S4"
+    },
+    {
+      "stat": "Spell Critical Strike",
+      "note": "S5: Frost is crit-based (Ice Shards +100% Frost crit damage); Ice Lance bonus damage and Blizzard can crit.",
+      "source": "S5"
+    },
+    {
+      "stat": "Spirit",
+      "note": "S5: Frost has few mana tools, so Spirit is good where available.",
+      "source": "S5"
+    },
+    {
+      "stat": "Intellect",
+      "note": "S5: more mana and some crit, but longer drinking. S4 ranks it second.",
+      "source": "S5,S4"
+    },
+    {
+      "stat": "Stamina",
+      "note": "Survivability only; for Undead, Touch of the Grave scales from max health (S5).",
+      "source": "S5"
+    }
+  ],
+  "armor": [
+    "Cloth"
+  ],
+  "armorNote": {
+    "text": "Mages wear Cloth only. Tailoring makes cloth leveling gear, much of it with Spell Power (S2 recommends Tailoring first; S1 says some Tailoring gear is Best-in-Slot at max level; S4: Tailoring cloth sets boost Spell Damage and Intellect).",
+    "source": "S1,S2,S4"
+  },
+  "weapons": [
+    {
+      "type": "Staves",
+      "note": "Known by default. Weapons carry a large share of a mage's Spell Power in Forever, so weapon and wand upgrades are worth more than other slots. Staves named by sources: Coldspire Staff (Horde, level 19, Rath'mael in Ruins of Lordaeron), Staff of Orgrimmar (Ragefire Chasm), Crescent Staff (Wailing Caverns quest), Emberstone Staff (Deadmines), Golemheart Stave, Rod of the Sleepwalker (level 24, Blackfathom Deeps), Bloodspine Staff, Staff of Westfall.",
+      "source": "S4,S2,S5"
+    },
+    {
+      "type": "Wands",
+      "note": "Known by default. Wands got a major stat buff in Forever and are a large early damage source; get one as early as possible (Lesser Magic Wand from level 5, Greater Magic Wand from level 13, both Enchanting or Auction House). Spell Damage also raises wand damage (S5). The level-30 Mage's Wand class quest line gives Icefury Wand. Enchanting makes BoP wands (S2).",
+      "source": "S1,S2,S4,S5"
+    },
+    {
+      "type": "Daggers",
+      "note": "Trainable: Woo Ping (Stormwind), Bixi Wobblebonk (Ironforge), Ilyenia Moonfire (Darnassus); Sayoc (Orgrimmar), Archibald (Undercity). Farraki Kris (Zul'Farrak) is a named upgrade.",
+      "source": "S4,S5"
+    },
+    {
+      "type": "One-Handed Swords",
+      "note": "S4's weapon-skill table lists \"Swords\" (Woo Ping in Stormwind, Archibald in Undercity) without saying one- or two-handed; mapping it to One-Handed Swords is this file's assumption, not a source statement. Comprehend Scroll can decipher weapon imbues for staves, daggers and swords (S7).",
+      "source": "S4,S7"
+    }
+  ],
+  "statWeights": {
+    "weights": {},
+    "note": "No Forever source gives numeric stat weights for mage leveling. S1 gives an ordered list only (hit to 17% when available, spell power, crit, haste, intellect, spirit, stamina) and says it is a beta-testing guideline.",
+    "source": "S1"
+  },
+  "notes": [
+    {
+      "text": "Recommended leveling spec: the sources split. Start Arcane: S1 (\"Arcane is the recommended spec to start out\" for mana conservation; swap to Frost later if you like) and S6 (start Arcane for its mana-saving talents; consider switching to Frost between levels 30 and 34). Frost: S2 (\"For leveling, Frost will be the preferred option\") and S4 (Frost is faster and stronger; Fire and Arcane are weaker in the open world). S5 gives a Frost build but suggests leveling Arcane first and respeccing to Frost around level 31, since Frost is not fully effective until Shatter at 30+. Common ground: Arcane early, Frost from about level 30. No source recommends Fire for leveling; S4 says Fire relies on high crit and is only strong at high levels.",
+      "source": "S1,S2,S4,S5,S6"
+    },
+    {
+      "text": "Forever mage kit changes: Frostfire Bolt is new at level 40 (counts as Fire and Frost, uses the lower resistance); Frost Blast is new at level 24 (1.5 s cast, 40% slow for 9 s); Teleport: Dalaran is new at level 50; Cone of Cold slows 40% for 6 s, and its first four targets get an extra 10% for 3 s more; mana regenerates continuously, not in ticks; Mage Armor lets 50% of mana regeneration continue while casting (30% in Classic); each mage has a separate Ignite; Orcs and Skyborne can be mages.",
+      "source": "S7"
+    },
+    {
+      "text": "Comprehend Scroll (learned at level 6 from the class trainer) deciphers untranslated scrolls dropped by enemies into weapon imbues, Intellect familiars and spells such as Khadgar's Unlocking. The Intellect scroll shares its slot with other scroll buffs.",
+      "source": "S6,S7,S1"
+    },
+    {
+      "text": "Key spells: Frostbolt at 4 (slows), Arcane Missiles and Polymorph at 8, Frost Nova at 10, Blizzard, Blink and teleports at 20 (S2 calls level 20 the most important level), Counterspell at 24, Cone of Cold at 26, Ice Armor at 30, Mage Armor at 34, Dual Talent Specialization and Frostfire Bolt at 40.",
+      "source": "S2,S4,S6"
+    },
+    {
+      "text": "The Legacy system's Talented points can unlock talents up to 5 levels sooner.",
+      "source": "S4"
+    },
+    {
+      "text": "Professions: Tailoring first (BoP cloth leveling gear with Spell Power from level 10, e.g. Filigreed Silky Leggings that buff Frost spells), Enchanting second (wands, disenchant Tailoring output); Cooking food gives XP buffs; First Aid. Rest at a campfire with a Camp Tent for 5% of a level of rested XP.",
+      "source": "S2,S1"
+    },
+    {
+      "text": "Mana: use Conjure Water and Conjure Food between pulls; Ice Cold Milk is the best water at levels 5-15. Finish low mobs with the wand so Spirit-based regeneration resumes after five seconds.",
+      "source": "S1,S4,S6"
+    },
+    {
+      "text": "Frost play (S2, S5): Frostbolt slows from level 4; with Frostbite it can freeze; use Ice Lance on frozen targets or with Fingers of Frost; Frost Nova and back away if enemies close in; Cone of Cold buffed by Winter's Chill for burst; Blizzard and Cone of Cold for AoE. Ice Lance snapshots the target's freeze status (S5).",
+      "source": "S2,S5"
+    },
+    {
+      "text": "Frost gear (S2, S5): Coldspire Staff (Horde, level 19), Rod of the Sleepwalker (level 24), Glacial Spike (level 50 Mage class quest), Icefury Wand (level 30 Mage's Wand quest line), Greater Magic Wand. Items with Frost damage are near-useless for other specs (S2).",
+      "source": "S2,S5"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Frost talent order",
+      "sides": [
+        "S2 (Method, 2026-11-14): 33 Frost / 18 Arcane, as listed.",
+        "S10 (Kami Labs, 2026-11-12): 39 Frost / 12 Arcane. Same first 20 points; then Ice Shards 4 at 21-24, Ice Block 25, Shatter 3, Ice Shards 5 at 29, Fingers of Frost 2, Cold Snap 32, Improved Cone of Cold 2, Winter's Chill 5, Ice Barrier 40, Improved Cone of Cold 3, Frostbite 3 at 42, Frost Channeling 3, Improved Blizzard 3, then Improved Channeling 5, Missile Barrage 1, Arcane Subtlety 2, Arcane Concentration 4.",
+        "S4: 33 Frost / 13 Arcane / 5 Fire. Opens with Improved Channeling 5 and Missile Barrage 2 (10-16), then Improved Frostbolt 5, Precision 2, Frostbite 3, Ice Lance 27, Ice Shards 4, Ice Block 32, Shatter 3, Ice Shards 5, Fingers of Frost 2, Cold Snap, Improved Cone of Cold 2, Winter's Chill 5, Ice Barrier 47, Precision 3, Arcane Concentration 5, Improved Cone of Cold 3, Incineration 5, Arcane Impact 1.",
+        "S5 (prose; its slider order is not in the scrape): Precision 2 first, Frostbite 3 before finishing Improved Frostbolt; respec Frostbite into Improved Frost Nova and Permafrost once Fingers of Frost is taken; then Cold Snap and Improved Cone of Cold, Frost Channeling, 1 point in Improved Blizzard, Ice Barrier, Precision 3rd, Winter's Chill 5, Arctic Reach, Frost Warding, Improved Blizzard, Permafrost, then Arcane Subtlety."
+      ]
+    },
+    {
+      "topic": "Recommended leveling spec",
+      "sides": [
+        "Frost: S2 (\"Frost will be the preferred option\"), S4 (fastest and strongest).",
+        "Arcane first, Frost later: S1, S6 (switch around 30-34), S5 (respec to Frost around 31)."
+      ]
+    },
+    {
+      "topic": "Frost stat priority",
+      "sides": [
+        "S5: Hit > Spell/Frost Damage > Crit > Spirit > Intellect > Stamina.",
+        "S4 (Frost): Spell Damage > Intellect > Mp5 > Stamina > Spirit > Armor."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "S5's per-level talent slider is not in the scrape; only its prose order was used.",
+      "source": null
+    },
+    {
+      "text": "S1's Frost Leveling 1-60 and Frost AoE tabs were not in the scrape (only the Arcane tab renders).",
+      "source": null
+    },
+    {
+      "text": "No Forever source gives numeric stat weights for mage.",
+      "source": null
+    },
+    {
+      "text": "S4's weapon table says \"Swords\" without one- or two-handed; no Forever source read here confirms which.",
+      "source": null
+    }
+  ]
+}

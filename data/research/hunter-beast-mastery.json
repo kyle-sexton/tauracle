@@ -1,0 +1,672 @@
+{
+  "asOf": "2026-11-19",
+  "class": "HUNTER",
+  "spec": "Beast Mastery",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "Mobalytics - WoW Forever Hunter Leveling Guide (Level 1-60) (by Feor)",
+      "url": "https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide",
+      "published": "2026-11-18 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S2",
+      "title": "Method - WoW Forever Hunter Leveling Guide & Talents (by Celz)",
+      "url": "https://www.method.gg/wow-forever/wow-forever-hunter-leveling-guide-and-talents",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S3",
+      "title": "Method - Forever talent calculator data file, client 1.60.1 (talent ids, max ranks, tree, row/column positions)",
+      "url": "https://www.method.gg/dfc/ForeverTalentsData-1.60.1-2nov.json",
+      "published": "not shown (file version 1.60.1-2nov)",
+      "forever": true
+    },
+    {
+      "id": "S4",
+      "title": "Method - Forever talent calculator script (decodes the leveling-order string in S2 and maps x/y to row and column)",
+      "url": "https://www.method.gg/dfc/ForeverTalents.min.js?version=1.60.1-2nov",
+      "published": "not shown (file version 1.60.1-2nov)",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Icy Veins - WoW Forever Beast Mastery Hunter Leveling Guide (by Impakt)",
+      "url": "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S6",
+      "title": "Icy Veins - WoW Forever Marksmanship Hunter Leveling Guide (by Impakt)",
+      "url": "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S7",
+      "title": "Icy Veins - WoW Forever Survival Hunter Leveling Guide (by Veramos)",
+      "url": "https://www.icy-veins.com/wow-forever/survival-hunter-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S8",
+      "title": "Warcraft Tavern - Hunter Leveling Guide (WoW Forever)",
+      "url": "https://www.warcrafttavern.com/forever/guides/hunter-leveling/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S9",
+      "title": "Warcraft Tavern - Hunter Guide: Talent Builds, Races, Macros & Changes (WoW Forever)",
+      "url": "https://www.warcrafttavern.com/forever/guides/hunter/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S10",
+      "title": "Warcraft Tavern - Hunter Talent Calculator (WoW Forever), opened with the S8 Beast Mastery build link",
+      "url": "https://www.warcrafttavern.com/forever/tools/talent-calculator/hunter#?t=A1111144222889aaeeeeehjjaammmmmpB222226666655555eeeee",
+      "published": "not shown",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Deadly Aspects",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 11,
+      "talent": "Deadly Aspects",
+      "tree": "Beast Mastery",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 12,
+      "talent": "Deadly Aspects",
+      "tree": "Beast Mastery",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 13,
+      "talent": "Deadly Aspects",
+      "tree": "Beast Mastery",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 14,
+      "talent": "Deadly Aspects",
+      "tree": "Beast Mastery",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 15,
+      "talent": "Focused Fire",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 16,
+      "talent": "Focused Fire",
+      "tree": "Beast Mastery",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 17,
+      "talent": "Improved Revive Pet",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 18,
+      "talent": "Improved Revive Pet",
+      "tree": "Beast Mastery",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 19,
+      "talent": "Endurance Training",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 20,
+      "talent": "Pathfinding",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 21,
+      "talent": "Pathfinding",
+      "tree": "Beast Mastery",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 22,
+      "talent": "Bestial Swiftness",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 23,
+      "talent": "Unleashed Fury",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 24,
+      "talent": "Unleashed Fury",
+      "tree": "Beast Mastery",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 25,
+      "talent": "Summon Hawk",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 26,
+      "talent": "Unleashed Fury",
+      "tree": "Beast Mastery",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 27,
+      "talent": "Unleashed Fury",
+      "tree": "Beast Mastery",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 28,
+      "talent": "Ferocity",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 29,
+      "talent": "Ferocity",
+      "tree": "Beast Mastery",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 30,
+      "talent": "Intimidation",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 31,
+      "talent": "Bestial Discipline",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 32,
+      "talent": "Bestial Discipline",
+      "tree": "Beast Mastery",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 33,
+      "talent": "Ferocity",
+      "tree": "Beast Mastery",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 34,
+      "talent": "Ferocity",
+      "tree": "Beast Mastery",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 35,
+      "talent": "Ferocity",
+      "tree": "Beast Mastery",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 36,
+      "talent": "Frenzy",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 37,
+      "talent": "Frenzy",
+      "tree": "Beast Mastery",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 38,
+      "talent": "Frenzy",
+      "tree": "Beast Mastery",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 39,
+      "talent": "Frenzy",
+      "tree": "Beast Mastery",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 40,
+      "talent": "Bestial Wrath",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 41,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 42,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 43,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 44,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 45,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 46,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 47,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 48,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 49,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 50,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 51,
+      "talent": "Rapid Killing",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 52,
+      "talent": "Rapid Killing",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 53,
+      "talent": "Hawk Eye",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 54,
+      "talent": "Hawk Eye",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 55,
+      "talent": "Hawk Eye",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 56,
+      "talent": "Trueshot Aura",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 57,
+      "talent": "Mortal Shots",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 58,
+      "talent": "Mortal Shots",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 59,
+      "talent": "Mortal Shots",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 60,
+      "talent": "Mortal Shots",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S1"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Order is S1's 51-point Leveling Path (31 Beast Mastery / 20 Marksmanship / 0 Survival). S1 names talent and level; its tree tally (Deadly Aspects 5/5, Endurance Training 1/5, Focused Fire 2/2, Improved Revive Pet 2/2, Pathfinding 2/2, Bestial Swiftness 1/1, Unleashed Fury 4/5, Ferocity 5/5, Summon Hawk 1/1, Intimidation 1/1, Bestial Discipline 2/2, Frenzy 4/5, Bestial Wrath 1/1; Hawk Eye 3/3, Lethal Attacks 5/5, Careful Aim 5/5, Rapid Killing 2/2, Trueshot Aura 1/1, Mortal Shots 4/5) fixes tree and rank. Rank is the running count after that point.",
+      "source": "S1"
+    },
+    {
+      "text": "Trees and max ranks (Icy Veins talent tooltips, matching the S3 data file): Beast Mastery - Deadly Aspects 5, Endurance Training 5, Focused Fire 2, Improved Aspect of the Monkey 3, Improved Revive Pet 2, Pathfinding 2, Bestial Swiftness 1, Unleashed Fury 5, Improved Mend Pet 2, Ferocity 5, Summon Hawk 1, Spirit Bond 2, Intimidation 1 (needs Bestial Swiftness), Bestial Discipline 2, Frenzy 5 (needs Ferocity 5), Bestial Wrath 1 (needs Intimidation). Marksmanship - Hawk Eye 3, Improved Concussive Shot 5, Lethal Attacks 5, Improved Stings 3, Efficiency 5, Careful Aim 5, Rapid Killing 2, Improved Arcane Shot 5, Lone Wolf 1, Trueshot Aura 1, Mortal Shots 5 (needs Careful Aim 5), Rapid Recuperation 2 (needs Rapid Killing 2), Barrage 3, Scatter Shot 1, Ranged Weapon Specialization 5, Sniper Shot 1 (needs Trueshot Aura). Survival - Improved Tracking 5, Deflection 5, Entrapment 5, Savage Strikes 2, Survivalist 5, Improved Wing Clip 3, Clever Traps 2, Surefooted 3, Deterrence 1, Survival Tactics 2, Predator's Edge 5, Counterattack 1 (needs Deterrence), Resourcefulness 2, Expose Prey 2, Survivalist's Discipline 2, Strider Kick 1, Lightning Reflexes 5, Lacerating Strikes 1 (needs Expose Prey 2). Rows need 5 points per tier.",
+      "source": "S5,S6,S7,S3"
+    },
+    {
+      "text": "S2 builds the same 31/20 shape with the same Beast Mastery talents and reasons: Deadly Aspects first as the strongest early damage talent, 1 point of Endurance Training only to open the next row, Pathfinding at 20 with Aspect of the Cheetah, Summon Hawk at 25, Unleashed Fury and Frenzy left at 4/5 to afford Bestial Wrath at 40, then Lethal Attacks and Careful Aim first in Marksmanship.",
+      "source": "S2"
+    },
+    {
+      "text": "S5 (Icy Veins) agrees in priorities: damage over Endurance Training early, Pathfinding and Improved Revive Pet as the only early utility, rush Summon Hawk, go down to Bestial Wrath, then 10 points for Lethal Attacks and Careful Aim; afterwards Endurance Training or Hawk Eye.",
+      "source": "S5"
+    },
+    {
+      "text": "New in Forever: Focused Fire (rank 1: +1% damage for you and pet while the pet is active; replaces Improved Eyes of the Beast) and Summon Hawk. Deadly Aspects rank 1: Auto Shot under Aspect of the Hawk has a 2% chance for +30% ranged attack speed for 12 sec. Careful Aim: +20% of Intellect as Attack Power per rank. Lethal Attacks: +1% crit with all attacks per rank.",
+      "source": "S5,S9"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Agility",
+      "note": "S1, S8 and S9 rank it first: Attack Power and crit for you and the pet (1 Agility = 2 Ranged AP). S5 ranks it after weapon damage and hit.",
+      "source": "S1,S8,S9,S5"
+    },
+    {
+      "stat": "Weapon damage (ranged)",
+      "note": "S5 ranks the ranged weapon first; prefer slower weapons because shots scale from damage per hit. S2: weapon upgrades are worth more than other slots.",
+      "source": "S5,S2"
+    },
+    {
+      "stat": "Attack Power",
+      "note": "Second in S1 and S8: raises you and the pet, but no crit.",
+      "source": "S1,S8"
+    },
+    {
+      "stat": "Critical Strike",
+      "note": "Pets inherit 100% of your crit, and Frenzy triggers on pet crits (S5, S9). S8 ranks it third; S1 puts crit and hit last because they are rare on leveling gear.",
+      "source": "S5,S9,S8,S1"
+    },
+    {
+      "stat": "Hit",
+      "note": "S5 ranks it second but notes it is rare on low gear. S1: about 5% hit stops misses against same-level mobs, not reachable early.",
+      "source": "S5,S1"
+    },
+    {
+      "stat": "Stamina",
+      "note": "S1 ranks it third (you and pet health, larger pulls); S5 and S8 rank it near last.",
+      "source": "S1,S5,S8"
+    },
+    {
+      "stat": "Spirit",
+      "note": "Less drinking between pulls; S1 values it more once Bestial Discipline lets 25% of mana regeneration continue while casting.",
+      "source": "S1,S5"
+    },
+    {
+      "stat": "Intellect",
+      "note": "Mana pool; with Careful Aim 5/5 (taken at 46-50) each point also gives 1 AP. S1's author: Intellect adds nothing to Auto Shot, which is most Beast Mastery damage.",
+      "source": "S1,S5"
+    }
+  ],
+  "statWeights": {
+    "weights": {},
+    "note": "No Forever source gives numeric weights. Conversions from S9: 1 Agility = 2 Ranged AP and 1 melee AP; 14 AP = 1 DPS; pets get 10% of your AP and 100% of your crit. Careful Aim 5/5 makes 1 Intellect = 1 AP from level 50 (S5).",
+    "source": "S9"
+  },
+  "armor": [
+    "Cloth",
+    "Leather",
+    "Mail"
+  ],
+  "armorNote": {
+    "text": "Cloth and Leather from level 1. Mail is learned from the class trainer at level 40. No shields or relics. Leatherworking crafts strong leveling pieces (Brawler's Leather Hood, Dark Leather Shoulders at 23, Dark Leather Boots, Stalker's Leather Belt); dungeons give Bloodied Chestwraps and Triprunner Dungarees.",
+    "source": "S9,S6,S8"
+  },
+  "weapons": [
+    {
+      "type": "Bows",
+      "note": "Main damage source. Night Elf (Alliance) trainer: Ilyenia Moonfire in Darnassus. Prefer slower ranged weapons: Aimed Shot and other shots scale from weapon damage per hit. Named leveling bows: Hornwood Recurve Bow (after the starting zone), Laminated Recurve Bow (vendor), Venomstrike (19, Wailing Caverns), Fallenroot Longbow (23, Blackfathom Deeps), Raptor's End (29, quest Ormer's Revenge, Wetlands), Master Hunter's Bow (level 28-30, Hemet Nesingwary elite chain), Arch of the Covenant (42, Zul'Farrak).",
+      "source": "S1,S5,S6,S8,S9,S2"
+    },
+    {
+      "type": "Guns",
+      "note": "Ranged option. Alliance trainer: Buliwyf Stonehand in Ironforge. Named leveling guns: Rough Boomstick (5, Engineering), Calibrated Blunderbuss (13, Hall of Thanes quest, Alliance), Golemsight Long Gun (28, Excavation Site: Wetlands), Galgann's Fireblaster (42, Uldaman), Megashot Rifle (48, Maraudon), Deep Jungle Rifle (58).",
+      "source": "S8,S9,S2"
+    },
+    {
+      "type": "Crossbows",
+      "note": "Ranged option. Alliance trainers: Bixi Wobblebonk in Ironforge, Woo Ping in Stormwind. Named: Barbaric Crossbow (13, Ragefire Chasm), Spellsever Crossbow (34, Scarlet Monastery Library), Carapace Spine Crossbow (56, Stratholme).",
+      "source": "S8,S9"
+    },
+    {
+      "type": "Staves",
+      "note": "Melee slot; for ranged specs mostly a stat stick (Agility). Alliance trainers: Ilyenia Moonfire (Darnassus), Woo Ping (Stormwind).",
+      "source": "S9,S8"
+    },
+    {
+      "type": "Polearms",
+      "note": "Learnable from level 20 only, from Woo Ping in Stormwind.",
+      "source": "S9,S8"
+    },
+    {
+      "type": "Two-Handed Axes",
+      "note": "Alliance trainer: Buliwyf Stonehand in Ironforge.",
+      "source": "S9"
+    },
+    {
+      "type": "Two-Handed Swords",
+      "note": "Alliance trainer: Woo Ping in Stormwind.",
+      "source": "S9"
+    },
+    {
+      "type": "One-Handed Axes",
+      "note": "Alliance trainer: Buliwyf Stonehand in Ironforge.",
+      "source": "S9"
+    },
+    {
+      "type": "One-Handed Swords",
+      "note": "Alliance trainer: Woo Ping in Stormwind.",
+      "source": "S9"
+    },
+    {
+      "type": "Daggers",
+      "note": "Trainable (S8 lists them as known by default; S9 lists Ilyenia Moonfire in Darnassus).",
+      "source": "S8,S9"
+    },
+    {
+      "type": "Fist Weapons",
+      "note": "Alliance trainers: Ilyenia Moonfire (Darnassus), Buliwyf Stonehand (Ironforge).",
+      "source": "S9"
+    },
+    {
+      "type": "Thrown",
+      "note": "Usable; Alliance trainers Bixi Wobblebonk (Ironforge), Ilyenia Moonfire (Darnassus). A bow, gun or crossbow is the normal ranged slot.",
+      "source": "S9"
+    }
+  ],
+  "notes": [
+    {
+      "text": "Rotation: Hunter's Mark, send the pet, Serpent Sting, keep 2 hawks up with Summon Hawk (do not recast early), Aimed Shot on cooldown (Multi-Shot on 2 or more targets), Bestial Wrath and Rapid Fire on tough targets, Auto Shot throughout. Melee weave Raptor Strike and Wing Clip when a mob reaches you.",
+      "source": "S1,S2,S8"
+    },
+    {
+      "text": "Key abilities by level: Serpent Sting 4, Aspect of the Monkey 4, Arcane Shot 6, Concussive Shot 8, pet (Tame Beast, Beast Training) and Aspect of the Hawk at 10 (Night Elf quest: Taming the Beast in Teldrassil), Wing Clip 12, Aspect of the Cheetah 20, Feign Death 30, Aspect of the Pack and Dual Talent Specialization 40, Aspect of the Wild 46. Train weapon skills at Weapon Masters.",
+      "source": "S1,S8,S7"
+    },
+    {
+      "text": "Forever pet change: pets get 10% of your Attack Power and 100% of your Critical Strike chance, so your gear raises pet damage. Pets have no family damage modifier; Bears have a cleaving Swipe that helps hold threat on several targets.",
+      "source": "S9,S6"
+    },
+    {
+      "text": "Traps can be used in combat in Forever.",
+      "source": "S9"
+    },
+    {
+      "text": "Summon Hawk (Beast Mastery talent, level 25 earliest): up to 2 hawks attack for 18 sec; it shares its cooldown with Arcane Shot and replaces Arcane Shot in most fights.",
+      "source": "S5,S2,S1"
+    },
+    {
+      "text": "Threat: send the pet in first and let it attack before you shoot; Disengage, Feign Death, Frost Trap, Wing Clip and Concussive Shot handle aggro you pull.",
+      "source": "S6,S8"
+    },
+    {
+      "text": "Night Elf for this player: Elune's Light is a 10% crit burst for 15 sec (also raises pet crit), Shadowmeld drops mobs onto your pet, and Quickness movement speed stacks with Aspect of the Cheetah. S1 calls Night Elf the best Hunter race.",
+      "source": "S1,S9"
+    },
+    {
+      "text": "Professions: Skinning plus Leatherworking (gear and better quivers and ammo pouches), First Aid, and Cooking (most food gives +5% experience). Skinning's Camp Chair gives you and your pet 2% crit; Leatherworking's Camp Tent gives rested experience.",
+      "source": "S1,S8,S2"
+    },
+    {
+      "text": "Keep the quiver or ammo pouch stocked; a better quiver from Leatherworking speeds Auto Shot.",
+      "source": "S1,S8"
+    },
+    {
+      "text": "The Legacy system's Talented points can unlock talents up to 5 levels earlier; the levels in this order assume none.",
+      "source": "S8,S2"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Leveling spec",
+      "sides": [
+        "All Forever sources name Beast Mastery the leveling spec: S1 (its Leveling Path is Beast Mastery 31/20/0), S2 (\"Beast Mastery is our preferred option for leveling\"), S5 (strongest levelers), S8 and S9 (recommended choice).",
+        "S6: Marksmanship is strong but \"quite a bit worse\" than Beast Mastery. S7: Survival starts as the weakest and stays behind Beast Mastery, though its strengths list calls it the \"Strongest leveling class\"."
+      ]
+    },
+    {
+      "topic": "Talent order 22-29",
+      "sides": [
+        "S1: Bestial Swiftness 22, Unleashed Fury 23-24, Summon Hawk 25, Unleashed Fury 26-27, Ferocity 28-29.",
+        "S2 (decoded with S3 and S4): Unleashed Fury 22-24, Summon Hawk 25, Bestial Swiftness 26, Unleashed Fury 27, Ferocity 28-29. Same talents at 10-21 and 30-40."
+      ]
+    },
+    {
+      "topic": "Marksmanship filler after 50",
+      "sides": [
+        "S1: Rapid Killing 2, Hawk Eye 3, Trueshot Aura, Mortal Shots 4.",
+        "S2 (decoded with S3 and S4): Rapid Killing 2, Efficiency 3, Trueshot Aura, Mortal Shots 4.",
+        "S8: Lethal Attacks 5, Careful Aim 5, Efficiency 5, Mortal Shots 5 (no Trueshot Aura or Rapid Killing).",
+        "S5: after Lethal Attacks and Careful Aim, Endurance Training or Hawk Eye."
+      ]
+    },
+    {
+      "topic": "Beast Mastery picks",
+      "sides": [
+        "S1 and S2: Endurance Training 1, Improved Revive Pet 2, Summon Hawk, Frenzy 4, Unleashed Fury 4.",
+        "S8 (its calculator link as rendered by S10): Deadly Aspects 5, Focused Fire 2, Endurance Training 3, Pathfinding 2, Bestial Swiftness, Unleashed Fury 4, Ferocity 5, Intimidation, Bestial Discipline 2, Frenzy 5, Bestial Wrath; no Summon Hawk or Improved Revive Pet."
+      ]
+    },
+    {
+      "topic": "Stat priority",
+      "sides": [
+        "S1: Agility > Attack Power > Stamina > Spirit > Intellect > Crit/Hit.",
+        "S5: Weapon damage > Hit > Agility > Crit > Intellect > Spirit > Stamina.",
+        "S8: Agility > Attack Power > Crit > Intellect > Spirit > Stamina > Strength > Armor."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "No Forever source gives numeric stat weights. S9 gives conversions only (1 Agility = 2 Ranged AP and 1 melee AP, 14 AP = 1 DPS, 53 Agility = 1% crit at 60, hit cap 9% against bosses).",
+      "source": null
+    },
+    {
+      "text": "Icy Veins guides (S5, S6, S7) put their per-level talent order behind a level slider that the fetched copy only showed at level 10, so only their prose order is used.",
+      "source": null
+    },
+    {
+      "text": "Pages not read: Mobalytics community hunter builds (Vareion, LudiDeo, Sanctum), kami-labs.fr, zockify.com and wowhead.com/forever hunter pages. A search snippet claims a Mobalytics Survival guide (LudiDeo) calls Survival top damage; it was not read and is not used.",
+      "source": null
+    }
+  ]
+}

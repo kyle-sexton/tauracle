@@ -1,0 +1,618 @@
+{
+  "asOf": "2026-11-19",
+  "class": "PRIEST",
+  "spec": "Shadow",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "Mobalytics - WoW Forever Priest Leveling Guide (Level 1-60), Shadow (by Twicks); its calculator also shows all three trees with max ranks",
+      "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide",
+      "published": "2026-11-13 (updated; first published 2026-10-21)",
+      "forever": true
+    },
+    {
+      "id": "S2",
+      "title": "Kami Labs - Shadow Priest Levelling Build (Level 10-60); order taken from the Mobalytics levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-pretre-ombre-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    },
+    {
+      "id": "S3",
+      "title": "Icy Veins - WoW Forever Shadow Priest Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/shadow-priest-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S4",
+      "title": "Method - WoW Forever Priest Leveling Guide & Talents (by Amaxagon)",
+      "url": "https://www.method.gg/wow-forever/wow-forever-priest-leveling-guide-and-talents",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Mobalytics - WoW Forever Priest Leveling Guide by Yumytv (Discipline 1-39, Shadow 40+)",
+      "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide-yumytv",
+      "published": "2026-11-15 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S6",
+      "title": "Warcraft Tavern - Priest Leveling Guide (builds written for the level-30 beta cap)",
+      "url": "https://www.warcrafttavern.com/forever/guides/priest-leveling/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S7",
+      "title": "Icy Veins - WoW Forever Discipline Priest Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/discipline-priest-leveling",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S8",
+      "title": "Icy Veins - WoW Forever Holy Priest Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/holy-priest-leveling",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Wand Specialization",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S2,S1"
+    },
+    {
+      "level": 11,
+      "talent": "Wand Specialization",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S2,S1"
+    },
+    {
+      "level": 12,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2,S1"
+    },
+    {
+      "level": 13,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S2,S1"
+    },
+    {
+      "level": 14,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 3,
+      "source": "S2,S1"
+    },
+    {
+      "level": 15,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 4,
+      "source": "S2,S1"
+    },
+    {
+      "level": 16,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 5,
+      "source": "S2,S1"
+    },
+    {
+      "level": 17,
+      "talent": "Improved Shadow Word: Pain",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2,S1"
+    },
+    {
+      "level": 18,
+      "talent": "Improved Shadow Word: Pain",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S2,S1"
+    },
+    {
+      "level": 19,
+      "talent": "Shadow Reach",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2,S1"
+    },
+    {
+      "level": 20,
+      "talent": "Shadow Reach",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S2,S1"
+    },
+    {
+      "level": 21,
+      "talent": "Shadow Focus",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 22,
+      "talent": "Mind Flay",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 23,
+      "talent": "Improved Mind Flay",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 24,
+      "talent": "Improved Mind Flay",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 25,
+      "talent": "Shadow Focus",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 26,
+      "talent": "Shadow Focus",
+      "tree": "Shadow",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 27,
+      "talent": "Vampiric Embrace",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 28,
+      "talent": "Shadow Weaving",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 29,
+      "talent": "Shadow Weaving",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 30,
+      "talent": "Shadow Weaving",
+      "tree": "Shadow",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 31,
+      "talent": "Shadow Focus",
+      "tree": "Shadow",
+      "rank": 4,
+      "source": "S2"
+    },
+    {
+      "level": 32,
+      "talent": "Silence",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 33,
+      "talent": "Devouring Contagion",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 34,
+      "talent": "Devouring Contagion",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 35,
+      "talent": "Shadow Focus",
+      "tree": "Shadow",
+      "rank": 5,
+      "source": "S2"
+    },
+    {
+      "level": 36,
+      "talent": "Improved Mind Blast",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 37,
+      "talent": "Early Demise",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 38,
+      "talent": "Early Demise",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 39,
+      "talent": "Darkness",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 40,
+      "talent": "Darkness",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 41,
+      "talent": "Darkness",
+      "tree": "Shadow",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 42,
+      "talent": "Shadowform",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 43,
+      "talent": "Darkness",
+      "tree": "Shadow",
+      "rank": 4,
+      "source": "S2"
+    },
+    {
+      "level": 44,
+      "talent": "Darkness",
+      "tree": "Shadow",
+      "rank": 5,
+      "source": "S2"
+    },
+    {
+      "level": 45,
+      "talent": "Twilight Focus",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 46,
+      "talent": "Twilight Focus",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 47,
+      "talent": "Twilight Focus",
+      "tree": "Holy",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 48,
+      "talent": "Twin Disciplines",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 49,
+      "talent": "Twin Disciplines",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 50,
+      "talent": "Twin Disciplines",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 51,
+      "talent": "Twin Disciplines",
+      "tree": "Discipline",
+      "rank": 4,
+      "source": "S2"
+    },
+    {
+      "level": 52,
+      "talent": "Twin Disciplines",
+      "tree": "Discipline",
+      "rank": 5,
+      "source": "S2"
+    },
+    {
+      "level": 53,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 54,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 55,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 56,
+      "talent": "Meditation",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 57,
+      "talent": "Meditation",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S2"
+    },
+    {
+      "level": 58,
+      "talent": "Meditation",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S2"
+    },
+    {
+      "level": 59,
+      "talent": "Inner Focus",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S2"
+    },
+    {
+      "level": 60,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 4,
+      "source": "S2"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Per-level order decoded from S2's embedded calculator order string (one letter per point, levels 10-60). The decode was checked three ways: it reproduces S2's talent code rank for rank; it matches every range in S2's level-range summary (10-19 Spirit Tap 5, Improved Shadow Word: Pain 2, Shadow Reach 1, Wand Specialization 2; 20-29 Shadow Reach, Shadow Focus 3, Mind Flay, Improved Mind Flay 2, Vampiric Embrace, Shadow Weaving 2; 30-39 Shadow Weaving, Shadow Focus 2, Silence, Devouring Contagion 2, Improved Mind Blast, Early Demise 2, Darkness; 40-49 Darkness 4, Shadowform, Twilight Focus 3, Twin Disciplines 2; 50-60 Twin Disciplines 3, Mental Strength 4, Meditation 3, Inner Focus); and it matches S2's text (Mind Flay 22, Vampiric Embrace 27, Silence 32, Shadowform 42). Totals 33 Shadow / 15 Discipline / 3 Holy. S2 says the order is taken from S1; S1's level 10-20 list (Wand Specialization 2, Spirit Tap 5, Improved Shadow Word: Pain 2, Shadow Reach 2) matches.",
+      "source": "S2,S1"
+    },
+    {
+      "text": "Trees and max ranks from S1's calculator and S3's tooltips: Shadow Focus 5, Spirit Tap 5, Improved Mind Blast 5, Improved Shadow Word: Pain 2, Shadow Reach 2, Mind Flay 1, Improved Mind Flay 2, Vampiric Embrace 1, Shadow Weaving 3, Silence 1, Devouring Contagion 2, Early Demise 2, Darkness 5, Shadowform 1 (Shadow); Twilight Focus 3 (Holy); Wand Specialization 2, Twin Disciplines 5, Mental Strength 5, Meditation 3, Inner Focus 1 (Discipline). Prerequisites per S3: Mind Flay 10 Shadow points; Vampiric Embrace and Shadow Weaving 15; Silence and Devouring Contagion 20; Early Demise and Darkness 25; Shadowform 30 plus Vampiric Embrace. Shadowform lands at 42, not 40, because levels 10-11 go to Wand Specialization, so the 30th Shadow point is spent at 41.",
+      "source": "S1,S3"
+    },
+    {
+      "text": "S1's reasons for levels 10-20: wands are most of your damage for about 20 levels; Spirit Tap doubles Spirit after a kill and lets 50% of mana regeneration continue while casting; Improved Shadow Word: Pain matters as mobs start to outlive the DoT; Shadow Reach raises most spell range from 30 to 36 yards, so Mind Flay channels longer before pushback.",
+      "source": "S1"
+    },
+    {
+      "text": "S3's milestones in the Shadow tree: Spirit Tap, Mind Flay (replaces Smite as filler), Vampiric Embrace (self-heal, and Spirit Tap procs when a target with it dies), Devouring Contagion, Shadowform, then Meditation late. S3 options: Blackout's random stuns over Shadow Focus's hit for solo leveling (Shadow Focus if you run many dungeons or elite quests); Twilight Focus earlier if you take a lot of melee hits, which delays Shadowform by three levels.",
+      "source": "S3"
+    },
+    {
+      "text": "Forever changes named by sources: Shadowform now gives 10% Shadow damage (was 15%), halves the mana cost of Shadow spells, adds 100% to Shadow spell crit damage and cuts Physical damage taken by 15%, and blocks healing spells. Vampiric Embrace is a 30 s cooldown lasting 30 s. Shadow Weaving only raises your own Shadow damage. Devouring Plague is baseline at 20 for every race with a 24 s cooldown; Fear Ward baseline at 20; Divine Spirit baseline at 30; Shadow Word: Death is new at 32 and costs 30% of your health if it does not kill. Dark Inspiration is a new Shadow talent. DoTs can crit in Forever.",
+      "source": "S1,S3"
+    },
+    {
+      "text": "The Legacy system's Talented points can unlock talents up to 5 levels earlier.",
+      "source": "S6"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Wand DPS",
+      "note": "Before Shadowform: S5 ranks wand damage first for nearly all of leveling (only DPS matters, faster wands very slightly preferred); S4 calls the wand the most important slot until level 40; S1 says early damage relies heavily on a good wand. Enchanting wands (Lesser Magic Wand level 5, Greater Magic Wand level 13) beat other wands of their level (S1, S4).",
+      "source": "S5,S4,S1"
+    },
+    {
+      "stat": "Spell Power",
+      "note": "First for S1 and S3. S1: Blizzard reduced base spell damage because Forever adds many Spell Power items, so gathering it is the top priority. S5 starts stacking it at 40 once deep Shadow.",
+      "source": "S1,S3,S5"
+    },
+    {
+      "stat": "Spirit",
+      "note": "Second for S1 and S5: Spirit Tap and Meditation make every point valuable for downtime. S3 ranks it fifth.",
+      "source": "S1,S5,S3"
+    },
+    {
+      "stat": "Intellect",
+      "note": "S1: +15 mana per point and a little spell crit. S1 third, S3 fourth.",
+      "source": "S1,S3"
+    },
+    {
+      "stat": "Critical Strike",
+      "note": "S3 ranks it second. S1 puts it first among the rare stats because Shadowform adds 100% Shadow crit damage.",
+      "source": "S3,S1"
+    },
+    {
+      "stat": "Stamina",
+      "note": "S1: +10 health per point; Power Word: Fortitude and Power Word: Shield cover much of it, but Cloth is fragile. S1 fourth, S3 sixth.",
+      "source": "S1,S3"
+    },
+    {
+      "stat": "Hit",
+      "note": "S3: against mobs up to 2 levels above you the spell miss chance is 6%, so little is needed; more for dungeons and elite quests. S1 places it after crit.",
+      "source": "S3,S1"
+    },
+    {
+      "stat": "Haste / MP5",
+      "note": "Last. S1: Haste then MP5; MP5 is weak next to Spirit with Spirit Tap and Meditation. S3 also ranks MP5 last.",
+      "source": "S1,S3"
+    }
+  ],
+  "statWeights": {
+    "weights": {},
+    "note": "No Forever source gives numeric stat weights for Shadow leveling. S1 gives conversions only: 1 Intellect = 15 mana, 1 Stamina = 10 health.",
+    "source": "S1"
+  },
+  "armor": [
+    "Cloth"
+  ],
+  "armorNote": {
+    "text": "Cloth. S1 lists cloth armor as a leveling weakness against physical damage; Inner Fire, Power Word: Shield and Power Word: Fortitude make up for it.",
+    "source": "S1,S4"
+  },
+  "weapons": [
+    {
+      "type": "Wands",
+      "note": "Known by default. The wand is the main damage source for most of leveling, finished-off targets let mana regenerate. Wand DPS is the only number that matters on a wand.",
+      "source": "S6,S1,S4,S5"
+    },
+    {
+      "type": "Staves",
+      "note": "Trainable: Ilyenia Moonfire (Darnassus), Woo Ping (Stormwind); Hanashi or Sayoc (Orgrimmar), Ansekhwa (Thunder Bluff).",
+      "source": "S6"
+    },
+    {
+      "type": "Daggers",
+      "note": "Trainable: Ilyenia Moonfire (Darnassus), Bixi Wobblebonk (Ironforge), Woo Ping (Stormwind); Sayoc (Orgrimmar), Archibald (Undercity).",
+      "source": "S6"
+    },
+    {
+      "type": "One-Handed Maces",
+      "note": "Known by default.",
+      "source": "S6"
+    }
+  ],
+  "notes": [
+    {
+      "text": "Rotation (S1, S3): out of combat keep Power Word: Fortitude and Inner Fire; Power Word: Shield before the pull (no pushback while shielded); pull with Mind Blast (Smite before Mind Flay); Shadow Word: Pain; Devouring Plague; Mind Flay; finish with the wand so mana regeneration restarts sooner (5-second rule). Drop Devouring Plague and Mind Flay when low on mana until about level 30. Use Shadow Word: Death on targets under 20% health.",
+      "source": "S1,S3"
+    },
+    {
+      "text": "Pull 2-3 mobs once you have a wand: Shadow Word: Pain on each, Power Word: Shield and Renew to stay up, wand them one by one; Psychic Scream and a full Heal if it goes wrong.",
+      "source": "S1"
+    },
+    {
+      "text": "Wands named for leveling: Lesser Magic Wand (5, Enchanting), Greater Magic Wand (13, Enchanting), Charred Wand (19, quest Dangerous!, Hillsbrad), Gravestone Scepter (18, Blackfathom Deeps quest), Dancing Flame (26, Final Passage, Arathi), Wand of Mana Concentration (27, Arcanic Enigma, City of Dalaran), Lesser Mystic Wand (Enchanting), Moonbeam Wand (Duskwood quest Answered Questions), Necrotic Wand (Azshir the Sleepless, Scarlet Monastery).",
+      "source": "S4,S3"
+    },
+    {
+      "text": "Staves named for leveling: Staff of the Shade (+37 Shadow spell power, Razorfen Kraul), Hydrocane (+36, Gnomeregan), Spine of the Devourer (+36, City of Dalaran), Soulstaff and Glimmering Staff (Enchanting), Kam's Walking Stick (Stockade), Rod of the Sleepwalker (Blackfathom Deeps), Witching Stave (Shadowfang Keep).",
+      "source": "S3"
+    },
+    {
+      "text": "Key spells by level: 4 Shadow Word: Pain; 6 Power Word: Shield; 10 Mind Blast, Resurrection, race priest spell quest in your capital; 12 Inner Fire; 14 Psychic Scream, Cure Disease; 18 Dispel Magic; 20 Devouring Plague, Fear Ward, Shackle Undead, Mind Soothe; 30 Divine Spirit, Mind Control; 32 Shadow Word: Death, Abolish Disease; 34 Levitate.",
+      "source": "S4,S1"
+    },
+    {
+      "text": "Spells you can skip training to save gold: Holy Fire, Smite after rank 2 once you wand, Fear Ward, Mind Vision, Mana Burn, Shadow Protection, Resurrection past rank 1, Shackle Undead past rank 1.",
+      "source": "S1"
+    },
+    {
+      "text": "Professions: Enchanting for the early wands; Tailoring for strong blue cloth items and bags (cloth drops from mobs). Cooking: most cooked food gives +5% experience from kills. S2 picks Tailoring with Herbalism. Camp Tent (Leatherworking 20) gives 5% of a level as rested XP; camp buffs share a one-hour cooldown.",
+      "source": "S1,S2,S4"
+    },
+    {
+      "text": "Race notes (S1): Night Elf (Elune's Light works with all spells, Starshards) best for damage; Human (Ruthless +1% crit) close; Gnome (Eureka! +10% to non-periodic damage, incl. Mind Flay); Undead (Dark Sacrifice, Cannibalize restores mana) best Horde sustain. Priest race spells: Gnome Confounding Flash, Dwarf Desperate Prayer, Human Divine Grace, Night Elf Starshards, Undead Touch of Weakness, Troll Hex of Weakness.",
+      "source": "S1"
+    },
+    {
+      "text": "You can heal dungeons as Shadow while leveling, until 60 per S4, at least to 40 per S1.",
+      "source": "S4,S1"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Leveling path",
+      "sides": [
+        "S1, S2 and S3 (main build): Shadow from level 10, Shadowform at 42.",
+        "S5: Discipline-heavy build 10-39 (23 Discipline / 0 Holy / 7 Shadow at 39), then respec at the trainer at 40 for a full Shadow tree.",
+        "S4: its own build to 39 (not decoded), then respec to Shadow at 40.",
+        "S3 'Respec at 40 Route' option: 2 Wand Specialization, 5 Spirit Tap, 5 Twin Disciplines, 3 Mental Strength, 3 Meditation, then Shadow, and respec at 40 for Shadowform; more mana-efficient early but costs 1 gold, and each respec costs more."
+      ]
+    },
+    {
+      "topic": "Blackout vs Shadow Focus",
+      "sides": [
+        "S3: prefers Blackout for leveling, Shadow Focus only for dungeons or hard quests.",
+        "S1/S2 order: Shadow Focus 5, no Blackout."
+      ]
+    },
+    {
+      "topic": "Stat priority",
+      "sides": [
+        "S1: Spell Power > Spirit > Intellect > Stamina > Crit > Hit > Haste > MP5.",
+        "S3: Spell Power > Crit > Hit > Intellect > Spirit > Stamina > MP5.",
+        "S5: Wand damage > Spirit > Spell Damage (after 40) > Stamina and Healing Power.",
+        "S6 (level-30 beta Shadow build): Intellect/Spell Damage/Shadow Power > Stamina/Spirit > Armor."
+      ]
+    },
+    {
+      "topic": "Solo leveling as a healer",
+      "sides": [
+        "S7 and S8: solo priests level faster by investing in Shadow early, respeccing once they group.",
+        "S5: Discipline to 39 is the recommended path for solo sustain and dungeon healing."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "S3 shows its talents on a level slider; the capture showed only the level-10 point (Wand Specialization 1), so S3's own per-level Shadow order was not read.",
+      "source": null
+    },
+    {
+      "text": "S4 embeds its three builds as encoded calculator strings (data-talent) that were not decoded; only S4's prose was used.",
+      "source": null
+    },
+    {
+      "text": "S5's 40+ Shadow build was not in the capture; only its 10-39 Discipline list was read.",
+      "source": null
+    },
+    {
+      "text": "S6 builds were written for the level-30 beta cap; the talent lists themselves were empty in the capture.",
+      "source": null
+    },
+    {
+      "text": "No Forever source gives numeric stat weights for Shadow.",
+      "source": null
+    }
+  ]
+}

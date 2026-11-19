@@ -1,0 +1,115 @@
+{
+  "asOf": "2026-11-19",
+  "class": "WARLOCK",
+  "spec": "Destruction",
+  "sources": [
+    {"id": "S1", "title": "Mobalytics - WoW Forever Warlock Leveling Guide (Level 1-60) (by Crix)", "url": "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide", "published": "2026-11-17 (updated)", "forever": true},
+    {"id": "S2", "title": "Method - WoW Forever Warlock Leveling Guide & Talents (by Roguery)", "url": "https://www.method.gg/wow-forever/wow-forever-warlock-leveling-guide-and-talents", "published": "2026-11-16 (updated)", "forever": true},
+    {"id": "S3", "title": "Method - Forever talent tree data file used by its talent embeds (client data 1.60.1-2nov): node positions, max ranks", "url": "https://www.method.gg/dfc/ForeverTalentsData-1.60.1-2nov.json", "published": "not shown (data version 1.60.1-2nov)", "forever": true},
+    {"id": "S4", "title": "Warcraft Tavern - Warlock Leveling Guide (WoW Forever) (by Zephan)", "url": "https://www.warcrafttavern.com/forever/guides/warlock-leveling/", "published": "not shown (build images uploaded 2026-10)", "forever": true},
+    {"id": "S5", "title": "Icy Veins - World of Warcraft: Forever Affliction Warlock Leveling Guide (talent tooltips and requirements)", "url": "https://www.icy-veins.com/wow-forever/affliction-warlock-leveling", "published": "2026-11-16 (updated)", "forever": true},
+    {"id": "S6", "title": "Icy Veins - World of Warcraft: Forever Destruction Warlock Leveling Guide", "url": "https://www.icy-veins.com/wow-forever/destruction-warlock-leveling", "published": "2026-11-04 (updated)", "forever": true}
+  ],
+  "talents": [
+    {"level": 10, "talent": "Suppression", "tree": "Affliction", "rank": 1, "source": "S2,S3"},
+    {"level": 11, "talent": "Suppression", "tree": "Affliction", "rank": 2, "source": "S2,S3"},
+    {"level": 12, "talent": "Suppression", "tree": "Affliction", "rank": 3, "source": "S2,S3"},
+    {"level": 13, "talent": "Suppression", "tree": "Affliction", "rank": 4, "source": "S2,S3"},
+    {"level": 14, "talent": "Bane", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 15, "talent": "Bane", "tree": "Destruction", "rank": 2, "source": "S2,S3"},
+    {"level": 16, "talent": "Bane", "tree": "Destruction", "rank": 3, "source": "S2,S3"},
+    {"level": 17, "talent": "Bane", "tree": "Destruction", "rank": 4, "source": "S2,S3"},
+    {"level": 18, "talent": "Bane", "tree": "Destruction", "rank": 5, "source": "S2,S3"},
+    {"level": 19, "talent": "Aftermath", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 20, "talent": "Aftermath", "tree": "Destruction", "rank": 2, "source": "S2,S3"},
+    {"level": 21, "talent": "Aftermath", "tree": "Destruction", "rank": 3, "source": "S2,S3"},
+    {"level": 22, "talent": "Aftermath", "tree": "Destruction", "rank": 4, "source": "S2,S3"},
+    {"level": 23, "talent": "Aftermath", "tree": "Destruction", "rank": 5, "source": "S2,S3"},
+    {"level": 24, "talent": "Shadowburn", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 25, "talent": "Ruin", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 26, "talent": "Ruin", "tree": "Destruction", "rank": 2, "source": "S2,S3"},
+    {"level": 27, "talent": "Ruin", "tree": "Destruction", "rank": 3, "source": "S2,S3"},
+    {"level": 28, "talent": "Ruin", "tree": "Destruction", "rank": 4, "source": "S2,S3"},
+    {"level": 29, "talent": "Conflagrate", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 30, "talent": "Ruin", "tree": "Destruction", "rank": 5, "source": "S2,S3"},
+    {"level": 31, "talent": "Agonizing Flames", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 32, "talent": "Agonizing Flames", "tree": "Destruction", "rank": 2, "source": "S2,S3"},
+    {"level": 33, "talent": "Agonizing Flames", "tree": "Destruction", "rank": 3, "source": "S2,S3"},
+    {"level": 34, "talent": "Fire and Brimstone", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 35, "talent": "Fire and Brimstone", "tree": "Destruction", "rank": 2, "source": "S2,S3"},
+    {"level": 36, "talent": "Fire and Brimstone", "tree": "Destruction", "rank": 3, "source": "S2,S3"},
+    {"level": 37, "talent": "Bane of Havoc", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 38, "talent": "Cataclysm", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 39, "talent": "Shadow and Flame", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 40, "talent": "Shadow and Flame", "tree": "Destruction", "rank": 2, "source": "S2,S3"},
+    {"level": 41, "talent": "Shadow and Flame", "tree": "Destruction", "rank": 3, "source": "S2,S3"},
+    {"level": 42, "talent": "Shadow and Flame", "tree": "Destruction", "rank": 4, "source": "S2,S3"},
+    {"level": 43, "talent": "Shadow and Flame", "tree": "Destruction", "rank": 5, "source": "S2,S3"},
+    {"level": 44, "talent": "Incinerate", "tree": "Destruction", "rank": 1, "source": "S2,S3"},
+    {"level": 45, "talent": "Cataclysm", "tree": "Destruction", "rank": 2, "source": "S2,S3"},
+    {"level": 46, "talent": "Cataclysm", "tree": "Destruction", "rank": 3, "source": "S2,S3"},
+    {"level": 47, "talent": "Improved Corruption", "tree": "Affliction", "rank": 1, "source": "S2,S3"},
+    {"level": 48, "talent": "Improved Corruption", "tree": "Affliction", "rank": 2, "source": "S2,S3"},
+    {"level": 49, "talent": "Improved Corruption", "tree": "Affliction", "rank": 3, "source": "S2,S3"},
+    {"level": 50, "talent": "Improved Corruption", "tree": "Affliction", "rank": 4, "source": "S2,S3"},
+    {"level": 51, "talent": "Improved Corruption", "tree": "Affliction", "rank": 5, "source": "S2,S3"},
+    {"level": 52, "talent": "Suppression", "tree": "Affliction", "rank": 5, "source": "S2,S3"},
+    {"level": 53, "talent": "Improved Life Tap", "tree": "Affliction", "rank": 1, "source": "S2,S3"},
+    {"level": 54, "talent": "Improved Life Tap", "tree": "Affliction", "rank": 2, "source": "S2,S3"},
+    {"level": 55, "talent": "Unholy Power", "tree": "Demonology", "rank": 1, "source": "S2,S3"},
+    {"level": 56, "talent": "Unholy Power", "tree": "Demonology", "rank": 2, "source": "S2,S3"},
+    {"level": 57, "talent": "Unholy Power", "tree": "Demonology", "rank": 3, "source": "S2,S3"},
+    {"level": 58, "talent": "Unholy Power", "tree": "Demonology", "rank": 4, "source": "S2,S3"},
+    {"level": 59, "talent": "Unholy Power", "tree": "Demonology", "rank": 5, "source": "S2,S3"},
+    {"level": 60, "talent": "Demonic Energies", "tree": "Demonology", "rank": 1, "source": "S2,S3"}
+  ],
+  "talentNotes": [
+    {"text": "Order is S2's Destruction talent embed, decoded with S3's node data (33 Destruction / 12 Affliction / 6 Demonology). S2's prose matches the embed through Cataclysm (level 46): Suppression 4, Bane 5, Aftermath, Shadowburn at 24, Ruin 4, Conflagrate at 29, the last Ruin point at 30, Agonizing Flames, Fire and Brimstone, Bane of Havoc, one Cataclysm point, Shadow and Flame 5, Incinerate, the rest of Cataclysm. The prose then names Improved Life Tap, Improved Corruption, Unholy Power 5 and Demonic Energies without a strict order; levels 47-60 follow the embed.", "source": "S2,S3"},
+    {"text": "S2's prose ends with two points in Demonic Energies, or one point in Suppression instead of Demonic Energies when fighting higher-level mobs; the embed takes the Suppression option at 52 and one Demonic Energies point at 60.", "source": "S2"},
+    {"text": "Tree and max ranks come from S3 (Bane 5, Aftermath 5, Shadowburn 1, Ruin 5, Conflagrate 1, Agonizing Flames 3, Fire and Brimstone 3, Bane of Havoc 1, Cataclysm 3, Shadow and Flame 5, Incinerate 1 in Destruction). The order was checked against the 5-points-per-row rule and the named prerequisites in S5's tooltips (Fire and Brimstone needs Conflagrate; Incinerate needs Bane of Havoc and 30 Destruction points); it passes.", "source": "S3,S5"},
+    {"text": "Recommended leveling spec is Affliction (S1, S2, S4). S1 says Destruction is significantly slower and very mana-intensive and does not recommend leveling purely as Destruction; S4 says it has the weakest sustain and shines in dungeons. S2 calls all three specs viable.", "source": "S1,S2,S4"},
+    {"text": "The Legacy system's Talented points can unlock talents up to 5 levels sooner.", "source": "S4"}
+  ],
+  "statPriority": [
+    {"stat": "Spell Power (Fire and Shadow)", "note": "Ranked first. Both schools count; S6 suggests general Spell Power or Fire damage since most main attacks deal Fire damage.", "source": "S4,S6"},
+    {"stat": "Wand DPS (until level 30)", "note": "S4 ranks it second until level 30.", "source": "S4"},
+    {"stat": "Intellect / Spirit", "note": "S4 ranks Intellect higher for Destruction than for the other specs because it spends more mana per kill. Spirit raises Life Tap mana.", "source": "S4,S6"},
+    {"stat": "Hit", "note": "This build takes Suppression 4/5 at levels 10-13, which covers same-level mobs; S6 calls hit useful but uncommon on early gear.", "source": "S2,S6"},
+    {"stat": "Critical Strike", "note": "Ruin raises Destruction crit damage and Fire and Brimstone raises Conflagrate crit chance, but do not give up much Spell Power for a little crit.", "source": "S6"},
+    {"stat": "Stamina", "note": "Health for Life Tap; ranked last by S4.", "source": "S4,S6"}
+  ],
+  "statWeights": {
+    "weights": {},
+    "note": "No Forever source gives numeric stat weights. S1 lists Spell Power coefficients (Shadow Bolt 85.7%, Immolate 20% initial / 13% per tick, 85% total, Searing Pain 42.9%, Soul Fire 100%) as scaling references only.",
+    "source": "S1"
+  },
+  "armor": ["Cloth"],
+  "armorNote": {"text": "Cloth only. S2 calls the Warlock 'VERY tanky for a cloth-wearer'; Tailoring crafts most of the best leveling gear.", "source": "S2,S1,S4"},
+  "weapons": [
+    {"type": "Wands", "note": "Known by default. Finish enemies with the wand when mana is low. Lesser Magic Wand (5) and Greater Magic Wand (13) from Enchanting, Gravestone Scepter (Blackfathom Villainy quest), later Wand of Mana Concentration, Necrotic Wand, White Obsidian Wand, Peacekeeper Wand, Wand of Biting Cold.", "source": "S4,S2,S1"},
+    {"type": "Staves", "note": "S2 recommends a staff (a one-hander needs an off-hand). Trainers: Ilyenia Moonfire (Darnassus) or Woo Ping (Stormwind); Hanashi or Sayoc (Orgrimmar) or Ansekhwa (Thunder Bluff). Staff of Soran'ruk (+34 Shadow and Fire damage) comes from the level 20 Warlock quest.", "source": "S4,S2"},
+    {"type": "Daggers", "note": "Known by default. Use a one-hander plus off-hand only when it gives more Spell Power.", "source": "S4,S2"},
+    {"type": "One-Handed Swords", "note": "Trainable from Woo Ping (Stormwind) or Archibald (Undercity); train it only when you find a weapon you want.", "source": "S4"}
+  ],
+  "notes": [
+    {"text": "Rotation: send the demon in; Curse of the Elements on high-health enemies from 40; Immolate (Bane of Agony on long fights); Conflagrate on the Immolated target right before Immolate runs out; Shadow Bolt, or Incinerate from 40 (more damage on an Immolated target); Shadowburn as the killing blow (refunds its Soul Shard if the target dies); Life Tap between pulls and wand when low on mana.", "source": "S4,S2"},
+    {"text": "Shadow and Flame: Conflagrate raises your Shadow damage and Shadowburn raises your Fire damage for 20 s, with a chance that Conflagrate keeps Immolate and Shadowburn refunds its Soul Shard.", "source": "S5,S4"},
+    {"text": "In dungeons keep the Imp out for Blood Pact. Questing: Voidwalker until 20, then the Sayaad; go back to the Voidwalker if you keep taking hits. Drain Life heals less without drain talents but is still worth channeling when a mob turns on you.", "source": "S4"},
+    {"text": "From level 40, Dual Talent Specialization lets you keep a second spec (for example Affliction for long solo sessions).", "source": "S4"},
+    {"text": "Create Firestone (from level 28) adds Fire damage to your weapon, suited to Destruction.", "source": "S4,S1"},
+    {"text": "Race: Troll Berserking and Gnome Eureka! (non-periodic damage) suit Destruction better than Affliction.", "source": "S2,S1"}
+  ],
+  "disagreements": [
+    {"topic": "Destruction talent build", "sides": [
+      "S2: 33 Destruction / 12 Affliction / 6 Demonology; Suppression 4 first, Shadowburn at 24, Conflagrate at 29, Incinerate at 44.",
+      "S4: 31 Destruction / 17 Affliction / 3 Demonology; all points in Destruction to 40: Bane 5, Cataclysm 3, Aftermath 2 and Shadowburn at 20; Aftermath 5, Ruin 1, Conflagrate at 25; Ruin 3 and Agonizing Flames 3 (26-30); Bane of Havoc, Fire and Brimstone 3, Shadow and Flame 5, Incinerate at 40; then Suppression 5, Improved Life Tap 2, Improved Corruption 5, Improved Imp 3, Amplify Curse, Pandemic 3, Malevolence 1.",
+      "S6: 34 Destruction / 11 Demonology / 6 Affliction; Bane 5 (10-14), Aftermath 5 (15-19), Shadowburn at 20, Conflagrate at 25, Intensity 3 (29-31), Shadow and Flame 5 (35-39), Incinerate at 40, Suppression 4 (41-44), Demonic Sacrifice at 55."]},
+    {"topic": "Is Destruction a leveling spec", "sides": ["S1: not recommended to level purely as Destruction (slow, mana-intensive).", "S4: weakest sustain, best in dungeons; levels without a respec.", "S2: all three specs are completely viable, Affliction recommended."]}
+  ],
+  "gaps": [
+    {"text": "S1 has no Destruction leveling build.", "source": null},
+    {"text": "S4's talent calculator links encode only the final build, not the order; its order comes from prose level ranges.", "source": null},
+    {"text": "S6's level slider shows only the level-10 state in the captured text, so its per-level order is known only from prose milestones.", "source": null},
+    {"text": "No Forever source gives numeric stat weights for Warlock.", "source": null}
+  ]
+}

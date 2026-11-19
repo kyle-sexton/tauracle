@@ -1,0 +1,622 @@
+{
+  "asOf": "2026-11-19",
+  "class": "WARRIOR",
+  "spec": "Protection",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "Mobalytics - WoW Forever Warrior Leveling Guide (Level 1-60) (by Ahlaundoh); scrape shows the Arms tab only",
+      "url": "https://mobalytics.gg/wow-forever/classes/warrior-leveling-guide",
+      "published": "2026-11-17 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S4",
+      "title": "Kami Labs - Protection Warrior Levelling Build (Level 10-60), order taken from the Mobalytics levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-guerrier-protection-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Icy Veins - World of Warcraft: Forever Arms Warrior Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S7",
+      "title": "Icy Veins - World of Warcraft: Forever Protection Warrior Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/protection-warrior-leveling",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S8",
+      "title": "Method - WoW Forever Warrior Leveling Guide & Talents (by Babyhoof)",
+      "url": "https://www.method.gg/wow-forever/wow-forever-warrior-leveling-guide-and-talents",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S9",
+      "title": "Warcraft Tavern - Warrior Leveling Guide; builds written for the level-30 beta",
+      "url": "https://www.warcrafttavern.com/forever/guides/warrior-leveling/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S11",
+      "title": "Mobalytics - WoW Forever Protection Warrior Leveling Guide (Level 1-60) (by Subtle)",
+      "url": "https://mobalytics.gg/wow-forever/classes/protection-warrior-leveling-guide-subtle",
+      "published": "2026-11-15 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S13",
+      "title": "Zockify - WoW Forever Warrior",
+      "url": "https://www.zockify.com/forever/warrior/",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Shield Specialization",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 11,
+      "talent": "Shield Specialization",
+      "tree": "Protection",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 12,
+      "talent": "Shield Specialization",
+      "tree": "Protection",
+      "rank": 3,
+      "source": "S11,S4"
+    },
+    {
+      "level": 13,
+      "talent": "Shield Specialization",
+      "tree": "Protection",
+      "rank": 4,
+      "source": "S11,S4"
+    },
+    {
+      "level": 14,
+      "talent": "Shield Specialization",
+      "tree": "Protection",
+      "rank": 5,
+      "source": "S11,S4"
+    },
+    {
+      "level": 15,
+      "talent": "Improved Revenge",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 16,
+      "talent": "Improved Revenge",
+      "tree": "Protection",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 17,
+      "talent": "Improved Revenge",
+      "tree": "Protection",
+      "rank": 3,
+      "source": "S11,S4"
+    },
+    {
+      "level": 18,
+      "talent": "Improved Thunder Clap",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 19,
+      "talent": "Improved Thunder Clap",
+      "tree": "Protection",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 20,
+      "talent": "Master of Defense",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 21,
+      "talent": "Master of Defense",
+      "tree": "Protection",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 22,
+      "talent": "Last Stand",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 23,
+      "talent": "Improved Thunder Clap",
+      "tree": "Protection",
+      "rank": 3,
+      "source": "S11,S4"
+    },
+    {
+      "level": 24,
+      "talent": "Defiance",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 25,
+      "talent": "Vanguard",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 26,
+      "talent": "Defiance",
+      "tree": "Protection",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 27,
+      "talent": "Defiance",
+      "tree": "Protection",
+      "rank": 3,
+      "source": "S11,S4"
+    },
+    {
+      "level": 28,
+      "talent": "Improved Bloodrage",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 29,
+      "talent": "Improved Bloodrage",
+      "tree": "Protection",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 30,
+      "talent": "Concussion Blow",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 31,
+      "talent": "Focused Rage",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 32,
+      "talent": "Focused Rage",
+      "tree": "Protection",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 33,
+      "talent": "Focused Rage",
+      "tree": "Protection",
+      "rank": 3,
+      "source": "S11,S4"
+    },
+    {
+      "level": 34,
+      "talent": "Improved Shield Wall",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 35,
+      "talent": "Bastion",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 36,
+      "talent": "Bastion",
+      "tree": "Protection",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 37,
+      "talent": "Bastion",
+      "tree": "Protection",
+      "rank": 3,
+      "source": "S11,S4"
+    },
+    {
+      "level": 38,
+      "talent": "Bastion",
+      "tree": "Protection",
+      "rank": 4,
+      "source": "S11,S4"
+    },
+    {
+      "level": 39,
+      "talent": "Bastion",
+      "tree": "Protection",
+      "rank": 5,
+      "source": "S11,S4"
+    },
+    {
+      "level": 40,
+      "talent": "Shield Slam",
+      "tree": "Protection",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 41,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 42,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 43,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S11,S4"
+    },
+    {
+      "level": 44,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 4,
+      "source": "S11,S4"
+    },
+    {
+      "level": 45,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 5,
+      "source": "S11,S4"
+    },
+    {
+      "level": 46,
+      "talent": "Lingering Rage",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 47,
+      "talent": "Lingering Rage",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 48,
+      "talent": "Lingering Rage",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S11,S4"
+    },
+    {
+      "level": 49,
+      "talent": "Lingering Rage",
+      "tree": "Fury",
+      "rank": 4,
+      "source": "S11,S4"
+    },
+    {
+      "level": 50,
+      "talent": "Lingering Rage",
+      "tree": "Fury",
+      "rank": 5,
+      "source": "S11,S4"
+    },
+    {
+      "level": 51,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S11,S4"
+    },
+    {
+      "level": 52,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S11,S4"
+    },
+    {
+      "level": 53,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S11,S4"
+    },
+    {
+      "level": 54,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 4,
+      "source": "S11,S4"
+    },
+    {
+      "level": 55,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 5,
+      "source": "S11,S4"
+    },
+    {
+      "level": 56,
+      "talent": "Piercing Howl",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S11"
+    },
+    {
+      "level": 57,
+      "talent": "Improved Shield Wall",
+      "tree": "Protection",
+      "rank": 2,
+      "source": "S11"
+    },
+    {
+      "level": 58,
+      "talent": "Improved Rend",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S11"
+    },
+    {
+      "level": 59,
+      "talent": "Improved Rend",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S11"
+    },
+    {
+      "level": 60,
+      "talent": "Improved Rend",
+      "tree": "Arms",
+      "rank": 3,
+      "source": "S11"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Order is S11's numbered 51-point list (32 Protection / 16 Fury / 3 Arms), read directly. S4 (which says its order comes from the Mobalytics levelling guide) gives the same order for levels 10-55; trees, max ranks and requirements come from S5 and every point was checked against them.",
+      "source": "S11,S4,S5"
+    },
+    {
+      "text": "Levels 56-60: S11 takes Piercing Howl (56), Improved Shield Wall 2 (57), Improved Rend 58-60. S4 takes Improved Rend 56-58 and Deflection 59-60 (31 / 15 / 5).",
+      "source": "S11,S4"
+    },
+    {
+      "text": "S11: take Improved Shield Wall 2/2 earlier if you need it more often; Piercing Howl lets you kite most melee mobs.",
+      "source": "S11"
+    },
+    {
+      "text": "Shield Specialization (10-14) gives 5 Rage per block at 5/5, making Shield Block free; Master of Defense gives 5 Rage on dodge/parry with a shield; Vanguard (25) allows Charge in Defensive Stance; Shield Slam (40) scales with Block Value.",
+      "source": "S7,S8"
+    },
+    {
+      "text": "S7: Defiance is only needed for dungeon threat; solo, replace those points with Improved Bloodrage and Improved Shield Wall.",
+      "source": "S7"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Weapon DPS / Weapon Damage",
+      "note": "First in S7 and S9. Revenge and Shield Slam do not scale with weapon damage, so take the highest DPS, not the slowest weapon.",
+      "source": "S7,S9"
+    },
+    {
+      "stat": "Hit / Expertise",
+      "note": "S7 ranks second; a failed attack loses damage, threat and Rage.",
+      "source": "S7"
+    },
+    {
+      "stat": "Strength / Attack Power",
+      "note": "1 Strength = 2 AP and raises Block Value; S7 calls it the main stat to look for.",
+      "source": "S7,S9"
+    },
+    {
+      "stat": "Agility / Critical Strike",
+      "note": "Crit, dodge and armor; no AP for Warriors.",
+      "source": "S7"
+    },
+    {
+      "stat": "Armor / Stamina",
+      "note": "Matter more for multi-mob pulls and hard dungeons; S9 ranks Stamina third.",
+      "source": "S7,S9"
+    },
+    {
+      "stat": "Defense / Dodge / Parry / Block",
+      "note": "Feed Revenge and the Rage talents but do little for leveling speed.",
+      "source": "S7"
+    },
+    {
+      "stat": "Spirit",
+      "note": "S1 (class-wide list, not per spec) ranks Spirit first for leveling uptime; no Protection-specific source ranks it.",
+      "source": "S1"
+    }
+  ],
+  "statWeights": {
+    "weights": {
+      "Strength": 2,
+      "AttackPower": 1
+    },
+    "note": "Conversion only, relative to 1 AP: 1 Strength = 2 AP (S7). No Forever source gives numeric weights for weapon DPS, hit, Block Value, Stamina or Armor.",
+    "source": "S7"
+  },
+  "armor": [
+    "Cloth",
+    "Leather",
+    "Mail",
+    "Plate",
+    "Shields"
+  ],
+  "armorNote": {
+    "text": "Protection uses a one-hander and shield; S7 recommends a two-hander until Revenge at 14, then shield and one-hander. Shield upgrades add a lot of Armor and Block Value (Shield Slam). Plate is trained at 40. Shield spikes (from Iron Shield Spike) add significant damage. No Forever source states the Cloth/Leather/Mail baseline at level 1.",
+    "source": "S7,S13,S9,S1"
+  },
+  "weapons": [
+    {
+      "type": "One-Handed Swords",
+      "note": "One-hander with shield; take the highest DPS.",
+      "source": "S13,S7"
+    },
+    {
+      "type": "One-Handed Axes",
+      "note": "The level 10 class quest gives a one-handed axe for your race.",
+      "source": "S1,S8"
+    },
+    {
+      "type": "One-Handed Maces",
+      "note": "One-hander with shield; take the highest DPS.",
+      "source": "S13,S7"
+    },
+    {
+      "type": "Daggers",
+      "note": "Usable one-hander; Prot is not weapon reliant.",
+      "source": "S9,S1"
+    },
+    {
+      "type": "Fist Weapons",
+      "note": "Usable once trained.",
+      "source": "S9"
+    },
+    {
+      "type": "Two-Handed Maces",
+      "note": "Before Revenge at 14, S7 recommends a two-hander (e.g. Ironforge Greathammer, Alliance 14+).",
+      "source": "S7,S1"
+    },
+    {
+      "type": "Two-Handed Axes",
+      "note": "Before Revenge at 14 (e.g. Axe of Orgrimmar, Horde 14+).",
+      "source": "S7,S1"
+    },
+    {
+      "type": "Thrown",
+      "note": "Known by default; ranged pull.",
+      "source": "S9"
+    }
+  ],
+  "notes": [
+    {
+      "text": "Recommended leveling spec: Protection. S1 suggests Protection if you have no preference, with a possible respec to Fury around level 40 (not before 36). S7 calls Protection the fastest Warrior leveling spec and its recommendation. S8 gives an Arms build for group leveling and a Protection build for solo grinding. S13 says level as Protection to tank early dungeons, or as Fury from level 30 if you will not tank.",
+      "source": "S1,S7,S8,S13"
+    },
+    {
+      "text": "Key unlocks: 4 Rend, Charge; 6 Thunder Clap; 8 Hamstring; 10 Defensive Stance, Taunt, Sunder Armor (class quest), Bloodrage; 12 Overpower, Shield Bash; 14 Revenge, Demoralizing Shout, Tactical Mastery; 16 Shield Block; 20 Victory Rush, Dual Wield, Cleave, Retaliation, Slam, Polearms; 22 Intimidating Shout; 24 Execute; 30 Berserker Stance, Intercept (class quest), Berserker Rage, Whirlwind weapon quest; 36 Whirlwind; 38 Pummel; 40 Plate Armor; 50 Recklessness.",
+      "source": "S9"
+    },
+    {
+      "text": "Forever changes: Rage from auto attacks is normalized (based on weapon speed, not damage; crits give more). Rend and Thunder Clap scale with Attack Power; Rend can crit; Thunder Clap slows attack speed 20% and works in Defensive Stance. Battle Shout lasts 3 minutes. Deep Wounds is a rolling bleed. Demoralizing Shout has Improved Demoralizing Shout built in. Revenge base damage rose and scales with AP. Whirlwind hits with both weapons. Victory Rush (level 20) heals 10% of max health after a kill. Tactical Mastery is a trained ability (keep 10 Rage on stance change).",
+      "source": "S1,S13"
+    },
+    {
+      "text": "Shield Wall and Retaliation have 15-minute cooldowns and no longer share a cooldown with each other or Recklessness (30 minutes).",
+      "source": "S13"
+    },
+    {
+      "text": "The Legacy system Talented points can unlock talents up to 5 levels earlier.",
+      "source": "S9"
+    },
+    {
+      "text": "First Aid is the one profession S1 calls mandatory for Warrior. Cooking (Well Fed gives +5% kill XP; Basic Campfire Kit) should always be taken. Leatherworking camp tent is best for pure XP; Blacksmithing (sharpening stones, Sharpening Wheel Strength buff) or Skinning (Camp Chair +2% crit) are strong for Warriors.",
+      "source": "S1,S8"
+    },
+    {
+      "text": "Keep sharpening stones active; Enchant Weapon - Recovery is the strongest leveling enchant per S1.",
+      "source": "S1"
+    },
+    {
+      "text": "From level 16 Shield Block + Revenge lets you cast Revenge every 5 seconds and pull 3-4 mobs. Keep Thunder Clap and Demoralizing Shout up. Weak against mobs you cannot block (non-earth elementals).",
+      "source": "S11,S1"
+    },
+    {
+      "text": "Protection pros: strongest spec early (online at 16), almost no downtime, quick dungeon groups, not weapon reliant, interrupt from 12, very safe. Cons: first 5 points weak, slightly slower kills.",
+      "source": "S1"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Which spec levels best",
+      "sides": [
+        "S1, S7, S13: Protection (S1 and S13 allow a later switch to Fury).",
+        "S8: Arms when grouped, Protection when solo.",
+        "S9: all three are viable; traditionally most players level Arms; Protection is now incredibly strong.",
+        "S10: Fury is the best spec in the game at single-target grinding of green mobs."
+      ]
+    },
+    {
+      "topic": "Protection talent order",
+      "sides": [
+        "S11: order used here; ends Piercing Howl 56, Improved Shield Wall 2 at 57, Improved Rend 58-60.",
+        "S4 (from Mobalytics): same through 55, then Improved Rend 56-58, Deflection 59-60.",
+        "S7: Last Stand at 23, Defiance 24, 29 and 34, Vanguard 25, Focused Rage 30-32, Concussion Blow 33, Shield Slam 40, Reckless Swings 59; S7's prose does not give every level.",
+        "S8: Shield Specialization first, then Improved Thunder Clap and Improved Bloodrage, Master of Defense and Improved Revenge from 20, Vanguard, then Bastion and Focused Rage; no levels given."
+      ]
+    },
+    {
+      "topic": "Stat priority",
+      "sides": [
+        "S7: Weapon Damage > Hit/Expertise > Strength/AP > Agility/Crit > Armor/Stamina > Defense/avoidance.",
+        "S9 (beta): Weapon DPS > Strength/AP > Stamina > Agility > Armor.",
+        "S1 (class-wide): Spirit > Strength > Agility > Stamina > Intellect."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "No Forever source gives numeric stat weights for Protection.",
+      "source": null
+    },
+    {
+      "text": "No Forever source states which armor types a Warrior can wear before Plate at 40.",
+      "source": null
+    },
+    {
+      "text": "S1's Protection leveling tab was not captured by the scrape.",
+      "source": null
+    }
+  ]
+}

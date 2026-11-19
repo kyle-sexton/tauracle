@@ -1,0 +1,611 @@
+{
+  "asOf": "2026-11-19",
+  "class": "MAGE",
+  "spec": "Arcane",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "Mobalytics - WoW Forever Mage Leveling Guide (Level 1-60) (by Asuna_qt); the page scrape holds only its Arcane Leveling 1-60 path and the full talent grid with max ranks",
+      "url": "https://mobalytics.gg/wow-forever/classes/mage-leveling-guide",
+      "published": "2026-11-17 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S2",
+      "title": "Method - WoW Forever Mage Leveling Guide & Talents (by Celz)",
+      "url": "https://www.method.gg/wow-forever/wow-forever-mage-leveling-guide-and-talents",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S3",
+      "title": "Method - Forever talent tree data file used by its talent embeds (client data 1.60.1-2nov): node positions, max ranks, row requirements",
+      "url": "https://www.method.gg/dfc/ForeverTalentsData-1.60.1-2nov.json",
+      "published": "not shown (data version 1.60.1-2nov)",
+      "forever": true
+    },
+    {
+      "id": "S4",
+      "title": "Warcraft Tavern - Mage Leveling Guide (by Nevermore), with Arcane, Fire and Frost talent calculator links",
+      "url": "https://www.warcrafttavern.com/forever/guides/mage-leveling/",
+      "published": "not shown (build images uploaded 2026-10)",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Icy Veins - WoW Forever Frost Mage Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/frost-mage-leveling",
+      "published": "2026-11-17 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S6",
+      "title": "Zockify - WoW Forever Mage Leveling Guide",
+      "url": "https://www.zockify.com/forever/mage/leveling/",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S7",
+      "title": "Zockify - WoW Forever Mage (class page: changes from Classic)",
+      "url": "https://www.zockify.com/forever/mage/",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S8",
+      "title": "Kami Labs - Arcane Mage Levelling Build (Level 10-60); says its order is taken from the Mobalytics levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-mage-arcane-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    },
+    {
+      "id": "S9",
+      "title": "Kami Labs - Fire Mage Levelling Build (Level 10-60); says its order is taken from the Mobalytics levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-mage-feu-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    },
+    {
+      "id": "S10",
+      "title": "Kami Labs - Frost Mage Levelling Build (Level 10-60); says its order is taken from the Mobalytics levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-mage-givre-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Improved Channeling",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 11,
+      "talent": "Improved Channeling",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 12,
+      "talent": "Improved Channeling",
+      "tree": "Arcane",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 13,
+      "talent": "Improved Channeling",
+      "tree": "Arcane",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 14,
+      "talent": "Improved Channeling",
+      "tree": "Arcane",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 15,
+      "talent": "Missile Barrage",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 16,
+      "talent": "Missile Barrage",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 17,
+      "talent": "Arcane Concentration",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 18,
+      "talent": "Arcane Concentration",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 19,
+      "talent": "Arcane Concentration",
+      "tree": "Arcane",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 20,
+      "talent": "Arcane Blast",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 21,
+      "talent": "Arcane Concentration",
+      "tree": "Arcane",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 22,
+      "talent": "Arcane Concentration",
+      "tree": "Arcane",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 23,
+      "talent": "Arcane Subtlety",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 24,
+      "talent": "Arcane Subtlety",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 25,
+      "talent": "Arcane Wrath",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 26,
+      "talent": "Arcane Impact",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 27,
+      "talent": "Arcane Impact",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 28,
+      "talent": "Arcane Impact",
+      "tree": "Arcane",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 29,
+      "talent": "Arcane Meditation",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 30,
+      "talent": "Presence of Mind",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 31,
+      "talent": "Arcane Mind",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 32,
+      "talent": "Arcane Mind",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 33,
+      "talent": "Arcane Mind",
+      "tree": "Arcane",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 34,
+      "talent": "Arcane Mind",
+      "tree": "Arcane",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 35,
+      "talent": "Arcane Instability",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 36,
+      "talent": "Arcane Instability",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 37,
+      "talent": "Arcane Instability",
+      "tree": "Arcane",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 38,
+      "talent": "Arcane Mind",
+      "tree": "Arcane",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 39,
+      "talent": "Arcane Meditation",
+      "tree": "Arcane",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 40,
+      "talent": "Arcane Power",
+      "tree": "Arcane",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 41,
+      "talent": "Precision",
+      "tree": "Frost",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 42,
+      "talent": "Precision",
+      "tree": "Frost",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 43,
+      "talent": "Precision",
+      "tree": "Frost",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 44,
+      "talent": "Arcane Meditation",
+      "tree": "Arcane",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 45,
+      "talent": "Accelerant",
+      "tree": "Fire",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 46,
+      "talent": "Accelerant",
+      "tree": "Fire",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 47,
+      "talent": "Accelerant",
+      "tree": "Fire",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 48,
+      "talent": "Accelerant",
+      "tree": "Fire",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 49,
+      "talent": "Accelerant",
+      "tree": "Fire",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 50,
+      "talent": "Ignite",
+      "tree": "Fire",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 51,
+      "talent": "Ignite",
+      "tree": "Fire",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 52,
+      "talent": "Ignite",
+      "tree": "Fire",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 53,
+      "talent": "Ignite",
+      "tree": "Fire",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 54,
+      "talent": "Ignite",
+      "tree": "Fire",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 55,
+      "talent": "Pyroblast",
+      "tree": "Fire",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 56,
+      "talent": "Improved Fire Blast",
+      "tree": "Fire",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 57,
+      "talent": "Improved Fire Blast",
+      "tree": "Fire",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 58,
+      "talent": "Incineration",
+      "tree": "Fire",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 59,
+      "talent": "Incineration",
+      "tree": "Fire",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 60,
+      "talent": "Heating Up",
+      "tree": "Fire",
+      "rank": 1,
+      "source": "S1"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Order is S1's 51-point \"Arcane Leveling 1-60\" path (point, talent icon and level read from the page). Totals: 32 Arcane / 16 Fire / 3 Frost. S1's prose matches it: 10-19 Improved Channeling 5, Missile Barrage 2, Arcane Concentration 3; 20 Arcane Blast; 21-22 finish Arcane Concentration; 23-24 Arcane Subtlety 2; 25 Arcane Wrath; 30 Presence of Mind; 40 Arcane Power; 41-44 Precision 3 and finish Arcane Meditation; then Fire for Accelerant, Ignite, Pyroblast (55), Improved Fire Blast and Heating Up (60).",
+      "source": "S1"
+    },
+    {
+      "text": "S1 options: Wand Specialization is good for early leveling; Improved Counterspell can replace Arcane Impact or Arcane Meditation on PvP servers; Precision can be taken at any point; Accelerant (Arcane Wrath cast time) and Incineration (Arcane Blast crit) are interchangeable for leveling.",
+      "source": "S1"
+    },
+    {
+      "text": "Trees and max ranks: S1's talent grid and S3. Arcane: Wand Specialization 2, Improved Channeling 5, Arcane Resilience 3, Arcane Subtlety 2, Magic Absorption 2, Arcane Concentration 5, Missile Barrage 2, Arcane Geometry 2, Arcane Impact 3, Arcane Blast 1, Arcane Shielding 2, Improved Counterspell 2, Arcane Meditation 3, Arcane Wrath 1, Presence of Mind 1, Arcane Mind 5, Arcane Instability 3, Arcane Power 1. Fire: Incineration 5, Accelerant 5, Ignite 5, Flame Throwing 2, Impact 3, Burning Soul 3, Improved Flamestrike 3, Pyroblast 1, Improved Fire Blast 2, Improved Scorch 3, Improved Fire Ward 2, Heating Up 1, Master of Elements 3, Critical Mass 3, Blast Wave 1, Fire Power 3, Combustion 1. Frost: Frost Warding 2, Improved Frostbolt 5, Precision 3, Ice Shards 5, Frostbite 3, Improved Frost Nova 2, Permafrost 3, Frost Channeling 3, Improved Blizzard 3, Ice Lance 1, Arctic Reach 2, Ice Block 1, Shatter 3, Improved Cone of Cold 3, Cold Snap 1, Fingers of Frost 2, Winter's Chill 5, Ice Barrier 1. Every order below was checked against S3's row requirements (5 points per row in that tree).",
+      "source": "S1,S3"
+    },
+    {
+      "text": "Talent text in Forever (S5's tree): Improved Channeling gives Arcane Missiles a 20% chance and Arcane Blast and Arcane Wrath a 14% chance not to lose cast time when hit; Arcane Concentration gives a 2% chance per rank of Clearcasting (next damage spell costs no mana); Missile Barrage gives Arcane Blast a 20% chance and Arcane Wrath, Fireball, Frostbolt and Frostfire Bolt a 10% chance to make the next Arcane Missiles free, 50% shorter and firing every 0.5 s; Arcane Blast gains 12% of Intellect as Spell Damage per stack and doubles its mana cost per stack, up to 4 stacks for 18 s; Arcane Subtlety lowers target resistances and Arcane threat.",
+      "source": "S5"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Spell Power / Spell Damage",
+      "note": "S1: while leveling focus Spell Power and Intellect; Spell Power is the strongest raw damage increase after hit. S4 ranks Spell Damage second for Arcane.",
+      "source": "S1,S4"
+    },
+    {
+      "stat": "Intellect",
+      "note": "S4 ranks Intellect first for Arcane (Arcane Blast gains 12% of Intellect as Spell Damage per stack, S5). S1 calls it technically the most important stat but very common on gear.",
+      "source": "S4,S1,S5"
+    },
+    {
+      "stat": "Spirit",
+      "note": "Mana regeneration. S4 ranks it third for Arcane.",
+      "source": "S4,S1"
+    },
+    {
+      "stat": "Mp5",
+      "note": "S4 ranks it fourth for Arcane.",
+      "source": "S4"
+    },
+    {
+      "stat": "Stamina",
+      "note": "S1: weigh it especially on PvP or Hardcore servers.",
+      "source": "S1,S4"
+    },
+    {
+      "stat": "Spell Hit",
+      "note": "S1 ranks hit first in general, up to 17%, but says it is not really obtainable while leveling. This build takes Precision 3 at 41-43.",
+      "source": "S1"
+    },
+    {
+      "stat": "Spell Critical Strike / Spell Haste",
+      "note": "S1 ranks crit after Spell Power and haste after crit, but says leveling gear rarely has them.",
+      "source": "S1"
+    },
+    {
+      "stat": "Armor",
+      "note": "Lowest in S4.",
+      "source": "S4"
+    }
+  ],
+  "armor": [
+    "Cloth"
+  ],
+  "armorNote": {
+    "text": "Mages wear Cloth only. Tailoring makes cloth leveling gear, much of it with Spell Power (S2 recommends Tailoring first; S1 says some Tailoring gear is Best-in-Slot at max level; S4: Tailoring cloth sets boost Spell Damage and Intellect).",
+    "source": "S1,S2,S4"
+  },
+  "weapons": [
+    {
+      "type": "Staves",
+      "note": "Known by default. Weapons carry a large share of a mage's Spell Power in Forever, so weapon and wand upgrades are worth more than other slots. Staves named by sources: Coldspire Staff (Horde, level 19, Rath'mael in Ruins of Lordaeron), Staff of Orgrimmar (Ragefire Chasm), Crescent Staff (Wailing Caverns quest), Emberstone Staff (Deadmines), Golemheart Stave, Rod of the Sleepwalker (level 24, Blackfathom Deeps), Bloodspine Staff, Staff of Westfall.",
+      "source": "S4,S2,S5"
+    },
+    {
+      "type": "Wands",
+      "note": "Known by default. Wands got a major stat buff in Forever and are a large early damage source; get one as early as possible (Lesser Magic Wand from level 5, Greater Magic Wand from level 13, both Enchanting or Auction House). Spell Damage also raises wand damage (S5). The level-30 Mage's Wand class quest line gives Icefury Wand. Enchanting makes BoP wands (S2).",
+      "source": "S1,S2,S4,S5"
+    },
+    {
+      "type": "Daggers",
+      "note": "Trainable: Woo Ping (Stormwind), Bixi Wobblebonk (Ironforge), Ilyenia Moonfire (Darnassus); Sayoc (Orgrimmar), Archibald (Undercity). Farraki Kris (Zul'Farrak) is a named upgrade.",
+      "source": "S4,S5"
+    },
+    {
+      "type": "One-Handed Swords",
+      "note": "S4's weapon-skill table lists \"Swords\" (Woo Ping in Stormwind, Archibald in Undercity) without saying one- or two-handed; mapping it to One-Handed Swords is this file's assumption, not a source statement. Comprehend Scroll can decipher weapon imbues for staves, daggers and swords (S7).",
+      "source": "S4,S7"
+    }
+  ],
+  "statWeights": {
+    "weights": {},
+    "note": "No Forever source gives numeric stat weights for mage leveling. S1 gives an ordered list only (hit to 17% when available, spell power, crit, haste, intellect, spirit, stamina) and says it is a beta-testing guideline.",
+    "source": "S1"
+  },
+  "notes": [
+    {
+      "text": "Recommended leveling spec: the sources split. Start Arcane: S1 (\"Arcane is the recommended spec to start out\" for mana conservation; swap to Frost later if you like) and S6 (start Arcane for its mana-saving talents; consider switching to Frost between levels 30 and 34). Frost: S2 (\"For leveling, Frost will be the preferred option\") and S4 (Frost is faster and stronger; Fire and Arcane are weaker in the open world). S5 gives a Frost build but suggests leveling Arcane first and respeccing to Frost around level 31, since Frost is not fully effective until Shatter at 30+. Common ground: Arcane early, Frost from about level 30. No source recommends Fire for leveling; S4 says Fire relies on high crit and is only strong at high levels.",
+      "source": "S1,S2,S4,S5,S6"
+    },
+    {
+      "text": "Forever mage kit changes: Frostfire Bolt is new at level 40 (counts as Fire and Frost, uses the lower resistance); Frost Blast is new at level 24 (1.5 s cast, 40% slow for 9 s); Teleport: Dalaran is new at level 50; Cone of Cold slows 40% for 6 s, and its first four targets get an extra 10% for 3 s more; mana regenerates continuously, not in ticks; Mage Armor lets 50% of mana regeneration continue while casting (30% in Classic); each mage has a separate Ignite; Orcs and Skyborne can be mages.",
+      "source": "S7"
+    },
+    {
+      "text": "Comprehend Scroll (learned at level 6 from the class trainer) deciphers untranslated scrolls dropped by enemies into weapon imbues, Intellect familiars and spells such as Khadgar's Unlocking. The Intellect scroll shares its slot with other scroll buffs.",
+      "source": "S6,S7,S1"
+    },
+    {
+      "text": "Key spells: Frostbolt at 4 (slows), Arcane Missiles and Polymorph at 8, Frost Nova at 10, Blizzard, Blink and teleports at 20 (S2 calls level 20 the most important level), Counterspell at 24, Cone of Cold at 26, Ice Armor at 30, Mage Armor at 34, Dual Talent Specialization and Frostfire Bolt at 40.",
+      "source": "S2,S4,S6"
+    },
+    {
+      "text": "The Legacy system's Talented points can unlock talents up to 5 levels sooner.",
+      "source": "S4"
+    },
+    {
+      "text": "Professions: Tailoring first (BoP cloth leveling gear with Spell Power from level 10, e.g. Filigreed Silky Leggings that buff Frost spells), Enchanting second (wands, disenchant Tailoring output); Cooking food gives XP buffs; First Aid. Rest at a campfire with a Camp Tent for 5% of a level of rested XP.",
+      "source": "S2,S1"
+    },
+    {
+      "text": "Mana: use Conjure Water and Conjure Food between pulls; Ice Cold Milk is the best water at levels 5-15. Finish low mobs with the wand so Spirit-based regeneration resumes after five seconds.",
+      "source": "S1,S4,S6"
+    },
+    {
+      "text": "Arcane leveling rotation (S1): 1-10 Fireball or Frostbolt; 11-19 Arcane Missiles once Improved Channeling and Missile Barrage are in, Fire Blast or Arcane Explosion to finish; 20+ precast 1-3 Arcane Blasts, Arcane Missiles on every Missile Barrage proc; 25+ precast Arcane Wrath; 30+ Presence of Mind on Arcane Wrath; 40+ Arcane Power early after the precast. AoE: precast Flamestrike (high threat), then spam Arcane Explosion. S4: rush Missile Barrage and fish for procs with Rank 1 Frostbolt.",
+      "source": "S1,S4"
+    },
+    {
+      "text": "Arcane Blast stacks raise spell damage and the next Arcane Blast's cost and expire 18 s after the first cast; a Clearcasting proc makes the next Arcane Blast free.",
+      "source": "S6,S5"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Arcane talent order",
+      "sides": [
+        "S1 (updated 2026-11-17): 32 Arcane / 16 Fire / 3 Frost as listed; Precision at 41-43; Fire from 45 to Heating Up at 60.",
+        "S8 (2026-11-12, says it copies Mobalytics, but differs from the current S1): 36 Arcane / 12 Fire / 3 Frost. Improved Channeling 5, Missile Barrage 2, Arcane Subtlety 2 by 18, Arcane Concentration 1 (19), Arcane Blast 20, Precision 3 at 21-23, Arcane Concentration to 5 by 27, Arcane Wrath 28, Arcane Meditation 3 at 29-31, Arcane Impact, Presence of Mind 33, Arcane Mind 5, Arcane Instability 3, Arcane Power 43, then Incineration 5, Accelerant 5, Improved Fire Blast 2, Arcane Geometry 2, Magic Absorption 2; no Ignite, Pyroblast or Heating Up.",
+        "S4: 32 Arcane / 16 Fire / 3 Frost. Same first 22 points as S1, then Arcane Impact 2 (23-24), Arcane Wrath 25, Arcane Meditation 3 (26-28), Precision 3 (29-31), Arcane Impact 3rd, Presence of Mind 33, Arcane Mind 5, Arcane Instability 3, Arcane Subtlety 42 and 44 around Arcane Power at 43, then Incineration 5, Accelerant 5, Improved Fire Blast 1, Ignite 5 (no Pyroblast or Heating Up).",
+        "S6 (prose; its planner was not decoded): starts with Wand Specialization, takes Missile Barrage from level 17, and spends Frost points on Improved Frostbolt and Precision; says to skip Wand Specialization on any later respec and take Improved Channeling 5 and Arcane Impact 1 instead; Improved Counterspell is optional for PvP."
+      ]
+    },
+    {
+      "topic": "Recommended leveling spec",
+      "sides": [
+        "Arcane first: S1, S6 (S5 also suggests Arcane early, then Frost around 31).",
+        "Frost: S2, S4."
+      ]
+    },
+    {
+      "topic": "Arcane stat priority",
+      "sides": [
+        "S1 (general mage list): Hit (to 17%) > Spell Power > Crit > Haste > Intellect > Spirit > Stamina; while leveling, Spell Power and Intellect plus Stamina.",
+        "S4 (Arcane): Intellect > Spell Damage > Spirit > Mp5 > Stamina > Armor."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "No Forever source gives numeric stat weights for mage.",
+      "source": null
+    },
+    {
+      "text": "S6's talent order sits in an encoded planner hash (data-hash) that was not decoded; only its prose was used.",
+      "source": null
+    },
+    {
+      "text": "No Icy Veins Arcane Mage leveling page was read (firecrawl budget kept for other pages).",
+      "source": null
+    },
+    {
+      "text": "S4's weapon table says \"Swords\" without one- or two-handed; no Forever source read here confirms which.",
+      "source": null
+    }
+  ]
+}

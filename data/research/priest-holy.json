@@ -1,0 +1,546 @@
+{
+  "asOf": "2026-11-19",
+  "class": "PRIEST",
+  "spec": "Holy",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "Kami Labs - Holy Priest Levelling Build (Level 10-60); talents and order taken from the Icy Veins levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-pretre-sacre-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    },
+    {
+      "id": "S2",
+      "title": "Icy Veins - WoW Forever Holy Priest Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/holy-priest-leveling",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S3",
+      "title": "Mobalytics - WoW Forever Priest Leveling Guide (Level 1-60), Shadow (by Twicks); its calculator also shows all three trees with max ranks",
+      "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide",
+      "published": "2026-11-13 (updated; first published 2026-10-21)",
+      "forever": true
+    },
+    {
+      "id": "S4",
+      "title": "Warcraft Tavern - Priest Leveling Guide (builds written for the level-30 beta cap)",
+      "url": "https://www.warcrafttavern.com/forever/guides/priest-leveling/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Method - WoW Forever Priest Leveling Guide & Talents (by Amaxagon)",
+      "url": "https://www.method.gg/wow-forever/wow-forever-priest-leveling-guide-and-talents",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S6",
+      "title": "Mobalytics - WoW Forever Priest Leveling Guide by Yumytv (Discipline 1-39, Shadow 40+)",
+      "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide-yumytv",
+      "published": "2026-11-15 (updated)",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Wand Specialization",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 11,
+      "talent": "Wand Specialization",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 12,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 13,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 14,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 15,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 16,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 17,
+      "talent": "Twilight Focus",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 18,
+      "talent": "Twilight Focus",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 19,
+      "talent": "Twilight Focus",
+      "tree": "Holy",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 20,
+      "talent": "Improved Renew",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 21,
+      "talent": "Improved Renew",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 22,
+      "talent": "Improved Renew",
+      "tree": "Holy",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 23,
+      "talent": "Twin Disciplines",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 24,
+      "talent": "Twin Disciplines",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 25,
+      "talent": "Twin Disciplines",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 26,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 27,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 28,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 29,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 30,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 31,
+      "talent": "Meditation",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 32,
+      "talent": "Meditation",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 33,
+      "talent": "Meditation",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 34,
+      "talent": "Divine Fury",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 35,
+      "talent": "Divine Fury",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 36,
+      "talent": "Divine Fury",
+      "tree": "Holy",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 37,
+      "talent": "Divine Fury",
+      "tree": "Holy",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 38,
+      "talent": "Holy Nova",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 39,
+      "talent": "Inspiration",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 40,
+      "talent": "Divine Fury",
+      "tree": "Holy",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 41,
+      "talent": "Holy Specialization",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 42,
+      "talent": "Holy Specialization",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 43,
+      "talent": "Searing Light",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 44,
+      "talent": "Searing Light",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 45,
+      "talent": "Improved Healing",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 46,
+      "talent": "Improved Healing",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 47,
+      "talent": "Improved Healing",
+      "tree": "Holy",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 48,
+      "talent": "Spirit of Redemption",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 49,
+      "talent": "Litany of Light",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 50,
+      "talent": "Litany of Light",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 51,
+      "talent": "Spiritual Guidance",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 52,
+      "talent": "Spiritual Guidance",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 53,
+      "talent": "Spiritual Healing",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 54,
+      "talent": "Spiritual Healing",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 55,
+      "talent": "Spiritual Healing",
+      "tree": "Holy",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 56,
+      "talent": "Spiritual Guidance",
+      "tree": "Holy",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 57,
+      "talent": "Spiritual Guidance",
+      "tree": "Holy",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 58,
+      "talent": "Prayer of Mending",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 59,
+      "talent": "Spiritual Guidance",
+      "tree": "Holy",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 60,
+      "talent": "Inner Focus",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Per-level order decoded from S1's embedded calculator order string (one letter per point, levels 10-60). It reproduces S1's talent code rank for rank and matches every range in S1's summary (10-19 Twilight Focus 3, Wand Specialization 2, Spirit Tap 5; 20-29 Improved Renew 3, Twin Disciplines 3, Mental Strength 4; 30-39 Divine Fury 4, Holy Nova, Inspiration, Mental Strength, Meditation 3; 40-49 Divine Fury, Holy Specialization 2, Searing Light 2, Improved Healing 3, Spirit of Redemption, Litany of Light; 50-60 Litany of Light, Spiritual Guidance 5, Spiritual Healing 3, Prayer of Mending, Inner Focus) and S1's text (Improved Renew at 20, Divine Fury at 34, Holy Nova at 38, Prayer of Mending at 58). Totals 32 Holy / 14 Discipline / 5 Shadow.",
+      "source": "S1"
+    },
+    {
+      "text": "S1 says the order is taken from S2. S2's changelog lists talent builds updated on 16 Oct and the launch update on 4 Nov 2026, both before S1's 12 Nov copy; S2's later updates (10 and 16 Nov) add questing and gear only.",
+      "source": "S1,S2"
+    },
+    {
+      "text": "Trees and max ranks from S3's calculator and S2's tooltips: Twilight Focus 3, Improved Renew 3, Divine Fury 5, Holy Nova 1, Inspiration 3, Holy Specialization 5, Searing Light 2, Improved Healing 3, Spirit of Redemption 1, Litany of Light 2, Spiritual Guidance 5, Spiritual Healing 3, Prayer of Mending 1 (Holy); Wand Specialization 2, Twin Disciplines 5, Mental Strength 5, Meditation 3, Inner Focus 1 (Discipline); Spirit Tap 5 (Shadow). Prerequisites per S2: Holy Nova 10 Holy points; Searing Light 15 plus 5 Divine Fury; Spiritual Healing 25; Prayer of Mending 30 plus Spirit of Redemption. The order meets each.",
+      "source": "S3,S2"
+    },
+    {
+      "text": "S2's core talents: Twilight Focus (spell pushback), Improved Renew (passive healing while you wand), Holy Nova (only AoE, instant, tags several mobs; not cost-effective until Searing Light); from other trees Wand Specialization, Spirit Tap and Meditation. New Holy talents in Forever: Prayer of Mending, Litany of Light, and Binding Heal (S2's name; the tooltip lists it as Holy Binding: healing another with Flash Heal heals you for 50% as much).",
+      "source": "S2"
+    },
+    {
+      "text": "The Legacy system's Talented points can unlock talents up to 5 levels earlier. S4 lists earliest Holy talent unlocks: Holy Nova 20, Binding Heal 25, Prayer of Mending 40.",
+      "source": "S4"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Wand DPS",
+      "note": "S5: the wand is the most important slot to upgrade until 40; S6 ranks wand damage first for leveling.",
+      "source": "S5,S6"
+    },
+    {
+      "stat": "Healing Power",
+      "note": "S2 first: fewer casts per heal, which saves mana and frees GCDs for damage.",
+      "source": "S2"
+    },
+    {
+      "stat": "MP5",
+      "note": "S2 second: works inside the 5-second rule.",
+      "source": "S2"
+    },
+    {
+      "stat": "Spirit",
+      "note": "S2 third: regen outside the 5-second rule; Meditation keeps part while casting; Spiritual Guidance converts Spirit into healing.",
+      "source": "S2"
+    },
+    {
+      "stat": "Intellect",
+      "note": "S2 fourth: mana pool and spell crit.",
+      "source": "S2"
+    },
+    {
+      "stat": "Critical Strike",
+      "note": "S2 last: crits on heals often become overhealing.",
+      "source": "S2"
+    }
+  ],
+  "statWeights": {
+    "weights": {},
+    "note": "No Forever source gives numeric stat weights for Holy.",
+    "source": "S2"
+  },
+  "armor": [
+    "Cloth"
+  ],
+  "armorNote": {
+    "text": "Cloth only. S2 lists vulnerability to physical melee damage as a weakness.",
+    "source": "S3,S2"
+  },
+  "weapons": [
+    {
+      "type": "Wands",
+      "note": "Known by default. The wand is the main damage source for most of leveling, finished-off targets let mana regenerate. Wand DPS is the only number that matters on a wand.",
+      "source": "S4,S5,S6"
+    },
+    {
+      "type": "Staves",
+      "note": "Trainable: Ilyenia Moonfire (Darnassus), Woo Ping (Stormwind); Hanashi or Sayoc (Orgrimmar), Ansekhwa (Thunder Bluff).",
+      "source": "S4"
+    },
+    {
+      "type": "Daggers",
+      "note": "Trainable: Ilyenia Moonfire (Darnassus), Bixi Wobblebonk (Ironforge), Woo Ping (Stormwind); Sayoc (Orgrimmar), Archibald (Undercity).",
+      "source": "S4"
+    },
+    {
+      "type": "One-Handed Maces",
+      "note": "Known by default.",
+      "source": "S4"
+    }
+  ],
+  "notes": [
+    {
+      "text": "S2's single-target rotation: Power Word: Fortitude and Inner Fire; Power Word: Shield before pulling; Holy Fire on the furthest target; Smite as it approaches; Mind Blast; Shadow Word: Pain; wand until it dies. In groups, wand only if mana runs short. S4's level-30 Holy rotation: Shield, Smite on pull, Shadow Word: Pain, wand.",
+      "source": "S2,S4"
+    },
+    {
+      "text": "S4: the level-30 Holy build is for spending much of leveling in dungeons; leveling mainly as a healer is not recommended because of slow kill times.",
+      "source": "S4"
+    },
+    {
+      "text": "Wands named for leveling: Lesser Magic Wand (5, Enchanting), Greater Magic Wand (13, Enchanting), Charred Wand (19), Gravestone Scepter (Blackfathom Deeps quest), Dancing Flame (26), Wand of Mana Concentration (27, City of Dalaran).",
+      "source": "S5"
+    },
+    {
+      "text": "Professions: S1 picks Tailoring with Herbalism, or Alchemy with Herbalism for potions; Cooking for the campfire and First Aid. Camp Tent gives 5% of a level as rested XP. S5: Enchanting for wands.",
+      "source": "S1,S5"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Leveling as Holy",
+      "sides": [
+        "S1/S2: a full Holy leveling order from 10 to 60.",
+        "S2 itself and S4: healers level slower solo; solo priests are faster in Shadow; S4 does not recommend leveling mainly as a healer.",
+        "S6: Discipline build to 39, then respec to Shadow at 40. S5: its own 1-39 build (not decoded), then respec to Shadow at 40."
+      ]
+    },
+    {
+      "topic": "Stat priority",
+      "sides": [
+        "S2: Healing Power > MP5 > Spirit > Intellect > Crit.",
+        "S4 (level-30 beta build): Intellect/Spell Damage > Stamina/Spirit > Armor.",
+        "S6: Wand damage > Spirit > Spell Damage > Stamina and Healing Power."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "S2's level slider showed only one point in the capture; the per-level order comes from S1's copy of S2.",
+      "source": null
+    },
+    {
+      "text": "No Forever source gives numeric stat weights for Holy.",
+      "source": null
+    },
+    {
+      "text": "S4 builds target the level-30 beta cap and their talent lists were empty in the capture. The Mobalytics Holy guide and S5's encoded builds were not read.",
+      "source": null
+    }
+  ]
+}

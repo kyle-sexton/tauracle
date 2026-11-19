@@ -1,0 +1,607 @@
+{
+  "asOf": "2026-11-19",
+  "class": "WARRIOR",
+  "spec": "Fury",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "Mobalytics - WoW Forever Warrior Leveling Guide (Level 1-60) (by Ahlaundoh); scrape shows the Arms tab only",
+      "url": "https://mobalytics.gg/wow-forever/classes/warrior-leveling-guide",
+      "published": "2026-11-17 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S3",
+      "title": "Kami Labs - Fury Warrior Levelling Build (Level 10-60), order taken from the Mobalytics levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-guerrier-fureur-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Icy Veins - World of Warcraft: Forever Arms Warrior Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S6",
+      "title": "Icy Veins - World of Warcraft: Forever Fury Warrior Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/fury-warrior-leveling",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S9",
+      "title": "Warcraft Tavern - Warrior Leveling Guide; builds written for the level-30 beta",
+      "url": "https://www.warcrafttavern.com/forever/guides/warrior-leveling/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S10",
+      "title": "Mobalytics - WoW Forever 1-60 Fury Warrior Leveling Guide (by Kargoz); pre-launch, includes the removed Raging Blows talent",
+      "url": "https://mobalytics.gg/wow-forever/classes/1-60-fury-warrior-leveling-guide",
+      "published": "2026-11-02 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S12",
+      "title": "Kami Labs - Fury Warrior PvE Build (end game), section on what Forever changes in the Fury tree",
+      "url": "https://kami-labs.fr/en/wow-forever/build-guerrier-fureur-wow-forever/",
+      "published": "2026-09-14 (cites the November 2 launch notes)",
+      "forever": true
+    },
+    {
+      "id": "S13",
+      "title": "Zockify - WoW Forever Warrior",
+      "url": "https://www.zockify.com/forever/warrior/",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 11,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 12,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S3"
+    },
+    {
+      "level": 13,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 4,
+      "source": "S3"
+    },
+    {
+      "level": 14,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 5,
+      "source": "S3"
+    },
+    {
+      "level": 15,
+      "talent": "Unbridled Wrath",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 16,
+      "talent": "Unbridled Wrath",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 17,
+      "talent": "Unbridled Wrath",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S3"
+    },
+    {
+      "level": 18,
+      "talent": "Unbridled Wrath",
+      "tree": "Fury",
+      "rank": 4,
+      "source": "S3"
+    },
+    {
+      "level": 19,
+      "talent": "Unbridled Wrath",
+      "tree": "Fury",
+      "rank": 5,
+      "source": "S3"
+    },
+    {
+      "level": 20,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 21,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 22,
+      "talent": "Blood Craze",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 23,
+      "talent": "Blood Craze",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 24,
+      "talent": "Blood Craze",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S3"
+    },
+    {
+      "level": 25,
+      "talent": "Reckless Swings",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 26,
+      "talent": "Dual Wield Specialization",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 27,
+      "talent": "Dual Wield Specialization",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 28,
+      "talent": "Dual Wield Specialization",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S3"
+    },
+    {
+      "level": 29,
+      "talent": "Dual Wield Specialization",
+      "tree": "Fury",
+      "rank": 4,
+      "source": "S3"
+    },
+    {
+      "level": 30,
+      "talent": "Death Wish",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 31,
+      "talent": "Gore Drinker",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 32,
+      "talent": "Gore Drinker",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 33,
+      "talent": "Dual Wield Specialization",
+      "tree": "Fury",
+      "rank": 5,
+      "source": "S3"
+    },
+    {
+      "level": 34,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S3"
+    },
+    {
+      "level": 35,
+      "talent": "Flurry",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 36,
+      "talent": "Flurry",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 37,
+      "talent": "Flurry",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S3"
+    },
+    {
+      "level": 38,
+      "talent": "Improved Whirlwind",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 39,
+      "talent": "Improved Whirlwind",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 40,
+      "talent": "Bloodthirst",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 41,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 4,
+      "source": "S3"
+    },
+    {
+      "level": 42,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 5,
+      "source": "S3"
+    },
+    {
+      "level": 43,
+      "talent": "Furious Precision",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 44,
+      "talent": "Furious Precision",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 45,
+      "talent": "Furious Precision",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S3"
+    },
+    {
+      "level": 46,
+      "talent": "Deflection",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 47,
+      "talent": "Deflection",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 48,
+      "talent": "Deflection",
+      "tree": "Arms",
+      "rank": 3,
+      "source": "S3"
+    },
+    {
+      "level": 49,
+      "talent": "Deflection",
+      "tree": "Arms",
+      "rank": 4,
+      "source": "S3"
+    },
+    {
+      "level": 50,
+      "talent": "Deflection",
+      "tree": "Arms",
+      "rank": 5,
+      "source": "S3"
+    },
+    {
+      "level": 51,
+      "talent": "Improved Execute",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 52,
+      "talent": "Improved Execute",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 53,
+      "talent": "Improved Berserker Rage",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 54,
+      "talent": "Improved Berserker Rage",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 55,
+      "talent": "Improved Overpower",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 56,
+      "talent": "Improved Overpower",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 57,
+      "talent": "Improved Tactical Mastery",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S3"
+    },
+    {
+      "level": 58,
+      "talent": "Improved Tactical Mastery",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S3"
+    },
+    {
+      "level": 59,
+      "talent": "Improved Tactical Mastery",
+      "tree": "Arms",
+      "rank": 3,
+      "source": "S3"
+    },
+    {
+      "level": 60,
+      "talent": "Anger Management",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S3"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Order is S3's 51-point levelling order (40 Fury / 11 Arms), which S3 says it took from the Mobalytics levelling guide. The S1 scrape captured only its Arms tab, so S1's Fury tab was not read directly. The point-by-point order was decoded from S3's talent-calculator link and matches S3's own level-range summary; trees, max ranks and requirements come from S5 and every point was checked against them.",
+      "source": "S3,S5"
+    },
+    {
+      "text": "S6 (Icy Veins) gives a full alternative order in prose: Cruelty 10-14, Unbridled Wrath 15-19, Furious Precision 20-22, Blood Craze 23-24 and 31, Dual Wield Specialization 25-29, Death Wish 30, Gore Drinker 32-33, Reckless Swings 34, Improved Whirlwind 35-36, Flurry 37-39, Bloodthirst 40, Improved Berserker Rage 41-42, Deflection 43-47, Improved Charge 48-49, Improved Tactical Mastery 50-52, Anger Management 53, Improved Bloodrage 54-55, Enrage 56-60. It also passes the requirement checks.",
+      "source": "S6,S5"
+    },
+    {
+      "text": "Dual wielding is trained at level 20, so use the best weapon (a two-hander is fine) until then. S1 says Fury does not come online until level 36 (Whirlwind); S6 says it is weak before 36.",
+      "source": "S6,S1,S9"
+    },
+    {
+      "text": "Talent changes in Forever: Lingering Rage, Furious Precision (up to 10% off-hand hit) and Gore Drinker (heals after Enrage, Berserker Rage or Bloodthirst) were added in the October 1 beta patch; Raging Blows is gone from the release tree; the November 2 launch notes added Reckless Swings (next 4 melee attacks +5 Rage for 8 s, costs 25% base health) and Improved Whirlwind (cooldown -1/2 s, +15/30% damage on the closest enemy).",
+      "source": "S12"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Weapon DPS / Weapon Damage",
+      "note": "First in S6, S9 and S10. Ideally a fast off-hand for more Unbridled Wrath procs; a slower main hand helps Whirlwind at similar DPS.",
+      "source": "S6,S9,S10"
+    },
+    {
+      "stat": "Hit / Expertise",
+      "note": "S6 ranks second: dual wielding adds 19% miss chance to auto attacks (not to specials such as Bloodthirst). S10 calls hit extremely valuable but rare; Furious Precision covers off-hand hit.",
+      "source": "S6,S10"
+    },
+    {
+      "stat": "Strength / Attack Power",
+      "note": "1 Strength = 2 AP; Bloodthirst scales with AP.",
+      "source": "S6,S10"
+    },
+    {
+      "stat": "Agility / Critical Strike",
+      "note": "Crit feeds Flurry (from 37 in S6) and crit auto attacks give extra Rage. Agility gives no AP for Warriors.",
+      "source": "S6,S10"
+    },
+    {
+      "stat": "Stamina",
+      "note": "Ranked after offense by S10; S9 ranks it above Agility.",
+      "source": "S10,S9"
+    },
+    {
+      "stat": "Spirit",
+      "note": "S1 (class-wide list, not per spec) ranks Spirit first for leveling uptime; no Fury-specific source ranks it.",
+      "source": "S1"
+    }
+  ],
+  "statWeights": {
+    "weights": {
+      "Strength": 2,
+      "AttackPower": 1
+    },
+    "note": "Conversion only, relative to 1 AP: 1 Strength = 2 AP (S6). Agility gives no AP (S6). No Forever source gives numeric weights for weapon DPS, hit, crit or Agility.",
+    "source": "S6"
+  },
+  "armor": [
+    "Cloth",
+    "Leather",
+    "Mail",
+    "Plate"
+  ],
+  "armorNote": {
+    "text": "Plate is trained at level 40. Mail quest rewards are offered at level 20. S1 notes Fury can more easily put on a shield to Shield Bash before Pummel at 38. No Forever source states the Cloth/Leather/Mail baseline at level 1.",
+    "source": "S9,S1"
+  },
+  "weapons": [
+    {
+      "type": "One-Handed Swords",
+      "note": "Main dual-wield choice in S10 (Wingblade, Outlaw Sabre, Vanquisher's Sword, Sword of Serenity, Thrash Blade). S1 suggests waiting for Vanquisher's Sword or Sword of Serenity before switching to Fury.",
+      "source": "S10,S1"
+    },
+    {
+      "type": "One-Handed Axes",
+      "note": "Dual wield from level 20. Level 10 class quest gives a one-handed axe.",
+      "source": "S6,S1"
+    },
+    {
+      "type": "One-Handed Maces",
+      "note": "Dual wield option (e.g. Hammer of Orgrimmar, Belgarom's Hammer).",
+      "source": "S10"
+    },
+    {
+      "type": "Daggers",
+      "note": "Fast off-hand options (Harpy Skinner, Bite of Serra'kis, Coldrage Dagger, Jhordy's Misplaced Screwdriver).",
+      "source": "S10,S6"
+    },
+    {
+      "type": "Fist Weapons",
+      "note": "Usable once trained; no Fury source names one.",
+      "source": "S9"
+    },
+    {
+      "type": "Two-Handed Axes",
+      "note": "Use the best two-hander before dual wield at 20.",
+      "source": "S6"
+    },
+    {
+      "type": "Thrown",
+      "note": "S10: train/use thrown early for pulling and Hamstring kiting.",
+      "source": "S10,S9"
+    }
+  ],
+  "notes": [
+    {
+      "text": "Recommended leveling spec: Protection. S1 suggests Protection if you have no preference, with a possible respec to Fury around level 40 (not before 36). S7 calls Protection the fastest Warrior leveling spec and its recommendation. S8 gives an Arms build for group leveling and a Protection build for solo grinding. S13 says level as Protection to tank early dungeons, or as Fury from level 30 if you will not tank.",
+      "source": "S1,S7,S8,S13"
+    },
+    {
+      "text": "Key unlocks: 4 Rend, Charge; 6 Thunder Clap; 8 Hamstring; 10 Defensive Stance, Taunt, Sunder Armor (class quest), Bloodrage; 12 Overpower, Shield Bash; 14 Revenge, Demoralizing Shout, Tactical Mastery; 16 Shield Block; 20 Victory Rush, Dual Wield, Cleave, Retaliation, Slam, Polearms; 22 Intimidating Shout; 24 Execute; 30 Berserker Stance, Intercept (class quest), Berserker Rage, Whirlwind weapon quest; 36 Whirlwind; 38 Pummel; 40 Plate Armor; 50 Recklessness.",
+      "source": "S9"
+    },
+    {
+      "text": "Forever changes: Rage from auto attacks is normalized (based on weapon speed, not damage; crits give more). Rend and Thunder Clap scale with Attack Power; Rend can crit; Thunder Clap slows attack speed 20% and works in Defensive Stance. Battle Shout lasts 3 minutes. Deep Wounds is a rolling bleed. Demoralizing Shout has Improved Demoralizing Shout built in. Revenge base damage rose and scales with AP. Whirlwind hits with both weapons. Victory Rush (level 20) heals 10% of max health after a kill. Tactical Mastery is a trained ability (keep 10 Rage on stance change).",
+      "source": "S1,S13"
+    },
+    {
+      "text": "Shield Wall and Retaliation have 15-minute cooldowns and no longer share a cooldown with each other or Recklessness (30 minutes).",
+      "source": "S13"
+    },
+    {
+      "text": "The Legacy system Talented points can unlock talents up to 5 levels earlier.",
+      "source": "S9"
+    },
+    {
+      "text": "First Aid is the one profession S1 calls mandatory for Warrior. Cooking (Well Fed gives +5% kill XP; Basic Campfire Kit) should always be taken. Leatherworking camp tent is best for pure XP; Blacksmithing (sharpening stones, Sharpening Wheel Strength buff) or Skinning (Camp Chair +2% crit) are strong for Warriors.",
+      "source": "S1,S8"
+    },
+    {
+      "text": "Keep sharpening stones active; Enchant Weapon - Recovery is the strongest leveling enchant per S1.",
+      "source": "S1"
+    },
+    {
+      "text": "Rotation 40-60: Battle Shout, Charge, Berserker Rage (Rage and Gore Drinker healing), Bloodthirst, Victory Rush, Whirlwind (S6: top priority with Improved Whirlwind), Overpower on dodge when the stance swap is worth it, Heroic Strike/Cleave only with excess Rage.",
+      "source": "S10,S6"
+    },
+    {
+      "text": "Fury pros: excellent sustain through Gore Drinker, great single-target damage. Cons: weak until 36, cannot dual wield until 20, awkward weapon progression.",
+      "source": "S1"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Which spec levels best",
+      "sides": [
+        "S1, S7, S13: Protection (S1 and S13 allow a later switch to Fury).",
+        "S8: Arms when grouped, Protection when solo.",
+        "S9: all three are viable; traditionally most players level Arms; Protection is now incredibly strong.",
+        "S10: Fury is the best spec in the game at single-target grinding of green mobs."
+      ]
+    },
+    {
+      "topic": "Fury talent order",
+      "sides": [
+        "S3 (from Mobalytics): Cruelty 5, Unbridled Wrath 5, Enrage 2, Blood Craze 3, Reckless Swings 25, Dual Wield Specialization 26-29 and 33, Death Wish 30, Gore Drinker 31-32, Flurry 35-37, Improved Whirlwind 38-39, Bloodthirst 40, Enrage to 5, Furious Precision 43-45, Deflection 5, Improved Execute 2, Improved Berserker Rage 2, Improved Overpower 2, Improved Tactical Mastery 3, Anger Management.",
+        "S6: Furious Precision first at 20-22, Dual Wield Specialization 25-29, Reckless Swings 34, Improved Whirlwind 35-36, Flurry 37-39, Arms filler Deflection/Improved Charge/Improved Tactical Mastery/Anger Management, Improved Bloodrage 2, Enrage last (56-60); no Improved Execute.",
+        "S10 (Nov 2, pre-launch): Lingering Rage 15-19 instead of Unbridled Wrath, takes Raging Blows (removed per S12) and lists Improved Tactical Mastery 5 and Flurry 5 though both have 3 ranks; outdated."
+      ]
+    },
+    {
+      "topic": "Stat priority",
+      "sides": [
+        "S6: Weapon Damage > Hit/Expertise > Strength/AP > Agility/Crit.",
+        "S10: Weapon DPS > Strength/AP > Agility > Stamina.",
+        "S9 (beta): Weapon DPS > Strength/AP > Stamina > Agility > Armor.",
+        "S1 (class-wide): Spirit > Strength > Agility > Stamina > Intellect."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "S1's Fury leveling tab was not captured by the scrape; its order is known only through S3's relay.",
+      "source": null
+    },
+    {
+      "text": "No Forever source gives numeric stat weights for Fury.",
+      "source": null
+    },
+    {
+      "text": "No Forever source states which armor types a Warrior can wear before Plate at 40.",
+      "source": null
+    }
+  ]
+}

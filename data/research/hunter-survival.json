@@ -1,0 +1,671 @@
+{
+  "asOf": "2026-11-19",
+  "class": "HUNTER",
+  "spec": "Survival",
+  "sources": [
+    {
+      "id": "S8",
+      "title": "Warcraft Tavern - Hunter Leveling Guide (WoW Forever)",
+      "url": "https://www.warcrafttavern.com/forever/guides/hunter-leveling/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S10",
+      "title": "Warcraft Tavern - Hunter Talent Calculator (WoW Forever), opened with the S8 Beast Mastery build link",
+      "url": "https://www.warcrafttavern.com/forever/tools/talent-calculator/hunter#?t=A1111144222889aaeeeeehjjaammmmmpB222226666655555eeeee",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S3",
+      "title": "Method - Forever talent calculator data file, client 1.60.1 (talent ids, max ranks, tree, row/column positions)",
+      "url": "https://www.method.gg/dfc/ForeverTalentsData-1.60.1-2nov.json",
+      "published": "not shown (file version 1.60.1-2nov)",
+      "forever": true
+    },
+    {
+      "id": "S4",
+      "title": "Method - Forever talent calculator script (decodes the leveling-order string in S2 and maps x/y to row and column)",
+      "url": "https://www.method.gg/dfc/ForeverTalents.min.js?version=1.60.1-2nov",
+      "published": "not shown (file version 1.60.1-2nov)",
+      "forever": true
+    },
+    {
+      "id": "S7",
+      "title": "Icy Veins - WoW Forever Survival Hunter Leveling Guide (by Veramos)",
+      "url": "https://www.icy-veins.com/wow-forever/survival-hunter-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S9",
+      "title": "Warcraft Tavern - Hunter Guide: Talent Builds, Races, Macros & Changes (WoW Forever)",
+      "url": "https://www.warcrafttavern.com/forever/guides/hunter/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S1",
+      "title": "Mobalytics - WoW Forever Hunter Leveling Guide (Level 1-60) (by Feor)",
+      "url": "https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide",
+      "published": "2026-11-18 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S2",
+      "title": "Method - WoW Forever Hunter Leveling Guide & Talents (by Celz)",
+      "url": "https://www.method.gg/wow-forever/wow-forever-hunter-leveling-guide-and-talents",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Icy Veins - WoW Forever Beast Mastery Hunter Leveling Guide (by Impakt)",
+      "url": "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S6",
+      "title": "Icy Veins - WoW Forever Marksmanship Hunter Leveling Guide (by Impakt)",
+      "url": "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Improved Tracking",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 11,
+      "talent": "Improved Tracking",
+      "tree": "Survival",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 12,
+      "talent": "Improved Tracking",
+      "tree": "Survival",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 13,
+      "talent": "Improved Tracking",
+      "tree": "Survival",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 14,
+      "talent": "Improved Tracking",
+      "tree": "Survival",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 15,
+      "talent": "Savage Strikes",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 16,
+      "talent": "Savage Strikes",
+      "tree": "Survival",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 17,
+      "talent": "Deflection",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 18,
+      "talent": "Deflection",
+      "tree": "Survival",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 19,
+      "talent": "Deflection",
+      "tree": "Survival",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 20,
+      "talent": "Surefooted",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 21,
+      "talent": "Surefooted",
+      "tree": "Survival",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 22,
+      "talent": "Surefooted",
+      "tree": "Survival",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 23,
+      "talent": "Clever Traps",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 24,
+      "talent": "Clever Traps",
+      "tree": "Survival",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 25,
+      "talent": "Predator's Edge",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 26,
+      "talent": "Predator's Edge",
+      "tree": "Survival",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 27,
+      "talent": "Predator's Edge",
+      "tree": "Survival",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 28,
+      "talent": "Predator's Edge",
+      "tree": "Survival",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 29,
+      "talent": "Predator's Edge",
+      "tree": "Survival",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 30,
+      "talent": "Strider Kick",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 31,
+      "talent": "Resourcefulness",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 32,
+      "talent": "Resourcefulness",
+      "tree": "Survival",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 33,
+      "talent": "Survivalist's Discipline",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 34,
+      "talent": "Survivalist's Discipline",
+      "tree": "Survival",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 35,
+      "talent": "Lightning Reflexes",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 36,
+      "talent": "Lightning Reflexes",
+      "tree": "Survival",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 37,
+      "talent": "Lightning Reflexes",
+      "tree": "Survival",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 38,
+      "talent": "Lightning Reflexes",
+      "tree": "Survival",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 39,
+      "talent": "Lightning Reflexes",
+      "tree": "Survival",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 40,
+      "talent": "Expose Prey",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 41,
+      "talent": "Expose Prey",
+      "tree": "Survival",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 42,
+      "talent": "Lacerating Strikes",
+      "tree": "Survival",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 43,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 44,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 45,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 46,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 47,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 48,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 49,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 50,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 51,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 52,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 53,
+      "talent": "Efficiency",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 54,
+      "talent": "Efficiency",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 55,
+      "talent": "Efficiency",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 56,
+      "talent": "Efficiency",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 57,
+      "talent": "Efficiency",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 58,
+      "talent": "Mortal Shots",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 59,
+      "talent": "Trueshot Aura",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 60,
+      "talent": "Lone Wolf",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Order is S8's Survival Leveling Build, 33 Survival / 18 Marksmanship: Improved Tracking 5 (10-14), Savage Strikes 2, Deflection 3, Surefooted 3, Clever Traps 2, Predator's Edge 5 (25-29), Strider Kick (30), Resourcefulness 2, Survivalist's Discipline 2, Lightning Reflexes 5 (35-39), Expose Prey 2 (40-41), Lacerating Strikes (42), then Lethal Attacks 5, Careful Aim 5, Efficiency 5, Mortal Shots 1, Trueshot Aura (59), Lone Wolf (60).",
+      "source": "S8,S3,S4"
+    },
+    {
+      "text": "The S8 builds exist only as Warcraft Tavern talent-calculator links (S8 build images link to warcrafttavern.com/forever/tools/talent-calculator/hunter#?t=...). The string is a tree letter (A Beast Mastery, B Marksmanship, C Survival) followed by one character per point, in order, from level 10. Each character is the talent's grid slot in base 36 (row x 4 + column). Slot positions come from Method's calculator data for client 1.60.1 (S3, mapped as in S4). Check: Warcraft Tavern's own calculator (S10), opened with the S8 Beast Mastery link, shows a Talent Order identical to this decoding of that link (Deadly Aspects 10-14, Focused Fire 15-16, Endurance Training 17-19, Pathfinding 20-21, Bestial Swiftness 22, Unleashed Fury 23-24, Ferocity 25-29, Intimidation 30, Bestial Discipline 31-32, Unleashed Fury 33-34, Frenzy 35-39, Bestial Wrath 40, Lethal Attacks 41-45, Careful Aim 46-50, Efficiency 51-55, Mortal Shots 56-60). The Marksmanship and Survival links were decoded the same way but not rendered in S10, because the page cache keys on the URL without its # fragment. Every tier and prerequisite rule holds at each level, and the result matches S8's prose.",
+      "source": "S8,S3,S4,S10"
+    },
+    {
+      "text": "Trees and max ranks (Icy Veins talent tooltips, matching the S3 data file): Beast Mastery - Deadly Aspects 5, Endurance Training 5, Focused Fire 2, Improved Aspect of the Monkey 3, Improved Revive Pet 2, Pathfinding 2, Bestial Swiftness 1, Unleashed Fury 5, Improved Mend Pet 2, Ferocity 5, Summon Hawk 1, Spirit Bond 2, Intimidation 1 (needs Bestial Swiftness), Bestial Discipline 2, Frenzy 5 (needs Ferocity 5), Bestial Wrath 1 (needs Intimidation). Marksmanship - Hawk Eye 3, Improved Concussive Shot 5, Lethal Attacks 5, Improved Stings 3, Efficiency 5, Careful Aim 5, Rapid Killing 2, Improved Arcane Shot 5, Lone Wolf 1, Trueshot Aura 1, Mortal Shots 5 (needs Careful Aim 5), Rapid Recuperation 2 (needs Rapid Killing 2), Barrage 3, Scatter Shot 1, Ranged Weapon Specialization 5, Sniper Shot 1 (needs Trueshot Aura). Survival - Improved Tracking 5, Deflection 5, Entrapment 5, Savage Strikes 2, Survivalist 5, Improved Wing Clip 3, Clever Traps 2, Surefooted 3, Deterrence 1, Survival Tactics 2, Predator's Edge 5, Counterattack 1 (needs Deterrence), Resourcefulness 2, Expose Prey 2, Survivalist's Discipline 2, Strider Kick 1, Lightning Reflexes 5, Lacerating Strikes 1 (needs Expose Prey 2). Rows need 5 points per tier.",
+      "source": "S5,S6,S7,S3"
+    },
+    {
+      "text": "S8: the build supports both melee weaving and full melee until the last two points, Trueshot Aura and Lone Wolf, which lead to endgame PvE. S8 still recommends keeping the pet while leveling.",
+      "source": "S8"
+    },
+    {
+      "text": "S7 (Icy Veins) gives a prose order only: Lethal Attacks first (5% crit for the whole of leveling), then down the Survival tree to Strider Kick, then Expose Prey for more Mongoose Bite procs, then Lacerating Strikes or Marksmanship talents.",
+      "source": "S7"
+    },
+    {
+      "text": "New Survival talents in Forever: Predator's Edge, Resourcefulness, Survivalist's Discipline and Strider Kick; Expose Prey replaces Killer Instinct; Lacerating Strikes replaces Wyvern Sting. Strider Kick: 100% melee weapon damage and +30% movement speed for 3 sec. Expose Prey: attacks on a Hunter's Marked target can enable Mongoose Bite. Lightning Reflexes rank 1: +3% Agility.",
+      "source": "S9,S7"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Weapon damage (ranged and melee)",
+      "note": "S7 ranks it first: a slow bow, and a slow two-hander or a slow main hand with a fast off hand if dual wielding. S8: melee weapons matter more for Survival than for the other specs.",
+      "source": "S7,S8"
+    },
+    {
+      "stat": "Agility",
+      "note": "First in S8 and S9; S7's primary stat. Lightning Reflexes multiplies it.",
+      "source": "S8,S9,S7"
+    },
+    {
+      "stat": "Attack Power",
+      "note": "S8 ranks it second.",
+      "source": "S8"
+    },
+    {
+      "stat": "Critical Strike",
+      "note": "Third in S7 and S8; pets get 100% of your crit.",
+      "source": "S7,S8"
+    },
+    {
+      "stat": "Strength",
+      "note": "S8 ranks it fourth for Survival (melee AP); S7 calls Strength important for melee damage.",
+      "source": "S8,S7"
+    },
+    {
+      "stat": "Intellect",
+      "note": "Mana pool for a mana-hungry melee weave; AP once Careful Aim is taken (48-52 in this order).",
+      "source": "S7,S8"
+    },
+    {
+      "stat": "Spirit",
+      "note": "S7: never go out of your way for it.",
+      "source": "S7,S8"
+    },
+    {
+      "stat": "Stamina",
+      "note": "Last in S7; also raises pet health.",
+      "source": "S7,S8"
+    }
+  ],
+  "statWeights": {
+    "weights": {},
+    "note": "No Forever source gives numeric weights. Conversions from S9: 1 Agility = 2 Ranged AP and 1 melee AP; 14 AP = 1 DPS; pets get 10% of your AP and 100% of your crit.",
+    "source": "S9"
+  },
+  "armor": [
+    "Cloth",
+    "Leather",
+    "Mail"
+  ],
+  "armorNote": {
+    "text": "Cloth and Leather from level 1. Mail is learned from the class trainer at level 40. No shields or relics. Leatherworking crafts strong leveling pieces (Brawler's Leather Hood, Dark Leather Shoulders at 23, Dark Leather Boots, Stalker's Leather Belt); dungeons give Bloodied Chestwraps and Triprunner Dungarees.",
+    "source": "S9,S6,S8"
+  },
+  "weapons": [
+    {
+      "type": "Two-Handed Axes",
+      "note": "Melee damage matters for Survival; S7 wants a slow two-hander. Alliance trainer: Buliwyf Stonehand in Ironforge.",
+      "source": "S7,S8,S9"
+    },
+    {
+      "type": "Polearms",
+      "note": "Slow two-hander option, learnable from level 20 from Woo Ping in Stormwind.",
+      "source": "S9,S7"
+    },
+    {
+      "type": "Staves",
+      "note": "Two-hander option. Alliance trainers: Ilyenia Moonfire (Darnassus), Woo Ping (Stormwind).",
+      "source": "S9,S7"
+    },
+    {
+      "type": "Two-Handed Swords",
+      "note": "Two-hander option. Alliance trainer: Woo Ping in Stormwind.",
+      "source": "S9,S7"
+    },
+    {
+      "type": "One-Handed Axes",
+      "note": "Dual wield: slow main hand, fast off hand (Predator's Edge adds off-hand damage).",
+      "source": "S7,S9"
+    },
+    {
+      "type": "One-Handed Swords",
+      "note": "Dual wield option. Alliance trainer: Woo Ping in Stormwind.",
+      "source": "S7,S9"
+    },
+    {
+      "type": "Daggers",
+      "note": "Fast off-hand option for dual wield.",
+      "source": "S7,S8,S9"
+    },
+    {
+      "type": "Fist Weapons",
+      "note": "Dual wield option.",
+      "source": "S7,S9"
+    },
+    {
+      "type": "Bows",
+      "note": "Main damage source. Night Elf (Alliance) trainer: Ilyenia Moonfire in Darnassus. Prefer slower ranged weapons: Aimed Shot and other shots scale from weapon damage per hit. Named leveling bows: Hornwood Recurve Bow (after the starting zone), Laminated Recurve Bow (vendor), Venomstrike (19, Wailing Caverns), Fallenroot Longbow (23, Blackfathom Deeps), Raptor's End (29, quest Ormer's Revenge, Wetlands), Master Hunter's Bow (level 28-30, Hemet Nesingwary elite chain), Arch of the Covenant (42, Zul'Farrak).",
+      "source": "S1,S5,S6,S8,S9,S2"
+    },
+    {
+      "type": "Guns",
+      "note": "Ranged option. Alliance trainer: Buliwyf Stonehand in Ironforge. Named leveling guns: Rough Boomstick (5, Engineering), Calibrated Blunderbuss (13, Hall of Thanes quest, Alliance), Golemsight Long Gun (28, Excavation Site: Wetlands), Galgann's Fireblaster (42, Uldaman), Megashot Rifle (48, Maraudon), Deep Jungle Rifle (58).",
+      "source": "S8,S9,S2"
+    },
+    {
+      "type": "Crossbows",
+      "note": "Ranged option. Alliance trainers: Bixi Wobblebonk in Ironforge, Woo Ping in Stormwind. Named: Barbaric Crossbow (13, Ragefire Chasm), Spellsever Crossbow (34, Scarlet Monastery Library), Carapace Spine Crossbow (56, Stratholme).",
+      "source": "S8,S9"
+    },
+    {
+      "type": "Thrown",
+      "note": "Usable; Alliance trainers Bixi Wobblebonk (Ironforge), Ilyenia Moonfire (Darnassus). A bow, gun or crossbow is the normal ranged slot.",
+      "source": "S9"
+    }
+  ],
+  "notes": [
+    {
+      "text": "Melee weave: Aspect of the Hawk or Beast, the right Tracking for the mob type (Improved Tracking), send the pet, Serpent Sting, Arcane Shot, Aimed Shot, Rapid Fire, then in melee Raptor Strike, Immolation Trap, Mongoose Bite when enabled, Strider Kick, and back to range. Full melee uses Aspect of the Beast and the melee abilities on cooldown.",
+      "source": "S8,S7"
+    },
+    {
+      "text": "Survival is mana intensive and melee crits pull threat from the pet; expect to drink more and use Frost Trap, Wing Clip and Feign Death.",
+      "source": "S7"
+    },
+    {
+      "text": "Mining's camp buff gives melee Attack Power, which helps Survival and the pet.",
+      "source": "S8"
+    },
+    {
+      "text": "Key abilities by level: Serpent Sting 4, Aspect of the Monkey 4, Arcane Shot 6, Concussive Shot 8, pet (Tame Beast, Beast Training) and Aspect of the Hawk at 10 (Night Elf quest: Taming the Beast in Teldrassil), Wing Clip 12, Aspect of the Cheetah 20, Feign Death 30, Aspect of the Pack and Dual Talent Specialization 40, Aspect of the Wild 46. Train weapon skills at Weapon Masters.",
+      "source": "S1,S8,S7"
+    },
+    {
+      "text": "Forever pet change: pets get 10% of your Attack Power and 100% of your Critical Strike chance, so your gear raises pet damage. Pets have no family damage modifier; Bears have a cleaving Swipe that helps hold threat on several targets.",
+      "source": "S9,S6"
+    },
+    {
+      "text": "Traps can be used in combat in Forever.",
+      "source": "S9"
+    },
+    {
+      "text": "Summon Hawk (Beast Mastery talent, level 25 earliest): up to 2 hawks attack for 18 sec; it shares its cooldown with Arcane Shot and replaces Arcane Shot in most fights.",
+      "source": "S5,S2,S1"
+    },
+    {
+      "text": "Threat: send the pet in first and let it attack before you shoot; Disengage, Feign Death, Frost Trap, Wing Clip and Concussive Shot handle aggro you pull.",
+      "source": "S6,S8"
+    },
+    {
+      "text": "Night Elf for this player: Elune's Light is a 10% crit burst for 15 sec (also raises pet crit), Shadowmeld drops mobs onto your pet, and Quickness movement speed stacks with Aspect of the Cheetah. S1 calls Night Elf the best Hunter race.",
+      "source": "S1,S9"
+    },
+    {
+      "text": "Professions: Skinning plus Leatherworking (gear and better quivers and ammo pouches), First Aid, and Cooking (most food gives +5% experience). Skinning's Camp Chair gives you and your pet 2% crit; Leatherworking's Camp Tent gives rested experience.",
+      "source": "S1,S8,S2"
+    },
+    {
+      "text": "Keep the quiver or ammo pouch stocked; a better quiver from Leatherworking speeds Auto Shot.",
+      "source": "S1,S8"
+    },
+    {
+      "text": "The Legacy system's Talented points can unlock talents up to 5 levels earlier; the levels in this order assume none.",
+      "source": "S8,S2"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Leveling spec",
+      "sides": [
+        "All Forever sources name Beast Mastery the leveling spec: S1 (its Leveling Path is Beast Mastery 31/20/0), S2 (\"Beast Mastery is our preferred option for leveling\"), S5 (strongest levelers), S8 and S9 (recommended choice).",
+        "S6: Marksmanship is strong but \"quite a bit worse\" than Beast Mastery. S7: Survival starts as the weakest and stays behind Beast Mastery, though its strengths list calls it the \"Strongest leveling class\"."
+      ]
+    },
+    {
+      "topic": "Talent order 10-14",
+      "sides": [
+        "S8: start in Survival with Improved Tracking 5.",
+        "S7: start with Lethal Attacks 5 in Marksmanship, then the Survival tree."
+      ]
+    },
+    {
+      "topic": "Stat priority",
+      "sides": [
+        "S7: Weapon damage > Agility > Crit > Intellect > Spirit > Stamina (Strength noted as important).",
+        "S8: Agility > Attack Power > Crit > Strength > Intellect > Spirit > Stamina > Armor."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "No Forever source gives numeric stat weights. S9 gives conversions only (1 Agility = 2 Ranged AP and 1 melee AP, 14 AP = 1 DPS, 53 Agility = 1% crit at 60, hit cap 9% against bosses).",
+      "source": null
+    },
+    {
+      "text": "Icy Veins guides (S5, S6, S7) put their per-level talent order behind a level slider that the fetched copy only showed at level 10, so only their prose order is used.",
+      "source": null
+    },
+    {
+      "text": "Pages not read: Mobalytics community hunter builds (Vareion, LudiDeo, Sanctum), kami-labs.fr, zockify.com and wowhead.com/forever hunter pages. A search snippet claims a Mobalytics Survival guide (LudiDeo) calls Survival top damage; it was not read and is not used.",
+      "source": null
+    },
+    {
+      "text": "No source lists named melee weapons for Survival leveling in the pages read; S8's melee weapon table was not captured in the fetched copy.",
+      "source": null
+    }
+  ]
+}

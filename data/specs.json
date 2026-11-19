@@ -1,6 +1,331 @@
 {
-  "description": "One entry per class and spec Tauracle has a plan for. classId and specId follow the game and Pawn's scale ids; research names the cited research file; leveling marks the class's recommended leveling spec (one per class).",
+  "description": "One entry per Pawn Forever class and spec (Pawn ClassicHawsJon.lua, VgerCore.IsForever block). classId and specId follow the game and Pawn; tab is the talent tab the spec spends in, primaryForTab marks the spec the wizard preselects for that tab; research names the cited research file; leveling marks the class's recommended leveling spec (one per class, from the research).",
+  "classes": {
+    "1": {
+      "file": "WARRIOR",
+      "tabs": [
+        "Arms",
+        "Fury",
+        "Protection"
+      ]
+    },
+    "2": {
+      "file": "PALADIN",
+      "tabs": [
+        "Holy",
+        "Protection",
+        "Retribution"
+      ]
+    },
+    "3": {
+      "file": "HUNTER",
+      "tabs": [
+        "Beast Mastery",
+        "Marksmanship",
+        "Survival"
+      ]
+    },
+    "4": {
+      "file": "ROGUE",
+      "tabs": [
+        "Assassination",
+        "Combat",
+        "Subtlety"
+      ]
+    },
+    "5": {
+      "file": "PRIEST",
+      "tabs": [
+        "Discipline",
+        "Holy",
+        "Shadow"
+      ]
+    },
+    "7": {
+      "file": "SHAMAN",
+      "tabs": [
+        "Elemental",
+        "Enhancement",
+        "Restoration"
+      ]
+    },
+    "8": {
+      "file": "MAGE",
+      "tabs": [
+        "Arcane",
+        "Fire",
+        "Frost"
+      ]
+    },
+    "9": {
+      "file": "WARLOCK",
+      "tabs": [
+        "Affliction",
+        "Demonology",
+        "Destruction"
+      ]
+    },
+    "11": {
+      "file": "DRUID",
+      "tabs": [
+        "Balance",
+        "Feral Combat",
+        "Restoration"
+      ]
+    }
+  },
   "specs": [
-    { "classId": 11, "specId": 2, "scaleName": "Feral (Damage)", "research": "data/research/druid-feral.json", "leveling": true }
+    {
+      "classId": 1,
+      "specId": 1,
+      "scaleName": "Arms",
+      "tab": 1,
+      "primaryForTab": true,
+      "research": "data/research/warrior-arms.json",
+      "leveling": false
+    },
+    {
+      "classId": 1,
+      "specId": 2,
+      "scaleName": "Fury",
+      "tab": 2,
+      "primaryForTab": true,
+      "research": "data/research/warrior-fury.json",
+      "leveling": false
+    },
+    {
+      "classId": 1,
+      "specId": 3,
+      "scaleName": "Protection",
+      "tab": 3,
+      "primaryForTab": true,
+      "research": "data/research/warrior-protection.json",
+      "leveling": true
+    },
+    {
+      "classId": 2,
+      "specId": 1,
+      "scaleName": "Holy",
+      "tab": 1,
+      "primaryForTab": true,
+      "research": "data/research/paladin-holy.json",
+      "leveling": false
+    },
+    {
+      "classId": 2,
+      "specId": 2,
+      "scaleName": "Protection",
+      "tab": 2,
+      "primaryForTab": true,
+      "research": "data/research/paladin-protection.json",
+      "leveling": false
+    },
+    {
+      "classId": 2,
+      "specId": 3,
+      "scaleName": "Retribution",
+      "tab": 3,
+      "primaryForTab": true,
+      "research": "data/research/paladin-retribution.json",
+      "leveling": true
+    },
+    {
+      "classId": 3,
+      "specId": 1,
+      "scaleName": "Beast Mastery",
+      "tab": 1,
+      "primaryForTab": true,
+      "research": "data/research/hunter-beast-mastery.json",
+      "leveling": true
+    },
+    {
+      "classId": 3,
+      "specId": 2,
+      "scaleName": "Marksmanship",
+      "tab": 2,
+      "primaryForTab": true,
+      "research": "data/research/hunter-marksmanship.json",
+      "leveling": false
+    },
+    {
+      "classId": 3,
+      "specId": 3,
+      "scaleName": "Survival",
+      "tab": 3,
+      "primaryForTab": true,
+      "research": "data/research/hunter-survival.json",
+      "leveling": false
+    },
+    {
+      "classId": 4,
+      "specId": 1,
+      "scaleName": "Assassination",
+      "tab": 1,
+      "primaryForTab": true,
+      "research": "data/research/rogue-assassination.json",
+      "leveling": false
+    },
+    {
+      "classId": 4,
+      "specId": 2,
+      "scaleName": "Combat",
+      "tab": 2,
+      "primaryForTab": true,
+      "research": "data/research/rogue-combat.json",
+      "leveling": true
+    },
+    {
+      "classId": 4,
+      "specId": 3,
+      "scaleName": "Subtlety",
+      "tab": 3,
+      "primaryForTab": true,
+      "research": "data/research/rogue-subtlety.json",
+      "leveling": false
+    },
+    {
+      "classId": 5,
+      "specId": 1,
+      "scaleName": "Discipline",
+      "tab": 1,
+      "primaryForTab": true,
+      "research": "data/research/priest-discipline.json",
+      "leveling": false
+    },
+    {
+      "classId": 5,
+      "specId": 2,
+      "scaleName": "Holy",
+      "tab": 2,
+      "primaryForTab": true,
+      "research": "data/research/priest-holy.json",
+      "leveling": false
+    },
+    {
+      "classId": 5,
+      "specId": 3,
+      "scaleName": "Shadow",
+      "tab": 3,
+      "primaryForTab": true,
+      "research": "data/research/priest-shadow.json",
+      "leveling": true
+    },
+    {
+      "classId": 7,
+      "specId": 1,
+      "scaleName": "Elemental",
+      "tab": 1,
+      "primaryForTab": true,
+      "research": "data/research/shaman-elemental.json",
+      "leveling": false
+    },
+    {
+      "classId": 7,
+      "specId": 2,
+      "scaleName": "Enhancement",
+      "tab": 2,
+      "primaryForTab": true,
+      "research": "data/research/shaman-enhancement.json",
+      "leveling": true
+    },
+    {
+      "classId": 7,
+      "specId": 3,
+      "scaleName": "Restoration",
+      "tab": 3,
+      "primaryForTab": true,
+      "research": "data/research/shaman-restoration.json",
+      "leveling": false
+    },
+    {
+      "classId": 8,
+      "specId": 1,
+      "scaleName": "Arcane",
+      "tab": 1,
+      "primaryForTab": true,
+      "research": "data/research/mage-arcane.json",
+      "leveling": false
+    },
+    {
+      "classId": 8,
+      "specId": 2,
+      "scaleName": "Fire",
+      "tab": 2,
+      "primaryForTab": true,
+      "research": "data/research/mage-fire.json",
+      "leveling": false
+    },
+    {
+      "classId": 8,
+      "specId": 3,
+      "scaleName": "Frost",
+      "tab": 3,
+      "primaryForTab": true,
+      "research": "data/research/mage-frost.json",
+      "leveling": true
+    },
+    {
+      "classId": 9,
+      "specId": 1,
+      "scaleName": "Affliction",
+      "tab": 1,
+      "primaryForTab": true,
+      "research": "data/research/warlock-affliction.json",
+      "leveling": true
+    },
+    {
+      "classId": 9,
+      "specId": 2,
+      "scaleName": "Demonology",
+      "tab": 2,
+      "primaryForTab": true,
+      "research": "data/research/warlock-demonology.json",
+      "leveling": false
+    },
+    {
+      "classId": 9,
+      "specId": 3,
+      "scaleName": "Destruction",
+      "tab": 3,
+      "primaryForTab": true,
+      "research": "data/research/warlock-destruction.json",
+      "leveling": false
+    },
+    {
+      "classId": 11,
+      "specId": 1,
+      "scaleName": "Balance",
+      "tab": 1,
+      "primaryForTab": true,
+      "research": "data/research/druid-balance.json",
+      "leveling": false
+    },
+    {
+      "classId": 11,
+      "specId": 2,
+      "scaleName": "Feral (Damage)",
+      "tab": 2,
+      "primaryForTab": true,
+      "research": "data/research/druid-feral.json",
+      "leveling": true
+    },
+    {
+      "classId": 11,
+      "specId": 3,
+      "scaleName": "Feral (Tank)",
+      "tab": 2,
+      "primaryForTab": false,
+      "research": "data/research/druid-feral-tank.json",
+      "leveling": false
+    },
+    {
+      "classId": 11,
+      "specId": 4,
+      "scaleName": "Restoration",
+      "tab": 3,
+      "primaryForTab": true,
+      "research": "data/research/druid-restoration.json",
+      "leveling": false
+    }
   ]
 }

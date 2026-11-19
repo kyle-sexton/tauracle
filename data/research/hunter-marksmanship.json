@@ -1,0 +1,663 @@
+{
+  "asOf": "2026-11-19",
+  "class": "HUNTER",
+  "spec": "Marksmanship",
+  "sources": [
+    {
+      "id": "S8",
+      "title": "Warcraft Tavern - Hunter Leveling Guide (WoW Forever)",
+      "url": "https://www.warcrafttavern.com/forever/guides/hunter-leveling/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S10",
+      "title": "Warcraft Tavern - Hunter Talent Calculator (WoW Forever), opened with the S8 Beast Mastery build link",
+      "url": "https://www.warcrafttavern.com/forever/tools/talent-calculator/hunter#?t=A1111144222889aaeeeeehjjaammmmmpB222226666655555eeeee",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S3",
+      "title": "Method - Forever talent calculator data file, client 1.60.1 (talent ids, max ranks, tree, row/column positions)",
+      "url": "https://www.method.gg/dfc/ForeverTalentsData-1.60.1-2nov.json",
+      "published": "not shown (file version 1.60.1-2nov)",
+      "forever": true
+    },
+    {
+      "id": "S4",
+      "title": "Method - Forever talent calculator script (decodes the leveling-order string in S2 and maps x/y to row and column)",
+      "url": "https://www.method.gg/dfc/ForeverTalents.min.js?version=1.60.1-2nov",
+      "published": "not shown (file version 1.60.1-2nov)",
+      "forever": true
+    },
+    {
+      "id": "S6",
+      "title": "Icy Veins - WoW Forever Marksmanship Hunter Leveling Guide (by Impakt)",
+      "url": "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S9",
+      "title": "Warcraft Tavern - Hunter Guide: Talent Builds, Races, Macros & Changes (WoW Forever)",
+      "url": "https://www.warcrafttavern.com/forever/guides/hunter/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S1",
+      "title": "Mobalytics - WoW Forever Hunter Leveling Guide (Level 1-60) (by Feor)",
+      "url": "https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide",
+      "published": "2026-11-18 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S2",
+      "title": "Method - WoW Forever Hunter Leveling Guide & Talents (by Celz)",
+      "url": "https://www.method.gg/wow-forever/wow-forever-hunter-leveling-guide-and-talents",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Icy Veins - WoW Forever Beast Mastery Hunter Leveling Guide (by Impakt)",
+      "url": "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S7",
+      "title": "Icy Veins - WoW Forever Survival Hunter Leveling Guide (by Veramos)",
+      "url": "https://www.icy-veins.com/wow-forever/survival-hunter-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 11,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 12,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 13,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 14,
+      "talent": "Lethal Attacks",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 15,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 16,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 17,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 18,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 19,
+      "talent": "Careful Aim",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 20,
+      "talent": "Efficiency",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 21,
+      "talent": "Efficiency",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 22,
+      "talent": "Efficiency",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 23,
+      "talent": "Efficiency",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 24,
+      "talent": "Efficiency",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 25,
+      "talent": "Mortal Shots",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 26,
+      "talent": "Mortal Shots",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 27,
+      "talent": "Mortal Shots",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 28,
+      "talent": "Mortal Shots",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 29,
+      "talent": "Mortal Shots",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 30,
+      "talent": "Trueshot Aura",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 31,
+      "talent": "Rapid Killing",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 32,
+      "talent": "Rapid Killing",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 33,
+      "talent": "Rapid Recuperation",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 34,
+      "talent": "Rapid Recuperation",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 35,
+      "talent": "Barrage",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 36,
+      "talent": "Barrage",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 37,
+      "talent": "Barrage",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 38,
+      "talent": "Ranged Weapon Specialization",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 39,
+      "talent": "Ranged Weapon Specialization",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 40,
+      "talent": "Sniper Shot",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 41,
+      "talent": "Ranged Weapon Specialization",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 42,
+      "talent": "Ranged Weapon Specialization",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 43,
+      "talent": "Ranged Weapon Specialization",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 44,
+      "talent": "Deadly Aspects",
+      "tree": "Beast Mastery",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 45,
+      "talent": "Deadly Aspects",
+      "tree": "Beast Mastery",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 46,
+      "talent": "Deadly Aspects",
+      "tree": "Beast Mastery",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 47,
+      "talent": "Deadly Aspects",
+      "tree": "Beast Mastery",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 48,
+      "talent": "Deadly Aspects",
+      "tree": "Beast Mastery",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 49,
+      "talent": "Improved Arcane Shot",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 50,
+      "talent": "Improved Arcane Shot",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 51,
+      "talent": "Improved Arcane Shot",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 52,
+      "talent": "Improved Arcane Shot",
+      "tree": "Marksmanship",
+      "rank": 4,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 53,
+      "talent": "Improved Arcane Shot",
+      "tree": "Marksmanship",
+      "rank": 5,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 54,
+      "talent": "Hawk Eye",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 55,
+      "talent": "Hawk Eye",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 56,
+      "talent": "Hawk Eye",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 57,
+      "talent": "Improved Stings",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 58,
+      "talent": "Improved Stings",
+      "tree": "Marksmanship",
+      "rank": 2,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 59,
+      "talent": "Improved Stings",
+      "tree": "Marksmanship",
+      "rank": 3,
+      "source": "S8,S3,S4"
+    },
+    {
+      "level": 60,
+      "talent": "Lone Wolf",
+      "tree": "Marksmanship",
+      "rank": 1,
+      "source": "S8,S3,S4"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Order is S8's Marksmanship Leveling Build, 46 Marksmanship / 5 Beast Mastery: Lethal Attacks 5 (10-14), Careful Aim 5 (15-19), Efficiency 5 (20-24), Mortal Shots 5 (25-29), Trueshot Aura (30), Rapid Killing 2, Rapid Recuperation 2, Barrage 3, Ranged Weapon Specialization 2, Sniper Shot (40), Ranged Weapon Specialization 3 more, Deadly Aspects 5 (44-48), Improved Arcane Shot 5, Hawk Eye 3, Improved Stings 3, Lone Wolf (60).",
+      "source": "S8,S3,S4"
+    },
+    {
+      "text": "The S8 builds exist only as Warcraft Tavern talent-calculator links (S8 build images link to warcrafttavern.com/forever/tools/talent-calculator/hunter#?t=...). The string is a tree letter (A Beast Mastery, B Marksmanship, C Survival) followed by one character per point, in order, from level 10. Each character is the talent's grid slot in base 36 (row x 4 + column). Slot positions come from Method's calculator data for client 1.60.1 (S3, mapped as in S4). Check: Warcraft Tavern's own calculator (S10), opened with the S8 Beast Mastery link, shows a Talent Order identical to this decoding of that link (Deadly Aspects 10-14, Focused Fire 15-16, Endurance Training 17-19, Pathfinding 20-21, Bestial Swiftness 22, Unleashed Fury 23-24, Ferocity 25-29, Intimidation 30, Bestial Discipline 31-32, Unleashed Fury 33-34, Frenzy 35-39, Bestial Wrath 40, Lethal Attacks 41-45, Careful Aim 46-50, Efficiency 51-55, Mortal Shots 56-60). The Marksmanship and Survival links were decoded the same way but not rendered in S10, because the page cache keys on the URL without its # fragment. Every tier and prerequisite rule holds at each level, and the result matches S8's prose.",
+      "source": "S8,S3,S4,S10"
+    },
+    {
+      "text": "Trees and max ranks (Icy Veins talent tooltips, matching the S3 data file): Beast Mastery - Deadly Aspects 5, Endurance Training 5, Focused Fire 2, Improved Aspect of the Monkey 3, Improved Revive Pet 2, Pathfinding 2, Bestial Swiftness 1, Unleashed Fury 5, Improved Mend Pet 2, Ferocity 5, Summon Hawk 1, Spirit Bond 2, Intimidation 1 (needs Bestial Swiftness), Bestial Discipline 2, Frenzy 5 (needs Ferocity 5), Bestial Wrath 1 (needs Intimidation). Marksmanship - Hawk Eye 3, Improved Concussive Shot 5, Lethal Attacks 5, Improved Stings 3, Efficiency 5, Careful Aim 5, Rapid Killing 2, Improved Arcane Shot 5, Lone Wolf 1, Trueshot Aura 1, Mortal Shots 5 (needs Careful Aim 5), Rapid Recuperation 2 (needs Rapid Killing 2), Barrage 3, Scatter Shot 1, Ranged Weapon Specialization 5, Sniper Shot 1 (needs Trueshot Aura). Survival - Improved Tracking 5, Deflection 5, Entrapment 5, Savage Strikes 2, Survivalist 5, Improved Wing Clip 3, Clever Traps 2, Surefooted 3, Deterrence 1, Survival Tactics 2, Predator's Edge 5, Counterattack 1 (needs Deterrence), Resourcefulness 2, Expose Prey 2, Survivalist's Discipline 2, Strider Kick 1, Lightning Reflexes 5, Lacerating Strikes 1 (needs Expose Prey 2). Rows need 5 points per tier.",
+      "source": "S5,S6,S7,S3"
+    },
+    {
+      "text": "S8 says this build keeps the pet and leads into the endgame Marksmanship build. S8 recommends against using Lone Wolf (20% damage with no pet) while leveling; the build takes it only with the last point at 60. Improved Concussive Shot and Scatter Shot are optional crowd control.",
+      "source": "S8"
+    },
+    {
+      "text": "S6 (Icy Veins) gives a prose order only: Lethal Attacks and Careful Aim first, then Rapid Killing and Rapid Recuperation (fix most mana problems), then Mortal Shots and Ranged Weapon Specialization, 31 points for Sniper Shot, then Beast Mastery for Deadly Aspects, Focused Fire and later Summon Hawk.",
+      "source": "S6"
+    },
+    {
+      "text": "New Marksmanship talents in Forever: Lone Wolf, Careful Aim (+20% of Intellect as AP per rank), Rapid Killing (Rapid Fire cooldown -1 min; a kill with Serpent Sting on the target gives +10% damage to the next shot), Rapid Recuperation (Serpent Sting lets 25% of mana regeneration continue while casting, 50% after Rapid Killing is consumed), Sniper Shot (long-range shot, ranged damage + 320, 4 sec cast).",
+      "source": "S9,S6"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Weapon damage (ranged)",
+      "note": "S6 ranks it first, far ahead: Aimed Shot and Sniper Shot scale from weapon damage, so slower, harder-hitting weapons are better.",
+      "source": "S6"
+    },
+    {
+      "stat": "Agility",
+      "note": "First in S8 and S9; S6's most important primary stat (AP and crit).",
+      "source": "S8,S9,S6"
+    },
+    {
+      "stat": "Hit",
+      "note": "S6 ranks it second but notes it is rare on low gear.",
+      "source": "S6"
+    },
+    {
+      "stat": "Attack Power",
+      "note": "S8 ranks it second.",
+      "source": "S8"
+    },
+    {
+      "stat": "Critical Strike",
+      "note": "Mortal Shots raises crit damage; pets inherit your crit.",
+      "source": "S6,S8"
+    },
+    {
+      "stat": "Intellect",
+      "note": "With Careful Aim 5/5 (by level 19 in this order) each point gives 1 AP plus mana; S6 calls it the next stat after Agility once Careful Aim is taken.",
+      "source": "S6,S8,S1"
+    },
+    {
+      "stat": "Spirit",
+      "note": "Mana and health regeneration out of combat; leveling only.",
+      "source": "S6,S8"
+    },
+    {
+      "stat": "Stamina",
+      "note": "Lowest in S6; also raises pet health.",
+      "source": "S6,S8"
+    }
+  ],
+  "statWeights": {
+    "weights": {},
+    "note": "No Forever source gives numeric weights. Conversions from S9: 1 Agility = 2 Ranged AP and 1 melee AP; 14 AP = 1 DPS; pets get 10% of your AP and 100% of your crit. S1's author (comment reply): for non-Beast Mastery specs Intellect is effectively 1 AP because of Careful Aim.",
+    "source": "S9"
+  },
+  "armor": [
+    "Cloth",
+    "Leather",
+    "Mail"
+  ],
+  "armorNote": {
+    "text": "Cloth and Leather from level 1. Mail is learned from the class trainer at level 40. No shields or relics. Leatherworking crafts strong leveling pieces (Brawler's Leather Hood, Dark Leather Shoulders at 23, Dark Leather Boots, Stalker's Leather Belt); dungeons give Bloodied Chestwraps and Triprunner Dungarees.",
+    "source": "S9,S6,S8"
+  },
+  "weapons": [
+    {
+      "type": "Bows",
+      "note": "Main damage source. Night Elf (Alliance) trainer: Ilyenia Moonfire in Darnassus. Prefer slower ranged weapons: Aimed Shot and other shots scale from weapon damage per hit. Named leveling bows: Hornwood Recurve Bow (after the starting zone), Laminated Recurve Bow (vendor), Venomstrike (19, Wailing Caverns), Fallenroot Longbow (23, Blackfathom Deeps), Raptor's End (29, quest Ormer's Revenge, Wetlands), Master Hunter's Bow (level 28-30, Hemet Nesingwary elite chain), Arch of the Covenant (42, Zul'Farrak).",
+      "source": "S1,S5,S6,S8,S9,S2"
+    },
+    {
+      "type": "Guns",
+      "note": "Ranged option. Alliance trainer: Buliwyf Stonehand in Ironforge. Named leveling guns: Rough Boomstick (5, Engineering), Calibrated Blunderbuss (13, Hall of Thanes quest, Alliance), Golemsight Long Gun (28, Excavation Site: Wetlands), Galgann's Fireblaster (42, Uldaman), Megashot Rifle (48, Maraudon), Deep Jungle Rifle (58).",
+      "source": "S8,S9,S2"
+    },
+    {
+      "type": "Crossbows",
+      "note": "Ranged option. Alliance trainers: Bixi Wobblebonk in Ironforge, Woo Ping in Stormwind. Named: Barbaric Crossbow (13, Ragefire Chasm), Spellsever Crossbow (34, Scarlet Monastery Library), Carapace Spine Crossbow (56, Stratholme).",
+      "source": "S8,S9"
+    },
+    {
+      "type": "Staves",
+      "note": "Melee slot; for ranged specs mostly a stat stick (Agility). Alliance trainers: Ilyenia Moonfire (Darnassus), Woo Ping (Stormwind).",
+      "source": "S9,S8"
+    },
+    {
+      "type": "Polearms",
+      "note": "Learnable from level 20 only, from Woo Ping in Stormwind.",
+      "source": "S9,S8"
+    },
+    {
+      "type": "Two-Handed Axes",
+      "note": "Alliance trainer: Buliwyf Stonehand in Ironforge.",
+      "source": "S9"
+    },
+    {
+      "type": "Two-Handed Swords",
+      "note": "Alliance trainer: Woo Ping in Stormwind.",
+      "source": "S9"
+    },
+    {
+      "type": "One-Handed Axes",
+      "note": "Alliance trainer: Buliwyf Stonehand in Ironforge.",
+      "source": "S9"
+    },
+    {
+      "type": "One-Handed Swords",
+      "note": "Alliance trainer: Woo Ping in Stormwind.",
+      "source": "S9"
+    },
+    {
+      "type": "Daggers",
+      "note": "Trainable (S8 lists them as known by default; S9 lists Ilyenia Moonfire in Darnassus).",
+      "source": "S8,S9"
+    },
+    {
+      "type": "Fist Weapons",
+      "note": "Alliance trainers: Ilyenia Moonfire (Darnassus), Buliwyf Stonehand (Ironforge).",
+      "source": "S9"
+    },
+    {
+      "type": "Thrown",
+      "note": "Usable; Alliance trainers Bixi Wobblebonk (Ironforge), Ilyenia Moonfire (Darnassus). A bow, gun or crossbow is the normal ranged slot.",
+      "source": "S9"
+    }
+  ],
+  "notes": [
+    {
+      "text": "Rotation: Hunter's Mark, send the pet first, Serpent Sting (keep it on the target when it dies for Rapid Killing), open with Sniper Shot when Rapid Killing is up, keep 2 hawks if talented, Aimed Shot on cooldown, Multi-Shot on 2 or more targets, Explosive Trap and Volley on large pulls, Rapid Fire for elites. Keep Aspect of the Hawk and Trueshot Aura up.",
+      "source": "S6,S8"
+    },
+    {
+      "text": "Marksmanship pulls threat from the pet more than Beast Mastery and spends more of your own mana.",
+      "source": "S6,S8"
+    },
+    {
+      "text": "Key abilities by level: Serpent Sting 4, Aspect of the Monkey 4, Arcane Shot 6, Concussive Shot 8, pet (Tame Beast, Beast Training) and Aspect of the Hawk at 10 (Night Elf quest: Taming the Beast in Teldrassil), Wing Clip 12, Aspect of the Cheetah 20, Feign Death 30, Aspect of the Pack and Dual Talent Specialization 40, Aspect of the Wild 46. Train weapon skills at Weapon Masters.",
+      "source": "S1,S8,S7"
+    },
+    {
+      "text": "Forever pet change: pets get 10% of your Attack Power and 100% of your Critical Strike chance, so your gear raises pet damage. Pets have no family damage modifier; Bears have a cleaving Swipe that helps hold threat on several targets.",
+      "source": "S9,S6"
+    },
+    {
+      "text": "Traps can be used in combat in Forever.",
+      "source": "S9"
+    },
+    {
+      "text": "Summon Hawk (Beast Mastery talent, level 25 earliest): up to 2 hawks attack for 18 sec; it shares its cooldown with Arcane Shot and replaces Arcane Shot in most fights.",
+      "source": "S5,S2,S1"
+    },
+    {
+      "text": "Threat: send the pet in first and let it attack before you shoot; Disengage, Feign Death, Frost Trap, Wing Clip and Concussive Shot handle aggro you pull.",
+      "source": "S6,S8"
+    },
+    {
+      "text": "Night Elf for this player: Elune's Light is a 10% crit burst for 15 sec (also raises pet crit), Shadowmeld drops mobs onto your pet, and Quickness movement speed stacks with Aspect of the Cheetah. S1 calls Night Elf the best Hunter race.",
+      "source": "S1,S9"
+    },
+    {
+      "text": "Professions: Skinning plus Leatherworking (gear and better quivers and ammo pouches), First Aid, and Cooking (most food gives +5% experience). Skinning's Camp Chair gives you and your pet 2% crit; Leatherworking's Camp Tent gives rested experience.",
+      "source": "S1,S8,S2"
+    },
+    {
+      "text": "Keep the quiver or ammo pouch stocked; a better quiver from Leatherworking speeds Auto Shot.",
+      "source": "S1,S8"
+    },
+    {
+      "text": "The Legacy system's Talented points can unlock talents up to 5 levels earlier; the levels in this order assume none.",
+      "source": "S8,S2"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Leveling spec",
+      "sides": [
+        "All Forever sources name Beast Mastery the leveling spec: S1 (its Leveling Path is Beast Mastery 31/20/0), S2 (\"Beast Mastery is our preferred option for leveling\"), S5 (strongest levelers), S8 and S9 (recommended choice).",
+        "S6: Marksmanship is strong but \"quite a bit worse\" than Beast Mastery. S7: Survival starts as the weakest and stays behind Beast Mastery, though its strengths list calls it the \"Strongest leveling class\"."
+      ]
+    },
+    {
+      "topic": "Talent order",
+      "sides": [
+        "S8: Lethal Attacks, Careful Aim, Efficiency 5 and Mortal Shots 5 before Trueshot Aura (30) and Rapid Killing/Rapid Recuperation (31-34); Sniper Shot at 40; then Deadly Aspects 5 and more Marksmanship (Improved Arcane Shot, Hawk Eye, Improved Stings, Lone Wolf).",
+        "S6: Lethal Attacks and Careful Aim, then Rapid Killing and Rapid Recuperation early for mana, Mortal Shots and Ranged Weapon Specialization, Sniper Shot at 31 points, then Beast Mastery (Deadly Aspects, Focused Fire, toward Summon Hawk)."
+      ]
+    },
+    {
+      "topic": "Stat priority",
+      "sides": [
+        "S6: Weapon damage > Hit > Agility > Crit > Intellect > Spirit > Stamina.",
+        "S8: Agility > Attack Power > Crit > Intellect > Spirit > Stamina > Strength > Armor."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "No Forever source gives numeric stat weights. S9 gives conversions only (1 Agility = 2 Ranged AP and 1 melee AP, 14 AP = 1 DPS, 53 Agility = 1% crit at 60, hit cap 9% against bosses).",
+      "source": null
+    },
+    {
+      "text": "Icy Veins guides (S5, S6, S7) put their per-level talent order behind a level slider that the fetched copy only showed at level 10, so only their prose order is used.",
+      "source": null
+    },
+    {
+      "text": "Pages not read: Mobalytics community hunter builds (Vareion, LudiDeo, Sanctum), kami-labs.fr, zockify.com and wowhead.com/forever hunter pages. A search snippet claims a Mobalytics Survival guide (LudiDeo) calls Survival top damage; it was not read and is not used.",
+      "source": null
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "asOf": "2026-11-19",
+  "sources": [
+    { "id": "S1", "title": "WoW Forever Zone Map: Level Ranges for Every Zone (Alliance & Horde) - Mobalytics", "url": "https://mobalytics.gg/wow-forever/guides/zone-map-level-ranges", "published": "2026-11-09", "forever": true },
+    { "id": "S2", "title": "WoW Forever Leveling Overview - Warcraft Tavern", "url": "https://www.warcrafttavern.com/forever/guides/leveling/", "published": "not shown", "forever": true },
+    { "id": "S3", "title": "WoW Forever Leveling Guide 1-60 - Overgear", "url": "https://overgear.com/guides/wow-forever/1-60-leveling-guide/", "published": "not shown", "forever": true }
+  ],
+  "factions": {
+    "Horde": [
+      { "from": 1, "to": 9, "zones": ["Durotar", "Mulgore", "Tirisfal Glades", "Zephras Isle"], "note": "Starting zone by race, one zone each: Orc and Troll Durotar, Tauren Mulgore, Undead Tirisfal Glades, Windshaper Skyborne Zephras Isle. S1 keeps every race in its start zone to 12; S2 and S3 put the next zones at 10.", "source": "S1,S2,S3" },
+      { "from": 10, "to": 17, "zones": ["The Barrens", "Silverpine Forest"], "note": "Which start leads to which zone (Durotar and Mulgore to The Barrens, Tirisfal Glades to Silverpine Forest) is inferred from geography, not stated by S1-S3. Dungeons: Ragefire Chasm (12), Ruins of Lordaeron (16).", "source": "S1,S2,S3" },
+      { "from": 18, "to": 21, "zones": ["The Barrens", "Stonetalon Mountains", "Ashenvale"], "note": "Dungeon: Wailing Caverns (21).", "source": "S1,S3" },
+      { "from": 22, "to": 27, "zones": ["Hillsbrad Foothills", "The Barrens", "Stonetalon Mountains", "Ashenvale"], "note": "S1's route says Southern Barrens; S1's map and S2's table list only The Barrens as a zone, so it is recorded as The Barrens. Dungeon: Blackfathom Deeps (25).", "source": "S1,S3" },
+      { "from": 28, "to": 29, "zones": ["Thousand Needles", "Hillsbrad Foothills"], "note": "Dungeons: Razorfen Kraul (29), Gnomeregan (30).", "source": "S1" },
+      { "from": 30, "to": 32, "zones": ["Hillsbrad Foothills", "Arathi Highlands"], "note": "Dungeons: Excavation Site: Wetlands (31), City of Dalaran (32).", "source": "S1,S3" },
+      { "from": 33, "to": 34, "zones": ["Thousand Needles", "Desolace"], "note": "S1's route says Shimmering Flats; S1's map and S2's table have no such zone, so it is recorded as Thousand Needles, where the flats lie. Dungeons: Scarlet Monastery Graveyard and Library.", "source": "S1,S3" },
+      { "from": 35, "to": 37, "zones": ["Riverglades", "Stranglethorn Vale", "Dustwallow Marsh"], "note": "Riverglades is a zone Forever adds, open from about 35 (S2, S3). S1's route says Northern Stranglethorn; S1's map and S2's table list only Stranglethorn Vale. Dungeons: Scarlet Monastery Armory and Cathedral.", "source": "S1,S3" },
+      { "from": 38, "to": 39, "zones": ["Riverglades", "Alterac Mountains", "Arathi Highlands", "Badlands"], "note": "Dungeons: Razorfen Downs (38), Krol'Dok Stronghold (40).", "source": "S1" },
+      { "from": 40, "to": 41, "zones": ["Stranglethorn Vale", "Swamp of Sorrows"], "note": "Dungeon: The Drowned City (40).", "source": "S1" },
+      { "from": 42, "to": 43, "zones": ["Desolace", "Tanaris", "Feralas"], "note": "Dungeon: Uldaman (42).", "source": "S1" },
+      { "from": 44, "to": 47, "zones": ["Stranglethorn Vale", "Swamp of Sorrows", "Tanaris"], "note": "Dungeons: Zul'Farrak (44), Sunken Temple (45), Alcaz Prison (48).", "source": "S1" },
+      { "from": 48, "to": 49, "zones": ["The Hinterlands", "Feralas"], "note": "Dungeon: Maraudon (48).", "source": "S1,S3" },
+      { "from": 50, "to": 50, "zones": ["Stranglethorn Vale", "Blasted Lands"], "note": "S1 band 50-51.", "source": "S1" },
+      { "from": 51, "to": 51, "zones": ["Searing Gorge", "Burning Steppes"], "note": "S1 band 51-52. S3 places Burning Steppes at 55-60.", "source": "S1" },
+      { "from": 52, "to": 54, "zones": ["Azshara", "Felwood", "Un'Goro Crater"], "note": "Dungeon: Dire Maul (54).", "source": "S1,S3" },
+      { "from": 55, "to": 57, "zones": ["Felwood", "Winterspring", "Western Plaguelands", "Eastern Plaguelands"], "note": "Dungeons: Blackrock Depths (56), Stratholme (58), Blackmaw Hold.", "source": "S1,S3" },
+      { "from": 58, "to": 60, "zones": ["Winterspring", "Silithus"], "note": "Dungeons: Scholomance, Lower and Upper Blackrock Spire (58), Shaper's Terrace (59). Mount Hyjal opens at 60 as endgame (S2, S3).", "source": "S1,S3" }
+    ],
+    "Alliance": [
+      { "from": 1, "to": 9, "zones": ["Elwynn Forest", "Dun Morogh", "Teldrassil", "Zephras Isle"], "note": "Starting zone by race, one zone each: Human Elwynn Forest, Dwarf and Gnome Dun Morogh, Night Elf Teldrassil, High Order Skyborne Zephras Isle. S1 keeps every race in its start zone to 12; S2 and S3 put the next zones at 10.", "source": "S1,S2,S3" },
+      { "from": 10, "to": 16, "zones": ["Westfall", "Loch Modan", "Darkshore"], "note": "Which start leads to which zone (Elwynn Forest to Westfall, Dun Morogh to Loch Modan, Teldrassil to Darkshore) is inferred from geography, not stated by S1-S3. Dungeon: Hall of Thanes (13).", "source": "S1,S2,S3" },
+      { "from": 17, "to": 19, "zones": ["Darkshore", "Westfall", "Redridge Mountains", "Loch Modan", "Ashenvale"], "note": "Dungeon: Deadmines (16).", "source": "S1,S3" },
+      { "from": 20, "to": 26, "zones": ["Ashenvale", "Duskwood", "Wetlands"], "note": "Dungeons: Stormwind Stockade (24), Blackfathom Deeps (25).", "source": "S1,S3" },
+      { "from": 27, "to": 29, "zones": ["Duskwood", "Wetlands", "Hillsbrad Foothills", "Ashenvale"], "note": "Dungeons: Excavation Site: Wetlands (29), Gnomeregan (30).", "source": "S1" },
+      { "from": 30, "to": 32, "zones": ["Hillsbrad Foothills", "Arathi Highlands", "Stranglethorn Vale"], "note": "Dungeon: City of Dalaran (32).", "source": "S1" },
+      { "from": 33, "to": 35, "zones": ["Thousand Needles", "Stranglethorn Vale", "Desolace", "Arathi Highlands", "Alterac Mountains"], "note": "Dungeons: Scarlet Monastery Graveyard and Library.", "source": "S1" },
+      { "from": 36, "to": 39, "zones": ["Riverglades", "Stranglethorn Vale", "Alterac Mountains", "Swamp of Sorrows", "Arathi Highlands"], "note": "Riverglades is a zone Forever adds. Dungeons: Scarlet Monastery Armory and Cathedral, Razorfen Downs (38).", "source": "S1" },
+      { "from": 40, "to": 41, "zones": ["Dustwallow Marsh", "Swamp of Sorrows", "Desolace", "Badlands"], "note": "Dungeons: The Drowned City (40), Krol'Dok Stronghold (40).", "source": "S1,S3" },
+      { "from": 42, "to": 43, "zones": ["Desolace", "Stranglethorn Vale", "Tanaris", "Feralas"], "note": "Dungeon: Uldaman (42).", "source": "S1" },
+      { "from": 44, "to": 47, "zones": ["Stranglethorn Vale", "Swamp of Sorrows", "Tanaris", "Dustwallow Marsh", "Feralas"], "note": "Dungeons: Zul'Farrak (44), Sunken Temple (45), Alcaz Prison (48).", "source": "S1" },
+      { "from": 48, "to": 49, "zones": ["The Hinterlands", "Tanaris", "Feralas"], "note": "Dungeon: Maraudon (48).", "source": "S1,S3" },
+      { "from": 50, "to": 51, "zones": ["Stranglethorn Vale", "Searing Gorge", "Blasted Lands", "Felwood", "Western Plaguelands"], "note": "S1 band 50-52.", "source": "S1" },
+      { "from": 52, "to": 54, "zones": ["Feralas", "Azshara", "Un'Goro Crater", "Felwood"], "note": "Dungeon: Dire Maul (54).", "source": "S1" },
+      { "from": 55, "to": 57, "zones": ["Winterspring", "Burning Steppes", "Western Plaguelands", "Eastern Plaguelands"], "note": "Dungeons: Blackrock Depths (56), Stratholme (58), Blackmaw Hold.", "source": "S1,S3" },
+      { "from": 58, "to": 60, "zones": ["Winterspring", "Silithus"], "note": "Dungeons: Scholomance, Lower and Upper Blackrock Spire (58), Shaper's Terrace (59). Mount Hyjal opens at 60 as endgame (S2, S3).", "source": "S1,S3" }
+    ]
+  },
+  "notes": [
+    { "text": "Band edges and zone lists follow S1's per-faction route tables. S1 writes touching ranges (10-18, 18-22); each band here starts at S1's lower number and ends one level before the next band.", "source": "S1" },
+    { "text": "A band cites S3 only where S3 places every zone of the band in an overlapping level range (its zone table or its route tables); S2 is cited where its minimum levels match the band's start.", "source": "S2,S3" },
+    { "text": "Forever adds the Skyborne race, starting on Zephras Isle for levels 1-12: Windshaper Skyborne for the Horde, High Order Skyborne for the Alliance. After the island they join their faction's regular route.", "source": "S1,S3" },
+    { "text": "Forever adds the zones Zephras Isle (1), Riverglades (35), Shen'dralas (40) and Mount Hyjal (60), at S2's minimum levels. Shen'dralas appears in S2's zone table and on S1's map but in neither faction's route.", "source": "S1,S2" },
+    { "text": "S3 states that Alliance and Horde follow one shared route from level 30: 30-40 Thousand Needles, Arathi Highlands, Desolace, Stranglethorn Vale; 35-45 Riverglades, Badlands, Dustwallow Marsh; 40-50 Tanaris, Feralas, The Hinterlands; 50-55 Un'Goro Crater, Felwood, Searing Gorge, Blasted Lands, Azshara; 55-60 Western Plaguelands, Eastern Plaguelands, Winterspring, Burning Steppes, Silithus.", "source": "S3" },
+    { "text": "Zones within a band are listed in S1's order. S1 presents them as recommended zones, not as a stated travel sequence.", "source": "S1" }
+  ],
+  "disagreements": [
+    { "topic": "End of the starting zone", "sides": ["S1: every race stays in its starting zone to level 12", "S2, S3: second zones start at level 10 (S3 keeps Zephras Isle at 1-12)"] },
+    { "topic": "Faction split after level 30", "sides": ["S1: separate Horde and Alliance zone lists through 60 (e.g. Horde 30-32 lacks Stranglethorn Vale; Alliance 50-52 adds Felwood and Western Plaguelands)", "S3: one shared route for both factions from 30"] },
+    { "topic": "Thousand Needles level", "sides": ["S1 Horde route: 28-30, and 33-35 as Shimmering Flats", "S1 Alliance route: 33-36", "S2: 25 minimum; S1 map: 25-35", "S3 shared route: 30-40"] },
+    { "topic": "Felwood level", "sides": ["S2: 45 minimum", "S1 map: 48-55; S1 routes: Horde 52-58, Alliance 50-55", "S3: 48-55 (zone table), 50-55 (route)"] },
+    { "topic": "The Hinterlands level", "sides": ["S2: 40 minimum; S1 map and S3: 40-50", "S1 routes: 48-50 for both factions"] },
+    { "topic": "Burning Steppes level", "sides": ["S2: 50 minimum", "S1 Horde route: 51-52", "S1 Alliance route: 55-58", "S3: 50-60 (zone table), 55-60 (route)"] },
+    { "topic": "Riverglades start", "sides": ["S2, S3: 35", "S1 Horde route: 35; S1 Alliance route: 36"] }
+  ],
+  "gaps": [
+    { "text": "No Draenei or Blood Elf start is recorded. S1's route sections list the races per faction (Horde: Orc, Troll, Tauren, Undead, Windshaper Skyborne; Alliance: Dwarf, Gnome, Human, Night Elf, High Order Skyborne) and S3's route tables match; neither names Draenei or Blood Elf, though RestedXP lists those starts. A web search found no Forever source listing them as playable." },
+    { "text": "No source read gives a quest-by-quest order within a band; zone order inside a band is S1's listing order, not a confirmed travel sequence." },
+    { "text": "The start-zone-to-next-zone pairings in the 10-17 (Horde) and 10-16 (Alliance) band notes are inferred from geography; no source states them." },
+    { "text": "Icy Veins' Forever leveling index (https://www.icy-veins.com/wow-forever/leveling-guides) rendered only class links, no zone route; it was not used as a source." },
+    { "text": "S2 and S3 show no publish date. S3 (Overgear) sells leveling services; its route is corroboration, not the primary basis." },
+    { "text": "Every level 1-60 is covered by at least one Forever source, so no Classic-era fallback was used." }
+  ]
+}

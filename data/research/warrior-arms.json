@@ -1,0 +1,603 @@
+{
+  "asOf": "2026-11-19",
+  "class": "WARRIOR",
+  "spec": "Arms",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "Mobalytics - WoW Forever Warrior Leveling Guide (Level 1-60) (by Ahlaundoh); scrape shows the Arms tab only",
+      "url": "https://mobalytics.gg/wow-forever/classes/warrior-leveling-guide",
+      "published": "2026-11-17 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S2",
+      "title": "Kami Labs - Arms Warrior Levelling Build (Level 10-60), order taken from the Mobalytics levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-guerrier-armes-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Icy Veins - World of Warcraft: Forever Arms Warrior Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/arms-warrior-leveling",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S7",
+      "title": "Icy Veins - World of Warcraft: Forever Protection Warrior Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/protection-warrior-leveling",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S8",
+      "title": "Method - WoW Forever Warrior Leveling Guide & Talents (by Babyhoof)",
+      "url": "https://www.method.gg/wow-forever/wow-forever-warrior-leveling-guide-and-talents",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S9",
+      "title": "Warcraft Tavern - Warrior Leveling Guide; builds written for the level-30 beta",
+      "url": "https://www.warcrafttavern.com/forever/guides/warrior-leveling/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S13",
+      "title": "Zockify - WoW Forever Warrior",
+      "url": "https://www.zockify.com/forever/warrior/",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Improved Rend",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 11,
+      "talent": "Improved Rend",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 12,
+      "talent": "Improved Rend",
+      "tree": "Arms",
+      "rank": 3,
+      "source": "S1,S2"
+    },
+    {
+      "level": 13,
+      "talent": "Deflection",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 14,
+      "talent": "Deflection",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 15,
+      "talent": "Improved Overpower",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 16,
+      "talent": "Improved Overpower",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 17,
+      "talent": "Improved Charge",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 18,
+      "talent": "Improved Charge",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 19,
+      "talent": "Deflection",
+      "tree": "Arms",
+      "rank": 3,
+      "source": "S1,S2"
+    },
+    {
+      "level": 20,
+      "talent": "Deep Wounds",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 21,
+      "talent": "Deep Wounds",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 22,
+      "talent": "Deep Wounds",
+      "tree": "Arms",
+      "rank": 3,
+      "source": "S1,S2"
+    },
+    {
+      "level": 23,
+      "talent": "Deflection",
+      "tree": "Arms",
+      "rank": 4,
+      "source": "S1,S2"
+    },
+    {
+      "level": 24,
+      "talent": "Deflection",
+      "tree": "Arms",
+      "rank": 5,
+      "source": "S1,S2"
+    },
+    {
+      "level": 25,
+      "talent": "Spearing Strike",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 26,
+      "talent": "Two-Handed Weapon Specialization",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 27,
+      "talent": "Two-Handed Weapon Specialization",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 28,
+      "talent": "Two-Handed Weapon Specialization",
+      "tree": "Arms",
+      "rank": 3,
+      "source": "S1,S2"
+    },
+    {
+      "level": 29,
+      "talent": "Impale",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 30,
+      "talent": "Sweeping Strikes",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 31,
+      "talent": "Bloodthrill",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 32,
+      "talent": "Bloodthrill",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 33,
+      "talent": "Impale",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 34,
+      "talent": "Weaponmaster",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 35,
+      "talent": "Improved Slam",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 36,
+      "talent": "Weaponmaster",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 37,
+      "talent": "Weaponmaster",
+      "tree": "Arms",
+      "rank": 3,
+      "source": "S1,S2"
+    },
+    {
+      "level": 38,
+      "talent": "Weaponmaster",
+      "tree": "Arms",
+      "rank": 4,
+      "source": "S1,S2"
+    },
+    {
+      "level": 39,
+      "talent": "Weaponmaster",
+      "tree": "Arms",
+      "rank": 5,
+      "source": "S1,S2"
+    },
+    {
+      "level": 40,
+      "talent": "Mortal Strike",
+      "tree": "Arms",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 41,
+      "talent": "Improved Slam",
+      "tree": "Arms",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 42,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 43,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 44,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S1,S2"
+    },
+    {
+      "level": 45,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 4,
+      "source": "S1,S2"
+    },
+    {
+      "level": 46,
+      "talent": "Cruelty",
+      "tree": "Fury",
+      "rank": 5,
+      "source": "S1,S2"
+    },
+    {
+      "level": 47,
+      "talent": "Unbridled Wrath",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 48,
+      "talent": "Unbridled Wrath",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 49,
+      "talent": "Unbridled Wrath",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S1,S2"
+    },
+    {
+      "level": 50,
+      "talent": "Unbridled Wrath",
+      "tree": "Fury",
+      "rank": 4,
+      "source": "S1,S2"
+    },
+    {
+      "level": 51,
+      "talent": "Unbridled Wrath",
+      "tree": "Fury",
+      "rank": 5,
+      "source": "S1,S2"
+    },
+    {
+      "level": 52,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 53,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S1,S2"
+    },
+    {
+      "level": 54,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 3,
+      "source": "S1,S2"
+    },
+    {
+      "level": 55,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 4,
+      "source": "S1,S2"
+    },
+    {
+      "level": 56,
+      "talent": "Enrage",
+      "tree": "Fury",
+      "rank": 5,
+      "source": "S1,S2"
+    },
+    {
+      "level": 57,
+      "talent": "Piercing Howl",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 58,
+      "talent": "Reckless Swings",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 59,
+      "talent": "Lingering Rage",
+      "tree": "Fury",
+      "rank": 1,
+      "source": "S1,S2"
+    },
+    {
+      "level": 60,
+      "talent": "Lingering Rage",
+      "tree": "Fury",
+      "rank": 2,
+      "source": "S1,S2"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Order is S1's numbered 51-point list (32 Arms / 19 Fury / 0 Protection). S2's builder, which says it takes its order from the Mobalytics guide, gives the identical order. Trees, max ranks and requirements come from S5's talent listing; every point was checked against them.",
+      "source": "S1,S2,S5"
+    },
+    {
+      "text": "S1's prose bullets put Reckless Swings at 57 and Piercing Howl at 58; its numbered list (used here) and S2 put Piercing Howl at 57 and Reckless Swings at 58.",
+      "source": "S1,S2"
+    },
+    {
+      "text": "Weaponmaster replaces the old weapon specializations: Axe/Polearm +1% crit per rank, Mace/Staff ignore 3% armor per rank, Sword 1% chance per rank for an extra attack. S1 prefers Swords > Axes/Polearms > Maces/Staves, slower is better.",
+      "source": "S5,S1,S13"
+    },
+    {
+      "text": "Improved Slam (first point at 35) stops Slam delaying your swing; S1 says never cast Slam without it. Bloodthrill makes main-hand hits on a Rend target able to enable Overpower.",
+      "source": "S1,S5"
+    },
+    {
+      "text": "Sweeping Strikes (30) is the big 2-target leveling spike; Mortal Strike at 40.",
+      "source": "S1,S5"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Weapon DPS / Weapon Damage",
+      "note": "Ranked first by S5 and S9. Arms is the most weapon-dependent spec; at similar DPS a slower weapon hits harder with Mortal Strike, Slam and Whirlwind.",
+      "source": "S5,S9,S1"
+    },
+    {
+      "stat": "Hit / Expertise",
+      "note": "S5 ranks second. S1 (class-wide secondary list): hit to the 8% soft cap first, then Expertise.",
+      "source": "S5,S1"
+    },
+    {
+      "stat": "Agility / Critical Strike",
+      "note": "S5 ranks third. Agility gives crit, dodge and armor but no Attack Power for Warriors.",
+      "source": "S5"
+    },
+    {
+      "stat": "Strength / Attack Power",
+      "note": "1 Strength = 2 AP. S5 ranks fourth; S9 and S1 rank it above Agility.",
+      "source": "S5,S9,S1"
+    },
+    {
+      "stat": "Stamina",
+      "note": "S9 ranks it third, above Agility. S1 ranks it below Agility unless you are dying to single mobs.",
+      "source": "S9,S1"
+    },
+    {
+      "stat": "Spirit",
+      "note": "S1 (class-wide list, not per spec) ranks Spirit first for leveling uptime because Warriors get the most health regeneration from it; it drops below Stamina in dungeons and after level 30 as mobs gain health. No other source ranks Spirit.",
+      "source": "S1"
+    }
+  ],
+  "statWeights": {
+    "weights": {
+      "Strength": 2,
+      "AttackPower": 1
+    },
+    "note": "Conversion only, relative to 1 AP: 1 Strength = 2 AP (S5, S1). Agility gives no AP for Warriors (S5). No Forever source gives numeric weights for weapon DPS, hit, expertise, crit or Agility.",
+    "source": "S5,S1"
+  },
+  "armor": [
+    "Cloth",
+    "Leather",
+    "Mail",
+    "Plate"
+  ],
+  "armorNote": {
+    "text": "Plate is trained at level 40. Mail quest rewards are offered at level 20 (Brutal Hauberk, Fire Hardened Hauberk). Arms fights with a two-hander but should keep a one-hander and shield to Shield Bash until Pummel at 38. No Forever source states the Cloth/Leather/Mail baseline at level 1.",
+    "source": "S9,S7,S5"
+  },
+  "weapons": [
+    {
+      "type": "Two-Handed Swords",
+      "note": "Best with Weaponmaster (extra-attack chance). S1 ranks Swords first.",
+      "source": "S1,S5"
+    },
+    {
+      "type": "Two-Handed Axes",
+      "note": "Weaponmaster crit. Quest weapons: Axe of Orgrimmar (Horde, 14+), Forsaken Greataxe (Horde, 18+), Whirlwind Axe (level 30 class quest).",
+      "source": "S1,S8"
+    },
+    {
+      "type": "Polearms",
+      "note": "Same Weaponmaster bonus as axes. Learnable from level 20 (Woo Ping, Stormwind; Archibald, Undercity).",
+      "source": "S1,S9"
+    },
+    {
+      "type": "Two-Handed Maces",
+      "note": "Weaponmaster armor ignore. Quest weapons: Ironforge Greathammer (Alliance, 14+), Heavehammer (28+), Defender of Dalaran (Alliance, 30+).",
+      "source": "S1,S8"
+    },
+    {
+      "type": "Staves",
+      "note": "Weaponmaster armor ignore. Striking Staff (Horde, 30+, City of Dalaran quest).",
+      "source": "S1"
+    },
+    {
+      "type": "One-Handed Axes",
+      "note": "The level 10 class quest gives a one-hander (e.g. Thun'grim's Axe) that S1 says beats early two-handers; also carry a one-hander for shield and Shield Bash.",
+      "source": "S1,S5"
+    },
+    {
+      "type": "Thrown",
+      "note": "Known by default; Warriors can use every weapon type except Wands once trained.",
+      "source": "S9"
+    }
+  ],
+  "notes": [
+    {
+      "text": "Recommended leveling spec: Protection. S1 suggests Protection if you have no preference, with a possible respec to Fury around level 40 (not before 36). S7 calls Protection the fastest Warrior leveling spec and its recommendation. S8 gives an Arms build for group leveling and a Protection build for solo grinding. S13 says level as Protection to tank early dungeons, or as Fury from level 30 if you will not tank.",
+      "source": "S1,S7,S8,S13"
+    },
+    {
+      "text": "Key unlocks: 4 Rend, Charge; 6 Thunder Clap; 8 Hamstring; 10 Defensive Stance, Taunt, Sunder Armor (class quest), Bloodrage; 12 Overpower, Shield Bash; 14 Revenge, Demoralizing Shout, Tactical Mastery; 16 Shield Block; 20 Victory Rush, Dual Wield, Cleave, Retaliation, Slam, Polearms; 22 Intimidating Shout; 24 Execute; 30 Berserker Stance, Intercept (class quest), Berserker Rage, Whirlwind weapon quest; 36 Whirlwind; 38 Pummel; 40 Plate Armor; 50 Recklessness.",
+      "source": "S9"
+    },
+    {
+      "text": "Forever changes: Rage from auto attacks is normalized (based on weapon speed, not damage; crits give more). Rend and Thunder Clap scale with Attack Power; Rend can crit; Thunder Clap slows attack speed 20% and works in Defensive Stance. Battle Shout lasts 3 minutes. Deep Wounds is a rolling bleed. Demoralizing Shout has Improved Demoralizing Shout built in. Revenge base damage rose and scales with AP. Whirlwind hits with both weapons. Victory Rush (level 20) heals 10% of max health after a kill. Tactical Mastery is a trained ability (keep 10 Rage on stance change).",
+      "source": "S1,S13"
+    },
+    {
+      "text": "Shield Wall and Retaliation have 15-minute cooldowns and no longer share a cooldown with each other or Recklessness (30 minutes).",
+      "source": "S13"
+    },
+    {
+      "text": "The Legacy system Talented points can unlock talents up to 5 levels earlier.",
+      "source": "S9"
+    },
+    {
+      "text": "First Aid is the one profession S1 calls mandatory for Warrior. Cooking (Well Fed gives +5% kill XP; Basic Campfire Kit) should always be taken. Leatherworking camp tent is best for pure XP; Blacksmithing (sharpening stones, Sharpening Wheel Strength buff) or Skinning (Camp Chair +2% crit) are strong for Warriors.",
+      "source": "S1,S8"
+    },
+    {
+      "text": "Keep sharpening stones active; Enchant Weapon - Recovery is the strongest leveling enchant per S1.",
+      "source": "S1"
+    },
+    {
+      "text": "Rotation 24-60: Battle Shout, Charge, Victory Rush if it heals, Sweeping Strikes on 2+ targets, Overpower, Demoralizing Shout, Rend, Spearing Strike (Dragonkin/Giants first), Mortal Strike, Slam with Improved Slam, Thunder Clap, Cleave/Heroic Strike only at 85+ Rage; Execute ideally near 15 Rage.",
+      "source": "S1"
+    },
+    {
+      "text": "Arms pros: strong early talents, best 2-target damage at 30+, strongest dungeon spec, best with a healer. Cons: no sustain, depends on Windfury Totem, no interrupt until 38 without a shield.",
+      "source": "S1"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Which spec levels best",
+      "sides": [
+        "S1, S7, S13: Protection (S1 and S13 allow a later switch to Fury).",
+        "S8: Arms when grouped, Protection when solo.",
+        "S9: all three are viable; traditionally most players level Arms; Protection is now incredibly strong.",
+        "S10: Fury is the best spec in the game at single-target grinding of green mobs."
+      ]
+    },
+    {
+      "topic": "Arms talent order",
+      "sides": [
+        "S1 and S2: order used here (Improved Charge 17-18, no Anger Management, Fury filler Cruelty/Unbridled Wrath/Enrage/Piercing Howl/Reckless Swings/Lingering Rage 2).",
+        "S5: Improved Rend 10-12, Improved Overpower 15-16, Improved Charge done by 18, Anger Management at 22 (needs Improved Tactical Mastery 3), Spearing Strike 25, Sweeping Strikes 30, Bloodthrill 31-32, Weaponmaster 33-34 then 37-39, Improved Slam 35-36, Mortal Strike 40, Lingering Rage 46-50, Reckless Swings 56, Improved Bloodrage 2 by 58. S5 prose does not give every level.",
+        "S9 (level-30 beta): prefers Bloodthrill before Weaponmaster; Improved Tactical Mastery is an option instead of Deflection."
+      ]
+    },
+    {
+      "topic": "Stat priority",
+      "sides": [
+        "S5: Weapon Damage > Hit/Expertise > Agility/Crit > Strength/AP.",
+        "S9: Weapon Damage/DPS > Strength/AP > Stamina > Agility > Armor.",
+        "S1 (class-wide): Spirit > Strength > Agility > Stamina > Intellect; secondary Hit to 8% > Expertise > Crit > Haste."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "No Forever source gives numeric stat weights for Arms.",
+      "source": null
+    },
+    {
+      "text": "No Forever source states which armor types a Warrior can wear before Plate at 40; Cloth/Leather/Mail are listed from the Classic baseline, supported only by level-20 mail quest rewards (S9).",
+      "source": null
+    },
+    {
+      "text": "Wowhead and warcrafttavern.com/forever/guides/arms-warrior were not read (firecrawl budget).",
+      "source": null
+    }
+  ]
+}

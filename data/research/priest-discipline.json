@@ -1,0 +1,589 @@
+{
+  "asOf": "2026-11-19",
+  "class": "PRIEST",
+  "spec": "Discipline",
+  "sources": [
+    {
+      "id": "S1",
+      "title": "Kami Labs - Discipline Priest Levelling Build (Level 10-60); talents and order taken from the Icy Veins levelling guide",
+      "url": "https://kami-labs.fr/en/wow-forever/build-pretre-discipline-leveling-wow-forever/",
+      "published": "2026-11-12",
+      "forever": true
+    },
+    {
+      "id": "S2",
+      "title": "Icy Veins - WoW Forever Discipline Priest Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/discipline-priest-leveling",
+      "published": "2026-11-16 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S3",
+      "title": "Mobalytics - WoW Forever Priest Leveling Guide (Level 1-60), Shadow (by Twicks); its calculator also shows all three trees with max ranks",
+      "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide",
+      "published": "2026-11-13 (updated; first published 2026-10-21)",
+      "forever": true
+    },
+    {
+      "id": "S4",
+      "title": "Mobalytics - WoW Forever Priest Leveling Guide by Yumytv (Discipline 1-39, Shadow 40+)",
+      "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide-yumytv",
+      "published": "2026-11-15 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S5",
+      "title": "Method - WoW Forever Priest Leveling Guide & Talents (by Amaxagon)",
+      "url": "https://www.method.gg/wow-forever/wow-forever-priest-leveling-guide-and-talents",
+      "published": "2026-11-14 (updated)",
+      "forever": true
+    },
+    {
+      "id": "S6",
+      "title": "Warcraft Tavern - Priest Leveling Guide (builds written for the level-30 beta cap)",
+      "url": "https://www.warcrafttavern.com/forever/guides/priest-leveling/",
+      "published": "not shown",
+      "forever": true
+    },
+    {
+      "id": "S7",
+      "title": "Icy Veins - WoW Forever Shadow Priest Leveling Guide",
+      "url": "https://www.icy-veins.com/wow-forever/shadow-priest-leveling",
+      "published": "2026-11-04 (updated)",
+      "forever": true
+    }
+  ],
+  "talents": [
+    {
+      "level": 10,
+      "talent": "Wand Specialization",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 11,
+      "talent": "Wand Specialization",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 12,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 13,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 14,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 15,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 16,
+      "talent": "Spirit Tap",
+      "tree": "Shadow",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 17,
+      "talent": "Twilight Focus",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 18,
+      "talent": "Twilight Focus",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 19,
+      "talent": "Twilight Focus",
+      "tree": "Holy",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 20,
+      "talent": "Power in Light",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 21,
+      "talent": "Power in Light",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 22,
+      "talent": "Power in Light",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 23,
+      "talent": "Power in Light",
+      "tree": "Discipline",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 24,
+      "talent": "Power in Light",
+      "tree": "Discipline",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 25,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 26,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 27,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 28,
+      "talent": "Meditation",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 29,
+      "talent": "Meditation",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 30,
+      "talent": "Meditation",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 31,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 32,
+      "talent": "Mental Strength",
+      "tree": "Discipline",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 33,
+      "talent": "Improved Power Word: Shield",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 34,
+      "talent": "Improved Power Word: Shield",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 35,
+      "talent": "Improved Power Word: Shield",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 36,
+      "talent": "Soul Warding",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 37,
+      "talent": "Mental Agility",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 38,
+      "talent": "Penance",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 39,
+      "talent": "Renewed Hope",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 40,
+      "talent": "Renewed Hope",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 41,
+      "talent": "Renewed Hope",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 42,
+      "talent": "Renewed Hope",
+      "tree": "Discipline",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 43,
+      "talent": "Divine Aegis",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 44,
+      "talent": "Renewed Hope",
+      "tree": "Discipline",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 45,
+      "talent": "Divine Aegis",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 46,
+      "talent": "Divine Aegis",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 47,
+      "talent": "Mental Agility",
+      "tree": "Discipline",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 48,
+      "talent": "Power Infusion",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 49,
+      "talent": "Holy Specialization",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 50,
+      "talent": "Holy Specialization",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 51,
+      "talent": "Holy Specialization",
+      "tree": "Holy",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 52,
+      "talent": "Holy Specialization",
+      "tree": "Holy",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 53,
+      "talent": "Holy Specialization",
+      "tree": "Holy",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 54,
+      "talent": "Divine Fury",
+      "tree": "Holy",
+      "rank": 1,
+      "source": "S1"
+    },
+    {
+      "level": 55,
+      "talent": "Divine Fury",
+      "tree": "Holy",
+      "rank": 2,
+      "source": "S1"
+    },
+    {
+      "level": 56,
+      "talent": "Divine Fury",
+      "tree": "Holy",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 57,
+      "talent": "Divine Fury",
+      "tree": "Holy",
+      "rank": 4,
+      "source": "S1"
+    },
+    {
+      "level": 58,
+      "talent": "Divine Fury",
+      "tree": "Holy",
+      "rank": 5,
+      "source": "S1"
+    },
+    {
+      "level": 59,
+      "talent": "Mental Agility",
+      "tree": "Discipline",
+      "rank": 3,
+      "source": "S1"
+    },
+    {
+      "level": 60,
+      "talent": "Inner Focus",
+      "tree": "Discipline",
+      "rank": 1,
+      "source": "S1"
+    }
+  ],
+  "talentNotes": [
+    {
+      "text": "Per-level order decoded from S1's embedded calculator order string (one letter per point, levels 10-60). It reproduces S1's talent code rank for rank and matches every range in S1's summary (10-19 Wand Specialization 2, Spirit Tap 5, Twilight Focus 3; 20-29 Power in Light 5, Mental Strength 3, Meditation 2; 30-39 Meditation, Mental Strength 2, Improved Power Word: Shield 3, Soul Warding, Mental Agility, Penance, Renewed Hope; 40-49 Renewed Hope 4, Divine Aegis 3, Mental Agility, Power Infusion, Holy Specialization; 50-60 Mental Agility, Inner Focus, Holy Specialization 4, Divine Fury 5) and S1's text (Power in Light at 20, Penance at 38, Power Infusion at 48, Inner Focus at 60). Totals 33 Discipline / 13 Holy / 5 Shadow.",
+      "source": "S1"
+    },
+    {
+      "text": "S1 says the order is taken from S2. S2's changelog lists talent build updates on 16 Oct and 4 Nov 2026, both before S1's 12 Nov copy; S2's later updates (10 and 16 Nov) add questing and gear only. S2's own slider was not readable in the capture.",
+      "source": "S1,S2"
+    },
+    {
+      "text": "Trees and max ranks from S3's calculator and S2's tooltips: Wand Specialization 2, Power in Light 5, Mental Strength 5, Meditation 3, Improved Power Word: Shield 3, Soul Warding 1, Mental Agility 3, Penance 1, Renewed Hope 5, Divine Aegis 3, Power Infusion 1, Inner Focus 1 (Discipline); Twilight Focus 3, Holy Specialization 5, Divine Fury 5 (Holy); Spirit Tap 5 (Shadow). Prerequisites per S2: Soul Warding 15 Discipline points plus 3 in Improved Power Word: Shield; Penance 20; Renewed Hope 20 plus Soul Warding; Divine Aegis 25; Power Infusion 30 plus Penance. The order meets each.",
+      "source": "S3,S2"
+    },
+    {
+      "text": "S2: put the first points into Wand Specialization and Spirit Tap; the next 3 depend on play: Twilight Focus solo (pushback protection), Silent Resolve in a group (less threat). Option: respec at 35 to go deep Discipline for Penance early, keeping 5 Spirit Tap, and if solo or taking hits often the next 3 points in Twilight Focus.",
+      "source": "S2"
+    },
+    {
+      "text": "Forever trimmed the Discipline tree and added Holy Precision, Soul Warding, Penance and Renewed Hope. Power in Light: Smite and Penance deal 2% more per rank to targets with your Holy Fire or Shadow Word: Pain. Penance hits an enemy or heals an ally instantly and every 1 s for 2 s. Divine Spirit is a trainer spell at 30, no longer a talent.",
+      "source": "S2,S6"
+    },
+    {
+      "text": "The Legacy system's Talented points can unlock talents up to 5 levels earlier. S6 lists the earliest Discipline talent unlocks: Inner Focus 20, Penance 30, Power Infusion 40.",
+      "source": "S6"
+    }
+  ],
+  "statPriority": [
+    {
+      "stat": "Wand DPS",
+      "note": "For leveling before 40: S4 ranks wand damage first because it is the biggest share of damage; S5 calls the wand the most important slot until 40.",
+      "source": "S4,S5"
+    },
+    {
+      "stat": "Healing Power",
+      "note": "S2's first stat: bigger heals, fewer casts and less mana spent on healing.",
+      "source": "S2"
+    },
+    {
+      "stat": "MP5",
+      "note": "S2 second: works even inside the 5-second rule.",
+      "source": "S2"
+    },
+    {
+      "stat": "Intellect",
+      "note": "S2 third: mana pool and spell crit, which feeds Discipline crit talents.",
+      "source": "S2"
+    },
+    {
+      "stat": "Spirit",
+      "note": "S2 fourth: regen outside the 5-second rule; Meditation keeps part of it while casting. S4 ranks Spirit second for its Discipline-to-39 path (Spirit Tap and Meditation).",
+      "source": "S2,S4"
+    },
+    {
+      "stat": "Critical Strike",
+      "note": "S2 fifth: synergy with Renewed Hope (Power Word: Shield uptime) and Divine Aegis.",
+      "source": "S2"
+    },
+    {
+      "stat": "Stamina",
+      "note": "S4: nice to have, never at the cost of the stats above.",
+      "source": "S4"
+    }
+  ],
+  "statWeights": {
+    "weights": {},
+    "note": "No Forever source gives numeric stat weights for Discipline.",
+    "source": "S2"
+  },
+  "armor": [
+    "Cloth"
+  ],
+  "armorNote": {
+    "text": "Cloth only. S2 lists vulnerability to physical melee damage as a weakness.",
+    "source": "S3,S2"
+  },
+  "weapons": [
+    {
+      "type": "Wands",
+      "note": "Known by default. The wand is the main damage source for most of leveling, finished-off targets let mana regenerate. Wand DPS is the only number that matters on a wand.",
+      "source": "S6,S4,S5"
+    },
+    {
+      "type": "Staves",
+      "note": "Trainable: Ilyenia Moonfire (Darnassus), Woo Ping (Stormwind); Hanashi or Sayoc (Orgrimmar), Ansekhwa (Thunder Bluff).",
+      "source": "S6"
+    },
+    {
+      "type": "Daggers",
+      "note": "Trainable: Ilyenia Moonfire (Darnassus), Bixi Wobblebonk (Ironforge), Woo Ping (Stormwind); Sayoc (Orgrimmar), Archibald (Undercity).",
+      "source": "S6"
+    },
+    {
+      "type": "One-Handed Maces",
+      "note": "Known by default.",
+      "source": "S6"
+    }
+  ],
+  "notes": [
+    {
+      "text": "S2's single-target rotation: Power Word: Fortitude and Inner Fire before combat; Power Word: Shield; Holy Fire on the furthest or priority target (for Power in Light); Smite as it approaches; Penance on the Holy Fire target; Mind Blast; Shadow Word: Pain; wand until it dies. S6's level-30 Discipline rotation: Shield, Smite on pull, Shadow Word: Pain, Penance after 30, then wand.",
+      "source": "S2,S6"
+    },
+    {
+      "text": "S2's healing order: Power Word: Shield to buy time, Penance (first tick instant), Heal for moderate damage, Renew for chip damage, Flash Heal only in emergencies (mana), Prayer of Healing when the party is low; dispel only what is worth the mana.",
+      "source": "S2"
+    },
+    {
+      "text": "Holy Nova needs 11 Holy points and is not cost-effective for Discipline; blanketing Shadow Word: Pain drains mana, so focus one target.",
+      "source": "S2"
+    },
+    {
+      "text": "Wands named for leveling: Lesser Magic Wand (5, Enchanting), Greater Magic Wand (13, Enchanting), Charred Wand (19, Hillsbrad quest Dangerous!), Gravestone Scepter (Blackfathom Deeps quest), Dancing Flame (26, Arathi quest Final Passage), Wand of Mana Concentration (27, City of Dalaran).",
+      "source": "S5"
+    },
+    {
+      "text": "Professions: Enchanting (wands) with Tailoring (S5); S1 picks Tailoring with Herbalism (mostly for gold and bags as a healer), or Alchemy with Herbalism for potions. Camp Tent gives 5% of a level as rested XP.",
+      "source": "S5,S1"
+    },
+    {
+      "text": "Race notes (S4): Gnome (Expansive Mind, Eureka!) for Alliance; Undead (Dark Sacrifice, Touch of the Grave, Cannibalize) for Horde.",
+      "source": "S4"
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "Discipline order levels 10-39",
+      "sides": [
+        "S1 (from S2): Wand Specialization 2, Spirit Tap 5, Twilight Focus 3, Power in Light 5, Mental Strength 5, Meditation 3, Improved Power Word: Shield 3, Soul Warding, Mental Agility, Penance (38), Renewed Hope.",
+        "S4: 10-11 Wand Specialization, 12-16 Spirit Tap, 17-18 Improved Shadow Word: Pain, 19-23 Twin Disciplines, 24-26 Mental Strength, 27-29 Meditation, 30-32 Improved Power Word: Shield, 33 Soul Warding, 34 Inner Focus, 35-36 Mental Agility, 37 Penance, 38-39 Renewed Hope; no Twilight Focus or Power in Light; then respec to Shadow at 40."
+      ]
+    },
+    {
+      "topic": "Spec after 40",
+      "sides": [
+        "S1/S2: stay Discipline to 60 (Penance, Renewed Hope, Divine Aegis, Power Infusion).",
+        "S4 and S5: respec to Shadow at 40 for Shadowform.",
+        "S7's 'Respec at 40 Route': Wand Specialization 2, Spirit Tap 5, Twin Disciplines 5, Mental Strength 3, Meditation 3, then Shadow, and respec to deep Shadow at 40 (1 gold; each respec costs more).",
+        "S2 itself: solo priests level faster in Shadow; healers are slower solo."
+      ]
+    },
+    {
+      "topic": "Twilight Focus vs Silent Resolve",
+      "sides": [
+        "S2: Twilight Focus solo, Silent Resolve in groups.",
+        "S1 order takes Twilight Focus."
+      ]
+    },
+    {
+      "topic": "Stat priority",
+      "sides": [
+        "S2: Healing Power > MP5 > Intellect > Spirit > Crit (its Crit note still mentions the Beta).",
+        "S4: Wand damage > Spirit > Spell Damage > Stamina and Healing Power.",
+        "S6 (level-30 beta build): Intellect/Spell Damage > Stamina/Spirit > Armor."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "text": "S2's level slider showed only the level-10 point in the capture; the order comes from S1's copy.",
+      "source": null
+    },
+    {
+      "text": "S5's encoded builds were not decoded.",
+      "source": null
+    },
+    {
+      "text": "No Forever source gives numeric stat weights for Discipline.",
+      "source": null
+    },
+    {
+      "text": "S6 builds target the level-30 beta cap and their talent lists were empty in the capture.",
+      "source": null
+    }
+  ]
+}
