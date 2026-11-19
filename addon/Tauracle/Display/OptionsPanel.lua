@@ -1,6 +1,7 @@
--- The options canvas (Features/Options/Service.lua registers it under the game's AddOns settings): a switch per
--- feature, the goal dropdown, "Run setup again", "Set up combat again" and the data dates. It shows the service's model and hands each
--- change back; it refreshes from the model each time it opens.
+-- The options canvas, listed under the game's AddOns settings only when AceConfig-3.0 did not load
+-- (Features/Options/Service.lua): a switch per option, the goal dropdown, the view model's menu-wide actions
+-- (Display/Options.lua) and the data dates. It shows the service's model and hands each change back; it refreshes
+-- from the model each time it opens.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -26,9 +27,27 @@ local function line(parent, y, text)
   return fontString
 end
 
+local function button(parent, x, y, width, text, onClick)
+  local b = api.CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+  b:SetSize(width, 24)
+  b:SetPoint("TOPLEFT", x, y)
+  b:SetText(text)
+  b:SetScript("OnClick", onClick)
+  return b
+end
+
+--- Every option of the model's groups, in menu order.
+local function options(model)
+  local list = {}
+  for _, group in ipairs(model.groups) do
+    for _, o in ipairs(group.options) do list[#list + 1] = o end
+  end
+  return list
+end
+
 --- Shows the model's switches, goal and dates.
 function Panel:Refresh(model)
-  for i, feature in ipairs(model.features) do self.checks[i]:SetChecked(feature.on) end
+  for i, o in ipairs(options(model)) do self.checks[i]:SetChecked(o.value == true) end
   if self.goal.GenerateMenu then self.goal:GenerateMenu() end
   self.dateLine:SetText("Research as of: " .. (model.researchAsOf or "not in the plan"))
   self.refreshLine:SetText("Last refresh: " .. (model.lastRun or "not yet"))
@@ -37,13 +56,13 @@ end
 --- Builds the canvas for a service (Options): returns its frame.
 function Panel:Build(service)
   local frame = api.CreateFrame("Frame", "TauracleOptions", api.Global("UIParent"))
-  local model = service:Model()
+  local model = service:PanelModel()
   local heading = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   heading:SetPoint("TOPLEFT", 16, -16)
   heading:SetText("Tauracle")
   local y = -48
-  for i, feature in ipairs(model.features) do
-    self.checks[i] = checkbox(frame, y, feature.label, function(on) service:Toggle(feature.name, on) end)
+  for i, o in ipairs(options(model)) do
+    self.checks[i] = checkbox(frame, y, o.label, function(on) service:Set(o.key, on) end)
     y = y - ROW
   end
   y = y - 8
@@ -51,25 +70,18 @@ function Panel:Build(service)
   goalText:SetPoint("TOPLEFT", 20, y - 6)
   goalText:SetText("Goal")
   self.goal = api.RadioDropdown(frame, model.goals,
-    function(value) return service:Model().goal == value end,
+    function(value) return service:PanelModel().goal == value end,
     function(value) service:SetGoal(value) end)
   self.goal:SetWidth(200)
   self.goal:SetPoint("TOPLEFT", 120, y)
   y = y - ROW - 8
-  local button = api.CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  button:SetSize(140, 24)
-  button:SetPoint("TOPLEFT", 20, y)
-  button:SetText("Run setup again")
-  button:SetScript("OnClick", function() service:RunSetupAgain() end)
-  local combat = api.CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  combat:SetSize(180, 24)
-  combat:SetPoint("TOPLEFT", 170, y)
-  combat:SetText("Set up combat again")
-  combat:SetScript("OnClick", function() service:CombatSetupAgain() end)
+  for i, action in ipairs(model.actions) do
+    button(frame, 20 + (i - 1) * 170, y, 160, action.label, function() ns.OptionsView.Run(service, action) end)
+  end
   y = y - ROW - 8
   self.dateLine = line(frame, y, "")
   self.refreshLine = line(frame, y - 20, "")
-  frame:SetScript("OnShow", function() Panel:Refresh(service:Model()) end)
+  frame:SetScript("OnShow", function() Panel:Refresh(service:PanelModel()) end)
   self.frame = frame
   return frame
 end

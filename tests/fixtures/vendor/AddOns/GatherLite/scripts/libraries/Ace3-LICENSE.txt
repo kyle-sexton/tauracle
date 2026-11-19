@@ -1,0 +1,2 @@
+-- synthetic
+Stand-in for the Ace3 BSD licence, copied beside the vendored Ace libraries.

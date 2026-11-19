@@ -13,12 +13,18 @@
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Adapters/Settings/AceDB.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
 -- defer: addon/Tauracle/Core/Bootstrap.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
 local printed, slash = {}, {}
 api.Now = function() return 5 end
+api.InCombat = function() return false end
 api.PlayerName = function() return "Turok" end
 api.PlayerClass = function() return "DRUID" end
 api.PlayerLevel = function() return 12 end
@@ -33,6 +39,18 @@ api.CreateFrame = function()
 end
 ns.SourceAdapters = { Fake = { id = "Fake", trust = "verified", probe = function() return true, "ok" end,
   provides = { QuestSource = { QuestsOn = function() return { { id = 2 } } end } } } }
+
+-- AceDB-3.0 as its New(savedVariables, defaults, defaultProfile) documents it: the named table holds the data, and
+-- with no default profile the character gets its own; this stand-in keeps one profile and records the call.
+local aceCalls = {}
+local aceDB = { New = function(_, name, defaults, defaultProfile)
+  aceCalls[#aceCalls + 1] = { name = name, defaultProfile = defaultProfile }
+  _G[name] = _G[name] or {}
+  return { profile = setmetatable(_G[name], { __index = defaults.profile }) }
+end }
+local withAceDB = false
+api.Library = function(name) return withAceDB and name == "AceDB-3.0" and aceDB or nil end
+TauracleCharacter = { features = { questPins = false } }
 
 local chunk = __deferred["addon/Tauracle/Core/Bootstrap.lua"]
 
@@ -51,6 +69,29 @@ describe("Bootstrap", function()
     ns.Events:Dispatch("ADDON_LOADED", "Tauracle")
     expect(TauracleJournal.version).to_equal(1)
     expect(ns.Sources:Status("Fake")).to_equal("up")
+  end)
+
+  it("binds an in-memory settings store when AceDB-3.0 is missing, and moves the old switches into it once", function()
+    expect(ns.Settings:Get("questPins")).to_equal(false)
+    expect(TauracleCharacter.settingsMigrated).to_equal(1)
+    expect(TauracleCharacter.features).to_equal({ questPins = false })
+    local steps = table.concat(ns.Boot.steps, ",")
+    expect(string.find(steps, "missing:AceDB-3.0", 1, true) ~= nil).to_equal(true)
+    local migrated
+    for _, e in ipairs(TauracleJournal.entries) do if e.kind == "settings-migrated" then migrated = e end end
+    expect(migrated.kind).to_equal("settings-migrated")
+    expect(migrated.data).to_equal({ moved = 1 })
+  end)
+
+  it("binds AceDB-3.0 over TauracleSettings with no default profile (one per character) when it loaded", function()
+    withAceDB = true
+    ns.Events:Dispatch("ADDON_LOADED", "Tauracle")
+    local before = #TauracleJournal.entries
+    expect(aceCalls).to_equal({ { name = "TauracleSettings" } })
+    expect(ns.Settings:Get("questPins")).to_equal(true)
+    ns.Settings:Set("questPins", false)
+    expect(TauracleSettings.questPins).to_equal(false)
+    expect(#TauracleJournal.entries).to_equal(before + 1)
   end)
 
   it("records the load with the Lua error count once the player is in the world", function()

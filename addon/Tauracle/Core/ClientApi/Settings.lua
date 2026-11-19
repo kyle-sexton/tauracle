@@ -1,4 +1,4 @@
--- CVars, the options panel, and combat setup (macros, bars, bindings).
+-- CVars, the options panel, other addons' automation switches, and combat setup (macros, bars, bindings).
 local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
@@ -16,12 +16,38 @@ function ClientApi.RegisterOptionsPanel(frame, name)
   return true
 end
 
+--- The category OpenOptions opens, when another view (the AceConfig dialog) registered the panel.
+function ClientApi.UseOptionsCategory(id) optionsCategoryId = id end
+
 function ClientApi.OpenOptions()
   if optionsCategoryId and Settings.OpenToCategory then Settings.OpenToCategory(optionsCategoryId) end
 end
 
 function ClientApi.CloseOptions()
   if SettingsPanel and SettingsPanel:IsShown() then SettingsPanel:Hide() end
+end
+
+local function addonLoaded(name)
+  local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  return isLoaded ~= nil and isLoaded(name) == true
+end
+
+--- The switches of other addons' automations that Tauracle also has, read from their saved settings, for each of
+--- those addons the game loaded: EnhanceQoL's sellAllJunk (in EnhanceQoLDB.profiles under the profile its
+--- profileKeys names for this character's GUID, else its profileGlobal, as EnhanceQoL picks it) and DialogueUI's AutoCompleteQuest and
+--- AutoSelectGossip (DialogueUI_DB). Nothing else of theirs is read.
+function ClientApi.OtherAddonAutomation()
+  local found = {}
+  if addonLoaded("EnhanceQoL") and type(EnhanceQoLDB) == "table" and type(EnhanceQoLDB.profiles) == "table" then
+    local keys = type(EnhanceQoLDB.profileKeys) == "table" and EnhanceQoLDB.profileKeys or {}
+    local profile = EnhanceQoLDB.profiles[keys[plain(UnitGUID("player")) or ""] or ""]
+    if type(profile) ~= "table" then profile = EnhanceQoLDB.profiles[EnhanceQoLDB.profileGlobal or ""] end
+    found.EnhanceQoL = { sellAllJunk = type(profile) == "table" and profile.sellAllJunk == true }
+  end
+  if addonLoaded("DialogueUI") and type(DialogueUI_DB) == "table" then
+    found.DialogueUI = { AutoCompleteQuest = DialogueUI_DB.AutoCompleteQuest == true, AutoSelectGossip = DialogueUI_DB.AutoSelectGossip == true }
+  end
+  return found
 end
 
 function ClientApi.GetCVar(name) return C_CVar.GetCVar(name) end

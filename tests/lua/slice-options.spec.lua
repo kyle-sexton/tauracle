@@ -1,0 +1,80 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
+-- loads: addon/Tauracle/Features/Gear/Options.lua
+-- loads: addon/Tauracle/Features/Training/Options.lua
+-- loads: addon/Tauracle/Features/Talents/Options.lua
+-- loads: addon/Tauracle/Features/Gathering/Options.lua
+-- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Automation/Options.lua
+-- loads: addon/Tauracle/Features/Settings/Options.lua
+-- loads: addon/Tauracle/Features/CombatSetup/Options.lua
+
+local ns = __addon_ns
+ns.ClientApi.Now = function() return 1 end
+ns.ClientApi.InCombat = function() return false end
+TauracleJournal = nil
+ns.Journal:Init()
+local S, F = ns.Settings, ns.Features
+S:Use(ns.SettingsAdapters.Memory.New(), S.CombatDeferred, S.Journaled)
+
+-- The switches Kernel/Features.lua listed before the port, each on until switched off, and the one Phase 19 adds.
+local SWITCHES = { "questPins", "gearVerdicts", "rewardHighlight", "trainerNotice", "talentPlan", "gatheringPins", "routeLine",
+  "routeArrow", "questAutomation", "gameSettings", "combatSetup", "lootSettings", "comboHint" }
+local MENU = { Questing = true, Route = true, Gear = true, ["Training and Talents"] = true, Gathering = true, Combat = true,
+  Automation = true, Display = true }
+
+describe("Each slice's Options.lua", function()
+  it("declares every switch that existed before the port, on by default, plus junk selling, off by default", function()
+    for _, key in ipairs(SWITCHES) do
+      expect(S:Option(key) ~= nil and key).to_equal(key)
+      expect(S:Get(key)).to_equal(true)
+    end
+    expect(S:Get("sellJunk")).to_equal(false)
+    expect(#S:Options()).to_equal(#SWITCHES + 1)
+  end)
+
+  it("gives each option a menu group, a label, a one-line description and a recommended value per goal", function()
+    for _, o in ipairs(S:Options()) do
+      expect(MENU[o.group] and o.key).to_equal(o.key)
+      expect(#o.label > 0 and string.find(o.description, "\n") == nil and #o.description > 0 and o.key).to_equal(o.key)
+      for _, goal in ipairs({ "fast", "safe", "complete" }) do expect(type(o.recommended[goal])).to_equal("boolean") end
+    end
+  end)
+
+  it("puts the route on screen only for goals that follow the route", function()
+    expect(S:Option("routeLine").recommended).to_equal({ fast = true, safe = true, complete = false })
+    expect(S:Option("routeArrow").recommended).to_equal({ fast = true, safe = true, complete = false })
+  end)
+end)
+
+describe("Features through the Memory adapter", function()
+  it("switches every slice's option off and on, and Reset everything brings each back to its default", function()
+    for _, o in ipairs(S:Options()) do
+      F:Set(o.key, not o.default)
+      expect(F:IsOn(o.key)).to_equal(not o.default)
+    end
+    S:Reset("all")
+    for _, o in ipairs(S:Options()) do expect(F:IsOn(o.key)).to_equal(o.default) end
+  end)
+
+  it("tells a slice's listener when its switch changes, and every listener when the character's choice changes", function()
+    local told = {}
+    F:OnChange("questPins", function() told[#told + 1] = "questPins" end)
+    F:OnChange("comboHint", function() told[#told + 1] = "comboHint" end)
+    F:Set("questPins", false)
+    expect(told).to_equal({ "questPins" })
+    F:Changed()
+    expect(told).to_equal({ "questPins", "questPins", "comboHint" })
+  end)
+
+  it("refuses a switch no slice declares", function()
+    expect(pcall(function() F:Set("noSuchSwitch", true) end)).to_equal(false)
+  end)
+end)

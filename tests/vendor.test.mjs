@@ -66,6 +66,29 @@ test('the map-pin libraries are copied into Tauracle/Vendor/Libs', (t) => {
   }
 });
 
+test('AceDB, AceGUI and the mainline AceConfig are copied into Tauracle/Vendor/Libs, without the edit-box widgets', (t) => {
+  const { out } = run(t);
+  const libs = join(out, 'Tauracle', 'Vendor', 'Libs');
+  for (const file of ['AceDB-3.0/AceDB-3.0.lua', 'AceGUI-3.0/AceGUI-3.0.lua', 'AceGUI-3.0/widgets/AceGUIContainer-BlizOptionsGroup.lua',
+    'AceGUI-3.0/widgets/AceGUIWidget-CheckBox.lua', 'AceConfig-3.0/AceConfig-3.0.lua', 'AceConfig-3.0/AceConfigDialog-3.0/AceConfigDialog-3.0.lua']) {
+    assert.ok(existsSync(join(libs, file)), file);
+  }
+  assert.match(readFileSync(join(libs, 'AceConfig-3.0', 'AceConfigDialog-3.0', 'AceConfigDialog-3.0.lua'), 'utf8'), /fixture mainline AceConfigDialog/);
+  assert.ok(!existsSync(join(libs, 'AceGUI-3.0', 'widgets', 'AceGUIWidget-EditBox.lua')));
+  assert.ok(!existsSync(join(libs, 'mainline')));
+});
+
+test('Ace3\'s licence travels with the Ace copies, and a missing one is refused', (t) => {
+  const { out } = run(t);
+  assert.deepEqual(readFileSync(join(out, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt')),
+    readFileSync(join(addonsDir, 'GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt')));
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-ace-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(addonsDir, dir, { recursive: true });
+  rmSync(join(dir, 'GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt'));
+  assert.throws(() => vendorLibs(dir, join(dir, 'out')), /Ace3-LICENSE\.txt is missing/);
+});
+
 test('the area-to-map table is generated with overrides applied', async (t) => {
   const { out } = run(t);
   const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'Zones', 'AreaToUiMap.lua'), 'utf8');

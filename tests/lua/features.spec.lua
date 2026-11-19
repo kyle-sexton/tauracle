@@ -12,7 +12,18 @@
 -- loads: addon/Tauracle/Core/CombatQueue.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
 -- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
+-- loads: addon/Tauracle/Features/Gear/Options.lua
+-- loads: addon/Tauracle/Features/Training/Options.lua
+-- loads: addon/Tauracle/Features/Talents/Options.lua
+-- loads: addon/Tauracle/Features/Gathering/Options.lua
+-- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Automation/Options.lua
+-- loads: addon/Tauracle/Features/Settings/Options.lua
+-- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Features/Gear/Tooltip.lua
 -- loads: addon/Tauracle/Features/Gear/Rewards.lua
 -- loads: addon/Tauracle/Features/Training/Service.lua
@@ -20,6 +31,7 @@
 -- loads: addon/Tauracle/Features/Settings/Service.lua
 
 local ns = __addon_ns
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 api.Now = function() return 1 end
 local inCombat = false
@@ -42,21 +54,23 @@ local function tooltip()
 end
 
 describe("Feature switches", function()
-  it("are all on until switched off", function()
-    for _, feature in ipairs(F.list) do expect(F:IsOn(feature.name)).to_equal(true) end
-    expect(#F.list).to_equal(13)
+  it("are on until switched off, each as its slice's option declares", function()
+    for _, o in ipairs(ns.Settings:Options()) do expect(F:IsOn(o.key)).to_equal(o.default) end
+    expect(F:IsOn("trainerNotice")).to_equal(true)
   end)
 
-  it("save a switch in TauracleCharacter.features and tell the slice out of combat", function()
+  it("save a switch through the settings port, and a switch changed in combat applies and tells the slice when combat ends", function()
     local told = 0
     F:OnChange("trainerNotice", function() told = told + 1 end)
     inCombat = true
     F:Set("trainerNotice", false)
-    expect(TauracleCharacter.features.trainerNotice).to_equal(false)
-    expect(F:IsOn("trainerNotice")).to_equal(false)
+    expect(F:IsOn("trainerNotice")).to_equal(true)
     expect(told).to_equal(0)
     inCombat = false
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(F:IsOn("trainerNotice")).to_equal(false)
+    expect(ns.Settings.adapter:Read("trainerNotice")).to_equal(false)
+    expect(TauracleCharacter).to_be_nil()
     expect(told).to_equal(1)
     F:Set("trainerNotice", true)
     expect(F:IsOn("trainerNotice")).to_equal(true)
@@ -135,7 +149,7 @@ describe("A switch off", function()
     F:Set("gameSettings", false)
     Tauracle.Settings:ApplyPlan()
     expect(writes).to_equal(0)
-    expect(TauracleCharacter.settingsApplied).to_be_nil()
+    expect((TauracleCharacter or {}).settingsApplied).to_be_nil()
     F:Set("gameSettings", true)
     expect(writes).to_equal(1)
   end)

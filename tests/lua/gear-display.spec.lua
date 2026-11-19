@@ -12,12 +12,24 @@
 -- loads: addon/Tauracle/Core/CombatQueue.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
 -- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
+-- loads: addon/Tauracle/Features/Gear/Options.lua
+-- loads: addon/Tauracle/Features/Training/Options.lua
+-- loads: addon/Tauracle/Features/Talents/Options.lua
+-- loads: addon/Tauracle/Features/Gathering/Options.lua
+-- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Automation/Options.lua
+-- loads: addon/Tauracle/Features/Settings/Options.lua
+-- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Features/Gear/Tooltip.lua
 -- loads: addon/Tauracle/Features/Gear/Rewards.lua
 -- loads: addon/Tauracle/Features/Gear/Snapshot.lua
 
 local ns = __addon_ns
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 api.Now = function() return 1 end
 api.InCombat = function() return false end

@@ -12,12 +12,26 @@
 -- loads: addon/Tauracle/Core/CombatQueue.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
 -- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
+-- loads: addon/Tauracle/Features/Gear/Options.lua
+-- loads: addon/Tauracle/Features/Training/Options.lua
+-- loads: addon/Tauracle/Features/Talents/Options.lua
+-- loads: addon/Tauracle/Features/Gathering/Options.lua
+-- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Automation/Options.lua
+-- loads: addon/Tauracle/Features/Settings/Options.lua
+-- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Features/Onboarding/Service.lua
+-- loads: addon/Tauracle/Display/Options.lua
 -- loads: addon/Tauracle/Display/OptionsPanel.lua
+-- loads: addon/Tauracle/Adapters/OptionsView/AceConfig.lua
 -- loads: addon/Tauracle/Features/Options/Service.lua
 
 local ns = __addon_ns
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 api.Now = function() return 1 end
 local inCombat = false
@@ -61,20 +75,25 @@ TauracleJournal, TauracleCharacter = nil, nil
 ns.Journal:Init()
 local Options = Tauracle.Options
 local function last() return TauracleJournal.entries[#TauracleJournal.entries] end
+-- The option behind each switch, in the order the canvas shows them (menu groups, then definition order).
+local keys = {}
+for _, g in ipairs(ns.OptionsView.Model(ns.Settings).groups) do
+  for _, o in ipairs(g.options) do keys[#keys + 1] = o.key end
+end
 
-describe("Options panel", function()
-  it("is registered in the game's AddOns settings once, under the addon's name", function()
+describe("Options panel without AceConfig-3.0", function()
+  it("is the canvas, registered in the game's AddOns settings once, under the addon's name", function()
     Options:Register()
     Options:Register()
     expect(#registered).to_equal(1)
     expect(registered[1].name).to_equal("Tauracle")
   end)
 
-  it("shows one switch per feature, the goal dropdown with the wizard's three goals, and the data dates", function()
+  it("shows one switch per option, the goal dropdown with the wizard's three goals, and the data dates", function()
     local panel = registered[1].frame
     panel.scripts.OnShow()
-    expect(#checks).to_equal(#ns.Features.list)
-    for _, check in ipairs(checks) do expect(check:GetChecked()).to_equal(true) end
+    expect(#checks).to_equal(#ns.Settings:Options())
+    for i, check in ipairs(checks) do expect(check:GetChecked()).to_equal(ns.Settings:Option(keys[i]).default) end
     expect(#dropdowns).to_equal(1)
     expect(dropdowns[1].entries).to_equal(Tauracle.Onboarding.modes)
     expect(#dropdowns[1].entries).to_equal(3)
@@ -93,28 +112,28 @@ describe("Options panel", function()
 end)
 
 describe("A switch", function()
-  it("writes TauracleCharacter.features through Features.Set and journals feature=value", function()
+  it("writes its option through the settings port, which journals setting key=value", function()
     checks[2]:SetChecked(false)
     checks[2].scripts.OnClick(checks[2])
-    local name = ns.Features.list[2].name
-    expect(TauracleCharacter.features[name]).to_equal(false)
+    local name = keys[2]
     expect(ns.Features:IsOn(name)).to_equal(false)
-    expect(last().kind).to_equal("options")
+    expect(last().kind).to_equal("setting")
     expect(last().subject).to_equal(name)
     expect(last().data[name]).to_equal(false)
   end)
 
-  it("redraws its slice out of combat", function()
-    local name = ns.Features.list[1].name
+  it("applies and redraws its slice when combat ends", function()
+    local name = keys[1]
     local told = 0
     ns.Features:OnChange(name, function() told = told + 1 end)
     inCombat = true
     checks[1]:SetChecked(false)
     checks[1].scripts.OnClick(checks[1])
-    expect(TauracleCharacter.features[name]).to_equal(false)
+    expect(ns.Features:IsOn(name)).to_equal(true)
     expect(told).to_equal(0)
     inCombat = false
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(ns.Features:IsOn(name)).to_equal(false)
     expect(told).to_equal(1)
   end)
 
@@ -143,7 +162,7 @@ describe("The goal dropdown", function()
   end)
 
   it("tells every slice to redraw", function()
-    local name = ns.Features.list[5].name
+    local name = keys[5]
     local told = 0
     ns.Features:OnChange(name, function() told = told + 1 end)
     dropdowns[1].onSelect("complete")
@@ -151,7 +170,7 @@ describe("The goal dropdown", function()
   end)
 end)
 
-describe("Run setup again", function()
+describe("Rerun setup", function()
   it("clears wizardDone, closes the settings window and opens the wizard", function()
     ns.Plan:SaveChoice(2, "fast", false)
     expect(ns.Plan:WizardDone()).to_equal(true)
@@ -161,6 +180,16 @@ describe("Run setup again", function()
     expect(closed).to_equal(1)
     expect(wizardOpened).to_equal(1)
     expect(last().data.setup).to_equal("again")
+  end)
+end)
+
+describe("Reset everything", function()
+  it("returns every switch to its default and journals scope=all", function()
+    expect(ns.Features:IsOn(keys[2])).to_equal(false)
+    buttons[3].scripts.OnClick()
+    expect(ns.Features:IsOn(keys[2])).to_equal(true)
+    expect(last().kind).to_equal("setting")
+    expect(last().data).to_equal({ scope = "all" })
   end)
 end)
 

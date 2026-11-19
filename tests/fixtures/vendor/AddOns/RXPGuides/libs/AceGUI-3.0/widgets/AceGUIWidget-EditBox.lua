@@ -1,0 +1,2 @@
+-- synthetic
+-- fixture AceGUIWidget-EditBox

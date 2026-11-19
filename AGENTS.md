@@ -5,7 +5,7 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 
 ## Layout
 
-- `addon/Tauracle/`: the in-game addon. `Core/`, `Kernel/`, `Display/`, `Features/<slice>/`, `Sources/<source>/`.
+- `addon/Tauracle/`: the in-game addon. `Core/`, `Kernel/`, `Adapters/<port>/`, `Display/`, `Features/<slice>/`, `Sources/<source>/`.
 - `addon/Tauracle_<Source>/`: copies of source addons that must stay their own folder (git-ignored).
 - `tools/`: Node scripts (ESM, no build step). `tests/`: `node --test` suites; `tests/lua/*.spec.lua` run in wasmoon.
 

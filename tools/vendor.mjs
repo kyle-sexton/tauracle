@@ -5,12 +5,25 @@ import { join } from 'node:path';
 import { addonRoot, loadConfig } from './config.mjs';
 import { readGlobals } from './lua.mjs';
 
+// Paths under RXPGuides' libs/, in the load order of its embeds_Mainline.xml (the file this client loads);
+// a `mainline/` copy lands without that prefix. Only the AceGUI widgets the options dialog builds are copied:
+// the edit boxes call ClearCursor, which only ClientApi may call.
 const LIBS = [
   'LibStub/LibStub.lua',
   'CallbackHandler-1.0/CallbackHandler-1.0.lua',
+  'AceDB-3.0/AceDB-3.0.lua',
+  'AceGUI-3.0/AceGUI-3.0.lua',
+  ...['BlizOptionsGroup', 'InlineGroup', 'ScrollFrame', 'SimpleGroup', 'TreeGroup'].map((w) => `AceGUI-3.0/widgets/AceGUIContainer-${w}.lua`),
+  ...['Button', 'CheckBox', 'Heading', 'Label'].map((w) => `AceGUI-3.0/widgets/AceGUIWidget-${w}.lua`),
+  'mainline/AceConfig-3.0/AceConfigRegistry-3.0/AceConfigRegistry-3.0.lua',
+  'mainline/AceConfig-3.0/AceConfigCmd-3.0/AceConfigCmd-3.0.lua',
+  'mainline/AceConfig-3.0/AceConfigDialog-3.0/AceConfigDialog-3.0.lua',
+  'mainline/AceConfig-3.0/AceConfig-3.0.lua',
   'HereBeDragons/HereBeDragons-2.0.lua',
   'HereBeDragons/HereBeDragons-Pins-2.0.lua',
 ];
+// RXPGuides ships its Ace3 copies without Ace3's BSD notice; GatherLite (a source already) ships it.
+const ACE_LICENCE = join('GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt');
 
 // QuestieDB reads its data from its own TOC metadata by addon name, so it stays its own addon folder,
 // renamed to Tauracle_QuestieDB with a manifest whose name matches the folder.
@@ -41,10 +54,13 @@ export function vendorLibs(addonsDir, outRoot) {
   for (const file of LIBS) {
     const text = readFileSync(join(addonsDir, 'RXPGuides', 'libs', file), 'utf8');
     if (file.startsWith('HereBeDragons/') && !/LibStub:NewLibrary\(/.test(text)) throw new Error(`${file} is not a LibStub library; update tools/vendor.mjs`);
-    const dest = join(outRoot, 'Tauracle', 'Vendor', 'Libs', file);
+    const dest = join(outRoot, 'Tauracle', 'Vendor', 'Libs', file.replace(/^mainline\//, ''));
     mkdirSync(join(dest, '..'), { recursive: true });
     writeFileSync(dest, text.replace(/"HereBeDragons-(2\.0|Pins-2\.0)"/g, '"HereBeDragonsTauracle-$1"'));
   }
+  const aceLicence = join(addonsDir, ACE_LICENCE);
+  if (!existsSync(aceLicence)) throw new Error(`${ACE_LICENCE} is missing; Ace3's notice must travel with its copy`);
+  cpSync(aceLicence, join(outRoot, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt'));
   // The route arrow's art (Display/Arrow.lua).
   const arrow = join(addonsDir, 'RXPGuides', 'Textures', 'rxp_navigation_arrow-1.blp');
   if (existsSync(arrow)) {

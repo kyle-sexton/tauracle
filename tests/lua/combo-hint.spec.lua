@@ -12,10 +12,22 @@
 -- loads: addon/Tauracle/Core/CombatQueue.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
 -- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
+-- loads: addon/Tauracle/Features/Gear/Options.lua
+-- loads: addon/Tauracle/Features/Training/Options.lua
+-- loads: addon/Tauracle/Features/Talents/Options.lua
+-- loads: addon/Tauracle/Features/Gathering/Options.lua
+-- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Automation/Options.lua
+-- loads: addon/Tauracle/Features/Settings/Options.lua
+-- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Display/ComboHint.lua
 
 local ns = __addon_ns
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 local points = 0
 local reads = 0
@@ -102,8 +114,11 @@ describe("The combo hint", function()
     expect(secret).to_equal(1)
   end)
 
-  it("stays hidden while its switch is off", function()
+  it("stays hidden once its switch is off (a switch changed in combat applies when combat ends)", function()
     ns.Features:Set("comboHint", false)
+    expect(ns.Features:IsOn("comboHint")).to_equal(true)
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(ns.Features:IsOn("comboHint")).to_equal(false)
     points = 4
     ns.Events:Dispatch("PLAYER_TARGET_CHANGED")
     expect(hint.shown).to_equal(false)

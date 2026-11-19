@@ -1,27 +1,27 @@
--- Options slice: the panel under the game's AddOns settings (Display/OptionsPanel.lua). It reads the model,
--- applies each change through the owning kernel call, and journals it. Changes apply out of combat.
+-- Options slice: the menu under the game's AddOns settings. The AceConfig dialog (Adapters/OptionsView/AceConfig.lua)
+-- when AceConfig-3.0 loaded, else the canvas (Display/OptionsPanel.lua): exactly one Tauracle entry. Both show the
+-- view model (Display/Options.lua) and hand each change back here; the settings port journals and defers it.
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local Options = {}
 
---- What the panel shows: each feature's switch, the goals and the saved one, and the data dates.
-function Options:Model()
-  local features = {}
-  for i, feature in ipairs(ns.Features.list) do
-    features[i] = { name = feature.name, label = feature.label, on = ns.Features:IsOn(feature.name) }
-  end
-  return {
-    features = features, goals = ns.Facade.Onboarding.modes, goal = ns.Plan:Goal(),
-    researchAsOf = ns.Plan:Get().researchAsOf, lastRun = ns.GeneratedPlan and ns.GeneratedPlan.refreshedAt,
-  }
+--- The view model: the settings port's groups and options.
+function Options:Model() return ns.OptionsView.Model(ns.Settings) end
+
+--- The canvas's model: the view model, the goals and the saved one, and the data dates.
+function Options:PanelModel()
+  local model = self:Model()
+  model.goals, model.goal = ns.Facade.Onboarding.modes, ns.Plan:Goal()
+  model.researchAsOf, model.lastRun = ns.Plan:Get().researchAsOf, ns.GeneratedPlan and ns.GeneratedPlan.refreshedAt
+  return model
 end
 
-function Options:Toggle(name, on)
-  ns.Features:Set(name, on)
-  ns.Journal:Append("options", name, { [name] = on == true })
-end
+function Options:Set(key, value) ns.Settings:Set(key, value) end
+
+--- Returns options to their defaults: one key, a group name, or "all".
+function Options:Reset(scope) ns.Settings:Reset(scope) end
 
 function Options:SetGoal(goal)
   ns.Plan:SetGoal(goal)
@@ -48,15 +48,17 @@ function Options:CombatSetupAgain()
   end)
 end
 
---- Builds the panel and lists it under the game's AddOns settings; once.
+--- Lists the menu under the game's AddOns settings; once.
 function Options:Register()
   if self.registered then return end
   self.registered = true
+  if ns.OptionsViews.AceConfig:Register(self) then return end
+  ns.Boot:Step("missing:AceConfig-3.0")
   local frame = ns.OptionsPanel:Build(self)
   if not api.RegisterOptionsPanel(frame, "Tauracle") then ns.Boot:Step("missing:SettingsApi") end
 end
 
---- Opens the panel out of combat.
+--- Opens the menu out of combat.
 function Options:Open()
   ns.CombatQueue:Run(function() api.OpenOptions() end)
 end

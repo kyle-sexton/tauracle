@@ -5,12 +5,27 @@
 ## Version: 0.1.0
 ## OptionalDeps: Tauracle_QuestieDB
 ## SavedVariables: TauracleDump
-## SavedVariablesPerCharacter: TauracleJournal, TauracleCharacter
+## SavedVariablesPerCharacter: TauracleJournal, TauracleCharacter, TauracleSettings
 
 Core\Boot.lua
 
 Vendor\Libs\LibStub\LibStub.lua
 Vendor\Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Vendor\Libs\AceDB-3.0\AceDB-3.0.lua
+Vendor\Libs\AceGUI-3.0\AceGUI-3.0.lua
+Vendor\Libs\AceGUI-3.0\widgets\AceGUIContainer-BlizOptionsGroup.lua
+Vendor\Libs\AceGUI-3.0\widgets\AceGUIContainer-InlineGroup.lua
+Vendor\Libs\AceGUI-3.0\widgets\AceGUIContainer-ScrollFrame.lua
+Vendor\Libs\AceGUI-3.0\widgets\AceGUIContainer-SimpleGroup.lua
+Vendor\Libs\AceGUI-3.0\widgets\AceGUIContainer-TreeGroup.lua
+Vendor\Libs\AceGUI-3.0\widgets\AceGUIWidget-Button.lua
+Vendor\Libs\AceGUI-3.0\widgets\AceGUIWidget-CheckBox.lua
+Vendor\Libs\AceGUI-3.0\widgets\AceGUIWidget-Heading.lua
+Vendor\Libs\AceGUI-3.0\widgets\AceGUIWidget-Label.lua
+Vendor\Libs\AceConfig-3.0\AceConfigRegistry-3.0\AceConfigRegistry-3.0.lua
+Vendor\Libs\AceConfig-3.0\AceConfigCmd-3.0\AceConfigCmd-3.0.lua
+Vendor\Libs\AceConfig-3.0\AceConfigDialog-3.0\AceConfigDialog-3.0.lua
+Vendor\Libs\AceConfig-3.0\AceConfig-3.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-2.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-Pins-2.0.lua
 Vendor\Zones\AreaToUiMap.lua
@@ -37,15 +52,22 @@ Core\CombatQueue.lua
 Kernel\Provenance.lua
 Kernel\Journal.lua
 Kernel\Plan.lua
+Kernel\Settings.lua
 Kernel\Features.lua
 Kernel\SourceRegistry.lua
+
+Adapters\Settings\Memory.lua
+Adapters\Settings\AceDB.lua
 
 Display\Dialog.lua
 Display\MapPins.lua
 Display\RouteLine.lua
 Display\Arrow.lua
+Display\Options.lua
 Display\OptionsPanel.lua
 Display\ComboHint.lua
+
+Adapters\OptionsView\AceConfig.lua
 
 Sources\QuestieDB\Adapter.lua
 Sources\Pawn\Adapter.lua
@@ -54,26 +76,35 @@ Sources\GatherLite\Adapter.lua
 Sources\RestedXP\Adapter.lua
 Sources\Aggregate\Adapter.lua
 
+Features\Quests\Options.lua
 Features\Quests\Service.lua
 Features\Quests\Pins.lua
 Features\Quests\Dump.lua
+Features\Gear\Options.lua
 Features\Gear\Service.lua
 Features\Gear\Tooltip.lua
 Features\Gear\Rewards.lua
 Features\Gear\Snapshot.lua
+Features\Training\Options.lua
 Features\Training\Service.lua
+Features\Talents\Options.lua
 Features\Talents\Service.lua
 Features\Talents\Panel.lua
+Features\Gathering\Options.lua
 Features\Gathering\Service.lua
 Features\Gathering\Pins.lua
+Features\Settings\Options.lua
 Features\Settings\Service.lua
+Features\Route\Options.lua
 Features\Route\Filter.lua
 Features\Route\Port.lua
 Features\Route\Service.lua
+Features\Automation\Options.lua
 Features\Automation\Service.lua
 Features\Onboarding\Service.lua
 Features\Onboarding\Wizard.lua
 Features\Options\Service.lua
+Features\CombatSetup\Options.lua
 Features\CombatSetup\Service.lua
 Features\CombatSetup\Confirm.lua
 Features\CombatSetup\Setup.lua
