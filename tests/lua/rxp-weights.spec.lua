@@ -1,0 +1,65 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Sources/RestedXP/Weights.lua
+
+local ns = __addon_ns
+local api = ns.ClientApi
+-- Invented weight sets in the shape tools/vendor.mjs writes (not RestedXP's numbers).
+ns.RXPStatWeights = {
+  { class = "DRUID", spec = "Balance", kind = "Speedrun", min = 10, max = 19, title = "Druid Speedrun 10-19", weights = { STAT_SPELLDAMAGE = 2 } },
+  { class = "DRUID", spec = "Feral Combat", kind = "Speedrun", min = 10, max = 19, title = "Druid Speedrun 10-19",
+    weights = { ITEM_MOD_STRENGTH_SHORT = 2, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 } },
+  { class = "DRUID", spec = "Feral Combat", kind = "Speedrun", min = 20, max = 29, title = "Druid Speedrun 20-29",
+    weights = { ITEM_MOD_STRENGTH_SHORT = 3 } },
+  { class = "DRUID", spec = "Feral Combat", kind = "Hardcore", min = 10, max = 19, title = "Druid Hardcore 10-19",
+    weights = { ITEM_MOD_STAMINA_SHORT = 4 } },
+  { class = "HUNTER", kind = "Speedrun", min = 10, max = 19, title = "Hunter Speedrun 10-19",
+    weights = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 1, ITEM_MOD_DAMAGE_PER_SECOND_SHORT_RANGED = 5, ITEM_MOD_CR_SPEED_SHORT_RANGED = 2 } },
+}
+local class, level = "DRUID", 15
+api.PlayerClass = function() return class end
+api.PlayerLevel = function() return level end
+TauracleCharacter = nil
+ns.Plan:Use({ scale = { class = 11, spec = 2, name = "Feral (Damage)" } })
+local V = ns.SourceAdapters.RestedXPWeights.provides.LevelingValue
+
+local sword = { equipLoc = "INVTYPE_2HWEAPON", stats = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 2, ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 8 } }
+
+describe("RestedXP leveling weights", function()
+  it("pick the set for the class, level band and the spec the plan's scale names", function()
+    expect(V:Label()).to_equal("Druid Speedrun 10-19 Feral Combat")
+    expect(V:Score(sword)).to_equal(5 * 2 + 8 * 10)
+    level = 25
+    expect(V:Score(sword)).to_equal(5 * 3)
+    level = 15
+  end)
+
+  it("use the Hardcore sets when the character follows the survival route", function()
+    TauracleCharacter = { safe = true }
+    expect(V:Label()).to_equal("Druid Hardcore 10-19 Feral Combat")
+    expect(V:Score(sword)).to_equal(2 * 4)
+    TauracleCharacter = nil
+  end)
+
+  it("read spell damage reported as spell power", function()
+    ns.Plan:Use({ scale = { class = 11, spec = 1, name = "Balance" } })
+    expect(V:Score({ equipLoc = "INVTYPE_HEAD", stats = { ITEM_MOD_SPELL_POWER_SHORT = 6 } })).to_equal(12)
+    ns.Plan:Use({ scale = { class = 11, spec = 2, name = "Feral (Damage)" } })
+  end)
+
+  it("weigh a ranged weapon's DPS and speed with the ranged keys, and a class-wide set wins over spec names", function()
+    class = "HUNTER"
+    local gun = { equipLoc = "INVTYPE_RANGEDRIGHT", stats = {}, weapon = { min = 10, max = 20, speed = 2 } }
+    -- DPS (10 + 20) / 2 / 2 = 7.5: 7.5 x 5 ranged DPS, plus speed 2 x 2; the melee DPS weight does not apply.
+    expect(V:Score(gun)).to_equal(41.5)
+    expect(V:Label()).to_equal("Hunter Speedrun 10-19")
+    class = "DRUID"
+  end)
+
+  it("answer nothing outside every band", function()
+    level = 70
+    expect(V:Score(sword)).to_be_nil()
+    level = 15
+  end)
+end)

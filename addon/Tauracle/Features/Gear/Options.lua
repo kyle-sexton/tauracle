@@ -2,11 +2,16 @@
 local _, ns = ...
 
 ns.Settings:Define({ key = "gearVerdicts", group = "Gear", label = "Gear verdicts on item tooltips",
-  description = "Adds an upgrade or not line to item tooltips, scored for your spec.",
+  description = "Adds an upgrade line (+N% vs the item it replaces) to item and loot roll tooltips, scored for your spec.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
 ns.Settings:Define({ key = "rewardHighlight", group = "Gear", label = "Quest reward highlight",
-  description = "Highlights the quest reward that is the best upgrade for you.",
+  description = "Marks every quest reward that is an upgrade, or the one that sells for most when none is.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
+
+-- Off by default: Pawn's scales are the ones Tauracle is checked against (AC25).
+ns.Settings:Define({ key = "gearLevelingWeights", group = "Gear", label = "Leveling stat weights",
+  description = "Scores gear with RestedXP's weights for your level band instead of Pawn's scales.",
+  default = false, recommended = { fast = false, safe = false, complete = false } })
 
 ns.Boot:Step("Features\\Gear\\Options.lua")

@@ -63,6 +63,31 @@ test('the schema check rejects unknown values, phases outside 16..22 and 25, and
   assert.match(validateLedger(ledger({ evidence: '' })).join(), /evidence is missing/);
 });
 
+// The fixture saves hold, per character, the pawn-compare entries Sources/Pawn/Live.lua writes: Turok compared item 1
+// twice (disagree, then agree after a change), disagreed on item 2 and skipped item 3; Sarkus agreed on item 1.
+const compareWtf = join(fixtures, '..', 'parity-compare', 'WTF');
+
+test('--compare Pawn counts each character\'s latest verdict per item and lists every disagreement', () => {
+  const r = run('--compare', 'Pawn', '--wtf', compareWtf);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split('\n'), [
+    'addon=Pawn items=3 agree=2 disagree=1 skipped=1',
+    'disagree character=Turok item=2 scale="Classic":DRUID2 tauracle=true pawn=false tauracleScore=12 pawnValue=11',
+  ]);
+});
+
+test('--compare Pawn --character reads one character\'s save only', () => {
+  const r = run('--compare', 'Pawn', '--wtf', compareWtf, '--character', 'Sarkus');
+  assert.equal(r.stdout.trim(), 'addon=Pawn items=1 agree=1 disagree=0 skipped=0');
+});
+
+test('--compare refuses an addon with no compare journal, and a folder with no Tauracle save', () => {
+  assert.match(run('--compare', 'Questie', '--wtf', compareWtf).stderr, /no compare journal for Questie/);
+  const none = run('--compare', 'Pawn', '--wtf', fixtures);
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /no Tauracle save/);
+});
+
 test('the committed ledgers cover the five deep-dive addons, are well formed, and only Questie\'s is a backlog', () => {
   const ledgers = readLedgers(PARITY_DIR);
   assert.deepEqual(ledgers.map((l) => l.addon), ['GatherLite', 'Pawn', 'Questie', 'RXPGuides', 'WhatsTraining']);

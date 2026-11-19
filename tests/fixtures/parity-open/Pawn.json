@@ -1,0 +1,15 @@
+{
+  "licence": "synthetic",
+  "addon": "Pawn",
+  "gate": true,
+  "note": "a replaced addon whose ledger still has a row to port",
+  "rows": [
+    {
+      "feature": "Verdict",
+      "value": "high",
+      "status": "todo",
+      "phase": 16,
+      "evidence": "phase 16"
+    }
+  ]
+}

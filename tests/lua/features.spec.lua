@@ -46,8 +46,10 @@ local function entries() return #TauracleJournal.entries end
 
 ns.Facade.Gear = {
   EvaluateItem = function() return { itemId = 7, usable = true, score = 3, equippedScore = 1, isUpgrade = true, scale = "Feral (Damage)" } end,
-  ChooseReward = function() return { index = 1, itemId = 9 } end,
+  AdviseRewards = function() return { upgrades = { { index = 1, itemId = 9 } }, trinkets = {}, best = 1 } end,
 }
+api.ItemStats = function() return {} end
+api.TooltipBorder = function() end
 local function tooltip()
   local lines = {}
   return { AddLine = function(_, text) lines[#lines + 1] = text end }, lines

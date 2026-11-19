@@ -34,3 +34,19 @@ describe("ClientApi", function()
     expect(api.Global("SLASH_TAUR1")).to_be_nil()
   end)
 end)
+
+describe("Item tooltip hook", function()
+  it("hands over the item tooltips the player sees, never a hidden scanning tooltip such as Pawn's", function()
+    local postCall
+    Enum = { TooltipDataType = { Item = 0 } }
+    TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) postCall = fn end }
+    local seen = {}
+    api.OnItemTooltip(function(tooltip, link) seen[#seen + 1] = tooltip:GetName() .. "=" .. link end)
+    local function tip(name) return { GetName = function() return name end, GetItem = function() return "Sword", "[Sword]" end } end
+    postCall(tip("PawnPrivateTooltip1"))
+    postCall(tip("GameTooltip"))
+    postCall(tip("ItemRefTooltip"))
+    expect(seen).to_equal({ "GameTooltip=[Sword]", "ItemRefTooltip=[Sword]" })
+    Enum, TooltipDataProcessor = nil, nil
+  end)
+end)

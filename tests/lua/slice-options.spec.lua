@@ -31,13 +31,14 @@ local MENU = { Questing = true, Route = true, Gear = true, ["Training and Talent
   Automation = true, Display = true }
 
 describe("Each slice's Options.lua", function()
-  it("declares every switch that existed before the port, on by default, plus junk selling, off by default", function()
+  it("declares every switch that existed before the port, on by default, plus junk selling and leveling weights, off by default", function()
     for _, key in ipairs(SWITCHES) do
       expect(S:Option(key) ~= nil and key).to_equal(key)
       expect(S:Get(key)).to_equal(true)
     end
     expect(S:Get("sellJunk")).to_equal(false)
-    expect(#S:Options()).to_equal(#SWITCHES + 1)
+    expect(S:Get("gearLevelingWeights")).to_equal(false)
+    expect(#S:Options()).to_equal(#SWITCHES + 2)
   end)
 
   it("gives each option a menu group, a label, a one-line description and a recommended value per goal", function()

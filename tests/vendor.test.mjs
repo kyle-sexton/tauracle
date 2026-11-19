@@ -96,12 +96,25 @@ test('the area-to-map table is generated with overrides applied', async (t) => {
   assert.deepEqual(ns.AreaToUiMap, { 0: 0, 1: 1426, 12: 1453, 141: 1438 });
 });
 
-test('Pawn\'s Forever scales are extracted as data, keyed by class and spec', async (t) => {
+// Expected weights are worked by hand from the synthetic ScaleTemplates.lua and ClassicHawsJon.lua fixtures, in the
+// order Pawn applies at login: template starter values with the class never-usable list, the provider's weights on
+// top, zero weights dropped, then the Forever corrections (Mana, Health, resilience and spell power dropped; an
+// ignore weight on a primary stat dropped; spell hit, crit and haste folded into hit, crit and haste, larger wins).
+test('Pawn\'s Forever scales are extracted with the template merge, keyed by class and spec', async (t) => {
   const { out } = await runAsync(t);
   const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'Pawn', 'Scales.lua'), 'utf8');
-  const { ns } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)`, ['ns']);
-  assert.deepEqual(ns.PawnScales['11']['2'], { Strength: 2, Agility: 1.5, MeleeDps: 4, HitRating: 2 });
-  assert.deepEqual(ns.PawnScales['4']['0'], { IsShield: -1000000, Agility: 1.2 });
+  const { druid1, druid2, rogue0 } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)
+druid1, druid2, rogue0 = ns.PawnScales[11][1], ns.PawnScales[11][2], ns.PawnScales[4][0]`, ['druid1', 'druid2', 'rogue0']);
+  const ignore = -1000000;
+  assert.deepEqual(druid2, {
+    Stamina: 0.01, Armor: 0.1, HitRating: 2, CritRating: 1, HasteRating: 1, IsWand: ignore, IsPlate: ignore,
+    Strength: 2, Agility: 1.5, MeleeDps: 4,
+  }, 'template starter values fill the stats the provider left out; the provider wins where it names one');
+  assert.deepEqual(druid1, { Armor: 0.1, HitRating: 9, CritRating: 3, HasteRating: 1, IsWand: ignore, IsPlate: ignore },
+    'a zero provider weight removes the template value; spell hit replaces the dropped hit; the larger crit stays');
+  assert.deepEqual(rogue0, {
+    Armor: 0.1, HitRating: 1, CritRating: 1, HasteRating: 1, IsPlate: ignore, IsMail: ignore, IsShield: ignore, Agility: 1.2,
+  }, 'the Forever addition to the never-usable list applies; an ignore weight on stamina is dropped');
 });
 
 test('WhatsTraining\'s Forever trainer spells are extracted as data, keyed by class file and level', async (t) => {
@@ -129,9 +142,25 @@ test('GatherLite\'s node kinds and Forever node positions are vendored as data, 
   assert.ok(existsSync(join(dir, 'icons', 'Ore', 'copper.tga')));
 });
 
+test('RestedXP\'s level-banded Forever stat weights are extracted as data with its licence, zero weights dropped', async (t) => {
+  const { out } = await runAsync(t);
+  const dir = join(out, 'Tauracle', 'Vendor', 'RestedXP');
+  const source = readFileSync(join(dir, 'StatWeights.lua'), 'utf8');
+  const { sets } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)\nsets = ns.RXPStatWeights`, ['sets']);
+  assert.deepEqual(sets, [
+    { class: 'DRUID', spec: 'Feral Combat', kind: 'Speedrun', min: 10, max: 19, title: 'Druid Speedrun 10-19',
+      weights: { ITEM_MOD_STRENGTH_SHORT: 2, ITEM_MOD_DAMAGE_PER_SECOND_SHORT: 14 } },
+    { class: 'PRIEST', spec: 'Discipline', kind: 'Hardcore', min: 10, max: 19, title: 'Priest Hardcore 10-19',
+      weights: { ITEM_MOD_INTELLECT_SHORT: 1.5 } },
+    { class: 'WARRIOR', kind: 'Speedrun', min: 1, max: 9, title: 'Warrior Speedrun 1-9', weights: { ITEM_MOD_STRENGTH_SHORT: 1.25 } },
+  ]);
+  assert.deepEqual(readFileSync(join(dir, 'LICENSE')), readFileSync(join(addonsDir, 'RXPGuides', 'LICENSE')));
+});
+
 test('the report names each source and its version', async (t) => {
   const { report } = await runAsync(t);
-  assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'RXPGuides-Libs:copied', 'QuestieDB-Zones:3-areas', 'Pawn-Scales:2-scales', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:3-objects']);
+  assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'RXPGuides-Libs:copied', 'QuestieDB-Zones:3-areas',
+    'Pawn-Scales:3-scales', 'RXPGuides-StatWeights:3-sets', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:3-objects']);
 });
 
 test('WhatsTraining\'s and GatherLite\'s MIT licence files travel with their vendored copies', async (t) => {

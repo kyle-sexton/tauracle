@@ -8,100 +8,351 @@
 -- loads: addon/Tauracle/Core/ClientApi/Settings.lua
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
 -- loads: addon/Tauracle/Kernel/Provenance.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Gear/Options.lua
 -- loads: addon/Tauracle/Sources/Pawn/Adapter.lua
+-- loads: addon/Tauracle/Sources/RestedXP/Weights.lua
+-- loads: addon/Tauracle/Features/Gear/ItemReader.lua
 -- loads: addon/Tauracle/Features/Gear/Service.lua
 
 local ns = __addon_ns
+ns.Settings:Use(ns.SettingsAdapters.Memory.New())
 local api = ns.ClientApi
 api.Now = function() return 1 end
 api.PlayerName = function() return "Turok" end
+api.InCombat = function() return false end
 
-ns.PawnScales = { [11] = { [2] = { Strength = 2, Agility = 1.5, Stamina = 0.5, MeleeDps = 4 } } }
-api.PlayerClassId = function() return 11 end
-TauracleCharacter = nil
-ns.GeneratedPlan = { defaults = { [11] = 2 }, plans = { [11] = { [2] = {
-  scale = { class = 11, spec = 2, name = "Feral (Damage)" },
-  usable = { armor = { 0, 1, 2 }, weapons = { 4, 5, 6, 10, 13, 15 } },
-  sourcePriority = { ItemValue = { Score = { "Pawn" } } },
-}, [3] = { scale = { class = 11, spec = 3, name = "Feral (Tank)" }, usable = { armor = { 0, 1, 2 }, weapons = { 4, 5, 6, 10, 13, 15 } },
-  sourcePriority = { ItemValue = { Score = { "Pawn" } } } } } } }
-ns.PawnScales[11][3] = { Stamina = 1 }
-
--- Invented weights (not Pawn's). Items: link -> { info, stats }. Armor class 4 (subclass 2 leather, 3 mail), weapon class 2.
-local items = {
-  equippedChest = { info = { itemId = 1, equipLoc = "INVTYPE_CHEST", classId = 4, subclassId = 2 }, stats = { ITEM_MOD_AGILITY_SHORT = 4 } },
-  betterChest = { info = { itemId = 2, equipLoc = "INVTYPE_CHEST", classId = 4, subclassId = 2 }, stats = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 3 } },
-  mailChest = { info = { itemId = 3, equipLoc = "INVTYPE_CHEST", classId = 4, subclassId = 3 }, stats = { ITEM_MOD_STRENGTH_SHORT = 50 } },
-  staff = { info = { itemId = 4, equipLoc = "INVTYPE_2HWEAPON", classId = 2, subclassId = 10 }, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10.5 } },
-  potion = { info = { itemId = 5, equipLoc = "", classId = 0, subclassId = 1 }, stats = {} },
+-- Invented weights and items (not Pawn's); every expected score below is worked by hand from these tables.
+local IGNORE = -1000000
+ns.PawnScales = {
+  [11] = { [2] = { Strength = 2, Agility = 1, Stamina = 0.5, MeleeDps = 4, IsWand = IGNORE }, [3] = { Stamina = 1 } },
+  [3] = { [2] = { Agility = 1, MeleeDps = 2, RangedDps = 6 } },
+  [1] = { [2] = { Strength = 2, MeleeDps = 4, MeleeMinDamage = 1, MeleeMaxDamage = 1 } },
+  [7] = { [1] = { Strength = 1, MeleeDps = 3, IsOffHand = IGNORE } },
 }
-api.ItemInfo = function(link) return items[link] and items[link].info end
-api.ItemStats = function(link) return items[link].stats end
-api.EquippedLink = function(slot) return slot == 5 and "equippedChest" or nil end
-api.ItemName = function(link) return link end
+local ANY_ARMOR, ANY_WEAPON = { 0, 1, 2, 3, 4, 6 }, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18, 19 }
+local function plan(class, spec, name, armor)
+  return { scale = { class = class, spec = spec, name = name }, usable = { armor = armor or ANY_ARMOR, weapons = ANY_WEAPON },
+    sourcePriority = { ItemValue = { Score = { "Pawn" } } } }
+end
+ns.GeneratedPlan = { defaults = { [11] = 2, [3] = 2, [1] = 2, [7] = 1 }, plans = {
+  [11] = { [2] = plan(11, 2, "Feral (Damage)", { 0, 1, 2 }), [3] = plan(11, 3, "Feral (Tank)", { 0, 1, 2 }) },
+  [3] = { [2] = plan(3, 2, "Marksmanship") }, [1] = { [2] = plan(1, 2, "Fury") }, [7] = { [1] = plan(7, 1, "Enhancement", { 0, 2, 3, 6 }) },
+} }
+local CLASS = { [11] = "DRUID", [3] = "HUNTER", [1] = "WARRIOR", [7] = "SHAMAN" }
+local classId, level = 11, 30
+api.PlayerClassId = function() return classId end
+api.PlayerClass = function() return CLASS[classId] end
+api.PlayerLevel = function() return level end
 
-TauracleJournal = nil
+-- Item id -> { loc, class, sub, stats, lines?, unloaded? }. Armor class 4 (1 cloth, 2 leather, 3 mail), weapon class 2.
+local A, W = 4, 2
+local items = {
+  [1] = { name = "Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 4 } },
+  [2] = { name = "Better Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_STRENGTH_SHORT = 5, ITEM_MOD_STAMINA_SHORT = 3 } },
+  [3] = { name = "Mail Chest", loc = "INVTYPE_CHEST", class = A, sub = 3, stats = { ITEM_MOD_STRENGTH_SHORT = 50 } },
+  [4] = { name = "Staff", loc = "INVTYPE_2HWEAPON", class = W, sub = 10, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10.5 } },
+  [5] = { name = "Potion", loc = "", class = 0, sub = 1, stats = {} },
+  [10] = { name = "Neck", loc = "INVTYPE_NECK", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 100 } },
+  [11] = { name = "Neck +0.4%", loc = "INVTYPE_NECK", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 100.4 } },
+  [12] = { name = "Neck +0.6%", loc = "INVTYPE_NECK", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 100.6 } },
+  [20] = { name = "Ring A", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 20 } },
+  [21] = { name = "Ring B", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 10 } },
+  [22] = { name = "Ring C", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 15 } },
+  [23] = { name = "Ring D", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 9 } },
+  [30] = { name = "Trinket", loc = "INVTYPE_TRINKET", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 50 } },
+  [40] = { name = "Unloaded Boots", loc = "INVTYPE_FEET", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 5 }, unloaded = true },
+  [41] = { name = "Unloaded Cloak", loc = "INVTYPE_CLOAK", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 1 }, unloaded = true },
+  [42] = { name = "Cloak", loc = "INVTYPE_CLOAK", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 5 } },
+  [43] = { name = "Cloth Robe", loc = "INVTYPE_ROBE", class = A, sub = 1, stats = { ITEM_MOD_STRENGTH_SHORT = 5 } },
+  [45] = { name = "Wand", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 19, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20 } },
+  [50] = { name = "Gun", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 3, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 7.5 } },
+  [51] = { name = "Bow", loc = "INVTYPE_RANGED", class = W, sub = 2, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 } },
+  [52] = { name = "Throwing Axe", loc = "INVTYPE_THROWN", class = W, sub = 16, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 4 } },
+  [53] = { name = "Crossbow", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 18, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 6 } },
+  [55] = { name = "Hunter Mail", loc = "INVTYPE_CHEST", class = A, sub = 3, stats = { ITEM_MOD_AGILITY_SHORT = 9 } },
+  [60] = { name = "Greatsword", loc = "INVTYPE_2HWEAPON", class = W, sub = 8, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 } },
+  [61] = { name = "Sword", loc = "INVTYPE_WEAPON", class = W, sub = 7, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20 } },
+  [62] = { name = "Mace", loc = "INVTYPE_WEAPON", class = W, sub = 4, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 } },
+  [63] = { name = "Poleaxe", loc = "INVTYPE_2HWEAPON", class = W, sub = 1, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 30 } },
+  [64] = { name = "Ranged Sword", loc = "INVTYPE_WEAPON", class = W, sub = 7, stats = {},
+    lines = { { left = "Ranged Sword" }, { left = "10 - 20 Damage", right = "Speed 2.00" } } },
+}
+-- A link in the game's shape: item:<id>:<enchant>:<gem1..gem4>:<suffix>.
+local function link(id, enchant, suffix) return "item:" .. id .. ":" .. (enchant or "") .. "::::" .. ":" .. (suffix or "") end
+local function rec(l) return items[tonumber(l:match("item:(%d+)"))] end
+-- The game counts an enchant (enchant id 55 here) in the stats of the link that carries it.
+api.ItemInfo = function(l)
+  local r = rec(l)
+  return r and { itemId = tonumber(l:match("item:(%d+)")), equipLoc = r.loc, classId = r.class, subclassId = r.sub }
+end
+api.ItemLoaded = function(l) return not rec(l).unloaded end
+api.ItemStats = function(l)
+  local out = {}
+  for k, v in pairs(rec(l).stats) do out[k] = v end
+  if l:match("^item:%d+:55:") then out.ITEM_MOD_STAMINA_SHORT = (out.ITEM_MOD_STAMINA_SHORT or 0) + 10 end
+  return out
+end
+api.ItemTooltipLines = function(l) return rec(l).lines or {} end
+api.ItemTextFormats = function() return {} end
+api.ItemName = function(l) return rec(l).name end
+local sellPrice = {}
+api.ItemSellPrice = function(l) return sellPrice[tonumber(l:match("item:(%d+)"))] end
+local equipped = {}
+api.EquippedLink = function(slot) return equipped[slot] end
+local function wear(set)
+  equipped = {}
+  for slot, id in pairs(set) do equipped[slot] = type(id) == "string" and id or link(id) end
+  ns.ItemReader.Reset()
+end
+
+TauracleJournal, TauracleCharacter = nil, nil
 ns.Journal:Init()
+ns.RXPStatWeights = { { class = "DRUID", kind = "Speedrun", min = 1, max = 60, title = "Druid Speedrun 1-60",
+  weights = { ITEM_MOD_STRENGTH_SHORT = 10 } } }
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.Pawn)
+registry:Register(ns.SourceAdapters.RestedXPWeights)
 registry:Load()
 ns.Sources = registry
+local G = Tauracle.Gear
+local function as(class, lvl) classId, level = class, lvl or 30 ns.ItemReader.Reset() end
 
 describe("Gear service", function()
-  it("scores an item on the plan's Pawn scale and calls it an upgrade over what is equipped", function()
-    local v = Tauracle.Gear:EvaluateItem("betterChest")
+  it("scores an item on the plan's Pawn scale and gives the gain over the equipped item as a percent", function()
+    as(11) wear({ [5] = 1 })
+    local v = G:EvaluateItem(link(2))
     expect(v.score).to_equal(5 * 2 + 3 * 0.5)
-    expect(v.equippedScore).to_equal(6)
+    expect(v.equippedScore).to_equal(4)
     expect(v.isUpgrade).to_equal(true)
+    expect(v.percent).to_equal(1.875)
+    expect(v.versus).to_equal("Chest")
     expect(v.scale).to_equal("Feral (Damage)")
     expect(v.provenance.sourceId).to_equal("Pawn")
   end)
 
-  it("says the equipped item itself is no upgrade", function()
-    expect(Tauracle.Gear:EvaluateItem("equippedChest").isUpgrade).to_equal(false)
+  it("compares both sides unenchanted: the equipped chest's enchant adds nothing to what it is worth", function()
+    as(11) wear({ [5] = link(1, "55") })
+    expect(G:EvaluateItem(link(2)).equippedScore).to_equal(4)
   end)
 
-  it("marks armor the class cannot wear as unusable, whatever its stats", function()
-    local v = Tauracle.Gear:EvaluateItem("mailChest")
+  it("never calls the equipped item its own upgrade, enchanted or not", function()
+    as(11) wear({ [5] = link(1, "55") })
+    local v = G:EvaluateItem(link(1))
+    expect(v.equipped).to_equal(true)
+    expect(v.isUpgrade).to_equal(false)
+  end)
+
+  it("calls neither equipped ring an upgrade, and compares a new ring with the weaker one", function()
+    as(11) wear({ [11] = 20, [12] = 21 })
+    expect(G:EvaluateItem(link(20)).equipped).to_equal(true)
+    expect(G:EvaluateItem(link(21)).equipped).to_equal(true)
+    expect(G:EvaluateItem(link(20)).isUpgrade).to_equal(false)
+    local c = G:EvaluateItem(link(22))
+    expect(c.isUpgrade).to_equal(true)
+    expect(c.equippedScore).to_equal(10)
+    expect(c.versus).to_equal("Ring B")
+    expect(c.percent).to_equal(0.5)
+    expect(G:EvaluateItem(link(23)).isUpgrade).to_equal(false)
+  end)
+
+  it("calls any ring an upgrade while a ring slot is empty", function()
+    as(11) wear({ [11] = 20 })
+    local v = G:EvaluateItem(link(23))
+    expect(v.emptySlot).to_equal(true)
+    expect(v.isUpgrade).to_equal(true)
+  end)
+
+  it("gives trinkets no score verdict", function()
+    as(11) wear({})
+    local v = G:EvaluateItem(link(30))
+    expect(v.trinket).to_equal(true)
+    expect(v.isUpgrade).to_equal(false)
+  end)
+
+  it("needs a gain of at least 0.5%: 100.4 over 100 is not an upgrade, 100.6 is", function()
+    as(11) wear({ [2] = 10 })
+    expect(G:EvaluateItem(link(11)).isUpgrade).to_equal(false)
+    local v = G:EvaluateItem(link(12))
+    expect(v.isUpgrade).to_equal(true)
+    expect(math.floor(v.percent * 10000 + 0.5)).to_equal(60)
+  end)
+
+  it("gives no verdict until the item's data loads, and none while an equipped item's has not", function()
+    as(11) wear({})
+    local v = G:EvaluateItem(link(40))
+    expect(v.pending).to_equal(true)
+    expect(v.isUpgrade).to_equal(false)
+    expect(v.score).to_be_nil()
+    wear({ [15] = 41 })
+    local c = G:EvaluateItem(link(42))
+    expect(c.pending).to_equal(true)
+    expect(c.isUpgrade).to_equal(false)
+  end)
+
+  it("marks an item the scale gives a never-usable weight as one the class can't use", function()
+    as(11) wear({})
+    local v = G:EvaluateItem(link(45))
+    expect(v.usable).to_equal(false)
+    expect(v.score).to_equal(0)
+    expect(v.isUpgrade).to_equal(false)
+  end)
+
+  it("marks armor the plan rules out as unusable, whatever its stats", function()
+    as(11) wear({})
+    local v = G:EvaluateItem(link(3))
     expect(v.usable).to_equal(false)
     expect(v.isUpgrade).to_equal(false)
   end)
 
-  it("counts weapon DPS, which matters for feral in Forever", function()
-    expect(Tauracle.Gear:EvaluateItem("staff").score).to_equal(42)
+  it("lets every class wear a cloak, which the game files as cloth, even when the plan's armor list has no cloth", function()
+    as(7) wear({})
+    expect(G:EvaluateItem(link(42)).usable).to_equal(true)
+    expect(G:EvaluateItem(link(43)).usable).to_equal(false)
+  end)
+
+  it("counts melee weapon DPS with the melee weight", function()
+    as(11) wear({})
+    expect(G:EvaluateItem(link(4)).score).to_equal(42)
   end)
 
   it("returns nil for an item that is not gear", function()
-    expect(Tauracle.Gear:EvaluateItem("potion")).to_be_nil()
-  end)
-
-  it("picks the quest reward with the biggest gain and records the pick", function()
-    local pick = Tauracle.Gear:ChooseReward(77, { "mailChest", "betterChest", "potion" })
-    expect(pick.index).to_equal(2)
-    expect(pick.itemId).to_equal(2)
-    local last = TauracleJournal.entries[#TauracleJournal.entries]
-    expect(last.kind).to_equal("reward-pick")
-    expect(last.data.index).to_equal(2)
-  end)
-
-  it("returns nil when no reward is usable gear", function()
-    expect(Tauracle.Gear:ChooseReward(78, { "potion", "mailChest" })).to_be_nil()
+    expect(G:EvaluateItem(link(5))).to_be_nil()
   end)
 
   it("uses the spec the character saved instead of the class default", function()
+    as(11) wear({})
     TauracleCharacter = { spec = 3 }
-    expect(Tauracle.Gear:EvaluateItem("betterChest").scale).to_equal("Feral (Tank)")
-    expect(Tauracle.Gear:EvaluateItem("betterChest").score).to_equal(3)
+    expect(G:EvaluateItem(link(2)).scale).to_equal("Feral (Tank)")
+    expect(G:EvaluateItem(link(2)).score).to_equal(3)
     TauracleCharacter = nil
   end)
 
   it("has no scale for a class with no plan", function()
-    api.PlayerClassId = function() return 1 end
-    expect(Tauracle.Gear:EvaluateItem("betterChest").score).to_be_nil()
-    api.PlayerClassId = function() return 11 end
+    as(5) wear({})
+    expect(G:EvaluateItem(link(2)).score).to_be_nil()
+  end)
+end)
+
+describe("Gear service, ranged slot", function()
+  it("gives guns, crossbows, bows and thrown weapons a verdict against the ranged slot", function()
+    as(3) wear({ [18] = 51 })
+    for _, id in ipairs({ 50, 53, 52 }) do expect(G:EvaluateItem(link(id)).equippedScore).to_equal(30) end
+    expect(G:EvaluateItem(link(51)).equipped).to_equal(true)
+  end)
+
+  it("scores ranged weapon DPS with the ranged weight, not the melee one", function()
+    as(3) wear({ [18] = 51 })
+    local gun = G:EvaluateItem(link(50))
+    expect(gun.score).to_equal(7.5 * 6)
+    expect(gun.isUpgrade).to_equal(true)
+    expect(gun.percent).to_equal(0.5)
+    expect(gun.versus).to_equal("Bow")
+    expect(G:EvaluateItem(link(52)).isUpgrade).to_equal(false)
+  end)
+end)
+
+describe("Gear service, armor and handedness", function()
+  it("does not offer mail to a hunter until level 40", function()
+    as(3, 39) wear({ [5] = 1 })
+    expect(G:EvaluateItem(link(55)).wrongArmor).to_equal(true)
+    expect(G:EvaluateItem(link(55)).isUpgrade).to_equal(false)
+    as(3, 40) wear({ [5] = 1 })
+    expect(G:EvaluateItem(link(55)).isUpgrade).to_equal(true)
+  end)
+
+  it("offers no one-hander while a two-hander is equipped", function()
+    as(1) wear({ [16] = 60 })
+    local v = G:EvaluateItem(link(61))
+    expect(v.wrongHand).to_equal(true)
+    expect(v.isUpgrade).to_equal(false)
+  end)
+
+  it("offers no two-hander while a one-hander is equipped, and fills an empty off hand with a one-hander", function()
+    as(1) wear({ [16] = 62 })
+    expect(G:EvaluateItem(link(63)).wrongHand).to_equal(true)
+    local v = G:EvaluateItem(link(61))
+    expect(v.emptySlot).to_equal(true)
+    expect(v.isUpgrade).to_equal(true)
+  end)
+
+  it("compares a one-hander with the main hand only when the scale rules out the off hand", function()
+    as(7) wear({ [16] = 62 })
+    local v = G:EvaluateItem(link(61))
+    expect(v.emptySlot).to_be_nil()
+    expect(v.equippedScore).to_equal(15)
+    expect(v.percent).to_equal(3)
+  end)
+
+  it("scores a weapon from its tooltip damage range and speed when the stats carry no DPS", function()
+    as(1) wear({})
+    -- DPS (10 + 20) / 2.0 / 2 = 7.5: 7.5 x 4 melee DPS, plus 10 x 1 minimum and 20 x 1 maximum damage.
+    expect(G:EvaluateItem(link(64)).score).to_equal(60)
+  end)
+end)
+
+describe("Gear service, leveling weights", function()
+  it("scores with RestedXP's level band only once the player switches leveling weights on", function()
+    as(11) wear({ [5] = 1 })
+    expect(G:EvaluateItem(link(2)).score).to_equal(11.5)
+    ns.Features:Set("gearLevelingWeights", true)
+    local v = G:EvaluateItem(link(2))
+    expect(v.score).to_equal(50)
+    expect(v.equippedScore).to_equal(0)
+    expect(v.scale).to_equal("Druid Speedrun 1-60")
+    expect(v.provenance.sourceId).to_equal("RestedXPWeights")
+    ns.Features:Set("gearLevelingWeights", false)
+  end)
+end)
+
+describe("Gear service, random suffixes", function()
+  it("treats another suffix of the equipped item as a different item, compared like any other", function()
+    as(11) wear({ [5] = link(1, "55", "7") })
+    local v = G:EvaluateItem(link(1, nil, "8"))
+    expect(v.equipped).to_be_nil()
+    expect(v.equippedScore).to_equal(4)
+    expect(G:EvaluateItem(link(1, nil, "7")).equipped).to_equal(true)
+  end)
+end)
+
+describe("Quest reward advice", function()
+  it("lists every upgrade among the choices, picks the biggest, and records the advice", function()
+    as(11) wear({ [5] = 1, [2] = 10 })
+    local advice = G:AdviseRewards(77, { link(3), link(2), link(5), link(12) })
+    expect(#advice.upgrades).to_equal(2)
+    expect(advice.upgrades[1].index).to_equal(2)
+    expect(advice.upgrades[2].index).to_equal(4)
+    expect(advice.best).to_equal(2)
+    expect(advice.vendor).to_be_nil()
+    local last = TauracleJournal.entries[#TauracleJournal.entries]
+    expect(last.kind).to_equal("reward-pick")
+    expect(last.data.best).to_equal(2)
+    expect(last.data.upgrades).to_equal(2)
+  end)
+
+  it("points at the choice that sells for most when none is an upgrade", function()
+    as(11) wear({ [5] = 2, [2] = 10 })
+    sellPrice = { [1] = 120, [11] = 300 }
+    local advice = G:AdviseRewards(78, { link(1), link(11), link(3) })
+    expect(#advice.upgrades).to_equal(0)
+    expect(advice.best).to_be_nil()
+    expect(advice.vendor).to_equal(2)
+  end)
+
+  it("marks trinkets and points at no sale when a choice is a trinket", function()
+    as(11) wear({ [5] = 2, [2] = 10 })
+    sellPrice = { [1] = 120, [30] = 50 }
+    local advice = G:AdviseRewards(79, { link(1), link(30) })
+    expect(advice.trinkets).to_equal({ 2 })
+    expect(advice.vendor).to_be_nil()
+    sellPrice = {}
   end)
 end)

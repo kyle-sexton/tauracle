@@ -51,12 +51,13 @@ test('running disable twice keeps the first backup, and restore brings the origi
 const tool = join(import.meta.dirname, '..', 'tools', 'sources.mjs');
 const parityFixtures = join(import.meta.dirname, 'fixtures', 'parity');
 
-test('--disable --addon Pawn against a fixture WTF folder is refused by the parity check and changes nothing', (t) => {
+test('--disable --addon Pawn against a fixture WTF folder is refused by a failing parity check and changes nothing', (t) => {
   const wtf = sandbox(t);
   const before = readFileSync(join(turok(wtf), 'AddOns.txt'));
-  const run = spawnSync(process.execPath, [tool, '--disable', '--addon', 'Pawn', '--wtf', wtf], { encoding: 'utf8' });
+  const parity = join(import.meta.dirname, 'fixtures', 'parity-open');
+  const run = spawnSync(process.execPath, [tool, '--disable', '--addon', 'Pawn', '--wtf', wtf, '--parity', parity], { encoding: 'utf8' });
   assert.equal(run.status, 1);
-  assert.match(run.stderr, /refused: node tools\/parity\.mjs --check Pawn fails: \d+ high or medium rows are still todo/);
+  assert.match(run.stderr, /refused: node tools\/parity\.mjs --check Pawn fails: 1 high or medium rows are still todo/);
   assert.deepEqual(readFileSync(join(turok(wtf), 'AddOns.txt')), before);
   assert.deepEqual(readdirSync(turok(wtf)).filter((f) => f.includes('backup')), []);
 });

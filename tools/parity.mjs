@@ -1,11 +1,14 @@
 // Parity ledgers (AC24): per source addon, every feature of its deep dive with its value and whether Tauracle has it.
 // Usage: node tools/parity.mjs --check <addon> | --report   [--dir <ledger folder>, default data/parity]
+//        node tools/parity.mjs --compare Pawn [--character <name>] [--wtf <WTF folder>]
 // --check exits 1 while a high or medium row is `todo` (a ledger with "gate": false is a backlog and always passes);
 // tools/sources.mjs --disable refuses an addon whose check fails. --report prints counts per addon, then each high or
-// medium `todo` row no phase delivers (`unphased`), which are the waiver questions for the player.
+// medium `todo` row no phase delivers (`unphased`), which are the waiver questions for the player. --compare reads the
+// pawn-compare Journal entries of every character's save (or one) and prints items=N agree=A disagree=D, then each disagreement.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { repoRoot } from './config.mjs';
+import { loadConfig, repoRoot } from './config.mjs';
+import { readJournalFile, savePaths } from './journal.mjs';
 
 export const PARITY_DIR = join(repoRoot, 'data', 'parity');
 const VALUES = ['high', 'medium', 'low'];
@@ -85,6 +88,39 @@ export function formatReport(ledgers) {
   return lines.join('\n');
 }
 
+// The Journal kind each source addon's live comparison writes (Sources/<addon>/Live.lua).
+const COMPARE_KINDS = { Pawn: 'pawn-compare' };
+
+/** { items, agree, disagree, skipped, disagreements }: the latest compare entry per character and item. */
+export function compareSummary(saves, kind) {
+  const latest = new Map();
+  for (const { character, entries } of saves) {
+    for (const e of entries) if (e.kind === kind) latest.set(`${character}\0${e.subject}`, { character, entry: e });
+  }
+  const rows = [...latest.values()];
+  const compared = rows.filter((r) => r.entry.data?.status === 'compared');
+  const disagreements = compared.filter((r) => r.entry.data.agree !== true);
+  return { items: compared.length, agree: compared.length - disagreements.length, disagree: disagreements.length,
+    skipped: rows.length - compared.length, disagreements };
+}
+
+export function formatCompare(addon, s) {
+  const field = (d, k) => (d[k] === undefined ? [] : [`${k}=${d[k]}`]);
+  return [`addon=${addon} items=${s.items} agree=${s.agree} disagree=${s.disagree} skipped=${s.skipped}`,
+    ...s.disagreements.map(({ character, entry }) => [`disagree character=${character} item=${entry.subject.replace(/^item:/, '')}`,
+      ...['scale', 'tauracle', 'pawn', 'tauracleScore', 'pawnValue', 'tauraclePercent', 'pawnPercent'].flatMap((k) => field(entry.data, k))].join(' '))].join('\n');
+}
+
+async function runCompare(addon, wtfDir, character) {
+  const kind = COMPARE_KINDS[addon];
+  if (!kind) throw new Error(`no compare journal for ${addon}; known: ${Object.keys(COMPARE_KINDS).join(', ')}`);
+  const files = savePaths(wtfDir).filter((s) => !character || s.character.toLowerCase() === character.toLowerCase());
+  if (!files.length) throw new Error(`no Tauracle save under ${wtfDir}${character ? ` for ${character}` : ''}: log in with Tauracle enabled, then /reload`);
+  const saves = [];
+  for (const s of files) saves.push({ character: s.character, entries: await readJournalFile(s.file) });
+  return formatCompare(addon, compareSummary(saves, kind));
+}
+
 export function formatCheck(addon, result) {
   const head = `addon=${addon} check=${result.ok ? 'pass' : 'fail'} todo=${result.todo.length}${result.gate ? '' : ' gate=false (backlog, never blocks)'}`;
   if (result.ok) return head;
@@ -98,7 +134,15 @@ if (import.meta.main) {
     return i === -1 ? undefined : args[i + 1];
   };
   const dir = option('--dir') ?? PARITY_DIR;
-  if (args.includes('--report')) {
+  if (option('--compare')) {
+    try {
+      const wtf = option('--wtf') ?? join(loadConfig().wowRoot, 'WTF');
+      console.log(await runCompare(option('--compare'), wtf, option('--character')));
+    } catch (error) {
+      console.error(error.message);
+      process.exit(1);
+    }
+  } else if (args.includes('--report')) {
     console.log(formatReport(readLedgers(dir)));
   } else if (option('--check')) {
     const addon = option('--check');

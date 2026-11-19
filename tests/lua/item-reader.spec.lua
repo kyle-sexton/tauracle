@@ -1,0 +1,47 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Core/ClientApi/Items.lua
+-- loads: addon/Tauracle/Features/Gear/ItemReader.lua
+
+local R = __addon_ns.ItemReader
+local function lines(...)
+  local out = {}
+  for i, l in ipairs({ ... }) do out[i] = type(l) == "table" and l or { left = l } end
+  return out
+end
+
+describe("Item reader", function()
+  it("adds an Equip: healing bonus the stat API left out, and leaves one it reported alone", function()
+    local stats = {}
+    R.FromLines(lines("Equip: Increases healing done by spells and effects by up to 22."), stats)
+    expect(stats).to_equal({ ITEM_MOD_SPELL_HEALING_DONE_SHORT = 22 })
+    stats = { ITEM_MOD_SPELL_HEALING_DONE_SHORT = 20 }
+    R.FromLines(lines("Equip: Increases healing done by spells and effects by up to 22."), stats)
+    expect(stats).to_equal({ ITEM_MOD_SPELL_HEALING_DONE_SHORT = 20 })
+  end)
+
+  it("reads damage and healing into both keys, but not spell damage the API already reported as spell power", function()
+    local stats = { ITEM_MOD_SPELL_POWER_SHORT = 7 }
+    R.FromLines(lines("Equip: Increases damage and healing done by magical spells and effects by up to 7."), stats)
+    expect(stats).to_equal({ ITEM_MOD_SPELL_POWER_SHORT = 7, ITEM_MOD_SPELL_HEALING_DONE_SHORT = 7 })
+  end)
+
+  it("reads Forever's percent hit line, school spell damage and all resistances", function()
+    local stats = {}
+    R.FromLines(lines("Equip: Improves your chance to hit with all spells and attacks by 1%.",
+      "Equip: Increases damage done by Fire spells and effects by up to 12.", "+5 All Resistances"), stats)
+    expect(stats).to_equal({ ITEM_MOD_HIT_RATING_SHORT = 1, ITEM_MOD_FIRE_DAMAGE_DONE_SHORT = 12, RESISTANCE2_NAME = 5,
+      RESISTANCE3_NAME = 5, RESISTANCE4_NAME = 5, RESISTANCE5_NAME = 5, RESISTANCE6_NAME = 5 })
+  end)
+
+  it("reads a weapon's damage range, school damage included, and its speed from the right-hand text", function()
+    expect(R.FromLines(lines({ left = "12 - 20 Fire Damage", right = "Speed 2.60" }), {})).to_equal({ min = 12, max = 20, speed = 2.6 })
+    expect(R.FromLines(lines({ left = "41 - 77 Damage", right = "Speed 3.40" }), {})).to_equal({ min = 41, max = 77, speed = 3.4 })
+    expect(R.FromLines(lines("41 - 77 Damage"), {})).to_be_nil()
+  end)
+
+  it("builds its weapon patterns from the client's own format strings", function()
+    local formats = { damage = "%s - %s Schaden", speed = "Tempo" }
+    expect(R.FromLines(lines({ left = "3 - 9 Schaden", right = "Tempo 1,80" }), {}, formats)).to_equal({ min = 3, max = 9, speed = 1.8 })
+  end)
+end)

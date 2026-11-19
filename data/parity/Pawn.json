@@ -3,11 +3,29 @@
   "deepDive": ".work/wow-forever-addon/deepdive/Pawn.md",
   "gate": true,
   "note": "Seeded 2026-11-19 from the deep dive; phase 23 closes it.",
+  "disagreements": [
+    {
+      "rule": "Stats come from C_Item.GetItemStats plus enUS Equip: lines, not Pawn's full tooltip parse",
+      "reason": "D26: Pawn's regex tables are CC BY-NC-ND and may not be translated; a line the reader does not know is worth 0 where Pawn may count it. Other locales read only the stat API."
+    },
+    {
+      "rule": "The plan's usable armor and weapon lists also rule items out, beside Pawn's never-usable weights",
+      "reason": "The plan is built from the character's research (tools/plan.mjs); an item it excludes reads \"can't use\" even where Pawn would score it."
+    },
+    {
+      "rule": "Leveling stat weights (RestedXP) replace Pawn's scale when the player switches them on",
+      "reason": "Off by default; pawn-compare marks those verdicts not-pawn-scored and --compare leaves them out."
+    },
+    {
+      "rule": "Quest rewards are marked in the quest frame only, not in the quest log",
+      "reason": "Tauracle marks the choices when the quest is offered and completed; the log view adds no decision."
+    }
+  ],
   "rows": [
-    { "feature": "Tooltip verdict line per scale with upgrade percent and the item it beats", "value": "high", "status": "todo", "phase": 16, "evidence": "Tauracle shows one line with no percent or compared item (Features/Gear/Tooltip.lua); Pawn.lua:1732-1858" },
-    { "feature": "Green tooltip border on an upgrade", "value": "medium", "status": "todo", "phase": 16, "evidence": "Pawn.lua:613,1834-1836; not in Tauracle" },
-    { "feature": "Quest reward advisor: mark every upgrade, coin on best sell value when none, trinket marker", "value": "high", "status": "todo", "phase": 16, "evidence": "PawnUI.lua:2493-2623, Pawn.lua:4271-4306; Tauracle marks one pick only, no sell-value fallback, highlights a negative gain (Features/Gear/Rewards.lua)" },
-    { "feature": "Loot roll advisor overlay on the roll frame", "value": "medium", "status": "todo", "phase": 16, "evidence": "PawnUI.lua:2335-2427; overlay only, must never roll" },
+    { "feature": "Tooltip verdict line per scale with upgrade percent and the item it beats", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: \"+N% vs <item> (<scale>)\", Features/Gear/Tooltip.lua:13-29; spec gear-display \"shows the gain as +N% vs the item it replaces, and the scale\"" },
+    { "feature": "Green tooltip border on an upgrade", "value": "medium", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Tooltip.lua:56 through ClientApi.TooltipBorder (Core/ClientApi/Items.lua); white reset on every other item; spec gear-display \"colours the tooltip border green\"" },
+    { "feature": "Quest reward advisor: mark every upgrade, coin on best sell value when none, trinket marker", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Service.lua:136 AdviseRewards, Features/Gear/Rewards.lua:45 (marks on QUEST_DETAIL and QUEST_COMPLETE, no coin when a choice is a trinket); specs gear \"Quest reward advice\", gear-display \"Reward highlight\"" },
+    { "feature": "Loot roll advisor overlay on the roll frame", "value": "medium", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/LootRoll.lua:15, overlay text only, never rolls; spec gear-display \"Loot roll overlay\"" },
     { "feature": "Loot-won alert and loot history arrows", "value": "low", "status": "todo", "phase": null, "evidence": "PawnUI.lua:2429-2471" },
     { "feature": "Bag upgrade arrows with a CPU budget", "value": "high", "status": "waived", "phase": null, "evidence": "off on Forever: enabled only where specs exist, Pawn.lua:730-735, VgerCore.lua:49" },
     { "feature": "Item-level upgrade arrows and tracker", "value": "low", "status": "waived", "phase": null, "evidence": "off on Classic and Forever: Pawn.lua:702-708" },
@@ -15,7 +33,7 @@
     { "feature": "Character sheet button with inventory totals and average item level", "value": "low", "status": "todo", "phase": null, "evidence": "PawnUI.lua:69-200" },
     { "feature": "Inspect button", "value": "low", "status": "todo", "phase": null, "evidence": "PawnUI.lua:147,200" },
     { "feature": "Scale editor and import or export tags", "value": "low", "status": "todo", "phase": null, "evidence": "Pawn.lua:3108-3141; the plan picks the scale" },
-    { "feature": "Unusable detection: never-usable weights mean can't use, armor type by level", "value": "high", "status": "todo", "phase": 16, "evidence": "Pawn.lua:2777-2783,4310-4351, ScaleTemplates.lua:654-700; Tauracle uses plan.usable subclass lists only" },
+    { "feature": "Unusable detection: never-usable weights mean can't use, armor type by level", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: ignore weight -> score 0 and usable=false (Sources/Pawn/Adapter.lua:97,106), plate and mail from level 40 (Features/Gear/Service.lua:60); specs gear \"marks an item the scale gives a never-usable weight\", \"does not offer mail to a hunter until level 40\"" },
     { "feature": "Upgrade tracking of the best item ever owned", "value": "low", "status": "todo", "phase": null, "evidence": "Pawn.lua:3882-4067; off by default" },
     { "feature": "Automatic scale by spec", "value": "low", "status": "waived", "phase": null, "evidence": "forced off on Forever: Pawn.lua:745-754; Tauracle's plan picks the scale" },
     { "feature": "Socketing, gem and reforging advisors", "value": "low", "status": "waived", "phase": null, "evidence": "dead on Forever: no gems or reforging, GemsClassic.lua:10-14, VgerCore.lua:53" },
@@ -23,16 +41,16 @@
     { "feature": "Default keybindings set once", "value": "low", "status": "todo", "phase": null, "evidence": "Pawn.lua:777-822; deep dive marks it not wanted" },
     { "feature": "Third-party APIs for bags, tooltips and item upgrade queries", "value": "low", "status": "todo", "phase": null, "evidence": "Pawn.lua:864-885,5972-5977,6070-6107" },
     { "feature": "Item value cache", "value": "low", "status": "todo", "phase": null, "evidence": "Pawn.lua:33-35,1023-1076; performance only" },
-    { "feature": "Scale ingestion: template base, never-usable list, zero strip, spell hit, crit and haste merged into hit, crit and haste", "value": "high", "status": "todo", "phase": 16, "evidence": "Pawn.lua:3223-3321, ScaleTemplates.lua:28-202; tools/vendor.mjs keeps only the raw provider table (deep dive 2.1)" },
-    { "feature": "Stat key map widened to healing, school damage, spell penetration, ranged AP, expertise, armor penetration, defense, dodge, parry, block, Hp5, resists", "value": "high", "status": "todo", "phase": 16, "evidence": "deep dive 2.2; Sources/Pawn/Adapter.lua maps 14 keys" },
-    { "feature": "Ranged slots: guns, crossbows, wands, thrown get a verdict", "value": "high", "status": "todo", "phase": 16, "evidence": "deep dive 2.3 item 1; INVTYPE_RANGEDRIGHT and INVTYPE_THROWN missing from Features/Gear/Service.lua" },
-    { "feature": "Ranged weapon DPS scored with the ranged weight", "value": "high", "status": "todo", "phase": 16, "evidence": "deep dive 2.3 item 2; Pawn.lua:2501-2507" },
-    { "feature": "An equipped item, ring included, is never its own upgrade", "value": "high", "status": "todo", "phase": 16, "evidence": "deep dive 2.3 item 3; Pawn.lua:3749-3760" },
-    { "feature": "No score verdict for trinkets", "value": "high", "status": "todo", "phase": 16, "evidence": "deep dive 2.3 item 4; Pawn.lua:3601" },
-    { "feature": "Handedness rules: one-hand vs two-hand, one-hand checked against main and off hand", "value": "high", "status": "todo", "phase": 16, "evidence": "deep dive 2.3 item 5; Pawn.lua:3605-3667" },
-    { "feature": "Both sides compared unenchanted", "value": "high", "status": "todo", "phase": 16, "evidence": "deep dive 2.3 item 6; Pawn.lua:3029-3058,3691-3745" },
-    { "feature": "Upgrade must beat the equipped item by 0.5 percent", "value": "high", "status": "todo", "phase": 16, "evidence": "deep dive 2.3 item 7; Pawn.lua:3764" },
-    { "feature": "No verdict until the equipped item's data loads", "value": "high", "status": "todo", "phase": 16, "evidence": "deep dive 2.3 item 8; Pawn.lua:3692,3697" },
-    { "feature": "Tooltip-line reader for damage range, speed, weapon words and missed Equip lines", "value": "medium", "status": "todo", "phase": 16, "evidence": "ranked port 6; needed for rogue min and max damage and speed weights (deep dive 3 example 3)" }
+    { "feature": "Scale ingestion: template base, never-usable list, zero strip, spell hit, crit and haste merged into hit, crit and haste", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: tools/vendor.mjs:134 pawnWeights over Pawn's own template builder run in wasmoon; test vendor \"Pawn's Forever scales are extracted with the template merge\"; installed Pawn gives Balance HitRating 9.68" },
+    { "feature": "Stat key map widened to healing, school damage, spell penetration, ranged AP, expertise, armor penetration, defense, dodge, parry, block, Hp5, resists", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Sources/Pawn/Adapter.lua:11 (keys from Pawn UIStrings.lua:34-89); units UNVERIFIED until the item-stats journal is read" },
+    { "feature": "Ranged slots: guns, crossbows, wands, thrown get a verdict", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Service.lua:16; spec gear \"gives guns, crossbows, bows and thrown weapons a verdict against the ranged slot\"" },
+    { "feature": "Ranged weapon DPS scored with the ranged weight", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Sources/Pawn/Adapter.lua:34 WEAPON_SLOTS; spec gear \"scores ranged weapon DPS with the ranged weight, not the melee one\"" },
+    { "feature": "An equipped item, ring included, is never its own upgrade", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Service.lua:116 (unenchanted link equality); specs gear \"never calls the equipped item its own upgrade\", \"calls neither equipped ring an upgrade\"" },
+    { "feature": "No score verdict for trinkets", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Service.lua:105; spec gear \"gives trinkets no score verdict\"" },
+    { "feature": "Handedness rules: one-hand vs two-hand, one-hand checked against main and off hand", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Service.lua:71 and slotsFor (off hand only when the scale allows it, Sources/Pawn/Adapter.lua:116); specs gear \"Gear service, armor and handedness\"" },
+    { "feature": "Both sides compared unenchanted", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Service.lua:41; specs gear \"compares both sides unenchanted\", \"Unenchanted links\"" },
+    { "feature": "Upgrade must beat the equipped item by 0.5 percent", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Service.lua:22,129; spec gear \"needs a gain of at least 0.5%\"" },
+    { "feature": "No verdict until the equipped item's data loads", "value": "high", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/Service.lua:96,115 (ClientApi.ItemLoaded, ItemStats nil); spec gear \"gives no verdict until the item's data loads\"" },
+    { "feature": "Tooltip-line reader for damage range, speed, weapon words and missed Equip lines", "value": "medium", "status": "ported", "phase": null, "evidence": "phase 16: Features/Gear/ItemReader.lua:88 (damage range and speed from the client's format strings, enUS Equip: lines only where the stat API has no key); weapon type from the item subclass, Sources/Pawn/Adapter.lua WEAPON_MARK; spec item-reader" }
   ]
 }

@@ -26,6 +26,7 @@
 -- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Features/Gear/Tooltip.lua
 -- loads: addon/Tauracle/Features/Gear/Rewards.lua
+-- loads: addon/Tauracle/Features/Gear/LootRoll.lua
 -- loads: addon/Tauracle/Features/Gear/Snapshot.lua
 
 local ns = __addon_ns
@@ -47,9 +48,53 @@ ns.Journal:Init()
 local verified = { sourceId = "Pawn", trust = "verified" }
 
 describe("Gear tooltip line", function()
-  it("shows the gain and the scale for an upgrade", function()
-    local text = ns.GearTooltip.Line({ usable = true, score = 12, equippedScore = 4.5, isUpgrade = true, scale = "Feral (Damage)", provenance = verified })
-    expect(text).to_equal("Tauracle: upgrade +7.5 (Feral (Damage))")
+  it("shows the gain as +N% vs the item it replaces, and the scale", function()
+    local text = ns.GearTooltip.Line({ usable = true, score = 11.5, equippedScore = 4, percent = 1.875, versus = "Chest",
+      isUpgrade = true, scale = "Feral (Damage)", provenance = verified })
+    expect(text).to_equal("Tauracle: upgrade +187.5% vs Chest (Feral (Damage))")
+    expect((ns.GearTooltip.Line({ usable = true, score = 100.6, percent = 0.006, versus = "Neck", isUpgrade = true, scale = "X", provenance = verified })))
+      .to_equal("Tauracle: upgrade +0.6% vs Neck (X)")
+  end)
+
+  it("names an empty slot, an equipped item, a trinket and an item still loading instead of a gain", function()
+    local base = { usable = true, score = 5, scale = "X", provenance = verified }
+    local function line(extra)
+      local v = {}
+      for k, x in pairs(base) do v[k] = x end
+      for k, x in pairs(extra) do v[k] = x end
+      return (ns.GearTooltip.Line(v))
+    end
+    expect(line({ isUpgrade = true, emptySlot = true })).to_equal("Tauracle: upgrade, fills an empty slot (X)")
+    expect(line({ isUpgrade = false, equipped = true })).to_equal("Tauracle: equipped (X)")
+    expect(line({ isUpgrade = false, trinket = true })).to_equal("Tauracle: trinkets get no verdict (X)")
+    expect((ns.GearTooltip.Line({ pending = true, usable = true }))).to_equal("Tauracle: reading item data, hover again")
+  end)
+
+  it("colours the tooltip border green on an upgrade and back to white otherwise, and journals each item once", function()
+    local border
+    api.TooltipBorder = function(_, r, g, b) border = { r, g, b } end
+    api.ItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 4 } end
+    local tip = { AddLine = function() end }
+    local verdict = { itemId = 8, usable = true, score = 2, isUpgrade = true, percent = 1, versus = "Old", scale = "X", provenance = verified }
+    ns.Facade.Gear = { EvaluateItem = function() return verdict end }
+    local before = #TauracleJournal.entries
+    ns.GearTooltip.Handle(tip, "[Boots]")
+    expect(border).to_equal({ 0, 1, 0 })
+    expect(TauracleJournal.entries[before + 1].kind).to_equal("item-stats")
+    expect(TauracleJournal.entries[before + 1].data.stats).to_equal({ ITEM_MOD_AGILITY_SHORT = 4 })
+    expect(TauracleJournal.entries[before + 2].kind).to_equal("item-verdict")
+    expect(TauracleJournal.entries[before + 2].data.percent).to_equal(1)
+    verdict.isUpgrade = false
+    ns.GearTooltip.Handle(tip, "[Boots]")
+    expect(border).to_equal({ 1, 1, 1 })
+    expect(#TauracleJournal.entries).to_equal(before + 2)
+  end)
+
+  it("journals nothing for an item whose data has not loaded, so its first loaded hover is the one recorded", function()
+    ns.Facade.Gear = { EvaluateItem = function() return { itemId = 9, pending = true, usable = true, isUpgrade = false } end }
+    local before = #TauracleJournal.entries
+    ns.GearTooltip.Handle({ AddLine = function() end }, "[Belt]")
+    expect(#TauracleJournal.entries).to_equal(before)
   end)
 
   it("says when the class cannot use an item", function()
@@ -63,19 +108,72 @@ describe("Gear tooltip line", function()
 end)
 
 describe("Reward highlight", function()
-  it("highlights the pick and says which reward to take, without selecting it", function()
-    local glowShown = false
-    local button = { CreateTexture = function()
-      return { SetTexture = function() end, SetBlendMode = function() end, SetAllPoints = function() end,
-        Show = function() glowShown = true end, Hide = function() end }
-    end }
-    api.RewardButton = function(i) return i == 2 and button or nil end
-    api.QuestChoiceLinks = function() return { "[Mail]", "[Leather]" } end
-    api.QuestId = function() return 77 end
-    ns.Facade.Gear = { ChooseReward = function(_, questId, links) return { index = 2, itemId = 9 } end }
+  -- Reward buttons that record which mark (by its texture) each shows.
+  local shown, hidden
+  local function buttons()
+    shown, hidden = {}, {}
+    local made = {}
+    api.RewardButton = function(i)
+      made[i] = made[i] or { CreateTexture = function()
+        local texture
+        return { SetTexture = function(_, t) texture = t end, SetBlendMode = function() end, SetAllPoints = function() end,
+          SetSize = function() end, SetPoint = function() end,
+          Show = function() shown[#shown + 1] = i .. ":" .. texture end, Hide = function() hidden[#hidden + 1] = i .. ":" .. texture end }
+      end }
+      return made[i]
+    end
+  end
+  api.QuestChoiceLinks = function() return { "[Mail]", "[Leather]", "[Charm]" } end
+  api.QuestId = function() return 77 end
+
+  it("marks every upgrade and says which reward to take, without selecting it", function()
+    buttons()
+    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 1 }, { index = 2 } }, best = 2, trinkets = {} } end }
     ns.Rewards:OnQuestComplete()
-    expect(glowShown).to_equal(true)
+    expect(shown).to_equal({ "1:Interface\\Buttons\\CheckButtonHilight", "2:Interface\\Buttons\\CheckButtonHilight" })
     expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather]")
+  end)
+
+  it("puts a coin on the reward that sells for most when none is an upgrade, and flags trinkets", function()
+    buttons()
+    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = {}, trinkets = { 3 }, vendor = 1 } end }
+    ns.Rewards:OnQuestComplete()
+    expect(shown).to_equal({ "3:Interface\\Icons\\INV_Jewelry_Talisman_07", "1:Interface\\MoneyFrame\\UI-GoldIcon" })
+    expect(printed[#printed]).to_equal("Tauracle: no reward is an upgrade; reward 1, [Mail], sells for most")
+  end)
+
+  it("marks the choices already when the quest is offered, and says nothing until it is completed", function()
+    buttons()
+    local said = #printed
+    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 3 } }, best = 3, trinkets = {} } end }
+    ns.Events:Dispatch("QUEST_DETAIL")
+    expect(shown).to_equal({ "3:Interface\\Buttons\\CheckButtonHilight" })
+    expect(#printed).to_equal(said)
+  end)
+
+  it("takes its marks down when the quest frame closes, so the quest log never shows another quest's", function()
+    hidden = {}
+    ns.Events:Dispatch("QUEST_FINISHED")
+    expect(hidden).to_equal({ "3:Interface\\Buttons\\CheckButtonHilight" })
+  end)
+end)
+
+describe("Loot roll overlay", function()
+  it("shows the upgrade and its gain on the roll frame, and nothing for an item that is no upgrade", function()
+    local text, visible
+    local frame = { CreateFontString = function()
+      return { SetPoint = function() end, SetText = function(_, t) text = t end, Show = function() visible = true end, Hide = function() visible = false end }
+    end }
+    api.LootRollFrame = function(id) return id == 4 and frame or nil end
+    api.LootRollLink = function() return "[Sword]" end
+    local verdict = { isUpgrade = true, percent = 0.25 }
+    ns.Facade.Gear = { EvaluateItem = function() return verdict end }
+    ns.LootRoll:Show(4)
+    expect(text).to_equal("Upgrade +25.0%")
+    expect(visible).to_equal(true)
+    verdict = { isUpgrade = false }
+    ns.LootRoll:Show(4)
+    expect(visible).to_equal(false)
   end)
 end)
 

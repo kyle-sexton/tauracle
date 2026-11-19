@@ -7,20 +7,31 @@ import { parseArgs } from 'node:util';
 import { loadConfig } from './config.mjs';
 import { readGlobals } from './lua.mjs';
 
-/** Path of <wtf>/Account/<account>/<realm>/<Character-Realm>/SavedVariables/Tauracle.lua, or null. */
-export function savePath(wtfDir, character) {
+/** [{ character, file }]: every <wtf>/Account/<account>/<realm>/<Character-Realm>/SavedVariables/Tauracle.lua. */
+export function savePaths(wtfDir) {
   const accounts = join(wtfDir, 'Account');
-  if (!existsSync(accounts)) return null;
+  if (!existsSync(accounts)) return [];
+  const out = [];
   for (const account of readdirSync(accounts)) {
     for (const realm of safeDirs(join(accounts, account))) {
       for (const folder of safeDirs(join(accounts, account, realm))) {
-        if (folder.split('-')[0].toLowerCase() !== character.toLowerCase()) continue;
         const file = join(accounts, account, realm, folder, 'SavedVariables', 'Tauracle.lua');
-        if (existsSync(file)) return file;
+        if (existsSync(file)) out.push({ character: folder.split('-')[0], file });
       }
     }
   }
-  return null;
+  return out;
+}
+
+/** Path of the character's Tauracle.lua save, or null. */
+export function savePath(wtfDir, character) {
+  return savePaths(wtfDir).find((s) => s.character.toLowerCase() === character.toLowerCase())?.file ?? null;
+}
+
+/** The Journal entries in one save file, oldest first. */
+export async function readJournalFile(file) {
+  const { TauracleJournal } = await readGlobals(readFileSync(file, 'utf8'), ['TauracleJournal']);
+  return TauracleJournal?.entries ?? [];
 }
 
 function safeDirs(dir) {
@@ -35,8 +46,7 @@ function safeDirs(dir) {
 export async function readJournal(wtfDir, character, { kind } = {}) {
   const file = savePath(wtfDir, character);
   if (!file) throw new Error(`no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`);
-  const { TauracleJournal } = await readGlobals(readFileSync(file, 'utf8'), ['TauracleJournal']);
-  const entries = TauracleJournal?.entries ?? [];
+  const entries = await readJournalFile(file);
   return kind ? entries.filter((e) => e.kind === kind) : entries;
 }
 
