@@ -1,0 +1,5 @@
+node_modules/
+tauracle.config.json
+addon/*/Vendor/
+addon/*/Generated/
+addon/Tauracle_*/

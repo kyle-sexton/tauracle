@@ -1,0 +1,7 @@
+-- GetQuestReward(9) in a comment is not a call
+local msg = "GetQuestReward(9) in a string is not a call"
+local pick = C_Container.UseContainerItem
+GetQuestReward(1)
+local a = 7 // 2
+goto done
+::done::

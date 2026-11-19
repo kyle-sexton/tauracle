@@ -1,0 +1,51 @@
+// Links each addon folder under addon/ into the game's Interface/AddOns as a directory junction,
+// so the game loads this repository's copy on /reload. Usage: node tools/link.mjs [--check]
+import { existsSync, lstatSync, readdirSync, readlinkSync, statSync, symlinkSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { addonRoot as defaultAddonRoot, loadConfig } from './config.mjs';
+
+const norm = (p) => resolve(p).replace(/[\\/]+$/, '').toLowerCase();
+
+function addonNames(addonRoot) {
+  return readdirSync(addonRoot)
+    .filter((d) => statSync(join(addonRoot, d)).isDirectory())
+    .filter((d) => readdirSync(join(addonRoot, d)).some((f) => f.toLowerCase().endsWith('.toc')))
+    .sort();
+}
+
+/** One row per addon folder: ok (links here), missing, or foreign (something else holds the name). */
+export function checkLinks(addonRoot, wowRoot) {
+  return addonNames(addonRoot).map((name) => {
+    const source = join(addonRoot, name);
+    const dest = join(wowRoot, 'Interface', 'AddOns', name);
+    if (!existsSync(dest) && !isLink(dest)) return { name, dest, status: 'missing' };
+    const ok = isLink(dest) && norm(readlinkSync(dest)) === norm(source);
+    return { name, dest, status: ok ? 'ok' : 'foreign' };
+  });
+}
+
+function isLink(p) {
+  try {
+    return lstatSync(p).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/** Creates the missing junctions; refuses when a folder of that name is not one of ours. */
+export function createLinks(addonRoot, wowRoot) {
+  const rows = checkLinks(addonRoot, wowRoot);
+  const foreign = rows.filter((r) => r.status === 'foreign');
+  if (foreign.length) {
+    throw new Error(`${foreign.map((r) => r.dest).join(', ')} is not a link to this repository; move it aside first`);
+  }
+  for (const r of rows.filter((r) => r.status === 'missing')) symlinkSync(join(addonRoot, r.name), r.dest, 'junction');
+  return checkLinks(addonRoot, wowRoot);
+}
+
+if (import.meta.main) {
+  const { wowRoot } = loadConfig();
+  const rows = process.argv.includes('--check') ? checkLinks(defaultAddonRoot, wowRoot) : createLinks(defaultAddonRoot, wowRoot);
+  for (const r of rows) console.log(`${r.name} ${r.status} ${r.dest}`);
+  process.exitCode = rows.every((r) => r.status === 'ok') ? 0 : 1;
+}

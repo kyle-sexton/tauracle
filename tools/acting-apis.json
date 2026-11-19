@@ -1,0 +1,17 @@
+{
+  "description": "Game functions that act for the player. Tauracle advises; it never calls, stores or passes any of these. Read by tests/no-acting-calls.test.mjs and the audit.",
+  "apis": [
+    "CastSpell", "CastSpellByName", "CastSpellByID", "UseAction", "RunMacro", "RunMacroText",
+    "MoveForwardStart", "MoveForwardStop", "MoveBackwardStart", "TurnLeftStart", "TurnRightStart",
+    "StrafeLeftStart", "StrafeRightStart", "JumpOrAscendStart", "InteractUnit",
+    "AcceptQuest", "CompleteQuest", "GetQuestReward", "AbandonQuest",
+    "LootSlot", "ConfirmLootSlot", "RollOnLoot",
+    "EquipItemByName", "AutoEquipCursorItem", "PickupContainerItem", "UseContainerItem", "UseItemByName",
+    "C_Container.PickupContainerItem", "C_Container.UseContainerItem",
+    "BuyTrainerService", "LearnTalent", "C_ClassTalents.CommitConfig",
+    "SelectGossipOption", "SelectGossipAvailableQuest", "SelectGossipActiveQuest",
+    "C_GossipInfo.SelectOption", "C_GossipInfo.SelectAvailableQuest", "C_GossipInfo.SelectActiveQuest",
+    "BuyMerchantItem", "RepairAllItems", "SellCursorItem",
+    "SendChatMessage", "C_ChatInfo.SendChatMessage"
+  ]
+}

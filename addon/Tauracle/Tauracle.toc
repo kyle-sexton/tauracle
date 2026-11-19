@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Tauracle
+## Notes: One addon for quests, gear, trainers, talents and gathering, answered from a plan prepared outside the game.
+## Author: kyle-sexton
+## Version: 0.1.0
+## SavedVariablesPerCharacter: TauracleJournal
+
+Core\Facade.lua

@@ -1,0 +1,33 @@
+// Runs every tests/lua/*.spec.lua. A spec names the addon files it needs on `-- loads:` lines;
+// each is run the way the game runs it, with (addonName, addonTable) as its varargs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runSpec } from '../tools/lua-spec.mjs';
+
+const root = join(import.meta.dirname, '..');
+const specDir = join(import.meta.dirname, 'lua');
+const luaString = (s) => `[==[${s}]==]`;
+
+function setupFor(specSource) {
+  const files = [...specSource.matchAll(/^-- loads: (\S+)$/gm)].map((m) => m[1]);
+  const lines = ['__addon_ns = {}'];
+  for (const file of files) {
+    const [addonName] = file.split('/').slice(1, 2);
+    const chunk = readFileSync(join(root, file), 'utf8');
+    lines.push(`assert(load(${luaString(chunk)}, ${luaString('@' + file)}))(${luaString(addonName)}, __addon_ns)`);
+  }
+  return lines.join('\n');
+}
+
+for (const file of readdirSync(specDir).filter((f) => f.endsWith('.spec.lua')).sort()) {
+  test(file, async (t) => {
+    const source = readFileSync(join(specDir, file), 'utf8');
+    const results = await runSpec(source, setupFor(source));
+    assert.ok(results.length > 0, `${file} ran no cases`);
+    for (const r of results) {
+      await t.test(r.name, () => assert.ok(r.ok, r.message));
+    }
+  });
+}

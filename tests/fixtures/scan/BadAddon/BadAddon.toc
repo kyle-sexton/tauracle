@@ -1,0 +1,5 @@
+## Interface: 16001
+## Title: BadAddon
+
+Bad.lua
+Unloaded\Ignored.xml

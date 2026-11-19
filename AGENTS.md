@@ -1,0 +1,24 @@
+# Tauracle
+
+A personal World of Warcraft (Forever flavor, client 1.60.1, interface 16001) addon, plus the Node
+tooling Claude runs outside the game. The addon advises; it never acts for the player.
+
+## Layout
+
+- `addon/Tauracle/`: the in-game addon. `Core/`, `Kernel/`, `Display/`, `Features/<slice>/`, `Sources/<source>/`.
+- `addon/Tauracle_<Source>/`: copies of source addons that must stay their own folder (git-ignored).
+- `tools/`: Node scripts (ESM, no build step). `tests/`: `node --test` suites; `tests/lua/*.spec.lua` run in wasmoon.
+
+## Commands
+
+- `npm test`: every test, including the Lua specs, the Lua 5.1 lint and the acting-call scan.
+- `node tools/link.mjs [--check]`: link each `addon/*` folder into the game's `Interface/AddOns`.
+
+Machine settings live in `tauracle.config.json` (git-ignored); start from `tauracle.config.example.json`.
+
+## Rules
+
+- Never call, store or pass a function listed in `tools/acting-apis.json`. The scan in `npm test` fails on any.
+- The game runs Lua 5.1; the tests run Lua 5.4. Write 5.1 only; the lint rejects 5.2+ syntax.
+- Only `Core/ClientApi.lua` calls game APIs; slices read data through their port.
+- A spec names the addon files it needs with `-- loads: <path>` lines.
