@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { SETUP_APIS, loadedFiles, scanActingCalls, scanLua52Features, scanSetupCalls } from '../tools/addon-scan.mjs';
+import { AUTOMATION_APIS, SETUP_APIS, loadedFiles, scanActingCalls, scanLua52Features, scanSetupCalls } from '../tools/addon-scan.mjs';
 
 const fixtures = join(import.meta.dirname, 'fixtures', 'scan');
 const addonRoot = join(import.meta.dirname, '..', 'addon');
@@ -32,8 +32,12 @@ test('the Lua 5.1 lint finds 5.2+ features', () => {
   ]);
 });
 
-test('no file any Tauracle addon loads calls an acting API', () => {
-  assert.deepEqual(names(scanActingCalls(addonRoot)), []);
+test('acting calls appear only in Core/ClientApi.lua, and only the quest automation the player allowed', () => {
+  const hits = scanActingCalls(addonRoot);
+  const outside = hits.filter((h) => h.file !== 'Tauracle/Core/ClientApi.lua' || !AUTOMATION_APIS.includes(h.match));
+  assert.deepEqual(names(outside), []);
+  assert.ok(hits.some((h) => h.match === 'AcceptQuest'), 'ClientApi wraps AcceptQuest');
+  assert.ok(!AUTOMATION_APIS.includes('TakeTaxiNode') && !AUTOMATION_APIS.includes('CastSpell'), 'only quest automation is allowed');
 });
 
 test('no file any Tauracle addon loads uses a Lua 5.2+ feature', () => {

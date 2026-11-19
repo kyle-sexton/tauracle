@@ -144,6 +144,40 @@ function ClientApi.WorldVector(uiMapId, x, y)
   return angle - facing, yards
 end
 
+-- Quest automation (Features/Automation): the only acting calls Tauracle makes, listed under "automation" in
+-- tools/acting-apis.json; npm test allows them in this file only.
+function ClientApi.ModifierHeld() return IsControlKeyDown() == true end
+function ClientApi.AcceptQuest() AcceptQuest() end
+function ClientApi.QuestCompletable() return IsQuestCompletable() == true end
+function ClientApi.CompleteQuest() CompleteQuest() end
+function ClientApi.QuestChoices() return plain(GetNumQuestChoices()) or 0 end
+function ClientApi.TakeReward(choice) GetQuestReward(choice) end
+
+--- The quests in an open gossip: active { id, complete } and available { id }.
+function ClientApi.GossipQuests()
+  local active, available = {}, {}
+  for _, q in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
+    active[#active + 1] = { id = plain(q.questID), complete = plain(q.isComplete) == true }
+  end
+  for _, q in ipairs(C_GossipInfo.GetAvailableQuests() or {}) do available[#available + 1] = { id = plain(q.questID) } end
+  return active, available
+end
+function ClientApi.SelectGossipActiveQuest(id) C_GossipInfo.SelectActiveQuest(id) end
+function ClientApi.SelectGossipAvailableQuest(id) C_GossipInfo.SelectAvailableQuest(id) end
+
+--- The quests in an open quest greeting (older NPCs): active { index, complete } and available { index }.
+function ClientApi.GreetingQuests()
+  local active, available = {}, {}
+  for i = 1, plain(GetNumActiveQuests()) or 0 do
+    local _, complete = GetActiveTitle(i)
+    active[#active + 1] = { index = i, complete = plain(complete) == true }
+  end
+  for i = 1, plain(GetNumAvailableQuests()) or 0 do available[#available + 1] = { index = i } end
+  return active, available
+end
+function ClientApi.SelectActiveQuest(index) SelectActiveQuest(index) end
+function ClientApi.SelectAvailableQuest(index) SelectAvailableQuest(index) end
+
 --- Runs fn once after `seconds`.
 function ClientApi.After(seconds, fn) C_Timer.After(seconds, fn) end
 

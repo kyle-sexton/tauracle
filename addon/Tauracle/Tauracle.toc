@@ -63,6 +63,7 @@ Features\Settings\Service.lua
 Features\Route\Filter.lua
 Features\Route\Port.lua
 Features\Route\Service.lua
+Features\Automation\Service.lua
 Features\Onboarding\Service.lua
 Features\Onboarding\Wizard.lua
 Features\Options\Service.lua

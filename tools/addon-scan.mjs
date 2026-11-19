@@ -2,7 +2,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
-const actingApis = JSON.parse(readFileSync(join(import.meta.dirname, 'acting-apis.json'), 'utf8')).apis;
+const actingList = JSON.parse(readFileSync(join(import.meta.dirname, 'acting-apis.json'), 'utf8'));
+const actingApis = actingList.apis;
+/** The acting calls the player chose to allow (quest automation), from Core/ClientApi.lua only. */
+export const AUTOMATION_APIS = actingList.automation;
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const named = (api) => ({ name: api, re: new RegExp(`(?<![\\w.:])${escape(api)}(?!\\w)`, 'g') });

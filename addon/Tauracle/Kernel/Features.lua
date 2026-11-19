@@ -13,6 +13,7 @@ local Features = {
     { name = "gatheringPins", label = "Gathering pins" },
     { name = "routeLine", label = "Route line" },
     { name = "routeArrow", label = "Route arrow" },
+    { name = "questAutomation", label = "Accept and hand in quests (hold Ctrl to skip)" },
     { name = "gameSettings", label = "Game settings from the plan" },
     { name = "combatSetup", label = "Combat setup: macros, bars and mouse buttons" },
     { name = "lootSettings", label = "Offer the loot settings" },
