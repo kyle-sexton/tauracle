@@ -180,28 +180,41 @@ export function compileGuideText(text, { variant = 'standard', faction, zones } 
   return { guide: parseGuide(text, variant, faction, report, zones), report };
 }
 
+// The guide files GuideList-forever.xml lists that the route uses, each with its variant (standard or survival).
+function routeFiles(rxpDir) {
+  const list = readFileSync(join(rxpDir, 'Guides', 'GuideList-forever.xml'), 'utf8');
+  return [...list.matchAll(/<Script file="([^"]+)"/g)].map((m) => {
+    const file = m[1];
+    const variant = file.startsWith('Guides/forever/') && !file.includes('/dungeon/') ? 'standard' : file.startsWith('Guides/SurvivalGuide/') ? 'survival' : null;
+    return { file, variant, read: () => readFileSync(join(rxpDir, ...file.split('/')), 'utf8') };
+  });
+}
+
+/** The installed RXPGuides version and a hash of the guide files the route compiles: { version, hash }. */
+export function guideHash(rxpDir) {
+  const hash = createHash('sha256');
+  for (const f of routeFiles(rxpDir)) if (f.variant) hash.update(f.read());
+  return { version: rxpVersion(rxpDir), hash: hash.digest('hex').slice(0, 16) };
+}
+
+const rxpVersion = (rxpDir) => /^## Version:\s*(\S+)/m.exec(readFileSync(join(rxpDir, 'RXPGuides.toc'), 'utf8'))?.[1] ?? 'unknown';
+
 /**
  * { guides, report } for an RXPGuides folder: every guide GuideList-forever.xml lists, standard and survival.
  * `zones` (zoneIds) resolves `.goto Zone,x,y` names; a name it lacks counts as unresolved.
  */
 export function compileRoutes(rxpDir, { zones } = {}) {
-  const list = readFileSync(join(rxpDir, 'Guides', 'GuideList-forever.xml'), 'utf8');
-  const files = [...list.matchAll(/<Script file="([^"]+)"/g)].map((m) => m[1]);
+  const files = routeFiles(rxpDir);
   const report = { ...emptyReport(), listed: files.length };
-  const hash = createHash('sha256');
   const guides = [];
-  for (const file of files) {
-    const variant = file.startsWith('Guides/forever/') && !file.includes('/dungeon/') ? 'standard' : file.startsWith('Guides/SurvivalGuide/') ? 'survival' : null;
+  for (const { variant, read } of files) {
     if (!variant) { report.skipped += 1; continue; }
-    const source = readFileSync(join(rxpDir, ...file.split('/')), 'utf8');
-    hash.update(source);
+    const source = read();
     report.parsed += 1;
     const faction = /if faction == "Alliance" then return end/.test(source) ? 'Horde' : /if faction == "Horde" then return end/.test(source) ? 'Alliance' : undefined;
     for (const m of source.matchAll(/RXPGuides\.RegisterGuide\(\s*\[\[([\s\S]*?)\]\]\s*\)/g)) guides.push(parseGuide(m[1], variant, faction, report, zones));
   }
-  const toc = readFileSync(join(rxpDir, 'RXPGuides.toc'), 'utf8');
-  report.version = /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? 'unknown';
-  report.hash = hash.digest('hex').slice(0, 16);
+  Object.assign(report, guideHash(rxpDir));
   return { guides, report };
 }
 

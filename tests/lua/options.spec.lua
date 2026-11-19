@@ -78,7 +78,7 @@ describe("Options panel", function()
 
   it("shows the plan's research date and the last refresh when it has them", function()
     ns.Plan:Use({ sourcePriority = {}, researchAsOf = "2026-11-19" })
-    ns.GeneratedPlan.lastRun = "2026-11-19T04:00:00Z"
+    ns.GeneratedPlan.refreshedAt = "2026-11-19T04:00:00Z"
     registered[1].frame.scripts.OnShow()
     expect(ns.OptionsPanel.dateLine.text).to_equal("Research as of: 2026-11-19")
     expect(ns.OptionsPanel.refreshLine.text).to_equal("Last refresh: 2026-11-19T04:00:00Z")

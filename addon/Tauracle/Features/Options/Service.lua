@@ -14,7 +14,7 @@ function Options:Model()
   end
   return {
     features = features, goals = ns.Facade.Onboarding.modes, goal = ns.Plan:Goal(),
-    researchAsOf = ns.Plan:Get().researchAsOf, lastRun = ns.GeneratedPlan and ns.GeneratedPlan.lastRun,
+    researchAsOf = ns.Plan:Get().researchAsOf, lastRun = ns.GeneratedPlan and ns.GeneratedPlan.refreshedAt,
   }
 end
 

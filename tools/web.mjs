@@ -15,7 +15,8 @@ const run = promisify(execFile);
 export const LIMITS = { dailyCap: 8, researchBudget: 200, floor: 150 };
 const REFUSED = /<title>\s*(Just a moment|Attention Required)|cf-chl|challenge-platform|awsWafCookieDomainList|gokuProps/i;
 
-const slug = (url) => {
+/** { host, name } of the cache file for a url, under the cache root. */
+export const slug = (url) => {
   const u = new URL(url);
   return { host: u.hostname, name: `${(u.pathname + u.search).replace(/[^A-Za-z0-9=._-]+/g, '_').replace(/^_+|_+$/g, '') || 'index'}.md` };
 };
@@ -28,7 +29,8 @@ function readCache(path, maxAgeDays, now) {
   return text;
 }
 
-async function withLock(ledgerPath, body) {
+/** Runs body while holding the lock file beside the shared ledger (data/refresh.json). */
+export async function withLock(ledgerPath, body) {
   const lock = `${ledgerPath}.lock`;
   mkdirSync(dirname(ledgerPath), { recursive: true });
   for (let tries = 0; ; tries += 1) {

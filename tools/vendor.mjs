@@ -183,6 +183,21 @@ async function vendorGatherLite(addonsDir, outRoot) {
   return { source: 'GatherLite-Nodes', version: `${kinds.size}-objects` };
 }
 
+// The installed addons this tool copies from, each with the manifest whose `## Version:` it reads.
+const SOURCE_TOCS = [
+  ['QuestieDB', 'QuestieDB_Forever.toc'], ['RXPGuides', 'RXPGuides.toc'], ['Pawn', 'Pawn.toc'],
+  ['WhatsTraining', 'WhatsTraining.toc'], ['GatherLite', 'GatherLite.toc'],
+];
+
+/** [{ id, version }]: each source addon's installed TOC version ('missing' when it is not installed). */
+export function installedVersions(addonsDir) {
+  return SOURCE_TOCS.map(([id, toc]) => {
+    const path = join(addonsDir, id, toc);
+    const version = existsSync(path) ? /^## Version:\s*(\S+)/m.exec(readFileSync(path, 'utf8'))?.[1] ?? 'unknown' : 'missing';
+    return { id, version };
+  });
+}
+
 /** Vendors the file-copy sources; returns one { source, version } row per source. */
 export function vendorFiles(addonsDir, outRoot) {
   return [vendorQuestieDB(addonsDir, outRoot), vendorLibs(addonsDir, outRoot), vendorZones(addonsDir, outRoot)];

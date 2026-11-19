@@ -1,0 +1,12 @@
+{
+  "lastRun": "2026-11-19T04:00:00.000Z",
+  "sources": [
+    { "id": "QuestieDB", "version": "1.1.3", "changed": false },
+    { "id": "RXPGuides", "version": "4.11.35", "changed": false },
+    { "id": "Pawn", "version": "2.14.4", "changed": false },
+    { "id": "WhatsTraining", "version": "11.4.8", "changed": false },
+    { "id": "GatherLite", "version": "8.4.12", "changed": false }
+  ],
+  "rxp": { "version": "4.11.35", "hash": "2ac0ae899c54be82" },
+  "specs": []
+}

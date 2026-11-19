@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
 const { classes, specs } = JSON.parse(readFileSync(join(root, 'data', 'specs.json'), 'utf8'));
@@ -25,10 +25,14 @@ test('each class has exactly one leveling spec, and each talent tab exactly one 
   }
 });
 
-for (const s of specs) {
-  test(`research for ${classes[s.classId]?.file} ${s.scaleName} is complete and cited`, () => {
-    assert.ok(existsSync(join(root, s.research)), `${s.research} exists`);
-    const r = read(s.research);
+// The refresh job's live overlay (data/live/research/, git-ignored) must meet the same bar as the tracked files.
+const live = (s) => join('data', 'live', 'research', basename(s.research));
+const files = [...specs.map((s) => [s, s.research]), ...specs.filter((s) => existsSync(join(root, live(s)))).map((s) => [s, live(s)])];
+
+for (const [s, file] of files) {
+  test(`research for ${classes[s.classId]?.file} ${s.scaleName} (${file}) is complete and cited`, () => {
+    assert.ok(existsSync(join(root, file)), `${file} exists`);
+    const r = read(file);
     const c = classes[s.classId];
     assert.match(r.asOf, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(r.class, c.file);

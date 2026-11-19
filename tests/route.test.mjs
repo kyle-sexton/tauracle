@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { compileGuideText, compileRoutes, renderRouteLua, zoneIds } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
-const rxp = join(import.meta.dirname, 'fixtures', 'rxp');
+const rxp = join(import.meta.dirname, 'fixtures', 'addons', 'RXPGuides');
 
 test('only the route files GuideList-forever.xml lists are parsed; dungeon and non-route files are skipped', () => {
   const { report } = compileRoutes(rxp);

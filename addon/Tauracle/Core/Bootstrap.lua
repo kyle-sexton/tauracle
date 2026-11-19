@@ -31,6 +31,7 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
   ns.Journal:Append("load", api.PlayerName() or "?", {
     class = api.PlayerClass(), level = api.PlayerLevel(), sources = #ns.Sources.order, errors = api.ErrorCount(),
     wizardDone = ns.Plan:WizardDone(), spec = ns.Plan:Spec(), mode = ns.Plan:Mode(), safe = ns.Plan:Safe(),
+    plan = ns.GeneratedPlan and ns.GeneratedPlan.refreshedAt,
   })
 end)
 

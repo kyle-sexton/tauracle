@@ -56,6 +56,15 @@ describe("Bootstrap", function()
     expect(TauracleJournal.entries[#TauracleJournal.entries]).to_equal(last)
   end)
 
+  it("records when the plan was refreshed in the load entry as plan=", function()
+    ns.GeneratedPlan = { plans = {}, defaults = {}, refreshedAt = "2026-11-19T12:00:00.000Z" }
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
+    local last = TauracleJournal.entries[#TauracleJournal.entries]
+    expect(last.kind).to_equal("load")
+    expect(last.data.plan).to_equal("2026-11-19T12:00:00.000Z")
+    ns.GeneratedPlan = nil
+  end)
+
   it("opens the options panel on a bare /taur and keeps the source report under /taur status", function()
     local opened = 0
     ns.Facade.Options = { Open = function() opened = opened + 1 end }
