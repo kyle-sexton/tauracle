@@ -20,7 +20,8 @@ function GearTooltip.Handle(tooltip, link)
   local v = ns.Facade.Gear:EvaluateItem(link)
   if not v then return end
   local text, color = GearTooltip.Line(v)
-  tooltip:AddLine(text, color[1], color[2], color[3])
+  tooltip:AddLine(" ")
+  tooltip:AddLine((text:gsub("^Tauracle:", "|cff33ccffTauracle|r:")), color[1], color[2], color[3])
   if not GearTooltip.logged[v.itemId] then
     GearTooltip.logged[v.itemId] = true
     ns.Journal:Append("item-verdict", "item:" .. v.itemId, {
