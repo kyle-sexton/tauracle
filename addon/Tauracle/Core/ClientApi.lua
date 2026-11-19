@@ -42,8 +42,9 @@ end
 
 --- Whether a quest in the log has every objective done (ready to turn in).
 function ClientApi.IsQuestComplete(questId)
-  if not C_QuestLog.IsComplete then return false end
-  return plain(C_QuestLog.IsComplete(questId)) == true
+  if C_QuestLog.IsComplete then return plain(C_QuestLog.IsComplete(questId)) == true end
+  if IsQuestComplete then return plain(IsQuestComplete(questId)) == true end
+  return false
 end
 
 --- Whether objective `index` of a quest in the log is finished.
@@ -56,7 +57,8 @@ end
 --- The ids of the quests in the player's log, headers left out.
 function ClientApi.QuestLogIds()
   local ids = {}
-  for i = 1, (C_QuestLog.GetNumQuestLogEntries()) do
+  local count = C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or GetNumQuestLogEntries()
+  for i = 1, plain(count) or 0 do
     local questId, isHeader
     if C_QuestLog.GetInfo then
       local info = C_QuestLog.GetInfo(i)

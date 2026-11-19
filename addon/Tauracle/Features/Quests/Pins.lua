@@ -30,10 +30,13 @@ function QuestPins:RefreshTurnIns()
   end)
 end
 
+-- A turn-in failure (a quest-log call this client lacks) must not stop the quest pins.
+local refreshTurnIns = ns.ClientApi.Protect("turnin pins", function() QuestPins:RefreshTurnIns() end)
+
 function QuestPins:Refresh()
   local uiMapId = ns.ClientApi.PlayerMapId()
   if not uiMapId then return end
-  self:RefreshTurnIns()
+  refreshTurnIns()
   local pins, sample = {}, nil
   for _, sourced in ipairs(ns.Facade.Quests:AvailableOn(uiMapId)) do
     local q = sourced.value
@@ -67,7 +70,7 @@ ns.Events:On("QUEST_LOG_UPDATE", function()
   QuestPins.turnInsQueued = true
   ns.ClientApi.After(0.2, function()
     QuestPins.turnInsQueued = false
-    QuestPins:RefreshTurnIns()
+    refreshTurnIns()
   end)
 end)
 

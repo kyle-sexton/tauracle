@@ -67,6 +67,15 @@ describe("Quest pins", function()
     expect(#turnins).to_equal(1)
   end)
 
+  it("still draws the quest pins when the turn-in pins fail", function()
+    local logIds = api.QuestLogIds
+    api.QuestLogIds = function() error("no quest log API") end
+    drawn = {}
+    ns.QuestPins:Refresh()
+    api.QuestLogIds = logIds
+    expect(#drawn).to_equal(1)
+  end)
+
   it("redraws when the player changes zone", function()
     drawn = {}
     ns.Events:Dispatch("ZONE_CHANGED_NEW_AREA")

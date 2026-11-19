@@ -1,6 +1,7 @@
 -- The route line: one movable line on screen with the next route step, where it is, and (safe mode) the
 -- step's warnings before it. Changes wait for combat to end, and only the latest is drawn then.
--- View = { text, where?, careful? = string[] }; nil hides the line. The game keeps a dragged position.
+-- View = { text, where?, careful? = string[] }; nil hides the line. The named frame is made at login, hidden,
+-- so the game can restore a dragged position (not yet seen in game).
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -54,6 +55,11 @@ function RouteLine:Show(view)
   self.queued = true
   ns.CombatQueue:Run(function() RouteLine:Render() end)
 end
+
+ns.Events:On("PLAYER_LOGIN", function()
+  RouteLine.frame = RouteLine.frame or build()
+  if not RouteLine.view then RouteLine.frame:Hide() end
+end)
 
 ns.RouteLine = RouteLine
 ns.Boot:Step("Display\\RouteLine.lua")
