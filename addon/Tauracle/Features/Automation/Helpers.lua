@@ -1,6 +1,6 @@
 -- Route helpers the player presses (Q7, T18): a quest item button for the route step's `.use` item, else the
 -- hearthstone on a `.hs` step (RestedXP's ActiveItemFrame), and the TAUR_Target macro that targets the step's
--- `.target` names (RestedXP's Targeting.lua RXPTargeting). Tauracle never uses the item or runs the macro: the button
+-- `.target` names (RestedXP's Targeting.lua RXPTargeting), else the mob or NPC the arrow aims at. Tauracle never uses the item or runs the macro: the button
 -- is a secure item button and the macro is the player's to press. Both change only out of combat (CombatQueue; the
 -- macro calls refuse in combat too). Switches: questItemButton, targetMacro. Rebuilt when the route, the bags or
 -- combat change.
@@ -38,7 +38,9 @@ end
 
 --- The TAUR_Target body for a route window: one /targetexact line per `.target` name of the current part, the
 --- first name last so a press ends on it when it is near, cut by whole lines to the macro limit (first names kept).
-function Helpers.MacroBody(window, ctx)
+--- With no `.target` name, the mob or NPC the arrow aims at in each current-part step (`aimOf(step)`, Route:Aim: an
+--- objective's spawn or a quest's NPC), never a guide waypoint (mode loop).
+function Helpers.MacroBody(window, ctx, aimOf)
   local names, seen = {}, {}
   for _, item in ipairs(window or {}) do
     if item.part == 1 then
@@ -47,6 +49,15 @@ function Helpers.MacroBody(window, ctx)
           seen[element.name] = true
           names[#names + 1] = element.name
         end
+      end
+    end
+  end
+  if #names == 0 and aimOf then
+    for _, item in ipairs(window or {}) do
+      local aim = item.part == 1 and aimOf(item.step) or nil
+      if aim and aim.name and aim.mode ~= "loop" and not seen[aim.name] then
+        seen[aim.name] = true
+        names[#names + 1] = aim.name
       end
     end
   end
@@ -122,10 +133,13 @@ function Helpers:Refresh()
   local window, ctx
   if ns.Facade.Route then window, ctx = ns.Facade.Route:Window() end
   local itemId = ns.Features:IsOn("questItemButton") and Helpers.ButtonItem(window, ctx, api.ItemCount) or nil
-  local body = ns.Features:IsOn("targetMacro") and Helpers.MacroBody(window, ctx) or nil
+  local route = ns.Facade.Route
+  local aimOf = route and route.Aim and api.Protect("TargetMacroAim", function(step) return route:Aim(step, ctx) end) or nil
+  local body = ns.Features:IsOn("targetMacro") and Helpers.MacroBody(window, ctx, aimOf) or nil
   ns.CombatQueue:Run(function()
     if itemId ~= Helpers.item or (itemId == nil and Helpers.button and Helpers.button:IsShown()) then Helpers:ShowItem(itemId) end
-    if body and body ~= Helpers.body then Helpers:WriteMacro(body) end
+    -- A step with nobody to target keeps the last body, so the macro stays useful until the next name.
+    if body and body ~= "" and body ~= Helpers.body then Helpers:WriteMacro(body) end
   end)
 end
 

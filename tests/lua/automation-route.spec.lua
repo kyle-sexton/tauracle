@@ -309,6 +309,18 @@ describe("Route helpers", function()
     expect(Helpers.button.attributes).to_equal({ type = "item", item = "item:2894" })
   end)
 
+  it("keep TAUR_Target's last body when the step names nobody to target, instead of blanking it", function()
+    reset()
+    game.macros = { { name = "TAUR_Target", body = "/targetexact Bragok" } }
+    local body = Helpers.MacroBody
+    Helpers.MacroBody = function() return "" end
+    Helpers.body = nil
+    Helpers:Refresh()
+    Helpers.MacroBody = body
+    expect(did).to_equal({})
+    expect(game.macros[1].body).to_equal("/targetexact Bragok")
+  end)
+
   it("stay off when their switches are off", function()
     reset()
     ns.Features:Set("questItemButton", false)
@@ -337,6 +349,18 @@ describe("The item and target helpers as pure functions", function()
     expect(Helpers.ButtonItem(window, ctx, function(id) return id == 6948 and 1 or 0 end)).to_equal(6948)
     expect(Helpers.ButtonItem(window, ctx, function(id) return id == 5185 and 1 or 0 end)).to_equal(5185)
     expect(Helpers.ButtonItem(window, ctx, function() return 0 end)).to_be_nil()
+  end)
+
+  it("target the mob or NPC the arrow aims at when the step names no .target, and nobody for a guide waypoint", function()
+    local window = { { part = 1, step = { elements = { { kind = "complete", questId = 5 } } } }, { part = 2, step = { elements = {} } } }
+    local asked = 0
+    local function aim(mode) return function() asked = asked + 1 return { mode = mode, name = "Kodo Matriarch" } end end
+    expect(Helpers.MacroBody(window, ctx, aim("spawn"))).to_equal("/targetexact Kodo Matriarch")
+    expect(asked).to_equal(1)
+    expect(Helpers.MacroBody(window, ctx, aim("loop"))).to_equal("")
+    local named = { { part = 1, step = { elements = { { kind = "target", name = "Bragok" } } } } }
+    expect(Helpers.MacroBody(named, ctx, aim("spawn"))).to_equal("/targetexact Bragok")
+    expect(asked).to_equal(2)
   end)
 
   it("cut the macro by whole lines at 255 characters, keeping the first names", function()
