@@ -58,6 +58,7 @@ describe("The step frame's short texts", function()
     expect(RouteLine.Progress("Plainstrider Beak", 0, 7)).to_equal("Plainstrider Beak 0/7")
     expect(RouteLine.Progress(nil, 1, 4)).to_equal("1/4")
     expect(RouteLine.Progress("0/1 Razormane Backstabber", 0, 1)).to_equal("Razormane Backstabber 0/1")
+    expect(RouteLine.Progress("Kolkar Bloodcharger slain: 0/15", 0, 15)).to_equal("Kolkar Bloodcharger 0/15")
   end)
 end)
 

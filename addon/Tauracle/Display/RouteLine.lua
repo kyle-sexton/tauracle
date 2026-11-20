@@ -38,6 +38,7 @@ end
 function RouteLine.Progress(text, done, need)
   local count = string.format("%d/%d", done or 0, need or 0)
   local name = text and string.gsub(string.gsub(text, ":?%s*%d+%s*/%s*%d+%s*$", ""), "^%s*%d+%s*/%s*%d+%s*", "")
+  name = name and string.gsub(name, "%s+[Ss]lain$", "") -- "Kolkar Bloodcharger slain": the mob, not the verb
   if not name or name == "" then return count end
   return name .. " " .. count
 end
