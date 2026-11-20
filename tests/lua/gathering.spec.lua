@@ -40,6 +40,7 @@ local api = ns.ClientApi
 api.Now = function() return 1 end
 api.InCombat = function() return false end
 api.PlayerMapId = function() return 1413 end
+api.PlayerMapPosition = function() return nil end
 local professions = { mining = 60 }
 api.GatheringSkill = function(skill) return professions[skill] or 0 end
 
@@ -287,5 +288,95 @@ describe("Gathering tracking notice", function()
     ns.GatherTracking:Check()
     ns.GatherTracking:Check()
     expect(#printed).to_equal(1)
+  end)
+end)
+
+-- 1000 yards across map 1413 in these tests, so the 300-yard window is 0.3 of the map.
+local function yards(a, b)
+  if a.uiMapId ~= b.uiMapId then return nil end
+  return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * 1000
+end
+
+local function worldTitles()
+  ns.GatheringPins:Refresh()
+  local out = {}
+  for _, p in ipairs(drawn.gathering) do
+    if p.world then out[#out + 1] = p.title end
+    expect(p.minimap).to_equal(true)
+  end
+  table.sort(out)
+  return out
+end
+
+describe("Gathering pins near the route", function()
+  local stepA = { id = "a", mp = { uiMapId = 1413, x = 0.5, y = 0.3 } }
+  local stepB = { id = "b", mp = { uiMapId = 1413, x = 0.95, y = 0.95 } }
+  local route = {
+    current = { value = stepA },
+    Window = function() return { { step = stepA }, { step = stepB } } end,
+    Point = function(_, step) return step.mp end,
+  }
+
+  it("shows on the world map only the nodes within 300 yards of the current and next steps' points, on the minimap every one as before", function()
+    api.YardsBetween, api.PlayerMapPosition = yards, function() return 1413, 0.1, 0.1 end
+    ns.Facade.Route, TauracleCharacter = route, {}
+    professions.mining, professions.fishing = 65, 1
+    -- Both copper spots by step A, tin by step B; the pool and the chest are far from both and from the player.
+    expect(worldTitles()).to_equal({ "Copper Vein", "Copper Vein", "Tin Vein" })
+  end)
+
+  it("marks a node near the player too, but a chest only near the route", function()
+    api.PlayerMapPosition = function() return 1413, 0.3, 0.75 end
+    -- The pool (0.2, 0.8) is by the player; the chest (0.7, 0.7) is not by the route.
+    expect(worldTitles()).to_equal({ "Copper Vein", "Copper Vein", "Oily Blackmouth School", "Tin Vein" })
+    api.PlayerMapPosition = function() return 1413, 0.65, 0.65 end
+    expect(worldTitles()).to_equal({ "Copper Vein", "Copper Vein", "Tin Vein" })
+  end)
+
+  it("falls back to near the player, chests included, with no route step", function()
+    ns.Facade.Route = nil
+    api.PlayerMapPosition = function() return 1413, 0.65, 0.65 end
+    expect(worldTitles()).to_equal({ "Battered chest" })
+  end)
+
+  it("shows the whole zone with Only near my route off", function()
+    ns.Facade.Route = route
+    ns.Features:Set("gatheringNearRoute", false)
+    expect(#worldTitles()).to_equal(5)
+    ns.Features:Set("gatheringNearRoute", true)
+  end)
+
+  it("hides a node that gives no skill-up, unless Hide nodes that give no skill-up is off", function()
+    ns.Features:Set("gatheringNearRoute", false)
+    professions.mining = 100
+    local copper = 0
+    for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do if n.name == "copper_vein" then copper = copper + 1 end end
+    expect(copper).to_equal(0)
+    ns.Features:Set("gatheringHideGrey", false)
+    for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do if n.name == "copper_vein" then copper = copper + 1 end end
+    expect(copper > 0).to_equal(true)
+    ns.Features:Set("gatheringHideGrey", true)
+    ns.Features:Set("gatheringNearRoute", true)
+    professions.mining, professions.fishing = 60, nil
+  end)
+
+  it("draws the window again round where the player stands when the world map opens on the player's map", function()
+    ns.Facade.Route = nil
+    api.PlayerMapPosition = function() return 1413, 0.65, 0.65 end
+    ns.GatheringPins:Refresh()
+    api.PlayerMapPosition = function() return 1413, 0.5, 0.25 end
+    ns.GatheringPins:View(1413)
+    local titles = {}
+    for _, p in ipairs(drawn.gathering) do if p.world then titles[#titles + 1] = p.title end end
+    expect(titles).to_equal({ "Copper Vein", "Copper Vein" })
+    ns.Facade.Route = route
+    api.PlayerMapPosition = function() return 1413, 0.65, 0.65 end
+  end)
+
+  it("journals how many pins the world map shows", function()
+    worldTitles()
+    local last = TauracleJournal.entries[#TauracleJournal.entries]
+    expect({ last.kind, last.data.world }).to_equal({ "gather-pins", 2 })
+    ns.Facade.Route, api.YardsBetween = nil, nil
   end)
 end)

@@ -33,7 +33,7 @@ local SWITCHES = { "questPins", "gearVerdicts", "rewardHighlight", "trainerNotic
 local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, questRepeatable = false, questGroup = true,
   questTooltips = true, questNameplates = true, breadcrumbWarning = true, townsfolkPins = true, gatherOre = true, gatherHerb = true,
   gatherContainer = true, gatherFishing = true, gatheringMinimap = true, gatheringWorldMap = true, gatheringTrackingNotice = true,
-  gatheringLearn = true, mapPinMerge = true }
+  gatheringLearn = true, mapPinMerge = true, gatheringNearRoute = true, gatheringHideGrey = true }
 -- Phase 21's route automations and helpers, each its own switch, on by default.
 local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true }
 -- Phase 26's switch back to objective areas for every quest in the log, off by default.
@@ -47,7 +47,7 @@ local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, surviv
 -- Phase 25's guide and travel helpers, in the Route group, each on by default (PLAN Phase 25, T16: every display a switch).
 local PHASE25 = { deathArrow = true, routePins = true, flightTimers = true, levelingTracker = true }
 -- The step frame's lock and combat hiding, in the Route group, off by default.
-local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false }
+local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false, routeTurnIns = true }
 -- The automatic gear check, in the Gear group, on by default.
 local GEAR = { gearAutoCheck = true }
 -- The route's training stops and class quests, in the Training and Talents group, on by default.

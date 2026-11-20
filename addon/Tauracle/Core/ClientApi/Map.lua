@@ -136,6 +136,13 @@ function ClientApi.YardsTo(uiMapId, x, y)
   return hbd:GetZoneDistance(playerMap, px, py, uiMapId, x, y)
 end
 
+--- Yards between two MapPoints ({ uiMapId, x, y }, 0..1), or nil when either is unknown or they lie on two worlds.
+function ClientApi.YardsBetween(a, b)
+  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  if not (hbd and a and b and a.uiMapId and b.uiMapId) then return nil end
+  return hbd:GetZoneDistance(a.uiMapId, a.x, a.y, b.uiMapId, b.x, b.y)
+end
+
 -- The world map is read from an own frame's OnUpdate, never through a hook on Blizzard's map frame (GatherLite's
 -- worldmap.lua does the same, so its protected transitions are never tainted).
 local mapWatchers, watchedMap, mapWatcher = {}, false, nil

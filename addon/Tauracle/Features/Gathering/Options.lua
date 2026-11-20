@@ -33,6 +33,14 @@ ns.Settings:Define({ key = "gatheringWorldMap", group = "Gathering", label = "Ga
   description = "Shows the gathering pins on the zone map; never on the continent or world map.",
   default = true, recommended = ALL })
 
+ns.Settings:Define({ key = "gatheringNearRoute", group = "Gathering", label = "Only near my route",
+  description = "On the zone map, marks only the nodes within 300 yards of your current and next route steps or of you; chests near the route only.",
+  default = true, recommended = ALL })
+
+ns.Settings:Define({ key = "gatheringHideGrey", group = "Gathering", label = "Hide nodes that give no skill-up",
+  description = "Leaves off the map the ore and herbs whose skill-up colour at your skill is grey.",
+  default = true, recommended = ALL })
+
 ns.Settings:Define({ key = "gatheringTrackingNotice", group = "Gathering", label = "Tracking is off notice",
   description = "Notes once in the Now tab when you have Mining or Herbalism but no tracking turned on (in chat too with Chat notices on).",
   default = true, recommended = ALL })
