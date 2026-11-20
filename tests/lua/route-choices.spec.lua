@@ -86,15 +86,15 @@ describe("The Now tab's step section", function()
 
   it("saves every word of a note typed in the box, without UI escape codes, for the account", function()
     W:Run(action(section("This step"), "Save note"), "Kill |cffff0000the|r boars at dusk")
-    expect(C:Note("1-12 Mulgore#3")).to_equal("Kill the boars at dusk")
-    expect(ns.Settings:Remembered("routeNotes")["1-12 Mulgore#3"]).to_equal("Kill the boars at dusk")
+    expect(C:Note(step)).to_equal("Kill the boars at dusk")
+    expect(ns.Settings:Remembered("routeNotes")).to_equal({ ["747:a"] = "Kill the boars at dusk" })
     expect(section("This step").lines[2]).to_equal("Your note: Kill the boars at dusk")
     expect(action(section("This step"), "Save note").input.value).to_equal("Kill the boars at dusk")
   end)
 
   it("removes the note when the box is saved empty", function()
     W:Run(action(section("This step"), "Save note"), "")
-    expect(C:Note("1-12 Mulgore#3")).to_be_nil()
+    expect(C:Note(step)).to_be_nil()
   end)
 
   it("is not redrawn under the player while a box has focus, and is once it has none", function()
@@ -119,7 +119,7 @@ describe("Skipping and leaving out", function()
   it("skips the current step for this character and offers to take it back", function()
     local before = refreshed
     W:Run(action(section("This step"), "Skip this step"))
-    expect(TauracleCharacter.route.skipped).to_equal({ ["1-12 Mulgore#3"] = true })
+    expect(TauracleCharacter.route.skipped).to_equal({ ["747:a"] = true })
     expect(refreshed).to_equal(before + 1)
     local s = section("Set aside on the route")
     expect(s.lines).to_equal({ "1 step skipped." })
@@ -135,6 +135,45 @@ describe("Skipping and leaving out", function()
     expect(s.lines).to_equal({ "Left out: Mulgore" })
     W:Run(action(s, "Include Mulgore"))
     expect(TauracleCharacter.route.excluded).to_equal({})
+  end)
+end)
+
+describe("The key a note or skip is kept under", function()
+  local function key(elements) return ns.RoutePort.Key({ id = "g#9", elements = elements }) end
+
+  it("is the step's first quest element: accept, objective n, the whole quest, or turn-in", function()
+    expect(key({ { kind = "fly", location = "X" }, { kind = "accept", questId = 747 }, { kind = "turnin", questId = 750 } })).to_equal("747:a")
+    expect(key({ { kind = "complete", questId = 747, objective = 2 } })).to_equal("747:o2")
+    expect(key({ { kind = "complete", questId = 747 } })).to_equal("747:o")
+    expect(key({ { kind = "turnin", questId = 747, reward = 2 } })).to_equal("747:t")
+  end)
+
+  it("is the step's guide#index for a step without a quest", function()
+    expect(key({ { kind = "text", text = "Train" }, { kind = "xp", level = 4 } })).to_equal("g#9")
+  end)
+end)
+
+describe("Moving the old guide#index keys", function()
+  it("moves each note and skip a step of the routes resolves to the step's key, and keeps the rest", function()
+    TauracleCharacter.route.skipped = { ["g#2"] = true, ["g#4"] = true, ["Alliance 1-10#7"] = true }
+    local t = ns.Settings:Remembered("routeNotes")
+    for k in pairs(t) do t[k] = nil end
+    t["g#2"], t["g#3"], t["g#4"], t["Alliance 1-10#7"] = "old turn-in note", "objective note", "fly note", "other faction"
+    t["30:o1"] = "newer note"
+    local routes = { {
+      { id = "g#2", elements = { { kind = "turnin", questId = 20 } } },
+      { id = "g#3", elements = { { kind = "complete", questId = 30, objective = 1 } } },
+      { id = "g#4", elements = { { kind = "fly", location = "Crossroads" } } },
+    } }
+    expect(C:Migrate(routes)).to_equal(3)
+    expect(TauracleCharacter.route.skipped).to_equal({ ["20:t"] = true, ["g#4"] = true, ["Alliance 1-10#7"] = true })
+    expect(t).to_equal({ ["20:t"] = "old turn-in note", ["30:o1"] = "newer note", ["g#4"] = "fly note", ["Alliance 1-10#7"] = "other faction" })
+    expect(C:Migrate(routes)).to_equal(0)
+  end)
+
+  it("finds the note of a step under its new key once moved, after the route is generated again", function()
+    local regenerated = { id = "g#12", elements = { { kind = "turnin", questId = 20 } } }
+    expect(C:Note(regenerated)).to_equal("old turn-in note")
   end)
 end)
 
@@ -154,6 +193,7 @@ describe("The route with steps set aside", function()
 
   it("leaves out a skipped step and every step in a left-out zone, and takes them back when undone", function()
     expect(ids(ctx)).to_equal({ "g#1", "g#2", "g#3" })
+    expect(ids({ level = 1, skipped = { ["1:a"] = true } })).to_equal({ "g#2", "g#3" })
     expect(ids({ level = 1, skipped = { ["g#1"] = true } })).to_equal({ "g#2", "g#3" })
     expect(ids({ level = 1, excluded = { [1412] = "Mulgore" } })).to_equal({ "g#2" })
     for _, s in ipairs(route) do s.variant = "aggregate" end

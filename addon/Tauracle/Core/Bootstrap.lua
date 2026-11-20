@@ -114,7 +114,7 @@ end
 -- /taur route skip | unskip | exclude | include <uiMapId>: set the current step or its zone aside, or take that back
 -- (Features/Route/Choices.lua).
 local CHOICES = {
-  skip = function() local step = currentStep() return step and ns.RouteChoices:Skip(step.id) end,
+  skip = function() return ns.RouteChoices:Skip(currentStep()) end,
   unskip = function() return ns.RouteChoices:Unskip() end,
   exclude = function()
     local step = currentStep()
@@ -138,7 +138,7 @@ end
 function commands.note(_, _, rest)
   local step = currentStep()
   if not (step and ns.RouteChoices) then return report("note", "Note", { "No route step to note now." }) end
-  ns.RouteChoices:SetNote(step.id, rest)
+  ns.RouteChoices:SetNote(step, rest)
   open("note")
 end
 

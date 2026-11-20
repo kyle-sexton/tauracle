@@ -216,7 +216,20 @@ test('RestedXP\'s dangerous mobs are vendored per faction and map, one row per p
 test('the report names each source and its version', async (t) => {
   const { report } = await runAsync(t);
   assert.deepEqual(report.map((r) => `${r.source}:${r.version}`), ['QuestieDB:contract-4', 'RXPGuides-Libs:copied', 'QuestieDB-Zones:3-areas',
-    'Pawn-Scales:3-scales', 'RXPGuides-StatWeights:3-sets', 'RXPGuides-Survival:4-places-1-unresolved', 'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:4-objects', 'Questie-Policy:4-hidden-2-tags']);
+    'Pawn-Scales:3-scales', 'RXPGuides-StatWeights:3-sets', 'RXPGuides-Survival:4-places-1-unresolved', 'RXPGuides-Travel:1-flights-3-healers',
+    'WhatsTraining-Spells:2-classes', 'GatherLite-Nodes:4-objects', 'Questie-Policy:4-hidden-2-tags']);
+});
+
+test('RestedXP\'s flight times are vendored by flight master name, each zone\'s flight master named, spirit healers in HereBeDragons\' x and y', async (t) => {
+  const { out } = await runAsync(t);
+  const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'RestedXP', 'Travel.lua'), 'utf8');
+  const { tr } = await readGlobals(`ns = {}\nassert(load([==[${source}]==]))("Tauracle", ns)\ntr = ns.RXPTravel`, ['tr']);
+  const flights = tr.flights.Horde;
+  assert.deepEqual(flights['Camp Alpha, Zone One'], { 'Bravo\'s Rest, Zone Two': 95 }, 'a destination with no node row is dropped');
+  assert.deepEqual(Object.keys(flights).sort(), ['Bravo\'s Rest, Zone Two', 'Camp Alpha, Zone One'], 'an untimed flight master keeps its name');
+  assert.deepEqual(tr.zones, { Horde: { 1001: 'Camp Alpha, Zone One' } }, 'a zone whose node has no row is dropped');
+  assert.deepEqual(tr.healers[1], [{ x: -40, y: 300, name: 'Field Two' }, { x: 11, y: 10, name: 'Field Three' }]);
+  assert.deepEqual(tr.healers[0], [{ x: 20.25, y: -100.5, name: 'Field One' }]);
 });
 
 test('Questie\'s blacklist, tag corrections and auto-quest deny lists are vendored as the Forever client sees them', async (t) => {

@@ -125,6 +125,41 @@ test('flight, hearth, bind, gossip, item, target and reward directives compile i
   assert.deepEqual({ unknown: report.unknown, ignored: report.ignored }, { unknown: {}, ignored: {} });
 });
 
+test('a step keeps every waypoint, its drawn lines and pins, its flight path to get, and the death-skip hint', () => {
+  const zones = new Map([['Loch Modan', 1432], ['Darnassus', 1457]]);
+  const text = [
+    '#name 1-2 Test',
+    'step',
+    '    .goto Loch Modan,33.9,50.9',
+    '    .goto 1432/0,-3006.61,-5259.57,15,0',
+    '    .line Loch Modan,36.72,41.97,37.24,43.19',
+    '    .line 1438/1,971.91,9852.35,1257.55,10004.39',
+    '    .line Nowhere,1,2,3,4',
+    '    .pin 1457,50.27,76.45,Tornado',
+    'step',
+    '    .goto Darnassus,60.6,66.4',
+    '    .fp Thelsamar >> Get the Thelsamar flight path',
+    '    .fp Menethil Harbor,1 >> Fly there if you have it',
+    '    .deathskip >> Die and respawn at the Spirit Healer << Hunter',
+  ].join('\n');
+  const { guide, report } = compileGuideText(text, { zones });
+  const [walk, fp] = guide.steps;
+  assert.deepEqual(walk.point, { zone: 'Loch Modan', zx: 0.339, zy: 0.509, uiMapId: 1432, space: 'map' });
+  assert.deepEqual(walk.points, [{ uiMapId: 1432, instance: 0, x: -3006.61, y: -5259.57, space: 'world' }], 'the waypoints after the first');
+  assert.deepEqual(walk.lines, [
+    { uiMapId: 1432, points: [[0.3672, 0.4197], [0.3724, 0.4319]] },
+    { uiMapId: 1438, instance: 1, space: 'world', points: [[971.91, 9852.35], [1257.55, 10004.39]] },
+  ]);
+  assert.deepEqual(walk.pins, [{ uiMapId: 1457, x: 0.5027, y: 0.7645, label: 'Tornado' }]);
+  assert.equal(fp.points, undefined, 'a step with one .goto keeps it as its point only');
+  assert.deepEqual(fp.elements, [
+    { kind: 'fp', location: 'Thelsamar', text: 'Get the Thelsamar flight path' },
+    { kind: 'text', text: 'Fly there if you have it' },
+    { kind: 'deathskip', filter: 'Hunter' },
+  ]);
+  assert.deepEqual(report.ignored, { line: 1 });
+});
+
 test('the rendered Lua loads in Lua and keeps quest ids as numbers', async () => {
   const lua = renderRouteLua(compileRoutes(rxp));
   const { ns } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)`, ['ns']);

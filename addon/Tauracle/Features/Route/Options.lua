@@ -9,4 +9,20 @@ ns.Settings:Define({ key = "routeArrow", group = "Route", label = "Route arrow",
   description = "Points an arrow at the place the next route step happens.",
   default = true, recommended = { fast = true, safe = true, complete = false } })
 
+ns.Settings:Define({ key = "deathArrow", group = "Route", label = "Corpse arrow",
+  description = "When you are a ghost, points the arrow at your corpse, or at the nearest spirit healer on a step that asks you to die.",
+  default = true, recommended = { fast = true, safe = true, complete = true } })
+
+ns.Settings:Define({ key = "routePins", group = "Route", label = "Route step on the map",
+  description = "Marks the places of the current route step on the world map and minimap, and draws the guide's paths on the world map.",
+  default = true, recommended = { fast = true, safe = true, complete = false } })
+
+ns.Settings:Define({ key = "flightTimers", group = "Route", label = "Flight timers",
+  description = "Shows how long a flight takes on the flight master's map, and the time left while you fly.",
+  default = true, recommended = { fast = true, safe = true, complete = true } })
+
+ns.Settings:Define({ key = "levelingTracker", group = "Route", label = "Leveling tracker",
+  description = "Records the time, deaths and experience by source of each level, shown in the Now tab.",
+  default = true, recommended = { fast = true, safe = true, complete = true } })
+
 ns.Boot:Step("Features\\Route\\Options.lua")

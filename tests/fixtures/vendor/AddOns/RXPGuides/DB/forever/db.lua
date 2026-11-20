@@ -22,4 +22,11 @@ addon.emergencySpells = {
     }
 }
 
+addon.FPbyZone = {
+    ["Horde"] = {
+        [1001] = 11,
+        [1002] = 99,
+    },
+}
+
 addon.dungeonIcons = { loot = 133639 }

@@ -148,4 +148,25 @@ describe("The route line and arrow", function()
     expect(steps()).to_equal(before)
     Guide.Plan = real
   end)
+
+  it("point at the corpse while the player is a ghost, under its own switch, and back at the step once alive", function()
+    local real = Guide.Plan
+    Guide.Plan = function() return { kind = "step", arrow = { uiMapId = 1412, x = 0.4, y = 0.7 }, key = "a" } end
+    local ghost = true
+    api.PlayerGhost = function() return ghost end
+    api.CorpsePoint = function() return { uiMapId = 1412, x = 0.52, y = 0.31 } end
+    api.PlayerWorldPosition = function() return nil end
+    ns.Settings:Set("routeArrow", false)
+    ns.Events:Dispatch("PLAYER_ALIVE")
+    expect(ns.Arrow.target).to_equal({ uiMapId = 1412, x = 0.52, y = 0.31 })
+    expect(ns.RouteLine.frame.text.text).to_equal("First: Run back to your corpse\nRoute: Talk to Grull Hawkwind - Accept 747 (Mulgore 44.9, 77.1)")
+    ns.Settings:Set("deathArrow", false)
+    expect(ns.Arrow.target).to_be_nil()
+    ns.Settings:Set("deathArrow", true)
+    ns.Settings:Set("routeArrow", true)
+    ghost = false
+    ns.Events:Dispatch("PLAYER_UNGHOST")
+    expect(ns.Arrow.target).to_equal({ uiMapId = 1412, x = 0.4, y = 0.7 })
+    Guide.Plan = real
+  end)
 end)

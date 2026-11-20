@@ -7,6 +7,7 @@
 -- only between MINIMAP_NEAR and MINIMAP_FAR yards from the player, where the game's own tracking dot has not taken
 -- over (as GatherLite's minimap module does). Pins from an untrusted source carry the unverified mark.
 -- Highlight(key) marks the drawn pins whose key, or a merged pin's key, is `key` or starts with it, across redraws.
+-- SetLines(layer, lines) draws paths on the world map while it shows the path's own map; the minimap gets no lines.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -19,7 +20,7 @@ local ZONE_ONLY = 0
 local MERGE_RADIUS = 0.0065
 -- GatherLite's minimap defaults (scripts/config.lua): 400 yards out, hidden within 70.
 local MINIMAP_NEAR, MINIMAP_FAR = 70, 400
-local LAYER_ORDER = { "turnins", "quests", "objectives", "dangers", "townsfolk", "gathering" }
+local LAYER_ORDER = { "route", "turnins", "quests", "objectives", "dangers", "townsfolk", "gathering" }
 
 local rank = {}
 for i, layer in ipairs(LAYER_ORDER) do rank[layer] = i end
@@ -129,6 +130,35 @@ function hbdRenderer:SetMinimap(layer, pin, shown)
     release(self, frame)
     list[pin] = nil
   end
+end
+
+--- Draws `segments` ({ { x1, y1, x2, y2 } }, 0..1 on the map the world map shows) on the world map's canvas, as
+--- RXPGuides map.lua:465-529 draws its guide lines; an empty list hides them.
+function hbdRenderer:DrawLines(segments)
+  local map = api.Global("WorldMapFrame")
+  local canvas = map and map.GetCanvas and map:GetCanvas()
+  if not canvas then return end
+  local frame = self.lineFrame
+  if not frame then
+    frame = api.CreateFrame("Frame", nil, canvas)
+    frame:SetAllPoints(canvas)
+    frame:SetFrameLevel(2010)
+    self.lineFrame, self.lineObjects = frame, {}
+  end
+  local w, h = canvas:GetWidth(), canvas:GetHeight()
+  for i, s in ipairs(segments) do
+    local line = self.lineObjects[i]
+    if not line then
+      line = frame:CreateLine(nil, "OVERLAY")
+      line:SetColorTexture(1, 0.82, 0, 0.85)
+      line:SetThickness(4)
+      self.lineObjects[i] = line
+    end
+    line:SetStartPoint("TOPLEFT", frame, s[1] * w, -s[2] * h)
+    line:SetEndPoint("TOPLEFT", frame, s[3] * w, -s[4] * h)
+    line:Show()
+  end
+  for i = #segments + 1, #self.lineObjects do self.lineObjects[i]:Hide() end
 end
 
 function hbdRenderer:Highlight()
@@ -298,6 +328,48 @@ function MapPins:MinimapCount(layer) return (self.minimapCounts or {})[layer] or
 function MapPins:OnMinimapCount(layer, fn)
   self.listeners[layer] = self.listeners[layer] or {}
   table.insert(self.listeners[layer], fn)
+end
+
+--- The segments of every layer's lines on map `uiMapId`, each { x1, y1, x2, y2 } (0..1); {} for no map.
+function MapPins.Segments(lineLayers, uiMapId)
+  local out = {}
+  if not uiMapId then return out end
+  local names = {}
+  for layer in pairs(lineLayers) do names[#names + 1] = layer end
+  table.sort(names)
+  for _, layer in ipairs(names) do
+    for _, line in ipairs(lineLayers[layer]) do
+      if line.uiMapId == uiMapId then
+        for i = 2, #line.points do
+          local a, b = line.points[i - 1], line.points[i]
+          out[#out + 1] = { a[1], a[2], b[1], b[2] }
+        end
+      end
+    end
+  end
+  return out
+end
+
+MapPins.lineLayers = {}
+
+--- Draws the lines of every layer on the map the world map shows now (nil: the last one it showed).
+function MapPins:DrawLines()
+  if self.renderer.DrawLines then self.renderer:DrawLines(MapPins.Segments(self.lineLayers, self.shownMap)) end
+end
+
+--- Replaces the paths of `layer` ({ { uiMapId, points = { { x, y } } } }, 0..1), drawn on the world map while it shows
+--- their own map (T16: zone maps only). Returns the number of lines.
+function MapPins:SetLines(layer, lines)
+  self.lineLayers[layer] = lines
+  if not self.watchingMap and api.WatchWorldMap then
+    self.watchingMap = true
+    api.WatchWorldMap(function(uiMapId)
+      MapPins.shownMap = uiMapId
+      MapPins:DrawLines()
+    end)
+  end
+  self:DrawLines()
+  return #lines
 end
 
 --- Marks the drawn pins whose key, or a merged pin's key, is `key` or starts with it, unmarking the rest; nil

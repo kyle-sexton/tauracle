@@ -18,6 +18,7 @@ local state = {
   Level = function() return math.max(levelUp or 0, api.PlayerLevel() or 1) end,
   Xp = function() return api.PlayerXP() end,
   Bound = function(_, areaId) return api.BoundAt(areaId) end,
+  KnowsFlight = function(_, location) return ns.Flights and ns.Flights:Knows(location) end,
 }
 
 local Route = {}
@@ -141,6 +142,31 @@ function Route:Guide(step)
   return guide.Plan(input)
 end
 
+-- Whether a step the automations act on now asks the player to die and come back at a spirit healer.
+local function deathskip(current, ctx)
+  for _, item in ipairs(ns.RoutePort.Window(current.steps, ctx, state)) do
+    for _, e in ipairs(item.step.elements) do
+      if e.kind == "deathskip" and ns.RouteFilter.Applies(e.filter, ctx) then return true end
+    end
+  end
+  return false
+end
+
+--- Where the arrow points while the player is a ghost (Features/Route/Guide.lua Guide.Death), nil while alive or with the
+--- deathArrow switch off. `current` is the route's current step, when there is one.
+function Route:Death(current)
+  if not (ns.Features:IsOn("deathArrow") and api.PlayerGhost and api.PlayerGhost() and ns.RouteGuide) then return nil end
+  local input = { ghost = true, corpse = api.CorpsePoint() }
+  local px, py, pinst = api.PlayerWorldPosition()
+  if px then
+    input.player = { x = px, y = py, inst = pinst }
+    local answer = ns.Sources and ns.Sources:Ask("TravelSource", "SpiritHealers", pinst)
+    input.healers = answer and answer.value
+  end
+  input.deathskip = current ~= nil and deathskip(current, self:Context())
+  return ns.RouteGuide.Death(input)
+end
+
 -- Mobs this many levels above the player count as a danger near a step.
 local DANGER_LEVELS = 3
 
@@ -185,13 +211,18 @@ function Route:View(step, ctx, st)
   return view
 end
 
---- The views of the step to do now and up to `count` steps after it, for the window's Now tab; {} with no route step.
+--- The step list: the views of the step to do now and up to `count` steps after it, for the window's Now tab, each with
+--- the player's note on it (Features/Route/Choices.lua); steps set aside are left out. {} with no route step.
 function Route:Ahead(count)
   local ctx = self:Context()
   local current = self:Current(ctx, state)
   if not current then return {} end
-  local views = {}
-  for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count + 1)) do views[#views + 1] = self:View(item.step, ctx, state) end
+  local views, choices = {}, ns.RouteChoices
+  for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count + 1)) do
+    local view = self:View(item.step, ctx, state)
+    view.note = choices and choices:Note(item.step) or nil
+    views[#views + 1] = view
+  end
   local plan = views[1] and self:Guide(current.value)
   if plan then views[1].travel = plan.text end
   return views
@@ -250,13 +281,14 @@ end
 
 local stepListeners = {}
 
---- Draws the route line (with the travel leg) and points the arrow, for the current step and its guide plan.
+--- Draws the route line (with the travel leg) and points the arrow, for the current step and its guide plan (a ghost's
+--- plan points at the corpse or a spirit healer under its own switch, Route:Death).
 function Route:Draw(current, plan)
   self.guideKey = plan and plan.key or nil
   local view = current and self:View(current.value) or nil
   if view and plan then view.travel = plan.text end
   ns.RouteLine:Show(view)
-  ns.Arrow:SetTarget(plan and ns.Features:IsOn("routeArrow") and plan.arrow or nil)
+  ns.Arrow:SetTarget(plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil)
 end
 
 --- Calls fn() each time the route's current step changes.
@@ -269,7 +301,7 @@ function Route:Refresh()
   local current = ns.Features:IsOn("routeLine") and self:Current() or nil
   local id = current and current.value.id or nil
   local moved = id ~= self.lastId
-  local plan = current and self:Guide(current.value) or nil
+  local plan = self:Death(current) or (current and self:Guide(current.value)) or nil
   local key = plan and plan.key or nil
   if not moved then
     if key ~= self.guideKey then self:Draw(current, plan) end
@@ -311,7 +343,7 @@ end
 
 local function schedule() Route:Schedule() end
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "QUEST_ACCEPTED",
-  "QUEST_REMOVED", "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE" }) do
+  "QUEST_REMOVED", "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
   ns.Events:On(event, schedule)
 end
 ns.Events:On("QUEST_TURNED_IN", function(questId)
@@ -334,6 +366,7 @@ local function redraw()
 end
 ns.Features:OnChange("routeLine", redraw)
 ns.Features:OnChange("routeArrow", redraw)
+ns.Features:OnChange("deathArrow", redraw)
 if ns.RouteData then ns.RouteData:OnLoaded(redraw) end
 
 ns.Facade:Register("Route", Route)

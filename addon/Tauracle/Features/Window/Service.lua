@@ -23,9 +23,12 @@ local function extraSections(self, tab)
   return out
 end
 
+-- The steps the Now tab lists after the current one (RestedXP's guide window shows the next few, GuideWindow.lua).
+local STEP_LIST = 4
+
 local function routeNow()
   local route = ns.Facade.Route
-  local views = route and route:Ahead(4) or {}
+  local views = route and route:Ahead(STEP_LIST) or {}
   local upcoming = {}
   for i = 2, #views do upcoming[#upcoming + 1] = views[i] end
   return views[1], upcoming, route and route:Loading()

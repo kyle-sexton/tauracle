@@ -30,10 +30,13 @@ end
 function Choices:Skipped() return mine().skipped end
 function Choices:Excluded() return mine().excluded end
 
-function Choices:Skip(stepId)
-  if not stepId then return false end
-  mine().skipped[stepId] = true
-  ns.Journal:Append("route-skip", stepId, {})
+local function key(step) return step and ns.RoutePort.Key(step) end
+
+function Choices:Skip(step)
+  local k = key(step)
+  if not k then return false end
+  mine().skipped[k] = true
+  ns.Journal:Append("route-skip", k, { step = step.id })
   return true
 end
 
@@ -64,15 +67,50 @@ end
 function Choices.Clean(text) return ns.QuestShare.Plain(text, Choices.MAX_NOTE) end
 
 --- Saves (or, with no text, removes) the note on a step. Returns the note kept.
-function Choices:SetNote(stepId, text)
-  if not stepId then return nil end
+function Choices:SetNote(step, text)
+  local k = key(step)
+  if not k then return nil end
   local note = Choices.Clean(text)
-  notes()[stepId] = note
-  ns.Journal:Append("route-note", stepId, { text = note })
+  local t = notes()
+  t[k] = note
+  if step.id ~= k then t[step.id] = nil end
+  ns.Journal:Append("route-note", k, { text = note, step = step.id })
   return note
 end
 
-function Choices:Note(stepId) return stepId and notes()[stepId] end
+function Choices:Note(step)
+  if not step then return nil end
+  local t = notes()
+  return t[key(step)] or t[step.id]
+end
+
+--- Moves every note and skip still kept under a step's "guide#index" id to its Port.Key, for the steps of `lists` (each a
+--- route's steps); a key no step of them resolves (another faction's guide, a guide since renamed) stays as it is, and a
+--- note already under the new key wins. Returns how many moved.
+function Choices:Migrate(lists)
+  local skipped, t = mine().skipped, notes()
+  local pending = false
+  for k in pairs(skipped) do if string.find(k, "#", 1, true) then pending = true end end
+  for k in pairs(t) do if string.find(k, "#", 1, true) then pending = true end end
+  if not pending then return 0 end
+  local moved = 0
+  for _, steps in ipairs(lists) do
+    for _, step in ipairs(steps) do
+      local k = ns.RoutePort.Key(step)
+      if k ~= step.id then
+        if skipped[step.id] then
+          skipped[k], skipped[step.id], moved = true, nil, moved + 1
+        end
+        if t[step.id] then
+          if t[k] == nil then t[k] = t[step.id] end
+          t[step.id], moved = nil, moved + 1
+        end
+      end
+    end
+  end
+  if moved > 0 then ns.Journal:Append("route-keys-migrated", "choices", { moved = moved }) end
+  return moved
+end
 
 -- The quest ids a step names, in order.
 local function questsOf(step)
@@ -96,7 +134,7 @@ function Choices:Sections(step, hints, zoneName)
     for _, q in ipairs(questsOf(step)) do
       for _, h in ipairs(hints(q) or {}) do lines[#lines + 1] = "Hint: " .. h end
     end
-    local note = self:Note(step.id)
+    local note = self:Note(step)
     if note then lines[#lines + 1] = "Your note: " .. note end
     local actions = { { label = "Save note", command = "note", input = { label = "Note", value = note or "", text = true } },
       { label = "Skip this step", command = "route", args = { "skip" } } }
@@ -119,6 +157,22 @@ function Choices:Sections(step, hints, zoneName)
   end
   if #lines > 0 then sections[#sections + 1] = { title = "Set aside on the route", lines = lines, actions = actions } end
   return sections
+end
+
+-- The old "guide#index" keys move once the route data has arrived (after login, Features/Route/Data.lua), over both
+-- variants of every route source.
+if ns.RouteData then
+  ns.RouteData:OnLoaded(function()
+    local route = ns.Facade.Route
+    if not (route and ns.Sources) then return end
+    local lists = {}
+    for _, variant in ipairs({ "standard", "survival" }) do
+      local ctx = route:Context()
+      ctx.variant = variant
+      for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do lists[#lists + 1] = answer.value end
+    end
+    Choices:Migrate(lists)
+  end)
 end
 
 -- The Now tab section, added once the window's slice has loaded (it loads after the route's files).

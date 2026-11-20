@@ -44,6 +44,8 @@ local PHASE27 = { shareSpots = true }
 local DISPLAY26 = { chatNotices = false, chatLog = true }
 -- Phase 22's survival alerts and danger pins, in the Combat group; only the earlier warning starts off.
 local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, survivalDrowning = true, dangerPins = true }
+-- Phase 25's guide and travel helpers, in the Route group, each on by default (PLAN Phase 25, T16: every display a switch).
+local PHASE25 = { deathArrow = true, routePins = true, flightTimers = true, levelingTracker = true }
 local function switches()
   local out = {}
   for _, o in ipairs(S:Options()) do if o.kind == nil then out[#out + 1] = o end end
@@ -77,6 +79,10 @@ describe("Each slice's Options.lua", function()
     end
     for key, default in pairs(PHASE22) do
       expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Combat" })
+      added = added + 1
+    end
+    for key, default in pairs(PHASE25) do
+      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Route" })
       added = added + 1
     end
     expect(#switches()).to_equal(#SWITCHES + 2 + added)

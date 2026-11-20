@@ -33,6 +33,7 @@ Vendor\Pawn\Scales.lua
 Vendor\RestedXP\StatWeights.lua
 Vendor\RestedXP\Spells.lua
 Vendor\RestedXP\Survival.lua
+Vendor\RestedXP\Travel.lua
 Vendor\WhatsTraining\Spells.lua
 Vendor\GatherLite\Objects.lua
 Vendor\GatherLite\Nodes.lua
@@ -52,6 +53,7 @@ Core\ClientApi\Frames.lua
 Core\ClientApi\Pawn.lua
 Core\ClientApi\Survival.lua
 Core\ClientApi\Comms.lua
+Core\ClientApi\Travel.lua
 Core\Events.lua
 Core\CombatQueue.lua
 
@@ -76,6 +78,7 @@ Display\ComboHint.lua
 Display\Window.lua
 Display\MinimapButton.lua
 Display\Alert.lua
+Display\FlightTimer.lua
 
 Adapters\OptionsView\AceConfig.lua
 
@@ -89,6 +92,7 @@ Sources\RestedXP\Adapter.lua
 Sources\RestedXP\Weights.lua
 Sources\RestedXP\Trainer.lua
 Sources\RestedXP\Survival.lua
+Sources\RestedXP\Travel.lua
 Sources\Aggregate\Adapter.lua
 Sources\NextStep\Data.lua
 Sources\NextStep\Adapter.lua
@@ -134,6 +138,8 @@ Features\Route\Data.lua
 Features\Route\Guide.lua
 Features\Route\Service.lua
 Features\Route\Choices.lua
+Features\Route\Pins.lua
+Features\Travel\Flights.lua
 Features\Automation\Options.lua
 Features\Automation\Service.lua
 Features\Automation\Route.lua
@@ -150,5 +156,6 @@ Features\Window\Service.lua
 Features\Survival\Options.lua
 Features\Survival\Service.lua
 Features\Survival\Dangers.lua
+Features\Leveling\Tracker.lua
 
 Core\Bootstrap.lua

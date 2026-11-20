@@ -34,6 +34,7 @@
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
+-- loads: addon/Tauracle/Features/Route/Choices.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -164,6 +165,24 @@ describe("Route service", function()
     TauracleCharacter.mode = "complete"
     expect(Route:Ahead(2)).to_equal({})
     TauracleCharacter.mode = "fast"
+  end)
+
+  it("lists the next steps without a step the player skipped, each with the note kept on it", function()
+    reset()
+    local texts = function(views)
+      local out = {}
+      for i, v in ipairs(views) do out[i] = v.text end
+      return out
+    end
+    expect(texts(Route:Ahead(2))).to_equal({ "Talk to Grull Hawkwind - Accept 747", "Talk to Chief Hawkwind - Accept 752",
+      "Talk to Greatmother Hawkwind - Accept 753" })
+    TauracleCharacter.route = { skipped = { ["752:a"] = true } }
+    ns.Settings:Remember("routeNotes", { ["752:t"] = "Pitcher is by the tent" })
+    local ahead = Route:Ahead(2)
+    expect(texts(ahead)).to_equal({ "Talk to Grull Hawkwind - Accept 747", "Talk to Greatmother Hawkwind - Accept 753",
+      "Talk to Grull Hawkwind - Accept 3094, Accept 750" })
+    expect({ ahead[1].note, ahead[2].note }).to_equal({ nil, "Pitcher is by the tent" })
+    TauracleCharacter.route = nil
   end)
 
   it("journals each step change once, with its guide, place in the guide and quests", function()

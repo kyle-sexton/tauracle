@@ -3,12 +3,16 @@
 --   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival" }
 --   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
 --     optional?, completewith? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step)
---   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "text", questId?, objective?, reward?, level?, xp?, text?, filter? }
---     or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs", "gossip" (options = gossip
---     option ids), "skipgossip" (choices?), "use" (itemId), "target" (name)
+--   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, reward?, level?,
+--     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",
+--     "gossip" (options = gossip option ids), "skipgossip" (choices?), "use" (itemId), "target" (name), "deathskip"
+--   RouteStep also carries points? (the waypoints after `point`), lines? = { { uiMapId, instance?, space?, points =
+--     { { x, y } } } } and pins? = { { uiMapId, x, y, label? } } for the map (Features/Route/Pins.lua).
 -- A route state answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level,
--- needed), and optionally Bound(areaId) (whether the hearth is bound there; nil when unknown).
--- Progress counts quest and xp elements only; text and travel steps are hints; optional and completewith steps never block.
+-- needed), and optionally Bound(areaId) (whether the hearth is bound there; nil when unknown) and KnowsFlight(location)
+-- (whether the character has that flight path; nil until Tauracle has read the flight master's map once).
+-- Progress counts quest, xp and fp (get the flight path) elements; text and travel steps are hints; optional and
+-- completewith steps never block.
 local _, ns = ...
 
 local function applies(filter, ctx) return ns.RouteFilter.Applies(filter, ctx) end
@@ -67,6 +71,11 @@ function Port.Element(element, ctx, state)
   if not applies(element.filter, ctx) then return nil end
   local kind, q = element.kind, element.questId
   if kind == "xp" then return reached(state, element.level, element.xp) and "done" or "open" end
+  if kind == "fp" then
+    local known = state.KnowsFlight and state:KnowsFlight(element.location)
+    if known == nil then return nil end
+    return known and "done" or "open"
+  end
   if kind == "accept" then return (state:Done(q) or state:InLog(q)) and "done" or "open" end
   if kind ~= "turnin" and kind ~= "complete" then return nil end
   if state:Done(q) then return "done" end
@@ -111,10 +120,26 @@ function Port.Applies(step, ctx, state)
   return true
 end
 
---- Whether the player set a step aside (Features/Route/Choices.lua): ctx.skipped = { [stepId] = true } names it, or
---- ctx.excluded = { [uiMapId] = name } holds the map its point is on. A step set aside is never a step to do.
+local KEY_SUFFIX = { accept = "a", turnin = "t", complete = "o" }
+
+--- The key a note or skip on a step is kept under, which a route regeneration leaves alone: its first quest element as
+--- "<questId>:a" (accept), "<questId>:o<n>" (objective n; "o" alone for the whole quest) or "<questId>:t" (turn-in);
+--- the step's id ("guide#index") for a step without a quest.
+function Port.Key(step)
+  for _, e in ipairs(step.elements or {}) do
+    local suffix = KEY_SUFFIX[e.kind]
+    if suffix and e.questId then
+      return e.questId .. ":" .. suffix .. (e.kind == "complete" and e.objective and tostring(e.objective) or "")
+    end
+  end
+  return step.id
+end
+
+--- Whether the player set a step aside (Features/Route/Choices.lua): ctx.skipped = { [key] = true } names its Port.Key
+--- (or, before the keys were migrated, its id), or ctx.excluded = { [uiMapId] = name } holds the map its point is on.
+--- A step set aside is never a step to do.
 function Port.Skipped(step, ctx)
-  if ctx.skipped and ctx.skipped[step.id] then return true end
+  if ctx.skipped and next(ctx.skipped) and (ctx.skipped[Port.Key(step)] or ctx.skipped[step.id]) then return true end
   local point = step.point
   return ctx.excluded ~= nil and point ~= nil and point.uiMapId ~= nil and ctx.excluded[point.uiMapId] ~= nil
 end

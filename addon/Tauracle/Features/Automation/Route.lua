@@ -103,10 +103,14 @@ ns.Events:On("TAXIMAP_OPENED", function()
   if want == "" then return end
   for _, node in ipairs(api.TaxiNodes()) do
     local reachable = node.kind ~= "CURRENT" and node.kind ~= "NONE" and node.kind ~= "DISTANT"
-    if reachable and node.name and string.find(string.upper(node.name), want, 1, true) and api.FlyToNode(node.index) then
-      performed[element] = true
-      Automation:Done("fly", node.name)
-      return
+    if reachable and node.name and string.find(string.upper(node.name), want, 1, true) then
+      -- The flight timer (Features/Travel/Flights.lua) learns where this flight goes, as a hover tells it for the player's click.
+      if ns.Flights then ns.Flights:Expect(node.index) end
+      if api.FlyToNode(node.index) then
+        performed[element] = true
+        Automation:Done("fly", node.name)
+        return
+      end
     end
   end
 end)

@@ -18,9 +18,9 @@ import { readGlobals } from './lua.mjs';
 const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable']);
 // Directives that ask the player to do something by hand: shown as text only, never acted on.
-const TEXT = new Set(['train', 'trainer', 'vendor', 'fp', 'abandon', 'usespell', 'cast', 'equip', 'destroy', 'emote', 'stable']);
+const TEXT = new Set(['train', 'trainer', 'vendor', 'abandon', 'usespell', 'cast', 'equip', 'destroy', 'emote', 'stable']);
 const IGNORED = new Set(['mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 'subzoneskip', 'group', 'skill', 'dungeon',
-  'waypoint', 'zone', 'unitscan', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'deathskip', 'pin', 'line', 'timer',
+  'waypoint', 'zone', 'unitscan', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'timer',
   'aura', 'macro', 'solo', 'bankdeposit', 'bronzetube', 'showwhiledead', 'addquestitem', 'bankwithdraw', 'clicknext', 'engrave']);
 /** The numbers of a directive argument list ("141556", "+98031,98032", "1,2 --comment"). */
 const numbers = (arg) => arg.replace(/--.*/, '').split(',').map((s) => s.trim().replace(/^\+/, '')).filter(Boolean).map(Number)
@@ -72,6 +72,35 @@ function parsePoint(arg, zones) {
   return { kind: 'unresolved' };
 }
 
+const ignore = (report, what) => { report.ignored[what] = (report.ignored[what] ?? 0) + 1; };
+
+/**
+ * `.line Zone,x1,y1,x2,y2,...` (RXPGuides functions.lua line): a path drawn on the zone's map, as
+ * { uiMapId, points: [[x, y], ...] } in 0..1, or, for `uiMapId/instance` world yards, { uiMapId, instance, space: 'world',
+ * points } the addon converts. null without a known zone or two points.
+ */
+function parseLine(arg, zones) {
+  const [zone, ...rest] = arg.replace(/--.*/, '').split(',').map((s) => s.trim());
+  const numbers = rest.map(Number);
+  if (numbers.length < 4 || numbers.length % 2 || !numbers.every(Number.isFinite)) return null;
+  const pairs = [];
+  for (let i = 0; i < numbers.length; i += 2) pairs.push([numbers[i], numbers[i + 1]]);
+  const world = /^\+?(\d+)\/(\d+)$/.exec(zone);
+  if (world) return { uiMapId: Number(world[1]), instance: Number(world[2]), space: 'world', points: pairs };
+  const uiMapId = resolveZone(zone.replace(/^\+/, ''), zones);
+  if (uiMapId === undefined) return null;
+  return { uiMapId, points: pairs.map(([x, y]) => [pct(x), pct(y)]) };
+}
+
+/** `.pin Zone,x,y[,label]`: one marked place on the zone's map, { uiMapId, x, y, label? } in 0..1; null when unknown. */
+function parsePin(arg, zones) {
+  const [zone, x, y, ...label] = arg.replace(/--.*/, '').split(',').map((s) => s.trim());
+  const uiMapId = resolveZone(zone ?? '', zones);
+  if (uiMapId === undefined || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y)) || x === '' || y === '') return null;
+  const text = clean(label.join(','));
+  return { uiMapId, x: pct(x), y: pct(y), ...(text ? { label: text } : {}) };
+}
+
 // Step tags that depend on the game mode: true keeps the step for this variant.
 function keepForVariant(tags, variant) {
   if ('season' in tags && tags.season !== '0') return false;
@@ -118,7 +147,29 @@ function parseStep(lines, report, zones) {
         report.unresolved += 1;
         report.unresolvedZones[p.name] = (report.unresolvedZones[p.name] ?? 0) + 1;
       }
-      if (p.point && !step.point) step.point = p.point;
+      if (p.point) {
+        if (!step.point) step.point = p.point;
+        (step.points ??= []).push(p.point);
+      }
+    } else if (directive === 'line') {
+      const line = parseLine(arg, zones);
+      if (line) (step.lines ??= []).push(withFilter(line));
+      else ignore(report, 'line');
+    } else if (directive === 'pin') {
+      const pin = parsePin(arg, zones);
+      if (pin) (step.pins ??= []).push(withFilter(pin));
+      else ignore(report, 'pin');
+    } else if (directive === 'fp') {
+      // `.fp Location[,flags]`: the step is done once the flight path is known (RXPGuides functions.lua fp); flag 1 keeps
+      // it as text only.
+      const [location, flags] = arg.replace(/--.*/, '').split(',').map((s) => s.trim());
+      const text = words ?? `Get the ${location} flight path`;
+      if (location && !(Number(flags) % 2 === 1)) step.elements.push(withFilter({ kind: 'fp', location, text }));
+      else step.elements.push(withFilter({ kind: 'text', text }));
+    } else if (directive === 'deathskip') {
+      // A step that asks the player to die and come back at the spirit healer (RXPGuides map.lua IsDeathSkip): the ghost
+      // arrow points at the nearest spirit healer rather than the corpse.
+      step.elements.push(withFilter({ kind: 'deathskip' }));
     } else if (QUEST.has(directive)) {
       // `.turnin id,N`: N is the reward the guide picks (RXPGuides functions.lua turnin); `.complete id,N`: objective N.
       const [questId, second] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
@@ -177,6 +228,9 @@ function parseStep(lines, report, zones) {
       report.unknown[directive] = (report.unknown[directive] ?? 0) + 1;
     }
   }
+  // `point` is a step's first `.goto`; `points` lists the waypoints after it, without the zone name (the map id has it).
+  if (step.points) step.points = step.points.slice(1).map(({ zone, ...p }) => p);
+  if (step.points && !step.points.length) delete step.points;
   if ('optional' in tags) step.optional = true;
   if (tags.completewith) step.completewith = tags.completewith;
   if (tags.label) step.label = tags.label;

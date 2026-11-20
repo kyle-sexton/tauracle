@@ -42,9 +42,10 @@ local function routeLines(view)
   return lines
 end
 
---- Now: the report, the alerts (notices, newest first), the current route step, the next steps, then each section
---- a later phase adds (`extra`). input = { report?, notices = { { time, text } }, clock(time), loading?, current? =
---- view, upcoming = { view }, extra = { Section } }.
+--- Now: the report, the alerts (notices, newest first), the current route step, the step list (the next steps, each
+--- with its warnings and the player's note), then each section a later phase adds (`extra`). input = { report?, notices
+--- = { { time, text } }, clock(time), loading?, current? = view, upcoming = { view }, extra = { Section } };
+--- view = { text, where?, careful? = { string }, travel?, note? }.
 function Models.Now(input)
   local sections = withReport(input.report)
   local alerts = {}
@@ -56,7 +57,11 @@ function Models.Now(input)
     add(sections, "Route step", { input.loading and "The route is loading." or "No route step for this character now." })
   end
   local next = {}
-  for i, view in ipairs(input.upcoming or {}) do next[i] = i .. ". " .. view.text .. (view.where and (" (" .. view.where .. ")") or "") end
+  for i, view in ipairs(input.upcoming or {}) do
+    next[#next + 1] = i .. ". " .. view.text .. (view.where and (" (" .. view.where .. ")") or "")
+    if view.careful then next[#next + 1] = "    Careful: " .. table.concat(view.careful, "; ") end
+    if view.note then next[#next + 1] = "    Your note: " .. view.note end
+  end
   if #next > 0 then add(sections, "Next steps", next) end
   for _, s in ipairs(input.extra or {}) do sections[#sections + 1] = s end
   return sections

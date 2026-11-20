@@ -7,7 +7,8 @@
 --     world?, sub = the player's sub-zone, ports = { { name, kind, to, world } }, crossings = { { a, b, world } },
 --     zoneName(uiMapId) }
 --   world = { x, y, inst } in yards. Returns { kind = "dock" | "crossing" | "cave" | "step", arrow, text?, key } or nil;
---   arrow is a MapPoint, or a world point as { instance, x, y } (Display/Arrow.lua takes both).
+--   arrow is a MapPoint, or a world point as { instance, x, y } (Display/Arrow.lua takes both). Guide.Death plans the
+--   same way for a dead player ("corpse" | "healer", with death = true).
 local _, ns = ...
 
 local Guide = {}
@@ -96,6 +97,33 @@ function Guide.Plan(input)
   end
   if input.step then return plan("step", input.step) end
   if spot and spot.x then return plan("step", worldArrow(spot)) end
+  return nil
+end
+
+--- Where the arrow points while the player is dead, as RestedXP's ghost arrow (RXPGuides map.lua:1059-1104): for a
+--- ghost on a step that asks to die and come back at a spirit healer (`deathskip`), the nearest spirit healer on the
+--- player's world; else the corpse. nil while alive, or with nowhere to point.
+---   input = { ghost, deathskip?, corpse = MapPoint?, player = world?, healers = { { x, y, name } } (world yards) }
+function Guide.Death(input)
+  if not input.ghost then return nil end
+  local player = input.player
+  if input.deathskip and player then
+    local best, bestDistance
+    for _, h in ipairs(input.healers or {}) do
+      local d = distance(player, h)
+      if not bestDistance or d < bestDistance then best, bestDistance = h, d end
+    end
+    if best then
+      local p = plan("healer", { instance = player.inst, x = best.x, y = best.y }, "Come back at the spirit healer" .. (best.name and (", " .. best.name) or ""))
+      p.death = true
+      return p
+    end
+  end
+  if input.corpse then
+    local p = plan("corpse", input.corpse, "Run back to your corpse")
+    p.death = true
+    return p
+  end
   return nil
 end
 

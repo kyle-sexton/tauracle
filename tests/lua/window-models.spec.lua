@@ -27,6 +27,14 @@ describe("Now tab", function()
     expect(sections[4].lines).to_equal({ "1. Kill raptors", "2. Turn in - Raptor Hunt (Crossroads 51.5, 30.3)" })
   end)
 
+  it("lists each next step with its warnings and the player's note under it, numbered by step", function()
+    local sections = M.Now({ notices = {}, clock = clock, current = { text = "Accept - Raptor Hunt" },
+      upcoming = { { text = "Kill raptors", careful = { "Sunscale Scytheclaw (level 18) nearby", "Raptors flee" }, note = "Go round the hill" },
+        { text = "Turn in - Raptor Hunt" } } })
+    expect(sections[2]).to_equal({ title = "Next steps", lines = { "1. Kill raptors",
+      "    Careful: Sunscale Scytheclaw (level 18) nearby; Raptors flee", "    Your note: Go round the hill", "2. Turn in - Raptor Hunt" } })
+  end)
+
   it("says the route is loading, or that there is no step, and has no Alerts section without notices", function()
     expect(M.Now({ notices = {}, clock = clock, loading = true })).to_equal({ { title = "Route step", lines = { "The route is loading." } } })
     expect(M.Now({ notices = {}, clock = clock })[1].lines).to_equal({ "No route step for this character now." })
