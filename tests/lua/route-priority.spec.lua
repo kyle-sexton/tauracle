@@ -1,0 +1,122 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Features/Route/Filter.lua
+-- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Guide.lua
+
+-- Training stops and class quests put ahead of the guide's step (RoutePort.Priority). World points in yards; the
+-- player stands at 0,0 and the guide's next step is 1000 yards east, so a point on that line is no detour at all.
+local ns = __addon_ns
+local Port, Guide = ns.RoutePort, ns.RouteGuide
+
+local player, step = { x = 0, y = 0, inst = 1 }, { x = 1000, y = 0, inst = 1 }
+
+-- A trainer `off` yards north of the walk's midpoint: the detour is twice the leg to it, less the straight part.
+local function trainer(id, off)
+  return { id = id, name = "Trainer " .. id, point = { uiMapId = 1456, x = 0.5, y = 0.5 }, world = { x = 500, y = off, inst = 1 } }
+end
+
+local function training(o)
+  local t = { key = {}, minor = {}, keyNames = {}, minorNames = {}, waited = -1, affordable = true, minorAffordable = true,
+    priceText = "1g", minorPriceText = "10s" }
+  for k, v in pairs(o) do t[k] = v end
+  return t
+end
+
+local function input(o)
+  local i = { stops = true, classQuests = true, player = player, step = step, named = {}, trainers = {}, quests = {} }
+  for k, v in pairs(o) do i[k] = v end
+  return i
+end
+
+local bite = training({ key = { { spellId = 1328618, level = 24 } }, keyNames = { "Ferocious Bite" }, waited = 0 })
+
+describe("Training stops", function()
+  it("measures a detour as the extra walk through a point", function()
+    expect(Guide.Detour(player, { x = 500, y = 0, inst = 1 }, step)).to_equal(0)
+    expect(Guide.Detour(player, { x = 0, y = 0, inst = 2 }, step)).to_equal(math.huge)
+    expect(Guide.Detour(player, { x = 300, y = 400, inst = 1 }, nil)).to_equal(500)
+  end)
+
+  it("sends the player to the trainer at once when a key spell has waited three levels, however far", function()
+    local waited = training({ key = bite.key, keyNames = bite.keyNames, waited = 3 })
+    local s = Port.Priority(input({ training = waited, trainers = { trainer(3033, 20000) } }))
+    expect(s.id).to_equal("tauracle:train:3033")
+    expect(s.text).to_equal("Train at Trainer 3033")
+    expect(s.reason).to_equal("Train: Ferocious Bite (key for your plan), 1g")
+    expect(s.point).to_equal({ uiMapId = 1456, zx = 0.5, zy = 0.5 })
+    expect(s.elements).to_equal({})
+  end)
+
+  it("stops for a key spell just due only when a trainer is a short detour away", function()
+    expect(Port.Priority(input({ training = bite, trainers = { trainer(1, 300) } })).id).to_equal("tauracle:train:1")
+    expect(Port.Priority(input({ training = bite, trainers = { trainer(1, 3000) } }))).to_be_nil()
+  end)
+
+  it("picks the trainer with the shortest detour", function()
+    local s = Port.Priority(input({ training = bite, trainers = { trainer(7, 300), trainer(9, 100) } }))
+    expect(s.id).to_equal("tauracle:train:9")
+  end)
+
+  it("leaves a minor spell for a trainer on the way: none for one across town, a stop for one beside the route", function()
+    local thorns = training({ minor = { { spellId = 782, level = 24 } }, minorNames = { "Thorns" } })
+    expect(Port.Priority(input({ training = thorns, trainers = { trainer(1, 400) } }))).to_be_nil()
+    local s = Port.Priority(input({ training = thorns, trainers = { trainer(1, 50) } }))
+    expect(s.reason).to_equal("Train: Thorns, 10s")
+  end)
+
+  it("trains the minor spells too on a key stop the player can pay for", function()
+    local both = training({ key = bite.key, keyNames = bite.keyNames, waited = 0, minor = { { spellId = 782 } }, minorNames = { "Thorns" } })
+    expect(Port.Priority(input({ training = both, trainers = { trainer(1, 100) } })).reason).to_equal("Train: Ferocious Bite, Thorns (key for your plan), 1g")
+  end)
+
+  it("makes no stop without the money, and says how much is missing", function()
+    local poor = training({ key = bite.key, keyNames = bite.keyNames, waited = 3, affordable = false, needText = "40s" })
+    local s, note = Port.Priority(input({ training = poor, trainers = { trainer(1, 0) } }))
+    expect(s).to_be_nil()
+    expect(note).to_equal("Train Ferocious Bite once you have 1g (need 40s more)")
+  end)
+
+  it("inserts nothing with the switch off", function()
+    local waited = training({ key = bite.key, keyNames = bite.keyNames, waited = 3 })
+    expect(Port.Priority(input({ stops = false, training = waited, trainers = { trainer(1, 0) } }))).to_be_nil()
+  end)
+end)
+
+describe("Class quests first", function()
+  -- Cat Form is quest-taught on Forever (WhatsTraining questSpells DRUID[768]: quest 98362 for Tauren, level 20).
+  local cat = { spellId = 768, name = "Cat Form", key = true, waited = 3, questId = 98362, kind = "accept", questName = "The Great Cat Spirit",
+    point = { uiMapId = 1450, x = 0.4, y = 0.5 }, world = { x = 0, y = 30000, inst = 1 }, chain = { 98362 } }
+  local poison = { spellId = 8946, name = "Cure Poison", key = false, waited = 9, questId = 6130, kind = "accept", questName = "Power over Poison",
+    point = { uiMapId = 1456, x = 0.7, y = 0.3 }, world = { x = 500, y = 2000, inst = 1 }, chain = { 6130 } }
+
+  it("puts a key class quest the player can take ahead of the guide, however far", function()
+    local s = Port.Priority(input({ quests = { cat } }))
+    expect(s.id).to_equal("tauracle:classquest:98362")
+    expect(s.text).to_be_nil()
+    expect(s.reason).to_equal("Class quest: Cat Form (key for your plan)")
+    expect(s.elements).to_equal({ { kind = "accept", questId = 98362, text = "The Great Cat Spirit" } })
+    expect(s.point).to_equal({ uiMapId = 1450, zx = 0.4, zy = 0.5 })
+  end)
+
+  it("takes a minor class quest only near the route", function()
+    expect(Port.Priority(input({ quests = { poison } }))).to_be_nil()
+    local near = {}
+    for k, v in pairs(poison) do near[k] = v end
+    near.world = { x = 500, y = 100, inst = 1 }
+    expect(Port.Priority(input({ quests = { near } })).reason).to_equal("Class quest: Cure Poison")
+  end)
+
+  it("leaves a class quest to the guide when a step further on names any quest of its chain", function()
+    expect(Port.Priority(input({ quests = { cat }, named = { [98362] = true } }))).to_be_nil()
+  end)
+
+  it("ranks a key class quest above a key spell just due, and a long-waited key spell's nearer trainer above a far quest", function()
+    expect(Port.Priority(input({ quests = { cat }, training = bite, trainers = { trainer(1, 100) } })).id).to_equal("tauracle:classquest:98362")
+    local waited = training({ key = bite.key, keyNames = bite.keyNames, waited = 2 })
+    expect(Port.Priority(input({ quests = { cat }, training = waited, trainers = { trainer(1, 100) } })).id).to_equal("tauracle:train:1")
+  end)
+
+  it("inserts nothing with the switch off", function()
+    expect(Port.Priority(input({ classQuests = false, quests = { cat } }))).to_be_nil()
+  end)
+end)

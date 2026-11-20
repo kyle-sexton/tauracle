@@ -72,6 +72,39 @@ describe("Route arrow", function()
     expect(Arrow.frame.alpha).to_equal(1)
   end)
 
+  it("is labelled with the step the step frame shows, and shows a check mark and here within 10 yards", function()
+    Arrow.stepLabel = "Step 107"
+    vector = { rotation = 2, yards = 88.4 }
+    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    expect(Arrow.frame.text.text).to_equal("Step 107 \194\183 88 yd")
+    expect(Arrow.frame.arrow.texture).to_equal("Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow")
+    vector = { rotation = 2, yards = 9.5 }
+    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    expect(Arrow.frame.text.text).to_equal("Step 107 \194\183 here")
+    expect({ Arrow.frame.arrow.texture, Arrow.frame.arrow.rotation }).to_equal({ "Interface\\Buttons\\UI-CheckBox-Check", 0 })
+    vector = { rotation = 2, yards = 30 }
+    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    expect({ Arrow.frame.arrow.texture, Arrow.frame.arrow.rotation }).to_equal({ "Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow", 2 })
+  end)
+
+  it("drops the step from the label while the player is a ghost (it points at the corpse or a healer)", function()
+    api.PlayerGhost = function() return true end
+    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    expect(Arrow.frame.text.text).to_equal("30 yd")
+    api.PlayerGhost = nil
+    Arrow.stepLabel = nil
+  end)
+
+  it("is smaller than before and hides while held, apart from the window's cover", function()
+    expect(Arrow.SIZE).to_equal(28)
+    Arrow:Hold(true)
+    expect(Arrow.frame.alpha).to_equal(0)
+    Arrow:Cover(false)
+    expect(Arrow.frame.alpha).to_equal(0)
+    Arrow:Hold(false)
+    expect(Arrow.frame.alpha).to_equal(1)
+  end)
+
   it("hides with no target", function()
     Arrow:SetTarget(nil)
     expect(Arrow.frame.shown).to_equal(false)

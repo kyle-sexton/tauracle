@@ -1,14 +1,20 @@
--- The route line: one movable line on screen with the next route step, where it is, and the step's
--- warnings before it. Changes wait for combat to end, and only the latest is drawn then.
--- View = { text, where?, careful? = string[], travel? = the leg before the step }; nil hides the line. The named frame is made at login, hidden,
--- so the game can restore a dragged position (not yet seen in game).
+-- The step frame: the route's current step on one compact line ("107 · Accept Betrayal from Within · 1500 xp", with the
+-- live count of each open kill or collect objective), the travel leg, why an accept is closed and the first warning as
+-- short lines under it only when they apply, as RestedXP's step frame. Hovering opens a panel under it with the guide's
+-- full text, the next steps, Skip step (the Now tab's skip, Features/Route/Choices.lua) and a gear for the Settings tab.
+-- New steps wait for combat to end and only the latest is drawn then; objective counts repaint at once. The frame is
+-- dragged (unless locked) and its place kept in the settings store, as the window's; the route arrow sits under it.
+-- View = { text, where?, careful? = string[], travel? = the leg before the step }; nil hides the frame.
 local _, ns = ...
 
 local api = ns.ClientApi
 
-local RouteLine = {}
+local RouteLine = { WIDTH = 400, NEXT = 3 }
 
---- The line's text for a view.
+local DOT = " \194\183 "
+local GOLD, DIM, WARN = "|cffffd100", "|cff9d9d9d", "|cffff8040"
+
+--- The full text of a view, as the line showed it before the step frame (the route preview report uses it).
 function RouteLine.Text(view)
   local lines = {}
   for _, warning in ipairs(view.careful or {}) do lines[#lines + 1] = "Careful: " .. warning end
@@ -17,45 +23,356 @@ function RouteLine.Text(view)
   return table.concat(lines, "\n")
 end
 
+--- `text` cut to at most `max` bytes with "..." on the end, never inside a UTF-8 character; nil stays nil.
+function RouteLine.Short(text, max)
+  if not text or #text <= max then return text end
+  local cut = max - 3
+  while cut > 1 and string.byte(text, cut + 1) and string.byte(text, cut + 1) >= 128 and string.byte(text, cut + 1) < 192 do
+    cut = cut - 1
+  end
+  return (string.gsub(string.sub(text, 1, cut), "%s+$", "")) .. "..."
+end
+
+--- An objective's count, "Plainstrider Beak 2/7": the game's text without the count it may already end with.
+function RouteLine.Progress(text, done, need)
+  local count = string.format("%d/%d", done or 0, need or 0)
+  local name = text and string.gsub(text, ":?%s*%d+%s*/%s*%d+%s*$", "")
+  if not name or name == "" then return count end
+  return name .. " " .. count
+end
+
+-- Why an accept cannot be taken yet, in a few words, naming the quest that opens it.
+local function why(q, look)
+  local wait = look.waits(q)
+  if not wait then return nil end
+  local function name(id) return look.name(id) or ("quest " .. id) end
+  if wait.took then return name(q) .. " is closed: you took " .. name(wait.took) end
+  if look.inLog(wait.needs) then return name(q) .. " opens after you turn in " .. name(wait.needs) end
+  return name(q) .. " needs " .. name(wait.needs) .. " first"
+end
+
+local function firstSentence(text)
+  return text and (string.match(text, "^(.-[%.!?])%s") or text)
+end
+
+--- What the frame shows for a step: { number, action, xp?, more (other open actions), progress = string[], why =
+--- string[], careful = string[], travel?, full, where? }. `view` is the step's Route:View; `look` answers status(element)
+--- (RoutePort.Element), xp(questId), name(questId), waits(questId), inLog(questId), objectives(questId) (how many) and
+--- progress(questId, i) (text, done, need); `waiting` are the accepts passed on the way and `note` the route's note on the
+--- step (Route:Current), shown with the reasons, after a training stop's or class quest's own `reason`.
+function RouteLine.Describe(step, view, look, waiting, note)
+  local model = { number = step.index, careful = view.careful or {}, travel = view.travel, full = view.text,
+    where = view.where, progress = {}, why = {}, more = 0 }
+  local blocked, seenObjective = {}, {}
+  for _, e in ipairs(step.elements or {}) do
+    local status = look.status(e)
+    if status == "open" and e.text then
+      if model.action then
+        model.more = model.more + 1
+      else
+        model.action = string.gsub(e.text, " %(%d+ xp%)$", "")
+        local xp = (e.kind == "accept" or e.kind == "turnin") and e.questId and look.xp(e.questId)
+        model.xp = xp or tonumber(string.match(e.text, " %((%d+) xp%)$"))
+      end
+    elseif status == "unavailable" then
+      blocked[#blocked + 1] = e
+    end
+    if status == "open" and e.kind == "complete" and e.questId then
+      local first, last = e.objective or 1, e.objective or look.objectives(e.questId)
+      for i = first, last do
+        local key = e.questId .. ":" .. i
+        local text, done, need = look.progress(e.questId, i)
+        if not seenObjective[key] and need and need > 0 and (done or 0) < need then
+          model.progress[#model.progress + 1] = RouteLine.Progress(text, done, need)
+        end
+        seenObjective[key] = true
+      end
+    end
+  end
+  model.action = model.action or firstSentence(step.text) or view.text
+  if step.reason then model.why[1] = step.reason end
+  local seen = {}
+  for _, list in ipairs({ blocked, waiting or {} }) do
+    for _, e in ipairs(list) do
+      local reason = e.questId and not seen[e.questId] and why(e.questId, look)
+      if e.questId then seen[e.questId] = true end
+      if reason then model.why[#model.why + 1] = reason end
+    end
+  end
+  if note then model.why[#model.why + 1] = note end
+  return model
+end
+
+--- The model of a view with no step behind it (no route source answers for it now).
+function RouteLine.Plain(view)
+  return { action = view.text, careful = view.careful or {}, travel = view.travel, full = view.text, where = view.where,
+    progress = {}, why = {}, more = 0 }
+end
+
+--- The step's one line: number (gold unless `plain`), action, experience, open objective counts and how many more
+--- actions the step has.
+function RouteLine.Headline(model, plain)
+  local parts = { RouteLine.Short(model.action, 56) }
+  if model.number then parts[1] = (plain and model.number or (GOLD .. model.number .. "|r")) .. DOT .. parts[1] end
+  if model.xp then parts[#parts + 1] = model.xp .. " xp" end
+  for i = 1, math.min(2, #model.progress) do parts[#parts + 1] = model.progress[i] end
+  local line = table.concat(parts, DOT)
+  if model.more > 0 then line = line .. " +" .. model.more end
+  return line
+end
+
+--- The compact frame's text: the headline, then the travel leg, the first reason an accept is closed (dimmed) and the
+--- first warning, each one short line, only when there is one.
+function RouteLine.Compact(model)
+  local lines = { RouteLine.Headline(model) }
+  if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. RouteLine.Short(model.travel, 60) end
+  if model.why[1] then lines[#lines + 1] = DIM .. RouteLine.Short(model.why[1], 70) .. "|r" end
+  if model.careful[1] then
+    local extra = #model.careful > 1 and (" (+" .. (#model.careful - 1) .. ")") or ""
+    lines[#lines + 1] = WARN .. "Careful:|r " .. RouteLine.Short(model.careful[1], 56) .. extra
+  end
+  return table.concat(lines, "\n")
+end
+
+--- The hover panel's text: the guide's full text and place, every warning, the travel leg, every reason, and the
+--- headlines of the next steps.
+function RouteLine.Detail(model, upcoming)
+  local lines = { model.full .. (model.where and (" (" .. model.where .. ")") or "") }
+  for _, c in ipairs(model.careful) do lines[#lines + 1] = WARN .. "Careful:|r " .. c end
+  if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. model.travel end
+  for _, w in ipairs(model.why) do lines[#lines + 1] = DIM .. w .. "|r" end
+  if upcoming and #upcoming > 0 then
+    lines[#lines + 1] = GOLD .. "Next|r"
+    for _, m in ipairs(upcoming) do lines[#lines + 1] = DIM .. RouteLine.Headline(m, true) .. "|r" end
+  end
+  return table.concat(lines, "\n")
+end
+
+-- The answers Describe reads, for the player's route context and state (Route:Window).
+local function lookFor(ctx, st)
+  return {
+    status = function(e) return ns.RoutePort.Element(e, ctx, st) end,
+    xp = function(q)
+      local quests = ns.Facade.Quests
+      if not (quests and ns.Features:IsOn("questXp")) then return nil end
+      local xp = quests:Xp(q, ctx.level)
+      return xp and xp > 0 and xp or nil
+    end,
+    name = function(q)
+      local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
+      return answer and answer.value and answer.value.name
+    end,
+    waits = function(q) return st.Waits and st:Waits(q) end,
+    inLog = function(q) return st:InLog(q) end,
+    objectives = function(q) return #api.QuestObjectives(q) end,
+    progress = function(q, i) return api.QuestObjectiveProgress(q, i) end,
+  }
+end
+
+local BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
+  insets = { left = 3, right = 3, top = 3, bottom = 3 } }
+
+-- Collapses the panel once the cursor is over neither the frame nor the panel (moving onto a button inside fires the
+-- frame's OnLeave too).
+local function leave()
+  local f, d = RouteLine.frame, RouteLine.detail
+  if (f and f:IsMouseOver()) or (d and d:IsShown() and d:IsMouseOver()) then return end
+  RouteLine:Expand(false)
+end
+
+local function savePosition(frame)
+  local point, _, relativePoint, x, y = frame:GetPoint()
+  if ns.Settings.adapter then ns.Settings:Remember("stepFrame", { point = point, relativePoint = relativePoint, x = x, y = y }) end
+end
+
 local function build()
-  local frame = api.CreateFrame("Frame", "TauracleRouteLine", api.Global("UIParent"), "BackdropTemplate")
-  frame:SetSize(460, 24)
-  if not frame:IsUserPlaced() then frame:SetPoint("TOP", api.Global("UIParent"), "TOP", 0, -110) end
-  frame:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-  frame:SetBackdropColor(0, 0, 0, 0.7)
+  local parent = api.Global("UIParent")
+  local frame = api.CreateFrame("Frame", "TauracleRouteLine", parent, "BackdropTemplate")
+  frame:SetSize(RouteLine.WIDTH, 24)
+  local saved = ns.Settings:Remembered("stepFrame")
+  if type(saved) == "table" and saved.point then
+    frame:ClearAllPoints()
+    frame:SetPoint(saved.point, parent, saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
+  elseif not frame:IsUserPlaced() then
+    frame:SetPoint("TOP", parent, "TOP", 0, -110)
+  end
+  frame:SetBackdrop(BACKDROP)
+  frame:SetBackdropColor(0, 0, 0, 0.6)
+  frame:SetBackdropBorderColor(0.4, 0.4, 0.4, 0.8)
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
   frame:EnableMouse(true)
   frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", function(f) f:StartMoving() end)
-  frame:SetScript("OnDragStop", function(f) f:StopMovingOrSizing() end)
+  frame:SetScript("OnDragStart", function(f)
+    if not ns.Features:IsOn("stepFrameLocked") then f:StartMoving() end
+  end)
+  frame:SetScript("OnDragStop", function(f)
+    f:StopMovingOrSizing()
+    f:SetUserPlaced(false)
+    savePosition(f)
+  end)
+  frame:SetScript("OnEnter", function() RouteLine:Expand(true) end)
+  frame:SetScript("OnLeave", leave)
   frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  frame.text:SetPoint("CENTER")
-  frame.text:SetWidth(440)
+  frame.text:SetPoint("TOP", frame, "TOP", 0, -6)
+  frame.text:SetWidth(RouteLine.WIDTH - 16)
   frame.text:SetJustifyH("CENTER")
   return frame
+end
+
+-- The hover panel: under the frame and over the arrow, with the full text, the next steps and the two buttons.
+local function buildDetail(frame)
+  local d = api.CreateFrame("Frame", nil, frame, "BackdropTemplate")
+  d:SetWidth(RouteLine.WIDTH)
+  d:SetPoint("TOP", frame, "BOTTOM", 0, 1)
+  d:SetFrameStrata("HIGH")
+  d:SetBackdrop(BACKDROP)
+  d:SetBackdropColor(0.05, 0.05, 0.05, 0.92)
+  d:SetBackdropBorderColor(0.4, 0.4, 0.4, 0.8)
+  d:EnableMouse(true)
+  d:SetScript("OnLeave", leave)
+  d.text = d:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  d.text:SetPoint("TOPLEFT", d, "TOPLEFT", 8, -8)
+  d.text:SetWidth(RouteLine.WIDTH - 16)
+  d.text:SetJustifyH("LEFT")
+  d.skip = api.CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
+  d.skip:SetSize(90, 20)
+  d.skip:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 8, 6)
+  d.skip:SetText("Skip step")
+  d.skip:SetScript("OnClick", api.Protect("RouteLine.Skip", function() RouteLine:Skip() end))
+  d.skip:SetScript("OnLeave", leave)
+  d.gear = api.CreateFrame("Button", nil, d)
+  d.gear:SetSize(20, 20)
+  d.gear:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -8, 6)
+  d.gear:SetNormalTexture("Interface\\Icons\\INV_Misc_Gear_01")
+  d.gear:SetScript("OnClick", api.Protect("RouteLine.Settings", function()
+    local window = ns.Facade.Window
+    if window then window:Open("settings") end
+  end))
+  d.gear:SetScript("OnLeave", leave)
+  d:Hide()
+  return d
+end
+
+--- The models of up to `n` steps after the current one (empty with no route step behind the frame).
+function RouteLine:Upcoming(n)
+  local route = ns.Facade.Route
+  if not (route and self.steps and self.ctx) then return {} end
+  local out = {}
+  -- After a training stop or class quest put ahead of it, the guide's own step comes next.
+  local first = self.inserted and 1 or 2
+  local items = ns.RoutePort.Upcoming(self.steps, self.ctx, self.st, n + first - 1)
+  for i = first, #items do
+    local step = items[i].step
+    out[#out + 1] = RouteLine.Describe(step, route:View(step, self.ctx, self.st, items[i].passed), self.look, items[i].passed)
+  end
+  return out
+end
+
+--- Opens (true) or closes the hover panel; open, it is drawn again from the step shown.
+function RouteLine:Expand(open)
+  self.expanded = open == true
+  if not self.expanded then
+    if self.detail then self.detail:Hide() end
+    return
+  end
+  if not (self.frame and self.model) then return end
+  self.detail = self.detail or buildDetail(self.frame)
+  local d = self.detail
+  d.text:SetText(RouteLine.Detail(self.model, self:Upcoming(RouteLine.NEXT)))
+  d:SetHeight((d.text:GetStringHeight() or 14) + 42)
+  if self.step then d.skip:Show() else d.skip:Hide() end
+  d:Show()
+end
+
+--- Skips the step shown, as the Now tab's "Skip this step" does, and draws the route again without opening the window.
+function RouteLine:Skip()
+  local route = ns.Facade.Route
+  local current = route and route:Current()
+  if not (current and ns.RouteChoices and ns.RouteChoices:Skip(current.value)) then return false end
+  route.lastId = false
+  route:Refresh()
+  local window = ns.Facade.Window
+  if window then window:Refresh() end
+  return true
+end
+
+--- Draws the compact text from the step shown (objective counts read now) and gives the arrow its step label.
+function RouteLine:Paint()
+  local frame, view = self.frame, self.view
+  if not (frame and view) then return end
+  self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note) or RouteLine.Plain(view)
+  if ns.Arrow then ns.Arrow.stepLabel = self.model.number and ("Step " .. self.model.number) or nil end
+  frame.text:SetText(RouteLine.Compact(self.model))
+  frame:SetHeight((frame.text:GetStringHeight() or 14) + 12)
 end
 
 function RouteLine:Render()
   self.queued = false
   local view = self.view
   if not view then
+    self.step, self.model = nil, nil
+    if ns.Arrow then ns.Arrow.stepLabel = nil end
     if self.frame then self.frame:Hide() end
     return
   end
   self.frame = self.frame or build()
-  self.frame.text:SetText(RouteLine.Text(view))
-  self.frame:SetHeight((self.frame.text:GetStringHeight() or 14) + 12)
-  self.frame:Show()
+  local route, ctx, st = ns.Facade.Route, nil, nil
+  if route then
+    local _
+    _, ctx, st = route:Window()
+  end
+  local current = ctx and route:Current(ctx, st)
+  -- The step behind the view, or none when the route has moved on since the view was made (a view held in combat).
+  if current and route:View(current.value, ctx, st, current.waiting, current.note).text ~= view.text then current = nil end
+  self.ctx, self.st, self.look = ctx, st, ctx and lookFor(ctx, st)
+  self.step, self.steps, self.waiting = current and current.value, current and current.steps, current and current.waiting
+  self.note, self.inserted = current and current.note, current and current.inserted
+  self:Paint()
+  if not self.combatHidden then self.frame:Show() end
+  if self.expanded then self:Expand(true) end
 end
 
---- Shows a view (nil hides the line); in combat the latest view waits for combat to end.
+--- Shows a view (nil hides the frame); in combat the latest view waits for combat to end.
 function RouteLine:Show(view)
   self.view = view
   if self.queued then return end
   self.queued = true
   ns.CombatQueue:Run(function() RouteLine:Render() end)
 end
+
+-- Kills and loot change the counts with no new step: one repaint per burst of quest log updates.
+ns.Events:On("QUEST_LOG_UPDATE", function()
+  if RouteLine.repaintQueued or not RouteLine.step then return end
+  RouteLine.repaintQueued = true
+  api.After(0.3, function()
+    RouteLine.repaintQueued = false
+    RouteLine:Paint()
+  end)
+end)
+
+-- "Hide the step frame in combat": the frame and the arrow under it go while in combat.
+local function holdForCombat(held)
+  RouteLine.combatHidden = held
+  if ns.Arrow and ns.Arrow.Hold then ns.Arrow:Hold(held) end
+  if not RouteLine.frame then return end
+  if held then
+    RouteLine:Expand(false)
+    RouteLine.frame:Hide()
+  elseif RouteLine.view then
+    RouteLine.frame:Show()
+  end
+end
+
+ns.Events:On("PLAYER_REGEN_DISABLED", function()
+  if ns.Features:IsOn("stepFrameCombatHide") then holdForCombat(true) end
+end)
+ns.Events:On("PLAYER_REGEN_ENABLED", function()
+  if RouteLine.combatHidden then holdForCombat(false) end
+end)
+ns.Features:OnChange("stepFrameCombatHide", function()
+  if RouteLine.combatHidden and not ns.Features:IsOn("stepFrameCombatHide") then holdForCombat(false) end
+end)
 
 ns.Events:On("PLAYER_LOGIN", function()
   RouteLine.frame = RouteLine.frame or build()

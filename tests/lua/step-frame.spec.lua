@@ -1,0 +1,133 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Core/ClientApi/Quests.lua
+-- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Display/RouteLine.lua
+-- loads: addon/Tauracle/Display/Arrow.lua
+
+local ns = __addon_ns
+local api = ns.ClientApi
+api.Now = function() return 1 end
+local inCombat = false
+api.InCombat = function() return inCombat end
+TauracleJournal = nil
+ns.Journal:Init()
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
+
+local RouteLine = ns.RouteLine
+local DOT = " \194\183 "
+
+-- Answers for Describe: quest 10 open to accept (500 xp at the player's level), quest 11 in the log with objective 1 at
+-- 2 of 3 and objective 2 done, quest 12 waiting on quest 10.
+local function look()
+  local status = { [10] = "open", [11] = "open", [12] = "unavailable" }
+  local names = { [10] = "Betrayal from Within", [12] = "Second Thoughts" }
+  local progress = { ["11:1"] = { "Weapons of Choice: 2/3", 2, 3 }, ["11:2"] = { "Torn Banner: 1/1", 1, 1 } }
+  return {
+    status = function(e) return e.questId and status[e.questId] or (e.kind == "xp" and "open") or nil end,
+    xp = function(q) return q == 10 and 500 or nil end,
+    name = function(q) return names[q] end,
+    waits = function(q) return q == 12 and { needs = 10 } or nil end,
+    inLog = function() return false end,
+    objectives = function(q) return q == 11 and 2 or 0 end,
+    progress = function(q, i)
+      local p = progress[q .. ":" .. i]
+      if p then return p[1], p[2], p[3] end
+    end,
+  }
+end
+
+describe("The step frame's short texts", function()
+  it("cuts a long text to its length with dots, never inside a UTF-8 character", function()
+    expect(RouteLine.Short("short", 10)).to_equal("short")
+    expect(RouteLine.Short("Take the zeppelin at Grommash Hold", 20)).to_equal("Take the zeppelin...")
+    expect(RouteLine.Short("ab\194\183cdef", 6)).to_equal("ab...")
+    expect(RouteLine.Short(nil, 5)).to_be_nil()
+  end)
+
+  it("names an objective's count once, whether or not the game's text carries it", function()
+    expect(RouteLine.Progress("Weapons of Choice: 2/3", 2, 3)).to_equal("Weapons of Choice 2/3")
+    expect(RouteLine.Progress("Plainstrider Beak", 0, 7)).to_equal("Plainstrider Beak 0/7")
+    expect(RouteLine.Progress(nil, 1, 4)).to_equal("1/4")
+  end)
+end)
+
+describe("The step frame's model of a step", function()
+  local step = { index = 107, text = "Talk to Grull. He is by the tent.", elements = {
+    { kind = "accept", questId = 10, text = "Accept Betrayal from Within (120 xp)" },
+    { kind = "complete", questId = 11 },
+    { kind = "accept", questId = 12, text = "Accept Second Thoughts" },
+  } }
+  local view = { text = "Talk to Grull. He is by the tent. - Accept Betrayal from Within (500 xp)", where = "Mulgore 44.9, 77.1",
+    careful = { "Stay away from the Battleboars", "Elites nearby" }, travel = "Take the zeppelin at Grommash Hold to Tirisfal Glades" }
+
+  it("takes the first open action with the experience at the player's level, open objectives' counts and the reasons", function()
+    local m = RouteLine.Describe(step, view, look())
+    expect({ m.number, m.action, m.xp, m.more }).to_equal({ 107, "Accept Betrayal from Within", 500, 0 })
+    expect(m.progress).to_equal({ "Weapons of Choice 2/3" })
+    expect(m.why).to_equal({ "Second Thoughts needs Betrayal from Within first" })
+  end)
+
+  it("draws one line, then the travel leg, the reason dimmed and the first warning, each short", function()
+    local m = RouteLine.Describe(step, view, look())
+    expect(RouteLine.Compact(m)).to_equal(table.concat({
+      "|cffffd100107|r" .. DOT .. "Accept Betrayal from Within" .. DOT .. "500 xp" .. DOT .. "Weapons of Choice 2/3",
+      "|cffffd100First:|r Take the zeppelin at Grommash Hold to Tirisfal Glades",
+      "|cff9d9d9dSecond Thoughts needs Betrayal from Within first|r",
+      "|cffff8040Careful:|r Stay away from the Battleboars (+1)",
+    }, "\n"))
+  end)
+
+  it("is one line alone for a step with nothing else to say", function()
+    local m = RouteLine.Describe({ index = 3, text = "Grind to level 6 here.", elements = { { kind = "xp", level = 6, text = "Grind to level 6" } } },
+      { text = "Grind to level 6 here. - Grind to level 6" }, look())
+    expect(RouteLine.Compact(m)).to_equal("|cffffd1003|r" .. DOT .. "Grind to level 6")
+  end)
+
+  it("falls back to the guide text's first sentence, and counts the other open actions", function()
+    local m = RouteLine.Describe({ index = 4, text = "Kill boars. Loot their tusks.", elements = { { kind = "complete", questId = 11 } } },
+      { text = "Kill boars. Loot their tusks." }, look())
+    expect(RouteLine.Headline(m)).to_equal("|cffffd1004|r" .. DOT .. "Kill boars." .. DOT .. "Weapons of Choice 2/3")
+    m = RouteLine.Describe({ index = 5, elements = { { kind = "accept", questId = 10, text = "Accept A" }, { kind = "turnin", questId = 11, text = "Turn in B" } } },
+      { text = "Accept A, Turn in B" }, look())
+    expect(RouteLine.Headline(m)).to_equal("|cffffd1005|r" .. DOT .. "Accept A" .. DOT .. "500 xp +1")
+  end)
+
+  it("shows a training stop's reason and the route's note with the reasons", function()
+    local m = RouteLine.Describe({ text = "Train at Gennia Runetotem", reason = "Bear Form is due", elements = {} },
+      { text = "Train at Gennia Runetotem - Bear Form is due" }, look(), nil, "You need 2s more")
+    expect(m.number).to_be_nil()
+    expect(m.why).to_equal({ "Bear Form is due", "You need 2s more" })
+    expect(RouteLine.Headline(m)).to_equal("Train at Gennia Runetotem")
+  end)
+
+  it("opens on hover to the full text with its place, every warning, the travel leg and the next steps", function()
+    local m = RouteLine.Describe(step, view, look())
+    local nextStep = RouteLine.Plain({ text = "Turn in Betrayal from Within" })
+    nextStep.number = 108
+    expect(RouteLine.Detail(m, { nextStep })).to_equal(table.concat({
+      view.text .. " (Mulgore 44.9, 77.1)",
+      "|cffff8040Careful:|r Stay away from the Battleboars",
+      "|cffff8040Careful:|r Elites nearby",
+      "|cffffd100First:|r " .. view.travel,
+      "|cff9d9d9dSecond Thoughts needs Betrayal from Within first|r",
+      "|cffffd100Next|r",
+      "|cff9d9d9d108" .. DOT .. "Turn in Betrayal from Within|r",
+    }, "\n"))
+  end)
+end)
+
+describe("The step frame's switches", function()
+  it("are off by default, in the Route group", function()
+    expect({ ns.Features:IsOn("stepFrameLocked"), ns.Settings:Option("stepFrameLocked").group }).to_equal({ false, "Route" })
+    expect({ ns.Features:IsOn("stepFrameCombatHide"), ns.Settings:Option("stepFrameCombatHide").group }).to_equal({ false, "Route" })
+  end)
+end)

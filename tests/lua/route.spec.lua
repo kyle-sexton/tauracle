@@ -355,3 +355,43 @@ describe("Route orphans and quest experience", function()
     ns.Facade.Quests = nil
   end)
 end)
+
+describe("Route training stops and class quests", function()
+  -- Training:Priorities as Turok's: Cat Form (quest-taught on Forever, quest 98362 for Tauren) waiting three levels, and
+  -- a key trainer spell he cannot pay for.
+  local function stub()
+    ns.Facade.Training = { Priorities = function()
+      return { key = { { spellId = 1328618, level = 24 } }, minor = {}, keyNames = { "Ferocious Bite" }, minorNames = {}, waited = 0,
+        affordable = false, minorAffordable = true, priceText = "1g", needText = "40s",
+        quests = { { spellId = 768, name = "Cat Form", key = true, waited = 3, quests = { 98362 } } } }
+    end }
+  end
+
+  it("puts the key class quest first, keeps the guide's step and place behind it, and says what a stop waits on", function()
+    reset()
+    stub()
+    local current = Route:Current()
+    expect(current.inserted).to_equal(true)
+    expect(current.value.reason).to_equal("Class quest: Cat Form (key for your plan)")
+    expect(current.value.elements[1]).to_equal({ kind = "accept", questId = 98362, text = "quest 98362" })
+    expect(current.guided.id).to_equal("1-6 Mulgore#2")
+    expect(current.note).to_equal("Train Ferocious Bite once you have 1g (need 40s more)")
+    local ahead = Route:Ahead(1)
+    expect(#ahead).to_equal(2)
+    expect(ahead[1].reason).to_equal("Class quest: Cat Form (key for your plan)")
+    expect(ahead[1].text).to_equal("Class quest: Cat Form (key for your plan) - quest 98362 - Train Ferocious Bite once you have 1g (need 40s more)")
+    ns.Facade.Training = nil
+  end)
+
+  it("inserts nothing with both switches off", function()
+    reset()
+    stub()
+    ns.Features:Set("classQuests", false)
+    ns.Features:Set("trainingStops", false)
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+    expect(Route:Current().inserted).to_be_nil()
+    ns.Features:Set("classQuests", true)
+    ns.Features:Set("trainingStops", true)
+    ns.Facade.Training = nil
+  end)
+end)

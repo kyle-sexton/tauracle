@@ -46,6 +46,8 @@ local DISPLAY26 = { chatNotices = false, chatLog = true }
 local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, survivalDrowning = true, dangerPins = true }
 -- Phase 25's guide and travel helpers, in the Route group, each on by default (PLAN Phase 25, T16: every display a switch).
 local PHASE25 = { deathArrow = true, routePins = true, flightTimers = true, levelingTracker = true }
+-- The step frame's lock and combat hiding, in the Route group, off by default.
+local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false }
 -- The automatic gear check, in the Gear group, on by default.
 local GEAR = { gearAutoCheck = true }
 local function switches()
@@ -84,6 +86,10 @@ describe("Each slice's Options.lua", function()
       added = added + 1
     end
     for key, default in pairs(PHASE25) do
+      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Route" })
+      added = added + 1
+    end
+    for key, default in pairs(STEP_FRAME) do
       expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Route" })
       added = added + 1
     end

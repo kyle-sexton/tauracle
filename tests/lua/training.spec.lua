@@ -245,6 +245,42 @@ describe("Training service", function()
     known[5487] = true
   end)
 
+  it("calls a due spell key when another rank of it is in the plan's macros, how long it has waited and its price", function()
+    reset()
+    ns.TrainerData = { overridden = { DRUID = { { 5232, 6756 } } } }
+    ns.Plan:Use({ sourcePriority = {}, macros = { { body = "#showtooltip\n/cast [form:{form:768}] {6756}" } } })
+    level = 12
+    local p = T:Priorities()
+    expect(ids(p.key)).to_equal({ 5232 })
+    expect(p.keyNames).to_equal({ "spell5232" })
+    expect(ids(p.minor)).to_equal({ 99, 5229 })
+    expect(p.waited).to_equal(2)
+    expect({ p.affordable, p.priceText, p.needText }).to_equal({ true, "3s", nil })
+    money = 100
+    p = T:Priorities()
+    expect({ p.affordable, p.needText }).to_equal({ false, "2s" })
+    ns.Plan:Use(nil)
+  end)
+
+  it("calls a quest-taught form key, and with no plan every other spell minor", function()
+    reset()
+    known[5487] = nil
+    ns.TrainerData = { questSpells = { DRUID = {
+      [768] = { { races = { 6 }, level = 10, area = 1638, quests = { 98362 } } },
+      [5487] = { { races = { 6 }, level = 10, area = 1638, quests = { 6002 } } },
+    } } }
+    local names = api.SpellName
+    api.SpellName = function(id) return id == 768 and "Cat Form" or names(id) end
+    local p = T:Priorities()
+    local byId = {}
+    for _, q in ipairs(p.quests) do byId[q.spellId] = q end
+    expect({ byId[768].key, byId[768].name, byId[768].waited }).to_equal({ true, "Cat Form", 0 })
+    expect(byId[5487].key).to_equal(false)
+    expect(#p.key).to_equal(0)
+    api.SpellName = names
+    known[5487] = true
+  end)
+
   it("drops the ignored spells, by name for every rank, and offers the due and coming spells to ignore", function()
     reset()
     T:SetIgnored("spell5232", true)

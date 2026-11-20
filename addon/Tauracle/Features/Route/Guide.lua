@@ -65,6 +65,14 @@ function Guide.Path(crossings, from, to)
   return nil
 end
 
+--- The yards the walk from `player` to `step` grows by going through `via` (world points); with no step (or one on
+--- another continent), the walk to `via`. math.huge when `via` is unknown or on another continent than the player.
+function Guide.Detour(player, via, step)
+  if not (player and via) or player.inst ~= via.inst then return math.huge end
+  if not step or step.inst ~= player.inst then return distance(player, via) end
+  return distance(player, via) + distance(via, step) - distance(player, step)
+end
+
 local function worldArrow(w) return { instance = w.inst, x = w.x, y = w.y } end
 
 local function key(kind, p)

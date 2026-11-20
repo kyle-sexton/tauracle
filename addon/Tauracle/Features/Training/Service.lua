@@ -27,6 +27,8 @@ end
 
 local function inBook(id) return api.KnownSpell(id) or api.SpellInBook(id) end
 
+local function spellName(id) return api.SpellName(id) or tostring(id) end
+
 -- { [spellId] = { group, at } } over the class's rank groups, where a higher rank replaces the lower ones.
 local function rankIndex(classFile)
   local index = {}
@@ -178,6 +180,92 @@ function Training:QuestTaught(level)
   return out
 end
 
+-- Key spells, for the route's training stops and class quests (Features/Route/Port.lua Port.Priority). A spell is key
+-- when, from data alone:
+--   1. the plan's macros cast it: a {id} or {form:id} token in a body (ns.Plan:Get().macros), or another rank of one
+--      (TrainerSource RankGroups);
+--   2. its name names a shapeshift form or stance (ends in "form", as Cat Form and Shadowform, or " stance");
+--   3. a key spell requires it (requiredIds, followed through), or, for a quest-taught spell, a key spell waits on it
+--      (QuestTaught `gates`).
+-- A spell left off RestedXP's curated list never is. Ignored spells never reach here. Every other spell is minor.
+local function planSpellIds()
+  local ids = {}
+  for _, m in ipairs(ns.Plan:Get().macros or {}) do
+    for id in string.gmatch(m.body or "", "{%a*:?(%d+)}") do ids[tonumber(id)] = true end
+  end
+  return ids
+end
+
+local function shapeshift(id)
+  local name = string.lower(api.SpellName(id) or "")
+  return string.match(name, "form$") ~= nil or string.match(name, " stance$") ~= nil
+end
+
+local function keySet(class, rows, quests)
+  local index, key = rankIndex(class), {}
+  for id in pairs(planSpellIds()) do
+    key[id] = true
+    for _, other in ipairs(index[id] and index[id].group or {}) do key[other] = true end
+  end
+  for _, s in ipairs(rows) do if shapeshift(s.spellId) then key[s.spellId] = true end end
+  for _, q in ipairs(quests) do if shapeshift(q.spellId) then key[q.spellId] = true end end
+  local grew = true
+  while grew do
+    grew = false
+    for _, s in ipairs(rows) do
+      if key[s.spellId] then
+        for _, id in ipairs(s.requiredIds or {}) do
+          if not key[id] then key[id], grew = true, true end
+        end
+      end
+    end
+  end
+  for _, q in ipairs(quests) do
+    for _, s in ipairs(q.gates or {}) do if key[s.spellId] then key[q.spellId] = true end end
+  end
+  return key
+end
+
+local function namesOf(list)
+  local out = {}
+  for i, s in ipairs(list) do out[i] = spellName(s.spellId) end
+  return out
+end
+
+--- What the route works in at `level` (the player's when nil): { key, minor = the due trainer spells (key ones first),
+--- keyNames, minorNames, waited = levels the oldest key spell has been due (-1 with none), affordable, minorAffordable,
+--- priceText (key spells), minorPriceText, needText (what is missing for the key spells, nil when affordable), quests =
+--- QuestTaught rows, each with `key`, `name` and `waited` }.
+function Training:Priorities(level)
+  level = level or api.PlayerLevel() or 0
+  local rows = (self:Rows(level, 0))
+  local quests = self:QuestTaught(level)
+  local key = keySet(api.PlayerClass(), rows, quests)
+  local out = { key = {}, minor = {}, waited = -1, quests = quests }
+  for _, s in ipairs(rows) do
+    if s.status == "due" then
+      if key[s.spellId] and s.curated then
+        out.key[#out.key + 1] = s
+        out.waited = math.max(out.waited, level - s.level)
+      else
+        out.minor[#out.minor + 1] = s
+      end
+    end
+  end
+  table.sort(out.key, byLevel)
+  table.sort(out.minor, byLevel)
+  out.keyNames, out.minorNames = namesOf(out.key), namesOf(out.minor)
+  local have = api.Money()
+  local price, minorPrice = self:Price(out.key), self:Price(out.minor)
+  out.affordable, out.minorAffordable = have >= price, have >= minorPrice
+  out.priceText, out.minorPriceText = money(price), money(minorPrice)
+  if not out.affordable then out.needText = money(price - have) end
+  for _, q in ipairs(quests) do
+    q.key, q.name, q.waited = key[q.spellId] == true, spellName(q.spellId), level - q.level
+  end
+  return out
+end
+
 --- { [questId] = spellId }: the quests that teach a spell the character can earn now, for the quest pins.
 function Training:TeachingQuests()
   local out = {}
@@ -251,8 +339,6 @@ function Training:Tomes(level)
   table.sort(out, function(a, b) return a.level < b.level or (a.level == b.level and a.itemId < b.itemId) end)
   return out
 end
-
-local function spellName(id) return api.SpellName(id) or tostring(id) end
 
 local function questName(id)
   local answer = ns.Sources:Ask("QuestSource", "Quest", id)

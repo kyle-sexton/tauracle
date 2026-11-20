@@ -9,6 +9,14 @@ ns.Settings:Define({ key = "routeArrow", group = "Route", label = "Route arrow",
   description = "Points an arrow at the place the next route step happens.",
   default = true, recommended = { fast = true, safe = true, complete = false } })
 
+ns.Settings:Define({ key = "stepFrameLocked", group = "Route", label = "Lock the step frame",
+  description = "Keeps the route line where it is: dragging it no longer moves it.",
+  default = false, recommended = { fast = false, safe = false, complete = false } })
+
+ns.Settings:Define({ key = "stepFrameCombatHide", group = "Route", label = "Hide the step frame in combat",
+  description = "Hides the route line and its arrow while you are in combat.",
+  default = false, recommended = { fast = false, safe = false, complete = false } })
+
 ns.Settings:Define({ key = "deathArrow", group = "Route", label = "Corpse arrow",
   description = "When you are a ghost, points the arrow at your corpse, or at the nearest spirit healer on a step that asks you to die.",
   default = true, recommended = { fast = true, safe = true, complete = true } })

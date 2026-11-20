@@ -20,6 +20,11 @@ local function prerequisites(q)
   return before[q] or nil
 end
 
+local function questName(q)
+  local p = prerequisites(q)
+  return p and p.name or ("quest " .. q)
+end
+
 -- The game as the route rules read it. A quest turned in this session counts as done at once, and the level
 -- from PLAYER_LEVEL_UP before UnitLevel has caught up. Waits reads QuestieDB's prerequisites as Questie does
 -- (Features/Quests/Rules.lua): every group quest and one single quest turned in, no exclusive quest taken.
@@ -65,7 +70,9 @@ function Route:Context()
 end
 
 --- Sourced<RouteStep>?: the step to do now, with `waiting`: the accepts passed on the way because the player cannot take
---- them yet (RoutePort.Upcoming `passed`); nil when the route is off, no source answers, or the route ends.
+--- them yet (RoutePort.Upcoming `passed`); nil when the route is off, no source answers, or the route ends. For the
+--- player, a training stop or class quest may come first (Route:Prioritize): then `inserted` is true, `guided` holds the
+--- guide's step and `position` stays the guide's.
 --- Sources are asked in plan order (RestedXP, then Aggregate); the first with a guide for the level and a step
 --- left wins, so the aggregate fills every level RestedXP has no guide for. `ctx` and `st` default to the player.
 function Route:Current(ctx, st)
@@ -74,7 +81,9 @@ function Route:Current(ctx, st)
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     if ns.RoutePort.Serves(answer.value, ctx.level) then
       local step, position, waiting = ns.RoutePort.Current(answer.value, ctx, st)
-      if step then return { value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting } end
+      if step then
+        return self:Prioritize({ value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting }, ctx, st)
+      end
     end
   end
   return nil
@@ -153,6 +162,115 @@ local function travelData()
   return travel
 end
 
+-- Training stops and class quests (RoutePort.Priority, switches trainingStops and classQuests). The class trainers
+-- friendly to the player: QuestieDB NPCs with the trainer flag whose title is "<Class> Trainer", read once.
+local LETTER = { Horde = "H", Alliance = "A" }
+local trainersOf
+local function classTrainers()
+  if trainersOf then return trainersOf end
+  local flags = ns.Sources and ns.Sources:Ask("QuestSource", "NpcFlags")
+  flags = flags and flags.value
+  if not (flags and flags.TRAINER) then return {} end
+  local answer = ns.Sources:Ask("QuestSource", "NpcsWithFlags", { TRAINER = flags.TRAINER })
+  local class, faction = api.PlayerClass() or "", api.PlayerFaction()
+  local title = string.upper(string.sub(class, 1, 1)) .. string.lower(string.sub(class, 2)) .. " Trainer"
+  trainersOf = {}
+  for _, npc in ipairs(answer and answer.value and answer.value.TRAINER or {}) do
+    local friendly = npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[faction]
+    local point = npc.points and npc.points[1]
+    if npc.subName == title and friendly and point then trainersOf[#trainersOf + 1] = { id = npc.id, name = npc.name, point = point } end
+  end
+  return trainersOf
+end
+
+local quests = {}
+local function questInfo(q)
+  if quests[q] == nil then
+    local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
+    quests[q] = answer and answer.value or false
+  end
+  return quests[q] or nil
+end
+
+-- The quest of a class quest's chain the player can act on now, following what each one waits on back to the first:
+-- { questId, kind, chain }; nil when the chain is closed, done, or its first quest is above the player's level.
+local function actionable(q, st, level)
+  local id, chain = q, {}
+  for _ = 1, 10 do
+    chain[#chain + 1] = id
+    if st:Done(id) then return nil end
+    if st:InLog(id) then return { questId = id, kind = st:Complete(id) and "turnin" or "complete", chain = chain } end
+    local wait = st.Waits and st:Waits(id)
+    if not wait then
+      local info = questInfo(id)
+      if info and (info.requiredLevel or 0) > level then return nil end
+      return { questId = id, kind = "accept", chain = chain }
+    end
+    if wait.took then return nil end
+    id = wait.needs
+  end
+  return nil
+end
+
+-- { [questId] = true } for the quests the guide's steps from `position` on name (a lookup over an index built once
+-- per route).
+local namedAt = setmetatable({}, { __mode = "k" })
+local function namedFrom(steps, position)
+  local last = namedAt[steps]
+  if not last then
+    last = {}
+    for i, step in ipairs(steps) do
+      for _, e in ipairs(step.elements) do if e.questId then last[e.questId] = i end end
+    end
+    namedAt[steps] = last
+  end
+  return setmetatable({}, { __index = function(_, q) return last[q] ~= nil and last[q] >= position end })
+end
+
+-- Training:Priorities for a level, kept for the second it was read in (the route asks on every refresh and helper),
+-- dropped when spells or money change.
+local priorities, prioritiesAt
+local function trainingPriorities(training, level)
+  local now = api.Now()
+  if not priorities or prioritiesAt ~= now or priorities.level ~= level then
+    priorities, prioritiesAt = training:Priorities(level), now
+    priorities.level = level
+  end
+  return priorities
+end
+
+--- Puts a training stop or class quest ahead of the guide's step (RoutePort.Priority), for the player's own state only;
+--- sets `note` when a key spell waits on money. Returns `current`.
+function Route:Prioritize(current, ctx, st)
+  local training = ns.Facade.Training
+  if st ~= state or not training then return current end
+  local stops, classQuests = ns.Features:IsOn("trainingStops"), ns.Features:IsOn("classQuests")
+  if not (stops or classQuests) then return current end
+  local p = trainingPriorities(training, ctx.level)
+  local px, py, pinst = api.PlayerWorldPosition()
+  local input = { stops = stops, classQuests = classQuests, training = p, player = px and { x = px, y = py, inst = pinst } or nil,
+    step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {} }
+  if stops then
+    for _, t in ipairs(classTrainers()) do
+      input.trainers[#input.trainers + 1] = { id = t.id, name = t.name, point = t.point, world = world(t.point) }
+    end
+  end
+  for _, q in ipairs(classQuests and p.quests or {}) do
+    local head = q.quests and q.quests[1] and actionable(q.quests[1], st, ctx.level)
+    if head then
+      local info, point = questInfo(head.questId), nil
+      if info and head.kind == "accept" then point = info.starts and info.starts[1] end
+      if info and head.kind == "turnin" then point = info.ends and info.ends[1] end
+      input.quests[#input.quests + 1] = { spellId = q.spellId, name = q.name, key = q.key, waited = q.waited, questId = head.questId,
+        kind = head.kind, chain = head.chain, questName = questName(head.questId), point = point, world = world(point) }
+    end
+  end
+  local step, note = ns.RoutePort.Priority(input)
+  current.note = note
+  if step then current.guided, current.value, current.inserted = current.value, step, true end
+  return current
+end
+
 --- Where the arrow points for a step and the travel leg on the way (Features/Route/Guide.lua): { kind, arrow, text?,
 --- key }, or nil when the step has no place.
 function Route:Guide(step)
@@ -222,11 +340,6 @@ local function questText(element, level)
   return (string.gsub(text, " %(%d+ xp%)$", "")) .. " (" .. xp .. " xp)"
 end
 
-local function questName(q)
-  local p = prerequisites(q)
-  return p and p.name or ("quest " .. q)
-end
-
 -- Why the player cannot take an accept yet, in a few words, naming the quest that opens it.
 local function waitText(q, st)
   local wait = st.Waits and st:Waits(q)
@@ -243,11 +356,13 @@ end
 
 --- What the route line shows for a step: its text with the open quest texts (and the experience each gives), why
 --- its accepts and the `waiting` ones passed on the way (Route:Current) cannot be taken yet, where it is, the step's
---- warnings and the dangerous mobs near it. `ctx` and `st` default to the player.
-function Route:View(step, ctx, st, waiting)
+--- warnings and the dangerous mobs near it. An inserted step (Route:Prioritize) adds its `reason` (also `view.reason`);
+--- `note` (Route:Current's) is added last. `ctx` and `st` default to the player.
+function Route:View(step, ctx, st, waiting, note)
   ctx, st = ctx or self:Context(), st or state
   local parts = {}
   if step.text then parts[1] = step.text end
+  if step.reason then parts[#parts + 1] = step.reason end
   local quests, unavailable = {}, {}
   for _, element in ipairs(step.elements) do
     local status = element.text and ns.RoutePort.Element(element, ctx, st)
@@ -264,7 +379,8 @@ function Route:View(step, ctx, st, waiting)
     end
   end
   if #reasons > 0 then parts[#parts + 1] = table.concat(reasons, "; ") end
-  local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step" }
+  if note then parts[#parts + 1] = note end
+  local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason }
   local point = self:Point(step)
   if point then
     view.where = string.format("%s %.1f, %.1f", api.MapName(point.uiMapId) or ("map " .. point.uiMapId), point.x * 100, point.y * 100)
@@ -280,8 +396,9 @@ function Route:Ahead(count)
   local current = self:Current(ctx, state)
   if not current then return {} end
   local views, choices = {}, ns.RouteChoices
-  for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count + 1)) do
-    local view = self:View(item.step, ctx, state, item.passed)
+  if current.inserted then views[1] = self:View(current.value, ctx, state, nil, current.note) end
+  for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count + 1 - #views)) do
+    local view = self:View(item.step, ctx, state, item.passed, #views == 0 and current.note or nil)
     view.note = choices and choices:Note(item.step) or nil
     views[#views + 1] = view
   end
@@ -347,7 +464,7 @@ local stepListeners = {}
 --- plan points at the corpse or a spirit healer under its own switch, Route:Death).
 function Route:Draw(current, plan)
   self.guideKey = plan and plan.key or nil
-  local view = current and self:View(current.value, nil, nil, current.waiting) or nil
+  local view = current and self:View(current.value, nil, nil, current.waiting, current.note) or nil
   if view and plan then view.travel = plan.text end
   ns.RouteLine:Show(view)
   ns.Arrow:SetTarget(plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil)
@@ -429,6 +546,15 @@ end
 ns.Features:OnChange("routeLine", redraw)
 ns.Features:OnChange("routeArrow", redraw)
 ns.Features:OnChange("deathArrow", redraw)
+ns.Features:OnChange("trainingStops", redraw)
+ns.Features:OnChange("classQuests", redraw)
+-- A spell learned or money changing can end or open a training stop.
+for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_MONEY" }) do
+  ns.Events:On(event, function()
+    priorities = nil
+    schedule()
+  end)
+end
 if ns.RouteData then ns.RouteData:OnLoaded(redraw) end
 
 ns.Facade:Register("Route", Route)

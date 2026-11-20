@@ -34,18 +34,27 @@
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
+-- loads: addon/Tauracle/Features/Route/Choices.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 
--- A frame stand-in: any method is a no-op, except the text, shown state and size the specs read.
+-- A frame stand-in: any method is a no-op, except the text, shown state, alpha, scripts, points and mouse-over the specs
+-- read.
 local frames = {}
 local function fake(kind)
-  local object = { kind = kind, shown = false }
+  local object = { kind = kind, shown = false, scripts = {}, over = false, alpha = 1 }
   object.SetText = function(self, text) self.text = text end
   object.Show = function(self) self.shown = true end
   object.Hide = function(self) self.shown = false end
+  object.IsShown = function(self) return self.shown end
+  object.IsMouseOver = function(self) return self.over end
+  object.SetAlpha = function(self, a) self.alpha = a end
+  object.SetScript = function(self, name, fn) self.scripts[name] = fn end
+  object.SetPoint = function(self, ...) self.point = { ... } end
+  object.GetPoint = function() return "TOPLEFT", nil, "BOTTOMLEFT", 300, 500 end
+  object.StartMoving = function(self) self.moving = true end
   object.CreateFontString = function() return fake("FontString") end
   object.CreateTexture = function() return fake("Texture") end
   return setmetatable(object, { __index = function() return function() end end })
@@ -87,6 +96,9 @@ registry:Register(ns.SourceAdapters.RestedXP)
 registry:Load()
 ns.Sources = registry
 
+local DOT = " \194\183 "
+local FIRST = "|cffffd1002|r" .. DOT .. "Accept 747"
+
 describe("Route line text", function()
   it("shows the step and where it is", function()
     expect(ns.RouteLine.Text({ text = "Kill Plainstriders", where = "Mulgore 47.4, 83.1" }))
@@ -99,23 +111,79 @@ describe("Route line text", function()
   end)
 end)
 
-describe("Route line", function()
-  it("draws one named line and the arrow for the current step", function()
+describe("Route step frame", function()
+  it("draws one named frame with the step on one line, and the arrow under it labelled with the step", function()
     ns.Facade.Route.lastId = nil
     ns.Facade.Route:Refresh()
     expect(#frames).to_equal(2)
     expect(frames[1].name).to_equal("TauracleRouteLine")
     expect(frames[2].name).to_equal("TauracleArrow")
     expect(ns.Arrow.target.uiMapId ~= nil).to_equal(true)
-    expect(ns.RouteLine.frame.text.text).to_equal("Route: Talk to Grull Hawkwind - Accept 747 (Mulgore 44.9, 77.1)")
+    expect(ns.RouteLine.frame.text.text).to_equal(FIRST)
     expect(ns.RouteLine.frame.shown).to_equal(true)
+    expect(ns.Arrow.frame.text.text).to_equal("Step 2" .. DOT .. "10 yd")
+    expect(rawequal(ns.Arrow.frame.point[2], ns.RouteLine.frame)).to_equal(true)
   end)
 
-  it("shows the survival route's warnings first in safe mode", function()
+  it("shows the survival route's first warning under the step in safe mode", function()
     TauracleCharacter = { mode = "fast", safe = true }
     ns.Facade.Route:Refresh()
-    expect(ns.RouteLine.frame.text.text).to_equal("Careful: Stay away from the Battleboars\nRoute: Talk to Grull Hawkwind - Accept 747")
+    local lines = {}
+    for line in string.gmatch(ns.RouteLine.frame.text.text, "[^\n]+") do lines[#lines + 1] = line end
+    expect(lines[2]).to_equal("|cffff8040Careful:|r Stay away from the Battleboars")
     TauracleCharacter = { mode = "fast" }
+    ns.Facade.Route:Refresh()
+  end)
+
+  it("opens on hover to the guide's full text, the next steps and the buttons, and closes once the cursor leaves both", function()
+    local f = ns.RouteLine.frame
+    f.over = true
+    f.scripts.OnEnter(f)
+    local d = ns.RouteLine.detail
+    expect(d.shown).to_equal(true)
+    expect(string.find(d.text.text, "Talk to Grull Hawkwind - Accept 747 (Mulgore 44.9, 77.1)", 1, true)).to_equal(1)
+    expect(string.find(d.text.text, "|cffffd100Next|r\n", 1, true) ~= nil).to_equal(true)
+    expect(d.skip.text).to_equal("Skip step")
+    -- Onto the panel: the frame's OnLeave fires and the panel stays; off the panel through a button, it closes.
+    f.over, d.over = false, true
+    f.scripts.OnLeave(f)
+    expect(d.shown).to_equal(true)
+    d.over = false
+    d.skip.scripts.OnLeave(d.skip)
+    expect(d.shown).to_equal(false)
+  end)
+
+  it("skips the step from the panel as the Now tab does, without opening the window; the gear opens Settings", function()
+    local opened = {}
+    ns.Facade.Window = { Open = function(_, tab) opened[#opened + 1] = tab end, Refresh = function() end }
+    local before = ns.Facade.Route:Current().value.id
+    local f = ns.RouteLine.frame
+    f.scripts.OnEnter(f)
+    ns.RouteLine.detail.skip.scripts.OnClick(ns.RouteLine.detail.skip)
+    expect(ns.Facade.Route:Current().value.id ~= before).to_equal(true)
+    expect(ns.RouteLine.frame.text.text ~= FIRST).to_equal(true)
+    expect(#opened).to_equal(0)
+    ns.RouteChoices:Unskip()
+    ns.Facade.Route.lastId = false
+    ns.Facade.Route:Refresh()
+    expect(ns.RouteLine.frame.text.text).to_equal(FIRST)
+    ns.RouteLine.detail.gear.scripts.OnClick(ns.RouteLine.detail.gear)
+    expect(opened).to_equal({ "settings" })
+    ns.Facade.Window = nil
+    ns.RouteLine:Expand(false)
+  end)
+
+  it("keeps the place it is dragged to, and does not move while locked", function()
+    local f = ns.RouteLine.frame
+    f.scripts.OnDragStart(f)
+    expect(f.moving).to_equal(true)
+    f.scripts.OnDragStop(f)
+    expect(ns.Settings:Remembered("stepFrame")).to_equal({ point = "TOPLEFT", relativePoint = "BOTTOMLEFT", x = 300, y = 500 })
+    f.moving = false
+    ns.Features:Set("stepFrameLocked", true)
+    f.scripts.OnDragStart(f)
+    expect(f.moving).to_equal(false)
+    ns.Features:Set("stepFrameLocked", false)
   end)
 
   it("holds changes in combat and shows only the latest once combat ends", function()
@@ -128,7 +196,43 @@ describe("Route line", function()
     expect(#ns.CombatQueue.pending).to_equal(1)
     inCombat = false
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
-    expect(ns.RouteLine.frame.text.text).to_equal("Route: second")
+    expect(ns.RouteLine.frame.text.text).to_equal("second")
+    ns.Facade.Route.lastId = false
+    ns.Facade.Route:Refresh()
+  end)
+
+  it("hides with the arrow in combat when its switch is on, and comes back after", function()
+    ns.Events:Dispatch("PLAYER_REGEN_DISABLED")
+    expect(ns.RouteLine.frame.shown).to_equal(true)
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    ns.Features:Set("stepFrameCombatHide", true)
+    ns.Events:Dispatch("PLAYER_REGEN_DISABLED")
+    expect(ns.RouteLine.frame.shown).to_equal(false)
+    expect(ns.Arrow.frame.alpha).to_equal(0)
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(ns.RouteLine.frame.shown).to_equal(true)
+    expect(ns.Arrow.frame.alpha).to_equal(1)
+    ns.Features:Set("stepFrameCombatHide", false)
+  end)
+
+  it("repaints an objective's count on a quest log update with no new step", function()
+    local route = ns.Facade.Route
+    local real = route.Current
+    local step = { id = "x#9", index = 9, text = "Kill Plainstriders", elements = { { kind = "complete", questId = 747, objective = 1 } },
+      warnings = {}, guards = {} }
+    route.Current = function() return { value = step, steps = { step }, position = 1 } end
+    api.IsQuestInLog = function(q) return q == 747 end
+    local done = 2
+    api.QuestObjectiveProgress = function() return "Plainstrider Beak: " .. done .. "/7", done, 7 end
+    ns.RouteLine:Show(route:View(step))
+    expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Kill Plainstriders" .. DOT .. "Plainstrider Beak 2/7")
+    done = 3
+    ns.Events:Dispatch("QUEST_LOG_UPDATE")
+    expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Kill Plainstriders" .. DOT .. "Plainstrider Beak 3/7")
+    route.Current = real
+    api.IsQuestInLog = function() return false end
+    route.lastId = false
+    route:Refresh()
   end)
 
   it("hides when there is no step, and the route is off in complete mode", function()

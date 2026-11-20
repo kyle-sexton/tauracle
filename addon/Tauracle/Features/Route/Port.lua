@@ -318,5 +318,79 @@ function Port.MapPoint(point, convert)
   return nil
 end
 
+-- Training stops and class quests put ahead of the guide's step. Yards a stop may add to the walk to the next route
+-- step (Guide.Detour): a key spell's trainer within KEY_DETOUR, a minor spell's within MINOR_DETOUR (about the same
+-- town), a minor class quest within KEY_DETOUR. Basis: judgment (a zone is about 1000-3000 yards across).
+local KEY_DETOUR, MINOR_DETOUR = 800, 200
+
+local function mapPoint(p) return p and { uiMapId = p.uiMapId, zx = p.x, zy = p.y } or nil end
+
+local function inserted(id, text, reason, point, elements)
+  return { id = id, guide = "Tauracle", index = 0, variant = "inserted", elements = elements or {}, guards = {}, warnings = {},
+    text = text, reason = reason, point = mapPoint(point) }
+end
+
+--- The step the route puts ahead of the guide's now, or nil; and a note for the step line (a key spell is due but the
+--- money is short: "need ..."). Pure: Features/Route/Service.lua gathers the input.
+---   input = { stops, classQuests (the switches), player, step (world points: the player, the guide's step), named =
+---     { [questId] = true } (quests the guide's steps from here on name), detour = Guide.Detour?, training =
+---     Training:Priorities()?, trainers = { { id, name, point = MapPoint, world } }, quests = { { spellId, name, key,
+---     waited, questId, kind = "accept" | "complete" | "turnin", questName, point?, world?, chain = { questId } } } }
+--- Tiers, the lowest wins, then the shortest detour, then the id: 1 a key spell due more than a level ago (any distance;
+--- the travel leg then names the dock or zone crossing), or a key class quest the player can take (any distance);
+--- 2 a key spell with a trainer within KEY_DETOUR; 3 a minor spell within MINOR_DETOUR, or a minor class quest within
+--- KEY_DETOUR. A class quest the guide names further on is left to the guide, so taking it early never moves the
+--- route's mark past the steps between.
+function Port.Priority(input)
+  local detour = input.detour or (ns.RouteGuide and ns.RouteGuide.Detour) or function() return math.huge end
+  local best, note
+  local function offer(tier, yards, id, make)
+    if not best or tier < best.tier or (tier == best.tier and (yards < best.yards or (yards == best.yards and id < best.id))) then
+      best = { tier = tier, yards = yards, id = id, make = make }
+    end
+  end
+  local training = input.training
+  if input.stops and training then
+    local nearest, yards
+    for _, t in ipairs(input.trainers or {}) do
+      local d = detour(input.player, t.world, input.step)
+      if not yards or d < yards or (d == yards and t.id < nearest.id) then nearest, yards = t, d end
+    end
+    local function stop(tier, names, priceText, key)
+      offer(tier, yards, "train:" .. nearest.id, function()
+        local reason = "Train: " .. table.concat(names, ", ") .. (key and " (key for your plan)" or "") .. ", " .. priceText
+        return inserted("tauracle:train:" .. nearest.id, "Train at " .. nearest.name, reason, nearest.point)
+      end)
+    end
+    if #training.key > 0 then
+      if not training.affordable then
+        note = string.format("Train %s once you have %s (need %s more)", table.concat(training.keyNames, ", "), training.priceText, training.needText)
+      elseif nearest and (training.waited > 1 or yards <= KEY_DETOUR) then
+        local names = {}
+        for _, n in ipairs(training.keyNames) do names[#names + 1] = n end
+        if training.minorAffordable then for _, n in ipairs(training.minorNames) do names[#names + 1] = n end end
+        stop(training.waited > 1 and 1 or 2, names, training.priceText, true)
+      end
+    elseif #training.minor > 0 and training.minorAffordable and nearest and yards <= MINOR_DETOUR then
+      stop(3, training.minorNames, training.minorPriceText, false)
+    end
+  end
+  if input.classQuests then
+    for _, q in ipairs(input.quests or {}) do
+      local named = false
+      for _, id in ipairs(q.chain or { q.questId }) do named = named or (input.named or {})[id] == true end
+      local yards = detour(input.player, q.world, input.step)
+      if not named and (q.key or yards <= KEY_DETOUR) then
+        offer(q.key and 1 or 3, yards, "quest:" .. q.questId, function()
+          local element = { kind = q.kind, questId = q.questId, text = q.questName }
+          return inserted("tauracle:classquest:" .. q.questId, nil, "Class quest: " .. q.name .. (q.key and " (key for your plan)" or ""),
+            q.point, { element })
+        end)
+      end
+    end
+  end
+  return best and best.make() or nil, note
+end
+
 ns.RoutePort = Port
 ns.Boot:Step("Features\\Route\\Port.lua")
