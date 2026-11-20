@@ -53,12 +53,27 @@ end
 
 --- Spends exactly the plan's next points, one per unspent point, then learns them in one commit. Stops at a talent
 --- the game will not take yet (its tier or prerequisite) and says so; never spends a point the plan does not name.
---- Refuses in combat and while Ctrl is held. Returns { spent = { step }, stop = { step, why } | nil, skipped }.
+--- Refuses in combat, while Ctrl is held and while the talent window holds ranks staged by hand (a commit would learn
+--- those too). Returns { spent = { step }, stop = { step, why } | nil, skipped }. Each attempt journals one
+--- talent-spend entry: the points, the plan's names for them and the result.
 function Talents:Spend(how)
-  if api.InCombat() then return { spent = {}, skipped = "combat" } end
-  if api.ModifierHeld() then return { spent = {}, skipped = "ctrl" } end
+  local points = api.UnspentTalentPoints() or 0
+  local planned = self:NextSteps(points)
+  local function journal(result, extra)
+    local data = { points = points, names = ranksText(planned), result = result }
+    for k, v in pairs(extra or {}) do data[k] = v end
+    ns.Journal:Append("talent-spend", how, data)
+  end
+  local skipped = api.InCombat() and "combat" or api.ModifierHeld() and "ctrl" or api.TalentsStaged() and "staged" or nil
+  if skipped then
+    if skipped == "staged" and how == "click" then
+      ns.Notices:Say("Tauracle: the talent window holds points you placed and did not learn: learn or undo them first.")
+    end
+    journal(skipped)
+    return { spent = {}, skipped = skipped }
+  end
   local spent, stop = {}, nil
-  for _, step in ipairs(self:NextSteps(api.UnspentTalentPoints() or 0)) do
+  for _, step in ipairs(planned) do
     local node = api.TalentNode(step.talent)
     if not node then
       stop = { step = step, why = "it is not in your talent tree" }
@@ -74,19 +89,17 @@ function Talents:Spend(how)
     stop = { step = spent[1], why = "the game did not save the points" }
     spent = {}
   end
-  if #spent > 0 then
-    ns.Notices:Say("Tauracle: spent: " .. ranksText(spent))
-    ns.Journal:Append("talent-spend", how, { spent = ranksText(spent) })
-  end
+  if #spent > 0 then ns.Notices:Say("Tauracle: spent: " .. ranksText(spent)) end
   if stop then
     local key = stop.step.talent .. " " .. stop.step.rank
     if how ~= "auto" or self.stopped ~= key then
       ns.Notices:Say(string.format("Tauracle: the plan's next talent, %s (%s), was not spent: %s. Spend it yourself.", key, stop.step.tree, stop.why))
-      ns.Journal:Append("talent-spend", "stopped", { talent = key, why = stop.why })
     end
     self.stopped = key
+    journal(#spent > 0 and "partial" or "stopped", { spent = ranksText(spent), talent = key, why = stop.why })
   else
     self.stopped = nil
+    journal(#spent > 0 and "spent" or "nothing", { spent = ranksText(spent) })
   end
   return { spent = spent, stop = stop }
 end

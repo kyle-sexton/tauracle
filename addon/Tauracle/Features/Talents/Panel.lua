@@ -1,4 +1,6 @@
--- The talent plan beside the game's talent window: the plan's next steps, the next point marked.
+-- The talent plan beside the talent window, the game's own or an addon's: the plan's next steps, the next point
+-- marked, and the One click Spend button. An addon's window repaints itself after a spend (installed
+-- EUIStandaloneForeverEssentials_ClassicTalents.lua:331-338, :473-477 listen to TRAIT_CONFIG_UPDATED while shown).
 -- Wires the Training and Talents notices to the game events that change them.
 local _, ns = ...
 
@@ -36,15 +38,18 @@ local function render()
   return panel
 end
 
+-- Beside whichever talent window showed (ClientApi.OnTalentFrameShow: the game's own, or an addon's); it hides with
+-- the window it stands beside, not with another one closing.
 local function showBeside(talentFrame)
   if not ns.Features:IsOn("talentPlan") then return end
   ns.CombatQueue:Run(function()
     local frame = render()
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", talentFrame, "TOPRIGHT", 4, 0)
+    frame.beside = talentFrame
     frame:Show()
     if not talentFrame.tauracleHidden then
-      talentFrame:HookScript("OnHide", function() frame:Hide() end)
+      talentFrame:HookScript("OnHide", function() if frame.beside == talentFrame then frame:Hide() end end)
       talentFrame.tauracleHidden = true
     end
   end)
@@ -52,8 +57,12 @@ end
 
 ns.TalentPanel = { Render = render }
 
+local hooked = false
 ns.Events:On("PLAYER_ENTERING_WORLD", function()
-  api.OnFrameShow("PlayerTalentFrame", showBeside)
+  if not hooked then
+    hooked = true
+    api.OnTalentFrameShow(showBeside)
+  end
   ns.Facade.Training:Notify()
   ns.Facade.Talents:Notify()
 end)

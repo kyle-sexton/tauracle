@@ -99,6 +99,60 @@ function ClientApi.TalentNode(name)
   return nil
 end
 
+--- Whether the active config holds ranks staged and not yet learned (a click in a talent window before its Learn),
+--- which a commit would learn too; nil without the call.
+function ClientApi.TalentsStaged()
+  local configId = traitTree()
+  if not (configId and C_Traits.ConfigHasStagedChanges) then return nil end
+  return plain(C_Traits.ConfigHasStagedChanges(configId)) == true
+end
+
+-- The talent windows, whichever this client and its addons have: Blizzard's (Blizzard_TalentUI's PlayerTalentFrame
+-- on Classic and TBC, Blizzard_PlayerSpells' PlayerSpellsFrame on Forever, as installed EnhanceQoLMover
+-- frames_Camelot.lua:214-220 and :853-856 name them; ClassTalentFrame from Blizzard_ClassTalentUI), and installed
+-- EUIStandaloneForeverEssentials' EUI_ClassicTalents, which that addon builds the first time it opens
+-- (_ClassicTalents.lua:389-391, :502-509), so no ADDON_LOADED announces it.
+local TALENT_FRAMES = { "PlayerTalentFrame", "PlayerSpellsFrame", "ClassTalentFrame", "EUI_ClassicTalents" }
+-- The windows made on first open, by the addon that makes them: looked for each second while that addon is loaded.
+local LAZY_FRAMES = { EUI_ClassicTalents = "EUIStandaloneForeverEssentials" }
+
+local function addonLoaded(name)
+  local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+  return loaded ~= nil and plain(loaded(name)) == true
+end
+
+--- Calls handler(frame) each time one of the talent windows shows, and at once for one already shown when found.
+--- A window not made yet is looked for at each ADDON_LOADED, and a lazily made one once a second until found.
+function ClientApi.OnTalentFrameShow(handler)
+  local pending = {}
+  for _, name in ipairs(TALENT_FRAMES) do pending[name] = true end
+  local watcher, ticker = CreateFrame("Frame"), nil
+  local function look()
+    for name in pairs(pending) do
+      local frame = _G[name]
+      if frame and frame.HookScript then
+        pending[name] = nil
+        frame:HookScript("OnShow", handler)
+        if frame:IsShown() then handler(frame) end
+      end
+    end
+    if next(pending) == nil then watcher:UnregisterAllEvents() end
+    local lazy = false
+    for name, addon in pairs(LAZY_FRAMES) do
+      if pending[name] and addonLoaded(addon) then lazy = true end
+    end
+    if not lazy and ticker then
+      ticker:Cancel()
+      ticker = nil
+    elseif lazy and not ticker then
+      ticker = C_Timer.NewTicker(1, look)
+    end
+  end
+  watcher:RegisterEvent("ADDON_LOADED")
+  watcher:SetScript("OnEvent", look)
+  look()
+end
+
 --- { name, points, raw } per talent tab. Two return shapes exist: (id, name, description, icon, pointsSpent)
 --- as installed Details core/gears.lua reads it, and (name, icon, pointsSpent, ...) where the third return
 --- is a number, as installed RXPGuides ItemUpgrades.lua tells them apart. `raw` keeps the first five returns.
