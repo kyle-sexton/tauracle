@@ -210,7 +210,8 @@ Quests.CAMPING = -666
 local BUCKETS = { "turnin", "keep", "abandon" }
 
 --- Each quest in the log sorted: { turnin = { row }, keep = { row }, abandon = { row } }, row = { id, name, level?, xp,
---- reason }, in log order. Journals one quest-triage entry each time the sort differs from the last one.
+--- reason }, in log order, and `waiting` when a reward's item data has not loaded yet. Journals one quest-triage entry each
+--- time the sort differs from the last one.
 function Quests:Triage()
   local route = ns.Facade.Route
   local used = route and route:Uses() or nil
@@ -224,6 +225,7 @@ function Quests:Triage()
   for _, id in ipairs(api.QuestLogIds()) do
     local q = facts(self, id, used, path, who)
     local bucket, reason = ns.QuestRules.Triage(q, who)
+    if q.reward and q.reward.unknown then out.waiting = true end
     local list = out[bucket]
     list[#list + 1] = { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason }
     marks[#marks + 1] = id .. ":" .. bucket

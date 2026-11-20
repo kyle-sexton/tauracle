@@ -105,3 +105,25 @@ describe("Window extension point", function()
     expect(pcall(W.Extend, W, "gear", function() end)).to_equal(false)
   end)
 end)
+
+describe("The Quests tab", function()
+  it("sorts the log again once the reward items it waits on load, and not while none is awaited", function()
+    local sorts, waiting = 0, true
+    ns.Facade.Quests = { Triage = function()
+      sorts = sorts + 1
+      return { turnin = {}, keep = {}, abandon = {}, waiting = waiting }
+    end }
+    api.After = function(_, fn) fn() end
+    W:Open("quests")
+    expect(sorts).to_equal(1)
+    ns.Events:Dispatch("GET_ITEM_INFO_RECEIVED", 2589)
+    expect(sorts).to_equal(2)
+    waiting = false
+    ns.Events:Dispatch("GET_ITEM_INFO_RECEIVED", 2589)
+    expect(sorts).to_equal(3)
+    ns.Events:Dispatch("GET_ITEM_INFO_RECEIVED", 2589)
+    expect(sorts).to_equal(3)
+    W:Hide()
+    ns.Facade.Quests = nil
+  end)
+end)

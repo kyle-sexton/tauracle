@@ -59,6 +59,7 @@ local BUILD = {
   quests = function(self)
     local quests = ns.Facade.Quests
     local triage = quests and ns.Sources and quests:Triage() or {}
+    self.waitingItems = triage.waiting == true
     return ns.WindowModels.Quests(self.reports.quests, triage, quests and quests.AbandonAction and quests:AbandonAction(triage))
   end,
   gathering = function()
@@ -148,6 +149,16 @@ end
 
 -- The tabs a notice changes: Now lists it, and the end of a gear check is one. Others keep what is typed in them.
 ns.Notices:OnChange(function() if Window.tab == "now" or Window.tab == "gear" then Window:Refresh() end end)
+-- The Quests tab sorts the log anew when a quest arrives or leaves, and once the reward items it waits on load (one
+-- redraw per burst of item data).
+ns.Events:On("GET_ITEM_INFO_RECEIVED", function()
+  if Window.tab ~= "quests" or not Window.waitingItems or Window.itemsDue then return end
+  Window.itemsDue = true
+  api.After(0.5, function()
+    Window.itemsDue = false
+    Window:Refresh()
+  end)
+end)
 -- The Quests tab sorts the log anew when a quest arrives or leaves.
 for _, event in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
   ns.Events:On(event, function() if Window.tab == "quests" then Window:Refresh() end end)

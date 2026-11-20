@@ -50,3 +50,59 @@ describe("Item tooltip hook", function()
     Enum, TooltipDataProcessor = nil, nil
   end)
 end)
+
+-- The quest log's reward read and the approved abandon (Quests:Triage, Quests:OfferAbandon), over stubbed game calls.
+describe("Quest log rewards and abandoning", function()
+  local calls
+  local function game(modern)
+    calls = {}
+    local selectedId, selectedIndex = 77, 3
+    C_QuestLog = { GetLogIndexForQuestID = function(id) return id == 5 and 9 or nil end }
+    if modern then
+      C_QuestLog.GetSelectedQuest = function() return selectedId end
+      C_QuestLog.SetSelectedQuest = function(id) selectedId = id calls[#calls + 1] = "select:" .. id end
+    else
+      C_QuestLog.GetSelectedQuest, C_QuestLog.SetSelectedQuest = nil, nil
+    end
+    GetQuestLogSelection = function() return selectedIndex end
+    SelectQuestLogEntry = function(i) selectedIndex = i calls[#calls + 1] = "index:" .. i end
+    GetNumQuestLogRewards = function() return 1 end
+    GetNumQuestLogChoices = function() return 2 end
+    GetQuestLogItemLink = function(kind, i) return not (kind == "choice" and i == 2) and ("[" .. kind .. i .. "]") or nil end
+    GetQuestLogRewardMoney = function() return 120 end
+    SetAbandonQuest = function() calls[#calls + 1] = "mark" end
+    AbandonQuest = function() calls[#calls + 1] = "abandon" end
+  end
+
+  it("reads the rewards with the quest selected by id, then puts the selection back", function()
+    game(true)
+    expect(api.QuestLogRewards(5)).to_equal({ links = { "[reward1]", "[choice1]" }, missing = 1, money = 120 })
+    expect(calls).to_equal({ "select:5", "select:77" })
+  end)
+
+  it("selects by log index on a client without C_QuestLog's selection, and puts the index back", function()
+    game(false)
+    expect(#api.QuestLogRewards(5).links).to_equal(2)
+    expect(calls).to_equal({ "index:9", "index:3" })
+  end)
+
+  it("reads nothing for a quest not in the log or a client without the calls", function()
+    game(true)
+    expect(api.QuestLogRewards(6)).to_be_nil()
+    GetQuestLogItemLink = nil
+    expect(api.QuestLogRewards(5)).to_be_nil()
+    expect(calls).to_equal({})
+  end)
+
+  it("abandons by selecting, marking and abandoning, the bare calls first, and refuses a quest not in the log", function()
+    game(true)
+    expect(api.AbandonQuest(5)).to_equal(true)
+    expect(calls).to_equal({ "select:5", "mark", "abandon" })
+    calls = {}
+    expect(api.AbandonQuest(6)).to_equal(false)
+    expect(calls).to_equal({})
+    game(false)
+    expect(api.AbandonQuest(5)).to_equal(true)
+    expect(calls).to_equal({ "index:9", "mark", "abandon" })
+  end)
+end)

@@ -143,8 +143,8 @@ describe("Quest log triage", function()
   end
 
   local function bucketOf(triage, id)
-    for bucket, list in pairs(triage) do
-      for _, row in ipairs(list) do if row.id == id then return bucket, row.reason end end
+    for _, bucket in ipairs({ "turnin", "keep", "abandon" }) do
+      for _, row in ipairs(triage[bucket]) do if row.id == id then return bucket, row.reason end end
     end
   end
 
@@ -174,6 +174,7 @@ describe("Quest log triage", function()
     local t = Tauracle.Quests:Triage()
     expect(sorted(t, 600)).to_equal("keep: reward [Cloak] is an upgrade")
     expect(sorted(t, 601)).to_equal("keep: reward not known yet")
+    expect(t.waiting).to_equal(true)
     ns.Facade.Gear = nil
     log[#log], log[#log - 1] = nil, nil
   end)

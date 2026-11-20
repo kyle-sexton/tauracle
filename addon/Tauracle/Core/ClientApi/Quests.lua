@@ -154,39 +154,39 @@ function ClientApi.QuestRewardMoney(questId)
   return GetQuestLogRewardMoney and plain(GetQuestLogRewardMoney(questId)) or 0
 end
 
--- The quest log's selected quest, as Questie's QuestieCompat.SelectQuestLogEntry and _RestoreQuestLogSelection keep
--- it: by quest id where C_QuestLog.SetSelectedQuest exists, else by log index (0: none).
-local function selected()
-  if C_QuestLog.GetSelectedQuest then return plain(C_QuestLog.GetSelectedQuest()) or 0 end
-  return GetQuestLogSelection and plain(GetQuestLogSelection()) or 0
-end
-
-local function selectQuest(questId, restore)
-  if C_QuestLog.SetSelectedQuest then
-    C_QuestLog.SetSelectedQuest(questId)
-    return true
+-- The quest log's selection, as Questie's QuestieCompat.SelectQuestLogEntry and _RestoreQuestLogSelection keep it
+-- (QuestieCompat.lua :507-517, :1122-1134): by quest id where C_QuestLog both reads and sets it, else by log index (0:
+-- none). Returns the selection now, a function that selects a quest by id and one that puts a saved selection back;
+-- nil when this client can do neither.
+local function selection()
+  if C_QuestLog.GetSelectedQuest and C_QuestLog.SetSelectedQuest then
+    return plain(C_QuestLog.GetSelectedQuest()) or 0, function(questId) C_QuestLog.SetSelectedQuest(questId) end,
+      function(saved) C_QuestLog.SetSelectedQuest(saved) end
   end
-  local index = restore and questId or plain(C_QuestLog.GetLogIndexForQuestID(questId))
-  if not (index and SelectQuestLogEntry) then return false end
-  SelectQuestLogEntry(index)
-  return true
+  if not (GetQuestLogSelection and SelectQuestLogEntry) then return nil end
+  return plain(GetQuestLogSelection()) or 0, function(questId) SelectQuestLogEntry(plain(C_QuestLog.GetLogIndexForQuestID(questId))) end,
+    function(saved) SelectQuestLogEntry(saved) end
 end
 
---- The rewards of a quest in the log, read with the quest selected and the selection put back after: { links = {
---- itemLink } (fixed rewards and choices), missing = the rewards whose item the game has not loaded yet, money =
---- copper }; nil when the quest is not in the log or this client cannot select it.
+--- The rewards of a quest in the log: { links = { itemLink } (fixed rewards and choices), missing = the rewards whose
+--- item the game has not loaded yet, money = copper }. Read with the quest selected and the selection put back after,
+--- passing the quest id as well, as the installed EllesmereUIQuestTracker reads them on Forever
+--- (EllesmereUIQuestTracker_Details.lua :42-50); nil when the quest is not in the log or this client lacks the calls.
 function ClientApi.QuestLogRewards(questId)
-  local before = selected()
-  if not selectQuest(questId) then return nil end
+  if not (GetNumQuestLogRewards and GetNumQuestLogChoices and GetQuestLogItemLink) then return nil end
+  if not plain(C_QuestLog.GetLogIndexForQuestID(questId)) then return nil end
+  local before, choose, restore = selection()
+  if not before then return nil end
+  choose(questId)
   local out = { links = {}, missing = 0, money = ClientApi.QuestRewardMoney(questId) }
   for _, kind in ipairs({ "reward", "choice" }) do
     local count = kind == "reward" and GetNumQuestLogRewards(questId) or GetNumQuestLogChoices(questId)
     for i = 1, plain(count) or 0 do
-      local link = GetQuestLogItemLink(kind, i, questId)
+      local link = plain(GetQuestLogItemLink(kind, i, questId))
       if link then out.links[#out.links + 1] = link else out.missing = out.missing + 1 end
     end
   end
-  selectQuest(before, true)
+  restore(before)
   return out
 end
 

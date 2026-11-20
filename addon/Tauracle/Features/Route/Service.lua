@@ -255,11 +255,12 @@ local function trainingPriorities(training, level)
 end
 
 -- The finished quests in the log (the Quests slice's Finished), each with its finisher's point nearest the player, for
--- the turn-in stop: { { questId, questName, point, world } }; {} without the Quests slice.
-local function finished(player)
+-- the turn-in stop: { { questId, questName, point, world } }; {} without the Quests slice. One the player skipped (its
+-- Port.Key, "<questId>:t") is left out.
+local function finished(player, skipped)
   local out, quests = {}, ns.Facade.Quests
   for _, id in ipairs(quests and quests.Finished and quests:Finished() or {}) do
-    local info = questInfo(id)
+    local info = not (skipped and skipped[id .. ":t"]) and questInfo(id)
     local best, bestWorld, bestYards = nil, nil, math.huge
     for _, p in ipairs(info and info.ends or {}) do
       local w = world(p)
@@ -272,7 +273,8 @@ local function finished(player)
 end
 
 --- Puts a training stop, a class quest or a finished quest's turn-in ahead of the guide's step (RoutePort.Priority), for
---- the player's own state only; sets `note` when a key spell waits on money. Returns `current`.
+--- the player's own state only, unless the player skipped it; sets `note` when a key spell waits on money. Returns
+--- `current`.
 function Route:Prioritize(current, ctx, st)
   if st ~= state then return current end
   local training = ns.Facade.Training
@@ -285,7 +287,7 @@ function Route:Prioritize(current, ctx, st)
   local player = px and { x = px, y = py, inst = pinst } or nil
   local input = { stops = stops, classQuests = classQuests, turnIns = turnIns, training = p, player = player,
     step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {},
-    turnins = turnIns and finished(player) or {} }
+    turnins = turnIns and finished(player, ctx.skipped) or {} }
   if stops then
     input.hearth = { ready = api.HearthReady() == true, place = api.BindLocation() }
     for _, t in ipairs(classTrainers()) do
@@ -306,7 +308,8 @@ function Route:Prioritize(current, ctx, st)
   end
   local step, note = ns.RoutePort.Priority(input)
   current.note = note
-  if step then current.guided, current.value, current.inserted = current.value, step, true end
+  -- A stop the player set aside (Skip step) stays aside.
+  if step and not ns.RoutePort.Skipped(step, ctx) then current.guided, current.value, current.inserted = current.value, step, true end
   return current
 end
 
