@@ -2,7 +2,7 @@
 local _, ns = ...
 
 ns.Settings:Define({ key = "trainerNotice", group = "Training and Talents", label = "Trainer notice",
-  description = "Says in chat when your class trainer has new spells for you, with their cost.",
+  description = "Notes in the Now tab when your class trainer has new spells for you, with their cost (in chat too with Chat notices on).",
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
 ns.Settings:Define({ key = "trainerOverlay", group = "Training and Talents", label = "Trainer window summary",

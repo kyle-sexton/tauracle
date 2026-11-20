@@ -34,10 +34,13 @@ local function last() return TauracleJournal.entries[#TauracleJournal.entries] e
 -- AceConfig-3.0 as its documentation describes it: RegisterOptionsTable(appName, options) where options may be a
 -- function returning the table (AceConfigRegistry-3.0), AddToBlizOptions(appName, name) returning the panel's frame
 -- and category id (AceConfigDialog-3.0), and NotifyChange(appName) asking open dialogs to redraw.
-local ace = { tables = {}, panels = {}, notified = 0, hooks = {} }
+local ace = { tables = {}, panels = {}, notified = 0, hooks = {}, tooltipHooks = {} }
+-- AceConfigDialog's one shared GameTooltip (AceConfigDialog.tooltip), owned by whatever it was shown for.
+local tooltip = { HookScript = function(_, script, fn) ace.tooltipHooks[script] = fn end,
+  GetOwner = function(self) return self.owner end, Hide = function(self) self.hidden = true end }
 local libraries = {
   ["AceConfig-3.0"] = { RegisterOptionsTable = function(_, app, options) ace.tables[app] = options end },
-  ["AceConfigDialog-3.0"] = { AddToBlizOptions = function(_, app, name)
+  ["AceConfigDialog-3.0"] = { tooltip = tooltip, AddToBlizOptions = function(_, app, name)
     ace.panels[#ace.panels + 1] = { app = app, name = name }
     return { HookScript = function(_, script, fn) ace.hooks[script] = fn end }, "category-7"
   end },
@@ -165,6 +168,26 @@ describe("The AceConfig view", function()
     expect(text.order > pins.questPins.order).to_equal(true)
     expect(text.order < pins.questObjectives.order).to_equal(true)
     expect(pins.questPins.descStyle == "inline").to_equal(false)
+  end)
+
+  it("shows no tooltip repeating the description printed under each switch", function()
+    local args = groupNamed("Questing").args
+    expect(args.questPins.descStyle ~= nil and args.questPins.descStyle ~= "tooltip" and args.questPins.descStyle ~= "inline").to_equal(true)
+  end)
+
+  it("hides the group-name tooltip of Tauracle's group list, which lands over the options, and leaves other addons' alone", function()
+    local function treeButton(app)
+      return { obj = { type = "TreeGroup", GetUserData = function(_, key) return key == "appName" and app or nil end } }
+    end
+    tooltip.owner, tooltip.hidden = treeButton("Tauracle"), nil
+    ace.tooltipHooks.OnShow(tooltip)
+    expect(tooltip.hidden).to_equal(true)
+    tooltip.owner, tooltip.hidden = treeButton("OtherAddon"), nil
+    ace.tooltipHooks.OnShow(tooltip)
+    expect(tooltip.hidden).to_be_nil()
+    tooltip.owner, tooltip.hidden = {}, nil
+    ace.tooltipHooks.OnShow(tooltip)
+    expect(tooltip.hidden).to_be_nil()
   end)
 
   it("reads and writes each switch through the settings port, for the account, journalled, and redraws when a value changes", function()

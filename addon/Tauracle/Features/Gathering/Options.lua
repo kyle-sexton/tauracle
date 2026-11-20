@@ -34,7 +34,7 @@ ns.Settings:Define({ key = "gatheringWorldMap", group = "Gathering", label = "Ga
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "gatheringTrackingNotice", group = "Gathering", label = "Tracking is off notice",
-  description = "Says once in chat when you have Mining or Herbalism but no tracking turned on.",
+  description = "Notes once in the Now tab when you have Mining or Herbalism but no tracking turned on (in chat too with Chat notices on).",
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "gatheringLearn", group = "Gathering", label = "Learn nodes you gather",

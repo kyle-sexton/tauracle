@@ -1,7 +1,8 @@
 // Prints one line when the game saves Tauracle's SavedVariables (a /reload or logout) or writes a screenshot, and
 // each chat log line that names Tauracle or reports an error, so a session can read the Journal, the picture or the
 // line the moment the player produces it.
-import { statSync, watch, watchFile } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync, watch, watchFile } from 'node:fs';
 import { join, sep } from 'node:path';
 import { tail, wanted } from './chatlog.mjs';
 import { loadConfig } from './config.mjs';
@@ -15,8 +16,26 @@ const emit = (line) => {
   console.log(`${new Date().toISOString()} ${line}`);
 };
 
-watch(join(game, 'WTF', 'Account'), { recursive: true }, (_, file) => {
-  if (!file || !file.endsWith(`SavedVariables${sep}Tauracle.lua`)) return;
+// The game touches the SavedVariables files at startup without changing them; only new content is a save. Each
+// file's hash is kept from the start, so the first touch compares against what was there.
+const account = join(game, 'WTF', 'Account');
+const isSaved = (file) => file.endsWith(`SavedVariables${sep}Tauracle.lua`);
+const saves = new Map();
+const hash = (path) => {
+  try {
+    return createHash('sha1').update(readFileSync(path)).digest('hex');
+  } catch {
+    return null;
+  }
+};
+try {
+  for (const file of readdirSync(account, { recursive: true })) if (isSaved(file)) saves.set(file, hash(join(account, file)));
+} catch {}
+watch(account, { recursive: true }, (_, file) => {
+  if (!file || !isSaved(file)) return;
+  const now = hash(join(account, file));
+  if (now === null || now === saves.get(file)) return;
+  saves.set(file, now);
   const parts = file.split(sep);
   emit(`reload ${parts.length > 3 ? parts.at(-3) : 'account'}`);
 });

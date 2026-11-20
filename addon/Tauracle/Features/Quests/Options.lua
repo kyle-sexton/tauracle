@@ -37,7 +37,7 @@ ns.Settings:Define({ key = "questNameplates", group = "Questing", label = "Quest
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "breadcrumbWarning", group = "Questing", label = "Lost breadcrumb warning",
-  description = "Says once in chat when you take a quest whose breadcrumb quest you have not done, so its experience is lost.",
+  description = "Notes once in the Now tab when you take a quest whose breadcrumb you have not done, so its experience is lost (in chat too with Chat notices on).",
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "townsfolkPins", group = "Questing", label = "Flight masters, innkeepers and food on the map",
