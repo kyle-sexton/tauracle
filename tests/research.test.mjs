@@ -55,6 +55,11 @@ for (const [s, file] of files) {
     }
     assert.ok(Array.isArray(r.armor) && r.armor.length > 0, 'armor types');
     for (const m of r.macros ?? []) checkMacro(m, ids);
+    if (r.macros?.some((m) => m.body.includes('{buff}'))) assert.ok(r.buffs?.length > 0, 'a {buff} macro has buffs to cast');
+    for (const b of r.buffs ?? []) {
+      assert.ok(b.spells.length > 0 && b.spells.every(Number.isInteger) && b.names.every(Number.isInteger), `buff ${b.name} spell ids`);
+    }
+    cited(r.buffs ?? [], 'buff');
     if (r.comboPoints !== undefined) {
       assert.ok(Number.isInteger(r.comboPoints.finisherAt) && r.comboPoints.finisherAt >= 1 && r.comboPoints.finisherAt <= 5, 'finisherAt 1..5');
       cited([r.comboPoints], 'comboPoints');
@@ -65,10 +70,10 @@ for (const [s, file] of files) {
 const ROLES = ['builder', 'finisher', 'opener', 'utility'];
 // A spell is named only by a {spellId} token (resolved to the client's own name in game), {a|b} for the first known;
 // an item only by {item:a|b} (the first the bags hold) or {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not); {?...} drops its line when nothing resolves; a form index only
-// by {form:spellId} (Features/CombatSetup/Service.lua Resolve). Lines that run code, step through a sequence or change settings stay out (research/macros.md).
+// by {form:spellId}; {buff} is the next missing buff of the research buffs, "[@unit] Spell" (Features/CombatSetup/Service.lua Resolve). Lines that run code, step through a sequence or change settings stay out (research/macros.md).
 const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
 const BANNED = /^\/(run|script|console|castsequence|click)\b/i;
-const TOKEN = /^\{\??(item:|food:|drink:)?\d+(\|\d+)*\}$/;
+const TOKEN = /^(\{\??(item:|food:|drink:)?\d+(\|\d+)*\}|\{buff\})$/;
 
 function checkMacro(m, ids) {
   const what = `macro ${m.name}`;
@@ -94,7 +99,7 @@ function checkMacro(m, ids) {
       assert.ok(!/\{(?!form:\d+\})/.test(cond), `${what} conditional ${cond} uses only {form:spellId} tokens`);
     }
   }
-  assert.ok(/\{\??(item:|food:|drink:)?\d+/.test(m.body) || /^\/pet/m.test(m.body), `${what} names a spell or item by id or only commands the pet`);
+  assert.ok(/\{\??(item:|food:|drink:)?\d+/.test(m.body) || /^\/pet/m.test(m.body) || /\{buff\}/.test(m.body), `${what} names a spell or item by id or only commands the pet`);
 }
 
 test('the two played specs carry a cited macro set: a builder each, the Feral finisher and its combo points', () => {

@@ -598,6 +598,81 @@ describe("TAUR_EatDrink follows health and mana", function()
   end)
 end)
 
+describe("TAUR_Buff casts the next missing buff", function()
+  local BUFF = { name = "TAUR_Buff", role = "utility", learnedAt = 1, bar = 11, icon = "Spell_Nature_Regeneration",
+    doneIcon = "Achievement_GuildPerk_EverybodysFriend", body = "/cancelform [form]\n/cast {buff}" }
+  local BUFFS = { { spells = { 1126, 5232 }, names = { 1126, 21849 } }, { spells = { 467, 782 }, names = { 467 } } }
+  -- Who is near and what they wear: units in order, auras by unit (name -> true), `hidden` units read nil.
+  local units, auras, hidden = { "player" }, { player = {} }, {}
+  api.BuffUnits = function() return units end
+  api.UnitHasAura = function(unit, names)
+    if hidden[unit] then return nil end
+    for _, name in ipairs(names) do if auras[unit] and auras[unit][name] then return true end end
+    return false
+  end
+  local spellNames = { [1126] = "Mark of the Wild", [5232] = "Mark of the Wild", [21849] = "Gift of the Wild", [467] = "Thorns", [782] = "Thorns" }
+  local spellName, after = api.SpellName, api.After
+  local function aura(unit)
+    ns.Events:Dispatch("UNIT_AURA", unit)
+  end
+
+  it("casts Mark of the Wild on you while you lack it, leaving the form first", function()
+    api.SpellName = function(id) return spellNames[id] or spellName(id) end
+    api.After = function(_, fn) fn() end
+    game.known[1126], game.known[5232], game.known[467] = true, true, true
+    ns.Plan:Use({ sourcePriority = {}, macros = { MACROS[1], MACROS[2], MACROS[3], MACROS[4], BUFF }, buffs = BUFFS, comboPoints = { finisherAt = 5 } })
+    game.macros.TAUR_Buff, game.free = "/cast Old", game.free - 1
+    local errors = api.ErrorCount()
+    aura("player")
+    expect(game.macros.TAUR_Buff).to_equal("/cancelform [form]\n/cast [@player] Mark of the Wild")
+    expect(game.icons.TAUR_Buff).to_equal("Spell_Nature_Regeneration")
+    expect(api.ErrorCount()).to_equal(errors)
+  end)
+
+  it("with your buffs up, casts Thorns on the first party member lacking it", function()
+    auras.player = { ["Gift of the Wild"] = true, Thorns = true }
+    units[2], auras.party1 = "party1", { ["Mark of the Wild"] = true }
+    ns.Events:Dispatch("GROUP_ROSTER_UPDATE")
+    expect(game.macros.TAUR_Buff).to_equal("/cancelform [form]\n/cast [@party1] Thorns")
+  end)
+
+  it("then the friendly target", function()
+    auras.party1.Thorns = true
+    units[3], auras.target = "target", { Thorns = true }
+    ns.Events:Dispatch("PLAYER_TARGET_CHANGED")
+    expect(game.macros.TAUR_Buff).to_equal("/cancelform [form]\n/cast [@target] Mark of the Wild")
+  end)
+
+  it("says nothing and shows its done icon when nobody lacks a buff, keeping you in form", function()
+    auras.target["Mark of the Wild"] = true
+    aura("target")
+    expect(game.macros.TAUR_Buff).to_equal("# Tauracle: every buff is up")
+    expect(game.icons.TAUR_Buff).to_equal("Achievement_GuildPerk_EverybodysFriend")
+  end)
+
+  it("says so, instead of done, when the game hides who has which buff", function()
+    hidden.player, hidden.party1, hidden.target = true, true, true
+    aura("player")
+    expect(game.macros.TAUR_Buff).to_equal("# Tauracle: the game hides the buffs now")
+    hidden.player, hidden.party1, hidden.target = nil, nil, nil
+  end)
+
+  it("rewrites nothing in combat, and catches up when combat ends", function()
+    aura("player")
+    expect(game.macros.TAUR_Buff).to_equal("# Tauracle: every buff is up")
+    game.inCombat = true
+    auras.party1.Thorns = nil
+    local writes = game.writes
+    aura("party1")
+    expect(game.writes).to_equal(writes)
+    game.inCombat = false
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(game.macros.TAUR_Buff).to_equal("/cancelform [form]\n/cast [@party1] Thorns")
+    api.SpellName, api.After = spellName, after
+    ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+  end)
+end)
+
 describe("ClientApi writes", function()
   it("refuse in combat, and never call the game", function()
     local calls = 0

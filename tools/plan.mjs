@@ -50,10 +50,12 @@ export function buildPlan(character, research) {
         'plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for'],
     },
     researchAsOf: research.asOf,
-    ...(research.macros ? { macros: research.macros.map(({ name, was, role, learnedAt, body, bar, forms, key, icon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body, ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}) })) } : {}),
+    ...(research.macros ? { macros: research.macros.map(({ name, was, role, learnedAt, body, bar, forms, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body, ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) })) } : {}),
+    ...(research.buffs ? { buffs: research.buffs.map(({ spells, names }) => ({ spells, names })) } : {}),
     ...(research.comboPoints ? { comboPoints: { finisherAt: research.comboPoints.finisherAt } } : {}),
   };
   if (research.macros) plan.citations.macros = cite(research, research.macros.map((m) => m.source));
+  if (research.buffs) plan.citations.buffs = cite(research, research.buffs.map((b) => b.source));
   if (research.comboPoints) plan.citations.comboPoints = cite(research, [research.comboPoints.source]);
   return plan;
 }

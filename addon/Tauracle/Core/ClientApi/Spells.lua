@@ -1,4 +1,4 @@
--- Spells, professions, talents, forms and combo points.
+-- Spells, professions, talents, forms, combo points and buffs.
 local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
@@ -211,5 +211,46 @@ end
 
 --- The player's combo points on the target (GetComboPoints; never energy), or nil when the game hides the count.
 function ClientApi.ComboPoints() return plain(GetComboPoints("player", "target")) end
+
+--- Whether a unit stands where a buff reaches it: UnitInRange (about 40 yards, party members only) when the game
+--- answers it, else UnitIsVisible, as installed EllesmereUIAuraBuffReminders reads range (_Auras.lua:398-412).
+local function nearby(unit)
+  local inRange, checked = UnitInRange(unit)
+  inRange, checked = plain(inRange), plain(checked)
+  if checked == true then return inRange == true end
+  return plain(UnitIsVisible(unit)) ~= false
+end
+
+local function buffable(unit)
+  return plain(UnitExists(unit)) == true and plain(UnitIsDeadOrGhost(unit)) ~= true and plain(UnitIsConnected(unit)) ~= false
+    and plain(UnitCanAssist("player", unit)) == true and nearby(unit)
+end
+
+--- The units a buff goes to, in order: you, each party member alive and near, then a friendly target that is
+--- neither you nor in your party.
+function ClientApi.BuffUnits()
+  local list = { "player" }
+  for i = 1, 4 do
+    if buffable("party" .. i) then list[#list + 1] = "party" .. i end
+  end
+  if buffable("target") and plain(UnitIsUnit("target", "player")) ~= true and plain(UnitInParty("target")) ~= true then
+    list[#list + 1] = "target"
+  end
+  return list
+end
+
+--- Whether the unit wears a helpful aura of one of these names (true or false), or nil when the game hides it or
+--- has no call for it (C_UnitAuras.GetAuraDataBySpellName, as installed EllesmereUI_BuffPresets.lua
+--- ForeverFamilyAura reads a buff family on Forever).
+function ClientApi.UnitHasAura(unit, names)
+  local byName = C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName
+  if not byName then return nil end
+  for _, name in ipairs(names or {}) do
+    local ok, aura = pcall(byName, unit, name, "HELPFUL")
+    if not ok or (issecretvalue and issecretvalue(aura)) then return nil end
+    if aura then return true end
+  end
+  return false
+end
 
 ns.Boot:Step("Core\\ClientApi\\Spells.lua")

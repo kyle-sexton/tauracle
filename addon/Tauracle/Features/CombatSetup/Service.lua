@@ -77,6 +77,40 @@ end
 
 -- What a macro that has nothing to eat or drink now holds: a "#" line, which the game neither runs nor says aloud.
 CombatSetup.NOTHING_TO_EAT = "# Tauracle: nothing to eat or drink now"
+-- The whole body of the buff macro ({buff}) while nobody near lacks a buff, or while the game hides who has which.
+CombatSetup.NOTHING_TO_BUFF = "# Tauracle: every buff is up"
+CombatSetup.BUFFS_HIDDEN = "# Tauracle: the game hides the buffs now"
+
+--- The next buff to cast: "[@unit] Spell" for the first unit (env.units(), in order: you, your party in range, your
+--- friendly target) lacking the first of `buffs` it lacks. Each buff ({ spells = ranks lowest first, names = the
+--- spells whose names count as having it, the group version included }) is cast by the name of its highest known
+--- rank. nil and "buffed" when nobody lacks one, "hidden" when that holds only because some auras cannot be read,
+--- "none" when no buff is known. env: known(id), spellName(id), units(), hasAura(unit, names) -> true | false | nil.
+function CombatSetup.NextBuff(buffs, env)
+  local list = {}
+  for _, b in ipairs(buffs or {}) do
+    local cast
+    for i = #(b.spells or {}), 1, -1 do
+      if env.known(b.spells[i]) then cast = env.spellName(b.spells[i]) break end
+    end
+    if cast then
+      local names = {}
+      for _, id in ipairs(b.names or {}) do names[#names + 1] = env.spellName(id) end
+      if #names == 0 then names[1] = cast end
+      list[#list + 1] = { cast = cast, names = names }
+    end
+  end
+  if #list == 0 then return nil, "none" end
+  local hidden = false
+  for _, unit in ipairs(env.units() or {}) do
+    for _, b in ipairs(list) do
+      local has = env.hasAura(unit, b.names)
+      if has == false then return "[@" .. unit .. "] " .. b.cast end
+      if has == nil then hidden = true end
+    end
+  end
+  return nil, hidden and "hidden" or "buffed"
+end
 
 -- One token's text: {form:id} the form's stance-bar index; {item:a|b} the name of the first item the bags hold;
 -- {food:a|b} and {drink:a|b} the best food or drink the bags hold (Best; the ids tell food from drink as a fallback),
@@ -84,6 +118,10 @@ CombatSetup.NOTHING_TO_EAT = "# Tauracle: nothing to eat or drink now"
 -- {a|b} the name of the first spell known; {id} the spell's name (Wanted checks it is known; {?id} checks it here). nil
 -- when none applies.
 local function token(inner, env, optional)
+  if inner == "buff" then
+    if not env.buff then return nil, "none" end
+    return env.buff.line, env.buff.why
+  end
   local form = string.match(inner, "^form:(%d+)$")
   if form then
     local index = env.formIndex(tonumber(form))
@@ -120,8 +158,11 @@ end
 --- "nothing" when no line but #showtooltip is left, except NOTHING_TO_EAT when a food or drink line dropped because
 --- health or mana is high (env.sated), so the macro stays and does nothing. env: spellName(id), formIndex(id),
 --- known(id), itemCount(id)?, itemName(id)?, sated?.
+-- A {buff} outcome that replaces the whole body (its other lines, a /cancelform, must not run either).
+local WHOLE = { buffed = CombatSetup.NOTHING_TO_BUFF, hidden = CombatSetup.BUFFS_HIDDEN }
+
 function CombatSetup.Resolve(template, env)
-  local missing, sated
+  local missing, sated, whole, none
   local lines = {}
   for line in string.gmatch(template .. "\n", "([^\n]*)\n") do
     local drop = false
@@ -129,6 +170,7 @@ function CombatSetup.Resolve(template, env)
       local value, why = token(inner, env, optional == "?")
       if value == nil then
         if why == "sated" then sated = true end
+        if WHOLE[why] then whole = WHOLE[why] elseif why == "none" then none = true end
         if optional == "?" then drop = true else missing = missing or tonumber(string.match(inner, "%d+")) end
       end
       return value or ""
@@ -136,6 +178,8 @@ function CombatSetup.Resolve(template, env)
     if not drop then lines[#lines + 1] = text end
   end
   if missing then return nil, missing end
+  if none then return nil, "nothing" end
+  if whole then return whole end
   local commands = 0
   for _, line in ipairs(lines) do if not string.match(line, "^#showtooltip") then commands = commands + 1 end end
   if commands == 0 then
@@ -169,7 +213,8 @@ function CombatSetup.Wanted(macros, env)
     if reason then
       skipped[#skipped + 1] = { name = m.name, reason = reason }
     else
-      wanted[#wanted + 1] = { name = m.name, role = m.role, body = body, bar = m.bar, forms = m.forms, key = m.key, icon = m.icon }
+      local icon = (body == CombatSetup.NOTHING_TO_BUFF and m.doneIcon) or m.icon
+      wanted[#wanted + 1] = { name = m.name, role = m.role, body = body, bar = m.bar, forms = m.forms, key = m.key, icon = icon }
     end
   end
   return wanted, skipped

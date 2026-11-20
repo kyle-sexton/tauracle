@@ -49,10 +49,17 @@ local function sated()
   return s, path
 end
 
+-- The plan's buffs as TAUR_Buff's {buff} resolves them: { line, why } (Service.lua NextBuff).
+local function nextBuff()
+  local line, why = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnownSpell, spellName = api.SpellName,
+    units = api.BuffUnits, hasAura = api.UnitHasAura })
+  return { line = line, why = why }
+end
+
 local function env()
   return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex,
     itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, consumables = api.BagConsumables,
-    sated = sated() }
+    sated = sated(), buff = nextBuff() }
 end
 
 local function join(list, fn)
@@ -340,13 +347,15 @@ function CS:Offer(reason)
   end)
 end
 
---- Rewrites the confirmed macros whose body follows health and mana (TAUR_EatDrink), out of combat only: a change in
---- combat waits for the next health or mana change, or for combat's end. Reads the macros only when what is needed
---- (food, drink) changed since the last sync. The journal entry says how health and mana were read (sated's path).
+--- Rewrites the confirmed macros whose body follows health and mana (TAUR_EatDrink) or who lacks a buff (TAUR_Buff),
+--- out of combat only: a change in combat waits for the next change, or for combat's end. Reads the macros only when
+--- what is needed (food, drink, the next buff) changed since the last sync. The journal entry says how health and
+--- mana were read (sated's path).
 function CS:SyncVitals()
   if not ns.Features:IsOn("combatSetup") or api.InCombat() or not state().confirmed then return end
   local s, path = sated()
-  local key = tostring(s.food) .. "," .. tostring(s.drink)
+  local buff = nextBuff()
+  local key = table.concat({ tostring(s.food), tostring(s.drink), tostring(buff.line), tostring(buff.why) }, ",")
   if key == self.vitalsKey then return end
   local edits = applyEdits(self:Read())
   self.vitalsKey = key
@@ -413,5 +422,10 @@ end
 ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then changed("health") end end)
 ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType) if unit == "player" and powerType == "MANA" then changed("mana") end end)
 ns.Events:On("PLAYER_REGEN_ENABLED", queueVitals)
+-- Who lacks a buff: one sync a second after a change on you, your party or your target, or in who they are.
+local BUFF_UNITS = { player = true, party1 = true, party2 = true, party3 = true, party4 = true, target = true }
+ns.Events:On("UNIT_AURA", function(unit) if BUFF_UNITS[unit] then queueVitals() end end)
+ns.Events:On("GROUP_ROSTER_UPDATE", queueVitals)
+ns.Events:On("PLAYER_TARGET_CHANGED", queueVitals)
 
 ns.Boot:Step("Features\\CombatSetup\\Setup.lua")

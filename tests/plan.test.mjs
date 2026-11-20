@@ -34,6 +34,10 @@ test('the plan carries the spec\'s macro templates and finisher point count, cit
   assert.deepEqual([plan.macros[2].bar, plan.macros[2].key, plan.macros[2].icon], [false, 'BUTTON5', 'INV_Potion_54']);
   const eat = plan.macros.find((m) => m.name === 'TAUR_EatDrink');
   assert.equal(eat.was, 'TAUR_Eat', 'a renamed macro keeps its former name, so the game renames it in place');
+  const buff = plan.macros.find((m) => m.name === 'TAUR_Buff');
+  assert.equal(buff.doneIcon, 'Achievement_GuildPerk_EverybodysFriend');
+  assert.deepEqual(plan.buffs[0], { spells: [1126, 5232, 6756, 5234, 8907, 9884, 9885], names: [1126, 21849] });
+  assert.ok(plan.citations.buffs.length > 0);
   assert.equal(plan.macros.length, research.macros.length);
   assert.deepEqual(plan.comboPoints, { finisherAt: 5 });
   assert.ok(plan.citations.macros.length > 0 && plan.citations.comboPoints.length > 0);
