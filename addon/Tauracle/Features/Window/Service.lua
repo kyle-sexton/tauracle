@@ -66,7 +66,7 @@ local BUILD = {
   training = function()
     local training, talents = ns.Facade.Training, ns.Facade.Talents
     return ns.WindowModels.Training(training and training:Sections() or {}, talents and talents:PlanLines(8) or {},
-      api.UnspentTalentPoints and api.UnspentTalentPoints() or 0)
+      api.UnspentTalentPoints and api.UnspentTalentPoints() or 0, talents and talents.SpendAction and talents:SpendAction())
   end,
   gear = function()
     local check = ns.GearCheck or {}
@@ -142,6 +142,10 @@ end
 
 --- Runs a model action: its /taur command with its words, then `input` (a value typed in the window) when given.
 function Window:Run(action, input)
+  if action.run then
+    action.run(input)
+    return self:Refresh()
+  end
   local words = { action.command }
   for _, w in ipairs(action.args or {}) do words[#words + 1] = w end
   if input and input ~= "" then words[#words + 1] = input end

@@ -19,9 +19,20 @@ local function render()
     panel.body = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     panel.body:SetPoint("TOPLEFT", 10, -30)
     panel.body:SetJustifyH("LEFT")
+    panel.spend = api.CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    panel.spend:SetSize(240, 22)
+    panel.spend:SetPoint("BOTTOMLEFT", 10, 8)
+    panel.spend:SetScript("OnClick", api.Protect("TalentSpend", function()
+      ns.Facade.Talents:Spend("click")
+      render()
+    end))
   end
   local lines = ns.Facade.Talents:PlanLines(LINES)
   panel.body:SetText(#lines > 0 and table.concat(lines, "\n") or "No talent plan for this spec yet.")
+  local action = ns.Facade.Talents:SpendAction()
+  panel:SetHeight(40 + LINES * 14 + (action and 30 or 0))
+  panel.spend:SetText(action and action.label or "")
+  panel.spend:SetShown(action ~= nil)
   return panel
 end
 

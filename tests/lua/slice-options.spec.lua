@@ -52,6 +52,8 @@ local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false }
 local GEAR = { gearAutoCheck = true }
 -- The route's training stops and class quests, in the Training and Talents group, on by default.
 local ROUTE_TRAINING = { trainingStops = true, classQuests = true }
+-- Spending talent points, a three-way choice in the Training and Talents group: One click by default.
+local CHOICES = { talentSpend = "click" }
 local function switches()
   local out = {}
   for _, o in ipairs(S:Options()) do if o.kind == nil then out[#out + 1] = o end end
@@ -104,6 +106,10 @@ describe("Each slice's Options.lua", function()
       added = added + 1
     end
     expect(#switches()).to_equal(#SWITCHES + 2 + added)
+    for key, default in pairs(CHOICES) do
+      expect({ key, S:Get(key), S:Option(key).group, S:Option(key).kind }).to_equal({ key, default, "Training and Talents", "choice" })
+      added = added + 1
+    end
     expect(S:Option("training.ignored").kind).to_equal("set")
     expect(S:Get("training.ignored")).to_equal({})
     expect(S:Option("gathering.ignored").kind).to_equal("set")
@@ -122,7 +128,7 @@ describe("Each slice's Options.lua", function()
     for _, o in ipairs(S:Options()) do
       expect(MENU[o.group] and o.key).to_equal(o.key)
       expect(#o.label > 0 and string.find(o.description, "\n") == nil and #o.description > 0 and o.key).to_equal(o.key)
-      local kind = o.kind == "set" and "table" or "boolean"
+      local kind = o.kind == "set" and "table" or o.kind == "choice" and "string" or "boolean"
       for _, goal in ipairs({ "fast", "safe", "complete" }) do expect(type(o.recommended[goal])).to_equal(kind) end
     end
   end)

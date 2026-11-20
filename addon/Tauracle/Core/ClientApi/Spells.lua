@@ -83,6 +83,22 @@ function ClientApi.TalentRanks()
   return ranks
 end
 
+--- The trait node of the talent called `name` in the active config: { configId, nodeId, rank, maxRanks,
+--- canPurchase } (canPurchaseRank: a point is free and its tier and prerequisite are met, as installed
+--- EllesmereUIForeverEssentials_ClassicTalents.lua reads it), or nil without a trait tree or such a talent.
+function ClientApi.TalentNode(name)
+  local configId, treeId = traitTree()
+  if not configId then return nil end
+  for _, node in ipairs(C_Traits.GetTreeNodes(treeId) or {}) do
+    local info = C_Traits.GetNodeInfo(configId, node)
+    if info and info.isVisible and info.entryIDs and info.entryIDs[1] and traitName(configId, info) == name then
+      return { configId = configId, nodeId = node, rank = plain(info.currentRank) or 0, maxRanks = plain(info.maxRanks) or 0,
+        canPurchase = plain(info.canPurchaseRank) == true }
+    end
+  end
+  return nil
+end
+
 --- { name, points, raw } per talent tab. Two return shapes exist: (id, name, description, icon, pointsSpent)
 --- as installed Details core/gears.lua reads it, and (name, icon, pointsSpent, ...) where the third return
 --- is a number, as installed RXPGuides ItemUpgrades.lua tells them apart. `raw` keeps the first five returns.

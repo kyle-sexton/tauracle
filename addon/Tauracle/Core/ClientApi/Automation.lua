@@ -3,6 +3,7 @@
 -- anywhere else. A call this client lacks makes its wrapper return false.
 local _, ns = ...
 local ClientApi = ns.ClientApi
+local plain = ClientApi.plain
 
 function ClientApi.ModifierHeld() return IsControlKeyDown() == true end
 function ClientApi.AcceptQuest() AcceptQuest() end
@@ -49,6 +50,38 @@ function ClientApi.SellJunk()
   if C_MerchantFrame.IsSellAllJunkEnabled and not C_MerchantFrame.IsSellAllJunkEnabled() then return false end
   C_MerchantFrame.SellAllJunkItems()
   return true
+end
+
+--- Stages one rank of a trait node (Spells.lua TalentNode) in the active config, as installed
+--- EllesmereUIForeverEssentials_ClassicTalents.lua stages a click (:121). True when the game took it.
+function ClientApi.StageTalent(node)
+  if not (C_Traits and C_Traits.PurchaseRank) then return false end
+  return plain(C_Traits.PurchaseRank(node.configId, node.nodeId)) == true
+end
+
+-- The saved loadout the commit also saves into, as EllesmereUIForeverEssentials_ClassicTalents.lua (:313-321) picks
+-- it: the one the game's talent window has selected for this spec, nil for the default loadout (the active config
+-- itself is no saved loadout).
+local function savedConfig(configId)
+  if not (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization and C_ClassTalents.GetLastSelectedSavedConfigID) then return nil end
+  local spec = plain(C_SpecializationInfo.GetSpecialization())
+  local specId = spec and plain(C_SpecializationInfo.GetSpecializationInfo(spec))
+  if not specId then return nil end
+  local saved = plain(C_ClassTalents.GetLastSelectedSavedConfigID(specId))
+  local starter = Constants and Constants.TraitConsts and Constants.TraitConsts.STARTER_BUILD_TRAIT_CONFIG_ID
+  if saved == configId or saved == starter then return nil end
+  return saved
+end
+
+--- Learns the staged ranks (EllesmereUIForeverEssentials_ClassicTalents.lua :327); a refused commit (combat, an
+--- encounter) drops them again. True when the game saved them.
+function ClientApi.CommitTalents()
+  if not (C_ClassTalents and C_ClassTalents.CommitConfig and C_ClassTalents.GetActiveConfigID) then return false end
+  local configId = plain(C_ClassTalents.GetActiveConfigID())
+  if not configId then return false end
+  if plain(C_ClassTalents.CommitConfig(savedConfig(configId))) == true then return true end
+  if C_Traits and C_Traits.RollbackConfig then C_Traits.RollbackConfig(configId) end
+  return false
 end
 
 ns.Boot:Step("Core\\ClientApi\\Automation.lua")

@@ -68,8 +68,9 @@ function Models.Now(input)
 end
 
 --- Training: what Training:Sections gives, then the talent plan ("> " marks the first plan step the talents lack)
---- under how many points are unspent: with none, that step is one the player's spent points passed over.
-function Models.Training(training, talentLines, unspent)
+--- under how many points are unspent: with none, that step is one the player's spent points passed over. `spend`
+--- (Talents:SpendAction) is the plan's one-click Spend button.
+function Models.Training(training, talentLines, unspent, spend)
   local sections = {}
   for _, s in ipairs(training) do sections[#sections + 1] = s end
   if #talentLines > 0 then
@@ -82,7 +83,7 @@ function Models.Training(training, talentLines, unspent)
       end
     end
     for _, l in ipairs(talentLines) do lines[#lines + 1] = l end
-    add(sections, "Talent plan", lines)
+    add(sections, "Talent plan", lines, spend and { actions = { spend } } or nil)
   end
   return sections
 end

@@ -337,6 +337,22 @@ describe("The AceConfig view", function()
   end)
 end)
 
+describe("A choice option", function()
+  it("shows as one radio button per choice, in its order, and saves the value picked", function()
+    S:Define({ key = "pickOne", kind = "choice", group = "Display", label = "Pick one", description = "One of three.",
+      default = "b", recommended = { fast = "b", safe = "b", complete = "b" },
+      choices = function() return { { value = "b", label = "Bee" }, { value = "a", label = "Ay" } } end })
+    local pick = groupNamed("Display").args.pickOne
+    expect(pick.type).to_equal("select")
+    expect(pick.values).to_equal({ b = "Bee", a = "Ay" })
+    expect(pick.sorting).to_equal({ "b", "a" })
+    expect(pick.get()).to_equal("b")
+    pick.set(nil, "a")
+    expect(S:Get("pickOne")).to_equal("a")
+    S:Reset("pickOne")
+  end)
+end)
+
 describe("Without AceConfig", function()
   it("the canvas panel is the one Tauracle entry instead", function()
     withAce = false

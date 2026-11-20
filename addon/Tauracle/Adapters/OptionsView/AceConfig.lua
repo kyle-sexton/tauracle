@@ -46,6 +46,15 @@ local function build(service, redraw)
             service:Set(o.key, copy)
             redraw()
           end }
+      elseif o.kind == "choice" then
+        local values, sorting = {}, {}
+        for k, c in ipairs(o.choices or {}) do values[c.value], sorting[k] = c.label, c.value end
+        groupArgs[o.key] = { type = "select", style = "radio", name = name, desc = o.description, descStyle = "hidden", width = "full",
+          order = j * 4, values = values, sorting = sorting, get = function() return o.value end,
+          set = function(_, value)
+            service:Set(o.key, value)
+            redraw()
+          end }
       else
         groupArgs[o.key] = { type = "toggle", name = name, desc = o.description, descStyle = "hidden", width = "full", order = j * 4,
           get = function() return o.value end,
