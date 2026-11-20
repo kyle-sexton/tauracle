@@ -52,8 +52,9 @@ local function placementsFor(list, isMacro)
   return CS.Slots(names, function(slot) return not api.HasAction(slot) end)
 end
 
--- The offer: the macros to create (and, the first time, every wanted one), their slots and keys.
-local function offerFor(read, first)
+-- The offer: the macros to create (and, the first time or asked again, every wanted one), their slots and keys.
+-- editsPending: the edits wait for this confirm (a character that never confirmed); after it, sync makes them.
+local function offerFor(read, first, editsPending)
   local names, list = {}, {}
   local function add(name)
     if names[name] then return end
@@ -69,8 +70,10 @@ local function offerFor(read, first)
   local placements, unplaced = placementsFor(list, function(name) return names[name] end)
   local bindings = CS.Bindings(read.wanted, names, first, api.BindingAction)
   local key = join(list) .. "|" .. join(bindings, function(b) return b.key .. "=" .. b.command end)
+  -- Nothing to write: no new macro, no edit waiting, no slot to fill, no key to bind.
+  local empty = #read.diff.create == 0 and not (editsPending and #read.diff.edit > 0) and #placements == 0 and #bindings == 0
   return { names = names, list = list, isNew = isNew, placements = placements, unplaced = unplaced, bindings = bindings,
-    key = key, empty = #list == 0 and #bindings == 0 }
+    key = key, empty = empty }
 end
 
 local function setupText(offer, read)
@@ -166,12 +169,22 @@ local function finish(entry)
   end)
 end
 
+-- "Set up combat again" always answers: the confirm, or a line in the window's Tools tab saying why there is none.
+local function tell(reason, line)
+  if reason ~= "again" then return end
+  local window = ns.Facade.Window
+  if window then ns.ClientApi.Protect("CombatSetupReport", function() window:Report("tools", "Combat setup", { line }) end)() end
+end
+
 --- Keeps Tauracle's macros current and offers what is new, out of combat. reason: "login" journals the sync;
---- "again" (Options) asks once more, loot settings included.
+--- "again" (Options, the Tools tab) offers the whole setup once more, every macro, slot and key that differs,
+--- loot settings included.
 function CS:Offer(reason)
-  if not (ns.Features:IsOn("combatSetup") and ns.Plan:WizardDone()) then return end
+  if not ns.Features:IsOn("combatSetup") then return tell(reason, "Combat setup is off: turn it on in Settings, Combat.") end
+  if not ns.Plan:WizardDone() then return tell(reason, "Finish the Tauracle setup first (/taur setup).") end
   ns.CombatQueue:Run(function()
-    if not ns.Features:IsOn("combatSetup") or ns.CombatSetupConfirm:IsShown() then return end
+    if not ns.Features:IsOn("combatSetup") then return end
+    if ns.CombatSetupConfirm:IsShown() then return ns.CombatSetupConfirm:Raise() end
     local s = state()
     if reason == "again" then s.declined, s.loot = nil, nil end
     local read = CS:Read()
@@ -181,8 +194,11 @@ function CS:Offer(reason)
         ns.Journal:Append("combat-setup", "sync", { edits = edits, pending = join(read.diff.create, function(m) return m.name end), skipped = skippedText(read) })
       end
     end
-    local offer = offerFor(read, not s.confirmed)
-    if offer.empty or offer.key == s.declined then return finish(nil) end
+    local offer = offerFor(read, reason == "again" or not s.confirmed, not s.confirmed)
+    if offer.empty or offer.key == s.declined then
+      tell(reason, "Combat setup is up to date.")
+      return finish(nil)
+    end
     ns.CombatSetupConfirm:ShowSetup(setupText(offer, read), function(yes)
       if yes then
         ns.CombatQueue:Run(function() finish(CS:Apply(offer)) end)
@@ -192,6 +208,13 @@ function CS:Offer(reason)
       end
     end)
   end)
+end
+
+--- The Options and Tools "Set up combat again": closes the game's settings window (a failure there cannot stop
+--- the offer), then offers the whole setup.
+function CS:Again()
+  api.Protect("CombatSetupClose", function() api.CloseOptions() end)()
+  CS:Offer("again")
 end
 
 ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)

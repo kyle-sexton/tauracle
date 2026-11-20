@@ -53,10 +53,7 @@ end
 --- Offers the combat setup and the loot settings again (Features/CombatSetup), over the closed settings window.
 function Options:CombatSetupAgain()
   ns.Journal:Append("options", "combat-setup", { setup = "again" })
-  ns.CombatQueue:Run(function()
-    api.CloseOptions()
-    ns.Facade.CombatSetup:Offer("again")
-  end)
+  ns.CombatQueue:Run(function() ns.Facade.CombatSetup:Again() end)
 end
 
 --- Lists the menu under the game's AddOns settings; once.

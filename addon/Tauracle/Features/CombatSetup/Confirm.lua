@@ -38,6 +38,13 @@ function Confirm:ShowLoot(text, onAnswer)
   show(dialog("loot", "TauracleLootSettings", "Turn on the loot settings?", "Turn on"), text, onAnswer)
 end
 
+--- Brings the confirm that is open to the front.
+function Confirm:Raise()
+  for _, key in ipairs({ "setup", "loot" }) do
+    if self[key] and self[key]:IsShown() then self[key]:Show() end
+  end
+end
+
 function Confirm:IsShown()
   return (self.setup ~= nil and self.setup:IsShown()) or (self.loot ~= nil and self.loot:IsShown())
 end

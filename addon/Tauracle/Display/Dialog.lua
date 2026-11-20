@@ -44,7 +44,9 @@ function Dialog.New(name, title, width)
   local frame = api.CreateFrame("Frame", name, api.Global("UIParent"), "BackdropTemplate")
   frame:SetSize(width, 80)
   frame:SetPoint("CENTER")
+  -- Above the Tauracle window (HIGH strata, Display/Window.lua), and raised over other dialogs when shown.
   frame:SetFrameStrata("DIALOG")
+  frame:SetToplevel(true)
   frame:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
@@ -194,6 +196,7 @@ end
 function Dialog:Show()
   self:Layout()
   self.frame:Show()
+  self.frame:Raise()
 end
 function Dialog:Hide() self.frame:Hide() end
 function Dialog:IsShown() return self.frame:IsShown() end

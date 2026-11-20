@@ -338,6 +338,55 @@ describe("Later logins", function()
   end)
 end)
 
+describe("Set up combat again", function()
+  local reports = {}
+  ns.Facade:Register("Window", { Report = function(_, tab, title, lines) reports[#reports + 1] = { tab = tab, title = title, lines = lines } end })
+
+  it("offers a binding that differs even when every macro exists and is placed", function()
+    click("TauracleCombatSetup", "Set up")
+    lootDialog():Hide()
+    expect(game.bindings.BUTTON4).to_equal("MOVEFORWARD")
+    CS:Offer("again")
+    expect(setupDialog().shown).to_equal(true)
+    local text = ns.CombatSetupConfirm.body.text
+    expect(text:find("TAUR_Builder", 1, true) ~= nil).to_equal(true)
+    expect(text:find("MOVEFORWARD", 1, true) ~= nil).to_equal(true)
+    click("TauracleCombatSetup", "Set up")
+    lootDialog():Hide()
+    expect(game.bindings.BUTTON4).to_equal("MACRO TAUR_Builder")
+  end)
+
+  it("says in the window that it is up to date when nothing differs", function()
+    setupDialog():Hide()
+    CS:Offer("again")
+    expect(setupDialog().shown).to_equal(false)
+    local r = reports[#reports]
+    expect(r.tab).to_equal("tools")
+    expect(r.lines[1]).to_equal("Combat setup is up to date.")
+  end)
+
+  it("says why when the setup is off, instead of doing nothing", function()
+    ns.Features:Set("combatSetup", false)
+    CS:Offer("again")
+    expect(reports[#reports].lines[1]:find("off", 1, true) ~= nil).to_equal(true)
+    ns.Features:Set("combatSetup", true)
+    setupDialog():Hide()
+    lootDialog():Hide()
+  end)
+
+  it("a failure closing the settings window cannot abort the offer", function()
+    game.bindings.BUTTON5 = "TOGGLEAUTORUN"
+    local close, tried = api.CloseOptions, 0
+    api.CloseOptions = function() tried = tried + 1 error("boom") end
+    CS:Again()
+    api.CloseOptions = close
+    expect(tried).to_equal(1)
+    expect(setupDialog().shown).to_equal(true)
+    click("TauracleCombatSetup", "Not now")
+    lootDialog():Hide()
+  end)
+end)
+
 describe("ClientApi writes", function()
   it("refuse in combat, and never call the game", function()
     local calls = 0
