@@ -60,7 +60,9 @@ end
 local function build()
   local frame = api.CreateFrame("Frame", "TauracleArrow", api.Global("UIParent"))
   frame:SetSize(Arrow.SIZE, Arrow.SIZE)
+  frame:SetMovable(true) -- SetUserPlaced errors on a frame that is not movable
   frame:SetUserPlaced(false)
+  frame:SetMovable(false)
   place(frame)
   frame:EnableMouse(false)
   frame.arrow = frame:CreateTexture(nil, "OVERLAY")
