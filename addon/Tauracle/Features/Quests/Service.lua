@@ -238,5 +238,78 @@ function Quests:Triage()
   return out
 end
 
+-- Abandoning the quests the triage finds not worth finishing (approved automation, switch questAbandon): one button,
+-- one confirm listing them, out of combat and never with Ctrl held. Each attempt journals quest-abandon entries.
+
+--- Shows the confirm (Display/Dialog.lua Ask); specs replace it with an answer.
+function Quests.confirm(text, yes, onAnswer)
+  ns.Dialog.Ask("TauracleAbandonQuests", "Abandon quests?", text, yes, onAnswer)
+end
+
+-- Why abandoning is refused now ("off", "combat", "ctrl"), or nil.
+local function refused()
+  if not ns.Features:IsOn("questAbandon") then return "off" end
+  if api.InCombat() then return "combat" end
+  if api.ModifierHeld() then return "ctrl" end
+  return nil
+end
+
+local function refuse(why, how)
+  if why == "combat" then ns.Notices:Say("Tauracle: quests are abandoned only out of combat.") end
+  ns.Journal:Append("quest-abandon", how, { result = why })
+  return why
+end
+
+--- The Quests tab's button for `triage`'s quests not worth finishing, { label, run }; nil with none or the switch off.
+function Quests:AbandonAction(triage)
+  local n = #(triage and triage.abandon or {})
+  if n == 0 or not ns.Features:IsOn("questAbandon") then return nil end
+  return { label = "Abandon these " .. n, run = function() Quests:OfferAbandon() end }
+end
+
+-- Abandons rows one at a time (a short wait between, so the log settles), each still in the log and still not worth
+-- finishing by the triage now; then says which went.
+local function abandonEach(self, rows)
+  local still = {}
+  for _, row in ipairs(self:Triage().abandon) do still[row.id] = true end
+  local gone, i = {}, 0
+  local function step()
+    i = i + 1
+    local row = rows[i]
+    if not row then
+      if #gone > 0 then
+        ns.Notices:Say(string.format("Tauracle: abandoned %d quest%s: %s", #gone, #gone == 1 and "" or "s", table.concat(gone, ", ")))
+      end
+      return
+    end
+    local why = refused()
+    if why then return refuse(why, "confirm") end
+    local result = "kept"
+    if still[row.id] and api.IsQuestInLog(row.id) then result = api.AbandonQuest(row.id) and "abandoned" or "refused" end
+    if result == "abandoned" then gone[#gone + 1] = row.name end
+    ns.Journal:Append("quest-abandon", "quest:" .. row.id, { name = row.name, reason = row.reason, result = result })
+    api.After(0.3, step)
+  end
+  step()
+end
+
+--- Asks once to abandon the quests not worth finishing now, listing each with why; on yes abandons exactly those.
+--- Returns why it asked nothing ("off", "combat", "ctrl", "none"), or nil.
+function Quests:OfferAbandon()
+  local why = refused()
+  if why then return refuse(why, "click") end
+  local rows = self:Triage().abandon
+  if #rows == 0 then return "none" end
+  local lines = {}
+  for i, row in ipairs(rows) do
+    lines[i] = string.format("%s%s: %s", row.level and ("[" .. row.level .. "] ") or "", row.name, row.reason)
+  end
+  local text = "Abandon these quests? Their quest items go with them; you can take them again.\n\n" .. table.concat(lines, "\n")
+  Quests.confirm(text, "Abandon " .. #rows, function(yes)
+    if yes then abandonEach(self, rows) end
+  end)
+  return nil
+end
+
 ns.Facade:Register("Quests", Quests)
 ns.Boot:Step("Features\\Quests\\Service.lua")

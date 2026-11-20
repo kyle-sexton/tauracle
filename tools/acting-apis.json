@@ -1,5 +1,5 @@
 {
-  "description": "Game functions that act for the player. Tauracle calls none of them except the automations the player approved (AC10; Q6 and Q7, 2026-11-19; spending talent points per the plan, 2026-11-19): each \"automation\" call maps to the one ClientApi file allowed to make it. Read by tools/addon-scan.mjs; npm test fails any other call, any _G.<name> or _G[\"<name>\"] read, and any quoted acting name.",
+  "description": "Game functions that act for the player. Tauracle calls none of them except the automations the player approved (AC10; Q6 and Q7, 2026-11-19; spending talent points per the plan, 2026-11-19; abandoning the quests the triage finds not worth finishing, one click and one confirm, 2026-11-19): each \"automation\" call maps to the one ClientApi file allowed to make it. Read by tools/addon-scan.mjs; npm test fails any other call, any _G.<name> or _G[\"<name>\"] read, and any quoted acting name.",
   "apis": [
     "CastSpell",
     "CastSpellByName",
@@ -66,7 +66,10 @@
     "RepopMe",
     "AcceptResurrect",
     "C_GossipInfo.SelectOptionByIndex",
-    "C_MerchantFrame.SellAllJunkItems"
+    "C_MerchantFrame.SellAllJunkItems",
+    "SetAbandonQuest",
+    "C_QuestLog.SetAbandonQuest",
+    "C_QuestLog.AbandonQuest"
   ],
   "automation": {
     "AcceptQuest": "Tauracle/Core/ClientApi/Automation.lua",
@@ -82,6 +85,10 @@
     "C_GossipInfo.SelectOptionByIndex": "Tauracle/Core/ClientApi/Automation.lua",
     "C_MerchantFrame.SellAllJunkItems": "Tauracle/Core/ClientApi/Automation.lua",
     "C_Traits.PurchaseRank": "Tauracle/Core/ClientApi/Automation.lua",
-    "C_ClassTalents.CommitConfig": "Tauracle/Core/ClientApi/Automation.lua"
+    "C_ClassTalents.CommitConfig": "Tauracle/Core/ClientApi/Automation.lua",
+    "SetAbandonQuest": "Tauracle/Core/ClientApi/Automation.lua",
+    "C_QuestLog.SetAbandonQuest": "Tauracle/Core/ClientApi/Automation.lua",
+    "AbandonQuest": "Tauracle/Core/ClientApi/Automation.lua",
+    "C_QuestLog.AbandonQuest": "Tauracle/Core/ClientApi/Automation.lua"
   }
 }

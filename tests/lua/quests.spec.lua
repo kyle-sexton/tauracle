@@ -9,7 +9,13 @@
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Kernel/Provenance.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
@@ -32,6 +38,8 @@ api.HasBit = function(mask, bitValue) return math.floor(mask / bitValue) % 2 == 
 
 TauracleJournal = nil
 ns.Journal:Init()
+api.InCombat = function() return false end
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 
 local function quest(id, fields)
   local q = { id = id, name = "Quest " .. id, level = 5, requiredLevel = 1, starts = { { uiMapId = 1438, x = 0.5, y = 0.5 } } }
@@ -193,5 +201,114 @@ describe("Quest log triage", function()
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect({ last.data.turnin, last.data.abandon }).to_equal({ 3, 2 })
     complete[871] = nil
+  end)
+
+  -- Abandoning (owner, 2026-11-19: one click, one confirm). The confirm is answered here instead of shown.
+  local abandoned, asked, answer, combat, ctrl, said
+  local function arm()
+    setup()
+    abandoned, asked, answer, combat, ctrl, said = {}, nil, true, false, false, {}
+    api.InCombat = function() return combat end
+    api.ModifierHeld = function() return ctrl end
+    api.After = function(_, fn) fn() end
+    api.IsQuestInLog = function(id) for _, q in ipairs(log) do if q == id then return true end end return false end
+    api.AbandonQuest = function(id)
+      abandoned[#abandoned + 1] = id
+      for i, q in ipairs(log) do if q == id then table.remove(log, i) break end end
+      return true
+    end
+    ns.Notices = { Say = function(_, text) said[#said + 1] = text end }
+    Tauracle.Quests.confirm = function(text, yes, onAnswer)
+      asked = { text = text, yes = yes }
+      if answer ~= nil then onAnswer(answer) end
+    end
+  end
+  local saved = {}
+  for i, id in ipairs(log) do saved[i] = id end
+  local function restore()
+    for i = #log, 1, -1 do log[i] = nil end
+    for i, id in ipairs(saved) do log[i] = id end
+  end
+  local function entries(kind)
+    local out = {}
+    for _, e in ipairs(TauracleJournal.entries) do if e.kind == kind then out[#out + 1] = e end end
+    return out
+  end
+
+  it("offers one button for the quests not worth finishing and, on one confirm listing them, abandons exactly those", function()
+    arm()
+    local before = #entries("quest-abandon")
+    local action = Tauracle.Quests:AbandonAction(Tauracle.Quests:Triage())
+    expect(action.label).to_equal("Abandon these 2")
+    action.run()
+    expect(asked.yes).to_equal("Abandon 2")
+    expect(asked.text).to_equal("Abandon these quests? Their quest items go with them; you can take them again.\n\n"
+      .. "[9] A Missing Hand: grey, 10 xp, off the route\n[10] Traditions of the Bluff: grey, off the route")
+    expect(abandoned).to_equal({ 99048, 97485 })
+    local list = entries("quest-abandon")
+    expect(#list - before).to_equal(2)
+    expect({ list[#list].subject, list[#list].data.result, list[#list].data.name }).to_equal({ "quest:97485", "abandoned", "Traditions of the Bluff" })
+    expect(said[#said]).to_equal("Tauracle: abandoned 2 quests: A Missing Hand, Traditions of the Bluff")
+    restore()
+  end)
+
+  it("abandons nothing on Not now", function()
+    arm()
+    answer = false
+    Tauracle.Quests:OfferAbandon()
+    expect(asked.yes).to_equal("Abandon 2")
+    expect(abandoned).to_equal({})
+    restore()
+  end)
+
+  it("in combat shows no confirm and abandons nothing, and says why", function()
+    arm()
+    combat = true
+    expect(Tauracle.Quests:OfferAbandon()).to_equal("combat")
+    expect(asked).to_be_nil()
+    expect(abandoned).to_equal({})
+    expect(said[1]).to_equal("Tauracle: quests are abandoned only out of combat.")
+    local list = entries("quest-abandon")
+    expect(list[#list].data.result).to_equal("combat")
+    restore()
+  end)
+
+  it("skips while Ctrl is held, at the click and at the confirm", function()
+    arm()
+    ctrl = true
+    expect(Tauracle.Quests:OfferAbandon()).to_equal("ctrl")
+    expect(asked).to_be_nil()
+    ctrl = false
+    Tauracle.Quests.confirm = function(_, _, onAnswer)
+      ctrl = true
+      onAnswer(true)
+    end
+    Tauracle.Quests:OfferAbandon()
+    expect(abandoned).to_equal({})
+    restore()
+  end)
+
+  it("with the switch off offers no button and abandons nothing", function()
+    arm()
+    ns.Settings:Set("questAbandon", false)
+    expect(Tauracle.Quests:AbandonAction(Tauracle.Quests:Triage())).to_be_nil()
+    expect(Tauracle.Quests:OfferAbandon()).to_equal("off")
+    expect(abandoned).to_equal({})
+    ns.Settings:Reset("questAbandon")
+    restore()
+  end)
+
+  it("keeps a quest that is worth finishing by the time of the confirm", function()
+    arm()
+    Tauracle.Quests.confirm = function(_, _, onAnswer)
+      complete[99048] = true
+      onAnswer(true)
+    end
+    Tauracle.Quests:OfferAbandon()
+    expect(abandoned).to_equal({ 97485 })
+    local list = entries("quest-abandon")
+    expect({ list[#list - 1].subject, list[#list - 1].data.result }).to_equal({ "quest:99048", "kept" })
+    complete[99048] = nil
+    restore()
   end)
 end)

@@ -193,6 +193,30 @@ function Dialog:Button(text, onClick, anchor)
   return button
 end
 
+local asks = {}
+
+--- A yes-or-no question, its dialog built once per `name`: `text`, then the `yes` button and "Not now". Hides and calls
+--- onAnswer(true) or onAnswer(false), any failure caught (ClientApi.Protect). Show it out of combat.
+function Dialog.Ask(name, title, text, yes, onAnswer)
+  local d = asks[name]
+  if not d then
+    d = Dialog.New(name, title, 460)
+    local answer = api.Protect(name, function(said)
+      d:Hide()
+      if d.onAnswer then d.onAnswer(said) end
+    end)
+    d.body = d:Text("")
+    d.yes = d:Button("", function() answer(true) end)
+    d:Button("Not now", function() answer(false) end)
+    asks[name] = d
+  end
+  d.body:SetText(text)
+  d.yes:SetText(yes)
+  d.onAnswer = onAnswer
+  d:Show()
+  return d
+end
+
 function Dialog:Show()
   self:Layout()
   self.frame:Show()

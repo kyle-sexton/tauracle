@@ -148,8 +148,9 @@ end
 local TRIAGE = { { "turnin", "Turn in on the way" }, { "abandon", "Not worth finishing" }, { "keep", "Keep" } }
 
 --- Quests: the report, then the quest log sorted into Turn in, Not worth finishing and Keep (Quests:Triage: { turnin,
---- abandon, keep } lists of { id, name, level?, reason }), each quest with why.
-function Models.Quests(report, triage)
+--- abandon, keep } lists of { id, name, level?, reason }), each quest with why; `abandon` (Quests:AbandonAction) is the
+--- Not worth finishing part's one-click button.
+function Models.Quests(report, triage, abandon)
   local sections = withReport(report)
   local total = 0
   for _, part in ipairs(TRIAGE) do
@@ -158,7 +159,8 @@ function Models.Quests(report, triage)
       lines[i] = string.format("%s%s (%d): %s", q.level and ("[" .. q.level .. "] ") or "", q.name, q.id, q.reason)
     end
     total = total + #lines
-    if #lines > 0 then add(sections, string.format("%s (%d)", part[2], #lines), lines) end
+    local extra = part[1] == "abandon" and abandon and { actions = { abandon } } or nil
+    if #lines > 0 then add(sections, string.format("%s (%d)", part[2], #lines), lines, extra) end
   end
   if total == 0 then add(sections, "Quest log", { "No open quests in your log." }) end
   add(sections, "Why is a quest not shown?", {}, { actions = { { label = "Why", command = "why", input = { label = "Quest id", value = "" } } } })

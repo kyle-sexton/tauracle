@@ -43,6 +43,24 @@ function ClientApi.PickGossipOption(option)
   return false
 end
 
+--- Abandons a quest in the log, as installed Questie's BreadcrumbQuests.AbandonQuest does (QuestieCompat.lua :507-517,
+--- :1176-1237): select it (by quest id where C_QuestLog.SetSelectedQuest exists, else by its log index, read now), mark it
+--- and abandon it, bare calls first. False when it is not in the log or this client lacks the calls.
+function ClientApi.AbandonQuest(questId)
+  local index = plain(C_QuestLog.GetLogIndexForQuestID(questId))
+  if not index then return false end
+  if C_QuestLog.SetSelectedQuest then
+    C_QuestLog.SetSelectedQuest(questId)
+  elseif SelectQuestLogEntry then
+    SelectQuestLogEntry(index)
+  else
+    return false
+  end
+  if SetAbandonQuest then SetAbandonQuest() elseif C_QuestLog.SetAbandonQuest then C_QuestLog.SetAbandonQuest() else return false end
+  if AbandonQuest then AbandonQuest() elseif C_QuestLog.AbandonQuest then C_QuestLog.AbandonQuest() else return false end
+  return true
+end
+
 --- Sells every poor-quality item to the open merchant, when the game allows it now (as installed EnhanceQoLVendor
 --- does on MERCHANT_SHOW).
 function ClientApi.SellJunk()

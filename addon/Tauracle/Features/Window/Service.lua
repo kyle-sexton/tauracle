@@ -58,7 +58,8 @@ local BUILD = {
   end,
   quests = function(self)
     local quests = ns.Facade.Quests
-    return ns.WindowModels.Quests(self.reports.quests, quests and ns.Sources and quests:Triage() or {})
+    local triage = quests and ns.Sources and quests:Triage() or {}
+    return ns.WindowModels.Quests(self.reports.quests, triage, quests and quests.AbandonAction and quests:AbandonAction(triage))
   end,
   gathering = function()
     local counts, map = nodeCounts()

@@ -102,6 +102,14 @@ describe("Quests tab", function()
     expect(sections[4].actions[1].input.label).to_equal("Quest id")
   end)
 
+  it("puts the one-click Abandon button on the Not worth finishing part only", function()
+    local button = { label = "Abandon these 1", run = function() end }
+    local sections = M.Quests(nil, { turnin = {}, keep = { { id = 2, name = "K", reason = "on the route" } },
+      abandon = { { id = 1, name = "A", reason = "grey, off the route" } } }, button)
+    expect(sections[1].actions).to_equal({ button })
+    expect(sections[2].actions).to_be_nil()
+  end)
+
   it("puts a /taur why answer first and says when the log is empty", function()
     local sections = M.Quests({ title = "Why quest 5", lines = { "x" } }, { turnin = {}, keep = {}, abandon = {} })
     expect(titles(sections)).to_equal({ "Why quest 5", "Quest log", "Why is a quest not shown?" })

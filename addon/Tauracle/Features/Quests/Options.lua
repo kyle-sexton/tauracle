@@ -52,4 +52,10 @@ ns.Settings:Define({ key = "shareSpots", group = "Questing", label = "Share lear
   description = "Sends where you finish objectives to your group and guild, and takes theirs; a shared spot is used once two players agree on it and you have none of your own.",
   default = true, recommended = ALL })
 
+-- Approved automation (owner, 2026-11-19, "One click"): abandoning the quests the triage finds not worth finishing,
+-- on the Quests tab's button and one confirm, out of combat, never while Ctrl is held.
+ns.Settings:Define({ key = "questAbandon", group = "Questing", label = "Offer to abandon quests not worth finishing (hold Ctrl to skip)",
+  description = "The Quests tab lists the quests not worth finishing (grey, off the route, no chain worth it) with an Abandon these button; one confirm abandons exactly those, out of combat.",
+  default = true, recommended = { fast = true, safe = true, complete = false } })
+
 ns.Boot:Step("Features\\Quests\\Options.lua")
