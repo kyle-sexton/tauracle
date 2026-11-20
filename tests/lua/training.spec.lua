@@ -262,6 +262,22 @@ describe("Training service", function()
     ns.Plan:Use(nil)
   end)
 
+  it("calls a plan spell key under its Forever id though RestedXP's list has only the Classic rank", function()
+    reset()
+    -- Ferocious Bite: Forever's 1328618 replaces Classic's rank 1, 22568, which is the only one on RestedXP's list.
+    ns.TrainerSpells.DRUID[32] = { { id = 1328618, cost = 2000 } }
+    curatedDruid[22568] = true
+    ns.TrainerData = { overridden = { DRUID = { { 1328618, 22568, 22827 } } } }
+    ns.Plan:Use({ sourcePriority = {}, macros = { { body = "/cast {1328618|1079}" } } })
+    level = 32
+    local p = T:Priorities()
+    local key = ids(p.key)
+    expect(key[#key]).to_equal(1328618)
+    for _, s in ipairs(p.minor) do expect(s.spellId == 1328618).to_equal(false) end
+    ns.Plan:Use(nil)
+    ns.TrainerSpells.DRUID[32], curatedDruid[22568] = nil, nil
+  end)
+
   it("calls a quest-taught form key, and with no plan every other spell minor", function()
     reset()
     known[5487] = nil

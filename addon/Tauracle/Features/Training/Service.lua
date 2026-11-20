@@ -187,7 +187,9 @@ end
 --   2. its name names a shapeshift form or stance (ends in "form", as Cat Form and Shadowform, or " stance");
 --   3. a key spell requires it (requiredIds, followed through), or, for a quest-taught spell, a key spell waits on it
 --      (QuestTaught `gates`).
--- A spell left off RestedXP's curated list never is. Ignored spells never reach here. Every other spell is minor.
+-- A spell left off RestedXP's curated list is key only by rule 1: the list names Classic ids, and Forever gives some
+-- ranks new ones (Ferocious Bite 1328618 for Classic's 22568). Ignored spells never reach here. Every other spell is
+-- minor.
 local function planSpellIds()
   local ids = {}
   for _, m in ipairs(ns.Plan:Get().macros or {}) do
@@ -206,11 +208,12 @@ local function shapeshift(id)
 end
 
 local function keySet(class, rows, quests)
-  local index, key = rankIndex(class), {}
+  local index, key, planned = rankIndex(class), {}, {}
   for id in pairs(planSpellIds()) do
-    key[id] = true
-    for _, other in ipairs(index[id] and index[id].group or {}) do key[other] = true end
+    planned[id] = true
+    for _, other in ipairs(index[id] and index[id].group or {}) do planned[other] = true end
   end
+  for id in pairs(planned) do key[id] = true end
   for _, s in ipairs(rows) do if shapeshift(s.spellId) then key[s.spellId] = true end end
   for _, q in ipairs(quests) do if shapeshift(q.spellId) then key[q.spellId] = true end end
   local grew = true
@@ -227,7 +230,7 @@ local function keySet(class, rows, quests)
   for _, q in ipairs(quests) do
     for _, s in ipairs(q.gates or {}) do if key[s.spellId] then key[q.spellId] = true end end
   end
-  return key
+  return key, planned
 end
 
 local function namesOf(list)
@@ -244,11 +247,11 @@ function Training:Priorities(level)
   level = level or api.PlayerLevel() or 0
   local rows = (self:Rows(level, 0))
   local quests = self:QuestTaught(level)
-  local key = keySet(api.PlayerClass(), rows, quests)
+  local key, planned = keySet(api.PlayerClass(), rows, quests)
   local out = { key = {}, minor = {}, waited = -1, quests = quests }
   for _, s in ipairs(rows) do
     if s.status == "due" then
-      if key[s.spellId] and s.curated then
+      if key[s.spellId] and (s.curated or planned[s.spellId]) then
         out.key[#out.key + 1] = s
         out.waited = math.max(out.waited, level - s.level)
       else
