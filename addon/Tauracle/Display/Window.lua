@@ -201,7 +201,7 @@ function WindowView:Build()
     savePosition(f)
   end)
   -- Escape closes it too (the game hides the frames listed as special), so the slice hears every close.
-  frame:SetScript("OnShow", function() if ns.Arrow then ns.Arrow:Cover(true) end end)
+  frame:SetScript("OnShow", function(f) if ns.Arrow then ns.Arrow:Cover(true, f) end end)
   frame:SetScript("OnHide", function()
     if ns.Arrow then ns.Arrow:Cover(false) end
     if self.menu and self.menu.frame:IsShown() then

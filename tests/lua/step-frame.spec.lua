@@ -57,6 +57,7 @@ describe("The step frame's short texts", function()
     expect(RouteLine.Progress("Weapons of Choice: 2/3", 2, 3)).to_equal("Weapons of Choice 2/3")
     expect(RouteLine.Progress("Plainstrider Beak", 0, 7)).to_equal("Plainstrider Beak 0/7")
     expect(RouteLine.Progress(nil, 1, 4)).to_equal("1/4")
+    expect(RouteLine.Progress("0/1 Razormane Backstabber", 0, 1)).to_equal("Razormane Backstabber 0/1")
   end)
 end)
 
@@ -99,6 +100,29 @@ describe("The step frame's model of a step", function()
     m = RouteLine.Describe({ index = 5, elements = { { kind = "accept", questId = 10, text = "Accept A" }, { kind = "turnin", questId = 11, text = "Turn in B" } } },
       { text = "Accept A, Turn in B" }, look())
     expect(RouteLine.Headline(m)).to_equal("|cffffd1005|r" .. DOT .. "Accept A" .. DOT .. "500 xp +1")
+  end)
+
+  it("names an area step by its quest and every open objective once, each short, the guide's sentence kept for the hover", function()
+    -- The Barrens playtest: "112 · Kill mobs in the area for Weapons of Choice. · 0/1 Razormane Backstabber 0/1 · ..."
+    local l = look()
+    local game = { "0/1 Razormane Backstabber", "0/1 Charred Razormane Wand", "Razormane War Shield: 0/1" }
+    l.name = function(q) return q == 893 and "Weapons of Choice" or nil end
+    l.status = function() return "open" end
+    l.objectives = function() return 3 end
+    l.progress = function(_, i) return game[i], 0, 1 end
+    local text = "Kill mobs in the area for Weapons of Choice. Backstabber from Stalkers or Pathfinders"
+    local m = RouteLine.Describe({ index = 112, text = text, elements = { { kind = "complete", questId = 893, objective = 1 },
+      { kind = "complete", questId = 893, objective = 2 }, { kind = "complete", questId = 893, objective = 3 } } }, { text = text }, l)
+    expect(m.progress).to_equal({ "Razormane Backstabber 0/1", "Charred Razormane Wand 0/1", "Razormane War Shield 0/1" })
+    expect(RouteLine.Headline(m)).to_equal("|cffffd100112|r" .. DOT .. "Weapons of Choice" .. DOT .. "Backstabber 0/1" .. DOT .. "Wand 0/1" .. DOT .. "Shield 0/1")
+    expect(string.sub(RouteLine.Detail(m), 1, #text)).to_equal(text)
+  end)
+
+  it("says where the arrow aims when it is not the guide's point, on the line and in the hover", function()
+    local m = RouteLine.Describe({ index = 9, text = "Talk to Gann Stonespire", elements = {} },
+      { text = "Talk to Gann Stonespire", where = "The Barrens 46.0, 76.2", aim = "Gann Stonespire walks a path" }, look())
+    expect(RouteLine.Compact(m)).to_equal("|cffffd1009|r" .. DOT .. "Talk to Gann Stonespire\n|cffffd100Arrow:|r Gann Stonespire walks a path")
+    expect(RouteLine.Detail(m)).to_equal("Talk to Gann Stonespire (guide point The Barrens 46.0, 76.2)\n|cffffd100Arrow:|r Gann Stonespire walks a path")
   end)
 
   it("shows a training stop's reason and the route's note with the reasons", function()

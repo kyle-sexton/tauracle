@@ -1,19 +1,21 @@
 -- The route arrow: a small arrow pointing at the route step, labelled with the step and the distance ("Step 107 · 88 yd"),
 -- as RestedXP's (RXPGuides map.lua DrawArrow). It sits under the step frame (Display/RouteLine.lua) and moves with it;
--- within ARRIVED yards it shows a check mark and "here" instead of pointing. It redraws ten times a second while shown
+-- within ARRIVED yards it shows a check mark and "here" instead of pointing, and "in area" in place of the distance
+-- while the player is inside an objective area (a target with `area`). It redraws ten times a second while shown
 -- and fades out where the game gives no direction (another continent, an instance). The art is RestedXP's, copied by
 -- tools/vendor.mjs.
 local _, ns = ...
 
 local api = ns.ClientApi
 
-local Arrow = { interval = 0.1, elapsed = 0, SIZE = 28, ARRIVED = 10 }
+local Arrow = { interval = 0.1, elapsed = 0, SIZE = 28, ARRIVED = 10, FOLLOW = 1, followed = 0 }
 local TEXTURE = "Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow"
 local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
 
---- The label under the arrow: "<step> · <n> yd", "<step> · here" within ARRIVED yards; no step part when `step` is nil.
-function Arrow.Label(step, yards)
-  local distance = yards < Arrow.ARRIVED and "here" or string.format("%d yd", math.floor(yards))
+--- The label under the arrow: "<step> · <n> yd", "<step> · here" within ARRIVED yards, "<step> · in area" when `area`;
+--- no step part when `step` is nil.
+function Arrow.Label(step, yards, area)
+  local distance = (area and "in area") or (yards < Arrow.ARRIVED and "here") or string.format("%d yd", math.floor(yards))
   return step and (step .. " \194\183 " .. distance) or distance
 end
 
@@ -25,6 +27,8 @@ function Arrow:Draw()
   else
     rotation, yards = api.WorldVector(t.uiMapId, t.x, t.y)
   end
+  -- The window's cover ends once its frame is gone, even if its OnHide never came.
+  if self.covered and self.coverFrame and not self.coverFrame:IsShown() then self.covered = false end
   if not rotation or self.covered or self.held then
     self.frame:SetAlpha(0)
     return
@@ -33,12 +37,13 @@ function Arrow:Draw()
   local arrived = yards < Arrow.ARRIVED
   if arrived ~= self.frame.arrived then
     self.frame.arrived = arrived
-    self.frame.arrow:SetTexture(arrived and CHECK or TEXTURE)
+    -- A check mark this client lacks falls back to the arrow, pointing up; the label still says "here".
+    if self.frame.arrow:SetTexture(arrived and CHECK or TEXTURE) == false then self.frame.arrow:SetTexture(TEXTURE) end
   end
   self.frame.arrow:SetRotation(arrived and 0 or rotation)
   -- A ghost's arrow points at the corpse or a spirit healer, not the step.
   local ghost = api.PlayerGhost and api.PlayerGhost()
-  self.frame.text:SetText(Arrow.Label(not ghost and self.stepLabel or nil, yards))
+  self.frame.text:SetText(Arrow.Label(not ghost and self.stepLabel or nil, yards, t.area))
 end
 
 -- Under the step frame when there is one; the arrow is not dragged on its own.
@@ -67,14 +72,21 @@ local function build()
   frame:SetScript("OnUpdate", function(_, elapsed)
     Arrow.elapsed = Arrow.elapsed + elapsed
     if Arrow.elapsed < Arrow.interval or not Arrow.target then return end
+    Arrow.followed = Arrow.followed + Arrow.elapsed
     Arrow.elapsed = 0
+    -- `follow` (the route's) aims again as the player moves, once a FOLLOW seconds; it may set a new target.
+    if Arrow.follow and Arrow.followed >= Arrow.FOLLOW then
+      Arrow.followed = 0
+      Arrow.follow()
+      if not Arrow.target then return end
+    end
     Arrow:Draw()
   end)
   return frame
 end
 
---- Points the arrow at { uiMapId, x, y } (0..1 on that map) or at a world point { instance, x, y } (yards); nil
---- hides it.
+--- Points the arrow at { uiMapId, x, y } (0..1 on that map) or at a world point { instance, x, y } (yards), either with
+--- `area` (the player is inside the objective area); nil hides it.
 function Arrow:SetTarget(point)
   self.target = point
   if not point then
@@ -91,9 +103,10 @@ function Arrow:SetTarget(point)
   self:Draw()
 end
 
---- Hides the arrow while the Tauracle window is open (its distance drew over the window), and shows it again after.
-function Arrow:Cover(covered)
-  self.covered = covered
+--- Hides the arrow while the Tauracle window is open (its distance drew over the window), and shows it again after;
+--- `frame` is the window, so the cover ends when it is no longer shown.
+function Arrow:Cover(covered, frame)
+  self.covered, self.coverFrame = covered, covered and frame or nil
   if self.frame and self.target then self:Draw() end
 end
 

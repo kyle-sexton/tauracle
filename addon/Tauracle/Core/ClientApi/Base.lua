@@ -58,6 +58,10 @@ end
 function ClientApi.Locale() return GetLocale() end
 
 --- Experience into the current level, and the experience the level needs.
+--- Whether the player has a living enemy targeted (one they can attack).
+function ClientApi.HostileTarget()
+  return plain(UnitExists("target")) == true and plain(UnitCanAttack("player", "target")) == true and plain(UnitIsDead("target")) ~= true
+end
 function ClientApi.PlayerXP() return plain(UnitXP("player")) or 0, plain(UnitXPMax("player")) or 1 end
 
 --- Runs fn once after `seconds`.

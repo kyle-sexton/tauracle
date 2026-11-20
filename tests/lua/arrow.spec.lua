@@ -105,6 +105,52 @@ describe("Route arrow", function()
     expect(Arrow.frame.alpha).to_equal(1)
   end)
 
+  it("shows again once the window that covered it is closed, even with no OnHide, and covers while it shows", function()
+    local window = { shown = true, IsShown = function(self) return self.shown end }
+    Arrow:Cover(true, window)
+    expect(Arrow.frame.alpha).to_equal(0)
+    window.shown = false
+    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    expect(Arrow.frame.alpha).to_equal(1)
+    expect(Arrow.covered).to_equal(false)
+  end)
+
+  it("says in area in place of the distance for an objective area's target", function()
+    Arrow.stepLabel = "Step 112"
+    vector = { rotation = 1, yards = 55 }
+    Arrow:SetTarget({ uiMapId = 1413, x = 0.43, y = 0.79, area = true })
+    expect(Arrow.frame.text.text).to_equal("Step 112 \194\183 in area")
+    expect(Arrow.frame.arrow.rotation).to_equal(1)
+    expect(Arrow.Label(nil, 5, true)).to_equal("in area")
+    Arrow.stepLabel = nil
+  end)
+
+  it("keeps a visible arrow and the here label when the check mark texture fails to load", function()
+    vector = { rotation = 1, yards = 50 }
+    Arrow:SetTarget({ uiMapId = 1413, x = 0.4, y = 0.7 })
+    local set = Arrow.frame.arrow.SetTexture
+    Arrow.frame.arrow.SetTexture = function(self, t)
+      if t == "Interface\\Buttons\\UI-CheckBox-Check" then return false end
+      self.texture = t
+      return true
+    end
+    vector = { rotation = 1, yards = 3 }
+    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    expect({ Arrow.frame.arrow.texture, Arrow.frame.alpha, Arrow.frame.text.text }).to_equal({ "Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow", 1, "here" })
+    Arrow.frame.arrow.SetTexture = set
+  end)
+
+  it("asks the route to aim again once a second while it shows, not every redraw", function()
+    local asked = 0
+    Arrow.follow = function() asked = asked + 1 end
+    Arrow.followed = 0
+    for _ = 1, 9 do Arrow.frame.OnUpdate(Arrow.frame, 0.105) end
+    expect(asked).to_equal(0)
+    Arrow.frame.OnUpdate(Arrow.frame, 0.105)
+    expect(asked).to_equal(1)
+    Arrow.follow = nil
+  end)
+
   it("hides with no target", function()
     Arrow:SetTarget(nil)
     expect(Arrow.frame.shown).to_equal(false)

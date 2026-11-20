@@ -4,7 +4,8 @@
 -- full text, the next steps, Skip step (the Now tab's skip, Features/Route/Choices.lua) and a gear for the Settings tab.
 -- New steps wait for combat to end and only the latest is drawn then; objective counts repaint at once. The frame is
 -- dragged (unless locked) and its place kept in the settings store, as the window's; the route arrow sits under it.
--- View = { text, where?, careful? = string[], travel? = the leg before the step }; nil hides the frame.
+-- View = { text, where? (the guide's point), careful? = string[], travel? = the leg before the step, aim? = where the arrow
+-- aims when not at the guide's point (Route:Aim) }; nil hides the frame.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -33,10 +34,10 @@ function RouteLine.Short(text, max)
   return (string.gsub(string.sub(text, 1, cut), "%s+$", "")) .. "..."
 end
 
---- An objective's count, "Plainstrider Beak 2/7": the game's text without the count it may already end with.
+--- An objective's count, "Plainstrider Beak 2/7": the game's text without the count it may already start or end with.
 function RouteLine.Progress(text, done, need)
   local count = string.format("%d/%d", done or 0, need or 0)
-  local name = text and string.gsub(text, ":?%s*%d+%s*/%s*%d+%s*$", "")
+  local name = text and string.gsub(string.gsub(text, ":?%s*%d+%s*/%s*%d+%s*$", ""), "^%s*%d+%s*/%s*%d+%s*", "")
   if not name or name == "" then return count end
   return name .. " " .. count
 end
@@ -55,15 +56,17 @@ local function firstSentence(text)
   return text and (string.match(text, "^(.-[%.!?])%s") or text)
 end
 
---- What the frame shows for a step: { number, action, xp?, more (other open actions), progress = string[], why =
---- string[], careful = string[], travel?, full, where? }. `view` is the step's Route:View; `look` answers status(element)
+--- What the frame shows for a step: { number, action, xp?, more (other open actions), progress = string[], brief =
+--- string[] (the same counts with each name's last word when there are several), why = string[], careful = string[],
+--- travel?, aim?, full, where? }. A step whose action is the guide's text and which has open objectives is named by
+--- their quest instead (the guide's full text stays in the hover). `view` is the step's Route:View; `look` answers status(element)
 --- (RoutePort.Element), xp(questId), name(questId), waits(questId), inLog(questId), objectives(questId) (how many) and
 --- progress(questId, i) (text, done, need); `waiting` are the accepts passed on the way and `note` the route's note on the
 --- step (Route:Current), shown with the reasons, after a training stop's or class quest's own `reason`.
 function RouteLine.Describe(step, view, look, waiting, note)
-  local model = { number = step.index, careful = view.careful or {}, travel = view.travel, full = view.text,
-    where = view.where, progress = {}, why = {}, more = 0 }
-  local blocked, seenObjective = {}, {}
+  local model = { number = step.index, careful = view.careful or {}, travel = view.travel, aim = view.aim, full = view.text,
+    where = view.where, progress = {}, brief = {}, why = {}, more = 0 }
+  local blocked, seenObjective, objectiveQuest = {}, {}, nil
   for _, e in ipairs(step.elements or {}) do
     local status = look.status(e)
     if status == "open" and e.text then
@@ -84,12 +87,16 @@ function RouteLine.Describe(step, view, look, waiting, note)
         local text, done, need = look.progress(e.questId, i)
         if not seenObjective[key] and need and need > 0 and (done or 0) < need then
           model.progress[#model.progress + 1] = RouteLine.Progress(text, done, need)
+          objectiveQuest = objectiveQuest or e.questId
         end
         seenObjective[key] = true
       end
     end
   end
-  model.action = model.action or firstSentence(step.text) or view.text
+  model.action = model.action or (objectiveQuest and look.name(objectiveQuest)) or firstSentence(step.text) or view.text
+  for _, p in ipairs(model.progress) do
+    model.brief[#model.brief + 1] = #model.progress > 1 and (string.match(p, "(%S+ %d+/%d+)$") or p) or p
+  end
   if step.reason then model.why[1] = step.reason end
   local seen = {}
   for _, list in ipairs({ blocked, waiting or {} }) do
@@ -105,17 +112,17 @@ end
 
 --- The model of a view with no step behind it (no route source answers for it now).
 function RouteLine.Plain(view)
-  return { action = view.text, careful = view.careful or {}, travel = view.travel, full = view.text, where = view.where,
-    progress = {}, why = {}, more = 0 }
+  return { action = view.text, careful = view.careful or {}, travel = view.travel, aim = view.aim, full = view.text, where = view.where,
+    progress = {}, brief = {}, why = {}, more = 0 }
 end
 
---- The step's one line: number (gold unless `plain`), action, experience, open objective counts and how many more
---- actions the step has.
+--- The step's one line: number (gold unless `plain`), action, experience, every open objective's count (short names)
+--- and how many more actions the step has.
 function RouteLine.Headline(model, plain)
   local parts = { RouteLine.Short(model.action, 56) }
   if model.number then parts[1] = (plain and model.number or (GOLD .. model.number .. "|r")) .. DOT .. parts[1] end
   if model.xp then parts[#parts + 1] = model.xp .. " xp" end
-  for i = 1, math.min(2, #model.progress) do parts[#parts + 1] = model.progress[i] end
+  for _, p in ipairs(model.brief or model.progress) do parts[#parts + 1] = p end
   local line = table.concat(parts, DOT)
   if model.more > 0 then line = line .. " +" .. model.more end
   return line
@@ -126,6 +133,7 @@ end
 function RouteLine.Compact(model)
   local lines = { RouteLine.Headline(model) }
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. RouteLine.Short(model.travel, 60) end
+  if model.aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. RouteLine.Short(string.gsub(model.aim, "^Arrow: ", ""), 64) end
   if model.why[1] then lines[#lines + 1] = DIM .. RouteLine.Short(model.why[1], 70) .. "|r" end
   if model.careful[1] then
     local extra = #model.careful > 1 and (" (+" .. (#model.careful - 1) .. ")") or ""
@@ -137,9 +145,12 @@ end
 --- The hover panel's text: the guide's full text and place, every warning, the travel leg, every reason, and the
 --- headlines of the next steps.
 function RouteLine.Detail(model, upcoming)
-  local lines = { model.full .. (model.where and (" (" .. model.where .. ")") or "") }
+  -- The guide's own point stays here for reference when the arrow aims elsewhere.
+  local where = model.where and ((model.aim and "guide point " or "") .. model.where)
+  local lines = { model.full .. (where and (" (" .. where .. ")") or "") }
   for _, c in ipairs(model.careful) do lines[#lines + 1] = WARN .. "Careful:|r " .. c end
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. model.travel end
+  if model.aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. string.gsub(model.aim, "^Arrow: ", "") end
   for _, w in ipairs(model.why) do lines[#lines + 1] = DIM .. w .. "|r" end
   if upcoming and #upcoming > 0 then
     lines[#lines + 1] = GOLD .. "Next|r"

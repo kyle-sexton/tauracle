@@ -170,8 +170,11 @@ describe("Route arrow under the window", function()
     expect(arrowFrame.alpha).to_equal(1)
     V.frame = nil
     V:Build()
+    -- The game shows the frame, then runs OnShow; hides it, then runs OnHide.
+    V.frame.shown = true
     V.frame.scripts.OnShow(V.frame)
     expect(arrowFrame.alpha).to_equal(0)
+    V.frame.shown = false
     V.frame.scripts.OnHide(V.frame)
     expect(arrowFrame.alpha).to_equal(1)
     api.CreateFrame = make

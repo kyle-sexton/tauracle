@@ -153,7 +153,8 @@ function QuestSource:QuestsOn(uiMapId)
   return byMap[uiMapId]
 end
 
---- One quest with `ends` (MapPoint[]): where its finishers (finishedBy = { npcIds, objectIds }) stand; its
+--- One quest with `ends` (MapPoint[]): where its finishers (finishedBy = { npcIds, objectIds }) stand; `starters` and
+--- `finishers`, the NPC ids that start and end it (startedBy[1], finishedBy[1]); its
 --- objectives with their spawns; and its type and flag fields (questFlags, specialFlags, zoneOrSort,
 --- requiredSkill, exclusiveTo).
 function QuestSource:Quest(id)
@@ -162,6 +163,7 @@ function QuestSource:Quest(id)
   local q = toQuest(lib, id)
   local finishedBy = lib.Quest.Get(id, "finishedBy") or {}
   q.ends = {}
+  q.starters, q.finishers = (lib.Quest.Get(id, "startedBy") or {})[1] or {}, finishedBy[1] or {}
   for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(q.ends, lib.Npc.Get(npcId, "spawns")) end
   for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(q.ends, lib.Object.Get(objectId, "spawns")) end
   q.objectives = objectives(lib, id)
@@ -284,7 +286,25 @@ function QuestSource:NpcFlags()
   return lib and lib.Enum and lib.Enum.npcFlags
 end
 
---- One NPC: levels, rank, which factions it is friendly to ("A", "H", "AH" or nil) and where it spawns.
+-- QuestieDB waypoints = { [areaId] = { { { x, y }, ... }, ... } } (0-100): the paths an NPC walks, per map, as
+-- { { uiMapId, points = { { x, y } } } } in 0..1 (MapPins:SetLines' shape); nil when it walks none.
+local function paths(waypoints)
+  local out = {}
+  for areaId, list in pairs(waypoints or {}) do
+    local uiMapId = ns.AreaToUiMap and ns.AreaToUiMap[areaId]
+    if uiMapId and uiMapId ~= 0 then
+      for _, path in ipairs(list) do
+        local points = {}
+        for _, p in ipairs(path) do points[#points + 1] = { p[1] / 100, p[2] / 100 } end
+        if #points > 1 then out[#out + 1] = { uiMapId = uiMapId, points = points } end
+      end
+    end
+  end
+  return #out > 0 and out or nil
+end
+
+--- One NPC: levels, rank, which factions it is friendly to ("A", "H", "AH" or nil), where it spawns, and `paths`, the
+--- paths it patrols (QuestieDB waypoints), when it walks one.
 function QuestSource:Npc(id)
   local lib = db()
   if not lib then return nil end
@@ -295,7 +315,7 @@ function QuestSource:Npc(id)
   addPoints(points, N.Get(id, "spawns"), POINTS)
   return {
     id = id, name = name, minLevel = N.Get(id, "minLevel"), maxLevel = N.Get(id, "maxLevel"), rank = N.Get(id, "rank"),
-    friendly = N.Get(id, "friendlyToFaction"), points = points,
+    friendly = N.Get(id, "friendlyToFaction"), points = points, paths = paths(N.Get(id, "waypoints")),
   }
 end
 

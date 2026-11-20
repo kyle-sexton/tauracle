@@ -80,6 +80,43 @@ describe("The route arrow's target", function()
   end)
 end)
 
+describe("Where the arrow aims inside a step", function()
+  local function at(x, y) return { point = { uiMapId = 1413, x = x / 1000, y = y / 1000 }, world = w(x, y, 1), name = "Razormane Stalker" } end
+
+  it("is the NPC's nearest spawn, or the nearest point of the path it walks", function()
+    local a = Guide.Aim({ kind = "npc", places = { at(500, 0), at(100, 0) }, player = w(0, 0, 1) })
+    expect({ a.mode, a.point.x }).to_equal({ "npc", 0.1 })
+    a = Guide.Aim({ kind = "npc", path = true, places = { at(300, 0), at(320, 0), at(340, 0) }, player = w(330, 0, 1) })
+    expect({ a.mode, a.point.x }).to_equal({ "path", 0.32 })
+  end)
+
+  it("is the nearest spawn still needed, then leads on beyond the one in front of a player with no enemy targeted", function()
+    local places = { at(20, 0), at(90, 0), at(300, 0) }
+    local a = Guide.Aim({ kind = "area", places = places, player = w(500, 0, 1) })
+    expect({ a.mode, a.point.x, a.area }).to_equal({ "spawn", 0.3, false })
+    a = Guide.Aim({ kind = "area", places = places, player = w(0, 0, 1) })
+    expect({ a.point.x, a.area, a.name }).to_equal({ 0.09, true, "Razormane Stalker" })
+    a = Guide.Aim({ kind = "area", places = places, player = w(0, 0, 1), hostile = true })
+    expect({ a.point.x, a.area }).to_equal({ 0.02, true })
+  end)
+
+  it("takes any place when the player's position is unknown or on another continent", function()
+    expect(Guide.Aim({ kind = "npc", places = { at(5, 5) } }).point.x).to_equal(0.005)
+    expect(Guide.Aim({ kind = "npc", places = { at(5, 5) }, player = w(0, 0, 0) }).point.x).to_equal(0.005)
+  end)
+
+  it("walks the guide's waypoints with no places, looping back to the first for an area", function()
+    local loop = { at(0, 0), at(100, 0), at(200, 0) }
+    local a = Guide.Aim({ loop = loop, at = 1, player = w(500, 0, 1) })
+    expect({ a.mode, a.at, a.count }).to_equal({ "loop", 1, 3 })
+    expect(Guide.Aim({ loop = loop, at = 1, player = w(5, 0, 1) }).at).to_equal(2)
+    expect(Guide.Aim({ loop = loop, at = 3, player = w(200, 5, 1) }).at).to_equal(3)
+    expect(Guide.Aim({ loop = loop, at = 3, player = w(200, 5, 1), wrap = true }).at).to_equal(1)
+    expect(Guide.Aim({ loop = { at(0, 0) } })).to_be_nil()
+    expect(Guide.Aim({})).to_be_nil()
+  end)
+end)
+
 -- The route line spec's world: the fixture route's first step, frames that remember text and shown state.
 local frames = {}
 local function fake(kind)
@@ -169,5 +206,119 @@ describe("The route line and arrow", function()
     ns.Events:Dispatch("PLAYER_UNGHOST")
     expect(ns.Arrow.target).to_equal({ uiMapId = 1412, x = 0.4, y = 0.7 })
     Guide.Plan = real
+  end)
+end)
+
+describe("The route arrow on QuestieDB's places", function()
+  -- Gann Stonespire (QuestieDB npc 3341) patrols; the guide puts him at 46.0, 76.2. Weapons of Choice (893) has three
+  -- objectives, the second finished in the quest log.
+  local npcs = {
+    [3341] = { id = 3341, name = "Gann Stonespire", points = { { uiMapId = 1413, x = 0.459, y = 0.770 } },
+      paths = { { uiMapId = 1413, points = { { 0.459, 0.770 }, { 0.459, 0.790 }, { 0.459, 0.810 } } } } },
+    [10] = { id = 10, name = "Someone Else", points = { { uiMapId = 1413, x = 0.1, y = 0.1 } } },
+    [20] = { id = 20, name = "Brine", points = { { uiMapId = 1413, x = 0.434, y = 0.774 } } },
+  }
+  local quests = {
+    [843] = { id = 843, name = "Gann's Reclamation", starters = { 10, 3341 }, finishers = {} },
+    [1534] = { id = 1534, name = "Call of Water", starters = { 20 }, finishers = {} },
+    [893] = { id = 893, name = "Weapons of Choice", starters = {}, finishers = {}, objectives = {
+      { name = "Razormane Backstabber", points = { { uiMapId = 1413, x = 0.40, y = 0.80 }, { uiMapId = 1413, x = 0.44, y = 0.80 } } },
+      { name = "Charred Razormane Wand", points = { { uiMapId = 1413, x = 0.430, y = 0.788 } } },
+      { name = "Razormane War Shield", points = { { uiMapId = 1413, x = 0.45, y = 0.85 } } },
+    } },
+  }
+  local fake = { id = "FakeQuestie", trust = "verified", probe = function() return true, "ok" end, provides = { QuestSource = {
+    Npc = function(_, id) return npcs[id] end,
+    Quest = function(_, id) return quests[id] end,
+    Prerequisites = function() return nil end,
+  } } }
+  local saved = {}
+  local function stub(name, fn) saved[name] = saved[name] or api[name]; api[name] = fn end
+  local function world(uiMapId, x, y) return x * 10000, y * 10000, 1 end
+  local function use(px, py)
+    stub("MapToWorld", world)
+    stub("PlayerWorldPosition", function() return px, py, 1 end)
+    stub("PlayerMapId", function() return 1413 end)
+    stub("MapZone", function() return 1413 end)
+    stub("SubZoneText", function() return "" end)
+  end
+  local real = ns.Sources
+  local function sources()
+    local registry = ns.SourceRegistry.New()
+    registry:Register(fake)
+    registry:Load()
+    ns.Sources = registry
+  end
+  local function restore()
+    for name, fn in pairs(saved) do api[name] = fn end
+    saved = {}
+    ns.Sources = real
+  end
+  local gann = { id = "gann", elements = { { kind = "target", name = "Gann Stonespire" }, { kind = "accept", questId = 843, text = "Accept Gann's Reclamation" } },
+    guards = {}, warnings = {}, point = { uiMapId = 1413, zx = 0.46, zy = 0.762, space = "map" }, text = "Talk to Gann Stonespire" }
+  local weapons = { id = "weapons", elements = { { kind = "complete", questId = 893, objective = 1 }, { kind = "complete", questId = 893, objective = 2 },
+    { kind = "complete", questId = 893, objective = 3 } }, guards = {}, warnings = {}, point = { uiMapId = 1413, zx = 0.434, zy = 0.788, space = "map" },
+    text = "Kill mobs in the area for Weapons of Choice" }
+
+  it("aims a talk step at the named NPC's patrol path, nearest point first, and says it walks one", function()
+    sources()
+    use(4590, 8090)
+    local plan = ns.Facade.Route:Guide(gann)
+    expect({ plan.kind, plan.arrow.x, plan.arrow.y }).to_equal({ "step", 0.459, 0.81 })
+    expect(plan.path).to_equal(npcs[3341].paths)
+    expect(plan.aim).to_equal("Gann Stonespire walks a path: the arrow points at its nearest point, the line on the map shows the rest")
+    restore()
+  end)
+
+  it("aims at QuestieDB's spawn of a standing NPC, and at the guide's point with no QuestieDB data", function()
+    sources()
+    use(0, 0)
+    local brine = { id = "brine", elements = { { kind = "accept", questId = 1534 } }, guards = {}, warnings = {}, point = { uiMapId = 1413, zx = 0.5, zy = 0.5, space = "map" } }
+    local plan = ns.Facade.Route:Guide(brine)
+    expect({ plan.arrow.x, plan.arrow.y, plan.aim, plan.path }).to_equal({ 0.434, 0.774, nil, nil })
+    brine.elements[1].questId = 7777
+    expect(ns.Facade.Route:Guide(brine).arrow).to_equal({ uiMapId = 1413, x = 0.5, y = 0.5 })
+    restore()
+  end)
+
+  it("aims an area step at the nearest spawn of an objective still needed, and leads on once the player is in the area", function()
+    sources()
+    stub("IsQuestInLog", function(q) return q == 893 end)
+    stub("QuestObjectives", function() return { { finished = false }, { finished = true }, { finished = false } } end)
+    stub("HostileTarget", function() return false end)
+    use(4300, 7880)
+    local plan = ns.Facade.Route:Guide(weapons)
+    -- The wand (objective 2, 15 yd away) is done; the backstabber at 44.0, 80.0 is the nearest needed, then beyond it.
+    expect({ plan.arrow.x, plan.arrow.y, plan.arrow.area }).to_equal({ 0.44, 0.8, nil })
+    expect(plan.aim).to_equal("Arrow: the nearest Razormane Backstabber you still need")
+    use(4400, 7990)
+    plan = ns.Facade.Route:Guide(weapons)
+    expect({ plan.arrow.x, plan.arrow.y, plan.arrow.area }).to_equal({ 0.4, 0.8, true })
+    expect(string.sub(plan.key, -5)).to_equal(":area")
+    expect(plan.aim).to_equal("In the area: the arrow leads on to Razormane Backstabber you still need")
+    stub("HostileTarget", function() return true end)
+    expect(ns.Facade.Route:Guide(weapons).arrow.x).to_equal(0.44)
+    restore()
+  end)
+
+  it("walks the guide's waypoints in a loop for an area step QuestieDB has no spawns for", function()
+    -- Quest 7778: one QuestieDB does not know.
+    stub("IsQuestInLog", function(q) return q == 7778 end)
+    stub("QuestObjectives", function() return {} end)
+    use(4040, 8080)
+    local loop = { id = "loop", elements = { { kind = "complete", questId = 7778 } }, guards = {}, warnings = {},
+      point = { uiMapId = 1413, zx = 0.434, zy = 0.788, space = "map" },
+      points = { { uiMapId = 1413, zx = 0.404, zy = 0.808, space = "map" }, { uiMapId = 1413, zx = 0.438, zy = 0.835, space = "map" } } }
+    local plan = ns.Facade.Route:Guide(loop)
+    expect({ plan.arrow.x, plan.aim }).to_equal({ 0.434, "Arrow: guide waypoint 1 of 3" })
+    use(4340, 7880)
+    expect(ns.Facade.Route:Guide(loop).aim).to_equal("Arrow: guide waypoint 2 of 3")
+    use(4380, 8350)
+    expect(ns.Facade.Route:Guide(loop).aim).to_equal("Arrow: guide waypoint 2 of 3")
+    use(4040, 8080)
+    expect(ns.Facade.Route:Guide(loop).aim).to_equal("Arrow: guide waypoint 3 of 3")
+    use(4380, 8350)
+    expect(ns.Facade.Route:Guide(loop).aim).to_equal("Arrow: guide waypoint 1 of 3")
+    restore()
   end)
 end)

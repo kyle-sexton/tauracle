@@ -29,7 +29,8 @@ local quests = {
   [6] = { name = "Betrayal from Within", questLevel = 25, preQuestSingle = { 4, 5 }, preQuestGroup = { 3 }, exclusiveTo = { 7 } },
 }
 local npcs = {
-  [100] = { name = "Starter", spawns = { [141] = { { 50, 25 } } }, friendlyToFaction = "AH" },
+  [100] = { name = "Starter", spawns = { [141] = { { 50, 25 } } }, friendlyToFaction = "AH",
+    waypoints = { [141] = { { { 50, 25 }, { 52, 25 }, { 52, 30 } } }, [9999] = { { { 1, 1 } } } } },
   [101] = { spawns = { [1] = { { 10, 10 } } } },
   [300] = { name = "Sharptalon", minLevel = 31, maxLevel = 32, rank = 1, spawns = { [141] = { { 40, 40 } } } },
   [301] = { name = "Wisp", rank = 0, spawns = { [141] = { { 1, 2 } } } },
@@ -81,6 +82,7 @@ describe("QuestieDB adapter", function()
 
   it("gives one quest with its turn-in points from finishedBy, NPCs and objects", function()
     local q = adapter.provides.QuestSource:Quest(2)
+    expect({ q.starters, q.finishers }).to_equal({ { 100 }, { 101 } })
     expect(q.ends).to_equal({ { uiMapId = 1426, x = 0.1, y = 0.1 }, { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } })
   end)
 
@@ -115,6 +117,8 @@ describe("QuestieDB adapter", function()
     expect(crowd.friendly).to_equal("A")
     expect(#crowd.points <= 20).to_equal(true)
     expect(#crowd.points >= 15).to_equal(true)
+    expect(npc.paths).to_be_nil()
+    expect(qs:Npc(100).paths).to_equal({ { uiMapId = 1438, points = { { 0.5, 0.25 }, { 0.52, 0.25 }, { 0.52, 0.3 } } } })
     expect(qs:Npc(9999)).to_be_nil()
     expect(qs:NpcIds()).to_equal({ 100, 101, 300, 301, 302, 303, 310 })
   end)

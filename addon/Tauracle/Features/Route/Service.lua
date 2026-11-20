@@ -271,12 +271,142 @@ function Route:Prioritize(current, ctx, st)
   return current
 end
 
+local npcs = {}
+local function npcInfo(id)
+  if npcs[id] == nil then
+    local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Npc", id)
+    npcs[id] = answer and answer.value or false
+  end
+  return npcs[id] or nil
+end
+
+local function place(point, name) return { point = point, world = world(point), name = name } end
+
+-- The places of the NPC a step's accept or turn-in names (QuestieDB startedBy / finishedBy): the one the step's target
+-- names when it is among them, else all. An NPC that patrols gives its path's points, and the path. Returns places, path?.
+local function npcPlaces(step, e, info)
+  local wanted
+  for _, t in ipairs(step.elements) do if t.kind == "target" then wanted = wanted or t.name end end
+  local found, named = {}, {}
+  for _, id in ipairs((e.kind == "accept" and info.starters or info.finishers) or {}) do
+    local npc = npcInfo(id)
+    if npc then
+      found[#found + 1] = npc
+      if npc.name == wanted then named[#named + 1] = npc end
+    end
+  end
+  local places, path = {}, nil
+  for _, npc in ipairs(#named > 0 and named or found) do
+    if npc.paths then
+      path = path or npc.paths
+      for _, line in ipairs(npc.paths) do
+        for _, xy in ipairs(line.points) do places[#places + 1] = place({ uiMapId = line.uiMapId, x = xy[1], y = xy[2] }, npc.name) end
+      end
+    else
+      for _, p in ipairs(npc.points or {}) do places[#places + 1] = place(p, npc.name) end
+    end
+  end
+  return places, path
+end
+
+-- The spawns of a complete element's objectives the quest log does not show finished (QuestieDB objectives, in the
+-- game's order, and extra objectives by their index), added to `places` once per objective (`seen`).
+local function objectivePlaces(e, info, places, seen)
+  local log = api.QuestObjectives(e.questId)
+  local function needed(i)
+    local key = e.questId .. ":" .. tostring(i)
+    if seen[key] or (e.objective and e.objective ~= i) or (log[i] and log[i].finished) then return false end
+    seen[key] = true
+    return true
+  end
+  for i, o in ipairs(info.objectives or {}) do
+    if needed(i) then for _, p in ipairs(o.points or {}) do places[#places + 1] = place(p, o.name) end end
+  end
+  for _, o in ipairs(info.extraObjectives or {}) do
+    if o.index and (not e.objective or e.objective == o.index) and not (log[o.index] and log[o.index].finished) then
+      for _, p in ipairs(o.points or {}) do places[#places + 1] = place(p, o.text) end
+    end
+  end
+end
+
+-- The loop index per step id while the arrow walks a step's guide waypoints.
+local loopAt = {}
+
+--- Where the arrow aims inside a step (Features/Route/Guide.lua Guide.Aim), from the step's first open quest element:
+--- an accept or turn-in aims at its NPC's QuestieDB spawn (or patrol path), a complete at the nearest spawn of an
+--- objective still needed; with no QuestieDB places, the guide's waypoints in turn (looped for a complete). nil leaves
+--- the guide's own point. The aim carries `path` (the patrol, for the map) and `text` for the step frame.
+function Route:Aim(step, ctx)
+  if not ns.RouteGuide then return nil end
+  ctx = ctx or self:Context()
+  local kind, places, path, seen, area = nil, {}, nil, {}, false
+  for _, e in ipairs(step.elements) do
+    if e.questId and ns.RoutePort.Element(e, ctx, state) == "open" then
+      local info = questInfo(e.questId)
+      if e.kind == "complete" then
+        area = true
+        if info and kind ~= "npc" then
+          kind = "area"
+          objectivePlaces(e, info, places, seen)
+        end
+      elseif (e.kind == "accept" or e.kind == "turnin") and not kind and info then
+        places, path = npcPlaces(step, e, info)
+        kind = #places > 0 and "npc" or nil
+      end
+    end
+  end
+  local px, py, pinst = api.PlayerWorldPosition()
+  local input = { kind = kind, places = places, path = path ~= nil, player = px and { x = px, y = py, inst = pinst } or nil,
+    hostile = kind == "area" and api.HostileTarget and api.HostileTarget() or false }
+  if #places == 0 and step.points then
+    input.loop, input.wrap, input.at = {}, area, loopAt[step.id]
+    local function add(p)
+      local point = ns.RoutePort.MapPoint(p, api.MapPosFromWorld)
+      if point then input.loop[#input.loop + 1] = place(point) end
+    end
+    add(step.point)
+    for _, p in ipairs(step.points) do add(p) end
+  end
+  local aim = ns.RouteGuide.Aim(input)
+  if not aim then return nil end
+  aim.path = path
+  if aim.mode == "loop" then
+    loopAt[step.id] = aim.at
+    aim.text = string.format("Arrow: guide waypoint %d of %d", aim.at, aim.count)
+  elseif aim.mode == "path" then
+    aim.text = (aim.name or "This NPC") .. " walks a path: the arrow points at its nearest point, the line on the map shows the rest"
+  elseif aim.mode == "spawn" and aim.name then
+    aim.text = (aim.area and "In the area: the arrow leads on to " or "Arrow: the nearest ") .. aim.name .. " you still need"
+  end
+  return aim
+end
+
 --- Where the arrow points for a step and the travel leg on the way (Features/Route/Guide.lua): { kind, arrow, text?,
---- key }, or nil when the step has no place.
+--- key, aim? = Route:Aim's text, path? }, or nil when the step has no place. The arrow aims at Route:Aim's point when there
+--- is one, else the guide's.
 function Route:Guide(step)
-  local point, spot = self:Point(step), stepSpot(step)
+  local aim = self:Aim(step)
+  local point, spot = aim and aim.point or self:Point(step), stepSpot(step)
   local guide = ns.RouteGuide
   if not guide then return point and { kind = "step", arrow = point, key = "step" } or nil end
+  local planned = self:Plan(point, spot)
+  if planned and aim then
+    planned.path = aim.path
+    if planned.kind == "step" then
+      planned.aim = aim.text
+      if aim.area then
+        local a = planned.arrow
+        planned.arrow = { uiMapId = a.uiMapId, instance = a.instance, x = a.x, y = a.y, area = true }
+        planned.key = planned.key .. ":area"
+      end
+    end
+  end
+  return planned
+end
+
+-- Guide.Plan for a step point and learned spot, with the player's place and the travel data.
+function Route:Plan(point, spot)
+  local guide = ns.RouteGuide
   local input = { step = point, spot = spot, target = world(point) or spot, zoneName = api.MapName }
   local px, py, pinst = api.PlayerWorldPosition()
   if px then
@@ -403,7 +533,7 @@ function Route:Ahead(count)
     views[#views + 1] = view
   end
   local plan = views[1] and self:Guide(current.value)
-  if plan then views[1].travel = plan.text end
+  if plan then views[1].travel, views[1].aim = plan.text, plan.aim end
   return views
 end
 
@@ -465,10 +595,26 @@ local stepListeners = {}
 function Route:Draw(current, plan)
   self.guideKey = plan and plan.key or nil
   local view = current and self:View(current.value, nil, nil, current.waiting, current.note) or nil
-  if view and plan then view.travel = plan.text end
+  if view and plan then view.travel, view.aim = plan.text, plan.aim end
   ns.RouteLine:Show(view)
   ns.Arrow:SetTarget(plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil)
+  -- The patrol of the step's NPC on the world map, beside the guide's own lines.
+  local path = plan and plan.path or nil
+  if path ~= self.path then
+    self.path = path
+    ns.CombatQueue:Run(function() ns.MapPins:SetLines("route-path", Route.path or {}) end)
+  end
 end
+
+--- Aims the arrow again as the player moves (Display/Arrow.lua calls it each `follow` interval): the nearest spawn
+--- still needed, the next guide waypoint. Recomputes only the current step's guide plan and redraws on a change.
+function Route:Follow()
+  local current = self.current
+  if not current then return end
+  local plan = self:Death(current) or self:Guide(current.value)
+  if (plan and plan.key or nil) ~= self.guideKey then self:Draw(current, plan) end
+end
+if ns.Arrow then ns.Arrow.follow = function() Route:Follow() end end
 
 --- Calls fn() each time the route's current step changes.
 function Route:OnStep(fn) stepListeners[#stepListeners + 1] = fn end
@@ -478,6 +624,7 @@ function Route:OnStep(fn) stepListeners[#stepListeners + 1] = fn end
 --- zone, walking into the cave), with no new step.
 function Route:Refresh()
   local current = ns.Features:IsOn("routeLine") and self:Current() or nil
+  self.current = current
   local id = current and current.value.id or nil
   local moved = id ~= self.lastId
   local plan = self:Death(current) or (current and self:Guide(current.value)) or nil

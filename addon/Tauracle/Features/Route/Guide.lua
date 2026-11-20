@@ -108,6 +108,46 @@ function Guide.Plan(input)
   return nil
 end
 
+-- Yards: within AREA of a spawn still needed the player is in the area; within LOOP_RADIUS of a guide waypoint it is
+-- reached (the compiled guides carry no .goto radius). Basis: judgment (a mob pack spreads over about 30-40 yards).
+Guide.AREA, Guide.LOOP_RADIUS = 40, 15
+
+--- Where the arrow aims inside a step, before any travel leg. Pure: Features/Route/Service.lua gathers the places.
+---   input = { kind = "npc" | "area", places = { { point = MapPoint, world?, name? } } (QuestieDB: the NPC's spawns, or
+---     its path's points when `path`; the spawns of the objectives still needed), player = world?, hostile (the player
+---     has a live enemy targeted), loop = { { point, world? } }? (the guide's waypoints), at (loop index), wrap }
+--- Places win: an NPC's nearest spawn or path point; in an area the nearest spawn, or once the player is within AREA
+--- of one and has no enemy targeted, the nearest beyond AREA, so the arrow leads over the ground still to cover. With
+--- no places, the guide's waypoints in order, each reached within LOOP_RADIUS (back to the first when `wrap`).
+--- Returns { point, mode = "npc" | "path" | "spawn" | "loop", area?, name?, at?, count? } or nil.
+function Guide.Aim(input)
+  local player, places = input.player, input.places or {}
+  local function yards(w)
+    if not (player and w and w.inst == player.inst) then return math.huge end
+    return distance(player, w)
+  end
+  if #places > 0 then
+    local best, bestD, beyond, beyondD, inside = places[1], math.huge, nil, math.huge, false
+    for _, p in ipairs(places) do
+      local d = yards(p.world)
+      if d < bestD then best, bestD = p, d end
+      if d < Guide.AREA then inside = true elseif d < beyondD then beyond, beyondD = p, d end
+    end
+    if input.kind == "area" then
+      local pick = (inside and not input.hostile and beyond) or best
+      return { point = pick.point, mode = "spawn", area = inside, name = pick.name }
+    end
+    return { point = best.point, mode = input.path and "path" or "npc", name = best.name }
+  end
+  local loop = input.loop
+  if not (loop and #loop > 1) then return nil end
+  local at = math.max(1, math.min(input.at or 1, #loop))
+  if yards(loop[at].world) <= Guide.LOOP_RADIUS then
+    if at < #loop then at = at + 1 elseif input.wrap then at = 1 end
+  end
+  return { point = loop[at].point, mode = "loop", at = at, count = #loop }
+end
+
 --- Where the arrow points while the player is dead, as RestedXP's ghost arrow (RXPGuides map.lua:1059-1104): for a
 --- ghost on a step that asks to die and come back at a spirit healer (`deathskip`), the nearest spirit healer on the
 --- player's world; else the corpse. nil while alive, or with nowhere to point.
