@@ -141,6 +141,8 @@ local function place(self, row, y)
     local key = {}
     for i, choice in ipairs(c.choices) do key[i] = choice.value end
     key = table.concat(key, ",")
+    -- Set before the menu is made: its label is the choice isSelected names when it is generated.
+    self.choiceValue = c.value
     if self.choiceKey ~= key then
       if self.dropdown then self.dropdown:Hide() end
       self.dropdown = api.RadioDropdown(content, c.choices, function(value) return self.choiceValue == value end,
@@ -148,7 +150,7 @@ local function place(self, row, y)
       self.dropdown:SetWidth(220)
       self.choiceKey = key
     end
-    self.choiceValue = c.value
+    self.dropdown:GenerateMenu()
     self.dropdown:ClearAllPoints()
     self.dropdown:SetPoint("TOPLEFT", content, "TOPLEFT", 60, -y)
     self.dropdown:Show()
@@ -197,7 +199,9 @@ function WindowView:Build()
     savePosition(f)
   end)
   -- Escape closes it too (the game hides the frames listed as special), so the slice hears every close.
+  frame:SetScript("OnShow", function() if ns.Arrow then ns.Arrow:Cover(true) end end)
   frame:SetScript("OnHide", function()
+    if ns.Arrow then ns.Arrow:Cover(false) end
     if self.menu and self.menu.frame:IsShown() then
       self.menu.frame:Hide()
       ns.Facade.Options:ResetTarget()
@@ -261,6 +265,9 @@ local function settings(self, shown)
   if not s.scroll then s = ns.Dialog.Size(480, nil, TOP + BOTTOM) end
   if not self.menu then
     self.menu = gui:Create("SimpleGroup")
+    -- AceConfigDialog lays the menu out as a flow, after which a SimpleGroup shrinks to its rows' height; the group
+    -- list and options, anchored to its bottom, would then get no height at all.
+    self.menu.noAutoHeight = true
     self.menu:SetLayout("Fill")
     self.menu.frame:SetParent(self.frame)
     self.menu.frame:SetFrameStrata(self.frame:GetFrameStrata())

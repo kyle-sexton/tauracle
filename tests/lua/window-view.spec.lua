@@ -12,6 +12,7 @@
 -- loads: addon/Tauracle/Kernel/Notices.lua
 -- loads: addon/Tauracle/Display/Dialog.lua
 -- loads: addon/Tauracle/Features/Window/Models.lua
+-- loads: addon/Tauracle/Display/Arrow.lua
 -- loads: addon/Tauracle/Display/Window.lua
 -- loads: addon/Tauracle/Display/MinimapButton.lua
 
@@ -45,6 +46,7 @@ local function fake()
     local _, breaks = string.gsub(self.text or "", "|n", "")
     return (self.text or "") == "" and 0 or 12 * (breaks + 1)
   end
+  object.GetFrameLevel = function() return 1 end
   object.CreateFontString = function() return fake() end
   object.CreateTexture = function() return fake() end
   return setmetatable(object, { __index = function() return function() end end })
@@ -117,6 +119,63 @@ describe("Window position", function()
     expect(closed).to_equal(0)
     V:Hide()
     expect(closed).to_equal(1)
+  end)
+end)
+
+describe("Window Settings tab", function()
+  it("embeds the menu at full height: the SimpleGroup does not shrink to its rows, so the group list and options get room", function()
+    local opened
+    local group = { frame = fake(), SetLayout = function() end, SetWidth = function() end, SetHeight = function() end }
+    api.Library = function(name)
+      if name == "AceGUI-3.0" then return { Create = function() return group end } end
+      if name == "AceConfigDialog-3.0" then return { Open = function(_, app, container) opened = { app = app, container = container } end } end
+      if name == "AceConfigRegistry-3.0" then return { RegisterCallback = function() end } end
+    end
+    V.frame, V.menu = nil, nil
+    V:Show("settings", {})
+    expect(opened.app).to_equal("Tauracle")
+    expect(opened.container).to_equal(group)
+    expect(group.noAutoHeight).to_equal(true)
+    api.Library = function() return nil end
+    V.frame, V.menu = nil, nil
+  end)
+end)
+
+describe("Window choice", function()
+  it("names the chosen value when the dropdown is first made, and regenerates its label on each draw", function()
+    local selectedAtCreation, generated = nil, 0
+    api.RadioDropdown = function(_, _, isSelected)
+      selectedAtCreation = isSelected("all")
+      local d = fake()
+      d.GenerateMenu = function() generated = generated + 1 end
+      return d
+    end
+    V.frame = nil
+    V:Show("log", { { title = "Journal", lines = {}, choice = { label = "Show", value = "all",
+      choices = { { value = "all", label = "All kinds" }, { value = "load", label = "load" } }, command = "log" } } })
+    expect(selectedAtCreation).to_equal(true)
+    expect(generated).to_equal(1)
+  end)
+end)
+
+describe("Route arrow under the window", function()
+  it("hides while the window is open and comes back when it closes", function()
+    api.WorldVector = function() return 1, 88 end
+    local arrowFrame = fake()
+    arrowFrame.SetAlpha = function(self, a) self.alpha = a end
+    arrowFrame.IsUserPlaced = function() return true end
+    local make = api.CreateFrame
+    api.CreateFrame = function(kind, name, ...) if name == "TauracleArrow" then return arrowFrame end return make(kind, name, ...) end
+    ns.Arrow:SetTarget({ uiMapId = 1, x = 0.5, y = 0.5 })
+    expect(arrowFrame.alpha).to_equal(1)
+    V.frame = nil
+    V:Build()
+    V.frame.scripts.OnShow(V.frame)
+    expect(arrowFrame.alpha).to_equal(0)
+    V.frame.scripts.OnHide(V.frame)
+    expect(arrowFrame.alpha).to_equal(1)
+    api.CreateFrame = make
+    ns.Arrow:SetTarget(nil)
   end)
 end)
 

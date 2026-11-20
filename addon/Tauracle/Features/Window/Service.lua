@@ -65,11 +65,12 @@ local BUILD = {
   end,
   training = function()
     local training, talents = ns.Facade.Training, ns.Facade.Talents
-    return ns.WindowModels.Training(training and training:Sections() or {}, talents and talents:PlanLines(8) or {})
+    return ns.WindowModels.Training(training and training:Sections() or {}, talents and talents:PlanLines(8) or {},
+      api.UnspentTalentPoints and api.UnspentTalentPoints() or 0)
   end,
   gear = function()
     local check = ns.GearCheck or {}
-    return ns.WindowModels.Gear(check.last, check.running, api.Clock)
+    return ns.WindowModels.Gear(check.last, check.running, api.Clock, ns.Features:IsOn("gearAutoCheck"))
   end,
   quests = function(self) return ns.WindowModels.Quests(self.reports.quests, questRows()) end,
   gathering = function()

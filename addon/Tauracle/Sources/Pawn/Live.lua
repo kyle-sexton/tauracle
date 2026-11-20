@@ -24,8 +24,9 @@ local function skipReason(v, pawn)
   return nil
 end
 
---- Journals the pair and returns the entry's data; nil when Pawn is not loaded or the plan has no scale.
-function Live:Compare(link, v)
+--- Journals the pair (unless `quiet`) and returns the entry's data; nil when Pawn is not loaded or the plan has no
+--- scale.
+function Live:Compare(link, v, quiet)
   if not api.PawnLoaded() then return end
   local scaleName = self:ScaleName()
   if not scaleName then return end
@@ -39,7 +40,7 @@ function Live:Compare(link, v)
     data.status, data.pawn, data.pawnValue, data.pawnPercent = "compared", pawn.upgrade, pawn.value, pawn.percent
     data.agree = data.pawn == data.tauracle
   end
-  ns.Journal:Append("pawn-compare", "item:" .. v.itemId, data)
+  if not quiet then ns.Journal:Append("pawn-compare", "item:" .. v.itemId, data) end
   return data
 end
 

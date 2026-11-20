@@ -174,4 +174,15 @@ function ClientApi.AuctionLinks()
   return links
 end
 
+--- Links of the open loot window's items (GetLootSlotLink reads a slot; it loots nothing), or nil without the calls.
+function ClientApi.LootLinks()
+  if type(GetNumLootItems) ~= "function" or type(GetLootSlotLink) ~= "function" then return nil end
+  local links = {}
+  for slot = 1, (plain(GetNumLootItems()) or 0) do
+    local link = plain(GetLootSlotLink(slot))
+    if link then links[#links + 1] = link end
+  end
+  return links
+end
+
 ns.Boot:Step("Core\\ClientApi\\Items.lua")

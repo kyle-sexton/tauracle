@@ -364,9 +364,22 @@ local function sectionsOf(self, d)
   end
   if #d.due > 0 then lines[#lines + 1] = string.format("Tauracle: total %s.", costText(self, d.due, d.total)) end
   section(sections, "Due now", lines)
+  -- One line per level: "Level 24 (3s total): Swipe, Thorns".
   lines = {}
+  local byLevel, levels = {}, {}
   for _, s in ipairs(d.upcoming) do
-    lines[#lines + 1] = string.format("Tauracle: at level %d: %s (%s)", s.level, spellName(s.spellId), money(s.cost))
+    local group = byLevel[s.level]
+    if not group then
+      group = { names = {}, cost = 0 }
+      byLevel[s.level], levels[#levels + 1] = group, s.level
+    end
+    group.names[#group.names + 1] = spellName(s.spellId)
+    group.cost = group.cost + (s.cost or 0)
+  end
+  table.sort(levels)
+  for _, level in ipairs(levels) do
+    local group = byLevel[level]
+    lines[#lines + 1] = string.format("Tauracle: Level %d (%s total): %s", level, money(group.cost), table.concat(group.names, ", "))
   end
   section(sections, "Next two levels", lines)
   section(sections, "Taught by quests", questLines(d.quests))
@@ -376,8 +389,8 @@ local function sectionsOf(self, d)
   lines = {}
   for i, w in ipairs(d.weapons) do
     local m = w.master
-    local at = m and string.format(" from %s (%s %.1f, %.1f)", m.name, api.MapName(m.uiMapId) or "?", m.x, m.y) or ""
-    lines[i] = string.format("Tauracle: weapon skill %s%s, %s", spellName(w.spellId), at, money(w.cost))
+    local at = m and string.format("%s, %s %.1f, %.1f, ", m.name, api.MapName(m.uiMapId) or "?", m.x, m.y) or ""
+    lines[i] = string.format("Tauracle: %s: %s%s", spellName(w.spellId), at, money(w.cost))
   end
   section(sections, "Weapon skills", lines)
   lines = {}

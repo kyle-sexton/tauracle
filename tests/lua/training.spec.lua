@@ -283,6 +283,9 @@ describe("Training service", function()
     expect(#weapons).to_equal(1)
     expect(weapons[1].master.name).to_equal("Ansekhwa")
     expect(weapons[1].cost).to_equal(1000)
+    local shown
+    for _, sec in ipairs(T:Sections()) do if sec.title == "Weapon skills" then shown = sec.lines end end
+    expect(shown).to_equal({ "Tauracle: spell227: Ansekhwa, map1456 40.8, 62.6, 10s" })
     known[227] = true
     expect(#T:WeaponSkills()).to_equal(0)
     known[227] = nil
@@ -366,7 +369,7 @@ describe("Trainer notice", function()
     local sections = T:Sections()
     expect(sections[1].title).to_equal("Due now")
     expect(sections[1].lines[3]).to_equal("Tauracle: total 6s.")
-    expect(sections[2]).to_equal({ title = "Next two levels", lines = { "Tauracle: at level 12: spell5229 (8s)" } })
+    expect(sections[2]).to_equal({ title = "Next two levels", lines = { "Tauracle: Level 12 (8s total): spell5229" } })
   end)
 
   it("answers /taur train with every spell, its cost and the total, and records it each time", function()
@@ -374,7 +377,7 @@ describe("Trainer notice", function()
     local lines = T:Report()
     expect(lines[1]).to_equal("Tauracle: train spell99 (level 10, 3s)")
     expect(lines[3]).to_equal("Tauracle: total 6s.")
-    expect(lines[4]).to_equal("Tauracle: at level 12: spell5229 (8s)")
+    expect(lines[4]).to_equal("Tauracle: Level 12 (8s total): spell5229")
     expect(#printed).to_equal(0)
     local count = #TauracleJournal.entries
     T:Report()

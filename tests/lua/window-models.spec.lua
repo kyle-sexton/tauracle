@@ -47,25 +47,46 @@ describe("Training tab", function()
     expect(titles(M.Training(training, { "> Ferocity 2" }))).to_equal({ "Due now", "Talent plan" })
     expect(#M.Training(training, {})).to_equal(1)
   end)
+
+  it("heads the talent plan with the unspent points, or says with none that the marked step was passed over", function()
+    local plan = { "  12 Ferocity 3 (Feral Combat)", "> 13 Furor 1 (Feral Combat)" }
+    expect(M.Training({}, plan, 2)[1].lines).to_equal({ "2 unspent talent points.", plan[1], plan[2] })
+    expect(M.Training({}, plan, 1)[1].lines[1]).to_equal("1 unspent talent point.")
+    expect(M.Training({}, plan, 0)[1].lines).to_equal({ "No unspent talent points; > is the first plan step your talents lack.", plan[1], plan[2] })
+    expect(M.Training({}, { "  13 Furor 1 (Feral Combat)" }, 0)[1].lines).to_equal({ "  13 Furor 1 (Feral Combat)" })
+  end)
 end)
 
 describe("Gear tab", function()
-  local last = { time = 7, counts = { equipped = 2, bags = 2, merchant = 1, auction = 0 }, items = 5, compared = 3, agree = 2, disagree = 1,
-    upgrades = { { link = "[Boots]", line = "upgrade +12.0% vs Sandals (Feral)" } },
+  -- The playtest's check: 33 items in reach, 12 of them gear; Pawn compared 2 and was silent on the 10 worn.
+  local last = { time = 7, source = "merchant", counts = { equipped = 13, bags = 20, merchant = 0, auction = 0, loot = 0, reward = 0 },
+    items = 12, notGear = 21, unloaded = 0, capped = 0, compared = 2, agree = 2, disagree = 0,
+    skipped = { ["pawn-silent-equipped"] = 10 },
+    upgrades = { { link = "[Boots]", source = "bags", line = "upgrade +12.0% vs Sandals (Feral)" } },
     disagreements = { { link = "[Boots]", tauracle = true, pawn = false } } }
 
-  it("shows the last check's counts, its upgrades and where Pawn disagrees, with the Check gear button", function()
-    local sections = M.Gear(last, false, clock)
-    expect(titles(sections)).to_equal({ "Gear check at t7", "Upgrades", "Pawn disagrees" })
-    expect(sections[1].lines).to_equal({ "5 items: 2 worn, 2 in bags, 1 at the merchant, 0 at the auction house.", "Pawn compared 3: agrees on 2, disagrees on 1." })
-    expect(sections[2].lines).to_equal({ "[Boots]: upgrade +12.0% vs Sandals (Feral)" })
+  it("says it checks by itself, then what was in reach, what was checked and what was skipped and why, in numbers that add up", function()
+    local sections = M.Gear(last, false, clock, true)
+    expect(titles(sections)).to_equal({ "Gear check at t7, merchant opened", "Upgrades", "Pawn disagrees" })
+    expect(sections[1].lines).to_equal({
+      "Checked automatically when a merchant, loot, a quest reward or the auction house opens, and when your bags change.",
+      "Checked 33 items in reach (13 worn, 20 in bags): 12 gear, 21 not gear.",
+      "Pawn compared 2 of the 12 gear items: agrees on 2, disagrees on 0. Not compared: 10 worn (Pawn does not score an item you wear).",
+    })
+    expect(sections[2].lines).to_equal({ "[Boots] in your bags: upgrade +12.0% vs Sandals (Feral)" })
     expect(sections[3].lines).to_equal({ "[Boots]: Tauracle says upgrade, Pawn says no upgrade" })
-    expect(sections[3].actions).to_equal({ { label = "Check gear", command = "check", args = { "gear" } } })
   end)
 
-  it("says a check is running, or that none ran yet", function()
-    expect(M.Gear(last, true, clock)[1].lines).to_equal({ "Checking every item in reach..." })
-    expect(M.Gear(nil, false, clock)[1].title).to_equal("Gear check")
+  it("has no Check gear button (it is on the Tools tab), and says so when automatic checks are off", function()
+    for _, s in ipairs(M.Gear(last, false, clock, true)) do expect(s.actions).to_be_nil() end
+    expect(M.Gear(last, false, clock, false)[1].lines[1]).to_equal("Automatic checks are off (Check gear automatically, in the Gear options). Check gear on the Tools tab runs one.")
+  end)
+
+  it("says a first check is running, or that none ran yet", function()
+    expect(M.Gear(nil, true, clock, true)[1].lines[2]).to_equal("Checking every item in reach...")
+    expect(M.Gear(nil, false, clock, true)[1]).to_equal({ title = "Gear check", lines = {
+      "Checked automatically when a merchant, loot, a quest reward or the auction house opens, and when your bags change.",
+      "No gear check yet this session." } })
   end)
 end)
 

@@ -67,37 +67,79 @@ function Models.Now(input)
   return sections
 end
 
---- Training: what Training:Sections gives, then the talent plan ("> " marks the next point).
-function Models.Training(training, talentLines)
+--- Training: what Training:Sections gives, then the talent plan ("> " marks the first plan step the talents lack)
+--- under how many points are unspent: with none, that step is one the player's spent points passed over.
+function Models.Training(training, talentLines, unspent)
   local sections = {}
   for _, s in ipairs(training) do sections[#sections + 1] = s end
-  if #talentLines > 0 then add(sections, "Talent plan", talentLines) end
+  if #talentLines > 0 then
+    local lines = {}
+    if (unspent or 0) > 0 then
+      lines[1] = string.format("%d unspent talent point%s.", unspent, unspent == 1 and "" or "s")
+    else
+      for _, l in ipairs(talentLines) do
+        if l:sub(1, 2) == "> " then lines[1] = "No unspent talent points; > is the first plan step your talents lack." break end
+      end
+    end
+    for _, l in ipairs(talentLines) do lines[#lines + 1] = l end
+    add(sections, "Talent plan", lines)
+  end
   return sections
 end
 
---- Gear: the last gear check (GearCheck.last, nil before any), or a note that one is running; and its button.
-function Models.Gear(last, running, clock)
+local WHERE = { equipped = "worn", bags = "in your bags", merchant = "at the merchant", auction = "at the auction house",
+  loot = "in the loot", reward = "as a quest reward" }
+local TRIGGER = { manual = "by hand", merchant = "merchant opened", bags = "bags changed", auction = "auction house results",
+  loot = "loot opened", reward = "quest reward shown" }
+-- Why Pawn's verdict was not compared (Sources/Pawn/Live.lua skipReason, and no-pawn when Pawn is not loaded).
+local SKIPPED = { ["pawn-silent-equipped"] = "worn (Pawn does not score an item you wear)", ["pawn-not-ready"] = "Pawn's data not loaded",
+  ["no-tauracle-score"] = "no scale in your plan", ["not-pawn-scored"] = "scored from another source than Pawn",
+  ["scale-hidden-in-pawn"] = "your scale is hidden in Pawn", ["no-pawn"] = "Pawn not loaded" }
+
+-- "10 worn (...), 1 Pawn's data not loaded", most first.
+local function skippedText(skipped)
+  local list = {}
+  for reason, n in pairs(skipped or {}) do list[#list + 1] = { reason = reason, n = n } end
+  table.sort(list, function(a, b) return a.n ~= b.n and a.n > b.n or a.reason < b.reason end)
+  for i, s in ipairs(list) do list[i] = s.n .. " " .. (SKIPPED[s.reason] or s.reason) end
+  return table.concat(list, ", ")
+end
+
+--- Gear: whether the check runs by itself, and the last check (GearCheck.last, nil before any) with where its items
+--- came from, what was checked and what was skipped and why, its upgrades and where Pawn disagrees. Check gear runs
+--- one by hand from the Tools tab.
+function Models.Gear(last, running, clock, auto)
   local sections = {}
-  if running then
-    add(sections, "Gear check", { "Checking every item in reach..." })
-  elseif not last then
-    add(sections, "Gear check", { "No gear check yet this session. It compares what you wear, carry, and see at an open merchant or auction house with Pawn." })
-  else
-    local c = last.counts
-    add(sections, "Gear check at " .. clock(last.time), {
-      string.format("%d items: %d worn, %d in bags, %d at the merchant, %d at the auction house.", last.items, c.equipped, c.bags, c.merchant, c.auction),
-      string.format("Pawn compared %d: agrees on %d, disagrees on %d.", last.compared, last.agree, last.disagree),
-    })
-    local lines = {}
-    for i, u in ipairs(last.upgrades) do lines[i] = u.link .. ": " .. u.line end
-    add(sections, "Upgrades", #lines > 0 and lines or { "None of the items checked is an upgrade." })
-    lines = {}
-    for i, d in ipairs(last.disagreements) do
-      lines[i] = string.format("%s: Tauracle says %s, Pawn says %s", d.link, d.tauracle and "upgrade" or "no upgrade", d.pawn and "upgrade" or "no upgrade")
-    end
-    if #lines > 0 then add(sections, "Pawn disagrees", lines) end
+  local intro = auto and "Checked automatically when a merchant, loot, a quest reward or the auction house opens, and when your bags change."
+    or "Automatic checks are off (Check gear automatically, in the Gear options). Check gear on the Tools tab runs one."
+  if not last then
+    add(sections, "Gear check", { intro, running and "Checking every item in reach..." or "No gear check yet this session." })
+    return sections
   end
-  sections[#sections].actions = { { label = "Check gear", command = "check", args = { "gear" } } }
+  local c = last.counts
+  local found = {}
+  for _, key in ipairs({ "merchant", "auction", "loot", "reward" }) do
+    if (c[key] or 0) > 0 then found[#found + 1] = string.format(", %d %s", c[key], WHERE[key]) end
+  end
+  local reach = (c.equipped or 0) + (c.bags or 0) + (c.merchant or 0) + (c.auction or 0) + (c.loot or 0) + (c.reward or 0)
+  local checked = string.format("Checked %d items in reach (%d worn, %d in bags%s): %d gear, %d not gear", reach,
+    c.equipped or 0, c.bags or 0, table.concat(found), last.items, last.notGear or 0)
+  if (last.unloaded or 0) > 0 then checked = checked .. string.format(", %d never loaded", last.unloaded) end
+  if (last.capped or 0) > 0 then checked = checked .. string.format(", %d did not fit in the Journal", last.capped) end
+  local pawn = string.format("Pawn compared %d of the %d gear items: agrees on %d, disagrees on %d.", last.compared, last.items,
+    last.agree, last.disagree)
+  local skipped = skippedText(last.skipped)
+  if skipped ~= "" then pawn = pawn .. " Not compared: " .. skipped .. "." end
+  add(sections, string.format("Gear check at %s, %s", clock(last.time), TRIGGER[last.source or "manual"] or last.source),
+    { intro, checked .. ".", pawn })
+  local lines = {}
+  for i, u in ipairs(last.upgrades) do lines[i] = string.format("%s%s: %s", u.link, u.source and (" " .. (WHERE[u.source] or u.source)) or "", u.line) end
+  add(sections, "Upgrades", #lines > 0 and lines or { "None of the items checked is an upgrade." })
+  lines = {}
+  for i, d in ipairs(last.disagreements) do
+    lines[i] = string.format("%s: Tauracle says %s, Pawn says %s", d.link, d.tauracle and "upgrade" or "no upgrade", d.pawn and "upgrade" or "no upgrade")
+  end
+  if #lines > 0 then add(sections, "Pawn disagrees", lines) end
   return sections
 end
 

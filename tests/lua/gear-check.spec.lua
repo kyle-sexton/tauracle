@@ -77,7 +77,7 @@ PawnGetSingleValueFromItem = function(data) local a = items[data.Link].answer re
 local BEST = { best = { ["\"Classic\":DRUID2"] = true }, value = 10 }
 item("[Helm]", { itemId = 1, equipped = true, isUpgrade = false, score = 10, provenance = pawn }, BEST)
 item("[Chest]", { itemId = 5, equipped = true, isUpgrade = false, score = 20, provenance = pawn }, BEST)
-item("[Boots]", { itemId = 8, isUpgrade = true, score = 12, percent = 0.2, provenance = pawn },
+item("[Boots]", { itemId = 8, usable = true, isUpgrade = true, score = 12, percent = 0.2, provenance = pawn },
   { upgrades = { { ScaleName = "\"Classic\":DRUID3", PercentUpgrade = 0.2 } }, value = 12 })
 
 local equipped, bags = {}, {}
@@ -118,6 +118,7 @@ describe("/taur check gear", function()
     local s = summary(list)
     expect({ s.equipped, s.bags, s.merchant, s.auction, s.unloaded, s.compared, s.agree, s.disagree, s.items, s.notGear, s.capped })
       .to_equal({ 2, 2, 0, 0, 0, 3, 2, 1, 3, 1, 0 })
+    expect(s.source).to_equal("manual")
     expect(list[#list].kind).to_equal("gear-check")
     expect(printed[#printed]).to_equal("Tauracle: checked 3 items (Pawn agrees on 2, disagrees on 1); /reload to save")
     local last = ns.GearCheck.last
@@ -178,5 +179,99 @@ describe("/taur check gear", function()
     expect({ s.items, s.capped, s.bags }).to_equal({ 99, 51, 150 })
     expect(printed[#printed]).to_equal("Tauracle: checked 99 items (Pawn agrees on 99, disagrees on 0); /reload to save; "
       .. "51 more did not fit in the Journal")
+  end)
+end)
+
+describe("Why an item was not compared", function()
+  it("counts each reason Pawn's verdict was skipped, so the checked items add up", function()
+    item("[Cloak]", { itemId = 30, isUpgrade = false, provenance = pawn }, { value = 2 })
+    equipped, bags = { [1] = "[Helm]" }, { "[Cloak]", "[Potion]" }
+    local s = summary(run())
+    local last = ns.GearCheck.last
+    expect({ last.items, last.compared, last.notGear }).to_equal({ 2, 1, 1 })
+    expect(last.skipped).to_equal({ ["no-tauracle-score"] = 1 })
+    expect(s.skipped).to_equal("no-tauracle-score:1")
+  end)
+end)
+
+describe("Automatic gear check", function()
+  local function fresh()
+    TauracleJournal = nil
+    ns.Journal:Init()
+    ns.GearCheck.journaled, ns.GearCheck.told, ns.GearCheck.pending = {}, {}, nil
+    printed, frames = {}, {}
+  end
+  local function trigger(source, links)
+    ns.GearCheck:Trigger(source, links)
+    runFrames()
+    return TauracleJournal.entries
+  end
+
+  it("makes one run of a merchant's show, its update and the bag change they bring, named for the merchant", function()
+    fresh()
+    equipped, bags, merchant, merchantOpen = { [1] = "[Helm]" }, {}, { "[Ring]" }, true
+    ns.GearCheck:Trigger("bags")
+    ns.GearCheck:Trigger("merchant")
+    ns.GearCheck:Trigger("merchant")
+    expect(#frames).to_equal(1)
+    runFrames()
+    local runs = entries(TauracleJournal.entries, "gear-check")
+    expect(#runs).to_equal(1)
+    expect({ runs[1].data.source, runs[1].data.merchant }).to_equal({ "merchant", 1 })
+    expect(ns.GearCheck.last.source).to_equal("merchant")
+    merchantOpen = false
+  end)
+
+  it("notes an upgrade once, naming the item, where it is and the gain, and never a check that found none", function()
+    fresh()
+    equipped, bags = { [1] = "[Helm]" }, {}
+    trigger("bags")
+    expect(printed).to_equal({})
+    bags = { "[Boots]" }
+    trigger("bags")
+    expect(printed[1]).to_equal("Tauracle: [Boots] in your bags: upgrade +20.0% vs ? (?)")
+    expect(#printed).to_equal(1)
+    trigger("bags")
+    expect(#printed).to_equal(1)
+  end)
+
+  it("checks the loot it was opened for, and says where the upgrade is", function()
+    fresh()
+    equipped, bags = {}, {}
+    local list = trigger("loot", { "[Boots]" })
+    expect(summary(list).loot).to_equal(1)
+    expect(printed[1]).to_equal("Tauracle: [Boots] in the loot: upgrade +20.0% vs ? (?)")
+    expect(#printed).to_equal(1)
+  end)
+
+  it("journals an item once a session, and no summary for a run that met nothing new", function()
+    fresh()
+    equipped, bags = { [1] = "[Helm]" }, { "[Chest]" }
+    local first = trigger("bags")
+    expect(#entries(first, "item-stats")).to_equal(2)
+    expect(#entries(first, "gear-check")).to_equal(1)
+    local count = #TauracleJournal.entries
+    trigger("bags")
+    expect(#TauracleJournal.entries).to_equal(count)
+    expect(ns.GearCheck.last.compared).to_equal(2)
+  end)
+
+  it("waits for combat to end, and does nothing while switched off", function()
+    fresh()
+    equipped, bags = { [1] = "[Helm]" }, {}
+    local fighting = true
+    api.InCombat = function() return fighting end
+    trigger("bags")
+    expect(#entries(TauracleJournal.entries, "gear-check")).to_equal(0)
+    fighting = false
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    runFrames()
+    expect(#entries(TauracleJournal.entries, "gear-check")).to_equal(1)
+    api.InCombat = function() return false end
+    fresh()
+    ns.Settings:Set("gearAutoCheck", false)
+    ns.GearCheck:Trigger("bags")
+    expect(#frames).to_equal(0)
+    ns.Settings:Set("gearAutoCheck", true)
   end)
 end)

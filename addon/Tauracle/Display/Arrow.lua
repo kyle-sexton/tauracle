@@ -16,7 +16,7 @@ function Arrow:Draw()
   else
     rotation, yards = api.WorldVector(t.uiMapId, t.x, t.y)
   end
-  if not rotation then
+  if not rotation or self.covered then
     self.frame:SetAlpha(0)
     return
   end
@@ -60,6 +60,12 @@ function Arrow:SetTarget(point)
   self.frame = self.frame or build()
   self.frame:Show()
   self:Draw()
+end
+
+--- Hides the arrow while the Tauracle window is open (its distance drew over the window), and shows it again after.
+function Arrow:Cover(covered)
+  self.covered = covered
+  if self.frame and self.target then self:Draw() end
 end
 
 ns.Arrow = Arrow
