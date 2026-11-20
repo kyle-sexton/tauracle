@@ -259,6 +259,56 @@ describe("Route service", function()
   end)
 end)
 
+describe("Route steps the player cannot do yet", function()
+  -- QuestieDB's prerequisites, as QuestSource:Prerequisites gives them, over the route's own sources.
+  local before = {
+    [752] = { name = "Betrayal from Within", single = { 9002 }, group = {}, exclusive = {} },
+    [9002] = { name = "Blood Shards of Agamaggan", single = { 9001 }, group = {}, exclusive = {} },
+    [9001] = { name = "Tribes at War", single = {}, group = {}, exclusive = {} },
+  }
+  local function withPrerequisites(fn)
+    local real = ns.Sources
+    ns.Sources = {
+      Answers = function(_, ...) return real:Answers(...) end,
+      Ask = function(_, port, method, q, ...)
+        if port == "QuestSource" and method == "Prerequisites" then return before[q] and { value = before[q] } or nil end
+        return real:Ask(port, method, q, ...)
+      end,
+    }
+    fn()
+    ns.Sources = real
+  end
+
+  it("moves past an accept whose prerequisite is not done, and says on the step line what opens it", function()
+    withPrerequisites(function()
+      reset()
+      game.log[747], game.log[9001] = true, true
+      local current = Route:Current()
+      expect(current.value.text).to_equal("Talk to Greatmother Hawkwind")
+      expect(Route:View(current.value, nil, nil, current.waiting).text)
+        .to_equal("Talk to Greatmother Hawkwind - Accept 753 - Betrayal from Within needs Blood Shards of Agamaggan first, which opens after you turn in Tribes at War")
+      expect(Route:Ahead(1)[1].text).to_equal(Route:View(current.value, nil, nil, current.waiting).text)
+      game.log[9002] = true
+      expect(Route:View(current.value, nil, nil, Route:Current().waiting).text)
+        .to_equal("Talk to Greatmother Hawkwind - Accept 753 - Betrayal from Within opens after you turn in Blood Shards of Agamaggan")
+      game.log[9001], game.log[9002] = nil, nil
+      expect(Route:View(current.value, nil, nil, Route:Current().waiting).text)
+        .to_equal("Talk to Greatmother Hawkwind - Accept 753 - Betrayal from Within needs Blood Shards of Agamaggan first")
+    end)
+  end)
+
+  it("comes back to the accept once its prerequisite is turned in this session", function()
+    withPrerequisites(function()
+      reset()
+      game.log[747], game.done[9001] = true, true
+      expect(Route:Current().value.text).to_equal("Talk to Greatmother Hawkwind")
+      ns.Events:Dispatch("QUEST_TURNED_IN", 9002)
+      expect(Route:Current().value.text).to_equal("Talk to Chief Hawkwind")
+      expect(Route:Current().waiting).to_equal({})
+    end)
+  end)
+end)
+
 describe("RestedXP adapter", function()
   it("probes the compiled route and converts a point, falling back to the guide's map coordinates", function()
     local ok, detail = ns.SourceAdapters.RestedXP.probe()

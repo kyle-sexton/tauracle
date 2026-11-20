@@ -26,6 +26,7 @@ local quests = {
     objectives = { { { 300, nil, 1 } }, nil, { { 400, nil, 5 } }, { 76, 3000 }, nil, { { 133, "Cast it" } } },
     triggerEnd = { "Find the camp", { [141] = { { 60, 60 } } } },
     extraObjectives = { { { [141] = { { 70, 70 } } }, "event", "Use the totem", 2 }, { nil, "slay", "Unplaced", 1 } } },
+  [6] = { name = "Betrayal from Within", questLevel = 25, preQuestSingle = { 4, 5 }, preQuestGroup = { 3 }, exclusiveTo = { 7 } },
 }
 local npcs = {
   [100] = { name = "Starter", spawns = { [141] = { { 50, 25 } } }, friendlyToFaction = "AH" },
@@ -146,6 +147,13 @@ describe("QuestieDB adapter", function()
     expect(qs:NpcQuests(303)).to_equal({ starts = { 5 }, ends = { 2, 5 } })
     expect(qs:NpcQuests(9999)).to_be_nil()
     expect({ qs:DropRate(400, 300), qs:DropRate(400, 301), qs:DropRate(400, 302) }).to_equal({ 35.5, 4 })
+  end)
+
+  it("gives the quests that come before a quest, with its name, and nil for a quest it does not know", function()
+    local qs = adapter.provides.QuestSource
+    expect(qs:Prerequisites(6)).to_equal({ name = "Betrayal from Within", single = { 4, 5 }, group = { 3 }, exclusive = { 7 } })
+    expect(qs:Prerequisites(4)).to_equal({ name = "Elsewhere", single = {}, group = {}, exclusive = {} })
+    expect(qs:Prerequisites(9999)).to_be_nil()
   end)
 
   it("fails the probe when the copy is missing", function()

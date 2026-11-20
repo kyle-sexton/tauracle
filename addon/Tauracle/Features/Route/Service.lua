@@ -8,8 +8,21 @@ local api = ns.ClientApi
 
 local turnedIn, levelUp = {}, nil
 
+-- QuestSource:Prerequisites per quest (false: no source knows it), kept for one set of sources: the data never changes
+-- in a session, and the route asks for every accept ahead on each refresh.
+local before, beforeFrom = {}, nil
+local function prerequisites(q)
+  if beforeFrom ~= ns.Sources then before, beforeFrom = {}, ns.Sources end
+  if before[q] == nil and ns.Sources then
+    local answer = ns.Sources:Ask("QuestSource", "Prerequisites", q)
+    before[q] = answer and answer.value or false
+  end
+  return before[q] or nil
+end
+
 -- The game as the route rules read it. A quest turned in this session counts as done at once, and the level
--- from PLAYER_LEVEL_UP before UnitLevel has caught up.
+-- from PLAYER_LEVEL_UP before UnitLevel has caught up. Waits reads QuestieDB's prerequisites as Questie does
+-- (Features/Quests/Rules.lua): every group quest and one single quest turned in, no exclusive quest taken.
 local state = {
   Done = function(_, q) return turnedIn[q] == true or api.IsQuestCompleted(q) end,
   InLog = function(_, q) return not turnedIn[q] and api.IsQuestInLog(q) end,
@@ -19,6 +32,23 @@ local state = {
   Xp = function() return api.PlayerXP() end,
   Bound = function(_, areaId) return api.BoundAt(areaId) end,
   KnowsFlight = function(_, location) return ns.Flights and ns.Flights:Knows(location) end,
+  Waits = function(self, q)
+    local p = prerequisites(q)
+    if not p then return nil end
+    for _, id in ipairs(p.exclusive) do
+      if self:Done(id) or self:InLog(id) then return { took = id } end
+    end
+    for _, id in ipairs(p.group) do
+      if not self:Done(id) then return { needs = id } end
+    end
+    if #p.single == 0 then return nil end
+    local needs = p.single[1]
+    for _, id in ipairs(p.single) do
+      if self:Done(id) then return nil end
+      if self:InLog(id) then needs = id end
+    end
+    return { needs = needs }
+  end,
 }
 
 local Route = {}
@@ -34,7 +64,8 @@ function Route:Context()
   }
 end
 
---- Sourced<RouteStep>?: the step to do now; nil when the route is off, no source answers, or the route ends.
+--- Sourced<RouteStep>?: the step to do now, with `waiting`: the accepts passed on the way because the player cannot take
+--- them yet (RoutePort.Upcoming `passed`); nil when the route is off, no source answers, or the route ends.
 --- Sources are asked in plan order (RestedXP, then Aggregate); the first with a guide for the level and a step
 --- left wins, so the aggregate fills every level RestedXP has no guide for. `ctx` and `st` default to the player.
 function Route:Current(ctx, st)
@@ -42,8 +73,8 @@ function Route:Current(ctx, st)
   if ctx.mode == "complete" or not ns.Sources then return nil end
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     if ns.RoutePort.Serves(answer.value, ctx.level) then
-      local step, position = ns.RoutePort.Current(answer.value, ctx, st)
-      if step then return { value = step, position = position, provenance = answer.provenance, steps = answer.value } end
+      local step, position, waiting = ns.RoutePort.Current(answer.value, ctx, st)
+      if step then return { value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting } end
     end
   end
   return nil
@@ -191,17 +222,48 @@ local function questText(element, level)
   return (string.gsub(text, " %(%d+ xp%)$", "")) .. " (" .. xp .. " xp)"
 end
 
---- What the route line shows for a step: its text with the open quest texts (and the experience each gives), where
---- it is, the step's warnings and the dangerous mobs near it. `ctx` and `st` default to the player.
-function Route:View(step, ctx, st)
+local function questName(q)
+  local p = prerequisites(q)
+  return p and p.name or ("quest " .. q)
+end
+
+-- Why the player cannot take an accept yet, in a few words, naming the quest that opens it.
+local function waitText(q, st)
+  local wait = st.Waits and st:Waits(q)
+  if not wait then return nil end
+  local name = questName(q)
+  if wait.took then return name .. " is closed: you took " .. questName(wait.took) end
+  if st:InLog(wait.needs) then return name .. " opens after you turn in " .. questName(wait.needs) end
+  local deeper = st:Waits(wait.needs)
+  if deeper and deeper.needs and st:InLog(deeper.needs) then
+    return name .. " needs " .. questName(wait.needs) .. " first, which opens after you turn in " .. questName(deeper.needs)
+  end
+  return name .. " needs " .. questName(wait.needs) .. " first"
+end
+
+--- What the route line shows for a step: its text with the open quest texts (and the experience each gives), why
+--- its accepts and the `waiting` ones passed on the way (Route:Current) cannot be taken yet, where it is, the step's
+--- warnings and the dangerous mobs near it. `ctx` and `st` default to the player.
+function Route:View(step, ctx, st, waiting)
   ctx, st = ctx or self:Context(), st or state
   local parts = {}
   if step.text then parts[1] = step.text end
-  local quests = {}
+  local quests, unavailable = {}, {}
   for _, element in ipairs(step.elements) do
-    if element.text and ns.RoutePort.Element(element, ctx, st) == "open" then quests[#quests + 1] = questText(element, ctx.level) end
+    local status = element.text and ns.RoutePort.Element(element, ctx, st)
+    if status == "open" then quests[#quests + 1] = questText(element, ctx.level) end
+    if status == "unavailable" then unavailable[#unavailable + 1] = element end
   end
   if #quests > 0 then parts[#parts + 1] = table.concat(quests, ", ") end
+  local reasons, seen = {}, {}
+  for _, list in ipairs({ unavailable, waiting or {} }) do
+    for _, element in ipairs(list) do
+      local reason = not seen[element.questId] and waitText(element.questId, st)
+      seen[element.questId] = true
+      if reason then reasons[#reasons + 1] = reason end
+    end
+  end
+  if #reasons > 0 then parts[#parts + 1] = table.concat(reasons, "; ") end
   local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step" }
   local point = self:Point(step)
   if point then
@@ -219,7 +281,7 @@ function Route:Ahead(count)
   if not current then return {} end
   local views, choices = {}, ns.RouteChoices
   for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count + 1)) do
-    local view = self:View(item.step, ctx, state)
+    local view = self:View(item.step, ctx, state, item.passed)
     view.note = choices and choices:Note(item.step) or nil
     views[#views + 1] = view
   end
@@ -285,7 +347,7 @@ local stepListeners = {}
 --- plan points at the corpse or a spirit healer under its own switch, Route:Death).
 function Route:Draw(current, plan)
   self.guideKey = plan and plan.key or nil
-  local view = current and self:View(current.value) or nil
+  local view = current and self:View(current.value, nil, nil, current.waiting) or nil
   if view and plan then view.travel = plan.text end
   ns.RouteLine:Show(view)
   ns.Arrow:SetTarget(plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil)

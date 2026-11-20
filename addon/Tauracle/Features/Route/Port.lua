@@ -10,9 +10,11 @@
 --     { { x, y } } } } and pins? = { { uiMapId, x, y, label? } } for the map (Features/Route/Pins.lua).
 -- A route state answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level,
 -- needed), and optionally Bound(areaId) (whether the hearth is bound there; nil when unknown) and KnowsFlight(location)
--- (whether the character has that flight path; nil until Tauracle has read the flight master's map once).
+-- (whether the character has that flight path; nil until Tauracle has read the flight master's map once), and
+-- Waits(q) (why a quest not yet taken cannot be taken now: { needs = questId } or { took = questId }; nil when it can or
+-- the state cannot tell).
 -- Progress counts quest, xp and fp (get the flight path) elements; text and travel steps are hints; optional and
--- completewith steps never block.
+-- completewith steps never block, and neither does a quest the player cannot take yet.
 local _, ns = ...
 
 local function applies(filter, ctx) return ns.RouteFilter.Applies(filter, ctx) end
@@ -66,7 +68,8 @@ local function reached(state, level, xp)
   return now >= level or (now == level - 1 and needed - into <= -xp)
 end
 
---- "done", "open", or nil when the element does not count (a hint, filtered out, or a quest never taken).
+--- "done", "open", "unavailable" (an accept the player cannot take yet, state:Waits), or nil when the element does not
+--- count (a hint, filtered out, or a turn-in of a quest never taken).
 function Port.Element(element, ctx, state)
   if not applies(element.filter, ctx) then return nil end
   local kind, q = element.kind, element.questId
@@ -76,7 +79,10 @@ function Port.Element(element, ctx, state)
     if known == nil then return nil end
     return known and "done" or "open"
   end
-  if kind == "accept" then return (state:Done(q) or state:InLog(q)) and "done" or "open" end
+  if kind == "accept" then
+    if state:Done(q) or state:InLog(q) then return "done" end
+    return (state.Waits and state:Waits(q)) and "unavailable" or "open"
+  end
   if kind ~= "turnin" and kind ~= "complete" then return nil end
   if state:Done(q) then return "done" end
   if not state:InLog(q) then return nil end
@@ -147,7 +153,8 @@ end
 --- Up to n steps to do, from now on, each { step, position }: steps that apply, block and are not done, at or
 --- after the last step with a finished quest or xp element, so a quest the player skipped never pulls the
 --- route back. Aggregate steps never set that mark: their quests are done in any order (some through RestedXP).
---- Guides whose top level is below the player's are skipped.
+--- Guides whose top level is below the player's are skipped. The first also carries `passed`: the accept elements
+--- the player cannot take yet on the steps from that mark up to it, which is why the route moved on.
 -- Aggregate routes run to thousands of steps and set no mark, so one pass stops at the n-th open step.
 local function upcomingAggregate(steps, ctx, state, n, level)
   local out = {}
@@ -170,7 +177,7 @@ function Port.Upcoming(steps, ctx, state, n)
   if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
   local level, open, mark = state:Level(), {}, 1
   for i, step in ipairs(steps) do
-    if (step.top == nil or step.top >= level) and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state) then
+    if (step.top == nil or step.top >= level) and Port.Applies(step, ctx, state) then
       local count = 0
       for _, element in ipairs(step.elements) do
         local status = Port.Element(element, ctx, state)
@@ -180,7 +187,8 @@ function Port.Upcoming(steps, ctx, state, n)
           count = count + 1
         end
       end
-      open[i] = count
+      -- A step set aside is never one to do, but its finished quests still hold the mark, so a skip moves on.
+      if not Port.Skipped(step, ctx) then open[i] = count end
     end
   end
   local out = {}
@@ -191,13 +199,25 @@ function Port.Upcoming(steps, ctx, state, n)
       if #out >= n then break end
     end
   end
+  if out[1] then
+    local passed = {}
+    for i = mark, out[1].position - 1 do
+      local step = steps[i]
+      if open[i] and not step.optional and not step.completewith then
+        for _, element in ipairs(step.elements) do
+          if Port.Element(element, ctx, state) == "unavailable" then passed[#passed + 1] = element end
+        end
+      end
+    end
+    out[1].passed = passed
+  end
   return out
 end
 
---- The step to do now and its position (Port.Upcoming's first).
+--- The step to do now, its position and the elements passed on the way (Port.Upcoming's first).
 function Port.Current(steps, ctx, state)
   local first = Port.Upcoming(steps, ctx, state, 1)[1]
-  if first then return first.step, first.position end
+  if first then return first.step, first.position, first.passed end
   return nil
 end
 

@@ -195,6 +195,16 @@ function QuestSource:Rules(id)
   return r
 end
 
+--- What comes before a quest, for the route (Features/Route/Service.lua): { name, single = { questId } (one of them
+--- turned in), group = { questId } (every one turned in), exclusive = { questId } (none taken) }; nil for an unknown quest.
+function QuestSource:Prerequisites(id)
+  local lib = db()
+  local Q = lib and lib.Quest
+  local name = Q and Q.Get(id, "name")
+  if name == nil then return nil end
+  return { name = name, single = Q.Get(id, "preQuestSingle") or {}, group = Q.Get(id, "preQuestGroup") or {}, exclusive = Q.Get(id, "exclusiveTo") or {} }
+end
+
 --- QuestieDB's QuestXP support table entry for a quest: its level and base experience, or nil.
 function QuestSource:Xp(id)
   local lib = db()
