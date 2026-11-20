@@ -108,7 +108,41 @@ describe("Objective pins", function()
     for i, pin in ipairs(drawn.objectives) do keys[i] = pin.key end
     expect(keys).to_equal({ "objective:50:1:1413:0.300:0.300", "objective:50:2:1413:0.400:0.400", "objective:50:2:1413:0.600:0.600" })
     expect(drawn.objectives[1].minimap).to_equal(true)
-    expect(drawn.objectives[1].lines).to_equal({ { "Raptor Hunt" }, { "Kill Sunscale Raptor x6", 1, 1, 1 } })
+    expect(drawn.objectives[1].lines).to_equal({ { "Raptor Hunt" },
+      { "|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Sunscale Raptor x6", 1, 1, 1 } })
+  end)
+
+  it("draws each objective as a small dot in its quest's colour, collapsing repeats and naming no source in the tooltip", function()
+    local pin = drawn.objectives[1]
+    expect(pin.icon).to_be_nil()
+    expect(pin.dot).to_equal(ns.QuestObjectives.Color(50))
+    expect({ pin.collapse, pin.noSource }).to_equal({ true, true })
+    expect(drawn.objectives[2].lines[2][1]).to_equal("|TInterface\\GossipFrame\\VendorGossipIcon:12|t Collect Raptor Claw x4")
+    expect(drawn.objectives[3].lines[2][1]).to_equal("|TInterface\\GossipFrame\\TaxiGossipIcon:12|t Light the signal fire")
+  end)
+
+  it("gives each quest a steady colour that reads on the parchment map and is never danger red", function()
+    local Color = ns.QuestObjectives.Color
+    expect(Color(50)).to_equal(Color(50))
+    expect(Color(50) == Color(51)).to_equal(false)
+    local distinct, n = {}, 0
+    for q = 1, 60 do
+      local c = Color(q)
+      local red = c[1] > 0.7 and c[2] < 0.45 and c[3] < 0.45
+      local parchment = c[1] > 0.6 and c[2] > 0.4 and c[3] < 0.35
+      expect({ q, red, parchment }).to_equal({ q, false, false })
+      local key = c[1] .. "," .. c[2] .. "," .. c[3]
+      if not distinct[key] then distinct[key], n = true, n + 1 end
+    end
+    expect(n >= 6).to_equal(true)
+  end)
+
+  it("keeps the objective pins' sources in the journal", function()
+    ns.QuestObjectives.count = nil
+    ns.QuestObjectives:Refresh()
+    local entry
+    for _, e in ipairs(TauracleJournal.entries) do if e.kind == "objective-pins" then entry = e end end
+    expect(entry.data.sources).to_equal("Snapshot")
   end)
 
   it("drops an objective's pins once the game marks it done", function()
@@ -152,7 +186,7 @@ describe("Objective pins", function()
         for _, pin in ipairs(ns.QuestObjectives:PinsFor(1413, ns.QuestObjectives:Scope())) do titles[pin.title] = (titles[pin.title] or 0) + 1 end
         expect(titles).to_equal({ ["Raptor Hunt"] = 3, ["Next Step"] = 1 })
         expect(last().kind).to_equal("objective-pins")
-        expect(last().data).to_equal({ uiMapId = 1413, count = 4, scope = "route" })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 4, scope = "route", sources = "Snapshot" })
       end)
     end)
 
@@ -171,7 +205,7 @@ describe("Objective pins", function()
       expect(ns.Settings:Option("questObjectivesAll").default).to_equal(false)
       withRoute(function()
         ns.Features:Set("questObjectivesAll", true)
-        expect(last().data).to_equal({ uiMapId = 1413, count = 6, scope = "all" })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 6, scope = "all", sources = "Snapshot" })
         ns.Features:Set("questObjectivesAll", false)
         expect(last().data.scope).to_equal("route")
       end)
@@ -192,7 +226,7 @@ describe("Objective pins", function()
       withRoute(function()
         window = nil
         ns.QuestObjectives:Refresh()
-        expect(last().data).to_equal({ uiMapId = 1413, count = 6, scope = "all" })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 6, scope = "all", sources = "Snapshot" })
       end)
     end)
   end)

@@ -6,14 +6,28 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
+-- The kind of an objective, as a small icon before its tooltip line (the pin itself is a dot): kill, collect, use, go.
 local ICON = {
   creature = "Interface\\GossipFrame\\BattleMasterGossipIcon", killcredit = "Interface\\GossipFrame\\BattleMasterGossipIcon",
   item = "Interface\\GossipFrame\\VendorGossipIcon", object = "Interface\\GossipFrame\\BinderGossipIcon",
   event = "Interface\\GossipFrame\\TaxiGossipIcon", extra = "Interface\\GossipFrame\\TaxiGossipIcon",
 }
 local VERB = { creature = "Kill", killcredit = "Kill", item = "Collect", object = "Use", event = "Go to", extra = "Do" }
+-- Dot colours that stand out on the yellow and brown zone maps; no red (danger pins), orange or yellow. Basis: judgment.
+local PALETTE = {
+  { 0.25, 0.55, 1 }, { 0.1, 0.85, 0.95 }, { 0.2, 0.8, 0.25 }, { 0.7, 0.45, 1 }, { 1, 1, 1 }, { 0, 0.6, 0.55 }, { 1, 0.45, 0.85 },
+}
 
 local Objectives = {}
+
+--- The dot colour of a quest's objective pins, { r, g, b }, the same for the quest every time.
+function Objectives.Color(questId) return PALETTE[(questId or 0) % #PALETTE + 1] end
+
+-- An objective's tooltip line: its kind's icon, then what it asks.
+local function tipLine(o)
+  local icon = ICON[o.kind]
+  return { (icon and ("|T" .. icon .. ":12|t ") or "") .. Objectives.Text(o), 1, 1, 1 }
+end
 
 --- What an objective asks, as the pin and tooltip say it: its own text, else verb, name and count.
 function Objectives.Text(o)
@@ -80,17 +94,19 @@ local function spotPin(uiMapId, open, tip)
   local q = open.quest
   local lines = { tip[1], tip[2], { "Learned spot: " .. string.format(ORIGIN[origin], senders or 0), 0.6, 0.8, 1 } }
   return { key = string.format("objective:%d:%d:spot", q.id, open.index), point = { uiMapId = uiMapId, x = x, y = y }, label = "",
-    title = q.name, icon = ICON[open.objective.kind], minimap = true, lines = lines, provenance = open.provenance, learned = origin }
+    title = q.name, dot = Objectives.Color(q.id), collapse = true, noSource = true, minimap = true, lines = lines,
+    provenance = open.provenance, learned = origin }
 end
 
 --- The pins of the open objectives on `uiMapId`; with `only` ({ [questId] = true }), only those quests'. An
 --- objective with a learned spot shows that one spot (nothing here when the spot is on another map), else every
---- QuestieDB spawn on the map.
+--- QuestieDB spawn on the map. Each is a dot in its quest's colour whose repeats collapse in a merged tooltip, with no
+--- source line there (Refresh journals the sources).
 function Objectives:PinsFor(uiMapId, only)
   local pins = {}
   for _, open in ipairs(self:Open()) do
     local q, o = open.quest, open.objective
-    local tip = { { q.name }, { Objectives.Text(o), 1, 1, 1 } }
+    local tip = { { q.name }, tipLine(o) }
     local spot = (not only or only[q.id]) and spotPin(uiMapId, open, tip)
     if spot then pins[#pins + 1] = spot end
     if spot == nil and (not only or only[q.id]) then
@@ -98,7 +114,8 @@ function Objectives:PinsFor(uiMapId, only)
         if p.uiMapId == uiMapId then
           pins[#pins + 1] = {
             key = string.format("objective:%d:%d:%d:%.3f:%.3f", q.id, open.index, uiMapId, p.x, p.y),
-            point = p, label = "", title = q.name, icon = ICON[o.kind], minimap = true, lines = tip, provenance = open.provenance,
+            point = p, label = "", title = q.name, dot = Objectives.Color(q.id), collapse = true, noSource = true, minimap = true,
+            lines = tip, provenance = open.provenance,
           }
         end
       end
@@ -113,11 +130,18 @@ function Objectives:Refresh()
   self.byNpc = nil
   local only, scope = self:Scope()
   local pins = ns.Features:IsOn("questObjectives") and self:PinsFor(uiMapId, only) or {}
+  local sources, seen = {}, {}
+  for _, pin in ipairs(pins) do
+    local id = pin.provenance and pin.provenance.sourceId
+    if id and not seen[id] then seen[id], sources[#sources + 1] = true, id end
+  end
+  table.sort(sources)
   ns.CombatQueue:Run(function()
     local count = ns.MapPins:Replace("objectives", pins)
     if count ~= self.count or scope ~= self.scope then
       self.count, self.scope = count, scope
-      ns.Journal:Append("objective-pins", "map:" .. uiMapId, { uiMapId = uiMapId, count = count, scope = scope })
+      ns.Journal:Append("objective-pins", "map:" .. uiMapId,
+        { uiMapId = uiMapId, count = count, scope = scope, sources = table.concat(sources, ",") })
     end
   end)
 end

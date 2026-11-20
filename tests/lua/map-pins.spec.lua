@@ -173,3 +173,70 @@ describe("MapPins minimap", function()
     expect(added).to_equal({ { "world", 1413, 0 }, { "minimap", 1413, false, false } })
   end)
 end)
+
+describe("MapPins dots and merged tooltips", function()
+  local function fake()
+    local f = { calls = {} }
+    return setmetatable(f, { __index = function(t, name)
+      return function(_, ...)
+        t.calls[name] = { ... }
+        if name == "CreateTexture" or name == "CreateFontString" then return fake() end
+        return nil
+      end
+    end })
+  end
+  local noop = function() end
+
+  it("draws a dot pin 10 px on the world map and 8 on the minimap in its colour, and a reused frame as a full-size white icon again", function()
+    local fakeLib = { AddWorldMapIconMap = noop, AddMinimapIconMap = noop, RemoveWorldMapIcon = noop, RemoveMinimapIcon = noop }
+    local library, createFrame, global = api.Library, api.CreateFrame, api.Global
+    api.Library = function() return fakeLib end
+    api.CreateFrame = function() return fake() end
+    api.Global = function() return fake() end
+    local r = ns.MapPins.HbdRenderer
+    r.frames, r.used, r.minimap = {}, {}, {}
+    local dot = { key = "objective:1", point = { uiMapId = 1413, x = 0.5, y = 0.5 }, label = "", dot = { 0.2, 0.5, 1 }, provenance = verified }
+    r:Draw("objectives", dot)
+    r:SetMinimap("objectives", dot, true)
+    local world, minimap = r.used.objectives[1], r.minimap.objectives[dot]
+    local sizes = { world.calls.SetSize, minimap.calls.SetSize }
+    local look = { world.icon.calls.SetTexture[1], world.icon.calls.SetVertexColor, world.ring.calls.SetShown[1] }
+    r:Clear("objectives")
+    r:Draw("quests", { key = "quest:1", point = { uiMapId = 1413, x = 0.5, y = 0.5 }, label = "5", provenance = verified })
+    local reused = r.used.quests[1]
+    api.Library, api.CreateFrame, api.Global = library, createFrame, global
+    expect(sizes).to_equal({ { 10, 10 }, { 8, 8 } })
+    expect(look).to_equal({ "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall", { 0.2, 0.5, 1 }, true })
+    expect(reused == world or reused == minimap).to_equal(true)
+    expect(reused.calls.SetSize).to_equal({ 16, 16 })
+    expect(reused.icon.calls.SetTexture).to_equal({ "Interface\\GossipFrame\\AvailableQuestIcon" })
+    expect(reused.icon.calls.SetVertexColor).to_equal({ 1, 1, 1 })
+    expect(reused.ring.calls.SetShown).to_equal({ false })
+  end)
+
+  it("collapses repeated objective lines in a merged tooltip and keeps other pins' lines and sources as they were", function()
+    local function objective(quest, text)
+      return { key = "objective:" .. text, lines = { { quest }, { text, 1, 1, 1 } }, collapse = true, noSource = true, provenance = verified }
+    end
+    local giver = { key = "quest:9", label = "12", title = "Raptor Hunt", provenance = verified }
+    local lines = ns.MapPins.TooltipLines({
+      objective("Weapons of Choice", "Collect Razormane Backstabber"), giver,
+      objective("Weapons of Choice", "Collect Razormane Backstabber"), objective("Weapons of Choice", "Collect Razormane Backstabber"),
+      objective("Weapons of Choice", "Collect Razormane Wand"),
+      objective("Raptor Pelts", "Kill Sunscale Raptor x6"), objective("Raptor Pelts", "Kill Sunscale Raptor x6"),
+    })
+    expect(lines).to_equal({
+      { "Weapons of Choice" }, { "Collect Razormane Backstabber x3", 1, 1, 1 }, { "Collect Razormane Wand", 1, 1, 1 },
+      { " " }, { "Raptor Hunt" }, { "Level 12", 1, 1, 1 }, { "Source: QuestieDB", 0.6, 0.6, 0.6 },
+      { " " }, { "Raptor Pelts" }, { "Kill Sunscale Raptor x6 (2 spots)", 1, 1, 1 },
+    })
+  end)
+
+  it("lists unmerged pins one after another, each with its source, as before", function()
+    local a = { key = "node:1", label = "", title = "Copper Vein", provenance = verified }
+    local b = { key = "node:2", label = "", title = "Copper Vein", provenance = verified }
+    expect(ns.MapPins.TooltipLines({ a, b })).to_equal({
+      { "Copper Vein" }, { "Source: QuestieDB", 0.6, 0.6, 0.6 }, { " " }, { "Copper Vein" }, { "Source: QuestieDB", 0.6, 0.6, 0.6 },
+    })
+  end)
+end)

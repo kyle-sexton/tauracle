@@ -2,7 +2,9 @@
 -- two sources both know shows once (Brief AC2), and pins of any layers that stand within MERGE_RADIUS of each other
 -- on one map draw as one pin whose tooltip lists them all (T17), the layer earliest in LAYER_ORDER in front.
 -- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b? } } (or a function that returns them, run
--- on the first hover), icon?, minimap?, world? (false: minimap only), provenance }.
+-- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that colour instead of the icon), collapse?
+-- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (no source line), minimap?, world?
+-- (false: minimap only), provenance }.
 -- World-map pins show on their own zone map only, never on the continent or world maps (T16); a minimap pin shows
 -- only between MINIMAP_NEAR and MINIMAP_FAR yards from the player, where the game's own tracking dot has not taken
 -- over (as GatherLite's minimap module does). Pins from an untrusted source carry the unverified mark.
@@ -13,6 +15,10 @@ local _, ns = ...
 local api = ns.ClientApi
 local PINS_LIB = "HereBeDragonsTauracle-Pins-2.0"
 local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
+-- A white disc the game ships, tinted per pin (Details' charts.lua draws its round markers with it on this client).
+local DOT = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
+-- Pixels: an icon pin, a dot on the world map, a dot on the minimap; the glow around a pin is GLOW times its size.
+local ICON_SIZE, DOT_WORLD, DOT_MINIMAP, GLOW = 16, 10, 8, 44 / 16
 -- HereBeDragons-Pins world-map flag 0: the pin's own map only (1 parent zone, 2 continent, 3 world).
 local ZONE_ONLY = 0
 
@@ -26,7 +32,7 @@ local rank = {}
 for i, layer in ipairs(LAYER_ORDER) do rank[layer] = i end
 local function layerRank(layer) return rank[(string.gsub(layer, ":.*$", ""))] or #LAYER_ORDER + 1 end
 
---- The tooltip lines of one pin: its own lines, else its title and level; then its source.
+-- The tooltip lines of one pin: its own lines, else its title and level; then its source, unless noSource.
 local function pinLines(pin)
   local lines = {}
   if type(pin.lines) == "function" then pin.lines = pin.lines() end
@@ -36,9 +42,51 @@ local function pinLines(pin)
     lines[#lines + 1] = { pin.title or pin.label }
     if pin.label ~= "" and pin.title then lines[#lines + 1] = { "Level " .. pin.label, 1, 1, 1 } end
   end
-  local p = pin.provenance
-  lines[#lines + 1] = { "Source: " .. p.sourceId .. (pin.unverified and " (unverified)" or ""), 0.6, 0.6, 0.6 }
+  if not pin.noSource then
+    local p = pin.provenance
+    lines[#lines + 1] = { "Source: " .. p.sourceId .. (pin.unverified and " (unverified)" or ""), 0.6, 0.6, 0.6 }
+  end
   return lines
+end
+
+-- The tooltip of a drawn pin and the pins merged into it (MapPins.Group), each pin's lines apart from the next by a
+-- blank line. Pins that `collapse` and share their first line (an objective's quest) show it once, with each other line
+-- once and how many pins repeat it: "Collect Razormane Backstabber x3", or "(3 spots)" after a line that ends in a count.
+local function tooltipLines(group)
+  local blocks, byHead = {}, {}
+  for _, pin in ipairs(group) do
+    local lines = pinLines(pin)
+    local head = pin.collapse and lines[1] and lines[1][1]
+    local block = head and byHead[head]
+    if not block then
+      block = { lines = { lines[1] }, counts = { 1 }, at = {} }
+      blocks[#blocks + 1] = block
+      if head then byHead[head] = block end
+    end
+    for i = 2, #lines do
+      local at = head and block.at[lines[i][1]]
+      if at then
+        block.counts[at] = block.counts[at] + 1
+      else
+        block.lines[#block.lines + 1] = lines[i]
+        block.counts[#block.lines] = 1
+        if head then block.at[lines[i][1]] = #block.lines end
+      end
+    end
+  end
+  local out = {}
+  for b, block in ipairs(blocks) do
+    if b > 1 then out[#out + 1] = { " " } end
+    for i, line in ipairs(block.lines) do
+      local n = block.counts[i]
+      if n > 1 then
+        local text = line[1] .. (string.find(line[1], " x%d+$") and string.format(" (%d spots)", n) or (" x" .. n))
+        line = { text, line[2], line[3], line[4] }
+      end
+      out[#out + 1] = line
+    end
+  end
+  return out
 end
 
 -- Draws through HereBeDragons-Pins (vendored from RXPGuides' libs) into pooled frames.
@@ -48,7 +96,12 @@ local function acquire(self)
   local frame = table.remove(self.frames)
   if frame then return frame end
   frame = api.CreateFrame("Frame", nil, api.Global("UIParent"))
-  frame:SetSize(16, 16)
+  frame:SetSize(ICON_SIZE, ICON_SIZE)
+  -- A dark rim behind a dot, so it reads on the light parts of the map.
+  frame.ring = frame:CreateTexture(nil, "BACKGROUND")
+  frame.ring:SetTexture(DOT)
+  frame.ring:SetVertexColor(0, 0, 0, 0.8)
+  frame.ring:SetPoint("CENTER")
   frame.icon = frame:CreateTexture(nil, "ARTWORK")
   frame.icon:SetAllPoints()
   frame.icon:SetTexture(ICON)
@@ -65,10 +118,7 @@ local function acquire(self)
   frame:SetScript("OnEnter", function(f)
     local tip = api.Global("GameTooltip")
     tip:SetOwner(f, "ANCHOR_RIGHT")
-    for i, pin in ipairs(ns.MapPins.Group(f.pin)) do
-      if i > 1 then tip:AddLine(" ") end
-      for _, line in ipairs(pinLines(pin)) do tip:AddLine(line[1], line[2], line[3], line[4]) end
-    end
+    for _, line in ipairs(tooltipLines(ns.MapPins.Group(f.pin))) do tip:AddLine(line[1], line[2], line[3], line[4]) end
     tip:Show()
   end)
   frame:SetScript("OnLeave", function() api.Global("GameTooltip"):Hide() end)
@@ -81,10 +131,18 @@ local function release(self, frame)
   self.frames[#self.frames + 1] = frame
 end
 
-local function place(self, pin)
+-- Sets every look a pooled frame carries, since a frame comes back for any layer's pin.
+local function place(self, pin, minimap)
   local frame = acquire(self)
   frame.pin = pin
-  frame.icon:SetTexture(pin.icon or ICON)
+  local dot = pin.dot
+  local size = dot and (minimap and DOT_MINIMAP or DOT_WORLD) or ICON_SIZE
+  frame:SetSize(size, size)
+  frame.icon:SetTexture(dot and DOT or pin.icon or ICON)
+  if dot then frame.icon:SetVertexColor(dot[1], dot[2], dot[3]) else frame.icon:SetVertexColor(1, 1, 1) end
+  frame.ring:SetSize(size + 2, size + 2)
+  frame.ring:SetShown(dot ~= nil)
+  frame.glow:SetSize(size * GLOW, size * GLOW)
   frame.level:SetText(pin.label)
   frame.badge:SetShown(pin.unverified)
   frame.glow:SetShown(pin.highlighted == true)
@@ -122,7 +180,7 @@ function hbdRenderer:SetMinimap(layer, pin, shown)
   self.minimap[layer] = list
   local frame = list[pin]
   if shown and not frame then
-    frame = place(self, pin)
+    frame = place(self, pin, true)
     list[pin] = frame
     pins:AddMinimapIconMap(self, frame, pin.point.uiMapId, pin.point.x, pin.point.y, false, false)
   elseif not shown and frame then
@@ -184,7 +242,7 @@ end
 
 local MapPins = {
   renderer = hbdRenderer, HbdRenderer = hbdRenderer, layers = {}, drawn = {}, shown = {}, listeners = {},
-  MERGE_RADIUS = MERGE_RADIUS, MINIMAP_NEAR = MINIMAP_NEAR, MINIMAP_FAR = MINIMAP_FAR,
+  MERGE_RADIUS = MERGE_RADIUS, MINIMAP_NEAR = MINIMAP_NEAR, MINIMAP_FAR = MINIMAP_FAR, TooltipLines = tooltipLines,
 }
 
 --- Whether a minimap pin `yards` from the player shows: beyond the near radius, within the far one.
