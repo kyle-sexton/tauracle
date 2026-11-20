@@ -17,19 +17,36 @@ local function state()
   return c.combatSetup
 end
 
--- TAUR_Eat eats only while health is below this share and drinks only while mana is: macro conditions cannot read
--- either, so the body is rewritten as they change (SyncVitals).
+-- TAUR_EatDrink eats only while health is below this share and drinks only while mana is: macro conditions cannot
+-- read either, so the body is rewritten as they change (SyncVitals).
 local HIGH = 0.95
+-- Forever hides the player's health from Lua out of combat too (its health-probe journal entries say secret). Then
+-- health counts as full once it has held still this many seconds: below full it regenerates, and each change is a
+-- UNIT_HEALTH event (the same for mana and UNIT_POWER_UPDATE, which also waits out the five seconds after a cast).
+local QUIET = 8
+local changedAt = {}
 
--- Which of food and drink there is no need for now: health or mana at HIGH or more, or no mana at all (drink). A value
--- the game hides leaves its line in.
+local function still(kind)
+  return changedAt[kind] == nil or api.Now() - changedAt[kind] >= QUIET
+end
+
+-- Which of food and drink there is no need for now: health or mana at HIGH or more, or no mana at all (drink); a
+-- value the game hides counts as full once it holds still (QUIET). `path` says which way each was decided.
 local function sated()
   local health, maxHealth, healthHidden = api.PlayerHealth()
   local mana, maxMana, manaHidden = api.PlayerMana()
-  local s = {}
-  if not healthHidden and health and maxHealth and maxHealth > 0 then s.food = health >= HIGH * maxHealth end
-  if not manaHidden and mana and maxMana then s.drink = maxMana <= 0 or mana >= HIGH * maxMana end
-  return s
+  local s, path = {}, {}
+  if not healthHidden and health and maxHealth and maxHealth > 0 then
+    s.food, path.health = health >= HIGH * maxHealth, "read"
+  else
+    s.food, path.health = still("health"), "events"
+  end
+  if not manaHidden and mana and maxMana then
+    s.drink, path.mana = maxMana <= 0 or mana >= HIGH * maxMana, "read"
+  else
+    s.drink, path.mana = still("mana"), "events"
+  end
+  return s, path
 end
 
 local function env()
@@ -52,7 +69,10 @@ function CS:Read()
   local wanted, skipped = self.Wanted(planned, env())
   local macros = api.Macros()
   local named, current, obsolete = {}, {}, {}
-  for _, m in ipairs(planned or {}) do named[m.name] = true end
+  for _, m in ipairs(planned or {}) do
+    named[m.name] = true
+    if m.was then named[m.was] = true end
+  end
   for _, m in ipairs(macros.list) do
     if m.name and string.sub(m.name, 1, #PREFIX) == PREFIX then
       current[m.name] = m.body
@@ -169,6 +189,19 @@ local function remember(m)
   s.icons[m.name] = m.icon
 end
 
+-- A plan macro's former name (`was`) is renamed to its name in place, so its bar slots stay; the read before the
+-- rename counts the former one as planned, never as unused.
+local function renameFormer()
+  local current = {}
+  for _, m in ipairs(api.Macros().list) do if m.name then current[m.name] = true end end
+  for _, m in ipairs(ns.Plan:Get().macros or {}) do
+    if m.was and current[m.was] and not current[m.name] and api.RenameMacro(m.was, m.name) then
+      local icons = state().icons
+      if icons then icons[m.name], icons[m.was] = icons[m.was], nil end
+    end
+  end
+end
+
 -- Any sync forgets the vitals SyncVitals last wrote for, so its next one reads the macros again.
 local function applyEdits(read)
   CS.vitalsKey = nil
@@ -187,6 +220,7 @@ local function skippedText(read) return join(read.skipped, function(s) return s.
 --- Writes what the offer listed, read again now (the queue may run after the click): deletes the unused macros,
 --- edits, new macros, the slots (moving what they held), the listed keys. Returns the journal entry.
 function CS:Apply(offer)
+  renameFormer()
   local deleted = {}
   for _, name in ipairs(offer.obsolete) do
     if api.DeleteMacro(name) then deleted[#deleted + 1] = name end
@@ -282,6 +316,7 @@ function CS:Offer(reason)
     if ns.CombatSetupConfirm:IsShown() then return ns.CombatSetupConfirm:Raise() end
     local s = state()
     if reason == "again" then s.declined, s.loot = nil, nil end
+    if s.confirmed then renameFormer() end
     local read = CS:Read()
     if s.confirmed then
       local edits = applyEdits(read)
@@ -305,17 +340,17 @@ function CS:Offer(reason)
   end)
 end
 
---- Rewrites the confirmed macros whose body follows health and mana (TAUR_Eat), out of combat only: a change in combat
---- waits for the next health or mana change, or for combat's end. Reads the macros only when what is needed (food,
---- drink) changed since the last sync.
+--- Rewrites the confirmed macros whose body follows health and mana (TAUR_EatDrink), out of combat only: a change in
+--- combat waits for the next health or mana change, or for combat's end. Reads the macros only when what is needed
+--- (food, drink) changed since the last sync. The journal entry says how health and mana were read (sated's path).
 function CS:SyncVitals()
   if not ns.Features:IsOn("combatSetup") or api.InCombat() or not state().confirmed then return end
-  local s = sated()
+  local s, path = sated()
   local key = tostring(s.food) .. "," .. tostring(s.drink)
   if key == self.vitalsKey then return end
   local edits = applyEdits(self:Read())
   self.vitalsKey = key
-  if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits }) end
+  if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits, health = path.health, mana = path.mana }) end
 end
 
 --- The Options and Tools "Set up combat again": closes the game's settings window (a failure there cannot stop
@@ -341,8 +376,9 @@ ns.Events:On("BAG_UPDATE_DELAYED", function()
   end)
 end)
 ns.Features:OnChange("combatSetup", function() CS:Offer("switch") end)
--- Health and mana: one sync a second after a change (energy and rage aside), and one when combat ends.
-local vitalsQueued = false
+-- Health and mana: one sync a second after a change (energy and rage aside), one when combat ends, and one when a
+-- changed value has held still QUIET seconds (the way a hidden one counts as full).
+local vitalsQueued, quietQueued = false, false
 local function queueVitals()
   if vitalsQueued then return end
   vitalsQueued = true
@@ -351,8 +387,31 @@ local function queueVitals()
     CS:SyncVitals()
   end)
 end
-ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then queueVitals() end end)
-ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType) if unit == "player" and powerType == "MANA" then queueVitals() end end)
+-- When the first changed value will have held still QUIET seconds, or nil.
+local function quietAt()
+  local at
+  for _, kind in ipairs({ "health", "mana" }) do
+    if not still(kind) and (not at or changedAt[kind] + QUIET < at) then at = changedAt[kind] + QUIET end
+  end
+  return at
+end
+local function queueQuiet(after)
+  local at = quietAt()
+  if quietQueued or not at or (after and at <= after) then return end
+  quietQueued = true
+  api.After(math.max(1, at - api.Now()), function()
+    quietQueued = false
+    CS:SyncVitals()
+    queueQuiet(at)
+  end)
+end
+local function changed(kind)
+  changedAt[kind] = api.Now()
+  queueVitals()
+  queueQuiet()
+end
+ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then changed("health") end end)
+ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType) if unit == "player" and powerType == "MANA" then changed("mana") end end)
 ns.Events:On("PLAYER_REGEN_ENABLED", queueVitals)
 
 ns.Boot:Step("Features\\CombatSetup\\Setup.lua")

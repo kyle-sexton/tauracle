@@ -76,6 +76,15 @@ api.EditMacro = function(name, body, icon)
   if icon then game.icons[name] = icon end
   return true
 end
+-- A rename keeps the macro's slots, as the game's do (a slot holds the macro's index, not its name).
+api.RenameMacro = function(name, newName)
+  if game.inCombat or not game.macros[name] or game.macros[newName] then return false end
+  write()
+  game.macros[newName], game.macros[name] = game.macros[name], nil
+  game.icons[newName], game.icons[name] = game.icons[name], nil
+  for slot, what in pairs(game.slots) do if what == name then game.slots[slot] = newName end end
+  return true
+end
 api.DeleteMacro = function(name)
   if game.inCombat or not game.macros[name] then return false end
   write()
@@ -476,29 +485,57 @@ describe("Set up combat again", function()
   end)
 end)
 
-describe("TAUR_Eat follows health and mana", function()
-  local EAT = { name = "TAUR_Eat", role = "utility", learnedAt = 1, bar = false, body = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}" }
+describe("TAUR_EatDrink follows health and mana", function()
+  local EAT = { name = "TAUR_EatDrink", was = "TAUR_Eat", role = "utility", learnedAt = 1, bar = 12, icon = "INV_Misc_Food_11",
+    body = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}" }
   local FOOD, DRINK = "/use [nocombat] Tough Hunk of Bread", "/use [nocombat] Refreshing Spring Water"
+  local NOTHING = "# Tauracle: nothing to eat or drink now"
+  -- Its own clock and timers: a timer runs when tick() passes its time, as C_Timer would.
+  local after, now, timers = api.After, api.Now, {}
+  local clock = 100
+  local function tick(seconds)
+    local stop = clock + seconds
+    while true do
+      table.sort(timers, function(a, b) return a.at < b.at end)
+      local t = timers[1]
+      if not t or t.at > stop then break end
+      table.remove(timers, 1)
+      clock = t.at
+      t.fn()
+    end
+    clock = stop
+  end
   local function vitals(health, mana, maxMana)
     game.health, game.mana, game.maxMana = health, mana, maxMana
     ns.Events:Dispatch("UNIT_HEALTH", "player")
+    tick(1)
   end
 
-  it("eats and drinks when both are down", function()
+  it("renames TAUR_Eat in place, keeping its bar slot, and eats and drinks when both are down", function()
+    api.After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds, fn = fn } end
+    api.Now = function() return clock end
     ns.Plan:Use({ sourcePriority = {}, macros = { MACROS[1], MACROS[2], MACROS[3], MACROS[4], EAT }, comboPoints = { finisherAt = 5 } })
     game.bags = { { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food" },
       { id = 159, name = "Refreshing Spring Water", minLevel = 1, spell = "Drink" } }
-    game.macros.TAUR_Eat, game.free = "/cast Old", game.free - 1
+    game.macros.TAUR_Eat, game.free, game.slots[12] = "/cast Old", game.free - 1, "TAUR_Eat"
+    TauracleCharacter.combatSetup.icons.TAUR_Eat = "INV_Misc_Food_11"
+    local errors = api.ErrorCount()
+    CS:Offer("login")
+    expect(game.macros.TAUR_Eat).to_be_nil()
+    expect(game.slots[12]).to_equal("TAUR_EatDrink")
+    expect(setupDialog().shown).to_equal(false)
     vitals(50, 50)
-    expect(game.macros.TAUR_Eat).to_equal(FOOD .. "\n" .. DRINK)
-    expect(last("combat-setup").subject).to_equal("vitals")
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD .. "\n" .. DRINK)
+    expect(api.ErrorCount()).to_equal(errors)
   end)
 
   it("only eats when only health is down, a class without mana included", function()
     vitals(50, 100)
-    expect(game.macros.TAUR_Eat).to_equal(FOOD)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
+    expect(last("combat-setup").subject).to_equal("vitals")
+    expect(last("combat-setup").data.health).to_equal("read")
     vitals(50, 0, 0)
-    expect(game.macros.TAUR_Eat).to_equal(FOOD)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
   end)
 
   it("reads the macros only when what is needed changes, not at each health change", function()
@@ -508,18 +545,36 @@ describe("TAUR_Eat follows health and mana", function()
     vitals(70, 100)
     api.Macros = macros
     expect(reads).to_equal(0)
-    expect(game.macros.TAUR_Eat).to_equal(FOOD)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
   end)
 
   it("only drinks when only mana is down, read as mana in any form (power type 0)", function()
     game.health, game.mana, game.maxMana = 100, 40, 100
     ns.Events:Dispatch("UNIT_POWER_UPDATE", "player", "MANA")
-    expect(game.macros.TAUR_Eat).to_equal(DRINK)
+    tick(1)
+    expect(game.macros.TAUR_EatDrink).to_equal(DRINK)
   end)
 
   it("does nothing when pressed at full health and mana: a # line the game neither runs nor says", function()
     vitals(100, 96)
-    expect(game.macros.TAUR_Eat).to_equal("# Tauracle: nothing to eat or drink now")
+    expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
+  end)
+
+  it("while the game hides health (Forever, out of combat too), eats while health still changes and stops once it holds still", function()
+    local health = api.PlayerHealth
+    api.PlayerHealth = function() return nil, nil, true end
+    game.mana = 100
+    ns.Events:Dispatch("UNIT_HEALTH", "player")
+    tick(1)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
+    expect(last("combat-setup").data.health).to_equal("events")
+    tick(2)
+    ns.Events:Dispatch("UNIT_HEALTH", "player")
+    tick(2)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
+    tick(10)
+    expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
+    api.PlayerHealth = health
   end)
 
   it("rewrites nothing in combat, nor for energy, and catches up when combat ends", function()
@@ -527,14 +582,18 @@ describe("TAUR_Eat follows health and mana", function()
     local writes = game.writes
     vitals(30, 30)
     expect(game.writes).to_equal(writes)
-    expect(game.macros.TAUR_Eat).to_equal("# Tauracle: nothing to eat or drink now")
+    expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
     game.inCombat = false
     ns.Events:Dispatch("UNIT_POWER_UPDATE", "player", "ENERGY")
     ns.Events:Dispatch("UNIT_HEALTH", "target")
+    tick(1)
     expect(game.writes).to_equal(writes)
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
-    expect(game.macros.TAUR_Eat).to_equal(FOOD .. "\n" .. DRINK)
-    game.health, game.mana, game.maxMana, game.bags = nil, nil, nil, nil
+    tick(1)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD .. "\n" .. DRINK)
+    tick(30)
+    api.After, api.Now = after, now
+    game.health, game.mana, game.maxMana, game.bags, game.slots[12] = nil, nil, nil, nil, nil
     ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
   end)
 end)

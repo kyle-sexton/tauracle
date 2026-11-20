@@ -105,6 +105,19 @@ function ClientApi.EditMacro(name, body, icon)
   return true
 end
 
+--- Renames the macro called `name` to `newName`, body and icon kept; the bar slots holding it keep it. False in combat,
+--- when there is none, or when `newName` is taken.
+function ClientApi.RenameMacro(name, newName)
+  if ClientApi.InCombat() then return false end
+  local index = plain(GetMacroIndexByName(name))
+  local taken = plain(GetMacroIndexByName(newName))
+  if not index or index == 0 or (taken and taken ~= 0) then return false end
+  local _, _, body = GetMacroInfo(index)
+  EditMacro(index, newName, nil, body)
+  local renamed = plain(GetMacroIndexByName(newName))
+  return renamed ~= nil and renamed ~= 0
+end
+
 --- Deletes the macro called `name` (the game takes it off every bar); false in combat or when there is none.
 function ClientApi.DeleteMacro(name)
   if ClientApi.InCombat() then return false end
