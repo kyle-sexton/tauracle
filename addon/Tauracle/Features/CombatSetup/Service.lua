@@ -75,8 +75,12 @@ function CombatSetup.Tokens(template)
   return ids
 end
 
+-- What a macro that has nothing to eat or drink now holds: a "#" line, which the game neither runs nor says aloud.
+CombatSetup.NOTHING_TO_EAT = "# Tauracle: nothing to eat or drink now"
+
 -- One token's text: {form:id} the form's stance-bar index; {item:a|b} the name of the first item the bags hold;
--- {food:a|b} and {drink:a|b} the best food or drink the bags hold (Best; the ids tell food from drink as a fallback);
+-- {food:a|b} and {drink:a|b} the best food or drink the bags hold (Best; the ids tell food from drink as a fallback),
+-- or nil and "sated" while env.sated says health (food) or mana (drink) is high;
 -- {a|b} the name of the first spell known; {id} the spell's name (Wanted checks it is known; {?id} checks it here). nil
 -- when none applies.
 local function token(inner, env, optional)
@@ -87,6 +91,7 @@ local function token(inner, env, optional)
   end
   local kind, listed = string.match(inner, "^(%a+):([%d|]+)$")
   if kind == "food" or kind == "drink" then
+    if env.sated and env.sated[kind] then return nil, "sated" end
     local ids = {}
     for id in string.gmatch(listed, "%d+") do ids[tonumber(id)] = true end
     return env.consumables and CombatSetup.Best(kind, ids, env.consumables(), env.level)
@@ -112,16 +117,18 @@ end
 
 --- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its line
 --- instead (an optional racial, potion or food). nil and the token when a required one is not known yet; nil and
---- "nothing" when no line but #showtooltip is left. env: spellName(id), formIndex(id), known(id), itemCount(id)?,
---- itemName(id)?.
+--- "nothing" when no line but #showtooltip is left, except NOTHING_TO_EAT when a food or drink line dropped because
+--- health or mana is high (env.sated), so the macro stays and does nothing. env: spellName(id), formIndex(id),
+--- known(id), itemCount(id)?, itemName(id)?, sated?.
 function CombatSetup.Resolve(template, env)
-  local missing
+  local missing, sated
   local lines = {}
   for line in string.gmatch(template .. "\n", "([^\n]*)\n") do
     local drop = false
     local text = string.gsub(line, "{(%??)([%w:|]+)}", function(optional, inner)
-      local value = token(inner, env, optional == "?")
+      local value, why = token(inner, env, optional == "?")
       if value == nil then
+        if why == "sated" then sated = true end
         if optional == "?" then drop = true else missing = missing or tonumber(string.match(inner, "%d+")) end
       end
       return value or ""
@@ -131,7 +138,10 @@ function CombatSetup.Resolve(template, env)
   if missing then return nil, missing end
   local commands = 0
   for _, line in ipairs(lines) do if not string.match(line, "^#showtooltip") then commands = commands + 1 end end
-  if commands == 0 then return nil, "nothing" end
+  if commands == 0 then
+    if sated then return CombatSetup.NOTHING_TO_EAT end
+    return nil, "nothing"
+  end
   return table.concat(lines, "\n")
 end
 

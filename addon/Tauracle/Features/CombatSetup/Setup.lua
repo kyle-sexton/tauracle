@@ -17,9 +17,25 @@ local function state()
   return c.combatSetup
 end
 
+-- TAUR_Eat eats only while health is below this share and drinks only while mana is: macro conditions cannot read
+-- either, so the body is rewritten as they change (SyncVitals).
+local HIGH = 0.95
+
+-- Which of food and drink there is no need for now: health or mana at HIGH or more, or no mana at all (drink). A value
+-- the game hides leaves its line in.
+local function sated()
+  local health, maxHealth, healthHidden = api.PlayerHealth()
+  local mana, maxMana, manaHidden = api.PlayerMana()
+  local s = {}
+  if not healthHidden and health and maxHealth and maxHealth > 0 then s.food = health >= HIGH * maxHealth end
+  if not manaHidden and mana and maxMana then s.drink = maxMana <= 0 or mana >= HIGH * maxMana end
+  return s
+end
+
 local function env()
   return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex,
-    itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, consumables = api.BagConsumables }
+    itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, consumables = api.BagConsumables,
+    sated = sated() }
 end
 
 local function join(list, fn)
@@ -287,6 +303,14 @@ function CS:Offer(reason)
   end)
 end
 
+--- Rewrites the confirmed macros whose body follows health and mana (TAUR_Eat), out of combat only: a change in combat
+--- waits for the next health or mana change, or for combat's end.
+function CS:SyncVitals()
+  if not ns.Features:IsOn("combatSetup") or api.InCombat() or not state().confirmed then return end
+  local edits = applyEdits(self:Read())
+  if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits }) end
+end
+
 --- The Options and Tools "Set up combat again": closes the game's settings window (a failure there cannot stop
 --- the offer), then offers the whole setup.
 function CS:Again()
@@ -310,5 +334,18 @@ ns.Events:On("BAG_UPDATE_DELAYED", function()
   end)
 end)
 ns.Features:OnChange("combatSetup", function() CS:Offer("switch") end)
+-- Health and mana: one sync a second after a change (energy and rage aside), and one when combat ends.
+local vitalsQueued = false
+local function queueVitals()
+  if vitalsQueued then return end
+  vitalsQueued = true
+  api.After(1, function()
+    vitalsQueued = false
+    CS:SyncVitals()
+  end)
+end
+ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then queueVitals() end end)
+ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType) if unit == "player" and powerType == "MANA" then queueVitals() end end)
+ns.Events:On("PLAYER_REGEN_ENABLED", queueVitals)
 
 ns.Boot:Step("Features\\CombatSetup\\Setup.lua")

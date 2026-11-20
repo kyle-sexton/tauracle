@@ -108,6 +108,9 @@ api.PlaceMacro = function(name, slot)
   return true
 end
 api.BagConsumables = function() return game.bags or {} end
+-- Health and mana out of 100; half of each unless a test sets them.
+api.PlayerHealth = function() return game.health or 50, 100, false end
+api.PlayerMana = function() return game.mana or 50, game.maxMana or 100, false end
 api.BindingAction = function(key) return game.bindings[key] or "" end
 api.AccountBindings = function() return game.accountBindings end
 api.SetBinding = function(key, command)
@@ -470,6 +473,59 @@ describe("Set up combat again", function()
     expect(setupDialog().shown).to_equal(true)
     click("TauracleCombatSetup", "Not now")
     lootDialog():Hide()
+  end)
+end)
+
+describe("TAUR_Eat follows health and mana", function()
+  local EAT = { name = "TAUR_Eat", role = "utility", learnedAt = 1, bar = false, body = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}" }
+  local FOOD, DRINK = "/use [nocombat] Tough Hunk of Bread", "/use [nocombat] Refreshing Spring Water"
+  local function vitals(health, mana, maxMana)
+    game.health, game.mana, game.maxMana = health, mana, maxMana
+    ns.Events:Dispatch("UNIT_HEALTH", "player")
+  end
+
+  it("eats and drinks when both are down", function()
+    ns.Plan:Use({ sourcePriority = {}, macros = { MACROS[1], MACROS[2], MACROS[3], MACROS[4], EAT }, comboPoints = { finisherAt = 5 } })
+    game.bags = { { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food" },
+      { id = 159, name = "Refreshing Spring Water", minLevel = 1, spell = "Drink" } }
+    game.macros.TAUR_Eat, game.free = "/cast Old", game.free - 1
+    vitals(50, 50)
+    expect(game.macros.TAUR_Eat).to_equal(FOOD .. "\n" .. DRINK)
+    expect(last("combat-setup").subject).to_equal("vitals")
+  end)
+
+  it("only eats when only health is down, a class without mana included", function()
+    vitals(50, 100)
+    expect(game.macros.TAUR_Eat).to_equal(FOOD)
+    vitals(50, 0, 0)
+    expect(game.macros.TAUR_Eat).to_equal(FOOD)
+  end)
+
+  it("only drinks when only mana is down, read as mana in any form (power type 0)", function()
+    game.health, game.mana, game.maxMana = 100, 40, 100
+    ns.Events:Dispatch("UNIT_POWER_UPDATE", "player", "MANA")
+    expect(game.macros.TAUR_Eat).to_equal(DRINK)
+  end)
+
+  it("does nothing when pressed at full health and mana: a # line the game neither runs nor says", function()
+    vitals(100, 96)
+    expect(game.macros.TAUR_Eat).to_equal("# Tauracle: nothing to eat or drink now")
+  end)
+
+  it("rewrites nothing in combat, nor for energy, and catches up when combat ends", function()
+    game.inCombat = true
+    local writes = game.writes
+    vitals(30, 30)
+    expect(game.writes).to_equal(writes)
+    expect(game.macros.TAUR_Eat).to_equal("# Tauracle: nothing to eat or drink now")
+    game.inCombat = false
+    ns.Events:Dispatch("UNIT_POWER_UPDATE", "player", "ENERGY")
+    ns.Events:Dispatch("UNIT_HEALTH", "target")
+    expect(game.writes).to_equal(writes)
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(game.macros.TAUR_Eat).to_equal(FOOD .. "\n" .. DRINK)
+    game.health, game.mana, game.maxMana, game.bags = nil, nil, nil, nil
+    ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
   end)
 end)
 

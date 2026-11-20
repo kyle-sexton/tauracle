@@ -11,6 +11,15 @@ function ClientApi.PlayerHealth()
   return health, maximum, false
 end
 
+--- The player's mana and maximum mana, power type 0 read whatever power the form shows (a druid in Cat or Bear
+--- Form keeps its mana), and whether the game hides them (then both are nil and the third return is true). A class
+--- without mana has a maximum of 0.
+function ClientApi.PlayerMana()
+  local mana, maximum = UnitPower("player", 0), UnitPowerMax("player", 0)
+  if issecretvalue and (issecretvalue(mana) or issecretvalue(maximum)) then return nil, nil, true end
+  return mana, maximum, false
+end
+
 function ClientApi.PlayerDead() return plain(UnitIsDeadOrGhost("player")) == true end
 
 -- The no-comparison path, as installed EnhanceQoL_Camelot.lua:1443-1468 reads health: a step curve turned into an
