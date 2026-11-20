@@ -6,6 +6,8 @@
 -- dragged (unless locked) and its place kept in the settings store, as the window's; the route arrow sits under it.
 -- View = { text, where? (the guide's point), careful? = string[], travel? = the leg before the step, aim? = where the arrow
 -- aims when not at the guide's point (Route:Aim), aimBrief? = its short form for the compact line }; nil hides the frame.
+-- The dangerous mob near the player or the step (Features/Survival/Dangers.lua, RouteLine:SetDanger) takes the warning's
+-- line, dimmed.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -136,15 +138,31 @@ function RouteLine.Headline(model, plain)
   return line
 end
 
+-- The step's warnings that do not name the mob already named near.
+local function otherWarnings(model)
+  if not model.danger then return model.careful end
+  local out = {}
+  for _, c in ipairs(model.careful) do
+    if not string.find(c, model.danger.name, 1, true) then out[#out + 1] = c end
+  end
+  return out
+end
+
+local function dangerLine(text) return WARN .. "Careful:|r " .. DIM .. text .. "|r" end
+
 --- The compact frame's text: the headline, then the travel leg, the arrow's aim (its short form), the first reason an
---- accept is closed (dimmed) and the first warning, each one short line, only when there is one.
+--- accept is closed (dimmed) and the first warning, each one short line, only when there is one. A dangerous mob near
+--- (model.danger = { name, text }) is the warning then, dimmed, with the step's other warnings counted after it.
 function RouteLine.Compact(model)
   local lines = { RouteLine.Headline(model) }
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. RouteLine.Short(model.travel, 60) end
   local aim = model.aimBrief or model.aim
   if aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. RouteLine.Short(string.gsub(aim, "^Arrow: ", ""), 64) end
   if model.why[1] then lines[#lines + 1] = DIM .. RouteLine.Short(model.why[1], 70) .. "|r" end
-  if model.careful[1] then
+  local others = otherWarnings(model)
+  if model.danger then
+    lines[#lines + 1] = dangerLine(RouteLine.Short(model.danger.text, 56)) .. (#others > 0 and (" (+" .. #others .. ")") or "")
+  elseif model.careful[1] then
     local extra = #model.careful > 1 and (" (+" .. (#model.careful - 1) .. ")") or ""
     lines[#lines + 1] = WARN .. "Careful:|r " .. RouteLine.Short(model.careful[1], 56) .. extra
   end
@@ -157,6 +175,7 @@ function RouteLine.Detail(model, upcoming)
   -- The guide's own point stays here for reference when the arrow aims elsewhere.
   local where = model.where and ((model.aim and "guide point " or "") .. model.where)
   local lines = { model.full .. (where and (" (" .. where .. ")") or "") }
+  if model.danger then lines[#lines + 1] = dangerLine(model.danger.text) end
   for _, c in ipairs(model.careful) do lines[#lines + 1] = WARN .. "Careful:|r " .. c end
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. model.travel end
   if model.aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. string.gsub(model.aim, "^Arrow: ", "") end
@@ -331,9 +350,17 @@ function RouteLine:Paint()
   local frame, view = self.frame, self.view
   if not (frame and view) then return end
   self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note) or RouteLine.Plain(view)
+  self.model.danger = self.danger
   if ns.Arrow then ns.Arrow.stepLabel = self.model.number and ("Step " .. self.model.number) or nil end
   frame.text:SetText(RouteLine.Compact(self.model))
   frame:SetHeight((frame.text:GetStringHeight() or 14) + 12)
+end
+
+--- Names the dangerous mob near (Features/Survival/Dangers.lua: { name, text }, nil for none) and repaints on a change.
+function RouteLine:SetDanger(danger)
+  if (danger and danger.text) == (self.danger and self.danger.text) then return end
+  self.danger = danger
+  self:Paint()
 end
 
 function RouteLine:Render()

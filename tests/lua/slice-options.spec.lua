@@ -43,7 +43,8 @@ local PHASE27 = { shareSpots = true }
 -- Phase 26b and 26c: chat notices off by default, the game's chat log on.
 local DISPLAY26 = { chatNotices = false, chatLog = true }
 -- Phase 22's survival alerts and danger pins, in the Combat group; only the earlier warning starts off.
-local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, survivalDrowning = true, dangerPins = true }
+local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, survivalDrowning = true, dangerPins = true,
+  dangerWarning = true, dangerWarningSound = false }
 -- Phase 25's guide and travel helpers, in the Route group, each on by default (PLAN Phase 25, T16: every display a switch).
 local PHASE25 = { deathArrow = true, routePins = true, flightTimers = true, levelingTracker = true }
 -- The step frame's lock and combat hiding, in the Route group, off by default.

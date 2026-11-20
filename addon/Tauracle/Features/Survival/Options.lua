@@ -20,4 +20,12 @@ ns.Settings:Define({ key = "dangerPins", group = "Combat", label = "Dangerous mo
   description = "Marks RestedXP's elites, rares and patrols on your zone's map, only those a threat at your level (unverified on Forever).",
   default = true, recommended = ALL })
 
+ns.Settings:Define({ key = "dangerWarning", group = "Combat", label = "Warn me near dangerous mobs",
+  description = "Names on the step frame the nearest elite, rare or patrol within 100 yards of you or your step, only one a threat at your level.",
+  default = true, recommended = ALL })
+
+ns.Settings:Define({ key = "dangerWarningSound", group = "Combat", label = "Sound for a dangerous mob near",
+  description = "Plays the alert sound when Warn me near dangerous mobs names a mob; once per mob every 5 minutes.",
+  default = false, recommended = { fast = false, safe = true, complete = false } })
+
 ns.Boot:Step("Features\\Survival\\Options.lua")

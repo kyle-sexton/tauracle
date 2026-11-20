@@ -108,3 +108,77 @@ describe("Dangerous mobs on the map", function()
     expect(counts).to_equal({ 3, 1, 0, 3 })
   end)
 end)
+
+-- 1000 yards across map 1429 in these tests.
+local function yards(a, b)
+  if a.uiMapId ~= b.uiMapId then return nil end
+  return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * 1000
+end
+
+local function rows() return ns.RXPDangers.Alliance[1429] end
+local function at(x, y) return { uiMapId = 1429, x = x, y = y } end
+
+describe("Dangerous mob near the step", function()
+  it("names a marked mob by its kind and level: elites, rares and patrols, never a plain mob", function()
+    local r = rows()
+    expect({ ns.DangerPins.Warning(r[4]), ns.DangerPins.Warning(r[2]), ns.DangerPins.Warning(r[5]) }).to_equal({
+      "Ogre (elite, lvl 7) near", "Even Murloc (patrol, lvl 9) near", "Ogre Mate (rare elite, lvl 12) near" })
+    expect({ ns.DangerPins.Marked(r[1]), ns.DangerPins.Marked(r[2]), ns.DangerPins.Marked(r[3]) }).to_equal({ false, true, true })
+  end)
+
+  it("finds the nearest threatening marked mob within 100 yards of the player or of the step's aim", function()
+    local nearest = function(level, places) local row = ns.DangerPins.Nearest(rows(), 1429, level, places, yards) return row and row.name end
+    expect(nearest(10, { at(0.41, 0.41) })).to_equal("Ogre Mate")
+    expect(nearest(10, { at(0.2, 0.25) })).to_equal("Even Murloc")
+    -- Low Murloc is a plain mob and Even Murloc 141 yards off.
+    expect(nearest(10, { at(0.1, 0.1) })).to_be_nil()
+    expect(nearest(10, { at(0.1, 0.1), at(0.39, 0.36) })).to_equal("Ogre")
+    -- Old Ogre (level 6) is no threat at 10.
+    expect(nearest(10, { at(0.3, 0.32) })).to_be_nil()
+  end)
+
+  it("puts the nearest one on the step frame, and the sound once per mob per five minutes only with its switch on", function()
+    local shown, sounds, clock = "none", 0, 1000
+    ns.RouteLine = { SetDanger = function(_, d) shown = d and d.text or false end }
+    api.YardsBetween = yards
+    api.AlertSound = function() sounds = sounds + 1 end
+    api.Now = function() return clock end
+    ns.Events:Dispatch("PLAYER_LEVEL_UP", 10)
+    api.PlayerMapPosition = function() return 1429, 0.41, 0.41 end
+    ns.DangerPins:Check()
+    expect({ shown, sounds }).to_equal({ "Ogre Mate (rare elite, lvl 12) near", 0 })
+    ns.Settings:Set("dangerWarningSound", true)
+    ns.DangerPins:Check()
+    clock = 1100
+    ns.DangerPins:Check()
+    expect(sounds).to_equal(1)
+    clock = 1301
+    ns.DangerPins:Check()
+    expect(sounds).to_equal(2)
+    api.PlayerMapPosition = function() return 1429, 0.1, 0.1 end
+    ns.DangerPins:Check()
+    expect(shown).to_equal(false)
+    ns.Settings:Set("dangerWarningSound", false)
+  end)
+
+  it("reads the aim from the route arrow", function()
+    local shown
+    ns.RouteLine = { SetDanger = function(_, d) shown = d and d.text or false end }
+    ns.Arrow = { target = at(0.2, 0.22) }
+    ns.DangerPins:Check()
+    expect(shown).to_equal("Even Murloc (patrol, lvl 9) near")
+    ns.Arrow = nil
+  end)
+
+  it("clears the warning with Warn me near dangerous mobs off", function()
+    local shown
+    ns.RouteLine = { SetDanger = function(_, d) shown = d and d.text or false end }
+    api.PlayerMapPosition = function() return 1429, 0.41, 0.41 end
+    ns.Settings:Set("dangerWarning", false)
+    ns.DangerPins:Check()
+    expect(shown).to_equal(false)
+    ns.Settings:Set("dangerWarning", true)
+    ns.DangerPins:Check()
+    expect(shown).to_equal("Ogre Mate (rare elite, lvl 12) near")
+  end)
+end)

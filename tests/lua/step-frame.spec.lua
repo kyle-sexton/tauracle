@@ -88,6 +88,30 @@ describe("The step frame's model of a step", function()
     }, "\n"))
   end)
 
+  it("puts a dangerous mob near in the warning's place, dimmed, the step's warnings counted after it and all of them in the hover", function()
+    local m = RouteLine.Describe(step, view, look())
+    m.danger = { name = "Sunscale Scytheclaw", text = "Sunscale Scytheclaw (elite, lvl 18) near" }
+    local lines = {}
+    for line in string.gmatch(RouteLine.Compact(m), "[^\n]+") do lines[#lines + 1] = line end
+    expect(lines[4]).to_equal("|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r (+2)")
+    expect(#lines).to_equal(4)
+    expect(string.find(RouteLine.Detail(m), "\n|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r\n|cffff8040Careful:|r Stay away", 1, true) ~= nil).to_equal(true)
+    -- A step warning about the same mob is not counted twice.
+    m.careful = { "Sunscale Scytheclaw (level 18 elite) nearby" }
+    expect(select(2, string.match(RouteLine.Compact(m), "^(.*)\n(.-)$"))).to_equal("|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r")
+  end)
+
+  it("repaints when the dangerous mob near changes, and only then", function()
+    local painted = 0
+    local line = setmetatable({ Paint = function() painted = painted + 1 end }, { __index = RouteLine })
+    local d = { name = "Ogre", text = "Ogre (elite, lvl 7) near" }
+    line:SetDanger(d)
+    line:SetDanger({ name = "Ogre", text = "Ogre (elite, lvl 7) near" })
+    line:SetDanger(nil)
+    line:SetDanger(nil)
+    expect(painted).to_equal(2)
+  end)
+
   it("is one line alone for a step with nothing else to say", function()
     local m = RouteLine.Describe({ index = 3, text = "Grind to level 6 here.", elements = { { kind = "xp", level = 6, text = "Grind to level 6" } } },
       { text = "Grind to level 6 here. - Grind to level 6" }, look())
