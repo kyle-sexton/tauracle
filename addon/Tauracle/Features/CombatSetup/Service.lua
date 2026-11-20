@@ -138,19 +138,29 @@ local function token(inner, env, optional)
   if items then
     for id in string.gmatch(items, "%d+") do
       id = tonumber(id)
-      if env.itemCount and (env.itemCount(id) or 0) > 0 then return env.itemName and env.itemName(id) end
+      if env.itemCount and (env.itemCount(id) or 0) > 0 then
+        local name = env.itemName and env.itemName(id)
+        if name then return name end
+        return nil, "unloaded", id
+      end
     end
     return nil
   end
   if string.find(inner, "|", 1, true) then
     for id in string.gmatch(inner, "%d+") do
-      if env.known(tonumber(id)) then return env.spellName(tonumber(id)) end
+      if env.known(tonumber(id)) then
+        local name = env.spellName(tonumber(id))
+        if name then return name end
+        return nil, "unloaded", tonumber(id)
+      end
     end
     return nil
   end
   local id = tonumber(inner)
   if optional and not env.known(id) then return nil end
-  return env.spellName(id)
+  local name = env.spellName(id)
+  if name then return name end
+  return nil, "unloaded", id
 end
 
 --- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its line
@@ -162,15 +172,16 @@ end
 local WHOLE = { buffed = CombatSetup.NOTHING_TO_BUFF, hidden = CombatSetup.BUFFS_HIDDEN }
 
 function CombatSetup.Resolve(template, env)
-  local missing, sated, whole, none
+  local missing, sated, whole, none, unloaded
   local lines = {}
   for line in string.gmatch(template .. "\n", "([^\n]*)\n") do
     local drop = false
     local text = string.gsub(line, "{(%??)([%w:|]+)}", function(optional, inner)
-      local value, why = token(inner, env, optional == "?")
+      local value, why, id = token(inner, env, optional == "?")
       if value == nil then
         if why == "sated" then sated = true end
         if WHOLE[why] then whole = WHOLE[why] elseif why == "none" then none = true end
+        if why == "unloaded" and optional == "?" then unloaded = unloaded or id end
         if optional == "?" then drop = true else missing = missing or tonumber(string.match(inner, "%d+")) end
       end
       return value or ""
@@ -178,6 +189,9 @@ function CombatSetup.Resolve(template, env)
     if not drop then lines[#lines + 1] = text end
   end
   if missing then return nil, missing end
+  -- An optional spell or item the character has whose name has not loaded yet (at login): no body now rather than
+  -- one without its line.
+  if unloaded then return nil, "not loaded " .. unloaded end
   if none then return nil, "nothing" end
   if whole then return whole end
   local commands = 0
@@ -207,7 +221,9 @@ function CombatSetup.Wanted(macros, env)
     local body, missing
     if not reason then
       body, missing = CombatSetup.Resolve(m.body, env)
-      if not body then reason = missing == "nothing" and "nothing to use" or ("no name " .. tostring(missing)) end
+      if not body then
+        reason = missing == "nothing" and "nothing to use" or type(missing) == "string" and missing or ("no name " .. tostring(missing))
+      end
     end
     if body and #body > MAX_BODY then reason = "too long" end
     if reason then
@@ -222,12 +238,15 @@ end
 
 --- Against the current macros (name -> body): create the new ones while free slots last, edit a changed body or
 --- icon (icons: name -> the icon Tauracle last gave it), leave an equal one. { create, edit, unchanged, full }.
+-- A body as the game may hand it back: CRLF line ends and trailing blanks or newlines do not count as a change.
+local function normal(body) return (string.gsub(string.gsub(body, "\r\n", "\n"), "%s+$", "")) end
+
 function CombatSetup.Diff(wanted, current, free, icons)
   local diff = { create = {}, edit = {}, unchanged = 0, full = {} }
   icons = icons or {}
   for _, m in ipairs(wanted) do
     local body = current[m.name]
-    if body == m.body and (m.icon == nil or icons[m.name] == m.icon) then
+    if body ~= nil and normal(body) == normal(m.body) and (m.icon == nil or icons[m.name] == m.icon) then
       diff.unchanged = diff.unchanged + 1
     elseif body ~= nil then
       diff.edit[#diff.edit + 1] = m

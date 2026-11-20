@@ -594,6 +594,7 @@ describe("TAUR_EatDrink follows health and mana", function()
     tick(30)
     api.After, api.Now = after, now
     game.health, game.mana, game.maxMana, game.bags, game.slots[12] = nil, nil, nil, nil, nil
+    game.macros.TAUR_EatDrink, game.free = nil, game.free + 1
     ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
   end)
 end)
@@ -669,7 +670,75 @@ describe("TAUR_Buff casts the next missing buff", function()
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
     expect(game.macros.TAUR_Buff).to_equal("/cancelform [form]\n/cast [@party1] Thorns")
     api.SpellName, api.After = spellName, after
+    game.macros.TAUR_Buff, game.free = nil, game.free + 1
     ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+  end)
+end)
+
+describe("Login sync", function()
+  local after, timers = api.After, {}
+  -- Runs the timers due within `seconds`; the rest wait.
+  local function run(seconds)
+    local list, due = timers, {}
+    timers = {}
+    for _, t in ipairs(list) do if t.s <= seconds then due[#due + 1] = t.fn else timers[#timers + 1] = t end end
+    for _, fn in ipairs(due) do fn() end
+  end
+
+  it("names the macros it edits, and compares bodies as the game returns them (a trailing newline, CRLF)", function()
+    setupDialog():Hide()
+    lootDialog():Hide()
+    game.macros.TAUR_Builder = game.macros.TAUR_Builder .. "\n"
+    game.macros.TAUR_Bite = string.gsub(game.macros.TAUR_Bite, "\n", "\r\n")
+    game.macros.TAUR_Finisher = "/cast Old"
+    CS:Offer("login")
+    local e = last("combat-setup")
+    expect(e.data.edits).to_equal(1)
+    expect(e.data.edited).to_equal("TAUR_Finisher")
+  end)
+
+  it("skips a macro whose spell name has not loaded yet instead of writing it without that line", function()
+    local spellName = api.SpellName
+    local PANIC = { name = "TAUR_Finisher", role = "finisher", learnedAt = 20, bar = 2, key = "BUTTON5",
+      body = "#showtooltip\n/startattack\n/cast {1079}\n/cast [combat] {?20549}" }
+    game.known[20549] = true
+    ns.Plan:Use({ sourcePriority = {}, macros = { MACROS[1], PANIC, MACROS[3], MACROS[4] }, comboPoints = { finisherAt = 5 } })
+    local writes = game.writes
+    CS:Offer("login")
+    expect(game.writes).to_equal(writes)
+    expect(last("combat-setup").data.skipped:find("TAUR_Finisher:not loaded 20549", 1, true) ~= nil).to_equal(true)
+    api.SpellName = function(id) return id == 20549 and "War Stomp" or spellName(id) end
+    CS:Offer("login")
+    expect(game.macros.TAUR_Finisher).to_equal("#showtooltip\n/startattack\n/cast Rip\n/cast [combat] War Stomp")
+    api.SpellName, game.known[20549] = spellName, nil
+    ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+    CS:Offer("login")
+  end)
+
+  it("a bag change with only an edit due reads no bar slot", function()
+    local actionAt, reads = api.ActionAt, 0
+    api.ActionAt = function(slot) reads = reads + 1 return actionAt(slot) end
+    game.macros.TAUR_Finisher = "/cast Old"
+    CS:Offer("bags")
+    api.ActionAt = actionAt
+    expect(game.macros.TAUR_Finisher).to_equal("#showtooltip\n/startattack\n/cast Rip")
+    expect(reads).to_equal(0)
+  end)
+
+  it("at login waits for the macros and spells to load (UPDATE_MACROS, SPELLS_CHANGED) before it syncs", function()
+    api.After = function(s, fn) timers[#timers + 1] = { s = s, fn = fn } end
+    local count = #TauracleJournal.entries
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
+    ns.Events:Dispatch("UPDATE_MACROS")
+    run(5)
+    expect(#TauracleJournal.entries).to_equal(count)
+    ns.Events:Dispatch("SPELLS_CHANGED")
+    run(5)
+    expect(last("combat-setup").subject).to_equal("sync")
+    expect(#TauracleJournal.entries).to_equal(count + 1)
+    run(60)
+    expect(#TauracleJournal.entries).to_equal(count + 1)
+    api.After = after
   end)
 end)
 

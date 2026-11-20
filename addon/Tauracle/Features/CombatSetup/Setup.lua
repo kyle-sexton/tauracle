@@ -143,6 +143,10 @@ local function offerFor(read, whole, editsPending)
   local isNew, isEdit = {}, {}
   for _, m in ipairs(read.diff.create) do isNew[m.name] = true end
   for _, m in ipairs(read.diff.edit) do isEdit[m.name] = true end
+  -- Only a new macro, an unused one or the whole setup moves anything on the bars: else no slot is read.
+  if not whole and #read.diff.create == 0 and #read.obsolete == 0 then
+    return { names = names, list = list, isNew = isNew, isEdit = isEdit, obsolete = read.obsolete, whole = whole, empty = true }
+  end
   local layout = layoutFor(read, names, whole)
   local bindings = CS.Bindings(read.wanted, names, whole, api.BindingAction)
   local key = table.concat({ join(list), join(bindings, function(b) return b.key .. "=" .. b.command end),
@@ -210,16 +214,17 @@ local function renameFormer()
 end
 
 -- Any sync forgets the vitals SyncVitals last wrote for, so its next one reads the macros again.
+-- Returns the count and the names ("A,B") of the macros edited.
 local function applyEdits(read)
   CS.vitalsKey = nil
-  local edits = 0
+  local edited = {}
   for _, m in ipairs(read.diff.edit) do
     if api.EditMacro(m.name, m.body, m.icon) then
-      edits = edits + 1
+      edited[#edited + 1] = m.name
       remember(m)
     end
   end
-  return edits
+  return #edited, table.concat(edited, ",")
 end
 
 local function skippedText(read) return join(read.skipped, function(s) return s.name .. ":" .. s.reason end) end
@@ -326,9 +331,9 @@ function CS:Offer(reason)
     if s.confirmed then renameFormer() end
     local read = CS:Read()
     if s.confirmed then
-      local edits = applyEdits(read)
+      local edits, edited = applyEdits(read)
       if reason == "login" or edits > 0 then
-        ns.Journal:Append("combat-setup", "sync", { edits = edits, pending = join(read.diff.create, function(m) return m.name end), skipped = skippedText(read) })
+        ns.Journal:Append("combat-setup", "sync", { edits = edits, edited = edited, pending = join(read.diff.create, function(m) return m.name end), skipped = skippedText(read) })
       end
     end
     local offer = offerFor(read, reason == "again" or not s.confirmed, not s.confirmed)
@@ -357,9 +362,9 @@ function CS:SyncVitals()
   local buff = nextBuff()
   local key = table.concat({ tostring(s.food), tostring(s.drink), tostring(buff.line), tostring(buff.why) }, ",")
   if key == self.vitalsKey then return end
-  local edits = applyEdits(self:Read())
+  local edits, edited = applyEdits(self:Read())
   self.vitalsKey = key
-  if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits, health = path.health, mana = path.mana }) end
+  if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits, edited = edited, health = path.health, mana = path.mana }) end
 end
 
 --- The Options and Tools "Set up combat again": closes the game's settings window (a failure there cannot stop
@@ -369,9 +374,27 @@ function CS:Again()
   CS:Offer("again")
 end
 
+-- The login sync runs once the game has loaded the macros (UPDATE_MACROS) and the spellbook (SPELLS_CHANGED) after
+-- a login or reload, so no body compares different only because its text or a spell name is not there yet; at most
+-- LOGIN_WAIT seconds after entering the world when an event never comes.
+local LOGIN_WAIT = 15
+local login = { pending = false, macros = false, spells = false }
+local function loginSync()
+  if not login.pending then return end
+  login.pending = false
+  CS:Offer("login")
+end
+local function loaded(what)
+  login[what] = true
+  if login.pending and login.macros and login.spells then api.After(1, loginSync) end
+end
 ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
-  if isLogin or isReload then api.After(3, function() CS:Offer("login") end) end
+  if not (isLogin or isReload) then return end
+  login.pending, login.macros, login.spells = true, false, false
+  api.After(LOGIN_WAIT, loginSync)
 end)
+ns.Events:On("UPDATE_MACROS", function() loaded("macros") end)
+ns.Events:On("SPELLS_CHANGED", function() loaded("spells") end)
 ns.Events:On("LEARNED_SPELL_IN_SKILL_LINE", function() CS:Offer("learned") end)
 ns.Events:On("PLAYER_LEVEL_UP", function() CS:Offer("level") end)
 -- The potion, bandage and food a macro names follow the bags: one sync a second after a burst of bag changes.
