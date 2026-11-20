@@ -192,7 +192,7 @@ local function planSpellIds()
   local ids = {}
   for _, m in ipairs(ns.Plan:Get().macros or {}) do
     for inner in string.gmatch(m.body or "", "{%??([%w:|]+)}") do
-      if not string.match(inner, "^item:") then
+      if not (string.match(inner, "^item:") or string.match(inner, "^food:") or string.match(inner, "^drink:")) then
         for id in string.gmatch(inner, "%d+") do ids[tonumber(id)] = true end
       end
     end

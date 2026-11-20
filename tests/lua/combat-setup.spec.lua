@@ -33,19 +33,21 @@ local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 local real = { CreateMacro = api.CreateMacro, EditMacro = api.EditMacro, PlaceMacro = api.PlaceMacro, SetBinding = api.SetBinding,
+  DeleteMacro = api.DeleteMacro, MoveAction = api.MoveAction, ClearAction = api.ClearAction,
   SaveBindings = api.SaveBindings, SetCVar = api.SetCVar, InCombat = api.InCombat }
 
 -- The game, as far as combat setup sees it: macros, bar slots, bindings, CVars, known spells.
 local game
 local function reset()
   game = {
-    macros = {}, free = 18, slots = {}, bindings = {}, cvars = { autoLootDefault = "0", SoftTargetInteract = "1" },
+    macros = {}, icons = {}, free = 18, slots = {}, bindings = {}, cvars = { autoLootDefault = "0", SoftTargetInteract = "1" },
     known = { [1082] = true, [5221] = true, [1079] = true, [768] = true }, level = 22, inCombat = false, writes = 0,
     saved = 0, accountBindings = true,
   }
 end
 reset()
-local NAMES = { [1082] = "Claw", [5221] = "Shred", [1079] = "Rip", [768] = "Cat Form", [1850] = "Dash", [1328618] = "Ferocious Bite" }
+local NAMES = { [1082] = "Claw", [5221] = "Shred", [1079] = "Rip", [768] = "Cat Form", [1850] = "Dash", [1328618] = "Ferocious Bite",
+  [1822] = "Rake" }
 
 api.Now = function() return 1 end
 api.After = function(_, fn) fn() end
@@ -61,23 +63,43 @@ api.Macros = function()
   return { list = list, free = game.free }
 end
 local function write() game.writes = game.writes + 1 end
-api.CreateMacro = function(name, body)
+api.CreateMacro = function(name, body, icon)
   if game.inCombat or game.free < 1 then return false end
   write()
-  game.macros[name], game.free = body, game.free - 1
+  game.macros[name], game.icons[name], game.free = body, icon, game.free - 1
   return true
 end
-api.EditMacro = function(name, body)
+api.EditMacro = function(name, body, icon)
   if game.inCombat or not game.macros[name] then return false end
   write()
   game.macros[name] = body
+  if icon then game.icons[name] = icon end
   return true
 end
-api.HasAction = function(slot) return game.slots[slot] ~= nil end
-api.PlacedMacros = function()
-  local placed = {}
-  for slot, what in pairs(game.slots) do if game.macros[what] then placed[what] = slot end end
-  return placed
+api.DeleteMacro = function(name)
+  if game.inCombat or not game.macros[name] then return false end
+  write()
+  game.macros[name], game.free = nil, game.free + 1
+  for slot, what in pairs(game.slots) do if what == name then game.slots[slot] = nil end end
+  return true
+end
+-- A slot holds a name: a macro's when the game has that macro, else a spell's.
+api.ActionAt = function(slot)
+  local what = game.slots[slot]
+  if not what then return nil end
+  return { kind = game.macros[what] and "macro" or "spell", name = what }
+end
+api.MoveAction = function(from, to)
+  if game.inCombat or game.slots[to] or not game.slots[from] then return false end
+  write()
+  game.slots[to], game.slots[from] = game.slots[from], nil
+  return true
+end
+api.ClearAction = function(slot)
+  if game.inCombat then return false end
+  write()
+  game.slots[slot] = nil
+  return true
 end
 api.PlaceMacro = function(name, slot)
   if game.inCombat or game.slots[slot] then return false end
@@ -85,6 +107,7 @@ api.PlaceMacro = function(name, slot)
   game.slots[slot] = name
   return true
 end
+api.BagConsumables = function() return game.bags or {} end
 api.BindingAction = function(key) return game.bindings[key] or "" end
 api.AccountBindings = function() return game.accountBindings end
 api.SetBinding = function(key, command)
@@ -127,11 +150,13 @@ api.CreateFrame = function(kind, name, parent)
 end
 api.Global = function() return fake() end
 
+-- Builder on Main bar 1 and the Cat Form page, Finisher on Main bar 2 and side button 5, Bite on Main bar 3,
+-- CatDash (no button) on the first empty slot of the side bars, with its own icon.
 local MACROS = {
-  { name = "TAUR_Builder", role = "builder", learnedAt = 20, body = "#showtooltip\n/startattack\n/cast [stealth] {5221}; {1082}" },
-  { name = "TAUR_Finisher", role = "finisher", learnedAt = 20, body = "#showtooltip\n/startattack\n/cast {1079}" },
-  { name = "TAUR_Bite", role = "finisher", learnedAt = 24, body = "#showtooltip\n/startattack\n/cast {1328618}" },
-  { name = "TAUR_CatDash", role = "utility", learnedAt = 26, body = "/cast [noform:{form:768}] !{768}\n/cast [form:{form:768}] {1850}" },
+  { name = "TAUR_Builder", role = "builder", learnedAt = 20, bar = 1, forms = true, body = "#showtooltip\n/startattack\n/cast [stealth] {5221}; {1082}" },
+  { name = "TAUR_Finisher", role = "finisher", learnedAt = 20, bar = 2, key = "BUTTON5", body = "#showtooltip\n/startattack\n/cast {1079}" },
+  { name = "TAUR_Bite", role = "finisher", learnedAt = 24, bar = 3, body = "#showtooltip\n/startattack\n/cast {1328618}" },
+  { name = "TAUR_CatDash", role = "utility", learnedAt = 26, icon = "Ability_Druid_Dash", body = "/cast [noform:{form:768}] !{768}\n/cast [form:{form:768}] {1850}" },
 }
 ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
 TauracleJournal, TauracleCharacter = nil, { wizardDone = true, spec = 2 }
@@ -212,26 +237,53 @@ describe("Combat setup templates", function()
     expect(diff.full[1]).to_equal("TAUR_B")
   end)
 
-  it("places on empty slots only, the side bars first, never over a slot holding something else", function()
-    local placements = CS.Slots({ "TAUR_A", "TAUR_B" }, function(slot) return slot ~= 61 end)
-    expect(placements[1].name).to_equal("TAUR_A")
-    expect(placements[1].slot).to_equal(62)
-    expect(placements[2].slot).to_equal(63)
+  it("names slots as the bars show them", function()
+    expect(CS.SlotLabel(2)).to_equal("Main bar 2")
+    expect(CS.SlotLabel(62)).to_equal("Bar 2 button 2")
+    expect(CS.SlotLabel(73)).to_equal("Cat Form bar 1")
+    expect(CS.KeyLabel("BUTTON4")).to_equal("Side mouse button 4")
+  end)
+
+  it("lays a macro on its main-bar button, moving what was there to a free side-bar slot, or replacing a covered spell when none is free", function()
+    local slots = { [1] = { kind = "spell", name = "Claw" }, [2] = { kind = "spell", name = "Rake" } }
+    local env = { actionAt = function(slot) return slots[slot] end, slotsOf = function() return {} end,
+      covered = { Claw = true }, formPages = {} }
+    local out = CS.Layout({ { name = "TAUR_A", bar = 1 }, { name = "TAUR_B", bar = 2 } }, env)
+    expect(out.places[1]).to_equal({ name = "TAUR_A", slot = 1, was = "Claw", move = 61 })
+    expect(out.places[2].move).to_equal(62)
+    for slot = 13, 72 do slots[slot] = slots[slot] or { kind = "spell", name = "Full" } end
+    out = CS.Layout({ { name = "TAUR_A", bar = 1 }, { name = "TAUR_B", bar = 2 } }, env)
+    expect(out.places[1].drop).to_equal(true)
+    expect(#out.places).to_equal(1)
+    expect(out.unplaced[1]).to_equal({ name = "TAUR_B", slot = 2, was = "Rake" })
+    expect(#CS.Layout({ { name = "TAUR_K", key = "BUTTON4" } }, env).places).to_equal(0)
+  end)
+
+  it("picks the highest-level food and drink the bags hold that the character can use", function()
+    local items = { { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food" },
+      { id = 4542, name = "Moist Cornbread", minLevel = 15, spell = "Food" }, { id = 4599, name = "Cured Ham Steak", minLevel = 35, spell = "Food" },
+      { id = 1179, name = "Ice Cold Milk", minLevel = 15 }, { id = 159, name = "Refreshing Spring Water", minLevel = 1, spell = "Drink" } }
+    local env = { level = 22, consumables = function() return items end, known = function() return true end }
+    local eat = "/use [nocombat] {?food:4540|4542}\n/use [nocombat] {?drink:1179|159}"
+    expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Moist Cornbread\n/use [nocombat] Ice Cold Milk")
+    table.remove(items, 4)
+    expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Moist Cornbread\n/use [nocombat] Refreshing Spring Water")
   end)
 end)
 
 describe("First setup on Turok", function()
-  it("offers, after the wizard, the macros, their bar slots and the three mouse buttons; nothing changes yet", function()
-    game.slots[61] = "Attack"
+  it("offers, after the wizard, the macros, their buttons and mouse buttons, saying what each slot holds now; nothing changes yet", function()
+    game.slots[61], game.slots[1], game.slots[2] = "Attack", "Claw", "Rake"
     game.bindings.BUTTON5 = "TOGGLEAUTORUN"
     CS:Offer("login")
     expect(setupDialog().shown).to_equal(true)
     expect(game.writes).to_equal(0)
     local text = ns.CombatSetupConfirm.body.text
-    expect(text:find("TAUR_Builder", 1, true) ~= nil).to_equal(true)
-    expect(text:find("slot 62", 1, true) ~= nil).to_equal(true)
-    expect(text:find("BUTTON5: TAUR_Finisher (now TOGGLEAUTORUN)", 1, true) ~= nil).to_equal(true)
-    expect(text:find("BUTTON3: Interact", 1, true) ~= nil).to_equal(true)
+    expect(text:find("Main bar 1: Claw -> TAUR_Builder (Claw moves to Bar 2 button 2)", 1, true) ~= nil).to_equal(true)
+    expect(text:find("Cat Form bar 1: empty -> TAUR_Builder", 1, true) ~= nil).to_equal(true)
+    expect(text:find("Main bar 2: Rake -> TAUR_Finisher (Rake moves to Bar 2 button 3)", 1, true) ~= nil).to_equal(true)
+    expect(text:find("Side mouse button 5: TAUR_Finisher (was TOGGLEAUTORUN)", 1, true) ~= nil).to_equal(true)
+    expect(text:find("Middle mouse button: Interact", 1, true) ~= nil).to_equal(true)
     expect(text:find("account-wide: the mouse buttons change on every character", 1, true) ~= nil).to_equal(true)
   end)
 
@@ -266,9 +318,12 @@ describe("First setup on Turok", function()
     expect(game.macros.TAUR_Builder).to_equal("#showtooltip\n/startattack\n/cast [stealth] Shred; Claw")
     expect(game.macros.TAUR_Finisher).to_equal("#showtooltip\n/startattack\n/cast Rip")
     expect(game.slots[61]).to_equal("Attack")
-    expect(game.slots[62]).to_equal("TAUR_Builder")
-    expect(game.slots[63]).to_equal("TAUR_Finisher")
-    expect(game.bindings.BUTTON4).to_equal("MACRO TAUR_Builder")
+    expect(game.slots[1]).to_equal("TAUR_Builder")
+    expect(game.slots[73]).to_equal("TAUR_Builder")
+    expect(game.slots[62]).to_equal("Claw")
+    expect(game.slots[2]).to_equal("TAUR_Finisher")
+    expect(game.slots[63]).to_equal("Rake")
+    expect(game.bindings.BUTTON4).to_be_nil()
     expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
     expect(game.bindings.BUTTON3).to_equal("INTERACTTARGET")
     expect(game.saved).to_equal(1)
@@ -284,8 +339,9 @@ describe("First setup on Turok", function()
     local e = last("combat-setup")
     expect(e.subject).to_equal("setup")
     expect(e.data.created).to_equal("TAUR_Builder,TAUR_Finisher")
-    expect(e.data.placed).to_equal("TAUR_Builder@62,TAUR_Finisher@63")
-    expect(e.data.bindings).to_equal("BUTTON4=MACRO TAUR_Builder,BUTTON5=MACRO TAUR_Finisher,BUTTON3=INTERACTTARGET")
+    expect(e.data.placed).to_equal("TAUR_Builder@1,TAUR_Builder@73,TAUR_Finisher@2")
+    expect(e.data.moved).to_equal("1>62,2>63")
+    expect(e.data.bindings).to_equal("BUTTON5=MACRO TAUR_Finisher,BUTTON3=INTERACTTARGET")
     expect(e.data.edits).to_equal(0)
     expect(e.data.autoLootDefault).to_equal("1")
     expect(e.data.SoftTargetInteract).to_equal("3")
@@ -314,7 +370,7 @@ describe("Later logins", function()
     expect(setupDialog().shown).to_equal(false)
   end)
 
-  it("a learned spell adds one macro, after the same confirm, on a free slot and with no binding change", function()
+  it("a learned spell adds one macro, after the same confirm, on its button and with no binding change", function()
     game.level, game.known[1328618] = 24, true
     ns.Events:Dispatch("LEARNED_SPELL_IN_SKILL_LINE")
     expect(setupDialog().shown).to_equal(true)
@@ -322,7 +378,7 @@ describe("Later logins", function()
     game.bindings.BUTTON4 = "MOVEFORWARD"
     click("TauracleCombatSetup", "Set up")
     expect(game.macros.TAUR_Bite).to_equal("#showtooltip\n/startattack\n/cast Ferocious Bite")
-    expect(game.slots[64]).to_equal("TAUR_Bite")
+    expect(game.slots[3]).to_equal("TAUR_Bite")
     expect(game.bindings.BUTTON4).to_equal("MOVEFORWARD")
     expect(last("combat-setup").data.created).to_equal("TAUR_Bite")
   end)
@@ -345,15 +401,17 @@ describe("Set up combat again", function()
   it("offers a binding that differs even when every macro exists and is placed", function()
     click("TauracleCombatSetup", "Set up")
     lootDialog():Hide()
-    expect(game.bindings.BUTTON4).to_equal("MOVEFORWARD")
+    expect(game.slots[64]).to_equal("TAUR_CatDash")
+    expect(game.icons.TAUR_CatDash).to_equal("Ability_Druid_Dash")
+    game.bindings.BUTTON5 = "MOVEFORWARD"
     CS:Offer("again")
     expect(setupDialog().shown).to_equal(true)
     local text = ns.CombatSetupConfirm.body.text
     expect(text:find("TAUR_Builder", 1, true) ~= nil).to_equal(true)
-    expect(text:find("MOVEFORWARD", 1, true) ~= nil).to_equal(true)
+    expect(text:find("Side mouse button 5: TAUR_Finisher (was MOVEFORWARD)", 1, true) ~= nil).to_equal(true)
     click("TauracleCombatSetup", "Set up")
     lootDialog():Hide()
-    expect(game.bindings.BUTTON4).to_equal("MACRO TAUR_Builder")
+    expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
   end)
 
   it("says in the window that it is up to date when nothing differs", function()
@@ -374,6 +432,34 @@ describe("Set up combat again", function()
     lootDialog():Hide()
   end)
 
+  it("deletes the Tauracle macros the plan no longer names, keeps TAUR_Target and puts it on a free main-bar slot", function()
+    setupDialog():Hide()
+    game.macros.TAUR_Old, game.macros.TAUR_Target, game.slots[5] = "/cast Old", "/targetexact Kobold", "TAUR_Old"
+    CS:Offer("again")
+    local text = ns.CombatSetupConfirm.body.text
+    expect(text:find("Delete unused macros: TAUR_Old", 1, true) ~= nil).to_equal(true)
+    expect(text:find("Main bar 4: empty -> TAUR_Target", 1, true) ~= nil).to_equal(true)
+    click("TauracleCombatSetup", "Set up")
+    lootDialog():Hide()
+    expect(game.macros.TAUR_Old).to_be_nil()
+    expect(game.slots[5]).to_be_nil()
+    expect(game.macros.TAUR_Target).to_equal("/targetexact Kobold")
+    expect(game.slots[4]).to_equal("TAUR_Target")
+    expect(last("combat-setup").data.deleted).to_equal("TAUR_Old")
+  end)
+
+  it("moves a bar macro off a slot it no longer belongs on", function()
+    game.slots[1], game.slots[40] = nil, "TAUR_Builder"
+    CS:Offer("again")
+    local text = ns.CombatSetupConfirm.body.text
+    expect(text:find("Main bar 1: empty -> TAUR_Builder", 1, true) ~= nil).to_equal(true)
+    expect(text:find("Bar 5 button 4: TAUR_Builder -> empty", 1, true) ~= nil).to_equal(true)
+    click("TauracleCombatSetup", "Set up")
+    lootDialog():Hide()
+    expect(game.slots[1]).to_equal("TAUR_Builder")
+    expect(game.slots[40]).to_be_nil()
+  end)
+
   it("a failure closing the settings window cannot abort the offer", function()
     game.bindings.BUTTON5 = "TOGGLEAUTORUN"
     local close, tried = api.CloseOptions, 0
@@ -391,7 +477,7 @@ describe("ClientApi writes", function()
   it("refuse in combat, and never call the game", function()
     local calls = 0
     local saved = {}
-    for _, name in ipairs({ "CreateMacro", "EditMacro", "PickupMacro", "PlaceAction", "SetBinding", "SetBindingMacro", "SaveBindings", "InCombatLockdown" }) do
+    for _, name in ipairs({ "CreateMacro", "EditMacro", "DeleteMacro", "PickupMacro", "PickupAction", "PlaceAction", "SetBinding", "SetBindingMacro", "SaveBindings", "InCombatLockdown" }) do
       saved[name] = _G[name]
       _G[name] = function() calls = calls + 1 return true end
     end
@@ -400,6 +486,9 @@ describe("ClientApi writes", function()
     expect(real.CreateMacro("TAUR_X", "/cast x")).to_equal(false)
     expect(real.EditMacro("TAUR_X", "/cast x")).to_equal(false)
     expect(real.PlaceMacro("TAUR_X", 61)).to_equal(false)
+    expect(real.DeleteMacro("TAUR_X")).to_equal(false)
+    expect(real.MoveAction(1, 61)).to_equal(false)
+    expect(real.ClearAction(1)).to_equal(false)
     expect(real.SetBinding("BUTTON4", "MACRO TAUR_X")).to_equal(false)
     expect(real.SaveBindings()).to_equal(false)
     expect(real.SetCVar("autoLootDefault", "1")).to_equal(false)

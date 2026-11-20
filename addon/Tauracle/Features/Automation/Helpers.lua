@@ -11,6 +11,8 @@ local api = ns.ClientApi
 local Helpers = {}
 
 Helpers.MACRO = "TAUR_Target"
+-- A crosshair: /targetexact lines give #showtooltip nothing to show, so the macro's own icon is the button's.
+Helpers.ICON = "Ability_Hunter_SniperShot"
 -- The game's macro body limit.
 Helpers.MACRO_LIMIT = 255
 -- RestedXP's .hs steps put the hearthstone (item 6948) on the item button.
@@ -106,7 +108,7 @@ function Helpers:WriteMacro(body)
     return true
   end
   local ok
-  if existing then ok = api.EditMacro(self.MACRO, body) elseif macros.free > 0 and body ~= "" then ok = api.CreateMacro(self.MACRO, body) end
+  if existing then ok = api.EditMacro(self.MACRO, body, self.ICON) elseif macros.free > 0 and body ~= "" then ok = api.CreateMacro(self.MACRO, body, self.ICON) end
   if ok then
     self.body = body
     local count = body == "" and 0 or select(2, string.gsub(body, "\n", "")) + 1

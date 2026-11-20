@@ -1,5 +1,5 @@
--- Combat setup slice, the game side (AC23): after the wizard, it offers the plan's TAUR_ macros, empty bar slots
--- for them and the mouse buttons (BUTTON4 builder, BUTTON5 finisher, BUTTON3 Interact) in one confirm, then the
+-- Combat setup slice, the game side (AC23): after the wizard, it offers the plan's TAUR_ macros, the bar slots the
+-- plan gives them (Service.lua Layout) and their mouse buttons (BUTTON3 Interact), in one confirm, then the
 -- loot settings in a second. Nothing is written before the click, and every write runs out of combat through
 -- CombatQueue (ClientApi refuses it in combat as well). After the first confirm, Tauracle keeps its own macros'
 -- bodies current at each login, level, learned spell and bag change; a macro a newly learned spell or a new item allows
@@ -19,7 +19,7 @@ end
 
 local function env()
   return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex,
-    itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end }
+    itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, consumables = api.BagConsumables }
 end
 
 local function join(list, fn)
@@ -28,33 +28,65 @@ local function join(list, fn)
   return table.concat(parts, ",")
 end
 
---- What the plan wants now and what the game has: { wanted, skipped, current (name -> body), diff }.
+--- What the plan wants now and what the game has: { wanted, skipped, current (name -> body), obsolete (Tauracle
+--- macros the plan no longer names, KEPT ones aside), diff }. The obsolete ones' slots count as free: the offer
+--- deletes them first.
 function CS:Read()
-  local wanted, skipped = self.Wanted(ns.Plan:Get().macros, env())
+  local planned = ns.Plan:Get().macros
+  local wanted, skipped = self.Wanted(planned, env())
   local macros = api.Macros()
-  local current = {}
+  local named, current, obsolete = {}, {}, {}
+  for _, m in ipairs(planned or {}) do named[m.name] = true end
   for _, m in ipairs(macros.list) do
-    if m.name and string.sub(m.name, 1, #PREFIX) == PREFIX then current[m.name] = m.body end
+    if m.name and string.sub(m.name, 1, #PREFIX) == PREFIX then
+      current[m.name] = m.body
+      if not named[m.name] and not self.KEPT[m.name] then obsolete[#obsolete + 1] = m.name end
+    end
   end
-  return { wanted = wanted, skipped = skipped, current = current, diff = self.Diff(wanted, current, macros.free) }
+  table.sort(obsolete)
+  return { wanted = wanted, skipped = skipped, current = current, obsolete = obsolete,
+    diff = self.Diff(wanted, current, macros.free + #obsolete, state().icons) }
 end
 
-local function exists(read, name, created)
-  return read.current[name] ~= nil or (created and created[name])
-end
-
--- Empty slots for the offered macros that are not on a bar yet.
-local function placementsFor(list, isMacro)
-  local onBars, names = api.PlacedMacros(), {}
-  for _, name in ipairs(list) do
-    if isMacro(name) and not onBars[name] then names[#names + 1] = name end
+-- The bars as Layout reads them: each slot's action, each macro's slots, the spells the plan's macros cover and the
+-- form pages this character has.
+local function bars()
+  local actions, slots = {}, {}
+  for slot = 1, 120 do
+    local a = api.ActionAt(slot)
+    actions[slot] = a
+    if a and a.kind == "macro" then
+      slots[a.name] = slots[a.name] or {}
+      table.insert(slots[a.name], slot)
+    end
   end
-  return CS.Slots(names, function(slot) return not api.HasAction(slot) end)
+  local pages = {}
+  for _, f in ipairs(CS.FORM_PAGES) do
+    if api.KnownSpell(f.spell) then pages[#pages + 1] = f.page end
+  end
+  return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
+    covered = CS.Covered(ns.Plan:Get().macros, api.SpellName), formPages = pages }
 end
 
--- The offer: the macros to create (and, the first time or asked again, every wanted one), their slots and keys.
--- editsPending: the edits wait for this confirm (a character that never confirmed); after it, sync makes them.
-local function offerFor(read, first, editsPending)
+-- The macros the offer lays out: the offered plan macros, then (the whole setup) the KEPT ones that exist, each on
+-- a free main-bar slot.
+local function layoutFor(read, names, whole)
+  local list = {}
+  for _, m in ipairs(read.wanted) do
+    if names[m.name] then list[#list + 1] = m end
+  end
+  if whole then
+    for name in pairs(CS.KEPT) do
+      if read.current[name] then list[#list + 1] = { name = name, bar = "free" } end
+    end
+  end
+  return CS.Layout(list, bars())
+end
+
+-- The offer: the macros to create (and, the whole setup the first time or asked again, every wanted one), the
+-- unused ones to delete, their slots and keys. editsPending: the edits wait for this confirm (a character that
+-- never confirmed); after it, sync makes them.
+local function offerFor(read, whole, editsPending)
   local names, list = {}, {}
   local function add(name)
     if names[name] then return end
@@ -62,31 +94,50 @@ local function offerFor(read, first, editsPending)
     list[#list + 1] = name
   end
   for _, m in ipairs(read.diff.create) do add(m.name) end
-  if first then
+  if whole then
     for _, m in ipairs(read.wanted) do if read.current[m.name] then add(m.name) end end
   end
-  local isNew = {}
+  local isNew, isEdit = {}, {}
   for _, m in ipairs(read.diff.create) do isNew[m.name] = true end
-  local placements, unplaced = placementsFor(list, function(name) return names[name] end)
-  local bindings = CS.Bindings(read.wanted, names, first, api.BindingAction)
-  local key = join(list) .. "|" .. join(bindings, function(b) return b.key .. "=" .. b.command end)
-  -- Nothing to write: no new macro, no edit waiting, no slot to fill, no key to bind.
-  local empty = #read.diff.create == 0 and not (editsPending and #read.diff.edit > 0) and #placements == 0 and #bindings == 0
-  return { names = names, list = list, isNew = isNew, placements = placements, unplaced = unplaced, bindings = bindings,
-    key = key, empty = empty }
+  for _, m in ipairs(read.diff.edit) do isEdit[m.name] = true end
+  local layout = layoutFor(read, names, whole)
+  local bindings = CS.Bindings(read.wanted, names, whole, api.BindingAction)
+  local key = table.concat({ join(list), join(bindings, function(b) return b.key .. "=" .. b.command end),
+    join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end) }, "|")
+  -- Nothing to write: no new macro, no edit waiting, nothing to delete, no slot to fill or empty, no key to bind.
+  local empty = #read.diff.create == 0 and not (editsPending and #read.diff.edit > 0) and #read.obsolete == 0
+    and #layout.places == 0 and #layout.clears == 0 and #bindings == 0
+  return { names = names, list = list, isNew = isNew, isEdit = isEdit, layout = layout, bindings = bindings,
+    obsolete = read.obsolete, whole = whole, key = key, empty = empty }
 end
+
+local function bindingName(command) return (string.gsub(command, "^MACRO ", "")) end
 
 local function setupText(offer, read)
   local lines = {}
   local macros = {}
-  for i, name in ipairs(offer.list) do macros[i] = name .. (offer.isNew[name] and " (new)" or "") end
+  for i, name in ipairs(offer.list) do
+    macros[i] = name .. (offer.isNew[name] and " (new)" or offer.isEdit[name] and " (updated)" or "")
+  end
   if #macros > 0 then lines[#lines + 1] = "Macros: " .. table.concat(macros, ", ") end
-  for _, p in ipairs(offer.placements) do lines[#lines + 1] = "  " .. p.name .. " on bar slot " .. p.slot end
-  if #offer.unplaced > 0 then lines[#lines + 1] = "No empty bar slot for: " .. table.concat(offer.unplaced, ", ") end
+  if #offer.obsolete > 0 then lines[#lines + 1] = "Delete unused macros: " .. table.concat(offer.obsolete, ", ") end
+  local layout = offer.layout
+  if #layout.places > 0 then lines[#lines + 1] = "Buttons:" end
+  for _, p in ipairs(layout.places) do
+    local line = "  " .. CS.SlotLabel(p.slot) .. ": " .. (p.was or "empty") .. " -> " .. p.name
+    if p.move then line = line .. " (" .. p.was .. " moves to " .. CS.SlotLabel(p.move) .. ")" end
+    if p.drop then line = line .. " (" .. p.was .. " comes off: no empty slot on the other bars)" end
+    lines[#lines + 1] = line
+  end
+  for _, c in ipairs(layout.clears) do lines[#lines + 1] = "  " .. CS.SlotLabel(c.slot) .. ": " .. c.name .. " -> empty" end
+  for _, u in ipairs(layout.unplaced) do
+    lines[#lines + 1] = u.slot and string.format("Not placed: %s (%s holds %s and the other bars have no empty slot)", u.name,
+      CS.SlotLabel(u.slot), u.was) or ("No empty bar slot for: " .. u.name)
+  end
   if #read.diff.full > 0 then lines[#lines + 1] = "No free character macro slot for: " .. table.concat(read.diff.full, ", ") end
   if #offer.bindings > 0 then lines[#lines + 1] = "Mouse buttons:" end
   for _, b in ipairs(offer.bindings) do
-    lines[#lines + 1] = "  " .. b.key .. ": " .. b.label .. (b.was ~= "" and (" (now " .. b.was .. ")") or "")
+    lines[#lines + 1] = "  " .. CS.KeyLabel(b.key) .. ": " .. b.label .. (b.was ~= "" and (" (was " .. bindingName(b.was) .. ")") or "")
   end
   if #offer.bindings > 0 and api.AccountBindings() then
     lines[#lines + 1] = "Your key bindings are account-wide: the mouse buttons change on every character."
@@ -94,37 +145,63 @@ local function setupText(offer, read)
   return table.concat(lines, "\n")
 end
 
+-- A macro's icon is set with its body; the icon given is kept so a changed icon is written once.
+local function remember(m)
+  if not m.icon then return end
+  local s = state()
+  s.icons = s.icons or {}
+  s.icons[m.name] = m.icon
+end
+
 local function applyEdits(read)
   local edits = 0
   for _, m in ipairs(read.diff.edit) do
-    if api.EditMacro(m.name, m.body) then edits = edits + 1 end
+    if api.EditMacro(m.name, m.body, m.icon) then
+      edits = edits + 1
+      remember(m)
+    end
   end
   return edits
 end
 
 local function skippedText(read) return join(read.skipped, function(s) return s.name .. ":" .. s.reason end) end
 
---- Writes what the offer listed, read again now (the queue may run after the click): edits, new macros, empty
---- slots, the listed keys. Returns the journal entry.
+--- Writes what the offer listed, read again now (the queue may run after the click): deletes the unused macros,
+--- edits, new macros, the slots (moving what they held), the listed keys. Returns the journal entry.
 function CS:Apply(offer)
+  local deleted = {}
+  for _, name in ipairs(offer.obsolete) do
+    if api.DeleteMacro(name) then deleted[#deleted + 1] = name end
+  end
   local read = self:Read()
   local edits = applyEdits(read)
-  local created, createdSet = {}, {}
+  local created = {}
   for _, m in ipairs(read.diff.create) do
-    if offer.names[m.name] and api.CreateMacro(m.name, m.body) then
+    if offer.names[m.name] and api.CreateMacro(m.name, m.body, m.icon) then
       created[#created + 1] = m.name
-      createdSet[m.name] = true
+      read.current[m.name] = m.body
+      remember(m)
     end
   end
-  local placed = {}
-  local placements = placementsFor(offer.list, function(name) return exists(read, name, createdSet) end)
-  for _, p in ipairs(placements) do
-    if api.PlaceMacro(p.name, p.slot) then placed[#placed + 1] = p.name .. "@" .. p.slot end
+  local layout = layoutFor(read, offer.names, offer.whole)
+  for _, c in ipairs(layout.clears) do api.ClearAction(c.slot) end
+  local placed, moved = {}, {}
+  for _, p in ipairs(layout.places) do
+    local ok = true
+    if read.current[p.name] == nil then
+      ok = false
+    elseif p.move then
+      ok = api.MoveAction(p.slot, p.move)
+      if ok then moved[#moved + 1] = p.slot .. ">" .. p.move end
+    elseif p.drop then
+      ok = api.ClearAction(p.slot)
+    end
+    if ok and api.PlaceMacro(p.name, p.slot) then placed[#placed + 1] = p.name .. "@" .. p.slot end
   end
   local bound = {}
   for _, b in ipairs(offer.bindings) do
     local macro = string.match(b.command, "^MACRO (.+)$")
-    if (not macro or exists(read, macro, createdSet)) and api.SetBinding(b.key, b.command) then
+    if (not macro or read.current[macro] ~= nil) and api.SetBinding(b.key, b.command) then
       bound[#bound + 1] = b.key .. "=" .. b.command
     end
   end
@@ -132,8 +209,8 @@ function CS:Apply(offer)
   local s = state()
   s.confirmed, s.declined = true, nil
   return { subject = "setup", data = {
-    created = join(created), edits = edits, placed = table.concat(placed, ","), bindings = table.concat(bound, ","),
-    skipped = skippedText(read), full = join(read.diff.full),
+    created = join(created), edits = edits, placed = table.concat(placed, ","), moved = table.concat(moved, ","),
+    deleted = join(deleted), bindings = table.concat(bound, ","), skipped = skippedText(read), full = join(read.diff.full),
   } }
 end
 

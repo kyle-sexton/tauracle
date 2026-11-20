@@ -1,25 +1,70 @@
 -- Combat setup slice, the pure part: from the plan's macro templates and what the game has, which TAUR_ macros
--- to create or edit, which empty bar slots take them, and which mouse buttons to bind. It reads nothing itself;
+-- to create, edit or delete, which bar slots take them (and where what they cover moves), and which mouse
+-- buttons to bind. It reads nothing itself;
 -- Features/CombatSetup/Setup.lua hands it the game's state and writes through ClientApi (AC23, D20).
 local _, ns = ...
 
 local CombatSetup = {}
 
--- Empty slots are taken in this order: the bottom-left and bottom-right bars, the two right bars, then the main
--- bar, whose page changes with Cat Form, Bear Form and Prowl.
-CombatSetup.SLOTS = {}
+-- A macro the plan gives neither a main-bar button (`bar`) nor a mouse button (`key`) takes the first empty slot in
+-- this order: the bottom-left and bottom-right bars, the two right bars, then the main bar. An action a macro moves
+-- off its slot goes to the first empty slot of the four other bars (SPARE).
+CombatSetup.SLOTS, CombatSetup.SPARE = {}, {}
 for _, range in ipairs({ { 61, 72 }, { 49, 60 }, { 25, 36 }, { 37, 48 }, { 1, 12 } }) do
-  for slot = range[1], range[2] do CombatSetup.SLOTS[#CombatSetup.SLOTS + 1] = slot end
+  for slot = range[1], range[2] do
+    CombatSetup.SLOTS[#CombatSetup.SLOTS + 1] = slot
+    if slot > 12 then CombatSetup.SPARE[#CombatSetup.SPARE + 1] = slot end
+  end
 end
 
--- BUTTON4 takes the plan's first builder, BUTTON5 its first finisher, BUTTON3 the game's Interact key.
-CombatSetup.ROLE_KEYS = { { role = "builder", key = "BUTTON4" }, { role = "finisher", key = "BUTTON5" } }
+-- Each action page as the player sees it (installed EllesmereUIActionBars.lua's bar list: page 6 is Action Bar 2,
+-- 5 Bar 3, 3 Bar 4, 4 Bar 5), and the main bar's form pages on Forever (EUI_ActionBars_Paging.lua: page 6 plus the
+-- bonus bar offset; a druid's Cat Form pages to 7, Prowl to 8, Bear Form to 9).
+CombatSetup.PAGE_NAMES = { [1] = "Main bar", [3] = "Bar 4", [4] = "Bar 5", [5] = "Bar 3", [6] = "Bar 2", [7] = "Cat Form bar",
+  [8] = "Prowl bar", [9] = "Bear Form bar", [10] = "Moonkin bar" }
+-- The form pages a macro marked `forms` also takes, at the same button, when the character has the form.
+CombatSetup.FORM_PAGES = { { spell = 768, page = 7 }, { spell = 5215, page = 8 } }
+
+--- "Main bar 2", "Cat Form bar 1", "Bar 2 button 3".
+function CombatSetup.SlotLabel(slot)
+  local page, index = math.floor((slot - 1) / 12) + 1, (slot - 1) % 12 + 1
+  local name = CombatSetup.PAGE_NAMES[page] or ("Page " .. page)
+  if page == 1 or page >= 7 then return name .. " " .. index end
+  return name .. " button " .. index
+end
+
+-- The plan names each macro's mouse button (`key`); BUTTON3 is the game's Interact key.
 CombatSetup.INTERACT = { key = "BUTTON3", command = "INTERACTTARGET", label = "Interact" }
+CombatSetup.KEY_NAMES = { BUTTON3 = "Middle mouse button", BUTTON4 = "Side mouse button 4", BUTTON5 = "Side mouse button 5" }
+function CombatSetup.KeyLabel(key) return CombatSetup.KEY_NAMES[key] or key end
+
+-- Macros another slice writes (Features/Automation/Helpers.lua): placed on a free main-bar slot, never deleted.
+CombatSetup.KEPT = { TAUR_Target = true }
 
 -- The loot settings, offered on their own confirm: auto loot, and the Interact key on mouse and keyboard.
 CombatSetup.LOOT = { { name = "autoLootDefault", value = "1" }, { name = "SoftTargetInteract", value = "3" } }
 
 local MAX_BODY = 255
+
+--- The food or drink to name: of the bags' Food & Drink items ({ id, name, minLevel, spell }) the character can use
+--- at `level`, the one needing the highest level. Its use spell ("Food", "Drink"; "Refreshment" is both) tells food
+--- from drink; failing that, the plan's ids (`ids`, a set) do.
+function CombatSetup.Best(kind, ids, items, level)
+  local best
+  for _, item in ipairs(items or {}) do
+    local spell = item.spell or ""
+    local fits
+    if spell == "Refreshment" or spell == "Food & Drink" then
+      fits = true
+    elseif spell == "Food" or spell == "Drink" then
+      fits = (spell == "Food") == (kind == "food")
+    else
+      fits = ids[item.id] == true
+    end
+    if fits and (item.minLevel or 0) <= (level or 1) and (not best or (item.minLevel or 0) > (best.minLevel or 0)) then best = item end
+  end
+  return best and best.name
+end
 
 --- The spell ids a template requires, by {spellId} or {form:spellId} (a choice {a|b}, an item or an optional {?...}
 --- token is checked when the body resolves).
@@ -31,6 +76,7 @@ function CombatSetup.Tokens(template)
 end
 
 -- One token's text: {form:id} the form's stance-bar index; {item:a|b} the name of the first item the bags hold;
+-- {food:a|b} and {drink:a|b} the best food or drink the bags hold (Best; the ids tell food from drink as a fallback);
 -- {a|b} the name of the first spell known; {id} the spell's name (Wanted checks it is known; {?id} checks it here). nil
 -- when none applies.
 local function token(inner, env, optional)
@@ -38,6 +84,12 @@ local function token(inner, env, optional)
   if form then
     local index = env.formIndex(tonumber(form))
     return index and tostring(index)
+  end
+  local kind, listed = string.match(inner, "^(%a+):([%d|]+)$")
+  if kind == "food" or kind == "drink" then
+    local ids = {}
+    for id in string.gmatch(listed, "%d+") do ids[tonumber(id)] = true end
+    return env.consumables and CombatSetup.Best(kind, ids, env.consumables(), env.level)
   end
   local items = string.match(inner, "^item:([%d|]+)$")
   if items then
@@ -107,19 +159,20 @@ function CombatSetup.Wanted(macros, env)
     if reason then
       skipped[#skipped + 1] = { name = m.name, reason = reason }
     else
-      wanted[#wanted + 1] = { name = m.name, role = m.role, body = body }
+      wanted[#wanted + 1] = { name = m.name, role = m.role, body = body, bar = m.bar, forms = m.forms, key = m.key, icon = m.icon }
     end
   end
   return wanted, skipped
 end
 
---- Against the current macros (name -> body): create the new ones while free slots last, edit a changed body,
---- leave an equal one. { create, edit, unchanged, full }.
-function CombatSetup.Diff(wanted, current, free)
+--- Against the current macros (name -> body): create the new ones while free slots last, edit a changed body or
+--- icon (icons: name -> the icon Tauracle last gave it), leave an equal one. { create, edit, unchanged, full }.
+function CombatSetup.Diff(wanted, current, free, icons)
   local diff = { create = {}, edit = {}, unchanged = 0, full = {} }
+  icons = icons or {}
   for _, m in ipairs(wanted) do
     local body = current[m.name]
-    if body == m.body then
+    if body == m.body and (m.icon == nil or icons[m.name] == m.icon) then
       diff.unchanged = diff.unchanged + 1
     elseif body ~= nil then
       diff.edit[#diff.edit + 1] = m
@@ -132,41 +185,90 @@ function CombatSetup.Diff(wanted, current, free)
   return diff
 end
 
---- An empty slot (isEmpty(slot)) for each name, in SLOTS order: { { name, slot } }, and the names left without one.
-function CombatSetup.Slots(names, isEmpty)
-  local placements, unplaced, taken, at = {}, {}, {}, 1
-  for _, name in ipairs(names) do
-    local slot
-    while at <= #CombatSetup.SLOTS and not slot do
-      local candidate = CombatSetup.SLOTS[at]
-      at = at + 1
-      if not taken[candidate] and isEmpty(candidate) then slot = candidate end
-    end
-    if slot then
-      taken[slot] = true
-      placements[#placements + 1] = { name = name, slot = slot }
-    else
-      unplaced[#unplaced + 1] = name
+--- The names of the spells the plan's macros cast ({id}, {a|b} and {form:id} tokens; nameOf(id) gives a name): a
+--- slot holding one of these is covered by a macro.
+function CombatSetup.Covered(macros, nameOf)
+  local covered = {}
+  for _, m in ipairs(macros or {}) do
+    for inner in string.gmatch(m.body, "{%??([%w:|]+)}") do
+      if not string.match(inner, "^%a+:") or string.match(inner, "^form:") then
+        for id in string.gmatch(inner, "%d+") do
+          local name = nameOf(tonumber(id))
+          if name then covered[name] = true end
+        end
+      end
     end
   end
-  return placements, unplaced
+  return covered
 end
 
---- The mouse buttons to bind for the wanted macros (only those in `names`, a set) and, with `interact`, the
---- Interact key: { key, command, label, was } for each key whose binding differs.
+--- Where the macros go. One with a `bar` button takes that main-bar slot, and with `forms` the same button on each
+--- page in env.formPages; bar = "free" takes the first empty main-bar slot while the macro is on no bar; one with
+--- neither a bar nor a `key` takes the first empty SLOTS slot while it is on no bar. An action in a slot a macro
+--- takes moves to the first empty SPARE slot; with none, a Tauracle macro or a spell a macro covers
+--- (env.covered, by name) is replaced, and anything else keeps its slot. A bar macro leaves every other slot it
+--- holds. env: actionAt(slot) -> { name, kind } | nil, slotsOf(name) -> { slot }, covered, formPages.
+--- { places = { { name, slot, was, move, drop } }, clears = { { name, slot } }, unplaced = { { name, slot, was } } }.
+function CombatSetup.Layout(macros, env)
+  local out, taken = { places = {}, clears = {}, unplaced = {} }, {}
+  local function first(list)
+    for _, slot in ipairs(list) do
+      if not taken[slot] and env.actionAt(slot) == nil then return slot end
+    end
+  end
+  local main = {}
+  for slot = 1, 12 do main[slot] = slot end
+  for _, m in ipairs(macros) do
+    local targets, onBars = {}, #env.slotsOf(m.name) > 0
+    if m.bar == "free" then
+      if not onBars then targets[1] = first(main) end
+    elseif type(m.bar) == "number" then
+      targets[1] = m.bar
+      if m.forms then
+        for _, page in ipairs(env.formPages or {}) do targets[#targets + 1] = (page - 1) * 12 + m.bar end
+      end
+    elseif not m.key and not onBars then
+      targets[1] = first(CombatSetup.SLOTS)
+      if not targets[1] then out.unplaced[#out.unplaced + 1] = { name = m.name } end
+    end
+    local isTarget = {}
+    for _, slot in ipairs(targets) do
+      isTarget[slot], taken[slot] = true, true
+      local a = env.actionAt(slot)
+      if not (a and a.kind == "macro" and a.name == m.name) then
+        local place = { name = m.name, slot = slot, was = a and a.name }
+        local ours = a ~= nil and a.kind == "macro" and string.sub(a.name or "", 1, 5) == "TAUR_"
+        if a and not ours then
+          place.move = first(CombatSetup.SPARE)
+          if place.move then taken[place.move] = true end
+        end
+        if a and not place.move then place.drop = ours or (a.kind == "spell" and env.covered[a.name] == true) end
+        if a and not place.move and not place.drop then
+          out.unplaced[#out.unplaced + 1] = { name = m.name, slot = slot, was = a.name }
+        else
+          out.places[#out.places + 1] = place
+        end
+      end
+    end
+    if type(m.bar) == "number" then
+      for _, slot in ipairs(env.slotsOf(m.name)) do
+        if not isTarget[slot] then out.clears[#out.clears + 1] = { name = m.name, slot = slot } end
+      end
+    end
+  end
+  return out
+end
+
+--- The mouse buttons to bind for the wanted macros (only those in `names`, a set; each on its plan `key`) and, with
+--- `interact`, the Interact key: { key, command, label, was } for each key whose binding differs.
 function CombatSetup.Bindings(wanted, names, interact, bindingOf)
   local list = {}
   local function add(key, command, label)
     local was = bindingOf(key) or ""
     if was ~= command then list[#list + 1] = { key = key, command = command, label = label, was = was } end
   end
-  for _, rk in ipairs(CombatSetup.ROLE_KEYS) do
-    for _, m in ipairs(wanted) do
-      if m.role == rk.role then
-        if names[m.name] then add(rk.key, "MACRO " .. m.name, m.name) end
-        break
-      end
-    end
+  for _, m in ipairs(wanted) do
+    if m.key and names[m.name] then add(m.key, "MACRO " .. m.name, m.name) end
   end
   if interact then add(CombatSetup.INTERACT.key, CombatSetup.INTERACT.command, CombatSetup.INTERACT.label) end
   return list

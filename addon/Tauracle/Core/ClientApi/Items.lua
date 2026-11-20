@@ -141,6 +141,26 @@ function ClientApi.JunkCount()
   return count
 end
 
+--- The bags' Food & Drink items (item class 0, subclass 5), once per id: { id, name, minLevel, spell }, spell the
+--- name of the item's use spell ("Food", "Drink", "Refreshment"), nil while the item is not loaded.
+function ClientApi.BagConsumables()
+  local list, seen = {}, {}
+  local itemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+  for bag = 0, 4 do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+      local id = plain(C_Container.GetContainerItemID(bag, slot))
+      if id and not seen[id] then
+        seen[id] = true
+        local name, _, _, _, minLevel, _, _, _, _, _, _, classId, subclassId = C_Item.GetItemInfo(id)
+        if plain(classId) == 0 and plain(subclassId) == 5 and plain(name) then
+          list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0, spell = itemSpell and plain((itemSpell(id))) }
+        end
+      end
+    end
+  end
+  return list
+end
+
 --- How many of item `itemId` the bags hold.
 function ClientApi.ItemCount(itemId)
   local count = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemId) or (GetItemCount and GetItemCount(itemId))

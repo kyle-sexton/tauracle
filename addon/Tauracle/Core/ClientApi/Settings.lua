@@ -88,19 +88,29 @@ function ClientApi.Macros()
   return { list = list, free = (MAX_CHARACTER_MACROS or 18) - numCharacter }
 end
 
---- Creates a per-character macro whose icon follows its #showtooltip spell; false in combat or when it fails.
-function ClientApi.CreateMacro(name, body)
+--- Creates a per-character macro with `icon` (a texture name), else the question mark a #showtooltip line replaces
+--- with its spell; false in combat or when it fails.
+function ClientApi.CreateMacro(name, body, icon)
   if ClientApi.InCombat() then return false end
-  local ok, index = pcall(CreateMacro, name, "INV_MISC_QUESTIONMARK", body, true)
+  local ok, index = pcall(CreateMacro, name, icon or "INV_MISC_QUESTIONMARK", body, true)
   return ok and index ~= nil
 end
 
---- Replaces the body of the macro called `name`; false in combat or when there is none.
-function ClientApi.EditMacro(name, body)
+--- Replaces the body (and, given, the icon) of the macro called `name`; false in combat or when there is none.
+function ClientApi.EditMacro(name, body, icon)
   if ClientApi.InCombat() then return false end
   local index = plain(GetMacroIndexByName(name))
   if not index or index == 0 then return false end
-  EditMacro(index, nil, nil, body)
+  EditMacro(index, nil, icon, body)
+  return true
+end
+
+--- Deletes the macro called `name` (the game takes it off every bar); false in combat or when there is none.
+function ClientApi.DeleteMacro(name)
+  if ClientApi.InCombat() then return false end
+  local index = plain(GetMacroIndexByName(name))
+  if not index or index == 0 then return false end
+  DeleteMacro(index)
   return true
 end
 
@@ -109,17 +119,38 @@ function ClientApi.HasAction(slot)
   return has ~= nil and has ~= false
 end
 
---- { [macroName] = slot } for each macro on an action slot (1-120). The name comes from GetActionText, as
---- installed EllesmereUIActionBars reads it: for a macro showing a spell, GetActionInfo's id is the spell's.
-function ClientApi.PlacedMacros()
-  local placed = {}
-  for slot = 1, 120 do
-    if plain((GetActionInfo(slot))) == "macro" then
-      local name = plain(GetActionText(slot))
-      if name then placed[name] = slot end
-    end
-  end
-  return placed
+--- What action slot `slot` (1-120) holds: { kind = "spell" | "macro" | "item" | ..., id, name }, or nil when empty.
+--- A macro's name comes from GetActionText, as installed EllesmereUIActionBars reads it: for a macro showing a
+--- spell, GetActionInfo's id is the spell's.
+function ClientApi.ActionAt(slot)
+  local kind, id = GetActionInfo(slot)
+  kind, id = plain(kind), plain(id)
+  if not kind then return nil end
+  if kind == "macro" then return { kind = kind, name = plain(GetActionText(slot)) or "macro" } end
+  if kind == "spell" then return { kind = kind, id = id, name = ClientApi.SpellName(id) or ("spell " .. tostring(id)) } end
+  if kind == "item" then return { kind = kind, id = id, name = plain((C_Item.GetItemInfo(id))) or ("item " .. tostring(id)) } end
+  return { kind = kind, id = id, name = kind }
+end
+
+-- The cursor must be empty before and is emptied after each move, so nothing the player holds is dropped.
+local function cursorFree() return not ClientApi.InCombat() and not GetCursorInfo() end
+
+--- Moves the action in slot `from` to the empty slot `to`; false in combat, onto a slot holding something, or while
+--- the cursor holds something.
+function ClientApi.MoveAction(from, to)
+  if not cursorFree() or ClientApi.HasAction(to) or not ClientApi.HasAction(from) then return false end
+  PickupAction(from)
+  PlaceAction(to)
+  ClearCursor()
+  return ClientApi.HasAction(to) and not ClientApi.HasAction(from)
+end
+
+--- Empties action slot `slot`; false in combat or while the cursor holds something.
+function ClientApi.ClearAction(slot)
+  if not cursorFree() then return false end
+  PickupAction(slot)
+  ClearCursor()
+  return not ClientApi.HasAction(slot)
 end
 
 --- Puts the macro on an empty action slot. False in combat, on a slot holding something, or while the cursor

@@ -686,6 +686,7 @@
   "macros": [
     {
       "name": "TAUR_Builder",
+      "key": "BUTTON4",
       "role": "builder",
       "learnedAt": 1,
       "body": "#showtooltip {75}\n/petfollow [@target,noexists]\n/petattack [@pettarget,noexists]\n/cast !{75}",
