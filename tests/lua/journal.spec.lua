@@ -7,6 +7,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Settings.lua
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Core/Events.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
 
 local ns = __addon_ns
@@ -39,5 +40,15 @@ describe("Journal", function()
     for i = 1, ns.Journal.cap + 2 do ns.Journal:Append("tick", tostring(i), {}) end
     expect(#TauracleJournal.entries).to_equal(ns.Journal.cap)
     expect(TauracleJournal.entries[1].subject).to_equal("3")
+  end)
+
+  it("closes each session at logout or /reload with the Lua errors counted since the load", function()
+    TauracleJournal = nil
+    ns.Journal:Init()
+    local errors = 3
+    ns.ClientApi.ErrorCount = function() return errors end
+    ns.Events:Dispatch("PLAYER_LOGOUT")
+    expect(TauracleJournal.entries[#TauracleJournal.entries]).to_equal({ time = 1000, kind = "session", subject = "logout",
+      data = { errors = 3 } })
   end)
 end)
