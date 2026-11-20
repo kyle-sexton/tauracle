@@ -82,6 +82,65 @@ describe("Training stops", function()
   end)
 end)
 
+describe("Training stops a hearth or flight away", function()
+  -- Druid trainers stand in Thunder Bluff and Moonglade only: far from the route, so only a quick trip brings them close.
+  local function far(id, town, o)
+    local t = trainer(id, 20000)
+    t.town, t.places = town, { [town] = true }
+    for k, v in pairs(o or {}) do t[k] = v end
+    return t
+  end
+  local both = training({ key = bite.key, keyNames = bite.keyNames, waited = 0, minor = { { spellId = 782 } }, minorNames = { "Thorns" } })
+
+  it("stops at the level-up when the hearth is ready and bound in the trainer's town", function()
+    local s = Port.Priority(input({ training = both, hearth = { ready = true, place = "Thunder Bluff" }, trainers = { far(3033, "Thunder Bluff") } }))
+    expect(s.id).to_equal("tauracle:train:3033")
+    expect(s.text).to_equal("Train Ferocious Bite: hearth to Thunder Bluff")
+    expect(s.reason).to_equal("Train: Ferocious Bite, Thorns (key for your plan), 1g")
+    expect(s.point).to_equal({ uiMapId = 1456, zx = 0.5, zy = 0.5 })
+  end)
+
+  it("counts a bind in a place on the trainer's map, such as Nighthaven for Moonglade", function()
+    local moonglade = far(12042, "Moonglade", { places = { Moonglade = true, Nighthaven = true } })
+    local s = Port.Priority(input({ training = bite, hearth = { ready = true, place = "Nighthaven" }, trainers = { moonglade } }))
+    expect(s.text).to_equal("Train Ferocious Bite: hearth to Moonglade")
+  end)
+
+  it("waits while the hearth is on cooldown and no flight path to the town is known", function()
+    expect(Port.Priority(input({ training = bite, hearth = { ready = false, place = "Thunder Bluff" }, trainers = { far(3033, "Thunder Bluff") } })))
+      .to_be_nil()
+    expect(Port.Priority(input({ training = bite, hearth = { ready = true, place = "The Crossroads" }, trainers = { far(3033, "Thunder Bluff") } })))
+      .to_be_nil()
+  end)
+
+  it("stops with a flight when the player knows the flight path to the trainer's town", function()
+    local s = Port.Priority(input({ training = bite, hearth = { ready = false, place = "The Crossroads" },
+      trainers = { far(3033, "Thunder Bluff", { flight = true }) } }))
+    expect(s.text).to_equal("Train Ferocious Bite: fly to Thunder Bluff")
+  end)
+
+  it("takes the hearth over a flight, to the trainer the hearth reaches", function()
+    local s = Port.Priority(input({ training = bite, hearth = { ready = true, place = "Nighthaven" },
+      trainers = { far(3033, "Thunder Bluff", { flight = true }), far(12042, "Moonglade", { places = { Nighthaven = true } }) } }))
+    expect(s.id).to_equal("tauracle:train:12042")
+  end)
+
+  it("still offers the quick trip a level after the spell came due, and keeps a near trainer's plain stop", function()
+    local later = training({ key = bite.key, keyNames = bite.keyNames, waited = 1 })
+    expect(Port.Priority(input({ training = later, trainers = { far(3033, "Thunder Bluff", { flight = true }) } })).text)
+      .to_equal("Train Ferocious Bite: fly to Thunder Bluff")
+    local near = far(1, "Thunder Bluff", { flight = true })
+    near.world = { x = 500, y = 100, inst = 1 }
+    expect(Port.Priority(input({ training = bite, trainers = { near } })).text).to_equal("Train at Trainer 1")
+  end)
+
+  it("makes no quick trip for minor spells alone", function()
+    local thorns = training({ minor = { { spellId = 782, level = 24 } }, minorNames = { "Thorns" } })
+    expect(Port.Priority(input({ training = thorns, hearth = { ready = true, place = "Thunder Bluff" }, trainers = { far(1, "Thunder Bluff") } })))
+      .to_be_nil()
+  end)
+end)
+
 describe("Class quests first", function()
   -- Cat Form is quest-taught on Forever (WhatsTraining questSpells DRUID[768]: quest 98362 for Tauren, level 20).
   local cat = { spellId = 768, name = "Cat Form", key = true, waited = 3, questId = 98362, kind = "accept", questName = "The Great Cat Spirit",

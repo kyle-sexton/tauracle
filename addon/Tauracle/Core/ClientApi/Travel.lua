@@ -7,6 +7,20 @@ local plain = ClientApi.plain
 --- Seconds since the client started, with fractions, for timers.
 function ClientApi.Uptime() return GetTime() end
 
+local HEARTHSTONE = 6948
+
+--- Whether the bags hold the hearthstone and its cooldown is over (C_Container.GetItemCooldown, else
+--- GetItemCooldown); nil when the cooldown cannot be read.
+function ClientApi.HearthReady()
+  if ClientApi.ItemCount(HEARTHSTONE) == 0 then return false end
+  local cooldown = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+  if not cooldown then return nil end
+  local start, duration = cooldown(HEARTHSTONE)
+  start, duration = plain(start), plain(duration)
+  if not (start and duration) then return nil end
+  return start == 0 or duration == 0 or GetTime() >= start + duration
+end
+
 --- The open taxi map's nodes with their spots on it: { index, name, kind, x, y } (kind "CURRENT", "REACHABLE", "NONE").
 function ClientApi.TaxiMapNodes()
   local nodes = ClientApi.TaxiNodes()

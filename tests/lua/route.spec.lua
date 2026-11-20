@@ -61,6 +61,7 @@ api.IsQuestInLog = function(q) return game.log[q] == true end
 api.IsQuestComplete = function() return false end
 api.QuestObjectiveDone = function(q, i) return game.objectives[q .. ":" .. i] == true end
 api.MapPosFromWorld = function() return nil end
+api.HearthReady = function() return false end
 api.MapName = function(uiMapId) return uiMapId == 1412 and "Mulgore" or nil end
 api.PlayerMapPosition = function() return 1412, 0.5, 0.5 end
 ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }

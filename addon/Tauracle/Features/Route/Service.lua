@@ -183,6 +183,21 @@ local function classTrainers()
   return trainersOf
 end
 
+-- { [area name] = true } for the areas the zone table (ns.AreaToUiMap) puts on a map, so a hearth bound at "Nighthaven"
+-- counts as bound in Moonglade; built once per map.
+local placesAt = {}
+local function placesOn(uiMapId)
+  if not placesAt[uiMapId] then
+    local names = {}
+    for areaId, on in pairs(ns.AreaToUiMap or {}) do
+      local name = on == uiMapId and api.AreaName(areaId)
+      if name then names[name] = true end
+    end
+    placesAt[uiMapId] = names
+  end
+  return placesAt[uiMapId]
+end
+
 local quests = {}
 local function questInfo(q)
   if quests[q] == nil then
@@ -251,8 +266,11 @@ function Route:Prioritize(current, ctx, st)
   local input = { stops = stops, classQuests = classQuests, training = p, player = px and { x = px, y = py, inst = pinst } or nil,
     step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {} }
   if stops then
+    input.hearth = { ready = api.HearthReady() == true, place = api.BindLocation() }
     for _, t in ipairs(classTrainers()) do
-      input.trainers[#input.trainers + 1] = { id = t.id, name = t.name, point = t.point, world = world(t.point) }
+      local town = api.MapName(t.point.uiMapId)
+      input.trainers[#input.trainers + 1] = { id = t.id, name = t.name, point = t.point, world = world(t.point), town = town,
+        places = placesOn(t.point.uiMapId), flight = town ~= nil and ns.Flights ~= nil and ns.Flights:Knows(town) == true }
     end
   end
   for _, q in ipairs(classQuests and p.quests or {}) do

@@ -19,11 +19,16 @@ function ClientApi.MapName(uiMapId)
   return info and plain(info.name)
 end
 
+--- The name of the place the hearthstone is bound at ("Thunder Bluff"), or nil.
+function ClientApi.BindLocation() return GetBindLocation and plain(GetBindLocation()) or nil end
+
+--- The name of area `areaId`, or nil.
+function ClientApi.AreaName(areaId) return areaId and C_Map.GetAreaInfo and plain(C_Map.GetAreaInfo(areaId)) or nil end
+
 --- Whether the hearthstone is bound at area `areaId` (GetBindLocation's name against C_Map.GetAreaInfo's, as
 --- RestedXP's .bindlocation compares them); nil when either name is unknown.
 function ClientApi.BoundAt(areaId)
-  local bound = GetBindLocation and plain(GetBindLocation())
-  local area = areaId and C_Map.GetAreaInfo and plain(C_Map.GetAreaInfo(areaId))
+  local bound, area = ClientApi.BindLocation(), ClientApi.AreaName(areaId)
   if not (bound and area) then return nil end
   return bound == area
 end

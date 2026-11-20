@@ -330,15 +330,27 @@ local function inserted(id, text, reason, point, elements)
     text = text, reason = reason, point = mapPoint(point) }
 end
 
+-- How a trainer's town is quickly reached: "hearth" (the hearthstone ready and bound in a place on the trainer's map),
+-- "fly" (a known flight path to the town), or nil.
+local function trip(t, hearth)
+  local place = hearth and hearth.ready and hearth.place
+  if place and (place == t.town or (t.places or {})[place]) then return "hearth" end
+  if t.flight then return "fly" end
+  return nil
+end
+
 --- The step the route puts ahead of the guide's now, or nil; and a note for the step line (a key spell is due but the
 --- money is short: "need ..."). Pure: Features/Route/Service.lua gathers the input.
 ---   input = { stops, classQuests (the switches), player, step (world points: the player, the guide's step), named =
 ---     { [questId] = true } (quests the guide's steps from here on name), detour = Guide.Detour?, training =
----     Training:Priorities()?, trainers = { { id, name, point = MapPoint, world } }, quests = { { spellId, name, key,
----     waited, questId, kind = "accept" | "complete" | "turnin", questName, point?, world?, chain = { questId } } } }
+---     Training:Priorities()?, hearth = { ready, place = the bind location's name }?, trainers = { { id, name, point =
+---     MapPoint, world, town? = the name of the trainer's map, places? = { [area name] = true } on that map, flight? = a
+---     flight path to the town is known } }, quests = { { spellId, name, key, waited, questId, kind = "accept" |
+---     "complete" | "turnin", questName, point?, world?, chain = { questId } } } }
 --- Tiers, the lowest wins, then the shortest detour, then the id: 1 a key spell due more than a level ago (any distance;
 --- the travel leg then names the dock or zone crossing), or a key class quest the player can take (any distance);
---- 2 a key spell with a trainer within KEY_DETOUR; 3 a minor spell within MINOR_DETOUR, or a minor class quest within
+--- 2 a key spell with a trainer within KEY_DETOUR, or else a quick trip (trip: hearth first, then flight) to a trainer's
+--- town, from the level-up that makes it due; 3 a minor spell within MINOR_DETOUR, or a minor class quest within
 --- KEY_DETOUR. A class quest the guide names further on is left to the guide, so taking it early never moves the
 --- route's mark past the steps between.
 function Port.Priority(input)
@@ -356,23 +368,37 @@ function Port.Priority(input)
       local d = detour(input.player, t.world, input.step)
       if not yards or d < yards or (d == yards and t.id < nearest.id) then nearest, yards = t, d end
     end
-    local function stop(tier, names, priceText, key)
-      offer(tier, yards, "train:" .. nearest.id, function()
+    local function stop(t, d, tier, names, priceText, key, text)
+      offer(tier, d, "train:" .. t.id, function()
         local reason = "Train: " .. table.concat(names, ", ") .. (key and " (key for your plan)" or "") .. ", " .. priceText
-        return inserted("tauracle:train:" .. nearest.id, "Train at " .. nearest.name, reason, nearest.point)
+        return inserted("tauracle:train:" .. t.id, text or ("Train at " .. t.name), reason, t.point)
       end)
     end
     if #training.key > 0 then
+      local keyText = table.concat(training.keyNames, ", ")
+      local names = {}
+      for _, n in ipairs(training.keyNames) do names[#names + 1] = n end
+      if training.minorAffordable then for _, n in ipairs(training.minorNames) do names[#names + 1] = n end end
       if not training.affordable then
-        note = string.format("Train %s once you have %s (need %s more)", table.concat(training.keyNames, ", "), training.priceText, training.needText)
+        note = string.format("Train %s once you have %s (need %s more)", keyText, training.priceText, training.needText)
       elseif nearest and (training.waited > 1 or yards <= KEY_DETOUR) then
-        local names = {}
-        for _, n in ipairs(training.keyNames) do names[#names + 1] = n end
-        if training.minorAffordable then for _, n in ipairs(training.minorNames) do names[#names + 1] = n end end
-        stop(training.waited > 1 and 1 or 2, names, training.priceText, true)
+        stop(nearest, yards, training.waited > 1 and 1 or 2, names, training.priceText, true)
+      else
+        local quick, how, d
+        for _, t in ipairs(input.trainers or {}) do
+          local h = trip(t, input.hearth)
+          local dt = detour(input.player, t.world, input.step)
+          if h and (not quick or (h == "hearth" and how ~= "hearth") or (h == how and (dt < d or (dt == d and t.id < quick.id)))) then
+            quick, how, d = t, h, dt
+          end
+        end
+        if quick then
+          stop(quick, d, 2, names, training.priceText, true,
+            string.format("Train %s: %s to %s", keyText, how == "hearth" and "hearth" or "fly", quick.town))
+        end
       end
     elseif #training.minor > 0 and training.minorAffordable and nearest and yards <= MINOR_DETOUR then
-      stop(3, training.minorNames, training.minorPriceText, false)
+      stop(nearest, yards, 3, training.minorNames, training.minorPriceText, false)
     end
   end
   if input.classQuests then
