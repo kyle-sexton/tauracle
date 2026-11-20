@@ -182,7 +182,9 @@ function WindowView:Build()
   frame:Hide()
   frame:SetSize(WIDTH, 200)
   frame:SetFrameStrata("HIGH")
-  frame:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+  -- A solid dark ground: the dialog texture let nameplates and world text show through the lines.
+  frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+  frame:SetBackdropColor(0.05, 0.05, 0.05, 0.92)
   local saved = ns.Settings:Remembered("window")
   if type(saved) == "table" and saved.point then
     frame:SetPoint(saved.point, api.Global("UIParent"), saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
