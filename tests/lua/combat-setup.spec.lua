@@ -501,6 +501,16 @@ describe("TAUR_Eat follows health and mana", function()
     expect(game.macros.TAUR_Eat).to_equal(FOOD)
   end)
 
+  it("reads the macros only when what is needed changes, not at each health change", function()
+    local macros, reads = api.Macros, 0
+    api.Macros = function() reads = reads + 1 return macros() end
+    vitals(60, 100)
+    vitals(70, 100)
+    api.Macros = macros
+    expect(reads).to_equal(0)
+    expect(game.macros.TAUR_Eat).to_equal(FOOD)
+  end)
+
   it("only drinks when only mana is down, read as mana in any form (power type 0)", function()
     game.health, game.mana, game.maxMana = 100, 40, 100
     ns.Events:Dispatch("UNIT_POWER_UPDATE", "player", "MANA")

@@ -169,7 +169,9 @@ local function remember(m)
   s.icons[m.name] = m.icon
 end
 
+-- Any sync forgets the vitals SyncVitals last wrote for, so its next one reads the macros again.
 local function applyEdits(read)
+  CS.vitalsKey = nil
   local edits = 0
   for _, m in ipairs(read.diff.edit) do
     if api.EditMacro(m.name, m.body, m.icon) then
@@ -304,10 +306,15 @@ function CS:Offer(reason)
 end
 
 --- Rewrites the confirmed macros whose body follows health and mana (TAUR_Eat), out of combat only: a change in combat
---- waits for the next health or mana change, or for combat's end.
+--- waits for the next health or mana change, or for combat's end. Reads the macros only when what is needed (food,
+--- drink) changed since the last sync.
 function CS:SyncVitals()
   if not ns.Features:IsOn("combatSetup") or api.InCombat() or not state().confirmed then return end
+  local s = sated()
+  local key = tostring(s.food) .. "," .. tostring(s.drink)
+  if key == self.vitalsKey then return end
   local edits = applyEdits(self:Read())
+  self.vitalsKey = key
   if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits }) end
 end
 
