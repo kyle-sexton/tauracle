@@ -14,6 +14,8 @@
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Quests/Service.lua
+-- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Guide.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -69,5 +71,127 @@ describe("Quests service", function()
 
   it("returns an empty list for a map no source knows", function()
     expect(#Tauracle.Quests:AvailableOn(9999)).to_equal(0)
+  end)
+end)
+
+-- The quest log triage over Turok's log at level 24 (status.md, Playtest 2026-11-19 evening). Map points are world
+-- yards here (MapToWorld multiplies by 1000): the player stands at 0,0 and the route's next step is 1000 yards east.
+describe("Quest log triage", function()
+  local log, complete, rewards = {}, {}, {}
+  local Q = {}
+  local function entry(id, fields)
+    local q = { id = id, name = "Quest " .. id, level = 22, classes = 0, races = 0, sort = 14, startItems = {}, objectives = {}, ends = {} }
+    for k, v in pairs(fields) do q[k] = v end
+    Q[id] = q
+    log[#log + 1] = id
+  end
+  local base = {}
+  local followers = {}
+  local used = {}
+  local triageSources = ns.SourceRegistry.New()
+  triageSources:Register({ id = "Snapshot", trust = "verified", probe = function() return true end, provides = { QuestSource = {
+    Quest = function(_, id) return Q[id] end,
+    Rules = function(_, id) return { skill = Q[id] and Q[id].skill } end,
+    Xp = function(_, id) return Q[id] and base[id] and { level = Q[id].level, xp = base[id] } or nil end,
+    Followers = function(_, id) return followers[id] or {} end,
+  } } })
+  triageSources:Load()
+
+  local function point(x, y) return { uiMapId = 1413, x = x, y = y } end
+  entry(865, { name = "Raptor Horns", level = 18, ends = { point(0.5, 0.1) } })
+  entry(819, { name = "Chen's Empty Keg", level = 15, ends = { point(5, 5) } })
+  entry(99048, { name = "A Missing Hand", level = 9, objectives = { { points = { point(3, 3) } } } })
+  entry(97485, { name = "Traditions of the Bluff", level = 10 })
+  entry(96646, { name = "Camping 101: Cooking", level = 6, sort = -666 })
+  entry(6128, { name = "Gathering the Cure", level = 14, classes = 1024, sort = -263 })
+  entry(871, { name = "Disrupt the Attacks", level = 22 })
+  entry(500, { name = "Low But Leads On", level = 9 })
+  entry(501, { name = "On the Route", level = 30 })
+  base = { [865] = 1450, [99048] = 100, [871] = 1500, [500] = 100 }
+  complete = { [865] = true, [819] = true }
+  followers = { [500] = { 501 } }
+  used = { [501] = true }
+
+  local function setup()
+    ns.Sources = triageSources
+    api.PlayerLevel = function() return 24 end
+    api.PlayerXP = function() return 0, 18000 end
+    api.QuestGreenRange = function() return 7 end
+    api.MaxLevel = function() return 60 end
+    api.PlayerRaceId = function() return 6 end   -- tauren: race bit 32
+    api.PlayerClassId = function() return 11 end -- druid: class bit 1024
+    api.QuestLogIds = function() return log end
+    api.IsQuestComplete = function(id) return complete[id] == true end
+    api.IsQuestCompleted = function() return false end
+    api.QuestObjectives = function() return {} end
+    api.QuestLogRewards = function(id) return rewards[id] or { links = {}, missing = 0, money = 0 } end
+    api.ItemQuality = function() return 2 end
+    api.ItemSellPrice = function() return 0 end
+    api.ItemName = function(link) return link end
+    api.MapToWorld = function(_, x, y) return x * 1000, y * 1000, 1 end
+    api.MapName = function() return "The Barrens" end
+    api.PlayerWorldPosition = function() return 0, 0, 1 end
+    ns.Facade.Route = { Uses = function() return used end, Path = function() return { { x = 0, y = 0, inst = 1 }, { x = 1000, y = 0, inst = 1 } } end }
+  end
+
+  local function bucketOf(triage, id)
+    for bucket, list in pairs(triage) do
+      for _, row in ipairs(list) do if row.id == id then return bucket, row.reason end end
+    end
+  end
+
+  local function sorted(t, id) return table.concat({ bucketOf(t, id) }, ": ") end
+
+  it("sorts each quest in the log into Turn in, Keep or Abandon, with a reason", function()
+    setup()
+    local t = Tauracle.Quests:Triage()
+    expect(sorted(t, 865)).to_equal("turnin: " .. "on the way (about 20 yd off the route)")
+    expect(sorted(t, 819)).to_equal("turnin: " .. "ready: turn in at The Barrens")
+    expect(sorted(t, 99048)).to_equal("abandon: " .. "grey, 10 xp, off the route")
+    expect(sorted(t, 97485)).to_equal("abandon: " .. "grey, off the route")
+    expect(sorted(t, 96646)).to_equal("keep: " .. "profession unlock")
+    expect(sorted(t, 6128)).to_equal("keep: " .. "class quest")
+    expect(sorted(t, 871)).to_equal("keep: " .. "worth 1500 xp")
+    expect(sorted(t, 500)).to_equal("keep: " .. "leads to On the Route, on the route")
+    expect(sorted(t, 501)).to_equal("keep: " .. "on the route")
+  end)
+
+  it("keeps a grey quest whose reward is an upgrade or not loaded yet", function()
+    setup()
+    ns.Facade.Gear = { EvaluateItem = function(_, link) return { isUpgrade = link == "[Cloak]" } end }
+    entry(600, { name = "Grey With A Cloak", level = 9 })
+    entry(601, { name = "Grey Not Loaded", level = 9 })
+    rewards[600] = { links = { "[Cloak]" }, missing = 0, money = 0 }
+    rewards[601] = { links = {}, missing = 1, money = 0 }
+    local t = Tauracle.Quests:Triage()
+    expect(sorted(t, 600)).to_equal("keep: reward [Cloak] is an upgrade")
+    expect(sorted(t, 601)).to_equal("keep: reward not known yet")
+    ns.Facade.Gear = nil
+    log[#log], log[#log - 1] = nil, nil
+  end)
+
+  it("keeps every quest with no route to compare with", function()
+    setup()
+    ns.Facade.Route = nil
+    expect({ bucketOf(Tauracle.Quests:Triage(), 99048) }).to_equal({ "keep", "no route to compare with" })
+  end)
+
+  it("journals one quest-triage entry when the sort changes, none when it stays the same", function()
+    setup()
+    local function count()
+      local n = 0
+      for _, e in ipairs(TauracleJournal.entries) do if e.kind == "quest-triage" then n = n + 1 end end
+      return n
+    end
+    Tauracle.Quests:Triage()
+    local before = count()
+    Tauracle.Quests:Triage()
+    expect(count()).to_equal(before)
+    complete[871] = true
+    Tauracle.Quests:Triage()
+    expect(count()).to_equal(before + 1)
+    local last = TauracleJournal.entries[#TauracleJournal.entries]
+    expect({ last.data.turnin, last.data.abandon }).to_equal({ 3, 2 })
+    complete[871] = nil
   end)
 end)

@@ -144,18 +144,23 @@ function Models.Gear(last, running, clock, auto)
   return sections
 end
 
---- Quests: the report, then each quest in the log { id, name, level?, xp, onRoute, complete? }, route quests first.
-function Models.Quests(report, quests)
+-- The quest log triage's parts (Quests:Triage), in the order the tab lists them.
+local TRIAGE = { { "turnin", "Turn in on the way" }, { "abandon", "Not worth finishing" }, { "keep", "Keep" } }
+
+--- Quests: the report, then the quest log sorted into Turn in, Not worth finishing and Keep (Quests:Triage: { turnin,
+--- abandon, keep } lists of { id, name, level?, reason }), each quest with why.
+function Models.Quests(report, triage)
   local sections = withReport(report)
-  local on, off = {}, {}
-  for _, q in ipairs(quests) do
-    local line = string.format("%s%s (%d)%s%s", q.level and ("[" .. q.level .. "] ") or "", q.name, q.id,
-      q.xp > 0 and (", " .. q.xp .. " xp") or "", q.complete and ", ready to turn in" or "")
-    if q.onRoute then on[#on + 1] = line else off[#off + 1] = line end
+  local total = 0
+  for _, part in ipairs(TRIAGE) do
+    local lines = {}
+    for i, q in ipairs(triage[part[1]] or {}) do
+      lines[i] = string.format("%s%s (%d): %s", q.level and ("[" .. q.level .. "] ") or "", q.name, q.id, q.reason)
+    end
+    total = total + #lines
+    if #lines > 0 then add(sections, string.format("%s (%d)", part[2], #lines), lines) end
   end
-  if #quests == 0 then add(sections, "Quest log", { "No open quests in your log." }) end
-  if #on > 0 then add(sections, "On the route", on) end
-  if #off > 0 then add(sections, "Not on the route (abandoning one is yours to decide)", off) end
+  if total == 0 then add(sections, "Quest log", { "No open quests in your log." }) end
   add(sections, "Why is a quest not shown?", {}, { actions = { { label = "Why", command = "why", input = { label = "Quest id", value = "" } } } })
   return sections
 end

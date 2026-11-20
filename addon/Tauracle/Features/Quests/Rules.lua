@@ -179,5 +179,64 @@ function Rules.ItemSource(o, npc, rate)
   return { kind = (n == 0 and "object") or (n == 1 and m == 0 and "npc") or "drop", npcs = npcs, objects = objects }
 end
 
+-- Quest log triage. A reward at or above HIGH_VALUE copper per player level sells high; a quest giving less than
+-- LOW_SHARE of the experience the level needs is near grey. Basis: judgment (a level-appropriate quest pays about
+-- 2s per level; a quest worth 1/25 of a level is barely worth a detour).
+Rules.HIGH_VALUE, Rules.LOW_SHARE = 200, 0.04
+
+local function money(copper)
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  local parts = {}
+  if g > 0 then parts[#parts + 1] = g .. "g" end
+  if s > 0 then parts[#parts + 1] = s .. "s" end
+  if c > 0 or #parts == 0 then parts[#parts + 1] = c .. "c" end
+  return table.concat(parts, " ")
+end
+
+local function grey(level, who) return level < who.level - (who.greenRange or 5) end
+
+--- Where a quest in the log belongs: "turnin" (ready to hand in), "keep" or "abandon", and why, in a few words. Every
+--- rule that keeps a quest comes before abandoning, and anything unsure is kept. Pure:
+---   q = { name, level?, xp (Quests:Xp, 0 unknown), complete?, onTheWay?, yards?, where? (the finisher's map), onRoute
+---     (nil without a route), class?, profession?, special? (a negative QuestieDB sort), startItem?, reward = { upgrade?,
+---     rare? (item names), value (copper: the priciest item and the money), unknown? }?, followers = { { name, level?,
+---     onRoute? } } (the quests its chain opens), near? (its objectives lie near the route) }
+---   who = { level, greenRange, needed (experience to the next level) }
+--- Abandon needs every one of: off the route, no follower on the route or higher and not grey, and grey, or near grey
+--- with the objectives far from the route.
+function Rules.Triage(q, who)
+  if q.complete then
+    if q.onRoute then return "turnin", "the route turns it in" end
+    if q.onTheWay then return "turnin", string.format("on the way (about %d yd off the route)", q.yards or 0) end
+    return "turnin", q.where and ("ready: turn in at " .. q.where) or "ready to turn in"
+  end
+  if q.onRoute then return "keep", "on the route" end
+  if q.class then return "keep", "class quest" end
+  if q.profession then return "keep", "profession unlock" end
+  if q.special then return "keep", "special quest line" end
+  if q.startItem then return "keep", "an item started it: abandoning loses it" end
+  local reward = q.reward
+  if not reward or reward.unknown then return "keep", "reward not known yet" end
+  if reward.upgrade then return "keep", "reward " .. reward.upgrade .. " is an upgrade" end
+  if reward.rare then return "keep", "reward " .. reward.rare .. " is rare or better" end
+  if (reward.value or 0) >= Rules.HIGH_VALUE * who.level then return "keep", "reward worth " .. money(reward.value) end
+  for _, f in ipairs(q.followers or {}) do
+    if f.onRoute then return "keep", "leads to " .. f.name .. ", on the route" end
+  end
+  for _, f in ipairs(q.followers or {}) do
+    if f.level and f.level > (q.level or 0) and not grey(f.level, who) then
+      return "keep", string.format("leads to %s (level %d)", f.name, f.level)
+    end
+  end
+  if not q.level or q.level <= 0 then return "keep", "its level is not known" end
+  local isGrey = grey(q.level, who)
+  local low = isGrey or (q.xp > 0 and (who.needed or 0) > 0 and q.xp < Rules.LOW_SHARE * who.needed)
+  if not low then return "keep", q.xp > 0 and ("worth " .. q.xp .. " xp") or ("not grey (level " .. q.level .. ")") end
+  if q.onRoute == nil then return "keep", "no route to compare with" end
+  if isGrey then return "abandon", "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" end
+  if q.near then return "keep", "its objectives are on your way" end
+  return "abandon", string.format("low xp (%d), off the route, its objectives far from it", q.xp)
+end
+
 ns.QuestRules = Rules
 ns.Boot:Step("Features\\Quests\\Rules.lua")

@@ -29,6 +29,9 @@ function ClientApi.ItemLoaded(link) return C_Item.GetItemInfo(link) ~= nil end
 --- What a vendor pays for the item, in copper, or nil while it is not loaded.
 function ClientApi.ItemSellPrice(link) return plain((select(11, C_Item.GetItemInfo(link)))) end
 
+--- An item's quality (0 poor .. 3 rare, 4 epic), nil until the game has loaded it.
+function ClientApi.ItemQuality(link) return plain((select(3, C_Item.GetItemInfo(link)))) end
+
 --- The item's tooltip text as { left, right } per line, read without showing a tooltip; {} on a client without
 --- C_TooltipInfo (it ships with TooltipDataProcessor, which OnItemTooltip already needs).
 function ClientApi.ItemTooltipLines(link)

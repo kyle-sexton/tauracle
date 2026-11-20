@@ -177,3 +177,77 @@ describe("Where a collect objective's item comes from", function()
     expect(Rules.ItemSource(item({ 77 }), npc, rate)).to_be_nil()
   end)
 end)
+
+-- Quest log triage (Rules.Triage) on Turok's log at level 24: grey below level 17 (green range 7), 18,000 xp to the
+-- next level. A quest is described by the facts Quests:Triage gathers.
+describe("Quest log triage", function()
+  local turok = { level = 24, greenRange = 7, needed = 18000 }
+  local function q(fields)
+    local out = { id = 1, name = "Q", level = 22, xp = 1500, onRoute = false, followers = {}, reward = { value = 0 } }
+    for k, v in pairs(fields) do out[k] = v end
+    return out
+  end
+  local function triage(fields, without)
+    local t = q(fields)
+    if without then t[without] = nil end
+    return { Rules.Triage(t, turok) }
+  end
+
+  it("puts a quest ready to turn in under Turn in, on the way when its finisher is a short detour", function()
+    expect(triage({ name = "Raptor Horns", level = 18, complete = true, onTheWay = true, yards = 120 }))
+      .to_equal({ "turnin", "on the way (about 120 yd off the route)" })
+    expect(triage({ name = "Chen's Empty Keg", level = 15, complete = true, where = "The Barrens" }))
+      .to_equal({ "turnin", "ready: turn in at The Barrens" })
+    expect(triage({ level = 20, complete = true, onRoute = true, onTheWay = true })).to_equal({ "turnin", "the route turns it in" })
+  end)
+
+  it("never abandons a quest ready to turn in, however grey", function()
+    expect(triage({ level = 9, xp = 10, complete = true })[1]).to_equal("turnin")
+  end)
+
+  it("abandons a grey quest off the route with no chain worth taking, and says why", function()
+    expect(triage({ name = "A Missing Hand", level = 9, xp = 10 })).to_equal({ "abandon", "grey, 10 xp, off the route" })
+    expect(triage({ name = "Traditions of the Bluff", level = 10, xp = 0 })).to_equal({ "abandon", "grey, off the route" })
+  end)
+
+  it("abandons a near-grey quest (low experience at your level) only when its objectives are far from the route", function()
+    expect(triage({ level = 18, xp = 400 })).to_equal({ "abandon", "low xp (400), off the route, its objectives far from it" })
+    expect(triage({ level = 18, xp = 400, near = true })).to_equal({ "keep", "its objectives are on your way" })
+    expect(triage({ level = 9, xp = 10, near = true })[1]).to_equal("abandon")
+  end)
+
+  it("keeps a quest worth its experience, one on the route, and every quest when there is no route to compare with", function()
+    expect(triage({ level = 22, xp = 1500 })).to_equal({ "keep", "worth 1500 xp" })
+    expect(triage({ level = 9, xp = 10, onRoute = true })).to_equal({ "keep", "on the route" })
+    expect(triage({ level = 9, xp = 10 }, "onRoute")).to_equal({ "keep", "no route to compare with" })
+  end)
+
+  it("keeps class quests, profession unlocks (Camping 101), special quest lines and quests an item started", function()
+    expect(triage({ name = "Gathering the Cure", level = 14, xp = 80, class = true })).to_equal({ "keep", "class quest" })
+    expect(triage({ name = "Camping 101: Cooking", level = 6, xp = 0, profession = true })).to_equal({ "keep", "profession unlock" })
+    expect(triage({ level = 9, xp = 10, special = true })).to_equal({ "keep", "special quest line" })
+    expect(triage({ level = 9, xp = 10, startItem = true })).to_equal({ "keep", "an item started it: abandoning loses it" })
+  end)
+
+  it("keeps a quest whose reward is an upgrade, rare, or sells high, and one whose reward is not known yet", function()
+    expect(triage({ level = 9, xp = 10, reward = { upgrade = "Tough Cloak", value = 0 } })).to_equal({ "keep", "reward Tough Cloak is an upgrade" })
+    expect(triage({ level = 9, xp = 10, reward = { rare = "Blue Ring", value = 0 } })).to_equal({ "keep", "reward Blue Ring is rare or better" })
+    expect(triage({ level = 9, xp = 10, reward = { value = 4800 } })).to_equal({ "keep", "reward worth 48s" })
+    expect(triage({ level = 9, xp = 10, reward = { value = 4799 } })[1]).to_equal("abandon")
+    expect(triage({ level = 9, xp = 10, reward = { unknown = true, value = 0 } })).to_equal({ "keep", "reward not known yet" })
+    expect(triage({ level = 9, xp = 10 }, "reward")).to_equal({ "keep", "reward not known yet" })
+  end)
+
+  it("keeps a quest whose chain leads to a quest on the route or to a higher one not grey, not to another grey one", function()
+    local onRoute = { { id = 2, name = "The Next One", level = 10, onRoute = true } }
+    expect(triage({ level = 9, xp = 10, followers = onRoute })).to_equal({ "keep", "leads to The Next One, on the route" })
+    local higher = { { id = 3, name = "Big Finish", level = 20 } }
+    expect(triage({ level = 9, xp = 10, followers = higher })).to_equal({ "keep", "leads to Big Finish (level 20)" })
+    local grey = { { id = 4, name = "Still Grey", level = 12 } }
+    expect(triage({ level = 9, xp = 10, followers = grey })[1]).to_equal("abandon")
+  end)
+
+  it("keeps a quest whose level is unknown", function()
+    expect(triage({ xp = 0 }, "level")).to_equal({ "keep", "its level is not known" })
+  end)
+end)

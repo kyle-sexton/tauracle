@@ -254,17 +254,38 @@ local function trainingPriorities(training, level)
   return priorities
 end
 
---- Puts a training stop or class quest ahead of the guide's step (RoutePort.Priority), for the player's own state only;
---- sets `note` when a key spell waits on money. Returns `current`.
+-- The finished quests in the log (the Quests slice's Finished), each with its finisher's point nearest the player, for
+-- the turn-in stop: { { questId, questName, point, world } }; {} without the Quests slice.
+local function finished(player)
+  local out, quests = {}, ns.Facade.Quests
+  for _, id in ipairs(quests and quests.Finished and quests:Finished() or {}) do
+    local info = questInfo(id)
+    local best, bestWorld, bestYards = nil, nil, math.huge
+    for _, p in ipairs(info and info.ends or {}) do
+      local w = world(p)
+      local yards = (w and player and w.inst == player.inst) and ((w.x - player.x) ^ 2 + (w.y - player.y) ^ 2) or math.huge
+      if w and (not best or yards < bestYards) then best, bestWorld, bestYards = p, w, yards end
+    end
+    if best then out[#out + 1] = { questId = id, questName = info.name or questName(id), point = best, world = bestWorld } end
+  end
+  return out
+end
+
+--- Puts a training stop, a class quest or a finished quest's turn-in ahead of the guide's step (RoutePort.Priority), for
+--- the player's own state only; sets `note` when a key spell waits on money. Returns `current`.
 function Route:Prioritize(current, ctx, st)
+  if st ~= state then return current end
   local training = ns.Facade.Training
-  if st ~= state or not training then return current end
-  local stops, classQuests = ns.Features:IsOn("trainingStops"), ns.Features:IsOn("classQuests")
-  if not (stops or classQuests) then return current end
-  local p = trainingPriorities(training, ctx.level)
+  local stops = training ~= nil and ns.Features:IsOn("trainingStops")
+  local classQuests = training ~= nil and ns.Features:IsOn("classQuests")
+  local turnIns = ns.Features:IsOn("routeTurnIns")
+  if not (stops or classQuests or turnIns) then return current end
+  local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
   local px, py, pinst = api.PlayerWorldPosition()
-  local input = { stops = stops, classQuests = classQuests, training = p, player = px and { x = px, y = py, inst = pinst } or nil,
-    step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {} }
+  local player = px and { x = px, y = py, inst = pinst } or nil
+  local input = { stops = stops, classQuests = classQuests, turnIns = turnIns, training = p, player = player,
+    step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {},
+    turnins = turnIns and finished(player) or {} }
   if stops then
     input.hearth = { ready = api.HearthReady() == true, place = api.BindLocation() }
     for _, t in ipairs(classTrainers()) do
@@ -655,23 +676,46 @@ local function questIds(step)
   return ids
 end
 
---- The quests in the log the route no longer uses: no step from the current one on names them (RestedXP's
---- QuestLog.lua lists these as orphans). Listed only; abandoning one is the player's call. Returns { questId }.
-function Route:Orphans(ctx, st)
+--- { [questId] = true } for the quests a step from the current one on names (and counts for this character), with the
+--- route's current step; nil when there is no route step.
+function Route:Uses(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local current = self:Current(ctx, st)
+  if not current then return nil end
   local used = {}
-  if current then
-    for i = current.position, #current.steps do
-      for _, element in ipairs(current.steps[i].elements) do
-        if element.questId and ns.RoutePort.Element(element, ctx, st) ~= nil then used[element.questId] = true end
-      end
+  for i = current.position, #current.steps do
+    for _, element in ipairs(current.steps[i].elements) do
+      if element.questId and ns.RoutePort.Element(element, ctx, st) ~= nil then used[element.questId] = true end
     end
   end
+  return used, current
+end
+
+--- The quests in the log the route no longer uses: no step from the current one on names them (RestedXP's
+--- QuestLog.lua lists these as orphans). Returns { questId }.
+function Route:Orphans(ctx, st)
+  local used = self:Uses(ctx, st)
   local out = {}
   for _, id in ipairs(api.QuestLogIds()) do
-    if current and not used[id] then out[#out + 1] = id end
+    if used and not used[id] then out[#out + 1] = id end
   end
+  return out
+end
+
+--- The walk ahead in world points: the player, then the points of the route's next `count` steps (the inserted step
+--- first when there is one); {} without a route step.
+function Route:Path(count)
+  local ctx = self:Context()
+  local current = self:Current(ctx, state)
+  if not current then return {} end
+  local px, py, pinst = api.PlayerWorldPosition()
+  local out = { px and { x = px, y = py, inst = pinst } or nil }
+  local function add(step)
+    local w = world(self:Point(step))
+    if w then out[#out + 1] = w end
+  end
+  if current.inserted then add(current.value) end
+  for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count)) do add(item.step) end
   return out
 end
 
@@ -782,6 +826,7 @@ ns.Features:OnChange("routeArrow", redraw)
 ns.Features:OnChange("deathArrow", redraw)
 ns.Features:OnChange("trainingStops", redraw)
 ns.Features:OnChange("classQuests", redraw)
+ns.Features:OnChange("routeTurnIns", redraw)
 -- A spell learned or money changing can end or open a training stop.
 for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_MONEY" }) do
   ns.Events:On(event, function()

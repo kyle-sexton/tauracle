@@ -34,22 +34,6 @@ local function routeNow()
   return views[1], upcoming, route and route:Loading()
 end
 
-local function questRows()
-  local route, quests = ns.Facade.Route, ns.Facade.Quests
-  local off = {}
-  for _, id in ipairs(route and route:Orphans() or {}) do off[id] = true end
-  local rows = {}
-  if not (quests and ns.Sources) then return rows end
-  -- InLog leaves out the quests ready to hand in; the tab lists every quest in the log.
-  for _, id in ipairs(api.QuestLogIds()) do
-    local answer = ns.Sources:Ask("QuestSource", "Quest", id)
-    local v = answer and answer.value
-    rows[#rows + 1] = { id = id, name = v and v.name or "?", level = v and v.level, xp = quests:Xp(id), onRoute = not off[id],
-      complete = api.IsQuestComplete(id) == true }
-  end
-  return rows
-end
-
 local function nodeCounts()
   local counts, map = {}, api.PlayerMapId()
   if not (map and ns.Facade.Gathering and ns.Sources) then return counts, map end
@@ -72,7 +56,10 @@ local BUILD = {
     local check = ns.GearCheck or {}
     return ns.WindowModels.Gear(check.last, check.running, api.Clock, ns.Features:IsOn("gearAutoCheck"))
   end,
-  quests = function(self) return ns.WindowModels.Quests(self.reports.quests, questRows()) end,
+  quests = function(self)
+    local quests = ns.Facade.Quests
+    return ns.WindowModels.Quests(self.reports.quests, quests and ns.Sources and quests:Triage() or {})
+  end,
   gathering = function()
     local counts, map = nodeCounts()
     local skills = { mining = api.GatheringSkill("mining"), herbalism = api.GatheringSkill("herbalism"), fishing = api.GatheringSkill("fishing") }
@@ -160,6 +147,10 @@ end
 
 -- The tabs a notice changes: Now lists it, and the end of a gear check is one. Others keep what is typed in them.
 ns.Notices:OnChange(function() if Window.tab == "now" or Window.tab == "gear" then Window:Refresh() end end)
+-- The Quests tab sorts the log anew when a quest arrives or leaves.
+for _, event in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
+  ns.Events:On(event, function() if Window.tab == "quests" then Window:Refresh() end end)
+end
 ns.Events:On("PLAYER_LOGIN", function()
   local route = ns.Facade.Route
   if route then route:OnStep(function() if Window.tab == "now" then Window:Refresh() end end) end

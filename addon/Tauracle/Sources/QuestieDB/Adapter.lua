@@ -160,7 +160,8 @@ function QuestSource:QuestsOn(uiMapId)
 end
 
 --- One quest with `ends` (MapPoint[]): where its finishers (finishedBy = { npcIds, objectIds }) stand; `starters` and
---- `finishers`, the NPC ids that start and end it (startedBy[1], finishedBy[1]); its
+--- `finishers`, the NPC ids that start and end it (startedBy[1], finishedBy[1]); `startItems`, the items that start it
+--- (startedBy[3]); its
 --- objectives with their spawns; and its type and flag fields (questFlags, specialFlags, zoneOrSort,
 --- requiredSkill, exclusiveTo).
 function QuestSource:Quest(id)
@@ -169,7 +170,8 @@ function QuestSource:Quest(id)
   local q = toQuest(lib, id)
   local finishedBy = lib.Quest.Get(id, "finishedBy") or {}
   q.ends = {}
-  q.starters, q.finishers = (lib.Quest.Get(id, "startedBy") or {})[1] or {}, finishedBy[1] or {}
+  local startedBy = lib.Quest.Get(id, "startedBy") or {}
+  q.starters, q.finishers, q.startItems = startedBy[1] or {}, finishedBy[1] or {}, startedBy[3] or {}
   for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(q.ends, lib.Npc.Get(npcId, "spawns")) end
   for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(q.ends, lib.Object.Get(objectId, "spawns")) end
   q.objectives = objectives(lib, id)
@@ -211,6 +213,40 @@ function QuestSource:Prerequisites(id)
   local name = Q and Q.Get(id, "name")
   if name == nil then return nil end
   return { name = name, single = Q.Get(id, "preQuestSingle") or {}, group = Q.Get(id, "preQuestGroup") or {}, exclusive = Q.Get(id, "exclusiveTo") or {} }
+end
+
+-- { [questId] = { questId } }: the quests that name each quest in preQuestSingle or preQuestGroup, built once.
+local openedBy
+
+--- The quests a quest opens, for the quest log triage (Features/Quests/Service.lua): its nextQuestInChain and every quest
+--- naming it as a prerequisite, each once, in id order; {} when none does.
+function QuestSource:Followers(id)
+  local lib = db()
+  if not lib then return nil end
+  local Q = lib.Quest
+  if not openedBy then
+    openedBy = {}
+    for _, other in ipairs(Q.GetAllIds()) do
+      for _, field in ipairs({ "preQuestSingle", "preQuestGroup" }) do
+        for _, before in ipairs(Q.Get(other, field) or {}) do
+          local list = openedBy[before] or {}
+          openedBy[before] = list
+          list[#list + 1] = other
+        end
+      end
+    end
+  end
+  local out, seen = {}, {}
+  local function add(f)
+    if f and f ~= 0 and not seen[f] then
+      seen[f] = true
+      out[#out + 1] = f
+    end
+  end
+  add(Q.Get(id, "nextQuestInChain"))
+  for _, f in ipairs(openedBy[id] or {}) do add(f) end
+  table.sort(out)
+  return out
 end
 
 --- QuestieDB's QuestXP support table entry for a quest: its level and base experience, or nil.

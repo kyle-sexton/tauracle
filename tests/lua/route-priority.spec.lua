@@ -179,3 +179,37 @@ describe("Class quests first", function()
     expect(Port.Priority(input({ classQuests = false, quests = { cat } }))).to_be_nil()
   end)
 end)
+
+-- A finished quest's turn-in, put ahead of the guide's step when its finisher is a short detour (owner, 2026-11-19:
+-- "Turn in on the way"). The finisher stands `off` yards north of the walk's midpoint.
+describe("Turn-ins on the way", function()
+  local function keg(off)
+    return { questId = 819, questName = "Chen's Empty Keg", point = { uiMapId = 1413, x = 0.52, y = 0.3 }, world = { x = 500, y = off, inst = 1 } }
+  end
+
+  it("turns in a finished quest whose finisher is a short detour, as a step before the guide's", function()
+    local s = Port.Priority(input({ turnIns = true, turnins = { keg(150) } }))
+    expect(s.id).to_equal("tauracle:turnin:819")
+    expect(s.reason).to_equal("Turn in: Chen's Empty Keg (on the way)")
+    expect(s.elements).to_equal({ { kind = "turnin", questId = 819 } })
+    expect(s.point).to_equal({ uiMapId = 1413, zx = 0.52, zy = 0.3 })
+  end)
+
+  it("leaves one far off the route, one the guide turns in further on, and all with the switch off", function()
+    expect(Port.Priority(input({ turnIns = true, turnins = { keg(2000) } }))).to_be_nil()
+    expect(Port.Priority(input({ turnIns = true, turnins = { keg(150) }, named = { [819] = true } }))).to_be_nil()
+    expect(Port.Priority(input({ turnIns = false, turnins = { keg(150) } }))).to_be_nil()
+  end)
+
+  it("ranks below a key spell's training stop and beside the minor stops by detour", function()
+    expect(Port.Priority(input({ turnIns = true, turnins = { keg(150) }, training = bite, trainers = { trainer(1, 300) } })).id)
+      .to_equal("tauracle:train:1")
+  end)
+
+  it("measures how far off a walk through the next steps a finisher stands", function()
+    local walk = { player, step, { x = 1000, y = 1000, inst = 1 } }
+    expect(Port.OnTheWay(walk, { { x = 1000, y = 500, inst = 1 } })).to_equal(0)
+    expect(Port.OnTheWay(walk, { { x = 0, y = 0, inst = 2 } })).to_equal(math.huge)
+    expect(Port.TURNIN_DETOUR).to_equal(400)
+  end)
+end)

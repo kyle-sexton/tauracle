@@ -154,6 +154,42 @@ function ClientApi.QuestRewardMoney(questId)
   return GetQuestLogRewardMoney and plain(GetQuestLogRewardMoney(questId)) or 0
 end
 
+-- The quest log's selected quest, as Questie's QuestieCompat.SelectQuestLogEntry and _RestoreQuestLogSelection keep
+-- it: by quest id where C_QuestLog.SetSelectedQuest exists, else by log index (0: none).
+local function selected()
+  if C_QuestLog.GetSelectedQuest then return plain(C_QuestLog.GetSelectedQuest()) or 0 end
+  return GetQuestLogSelection and plain(GetQuestLogSelection()) or 0
+end
+
+local function selectQuest(questId, restore)
+  if C_QuestLog.SetSelectedQuest then
+    C_QuestLog.SetSelectedQuest(questId)
+    return true
+  end
+  local index = restore and questId or plain(C_QuestLog.GetLogIndexForQuestID(questId))
+  if not (index and SelectQuestLogEntry) then return false end
+  SelectQuestLogEntry(index)
+  return true
+end
+
+--- The rewards of a quest in the log, read with the quest selected and the selection put back after: { links = {
+--- itemLink } (fixed rewards and choices), missing = the rewards whose item the game has not loaded yet, money =
+--- copper }; nil when the quest is not in the log or this client cannot select it.
+function ClientApi.QuestLogRewards(questId)
+  local before = selected()
+  if not selectQuest(questId) then return nil end
+  local out = { links = {}, missing = 0, money = ClientApi.QuestRewardMoney(questId) }
+  for _, kind in ipairs({ "reward", "choice" }) do
+    local count = kind == "reward" and GetNumQuestLogRewards(questId) or GetNumQuestLogChoices(questId)
+    for i = 1, plain(count) or 0 do
+      local link = GetQuestLogItemLink(kind, i, questId)
+      if link then out.links[#out.links + 1] = link else out.missing = out.missing + 1 end
+    end
+  end
+  selectQuest(before, true)
+  return out
+end
+
 --- Copper as the game writes money, with coin icons.
 function ClientApi.MoneyText(copper) return GetCoinTextureString(copper) end
 

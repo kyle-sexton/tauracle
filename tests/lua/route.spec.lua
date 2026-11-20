@@ -396,3 +396,46 @@ describe("Route training stops and class quests", function()
     ns.Facade.Training = nil
   end)
 end)
+
+describe("Route turn-ins on the way", function()
+  -- A finished quest (Raptor Horns, 865) whose quest giver stands beside the walk to the guide's next step.
+  local function withFinished(fn)
+    -- The detour itself is measured in route-priority.spec.lua; here every finisher is on the way.
+    local real, toWorld, at = ns.Sources, api.MapToWorld, api.PlayerWorldPosition
+    ns.RouteGuide = { Detour = function() return 0 end }
+    ns.Sources = {
+      Answers = function(_, ...) return real:Answers(...) end,
+      Ask = function(_, port, method, q, ...)
+        if port == "QuestSource" and method == "Quest" and q == 865 then
+          return { value = { id = 865, name = "Raptor Horns", ends = { { uiMapId = 1412, x = 0.01, y = 0.01 } } } }
+        end
+        return real:Ask(port, method, q, ...)
+      end,
+    }
+    api.MapToWorld = function(_, x, y) return x * 1000, y * 1000, 1 end
+    api.PlayerWorldPosition = function() return 0, 0, 1 end
+    ns.Facade.Quests = { Finished = function() return { 865 } end, Xp = function() return 0 end }
+    fn()
+    ns.Sources, api.MapToWorld, api.PlayerWorldPosition, ns.Facade.Quests, ns.RouteGuide = real, toWorld, at, nil, nil
+  end
+
+  it("puts the turn-in ahead of the guide's step, keeping the guide's place behind it", function()
+    withFinished(function()
+      reset()
+      local current = Route:Current()
+      expect(current.inserted).to_equal(true)
+      expect(current.value.reason).to_equal("Turn in: Raptor Horns (on the way)")
+      expect(current.value.elements).to_equal({ { kind = "turnin", questId = 865 } })
+      expect(current.guided.id).to_equal("1-6 Mulgore#2")
+    end)
+  end)
+
+  it("inserts nothing with the switch off", function()
+    ns.Features:Set("routeTurnIns", false)
+    withFinished(function()
+      reset()
+      expect(Route:Current().inserted).to_be_nil()
+    end)
+    ns.Features:Set("routeTurnIns", true)
+  end)
+end)

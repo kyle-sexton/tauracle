@@ -91,17 +91,19 @@ describe("Gear tab", function()
 end)
 
 describe("Quests tab", function()
-  it("splits the log into quests on the route and off it, with their level and experience", function()
-    local sections = M.Quests(nil, { { id = 871, name = "Disrupt the Attacks", level = 12, xp = 875, onRoute = true },
-      { id = 5041, name = "Supplies for the Crossroads", xp = 0, onRoute = false },
-      { id = 844, name = "Plainstrider Menace", level = 13, xp = 0, onRoute = true, complete = true } })
-    expect(sections[1]).to_equal({ title = "On the route", lines = { "[12] Disrupt the Attacks (871), 875 xp", "[13] Plainstrider Menace (844), ready to turn in" } })
-    expect(sections[2].lines).to_equal({ "Supplies for the Crossroads (5041)" })
-    expect(sections[3].actions[1].input.label).to_equal("Quest id")
+  it("lists the log sorted into Turn in, Not worth finishing and Keep, each quest with its level and why", function()
+    local sections = M.Quests(nil, {
+      turnin = { { id = 865, name = "Raptor Horns", level = 18, reason = "on the way (about 120 yd off the route)" } },
+      keep = { { id = 871, name = "Disrupt the Attacks", level = 22, reason = "worth 1500 xp" }, { id = 5041, name = "Supplies", reason = "its level is not known" } },
+      abandon = { { id = 99048, name = "A Missing Hand", level = 9, reason = "grey, 10 xp, off the route" } } })
+    expect(sections[1]).to_equal({ title = "Turn in on the way (1)", lines = { "[18] Raptor Horns (865): on the way (about 120 yd off the route)" } })
+    expect(sections[2]).to_equal({ title = "Not worth finishing (1)", lines = { "[9] A Missing Hand (99048): grey, 10 xp, off the route" } })
+    expect(sections[3].lines).to_equal({ "[22] Disrupt the Attacks (871): worth 1500 xp", "Supplies (5041): its level is not known" })
+    expect(sections[4].actions[1].input.label).to_equal("Quest id")
   end)
 
   it("puts a /taur why answer first and says when the log is empty", function()
-    local sections = M.Quests({ title = "Why quest 5", lines = { "x" } }, {})
+    local sections = M.Quests({ title = "Why quest 5", lines = { "x" } }, { turnin = {}, keep = {}, abandon = {} })
     expect(titles(sections)).to_equal({ "Why quest 5", "Quest log", "Why is a quest not shown?" })
   end)
 end)

@@ -71,7 +71,7 @@ end)
 describe("Slash commands", function()
   it("open the tab that holds their answer: /taur why reports in the Quests tab", function()
     ns.Facade.Quests = { Why = function() return { name = "Raptor Hunt" }, { { "level", "needs level 15" } } end,
-      InLog = function() return {} end }
+      InLog = function() return {} end, Triage = function() return { turnin = {}, keep = {}, abandon = {} } end }
     ns.Facade.Route = { Orphans = function() return {} end }
     slash["/taur"]("why 865")
     expect(drawn.tab).to_equal("quests")

@@ -322,6 +322,22 @@ end
 -- step (Guide.Detour): a key spell's trainer within KEY_DETOUR, a minor spell's within MINOR_DETOUR (about the same
 -- town), a minor class quest within KEY_DETOUR. Basis: judgment (a zone is about 1000-3000 yards across).
 local KEY_DETOUR, MINOR_DETOUR = 800, 200
+-- Yards a finished quest's finisher may add to the walk and still be turned in on the way (the quest log triage and the
+-- route's turn-in stop). Basis: judgment (between a minor and a key spell's trainer: a short walk off the road).
+Port.TURNIN_DETOUR = 400
+
+--- The fewest yards a walk through `points` (world points in order: the player, then the route's next steps) grows by
+--- going past one of `ends` (a finisher's world points) on one of its legs; math.huge when none is on the way.
+function Port.OnTheWay(points, ends)
+  local best = math.huge
+  for _, e in ipairs(ends or {}) do
+    for i = 1, #points do
+      local yards = ns.RouteGuide.Detour(points[i], e, points[i + 1])
+      if yards < best then best = yards end
+    end
+  end
+  return best
+end
 
 local function mapPoint(p) return p and { uiMapId = p.uiMapId, zx = p.x, zy = p.y } or nil end
 
@@ -351,8 +367,9 @@ end
 --- the travel leg then names the dock or zone crossing), or a key class quest the player can take (any distance);
 --- 2 a key spell with a trainer within KEY_DETOUR, or else a quick trip (trip: hearth first, then flight) to a trainer's
 --- town, from the level-up that makes it due; 3 a minor spell within MINOR_DETOUR, or a minor class quest within
---- KEY_DETOUR. A class quest the guide names further on is left to the guide, so taking it early never moves the
---- route's mark past the steps between.
+--- KEY_DETOUR, or a finished quest (`turnIns` on, input.turnins = { { questId, questName, point?, world? } }) whose
+--- finisher is within TURNIN_DETOUR. A class quest or turn-in the guide names further on is left to the guide, so
+--- taking it early never moves the route's mark past the steps between.
 function Port.Priority(input)
   local detour = input.detour or (ns.RouteGuide and ns.RouteGuide.Detour) or function() return math.huge end
   local best, note
@@ -413,6 +430,15 @@ function Port.Priority(input)
             q.point, { element })
         end)
       end
+    end
+  end
+  for _, t in ipairs(input.turnIns and input.turnins or {}) do
+    local yards = detour(input.player, t.world, input.step)
+    if not (input.named or {})[t.questId] and yards <= Port.TURNIN_DETOUR then
+      offer(3, yards, "turnin:" .. t.questId, function()
+        return inserted("tauracle:turnin:" .. t.questId, nil, "Turn in: " .. t.questName .. " (on the way)", t.point,
+          { { kind = "turnin", questId = t.questId } })
+      end)
     end
   end
   return best and best.make() or nil, note

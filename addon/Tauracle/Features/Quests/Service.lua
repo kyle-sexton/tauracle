@@ -76,6 +76,15 @@ function Quests:TurnInsOn(uiMapId)
   return out
 end
 
+--- The ids of the quests in the log ready to turn in, in log order.
+function Quests:Finished()
+  local out = {}
+  for _, id in ipairs(api.QuestLogIds()) do
+    if api.IsQuestComplete(id) then out[#out + 1] = id end
+  end
+  return out
+end
+
 -- QuestSource:Quest answers for the log, kept: the data never changes in a session, and the log is re-read on
 -- every QUEST_LOG_UPDATE, which fires on each kill.
 local logCache = {}
@@ -89,6 +98,142 @@ function Quests:InLog()
       logCache[id] = answer
       if answer then out[#out + 1] = { value = answer.value, provenance = answer.provenance } end
     end
+  end
+  return out
+end
+
+-- Quest log triage (owner, 2026-11-19: "like what Questie does and more"): each quest in the log as Turn in, Keep or
+-- Abandon, by QuestRules.Triage over the facts gathered here. Route steps looked ahead for detours and objectives,
+-- the chain depth followed and the objective points measured. Basis: judgment (about the next half hour of the route).
+local AHEAD, DEPTH, POINTS = 8, 5, 60
+
+local function cached(id)
+  local answer = logCache[id] or ns.Sources:Ask("QuestSource", "Quest", id)
+  logCache[id] = answer
+  return answer and answer.value
+end
+
+local function worldOf(p)
+  local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
+  return x and { x = x, y = y, inst = inst } or nil
+end
+
+local function worlds(points, cap)
+  local out = {}
+  for _, p in ipairs(points or {}) do
+    if #out >= (cap or POINTS) then break end
+    out[#out + 1] = worldOf(p)
+  end
+  return out
+end
+
+-- A reward read once its items have loaded: they never change.
+local rewardCache = {}
+
+-- { upgrade?, rare?, value, unknown? } for a quest's rewards (the gear check's verdict, the item's quality and sell
+-- price, the money), or nil when the game gives none.
+local function rewardOf(id)
+  if rewardCache[id] then return rewardCache[id] end
+  local read = api.QuestLogRewards(id)
+  if not read then return nil end
+  local out, gear, priciest = { value = 0, unknown = read.missing > 0 or nil }, ns.Facade.Gear, 0
+  for _, link in ipairs(read.links) do
+    local quality, sells = api.ItemQuality(link), api.ItemSellPrice(link)
+    if quality == nil then out.unknown = true end
+    local verdict = gear and gear:EvaluateItem(link)
+    if verdict and verdict.pending then out.unknown = true end
+    if verdict and verdict.isUpgrade and not out.upgrade then out.upgrade = api.ItemName(link) end
+    if (quality or 0) >= 3 and not out.rare then out.rare = api.ItemName(link) end
+    if (sells or 0) > priciest then priciest = sells end
+  end
+  out.value = priciest + (read.money or 0)
+  if not out.unknown then rewardCache[id] = out end
+  return out
+end
+
+local function allowedFor(info, who)
+  return ((info.races or 0) == 0 or api.HasBit(info.races, who.raceBit)) and ((info.classes or 0) == 0 or api.HasBit(info.classes, who.classBit))
+end
+
+-- The quests the chain opens, DEPTH deep, that this character can take and has not done: { { id, name, level, onRoute } }.
+local function followersOf(id, who, used)
+  local out, seen, frontier = {}, { [id] = true }, { id }
+  for _ = 1, DEPTH do
+    local nextFrontier = {}
+    for _, from in ipairs(frontier) do
+      for _, f in ipairs(ask("Followers", from) or {}) do
+        local info = not seen[f] and cached(f)
+        seen[f] = true
+        if info and allowedFor(info, who) and not who.done(f) then
+          out[#out + 1] = { id = f, name = info.name or ("quest " .. f), level = info.level, onRoute = used ~= nil and used[f] == true }
+          nextFrontier[#nextFrontier + 1] = f
+        end
+      end
+    end
+    frontier = nextFrontier
+  end
+  return out
+end
+
+-- The facts QuestRules.Triage reads for quest `id` in the log.
+local function facts(self, id, used, path, who)
+  local info, r = cached(id) or {}, ask("Rules", id) or {}
+  local q = { id = id, name = info.name or ("quest " .. id), level = info.level, xp = self:Xp(id), complete = api.IsQuestComplete(id),
+    class = (info.classes or 0) ~= 0,
+    profession = (r.skill and r.skill[1]) ~= nil or info.sort == Quests.CAMPING, special = (info.sort or 0) < 0,
+    startItem = #(info.startItems or {}) > 0 }
+  if used then q.onRoute = used[id] == true end
+  if q.complete then
+    local ends = info.ends or {}
+    q.yards = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(ends)) or math.huge
+    q.onTheWay = q.yards <= ns.RoutePort.TURNIN_DETOUR
+    q.yards = q.onTheWay and math.floor(q.yards + 0.5) or nil
+    q.where = ends[1] and api.MapName(ends[1].uiMapId) or nil
+    return q
+  end
+  q.reward = rewardOf(id)
+  q.followers = followersOf(id, who, used)
+  local points = {}
+  local progress = api.QuestObjectives(id)
+  for i, o in ipairs(info.objectives or {}) do
+    if not (progress[i] and progress[i].finished) then
+      for _, p in ipairs(o.points or {}) do points[#points + 1] = p end
+    end
+  end
+  q.near = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(points)) <= ns.RoutePort.TURNIN_DETOUR
+  return q
+end
+
+-- QuestieDB's sort for Forever's Camping 101 profession quests (every one in data/quests has zoneOrSort -666).
+Quests.CAMPING = -666
+
+local BUCKETS = { "turnin", "keep", "abandon" }
+
+--- Each quest in the log sorted: { turnin = { row }, keep = { row }, abandon = { row } }, row = { id, name, level?, xp,
+--- reason }, in log order. Journals one quest-triage entry each time the sort differs from the last one.
+function Quests:Triage()
+  local route = ns.Facade.Route
+  local used = route and route:Uses() or nil
+  local path = used and route:Path(AHEAD) or {}
+  local level = api.PlayerLevel() or 1
+  local _, needed = api.PlayerXP()
+  local who = self:Player()
+  who.greenRange, who.needed = api.QuestGreenRange() or 5, needed
+  local out, marks = { turnin = {}, keep = {}, abandon = {} }, {}
+  who.level = level
+  for _, id in ipairs(api.QuestLogIds()) do
+    local q = facts(self, id, used, path, who)
+    local bucket, reason = ns.QuestRules.Triage(q, who)
+    local list = out[bucket]
+    list[#list + 1] = { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason }
+    marks[#marks + 1] = id .. ":" .. bucket
+  end
+  local signature = table.concat(marks, ",")
+  if signature ~= self.triaged then
+    self.triaged = signature
+    local data = { changes = signature }
+    for _, b in ipairs(BUCKETS) do data[b] = #out[b] end
+    ns.Journal:Append("quest-triage", "log", data)
   end
   return out
 end

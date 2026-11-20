@@ -28,6 +28,7 @@ local quests = {
     extraObjectives = { { { [141] = { { 70, 70 } } }, "event", "Use the totem", 2 }, { nil, "slay", "Unplaced", 1 } } },
   [6] = { name = "Betrayal from Within", questLevel = 25, preQuestSingle = { 4, 5 }, preQuestGroup = { 3 }, exclusiveTo = { 7 },
     objectives = { nil, nil, { { 401, nil, 1 } } } },
+  [7] = { name = "Found a Note", questLevel = 8, startedBy = { nil, nil, { 401 } } },
 }
 local npcs = {
   [100] = { name = "Starter", spawns = { [141] = { { 50, 25 } } }, friendlyToFaction = "AH",
@@ -166,6 +167,19 @@ describe("QuestieDB adapter", function()
     expect(qs:Prerequisites(6)).to_equal({ name = "Betrayal from Within", single = { 4, 5 }, group = { 3 }, exclusive = { 7 } })
     expect(qs:Prerequisites(4)).to_equal({ name = "Elsewhere", single = {}, group = {}, exclusive = {} })
     expect(qs:Prerequisites(9999)).to_be_nil()
+  end)
+
+  it("lists the quests a quest opens: its next in chain and every quest that names it as a prerequisite", function()
+    local qs = adapter.provides.QuestSource
+    expect(qs:Followers(5)).to_equal({ 6 })
+    expect(qs:Followers(3)).to_equal({ 6 })
+    expect(qs:Followers(4)).to_equal({ 6 })
+    expect(qs:Followers(6)).to_equal({})
+  end)
+
+  it("names the items that start a quest", function()
+    expect(adapter.provides.QuestSource:Quest(7).startItems).to_equal({ 401 })
+    expect(adapter.provides.QuestSource:Quest(4).startItems).to_equal({})
   end)
 
   it("fails the probe when the copy is missing", function()

@@ -33,4 +33,8 @@ ns.Settings:Define({ key = "levelingTracker", group = "Route", label = "Leveling
   description = "Records the time, deaths and experience by source of each level, shown in the Now tab.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
+ns.Settings:Define({ key = "routeTurnIns", group = "Route", label = "Turn in finished quests on the way",
+  description = "Puts a step to hand in a finished quest ahead of the route when its quest giver is a short detour away, unless the route turns it in later.",
+  default = true, recommended = { fast = true, safe = true, complete = false } })
+
 ns.Boot:Step("Features\\Route\\Options.lua")
