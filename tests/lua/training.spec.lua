@@ -469,6 +469,21 @@ describe("Trainer window summary", function()
     expect(ns.TrainerOverlay.Text(services, T, 200)).to_equal("Tauracle: 1 to train here, 3s (you have 2s). RestedXP skips: Rejuvenation (Rank 3). Ignored: Moonfire (Rank 2)")
   end)
 
+  it("does not call a spell the plan casts skipped, by its Forever id or another rank, here or in /taur train", function()
+    reset()
+    -- Ferocious Bite: the plan casts Forever's 1328618; RestedXP's list has only Classic's 22568.
+    ns.TrainerSpells.DRUID[10][#ns.TrainerSpells.DRUID[10] + 1] = { id = 1328618, cost = 300 }
+    ns.TrainerData = { overridden = { DRUID = { { 22827, 1328618 } } } }
+    ns.Plan:Use({ sourcePriority = {}, macros = { { body = "/cast {22827}" } } })
+    local bite = { { name = "Ferocious Bite", rank = "Rank 1", kind = "available", cost = 300, spellId = 1328618 }, services[1] }
+    expect(ns.TrainerOverlay.Text(bite, T, 100000)).to_equal("Tauracle: 2 to train here, 6s. RestedXP skips: Rejuvenation (Rank 3)")
+    local found
+    for _, line in ipairs(T:Report()) do if string.find(line, "spell1328618", 1, true) then found = line end end
+    expect(found).to_equal("Tauracle: train spell1328618 (level 10, 3s)")
+    ns.Plan:Use(nil)
+    table.remove(ns.TrainerSpells.DRUID[10])
+  end)
+
   it("has nothing to say when nothing there is available", function()
     reset()
     expect(ns.TrainerOverlay.Text({ services[3], services[4] }, T, 100000)).to_equal(nil)

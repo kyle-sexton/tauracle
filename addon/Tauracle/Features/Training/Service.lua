@@ -59,6 +59,33 @@ end
 
 local function byLevel(a, b) return a.level < b.level or (a.level == b.level and a.spellId < b.spellId) end
 
+-- The spell ids the plan's macros cast: {id}, {a|b}, {?id} and {form:id} tokens, item, food and drink tokens aside.
+local function planSpellIds()
+  local ids = {}
+  for _, m in ipairs(ns.Plan:Get().macros or {}) do
+    for inner in string.gmatch(m.body or "", "{%??([%w:|]+)}") do
+      if not (string.match(inner, "^item:") or string.match(inner, "^food:") or string.match(inner, "^drink:")) then
+        for id in string.gmatch(inner, "%d+") do ids[tonumber(id)] = true end
+      end
+    end
+  end
+  return ids
+end
+
+-- { [spellId] = true } for the plan's spells and every other rank of each (TrainerSource RankGroups).
+local function plannedSet(class)
+  local index, planned = rankIndex(class), {}
+  for id in pairs(planSpellIds()) do
+    planned[id] = true
+    for _, other in ipairs(index[id] and index[id].group or {}) do planned[other] = true end
+  end
+  return planned
+end
+
+-- Whether leveling keeps a spell: RestedXP's curated list has it (or there is no list), or the plan casts it or
+-- another rank of it (the list names Classic ids, and Forever gives some ranks new ones).
+local function keeps(curated, planned, spellId) return curated == nil or curated[spellId] == true or planned[spellId] == true end
+
 local Training = { Money = money }
 
 --- This character's ignore list: { [spellId] = true } for one rank, { [spellName] = true } for every rank.
@@ -67,10 +94,11 @@ function Training:Ignored()
   return type(value) == "table" and value or {}
 end
 
---- False when a curated list (RestedXP's) leaves the spell out, so leveling can skip it; true otherwise.
+--- False when a curated list (RestedXP's) leaves the spell out and the plan casts no rank of it, so leveling can skip
+--- it; true otherwise.
 function Training:Curated(spellId)
-  local list = ask("Curated", api.PlayerClass())
-  return list == nil or list[spellId] == true
+  local class = api.PlayerClass()
+  return keeps(ask("Curated", class), plannedSet(class), spellId)
 end
 
 function Training:IsIgnored(spellId, name)
@@ -96,7 +124,7 @@ function Training:Rows(level, ahead)
   local class = api.PlayerClass()
   local rows = ask("SpellsFor", class, api.PlayerFaction(), level + (ahead or 0), api.PlayerRaceId()) or {}
   local index, pets, listed = rankIndex(class), ask("PetAbilities", class) or {}, {}
-  local curated = ask("Curated", class)
+  local curated, planned = ask("Curated", class), plannedSet(class)
   for _, s in ipairs(rows) do listed[s.spellId] = true end
   local function reachable(ids)
     for _, id in ipairs(ids or {}) do if not (listed[id] or known(id, index)) then return false end end
@@ -107,7 +135,7 @@ function Training:Rows(level, ahead)
       or (s.requiredTalentId and not known(s.requiredTalentId, index)) and "talent"
       or s.level > level and (reachable(s.requiredIds) and "upcoming" or "missing")
       or allKnown(s.requiredIds, index) and "due" or "missing"
-    s.curated = curated == nil or curated[s.spellId] == true
+    s.curated = keeps(curated, planned, s.spellId)
   end
   return rows, level
 end
@@ -190,29 +218,13 @@ end
 -- A spell left off RestedXP's curated list is key only by rule 1: the list names Classic ids, and Forever gives some
 -- ranks new ones (Ferocious Bite 1328618 for Classic's 22568). Ignored spells never reach here. Every other spell is
 -- minor.
-local function planSpellIds()
-  local ids = {}
-  for _, m in ipairs(ns.Plan:Get().macros or {}) do
-    for inner in string.gmatch(m.body or "", "{%??([%w:|]+)}") do
-      if not (string.match(inner, "^item:") or string.match(inner, "^food:") or string.match(inner, "^drink:")) then
-        for id in string.gmatch(inner, "%d+") do ids[tonumber(id)] = true end
-      end
-    end
-  end
-  return ids
-end
-
 local function shapeshift(id)
   local name = string.lower(api.SpellName(id) or "")
   return string.match(name, "form$") ~= nil or string.match(name, " stance$") ~= nil
 end
 
 local function keySet(class, rows, quests)
-  local index, key, planned = rankIndex(class), {}, {}
-  for id in pairs(planSpellIds()) do
-    planned[id] = true
-    for _, other in ipairs(index[id] and index[id].group or {}) do planned[other] = true end
-  end
+  local key, planned = {}, plannedSet(class)
   for id in pairs(planned) do key[id] = true end
   for _, s in ipairs(rows) do if shapeshift(s.spellId) then key[s.spellId] = true end end
   for _, q in ipairs(quests) do if shapeshift(q.spellId) then key[q.spellId] = true end end
@@ -230,7 +242,7 @@ local function keySet(class, rows, quests)
   for _, q in ipairs(quests) do
     for _, s in ipairs(q.gates or {}) do if key[s.spellId] then key[q.spellId] = true end end
   end
-  return key, planned
+  return key
 end
 
 local function namesOf(list)
@@ -247,11 +259,11 @@ function Training:Priorities(level)
   level = level or api.PlayerLevel() or 0
   local rows = (self:Rows(level, 0))
   local quests = self:QuestTaught(level)
-  local key, planned = keySet(api.PlayerClass(), rows, quests)
+  local key = keySet(api.PlayerClass(), rows, quests)
   local out = { key = {}, minor = {}, waited = -1, quests = quests }
   for _, s in ipairs(rows) do
     if s.status == "due" then
-      if key[s.spellId] and (s.curated or planned[s.spellId]) then
+      if key[s.spellId] and s.curated then
         out.key[#out.key + 1] = s
         out.waited = math.max(out.waited, level - s.level)
       else
