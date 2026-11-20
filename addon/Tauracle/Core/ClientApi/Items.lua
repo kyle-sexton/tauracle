@@ -185,14 +185,20 @@ function ClientApi.MerchantLinks()
   return links
 end
 
---- Links on the default auction house's browse page, or nil while it is closed or this client lacks the list calls.
+--- Links of the items on the auction house's browse page (Blizzard_AuctionHouseUI), or nil while it is closed or
+--- this client lacks C_AuctionHouse. The results name item keys, read as "item:<id>" with any random suffix in the
+--- seventh field: the link when the client has the item cached, else that item string, which the item calls accept.
 function ClientApi.AuctionLinks()
-  if not (AuctionFrame and AuctionFrame:IsShown() and type(GetNumAuctionItems) == "function"
-    and type(GetAuctionItemLink) == "function") then return nil end
+  if not (AuctionHouseFrame and AuctionHouseFrame:IsShown() and C_AuctionHouse
+    and type(C_AuctionHouse.GetBrowseResults) == "function") then return nil end
   local links = {}
-  for i = 1, (GetNumAuctionItems("list") or 0) do
-    local link = plain(GetAuctionItemLink("list", i))
-    if link then links[#links + 1] = link end
+  for _, result in ipairs(C_AuctionHouse.GetBrowseResults() or {}) do
+    local key = result.itemKey
+    local id, suffix = key and plain(key.itemID), key and plain(key.itemSuffix) or 0
+    if id then
+      local item = suffix ~= 0 and string.format("item:%d::::::%d", id, suffix) or "item:" .. id
+      links[#links + 1] = plain((select(2, C_Item.GetItemInfo(item)))) or item
+    end
   end
   return links
 end

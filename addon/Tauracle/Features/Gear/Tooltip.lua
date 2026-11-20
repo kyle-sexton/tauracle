@@ -254,7 +254,9 @@ ns.Events:On("MERCHANT_SHOW", function() GearCheck:Trigger("merchant") end)
 ns.Events:On("MERCHANT_UPDATE", function() GearCheck:Trigger("merchant") end)
 ns.Events:On("LOOT_OPENED", function() GearCheck:Trigger("loot", api.LootLinks()) end)
 ns.Events:On("BAG_UPDATE_DELAYED", function() GearCheck:Trigger("bags") end)
-ns.Events:On("AUCTION_ITEM_LIST_UPDATE", function() GearCheck:Trigger("auction") end)
+-- Blizzard_AuctionHouseUI's browse results: a new search, then each page added to it.
+ns.Events:On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() GearCheck:Trigger("auction") end)
+ns.Events:On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function() GearCheck:Trigger("auction") end)
 ns.Events:On("QUEST_DETAIL", function() GearCheck:Trigger("reward", api.QuestChoiceLinks()) end)
 ns.Events:On("QUEST_COMPLETE", function() GearCheck:Trigger("reward", api.QuestChoiceLinks()) end)
 

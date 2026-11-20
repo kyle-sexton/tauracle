@@ -182,6 +182,41 @@ describe("/taur check gear", function()
   end)
 end)
 
+describe("The auction house's browse page", function()
+  -- Blizzard_AuctionHouseUI: C_AuctionHouse.GetBrowseResults gives item keys, not links.
+  local shown, cached = false, {}
+  AuctionHouseFrame = { IsShown = function() return shown end }
+  C_AuctionHouse = { GetBrowseResults = function()
+    return { { itemKey = { itemID = 8, itemLevel = 20, itemSuffix = 0 } }, { itemKey = { itemID = 40, itemLevel = 25, itemSuffix = 1179 } } }
+  end }
+  C_Item = { GetItemInfo = function(id) return cached[id] and "Item" or nil, cached[id] end }
+
+  it("reads the browse results' items as links only while the auction house is open", function()
+    cached = { ["item:8"] = "[Boots]" }
+    shown = false
+    expect(api.AuctionLinks()).to_be_nil()
+    shown = true
+    expect(api.AuctionLinks()).to_equal({ "[Boots]", "item:40::::::1179" })
+    equipped, bags = {}, {}
+    expect(summary(run()).auction).to_equal(2)
+    shown = false
+  end)
+
+  it("has no links on a client without the auction house API", function()
+    local ah = C_AuctionHouse
+    C_AuctionHouse, shown = nil, true
+    expect(api.AuctionLinks()).to_be_nil()
+    C_AuctionHouse, shown = ah, false
+  end)
+
+  it("runs the automatic check when new browse results arrive", function()
+    ns.GearCheck.pending = nil
+    ns.Events:Dispatch("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    expect(ns.GearCheck.pending.source).to_equal("auction")
+    ns.GearCheck.pending, frames = nil, {}
+  end)
+end)
+
 describe("Why an item was not compared", function()
   it("counts each reason Pawn's verdict was skipped, so the checked items add up", function()
     item("[Cloak]", { itemId = 30, isUpgrade = false, provenance = pawn }, { value = 2 })
