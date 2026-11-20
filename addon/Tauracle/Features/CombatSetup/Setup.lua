@@ -2,7 +2,8 @@
 -- for them and the mouse buttons (BUTTON4 builder, BUTTON5 finisher, BUTTON3 Interact) in one confirm, then the
 -- loot settings in a second. Nothing is written before the click, and every write runs out of combat through
 -- CombatQueue (ClientApi refuses it in combat as well). After the first confirm, Tauracle keeps its own macros'
--- bodies current at each login; a macro a newly learned spell allows waits for the same confirm.
+-- bodies current at each login, level, learned spell and bag change; a macro a newly learned spell or a new item allows
+-- waits for the same confirm.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -17,7 +18,8 @@ local function state()
 end
 
 local function env()
-  return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex }
+  return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex,
+    itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end }
 end
 
 local function join(list, fn)
@@ -197,6 +199,16 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
 end)
 ns.Events:On("LEARNED_SPELL_IN_SKILL_LINE", function() CS:Offer("learned") end)
 ns.Events:On("PLAYER_LEVEL_UP", function() CS:Offer("level") end)
+-- The potion, bandage and food a macro names follow the bags: one sync a second after a burst of bag changes.
+local bagsQueued = false
+ns.Events:On("BAG_UPDATE_DELAYED", function()
+  if bagsQueued then return end
+  bagsQueued = true
+  api.After(1, function()
+    bagsQueued = false
+    CS:Offer("bags")
+  end)
+end)
 ns.Features:OnChange("combatSetup", function() CS:Offer("switch") end)
 
 ns.Boot:Step("Features\\CombatSetup\\Setup.lua")

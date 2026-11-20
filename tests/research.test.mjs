@@ -63,10 +63,12 @@ for (const [s, file] of files) {
 }
 
 const ROLES = ['builder', 'finisher', 'opener', 'utility'];
-// A spell is named only by a {spellId} token (resolved to the client's own name in game); a form index only by
-// {form:spellId}. Lines that run code, step through a sequence or change settings stay out (research/macros.md).
+// A spell is named only by a {spellId} token (resolved to the client's own name in game), {a|b} for the first known;
+// an item only by {item:a|b} (the first the bags hold); {?...} drops its line when nothing resolves; a form index only
+// by {form:spellId} (Features/CombatSetup/Service.lua Resolve). Lines that run code, step through a sequence or change settings stay out (research/macros.md).
 const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
 const BANNED = /^\/(run|script|console|castsequence|click)\b/i;
+const TOKEN = /^\{\??(item:)?\d+(\|\d+)*\}$/;
 
 function checkMacro(m, ids) {
   const what = `macro ${m.name}`;
@@ -86,13 +88,13 @@ function checkMacro(m, ids) {
     const [, command, rest] = words;
     if (command === '#showtooltip' || SPELL_COMMANDS.test(command)) {
       const args = rest.replace(/\[[^\]]*\]/g, ' ').split(/[;,]/).map((a) => a.trim().replace(/^!/, '')).filter(Boolean);
-      for (const arg of args) assert.match(arg, /^\{\d+\}$/, `${what} names spell "${arg}" by a {spellId} token`);
+      for (const arg of args) assert.match(arg, TOKEN, `${what} names spell "${arg}" by a {spellId} or {item:id} token`);
     }
     for (const cond of rest.match(/\[[^\]]*\]/g) ?? []) {
       assert.ok(!/\{(?!form:\d+\})/.test(cond), `${what} conditional ${cond} uses only {form:spellId} tokens`);
     }
   }
-  assert.ok(/\{\d+\}/.test(m.body) || /^\/pet/m.test(m.body), `${what} names a spell by id or only commands the pet`);
+  assert.ok(/\{\??(item:)?\d+/.test(m.body) || /^\/pet/m.test(m.body), `${what} names a spell or item by id or only commands the pet`);
 }
 
 test('the two played specs carry a cited macro set: a builder each, the Feral finisher and its combo points', () => {
@@ -115,6 +117,8 @@ test('the macro check rejects /run, spell names in plain text and long names', (
   assert.throws(() => checkMacro({ ...ok, body: '/run print(1)' }, ids));
   assert.throws(() => checkMacro({ ...ok, body: '/cast Claw' }, ids));
   assert.throws(() => checkMacro({ ...ok, body: '/castsequence {1}, {2}' }, ids));
+  checkMacro({ ...ok, body: '/use [combat] {?item:929|858}\n/cast {1328618|1079}' }, ids);
+  assert.throws(() => checkMacro({ ...ok, body: '/use Healing Potion' }, ids));
   assert.throws(() => checkMacro({ ...ok, name: 'Builder' }, ids));
   assert.throws(() => checkMacro({ ...ok, name: 'TAUR_ABCDEFGHIJKL' }, ids));
   assert.throws(() => checkMacro({ ...ok, source: 'S9' }, ids));

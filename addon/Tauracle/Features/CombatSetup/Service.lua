@@ -21,7 +21,8 @@ CombatSetup.LOOT = { { name = "autoLootDefault", value = "1" }, { name = "SoftTa
 
 local MAX_BODY = 255
 
---- The spell ids a template names, by {spellId} or {form:spellId}.
+--- The spell ids a template requires, by {spellId} or {form:spellId} (a choice {a|b}, an item or an optional {?...}
+--- token is checked when the body resolves).
 function CombatSetup.Tokens(template)
   local ids = {}
   for id in string.gmatch(template, "{(%d+)}") do ids[#ids + 1] = tonumber(id) end
@@ -29,22 +30,57 @@ function CombatSetup.Tokens(template)
   return ids
 end
 
---- The body with each {spellId} as the client's spell name and each {form:spellId} as that form's index on the
---- stance bar; nil and the id when one is not known yet. env: spellName(id), formIndex(id).
+-- One token's text: {form:id} the form's stance-bar index; {item:a|b} the name of the first item the bags hold;
+-- {a|b} the name of the first spell known; {id} the spell's name (Wanted checks it is known; {?id} checks it here). nil
+-- when none applies.
+local function token(inner, env, optional)
+  local form = string.match(inner, "^form:(%d+)$")
+  if form then
+    local index = env.formIndex(tonumber(form))
+    return index and tostring(index)
+  end
+  local items = string.match(inner, "^item:([%d|]+)$")
+  if items then
+    for id in string.gmatch(items, "%d+") do
+      id = tonumber(id)
+      if env.itemCount and (env.itemCount(id) or 0) > 0 then return env.itemName and env.itemName(id) end
+    end
+    return nil
+  end
+  if string.find(inner, "|", 1, true) then
+    for id in string.gmatch(inner, "%d+") do
+      if env.known(tonumber(id)) then return env.spellName(tonumber(id)) end
+    end
+    return nil
+  end
+  local id = tonumber(inner)
+  if optional and not env.known(id) then return nil end
+  return env.spellName(id)
+end
+
+--- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its line
+--- instead (an optional racial, potion or food). nil and the token when a required one is not known yet; nil and
+--- "nothing" when no line but #showtooltip is left. env: spellName(id), formIndex(id), known(id), itemCount(id)?,
+--- itemName(id)?.
 function CombatSetup.Resolve(template, env)
   local missing
-  local body = string.gsub(template, "{form:(%d+)}", function(id)
-    local index = env.formIndex(tonumber(id))
-    if not index then missing = missing or tonumber(id) end
-    return tostring(index or "")
-  end)
-  body = string.gsub(body, "{(%d+)}", function(id)
-    local name = env.spellName(tonumber(id))
-    if not name then missing = missing or tonumber(id) end
-    return name or ""
-  end)
+  local lines = {}
+  for line in string.gmatch(template .. "\n", "([^\n]*)\n") do
+    local drop = false
+    local text = string.gsub(line, "{(%??)([%w:|]+)}", function(optional, inner)
+      local value = token(inner, env, optional == "?")
+      if value == nil then
+        if optional == "?" then drop = true else missing = missing or tonumber(string.match(inner, "%d+")) end
+      end
+      return value or ""
+    end)
+    if not drop then lines[#lines + 1] = text end
+  end
   if missing then return nil, missing end
-  return body
+  local commands = 0
+  for _, line in ipairs(lines) do if not string.match(line, "^#showtooltip") then commands = commands + 1 end end
+  if commands == 0 then return nil, "nothing" end
+  return table.concat(lines, "\n")
 end
 
 --- The macros the character can use now, resolved: { name, role, body }, and the rest with a reason.
@@ -65,7 +101,7 @@ function CombatSetup.Wanted(macros, env)
     local body, missing
     if not reason then
       body, missing = CombatSetup.Resolve(m.body, env)
-      if not body then reason = "no name " .. tostring(missing) end
+      if not body then reason = missing == "nothing" and "nothing to use" or ("no name " .. tostring(missing)) end
     end
     if body and #body > MAX_BODY then reason = "too long" end
     if reason then

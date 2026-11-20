@@ -160,6 +160,26 @@ describe("Combat setup templates", function()
     expect(CS.Resolve(MACROS[4].body, env)).to_equal("/cast [noform:2] !Cat Form\n/cast [form:2] Dash")
   end)
 
+  it("picks the first known spell of a choice, the first item the bags hold, and drops a line whose optional token has none", function()
+    local known, count = { [1079] = true }, { [858] = 2, [1251] = 5 }
+    local names = { [1079] = "Rip", [1328618] = "Ferocious Bite", [20549] = "War Stomp" }
+    local env = { known = function(id) return known[id] == true end, spellName = function(id) return names[id] end, formIndex = function() return 3 end,
+      itemCount = function(id) return count[id] or 0 end, itemName = function(id) return "item" .. id end }
+    expect(CS.Resolve("/cast {1328618|1079}", env)).to_equal("/cast Rip")
+    known[1328618] = true
+    expect(CS.Resolve("/cast {1328618|1079}", env)).to_equal("/cast Ferocious Bite")
+    local panic = "#showtooltip\n/use [combat] {?item:929|858|118}\n/cast [combat] {?20549}\n/use [nocombat] {?item:2581|1251}"
+    expect(CS.Resolve(panic, env)).to_equal("#showtooltip\n/use [combat] item858\n/use [nocombat] item1251")
+    known[20549], count[858], count[1251] = true, 0, 0
+    expect(CS.Resolve(panic, env)).to_equal("#showtooltip\n/cast [combat] War Stomp")
+    known[20549] = nil
+    expect({ CS.Resolve(panic, env) }).to_equal({ nil, "nothing" })
+    expect({ CS.Resolve("/cast {5221|1082}", env) }).to_equal({ nil, 5221 })
+    local wanted, skipped = CS.Wanted({ { name = "TAUR_Panic", role = "utility", learnedAt = 1, body = panic } }, env)
+    expect(#wanted).to_equal(0)
+    expect(skipped[1].reason).to_equal("nothing to use")
+  end)
+
   it("gives nil and the id when a name is not loaded yet", function()
     local body, missing = CS.Resolve("/cast {999}", { spellName = api.SpellName, formIndex = api.FormIndex })
     expect(body).to_be_nil()

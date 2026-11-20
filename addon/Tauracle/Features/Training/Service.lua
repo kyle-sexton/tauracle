@@ -182,8 +182,8 @@ end
 
 -- Key spells, for the route's training stops and class quests (Features/Route/Port.lua Port.Priority). A spell is key
 -- when, from data alone:
---   1. the plan's macros cast it: a {id} or {form:id} token in a body (ns.Plan:Get().macros), or another rank of one
---      (TrainerSource RankGroups);
+--   1. the plan's macros cast it: a {id}, {a|b}, {?id} or {form:id} token in a body (ns.Plan:Get().macros; item
+--      tokens aside), or another rank of one (TrainerSource RankGroups);
 --   2. its name names a shapeshift form or stance (ends in "form", as Cat Form and Shadowform, or " stance");
 --   3. a key spell requires it (requiredIds, followed through), or, for a quest-taught spell, a key spell waits on it
 --      (QuestTaught `gates`).
@@ -191,7 +191,11 @@ end
 local function planSpellIds()
   local ids = {}
   for _, m in ipairs(ns.Plan:Get().macros or {}) do
-    for id in string.gmatch(m.body or "", "{%a*:?(%d+)}") do ids[tonumber(id)] = true end
+    for inner in string.gmatch(m.body or "", "{%??([%w:|]+)}") do
+      if not string.match(inner, "^item:") then
+        for id in string.gmatch(inner, "%d+") do ids[tonumber(id)] = true end
+      end
+    end
   end
   return ids
 end
