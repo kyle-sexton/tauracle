@@ -12,6 +12,8 @@ function Snapshot:Take()
     local link = api.EquippedLink(slot)
     if link then equipped[tostring(slot)] = link end
   end
+  -- A real logout can read no worn gear by then; an empty snapshot would hide the last real one.
+  if next(equipped) == nil then return end
   ns.Journal:Append("snapshot", api.PlayerName() or "?", {
     class = api.PlayerClass(), level = api.PlayerLevel(),
     scale = ns.Plan:Get().scale and ns.Plan:Get().scale.name,

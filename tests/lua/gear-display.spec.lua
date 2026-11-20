@@ -203,4 +203,17 @@ describe("Snapshot", function()
     expect(last.data.bags).to_equal({ "[Boots]" })
     expect(last.data.level).to_equal(22)
   end)
+
+  it("saves nothing on a logout that reads no worn gear, so the last real snapshot stays the latest", function()
+    local worn = api.EquippedLink
+    api.EquippedLink = function() return nil end
+    local count = #TauracleJournal.entries
+    ns.Events:Dispatch("PLAYER_LOGOUT")
+    local snapshots = 0
+    for i = count + 1, #TauracleJournal.entries do
+      if TauracleJournal.entries[i].kind == "snapshot" then snapshots = snapshots + 1 end
+    end
+    expect(snapshots).to_equal(0)
+    api.EquippedLink = worn
+  end)
 end)
