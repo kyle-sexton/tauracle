@@ -399,13 +399,17 @@ local function rankLine(r)
   return string.format("Tauracle: train %s %s (skill %d), %s.", r.rank, spellName(r.spell), r.skill, where)
 end
 
--- The Journal entry `trainer` (read by tools/journal.mjs --kind trainer): what was told and the costs.
-local function record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks)
+-- The Journal entry `trainer` (read by tools/journal.mjs --kind trainer): what was told and the costs. With a
+-- `signature` (the notice's list) it is journalled only when that list changed since the last one, as the notice
+-- runs on every load.
+local function record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks, signature)
   local ids = {}
   for i, s in ipairs(due) do ids[i] = s.spellId end
-  ns.Journal:Append("trainer", "level:" .. tostring(level), { count = #due, spells = table.concat(ids, ","), total = total,
-    money = api.Money(), affordable = affordable, upcoming = #upcoming, upcomingTotal = upcomingTotal,
-    quests = #quests, rankUps = #ranks })
+  local subject = "level:" .. tostring(level)
+  local data = { count = #due, spells = table.concat(ids, ","), total = total, money = api.Money(),
+    affordable = affordable, upcoming = #upcoming, upcomingTotal = upcomingTotal, quests = #quests, rankUps = #ranks }
+  if signature then return ns.Journal:AppendChanged("trainer", subject, data, subject .. "|" .. signature) end
+  ns.Journal:Append("trainer", subject, data)
 end
 
 local function dueLine(self, due, total, upcoming, upcomingTotal)
@@ -433,7 +437,7 @@ function Training:Notify(level)
   if #due > 0 then ns.Notices:Say(dueLine(self, due, total, upcoming, upcomingTotal)) end
   for _, line in ipairs(questLines(quests)) do ns.Notices:Say(line) end
   for _, r in ipairs(ranks) do ns.Notices:Say(rankLine(r)) end
-  record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks)
+  record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks, key)
 end
 
 local function section(sections, title, lines)

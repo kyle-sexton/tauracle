@@ -1,14 +1,16 @@
--- Adds the Gear verdict to every item tooltip (green border on an upgrade), and journals each item once a session:
--- its verdict (item-verdict), the raw stats the game reports for it (item-stats), and, while Pawn is loaded,
--- Pawn's own verdict beside Tauracle's (pawn-compare, Sources/Pawn/Live.lua). GearCheck writes the same entries
--- for every item in reach on /taur check gear.
+-- Adds the Gear verdict to every item tooltip (green border on an upgrade), and journals each item once per
+-- character (Journal:Logged, kept across sessions): the raw stats the game reports for it (item-stats), its verdict
+-- on each scale and score (item-verdict), and, while Pawn is loaded, Pawn's own verdict beside Tauracle's on each
+-- scale, score and outcome (pawn-compare, Sources/Pawn/Live.lua). GearCheck writes the same entries for every item
+-- in reach on /taur check gear.
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local GREEN, GREY, RED = { 0.2, 1, 0.2 }, { 0.6, 0.6, 0.6 }, { 1, 0.3, 0.3 }
 
-local GearTooltip = { logged = {}, statsLogged = {} }
+-- seen: the verdicts handled this session, so a tooltip shown again does no work.
+local GearTooltip = { seen = {} }
 
 --- text, color for a verdict.
 function GearTooltip.Line(v)
@@ -29,19 +31,38 @@ function GearTooltip.Line(v)
   return string.format("Tauracle: not an upgrade (%s)%s", scale, mark), GREY
 end
 
+-- An item as the logged keys name it: its id and random suffix (the link's seventh field), so neither the
+-- instance, the enchant nor the player's level in the link make it new.
+local function ident(link, itemId)
+  return itemId .. ":" .. (string.match(link, "item:%-?%d+:%-?%d*:%-?%d*:%-?%d*:%-?%d*:%-?%d*:(%-?%d*)") or "")
+end
+
+local function statsKey(link, v) return "item-stats|" .. ident(link, v.itemId) end
+
+local function scored(v) return tostring(v.scale) .. "|" .. tostring(v.score) end
+
 -- stats: what the game's stat API reports; scored: what the Gear slice scores (ItemReader.Scored), nil until read.
-local function writeStats(itemId, link)
+local function writeStats(v, link)
   local stats = api.ItemStats(link)
   if not stats then return false end
   local reader = ns.ItemReader
   local item = reader and reader.Read(reader.Unenchanted(link))
-  ns.Journal:Append("item-stats", "item:" .. itemId, { stats = stats, scored = item and reader.Scored(item) })
+  ns.Journal:Append("item-stats", "item:" .. v.itemId, { stats = stats, scored = item and reader.Scored(item) })
+  ns.Journal:MarkLogged(statsKey(link, v))
   return true
 end
 
-local function journalStats(v, link)
-  if GearTooltip.statsLogged[v.itemId] then return end
-  if writeStats(v.itemId, link) then GearTooltip.statsLogged[v.itemId] = true end
+-- Pawn's verdict once per item, scale, score and outcome, so a "pawn-not-ready" does not stand for the comparison.
+local function pawnKey(link, v, data)
+  return table.concat({ "pawn-compare", ident(link, v.itemId), scored(v), data.status or "", data.reason or "" }, "|")
+end
+
+local function journalPawn(link, v, data, always)
+  local key = pawnKey(link, v, data)
+  if not always and ns.Journal:Logged(key) then return false end
+  ns.Journal:Append("pawn-compare", "item:" .. v.itemId, data)
+  ns.Journal:MarkLogged(key)
+  return true
 end
 
 -- Reading Pawn's verdict can fill a tooltip inside this handler; that nested call adds nothing.
@@ -71,20 +92,23 @@ function GearTooltip.Annotate(tooltip, link)
   tooltip:AddLine(" ")
   tooltip:AddLine((text:gsub("^Tauracle:", "|cff33ccffTauracle|r:")), color[1], color[2], color[3])
   if v.isUpgrade then api.TooltipBorder(tooltip, 0, 1, 0) else api.TooltipBorder(tooltip, 1, 1, 1) end
-  if v.pending or GearTooltip.logged[v.itemId] then return end
-  GearTooltip.logged[v.itemId] = true
-  journalStats(v, link)
-  ns.Journal:Append("item-verdict", "item:" .. v.itemId, {
-    scale = v.scale, score = v.score, equippedScore = v.equippedScore, isUpgrade = v.isUpgrade, usable = v.usable,
-    percent = v.percent, source = v.provenance and v.provenance.sourceId,
-  })
-  if ns.PawnLive then ns.PawnLive:Compare(link, v) end
+  if v.pending then return end
+  local verdictKey = "item-verdict|" .. ident(link, v.itemId) .. "|" .. scored(v)
+  if GearTooltip.seen[verdictKey] then return end
+  GearTooltip.seen[verdictKey] = true
+  if not ns.Journal:Logged(statsKey(link, v)) then writeStats(v, link) end
+  if not ns.Journal:Logged(verdictKey) then
+    ns.Journal:Append("item-verdict", "item:" .. v.itemId, {
+      scale = v.scale, score = v.score, equippedScore = v.equippedScore, isUpgrade = v.isUpgrade, usable = v.usable,
+      percent = v.percent, source = v.provenance and v.provenance.sourceId,
+    })
+    ns.Journal:MarkLogged(verdictKey)
+  end
+  local data = ns.PawnLive and ns.PawnLive:Compare(link, v, true)
+  if data then journalPawn(link, v, data) end
 end
 
 ns.Events:On("PLAYER_LOGIN", function() api.OnItemTooltip(GearTooltip.Handle) end)
--- A new choice (spec) or switch: each item's next verdict is journalled again, on the scale now in use.
-ns.Features:OnChange("gearVerdicts", function() GearTooltip.logged = {} end)
-ns.Features:OnChange("gearLevelingWeights", function() GearTooltip.logged = {} end)
 
 -- The gear check: for every item in reach without hovering it (worn, bags, the open merchant, the auction house's
 -- browse page, and the loot or quest reward that started it), the item-stats and pawn-compare entries a hover
@@ -124,7 +148,7 @@ local function gather(extra)
   return queue, counts, from
 end
 
-local GearCheck = { journaled = {}, told = {} }
+local GearCheck = { told = {} }
 
 local function tally(run, reason)
   run.skipped[reason] = (run.skipped[reason] or 0) + 1
@@ -138,21 +162,19 @@ local function checkOne(run, link)
     run.waiting[#run.waiting + 1] = link
     return
   end
-  -- An automatic run journals an item once a session; it still counts and compares it each time.
-  local quiet = run.auto and GearCheck.journaled[link]
+  -- An automatic run journals only what this character has not logged yet; it still counts and compares each item.
+  local data = comparePawn(link, v, true)
+  local newStats = not (run.auto and ns.Journal:Logged(statsKey(link, v)))
+  local newPawn = data and not (run.auto and ns.Journal:Logged(pawnKey(link, v, data)))
   -- One entry stays free for the summary.
-  if not quiet and run.entries + PER_ITEM > MAX_ENTRIES - 1 then run.capped = run.capped + 1 return end
+  if (newStats or newPawn) and run.entries + PER_ITEM > MAX_ENTRIES - 1 then run.capped = run.capped + 1 return end
   run.items = run.items + 1
   if v.isUpgrade then
     run.upgrades[#run.upgrades + 1] = { link = link, source = run.from[link], line = (GearTooltip.Line(v):gsub("^Tauracle: ", "")) }
   end
-  if not quiet then
-    GearCheck.journaled[link] = true
-    if writeStats(v.itemId, link) then run.entries = run.entries + 1 end
-  end
-  local data = comparePawn(link, v, quiet)
+  if newStats and writeStats(v, link) then run.entries = run.entries + 1 end
   if not data then return tally(run, "no-pawn") end
-  if not quiet then run.entries = run.entries + 1 end
+  if newPawn and journalPawn(link, v, data, true) then run.entries = run.entries + 1 end
   if data.status ~= "compared" then return tally(run, data.reason or "?") end
   run.compared = run.compared + 1
   if data.agree then

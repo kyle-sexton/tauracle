@@ -2,7 +2,7 @@
 -- Append-only, schema-versioned, capped; Claude's tools read it from the SavedVariables file.
 local _, ns = ...
 
-local Journal = { version = 1, cap = 500 }
+local Journal = { version = 1, cap = 500, loggedCap = 2000 }
 
 function Journal:Init()
   if type(TauracleJournal) ~= "table" or TauracleJournal.version ~= self.version then
@@ -19,6 +19,46 @@ function Journal:Append(kind, subject, data)
     for i = 1, #entries - excess do entries[i] = entries[i + excess] end
     for i = #entries - excess + 1, #entries do entries[i] = nil end
   end
+end
+
+-- What was logged once, kept in the store so it lives and dies with the entries: { keys = { [key] = true }, order }.
+local function loggedSet(self)
+  local logged = self.store.logged
+  if type(logged) ~= "table" or type(logged.keys) ~= "table" or type(logged.order) ~= "table" then
+    logged = { keys = {}, order = {} }
+    self.store.logged = logged
+  end
+  return logged
+end
+
+--- True once MarkLogged(key) ran for this character, in any session; the oldest keys are dropped past loggedCap.
+function Journal:Logged(key) return loggedSet(self).keys[key] == true end
+
+function Journal:MarkLogged(key)
+  local logged = loggedSet(self)
+  if logged.keys[key] then return end
+  logged.keys[key] = true
+  logged.order[#logged.order + 1] = key
+  local excess = #logged.order - self.loggedCap
+  if excess > 0 then
+    for i = 1, excess do logged.keys[logged.order[i]] = nil end
+    for i = 1, #logged.order - excess do logged.order[i] = logged.order[i + excess] end
+    for i = #logged.order - excess + 1, #logged.order do logged.order[i] = nil end
+  end
+end
+
+--- For an entry a slice writes on every load: appends it only when `signature` differs from the one last appended
+--- this way for `kind`, or no entry of `kind` is left in the Journal. Returns whether it appended.
+function Journal:AppendChanged(kind, subject, data, signature)
+  if type(self.store.last) ~= "table" then self.store.last = {} end
+  if self.store.last[kind] == signature then
+    for _, e in ipairs(self.store.entries) do
+      if e.kind == kind then return false end
+    end
+  end
+  self.store.last[kind] = signature
+  self:Append(kind, subject, data)
+  return true
 end
 
 -- One `session` entry at logout or /reload (both fire PLAYER_LOGOUT; the save file is written after it) with the

@@ -124,7 +124,9 @@ function Talents:Notify()
   if not step then return end
   local click = self:Mode() == "click" and ". Spend it with one click in the Training tab or beside the talent window" or ""
   ns.Notices:Say(string.format("Tauracle: next talent point: %s %d (%s)%s", step.talent, step.rank, step.tree, click))
-  ns.Journal:Append("talent-next", step.talent, { talent = step.talent, rank = step.rank, tree = step.tree, index = step.index })
+  -- Every loading screen tells it again; the Journal gets it only when the next point changed.
+  ns.Journal:AppendChanged("talent-next", step.talent, { talent = step.talent, rank = step.rank, tree = step.tree, index = step.index },
+    string.format("%s|%s|%s|%s", tostring(step.talent), tostring(step.rank), tostring(step.tree), tostring(step.index)))
 end
 
 --- Up to `count` plan lines starting just before the next step; "> " marks the next one.

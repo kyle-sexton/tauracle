@@ -373,6 +373,22 @@ describe("Trainer notice", function()
     expect(last.data.affordable).to_equal(true)
   end)
 
+  it("tells it again after a reload, but journals it only when the list changed", function()
+    reset()
+    T:Notify()
+    local count = #TauracleJournal.entries
+    T.lastTold = nil
+    ns.Journal:Init()
+    T:Notify()
+    expect(#printed).to_equal(2)
+    expect(#TauracleJournal.entries).to_equal(count)
+    known[99] = true
+    T:Notify()
+    expect(#TauracleJournal.entries).to_equal(count + 1)
+    expect(lastEntry("trainer").data.spells).to_equal("5232")
+    known[99] = nil
+  end)
+
   it("says what the player is short of, and the discount where a trainer gives one", function()
     reset()
     money, standing[81] = 500, 6

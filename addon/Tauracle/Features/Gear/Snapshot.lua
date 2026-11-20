@@ -14,11 +14,13 @@ function Snapshot:Take()
   end
   -- A real logout can read no worn gear by then; an empty snapshot would hide the last real one.
   if next(equipped) == nil then return end
-  ns.Journal:Append("snapshot", api.PlayerName() or "?", {
-    class = api.PlayerClass(), level = api.PlayerLevel(),
-    scale = ns.Plan:Get().scale and ns.Plan:Get().scale.name,
-    equipped = equipped, bags = api.BagLinks(),
-  })
+  local data = { class = api.PlayerClass(), level = api.PlayerLevel(),
+    scale = ns.Plan:Get().scale and ns.Plan:Get().scale.name, equipped = equipped, bags = api.BagLinks() }
+  -- Journalled only when something in it changed since the last one (tools/ask.mjs reads the latest).
+  local parts = { tostring(data.class), tostring(data.level), tostring(data.scale) }
+  for slot = 1, 19 do parts[#parts + 1] = equipped[tostring(slot)] or "" end
+  for _, link in ipairs(data.bags or {}) do parts[#parts + 1] = link end
+  ns.Journal:AppendChanged("snapshot", api.PlayerName() or "?", data, table.concat(parts, "|"))
 end
 
 ns.Events:On("PLAYER_LOGOUT", function() Snapshot:Take() end)

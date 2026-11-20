@@ -233,7 +233,7 @@ describe("Automatic gear check", function()
   local function fresh()
     TauracleJournal = nil
     ns.Journal:Init()
-    ns.GearCheck.journaled, ns.GearCheck.told, ns.GearCheck.pending = {}, {}, nil
+    ns.GearCheck.told, ns.GearCheck.pending, ns.GearTooltip.seen = {}, nil, {}
     printed, frames = {}, {}
   end
   local function trigger(source, links)
@@ -279,16 +279,39 @@ describe("Automatic gear check", function()
     expect(#printed).to_equal(1)
   end)
 
-  it("journals an item once a session, and no summary for a run that met nothing new", function()
+  it("journals an item once for the character, across reloads, and no summary for a run that met nothing new", function()
     fresh()
     equipped, bags = { [1] = "[Helm]" }, { "[Chest]" }
     local first = trigger("bags")
     expect(#entries(first, "item-stats")).to_equal(2)
+    expect(#entries(first, "pawn-compare")).to_equal(2)
     expect(#entries(first, "gear-check")).to_equal(1)
     local count = #TauracleJournal.entries
     trigger("bags")
     expect(#TauracleJournal.entries).to_equal(count)
     expect(ns.GearCheck.last.compared).to_equal(2)
+    -- A /reload: the save file keeps the Journal, the session's tables start empty.
+    ns.Journal:Init()
+    ns.GearCheck.told, ns.GearTooltip.seen = {}, {}
+    trigger("bags")
+    expect(#TauracleJournal.entries).to_equal(count)
+  end)
+
+  it("journals Pawn's verdict again once Pawn answers an item it was not ready for", function()
+    fresh()
+    item("[Gloves]", { itemId = 31, isUpgrade = false, score = 2, provenance = pawn }, { value = 2 })
+    equipped, bags = {}, { "[Gloves]" }
+    local ready = PawnIsItemAnUpgrade
+    PawnIsItemAnUpgrade = function() return nil end
+    PawnGetSingleValueFromItem = function() return nil end
+    trigger("bags")
+    PawnIsItemAnUpgrade = ready
+    PawnGetSingleValueFromItem = function(data) local a = items[data.Link].answer return a.value, a.value end
+    local list = trigger("bags")
+    local compares = entries(list, "pawn-compare", "item:31")
+    expect(#compares).to_equal(2)
+    expect(compares[2].data.status).to_equal("compared")
+    expect(#entries(list, "item-stats", "item:31")).to_equal(1)
   end)
 
   it("waits for combat to end, and does nothing while switched off", function()

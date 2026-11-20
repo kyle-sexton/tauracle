@@ -42,6 +42,33 @@ describe("Journal", function()
     expect(TauracleJournal.entries[1].subject).to_equal("3")
   end)
 
+  it("remembers what was logged across loads, dropping the oldest past the cap, and forgets it with the store", function()
+    TauracleJournal = nil
+    ns.Journal:Init()
+    expect(ns.Journal:Logged("item-stats|8:")).to_equal(false)
+    ns.Journal:MarkLogged("item-stats|8:")
+    ns.Journal:Init()
+    expect(ns.Journal:Logged("item-stats|8:")).to_equal(true)
+    for i = 1, ns.Journal.loggedCap do ns.Journal:MarkLogged("k" .. i) end
+    expect({ ns.Journal:Logged("item-stats|8:"), ns.Journal:Logged("k1"), ns.Journal:Logged("k" .. ns.Journal.loggedCap) })
+      .to_equal({ false, true, true })
+    TauracleJournal = { version = 0 }
+    ns.Journal:Init()
+    expect(ns.Journal:Logged("k1")).to_equal(false)
+  end)
+
+  it("appends a per-load entry only when it changed since the last one, or the last one has left the Journal", function()
+    TauracleJournal = nil
+    ns.Journal:Init()
+    expect(ns.Journal:AppendChanged("trainer", "level:10", { count = 2 }, "99,5232")).to_equal(true)
+    ns.Journal:Init()
+    expect(ns.Journal:AppendChanged("trainer", "level:10", { count = 2 }, "99,5232")).to_equal(false)
+    expect(#TauracleJournal.entries).to_equal(1)
+    expect(ns.Journal:AppendChanged("trainer", "level:11", { count = 1 }, "5229")).to_equal(true)
+    for i = 1, ns.Journal.cap do ns.Journal:Append("tick", tostring(i), {}) end
+    expect(ns.Journal:AppendChanged("trainer", "level:11", { count = 1 }, "5229")).to_equal(true)
+  end)
+
   it("closes each session at logout or /reload with the Lua errors counted since the load", function()
     TauracleJournal = nil
     ns.Journal:Init()

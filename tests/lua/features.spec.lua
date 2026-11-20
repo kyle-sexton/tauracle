@@ -100,14 +100,26 @@ describe("A switch off", function()
     expect(TauracleJournal.entries[entries()].kind).to_equal("item-verdict")
   end)
 
-  it("journals an item's verdict again after the wizard saves a new choice", function()
+  it("journals an item's verdict again on the scale a new choice brings, and not on a reload", function()
     local tip = tooltip()
     local before = entries()
     ns.GearTooltip.Handle(tip, "[Item]")
     expect(entries()).to_equal(before)
+    ns.GearTooltip.seen = {}
+    ns.Journal:Init()
+    ns.GearTooltip.Handle(tip, "[Item]")
+    expect(entries()).to_equal(before)
+    local evaluate = ns.Facade.Gear.EvaluateItem
+    ns.Facade.Gear.EvaluateItem = function()
+      local v = evaluate()
+      v.scale = "Feral (Tank)"
+      return v
+    end
     F:Changed()
     ns.GearTooltip.Handle(tip, "[Item]")
     expect(entries()).to_equal(before + 1)
+    expect(TauracleJournal.entries[entries()].data.scale).to_equal("Feral (Tank)")
+    ns.Facade.Gear.EvaluateItem = evaluate
   end)
 
   it("leaves quest rewards unmarked", function()

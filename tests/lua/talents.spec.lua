@@ -73,6 +73,10 @@ describe("Talents service", function()
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect(last.kind).to_equal("talent-next")
     expect(last.data.talent).to_equal("Ferocity")
+    local count = #TauracleJournal.entries
+    Tauracle.Talents:Notify()
+    expect(#printed).to_equal(2)
+    expect(#TauracleJournal.entries).to_equal(count)
   end)
 
   it("says nothing with no unspent point", function()

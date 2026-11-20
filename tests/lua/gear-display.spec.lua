@@ -202,6 +202,13 @@ describe("Snapshot", function()
     expect(last.data.equipped).to_equal({ ["5"] = "[Chest]" })
     expect(last.data.bags).to_equal({ "[Boots]" })
     expect(last.data.level).to_equal(22)
+    local count = #TauracleJournal.entries
+    ns.Events:Dispatch("PLAYER_LOGOUT")
+    local snapshots = 0
+    for i = count + 1, #TauracleJournal.entries do
+      if TauracleJournal.entries[i].kind == "snapshot" then snapshots = snapshots + 1 end
+    end
+    expect(snapshots).to_equal(0)
   end)
 
   it("saves nothing on a logout that reads no worn gear, so the last real snapshot stays the latest", function()
