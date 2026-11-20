@@ -29,8 +29,15 @@ end
 
 function ClientApi.InGuild() return plain(IsInGuild()) == true end
 
---- The player's realm as the game writes it in "Name-Realm" (no spaces).
-function ClientApi.PlayerRealm() return plain(GetNormalizedRealmName and GetNormalizedRealmName()) end
+--- The player's realm as the game writes it in "Name-Realm" (no spaces): GetNormalizedRealmName, else GetRealmName
+--- without its spaces and hyphens; nil when neither answers.
+function ClientApi.PlayerRealm()
+  local realm = plain(GetNormalizedRealmName and GetNormalizedRealmName())
+  if type(realm) ~= "string" or realm == "" then realm = plain(GetRealmName and GetRealmName()) end
+  if type(realm) ~= "string" then return nil end
+  realm = string.gsub(realm, "[%s%-]", "")
+  return realm ~= "" and realm or nil
+end
 
 --- The names of the other group members, each "Name" or "Name-Realm" as the game gives them.
 function ClientApi.GroupNames()

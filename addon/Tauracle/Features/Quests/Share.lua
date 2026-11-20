@@ -83,14 +83,38 @@ function Share.Decode(message)
   return #out > 0 and out or nil
 end
 
---- A player name without the player's own realm, so "Bob-Realm" and "Bob" are one sender.
-function Share.Name(name, realm)
+-- A realm as compared: no spaces or hyphens (as GetNormalizedRealmName writes it), lower case; nil for none.
+local function realmKey(realm)
+  if type(realm) ~= "string" then return nil end
+  realm = string.lower((string.gsub(realm, "[%s%-]", "")))
+  return realm ~= "" and realm or nil
+end
+
+--- A sender's name and realm from "Name", "Name-Realm" or "Name Realm" (this client writes the last; player names hold
+--- no space or hyphen); the realm without spaces or hyphens, nil when not given.
+function Share.Split(name)
   if type(name) ~= "string" then return nil end
-  if realm and realm ~= "" then
-    local base, suffix = string.match(name, "^(.-)%-(.+)$")
-    if base and string.gsub(suffix, "%s", "") == string.gsub(realm, "%s", "") then return base end
-  end
-  return name
+  local base, realm = string.match(name, "^%s*([^%s%-]+)[%s%-]*(.-)%s*$")
+  if not base then return nil end
+  realm = string.gsub(realm, "[%s%-]", "")
+  return base, realm ~= "" and realm or nil
+end
+
+--- A player name as one sender: "Bob" for "Bob", "Bob-Realm" and "Bob Realm" on the player's own realm, else
+--- "Bob-Realm".
+function Share.Name(name, realm)
+  local base, theirs = Share.Split(name)
+  if not base then return nil end
+  if not theirs or realmKey(theirs) == realmKey(realm) then return base end
+  return base .. "-" .. theirs
+end
+
+--- Whether `name` is the player (`self` on `realm`), with or without a realm; with the player's realm unknown, the
+--- name alone decides.
+function Share.IsSelf(name, self, realm)
+  local base, theirs = Share.Split(name)
+  if not base or base ~= self then return false end
+  return not theirs or not realmKey(realm) or realmKey(theirs) == realmKey(realm)
 end
 
 local rates = {}
@@ -138,7 +162,7 @@ end
 function Share.Receive(store, message, meta, deps)
   if not Share.CHANNELS[meta.channel] then return 0, "channel" end
   local sender = Share.Name(meta.sender, deps.realm)
-  if not sender or sender == deps.self then return 0, "self" end
+  if not sender or Share.IsSelf(meta.sender, deps.self, deps.realm) then return 0, "self" end
   if not deps.member(meta.channel, sender) then return 0, "sender" end
   local entries = Share.Decode(message)
   if not entries then return 0, "format" end
@@ -162,6 +186,26 @@ function Share.Receive(store, message, meta, deps)
   end
   Share.Prune(store, meta.now)
   return kept, why
+end
+
+--- Drops the player's own spots from `store` (kept before senders were matched with their realm) and files every
+--- other sender under its Share.Name, the newest spot winning. Returns how many own spots it dropped.
+function Share.Tidy(store, self, realm)
+  local dropped = 0
+  for key, bySender in pairs(store) do
+    local tidy = {}
+    for sender, s in pairs(bySender) do
+      if Share.IsSelf(sender, self, realm) then
+        dropped = dropped + 1
+      else
+        local name = Share.Name(sender, realm)
+        local held = name and tidy[name]
+        if name and type(s) == "table" and (not held or (s.t or 0) > (held.t or 0)) then tidy[name] = s end
+      end
+    end
+    store[key] = next(tidy) and tidy or nil
+  end
+  return dropped
 end
 
 --- The spot at least two senders agree on for `key` (each within MERGE_YARDS of the first), averaged, and how many

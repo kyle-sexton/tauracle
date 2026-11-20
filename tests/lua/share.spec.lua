@@ -25,6 +25,7 @@ api.Now = function() return clock end
 api.InCombat = function() return false end
 api.After = function() end
 api.PlayerName = function() return "Me" end
+local gamePlayerRealm = api.PlayerRealm
 api.PlayerRealm = function() return "Moonshade" end
 local group, guild = { "Ann", "Bob", "Cid-Otherrealm" }, { "Ann-Moonshade", "Gus-Moonshade" }
 api.GroupNames = function() return group end
@@ -73,6 +74,45 @@ describe("A shared spot", function()
     expect(receive(spot(310, 310), "PARTY", "Ann-Moonshade")).to_equal(1)
     expect(receive(spot(310, 310), "PARTY", "Cid-Otherrealm")).to_equal(1)
     expect(receive(spot(312, 310), "GUILD", "Gus-Moonshade")).to_equal(1)
+  end)
+
+  it("is refused from the player when the client writes the sender \"Name Realm\", and others' match their roster names", function()
+    reset()
+    -- The guild roster lists the player too, as this client writes every name.
+    guild[#guild + 1] = "Me Moonshade"
+    expect(receive(spot(310, 310), "GUILD", "Me Moonshade")).to_equal(0)
+    expect(receive(spot(310, 310), "PARTY", "Me")).to_equal(0)
+    guild[#guild] = "Hal Moonshade"
+    expect(receive(spot(310, 310), "GUILD", "Hal Moonshade")).to_equal(1)
+    expect(receive(spot(312, 310), "PARTY", "Ann Moonshade")).to_equal(1)
+    expect(receive(spot(312, 310), "PARTY", "Cid Otherrealm")).to_equal(1)
+    guild[#guild] = nil
+    local senders = {}
+    for name in pairs(Share:Store()["50:o1"]) do senders[#senders + 1] = name end
+    table.sort(senders)
+    expect(senders).to_equal({ "Ann", "Cid-Otherrealm", "Hal" })
+  end)
+
+  it("drops the player's own spots kept under \"Name Realm\" on login, and files the rest under one name each", function()
+    reset()
+    local store = Share:Store()
+    store["50:o1"] = { ["Me Moonshade"] = { x = 300, y = 300, inst = 1, t = clock }, ["Bob Moonshade"] = { x = 300, y = 300, inst = 1, t = clock - 5 },
+      Bob = { x = 310, y = 300, inst = 1, t = clock } }
+    store["50:o2"] = { ["Me-Moonshade"] = { x = 300, y = 300, inst = 1, t = clock } }
+    expect(Share.Tidy(store, "Me", "Moonshade")).to_equal(2)
+    expect(store["50:o2"]).to_be_nil()
+    local senders = {}
+    for name in pairs(store["50:o1"]) do senders[#senders + 1] = name end
+    expect({ senders, store["50:o1"].Bob.x }).to_equal({ { "Bob" }, 310 })
+  end)
+
+  it("reads the realm from GetRealmName when the normalized name is missing", function()
+    local saved = { GetNormalizedRealmName, GetRealmName }
+    GetNormalizedRealmName, GetRealmName = function() return nil end, function() return "Earth Walker" end
+    expect(gamePlayerRealm()).to_equal("EarthWalker")
+    expect(Share.IsSelf("Turok Earth Walker", "Turok", gamePlayerRealm())).to_equal(true)
+    expect(Share.IsSelf("Turok-Otherrealm", "Turok", gamePlayerRealm())).to_equal(false)
+    GetNormalizedRealmName, GetRealmName = saved[1], saved[2]
   end)
 
   it("is refused outside the objective's spawn area, and for an objective QuestieDB has no spawns for", function()

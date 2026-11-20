@@ -135,7 +135,10 @@ end
 ns.Events:On("PLAYER_LOGIN", function()
   api.RegisterAddonPrefix(Share.PREFIX)
   api.RequestGuildRoster()
-  Share.Prune(Share:Store(), api.Now())
+  local store = Share:Store()
+  local dropped = Share.Tidy(store, api.PlayerName(), api.PlayerRealm())
+  if dropped > 0 then ns.Journal:Append("spots-own-dropped", "sharedSpots", { dropped = dropped }) end
+  Share.Prune(store, api.Now())
 end)
 ns.Events:On("CHAT_MSG_ADDON", function(prefix, text, channel, sender) Sync:Receive(prefix, text, channel, sender) end)
 ns.Events:On("GROUP_ROSTER_UPDATE", function() Sync:Roster() end)
