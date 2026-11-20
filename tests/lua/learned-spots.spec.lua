@@ -199,3 +199,67 @@ describe("Own learning", function()
     expect(ns.QuestSpots.IsCaveName("Mineral Fields")).to_equal(false)
   end)
 end)
+
+describe("A shared spot's pin", function()
+  local wolves = { id = 70, name = "Wolf Pelts", objectives = { { kind = "creature", name = "Wolf", count = 5, points = { P(0.9, 0.9) } } } }
+  api.PlayerName = function() return "Me" end
+  local function setup()
+    ns.Facade.Quests = { InLog = function() return { { value = wolves, provenance = { sourceId = "Test" } } } end }
+    ns.QuestShare:Clear()
+    ns.QuestShare:Store()["70:o1"] = { Ann = { x = 300, y = 300, inst = 1, t = clock } }
+  end
+  local function texts(items)
+    local out = {}
+    for i, item in ipairs(items or {}) do out[i] = item.text end
+    return out
+  end
+
+  it("shows one sender's spot at once, dimmed, saying who shared it", function()
+    setup()
+    local pin = ns.QuestObjectives:PinsFor(1413)[1]
+    expect({ pin.key, pin.point.x, pin.learned, pin.dim }).to_equal({ "objective:70:1:spot", 0.3, "unverified", true })
+    expect(pin.lines[3]).to_equal({ "Unverified: shared by Ann", 0.7, 0.7, 0.7 })
+  end)
+
+  it("offers Seen it only within the agree radius, which verifies the spot after the confirm", function()
+    setup()
+    position = { 400, 300, 1 }
+    local pin = ns.QuestObjectives:PinsFor(1413)[1]
+    expect(texts(select(2, ns.MapPins.Menu(pin)))).to_equal({ "Wrong spot" })
+    position = { 340, 330, 1 }
+    local title, items = ns.MapPins.Menu(pin)
+    expect({ title, texts(items) }).to_equal({ "Wolf Pelts", { "Seen it", "Wrong spot" } })
+    local asked, confirm = nil, ns.QuestObjectives.confirm
+    ns.QuestObjectives.confirm = function(_, yes, onAnswer)
+      asked = yes
+      onAnswer(true)
+    end
+    items[1].run()
+    ns.QuestObjectives.confirm = confirm
+    pin = ns.QuestObjectives:PinsFor(1413)[1]
+    expect({ asked, pin.learned, pin.dim, pin.lines[3][1] }).to_equal({ "Seen it", "shared", nil, "Learned spot: where Ann finished it, checked by you" })
+    expect(texts(select(2, ns.MapPins.Menu(pin)))).to_equal({ "Wrong spot" })
+  end)
+
+  it("Wrong spot hides it for the player and sends the dispute", function()
+    setup()
+    local offered
+    ns.QuestSync = { Offer = function(_, e) offered = e end }
+    local _, items = ns.MapPins.Menu(ns.QuestObjectives:PinsFor(1413)[1])
+    items[#items].run()
+    ns.QuestSync = nil
+    expect(offered).to_equal({ questId = 70, index = 1, inst = 1, x = 300, y = 300, dispute = true })
+    expect(pinsOn(1413)).to_equal({ "objective:70:1:1413:0.900:0.900" })
+  end)
+
+  it("turns verified when the player finishes the objective there", function()
+    setup()
+    log, objectives[70] = { 70 }, { { finished = false } }
+    ns.QuestLearn.seen = {}
+    ns.QuestLearn:Scan()
+    position, objectives[70][1].finished = { 320, 310, 1 }, true
+    ns.QuestLearn:Scan()
+    expect(ns.QuestShare:Spot("70:o1").verified).to_equal(true)
+    log = { 50 }
+  end)
+end)

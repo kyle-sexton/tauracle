@@ -18,6 +18,17 @@ function ClientApi.RadioDropdown(parent, entries, isSelected, onSelect)
   return dropdown
 end
 
+--- A context menu at the cursor over `owner`: an optional title, then one button per { text, run } (MenuUtil's
+--- context menu, UNVERIFIED on 1.60.1). False when this client has no MenuUtil context menu.
+function ClientApi.ContextMenu(owner, title, items)
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return false end
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    if title then root:CreateTitle(title) end
+    for _, item in ipairs(items) do root:CreateButton(item.text, function() item.run() end) end
+  end)
+  return true
+end
+
 --- Calls handler(frame) each time the named frame shows; waits for the frame if its addon loads later.
 function ClientApi.OnFrameShow(frameName, handler)
   local function hook()

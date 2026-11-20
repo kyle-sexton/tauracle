@@ -3,9 +3,14 @@
 -- only on the PARTY, RAID or GUILD channel, from a player in the group or guild on that channel, never from the
 -- player; each spot must lie within AREA_YARDS of the objective's spawns QuestieDB knows (none known: refused); text is
 -- stripped of UI escape codes and capped; each sender gets RATE spots a minute and SESSION a session; the store holds
--- CAP spots (oldest dropped) and forgets each after 30 days. A shared spot is used only once two senders agree within
--- MERGE_YARDS, and only where neither the player's own nor Next Step's data has one (Features/Quests/Spots.lua).
--- Wire format: "T1~S;<questId>;<objective>;<instance>;<x>;<y>;<name>~S;...", at most 250 bytes a message.
+-- CAP spots (oldest dropped) and forgets each after 30 days. A shared spot shows at once, only where neither the
+-- player's own nor Next Step's data has one (Features/Quests/Spots.lua): unverified from one sender, verified once two
+-- senders agree within MERGE_YARDS, or once the player finishes the objective there or says "Seen it" there. "Wrong
+-- spot" hides it for the player and sends a dispute; two disputes from different players drop it on every client
+-- that hears them, and the spot stays dropped until it expires.
+-- Wire format: "T1~S;<questId>;<objective>;<instance>;<x>;<y>;<name>~D;<questId>;<objective>;<instance>;<x>;<y>;",
+-- at most 250 bytes a message; S is a spot, D a dispute of the spots there. Clients before disputes read S entries
+-- only, so they skip D ones.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -36,10 +41,11 @@ function Share.Clean(text)
 end
 
 local function entryText(e)
+  if e.dispute then return string.format("D;%d;%d;%d;%.1f;%.1f;", e.questId, e.index, e.inst, e.x, e.y) end
   return string.format("S;%d;%d;%d;%.1f;%.1f;%s", e.questId, e.index, e.inst, e.x, e.y, Share.Clean(e.sub) or "")
 end
 
---- The messages that carry `entries` ({ questId, index, inst, x, y, sub? }), each within MAX_MESSAGE bytes.
+--- The messages that carry `entries` ({ questId, index, inst, x, y, sub?, dispute? }), each within MAX_MESSAGE bytes.
 function Share.Pack(entries)
   local out, current = {}, Share.VERSION
   for _, e in ipairs(entries) do
@@ -65,7 +71,7 @@ local function integer(text, lo, hi)
   return n and math.floor(n) == n and n or nil
 end
 
---- The entries of a message, each well formed; nil for another version or no entry.
+--- The entries of a message, each well formed, a dispute with `dispute` set; nil for another version or no entry.
 function Share.Decode(message)
   if type(message) ~= "string" or #message > 255 then return nil end
   local parts = {}
@@ -74,9 +80,10 @@ function Share.Decode(message)
   local out = {}
   for i = 2, #parts do
     local kind, q, o, inst, x, y, sub = string.match(parts[i], "^(%a);([^;]*);([^;]*);([^;]*);([^;]*);([^;]*);?(.*)$")
-    local e = kind == "S" and {
+    local e = (kind == "S" or kind == "D") and {
       questId = integer(q, 1, 10000000), index = integer(o, 1, 20), inst = integer(inst, 0, 100000),
-      x = number(x, -100000, 100000), y = number(y, -100000, 100000), sub = Share.Clean(sub),
+      x = number(x, -100000, 100000), y = number(y, -100000, 100000),
+      sub = kind == "S" and Share.Clean(sub) or nil, dispute = kind == "D" or nil,
     }
     if e and e.questId and e.index and e.inst and e.x and e.y then out[#out + 1] = e end
   end
@@ -156,9 +163,51 @@ function Share.Prune(store, now)
   return Share.CAP
 end
 
+local function near(a, b)
+  local d = ns.QuestSpots.Distance2(a, b)
+  return d ~= nil and d <= Share.MERGE_YARDS * Share.MERGE_YARDS
+end
+
+local function count(t)
+  local n = 0
+  for _ in pairs(t) do n = n + 1 end
+  return n
+end
+
+--- Records `who`'s dispute on the spots of `key` within MERGE_YARDS of `point`; a spot two different players dispute
+--- is dropped. Returns how many spots it touched.
+function Share.Dispute(store, key, point, who, now)
+  local touched = 0
+  for sender, s in pairs(store[key] or {}) do
+    if type(s) == "table" and sender ~= who and near(s, point) then
+      s.disputes = s.disputes or {}
+      s.disputes[who] = now
+      if count(s.disputes) >= 2 then s.dropped = true end
+      touched = touched + 1
+    end
+  end
+  return touched
+end
+
+-- Files one sender's spot. A spot sent again near the one held keeps what the player and the disputes said of it
+-- (a dropped one stays dropped and keeps its age, so it still expires); one from farther away replaces it.
+local function keep(store, key, sender, e, now)
+  local bySender = store[key] or {}
+  local held = bySender[sender]
+  if type(held) ~= "table" and count(bySender) >= Share.SENDERS then return false end
+  if type(held) == "table" and near(held, e) then
+    if held.dropped then return false end
+    held.x, held.y, held.sub, held.t = e.x, e.y, e.sub, now
+  else
+    bySender[sender] = { x = e.x, y = e.y, inst = e.inst, sub = e.sub, t = now }
+  end
+  store[key] = bySender
+  return true
+end
+
 --- Takes one message into `store` ({ [key] = { [sender] = spot } }). meta = { channel, sender, now }; deps = { self,
 --- realm, member(channel, sender), area(questId, index, spot) }. Returns the spots kept and why the rest were not
---- ("channel", "self", "sender", "format", "rate", "area").
+--- ("channel", "self", "sender", "format", "rate", "area", "dropped"); a dispute counts as kept when it touched a spot.
 function Share.Receive(store, message, meta, deps)
   if not Share.CHANNELS[meta.channel] then return 0, "channel" end
   local sender = Share.Name(meta.sender, deps.realm)
@@ -168,20 +217,17 @@ function Share.Receive(store, message, meta, deps)
   if not entries then return 0, "format" end
   local kept, why = 0, nil
   for _, e in ipairs(entries) do
+    local key = ns.QuestSpots.Key(e.questId, e.index)
     if not allowed(sender, meta.now) then
       why = "rate"
+    elseif e.dispute then
+      if Share.Dispute(store, key, e, sender, meta.now) > 0 then kept = kept + 1 end
     elseif not deps.area(e.questId, e.index, e) then
       why = "area"
-    else
-      local key = ns.QuestSpots.Key(e.questId, e.index)
-      local bySender = store[key] or {}
-      local count = 0
-      for _ in pairs(bySender) do count = count + 1 end
-      if bySender[sender] or count < Share.SENDERS then
-        bySender[sender] = { x = e.x, y = e.y, inst = e.inst, sub = e.sub, t = meta.now }
-        store[key] = bySender
-        kept = kept + 1
-      end
+    elseif keep(store, key, sender, e, meta.now) then
+      kept = kept + 1
+    elseif type((store[key] or {})[sender]) == "table" then
+      why = "dropped"
     end
   end
   Share.Prune(store, meta.now)
@@ -208,27 +254,67 @@ function Share.Tidy(store, self, realm)
   return dropped
 end
 
---- The spot at least two senders agree on for `key` (each within MERGE_YARDS of the first), averaged, and how many
---- agree; nil when no two do.
-function Share.AgreedIn(store, key, now)
+--- The shared spot to show for `key` and how many senders it stands for; nil when none is left. The spot is
+--- { x, y, inst, sub, verified, senders = names }: the largest group of senders within MERGE_YARDS of one of them,
+--- averaged, verified when two or more agree or the player finished or saw it there (`mine`); with no two agreeing, a
+--- spot the player verified, else the newest, unverified. Hidden, dropped and expired spots never count.
+function Share.Pick(store, key, now)
   local spots = {}
-  for _, s in pairs(store[key] or {}) do
-    if type(s) == "table" and now - (s.t or 0) <= Share.EXPIRE then spots[#spots + 1] = s end
+  for sender, s in pairs(store[key] or {}) do
+    if type(s) == "table" and not s.hidden and not s.dropped and now - (s.t or 0) <= Share.EXPIRE then
+      spots[#spots + 1] = { sender = sender, s = s }
+    end
   end
-  local best, bestCount
+  table.sort(spots, function(a, b)
+    if (a.s.mine == true) ~= (b.s.mine == true) then return a.s.mine == true end
+    if (a.s.t or 0) ~= (b.s.t or 0) then return (a.s.t or 0) > (b.s.t or 0) end
+    return a.sender < b.sender
+  end)
+  local best
   for _, a in ipairs(spots) do
     local group = {}
     for _, b in ipairs(spots) do
-      local d = ns.QuestSpots.Distance2(a, b)
-      if d and d <= Share.MERGE_YARDS * Share.MERGE_YARDS then group[#group + 1] = b end
+      if near(a.s, b.s) then group[#group + 1] = b end
     end
-    if #group >= 2 and (not bestCount or #group > bestCount) then best, bestCount = group, #group end
+    if not best or #group > #best then best = group end
   end
   if not best then return nil end
-  local x, y = 0, 0
-  for _, s in ipairs(best) do x, y = x + s.x, y + s.y end
-  return { x = x / #best, y = y / #best, inst = best[1].inst, sub = best[1].sub }, bestCount
+  local x, y, names, mine = 0, 0, {}, false
+  for i, m in ipairs(best) do
+    x, y, names[i], mine = x + m.s.x, y + m.s.y, m.sender, mine or m.s.mine == true
+  end
+  table.sort(names)
+  return { x = x / #best, y = y / #best, inst = best[1].s.inst, sub = best[1].s.sub, verified = #best >= 2 or mine,
+    senders = names }, #best
 end
+
+--- Marks the spots of `key` within MERGE_YARDS of `point` verified by the player (they finished the objective there,
+--- or said "Seen it" there). Returns how many it marked.
+function Share.Verify(store, key, point)
+  local marked = 0
+  for _, s in pairs(store[key] or {}) do
+    if type(s) == "table" and near(s, point) then
+      s.mine, marked = true, marked + 1
+    end
+  end
+  return marked
+end
+
+--- Hides the spots of `key` within MERGE_YARDS of `point` for the player and records the player's (`self`) dispute.
+--- Returns how many it hid.
+function Share.Hide(store, key, point, self, now)
+  local hidden = 0
+  for _, s in pairs(store[key] or {}) do
+    if type(s) == "table" and near(s, point) then
+      s.hidden, hidden = true, hidden + 1
+    end
+  end
+  Share.Dispute(store, key, point, self, now)
+  return hidden
+end
+
+--- Whether `here` (a world point) is close enough to `spot` to say "Seen it": within MERGE_YARDS.
+function Share.CanSee(spot, here) return spot ~= nil and here ~= nil and near(spot, here) end
 
 -- The account's shared spots, in the settings store.
 function Share:Store()
@@ -245,7 +331,28 @@ function Share:Store()
   return t
 end
 
-function Share:Agreed(key) return Share.AgreedIn(self:Store(), key, api.Now()) end
+function Share:Spot(key) return Share.Pick(self:Store(), key, api.Now()) end
+
+--- The player finished objective `key` at `point` (world yards): the shared spots there turn verified.
+function Share:Completed(key, point) return Share.Verify(self:Store(), key, point) end
+
+--- "Seen it" on the shown spot of `key`: verifies it when `here` (the player's world point) is within MERGE_YARDS.
+--- Returns whether it did.
+function Share:Seen(key, here)
+  local spot = self:Spot(key)
+  if not Share.CanSee(spot, here) then return false end
+  return Share.Verify(self:Store(), key, spot) > 0
+end
+
+--- "Wrong spot" on the shown spot of an objective, said by `player` (the player's name): hides it for the player and
+--- returns the dispute to send ({ questId, index, inst, x, y, dispute = true }), nil when nothing is shown.
+function Share:Wrong(questId, index, player)
+  local key = ns.QuestSpots.Key(questId, index)
+  local spot = self:Spot(key)
+  if not spot then return nil end
+  Share.Hide(self:Store(), key, spot, player, api.Now())
+  return { questId = questId, index = index, inst = spot.inst, x = spot.x, y = spot.y, dispute = true }
+end
 
 --- Forgets every shared spot. Returns how many there were.
 function Share:Clear()
@@ -257,14 +364,15 @@ function Share:Clear()
   return count
 end
 
---- Shared spots held, and how many objectives two senders agree on.
+--- Shared spots held, and how many objectives have a verified one.
 function Share:Counts()
-  local store, now, spots, agreed = self:Store(), api.Now(), 0, 0
+  local store, now, spots, verified = self:Store(), api.Now(), 0, 0
   for key, bySender in pairs(store) do
-    for _ in pairs(bySender) do spots = spots + 1 end
-    if Share.AgreedIn(store, key, now) then agreed = agreed + 1 end
+    spots = spots + count(bySender)
+    local spot = Share.Pick(store, key, now)
+    if spot and spot.verified then verified = verified + 1 end
   end
-  return spots, agreed
+  return spots, verified
 end
 
 ns.QuestShare = Share

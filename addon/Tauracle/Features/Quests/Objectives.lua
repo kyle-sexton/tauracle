@@ -163,23 +163,87 @@ function Objectives:Scope()
   return ids, "route"
 end
 
-local ORIGIN = { own = "where you finished it", seed = "where Next Step players finished it", shared = "where %d players in your group or guild finished it" }
+local ORIGIN = { own = "where you finished it", seed = "where Next Step players finished it" }
+
+-- The tooltip lines saying where a learned spot came from; a shared one adds what a right-click offers.
+local function originLines(spot, origin, senders)
+  local names = spot.senders or {}
+  if origin == "unverified" then
+    return { { "Unverified: shared by " .. table.concat(names, ", "), 0.7, 0.7, 0.7 },
+      { "Right-click: Seen it, Wrong spot", 0.5, 0.5, 0.5 } }
+  end
+  if origin == "shared" then
+    local text = (senders or 0) >= 2 and string.format("where %d players in your group or guild finished it", senders)
+      or string.format("where %s finished it, checked by you", names[1] or "?")
+    return { { "Learned spot: " .. text, 0.6, 0.8, 1 }, { "Right-click: Wrong spot", 0.5, 0.5, 0.5 } }
+  end
+  return { { "Learned spot: " .. ORIGIN[origin], 0.6, 0.8, 1 } }
+end
+
+--- Shows the "Seen it" confirm (Display/Dialog.lua Ask); specs replace it with an answer.
+function Objectives.confirm(text, yes, onAnswer)
+  ns.Dialog.Ask("TauracleSpotSeen", "Seen this spot?", text, yes, onAnswer)
+end
+
+local function here()
+  local x, y, inst = api.PlayerWorldPosition()
+  return x and { x = x, y = y, inst = inst } or nil
+end
+
+--- "Seen it" on objective `index` of `questId`: verifies its shared spot when the player stands within the agree
+--- radius of it. Returns whether it did.
+function Objectives:SeenSpot(questId, index)
+  local key = ns.QuestSpots.Key(questId, index)
+  local seen = ns.QuestShare:Seen(key, here())
+  ns.Journal:Append("spot-seen", key, { verified = seen })
+  if seen then self:Refresh() end
+  return seen
+end
+
+--- "Wrong spot" on objective `index` of `questId`: hides its shared spot for the player and sends the dispute.
+--- Returns the dispute, nil when no shared spot shows.
+function Objectives:WrongSpot(questId, index)
+  local dispute = ns.QuestShare:Wrong(questId, index, api.PlayerName())
+  if not dispute then return nil end
+  ns.Journal:Append("spot-disputed", ns.QuestSpots.Key(questId, index), { inst = dispute.inst, x = dispute.x, y = dispute.y })
+  if ns.QuestSync then ns.QuestSync:Offer(dispute) end
+  self:Refresh()
+  return dispute
+end
+
+--- The right-click choices on a shared spot's pin, read at the click ({ text, run }): "Seen it" (after a confirm) on
+--- an unverified spot while the player stands within the agree radius and is out of combat, then "Wrong spot".
+function Objectives:SpotMenu(questId, index)
+  local spot = ns.QuestShare and ns.QuestShare:Spot(ns.QuestSpots.Key(questId, index))
+  if not spot then return {} end
+  local items = {}
+  if not spot.verified and not api.InCombat() and ns.QuestShare.CanSee(spot, here()) then
+    items[#items + 1] = { text = "Seen it", run = function()
+      Objectives.confirm("Mark this shared spot as seen here? It shows as verified for you from now on.", "Seen it",
+        function(yes) if yes then Objectives:SeenSpot(questId, index) end end)
+    end }
+  end
+  items[#items + 1] = { text = "Wrong spot", run = function() Objectives:WrongSpot(questId, index) end }
+  return items
+end
 
 -- An objective with a learned spot (Features/Quests/Spots.lua) gets one pin there instead of its spawn area, on the
--- maps the spot lies on.
+-- maps the spot lies on; one sender's unverified shared spot shows dimmed. A shared spot's pin has a right-click menu.
 local function spotPin(uiMapId, open, tip)
   if not ns.QuestSpots then return nil end
-  local spot, origin, senders = ns.QuestSpots:Best(open.quest.id, open.index)
+  local spot, origin, senders = ns.QuestSpots:Best(open.quest.id, open.index, true)
   if not spot then return nil end
   local x, y = api.WorldToMap(spot.inst, spot.x, spot.y, uiMapId)
   if not x then return false end
   local q = open.quest
   local lines = {}
   for i, line in ipairs(tip) do lines[i] = line end
-  lines[#lines + 1] = { "Learned spot: " .. string.format(ORIGIN[origin], senders or 0), 0.6, 0.8, 1 }
+  for _, line in ipairs(originLines(spot, origin, senders)) do lines[#lines + 1] = line end
+  local shared = origin == "shared" or origin == "unverified"
   return { key = string.format("objective:%d:%d:spot", q.id, open.index), point = { uiMapId = uiMapId, x = x, y = y }, label = "",
     title = q.name, dot = Objectives.Color(q.id), collapse = true, noSource = true, minimap = true, lines = lines,
-    provenance = open.provenance, learned = origin }
+    provenance = open.provenance, learned = origin, dim = origin == "unverified" or nil,
+    menu = shared and function() return Objectives:SpotMenu(q.id, open.index) end or nil }
 end
 
 --- The pins of the open objectives on `uiMapId`; with `only` ({ [questId] = true }), only those quests'. An

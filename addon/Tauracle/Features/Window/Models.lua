@@ -251,7 +251,7 @@ function Models.Tools(report, sources, spots)
   if spots then
     add(sections, "Learned spots", {
       string.format("Yours: %d objective spots, %d cave entrances.", spots.own, spots.caves),
-      string.format("Shared by your group and guild: %d, %d objectives two players agree on (kept 30 days).", spots.shared, spots.agreed),
+      string.format("Shared by your group and guild: %d, %d objectives with a verified one (kept 30 days).", spots.shared, spots.agreed),
     }, { actions = { { label = "Clear shared spots", command = "share", args = { "clear" } } } })
   end
   return sections

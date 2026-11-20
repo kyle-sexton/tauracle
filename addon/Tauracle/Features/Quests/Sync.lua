@@ -1,6 +1,7 @@
--- Sends the player's own learned spots to the group and guild over the addon channel, and takes other players' spots
--- in through Features/Quests/Share.lua's checks, while "Share learned spots" is on. Only the player's own spots are
--- sent, never a shared or Next Step one, so one player's spot never comes back as a second sender's. Messages leave one
+-- Sends the player's own learned spots, and the player's "Wrong spot" disputes, to the group and guild over the addon
+-- channel, and takes other players' spots and disputes in through Features/Quests/Share.lua's checks, while "Share
+-- learned spots" is on. Only the player's own spots are sent, never a shared or Next Step one ("Seen it" stays on this
+-- client), so one player's spot never comes back as a second sender's. Messages leave one
 -- a second; a new group member gets the 100 newest own spots, at most once in ten minutes.
 local _, ns = ...
 
@@ -48,7 +49,7 @@ function Sync:Send(entries)
   return count
 end
 
---- A spot the player just learned.
+--- A spot the player just learned, or the player's dispute of a shared spot (Share:Wrong).
 function Sync:Offer(entry) return self:Send({ entry }) end
 
 -- The newest own spots, as entries.

@@ -4,7 +4,8 @@
 -- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b?, once? } } (or a function that returns them, run
 -- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that colour instead of the icon), collapse?
 -- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (no source line), minimap?, world?
--- (false: minimap only), provenance }.
+-- (false: minimap only), dim? (drawn half transparent), menu? (a function returning the right-click choices,
+-- { { text, run } }, MapPins.Menu), provenance }.
 -- World-map pins show on their own zone map only, never on the continent or world maps (T16); a minimap pin shows
 -- only between MINIMAP_NEAR and MINIMAP_FAR yards from the player, where the game's own tracking dot has not taken
 -- over (as GatherLite's minimap module does). Pins from an untrusted source carry the unverified mark.
@@ -19,6 +20,8 @@ local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
 local DOT = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
 -- Pixels: an icon pin, a dot on the world map, a dot on the minimap; the glow around a pin is GLOW times its size.
 local ICON_SIZE, DOT_WORLD, DOT_MINIMAP, GLOW = 16, 10, 8, 44 / 16
+-- The alpha of a dimmed pin (an unverified shared spot). Basis: judgment.
+local DIM = 0.5
 -- HereBeDragons-Pins world-map flag 0: the pin's own map only (1 parent zone, 2 continent, 3 world).
 local ZONE_ONLY = 0
 
@@ -123,6 +126,14 @@ local function acquire(self)
     tip:Show()
   end)
   frame:SetScript("OnLeave", function() api.Global("GameTooltip"):Hide() end)
+  frame:SetScript("OnMouseUp", api.Protect("map pin menu", function(f, button)
+    if button ~= "RightButton" or not f.pin then return end
+    local title, items = ns.MapPins.Menu(f.pin)
+    if items then
+      api.Global("GameTooltip"):Hide()
+      api.ContextMenu(f, title, items)
+    end
+  end))
   return frame
 end
 
@@ -147,6 +158,7 @@ local function place(self, pin, minimap)
   frame.level:SetText(pin.label)
   frame.badge:SetShown(pin.unverified)
   frame.glow:SetShown(pin.highlighted == true)
+  frame:SetAlpha(pin.dim and DIM or 1)
   return frame
 end
 
@@ -256,6 +268,18 @@ function MapPins.Group(pin)
   local group = { pin }
   for _, member in ipairs(pin.members or {}) do group[#group + 1] = member end
   return group
+end
+
+--- The right-click menu of a drawn pin: the title and choices ({ text, run }) of the first pin in its group with a
+--- `menu`; nil when none has one or it offers nothing now.
+function MapPins.Menu(pin)
+  for _, p in ipairs(MapPins.Group(pin)) do
+    if p.menu then
+      local items = p.menu()
+      if items and #items > 0 then return p.title, items end
+    end
+  end
+  return nil
 end
 
 local function cell(v) return math.floor(v / MERGE_RADIUS) end

@@ -14,14 +14,18 @@ local function here()
   return { x = x, y = y, inst = inst }
 end
 
---- Records objective `index` of `questId` as done here; tells the objective pins and the sharing.
+--- Records objective `index` of `questId` as done here; verifies the shared spots here, and tells the objective pins
+--- and the sharing.
 function Learn:Finished(questId, index)
   local point = here()
   if not point then return nil end
   local sub = api.SubZoneText()
   local spot = ns.QuestSpots:Record(questId, index, point, sub)
   if not spot then return nil end
-  ns.Journal:Append("spot-learned", ns.QuestSpots.Key(questId, index), { inst = spot.inst, x = spot.x, y = spot.y, sub = spot.sub, n = spot.n })
+  local key = ns.QuestSpots.Key(questId, index)
+  ns.Journal:Append("spot-learned", key, { inst = spot.inst, x = spot.x, y = spot.y, sub = spot.sub, n = spot.n })
+  -- Where the player stands, not the averaged spot, verifies the shared spots there.
+  if ns.QuestShare then ns.QuestShare:Completed(key, point) end
   if ns.QuestObjectives then ns.QuestObjectives:Refresh() end
   if ns.QuestSync then ns.QuestSync:Offer({ questId = questId, index = index, inst = spot.inst, x = spot.x, y = spot.y, sub = spot.sub }) end
   return spot

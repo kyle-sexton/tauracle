@@ -2,8 +2,8 @@
 -- (Learn.lua, Learned.lua; reused under the author's grant, THIRD-PARTY.txt). A spot is world yards with the world
 -- instance, { x, y, inst, sub? } (sub: the spot's name, "Jangolode Mine"), converted onto a map where it is drawn.
 -- Three origins, best first: the player's own (Features/Quests/Learn.lua, kept per account in the settings store,
--- 2,000 at most, oldest dropped), Next Step's shipped data (SpotSource), then a spot two players shared and agree on
--- (Features/Quests/Share.lua).
+-- 2,000 at most, oldest dropped), Next Step's shipped data (SpotSource), then a spot players in the group or guild
+-- shared (Features/Quests/Share.lua): verified, or one sender's marked unverified.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -117,16 +117,19 @@ local function seed(method, ...)
   return answer and answer.value
 end
 
---- The best spot for an objective and where it came from: "own", "seed" or "shared" (with the senders agreeing).
-function Spots:Best(questId, index)
+--- The best spot for an objective and where it came from: "own", "seed", "shared" (verified, with how many senders
+--- it stands for) or, with `unverified` asked for, "unverified" (one sender's, Share.Pick). The route asks for
+--- verified spots only, since its arrow carries no Unverified mark; the objective pins ask for both.
+function Spots:Best(questId, index, unverified)
   local own = self:Own()[Spots.Key(questId, index)]
   if type(own) == "table" and own.x then return own, "own" end
   local shipped = seed("Spot", questId, index)
   if shipped then return shipped, "seed" end
   local share = ns.QuestShare
   if share then
-    local agreed, senders = share:Agreed(Spots.Key(questId, index))
-    if agreed then return agreed, "shared", senders end
+    local spot, senders = share:Spot(Spots.Key(questId, index))
+    if spot and spot.verified then return spot, "shared", senders end
+    if spot and unverified then return spot, "unverified", senders end
   end
   return nil
 end
