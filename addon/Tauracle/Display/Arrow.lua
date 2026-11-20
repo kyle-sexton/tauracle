@@ -13,9 +13,11 @@ local TEXTURE = "Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow"
 local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
 
 --- The label under the arrow: "<step> · <n> yd", "<step> · here" within ARRIVED yards, "<step> · in area" when `area`;
---- no step part when `step` is nil.
-function Arrow.Label(step, yards, area)
-  local distance = (area and "in area") or (yards < Arrow.ARRIVED and "here") or string.format("%d yd", math.floor(yards))
+--- no step part when `step` is nil. `mark` is a patrol's: "sight" says "in sight", "trail" keeps the distance (the
+--- arrow leads along a walk, so a path point is never "here").
+function Arrow.Label(step, yards, area, mark)
+  local distance = (area and "in area") or (mark == "sight" and "in sight")
+    or (mark ~= "trail" and yards < Arrow.ARRIVED and "here") or string.format("%d yd", math.floor(yards))
   return step and (step .. " \194\183 " .. distance) or distance
 end
 
@@ -34,7 +36,7 @@ function Arrow:Draw()
     return
   end
   self.frame:SetAlpha(1)
-  local arrived = yards < Arrow.ARRIVED
+  local arrived = yards < Arrow.ARRIVED and not t.trail and not t.sight
   if arrived ~= self.frame.arrived then
     self.frame.arrived = arrived
     -- A check mark this client lacks falls back to the arrow, pointing up; the label still says "here".
@@ -43,7 +45,7 @@ function Arrow:Draw()
   self.frame.arrow:SetRotation(arrived and 0 or rotation)
   -- A ghost's arrow points at the corpse or a spirit healer, not the step.
   local ghost = api.PlayerGhost and api.PlayerGhost()
-  self.frame.text:SetText(Arrow.Label(not ghost and self.stepLabel or nil, yards, t.area))
+  self.frame.text:SetText(Arrow.Label(not ghost and self.stepLabel or nil, yards, t.area, (t.sight and "sight") or (t.trail and "trail") or nil))
 end
 
 -- Under the step frame when there is one; the arrow is not dragged on its own.
@@ -88,7 +90,8 @@ local function build()
 end
 
 --- Points the arrow at { uiMapId, x, y } (0..1 on that map) or at a world point { instance, x, y } (yards), either with
---- `area` (the player is inside the objective area); nil hides it.
+--- `area` (the player is inside the objective area), `trail` (a point along a patrol) or `sight` (the patrolling NPC is
+--- in sight); nil hides it.
 function Arrow:SetTarget(point)
   self.target = point
   if not point then

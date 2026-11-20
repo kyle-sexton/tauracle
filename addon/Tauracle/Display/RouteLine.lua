@@ -5,7 +5,7 @@
 -- New steps wait for combat to end and only the latest is drawn then; objective counts repaint at once. The frame is
 -- dragged (unless locked) and its place kept in the settings store, as the window's; the route arrow sits under it.
 -- View = { text, where? (the guide's point), careful? = string[], travel? = the leg before the step, aim? = where the arrow
--- aims when not at the guide's point (Route:Aim) }; nil hides the frame.
+-- aims when not at the guide's point (Route:Aim), aimBrief? = its short form for the compact line }; nil hides the frame.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -59,14 +59,14 @@ end
 
 --- What the frame shows for a step: { number, action, xp?, more (other open actions), progress = string[], brief =
 --- string[] (the same counts with each name's last word when there are several), why = string[], careful = string[],
---- travel?, aim?, full, where? }. A step whose action is the guide's text and which has open objectives is named by
+--- travel?, aim?, aimBrief?, full, where? }. A step whose action is the guide's text and which has open objectives is named by
 --- their quest instead (the guide's full text stays in the hover). `view` is the step's Route:View; `look` answers status(element)
 --- (RoutePort.Element), xp(questId), name(questId), waits(questId), inLog(questId), objectives(questId) (how many) and
 --- progress(questId, i) (text, done, need); `waiting` are the accepts passed on the way and `note` the route's note on the
 --- step (Route:Current), shown with the reasons, after a training stop's or class quest's own `reason`.
 function RouteLine.Describe(step, view, look, waiting, note)
-  local model = { number = step.index, careful = view.careful or {}, travel = view.travel, aim = view.aim, full = view.text,
-    where = view.where, progress = {}, brief = {}, why = {}, more = 0 }
+  local model = { number = step.index, careful = view.careful or {}, travel = view.travel, aim = view.aim,
+    aimBrief = view.aimBrief, full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0 }
   local blocked, seenObjective, objectiveQuest = {}, {}, nil
   for _, e in ipairs(step.elements or {}) do
     local status = look.status(e)
@@ -113,8 +113,8 @@ end
 
 --- The model of a view with no step behind it (no route source answers for it now).
 function RouteLine.Plain(view)
-  return { action = view.text, careful = view.careful or {}, travel = view.travel, aim = view.aim, full = view.text, where = view.where,
-    progress = {}, brief = {}, why = {}, more = 0 }
+  return { action = view.text, careful = view.careful or {}, travel = view.travel, aim = view.aim, aimBrief = view.aimBrief,
+    full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0 }
 end
 
 --- The step's one line: number (gold unless `plain`), action, experience, every open objective's count (short names)
@@ -129,12 +129,13 @@ function RouteLine.Headline(model, plain)
   return line
 end
 
---- The compact frame's text: the headline, then the travel leg, the first reason an accept is closed (dimmed) and the
---- first warning, each one short line, only when there is one.
+--- The compact frame's text: the headline, then the travel leg, the arrow's aim (its short form), the first reason an
+--- accept is closed (dimmed) and the first warning, each one short line, only when there is one.
 function RouteLine.Compact(model)
   local lines = { RouteLine.Headline(model) }
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. RouteLine.Short(model.travel, 60) end
-  if model.aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. RouteLine.Short(string.gsub(model.aim, "^Arrow: ", ""), 64) end
+  local aim = model.aimBrief or model.aim
+  if aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. RouteLine.Short(string.gsub(aim, "^Arrow: ", ""), 64) end
   if model.why[1] then lines[#lines + 1] = DIM .. RouteLine.Short(model.why[1], 70) .. "|r" end
   if model.careful[1] then
     local extra = #model.careful > 1 and (" (+" .. (#model.careful - 1) .. ")") or ""

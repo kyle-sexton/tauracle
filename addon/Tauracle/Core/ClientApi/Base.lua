@@ -62,6 +62,21 @@ function ClientApi.Locale() return GetLocale() end
 function ClientApi.HostileTarget()
   return plain(UnitExists("target")) == true and plain(UnitCanAttack("player", "target")) == true and plain(UnitIsDead("target")) ~= true
 end
+
+--- How the unit named `name` is in sight: "target" when the player targets it, "nameplate" when one of the shown
+--- nameplates is its, else nil. The plate's unit token is namePlateUnitToken, else its UnitFrame's unit (UNVERIFIED on
+--- 1.60.1; friendly nameplates are off by default).
+function ClientApi.UnitInSight(name)
+  if not name then return nil end
+  if plain(UnitName("target")) == name then return "target" end
+  local plates = C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() or {}
+  for _, plate in ipairs(plates) do
+    local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+    if unit and plain(UnitName(unit)) == name then return "nameplate" end
+  end
+  return nil
+end
+
 function ClientApi.PlayerXP() return plain(UnitXP("player")) or 0, plain(UnitXPMax("player")) or 1 end
 
 --- Runs fn once after `seconds`.

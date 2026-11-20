@@ -126,6 +126,16 @@ describe("The step frame's model of a step", function()
     expect(RouteLine.Detail(m)).to_equal("Talk to Gann Stonespire (guide point The Barrens 46.0, 76.2)\n|cffffd100Arrow:|r Gann Stonespire walks a path")
   end)
 
+  it("puts the aim's short form on the compact line, whole, and the full one in the hover", function()
+    local full = "Gann Stonespire walks a path: the arrow points at its nearest point until you reach it, then leads along its walk; the line on the map shows the rest"
+    local m = RouteLine.Describe({ index = 9, text = "Talk to Gann Stonespire", elements = {} },
+      { text = "Talk to Gann Stonespire", aim = full, aimBrief = "Gann Stonespire walks a path, following it" }, look())
+    local arrow = select(2, string.match(RouteLine.Compact(m), "^(.-)\n(.*)$"))
+    expect(arrow).to_equal("|cffffd100Arrow:|r Gann Stonespire walks a path, following it")
+    expect(#"Gann Stonespire walks a path, following it" <= 64).to_equal(true)
+    expect(select(2, string.match(RouteLine.Detail(m), "^(.-)\n(.*)$"))).to_equal("|cffffd100Arrow:|r " .. full)
+  end)
+
   it("shows a training stop's reason and the route's note with the reasons", function()
     local m = RouteLine.Describe({ text = "Train at Gennia Runetotem", reason = "Bear Form is due", elements = {} },
       { text = "Train at Gennia Runetotem - Bear Form is due" }, look(), nil, "You need 2s more")

@@ -301,7 +301,8 @@ end
 local function place(point, name) return { point = point, world = world(point), name = name } end
 
 -- The places of the NPC a step's accept or turn-in names (QuestieDB startedBy / finishedBy): the one the step's target
--- names when it is among them, else all. An NPC that patrols gives its path's points, and the path. Returns places, path?.
+-- names when it is among them, else all. An NPC that patrols gives its path's points, the path, and the points of each
+-- of its lines in walking order. Returns places, path?, lines?.
 local function npcPlaces(step, e, info)
   local wanted
   for _, t in ipairs(step.elements) do if t.kind == "target" then wanted = wanted or t.name end end
@@ -313,18 +314,24 @@ local function npcPlaces(step, e, info)
       if npc.name == wanted then named[#named + 1] = npc end
     end
   end
-  local places, path = {}, nil
+  local places, path, lines = {}, nil, nil
   for _, npc in ipairs(#named > 0 and named or found) do
     if npc.paths then
-      path = path or npc.paths
+      local own = not path
+      if own then path, lines = npc.paths, {} end
       for _, line in ipairs(npc.paths) do
-        for _, xy in ipairs(line.points) do places[#places + 1] = place({ uiMapId = line.uiMapId, x = xy[1], y = xy[2] }, npc.name) end
+        local walk = {}
+        for _, xy in ipairs(line.points) do
+          walk[#walk + 1] = place({ uiMapId = line.uiMapId, x = xy[1], y = xy[2] }, npc.name)
+          places[#places + 1] = walk[#walk]
+        end
+        if own then lines[#lines + 1] = walk end
       end
     else
       for _, p in ipairs(npc.points or {}) do places[#places + 1] = place(p, npc.name) end
     end
   end
-  return places, path
+  return places, path, lines
 end
 
 -- The spawns of a complete element's objectives the quest log does not show finished (QuestieDB objectives, in the
@@ -347,17 +354,44 @@ local function objectivePlaces(e, info, places, seen)
   end
 end
 
--- The loop index per step id while the arrow walks a step's guide waypoints.
-local loopAt = {}
+-- The loop index per step id while the arrow walks a step's guide waypoints, and the place on a patrol path while it
+-- follows one (Guide.Patrol's trail).
+local loopAt, trailAt = {}, {}
+
+-- Where the combat setup put the TAUR_Target macro ("Main bar 4"), or nil when it is on none of its slots.
+local function targetMacroSlot()
+  local setup = ns.Facade.CombatSetup
+  if not (setup and setup.SLOTS and setup.SlotLabel and api.MacroSlot) then return nil end
+  if not (ns.Settings:Option("targetMacro") and ns.Features:IsOn("targetMacro")) then return nil end
+  local slot = api.MacroSlot("TAUR_Target", setup.SLOTS)
+  return slot and setup.SlotLabel(slot) or nil
+end
+
+-- The step frame's texts for a patrol aim: the short one for the compact line, the full one for the hover panel.
+local function patrolTexts(aim, sight)
+  local name = aim.name or "This NPC"
+  if aim.mode == "sight" then
+    local slot = targetMacroSlot()
+    local brief = name .. " in sight" .. (slot and (", TAUR_Target on " .. slot) or "")
+    local how = sight == "target" and "you have it targeted" or "its nameplate shows"
+    return brief, name .. " in sight (" .. how .. "): the arrow stays on its path" .. (slot and ("; TAUR_Target on " .. slot .. " targets it") or "")
+  end
+  local brief = name .. " walks a path, following it"
+  if aim.mode == "trail" then
+    return brief, string.format("%s walks a path: the arrow leads along its walk, point %d of %d; the line on the map shows the rest", name, aim.at, aim.count)
+  end
+  return brief, name .. " walks a path: the arrow points at its nearest point until you reach it, then leads along its walk; the line on the map shows the rest"
+end
 
 --- Where the arrow aims inside a step (Features/Route/Guide.lua Guide.Aim), from the step's first open quest element:
 --- an accept or turn-in aims at its NPC's QuestieDB spawn (or patrol path), a complete at the nearest spawn of an
 --- objective still needed; with no QuestieDB places, the guide's waypoints in turn (looped for a complete). nil leaves
---- the guide's own point. The aim carries `path` (the patrol, for the map) and `text` for the step frame.
+--- the guide's own point. The aim carries `path` (the patrol, for the map) and `text` for the step frame. A patrolling
+--- NPC's aim follows his walk (Guide.Patrol) and says when he is in sight, with `brief` for the compact line.
 function Route:Aim(step, ctx)
   if not ns.RouteGuide then return nil end
   ctx = ctx or self:Context()
-  local kind, places, path, seen, area = nil, {}, nil, {}, false
+  local kind, places, path, lines, seen, area = nil, {}, nil, nil, {}, false
   for _, e in ipairs(step.elements) do
     if e.questId and ns.RoutePort.Element(e, ctx, state) == "open" then
       local info = questInfo(e.questId)
@@ -368,7 +402,7 @@ function Route:Aim(step, ctx)
           objectivePlaces(e, info, places, seen)
         end
       elseif (e.kind == "accept" or e.kind == "turnin") and not kind and info then
-        places, path = npcPlaces(step, e, info)
+        places, path, lines = npcPlaces(step, e, info)
         kind = #places > 0 and "npc" or nil
       end
     end
@@ -376,6 +410,11 @@ function Route:Aim(step, ctx)
   local px, py, pinst = api.PlayerWorldPosition()
   local input = { kind = kind, places = places, path = path ~= nil, player = px and { x = px, y = py, inst = pinst } or nil,
     hostile = kind == "area" and api.HostileTarget and api.HostileTarget() or false }
+  local sight
+  if kind == "npc" and lines then
+    sight = api.UnitInSight and api.UnitInSight(places[1].name) or nil
+    input.lines, input.trail, input.sight = lines, trailAt[step.id], sight ~= nil
+  end
   if #places == 0 and step.points then
     input.loop, input.wrap, input.at = {}, area, loopAt[step.id]
     local function add(p)
@@ -391,8 +430,10 @@ function Route:Aim(step, ctx)
   if aim.mode == "loop" then
     loopAt[step.id] = aim.at
     aim.text = string.format("Arrow: guide waypoint %d of %d", aim.at, aim.count)
-  elseif aim.mode == "path" then
-    aim.text = (aim.name or "This NPC") .. " walks a path: the arrow points at its nearest point, the line on the map shows the rest"
+  elseif input.lines then
+    trailAt[step.id] = aim.trail
+    aim.brief, aim.text = patrolTexts(aim, sight)
+    aim.patrol = true
   elseif aim.mode == "spawn" and aim.name then
     aim.text = (aim.area and "In the area: the arrow leads on to " or "Arrow: the nearest ") .. aim.name .. " you still need"
   end
@@ -400,8 +441,8 @@ function Route:Aim(step, ctx)
 end
 
 --- Where the arrow points for a step and the travel leg on the way (Features/Route/Guide.lua): { kind, arrow, text?,
---- key, aim? = Route:Aim's text, path? }, or nil when the step has no place. The arrow aims at Route:Aim's point when there
---- is one, else the guide's.
+--- key, aim? = Route:Aim's text, aimBrief? (its short form for the compact line), path? }, or nil when the step has no
+--- place. The arrow aims at Route:Aim's point when there is one, else the guide's.
 function Route:Guide(step)
   local aim = self:Aim(step)
   local point, spot = aim and aim.point or self:Point(step), stepSpot(step)
@@ -411,11 +452,13 @@ function Route:Guide(step)
   if planned and aim then
     planned.path = aim.path
     if planned.kind == "step" then
-      planned.aim = aim.text
-      if aim.area then
+      planned.aim, planned.aimBrief = aim.text, aim.brief
+      -- An area or a patrol marks the arrow, so it says "in area", "in sight" or keeps the distance rather than "here".
+      local mark = (aim.area and "area") or (aim.patrol and (aim.mode == "sight" and "sight" or "trail")) or nil
+      if mark then
         local a = planned.arrow
-        planned.arrow = { uiMapId = a.uiMapId, instance = a.instance, x = a.x, y = a.y, area = true }
-        planned.key = planned.key .. ":area"
+        planned.arrow = { uiMapId = a.uiMapId, instance = a.instance, x = a.x, y = a.y, [mark] = true }
+        planned.key = planned.key .. ":" .. mark
       end
     end
   end
@@ -551,7 +594,7 @@ function Route:Ahead(count)
     views[#views + 1] = view
   end
   local plan = views[1] and self:Guide(current.value)
-  if plan then views[1].travel, views[1].aim = plan.text, plan.aim end
+  if plan then views[1].travel, views[1].aim, views[1].aimBrief = plan.text, plan.aim, plan.aimBrief end
   return views
 end
 
@@ -613,7 +656,7 @@ local stepListeners = {}
 function Route:Draw(current, plan)
   self.guideKey = plan and plan.key or nil
   local view = current and self:View(current.value, nil, nil, current.waiting, current.note) or nil
-  if view and plan then view.travel, view.aim = plan.text, plan.aim end
+  if view and plan then view.travel, view.aim, view.aimBrief = plan.text, plan.aim, plan.aimBrief end
   ns.RouteLine:Show(view)
   ns.Arrow:SetTarget(plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil)
   -- The patrol of the step's NPC on the world map, beside the guide's own lines.

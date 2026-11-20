@@ -125,6 +125,17 @@ describe("Route arrow", function()
     Arrow.stepLabel = nil
   end)
 
+  it("keeps the distance on a patrol's point, never here, and says in sight once the NPC is", function()
+    Arrow.stepLabel = "Step 9"
+    vector = { rotation = 1, yards = 4 }
+    Arrow:SetTarget({ uiMapId = 1413, x = 0.459, y = 0.79, trail = true })
+    expect({ Arrow.frame.text.text, Arrow.frame.arrow.rotation }).to_equal({ "Step 9 \194\183 4 yd", 1 })
+    Arrow:SetTarget({ uiMapId = 1413, x = 0.459, y = 0.79, sight = true })
+    expect(Arrow.frame.text.text).to_equal("Step 9 \194\183 in sight")
+    expect({ Arrow.Label(nil, 4, nil, "trail"), Arrow.Label(nil, 4) }).to_equal({ "4 yd", "here" })
+    Arrow.stepLabel = nil
+  end)
+
   it("keeps a visible arrow and the here label when the check mark texture fails to load", function()
     vector = { rotation = 1, yards = 50 }
     Arrow:SetTarget({ uiMapId = 1413, x = 0.4, y = 0.7 })

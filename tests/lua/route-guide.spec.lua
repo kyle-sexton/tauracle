@@ -14,6 +14,7 @@
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Quests/Options.lua
 -- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Automation/Options.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua
@@ -103,6 +104,43 @@ describe("Where the arrow aims inside a step", function()
   it("takes any place when the player's position is unknown or on another continent", function()
     expect(Guide.Aim({ kind = "npc", places = { at(5, 5) } }).point.x).to_equal(0.005)
     expect(Guide.Aim({ kind = "npc", places = { at(5, 5) }, player = w(0, 0, 0) }).point.x).to_equal(0.005)
+  end)
+
+  -- A patrol of four points 30 yd apart along x, in walking order.
+  local function walk(...)
+    local line = {}
+    for i, xy in ipairs({ ... }) do line[i] = { point = { uiMapId = 1413, x = xy[1] / 1000, y = xy[2] / 1000 }, world = w(xy[1], xy[2], 1), name = "Gann Stonespire" } end
+    return { line }
+  end
+  local four = walk({ 0, 0 }, { 30, 0 }, { 60, 0 }, { 90, 0 })
+  local function yardsTo(a, x, y) return math.sqrt((a.point.x * 1000 - x) ^ 2 + (a.point.y * 1000 - y) ^ 2) end
+
+  it("follows a patrol path point by point once the player reaches it, never aiming at the ground under the player", function()
+    local trail, seen = nil, {}
+    for x = -60, 70, 2 do
+      local a = Guide.Aim({ kind = "npc", places = four[1], lines = four, player = w(x, 3, 1), trail = trail })
+      trail = a.trail
+      if a.mode == "trail" then expect(yardsTo(a, x, 3) > Guide.LOOP_RADIUS).to_equal(true) end
+      local label = a.mode .. ":" .. a.at
+      if seen[#seen] ~= label then seen[#seen + 1] = label end
+    end
+    expect(seen).to_equal({ "path:1", "trail:2", "trail:3", "trail:4" })
+  end)
+
+  it("walks back from the end of an open path, wraps a closed one, and lets go once the player leaves it", function()
+    local a = Guide.Aim({ kind = "npc", lines = four, player = w(85, 0, 1), trail = { line = 1, at = 4, dir = 1 } })
+    expect({ a.mode, a.at, a.trail.dir }).to_equal({ "trail", 3, -1 })
+    local ring = walk({ 0, 0 }, { 40, 0 }, { 40, 40 }, { 0, 10 })
+    a = Guide.Aim({ kind = "npc", lines = ring, player = w(0, 12, 1), trail = { line = 1, at = 4, dir = 1 } })
+    expect({ a.mode, a.at }).to_equal({ "trail", 2 })
+    a = Guide.Aim({ kind = "npc", lines = four, player = w(30, 100, 1), trail = { line = 1, at = 3, dir = 1 } })
+    expect({ a.mode, a.at, a.trail }).to_equal({ "path", 2, nil })
+  end)
+
+  it("stops advancing while the patrolling NPC is in sight", function()
+    local a = Guide.Aim({ kind = "npc", lines = four, player = w(28, 0, 1), trail = { line = 1, at = 2, dir = 1 }, sight = true })
+    expect({ a.mode, a.at, a.trail.at }).to_equal({ "sight", 2, 2 })
+    expect(Guide.Aim({ kind = "npc", lines = four, player = w(-60, 0, 1), sight = true }).mode).to_equal("sight")
   end)
 
   it("walks the guide's waypoints with no places, looping back to the first for an area", function()
@@ -260,13 +298,40 @@ describe("The route arrow on QuestieDB's places", function()
     { kind = "complete", questId = 893, objective = 3 } }, guards = {}, warnings = {}, point = { uiMapId = 1413, zx = 0.434, zy = 0.788, space = "map" },
     text = "Kill mobs in the area for Weapons of Choice" }
 
-  it("aims a talk step at the named NPC's patrol path, nearest point first, and says it walks one", function()
+  it("aims a talk step at the named NPC's patrol path, nearest point first, then follows his walk", function()
+    sources()
+    stub("UnitInSight", function() return nil end)
+    use(4590, 6000)
+    local plan = ns.Facade.Route:Guide(gann)
+    expect({ plan.kind, plan.arrow.x, plan.arrow.y, plan.arrow.trail }).to_equal({ "step", 0.459, 0.77, true })
+    expect(plan.path).to_equal(npcs[3341].paths)
+    expect(plan.aimBrief).to_equal("Gann Stonespire walks a path, following it")
+    expect(plan.aim).to_equal("Gann Stonespire walks a path: the arrow points at its nearest point until you reach it, then leads along its walk; the line on the map shows the rest")
+    -- At the path's end (10 yd from 45.9, 81.0, a path that does not loop) the arrow leads back along it, not "here".
+    use(4590, 8090)
+    plan = ns.Facade.Route:Guide(gann)
+    expect({ plan.arrow.x, plan.arrow.y, string.sub(plan.key, -6) }).to_equal({ 0.459, 0.79, ":trail" })
+    expect(plan.aim).to_equal("Gann Stonespire walks a path: the arrow leads along its walk, point 2 of 3; the line on the map shows the rest")
+    restore()
+  end)
+
+  it("says the patrolling NPC is in sight, and names TAUR_Target's button only where the combat setup put it", function()
     sources()
     use(4590, 8090)
+    stub("UnitInSight", function(name) return name == "Gann Stonespire" and "nameplate" or nil end)
+    stub("MacroSlot", function() return nil end)
     local plan = ns.Facade.Route:Guide(gann)
-    expect({ plan.kind, plan.arrow.x, plan.arrow.y }).to_equal({ "step", 0.459, 0.81 })
-    expect(plan.path).to_equal(npcs[3341].paths)
-    expect(plan.aim).to_equal("Gann Stonespire walks a path: the arrow points at its nearest point, the line on the map shows the rest")
+    expect({ plan.aimBrief, plan.arrow.sight, string.sub(plan.key, -6) }).to_equal({ "Gann Stonespire in sight", true, ":sight" })
+    expect(plan.aim).to_equal("Gann Stonespire in sight (its nameplate shows): the arrow stays on its path")
+    ns.Facade.CombatSetup = { SLOTS = { 61, 4 }, SlotLabel = function(slot) return slot == 4 and "Main bar 4" or "?" end }
+    stub("MacroSlot", function(name, slots) return name == "TAUR_Target" and slots[2] or nil end)
+    stub("UnitInSight", function() return "target" end)
+    plan = ns.Facade.Route:Guide(gann)
+    expect(plan.aimBrief).to_equal("Gann Stonespire in sight, TAUR_Target on Main bar 4")
+    expect(plan.aim).to_equal("Gann Stonespire in sight (you have it targeted): the arrow stays on its path; TAUR_Target on Main bar 4 targets it")
+    stub("MacroSlot", function() return nil end)
+    expect(ns.Facade.Route:Guide(gann).aimBrief).to_equal("Gann Stonespire in sight")
+    ns.Facade.CombatSetup = nil
     restore()
   end)
 

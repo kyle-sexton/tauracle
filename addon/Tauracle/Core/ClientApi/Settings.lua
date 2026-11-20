@@ -132,6 +132,14 @@ function ClientApi.ActionAt(slot)
   return { kind = kind, id = id, name = kind }
 end
 
+--- The first of `slots` holding the macro named `name`, or nil.
+function ClientApi.MacroSlot(name, slots)
+  for _, slot in ipairs(slots or {}) do
+    if plain(GetActionInfo(slot)) == "macro" and plain(GetActionText(slot)) == name then return slot end
+  end
+  return nil
+end
+
 -- The cursor must be empty before and is emptied after each move, so nothing the player holds is dropped.
 local function cursorFree() return not ClientApi.InCombat() and not GetCursorInfo() end
 

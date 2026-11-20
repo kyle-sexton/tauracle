@@ -112,15 +112,74 @@ end
 -- reached (the compiled guides carry no .goto radius). Basis: judgment (a mob pack spreads over about 30-40 yards).
 Guide.AREA, Guide.LOOP_RADIUS = 40, 15
 
+-- Yards: within ON_PATH of a patrol path's point the arrow starts to follow the walk; farther than AREA from every point
+-- it goes back to the nearest point. Basis: owner (2026-11-19, "~15 yd of the path").
+Guide.ON_PATH = 15
+
+--- Where the arrow aims for an NPC that walks a path (QuestieDB waypoints), so it leads along the walk instead of
+--- flipping between the nearest point and "here". Pure.
+---   input = { lines = { { { point, world?, name? } } } (each path's points in walking order), player = world?,
+---     trail = { line, at, dir }? (the previous call's), sight (the NPC's nameplate shows or he is targeted) }
+--- Off the path: the nearest point. Within ON_PATH of a point: the next point in walking order, each one passed once
+--- it is within LOOP_RADIUS; a path whose ends meet wraps, any other walks back from its end (Basis: judgment, a patrol
+--- turns round there). Following holds until the player is farther than AREA from every point. In sight it stops
+--- advancing. Returns { point, mode = "path" | "trail" | "sight", name, trail?, at?, count? } or nil.
+function Guide.Patrol(input)
+  local player = input.player
+  local function yards(w)
+    if not (player and w and w.inst == player.inst) then return math.huge end
+    return distance(player, w)
+  end
+  local bestLine, bestAt, bestD = nil, nil, math.huge
+  for li, line in ipairs(input.lines or {}) do
+    for i, p in ipairs(line) do
+      local d = yards(p.world)
+      if not bestLine or d < bestD then bestLine, bestAt, bestD = li, i, d end
+    end
+  end
+  if not bestLine then return nil end
+  local trail = input.trail
+  if trail and not (input.lines[trail.line] and input.lines[trail.line][trail.at]) then trail = nil end
+  if trail and bestD > Guide.AREA then trail = nil end
+  local function result(mode, li, at, state)
+    local p = input.lines[li][at]
+    return { point = p.point, mode = mode, name = p.name, trail = state, at = at, count = #input.lines[li] }
+  end
+  if not trail and bestD > Guide.ON_PATH then return result(input.sight and "sight" or "path", bestLine, bestAt, nil) end
+  local line = input.lines[trail and trail.line or bestLine]
+  local looped = #line > 2 and line[1].world and line[#line].world and distance(line[1].world, line[#line].world) <= Guide.LOOP_RADIUS
+  local function step(at, dir)
+    local n = at + dir
+    if n >= 1 and n <= #line then return n, dir end
+    if looped then return (n < 1) and #line or 1, dir end
+    return math.max(1, math.min(#line, at - dir)), -dir
+  end
+  local state
+  if trail then
+    state = { line = trail.line, at = trail.at, dir = trail.dir or 1 }
+  else
+    state = { line = bestLine, at = bestAt, dir = 1 }
+    state.at, state.dir = step(state.at, state.dir)
+  end
+  if input.sight then return result("sight", state.line, state.at, state) end
+  for _ = 1, #line do
+    if yards(line[state.at].world) > Guide.LOOP_RADIUS then break end
+    state.at, state.dir = step(state.at, state.dir)
+  end
+  return result("trail", state.line, state.at, state)
+end
+
 --- Where the arrow aims inside a step, before any travel leg. Pure: Features/Route/Service.lua gathers the places.
 ---   input = { kind = "npc" | "area", places = { { point = MapPoint, world?, name? } } (QuestieDB: the NPC's spawns, or
 ---     its path's points when `path`; the spawns of the objectives still needed), player = world?, hostile (the player
----     has a live enemy targeted), loop = { { point, world? } }? (the guide's waypoints), at (loop index), wrap }
---- Places win: an NPC's nearest spawn or path point; in an area the nearest spawn, or once the player is within AREA
+---     has a live enemy targeted), loop = { { point, world? } }? (the guide's waypoints), at (loop index), wrap,
+---     lines? (an NPC's patrol, Guide.Patrol's input with trail and sight) }
+--- A patrol goes to Guide.Patrol. Places win: an NPC's nearest spawn; in an area the nearest spawn, or once the player is within AREA
 --- of one and has no enemy targeted, the nearest beyond AREA, so the arrow leads over the ground still to cover. With
 --- no places, the guide's waypoints in order, each reached within LOOP_RADIUS (back to the first when `wrap`).
---- Returns { point, mode = "npc" | "path" | "spawn" | "loop", area?, name?, at?, count? } or nil.
+--- Returns { point, mode = "npc" | "path" | "trail" | "sight" | "spawn" | "loop", area?, name?, at?, count?, trail? } or nil.
 function Guide.Aim(input)
+  if input.lines then return Guide.Patrol(input) end
   local player, places = input.player, input.places or {}
   local function yards(w)
     if not (player and w and w.inst == player.inst) then return math.huge end
