@@ -50,6 +50,8 @@ local PHASE25 = { deathArrow = true, routePins = true, flightTimers = true, leve
 local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false }
 -- The automatic gear check, in the Gear group, on by default.
 local GEAR = { gearAutoCheck = true }
+-- The route's training stops and class quests, in the Training and Talents group, on by default.
+local ROUTE_TRAINING = { trainingStops = true, classQuests = true }
 local function switches()
   local out = {}
   for _, o in ipairs(S:Options()) do if o.kind == nil then out[#out + 1] = o end end
@@ -95,6 +97,10 @@ describe("Each slice's Options.lua", function()
     end
     for key, default in pairs(GEAR) do
       expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Gear" })
+      added = added + 1
+    end
+    for key, default in pairs(ROUTE_TRAINING) do
+      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Training and Talents" })
       added = added + 1
     end
     expect(#switches()).to_equal(#SWITCHES + 2 + added)
