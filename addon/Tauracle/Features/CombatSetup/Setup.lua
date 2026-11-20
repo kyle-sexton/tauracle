@@ -126,7 +126,7 @@ local function setupText(offer, read)
   for _, p in ipairs(layout.places) do
     local line = "  " .. CS.SlotLabel(p.slot) .. ": " .. (p.was or "empty") .. " -> " .. p.name
     if p.move then line = line .. " (" .. p.was .. " moves to " .. CS.SlotLabel(p.move) .. ")" end
-    if p.drop then line = line .. " (" .. p.was .. " comes off: no empty slot on the other bars)" end
+    if p.drop then line = line .. " (" .. p.name .. " does what " .. p.was .. " did)" end
     lines[#lines + 1] = line
   end
   for _, c in ipairs(layout.clears) do lines[#lines + 1] = "  " .. CS.SlotLabel(c.slot) .. ": " .. c.name .. " -> empty" end

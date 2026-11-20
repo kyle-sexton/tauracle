@@ -97,8 +97,9 @@ function Talents:OnPoints()
   ns.CombatQueue:Run(function()
     if self.spending then return end
     self.spending = true
-    self:Spend("auto")
+    local ok, err = pcall(self.Spend, self, "auto")
     self.spending = false
+    if not ok then error(err, 0) end
   end)
 end
 

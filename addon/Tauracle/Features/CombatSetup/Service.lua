@@ -203,10 +203,10 @@ function CombatSetup.Covered(macros, nameOf)
 end
 
 --- Where the macros go. One with a `bar` button takes that main-bar slot, and with `forms` the same button on each
---- page in env.formPages; bar = "free" takes the first empty main-bar slot while the macro is on no bar; one with
---- neither a bar nor a `key` takes the first empty SLOTS slot while it is on no bar. An action in a slot a macro
---- takes moves to the first empty SPARE slot; with none, a Tauracle macro or a spell a macro covers
---- (env.covered, by name) is replaced, and anything else keeps its slot. A bar macro leaves every other slot it
+--- page in env.formPages; bar = "free" takes the first empty main-bar slot while the macro is on no bar; bar = false
+--- (a mouse-button macro) takes none; any other takes the first empty SLOTS slot while it is on no bar. A slot a
+--- macro takes that holds a Tauracle macro or a spell a macro casts (env.covered, by name) is replaced; anything
+--- else moves to the first empty SPARE slot, and with none keeps its slot. A bar macro leaves every other slot it
 --- holds. env: actionAt(slot) -> { name, kind } | nil, slotsOf(name) -> { slot }, covered, formPages.
 --- { places = { { name, slot, was, move, drop } }, clears = { { name, slot } }, unplaced = { { name, slot, was } } }.
 function CombatSetup.Layout(macros, env)
@@ -227,7 +227,7 @@ function CombatSetup.Layout(macros, env)
       if m.forms then
         for _, page in ipairs(env.formPages or {}) do targets[#targets + 1] = (page - 1) * 12 + m.bar end
       end
-    elseif not m.key and not onBars then
+    elseif m.bar ~= false and not onBars then
       targets[1] = first(CombatSetup.SLOTS)
       if not targets[1] then out.unplaced[#out.unplaced + 1] = { name = m.name } end
     end
@@ -238,11 +238,11 @@ function CombatSetup.Layout(macros, env)
       if not (a and a.kind == "macro" and a.name == m.name) then
         local place = { name = m.name, slot = slot, was = a and a.name }
         local ours = a ~= nil and a.kind == "macro" and string.sub(a.name or "", 1, 5) == "TAUR_"
-        if a and not ours then
+        place.drop = a ~= nil and (ours or (a.kind == "spell" and env.covered[a.name] == true)) or nil
+        if a and not place.drop then
           place.move = first(CombatSetup.SPARE)
           if place.move then taken[place.move] = true end
         end
-        if a and not place.move then place.drop = ours or (a.kind == "spell" and env.covered[a.name] == true) end
         if a and not place.move and not place.drop then
           out.unplaced[#out.unplaced + 1] = { name = m.name, slot = slot, was = a.name }
         else

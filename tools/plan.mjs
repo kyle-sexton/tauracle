@@ -50,7 +50,7 @@ export function buildPlan(character, research) {
         'plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for'],
     },
     researchAsOf: research.asOf,
-    ...(research.macros ? { macros: research.macros.map(({ name, role, learnedAt, body, bar, forms, key, icon }) => ({ name, role, learnedAt, body, ...(bar ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}) })) } : {}),
+    ...(research.macros ? { macros: research.macros.map(({ name, role, learnedAt, body, bar, forms, key, icon }) => ({ name, role, learnedAt, body, ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}) })) } : {}),
     ...(research.comboPoints ? { comboPoints: { finisherAt: research.comboPoints.finisherAt } } : {}),
   };
   if (research.macros) plan.citations.macros = cite(research, research.macros.map((m) => m.source));

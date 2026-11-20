@@ -31,7 +31,7 @@ test('a citation naming several sources ("S1,S3") resolves each to its title and
 test('the plan carries the spec\'s macro templates and finisher point count, cited; a spec without them has none', async () => {
   const plan = buildPlan(character, research);
   assert.deepEqual(plan.macros[0], { name: 'TAUR_Attack', role: 'builder', learnedAt: 20, body: research.macros[0].body, bar: 1, forms: true });
-  assert.deepEqual([plan.macros[2].key, plan.macros[2].icon], ['BUTTON5', 'INV_Potion_54']);
+  assert.deepEqual([plan.macros[2].bar, plan.macros[2].key, plan.macros[2].icon], [false, 'BUTTON5', 'INV_Potion_54']);
   assert.equal(plan.macros.length, research.macros.length);
   assert.deepEqual(plan.comboPoints, { finisherAt: 5 });
   assert.ok(plan.citations.macros.length > 0 && plan.citations.comboPoints.length > 0);
