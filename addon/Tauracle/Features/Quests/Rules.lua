@@ -160,5 +160,24 @@ function Rules.Xp(base, questLevel, playerLevel, maxLevel)
   return math.floor(xp)
 end
 
+--- Where a collect objective's item comes from, from the NPCs QuestieDB says drop it (o.npcs) and the objects that hold
+--- it (o.objects): { kind = "object" (only objects) | "npc" (one NPC, the named carrier) | "drop" (several NPCs, or NPCs
+--- and objects both: a random drop), npcs = { { id, name, rank, points, paths?, rate? } }, objects }; nil for another
+--- kind of objective, or an item nothing known holds. `npc(id)` answers QuestSource:Npc, `rate(id)` the percent chance
+--- that NPC drops it (QuestSource:DropRate), when given.
+function Rules.ItemSource(o, npc, rate)
+  if o.kind ~= "item" then return nil end
+  local npcs, objects = {}, o.objects or {}
+  for _, id in ipairs(o.npcs or {}) do
+    local row = npc(id)
+    if row then
+      npcs[#npcs + 1] = { id = row.id, name = row.name, rank = row.rank, points = row.points, paths = row.paths, rate = rate and rate(id) or nil }
+    end
+  end
+  local n, m = #npcs, #objects
+  if n + m == 0 then return nil end
+  return { kind = (n == 0 and "object") or (n == 1 and m == 0 and "npc") or "drop", npcs = npcs, objects = objects }
+end
+
 ns.QuestRules = Rules
 ns.Boot:Step("Features\\Quests\\Rules.lua")

@@ -298,24 +298,13 @@ local function npcInfo(id)
   return npcs[id] or nil
 end
 
-local function place(point, name) return { point = point, world = world(point), name = name } end
+local function place(point, name, item) return { point = point, world = world(point), name = name, item = item } end
 
--- The places of the NPC a step's accept or turn-in names (QuestieDB startedBy / finishedBy): the one the step's target
--- names when it is among them, else all. An NPC that patrols gives its path's points, the path, and the points of each
--- of its lines in walking order. Returns places, path?, lines?.
-local function npcPlaces(step, e, info)
-  local wanted
-  for _, t in ipairs(step.elements) do if t.kind == "target" then wanted = wanted or t.name end end
-  local found, named = {}, {}
-  for _, id in ipairs((e.kind == "accept" and info.starters or info.finishers) or {}) do
-    local npc = npcInfo(id)
-    if npc then
-      found[#found + 1] = npc
-      if npc.name == wanted then named[#named + 1] = npc end
-    end
-  end
+-- The places of some NPCs: each one's spawns, or for one that patrols its path's points, with the first patrol's path
+-- and the points of each of its lines in walking order. Returns places, path?, lines?.
+local function walks(list)
   local places, path, lines = {}, nil, nil
-  for _, npc in ipairs(#named > 0 and named or found) do
+  for _, npc in ipairs(list) do
     if npc.paths then
       local own = not path
       if own then path, lines = npc.paths, {} end
@@ -334,9 +323,27 @@ local function npcPlaces(step, e, info)
   return places, path, lines
 end
 
+-- The places of the NPC a step's accept or turn-in names (QuestieDB startedBy / finishedBy): the one the step's target
+-- names when it is among them, else all (walks). Returns places, path?, lines?.
+local function npcPlaces(step, e, info)
+  local wanted
+  for _, t in ipairs(step.elements) do if t.kind == "target" then wanted = wanted or t.name end end
+  local found, named = {}, {}
+  for _, id in ipairs((e.kind == "accept" and info.starters or info.finishers) or {}) do
+    local npc = npcInfo(id)
+    if npc then
+      found[#found + 1] = npc
+      if npc.name == wanted then named[#named + 1] = npc end
+    end
+  end
+  return walks(#named > 0 and named or found)
+end
+
 -- The spawns of a complete element's objectives the quest log does not show finished (QuestieDB objectives, in the
--- game's order, and extra objectives by their index), added to `places` once per objective (`seen`).
-local function objectivePlaces(e, info, places, seen)
+-- game's order, and extra objectives by their index), added to `places` once per objective (`seen`) and counted in
+-- `need.count`. A collect objective whose item only objects hold, or one NPC drops (QuestRules.ItemSource), gives
+-- those objects' or that NPC's spawns by their name, for the item; that NPC is `need.npc`.
+local function objectivePlaces(e, info, places, seen, need)
   local log = api.QuestObjectives(e.questId)
   local function needed(i)
     local key = e.questId .. ":" .. tostring(i)
@@ -345,10 +352,23 @@ local function objectivePlaces(e, info, places, seen)
     return true
   end
   for i, o in ipairs(info.objectives or {}) do
-    if needed(i) then for _, p in ipairs(o.points or {}) do places[#places + 1] = place(p, o.name) end end
+    if needed(i) then
+      need.count = need.count + 1
+      local src = o.kind == "item" and ns.QuestRules and ns.QuestRules.ItemSource(o, npcInfo)
+      local rows = src and ((src.kind == "object" and src.objects) or (src.kind == "npc" and src.npcs))
+      need.npc = rows and src.kind == "npc" and rows[1] or nil
+      if rows then
+        for _, row in ipairs(rows) do
+          for _, p in ipairs(row.points or {}) do places[#places + 1] = place(p, row.name, o.name) end
+        end
+      else
+        for _, p in ipairs(o.points or {}) do places[#places + 1] = place(p, o.name) end
+      end
+    end
   end
   for _, o in ipairs(info.extraObjectives or {}) do
     if o.index and (not e.objective or e.objective == o.index) and not (log[o.index] and log[o.index].finished) then
+      need.count = need.count + 1
       for _, p in ipairs(o.points or {}) do places[#places + 1] = place(p, o.text) end
     end
   end
@@ -385,13 +405,13 @@ end
 
 --- Where the arrow aims inside a step (Features/Route/Guide.lua Guide.Aim), from the step's first open quest element:
 --- an accept or turn-in aims at its NPC's QuestieDB spawn (or patrol path), a complete at the nearest spawn of an
---- objective still needed; with no QuestieDB places, the guide's waypoints in turn (looped for a complete). nil leaves
+--- objective still needed (for an item only objects hold or one NPC drops, theirs; his patrol when he is all that is left); with no QuestieDB places, the guide's waypoints in turn (looped for a complete). nil leaves
 --- the guide's own point. The aim carries `path` (the patrol, for the map) and `text` for the step frame. A patrolling
 --- NPC's aim follows his walk (Guide.Patrol) and says when he is in sight, with `brief` for the compact line.
 function Route:Aim(step, ctx)
   if not ns.RouteGuide then return nil end
   ctx = ctx or self:Context()
-  local kind, places, path, lines, seen, area = nil, {}, nil, nil, {}, false
+  local kind, places, path, lines, seen, area, need = nil, {}, nil, nil, {}, false, { count = 0 }
   for _, e in ipairs(step.elements) do
     if e.questId and ns.RoutePort.Element(e, ctx, state) == "open" then
       local info = questInfo(e.questId)
@@ -399,13 +419,18 @@ function Route:Aim(step, ctx)
         area = true
         if info and kind ~= "npc" then
           kind = "area"
-          objectivePlaces(e, info, places, seen)
+          objectivePlaces(e, info, places, seen, need)
         end
       elseif (e.kind == "accept" or e.kind == "turnin") and not kind and info then
         places, path, lines = npcPlaces(step, e, info)
         kind = #places > 0 and "npc" or nil
       end
     end
+  end
+  -- The one item still needed drops from one NPC who patrols: follow his walk, as for a talk step.
+  if kind == "area" and need.count == 1 and need.npc and need.npc.paths then
+    places, path, lines = walks({ need.npc })
+    kind = "npc"
   end
   local px, py, pinst = api.PlayerWorldPosition()
   local input = { kind = kind, places = places, path = path ~= nil, player = px and { x = px, y = py, inst = pinst } or nil,
@@ -435,7 +460,8 @@ function Route:Aim(step, ctx)
     aim.brief, aim.text = patrolTexts(aim, sight)
     aim.patrol = true
   elseif aim.mode == "spawn" and aim.name then
-    aim.text = (aim.area and "In the area: the arrow leads on to " or "Arrow: the nearest ") .. aim.name .. " you still need"
+    local what = aim.item and (aim.name .. ", for " .. aim.item) or (aim.name .. " you still need")
+    aim.text = (aim.area and "In the area: the arrow leads on to " or "Arrow: the nearest ") .. what
   end
   return aim
 end

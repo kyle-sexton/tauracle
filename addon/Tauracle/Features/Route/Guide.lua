@@ -170,14 +170,15 @@ function Guide.Patrol(input)
 end
 
 --- Where the arrow aims inside a step, before any travel leg. Pure: Features/Route/Service.lua gathers the places.
----   input = { kind = "npc" | "area", places = { { point = MapPoint, world?, name? } } (QuestieDB: the NPC's spawns, or
+---   input = { kind = "npc" | "area", places = { { point = MapPoint, world?, name?, item? } } (QuestieDB: the NPC's spawns, or
 ---     its path's points when `path`; the spawns of the objectives still needed), player = world?, hostile (the player
 ---     has a live enemy targeted), loop = { { point, world? } }? (the guide's waypoints), at (loop index), wrap,
 ---     lines? (an NPC's patrol, Guide.Patrol's input with trail and sight) }
 --- A patrol goes to Guide.Patrol. Places win: an NPC's nearest spawn; in an area the nearest spawn, or once the player is within AREA
 --- of one and has no enemy targeted, the nearest beyond AREA, so the arrow leads over the ground still to cover. With
 --- no places, the guide's waypoints in order, each reached within LOOP_RADIUS (back to the first when `wrap`).
---- Returns { point, mode = "npc" | "path" | "trail" | "sight" | "spawn" | "loop", area?, name?, at?, count?, trail? } or nil.
+--- Returns { point, mode = "npc" | "path" | "trail" | "sight" | "spawn" | "loop", area?, name?, item? (the item a place is
+--- for), at?, count?, trail? } or nil.
 function Guide.Aim(input)
   if input.lines then return Guide.Patrol(input) end
   local player, places = input.player, input.places or {}
@@ -194,9 +195,9 @@ function Guide.Aim(input)
     end
     if input.kind == "area" then
       local pick = (inside and not input.hostile and beyond) or best
-      return { point = pick.point, mode = "spawn", area = inside, name = pick.name }
+      return { point = pick.point, mode = "spawn", area = inside, name = pick.name, item = pick.item }
     end
-    return { point = best.point, mode = input.path and "path" or "npc", name = best.name }
+    return { point = best.point, mode = input.path and "path" or "npc", name = best.name, item = best.item }
   end
   local loop = input.loop
   if not (loop and #loop > 1) then return nil end

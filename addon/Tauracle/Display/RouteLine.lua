@@ -59,15 +59,17 @@ end
 
 --- What the frame shows for a step: { number, action, xp?, more (other open actions), progress = string[], brief =
 --- string[] (the same counts with each name's last word when there are several), why = string[], careful = string[],
---- travel?, aim?, aimBrief?, full, where? }. A step whose action is the guide's text and which has open objectives is named by
---- their quest instead (the guide's full text stays in the hover). `view` is the step's Route:View; `look` answers status(element)
---- (RoutePort.Element), xp(questId), name(questId), waits(questId), inLog(questId), objectives(questId) (how many) and
---- progress(questId, i) (text, done, need); `waiting` are the accepts passed on the way and `note` the route's note on the
+--- travel?, aim?, aimBrief?, full, where?, sources = string[] (where each open objective's item comes from), sourceBrief?
+--- (its short form, when one objective is open) }. A step whose action is the guide's text and which has open objectives is
+--- named by their quest instead (the guide's full text stays in the hover). `view` is the step's Route:View; `look` answers
+--- status(element) (RoutePort.Element), xp(questId), name(questId), waits(questId), inLog(questId), objectives(questId) (how
+--- many), progress(questId, i) (text, done, need) and, optionally, source(questId, i) ({ text, brief }, or nil);
+--- `waiting` are the accepts passed on the way and `note` the route's note on the
 --- step (Route:Current), shown with the reasons, after a training stop's or class quest's own `reason`.
 function RouteLine.Describe(step, view, look, waiting, note)
   local model = { number = step.index, careful = view.careful or {}, travel = view.travel, aim = view.aim,
-    aimBrief = view.aimBrief, full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0 }
-  local blocked, seenObjective, objectiveQuest = {}, {}, nil
+    aimBrief = view.aimBrief, full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
+  local blocked, seenObjective, objectiveQuest, briefs = {}, {}, nil, {}
   for _, e in ipairs(step.elements or {}) do
     local status = look.status(e)
     if status == "open" and e.text then
@@ -89,12 +91,16 @@ function RouteLine.Describe(step, view, look, waiting, note)
         if not seenObjective[key] and need and need > 0 and (done or 0) < need then
           model.progress[#model.progress + 1] = RouteLine.Progress(text, done, need)
           objectiveQuest = objectiveQuest or e.questId
+          local source = look.source and look.source(e.questId, i)
+          if source then model.sources[#model.sources + 1] = source.text end
+          briefs[#model.progress] = source and source.brief
         end
         seenObjective[key] = true
       end
     end
   end
   model.action = model.action or (objectiveQuest and look.name(objectiveQuest)) or firstSentence(step.text) or view.text
+  if #model.progress == 1 then model.sourceBrief = briefs[1] or nil end
   for _, p in ipairs(model.progress) do
     model.brief[#model.brief + 1] = #model.progress > 1 and (string.match(p, "(%S+ %d+/%d+)$") or p) or p
   end
@@ -114,16 +120,17 @@ end
 --- The model of a view with no step behind it (no route source answers for it now).
 function RouteLine.Plain(view)
   return { action = view.text, careful = view.careful or {}, travel = view.travel, aim = view.aim, aimBrief = view.aimBrief,
-    full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0 }
+    full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
 end
 
---- The step's one line: number (gold unless `plain`), action, experience, every open objective's count (short names)
---- and how many more actions the step has.
+--- The step's one line: number (gold unless `plain`), action, experience, every open objective's count (short names),
+--- where a lone open objective's item comes from, and how many more actions the step has.
 function RouteLine.Headline(model, plain)
   local parts = { RouteLine.Short(model.action, 56) }
   if model.number then parts[1] = (plain and model.number or (GOLD .. model.number .. "|r")) .. DOT .. parts[1] end
   if model.xp then parts[#parts + 1] = model.xp .. " xp" end
   for _, p in ipairs(model.brief or model.progress) do parts[#parts + 1] = p end
+  if model.sourceBrief then parts[#parts + 1] = model.sourceBrief end
   local line = table.concat(parts, DOT)
   if model.more > 0 then line = line .. " +" .. model.more end
   return line
@@ -144,8 +151,8 @@ function RouteLine.Compact(model)
   return table.concat(lines, "\n")
 end
 
---- The hover panel's text: the guide's full text and place, every warning, the travel leg, every reason, and the
---- headlines of the next steps.
+--- The hover panel's text: the guide's full text and place, every warning, the travel leg, the arrow's aim, where each
+--- open objective's item comes from, every reason, and the headlines of the next steps.
 function RouteLine.Detail(model, upcoming)
   -- The guide's own point stays here for reference when the arrow aims elsewhere.
   local where = model.where and ((model.aim and "guide point " or "") .. model.where)
@@ -153,6 +160,7 @@ function RouteLine.Detail(model, upcoming)
   for _, c in ipairs(model.careful) do lines[#lines + 1] = WARN .. "Careful:|r " .. c end
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. model.travel end
   if model.aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. string.gsub(model.aim, "^Arrow: ", "") end
+  for _, s in ipairs(model.sources or {}) do lines[#lines + 1] = GOLD .. "Where:|r " .. s end
   for _, w in ipairs(model.why) do lines[#lines + 1] = DIM .. w .. "|r" end
   if upcoming and #upcoming > 0 then
     lines[#lines + 1] = GOLD .. "Next|r"
@@ -179,6 +187,14 @@ local function lookFor(ctx, st)
     inLog = function(q) return st:InLog(q) end,
     objectives = function(q) return #api.QuestObjectives(q) end,
     progress = function(q, i) return api.QuestObjectiveProgress(q, i) end,
+    -- Where objective i's item comes from (Features/Quests/Objectives.lua), its place nearest the player.
+    source = function(q, i)
+      local where = ns.QuestObjectives and ns.QuestObjectives.Where
+      local answer = where and ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
+      local o = answer and answer.value and answer.value.objectives and answer.value.objectives[i]
+      local found = o and where(o, api.PlayerMapPosition())
+      return found and { text = (o.name or "?") .. ": " .. found.text, brief = found.brief } or nil
+    end,
   }
 end
 

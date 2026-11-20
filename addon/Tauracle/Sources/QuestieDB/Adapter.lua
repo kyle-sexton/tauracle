@@ -43,12 +43,14 @@ end
 
 -- QuestieDB objectives = { creatures, objects, items, reputation, killCredits, spells }, each entry { id, text?, count }
 -- (reputation { factionId, value }; killCredits { npcIds, creditId, text?, count }; spells { spellId, text? }), then the
--- event objective (triggerEnd { text, spawns }). Items are found where their drop NPCs and objects spawn. The order is
+-- event objective (triggerEnd { text, spawns }). Items are found where their drop NPCs and objects spawn, the objects
+-- also listed (`objects` = { { id, name, points } }, QuestieDB item objectDrops) when any hold the item. The order is
 -- the game's: Questie's QuestieDB.GetQuest builds the same list, and a kind ObjectiveFirst names goes to the front.
 local function objectives(lib, id)
   local raw, out = lib.Quest.Get(id, "objectives") or {}, {}
-  local function add(hint, kind, objectiveId, name, text, count, points, elite, npcs)
-    local o = { kind = kind, id = objectiveId, name = name, text = text, count = count, points = points, elite = elite, npcs = npcs }
+  local function add(hint, kind, objectiveId, name, text, count, points, elite, npcs, objects)
+    local o = { kind = kind, id = objectiveId, name = name, text = text, count = count, points = points, elite = elite, npcs = npcs,
+      objects = objects }
     if hint and first(lib, hint, id) then table.insert(out, 1, o) else out[#out + 1] = o end
   end
   for _, o in ipairs(raw[1] or {}) do
@@ -63,11 +65,15 @@ local function objectives(lib, id)
   for _, o in ipairs(raw[3] or {}) do
     local droppers = lib.Item.Get(o[1], "npcDrops") or {}
     local points, elite = npcPoints(lib, droppers)
+    local objects = {}
     for _, objectId in ipairs(lib.Item.Get(o[1], "objectDrops") or {}) do
-      addPoints(points, lib.Object.Get(objectId, "spawns"), POINTS)
+      local own = {}
+      addPoints(own, lib.Object.Get(objectId, "spawns"), POINTS)
+      for _, p in ipairs(own) do points[#points + 1] = p end
+      objects[#objects + 1] = { id = objectId, name = lib.Object.Get(objectId, "name"), points = own }
       elite = false
     end
-    add("item", "item", o[1], lib.Item.Get(o[1], "name"), o[2], o[3], points, elite, droppers)
+    add("item", "item", o[1], lib.Item.Get(o[1], "name"), o[2], o[3], points, elite, droppers, #objects > 0 and objects or nil)
   end
   if raw[4] then add(nil, "reputation", raw[4][1], nil, nil, raw[4][2], {}, false) end
   for _, o in ipairs(raw[5] or {}) do

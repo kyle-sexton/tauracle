@@ -145,3 +145,35 @@ describe("Quest XP", function()
     expect(Rules.Xp(nil, 12, 10)).to_equal(0)
   end)
 end)
+
+describe("Where a collect objective's item comes from", function()
+  local rows = {
+    [1] = { id = 1, name = "Prospector Khazgorm", rank = 0, points = { { uiMapId = 1413, x = 0.47, y = 0.86 } } },
+    [2] = { id = 2, name = "Plainstrider", rank = 0, points = {} },
+    [3] = { id = 3, name = "Fleeting Plainstrider", rank = 0, points = {} },
+  }
+  local function npc(id) return rows[id] end
+  local function rate(id) return id == 1 and 92.5 or nil end
+  local crate = { id = 9, name = "Dusty Crate", points = {} }
+  local function item(npcs, objects) return { kind = "item", id = 5006, name = "Khazgorm's Journal", npcs = npcs, objects = objects } end
+
+  it("an object when only objects hold it", function()
+    expect(Rules.ItemSource(item({}, { crate }), npc, rate)).to_equal({ kind = "object", npcs = {}, objects = { crate } })
+  end)
+
+  it("a named NPC when one NPC drops it, with QuestieDB's drop chance", function()
+    local src = Rules.ItemSource(item({ 1 }), npc, rate)
+    expect({ src.kind, src.npcs[1].name, src.npcs[1].rate, src.npcs[1].points }).to_equal({ "npc", "Prospector Khazgorm", 92.5, rows[1].points })
+  end)
+
+  it("a random drop when several NPCs drop it, or NPCs and objects both hold it", function()
+    expect(Rules.ItemSource(item({ 2, 3 }), npc, rate).kind).to_equal("drop")
+    expect(Rules.ItemSource(item({ 1 }, { crate }), npc, rate).kind).to_equal("drop")
+  end)
+
+  it("nothing for another kind of objective, an item nothing holds, or droppers no source knows", function()
+    expect(Rules.ItemSource({ kind = "creature", npcs = { 1 } }, npc, rate)).to_be_nil()
+    expect(Rules.ItemSource(item({}), npc, rate)).to_be_nil()
+    expect(Rules.ItemSource(item({ 77 }), npc, rate)).to_be_nil()
+  end)
+end)

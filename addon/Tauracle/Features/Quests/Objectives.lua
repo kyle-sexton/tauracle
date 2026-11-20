@@ -23,16 +23,98 @@ local Objectives = {}
 --- The dot colour of a quest's objective pins, { r, g, b }, the same for the quest every time.
 function Objectives.Color(questId) return PALETTE[(questId or 0) % #PALETTE + 1] end
 
--- An objective's tooltip line: its kind's icon, then what it asks.
-local function tipLine(o)
-  local icon = ICON[o.kind]
-  return { (icon and ("|T" .. icon .. ":12|t ") or "") .. Objectives.Text(o), 1, 1, 1 }
-end
-
 --- What an objective asks, as the pin and tooltip say it: its own text, else verb, name and count.
 function Objectives.Text(o)
   if o.text and o.text ~= "" then return o.text end
   return string.format("%s %s%s", VERB[o.kind] or "Do", o.name or "?", (o.count or 1) > 1 and (" x" .. o.count) or "")
+end
+
+local function ask(method, ...)
+  local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
+  return answer and answer.value
+end
+
+-- QuestRules.ItemSource per item (false: none), kept for one set of sources: the data never changes in a session.
+local sources, sourcesFrom = {}, nil
+local function itemSource(o)
+  if o.kind ~= "item" or not (o.id and ns.QuestRules) then return nil end
+  if sourcesFrom ~= ns.Sources then sources, sourcesFrom = {}, ns.Sources end
+  if sources[o.id] == nil then
+    local function npc(id) return ask("Npc", id) end
+    local function rate(id) return ask("DropRate", o.id, id) end
+    sources[o.id] = ns.QuestRules.ItemSource(o, npc, rate) or false
+  end
+  return sources[o.id] or nil
+end
+
+-- cmangos creature ranks (QuestieDB npc rank): 1 elite, 2 rare elite, 3 boss, 4 rare.
+local RANK = { [1] = "elite", [2] = "rare elite", [3] = "boss", [4] = "rare" }
+
+local function percent(n) return (string.gsub(string.format("%.1f", n), "%.0$", "")) end
+
+-- The point of `rows` on uiMapId nearest (x, y), or the first there without a position, and its row.
+local function nearest(rows, uiMapId, x, y)
+  local best, row, bestD = nil, nil, math.huge
+  for _, r in ipairs(rows) do
+    for _, p in ipairs(r.points or {}) do
+      if p.uiMapId == uiMapId then
+        local d = x and ((p.x - x) ^ 2 + (p.y - y) ^ 2) or 0
+        if d < bestD then best, row, bestD = p, r, d end
+      end
+    end
+  end
+  return best, row
+end
+
+-- "A, B + 3 more": the first two names and how many more.
+local function names(list)
+  local out = {}
+  for i = 1, math.min(2, #list) do out[i] = list[i] end
+  return table.concat(out, ", ") .. (#list > 2 and (" + " .. (#list - 2) .. " more") or "")
+end
+
+--- Where a collect objective's item comes from (QuestRules.ItemSource), as the tooltips and the step frame say it:
+--- { text, brief (a few words for the compact line) }, e.g. "on Dusty Crate at 48.9, 85.3", "drops from Prospector
+--- Khazgorm (rare, one spawn) at 47.4, 85.8, 92.5% chance", "random drop from A, B + 2 more, 4-12% chance". The place
+--- is the spawn on uiMapId nearest (x, y), when given; the chance only one QuestieDB holds. nil for any other objective.
+function Objectives.Where(o, uiMapId, x, y)
+  local src = itemSource(o)
+  if not src then return nil end
+  local function at(rows)
+    local p = uiMapId and nearest(rows, uiMapId, x, y)
+    return p and string.format(" at %.1f, %.1f", p.x * 100, p.y * 100) or ""
+  end
+  if src.kind == "object" then
+    local _, row = nearest(src.objects, uiMapId, x, y)
+    local name = (row or src.objects[1]).name or "?"
+    return { text = "on " .. name .. at(src.objects), brief = "on " .. name }
+  end
+  if src.kind == "npc" then
+    local n = src.npcs[1]
+    local tags = {}
+    if RANK[n.rank or 0] then tags[#tags + 1] = RANK[n.rank] end
+    if #(n.points or {}) == 1 then tags[#tags + 1] = "one spawn" end
+    local text = "drops from " .. (n.name or "?") .. (#tags > 0 and (" (" .. table.concat(tags, ", ") .. ")") or "") .. at(src.npcs)
+    return { text = text .. (n.rate and (", " .. percent(n.rate) .. "% chance") or ""), brief = "from " .. (n.name or "?") }
+  end
+  local list, low, high = {}, nil, nil
+  for _, n in ipairs(src.npcs) do
+    list[#list + 1] = n.name or "?"
+    if n.rate and low ~= false then low, high = math.min(low or n.rate, n.rate), math.max(high or n.rate, n.rate) else low = false end
+  end
+  for _, obj in ipairs(src.objects) do list[#list + 1] = obj.name or "?" end
+  local chance = low and (", " .. percent(low) .. (high > low and ("-" .. percent(high)) or "") .. "% chance") or ""
+  return { text = "random drop from " .. names(list) .. chance, brief = "random drop" }
+end
+
+-- An objective's tooltip lines: its kind's icon, then what it asks; for a collect, where the item comes from, shown once
+-- however many of its pins merge (MapPins.TooltipLines).
+local function tipLines(q, o)
+  local icon = ICON[o.kind]
+  local lines = { { q.name }, { (icon and ("|T" .. icon .. ":12|t ") or "") .. Objectives.Text(o), 1, 1, 1 } }
+  local where = Objectives.Where(o)
+  if where then lines[3] = { where.text, 0.7, 0.7, 0.7, once = true } end
+  return lines
 end
 
 --- Every objective still open in the log: { { quest, provenance, index, objective } }, index being the game's.
@@ -92,7 +174,9 @@ local function spotPin(uiMapId, open, tip)
   local x, y = api.WorldToMap(spot.inst, spot.x, spot.y, uiMapId)
   if not x then return false end
   local q = open.quest
-  local lines = { tip[1], tip[2], { "Learned spot: " .. string.format(ORIGIN[origin], senders or 0), 0.6, 0.8, 1 } }
+  local lines = {}
+  for i, line in ipairs(tip) do lines[i] = line end
+  lines[#lines + 1] = { "Learned spot: " .. string.format(ORIGIN[origin], senders or 0), 0.6, 0.8, 1 }
   return { key = string.format("objective:%d:%d:spot", q.id, open.index), point = { uiMapId = uiMapId, x = x, y = y }, label = "",
     title = q.name, dot = Objectives.Color(q.id), collapse = true, noSource = true, minimap = true, lines = lines,
     provenance = open.provenance, learned = origin }
@@ -106,7 +190,7 @@ function Objectives:PinsFor(uiMapId, only)
   local pins = {}
   for _, open in ipairs(self:Open()) do
     local q, o = open.quest, open.objective
-    local tip = { { q.name }, tipLine(o) }
+    local tip = tipLines(q, o)
     local spot = (not only or only[q.id]) and spotPin(uiMapId, open, tip)
     if spot then pins[#pins + 1] = spot end
     if spot == nil and (not only or only[q.id]) then

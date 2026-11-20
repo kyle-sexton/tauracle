@@ -79,7 +79,12 @@ local npcs = {
   [500] = { id = 500, name = "Innkeeper Boorand", friendly = "H", points = { P(0.52, 0.3) } },
   [501] = { id = 501, name = "Innkeeper Sorn", friendly = "A", points = { P(0.1, 0.9) } },
   [600] = { id = 600, name = "Grub Vendor", friendly = "AH", points = { P(0.55, 0.32) } },
+  [300] = { id = 300, name = "Sunscale Raptor", rank = 0, points = { P(0.3, 0.3), P(0.32, 0.3) } },
+  [301] = { id = 301, name = "Sunscale Scytheclaw", rank = 4, points = { P(0.4, 0.4) } },
+  [302] = { id = 302, name = "Sunscale Lashtail", rank = 0, points = { P(0.35, 0.3), P(0.36, 0.3) } },
+  [304] = { id = 304, name = "Sunscale Hatchling", rank = 1, points = { P(0.3, 0.35), P(0.3, 0.36) } },
 }
+local rates = { ["400:301"] = 35.5, ["402:301"] = 4, ["402:304"] = 12, ["403:301"] = 4 }
 TauracleJournal = nil
 ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
@@ -87,7 +92,7 @@ registry:Register({ id = "Snapshot", trust = "verified", probe = function() retu
   Quest = function(_, id) return quests[id] end,
   Rules = function(_, id) return rules[id] or {} end,
   NpcQuests = function(_, id) if id == 500 then return { starts = { 53, 52 }, ends = { 51, 50 } } end end,
-  DropRate = function(_, item, npc) if item == 400 and npc == 301 then return 35.5 end end,
+  DropRate = function(_, item, npc) return rates[item .. ":" .. npc] end,
   NpcFlags = function() return { FLIGHT_MASTER = 8, INNKEEPER = 128 } end,
   NpcsWithFlags = function(_, masks) return { FLIGHT_MASTER = {}, INNKEEPER = masks.INNKEEPER == 128 and { npcs[500], npcs[501] } or {} } end,
   Npc = function(_, id) return npcs[id] end,
@@ -119,6 +124,36 @@ describe("Objective pins", function()
     expect({ pin.collapse, pin.noSource }).to_equal({ true, true })
     expect(drawn.objectives[2].lines[2][1]).to_equal("|TInterface\\GossipFrame\\VendorGossipIcon:12|t Collect Raptor Claw x4")
     expect(drawn.objectives[3].lines[2][1]).to_equal("|TInterface\\GossipFrame\\TaxiGossipIcon:12|t Light the signal fire")
+  end)
+
+  it("says in a collect objective's pin tooltip where the item comes from, once for every merged repeat", function()
+    expect(drawn.objectives[2].lines[3]).to_equal({ "drops from Sunscale Scytheclaw (rare, one spawn), 35.5% chance", 0.7, 0.7, 0.7, once = true })
+    expect(#drawn.objectives[1].lines).to_equal(2)
+    local merged = ns.MapPins.TooltipLines({ drawn.objectives[2], drawn.objectives[2] })
+    expect(merged[3][1]).to_equal("drops from Sunscale Scytheclaw (rare, one spawn), 35.5% chance")
+  end)
+
+  it("names an object that holds the item, and its nearest spawn on the player's map", function()
+    local o = { kind = "item", id = 401, name = "Khazgorm's Journal", npcs = {},
+      objects = { { id = 200, name = "Dusty Crate", points = { P(0.2, 0.2), P(0.489, 0.853), { uiMapId = 1412, x = 0.5, y = 0.85 } } } } }
+    expect(ns.QuestObjectives.Where(o, 1413, 0.5, 0.86)).to_equal({ text = "on Dusty Crate at 48.9, 85.3", brief = "on Dusty Crate" })
+    expect(ns.QuestObjectives.Where(o).text).to_equal("on Dusty Crate")
+    expect(ns.QuestObjectives.Where(o, 1411, 0.5, 0.5).text).to_equal("on Dusty Crate")
+  end)
+
+  it("names the one NPC that drops it, rare, elite or with one spawn, where he stands and the drop chance QuestieDB holds", function()
+    local o = { kind = "item", id = 400, name = "Raptor Claw", npcs = { 301 } }
+    expect(ns.QuestObjectives.Where(o, 1413, 0.1, 0.1)).to_equal({ text = "drops from Sunscale Scytheclaw (rare, one spawn) at 40.0, 40.0, 35.5% chance",
+      brief = "from Sunscale Scytheclaw" })
+    expect(ns.QuestObjectives.Where({ kind = "item", id = 404, npcs = { 304 } }, 1413, 0.3, 0.37).text).to_equal("drops from Sunscale Hatchling (elite) at 30.0, 36.0")
+  end)
+
+  it("calls a drop from several mobs random, names two and counts the rest, with a chance only when QuestieDB holds every one", function()
+    expect(ns.QuestObjectives.Where({ kind = "item", id = 402, npcs = { 301, 304 } }))
+      .to_equal({ text = "random drop from Sunscale Scytheclaw, Sunscale Hatchling, 4-12% chance", brief = "random drop" })
+    expect(ns.QuestObjectives.Where({ kind = "item", id = 403, npcs = { 300, 301, 302, 304 } }, 1413, 0.3, 0.3).text)
+      .to_equal("random drop from Sunscale Raptor, Sunscale Scytheclaw + 2 more")
+    expect(ns.QuestObjectives.Where({ kind = "creature", id = 300, npcs = { 300 } })).to_be_nil()
   end)
 
   it("gives each quest a steady colour that reads on the parchment map and is never danger red", function()

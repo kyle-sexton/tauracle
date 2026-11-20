@@ -22,6 +22,7 @@
 -- loads: tests/fixtures/route/Route.lua
 -- loads: addon/Tauracle/Sources/RestedXP/Adapter.lua
 -- loads: addon/Tauracle/Features/Quests/Spots.lua
+-- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Guide.lua
@@ -255,7 +256,11 @@ describe("The route arrow on QuestieDB's places", function()
       paths = { { uiMapId = 1413, points = { { 0.459, 0.770 }, { 0.459, 0.790 }, { 0.459, 0.810 } } } } },
     [10] = { id = 10, name = "Someone Else", points = { { uiMapId = 1413, x = 0.1, y = 0.1 } } },
     [20] = { id = 20, name = "Brine", points = { { uiMapId = 1413, x = 0.434, y = 0.774 } } },
+    [3392] = { id = 3392, name = "Prospector Khazgorm", points = { { uiMapId = 1413, x = 0.47, y = 0.86 } },
+      paths = { { uiMapId = 1413, points = { { 0.47, 0.86 }, { 0.48, 0.86 }, { 0.49, 0.86 } } } } },
   }
+  local function at(x, y) return { uiMapId = 1413, x = x, y = y } end
+  local crate = { id = 9, name = "Khazgorm's Crate", points = { at(0.48, 0.86), at(0.50, 0.86) } }
   local quests = {
     [843] = { id = 843, name = "Gann's Reclamation", starters = { 10, 3341 }, finishers = {} },
     [1534] = { id = 1534, name = "Call of Water", starters = { 20 }, finishers = {} },
@@ -264,6 +269,13 @@ describe("The route arrow on QuestieDB's places", function()
       { name = "Charred Razormane Wand", points = { { uiMapId = 1413, x = 0.430, y = 0.788 } } },
       { name = "Razormane War Shield", points = { { uiMapId = 1413, x = 0.45, y = 0.85 } } },
     } },
+    -- Khazgorm's Journal three ways: on a crate, dropped by the patrolling prospector, and a random drop.
+    [845] = { id = 845, name = "On a Crate", starters = {}, finishers = {}, objectives = {
+      { kind = "item", id = 5006, name = "Khazgorm's Journal", npcs = {}, objects = { crate }, points = crate.points } } },
+    [846] = { id = 846, name = "From the Prospector", starters = {}, finishers = {}, objectives = {
+      { kind = "item", id = 5006, name = "Khazgorm's Journal", npcs = { 3392 }, points = { at(0.47, 0.86) } } } },
+    [847] = { id = 847, name = "Plainstrider Menace", starters = {}, finishers = {}, objectives = {
+      { kind = "item", id = 5087, name = "Plainstrider Beak", npcs = { 10, 20 }, points = { at(0.1, 0.1), at(0.434, 0.774) } } } },
   }
   local fake = { id = "FakeQuestie", trust = "verified", probe = function() return true, "ok" end, provides = { QuestSource = {
     Npc = function(_, id) return npcs[id] end,
@@ -363,6 +375,46 @@ describe("The route arrow on QuestieDB's places", function()
     expect(plan.aim).to_equal("In the area: the arrow leads on to Razormane Backstabber you still need")
     stub("HostileTarget", function() return true end)
     expect(ns.Facade.Route:Guide(weapons).arrow.x).to_equal(0.44)
+    restore()
+  end)
+
+  local function collect(q)
+    return { id = "collect" .. q, elements = { { kind = "complete", questId = q } }, guards = {}, warnings = {},
+      point = { uiMapId = 1413, zx = 0.46, zy = 0.85, space = "map" }, text = "Get Khazgorm's Journal" }
+  end
+  local function inLog(q)
+    stub("IsQuestInLog", function(id) return id == q end)
+    stub("QuestObjectives", function() return { { finished = false } } end)
+    stub("HostileTarget", function() return false end)
+    stub("UnitInSight", function() return nil end)
+  end
+
+  it("aims a collect step at the nearest object that holds the item, by the object's name", function()
+    sources()
+    inLog(845)
+    use(4700, 8600)
+    local plan = ns.Facade.Route:Guide(collect(845))
+    expect({ plan.arrow.x, plan.arrow.y, plan.aim }).to_equal({ 0.48, 0.86, "Arrow: the nearest Khazgorm's Crate, for Khazgorm's Journal" })
+    restore()
+  end)
+
+  it("aims at the one NPC that drops the item, following his patrol when he walks one", function()
+    sources()
+    inLog(846)
+    use(4700, 8000)
+    local plan = ns.Facade.Route:Guide(collect(846))
+    expect({ plan.arrow.x, plan.arrow.y, plan.arrow.trail }).to_equal({ 0.47, 0.86, true })
+    expect(plan.path).to_equal(npcs[3392].paths)
+    expect(plan.aimBrief).to_equal("Prospector Khazgorm walks a path, following it")
+    restore()
+  end)
+
+  it("keeps a random drop on the nearest spawn of the mobs that drop it", function()
+    sources()
+    inLog(847)
+    use(4300, 7700)
+    local plan = ns.Facade.Route:Guide(collect(847))
+    expect({ plan.arrow.x, plan.arrow.y, plan.aim }).to_equal({ 0.434, 0.774, "Arrow: the nearest Plainstrider Beak you still need" })
     restore()
   end)
 

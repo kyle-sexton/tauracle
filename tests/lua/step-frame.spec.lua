@@ -119,6 +119,27 @@ describe("The step frame's model of a step", function()
     expect(string.sub(RouteLine.Detail(m), 1, #text)).to_equal(text)
   end)
 
+  it("says where each open objective's item comes from in the hover, and in short on the line when only one is open", function()
+    -- Gann's Reclamation (843) in the Bael'dun Digsite: the excavators and the foreman are done, the journal is left.
+    local l = look()
+    local game = { { "Bael'dun Excavator slain: 15/15", 15, 15 }, { "Bael'dun Foreman slain: 5/5", 5, 5 }, { "Khazgorm's Journal: 0/1", 0, 1 } }
+    local where = { [3] = { text = "Khazgorm's Journal: drops from Prospector Khazgorm at 47.4, 85.8, 92.5% chance", brief = "from Prospector Khazgorm" } }
+    l.name = function(q) return q == 843 and "Gann's Reclamation" or nil end
+    l.status = function() return "open" end
+    l.objectives = function() return 3 end
+    l.progress = function(_, i) return game[i][1], game[i][2], game[i][3] end
+    l.source = function(q, i) return q == 843 and where[i] or nil end
+    local step = { index = 120, text = "Kill dwarves at the digsite.", elements = { { kind = "complete", questId = 843 } } }
+    local m = RouteLine.Describe(step, { text = "Kill dwarves at the digsite." }, l)
+    expect(RouteLine.Headline(m)).to_equal("|cffffd100120|r" .. DOT .. "Gann's Reclamation" .. DOT .. "Khazgorm's Journal 0/1" .. DOT .. "from Prospector Khazgorm")
+    expect(RouteLine.Detail(m)).to_equal("Kill dwarves at the digsite.\n|cffffd100Where:|r Khazgorm's Journal: drops from Prospector Khazgorm at 47.4, 85.8, 92.5% chance")
+    game[2] = { "Bael'dun Foreman slain: 3/5", 3, 5 }
+    where[2] = { text = "Bael'dun Foreman: no source", brief = "x" }
+    m = RouteLine.Describe(step, { text = "Kill dwarves at the digsite." }, l)
+    expect(RouteLine.Headline(m)).to_equal("|cffffd100120|r" .. DOT .. "Gann's Reclamation" .. DOT .. "Foreman 3/5" .. DOT .. "Journal 0/1")
+    expect(m.sources).to_equal({ "Bael'dun Foreman: no source", "Khazgorm's Journal: drops from Prospector Khazgorm at 47.4, 85.8, 92.5% chance" })
+  end)
+
   it("says where the arrow aims when it is not the guide's point, on the line and in the hover", function()
     local m = RouteLine.Describe({ index = 9, text = "Talk to Gann Stonespire", elements = {} },
       { text = "Talk to Gann Stonespire", where = "The Barrens 46.0, 76.2", aim = "Gann Stonespire walks a path" }, look())

@@ -26,7 +26,8 @@ local quests = {
     objectives = { { { 300, nil, 1 } }, nil, { { 400, nil, 5 } }, { 76, 3000 }, nil, { { 133, "Cast it" } } },
     triggerEnd = { "Find the camp", { [141] = { { 60, 60 } } } },
     extraObjectives = { { { [141] = { { 70, 70 } } }, "event", "Use the totem", 2 }, { nil, "slay", "Unplaced", 1 } } },
-  [6] = { name = "Betrayal from Within", questLevel = 25, preQuestSingle = { 4, 5 }, preQuestGroup = { 3 }, exclusiveTo = { 7 } },
+  [6] = { name = "Betrayal from Within", questLevel = 25, preQuestSingle = { 4, 5 }, preQuestGroup = { 3 }, exclusiveTo = { 7 },
+    objectives = { nil, nil, { { 401, nil, 1 } } } },
 }
 local npcs = {
   [100] = { name = "Starter", spawns = { [141] = { { 50, 25 } } }, friendlyToFaction = "AH",
@@ -40,7 +41,7 @@ local npcs = {
 }
 for i = 1, 45 do npcs[310].spawns[141][i] = { i, i } end
 local objects = { [200] = { name = "Chest", spawns = { [141] = { { 20, 80 }, { 21, 81 } } } } }
-local items = { [400] = { name = "Claw", npcDrops = { 300 }, objectDrops = {} } }
+local items = { [400] = { name = "Claw", npcDrops = { 300 }, objectDrops = {} }, [401] = { name = "Journal", objectDrops = { 200 } } }
 local function entity(rows)
   return {
     Get = function(id, key) return rows[id] and rows[id][key] end,
@@ -101,6 +102,13 @@ describe("QuestieDB adapter", function()
     expect({ o[3].npcs, o[4].npcs }).to_equal({ { 300 }, { 301, 302 } })
     expect(o[4].elite).to_equal(false)
     expect(#o[4].points).to_equal(2)
+  end)
+
+  it("names the objects that hold a collect objective's item, with their spawns, and none for an item only NPCs drop", function()
+    local o = adapter.provides.QuestSource:Quest(6).objectives[1]
+    expect(o.objects).to_equal({ { id = 200, name = "Chest", points = { { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } } } })
+    expect({ o.npcs, #o.points }).to_equal({ {}, 2 })
+    expect(adapter.provides.QuestSource:Quest(2).objectives[3].objects).to_be_nil()
   end)
 
   it("gives one quest's type and flag fields", function()

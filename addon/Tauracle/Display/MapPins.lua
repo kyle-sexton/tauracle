@@ -1,7 +1,7 @@
 -- The only code that draws on the world map and minimap. Slices hand it pins by layer; one pin per key, so a spot
 -- two sources both know shows once (Brief AC2), and pins of any layers that stand within MERGE_RADIUS of each other
 -- on one map draw as one pin whose tooltip lists them all (T17), the layer earliest in LAYER_ORDER in front.
--- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b? } } (or a function that returns them, run
+-- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b?, once? } } (or a function that returns them, run
 -- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that colour instead of the icon), collapse?
 -- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (no source line), minimap?, world?
 -- (false: minimap only), provenance }.
@@ -51,7 +51,8 @@ end
 
 -- The tooltip of a drawn pin and the pins merged into it (MapPins.Group), each pin's lines apart from the next by a
 -- blank line. Pins that `collapse` and share their first line (an objective's quest) show it once, with each other line
--- once and how many pins repeat it: "Collect Razormane Backstabber x3", or "(3 spots)" after a line that ends in a count.
+-- once and how many pins repeat it: "Collect Razormane Backstabber x3", or "(3 spots)" after a line that ends in a count;
+-- a line marked `once` (where an objective's item comes from) shows once with no count.
 local function tooltipLines(group)
   local blocks, byHead = {}, {}
   for _, pin in ipairs(group) do
@@ -79,7 +80,7 @@ local function tooltipLines(group)
     if b > 1 then out[#out + 1] = { " " } end
     for i, line in ipairs(block.lines) do
       local n = block.counts[i]
-      if n > 1 then
+      if n > 1 and not line.once then
         local text = line[1] .. (string.find(line[1], " x%d+$") and string.format(" (%d spots)", n) or (" x" .. n))
         line = { text, line[2], line[3], line[4] }
       end

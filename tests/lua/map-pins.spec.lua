@@ -232,6 +232,16 @@ describe("MapPins dots and merged tooltips", function()
     })
   end)
 
+  it("shows a line marked once a single time in a merged tooltip, with no count", function()
+    local function pin(n)
+      return { key = "objective:" .. n, collapse = true, noSource = true, provenance = verified,
+        lines = { { "Gann's Reclamation" }, { "Collect Khazgorm's Journal", 1, 1, 1 }, { "drops from Prospector Khazgorm", 0.7, 0.7, 0.7, once = true } } }
+    end
+    expect(ns.MapPins.TooltipLines({ pin(1), pin(2), pin(3) })).to_equal({
+      { "Gann's Reclamation" }, { "Collect Khazgorm's Journal x3", 1, 1, 1 }, { "drops from Prospector Khazgorm", 0.7, 0.7, 0.7, once = true },
+    })
+  end)
+
   it("lists unmerged pins one after another, each with its source, as before", function()
     local a = { key = "node:1", label = "", title = "Copper Vein", provenance = verified }
     local b = { key = "node:2", label = "", title = "Copper Vein", provenance = verified }
