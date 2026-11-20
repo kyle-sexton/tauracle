@@ -66,6 +66,16 @@ describe("The leveling tracker's numbers", function()
     expect(T.KillXp("Kobold Vermin dies, you gain 90 experience. (+45 exp Rested bonus)")).to_equal(90)
     expect(T.KillXp("You feel rested.")).to_be_nil()
   end)
+
+  it("counts a kill's group bonus with the kill, not as other experience", function()
+    expect(T.KillXp("Kobold Vermin dies, you gain 45 experience. (+9 group bonus)")).to_equal(54)
+    expect(T.KillXp("Kobold Vermin dies, you gain 45 experience. (+9 exp Group bonus)")).to_equal(54)
+    expect(T.KillXp("Kobold Vermin dies, you gain 90 experience. (+45 exp Rested bonus, +9 exp group bonus)")).to_equal(99)
+  end)
+
+  it("says a level with no experience yet has none, instead of three zeros", function()
+    expect(T.Lines({ levels = {} }, 12)).to_equal({ "Level 12 so far: 0s, 0 deaths; no experience yet this level" })
+  end)
 end)
 
 describe("The leveling tracker in play", function()

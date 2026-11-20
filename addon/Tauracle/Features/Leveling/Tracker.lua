@@ -72,8 +72,9 @@ function Tracker.Duration(seconds)
 end
 
 local function line(prefix, l)
-  return string.format("%s: %s, %d %s; experience from quests %d, kills %d, other %d", prefix, Tracker.Duration(l.seconds),
-    l.deaths, l.deaths == 1 and "death" or "deaths", l.quest, l.kill, l.other)
+  local head = string.format("%s: %s, %d %s", prefix, Tracker.Duration(l.seconds), l.deaths, l.deaths == 1 and "death" or "deaths")
+  if l.quest + l.kill + l.other == 0 then return head .. "; no experience yet this level" end
+  return string.format("%s; experience from quests %d, kills %d, other %d", head, l.quest, l.kill, l.other)
 end
 
 --- The Now tab's lines: level `n` so far, then the last SHOWN finished levels, newest first.
@@ -85,8 +86,13 @@ function Tracker.Lines(data, n)
   return lines
 end
 
---- The first number after "gain" in a kill line ("Kobold dies, you gain 45 experience."), or nil.
-function Tracker.KillXp(message) return tonumber(string.match(message or "", "gain (%d+)")) end
+--- The first number after "gain" in a kill line ("Kobold dies, you gain 45 experience."), plus its group bonus
+--- ("(+9 group bonus)", "(+45 exp Rested bonus, +9 exp group bonus)"), which the first number leaves out; or nil.
+function Tracker.KillXp(message)
+  local xp = tonumber(string.match(message or "", "gain (%d+)"))
+  if not xp then return nil end
+  return xp + (tonumber(string.match(string.lower(message), "%+(%d+)[%a ]-group bonus")) or 0)
+end
 
 -- The character's record, made when missing.
 function Tracker:Data()
