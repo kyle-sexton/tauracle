@@ -347,57 +347,25 @@ function CombatSetup.Covered(macros, nameOf)
   return covered, by
 end
 
-local function pageOf(slot) return math.floor((slot - 1) / 12) + 1 end
 -- The side bars (Bar 2 to Bar 5) show whatever the main bar pages to.
 local function always(slot) return slot >= 25 and slot <= 72 end
-
--- The spells a macro covers on the main bar and the form pages, where the macro sits on that page or on a side bar.
-local function dedupe(macros, env, out, taken, sitsOf, coversOf)
-  if not env.covers then return end
-  local scan = {}
-  for slot = 1, 12 do scan[#scan + 1] = slot end
-  for _, page in ipairs(env.formPages or {}) do
-    for i = 1, 12 do scan[#scan + 1] = (page - 1) * 12 + i end
-  end
-  for _, slot in ipairs(scan) do
-    local a = not taken[slot] and env.actionAt(slot)
-    if a and a.kind == "spell" then
-      for _, m in ipairs(macros) do
-        local seen = false
-        for _, s in ipairs(sitsOf[m]) do
-          if always(s) or pageOf(s) == pageOf(slot) then seen = true end
-        end
-        if seen and coversOf(m.name)[a.name] then
-          out.dedupes[#out.dedupes + 1] = { slot = slot, was = a.name, by = m.name }
-          break
-        end
-      end
-    end
-  end
-end
+local function pageOf(slot) return math.floor((slot - 1) / 12) + 1 end
 
 --- Where the macros go. One with a `bar` button takes that main-bar slot, and with `forms` the same button on each
 --- page in env.formPages; bar = "free" takes the first empty main-bar slot while the macro is on no bar; bar = false
 --- (a mouse-button macro) takes none; any other takes the first empty SLOTS slot while it is on no bar. A slot a
---- macro takes that holds a Tauracle macro or a spell that macro casts (by name) is replaced; anything
---- else moves to the first empty SPARE slot, and with none keeps its slot. A bar macro leaves every other slot it
---- holds. An action never moves twice: a second copy, or one with a copy the player still sees on a slot the
---- layout keeps (a side bar, or the same page), is dropped (`kept` names that slot). Then each spell a macro covers
---- on the main bar or a form page where that macro sits (or with it on a side bar) is cleared (`dedupes`).
---- env: actionAt(slot) -> { name, kind } | nil, slotsOf(name) -> { slot }, covers (macro name -> the names it covers;
---- else covered, one set for all), formPages.
---- { places = { { name, slot, was, move, drop, kept } }, clears = { { name, slot } }, unplaced = { { name, slot, was } },
---- dedupes = { { slot, was, by } } }.
+--- macro takes that holds a Tauracle macro is replaced; anything else, a spell the macro casts too (the player
+--- keeps a button for each), moves to the first empty SPARE slot, and with none keeps its slot. A bar macro leaves
+--- every other slot it holds. An action never moves twice: a second copy, or one with a copy the player still sees
+--- on a slot the layout keeps (a side bar, or the same page), is dropped (`kept` names that slot).
+--- env: actionAt(slot) -> { name, kind } | nil, slotsOf(name) -> { slot }, formPages.
+--- { places = { { name, slot, was, move, drop, kept } }, clears = { { name, slot } }, unplaced = { { name, slot, was } } }.
 function CombatSetup.Layout(macros, env)
-  local out, taken = { places = {}, clears = {}, unplaced = {}, dedupes = {} }, {}
+  local out, taken = { places = {}, clears = {}, unplaced = {} }, {}
   local function first(list)
     for _, slot in ipairs(list) do
       if not taken[slot] and env.actionAt(slot) == nil then return slot end
     end
-  end
-  local function coversOf(name)
-    if env.covers then return env.covers[name] or {} end
-    return env.covered or {}
   end
   -- The slots macros take by button, and where each action sits now (kind:name -> slots).
   local fixed, at = {}, {}
@@ -417,7 +385,7 @@ function CombatSetup.Layout(macros, env)
       table.insert(at[k], slot)
     end
   end
-  local movedTo, sitsOf = {}, {}
+  local movedTo = {}
   -- A copy of `a` the player still sees once `slot` changes: on a side bar or on slot's page, kept by the layout.
   local function copyOf(a, slot)
     for _, s in ipairs(at[a.kind .. ":" .. tostring(a.name)] or {}) do
@@ -439,16 +407,14 @@ function CombatSetup.Layout(macros, env)
       targets[1] = first(CombatSetup.SLOTS)
       if not targets[1] then out.unplaced[#out.unplaced + 1] = { name = m.name } end
     end
-    local isTarget, sits = {}, {}
+    local isTarget = {}
     for _, slot in ipairs(targets) do
       isTarget[slot], taken[slot] = true, true
       local a = env.actionAt(slot)
-      if a and a.kind == "macro" and a.name == m.name then
-        sits[#sits + 1] = slot
-      else
+      if not (a and a.kind == "macro" and a.name == m.name) then
         local place = { name = m.name, slot = slot, was = a and a.name }
         local ours = a ~= nil and a.kind == "macro" and string.sub(a.name or "", 1, 5) == "TAUR_"
-        place.drop = a ~= nil and (ours or (a.kind == "spell" and coversOf(m.name)[a.name] == true)) or nil
+        place.drop = ours or nil
         if a and not place.drop then
           local k = a.kind .. ":" .. tostring(a.name)
           place.kept = movedTo[k] or copyOf(a, slot)
@@ -463,20 +429,13 @@ function CombatSetup.Layout(macros, env)
           out.unplaced[#out.unplaced + 1] = { name = m.name, slot = slot, was = a.name }
         else
           out.places[#out.places + 1] = place
-          sits[#sits + 1] = slot
         end
       end
     end
     for _, slot in ipairs(env.slotsOf(m.name)) do
-      if type(m.bar) == "number" and not isTarget[slot] then
-        out.clears[#out.clears + 1] = { name = m.name, slot = slot }
-      else
-        sits[#sits + 1] = slot
-      end
+      if type(m.bar) == "number" and not isTarget[slot] then out.clears[#out.clears + 1] = { name = m.name, slot = slot } end
     end
-    sitsOf[m] = sits
   end
-  dedupe(macros, env, out, taken, sitsOf, coversOf)
   return out
 end
 

@@ -259,18 +259,17 @@ describe("Combat setup templates", function()
     expect(CS.KeyLabel("BUTTON4")).to_equal("Side mouse button 4")
   end)
 
-  it("lays a macro on its main-bar button, moving what was there to a free side-bar slot, or replacing a covered spell when none is free", function()
+  it("lays a macro on its main-bar button, moving what was there (a spell it casts too) to a free side-bar slot, or not at all when none is free", function()
     local slots = { [1] = { kind = "spell", name = "Claw" }, [2] = { kind = "spell", name = "Rake" } }
-    local env = { actionAt = function(slot) return slots[slot] end, slotsOf = function() return {} end,
-      covered = { Claw = true }, formPages = {} }
+    local env = { actionAt = function(slot) return slots[slot] end, slotsOf = function() return {} end, formPages = {} }
     local out = CS.Layout({ { name = "TAUR_A", bar = 1 }, { name = "TAUR_B", bar = 2 } }, env)
-    expect(out.places[1]).to_equal({ name = "TAUR_A", slot = 1, was = "Claw", drop = true })
-    expect(out.places[2].move).to_equal(61)
+    expect(out.places[1]).to_equal({ name = "TAUR_A", slot = 1, was = "Claw", move = 61 })
+    expect(out.places[2].move).to_equal(62)
     for slot = 13, 72 do slots[slot] = slots[slot] or { kind = "spell", name = "Full" } end
     out = CS.Layout({ { name = "TAUR_A", bar = 1 }, { name = "TAUR_B", bar = 2 } }, env)
-    expect(out.places[1].drop).to_equal(true)
-    expect(#out.places).to_equal(1)
-    expect(out.unplaced[1]).to_equal({ name = "TAUR_B", slot = 2, was = "Rake" })
+    expect(#out.places).to_equal(0)
+    expect(out.unplaced[1]).to_equal({ name = "TAUR_A", slot = 1, was = "Claw" })
+    expect(out.unplaced[2]).to_equal({ name = "TAUR_B", slot = 2, was = "Rake" })
     expect(#CS.Layout({ { name = "TAUR_K", bar = false, key = "BUTTON4" } }, env).places).to_equal(0)
   end)
 
@@ -290,16 +289,6 @@ describe("Combat setup templates", function()
   local ATTACK, WRATH = { kind = "spell", name = "Attack" }, { kind = "spell", name = "Wrath" }
   local ON_FORMS = { { name = "TAUR_Attack", bar = 1, forms = true }, { name = "TAUR_Finisher", bar = 2, forms = true } }
 
-  it("drops auto attack a /startattack macro replaces on each page, and moves Wrath once", function()
-    local slots = { [1] = ATTACK, [73] = ATTACK, [85] = ATTACK, [2] = WRATH }
-    local out = CS.Layout(ON_FORMS, bars(slots, { TAUR_Attack = { Attack = true }, TAUR_Finisher = { Attack = true } }))
-    expect(out.places[1]).to_equal({ name = "TAUR_Attack", slot = 1, was = "Attack", drop = true })
-    expect(out.places[2]).to_equal({ name = "TAUR_Attack", slot = 73, was = "Attack", drop = true })
-    expect(out.places[3]).to_equal({ name = "TAUR_Attack", slot = 85, was = "Attack", drop = true })
-    expect(out.places[4]).to_equal({ name = "TAUR_Finisher", slot = 2, was = "Wrath", move = 61 })
-    expect(#out.places).to_equal(6)
-  end)
-
   it("never moves the same action twice: the copies after the first are dropped", function()
     local slots = { [1] = ATTACK, [73] = ATTACK, [85] = ATTACK, [2] = WRATH }
     local out = CS.Layout(ON_FORMS, bars(slots, {}))
@@ -316,16 +305,15 @@ describe("Combat setup templates", function()
     expect(out.places[1]).to_equal({ name = "TAUR_Finisher", slot = 2, was = "Wrath", move = 61 })
   end)
 
-  it("clears a spell a macro covers from the main bar and the form pages that macro sits on, and nothing else", function()
+  it("leaves a spell a macro casts on its own buttons, clearing only the macro's own slot off its button", function()
     local FIN, RIP = { kind = "macro", name = "TAUR_Finisher" }, { kind = "spell", name = "Rip" }
     local slots = { [2] = FIN, [74] = FIN, [76] = RIP, [6] = RIP, [64] = RIP }
-    local covers, on = { TAUR_Finisher = { Rip = true } }, { TAUR_Finisher = { 2, 74 } }
-    local out = CS.Layout({ { name = "TAUR_Finisher", bar = 2, forms = true } }, bars(slots, covers, { 7 }, on))
-    expect(#out.places).to_equal(0)
-    expect(out.dedupes).to_equal({ { slot = 6, was = "Rip", by = "TAUR_Finisher" }, { slot = 76, was = "Rip", by = "TAUR_Finisher" } })
-    out = CS.Layout({ { name = "TAUR_Finisher", bar = 2 } }, bars(slots, covers, { 7 }, on))
+    local on = { TAUR_Finisher = { 2, 74 } }
+    local out = CS.Layout({ { name = "TAUR_Finisher", bar = 2, forms = true } }, bars(slots, {}, { 7 }, on))
+    expect(#out.places + #out.clears).to_equal(0)
+    out = CS.Layout({ { name = "TAUR_Finisher", bar = 2 } }, bars(slots, {}, { 7 }, on))
     expect(out.clears).to_equal({ { name = "TAUR_Finisher", slot = 74 } })
-    expect(out.dedupes).to_equal({ { slot = 6, was = "Rip", by = "TAUR_Finisher" } })
+    expect(#out.places).to_equal(0)
   end)
 
   it("undoes only the slots the setup changed that nobody changed since, and names what it cannot place", function()
@@ -432,9 +420,9 @@ describe("First setup on Turok", function()
     expect(setupDialog().shown).to_equal(true)
     expect(game.writes).to_equal(0)
     local text = ns.CombatSetupConfirm.body.text
-    expect(text:find("Main bar 1: Claw -> TAUR_Builder (TAUR_Builder does what Claw did)", 1, true) ~= nil).to_equal(true)
+    expect(text:find("Main bar 1: Claw -> TAUR_Builder (Claw moves to Bar 2 button 2)", 1, true) ~= nil).to_equal(true)
     expect(text:find("Cat Form bar 1: empty -> TAUR_Builder", 1, true) ~= nil).to_equal(true)
-    expect(text:find("Main bar 2: Rake -> TAUR_Finisher (Rake moves to Bar 2 button 2)", 1, true) ~= nil).to_equal(true)
+    expect(text:find("Main bar 2: Rake -> TAUR_Finisher (Rake moves to Bar 2 button 3)", 1, true) ~= nil).to_equal(true)
     expect(text:find("Side mouse button 5: TAUR_Finisher (was TOGGLEAUTORUN)", 1, true) ~= nil).to_equal(true)
     expect(text:find("Middle mouse button: Interact", 1, true) ~= nil).to_equal(true)
     expect(text:find("account-wide: the mouse buttons change on every character", 1, true) ~= nil).to_equal(true)
@@ -474,8 +462,8 @@ describe("First setup on Turok", function()
     expect(game.slots[1]).to_equal("TAUR_Builder")
     expect(game.slots[73]).to_equal("TAUR_Builder")
     expect(game.slots[2]).to_equal("TAUR_Finisher")
-    expect(game.slots[62]).to_equal("Rake")
-    for _, what in pairs(game.slots) do expect(what ~= "Claw").to_equal(true) end
+    expect(game.slots[62]).to_equal("Claw")
+    expect(game.slots[63]).to_equal("Rake")
     expect(game.bindings.BUTTON4).to_be_nil()
     expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
     expect(game.bindings.BUTTON3).to_equal("INTERACTTARGET")
@@ -493,7 +481,7 @@ describe("First setup on Turok", function()
     expect(e.subject).to_equal("setup")
     expect(e.data.created).to_equal("TAUR_Builder,TAUR_Finisher")
     expect(e.data.placed).to_equal("TAUR_Builder@1,TAUR_Builder@73,TAUR_Finisher@2")
-    expect(e.data.moved).to_equal("2>62")
+    expect(e.data.moved).to_equal("1>62,2>63")
     expect(e.data.bindings).to_equal("BUTTON5=MACRO TAUR_Finisher,BUTTON3=INTERACTTARGET")
     expect(e.data.edits).to_equal(0)
     expect(e.data.autoLootDefault).to_equal("1")
@@ -554,7 +542,7 @@ describe("Set up combat again", function()
   it("offers a binding that differs even when every macro exists and is placed", function()
     click("TauracleCombatSetup", "Set up")
     lootDialog():Hide()
-    expect(game.slots[63]).to_equal("TAUR_CatDash")
+    expect(game.slots[64]).to_equal("TAUR_CatDash")
     expect(game.icons.TAUR_CatDash).to_equal("Ability_Druid_Dash")
     game.bindings.BUTTON5 = "MOVEFORWARD"
     CS:Offer("again")
@@ -993,35 +981,38 @@ describe("The bars stay yours", function()
   end
   local function has(text, line) return string.find(text, line, 1, true) ~= nil end
 
-  it("lists and clears a spell a placed macro covers on the main bar and the form page it sits on, and only what it listed", function()
+  local movedTo
+  it("keeps a button for a spell a placed macro casts, on the main bar and the form page it sits on", function()
     setupDialog():Hide()
     lootDialog():Hide()
-    game.slots[7], game.slots[76], game.slots[80] = "Rip", "Rip", "Claw"
+    game.slots[7], game.slots[76], game.slots[80], game.slots[73] = "Rip", "Rip", "Claw", "Wrath"
     CS:Offer("again")
     local text = ns.CombatSetupConfirm.body.text
-    expect(has(text, "Main bar 7: Rip -> empty (TAUR_Finisher casts Rip)")).to_equal(true)
-    expect(has(text, "Cat Form bar 8: Claw -> empty (TAUR_Builder casts Claw)")).to_equal(true)
-    expect(has(text, "Cat Form bar 4")).to_equal(false)
-    game.slots[9] = "Rip"
+    expect(has(text, "Rip -> empty")).to_equal(false)
+    expect(has(text, "Claw -> empty")).to_equal(false)
+    expect(has(text, "Cat Form bar 1: Wrath -> TAUR_Builder (Wrath moves to")).to_equal(true)
     click("TauracleCombatSetup", "Set up")
     lootDialog():Hide()
-    expect(game.slots[7]).to_be_nil()
-    expect(game.slots[80]).to_be_nil()
+    expect(game.slots[7]).to_equal("Rip")
+    expect(game.slots[80]).to_equal("Claw")
     expect(game.slots[76]).to_equal("Rip")
-    expect(game.slots[9]).to_equal("Rip")
-    expect(last("combat-setup").data.deduped).to_equal("Rip@7,Claw@80")
+    expect(game.slots[73]).to_equal("TAUR_Builder")
+    movedTo = tonumber(string.match(last("combat-setup").data.moved, "73>(%d+)"))
+    expect(game.slots[movedTo]).to_equal("Wrath")
+    expect(last("combat-setup").data.deduped).to_be_nil()
   end)
 
   it("Undo last setup puts back what the setup changed, and leaves a slot you changed since", function()
-    game.slots[80] = "Rake"
+    game.slots[movedTo] = "Rake"
     CS:Undo()
-    expect(game.slots[7]).to_equal("Rip")
-    expect(game.slots[80]).to_equal("Rake")
+    expect(game.slots[73]).to_equal("Wrath")
+    expect(game.slots[movedTo]).to_equal("Rake")
     local lines = reports[#reports]
     expect(lines[1]).to_equal("Undid the last setup: 1 slots put back.")
-    expect(lines[2]).to_equal("Left as you changed them since: Cat Form bar 8")
+    expect(lines[2]).to_equal("Left as you changed them since: " .. CS.SlotLabel(movedTo))
     expect(last("combat-setup").subject).to_equal("undo")
-    expect(last("combat-setup").data.restored).to_equal("Rip@7")
+    expect(last("combat-setup").data.restored).to_equal("Wrath@73")
+    game.slots[movedTo], game.slots[73] = nil, "TAUR_Builder"
     CS:Undo()
     expect(reports[#reports][1]).to_equal("No setup to undo.")
   end)

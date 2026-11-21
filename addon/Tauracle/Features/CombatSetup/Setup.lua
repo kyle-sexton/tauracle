@@ -117,8 +117,7 @@ function CS:Read()
     diff = self.Diff(wanted, current, macros.free + #obsolete, state().icons) }
 end
 
--- The bars as Layout reads them: each slot's action, each macro's slots, the spells the plan's macros cover and the
--- form pages this character has.
+-- The bars as Layout reads them: each slot's action, each macro's slots and the form pages this character has.
 local function bars()
   local actions, slots = {}, {}
   for slot = 1, 120 do
@@ -133,9 +132,8 @@ local function bars()
   for _, f in ipairs(CS.FORM_PAGES) do
     if api.KnownSpell(f.spell) then pages[#pages + 1] = f.page end
   end
-  local covered, covers = CS.Covered(ns.Plan:Get().macros, api.SpellName)
   return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
-    covered = covered, covers = covers, formPages = pages }
+    formPages = pages }
 end
 
 -- The macros the offer lays out: the offered plan macros, then (the whole setup) the KEPT ones that exist, each on
@@ -177,11 +175,10 @@ local function offerFor(read, whole, editsPending)
   local layout = layoutFor(read, names, whole)
   local bindings = CS.Bindings(read.wanted, names, whole, api.BindingAction)
   local key = table.concat({ join(list), join(bindings, function(b) return b.key .. "=" .. b.command end),
-    join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end),
-    join(layout.dedupes, function(d) return d.was .. "@" .. d.slot end) }, "|")
+    join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end) }, "|")
   -- Nothing to write: no new macro, no edit waiting, nothing to delete, no slot to fill or empty, no key to bind.
   local empty = #read.diff.create == 0 and not (editsPending and #read.diff.edit > 0) and #read.obsolete == 0
-    and #layout.places == 0 and #layout.clears == 0 and #layout.dedupes == 0 and #bindings == 0
+    and #layout.places == 0 and #layout.clears == 0 and #bindings == 0
   return { names = names, list = list, isNew = isNew, isEdit = isEdit, layout = layout, bindings = bindings,
     obsolete = read.obsolete, whole = whole, key = key, empty = empty }
 end
@@ -197,7 +194,7 @@ local function setupText(offer, read)
   if #macros > 0 then lines[#lines + 1] = "Macros: " .. table.concat(macros, ", ") end
   if #offer.obsolete > 0 then lines[#lines + 1] = "Delete unused macros: " .. table.concat(offer.obsolete, ", ") end
   local layout = offer.layout
-  if #layout.places + #layout.clears + #layout.dedupes > 0 then lines[#lines + 1] = "Buttons:" end
+  if #layout.places + #layout.clears > 0 then lines[#lines + 1] = "Buttons:" end
   for _, p in ipairs(layout.places) do
     local line = "  " .. CS.SlotLabel(p.slot) .. ": " .. (p.was or "empty") .. " -> " .. p.name
     if p.move then line = line .. " (" .. p.was .. " moves to " .. CS.SlotLabel(p.move) .. ")" end
@@ -209,9 +206,6 @@ local function setupText(offer, read)
     lines[#lines + 1] = line
   end
   for _, c in ipairs(layout.clears) do lines[#lines + 1] = "  " .. CS.SlotLabel(c.slot) .. ": " .. c.name .. " -> empty" end
-  for _, d in ipairs(layout.dedupes) do
-    lines[#lines + 1] = "  " .. CS.SlotLabel(d.slot) .. ": " .. d.was .. " -> empty (" .. d.by .. " casts " .. d.was .. ")"
-  end
   for _, u in ipairs(layout.unplaced) do
     lines[#lines + 1] = u.slot and string.format("Not placed: %s (%s holds %s and the other bars have no empty slot)", u.name,
       CS.SlotLabel(u.slot), u.was) or ("No empty bar slot for: " .. u.name)
@@ -280,12 +274,11 @@ local function snapshot()
   return bars
 end
 
--- Whether the offer's preview showed this slot losing `was` (a drop, a clear or a dedupe): nothing else is cleared.
+-- Whether the offer's preview showed this slot losing `was` (a drop or a clear): nothing else is cleared.
 local function shown(offer, slot, was)
   local layout = offer.layout or {}
   for _, p in ipairs(layout.places or {}) do if p.drop and p.slot == slot and p.was == was then return true end end
   for _, c in ipairs(layout.clears or {}) do if c.slot == slot and c.name == was then return true end end
-  for _, d in ipairs(layout.dedupes or {}) do if d.slot == slot and d.was == was then return true end end
   return false
 end
 
@@ -313,7 +306,7 @@ function CS:Apply(offer)
   for _, c in ipairs(layout.clears) do
     if shown(offer, c.slot, c.name) then api.ClearAction(c.slot) end
   end
-  local placed, moved, deduped = {}, {}, {}
+  local placed, moved = {}, {}
   for _, p in ipairs(layout.places) do
     local ok = true
     if read.current[p.name] == nil then
@@ -325,9 +318,6 @@ function CS:Apply(offer)
       ok = shown(offer, p.slot, p.was) and api.ClearAction(p.slot)
     end
     if ok and api.PlaceMacro(p.name, p.slot) then placed[#placed + 1] = p.name .. "@" .. p.slot end
-  end
-  for _, d in ipairs(layout.dedupes) do
-    if shown(offer, d.slot, d.was) and api.ClearAction(d.slot) then deduped[#deduped + 1] = d.was .. "@" .. d.slot end
   end
   local bound = {}
   for _, b in ipairs(offer.bindings) do
@@ -342,7 +332,6 @@ function CS:Apply(offer)
   s.barsBefore, s.barsAfter = before, snapshot()
   return { subject = "setup", data = {
     created = join(created), edits = edits, placed = table.concat(placed, ","), moved = table.concat(moved, ","),
-    deduped = table.concat(deduped, ","),
     deleted = join(deleted), bindings = table.concat(bound, ","), skipped = skippedText(read), full = join(read.diff.full),
   } }
 end
