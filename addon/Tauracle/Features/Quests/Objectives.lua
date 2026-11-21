@@ -1,7 +1,8 @@
 -- The quests in the log and what is left of them: pins where each open objective's mobs, objects, drops and event
 -- areas are (QuestieDB spawns, in the game's objective order), on the zone map and the minimap, gone once the
--- objective is done, for the quests of the route's current and next steps unless questObjectivesAll asks for every
--- quest (Scope); and the index of the NPCs all those objectives need, which the tooltips and nameplates read.
+-- objective is done, for every quest in the log, those off the route's current and next steps dimmed, or with
+-- questObjectivesAll off for the route's only (Scope); and the index of the NPCs all those objectives need, which the
+-- tooltips and nameplates read.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -145,13 +146,16 @@ function Objectives:ByNpc()
   return out
 end
 
---- Which quests get objective pins: { [questId] = true } and "route" for the quests of the route's current and
---- next steps (Route:Window), an empty set while the route data is still loading; nil and "all" for every quest in
---- the log, with the questObjectivesAll switch on or when the route gives no steps (complete mode, no route source).
+--- Which quests get objective pins: the route's, { [questId] = true } for the quests of the route's current and next
+--- steps (Route:Window), an empty set while the route data is still loading; and the scope, "all" (the
+--- questObjectivesAll switch, on by default) for every quest in the log with those off the route dimmed, "route" for
+--- the route's only. nil and "all" when the route gives no steps (complete mode, no route source): every quest, none
+--- dimmed.
 function Objectives:Scope()
   local route = ns.Facade.Route
-  if ns.Features:IsOn("questObjectivesAll") or not route then return nil, "all" end
-  if route.Loading and route:Loading() then return {}, "route" end
+  if not route then return nil, "all" end
+  local scope = ns.Features:IsOn("questObjectivesAll") and "all" or "route"
+  if route.Loading and route:Loading() then return {}, scope end
   local window = route:Window()
   if not window then return nil, "all" end
   local ids = {}
@@ -160,7 +164,7 @@ function Objectives:Scope()
       if element.questId then ids[element.questId] = true end
     end
   end
-  return ids, "route"
+  return ids, scope
 end
 
 local ORIGIN = { own = "where you finished it", seed = "where Next Step players finished it" }
@@ -246,30 +250,40 @@ local function spotPin(uiMapId, open, tip)
     menu = shared and function() return Objectives:SpotMenu(q.id, open.index) end or nil }
 end
 
---- The pins of the open objectives on `uiMapId`; with `only` ({ [questId] = true }), only those quests'. An
---- objective with a learned spot shows that one spot (nothing here when the spot is on another map), else every
---- QuestieDB spawn on the map. Each is a dot in its quest's colour whose repeats collapse in a merged tooltip, with no
---- source line there (Refresh journals the sources).
-function Objectives:PinsFor(uiMapId, only)
-  local pins = {}
+--- The pins of the open objectives on `uiMapId`; with `only` ({ [questId] = true }, the route's), only those quests',
+--- unless `scope` is "all": then every quest's, those not in `only` dimmed and marked offRoute, after the route's so a
+--- merged pin holding a route quest's spot is a route one (MapPins draws the first in front). An objective with a
+--- learned spot shows that one spot (nothing here when the spot is on another map), else every QuestieDB spawn on the
+--- map. Each is a dot in its quest's colour whose repeats collapse in a merged tooltip, with no source line there
+--- (Refresh journals the sources).
+function Objectives:PinsFor(uiMapId, only, scope)
+  local route, other = {}, {}
   for _, open in ipairs(self:Open()) do
     local q, o = open.quest, open.objective
-    local tip = tipLines(q, o)
-    local spot = (not only or only[q.id]) and spotPin(uiMapId, open, tip)
-    if spot then pins[#pins + 1] = spot end
-    if spot == nil and (not only or only[q.id]) then
-      for _, p in ipairs(o.points or {}) do
-        if p.uiMapId == uiMapId then
-          pins[#pins + 1] = {
-            key = string.format("objective:%d:%d:%d:%.3f:%.3f", q.id, open.index, uiMapId, p.x, p.y),
-            point = p, label = "", title = q.name, dot = Objectives.Color(q.id), collapse = true, noSource = true, minimap = true,
-            lines = tip, provenance = open.provenance,
-          }
+    local offRoute = (only and not only[q.id]) or nil
+    if not offRoute or scope == "all" then
+      local pins = offRoute and other or route
+      local tip = tipLines(q, o)
+      local spot = spotPin(uiMapId, open, tip)
+      if spot then
+        spot.dim, spot.offRoute = spot.dim or offRoute, offRoute
+        pins[#pins + 1] = spot
+      end
+      if spot == nil then
+        for _, p in ipairs(o.points or {}) do
+          if p.uiMapId == uiMapId then
+            pins[#pins + 1] = {
+              key = string.format("objective:%d:%d:%d:%.3f:%.3f", q.id, open.index, uiMapId, p.x, p.y),
+              point = p, label = "", title = q.name, dot = Objectives.Color(q.id), collapse = true, noSource = true, minimap = true,
+              lines = tip, provenance = open.provenance, dim = offRoute, offRoute = offRoute,
+            }
+          end
         end
       end
     end
   end
-  return pins
+  for _, pin in ipairs(other) do route[#route + 1] = pin end
+  return route
 end
 
 function Objectives:Refresh()
@@ -277,19 +291,20 @@ function Objectives:Refresh()
   if not uiMapId then return end
   self.byNpc = nil
   local only, scope = self:Scope()
-  local pins = ns.Features:IsOn("questObjectives") and self:PinsFor(uiMapId, only) or {}
-  local sources, seen = {}, {}
+  local pins = ns.Features:IsOn("questObjectives") and self:PinsFor(uiMapId, only, scope) or {}
+  local sources, seen, dimmed = {}, {}, 0
   for _, pin in ipairs(pins) do
     local id = pin.provenance and pin.provenance.sourceId
     if id and not seen[id] then seen[id], sources[#sources + 1] = true, id end
+    if pin.offRoute then dimmed = dimmed + 1 end
   end
   table.sort(sources)
   ns.CombatQueue:Run(function()
     local count = ns.MapPins:Replace("objectives", pins)
-    if count ~= self.count or scope ~= self.scope then
-      self.count, self.scope = count, scope
+    if count ~= self.count or scope ~= self.scope or dimmed ~= self.dimmed then
+      self.count, self.scope, self.dimmed = count, scope, dimmed
       ns.Journal:Append("objective-pins", "map:" .. uiMapId,
-        { uiMapId = uiMapId, count = count, scope = scope, sources = table.concat(sources, ",") })
+        { uiMapId = uiMapId, count = count, dimmed = dimmed, scope = scope, sources = table.concat(sources, ",") })
     end
   end)
 end

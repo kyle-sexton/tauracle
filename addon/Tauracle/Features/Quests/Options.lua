@@ -8,7 +8,7 @@ ns.Settings:Define({ key = "questPins", group = "Questing", label = "Quest pins 
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "questObjectives", group = "Questing", label = "Objective areas on the map",
-  description = "Marks where the mobs, objects and drops for the quests of your current and next route steps are, until each objective is done.",
+  description = "Marks where the mobs, objects and drops for the quests in your log are, until each objective is done.",
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "questXp", group = "Questing", label = "Quest experience on pins",
@@ -45,8 +45,8 @@ ns.Settings:Define({ key = "townsfolkPins", group = "Questing", label = "Flight 
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "questObjectivesAll", group = "Questing", label = "Objective areas for every quest in your log",
-  description = "Marks the objective areas of every quest in your log, not only the route's. Without a route (Complete everything) every quest is marked anyway.",
-  default = false, recommended = { fast = false, safe = false, complete = true } })
+  description = "Marks the objective areas of every quest in your log, those of quests off your current and next route steps dimmed; off marks the route's only. Without a route (Complete everything) every quest is marked anyway.",
+  default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "shareSpots", group = "Questing", label = "Share learned spots",
   description = "Sends where you finish objectives to your group and guild, and takes theirs; a shared spot is used once two players agree on it and you have none of your own.",

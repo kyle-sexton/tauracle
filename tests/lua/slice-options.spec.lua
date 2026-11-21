@@ -36,8 +36,8 @@ local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, 
   gatheringLearn = true, mapPinMerge = true, gatheringNearRoute = true, gatheringHideGrey = true }
 -- Phase 21's route automations and helpers, each its own switch, on by default.
 local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true }
--- Phase 26's switch back to objective areas for every quest in the log, off by default.
-local PHASE26 = { questObjectivesAll = false }
+-- Objective areas for every quest in the log, on by default; off marks the route's quests only.
+local PHASE26 = { questObjectivesAll = true }
 -- Phase 27's switch for sharing learned spots with the group and guild, on by default (PLAN Phase 27).
 local PHASE27 = { shareSpots = true }
 -- Abandoning the quests the triage finds not worth finishing, one click and one confirm, on by default.

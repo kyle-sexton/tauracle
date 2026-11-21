@@ -214,19 +214,65 @@ describe("Objective pins", function()
       end
     end
 
-    it("marks only the current and next route steps' quests, and journals the count with scope=route", function()
+    local function routeOnly(fn)
+      ns.Features:Set("questObjectivesAll", false)
+      withRoute(fn)
+      ns.Features:Set("questObjectivesAll", true)
+    end
+
+    it("marks every quest in the log by default, the route's in full colour and the others dimmed, and journals how many are dimmed", function()
+      expect(ns.Settings:Option("questObjectivesAll").default).to_equal(true)
+      expect(ns.Settings:Option("questObjectivesAll").recommended).to_equal({ fast = true, safe = true, complete = true })
       withRoute(function()
+        ns.QuestObjectives:Refresh()
+        local dim = {}
+        for _, pin in ipairs(ns.QuestObjectives:PinsFor(1413, ns.QuestObjectives:Scope())) do
+          dim[pin.title] = dim[pin.title] or {}
+          table.insert(dim[pin.title], pin.dim or false)
+        end
+        expect(dim).to_equal({ ["Raptor Hunt"] = { false, false, false }, ["Next Step"] = { false }, ["Off Route"] = { true, true } })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 6, dimmed = 2, scope = "all", sources = "Snapshot" })
+      end)
+    end)
+
+    it("names the quest and the objective in a dimmed pin's tooltip, as on a route quest's", function()
+      withRoute(function()
+        local pin = ns.QuestObjectives:PinsFor(1413, ns.QuestObjectives:Scope())[5]
+        expect({ pin.key, pin.dim }).to_equal({ "objective:55:1:1413:0.800:0.800", true })
+        expect(pin.lines).to_equal({ { "Off Route" }, { "|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Zhevra x4", 1, 1, 1 } })
+      end)
+    end)
+
+    it("puts route quests' pins first, so a merged pin holding a route quest's spot draws in full colour", function()
+      quests[49] = { id = 49, name = "Early Off Route", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
+        objectives = { { kind = "creature", id = 302, name = "Zhevra", count = 2, points = { P(0.401, 0.4) }, npcs = { 302 } } } }
+      withRoute(function()
+        log[49] = true
+        ns.QuestObjectives:Refresh()
+        local byKey = {}
+        for _, pin in ipairs(drawn.objectives) do byKey[pin.key] = pin end
+        local front = byKey["objective:50:2:1413:0.400:0.400"]
+        expect(front.dim).to_be_nil()
+        expect(front.members[1].key).to_equal("objective:49:1:1413:0.401:0.400")
+        expect(last().data.dimmed).to_equal(3)
+        log[49] = nil
+      end)
+      quests[49] = nil
+    end)
+
+    it("marks only the current and next route steps' quests with the switch off, and journals the count with scope=route", function()
+      routeOnly(function()
         ns.QuestObjectives:Refresh()
         local titles = {}
         for _, pin in ipairs(ns.QuestObjectives:PinsFor(1413, ns.QuestObjectives:Scope())) do titles[pin.title] = (titles[pin.title] or 0) + 1 end
         expect(titles).to_equal({ ["Raptor Hunt"] = 3, ["Next Step"] = 1 })
         expect(last().kind).to_equal("objective-pins")
-        expect(last().data).to_equal({ uiMapId = 1413, count = 4, scope = "route", sources = "Snapshot" })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 4, dimmed = 0, scope = "route", sources = "Snapshot" })
       end)
     end)
 
     it("draws a route quest's pin within the merge radius of another as one pin holding both", function()
-      withRoute(function()
+      routeOnly(function()
         ns.QuestObjectives:Refresh()
         expect(#drawn.objectives).to_equal(3)
         local front = drawn.objectives[1]
@@ -236,18 +282,17 @@ describe("Objective pins", function()
       end)
     end)
 
-    it("marks every quest in the log again with Objective areas for every quest in your log (off by default)", function()
-      expect(ns.Settings:Option("questObjectivesAll").default).to_equal(false)
+    it("switches between every quest and the route's only with Objective areas for every quest in your log", function()
       withRoute(function()
-        ns.Features:Set("questObjectivesAll", true)
-        expect(last().data).to_equal({ uiMapId = 1413, count = 6, scope = "all", sources = "Snapshot" })
         ns.Features:Set("questObjectivesAll", false)
-        expect(last().data.scope).to_equal("route")
+        expect(last().data).to_equal({ uiMapId = 1413, count = 4, dimmed = 0, scope = "route", sources = "Snapshot" })
+        ns.Features:Set("questObjectivesAll", true)
+        expect(last().data).to_equal({ uiMapId = 1413, count = 6, dimmed = 2, scope = "all", sources = "Snapshot" })
       end)
     end)
 
-    it("marks none while the route data is still loading, then the route's once it has loaded", function()
-      withRoute(function()
+    it("marks none with the switch off while the route data is still loading, then the route's once it has loaded", function()
+      routeOnly(function()
         ns.Facade.Route.Loading = function() return true end
         ns.QuestObjectives:Refresh()
         expect(#drawn.objectives).to_equal(0)
@@ -257,11 +302,22 @@ describe("Objective pins", function()
       end)
     end)
 
-    it("marks every quest in the log when the route gives no steps (complete mode, no route source)", function()
+    it("marks every quest dimmed while the route data is still loading, then the route's in full colour", function()
       withRoute(function()
+        ns.Facade.Route.Loading = function() return true end
+        ns.QuestObjectives:Refresh()
+        expect({ last().data.count, last().data.dimmed }).to_equal({ 6, 6 })
+        ns.Facade.Route.Loading = function() return false end
+        ns.QuestObjectives:Refresh()
+        expect({ last().data.count, last().data.dimmed }).to_equal({ 6, 2 })
+      end)
+    end)
+
+    it("marks every quest in the log, none dimmed, when the route gives no steps (complete mode, no route source)", function()
+      routeOnly(function()
         window = nil
         ns.QuestObjectives:Refresh()
-        expect(last().data).to_equal({ uiMapId = 1413, count = 6, scope = "all", sources = "Snapshot" })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 6, dimmed = 0, scope = "all", sources = "Snapshot" })
       end)
     end)
   end)
