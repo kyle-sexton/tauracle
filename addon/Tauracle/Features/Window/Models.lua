@@ -145,10 +145,11 @@ function Models.Gear(last, running, clock, auto)
 end
 
 -- The quest log triage's parts (Quests:Triage), in the order the tab lists them.
-local TRIAGE = { { "turnin", "Turn in on the way" }, { "abandon", "Not worth finishing" }, { "keep", "Keep" } }
+local TRIAGE = { { "turnin", "Turn in on the way" }, { "elsewhere", "Ready to turn in elsewhere" },
+  { "abandon", "Not worth finishing" }, { "keep", "Keep" } }
 
---- Quests: the report, then the quest log sorted into Turn in, Not worth finishing and Keep (Quests:Triage: { turnin,
---- abandon, keep } lists of { id, name, level?, reason }), each quest with why; `abandon` (Quests:AbandonAction) is the
+--- Quests: the report, then the quest log sorted into Turn in, Ready elsewhere, Not worth finishing and Keep
+--- (Quests:Triage: { turnin, elsewhere, abandon, keep } lists of { id, name, level?, reason }), each quest with why; `abandon` (Quests:AbandonAction) is the
 --- Not worth finishing part's one-click button.
 function Models.Quests(report, triage, abandon)
   local sections = withReport(report)

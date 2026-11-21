@@ -189,6 +189,9 @@ local function facts(self, id, used, path, who)
     q.onTheWay = q.yards <= ns.RoutePort.TURNIN_DETOUR
     q.yards = q.onTheWay and math.floor(q.yards + 0.5) or nil
     q.where = ends[1] and api.MapName(ends[1].uiMapId) or nil
+    for _, e in ipairs(ends) do
+      if who.zone and api.MapZone(e.uiMapId) == who.zone then q.here, q.where = true, api.MapName(e.uiMapId) break end
+    end
     return q
   end
   q.reward = rewardOf(id)
@@ -207,9 +210,9 @@ end
 -- QuestieDB's sort for Forever's Camping 101 profession quests (every one in data/quests has zoneOrSort -666).
 Quests.CAMPING = -666
 
-local BUCKETS = { "turnin", "keep", "abandon" }
+local BUCKETS = { "turnin", "elsewhere", "keep", "abandon" }
 
---- Each quest in the log sorted: { turnin = { row }, keep = { row }, abandon = { row } }, row = { id, name, level?, xp,
+--- Each quest in the log sorted: { turnin, elsewhere, keep, abandon = { row } } (QuestRules.Triage), row = { id, name, level?, xp,
 --- reason }, in log order, and `waiting` when a reward's item data has not loaded yet. Journals one quest-triage entry each
 --- time the sort differs from the last one.
 function Quests:Triage()
@@ -220,7 +223,9 @@ function Quests:Triage()
   local _, needed = api.PlayerXP()
   local who = self:Player()
   who.greenRange, who.needed = api.QuestGreenRange() or 5, needed
-  local out, marks = { turnin = {}, keep = {}, abandon = {} }, {}
+  local map = api.PlayerMapId()
+  who.zone = map and api.MapZone(map)
+  local out, marks = { turnin = {}, elsewhere = {}, keep = {}, abandon = {} }, {}
   who.level = level
   for _, id in ipairs(api.QuestLogIds()) do
     local q = facts(self, id, used, path, who)

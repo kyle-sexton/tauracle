@@ -115,8 +115,13 @@ describe("Quest log triage", function()
   entry(871, { name = "Disrupt the Attacks", level = 22 })
   entry(500, { name = "Low But Leads On", level = 9 })
   entry(501, { name = "On the Route", level = 30 })
+  -- Ready, but handed in far off the route: in Silverpine Forest (1421), and in Durotar (1411) on a spot near the route's
+  -- line that MapToWorld puts on another world.
+  entry(460, { name = "Resting in Pieces", level = 17, ends = { { uiMapId = 1421, x = 9, y = 9 } } })
+  entry(99049, { name = "A Missing Hand", level = 9, ends = { { uiMapId = 1411, x = 0.5, y = 0 } } })
   base = { [865] = 1450, [99048] = 100, [871] = 1500, [500] = 100 }
-  complete = { [865] = true, [819] = true }
+  complete = { [865] = true, [819] = true, [460] = true, [99049] = true }
+  local MAPS = { [1413] = "The Barrens", [1421] = "Silverpine Forest", [1411] = "Durotar" }
   followers = { [500] = { 501 } }
   used = { [501] = true }
 
@@ -136,14 +141,16 @@ describe("Quest log triage", function()
     api.ItemQuality = function() return 2 end
     api.ItemSellPrice = function() return 0 end
     api.ItemName = function(link) return link end
-    api.MapToWorld = function(_, x, y) return x * 1000, y * 1000, 1 end
-    api.MapName = function() return "The Barrens" end
+    api.MapToWorld = function(map, x, y) return x * 1000, y * 1000, map == 1411 and 2 or 1 end
+    api.MapName = function(map) return MAPS[map] end
+    api.PlayerMapId = function() return 1413 end
+    api.MapZone = function(map) return map end
     api.PlayerWorldPosition = function() return 0, 0, 1 end
     ns.Facade.Route = { Uses = function() return used end, Path = function() return { { x = 0, y = 0, inst = 1 }, { x = 1000, y = 0, inst = 1 } } end }
   end
 
   local function bucketOf(triage, id)
-    for _, bucket in ipairs({ "turnin", "keep", "abandon" }) do
+    for _, bucket in ipairs({ "turnin", "elsewhere", "keep", "abandon" }) do
       for _, row in ipairs(triage[bucket]) do if row.id == id then return bucket, row.reason end end
     end
   end
@@ -155,6 +162,8 @@ describe("Quest log triage", function()
     local t = Tauracle.Quests:Triage()
     expect(sorted(t, 865)).to_equal("turnin: " .. "on the way (about 20 yd off the route)")
     expect(sorted(t, 819)).to_equal("turnin: " .. "ready: turn in at The Barrens")
+    expect(sorted(t, 460)).to_equal("elsewhere: " .. "ready: turn in at Silverpine Forest")
+    expect(sorted(t, 99049)).to_equal("elsewhere: " .. "ready: turn in at Durotar")
     expect(sorted(t, 99048)).to_equal("abandon: " .. "grey, 10 xp, off the route")
     expect(sorted(t, 97485)).to_equal("abandon: " .. "grey, off the route")
     expect(sorted(t, 96646)).to_equal("keep: " .. "profession unlock")
@@ -200,7 +209,7 @@ describe("Quest log triage", function()
     Tauracle.Quests:Triage()
     expect(count()).to_equal(before + 1)
     local last = TauracleJournal.entries[#TauracleJournal.entries]
-    expect({ last.data.turnin, last.data.abandon }).to_equal({ 3, 2 })
+    expect({ last.data.turnin, last.data.elsewhere, last.data.abandon }).to_equal({ 2, 3, 2 })
     complete[871] = nil
   end)
 

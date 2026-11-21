@@ -102,6 +102,15 @@ describe("Quests tab", function()
     expect(sections[4].actions[1].input.label).to_equal("Quest id")
   end)
 
+  it("lists quests ready to turn in far away under Ready to turn in elsewhere, after Turn in on the way, the zone named", function()
+    local sections = M.Quests(nil, {
+      turnin = { { id = 819, name = "Chen's Empty Keg", level = 15, reason = "ready: turn in at The Barrens" } },
+      elsewhere = { { id = 99048, name = "A Missing Hand", level = 9, reason = "ready: turn in at Durotar" } },
+      keep = {}, abandon = {} })
+    expect(titles(sections)).to_equal({ "Turn in on the way (1)", "Ready to turn in elsewhere (1)", "Why is a quest not shown?" })
+    expect(sections[2].lines).to_equal({ "[9] A Missing Hand (99048): ready: turn in at Durotar" })
+  end)
+
   it("puts the one-click Abandon button on the Not worth finishing part only", function()
     local button = { label = "Abandon these 1", run = function() end }
     local sections = M.Quests(nil, { turnin = {}, keep = { { id = 2, name = "K", reason = "on the route" } },

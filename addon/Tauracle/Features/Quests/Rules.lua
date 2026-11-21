@@ -195,9 +195,12 @@ end
 
 local function grey(level, who) return level < who.level - (who.greenRange or 5) end
 
---- Where a quest in the log belongs: "turnin" (ready to hand in), "keep" or "abandon", and why, in a few words. Every
---- rule that keeps a quest comes before abandoning, and anything unsure is kept. Pure:
----   q = { name, level?, xp (Quests:Xp, 0 unknown), complete?, onTheWay?, yards?, where? (the finisher's map), onRoute
+--- Where a quest in the log belongs: "turnin" (ready to hand in on the way: the route turns it in, passes within
+--- TURNIN_DETOUR of its finisher, or the finisher is in your zone), "elsewhere" (ready, its finisher off the way),
+--- "keep" or "abandon", and why, in a few words. A ready quest is never abandoned. Every rule that keeps a quest comes
+--- before abandoning, and anything unsure is kept. Pure:
+---   q = { name, level?, xp (Quests:Xp, 0 unknown), complete?, onTheWay?, yards?, where? (the finisher's map), here?
+---     (a finisher is in the player's zone), onRoute
 ---     (nil without a route), class?, profession?, special? (a negative QuestieDB sort), startItem?, reward = { upgrade?,
 ---     rare? (item names), value (copper: the priciest item and the money), unknown? }?, followers = { { name, level?,
 ---     onRoute? } } (the quests its chain opens), near? (its objectives lie near the route) }
@@ -208,7 +211,9 @@ function Rules.Triage(q, who)
   if q.complete then
     if q.onRoute then return "turnin", "the route turns it in" end
     if q.onTheWay then return "turnin", string.format("on the way (about %d yd off the route)", q.yards or 0) end
-    return "turnin", q.where and ("ready: turn in at " .. q.where) or "ready to turn in"
+    local at = q.where and ("ready: turn in at " .. q.where)
+    if q.here then return "turnin", at or "ready to turn in" end
+    return "elsewhere", at or "ready to turn in, its finisher not known"
   end
   if q.onRoute then return "keep", "on the route" end
   if q.class then return "keep", "class quest" end
