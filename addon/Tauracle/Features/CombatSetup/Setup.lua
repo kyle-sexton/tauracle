@@ -56,10 +56,35 @@ local function nextBuff()
   return { line = line, why = why }
 end
 
+-- The health (food) and mana (drink) missing, each nil while the game hides it (Forever does, out of combat too).
+local function missing()
+  local health, maxHealth, healthHidden = api.PlayerHealth()
+  local mana, maxMana, manaHidden = api.PlayerMana()
+  return { food = not healthHidden and health and maxHealth and math.max(0, maxHealth - health) or nil,
+    drink = not manaHidden and mana and maxMana and maxMana > 0 and math.max(0, maxMana - mana) or nil }
+end
+
+-- The vendored food and drink lists (Questie's townsfolk lists), the last resort for telling food from drink.
+local function supplies() return ns.QuestiePolicy and ns.QuestiePolicy.supplies end
+
 local function env()
   return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex,
     itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, consumables = api.BagConsumables,
-    sated = sated(), buff = nextBuff() }
+    sated = sated(), buff = nextBuff(), missing = missing(), supplies = supplies() }
+end
+
+-- What TAUR_EatDrink would eat and drink now, whatever health and mana are: { food, drink } of { name, restore }
+-- (Service.lua Choose over the plan's ids and the vendored lists), and the missing amounts it chose by.
+local function picks()
+  local body, out, need = "", {}, missing()
+  for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == "TAUR_EatDrink" then body = m.body or "" end end
+  local items, list = api.BagConsumables(), supplies() or {}
+  for _, kind in ipairs({ "food", "drink" }) do
+    local item, restore = CS.Choose(kind, CS.IdSet(string.match(body, kind .. ":([%d|]+)"), list[kind]), items,
+      api.PlayerLevel() or 1, need[kind])
+    out[kind] = item and { name = item.name, restore = restore }
+  end
+  return out, need
 end
 
 local function join(list, fn)
@@ -414,7 +439,9 @@ function CS:SyncVitals()
   end
   local s, path = sated()
   local buff = nextBuff()
-  local key = table.concat({ tostring(s.food), tostring(s.drink), tostring(buff.line), tostring(buff.why) }, ",")
+  local pick = picks()
+  local key = table.concat({ tostring(s.food), tostring(s.drink), tostring(buff.line), tostring(buff.why),
+    tostring(pick.food and pick.food.name), tostring(pick.drink and pick.drink.name) }, ",")
   if key == self.vitalsKey then
     lastSync = "cached"
     return
@@ -570,10 +597,20 @@ function CS:ProbeVitals(login)
   local _, _, healthHidden = api.PlayerHealth()
   local _, _, manaHidden = api.PlayerMana()
   local s = sated()
+  local pick, need = picks()
+  local parts = {}
+  for _, item in ipairs(api.BagConsumables()) do
+    local said = CS.Restores(item.text)
+    parts[#parts + 1] = string.format("%s:%s:%s:%s/%s", item.id, tostring(item.subclass), tostring(item.spell),
+      tostring(said.health), tostring(said.mana))
+  end
   ns.Journal:Append("vitals-probe", login and "login" or "minute", { health = count("health", now), mana = count("mana", now),
     healthAgo = changedAt.health and now - changedAt.health or -1, healthHidden = healthHidden == true,
     manaHidden = manaHidden == true, food = s.food == true, drink = s.drink == true, combat = api.InCombat(),
-    sync = lastSync, line = eatBody and string.match(eatBody, "^[^\n]*") or "none" })
+    sync = lastSync, line = eatBody and string.match(eatBody, "^[^\n]*") or "none",
+    foodItem = pick.food and pick.food.name or "none", foodRestore = pick.food and pick.food.restore or -1,
+    foodMissing = need.food or "hidden", drinkItem = pick.drink and pick.drink.name or "none",
+    drinkRestore = pick.drink and pick.drink.restore or -1, drinkMissing = need.drink or "hidden", bags = table.concat(parts, ",") })
 end
 ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then changed("health") end end)
 ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType) if unit == "player" and powerType == "MANA" then changed("mana") end end)

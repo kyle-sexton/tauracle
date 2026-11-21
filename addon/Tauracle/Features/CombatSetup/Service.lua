@@ -46,25 +46,70 @@ CombatSetup.LOOT = { { name = "autoLootDefault", value = "1" }, { name = "SoftTa
 
 local MAX_BODY = 255
 
---- The food or drink to name: of the bags' Food & Drink items ({ id, name, minLevel, spell }) the character can use
---- at `level`, the one needing the highest level. Its use spell ("Food", "Drink"; "Refreshment" is both) tells food
---- from drink; failing that, the plan's ids (`ids`, a set) do.
-function CombatSetup.Best(kind, ids, items, level)
-  local best
-  for _, item in ipairs(items or {}) do
-    local spell = item.spell or ""
-    local fits
-    if spell == "Refreshment" or spell == "Food & Drink" then
-      fits = true
-    elseif spell == "Food" or spell == "Drink" then
-      fits = (spell == "Food") == (kind == "food")
-    else
-      fits = ids[item.id] == true
-    end
-    if fits and (item.minLevel or 0) <= (level or 1) and (not best or (item.minLevel or 0) > (best.minLevel or 0)) then best = item end
-  end
-  return best and best.name
+local function number(text)
+  return text and tonumber((string.gsub(text, ",", "")))
 end
+
+--- What an item's tooltip text says it does: { health, mana } restored (nil when it names none), and whether it is
+--- eaten or drunk ("seated while eating", "while drinking").
+function CombatSetup.Restores(text)
+  text = text or ""
+  return { health = number(string.match(text, "Restores ([%d%.,]+) health")),
+    mana = number(string.match(text, "([%d%.,]+) mana")), eat = string.find(text, "eating", 1, true) ~= nil,
+    drink = string.find(text, "drinking", 1, true) ~= nil }
+end
+
+local RESTORES = { food = "health", drink = "mana" }
+
+-- Whether a bag item ({ id, spell, text }) is food (kind "food") or drink: its use spell ("Food", "Drink";
+-- "Refreshment" is both), else its tooltip (eaten or drunk), else the ids (`ids`, a set: the plan's and the vendored
+-- lists').
+local function fits(kind, item, ids, said)
+  local spell = item.spell or ""
+  if spell == "Refreshment" or spell == "Food & Drink" then return true end
+  if spell == "Food" or spell == "Drink" then return (spell == "Food") == (kind == "food") end
+  if said.eat or said.drink then return (kind == "food" and said.eat) or (kind == "drink" and said.drink) end
+  return ids[item.id] == true
+end
+
+--- The food or drink to use, and how much it restores (nil when its tooltip does not say): of the bags' items
+--- ({ id, name, minLevel, spell, text }) that are food (or drink) and that the character can use at `level`. With the
+--- health (mana) missing known, the one restoring the least that still covers it, else the one restoring the most; with
+--- it unknown (the game hides it), the lowest-level one, the least restoring among equals; ties go to the lower level.
+function CombatSetup.Choose(kind, ids, items, level, missing)
+  local list = {}
+  for _, item in ipairs(items or {}) do
+    local said = CombatSetup.Restores(item.text)
+    if (item.minLevel or 0) <= (level or 1) and fits(kind, item, ids, said) then
+      list[#list + 1] = { item = item, restore = said[RESTORES[kind]], level = item.minLevel or 0 }
+    end
+  end
+  local best
+  local function better(c)
+    if not best then return true end
+    if missing and c.restore and best.restore and c.restore ~= best.restore then
+      local covers, bestCovers = c.restore >= missing, best.restore >= missing
+      if covers ~= bestCovers then return covers end
+      if covers then return c.restore < best.restore end
+      return c.restore > best.restore
+    end
+    if missing and (c.restore ~= nil) ~= (best.restore ~= nil) then return c.restore ~= nil end
+    if c.level ~= best.level then return c.level < best.level end
+    return (c.restore or 0) < (best.restore or 0)
+  end
+  for _, c in ipairs(list) do if better(c) then best = c end end
+  if not best then return nil end
+  return best.item, best.restore
+end
+
+-- The ids of `listed` ("a|b") and of the vendored list for `kind`, as a set.
+local function idSet(listed, extra)
+  local ids = {}
+  for id in string.gmatch(listed or "", "%d+") do ids[tonumber(id)] = true end
+  for _, id in ipairs(extra or {}) do ids[id] = true end
+  return ids
+end
+CombatSetup.IdSet = idSet
 
 --- The spell ids a template requires, by {spellId} or {form:spellId} (a choice {a|b}, an item or an optional {?...}
 --- token is checked when the body resolves).
@@ -113,7 +158,8 @@ function CombatSetup.NextBuff(buffs, env)
 end
 
 -- One token's text: {form:id} the form's stance-bar index; {item:a|b} the name of the first item the bags hold;
--- {food:a|b} and {drink:a|b} the best food or drink the bags hold (Best; the ids tell food from drink as a fallback),
+-- {food:a|b} and {drink:a|b} the food or drink the bags hold that fits (Choose; the ids and env.supplies tell food from
+-- drink as a last resort; env.chosen, when given, records the pick),
 -- or nil and "sated" while env.sated says health (food) or mana (drink) is high;
 -- {a|b} the name of the first spell known; {id} the spell's name (Wanted checks it is known; {?id} checks it here). nil
 -- when none applies.
@@ -130,9 +176,11 @@ local function token(inner, env, optional)
   local kind, listed = string.match(inner, "^(%a+):([%d|]+)$")
   if kind == "food" or kind == "drink" then
     if env.sated and env.sated[kind] then return nil, "sated" end
-    local ids = {}
-    for id in string.gmatch(listed, "%d+") do ids[tonumber(id)] = true end
-    return env.consumables and CombatSetup.Best(kind, ids, env.consumables(), env.level)
+    if not env.consumables then return nil end
+    local item, restore = CombatSetup.Choose(kind, idSet(listed, env.supplies and env.supplies[kind]), env.consumables(),
+      env.level, env.missing and env.missing[kind])
+    if env.chosen then env.chosen[kind] = item and { name = item.name, restore = restore } end
+    return item and item.name
   end
   local items = string.match(inner, "^item:([%d|]+)$")
   if items then

@@ -339,15 +339,58 @@ describe("Combat setup templates", function()
     expect(out.skipped).to_equal({ { slot = 2, name = "Portals" } })
   end)
 
-  it("picks the highest-level food and drink the bags hold that the character can use", function()
-    local items = { { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food" },
-      { id = 4542, name = "Moist Cornbread", minLevel = 15, spell = "Food" }, { id = 4599, name = "Cured Ham Steak", minLevel = 35, spell = "Food" },
-      { id = 1179, name = "Ice Cold Milk", minLevel = 15 }, { id = 159, name = "Refreshing Spring Water", minLevel = 1, spell = "Drink" } }
-    local env = { level = 22, consumables = function() return items end, known = function() return true end }
-    local eat = "/use [nocombat] {?food:4540|4542}\n/use [nocombat] {?drink:1179|159}"
-    expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Moist Cornbread\n/use [nocombat] Ice Cold Milk")
-    table.remove(items, 4)
-    expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Moist Cornbread\n/use [nocombat] Refreshing Spring Water")
+  it("reads what a food or drink restores from its tooltip", function()
+    local food = CS.Restores("Moist Cornbread\nRequires Level 15\nUse: Restores 243.6 health over 21 sec. Must remain seated while eating.")
+    expect(food.health).to_equal(243.6)
+    expect(food.mana).to_be_nil()
+    expect(food.eat).to_equal(true)
+    local drink = CS.Restores("Use: Restores 1,344 mana over 30 sec. Must remain seated while drinking.")
+    expect(drink.mana).to_equal(1344)
+    expect(drink.drink).to_equal(true)
+    local both = CS.Restores("Use: Restores 2148 health and 4410 mana over 30 sec. Must remain seated while eating.")
+    expect(both.health).to_equal(2148)
+    expect(both.mana).to_equal(4410)
+  end)
+
+  it("picks the smallest food that covers the health missing, else the strongest; the lowest-level while health is hidden", function()
+    local items = { { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food", text = "Use: Restores 61.2 health over 18 sec." },
+      { id = 4542, name = "Moist Cornbread", minLevel = 15, spell = "Food", text = "Use: Restores 243.6 health over 21 sec." },
+      { id = 4599, name = "Cured Ham Steak", minLevel = 35, spell = "Food", text = "Use: Restores 1392 health over 27 sec." },
+      { id = 4541, name = "Freshly Baked Bread", minLevel = 5, spell = "Food", text = "Use: Restores 243.6 health over 21 sec." },
+      { id = 1179, name = "Ice Cold Milk", minLevel = 15, text = "Use: Restores 835.2 mana over 24 sec. Must remain seated while drinking." },
+      { id = 159, name = "Refreshing Spring Water", minLevel = 1, spell = "Drink", text = "Use: Restores 151.2 mana over 18 sec." } }
+    local env = { level = 22, consumables = function() return items end, known = function() return true end, missing = { food = 50, drink = 500 } }
+    local eat = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}"
+    expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Tough Hunk of Bread\n/use [nocombat] Ice Cold Milk")
+    env.missing = { food = 200, drink = 100 }
+    -- Two foods restore as much: the lower-level one.
+    expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Freshly Baked Bread\n/use [nocombat] Refreshing Spring Water")
+    env.missing = { food = 5000, drink = 5000 }
+    -- Nothing covers it: the strongest the character can use (Cured Ham Steak needs level 35).
+    env.chosen = {}
+    expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Freshly Baked Bread\n/use [nocombat] Ice Cold Milk")
+    expect(env.chosen.drink.restore).to_equal(835.2)
+    env.missing = nil
+    expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Tough Hunk of Bread\n/use [nocombat] Refreshing Spring Water")
+  end)
+
+  it("eats any food the bags hold, listed or not: by its use spell, else by the vendored food and drink lists", function()
+    local items = { { id = 787, name = "Slitherskin Mackerel", minLevel = 5, spell = "Food" },
+      { id = 1205, name = "Melon Juice", minLevel = 15 }, { id = 118, name = "Minor Healing Potion", minLevel = 1, spell = "Healing Potion" },
+      { id = 1251, name = "Linen Bandage", minLevel = 1, spell = "First Aid" } }
+    local env = { level = 24, consumables = function() return items end, known = function() return true end,
+      supplies = { food = { 4540, 787 }, drink = { 159, 1205 } } }
+    local eat = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}"
+    expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Slitherskin Mackerel\n/use [nocombat] Melon Juice")
+    -- The client gave no use spell: the vendored list still names the mackerel.
+    items[1].spell = nil
+    expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Slitherskin Mackerel\n/use [nocombat] Melon Juice")
+    -- A potion or bandage is never food or drink.
+    table.remove(items, 1)
+    table.remove(items, 1)
+    local body, why = CS.Resolve(eat, env)
+    expect(body).to_be_nil()
+    expect(why).to_equal("nothing")
   end)
 end)
 
@@ -694,6 +737,10 @@ describe("TAUR_EatDrink follows health and mana", function()
     expect(p.data.food).to_equal(false)
     expect(p.data.health >= 1).to_equal(true)
     expect(p.data.line).to_equal(FOOD)
+    expect(p.data.foodItem).to_equal("Tough Hunk of Bread")
+    expect(p.data.foodRestore).to_equal(-1)
+    expect(p.data.foodMissing).to_equal("hidden")
+    expect(p.data.bags).to_equal("4540:nil:Food:nil/nil,159:nil:Drink:nil/nil")
     local count = #list
     for _ = 1, 5 do
       ns.Events:Dispatch("UNIT_HEALTH", "player")
@@ -701,6 +748,29 @@ describe("TAUR_EatDrink follows health and mana", function()
     end
     expect(#probes()).to_equal(count)
     tick(70)
+    api.PlayerHealth = health
+  end)
+
+  it("while health is hidden, eats from the first health change and stops 8 s after the last of a regeneration's events", function()
+    local health = api.PlayerHealth
+    api.PlayerHealth = function() return nil, nil, true end
+    tick(10)
+    ns.Events:Dispatch("UNIT_AURA", "player")
+    tick(1)
+    expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
+    ns.Events:Dispatch("UNIT_HEALTH", "player")
+    tick(1)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
+    for _ = 1, 6 do
+      tick(1)
+      ns.Events:Dispatch("UNIT_HEALTH", "player")
+      tick(1)
+      expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
+    end
+    tick(6)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
+    tick(2)
+    expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
     api.PlayerHealth = health
   end)
 
