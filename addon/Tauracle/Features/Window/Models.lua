@@ -67,11 +67,41 @@ function Models.Now(input)
   return sections
 end
 
---- Training: what Training:Sections gives, then the talent plan ("> " marks the first plan step the talents lack)
---- under how many points are unspent: with none, that step is one the player's spent points passed over. `spend`
---- (Talents:SpendAction) is the plan's one-click Spend button.
-function Models.Training(training, talentLines, unspent, spend)
+-- One spell row as the view draws it: "! " before a quest-taught spell, the rank or form in brackets, the cost and
+-- level on the right, the notes after the name and in the tooltip under the game's own.
+local function spellRow(r)
+  local tooltip = {}
+  if r.where then tooltip[1] = "Starts in " .. r.where end
+  if r.price then tooltip[#tooltip + 1] = "Costs " .. r.price end
+  for _, note in ipairs(r.notes or {}) do tooltip[#tooltip + 1] = note end
+  return { spellId = r.spellId, icon = r.icon, uiMapId = r.uiMapId,
+    text = (r.quest and "! " or "") .. r.name .. (r.subtext and (" (" .. r.subtext .. ")") or ""),
+    right = (r.price and (r.price .. "   ") or "") .. r.level,
+    note = #(r.notes or {}) > 0 and table.concat(r.notes, ", ") or nil, tooltip = tooltip }
+end
+
+-- The spell list (Training:List): a search box, then each group's rows, the total under Available Now.
+local function spellSections(sections, list)
+  local search = add(sections, "What can I train?", {}, { search = { value = list.filter or "" } })
+  if #list.groups == 0 then
+    search.lines[1] = (list.filter or "") ~= "" and string.format('No spell matches "%s".', list.filter) or "Nothing left to train."
+  end
+  for _, g in ipairs(list.groups) do
+    local spells = {}
+    for i, r in ipairs(g.rows) do spells[i] = spellRow(r) end
+    local lines = g.id == "now" and list.total and { "Total: " .. list.total .. "." } or {}
+    add(sections, string.format("%s (%d)", g.title, #g.rows), lines, { tone = g.id, spells = spells })
+  end
+end
+
+--- Training: the spell list (Training:List, as WhatsTraining's "What can I train?": Section.search = { value } is a
+--- search box; Section.spells = { { spellId, icon?, text, right, note?, tooltip = { string }, uiMapId? } } with
+--- `tone` "now" | "soon" | "later"), then `training`'s sections (Training:Extras), then the talent plan ("> " marks
+--- the first plan step the talents lack) under how many points are unspent: with none, that step is one the
+--- player's spent points passed over. `spend` (Talents:SpendAction) is the plan's one-click Spend button.
+function Models.Training(training, talentLines, unspent, spend, list)
   local sections = {}
+  if list then spellSections(sections, list) end
   for _, s in ipairs(training) do sections[#sections + 1] = s end
   if #talentLines > 0 then
     local lines = {}

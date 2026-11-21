@@ -158,6 +158,47 @@ describe("Window choice", function()
   end)
 end)
 
+describe("Window spell list", function()
+  local cat = { spellId = 768, icon = 132115, text = "! Cat Form (Shapeshift)", right = "10", note = "key for your plan",
+    tooltip = { "Starts in Moonglade", "key for your plan" }, uiMapId = 1450 }
+  local mark = { spellId = 5232, icon = 136078, text = "Mark of the Wild (Rank 2)", right = "3s   10", tooltip = { "Costs 3s" } }
+  local sections = { { title = "What can I train?", lines = {}, search = { value = "" } },
+    { title = "Available Now (2)", tone = "now", spells = { cat, mark }, lines = { "Total: 3s." } } }
+
+  it("draws the search box under its heading, then one row per spell before the section's lines", function()
+    local kinds = {}
+    for i, r in ipairs(V.Rows(sections)) do kinds[i] = r.kind end
+    expect(kinds).to_equal({ "heading", "search", "gap", "heading", "spell", "spell", "line" })
+    expect(V.Rows(sections)[5]).to_equal({ kind = "spell", spell = cat, tone = "now" })
+  end)
+
+  it("shows the game's spell tooltip with the notes on hover, opens the quest's map on a click, and filters as the player types", function()
+    local shown, hidden, opened, filter = nil, 0, nil, nil
+    api.ShowSpellTooltip = function(_, id, lines) shown = { id, lines } end
+    api.HideTooltip = function() hidden = hidden + 1 end
+    api.OpenWorldMap = function(id) opened = id end
+    ns.Facade.Window.SetTrainingFilter = function(_, text) filter = text end
+    V.frame = nil
+    V:Show("training", sections)
+    local first, second = V.pools.spell[1], V.pools.spell[2]
+    first.scripts.OnEnter(first)
+    expect(shown).to_equal({ 768, cat.tooltip })
+    first.scripts.OnLeave(first)
+    expect(hidden).to_equal(1)
+    first.scripts.OnClick(first)
+    expect(opened).to_equal(1450)
+    opened = nil
+    second.scripts.OnClick(second)
+    expect(opened).to_equal(nil)
+    local box = V.pools.search[1]
+    box:SetText("cat")
+    box.scripts.OnTextChanged(box, false)
+    expect(filter).to_equal(nil)
+    box.scripts.OnTextChanged(box, true)
+    expect(filter).to_equal("cat")
+  end)
+end)
+
 describe("Route arrow under the window", function()
   it("hides while the window is open and comes back when it closes", function()
     api.WorldVector = function() return 1, 88 end

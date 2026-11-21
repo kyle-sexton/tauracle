@@ -40,6 +40,30 @@ function ClientApi.SpellName(spellId)
   return info and plain(info.name)
 end
 
+--- The spell's icon (a file id), or nil.
+function ClientApi.SpellIcon(spellId)
+  return C_Spell.GetSpellTexture and plain(C_Spell.GetSpellTexture(spellId)) or nil
+end
+
+--- The spell's subtext, as the spellbook shows it ("Rank 2", "Shapeshift"), or nil when it has none.
+function ClientApi.SpellSubtext(spellId)
+  local text = C_Spell.GetSpellSubtext and plain(C_Spell.GetSpellSubtext(spellId))
+  if text and text ~= "" then return text end
+end
+
+--- Shows the game's tooltip for a spell beside `owner`, then each of `lines` (gray) under it. Read only.
+function ClientApi.ShowSpellTooltip(owner, spellId, lines)
+  if not GameTooltip or (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) then return end
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  GameTooltip:SetSpellByID(spellId)
+  for _, line in ipairs(lines or {}) do GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true) end
+  GameTooltip:Show()
+end
+
+function ClientApi.HideTooltip()
+  if GameTooltip and not (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) then GameTooltip:Hide() end
+end
+
 -- Forever keeps the class's three trees as trait groups of the active config's one trait tree, as installed
 -- EllesmereUI_SharedHelpers.lua (ForeverTalentTrees) reads them. Returns the config and tree ids, or nil.
 local function traitTree()

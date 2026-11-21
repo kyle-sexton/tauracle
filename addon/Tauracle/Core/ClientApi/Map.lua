@@ -204,4 +204,13 @@ function ClientApi.WorldVector(uiMapId, x, y)
   return angle - facing, yards
 end
 
+--- Opens the world map on a map (uiMapId); it never moves the player. Call it out of combat (CombatQueue).
+function ClientApi.OpenWorldMap(uiMapId)
+  if OpenWorldMap then return OpenWorldMap(uiMapId) end
+  if WorldMapFrame and ShowUIPanel then
+    ShowUIPanel(WorldMapFrame)
+    WorldMapFrame:SetMapID(uiMapId)
+  end
+end
+
 ns.Boot:Step("Core\\ClientApi\\Map.lua")

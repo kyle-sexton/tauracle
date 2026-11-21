@@ -47,10 +47,11 @@ local BUILD = {
     return ns.WindowModels.Now({ report = self.reports.now, notices = ns.Notices:Recent(), clock = api.Clock,
       current = current, upcoming = upcoming, loading = loading, extra = extraSections(self, "now") })
   end,
-  training = function()
+  training = function(self)
     local training, talents = ns.Facade.Training, ns.Facade.Talents
-    return ns.WindowModels.Training(training and training:Sections() or {}, talents and talents:PlanLines(8) or {},
-      api.UnspentTalentPoints and api.UnspentTalentPoints() or 0, talents and talents.SpendAction and talents:SpendAction())
+    return ns.WindowModels.Training(training and training:Extras() or {}, talents and talents:PlanLines(8) or {},
+      api.UnspentTalentPoints and api.UnspentTalentPoints() or 0, talents and talents.SpendAction and talents:SpendAction(),
+      training and training:List(nil, self.trainingFilter))
   end,
   gear = function()
     local check = ns.GearCheck or {}
@@ -139,6 +140,12 @@ function Window:Run(action, input)
   for _, w in ipairs(action.args or {}) do words[#words + 1] = w end
   if input and input ~= "" then words[#words + 1] = input end
   ns.Commands.Run(table.concat(words, " "))
+end
+
+--- The Training tab's search text: the spell list keeps the spells whose name holds it.
+function Window:SetTrainingFilter(text)
+  self.trainingFilter = text
+  self:Refresh()
 end
 
 --- The Log tab's kind filter ("all" for every kind).

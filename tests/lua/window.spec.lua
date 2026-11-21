@@ -127,3 +127,22 @@ describe("The Quests tab", function()
     ns.Facade.Quests = nil
   end)
 end)
+
+describe("The Training tab", function()
+  it("lists the trainer's spells under the search text typed, then the other training sections", function()
+    local asked
+    local was = ns.Facade.Training
+    ns.Facade.Training = {
+      List = function(_, level, filter) asked = { level, filter } return { filter = filter, groups = {} } end,
+      Extras = function() return { { title = "Weapon skills", lines = { "Tauracle: Staves" } } } end,
+    }
+    W:Open("training")
+    expect(drawn.sections[1].search).to_equal({ value = "" })
+    W:SetTrainingFilter("cat")
+    expect(asked).to_equal({ nil, "cat" })
+    expect(drawn.sections[1].search).to_equal({ value = "cat" })
+    expect(section(drawn.sections, "Weapon skills").lines).to_equal({ "Tauracle: Staves" })
+    W:SetTrainingFilter("")
+    ns.Facade.Training = was
+  end)
+end)

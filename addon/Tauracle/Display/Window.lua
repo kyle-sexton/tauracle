@@ -14,14 +14,17 @@ local APP = "Tauracle"
 
 local WindowView = {}
 
---- The rows a list of sections draws, top to bottom: { kind = "heading" | "line" | "actions" | "input" | "choice", ... }.
---- Plain buttons share rows of three; a button with an input takes its own row.
+--- The rows a list of sections draws, top to bottom: { kind = "heading" | "search" | "spell" | "line" | "actions" |
+--- "input" | "choice", ... }. A section's spells come before its lines; plain buttons share rows of three; a button
+--- with an input takes its own row.
 function WindowView.Rows(sections)
   local rows = {}
   for i, s in ipairs(sections) do
     if i > 1 then rows[#rows + 1] = { kind = "gap" } end
     if s.title and s.title ~= "" then rows[#rows + 1] = { kind = "heading", text = s.title } end
     if s.choice then rows[#rows + 1] = { kind = "choice", choice = s.choice } end
+    if s.search then rows[#rows + 1] = { kind = "search", search = s.search } end
+    for _, spell in ipairs(s.spells or {}) do rows[#rows + 1] = { kind = "spell", spell = spell, tone = s.tone } end
     for _, line in ipairs(s.lines or {}) do rows[#rows + 1] = { kind = "line", text = (string.gsub(line, "^Tauracle: ", "")) } end
     local plain
     for _, a in ipairs(s.actions or {}) do
@@ -40,7 +43,8 @@ function WindowView.Rows(sections)
   return rows
 end
 
-local FIXED = { gap = GAP, heading = 20, actions = BUTTON_H + 6, input = BUTTON_H + 6, choice = 32 }
+local SPELL_H, ICON, RIGHT_W = 20, 18, 110
+local FIXED = { gap = GAP, heading = 20, actions = BUTTON_H + 6, input = BUTTON_H + 6, choice = 32, search = BUTTON_H + 6, spell = SPELL_H }
 
 --- A row's height; a line's is its font string's, measured.
 function WindowView.RowHeight(row, measure)
@@ -92,9 +96,71 @@ local function run(action, input)
   ns.Facade.Window:Run(action, input)
 end
 
+-- WhatsTraining's colours: green for Available Now, blue for Coming Soon, red for Not Yet Available.
+local TONES = { now = { 0.25, 1, 0.25 }, soon = { 0.4, 0.7, 1 }, later = { 1, 0.35, 0.35 } }
+local NO_ICON = 134400
+
+local function spellButton(self)
+  return pool(self, "spell", function()
+    local b = api.CreateFrame("Button", nil, self.content)
+    b:SetSize(INNER, SPELL_H)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(ICON, ICON)
+    b.icon:SetPoint("LEFT", b, "LEFT", 0, 0)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label:SetPoint("LEFT", b, "LEFT", ICON + 6, 0)
+    b.label:SetWidth(INNER - ICON - 6 - RIGHT_W)
+    b.label:SetJustifyH("LEFT")
+    b.label:SetWordWrap(false)
+    b.right = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.right:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+    b.right:SetWidth(RIGHT_W)
+    b.right:SetJustifyH("RIGHT")
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    b:SetScript("OnLeave", function() api.HideTooltip() end)
+    return b
+  end)
+end
+
+-- One spell of the Training tab's list: icon, name in its section's colour with the notes in gray, cost and level on
+-- the right; hover shows the game's tooltip, a click opens the map where a quest-taught spell's quest starts.
+local function placeSpell(self, row, y)
+  local e, b = row.spell, spellButton(self)
+  b:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -y)
+  b.icon:SetTexture(e.icon or NO_ICON)
+  b.label:SetText(e.text .. (e.note and ("  |cff9d9d9d" .. e.note .. "|r") or ""))
+  local c = TONES[row.tone] or TONES.now
+  b.label:SetTextColor(c[1], c[2], c[3])
+  b.right:SetText(e.right)
+  b:SetScript("OnEnter", function(f) api.ShowSpellTooltip(f, e.spellId, e.tooltip) end)
+  b:SetScript("OnClick", function()
+    if e.uiMapId then ns.CombatQueue:Run(function() api.OpenWorldMap(e.uiMapId) end) end
+  end)
+end
+
+-- The spell list's search box: each key the player types filters the list (Window:SetTrainingFilter).
+local function placeSearch(self, row, y)
+  local label = fontString(self, "label", "GameFontNormal")
+  label:SetText("Search")
+  label:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -(y + 5))
+  local box = pool(self, "search", function()
+    local e = api.CreateFrame("EditBox", nil, self.content, "InputBoxTemplate")
+    e:SetAutoFocus(false)
+    e:SetSize(240, 20)
+    e:SetScript("OnTextChanged", function(f, typed) if typed then ns.Facade.Window:SetTrainingFilter(f:GetText()) end end)
+    e:SetScript("OnEnterPressed", function(f) f:ClearFocus() end)
+    e:SetScript("OnEscapePressed", function(f) f:ClearFocus() end)
+    return e
+  end)
+  box:SetPoint("TOPLEFT", self.content, "TOPLEFT", 66, -(y + 1))
+  if box:GetText() ~= row.search.value then box:SetText(row.search.value) end
+end
+
 -- Places one row at `y` below the content's top.
 local function place(self, row, y)
   local content = self.content
+  if row.kind == "spell" then return placeSpell(self, row, y) end
+  if row.kind == "search" then return placeSearch(self, row, y) end
   if row.kind == "heading" or row.kind == "line" then
     local s = fontString(self, row.kind, row.kind == "heading" and "GameFontNormal" or "GameFontHighlight")
     s:SetText(row.text)
@@ -292,6 +358,9 @@ end
 function WindowView:Show(tab, sections)
   self:Build()
   for id, b in pairs(self.tabs) do b:SetEnabled(id ~= tab) end
+  -- The search box keeps the keyboard through the redraw its typing asks for.
+  local search = self.pools.search and self.pools.search[1]
+  local searching = search and search:HasFocus()
   hideAll(self)
   if self.dropdown then self.dropdown:Hide() end
   local onSettings = tab == "settings" and settings(self, true)
@@ -306,6 +375,7 @@ function WindowView:Show(tab, sections)
     end
     self.content:SetHeight(math.max(y, 1))
     size(self, y)
+    if searching and search:IsShown() then search:SetFocus() end
   end
   self.frame:Show()
 end

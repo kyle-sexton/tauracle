@@ -465,8 +465,9 @@ local function collect(self, level)
   return d
 end
 
-local function sectionsOf(self, d)
-  local sections, lines = {}, {}
+-- The spell list's chat form (/taur train): the trainer spells due, coming in two levels and taught by quests.
+local function spellSections(self, d, sections)
+  local lines = {}
   for _, s in ipairs(d.due) do
     lines[#lines + 1] = string.format("Tauracle: train %s (level %d, %s)%s", spellName(s.spellId), s.level, money(s.cost),
       s.curated and "" or ", not on RestedXP's list")
@@ -492,7 +493,11 @@ local function sectionsOf(self, d)
   end
   section(sections, "Next two levels", lines)
   section(sections, "Taught by quests", questLines(d.quests))
-  lines = {}
+end
+
+local function sectionsOf(self, d, extrasOnly)
+  local sections, lines = {}, {}
+  if not extrasOnly then spellSections(self, d, sections) end
   for i, r in ipairs(d.ranks) do lines[i] = rankLine(r) end
   section(sections, "Ranks from quests and books", lines)
   lines = {}
@@ -507,12 +512,12 @@ local function sectionsOf(self, d)
     lines[i] = string.format("Tauracle: %s tome %s (level %d, %s)", t.family, api.ItemName("item:" .. t.itemId) or ("item " .. t.itemId), t.level, money(t.cost))
   end
   section(sections, "Pet tomes", lines)
-  if #sections == 0 then section(sections, "Training", { "Tauracle: nothing new to train." }) end
+  if #sections == 0 and not extrasOnly then section(sections, "Training", { "Tauracle: nothing new to train." }) end
   return sections
 end
 
---- The Training tab: everything the trainers, quests and vendors can teach at `level` (the player's when nil), the
---- next two levels and the costs, as { { title, lines } }.
+--- /taur train's sections: everything the trainers, quests and vendors can teach at `level` (the player's when nil),
+--- the next two levels and the costs, as { { title, lines } }. The Training tab shows List and Extras instead.
 function Training:Sections(level)
   return sectionsOf(self, collect(self, level or api.PlayerLevel() or 0))
 end
@@ -526,6 +531,98 @@ function Training:Report()
   end
   record(d.level, d.due, d.total, d.affordable, d.upcoming, d.upcomingTotal, d.quests, d.ranks)
   return out
+end
+
+-- The Training tab's spell list, as WhatsTraining's "What can I train?" window groups it.
+local GROUPS = { { id = "now", title = "Available Now" }, { id = "soon", title = "Coming Soon" }, { id = "later", title = "Not Yet Available" } }
+local AHEAD, ALL_LEVELS = 2, 60
+
+local function byLevelName(a, b)
+  if a.level ~= b.level then return a.level < b.level end
+  if a.name ~= b.name then return a.name < b.name end
+  return a.spellId < b.spellId
+end
+
+-- Why a trainer row waits beyond its level: "needs <spell>" for each required spell not known, or the talent.
+local function waitNotes(s, index)
+  if s.status == "talent" then return { "needs the talent " .. spellName(s.requiredTalentId) } end
+  local out = {}
+  for _, id in ipairs(s.requiredIds or {}) do
+    if not known(id, index) then out[#out + 1] = "needs " .. spellName(id) end
+  end
+  return out
+end
+
+local function entry(id, level, cost, key, curated)
+  local e = { spellId = id, name = spellName(id), subtext = api.SpellSubtext(id), icon = api.SpellIcon(id), level = level,
+    cost = cost, price = cost and money(cost), notes = {} }
+  if key and curated then e.notes[1] = "key for your plan" end
+  if not curated then e.notes[#e.notes + 1] = "not on RestedXP's list" end
+  return e
+end
+
+-- The quest-taught class spells of every level: not known, not ignored, quest not done (QuestTaught's rule, all levels).
+local function questEntries(self, class, index, key)
+  local out = {}
+  for _, q in ipairs(ask("QuestSpells", class, api.PlayerRaceId()) or {}) do
+    if not known(q.spellId, index) and not self:IsIgnored(q.spellId) and not anyDone(q.quests) then
+      local e = entry(q.spellId, q.level, nil, key[q.spellId], true)
+      local map = q.uiMapIds and q.uiMapIds[1]
+      e.quest, e.uiMapId, e.where = true, map, map and api.MapName(map)
+      if q.quests and q.quests[1] then e.notes[#e.notes + 1] = "quest " .. questName(q.quests[1]) end
+      out[#out + 1] = e
+    end
+  end
+  return out
+end
+
+--- The Training tab's spell list at `level` (the player's when nil): { level, filter, total = the price of the trainer
+--- spells available now (costText), groups = { { id = "now" | "soon" | "later", title, rows } } }, empty groups left
+--- out. A row is { spellId, name, subtext? ("Rank 2", "Shapeshift"), icon?, level, cost?, price? (cost as text), notes,
+--- quest?, where? and uiMapId? (where its quest starts) }, sorted by level then name. Available Now holds the due
+--- spells and quest-taught ones of this level or below; Coming Soon the next two levels; Not Yet Available the rest,
+--- and the spells that wait on a spell or talent the character lacks. Known, ignored and pet spells are left out.
+--- `filter` keeps the rows whose name holds it, any case, as plain text.
+function Training:List(level, filter)
+  level = level or api.PlayerLevel() or 0
+  local class = api.PlayerClass()
+  local rows = (self:Rows(level, ALL_LEVELS))
+  local index, quests = rankIndex(class), {}
+  for _, q in ipairs(ask("QuestSpells", class, api.PlayerRaceId()) or {}) do quests[#quests + 1] = { spellId = q.spellId } end
+  local key = keySet(class, rows, quests)
+  local buckets, due, dueTotal = { now = {}, soon = {}, later = {} }, {}, 0
+  for _, s in ipairs(rows) do
+    local at = s.status == "due" and "now" or s.status == "upcoming" and (s.level <= level + AHEAD and "soon" or "later")
+      or (s.status == "missing" or s.status == "talent") and "later"
+    if at then
+      local e = entry(s.spellId, s.level, s.cost, key[s.spellId], s.curated)
+      for _, note in ipairs(at == "later" and waitNotes(s, index) or {}) do e.notes[#e.notes + 1] = note end
+      table.insert(buckets[at], e)
+      if at == "now" then
+        due[#due + 1] = s
+        dueTotal = dueTotal + (s.cost or 0)
+      end
+    end
+  end
+  for _, e in ipairs(questEntries(self, class, index, key)) do
+    table.insert(buckets[e.level <= level and "now" or e.level <= level + AHEAD and "soon" or "later"], e)
+  end
+  local needle = filter and filter ~= "" and string.lower(filter) or nil
+  local out = { level = level, filter = filter, total = #due > 0 and costText(self, due, dueTotal) or nil, groups = {} }
+  for _, g in ipairs(GROUPS) do
+    local kept = {}
+    for _, e in ipairs(buckets[g.id]) do
+      if not needle or string.find(string.lower(e.name), needle, 1, true) then kept[#kept + 1] = e end
+    end
+    table.sort(kept, byLevelName)
+    if #kept > 0 then out.groups[#out.groups + 1] = { id = g.id, title = g.title, rows = kept } end
+  end
+  return out
+end
+
+--- The Training tab's sections below the spell list: profession ranks, weapon skills and pet tomes.
+function Training:Extras(level)
+  return sectionsOf(self, collect(self, level or api.PlayerLevel() or 0), true)
 end
 
 --- { [name] = name } for the ignore list in the menu: the spells due or coming in two levels, by name so every
