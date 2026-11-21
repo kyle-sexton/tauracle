@@ -170,16 +170,20 @@ function commands.orphans()
   open("orphans")
 end
 
--- /taur setup: the first-login wizard again (spec and goal). /taur combat: the combat setup offer again.
+-- /taur setup: the first-login wizard again (spec and goal). /taur combat: the combat setup offer again; /taur combat
+-- undo: the bars as they were before the last setup.
 function commands.setup() ns.Facade.Options:RunSetupAgain() end
-function commands.combat() ns.Facade.Options:CombatSetupAgain() end
+function commands.combat(what)
+  if what == "undo" then return ns.Facade.CombatSetup:Undo() end
+  ns.Facade.Options:CombatSetupAgain()
+end
 
 -- /taur options: the Settings tab. /taur status: the Tools tab, which lists each source's state.
 function commands.options() open("options") end
 function commands.status() open("status") end
 
 local USAGE = { "/taur [now | training | gear | quests | gathering | log | tools | settings]",
-  "/taur status | setup | combat | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all]",
+  "/taur status | setup | combat [undo] | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all]",
   "/taur route skip | unskip | exclude | include <uiMapId> | note [text] | share clear" }
 
 -- Guarded: a /reload after an update that added the window's files, before a client restart loads them, must still

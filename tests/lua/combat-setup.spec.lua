@@ -34,7 +34,8 @@ ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns
 local api = ns.ClientApi
 local real = { CreateMacro = api.CreateMacro, EditMacro = api.EditMacro, PlaceMacro = api.PlaceMacro, SetBinding = api.SetBinding,
   DeleteMacro = api.DeleteMacro, MoveAction = api.MoveAction, ClearAction = api.ClearAction,
-  SaveBindings = api.SaveBindings, SetCVar = api.SetCVar, InCombat = api.InCombat }
+  SaveBindings = api.SaveBindings, SetCVar = api.SetCVar, InCombat = api.InCombat, PlaceSaved = api.PlaceSaved,
+  HasAction = api.HasAction }
 
 -- The game, as far as combat setup sees it: macros, bar slots, bindings, CVars, known spells.
 local game
@@ -47,7 +48,7 @@ local function reset()
 end
 reset()
 local NAMES = { [1082] = "Claw", [5221] = "Shred", [1079] = "Rip", [768] = "Cat Form", [1850] = "Dash", [1328618] = "Ferocious Bite",
-  [1822] = "Rake" }
+  [1822] = "Rake", [6603] = "Attack", [5176] = "Wrath" }
 
 api.Now = function() return 1 end
 api.After = function(_, fn) fn() end
@@ -269,6 +270,73 @@ describe("Combat setup templates", function()
     expect(#out.places).to_equal(1)
     expect(out.unplaced[1]).to_equal({ name = "TAUR_B", slot = 2, was = "Rake" })
     expect(#CS.Layout({ { name = "TAUR_K", bar = false, key = "BUTTON4" } }, env).places).to_equal(0)
+  end)
+
+  it("counts auto attack as covered by a macro with /startattack, and says which macro covers what", function()
+    local covered, by = CS.Covered({ { name = "TAUR_Attack", body = "#showtooltip\n/startattack\n/cast {1082}" },
+      { name = "TAUR_Heal", body = "/cast {5176}" } }, api.SpellName)
+    expect(covered.Attack).to_equal(true)
+    expect(by.TAUR_Attack).to_equal({ Attack = true, Claw = true })
+    expect(by.TAUR_Heal).to_equal({ Wrath = true })
+  end)
+
+  -- The bars of the 'Set up combat again' that put three copies of Attack on Bar 2.
+  local function bars(slots, covers, formPages, slotsOf)
+    return { actionAt = function(slot) return slots[slot] end, slotsOf = function(name) return (slotsOf or {})[name] or {} end,
+      covers = covers, formPages = formPages or { 7, 8 } }
+  end
+  local ATTACK, WRATH = { kind = "spell", name = "Attack" }, { kind = "spell", name = "Wrath" }
+  local ON_FORMS = { { name = "TAUR_Attack", bar = 1, forms = true }, { name = "TAUR_Finisher", bar = 2, forms = true } }
+
+  it("drops auto attack a /startattack macro replaces on each page, and moves Wrath once", function()
+    local slots = { [1] = ATTACK, [73] = ATTACK, [85] = ATTACK, [2] = WRATH }
+    local out = CS.Layout(ON_FORMS, bars(slots, { TAUR_Attack = { Attack = true }, TAUR_Finisher = { Attack = true } }))
+    expect(out.places[1]).to_equal({ name = "TAUR_Attack", slot = 1, was = "Attack", drop = true })
+    expect(out.places[2]).to_equal({ name = "TAUR_Attack", slot = 73, was = "Attack", drop = true })
+    expect(out.places[3]).to_equal({ name = "TAUR_Attack", slot = 85, was = "Attack", drop = true })
+    expect(out.places[4]).to_equal({ name = "TAUR_Finisher", slot = 2, was = "Wrath", move = 61 })
+    expect(#out.places).to_equal(6)
+  end)
+
+  it("never moves the same action twice: the copies after the first are dropped", function()
+    local slots = { [1] = ATTACK, [73] = ATTACK, [85] = ATTACK, [2] = WRATH }
+    local out = CS.Layout(ON_FORMS, bars(slots, {}))
+    expect(out.places[1].move).to_equal(61)
+    expect(out.places[2]).to_equal({ name = "TAUR_Attack", slot = 73, was = "Attack", drop = true, kept = 61 })
+    expect(out.places[3]).to_equal({ name = "TAUR_Attack", slot = 85, was = "Attack", drop = true, kept = 61 })
+    expect(out.places[4].move).to_equal(62)
+  end)
+
+  it("drops an action that has a copy the player still sees, and moves one whose only copy is on another form's page", function()
+    local out = CS.Layout({ { name = "TAUR_Finisher", bar = 2 } }, bars({ [2] = WRATH, [49] = WRATH }, {}, {}))
+    expect(out.places[1]).to_equal({ name = "TAUR_Finisher", slot = 2, was = "Wrath", drop = true, kept = 49 })
+    out = CS.Layout({ { name = "TAUR_Finisher", bar = 2 } }, bars({ [2] = WRATH, [98] = WRATH }, {}, {}))
+    expect(out.places[1]).to_equal({ name = "TAUR_Finisher", slot = 2, was = "Wrath", move = 61 })
+  end)
+
+  it("clears a spell a macro covers from the main bar and the form pages that macro sits on, and nothing else", function()
+    local FIN, RIP = { kind = "macro", name = "TAUR_Finisher" }, { kind = "spell", name = "Rip" }
+    local slots = { [2] = FIN, [74] = FIN, [76] = RIP, [6] = RIP, [64] = RIP }
+    local covers, on = { TAUR_Finisher = { Rip = true } }, { TAUR_Finisher = { 2, 74 } }
+    local out = CS.Layout({ { name = "TAUR_Finisher", bar = 2, forms = true } }, bars(slots, covers, { 7 }, on))
+    expect(#out.places).to_equal(0)
+    expect(out.dedupes).to_equal({ { slot = 6, was = "Rip", by = "TAUR_Finisher" }, { slot = 76, was = "Rip", by = "TAUR_Finisher" } })
+    out = CS.Layout({ { name = "TAUR_Finisher", bar = 2 } }, bars(slots, covers, { 7 }, on))
+    expect(out.clears).to_equal({ { name = "TAUR_Finisher", slot = 74 } })
+    expect(out.dedupes).to_equal({ { slot = 6, was = "Rip", by = "TAUR_Finisher" } })
+  end)
+
+  it("undoes only the slots the setup changed that nobody changed since, and names what it cannot place", function()
+    local before = { [1] = { kind = "spell", id = 1082, name = "Claw" }, [2] = { kind = "flyout", id = 9, name = "Portals" },
+      [3] = { kind = "spell", id = 1822, name = "Rake" }, [5] = { kind = "item", id = 4540, name = "Bread" } }
+    local after = { [1] = { kind = "macro", name = "TAUR_Builder" }, [2] = { kind = "macro", name = "TAUR_Finisher" },
+      [3] = { kind = "macro", name = "TAUR_Bite" }, [5] = { kind = "item", id = 4540, name = "Bread" }, [61] = { kind = "spell", id = 1822, name = "Rake" } }
+    local now = { [1] = after[1], [2] = after[2], [3] = { kind = "spell", id = 5221, name = "Shred" }, [5] = after[5], [61] = after[61] }
+    local out = CS.Restore(before, after, function(slot) return now[slot] end)
+    expect(out.clears).to_equal({ 1, 61 })
+    expect(out.places).to_equal({ { slot = 1, action = before[1] } })
+    expect(out.changed).to_equal({ 3 })
+    expect(out.skipped).to_equal({ { slot = 2, name = "Portals" } })
   end)
 
   it("picks the highest-level food and drink the bags hold that the character can use", function()
@@ -577,6 +645,65 @@ describe("TAUR_EatDrink follows health and mana", function()
     api.PlayerHealth = health
   end)
 
+  it("ends in the sync that finds health still even when its timer runs early (time() counts whole seconds)", function()
+    local health, now, early = api.PlayerHealth, api.Now, api.After
+    api.PlayerHealth = function() return nil, nil, true end
+    api.Now = function() return math.floor(clock) end
+    api.After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds - 0.5, fn = fn } end
+    ns.Events:Dispatch("UNIT_HEALTH", "player")
+    tick(1)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
+    tick(20)
+    expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
+    api.PlayerHealth, api.Now, api.After = health, now, early
+  end)
+
+  it("tries again at the next sync when the edit to stop eating did not take", function()
+    local health, edit = api.PlayerHealth, api.EditMacro
+    api.PlayerHealth = function() return nil, nil, true end
+    ns.Events:Dispatch("UNIT_HEALTH", "player")
+    tick(1)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
+    api.EditMacro = function() return false end
+    tick(10)
+    expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
+    api.EditMacro = edit
+    ns.Events:Dispatch("UNIT_AURA", "player")
+    tick(1)
+    expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
+    api.PlayerHealth = health
+  end)
+
+  it("journals a vitals probe at most once a minute while the body eats or drinks, with the last minute's events", function()
+    local health = api.PlayerHealth
+    api.PlayerHealth = function() return nil, nil, true end
+    local function probes()
+      local list = {}
+      for _, e in ipairs(TauracleJournal.entries) do if e.kind == "vitals-probe" then list[#list + 1] = e end end
+      return list
+    end
+    tick(61)
+    ns.Events:Dispatch("UNIT_HEALTH", "player")
+    tick(1)
+    ns.Events:Dispatch("UNIT_HEALTH", "player")
+    tick(1)
+    local list = probes()
+    local p = list[#list]
+    expect(p.subject).to_equal("minute")
+    expect(p.data.healthHidden).to_equal(true)
+    expect(p.data.food).to_equal(false)
+    expect(p.data.health >= 1).to_equal(true)
+    expect(p.data.line).to_equal(FOOD)
+    local count = #list
+    for _ = 1, 5 do
+      ns.Events:Dispatch("UNIT_HEALTH", "player")
+      tick(1)
+    end
+    expect(#probes()).to_equal(count)
+    tick(70)
+    api.PlayerHealth = health
+  end)
+
   it("rewrites nothing in combat, nor for energy, and catches up when combat ends", function()
     game.inCombat = true
     local writes = game.writes
@@ -727,18 +854,113 @@ describe("Login sync", function()
 
   it("at login waits for the macros and spells to load (UPDATE_MACROS, SPELLS_CHANGED) before it syncs", function()
     api.After = function(s, fn) timers[#timers + 1] = { s = s, fn = fn } end
-    local count = #TauracleJournal.entries
+    -- The combat-setup entries only: the login also journals the bars and a vitals probe.
+    local function syncs()
+      local n = 0
+      for _, e in ipairs(TauracleJournal.entries) do if e.kind == "combat-setup" then n = n + 1 end end
+      return n
+    end
+    local count, all = syncs(), #TauracleJournal.entries
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
     ns.Events:Dispatch("UPDATE_MACROS")
     run(5)
-    expect(#TauracleJournal.entries).to_equal(count)
+    expect(#TauracleJournal.entries).to_equal(all)
     ns.Events:Dispatch("SPELLS_CHANGED")
     run(5)
     expect(last("combat-setup").subject).to_equal("sync")
-    expect(#TauracleJournal.entries).to_equal(count + 1)
+    expect(syncs()).to_equal(count + 1)
     run(60)
-    expect(#TauracleJournal.entries).to_equal(count + 1)
+    expect(syncs()).to_equal(count + 1)
     api.After = after
+  end)
+end)
+
+describe("The bars stay yours", function()
+  local reports = {}
+  ns.Facade.Window.Report = function(_, _, _, lines) reports[#reports + 1] = lines end
+  api.PlaceSaved = function(action, slot)
+    if game.inCombat or game.slots[slot] or (action.kind == "macro" and not game.macros[action.name]) then return false end
+    write()
+    game.slots[slot] = action.name
+    return true
+  end
+  local function has(text, line) return string.find(text, line, 1, true) ~= nil end
+
+  it("lists and clears a spell a placed macro covers on the main bar and the form page it sits on, and only what it listed", function()
+    setupDialog():Hide()
+    lootDialog():Hide()
+    game.slots[7], game.slots[76], game.slots[80] = "Rip", "Rip", "Claw"
+    CS:Offer("again")
+    local text = ns.CombatSetupConfirm.body.text
+    expect(has(text, "Main bar 7: Rip -> empty (TAUR_Finisher casts Rip)")).to_equal(true)
+    expect(has(text, "Cat Form bar 8: Claw -> empty (TAUR_Builder casts Claw)")).to_equal(true)
+    expect(has(text, "Cat Form bar 4")).to_equal(false)
+    game.slots[9] = "Rip"
+    click("TauracleCombatSetup", "Set up")
+    lootDialog():Hide()
+    expect(game.slots[7]).to_be_nil()
+    expect(game.slots[80]).to_be_nil()
+    expect(game.slots[76]).to_equal("Rip")
+    expect(game.slots[9]).to_equal("Rip")
+    expect(last("combat-setup").data.deduped).to_equal("Rip@7,Claw@80")
+  end)
+
+  it("Undo last setup puts back what the setup changed, and leaves a slot you changed since", function()
+    game.slots[80] = "Rake"
+    CS:Undo()
+    expect(game.slots[7]).to_equal("Rip")
+    expect(game.slots[80]).to_equal("Rake")
+    local lines = reports[#reports]
+    expect(lines[1]).to_equal("Undid the last setup: 1 slots put back.")
+    expect(lines[2]).to_equal("Left as you changed them since: Cat Form bar 8")
+    expect(last("combat-setup").subject).to_equal("undo")
+    expect(last("combat-setup").data.restored).to_equal("Rip@7")
+    CS:Undo()
+    expect(reports[#reports][1]).to_equal("No setup to undo.")
+  end)
+
+  it("Undo waits for combat to end", function()
+    game.inCombat = true
+    local writes = game.writes
+    TauracleCharacter.combatSetup.barsBefore = { [10] = { kind = "spell", name = "Wrath" } }
+    TauracleCharacter.combatSetup.barsAfter = {}
+    CS:Undo()
+    expect(game.writes).to_equal(writes)
+    game.inCombat = false
+    ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+    expect(game.slots[10]).to_equal("Wrath")
+    game.slots[10] = nil
+  end)
+
+  it("journals every bar slot at login, only when the bars changed", function()
+    local function entries(kind)
+      local n = 0
+      for _, e in ipairs(TauracleJournal.entries) do if e.kind == kind then n = n + 1 end end
+      return n
+    end
+    local function login()
+      ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
+      ns.Events:Dispatch("UPDATE_MACROS")
+      ns.Events:Dispatch("SPELLS_CHANGED")
+    end
+    login()
+    setupDialog():Hide()
+    lootDialog():Hide()
+    local e = last("bars")
+    expect(e.subject).to_equal("login")
+    expect(has(e.data.slots, "1=macro:TAUR_Builder")).to_equal(true)
+    expect(has(e.data.slots, "7=spell:Rip")).to_equal(true)
+    expect(last("vitals-probe").subject).to_equal("login")
+    local count = entries("bars")
+    login()
+    expect(entries("bars")).to_equal(count)
+    game.slots[11] = "Wrath"
+    login()
+    expect(entries("bars")).to_equal(count + 1)
+    expect(has(last("bars").data.slots, "11=spell:Wrath")).to_equal(true)
+    game.slots[11] = nil
+    setupDialog():Hide()
+    lootDialog():Hide()
   end)
 end)
 
@@ -761,7 +983,34 @@ describe("ClientApi writes", function()
     expect(real.SetBinding("BUTTON4", "MACRO TAUR_X")).to_equal(false)
     expect(real.SaveBindings()).to_equal(false)
     expect(real.SetCVar("autoLootDefault", "1")).to_equal(false)
+    expect(real.PlaceSaved({ kind = "spell", id = 1079, name = "Rip" }, 7)).to_equal(false)
     expect(calls).to_equal(0)
     for name, fn in pairs(saved) do _G[name] = fn end
+  end)
+
+  it("put a saved spell, item or macro back on an empty slot, and refuse one the game cannot pick up", function()
+    local names = { "InCombatLockdown", "HasAction", "GetCursorInfo", "PickupSpell", "PickupItem", "PickupMacro", "PlaceAction", "ClearCursor" }
+    local saved, spell, item = {}, C_Spell, C_Item
+    for _, name in ipairs(names) do saved[name] = _G[name] end
+    local slots, cursor, macros = {}, nil, { TAUR_Builder = true }
+    _G.InCombatLockdown = function() return false end
+    _G.HasAction = function(slot) return slots[slot] ~= nil end
+    _G.GetCursorInfo = function() return cursor end
+    _G.PickupSpell = function(id) cursor = "spell:" .. id end
+    _G.PickupItem = function(id) cursor = "item:" .. id end
+    _G.PickupMacro = function(name) if macros[name] then cursor = "macro:" .. name end end
+    _G.PlaceAction = function(slot) slots[slot], cursor = cursor, nil end
+    _G.ClearCursor = function() cursor = nil end
+    C_Spell, C_Item = nil, nil
+    api.InCombat, api.HasAction = real.InCombat, real.HasAction
+    expect(real.PlaceSaved({ kind = "spell", id = 1079 }, 7)).to_equal(true)
+    expect(slots[7]).to_equal("spell:1079")
+    expect(real.PlaceSaved({ kind = "item", id = 4540 }, 7)).to_equal(false)
+    expect(real.PlaceSaved({ kind = "item", id = 4540 }, 8)).to_equal(true)
+    expect(real.PlaceSaved({ kind = "macro", name = "TAUR_Gone" }, 9)).to_equal(false)
+    expect(real.PlaceSaved({ kind = "macro", name = "TAUR_Builder" }, 9)).to_equal(true)
+    expect(real.PlaceSaved({ kind = "flyout", id = 9 }, 10)).to_equal(false)
+    for _, name in ipairs(names) do _G[name] = saved[name] end
+    C_Spell, C_Item = spell, item
   end)
 end)

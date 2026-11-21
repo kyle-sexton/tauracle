@@ -184,6 +184,26 @@ function ClientApi.PlaceMacro(name, slot)
   return ClientApi.HasAction(slot)
 end
 
+--- Puts a saved slot action ({ kind = "spell" | "macro" | "item", id, name }, as ActionAt gave it) back on an empty
+--- action slot: the spell or item by id, the macro by name. False in combat, on a slot holding something, while the
+--- cursor holds something, or when the game picks nothing up (a deleted macro, a spell no longer known).
+function ClientApi.PlaceSaved(action, slot)
+  if ClientApi.InCombat() or ClientApi.HasAction(slot) or GetCursorInfo() then return false end
+  local pickup, what
+  if action.kind == "macro" then
+    pickup, what = PickupMacro, action.name
+  elseif action.kind == "spell" then
+    pickup, what = (C_Spell and C_Spell.PickupSpell) or PickupSpell, action.id
+  elseif action.kind == "item" then
+    pickup, what = (C_Item and C_Item.PickupItem) or PickupItem, action.id
+  end
+  if not pickup or what == nil or not pcall(pickup, what) then return false end
+  if not GetCursorInfo() then return false end
+  PlaceAction(slot)
+  ClearCursor()
+  return ClientApi.HasAction(slot)
+end
+
 --- The binding command on a key ("" when none), e.g. "MACRO TAUR_Builder" or "INTERACTTARGET".
 function ClientApi.BindingAction(key) return plain(GetBindingAction(key)) or "" end
 

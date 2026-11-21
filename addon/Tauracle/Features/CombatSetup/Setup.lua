@@ -107,8 +107,9 @@ local function bars()
   for _, f in ipairs(CS.FORM_PAGES) do
     if api.KnownSpell(f.spell) then pages[#pages + 1] = f.page end
   end
+  local covered, covers = CS.Covered(ns.Plan:Get().macros, api.SpellName)
   return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
-    covered = CS.Covered(ns.Plan:Get().macros, api.SpellName), formPages = pages }
+    covered = covered, covers = covers, formPages = pages }
 end
 
 -- The macros the offer lays out: the offered plan macros, then (the whole setup) the KEPT ones that exist, each on
@@ -150,10 +151,11 @@ local function offerFor(read, whole, editsPending)
   local layout = layoutFor(read, names, whole)
   local bindings = CS.Bindings(read.wanted, names, whole, api.BindingAction)
   local key = table.concat({ join(list), join(bindings, function(b) return b.key .. "=" .. b.command end),
-    join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end) }, "|")
+    join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end),
+    join(layout.dedupes, function(d) return d.was .. "@" .. d.slot end) }, "|")
   -- Nothing to write: no new macro, no edit waiting, nothing to delete, no slot to fill or empty, no key to bind.
   local empty = #read.diff.create == 0 and not (editsPending and #read.diff.edit > 0) and #read.obsolete == 0
-    and #layout.places == 0 and #layout.clears == 0 and #bindings == 0
+    and #layout.places == 0 and #layout.clears == 0 and #layout.dedupes == 0 and #bindings == 0
   return { names = names, list = list, isNew = isNew, isEdit = isEdit, layout = layout, bindings = bindings,
     obsolete = read.obsolete, whole = whole, key = key, empty = empty }
 end
@@ -169,14 +171,21 @@ local function setupText(offer, read)
   if #macros > 0 then lines[#lines + 1] = "Macros: " .. table.concat(macros, ", ") end
   if #offer.obsolete > 0 then lines[#lines + 1] = "Delete unused macros: " .. table.concat(offer.obsolete, ", ") end
   local layout = offer.layout
-  if #layout.places > 0 then lines[#lines + 1] = "Buttons:" end
+  if #layout.places + #layout.clears + #layout.dedupes > 0 then lines[#lines + 1] = "Buttons:" end
   for _, p in ipairs(layout.places) do
     local line = "  " .. CS.SlotLabel(p.slot) .. ": " .. (p.was or "empty") .. " -> " .. p.name
     if p.move then line = line .. " (" .. p.was .. " moves to " .. CS.SlotLabel(p.move) .. ")" end
-    if p.drop then line = line .. " (" .. p.name .. " does what " .. p.was .. " did)" end
+    if p.kept then
+      line = line .. " (" .. p.was .. " stays on " .. CS.SlotLabel(p.kept) .. ")"
+    elseif p.drop then
+      line = line .. " (" .. p.name .. " does what " .. p.was .. " did)"
+    end
     lines[#lines + 1] = line
   end
   for _, c in ipairs(layout.clears) do lines[#lines + 1] = "  " .. CS.SlotLabel(c.slot) .. ": " .. c.name .. " -> empty" end
+  for _, d in ipairs(layout.dedupes) do
+    lines[#lines + 1] = "  " .. CS.SlotLabel(d.slot) .. ": " .. d.was .. " -> empty (" .. d.by .. " casts " .. d.was .. ")"
+  end
   for _, u in ipairs(layout.unplaced) do
     lines[#lines + 1] = u.slot and string.format("Not placed: %s (%s holds %s and the other bars have no empty slot)", u.name,
       CS.SlotLabel(u.slot), u.was) or ("No empty bar slot for: " .. u.name)
@@ -213,25 +222,52 @@ local function renameFormer()
   end
 end
 
+-- The macro whose body follows health and mana, and its body as Tauracle last read or wrote it (the vitals probe).
+local EAT = "TAUR_EatDrink"
+local eatBody
+
 -- Any sync forgets the vitals SyncVitals last wrote for, so its next one reads the macros again.
--- Returns the count and the names ("A,B") of the macros edited.
+-- Returns the count and the names ("A,B") of the macros edited, and whether every edit took.
 local function applyEdits(read)
   CS.vitalsKey = nil
+  if read.current[EAT] then eatBody = read.current[EAT] end
   local edited = {}
   for _, m in ipairs(read.diff.edit) do
     if api.EditMacro(m.name, m.body, m.icon) then
       edited[#edited + 1] = m.name
       remember(m)
+      if m.name == EAT then eatBody = m.body end
     end
   end
-  return #edited, table.concat(edited, ",")
+  return #edited, table.concat(edited, ","), #edited == #read.diff.edit
 end
 
 local function skippedText(read) return join(read.skipped, function(s) return s.name .. ":" .. s.reason end) end
 
+-- Every action slot: slot -> { kind, id, name }.
+local function snapshot()
+  local bars = {}
+  for slot = 1, 120 do
+    local a = api.ActionAt(slot)
+    if a then bars[slot] = { kind = a.kind, id = a.id, name = a.name } end
+  end
+  return bars
+end
+
+-- Whether the offer's preview showed this slot losing `was` (a drop, a clear or a dedupe): nothing else is cleared.
+local function shown(offer, slot, was)
+  local layout = offer.layout or {}
+  for _, p in ipairs(layout.places or {}) do if p.drop and p.slot == slot and p.was == was then return true end end
+  for _, c in ipairs(layout.clears or {}) do if c.slot == slot and c.name == was then return true end end
+  for _, d in ipairs(layout.dedupes or {}) do if d.slot == slot and d.was == was then return true end end
+  return false
+end
+
 --- Writes what the offer listed, read again now (the queue may run after the click): deletes the unused macros,
---- edits, new macros, the slots (moving what they held), the listed keys. Returns the journal entry.
+--- edits, new macros, the slots (moving what they held), the listed keys. A slot is emptied only as the preview
+--- showed it. The bars before and after are kept for Undo. Returns the journal entry.
 function CS:Apply(offer)
+  local before = snapshot()
   renameFormer()
   local deleted = {}
   for _, name in ipairs(offer.obsolete) do
@@ -248,8 +284,10 @@ function CS:Apply(offer)
     end
   end
   local layout = layoutFor(read, offer.names, offer.whole)
-  for _, c in ipairs(layout.clears) do api.ClearAction(c.slot) end
-  local placed, moved = {}, {}
+  for _, c in ipairs(layout.clears) do
+    if shown(offer, c.slot, c.name) then api.ClearAction(c.slot) end
+  end
+  local placed, moved, deduped = {}, {}, {}
   for _, p in ipairs(layout.places) do
     local ok = true
     if read.current[p.name] == nil then
@@ -258,9 +296,12 @@ function CS:Apply(offer)
       ok = api.MoveAction(p.slot, p.move)
       if ok then moved[#moved + 1] = p.slot .. ">" .. p.move end
     elseif p.drop then
-      ok = api.ClearAction(p.slot)
+      ok = shown(offer, p.slot, p.was) and api.ClearAction(p.slot)
     end
     if ok and api.PlaceMacro(p.name, p.slot) then placed[#placed + 1] = p.name .. "@" .. p.slot end
+  end
+  for _, d in ipairs(layout.dedupes) do
+    if shown(offer, d.slot, d.was) and api.ClearAction(d.slot) then deduped[#deduped + 1] = d.was .. "@" .. d.slot end
   end
   local bound = {}
   for _, b in ipairs(offer.bindings) do
@@ -272,8 +313,10 @@ function CS:Apply(offer)
   if #bound > 0 then api.SaveBindings() end
   local s = state()
   s.confirmed, s.declined = true, nil
+  s.barsBefore, s.barsAfter = before, snapshot()
   return { subject = "setup", data = {
     created = join(created), edits = edits, placed = table.concat(placed, ","), moved = table.concat(moved, ","),
+    deduped = table.concat(deduped, ","),
     deleted = join(deleted), bindings = table.concat(bound, ","), skipped = skippedText(read), full = join(read.diff.full),
   } }
 end
@@ -311,10 +354,12 @@ local function finish(entry)
 end
 
 -- "Set up combat again" always answers: the confirm, or a line in the window's Tools tab saying why there is none.
-local function tell(reason, line)
-  if reason ~= "again" then return end
+local function report(lines)
   local window = ns.Facade.Window
-  if window then ns.ClientApi.Protect("CombatSetupReport", function() window:Report("tools", "Combat setup", { line }) end)() end
+  if window then ns.ClientApi.Protect("CombatSetupReport", function() window:Report("tools", "Combat setup", lines) end)() end
+end
+local function tell(reason, line)
+  if reason == "again" then report({ line }) end
 end
 
 --- Keeps Tauracle's macros current and offers what is new, out of combat. reason: "login" journals the sync;
@@ -356,14 +401,28 @@ end
 --- out of combat only: a change in combat waits for the next change, or for combat's end. Reads the macros only when
 --- what is needed (food, drink, the next buff) changed since the last sync. The journal entry says how health and
 --- mana were read (sated's path).
+-- The last SyncVitals outcome, for the probe: "edited", "same" (nothing to write), "cached" (what is needed had not
+-- changed), "combat", "failed" (an edit did not take, so the next sync tries again).
+local lastSync = "none"
+
 function CS:SyncVitals()
-  if not ns.Features:IsOn("combatSetup") or api.InCombat() or not state().confirmed then return end
+  if not ns.Features:IsOn("combatSetup") or not state().confirmed then return end
+  self:ProbeVitals()
+  if api.InCombat() then
+    lastSync = "combat"
+    return
+  end
   local s, path = sated()
   local buff = nextBuff()
   local key = table.concat({ tostring(s.food), tostring(s.drink), tostring(buff.line), tostring(buff.why) }, ",")
-  if key == self.vitalsKey then return end
-  local edits, edited = applyEdits(self:Read())
-  self.vitalsKey = key
+  if key == self.vitalsKey then
+    lastSync = "cached"
+    return
+  end
+  local edits, edited, all = applyEdits(self:Read())
+  -- A failed edit leaves the key unknown, so the next change or quiet sync writes again.
+  if all then self.vitalsKey = key end
+  lastSync = not all and "failed" or edits > 0 and "edited" or "same"
   if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits, edited = edited, health = path.health, mana = path.mana }) end
 end
 
@@ -374,6 +433,42 @@ function CS:Again()
   CS:Offer("again")
 end
 
+--- The Tools "Undo last setup": out of combat, puts back each slot the last setup changed that nobody changed since
+--- (Service.lua Restore), says in the Tools tab what it did and could not, and forgets that setup.
+function CS:Undo()
+  ns.CombatQueue:Run(function()
+    local s = state()
+    if type(s.barsBefore) ~= "table" or type(s.barsAfter) ~= "table" then return report({ "No setup to undo." }) end
+    local plan = CS.Restore(s.barsBefore, s.barsAfter, api.ActionAt)
+    for _, slot in ipairs(plan.clears) do api.ClearAction(slot) end
+    local restored, failed = {}, {}
+    for _, p in ipairs(plan.places) do
+      local list = api.PlaceSaved(p.action, p.slot) and restored or failed
+      list[#list + 1] = p.action.name .. "@" .. p.slot
+    end
+    s.barsBefore, s.barsAfter = nil, nil
+    local lines = { string.format("Undid the last setup: %d slots put back.", #restored) }
+    for _, f in ipairs(plan.skipped) do failed[#failed + 1] = f.name .. "@" .. f.slot end
+    if #failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(failed, ", ") end
+    if #plan.changed > 0 then
+      lines[#lines + 1] = "Left as you changed them since: " .. join(plan.changed, CS.SlotLabel)
+    end
+    report(lines)
+    ns.Journal:Append("combat-setup", "undo", { restored = table.concat(restored, ","), cleared = #plan.clears,
+      failed = table.concat(failed, ","), changed = join(plan.changed) })
+  end)
+end
+
+--- Every non-empty slot as "slot=kind:name", comma-separated, and how many.
+function CS.BarsLine()
+  local parts = {}
+  for slot = 1, 120 do
+    local a = api.ActionAt(slot)
+    if a then parts[#parts + 1] = slot .. "=" .. a.kind .. ":" .. tostring(a.name) end
+  end
+  return table.concat(parts, ","), #parts
+end
+
 -- The login sync runs once the game has loaded the macros (UPDATE_MACROS) and the spellbook (SPELLS_CHANGED) after
 -- a login or reload, so no body compares different only because its text or a spell name is not there yet; at most
 -- LOGIN_WAIT seconds after entering the world when an event never comes.
@@ -382,7 +477,12 @@ local login = { pending = false, macros = false, spells = false }
 local function loginSync()
   if not login.pending then return end
   login.pending = false
+  api.Protect("CombatSetupBars", function()
+    local line, count = CS.BarsLine()
+    ns.Journal:AppendChanged("bars", "login", { count = count, slots = line }, line)
+  end)()
   CS:Offer("login")
+  CS:ProbeVitals(true)
 end
 local function loaded(what)
   login[what] = true
@@ -427,20 +527,53 @@ local function quietAt()
   end
   return at
 end
-local function queueQuiet(after)
+-- Re-armed while a value has not held still yet, so a timer that runs early (time() counts whole seconds) still
+-- ends in the sync that finds it still.
+local function queueQuiet()
   local at = quietAt()
-  if quietQueued or not at or (after and at <= after) then return end
+  if quietQueued or not at then return end
   quietQueued = true
   api.After(math.max(1, at - api.Now()), function()
     quietQueued = false
     CS:SyncVitals()
-    queueQuiet(at)
+    queueQuiet()
   end)
 end
+-- Health and mana events by second (time()), the last minute kept, for the probe.
+local seen = { health = {}, mana = {} }
+local function count(kind, now)
+  local n = 0
+  for at, c in pairs(seen[kind]) do
+    if now - at >= 60 then seen[kind][at] = nil else n = n + c end
+  end
+  return n
+end
 local function changed(kind)
-  changedAt[kind] = api.Now()
+  local now = api.Now()
+  changedAt[kind] = now
+  count(kind, now)
+  seen[kind][now] = (seen[kind][now] or 0) + 1
   queueVitals()
   queueQuiet()
+end
+
+-- One vitals-probe entry at login and then at most once a minute while TAUR_EatDrink's body uses food or drink: the
+-- health and mana events of the last minute, whether the game hides each value, what sated decided, the last sync's
+-- outcome and the body's first line.
+local probedAt
+function CS:ProbeVitals(login)
+  local now = api.Now()
+  if not login and probedAt and now - probedAt < 60 then return end
+  if not (login or eatBody and string.find(eatBody, "/use", 1, true)) then return end
+  if not state().confirmed then return end
+  probedAt = now
+  local _, _, healthHidden = api.PlayerHealth()
+  local _, _, manaHidden = api.PlayerMana()
+  local s = sated()
+  ns.Journal:Append("vitals-probe", login and "login" or "minute", { health = count("health", now), mana = count("mana", now),
+    healthAgo = changedAt.health and now - changedAt.health or -1, healthHidden = healthHidden == true,
+    manaHidden = manaHidden == true, food = s.food == true, drink = s.drink == true, combat = api.InCombat(),
+    sync = lastSync, line = eatBody and string.match(eatBody, "^[^\n]*") or "none" })
 end
 ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then changed("health") end end)
 ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType) if unit == "player" and powerType == "MANA" then changed("mana") end end)

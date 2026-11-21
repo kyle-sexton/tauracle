@@ -243,6 +243,7 @@ function Models.Tools(report, sources, spots)
     { label = "Quests off the route", command = "orphans" },
     { label = "Rerun setup", command = "setup" },
     { label = "Set up combat again", command = "combat" },
+    { label = "Undo last setup", command = "combat", args = { "undo" } },
     { label = "Route preview", command = "route", args = { "preview" }, input = { label = "Level", value = "" } },
     { label = "Why", command = "why", input = { label = "Quest id", value = "" } },
   } })
