@@ -1,6 +1,6 @@
 {
   "addon": "GatherLite",
-  "deepDive": ".work/wow-forever-addon/deepdive/GatherLite.md",
+  "deepDive": ".work/tauracle/deepdive/GatherLite.md",
   "gate": true,
   "note": "Seeded 2026-11-19 from the deep dive; phase 23 closes it.",
   "rows": [

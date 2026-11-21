@@ -1,6 +1,6 @@
 {
   "addon": "Pawn",
-  "deepDive": ".work/wow-forever-addon/deepdive/Pawn.md",
+  "deepDive": ".work/tauracle/deepdive/Pawn.md",
   "gate": true,
   "note": "Seeded 2026-11-19 from the deep dive; phase 23 closes it.",
   "disagreements": [

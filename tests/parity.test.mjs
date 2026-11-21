@@ -107,7 +107,7 @@ test('the committed ledgers cover the five deep-dive addons, are well formed, an
   assert.deepEqual(ledgers.map((l) => l.addon), ['GatherLite', 'Pawn', 'Questie', 'RXPGuides', 'WhatsTraining']);
   for (const l of ledgers) {
     assert.equal(l.gate, l.addon !== 'Questie', l.addon);
-    assert.equal(l.deepDive, `.work/wow-forever-addon/deepdive/${l.addon}.md`);
+    assert.equal(l.deepDive, `.work/tauracle/deepdive/${l.addon}.md`);
   }
   assert.match(readLedger('Questie').note, /backlog/i);
   assert.ok(ledgers.every((l) => summarize(l).rows >= 20), 'each deep dive lists at least 20 features');

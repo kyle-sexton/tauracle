@@ -178,7 +178,7 @@ if (import.meta.main) {
   const { wowRoot } = loadConfig();
   const addonsDir = join(wowRoot, 'Interface', 'AddOns');
   const inventory = buildInventory(addonsDir, join(wowRoot, 'WTF'));
-  const outDir = join(repoRoot, '.work', 'wow-forever-addon');
+  const outDir = join(repoRoot, '.work', 'tauracle');
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, 'inventory.json'), `${JSON.stringify(inventory, null, 2)}\n`);
   const folders = readdirSync(addonsDir, { withFileTypes: true }).filter(

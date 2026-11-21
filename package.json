@@ -1,5 +1,5 @@
 {
-  "name": "wow-forever-addon",
+  "name": "tauracle",
   "private": true,
   "type": "module",
   "description": "Tauracle: a personal World of Warcraft addon plus the Node tooling Claude runs outside the game.",

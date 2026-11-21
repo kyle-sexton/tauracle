@@ -1,6 +1,6 @@
 {
   "addon": "WhatsTraining",
-  "deepDive": ".work/wow-forever-addon/deepdive/WhatsTraining.md",
+  "deepDive": ".work/tauracle/deepdive/WhatsTraining.md",
   "gate": true,
   "note": "Seeded 2026-11-19 from the deep dive; phase 23 closes it.",
   "rows": [

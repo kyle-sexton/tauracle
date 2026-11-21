@@ -2,14 +2,14 @@
 // into addon/Tauracle/Sources/NextStep/Data.lua, committed. Only the table literals are evaluated, each as data in an
 // empty environment, so no code from the downloaded addon runs. Re-run after a new release:
 //   node tools/nextstep.mjs [--from <QuestRoute folder>]
-// Default folder: the installed Interface/AddOns/QuestRoute, else the copy under .work/wow-forever-addon/nextstep/.
+// Default folder: the installed Interface/AddOns/QuestRoute, else the copy under .work/tauracle/nextstep/.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { readGlobals } from './lua.mjs';
 import { tableLiteral } from './vendor.mjs';
 
-const DOWNLOADED = join(repoRoot, '.work', 'wow-forever-addon', 'nextstep', 'download', 'extracted', 'QuestRoute');
+const DOWNLOADED = join(repoRoot, '.work', 'tauracle', 'nextstep', 'download', 'extracted', 'QuestRoute');
 export const OUT = join(addonRoot, 'Tauracle', 'Sources', 'NextStep', 'Data.lua');
 
 /** Lua source with every comment outside a string removed, so a quote inside a comment ("Un'Goro") cannot open a string. */

@@ -1,5 +1,5 @@
 -- Shared spots: objective spots other Tauracle players send over the addon channel (Features/Quests/Sync.lua), with
--- the checks Next Step's sharing lacks (.work/wow-forever-addon/deepdive/NextStep.md section 3.5). A message counts
+-- the checks Next Step's sharing lacks (.work/tauracle/deepdive/NextStep.md section 3.5). A message counts
 -- only on the PARTY, RAID or GUILD channel, from a player in the group or guild on that channel, never from the
 -- player; each spot must lie within AREA_YARDS of the objective's spawns QuestieDB knows (none known: refused); text is
 -- stripped of UI escape codes and capped; each sender gets RATE spots a minute and SESSION a session; the store holds
