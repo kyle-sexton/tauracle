@@ -59,7 +59,7 @@ local function firstSentence(text)
   return text and (string.match(text, "^(.-[%.!?])%s") or text)
 end
 
---- What the frame shows for a step: { number, action, xp?, more (other open actions), progress = string[], brief =
+--- What the frame shows for a step: { number (none for an inserted stop), label? (an inserted stop's), action, xp?, more (other open actions), progress = string[], brief =
 --- string[] (the same counts with each name's last word when there are several), why = string[], careful = string[],
 --- travel?, aim?, aimBrief?, full, where?, sources = string[] (where each open objective's item comes from), sourceBrief?
 --- (its short form, when one objective is open) }. A step whose action is the guide's text and which has open objectives is
@@ -69,7 +69,7 @@ end
 --- `waiting` are the accepts passed on the way and `note` the route's note on the
 --- step (Route:Current), shown with the reasons, after a training stop's or class quest's own `reason`.
 function RouteLine.Describe(step, view, look, waiting, note)
-  local model = { number = step.index, careful = view.careful or {}, travel = view.travel, aim = view.aim,
+  local model = { number = step.variant ~= "inserted" and step.index or nil, label = step.label, careful = view.careful or {}, travel = view.travel, aim = view.aim,
     aimBrief = view.aimBrief, full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
   local blocked, seenObjective, objectiveQuest, briefs = {}, {}, nil, {}
   for _, e in ipairs(step.elements or {}) do
@@ -125,17 +125,33 @@ function RouteLine.Plain(view)
     full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
 end
 
---- The step's one line: number (gold unless `plain`), action, experience, every open objective's count (short names),
---- where a lone open objective's item comes from, and how many more actions the step has.
+-- What an inserted stop shows in place of a step number: its label, unless the action already starts with it ("Train at
+-- Sheal Runetotem" needs no "Train" before it).
+local function tag(model)
+  if model.number then return model.number end
+  local label, action = model.label, model.action or ""
+  if label and string.lower(string.sub(action, 1, #label)) ~= string.lower(label) then return label end
+  return nil
+end
+
+--- The step's one line: number, or an inserted stop's label (gold unless `plain`), action, experience, every open
+--- objective's count (short names), where a lone open objective's item comes from, and how many more actions the step has.
 function RouteLine.Headline(model, plain)
   local parts = { RouteLine.Short(model.action, 56) }
-  if model.number then parts[1] = (plain and model.number or (GOLD .. model.number .. "|r")) .. DOT .. parts[1] end
+  local lead = tag(model)
+  if lead then parts[1] = (plain and lead or (GOLD .. lead .. "|r")) .. DOT .. parts[1] end
   if model.xp then parts[#parts + 1] = model.xp .. " xp" end
   for _, p in ipairs(model.brief or model.progress) do parts[#parts + 1] = p end
   if model.sourceBrief then parts[#parts + 1] = model.sourceBrief end
   local line = table.concat(parts, DOT)
   if model.more > 0 then line = line .. " +" .. model.more end
   return line
+end
+
+--- The arrow's label for a model: "Step 107", an inserted stop's label ("Train"), or nil.
+function RouteLine.ArrowLabel(model)
+  if model.number then return "Step " .. model.number end
+  return model.label
 end
 
 -- The step's warnings that do not name the mob already named near.
@@ -351,7 +367,7 @@ function RouteLine:Paint()
   if not (frame and view) then return end
   self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note) or RouteLine.Plain(view)
   self.model.danger = self.danger
-  if ns.Arrow then ns.Arrow.stepLabel = self.model.number and ("Step " .. self.model.number) or nil end
+  if ns.Arrow then ns.Arrow.stepLabel = RouteLine.ArrowLabel(self.model) end
   frame.text:SetText(RouteLine.Compact(self.model))
   frame:SetHeight((frame.text:GetStringHeight() or 14) + 12)
 end

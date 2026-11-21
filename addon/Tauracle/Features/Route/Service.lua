@@ -499,6 +499,8 @@ function Route:Guide(step)
   local guide = ns.RouteGuide
   if not guide then return point and { kind = "step", arrow = point, key = "step" } or nil end
   local planned = self:Plan(point, spot)
+  -- A training stop reached by hearth or flight (RoutePort.Priority's `travel`) names that leg instead of the walk.
+  if planned and step.travel and (planned.kind == "crossing" or planned.kind == "dock") then planned.text = step.travel end
   if planned and aim then
     planned.path = aim.path
     if planned.kind == "step" then

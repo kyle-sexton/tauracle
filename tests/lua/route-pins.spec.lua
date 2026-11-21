@@ -66,6 +66,17 @@ describe("The route step on the map", function()
     expect({ #pins, pins[1].label, #lines }).to_equal({ 1, "", 0 })
   end)
 
+  it("marks an inserted training stop at its trainer as any step, spread to the zone and continent maps", function()
+    local stop = { id = "tauracle:train:3034", index = 0, variant = "inserted", text = "Train at Sheal Runetotem",
+      reason = "Train: Ferocious Bite (key for your plan), 38s 70c", point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    local pins = P.For(stop, ctx, convert, provenance)
+    expect({ #pins, pins[1].point, pins[1].spread, pins[1].lines[2][1] })
+      .to_equal({ 1, { uiMapId = 1456, x = 0.771, y = 0.27 }, true, "Train at Sheal Runetotem" })
+    local quest = P.For({ variant = "inserted", reason = "Class quest: Cat Form", point = { uiMapId = 1450, zx = 0.4, zy = 0.5 } },
+      ctx, convert, provenance)
+    expect(quest[1].lines[2][1]).to_equal("Class quest: Cat Form")
+  end)
+
   it("cuts each line into segments on the map the world map shows, and none on another map", function()
     local layers = { route = { { uiMapId = 1432, points = { { 0.1, 0.2 }, { 0.3, 0.4 }, { 0.5, 0.4 } } } } }
     expect(ns.MapPins.Segments(layers, 1432)).to_equal({ { 0.1, 0.2, 0.3, 0.4 }, { 0.3, 0.4, 0.5, 0.4 } })

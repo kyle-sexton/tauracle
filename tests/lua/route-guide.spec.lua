@@ -57,9 +57,19 @@ describe("The route arrow's target", function()
 
   it("is the first zone crossing on the fewest-zones walk to the step's zone", function()
     local p = plan({ zone = 1 })
-    expect({ p.kind, p.text }).to_equal({ "crossing", "Walk into Zone Two (2 zones to go)" })
+    expect({ p.kind, p.text }).to_equal({ "crossing", "Walk into Zone Two, then Zone Three" })
     expect(p.arrow).to_equal({ instance = 1, x = 100, y = 0 })
     expect(plan({ zone = 2 }).text).to_equal("Walk into Zone Three")
+  end)
+
+  it("names each zone of the walk, up to three, and counts the rest after the first", function()
+    local chain = {}
+    for i = 1, 4 do chain[i] = { a = i, b = i + 1, world = w(i * 100, 0, 1) } end
+    local named = function(id) return "Z" .. id end
+    expect(plan({ zone = 1, targetZone = 4, crossings = chain, zoneName = named }).text).to_equal("Walk into Z2, then Z3, then Z4")
+    expect(plan({ zone = 1, targetZone = 5, crossings = chain, zoneName = named }).text).to_equal("Walk into Z2 (3 more zones after it)")
+    expect(plan({ zone = 1, targetZone = 3, crossings = chain, zoneName = function() return nil end }).text)
+      .to_equal("Walk into the next zone (1 more zone after it)")
   end)
 
   it("is the step itself when no crossing joins the two zones", function()
@@ -222,6 +232,17 @@ describe("The route line and arrow", function()
     expect(ns.Arrow.frame.text.text).to_equal("Step 2 \194\183 20 yd")
     expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1002|r \194\183 Accept 747\n|cffffd100First:|r Walk into The Barrens")
     expect(steps()).to_equal(before)
+    Guide.Plan = real
+  end)
+
+  it("name the hearth or flight as the travel leg of a stop reached that way, not the walk", function()
+    local real = Guide.Plan
+    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into Mulgore", key = "c" } end
+    local stop = { id = "tauracle:train:3034", elements = {}, travel = "Use your hearthstone: it is bound in Thunder Bluff",
+      point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    expect(ns.Facade.Route:Guide(stop).text).to_equal("Use your hearthstone: it is bound in Thunder Bluff")
+    stop.travel = nil
+    expect(ns.Facade.Route:Guide(stop).text).to_equal("Walk into Mulgore")
     Guide.Plan = real
   end)
 

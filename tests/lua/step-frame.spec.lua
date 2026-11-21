@@ -189,6 +189,18 @@ describe("The step frame's model of a step", function()
     expect(RouteLine.Headline(m)).to_equal("Train at Gennia Runetotem")
   end)
 
+  it("labels an inserted stop by what it is instead of its step number 0, on the line and the arrow", function()
+    local m = RouteLine.Describe({ index = 0, variant = "inserted", label = "Class quest", reason = "Class quest: Cat Form",
+      elements = { { kind = "accept", questId = 10, text = "The Great Cat Spirit" } } }, { text = "Class quest: Cat Form" }, look())
+    expect(m.number).to_be_nil()
+    expect(RouteLine.Headline(m)).to_equal("|cffffd100Class quest|r" .. DOT .. "The Great Cat Spirit" .. DOT .. "500 xp")
+    local train = RouteLine.Describe({ index = 0, variant = "inserted", label = "Train", text = "Train at Sheal Runetotem", elements = {} },
+      { text = "Train at Sheal Runetotem" }, look())
+    expect(RouteLine.Headline(train)).to_equal("Train at Sheal Runetotem")
+    expect(RouteLine.ArrowLabel(train)).to_equal("Train")
+    expect(RouteLine.ArrowLabel(RouteLine.Describe(step, view, look()))).to_equal("Step 107")
+  end)
+
   it("opens on hover to the full text with its place, every warning, the travel leg and the next steps", function()
     local m = RouteLine.Describe(step, view, look())
     local nextStep = RouteLine.Plain({ text = "Turn in Betrayal from Within" })

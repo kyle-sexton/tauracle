@@ -73,6 +73,22 @@ function Guide.Detour(player, via, step)
   return distance(player, via) + distance(via, step) - distance(player, step)
 end
 
+-- Zones a walk names one by one; a longer walk names the first and counts the rest. Basis: judgment (fits the line).
+Guide.WALK_NAMED = 3
+
+--- The walk a Guide.Path takes, zone by zone: "Walk into Mulgore, then Thunder Bluff"; longer than WALK_NAMED zones,
+--- or with a zone not named, "Walk into Mulgore (3 more zones after it)".
+function Guide.Walk(path, zoneName)
+  local names = {}
+  for i, leg in ipairs(path) do names[i] = zoneName and zoneName(leg.into) or false end
+  local all = #path <= Guide.WALK_NAMED
+  for _, n in ipairs(names) do all = all and n ~= false end
+  if all then return "Walk into " .. table.concat(names, ", then ") end
+  local rest = #path - 1
+  if rest == 0 then return "Walk into the next zone" end
+  return "Walk into " .. (names[1] or "the next zone") .. string.format(" (%d more zone%s after it)", rest, rest == 1 and "" or "s")
+end
+
 local function worldArrow(w) return { instance = w.inst, x = w.x, y = w.y } end
 
 local function key(kind, p)
@@ -94,9 +110,7 @@ function Guide.Plan(input)
   if target and player and target.inst == player.inst then
     local path = Guide.Path(input.crossings, input.zone, input.targetZone)
     if path then
-      local first, name = path[1], input.zoneName and input.zoneName(path[1].into)
-      local rest = #path > 1 and string.format(" (%d zones to go)", #path) or ""
-      return plan("crossing", worldArrow(first.crossing.world), "Walk into " .. (name or "the next zone") .. rest)
+      return plan("crossing", worldArrow(path[1].crossing.world), Guide.Walk(path, input.zoneName))
     end
   end
   local spot = input.spot

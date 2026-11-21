@@ -341,9 +341,10 @@ end
 
 local function mapPoint(p) return p and { uiMapId = p.uiMapId, zx = p.x, zy = p.y } or nil end
 
-local function inserted(id, text, reason, point, elements)
-  return { id = id, guide = "Tauracle", index = 0, variant = "inserted", elements = elements or {}, guards = {}, warnings = {},
-    text = text, reason = reason, point = mapPoint(point) }
+-- An inserted step: `label` names what it is on the step frame in place of a step number (RouteLine.Headline).
+local function inserted(id, label, text, reason, point, elements)
+  return { id = id, guide = "Tauracle", index = 0, variant = "inserted", label = label, elements = elements or {}, guards = {},
+    warnings = {}, text = text, reason = reason, point = mapPoint(point) }
 end
 
 -- How a trainer's town is quickly reached: "hearth" (the hearthstone ready and bound in a place on the trainer's map),
@@ -366,7 +367,8 @@ end
 --- Tiers, the lowest wins, then the shortest detour, then the id: 1 a key spell due more than a level ago (any distance;
 --- the travel leg then names the dock or zone crossing), or a key class quest the player can take (any distance);
 --- 2 a key spell with a trainer within KEY_DETOUR, or else a quick trip (trip: hearth first, then flight) to a trainer's
---- town, from the level-up that makes it due; 3 a minor spell within MINOR_DETOUR, or a minor class quest within
+--- town, from the level-up that makes it due (a long-waited one far off takes the quick trip too, at tier 1, and its
+--- `travel` names the hearth or flight for the step frame's travel leg); 3 a minor spell within MINOR_DETOUR, or a minor class quest within
 --- KEY_DETOUR, or a finished quest (`turnIns` on, input.turnins = { { questId, questName, point?, world? } }) whose
 --- finisher is within TURNIN_DETOUR. A class quest or turn-in the guide names further on is left to the guide, so
 --- taking it early never moves the route's mark past the steps between.
@@ -385,10 +387,14 @@ function Port.Priority(input)
       local d = detour(input.player, t.world, input.step)
       if not yards or d < yards or (d == yards and t.id < nearest.id) then nearest, yards = t, d end
     end
-    local function stop(t, d, tier, names, priceText, key, text)
+    local function stop(t, d, tier, names, priceText, key, how)
       offer(tier, d, "train:" .. t.id, function()
         local reason = "Train: " .. table.concat(names, ", ") .. (key and " (key for your plan)" or "") .. ", " .. priceText
-        return inserted("tauracle:train:" .. t.id, text or ("Train at " .. t.name), reason, t.point)
+        local text = how and string.format("Train %s: %s to %s", table.concat(training.keyNames, ", "), how, t.town)
+        local s = inserted("tauracle:train:" .. t.id, "Train", text or ("Train at " .. t.name), reason, t.point)
+        if how == "hearth" then s.travel = "Use your hearthstone: it is bound in " .. input.hearth.place end
+        if how == "fly" then s.travel = "Fly to " .. t.town .. " from a flight master (you know its flight path)" end
+        return s
       end)
     end
     if #training.key > 0 then
@@ -396,23 +402,23 @@ function Port.Priority(input)
       local names = {}
       for _, n in ipairs(training.keyNames) do names[#names + 1] = n end
       if training.minorAffordable then for _, n in ipairs(training.minorNames) do names[#names + 1] = n end end
+      local quick, how, d
+      for _, t in ipairs(input.trainers or {}) do
+        local h = trip(t, input.hearth)
+        local dt = detour(input.player, t.world, input.step)
+        if h and (not quick or (h == "hearth" and how ~= "hearth") or (h == how and (dt < d or (dt == d and t.id < quick.id)))) then
+          quick, how, d = t, h, dt
+        end
+      end
+      local tier = training.waited > 1 and 1 or 2
       if not training.affordable then
         note = string.format("Train %s once you have %s (need %s more)", keyText, training.priceText, training.needText)
-      elseif nearest and (training.waited > 1 or yards <= KEY_DETOUR) then
-        stop(nearest, yards, training.waited > 1 and 1 or 2, names, training.priceText, true)
-      else
-        local quick, how, d
-        for _, t in ipairs(input.trainers or {}) do
-          local h = trip(t, input.hearth)
-          local dt = detour(input.player, t.world, input.step)
-          if h and (not quick or (h == "hearth" and how ~= "hearth") or (h == how and (dt < d or (dt == d and t.id < quick.id)))) then
-            quick, how, d = t, h, dt
-          end
-        end
-        if quick then
-          stop(quick, d, 2, names, training.priceText, true,
-            string.format("Train %s: %s to %s", keyText, how == "hearth" and "hearth" or "fly", quick.town))
-        end
+      elseif nearest and yards <= KEY_DETOUR then
+        stop(nearest, yards, tier, names, training.priceText, true)
+      elseif quick then
+        stop(quick, d, tier, names, training.priceText, true, how)
+      elseif nearest and tier == 1 then
+        stop(nearest, yards, 1, names, training.priceText, true)
       end
     elseif #training.minor > 0 and training.minorAffordable and nearest and yards <= MINOR_DETOUR then
       stop(nearest, yards, 3, training.minorNames, training.minorPriceText, false)
@@ -426,7 +432,7 @@ function Port.Priority(input)
       if not named and (q.key or yards <= KEY_DETOUR) then
         offer(q.key and 1 or 3, yards, "quest:" .. q.questId, function()
           local element = { kind = q.kind, questId = q.questId, text = q.questName }
-          return inserted("tauracle:classquest:" .. q.questId, nil, "Class quest: " .. q.name .. (q.key and " (key for your plan)" or ""),
+          return inserted("tauracle:classquest:" .. q.questId, "Class quest", nil, "Class quest: " .. q.name .. (q.key and " (key for your plan)" or ""),
             q.point, { element })
         end)
       end
@@ -436,7 +442,7 @@ function Port.Priority(input)
     local yards = detour(input.player, t.world, input.step)
     if not (input.named or {})[t.questId] and yards <= Port.TURNIN_DETOUR then
       offer(3, yards, "turnin:" .. t.questId, function()
-        return inserted("tauracle:turnin:" .. t.questId, nil, "Turn in: " .. t.questName .. " (on the way)", t.point,
+        return inserted("tauracle:turnin:" .. t.questId, "Turn in", nil, "Turn in: " .. t.questName .. " (on the way)", t.point,
           { { kind = "turnin", questId = t.questId } })
       end)
     end

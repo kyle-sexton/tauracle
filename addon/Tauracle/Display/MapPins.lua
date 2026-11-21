@@ -4,9 +4,10 @@
 -- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b?, once? } } (or a function that returns them, run
 -- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that colour instead of the icon), collapse?
 -- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (no source line), minimap?, world?
--- (false: minimap only), dim? (drawn half transparent), menu? (a function returning the right-click choices,
+-- (false: minimap only), spread? (shows on every zone map that holds its spot and on the continent, as a route step), dim? (drawn half transparent), menu? (a function returning the right-click choices,
 -- { { text, run } }, MapPins.Menu), provenance }.
--- World-map pins show on their own zone map only, never on the continent or world maps (T16); a minimap pin shows
+-- World-map pins show on their own zone map only, never on the continent or world maps (T16), except a pin that
+-- spreads; a minimap pin shows
 -- only between MINIMAP_NEAR and MINIMAP_FAR yards from the player, where the game's own tracking dot has not taken
 -- over (as GatherLite's minimap module does). Pins from an untrusted source carry the unverified mark.
 -- Highlight(key) marks the drawn pins whose key, or a merged pin's key, is `key` or starts with it, across redraws.
@@ -23,7 +24,7 @@ local ICON_SIZE, DOT_WORLD, DOT_MINIMAP, GLOW = 16, 10, 8, 44 / 16
 -- The alpha of a dimmed pin (an unverified shared spot). Basis: judgment.
 local DIM = 0.5
 -- HereBeDragons-Pins world-map flag 0: the pin's own map only (1 parent zone, 2 continent, 3 world).
-local ZONE_ONLY = 0
+local ZONE_ONLY, CONTINENT = 0, 2
 
 -- GatherLite's node merge radius in map units (scripts/methods.lua NODE_RANGE), about 30 yards on a zone map.
 local MERGE_RADIUS = 0.0065
@@ -182,7 +183,15 @@ function hbdRenderer:Draw(layer, pin)
   local used = self.used[layer] or {}
   self.used[layer] = used
   used[#used + 1] = place(self, pin)
-  pins:AddWorldMapIconMap(self, used[#used], p.uiMapId, p.x, p.y, ZONE_ONLY)
+  -- By its world point, HereBeDragons shows the pin on every zone map the spot lies on (Mulgore around Thunder Bluff),
+  -- which a pin on its own map never reaches when that map's parent is the continent.
+  local wx, wy, inst = nil, nil, nil
+  if pin.spread and api.MapToWorld then wx, wy, inst = api.MapToWorld(p.uiMapId, p.x, p.y) end
+  if wx and pins.AddWorldMapIconWorld then
+    pins:AddWorldMapIconWorld(self, used[#used], inst, wx, wy, CONTINENT)
+  else
+    pins:AddWorldMapIconMap(self, used[#used], p.uiMapId, p.x, p.y, pin.spread and CONTINENT or ZONE_ONLY)
+  end
 end
 
 --- Shows or hides a drawn pin's minimap icon (MapPins:UpdateMinimap decides by distance).

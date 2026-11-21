@@ -172,6 +172,27 @@ describe("MapPins minimap", function()
     api.Library, api.CreateFrame, api.Global = library, createFrame, global
     expect(added).to_equal({ { "world", 1413, 0 }, { "minimap", 1413, false, false } })
   end)
+
+  it("puts a pin that spreads on every zone map holding its spot and on the continent, by its world point", function()
+    local added = {}
+    local frame = {}
+    setmetatable(frame, { __index = function() return function() return frame end end })
+    local fakeLib = {
+      AddWorldMapIconMap = function(_, _, _, uiMapId, x, y, flag) added[#added + 1] = { "map", uiMapId, flag } end,
+      AddWorldMapIconWorld = function(_, _, _, inst, x, y, flag) added[#added + 1] = { "world", inst, x, y, flag } end,
+      AddMinimapIconMap = function() end, RemoveWorldMapIcon = function() end, RemoveMinimapIcon = function() end,
+    }
+    local library, createFrame, global, toWorld = api.Library, api.CreateFrame, api.Global, api.MapToWorld
+    api.Library = function() return fakeLib end
+    api.CreateFrame = function() return frame end
+    api.Global = function() return frame end
+    api.MapToWorld = function(uiMapId, x, y) if uiMapId == 1456 then return x * 1000, y * 1000, 1 end end
+    local renderer = ns.MapPins.HbdRenderer
+    renderer:Draw("route", { key = "route:1", point = { uiMapId = 1456, x = 0.771, y = 0.27 }, label = "", spread = true, provenance = verified })
+    renderer:Draw("route", { key = "route:2", point = { uiMapId = 9, x = 0.5, y = 0.5 }, label = "", spread = true, provenance = verified })
+    api.Library, api.CreateFrame, api.Global, api.MapToWorld = library, createFrame, global, toWorld
+    expect(added).to_equal({ { "world", 1, 771, 270, 2 }, { "map", 9, 2 } })
+  end)
 end)
 
 describe("MapPins dots and merged tooltips", function()
