@@ -162,21 +162,15 @@ describe("bar layout: the owner's druid bars", function()
     expect(rolesKept(result)).to_equal("kept")
   end)
 
-  it("keeps the cat macros off the Bear Form page: Attack keeps key 1, and a bear spell with no key of its role left takes one of 6 to 10", function()
+  it("keeps the cat macros off the Bear Form page: Maul takes key 1 from Attack, and a bear spell with no key of its role left takes one of 6 to 10", function()
     for slot = 97, 108 do
       local a = result.proposed[slot]
       expect(a ~= nil and (a.name == "TAUR_Attack" or a.name == "TAUR_Finisher")).to_equal(false)
     end
-    expect(at(result, 97)).to_equal("Attack")
-    expect(at(result, 98)).to_equal(nil)
-    expect(at(result, 99)).to_equal(nil)
-    expect(at(result, 104)).to_equal("Maul")
-    expect(at(result, 105)).to_equal("Demoralizing Roar")
-    expect(at(result, 100)).to_equal("Swipe")
-    expect(at(result, 101)).to_equal("Bash")
-    expect(at(result, 102)).to_equal("Enrage")
-    expect(at(result, 103)).to_equal("Growl")
-    expect(at(result, 107)).to_equal("TAUR_Buff")
+    local page = {}
+    for slot = 97, 108 do page[#page + 1] = at(result, slot) or "-" end
+    expect(table.concat(page, ",")).to_equal("Maul,-,-,Swipe,Bash,Enrage,Growl,Demoralizing Roar,-,-,TAUR_Buff,TAUR_EatDrink")
+    expect(has({ 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60 }, function(s) return at(result, s) == "Attack" end)).to_equal(true)
   end)
 
   it("puts heals, crowd control, buffs and TAUR_Target and TAUR_Panic on the bottom-left bar", function()
@@ -286,6 +280,42 @@ describe("bar layout: an Orc warrior's stances", function()
 
   it("proposes no change when run on its own proposal", function()
     expect(#Layout.Propose(applied(input, result)).changes).to_equal(0)
+  end)
+end)
+
+describe("bar layout: key 1 holds the page's main attack, not Attack", function()
+  local function warrior(known, bars)
+    local actions = parse(bars)
+    local input = { roles = __roles, class = "WARRIOR", spec = "Arms", actions = actions, known = known,
+      knownId = function(id) return id == 2457 or id == 71 end, bags = {}, macros = {}, plan = {}, casts = {} }
+    return input, Layout.Propose(input)
+  end
+
+  it("gives key 1 of each stance page to Heroic Strike and Attack one bottom-right button", function()
+    local input, result = warrior({ "Attack", "Battle Stance", "Defensive Stance", "Heroic Strike" },
+      "73=spell:Attack,74=spell:Heroic Strike,85=spell:Attack")
+    expect(at(result, 73)).to_equal("Heroic Strike")
+    expect(at(result, 85)).to_equal("Heroic Strike")
+    expect(at(result, 74)).to_equal(nil)
+    local count = 0
+    for slot = 49, 60 do if at(result, slot) == "Attack" then count = count + 1 end end
+    expect(count).to_equal(1)
+    expect(rolesKept(result)).to_equal("kept")
+    expect(#Layout.Propose(applied(input, result)).changes).to_equal(0)
+  end)
+
+  it("leaves Attack on key 1 when the page has no attack of its own", function()
+    local _, result = warrior({ "Attack", "Battle Stance", "Defensive Stance" }, "73=spell:Attack,85=spell:Attack")
+    expect(at(result, 73)).to_equal("Attack")
+    expect(at(result, 85)).to_equal("Attack")
+  end)
+
+  it("gives the owner's Bear Form page Maul on key 1 again when run on its own proposal", function()
+    local input = druid(parse(OWNER))
+    local result = Layout.Propose(input)
+    local again = Layout.Propose(applied(input, result))
+    expect(#again.changes).to_equal(0)
+    expect(at(again, 97)).to_equal("Maul")
   end)
 end)
 

@@ -3,7 +3,7 @@
 -- Features/BarLayout/Preview.lua shows the proposal and writes nothing to the bars.
 --
 -- Main bar and each form or stance page: the same key holds the same role (KEYS), keys 1 to 5 of a form or stance
--- page nothing else; on one whose macros cast spells, keys 6 to 10 hold those spells, then the situational ones and
+-- page nothing else; a shared spell (Attack) holds its key only on a page with no spell of its own of that role; on one whose macros cast spells, keys 6 to 10 hold those spells, then the situational ones and
 -- cooldowns. The side bars are zones: bottom-left (61-72) heals, crowd control, buffs and TAUR_Target and TAUR_Panic; right (25-36) travel; right 2
 -- (37-48) professions, consumables at the bottom; bottom-right (49-60) racials and what found no key of its role.
 -- What has no role stays where it is, and pages not laid out (13-24, a form the character lacks) are untouched.
@@ -35,11 +35,12 @@ end
 function Layout.Index(roles, class, spec)
   local cls = classOf(roles, class)
   local index = { byName = {}, order = {}, prefixes = {}, items = {}, class = cls }
-  local function add(role, e, default)
+  local function add(role, e, default, shared)
     local name = nameOf(e)
     if index.byName[name] then return end
     local over = type(e) == "table" and e.spec and spec and e.spec[spec]
-    local item = { name = name, role = over or role, pages = type(e) == "table" and e.pages or default, rank = #index.order + 1 }
+    local item = { name = name, role = over or role, pages = type(e) == "table" and e.pages or default, rank = #index.order + 1,
+      shared = shared }
     index.byName[name] = item
     index.order[#index.order + 1] = item
   end
@@ -48,7 +49,7 @@ function Layout.Index(roles, class, spec)
     local g = cls.roles and cls.roles[role]
     for _, e in ipairs(g and g.spells or {}) do add(role, e, cls.defaultPages) end
     for _, p in ipairs(g and g.prefixes or {}) do index.prefixes[#index.prefixes + 1] = { prefix = p, role = role, pages = cls.defaultPages } end
-    for _, e in ipairs(shared[role] and shared[role].spells or {}) do add(role, e, { "all" }) end
+    for _, e in ipairs(shared[role] and shared[role].spells or {}) do add(role, e, { "all" }, true) end
   end
   local items = roles.items or {}
   local potions = {}
@@ -344,16 +345,25 @@ local function onKeys(s, base, keys, list)
   return over
 end
 
--- The known spells of the page's main roles by role, in rank order, but those in `skip`.
+-- The known spells of the page's main roles by role, in rank order, but those in `skip`. A shared spell of a role
+-- (Attack) gives way to the page's own spell of that role: it is returned in `spill`, not in its role.
 local function candidates(s, page, skip)
-  local cands = {}
+  local cands, own, spill = {}, {}, {}
   for _, item in ipairs(s.index.order) do
     if IS_MAIN[item.role] and not skip[item] and s.known[item.name] and eligible(item, page) then
       cands[item.role] = cands[item.role] or {}
       table.insert(cands[item.role], item)
+      if not item.shared then own[item.role] = true end
     end
   end
-  return cands
+  for role, list in pairs(cands) do
+    if own[role] then
+      local keep = {}
+      for _, item in ipairs(list) do table.insert(item.shared and spill or keep, item) end
+      cands[role] = keep
+    end
+  end
+  return cands, spill
 end
 
 -- What found no key of its role: a buff goes to the bottom-left bar, a spell usable outside any form or stance
@@ -396,12 +406,14 @@ end
 -- A page whose macros cast spells: keys 6 to 10 hold what they cast, a spell already on one of them keeping it, so
 -- a spell learned later takes a free key and moves none; past five, the last go to the bottom-right bar.
 local function macroPage(s, page, cast)
-  local base, skip, spill = (page.page - 1) * 12, {}, {}
+  local base, skip = (page.page - 1) * 12, {}
   for _, item in ipairs(cast) do skip[item] = true end
-  local cands = candidates(s, page, skip)
+  local cands, yielded = candidates(s, page, skip)
+  local spill = {}
   for _, role in ipairs(KEYED) do
     for _, item in ipairs(onKeys(s, base, Layout.KEYS[role], cands[role] or {})) do spill[#spill + 1] = item end
   end
+  for _, item in ipairs(yielded) do spill[#spill + 1] = item end
   local list = {}
   for _, group in ipairs({ cast, cands.situational or {}, cands.cooldown or {}, spillOff(s, spill) }) do
     for _, item in ipairs(group) do list[#list + 1] = item end
@@ -415,10 +427,13 @@ end
 local function mainPage(s, page)
   local cast = castHere(s, page)
   if #cast > 0 then return macroPage(s, page, cast) end
-  local base, cands, spill = (page.page - 1) * 12, candidates(s, page, {}), {}
+  local base = (page.page - 1) * 12
+  local cands, yielded = candidates(s, page, {})
+  local spill = {}
   for _, role in ipairs(Layout.MAIN) do
     for _, item in ipairs(onKeys(s, base, Layout.KEYS[role], cands[role] or {})) do spill[#spill + 1] = item end
   end
+  for _, item in ipairs(yielded) do spill[#spill + 1] = item end
   -- A form or stance page keeps keys 1 to 5 for their role: what is left takes a free key of 6 to 10, else the
   -- bottom-right bar.
   local form = page.spells ~= nil
