@@ -35,26 +35,24 @@ local function first(kind)
 end
 
 -- The flight the current step wants, as the taxi name (or part of it) to fly to, the key it is done once under, and
--- the place for a note when no node serves it: an inserted stop's own (RoutePort.Priority's `fly`, never the guide's
--- flight behind it), else the guide's first `.fly` of the current part, else the route's planned flight leg
--- (Route:Flight). Nil when the step wants no flight or it was taken.
+-- the place for a note when no node serves it. For an inserted stop (never the guide's flight behind it): its own
+-- flight master (RoutePort.Priority's `fly.to`), else the route's planned flight leg (Route:Flight's `to`), else, for a
+-- training stop, none, with its town for the note. For a guide step: its first `.fly` of the current part, else the
+-- planned leg. Nil when the step wants no flight or it was taken.
 local function wanted()
   local route = ns.Facade.Route
   local window, _, _, current = nil, nil, nil, nil
   if route then window, _, _, current = route:Window() end
   if not window then return nil end
-  if current and current.inserted then
-    local step = current.value
-    local key = "fly:" .. step.id
-    if not step.fly or performed[key] then return nil end
-    return step.fly.to, key, step.fly.town or step.fly.to
-  end
-  local element = first("fly")
+  local step, plan = current.value, route.plan
+  local planned = plan and plan.to
+  local element = not current.inserted and first("fly")
   if element then return element.location, element, element.location end
-  local plan = route.plan
-  local key = plan and plan.to and "fly:" .. current.value.id .. ":" .. plan.to
-  if key and not performed[key] then return plan.to, key, plan.to end
-  return nil
+  local fly = current.inserted and step.fly or {}
+  local to = fly.to or planned
+  local key = "fly:" .. step.id
+  if performed[key] or not (to or fly.town) then return nil end
+  return to, key, fly.town or to
 end
 
 local function pickKind(options, kind)

@@ -542,7 +542,8 @@ function Route:Guide(step)
   local point, spot = aim and aim.point or self:Point(step), stepSpot(step)
   local guide = ns.RouteGuide
   if not guide then return point and { kind = "step", arrow = point, key = "step" } or nil end
-  local planned = self:Flight(step, point) or self:Plan(point, spot)
+  -- A stop reached by hearth keeps the hearth (RoutePort.Priority puts it before a flight).
+  local planned = (step.trip ~= "hearth" and self:Flight(step, point)) or self:Plan(point, spot)
   local crossing = planned and (planned.kind == "crossing" or planned.kind == "dock")
   -- A training stop reached by hearth (RoutePort.Priority's `travel`) names that leg instead of the walk; an inserted
   -- stop's walk says where the stop is.

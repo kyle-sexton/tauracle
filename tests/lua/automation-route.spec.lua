@@ -219,6 +219,22 @@ describe("Flight automation on a training stop put ahead of the guide", function
     expect(notes).to_equal({ "No flight taken: no path you know from this flight master goes to Thunder Bluff" })
   end)
 
+  it("flies the planned flight leg of a stop with no flight master of its own, as a turn-in far off", function()
+    reset()
+    notes = {}
+    Route.Prioritize = function(_, current)
+      current.inserted, current.value = true, { id = "tauracle:turnin:6629", elements = {} }
+      return current
+    end
+    local draw = Route.Draw
+    Route.Draw = function(self) self.plan = { kind = "flight", to = "Sun Rock Retreat, Stonetalon Mountains" } end
+    Route.plan = { kind = "flight", to = "Sun Rock Retreat, Stonetalon Mountains" }
+    game.nodes = { { index = 1, name = "Thunder Bluff, Mulgore", kind = "CURRENT" }, { index = 4, name = "Sun Rock Retreat, Stonetalon Mountains", kind = "REACHABLE" } }
+    E:Dispatch("TAXIMAP_OPENED")
+    Route.Draw = draw
+    expect(did).to_equal({ "fly:4" })
+  end)
+
   it("skips the stop's flight while Ctrl is held", function()
     reset()
     notes = {}

@@ -274,6 +274,11 @@ describe("The route line and arrow", function()
     -- Landed in Thunder Bluff: the walk to the trainer, which says where the stop is.
     at = { -1400, 0 }
     expect(ns.Facade.Route:Guide(stop).text).to_equal("Walk into Mulgore (the stop is at Mulgore 77.1, 27.0)")
+    -- A stop reached by hearth keeps the hearth, though a flight would serve it too.
+    at = { 5, 0 }
+    local hearth = { id = "tauracle:train:3033", variant = "inserted", elements = {}, trip = "hearth", travel = "Use your hearthstone: it is bound in Thunder Bluff",
+      fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" }, point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    expect(ns.Facade.Route:Guide(hearth).text).to_equal("Use your hearthstone: it is bound in Thunder Bluff")
     -- Walking beats the flight master's detour.
     at = { 500, 0 }
     ns.Flights.Seconds = function() return 1000 end
