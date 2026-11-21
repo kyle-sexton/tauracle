@@ -755,6 +755,10 @@ describe("Each macro's mouse button", function()
     for i, c in ipairs(o.choices()) do values[i] = c.value end
     expect(values).to_equal({ "none", "BUTTON3", "BUTTON4", "BUTTON5" })
     expect(ns.Settings:Option("macroKeyTAUR_Builder").default).to_equal("none")
+    -- The menu lists a macro's key only for a plan that has the macro.
+    ns.CombatSetupKeys({ { name = "TAUR_Other", key = "BUTTON4" } })
+    expect(o.shown()).to_equal(true)
+    expect(ns.Settings:Option("macroKeyTAUR_Other").shown()).to_equal(false)
   end)
 
   it("a new key offers to move the binding there, clearing the old key, and remembers which key it bound", function()

@@ -35,7 +35,10 @@ function ns.CombatSetupKeys(macros)
     ns.Settings:Define({ key = "macroKey" .. name, kind = "choice", group = "Combat", label = name .. " mouse button",
       description = "The mouse button combat setup binds " .. name .. " to on this character. A new choice is offered to confirm, and moves the binding.",
       default = default, perCharacter = true, recommended = { fast = default, safe = default, complete = default },
-      choices = function() return KEYS end })
+      choices = function() return KEYS end, shown = function()
+        for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == name then return true end end
+        return false
+      end })
     -- A new choice offers to move the binding (Setup.lua Offer "keys"), after the player confirms.
     ns.Settings:OnChange("macroKey" .. name, function()
       local cs = ns.Facade.CombatSetup

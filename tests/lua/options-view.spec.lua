@@ -83,6 +83,21 @@ describe("The options view model", function()
     expect(pins.status).to_be_nil()
   end)
 
+  it("lists an option with a shown() test only while it says so (a macro's key for a plan that has the macro)", function()
+    local show = true
+    S:Define({ key = "shownHint", group = "Display", label = "Shown hint", description = "Listed while shown() is true.",
+      default = true, shown = function() return show end, recommended = { fast = true, safe = true, complete = true } })
+    local function listed()
+      for _, g in ipairs(ns.OptionsView.Model(S).groups) do
+        for _, o in ipairs(g.options) do if o.key == "shownHint" then return true end end
+      end
+      return false
+    end
+    expect(listed()).to_equal(true)
+    show = false
+    expect(listed()).to_equal(false)
+  end)
+
   it("opens on Change settings for: All characters, offering This character only", function()
     local target = ns.OptionsView.Model(S).target
     expect(target.label).to_equal("Change settings for")
