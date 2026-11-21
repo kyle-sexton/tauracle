@@ -312,6 +312,26 @@ describe("bar layout: new spells and ranks", function()
   end)
 end)
 
+describe("bar layout: no action twice on the side bars", function()
+  it("gives a druid with Moonkin Form each buff one bottom-left button, though two pages leave it over", function()
+    local input = druid(parse(OWNER))
+    local forms = input.knownId
+    input.knownId = function(id) return id == 24858 or forms(id) end
+    input.known[#input.known + 1] = "Moonfire"
+    local result = Layout.Propose(input)
+    local seen = {}
+    for slot = 25, 72 do
+      local a = result.proposed[slot]
+      if a then
+        local id = Layout.Identity(a)
+        expect(seen[id]).to_equal(nil)
+        seen[id] = slot
+      end
+    end
+    expect(seen["spell:Thorns"] ~= nil).to_equal(true)
+  end)
+end)
+
 describe("bar layout: what a macro casts", function()
   it("counts the first known spell of a choice, an optional spell only when known, and /startattack's Attack", function()
     local known = { [1082] = true, [768] = true, [1079] = true }

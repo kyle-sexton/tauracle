@@ -315,7 +315,10 @@ local function mainPage(s, page)
   local here = {}
   for _, item in ipairs(spill) do
     if item.role == "buff" then
-      table.insert(s.extra.utility, item)
+      if not s.spilled["buff:" .. item.name] then
+        s.spilled["buff:" .. item.name] = true
+        table.insert(s.extra.utility, item)
+      end
     elseif sharedOk(s, item) then
       if not s.spilled[item.name] then
         s.spilled[item.name] = true
@@ -419,7 +422,6 @@ local function zones(s)
   end
   local utility = members(s, "utility", {})
   for _, item in ipairs(s.extra.utility) do utility[#utility + 1] = spellAction(s, item) end
-  members(s, "buff", {})
   more(fill(s, 61, 72, utility, macros))
   local travel = items(s, "travel")
   members(s, "travel", travel)
