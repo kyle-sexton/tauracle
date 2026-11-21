@@ -2,8 +2,9 @@
 -- belongs by its role (data/research/bar-roles.json, through Generated/Plan.lua barRoles). It only proposes:
 -- Features/BarLayout/Preview.lua shows the proposal and writes nothing to the bars.
 --
--- Main bar and each form or stance page: the same key holds the same role (KEYS). The side bars are zones:
--- bottom-left (61-72) heals, crowd control, buffs and TAUR_Target and TAUR_Panic; right (25-36) travel; right 2
+-- Main bar and each form or stance page: the same key holds the same role (KEYS); on a form or stance page whose
+-- macros cast spells, keys 6 to 10 hold those spells, then the situational ones and cooldowns. The side bars are
+-- zones: bottom-left (61-72) heals, crowd control, buffs and TAUR_Target and TAUR_Panic; right (25-36) travel; right 2
 -- (37-48) professions, consumables at the bottom; bottom-right (49-60) racials and what found no key of its role.
 -- What has no role stays where it is, and pages not laid out (13-24, a form the character lacks) are untouched.
 local _, ns = ...
@@ -26,9 +27,13 @@ local function nameOf(e) return type(e) == "string" and e or e.name end
 
 --- The role index for a class and spec tab name: byName (name -> { name, role, pages, rank }), order (rank order),
 --- items (id -> { role, potion }), and the class block (pages, defaultPages, macroPages).
-function Layout.Index(roles, class, spec)
-  local cls = roles.classes and roles.classes[class] or { pages = { { key = "none", page = 1, label = "Main bar" } },
+local function classOf(roles, class)
+  return roles.classes and roles.classes[class] or { pages = { { key = "none", page = 1, label = "Main bar" } },
     defaultPages = { "none" }, roles = {} }
+end
+
+function Layout.Index(roles, class, spec)
+  local cls = classOf(roles, class)
   local index = { byName = {}, order = {}, prefixes = {}, items = {}, class = cls }
   local function add(role, e, default)
     local name = nameOf(e)
@@ -73,23 +78,32 @@ end
 
 --- What the plan's macros cast, by macro name (name -> true): {id} and {form:id}; of a choice {a|b} the first known;
 --- an optional {?id} when known; Attack for /startattack. Items, food and {buff} cast no spell by name.
+--- Also, by macro name, every spell its tokens name, each once in the order the body lists them (each choice whole).
 --- env: known(id), spellName(id).
 function Layout.Casts(macros, env)
-  local out = {}
+  local out, order = {}, {}
   for _, m in ipairs(macros or {}) do
-    local set = out[m.name] or {}
-    out[m.name] = set
+    local set, list, listed = out[m.name] or {}, order[m.name] or {}, {}
+    out[m.name], order[m.name] = set, list
     local function add(id)
       local name = id and env.spellName(id)
       if name then set[name] = true end
+    end
+    local function name(id)
+      local n = env.spellName(id)
+      if n and not listed[n] then listed[n], list[#list + 1] = true, n end
     end
     for optional, inner in string.gmatch(m.body or "", "{(%??)([%w:|]+)}") do
       local form = string.match(inner, "^form:(%d+)$")
       if form then
         add(tonumber(form))
+        name(tonumber(form))
       elseif not string.find(inner, ":", 1, true) and string.find(inner, "%d") then
         local ids = {}
-        for id in string.gmatch(inner, "%d+") do ids[#ids + 1] = tonumber(id) end
+        for id in string.gmatch(inner, "%d+") do
+          ids[#ids + 1] = tonumber(id)
+          name(ids[#ids])
+        end
         local pick
         for _, id in ipairs(ids) do
           if env.known(id) then pick = id break end
@@ -100,7 +114,7 @@ function Layout.Casts(macros, env)
     end
     if string.find(m.body or "", "/startattack", 1, true) then set[env.spellName(ATTACK) or "Attack"] = true end
   end
-  return out
+  return out, order
 end
 
 
@@ -209,24 +223,37 @@ local function pin(s)
   end
 end
 
-local function pageKey(s, key)
-  for _, p in ipairs(s.pages) do if p.key == key then return p end end
+-- The pages a plan macro with a key takes: marked forms, page 1 and the class's macro pages; else (TAUR_Buff,
+-- TAUR_EatDrink) every page laid out.
+local function macroPages(cls, pages, m)
+  if not m.forms then return pages end
+  local targets = {}
+  if pages[1] and pages[1].page == 1 then targets[1] = pages[1] end
+  for _, key in ipairs(cls.macroPages or {}) do
+    for _, p in ipairs(pages) do if p.key == key then targets[#targets + 1] = p end end
+  end
+  return targets
 end
 
--- Each plan macro with a key on it: page 1 and, marked forms, the class's macro pages; else (TAUR_Buff,
--- TAUR_EatDrink) every page laid out.
+--- The slots each plan macro with a key takes in the layout (name -> { slot }), the ones combat setup keeps it on.
+--- knownId(id) tells the forms and stances the character has.
+function Layout.MacroSlots(roles, class, plan, knownId)
+  local cls, out = classOf(roles, class), {}
+  local pages = laidOut(cls, knownId)
+  for _, m in ipairs(plan or {}) do
+    if type(m.bar) == "number" then
+      out[m.name] = {}
+      for _, p in ipairs(macroPages(cls, pages, m)) do table.insert(out[m.name], (p.page - 1) * 12 + m.bar) end
+    end
+  end
+  return out
+end
+
+-- Each plan macro with a key on the pages it takes.
 local function fixedMacros(s)
-  local cls = s.index.class
   for _, m in ipairs(s.input.plan or {}) do
     if fixedMacro(s, m.name) then
-      local targets = {}
-      if m.forms then
-        if s.pages[1] and s.pages[1].page == 1 then targets[1] = s.pages[1] end
-        for _, key in ipairs(cls.macroPages or {}) do targets[#targets + 1] = pageKey(s, key) end
-      else
-        for i, p in ipairs(s.pages) do targets[i] = p end
-      end
-      for _, p in ipairs(targets) do
+      for _, p in ipairs(macroPages(s.index.class, s.pages, m)) do
         local slot = (p.page - 1) * 12 + m.bar
         if s.taken[slot] then
           s.notPlaced[#s.notPlaced + 1] = { name = m.name, why = Layout.Label(s, slot) .. " holds " .. tostring(s.out[slot].name) .. ", which has no role" }
@@ -261,8 +288,8 @@ local function holds(s, slot, a)
   return c ~= nil and identity(c) == identity(a)
 end
 
--- Sends a spell that found no key of its role: usable outside any form or stance (page 1, or every page laid
--- out), to the bottom-right bar; else to a free key of its page.
+-- Whether a spell that found no key of its role goes to the bottom-right bar: it is usable outside any form or
+-- stance (page 1, or every page laid out).
 local function sharedOk(s, item)
   local count = 0
   for _, p in ipairs(s.pages) do
@@ -284,34 +311,54 @@ local function freeKey(s, base, keys, a)
 end
 
 local ALL_KEYS = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }
+-- On a form or stance page whose macros cast spells: keys 1 to 5 and 11 keep their role, and 6 to 10 take what
+-- those macros cast, then the situational spells and cooldowns, then what found no key of its role.
+local SPARE_KEYS = { 6, 7, 8, 9, 10 }
+local KEYED = { "attack", "finisher", "opener", "area", "control", "buff" }
 
-local function mainPage(s, page)
-  local base = (page.page - 1) * 12
+local function toShared(s, item)
+  if not s.spilled[item.name] then
+    s.spilled[item.name] = true
+    table.insert(s.extra.shared, item)
+  end
+end
+
+-- Puts each spell of `list` on the first of `keys` (of the page at `base`) that holds it now, then the rest on the
+-- first free one, in list order. Returns those left with no key.
+local function onKeys(s, base, keys, list)
+  local done, over = {}, {}
+  for _, item in ipairs(list) do
+    for _, k in ipairs(keys) do
+      if not done[item] and not s.taken[base + k] and holds(s, base + k, spellAction(s, item)) then
+        place(s, base + k, spellAction(s, item), item.role)
+        done[item] = true
+      end
+    end
+  end
+  for _, item in ipairs(list) do
+    if not done[item] then
+      local slot = freeKey(s, base, keys, spellAction(s, item))
+      if slot then place(s, slot, spellAction(s, item), item.role) else over[#over + 1] = item end
+    end
+  end
+  return over
+end
+
+-- The known spells of the page's main roles by role, in rank order, but those in `skip`.
+local function candidates(s, page, skip)
   local cands = {}
   for _, item in ipairs(s.index.order) do
-    if IS_MAIN[item.role] and s.known[item.name] and eligible(item, page) then
+    if IS_MAIN[item.role] and not skip[item] and s.known[item.name] and eligible(item, page) then
       cands[item.role] = cands[item.role] or {}
       table.insert(cands[item.role], item)
     end
   end
-  local spill = {}
-  for _, role in ipairs(Layout.MAIN) do
-    local list, done = cands[role] or {}, {}
-    for _, item in ipairs(list) do
-      for _, k in ipairs(Layout.KEYS[role]) do
-        if not done[item] and not s.taken[base + k] and holds(s, base + k, spellAction(s, item)) then
-          place(s, base + k, spellAction(s, item), role)
-          done[item] = true
-        end
-      end
-    end
-    for _, item in ipairs(list) do
-      if not done[item] then
-        local slot = freeKey(s, base, Layout.KEYS[role], spellAction(s, item))
-        if slot then place(s, slot, spellAction(s, item), role) else spill[#spill + 1] = item end
-      end
-    end
-  end
+  return cands
+end
+
+-- What found no key of its role: a buff goes to the bottom-left bar, a spell usable outside any form or stance
+-- (sharedOk) to the bottom-right bar, each once. Returns the rest, which need a key of the page.
+local function spillOff(s, spill)
   local here = {}
   for _, item in ipairs(spill) do
     if item.role == "buff" then
@@ -320,33 +367,60 @@ local function mainPage(s, page)
         table.insert(s.extra.utility, item)
       end
     elseif sharedOk(s, item) then
-      if not s.spilled[item.name] then
-        s.spilled[item.name] = true
-        table.insert(s.extra.shared, item)
-      end
+      toShared(s, item)
     else
       here[#here + 1] = item
     end
   end
-  local rest = {}
-  for _, item in ipairs(here) do
-    local a = spellAction(s, item)
-    local kept
-    for _, k in ipairs(ALL_KEYS) do
-      if not kept and not s.taken[base + k] and holds(s, base + k, a) then
-        place(s, base + k, a, item.role)
-        kept = true
+  return here
+end
+
+-- The spells the plan macros on a form or stance page cast that belong on that page only, each once, in key order
+-- of the macros and the order their bodies list them (input.castOrder).
+local function castHere(s, page)
+  local list, seen = {}, {}
+  if not page.spells then return list end
+  local base = (page.page - 1) * 12
+  for k = 1, 12 do
+    local a = s.out[base + k]
+    for _, name in ipairs(a and a.kind == "macro" and (s.input.castOrder or {})[a.name] or {}) do
+      local item = lookup(s.index, name)
+      if item and not seen[item] and IS_MAIN[item.role] and s.known[name] and eligible(item, page) and not sharedOk(s, item) then
+        seen[item], list[#list + 1] = true, item
       end
     end
-    if not kept then rest[#rest + 1] = item end
   end
-  for _, item in ipairs(rest) do
-    local slot = freeKey(s, base, ALL_KEYS, spellAction(s, item))
-    if slot then
-      place(s, slot, spellAction(s, item), item.role)
-    else
-      s.notPlaced[#s.notPlaced + 1] = { name = item.name, why = "no free key on the " .. page.label }
-    end
+  return list
+end
+
+-- A page whose macros cast spells: keys 6 to 10 hold what they cast, a spell already on one of them keeping it, so
+-- a spell learned later takes a free key and moves none; past five, the last go to the bottom-right bar.
+local function macroPage(s, page, cast)
+  local base, skip, spill = (page.page - 1) * 12, {}, {}
+  for _, item in ipairs(cast) do skip[item] = true end
+  local cands = candidates(s, page, skip)
+  for _, role in ipairs(KEYED) do
+    for _, item in ipairs(onKeys(s, base, Layout.KEYS[role], cands[role] or {})) do spill[#spill + 1] = item end
+  end
+  local list = {}
+  for _, group in ipairs({ cast, cands.situational or {}, cands.cooldown or {}, spillOff(s, spill) }) do
+    for _, item in ipairs(group) do list[#list + 1] = item end
+  end
+  local keep, over = {}, {}
+  for i, item in ipairs(list) do table.insert(i <= #SPARE_KEYS and keep or over, item) end
+  for _, item in ipairs(onKeys(s, base, SPARE_KEYS, keep)) do over[#over + 1] = item end
+  for _, item in ipairs(over) do toShared(s, item) end
+end
+
+local function mainPage(s, page)
+  local cast = castHere(s, page)
+  if #cast > 0 then return macroPage(s, page, cast) end
+  local base, cands, spill = (page.page - 1) * 12, candidates(s, page, {}), {}
+  for _, role in ipairs(Layout.MAIN) do
+    for _, item in ipairs(onKeys(s, base, Layout.KEYS[role], cands[role] or {})) do spill[#spill + 1] = item end
+  end
+  for _, item in ipairs(onKeys(s, base, ALL_KEYS, spillOff(s, spill))) do
+    s.notPlaced[#s.notPlaced + 1] = { name = item.name, why = "no free key on the " .. page.label }
   end
 end
 
@@ -507,7 +581,7 @@ end
 --- key }: a spell a key-bound macro casts), casts ({ macro, key, spells = { { name, slots } } }), new ({ name, rank }:
 --- known since input.seen), pages }.
 --- input: roles, class, spec (talent tab name), actions (slot -> { kind, id, name }), known ({ name | { name, id } }),
---- knownId(id), bags ({ id, name }), macros (name -> true), plan (the plan's macros), casts (Casts), bound
+--- knownId(id), bags ({ id, name }), macros (name -> true), plan (the plan's macros), casts and castOrder (Casts), bound
 --- (macro name -> key label), seen (name -> id | true, the spellbook at the last preview).
 function Layout.Propose(input)
   local s = newState(input)

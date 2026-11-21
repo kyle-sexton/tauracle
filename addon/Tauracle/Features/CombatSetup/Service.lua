@@ -357,8 +357,9 @@ local function pageOf(slot) return math.floor((slot - 1) / 12) + 1 end
 --- macro takes that holds a Tauracle macro is replaced; anything else, a spell the macro casts too (the player
 --- keeps a button for each), moves to the first empty SPARE slot, and with none keeps its slot. A bar macro leaves
 --- every other slot it holds. An action never moves twice: a second copy, or one with a copy the player still sees
---- on a slot the layout keeps (a side bar, or the same page), is dropped (`kept` names that slot).
---- env: actionAt(slot) -> { name, kind } | nil, slotsOf(name) -> { slot }, formPages.
+--- on a slot the layout keeps (a side bar, or the same page), is dropped (`kept` names that slot). A slot the bar
+--- layout gives the macro (env.allowed, BarLayout.MacroSlots) is not cleared either.
+--- env: actionAt(slot) -> { name, kind } | nil, slotsOf(name) -> { slot }, formPages, allowed (name -> { slot })?.
 --- { places = { { name, slot, was, move, drop, kept } }, clears = { { name, slot } }, unplaced = { { name, slot, was } } }.
 function CombatSetup.Layout(macros, env)
   local out, taken = { places = {}, clears = {}, unplaced = {} }, {}
@@ -432,6 +433,7 @@ function CombatSetup.Layout(macros, env)
         end
       end
     end
+    for _, slot in ipairs((env.allowed or {})[m.name] or {}) do isTarget[slot] = true end
     for _, slot in ipairs(env.slotsOf(m.name)) do
       if type(m.bar) == "number" and not isTarget[slot] then out.clears[#out.clears + 1] = { name = m.name, slot = slot } end
     end

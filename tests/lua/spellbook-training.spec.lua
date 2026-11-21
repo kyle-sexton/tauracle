@@ -37,10 +37,11 @@ describe("Spells not on the bars", function()
     expect(names(unplaced)).to_equal({ "Wrath", "Thorns", "Rejuvenation", "Cat Form" })
   end)
 
-  it("counts a spell a TAUR macro casts as placed; any other macro, an item or an empty slot places nothing", function()
-    local slots = { [2] = { kind = "macro", name = "My Heal" }, [3] = { kind = "item", id = 5, name = "Rejuvenation" } }
-    local unplaced = S.Unplaced(book, bars(slots), { Wrath = true, ["Cat Form"] = true })
-    expect(names(unplaced)).to_equal({ "Moonfire", "Thorns", "Rejuvenation" })
+  it("places a spell only by its own button: a macro, even a TAUR one that casts it, an item or an empty slot places nothing", function()
+    local slots = { [2] = { kind = "macro", name = "My Heal" }, [3] = { kind = "item", id = 5, name = "Rejuvenation" },
+      [4] = { kind = "macro", name = "TAUR_Attack" } }
+    local unplaced = S.Unplaced(book, bars(slots))
+    expect(names(unplaced)).to_equal({ "Wrath", "Moonfire", "Thorns", "Rejuvenation", "Cat Form" })
   end)
 
   it("names each spell once, and none when every one is placed", function()

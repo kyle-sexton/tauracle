@@ -316,6 +316,18 @@ describe("Combat setup templates", function()
     expect(#out.places).to_equal(0)
   end)
 
+  it("leaves a bar macro on the slots the bar layout gives it, clearing it from any other", function()
+    local BUFF = { kind = "macro", name = "TAUR_Buff" }
+    local slots = { [11] = BUFF, [83] = BUFF, [95] = BUFF, [40] = BUFF }
+    local env = bars(slots, {}, { 7, 8 }, { TAUR_Buff = { 11, 40, 83, 95 } })
+    env.allowed = { TAUR_Buff = { 11, 83, 95, 107 } }
+    local out = CS.Layout({ { name = "TAUR_Buff", bar = 11 } }, env)
+    expect(out.clears).to_equal({ { name = "TAUR_Buff", slot = 40 } })
+    env.allowed = nil
+    out = CS.Layout({ { name = "TAUR_Buff", bar = 11 } }, env)
+    expect(#out.clears).to_equal(3)
+  end)
+
   it("undoes only the slots the setup changed that nobody changed since, and names what it cannot place", function()
     local before = { [1] = { kind = "spell", id = 1082, name = "Claw" }, [2] = { kind = "flyout", id = 9, name = "Portals" },
       [3] = { kind = "spell", id = 1822, name = "Rake" }, [5] = { kind = "item", id = 4540, name = "Bread" } }

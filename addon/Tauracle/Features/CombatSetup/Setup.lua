@@ -117,7 +117,15 @@ function CS:Read()
     diff = self.Diff(wanted, current, macros.free + #obsolete, state().icons) }
 end
 
--- The bars as Layout reads them: each slot's action, each macro's slots and the form pages this character has.
+-- The slots the bar layout gives the plan's macros (name -> { slot }), none without its roles.
+local function allowed()
+  local layout, roles = ns.Facade.BarLayout, ns.GeneratedPlan and ns.GeneratedPlan.barRoles
+  if not (layout and roles) then return {} end
+  return layout.MacroSlots(roles, api.PlayerClass(), ns.Plan:Get().macros or {}, api.KnownSpell)
+end
+
+-- The bars as Layout reads them: each slot's action, each macro's slots, the form pages this character has and the
+-- slots the bar layout gives each macro.
 local function bars()
   local actions, slots = {}, {}
   for slot = 1, 120 do
@@ -133,7 +141,7 @@ local function bars()
     if api.KnownSpell(f.spell) then pages[#pages + 1] = f.page end
   end
   return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
-    formPages = pages }
+    formPages = pages, allowed = allowed() }
 end
 
 -- The macros the offer lays out: the offered plan macros, then (the whole setup) the KEPT ones that exist, each on

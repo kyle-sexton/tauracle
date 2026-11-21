@@ -54,9 +54,10 @@ function Layout:Read()
   for _, m in ipairs(api.Macros().list) do macros[m.name] = true end
   local plan = ns.Plan:Get().macros or {}
   local spec, label = specOf()
+  local casts, order = self.Casts(plan, { known = api.KnownSpell, spellName = api.SpellName })
   return { roles = roles, class = api.PlayerClass(), spec = spec, actions = actions, known = api.SpellbookTop(),
     knownId = api.KnownSpell, bags = bags(roles), macros = macros, plan = plan, bound = bound(plan),
-    casts = self.Casts(plan, { known = api.KnownSpell, spellName = api.SpellName }), seen = state().seen }, label
+    casts = casts, castOrder = order, seen = state().seen }, label
 end
 
 local function seenOf(known)

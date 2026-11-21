@@ -8,12 +8,11 @@ local Spellbook = {}
 local SLOTS = 120
 
 --- The active spells of `book` ({ { id, name, passive? } }, as ClientApi.BookSpells reads it) that no slot of the
---- 120 holds, in book order, each name once: { { id, name } }. A slot places a spell by name, so a lower rank on a
---- bar places the rank the book shows; `covered` ({ [name] = true }, CombatSetup.Covered) holds the spells a TAUR
---- macro casts, which count as placed. Another macro places nothing: its text is the player's own.
-function Spellbook.Unplaced(book, actionAt, covered)
+--- 120 holds, in book order, each name once: { { id, name } }. Only a spell's own button places it, by name, so a
+--- lower rank on a bar places the rank the book shows. A macro places nothing, a TAUR one that casts it included:
+--- every spell gets its own button.
+function Spellbook.Unplaced(book, actionAt)
   local placed = {}
-  for name in pairs(covered or {}) do placed[name] = true end
   for slot = 1, SLOTS do
     local a = actionAt(slot)
     if a and a.kind == "spell" and a.name then placed[a.name] = true end
@@ -43,10 +42,7 @@ end
 
 --- The player's spells not on a bar now.
 function Spellbook.Read()
-  local covered = {}
-  local setup = ns.Facade.CombatSetup
-  if setup and ns.Plan then covered = (setup.Covered(ns.Plan:Get().macros, api.SpellName)) end
-  return Spellbook.Unplaced(api.BookSpells(), api.ActionAt, covered)
+  return Spellbook.Unplaced(api.BookSpells(), api.ActionAt)
 end
 
 ns.TrainingSpellbook = Spellbook

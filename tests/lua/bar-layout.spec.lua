@@ -22,14 +22,19 @@ end
 
 local NAMES = { [768] = "Cat Form", [5221] = "Shred", [1082] = "Claw", [1328618] = "Ferocious Bite", [1079] = "Rip",
   [6603] = "Attack", [8936] = "Regrowth", [774] = "Rejuvenation", [5185] = "Healing Touch", [20549] = "War Stomp",
-  [5215] = "Prowl", [5487] = "Bear Form", [2457] = "Battle Stance", [71] = "Defensive Stance" }
+  [5215] = "Prowl", [5487] = "Bear Form", [2457] = "Battle Stance", [71] = "Defensive Stance", [1822] = "Rake" }
 
 -- A Tauren druid. Known: every spell on a bar, what the existing TAUR_Attack requires (Cat Form, Claw), Bear Form
 -- (the bear page holds Maul) and War Stomp; TAUR_Panic is on side mouse button 5. The Hearthstone is in the bags.
-local function druid(actions)
+-- learn: { [id] = true | false }, spells learned since (true) or not yet (false).
+local function druid(actions, learn)
   local known, knownIds = {}, { [768] = true, [1082] = true, [5215] = true, [5487] = true, [5221] = true, [1079] = true,
     [6603] = true, [8936] = true, [774] = true, [5185] = true }
   local seen = { ["Cat Form"] = true, Claw = true, ["Bear Form"] = true, ["War Stomp"] = true }
+  for id, on in pairs(learn or {}) do
+    knownIds[id] = on
+    if on then seen[NAMES[id]] = true end
+  end
   for slot = 1, 120 do
     local a = actions[slot]
     if a and a.kind == "spell" then seen[a.name] = true end
@@ -40,9 +45,10 @@ local function druid(actions)
     TAUR_Panic = true }
   knownIds[20549] = true
   local env = { known = function(id) return knownIds[id] == true end, spellName = function(id) return NAMES[id] end }
+  local casts, order = Layout.Casts(__feral.macros, env)
   return { roles = __roles, class = "DRUID", spec = "Feral Combat", actions = actions, known = known,
     knownId = env.known, bags = { { id = 6948, name = "Hearthstone" } }, macros = macros, plan = __feral.macros,
-    casts = Layout.Casts(__feral.macros, env), bound = { TAUR_Panic = "Side mouse button 5", TAUR_Heal = "Side mouse button 4" } }
+    casts = casts, castOrder = order, bound = { TAUR_Panic = "Side mouse button 5", TAUR_Heal = "Side mouse button 4" } }
 end
 
 local function at(result, slot)
@@ -82,29 +88,56 @@ describe("bar layout: the owner's druid bars", function()
     expect(at(result, 12)).to_equal("TAUR_EatDrink")
   end)
 
-  it("gives the Cat Form and Prowl pages the macros, Prowl a situational key and the same keys 11 and 12", function()
+  it("gives the Cat Form and Prowl pages the macros on keys 1 and 2, keys 3 to 5 their role only, and keys 11 and 12", function()
     expect(at(result, 73)).to_equal("TAUR_Attack")
     expect(at(result, 74)).to_equal("TAUR_Finisher")
-    expect(at(result, 78)).to_equal("Prowl")
+    for _, slot in ipairs({ 75, 76, 77, 87, 88, 89 }) do expect(at(result, slot)).to_equal(nil) end
     expect(at(result, 83)).to_equal("TAUR_Buff")
     expect(at(result, 84)).to_equal("TAUR_EatDrink")
     expect(at(result, 85)).to_equal("TAUR_Attack")
-    expect(at(result, 90)).to_equal("Prowl")
+    expect(at(result, 86)).to_equal("TAUR_Finisher")
+    expect(at(result, 95)).to_equal("TAUR_Buff")
     expect(at(result, 96)).to_equal("TAUR_EatDrink")
   end)
 
-  it("keeps a button for each spell the macros cast beside them: Shred, Rip and Claw on the Cat Form page", function()
-    expect(at(result, 75)).to_equal("Shred")
-    expect(at(result, 76)).to_equal("Rip")
-    expect(at(result, 77)).to_equal("Claw")
-    expect(at(result, 87)).to_equal("Claw")
-    expect(at(result, 88)).to_equal("Shred")
-    expect(at(result, 89)).to_equal("Rip")
+  it("puts the spells the page's macros cast on keys 6 to 10 in the order the macros list them, then Prowl", function()
+    expect(at(result, 78)).to_equal("Shred")
+    expect(at(result, 79)).to_equal("Claw")
+    expect(at(result, 80)).to_equal("Rip")
+    expect(at(result, 81)).to_equal("Prowl")
+    expect(at(result, 82)).to_equal(nil)
+    expect(at(result, 90)).to_equal("Shred")
+    expect(at(result, 91)).to_equal("Claw")
+    expect(at(result, 92)).to_equal("Rip")
+    expect(at(result, 93)).to_equal("Prowl")
+  end)
+
+  it("puts a newly learned opener on key 3 and moves nothing else", function()
+    local again = druid(applied(input, result).actions, { [1822] = true })
+    local next = Layout.Propose(again)
+    expect(#next.changes).to_equal(1)
+    expect(next.changes[1].slot).to_equal(75)
+    expect(at(next, 75)).to_equal("Rake")
+  end)
+
+  it("gives a macro's spell learned later the next free key of 6 to 10, moving none already there", function()
+    local before = parse(OWNER)
+    before[75] = nil
+    local first = druid(before, { [5221] = false })
+    local r = Layout.Propose(first)
+    expect(at(r, 78)).to_equal("Claw")
+    expect(at(r, 79)).to_equal("Rip")
+    expect(at(r, 80)).to_equal("Prowl")
+    local later = Layout.Propose(druid(applied(first, r).actions, { [5221] = true }))
+    local slots = {}
+    for i, c in ipairs(later.changes) do slots[i] = c.slot end
+    expect(slots).to_equal({ 81, 93 })
+    expect(at(later, 81)).to_equal("Shred")
   end)
 
   it("lists for each macro the spells it casts and where their own buttons are", function()
     local text = Layout.PreviewText(result, "Feral Combat")
-    expect(string.find(text, "Rip (Cat Form bar 4, Prowl bar 5)", 1, true) ~= nil).to_equal(true)
+    expect(string.find(text, "Rip (Cat Form bar 8, Prowl bar 8)", 1, true) ~= nil).to_equal(true)
     expect(string.find(text, "TAUR_Panic (Side mouse button 5) casts: War Stomp (Bar 3 button 1)", 1, true) ~= nil).to_equal(true)
     expect(string.find(text, "War Stomp: also on Side mouse button 5 inside TAUR_Panic.", 1, true) ~= nil).to_equal(true)
   end)
@@ -343,5 +376,15 @@ describe("bar layout: what a macro casts", function()
     expect(casts.TAUR_Finisher.Rip).to_equal(true)
     expect(casts.TAUR_Finisher["Ferocious Bite"]).to_equal(nil)
     expect(casts.TAUR_Panic["War Stomp"]).to_equal(nil)
+  end)
+end)
+
+describe("bar layout: the slots its macros take, for combat setup", function()
+  it("gives a macro marked forms page 1 and the macro pages, any other its key on every page laid out", function()
+    local slots = Layout.MacroSlots(__roles, "DRUID", __feral.macros, druid(parse(OWNER)).knownId)
+    expect(slots.TAUR_Attack).to_equal({ 1, 73, 85 })
+    expect(slots.TAUR_Buff).to_equal({ 11, 83, 95, 107 })
+    expect(slots.TAUR_EatDrink).to_equal({ 12, 84, 96, 108 })
+    expect(slots.TAUR_Panic).to_equal(nil)
   end)
 end)
