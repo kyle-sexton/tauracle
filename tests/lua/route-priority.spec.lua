@@ -92,6 +92,23 @@ describe("Training stops a hearth or flight away", function()
   end
   local both = training({ key = bite.key, keyNames = bite.keyNames, waited = 0, minor = { { spellId = 782 } }, minorNames = { "Thorns" } })
 
+  it("takes the trainer on the player's own map over a nearer one on another map, however far, with no trip", function()
+    -- In Thunder Bluff: Sheal Runetotem on its map (1456), Hana Lighthoof's spawn on Mulgore's (1412) nearer the player.
+    local sheal = far(3034, "Thunder Bluff", { here = true, flight = "Thunder Bluff, Mulgore" })
+    local hana = trainer(262560, 10)
+    hana.town = "Mulgore"
+    local s = Port.Priority(input({ training = bite, trainers = { hana, sheal } }))
+    expect({ s.id, s.text, s.travel, s.trip }).to_equal({ "tauracle:train:3034", "Train at Trainer 3034", nil, nil })
+    expect(s.fly).to_equal({ to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" })
+    expect(Port.Priority(input({ training = bite, trainers = { hana, far(3034, "Thunder Bluff") } })).id).to_equal("tauracle:train:262560")
+  end)
+
+  it("tells the flight automation where a stop reached by flight lands, for any class and faction", function()
+    local mage = training({ key = { { spellId = 10 } }, keyNames = { "Blizzard" }, waited = 0 })
+    local s = Port.Priority(input({ training = mage, trainers = { far(331, "Stormwind City", { flight = "Stormwind, Elwynn" }) } }))
+    expect({ s.trip, s.fly }).to_equal({ "fly", { to = "Stormwind, Elwynn", town = "Stormwind City" } })
+  end)
+
   it("stops at the level-up when the hearth is ready and bound in the trainer's town", function()
     local s = Port.Priority(input({ training = both, hearth = { ready = true, place = "Thunder Bluff" }, trainers = { far(3033, "Thunder Bluff") } }))
     expect(s.id).to_equal("tauracle:train:3033")
@@ -212,6 +229,13 @@ describe("Turn-ins on the way", function()
     expect(s.elements).to_equal({ { kind = "turnin", questId = 819 } })
     expect(s.point).to_equal({ uiMapId = 1413, zx = 0.52, zy = 0.3 })
     expect(s.label).to_equal("Turn in")
+  end)
+
+  it("says on the way only for a finisher near the player, not one by a far next step", function()
+    local far = { questId = 6629, questName = "Kill Grundig Darkcloud", point = { uiMapId = 1442, x = 0.6, y = 0.6 },
+      world = { x = 4000, y = 50, inst = 1 } }
+    local s = Port.Priority(input({ turnIns = true, turnins = { far }, step = { x = 5000, y = 0, inst = 1 } }))
+    expect(s.reason).to_equal("Turn in: Kill Grundig Darkcloud (near your next step)")
   end)
 
   it("leaves one far off the route, one the guide turns in further on, and all with the switch off", function()

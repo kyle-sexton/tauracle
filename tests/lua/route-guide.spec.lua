@@ -246,6 +246,55 @@ describe("The route line and arrow", function()
     Guide.Plan = real
   end)
 
+  it("fly a far step from the nearest flight master with a path, and walk once landed or with no known path", function()
+    local real, pos, toWorld, flights = Guide.Plan, api.PlayerWorldPosition, api.MapToWorld, ns.Flights
+    local mapId, zone, sub = api.PlayerMapId, api.MapZone, api.SubZoneText
+    api.PlayerMapId, api.MapZone, api.SubZoneText = function() return 1413 end, function(id) return id end, function() return '' end
+    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into Mulgore", key = "c" } end
+    local at = { -1500, 300 }
+    api.PlayerWorldPosition = function() return at[1], at[2], 1 end
+    -- Sheal Runetotem in Thunder Bluff, 1500 yards west of Camp Taurajo's flight master.
+    api.MapToWorld = function(uiMapId) if uiMapId == 1456 then return -1500, 0, 1 end end
+    local taurajo = { id = 10378, name = "Omusa Thunderhorn", names = { "Camp Taurajo, The Barrens" }, world = { x = 0, y = 10, inst = 1 } }
+    local tal = { id = 2995, name = "Tal", names = { "Thunder Bluff, Mulgore" }, world = { x = -1500, y = 50, inst = 1 } }
+    ns.Flights = { Master = function(_, to) return to == "Thunder Bluff, Mulgore" and tal or nil end, Nearest = function() return tal end,
+      From = function(_, player, to)
+        if to ~= "Thunder Bluff, Mulgore" or player.x < -1000 then return nil end
+        return taurajo, math.sqrt((player.x - taurajo.world.x) ^ 2 + (player.y - taurajo.world.y) ^ 2)
+      end, Seconds = function() return 100 end }
+    local stop = { id = "tauracle:train:3034", variant = "inserted", elements = {}, trip = "fly", travel = "Fly to Thunder Bluff from a flight master (you know its flight path)",
+      fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" }, point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    at = { 5, 0 }
+    local p = ns.Facade.Route:Guide(stop)
+    expect({ p.kind, p.text, p.to, p.arrow }).to_equal({ "flight", "Fly to Thunder Bluff from Omusa Thunderhorn, Camp Taurajo",
+      "Thunder Bluff, Mulgore", { instance = 1, x = 0, y = 10 } })
+    -- A guide step 1500 yards off, with no stop behind it: the known flight master nearest it.
+    local step = { id = "g#9", elements = {}, point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    expect(ns.Facade.Route:Guide(step).text).to_equal("Fly to Thunder Bluff from Omusa Thunderhorn, Camp Taurajo")
+    -- Landed in Thunder Bluff: the walk to the trainer, which says where the stop is.
+    at = { -1400, 0 }
+    expect(ns.Facade.Route:Guide(stop).text).to_equal("Walk into Mulgore (the stop is at Mulgore 77.1, 27.0)")
+    -- Walking beats the flight master's detour.
+    at = { 500, 0 }
+    ns.Flights.Seconds = function() return 1000 end
+    expect(ns.Facade.Route:Guide(step).text).to_equal("Walk into Mulgore")
+    Guide.Plan, api.PlayerWorldPosition, api.MapToWorld, ns.Flights = real, pos, toWorld, flights
+    api.PlayerMapId, api.MapZone, api.SubZoneText = mapId, zone, sub
+  end)
+
+  it("say on the step frame why the flight automation took no flight, until the flight master's map closes", function()
+    local real = Guide.Plan
+    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into Mulgore", key = "c" } end
+    local route = ns.Facade.Route
+    route.current = { value = { id = "tauracle:train:3034" } }
+    route:FlightNote("No flight taken: no path you know from this flight master goes to Thunder Bluff")
+    local stop = { id = "tauracle:train:3034", elements = {}, point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    expect(route:Guide(stop).text).to_equal("No flight taken: no path you know from this flight master goes to Thunder Bluff")
+    ns.Events:Dispatch("TAXIMAP_CLOSED")
+    expect(route:Guide(stop).text).to_equal("Walk into Mulgore")
+    Guide.Plan = real
+  end)
+
   it("point at the corpse while the player is a ghost, under its own switch, and back at the step once alive", function()
     local real = Guide.Plan
     Guide.Plan = function() return { kind = "step", arrow = { uiMapId = 1412, x = 0.4, y = 0.7 }, key = "a" } end

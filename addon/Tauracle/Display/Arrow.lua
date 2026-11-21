@@ -2,7 +2,7 @@
 -- as RestedXP's (RXPGuides map.lua DrawArrow). It sits under the step frame (Display/RouteLine.lua) and moves with it;
 -- within ARRIVED yards it shows a check mark and "here" instead of pointing, and "in area" in place of the distance
 -- while the player is inside an objective area (a target with `area`). It redraws ten times a second while shown
--- and fades out where the game gives no direction (another continent, an instance). The art is RestedXP's, copied by
+-- and fades out where the game gives no direction (another continent, an instance) and while the player is on a taxi. The art is RestedXP's, copied by
 -- tools/vendor.mjs.
 local _, ns = ...
 
@@ -31,7 +31,9 @@ function Arrow:Draw()
   end
   -- The window's cover ends once its frame is gone, even if its OnHide never came.
   if self.covered and self.coverFrame and not self.coverFrame:IsShown() then self.covered = false end
-  if not rotation or self.covered or self.held then
+  -- On a taxi the flight timer (Display/FlightTimer.lua) has the screen: the arrow's label drew over it.
+  local flying = api.OnTaxi and api.OnTaxi()
+  if not rotation or self.covered or self.held or flying then
     self.frame:SetAlpha(0)
     return
   end

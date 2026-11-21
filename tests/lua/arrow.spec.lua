@@ -72,6 +72,18 @@ describe("Route arrow", function()
     expect(Arrow.frame.alpha).to_equal(1)
   end)
 
+  it("fades out while the player is on a taxi, so its label never draws over the flight timer", function()
+    local onTaxi = true
+    api.OnTaxi = function() return onTaxi end
+    vector = { rotation = 0, yards = 190 }
+    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    expect(Arrow.frame.alpha).to_equal(0)
+    onTaxi = false
+    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    expect(Arrow.frame.alpha).to_equal(1)
+    api.OnTaxi = nil
+  end)
+
   it("is labelled with the step the step frame shows, and shows a check mark and here within 10 yards", function()
     Arrow.stepLabel = "Step 107"
     vector = { rotation = 2, yards = 88.4 }

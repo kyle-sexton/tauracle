@@ -34,6 +34,29 @@ local function first(kind)
   end
 end
 
+-- The flight the current step wants, as the taxi name (or part of it) to fly to, the key it is done once under, and
+-- the place for a note when no node serves it: an inserted stop's own (RoutePort.Priority's `fly`, never the guide's
+-- flight behind it), else the guide's first `.fly` of the current part, else the route's planned flight leg
+-- (Route:Flight). Nil when the step wants no flight or it was taken.
+local function wanted()
+  local route = ns.Facade.Route
+  local window, _, _, current = nil, nil, nil, nil
+  if route then window, _, _, current = route:Window() end
+  if not window then return nil end
+  if current and current.inserted then
+    local step = current.value
+    local key = "fly:" .. step.id
+    if not step.fly or performed[key] then return nil end
+    return step.fly.to, key, step.fly.town or step.fly.to
+  end
+  local element = first("fly")
+  if element then return element.location, element, element.location end
+  local plan = route.plan
+  local key = plan and plan.to and "fly:" .. current.value.id .. ":" .. plan.to
+  if key and not performed[key] then return plan.to, key, plan.to end
+  return nil
+end
+
 local function pickKind(options, kind)
   for _, option in ipairs(options) do
     if option.kind == kind and api.PickGossipOption(option) then return option end
@@ -72,7 +95,7 @@ function Automation:RouteGossip()
       end
     end
   end
-  if first("fly") and self:On("fly") and pickKind(options, "taxi") then
+  if self:On("fly") and wanted() and pickKind(options, "taxi") then
     self:Done("taxi")
     return
   end
@@ -96,22 +119,27 @@ end
 
 ns.Events:On("GOSSIP_CLOSED", function() cycle = {} end)
 
+-- Flights:Read (Features/Travel/Flights.lua, loaded first) has read this map's paths before this runs, so a stop that
+-- just became a flight is one here.
 ns.Events:On("TAXIMAP_OPENED", function()
-  local element = first("fly")
-  if not element or not Automation:On("fly") then return end
-  local want = string.upper(element.location or "")
-  if want == "" then return end
-  for _, node in ipairs(api.TaxiNodes()) do
+  if not Automation:On("fly") then return end
+  local location, key, place = wanted()
+  if not key then return end
+  local want = string.upper(location or "")
+  for _, node in ipairs(want ~= "" and api.TaxiNodes() or {}) do
     local reachable = node.kind ~= "CURRENT" and node.kind ~= "NONE" and node.kind ~= "DISTANT"
     if reachable and node.name and string.find(string.upper(node.name), want, 1, true) then
       -- The flight timer (Features/Travel/Flights.lua) learns where this flight goes, as a hover tells it for the player's click.
       if ns.Flights then ns.Flights:Expect(node.index) end
       if api.FlyToNode(node.index) then
-        performed[element] = true
+        performed[key] = true
         Automation:Done("fly", node.name)
         return
       end
     end
+  end
+  if ns.Facade.Route and place then
+    ns.Facade.Route:FlightNote("No flight taken: no path you know from this flight master goes to " .. place)
   end
 end)
 

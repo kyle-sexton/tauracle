@@ -361,12 +361,12 @@ end
 ---   input = { stops, classQuests (the switches), player, step (world points: the player, the guide's step), named =
 ---     { [questId] = true } (quests the guide's steps from here on name), detour = Guide.Detour?, training =
 ---     Training:Priorities()?, hearth = { ready, place = the bind location's name }?, trainers = { { id, name, point =
----     MapPoint, world, town? = the name of the trainer's map, places? = { [area name] = true } on that map, flight? = a
----     flight path to the town is known } }, quests = { { spellId, name, key, waited, questId, kind = "accept" |
+---     MapPoint, world, here? = on the player's map, town? = the name of the trainer's map, places? = { [area name] =
+---     true } on that map, flight? = the taxi name of a known flight master serving the trainer } }, quests = { { spellId, name, key, waited, questId, kind = "accept" |
 ---     "complete" | "turnin", questName, point?, world?, chain = { questId } } } }
 --- Tiers, the lowest wins, then the shortest detour, then the id: 1 a key spell due more than a level ago (any distance;
 --- the travel leg then names the dock or zone crossing), or a key class quest the player can take (any distance);
---- 2 a key spell with a trainer within KEY_DETOUR, or else a quick trip (trip: hearth first, then flight) to a trainer's
+--- 2 a key spell with a trainer within KEY_DETOUR or on the player's own map (which wins over a nearer one), or else a quick trip (trip: hearth first, then flight) to a trainer's
 --- town, from the level-up that makes it due (a long-waited one far off takes the quick trip too, at tier 1, and its
 --- `travel` names the hearth or flight for the step frame's travel leg); 3 a minor spell within MINOR_DETOUR, or a minor class quest within
 --- KEY_DETOUR, or a finished quest (`turnIns` on, input.turnins = { { questId, questName, point?, world? } }) whose
@@ -382,16 +382,23 @@ function Port.Priority(input)
   end
   local training = input.training
   if input.stops and training then
+    -- A trainer on the player's own map (`here`) comes first, then the shortest detour.
     local nearest, yards
     for _, t in ipairs(input.trainers or {}) do
       local d = detour(input.player, t.world, input.step)
-      if not yards or d < yards or (d == yards and t.id < nearest.id) then nearest, yards = t, d end
+      local better = not nearest or (t.here and not nearest.here)
+        or ((t.here == true) == (nearest.here == true) and (d < yards or (d == yards and t.id < nearest.id)))
+      if better then nearest, yards = t, d end
     end
+    local close = nearest and nearest.here
     local function stop(t, d, tier, names, priceText, key, how)
       offer(tier, d, "train:" .. t.id, function()
         local reason = "Train: " .. table.concat(names, ", ") .. (key and " (key for your plan)" or "") .. ", " .. priceText
         local text = how and string.format("Train %s: %s to %s", table.concat(training.keyNames, ", "), how, t.town)
         local s = inserted("tauracle:train:" .. t.id, "Train", text or ("Train at " .. t.name), reason, t.point)
+        -- The flight automation flies to `fly.to` (the taxi name of the flight master serving the trainer) from any
+        -- flight master; `trip` is how the stop is reached when it is not a walk.
+        s.fly, s.trip = { to = t.flight, town = t.town }, how
         if how == "hearth" then s.travel = "Use your hearthstone: it is bound in " .. input.hearth.place end
         if how == "fly" then s.travel = "Fly to " .. t.town .. " from a flight master (you know its flight path)" end
         return s
@@ -413,14 +420,14 @@ function Port.Priority(input)
       local tier = training.waited > 1 and 1 or 2
       if not training.affordable then
         note = string.format("Train %s once you have %s (need %s more)", keyText, training.priceText, training.needText)
-      elseif nearest and yards <= KEY_DETOUR then
+      elseif nearest and (close or yards <= KEY_DETOUR) then
         stop(nearest, yards, tier, names, training.priceText, true)
       elseif quick then
         stop(quick, d, tier, names, training.priceText, true, how)
       elseif nearest and tier == 1 then
         stop(nearest, yards, 1, names, training.priceText, true)
       end
-    elseif #training.minor > 0 and training.minorAffordable and nearest and yards <= MINOR_DETOUR then
+    elseif #training.minor > 0 and training.minorAffordable and nearest and (close or yards <= MINOR_DETOUR) then
       stop(nearest, yards, 3, training.minorNames, training.minorPriceText, false)
     end
   end
@@ -442,7 +449,10 @@ function Port.Priority(input)
     local yards = detour(input.player, t.world, input.step)
     if not (input.named or {})[t.questId] and yards <= Port.TURNIN_DETOUR then
       offer(3, yards, "turnin:" .. t.questId, function()
-        return inserted("tauracle:turnin:" .. t.questId, "Turn in", nil, "Turn in: " .. t.questName .. " (on the way)", t.point,
+        -- On the way from here only when the finisher is near the player; else it lies by the walk to the next step.
+        local near = input.player and t.world and input.player.inst == t.world.inst
+          and math.sqrt((input.player.x - t.world.x) ^ 2 + (input.player.y - t.world.y) ^ 2) <= KEY_DETOUR
+        return inserted("tauracle:turnin:" .. t.questId, "Turn in", nil, "Turn in: " .. t.questName .. (near and " (on the way)" or " (near your next step)"), t.point,
           { { kind = "turnin", questId = t.questId } })
       end)
     end

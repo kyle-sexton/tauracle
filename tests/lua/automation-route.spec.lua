@@ -174,6 +174,68 @@ describe("Flight automation", function()
   end)
 end)
 
+describe("Flight automation on a training stop put ahead of the guide", function()
+  local Route = ns.Facade.Route
+  local prioritize = Route.Prioritize
+  local function stop(fly, id)
+    Route.Prioritize = function(_, current)
+      current.guided, current.inserted = current.value, true
+      current.value = { id = id or "tauracle:train:3034", variant = "inserted", label = "Train", elements = {}, guards = {}, warnings = {},
+        text = "Train at Sheal Runetotem", fly = fly }
+      return current
+    end
+  end
+  local notes
+  local note = Route.FlightNote
+  Route.FlightNote = function(_, text) notes[#notes + 1] = text end
+  local nodes = { { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { index = 2, name = "Crossroads, The Barrens", kind = "REACHABLE" },
+    { index = 3, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }
+
+  it("flies to the stop's flight master, not the guide's flight behind it, and only once", function()
+    reset()
+    notes = {}
+    -- The guide's step wants Crossroads; the stop in front of it wants Thunder Bluff.
+    table.insert(current().elements, { kind = "fly", location = "Crossroads" })
+    stop({ to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" })
+    game.options = { { id = 9, order = 0, name = "Show me where I can fly.", kind = "taxi" } }
+    E:Dispatch("GOSSIP_SHOW")
+    game.nodes = nodes
+    E:Dispatch("TAXIMAP_OPENED")
+    E:Dispatch("TAXIMAP_OPENED")
+    expect(did).to_equal({ "option:9", "fly:3" })
+    expect(autos()[#autos()]).to_equal("fly:Thunder Bluff, Mulgore")
+    expect(notes).to_equal({})
+  end)
+
+  it("takes no flight when no known path serves the stop, opens no flight map for it, and says so", function()
+    reset()
+    notes = {}
+    stop({ town = "Thunder Bluff" }, "tauracle:train:3036")
+    game.options = { { id = 9, order = 0, name = "Show me where I can fly.", kind = "taxi" } }
+    E:Dispatch("GOSSIP_SHOW")
+    game.nodes = nodes
+    E:Dispatch("TAXIMAP_OPENED")
+    expect(did).to_equal({})
+    expect(notes).to_equal({ "No flight taken: no path you know from this flight master goes to Thunder Bluff" })
+  end)
+
+  it("skips the stop's flight while Ctrl is held", function()
+    reset()
+    notes = {}
+    Route.Prioritize = function(_, current)
+      current.inserted, current.value = true, { id = "tauracle:train:5", elements = {}, fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" } }
+      return current
+    end
+    game.nodes, game.ctrl = nodes, true
+    E:Dispatch("TAXIMAP_OPENED")
+    game.ctrl = false
+    expect({ did, notes }).to_equal({ {}, {} })
+    E:Dispatch("TAXIMAP_OPENED")
+    expect(did).to_equal({ "fly:3" })
+    Route.Prioritize, Route.FlightNote = prioritize, note
+  end)
+end)
+
 describe("Gossip and hearth automation", function()
   it("picks the option the route step names, and does it once", function()
     reset()

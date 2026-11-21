@@ -97,8 +97,11 @@ function Flights:Knows(location)
   return false
 end
 
---- Notes the paths a flight master's map shows as reachable (and the one the player stands at). Returns how many are new.
-function Flights:Read(nodes)
+local masters
+
+--- Notes the paths a flight master's map shows as reachable (and the one the player stands at), and where the player
+--- stands (`at`, a world point) as the spot of the flight master they talk to. Returns how many are new.
+function Flights:Read(nodes, at)
   local r, added = record(), 0
   r.seen = true
   for _, node in ipairs(nodes) do
@@ -106,8 +109,149 @@ function Flights:Read(nodes)
       r.known[node.name] = true
       added = added + 1
     end
+    if at and node.kind == "CURRENT" and node.name then
+      r.at = type(r.at) == "table" and r.at or {}
+      r.at[node.name], masters = { x = at.x, y = at.y, inst = at.inst }, nil
+    end
   end
   return added
+end
+
+-- Yards: a flight master within SERVE_REACH of a place serves it (about a town across); one within LEARNED_REACH of the
+-- spot where the player opened a flight master's map is that flight master. Basis: judgment.
+Flights.SERVE_REACH, Flights.LEARNED_REACH = 500, 60
+
+local function yards(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+
+--- The taxi names each flight master NPC may be. Pure. npcs = { { id, name, zone (its map's name), point, world } },
+--- names = { taxi name }, learned = { [taxi name] = world } (Flights:Read's spots). A name matching the NPC's zone
+--- (Flights.Matches) is a candidate; a learned spot of a candidate beside the NPC settles it. Returns the npcs, each with
+--- `names` (one when settled, several when the data cannot tell them apart, as The Barrens' three); none dropped.
+function Flights.Pair(npcs, names, learned)
+  local out = {}
+  for _, npc in ipairs(npcs) do
+    local candidates, settled = {}, nil
+    for _, name in ipairs(names) do
+      if npc.zone and Flights.Matches(name, npc.zone) then
+        candidates[#candidates + 1] = name
+        local spot = learned and learned[name]
+        if spot and npc.world and spot.inst == npc.world.inst and yards(spot, npc.world) <= Flights.LEARNED_REACH then settled = name end
+      end
+    end
+    if #candidates > 0 then
+      out[#out + 1] = { id = npc.id, name = npc.name, zone = npc.zone, point = npc.point, world = npc.world, names = settled and { settled } or candidates }
+    end
+  end
+  return out
+end
+
+local LETTER = { Horde = "H", Alliance = "A" }
+
+--- The faction's flight masters (QuestieDB NPCs with the flight master flag, one per spawn on a known world point),
+--- paired with taxi names (Flights.Pair); read once, again after a new spot is learned.
+function Flights:Masters()
+  if masters then return masters end
+  -- The first read walks every NPC; it waits until the login burst has passed (as Features/Quests/Townsfolk.lua).
+  if not Flights.ready then return {} end
+  local function ask(method, ...)
+    local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
+    return answer and answer.value
+  end
+  local flags = ask("NpcFlags")
+  local found = flags and flags.FLIGHT_MASTER and ask("NpcsWithFlags", { FLIGHT_MASTER = flags.FLIGHT_MASTER })
+  if not found then return {} end
+  local faction, npcs, names = api.PlayerFaction(), {}, {}
+  for _, npc in ipairs(found.FLIGHT_MASTER or {}) do
+    if npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[faction] then
+      for _, p in ipairs(npc.points or {}) do
+        local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
+        if x then npcs[#npcs + 1] = { id = npc.id, name = npc.name, zone = api.MapName(p.uiMapId), point = p, world = { x = x, y = y, inst = inst } } end
+      end
+    end
+  end
+  for name in pairs(times() or {}) do names[#names + 1] = name end
+  table.sort(names)
+  masters = Flights.Pair(npcs, names, record().at)
+  return masters
+end
+
+-- Whether every taxi name a flight master may be is a path the character has.
+local function known(m)
+  for _, name in ipairs(m.names) do
+    if Flights:Knows(name) ~= true then return false end
+  end
+  return true
+end
+
+local function holds(m, name)
+  for _, n in ipairs(m.names) do if n == name then return true end end
+  return false
+end
+
+--- The taxi name of the known flight master serving a place: the nearest settled one within SERVE_REACH of `world`,
+--- else the one known path whose name matches `town` (Flights.Matches); nil when none or several.
+function Flights:Serving(world, town)
+  local best, bestYards
+  for _, m in ipairs(world and self:Masters() or {}) do
+    local d = m.world.inst == world.inst and yards(m.world, world)
+    if d and d <= Flights.SERVE_REACH and #m.names == 1 and known(m) and (not best or d < bestYards) then best, bestYards = m, d end
+  end
+  if best then return best.names[1] end
+  local found
+  for name in pairs(town and record().known or {}) do
+    if Flights.Matches(name, town) then
+      if found then return nil end
+      found = name
+    end
+  end
+  return found
+end
+
+--- The known, settled flight master nearest a world point on its continent (where a flight to it lands), or nil.
+function Flights:Nearest(target)
+  local best, bestYards
+  for _, m in ipairs(target and self:Masters() or {}) do
+    if m.world.inst == target.inst and #m.names == 1 and known(m) then
+      local d = yards(m.world, target)
+      if not best or d < bestYards then best, bestYards = m, d end
+    end
+  end
+  return best
+end
+
+--- The settled flight master named `to`, or nil.
+function Flights:Master(to)
+  for _, m in ipairs(self:Masters()) do
+    if #m.names == 1 and m.names[1] == to then return m end
+  end
+  return nil
+end
+
+-- Yards a taxi covers in a second, for a flight with no time in the data. Basis: judgment (RestedXP's times put a
+-- 1500-yard flight at about 50 seconds).
+Flights.FLY_SPEED = 30
+
+--- Seconds of a flight from flight master `from` (Flights:Masters' entry) to `to` (one, with a world point): the data's
+--- time when `from` is settled and the time is known, else the straight line at FLY_SPEED.
+function Flights.Seconds(from, to)
+  local seconds = #from.names == 1 and Flights.Time(times(), from.names[1], { to.names[1] }) or nil
+  return seconds or yards(from.world, to.world) / Flights.FLY_SPEED
+end
+
+--- The flight master nearest the player (world) with a path to taxi name `to`: one whose paths the character all knows,
+--- on the player's continent and the destination's (a continent's flight paths join), not the destination itself; nil
+--- when none.
+function Flights:From(player, to)
+  local list, dest = self:Masters(), nil
+  for _, m in ipairs(list) do if holds(m, to) then dest = m end end
+  local best, bestYards
+  for _, m in ipairs(player and to and list or {}) do
+    if m.world.inst == player.inst and not holds(m, to) and (not dest or dest.world.inst == m.world.inst) and known(m) then
+      local d = yards(m.world, player)
+      if not best or d < bestYards then best, bestYards = m, d end
+    end
+  end
+  return best, bestYards
 end
 
 --- Notes a path just learned: the flight master of the zone the player stands in (TravelSource FlightMasterIn), else,
@@ -148,11 +292,20 @@ end
 
 ns.Events:On("TAXIMAP_OPENED", function()
   api.OnTaxiNodeEnter(onNodeEnter)
-  local added = Flights:Read(api.TaxiMapNodes())
+  local px, py, pinst = nil, nil, nil
+  if api.PlayerWorldPosition then px, py, pinst = api.PlayerWorldPosition() end
+  local added = Flights:Read(api.TaxiMapNodes(), px and { x = px, y = py, inst = pinst } or nil)
   if added > 0 then
     ns.Journal:Append("flight-paths", "taxi-map", { added = added })
     if ns.Facade.Route then ns.Facade.Route:Schedule() end
   end
+end)
+
+ns.Events:On("PLAYER_ENTERING_WORLD", function()
+  api.After(5, function()
+    Flights.ready = true
+    if ns.Facade.Route then ns.Facade.Route:Schedule() end
+  end)
 end)
 
 -- The `.fp` locations of the steps the route acts on now.

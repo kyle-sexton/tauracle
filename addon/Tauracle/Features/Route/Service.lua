@@ -89,14 +89,24 @@ function Route:Current(ctx, st)
   return nil
 end
 
---- The steps the automations and helpers act on now (RoutePort.Window), with the context and state used; nil when
---- there is no route step (route off, complete mode, no source, route ended). Each item is { step, part }.
+--- The steps the automations and helpers act on now (RoutePort.Window), with the context and state used and the
+--- route's current step (Route:Current, an inserted stop included); nil when there is no route step (route off,
+--- complete mode, no source, route ended). Each item is { step, part }.
 function Route:Window(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local current = self:Current(ctx, st)
   if not current then return nil end
-  return ns.RoutePort.Window(current.steps, ctx, st), ctx, st
+  return ns.RoutePort.Window(current.steps, ctx, st), ctx, st, current
 end
+
+--- Shows `text` as the current step's travel leg (the flight automation took no flight, and says why) until the
+--- flight master's map closes; nil clears it.
+function Route:FlightNote(text)
+  self.flightNote = text and { id = self.current and self.current.value.id, text = text } or nil
+  self.guideKey = nil
+  self:Schedule()
+end
+ns.Events:On("TAXIMAP_CLOSED", function() if Route.flightNote then Route:FlightNote(nil) end end)
 
 --- The reward the guide picks when it hands in `questId` (`.turnin id,N`), from the first route that names one
 --- for this character; nil when none does. Shown beside Tauracle's own pick, never clicked.
@@ -290,10 +300,12 @@ function Route:Prioritize(current, ctx, st)
     turnins = turnIns and finished(player, ctx.skipped) or {} }
   if stops then
     input.hearth = { ready = api.HearthReady() == true, place = api.BindLocation() }
+    -- A flight serves a trainer on the player's continent only (Flights:Serving names its flight master).
     for _, t in ipairs(classTrainers()) do
-      local town = api.MapName(t.point.uiMapId)
-      input.trainers[#input.trainers + 1] = { id = t.id, name = t.name, point = t.point, world = world(t.point), town = town,
-        places = placesOn(t.point.uiMapId), flight = town ~= nil and ns.Flights ~= nil and ns.Flights:Knows(town) == true }
+      local town, w = api.MapName(t.point.uiMapId), world(t.point)
+      local flies = ns.Flights and town and w and player and w.inst == player.inst
+      input.trainers[#input.trainers + 1] = { id = t.id, name = t.name, point = t.point, world = w, town = town, here = t.point.uiMapId == ctx.uiMapId,
+        places = placesOn(t.point.uiMapId), flight = flies and ns.Flights:Serving(w, town) or nil }
     end
   end
   for _, q in ipairs(classQuests and p.quests or {}) do
@@ -490,6 +502,38 @@ function Route:Aim(step, ctx)
   return aim
 end
 
+-- Yards a second on foot, and the straight-line yards below which a step is walked without looking for a flight.
+-- Basis: judgment (run speed is 7 yd/s; under 800 yards a flight master's detour rarely pays).
+Route.WALK_SPEED, Route.FLY_FROM = 7, 800
+
+local function yards(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+
+--- The flight leg to a step's point, as Guide.Plan's plan with `to` (the taxi name to fly to): the arrow on the nearest
+--- flight master with a path there (Flights:From) when walking to it, flying (the data's time) and walking on from where
+--- the flight lands is faster than walking straight to the step. It lands at the stop's own flight master
+--- (RoutePort.Priority's `fly.to`), else at the known flight master nearest the step. nil when walking is faster (after
+--- landing or a hearth), the step is on another continent or within FLY_FROM yards (unless the stop is reached by
+--- flight), or no known flight path helps.
+function Route:Flight(step, point)
+  local px, py, pinst = api.PlayerWorldPosition()
+  local target = world(point)
+  if not (px and target and ns.Flights and target.inst == pinst) then return nil end
+  local player = { x = px, y = py, inst = pinst }
+  local direct = yards(player, target)
+  if direct < Route.FLY_FROM and step.trip ~= "fly" then return nil end
+  local F = ns.Flights
+  local dest = step.fly and step.fly.to and F:Master(step.fly.to) or (not (step.fly and step.fly.to) and F:Nearest(target)) or nil
+  local m, toMaster = F:From(player, dest and dest.names[1])
+  if not m then return nil end
+  local seconds = toMaster / Route.WALK_SPEED + F.Seconds(m, dest) + yards(dest.world, target) / Route.WALK_SPEED
+  if seconds >= direct / Route.WALK_SPEED then return nil end
+  local place = #m.names == 1 and string.match(m.names[1], "^%s*([^,]-)%s*,") or m.zone or "?"
+  local to = dest.names[1]
+  return { kind = "flight", to = to, arrow = { instance = m.world.inst, x = m.world.x, y = m.world.y },
+    text = string.format("Fly to %s from %s, %s", (step.fly and step.fly.town) or string.match(to, "^%s*([^,]-)%s*,") or to, m.name, place),
+    key = string.format("flight:%s:%s:%.1f:%.1f", tostring(m.id), to, m.world.x, m.world.y) }
+end
+
 --- Where the arrow points for a step and the travel leg on the way (Features/Route/Guide.lua): { kind, arrow, text?,
 --- key, aim? = Route:Aim's text, aimBrief? (its short form for the compact line), path? }, or nil when the step has no
 --- place. The arrow aims at Route:Aim's point when there is one, else the guide's.
@@ -498,9 +542,17 @@ function Route:Guide(step)
   local point, spot = aim and aim.point or self:Point(step), stepSpot(step)
   local guide = ns.RouteGuide
   if not guide then return point and { kind = "step", arrow = point, key = "step" } or nil end
-  local planned = self:Plan(point, spot)
-  -- A training stop reached by hearth or flight (RoutePort.Priority's `travel`) names that leg instead of the walk.
-  if planned and step.travel and (planned.kind == "crossing" or planned.kind == "dock") then planned.text = step.travel end
+  local planned = self:Flight(step, point) or self:Plan(point, spot)
+  local crossing = planned and (planned.kind == "crossing" or planned.kind == "dock")
+  -- A training stop reached by hearth (RoutePort.Priority's `travel`) names that leg instead of the walk; an inserted
+  -- stop's walk says where the stop is.
+  if crossing and step.travel and step.trip ~= "fly" then
+    planned.text = step.travel
+  elseif crossing and step.variant == "inserted" and point then
+    planned.text = string.format("%s (the stop is at %s %.1f, %.1f)", planned.text, api.MapName(point.uiMapId) or "?", point.x * 100, point.y * 100)
+  end
+  local note = self.flightNote
+  if planned and note and note.id == step.id then planned.text, planned.key = note.text, planned.key .. ":note" end
   if planned and aim then
     planned.path = aim.path
     if planned.kind == "step" then
@@ -729,7 +781,7 @@ local stepListeners = {}
 --- Draws the route line (with the travel leg) and points the arrow, for the current step and its guide plan (a ghost's
 --- plan points at the corpse or a spirit healer under its own switch, Route:Death).
 function Route:Draw(current, plan)
-  self.guideKey = plan and plan.key or nil
+  self.guideKey, self.plan = plan and plan.key or nil, plan
   local view = current and self:View(current.value, nil, nil, current.waiting, current.note) or nil
   if view and plan then view.travel, view.aim, view.aimBrief = plan.text, plan.aim, plan.aimBrief end
   ns.RouteLine:Show(view)
