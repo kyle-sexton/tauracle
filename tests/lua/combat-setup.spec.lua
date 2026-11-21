@@ -33,6 +33,7 @@ local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 local real = { CreateMacro = api.CreateMacro, EditMacro = api.EditMacro, PlaceMacro = api.PlaceMacro, SetBinding = api.SetBinding,
+  ClearBinding = api.ClearBinding,
   DeleteMacro = api.DeleteMacro, MoveAction = api.MoveAction, ClearAction = api.ClearAction,
   SaveBindings = api.SaveBindings, SetCVar = api.SetCVar, InCombat = api.InCombat, PlaceSaved = api.PlaceSaved,
   HasAction = api.HasAction }
@@ -126,6 +127,18 @@ api.SpellIcon = function(id) return (game.spellIcons or {})[id] end
 api.PlayerHealth = function() return game.health or 50, 100, false end
 api.PlayerMana = function() return game.mana or 50, game.maxMana or 100, false end
 api.BindingAction = function(key) return game.bindings[key] or "" end
+api.BindingKeys = function(command)
+  local keys = {}
+  for key, what in pairs(game.bindings) do if what == command then keys[#keys + 1] = key end end
+  table.sort(keys)
+  return keys
+end
+api.ClearBinding = function(key)
+  if game.inCombat then return false end
+  write()
+  game.bindings[key] = nil
+  return true
+end
 api.AccountBindings = function() return game.accountBindings end
 api.SetBinding = function(key, command)
   if game.inCombat then return false end
@@ -725,6 +738,101 @@ describe("Set up combat again", function()
   end)
 end)
 
+describe("Each macro's mouse button", function()
+  local function text() return ns.CombatSetupConfirm.body.text end
+  local function setUp()
+    click("TauracleCombatSetup", "Set up")
+    lootDialog():Hide()
+  end
+
+  it("is a per-character setting, the plan's key by default, offering the side and middle mouse buttons or none", function()
+    ns.CombatSetupKeys(MACROS)
+    local o = ns.Settings:Option("macroKeyTAUR_Finisher")
+    expect(o.default).to_equal("BUTTON5")
+    expect(o.perCharacter).to_equal(true)
+    expect(o.kind).to_equal("choice")
+    local values = {}
+    for i, c in ipairs(o.choices()) do values[i] = c.value end
+    expect(values).to_equal({ "none", "BUTTON3", "BUTTON4", "BUTTON5" })
+    expect(ns.Settings:Option("macroKeyTAUR_Builder").default).to_equal("none")
+  end)
+
+  it("a new key offers to move the binding there, clearing the old key, and remembers which key it bound", function()
+    game.bindings.BUTTON5, game.bindings.BUTTON4 = "MACRO TAUR_Finisher", "MOVEFORWARD"
+    setupDialog():Hide()
+    ns.Settings:Set("macroKeyTAUR_Finisher", "BUTTON4")
+    expect(setupDialog().shown).to_equal(true)
+    expect(text():find("Side mouse button 4: TAUR_Finisher (was MOVEFORWARD)", 1, true) ~= nil).to_equal(true)
+    expect(text():find("Side mouse button 5: nothing (was TAUR_Finisher)", 1, true) ~= nil).to_equal(true)
+    setUp()
+    expect(game.bindings.BUTTON4).to_equal("MACRO TAUR_Finisher")
+    expect(game.bindings.BUTTON5).to_be_nil()
+    expect(TauracleCharacter.combatSetup.bound.TAUR_Finisher).to_equal("BUTTON4")
+  end)
+
+  it("Set up again leaves a macro you bound to another key yourself", function()
+    game.bindings.BUTTON4, game.bindings["CTRL-F"] = "MOVEFORWARD", "MACRO TAUR_Finisher"
+    setupDialog():Hide()
+    CS:Offer("again")
+    expect(setupDialog().shown and text():find("TAUR_Finisher (was", 1, true) ~= nil).to_equal(false)
+    setupDialog():Hide()
+    expect(game.bindings.BUTTON4).to_equal("MOVEFORWARD")
+    expect(game.bindings["CTRL-F"]).to_equal("MACRO TAUR_Finisher")
+  end)
+
+  it("a macro on the middle button takes it from Interact, which is then not offered back; none gives it back", function()
+    ns.Settings:Set("macroKeyTAUR_Builder", "BUTTON3")
+    expect(text():find("Middle mouse button: TAUR_Builder (was INTERACTTARGET)", 1, true) ~= nil).to_equal(true)
+    setUp()
+    expect(game.bindings.BUTTON3).to_equal("MACRO TAUR_Builder")
+    CS:Offer("again")
+    expect(setupDialog().shown and text():find("Interact", 1, true) ~= nil).to_equal(false)
+    setupDialog():Hide()
+    ns.Settings:Set("macroKeyTAUR_Builder", "none")
+    expect(text():find("Middle mouse button: nothing (was TAUR_Builder)", 1, true) ~= nil).to_equal(true)
+    setUp()
+    expect(game.bindings.BUTTON3).to_be_nil()
+    expect(TauracleCharacter.combatSetup.bound.TAUR_Builder).to_be_nil()
+    CS:Offer("again")
+    expect(text():find("Middle mouse button: Interact", 1, true) ~= nil).to_equal(true)
+    setUp()
+    expect(game.bindings.BUTTON3).to_equal("INTERACTTARGET")
+    game.bindings["CTRL-F"] = nil
+    ns.Settings:Set("macroKeyTAUR_Finisher", "BUTTON5")
+    expect(text():find("Side mouse button 5: TAUR_Finisher", 1, true) ~= nil).to_equal(true)
+    setUp()
+    expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
+    expect(TauracleCharacter.combatSetup.bound.TAUR_Finisher).to_equal("BUTTON5")
+  end)
+end)
+
+describe("The bar layout's slots for each macro", function()
+  it("keep a macro on a slot only the layout gives it (Setup.lua passes BarLayout.MacroSlots to Layout)", function()
+    local asked
+    ns.Facade:Register("BarLayout", { MacroSlots = function(roles, class, macros)
+      asked = { roles = roles, class = class, count = #macros }
+      return { TAUR_Builder = { 1, 73, 97 } }
+    end })
+    ns.GeneratedPlan = { barRoles = { classes = {} } }
+    local playerClass = api.PlayerClass
+    api.PlayerClass = function() return "DRUID" end
+    setupDialog():Hide()
+    game.slots[97] = "TAUR_Builder"
+    CS:Offer("again")
+    expect(asked.class).to_equal("DRUID")
+    expect(asked.roles).to_equal(ns.GeneratedPlan.barRoles)
+    expect(asked.count).to_equal(#MACROS)
+    if setupDialog().shown then
+      expect(ns.CombatSetupConfirm.body.text:find("TAUR_Builder -> empty", 1, true)).to_equal(nil)
+      click("TauracleCombatSetup", "Set up")
+      lootDialog():Hide()
+    end
+    expect(game.slots[97]).to_equal("TAUR_Builder")
+    game.slots[97], ns.GeneratedPlan, api.PlayerClass = nil, nil, playerClass
+    rawset(ns.Facade, "BarLayout", nil)
+  end)
+end)
+
 describe("TAUR_EatDrink follows health and mana", function()
   local EAT = { name = "TAUR_EatDrink", was = "TAUR_Eat", role = "utility", learnedAt = 1, bar = 12, icon = "INV_Misc_Food_11",
     doneIcon = "Spell_Holy_Renew", body = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}" }
@@ -1244,6 +1352,7 @@ describe("ClientApi writes", function()
     expect(real.MoveAction(1, 61)).to_equal(false)
     expect(real.ClearAction(1)).to_equal(false)
     expect(real.SetBinding("BUTTON4", "MACRO TAUR_X")).to_equal(false)
+    expect(real.ClearBinding("BUTTON4")).to_equal(false)
     expect(real.SaveBindings()).to_equal(false)
     expect(real.SetCVar("autoLootDefault", "1")).to_equal(false)
     expect(real.PlaceSaved({ kind = "spell", id = 1079, name = "Rip" }, 7)).to_equal(false)

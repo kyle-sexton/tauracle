@@ -587,18 +587,40 @@ function CombatSetup.Restore(before, after, actionAt)
   return out
 end
 
---- The mouse buttons to bind for the wanted macros (only those in `names`, a set; each on its plan `key`) and, with
---- `interact`, the Interact key: { key, command, label, was } for each key whose binding differs.
-function CombatSetup.Bindings(wanted, names, interact, bindingOf)
-  local list = {}
-  local function add(key, command, label)
+--- The keys to bind for the wanted macros (only those in `names`, a set) and, with `interact`, the Interact key:
+--- { key, command, label, was, macro } for each key whose binding differs, and { key, unbind = true, ... } for the key
+--- Tauracle bound a macro to before (opts.bound: name -> key) that still holds it while its key is now another or
+--- none. A macro's key is opts.keyOf(m) (its setting; the plan's `key` without opts). A macro the player bound to some
+--- other key (opts.keysOf(command) -> { key }) is left there; two macros on one key: the first keeps it; a macro on
+--- the Interact key keeps Interact off it.
+function CombatSetup.Bindings(wanted, names, interact, bindingOf, opts)
+  opts = opts or {}
+  local bound, keysOf = opts.bound or {}, opts.keysOf or function() return {} end
+  local list, taken = {}, {}
+  local function add(key, command, label, macro)
     local was = bindingOf(key) or ""
-    if was ~= command then list[#list + 1] = { key = key, command = command, label = label, was = was } end
+    if was ~= command then list[#list + 1] = { key = key, command = command, label = label, was = was, macro = macro } end
   end
   for _, m in ipairs(wanted) do
-    if m.key and names[m.name] then add(m.key, "MACRO " .. m.name, m.name) end
+    if names[m.name] then
+      local command = "MACRO " .. m.name
+      local key, old = m.key, bound[m.name]
+      if opts.keyOf then key = opts.keyOf(m) end
+      if key and taken[key] then key = nil end
+      if old and old ~= key and bindingOf(old) == command then
+        list[#list + 1] = { key = old, command = "", label = m.name, was = command, macro = m.name, unbind = true }
+      end
+      if key then
+        taken[key] = true
+        local moved = false
+        for _, k in ipairs(keysOf(command)) do if k ~= key and k ~= old then moved = true end end
+        if not moved then add(key, command, m.name, m.name) end
+      end
+    end
   end
-  if interact then add(CombatSetup.INTERACT.key, CombatSetup.INTERACT.command, CombatSetup.INTERACT.label) end
+  if interact and not taken[CombatSetup.INTERACT.key] then
+    add(CombatSetup.INTERACT.key, CombatSetup.INTERACT.command, CombatSetup.INTERACT.label)
+  end
   return list
 end
 

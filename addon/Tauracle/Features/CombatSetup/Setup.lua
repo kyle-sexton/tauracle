@@ -159,10 +159,34 @@ local function layoutFor(read, names, whole)
   return CS.Layout(list, bars())
 end
 
+-- A macro's mouse button: its setting (Options.lua, "none" for none), the plan's key while it has no setting.
+local function keyOf(m)
+  local setting = "macroKey" .. m.name
+  if not ns.Settings:Option(setting) then return m.key end
+  local key = ns.Settings:Get(setting)
+  return key ~= "none" and key or nil
+end
+
+-- The key Tauracle last bound each macro to (name -> key). A character set up before it was kept counts each macro
+-- that is on its key now as bound there by Tauracle.
+local function boundKeys(read)
+  local s = state()
+  if s.bound == nil then
+    s.bound = {}
+    if s.confirmed then
+      for _, m in ipairs(read.wanted) do
+        local key = keyOf(m)
+        if key and api.BindingAction(key) == "MACRO " .. m.name then s.bound[m.name] = key end
+      end
+    end
+  end
+  return s.bound
+end
+
 -- The offer: the macros to create (and, the whole setup the first time or asked again, every wanted one), the
--- unused ones to delete, their slots and keys. editsPending: the edits wait for this confirm (a character that
--- never confirmed); after it, sync makes them.
-local function offerFor(read, whole, editsPending)
+-- unused ones to delete, their slots and keys (with `keys`, a key setting changed: every macro's key).
+-- editsPending: the edits wait for this confirm (a character that never confirmed); after it, sync makes them.
+local function offerFor(read, whole, editsPending, keys)
   local names, list = {}, {}
   local function add(name)
     if names[name] then return end
@@ -177,11 +201,17 @@ local function offerFor(read, whole, editsPending)
   for _, m in ipairs(read.diff.create) do isNew[m.name] = true end
   for _, m in ipairs(read.diff.edit) do isEdit[m.name] = true end
   -- Only a new macro, an unused one or the whole setup moves anything on the bars: else no slot is read.
-  if not whole and #read.diff.create == 0 and #read.obsolete == 0 then
+  if not whole and not keys and #read.diff.create == 0 and #read.obsolete == 0 then
     return { names = names, list = list, isNew = isNew, isEdit = isEdit, obsolete = read.obsolete, whole = whole, empty = true }
   end
   local layout = layoutFor(read, names, whole)
-  local bindings = CS.Bindings(read.wanted, names, whole, api.BindingAction)
+  local bindNames = names
+  if keys then
+    bindNames = {}
+    for _, m in ipairs(read.wanted) do bindNames[m.name] = names[m.name] or read.current[m.name] ~= nil end
+  end
+  local bindings = CS.Bindings(read.wanted, bindNames, whole, api.BindingAction,
+    { keyOf = keyOf, bound = boundKeys(read), keysOf = api.BindingKeys })
   local key = table.concat({ join(list), join(bindings, function(b) return b.key .. "=" .. b.command end),
     join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end) }, "|")
   -- Nothing to write: no new macro, no edit waiting, nothing to delete, no slot to fill or empty, no key to bind.
@@ -221,7 +251,8 @@ local function setupText(offer, read)
   if #read.diff.full > 0 then lines[#lines + 1] = "No free character macro slot for: " .. table.concat(read.diff.full, ", ") end
   if #offer.bindings > 0 then lines[#lines + 1] = "Mouse buttons:" end
   for _, b in ipairs(offer.bindings) do
-    lines[#lines + 1] = "  " .. CS.KeyLabel(b.key) .. ": " .. b.label .. (b.was ~= "" and (" (was " .. bindingName(b.was) .. ")") or "")
+    lines[#lines + 1] = "  " .. CS.KeyLabel(b.key) .. ": " .. (b.unbind and "nothing" or b.label)
+      .. (b.was ~= "" and (" (was " .. bindingName(b.was) .. ")") or "")
   end
   if #offer.bindings > 0 and api.AccountBindings() then
     lines[#lines + 1] = "Your key bindings are account-wide: the mouse buttons change on every character."
@@ -327,15 +358,20 @@ function CS:Apply(offer)
     end
     if ok and api.PlaceMacro(p.name, p.slot) then placed[#placed + 1] = p.name .. "@" .. p.slot end
   end
-  local bound = {}
+  local bound, s = {}, state()
+  local keys = boundKeys(read)
   for _, b in ipairs(offer.bindings) do
-    local macro = string.match(b.command, "^MACRO (.+)$")
-    if (not macro or read.current[macro] ~= nil) and api.SetBinding(b.key, b.command) then
+    if b.unbind then
+      if api.ClearBinding(b.key) then
+        bound[#bound + 1] = b.key .. "="
+        if keys[b.macro] == b.key then keys[b.macro] = nil end
+      end
+    elseif (not b.macro or read.current[b.macro] ~= nil) and api.SetBinding(b.key, b.command) then
       bound[#bound + 1] = b.key .. "=" .. b.command
+      if b.macro then keys[b.macro] = b.key end
     end
   end
   if #bound > 0 then api.SaveBindings() end
-  local s = state()
   s.confirmed, s.declined = true, nil
   s.barsBefore, s.barsAfter = before, snapshot()
   return { subject = "setup", data = {
@@ -404,7 +440,7 @@ function CS:Offer(reason)
         ns.Journal:Append("combat-setup", "sync", { edits = edits, edited = edited, pending = join(read.diff.create, function(m) return m.name end), skipped = skippedText(read) })
       end
     end
-    local offer = offerFor(read, reason == "again" or not s.confirmed, not s.confirmed)
+    local offer = offerFor(read, reason == "again" or not s.confirmed, not s.confirmed, reason == "keys")
     if offer.empty or offer.key == s.declined then
       tell(reason, "Combat setup is up to date.")
       return finish(nil)

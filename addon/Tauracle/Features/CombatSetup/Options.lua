@@ -15,4 +15,42 @@ ns.Settings:Define({ key = "lootSettings", group = "Automation", label = "Offer 
   description = "Offers to turn on auto loot and the interact key on mouse and keyboard, after you confirm.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
+-- The mouse button each TAUR_ macro is bound to, per character (the side buttons, the middle one, or none); the
+-- default is the plan's key (TAUR_Heal side button 4, TAUR_Panic side button 5), else none.
+local KEYS = { { value = "none", label = "None" }, { value = "BUTTON3", label = "Middle mouse button" },
+  { value = "BUTTON4", label = "Side mouse button 4" }, { value = "BUTTON5", label = "Side mouse button 5" } }
+
+--- Defines the key setting ("macroKey" .. name) of each macro not defined yet, in name order.
+function ns.CombatSetupKeys(macros)
+  local keyOf, names = {}, {}
+  for _, m in ipairs(macros or {}) do
+    if keyOf[m.name] == nil and not ns.Settings:Option("macroKey" .. m.name) then
+      keyOf[m.name] = m.key or "none"
+      names[#names + 1] = m.name
+    end
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    local default = keyOf[name]
+    ns.Settings:Define({ key = "macroKey" .. name, kind = "choice", group = "Combat", label = name .. " mouse button",
+      description = "The mouse button combat setup binds " .. name .. " to on this character. A new choice is offered to confirm, and moves the binding.",
+      default = default, perCharacter = true, recommended = { fast = default, safe = default, complete = default },
+      choices = function() return KEYS end })
+    -- A new choice offers to move the binding (Setup.lua Offer "keys"), after the player confirms.
+    ns.Settings:OnChange("macroKey" .. name, function()
+      local cs = ns.Facade.CombatSetup
+      if cs and cs.Offer then cs:Offer("keys") end
+    end)
+  end
+end
+
+-- Every plan's macros, so each class's (and each spec's) has its setting.
+local all = {}
+for _, byClass in pairs(ns.GeneratedPlan and ns.GeneratedPlan.plans or {}) do
+  for _, plan in pairs(byClass) do
+    for _, m in ipairs(plan.macros or {}) do all[#all + 1] = m end
+  end
+end
+ns.CombatSetupKeys(all)
+
 ns.Boot:Step("Features\\CombatSetup\\Options.lua")

@@ -167,6 +167,11 @@ test('every class and spec gets TAUR_EatDrink and TAUR_Panic, the same in every 
     const what = `${classes[s.classId].file} ${s.scaleName}`;
     for (const name of ['TAUR_EatDrink', 'TAUR_Panic']) assert.deepEqual(pick(plan, name), pick(first, name), `${what} ${name}`);
     assert.equal(new Set(plan.macros.map((m) => m.name)).size, plan.macros.length, `${what} macro names are unique`);
+    // Each macro's key setting has one default (Features/CombatSetup/Options.lua): its key in every plan.
+    for (const m of plan.macros) {
+      const elsewhere = plans.flatMap(([, p]) => p.macros).find((x) => x.name === m.name && x.key !== m.key);
+      assert.equal(elsewhere, undefined, `${what} ${m.name} has one mouse button in every plan`);
+    }
     const keys = plan.macros.filter((m) => m.key).map((m) => m.key);
     assert.equal(new Set(keys).size, keys.length, `${what} no two macros share a mouse button`);
     if (pick(plan, 'TAUR_Heal')) heals.add(classes[s.classId].file);
