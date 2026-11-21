@@ -6,6 +6,7 @@ import { buildPlan, renderPlanLua } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
+const shared = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'shared-macros.json'), 'utf8'));
 const character = { classId: 11, specId: 2, scaleName: 'Feral (Damage)', research: 'data/research/druid-feral.json', leveling: true };
 
 test('the plan names the Pawn scale, usable gear, talent order and source priority, each with a citation', () => {
@@ -28,17 +29,21 @@ test('a citation naming several sources ("S1,S3") resolves each to its title and
   for (const line of plan.citations.scale.slice(1)) assert.match(line, / <https:\/\//, line);
 });
 
-test('the plan carries the spec\'s macro templates and finisher point count, cited; a spec without them has none', async () => {
-  const plan = buildPlan(character, research);
+test('the plan carries the spec\'s macro templates, then the shared ones and its class\'s, and finisher point count, cited; a spec without them has none', async () => {
+  const plan = buildPlan(character, research, shared);
   assert.deepEqual(plan.macros[0], { name: 'TAUR_Attack', role: 'builder', learnedAt: 20, body: research.macros[0].body, bar: 1, forms: true });
-  assert.deepEqual([plan.macros[2].bar, plan.macros[2].key, plan.macros[2].icon], [false, 'BUTTON5', 'INV_Potion_54']);
+  const panic = plan.macros.find((m) => m.name === 'TAUR_Panic');
+  assert.deepEqual([panic.bar, panic.key, panic.icon], [false, 'BUTTON5', 'INV_Potion_54']);
   const eat = plan.macros.find((m) => m.name === 'TAUR_EatDrink');
   assert.equal(eat.was, 'TAUR_Eat', 'a renamed macro keeps its former name, so the game renames it in place');
   const buff = plan.macros.find((m) => m.name === 'TAUR_Buff');
   assert.equal(buff.doneIcon, 'Achievement_GuildPerk_EverybodysFriend');
   assert.deepEqual(plan.buffs[0], { spells: [1126, 5232, 6756, 5234, 8907, 9884, 9885], names: [1126, 21849] });
   assert.ok(plan.citations.buffs.length > 0);
-  assert.equal(plan.macros.length, research.macros.length);
+  assert.equal(plan.macros.length, research.macros.length + shared.macros.length + shared.classes.DRUID.macros.length);
+  assert.ok(plan.citations.macros.some((c) => c.startsWith('mmonster')), 'a shared macro cites the shared file\'s sources');
+  const priest = buildPlan({ ...character, classId: 5, specId: 1 }, { ...research, class: 'PRIEST', macros: undefined, comboPoints: undefined }, shared);
+  assert.deepEqual(priest.buffs.map((b) => b.self === true), [false, true], 'a self-only buff says so');
   assert.deepEqual(plan.comboPoints, { finisherAt: 5 });
   assert.ok(plan.citations.macros.length > 0 && plan.citations.comboPoints.length > 0);
   const bare = buildPlan(character, { ...research, macros: undefined, comboPoints: undefined });

@@ -49,11 +49,11 @@ local function sated()
   return s, path
 end
 
--- The plan's buffs as TAUR_Buff's {buff} resolves them: { line, why } (Service.lua NextBuff).
+-- The plan's buffs as TAUR_Buff's {buff} resolves them: { line, why, id } (Service.lua NextBuff).
 local function nextBuff()
-  local line, why = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnownSpell, spellName = api.SpellName,
+  local line, why, id = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnownSpell, spellName = api.SpellName,
     units = api.BuffUnits, hasAura = api.UnitHasAura })
-  return { line = line, why = why }
+  return { line = line, why = why, id = id }
 end
 
 -- The health (food) and mana (drink) missing, each nil while the game hides it (Forever does, out of combat too).
@@ -70,7 +70,7 @@ local function supplies() return ns.QuestiePolicy and ns.QuestiePolicy.supplies 
 local function env()
   return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex,
     itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, itemIcon = api.ItemIcon,
-    consumables = api.BagConsumables,
+    spellIcon = api.SpellIcon, consumables = api.BagConsumables,
     sated = sated(), buff = nextBuff(), missing = missing(), supplies = supplies() }
 end
 

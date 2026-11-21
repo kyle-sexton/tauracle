@@ -23,8 +23,17 @@ const cite = (research, ids) => [...new Set(ids.flatMap((id) => String(id ?? '')
   return s ? `${s.title} <${s.url}>` : id;
 });
 
-/** The plan for one character from its research file (data/research/*.json). */
-export function buildPlan(character, research) {
+const macroOf = ({ name, was, role, learnedAt, body, bar, forms, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body, ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
+
+/** The plan for one character from its research file (data/research/*.json) and the macros every class shares
+ *  (data/research/shared-macros.json): the spec's macros, then the shared ones, then its class's (TAUR_Heal,
+ *  TAUR_Buff and the class's buffs), each cited from the file it comes from. */
+export function buildPlan(character, research, shared) {
+  const own = shared?.classes?.[research.class] ?? {};
+  const common = [...(shared?.macros ?? []), ...(own.macros ?? [])];
+  const macros = [...(research.macros ?? []), ...common];
+  const buffs = research.buffs ?? own.buffs;
+  const buffsFrom = research.buffs ? research : shared;
   const weapons = research.weapons
     .filter((w) => !/^General/.test(w.type))
     .map((w) => {
@@ -50,12 +59,12 @@ export function buildPlan(character, research) {
         'plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for'],
     },
     researchAsOf: research.asOf,
-    ...(research.macros ? { macros: research.macros.map(({ name, was, role, learnedAt, body, bar, forms, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body, ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) })) } : {}),
-    ...(research.buffs ? { buffs: research.buffs.map(({ spells, names }) => ({ spells, names })) } : {}),
+    ...(macros.length ? { macros: macros.map(macroOf) } : {}),
+    ...(buffs ? { buffs: buffs.map(({ spells, names, self }) => ({ spells, names, ...(self ? { self } : {}) })) } : {}),
     ...(research.comboPoints ? { comboPoints: { finisherAt: research.comboPoints.finisherAt } } : {}),
   };
-  if (research.macros) plan.citations.macros = cite(research, research.macros.map((m) => m.source));
-  if (research.buffs) plan.citations.buffs = cite(research, research.buffs.map((b) => b.source));
+  if (macros.length) plan.citations.macros = [...cite(research, (research.macros ?? []).map((m) => m.source)), ...(common.length ? cite(shared, common.map((m) => m.source)) : [])];
+  if (buffs) plan.citations.buffs = cite(buffsFrom, buffs.map((b) => b.source));
   if (research.comboPoints) plan.citations.comboPoints = cite(research, [research.comboPoints.source]);
   return plan;
 }
@@ -142,9 +151,11 @@ export async function writePlan({
   specsPath = join(repoRoot, 'data', 'specs.json'), repo = repoRoot, liveDir, now = () => new Date(),
   dest = join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
 } = {}) {
+  const sharedPath = join(repo, 'data', 'research', 'shared-macros.json');
+  const shared = existsSync(sharedPath) ? readJson(sharedPath) : undefined;
   const plans = readJson(specsPath).specs.map((s) => {
     const picked = pickResearch(s, { repo, liveDir });
-    return { ...buildPlan(s, picked.research), from: picked.from };
+    return { ...buildPlan(s, picked.research, shared), from: picked.from };
   });
   const refused = olderThanDisk(await readPlanFile(dest), plans);
   if (refused.length) return { plans, refused };

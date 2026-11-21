@@ -4,6 +4,12 @@
 -- loads: addon/Tauracle/Features/BarLayout/Service.lua
 -- json: data/research/bar-roles.json __roles
 -- json: data/research/druid-feral.json __feral
+-- json: data/research/shared-macros.json __shared
+
+-- The druid's plan macros as tools/plan.mjs builds them: the spec's, then the shared ones and the druid's.
+for _, list in ipairs({ __shared.macros, __shared.classes.DRUID.macros }) do
+  for _, m in ipairs(list) do __feral.macros[#__feral.macros + 1] = m end
+end
 
 local ns = __addon_ns
 local Layout = ns.Facade.BarLayout

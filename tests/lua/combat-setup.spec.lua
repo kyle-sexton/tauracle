@@ -120,6 +120,8 @@ end
 api.BagConsumables = function() return game.bags or {} end
 -- An item's icon file id; 134400 (the question mark) while the item is not loaded, as the game gives it.
 api.ItemIcon = function(id) return (game.itemIcons or {})[id] or 134400 end
+-- A spell's icon file id, nil while a test gives none.
+api.SpellIcon = function(id) return (game.spellIcons or {})[id] end
 -- Health and mana out of 100; half of each unless a test sets them.
 api.PlayerHealth = function() return game.health or 50, 100, false end
 api.PlayerMana = function() return game.mana or 50, game.maxMana or 100, false end
@@ -421,6 +423,34 @@ describe("Combat setup templates", function()
     -- A macro with no food or drink keeps its own icon.
     expect(CS.Wanted({ { name = "TAUR_X", learnedAt = 1, icon = "INV_Potion_54", body = "/cast {1082}" } },
       { level = 22, known = function() return true end, spellName = api.SpellName })[1].icon).to_equal("INV_Potion_54")
+  end)
+
+  it("casts a self-only buff on you alone, the group buff on your party, and shows the icon of the buff it casts", function()
+    local names = { [1243] = "Power Word: Fortitude", [588] = "Inner Fire" }
+    local wears = { player = { ["Power Word: Fortitude"] = true }, party1 = {} }
+    local env = { known = function(id) return names[id] ~= nil end, spellName = function(id) return names[id] end,
+      units = function() return { "player", "party1" } end,
+      hasAura = function(unit, list) return wears[unit][list[1]] == true end }
+    local buffs = { { spells = { 1243 }, names = { 1243 } }, { self = true, spells = { 588 }, names = { 588 } } }
+    local line, why, id = CS.NextBuff(buffs, env)
+    expect(line).to_equal("[@player] Inner Fire")
+    expect(id).to_equal(588)
+    wears.player["Inner Fire"] = true
+    line, why, id = CS.NextBuff(buffs, env)
+    expect(line).to_equal("[@party1] Power Word: Fortitude")
+    expect(id).to_equal(1243)
+    wears.party1["Power Word: Fortitude"] = true
+    line, why = CS.NextBuff(buffs, env)
+    expect(line).to_equal(nil)
+    expect(why).to_equal("buffed")
+    local buff = { name = "TAUR_Buff", learnedAt = 1, icon = "Spell_Nature_Regeneration", body = "/cast {buff}" }
+    local wanted = CS.Wanted({ buff }, { level = 12, known = env.known, spellName = env.spellName,
+      buff = { line = "[@player] Inner Fire", id = 588 }, spellIcon = function(spell) return spell == 588 and 135926 or 134400 end })
+    expect(wanted[1].body).to_equal("/cast [@player] Inner Fire")
+    expect(wanted[1].icon).to_equal(135926)
+    wanted = CS.Wanted({ buff }, { level = 12, known = env.known, spellName = env.spellName,
+      buff = { line = "[@player] Inner Fire", id = 588 }, spellIcon = function() return 134400 end })
+    expect(wanted[1].icon).to_equal("Spell_Nature_Regeneration")
   end)
 end)
 

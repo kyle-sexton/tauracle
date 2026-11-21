@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { buildPlan } from '../tools/plan.mjs';
 
 const root = join(import.meta.dirname, '..');
 const { classes, specs } = JSON.parse(readFileSync(join(root, 'data', 'specs.json'), 'utf8'));
@@ -114,16 +115,64 @@ test('the two played specs carry a cited macro set: a builder each, the Feral fi
   assert.equal(feral.comboPoints.finisherAt, 5);
 });
 
-test('TAUR_EatDrink is one macro for every class: the same body, bread icon and done icon wherever a research file has it', () => {
-  const eat = read('data/research/druid-feral.json').macros.find((m) => m.name === 'TAUR_EatDrink');
-  const buff = read('data/research/druid-feral.json').macros.find((m) => m.name === 'TAUR_Buff');
+const shared = read('data/research/shared-macros.json');
+const sharedIds = new Set(shared.sources.map((x) => x.id));
+const sharedNames = new Set([...shared.macros, ...Object.values(shared.classes).flatMap((c) => c.macros ?? [])].map((m) => m.name));
+const roles = read('data/research/bar-roles.json');
+const plans = specs.map((s) => [s, buildPlan(s, read(s.research), shared)]);
+
+test('the shared macros are cited and checked like a class file\'s, and each class\'s buffs are its own buff spells', () => {
+  for (const m of shared.macros) checkMacro(m, sharedIds);
+  for (const [cls, c] of Object.entries(shared.classes)) {
+    assert.ok(Object.values(classes).some((x) => x.file === cls), `${cls} is a class`);
+    for (const m of c.macros ?? []) checkMacro(m, sharedIds);
+    if ((c.macros ?? []).some((m) => m.body.includes('{buff}'))) assert.ok(c.buffs?.length > 0, `${cls} TAUR_Buff has buffs to cast`);
+    const own = new Set((roles.classes[cls].roles.buff?.spells ?? []).map((x) => (typeof x === 'string' ? x : x.name)));
+    for (const b of c.buffs ?? []) {
+      assert.ok(b.spells.length > 0 && b.spells.every(Number.isInteger) && b.names.every(Number.isInteger), `${cls} buff ${b.name} spell ids`);
+      assert.ok(own.has(b.name), `${cls} buff ${b.name} is one of the class's buff spells (bar-roles.json)`);
+      const refs = String(b.source ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+      assert.ok(refs.length > 0 && refs.every((id) => sharedIds.has(id)), `${cls} buff ${b.name} cites known sources`);
+    }
+  }
+});
+
+test('no class file defines a shared macro again, nor buffs for a class whose buffs are shared', () => {
+  for (const [s, file] of files) {
+    const r = read(file);
+    for (const m of r.macros ?? []) assert.ok(!sharedNames.has(m.name) && m.name !== 'TAUR_Target', `${file} defines ${m.name}, a shared macro`);
+    if (shared.classes[classes[s.classId].file]?.buffs) assert.equal(r.buffs, undefined, `${file} buffs are shared`);
+  }
+});
+
+test('every class and spec gets TAUR_EatDrink and TAUR_Panic, the same in every plan; TAUR_Heal and TAUR_Buff only where the class has them', () => {
+  const pick = (plan, name) => (plan.macros ?? []).find((m) => m.name === name);
+  const [, first] = plans[0];
+  const eat = pick(first, 'TAUR_EatDrink');
   assert.equal(eat.icon, 'INV_Misc_Food_11');
   assert.equal(eat.doneIcon, 'Spell_Holy_Renew');
-  assert.notEqual(eat.doneIcon, buff.doneIcon, 'its done icon differs from TAUR_Buff\'s beside it');
-  for (const [, file] of files) {
-    const m = (read(file).macros ?? []).find((x) => x.name === 'TAUR_EatDrink');
-    if (m) assert.deepEqual([m.body, m.icon, m.doneIcon], [eat.body, eat.icon, eat.doneIcon], `${file} TAUR_EatDrink`);
+  const heals = new Set(), buffs = new Set();
+  for (const [s, plan] of plans) {
+    const what = `${classes[s.classId].file} ${s.scaleName}`;
+    for (const name of ['TAUR_EatDrink', 'TAUR_Panic']) assert.deepEqual(pick(plan, name), pick(first, name), `${what} ${name}`);
+    assert.equal(new Set(plan.macros.map((m) => m.name)).size, plan.macros.length, `${what} macro names are unique`);
+    const keys = plan.macros.filter((m) => m.key).map((m) => m.key);
+    assert.equal(new Set(keys).size, keys.length, `${what} no two macros share a mouse button`);
+    if (pick(plan, 'TAUR_Heal')) heals.add(classes[s.classId].file);
+    const buff = pick(plan, 'TAUR_Buff');
+    if (buff) {
+      buffs.add(classes[s.classId].file);
+      assert.ok(plan.buffs?.length > 0, `${what} TAUR_Buff has buffs`);
+      assert.notEqual(buff.doneIcon, eat.doneIcon, `${what} TAUR_Buff's done icon differs from TAUR_EatDrink's beside it`);
+    }
   }
+  // A heal it can cast on a friend: not the hunter's Mend Pet nor the warlock's Health Funnel (pet only). A buff it keeps
+  // up out of combat: not Battle Shout (no rage out of combat), a hunter's aspect (a choice, not a missing buff), nor
+  // anything for a rogue.
+  assert.deepEqual([...heals].sort(), ['DRUID', 'PALADIN', 'PRIEST', 'SHAMAN']);
+  assert.deepEqual([...buffs].sort(), ['DRUID', 'MAGE', 'PALADIN', 'PRIEST', 'SHAMAN', 'WARLOCK']);
+  const hunter = plans.find(([s]) => s.research.endsWith('hunter-beast-mastery.json'))[1];
+  for (const m of read('data/research/hunter-beast-mastery.json').macros) assert.deepEqual(pick(hunter, m.name).body, m.body, `hunter ${m.name} kept`);
 });
 
 test('the macro check rejects /run, spell names in plain text and long names', () => {

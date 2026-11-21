@@ -127,31 +127,38 @@ CombatSetup.NOTHING_TO_BUFF = "# Tauracle: every buff is up"
 CombatSetup.BUFFS_HIDDEN = "# Tauracle: the game hides the buffs now"
 
 --- The next buff to cast: "[@unit] Spell" for the first unit (env.units(), in order: you, your party in range, your
---- friendly target) lacking the first of `buffs` it lacks. Each buff ({ spells = ranks lowest first, names = the
---- spells whose names count as having it, the group version included }) is cast by the name of its highest known
---- rank. nil and "buffed" when nobody lacks one, "hidden" when that holds only because some auras cannot be read,
---- "none" when no buff is known. env: known(id), spellName(id), units(), hasAura(unit, names) -> true | false | nil.
+--- friendly target) lacking the first of `buffs` it lacks, and that rank's spell id. Each buff ({ spells = ranks
+--- lowest first, names = the spells whose names count as having it, the group version included, self = true for one
+--- cast on yourself only }) is cast by the name of its highest known rank. nil and "buffed" when nobody lacks one,
+--- "hidden" when that holds only because some auras cannot be read, "none" when no buff is known.
+--- env: known(id), spellName(id), units(), hasAura(unit, names) -> true | false | nil.
 function CombatSetup.NextBuff(buffs, env)
   local list = {}
   for _, b in ipairs(buffs or {}) do
-    local cast
+    local cast, id
     for i = #(b.spells or {}), 1, -1 do
-      if env.known(b.spells[i]) then cast = env.spellName(b.spells[i]) break end
+      if env.known(b.spells[i]) then
+        id = b.spells[i]
+        cast = env.spellName(id)
+        break
+      end
     end
     if cast then
       local names = {}
-      for _, id in ipairs(b.names or {}) do names[#names + 1] = env.spellName(id) end
+      for _, n in ipairs(b.names or {}) do names[#names + 1] = env.spellName(n) end
       if #names == 0 then names[1] = cast end
-      list[#list + 1] = { cast = cast, names = names }
+      list[#list + 1] = { cast = cast, id = id, names = names, self = b.self }
     end
   end
   if #list == 0 then return nil, "none" end
   local hidden = false
   for _, unit in ipairs(env.units() or {}) do
     for _, b in ipairs(list) do
-      local has = env.hasAura(unit, b.names)
-      if has == false then return "[@" .. unit .. "] " .. b.cast end
-      if has == nil then hidden = true end
+      if not b.self or unit == "player" then
+        local has = env.hasAura(unit, b.names)
+        if has == false then return "[@" .. unit .. "] " .. b.cast, nil, b.id end
+        if has == nil then hidden = true end
+      end
     end
   end
   return nil, hidden and "hidden" or "buffed"
@@ -255,11 +262,14 @@ end
 local QUESTION_MARK = 134400
 
 -- A macro's icon: its doneIcon while it has nothing to do, else the icon of the food it eats or, eating none, of the
--- drink it drinks (env.itemIcon), else its own icon, never the question mark.
+-- drink it drinks (env.itemIcon), or of the buff it casts (env.spellIcon), else its own icon, never the question mark.
 local function iconOf(m, body, chosen, env)
   if (body == CombatSetup.NOTHING_TO_BUFF or body == CombatSetup.NOTHING_TO_EAT) and m.doneIcon then return m.doneIcon end
   local pick = chosen.food or chosen.drink
   local icon = pick and env.itemIcon and env.itemIcon(pick.id)
+  if not pick and env.buff and env.buff.id and env.spellIcon and string.find(m.body, "{buff}", 1, true) then
+    icon = env.spellIcon(env.buff.id)
+  end
   if icon and icon ~= QUESTION_MARK then return icon end
   return m.icon
 end
