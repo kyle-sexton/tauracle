@@ -54,7 +54,7 @@ local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false, route
 -- The automatic gear check, in the Gear group, on by default.
 local GEAR = { gearAutoCheck = true }
 -- The route's training stops and class quests, in the Training and Talents group, on by default.
-local ROUTE_TRAINING = { trainingStops = true, classQuests = true }
+local ROUTE_TRAINING = { trainingStops = true, classQuests = true, spellbookTraining = true }
 -- Spending talent points, a three-way choice in the Training and Talents group: One click by default.
 local CHOICES = { talentSpend = "click" }
 local function switches()

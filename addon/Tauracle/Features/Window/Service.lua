@@ -51,7 +51,7 @@ local BUILD = {
     local training, talents = ns.Facade.Training, ns.Facade.Talents
     return ns.WindowModels.Training(training and training:Extras() or {}, talents and talents:PlanLines(8) or {},
       api.UnspentTalentPoints and api.UnspentTalentPoints() or 0, talents and talents.SpendAction and talents:SpendAction(),
-      training and training:List(nil, self.trainingFilter))
+      training and training:List(nil, self.trainingFilter), ns.TrainingSpellbook and ns.TrainingSpellbook.Read())
   end,
   gear = function()
     local check = ns.GearCheck or {}

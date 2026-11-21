@@ -197,6 +197,38 @@ describe("Window spell list", function()
     box.scripts.OnTextChanged(box, true)
     expect(filter).to_equal("cat")
   end)
+
+  it("links a spell on Shift-click instead of opening its map, and ignores it, every rank, on a right-click", function()
+    local linked, opened, ignored = nil, nil, nil
+    api.ShiftDown = function() return true end
+    api.LinkSpell = function(id) linked = id end
+    api.OpenWorldMap = function(id) opened = id end
+    api.SpellName = function(id) return id == 768 and "Cat Form" or nil end
+    ns.Facade.Training = { SetIgnored = function(_, key, on) ignored = { key, on } end }
+    V.frame = nil
+    V:Show("training", sections)
+    local first = V.pools.spell[1]
+    first.scripts.OnClick(first, "LeftButton")
+    expect(linked).to_equal(768)
+    expect(opened).to_equal(nil)
+    first.scripts.OnClick(first, "RightButton")
+    expect(ignored).to_equal({ "Cat Form", true })
+    api.ShiftDown = function() return false end
+    ns.Facade.Training = nil
+  end)
+
+  it("draws the same rows down another frame, with its own width and search handler", function()
+    local typed
+    local canvas = { content = fake(), width = 300, onFilter = function(text) typed = text end }
+    local height = V.Draw(canvas, sections)
+    expect(height).to_equal(20 + 28 + 10 + 20 + 20 + 20 + 15)
+    expect(canvas.content.height).to_equal(height)
+    expect(canvas.pools.spell[1].width).to_equal(300)
+    local box = canvas.pools.search[1]
+    box:SetText("ma")
+    box.scripts.OnTextChanged(box, true)
+    expect(typed).to_equal("ma")
+  end)
 end)
 
 describe("Route arrow under the window", function()

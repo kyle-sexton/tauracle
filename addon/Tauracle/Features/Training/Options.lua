@@ -9,6 +9,10 @@ ns.Settings:Define({ key = "trainerOverlay", group = "Training and Talents", lab
   description = "Shows over the class trainer what is left to train there, its cost and the spells you ignore.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
+ns.Settings:Define({ key = "spellbookTraining", group = "Training and Talents", label = "Spellbook training page",
+  description = "Adds a What can I train? page to the game's spellbook, the window's Training list, and a glow on each spell you learned that is on none of your action bars. Where the spellbook has no tabs, a button there opens the window's Training tab instead.",
+  default = true, recommended = { fast = true, safe = true, complete = true } })
+
 -- The route reads these two (Features/Route/Service.lua, Port.Priority); key spells are defined in Features/Training/Service.lua.
 ns.Settings:Define({ key = "trainingStops", group = "Training and Talents", label = "Training stops",
   description = "The route sends you to your class trainer when a spell your plan needs (a form, or one your macros cast) is due: at once when it has waited more than a level, else when a trainer is a short detour away. Other spells wait for a trainer on your way. Only when you have the money; otherwise the step line says how much you need.",

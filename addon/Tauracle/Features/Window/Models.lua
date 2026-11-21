@@ -94,14 +94,34 @@ local function spellSections(sections, list)
   end
 end
 
+--- The spell list both the window's Training tab and the spellbook's page draw: spellSections, then the learned
+--- spells no action bar holds (`unplaced`, TrainingSpellbook.Read: { { id, name } }), when there are any.
+function Models.SpellList(list, unplaced)
+  local sections = {}
+  spellSections(sections, list)
+  if unplaced and #unplaced > 0 then
+    local named = {}
+    for i, s in ipairs(unplaced) do named[i] = s.name end
+    add(sections, "Your bars", { "Not on your bars: " .. table.concat(named, ", ") .. "." })
+  end
+  return sections
+end
+
+--- The spellbook's "What can I train?" page: SpellList, then a line naming what its clicks do.
+function Models.SpellbookPage(list, unplaced)
+  local sections = Models.SpellList(list, unplaced)
+  sections[#sections + 1] = { lines = { "Hover a spell for details; Shift-click to link it; right-click to ignore it; click a quest spell for its map. A glow in the spellbook marks a spell not on your bars." } }
+  return sections
+end
+
 --- Training: the spell list (Training:List, as WhatsTraining's "What can I train?": Section.search = { value } is a
 --- search box; Section.spells = { { spellId, icon?, text, right, note?, tooltip = { string }, uiMapId? } } with
 --- `tone` "now" | "soon" | "later"), then `training`'s sections (Training:Extras), then the talent plan ("> " marks
 --- the first plan step the talents lack) under how many points are unspent: with none, that step is one the
---- player's spent points passed over. `spend` (Talents:SpendAction) is the plan's one-click Spend button.
-function Models.Training(training, talentLines, unspent, spend, list)
-  local sections = {}
-  if list then spellSections(sections, list) end
+--- player's spent points passed over. `spend` (Talents:SpendAction) is the plan's one-click Spend button. `unplaced`
+--- (Models.SpellList) adds the spells not on the bars under the list.
+function Models.Training(training, talentLines, unspent, spend, list, unplaced)
+  local sections = list and Models.SpellList(list, unplaced) or {}
   for _, s in ipairs(training) do sections[#sections + 1] = s end
   if #talentLines > 0 then
     local lines = {}

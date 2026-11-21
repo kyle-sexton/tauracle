@@ -81,7 +81,7 @@ local function fontString(self, kind, template)
     s:SetJustifyH("LEFT")
     s:SetJustifyV("TOP")
     s:SetWordWrap(true)
-    s:SetWidth(INNER)
+    s:SetWidth(self.width or INNER)
     return s
   end)
 end
@@ -101,15 +101,17 @@ local TONES = { now = { 0.25, 1, 0.25 }, soon = { 0.4, 0.7, 1 }, later = { 1, 0.
 local NO_ICON = 134400
 
 local function spellButton(self)
+  local width = self.width or INNER
   return pool(self, "spell", function()
     local b = api.CreateFrame("Button", nil, self.content)
-    b:SetSize(INNER, SPELL_H)
+    b:SetSize(width, SPELL_H)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetSize(ICON, ICON)
     b.icon:SetPoint("LEFT", b, "LEFT", 0, 0)
     b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     b.label:SetPoint("LEFT", b, "LEFT", ICON + 6, 0)
-    b.label:SetWidth(INNER - ICON - 6 - RIGHT_W)
+    b.label:SetWidth(width - ICON - 6 - RIGHT_W)
     b.label:SetJustifyH("LEFT")
     b.label:SetWordWrap(false)
     b.right = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -123,7 +125,8 @@ local function spellButton(self)
 end
 
 -- One spell of the Training tab's list: icon, name in its section's colour with the notes in gray, cost and level on
--- the right; hover shows the game's tooltip, a click opens the map where a quest-taught spell's quest starts.
+-- the right; hover shows the game's tooltip, a click opens the map where a quest-taught spell's quest starts,
+-- Shift-click links the spell in chat and right-click puts it, every rank, on the ignore list.
 local function placeSpell(self, row, y)
   local e, b = row.spell, spellButton(self)
   b:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -y)
@@ -133,12 +136,20 @@ local function placeSpell(self, row, y)
   b.label:SetTextColor(c[1], c[2], c[3])
   b.right:SetText(e.right)
   b:SetScript("OnEnter", function(f) api.ShowSpellTooltip(f, e.spellId, e.tooltip) end)
-  b:SetScript("OnClick", function()
-    if e.uiMapId then ns.CombatQueue:Run(function() api.OpenWorldMap(e.uiMapId) end) end
+  b:SetScript("OnClick", function(_, mouse)
+    if mouse == "RightButton" then
+      local name = api.SpellName(e.spellId)
+      if name and ns.Facade.Training then ns.Facade.Training:SetIgnored(name, true) end
+    elseif api.ShiftDown() then
+      api.LinkSpell(e.spellId)
+    elseif e.uiMapId then
+      ns.CombatQueue:Run(function() api.OpenWorldMap(e.uiMapId) end)
+    end
   end)
 end
 
--- The spell list's search box: each key the player types filters the list (Window:SetTrainingFilter).
+-- The spell list's search box: each key the player types filters the list (the canvas's onFilter, else
+-- Window:SetTrainingFilter).
 local function placeSearch(self, row, y)
   local label = fontString(self, "label", "GameFontNormal")
   label:SetText("Search")
@@ -147,7 +158,10 @@ local function placeSearch(self, row, y)
     local e = api.CreateFrame("EditBox", nil, self.content, "InputBoxTemplate")
     e:SetAutoFocus(false)
     e:SetSize(240, 20)
-    e:SetScript("OnTextChanged", function(f, typed) if typed then ns.Facade.Window:SetTrainingFilter(f:GetText()) end end)
+    e:SetScript("OnTextChanged", function(f, typed)
+      if not typed then return end
+      if self.onFilter then self.onFilter(f:GetText()) else ns.Facade.Window:SetTrainingFilter(f:GetText()) end
+    end)
     e:SetScript("OnEnterPressed", function(f) f:ClearFocus() end)
     e:SetScript("OnEscapePressed", function(f) f:ClearFocus() end)
     return e
@@ -298,7 +312,7 @@ local function measure(self)
   local probe = self.probe
   if not probe then
     probe = self.content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    probe:SetWidth(INNER)
+    probe:SetWidth(self.width or INNER)
     probe:SetWordWrap(true)
     probe:Hide()
     self.probe = probe
@@ -307,6 +321,30 @@ local function measure(self)
     probe:SetText(text)
     return probe:GetStringHeight() or 12
   end
+end
+
+-- Places the rows of `sections` down `canvas.content` and returns their height.
+local function drawRows(canvas, rows)
+  local y, height = 0, measure(canvas)
+  for _, row in ipairs(rows) do
+    place(canvas, row, y)
+    y = y + WindowView.RowHeight(row, height)
+  end
+  canvas.content:SetHeight(math.max(y, 1))
+  return y
+end
+
+--- Draws `sections` (headings, lines, spell rows and the search box) down any frame: `canvas` is { content, width,
+--- onFilter? = fn(text) }, given a pool of its own here. The spellbook's page draws the window's spell list so.
+--- Keeps the search box's focus through the redraw. Returns the height drawn.
+function WindowView.Draw(canvas, sections)
+  canvas.pools = canvas.pools or {}
+  local search = canvas.pools.search and canvas.pools.search[1]
+  local searching = search and search:HasFocus()
+  hideAll(canvas)
+  local y = drawRows(canvas, WindowView.Rows(sections))
+  if searching and search:IsShown() then search:SetFocus() end
+  return y
 end
 
 local function size(self, contentHeight)
@@ -367,14 +405,9 @@ function WindowView:Show(tab, sections)
   if not onSettings then settings(self, false) end
   self.scroll:SetShown(not onSettings)
   if not onSettings then
-    local rows, y, height = WindowView.Rows(sections), 0, measure(self)
+    local rows = WindowView.Rows(sections)
     if tab == "settings" then rows = WindowView.Rows({ { title = "Settings", lines = { "The menu needs AceConfig-3.0, which did not load. Open it from the game's AddOns settings." } } }) end
-    for _, row in ipairs(rows) do
-      place(self, row, y)
-      y = y + WindowView.RowHeight(row, height)
-    end
-    self.content:SetHeight(math.max(y, 1))
-    size(self, y)
+    size(self, drawRows(self, rows))
     if searching and search:IsShown() then search:SetFocus() end
   end
   self.frame:Show()

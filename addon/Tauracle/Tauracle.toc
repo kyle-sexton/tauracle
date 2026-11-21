@@ -54,6 +54,7 @@ Core\ClientApi\Pawn.lua
 Core\ClientApi\Survival.lua
 Core\ClientApi\Comms.lua
 Core\ClientApi\Travel.lua
+Core\ClientApi\Spellbook.lua
 Core\Events.lua
 Core\CombatQueue.lua
 
@@ -76,6 +77,7 @@ Display\Options.lua
 Display\OptionsPanel.lua
 Display\ComboHint.lua
 Display\Window.lua
+Display\SpellbookTraining.lua
 Display\MinimapButton.lua
 Display\Alert.lua
 Display\FlightTimer.lua
@@ -121,6 +123,7 @@ Features\Gear\Snapshot.lua
 Features\Training\Options.lua
 Features\Training\Service.lua
 Features\Training\Overlay.lua
+Features\Training\Spellbook.lua
 Features\Talents\Options.lua
 Features\Talents\Service.lua
 Features\Talents\Panel.lua

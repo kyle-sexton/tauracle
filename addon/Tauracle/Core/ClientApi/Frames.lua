@@ -88,6 +88,17 @@ function ClientApi.ChatLogging(on)
   return plain(LoggingChat()) == true
 end
 
+--- Whether a Shift key is held now; false without the call.
+function ClientApi.ShiftDown() return IsShiftKeyDown ~= nil and plain(IsShiftKeyDown()) == true end
+
+--- Puts the spell's link in the chat box being typed in, as a Shift-click on a spell does; false when no box is open
+--- or the spell has no link.
+function ClientApi.LinkSpell(spellId)
+  local link = spellId and C_Spell and C_Spell.GetSpellLink and C_Spell.GetSpellLink(spellId)
+  if not link or not ChatEdit_InsertLink then return false end
+  return ChatEdit_InsertLink(link) == true
+end
+
 --- The time of day of a time() value, "20:31:05".
 function ClientApi.Clock(t) return date("%H:%M:%S", t) end
 
