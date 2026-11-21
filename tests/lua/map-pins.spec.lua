@@ -235,6 +235,26 @@ describe("MapPins dots and merged tooltips", function()
     expect(reused.ring.calls.SetShown).to_equal({ false })
   end)
 
+  it("draws a dimmed dot the size of a full one, in its own colour at 0.6 alpha with its rim, and a reused frame opaque again", function()
+    local fakeLib = { AddWorldMapIconMap = noop, AddMinimapIconMap = noop, RemoveWorldMapIcon = noop, RemoveMinimapIcon = noop }
+    local library, createFrame, global = api.Library, api.CreateFrame, api.Global
+    api.Library = function() return fakeLib end
+    api.CreateFrame = function() return fake() end
+    api.Global = function() return fake() end
+    local r = ns.MapPins.HbdRenderer
+    r.frames, r.used, r.minimap = {}, {}, {}
+    r:Draw("objectives", { key = "objective:2", point = { uiMapId = 1413, x = 0.5, y = 0.5 }, label = "", dot = { 0.2, 0.5, 1 }, dim = true, provenance = verified })
+    local dimmed = r.used.objectives[1]
+    local look = { dimmed.calls.SetSize, dimmed.calls.SetAlpha, dimmed.icon.calls.SetVertexColor, dimmed.ring.calls.SetShown[1] }
+    r:Clear("objectives")
+    r:Draw("objectives", { key = "objective:3", point = { uiMapId = 1413, x = 0.5, y = 0.5 }, label = "", dot = { 0.2, 0.5, 1 }, provenance = verified })
+    local full = r.used.objectives[1]
+    api.Library, api.CreateFrame, api.Global = library, createFrame, global
+    expect(look).to_equal({ { 10, 10 }, { 0.6 }, { 0.2, 0.5, 1 }, true })
+    expect(full == dimmed).to_equal(true)
+    expect({ full.calls.SetSize, full.calls.SetAlpha }).to_equal({ { 10, 10 }, { 1 } })
+  end)
+
   it("collapses repeated objective lines in a merged tooltip and keeps other pins' lines and sources as they were", function()
     local function objective(quest, text)
       return { key = "objective:" .. text, lines = { { quest }, { text, 1, 1, 1 } }, collapse = true, noSource = true, provenance = verified }

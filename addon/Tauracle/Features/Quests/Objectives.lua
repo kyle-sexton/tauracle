@@ -1,5 +1,5 @@
 -- The quests in the log and what is left of them: pins where each open objective's mobs, objects, drops and event
--- areas are (QuestieDB spawns, in the game's objective order), on the zone map and the minimap, gone once the
+-- areas are (QuestieDB spawns grouped into spots, in the game's objective order), on the zone map and the minimap, gone once the
 -- objective is done, for every quest in the log, those off the route's current and next steps dimmed, or with
 -- questObjectivesAll off for the route's only (Scope); and the index of the NPCs all those objectives need, which the
 -- tooltips and nameplates read.
@@ -250,12 +250,46 @@ local function spotPin(uiMapId, open, tip)
     menu = shared and function() return Objectives:SpotMenu(q.id, open.index) end or nil }
 end
 
+-- Map units (a twentieth of the map's width); on The Barrens it groups the 3372 QuestieDB objective spawns of
+-- data/quests/1413.json into 470 spots. Basis: that measurement.
+Objectives.CLUSTER_RADIUS = 0.05
+
+--- `points` (MapPoints on one map) grouped into spots: each point joins the first spot whose first point lies within
+--- `radius`, else starts one. Returns { { uiMapId, x, y (the centre of its points), n (how many) } } in input order.
+function Objectives.Cluster(points, radius)
+  local spots = {}
+  for _, p in ipairs(points) do
+    local spot
+    for _, s in ipairs(spots) do
+      if (s.sx - p.x) ^ 2 + (s.sy - p.y) ^ 2 <= radius * radius then spot = s break end
+    end
+    if spot then
+      spot.n, spot.tx, spot.ty = spot.n + 1, spot.tx + p.x, spot.ty + p.y
+    else
+      spots[#spots + 1] = { uiMapId = p.uiMapId, sx = p.x, sy = p.y, tx = p.x, ty = p.y, n = 1 }
+    end
+  end
+  local out = {}
+  for i, s in ipairs(spots) do out[i] = { uiMapId = s.uiMapId, x = s.tx / s.n, y = s.ty / s.n, n = s.n } end
+  return out
+end
+
+-- The tooltip of a spot covering `n` spawns: the objective's line says how many.
+local function spotTip(tip, n)
+  if n < 2 then return tip end
+  local lines = {}
+  for i, line in ipairs(tip) do lines[i] = line end
+  local line = tip[2]
+  lines[2] = { string.format("%s (%d spawns)", line[1], n), line[2], line[3], line[4] }
+  return lines
+end
+
 --- The pins of the open objectives on `uiMapId`; with `only` ({ [questId] = true }, the route's), only those quests',
 --- unless `scope` is "all": then every quest's, those not in `only` dimmed and marked offRoute, after the route's so a
 --- merged pin holding a route quest's spot is a route one (MapPins draws the first in front). An objective with a
---- learned spot shows that one spot (nothing here when the spot is on another map), else every QuestieDB spawn on the
---- map. Each is a dot in its quest's colour whose repeats collapse in a merged tooltip, with no source line there
---- (Refresh journals the sources).
+--- learned spot shows that one spot (nothing here when the spot is on another map), else its QuestieDB spawns on the
+--- map grouped into spots (Cluster). Each is a dot in its quest's colour whose repeats collapse in a merged tooltip,
+--- with no source line there (Refresh journals the sources).
 function Objectives:PinsFor(uiMapId, only, scope)
   local route, other = {}, {}
   for _, open in ipairs(self:Open()) do
@@ -270,14 +304,17 @@ function Objectives:PinsFor(uiMapId, only, scope)
         pins[#pins + 1] = spot
       end
       if spot == nil then
+        local here = {}
         for _, p in ipairs(o.points or {}) do
-          if p.uiMapId == uiMapId then
-            pins[#pins + 1] = {
-              key = string.format("objective:%d:%d:%d:%.3f:%.3f", q.id, open.index, uiMapId, p.x, p.y),
-              point = p, label = "", title = q.name, dot = Objectives.Color(q.id), collapse = true, noSource = true, minimap = true,
-              lines = tip, provenance = open.provenance, dim = offRoute, offRoute = offRoute,
-            }
-          end
+          if p.uiMapId == uiMapId then here[#here + 1] = p end
+        end
+        for _, c in ipairs(Objectives.Cluster(here, Objectives.CLUSTER_RADIUS)) do
+          pins[#pins + 1] = {
+            key = string.format("objective:%d:%d:%d:%.3f:%.3f", q.id, open.index, uiMapId, c.x, c.y),
+            point = { uiMapId = uiMapId, x = c.x, y = c.y }, label = "", title = q.name, dot = Objectives.Color(q.id),
+            collapse = true, noSource = true, minimap = true, lines = spotTip(tip, c.n), provenance = open.provenance,
+            dim = offRoute, offRoute = offRoute,
+          }
         end
       end
     end
@@ -292,11 +329,13 @@ function Objectives:Refresh()
   self.byNpc = nil
   local only, scope = self:Scope()
   local pins = ns.Features:IsOn("questObjectives") and self:PinsFor(uiMapId, only, scope) or {}
-  local sources, seen, dimmed = {}, {}, 0
+  -- Dimmed counts each key once, as MapPins:Replace counts the pins.
+  local sources, seen, keys, dimmed = {}, {}, {}, 0
   for _, pin in ipairs(pins) do
     local id = pin.provenance and pin.provenance.sourceId
     if id and not seen[id] then seen[id], sources[#sources + 1] = true, id end
-    if pin.offRoute then dimmed = dimmed + 1 end
+    if pin.offRoute and not keys[pin.key] then dimmed = dimmed + 1 end
+    keys[pin.key] = true
   end
   table.sort(sources)
   ns.CombatQueue:Run(function()

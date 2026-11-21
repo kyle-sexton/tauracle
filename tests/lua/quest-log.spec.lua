@@ -191,10 +191,40 @@ describe("Objective pins", function()
     expect(#drawn.objectives).to_equal(3)
   end)
 
+  it("groups an objective's spawns within the cluster radius of the first into one spot at their centre, far ones apart", function()
+    local Cluster, r = ns.QuestObjectives.Cluster, ns.QuestObjectives.CLUSTER_RADIUS
+    expect(r).to_equal(0.05)
+    local near = Cluster({ P(0.5, 0.5), P(0.52, 0.5), P(0.5, 0.52), P(0.48, 0.5), P(0.5, 0.48) }, r)
+    expect({ #near, near[1].uiMapId, near[1].n, string.format("%.3f:%.3f", near[1].x, near[1].y) }).to_equal({ 1, 1413, 5, "0.500:0.500" })
+    local apart = Cluster({ P(0.1, 0.1), P(0.9, 0.9), P(0.12, 0.1), P(0.1, 0.2) }, r)
+    expect(#apart).to_equal(3)
+    expect({ apart[1].n, apart[2].n, apart[3].n }).to_equal({ 2, 1, 1 })
+    expect(string.format("%.3f:%.3f %.3f:%.3f %.3f:%.3f", apart[1].x, apart[1].y, apart[2].x, apart[2].y, apart[3].x, apart[3].y))
+      .to_equal("0.110:0.100 0.900:0.900 0.100:0.200")
+    expect(Cluster({}, r)).to_equal({})
+  end)
+
+  it("pins a pack of spawns once at its centre, saying how many spawns it covers, and keeps far packs as their own pins", function()
+    local pack = {}
+    for i = 0, 24 do pack[#pack + 1] = P(0.2 + (i % 5) * 0.005, 0.7 + math.floor(i / 5) * 0.005) end
+    pack[#pack + 1] = P(0.9, 0.1)
+    quests[57] = { id = 57, name = "Plainstrider Menace", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
+      objectives = { { kind = "creature", id = 302, name = "Plainstrider", count = 7, points = pack, npcs = { 302 } } } }
+    log[57] = true
+    local pins = {}
+    for _, pin in ipairs(ns.QuestObjectives:PinsFor(1413)) do if pin.title == "Plainstrider Menace" then pins[#pins + 1] = pin end end
+    log[57], quests[57] = nil, nil
+    expect(#pins).to_equal(2)
+    expect({ pins[1].key, pins[2].key }).to_equal({ "objective:57:1:1413:0.210:0.710", "objective:57:1:1413:0.900:0.100" })
+    expect(pins[1].lines[2][1]).to_equal("|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Plainstrider x7 (25 spawns)")
+    expect(pins[2].lines[2][1]).to_equal("|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Plainstrider x7")
+    expect(#pins[2].lines).to_equal(2)
+  end)
+
   describe("with a route", function()
     -- Quest 55 is in the log but on no route step; the route's current and next steps name 50 and 56.
     quests[55] = { id = 55, name = "Off Route", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
-      objectives = { { kind = "creature", id = 302, name = "Zhevra", count = 4, points = { P(0.8, 0.8), P(0.81, 0.81) }, npcs = { 302 } } } }
+      objectives = { { kind = "creature", id = 302, name = "Zhevra", count = 4, points = { P(0.8, 0.8), P(0.95, 0.95) }, npcs = { 302 } } } }
     quests[56] = { id = 56, name = "Next Step", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
       objectives = { { kind = "object", id = 303, name = "Water Pool", count = 1, points = { P(0.302, 0.3) }, npcs = {} } } }
     local window
@@ -258,6 +288,19 @@ describe("Objective pins", function()
         log[49] = nil
       end)
       quests[49] = nil
+    end)
+
+    it("journals no more dimmed pins than pins when two of an off-route quest's pins share a spot", function()
+      quests[58] = { id = 58, name = "Doubled", level = 12, requiredLevel = 10, starts = {}, ends = {},
+        objectives = { { kind = "creature", id = 302, name = "Zhevra", count = 1, points = { P(0.7, 0.2) }, npcs = { 302 } } },
+        extraObjectives = { { kind = "extra", text = "Find the den", index = 1, points = { P(0.7, 0.2) } } } }
+      withRoute(function()
+        log[58] = true
+        ns.QuestObjectives:Refresh()
+        expect({ last().data.count, last().data.dimmed }).to_equal({ 7, 3 })
+        log[58] = nil
+      end)
+      quests[58] = nil
     end)
 
     it("marks only the current and next route steps' quests with the switch off, and journals the count with scope=route", function()

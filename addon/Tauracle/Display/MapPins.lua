@@ -21,8 +21,9 @@ local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
 local DOT = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
 -- Pixels: an icon pin, a dot on the world map, a dot on the minimap; the glow around a pin is GLOW times its size.
 local ICON_SIZE, DOT_WORLD, DOT_MINIMAP, GLOW = 16, 10, 8, 44 / 16
--- The alpha of a dimmed pin (an unverified shared spot). Basis: judgment.
-local DIM = 0.5
+-- The alpha of a dimmed pin (an objective off the route, an unverified shared spot): faded, its colour still plain.
+-- Basis: judgment.
+local DIM = 0.6
 -- HereBeDragons-Pins world-map flag 0: the pin's own map only (1 parent zone, 2 continent, 3 world).
 local ZONE_ONLY, CONTINENT = 0, 2
 
