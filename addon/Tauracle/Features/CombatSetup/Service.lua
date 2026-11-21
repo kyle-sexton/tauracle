@@ -102,6 +102,92 @@ function CombatSetup.Choose(kind, ids, items, level, missing)
   return best.item, best.restore
 end
 
+--- What a potion's tooltip text says it restores: { health, mana }, the top of a range ("Restores 140 to 180 health"),
+--- each nil when it names none; {} for food and drink (eaten or drunk over time).
+function CombatSetup.PotionRestores(text)
+  text = text or ""
+  if string.find(text, "eating", 1, true) or string.find(text, "drinking", 1, true) then return {} end
+  local out = {}
+  for _, what in ipairs({ "health", "mana" }) do
+    local _, high = string.match(text, "[Rr]estores ([%d,]+) to ([%d,]+) " .. what)
+    out[what] = number(high) or number(string.match(text, "[Rr]estores ([%d,]+) " .. what))
+  end
+  return out
+end
+
+local POTIONS = { hpotion = "health", mpotion = "mana" }
+local MEALS = { Food = true, Drink = true, Refreshment = true, ["Food & Drink"] = true }
+
+--- The strongest healing (kind "hpotion") or mana ("mpotion") potion of the bags' items ({ id, name, minLevel, spell,
+--- text }) the character can use at `level`, and what it restores: any item whose tooltip says it restores health
+--- (mana), food and drink aside, or one of `listed` ("a|b", strongest first). Most restored wins, the higher level on a
+--- tie; the listed order where a tooltip is not read yet.
+function CombatSetup.Strongest(kind, listed, items, level)
+  local order, n = {}, 0
+  for id in string.gmatch(listed or "", "%d+") do
+    n = n + 1
+    order[tonumber(id)] = n
+  end
+  local best
+  local function better(c)
+    if not best then return true end
+    if c.restore and best.restore and c.restore ~= best.restore then return c.restore > best.restore end
+    if (c.restore == nil or best.restore == nil) and c.index and best.index and c.index ~= best.index then return c.index < best.index end
+    if (c.restore ~= nil) ~= (best.restore ~= nil) then return c.restore ~= nil end
+    return c.level > best.level
+  end
+  for _, item in ipairs(items or {}) do
+    local restore = CombatSetup.PotionRestores(item.text)[POTIONS[kind]]
+    if (item.minLevel or 0) <= (level or 1) and not MEALS[item.spell or ""] and (restore or order[item.id]) then
+      local c = { item = item, restore = restore, index = order[item.id], level = item.minLevel or 0 }
+      if better(c) then best = c end
+    end
+  end
+  if not best then return nil end
+  return best.item, best.restore
+end
+
+local LETTER = { Horde = "H", Alliance = "A" }
+
+--- The Now tab's line while the bags hold no potion: the strongest of `listed` (healing potions, strongest first) the
+--- character can use at env.level that a vendor friendly to env.faction sells, and the nearest such vendor on the
+--- player's map (env.here = { uiMapId, x, y }); else the strongest it can use, sold by none. env.vendors(id) ->
+--- { name, requiredLevel, vendors = { npcId } } and env.npc(id) -> { name, friendly, points } read the vendor data;
+--- without env.vendors (QuestieDB not loaded) no potion or vendor is named.
+function CombatSetup.BuyLine(listed, env)
+  local head = "No healing potion in your bags: buy "
+  if not env.vendors then return head .. "one; QuestieDB is not loaded, so no vendor is named." end
+  local function friendly(npc) return npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[env.faction] end
+  local usable
+  for id in string.gmatch(listed or "", "%d+") do
+    local item = env.vendors(tonumber(id))
+    if item and (item.requiredLevel or 0) <= (env.level or 1) then
+      usable = usable or item
+      local sellers = {}
+      for _, npcId in ipairs(item.vendors or {}) do
+        local npc = env.npc(npcId)
+        if npc and friendly(npc) then sellers[#sellers + 1] = npc end
+      end
+      if #sellers > 0 then
+        local near, at, far
+        for _, npc in ipairs(sellers) do
+          for _, p in ipairs(npc.points or {}) do
+            if env.here and p.uiMapId == env.here.uiMapId then
+              local d = (p.x - env.here.x) ^ 2 + (p.y - env.here.y) ^ 2
+              if not far or d < far then near, at, far = npc, p, d end
+            end
+          end
+        end
+        local name = item.name or ("item " .. id)
+        if not near then return head .. name .. "; no vendor on this map sells it." end
+        return string.format("%s%s from %s (%.1f, %.1f).", head, name, near.name, at.x * 100, at.y * 100)
+      end
+    end
+  end
+  if not usable then return head .. "one; the vendor data has none for your level." end
+  return head .. (usable.name or "one") .. "; no vendor in the data sells it (alchemists make it)."
+end
+
 -- The ids of `listed` ("a|b") and of the vendored list for `kind`, as a set.
 local function idSet(listed, extra)
   local ids = {}
@@ -122,6 +208,8 @@ end
 
 -- What a macro that has nothing to eat or drink now holds: a "#" line, which the game neither runs nor says aloud.
 CombatSetup.NOTHING_TO_EAT = "# Tauracle: nothing to eat or drink now"
+-- What the potion macro holds while the bags hold no potion.
+CombatSetup.NO_POTION = "# Tauracle: no potion in the bags"
 -- The whole body of the buff macro ({buff}) while nobody near lacks a buff, or while the game hides who has which.
 CombatSetup.NOTHING_TO_BUFF = "# Tauracle: every buff is up"
 CombatSetup.BUFFS_HIDDEN = "# Tauracle: the game hides the buffs now"
@@ -167,7 +255,8 @@ end
 -- One token's text: {form:id} the form's stance-bar index; {item:a|b} the name of the first item the bags hold;
 -- {food:a|b} and {drink:a|b} the food or drink the bags hold that fits (Choose; the ids and env.supplies tell food from
 -- drink as a last resort; env.chosen, when given, records the pick),
--- or nil and "sated" while env.sated says health (food) or mana (drink) is high;
+-- or nil and "sated" while env.sated says health (food) or mana (drink) is high; {hpotion:a|b} and {mpotion:a|b} the
+-- strongest healing or mana potion the bags hold (Strongest), or nil and "nopotion";
 -- {a|b} the name of the first spell known; {id} the spell's name (Wanted checks it is known; {?id} checks it here). nil
 -- when none applies.
 local function token(inner, env, optional)
@@ -181,6 +270,13 @@ local function token(inner, env, optional)
     return index and tostring(index)
   end
   local kind, listed = string.match(inner, "^(%a+):([%d|]+)$")
+  if POTIONS[kind] then
+    if not env.consumables then return nil end
+    local item, restore = CombatSetup.Strongest(kind, listed, env.consumables(), env.level)
+    if env.chosen then env.chosen[kind] = item and { id = item.id, name = item.name, restore = restore } end
+    if not item then return nil, "nopotion" end
+    return item.name
+  end
   if kind == "food" or kind == "drink" then
     if env.sated and env.sated[kind] then return nil, "sated" end
     if not env.consumables then return nil end
@@ -221,13 +317,13 @@ end
 --- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its line
 --- instead (an optional racial, potion or food). nil and the token when a required one is not known yet; nil and
 --- "nothing" when no line but #showtooltip is left, except NOTHING_TO_EAT when a food or drink line dropped because
---- health or mana is high (env.sated), so the macro stays and does nothing. env: spellName(id), formIndex(id),
---- known(id), itemCount(id)?, itemName(id)?, sated?.
+--- health or mana is high (env.sated), and NO_POTION when a potion line dropped for want of one, so the macro stays
+--- and does nothing. env: spellName(id), formIndex(id), known(id), itemCount(id)?, itemName(id)?, sated?.
 -- A {buff} outcome that replaces the whole body (its other lines, a /cancelform, must not run either).
 local WHOLE = { buffed = CombatSetup.NOTHING_TO_BUFF, hidden = CombatSetup.BUFFS_HIDDEN }
 
 function CombatSetup.Resolve(template, env)
-  local missing, sated, whole, none, unloaded
+  local missing, sated, nopotion, whole, none, unloaded
   local lines = {}
   for line in string.gmatch(template .. "\n", "([^\n]*)\n") do
     local drop = false
@@ -235,6 +331,7 @@ function CombatSetup.Resolve(template, env)
       local value, why, id = token(inner, env, optional == "?")
       if value == nil then
         if why == "sated" then sated = true end
+        if why == "nopotion" then nopotion = true end
         if WHOLE[why] then whole = WHOLE[why] elseif why == "none" then none = true end
         if why == "unloaded" and optional == "?" then unloaded = unloaded or id end
         if optional == "?" then drop = true else missing = missing or tonumber(string.match(inner, "%d+")) end
@@ -253,6 +350,7 @@ function CombatSetup.Resolve(template, env)
   for _, line in ipairs(lines) do if not string.match(line, "^#showtooltip") then commands = commands + 1 end end
   if commands == 0 then
     if sated then return CombatSetup.NOTHING_TO_EAT end
+    if nopotion then return CombatSetup.NO_POTION end
     return nil, "nothing"
   end
   return table.concat(lines, "\n")
@@ -261,11 +359,15 @@ end
 -- The icon file id the game gives an item it has not loaded: the question mark.
 local QUESTION_MARK = 134400
 
+-- The bodies that do nothing, which show a macro's doneIcon.
+local DONE = { [CombatSetup.NOTHING_TO_BUFF] = true, [CombatSetup.NOTHING_TO_EAT] = true, [CombatSetup.NO_POTION] = true }
+
 -- A macro's icon: its doneIcon while it has nothing to do, else the icon of the food it eats or, eating none, of the
--- drink it drinks (env.itemIcon), or of the buff it casts (env.spellIcon), else its own icon, never the question mark.
+-- drink it drinks, the healing potion, else the mana potion (env.itemIcon), or of the buff it casts (env.spellIcon),
+-- else its own icon, never the question mark.
 local function iconOf(m, body, chosen, env)
-  if (body == CombatSetup.NOTHING_TO_BUFF or body == CombatSetup.NOTHING_TO_EAT) and m.doneIcon then return m.doneIcon end
-  local pick = chosen.food or chosen.drink
+  if DONE[body] and m.doneIcon then return m.doneIcon end
+  local pick = chosen.food or chosen.drink or chosen.hpotion or chosen.mpotion
   local icon = pick and env.itemIcon and env.itemIcon(pick.id)
   if not pick and env.buff and env.buff.id and env.spellIcon and string.find(m.body, "{buff}", 1, true) then
     icon = env.spellIcon(env.buff.id)

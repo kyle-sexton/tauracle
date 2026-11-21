@@ -315,11 +315,12 @@ function QuestSource:NpcsWithFlags(masks)
   return out
 end
 
---- One item's vendors and required level: { vendors = { npcId }, requiredLevel }.
+--- One item's name, vendors and required level: { name, vendors = { npcId }, requiredLevel }.
 function QuestSource:ItemVendors(itemId)
   local lib = db()
   if not lib then return nil end
-  return { vendors = lib.Item.Get(itemId, "vendors") or {}, requiredLevel = lib.Item.Get(itemId, "requiredLevel") }
+  return { name = lib.Item.Get(itemId, "name"), vendors = lib.Item.Get(itemId, "vendors") or {},
+    requiredLevel = lib.Item.Get(itemId, "requiredLevel") }
 end
 
 --- The active flavor's npcFlags constants (LibQuestieDB.Enum.npcFlags), or nil.

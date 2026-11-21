@@ -70,11 +70,11 @@ for (const [s, file] of files) {
 
 const ROLES = ['builder', 'finisher', 'opener', 'utility'];
 // A spell is named only by a {spellId} token (resolved to the client's own name in game), {a|b} for the first known;
-// an item only by {item:a|b} (the first the bags hold) or {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not); {?...} drops its line when nothing resolves; a form index only
+// an item only by {item:a|b} (the first the bags hold), {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not) or {hpotion:a|b} / {mpotion:a|b} (the strongest healing or mana potion the bags hold); {?...} drops its line when nothing resolves; a form index only
 // by {form:spellId}; {buff} is the next missing buff of the research buffs, "[@unit] Spell" (Features/CombatSetup/Service.lua Resolve). Lines that run code, step through a sequence or change settings stay out (research/macros.md).
 const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
 const BANNED = /^\/(run|script|console|castsequence|click)\b/i;
-const TOKEN = /^(\{\??(item:|food:|drink:)?\d+(\|\d+)*\}|\{buff\})$/;
+const TOKEN = /^(\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+(\|\d+)*\}|\{buff\})$/;
 
 function checkMacro(m, ids) {
   const what = `macro ${m.name}`;
@@ -100,7 +100,7 @@ function checkMacro(m, ids) {
       assert.ok(!/\{(?!form:\d+\})/.test(cond), `${what} conditional ${cond} uses only {form:spellId} tokens`);
     }
   }
-  assert.ok(/\{\??(item:|food:|drink:)?\d+/.test(m.body) || /^\/pet/m.test(m.body) || /\{buff\}/.test(m.body), `${what} names a spell or item by id or only commands the pet`);
+  assert.ok(/\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+/.test(m.body) || /^\/pet/m.test(m.body) || /\{buff\}/.test(m.body), `${what} names a spell or item by id or only commands the pet`);
 }
 
 test('the two played specs carry a cited macro set: a builder each, the Feral finisher and its combo points', () => {
@@ -135,6 +135,17 @@ test('the shared macros are cited and checked like a class file\'s, and each cla
       assert.ok(refs.length > 0 && refs.every((id) => sharedIds.has(id)), `${cls} buff ${b.name} cites known sources`);
     }
   }
+});
+
+test('TAUR_Panic: a press the strongest healing potion, shift the strongest mana potion; no racial, no bandage, and its own nothing icon', () => {
+  const panic = shared.macros.find((m) => m.name === 'TAUR_Panic');
+  assert.deepEqual(panic.body.split('\n').map((l) => l.replace(/\{\?(\w+):.*$/, '$1')), ['/use [mod:shift] mpotion', '/use [nomod:shift] hpotion']);
+  const potions = new Set(roles.items.consumable.potions);
+  for (const id of panic.body.match(/\d+/g).map(Number)) assert.ok(potions.has(id), `${id} is a potion of bar-roles.json`);
+  assert.equal(panic.key, 'BUTTON5');
+  const done = [...sharedNames].map((n) => [...shared.macros, ...Object.values(shared.classes).flatMap((c) => c.macros ?? [])].find((m) => m.name === n).doneIcon);
+  assert.equal(done.filter((icon) => icon === panic.doneIcon).length, 1, 'its nothing icon is its own');
+  assert.notEqual(panic.doneIcon, 'INV_Misc_QuestionMark');
 });
 
 test('no class file defines a shared macro again, nor buffs for a class whose buffs are shared', () => {
@@ -185,6 +196,8 @@ test('the macro check rejects /run, spell names in plain text and long names', (
   assert.throws(() => checkMacro({ ...ok, body: '/castsequence {1}, {2}' }, ids));
   checkMacro({ ...ok, body: '/use [combat] {?item:929|858}\n/cast {1328618|1079}' }, ids);
   assert.throws(() => checkMacro({ ...ok, body: '/use Healing Potion' }, ids));
+  checkMacro({ ...ok, body: '/use [mod:shift] {?mpotion:3385|2455}\n/use [nomod:shift] {?hpotion:858|118}' }, ids);
+  assert.throws(() => checkMacro({ ...ok, body: '/use [mod:shift] Minor Mana Potion' }, ids));
   assert.throws(() => checkMacro({ ...ok, name: 'Builder' }, ids));
   assert.throws(() => checkMacro({ ...ok, name: 'TAUR_ABCDEFGHIJKL' }, ids));
   assert.throws(() => checkMacro({ ...ok, source: 'S9' }, ids));

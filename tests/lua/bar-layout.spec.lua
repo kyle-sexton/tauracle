@@ -160,8 +160,10 @@ describe("bar layout: the owner's druid bars", function()
   it("lists for each macro the spells it casts and where their own buttons are", function()
     local text = Layout.PreviewText(result, "Feral Combat")
     expect(string.find(text, "Rip (Cat Form bar 8, Prowl bar 8)", 1, true) ~= nil).to_equal(true)
-    expect(string.find(text, "TAUR_Panic (Side mouse button 5) casts: War Stomp (Bar 3 button 1)", 1, true) ~= nil).to_equal(true)
-    expect(string.find(text, "War Stomp: also on Side mouse button 5 inside TAUR_Panic.", 1, true) ~= nil).to_equal(true)
+    expect(string.find(text, "TAUR_Finisher casts: Attack (Bar 3 button 4), Rip (Cat Form bar 8, Prowl bar 8)", 1, true) ~= nil).to_equal(true)
+    expect(string.find(text, "Healing Touch: also on Side mouse button 4 inside TAUR_Heal.", 1, true) ~= nil).to_equal(true)
+    -- TAUR_Panic casts no spell (War Stomp is cast by hand): only potions.
+    expect(string.find(text, "inside TAUR_Panic", 1, true)).to_equal(nil)
   end)
 
   it("keeps keys 1 to 5 of every form page for their role", function()

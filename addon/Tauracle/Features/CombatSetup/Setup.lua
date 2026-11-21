@@ -451,6 +451,40 @@ function CS:SyncVitals()
   if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits, edited = edited, health = path.health, mana = path.mana }) end
 end
 
+-- The vendor data (QuestieDB through the QuestSource port): a method's value, or nil while it is not loaded.
+local function ask(method, ...)
+  local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
+  return answer and answer.value, answer and answer.provenance
+end
+
+--- The Now tab's Potions section while TAUR_Panic finds no potion in the bags: which healing potion to buy and the
+--- nearest vendor on this map that sells it (Service.lua BuyLine); none while the bags hold a healing or mana potion.
+function CS:PotionSections()
+  if not ns.Features:IsOn("combatSetup") then return {} end
+  local body
+  for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == "TAUR_Panic" then body = m.body end end
+  if not body then return {} end
+  local items, level = api.BagConsumables(), api.PlayerLevel() or 1
+  for _, kind in ipairs({ "hpotion", "mpotion" }) do
+    if CS.Strongest(kind, string.match(body, kind .. ":([%d|]+)"), items, level) then return {} end
+  end
+  local env = { level = level }
+  local _, loaded = ask("NpcFlags")
+  if loaded then
+    local uiMapId, x, y = api.PlayerMapPosition()
+    env.here = uiMapId and { uiMapId = uiMapId, x = x, y = y }
+    env.faction = api.PlayerFaction()
+    env.vendors = function(id) return (ask("ItemVendors", id)) end
+    env.npc = function(id) return (ask("Npc", id)) end
+  end
+  return { { title = "Potions", lines = { CS.BuyLine(string.match(body, "hpotion:([%d|]+)"), env) } } }
+end
+
+ns.Events:On("PLAYER_LOGIN", function()
+  local window = ns.Facade.Window
+  if window then window:Extend("now", function() return CS:PotionSections() end) end
+end)
+
 --- The Options and Tools "Set up combat again": closes the game's settings window (a failure there cannot stop
 --- the offer), then offers the whole setup.
 function CS:Again()

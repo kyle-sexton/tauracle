@@ -425,6 +425,75 @@ describe("Combat setup templates", function()
       { level = 22, known = function() return true end, spellName = api.SpellName })[1].icon).to_equal("INV_Potion_54")
   end)
 
+  it("reads what a potion restores, the top of its range, and nothing for food or drink", function()
+    expect(CS.PotionRestores("Use: Restores 140 to 180 health.")).to_equal({ health = 180 })
+    expect(CS.PotionRestores("Use: Restores 1,050 to 1,750 mana.")).to_equal({ mana = 1750 })
+    expect(CS.PotionRestores("Use: Instantly restores 100 health.")).to_equal({ health = 100 })
+    expect(CS.PotionRestores("Use: Restores 61.2 health over 18 sec. Must remain seated while eating.")).to_equal({})
+    expect(CS.PotionRestores(nil)).to_equal({})
+  end)
+
+  local PANIC = { name = "TAUR_Panic", learnedAt = 1, bar = false, key = "BUTTON5", icon = "INV_Potion_54", doneIcon = "INV_Misc_Coin_02",
+    body = "/use [mod:shift] {?mpotion:3385|2455}\n/use [nomod:shift] {?hpotion:929|858|118}" }
+  local function panic(bags, icons)
+    local wanted = CS.Wanted({ PANIC }, { level = 22, known = function() return true end, consumables = function() return bags end,
+      itemIcon = function(id) return (icons or {})[id] or 134400 end })
+    return wanted[1] and wanted[1].body, wanted[1] and wanted[1].icon
+  end
+
+  it("uses the strongest healing potion it can use, and with shift the strongest mana potion, listed or not", function()
+    local bags = {
+      { id = 118, name = "Minor Healing Potion", minLevel = 1, text = "Use: Restores 70 to 90 health." },
+      { id = 77001, name = "Forever Healing Draught", minLevel = 15, text = "Use: Restores 400 to 500 health." },
+      { id = 3928, name = "Superior Healing Potion", minLevel = 35, text = "Use: Restores 700 to 900 health." },
+      { id = 2455, name = "Minor Mana Potion", minLevel = 5, text = "Use: Restores 140 to 180 mana." },
+      { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food", text = "Use: Restores 61.2 health over 18 sec. Must remain seated while eating." },
+    }
+    local body, icon = panic(bags, { [77001] = 2001, [2455] = 2002 })
+    expect(body).to_equal("/use [mod:shift] Minor Mana Potion\n/use [nomod:shift] Forever Healing Draught")
+    expect(icon).to_equal(2001)
+    -- Tooltips not read yet: the listed order, strongest first.
+    body = panic({ { id = 118, name = "Minor Healing Potion", minLevel = 1 }, { id = 858, name = "Lesser Healing Potion", minLevel = 3 } })
+    expect(body).to_equal("/use [nomod:shift] Lesser Healing Potion")
+  end)
+
+  it("shows the healing potion it uses, else the mana potion, else the coin with a do-nothing line; never the question mark", function()
+    local heal = { id = 118, name = "Minor Healing Potion", minLevel = 1, text = "Use: Restores 70 to 90 health." }
+    local mana = { id = 2455, name = "Minor Mana Potion", minLevel = 1, text = "Use: Restores 140 to 180 mana." }
+    local _, icon = panic({ heal, mana }, { [118] = 3001, [2455] = 3002 })
+    expect(icon).to_equal(3001)
+    local body
+    body, icon = panic({ mana }, { [2455] = 3002 })
+    expect(body).to_equal("/use [mod:shift] Minor Mana Potion")
+    expect(icon).to_equal(3002)
+    _, icon = panic({ mana }, {})
+    expect(icon).to_equal("INV_Potion_54")
+    body, icon = panic({}, {})
+    expect(body).to_equal(CS.NO_POTION)
+    expect(icon).to_equal("INV_Misc_Coin_02")
+  end)
+
+  it("names the potion to buy for the level and the nearest vendor on this map that sells it, or says why none", function()
+    local items = { [929] = { name = "Healing Potion", requiredLevel = 12, vendors = { 10, 11 } },
+      [858] = { name = "Lesser Healing Potion", requiredLevel = 3, vendors = { 12 } }, [118] = { name = "Minor Healing Potion", requiredLevel = 1, vendors = {} } }
+    local npcs = { [10] = { name = "Far Away", friendly = "AH", points = { { uiMapId = 1, x = 0.9, y = 0.9 } } },
+      [11] = { name = "Near By", friendly = "H", points = { { uiMapId = 1, x = 0.5, y = 0.5 }, { uiMapId = 2, x = 0.1, y = 0.1 } } },
+      [12] = { name = "Alliance Only", friendly = "A", points = { { uiMapId = 1, x = 0.4, y = 0.4 } } } }
+    local env = { level = 22, faction = "Horde", here = { uiMapId = 1, x = 0.45, y = 0.45 },
+      vendors = function(id) return items[id] end, npc = function(id) return npcs[id] end }
+    local listed = "13446|3928|1710|929|858|118"
+    expect(CS.BuyLine(listed, env)).to_equal("No healing potion in your bags: buy Healing Potion from Near By (50.0, 50.0).")
+    env.here = { uiMapId = 3, x = 0.5, y = 0.5 }
+    expect(CS.BuyLine(listed, env)).to_equal("No healing potion in your bags: buy Healing Potion; no vendor on this map sells it.")
+    -- Its only vendor is Alliance.
+    env.level = 5
+    expect(CS.BuyLine(listed, env)).to_equal("No healing potion in your bags: buy Lesser Healing Potion; no vendor in the data sells it (alchemists make it).")
+    env.level = 2
+    expect(CS.BuyLine(listed, env)).to_equal("No healing potion in your bags: buy Minor Healing Potion; no vendor in the data sells it (alchemists make it).")
+    env.vendors = nil
+    expect(CS.BuyLine(listed, env)).to_equal("No healing potion in your bags: buy one; QuestieDB is not loaded, so no vendor is named.")
+  end)
+
   it("casts a self-only buff on you alone, the group buff on your party, and shows the icon of the buff it casts", function()
     local names = { [1243] = "Power Word: Fortitude", [588] = "Inner Fire" }
     local wears = { player = { ["Power Word: Fortitude"] = true }, party1 = {} }
@@ -936,6 +1005,60 @@ describe("TAUR_Buff casts the next missing buff", function()
     api.SpellName, api.After = spellName, after
     game.macros.TAUR_Buff, game.free = nil, game.free + 1
     ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+  end)
+end)
+
+describe("TAUR_Panic follows the bags", function()
+  local PANIC = { name = "TAUR_Panic", role = "utility", learnedAt = 1, bar = false, key = "BUTTON5", icon = "INV_Potion_54",
+    doneIcon = "INV_Misc_Coin_02", body = "/use [mod:shift] {?mpotion:3385|2455}\n/use [nomod:shift] {?hpotion:929|858|118}" }
+  local HEAL = { id = 118, name = "Minor Healing Potion", minLevel = 1, text = "Use: Restores 70 to 90 health." }
+  local MANA = { id = 2455, name = "Minor Mana Potion", minLevel = 1, text = "Use: Restores 140 to 180 mana." }
+  local after, sections = api.After, nil
+  local function bags(list)
+    game.bags = list
+    ns.Events:Dispatch("BAG_UPDATE_DELAYED")
+  end
+
+  it("is created with a do-nothing line and the coin while the bags hold no potion", function()
+    api.After = function(_, fn) fn() end
+    ns.Plan:Use({ sourcePriority = {}, macros = { MACROS[1], MACROS[2], MACROS[3], MACROS[4], PANIC }, comboPoints = { finisherAt = 5 } })
+    bags({})
+    expect(setupDialog().shown).to_equal(true)
+    click("TauracleCombatSetup", "Set up")
+    expect(game.macros.TAUR_Panic).to_equal(CS.NO_POTION)
+    expect(game.icons.TAUR_Panic).to_equal("INV_Misc_Coin_02")
+  end)
+
+  it("uses the healing potion, shift the mana potion, as soon as the bags hold them, out of combat", function()
+    game.itemIcons = { [118] = 4001, [2455] = 4002 }
+    bags({ HEAL, MANA })
+    expect(game.macros.TAUR_Panic).to_equal("/use [mod:shift] Minor Mana Potion\n/use [nomod:shift] Minor Healing Potion")
+    expect(game.icons.TAUR_Panic).to_equal(4001)
+    game.inCombat = true
+    local writes = game.writes
+    bags({ MANA })
+    expect(game.writes).to_equal(writes)
+    game.inCombat = false
+    bags({ MANA })
+    expect(game.macros.TAUR_Panic).to_equal("/use [mod:shift] Minor Mana Potion")
+    expect(game.icons.TAUR_Panic).to_equal(4002)
+  end)
+
+  it("goes back to the coin when the last potion is used, and the Now tab names what to buy", function()
+    local window = ns.Facade.Window
+    window.Extend = function(_, tab, fn) if tab == "now" then sections = fn end end
+    ns.Events:Dispatch("PLAYER_LOGIN")
+    expect(#sections()).to_equal(0)
+    bags({})
+    expect(game.macros.TAUR_Panic).to_equal(CS.NO_POTION)
+    expect(game.icons.TAUR_Panic).to_equal("INV_Misc_Coin_02")
+    local shown = sections()
+    expect(shown[1].title).to_equal("Potions")
+    expect(shown[1].lines[1]).to_equal("No healing potion in your bags: buy one; QuestieDB is not loaded, so no vendor is named.")
+    api.After = after
+    game.macros.TAUR_Panic, game.free, game.bags, game.itemIcons = nil, game.free + 1, nil, nil
+    ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+    expect(#sections()).to_equal(0)
   end)
 end)
 

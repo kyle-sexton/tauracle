@@ -33,7 +33,7 @@ local character = {}
 ns.Plan.Get = function() return { macros = __feral.macros } end
 ns.Plan.Character = function() return character end
 
-local NAMES = { [768] = "Cat Form", [1082] = "Claw", [5221] = "Shred", [1079] = "Rip", [6603] = "Attack", [20549] = "War Stomp" }
+local NAMES = { [768] = "Cat Form", [1082] = "Claw", [5221] = "Shred", [1079] = "Rip", [6603] = "Attack", [20549] = "War Stomp", [5185] = "Healing Touch" }
 local book = { { name = "Attack", id = 6603 }, { name = "Cat Form", id = 768 }, { name = "Claw", id = 1082 },
   { name = "Healing Touch", id = 5187 }, { name = "War Stomp", id = 20549 } }
 local slots = { [1] = { kind = "macro", name = "TAUR_Attack" }, [73] = { kind = "macro", name = "TAUR_Attack" },
@@ -47,12 +47,12 @@ api.TalentTabs = function() return { { name = "Balance", points = 0 }, { name = 
 api.ActionAt = function(slot) return slots[slot] end
 api.Macros = function() return { list = { { name = "TAUR_Attack" }, { name = "TAUR_Panic" } }, free = 10 } end
 api.SpellbookTop = function() return book end
-api.KnownSpell = function(id) return id == 768 or id == 1082 or id == 20549 or id == 6603 end
+api.KnownSpell = function(id) return id == 768 or id == 1082 or id == 20549 or id == 6603 or id == 5185 end
 api.SpellName = function(id) return NAMES[id] end
 api.SpellSubtext = function(id) return id == 5187 and "Rank 3" or "Rank 1" end
 api.ItemCount = function(id) return id == 6948 and 1 or 0 end
 api.ItemName = function() return "Hearthstone" end
-api.BindingAction = function(key) return key == "BUTTON5" and "MACRO TAUR_Panic" or "" end
+api.BindingAction = function(key) return ({ BUTTON4 = "MACRO TAUR_Heal", BUTTON5 = "MACRO TAUR_Panic" })[key] or "" end
 for _, name in ipairs({ "PlaceAction", "PickupAction", "ClearAction", "MoveAction", "PlaceMacro", "PlaceSaved" }) do
   api[name] = function() writes = writes + 1 end
 end
@@ -69,7 +69,9 @@ describe("Bar layout preview in the game", function()
     ns.Facade.BarLayout:Preview()
     expect(string.find(shown, "spec 2 of 2, Feral Combat (11 points)", 1, true) ~= nil).to_equal(true)
     expect(string.find(shown, "Healing Touch (Rank 1) -> Healing Touch (Rank 3) (highest rank)", 1, true) == nil).to_equal(true)
-    expect(string.find(shown, "War Stomp: also on Side mouse button 5 inside TAUR_Panic.", 1, true) ~= nil).to_equal(true)
+    expect(string.find(shown, "Healing Touch: also on Side mouse button 4 inside TAUR_Heal.", 1, true) ~= nil).to_equal(true)
+    -- TAUR_Panic casts no spell (War Stomp is cast by hand): only potions.
+    expect(string.find(shown, "inside TAUR_Panic", 1, true)).to_equal(nil)
     local e = last("bar-layout-preview")
     expect(e.data.spec).to_equal("spec 2 of 2, Feral Combat (11 points)")
     expect(string.find(e.data.slots, "25=item:Hearthstone:6948", 1, true) ~= nil).to_equal(true)
