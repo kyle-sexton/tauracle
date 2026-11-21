@@ -72,6 +72,22 @@ local function has(list, fn)
   return false
 end
 
+-- Keys 1 to 5 of each form or stance page laid out hold nothing, a TAUR macro, or a spell of that key's role.
+local KEY_ROLE = { "attack", "finisher", "opener", "area", "control" }
+local function rolesKept(result)
+  for _, p in ipairs(result.pages) do
+    if p.spells then
+      for k = 1, 5 do
+        local a = result.proposed[(p.page - 1) * 12 + k]
+        if a and not (a.kind == "macro" and string.sub(a.name, 1, 5) == "TAUR_") and a.role ~= KEY_ROLE[k] then
+          return p.label .. " " .. k .. " holds " .. tostring(a.name)
+        end
+      end
+    end
+  end
+  return "kept"
+end
+
 describe("bar layout: the owner's druid bars", function()
   local input = druid(parse(OWNER))
   local result = Layout.Propose(input)
@@ -142,13 +158,20 @@ describe("bar layout: the owner's druid bars", function()
     expect(string.find(text, "War Stomp: also on Side mouse button 5 inside TAUR_Panic.", 1, true) ~= nil).to_equal(true)
   end)
 
-  it("keeps the cat macros off the Bear Form page: bear spells take keys 1 and 2 there", function()
+  it("keeps keys 1 to 5 of every form page for their role", function()
+    expect(rolesKept(result)).to_equal("kept")
+  end)
+
+  it("keeps the cat macros off the Bear Form page: Attack keeps key 1, and a bear spell with no key of its role left takes one of 6 to 10", function()
     for slot = 97, 108 do
       local a = result.proposed[slot]
       expect(a ~= nil and (a.name == "TAUR_Attack" or a.name == "TAUR_Finisher")).to_equal(false)
     end
     expect(at(result, 97)).to_equal("Attack")
-    expect(at(result, 98)).to_equal("Maul")
+    expect(at(result, 98)).to_equal(nil)
+    expect(at(result, 99)).to_equal(nil)
+    expect(at(result, 104)).to_equal("Maul")
+    expect(at(result, 105)).to_equal("Demoralizing Roar")
     expect(at(result, 100)).to_equal("Swipe")
     expect(at(result, 101)).to_equal("Bash")
     expect(at(result, 102)).to_equal("Enrage")
@@ -237,7 +260,8 @@ describe("bar layout: an Orc warrior's stances", function()
   it("lays out the Battle and Defensive Stance pages only, the same key the same role on each", function()
     expect(at(result, 73)).to_equal("Heroic Strike")
     expect(at(result, 85)).to_equal("Heroic Strike")
-    expect(at(result, 74)).to_equal("Charge")
+    expect(at(result, 74)).to_equal(nil)
+    expect(at(result, 79)).to_equal("Charge")
     expect(at(result, 75)).to_equal("Rend")
     expect(at(result, 87)).to_equal("Rend")
     expect(at(result, 76)).to_equal("Thunder Clap")
@@ -249,6 +273,10 @@ describe("bar layout: an Orc warrior's stances", function()
     expect(at(result, 95)).to_equal("Battle Shout")
     for slot = 97, 108 do expect(result.proposed[slot]).to_equal(nil) end
     for slot = 1, 12 do expect(result.proposed[slot]).to_equal(nil) end
+  end)
+
+  it("keeps keys 1 to 5 of every stance page for their role", function()
+    expect(rolesKept(result)).to_equal("kept")
   end)
 
   it("sends the racial Blood Fury to the bottom-right bar and leaves the player's macro", function()

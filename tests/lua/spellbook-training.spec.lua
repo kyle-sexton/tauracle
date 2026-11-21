@@ -50,6 +50,18 @@ describe("Spells not on the bars", function()
     expect(S.Unplaced(twice, bars({ [7] = { kind = "spell", id = 9, name = "Wrath" } }), {})).to_equal({})
   end)
 
+  it("reads the bars and the book without the plan's macros: a spell a TAUR macro casts and no button holds is listed", function()
+    local api = ns.ClientApi
+    local bookSpells, actionAt, plan = api.BookSpells, api.ActionAt, ns.Plan
+    api.BookSpells = function() return book end
+    api.ActionAt = function(slot) return slot == 1 and { kind = "macro", name = "TAUR_Attack" } or nil end
+    ns.Facade:Register("CombatSetup", { Covered = function() return { Wrath = true, Moonfire = true } end })
+    ns.Plan = { Get = function() return { macros = {} } end }
+    local unplaced = S.Read()
+    api.BookSpells, api.ActionAt, ns.Plan = bookSpells, actionAt, plan
+    expect(names(unplaced)).to_equal({ "Wrath", "Moonfire", "Thorns", "Rejuvenation", "Cat Form" })
+  end)
+
   it("reads all 120 slots", function()
     local seen = 0
     S.Unplaced(book, function(slot) seen = math.max(seen, slot) end, {})

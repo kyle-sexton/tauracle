@@ -2,9 +2,9 @@
 -- belongs by its role (data/research/bar-roles.json, through Generated/Plan.lua barRoles). It only proposes:
 -- Features/BarLayout/Preview.lua shows the proposal and writes nothing to the bars.
 --
--- Main bar and each form or stance page: the same key holds the same role (KEYS); on a form or stance page whose
--- macros cast spells, keys 6 to 10 hold those spells, then the situational ones and cooldowns. The side bars are
--- zones: bottom-left (61-72) heals, crowd control, buffs and TAUR_Target and TAUR_Panic; right (25-36) travel; right 2
+-- Main bar and each form or stance page: the same key holds the same role (KEYS), keys 1 to 5 of a form or stance
+-- page nothing else; on one whose macros cast spells, keys 6 to 10 hold those spells, then the situational ones and
+-- cooldowns. The side bars are zones: bottom-left (61-72) heals, crowd control, buffs and TAUR_Target and TAUR_Panic; right (25-36) travel; right 2
 -- (37-48) professions, consumables at the bottom; bottom-right (49-60) racials and what found no key of its role.
 -- What has no role stays where it is, and pages not laid out (13-24, a form the character lacks) are untouched.
 local _, ns = ...
@@ -419,8 +419,15 @@ local function mainPage(s, page)
   for _, role in ipairs(Layout.MAIN) do
     for _, item in ipairs(onKeys(s, base, Layout.KEYS[role], cands[role] or {})) do spill[#spill + 1] = item end
   end
-  for _, item in ipairs(onKeys(s, base, ALL_KEYS, spillOff(s, spill))) do
-    s.notPlaced[#s.notPlaced + 1] = { name = item.name, why = "no free key on the " .. page.label }
+  -- A form or stance page keeps keys 1 to 5 for their role: what is left takes a free key of 6 to 10, else the
+  -- bottom-right bar.
+  local form = page.spells ~= nil
+  for _, item in ipairs(onKeys(s, base, form and SPARE_KEYS or ALL_KEYS, spillOff(s, spill))) do
+    if form then
+      toShared(s, item)
+    else
+      s.notPlaced[#s.notPlaced + 1] = { name = item.name, why = "no free key on the " .. page.label }
+    end
   end
 end
 
