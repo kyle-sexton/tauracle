@@ -179,7 +179,7 @@ local function token(inner, env, optional)
     if not env.consumables then return nil end
     local item, restore = CombatSetup.Choose(kind, idSet(listed, env.supplies and env.supplies[kind]), env.consumables(),
       env.level, env.missing and env.missing[kind])
-    if env.chosen then env.chosen[kind] = item and { name = item.name, restore = restore } end
+    if env.chosen then env.chosen[kind] = item and { id = item.id, name = item.name, restore = restore } end
     return item and item.name
   end
   local items = string.match(inner, "^item:([%d|]+)$")
@@ -251,8 +251,21 @@ function CombatSetup.Resolve(template, env)
   return table.concat(lines, "\n")
 end
 
---- The macros the character can use now, resolved: { name, role, body }, and the rest with a reason.
---- env: level, known(id), spellName(id), formIndex(id).
+-- The icon file id the game gives an item it has not loaded: the question mark.
+local QUESTION_MARK = 134400
+
+-- A macro's icon: its doneIcon while it has nothing to do, else the icon of the food it eats or, eating none, of the
+-- drink it drinks (env.itemIcon), else its own icon, never the question mark.
+local function iconOf(m, body, chosen, env)
+  if (body == CombatSetup.NOTHING_TO_BUFF or body == CombatSetup.NOTHING_TO_EAT) and m.doneIcon then return m.doneIcon end
+  local pick = chosen.food or chosen.drink
+  local icon = pick and env.itemIcon and env.itemIcon(pick.id)
+  if icon and icon ~= QUESTION_MARK then return icon end
+  return m.icon
+end
+
+--- The macros the character can use now, resolved: { name, role, body, icon }, and the rest with a reason.
+--- env: level, known(id), spellName(id), formIndex(id), itemIcon(id)?.
 function CombatSetup.Wanted(macros, env)
   local wanted, skipped = {}, {}
   for _, m in ipairs(macros or {}) do
@@ -267,8 +280,11 @@ function CombatSetup.Wanted(macros, env)
       end
     end
     local body, missing
+    local chosen, prior = {}, env.chosen
     if not reason then
+      env.chosen = chosen
       body, missing = CombatSetup.Resolve(m.body, env)
+      env.chosen = prior
       if not body then
         reason = missing == "nothing" and "nothing to use" or type(missing) == "string" and missing or ("no name " .. tostring(missing))
       end
@@ -277,8 +293,8 @@ function CombatSetup.Wanted(macros, env)
     if reason then
       skipped[#skipped + 1] = { name = m.name, reason = reason }
     else
-      local icon = (body == CombatSetup.NOTHING_TO_BUFF and m.doneIcon) or m.icon
-      wanted[#wanted + 1] = { name = m.name, role = m.role, body = body, bar = m.bar, forms = m.forms, key = m.key, icon = icon }
+      wanted[#wanted + 1] = { name = m.name, role = m.role, body = body, bar = m.bar, forms = m.forms, key = m.key,
+        icon = iconOf(m, body, chosen, env) }
     end
   end
   return wanted, skipped

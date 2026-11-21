@@ -118,6 +118,8 @@ api.PlaceMacro = function(name, slot)
   return true
 end
 api.BagConsumables = function() return game.bags or {} end
+-- An item's icon file id; 134400 (the question mark) while the item is not loaded, as the game gives it.
+api.ItemIcon = function(id) return (game.itemIcons or {})[id] or 134400 end
 -- Health and mana out of 100; half of each unless a test sets them.
 api.PlayerHealth = function() return game.health or 50, 100, false end
 api.PlayerMana = function() return game.mana or 50, game.maxMana or 100, false end
@@ -392,6 +394,34 @@ describe("Combat setup templates", function()
     expect(body).to_be_nil()
     expect(why).to_equal("nothing")
   end)
+
+  it("shows the food it eats, else the drink it drinks, else its done icon; never an unloaded item's question mark", function()
+    local icons = { [4540] = 1001, [159] = 1002 }
+    local eat = { name = "TAUR_EatDrink", learnedAt = 1, icon = "INV_Misc_Food_11", doneIcon = "Spell_Holy_Renew",
+      body = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}" }
+    local env = { level = 22, known = function() return true end, itemIcon = function(id) return icons[id] or 134400 end,
+      consumables = function() return { { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food" },
+        { id = 159, name = "Refreshing Spring Water", minLevel = 1, spell = "Drink" } } end }
+    local function shown(food, drink)
+      env.sated = { food = food, drink = drink }
+      local wanted = CS.Wanted({ eat }, env)
+      return wanted[1].icon, wanted[1].body
+    end
+    expect(shown(false, false)).to_equal(1001)
+    expect(shown(false, true)).to_equal(1001)
+    expect(shown(true, false)).to_equal(1002)
+    local icon, body = shown(true, true)
+    expect(icon).to_equal("Spell_Holy_Renew")
+    expect(body).to_equal(CS.NOTHING_TO_EAT)
+    -- The food's icon has not loaded: the macro's own bread, not the question mark.
+    icons[4540] = nil
+    expect(shown(false, false)).to_equal("INV_Misc_Food_11")
+    env.itemIcon = nil
+    expect(shown(true, false)).to_equal("INV_Misc_Food_11")
+    -- A macro with no food or drink keeps its own icon.
+    expect(CS.Wanted({ { name = "TAUR_X", learnedAt = 1, icon = "INV_Potion_54", body = "/cast {1082}" } },
+      { level = 22, known = function() return true end, spellName = api.SpellName })[1].icon).to_equal("INV_Potion_54")
+  end)
 end)
 
 describe("First setup on Turok", function()
@@ -598,7 +628,7 @@ end)
 
 describe("TAUR_EatDrink follows health and mana", function()
   local EAT = { name = "TAUR_EatDrink", was = "TAUR_Eat", role = "utility", learnedAt = 1, bar = 12, icon = "INV_Misc_Food_11",
-    body = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}" }
+    doneIcon = "Spell_Holy_Renew", body = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}" }
   local FOOD, DRINK = "/use [nocombat] Tough Hunk of Bread", "/use [nocombat] Refreshing Spring Water"
   local NOTHING = "# Tauracle: nothing to eat or drink now"
   -- Its own clock and timers: a timer runs when tick() passes its time, as C_Timer would.
@@ -628,6 +658,7 @@ describe("TAUR_EatDrink follows health and mana", function()
     ns.Plan:Use({ sourcePriority = {}, macros = { MACROS[1], MACROS[2], MACROS[3], MACROS[4], EAT }, comboPoints = { finisherAt = 5 } })
     game.bags = { { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food" },
       { id = 159, name = "Refreshing Spring Water", minLevel = 1, spell = "Drink" } }
+    game.itemIcons = { [4540] = 1001, [159] = 1002 }
     game.macros.TAUR_Eat, game.free, game.slots[12] = "/cast Old", game.free - 1, "TAUR_Eat"
     TauracleCharacter.combatSetup.icons.TAUR_Eat = "INV_Misc_Food_11"
     local errors = api.ErrorCount()
@@ -637,6 +668,7 @@ describe("TAUR_EatDrink follows health and mana", function()
     expect(setupDialog().shown).to_equal(false)
     vitals(50, 50)
     expect(game.macros.TAUR_EatDrink).to_equal(FOOD .. "\n" .. DRINK)
+    expect(game.icons.TAUR_EatDrink).to_equal(1001)
     expect(api.ErrorCount()).to_equal(errors)
   end)
 
@@ -664,11 +696,16 @@ describe("TAUR_EatDrink follows health and mana", function()
     ns.Events:Dispatch("UNIT_POWER_UPDATE", "player", "MANA")
     tick(1)
     expect(game.macros.TAUR_EatDrink).to_equal(DRINK)
+    expect(game.icons.TAUR_EatDrink).to_equal(1002)
   end)
 
   it("does nothing when pressed at full health and mana: a # line the game neither runs nor says", function()
     vitals(100, 96)
     expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
+    expect(game.icons.TAUR_EatDrink).to_equal("Spell_Holy_Renew")
+    vitals(50, 100)
+    expect(game.icons.TAUR_EatDrink).to_equal(1001)
+    vitals(100, 96)
   end)
 
   it("while the game hides health (Forever, out of combat too), eats while health still changes and stops once it holds still", function()
@@ -790,7 +827,7 @@ describe("TAUR_EatDrink follows health and mana", function()
     expect(game.macros.TAUR_EatDrink).to_equal(FOOD .. "\n" .. DRINK)
     tick(30)
     api.After, api.Now = after, now
-    game.health, game.mana, game.maxMana, game.bags, game.slots[12] = nil, nil, nil, nil, nil
+    game.health, game.mana, game.maxMana, game.bags, game.slots[12], game.itemIcons = nil, nil, nil, nil, nil, nil
     game.macros.TAUR_EatDrink, game.free = nil, game.free + 1
     ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
   end)

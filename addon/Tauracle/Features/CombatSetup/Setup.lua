@@ -69,7 +69,8 @@ local function supplies() return ns.QuestiePolicy and ns.QuestiePolicy.supplies 
 
 local function env()
   return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex,
-    itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, consumables = api.BagConsumables,
+    itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, itemIcon = api.ItemIcon,
+    consumables = api.BagConsumables,
     sated = sated(), buff = nextBuff(), missing = missing(), supplies = supplies() }
 end
 

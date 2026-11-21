@@ -114,6 +114,18 @@ test('the two played specs carry a cited macro set: a builder each, the Feral fi
   assert.equal(feral.comboPoints.finisherAt, 5);
 });
 
+test('TAUR_EatDrink is one macro for every class: the same body, bread icon and done icon wherever a research file has it', () => {
+  const eat = read('data/research/druid-feral.json').macros.find((m) => m.name === 'TAUR_EatDrink');
+  const buff = read('data/research/druid-feral.json').macros.find((m) => m.name === 'TAUR_Buff');
+  assert.equal(eat.icon, 'INV_Misc_Food_11');
+  assert.equal(eat.doneIcon, 'Spell_Holy_Renew');
+  assert.notEqual(eat.doneIcon, buff.doneIcon, 'its done icon differs from TAUR_Buff\'s beside it');
+  for (const [, file] of files) {
+    const m = (read(file).macros ?? []).find((x) => x.name === 'TAUR_EatDrink');
+    if (m) assert.deepEqual([m.body, m.icon, m.doneIcon], [eat.body, eat.icon, eat.doneIcon], `${file} TAUR_EatDrink`);
+  }
+});
+
 test('the macro check rejects /run, spell names in plain text and long names', () => {
   const ids = new Set(['S1']);
   const ok = { name: 'TAUR_Builder', role: 'builder', learnedAt: 1, source: 'S1', body: '#showtooltip\n/startattack\n/cast [stealth] {5221}; {1082}' };
