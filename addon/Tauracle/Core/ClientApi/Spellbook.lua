@@ -4,16 +4,16 @@ local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
 
---- The spells learned in the class's skill lines, in book order: { { id, name, passive } }. The first line (General:
---- professions, racials, Attack) and hidden or off-spec lines are left out, as are spells only shown as to come.
---- Read with the calls installed Details core/gears.lua uses on this client (C_SpellBook.GetSpellBookItemType...).
+--- The spells learned, in book order: { { id, name, passive, general? } }, `general` on those of the first line
+--- (General: professions, racials, Attack). Hidden or off-spec lines are left out, as are spells only shown as to
+--- come. Read with the calls installed Details core/gears.lua uses on this client (C_SpellBook.GetSpellBookItemType...).
 function ClientApi.BookSpells()
   local out = {}
   local book = C_SpellBook
   if not (book and book.GetNumSpellBookSkillLines and book.GetSpellBookItemType) then return out end
   local bank = Enum.SpellBookSpellBank.Player
   local spellKind = Enum.SpellBookItemType and Enum.SpellBookItemType.Spell or 1
-  for line = 2, plain(book.GetNumSpellBookSkillLines()) or 0 do
+  for line = 1, plain(book.GetNumSpellBookSkillLines()) or 0 do
     local info = book.GetSpellBookSkillLineInfo(line)
     if info and plain(info.shouldHide) ~= true and plain(info.offSpecID) == nil then
       local offset = plain(info.itemIndexOffset) or 0
@@ -22,10 +22,22 @@ function ClientApi.BookSpells()
         kind, action, spellId = plain(kind), plain(action), plain(spellId)
         if kind == spellKind then
           out[#out + 1] = { id = spellId or action, name = plain(book.GetSpellBookItemName(slot, bank)),
-            passive = plain(book.IsSpellBookItemPassive(slot, bank)) == true }
+            passive = plain(book.IsSpellBookItemPassive(slot, bank)) == true, general = line == 1 or nil }
         end
       end
     end
+  end
+  return out
+end
+
+--- The spells of the stance bar's forms and stances (Cat Form, Battle Stance), in bar order: { { id, name } }.
+function ClientApi.StanceSpells()
+  local out = {}
+  if not (GetNumShapeshiftForms and GetShapeshiftFormInfo) then return out end
+  for index = 1, plain(GetNumShapeshiftForms()) or 0 do
+    local _, _, _, id = GetShapeshiftFormInfo(index)
+    id = plain(id)
+    if id then out[#out + 1] = { id = id, name = ClientApi.SpellName(id) } end
   end
   return out
 end
