@@ -17,8 +17,11 @@ local _, ns = ...
 local api = ns.ClientApi
 local PINS_LIB = "HereBeDragonsTauracle-Pins-2.0"
 local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
--- A white disc the game ships, tinted per pin (Details' charts.lua draws its round markers with it on this client).
-local DOT = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
+-- A round alpha mask the game ships. A vertex colour on it came out near black in game (its colour channels are not
+-- white), so it serves only as the black rim; a dot is a plain colour texture cut round by MASK, as EllesmereUI
+-- (interface 16001) cuts its round icons.
+local RIM = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
+local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 -- Pixels: an icon pin, a dot on the world map, a dot on the minimap; the glow around a pin is GLOW times its size.
 local ICON_SIZE, DOT_WORLD, DOT_MINIMAP, GLOW = 16, 10, 8, 44 / 16
 -- The alpha of a dimmed pin (an objective off the route, an unverified shared spot): faded, its colour still plain.
@@ -98,6 +101,14 @@ end
 -- Draws through HereBeDragons-Pins (vendored from RXPGuides' libs) into pooled frames.
 local hbdRenderer = { frames = {}, used = {}, minimap = {} }
 
+-- Cuts `texture` to a disc.
+local function round(frame, texture)
+  local mask = frame:CreateMaskTexture()
+  mask:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  mask:SetAllPoints(texture)
+  texture:AddMaskTexture(mask)
+end
+
 local function acquire(self)
   local frame = table.remove(self.frames)
   if frame then return frame end
@@ -105,9 +116,12 @@ local function acquire(self)
   frame:SetSize(ICON_SIZE, ICON_SIZE)
   -- A dark rim behind a dot, so it reads on the light parts of the map.
   frame.ring = frame:CreateTexture(nil, "BACKGROUND")
-  frame.ring:SetTexture(DOT)
+  frame.ring:SetTexture(RIM)
   frame.ring:SetVertexColor(0, 0, 0, 0.8)
   frame.ring:SetPoint("CENTER")
+  frame.dot = frame:CreateTexture(nil, "ARTWORK")
+  frame.dot:SetAllPoints()
+  round(frame, frame.dot)
   frame.icon = frame:CreateTexture(nil, "ARTWORK")
   frame.icon:SetAllPoints()
   frame.icon:SetTexture(ICON)
@@ -152,8 +166,11 @@ local function place(self, pin, minimap)
   local dot = pin.dot
   local size = dot and (minimap and DOT_MINIMAP or DOT_WORLD) or ICON_SIZE
   frame:SetSize(size, size)
-  frame.icon:SetTexture(dot and DOT or pin.icon or ICON)
-  if dot then frame.icon:SetVertexColor(dot[1], dot[2], dot[3]) else frame.icon:SetVertexColor(1, 1, 1) end
+  frame.icon:SetTexture(pin.icon or ICON)
+  frame.icon:SetVertexColor(1, 1, 1)
+  frame.icon:SetShown(dot == nil)
+  if dot then frame.dot:SetColorTexture(dot[1], dot[2], dot[3]) end
+  frame.dot:SetShown(dot ~= nil)
   frame.ring:SetSize(size + 2, size + 2)
   frame.ring:SetShown(dot ~= nil)
   frame.glow:SetSize(size * GLOW, size * GLOW)
@@ -193,6 +210,16 @@ function hbdRenderer:Draw(layer, pin)
   else
     pins:AddWorldMapIconMap(self, used[#used], p.uiMapId, p.x, p.y, pin.spread and CONTINENT or ZONE_ONLY)
   end
+end
+
+--- How many of `layer`'s world-map pin frames show now: HereBeDragons parents each to a pin on the open world map's
+--- canvas, so a frame is visible only while the map shows it.
+function hbdRenderer:Shown(layer)
+  local n = 0
+  for _, frame in ipairs(self.used[layer] or {}) do
+    if frame:IsVisible() then n = n + 1 end
+  end
+  return n
 end
 
 --- Shows or hides a drawn pin's minimap icon (MapPins:UpdateMinimap decides by distance).
@@ -413,6 +440,9 @@ function MapPins:UpdateMinimap(yardsTo)
     end
   end
 end
+
+--- The world-map pins of `layer` showing on the open world map now; 0 while it is closed.
+function MapPins:Shown(layer) return self.renderer.Shown and self.renderer:Shown(layer) or 0 end
 
 --- The minimap pins of `layer` shown now.
 function MapPins:MinimapCount(layer) return (self.minimapCounts or {})[layer] or 0 end

@@ -172,6 +172,31 @@ describe("Objective pins", function()
     expect(n >= 6).to_equal(true)
   end)
 
+  it("journals how many objective pins show once the world map opens on the player's map, and again only when that changes", function()
+    ns.QuestObjectives:Refresh()
+    local shown, real = 0, ns.MapPins.Shown
+    ns.MapPins.Shown = function(_, layer) return layer == "objectives" and shown or 0 end
+    local function entries()
+      local out = {}
+      for _, e in ipairs(TauracleJournal.entries) do if e.kind == "objective-pins" then out[#out + 1] = e end end
+      return out
+    end
+    local before = #entries()
+    shown = 3
+    ns.QuestObjectives:CheckShown(1412)
+    local otherMap = #entries()
+    ns.QuestObjectives:CheckShown(1413)
+    local opened = entries()
+    ns.QuestObjectives:CheckShown(1413)
+    local again = #entries()
+    ns.QuestObjectives:CheckShown(nil)
+    local closed = #entries()
+    ns.MapPins.Shown = real
+    expect({ otherMap, #opened, again, closed }).to_equal({ before, before + 1, before + 1, before + 1 })
+    expect({ opened[#opened].subject, opened[#opened].data.shown, opened[#opened].data.uiMapId }).to_equal({ "map:1413", 3, 1413 })
+    expect(opened[#opened].data.count).to_equal(ns.QuestObjectives.count)
+  end)
+
   it("keeps the objective pins' sources in the journal", function()
     ns.QuestObjectives.count = nil
     ns.QuestObjectives:Refresh()
@@ -261,7 +286,7 @@ describe("Objective pins", function()
           table.insert(dim[pin.title], pin.dim or false)
         end
         expect(dim).to_equal({ ["Raptor Hunt"] = { false, false, false }, ["Next Step"] = { false }, ["Off Route"] = { true, true } })
-        expect(last().data).to_equal({ uiMapId = 1413, count = 6, dimmed = 2, scope = "all", sources = "Snapshot" })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 6, dimmed = 2, scope = "all", sources = "Snapshot", shown = 0 })
       end)
     end)
 
@@ -310,7 +335,7 @@ describe("Objective pins", function()
         for _, pin in ipairs(ns.QuestObjectives:PinsFor(1413, ns.QuestObjectives:Scope())) do titles[pin.title] = (titles[pin.title] or 0) + 1 end
         expect(titles).to_equal({ ["Raptor Hunt"] = 3, ["Next Step"] = 1 })
         expect(last().kind).to_equal("objective-pins")
-        expect(last().data).to_equal({ uiMapId = 1413, count = 4, dimmed = 0, scope = "route", sources = "Snapshot" })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 4, dimmed = 0, scope = "route", sources = "Snapshot", shown = 0 })
       end)
     end)
 
@@ -328,9 +353,9 @@ describe("Objective pins", function()
     it("switches between every quest and the route's only with Objective areas for every quest in your log", function()
       withRoute(function()
         ns.Features:Set("questObjectivesAll", false)
-        expect(last().data).to_equal({ uiMapId = 1413, count = 4, dimmed = 0, scope = "route", sources = "Snapshot" })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 4, dimmed = 0, scope = "route", sources = "Snapshot", shown = 0 })
         ns.Features:Set("questObjectivesAll", true)
-        expect(last().data).to_equal({ uiMapId = 1413, count = 6, dimmed = 2, scope = "all", sources = "Snapshot" })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 6, dimmed = 2, scope = "all", sources = "Snapshot", shown = 0 })
       end)
     end)
 
@@ -360,7 +385,7 @@ describe("Objective pins", function()
       routeOnly(function()
         window = nil
         ns.QuestObjectives:Refresh()
-        expect(last().data).to_equal({ uiMapId = 1413, count = 6, dimmed = 0, scope = "all", sources = "Snapshot" })
+        expect(last().data).to_equal({ uiMapId = 1413, count = 6, dimmed = 0, scope = "all", sources = "Snapshot", shown = 0 })
       end)
     end)
   end)

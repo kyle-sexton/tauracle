@@ -340,12 +340,30 @@ function Objectives:Refresh()
   table.sort(sources)
   ns.CombatQueue:Run(function()
     local count = ns.MapPins:Replace("objectives", pins)
-    if count ~= self.count or scope ~= self.scope or dimmed ~= self.dimmed then
-      self.count, self.scope, self.dimmed = count, scope, dimmed
-      ns.Journal:Append("objective-pins", "map:" .. uiMapId,
-        { uiMapId = uiMapId, count = count, dimmed = dimmed, scope = scope, sources = table.concat(sources, ",") })
+    local shown = ns.MapPins:Shown("objectives")
+    if count ~= self.count or scope ~= self.scope or dimmed ~= self.dimmed or shown ~= self.shown or uiMapId ~= self.mapId then
+      self.count, self.scope, self.dimmed, self.shown = count, scope, dimmed, shown
+      self.mapId, self.sources = uiMapId, table.concat(sources, ",")
+      self:Journal()
     end
   end)
+end
+
+--- One objective-pins entry: the pins drawn on the player's map, how many dimmed, and how many show on the world map
+--- (shown, 0 while it is closed; CheckShown counts again when it opens on that map).
+function Objectives:Journal()
+  ns.Journal:Append("objective-pins", "map:" .. self.mapId, { uiMapId = self.mapId, count = self.count,
+    dimmed = self.dimmed, scope = self.scope, sources = self.sources, shown = self.shown })
+end
+
+--- The world map shows `uiMapId` (nil: it closed): on the map the pins were drawn for, journals how many of them show
+--- when that differs from the last count.
+function Objectives:CheckShown(uiMapId)
+  if not uiMapId or uiMapId ~= self.mapId then return end
+  local shown = ns.MapPins:Shown("objectives")
+  if shown == self.shown then return end
+  self.shown = shown
+  self:Journal()
 end
 
 --- The NPC index, built once per quest log change.
@@ -364,6 +382,11 @@ ns.Features:OnChange("questObjectivesAll", refresh)
 ns.Events:On("PLAYER_LOGIN", function()
   local route = ns.Facade.Route
   if route and route.OnStep then route:OnStep(refresh) end
+  -- HereBeDragons places the pins as the map opens; count them a moment later.
+  if api.WatchWorldMap then
+    local check = api.Protect("objective pins shown", function(uiMapId) Objectives:CheckShown(uiMapId) end)
+    api.WatchWorldMap(function(uiMapId) api.After(0.5, function() check(uiMapId) end) end)
+  end
 end)
 
 -- Objective progress arrives in quest log bursts; one redraw per burst.
