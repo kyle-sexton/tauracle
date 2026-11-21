@@ -48,6 +48,7 @@ Core\ClientApi\Quests.lua
 Core\ClientApi\Spells.lua
 Core\ClientApi\Trainer.lua
 Core\ClientApi\Settings.lua
+Core\ClientApi\Bars.lua
 Core\ClientApi\Automation.lua
 Core\ClientApi\Frames.lua
 Core\ClientApi\Pawn.lua
@@ -154,6 +155,8 @@ Features\CombatSetup\Options.lua
 Features\CombatSetup\Service.lua
 Features\CombatSetup\Confirm.lua
 Features\CombatSetup\Setup.lua
+Features\BarLayout\Service.lua
+Features\BarLayout\Preview.lua
 Features\Window\Models.lua
 Features\Window\Service.lua
 Features\Survival\Options.lua

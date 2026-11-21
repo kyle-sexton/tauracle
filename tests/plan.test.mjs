@@ -88,3 +88,14 @@ test('two leveling defaults for one class fail instead of picking one silently',
   const second = { ...character, specId: 3 };
   assert.throws(() => renderPlanLua([buildPlan(character, research), buildPlan(second, research)]), /two leveling specs for class 11/);
 });
+
+test('the rendered Lua carries the bar roles of data/research/bar-roles.json, sources left out', async () => {
+  const barRoles = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'bar-roles.json'), 'utf8'));
+  const lua = renderPlanLua([buildPlan(character, research)], { barRoles });
+  const { roles } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)\nroles = ns.GeneratedPlan.barRoles`, ['roles']);
+  assert.equal(roles.classes.DRUID.pages[1].page, 7);
+  assert.equal(roles.zones.utility.first, 61);
+  assert.equal(roles.items.travel.ids[0], 6948);
+  assert.equal(roles.sources, undefined);
+  assert.equal(renderPlanLua([buildPlan(character, research)]).includes('barRoles'), false);
+});

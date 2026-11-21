@@ -192,7 +192,7 @@ describe("Tools tab", function()
     local sections = M.Tools(nil, { { id = "RestedXP", status = "up" } })
     local commands = {}
     for _, a in ipairs(sections[1].actions) do commands[#commands + 1] = a.command .. (a.input and ("<" .. a.input.label .. ">") or "") end
-    expect(commands).to_equal({ "check", "dump", "dump", "orphans", "setup", "combat", "combat", "route<Level>", "why<Quest id>" })
+    expect(commands).to_equal({ "check", "dump", "dump", "orphans", "setup", "combat", "combat", "combat", "route<Level>", "why<Quest id>" })
     expect(sections[2]).to_equal({ title = "Sources", lines = { "RestedXP: up" } })
   end)
 end)

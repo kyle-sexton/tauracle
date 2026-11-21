@@ -1,0 +1,53 @@
+// data/research/bar-roles.json: the bar layout preview's roles (Features/BarLayout/Service.lua) are complete and cited.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const data = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'bar-roles.json'), 'utf8'));
+const ROLES = ['attack', 'finisher', 'opener', 'area', 'control', 'situational', 'cooldown', 'buff', 'utility', 'travel',
+  'profession', 'shared', 'skip'];
+const ids = new Set(data.sources.map((s) => s.id));
+const cited = (basis) => (basis.match(/\b(S\d+|J)\b/g) ?? []).length > 0 && (basis.match(/\b(S\d+|J)\b/g) ?? []).every((id) => ids.has(id));
+const nameOf = (e) => (typeof e === 'string' ? e : e.name);
+
+test('every class names its pages, page 1 or a stance page each, with the forms that bring them', () => {
+  for (const [cls, c] of Object.entries(data.classes)) {
+    assert.ok(c.pages.length > 0, cls);
+    for (const p of c.pages) {
+      assert.ok(p.page === 1 || (p.page >= 7 && p.page <= 10), `${cls} ${p.key}`);
+      if (p.page !== 1) assert.ok(p.spells?.length > 0, `${cls} ${p.key} names no form spell`);
+    }
+    for (const key of c.defaultPages) assert.ok(c.pages.some((p) => p.key === key), `${cls} default page ${key}`);
+  }
+});
+
+test('every role group is a known role, cites its basis, and its spells name only the class\'s pages', () => {
+  const groups = [['shared', data.shared], ...Object.entries(data.classes)];
+  for (const [cls, c] of groups) {
+    const pages = new Set([...(c.pages ?? []).map((p) => p.key), 'all']);
+    for (const [role, g] of Object.entries(c.roles)) {
+      assert.ok(ROLES.includes(role), `${cls} ${role}`);
+      assert.ok(cited(g.basis), `${cls} ${role} basis "${g.basis}"`);
+      for (const e of g.spells) {
+        for (const p of (typeof e === 'string' ? [] : e.pages ?? [])) assert.ok(cls === 'shared' ? p === 'all' : pages.has(p), `${cls} ${nameOf(e)} page ${p}`);
+        for (const r of Object.values(typeof e === 'string' ? {} : e.spec ?? {})) assert.ok(ROLES.includes(r), `${cls} ${nameOf(e)} spec role ${r}`);
+      }
+    }
+  }
+  for (const g of Object.values(data.items)) assert.ok(cited(g.basis));
+});
+
+test('no spell has two roles in one class, nor a class role and a shared one', () => {
+  const shared = new Set(Object.values(data.shared.roles).flatMap((g) => g.spells.map(nameOf)));
+  for (const [cls, c] of Object.entries(data.classes)) {
+    const seen = new Set();
+    for (const g of Object.values(c.roles)) {
+      for (const name of g.spells.map(nameOf)) {
+        assert.ok(!seen.has(name), `${cls} ${name} twice`);
+        assert.ok(!shared.has(name), `${cls} ${name} also shared`);
+        seen.add(name);
+      }
+    }
+  }
+});
