@@ -317,6 +317,15 @@ local function playerPoint()
   return px and { x = px, y = py, inst = pinst } or nil
 end
 
+--- The stop at the trainer the player chose in the Training tab (Route:Train), kept in the character's saved state
+--- (TauracleCharacter.chosenStop) so it lasts through a /reload and a relog; nil when none.
+function Route:Chosen()
+  local stop = ns.Plan:Character().chosenStop
+  return type(stop) == "table" and type(stop.id) == "string" and stop or nil
+end
+
+function Route:SetChosen(stop) ns.Plan:Character().chosenStop = stop end
+
 --- Points the route, and so the arrow, at the class trainer nearest the player for `name` (the spell of a Training
 --- tab row): a stop ahead of the guide's step until a class trainer's window opens or the player skips it, shown while
 --- the route has a step. Says so in a notice. Returns the stop, nil when no trainer is known.
@@ -325,14 +334,14 @@ function Route:Train(name)
   local guided = self.current and (self.current.guided or self.current.value)
   local stop = ns.RoutePort.TrainerStop({ player = player, step = guided and world(self:Point(guided)),
     hearth = { ready = api.HearthReady() == true, place = api.BindLocation() }, trainers = trainerInputs(ctx.uiMapId, player) }, name)
-  self.chosen = stop
+  self:SetChosen(stop)
   if not stop then
     ns.Notices:Say("Tauracle: no class trainer is known to point the arrow at.")
     return nil
   end
   self:Refresh()
   if not (self.current and self.current.value == stop) then
-    self.chosen = nil
+    self:SetChosen(nil)
     ns.Notices:Say("Tauracle: the route shows no step now (switched off, ended, or the trainer's zone set aside), so the arrow cannot point at your trainer.")
     return nil
   end
@@ -341,8 +350,8 @@ function Route:Train(name)
 end
 
 ns.Events:On("TRAINER_SHOW", function()
-  if Route.chosen and api.IsClassTrainer() then
-    Route.chosen = nil
+  if Route:Chosen() and api.IsClassTrainer() then
+    Route:SetChosen(nil)
     Route:Schedule()
   end
 end)
@@ -352,10 +361,10 @@ end)
 --- `note` when a key spell waits on money. Returns `current`.
 function Route:Prioritize(current, ctx, st)
   if st ~= state then return current end
-  local chosen = self.chosen
+  local chosen = self:Chosen()
   if chosen and ns.RoutePort.Skipped(chosen, ctx) then
     -- Skipped once, the chosen stop is gone: its skip is let go, so a later click on the same trainer shows it again.
-    self.chosen = nil
+    self:SetChosen(nil)
     if ns.RouteChoices then ns.RouteChoices:Forget(chosen) end
   elseif chosen then
     current.guided, current.value, current.inserted = current.value, chosen, true

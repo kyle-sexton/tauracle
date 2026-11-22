@@ -121,6 +121,18 @@ describe("A trainer spell clicked in the Training tab", function()
     expect({ e.subject, e.data.uiMapId, e.data.x, e.data.y, e.data.at }).to_equal({ "tauracle:chosen-train:3153", 1411, 0.42, 0.69, "1411:0.500,0.500" })
   end)
 
+  it("keeps him as the step through a /reload, from the character's saved state", function()
+    local function copy(t)
+      if type(t) ~= "table" then return t end
+      local out = {}
+      for k, v in pairs(t) do out[copy(k)] = copy(v) end
+      return out
+    end
+    -- A /reload starts the addon's tables afresh and reads the saved variables back.
+    TauracleCharacter, Route.chosen = copy(TauracleCharacter), nil
+    expect(Route:Current().value.id).to_equal("tauracle:chosen-train:3153")
+  end)
+
   it("keeps the arrow on him through the route's refreshes", function()
     ns.Events:Dispatch("QUEST_LOG_UPDATE")
     ns.Events:Dispatch("ZONE_CHANGED")
@@ -156,7 +168,7 @@ describe("A trainer spell clicked in the Training tab", function()
     ns.Settings:Set("routeLine", false)
     expect(Route:Train("Charge")).to_be_nil()
     expect(ns.Notices:Recent()[1].text).to_equal("Tauracle: the route shows no step now (switched off, ended, or the trainer's zone set aside), so the arrow cannot point at your trainer.")
-    expect(Route.chosen).to_be_nil()
+    expect(Route:Chosen()).to_be_nil()
     ns.Settings:Set("routeLine", true)
   end)
 end)
