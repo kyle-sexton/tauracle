@@ -205,7 +205,7 @@ ns.Facade.Quests = {
   Xp = function() return 0 end,
 }
 
--- ---- Sources: the route slice the walk is at, QuestieDB (derived, when given), Next Step's travel data, RestedXP's
+-- ---- Sources: the chain the walk is on, QuestieDB (derived, when given), Next Step's travel data, RestedXP's
 -- flight times.
 local slice = {}
 -- Under RestedXP's id: the plan's default source order for StepsFor names it (Kernel/Plan.lua).
@@ -388,7 +388,6 @@ for _, variant in ipairs({ "standard", "survival" }) do
 end
 
 local reached = {}
-local WINDOW = 60
 local current_ctx
 route.Context = function()
   local c = {}
@@ -402,6 +401,35 @@ local function chainOf(ctx)
   for k, v in pairs(ctx) do c[k] = v end
   c.level = 1
   return Port.Chain(__route.guides, c)
+end
+
+-- Port.Upcoming over the whole chain, once per game state: a refresh asks it several times (the step, its hints, the
+-- line's preview) with nothing changed between. The key holds everything it reads: the state, the character, the
+-- level, and the log, flight paths and skips, which only grow within a walk except the log's open quests (listed).
+-- The walk only: the render phase rewrites the log freely.
+local upcoming, memo, memoKey, walkNo = Port.Upcoming, {}, nil, 0
+local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+local function sorted(t) local out = {} for q in pairs(t) do out[#out + 1] = q end table.sort(out) return table.concat(out, ",") end
+local function stateKey(ctx)
+  local flights = TauracleCharacter.flights and TauracleCharacter.flights.known or {}
+  return table.concat({ walkNo, ctx.class, ctx.race, ctx.variant, tostring(ctx.level), log.level, count(log.done), sorted(log.inLog),
+    sorted(log.complete), count(flights), count(skipped), count(ctx.skipped or {}), count(ctx.excluded or {}) }, "|")
+end
+local function copy(items, n)
+  local out = {}
+  for i = 1, math.min(math.max(n, 1), #items) do -- as Upcoming: one item even for n < 1
+    local item = items[i]
+    out[i] = { step = item.step, position = item.position, passed = item.passed }
+  end
+  return out
+end
+local function memoized(steps, ctx, state, n)
+  local key = tostring(state) .. "|" .. stateKey(ctx)
+  if key ~= memoKey then memo, memoKey = setmetatable({}, { __mode = "k" }), key end
+  -- Upcoming(n) is the first n of Upcoming with no limit (the first's `passed` is the same either way).
+  local all = memo[steps] or upcoming(steps, ctx, state, math.huge)
+  memo[steps] = all
+  return copy(all, n)
 end
 
 -- Marks the open quest, xp and flight path elements of a step done; returns how many.
@@ -452,21 +480,17 @@ local function walk(ctx)
   stats.contexts = stats.contexts + 1
   local first = chain[1].point and Port.MapPoint(chain[1].point, api.MapPosFromWorld)
   if first then standAt(first.uiMapId, first.x, first.y) end
+  -- The whole chain, as the game hands the route (RouteSource StepsFor): one table per walk, never refilled, since the
+  -- route keeps what it learns of a step list by the table (the quests it names further on, its labels).
+  slice = {}
+  for i, step in ipairs(chain) do slice[i] = step end
   local from, lastId, guard, repeats = 1, nil, 0, 0
   while from <= #chain and guard < #chain * 3 do
     guard = guard + 1
     log.level = math.max(log.level, chain[from].first or 1)
-    for i = 1, #slice do slice[i] = nil end
-    for i = from, math.min(#chain, from + WINDOW) do slice[#slice + 1] = chain[i] end
     route.lastId = false
     local ok = protect("Refresh", chain[from].id, route.Refresh, route)
     local current = ok and route.current
-    if not current and from + WINDOW < #chain then
-      for i = from + WINDOW + 1, #chain do slice[#slice + 1] = chain[i] end
-      route.lastId = false
-      ok = protect("Refresh", chain[from].id, route.Refresh, route)
-      current = ok and route.current
-    end
     if not current then
       -- The route says it has ended: no step it skips past may still hold something open to do.
       local ctx3, mark, left = route:Context(), 0, nil
@@ -550,7 +574,7 @@ local function walk(ctx)
     lastId = id
     local target = route:Point(step)
     if target then standAt(target.uiMapId, target.x, target.y) end
-    if not current.inserted then from = from + current.position - 1 end
+    if not current.inserted then from = current.position end
   end
   stats.ends = stats.ends or {}
   stats.ends[#stats.ends + 1] = string.format("%s %s %s: %d of %d (%s, level %d)", ctx.variant, ctx.race, ctx.class, from, #chain,
@@ -672,7 +696,10 @@ filters()
 turnins()
 stats.ms.static = math.floor((clock() - t) * 1000)
 t = clock()
-for _, ctx in ipairs(contexts) do walk(ctx) end
+Port.Upcoming = memoized
+for _, ctx in ipairs(contexts) do walkNo = walkNo + 1; walk(ctx) end
+Port.Upcoming = upcoming
+slice = {}
 stats.ms.walk = math.floor((clock() - t) * 1000)
 t = clock()
 for _, guide in ipairs(__route.guides) do

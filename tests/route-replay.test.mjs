@@ -9,10 +9,7 @@ import { existsSync } from 'node:fs';
 import { at, missingFor, questieIds, replayFaction } from './route-replay/run.mjs';
 
 // A check whose failures wait on an owner decision: reported as a todo with its count, not failed. Key: check name.
-const PENDING = {
-  'progress: the route ends with a step left to do':
-    'owner decision: a quest a later step names again (accepted early) moves the route past the open steps between (Port.Upcoming mark)',
-};
+const PENDING = {};
 // Checks that wait on something the replay must meet at least once (stats.runs), when its data is there.
 const RUNS = ['crossing', 'flight path stop', 'ghost'];
 
