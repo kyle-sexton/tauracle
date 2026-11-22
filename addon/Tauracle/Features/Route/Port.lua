@@ -406,7 +406,8 @@ end
 --- 2 a key spell with a trainer within KEY_DETOUR or on the player's own map (which wins over a nearer one), or else a quick trip (trip: hearth first, then flight) to a trainer's
 --- town, from the level-up that makes it due (a long-waited one far off takes the quick trip too, at tier 1, and its
 --- `travel` names the hearth or flight for the step frame's travel leg); 3 a minor spell within MINOR_DETOUR, or a minor class quest within
---- KEY_DETOUR, or a finished quest (`turnIns` on, input.turnins = { { questId, questName, point?, world? } }) whose
+--- KEY_DETOUR, or a finished quest (`turnIns` on, input.turnins = { { questId, questName, point?, world?, by? (who takes it),
+--- zone? } }) whose
 --- finisher is within TURNIN_DETOUR. A class quest or turn-in the guide names further on is left to the guide, so
 --- taking it early never moves the route's mark past the steps between.
 function Port.Priority(input)
@@ -476,7 +477,9 @@ function Port.Priority(input)
         -- On the way from here only when the finisher is near the player; else it lies by the walk to the next step.
         local near = input.player and t.world and input.player.inst == t.world.inst
           and math.sqrt((input.player.x - t.world.x) ^ 2 + (input.player.y - t.world.y) ^ 2) <= KEY_DETOUR
-        return inserted("tauracle:turnin:" .. t.questId, "Turn in", nil, "Turn in: " .. t.questName .. (near and " (on the way)" or " (near your next step)"), t.point,
+        local what = t.by and ("Turn in " .. t.questName .. " to " .. t.by .. (t.zone and (" in " .. t.zone) or ""))
+          or ("Turn in: " .. t.questName)
+        return inserted("tauracle:turnin:" .. t.questId, "Turn in", nil, what .. (near and " (on the way)" or " (near your next step)"), t.point,
           { { kind = "turnin", questId = t.questId } })
       end)
     end

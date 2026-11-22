@@ -284,6 +284,31 @@ end
 -- The finished quests in the log (the Quests slice's Finished), each with its finisher's point nearest the player, for
 -- the turn-in stop: { { questId, questName, point, world } }; {} without the Quests slice. One the player skipped (its
 -- Port.Key, "<questId>:t") is left out.
+local npcs = {}
+local function npcInfo(id)
+  if npcs[id] == nil then
+    local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Npc", id)
+    npcs[id] = answer and answer.value or false
+  end
+  return npcs[id] or nil
+end
+
+-- The name of the NPC who takes quest `info` at `point`: the finisher standing there, else its only finisher; nil when
+-- the data names none (an object, say).
+local function finisherAt(info, point)
+  local only, count = nil, 0
+  for _, id in ipairs(info.finishers or {}) do
+    local npc = npcInfo(id)
+    if npc and npc.name then
+      count, only = count + 1, npc.name
+      for _, p in ipairs(npc.points or {}) do
+        if p.uiMapId == point.uiMapId and math.abs(p.x - point.x) < 0.001 and math.abs(p.y - point.y) < 0.001 then return npc.name end
+      end
+    end
+  end
+  return count == 1 and only or nil
+end
+
 local function finished(player, skipped)
   local out, quests = {}, ns.Facade.Quests
   for _, id in ipairs(quests and quests.Finished and quests:Finished() or {}) do
@@ -294,7 +319,10 @@ local function finished(player, skipped)
       local yards = (w and player and w.inst == player.inst) and ((w.x - player.x) ^ 2 + (w.y - player.y) ^ 2) or math.huge
       if w and (not best or yards < bestYards) then best, bestWorld, bestYards = p, w, yards end
     end
-    if best then out[#out + 1] = { questId = id, questName = info.name or questName(id), point = best, world = bestWorld } end
+    if best then
+      out[#out + 1] = { questId = id, questName = info.name or questName(id), point = best, world = bestWorld,
+        by = finisherAt(info, best), zone = api.MapName(best.uiMapId) }
+    end
   end
   return out
 end
@@ -399,15 +427,6 @@ function Route:Prioritize(current, ctx, st)
   -- A stop the player set aside (Skip step) stays aside.
   if step and not ns.RoutePort.Skipped(step, ctx) then current.guided, current.value, current.inserted = current.value, step, true end
   return current
-end
-
-local npcs = {}
-local function npcInfo(id)
-  if npcs[id] == nil then
-    local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Npc", id)
-    npcs[id] = answer and answer.value or false
-  end
-  return npcs[id] or nil
 end
 
 local function place(point, name, item) return { point = point, world = world(point), name = name, item = item } end

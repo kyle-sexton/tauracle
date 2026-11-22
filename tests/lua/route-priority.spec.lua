@@ -250,6 +250,13 @@ describe("Turn-ins on the way", function()
     expect(s.label).to_equal("Turn in")
   end)
 
+  it("names who takes the quest and in which zone, when the data knows the finisher", function()
+    local kaya = { questId = 6523, questName = "Protect Kaya", by = "Kaya Flathoof", zone = "The Barrens",
+      point = { uiMapId = 1413, x = 0.352, y = 0.278 }, world = { x = 500, y = 150, inst = 1 } }
+    local s = Port.Priority(input({ turnIns = true, turnins = { kaya } }))
+    expect(s.reason).to_equal("Turn in Protect Kaya to Kaya Flathoof in The Barrens (on the way)")
+  end)
+
   it("says on the way only for a finisher near the player, not one by a far next step", function()
     local far = { questId = 6629, questName = "Kill Grundig Darkcloud", point = { uiMapId = 1442, x = 0.6, y = 0.6 },
       world = { x = 4000, y = 50, inst = 1 } }

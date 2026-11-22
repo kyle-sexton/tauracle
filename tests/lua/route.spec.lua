@@ -407,7 +407,10 @@ describe("Route turn-ins on the way", function()
       Answers = function(_, ...) return real:Answers(...) end,
       Ask = function(_, port, method, q, ...)
         if port == "QuestSource" and method == "Quest" and q == 865 then
-          return { value = { id = 865, name = "Raptor Horns", ends = { { uiMapId = 1412, x = 0.01, y = 0.01 } } } }
+          return { value = { id = 865, name = "Raptor Horns", ends = { { uiMapId = 1412, x = 0.01, y = 0.01 } }, finishers = { 3065 } } }
+        end
+        if port == "QuestSource" and method == "Npc" and q == 3065 then
+          return { value = { id = 3065, name = "Yaw Sharpmane", points = { { uiMapId = 1412, x = 0.01, y = 0.01 } } } }
         end
         return real:Ask(port, method, q, ...)
       end,
@@ -424,7 +427,7 @@ describe("Route turn-ins on the way", function()
       reset()
       local current = Route:Current()
       expect(current.inserted).to_equal(true)
-      expect(current.value.reason).to_equal("Turn in: Raptor Horns (on the way)")
+      expect(current.value.reason).to_equal("Turn in Raptor Horns to Yaw Sharpmane in Mulgore (on the way)")
       expect(current.value.elements).to_equal({ { kind = "turnin", questId = 865 } })
       expect(current.guided.id).to_equal("1-6 Mulgore#2")
     end)
