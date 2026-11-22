@@ -10,7 +10,7 @@ mouse button `BUTTON5`).
 
 - **P1.** Dialog: "Bar layout preview" opens, its first line `Proposed bar layout for <spec>. A preview: nothing on your bars changes.`
 - **P2.** Rows: per bar, `<slot label>: <current> -> <proposed>`, or `(keeps)` when they match.
-- **P3.** Fixed slots: TAUR_EatDrink on key 12 of every laid-out page; TAUR_Panic on no slot, named by its mouse button.
+- **P3.** Only role spells move: every other action, TAUR_EatDrink and TAUR_Panic included, keeps the slot it has (`(keeps)`); TAUR_Panic is also named by its mouse button.
 - **P4.** Journal: a `bar-layout-preview preview` entry with `slots=<slot>=<kind>:<name>,...`.
 - **P5.** No roles: without bar roles the Tools tab says `No bar roles in the plan: run node tools/plan.mjs, then /reload.`
 
@@ -38,7 +38,7 @@ Preconditions: `addon/Tauracle/Generated/Plan.lua` holds `barRoles` for this cha
 5. Close it: `left_click` on "Close". Result: the dialog is gone.
 6. Preview by command: `/taur combat preview`. Result: the same dialog opens again; close it as in step 5.
 7. Save the journal: `/reload`. Result: the UI reloads into the world.
-8. Read it back: `node .claude/skills/control-tauracle/cli/tauracle.mjs journal --kind bar-layout-preview --last`. Result: `bar-layout-preview preview changes=<n> ... slots=<list>` where `<list>` holds `12=macro:TAUR_EatDrink` and no `TAUR_Panic` slot.
+8. Read it back: `node .claude/skills/control-tauracle/cli/tauracle.mjs journal --kind bar-layout-preview --last`. Result: `bar-layout-preview preview changes=<n> ... slots=<list>` where `<list>` holds `12=macro:TAUR_EatDrink` and TAUR_Panic on the slot it had before the preview (none when it was on no slot).
 9. **Proof.** Result: the dialog of step 4 and the slots of step 8 agree with the fixed-slot tables. Captures: screenshot, logs
 
 ## Gotchas
