@@ -411,3 +411,193 @@ describe("bar layout: the slots its macros take, for combat setup", function()
     expect(slots.TAUR_Panic).to_equal(nil)
   end)
 end)
+
+-- The bars after the apply's writes (Layout.Steps), with the game's rules: a move needs an empty target and something
+-- to move, a clear never takes what cannot be placed again, a place needs an empty slot and a spell's id. Returns the
+-- bars, the slots written and the broken rules.
+local CAN_PLACE = { spell = true, macro = true, item = true }
+local function run(actions, ops)
+  local bars, touched, broken = {}, {}, {}
+  for slot = 1, 120 do bars[slot] = actions[slot] end
+  for _, op in ipairs(ops) do
+    if op.op == "move" then
+      if bars[op.to] or not bars[op.from] then broken[#broken + 1] = "move " .. op.from .. ">" .. op.to end
+      bars[op.to], bars[op.from] = bars[op.from], nil
+      touched[op.from], touched[op.to] = true, true
+    elseif op.op == "clear" then
+      if not (bars[op.slot] and CAN_PLACE[bars[op.slot].kind]) then broken[#broken + 1] = "clear " .. op.slot end
+      bars[op.slot], touched[op.slot] = nil, true
+    else
+      if bars[op.slot] or (op.action.kind == "spell" and op.action.id == nil) then broken[#broken + 1] = "place " .. op.slot end
+      bars[op.slot], touched[op.slot] = op.action, true
+    end
+  end
+  return bars, touched, broken
+end
+
+-- A spell's id for a place: the fixtures name spells only.
+local function idOf(name) return "id:" .. name end
+
+-- What applying the proposal leaves: "ok", or the first slot that differs from the preview, a slot written that the
+-- preview does not list, a listed slot not written, a broken rule or a slot the writes cannot reach.
+local function check(input, result)
+  local ops, stuck = Layout.Steps(result.changes, idOf)
+  if #stuck > 0 then return "stuck " .. stuck[1] end
+  local bars, touched, broken = run(input.actions, ops)
+  if #broken > 0 then return broken[1] end
+  local listed = {}
+  for _, c in ipairs(result.changes) do
+    listed[c.slot] = true
+    if not touched[c.slot] then return "not written " .. c.slot end
+  end
+  for slot in pairs(touched) do if not listed[slot] then return "unlisted " .. slot end end
+  for slot = 1, 120 do
+    local want = input.actions[slot]
+    if result.state.laid[slot] then want = result.proposed[slot] end
+    if not Layout.Same(bars[slot], want) then return "slot " .. slot .. " differs" end
+  end
+  return "ok", bars, ops
+end
+
+-- The undo record an apply keeps: each listed slot before and after.
+local function record(result, before, after)
+  local r = { slots = {}, before = {}, after = {} }
+  for i, c in ipairs(result.changes) do
+    r.slots[i], r.before[c.slot], r.after[c.slot] = c.slot, before[c.slot], after[c.slot]
+  end
+  return r
+end
+
+local function warriorInput(bars, known)
+  return { roles = __roles, class = "WARRIOR", spec = "Arms", actions = parse(bars), known = known,
+    knownId = function(id) return id == 2457 or id == 71 end, macros = {}, plan = {}, casts = {} }
+end
+
+local function mageInput(actions)
+  return { roles = __roles, class = "MAGE", spec = "Frost", actions = actions, known = { "Arcane Explosion", "Arcane Intellect",
+    "Blink", "Fire Blast", "Fireball", "Frost Armor", "Frost Nova", "Frostbolt", "Polymorph", "Teleport: Stormwind" },
+    knownId = function() return false end, macros = {}, plan = {}, casts = {} }
+end
+
+describe("bar layout apply: the writes are the preview's list, nothing else", function()
+  local cases = {
+    { "Turok's druid bars", function() return druid(parse(OWNER), { [1328618] = true }) end },
+    { "the owner's druid bars", function() return druid(parse(OWNER)) end },
+    { "a warrior's stances", function()
+      return warriorInput("73=spell:Heroic Strike,74=spell:Charge,75=spell:Rend,76=spell:Thunder Clap,77=spell:Hamstring,78=spell:Bloodrage,85=spell:Heroic Strike,86=spell:Taunt,87=spell:Sunder Armor,61=spell:Battle Shout,62=macro:My Macro",
+        { "Battle Shout", "Battle Stance", "Bloodrage", "Charge", "Defensive Stance", "Hamstring", "Heroic Strike", "Rend",
+          "Sunder Armor", "Taunt", "Thunder Clap" })
+    end },
+    { "a warrior moving Battle Shout for Heroic Strike", function()
+      return warriorInput("73=spell:Battle Shout,74=spell:Heroic Strike,79=item:Hearthstone,80=macro:My Macro",
+        { "Battle Shout", "Battle Stance", "Defensive Stance", "Heroic Strike" })
+    end },
+    { "a mage with no forms", function()
+      return mageInput(parse("1=spell:Frostbolt,2=spell:Fireball,3=spell:Frost Nova,4=spell:Arcane Intellect,5=spell:Frost Armor,6=spell:Polymorph,7=spell:Teleport: Stormwind,8=spell:Fire Blast,9=spell:Arcane Explosion,10=spell:Blink,12=item:Hearthstone"))
+    end },
+  }
+  for _, case in ipairs(cases) do
+    it("leaves exactly the proposed bars, writing only the listed slots, for " .. case[1], function()
+      local input = case[2]()
+      local result = Layout.Propose(input)
+      expect(#result.changes > 0).to_equal(true)
+      expect((check(input, result))).to_equal("ok")
+    end)
+  end
+
+  it("swaps two role spells on each other's keys: one is cleared and placed again, never lost", function()
+    local input = warriorInput("73=spell:Rend,75=spell:Heroic Strike", { "Battle Stance", "Defensive Stance", "Heroic Strike", "Rend" })
+    local result = Layout.Propose(input)
+    expect(bar(result, 73)).to_equal("Heroic Strike,-,Rend,-,-,-,-,-,-,-,-,-")
+    expect((check(input, result))).to_equal("ok")
+  end)
+
+  it("puts a higher rank on the same slot by clearing and placing the spell by its id", function()
+    local input = { roles = __roles, class = "DRUID", spec = "Feral Combat", knownId = function(id) return id == 768 end,
+      actions = { [3] = { kind = "spell", id = 8921, name = "Moonfire" } }, known = { { name = "Moonfire", id = 8924 } },
+      macros = {}, plan = {}, casts = {} }
+    local result = Layout.Propose(input)
+    local status, bars, ops = check(input, result)
+    expect(status).to_equal("ok")
+    expect(bars[3].id).to_equal(8924)
+    expect(ops[1]).to_equal({ op = "clear", slot = 3 })
+  end)
+
+  it("moves what cannot be placed again (a flyout) and never clears it", function()
+    local actions = parse("1=spell:Frostbolt,5=spell:Frost Nova,9=spell:Arcane Explosion")
+    actions[4] = { kind = "flyout", id = 9, name = "flyout" }
+    local input = mageInput(actions)
+    local result = Layout.Propose(input)
+    local status, bars, ops = check(input, result)
+    expect(status).to_equal("ok")
+    expect(bars[4].name).to_equal("Arcane Explosion")
+    local moved
+    for _, op in ipairs(ops) do
+      if op.op == "move" and op.from == 4 then moved = op.to end
+      expect(op.op == "clear" and op.slot == 4).to_equal(false)
+    end
+    expect(bars[moved].kind).to_equal("flyout")
+  end)
+
+  it("cannot reach a slot whose action would have nowhere to go, and says which", function()
+    local _, stuck = Layout.Steps({ { slot = 4, from = { kind = "flyout", id = 9, name = "flyout" },
+      to = { kind = "spell", name = "Wrath", id = 5176 } } })
+    expect(stuck).to_equal({ 4 })
+  end)
+end)
+
+describe("bar layout apply: a druid's Cat Form page, as the live preview listed it", function()
+  -- Turok's bars with Rake and Ferocious Bite learned and no Rip on Cat Form key 4 (the live preview shows that key empty).
+  local bars = parse(OWNER)
+  bars[76] = nil
+  local input = druid(bars, { [1328618] = true, [1822] = true })
+  local result = Layout.Propose(input)
+
+  it("lists 1 TAUR_Attack, 2 TAUR_Finisher, 3 Rake, 5 Prowl, 6 Shred, 7 Claw, 8 Ferocious Bite", function()
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,Rake,-,Prowl,Shred,Claw,Ferocious Bite,-,-,-,-")
+  end)
+
+  it("writes exactly that: Shred moves from key 3 to key 6; Rake, Claw and Ferocious Bite are placed", function()
+    local status, after, ops = check(input, result)
+    expect(status).to_equal("ok")
+    expect(has(ops, function(op) return op.op == "move" and op.from == 75 and op.to == 78 end)).to_equal(true)
+    for _, slot in ipairs({ 73, 74, 77 }) do expect(after[slot]).to_equal(bars[slot]) end
+  end)
+end)
+
+describe("bar layout undo", function()
+  local input = warriorInput("73=spell:Battle Shout,74=spell:Heroic Strike,79=item:Hearthstone,80=macro:My Macro,85=spell:Rend",
+    { "Battle Shout", "Battle Stance", "Defensive Stance", "Heroic Strike", "Rend" })
+  local result = Layout.Propose(input)
+  local _, after = check(input, result)
+
+  local function undo(now)
+    local r = record(result, input.actions, after)
+    local changes, changed, kept = Layout.UndoChanges(r, function(slot) return now[slot] end)
+    local ops, stuck = Layout.Steps(changes, idOf)
+    local bars, touched, broken = run(now, ops)
+    return { bars = bars, changed = changed, kept = kept, stuck = stuck, broken = broken, touched = touched, record = r }
+  end
+
+  it("puts every slot the apply wrote back as it was", function()
+    local u = undo(after)
+    expect(#u.changed + #u.kept + #u.stuck + #u.broken).to_equal(0)
+    for slot = 1, 120 do expect(Layout.Same(u.bars[slot], input.actions[slot])).to_equal(true) end
+    for slot in pairs(u.touched) do expect(u.record.before[slot] ~= nil or u.record.after[slot] ~= nil).to_equal(true) end
+  end)
+
+  it("leaves a slot you changed since, keeps on the bars what it held, and puts back the rest", function()
+    expect(after[78].name).to_equal("Battle Shout")
+    local now = {}
+    for slot = 1, 120 do now[slot] = after[slot] end
+    now[73] = { kind = "spell", name = "Charge" }
+    local u = undo(now)
+    expect(u.changed).to_equal({ 73 })
+    expect(u.kept).to_equal({ 78 })
+    expect(#u.broken + #u.stuck).to_equal(0)
+    expect(u.bars[73].name).to_equal("Charge")
+    expect(u.bars[78].name).to_equal("Battle Shout")
+    expect(u.touched[73]).to_equal(nil)
+    for _, slot in ipairs({ 74, 85, 87 }) do expect(Layout.Same(u.bars[slot], input.actions[slot])).to_equal(true) end
+  end)
+end)

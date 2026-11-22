@@ -118,3 +118,118 @@ describe("Bar layout preview in the game", function()
     ns.GeneratedPlan = { barRoles = __roles }
   end)
 end)
+
+describe("Bar layout apply and undo in the game", function()
+  local Layout = ns.Facade.BarLayout
+  local held, fighting, reported = false, false, nil
+  ns.Facade.Window.Report = function(_, _, _, lines) reported = lines end
+  api.ModifierHeld = function() return held end
+  api.InCombat = function() return fighting end
+  -- The game's rules for each write: never in combat, never onto a slot holding something.
+  api.MoveAction = function(from, to)
+    if fighting or slots[to] or not slots[from] then return false end
+    slots[to], slots[from] = slots[from], nil
+    return true
+  end
+  api.ClearAction = function(slot)
+    if fighting then return false end
+    slots[slot] = nil
+    return true
+  end
+  api.PlaceSaved = function(a, slot)
+    if fighting or slots[slot] or (a.kind == "spell" and not a.id) then return false end
+    slots[slot] = { kind = a.kind, id = a.id, name = a.name }
+    return true
+  end
+
+  local function bars()
+    local copy = {}
+    for slot = 1, 120 do copy[slot] = slots[slot] end
+    return copy
+  end
+  local function unchanged(before)
+    for slot = 1, 120 do if not Layout.Same(slots[slot], before[slot]) then return "slot " .. slot end end
+    return "unchanged"
+  end
+
+  it("writes nothing while Ctrl is held, in combat, or with the setting off", function()
+    Layout:Preview()
+    local before = bars()
+    held = true
+    Layout:Apply()
+    expect(reported[1]).to_equal("Ctrl is held: nothing changed.")
+    held, fighting = false, true
+    Layout:Apply()
+    expect(reported[1]).to_equal("In combat: apply or undo the bar layout after the fight. Nothing changed.")
+    fighting = false
+    ns.Settings:Set("barLayoutApply", false)
+    Layout:Apply()
+    expect(reported[1]).to_equal("Bar layout apply is off: turn it on in Settings, Combat.")
+    ns.Settings:Set("barLayoutApply", true)
+    expect(unchanged(before)).to_equal("unchanged")
+  end)
+
+  it("writes nothing when the bars changed since the preview, and shows them as they are", function()
+    Layout:Preview()
+    -- Cat Form key 3, which the preview gives Rake.
+    slots[75] = { kind = "spell", id = 774, name = "Rejuvenation" }
+    local before = bars()
+    shown = nil
+    Layout:Apply()
+    expect(unchanged(before)).to_equal("unchanged")
+    expect(string.find(reported[1], "nothing changed", 1, true) ~= nil).to_equal(true)
+    expect(shown ~= nil).to_equal(true)
+    slots[75] = nil
+  end)
+
+  it("makes exactly the preview's changes, saves each listed slot for Undo, and journals what it did", function()
+    Layout:Preview()
+    local before = bars()
+    local result = Layout.Propose(Layout:Read())
+    expect(#result.changes > 0).to_equal(true)
+    Layout:Apply()
+    local listed = {}
+    for _, c in ipairs(result.changes) do
+      listed[c.slot] = true
+      expect(Layout.Same(slots[c.slot], c.to)).to_equal(true)
+    end
+    for slot = 1, 120 do
+      if not listed[slot] then expect(Layout.Same(slots[slot], before[slot])).to_equal(true) end
+    end
+    local undo = character.barLayout.undo
+    expect(#undo.slots).to_equal(#result.changes)
+    for _, slot in ipairs(undo.slots) do expect(Layout.Same(undo.before[slot], before[slot])).to_equal(true) end
+    local e = last("bar-layout")
+    expect(e.subject).to_equal("apply")
+    expect(e.data.changes).to_equal(#result.changes)
+    expect(e.data.failed).to_equal("")
+    expect(string.find(e.data.placed, "78=Claw", 1, true) ~= nil).to_equal(true)
+    expect(#Layout.Propose(Layout:Read()).changes).to_equal(0)
+  end)
+
+  it("Undo puts every slot back and forgets the apply", function()
+    local applied = character.barLayout.undo
+    local before = {}
+    for slot = 1, 120 do before[slot] = slots[slot] end
+    for _, slot in ipairs(applied.slots) do before[slot] = applied.before[slot] end
+    Layout:Undo()
+    expect(unchanged(before)).to_equal("unchanged")
+    expect(character.barLayout.undo).to_equal(nil)
+    local e = last("bar-layout")
+    expect(e.subject).to_equal("undo")
+    expect(e.data.failed).to_equal("")
+    expect(e.data.changed).to_equal("")
+    Layout:Undo()
+    expect(reported[1]).to_equal("No bar layout to undo.")
+  end)
+
+  it("Undo leaves a slot you changed since and says so", function()
+    Layout:Preview()
+    Layout:Apply()
+    slots[78] = { kind = "spell", id = 5185, name = "Healing Touch" }
+    Layout:Undo()
+    expect(slots[78].name).to_equal("Healing Touch")
+    expect(last("bar-layout").data.changed).to_equal("78")
+    expect(reported[#reported]).to_equal("Left as you changed them since: Cat Form bar 6")
+  end)
+end)

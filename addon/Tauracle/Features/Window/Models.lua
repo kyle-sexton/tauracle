@@ -302,6 +302,7 @@ function Models.Tools(report, sources, spots)
     { label = "Set up combat again", command = "combat" },
     { label = "Undo last setup", command = "combat", args = { "undo" } },
     { label = "Preview bar layout", command = "combat", args = { "preview" } },
+    { label = "Undo bar layout", command = "combat", args = { "layout", "undo" } },
     { label = "Route preview", command = "route", args = { "preview" }, input = { label = "Level", value = "" } },
     { label = "Why", command = "why", input = { label = "Quest id", value = "" } },
   } })

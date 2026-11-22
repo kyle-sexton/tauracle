@@ -1,10 +1,16 @@
 -- Bar layout slice, the game side: reads the bars, the spellbook, the macros and their keys, and shows the
 -- layout Service.lua proposes (Tools "Preview bar layout", /taur combat preview) with a `bar-layout-preview` journal
--- entry. Preview only: nothing here writes to the bars. When a new spell or rank arrives it says so in a notice.
+-- entry. The preview's "Apply this layout" writes exactly the changes it shows and Tools "Undo bar layout" puts them
+-- back, each only when the player clicks it (`bar-layout` journal entries). When a new spell or rank arrives it says
+-- so in a notice; it never applies on its own.
 local _, ns = ...
 
 local api = ns.ClientApi
 local Layout = ns.Facade.BarLayout
+
+ns.Settings:Define({ key = "barLayoutApply", group = "Combat", label = "Bar layout: Apply and Undo buttons",
+  description = "Shows Apply this layout in the bar layout preview, which makes only the changes it lists, and lets Tools undo them.",
+  default = true, perCharacter = true, recommended = { fast = true, safe = true, complete = true } })
 
 local function state()
   local c = ns.Plan:Character()
@@ -69,24 +75,31 @@ local function report(lines)
   if window then window:Report("tools", "Bar layout", lines) end
 end
 
--- The dialog that shows the preview text, with a close button only.
+-- The dialog that shows the preview text, with Close and "Apply this layout" (Layout:Apply).
 local view
 local function show(text)
   if not view then
     view = ns.Dialog.New("TauracleBarLayout", "Bar layout preview", 560)
     view.body = view:Text("")
     view:Button("Close", function() view:Hide() end)
+    view.apply = view:Button("Apply this layout", api.Protect("BarLayoutApply", function() Layout:Apply() end), "right")
+    view.apply:SetWidth(150)
   end
   view.body:SetText(text)
+  if ns.Features:IsOn("barLayoutApply") then view.apply:Show() else view.apply:Hide() end
   view:Show()
 end
 Layout.ShowText = show
+
+-- The changes the preview last showed (ChangeKey): the only ones Apply writes.
+local shownKey
 
 --- Shows the proposed layout and journals it; the spellbook it read becomes the one "new" is counted from.
 function Layout:Preview()
   local input, label = self:Read()
   if not input then return report({ "No bar roles in the plan: run node tools/plan.mjs, then /reload." }) end
   local result = self.Propose(input)
+  shownKey = self.ChangeKey(result)
   self.ShowText(self.PreviewText(result, label, api.SpellSubtext))
   ns.Journal:Append("bar-layout-preview", "preview", { spec = label, slots = self.SlotMap(result), changes = #result.changes,
     keeps = result.keeps, new = join(result.new, function(n) return n.name end),
@@ -94,6 +107,136 @@ function Layout:Preview()
     left = join(result.left, function(l) return l.slot .. "=" .. tostring(l.name) end) })
   local s = state()
   s.seen, s.noticed = seenOf(input.known), nil
+end
+
+-- Why Apply and Undo write nothing now, or nil.
+local function refused()
+  if not ns.Features:IsOn("barLayoutApply") then return "Bar layout apply is off: turn it on in Settings, Combat." end
+  if api.InCombat() then return "In combat: apply or undo the bar layout after the fight. Nothing changed." end
+  if api.ModifierHeld() then return "Ctrl is held: nothing changed." end
+end
+
+local function copy(a) return a and { kind = a.kind, id = a.id, name = a.name } or nil end
+
+-- A spell's id for a place: the spellbook's highest rank, else the id of a button holding it.
+local function idOf(input)
+  return function(name)
+    for _, k in ipairs(input.known) do if k.name == name and k.id then return k.id end end
+    for slot = 1, 120 do
+      local a = input.actions[slot]
+      if a and a.kind == "spell" and a.name == name and a.id then return a.id end
+    end
+  end
+end
+
+-- Runs the writes in order through ClientApi, stopping at the first that does not take: how many took.
+local function write(ops)
+  local took = 0
+  pcall(function()
+    for _, op in ipairs(ops) do
+      local done
+      if op.op == "move" then
+        done = api.MoveAction(op.from, op.to)
+      elseif op.op == "clear" then
+        done = api.ClearAction(op.slot)
+      else
+        done = api.PlaceSaved(op.action, op.slot)
+      end
+      if not done then return end
+      took = took + 1
+    end
+  end)
+  return took
+end
+
+local function named(slot, a) return slot .. "=" .. (a and tostring(a.name) or "empty") end
+
+-- Each listed slot read again: those now holding what they should, by how it got there, and those that do not.
+local function outcome(changes, ops)
+  local by = {}
+  for _, op in ipairs(ops) do
+    if op.op == "move" then by[op.to] = op.from elseif op.op == "place" then by[op.slot] = by[op.slot] or "place" end
+  end
+  local placed, moved, failed, after = {}, {}, {}, {}
+  for _, c in ipairs(changes) do
+    local now = api.ActionAt(c.slot)
+    after[c.slot] = copy(now)
+    if not Layout.Same(now, c.to) then
+      failed[#failed + 1] = named(c.slot, c.to)
+    elseif type(by[c.slot]) == "number" then
+      moved[#moved + 1] = by[c.slot] .. ">" .. named(c.slot, c.to)
+    elseif c.to then
+      placed[#placed + 1] = named(c.slot, c.to)
+    end
+  end
+  return { placed = placed, moved = moved, failed = failed, after = after }
+end
+
+--- The preview's "Apply this layout" (/taur combat layout apply): out of combat, Ctrl not held, with barLayoutApply on,
+--- writes exactly the changes the preview showed (Service.lua Steps), nothing else. The bars read again must give the
+--- same changes, else it writes nothing and shows the new preview. Each listed slot's action before is saved for Undo
+--- (the character's saved variables) before the first write; each is read again after.
+function Layout:Apply()
+  local why = refused()
+  if why then return report({ why }) end
+  local input, label = self:Read()
+  if not input then return report({ "No bar roles in the plan: run node tools/plan.mjs, then /reload." }) end
+  local result = self.Propose(input)
+  if self.ChangeKey(result) ~= shownKey then
+    self:Preview()
+    return report({ "Your bars are not the ones the preview showed: nothing changed. The preview now shows them as they are." })
+  end
+  if #result.changes == 0 then return report({ "The bar layout is in place: nothing to change." }) end
+  local ops, stuck = self.Steps(result.changes, idOf(input))
+  if #stuck > 0 then
+    local where = {}
+    for i, slot in ipairs(stuck) do where[i] = self.Label(result.state, slot) end
+    ns.Journal:Append("bar-layout", "apply", { changes = #result.changes, refused = join(stuck, tostring) })
+    return report({ "Nothing changed: Tauracle cannot make these changes without taking something off your bars: "
+      .. table.concat(where, ", ") .. "." })
+  end
+  local record = { slots = {}, before = {}, after = {} }
+  for i, c in ipairs(result.changes) do record.slots[i], record.before[c.slot] = c.slot, copy(api.ActionAt(c.slot)) end
+  state().undo = record
+  local took = write(ops)
+  local out = outcome(result.changes, ops)
+  record.after = out.after
+  shownKey = nil
+  ns.Journal:Append("bar-layout", "apply", { spec = label, changes = #result.changes, writes = took .. "/" .. #ops,
+    placed = table.concat(out.placed, ","), moved = table.concat(out.moved, ","), failed = table.concat(out.failed, ",") })
+  local lines = { string.format("Applied the bar layout: %d of %d changes made. Tools, Undo bar layout, puts them back.",
+    #result.changes - #out.failed, #result.changes) }
+  if #out.failed > 0 then lines[#lines + 1] = "Not made: " .. table.concat(out.failed, ", ") end
+  self.ShowText(table.concat(lines, "\n"))
+  report(lines)
+end
+
+--- The Tools "Undo bar layout" (/taur combat layout undo): out of combat, Ctrl not held, puts back each slot the last
+--- apply wrote that nobody changed since (Service.lua UndoChanges), says which it left, and forgets that apply.
+function Layout:Undo()
+  local why = refused()
+  if why then return report({ why }) end
+  local s = state()
+  local record = s.undo
+  if type(record) ~= "table" or type(record.slots) ~= "table" then return report({ "No bar layout to undo." }) end
+  local changes, changed, kept = self.UndoChanges(record, api.ActionAt)
+  local actions = {}
+  for slot = 1, 120 do actions[slot] = api.ActionAt(slot) end
+  local ops, stuck = self.Steps(changes, idOf({ known = api.SpellbookTop(), actions = actions }))
+  local took = write(ops)
+  local out = outcome(changes, ops)
+  s.undo = nil
+  local cs = ns.Facade.CombatSetup
+  local function label(slot) return cs and cs.SlotLabel(slot) or tostring(slot) end
+  local lines = { string.format("Undid the bar layout: %d of %d slots put back.", #changes - #out.failed, #changes) }
+  if #out.failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(out.failed, ", ") end
+  if #changed > 0 then lines[#lines + 1] = "Left as you changed them since: " .. join(changed, label) end
+  if #kept > 0 then lines[#lines + 1] = "Left on your bars, as the slot it came from changed since: " .. join(kept, label) end
+  report(lines)
+  ns.Journal:Append("bar-layout", "undo", { changes = #changes, writes = took .. "/" .. #ops,
+    restored = table.concat(out.placed, ",") .. ((#out.placed > 0 and #out.moved > 0) and "," or "") .. table.concat(out.moved, ","),
+    failed = table.concat(out.failed, ","), changed = join(changed, tostring), kept = join(kept, tostring),
+    stuck = join(stuck, tostring) })
 end
 
 --- After the spellbook changes: the first time, remembers it; after, a notice names the new spells and ranks once.

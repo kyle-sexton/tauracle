@@ -586,5 +586,110 @@ function Layout.PreviewText(result, specLabel, rankOf)
   return table.concat(lines, "\n")
 end
 
+-- Two slot actions are the same action: the same identity, and the same id when both have one.
+local function exact(a, b)
+  if a == nil or b == nil then return a == b end
+  return identity(a) == identity(b) and (a.id == nil or b.id == nil or a.id == b.id)
+end
+Layout.Same = exact
+
+-- What ClientApi.PlaceSaved can put on a slot again; anything else (a flyout, a mount) only ever moves.
+local PLACEABLE = { spell = true, macro = true, item = true }
+
+--- The writes that turn each listed slot's `from` into its `to` (changes: { slot, from, to }, a proposal's changes),
+--- touching no other slot, in order: { op = "move", from, to }, { op = "clear", slot }, { op = "place", slot, action }.
+--- What one listed slot leaves and another wants moves there; a spell is cleared and placed again by id only to break
+--- a swap or change its rank; a macro or item is cleared only when nothing else frees a slot; nothing else is ever
+--- cleared. Also the listed slots it cannot reach (`stuck`): those stay as they are. idOf(name): a spell's id when the
+--- wanted action has none.
+function Layout.Steps(changes, idOf)
+  local bars, want, order, ops = {}, {}, {}, {}
+  for i, c in ipairs(changes) do order[i], bars[c.slot], want[c.slot] = c.slot, c.from, c.to end
+  local function done(slot) return exact(bars[slot], want[slot]) end
+  local function source(slot)
+    for _, d in ipairs(order) do
+      if d ~= slot and not done(d) and exact(bars[d], want[slot]) then return d end
+    end
+  end
+  local function placeable(a)
+    if a.kind ~= "spell" then return a.kind == "macro" or a.kind == "item", a end
+    if a.id ~= nil then return true, a end
+    local id = idOf and idOf(a.name)
+    return id ~= nil, { kind = a.kind, name = a.name, id = id, role = a.role }
+  end
+  local function fill()
+    local any = false
+    for _, slot in ipairs(order) do
+      if not done(slot) and bars[slot] == nil and want[slot] then
+        local from = source(slot)
+        local ok, a = placeable(want[slot])
+        if from then
+          ops[#ops + 1] = { op = "move", from = from, to = slot }
+          bars[slot], bars[from], any = bars[from], nil, true
+        elseif ok then
+          ops[#ops + 1] = { op = "place", slot = slot, action = a }
+          bars[slot], any = a, true
+        end
+      end
+    end
+    return any
+  end
+  -- With no empty slot left to fill: clears one listed slot, a spell's first.
+  local function clearOne()
+    for _, kinds in ipairs({ { spell = true }, { macro = true, item = true } }) do
+      for _, slot in ipairs(order) do
+        if not done(slot) and bars[slot] and kinds[bars[slot].kind] then
+          ops[#ops + 1] = { op = "clear", slot = slot }
+          bars[slot] = nil
+          return true
+        end
+      end
+    end
+    return false
+  end
+  while fill() or clearOne() do end
+  local stuck = {}
+  for _, slot in ipairs(order) do if not done(slot) then stuck[#stuck + 1] = slot end end
+  return ops, stuck
+end
+
+--- Undoing an apply from its record ({ slots, before, after }: slot -> action) and actionAt(slot) now: the changes
+--- that put back each slot nobody changed since; the slots changed since (`changed`, left as they are); and the slots
+--- left holding what the apply moved there from a slot changed since (`kept`), so Undo never takes it off the bars.
+function Layout.UndoChanges(record, actionAt)
+  local changes, changed, kept, since = {}, {}, {}, {}
+  for _, slot in ipairs(record.slots) do
+    if not exact(actionAt(slot), record.after[slot]) then
+      since[slot] = true
+      changed[#changed + 1] = slot
+    end
+  end
+  for _, slot in ipairs(record.slots) do
+    local now, before = actionAt(slot), record.before[slot]
+    if not since[slot] and not exact(before, now) then
+      local wanted, lost = false, false
+      for _, x in ipairs(record.slots) do
+        if x ~= slot and exact(record.before[x], now) then
+          if since[x] then lost = true else wanted = true end
+        end
+      end
+      if before == nil and lost and not wanted then
+        kept[#kept + 1] = slot
+      else
+        changes[#changes + 1] = { slot = slot, from = now, to = before }
+      end
+    end
+  end
+  return changes, changed, kept
+end
+
+--- The proposal's changes as one string, slot by slot, so an apply can tell they are the ones the preview showed.
+function Layout.ChangeKey(result)
+  local parts = {}
+  local function key(a) return a and (identity(a) .. ":" .. tostring(a.id)) or "-" end
+  for i, c in ipairs(result.changes) do parts[i] = c.slot .. "=" .. key(c.from) .. ">" .. key(c.to) end
+  return table.concat(parts, ",")
+end
+
 ns.Facade:Register("BarLayout", Layout)
 ns.Boot:Step("Features\\BarLayout\\Service.lua")
