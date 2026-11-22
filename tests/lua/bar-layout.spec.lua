@@ -5,6 +5,34 @@
 -- json: data/research/bar-roles.json __roles
 -- json: data/research/druid-feral.json __feral
 -- json: data/research/shared-macros.json __shared
+-- json: data/research/druid-balance.json __class_druid_balance
+-- json: data/research/druid-feral-tank.json __class_druid_feral_tank
+-- json: data/research/druid-feral.json __class_druid_feral
+-- json: data/research/druid-restoration.json __class_druid_restoration
+-- json: data/research/hunter-beast-mastery.json __class_hunter_beast_mastery
+-- json: data/research/hunter-marksmanship.json __class_hunter_marksmanship
+-- json: data/research/hunter-survival.json __class_hunter_survival
+-- json: data/research/mage-arcane.json __class_mage_arcane
+-- json: data/research/mage-fire.json __class_mage_fire
+-- json: data/research/mage-frost.json __class_mage_frost
+-- json: data/research/paladin-holy.json __class_paladin_holy
+-- json: data/research/paladin-protection.json __class_paladin_protection
+-- json: data/research/paladin-retribution.json __class_paladin_retribution
+-- json: data/research/priest-discipline.json __class_priest_discipline
+-- json: data/research/priest-holy.json __class_priest_holy
+-- json: data/research/priest-shadow.json __class_priest_shadow
+-- json: data/research/rogue-assassination.json __class_rogue_assassination
+-- json: data/research/rogue-combat.json __class_rogue_combat
+-- json: data/research/rogue-subtlety.json __class_rogue_subtlety
+-- json: data/research/shaman-elemental.json __class_shaman_elemental
+-- json: data/research/shaman-enhancement.json __class_shaman_enhancement
+-- json: data/research/shaman-restoration.json __class_shaman_restoration
+-- json: data/research/warlock-affliction.json __class_warlock_affliction
+-- json: data/research/warlock-demonology.json __class_warlock_demonology
+-- json: data/research/warlock-destruction.json __class_warlock_destruction
+-- json: data/research/warrior-arms.json __class_warrior_arms
+-- json: data/research/warrior-fury.json __class_warrior_fury
+-- json: data/research/warrior-protection.json __class_warrior_protection
 
 -- The druid's plan macros as tools/plan.mjs builds them: the spec's, then the shared ones and the druid's.
 for _, list in ipairs({ __shared.macros, __shared.classes.DRUID.macros }) do
@@ -53,10 +81,10 @@ local function druid(actions, learn)
     TAUR_Panic = true }
   knownIds[20549] = true
   local env = { known = function(id) return knownIds[id] == true end, spellName = function(id) return NAMES[id] end }
-  local casts, order = Layout.Casts(__feral.macros, env)
+  local casts, order, names = Layout.Casts(__feral.macros, env)
   return { roles = __roles, class = "DRUID", spec = "Feral Combat", actions = actions, known = known,
     knownId = env.known, bags = { { id = 6948, name = "Hearthstone" } }, macros = macros, plan = __feral.macros,
-    casts = casts, castOrder = order, bound = { TAUR_Panic = "Side mouse button 5", TAUR_Heal = "Side mouse button 4" } }
+    casts = casts, castOrder = order, castNames = names, bound = { TAUR_Panic = "Side mouse button 5", TAUR_Heal = "Side mouse button 4" } }
 end
 
 local function at(result, slot)
@@ -126,8 +154,9 @@ describe("bar layout: Turok's bars (druid, level 24) move role spells only", fun
     expect(contains(text, "Main bar 4: Starfire -> Faerie Fire (Starfire moves to Main bar 6)")).to_equal(true)
   end)
 
-  it("gives Cat Form keys 6 to 10 what TAUR_Attack and TAUR_Finisher cast: Shred, Claw and Ferocious Bite, not Rip", function()
-    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,Rip,Prowl,Shred,Claw,Ferocious Bite,-,-,-,-")
+  it("gives Cat Form keys 6 to 10 what TAUR_Attack and TAUR_Finisher cast, and Rip, the other spell of the finisher's choice, off key 4", function()
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,Prowl,Shred,Claw,Ferocious Bite,Rip,-,-,-")
+    expect(contains(text, "Cat Form bar 4: Rip -> empty (Rip moves to Cat Form bar 9)")).to_equal(true)
     expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Ferocious Bite,-,-,-,-")
     expect(contains(text, "TAUR_Finisher casts: Attack (")).to_equal(true)
     expect(contains(text, "Ferocious Bite (Cat Form bar 8, Prowl bar 8)")).to_equal(true)
@@ -395,10 +424,11 @@ describe("bar layout: what a macro casts", function()
 
   it("orders only the spell of a choice it casts: Ferocious Bite once learned, not Rip", function()
     local known = { [1082] = true, [768] = true, [1079] = true, [1328618] = true }
-    local casts, order = Layout.Casts(__feral.macros, { known = function(id) return known[id] == true end,
+    local casts, order, names = Layout.Casts(__feral.macros, { known = function(id) return known[id] == true end,
       spellName = function(id) return NAMES[id] end })
     expect(casts.TAUR_Finisher.Rip).to_equal(nil)
     expect(order.TAUR_Finisher).to_equal({ "Ferocious Bite" })
+    expect(names.TAUR_Finisher).to_equal({ "Ferocious Bite", "Rip" })
   end)
 end)
 
@@ -607,5 +637,217 @@ describe("bar layout undo", function()
     expect(u.bars[78].name).to_equal("Battle Shout")
     expect(u.touched[73]).to_equal(nil)
     for _, slot in ipairs({ 74, 85, 87 }) do expect(Layout.Same(u.bars[slot], input.actions[slot])).to_equal(true) end
+  end)
+end)
+
+-- Every class's form and stance pages, for every spec in data/research: a spell a TAUR macro on that page names (each
+-- spell of a choice, not only the one it casts now) that holds a key of 1 to 5 there leaves it for a key of 6 to 10 of
+-- that page; the apply writes exactly the preview's list and Undo puts the bars back.
+-- Each class file, by its `-- json:` global above (tests/bar-roles.test.mjs checks every data/research file is listed).
+local SPEC_KEYS, SPECS = {}, {}
+for key in pairs(_G) do if string.sub(key, 1, 8) == "__class_" then SPEC_KEYS[#SPEC_KEYS + 1] = key end end
+table.sort(SPEC_KEYS)
+for i, key in ipairs(SPEC_KEYS) do SPECS[i] = _G[key] end
+
+-- The name of each spell id a macro body names: the class files' and shared macros', then the fixture macros' below.
+local SPELL = { [768] = "Cat Form", [5221] = "Shred", [1082] = "Claw", [1328618] = "Ferocious Bite", [1079] = "Rip",
+  [75] = "Auto Shot", [1130] = "Hunter's Mark", [982] = "Revive Pet", [136] = "Mend Pet", [5384] = "Feign Death",
+  [8936] = "Regrowth", [774] = "Rejuvenation", [5185] = "Healing Touch", [17] = "Power Word: Shield",
+  [2050] = "Lesser Heal", [2054] = "Heal", [19750] = "Flash of Light", [635] = "Holy Light",
+  [8004] = "Lesser Healing Wave", [331] = "Healing Wave",
+  [12294] = "Mortal Strike", [78] = "Heroic Strike", [100] = "Charge", [772] = "Rend", [1833] = "Cheap Shot",
+  [8676] = "Ambush", [1752] = "Sinister Strike" }
+
+-- Keyed macros beyond the druid's (no other class file has one yet), each with a choice: a warrior's on keys 1 and 3
+-- of every stance page, a rogue's on key 3 of the main and Stealth bars.
+local EXTRA = {
+  WARRIOR = { { name = "TAUR_Strike", bar = 1, body = "#showtooltip\n/startattack\n/cast {12294|78}" },
+    { name = "TAUR_Open", bar = 3, body = "#showtooltip\n/cast [stance:1] {100}; {772}" } },
+  ROGUE = { { name = "TAUR_Open", bar = 3, body = "#showtooltip\n/cast [stealth] {1833|8676}; {1752}" } },
+}
+
+local KEY_ROLE = { attack = true, finisher = true, opener = true, area = true, control = true }
+
+-- Each spell id a macro body names, of a choice every one.
+local function namedIds(body)
+  local ids = {}
+  for inner in string.gmatch(body or "", "{%??([%w:|]+)}") do
+    local form = string.match(inner, "^form:(%d+)$")
+    if form then
+      ids[#ids + 1] = tonumber(form)
+    elseif not string.find(inner, ":", 1, true) then
+      for id in string.gmatch(inner, "%d+") do ids[#ids + 1] = tonumber(id) end
+    end
+  end
+  return ids
+end
+
+-- A spell's role and the page keys it belongs on, from bar-roles.json as it reads.
+local function roleOf(class, spec, name)
+  local cls = __roles.classes[class]
+  local function find(groups, default)
+    for role, g in pairs(groups or {}) do
+      for _, e in ipairs(g.spells or {}) do
+        if (type(e) == "string" and e or e.name) == name then
+          local over = type(e) == "table" and e.spec and e.spec[spec]
+          return over or role, type(e) == "table" and e.pages or default
+        end
+      end
+    end
+  end
+  local role, pages = find(cls.roles, cls.defaultPages)
+  if role then return role, pages end
+  return find(__shared.roles, { "all" })
+end
+
+local function onPage(pages, key)
+  for _, k in ipairs(pages or {}) do if k == "all" or k == key then return true end end
+  return false
+end
+
+-- The plan as tools/plan.mjs builds it: the spec's macros, the shared ones, the class's; then the fixture macros.
+local function planOf(spec)
+  local plan = {}
+  for _, list in ipairs({ spec.macros or {}, __shared.macros, (__shared.classes[spec.class] or {}).macros or {},
+    EXTRA[spec.class] or {} }) do
+    for _, m in ipairs(list) do plan[#plan + 1] = m end
+  end
+  return plan
+end
+
+-- The input for a spec: every form and stance known, every spell its macros name known (the first of a choice too),
+-- and with `full` every role spell of the class; the plan macros on the slots combat setup keeps them on, and `seed`
+-- (slot -> spell name) on top.
+local function tableInput(spec, full, seed)
+  local class, plan = spec.class, planOf(spec)
+  local knownIds, names = {}, {}
+  for _, p in ipairs(__roles.classes[class].pages) do
+    for _, id in ipairs(p.spells or {}) do knownIds[id] = true end
+  end
+  for _, m in ipairs(plan) do
+    for _, id in ipairs(namedIds(m.body)) do knownIds[id] = true end
+  end
+  for id in pairs(knownIds) do if SPELL[id] then names[SPELL[id]] = true end end
+  if full then
+    for role, g in pairs(__roles.classes[class].roles) do
+      if role ~= "skip" then
+        for _, e in ipairs(g.spells or {}) do names[type(e) == "string" and e or e.name] = true end
+      end
+    end
+  end
+  local known = {}
+  for name in pairs(names) do known[#known + 1] = name end
+  table.sort(known)
+  local env = { known = function(id) return knownIds[id] == true end, spellName = function(id) return SPELL[id] end }
+  local actions, macros = {}, {}
+  for name, slots in pairs(Layout.MacroSlots(__roles, class, plan, env.known)) do
+    for _, slot in ipairs(slots) do actions[slot] = { kind = "macro", name = name } end
+  end
+  for _, m in ipairs(plan) do macros[m.name] = true end
+  for slot, name in pairs(seed or {}) do actions[slot] = { kind = "spell", name = name } end
+  local casts, order, castNames = Layout.Casts(plan, env)
+  return { roles = __roles, class = class, spec = spec.spec, actions = actions, known = known, knownId = env.known,
+    macros = macros, plan = plan, casts = casts, castOrder = order, castNames = castNames, bound = {} }
+end
+
+-- The spells the macros on a page name that belong on keys 1 to 5 of it (name -> true), by the data alone.
+local function namedOn(input, page)
+  local base, out = (page.page - 1) * 12, {}
+  for _, m in ipairs(input.plan) do
+    local here = false
+    for k = 1, 12 do
+      local a = input.actions[base + k]
+      if a and a.kind == "macro" and a.name == m.name then here = true end
+    end
+    if here then
+      for _, id in ipairs(namedIds(m.body)) do
+        local name = SPELL[id]
+        expect(name and "named" or ("no name for spell " .. id .. " in " .. m.name)).to_equal("named")
+        local role, pages = roleOf(input.class, input.spec, name)
+        if input.knownId(id) and KEY_ROLE[role] and onPage(pages, page.key) then out[name] = true end
+      end
+    end
+  end
+  return out
+end
+
+local function formPages(class)
+  local list = {}
+  for _, p in ipairs(__roles.classes[class].pages) do if p.spells then list[#list + 1] = p end end
+  return list
+end
+
+-- What a proposal breaks: "ok", or the first rule it breaks.
+local function tableVerdict(input, result)
+  for _, page in ipairs(formPages(input.class)) do
+    local base = (page.page - 1) * 12
+    for name in pairs(namedOn(input, page)) do
+      local had, on = false, false
+      for k = 1, 12 do
+        local a = input.actions[base + k]
+        if a and a.kind == "spell" and a.name == name then had = true end
+        local b = result.proposed[base + k]
+        if b and b.kind == "spell" and b.name == name then
+          if k <= 5 then return name .. " on " .. page.label .. " " .. k end
+          if k <= 10 then on = true end
+        end
+      end
+      if had and not on then return name .. " has no key of 6 to 10 on the " .. page.label end
+    end
+  end
+  local text = Layout.PreviewText(result, input.spec)
+  if shown(result, text) ~= "shown" then return shown(result, text) end
+  local status, after = check(input, result)
+  if status ~= "ok" then return "apply: " .. status end
+  local changes = Layout.UndoChanges(record(result, input.actions, after), function(slot) return after[slot] end)
+  local ops, stuck = Layout.Steps(changes, idOf)
+  local bars, _, broken = run(after, ops)
+  if #stuck + #broken > 0 then return "undo stuck or broken" end
+  for slot = 1, 120 do
+    if not Layout.Same(bars[slot], input.actions[slot]) then return "undo leaves slot " .. slot end
+  end
+  if #Layout.Propose(applied(input, result)).changes > 0 then return "changes on its own proposal" end
+  return "ok"
+end
+
+describe("bar layout table: no spell a page's TAUR macro names stays on keys 1 to 5 of that page", function()
+  local visited, seeded = 0, {}
+  for _, spec in ipairs(SPECS) do
+    for _, page in ipairs(formPages(spec.class)) do
+      visited = visited + 1
+      for _, full in ipairs({ false, true }) do
+        local plain = tableInput(spec, full)
+        local base, names = (page.page - 1) * 12, {}
+        for name in pairs(namedOn(plain, page)) do names[#names + 1] = name end
+        table.sort(names)
+        local free = {}
+        for k = 1, 5 do if not plain.actions[base + k] then free[#free + 1] = base + k end end
+        local cases = { { label = "as combat setup leaves them" } }
+        for _, name in ipairs(names) do
+          for _, slot in ipairs(free) do
+            cases[#cases + 1] = { label = name .. " on key " .. (slot - base), seed = { [slot] = name } }
+          end
+        end
+        if #names > 0 and #free > 0 then
+          local all = {}
+          for i, slot in ipairs(free) do all[slot] = names[(i - 1) % #names + 1] end
+          cases[#cases + 1] = { label = "each on a free key at once", seed = all }
+        end
+        if #cases > 1 then seeded[spec.class] = (seeded[spec.class] or 0) + #cases - 1 end
+        it(string.format("%s %s, %s, %s: %d cases", spec.class, spec.spec, page.label,
+          full and "every role spell known" or "only its macros' spells known", #cases), function()
+          for _, c in ipairs(cases) do
+            local input = tableInput(spec, full, c.seed)
+            expect(c.label .. ": " .. tableVerdict(input, Layout.Propose(input))).to_equal(c.label .. ": ok")
+          end
+        end)
+      end
+    end
+  end
+
+  it("reads every class file and seeds the druid's, the warrior's and the rogue's form and stance pages", function()
+    for _, spec in ipairs(SPECS) do expect(__roles.classes[spec.class] ~= nil).to_equal(true) end
+    expect(visited > 0).to_equal(true)
+    for _, class in ipairs({ "DRUID", "WARRIOR", "ROGUE" }) do expect((seeded[class] or 0) > 0).to_equal(true) end
   end)
 end)

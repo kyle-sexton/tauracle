@@ -72,21 +72,29 @@ end
 
 --- What the plan's macros cast, by macro name (name -> true): {id} and {form:id}; of a choice {a|b} the first known;
 --- an optional {?id} when known; Attack for /startattack. Items, food and {buff} cast no spell by name.
---- Also, by macro name, the same spells in the order the body casts them (Attack aside), each once.
+--- Also, by macro name, the same spells in the order the body casts them (Attack aside), each once; and every known
+--- spell the body names, of a choice each one (Rip beside Ferocious Bite), in body order, each once.
 --- env: known(id), spellName(id).
 function Layout.Casts(macros, env)
-  local out, order = {}, {}
+  local out, order, named = {}, {}, {}
   for _, m in ipairs(macros or {}) do
-    local set, list = out[m.name] or {}, order[m.name] or {}
-    out[m.name], order[m.name] = set, list
+    local set, list, all = out[m.name] or {}, order[m.name] or {}, named[m.name] or {}
+    out[m.name], order[m.name], named[m.name] = set, list, all
+    local seen = {}
+    for _, name in ipairs(all) do seen[name] = true end
     local function add(id)
       local name = id and env.spellName(id)
       if name and not set[name] then set[name], list[#list + 1] = true, name end
+    end
+    local function name(id)
+      local n = env.known(id) and env.spellName(id)
+      if n and not seen[n] then seen[n], all[#all + 1] = true, n end
     end
     for optional, inner in string.gmatch(m.body or "", "{(%??)([%w:|]+)}") do
       local form = string.match(inner, "^form:(%d+)$")
       if form then
         add(tonumber(form))
+        name(tonumber(form))
       elseif not string.find(inner, ":", 1, true) and string.find(inner, "%d") then
         local ids = {}
         for id in string.gmatch(inner, "%d+") do ids[#ids + 1] = tonumber(id) end
@@ -96,11 +104,12 @@ function Layout.Casts(macros, env)
         end
         if not pick and #ids == 1 and optional == "" then pick = ids[1] end
         add(pick)
+        for _, id in ipairs(ids) do name(id) end
       end
     end
     if string.find(m.body or "", "/startattack", 1, true) then set[env.spellName(ATTACK) or "Attack"] = true end
   end
-  return out, order
+  return out, order, named
 end
 
 -- An action's identity: a spell or macro by name, an item by id (by name without one).
@@ -206,19 +215,6 @@ local function keyRole(s, a)
   return item and IS_MAIN[item.role] and item or nil
 end
 
--- Whether a spell is usable outside any form or stance (page 1, or every page laid out): no macro key of 6 to 10 is
--- kept for it on a form or stance page.
-local function sharedOk(s, item)
-  local count = 0
-  for _, p in ipairs(s.pages) do
-    if eligible(item, p) then
-      count = count + 1
-      if p.page == 1 then return true end
-    end
-  end
-  return count == #s.pages
-end
-
 local function want(s, slot, action)
   s.want[slot] = action
   s.wantOrder[#s.wantOrder + 1] = slot
@@ -237,24 +233,32 @@ local function keyMacros(s, page)
   return out
 end
 
--- The spells the TAUR macros of a form or stance page cast that belong on that page only, each once, in key order of
--- the macros and the order their bodies cast them (input.castOrder).
+-- The role spells the TAUR macros of a form or stance page cast that belong on that page, each once, in key order of
+-- the macros and the order their bodies cast them (input.castOrder); after each macro's, the other spells of its
+-- choices (input.castNames: Rip once Ferocious Bite is learned) that have a button on the page, so none keeps a key
+-- of 1 to 5 there.
 local function castHere(s, page, macros)
   local list, seen = {}, {}
   if not page.spells then return list end
-  local base, names = (page.page - 1) * 12, {}
+  local base, names, onPage = (page.page - 1) * 12, {}, {}
   for k = 1, 12 do
     local a = s.input.actions[base + k]
     names[k] = macros[k] or (a and a.kind == "macro" and a.name)
+    if a and a.kind == "spell" then onPage[a.name] = true end
+  end
+  local function add(name)
+    local item = lookup(s.index, name)
+    if item and not seen[item] and IS_MAIN[item.role] and s.known[name] and eligible(item, page) then
+      seen[item], list[#list + 1] = true, item
+    end
   end
   for k = 1, 12 do
     local cast = names[k] and (s.input.casts or {})[names[k]] or {}
     for _, name in ipairs(names[k] and (s.input.castOrder or {})[names[k]] or {}) do
-      local item = lookup(s.index, name)
-      if cast[name] and item and not seen[item] and IS_MAIN[item.role] and s.known[name] and eligible(item, page)
-        and not sharedOk(s, item) then
-        seen[item], list[#list + 1] = true, item
-      end
+      if cast[name] then add(name) end
+    end
+    for _, name in ipairs(names[k] and (s.input.castNames or {})[names[k]] or {}) do
+      if onPage[name] then add(name) end
     end
   end
   return list
@@ -501,7 +505,7 @@ end
 --- slot), moved (slot -> the slot what held it moves to), onKey ({ name, by, key }: a spell a key-bound macro casts),
 --- casts ({ macro, key, spells = { { name, slots } } }), new ({ name, rank }: known since input.seen), pages }.
 --- input: roles, class, spec (talent tab name), actions (slot -> { kind, id, name }), known ({ name | { name, id } }),
---- knownId(id), macros (name -> true), plan (the plan's macros), casts and castOrder (Casts), bound (macro name -> key
+--- knownId(id), macros (name -> true), plan (the plan's macros), casts, castOrder and castNames (Casts), bound (macro name -> key
 --- label), seen (name -> id | true, the spellbook at the last preview).
 function Layout.Propose(input)
   local s = newState(input)

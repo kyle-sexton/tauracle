@@ -1,7 +1,7 @@
 // data/research/bar-roles.json: the bar layout preview's roles (Features/BarLayout/Service.lua) are complete and cited.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const data = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'bar-roles.json'), 'utf8'));
@@ -49,5 +49,14 @@ test('no spell has two roles in one class, nor a class role and a shared one', (
         seen.add(name);
       }
     }
+  }
+});
+
+test('the bar layout table spec reads every class file in data/research', () => {
+  const dir = join(import.meta.dirname, '..', 'data', 'research');
+  const spec = readFileSync(join(import.meta.dirname, 'lua', 'bar-layout.spec.lua'), 'utf8');
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+    const j = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+    if (j.class && j.spec) assert.match(spec, new RegExp(`^-- json: data/research/${file} __class_\\w+$`, 'm'), file);
   }
 });
