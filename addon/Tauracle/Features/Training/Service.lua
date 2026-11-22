@@ -373,6 +373,16 @@ local function costText(self, spells, total)
   return text
 end
 
+-- The Training tab's total: "Cost 6s · after discount 5s 40c · your gold 3g" (after discount only where a trainer's
+-- faction gives one).
+local function labeledCost(self, spells, total)
+  local price = self:Price(spells)
+  local parts = { "Cost " .. money(total) }
+  if price < total then parts[#parts + 1] = "after discount " .. money(price) end
+  parts[#parts + 1] = "your gold " .. money(api.Money())
+  return table.concat(parts, " \194\183 ")
+end
+
 local function names(list)
   local out = {}
   for i, s in ipairs(list) do out[i] = spellName(s.spellId) end
@@ -577,7 +587,7 @@ local function questEntries(self, class, index, key)
 end
 
 --- The Training tab's spell list at `level` (the player's when nil): { level, filter, total = the price of the trainer
---- spells available now (costText), groups = { { id = "now" | "soon" | "later", title, rows } } }, empty groups left
+--- spells available now (labeledCost), groups = { { id = "now" | "soon" | "later", title, rows } } }, empty groups left
 --- out. A row is { spellId, name, subtext? ("Rank 2", "Shapeshift"), icon?, level, cost?, price? (cost as text), notes,
 --- quest?, where? and uiMapId? (where its quest starts) }, sorted by level then name. Available Now holds the due
 --- spells and quest-taught ones of this level or below; Coming Soon the next two levels; Not Yet Available the rest,
@@ -608,7 +618,7 @@ function Training:List(level, filter)
     table.insert(buckets[e.level <= level and "now" or e.level <= level + AHEAD and "soon" or "later"], e)
   end
   local needle = filter and filter ~= "" and string.lower(filter) or nil
-  local out = { level = level, filter = filter, total = #due > 0 and costText(self, due, dueTotal) or nil, groups = {} }
+  local out = { level = level, filter = filter, total = #due > 0 and labeledCost(self, due, dueTotal) or nil, groups = {} }
   for _, g in ipairs(GROUPS) do
     local kept = {}
     for _, e in ipairs(buckets[g.id]) do

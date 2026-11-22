@@ -517,11 +517,18 @@ describe("Training tab spell list", function()
     expect(listIds(group(list, "later"))).to_equal({ 6807, 1062, 3029 })
     local swipe = group(list, "now").rows[1]
     expect({ swipe.name, swipe.subtext, swipe.icon, swipe.level, swipe.cost, swipe.price }).to_equal({ "spell5232", "Rank 2", 105232, 10, 300, "3s" })
-    expect(list.total).to_equal("6s")
+    expect(list.total).to_equal("Cost 6s \194\183 your gold 10g")
     -- The tab's other sections leave the spells to the list: none here, where /taur train has two.
     expect(#T:Extras()).to_equal(0)
     expect(#T:Sections()).to_equal(2)
     ns.TrainerSpells.DRUID[20] = nil
+  end)
+
+  it("labels the total's parts, the discounted price only where a trainer's faction gives one", function()
+    reset()
+    money, standing[81] = 500, 6
+    -- Two 3s spells at 10% off: floor((300 * 90 + 50) / 100) = 270c each.
+    expect(T:List().total).to_equal("Cost 6s \194\183 after discount 5s 40c \194\183 your gold 5s")
   end)
 
   it("says why a spell is not yet available, and marks what RestedXP's list leaves out and what the plan needs", function()

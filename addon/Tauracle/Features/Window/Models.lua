@@ -89,7 +89,7 @@ local function spellSections(sections, list)
   for _, g in ipairs(list.groups) do
     local spells = {}
     for i, r in ipairs(g.rows) do spells[i] = spellRow(r) end
-    local lines = g.id == "now" and list.total and { "Total: " .. list.total .. "." } or {}
+    local lines = g.id == "now" and list.total and { list.total } or {}
     add(sections, string.format("%s (%d)", g.title, #g.rows), lines, { tone = g.id, spells = spells })
   end
 end
