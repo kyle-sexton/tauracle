@@ -33,7 +33,7 @@ ns.Journal:Init()
 -- The journal would keep every step of every walk.
 ns.Journal.Append = function() end
 
-local checks, stats = {}, { plans = {}, unfit = {}, walked = 0, rendered = 0, reached = 0, contexts = 0, ms = {} }
+local checks, stats = {}, { runs = {}, plans = {}, unfit = {}, walked = 0, rendered = 0, reached = 0, contexts = 0, ms = {} }
 local MAX_EXAMPLES = 10
 local function fail(name, example)
   local c = checks[name] or { count = 0, examples = {} }
@@ -42,6 +42,8 @@ local function fail(name, example)
   if #c.examples < MAX_EXAMPLES then c.examples[#c.examples + 1] = example end
 end
 local function pass(name) checks[name] = checks[name] or { count = 0, examples = {} } end
+-- How often a check that waits on something (a crossing, a stop, a ghost) got to run: stats.runs.
+local function ran(name) stats.runs[name] = (stats.runs[name] or 0) + 1 end
 
 -- ---- The world: each map's yards from the guide's own world points (`.goto map/instance x,y --c:zone,zx,zy`), as
 -- HereBeDragons places them: world x = left - zx * width, world y = top - zy * height. A map with fewer than two such
@@ -364,6 +366,7 @@ local function checkArrow(id, step, plan)
     end
     -- At a crossing (within Guide.CROSSED yards, before the zone changes) the arrow moves on to the next leg.
     if plan.kind == "crossing" then
+      ran("crossing")
       standAtWorld({ x = w.x + 5, y = w.y, inst = w.inst })
       local ok, again = pcall(route.Guide, route, step)
       if ok and again and again.key == plan.key then fail("arrow: still on a crossing the player stands at", id) end
@@ -465,6 +468,25 @@ local function walk(ctx)
       current = ok and route.current
     end
     if not current then
+      -- The route says it has ended: no step it skips past may still hold something open to do.
+      local ctx3, mark, left = route:Context(), 0, nil
+      for i, s in ipairs(chain) do
+        if Port.Applies(s, ctx3, st) then
+          for _, e in ipairs(s.elements) do if Port.Element(e, ctx3, st) == "done" then mark = i end end
+        end
+      end
+      for i = from, #chain do
+        local s = chain[i]
+        if not left and not s.optional and not s.completewith and not Port.Skipped(s, ctx3) and (s.top == nil or s.top >= log.level)
+          and Port.Applies(s, ctx3, st) then
+          for _, e in ipairs(s.elements) do if Port.Element(e, ctx3, st) == "open" then left = { i, s, e } end end
+        end
+      end
+      if left then
+        fail("progress: the route ends with a step left to do", string.format("%s %s %s: %s (%s %s) at %d of %d, last done at %s",
+          ctx.variant, ctx.race, ctx.class, left[2].id, left[3].kind, tostring(left[3].questId or left[3].level or left[3].location), left[1],
+          #chain, tostring(chain[mark] and chain[mark].id)))
+      end
       break
     end
     local step, id = current.value, current.value.id
@@ -480,6 +502,7 @@ local function walk(ctx)
     checkArrow(id, step, route.plan)
     if current.inserted then
       if string.sub(id, 1, 12) == "tauracle:fp:" then
+        ran("flight path stop")
         local e = step.elements[1]
         if ns.Flights:Knows(e.location) then fail("flight path stop: for a path the character knows", id) end
         local w = worldOf({ uiMapId = step.point.uiMapId, x = step.point.zx, y = step.point.zy })
@@ -491,6 +514,7 @@ local function walk(ctx)
     end
     -- Dead on every tenth step, 300 yd from the corpse: the arrow leads back to it, never "here".
     if stats.walked % 10 == 0 then
+      ran("ghost")
       local mx, my = select(2, api.PlayerMapPosition())
       local corpse = player.map and { uiMapId = player.map, x = mx, y = my }
       api.PlayerGhost, api.CorpsePoint = function() return true end, function() return corpse end
@@ -591,10 +615,12 @@ local function turnins()
           local made = Port.Priority({ turnIns = true, player = { x = 0, y = 0, inst = 1 }, detour = function() return 0 end,
             turnins = { { questId = e.questId, questName = info.name, by = by, zone = "Zone", world = { x = 0, y = 0, inst = 1 } } } })
           local text = made and made.reason or ""
+          ran("turn-in stop")
           local r = repeated(text)
           if r then fail("turn-in stop: words said twice", e.questId .. ": " .. text) end
           if by and not string.find(text, by, 1, true) then fail("turn-in stop: does not name the finisher", e.questId .. ": " .. text) end
           if not string.find(text, info.name, 1, true) then fail("turn-in stop: does not name the quest", e.questId .. ": " .. text) end
+          if not string.find(text, " in Zone", 1, true) then fail("turn-in stop: does not name the zone", e.questId .. ": " .. text) end
         end
       end
     end
@@ -639,9 +665,9 @@ for _, check in ipairs({ "step frame: no headline", "step frame: a line said twi
   "arrow: a plan but no arrow target", "arrow: a travel leg's target does not name the leg", "arrow: 'here' on a travel leg",
   "arrow: check mark on a travel leg", "arrow: no check mark at the step", "arrow: not 'here' at the step",
   "arrow: still on a crossing the player stands at", "arrow: a crossing that names no zone", "arrow: a ghost's arrow is not on the corpse",
-  "progress: a step the player cannot finish holds the route", "flight path stop: for a path the character knows",
+  "progress: a step the player cannot finish holds the route", "progress: the route ends with a step left to do", "flight path stop: for a path the character knows",
   "flight path stop: not on the way", "turn-in stop: words said twice", "turn-in stop: does not name the finisher",
-  "turn-in stop: does not name the quest", "filter: holds a comment", "filter: a word no character matches" }) do pass(check) end
+  "turn-in stop: does not name the quest", "turn-in stop: does not name the zone", "filter: holds a comment", "filter: a word no character matches" }) do pass(check) end
 filters()
 turnins()
 stats.ms.static = math.floor((clock() - t) * 1000)
