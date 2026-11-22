@@ -47,8 +47,9 @@ local opened
 ns.Wizard = { Show = function(_, model, flow, onFinish) opened = { model = model, flow = flow, finish = onFinish } end }
 
 -- Every group in menu order (Kernel/Settings.lua GROUPS), with Combat, the per-character combat setup, last.
-local ALL_STEPS = { "goal", "spec", "Questing", "Route", "Gear", "Training and Talents", "Gathering", "Automation", "Display", "Combat" }
-local ALL_STEPS_TEXT = "goal,spec,Questing,Route,Gear,Training and Talents,Gathering,Automation,Display,Combat"
+local ALL_STEPS = { "goal", "spec", "Questing", "Route", "Gear", "Training and Talents", "Gathering", "Map: towns and services", "Automation", "Display",
+  "Combat" }
+local ALL_STEPS_TEXT = "goal,spec,Questing,Route,Gear,Training and Talents,Gathering,Map: towns and services,Automation,Display,Combat"
 
 local account
 local function character(shared)
@@ -86,7 +87,7 @@ describe("Setup steps on a first character", function()
     local first = flow:Current()
     expect(first.id).to_equal("goal")
     expect(first.number).to_equal(1)
-    expect(first.count).to_equal(10)
+    expect(first.count).to_equal(11)
     expect(first.first).to_equal(true)
     expect(walk(flow)).to_equal(ALL_STEPS)
   end)
@@ -247,7 +248,7 @@ describe("Setup steps on a second character of the account", function()
     expect(shared.questTrivial).to_equal(true)
     local e = wizardEntry()
     expect(e.data.steps).to_equal(ALL_STEPS_TEXT)
-    expect(e.data.kept).to_equal("Questing,Route,Gear,Training and Talents,Gathering,Automation,Display")
+    expect(e.data.kept).to_equal("Questing,Route,Gear,Training and Talents,Gathering,Map: towns and services,Automation,Display")
     expect(e.data.done).to_equal(true)
     expect(e.data.written).to_equal(0)
   end)
@@ -256,7 +257,7 @@ describe("Setup steps on a second character of the account", function()
     local flow = character(shared)
     flow:Next()
     flow:SetKeep(false)
-    expect(flow:Current().count).to_equal(10)
+    expect(flow:Current().count).to_equal(11)
     flow:Next()
     expect(flow:Current().id).to_equal("Questing")
     expect(option(flow:Current(), "questTrivial").value).to_equal(false)

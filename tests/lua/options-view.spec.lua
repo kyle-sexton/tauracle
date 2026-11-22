@@ -74,7 +74,7 @@ describe("The options view model", function()
     local model = ns.OptionsView.Model(S)
     local names = {}
     for _, g in ipairs(model.groups) do names[#names + 1] = g.name end
-    expect(names).to_equal({ "Questing", "Route", "Automation", "Display" })
+    expect(names).to_equal({ "Questing", "Route", "Map: towns and services", "Automation", "Display" })
     local pins = model.groups[1].options[1]
     expect(pins.key).to_equal("questPins")
     expect(pins.label).to_equal("Quest pins on the map")
@@ -132,7 +132,7 @@ describe("The options view model", function()
 
   it("carries a status line an option was given, such as another addon doing its job", function()
     S:SetStatus("sellJunk", "EnhanceQoL already sells junk")
-    local automation = ns.OptionsView.Model(S).groups[3]
+    local automation = ns.OptionsView.Model(S).groups[4]
     local junk
     for _, o in ipairs(automation.options) do if o.key == "sellJunk" then junk = o end end
     expect(junk.status).to_equal("EnhanceQoL already sells junk")

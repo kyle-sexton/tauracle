@@ -315,6 +315,25 @@ function QuestSource:NpcsWithFlags(masks)
   return out
 end
 
+--- The objects whose name is one of `names` ({ [name] = true }), in one pass over every object:
+--- { [name] = { { id, name, points (every spawn) } } } (a mailbox is the object named "Mailbox").
+function QuestSource:ObjectsNamed(names)
+  local lib = db()
+  if not lib then return nil end
+  local out = {}
+  for name in pairs(names) do out[name] = {} end
+  for _, id in ipairs(lib.Object.GetAllIds()) do
+    local name = lib.Object.Get(id, "name")
+    if name and out[name] then
+      -- Every spawn: one mailbox object stands in many towns.
+      local points = {}
+      addPoints(points, lib.Object.Get(id, "spawns"))
+      table.insert(out[name], { id = id, name = name, points = points })
+    end
+  end
+  return out
+end
+
 --- One item's name, vendors and required level: { name, vendors = { npcId }, requiredLevel }.
 function QuestSource:ItemVendors(itemId)
   local lib = db()

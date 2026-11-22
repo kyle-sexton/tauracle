@@ -31,13 +31,18 @@ local SWITCHES = { "questPins", "gearVerdicts", "rewardHighlight", "trainerNotic
   "routeArrow", "questAutomation", "gameSettings", "combatSetup", "lootSettings", "comboHint", "trainerOverlay" }
 -- Phase 18's switches and their defaults: grey and repeatable quests stay off the map, as in Questie's defaults.
 local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, questRepeatable = false, questGroup = true,
-  questTooltips = true, questNameplates = true, breadcrumbWarning = true, townsfolkPins = true, gatherOre = true, gatherHerb = true,
+  questTooltips = true, questNameplates = true, breadcrumbWarning = true, gatherOre = true, gatherHerb = true,
   gatherContainer = true, gatherFishing = true, gatheringMinimap = true, gatheringWorldMap = true, gatheringTrackingNotice = true,
   gatheringLearn = true, mapPinMerge = true, gatheringNearRoute = true, gatheringHideGrey = true }
 -- Phase 21's route automations and helpers, each its own switch, on by default.
 local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true }
 -- Objective areas for every quest in the log, on by default; off marks the route's quests only.
 local PHASE26 = { questObjectivesAll = true }
+-- Towns and services on the map (Features/Quests/Townsfolk.lua), one switch per kind and where they show; the old
+-- townsfolkPins switch is gone, its value moved onto the kinds it covered.
+local MAP = { mapMailbox = true, mapInnkeeper = true, mapFlightMaster = true, mapRepair = true, mapFood = true, mapGoods = false,
+  mapClassTrainer = true, mapProfessionTrainer = false, mapBanker = false, mapAuctioneer = false, mapStableMaster = false,
+  mapSpiritHealer = true, mapBattlemaster = false, mapServicesWorld = true, mapServicesMinimap = true }
 -- Phase 27's switch for sharing learned spots with the group and guild, on by default (PLAN Phase 27).
 local PHASE27 = { shareSpots = true }
 -- Abandoning the quests the triage finds not worth finishing, one click and one confirm, on by default.
@@ -62,7 +67,7 @@ local function switches()
   for _, o in ipairs(S:Options()) do if o.kind == nil then out[#out + 1] = o end end
   return out
 end
-local MENU = { Questing = true, Route = true, Gear = true, ["Training and Talents"] = true, Gathering = true, Combat = true,
+local MENU = { Questing = true, Route = true, Gear = true, ["Training and Talents"] = true, Gathering = true, ["Map: towns and services"] = true, Combat = true,
   Automation = true, Display = true }
 
 describe("Each slice's Options.lua", function()
@@ -80,6 +85,10 @@ describe("Each slice's Options.lua", function()
     for _ in pairs(PHASE18) do added = added + 1 end
     for _ in pairs(PHASE21) do added = added + 1 end
     for _ in pairs(PHASE26) do added = added + 1 end
+    for key, default in pairs(MAP) do
+      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Map: towns and services" })
+      added = added + 1
+    end
     for key, default in pairs(PHASE27) do
       expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Questing" })
       added = added + 1

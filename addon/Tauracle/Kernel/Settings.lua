@@ -6,7 +6,7 @@
 -- adapter (Core/Bootstrap.lua, once the save file is loaded), Get answers the default.
 local _, ns = ...
 
-local GROUPS = { "Questing", "Route", "Gear", "Training and Talents", "Gathering", "Combat", "Automation", "Display" }
+local GROUPS = { "Questing", "Route", "Gear", "Training and Talents", "Gathering", "Map: towns and services", "Combat", "Automation", "Display" }
 local GOALS = { "fast", "safe", "complete" }
 local TARGETS = { account = true, character = true }
 -- Kept in the account layer once a character's old switches have seeded it.

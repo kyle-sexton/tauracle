@@ -39,6 +39,7 @@ api.PlayerLevel = function() return 12 end
 api.PlayerRaceId = function() return 6 end -- tauren: race bit 32
 api.PlayerClassId = function() return 11 end
 api.PlayerFaction = function() return "Horde" end
+api.PlayerClassName = function() return "Druid" end
 api.SkillRank = function() return nil end
 api.HasBit = function(mask, bitValue) return math.floor(mask / bitValue) % 2 == 1 end
 api.QuestLogIds = function() local ids = {} for id in pairs(log) do ids[#ids + 1] = id end table.sort(ids) return ids end
