@@ -2,7 +2,8 @@
 --   RouteSource: StepsFor(ctx) -> RouteStep[], the steps of the guides chained for the character, in order
 --   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival" }
 --   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
---     optional?, completewith? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step)
+--     optional?, completewith? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step);
+--     warnings = { text | { text, filter } } (a filtered one is for the characters its filter applies to)
 --   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, reward?, level?,
 --     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",
 --     "gossip" (options = gossip option ids), "skipgossip" (choices?), "use" (itemId), "target" (name), "deathskip"

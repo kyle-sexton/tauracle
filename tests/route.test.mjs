@@ -56,6 +56,7 @@ test('a `--` comment is dropped from every line as RXPGuides drops it: filters, 
     '    .accept 1 --comment << Rogue',
     '    .accept 2 << Rogue --Mage',
     '>>Kill |cRXP_ENEMY_Boars::2966|r --not wolves',
+    '>>|cRXP_WARN_Save 2 silver|r << Priest',
     '#completewith next --until the turn-in',
     '    .goto 1412/1,-259.85,-2914.28--c:Mulgore,44.92,77.12',
   ].join('\n'), { zones: new Map([['Mulgore', 1412]]) });
@@ -65,6 +66,7 @@ test('a `--` comment is dropped from every line as RXPGuides drops it: filters, 
   assert.equal(step.filter, 'skip');
   assert.deepEqual(step.elements.map((e) => [e.questId, e.filter ?? null]), [[1, null], [2, 'Rogue']]);
   assert.equal(step.text, 'Kill Boars');
+  assert.deepEqual(step.warnings, [{ text: 'Save 2 silver', filter: 'Priest' }]);
   assert.equal(step.completewith, 'next');
   assert.deepEqual([step.point.zx, step.point.zy], [0.4492, 0.7712]);
 });

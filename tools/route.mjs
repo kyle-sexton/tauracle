@@ -139,7 +139,8 @@ function parseStep(lines, report, zones) {
     if (line.startsWith('>>') || line.startsWith('+')) {
       const [body, filter] = splitFilter(line.replace(/^(>>|\+)/, ''));
       const text = clean(body);
-      if (/cRXP_WARN_/.test(body)) step.warnings.push(text);
+      // A warning for some characters only (`>>Save 2 silver << Priest`) keeps its filter: { text, filter }.
+      if (/cRXP_WARN_/.test(body)) step.warnings.push(filter ? { text, filter } : text);
       else if (!step.text && !filter) step.text = text;
       continue;
     }

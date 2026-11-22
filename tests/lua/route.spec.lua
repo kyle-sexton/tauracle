@@ -249,6 +249,16 @@ describe("Route service", function()
     expect(Route:View(step).where).to_equal("Mulgore 47.4, 83.1")
   end)
 
+  it("shows a warning with a filter only to the characters it is for", function()
+    reset()
+    local step = ns.RoutePort.Chain(ns.GeneratedRoute.guides, tauren)[9]
+    local kept = step.warnings
+    step.warnings = { "For all", { text = "For druids", filter = "Druid" }, { text = "For priests", filter = "Priest" } }
+    local careful = Route:View(step).careful
+    step.warnings = kept
+    expect(careful).to_equal({ "For all", "For druids" })
+  end)
+
   it("hides the line when no step is left", function()
     reset(60)
     local calls, last = 0, "unset"
