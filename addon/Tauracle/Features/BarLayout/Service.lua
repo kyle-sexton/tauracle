@@ -6,8 +6,9 @@
 -- (KEYS; a plan macro on its key holds it, a shared spell such as Attack only on a page with no spell of its own of that
 -- role), and on a form or stance page whose TAUR macros cast spells, keys 6 to 10 hold the spells those macros cast.
 -- Every other action stays where it is. One leaves its slot only when a role spell needs that exact slot: it moves to
--- the nearest empty slot of the same bar, and the preview says so; with none, the role spell is not placed.
--- Pages not laid out (13-24, a form the character lacks) are untouched.
+-- the nearest empty slot of the same bar, and the preview says so; with none, the role spell is not placed. A known
+-- role spell of a key a plan macro holds, which no macro of the page casts and no button the page shows has, is not
+-- placed either, and the preview names it. Pages not laid out (13-24, a form the character lacks) are untouched.
 local _, ns = ...
 
 local Layout = {}
@@ -281,6 +282,34 @@ local function candidates(s, page, role, skip)
   return #own > 0 and own or shared
 end
 
+-- Whether a spell has a button the page shows: on one of its 12 slots or on a side bar, which every form shows.
+local function shownOn(s, base, name)
+  for slot = 1, 120 do
+    local a = s.input.actions[slot]
+    if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + 12) or (slot >= 25 and slot <= 72)) then
+      return true
+    end
+  end
+  return false
+end
+
+-- The known role spells of the key a plan macro holds that no macro of the page casts and no button of the page shows:
+-- left off the bars, so the preview names each and the spell the macro casts in its place.
+local function unplacedBehind(s, page, base, k, role, macro, skip, castByKeys)
+  local instead = {}
+  for _, name in ipairs((s.input.castOrder or {})[macro] or {}) do
+    local item = lookup(s.index, name)
+    if item and item.role == role then instead[#instead + 1] = name end
+  end
+  local why = "the " .. role .. " key, " .. Layout.Label(s, base + k) .. ", holds " .. macro
+    .. (#instead > 0 and (", which casts " .. table.concat(instead, ", ")) or "")
+  for _, item in ipairs(candidates(s, page, role, {})) do
+    if not skip[item] and not castByKeys[item.name] and not shownOn(s, base, item.name) then
+      s.notPlaced[#s.notPlaced + 1] = { name = item.name, why = why }
+    end
+  end
+end
+
 -- What each page wants: its plan macros and role spells on keys 1 to 5, the spells its macros cast on keys 6 to 10
 -- (one already on one of those keys keeps it, the rest the first empty key, else the first key).
 local function wants(s)
@@ -288,12 +317,16 @@ local function wants(s)
     local base = (page.page - 1) * 12
     local macros = keyMacros(s, page)
     local cast = castHere(s, page, macros)
-    local skip = {}
+    local skip, castByKeys = {}, {}
     for _, item in ipairs(cast) do skip[item] = true end
+    for _, name in pairs(macros) do
+      for n in pairs((s.input.casts or {})[name] or {}) do castByKeys[n] = true end
+    end
     for _, role in ipairs(Layout.MAIN) do
       local k = Layout.KEYS[role]
       if macros[k] then
         want(s, base + k, { kind = "macro", name = macros[k] })
+        unplacedBehind(s, page, base, k, role, macros[k], skip, castByKeys)
       else
         local list = candidates(s, page, role, skip)
         local pick = list[1]

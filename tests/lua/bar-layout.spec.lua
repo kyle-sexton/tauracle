@@ -851,3 +851,132 @@ describe("bar layout table: no spell a page's TAUR macro names stays on keys 1 t
     for _, class in ipairs({ "DRUID", "WARRIOR", "ROGUE" }) do expect((seeded[class] or 0) > 0).to_equal(true) end
   end)
 end)
+
+-- A known role spell whose key on a page holds a plan macro that does not cast it, and that no button of the page shows
+-- (its own 12 slots or a side bar, which every form shows), is never dropped unsaid: the preview's "Not placed:" line
+-- names it and the spell the macro casts in its place.
+local NOT_PLACED_NAMES = { [5215] = "Prowl", [5487] = "Bear Form", [6807] = "Maul", [779] = "Swipe", [5176] = "Wrath",
+  [1784] = "Stealth", [703] = "Garrote", [2098] = "Eviscerate", [1943] = "Rupture", [2457] = "Battle Stance",
+  [71] = "Defensive Stance", [7384] = "Overpower", [6572] = "Revenge" }
+for id, name in pairs(SPELL) do NOT_PLACED_NAMES[id] = NOT_PLACED_NAMES[id] or name end
+local ROGUE_FINISHER = { name = "TAUR_Finisher", bar = 2, body = "#showtooltip\n/cast {2098}" }
+
+-- class, spec, the plan, the spells known by name (forms and stances included), the bars (slot=kind:name).
+local function notPlacedInput(class, spec, plan, knownNames, bars)
+  local byName, knownIds = {}, {}
+  for _, n in ipairs(knownNames) do byName[n] = true end
+  for id, n in pairs(NOT_PLACED_NAMES) do if byName[n] then knownIds[id] = true end end
+  local env = { known = function(id) return knownIds[id] == true end, spellName = function(id) return NOT_PLACED_NAMES[id] end }
+  local macros = {}
+  for _, m in ipairs(plan) do macros[m.name] = true end
+  local casts, order, castNames = Layout.Casts(plan, env)
+  return { roles = __roles, class = class, spec = spec, actions = parse(bars), known = knownNames, knownId = env.known,
+    macros = macros, plan = plan, casts = casts, castOrder = order, castNames = castNames, bound = {} }
+end
+
+local CAT_BARS = "1=macro:TAUR_Attack,2=macro:TAUR_Finisher,73=macro:TAUR_Attack,74=macro:TAUR_Finisher"
+local PROWL_BARS = CAT_BARS .. ",85=macro:TAUR_Attack,86=macro:TAUR_Finisher"
+local STRIKE_BARS = "73=macro:TAUR_Strike,75=macro:TAUR_Open,85=macro:TAUR_Strike,87=macro:TAUR_Open"
+local WARRIOR_KNOWN = { "Battle Stance", "Defensive Stance", "Mortal Strike", "Heroic Strike", "Overpower", "Revenge" }
+local BITE = "holds TAUR_Finisher, which casts Ferocious Bite"
+local STRIKE = "holds TAUR_Strike, which casts Mortal Strike"
+
+-- { case, input, every "spell: why" the proposal lists, sorted }.
+local NOT_PLACED_CASES = {
+  { "druid Cat Form: Rip on no bar while TAUR_Finisher casts Ferocious Bite",
+    notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Ferocious Bite", "Rip" }, CAT_BARS),
+    { "Rip: the finisher key, Cat Form bar 2, " .. BITE } },
+  { "druid Cat Form and Prowl: Rip named on each page whose finisher key the macro holds",
+    notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Ferocious Bite", "Prowl", "Rip" }, PROWL_BARS),
+    { "Rip: the finisher key, Cat Form bar 2, " .. BITE, "Rip: the finisher key, Prowl bar 2, " .. BITE } },
+  { "druid Cat Form: Rip before Ferocious Bite is learned, which the macro casts",
+    notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Rip" }, CAT_BARS), {} },
+  { "druid Cat Form: Rip on the page already",
+    notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Ferocious Bite", "Rip" }, CAT_BARS .. ",81=spell:Rip"), {} },
+  { "druid Cat Form: Rip on a side bar",
+    notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Ferocious Bite", "Rip" }, CAT_BARS .. ",61=spell:Rip"), {} },
+  { "druid Cat Form: Rip not known",
+    notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Ferocious Bite" }, CAT_BARS), {} },
+  { "druid main bar: Wrath behind TAUR_Attack, which shifts to Cat Form and casts Claw",
+    notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Wrath" }, CAT_BARS),
+    { "Wrath: the attack key, Main bar 1, holds TAUR_Attack, which casts Claw" } },
+  { "druid Bear Form: no macro holds a key, so Maul and Swipe take theirs",
+    notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Bear Form", "Maul", "Swipe" }, "1=macro:TAUR_Attack,2=macro:TAUR_Finisher"), {} },
+  { "rogue Stealth: Garrote and Ambush behind TAUR_Open, which casts Cheap Shot; none on the main bar, where no opener belongs",
+    notPlacedInput("ROGUE", "Combat", EXTRA.ROGUE, { "Stealth", "Cheap Shot", "Ambush", "Garrote", "Sinister Strike" }, "3=macro:TAUR_Open,75=macro:TAUR_Open"),
+    { "Ambush: the opener key, Stealth bar 3, holds TAUR_Open, which casts Cheap Shot",
+      "Garrote: the opener key, Stealth bar 3, holds TAUR_Open, which casts Cheap Shot" } },
+  { "rogue main bar: Rupture behind TAUR_Finisher, which casts Eviscerate",
+    notPlacedInput("ROGUE", "Combat", { ROGUE_FINISHER }, { "Eviscerate", "Rupture" }, "2=macro:TAUR_Finisher"),
+    { "Rupture: the finisher key, Main bar 2, holds TAUR_Finisher, which casts Eviscerate" } },
+  { "warrior Battle and Defensive Stance: each stance's own attacks behind TAUR_Strike",
+    notPlacedInput("WARRIOR", "Arms", EXTRA.WARRIOR, WARRIOR_KNOWN, STRIKE_BARS),
+    { "Heroic Strike: the attack key, Battle Stance bar 1, " .. STRIKE, "Heroic Strike: the attack key, Defensive Stance bar 1, " .. STRIKE,
+      "Overpower: the attack key, Battle Stance bar 1, " .. STRIKE, "Revenge: the attack key, Defensive Stance bar 1, " .. STRIKE } },
+  { "warrior stances: Heroic Strike on a side bar, Overpower on the Battle Stance page",
+    notPlacedInput("WARRIOR", "Arms", EXTRA.WARRIOR, WARRIOR_KNOWN, STRIKE_BARS .. ",61=spell:Heroic Strike,80=spell:Overpower"),
+    { "Revenge: the attack key, Defensive Stance bar 1, " .. STRIKE } },
+}
+
+local function listed(result)
+  local out = {}
+  for _, n in ipairs(result.notPlaced) do out[#out + 1] = n.name .. ": " .. n.why end
+  table.sort(out)
+  return out
+end
+
+-- Every page laid out: a known role spell of a key a plan macro holds, for that page, is cast by one of the page's key
+-- macros, has a button the page shows, or is named for that page. "ok", or the first spell dropped unsaid.
+local function unsaid(input, result)
+  for _, page in ipairs(result.pages) do
+    local base, castByKeys, held = (page.page - 1) * 12, {}, {}
+    for _, m in ipairs(input.plan) do
+      local a = type(m.bar) == "number" and m.bar <= 5 and input.actions[base + m.bar]
+      if a and a.kind == "macro" and a.name == m.name then
+        held[m.bar] = m.name
+        for n in pairs(input.casts[m.name] or {}) do castByKeys[n] = true end
+      end
+    end
+    local function shows(name)
+      for slot = 1, 120 do
+        local a = result.state.laid[slot] and result.proposed[slot] or input.actions[slot]
+        if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + 12) or (slot >= 25 and slot <= 72)) then return true end
+      end
+      return false
+    end
+    for _, name in ipairs(input.known) do
+      local role, pages = roleOf(input.class, input.spec, name)
+      local k = KEY_ROLE[role] and Layout.KEYS[role]
+      if k and held[k] and onPage(pages, page.key) and not castByKeys[name] and not shows(name) then
+        local label = Layout.Label(result.state, base + k)
+        if not has(result.notPlaced, function(n) return n.name == name and contains(n.why, label) end) then
+          return name .. " behind " .. held[k] .. " on the " .. page.label
+        end
+      end
+    end
+  end
+  return "ok"
+end
+
+describe("bar layout: a role spell behind a plan macro's key is named, never dropped unsaid", function()
+  for _, c in ipairs(NOT_PLACED_CASES) do
+    it(c[1], function()
+      local result = Layout.Propose(c[2])
+      expect(listed(result)).to_equal(c[3])
+      expect(unsaid(c[2], result)).to_equal("ok")
+      local text = Layout.PreviewText(result, c[2].spec)
+      for _, n in ipairs(result.notPlaced) do
+        expect(contains(text, "Not placed: " .. n.name .. " (" .. n.why .. ")")).to_equal(true)
+      end
+    end)
+  end
+
+  for _, spec in ipairs(SPECS) do
+    for _, full in ipairs({ false, true }) do
+      it(string.format("%s %s, %s", spec.class, spec.spec, full and "every role spell known" or "only its macros' spells known"), function()
+        local input = tableInput(spec, full)
+        expect(unsaid(input, Layout.Propose(input))).to_equal("ok")
+      end)
+    end
+  end
+end)
