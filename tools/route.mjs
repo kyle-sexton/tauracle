@@ -26,8 +26,8 @@ const IGNORED = new Set(['mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 's
 const numbers = (arg) => arg.replace(/--.*/, '').split(',').map((s) => s.trim().replace(/^\+/, '')).filter(Boolean).map(Number)
   .filter(Number.isFinite);
 
-/** Plain text from a guide line: colour codes, textures and links removed. */
-const clean = (s) => s.replace(/\|T[^|]*\|t/g, '').replace(/\|cRXP_[A-Z]+_|\|c[0-9a-fA-F]{8}|\|r/g, '').replace(/\s+/g, ' ').trim();
+/** Plain text from a guide line: colour codes, textures, links and the NPC ids RestedXP writes after a name (`Kaya::3438`, which it shows as the name: functions.lua) removed. */
+const clean = (s) => s.replace(/\|T[^|]*\|t/g, '').replace(/\|cRXP_[A-Z]+_|\|c[0-9a-fA-F]{8}|\|r/g, '').replace(/::\d+/g, '').replace(/\s+/g, ' ').trim();
 
 /**
  * A guide line as [code, comment]: RXPGuides drops everything from `--` to the end of the line before it reads a guide
