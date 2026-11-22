@@ -1,7 +1,8 @@
 -- The step frame: the route's current step on one compact line ("107 · Accept Betrayal from Within · 1500 xp", with the
--- live count of each open kill or collect objective), the travel leg, why an accept is closed and the first warning as
--- short lines under it only when they apply, as RestedXP's step frame. Hovering opens a panel under it with the guide's
--- full text, the next steps, Skip step (the Now tab's skip, Features/Route/Choices.lua) and a gear for the Settings tab.
+-- live count of each open kill or collect objective), the travel leg, a stop's reason or the route's note and the first
+-- warning as short lines under it only when they apply, as RestedXP's step frame. Hovering opens a panel under it with
+-- the guide's full text, why each of the step's accepts is closed, the next steps, Skip step (the Now tab's skip,
+-- Features/Route/Choices.lua) and a gear for the Settings tab.
 -- New steps wait for combat to end and only the latest is drawn then; objective counts repaint at once. The frame is
 -- dragged (unless locked) and its place kept in the settings store, as the window's; the route arrow sits under it.
 -- View = { text, where? (the guide's point), careful? = string[], travel? = the leg before the step, aim? = where the arrow
@@ -61,7 +62,8 @@ local function firstSentence(text)
 end
 
 --- What the frame shows for a step: { number (none for an inserted stop), label? (an inserted stop's), action, xp?, more (other open actions), progress = string[], brief =
---- string[] (the same counts with each name's last word when there are several), why = string[], careful = string[],
+--- string[] (the same counts with each name's last word when there are several), why = string[], reason? (the one the
+--- compact frame shows: a stop's own or the route's note; a closed accept's only on a step with nothing open), careful = string[],
 --- travel?, aim?, aimBrief?, full, where?, sources = string[] (where each open objective's item comes from), sourceBrief?
 --- (its short form, when one objective is open) }. A step whose action is the guide's text and which has open objectives is
 --- named by their quest instead (the guide's full text stays in the hover). `view` is the step's Route:View; `look` answers
@@ -72,9 +74,10 @@ end
 function RouteLine.Describe(step, view, look, waiting, note)
   local model = { number = step.variant ~= "inserted" and step.index or nil, label = step.label, careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim,
     aimBrief = view.aimBrief, full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
-  local blocked, seenObjective, objectiveQuest, briefs = {}, {}, nil, {}
+  local blocked, seenObjective, objectiveQuest, briefs, open = {}, {}, nil, {}, false
   for _, e in ipairs(step.elements or {}) do
     local status = look.status(e)
+    open = open or status == "open"
     if status == "open" and e.text then
       if model.action then
         model.more = model.more + 1
@@ -110,6 +113,7 @@ function RouteLine.Describe(step, view, look, waiting, note)
   end
   -- A stop whose reason is all it says has the reason as its line already.
   if step.reason and step.reason ~= model.action then model.why[1] = step.reason end
+  model.reason = model.why[1]
   local seen = {}
   for _, list in ipairs({ blocked, waiting or {} }) do
     for _, e in ipairs(list) do
@@ -119,7 +123,13 @@ function RouteLine.Describe(step, view, look, waiting, note)
       if reason and not seen[reason] and reason ~= step.reason then model.why[#model.why + 1], seen[reason] = reason, true end
     end
   end
-  if note then model.why[#model.why + 1] = note end
+  -- A closed accept is never what to do now while the step has something open (a step is shown only then), so its
+  -- reason waits in the hover; the frame's line is the stop's reason or the route's note.
+  if not open then model.reason = model.reason or model.why[1] end
+  if note then
+    model.why[#model.why + 1] = note
+    model.reason = model.reason or note
+  end
   return model
 end
 
@@ -171,15 +181,15 @@ end
 
 local function dangerLine(text) return WARN .. "Careful:|r " .. DIM .. text .. "|r" end
 
---- The compact frame's text: the headline, then the travel leg, the arrow's aim (its short form), the first reason an
---- accept is closed (dimmed) and the first warning, each one short line, only when there is one. A dangerous mob near
+--- The compact frame's text: the headline, then the travel leg, the arrow's aim (its short form), the model's `reason`
+--- (dimmed) and the first warning, each one short line, only when there is one. A dangerous mob near
 --- (model.danger = { name, text }) is the warning then, dimmed, with the step's other warnings counted after it.
 function RouteLine.Compact(model)
   local lines = { RouteLine.Headline(model) }
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. RouteLine.Short(model.travel, 60) end
   local aim = model.aimBrief or model.aim
   if aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. RouteLine.Short(string.gsub(aim, "^Arrow: ", ""), 64) end
-  if model.why[1] then lines[#lines + 1] = DIM .. RouteLine.Short(model.why[1], 70) .. "|r" end
+  if model.reason then lines[#lines + 1] = DIM .. RouteLine.Short(model.reason, 70) .. "|r" end
   local others = otherWarnings(model)
   if model.danger then
     lines[#lines + 1] = dangerLine(RouteLine.Short(model.danger.text, 56)) .. (#others > 0 and (" (+" .. #others .. ")") or "")

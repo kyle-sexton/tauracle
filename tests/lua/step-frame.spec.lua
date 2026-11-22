@@ -100,12 +100,11 @@ describe("The step frame's model of a step", function()
     expect(m.why).to_equal({ "Second Thoughts needs Betrayal from Within first" })
   end)
 
-  it("draws one line, then the travel leg, the reason dimmed and the first warning, each short", function()
+  it("draws one line, then the travel leg and the first warning, each short, a closed accept's reason left to the hover", function()
     local m = RouteLine.Describe(step, view, look())
     expect(RouteLine.Compact(m)).to_equal(table.concat({
       "|cffffd100107|r" .. DOT .. "Accept Betrayal from Within" .. DOT .. "500 xp" .. DOT .. "Weapons of Choice 2/3",
       "|cffffd100First:|r Take the zeppelin at Grommash Hold to Tirisfal Glades",
-      "|cff9d9d9dSecond Thoughts needs Betrayal from Within first|r",
       "|cffff8040Careful:|r Stay away from the Battleboars (+1)",
     }, "\n"))
   end)
@@ -115,8 +114,8 @@ describe("The step frame's model of a step", function()
     m.danger = { name = "Sunscale Scytheclaw", text = "Sunscale Scytheclaw (elite, lvl 18) near" }
     local lines = {}
     for line in string.gmatch(RouteLine.Compact(m), "[^\n]+") do lines[#lines + 1] = line end
-    expect(lines[4]).to_equal("|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r (+2)")
-    expect(#lines).to_equal(4)
+    expect(lines[3]).to_equal("|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r (+2)")
+    expect(#lines).to_equal(3)
     expect(string.find(RouteLine.Detail(m), "\n|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r\n|cffff8040Careful:|r Stay away", 1, true) ~= nil).to_equal(true)
     -- A step warning about the same mob is not counted twice.
     m.careful = { "Sunscale Scytheclaw (level 18 elite) nearby" }
