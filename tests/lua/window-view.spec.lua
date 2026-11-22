@@ -161,7 +161,7 @@ end)
 describe("Window spell list", function()
   local cat = { spellId = 768, icon = 132115, text = "! Cat Form (Shapeshift)", right = "10", note = "key for your plan",
     tooltip = { "Starts in Moonglade", "key for your plan" }, uiMapId = 1450 }
-  local mark = { spellId = 5232, icon = 136078, text = "Mark of the Wild (Rank 2)", right = "3s   10", tooltip = { "Costs 3s" } }
+  local mark = { spellId = 5232, icon = 136078, text = "Mark of the Wild (Rank 2)", right = "3s   10", tooltip = { "Costs 3s" }, trainer = true }
   local sections = { { title = "What can I train?", lines = {}, search = { value = "" } },
     { title = "Available Now (2)", tone = "now", spells = { cat, mark }, lines = { "Total: 3s." } } }
 
@@ -172,11 +172,13 @@ describe("Window spell list", function()
     expect(V.Rows(sections)[5]).to_equal({ kind = "spell", spell = cat, tone = "now" })
   end)
 
-  it("shows the game's spell tooltip with the notes on hover, opens the quest's map on a click, and filters as the player types", function()
-    local shown, hidden, opened, filter = nil, 0, nil, nil
+  it("shows the game's spell tooltip with the notes on hover, opens the quest's map or points the route at a trainer on a click, and filters as the player types", function()
+    local shown, hidden, opened, filter, trained = nil, 0, nil, nil, {}
     api.ShowSpellTooltip = function(_, id, lines) shown = { id, lines } end
     api.HideTooltip = function() hidden = hidden + 1 end
     api.OpenWorldMap = function(id) opened = id end
+    api.SpellName = function(id) return id == 5232 and "Mark of the Wild" or nil end
+    ns.Facade.Route = { Train = function(_, name) trained[#trained + 1] = name end }
     ns.Facade.Window.SetTrainingFilter = function(_, text) filter = text end
     V.frame = nil
     V:Show("training", sections)
@@ -187,9 +189,12 @@ describe("Window spell list", function()
     expect(hidden).to_equal(1)
     first.scripts.OnClick(first)
     expect(opened).to_equal(1450)
+    expect(trained).to_equal({})
     opened = nil
     second.scripts.OnClick(second)
     expect(opened).to_equal(nil)
+    expect(trained).to_equal({ "Mark of the Wild" })
+    ns.Facade.Route = nil
     local box = V.pools.search[1]
     box:SetText("cat")
     box.scripts.OnTextChanged(box, false)

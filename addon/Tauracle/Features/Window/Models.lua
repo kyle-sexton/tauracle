@@ -74,7 +74,7 @@ local function spellRow(r)
   if r.where then tooltip[1] = "Starts in " .. r.where end
   if r.price then tooltip[#tooltip + 1] = "Costs " .. r.price end
   for _, note in ipairs(r.notes or {}) do tooltip[#tooltip + 1] = note end
-  return { spellId = r.spellId, icon = r.icon, uiMapId = r.uiMapId,
+  return { spellId = r.spellId, icon = r.icon, uiMapId = r.uiMapId, trainer = not r.quest or nil,
     text = (r.quest and "! " or "") .. r.name .. (r.subtext and (" (" .. r.subtext .. ")") or ""),
     right = (r.price and (r.price .. "   ") or "") .. r.level,
     note = #(r.notes or {}) > 0 and table.concat(r.notes, ", ") or nil, tooltip = tooltip }
@@ -110,12 +110,13 @@ end
 --- The spellbook's "What can I train?" page: SpellList, then a line naming what its clicks do.
 function Models.SpellbookPage(list, unplaced)
   local sections = Models.SpellList(list, unplaced)
-  sections[#sections + 1] = { lines = { "Hover a spell for details; Shift-click to link it; right-click to ignore it; click a quest spell for its map. A glow in the spellbook marks a spell not on your bars." } }
+  sections[#sections + 1] = { lines = { "Hover a spell for details; Shift-click to link it; right-click to ignore it; click a trainer spell to point the arrow at your trainer, a quest spell for its map. A glow in the spellbook marks a spell not on your bars." } }
   return sections
 end
 
 --- Training: the spell list (Training:List, as WhatsTraining's "What can I train?": Section.search = { value } is a
---- search box; Section.spells = { { spellId, icon?, text, right, note?, tooltip = { string }, uiMapId? } } with
+--- search box; Section.spells = { { spellId, icon?, text, right, note?, tooltip = { string }, uiMapId?, trainer? (a
+--- trainer teaches it) } } with
 --- `tone` "now" | "soon" | "later"), then `training`'s sections (Training:Extras), then the talent plan ("> " marks
 --- the first plan step the talents lack) under how many points are unspent: with none, that step is one the
 --- player's spent points passed over. `spend` (Talents:SpendAction) is the plan's one-click Spend button. `unplaced`

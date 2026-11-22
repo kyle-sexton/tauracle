@@ -282,31 +282,72 @@ local function finished(player, skipped)
   return out
 end
 
---- Puts a training stop, a class quest or a finished quest's turn-in ahead of the guide's step (RoutePort.Priority), for
---- the player's own state only, unless the player skipped it; sets `note` when a key spell waits on money. Returns
---- `current`.
+-- The class trainers as RoutePort.Priority reads them: { id, name, point, world, town, here (on map `uiMapId`), places,
+-- flight }. A flight serves a trainer on the player's continent only (Flights:Serving names its flight master).
+local function trainerInputs(uiMapId, player)
+  local out = {}
+  for _, t in ipairs(classTrainers()) do
+    local town, w = api.MapName(t.point.uiMapId), world(t.point)
+    local flies = ns.Flights and town and w and player and w.inst == player.inst
+    out[#out + 1] = { id = t.id, name = t.name, point = t.point, world = w, town = town, here = t.point.uiMapId == uiMapId,
+      places = placesOn(t.point.uiMapId), flight = flies and ns.Flights:Serving(w, town) or nil }
+  end
+  return out
+end
+
+local function playerPoint()
+  local px, py, pinst = api.PlayerWorldPosition()
+  return px and { x = px, y = py, inst = pinst } or nil
+end
+
+--- Points the route, and so the arrow, at the class trainer nearest the player for `name` (the spell of a Training
+--- tab row): a stop ahead of the guide's step until a class trainer's window opens or the player skips it, shown while
+--- the route has a step. Says so in a notice. Returns the stop, nil when no trainer is known.
+function Route:Train(name)
+  local ctx, player = self:Context(), playerPoint()
+  local guided = self.current and (self.current.guided or self.current.value)
+  local stop = ns.RoutePort.TrainerStop({ player = player, step = guided and world(self:Point(guided)),
+    hearth = { ready = api.HearthReady() == true, place = api.BindLocation() }, trainers = trainerInputs(ctx.uiMapId, player) }, name)
+  self.chosen = stop
+  if not stop then
+    ns.Notices:Say("Tauracle: no class trainer is known to point the arrow at.")
+    return nil
+  end
+  ns.Notices:Say("Tauracle: next step: " .. stop.text .. ".")
+  self:Refresh()
+  return stop
+end
+
+ns.Events:On("TRAINER_SHOW", function()
+  if Route.chosen and api.IsClassTrainer() then
+    Route.chosen = nil
+    Route:Schedule()
+  end
+end)
+
+--- Puts the trainer the player chose (Route:Train), else a training stop, a class quest or a finished quest's turn-in
+--- ahead of the guide's step (RoutePort.Priority), for the player's own state only, unless the player skipped it; sets
+--- `note` when a key spell waits on money. Returns `current`.
 function Route:Prioritize(current, ctx, st)
   if st ~= state then return current end
+  local chosen = self.chosen
+  if chosen and not ns.RoutePort.Skipped(chosen, ctx) then
+    current.guided, current.value, current.inserted = current.value, chosen, true
+    return current
+  end
   local training = ns.Facade.Training
   local stops = training ~= nil and ns.Features:IsOn("trainingStops")
   local classQuests = training ~= nil and ns.Features:IsOn("classQuests")
   local turnIns = ns.Features:IsOn("routeTurnIns")
   if not (stops or classQuests or turnIns) then return current end
   local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
-  local px, py, pinst = api.PlayerWorldPosition()
-  local player = px and { x = px, y = py, inst = pinst } or nil
+  local player = playerPoint()
   local input = { stops = stops, classQuests = classQuests, turnIns = turnIns, training = p, player = player,
     step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {},
     turnins = turnIns and finished(player, ctx.skipped) or {} }
   if stops then
     input.hearth = { ready = api.HearthReady() == true, place = api.BindLocation() }
-    -- A flight serves a trainer on the player's continent only (Flights:Serving names its flight master).
-    for _, t in ipairs(classTrainers()) do
-      local town, w = api.MapName(t.point.uiMapId), world(t.point)
-      local flies = ns.Flights and town and w and player and w.inst == player.inst
-      input.trainers[#input.trainers + 1] = { id = t.id, name = t.name, point = t.point, world = w, town = town, here = t.point.uiMapId == ctx.uiMapId,
-        places = placesOn(t.point.uiMapId), flight = flies and ns.Flights:Serving(w, town) or nil }
-    end
+    input.trainers = trainerInputs(ctx.uiMapId, player)
   end
   for _, q in ipairs(classQuests and p.quests or {}) do
     local head = q.quests and q.quests[1] and actionable(q.quests[1], st, ctx.level)

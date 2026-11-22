@@ -76,12 +76,12 @@ describe("Training tab spell list", function()
     expect(sections[3].lines).to_equal({})
   end)
 
-  it("draws a row as WhatsTraining does: ! for a quest spell, the rank or form, its level and cost, the notes and where the quest starts", function()
+  it("draws a row as WhatsTraining does: ! for a quest spell, the rank or form, its level and cost, the notes and where the quest starts; a trainer spell marked so", function()
     local spells = M.Training({}, {}, 0, nil, list)[2].spells
     expect(spells[1]).to_equal({ spellId = 768, icon = 1, text = "! Cat Form (Shapeshift)", right = "10", note = "key for your plan, quest Heeding the Call",
       tooltip = { "Starts in Moonglade", "key for your plan", "quest Heeding the Call" }, uiMapId = 1450 })
     expect(spells[2]).to_equal({ spellId = 5232, icon = 2, text = "Mark of the Wild (Rank 2)", right = "3s   10", note = "not on RestedXP's list",
-      tooltip = { "Costs 3s", "not on RestedXP's list" } })
+      tooltip = { "Costs 3s", "not on RestedXP's list" }, trainer = true })
   end)
 
   it("says when nothing is left to train, or nothing matches the search", function()

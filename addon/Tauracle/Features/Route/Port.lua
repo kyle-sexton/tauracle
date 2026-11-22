@@ -356,6 +356,42 @@ local function trip(t, hearth)
   return nil
 end
 
+-- The trainer to go to: one on the player's own map (`here`) first, then the shortest detour, then the id; and its
+-- detour.
+local function nearestTrainer(trainers, player, step, detour)
+  local nearest, yards
+  for _, t in ipairs(trainers or {}) do
+    local d = detour(player, t.world, step)
+    local better = not nearest or (t.here and not nearest.here)
+      or ((t.here == true) == (nearest.here == true) and (d < yards or (d == yards and t.id < nearest.id)))
+    if better then nearest, yards = t, d end
+  end
+  return nearest, yards
+end
+
+-- The stop at trainer `t`. `how` ("hearth" | "fly") is the quick trip to its town, named as the travel leg; the flight
+-- automation flies to `fly.to` (the taxi name of the flight master serving the trainer) from any flight master.
+local function trainStop(t, reason, text, how, hearth)
+  local s = inserted("tauracle:train:" .. t.id, "Train", text or ("Train at " .. t.name), reason, t.point)
+  s.fly, s.trip = { to = t.flight, town = t.town }, how
+  if how == "hearth" then s.travel = "Use your hearthstone: it is bound in " .. hearth.place end
+  if how == "fly" then s.travel = "Fly to " .. t.town .. " from a flight master (you know its flight path)" end
+  return s
+end
+
+--- The stop at the class trainer the player asked for (a spell row of the Training tab): the nearest, as Priority
+--- picks it (own map first, then the shortest detour), reached by hearth or flight when it is off the player's map and
+--- one serves it. `name` is the spell; input is Priority's { player, step, detour?, hearth?, trainers }. nil without a
+--- trainer.
+function Port.TrainerStop(input, name)
+  local detour = input.detour or (ns.RouteGuide and ns.RouteGuide.Detour) or function() return math.huge end
+  local t = nearestTrainer(input.trainers, input.player, input.step, detour)
+  if not t then return nil end
+  local how = not t.here and trip(t, input.hearth) or nil
+  local text = how and string.format("Train %s: %s to %s", name, how, t.town)
+  return trainStop(t, "Train: " .. name .. " (you chose it in the Training tab)", text, how, input.hearth)
+end
+
 --- The step the route puts ahead of the guide's now, or nil; and a note for the step line (a key spell is due but the
 --- money is short: "need ..."). Pure: Features/Route/Service.lua gathers the input.
 ---   input = { stops, classQuests (the switches), player, step (world points: the player, the guide's step), named =
@@ -382,26 +418,13 @@ function Port.Priority(input)
   end
   local training = input.training
   if input.stops and training then
-    -- A trainer on the player's own map (`here`) comes first, then the shortest detour.
-    local nearest, yards
-    for _, t in ipairs(input.trainers or {}) do
-      local d = detour(input.player, t.world, input.step)
-      local better = not nearest or (t.here and not nearest.here)
-        or ((t.here == true) == (nearest.here == true) and (d < yards or (d == yards and t.id < nearest.id)))
-      if better then nearest, yards = t, d end
-    end
+    local nearest, yards = nearestTrainer(input.trainers, input.player, input.step, detour)
     local close = nearest and nearest.here
     local function stop(t, d, tier, names, priceText, key, how)
       offer(tier, d, "train:" .. t.id, function()
         local reason = "Train: " .. table.concat(names, ", ") .. (key and " (key for your plan)" or "") .. ", " .. priceText
         local text = how and string.format("Train %s: %s to %s", table.concat(training.keyNames, ", "), how, t.town)
-        local s = inserted("tauracle:train:" .. t.id, "Train", text or ("Train at " .. t.name), reason, t.point)
-        -- The flight automation flies to `fly.to` (the taxi name of the flight master serving the trainer) from any
-        -- flight master; `trip` is how the stop is reached when it is not a walk.
-        s.fly, s.trip = { to = t.flight, town = t.town }, how
-        if how == "hearth" then s.travel = "Use your hearthstone: it is bound in " .. input.hearth.place end
-        if how == "fly" then s.travel = "Fly to " .. t.town .. " from a flight master (you know its flight path)" end
-        return s
+        return trainStop(t, reason, text, how, input.hearth)
       end)
     end
     if #training.key > 0 then

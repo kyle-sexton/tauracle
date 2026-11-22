@@ -82,6 +82,25 @@ describe("Training stops", function()
   end)
 end)
 
+describe("The trainer the player asks for in the Training tab", function()
+  it("is the one on the player's own map, else the shortest detour, with no money or switch needed", function()
+    local here = trainer(5, 900)
+    here.here = true
+    local s = Port.TrainerStop(input({ stops = false, trainers = { trainer(7, 300), here } }), "Frostbolt")
+    expect({ s.id, s.text, s.reason, s.trip }).to_equal({ "tauracle:train:5", "Train at Trainer 5",
+      "Train: Frostbolt (you chose it in the Training tab)", nil })
+    expect(Port.TrainerStop(input({ trainers = { trainer(7, 300), trainer(9, 100) } }), "Frostbolt").id).to_equal("tauracle:train:9")
+  end)
+
+  it("names the hearth to a trainer's town off the player's map, and is nil with no trainer known", function()
+    local t = trainer(331, 20000)
+    t.town, t.places = "Orgrimmar", { Orgrimmar = true }
+    local s = Port.TrainerStop(input({ hearth = { ready = true, place = "Orgrimmar" }, trainers = { t } }), "Charge")
+    expect({ s.text, s.trip, s.travel }).to_equal({ "Train Charge: hearth to Orgrimmar", "hearth", "Use your hearthstone: it is bound in Orgrimmar" })
+    expect(Port.TrainerStop(input({}), "Charge")).to_be_nil()
+  end)
+end)
+
 describe("Training stops a hearth or flight away", function()
   -- Druid trainers stand in Thunder Bluff and Moonglade only: far from the route, so only a quick trip brings them close.
   local function far(id, town, o)

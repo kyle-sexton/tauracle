@@ -125,8 +125,9 @@ local function spellButton(self)
 end
 
 -- One spell of the Training tab's list: icon, name in its section's colour with the notes in gray, cost and level on
--- the right; hover shows the game's tooltip, a click opens the map where a quest-taught spell's quest starts,
--- Shift-click links the spell in chat and right-click puts it, every rank, on the ignore list.
+-- the right; hover shows the game's tooltip, a click points the route at the nearest trainer for a trainer spell
+-- (Route:Train) or opens the map where a quest-taught spell's quest starts, Shift-click links the spell in chat and
+-- right-click puts it, every rank, on the ignore list.
 local function placeSpell(self, row, y)
   local e, b = row.spell, spellButton(self)
   b:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -y)
@@ -142,6 +143,8 @@ local function placeSpell(self, row, y)
       if name and ns.Facade.Training then ns.Facade.Training:SetIgnored(name, true) end
     elseif api.ShiftDown() then
       api.LinkSpell(e.spellId)
+    elseif e.trainer and ns.Facade.Route then
+      ns.Facade.Route:Train(api.SpellName(e.spellId) or e.text)
     elseif e.uiMapId then
       ns.CombatQueue:Run(function() api.OpenWorldMap(e.uiMapId) end)
     end

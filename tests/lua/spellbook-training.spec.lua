@@ -145,7 +145,7 @@ describe("The spell list in the window and the spellbook", function()
     local page = M.SpellbookPage(list, unplaced)
     local shared = M.SpellList(list, unplaced)
     for i, s in ipairs(shared) do expect(page[i]).to_equal(s) end
-    expect(page[#shared + 1]).to_equal({ lines = { "Hover a spell for details; Shift-click to link it; right-click to ignore it; click a quest spell for its map. A glow in the spellbook marks a spell not on your bars." } })
+    expect(page[#shared + 1]).to_equal({ lines = { "Hover a spell for details; Shift-click to link it; right-click to ignore it; click a trainer spell to point the arrow at your trainer, a quest spell for its map. A glow in the spellbook marks a spell not on your bars." } })
   end)
 end)
 
