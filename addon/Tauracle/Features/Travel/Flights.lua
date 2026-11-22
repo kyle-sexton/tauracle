@@ -226,9 +226,9 @@ function Flights:Master(to)
   return nil
 end
 
--- Yards a taxi covers in a second, for a flight with no time in the data. Basis: judgment (RestedXP's times put a
--- 1500-yard flight at about 50 seconds).
-Flights.FLY_SPEED = 30
+-- Straight-line yards a taxi covers in a second, for a flight with no time in the data. Basis: the median over RestedXP's
+-- 803 Forever flight times between TaxiNodes positions (quartiles 16.6 and 22.6).
+Flights.FLY_SPEED = 19.5
 
 --- Seconds of a flight from flight master `from` (Flights:Masters' entry) to `to` (one, with a world point): the data's
 --- time when `from` is settled and the time is known, else the straight line at FLY_SPEED.
