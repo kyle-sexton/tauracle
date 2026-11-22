@@ -207,16 +207,13 @@ function Flights:Serving(world, town)
   return found
 end
 
---- The known, settled flight master nearest a world point on its continent (where a flight to it lands), or nil.
-function Flights:Nearest(target)
-  local best, bestYards
-  for _, m in ipairs(target and self:Masters() or {}) do
-    if m.world.inst == target.inst and #m.names == 1 and known(m) then
-      local d = yards(m.world, target)
-      if not best or d < bestYards then best, bestYards = m, d end
-    end
+--- The known, settled flight masters on continent `inst`: where a flight there may land.
+function Flights:Landings(inst)
+  local out = {}
+  for _, m in ipairs(self:Masters()) do
+    if m.world.inst == inst and #m.names == 1 and known(m) then out[#out + 1] = m end
   end
-  return best
+  return out
 end
 
 --- The settled flight master named `to`, or nil.

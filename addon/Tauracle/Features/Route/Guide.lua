@@ -65,6 +65,16 @@ function Guide.Path(crossings, from, to)
   return nil
 end
 
+--- Yards walked from world point `from` in zone `fromZone` to `to` in `toZone`: through each crossing of Guide.Path in
+--- turn, the straight line when no crossing joins the zones.
+function Guide.WalkYards(crossings, from, fromZone, to, toZone)
+  local total, at = 0, from
+  for _, leg in ipairs(Guide.Path(crossings, fromZone, toZone) or {}) do
+    total, at = total + distance(at, leg.crossing.world), leg.crossing.world
+  end
+  return total + distance(at, to)
+end
+
 --- The yards the walk from `player` to `step` grows by going through `via` (world points); with no step (or one on
 --- another continent), the walk to `via`. math.huge when `via` is unknown or on another continent than the player.
 function Guide.Detour(player, via, step)

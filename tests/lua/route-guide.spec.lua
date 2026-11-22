@@ -92,6 +92,16 @@ describe("The route arrow's target", function()
   end)
 end)
 
+describe("The yards walked between two places", function()
+  it("go through each zone crossing on the way, else straight", function()
+    expect(Guide.WalkYards(crossings, w(0, 0, 1), 1, w(300, 0, 1), 3)).to_equal(300)
+    -- Zone One to Zone Two through the crossing at (100, 0): 100 there, then the hypotenuse of 100 by 100.
+    expect(Guide.WalkYards(crossings, w(0, 0, 1), 1, w(0, 100, 1), 2)).to_equal(100 + math.sqrt(20000))
+    expect(Guide.WalkYards(crossings, w(0, 0, 1), 2, w(0, 100, 1), 2)).to_equal(100)
+    expect(Guide.WalkYards(crossings, w(0, 0, 1), 9, w(0, 100, 1), 2)).to_equal(100)
+  end)
+end)
+
 describe("Where the arrow aims inside a step", function()
   local function at(x, y) return { point = { uiMapId = 1413, x = x / 1000, y = y / 1000 }, world = w(x, y, 1), name = "Razormane Stalker" } end
 
@@ -257,7 +267,7 @@ describe("The route line and arrow", function()
     api.MapToWorld = function(uiMapId) if uiMapId == 1456 then return -1500, 0, 1 end end
     local taurajo = { id = 10378, name = "Omusa Thunderhorn", names = { "Camp Taurajo, The Barrens" }, world = { x = 0, y = 10, inst = 1 } }
     local tal = { id = 2995, name = "Tal", names = { "Thunder Bluff, Mulgore" }, world = { x = -1500, y = 50, inst = 1 } }
-    ns.Flights = { Master = function(_, to) return to == "Thunder Bluff, Mulgore" and tal or nil end, Nearest = function() return tal end,
+    ns.Flights = { Master = function(_, to) return to == "Thunder Bluff, Mulgore" and tal or nil end, Landings = function() return { tal } end,
       From = function(_, player, to)
         if to ~= "Thunder Bluff, Mulgore" or player.x < -1000 then return nil end
         return taurajo, math.sqrt((player.x - taurajo.world.x) ^ 2 + (player.y - taurajo.world.y) ^ 2)

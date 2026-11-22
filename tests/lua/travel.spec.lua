@@ -252,7 +252,9 @@ describe("Flight masters and the flight to a far step", function()
       -- Never the destination itself, and never across the sea.
       expect(F:From(w(-1500, 10), "Thunder Bluff, Mulgore").name).to_equal("Omusa Thunderhorn")
       expect(F:From(w(0, 0, 0), "Thunder Bluff, Mulgore")).to_be_nil()
-      expect(F:Nearest(w(2900, 3900)).name).to_equal("Doras")
+      local landed = {}
+      for i, m in ipairs(F:Landings(1)) do landed[i] = m.name end
+      expect(landed).to_equal({ "Omusa Thunderhorn", "Tal", "Doras" })
     end)
     with({}, function() expect(F:From(w(30, 40), "Thunder Bluff, Mulgore")).to_be_nil() end)
   end)

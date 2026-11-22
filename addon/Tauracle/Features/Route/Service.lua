@@ -556,27 +556,37 @@ end
 -- Basis: judgment (run speed is 7 yd/s; under 800 yards a flight master's detour rarely pays).
 Route.WALK_SPEED, Route.FLY_FROM = 7, 800
 
-local function yards(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+local function zoneOf(uiMapId) return uiMapId and (api.MapZone(uiMapId) or uiMapId) end
+local function masterZone(m) return zoneOf(m.point and m.point.uiMapId) end
 
 --- The flight leg to a step's point, as Guide.Plan's plan with `to` (the taxi name to fly to): the arrow on the nearest
 --- flight master with a path there (Flights:From) when walking to it, flying (the data's time) and walking on from where
---- the flight lands is faster than walking straight to the step. It lands at the stop's own flight master
---- (RoutePort.Priority's `fly.to`), else at the known flight master nearest the step. nil when walking is faster (after
---- landing or a hearth), the step is on another continent or within FLY_FROM yards (unless the stop is reached by
---- flight), or no known flight path helps.
+--- the flight lands is faster than walking to the step. Every walk follows the zone crossings Guide.Plan walks
+--- (Guide.WalkYards), so a landing beside the step across a border with no road counts the long way round. It lands at
+--- the stop's own flight master (RoutePort.Priority's `fly.to`), else at the known flight master that makes the trip
+--- shortest. nil when walking is faster (after landing or a hearth), the step is on another continent or within
+--- FLY_FROM yards' walk (unless the stop is reached by flight), or no known flight path helps.
 function Route:Flight(step, point)
   local px, py, pinst = api.PlayerWorldPosition()
   local target = world(point)
-  if not (px and target and ns.Flights and target.inst == pinst) then return nil end
+  if not (px and target and ns.Flights and ns.RouteGuide and target.inst == pinst) then return nil end
   local player = { x = px, y = py, inst = pinst }
-  local direct = yards(player, target)
-  if direct < Route.FLY_FROM and step.trip ~= "fly" then return nil end
+  local crossings, there = travelData().crossings, zoneOf(point.uiMapId)
+  local function walk(from, fromZone, to, toZone) return ns.RouteGuide.WalkYards(crossings, from, fromZone, to, toZone) / Route.WALK_SPEED end
+  local here = zoneOf(api.PlayerMapId())
+  local direct = walk(player, here, target, there)
+  if direct * Route.WALK_SPEED < Route.FLY_FROM and step.trip ~= "fly" then return nil end
   local F = ns.Flights
-  local dest = step.fly and step.fly.to and F:Master(step.fly.to) or (not (step.fly and step.fly.to) and F:Nearest(target)) or nil
-  local m, toMaster = F:From(player, dest and dest.names[1])
+  local landings = step.fly and step.fly.to and { F:Master(step.fly.to) } or F:Landings(pinst)
+  local m, dest, best = nil, nil, direct
+  for _, landing in ipairs(landings) do
+    local from = F:From(player, landing.names[1])
+    if from then
+      local seconds = walk(player, here, from.world, masterZone(from)) + F.Seconds(from, landing) + walk(landing.world, masterZone(landing), target, there)
+      if seconds < best then m, dest, best = from, landing, seconds end
+    end
+  end
   if not m then return nil end
-  local seconds = toMaster / Route.WALK_SPEED + F.Seconds(m, dest) + yards(dest.world, target) / Route.WALK_SPEED
-  if seconds >= direct / Route.WALK_SPEED then return nil end
   local place = #m.names == 1 and string.match(m.names[1], "^%s*([^,]-)%s*,") or m.zone or "?"
   local to = dest.names[1]
   return { kind = "flight", to = to, arrow = { instance = m.world.inst, x = m.world.x, y = m.world.y },
