@@ -21,6 +21,8 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 - `node tools/snapshot.mjs --character <name>`: turn `/taur dump quests` output into test fixtures; `--all` (game closed) turns `/taur dump quests all` into `data/quests/*.json`.
 - `node tools/route.mjs [--aggregate]`: compile RestedXP's guides into each faction's `Route.lua`; `--aggregate` builds each faction's `Aggregate.lua` from `data/quests/`.
 
+Driving the addon in the running game (computer use, read-back, write gates): `.claude/skills/control-tauracle/` (read by `/app-control:drive`).
+
 Machine settings live in `tauracle.config.json` (git-ignored); start from `tauracle.config.example.json`.
 
 ## Rules
