@@ -65,9 +65,9 @@ end
 local function signature(lines)
   local parts = {}
   for i, line in ipairs(lines) do
-    parts[i] = table.concat({ tostring(line[1]), tostring(line[2]), tostring(line[3]), tostring(line[4]) }, "")
+    parts[i] = table.concat({ tostring(line[1]), tostring(line[2]), tostring(line[3]), tostring(line[4]) }, "")
   end
-  return table.concat(parts, "")
+  return table.concat(parts, "")
 end
 
 local function tooltipLines(group)
