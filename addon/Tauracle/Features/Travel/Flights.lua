@@ -97,7 +97,7 @@ function Flights:Knows(location)
   return false
 end
 
-local masters
+local masters, mastersFaction
 
 --- Notes the paths a flight master's map shows as reachable (and the one the player stands at), and where the player
 --- stands (`at`, a world point) as the spot of the flight master they talk to. Returns how many are new.
@@ -150,7 +150,8 @@ local LETTER = { Horde = "H", Alliance = "A" }
 --- The faction's flight masters (QuestieDB NPCs with the flight master flag, one per spawn on a known world point),
 --- paired with taxi names (Flights.Pair); read once, again after a new spot is learned.
 function Flights:Masters()
-  if masters then return masters end
+  local faction = api.PlayerFaction()
+  if masters and mastersFaction == faction then return masters end
   -- The first read walks every NPC; it waits until the login burst has passed (as Features/Quests/Townsfolk.lua).
   if not Flights.ready then return {} end
   local function ask(method, ...)
@@ -160,7 +161,7 @@ function Flights:Masters()
   local flags = ask("NpcFlags")
   local found = flags and flags.FLIGHT_MASTER and ask("NpcsWithFlags", { FLIGHT_MASTER = flags.FLIGHT_MASTER })
   if not found then return {} end
-  local faction, npcs, names = api.PlayerFaction(), {}, {}
+  local npcs, names = {}, {}
   for _, npc in ipairs(found.FLIGHT_MASTER or {}) do
     if npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[faction] then
       for _, p in ipairs(npc.points or {}) do
@@ -171,8 +172,29 @@ function Flights:Masters()
   end
   for name in pairs(times() or {}) do names[#names + 1] = name end
   table.sort(names)
-  masters = Flights.Pair(npcs, names, record().at)
+  masters, mastersFaction = Flights.Pair(npcs, names, record().at), faction
   return masters
+end
+
+--- The faction's flight masters (Flights:Masters) none of whose paths the character knows, except one an `ahead`
+--- location (a guide step's `.fp`) names: { id, name, town, location (the taxi name, or the zone while the data cannot
+--- tell several apart), point, world }. None until a flight master's map has been read, as Flights:Knows.
+function Flights:Unlearned(ahead)
+  local r, out = record(), {}
+  if not r.seen then return out end
+  for _, m in ipairs(self:Masters()) do
+    local skip = false
+    for _, name in ipairs(m.names) do
+      skip = skip or r.known[name] == true
+      for _, location in ipairs(ahead or {}) do skip = skip or Flights.Matches(name, location) end
+    end
+    if not skip then
+      local one = #m.names == 1 and m.names[1]
+      out[#out + 1] = { id = m.id, name = m.name, town = one and string.match(one, "^%s*([^,]-)%s*,") or m.zone,
+        location = one or m.zone, point = m.point, world = m.world }
+    end
+  end
+  return out
 end
 
 -- Whether every taxi name a flight master may be is a path the character has, by its exact name: Flights:Knows matches a
@@ -316,6 +338,11 @@ local function routeFlightPaths()
     for _, e in ipairs(item.step.elements) do
       if e.kind == "fp" and e.location and ns.RouteFilter.Applies(e.filter, ctx) then out[#out + 1] = e.location end
     end
+  end
+  -- The route's own "Get the flight path" step.
+  local current = route.current
+  for _, e in ipairs(current and current.inserted and current.value.elements or {}) do
+    if e.kind == "fp" and e.location then out[#out + 1] = e.location end
   end
   return out
 end

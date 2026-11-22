@@ -408,7 +408,8 @@ end
 --- `travel` names the hearth or flight for the step frame's travel leg); 3 a minor spell within MINOR_DETOUR, or a minor class quest within
 --- KEY_DETOUR, or a finished quest (`turnIns` on, input.turnins = { { questId, questName, point?, world?, by? (who takes it),
 --- zone? } }) whose
---- finisher is within TURNIN_DETOUR. A class quest or turn-in the guide names further on is left to the guide, so
+--- finisher is within TURNIN_DETOUR, or a flight path the character lacks (`flightPaths` on, input.unlearned =
+--- Flights:Unlearned's list) whose flight master is within TURNIN_DETOUR. A class quest or turn-in the guide names further on is left to the guide, so
 --- taking it early never moves the route's mark past the steps between.
 function Port.Priority(input)
   local detour = input.detour or (ns.RouteGuide and ns.RouteGuide.Detour) or function() return math.huge end
@@ -481,6 +482,15 @@ function Port.Priority(input)
           or ("Turn in: " .. t.questName)
         return inserted("tauracle:turnin:" .. t.questId, "Turn in", nil, what .. (near and " (on the way)" or " (near your next step)"), t.point,
           { { kind = "turnin", questId = t.questId } })
+      end)
+    end
+  end
+  for _, f in ipairs(input.flightPaths and input.unlearned or {}) do
+    local yards = detour(input.player, f.world, input.step)
+    if yards <= Port.TURNIN_DETOUR then
+      offer(3, yards, "fp:" .. f.id, function()
+        return inserted("tauracle:fp:" .. f.id, "Flight path", nil, string.format("Get the %s flight path (%s)", f.town or "?", f.name or "?"),
+          f.point, { { kind = "fp", location = f.location } })
       end)
     end
   end

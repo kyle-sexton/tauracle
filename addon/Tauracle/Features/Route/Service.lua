@@ -257,6 +257,18 @@ end
 -- { [questId] = true } for the quests the guide's steps from `position` on name (a lookup over an index built once
 -- per route).
 local namedAt = setmetatable({}, { __mode = "k" })
+-- Steps from the guide's place on whose own flight path step the route leaves a flight master (the guide gets it there).
+local FP_AHEAD = 5
+
+-- The `.fp` locations of the guide's steps from `position` on, FP_AHEAD of them.
+local function fpAhead(steps, position)
+  local out = {}
+  for i = position or 1, math.min(#steps, (position or 1) + FP_AHEAD) do
+    for _, e in ipairs(steps[i].elements) do if e.kind == "fp" and e.location then out[#out + 1] = e.location end end
+  end
+  return out
+end
+
 local function namedFrom(steps, position)
   local last = namedAt[steps]
   if not last then
@@ -402,12 +414,14 @@ function Route:Prioritize(current, ctx, st)
   local stops = training ~= nil and ns.Features:IsOn("trainingStops")
   local classQuests = training ~= nil and ns.Features:IsOn("classQuests")
   local turnIns = ns.Features:IsOn("routeTurnIns")
-  if not (stops or classQuests or turnIns) then return current end
+  local flightPaths = ns.Flights ~= nil and ns.Features:IsOn("routeFlightPaths")
+  if not (stops or classQuests or turnIns or flightPaths) then return current end
   local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
   local player = playerPoint()
   local input = { stops = stops, classQuests = classQuests, turnIns = turnIns, training = p, player = player,
     step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {},
-    turnins = turnIns and finished(player, ctx.skipped) or {} }
+    turnins = turnIns and finished(player, ctx.skipped) or {}, flightPaths = flightPaths,
+    unlearned = flightPaths and ns.Flights:Unlearned(fpAhead(current.steps, current.position)) or {} }
   if stops then
     input.hearth = { ready = api.HearthReady() == true, place = api.BindLocation() }
     input.trainers = trainerInputs(ctx.uiMapId, player)

@@ -234,6 +234,39 @@ describe("Class quests first", function()
   end)
 end)
 
+-- A flight path the character lacks, put ahead of the guide's step when its flight master is a short detour (owner,
+-- 2026-11-22: "hey grab the flight path nearby, cause I totally would have missed this"). Faction, class and race play
+-- no part here: Flights:Unlearned hands over only the masters the character's faction can use.
+describe("Flight paths on the way", function()
+  local function fm(id, name, town, off)
+    return { id = id, name = name, town = town, location = town .. ", Somewhere", point = { uiMapId = 1442, x = 0.45, y = 0.6 },
+      world = { x = 500, y = off, inst = 1 } }
+  end
+
+  it("gets a flight path the character lacks whose flight master is a short detour, the arrow on him", function()
+    local s = Port.Priority(input({ stops = false, classQuests = false, flightPaths = true,
+      unlearned = { fm(4312, "Tharm", "Sun Rock Retreat", 20) } }))
+    expect(s.id).to_equal("tauracle:fp:4312")
+    expect(s.label).to_equal("Flight path")
+    expect(s.reason).to_equal("Get the Sun Rock Retreat flight path (Tharm)")
+    expect(s.elements).to_equal({ { kind = "fp", location = "Sun Rock Retreat, Somewhere" } })
+    expect(s.point).to_equal({ uiMapId = 1442, zx = 0.45, zy = 0.6 })
+  end)
+
+  it("works the same for an Alliance flight master, and takes the nearer of two", function()
+    local s = Port.Priority(input({ stops = false, classQuests = false, flightPaths = true,
+      unlearned = { fm(4407, "Teloren", "Stonetalon Peak", 150), fm(4267, "Daelyshia", "Astranaar", 50) } }))
+    expect(s.reason).to_equal("Get the Astranaar flight path (Daelyshia)")
+  end)
+
+  it("leaves one far off the route, and all with the switch off", function()
+    expect(Port.Priority(input({ stops = false, classQuests = false, flightPaths = true, unlearned = { fm(1, "Far", "Far Town", 2000) } })))
+      .to_be_nil()
+    expect(Port.Priority(input({ stops = false, classQuests = false, flightPaths = false, unlearned = { fm(4312, "Tharm", "Sun Rock Retreat", 20) } })))
+      .to_be_nil()
+  end)
+end)
+
 -- A finished quest's turn-in, put ahead of the guide's step when its finisher is a short detour (owner, 2026-11-19:
 -- "Turn in on the way"). The finisher stands `off` yards north of the walk's midpoint.
 describe("Turn-ins on the way", function()
