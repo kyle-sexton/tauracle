@@ -60,17 +60,31 @@ end
 -- The tooltip of a drawn pin and the pins merged into it (MapPins.Group), each pin's lines apart from the next by a
 -- blank line. Pins that `collapse` and share their first line (an objective's quest) show it once, with each other line
 -- once and how many pins repeat it: "Collect Razormane Backstabber x3", or "(3 spots)" after a line that ends in a count;
--- a line marked `once` (where an objective's item comes from) shows once with no count.
+-- a line marked `once` (where an objective's item comes from) shows once with no count. Other pins whose lines are
+-- all the same (one herb from one source, twice) show once, the first line with how many: "Silverleaf (2)".
+local function signature(lines)
+  local parts = {}
+  for i, line in ipairs(lines) do
+    parts[i] = table.concat({ tostring(line[1]), tostring(line[2]), tostring(line[3]), tostring(line[4]) }, "")
+  end
+  return table.concat(parts, "")
+end
+
 local function tooltipLines(group)
-  local blocks, byHead = {}, {}
+  local blocks, byHead, bySame = {}, {}, {}
   for _, pin in ipairs(group) do
     local lines = pinLines(pin)
     local head = pin.collapse and lines[1] and lines[1][1]
     local block = head and byHead[head]
-    if not block then
-      block = { lines = { lines[1] }, counts = { 1 }, at = {} }
+    local same = not head and signature(lines)
+    if same and bySame[same] then
+      bySame[same].repeats = bySame[same].repeats + 1
+      lines = {}
+    elseif not block then
+      block = { lines = { lines[1] }, counts = { 1 }, at = {}, repeats = 1 }
       blocks[#blocks + 1] = block
       if head then byHead[head] = block end
+      if same then bySame[same] = block end
     end
     for i = 2, #lines do
       local at = head and block.at[lines[i][1]]
@@ -88,6 +102,7 @@ local function tooltipLines(group)
     if b > 1 then out[#out + 1] = { " " } end
     for i, line in ipairs(block.lines) do
       local n = block.counts[i]
+      if i == 1 and block.repeats > 1 then line = { line[1] .. " (" .. block.repeats .. ")", line[2], line[3], line[4] } end
       if n > 1 and not line.once then
         local text = line[1] .. (string.find(line[1], " x%d+$") and string.format(" (%d spots)", n) or (" x" .. n))
         line = { text, line[2], line[3], line[4] }

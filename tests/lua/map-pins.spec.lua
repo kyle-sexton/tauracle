@@ -310,11 +310,17 @@ describe("MapPins dots and merged tooltips", function()
     })
   end)
 
-  it("lists unmerged pins one after another, each with its source, as before", function()
-    local a = { key = "node:1", label = "", title = "Copper Vein", provenance = verified }
-    local b = { key = "node:2", label = "", title = "Copper Vein", provenance = verified }
-    expect(ns.MapPins.TooltipLines({ a, b })).to_equal({
-      { "Copper Vein" }, { "Source: QuestieDB", 0.6, 0.6, 0.6 }, { " " }, { "Copper Vein" }, { "Source: QuestieDB", 0.6, 0.6, 0.6 },
+  it("lists merged pins that read the same once, with how many, and different ones one after another", function()
+    local gather = { sourceId = "GatherLite", trust = "verified" }
+    local function node(n, title, p)
+      return { key = "node:" .. n, label = "", provenance = p,
+        lines = { { title }, { "Requires Herbalism (1)", 1, 1, 1 } } }
+    end
+    expect(ns.MapPins.TooltipLines({ node(1, "Silverleaf", gather), node(2, "Silverleaf", gather),
+      node(3, "Peacebloom", gather), node(4, "Silverleaf", verified) })).to_equal({
+      { "Silverleaf (2)" }, { "Requires Herbalism (1)", 1, 1, 1 }, { "Source: GatherLite", 0.6, 0.6, 0.6 },
+      { " " }, { "Peacebloom" }, { "Requires Herbalism (1)", 1, 1, 1 }, { "Source: GatherLite", 0.6, 0.6, 0.6 },
+      { " " }, { "Silverleaf" }, { "Requires Herbalism (1)", 1, 1, 1 }, { "Source: QuestieDB", 0.6, 0.6, 0.6 },
     })
   end)
 end)
