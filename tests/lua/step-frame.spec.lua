@@ -196,6 +196,14 @@ describe("The step frame's model of a step", function()
     expect(RouteLine.Compact(m)).to_equal(reason .. "\n|cffffd100First:|r Fly to Thunder Bluff from Devrak, The Barrens")
   end)
 
+  it("never repeats an inserted stop's line under it when the view adds a note to its reason", function()
+    local reason = "Turn in Ziz Fizziks in Stonetalon Mountains (near your next step)"
+    local m = RouteLine.Describe({ index = 0, variant = "inserted", label = "Turn in", reason = reason, elements = {} },
+      { text = reason .. " - You need 2s more" }, look(), nil, "You need 2s more")
+    expect(m.why).to_equal({ "You need 2s more" })
+    expect(RouteLine.Compact(m)).to_equal(RouteLine.Short(reason, 56) .. "\n|cff9d9d9dYou need 2s more|r")
+  end)
+
   it("labels an inserted stop by what it is instead of its step number 0, on the line and the arrow", function()
     local m = RouteLine.Describe({ index = 0, variant = "inserted", label = "Class quest", reason = "Class quest: Cat Form",
       elements = { { kind = "accept", questId = 10, text = "The Great Cat Spirit" } } }, { text = "Class quest: Cat Form" }, look())

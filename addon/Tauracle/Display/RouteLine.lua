@@ -101,7 +101,8 @@ function RouteLine.Describe(step, view, look, waiting, note)
       end
     end
   end
-  model.action = model.action or (objectiveQuest and look.name(objectiveQuest)) or firstSentence(step.text) or view.text
+  -- A stop with no text of its own is its reason; the view's text adds the notes, which follow as reasons.
+  model.action = model.action or (objectiveQuest and look.name(objectiveQuest)) or firstSentence(step.text) or step.reason or view.text
   if #model.progress == 1 then model.sourceBrief = briefs[1] or nil end
   for _, p in ipairs(model.progress) do
     model.brief[#model.brief + 1] = #model.progress > 1 and (string.match(p, "(%S+ %d+/%d+)$") or p) or p
