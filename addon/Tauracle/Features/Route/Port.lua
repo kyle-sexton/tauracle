@@ -161,8 +161,9 @@ function Port.Skipped(step, ctx)
 end
 
 --- Up to n steps to do, from now on, each { step, position }: steps that apply, block and are not done, at or
---- after the last step with a finished quest or xp element, so a quest the player skipped never pulls the
---- route back. Aggregate steps never set that mark: their quests are done in any order (some through RestedXP).
+--- after the last step with a finished quest, xp or fp element no earlier step names, so a quest the player skipped
+--- never pulls the route back and one named again later never pushes it past the steps between. Aggregate steps
+--- never set that mark: their quests are done in any order (some through RestedXP).
 --- Guides whose top level is below the player's are skipped. The first also carries `passed`: the accept elements
 --- the player cannot take yet on the steps from that mark up to it, which is why the route moved on.
 -- Aggregate routes run to thousands of steps and set no mark, so one pass stops at the n-th open step.
@@ -183,16 +184,27 @@ local function upcomingAggregate(steps, ctx, state, n, level)
   return out
 end
 
+-- What a counted element stands for, whichever step names it: kind and quest (and objective), level and xp, or flight path.
+local function elementKey(e)
+  if e.kind == "xp" then return "xp:" .. e.level .. ":" .. tostring(e.xp) end
+  if e.kind == "fp" then return "fp:" .. tostring(e.location) end
+  return e.kind .. ":" .. tostring(e.questId) .. ":" .. tostring(e.objective)
+end
+
 function Port.Upcoming(steps, ctx, state, n)
   if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
-  local level, open, mark = state:Level(), {}, 1
+  local level, open, mark, seen = state:Level(), {}, 1, {}
   for i, step in ipairs(steps) do
     if (step.top == nil or step.top >= level) and Port.Applies(step, ctx, state) then
       local count = 0
       for _, element in ipairs(step.elements) do
         local status = Port.Element(element, ctx, state)
+        -- A guide naming a done element again later (an accept taken early) leaves the mark where it first was.
+        local key = status ~= nil and elementKey(element)
+        local first = key and not seen[key]
+        if key then seen[key] = true end
         if status == "done" then
-          if step.variant ~= "aggregate" then mark = i end
+          if first and step.variant ~= "aggregate" then mark = i end
         elseif status == "open" then
           count = count + 1
         end
