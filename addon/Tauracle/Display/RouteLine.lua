@@ -201,7 +201,10 @@ function RouteLine.Detail(model, upcoming)
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. model.travel end
   if model.aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. string.gsub(model.aim, "^Arrow: ", "") end
   for _, s in ipairs(model.sources or {}) do lines[#lines + 1] = GOLD .. "Where:|r " .. s end
-  for _, w in ipairs(model.why) do lines[#lines + 1] = DIM .. w .. "|r" end
+  -- A step with no words of its own has its reasons as its first line already.
+  for _, w in ipairs(model.why) do
+    if w ~= model.full then lines[#lines + 1] = DIM .. w .. "|r" end
+  end
   if upcoming and #upcoming > 0 then
     lines[#lines + 1] = GOLD .. "Next|r"
     for _, m in ipairs(upcoming) do lines[#lines + 1] = DIM .. RouteLine.Headline(m, true) .. "|r" end
