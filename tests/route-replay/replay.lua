@@ -615,7 +615,11 @@ local function render(ctx, guide)
       if open then
         checkHeadline(id, step, head)
         checkText("step frame", id, compact)
-        checkText("hover panel", id, ns.RouteLine.Detail(model, {}))
+        local hover = lines(ns.RouteLine.Detail(model, {}))
+        checkText("hover panel", id, table.concat(hover, "\n"))
+        for j = 2, #hover do
+          if string.find(hover[1], hover[j], 1, true) then fail("hover panel: a line its first line already says", id .. ": " .. hover[j]) end
+        end
       end
     end
     local ok2, plan = protect("Guide", id, route.Guide, route, step)

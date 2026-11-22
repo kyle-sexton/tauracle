@@ -191,7 +191,7 @@ function RouteLine.Compact(model)
 end
 
 --- The hover panel's text: the guide's full text and place, every warning, the travel leg, the arrow's aim, where each
---- open objective's item comes from, every reason, and the headlines of the next steps.
+--- open objective's item comes from, every reason the full text does not already say, and the headlines of the next steps.
 function RouteLine.Detail(model, upcoming)
   -- The guide's own point stays here for reference when the arrow aims elsewhere.
   local where = model.where and ((model.aim and "guide point " or "") .. model.where)
@@ -201,9 +201,9 @@ function RouteLine.Detail(model, upcoming)
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. model.travel end
   if model.aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. string.gsub(model.aim, "^Arrow: ", "") end
   for _, s in ipairs(model.sources or {}) do lines[#lines + 1] = GOLD .. "Where:|r " .. s end
-  -- A step with no words of its own has its reasons as its first line already.
+  -- The first line (Route:View's text) already holds the step's reasons and note it joins in; only the rest follow.
   for _, w in ipairs(model.why) do
-    if w ~= model.full then lines[#lines + 1] = DIM .. w .. "|r" end
+    if not string.find(model.full, w, 1, true) then lines[#lines + 1] = DIM .. w .. "|r" end
   end
   if upcoming and #upcoming > 0 then
     lines[#lines + 1] = GOLD .. "Next|r"
