@@ -189,6 +189,13 @@ describe("The step frame's model of a step", function()
     expect(RouteLine.Headline(m)).to_equal("Train at Gennia Runetotem")
   end)
 
+  it("shows an inserted turn-in's reason once, as its line, when the reason is all the step says", function()
+    local reason = "Turn in: Ziz Fizziks (near your next step)"
+    local m = RouteLine.Describe({ index = 0, variant = "inserted", label = "Turn in", reason = reason, elements = {} }, { text = reason }, look())
+    m.travel = "Fly to Thunder Bluff from Devrak, The Barrens"
+    expect(RouteLine.Compact(m)).to_equal(reason .. "\n|cffffd100First:|r Fly to Thunder Bluff from Devrak, The Barrens")
+  end)
+
   it("labels an inserted stop by what it is instead of its step number 0, on the line and the arrow", function()
     local m = RouteLine.Describe({ index = 0, variant = "inserted", label = "Class quest", reason = "Class quest: Cat Form",
       elements = { { kind = "accept", questId = 10, text = "The Great Cat Spirit" } } }, { text = "Class quest: Cat Form" }, look())

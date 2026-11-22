@@ -106,7 +106,8 @@ function RouteLine.Describe(step, view, look, waiting, note)
   for _, p in ipairs(model.progress) do
     model.brief[#model.brief + 1] = #model.progress > 1 and (string.match(p, "(%S+ %d+/%d+)$") or p) or p
   end
-  if step.reason then model.why[1] = step.reason end
+  -- A stop whose reason is all it says has the reason as its line already.
+  if step.reason and step.reason ~= model.action then model.why[1] = step.reason end
   local seen = {}
   for _, list in ipairs({ blocked, waiting or {} }) do
     for _, e in ipairs(list) do
