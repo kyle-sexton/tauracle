@@ -296,6 +296,12 @@ describe("Turn-ins on the way", function()
     expect(Port.Priority(input({ turnIns = true, turnins = { ziz } })).reason).to_equal("Turn in Ziz Fizziks in Stonetalon Mountains (on the way)")
   end)
 
+  it("names the zone when the data knows no finisher", function()
+    local keg = keg(150)
+    keg.zone = "The Barrens"
+    expect(Port.Priority(input({ turnIns = true, turnins = { keg } })).reason).to_equal("Turn in Chen's Empty Keg in The Barrens (on the way)")
+  end)
+
   it("says on the way only for a finisher near the player, not one by a far next step", function()
     local far = { questId = 6629, questName = "Kill Grundig Darkcloud", point = { uiMapId = 1442, x = 0.6, y = 0.6 },
       world = { x = 4000, y = 50, inst = 1 } }

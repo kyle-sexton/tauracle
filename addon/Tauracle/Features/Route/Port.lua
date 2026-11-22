@@ -490,7 +490,8 @@ function Port.Priority(input)
           and math.sqrt((input.player.x - t.world.x) ^ 2 + (input.player.y - t.world.y) ^ 2) <= KEY_DETOUR
         -- A finisher the quest's name already names ("Ziz Fizziks") is not named twice.
         local by = t.by and not string.find(t.questName, t.by, 1, true) and (" to " .. t.by) or ""
-        local what = t.by and ("Turn in " .. t.questName .. by .. (t.zone and (" in " .. t.zone) or "")) or ("Turn in: " .. t.questName)
+        -- The zone is named whether or not the data knows the finisher (an object, say, takes some quests).
+        local what = (t.by or t.zone) and ("Turn in " .. t.questName .. by .. (t.zone and (" in " .. t.zone) or "")) or ("Turn in: " .. t.questName)
         return inserted("tauracle:turnin:" .. t.questId, "Turn in", nil, what .. (near and " (on the way)" or " (near your next step)"), t.point,
           { { kind = "turnin", questId = t.questId } })
       end)
