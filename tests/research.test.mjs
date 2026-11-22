@@ -137,6 +137,15 @@ test('the shared macros are cited and checked like a class file\'s, and each cla
   }
 });
 
+// The potions QuestieDB's Forever item store names (X-Item-<id>-S), strongest first; each Forever copy beside the
+// Classic potion of its name, ahead of it when a vendor sells the copy (X-Item-<id>-14: 223913, 223914 only).
+test('TAUR_Panic lists every Classic potion and its Forever copies by strength, a vendor-sold copy first', () => {
+  const panic = shared.macros.find((m) => m.name === 'TAUR_Panic');
+  const list = (kind) => panic.body.match(new RegExp(`${kind}:([\\d|]+)`))[1];
+  assert.equal(list('hpotion'), '223913|13446|3928|288896|223914|1710|287977|929|858|287967|118|287966');
+  assert.equal(list('mpotion'), '13444|13443|288897|6149|3827|3385|287969|2455|287968');
+});
+
 test('TAUR_Panic: a press the strongest healing potion, shift the strongest mana potion; no racial, no bandage, and its own nothing icon', () => {
   const panic = shared.macros.find((m) => m.name === 'TAUR_Panic');
   assert.deepEqual(panic.body.split('\n').map((l) => l.replace(/\{\?(\w+):.*$/, '$1')), ['/use [mod:shift] mpotion', '/use [nomod:shift] hpotion']);
