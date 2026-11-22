@@ -87,9 +87,9 @@ describe("The trainer the player asks for in the Training tab", function()
     local here = trainer(5, 900)
     here.here = true
     local s = Port.TrainerStop(input({ stops = false, trainers = { trainer(7, 300), here } }), "Frostbolt")
-    expect({ s.id, s.text, s.reason, s.trip }).to_equal({ "tauracle:train:5", "Train at Trainer 5",
+    expect({ s.id, s.text, s.reason, s.trip }).to_equal({ "tauracle:chosen-train:5", "Train at Trainer 5",
       "Train: Frostbolt (you chose it in the Training tab)", nil })
-    expect(Port.TrainerStop(input({ trainers = { trainer(7, 300), trainer(9, 100) } }), "Frostbolt").id).to_equal("tauracle:train:9")
+    expect(Port.TrainerStop(input({ trainers = { trainer(7, 300), trainer(9, 100) } }), "Frostbolt").id).to_equal("tauracle:chosen-train:9")
   end)
 
   it("names the hearth to a trainer's town off the player's map, and is nil with no trainer known", function()

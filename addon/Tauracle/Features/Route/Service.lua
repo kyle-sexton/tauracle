@@ -313,8 +313,13 @@ function Route:Train(name)
     ns.Notices:Say("Tauracle: no class trainer is known to point the arrow at.")
     return nil
   end
-  ns.Notices:Say("Tauracle: next step: " .. stop.text .. ".")
   self:Refresh()
+  if not (self.current and self.current.value == stop) then
+    self.chosen = nil
+    ns.Notices:Say("Tauracle: the route shows no step now (switched off, ended, or the trainer's zone set aside), so the arrow cannot point at your trainer.")
+    return nil
+  end
+  ns.Notices:Say("Tauracle: next step: " .. stop.text .. ".")
   return stop
 end
 
@@ -331,7 +336,11 @@ end)
 function Route:Prioritize(current, ctx, st)
   if st ~= state then return current end
   local chosen = self.chosen
-  if chosen and not ns.RoutePort.Skipped(chosen, ctx) then
+  if chosen and ns.RoutePort.Skipped(chosen, ctx) then
+    -- Skipped once, the chosen stop is gone: its skip is let go, so a later click on the same trainer shows it again.
+    self.chosen = nil
+    if ns.RouteChoices then ns.RouteChoices:Forget(chosen) end
+  elseif chosen then
     current.guided, current.value, current.inserted = current.value, chosen, true
     return current
   end

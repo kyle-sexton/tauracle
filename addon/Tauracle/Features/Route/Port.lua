@@ -369,10 +369,11 @@ local function nearestTrainer(trainers, player, step, detour)
   return nearest, yards
 end
 
--- The stop at trainer `t`. `how` ("hearth" | "fly") is the quick trip to its town, named as the travel leg; the flight
--- automation flies to `fly.to` (the taxi name of the flight master serving the trainer) from any flight master.
-local function trainStop(t, reason, text, how, hearth)
-  local s = inserted("tauracle:train:" .. t.id, "Train", text or ("Train at " .. t.name), reason, t.point)
+-- The stop at trainer `t`, its id `kind` .. the trainer's id. `how` ("hearth" | "fly") is the quick trip to its town,
+-- named as the travel leg; the flight automation flies to `fly.to` (the taxi name of the flight master serving the
+-- trainer) from any flight master.
+local function trainStop(kind, t, reason, text, how, hearth)
+  local s = inserted(kind .. t.id, "Train", text or ("Train at " .. t.name), reason, t.point)
   s.fly, s.trip = { to = t.flight, town = t.town }, how
   if how == "hearth" then s.travel = "Use your hearthstone: it is bound in " .. hearth.place end
   if how == "fly" then s.travel = "Fly to " .. t.town .. " from a flight master (you know its flight path)" end
@@ -381,15 +382,15 @@ end
 
 --- The stop at the class trainer the player asked for (a spell row of the Training tab): the nearest, as Priority
 --- picks it (own map first, then the shortest detour), reached by hearth or flight when it is off the player's map and
---- one serves it. `name` is the spell; input is Priority's { player, step, detour?, hearth?, trainers }. nil without a
---- trainer.
+--- one serves it. Its id ("tauracle:chosen-train:<npcId>") is not the training stop's, so a skip of either leaves the
+--- other. `name` is the spell; input is Priority's { player, step, detour?, hearth?, trainers }. nil without a trainer.
 function Port.TrainerStop(input, name)
   local detour = input.detour or (ns.RouteGuide and ns.RouteGuide.Detour) or function() return math.huge end
   local t = nearestTrainer(input.trainers, input.player, input.step, detour)
   if not t then return nil end
   local how = not t.here and trip(t, input.hearth) or nil
   local text = how and string.format("Train %s: %s to %s", name, how, t.town)
-  return trainStop(t, "Train: " .. name .. " (you chose it in the Training tab)", text, how, input.hearth)
+  return trainStop("tauracle:chosen-train:", t, "Train: " .. name .. " (you chose it in the Training tab)", text, how, input.hearth)
 end
 
 --- The step the route puts ahead of the guide's now, or nil; and a note for the step line (a key spell is due but the
@@ -424,7 +425,7 @@ function Port.Priority(input)
       offer(tier, d, "train:" .. t.id, function()
         local reason = "Train: " .. table.concat(names, ", ") .. (key and " (key for your plan)" or "") .. ", " .. priceText
         local text = how and string.format("Train %s: %s to %s", table.concat(training.keyNames, ", "), how, t.town)
-        return trainStop(t, reason, text, how, input.hearth)
+        return trainStop("tauracle:train:", t, reason, text, how, input.hearth)
       end)
     end
     if #training.key > 0 then

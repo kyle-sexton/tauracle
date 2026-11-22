@@ -40,6 +40,12 @@ function Choices:Skip(step)
   return true
 end
 
+--- Takes one step's skip back.
+function Choices:Forget(step)
+  local k = key(step)
+  if k then mine().skipped[k] = nil end
+end
+
 --- Takes every skip back. Returns how many there were.
 function Choices:Unskip()
   local count = 0

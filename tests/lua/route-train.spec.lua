@@ -26,6 +26,7 @@
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
+-- loads: addon/Tauracle/Features/Route/Choices.lua
 
 -- An Orc Warrior on the Durotar route clicks a trainer spell in the Training tab: the route, and its arrow, lead to
 -- the nearest Warrior Trainer QuestieDB knows until a class trainer's window opens.
@@ -97,7 +98,7 @@ describe("A trainer spell clicked in the Training tab", function()
   it("puts the nearest friendly trainer of the player's class ahead of the route, and points the arrow at him", function()
     Route:Refresh()
     local guided = Route:Current().value.id
-    expect(Route:Train("Charge").id).to_equal("tauracle:train:3153")
+    expect(Route:Train("Charge").id).to_equal("tauracle:chosen-train:3153")
     local current = Route:Current()
     expect({ current.value.text, current.inserted, current.guided.id }).to_equal({ "Train at Frang", true, guided })
     expect(ns.Arrow.target).to_equal({ uiMapId = 1411, x = 0.42, y = 0.69 })
@@ -114,11 +115,32 @@ describe("A trainer spell clicked in the Training tab", function()
   it("stays through a profession trainer's window, and goes back to the guide's step once a class trainer's opens", function()
     classTrainer = false
     ns.Events:Dispatch("TRAINER_SHOW")
-    expect(Route:Current().value.id).to_equal("tauracle:train:3153")
+    expect(Route:Current().value.id).to_equal("tauracle:chosen-train:3153")
     classTrainer = true
     ns.Events:Dispatch("TRAINER_SHOW")
     expect(Route:Current().inserted).to_be_nil()
     local t = ns.Arrow.target
     expect(t ~= nil and t.x == 0.42 and t.y == 0.69).to_equal(false)
+  end)
+
+  it("shows though the training stop at that trainer was skipped, and a skip of it lets it go and forgets the skip", function()
+    local skipped = ns.RouteChoices:Skipped()
+    skipped["tauracle:train:3153"] = true
+    expect(Route:Train("Charge").id).to_equal("tauracle:chosen-train:3153")
+    expect(ns.RouteChoices:Skip(Route:Current().value)).to_equal(true)
+    Route:Refresh()
+    expect(Route:Current().inserted).to_be_nil()
+    expect({ skipped["tauracle:train:3153"], skipped["tauracle:chosen-train:3153"] }).to_equal({ true, nil })
+    expect(Route:Train("Charge").id).to_equal("tauracle:chosen-train:3153")
+    skipped["tauracle:train:3153"] = nil
+    ns.Events:Dispatch("TRAINER_SHOW")
+  end)
+
+  it("says the arrow cannot point at the trainer while the route shows no step", function()
+    ns.Settings:Set("routeLine", false)
+    expect(Route:Train("Charge")).to_be_nil()
+    expect(ns.Notices:Recent()[1].text).to_equal("Tauracle: the route shows no step now (switched off, ended, or the trainer's zone set aside), so the arrow cannot point at your trainer.")
+    expect(Route.chosen).to_be_nil()
+    ns.Settings:Set("routeLine", true)
   end)
 end)
