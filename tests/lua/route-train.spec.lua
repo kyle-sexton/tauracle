@@ -27,6 +27,7 @@
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
+-- loads: addon/Tauracle/Features/Route/Pins.lua
 
 -- An Orc Warrior on the Durotar route clicks a trainer spell in the Training tab: the route, and its arrow, lead to
 -- the nearest Warrior Trainer QuestieDB knows until a class trainer's window opens.
@@ -93,6 +94,14 @@ end
 ns.Sources = registry
 
 local Route = ns.Facade.Route
+api.WatchWorldMap = function() end
+ns.Events:Dispatch("PLAYER_LOGIN")
+
+local function lastStep()
+  local found
+  for _, e in ipairs(TauracleJournal.entries) do if e.kind == "route-step" then found = e end end
+  return found
+end
 
 describe("A trainer spell clicked in the Training tab", function()
   it("puts the nearest friendly trainer of the player's class ahead of the route, and points the arrow at him", function()
@@ -103,6 +112,13 @@ describe("A trainer spell clicked in the Training tab", function()
     expect({ current.value.text, current.inserted, current.guided.id }).to_equal({ "Train at Frang", true, guided })
     expect(ns.Arrow.target).to_equal({ uiMapId = 1411, x = 0.42, y = 0.69 })
     expect(ns.Notices:Recent()[1].text).to_equal("Tauracle: next step: Train at Frang.")
+  end)
+
+  it("pins him on the map, and journals his place as the step's, beside the player's", function()
+    local pins = ns.MapPins.layers.route or {}
+    expect(#pins > 0 and pins[1].point or false).to_equal({ uiMapId = 1411, x = 0.42, y = 0.69 })
+    local e = lastStep()
+    expect({ e.subject, e.data.uiMapId, e.data.x, e.data.y, e.data.at }).to_equal({ "tauracle:chosen-train:3153", 1411, 0.42, 0.69, "1411:0.500,0.500" })
   end)
 
   it("keeps the arrow on him through the route's refreshes", function()

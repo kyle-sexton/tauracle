@@ -901,10 +901,12 @@ function Route:Refresh()
   local highlight
   if current then
     local step, ctx = current.value, self:Context()
-    local uiMapId, x, y = api.PlayerMapPosition()
+    -- uiMapId, x, y: the step's place (where the arrow and the pin lead); at: the player's.
+    local point, pmap, px, py = self:Point(step), api.PlayerMapPosition()
     ns.Journal:Append("route-step", step.id, {
       guide = step.guide, index = step.index, variant = step.variant, level = ctx.level, quests = questIds(step),
-      text = step.text, source = current.provenance.sourceId, uiMapId = uiMapId, x = x, y = y,
+      text = step.text, source = current.provenance.sourceId, uiMapId = point and point.uiMapId, x = point and point.x, y = point and point.y,
+      at = pmap and string.format("%s:%.3f,%.3f", tostring(pmap), px or 0, py or 0) or nil,
     })
     highlight = ns.RoutePort.Highlight(step, ctx, state)
   end

@@ -64,6 +64,9 @@ function Pins:Refresh()
   local current = ns.Features:IsOn("routePins") and route and route:Current() or nil
   local pins, lines = {}, {}
   if current then pins, lines = Pins.For(current.value, route:Context(), api.MapPosFromWorld, current.provenance) end
+  local first = pins[1] and pins[1].point
+  ns.Journal:Append("route-pins", current and current.value.id or "none", { count = #pins,
+    uiMapId = first and first.uiMapId, x = first and first.x, y = first and first.y })
   ns.CombatQueue:Run(function()
     ns.MapPins:Replace("route", pins)
     ns.MapPins:SetLines("route", lines)

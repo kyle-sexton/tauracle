@@ -19,6 +19,9 @@ local api = ns.ClientApi
 api.InCombat = function() return false end
 api.Library = function() return nil end
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
+api.Now = function() return 1 end
+TauracleJournal = nil
+ns.Journal:Init()
 local P = ns.RoutePins
 local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 10, game = "FOREVER" }
 local provenance = { sourceId = "RestedXP", trust = "verified" }
