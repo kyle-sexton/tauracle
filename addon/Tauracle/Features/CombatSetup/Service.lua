@@ -666,5 +666,23 @@ function CombatSetup.LootChanges(cvarOf)
   return list
 end
 
+--- Undoing the last setup's loot settings, from each CVar's value before and after it (name -> value, only the CVars
+--- it changed) and cvarOf(name) now: each one still holding the setup's value goes back; one changed since is left
+--- (`changed`). { sets = { { name, value } }, changed = { name } }, in LOOT order.
+function CombatSetup.RestoreLoot(before, after, cvarOf)
+  local out = { sets = {}, changed = {} }
+  for _, s in ipairs(CombatSetup.LOOT) do
+    local was, set = before[s.name], after[s.name]
+    if was ~= nil and set ~= nil and was ~= set then
+      if cvarOf(s.name) ~= set then
+        out.changed[#out.changed + 1] = s.name
+      else
+        out.sets[#out.sets + 1] = { name = s.name, value = was }
+      end
+    end
+  end
+  return out
+end
+
 ns.Facade:Register("CombatSetup", CombatSetup)
 ns.Boot:Step("Features\\CombatSetup\\Service.lua")

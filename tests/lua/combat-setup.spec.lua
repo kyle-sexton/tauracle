@@ -366,6 +366,28 @@ describe("Combat setup templates", function()
     expect(out.changed).to_equal({ "BUTTON4" })
   end)
 
+  -- Each loot CVar x whether the setup changed it x whether the player changed it since.
+  local WAS, SET, PLAYER = { autoLootDefault = "0", SoftTargetInteract = "1" }, { autoLootDefault = "1", SoftTargetInteract = "3" },
+    { autoLootDefault = "0", SoftTargetInteract = "2" }
+  for _, name in ipairs({ "autoLootDefault", "SoftTargetInteract" }) do
+    for _, changed in ipairs({ true, false }) do
+      for _, since in ipairs({ false, true }) do
+        it(string.format("undoes loot CVar %s: setup changed it %s, player changed it since %s", name, tostring(changed), tostring(since)), function()
+          local before, after = {}, {}
+          if changed then before[name], after[name] = WAS[name], SET[name] end
+          local now = since and PLAYER[name] or (changed and SET[name] or WAS[name])
+          local out = CS.RestoreLoot(before, after, function(n) return n == name and now or nil end)
+          if changed and not since then
+            expect(out.sets).to_equal({ { name = name, value = WAS[name] } })
+          else
+            expect(out.sets).to_equal({})
+          end
+          expect(out.changed).to_equal((changed and since) and { name } or {})
+        end)
+      end
+    end
+  end
+
   it("reads what a food or drink restores from its tooltip", function()
     local food = CS.Restores("Moist Cornbread\nRequires Level 15\nUse: Restores 243.6 health over 21 sec. Must remain seated while eating.")
     expect(food.health).to_equal(243.6)
@@ -1382,6 +1404,91 @@ describe("The bars stay yours", function()
     game.slots[11] = nil
     setupDialog():Hide()
     lootDialog():Hide()
+  end)
+
+  -- Set up again (the bars too when they differ), answering the loot confirm when it shows.
+  local function setUp(loot)
+    setupDialog():Hide()
+    lootDialog():Hide()
+    CS:Offer("again")
+    if setupDialog().shown then click("TauracleCombatSetup", "Set up") end
+    if lootDialog().shown then click("TauracleLootSettings", loot) end
+  end
+  -- A /reload: the saved character table comes back as a copy, nothing else of this session.
+  local function reload()
+    local function copy(t)
+      if type(t) ~= "table" then return t end
+      local out = {}
+      for k, v in pairs(t) do out[k] = copy(v) end
+      return out
+    end
+    TauracleCharacter = copy(TauracleCharacter)
+  end
+
+  -- Which CVar the player changes after the setup (to SoftTargetInteract 2, autoLootDefault 0), x a reload between.
+  for _, since in ipairs({ "none", "autoLootDefault", "SoftTargetInteract" }) do
+    for _, reloaded in ipairs({ false, true }) do
+      it(string.format("Undo puts back the loot settings the setup turned on (player changed %s since, reload %s)", since, tostring(reloaded)), function()
+        game.cvars.autoLootDefault, game.cvars.SoftTargetInteract = "0", "1"
+        setUp("Turn on")
+        expect(game.cvars.autoLootDefault).to_equal("1")
+        expect(game.cvars.SoftTargetInteract).to_equal("3")
+        if reloaded then reload() end
+        local mine = { autoLootDefault = "0", SoftTargetInteract = "2" }
+        if since ~= "none" then game.cvars[since] = mine[since] end
+        CS:Undo()
+        expect(game.cvars.autoLootDefault).to_equal("0")
+        expect(game.cvars.SoftTargetInteract).to_equal(since == "SoftTargetInteract" and "2" or "1")
+        local data, lines = last("combat-setup").data, reports[#reports]
+        expect(data.cvars).to_equal(({ none = "autoLootDefault:0,SoftTargetInteract:1", autoLootDefault = "SoftTargetInteract:1",
+          SoftTargetInteract = "autoLootDefault:0" })[since])
+        expect(data.cvarsChanged).to_equal(since == "none" and "" or since)
+        local put = { none = "Loot settings put back: Auto loot (autoLootDefault 0), Interact key (SoftTargetInteract 1)",
+          autoLootDefault = "Loot settings put back: Interact key (SoftTargetInteract 1)",
+          SoftTargetInteract = "Loot settings put back: Auto loot (autoLootDefault 0)" }
+        expect(table.concat(lines, "\n"):find(put[since], 1, true) ~= nil).to_equal(true)
+        if since ~= "none" then
+          expect(lines[#lines]).to_equal("Loot settings left as you changed them since: "
+            .. (since == "autoLootDefault" and "Auto loot" or "Interact key"))
+        end
+        -- Undone once: a second Undo has nothing left.
+        CS:Undo()
+        expect(reports[#reports][1]).to_equal("No setup to undo.")
+      end)
+    end
+  end
+
+  it("Undo puts back only the loot setting the setup changed", function()
+    game.cvars.autoLootDefault, game.cvars.SoftTargetInteract = "1", "1"
+    setUp("Turn on")
+    expect(game.cvars.SoftTargetInteract).to_equal("3")
+    CS:Undo()
+    expect(game.cvars.autoLootDefault).to_equal("1")
+    expect(game.cvars.SoftTargetInteract).to_equal("1")
+    expect(last("combat-setup").data.cvars).to_equal("SoftTargetInteract:1")
+  end)
+
+  it("a setup that changed no loot setting leaves them on Undo, even after an earlier setup that did", function()
+    game.cvars.autoLootDefault, game.cvars.SoftTargetInteract = "0", "1"
+    setUp("Turn on")
+    game.slots[1] = nil
+    setUp("Turn on")
+    expect(lootDialog().shown).to_equal(false)
+    CS:Undo()
+    expect(game.cvars.autoLootDefault).to_equal("1")
+    expect(game.cvars.SoftTargetInteract).to_equal("3")
+    expect(last("combat-setup").data.cvars).to_equal("")
+    expect(table.concat(reports[#reports], "\n"):find("Loot settings", 1, true)).to_be_nil()
+  end)
+
+  it("declining the loot settings leaves nothing for Undo to put back", function()
+    game.cvars.autoLootDefault, game.cvars.SoftTargetInteract = "0", "1"
+    setUp("Not now")
+    expect(game.cvars.autoLootDefault).to_equal("0")
+    game.cvars.autoLootDefault = "1"
+    CS:Undo()
+    expect(game.cvars.autoLootDefault).to_equal("1")
+    expect(last("combat-setup").data.cvars).to_equal("")
   end)
 end)
 

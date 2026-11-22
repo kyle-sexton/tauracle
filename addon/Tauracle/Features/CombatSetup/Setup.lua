@@ -377,11 +377,15 @@ function CS:Apply(offer)
   s.confirmed, s.declined = true, nil
   s.barsBefore, s.barsAfter = before, snapshot()
   s.bindsBefore, s.bindsAfter = bindsBefore, bindsAfter
+  -- A new setup: Undo puts back only the loot settings its own loot confirm turns on (finish).
+  s.lootBefore, s.lootAfter = nil, nil
   return { subject = "setup", data = {
     created = join(created), edits = edits, placed = table.concat(placed, ","), moved = table.concat(moved, ","),
     deleted = join(deleted), bindings = table.concat(bound, ","), skipped = skippedText(read), full = join(read.diff.full),
   } }
 end
+
+local LOOT_NAMES = { autoLootDefault = "Auto loot", SoftTargetInteract = "Interact key" }
 
 local function lootText(changes)
   local lines = {}
@@ -409,7 +413,13 @@ local function finish(entry)
     entry = entry or { subject = "loot", data = {} }
     if not yes then return journal() end
     ns.CombatQueue:Run(function()
-      for _, c in ipairs(CS.LootChanges(api.GetCVar)) do api.SetCVar(c.name, c.value) end
+      for _, c in ipairs(CS.LootChanges(api.GetCVar)) do
+        -- Kept for Undo (saved with the character, so a /reload keeps it): each CVar that took the new value.
+        if api.SetCVar(c.name, c.value) and c.was ~= nil and api.GetCVar(c.name) == c.value then
+          s.lootBefore, s.lootAfter = s.lootBefore or {}, s.lootAfter or {}
+          s.lootBefore[c.name], s.lootAfter[c.name] = c.was, c.value
+        end
+      end
       journal()
     end)
   end)
@@ -531,14 +541,17 @@ function CS:Again()
   CS:Offer("again")
 end
 
---- The Tools "Undo last setup": out of combat, puts back each slot and key binding the last setup changed that
---- nobody changed since (Service.lua Restore, RestoreBindings), says in the Tools tab what it did and could not, and
---- forgets that setup.
+--- The Tools "Undo last setup": out of combat, puts back each slot, key binding and loot setting the last setup
+--- changed that nobody changed since (Service.lua Restore, RestoreBindings, RestoreLoot), says in the Tools tab what it
+--- did and could not, and forgets that setup.
 function CS:Undo()
   ns.CombatQueue:Run(function()
     local s = state()
-    if type(s.barsBefore) ~= "table" or type(s.barsAfter) ~= "table" then return report({ "No setup to undo." }) end
-    local plan = CS.Restore(s.barsBefore, s.barsAfter, api.ActionAt)
+    local bars = type(s.barsBefore) == "table" and type(s.barsAfter) == "table"
+    local lootAfter = type(s.lootAfter) == "table" and s.lootAfter or nil
+    if not bars and not lootAfter then return report({ "No setup to undo." }) end
+    local plan = bars and CS.Restore(s.barsBefore, s.barsAfter, api.ActionAt)
+      or { clears = {}, places = {}, changed = {}, skipped = {} }
     for _, slot in ipairs(plan.clears) do api.ClearAction(slot) end
     local restored, failed = {}, {}
     for _, p in ipairs(plan.places) do
@@ -556,7 +569,16 @@ function CS:Undo()
     for _, key in ipairs(keys.clears) do took(api.ClearBinding(key), key, "") end
     for _, b in ipairs(keys.sets) do took(api.SetBinding(b.key, b.command), b.key, b.command) end
     if #rebound > 0 then api.SaveBindings() end
+    local loot = CS.RestoreLoot(type(s.lootBefore) == "table" and s.lootBefore or {}, lootAfter or {}, api.GetCVar)
+    local cvars, cvarsFailed, lootBack = {}, {}, {}
+    for _, c in ipairs(loot.sets) do
+      local ok = api.SetCVar(c.name, c.value)
+      local list = ok and cvars or cvarsFailed
+      list[#list + 1] = c.name .. ":" .. c.value
+      if ok then lootBack[#lootBack + 1] = string.format("%s (%s %s)", LOOT_NAMES[c.name], c.name, c.value) end
+    end
     s.barsBefore, s.barsAfter, s.bindsBefore, s.bindsAfter = nil, nil, nil, nil
+    s.lootBefore, s.lootAfter = nil, nil
     local lines = { string.format("Undid the last setup: %d slots put back.", #restored) }
     for _, f in ipairs(plan.skipped) do failed[#failed + 1] = f.name .. "@" .. f.slot end
     if #failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(failed, ", ") end
@@ -569,10 +591,17 @@ function CS:Undo()
       lines[#lines + 1] = "Key bindings left as you changed them since: "
         .. (string.gsub(join(keys.changed, CS.KeyLabel), ",", ", "))
     end
+    if #lootBack > 0 then lines[#lines + 1] = "Loot settings put back: " .. table.concat(lootBack, ", ") end
+    if #cvarsFailed > 0 then lines[#lines + 1] = "Could not put back the loot settings: " .. table.concat(cvarsFailed, ", ") end
+    if #loot.changed > 0 then
+      lines[#lines + 1] = "Loot settings left as you changed them since: "
+        .. (string.gsub(join(loot.changed, function(name) return LOOT_NAMES[name] end), ",", ", "))
+    end
     report(lines)
     ns.Journal:Append("combat-setup", "undo", { restored = table.concat(restored, ","), cleared = #plan.clears,
       failed = table.concat(failed, ","), changed = join(plan.changed), bindings = table.concat(rebound, ","),
-      bindingsFailed = table.concat(unbound, ","), bindingsChanged = table.concat(keys.changed, ",") })
+      bindingsFailed = table.concat(unbound, ","), bindingsChanged = table.concat(keys.changed, ","),
+      cvars = table.concat(cvars, ","), cvarsFailed = table.concat(cvarsFailed, ","), cvarsChanged = table.concat(loot.changed, ",") })
   end)
 end
 
