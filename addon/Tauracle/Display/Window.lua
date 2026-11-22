@@ -14,10 +14,14 @@ local APP = "Tauracle"
 
 local WindowView = {}
 
+--- A button's width for a label `textWidth` wide: the usual width, or wider to fit the label.
+function WindowView.ButtonWidth(textWidth) return math.max(BUTTON_W - 6, math.ceil(textWidth or 0) + 24) end
+
 --- The rows a list of sections draws, top to bottom: { kind = "heading" | "search" | "spell" | "line" | "actions" |
 --- "input" | "choice", ... }. A section's spells come before its lines; plain buttons share rows of three; a button
---- with an input takes its own row.
-function WindowView.Rows(sections)
+--- with an input takes its own row. With widthOf(label) (its text's width) and the `room` across, each actions row
+--- holds its buttons' `widths`, fitted to their labels, and starts a new row when the next button would not fit.
+function WindowView.Rows(sections, widthOf, room)
   local rows = {}
   for i, s in ipairs(sections) do
     if i > 1 then rows[#rows + 1] = { kind = "gap" } end
@@ -32,11 +36,14 @@ function WindowView.Rows(sections)
         rows[#rows + 1] = { kind = "input", action = a }
         plain = nil
       else
-        if not plain or #plain.actions >= PER_ROW then
-          plain = { kind = "actions", actions = {} }
+        local w = widthOf and WindowView.ButtonWidth(widthOf(a.label))
+        if not plain or #plain.actions >= PER_ROW or (w and room and plain.used + 6 + w > room) then
+          plain = { kind = "actions", actions = {}, widths = widthOf and {} or nil, used = -6 }
           rows[#rows + 1] = plain
         end
         plain.actions[#plain.actions + 1] = a
+        if w then plain.widths[#plain.actions] = w end
+        plain.used = plain.used + 6 + (w or BUTTON_W - 6)
       end
     end
   end
@@ -185,10 +192,14 @@ local function place(self, row, y)
     s:SetText(row.text)
     s:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
   elseif row.kind == "actions" then
+    local x = 0
     for i, a in ipairs(row.actions) do
       local b = button(self)
+      local w = row.widths and row.widths[i] or BUTTON_W - 6
+      b:SetSize(w, BUTTON_H)
       b:SetText(a.label)
-      b:SetPoint("TOPLEFT", content, "TOPLEFT", (i - 1) * BUTTON_W, -y)
+      b:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+      x = x + w + 6
       b:SetScript("OnClick", function() run(a) end)
     end
   elseif row.kind == "input" then
@@ -328,6 +339,23 @@ local function measure(self)
   end
 end
 
+-- A label's width in the button font, measured on a hidden probe.
+local function labelWidth(self)
+  local probe = self.labelProbe
+  if not probe then
+    probe = self.content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    probe:SetWordWrap(false)
+    probe:Hide()
+    self.labelProbe = probe
+  end
+  return function(label)
+    probe:SetText(label)
+    return probe:GetStringWidth() or 0
+  end
+end
+
+local function rowsOf(self, sections) return WindowView.Rows(sections, labelWidth(self), self.width or INNER) end
+
 -- Places the rows of `sections` down `canvas.content` and returns their height.
 local function drawRows(canvas, rows)
   local y, height = 0, measure(canvas)
@@ -347,7 +375,7 @@ function WindowView.Draw(canvas, sections)
   local search = canvas.pools.search and canvas.pools.search[1]
   local searching = search and search:HasFocus()
   hideAll(canvas)
-  local y = drawRows(canvas, WindowView.Rows(sections))
+  local y = drawRows(canvas, rowsOf(canvas, sections))
   if searching and search:IsShown() then search:SetFocus() end
   return y
 end
@@ -410,8 +438,8 @@ function WindowView:Show(tab, sections)
   if not onSettings then settings(self, false) end
   self.scroll:SetShown(not onSettings)
   if not onSettings then
-    local rows = WindowView.Rows(sections)
-    if tab == "settings" then rows = WindowView.Rows({ { title = "Settings", lines = { "The menu needs AceConfig-3.0, which did not load. Open it from the game's AddOns settings." } } }) end
+    local rows = rowsOf(self, sections)
+    if tab == "settings" then rows = rowsOf(self, { { title = "Settings", lines = { "The menu needs AceConfig-3.0, which did not load. Open it from the game's AddOns settings." } } }) end
     size(self, drawRows(self, rows))
     if searching and search:IsShown() then search:SetFocus() end
   end

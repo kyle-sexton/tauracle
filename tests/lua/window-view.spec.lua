@@ -46,6 +46,7 @@ local function fake()
     local _, breaks = string.gsub(self.text or "", "|n", "")
     return (self.text or "") == "" and 0 or 12 * (breaks + 1)
   end
+  object.GetStringWidth = function(self) return #(self.text or "") * 6 end
   object.GetFrameLevel = function() return 1 end
   object.CreateFontString = function() return fake() end
   object.CreateTexture = function() return fake() end
@@ -83,6 +84,15 @@ describe("Window rows", function()
     for i, r in ipairs(rows) do kinds[i] = r.kind .. (r.actions and #r.actions or "") end
     expect(kinds).to_equal({ "heading", "line", "gap", "heading", "actions3", "actions1", "input" })
     expect(rows[2].text).to_equal("train Moonfire (level 4, 1s)")
+  end)
+
+  it("size each button to its label, at least the usual width, and start a new row when the next would not fit", function()
+    local widths = { ["Skip this step"] = 80, ["Leave out Stonetalon Mountains"] = 200, ["A very long third label"] = 300 }
+    local rows = V.Rows({ { title = "This step", actions = { { label = "Skip this step", command = "skip" },
+      { label = "Leave out Stonetalon Mountains", command = "route" }, { label = "A very long third label", command = "x" } } } },
+      function(label) return widths[label] end, 582)
+    expect(rows[2].widths).to_equal({ 174, 224 })
+    expect(rows[3].widths).to_equal({ 324 })
   end)
 end)
 
@@ -233,6 +243,19 @@ describe("Window spell list", function()
     box:SetText("ma")
     box.scripts.OnTextChanged(box, true)
     expect(typed).to_equal("ma")
+  end)
+end)
+
+describe("Window buttons", function()
+  it("fit their label: a long zone name widens its button and moves the next one along", function()
+    local canvas = { content = fake(), width = 582 }
+    V.Draw(canvas, { { title = "This step", actions = { { label = "Leave out Stonetalon Mountains", command = "route" },
+      { label = "Skip this step", command = "skip" } } } })
+    local leave, skip = canvas.pools.button[1], canvas.pools.button[2]
+    -- 30 characters at 6 each: 180 of text and 24 of edge.
+    expect(leave.width).to_equal(204)
+    expect(skip.width).to_equal(174)
+    expect(skip.points[#skip.points][4]).to_equal(210)
   end)
 end)
 
