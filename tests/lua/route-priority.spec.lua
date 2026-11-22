@@ -290,6 +290,12 @@ describe("Turn-ins on the way", function()
     expect(s.reason).to_equal("Turn in Protect Kaya to Kaya Flathoof in The Barrens (on the way)")
   end)
 
+  it("names no finisher the quest's own name already names", function()
+    local ziz = { questId = 1483, questName = "Ziz Fizziks", by = "Ziz Fizziks", zone = "Stonetalon Mountains",
+      point = { uiMapId = 1442, x = 0.59, y = 0.626 }, world = { x = 500, y = 150, inst = 1 } }
+    expect(Port.Priority(input({ turnIns = true, turnins = { ziz } })).reason).to_equal("Turn in Ziz Fizziks in Stonetalon Mountains (on the way)")
+  end)
+
   it("says on the way only for a finisher near the player, not one by a far next step", function()
     local far = { questId = 6629, questName = "Kill Grundig Darkcloud", point = { uiMapId = 1442, x = 0.6, y = 0.6 },
       world = { x = 4000, y = 50, inst = 1 } }
