@@ -33,7 +33,8 @@ function ns.CombatSetupKeys(macros)
   for _, name in ipairs(names) do
     local default = keyOf[name]
     ns.Settings:Define({ key = "macroKey" .. name, kind = "choice", group = "Combat", label = name .. " mouse button",
-      description = "The mouse button combat setup binds " .. name .. " to on this character. A new choice is offered to confirm, and moves the binding.",
+      description = "The mouse button that runs " .. name .. " on this character, or None to leave it unbound. Combat setup offers to "
+        .. "move the binding when you choose another, after you confirm.",
       default = default, perCharacter = true, recommended = { fast = default, safe = default, complete = default },
       choices = function() return KEYS end, shown = function()
         for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == name then return true end end

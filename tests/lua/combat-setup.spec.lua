@@ -761,6 +761,13 @@ describe("Each macro's mouse button", function()
     expect(ns.Settings:Option("macroKeyTAUR_Other").shown()).to_equal(false)
   end)
 
+  -- cant-fail-ok: the help text under the setting is what the player reads in Settings > Combat.
+  it("explains the setting in words that read right whether the choice is a button or None", function()
+    ns.CombatSetupKeys(MACROS)
+    expect(ns.Settings:Option("macroKeyTAUR_Builder").description).to_equal("The mouse button that runs TAUR_Builder on this "
+      .. "character, or None to leave it unbound. Combat setup offers to move the binding when you choose another, after you confirm.")
+  end)
+
   it("a new key offers to move the binding there, clearing the old key, and remembers which key it bound", function()
     game.bindings.BUTTON5, game.bindings.BUTTON4 = "MACRO TAUR_Finisher", "MOVEFORWARD"
     setupDialog():Hide()
