@@ -6,7 +6,9 @@
 --   input = { step = MapPoint?, target = world?, player = world?, zone?, targetZone?, spot? = { sub }, entrance =
 --     world?, sub = the player's sub-zone, ports = { { name, kind, to, world } }, crossings = { { a, b, world } },
 --     zoneName(uiMapId) }
---   world = { x, y, inst } in yards. Returns { kind = "dock" | "crossing" | "cave" | "step", arrow, text?, key } or nil;
+--   world = { x, y, inst } in yards. Returns { kind = "dock" | "crossing" | "cave" | "step", arrow, text?, key, into? (a
+--   crossing's zone, named; a cave's name) } or nil; a crossing the player stands at (within CROSSED yards, before the
+--   game says the zone changed) counts as crossed, so the arrow moves on to the next leg or the step;
 --   arrow is a MapPoint, or a world point as { instance, x, y } (Display/Arrow.lua takes both). Guide.Death plans the
 --   same way for a dead player ("corpse" | "healer", with death = true).
 local _, ns = ...
@@ -99,6 +101,9 @@ function Guide.Walk(path, zoneName)
   return "Walk into " .. (names[1] or "the next zone") .. string.format(" (%d more zone%s after it)", rest, rest == 1 and "" or "s")
 end
 
+-- Yards from a zone crossing within which the player has crossed it. Basis: the arrow's ARRIVED (Display/Arrow.lua).
+Guide.CROSSED = 10
+
 local function worldArrow(w) return { instance = w.inst, x = w.x, y = w.y } end
 
 local function key(kind, p)
@@ -119,13 +124,18 @@ function Guide.Plan(input)
   end
   if target and player and target.inst == player.inst then
     local path = Guide.Path(input.crossings, input.zone, input.targetZone)
-    if path then
-      return plan("crossing", worldArrow(path[1].crossing.world), Guide.Walk(path, input.zoneName))
+    while path and path[1] and distance(player, path[1].crossing.world) <= Guide.CROSSED do table.remove(path, 1) end
+    if path and path[1] then
+      local p = plan("crossing", worldArrow(path[1].crossing.world), Guide.Walk(path, input.zoneName))
+      p.into = input.zoneName and input.zoneName(path[1].into) or nil
+      return p
     end
   end
   local spot = input.spot
   if spot and input.entrance and ns.QuestSpots.IsCaveName(spot.sub) and input.sub ~= spot.sub then
-    return plan("cave", worldArrow(input.entrance), "Enter " .. spot.sub .. " here first")
+    local p = plan("cave", worldArrow(input.entrance), "Enter " .. spot.sub .. " here first")
+    p.into = spot.sub
+    return p
   end
   if input.step then return plan("step", input.step) end
   if spot and spot.x then return plan("step", worldArrow(spot)) end

@@ -60,6 +60,16 @@ describe("The route arrow's target", function()
     expect({ p.kind, p.text }).to_equal({ "crossing", "Walk into Zone Two, then Zone Three" })
     expect(p.arrow).to_equal({ instance = 1, x = 100, y = 0 })
     expect(plan({ zone = 2 }).text).to_equal("Walk into Zone Three")
+    expect(plan({ zone = 1 }).into).to_equal("Zone Two")
+  end)
+
+  it("moves on to the next crossing, then the step, once the player stands at a crossing, before the zone changes", function()
+    -- At Zone One's crossing into Zone Two (100, 0), still in Zone One: the next leg is the crossing into Zone Three.
+    local p = plan({ zone = 1, player = w(95, 0, 1) })
+    expect({ p.kind, p.text, p.into, p.arrow }).to_equal({ "crossing", "Walk into Zone Three", "Zone Three", { instance = 1, x = 200, y = 0 } })
+    -- At the last crossing (a step just past the border, as Kaya's turn-in by the Barrens-Stonetalon crossing): the step.
+    p = plan({ zone = 2, player = w(205, 0, 1) })
+    expect({ p.kind, p.arrow }).to_equal({ "step", { uiMapId = 3, x = 0.5, y = 0.5 } })
   end)
 
   it("names each zone of the walk, up to three, and counts the rest after the first", function()
@@ -237,16 +247,17 @@ describe("The route line and arrow", function()
     ns.Facade.Route:Refresh()
     local before = steps()
     expect(ns.Arrow.target).to_equal({ uiMapId = 1412, x = 0.4, y = 0.7 })
-    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into The Barrens", key = "b" } end
+    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into The Barrens", key = "b",
+      into = "The Barrens" } end
     ns.Facade.Route:Refresh()
-    expect(ns.Arrow.target).to_equal({ instance = 1, x = 5, y = 6 })
-    expect(ns.Arrow.frame.text.text).to_equal("Step 2 \194\183 20 yd")
+    expect(ns.Arrow.target).to_equal({ instance = 1, x = 5, y = 6, leg = { kind = "crossing", name = "The Barrens" } })
+    expect(ns.Arrow.frame.text.text).to_equal("The Barrens \194\183 20 yd")
     expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1002|r \194\183 Accept 747\n|cffffd100First:|r Walk into The Barrens")
     expect(steps()).to_equal(before)
     Guide.Plan = real
   end)
 
-  it("label the arrow by the flight or dock it points at for the travel leg, and by the step otherwise", function()
+  it("label the arrow by the flight master, dock or crossing it points at for the travel leg, and by the step otherwise", function()
     local real = Guide.Plan
     Guide.Plan = function() return { kind = "flight", arrow = { instance = 1, x = 5, y = 6 }, text = "Fly to Thunder Bluff from Devrak, The Barrens", key = "f" } end
     ns.Facade.Route:Refresh()
@@ -254,11 +265,16 @@ describe("The route line and arrow", function()
     Guide.Plan = function() return { kind = "dock", arrow = { instance = 1, x = 5, y = 7 }, text = "Take the zeppelin at Orgrimmar to Undercity", key = "d" } end
     ns.Facade.Route:Refresh()
     local dock = ns.Arrow.frame.text.text
-    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 8 }, text = "Walk into The Barrens", key = "w" } end
+    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 8 }, text = "Walk into The Barrens", key = "w",
+      into = "The Barrens" } end
     ns.Facade.Route:Refresh()
     local walk = ns.Arrow.frame.text.text
+    Guide.Plan = function() return { kind = "step", arrow = { instance = 1, x = 5, y = 9 }, key = "s" } end
+    ns.Facade.Route:Refresh()
+    local step = ns.Arrow.frame.text.text
     Guide.Plan = real
-    expect({ flight, dock, walk }).to_equal({ "Fly \194\183 20 yd", "Dock \194\183 20 yd", "Step 2 \194\183 20 yd" })
+    expect({ flight, dock, walk, step }).to_equal({ "Flight master \194\183 20 yd", "Dock \194\183 20 yd", "The Barrens \194\183 20 yd",
+      "Step 2 \194\183 20 yd" })
   end)
 
   it("keep the step the player took off with while on a taxi, and pick the step again once landed", function()
@@ -349,9 +365,9 @@ describe("The route line and arrow", function()
     api.PlayerWorldPosition = function() return nil end
     ns.Settings:Set("routeArrow", false)
     ns.Events:Dispatch("PLAYER_ALIVE")
-    expect(ns.Arrow.target).to_equal({ uiMapId = 1412, x = 0.52, y = 0.31 })
+    expect(ns.Arrow.target).to_equal({ uiMapId = 1412, x = 0.52, y = 0.31, leg = { kind = "corpse" } })
     expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1002|r \194\183 Accept 747\n|cffffd100First:|r Run back to your corpse")
-    expect(ns.Arrow.frame.text.text).to_equal("10 yd")
+    expect(ns.Arrow.frame.text.text).to_equal("Corpse \194\183 10 yd")
     ns.Settings:Set("deathArrow", false)
     expect(ns.Arrow.target).to_be_nil()
     ns.Settings:Set("deathArrow", true)

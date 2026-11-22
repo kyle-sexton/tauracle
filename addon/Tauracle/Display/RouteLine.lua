@@ -149,13 +149,9 @@ function RouteLine.Headline(model, plain)
   return line
 end
 
--- The arrow's label while it points at a travel leg's flight master or dock rather than on toward the step.
-local LEG_LABEL = { flight = "Fly", dock = "Dock" }
-
---- The arrow's label for a model: "Fly" or "Dock" for the travel leg it points at (`leg`, the plan's kind), "Step 107",
---- an inserted stop's label ("Train"), or nil.
+--- The arrow's label for the step: "Step 107", an inserted stop's label ("Train"), or nil. A travel leg's target
+--- names itself (Display/Arrow.lua Label).
 function RouteLine.ArrowLabel(model)
-  if model.leg and LEG_LABEL[model.leg] then return LEG_LABEL[model.leg] end
   if model.number then return "Step " .. model.number end
   return model.label
 end

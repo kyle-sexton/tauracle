@@ -886,7 +886,14 @@ function Route:Draw(current, plan)
   local view = current and self:View(current.value, nil, nil, current.waiting, current.note) or nil
   if view and plan then view.travel, view.leg, view.aim, view.aimBrief = plan.text, plan.kind, plan.aim, plan.aimBrief end
   ns.RouteLine:Show(view)
-  ns.Arrow:SetTarget(plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil)
+  local target = plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil
+  -- A travel leg's target names the leg, so arriving there never reads as at the step.
+  if target and plan.kind ~= "step" then
+    local a = target
+    target = { uiMapId = a.uiMapId, instance = a.instance, x = a.x, y = a.y, area = a.area, trail = a.trail, sight = a.sight,
+      leg = { kind = plan.kind, name = plan.into } }
+  end
+  ns.Arrow:SetTarget(target)
   -- The patrol of the step's NPC on the world map, beside the guide's own lines.
   local path = plan and plan.path or nil
   if path ~= self.path then
