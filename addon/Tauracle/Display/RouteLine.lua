@@ -69,7 +69,7 @@ end
 --- `waiting` are the accepts passed on the way and `note` the route's note on the
 --- step (Route:Current), shown with the reasons, after a training stop's or class quest's own `reason`.
 function RouteLine.Describe(step, view, look, waiting, note)
-  local model = { number = step.variant ~= "inserted" and step.index or nil, label = step.label, careful = view.careful or {}, travel = view.travel, aim = view.aim,
+  local model = { number = step.variant ~= "inserted" and step.index or nil, label = step.label, careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim,
     aimBrief = view.aimBrief, full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
   local blocked, seenObjective, objectiveQuest, briefs = {}, {}, nil, {}
   for _, e in ipairs(step.elements or {}) do
@@ -122,7 +122,7 @@ end
 
 --- The model of a view with no step behind it (no route source answers for it now).
 function RouteLine.Plain(view)
-  return { action = view.text, careful = view.careful or {}, travel = view.travel, aim = view.aim, aimBrief = view.aimBrief,
+  return { action = view.text, careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim, aimBrief = view.aimBrief,
     full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
 end
 
@@ -149,8 +149,13 @@ function RouteLine.Headline(model, plain)
   return line
 end
 
---- The arrow's label for a model: "Step 107", an inserted stop's label ("Train"), or nil.
+-- The arrow's label while it points at a travel leg's flight master or dock rather than on toward the step.
+local LEG_LABEL = { flight = "Fly", dock = "Dock" }
+
+--- The arrow's label for a model: "Fly" or "Dock" for the travel leg it points at (`leg`, the plan's kind), "Step 107",
+--- an inserted stop's label ("Train"), or nil.
 function RouteLine.ArrowLabel(model)
+  if model.leg and LEG_LABEL[model.leg] then return LEG_LABEL[model.leg] end
   if model.number then return "Step " .. model.number end
   return model.label
 end

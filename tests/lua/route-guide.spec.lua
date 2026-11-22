@@ -246,6 +246,21 @@ describe("The route line and arrow", function()
     Guide.Plan = real
   end)
 
+  it("label the arrow by the flight or dock it points at for the travel leg, and by the step otherwise", function()
+    local real = Guide.Plan
+    Guide.Plan = function() return { kind = "flight", arrow = { instance = 1, x = 5, y = 6 }, text = "Fly to Thunder Bluff from Devrak, The Barrens", key = "f" } end
+    ns.Facade.Route:Refresh()
+    local flight = ns.Arrow.frame.text.text
+    Guide.Plan = function() return { kind = "dock", arrow = { instance = 1, x = 5, y = 7 }, text = "Take the zeppelin at Orgrimmar to Undercity", key = "d" } end
+    ns.Facade.Route:Refresh()
+    local dock = ns.Arrow.frame.text.text
+    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 8 }, text = "Walk into The Barrens", key = "w" } end
+    ns.Facade.Route:Refresh()
+    local walk = ns.Arrow.frame.text.text
+    Guide.Plan = real
+    expect({ flight, dock, walk }).to_equal({ "Fly \194\183 20 yd", "Dock \194\183 20 yd", "Step 2 \194\183 20 yd" })
+  end)
+
   it("keep the step the player took off with while on a taxi, and pick the step again once landed", function()
     local route, real, taxi = ns.Facade.Route, ns.Facade.Route.Current, api.OnTaxi
     local took = route:Refresh()

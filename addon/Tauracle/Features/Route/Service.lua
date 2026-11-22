@@ -856,7 +856,7 @@ local stepListeners = {}
 function Route:Draw(current, plan)
   self.guideKey, self.plan = plan and plan.key or nil, plan
   local view = current and self:View(current.value, nil, nil, current.waiting, current.note) or nil
-  if view and plan then view.travel, view.aim, view.aimBrief = plan.text, plan.aim, plan.aimBrief end
+  if view and plan then view.travel, view.leg, view.aim, view.aimBrief = plan.text, plan.kind, plan.aim, plan.aimBrief end
   ns.RouteLine:Show(view)
   ns.Arrow:SetTarget(plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil)
   -- The patrol of the step's NPC on the world map, beside the guide's own lines.
