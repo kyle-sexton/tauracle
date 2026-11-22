@@ -354,6 +354,10 @@ function CS:Apply(offer)
   end
   local bound, s = {}, state()
   local keys = boundKeys(read)
+  local bindsBefore, bindsAfter = {}, {}
+  for _, b in ipairs(offer.bindings) do
+    if bindsBefore[b.key] == nil then bindsBefore[b.key] = api.BindingAction(b.key) end
+  end
   for _, b in ipairs(offer.bindings) do
     if b.unbind then
       if api.ClearBinding(b.key) then
@@ -366,8 +370,13 @@ function CS:Apply(offer)
     end
   end
   if #bound > 0 then api.SaveBindings() end
+  for key, was in pairs(bindsBefore) do
+    local now = api.BindingAction(key)
+    if now ~= was then bindsAfter[key] = now else bindsBefore[key] = nil end
+  end
   s.confirmed, s.declined = true, nil
   s.barsBefore, s.barsAfter = before, snapshot()
+  s.bindsBefore, s.bindsAfter = bindsBefore, bindsAfter
   return { subject = "setup", data = {
     created = join(created), edits = edits, placed = table.concat(placed, ","), moved = table.concat(moved, ","),
     deleted = join(deleted), bindings = table.concat(bound, ","), skipped = skippedText(read), full = join(read.diff.full),
@@ -522,8 +531,9 @@ function CS:Again()
   CS:Offer("again")
 end
 
---- The Tools "Undo last setup": out of combat, puts back each slot the last setup changed that nobody changed since
---- (Service.lua Restore), says in the Tools tab what it did and could not, and forgets that setup.
+--- The Tools "Undo last setup": out of combat, puts back each slot and key binding the last setup changed that
+--- nobody changed since (Service.lua Restore, RestoreBindings), says in the Tools tab what it did and could not, and
+--- forgets that setup.
 function CS:Undo()
   ns.CombatQueue:Run(function()
     local s = state()
@@ -535,16 +545,34 @@ function CS:Undo()
       local list = api.PlaceSaved(p.action, p.slot) and restored or failed
       list[#list + 1] = p.action.name .. "@" .. p.slot
     end
-    s.barsBefore, s.barsAfter = nil, nil
+    local keys = CS.RestoreBindings(type(s.bindsBefore) == "table" and s.bindsBefore or {},
+      type(s.bindsAfter) == "table" and s.bindsAfter or {}, api.BindingAction)
+    local rebound, unbound, putBack = {}, {}, {}
+    local function took(ok, key, command)
+      local list = ok and rebound or unbound
+      list[#list + 1] = key .. "=" .. command
+      if ok then putBack[#putBack + 1] = key end
+    end
+    for _, key in ipairs(keys.clears) do took(api.ClearBinding(key), key, "") end
+    for _, b in ipairs(keys.sets) do took(api.SetBinding(b.key, b.command), b.key, b.command) end
+    if #rebound > 0 then api.SaveBindings() end
+    s.barsBefore, s.barsAfter, s.bindsBefore, s.bindsAfter = nil, nil, nil, nil
     local lines = { string.format("Undid the last setup: %d slots put back.", #restored) }
     for _, f in ipairs(plan.skipped) do failed[#failed + 1] = f.name .. "@" .. f.slot end
     if #failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(failed, ", ") end
     if #plan.changed > 0 then
       lines[#lines + 1] = "Left as you changed them since: " .. join(plan.changed, CS.SlotLabel)
     end
+    if #putBack > 0 then lines[#lines + 1] = "Key bindings put back: " .. (string.gsub(join(putBack, CS.KeyLabel), ",", ", ")) end
+    if #unbound > 0 then lines[#lines + 1] = "Could not put back the key bindings: " .. table.concat(unbound, ", ") end
+    if #keys.changed > 0 then
+      lines[#lines + 1] = "Key bindings left as you changed them since: "
+        .. (string.gsub(join(keys.changed, CS.KeyLabel), ",", ", "))
+    end
     report(lines)
     ns.Journal:Append("combat-setup", "undo", { restored = table.concat(restored, ","), cleared = #plan.clears,
-      failed = table.concat(failed, ","), changed = join(plan.changed) })
+      failed = table.concat(failed, ","), changed = join(plan.changed), bindings = table.concat(rebound, ","),
+      bindingsFailed = table.concat(unbound, ","), bindingsChanged = table.concat(keys.changed, ",") })
   end)
 end
 

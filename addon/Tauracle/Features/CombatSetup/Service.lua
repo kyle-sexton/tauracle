@@ -596,6 +596,29 @@ function CombatSetup.Restore(before, after, actionAt)
   return out
 end
 
+--- Undoing the last setup's key bindings, from each key's command before and after it (key -> command, "" for none)
+--- and bindingOf(key) now: each key the setup changed and nobody changed since goes back, unbound when it was free
+--- before; a key bound to something else since is left (`changed`). { sets = { { key, command } }, clears = { key },
+--- changed = { key } }, keys in order.
+function CombatSetup.RestoreBindings(before, after, bindingOf)
+  local out, keys = { sets = {}, clears = {}, changed = {} }, {}
+  for key in pairs(after) do keys[#keys + 1] = key end
+  table.sort(keys)
+  for _, key in ipairs(keys) do
+    local was = before[key] or ""
+    if was ~= after[key] then
+      if (bindingOf(key) or "") ~= after[key] then
+        out.changed[#out.changed + 1] = key
+      elseif was == "" then
+        out.clears[#out.clears + 1] = key
+      else
+        out.sets[#out.sets + 1] = { key = key, command = was }
+      end
+    end
+  end
+  return out
+end
+
 --- The keys to bind for the wanted macros (only those in `names`, a set) and, with `interact`, the Interact key:
 --- { key, command, label, was, macro } for each key whose binding differs, and { key, unbind = true, ... } for the key
 --- Tauracle bound a macro to before (opts.bound: name -> key) that still holds it while its key is now another or

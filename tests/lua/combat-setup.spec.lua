@@ -356,6 +356,16 @@ describe("Combat setup templates", function()
     expect(out.skipped).to_equal({ { slot = 2, name = "Portals" } })
   end)
 
+  it("undoes only the key bindings the setup changed that nobody changed since, unbinding a key that was free", function()
+    local before = { BUTTON3 = "", BUTTON4 = "MOVEFORWARD", BUTTON5 = "MACRO TAUR_Heal" }
+    local after = { BUTTON3 = "INTERACTTARGET", BUTTON4 = "MACRO TAUR_Heal", BUTTON5 = "" }
+    local now = { BUTTON3 = "INTERACTTARGET", BUTTON4 = "TOGGLEAUTORUN", BUTTON5 = "" }
+    local out = CS.RestoreBindings(before, after, function(key) return now[key] or "" end)
+    expect(out.clears).to_equal({ "BUTTON3" })
+    expect(out.sets).to_equal({ { key = "BUTTON5", command = "MACRO TAUR_Heal" } })
+    expect(out.changed).to_equal({ "BUTTON4" })
+  end)
+
   it("reads what a food or drink restores from its tooltip", function()
     local food = CS.Restores("Moist Cornbread\nRequires Level 15\nUse: Restores 243.6 health over 21 sec. Must remain seated while eating.")
     expect(food.health).to_equal(243.6)
@@ -1312,6 +1322,35 @@ describe("The bars stay yours", function()
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
     expect(game.slots[10]).to_equal("Wrath")
     game.slots[10] = nil
+  end)
+
+  it("Undo last setup puts back the key bindings too, and leaves a key you bound since", function()
+    setupDialog():Hide()
+    game.bindings.BUTTON3, game.bindings.BUTTON5 = nil, "MOVEFORWARD"
+    CS:Offer("again")
+    click("TauracleCombatSetup", "Set up")
+    lootDialog():Hide()
+    expect(game.bindings.BUTTON3).to_equal("INTERACTTARGET")
+    expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
+    local saved = game.saved
+    CS:Undo()
+    expect(game.bindings.BUTTON3).to_be_nil()
+    expect(game.bindings.BUTTON5).to_equal("MOVEFORWARD")
+    expect(game.saved).to_equal(saved + 1)
+    local data = last("combat-setup").data
+    expect(data.bindings).to_equal("BUTTON3=,BUTTON5=MOVEFORWARD")
+    expect(reports[#reports][2]).to_equal("Key bindings put back: Middle mouse button, Side mouse button 5")
+    -- Set up again, then bind a key yourself: Undo leaves it and says so.
+    CS:Offer("again")
+    click("TauracleCombatSetup", "Set up")
+    lootDialog():Hide()
+    game.bindings.BUTTON5 = "TOGGLEAUTORUN"
+    CS:Undo()
+    expect(game.bindings.BUTTON5).to_equal("TOGGLEAUTORUN")
+    expect(game.bindings.BUTTON3).to_be_nil()
+    expect(last("combat-setup").data.bindingsChanged).to_equal("BUTTON5")
+    local lines = reports[#reports]
+    expect(lines[#lines]).to_equal("Key bindings left as you changed them since: Side mouse button 5")
   end)
 
   it("journals every bar slot at login, only when the bars changed", function()
