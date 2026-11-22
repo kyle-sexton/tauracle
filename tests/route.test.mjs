@@ -57,6 +57,9 @@ test('a `--` comment is dropped from every line as RXPGuides drops it: filters, 
     '    .accept 2 << Rogue --Mage',
     '>>Kill |cRXP_ENEMY_Boars::2966|r --not wolves',
     '>>|cRXP_WARN_Save 2 silver|r << Priest',
+    '    .xp 7',
+    '    .xp 18.75',
+    '    .xp 9-40',
     '#completewith next --until the turn-in',
     '    .goto 1412/1,-259.85,-2914.28--c:Mulgore,44.92,77.12',
   ].join('\n'), { zones: new Map([['Mulgore', 1412]]) });
@@ -64,7 +67,12 @@ test('a `--` comment is dropped from every line as RXPGuides drops it: filters, 
   assert.equal(guide.next, '6-10 Next << Hunter;6-11 Other << !Hunter;6-12 Third << !Hunter');
   const [step] = guide.steps;
   assert.equal(step.filter, 'skip');
-  assert.deepEqual(step.elements.map((e) => [e.questId, e.filter ?? null]), [[1, null], [2, 'Rogue']]);
+  assert.deepEqual(step.elements.filter((e) => e.questId).map((e) => [e.questId, e.filter ?? null]), [[1, null], [2, 'Rogue']]);
+  assert.deepEqual(step.elements.filter((e) => e.kind === 'xp'), [
+    { kind: 'xp', level: 7, text: 'Grind to level 7' },
+    { kind: 'xp', level: 18, xp: 0.75, text: 'Grind until you are 75% into level 18' },
+    { kind: 'xp', level: 9, xp: -40, text: 'Grind until you are 40 xp away from level 9' },
+  ]);
   assert.equal(step.text, 'Kill Boars');
   assert.deepEqual(step.warnings, [{ text: 'Save 2 silver', filter: 'Priest' }]);
   assert.equal(step.completewith, 'next');

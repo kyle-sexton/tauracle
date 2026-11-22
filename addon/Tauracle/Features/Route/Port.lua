@@ -60,11 +60,13 @@ function Port.Chain(guides, ctx)
   return steps
 end
 
--- At `level` (with `xp` into it when xp >= 0), or -xp short of `level` when xp < 0.
+-- At `level` (with `xp` into it when xp >= 1, or that fraction of the way into it when 0 < xp < 1), or -xp short of
+-- `level` when xp < 0.
 local function reached(state, level, xp)
   local now = state:Level()
   if xp == nil then return now >= level end
   local into, needed = state:Xp()
+  if xp > 0 and xp < 1 then return now > level or (now == level and into >= xp * needed) end
   if xp >= 0 then return now > level or (now == level and into >= xp) end
   return now >= level or (now == level - 1 and needed - into <= -xp)
 end

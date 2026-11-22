@@ -127,6 +127,30 @@ describe("Route chain", function()
   end)
 end)
 
+describe("Route xp checkpoints", function()
+  local function at(level, into)
+    return { Level = function() return level end, Xp = function() return into, 1000 end }
+  end
+  local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 1, game = "FOREVER" }
+  local function status(e, level, into) return ns.RoutePort.Element(e, ctx, at(level, into)) end
+
+  it("are reached at the level, an amount of xp into it or short of it, or a fraction of the way into it", function()
+    local cases = {
+      { { kind = "xp", level = 5 }, { { 4, 999, "open" }, { 5, 0, "done" } } },
+      { { kind = "xp", level = 5, xp = 300 }, { { 5, 299, "open" }, { 5, 300, "done" }, { 6, 0, "done" } } },
+      { { kind = "xp", level = 5, xp = -200 }, { { 4, 799, "open" }, { 4, 800, "done" }, { 5, 0, "done" } } },
+      { { kind = "xp", level = 18, xp = 0.75 }, { { 18, 749, "open" }, { 18, 750, "done" }, { 19, 0, "done" }, { 17, 999, "open" } } },
+    }
+    local got, want = {}, {}
+    for i, case in ipairs(cases) do
+      for j, row in ipairs(case[2]) do
+        got[i .. ":" .. j], want[i .. ":" .. j] = status(case[1], row[1], row[2]), row[3]
+      end
+    end
+    expect(got).to_equal(want)
+  end)
+end)
+
 describe("Route service", function()
   it("shows the first step a Tauren Druid has to do: Grull Hawkwind's quest", function()
     reset()

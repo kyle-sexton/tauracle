@@ -125,6 +125,14 @@ function keepForVariant(tags, variant) {
   return true;
 }
 
+/** An `.xp` line's text when the guide gives none, as RXPGuides functions.lua writes it. */
+function xpText({ level, xp }) {
+  if (!xp) return `Grind to level ${level}`;
+  if (xp < 0) return `Grind until you are ${-xp} xp away from level ${level}`;
+  if (xp >= 1) return `Grind until you are ${xp} xp into level ${level}`;
+  return `Grind until you are ${Math.round(xp * 100)}% into level ${level}`;
+}
+
 function parseStep(lines, report, zones) {
   const step = { elements: [], guards: [], warnings: [] };
   const tags = {};
@@ -218,15 +226,16 @@ function parseStep(lines, report, zones) {
       else report.ignored.collect = (report.ignored.collect ?? 0) + 1;
     } else if (directive === 'xp') {
       // RXPGuides functions.lua addon.functions.xp: "<N,skip" hides the step until level N is reached;
-      // "N,skip" or ">N,skip" hides it once reached; "N-M" means M xp short of level N.
-      const x = /^([<>]?)\s*(\d+)(?:([+-])(\d+))?\s*(,\s*-?\d+)?/.exec(arg.replace(/--.*/, '').trim());
+      // "N,skip" or ">N,skip" hides it once reached; "N-M" means M xp short of level N, "N+M" M xp into it, "N.F" the
+      // fraction F of the way into it (0.75: 75%).
+      const x = /^([<>]?)\s*(\d+)(?:([+-])(\d+)|(\.\d+))?\s*(,\s*-?\d+)?/.exec(arg.replace(/--.*/, '').trim());
       if (!x) report.ignored.xp = (report.ignored.xp ?? 0) + 1;
       else {
-        const [, op, level, sign, amount, skip] = x;
-        const xp = amount ? (sign === '-' ? -Number(amount) : Number(amount)) : undefined;
-        const reached = { level: Number(level), ...(xp !== undefined ? { xp } : {}) };
+        const [, op, level, sign, amount, fraction, skip] = x;
+        const xp = amount ? (sign === '-' ? -Number(amount) : Number(amount)) : fraction ? Number(fraction) : undefined;
+        const reached = { level: Number(level), ...(xp ? { xp } : {}) };
         if (skip) step.guards.push(withFilter({ kind: op === '<' ? 'minlevel' : 'belowlevel', ...reached }));
-        else step.elements.push(withFilter({ kind: 'xp', ...reached, ...(words ? { text: words } : {}) }));
+        else step.elements.push(withFilter({ kind: 'xp', ...reached, text: words ?? xpText(reached) }));
       }
     } else if (GUARD.has(directive)) {
       step.guards.push({ kind: directive, questId: leadingNumber(arg) });
