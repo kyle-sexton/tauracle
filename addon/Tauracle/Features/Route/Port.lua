@@ -131,6 +131,13 @@ end
 
 local KEY_SUFFIX = { accept = "a", turnin = "t", complete = "o" }
 
+--- How a reason about quest `name` names quest `other` that it waits on: by its name, or "the <name> quest before it"
+--- when both have one name (a chain's parts: "Call of Water needs the Call of Water quest before it first").
+function Port.Before(name, other)
+  if name == other then return "the " .. other .. " quest before it" end
+  return other
+end
+
 --- The key a note or skip on a step is kept under, which a route regeneration leaves alone: its first quest element as
 --- "<questId>:a" (accept), "<questId>:o<n>" (objective n; "o" alone for the whole quest) or "<questId>:t" (turn-in);
 --- the step's id ("guide#index") for a step without a quest.

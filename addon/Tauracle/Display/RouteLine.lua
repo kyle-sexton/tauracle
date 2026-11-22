@@ -50,9 +50,10 @@ local function why(q, look)
   local wait = look.waits(q)
   if not wait then return nil end
   local function name(id) return look.name(id) or ("quest " .. id) end
-  if wait.took then return name(q) .. " is closed: you took " .. name(wait.took) end
-  if look.inLog(wait.needs) then return name(q) .. " opens after you turn in " .. name(wait.needs) end
-  return name(q) .. " needs " .. name(wait.needs) .. " first"
+  local function other(id) return ns.RoutePort.Before(name(q), name(id)) end
+  if wait.took then return name(q) .. " is closed: you took " .. other(wait.took) end
+  if look.inLog(wait.needs) then return name(q) .. " opens after you turn in " .. other(wait.needs) end
+  return name(q) .. " needs " .. other(wait.needs) .. " first"
 end
 
 local function firstSentence(text)
@@ -112,9 +113,10 @@ function RouteLine.Describe(step, view, look, waiting, note)
   local seen = {}
   for _, list in ipairs({ blocked, waiting or {} }) do
     for _, e in ipairs(list) do
+      -- Each reason once: quests of one name wait on the same quest.
       local reason = e.questId and not seen[e.questId] and why(e.questId, look)
       if e.questId then seen[e.questId] = true end
-      if reason then model.why[#model.why + 1] = reason end
+      if reason and not seen[reason] and reason ~= step.reason then model.why[#model.why + 1], seen[reason] = reason, true end
     end
   end
   if note then model.why[#model.why + 1] = note end

@@ -10,6 +10,8 @@
 -- loads: addon/Tauracle/Kernel/Features.lua
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Route/Filter.lua
+-- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua
 -- loads: addon/Tauracle/Display/Arrow.lua
 
@@ -59,6 +61,26 @@ describe("The step frame's short texts", function()
     expect(RouteLine.Progress(nil, 1, 4)).to_equal("1/4")
     expect(RouteLine.Progress("0/1 Razormane Backstabber", 0, 1)).to_equal("Razormane Backstabber 0/1")
     expect(RouteLine.Progress("Kolkar Bloodcharger slain: 0/15", 0, 15)).to_equal("Kolkar Bloodcharger 0/15")
+  end)
+end)
+
+describe("The step frame's reasons an accept is closed", function()
+  -- Quests 21 and 22 share a name and wait on quest 20; quest 31 waits on quest 30, the chain's earlier part of its name.
+  local names = { [20] = "Washed Ashore", [21] = "Beached Sea Creature", [22] = "Beached Sea Creature", [30] = "Call of Water",
+    [31] = "Call of Water" }
+  local waits = { [21] = { needs = 20 }, [22] = { needs = 20 }, [31] = { needs = 30 } }
+  local look = { status = function() return "unavailable" end, xp = function() return nil end, name = function(q) return names[q] end,
+    waits = function(q) return waits[q] end, inLog = function(q) return q == 30 end, objectives = function() return 0 end,
+    progress = function() return nil end }
+  local function why(...)
+    local elements = {}
+    for i, q in ipairs({ ... }) do elements[i] = { kind = "accept", questId = q, text = "Accept " .. names[q] } end
+    return RouteLine.Describe({ index = 1, elements = elements }, { text = "x" }, look).why
+  end
+
+  it("says each reason once, and names a quest of the same name as the one before it", function()
+    expect(why(21, 22)).to_equal({ "Beached Sea Creature needs Washed Ashore first" })
+    expect(why(31)).to_equal({ "Call of Water opens after you turn in the Call of Water quest before it" })
   end)
 end)
 

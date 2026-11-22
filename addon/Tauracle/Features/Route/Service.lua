@@ -757,18 +757,20 @@ local function questText(element, level)
   return (string.gsub(text, " %(%d+ xp%)$", "")) .. " (" .. xp .. " xp)"
 end
 
--- Why the player cannot take an accept yet, in a few words, naming the quest that opens it.
+-- Why the player cannot take an accept yet, in a few words, naming the quest that opens it; one of the same name (a
+-- chain's earlier part) as "the <name> quest before it" (RoutePort.Before).
 local function waitText(q, st)
   local wait = st.Waits and st:Waits(q)
   if not wait then return nil end
   local name = questName(q)
-  if wait.took then return name .. " is closed: you took " .. questName(wait.took) end
-  if st:InLog(wait.needs) then return name .. " opens after you turn in " .. questName(wait.needs) end
+  local function other(of, id) return ns.RoutePort.Before(questName(of), questName(id)) end
+  if wait.took then return name .. " is closed: you took " .. other(q, wait.took) end
+  if st:InLog(wait.needs) then return name .. " opens after you turn in " .. other(q, wait.needs) end
   local deeper = st:Waits(wait.needs)
   if deeper and deeper.needs and st:InLog(deeper.needs) then
-    return name .. " needs " .. questName(wait.needs) .. " first, which opens after you turn in " .. questName(deeper.needs)
+    return name .. " needs " .. other(q, wait.needs) .. " first, which opens after you turn in " .. other(wait.needs, deeper.needs)
   end
-  return name .. " needs " .. questName(wait.needs) .. " first"
+  return name .. " needs " .. other(q, wait.needs) .. " first"
 end
 
 --- What the route line shows for a step: its text with the open quest texts (and the experience each gives), why
@@ -790,9 +792,10 @@ function Route:View(step, ctx, st, waiting, note)
   local reasons, seen = {}, {}
   for _, list in ipairs({ unavailable, waiting or {} }) do
     for _, element in ipairs(list) do
+      -- Each reason once: quests of one name ("Beached Sea Creature") wait on the same quest.
       local reason = not seen[element.questId] and waitText(element.questId, st)
       seen[element.questId] = true
-      if reason then reasons[#reasons + 1] = reason end
+      if reason and not seen[reason] then reasons[#reasons + 1], seen[reason] = reason, true end
     end
   end
   if #reasons > 0 then parts[#parts + 1] = table.concat(reasons, "; ") end
