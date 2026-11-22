@@ -41,6 +41,15 @@ Preconditions: `addon/Tauracle/Generated/Plan.lua` holds `barRoles` for this cha
 8. Read it back: `node .claude/skills/control-tauracle/cli/tauracle.mjs journal --kind bar-layout-preview --last`. Result: `bar-layout-preview preview changes=<n> ... slots=<list>` where `<list>` holds `12=macro:TAUR_EatDrink` and TAUR_Panic on the slot it had before the preview (none when it was on no slot).
 9. **Proof.** Result: the dialog of step 4 and the slots of step 8 agree with the fixed-slot tables. Captures: screenshot, logs
 
+## Apply and Undo
+
+Writes, each only after the owner's yes in chat for this apply:
+
+1. Gate: `node .claude/skills/control-tauracle/cli/tauracle.mjs allow --step bar-layout-apply --attended --yes`. Exit 4 stops.
+2. Open the preview (Drive step 2 or 6), then `left_click` on "Apply this layout". Result: `Applied the bar layout: <n> of <n> changes made.`
+3. `/reload`, then `node tools/journal.mjs --character Turok --kind bar-layout --last`. Result: `bar-layout apply changes=<n> failed= ... writes=<m>/<m>`.
+4. Undo: gate `--step bar-layout-undo --attended --yes`, then Tools tab "Undo bar layout".
+
 ## Gotchas
 
 - Next to "Preview bar layout" sit "Set up combat again" and "Undo last setup", which do change the bars. Click by the exact label.

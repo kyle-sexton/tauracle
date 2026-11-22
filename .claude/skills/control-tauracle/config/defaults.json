@@ -19,7 +19,9 @@
         "onboarding-wizard-skip-to-finish": "attended",
         "combat-setup-set-up-again": "attended",
         "combat-setup-confirm-set-up": "attended",
-        "combat-setup-undo": "attended"
+        "combat-setup-undo": "attended",
+        "bar-layout-apply": "attended",
+        "bar-layout-undo": "attended"
       },
       "sources": {
         "journal": {
