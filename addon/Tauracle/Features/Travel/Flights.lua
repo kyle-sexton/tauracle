@@ -54,7 +54,7 @@ function Flights.Clock(seconds)
 end
 
 -- This character's flight paths: TauracleCharacter.flights = { seen = read the flight master's map at least once,
--- known = { [taxi name] = true } }.
+-- known = { [taxi name] = true }, flying? = the flight under way (Flights:Start), kept through a /reload }.
 local function record()
   local c = ns.Plan:Character()
   c.flights = type(c.flights) == "table" and c.flights or {}
@@ -356,18 +356,39 @@ end)
 -- A click on a node starts the flight a moment later; the hover that came before it says where to and how long.
 local HOVER_TO_FLIGHT = 30
 
+--- Starts the flight { to, from, seconds } now: its timer shows, and it is kept for the character so a /reload on the
+--- taxi picks it up again (ClientApi.Uptime runs on through a /reload).
+function Flights:Start(flight)
+  Flights.flying = { to = flight.to, from = flight.from, seconds = flight.seconds, started = api.Uptime() }
+  record().flying = Flights.flying
+  if ns.FlightTimer then ns.FlightTimer:Start(Flights.flying) end
+end
+
 ns.Events:On("PLAYER_CONTROL_LOST", function()
   api.After(1, function()
     if not (hovered and ns.Features:IsOn("flightTimers") and api.OnTaxi()) then return end
     if api.Uptime() - hovered.at > HOVER_TO_FLIGHT then return end
-    Flights.flying = { to = hovered.to, from = hovered.from, seconds = hovered.seconds, started = api.Uptime() }
+    local flight = hovered
     hovered = nil
-    if ns.FlightTimer then ns.FlightTimer:Start(Flights.flying) end
+    Flights:Start(flight)
   end)
+end)
+
+-- Loaded on the taxi (a /reload in the air): the flight kept before it, and its timer with the time left.
+ns.Events:On("PLAYER_ENTERING_WORLD", function()
+  local r = record()
+  local kept = r.flying
+  if type(kept) == "table" and kept.to and kept.seconds and kept.started and api.OnTaxi() then
+    Flights.flying = kept
+    if ns.FlightTimer and ns.Features:IsOn("flightTimers") then ns.FlightTimer:Start(kept) end
+  else
+    r.flying = nil
+  end
 end)
 
 ns.Events:On("PLAYER_CONTROL_GAINED", function()
   local flight = Flights.flying
+  record().flying = nil
   if not flight then return end
   Flights.flying = nil
   if ns.FlightTimer then ns.FlightTimer:Stop() end

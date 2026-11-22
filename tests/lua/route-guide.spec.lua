@@ -291,6 +291,27 @@ describe("The route line and arrow", function()
     expect({ ok, aloft, ok2, landed }).to_equal({ true, took.value.id, true, "tauracle:turnin:6523" })
   end)
 
+  it("keep the step the player took off with through a /reload on the taxi, and pick the step again once landed", function()
+    local route, real, taxi = ns.Facade.Route, ns.Facade.Route.Current, api.OnTaxi
+    local took = route:Refresh()
+    api.OnTaxi = function() return true end
+    route:Refresh()
+    -- A /reload: the route starts over with nothing in memory, still on the taxi, the player's place in the air nearer
+    -- another step.
+    route.current, route.lastId = nil, nil
+    -- A new table each time, as Route:Current builds one.
+    route.Current = function()
+      return { value = { id = "tauracle:turnin:1483", elements = {}, warnings = {}, text = "Turn in: Ziz Fizziks" }, steps = took.steps,
+        position = took.position, provenance = took.provenance }
+    end
+    local ok, aloft = pcall(function() return route:Refresh() end)
+    api.OnTaxi = function() return false end
+    local ok2, landed = pcall(function() return route:Refresh().value.id end)
+    route.Current, api.OnTaxi = real, taxi
+    route:Refresh()
+    expect({ ok, aloft.value.id, aloft.position, ok2, landed }).to_equal({ true, took.value.id, took.position, true, "tauracle:turnin:1483" })
+  end)
+
   it("name the hearth or flight as the travel leg of a stop reached that way, not the walk", function()
     local real = Guide.Plan
     Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into Mulgore", key = "c" } end

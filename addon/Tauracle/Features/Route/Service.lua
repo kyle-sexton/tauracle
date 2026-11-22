@@ -932,11 +932,28 @@ function Route:OnStep(fn) stepListeners[#stepListeners + 1] = fn end
 --- Recomputes the step; on a change it journals the step, moves the pin highlight and tells the OnStep listeners.
 --- The line and the arrow are redrawn on a step change and whenever the arrow's target or travel leg moves (a new
 --- zone, walking into the cave), with no new step.
+-- The route's current step with `step` (kept from before a /reload on the taxi) as its step: the guide's place at it
+-- when it is one of the guide's steps; nil when the route has no step now.
+local function heldAs(self, step)
+  local current = self:Current()
+  if not current then return nil end
+  current.value, current.inserted, current.guided = step, step.variant == "inserted" or nil, nil
+  for i, s in ipairs(current.inserted and {} or current.steps or {}) do
+    if s.id == step.id then current.position = i end
+  end
+  return current
+end
+
 function Route:Refresh()
   -- On a taxi the step the player took off with stays: the player's place in the air would bring other steps near.
-  local flying = self.current and api.OnTaxi and api.OnTaxi()
-  local current = (flying and ns.Features:IsOn("routeLine") and self.current) or (ns.Features:IsOn("routeLine") and self:Current()) or nil
+  -- It is kept for the character (TauracleCharacter.heldStep), so a /reload in the air keeps it too.
+  local onTaxi = api.OnTaxi and api.OnTaxi()
+  local character = ns.Plan:Character()
+  local kept = onTaxi and type(character.heldStep) == "table" and character.heldStep.id and character.heldStep or nil
+  local held = onTaxi and ns.Features:IsOn("routeLine") and (self.current or (kept and heldAs(self, kept))) or nil
+  local current = held or (ns.Features:IsOn("routeLine") and self:Current()) or nil
   self.current = current
+  character.heldStep = onTaxi and current and current.value or nil
   local id = current and current.value.id or nil
   local moved = id ~= self.lastId
   local plan = self:Death(current) or (current and self:Guide(current.value)) or nil

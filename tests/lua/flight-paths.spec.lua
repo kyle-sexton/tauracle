@@ -59,3 +59,36 @@ describe("Flight paths the character lacks", function()
     expect(F:Unlearned()).to_equal({})
   end)
 end)
+
+describe("A flight through a /reload", function()
+  local shown
+  ns.FlightTimer = { Start = function(_, flight) shown = flight end, Stop = function() shown = nil end }
+  ns.Features = { IsOn = function() return true end }
+  api.After = function() end
+  local now = 1000
+  api.Uptime = function() return now end
+
+  it("is kept for the character, and comes back with its timer when the game loads on the taxi", function()
+    TauracleCharacter = { flights = { seen = true, known = {} } }
+    F:Start({ to = "Ratchet, The Barrens", from = "Sun Rock Retreat, Stonetalon Mountains", seconds = 181 })
+    expect(TauracleCharacter.flights.flying).to_equal({ to = "Ratchet, The Barrens", from = "Sun Rock Retreat, Stonetalon Mountains",
+      seconds = 181, started = 1000 })
+    -- The /reload: nothing in memory, the saved flight still there, the player still on the taxi 60 seconds on.
+    F.flying, shown, now = nil, nil, 1060
+    api.OnTaxi = function() return true end
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
+    expect(F.flying.started).to_equal(1000)
+    expect(shown.to).to_equal("Ratchet, The Barrens")
+    -- Landed: the flight is over and forgotten.
+    api.OnTaxi = function() return false end
+    ns.Events:Dispatch("PLAYER_CONTROL_GAINED")
+    expect({ F.flying, shown, TauracleCharacter.flights.flying }).to_equal({ nil, nil, nil })
+  end)
+
+  it("is dropped when the game loads off the taxi", function()
+    TauracleCharacter = { flights = { flying = { to = "Ratchet, The Barrens", seconds = 181, started = 1 } } }
+    api.OnTaxi = function() return false end
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
+    expect({ F.flying, TauracleCharacter.flights.flying }).to_equal({ nil, nil })
+  end)
+end)
