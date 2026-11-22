@@ -109,3 +109,12 @@ Basis for the driving lessons: the orchestrating session's live drive for this c
 - Bar layout preview | features/bar-layout-preview/README.md | entry points: 2 | sources: addon/Tauracle/Features/BarLayout/*.lua, data/research/bar-roles.json, data/research/shared-macros.json
 - TAUR_Panic and TAUR_EatDrink | features/panic-eatdrink/README.md | entry points: 3 | sources: addon/Tauracle/Features/CombatSetup/*.lua, data/research/shared-macros.json
 - Journal readback | features/journal-readback/README.md | entry points: 3 | sources: addon/Tauracle/Kernel/*.lua, addon/Tauracle/Core/Boot.lua, tools/journal.mjs, tools/ask.mjs
+- Training | features/training/README.md | entry points: 4 | sources: addon/Tauracle/Features/Training/*.lua, addon/Tauracle/Display/SpellbookTraining.lua, addon/Tauracle/Display/Window.lua, addon/Tauracle/Features/Route/Service.lua, addon/Tauracle/Features/Route/Port.lua
+- Gear | features/gear/README.md | entry points: 4 | sources: addon/Tauracle/Features/Gear/*.lua, addon/Tauracle/Features/Window/Models.lua
+- Quests | features/quests/README.md | entry points: 5 | sources: addon/Tauracle/Features/Quests/Service.lua, addon/Tauracle/Features/Quests/Rules.lua, addon/Tauracle/Features/Quests/Options.lua, addon/Tauracle/Core/ClientApi/Automation.lua, addon/Tauracle/Display/Dialog.lua
+- Gathering | features/gathering/README.md | entry points: 4 | sources: addon/Tauracle/Features/Gathering/*.lua, addon/Tauracle/Display/MapPins.lua
+- Talents | features/talents/README.md | entry points: 4 | sources: addon/Tauracle/Features/Talents/*.lua
+- Route choices | features/route-choices/README.md | entry points: 3 | sources: addon/Tauracle/Features/Route/Choices.lua, addon/Tauracle/Display/RouteLine.lua, addon/Tauracle/Core/Bootstrap.lua
+- Survival | features/survival/README.md | entry points: 4 | sources: addon/Tauracle/Features/Survival/*.lua, addon/Tauracle/Display/Alert.lua, addon/Tauracle/Display/RouteLine.lua
+- Setup wizard | features/onboarding-wizard/README.md | entry points: 4 | sources: addon/Tauracle/Features/Onboarding/*.lua, addon/Tauracle/Features/Options/Service.lua, addon/Tauracle/Kernel/Plan.lua
+- Combat setup | features/combat-setup/README.md | entry points: 4 | sources: addon/Tauracle/Features/CombatSetup/*.lua, addon/Tauracle/Features/Options/Service.lua

@@ -6,7 +6,20 @@
       "production": true,
       "writes": {
         "flight-to-step-take-flight": "attended",
-        "panic-eatdrink-press-eatdrink": "attended"
+        "panic-eatdrink-press-eatdrink": "attended",
+        "quests-abandon-confirm": "attended",
+        "talents-spend-click": "attended",
+        "route-choices-save-note": "attended",
+        "route-choices-skip-step": "attended",
+        "route-choices-leave-out-zone": "attended",
+        "route-choices-include-zone": "attended",
+        "route-choices-unskip": "attended",
+        "route-choices-remove-note": "attended",
+        "onboarding-wizard-rerun-setup": "attended",
+        "onboarding-wizard-skip-to-finish": "attended",
+        "combat-setup-set-up-again": "attended",
+        "combat-setup-confirm-set-up": "attended",
+        "combat-setup-undo": "attended"
       },
       "sources": {
         "journal": {
