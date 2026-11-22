@@ -68,13 +68,19 @@ function Models.Now(input)
 end
 
 -- One spell row as the view draws it: "! " before a quest-taught spell, the rank or form in brackets, the cost and
--- level on the right, the notes after the name and in the tooltip under the game's own.
-local function spellRow(r)
+-- level on the right, the notes after the name and in the tooltip under the game's own. A trainer spell available now
+-- leads a click to the trainer (`trainer`); one in a later group says on a click why not yet (`wait`).
+local function spellRow(r, group, level)
   local tooltip = {}
   if r.where then tooltip[1] = "Starts in " .. r.where end
   if r.price then tooltip[#tooltip + 1] = "Costs " .. r.price end
   for _, note in ipairs(r.notes or {}) do tooltip[#tooltip + 1] = note end
-  return { spellId = r.spellId, icon = r.icon, uiMapId = r.uiMapId, trainer = not r.quest or nil,
+  local now, wait = group == "now", nil
+  if not (now or r.quest) then
+    wait = (level and r.level > level) and string.format("Tauracle: %s opens at level %d (you are %d); nothing to train yet.", r.name, r.level, level)
+      or string.format("Tauracle: %s is not trainable yet: %s.", r.name, #(r.notes or {}) > 0 and table.concat(r.notes, ", ") or "not learnable now")
+  end
+  return { spellId = r.spellId, icon = r.icon, uiMapId = r.uiMapId, trainer = (now and not r.quest) or nil, wait = wait,
     text = (r.quest and "! " or "") .. r.name .. (r.subtext and (" (" .. r.subtext .. ")") or ""),
     right = (r.price and (r.price .. "   ") or "") .. r.level,
     note = #(r.notes or {}) > 0 and table.concat(r.notes, ", ") or nil, tooltip = tooltip }
@@ -88,7 +94,7 @@ local function spellSections(sections, list)
   end
   for _, g in ipairs(list.groups) do
     local spells = {}
-    for i, r in ipairs(g.rows) do spells[i] = spellRow(r) end
+    for i, r in ipairs(g.rows) do spells[i] = spellRow(r, g.id, list.level) end
     local lines = g.id == "now" and list.total and { list.total } or {}
     add(sections, string.format("%s (%d)", g.title, #g.rows), lines, { tone = g.id, spells = spells })
   end

@@ -84,6 +84,17 @@ describe("Training tab spell list", function()
       tooltip = { "Costs 3s", "not on RestedXP's list" }, trainer = true })
   end)
 
+  it("leads a click to the trainer only from Available Now; a later trainer spell says when it opens instead", function()
+    local soon = { level = 24, filter = "", groups = {
+      { id = "soon", title = "Coming Soon", rows = { { spellId = 2893, name = "Abolish Poison", level = 26, cost = 2000, price = "20s" } } },
+      { id = "later", title = "Not Yet Available", rows = { { spellId = 6807, name = "Maul", level = 10, notes = { "needs Bear Form" } } } },
+    } }
+    local sections = M.Training({}, {}, 0, nil, soon)
+    local abolish, maul = sections[2].spells[1], sections[3].spells[1]
+    expect({ abolish.trainer, abolish.wait }).to_equal({ nil, "Tauracle: Abolish Poison opens at level 26 (you are 24); nothing to train yet." })
+    expect({ maul.trainer, maul.wait }).to_equal({ nil, "Tauracle: Maul is not trainable yet: needs Bear Form." })
+  end)
+
   it("says when nothing is left to train, or nothing matches the search", function()
     expect(M.Training({}, {}, 0, nil, { groups = {} })[1].lines).to_equal({ "Nothing left to train." })
     expect(M.Training({}, {}, 0, nil, { filter = "zz", groups = {} })[1]).to_equal({ title = "What can I train?",

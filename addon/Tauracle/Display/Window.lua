@@ -145,6 +145,8 @@ local function placeSpell(self, row, y)
       api.LinkSpell(e.spellId)
     elseif e.trainer and ns.Facade.Route then
       ns.Facade.Route:Train(api.SpellName(e.spellId) or e.text)
+    elseif e.wait then
+      ns.Notices:Say(e.wait)
     elseif e.uiMapId then
       ns.CombatQueue:Run(function() api.OpenWorldMap(e.uiMapId) end)
     end
