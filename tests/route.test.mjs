@@ -47,6 +47,28 @@ test('.xp <N,1 and .xp >N,1 are level guards on the step; .xp N-M is a checkpoin
   assert.equal(compileRoutes(rxp).report.ignored.xp, undefined);
 });
 
+test('a `--` comment is dropped from every line as RXPGuides drops it: filters, tags and text keep only the code before it', () => {
+  const { guide } = compileGuideText([
+    '#name 1-6 Test --the start',
+    '#next 6-10 Next << Hunter --hunters go on',
+    '#next 6-11 Other;6-12 Third << !Hunter',
+    'step << skip --Warrior/Rogue',
+    '    .accept 1 --comment << Rogue',
+    '    .accept 2 << Rogue --Mage',
+    '>>Kill boars --not wolves',
+    '#completewith next --until the turn-in',
+    '    .goto 1412/1,-259.85,-2914.28--c:Mulgore,44.92,77.12',
+  ].join('\n'), { zones: new Map([['Mulgore', 1412]]) });
+  assert.equal(guide.name, '1-6 Test');
+  assert.equal(guide.next, '6-10 Next << Hunter;6-11 Other << !Hunter;6-12 Third << !Hunter');
+  const [step] = guide.steps;
+  assert.equal(step.filter, 'skip');
+  assert.deepEqual(step.elements.map((e) => [e.questId, e.filter ?? null]), [[1, null], [2, 'Rogue']]);
+  assert.equal(step.text, 'Kill boars');
+  assert.equal(step.completewith, 'next');
+  assert.deepEqual([step.point.zx, step.point.zy], [0.4492, 0.7712]);
+});
+
 test('warnings keep their text without colour codes; acting directives become text only', () => {
   const steps = compileRoutes(rxp).guides.find((g) => g.name === '1-6 Mulgore').steps;
   const kill = steps[3];

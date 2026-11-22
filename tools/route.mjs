@@ -21,7 +21,7 @@ const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestN
 const TEXT = new Set(['train', 'trainer', 'vendor', 'abandon', 'usespell', 'cast', 'equip', 'destroy', 'emote', 'stable']);
 const IGNORED = new Set(['mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 'subzoneskip', 'group', 'skill', 'dungeon',
   'waypoint', 'zone', 'unitscan', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'timer',
-  'aura', 'macro', 'solo', 'bankdeposit', 'bronzetube', 'showwhiledead', 'addquestitem', 'bankwithdraw', 'clicknext', 'engrave']);
+  'aura', 'macro', 'solo', 'bankdeposit', 'bronzetube', 'showwhiledead', 'addquestitem', 'bankwithdraw', 'clicknext', 'engrave', 'countdown']);
 /** The numbers of a directive argument list ("141556", "+98031,98032", "1,2 --comment"). */
 const numbers = (arg) => arg.replace(/--.*/, '').split(',').map((s) => s.trim().replace(/^\+/, '')).filter(Boolean).map(Number)
   .filter(Number.isFinite);
@@ -29,9 +29,20 @@ const numbers = (arg) => arg.replace(/--.*/, '').split(',').map((s) => s.trim().
 /** Plain text from a guide line: colour codes, textures and links removed. */
 const clean = (s) => s.replace(/\|T[^|]*\|t/g, '').replace(/\|cRXP_[A-Z]+_|\|c[0-9a-fA-F]{8}|\|r/g, '').replace(/\s+/g, ' ').trim();
 
+/**
+ * A guide line as [code, comment]: RXPGuides drops everything from `--` to the end of the line before it reads a guide
+ * (GuideLoader.lua), filters and text included. The comment is kept apart: a `.goto`'s `--c:zone,x,y` lives there.
+ */
+export function uncomment(line) {
+  const i = line.indexOf('--');
+  return i < 0 ? [line, ''] : [line.slice(0, i), line.slice(i)];
+}
+
+/** [body, filter] of a line's code (its `--` comment gone): the `<< filter` it ends with, if any. */
 function splitFilter(line) {
-  const i = line.lastIndexOf(' << ');
-  return i < 0 ? [line, undefined] : [line.slice(0, i), line.slice(i + 4).replace(/\s*--.*$/, '').trim()];
+  const [code] = uncomment(line);
+  const i = code.lastIndexOf(' << ');
+  return i < 0 ? [code.trimEnd(), undefined] : [code.slice(0, i), code.slice(i + 4).trim() || undefined];
 }
 
 const pct = (s) => Math.round(Number(s) * 100) / 10000;
@@ -121,7 +132,7 @@ function parseStep(lines, report, zones) {
     const line = raw.trim();
     if (!line || line.startsWith('--')) continue;
     if (line.startsWith('#')) {
-      const [, tag, value = ''] = /^#(\w+)\s*(.*)$/.exec(line) ?? [];
+      const [, tag, value = ''] = /^#(\w+)\s*(.*)$/.exec(uncomment(line)[0]) ?? [];
       tags[tag] = value.trim();
       continue;
     }
@@ -140,7 +151,7 @@ function parseStep(lines, report, zones) {
     const words = say ? clean(say) : undefined;
     const withFilter = (e) => (filter ? { ...e, filter } : e);
     if (directive === 'goto') {
-      const p = parsePoint(arg.trim(), zones);
+      const p = parsePoint(`${arg.trim()} ${uncomment(rest)[1]}`, zones);
       report[p.kind] += 1;
       if (p.kind === 'zone' && !p.resolved) {
         step.unresolvedZone = p.name;
@@ -241,17 +252,24 @@ function parseStep(lines, report, zones) {
 function parseGuide(text, variant, faction, report, zones) {
   const [header, ...chunks] = text.split(/^\s*step\b/m);
   const guide = { variant, faction, steps: [] };
+  const next = [];
   for (const raw of header.split(/\r?\n/)) {
-    const line = raw.trim();
+    const line = uncomment(raw)[0].trim();
     const tag = /^#(\w+)\s*(.*)$/.exec(line);
-    if (tag && ['name', 'next', 'group', 'defaultfor', 'subgroup'].includes(tag[1])) guide[tag[1]] = tag[2].trim();
+    if (tag && tag[1] === 'next') {
+      // Each `#next A;B << filter` line holds for the characters its filter applies to (RXPGuides reads the line only for
+      // them): every guide it names keeps that filter, `A << filter;B << filter`, and the lines add up.
+      const [names, filter] = tag[2].split(/\s*<<\s*/);
+      for (const name of names.split(';').map((s) => s.trim()).filter(Boolean)) next.push(filter ? `${name} << ${filter.trim()}` : name);
+    } else if (tag && ['name', 'group', 'defaultfor', 'subgroup'].includes(tag[1])) guide[tag[1]] = tag[2].trim();
     else if (tag && tag[1] === 'hardcore') guide.variant = 'survival';
     else if (line.startsWith('<<')) guide.filter = line.slice(2).trim();
   }
+  if (next.length) guide.next = next.join(';');
   for (const chunk of chunks) {
     const [first, ...lines] = chunk.split(/\r?\n/);
     const { step, tags } = parseStep(lines, report, zones);
-    const filter = /<<\s*(.+)$/.exec(first)?.[1]?.trim();
+    const filter = /<<\s*(.+)$/.exec(uncomment(first)[0])?.[1]?.trim();
     if (filter) step.filter = filter;
     if (keepForVariant(tags, guide.variant)) guide.steps.push(step);
   }
