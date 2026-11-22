@@ -232,4 +232,52 @@ describe("Bar layout apply and undo in the game", function()
     expect(last("bar-layout").data.changed).to_equal("78")
     expect(reported[#reported]).to_equal("Left as you changed them since: Cat Form bar 6")
   end)
+
+  -- Moonfire learned between two applies: the second apply places it, the first apply's changes stay undoable.
+  local function learnMoonfire()
+    book[#book + 1] = { name = "Moonfire", id = 8921 }
+    NAMES[8921] = "Moonfire"
+  end
+
+  it("Undo after a second apply puts the bars back as they were before the first", function()
+    for slot = 1, 120 do slots[slot] = nil end
+    slots[1], slots[73], slots[5] = { kind = "macro", name = "TAUR_Attack" }, { kind = "macro", name = "TAUR_Attack" },
+      { kind = "spell", id = 5185, name = "Healing Touch" }
+    local first = bars()
+    Layout:Preview()
+    Layout:Apply()
+    learnMoonfire()
+    local second = Layout.Propose(Layout:Read())
+    expect(#second.changes > 0).to_equal(true)
+    Layout:Preview()
+    Layout:Apply()
+    expect(last("bar-layout").data.failed).to_equal("")
+    Layout:Undo()
+    expect(unchanged(first)).to_equal("unchanged")
+    expect(last("bar-layout").data.changed).to_equal("")
+  end)
+
+  it("Undo after a second apply leaves a slot of the first you changed between them, and names it", function()
+    -- The Hearthstone on Cat Form key 3, which the first apply moves for Rake.
+    slots[75] = { kind = "item", id = 6948, name = "Hearthstone" }
+    local first = bars()
+    Layout:Preview()
+    Layout:Apply()
+    local hearthAt
+    for slot = 76, 84 do if slots[slot] and slots[slot].name == "Hearthstone" then hearthAt = slot end end
+    expect(hearthAt ~= nil).to_equal(true)
+    slots[hearthAt] = { kind = "spell", id = 774, name = "Rejuvenation" }
+    book[#book + 1] = { name = "Faerie Fire", id = 770 }
+    NAMES[770] = "Faerie Fire"
+    expect(#Layout.Propose(Layout:Read()).changes > 0).to_equal(true)
+    Layout:Preview()
+    Layout:Apply()
+    Layout:Undo()
+    expect(slots[hearthAt].name).to_equal("Rejuvenation")
+    expect(last("bar-layout").data.changed).to_equal(tostring(hearthAt))
+    expect(slots[75].name).to_equal("Hearthstone")
+    for slot = 1, 120 do
+      if slot ~= hearthAt then expect(Layout.Same(slots[slot], first[slot])).to_equal(true) end
+    end
+  end)
 end)

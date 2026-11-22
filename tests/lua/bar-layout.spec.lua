@@ -547,20 +547,28 @@ describe("bar layout apply: the writes are the preview's list, nothing else", fu
 end)
 
 describe("bar layout apply: a druid's Cat Form page, as the live preview listed it", function()
-  -- Turok's bars with Rake and Ferocious Bite learned and no Rip on Cat Form key 4 (the live preview shows that key empty).
+  -- Turok's bars as the `bars` login entry in his save has them (read 2026-11-21): the Cat Form page holds TAUR_Attack,
+  -- TAUR_Finisher and Prowl only. Shred, Rake and Ferocious Bite learned.
   local bars = parse(OWNER)
-  bars[76] = nil
-  local input = druid(bars, { [1328618] = true, [1822] = true })
+  bars[75], bars[76] = nil, nil
+  local input = druid(bars, { [1328618] = true, [1822] = true, [5221] = true })
   local result = Layout.Propose(input)
 
   it("lists 1 TAUR_Attack, 2 TAUR_Finisher, 3 Rake, 5 Prowl, 6 Shred, 7 Claw, 8 Ferocious Bite", function()
     expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,Rake,-,Prowl,Shred,Claw,Ferocious Bite,-,-,-,-")
   end)
 
-  it("writes exactly that: Shred moves from key 3 to key 6; Rake, Claw and Ferocious Bite are placed", function()
+  it("writes exactly that: Rake, Shred, Claw and Ferocious Bite placed, nothing else written", function()
     local status, after, ops = check(input, result)
     expect(status).to_equal("ok")
-    expect(has(ops, function(op) return op.op == "move" and op.from == 75 and op.to == 78 end)).to_equal(true)
+    local placed = {}
+    for i, op in ipairs(ops) do placed[i] = op.op .. ":" .. tostring(op.slot) .. ":" .. tostring(op.action and op.action.name) end
+    local cat = {}
+    for _, p in ipairs(placed) do
+      local slot = tonumber(string.match(p, ":(%d+):"))
+      if slot and slot >= 73 and slot <= 84 then cat[#cat + 1] = p end
+    end
+    expect(cat).to_equal({ "place:75:Rake", "place:78:Shred", "place:79:Claw", "place:80:Ferocious Bite" })
     for _, slot in ipairs({ 73, 74, 77 }) do expect(after[slot]).to_equal(bars[slot]) end
   end)
 end)

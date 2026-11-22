@@ -172,6 +172,28 @@ local function outcome(changes, ops)
   return { placed = placed, moved = moved, failed = failed, after = after }
 end
 
+-- The undo record an apply keeps, before its first write: each slot of the last apply's record nobody changed since
+-- keeps the action it held before that apply; one changed since and not listed now stays as it was (`stale`), so Undo
+-- still names it; each listed slot not kept holds what it holds now. Undo then goes back past every apply.
+local function undoRecord(old, changes)
+  local record, at = { slots = {}, before = {}, after = {}, stale = {} }, {}
+  local listed = {}
+  for _, c in ipairs(changes) do listed[c.slot] = true end
+  if type(old) == "table" and type(old.slots) == "table" then
+    for _, slot in ipairs(old.slots) do
+      local same = Layout.Same(api.ActionAt(slot), old.after[slot])
+      if same or not listed[slot] then
+        record.slots[#record.slots + 1], record.before[slot], at[slot] = slot, old.before[slot], true
+        if not same then record.after[slot], record.stale[slot] = old.after[slot], true end
+      end
+    end
+  end
+  for _, c in ipairs(changes) do
+    if not at[c.slot] then record.slots[#record.slots + 1], record.before[c.slot] = c.slot, copy(api.ActionAt(c.slot)) end
+  end
+  return record
+end
+
 --- The preview's "Apply this layout" (/taur combat layout apply): out of combat, Ctrl not held, with barLayoutApply on,
 --- writes exactly the changes the preview showed (Service.lua Steps), nothing else. The bars read again must give the
 --- same changes, else it writes nothing and shows the new preview. Each listed slot's action before is saved for Undo
@@ -195,12 +217,14 @@ function Layout:Apply()
     return report({ "Nothing changed: Tauracle cannot make these changes without taking something off your bars: "
       .. table.concat(where, ", ") .. "." })
   end
-  local record = { slots = {}, before = {}, after = {} }
-  for i, c in ipairs(result.changes) do record.slots[i], record.before[c.slot] = c.slot, copy(api.ActionAt(c.slot)) end
+  local record = undoRecord(state().undo, result.changes)
   state().undo = record
   local took = write(ops)
   local out = outcome(result.changes, ops)
-  record.after = out.after
+  for _, slot in ipairs(record.slots) do
+    if not record.stale[slot] then record.after[slot] = copy(api.ActionAt(slot)) end
+  end
+  record.stale = nil
   shownKey = nil
   ns.Journal:Append("bar-layout", "apply", { spec = label, changes = #result.changes, writes = took .. "/" .. #ops,
     placed = table.concat(out.placed, ","), moved = table.concat(out.moved, ","), failed = table.concat(out.failed, ",") })
