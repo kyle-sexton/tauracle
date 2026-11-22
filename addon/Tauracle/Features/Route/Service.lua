@@ -152,6 +152,23 @@ local function world(point)
   return x and { x = x, y = y, inst = inst } or nil
 end
 
+local function zoneOf(uiMapId) return uiMapId and (api.MapZone(uiMapId) or uiMapId) end
+
+--- Where the route plans a step from: the player's world point with `zone` and `sub` (the sub-zone), or on a taxi the
+--- flight master the flight lands at (Flights.flying), so the step frame shows the legs left after landing; nil on a
+--- taxi whose landing is not known, or with the player's position hidden.
+local function origin()
+  if api.OnTaxi and api.OnTaxi() then
+    local F = ns.Flights
+    local m = F and F.flying and F.flying.to and F:Master(F.flying.to)
+    if not m then return nil end
+    return { x = m.world.x, y = m.world.y, inst = m.world.inst, zone = zoneOf(m.point and m.point.uiMapId), sub = "" }
+  end
+  local px, py, pinst = api.PlayerWorldPosition()
+  if not px then return nil end
+  return { x = px, y = py, inst = pinst, zone = zoneOf(api.PlayerMapId()), sub = api.SubZoneText() }
+end
+
 -- Next Step's docks and crossings with their world points, built once.
 local travel
 local function travelData()
@@ -518,8 +535,7 @@ function Route:Aim(step, ctx)
     places, path, lines = walks({ need.npc })
     kind = "npc"
   end
-  local px, py, pinst = api.PlayerWorldPosition()
-  local input = { kind = kind, places = places, path = path ~= nil, player = px and { x = px, y = py, inst = pinst } or nil,
+  local input = { kind = kind, places = places, path = path ~= nil, player = origin(),
     hostile = kind == "area" and api.HostileTarget and api.HostileTarget() or false }
   local sight
   if kind == "npc" and lines then
@@ -556,7 +572,6 @@ end
 -- Basis: judgment (run speed is 7 yd/s; under 800 yards a flight master's detour rarely pays).
 Route.WALK_SPEED, Route.FLY_FROM = 7, 800
 
-local function zoneOf(uiMapId) return uiMapId and (api.MapZone(uiMapId) or uiMapId) end
 local function masterZone(m) return zoneOf(m.point and m.point.uiMapId) end
 
 --- The flight leg to a step's point, as Guide.Plan's plan with `to` (the taxi name to fly to): the arrow on the nearest
@@ -567,13 +582,11 @@ local function masterZone(m) return zoneOf(m.point and m.point.uiMapId) end
 --- shortest. nil when walking is faster (after landing or a hearth), the step is on another continent or within
 --- FLY_FROM yards' walk (unless the stop is reached by flight), or no known flight path helps.
 function Route:Flight(step, point)
-  local px, py, pinst = api.PlayerWorldPosition()
-  local target = world(point)
-  if not (px and target and ns.Flights and ns.RouteGuide and target.inst == pinst) then return nil end
-  local player = { x = px, y = py, inst = pinst }
+  local player, target = origin(), world(point)
+  if not (player and target and ns.Flights and ns.RouteGuide and target.inst == player.inst) then return nil end
+  local pinst, here = player.inst, player.zone
   local crossings, there = travelData().crossings, zoneOf(point.uiMapId)
   local function walk(from, fromZone, to, toZone) return ns.RouteGuide.WalkYards(crossings, from, fromZone, to, toZone) / Route.WALK_SPEED end
-  local here = zoneOf(api.PlayerMapId())
   local direct = walk(player, here, target, there)
   if direct * Route.WALK_SPEED < Route.FLY_FROM and step.trip ~= "fly" then return nil end
   local F = ns.Flights
@@ -634,14 +647,13 @@ end
 function Route:Plan(point, spot)
   local guide = ns.RouteGuide
   local input = { step = point, spot = spot, target = world(point) or spot, zoneName = api.MapName }
-  local px, py, pinst = api.PlayerWorldPosition()
-  if px then
-    input.player = { x = px, y = py, inst = pinst }
+  local from = origin()
+  if from then
+    input.player = { x = from.x, y = from.y, inst = from.inst }
     local data = travelData()
     input.ports, input.crossings = data.ports, data.crossings
-    input.zone = api.MapZone(api.PlayerMapId())
-    input.targetZone = point and (api.MapZone(point.uiMapId) or point.uiMapId)
-    input.sub = api.SubZoneText()
+    input.zone, input.sub = from.zone, from.sub
+    input.targetZone = point and zoneOf(point.uiMapId)
     if spot and spot.sub then input.entrance = ns.QuestSpots:Entrance(spot.sub, spot) end
   end
   return guide.Plan(input)
@@ -872,7 +884,9 @@ function Route:OnStep(fn) stepListeners[#stepListeners + 1] = fn end
 --- The line and the arrow are redrawn on a step change and whenever the arrow's target or travel leg moves (a new
 --- zone, walking into the cave), with no new step.
 function Route:Refresh()
-  local current = ns.Features:IsOn("routeLine") and self:Current() or nil
+  -- On a taxi the step the player took off with stays: the player's place in the air would bring other steps near.
+  local flying = self.current and api.OnTaxi and api.OnTaxi()
+  local current = (flying and ns.Features:IsOn("routeLine") and self.current) or (ns.Features:IsOn("routeLine") and self:Current()) or nil
   self.current = current
   local id = current and current.value.id or nil
   local moved = id ~= self.lastId
@@ -918,7 +932,7 @@ end
 
 local function schedule() Route:Schedule() end
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "QUEST_ACCEPTED",
-  "QUEST_REMOVED", "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
+  "QUEST_REMOVED", "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_CONTROL_GAINED" }) do
   ns.Events:On(event, schedule)
 end
 ns.Events:On("QUEST_TURNED_IN", function(questId)

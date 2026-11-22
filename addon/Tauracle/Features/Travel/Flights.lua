@@ -175,10 +175,12 @@ function Flights:Masters()
   return masters
 end
 
--- Whether every taxi name a flight master may be is a path the character has.
+-- Whether every taxi name a flight master may be is a path the character has, by its exact name: Flights:Knows matches a
+-- route step's location loosely, so a known Crossroads would vouch for Camp Taurajo in the same zone.
 local function known(m)
+  local r = record()
   for _, name in ipairs(m.names) do
-    if Flights:Knows(name) ~= true then return false end
+    if not (r.seen and r.known[name]) then return false end
   end
   return true
 end

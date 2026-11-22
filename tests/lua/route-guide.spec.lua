@@ -213,6 +213,7 @@ api.MapName = function() return "Mulgore" end
 api.PlayerMapPosition = function() return nil end
 api.WorldVector = function() return 0, 10 end
 api.WorldVectorAt = function() return 0, 20 end
+api.OnTaxi = function() return false end
 ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
 TauracleCharacter = { mode = "fast" }
 TauracleJournal = nil
@@ -243,6 +244,20 @@ describe("The route line and arrow", function()
     expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1002|r \194\183 Accept 747\n|cffffd100First:|r Walk into The Barrens")
     expect(steps()).to_equal(before)
     Guide.Plan = real
+  end)
+
+  it("keep the step the player took off with while on a taxi, and pick the step again once landed", function()
+    local route, real, taxi = ns.Facade.Route, ns.Facade.Route.Current, api.OnTaxi
+    local took = route:Refresh()
+    local other = { value = { id = "tauracle:turnin:6523", elements = {}, warnings = {}, text = "Turn in: Protect Kaya" }, steps = {}, provenance = took.provenance }
+    route.Current = function() return other end
+    api.OnTaxi = function() return true end
+    local ok, aloft = pcall(function() return route:Refresh().value.id end)
+    api.OnTaxi = function() return false end
+    local ok2, landed = pcall(function() return route:Refresh().value.id end)
+    route.Current, api.OnTaxi = real, taxi
+    route:Refresh()
+    expect({ ok, aloft, ok2, landed }).to_equal({ true, took.value.id, true, "tauracle:turnin:6523" })
   end)
 
   it("name the hearth or flight as the travel leg of a stop reached that way, not the walk", function()

@@ -100,6 +100,7 @@ api.MapToWorld = toWorld
 api.MapZone = function(id) return id end
 api.MapName = function(id) return maps[id] and maps[id][1] end
 api.SubZoneText = function() return "" end
+api.OnTaxi = function() return false end
 api.PlayerClass, api.PlayerRaceFile, api.PlayerFaction = function() return "WARRIOR" end, function() return "Orc" end, function() return "Horde" end
 api.PlayerGender, api.Locale, api.PlayerLevel = function() return "MALE" end, function() return "enUS" end, function() return 20 end
 api.PlayerMapPosition, api.MapPosFromWorld = function() return nil end, function() return nil end
@@ -119,6 +120,25 @@ describe("A far step, flown or walked by the zones between", function()
     masters[1].names = { "Crossroads, The Barrens" }
     times["Crossroads, The Barrens"] = { ["Thunder Bluff, Mulgore"] = 182 }
     expect(guide(1442, 59.0, 62.6).kind).to_equal("crossing")
+  end)
+
+  it("plans from the flight master a taxi lands at, never from the player's place in the air", function()
+    TauracleCharacter = { flights = { seen = true, known = { ["Crossroads, The Barrens"] = true, ["Thunder Bluff, Mulgore"] = true } } }
+    masters[1].names = { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" }
+    api.OnTaxi = function() return true end
+    -- Over The Barrens on the way from the Crossroads to Thunder Bluff.
+    player, mapId = at(1413, 45.0, 45.0), 1413
+    F.flying = { to = "Thunder Bluff, Mulgore", from = "Crossroads, The Barrens", seconds = 182 }
+    local p = guide(1442, 59.0, 62.6)
+    local landing = { p.kind, p.text }
+    -- With no flight timer running the landing is unknown: the step's own place, with no travel leg.
+    F.flying = nil
+    p = guide(1442, 59.0, 62.6)
+    local unknown = { p.kind, p.text }
+    api.OnTaxi = function() return false end
+    expect(landing).to_equal({ "crossing",
+      "Walk into Mulgore, then The Barrens, then Stonetalon Mountains (the stop is at Stonetalon Mountains 59.0, 62.6)" })
+    expect(unknown).to_equal({ "step", nil })
   end)
 
   it("walks a Westfall player into Duskwood rather than fly to Lakeshire across the mountains", function()
