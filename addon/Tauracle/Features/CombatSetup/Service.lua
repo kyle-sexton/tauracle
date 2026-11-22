@@ -38,6 +38,15 @@ CombatSetup.INTERACT = { key = "BUTTON3", command = "INTERACTTARGET", label = "I
 CombatSetup.KEY_NAMES = { BUTTON3 = "Middle mouse button", BUTTON4 = "Side mouse button 4", BUTTON5 = "Side mouse button 5" }
 function CombatSetup.KeyLabel(key) return CombatSetup.KEY_NAMES[key] or key end
 
+--- A macro's mouse button: its "macroKey" .. name setting (Options.lua, "none" for none), the plan's key while it has
+--- no setting. `settings` is the Settings port.
+function CombatSetup.KeyOf(m, settings)
+  local setting = "macroKey" .. m.name
+  if not settings:Option(setting) then return m.key end
+  local key = settings:Get(setting)
+  return key ~= "none" and key or nil
+end
+
 -- Macros another slice writes (Features/Automation/Helpers.lua): placed on a free main-bar slot, never deleted.
 CombatSetup.KEPT = { TAUR_Target = true }
 

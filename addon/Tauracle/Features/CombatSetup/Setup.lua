@@ -159,13 +159,7 @@ local function layoutFor(read, names, whole)
   return CS.Layout(list, bars())
 end
 
--- A macro's mouse button: its setting (Options.lua, "none" for none), the plan's key while it has no setting.
-local function keyOf(m)
-  local setting = "macroKey" .. m.name
-  if not ns.Settings:Option(setting) then return m.key end
-  local key = ns.Settings:Get(setting)
-  return key ~= "none" and key or nil
-end
+local function keyOf(m) return CS.KeyOf(m, ns.Settings) end
 
 -- The key Tauracle last bound each macro to (name -> key). A character set up before it was kept counts each macro
 -- that is on its key now as bound there by Tauracle.

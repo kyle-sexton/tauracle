@@ -35,11 +35,13 @@ local function bags(roles)
   return list
 end
 
--- The plan macros bound to their key now: name -> the key's label.
+-- The plan macros bound to their key now (the player's key setting, else the plan's): name -> the key's label.
 local function bound(plan)
   local out, cs = {}, ns.Facade.CombatSetup
   for _, m in ipairs(plan) do
-    if m.key and api.BindingAction(m.key) == "MACRO " .. m.name then out[m.name] = cs and cs.KeyLabel(m.key) or m.key end
+    local key = m.key
+    if cs then key = cs.KeyOf(m, ns.Settings) end
+    if key and api.BindingAction(key) == "MACRO " .. m.name then out[m.name] = cs and cs.KeyLabel(key) or key end
   end
   return out
 end

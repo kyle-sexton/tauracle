@@ -94,6 +94,20 @@ describe("Bar layout preview in the game", function()
     expect(#ns.Notices:Recent()).to_equal(before + 1)
   end)
 
+  it("names the mouse button the player chose for a macro, not the plan's", function()
+    ns.Settings:Define({ key = "macroKeyTAUR_Heal", kind = "choice", group = "Combat", label = "TAUR_Heal mouse button",
+      description = "test", default = "BUTTON4", perCharacter = true,
+      recommended = { fast = "BUTTON4", safe = "BUTTON4", complete = "BUTTON4" } })
+    local bindings = { BUTTON3 = "MACRO TAUR_Heal", BUTTON5 = "MACRO TAUR_Panic" }
+    api.BindingAction = function(key) return bindings[key] or "" end
+    ns.Settings:Set("macroKeyTAUR_Heal", "BUTTON3")
+    ns.Facade.BarLayout:Preview()
+    expect(string.find(shown, "Healing Touch: also on Middle mouse button inside TAUR_Heal.", 1, true) ~= nil).to_equal(true)
+    ns.Settings:Set("macroKeyTAUR_Heal", "none")
+    ns.Facade.BarLayout:Preview()
+    expect(string.find(shown, "inside TAUR_Heal", 1, true)).to_equal(nil)
+  end)
+
   it("says in the Tools tab when the plan has no bar roles", function()
     local reported
     ns.Facade:Register("Window", { Report = function(_, tab, title, lines) reported = lines[1] end })
