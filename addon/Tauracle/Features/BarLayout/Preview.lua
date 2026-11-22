@@ -1,4 +1,4 @@
--- Bar layout slice, the game side: reads the bars, the spellbook, the bags, the macros and their keys, and shows the
+-- Bar layout slice, the game side: reads the bars, the spellbook, the macros and their keys, and shows the
 -- layout Service.lua proposes (Tools "Preview bar layout", /taur combat preview) with a `bar-layout-preview` journal
 -- entry. Preview only: nothing here writes to the bars. When a new spell or rank arrives it says so in a notice.
 local _, ns = ...
@@ -25,16 +25,6 @@ local function specOf()
   return lead and lead.name, label
 end
 
-local function bags(roles)
-  local list = {}
-  for _, kind in ipairs({ "travel", "consumable" }) do
-    for _, id in ipairs(roles.items and roles.items[kind] and roles.items[kind].ids or {}) do
-      if (api.ItemCount(id) or 0) > 0 then list[#list + 1] = { id = id, name = api.ItemName("item:" .. id) or ("item " .. id) } end
-    end
-  end
-  return list
-end
-
 -- The plan macros bound to their key now (the player's key setting, else the plan's): name -> the key's label.
 local function bound(plan)
   local out, cs = {}, ns.Facade.CombatSetup
@@ -58,7 +48,7 @@ function Layout:Read()
   local spec, label = specOf()
   local casts, order = self.Casts(plan, { known = api.KnownSpell, spellName = api.SpellName })
   return { roles = roles, class = api.PlayerClass(), spec = spec, actions = actions, known = api.SpellbookTop(),
-    knownId = api.KnownSpell, bags = bags(roles), macros = macros, plan = plan, bound = bound(plan),
+    knownId = api.KnownSpell, macros = macros, plan = plan, bound = bound(plan),
     casts = casts, castOrder = order, seen = state().seen }, label
 end
 
