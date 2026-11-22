@@ -23,14 +23,20 @@ local function applies(filter, ctx) return ns.RouteFilter.Applies(filter, ctx) e
 local function firstLevel(name) return tonumber(string.match(name or "", "^(%d+)")) end
 local function topLevel(name) return tonumber(string.match(name or "", "^%d+%-(%d+)")) end
 
--- `next` is "A;B << Hunter;Group\C": the first guide this route has whose filter applies.
+-- `next` is "A;B << Hunter;Group\C": the first guide this route has whose filter applies, else the last one it has
+-- (RestedXP uses the last one listed when none applies).
 local function nextGuide(guide, ctx, byName)
+  local last
   for entry in string.gmatch(guide.next or "", "[^;]+") do
     local name, filter = string.match(entry, "^%s*(.-)%s*<<%s*(.-)%s*$")
     name = string.match(name or entry, "^%s*(.-)%s*$")
     name = string.match(name, "([^\\]+)$") or name
-    if byName[name] and applies(filter, ctx) then return byName[name] end
+    if byName[name] then
+      if applies(filter, ctx) then return byName[name] end
+      last = byName[name]
+    end
   end
+  return last
 end
 
 local Port = {}
