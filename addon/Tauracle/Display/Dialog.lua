@@ -47,7 +47,9 @@ function Dialog.New(name, title, width)
   -- Above the Tauracle window (HIGH strata, Display/Window.lua), and raised over other dialogs when shown.
   frame:SetFrameStrata("DIALOG")
   frame:SetToplevel(true)
-  frame:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+  -- A solid ground, as the window's (the dialog texture let the window's text and buttons show through).
+  frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+  frame:SetBackdropColor(0.05, 0.05, 0.05, 1)
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
   frame:EnableMouse(true)
@@ -59,7 +61,7 @@ function Dialog.New(name, title, width)
   heading:SetText(title)
   local scroll = api.CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 0, -TOP)
-  scroll:SetPoint("RIGHT", -28, 0)
+  scroll:SetPoint("TOPRIGHT", -28, -TOP)
   local content = api.CreateFrame("Frame", nil, scroll)
   content:SetSize(width - 28, 1)
   scroll:SetScrollChild(content)
@@ -78,8 +80,8 @@ end
 
 local function textHeight(fontString) return math.max(fontString:GetStringHeight() or 0, 14) end
 
---- Stacks the shown rows and sizes the frame to them.
-function Dialog:Layout()
+-- Stacks the shown rows and sizes the frame to them.
+local function layout(self)
   local rows = {}
   for i, row in ipairs(self.rows) do
     rows[i] = { shown = row.regions[1].region:IsShown() == true, height = row.height() }
@@ -101,6 +103,17 @@ function Dialog:Layout()
   if type(bar) == "table" then bar:SetShown(size.scroll) end
   self.frame:SetHeight(size.height)
   self.scrolling = size.scroll
+end
+
+--- Stacks the shown rows and sizes the frame to them, now and again on the next frame: text set in the same frame as
+--- it is measured, or while the dialog is hidden, can measure short until the game draws it, and a short row lets its
+--- text run over the row below.
+function Dialog:Layout()
+  layout(self)
+  self.frame:SetScript("OnUpdate", function(f)
+    f:SetScript("OnUpdate", nil)
+    layout(self)
+  end)
 end
 
 --- Text, wrapped in full over as many lines as it needs; returns the font string so its text can change.

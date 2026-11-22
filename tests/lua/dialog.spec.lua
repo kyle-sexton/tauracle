@@ -11,7 +11,7 @@ local D = ns.Dialog
 -- A frame stand-in that keeps its height, shown state, word wrap and anchors; a font string is as tall as its
 -- text's line count times 12 (one line per "|n").
 local function fake()
-  local object = { shown = true, points = {} }
+  local object = { shown = true, points = {}, scripts = {} }
   object.SetHeight = function(self, h) self.height = h end
   object.GetHeight = function(self) return self.height end
   object.SetText = function(self, text) self.text = text end
@@ -27,6 +27,8 @@ local function fake()
     local _, breaks = string.gsub(self.text or "", "|n", "")
     return (self.text or "") == "" and 0 or 12 * (breaks + 1)
   end
+  object.SetScript = function(self, name, fn) self.scripts[name] = fn end
+  object.SetBackdropColor = function(self, ...) self.ground = { ... } end
   object.CreateFontString = function() return fake() end
   return setmetatable(object, { __index = function() return function() end end })
 end
@@ -83,6 +85,38 @@ describe("Dialog rows", function()
     expect(point[5]).to_equal(-34)
     -- The row: 6 + 24 beside the 26-high box, 14 for the one-line description (at least 14), 4 and 6 apart; 96 around.
     expect(d.frame.height).to_equal(96 + 30 + 14 + 4 + 6)
+  end)
+
+  it("end each switch's description above the next row, however many lines it wraps to", function()
+    local d = D.New("TestStack", "Stack", 400)
+    local a, b = d:Check(function() end), d:Check(function() end)
+    local after = d:Text("Below")
+    a.Set(true, "First", "Two|nlines")
+    b.Set(false, "Sound for a dangerous mob near", "Plays the alert|nsound once|nper mob")
+    d:Show()
+    local function top(region) return -region.points[#region.points][5] end
+    expect(top(a.description) + 24 <= top(b.label) - 6).to_equal(true)
+    expect(top(b.description) + 36 <= top(after)).to_equal(true)
+  end)
+
+  it("lay out again a frame after each layout, once the game has measured the text it drew", function()
+    local d = D.New("TestMeasure", "Measure", 400)
+    local c = d:Check(function() end)
+    c.Set(false, "Label", "One line")
+    d:Show()
+    local first = d.frame.height
+    -- The game measured one line before the text was drawn; drawn, it wraps to three.
+    c.description.text = "Wrapped|nover|nthree"
+    d.frame.scripts.OnUpdate(d.frame)
+    -- 14 (the one line, at least 14) grows to 36.
+    expect(d.frame.height - first).to_equal(22)
+    -- Once: the next frame lays nothing out again.
+    expect(d.frame.scripts.OnUpdate).to_be_nil()
+  end)
+
+  it("draw on a solid ground, so nothing behind shows through", function()
+    local d = D.New("TestGround", "Ground", 400)
+    expect(d.frame.ground).to_equal({ 0.05, 0.05, 0.05, 1 })
   end)
 
   it("scroll a page taller than 70% of the screen", function()
