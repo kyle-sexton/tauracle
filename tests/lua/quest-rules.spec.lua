@@ -136,11 +136,8 @@ end)
 
 describe("Quest XP", function()
   it("scales a quest's base XP by the level penalty and rounds as the server does", function()
-    -- 875 base at quest level 12: levels 10 and 17 keep 10/10; 18 gives 8/10 = 700; 21 gives 2/10 = 175 -> 180;
-    -- 25 hits the floor of 1/10 = 87.5 -> 85; level 60 gives nothing.
     expect({ Rules.Xp(875, 12, 10), Rules.Xp(875, 12, 17), Rules.Xp(875, 12, 18), Rules.Xp(875, 12, 21), Rules.Xp(875, 12, 25), Rules.Xp(875, 12, 60) })
       .to_equal({ 875, 875, 700, 180, 85, 0 })
-    -- 1430 base above 1000 rounds to 50: 1450.
     expect(Rules.Xp(1430, 30, 30)).to_equal(1450)
     expect(Rules.Xp(nil, 12, 10)).to_equal(0)
   end)
@@ -178,8 +175,6 @@ describe("Where a collect objective's item comes from", function()
   end)
 end)
 
--- Quest log triage (Rules.Triage) on Turok's log at level 24: grey below level 17 (green range 7), 18,000 xp to the
--- next level. A quest is described by the facts Quests:Triage gathers.
 describe("Quest log triage", function()
   local turok = { level = 24, greenRange = 7, needed = 18000 }
   local function q(fields)

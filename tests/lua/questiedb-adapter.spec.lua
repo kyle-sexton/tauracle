@@ -11,8 +11,6 @@
 
 local ns = __addon_ns
 
--- A stand-in for LibQuestieDB with QuestieDB's field names and Questie's conventions:
--- startedBy = { npcIds, objectIds, itemIds }; spawns = { [areaId] = { { x, y }, ... } } in 0-100.
 local quests = {
   [2] = { name = "Sharptalon's Claw", questLevel = 30, requiredLevel = 20, startedBy = { { 100 } }, finishedBy = { { 101 }, { 200 } },
     questFlags = 64, specialFlags = 1, zoneOrSort = 141, requiredSkill = { 186, 50 }, exclusiveTo = { 4 },

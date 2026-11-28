@@ -42,7 +42,6 @@ local function runFrames()
   end
 end
 
--- Items by link: the verdict the Gear slice gives once the item has loaded, and Pawn's answer (as pawn-live.spec).
 local pawn = { sourceId = "Pawn" }
 local items, requested = {}, {}
 local function item(link, verdict, answer, loadsAfter, stats, lines)
@@ -173,7 +172,6 @@ describe("/taur check gear", function()
     end
     equipped = {}
     local list = run()
-    -- 199 entries leave room for the summary; at 2 an item, 99 items fit and 51 do not.
     expect(#list).to_equal(199)
     local s = summary(list)
     expect({ s.items, s.capped, s.bags }).to_equal({ 99, 51, 150 })
@@ -183,7 +181,6 @@ describe("/taur check gear", function()
 end)
 
 describe("The auction house's browse page", function()
-  -- Blizzard_AuctionHouseUI: C_AuctionHouse.GetBrowseResults gives item keys, not links.
   local shown, cached = false, {}
   AuctionHouseFrame = { IsShown = function() return shown end }
   C_AuctionHouse = { GetBrowseResults = function()
@@ -290,7 +287,6 @@ describe("Automatic gear check", function()
     trigger("bags")
     expect(#TauracleJournal.entries).to_equal(count)
     expect(ns.GearCheck.last.compared).to_equal(2)
-    -- A /reload: the save file keeps the Journal, the session's tables start empty.
     ns.Journal:Init()
     ns.GearCheck.told, ns.GearTooltip.seen = {}, {}
     trigger("bags")

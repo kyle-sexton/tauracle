@@ -14,8 +14,6 @@ TauracleJournal = nil
 ns.Journal:Init()
 local Live = ns.PawnLive
 
--- Stand-ins for Pawn's three public functions, answering per item link as installed Pawn's do (Pawn.lua 1328,
--- 3590, 1700): PawnIsItemAnUpgrade returns nothing at all while it cannot say, else its tables (nil when none).
 local answers = {}
 PawnGetItemData = function(link) return answers[link] and { Link = link } end
 PawnIsItemAnUpgrade = function(item)
