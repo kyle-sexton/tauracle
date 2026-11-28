@@ -1,9 +1,7 @@
-// Runs Lua (addon specs, SavedVariables files) in wasmoon and hands values back to Node as JSON.
 import { LuaFactory } from 'wasmoon';
 
 const factory = new LuaFactory();
 
-// Encodes a Lua value as JSON. A table whose keys are exactly 1..n becomes an array.
 const TO_JSON = String.raw`
 local function encode(v, seen)
   local t = type(v)

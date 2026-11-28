@@ -1,5 +1,3 @@
-// Reads the game's chat log (<wowRoot>/Logs/WoWChatLog.txt, written while the "Write the game's chat log" switch has
-// LoggingChat on) as it grows, so tools/watch.mjs can emit Tauracle's lines and errors between /reloads.
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 
 /** Whether a chat log line is worth a session's attention: it names Tauracle or reports an error. */

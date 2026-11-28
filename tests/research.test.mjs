@@ -25,7 +25,6 @@ test('each class has exactly one leveling spec, and each talent tab exactly one 
   }
 });
 
-// The refresh job's live overlay (data/live/research/, git-ignored) must meet the same bar as the tracked files.
 const live = (s) => join('data', 'live', 'research', basename(s.research));
 const files = [...specs.map((s) => [s, s.research]), ...specs.filter((s) => existsSync(join(root, live(s)))).map((s) => [s, live(s)])];
 
@@ -68,9 +67,6 @@ for (const [s, file] of files) {
 }
 
 const ROLES = ['builder', 'finisher', 'opener', 'utility'];
-// A spell is named only by a {spellId} token (resolved to the client's own name in game), {a|b} for the first known;
-// an item only by {item:a|b} (the first the bags hold) or {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not); {?...} drops its line when nothing resolves; a form index only
-// by {form:spellId}; {buff} is the next missing buff of the research buffs, "[@unit] Spell" (Features/CombatSetup/Service.lua Resolve). Lines that run code, step through a sequence or change settings stay out (research/macros.md).
 const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
 const BANNED = /^\/(run|script|console|castsequence|click)\b/i;
 const TOKEN = /^(\{\??(item:|food:|drink:)?\d+(\|\d+)*\}|\{buff\})$/;

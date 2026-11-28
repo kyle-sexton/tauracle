@@ -105,7 +105,7 @@ function sourceDir(args) {
   try {
     const installed = join(loadConfig().wowRoot, 'Interface', 'AddOns', 'QuestRoute');
     if (existsSync(join(installed, 'Learned.lua'))) return installed;
-  } catch { /* no machine config: use the downloaded copy */ }
+  } catch {}
   return DOWNLOADED;
 }
 

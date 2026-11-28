@@ -6,7 +6,6 @@ import { checkAddon, checkSource, createChecker, literalCount } from '../tools/l
 
 const addonRoot = join(import.meta.dirname, '..', 'addon');
 
-// A function whose body reads `count` locals of the enclosing chunk: `count` upvalues.
 const withUpvalues = (count) => {
   const names = Array.from({ length: count }, (_, i) => `v${i}`);
   return names.map((n) => `local ${n} = ${names.indexOf(n)}`).join('\n') + `\nreturn function() return ${names.join(' + ')} end\n`;
