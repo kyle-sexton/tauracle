@@ -1,8 +1,3 @@
--- Quests slice: the quests the player can pick up on a map, by Questie's eligibility rules (Features/Quests/Rules.lua),
--- and the quests in the log. With no display filters every doable quest is listed, at any level (the completionist view).
--- Port it reads (QuestSource, implemented by Sources/*): QuestsOn(uiMapId) -> QuestInfo[]; Quest(id) -> QuestInfo (with
--- ends, objectives, extraObjectives); Rules(id) -> the rule fields; Xp(id) -> { level, xp }; NpcQuests(npcId).
---   QuestInfo = { id, name, level, requiredLevel, races?, classes?, preQuestSingle?, preQuestGroup?, starts = MapPoint[], ends? = MapPoint[] }
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -14,7 +9,6 @@ end
 
 local Quests = {}
 
---- The player as the rules read them (Rules.lua `who`).
 function Quests:Player()
   return {
     level = api.PlayerLevel() or 1,
@@ -25,20 +19,16 @@ function Quests:Player()
   }
 end
 
---- The game's quest tag id: Questie's Forever correction first, then the game's own.
 function Quests:Tag(id)
   local tags = ns.QuestiePolicy and ns.QuestiePolicy.tags
   return (tags and tags[id]) or (api.QuestTagId and api.QuestTagId(id)) or nil
 end
 
---- The experience a quest gives the player now, or 0 when QuestieDB has no base XP for it.
 function Quests:Xp(id, level)
   local row = ask("Xp", id)
   return row and ns.QuestRules.Xp(row.xp, row.level, level or api.PlayerLevel() or 1, api.MaxLevel and api.MaxLevel()) or 0
 end
 
---- Sourced<QuestInfo>[]: the quests on `uiMapId` the player can accept now, in source order; with `filters`
---- (Rules.Shown) only those the map should show.
 function Quests:AvailableOn(uiMapId, filters)
   local answer = ns.Sources:Ask("QuestSource", "QuestsOn", uiMapId)
   if not answer then return {} end
@@ -53,14 +43,12 @@ function Quests:AvailableOn(uiMapId, filters)
   return out
 end
 
---- Why the player can or cannot take quest `id`: the quest (nil when no source knows it) and the failing rules.
 function Quests:Why(id)
   local q = ask("Quest", id)
   if not q then return nil, {} end
   return q, ns.QuestRules.Why(q, ask("Rules", id) or {}, self:Player())
 end
 
---- Sourced<QuestInfo>[]: the quests in the log, ready to turn in, whose finisher stands on `uiMapId`.
 function Quests:TurnInsOn(uiMapId)
   local out = {}
   for _, id in ipairs(api.QuestLogIds()) do
@@ -76,7 +64,6 @@ function Quests:TurnInsOn(uiMapId)
   return out
 end
 
---- The ids of the quests in the log ready to turn in, in log order.
 function Quests:Finished()
   local out = {}
   for _, id in ipairs(api.QuestLogIds()) do
@@ -85,11 +72,8 @@ function Quests:Finished()
   return out
 end
 
--- QuestSource:Quest answers for the log, kept: the data never changes in a session, and the log is re-read on
--- every QUEST_LOG_UPDATE, which fires on each kill.
 local logCache = {}
 
---- Sourced<QuestInfo>[]: the quests in the log not yet complete, each with its objectives (QuestSource:Quest).
 function Quests:InLog()
   local out = {}
   for _, id in ipairs(api.QuestLogIds()) do
@@ -102,9 +86,6 @@ function Quests:InLog()
   return out
 end
 
--- Quest log triage (owner, 2026-11-19: "like what Questie does and more"): each quest in the log as Turn in, Keep or
--- Abandon, by QuestRules.Triage over the facts gathered here. Route steps looked ahead for detours and objectives,
--- the chain depth followed and the objective points measured. Basis: judgment (about the next half hour of the route).
 local AHEAD, DEPTH, POINTS = 8, 5, 60
 
 local function cached(id)
@@ -127,11 +108,8 @@ local function worlds(points, cap)
   return out
 end
 
--- A reward read once its items have loaded: they never change.
 local rewardCache = {}
 
--- { upgrade?, rare?, value, unknown? } for a quest's rewards (the gear check's verdict, the item's quality and sell
--- price, the money), or nil when the game gives none.
 local function rewardOf(id)
   if rewardCache[id] then return rewardCache[id] end
   local read = api.QuestLogRewards(id)
@@ -155,7 +133,6 @@ local function allowedFor(info, who)
   return ((info.races or 0) == 0 or api.HasBit(info.races, who.raceBit)) and ((info.classes or 0) == 0 or api.HasBit(info.classes, who.classBit))
 end
 
--- The quests the chain opens, DEPTH deep, that this character can take and has not done: { { id, name, level, onRoute } }.
 local function followersOf(id, who, used)
   local out, seen, frontier = {}, { [id] = true }, { id }
   for _ = 1, DEPTH do
@@ -175,7 +152,6 @@ local function followersOf(id, who, used)
   return out
 end
 
--- The facts QuestRules.Triage reads for quest `id` in the log.
 local function facts(self, id, used, path, who)
   local info, r = cached(id) or {}, ask("Rules", id) or {}
   local q = { id = id, name = info.name or ("quest " .. id), level = info.level, xp = self:Xp(id), complete = api.IsQuestComplete(id),
@@ -207,14 +183,10 @@ local function facts(self, id, used, path, who)
   return q
 end
 
--- QuestieDB's sort for Forever's Camping 101 profession quests (every one in data/quests has zoneOrSort -666).
 Quests.CAMPING = -666
 
 local BUCKETS = { "turnin", "elsewhere", "keep", "abandon" }
 
---- Each quest in the log sorted: { turnin, elsewhere, keep, abandon = { row } } (QuestRules.Triage), row = { id, name, level?, xp,
---- reason }, in log order, and `waiting` when a reward's item data has not loaded yet. Journals one quest-triage entry each
---- time the sort differs from the last one.
 function Quests:Triage()
   local route = ns.Facade.Route
   local used = route and route:Uses() or nil
@@ -245,15 +217,10 @@ function Quests:Triage()
   return out
 end
 
--- Abandoning the quests the triage finds not worth finishing (approved automation, switch questAbandon): one button,
--- one confirm listing them, out of combat and never with Ctrl held. Each attempt journals quest-abandon entries.
-
---- Shows the confirm (Display/Dialog.lua Ask); specs replace it with an answer.
 function Quests.confirm(text, yes, onAnswer)
   ns.Dialog.Ask("TauracleAbandonQuests", "Abandon quests?", text, yes, onAnswer)
 end
 
--- Why abandoning is refused now ("off", "combat", "ctrl"), or nil.
 local function refused()
   if not ns.Features:IsOn("questAbandon") then return "off" end
   if api.InCombat() then return "combat" end
@@ -267,15 +234,12 @@ local function refuse(why, how)
   return why
 end
 
---- The Quests tab's button for `triage`'s quests not worth finishing, { label, run }; nil with none or the switch off.
 function Quests:AbandonAction(triage)
   local n = #(triage and triage.abandon or {})
   if n == 0 or not ns.Features:IsOn("questAbandon") then return nil end
   return { label = "Abandon these " .. n, run = function() Quests:OfferAbandon() end }
 end
 
--- Abandons rows one at a time (a short wait between, so the log settles), each still in the log and still not worth
--- finishing by the triage now; then says which went.
 local function abandonEach(self, rows)
   local still = {}
   for _, row in ipairs(self:Triage().abandon) do still[row.id] = true end
@@ -300,8 +264,6 @@ local function abandonEach(self, rows)
   step()
 end
 
---- Asks once to abandon the quests not worth finishing now, listing each with why; on yes abandons exactly those.
---- Returns why it asked nothing ("off", "combat", "ctrl", "none"), or nil.
 function Quests:OfferAbandon()
   local why = refused()
   if why then return refuse(why, "click") end

@@ -1,7 +1,3 @@
--- The player's own say over the route, as Next Step's skip, exclude-zone and /qr note: skip a step, leave a zone out,
--- and keep a note on a step. Skips and excluded zones are this character's (TauracleCharacter.route, as Next Step
--- keeps them per character); notes are the account's (the settings store). The route leaves set-aside steps out
--- (RoutePort.Skipped); everything is undone from the Now tab, which this file adds a section to.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -40,7 +36,6 @@ function Choices:Skip(step)
   return true
 end
 
---- Takes every skip back. Returns how many there were.
 function Choices:Unskip()
   local count = 0
   for _ in pairs(mine().skipped) do count = count + 1 end
@@ -63,10 +58,8 @@ function Choices:Include(uiMapId)
   return true
 end
 
---- A note as kept: UI escape codes and line breaks out, trimmed, at most MAX_NOTE characters; nil when empty.
 function Choices.Clean(text) return ns.QuestShare.Plain(text, Choices.MAX_NOTE) end
 
---- Saves (or, with no text, removes) the note on a step. Returns the note kept.
 function Choices:SetNote(step, text)
   local k = key(step)
   if not k then return nil end
@@ -84,9 +77,6 @@ function Choices:Note(step)
   return t[key(step)] or t[step.id]
 end
 
---- Moves every note and skip still kept under a step's "guide#index" id to its Port.Key, for the steps of `lists` (each a
---- route's steps); a key no step of them resolves (another faction's guide, a guide since renamed) stays as it is, and a
---- note already under the new key wins. Returns how many moved.
 function Choices:Migrate(lists)
   local skipped, t = mine().skipped, notes()
   local pending = false
@@ -112,7 +102,6 @@ function Choices:Migrate(lists)
   return moved
 end
 
--- The quest ids a step names, in order.
 local function questsOf(step)
   local out, seen = {}, {}
   for _, e in ipairs(step.elements or {}) do
@@ -124,9 +113,6 @@ local function questsOf(step)
   return out
 end
 
---- The Now tab's sections for the current step (`step`, nil when there is none): its hints and note with a box to
---- change the note, the skip and exclude buttons, and what is set aside with the buttons that undo it. `hints(q)`
---- gives the shipped hints for a quest; `zoneName(uiMapId)` a map's name.
 function Choices:Sections(step, hints, zoneName)
   local sections = {}
   if step then
@@ -159,8 +145,6 @@ function Choices:Sections(step, hints, zoneName)
   return sections
 end
 
--- The old "guide#index" keys move once the route data has arrived (after login, Features/Route/Data.lua), over both
--- variants of every route source.
 if ns.RouteData then
   ns.RouteData:OnLoaded(function()
     local route = ns.Facade.Route
@@ -175,7 +159,6 @@ if ns.RouteData then
   end)
 end
 
--- The Now tab section, added once the window's slice has loaded (it loads after the route's files).
 ns.Events:On("PLAYER_LOGIN", function()
   local window, route = ns.Facade.Window, ns.Facade.Route
   if not (window and route) then return end

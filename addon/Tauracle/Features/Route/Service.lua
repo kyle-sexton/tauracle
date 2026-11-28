@@ -1,15 +1,9 @@
--- Route slice: the next step of the leveling route (level-fast mode), shown in the route line, with the
--- step's quest pin highlighted. It advances on quest, level and zone events. Mode and safe come from the
--- character's choice (Kernel/Plan): "complete" mode turns the route off; safe follows the survival route
--- and shows its warnings. Port: RouteSource (Features/Route/Port.lua).
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local turnedIn, levelUp = {}, nil
 
--- QuestSource:Prerequisites per quest (false: no source knows it), kept for one set of sources: the data never changes
--- in a session, and the route asks for every accept ahead on each refresh.
 local before, beforeFrom = {}, nil
 local function prerequisites(q)
   if beforeFrom ~= ns.Sources then before, beforeFrom = {}, ns.Sources end
@@ -25,9 +19,6 @@ local function questName(q)
   return p and p.name or ("quest " .. q)
 end
 
--- The game as the route rules read it. A quest turned in this session counts as done at once, and the level
--- from PLAYER_LEVEL_UP before UnitLevel has caught up. Waits reads QuestieDB's prerequisites as Questie does
--- (Features/Quests/Rules.lua): every group quest and one single quest turned in, no exclusive quest taken.
 local state = {
   Done = function(_, q) return turnedIn[q] == true or api.IsQuestCompleted(q) end,
   InLog = function(_, q) return not turnedIn[q] and api.IsQuestInLog(q) end,
@@ -58,7 +49,6 @@ local state = {
 
 local Route = {}
 
---- RouteContext for the logged-in character (uiMapId: the map the player stands on, nil in an instance).
 function Route:Context()
   local safe, choices = ns.Plan:Safe(), ns.RouteChoices
   return {
@@ -69,12 +59,6 @@ function Route:Context()
   }
 end
 
---- Sourced<RouteStep>?: the step to do now, with `waiting`: the accepts passed on the way because the player cannot take
---- them yet (RoutePort.Upcoming `passed`); nil when the route is off, no source answers, or the route ends. For the
---- player, a training stop or class quest may come first (Route:Prioritize): then `inserted` is true, `guided` holds the
---- guide's step and `position` stays the guide's.
---- Sources are asked in plan order (RestedXP, then Aggregate); the first with a guide for the level and a step
---- left wins, so the aggregate fills every level RestedXP has no guide for. `ctx` and `st` default to the player.
 function Route:Current(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   if ctx.mode == "complete" or not ns.Sources then return nil end
@@ -89,8 +73,6 @@ function Route:Current(ctx, st)
   return nil
 end
 
---- The steps the automations and helpers act on now (RoutePort.Window), with the context and state used; nil when
---- there is no route step (route off, complete mode, no source, route ended). Each item is { step, part }.
 function Route:Window(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local current = self:Current(ctx, st)
@@ -98,8 +80,6 @@ function Route:Window(ctx, st)
   return ns.RoutePort.Window(current.steps, ctx, st), ctx, st
 end
 
---- The reward the guide picks when it hands in `questId` (`.turnin id,N`), from the first route that names one
---- for this character; nil when none does. Shown beside Tauracle's own pick, never clicked.
 function Route:GuideReward(questId, ctx)
   ctx = ctx or self:Context()
   if not ns.Sources then return nil end
@@ -118,7 +98,6 @@ end
 
 function Route:Point(step) return (ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld)) end
 
--- The learned spot (Features/Quests/Spots.lua) of the first open objective a step's complete elements name.
 local function stepSpot(step)
   local spots = ns.QuestSpots
   if not spots then return nil end
@@ -142,7 +121,6 @@ local function world(point)
   return x and { x = x, y = y, inst = inst } or nil
 end
 
--- Next Step's docks and crossings with their world points, built once.
 local travel
 local function travelData()
   if travel then return travel end
@@ -162,8 +140,6 @@ local function travelData()
   return travel
 end
 
--- Training stops and class quests (RoutePort.Priority, switches trainingStops and classQuests). The class trainers
--- friendly to the player: QuestieDB NPCs with the trainer flag whose title is "<Class> Trainer", read once.
 local LETTER = { Horde = "H", Alliance = "A" }
 local trainersOf
 local function classTrainers()
@@ -183,8 +159,6 @@ local function classTrainers()
   return trainersOf
 end
 
--- { [area name] = true } for the areas the zone table (ns.AreaToUiMap) puts on a map, so a hearth bound at "Nighthaven"
--- counts as bound in Moonglade; built once per map.
 local placesAt = {}
 local function placesOn(uiMapId)
   if not placesAt[uiMapId] then
@@ -207,8 +181,6 @@ local function questInfo(q)
   return quests[q] or nil
 end
 
--- The quest of a class quest's chain the player can act on now, following what each one waits on back to the first:
--- { questId, kind, chain }; nil when the chain is closed, done, or its first quest is above the player's level.
 local function actionable(q, st, level)
   local id, chain = q, {}
   for _ = 1, 10 do
@@ -227,8 +199,6 @@ local function actionable(q, st, level)
   return nil
 end
 
--- { [questId] = true } for the quests the guide's steps from `position` on name (a lookup over an index built once
--- per route).
 local namedAt = setmetatable({}, { __mode = "k" })
 local function namedFrom(steps, position)
   local last = namedAt[steps]
@@ -242,8 +212,6 @@ local function namedFrom(steps, position)
   return setmetatable({}, { __index = function(_, q) return last[q] ~= nil and last[q] >= position end })
 end
 
--- Training:Priorities for a level, kept for the second it was read in (the route asks on every refresh and helper),
--- dropped when spells or money change.
 local priorities, prioritiesAt
 local function trainingPriorities(training, level)
   local now = api.Now()
@@ -254,9 +222,6 @@ local function trainingPriorities(training, level)
   return priorities
 end
 
--- The finished quests in the log (the Quests slice's Finished), each with its finisher's point nearest the player, for
--- the turn-in stop: { { questId, questName, point, world } }; {} without the Quests slice. One the player skipped (its
--- Port.Key, "<questId>:t") is left out.
 local function finished(player, skipped)
   local out, quests = {}, ns.Facade.Quests
   for _, id in ipairs(quests and quests.Finished and quests:Finished() or {}) do
@@ -272,9 +237,6 @@ local function finished(player, skipped)
   return out
 end
 
---- Puts a training stop, a class quest or a finished quest's turn-in ahead of the guide's step (RoutePort.Priority), for
---- the player's own state only, unless the player skipped it; sets `note` when a key spell waits on money. Returns
---- `current`.
 function Route:Prioritize(current, ctx, st)
   if st ~= state then return current end
   local training = ns.Facade.Training
@@ -308,7 +270,6 @@ function Route:Prioritize(current, ctx, st)
   end
   local step, note = ns.RoutePort.Priority(input)
   current.note = note
-  -- A stop the player set aside (Skip step) stays aside.
   if step and not ns.RoutePort.Skipped(step, ctx) then current.guided, current.value, current.inserted = current.value, step, true end
   return current
 end
@@ -324,8 +285,6 @@ end
 
 local function place(point, name, item) return { point = point, world = world(point), name = name, item = item } end
 
--- The places of some NPCs: each one's spawns, or for one that patrols its path's points, with the first patrol's path
--- and the points of each of its lines in walking order. Returns places, path?, lines?.
 local function walks(list)
   local places, path, lines = {}, nil, nil
   for _, npc in ipairs(list) do
@@ -347,8 +306,6 @@ local function walks(list)
   return places, path, lines
 end
 
--- The places of the NPC a step's accept or turn-in names (QuestieDB startedBy / finishedBy): the one the step's target
--- names when it is among them, else all (walks). Returns places, path?, lines?.
 local function npcPlaces(step, e, info)
   local wanted
   for _, t in ipairs(step.elements) do if t.kind == "target" then wanted = wanted or t.name end end
@@ -363,10 +320,6 @@ local function npcPlaces(step, e, info)
   return walks(#named > 0 and named or found)
 end
 
--- The spawns of a complete element's objectives the quest log does not show finished (QuestieDB objectives, in the
--- game's order, and extra objectives by their index), added to `places` once per objective (`seen`) and counted in
--- `need.count`. A collect objective whose item only objects hold, or one NPC drops (QuestRules.ItemSource), gives
--- those objects' or that NPC's spawns by their name, for the item; that NPC is `need.npc`.
 local function objectivePlaces(e, info, places, seen, need)
   local log = api.QuestObjectives(e.questId)
   local function needed(i)
@@ -398,11 +351,8 @@ local function objectivePlaces(e, info, places, seen, need)
   end
 end
 
--- The loop index per step id while the arrow walks a step's guide waypoints, and the place on a patrol path while it
--- follows one (Guide.Patrol's trail).
 local loopAt, trailAt = {}, {}
 
--- Where the combat setup put the TAUR_Target macro ("Main bar 4"), or nil when it is on none of its slots.
 local function targetMacroSlot()
   local setup = ns.Facade.CombatSetup
   if not (setup and setup.SLOTS and setup.SlotLabel and api.MacroSlot) then return nil end
@@ -411,7 +361,6 @@ local function targetMacroSlot()
   return slot and setup.SlotLabel(slot) or nil
 end
 
--- The step frame's texts for a patrol aim: the short one for the compact line, the full one for the hover panel.
 local function patrolTexts(aim, sight)
   local name = aim.name or "This NPC"
   if aim.mode == "sight" then
@@ -427,11 +376,6 @@ local function patrolTexts(aim, sight)
   return brief, name .. " walks a path: the arrow points at its nearest point until you reach it, then leads along its walk; the line on the map shows the rest"
 end
 
---- Where the arrow aims inside a step (Features/Route/Guide.lua Guide.Aim), from the step's first open quest element:
---- an accept or turn-in aims at its NPC's QuestieDB spawn (or patrol path), a complete at the nearest spawn of an
---- objective still needed (for an item only objects hold or one NPC drops, theirs; his patrol when he is all that is left); with no QuestieDB places, the guide's waypoints in turn (looped for a complete). nil leaves
---- the guide's own point. The aim carries `path` (the patrol, for the map) and `text` for the step frame. A patrolling
---- NPC's aim follows his walk (Guide.Patrol) and says when he is in sight, with `brief` for the compact line.
 function Route:Aim(step, ctx)
   if not ns.RouteGuide then return nil end
   ctx = ctx or self:Context()
@@ -451,7 +395,6 @@ function Route:Aim(step, ctx)
       end
     end
   end
-  -- The one item still needed drops from one NPC who patrols: follow his walk, as for a talk step.
   if kind == "area" and need.count == 1 and need.npc and need.npc.paths then
     places, path, lines = walks({ need.npc })
     kind = "npc"
@@ -490,22 +433,17 @@ function Route:Aim(step, ctx)
   return aim
 end
 
---- Where the arrow points for a step and the travel leg on the way (Features/Route/Guide.lua): { kind, arrow, text?,
---- key, aim? = Route:Aim's text, aimBrief? (its short form for the compact line), path? }, or nil when the step has no
---- place. The arrow aims at Route:Aim's point when there is one, else the guide's.
 function Route:Guide(step)
   local aim = self:Aim(step)
   local point, spot = aim and aim.point or self:Point(step), stepSpot(step)
   local guide = ns.RouteGuide
   if not guide then return point and { kind = "step", arrow = point, key = "step" } or nil end
   local planned = self:Plan(point, spot)
-  -- A training stop reached by hearth or flight (RoutePort.Priority's `travel`) names that leg instead of the walk.
   if planned and step.travel and (planned.kind == "crossing" or planned.kind == "dock") then planned.text = step.travel end
   if planned and aim then
     planned.path = aim.path
     if planned.kind == "step" then
       planned.aim, planned.aimBrief = aim.text, aim.brief
-      -- An area or a patrol marks the arrow, so it says "in area", "in sight" or keeps the distance rather than "here".
       local mark = (aim.area and "area") or (aim.patrol and (aim.mode == "sight" and "sight" or "trail")) or nil
       if mark then
         local a = planned.arrow
@@ -517,7 +455,6 @@ function Route:Guide(step)
   return planned
 end
 
--- Guide.Plan for a step point and learned spot, with the player's place and the travel data.
 function Route:Plan(point, spot)
   local guide = ns.RouteGuide
   local input = { step = point, spot = spot, target = world(point) or spot, zoneName = api.MapName }
@@ -534,7 +471,6 @@ function Route:Plan(point, spot)
   return guide.Plan(input)
 end
 
--- Whether a step the automations act on now asks the player to die and come back at a spirit healer.
 local function deathskip(current, ctx)
   for _, item in ipairs(ns.RoutePort.Window(current.steps, ctx, state)) do
     for _, e in ipairs(item.step.elements) do
@@ -544,8 +480,6 @@ local function deathskip(current, ctx)
   return false
 end
 
---- Where the arrow points while the player is a ghost (Features/Route/Guide.lua Guide.Death), nil while alive or with the
---- deathArrow switch off. `current` is the route's current step, when there is one.
 function Route:Death(current)
   if not (ns.Features:IsOn("deathArrow") and api.PlayerGhost and api.PlayerGhost() and ns.RouteGuide) then return nil end
   local input = { ghost = true, corpse = api.CorpsePoint() }
@@ -559,7 +493,6 @@ function Route:Death(current)
   return ns.RouteGuide.Death(input)
 end
 
--- Mobs this many levels above the player count as a danger near a step.
 local DANGER_LEVELS = 3
 
 local function careful(step, level)
@@ -573,8 +506,6 @@ local function careful(step, level)
   return #lines > 0 and lines or nil
 end
 
--- An open quest element's text with the experience the quest gives at the player's level (the aggregate route's
--- text carries the base experience, which this replaces).
 local function questText(element, level)
   local text, quests = element.text, ns.Facade.Quests
   if not (quests and element.questId and (element.kind == "accept" or element.kind == "turnin") and ns.Features:IsOn("questXp")) then return text end
@@ -583,7 +514,6 @@ local function questText(element, level)
   return (string.gsub(text, " %(%d+ xp%)$", "")) .. " (" .. xp .. " xp)"
 end
 
--- Why the player cannot take an accept yet, in a few words, naming the quest that opens it.
 local function waitText(q, st)
   local wait = st.Waits and st:Waits(q)
   if not wait then return nil end
@@ -597,10 +527,6 @@ local function waitText(q, st)
   return name .. " needs " .. questName(wait.needs) .. " first"
 end
 
---- What the route line shows for a step: its text with the open quest texts (and the experience each gives), why
---- its accepts and the `waiting` ones passed on the way (Route:Current) cannot be taken yet, where it is, the step's
---- warnings and the dangerous mobs near it. An inserted step (Route:Prioritize) adds its `reason` (also `view.reason`);
---- `note` (Route:Current's) is added last. `ctx` and `st` default to the player.
 function Route:View(step, ctx, st, waiting, note)
   ctx, st = ctx or self:Context(), st or state
   local parts = {}
@@ -632,8 +558,6 @@ function Route:View(step, ctx, st, waiting, note)
   return view
 end
 
---- The step list: the views of the step to do now and up to `count` steps after it, for the window's Now tab, each with
---- the player's note on it (Features/Route/Choices.lua); steps set aside are left out. {} with no route step.
 function Route:Ahead(count)
   local ctx = self:Context()
   local current = self:Current(ctx, state)
@@ -650,8 +574,6 @@ function Route:Ahead(count)
   return views
 end
 
---- The next three steps as if the player were `level`, journalled as `route-preview` (steps keyed s1..s3 so
---- tools/journal.mjs prints each). Returns the steps ({ step, position }), and the context and state used.
 function Route:Preview(level)
   local ctx = self:Context()
   ctx.level = level
@@ -681,8 +603,6 @@ local function questIds(step)
   return ids
 end
 
---- { [questId] = true } for the quests a step from the current one on names (and counts for this character), with the
---- route's current step; nil when there is no route step.
 function Route:Uses(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local current = self:Current(ctx, st)
@@ -696,8 +616,6 @@ function Route:Uses(ctx, st)
   return used, current
 end
 
---- The quests in the log the route no longer uses: no step from the current one on names them (RestedXP's
---- QuestLog.lua lists these as orphans). Returns { questId }.
 function Route:Orphans(ctx, st)
   local used = self:Uses(ctx, st)
   local out = {}
@@ -707,8 +625,6 @@ function Route:Orphans(ctx, st)
   return out
 end
 
---- The walk ahead in world points: the player, then the points of the route's next `count` steps (the inserted step
---- first when there is one); {} without a route step.
 function Route:Path(count)
   local ctx = self:Context()
   local current = self:Current(ctx, state)
@@ -726,15 +642,12 @@ end
 
 local stepListeners = {}
 
---- Draws the route line (with the travel leg) and points the arrow, for the current step and its guide plan (a ghost's
---- plan points at the corpse or a spirit healer under its own switch, Route:Death).
 function Route:Draw(current, plan)
   self.guideKey = plan and plan.key or nil
   local view = current and self:View(current.value, nil, nil, current.waiting, current.note) or nil
   if view and plan then view.travel, view.aim, view.aimBrief = plan.text, plan.aim, plan.aimBrief end
   ns.RouteLine:Show(view)
   ns.Arrow:SetTarget(plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil)
-  -- The patrol of the step's NPC on the world map, beside the guide's own lines.
   local path = plan and plan.path or nil
   if path ~= self.path then
     self.path = path
@@ -742,8 +655,6 @@ function Route:Draw(current, plan)
   end
 end
 
---- Aims the arrow again as the player moves (Display/Arrow.lua calls it each `follow` interval): the nearest spawn
---- still needed, the next guide waypoint. Recomputes only the current step's guide plan and redraws on a change.
 function Route:Follow()
   local current = self.current
   if not current then return end
@@ -752,12 +663,8 @@ function Route:Follow()
 end
 if ns.Arrow then ns.Arrow.follow = function() Route:Follow() end end
 
---- Calls fn() each time the route's current step changes.
 function Route:OnStep(fn) stepListeners[#stepListeners + 1] = fn end
 
---- Recomputes the step; on a change it journals the step, moves the pin highlight and tells the OnStep listeners.
---- The line and the arrow are redrawn on a step change and whenever the arrow's target or travel leg moves (a new
---- zone, walking into the cave), with no new step.
 function Route:Refresh()
   local current = ns.Features:IsOn("routeLine") and self:Current() or nil
   self.current = current
@@ -793,7 +700,6 @@ function Route:Refresh()
   return current
 end
 
--- Quest log updates come in bursts; one refresh per burst.
 function Route:Schedule()
   if self.scheduled then return end
   self.scheduled = true
@@ -817,11 +723,8 @@ ns.Events:On("PLAYER_LEVEL_UP", function(level)
   schedule()
 end)
 
---- True until the faction's route data has loaded (Features/Route/Data.lua); the route has no step meanwhile.
 function Route:Loading() return ns.RouteData ~= nil and ns.RouteData:Loading() end
 
--- A switch, a new wizard choice (mode, safe) or the route data arriving redraws the line even when the step stays
--- the same.
 local function redraw()
   Route.lastId = false
   Route:Refresh()
@@ -832,7 +735,6 @@ ns.Features:OnChange("deathArrow", redraw)
 ns.Features:OnChange("trainingStops", redraw)
 ns.Features:OnChange("classQuests", redraw)
 ns.Features:OnChange("routeTurnIns", redraw)
--- A spell learned or money changing can end or open a training stop.
 for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_MONEY" }) do
   ns.Events:On(event, function()
     priorities = nil

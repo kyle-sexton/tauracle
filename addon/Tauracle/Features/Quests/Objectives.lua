@@ -1,30 +1,21 @@
--- The quests in the log and what is left of them: pins where each open objective's mobs, objects, drops and event
--- areas are (QuestieDB spawns grouped into spots, in the game's objective order), on the zone map and the minimap, gone once the
--- objective is done, for every quest in the log, those off the route's current and next steps dimmed, or with
--- questObjectivesAll off for the route's only (Scope); and the index of the NPCs all those objectives need, which the
--- tooltips and nameplates read.
 local _, ns = ...
 
 local api = ns.ClientApi
 
--- The kind of an objective, as a small icon before its tooltip line (the pin itself is a dot): kill, collect, use, go.
 local ICON = {
   creature = "Interface\\GossipFrame\\BattleMasterGossipIcon", killcredit = "Interface\\GossipFrame\\BattleMasterGossipIcon",
   item = "Interface\\GossipFrame\\VendorGossipIcon", object = "Interface\\GossipFrame\\BinderGossipIcon",
   event = "Interface\\GossipFrame\\TaxiGossipIcon", extra = "Interface\\GossipFrame\\TaxiGossipIcon",
 }
 local VERB = { creature = "Kill", killcredit = "Kill", item = "Collect", object = "Use", event = "Go to", extra = "Do" }
--- Dot colours that stand out on the yellow and brown zone maps; no red (danger pins), orange or yellow. Basis: judgment.
 local PALETTE = {
   { 0.25, 0.55, 1 }, { 0.1, 0.85, 0.95 }, { 0.2, 0.8, 0.25 }, { 0.7, 0.45, 1 }, { 1, 1, 1 }, { 0, 0.6, 0.55 }, { 1, 0.45, 0.85 },
 }
 
 local Objectives = {}
 
---- The dot colour of a quest's objective pins, { r, g, b }, the same for the quest every time.
 function Objectives.Color(questId) return PALETTE[(questId or 0) % #PALETTE + 1] end
 
---- What an objective asks, as the pin and tooltip say it: its own text, else verb, name and count.
 function Objectives.Text(o)
   if o.text and o.text ~= "" then return o.text end
   return string.format("%s %s%s", VERB[o.kind] or "Do", o.name or "?", (o.count or 1) > 1 and (" x" .. o.count) or "")
@@ -35,7 +26,6 @@ local function ask(method, ...)
   return answer and answer.value
 end
 
--- QuestRules.ItemSource per item (false: none), kept for one set of sources: the data never changes in a session.
 local sources, sourcesFrom = {}, nil
 local function itemSource(o)
   if o.kind ~= "item" or not (o.id and ns.QuestRules) then return nil end
@@ -48,12 +38,10 @@ local function itemSource(o)
   return sources[o.id] or nil
 end
 
--- cmangos creature ranks (QuestieDB npc rank): 1 elite, 2 rare elite, 3 boss, 4 rare.
 local RANK = { [1] = "elite", [2] = "rare elite", [3] = "boss", [4] = "rare" }
 
 local function percent(n) return (string.gsub(string.format("%.1f", n), "%.0$", "")) end
 
--- The point of `rows` on uiMapId nearest (x, y), or the first there without a position, and its row.
 local function nearest(rows, uiMapId, x, y)
   local best, row, bestD = nil, nil, math.huge
   for _, r in ipairs(rows) do
@@ -67,17 +55,12 @@ local function nearest(rows, uiMapId, x, y)
   return best, row
 end
 
--- "A, B + 3 more": the first two names and how many more.
 local function names(list)
   local out = {}
   for i = 1, math.min(2, #list) do out[i] = list[i] end
   return table.concat(out, ", ") .. (#list > 2 and (" + " .. (#list - 2) .. " more") or "")
 end
 
---- Where a collect objective's item comes from (QuestRules.ItemSource), as the tooltips and the step frame say it:
---- { text, brief (a few words for the compact line) }, e.g. "on Dusty Crate at 48.9, 85.3", "drops from Prospector
---- Khazgorm (rare, one spawn) at 47.4, 85.8, 92.5% chance", "random drop from A, B + 2 more, 4-12% chance". The place
---- is the spawn on uiMapId nearest (x, y), when given; the chance only one QuestieDB holds. nil for any other objective.
 function Objectives.Where(o, uiMapId, x, y)
   local src = itemSource(o)
   if not src then return nil end
@@ -108,8 +91,6 @@ function Objectives.Where(o, uiMapId, x, y)
   return { text = "random drop from " .. names(list) .. chance, brief = "random drop" }
 end
 
--- An objective's tooltip lines: its kind's icon, then what it asks; for a collect, where the item comes from, shown once
--- however many of its pins merge (MapPins.TooltipLines).
 local function tipLines(q, o)
   local icon = ICON[o.kind]
   local lines = { { q.name }, { (icon and ("|T" .. icon .. ":12|t ") or "") .. Objectives.Text(o), 1, 1, 1 } }
@@ -118,7 +99,6 @@ local function tipLines(q, o)
   return lines
 end
 
---- Every objective still open in the log: { { quest, provenance, index, objective } }, index being the game's.
 function Objectives:Open()
   local out = {}
   for _, sourced in ipairs(ns.Facade.Quests:InLog()) do
@@ -134,7 +114,6 @@ function Objectives:Open()
   return out
 end
 
---- NPC id -> the open objectives that need it (killed, or dropping the item).
 function Objectives:ByNpc()
   local out = {}
   for _, open in ipairs(self:Open()) do
@@ -146,11 +125,6 @@ function Objectives:ByNpc()
   return out
 end
 
---- Which quests get objective pins: the route's, { [questId] = true } for the quests of the route's current and next
---- steps (Route:Window), an empty set while the route data is still loading; and the scope, "all" (the
---- questObjectivesAll switch, on by default) for every quest in the log with those off the route dimmed, "route" for
---- the route's only. nil and "all" when the route gives no steps (complete mode, no route source): every quest, none
---- dimmed.
 function Objectives:Scope()
   local route = ns.Facade.Route
   if not route then return nil, "all" end
@@ -169,7 +143,6 @@ end
 
 local ORIGIN = { own = "where you finished it", seed = "where Next Step players finished it" }
 
--- The tooltip lines saying where a learned spot came from; a shared one adds what a right-click offers.
 local function originLines(spot, origin, senders)
   local names = spot.senders or {}
   if origin == "unverified" then
@@ -184,7 +157,6 @@ local function originLines(spot, origin, senders)
   return { { "Learned spot: " .. ORIGIN[origin], 0.6, 0.8, 1 } }
 end
 
---- Shows the "Seen it" confirm (Display/Dialog.lua Ask); specs replace it with an answer.
 function Objectives.confirm(text, yes, onAnswer)
   ns.Dialog.Ask("TauracleSpotSeen", "Seen this spot?", text, yes, onAnswer)
 end
@@ -194,8 +166,6 @@ local function here()
   return x and { x = x, y = y, inst = inst } or nil
 end
 
---- "Seen it" on objective `index` of `questId`: verifies its shared spot when the player stands within the agree
---- radius of it. Returns whether it did.
 function Objectives:SeenSpot(questId, index)
   local key = ns.QuestSpots.Key(questId, index)
   local seen = ns.QuestShare:Seen(key, here())
@@ -204,8 +174,6 @@ function Objectives:SeenSpot(questId, index)
   return seen
 end
 
---- "Wrong spot" on objective `index` of `questId`: hides its shared spot for the player and sends the dispute.
---- Returns the dispute, nil when no shared spot shows.
 function Objectives:WrongSpot(questId, index)
   local dispute = ns.QuestShare:Wrong(questId, index, api.PlayerName())
   if not dispute then return nil end
@@ -215,8 +183,6 @@ function Objectives:WrongSpot(questId, index)
   return dispute
 end
 
---- The right-click choices on a shared spot's pin, read at the click ({ text, run }): "Seen it" (after a confirm) on
---- an unverified spot while the player stands within the agree radius and is out of combat, then "Wrong spot".
 function Objectives:SpotMenu(questId, index)
   local spot = ns.QuestShare and ns.QuestShare:Spot(ns.QuestSpots.Key(questId, index))
   if not spot then return {} end
@@ -231,8 +197,6 @@ function Objectives:SpotMenu(questId, index)
   return items
 end
 
--- An objective with a learned spot (Features/Quests/Spots.lua) gets one pin there instead of its spawn area, on the
--- maps the spot lies on; one sender's unverified shared spot shows dimmed. A shared spot's pin has a right-click menu.
 local function spotPin(uiMapId, open, tip)
   if not ns.QuestSpots then return nil end
   local spot, origin, senders = ns.QuestSpots:Best(open.quest.id, open.index, true)
@@ -250,12 +214,8 @@ local function spotPin(uiMapId, open, tip)
     menu = shared and function() return Objectives:SpotMenu(q.id, open.index) end or nil }
 end
 
--- Map units (a twentieth of the map's width); on The Barrens it groups the 3372 QuestieDB objective spawns of
--- data/quests/1413.json into 470 spots. Basis: that measurement.
 Objectives.CLUSTER_RADIUS = 0.05
 
---- `points` (MapPoints on one map) grouped into spots: each point joins the first spot whose first point lies within
---- `radius`, else starts one. Returns { { uiMapId, x, y (the centre of its points), n (how many) } } in input order.
 function Objectives.Cluster(points, radius)
   local spots = {}
   for _, p in ipairs(points) do
@@ -274,7 +234,6 @@ function Objectives.Cluster(points, radius)
   return out
 end
 
--- The tooltip of a spot covering `n` spawns: the objective's line says how many.
 local function spotTip(tip, n)
   if n < 2 then return tip end
   local lines = {}
@@ -284,12 +243,6 @@ local function spotTip(tip, n)
   return lines
 end
 
---- The pins of the open objectives on `uiMapId`; with `only` ({ [questId] = true }, the route's), only those quests',
---- unless `scope` is "all": then every quest's, those not in `only` dimmed and marked offRoute, after the route's so a
---- merged pin holding a route quest's spot is a route one (MapPins draws the first in front). An objective with a
---- learned spot shows that one spot (nothing here when the spot is on another map), else its QuestieDB spawns on the
---- map grouped into spots (Cluster). Each is a dot in its quest's colour whose repeats collapse in a merged tooltip,
---- with no source line there (Refresh journals the sources).
 function Objectives:PinsFor(uiMapId, only, scope)
   local route, other = {}, {}
   for _, open in ipairs(self:Open()) do
@@ -329,7 +282,6 @@ function Objectives:Refresh()
   self.byNpc = nil
   local only, scope = self:Scope()
   local pins = ns.Features:IsOn("questObjectives") and self:PinsFor(uiMapId, only, scope) or {}
-  -- Dimmed counts each key once, as MapPins:Replace counts the pins.
   local sources, seen, keys, dimmed = {}, {}, {}, 0
   for _, pin in ipairs(pins) do
     local id = pin.provenance and pin.provenance.sourceId
@@ -348,7 +300,6 @@ function Objectives:Refresh()
   end)
 end
 
---- The NPC index, built once per quest log change.
 function Objectives:Needing(npcId)
   self.byNpc = self.byNpc or self:ByNpc()
   return self.byNpc[npcId]
@@ -360,13 +311,11 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUES
 end
 ns.Features:OnChange("questObjectives", refresh)
 ns.Features:OnChange("questObjectivesAll", refresh)
--- The route step can move on with no quest event (an xp step); the Route slice loads after this file.
 ns.Events:On("PLAYER_LOGIN", function()
   local route = ns.Facade.Route
   if route and route.OnStep then route:OnStep(refresh) end
 end)
 
--- Objective progress arrives in quest log bursts; one redraw per burst.
 ns.Events:On("QUEST_LOG_UPDATE", function()
   Objectives.byNpc = nil
   if Objectives.queued then return end

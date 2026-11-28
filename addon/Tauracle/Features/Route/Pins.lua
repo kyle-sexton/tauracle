@@ -1,7 +1,3 @@
--- Route slice, on the map: the current route step's places as pins on the world map and minimap, numbered in the
--- guide's order when it has several waypoints, with the guide's own `.pin` marks, and its `.line` paths on the world
--- map (RestedXP's guide pins and lines, RXPGuides map.lua:551-1003, rewritten). One pin per place (T16): a place within
--- the merge radius of one already marked is left out. Under the routePins switch.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -13,10 +9,6 @@ local function near(a, b)
   return a.uiMapId == b.uiMapId and dx * dx + dy * dy <= ns.MapPins.MERGE_RADIUS * ns.MapPins.MERGE_RADIUS
 end
 
---- The pins and lines of a step for MapPins: its waypoints (`point`, then `points`) and `.pin` marks, each a MapPoint
---- through convert(instance, x, y, uiMapId) for a world point (Port.MapPoint), and its `.line` paths that apply to `ctx`.
---- `provenance` is the route source's. The pins spread to every zone map holding their spot and the continent (MapPins),
---- so a step in a city (a trainer in Thunder Bluff) shows on the zone around it too. Returns pins, lines.
 function Pins.For(step, ctx, convert, provenance)
   local places = {}
   local waypoints = { step.point }
@@ -58,7 +50,6 @@ function Pins.For(step, ctx, convert, provenance)
   return pins, lines
 end
 
---- Marks the current route step on the maps, or clears the marks (no step, or the switch off).
 function Pins:Refresh()
   local route = ns.Facade.Route
   local current = ns.Features:IsOn("routePins") and route and route:Current() or nil

@@ -1,7 +1,3 @@
--- RestedXP's `<<` filter, ported as a pure function (RXPGuides GuideLoader.lua `applies`).
--- "/" separates alternatives; words in one alternative must all match; "!" negates a word or a "(...)" group.
--- A word matches the class, race (Undead is the game's Scourge), faction, a minimum level number, the game
--- (FOREVER), the gender (Male/Female) or the locale. ctx = { class, race, faction, level, game, gender, locale }.
 local _, ns = ...
 
 local function word(entry, ctx)

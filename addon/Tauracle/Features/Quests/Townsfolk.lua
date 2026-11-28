@@ -1,6 +1,3 @@
--- Townsfolk pins on the zone map, as Questie's QuestieMenu/Townsfolk.lua finds them: flight masters and innkeepers by
--- their NPC flags, and the vendors of food and drink for the player's level (Questie's food and drink lists, an item
--- counting while its required level is within 20 below the player's), each only when friendly to the player's faction.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -23,7 +20,6 @@ local function ask(method, ...)
   return answer and answer.value, answer and answer.provenance
 end
 
---- The NPC ids selling an item of `list` the player can use at `level`: required level within 20 below it.
 function Townsfolk.SupplyVendors(list, level)
   local out = {}
   for _, itemId in ipairs(list or {}) do
@@ -36,7 +32,6 @@ function Townsfolk.SupplyVendors(list, level)
   return out
 end
 
--- Flight masters and innkeepers by kind, read once: the NPC table is long.
 local byKind
 local function people()
   if byKind then return byKind end
@@ -87,7 +82,6 @@ end
 
 local refresh = api.Protect("townsfolk pins", function() Townsfolk:Refresh() end)
 for _, event in ipairs({ "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP" }) do ns.Events:On(event, refresh) end
--- The first read walks every NPC; it waits until the login burst has passed.
 ns.Events:On("PLAYER_ENTERING_WORLD", function() api.After(5, refresh) end)
 ns.Features:OnChange("townsfolkPins", refresh)
 

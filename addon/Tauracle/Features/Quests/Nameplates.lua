@@ -1,6 +1,3 @@
--- A small quest icon over the nameplate of each mob an open objective in the log needs (killed, or dropping the
--- item), as Questie's QuestieNameplate.lua draws it; never in an instance, where Forever hides unit data, and at most
--- MAX icons at once (Questie's cap).
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -9,7 +6,6 @@ local MAX = 300
 
 local Nameplates = { icons = {}, pool = {}, count = 0, units = {} }
 
---- Whether a plate for `npcId` gets the icon now.
 function Nameplates:Wants(npcId)
   return ns.Features:IsOn("questNameplates") and not api.InInstance() and ns.QuestObjectives:Needing(npcId) ~= nil
 end
@@ -49,7 +45,6 @@ function Nameplates:Removed(unit)
   self.count = self.count - 1
 end
 
---- Re-checks every shown plate (an objective was finished, or the switch changed).
 function Nameplates:Refresh()
   local units = {}
   for unit in pairs(self.units) do units[#units + 1] = unit end

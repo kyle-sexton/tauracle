@@ -1,20 +1,3 @@
--- Route slice port (RouteSource, implemented by Sources/*) and the route rules every route source shares.
---   RouteSource: StepsFor(ctx) -> RouteStep[], the steps of the guides chained for the character, in order
---   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival" }
---   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
---     optional?, completewith? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step)
---   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, reward?, level?,
---     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",
---     "gossip" (options = gossip option ids), "skipgossip" (choices?), "use" (itemId), "target" (name), "deathskip"
---   RouteStep also carries points? (the waypoints after `point`), lines? = { { uiMapId, instance?, space?, points =
---     { { x, y } } } } and pins? = { { uiMapId, x, y, label? } } for the map (Features/Route/Pins.lua).
--- A route state answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level,
--- needed), and optionally Bound(areaId) (whether the hearth is bound there; nil when unknown) and KnowsFlight(location)
--- (whether the character has that flight path; nil until Tauracle has read the flight master's map once), and
--- Waits(q) (why a quest not yet taken cannot be taken now: { needs = questId } or { took = questId }; nil when it can or
--- the state cannot tell).
--- Progress counts quest, xp and fp (get the flight path) elements; text and travel steps are hints; optional and
--- completewith steps never block, and neither does a quest the player cannot take yet.
 local _, ns = ...
 
 local function applies(filter, ctx) return ns.RouteFilter.Applies(filter, ctx) end
@@ -22,7 +5,6 @@ local function applies(filter, ctx) return ns.RouteFilter.Applies(filter, ctx) e
 local function firstLevel(name) return tonumber(string.match(name or "", "^(%d+)")) end
 local function topLevel(name) return tonumber(string.match(name or "", "^%d+%-(%d+)")) end
 
--- `next` is "A;B << Hunter;Group\C": the first guide this route has whose filter applies.
 local function nextGuide(guide, ctx, byName)
   for entry in string.gmatch(guide.next or "", "[^;]+") do
     local name, filter = string.match(entry, "^%s*(.-)%s*<<%s*(.-)%s*$")
@@ -34,7 +16,6 @@ end
 
 local Port = {}
 
---- The steps of the character's guides, chained from the lowest-level guide made for them along `next`.
 function Port.Chain(guides, ctx)
   local byName, start = {}, nil
   for _, guide in ipairs(guides) do
@@ -59,7 +40,6 @@ function Port.Chain(guides, ctx)
   return steps
 end
 
--- At `level` (with `xp` into it when xp >= 0), or -xp short of `level` when xp < 0.
 local function reached(state, level, xp)
   local now = state:Level()
   if xp == nil then return now >= level end
@@ -68,8 +48,6 @@ local function reached(state, level, xp)
   return now >= level or (now == level - 1 and needed - into <= -xp)
 end
 
---- "done", "open", "unavailable" (an accept the player cannot take yet, state:Waits), or nil when the element does not
---- count (a hint, filtered out, or a turn-in of a quest never taken).
 function Port.Element(element, ctx, state)
   if not applies(element.filter, ctx) then return nil end
   local kind, q = element.kind, element.questId
@@ -108,7 +86,6 @@ local GUARDS = {
     for _, q in ipairs(g.questIds) do if state:Done(q) then return false end end
     return true
   end,
-  -- The step is done once the hearth is bound at the area (reverse: until it is); a state that cannot tell keeps it.
   bindlocation = function(g, state)
     local bound = state.Bound and state:Bound(g.areaId)
     if bound == nil then return true end
@@ -116,7 +93,6 @@ local GUARDS = {
   end,
 }
 
---- Whether a step is for this character now: its filter and every guard that applies to them.
 function Port.Applies(step, ctx, state)
   if not applies(step.filter, ctx) then return false end
   for _, guard in ipairs(step.guards or {}) do
@@ -128,9 +104,6 @@ end
 
 local KEY_SUFFIX = { accept = "a", turnin = "t", complete = "o" }
 
---- The key a note or skip on a step is kept under, which a route regeneration leaves alone: its first quest element as
---- "<questId>:a" (accept), "<questId>:o<n>" (objective n; "o" alone for the whole quest) or "<questId>:t" (turn-in);
---- the step's id ("guide#index") for a step without a quest.
 function Port.Key(step)
   for _, e in ipairs(step.elements or {}) do
     local suffix = KEY_SUFFIX[e.kind]
@@ -141,21 +114,12 @@ function Port.Key(step)
   return step.id
 end
 
---- Whether the player set a step aside (Features/Route/Choices.lua): ctx.skipped = { [key] = true } names its Port.Key
---- (or, before the keys were migrated, its id), or ctx.excluded = { [uiMapId] = name } holds the map its point is on.
---- A step set aside is never a step to do.
 function Port.Skipped(step, ctx)
   if ctx.skipped and next(ctx.skipped) and (ctx.skipped[Port.Key(step)] or ctx.skipped[step.id]) then return true end
   local point = step.point
   return ctx.excluded ~= nil and point ~= nil and point.uiMapId ~= nil and ctx.excluded[point.uiMapId] ~= nil
 end
 
---- Up to n steps to do, from now on, each { step, position }: steps that apply, block and are not done, at or
---- after the last step with a finished quest or xp element, so a quest the player skipped never pulls the
---- route back. Aggregate steps never set that mark: their quests are done in any order (some through RestedXP).
---- Guides whose top level is below the player's are skipped. The first also carries `passed`: the accept elements
---- the player cannot take yet on the steps from that mark up to it, which is why the route moved on.
--- Aggregate routes run to thousands of steps and set no mark, so one pass stops at the n-th open step.
 local function upcomingAggregate(steps, ctx, state, n, level)
   local out = {}
   for i, step in ipairs(steps) do
@@ -187,7 +151,6 @@ function Port.Upcoming(steps, ctx, state, n)
           count = count + 1
         end
       end
-      -- A step set aside is never one to do, but its finished quests still hold the mark, so a skip moves on.
       if not Port.Skipped(step, ctx) then open[i] = count end
     end
   end
@@ -214,14 +177,12 @@ function Port.Upcoming(steps, ctx, state, n)
   return out
 end
 
---- The step to do now, its position and the elements passed on the way (Port.Upcoming's first).
 function Port.Current(steps, ctx, state)
   local first = Port.Upcoming(steps, ctx, state, 1)[1]
   if first then return first.step, first.position, first.passed end
   return nil
 end
 
--- Whether a step has an element that counts for progress (Port.Element answers for it).
 local function counted(step, ctx, state)
   for _, element in ipairs(step.elements) do
     if Port.Element(element, ctx, state) ~= nil then return true end
@@ -229,7 +190,6 @@ local function counted(step, ctx, state)
   return false
 end
 
--- Earlier steps marked `#completewith <label>` stay active until the labelled step; this far back is looked at.
 local COMPLETEWITH_REACH = 40
 local labelsOf = setmetatable({}, { __mode = "k" })
 
@@ -245,11 +205,6 @@ local function labels(steps)
   return found
 end
 
---- The steps whose hints (flights, hearth, gossip, items, targets) apply now: part 1 is the current step, the
---- hint-only steps just before it, and earlier `#completewith <label>` steps whose labelled step is not passed yet;
---- part 2 is the next step and the hint-only steps between the two. RestedXP keeps such steps active beside the
---- current one (RXPGuides `step.active`). Returns { { step, part, position } } in route order, empty when nothing
---- is left to do.
 function Port.Window(steps, ctx, state)
   local upcoming = Port.Upcoming(steps, ctx, state, 2)
   local out, seen = {}, {}
@@ -284,8 +239,6 @@ function Port.Window(steps, ctx, state)
   return out
 end
 
---- Whether a route has a guide for this level: one whose level range (step.first..step.top) holds it, or no
---- guide with a level range at all. A route that only has guides above or below the level gives way to the next.
 function Port.Serves(steps, level)
   local ranged = false
   for _, step in ipairs(steps) do
@@ -297,7 +250,6 @@ function Port.Serves(steps, level)
   return not ranged
 end
 
---- The pin key prefix to highlight for a step: its first open accept ("quest:<id>:") or turn-in ("turnin:<id>:").
 function Port.Highlight(step, ctx, state)
   for _, element in ipairs(step.elements) do
     if (element.kind == "accept" or element.kind == "turnin") and Port.Element(element, ctx, state) == "open" then
@@ -306,8 +258,6 @@ function Port.Highlight(step, ctx, state)
   end
 end
 
---- A step point as a MapPoint: a world point through convert(instance, x, y, uiMapId), else the guide's own
---- map coordinates. Returns the MapPoint and whether it was converted.
 function Port.MapPoint(point, convert)
   if not point or not point.uiMapId then return nil end
   if point.space == "world" then
@@ -318,16 +268,9 @@ function Port.MapPoint(point, convert)
   return nil
 end
 
--- Training stops and class quests put ahead of the guide's step. Yards a stop may add to the walk to the next route
--- step (Guide.Detour): a key spell's trainer within KEY_DETOUR, a minor spell's within MINOR_DETOUR (about the same
--- town), a minor class quest within KEY_DETOUR. Basis: judgment (a zone is about 1000-3000 yards across).
 local KEY_DETOUR, MINOR_DETOUR = 800, 200
--- Yards a finished quest's finisher may add to the walk and still be turned in on the way (the quest log triage and the
--- route's turn-in stop). Basis: judgment (between a minor and a key spell's trainer: a short walk off the road).
 Port.TURNIN_DETOUR = 400
 
---- The fewest yards a walk through `points` (world points in order: the player, then the route's next steps) grows by
---- going past one of `ends` (a finisher's world points) on one of its legs; math.huge when none is on the way.
 function Port.OnTheWay(points, ends)
   local best = math.huge
   for _, e in ipairs(ends or {}) do
@@ -341,14 +284,11 @@ end
 
 local function mapPoint(p) return p and { uiMapId = p.uiMapId, zx = p.x, zy = p.y } or nil end
 
--- An inserted step: `label` names what it is on the step frame in place of a step number (RouteLine.Headline).
 local function inserted(id, label, text, reason, point, elements)
   return { id = id, guide = "Tauracle", index = 0, variant = "inserted", label = label, elements = elements or {}, guards = {},
     warnings = {}, text = text, reason = reason, point = mapPoint(point) }
 end
 
--- How a trainer's town is quickly reached: "hearth" (the hearthstone ready and bound in a place on the trainer's map),
--- "fly" (a known flight path to the town), or nil.
 local function trip(t, hearth)
   local place = hearth and hearth.ready and hearth.place
   if place and (place == t.town or (t.places or {})[place]) then return "hearth" end
@@ -356,22 +296,6 @@ local function trip(t, hearth)
   return nil
 end
 
---- The step the route puts ahead of the guide's now, or nil; and a note for the step line (a key spell is due but the
---- money is short: "need ..."). Pure: Features/Route/Service.lua gathers the input.
----   input = { stops, classQuests (the switches), player, step (world points: the player, the guide's step), named =
----     { [questId] = true } (quests the guide's steps from here on name), detour = Guide.Detour?, training =
----     Training:Priorities()?, hearth = { ready, place = the bind location's name }?, trainers = { { id, name, point =
----     MapPoint, world, town? = the name of the trainer's map, places? = { [area name] = true } on that map, flight? = a
----     flight path to the town is known } }, quests = { { spellId, name, key, waited, questId, kind = "accept" |
----     "complete" | "turnin", questName, point?, world?, chain = { questId } } } }
---- Tiers, the lowest wins, then the shortest detour, then the id: 1 a key spell due more than a level ago (any distance;
---- the travel leg then names the dock or zone crossing), or a key class quest the player can take (any distance);
---- 2 a key spell with a trainer within KEY_DETOUR, or else a quick trip (trip: hearth first, then flight) to a trainer's
---- town, from the level-up that makes it due (a long-waited one far off takes the quick trip too, at tier 1, and its
---- `travel` names the hearth or flight for the step frame's travel leg); 3 a minor spell within MINOR_DETOUR, or a minor class quest within
---- KEY_DETOUR, or a finished quest (`turnIns` on, input.turnins = { { questId, questName, point?, world? } }) whose
---- finisher is within TURNIN_DETOUR. A class quest or turn-in the guide names further on is left to the guide, so
---- taking it early never moves the route's mark past the steps between.
 function Port.Priority(input)
   local detour = input.detour or (ns.RouteGuide and ns.RouteGuide.Detour) or function() return math.huge end
   local best, note
