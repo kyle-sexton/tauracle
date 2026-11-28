@@ -1,9 +1,3 @@
-// Turns off the source addons Tauracle replaces, per character, in the game's AddOns.txt files.
-// Usage: node tools/sources.mjs --check | --disable --addon <name> | --restore   [--wtf <WTF folder>] [--parity <folder>]
-// The list is data/sources.json `replaced`. --disable turns off one listed addon, and only once its parity ledger
-// passes (`node tools/parity.mjs --check <name>`, AC24); it keeps a backup of each file (the first one is never
-// overwritten); --restore puts the oldest backup back. Both refuse while the game runs. --wtf defaults to the
-// configured game's WTF folder; tests always pass a fixture copy.
 import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, refuseWhileGameRuns, repoRoot } from './config.mjs';

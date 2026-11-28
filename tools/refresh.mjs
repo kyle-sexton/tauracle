@@ -1,12 +1,3 @@
-// The daily refresh job's deterministic part; the local scheduled task tauracle-refresh runs it hourly.
-// Usage: node tools/refresh.mjs --check      prints due=<sources,route,research | none> stale=<hours since lastRun | never>
-//        node tools/refresh.mjs --record     writes the RefreshRecord to data/refresh.json (after a refresh succeeded)
-//        node tools/refresh.mjs --research [--dry-run]   re-reads the due specs' sources through web.mjs
-//        node tools/refresh.mjs --promote    moves newer data/live/research/ files into data/research/
-// --check, --record and --research take --addons <AddOns dir>, --ledger <refresh.json> and --specs <specs.json>.
-// Due: sources when an installed source's TOC version differs from the recorded one; route when the RXPGuides
-// version or guide hash differs; research when a spec's asOf is over 24 hours old and it was not attempted today.
-// It writes only git-ignored files (data/refresh.json); --promote writes data/research/ for an attended commit.
 import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';

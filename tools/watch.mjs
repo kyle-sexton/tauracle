@@ -1,6 +1,3 @@
-// Prints one line when the game saves Tauracle's SavedVariables (a /reload or logout) or writes a screenshot, and
-// each chat log line that names Tauracle or reports an error, so a session can read the Journal, the picture or the
-// line the moment the player produces it.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, watch, watchFile } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -16,8 +13,6 @@ const emit = (line) => {
   console.log(`${new Date().toISOString()} ${line}`);
 };
 
-// The game touches the SavedVariables files at startup without changing them; only new content is a save. Each
-// file's hash is kept from the start, so the first touch compares against what was there.
 const account = join(game, 'WTF', 'Account');
 const isSaved = (file) => file.endsWith(`SavedVariables${sep}Tauracle.lua`);
 const saves = new Map();
@@ -39,7 +34,6 @@ watch(account, { recursive: true }, (_, file) => {
   const parts = file.split(sep);
   emit(`reload ${parts.length > 3 ? parts.at(-3) : 'account'}`);
 });
-// The game touches every old screenshot at load; only a file written in the last minute is new.
 watch(join(game, 'Screenshots'), (_, file) => {
   if (!file || !/\.(jpg|png|tga)$/i.test(file)) return;
   const path = join(game, 'Screenshots', file);
@@ -47,9 +41,8 @@ watch(join(game, 'Screenshots'), (_, file) => {
     if (Date.now() - statSync(path).birthtimeMs < 60000) emit(`screenshot ${path}`);
   } catch {}
 });
-// The chat log's new lines that name Tauracle or report an error (tools/chatlog.mjs). Its size is checked once a
-// second instead of watched: the game keeps the file open while it appends, and Windows need not report changes to
-// a file held open; one stat a second of one local file costs nothing, and covers the file appearing later.
+// Polled, not watched: the game keeps the chat log open while it appends, and Windows reports a size change only
+// once the cache flushes: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw
 const chatPath = join(game, 'Logs', 'WoWChatLog.txt');
 const chat = tail(chatPath);
 watchFile(chatPath, { interval: 1000 }, () => {

@@ -68,7 +68,6 @@ test('steps for other seasons are dropped, unknown directives are counted, and e
   assert.equal(report.world, 3);
 });
 
-// Lines in the shapes the installed Forever guides use (Horde-12-22_Barrens.lua and others, read 2026-11-19).
 test('flight, hearth, bind, gossip, item, target and reward directives compile into step elements and guards', () => {
   const text = [
     '#name Directives',
