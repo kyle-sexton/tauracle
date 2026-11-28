@@ -1,8 +1,3 @@
--- Quests slice rules, pure functions over QuestInfo (QuestSource:QuestsOn), the quest's rule fields
--- (QuestSource:Rules) and the player: who = { level, raceBit, classBit, faction ("Horde" | "Alliance"),
--- done(id), inLog(id), skill(skillLineId) -> rank?, knows(spellId), blacklist = { [questId] = true | "map" } }.
--- Written from the behaviour of Questie's QuestieDB.IsDoable (Database/QuestieDB.lua), its level filter
--- (Modules/Quest/AvailableQuests/IsLevelRequirementFulfilled.lua) and its XP model (Database/QuestXP/QuestieXP.lua).
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -21,15 +16,12 @@ end
 
 local OTHER = { Horde = "A", Alliance = "H" }
 
--- Each rule returns nil when the quest passes it, else why not, in the words /taur why prints.
 local CHECKS = {
   { "blacklist", function(q, _, who) if who.blacklist and who.blacklist[q.id] == true then return "Questie lists it as not in Forever" end end },
   { "done", function(q, _, who) if who.done(q.id) then return "already turned in" end end },
   { "log", function(q, _, who) if who.inLog(q.id) then return "already in your quest log" end end },
   { "race", function(q, _, who) if not allowedBy(q.races, who.raceBit) then return "not for your race" end end },
   { "class", function(q, _, who) if not allowedBy(q.classes, who.classBit) then return "not for your class" end end },
-  -- Questie's AvailableQuests.lua drops only a starter friendly to the other faction alone; one hostile to both
-  -- (no friendliness) still shows.
   { "faction", function(_, r, who)
     local starters = r and r.starterFactions or {}
     if #starters == 0 then return nil end
@@ -92,7 +84,6 @@ local CHECKS = {
   end },
 }
 
---- Why the player cannot take a quest now: { { rule, reason } } in rule order, empty when it can be taken.
 function Rules.Why(q, r, who)
   local out = {}
   for _, check in ipairs(CHECKS) do
@@ -102,7 +93,6 @@ function Rules.Why(q, r, who)
   return out
 end
 
---- Whether the player can take a quest now.
 function Rules.Doable(q, r, who)
   for _, check in ipairs(CHECKS) do
     if check[2](q, r, who) then return false end
@@ -110,10 +100,12 @@ function Rules.Doable(q, r, who)
   return true
 end
 
--- QuestieDB enums (src/corrections/enum/quests.lua): questFlags RAID 64, DAILY 4096, WEEKLY 32768; specialFlags REPEATABLE 1.
+-- QuestieDB enums: questFlags RAID 64, DAILY 4096, WEEKLY 32768; specialFlags REPEATABLE 1.
+-- https://github.com/Questie/QuestieDB/blob/master/src/corrections/enum/quests.lua
 local RAID, PERIODIC = 64, { 4096, 32768 }
 -- The game's quest tag ids (QuestieDB.questTagIds) that mark a group quest.
-local GROUP_TAGS = { [1] = true, [62] = true, [81] = true, [88] = true, [89] = true }
+-- https://github.com/Questie/Questie/blob/master/Database/QuestieDB.lua
+local GROUP_TAGS ={ [1] = true, [62] = true, [81] = true, [88] = true, [89] = true }
 
 local function repeatable(r)
   if r and r.special and api.HasBit(r.special, 1) then return true end
@@ -121,9 +113,6 @@ local function repeatable(r)
   return false
 end
 
---- Whether a quest the player can take belongs on the map, by the display filters:
---- filters = { trivial, repeatable, group } (true shows that kind), greenRange (the game's trivial range) and the
---- quest's tag id. A quest Questie marks HIDE_ON_MAP never shows.
 function Rules.Shown(q, r, who, filters, tag)
   filters = filters or {}
   if who.blacklist and who.blacklist[q.id] == "map" then return false end
@@ -136,13 +125,10 @@ end
 
 local SUFFIX = { [1] = "+", [81] = "D", [62] = "R", [88] = "R", [89] = "R", [85] = "H", [83] = "++", [82] = "W" }
 
---- Questie's title tag: "[12+] " for an elite quest, "[24D] " for a dungeon, "[60R] " for a raid.
 function Rules.LevelTag(level, tag)
   return "[" .. tostring(level or "?") .. (SUFFIX[tag or 0] or "") .. "] "
 end
 
---- The experience a quest gives at `playerLevel`: the base XP times cmangos' level penalty
---- (2 * (questLevel - playerLevel) + 20, kept within 1..10, over 10), rounded as the server rounds it; 0 at maxLevel.
 function Rules.Xp(base, questLevel, playerLevel, maxLevel)
   if not base or base <= 0 or not questLevel or questLevel <= 0 then return 0 end
   if playerLevel >= (maxLevel or 60) then return 0 end
@@ -160,11 +146,6 @@ function Rules.Xp(base, questLevel, playerLevel, maxLevel)
   return math.floor(xp)
 end
 
---- Where a collect objective's item comes from, from the NPCs QuestieDB says drop it (o.npcs) and the objects that hold
---- it (o.objects): { kind = "object" (only objects) | "npc" (one NPC, the named carrier) | "drop" (several NPCs, or NPCs
---- and objects both: a random drop), npcs = { { id, name, rank, points, paths?, rate? } }, objects }; nil for another
---- kind of objective, or an item nothing known holds. `npc(id)` answers QuestSource:Npc, `rate(id)` the percent chance
---- that NPC drops it (QuestSource:DropRate), when given.
 function Rules.ItemSource(o, npc, rate)
   if o.kind ~= "item" then return nil end
   local npcs, objects = {}, o.objects or {}
@@ -179,9 +160,6 @@ function Rules.ItemSource(o, npc, rate)
   return { kind = (n == 0 and "object") or (n == 1 and m == 0 and "npc") or "drop", npcs = npcs, objects = objects }
 end
 
--- Quest log triage. A reward at or above HIGH_VALUE copper per player level sells high; a quest giving less than
--- LOW_SHARE of the experience the level needs is near grey. Basis: judgment (a level-appropriate quest pays about
--- 2s per level; a quest worth 1/25 of a level is barely worth a detour).
 Rules.HIGH_VALUE, Rules.LOW_SHARE = 200, 0.04
 
 local function money(copper)
@@ -195,18 +173,6 @@ end
 
 local function grey(level, who) return level < who.level - (who.greenRange or 5) end
 
---- Where a quest in the log belongs: "turnin" (ready to hand in on the way: the route turns it in, passes within
---- TURNIN_DETOUR of its finisher, or the finisher is in your zone), "elsewhere" (ready, its finisher off the way),
---- "keep" or "abandon", and why, in a few words. A ready quest is never abandoned. Every rule that keeps a quest comes
---- before abandoning, and anything unsure is kept. Pure:
----   q = { name, level?, xp (Quests:Xp, 0 unknown), complete?, onTheWay?, yards?, where? (the finisher's map), here?
----     (a finisher is in the player's zone), onRoute
----     (nil without a route), class?, profession?, special? (a negative QuestieDB sort), startItem?, reward = { upgrade?,
----     rare? (item names), value (copper: the priciest item and the money), unknown? }?, followers = { { name, level?,
----     onRoute? } } (the quests its chain opens), near? (its objectives lie near the route) }
----   who = { level, greenRange, needed (experience to the next level) }
---- Abandon needs every one of: off the route, no follower on the route or higher and not grey, and grey, or near grey
---- with the objectives far from the route.
 function Rules.Triage(q, who)
   if q.complete then
     if q.onRoute then return "turnin", "the route turns it in" end

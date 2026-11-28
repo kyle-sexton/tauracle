@@ -1,13 +1,9 @@
--- The lost-breadcrumb warning, as Questie's BreadcrumbQuests.lua announces it: taking a quest whose breadcrumb quest
--- the player has neither done nor holds closes that breadcrumb, and its experience is lost. Said once in chat per
--- quest; Questie's optional auto-abandon is an acting call and is left out.
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local Breadcrumbs = { told = {} }
 
--- The rules Questie checks a breadcrumb against: one the player could never take is not lost.
 local BLOCKING = { blacklist = true, race = true, class = true, exclusive = true }
 
 local function couldTake(quest, fields, who)
@@ -17,7 +13,6 @@ local function couldTake(quest, fields, who)
   return true
 end
 
---- The breadcrumbs of `questId` the player could still have taken: { { id, name } }.
 function Breadcrumbs:Missed(questId)
   local rules = ns.Sources:Ask("QuestSource", "Rules", questId)
   local out = {}
@@ -47,7 +42,6 @@ function Breadcrumbs:Accepted(questId)
 end
 
 ns.Events:On("QUEST_ACCEPTED", api.Protect("breadcrumb warning", function(a, b)
-  -- Forever passes only the quest id (Questie EventHandler.lua); older clients pass the log index first.
   Breadcrumbs:Accepted(tonumber(b) or tonumber(a))
 end))
 

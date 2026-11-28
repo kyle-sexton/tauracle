@@ -1,7 +1,3 @@
--- Draws the Quests slice on the world map: one pin per quest start the player can take on the player's map, and a
--- turn-in pin where each finished quest in the log is handed in (so the route can highlight a turn-in step). While
--- the world map shows another zone, that zone's quest pins too. A pin's label is the quest level with its tag and,
--- with questXp on, the experience it gives; its tooltip adds the reputation and the quests it leads to.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -28,7 +24,6 @@ local function questName(id)
   return answer and answer.value.name or ("quest " .. id)
 end
 
--- The tooltip lines, built when the pin is first hovered.
 local function lines(q, r, xp, tag, extra)
   return function()
     local out = { { ns.QuestRules.LevelTag(q.level, tag) .. q.name } }
@@ -51,11 +46,9 @@ local function lines(q, r, xp, tag, extra)
   end
 end
 
---- The quest pins for one map (minimap pins never: quest givers are found on the map).
 function QuestPins:PinsFor(uiMapId)
   local pins, sample = {}, nil
   local level = api.PlayerLevel() or 1
-  -- A quest that teaches a class spell (Features/Training) says so on its pin.
   local training = ns.Facade.Training
   local teaches = training and training:TeachingQuests() or {}
   for _, sourced in ipairs(quests():AvailableOn(uiMapId, filters())) do
@@ -114,7 +107,6 @@ function QuestPins:RefreshTurnIns()
   end)
 end
 
--- A turn-in failure (a quest-log call this client lacks) must not stop the quest pins.
 local refreshTurnIns = api.Protect("turnin pins", function() QuestPins:RefreshTurnIns() end)
 
 function QuestPins:Refresh()
@@ -134,7 +126,6 @@ function QuestPins:Refresh()
   end)
 end
 
---- The quest pins of the zone the world map shows, when it is not the player's (nil or the player's map clears them).
 function QuestPins:View(uiMapId)
   local other = uiMapId and uiMapId ~= api.PlayerMapId() and api.MapType(uiMapId) == ZONE and ns.Features:IsOn("questPins")
   local pins = other and self:PinsFor(uiMapId) or {}
@@ -147,7 +138,6 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUES
 end
 for _, key in ipairs({ "questPins", "questXp", "questTrivial", "questRepeatable", "questGroup" }) do ns.Features:OnChange(key, refresh) end
 
--- Quest log updates come in bursts; one turn-in redraw per burst.
 ns.Events:On("QUEST_LOG_UPDATE", function()
   if QuestPins.turnInsQueued then return end
   QuestPins.turnInsQueued = true

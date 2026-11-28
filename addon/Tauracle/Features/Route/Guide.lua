@@ -1,14 +1,3 @@
--- Where the route arrow points and the travel leg the route line names, as Next Step guides (Core.lua's step
--- target, Learn.Apply's cave entrance, Travel.Ferry and its zone crossings; reused under the author's grant,
--- THIRD-PARTY.txt). Pure: the Route slice gathers the world points. Order: a step on another continent goes through a
--- dock first; one in another zone through the first zone crossing on the shortest walk; a step whose spot is in a cave
--- the player is not in yet goes through the cave's entrance; else the step itself.
---   input = { step = MapPoint?, target = world?, player = world?, zone?, targetZone?, spot? = { sub }, entrance =
---     world?, sub = the player's sub-zone, ports = { { name, kind, to, world } }, crossings = { { a, b, world } },
---     zoneName(uiMapId) }
---   world = { x, y, inst } in yards. Returns { kind = "dock" | "crossing" | "cave" | "step", arrow, text?, key } or nil;
---   arrow is a MapPoint, or a world point as { instance, x, y } (Display/Arrow.lua takes both). Guide.Death plans the
---   same way for a dead player ("corpse" | "healer", with death = true).
 local _, ns = ...
 
 local Guide = {}
@@ -18,7 +7,6 @@ local function distance(a, b)
   return math.sqrt(dx * dx + dy * dy)
 end
 
---- The dock pair from the player's continent to the target's with the least walking at both ends (Travel.Ferry).
 function Guide.Ferry(player, target, ports)
   if not (player and target) or player.inst == target.inst then return nil end
   local byName = {}
@@ -38,8 +26,6 @@ function Guide.Ferry(player, target, ports)
   return best
 end
 
---- The crossings to walk from zone `from` to zone `to`, fewest first (breadth first over the crossing list); nil
---- when no walk joins them.
 function Guide.Path(crossings, from, to)
   if not (from and to) or from == to then return nil end
   local via, queue, head = { [from] = false }, { from }, 1
@@ -65,19 +51,14 @@ function Guide.Path(crossings, from, to)
   return nil
 end
 
---- The yards the walk from `player` to `step` grows by going through `via` (world points); with no step (or one on
---- another continent), the walk to `via`. math.huge when `via` is unknown or on another continent than the player.
 function Guide.Detour(player, via, step)
   if not (player and via) or player.inst ~= via.inst then return math.huge end
   if not step or step.inst ~= player.inst then return distance(player, via) end
   return distance(player, via) + distance(via, step) - distance(player, step)
 end
 
--- Zones a walk names one by one; a longer walk names the first and counts the rest. Basis: judgment (fits the line).
 Guide.WALK_NAMED = 3
 
---- The walk a Guide.Path takes, zone by zone: "Walk into Mulgore, then Thunder Bluff"; longer than WALK_NAMED zones,
---- or with a zone not named, "Walk into Mulgore (3 more zones after it)".
 function Guide.Walk(path, zoneName)
   local names = {}
   for i, leg in ipairs(path) do names[i] = zoneName and zoneName(leg.into) or false end
@@ -122,22 +103,10 @@ function Guide.Plan(input)
   return nil
 end
 
--- Yards: within AREA of a spawn still needed the player is in the area; within LOOP_RADIUS of a guide waypoint it is
--- reached (the compiled guides carry no .goto radius). Basis: judgment (a mob pack spreads over about 30-40 yards).
 Guide.AREA, Guide.LOOP_RADIUS = 40, 15
 
--- Yards: within ON_PATH of a patrol path's point the arrow starts to follow the walk; farther than AREA from every point
--- it goes back to the nearest point. Basis: owner (2026-11-19, "~15 yd of the path").
 Guide.ON_PATH = 15
 
---- Where the arrow aims for an NPC that walks a path (QuestieDB waypoints), so it leads along the walk instead of
---- flipping between the nearest point and "here". Pure.
----   input = { lines = { { { point, world?, name? } } } (each path's points in walking order), player = world?,
----     trail = { line, at, dir }? (the previous call's), sight (the NPC's nameplate shows or he is targeted) }
---- Off the path: the nearest point. Within ON_PATH of a point: the next point in walking order, each one passed once
---- it is within LOOP_RADIUS; a path whose ends meet wraps, any other walks back from its end (Basis: judgment, a patrol
---- turns round there). Following holds until the player is farther than AREA from every point. In sight it stops
---- advancing. Returns { point, mode = "path" | "trail" | "sight", name, trail?, at?, count? } or nil.
 function Guide.Patrol(input)
   local player = input.player
   local function yards(w)
@@ -183,16 +152,6 @@ function Guide.Patrol(input)
   return result("trail", state.line, state.at, state)
 end
 
---- Where the arrow aims inside a step, before any travel leg. Pure: Features/Route/Service.lua gathers the places.
----   input = { kind = "npc" | "area", places = { { point = MapPoint, world?, name?, item? } } (QuestieDB: the NPC's spawns, or
----     its path's points when `path`; the spawns of the objectives still needed), player = world?, hostile (the player
----     has a live enemy targeted), loop = { { point, world? } }? (the guide's waypoints), at (loop index), wrap,
----     lines? (an NPC's patrol, Guide.Patrol's input with trail and sight) }
---- A patrol goes to Guide.Patrol. Places win: an NPC's nearest spawn; in an area the nearest spawn, or once the player is within AREA
---- of one and has no enemy targeted, the nearest beyond AREA, so the arrow leads over the ground still to cover. With
---- no places, the guide's waypoints in order, each reached within LOOP_RADIUS (back to the first when `wrap`).
---- Returns { point, mode = "npc" | "path" | "trail" | "sight" | "spawn" | "loop", area?, name?, item? (the item a place is
---- for), at?, count?, trail? } or nil.
 function Guide.Aim(input)
   if input.lines then return Guide.Patrol(input) end
   local player, places = input.player, input.places or {}
@@ -222,10 +181,6 @@ function Guide.Aim(input)
   return { point = loop[at].point, mode = "loop", at = at, count = #loop }
 end
 
---- Where the arrow points while the player is dead, as RestedXP's ghost arrow (RXPGuides map.lua:1059-1104): for a
---- ghost on a step that asks to die and come back at a spirit healer (`deathskip`), the nearest spirit healer on the
---- player's world; else the corpse. nil while alive, or with nowhere to point.
----   input = { ghost, deathskip?, corpse = MapPoint?, player = world?, healers = { { x, y, name } } (world yards) }
 function Guide.Death(input)
   if not input.ghost then return nil end
   local player = input.player

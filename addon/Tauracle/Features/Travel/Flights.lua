@@ -1,19 +1,11 @@
--- Travel slice, flights: how long a flight takes, on the flight master's map tooltips and as a timer while flying (as
--- RestedXP's flight timers, RXPGuides Timers.lua:183-319, rewritten), and the flight paths this character knows, which
--- complete a route step's `.fp` (Features/Route/Port.lua). Times come from TravelSource (Sources/RestedXP/Travel.lua).
--- Nothing here takes a flight: the flight starts on the player's own click, and the timer starts when the game moves
--- the player onto the taxi.
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local Flights = {}
 
--- Taxi map spots as RXPGuides Timers.lua GetFlightHash keys them, so a leg's end matches its node.
 local function spot(x, y) return math.floor(x * 4096) + math.floor(y * 4096) * 4096 end
 
---- The taxi names of a flight's stops in order, the destination last: each leg's node by its slot, else by where the leg
---- ends; the destination alone when a leg matches no node. nodes = { { index, name, x?, y? } }, legs = ClientApi.TaxiLegs.
 function Flights.Stops(nodes, index, legs)
   local bySlot, bySpot = {}, {}
   for _, node in ipairs(nodes) do
@@ -30,8 +22,6 @@ function Flights.Stops(nodes, index, legs)
   return stops
 end
 
---- Seconds of a flight from `from` through `stops` (taxi names, the destination last): the direct time either way when
---- known, else the sum of each leg's time either way, else nil. times = { [from] = { [to] = seconds } }.
 function Flights.Time(times, from, stops)
   local to = stops and stops[#stops]
   if not (times and from and to) then return nil end
@@ -47,14 +37,11 @@ function Flights.Time(times, from, stops)
   return total
 end
 
---- "1:05" for 65 seconds.
 function Flights.Clock(seconds)
   seconds = math.max(0, math.floor(seconds + 0.5))
   return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
--- This character's flight paths: TauracleCharacter.flights = { seen = read the flight master's map at least once,
--- known = { [taxi name] = true } }.
 local function record()
   local c = ns.Plan:Character()
   c.flights = type(c.flights) == "table" and c.flights or {}
@@ -62,9 +49,6 @@ local function record()
   return c.flights
 end
 
---- Whether a taxi name ("Lakeshire, Redridge") is the flight master a route step's `.fp` names: the name holds the
---- location ("Lakeshire"), or the location holds the name's place or zone ("Redridge Mountains", "The Crossroads",
---- "Stormwind City"). RXPGuides functions.lua fp matches only the first way, which misses the last three.
 function Flights.Matches(name, location)
   local n, l = string.upper(name), string.upper(location)
   if string.find(n, l, 1, true) then return true end
@@ -79,9 +63,6 @@ local function times()
   return answer and answer.value
 end
 
---- Whether the character has the flight path a route step names; nil, so the step never holds the route, until a flight
---- master's map has been read (a path learned before Tauracle kept count), or when no flight master of the faction
---- matches the location.
 function Flights:Knows(location)
   local r = record()
   if not (r.seen and location) then return nil end
@@ -97,7 +78,6 @@ function Flights:Knows(location)
   return false
 end
 
---- Notes the paths a flight master's map shows as reachable (and the one the player stands at). Returns how many are new.
 function Flights:Read(nodes)
   local r, added = record(), 0
   r.seen = true
@@ -110,9 +90,6 @@ function Flights:Read(nodes)
   return added
 end
 
---- Notes a path just learned: the flight master of the zone the player stands in (TravelSource FlightMasterIn), else,
---- for a zone with no known flight master, the location each `.fp` of the route's current steps names (as RXPGuides
---- functions.lua fp completes the step when FPbyZone does not know the zone). Returns the name kept, or nil.
 function Flights:Learned(name, locations)
   local r = record()
   local kept = name and { name } or locations or {}
@@ -122,11 +99,8 @@ function Flights:Learned(name, locations)
   return kept[1]
 end
 
--- The flight the pointer last rested on: { to, seconds, at }; the player clicks a node only while over it.
 local hovered
 
---- The flight to node `index` of the open taxi map, kept as the one about to start: { to, from, seconds, at }, or nil
---- when the node is not reachable or its time unknown. The route's flight automation calls it before it flies.
 function Flights:Expect(index)
   if not ns.Features:IsOn("flightTimers") then return nil end
   local nodes = api.TaxiMapNodes()
@@ -155,7 +129,6 @@ ns.Events:On("TAXIMAP_OPENED", function()
   end
 end)
 
--- The `.fp` locations of the steps the route acts on now.
 local function routeFlightPaths()
   local route, out = ns.Facade.Route, {}
   if not route then return out end
@@ -174,7 +147,6 @@ ns.Events:On("UI_INFO_MESSAGE", function(_, message)
   if Flights:Learned(answer and answer.value, routeFlightPaths()) and ns.Facade.Route then ns.Facade.Route:Schedule() end
 end)
 
--- A click on a node starts the flight a moment later; the hover that came before it says where to and how long.
 local HOVER_TO_FLIGHT = 30
 
 ns.Events:On("PLAYER_CONTROL_LOST", function()

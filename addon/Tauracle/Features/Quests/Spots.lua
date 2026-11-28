@@ -1,9 +1,3 @@
--- Learned spots: where each quest objective really gets done, and where caves are entered, as Next Step learns them
--- (Learn.lua, Learned.lua; reused under the author's grant, THIRD-PARTY.txt). A spot is world yards with the world
--- instance, { x, y, inst, sub? } (sub: the spot's name, "Jangolode Mine"), converted onto a map where it is drawn.
--- Three origins, best first: the player's own (Features/Quests/Learn.lua, kept per account in the settings store,
--- 2,000 at most, oldest dropped), Next Step's shipped data (SpotSource), then a spot players in the group or guild
--- shared (Features/Quests/Share.lua): verified, or one sender's marked unverified.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -13,7 +7,6 @@ local Spots = { MERGE_YARDS = 60, CAP = 2000, PER_CAVE = 3, CAVES = 200 }
 local CAVE_WORDS = { "cave", "cavern", "mine", "den", "grotto", "crypt", "burrow", "tunnel", "hollow", "lair", "pit",
   "catacomb", "barrow", "underground", "depths", "warren" }
 
---- True when a spot's name sounds underground ("Dustwind Cave", "The Deadmines"), by Next Step's word list.
 function Spots.IsCaveName(name)
   if type(name) ~= "string" or name == "" then return false end
   local lower = string.lower(name)
@@ -25,7 +18,6 @@ end
 
 function Spots.Key(questId, index) return questId .. ":o" .. index end
 
---- Squared yards between two world points, or nil on different instances.
 function Spots.Distance2(a, b)
   if a.inst ~= b.inst then return nil end
   local dx, dy = a.x - b.x, a.y - b.y
@@ -39,7 +31,6 @@ end
 
 local session = {}
 
--- An account table in the settings store, made on first use; a session table before the store is bound.
 local function stored(name)
   local settings = ns.Settings
   if not settings.adapter then
@@ -69,8 +60,6 @@ local function dropOldest(own, cap)
   end
 end
 
---- Saves where objective `index` of a quest got done. Within the merge radius of the saved spot it moves the spot
---- towards the new one (an average over at most 10); farther away it replaces it. Returns the saved spot.
 function Spots:Record(questId, index, point, sub)
   if not (point and point.x and point.y and point.inst) then return nil end
   local own, key = self:Own(), Spots.Key(questId, index)
@@ -87,8 +76,6 @@ function Spots:Record(questId, index, point, sub)
   return own[key]
 end
 
---- Saves a cave's entrance (at most three per cave; one within 40 yards of a saved one moves it). Returns whether
---- anything changed.
 function Spots:RecordEntrance(name, point)
   if not (Spots.IsCaveName(name) and point and point.x and point.y and point.inst) then return false end
   local caves = self:OwnEntrances()
@@ -117,9 +104,6 @@ local function seed(method, ...)
   return answer and answer.value
 end
 
---- The best spot for an objective and where it came from: "own", "seed", "shared" (verified, with how many senders
---- it stands for) or, with `unverified` asked for, "unverified" (one sender's, Share.Pick). The route asks for
---- verified spots only, since its arrow carries no Unverified mark; the objective pins ask for both.
 function Spots:Best(questId, index, unverified)
   local own = self:Own()[Spots.Key(questId, index)]
   if type(own) == "table" and own.x then return own, "own" end
@@ -134,7 +118,6 @@ function Spots:Best(questId, index, unverified)
   return nil
 end
 
---- The entrance of cave `name` nearest to `near` (a world point): the player's own, else Next Step's.
 function Spots:Entrance(name, at)
   local function nearest(list)
     local best, bestD
@@ -148,7 +131,6 @@ function Spots:Entrance(name, at)
   return nearest(self:OwnEntrances()[name]) or nearest(seed("Entrances", name))
 end
 
---- Counts: own spots, own caves.
 function Spots:Counts()
   local spots, caves = 0, 0
   for _ in pairs(self:Own()) do spots = spots + 1 end

@@ -1,7 +1,3 @@
--- Learns spots from the player's own play, as Next Step does (Core.lua's objective and sub-zone watchers): when an
--- objective in the quest log turns finished, where the player stands is that objective's spot (Features/Quests/Spots.lua);
--- when the sub-zone turns into a cave's name, where the player stands is that cave's entrance. The first look at a
--- quest only notes its objectives, so a quest taken already done teaches nothing. Nothing is learned in an instance.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -14,8 +10,6 @@ local function here()
   return { x = x, y = y, inst = inst }
 end
 
---- Records objective `index` of `questId` as done here; verifies the shared spots here, and tells the objective pins
---- and the sharing.
 function Learn:Finished(questId, index)
   local point = here()
   if not point then return nil end
@@ -24,15 +18,12 @@ function Learn:Finished(questId, index)
   if not spot then return nil end
   local key = ns.QuestSpots.Key(questId, index)
   ns.Journal:Append("spot-learned", key, { inst = spot.inst, x = spot.x, y = spot.y, sub = spot.sub, n = spot.n })
-  -- Where the player stands, not the averaged spot, verifies the shared spots there.
   if ns.QuestShare then ns.QuestShare:Completed(key, point) end
   if ns.QuestObjectives then ns.QuestObjectives:Refresh() end
   if ns.QuestSync then ns.QuestSync:Offer({ questId = questId, index = index, inst = spot.inst, x = spot.x, y = spot.y, sub = spot.sub }) end
   return spot
 end
 
---- Compares each quest's objectives with the last look and records the ones that turned finished (outside instances;
---- inside one the look is still taken, so nothing done there is recorded on the way out).
 function Learn:Scan()
   local seen, inside = {}, api.InInstance()
   for _, questId in ipairs(api.QuestLogIds()) do
@@ -46,7 +37,6 @@ function Learn:Scan()
   self.seen = seen
 end
 
---- Records a cave entrance when the sub-zone turns into a cave's name.
 function Learn:SubZone()
   local sub = api.SubZoneText()
   if sub == self.sub then return end
