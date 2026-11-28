@@ -1,5 +1,3 @@
--- NodeSource over the nodes this character gathered (Features/Gathering/Learn.lua, TauracleCharacter.gathered), each
--- drawn with its shipped object's kind, name and icon.
 local _, ns = ...
 
 local NodeSource = {}

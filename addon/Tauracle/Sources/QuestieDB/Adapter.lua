@@ -1,12 +1,9 @@
--- QuestSource over TauracleQuestieDB (the vendored Tauracle_QuestieDB addon's LibQuestieDB). Questie's conventions:
--- startedBy = { npcIds, objectIds, itemIds }; spawns = { [areaId] = { { x, y }, ... } } in 0-100.
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local function db() return api.Global("TauracleQuestieDB") end
 
--- Spawn points kept per map for one NPC or objective (an even sample), so the quest dump stays small.
 local POINTS = 20
 
 local function addPoints(starts, spawns, cap)
@@ -22,8 +19,8 @@ local function addPoints(starts, spawns, cap)
   end
 end
 
--- Spawn points of some NPCs, and whether every one of them is elite (cmangos creature_template rank 1-3;
--- 4 is rare only), per QuestieDB src/meta/npcMeta.lua.
+-- Elite is cmangos creature_template rank 1-3 (rank 4 is rare without elite):
+-- https://github.com/cmangos/issues/wiki/creature_template#rank
 local function npcPoints(lib, ids)
   local points, elite = {}, #ids > 0
   for _, npcId in ipairs(ids) do
@@ -34,18 +31,11 @@ local function npcPoints(lib, ids)
   return points, elite
 end
 
--- Whether QuestieDB's objective-order hints (LibQuestieDB.ObjectiveFirst, `<kind>ObjectiveFirst[questId]`) move
--- this quest's objectives of `kind` to the front.
 local function first(lib, kind, id)
   local hints = lib.ObjectiveFirst and lib.ObjectiveFirst[kind .. "ObjectiveFirst"]
   return hints ~= nil and hints[id] == true
 end
 
--- QuestieDB objectives = { creatures, objects, items, reputation, killCredits, spells }, each entry { id, text?, count }
--- (reputation { factionId, value }; killCredits { npcIds, creditId, text?, count }; spells { spellId, text? }), then the
--- event objective (triggerEnd { text, spawns }). Items are found where their drop NPCs and objects spawn, the objects
--- also listed (`objects` = { { id, name, points } }, QuestieDB item objectDrops) when any hold the item. The order is
--- the game's: Questie's QuestieDB.GetQuest builds the same list, and a kind ObjectiveFirst names goes to the front.
 local function objectives(lib, id)
   local raw, out = lib.Quest.Get(id, "objectives") or {}, {}
   local function add(hint, kind, objectiveId, name, text, count, points, elite, npcs, objects)
@@ -90,8 +80,6 @@ local function objectives(lib, id)
   return out
 end
 
--- Hidden objectives QuestieDB adds (extraObjectives { spawns?, icon, text?, objectiveIndex }): only those with
--- spawns, each tied to the game's objective `index`.
 local function extraObjectives(lib, id)
   local out = {}
   for _, o in ipairs(lib.Quest.Get(id, "extraObjectives") or {}) do
@@ -123,7 +111,6 @@ local function toQuest(lib, id)
   }
 end
 
--- Built once on first use: uiMapId -> QuestInfo[] (each quest listed with only its starts on that map).
 local byMap
 
 local function buildIndex(lib)
@@ -159,11 +146,6 @@ function QuestSource:QuestsOn(uiMapId)
   return byMap[uiMapId]
 end
 
---- One quest with `ends` (MapPoint[]): where its finishers (finishedBy = { npcIds, objectIds }) stand; `starters` and
---- `finishers`, the NPC ids that start and end it (startedBy[1], finishedBy[1]); `startItems`, the items that start it
---- (startedBy[3]); its
---- objectives with their spawns; and its type and flag fields (questFlags, specialFlags, zoneOrSort,
---- requiredSkill, exclusiveTo).
 function QuestSource:Quest(id)
   local lib = db()
   if not lib then return nil end
@@ -183,10 +165,6 @@ end
 
 local rules = {}
 
---- The fields the eligibility rules read beyond QuestsOn's (Features/Quests/Rules.lua), read once per quest:
---- { maxLevel, skill = { skillId, value }, exclusiveTo, nextInChain, parent, breadcrumbFor, breadcrumbs, flags,
---- special, children, reputation = { { factionId, value } }, starterFactions = { "A" | "H" | "AH" | false }, spell (a spell
---- the character must know, or must not when negative), disabledBy, untilDone }.
 function QuestSource:Rules(id)
   if rules[id] then return rules[id] end
   local lib = db()
@@ -205,8 +183,6 @@ function QuestSource:Rules(id)
   return r
 end
 
---- What comes before a quest, for the route (Features/Route/Service.lua): { name, single = { questId } (one of them
---- turned in), group = { questId } (every one turned in), exclusive = { questId } (none taken) }; nil for an unknown quest.
 function QuestSource:Prerequisites(id)
   local lib = db()
   local Q = lib and lib.Quest
@@ -215,11 +191,8 @@ function QuestSource:Prerequisites(id)
   return { name = name, single = Q.Get(id, "preQuestSingle") or {}, group = Q.Get(id, "preQuestGroup") or {}, exclusive = Q.Get(id, "exclusiveTo") or {} }
 end
 
--- { [questId] = { questId } }: the quests that name each quest in preQuestSingle or preQuestGroup, built once.
 local openedBy
 
---- The quests a quest opens, for the quest log triage (Features/Quests/Service.lua): its nextQuestInChain and every quest
---- naming it as a prerequisite, each once, in id order; {} when none does.
 function QuestSource:Followers(id)
   local lib = db()
   if not lib then return nil end
@@ -249,7 +222,6 @@ function QuestSource:Followers(id)
   return out
 end
 
---- QuestieDB's QuestXP support table entry for a quest: its level and base experience, or nil.
 function QuestSource:Xp(id)
   local lib = db()
   local support = lib and lib.Support and lib.Support.Get and lib.Support.Get("QuestXP")
@@ -258,7 +230,6 @@ function QuestSource:Xp(id)
   return nil
 end
 
---- The quests an NPC starts and ends: { starts = { questId }, ends = { questId } }, or nil for an unknown NPC.
 function QuestSource:NpcQuests(npcId)
   local lib = db()
   if not lib or lib.Npc.Get(npcId, "name") == nil then return nil end
@@ -267,7 +238,6 @@ end
 
 local drops
 
--- Questie's drop tables, Lua source held in strings: Wowhead's rates first, cmangos' where Wowhead has none.
 local function dropTables(lib)
   if drops then return drops end
   drops = {}
@@ -281,7 +251,6 @@ local function dropTables(lib)
   return drops
 end
 
---- The percent chance an NPC drops an item, or nil when QuestieDB's drop tables have no rate for the pair.
 function QuestSource:DropRate(itemId, npcId)
   local lib = db()
   if not lib then return nil end
@@ -292,8 +261,6 @@ function QuestSource:DropRate(itemId, npcId)
   return nil
 end
 
---- The NPCs whose npcFlags hold each bit of `masks` ({ [name] = bit }, LibQuestieDB.Enum.npcFlags), in one pass over
---- every NPC: { [name] = { { id, name, subName, friendly, points } } }.
 function QuestSource:NpcsWithFlags(masks)
   local lib = db()
   if not lib then return nil end
@@ -315,21 +282,17 @@ function QuestSource:NpcsWithFlags(masks)
   return out
 end
 
---- One item's vendors and required level: { vendors = { npcId }, requiredLevel }.
 function QuestSource:ItemVendors(itemId)
   local lib = db()
   if not lib then return nil end
   return { vendors = lib.Item.Get(itemId, "vendors") or {}, requiredLevel = lib.Item.Get(itemId, "requiredLevel") }
 end
 
---- The active flavor's npcFlags constants (LibQuestieDB.Enum.npcFlags), or nil.
 function QuestSource:NpcFlags()
   local lib = db()
   return lib and lib.Enum and lib.Enum.npcFlags
 end
 
--- QuestieDB waypoints = { [areaId] = { { { x, y }, ... }, ... } } (0-100): the paths an NPC walks, per map, as
--- { { uiMapId, points = { { x, y } } } } in 0..1 (MapPins:SetLines' shape); nil when it walks none.
 local function paths(waypoints)
   local out = {}
   for areaId, list in pairs(waypoints or {}) do
@@ -345,8 +308,6 @@ local function paths(waypoints)
   return #out > 0 and out or nil
 end
 
---- One NPC: levels, rank, which factions it is friendly to ("A", "H", "AH" or nil), where it spawns, and `paths`, the
---- paths it patrols (QuestieDB waypoints), when it walks one.
 function QuestSource:Npc(id)
   local lib = db()
   if not lib then return nil end

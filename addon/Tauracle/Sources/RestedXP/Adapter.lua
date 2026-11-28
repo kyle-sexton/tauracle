@@ -1,6 +1,3 @@
--- RouteSource over the faction's Route.lua (RestedXP's guide text compiled by tools/route.mjs into
--- Tauracle_Route<Faction>, loaded after login by Features/Route/Data.lua; RXPGuides code never loads). The data is
--- git-ignored and regenerated; until it loads the probe fails with "route loading", then it is probed again.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -23,7 +20,6 @@ function RouteSource:StepsFor(ctx)
   return #steps > 0 and steps or nil
 end
 
--- The first world point of a guide for the player's faction, with its own map coordinates beside it.
 local function samplePoint(guides, faction)
   for _, guide in ipairs(guides) do
     if faction == nil or guide.faction == nil or guide.faction == faction then

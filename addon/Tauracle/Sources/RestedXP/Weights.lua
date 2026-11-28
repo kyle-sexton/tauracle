@@ -1,11 +1,7 @@
--- LevelingValue over RestedXP's level-banded leveling weights (vendored as data: ns.RXPStatWeights, by
--- tools/vendor.mjs). The set is the one for the player's class, level band and goal (Hardcore when the character
--- follows the survival route, else Speedrun) and the plan's spec; RestedXP's code never loads.
 local _, ns = ...
 
 local api = ns.ClientApi
 
--- RestedXP weight keys that are not the game's item stat keys -> the keys the item reader fills.
 local SAME = {
   STAT_SPELLDAMAGE = { "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT", "ITEM_MOD_SPELL_POWER_SHORT" },
   ITEM_MOD_SPELL_HEALING_DONE = { "ITEM_MOD_SPELL_HEALING_DONE_SHORT" },
@@ -18,8 +14,6 @@ local SPEED_KEY = { INVTYPE_2HWEAPON = "ITEM_MOD_CR_SPEED_SHORT_2H", INVTYPE_WEA
   INVTYPE_WEAPONMAINHAND = "ITEM_MOD_CR_SPEED_SHORT_MH", INVTYPE_WEAPONOFFHAND = "ITEM_MOD_CR_SPEED_SHORT_OH",
   INVTYPE_RANGED = "ITEM_MOD_CR_SPEED_SHORT_RANGED", INVTYPE_RANGEDRIGHT = "ITEM_MOD_CR_SPEED_SHORT_RANGED", INVTYPE_THROWN = "ITEM_MOD_CR_SPEED_SHORT_RANGED" }
 
---- The weight set for the player now, or nil: class-wide when RestedXP has one, else the spec the plan's scale
---- name starts with ("Feral (Damage)" -> "Feral Combat"), else the first by name.
 local function currentSet()
   local class, level = api.PlayerClass(), api.PlayerLevel()
   if not (class and level) then return nil end
@@ -52,7 +46,6 @@ end
 
 local LevelingValue = {}
 
---- Score for an item on the player's leveling weights, or nil when none apply.
 function LevelingValue:Score(item)
   local set = currentSet()
   if not set then return nil end
@@ -61,7 +54,6 @@ function LevelingValue:Score(item)
   return total
 end
 
---- The weight set's name for the tooltip ("Druid Speedrun 10-19 Feral Combat").
 function LevelingValue:Label()
   local set = currentSet()
   return set and (set.title .. (set.spec and (" " .. set.spec) or ""))

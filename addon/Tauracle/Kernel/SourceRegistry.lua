@@ -1,6 +1,3 @@
--- Source adapters register here. Each is probed at load, and again when its data arrives later (Probe: the route
--- data, Features/Route/Data.lua); a failing one is marked down and only its fields fall back (Brief AC15). Ask
--- answers one port field from the best up source (Brief AC14).
 local _, ns = ...
 
 local SourceRegistry = {}
@@ -15,7 +12,6 @@ function SourceRegistry:Register(adapter)
   self.byId[adapter.id] = adapter
 end
 
---- Probes one source, sets its status and journals a `source-status` entry.
 function SourceRegistry:Probe(id)
   local ok, healthy, detail = pcall(self.byId[id].probe)
   local up = ok and healthy == true
@@ -40,7 +36,6 @@ local function candidates(self, portName, method)
   return out
 end
 
---- Calls `method` on each up source for `portName` in priority order; the first non-nil answer wins.
 function SourceRegistry:Ask(portName, method, ...)
   for _, adapter in ipairs(candidates(self, portName, method)) do
     local port = adapter.provides[portName]
@@ -52,7 +47,6 @@ function SourceRegistry:Ask(portName, method, ...)
   return nil
 end
 
---- Every up source's non-nil answer for `portName`, in priority order, for a caller that judges the answers.
 function SourceRegistry:Answers(portName, method, ...)
   local out = {}
   for _, adapter in ipairs(candidates(self, portName, method)) do
