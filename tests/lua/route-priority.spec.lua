@@ -3,14 +3,11 @@
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Guide.lua
 
--- Training stops and class quests put ahead of the guide's step (RoutePort.Priority). World points in yards; the
--- player stands at 0,0 and the guide's next step is 1000 yards east, so a point on that line is no detour at all.
 local ns = __addon_ns
 local Port, Guide = ns.RoutePort, ns.RouteGuide
 
 local player, step = { x = 0, y = 0, inst = 1 }, { x = 1000, y = 0, inst = 1 }
 
--- A trainer `off` yards north of the walk's midpoint: the detour is twice the leg to it, less the straight part.
 local function trainer(id, off)
   return { id = id, name = "Trainer " .. id, point = { uiMapId = 1456, x = 0.5, y = 0.5 }, world = { x = 500, y = off, inst = 1 } }
 end
@@ -83,7 +80,6 @@ describe("Training stops", function()
 end)
 
 describe("Training stops a hearth or flight away", function()
-  -- Druid trainers stand in Thunder Bluff and Moonglade only: far from the route, so only a quick trip brings them close.
   local function far(id, town, o)
     local t = trainer(id, 20000)
     t.town, t.places = town, { [town] = true }
@@ -159,7 +155,6 @@ describe("Training stops a hearth or flight away", function()
 end)
 
 describe("Class quests first", function()
-  -- Cat Form is quest-taught on Forever (WhatsTraining questSpells DRUID[768]: quest 98362 for Tauren, level 20).
   local cat = { spellId = 768, name = "Cat Form", key = true, waited = 3, questId = 98362, kind = "accept", questName = "The Great Cat Spirit",
     point = { uiMapId = 1450, x = 0.4, y = 0.5 }, world = { x = 0, y = 30000, inst = 1 }, chain = { 98362 } }
   local poison = { spellId = 8946, name = "Cure Poison", key = false, waited = 9, questId = 6130, kind = "accept", questName = "Power over Poison",
@@ -198,8 +193,6 @@ describe("Class quests first", function()
   end)
 end)
 
--- A finished quest's turn-in, put ahead of the guide's step when its finisher is a short detour (owner, 2026-11-19:
--- "Turn in on the way"). The finisher stands `off` yards north of the walk's midpoint.
 describe("Turn-ins on the way", function()
   local function keg(off)
     return { questId = 819, questName = "Chen's Empty Keg", point = { uiMapId = 1413, x = 0.52, y = 0.3 }, world = { x = 500, y = off, inst = 1 } }

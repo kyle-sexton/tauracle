@@ -45,7 +45,6 @@ api.PlayerHealth = function() return health[1], health[2], health[3] end
 api.PlayerDead = function() return false end
 api.HealthProbe = function() return { check = true, secret = health[3], alphaPath = alphaPath } end
 api.HealthAlphaSupported = function() return alphaPath end
--- Stands in for the secret value: only ever handed to SetAlpha.
 api.HealthAlpha = function(fraction) return "alpha below " .. fraction end
 api.AlertSound = function() sounds = sounds + 1 end
 api.BreathLeft = function() return breath end
@@ -54,8 +53,6 @@ api.Ticker = function(_, fn)
   return { Cancel = function() tick = nil end }
 end
 
--- The bag holds a potion the game names, a bandage it has not loaded (RestedXP's lower-case name is used) and an
--- item RestedXP does not list; the spellbook holds the racial, not the class spell.
 local bag = { [118] = 3, [1251] = 1, [4540] = 5 }
 api.BagItemCounts = function() return bag end
 api.ItemName = function(id) return ({ [118] = "Minor Healing Potion", [4540] = "Tough Hunk of Bread" })[id] end

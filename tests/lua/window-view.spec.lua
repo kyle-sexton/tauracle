@@ -21,8 +21,6 @@ local api = ns.ClientApi
 local V = ns.WindowView
 local B = ns.MinimapButton
 
--- A frame stand-in that keeps its size, shown state, anchors and scripts; a font string is 12 high per line
--- ("|n" breaks a line), as in dialog.spec.lua.
 local function fake()
   local object = { shown = true, points = {}, scripts = {} }
   object.SetHeight = function(self, h) self.height = h end
@@ -87,7 +85,6 @@ describe("Window rows", function()
 end)
 
 describe("Window size", function()
-  -- Outside the content: the title and tab row (70) and the bottom margin (16).
   it("fits the content, a heading (20) and two lines (15 each), with no empty space under it", function()
     V:Show("now", { { title = "Route step", lines = { "Accept - Raptor Hunt", "Kill raptors" } } })
     expect(V.frame.height).to_equal(70 + 16 + 20 + 15 + 15)
@@ -170,7 +167,6 @@ describe("Route arrow under the window", function()
     expect(arrowFrame.alpha).to_equal(1)
     V.frame = nil
     V:Build()
-    -- The game shows the frame, then runs OnShow; hides it, then runs OnHide.
     V.frame.shown = true
     V.frame.scripts.OnShow(V.frame)
     expect(arrowFrame.alpha).to_equal(0)
@@ -184,7 +180,6 @@ end)
 
 describe("Minimap button", function()
   it("sits on the minimap's edge at its angle: 0 degrees to the right, 90 above", function()
-    -- A minimap 140 across has radius 70; the button sits 10 past it.
     local x, y = B.Offset(0, 70)
     expect({ math.floor(x + 0.5), math.floor(y + 0.5) }).to_equal({ 80, 0 })
     x, y = B.Offset(90, 70)

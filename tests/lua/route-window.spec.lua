@@ -28,7 +28,6 @@ local function ids(window)
 end
 
 describe("The route window", function()
-  -- 1 accept 10 (done), 2 fly hint, 3 home hint, 4 accept 11 (current), 5 hint, 6 accept 12 (next), 7 accept 13.
   local steps = {
     step("a", { accept(10) }), step("fly", { { kind = "fly", location = "Crossroads" } }),
     step("home", { { kind = "home" } }), step("b", { accept(11) }), step("use", { { kind = "use", itemId = 6948 } }),

@@ -22,7 +22,6 @@ api.Now = function() return 1 end
 api.InCombat = function() return false end
 api.PlayerFaction = function() return "Horde" end
 api.MapPosFromWorld = function() return nil end
--- Each api.After callback waits for the next frame, run by frame().
 local queued = {}
 api.After = function(_, fn) queued[#queued + 1] = fn end
 local function frame()
@@ -31,7 +30,6 @@ local function frame()
   for _, fn in ipairs(now) do fn() end
 end
 
--- The faction addon's files as the game runs them inside LoadAddOn: its Export.lua hands its tables over.
 local loads = {}
 local addonResult = { true }
 local route = { guides = { { name = "1-6 Durotar", faction = "Horde", variant = "standard", steps = {

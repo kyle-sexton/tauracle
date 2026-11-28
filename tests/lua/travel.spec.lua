@@ -35,7 +35,6 @@ local function last(kind)
   return nil
 end
 
--- Flight masters as tools/vendor.mjs lists them, every one named: A to B is timed one way, B to C one way, A to C not at all.
 local times = { ["Alpha, Zone One"] = { ["Bravo, Zone Two"] = 95 }, ["Bravo, Zone Two"] = { ["Charlie, Zone Three"] = 60 },
   ["Charlie, Zone Three"] = {}, ["Delta, Zone Four"] = {}, ["The Crossroads, The Barrens"] = {} }
 local nodes = {

@@ -5,7 +5,6 @@
 
 local ns = __addon_ns
 local api = ns.ClientApi
--- Invented weight sets in the shape tools/vendor.mjs writes (not RestedXP's numbers).
 ns.RXPStatWeights = {
   { class = "DRUID", spec = "Balance", kind = "Speedrun", min = 10, max = 19, title = "Druid Speedrun 10-19", weights = { STAT_SPELLDAMAGE = 2 } },
   { class = "DRUID", spec = "Feral Combat", kind = "Speedrun", min = 10, max = 19, title = "Druid Speedrun 10-19",
@@ -51,7 +50,6 @@ describe("RestedXP leveling weights", function()
   it("weigh a ranged weapon's DPS and speed with the ranged keys, and a class-wide set wins over spec names", function()
     class = "HUNTER"
     local gun = { equipLoc = "INVTYPE_RANGEDRIGHT", stats = {}, weapon = { min = 10, max = 20, speed = 2 } }
-    -- DPS (10 + 20) / 2 / 2 = 7.5: 7.5 x 5 ranged DPS, plus speed 2 x 2; the melee DPS weight does not apply.
     expect(V:Score(gun)).to_equal(41.5)
     expect(V:Label()).to_equal("Hunter Speedrun 10-19")
     class = "DRUID"

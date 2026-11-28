@@ -40,7 +40,6 @@ local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 
--- The game, as far as the route sees it: quests done, in the log, objectives finished, level and xp.
 local game = {}
 local function reset(level)
   game = { done = {}, log = {}, objectives = {}, level = level or 1, xp = 0, accepted = {} }
@@ -79,7 +78,6 @@ ns.Sources = registry
 local Route = ns.Facade.Route
 local tauren = { class = "DRUID", race = "Tauren", faction = "Horde", level = 1, game = "FOREVER", variant = "standard" }
 
--- Does what a step asks: accepts, finishes objectives, turns in, levels; never anything a filter excludes.
 local function act(step)
   local ctx = Route:Context()
   for _, e in ipairs(step.elements) do
@@ -261,7 +259,6 @@ describe("Route service", function()
 end)
 
 describe("Route steps the player cannot do yet", function()
-  -- QuestieDB's prerequisites, as QuestSource:Prerequisites gives them, over the route's own sources.
   local before = {
     [752] = { name = "Betrayal from Within", single = { 9002 }, group = {}, exclusive = {} },
     [9002] = { name = "Blood Shards of Agamaggan", single = { 9001 }, group = {}, exclusive = {} },
@@ -358,8 +355,6 @@ describe("Route orphans and quest experience", function()
 end)
 
 describe("Route training stops and class quests", function()
-  -- Training:Priorities as Turok's: Cat Form (quest-taught on Forever, quest 98362 for Tauren) waiting three levels, and
-  -- a key trainer spell he cannot pay for.
   local function stub()
     ns.Facade.Training = { Priorities = function()
       return { key = { { spellId = 1328618, level = 24 } }, minor = {}, keyNames = { "Ferocious Bite" }, minorNames = {}, waited = 0,
@@ -398,9 +393,7 @@ describe("Route training stops and class quests", function()
 end)
 
 describe("Route turn-ins on the way", function()
-  -- A finished quest (Raptor Horns, 865) whose quest giver stands beside the walk to the guide's next step.
   local function withFinished(fn)
-    -- The detour itself is measured in route-priority.spec.lua; here every finisher is on the way.
     local real, toWorld, at = ns.Sources, api.MapToWorld, api.PlayerWorldPosition
     ns.RouteGuide = { Detour = function() return 0 end }
     ns.Sources = {

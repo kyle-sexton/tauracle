@@ -25,37 +25,23 @@ ns.Journal:Init()
 local S, F = ns.Settings, ns.Features
 S:Use(ns.SettingsAdapters.Memory.New(), S.CombatDeferred, S.Journaled)
 
--- The switches Kernel/Features.lua listed before the port, each on until switched off, the one Phase 19 adds and
--- the trainer window summary.
 local SWITCHES = { "questPins", "gearVerdicts", "rewardHighlight", "trainerNotice", "talentPlan", "gatheringPins", "routeLine",
   "routeArrow", "questAutomation", "gameSettings", "combatSetup", "lootSettings", "comboHint", "trainerOverlay" }
--- Phase 18's switches and their defaults: grey and repeatable quests stay off the map, as in Questie's defaults.
 local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, questRepeatable = false, questGroup = true,
   questTooltips = true, questNameplates = true, breadcrumbWarning = true, townsfolkPins = true, gatherOre = true, gatherHerb = true,
   gatherContainer = true, gatherFishing = true, gatheringMinimap = true, gatheringWorldMap = true, gatheringTrackingNotice = true,
   gatheringLearn = true, mapPinMerge = true, gatheringNearRoute = true, gatheringHideGrey = true }
--- Phase 21's route automations and helpers, each its own switch, on by default.
 local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true }
--- Objective areas for every quest in the log, on by default; off marks the route's quests only.
 local PHASE26 = { questObjectivesAll = true }
--- Phase 27's switch for sharing learned spots with the group and guild, on by default (PLAN Phase 27).
 local PHASE27 = { shareSpots = true }
--- Abandoning the quests the triage finds not worth finishing, one click and one confirm, on by default.
 local TRIAGE = { questAbandon = true }
--- Phase 26b and 26c: chat notices off by default, the game's chat log on.
 local DISPLAY26 = { chatNotices = false, chatLog = true }
--- Phase 22's survival alerts and danger pins, in the Combat group; only the earlier warning starts off.
 local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, survivalDrowning = true, dangerPins = true,
   dangerWarning = true, dangerWarningSound = false }
--- Phase 25's guide and travel helpers, in the Route group, each on by default (PLAN Phase 25, T16: every display a switch).
 local PHASE25 = { deathArrow = true, routePins = true, flightTimers = true, levelingTracker = true }
--- The step frame's lock and combat hiding, in the Route group, off by default.
 local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false, routeTurnIns = true }
--- The automatic gear check, in the Gear group, on by default.
 local GEAR = { gearAutoCheck = true }
--- The route's training stops and class quests, in the Training and Talents group, on by default.
 local ROUTE_TRAINING = { trainingStops = true, classQuests = true }
--- Spending talent points, a three-way choice in the Training and Talents group: One click by default.
 local CHOICES = { talentSpend = "click" }
 local function switches()
   local out = {}

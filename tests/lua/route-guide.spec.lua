@@ -117,7 +117,6 @@ describe("Where the arrow aims inside a step", function()
     expect(Guide.Aim({ kind = "npc", places = { at(5, 5) }, player = w(0, 0, 0) }).point.x).to_equal(0.005)
   end)
 
-  -- A patrol of four points 30 yd apart along x, in walking order.
   local function walk(...)
     local line = {}
     for i, xy in ipairs({ ... }) do line[i] = { point = { uiMapId = 1413, x = xy[1] / 1000, y = xy[2] / 1000 }, world = w(xy[1], xy[2], 1), name = "Gann Stonespire" } end
@@ -166,7 +165,6 @@ describe("Where the arrow aims inside a step", function()
   end)
 end)
 
--- The route line spec's world: the fixture route's first step, frames that remember text and shown state.
 local frames = {}
 local function fake(kind)
   local object = { kind = kind, shown = false }
@@ -270,8 +268,6 @@ describe("The route line and arrow", function()
 end)
 
 describe("The route arrow on QuestieDB's places", function()
-  -- Gann Stonespire (QuestieDB npc 3341) patrols; the guide puts him at 46.0, 76.2. Weapons of Choice (893) has three
-  -- objectives, the second finished in the quest log.
   local npcs = {
     [3341] = { id = 3341, name = "Gann Stonespire", points = { { uiMapId = 1413, x = 0.459, y = 0.770 } },
       paths = { { uiMapId = 1413, points = { { 0.459, 0.770 }, { 0.459, 0.790 }, { 0.459, 0.810 } } } } },
@@ -290,7 +286,6 @@ describe("The route arrow on QuestieDB's places", function()
       { name = "Charred Razormane Wand", points = { { uiMapId = 1413, x = 0.430, y = 0.788 } } },
       { name = "Razormane War Shield", points = { { uiMapId = 1413, x = 0.45, y = 0.85 } } },
     } },
-    -- Khazgorm's Journal three ways: on a crate, dropped by the patrolling prospector, and a random drop.
     [845] = { id = 845, name = "On a Crate", starters = {}, finishers = {}, objectives = {
       { kind = "item", id = 5006, name = "Khazgorm's Journal", npcs = {}, objects = { crate }, points = crate.points } } },
     [846] = { id = 846, name = "From the Prospector", starters = {}, finishers = {}, objectives = {
@@ -340,7 +335,6 @@ describe("The route arrow on QuestieDB's places", function()
     expect(plan.path).to_equal(npcs[3341].paths)
     expect(plan.aimBrief).to_equal("Gann Stonespire walks a path, following it")
     expect(plan.aim).to_equal("Gann Stonespire walks a path: the arrow points at its nearest point until you reach it, then leads along its walk; the line on the map shows the rest")
-    -- At the path's end (10 yd from 45.9, 81.0, a path that does not loop) the arrow leads back along it, not "here".
     use(4590, 8090)
     plan = ns.Facade.Route:Guide(gann)
     expect({ plan.arrow.x, plan.arrow.y, string.sub(plan.key, -6) }).to_equal({ 0.459, 0.79, ":trail" })
@@ -386,7 +380,6 @@ describe("The route arrow on QuestieDB's places", function()
     stub("HostileTarget", function() return false end)
     use(4300, 7880)
     local plan = ns.Facade.Route:Guide(weapons)
-    -- The wand (objective 2, 15 yd away) is done; the backstabber at 44.0, 80.0 is the nearest needed, then beyond it.
     expect({ plan.arrow.x, plan.arrow.y, plan.arrow.area }).to_equal({ 0.44, 0.8, nil })
     expect(plan.aim).to_equal("Arrow: the nearest Razormane Backstabber you still need")
     use(4400, 7990)
@@ -440,7 +433,6 @@ describe("The route arrow on QuestieDB's places", function()
   end)
 
   it("walks the guide's waypoints in a loop for an area step QuestieDB has no spawns for", function()
-    -- Quest 7778: one QuestieDB does not know.
     stub("IsQuestInLog", function(q) return q == 7778 end)
     stub("QuestObjectives", function() return {} end)
     use(4040, 8080)
