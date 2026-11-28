@@ -1,5 +1,3 @@
--- The Survival slice's options (Kernel/Settings.lua), in the Combat group, for the whole account. The safe goal warns
--- earlier.
 local _, ns = ...
 
 local ALL = { fast = true, safe = true, complete = true }

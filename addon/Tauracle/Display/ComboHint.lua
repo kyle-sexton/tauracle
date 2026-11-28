@@ -1,13 +1,9 @@
--- The combo-point count with "finisher ready" at the plan's point count (AC23), for plans that use combo points.
--- It reads GetComboPoints through ClientApi only: never energy, which is secret on Forever, and nothing it
--- shows decides for the player. When the game hides the count it shows nothing and journals that once.
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local ComboHint = {}
 
---- The hint for a point count against the plan's finisher count; nil at 0 points or a hidden count.
 function ComboHint.Text(points, finisherAt)
   if type(points) ~= "number" or points < 1 then return nil end
   if points >= finisherAt then return string.format("%d combo points: finisher ready", points) end
@@ -50,7 +46,6 @@ local function update() ComboHint:Update() end
 ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType)
   if unit == "player" and powerType == "COMBO_POINTS" then update() end
 end)
--- COMBO_TARGET_CHANGED is the event installed EllesmereUI watches for this; Events skips it if this client lacks it.
 for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "COMBO_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" }) do
   ns.Events:On(event, update)
 end

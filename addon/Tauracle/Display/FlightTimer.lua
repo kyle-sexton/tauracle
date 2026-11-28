@@ -1,12 +1,9 @@
--- The flight timer: a small movable line while the player flies, "Flight to <stop>: 1:05", counting down from the
--- flight's time (Features/Travel/Flights.lua), as RestedXP's flight bar (RXPGuides Timers.lua:216-231) shows it.
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local FlightTimer = { interval = 0.5, elapsed = 0 }
 
---- The timer's text for a flight { to, seconds, started } at `now` (ClientApi.Uptime): the time left, "arriving" past it.
 function FlightTimer.Text(flight, now)
   local left = flight.seconds - (now - flight.started)
   local place = string.match(flight.to or "", "^([^,]+)") or "?"
@@ -37,7 +34,6 @@ local function build()
   return frame
 end
 
---- Shows the timer for a flight { to, seconds, started }.
 function FlightTimer:Start(flight)
   self.flight = flight
   self.frame = self.frame or build()

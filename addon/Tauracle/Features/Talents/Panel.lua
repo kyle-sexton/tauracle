@@ -1,7 +1,3 @@
--- The talent plan beside the talent window, the game's own or an addon's: the plan's next steps, the next point
--- marked, and the One click Spend button. An addon's window repaints itself after a spend (installed
--- EUIStandaloneForeverEssentials_ClassicTalents.lua:331-338, :473-477 listen to TRAIT_CONFIG_UPDATED while shown).
--- Wires the Training and Talents notices to the game events that change them.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -38,8 +34,6 @@ local function render()
   return panel
 end
 
--- Beside whichever talent window showed (ClientApi.OnTalentFrameShow: the game's own, or an addon's); it hides with
--- the window it stands beside, not with another one closing.
 local function showBeside(talentFrame)
   if not ns.Features:IsOn("talentPlan") then return end
   ns.CombatQueue:Run(function()
@@ -66,14 +60,11 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function()
   ns.Facade.Training:Notify()
   ns.Facade.Talents:Notify()
 end)
--- The event carries the new level; UnitLevel still reads the old one while it runs (WhatsTraining DataBuilder.lua).
 ns.Events:On("PLAYER_LEVEL_UP", function(level)
   ns.Facade.Training:Notify(level)
   ns.Facade.Talents:Notify()
 end)
 ns.Events:On("LEARNED_SPELL_IN_SKILL_LINE", function() ns.Facade.Training:Notify() end)
--- A higher rank replacing a lower one shows as SPELLS_CHANGED, and a profession reaching its next rank as
--- SKILL_LINES_CHANGED (as WhatsTraining.lua rebuilds); both come in bursts: one check per burst.
 local trainingQueued = false
 local function queueTraining()
   if trainingQueued then return end
