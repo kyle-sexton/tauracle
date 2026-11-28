@@ -1,35 +1,14 @@
--- The only code that draws on the world map and minimap. Slices hand it pins by layer; one pin per key, so a spot
--- two sources both know shows once (Brief AC2), and pins of any layers that stand within MERGE_RADIUS of each other
--- on one map draw as one pin whose tooltip lists them all (T17), the layer earliest in LAYER_ORDER in front.
--- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b?, once? } } (or a function that returns them, run
--- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that colour instead of the icon), collapse?
--- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (no source line), minimap?, world?
--- (false: minimap only), spread? (shows on every zone map that holds its spot and on the continent, as a route step), dim? (drawn half transparent), menu? (a function returning the right-click choices,
--- { { text, run } }, MapPins.Menu), provenance }.
--- World-map pins show on their own zone map only, never on the continent or world maps (T16), except a pin that
--- spreads; a minimap pin shows
--- only between MINIMAP_NEAR and MINIMAP_FAR yards from the player, where the game's own tracking dot has not taken
--- over (as GatherLite's minimap module does). Pins from an untrusted source carry the unverified mark.
--- Highlight(key) marks the drawn pins whose key, or a merged pin's key, is `key` or starts with it, across redraws.
--- SetLines(layer, lines) draws paths on the world map while it shows the path's own map; the minimap gets no lines.
 local _, ns = ...
 
 local api = ns.ClientApi
 local PINS_LIB = "HereBeDragonsTauracle-Pins-2.0"
 local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
--- A white disc the game ships, tinted per pin (Details' charts.lua draws its round markers with it on this client).
 local DOT = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
--- Pixels: an icon pin, a dot on the world map, a dot on the minimap; the glow around a pin is GLOW times its size.
 local ICON_SIZE, DOT_WORLD, DOT_MINIMAP, GLOW = 16, 10, 8, 44 / 16
--- The alpha of a dimmed pin (an objective off the route, an unverified shared spot): faded, its colour still plain.
--- Basis: judgment.
 local DIM = 0.6
--- HereBeDragons-Pins world-map flag 0: the pin's own map only (1 parent zone, 2 continent, 3 world).
 local ZONE_ONLY, CONTINENT = 0, 2
 
--- GatherLite's node merge radius in map units (scripts/methods.lua NODE_RANGE), about 30 yards on a zone map.
 local MERGE_RADIUS = 0.0065
--- GatherLite's minimap defaults (scripts/config.lua): 400 yards out, hidden within 70.
 local MINIMAP_NEAR, MINIMAP_FAR = 70, 400
 local LAYER_ORDER = { "route", "turnins", "quests", "objectives", "dangers", "townsfolk", "gathering" }
 
@@ -37,7 +16,6 @@ local rank = {}
 for i, layer in ipairs(LAYER_ORDER) do rank[layer] = i end
 local function layerRank(layer) return rank[(string.gsub(layer, ":.*$", ""))] or #LAYER_ORDER + 1 end
 
--- The tooltip lines of one pin: its own lines, else its title and level; then its source, unless noSource.
 local function pinLines(pin)
   local lines = {}
   if type(pin.lines) == "function" then pin.lines = pin.lines() end
@@ -54,10 +32,6 @@ local function pinLines(pin)
   return lines
 end
 
--- The tooltip of a drawn pin and the pins merged into it (MapPins.Group), each pin's lines apart from the next by a
--- blank line. Pins that `collapse` and share their first line (an objective's quest) show it once, with each other line
--- once and how many pins repeat it: "Collect Razormane Backstabber x3", or "(3 spots)" after a line that ends in a count;
--- a line marked `once` (where an objective's item comes from) shows once with no count.
 local function tooltipLines(group)
   local blocks, byHead = {}, {}
   for _, pin in ipairs(group) do
@@ -95,7 +69,6 @@ local function tooltipLines(group)
   return out
 end
 
--- Draws through HereBeDragons-Pins (vendored from RXPGuides' libs) into pooled frames.
 local hbdRenderer = { frames = {}, used = {}, minimap = {} }
 
 local function acquire(self)
@@ -103,7 +76,6 @@ local function acquire(self)
   if frame then return frame end
   frame = api.CreateFrame("Frame", nil, api.Global("UIParent"))
   frame:SetSize(ICON_SIZE, ICON_SIZE)
-  -- A dark rim behind a dot, so it reads on the light parts of the map.
   frame.ring = frame:CreateTexture(nil, "BACKGROUND")
   frame.ring:SetTexture(DOT)
   frame.ring:SetVertexColor(0, 0, 0, 0.8)
@@ -145,7 +117,6 @@ local function release(self, frame)
   self.frames[#self.frames + 1] = frame
 end
 
--- Sets every look a pooled frame carries, since a frame comes back for any layer's pin.
 local function place(self, pin, minimap)
   local frame = acquire(self)
   frame.pin = pin
@@ -184,8 +155,6 @@ function hbdRenderer:Draw(layer, pin)
   local used = self.used[layer] or {}
   self.used[layer] = used
   used[#used + 1] = place(self, pin)
-  -- By its world point, HereBeDragons shows the pin on every zone map the spot lies on (Mulgore around Thunder Bluff),
-  -- which a pin on its own map never reaches when that map's parent is the continent.
   local wx, wy, inst = nil, nil, nil
   if pin.spread and api.MapToWorld then wx, wy, inst = api.MapToWorld(p.uiMapId, p.x, p.y) end
   if wx and pins.AddWorldMapIconWorld then
@@ -195,7 +164,6 @@ function hbdRenderer:Draw(layer, pin)
   end
 end
 
---- Shows or hides a drawn pin's minimap icon (MapPins:UpdateMinimap decides by distance).
 function hbdRenderer:SetMinimap(layer, pin, shown)
   local pins = api.Library(PINS_LIB)
   if not pins then return end
@@ -213,8 +181,6 @@ function hbdRenderer:SetMinimap(layer, pin, shown)
   end
 end
 
---- Draws `segments` ({ { x1, y1, x2, y2 } }, 0..1 on the map the world map shows) on the world map's canvas, as
---- RXPGuides map.lua:465-529 draws its guide lines; an empty list hides them.
 function hbdRenderer:DrawLines(segments)
   local map = api.Global("WorldMapFrame")
   local canvas = map and map.GetCanvas and map:GetCanvas()
@@ -268,20 +234,16 @@ local MapPins = {
   MERGE_RADIUS = MERGE_RADIUS, MINIMAP_NEAR = MINIMAP_NEAR, MINIMAP_FAR = MINIMAP_FAR, TooltipLines = tooltipLines,
 }
 
---- Whether a minimap pin `yards` from the player shows: beyond the near radius, within the far one.
 function MapPins.MinimapVisible(yards, near, far)
   return yards ~= nil and yards > (near or MINIMAP_NEAR) and yards <= (far or MINIMAP_FAR)
 end
 
---- A drawn pin and the pins merged into it, front pin first.
 function MapPins.Group(pin)
   local group = { pin }
   for _, member in ipairs(pin.members or {}) do group[#group + 1] = member end
   return group
 end
 
---- The right-click menu of a drawn pin: the title and choices ({ text, run }) of the first pin in its group with a
---- `menu`; nil when none has one or it offers nothing now.
 function MapPins.Menu(pin)
   for _, p in ipairs(MapPins.Group(pin)) do
     if p.menu then
@@ -294,8 +256,6 @@ end
 
 local function cell(v) return math.floor(v / MERGE_RADIUS) end
 
---- The front pins of every layer, each holding in `members` the pins within the merge radius behind it; with the
---- mapPinMerge switch off only pins at the very same spot merge.
 local function merge(layers)
   local switch = ns.Settings and ns.Settings:Option("mapPinMerge") and ns.Features
   local radius = (switch and not switch:IsOn("mapPinMerge")) and 0 or MERGE_RADIUS
@@ -325,7 +285,6 @@ local function merge(layers)
       if front then
         front.members = front.members or {}
         front.members[#front.members + 1] = pin
-        -- A merged minimap pin keeps its spot on the minimap through the pin in front.
         if pin.minimap then front.groupMinimap = true end
       else
         local key = p.uiMapId .. ":" .. cx .. ":" .. cy
@@ -349,7 +308,6 @@ local function signature(pins)
   return table.concat(keys, "|")
 end
 
--- Redraws `changed` and every other layer whose front pins the merge changed.
 local function redraw(self, changed)
   local fronts = merge(self.layers)
   local layers = {}
@@ -370,13 +328,11 @@ local function redraw(self, changed)
 end
 MapPins.signatures = {}
 
---- Merges and draws every layer again (the merge switch changed).
 function MapPins:Redraw()
   self.signatures = {}
   redraw(self)
 end
 
---- Replaces every pin in `layer` and redraws the layers the change touches. Returns the number of distinct pins.
 function MapPins:Replace(layer, pins)
   local seen, list = {}, {}
   for _, pin in ipairs(pins) do
@@ -391,8 +347,6 @@ function MapPins:Replace(layer, pins)
   return #list
 end
 
---- Shows the minimap icons of the drawn minimap pins in range of the player, hides the rest, and tells each
---- layer's listeners when its count changes. `yardsTo(point)` defaults to ClientApi.YardsTo.
 function MapPins:UpdateMinimap(yardsTo)
   yardsTo = yardsTo or function(p) return api.YardsTo and api.YardsTo(p.uiMapId, p.x, p.y) end
   for layer, pins in pairs(self.drawn) do
@@ -414,16 +368,13 @@ function MapPins:UpdateMinimap(yardsTo)
   end
 end
 
---- The minimap pins of `layer` shown now.
 function MapPins:MinimapCount(layer) return (self.minimapCounts or {})[layer] or 0 end
 
---- Calls fn(count) when the number of `layer`'s minimap pins in range changes.
 function MapPins:OnMinimapCount(layer, fn)
   self.listeners[layer] = self.listeners[layer] or {}
   table.insert(self.listeners[layer], fn)
 end
 
---- The segments of every layer's lines on map `uiMapId`, each { x1, y1, x2, y2 } (0..1); {} for no map.
 function MapPins.Segments(lineLayers, uiMapId)
   local out = {}
   if not uiMapId then return out end
@@ -445,13 +396,10 @@ end
 
 MapPins.lineLayers = {}
 
---- Draws the lines of every layer on the map the world map shows now (nil: the last one it showed).
 function MapPins:DrawLines()
   if self.renderer.DrawLines then self.renderer:DrawLines(MapPins.Segments(self.lineLayers, self.shownMap)) end
 end
 
---- Replaces the paths of `layer` ({ { uiMapId, points = { { x, y } } } }, 0..1), drawn on the world map while it shows
---- their own map (T16: zone maps only). Returns the number of lines.
 function MapPins:SetLines(layer, lines)
   self.lineLayers[layer] = lines
   if not self.watchingMap and api.WatchWorldMap then
@@ -465,8 +413,6 @@ function MapPins:SetLines(layer, lines)
   return #lines
 end
 
---- Marks the drawn pins whose key, or a merged pin's key, is `key` or starts with it, unmarking the rest; nil
---- clears. Returns the count.
 function MapPins:Highlight(key)
   self.highlighted = key
   local count = 0
@@ -483,7 +429,6 @@ end
 ns.MapPins = MapPins
 if not api.Library(PINS_LIB) then ns.Boot:Step("missing:" .. PINS_LIB) end
 
--- The player moves: every two seconds the minimap pins in range are redrawn.
 if ns.Events and api.Ticker then
   ns.Events:On("PLAYER_ENTERING_WORLD", function()
     if MapPins.ticker then return end

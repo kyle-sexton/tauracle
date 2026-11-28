@@ -1,8 +1,3 @@
--- The options canvas, listed under the game's AddOns settings only when AceConfig-3.0 did not load
--- (Features/Options/Service.lua): the "Change settings for" choice, a switch per option (with "(this character)"
--- and a "Use account setting" button while this character overrides it), the goal dropdown, the view model's
--- menu-wide actions (Display/Options.lua) and the data dates. It shows the service's model and hands each change
--- back; it redraws from the model after each change and each time it opens, on All characters.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -36,7 +31,6 @@ local function button(parent, x, y, width, text, onClick)
   return b
 end
 
---- Every switch of the model's groups, in menu order; this fallback canvas has no list widget for a set option.
 local function options(model)
   local list = {}
   for _, group in ipairs(model.groups) do
@@ -47,7 +41,6 @@ local function options(model)
   return list
 end
 
---- Shows the model's target, switches, overrides, goal and dates.
 function Panel:Refresh(model)
   if self.target.GenerateMenu then self.target:GenerateMenu() end
   for i, o in ipairs(options(model)) do
@@ -60,7 +53,6 @@ function Panel:Refresh(model)
   self.refreshLine:SetText("Last refresh: " .. (model.lastRun or "not yet"))
 end
 
---- Builds the canvas for a service (Options): returns its frame.
 function Panel:Build(service)
   local frame = api.CreateFrame("Frame", "TauracleOptions", api.Global("UIParent"))
   local function changed(fn)

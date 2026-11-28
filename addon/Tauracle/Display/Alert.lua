@@ -1,7 +1,3 @@
--- The on-screen alert: a line of large text near the top of the screen over the game's low-health glow at the screen's
--- edges (the texture RestedXP's danger flash uses, Tips.lua:339-381), faded out after a few seconds. While the game
--- hides health from Lua, BindHealth instead sets the glow's alpha from the health value itself, so the glow shows below
--- the threshold with no comparison in Lua.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -25,7 +21,6 @@ local function build(self)
   frame:SetSize(800, 90)
   frame:SetPoint("TOP", parent, "TOP", 0, -160)
   frame:SetFrameStrata("FULLSCREEN_DIALOG")
-  -- A fixed width and no fixed height: a long list of what the player has wraps onto more lines instead of being cut.
   frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
   frame.text:SetPoint("TOP", frame, "TOP")
   frame.text:SetWidth(800)
@@ -45,7 +40,6 @@ local function build(self)
   return frame
 end
 
---- Shows `text` with the glow, replacing an alert still on screen.
 function Alert:Show(text)
   local frame = build(self)
   frame.text:SetText(text)
@@ -58,7 +52,6 @@ function Alert:Show(text)
   end
 end
 
---- Binds the glow to the player's health below `fraction` (ClientApi.HealthAlpha); false when this client cannot.
 function Alert:BindHealth(fraction)
   if not api.HealthAlphaSupported() then return false end
   build(self)
@@ -68,7 +61,6 @@ function Alert:BindHealth(fraction)
   return true
 end
 
---- Frees the glow from the health value (health is readable again).
 function Alert:Unbind()
   if not self.bound then return end
   self.bound = false

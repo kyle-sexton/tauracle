@@ -1,9 +1,3 @@
--- Dangerous mobs on the world map: RestedXP's elites, rares and patrols with its notes ("Charge / Stun") on the map of
--- the zone the player is in, as RestedXP loads them per zone, keeping only the mobs that threaten the player's level. One pin per
--- place: a patrol shows at the start of its path, and pins within the merge radius draw as one (Display/MapPins.lua).
--- World map only, as RestedXP draws them. The data is unverified on Forever, so each pin carries the mark.
--- Near the player or the step's aim, the nearest marked one (an elite, rare, boss or patrol) is named on the step
--- frame (Display/RouteLine.lua), with an optional sound.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -12,9 +6,6 @@ local ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 
 local DangerPins = {}
 
---- Whether a mob row threatens a player of `level`: RestedXP's own rule (Tips.lua:399, 456), which it never applies
---- (it sets no MaxLevel on the step): its top level is at least the player's less 1 for a normal mob, less 3 for an
---- elite, rare or boss.
 function DangerPins.Threat(row, level)
   local buffer = row.class == "Normal" and 1 or 3
   return (row.max or 0) >= level - buffer
@@ -37,7 +28,6 @@ local function rowsOn(uiMapId, faction)
   return answer
 end
 
---- The danger pins for a map at a level, for the player's faction.
 function DangerPins:PinsFor(uiMapId, level, faction)
   local answer = rowsOn(uiMapId, faction)
   local pins = {}
@@ -53,8 +43,6 @@ function DangerPins:PinsFor(uiMapId, level, faction)
   return pins
 end
 
---- Redraws the layer for the player's map; `level` overrides the player's (PLAYER_LEVEL_UP arrives before UnitLevel
---- catches up). A changed map or count is journalled as `danger-pins`.
 function DangerPins:Refresh(level)
   local uiMapId = api.PlayerMapId()
   level = tonumber(level) or api.PlayerLevel() or 1
@@ -68,25 +56,18 @@ function DangerPins:Refresh(level)
   end)
 end
 
--- How near a marked mob is named on the step frame, and how often its sound may repeat. Basis: the owner's decision
--- (about 100 yards; once per mob per 5 minutes).
 DangerPins.NEAR_YARDS, DangerPins.SOUND_EVERY = 100, 300
 
--- A row's kind as the warning names it ("elite", "rare elite", "patrol"); nil for a plain mob standing still.
 local function kind(row)
   local class = row.class and row.class ~= "Normal" and string.lower(row.class) or nil
   if row.patrol or (row.move and string.find(row.move, "[Pp]atrol")) then class = class and (class .. " patrol") or "patrol" end
   return class
 end
 
---- Whether RestedXP marks a row as dangerous beyond its level: an elite, rare or boss, or a patrol.
 function DangerPins.Marked(row) return kind(row) ~= nil end
 
---- The step frame's words for a marked mob: "Ogre (elite, lvl 7) near".
 function DangerPins.Warning(row) return string.format("%s (%s, lvl %s) near", row.name, kind(row), levels(row)) end
 
---- The nearest marked mob among `rows` (on uiMapId) that threatens `level`, within NEAR_YARDS of any of `places`
---- (MapPoints), `yards(a, b)` measuring; returns the row and its yards, or nil.
 function DangerPins.Nearest(rows, uiMapId, level, places, yards)
   local best, bestYards
   for _, row in ipairs(rows or {}) do
@@ -101,7 +82,6 @@ function DangerPins.Nearest(rows, uiMapId, level, places, yards)
   return best, bestYards
 end
 
--- Where the warning looks: the player and the step's aim (the route arrow's target, else the step's own point).
 local function places()
   local out = {}
   local uiMapId, x, y = api.PlayerMapPosition()
@@ -113,8 +93,6 @@ local function places()
   return out
 end
 
---- Names the nearest marked mob on the step frame (dangerWarning), and plays the alert sound for it at most once per
---- mob per SOUND_EVERY seconds (dangerWarningSound); journalled as `danger-near` when the mob named changes.
 function DangerPins:Check()
   local line = ns.RouteLine
   if not ns.Features:IsOn("dangerWarning") then
@@ -154,7 +132,6 @@ ns.Events:On("PLAYER_LEVEL_UP", function(level) DangerPins:Refresh(level) end)
 ns.Features:OnChange("dangerPins", refresh)
 ns.Features:OnChange("dangerWarning", function() DangerPins:Check() end)
 
--- The player moves: every two seconds the warning looks again, as the minimap pins do (Display/MapPins.lua).
 if api.Ticker then
   ns.Events:On("PLAYER_ENTERING_WORLD", function()
     if DangerPins.ticker then return end

@@ -1,11 +1,9 @@
--- Settings slice: game settings (CVars) from the plan, applied once per plan date and only out of combat.
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local Settings = {}
 
---- Sets each CVar that differs from its wanted value, after combat; records the count under `reason`.
 function Settings:Apply(wanted, reason)
   ns.CombatQueue:Run(function()
     local changed = 0
@@ -19,7 +17,6 @@ function Settings:Apply(wanted, reason)
   end)
 end
 
---- Applies the plan's CVars when this character has not had this plan's settings yet.
 function Settings:ApplyPlan()
   if not ns.Features:IsOn("gameSettings") then return end
   local plan = ns.Plan:Get()
@@ -31,9 +28,6 @@ function Settings:ApplyPlan()
   self:Apply(plan.cvars, "plan:" .. stamp)
 end
 
---- With "Write the game's chat log" on, turns the game's chat log on (switched off, the player's own /chatlog
---- holds), and journals whether it is on. While it is on and chat notices are on, one probe line goes to chat so
---- tools/watch.mjs can tell whether the file holds what an addon adds to a chat frame.
 function Settings:ChatLog()
   if not ns.Features:IsOn("chatLog") then return end
   local on = api.ChatLogging()
@@ -47,7 +41,6 @@ ns.Events:On("PLAYER_LOGIN", function()
   Settings:ChatLog()
 end)
 ns.Features:OnChange("gameSettings", function() Settings:ApplyPlan() end)
--- Only a real change: a wizard save redraws every slice and must not journal the log again.
 ns.Settings:OnChange("chatLog", function() Settings:ChatLog() end)
 
 ns.Facade:Register("Settings", Settings)

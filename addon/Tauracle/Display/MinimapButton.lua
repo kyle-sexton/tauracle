@@ -1,5 +1,3 @@
--- The minimap button: a click opens or closes the Tauracle window; a dot on it says a notice came that the player has
--- not read (Kernel/Notices.lua). Dragged, it slides around the minimap's edge; the angle is kept for the account.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -8,20 +6,18 @@ local SIZE, DEFAULT_ANGLE, EDGE = 31, 225, 10
 
 local MinimapButton = {}
 
---- The button's offset from the minimap's centre at `angle` degrees on a minimap `radius` across from its centre.
 function MinimapButton.Offset(angle, radius)
   local r = math.rad(angle)
   return math.cos(r) * (radius + EDGE), math.sin(r) * (radius + EDGE)
 end
 
---- The angle, in whole degrees 0 to 359, from the centre (cx, cy) to the cursor (x, y).
 function MinimapButton.Angle(x, y, cx, cy)
-  -- Lua 5.1 names the two-argument arctangent atan2; 5.3 on folds it into atan.
+  -- Lua 5.1 names the two-argument arctangent atan2; 5.3 on folds it into atan:
+  -- https://www.lua.org/manual/5.3/manual.html#8.2
   local degrees = math.deg((math.atan2 or math.atan)(y - cy, x - cx))
   return math.floor(degrees + 0.5) % 360
 end
 
---- Whether the dot shows: a notice is unread.
 function MinimapButton.Lit(unread) return unread > 0 end
 
 local function angle() return tonumber(ns.Settings:Remembered("minimapAngle")) or DEFAULT_ANGLE end
@@ -85,7 +81,6 @@ function MinimapButton:Build()
   return b
 end
 
---- Shows the dot while a notice is unread.
 function MinimapButton:Update()
   if self.dot then self.dot:SetShown(MinimapButton.Lit(ns.Notices:Unread())) end
 end
