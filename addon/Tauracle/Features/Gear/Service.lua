@@ -1,12 +1,7 @@
--- Gear slice: is this item an upgrade for the character's plan, and which quest rewards to mark.
--- Ports it reads (implemented by Sources/*): ItemValue Score(item) -> number?, CanUse(item) -> boolean?,
--- CanDualWield() -> boolean?; LevelingValue Score(item) -> number? when the player picks leveling weights.
--- The comparison follows Pawn's observed rules (deep dive Pawn.md 1.7). It advises only: it never equips, selects or loots.
 local _, ns = ...
 
 local api = ns.ClientApi
 
--- Equip location -> the inventory slots it competes for.
 local SLOTS = {
   INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 },
   INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 },
@@ -18,9 +13,7 @@ local SLOTS = {
 local ONE_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
 local MAIN_HAND, OFF_HAND = 16, 17
 local ARMOR, WEAPON = 4, 2
--- An upgrade must beat what it replaces by at least 0.5%, so rounding never reads as an upgrade.
 local THRESHOLD = 1.005
--- Forever: plate (warriors, paladins) and mail (hunters, shamans) become the class's best armor at level 40.
 local BEST_ARMOR_LEVEL = 40
 
 local function contains(list, value)
@@ -30,7 +23,6 @@ end
 
 local function planAllows(info)
   local allowed = ns.Plan:Get().usable or {}
-  -- Every class wears cloaks, which the game files as cloth; a plan's armor list names what it wears elsewhere.
   if info.equipLoc == "INVTYPE_CLOAK" then return true end
   if info.classId == ARMOR then return contains(allowed.armor, info.subclassId) end
   if info.classId == WEAPON then return contains(allowed.weapons, info.subclassId) end
@@ -53,7 +45,6 @@ local function ask(method, ...)
   return answer.value
 end
 
---- False when the armor is a type the class grows into later (plate and mail before BEST_ARMOR_LEVEL).
 local function bestArmorType(info)
   if info.classId ~= ARMOR or info.subclassId < 1 or info.subclassId > 4 then return true end
   local class, sub, level = api.PlayerClass(), info.subclassId, api.PlayerLevel() or 1
@@ -64,7 +55,6 @@ local function bestArmorType(info)
   return true
 end
 
---- True when the weapon in hand rules this one out: no one-hander with a two-hander equipped, and the reverse.
 local function wrongHandedness(equipLoc)
   if not (ONE_HAND[equipLoc] or equipLoc == "INVTYPE_2HWEAPON") then return false end
   local held = api.EquippedLink(MAIN_HAND) or api.EquippedLink(OFF_HAND)
@@ -81,9 +71,6 @@ end
 
 local Gear = {}
 
---- ItemVerdict for an equippable item, or nil for anything that is not gear. Fields: itemId, scale, usable,
---- isUpgrade, score, equippedScore, percent ((new - old) / old), versus (the compared item's name), and at most
---- one of pending (item data not loaded yet), trinket, equipped, wrongArmor, wrongHand, emptySlot.
 function Gear:EvaluateItem(link)
   local info = api.ItemInfo(link)
   if not (info and SLOTS[info.equipLoc]) then return nil end
@@ -128,8 +115,6 @@ function Gear:EvaluateItem(link)
   return verdict
 end
 
---- RewardAdvice for a quest's reward choices: every usable upgrade (index, percent), the best of them, the choice
---- that sells for most when none is an upgrade (never when a choice is a trinket), and the trinket choices.
 function Gear:AdviseRewards(questId, links)
   local advice = { questId = questId, upgrades = {}, trinkets = {} }
   local priciest, price = nil, 0

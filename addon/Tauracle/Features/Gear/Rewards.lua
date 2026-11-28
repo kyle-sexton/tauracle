@@ -1,7 +1,3 @@
--- When a quest offers a choice of rewards (on accepting and on completing it), mark every upgrade (glow), or the
--- reward that sells for most when none is (coin), and flag trinkets, which get no score verdict. Beside them, a
--- tick marks the reward the route's guide picks (RestedXP's `.turnin id,N`). It never selects one: the player
--- clicks the reward and the Complete button.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -37,7 +33,6 @@ function Rewards:Mark(index, kind)
   mark:Show()
 end
 
---- The reward index the route's guide picks for quest `questId` among `count` choices, or nil.
 function Rewards.GuidePick(questId, count)
   local route = ns.Facade.Route
   local pick = questId and route and route:GuideReward(questId)
@@ -51,7 +46,6 @@ function Rewards:Clear()
   end
 end
 
---- Marks the shown quest's reward choices; `announce` also says in chat which to take (at completion only).
 function Rewards:Advise(announce)
   self:Clear()
   if not ns.Features:IsOn("rewardHighlight") then return end
@@ -81,7 +75,6 @@ function Rewards:OnQuestComplete() self:Advise(true) end
 
 ns.Events:On("QUEST_DETAIL", function() Rewards:Advise(false) end)
 ns.Events:On("QUEST_COMPLETE", function() Rewards:OnQuestComplete() end)
--- The quest log reuses these reward buttons: the marks leave with the quest frame.
 ns.Events:On("QUEST_FINISHED", function() Rewards:Clear() end)
 ns.Features:OnChange("rewardHighlight", function() Rewards:Clear() end)
 

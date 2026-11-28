@@ -1,14 +1,7 @@
--- Combat setup slice, the pure part: from the plan's macro templates and what the game has, which TAUR_ macros
--- to create, edit or delete, which bar slots take them (and where what they cover moves), and which mouse
--- buttons to bind. It reads nothing itself;
--- Features/CombatSetup/Setup.lua hands it the game's state and writes through ClientApi (AC23, D20).
 local _, ns = ...
 
 local CombatSetup = {}
 
--- A macro the plan gives neither a main-bar button (`bar`) nor a mouse button (`key`) takes the first empty slot in
--- this order: the bottom-left and bottom-right bars, the two right bars, then the main bar. An action a macro moves
--- off its slot goes to the first empty slot of the four other bars (SPARE).
 CombatSetup.SLOTS, CombatSetup.SPARE = {}, {}
 for _, range in ipairs({ { 61, 72 }, { 49, 60 }, { 25, 36 }, { 37, 48 }, { 1, 12 } }) do
   for slot = range[1], range[2] do
@@ -17,15 +10,10 @@ for _, range in ipairs({ { 61, 72 }, { 49, 60 }, { 25, 36 }, { 37, 48 }, { 1, 12
   end
 end
 
--- Each action page as the player sees it (installed EllesmereUIActionBars.lua's bar list: page 6 is Action Bar 2,
--- 5 Bar 3, 3 Bar 4, 4 Bar 5), and the main bar's form pages on Forever (EUI_ActionBars_Paging.lua: page 6 plus the
--- bonus bar offset; a druid's Cat Form pages to 7, Prowl to 8, Bear Form to 9).
 CombatSetup.PAGE_NAMES = { [1] = "Main bar", [3] = "Bar 4", [4] = "Bar 5", [5] = "Bar 3", [6] = "Bar 2", [7] = "Cat Form bar",
   [8] = "Prowl bar", [9] = "Bear Form bar", [10] = "Moonkin bar" }
--- The form pages a macro marked `forms` also takes, at the same button, when the character has the form.
 CombatSetup.FORM_PAGES = { { spell = 768, page = 7 }, { spell = 5215, page = 8 } }
 
---- "Main bar 2", "Cat Form bar 1", "Bar 2 button 3".
 function CombatSetup.SlotLabel(slot)
   local page, index = math.floor((slot - 1) / 12) + 1, (slot - 1) % 12 + 1
   local name = CombatSetup.PAGE_NAMES[page] or ("Page " .. page)
@@ -33,22 +21,16 @@ function CombatSetup.SlotLabel(slot)
   return name .. " button " .. index
 end
 
--- The plan names each macro's mouse button (`key`); BUTTON3 is the game's Interact key.
 CombatSetup.INTERACT = { key = "BUTTON3", command = "INTERACTTARGET", label = "Interact" }
 CombatSetup.KEY_NAMES = { BUTTON3 = "Middle mouse button", BUTTON4 = "Side mouse button 4", BUTTON5 = "Side mouse button 5" }
 function CombatSetup.KeyLabel(key) return CombatSetup.KEY_NAMES[key] or key end
 
--- Macros another slice writes (Features/Automation/Helpers.lua): placed on a free main-bar slot, never deleted.
 CombatSetup.KEPT = { TAUR_Target = true }
 
--- The loot settings, offered on their own confirm: auto loot, and the Interact key on mouse and keyboard.
 CombatSetup.LOOT = { { name = "autoLootDefault", value = "1" }, { name = "SoftTargetInteract", value = "3" } }
 
 local MAX_BODY = 255
 
---- The food or drink to name: of the bags' Food & Drink items ({ id, name, minLevel, spell }) the character can use
---- at `level`, the one needing the highest level. Its use spell ("Food", "Drink"; "Refreshment" is both) tells food
---- from drink; failing that, the plan's ids (`ids`, a set) do.
 function CombatSetup.Best(kind, ids, items, level)
   local best
   for _, item in ipairs(items or {}) do
@@ -66,8 +48,6 @@ function CombatSetup.Best(kind, ids, items, level)
   return best and best.name
 end
 
---- The spell ids a template requires, by {spellId} or {form:spellId} (a choice {a|b}, an item or an optional {?...}
---- token is checked when the body resolves).
 function CombatSetup.Tokens(template)
   local ids = {}
   for id in string.gmatch(template, "{(%d+)}") do ids[#ids + 1] = tonumber(id) end
@@ -75,17 +55,10 @@ function CombatSetup.Tokens(template)
   return ids
 end
 
--- What a macro that has nothing to eat or drink now holds: a "#" line, which the game neither runs nor says aloud.
 CombatSetup.NOTHING_TO_EAT = "# Tauracle: nothing to eat or drink now"
--- The whole body of the buff macro ({buff}) while nobody near lacks a buff, or while the game hides who has which.
 CombatSetup.NOTHING_TO_BUFF = "# Tauracle: every buff is up"
 CombatSetup.BUFFS_HIDDEN = "# Tauracle: the game hides the buffs now"
 
---- The next buff to cast: "[@unit] Spell" for the first unit (env.units(), in order: you, your party in range, your
---- friendly target) lacking the first of `buffs` it lacks. Each buff ({ spells = ranks lowest first, names = the
---- spells whose names count as having it, the group version included }) is cast by the name of its highest known
---- rank. nil and "buffed" when nobody lacks one, "hidden" when that holds only because some auras cannot be read,
---- "none" when no buff is known. env: known(id), spellName(id), units(), hasAura(unit, names) -> true | false | nil.
 function CombatSetup.NextBuff(buffs, env)
   local list = {}
   for _, b in ipairs(buffs or {}) do
@@ -112,11 +85,6 @@ function CombatSetup.NextBuff(buffs, env)
   return nil, hidden and "hidden" or "buffed"
 end
 
--- One token's text: {form:id} the form's stance-bar index; {item:a|b} the name of the first item the bags hold;
--- {food:a|b} and {drink:a|b} the best food or drink the bags hold (Best; the ids tell food from drink as a fallback),
--- or nil and "sated" while env.sated says health (food) or mana (drink) is high;
--- {a|b} the name of the first spell known; {id} the spell's name (Wanted checks it is known; {?id} checks it here). nil
--- when none applies.
 local function token(inner, env, optional)
   if inner == "buff" then
     if not env.buff then return nil, "none" end
@@ -163,12 +131,6 @@ local function token(inner, env, optional)
   return nil, "unloaded", id
 end
 
---- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its line
---- instead (an optional racial, potion or food). nil and the token when a required one is not known yet; nil and
---- "nothing" when no line but #showtooltip is left, except NOTHING_TO_EAT when a food or drink line dropped because
---- health or mana is high (env.sated), so the macro stays and does nothing. env: spellName(id), formIndex(id),
---- known(id), itemCount(id)?, itemName(id)?, sated?.
--- A {buff} outcome that replaces the whole body (its other lines, a /cancelform, must not run either).
 local WHOLE = { buffed = CombatSetup.NOTHING_TO_BUFF, hidden = CombatSetup.BUFFS_HIDDEN }
 
 function CombatSetup.Resolve(template, env)
@@ -189,8 +151,6 @@ function CombatSetup.Resolve(template, env)
     if not drop then lines[#lines + 1] = text end
   end
   if missing then return nil, missing end
-  -- An optional spell or item the character has whose name has not loaded yet (at login): no body now rather than
-  -- one without its line.
   if unloaded then return nil, "not loaded " .. unloaded end
   if none then return nil, "nothing" end
   if whole then return whole end
@@ -203,8 +163,6 @@ function CombatSetup.Resolve(template, env)
   return table.concat(lines, "\n")
 end
 
---- The macros the character can use now, resolved: { name, role, body }, and the rest with a reason.
---- env: level, known(id), spellName(id), formIndex(id).
 function CombatSetup.Wanted(macros, env)
   local wanted, skipped = {}, {}
   for _, m in ipairs(macros or {}) do
@@ -236,9 +194,6 @@ function CombatSetup.Wanted(macros, env)
   return wanted, skipped
 end
 
---- Against the current macros (name -> body): create the new ones while free slots last, edit a changed body or
---- icon (icons: name -> the icon Tauracle last gave it), leave an equal one. { create, edit, unchanged, full }.
--- A body as the game may hand it back: CRLF line ends and trailing blanks or newlines do not count as a change.
 local function normal(body) return (string.gsub(string.gsub(body, "\r\n", "\n"), "%s+$", "")) end
 
 function CombatSetup.Diff(wanted, current, free, icons)
@@ -259,12 +214,8 @@ function CombatSetup.Diff(wanted, current, free, icons)
   return diff
 end
 
--- Auto attack, which /startattack starts.
 CombatSetup.ATTACK = 6603
 
---- The names of the spells the plan's macros cast ({id}, {a|b} and {form:id} tokens; nameOf(id) gives a name), auto
---- attack for a /startattack line: a slot holding one of these is covered by a macro. Also by macro name: name ->
---- the names that macro covers.
 function CombatSetup.Covered(macros, nameOf)
   local covered, by = {}, {}
   for _, m in ipairs(macros or {}) do
@@ -284,10 +235,8 @@ function CombatSetup.Covered(macros, nameOf)
 end
 
 local function pageOf(slot) return math.floor((slot - 1) / 12) + 1 end
--- The side bars (Bar 2 to Bar 5) show whatever the main bar pages to.
 local function always(slot) return slot >= 25 and slot <= 72 end
 
--- The spells a macro covers on the main bar and the form pages, where the macro sits on that page or on a side bar.
 local function dedupe(macros, env, out, taken, sitsOf, coversOf)
   if not env.covers then return end
   local scan = {}
@@ -312,18 +261,6 @@ local function dedupe(macros, env, out, taken, sitsOf, coversOf)
   end
 end
 
---- Where the macros go. One with a `bar` button takes that main-bar slot, and with `forms` the same button on each
---- page in env.formPages; bar = "free" takes the first empty main-bar slot while the macro is on no bar; bar = false
---- (a mouse-button macro) takes none; any other takes the first empty SLOTS slot while it is on no bar. A slot a
---- macro takes that holds a Tauracle macro or a spell that macro casts (by name) is replaced; anything
---- else moves to the first empty SPARE slot, and with none keeps its slot. A bar macro leaves every other slot it
---- holds. An action never moves twice: a second copy, or one with a copy the player still sees on a slot the
---- layout keeps (a side bar, or the same page), is dropped (`kept` names that slot). Then each spell a macro covers
---- on the main bar or a form page where that macro sits (or with it on a side bar) is cleared (`dedupes`).
---- env: actionAt(slot) -> { name, kind } | nil, slotsOf(name) -> { slot }, covers (macro name -> the names it covers;
---- else covered, one set for all), formPages.
---- { places = { { name, slot, was, move, drop, kept } }, clears = { { name, slot } }, unplaced = { { name, slot, was } },
---- dedupes = { { slot, was, by } } }.
 function CombatSetup.Layout(macros, env)
   local out, taken = { places = {}, clears = {}, unplaced = {}, dedupes = {} }, {}
   local function first(list)
@@ -335,7 +272,6 @@ function CombatSetup.Layout(macros, env)
     if env.covers then return env.covers[name] or {} end
     return env.covered or {}
   end
-  -- The slots macros take by button, and where each action sits now (kind:name -> slots).
   local fixed, at = {}, {}
   for _, m in ipairs(macros) do
     if type(m.bar) == "number" then
@@ -354,7 +290,6 @@ function CombatSetup.Layout(macros, env)
     end
   end
   local movedTo, sitsOf = {}, {}
-  -- A copy of `a` the player still sees once `slot` changes: on a side bar or on slot's page, kept by the layout.
   local function copyOf(a, slot)
     for _, s in ipairs(at[a.kind .. ":" .. tostring(a.name)] or {}) do
       if s ~= slot and not fixed[s] and not taken[s] and (always(s) or pageOf(s) == pageOf(slot)) then return s end
@@ -416,7 +351,6 @@ function CombatSetup.Layout(macros, env)
   return out
 end
 
--- Two slot actions ({ kind, id, name } or nil) are the same: kind and id, or with no id, kind and name.
 local function same(x, y)
   if x == nil or y == nil then return x == y end
   if x.kind ~= y.kind then return false end
@@ -424,13 +358,8 @@ local function same(x, y)
   return x.name == y.name
 end
 
--- What Undo can put back on a slot (ClientApi.PlaceSaved).
 CombatSetup.PLACEABLE = { spell = true, macro = true, item = true }
 
---- Undoing the last setup, from the bars before and after it (slot -> action) and what they hold now: each slot the
---- setup changed and nobody changed since goes back. A slot changed since is left (`changed`), and one whose old
---- action cannot be placed again (a flyout, a mount) is left as it is (`skipped`).
---- { clears = { slot }, places = { { slot, action } }, changed = { slot }, skipped = { { slot, name } } }.
 function CombatSetup.Restore(before, after, actionAt)
   local out = { clears = {}, places = {}, changed = {}, skipped = {} }
   for slot = 1, 120 do
@@ -450,8 +379,6 @@ function CombatSetup.Restore(before, after, actionAt)
   return out
 end
 
---- The mouse buttons to bind for the wanted macros (only those in `names`, a set; each on its plan `key`) and, with
---- `interact`, the Interact key: { key, command, label, was } for each key whose binding differs.
 function CombatSetup.Bindings(wanted, names, interact, bindingOf)
   local list = {}
   local function add(key, command, label)
@@ -465,7 +392,6 @@ function CombatSetup.Bindings(wanted, names, interact, bindingOf)
   return list
 end
 
---- The loot settings that differ from their wanted value: { name, value, was }.
 function CombatSetup.LootChanges(cvarOf)
   local list = {}
   for _, s in ipairs(CombatSetup.LOOT) do
