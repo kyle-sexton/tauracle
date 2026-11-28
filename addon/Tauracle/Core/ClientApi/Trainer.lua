@@ -1,9 +1,7 @@
--- The open trainer window: read-only. Buying a service is an acting call and is never made here.
 local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
 
---- True when the open trainer is a class trainer (not a profession trainer).
 function ClientApi.IsClassTrainer()
   if IsTradeskillTrainer and plain(IsTradeskillTrainer()) then return false end
   if C_Trainer and C_Trainer.GetTrainerType and Enum.TrainerType then
@@ -12,8 +10,6 @@ function ClientApi.IsClassTrainer()
   return true
 end
 
---- { { name, rank, kind, cost, spellId? } } for each service the open trainer lists, as WhatsTraining's
---- Forever/Trainer.lua reads them; kind is "available", "unavailable" or "used".
 function ClientApi.TrainerServices()
   local out = {}
   for index = 1, plain(GetNumTrainerServices()) or 0 do

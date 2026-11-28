@@ -1,4 +1,3 @@
--- UI and settings changes wait for combat to end (Brief AC16), then run in the order queued.
 local _, ns = ...
 
 local CombatQueue = { pending = {} }
