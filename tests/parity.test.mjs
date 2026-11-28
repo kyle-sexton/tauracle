@@ -66,9 +66,6 @@ test('the schema check rejects unknown values, phases outside 16..22 and 25, and
   assert.match(validateLedger(ledger({ evidence: '' })).join(), /evidence is missing/);
 });
 
-// The fixture saves hold, per character, the pawn-compare entries Sources/Pawn/Live.lua writes: Turok compared item 1
-// twice (disagree, then agree after a change), disagreed on item 2 and skipped item 3; Sarkus agreed on item 1.
-// Turok's item 2 has two item-stats entries (the later one is the one the verdicts used); Sarkus has its own.
 const compareWtf = join(fixtures, '..', 'parity-compare', 'WTF');
 
 test('--compare Pawn counts each character\'s latest verdict per item and lists every disagreement', () => {

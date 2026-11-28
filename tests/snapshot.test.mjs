@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accountSavePath, acknowledgeDump, readDump, writeQuestData } from '../tools/snapshot.mjs';
 
-// A finished dump in the shape Features/Quests/Dump.lua saves, as the game writes the account save file.
 const DUMP = String.raw`
 TauracleDump = {
   ["schema"] = 1, ["state"] = "done", ["rows"] = 3,

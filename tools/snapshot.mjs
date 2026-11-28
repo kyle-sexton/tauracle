@@ -1,7 +1,3 @@
-// Turns /taur dump quests entries from the Journal into test fixtures: tests/fixtures/questiedb/<uiMapId>.json.
-// Usage: node tools/snapshot.mjs --character Turok
-//        node tools/snapshot.mjs --all   (with the game closed: the account-wide TauracleDump from
-//          /taur dump quests all into data/quests/<uiMapId>.json, then acknowledges it so the addon clears it)
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';

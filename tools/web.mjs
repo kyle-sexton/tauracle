@@ -1,9 +1,3 @@
-// Reads web pages outside the game for research and refreshes. A plain fetch goes first; a site that refuses it
-// (403, 429, a challenge page) is read through the firecrawl CLI, which spends credits. Pages are cached under
-// data/web-cache/<host>/ with their url, fetch date and route. Usage:
-//   node tools/web.mjs fetch <url> [--max-age <days>] [--budget daily|research]
-// Credit limits (data/refresh.json `web`, shared by every process through a lock file): no firecrawl call at or
-// below the floor of remaining credits; `daily` allows dailyCap credits a day, `research` a total researchBudget.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -71,7 +65,7 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
   });
 }
 
-/** { via: cache|plain|firecrawl, path, text } for a url; see the header for the limits. */
+/** { via: cache|plain|firecrawl, path, text } for a url; see LIMITS for the credit limits. */
 export async function fetchPage(url, opts) {
   const { cacheRoot, now, maxAgeDays } = opts;
   const { host, name } = slug(url);

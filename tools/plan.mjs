@@ -1,22 +1,16 @@
-// Writes addon/Tauracle/Generated/Plan.lua: per class and spec, the Pawn scale, usable gear, talent order and
-// source priority, macro templates and the finisher point count, each with the research it came from. Usage: node tools/plan.mjs
-// Specs come from data/specs.json: { "specs": [ { classId, specId, scaleName, research, leveling } ] }
-// Per spec it reads the newer of data/research/<file> and the refresh job's data/live/research/<file> (live wins a
-// tie), and refuses to write when any spec's research would be older than the plan on disk.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { addonRoot, repoRoot } from './config.mjs';
 import { readGlobals } from './lua.mjs';
 
-// Item subclass ids the game uses (classId 2 weapons, classId 4 armor).
 const WEAPON_SUBCLASS = {
   'One-Handed Axes': 0, 'Two-Handed Axes': 1, Bows: 2, Guns: 3, 'One-Handed Maces': 4, 'Two-Handed Maces': 5,
   Polearms: 6, 'One-Handed Swords': 7, 'Two-Handed Swords': 8, Staves: 10, 'Fist Weapons': 13, Daggers: 15,
   Thrown: 16, Crossbows: 18, Wands: 19,
 };
 const ARMOR_SUBCLASS = { Cloth: 1, Leather: 2, Mail: 3, Plate: 4, Shields: 6 };
-const MISC_ARMOR = 0; // necks, rings, trinkets
-const RELIC = { DRUID: 8, PALADIN: 7, SHAMAN: 9 }; // idols, librams, totems
+const MISC_ARMOR = 0;
+const RELIC = { DRUID: 8, PALADIN: 7, SHAMAN: 9 };
 
 const cite = (research, ids) => [...new Set(ids.flatMap((id) => String(id ?? '').split(',').map((x) => x.trim())))].filter(Boolean).map((id) => {
   const s = research.sources.find((x) => x.id === id);
@@ -64,7 +58,6 @@ const lua = (v, indent = '') => {
   if (Array.isArray(v)) return `{ ${v.map((x) => lua(x, indent)).join(', ')} }`;
   if (v && typeof v === 'object') {
     const inner = `${indent}  `;
-    // Integer keys (class and spec ids) stay numbers in Lua; the game looks them up as numbers.
     const key = (k) => (/^\d+$/.test(k) ? `[${k}]` : /^[A-Za-z_]\w*$/.test(k) ? k : `[${JSON.stringify(k)}]`);
     const body = Object.entries(v).map(([k, x]) => `${inner}${key(k)} = ${lua(x, inner)},`);
     return `{\n${body.join('\n')}\n${indent}}`;
@@ -110,7 +103,6 @@ export function pickResearch(spec, { repo = repoRoot, liveDir = join(repoRoot, '
   return { research: tracked, path: trackedPath, from: 'tracked' };
 }
 
-// Flattened in Lua: a table keyed 1..n would come back as a JSON array.
 const PLAN_ROWS = String.raw`
 __plan = { refreshedAt = ns.GeneratedPlan and ns.GeneratedPlan.refreshedAt, rows = {} }
 for c, byClass in pairs(ns.GeneratedPlan and ns.GeneratedPlan.plans or {}) do

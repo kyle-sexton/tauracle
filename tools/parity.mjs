@@ -1,11 +1,3 @@
-// Parity ledgers (AC24): per source addon, every feature of its deep dive with its value and whether Tauracle has it.
-// Usage: node tools/parity.mjs --check <addon> | --report   [--dir <ledger folder>, default data/parity]
-//        node tools/parity.mjs --compare Pawn [--character <name>] [--wtf <WTF folder>]
-// --check exits 1 while a high or medium row is `todo` (a ledger with "gate": false is a backlog and always passes);
-// tools/sources.mjs --disable refuses an addon whose check fails. --report prints counts per addon, then each high or
-// medium `todo` row no phase delivers (`unphased`), which are the waiver questions for the player. --compare reads the
-// pawn-compare Journal entries of every character's save (or one) and prints items=N agree=A disagree=D, then each disagreement
-// with both verdicts and the item's stats from its latest item-stats entry (scored, and raw where it differs).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, repoRoot } from './config.mjs';
@@ -14,11 +6,9 @@ import { readJournalFile, savePaths } from './journal.mjs';
 export const PARITY_DIR = join(repoRoot, 'data', 'parity');
 const VALUES = ['high', 'medium', 'low'];
 const STATUSES = ['todo', 'ported', 'covered', 'waived'];
-// Phases that deliver ports (Phase 23 closes the ledgers, Phase 24 is an interview).
 const PHASES = [16, 17, 18, 19, 20, 21, 22, 25];
 
 const gating = (row) => row.value !== 'low' && row.status === 'todo';
-// A high or medium row names the phase that delivers it, and keeps it once ported or covered.
 const phased = (row) => row.value !== 'low' && ['todo', 'ported', 'covered'].includes(row.status);
 
 /** The schema problems of one ledger, as strings; [] when it is well formed. */
@@ -91,7 +81,6 @@ export function formatReport(ledgers) {
   return lines.join('\n');
 }
 
-// The Journal kind each source addon's live comparison writes (Sources/<addon>/Live.lua).
 const COMPARE_KINDS = { Pawn: 'pawn-compare' };
 
 /** { items, agree, disagree, skipped, disagreements }: the latest compare entry per character and item; each
@@ -114,12 +103,10 @@ export function compareSummary(saves, kind) {
     skipped: rows.length - compared.length, disagreements };
 }
 
-// AGILITY:5,DPS:7.5 (ITEM_MOD_ and _SHORT dropped, sorted by key, numbers to two decimals).
 const statList = (stats) => Object.entries(stats)
   .map(([k, v]) => [k.replace(/^ITEM_MOD_/, '').replace(/_SHORT$/, ''), typeof v === 'number' ? Number(v.toFixed(2)) : v])
   .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}:${v}`).join(',');
 
-// scored= is what Tauracle weighed; raw= (the stat API's) only where it differs, or alone for an entry with no scored set.
 const statsField = (data) => {
   if (!data?.stats) return [];
   const raw = statList(data.stats);
