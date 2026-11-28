@@ -1,10 +1,7 @@
--- TrainerSource over RestedXP's curated list of spells worth training (vendored as ns.RXPTrainerSpells by
--- tools/vendor.mjs). It only names the list; buying from it is RestedXP's acting feature and is not ported.
 local _, ns = ...
 
 local TrainerSource = {}
 
---- { [spellId] = true }: the class's spells RestedXP trains while leveling, or nil when the class has no list.
 function TrainerSource:Curated(classFile) return (ns.RXPTrainerSpells or {})[classFile] end
 
 ns.SourceAdapters = ns.SourceAdapters or {}

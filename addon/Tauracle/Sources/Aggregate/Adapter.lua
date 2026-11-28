@@ -1,7 +1,3 @@
--- RouteSource over the faction's Aggregate.lua (tools/route.mjs --aggregate: QuestieDB quests per faction, level band
--- and zone, nearest-first; loaded after login with the faction's route data, Features/Route/Data.lua). It answers for every character of the faction (race and class filters sit on the
--- steps) and both modes; the route service asks it when RestedXP has no guide for the player's level.
--- Inside a band, the zone the player stands in comes first, then the band's zones on the player's continent.
 local _, ns = ...
 
 local api = ns.ClientApi

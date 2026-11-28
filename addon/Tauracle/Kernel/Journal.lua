@@ -1,5 +1,3 @@
--- Every decision the addon makes and the state behind it, saved per character on /reload or logout.
--- Append-only, schema-versioned, capped; Claude's tools read it from the SavedVariables file.
 local _, ns = ...
 
 local Journal = { version = 1, cap = 500, loggedCap = 2000 }
@@ -21,7 +19,6 @@ function Journal:Append(kind, subject, data)
   end
 end
 
--- What was logged once, kept in the store so it lives and dies with the entries: { keys = { [key] = true }, order }.
 local function loggedSet(self)
   local logged = self.store.logged
   if type(logged) ~= "table" or type(logged.keys) ~= "table" or type(logged.order) ~= "table" then
@@ -31,7 +28,6 @@ local function loggedSet(self)
   return logged
 end
 
---- True once MarkLogged(key) ran for this character, in any session; the oldest keys are dropped past loggedCap.
 function Journal:Logged(key) return loggedSet(self).keys[key] == true end
 
 function Journal:MarkLogged(key)
@@ -47,8 +43,6 @@ function Journal:MarkLogged(key)
   end
 end
 
---- For an entry a slice writes on every load: appends it only when `signature` differs from the one last appended
---- this way for `kind`, or no entry of `kind` is left in the Journal. Returns whether it appended.
 function Journal:AppendChanged(kind, subject, data, signature)
   if type(self.store.last) ~= "table" then self.store.last = {} end
   if self.store.last[kind] == signature then
@@ -61,9 +55,6 @@ function Journal:AppendChanged(kind, subject, data, signature)
   return true
 end
 
--- One `session` entry at logout or /reload (both fire PLAYER_LOGOUT; the save file is written after it) with the
--- session's Lua error count: the `load` entry counts them before most can happen. Errors raised by later logout
--- handlers are not in it.
 if ns.Events then
   ns.Events:On("PLAYER_LOGOUT", function() Journal:Append("session", "logout", { errors = ns.ClientApi.ErrorCount() }) end)
 end
