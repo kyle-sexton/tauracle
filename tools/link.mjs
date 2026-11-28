@@ -1,5 +1,3 @@
-// Links each addon folder under addon/ into the game's Interface/AddOns as a directory junction,
-// so the game loads this repository's copy on /reload. Usage: node tools/link.mjs [--check]
 import { existsSync, lstatSync, readdirSync, readlinkSync, statSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { addonRoot as defaultAddonRoot, loadConfig } from './config.mjs';

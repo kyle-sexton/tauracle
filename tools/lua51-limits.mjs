@@ -1,7 +1,3 @@
-// Lua 5.1 compile limits the 5.4 test engine does not enforce. Each file is compiled by wasmoon (5.4) and its
-// bytecode read back, per function: upvalues (5.1 limit 60, 5.4 allows 255), most locals alive at once (200),
-// registers (5.1 MAXSTACK 250) and constants (2^18 - 1). 5.4 keeps small integers out of the constant table
-// where 5.1 keeps every number, so the file's distinct literals and names stand in as 5.1's count.
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { createEngine, globalAsJson } from './lua.mjs';
@@ -9,7 +5,6 @@ import { loadedFiles } from './addon-scan.mjs';
 
 export const LIMITS = { upvalues: 60, locals: 200, registers: 250, constants: 262143 };
 
-// Reads a 5.4 string.dump (lundump.c layout) and returns one row per function prototype.
 const READER = String.raw`
 function __lua51_stats(src, name)
   local chunk, err = load(src, "@" .. name)

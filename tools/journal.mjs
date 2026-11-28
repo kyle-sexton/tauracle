@@ -1,6 +1,3 @@
-// Reads a character's Tauracle Journal from the game's SavedVariables (written on /reload or logout).
-// Usage: node tools/journal.mjs --character Turok [--kind quest-pins] [--last]
-//        node tools/journal.mjs --character Turok --boot   (the last boot trace, Core/Boot.lua)
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';

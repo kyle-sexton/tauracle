@@ -1,4 +1,3 @@
-// Mechanical facts about every installed addon folder, for the classified inventory report.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadedFiles, scanActingCalls } from './addon-scan.mjs';
@@ -8,7 +7,6 @@ const FOREVER_INTERFACE = 16001;
 
 const subdirs = (dir) => readdirSync(dir).filter((d) => statSync(join(dir, d)).isDirectory()).sort();
 
-// The Forever client loads TOC lines as game type `camelot` (Details_Camelot.toc carries Interface 16001).
 const FOREVER_GAME_TYPE = 'camelot';
 
 /** False when a line's `[AllowLoadGameType ...]` / `[ExcludeLoadGameType ...]` conditions rule Forever out. */
@@ -165,7 +163,6 @@ function describe(addonsDir, name, characters, actingHits) {
 export function buildInventory(addonsDir, wtfDir) {
   const characters = readCharacters(wtfDir);
   const actingHits = new Map();
-  // A quoted name (a label, an event) is not a call in another addon; Tauracle's own scan counts it.
   for (const hit of scanActingCalls(addonsDir).filter((h) => h.shape !== 'quoted')) {
     const [addon, ...rest] = hit.file.split('/');
     if (!actingHits.has(addon)) actingHits.set(addon, []);

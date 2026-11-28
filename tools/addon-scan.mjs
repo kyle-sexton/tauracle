@@ -1,4 +1,3 @@
-// Static checks over the files an addon's TOC actually loads.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
@@ -10,18 +9,13 @@ export const AUTOMATION = actingList.automation;
 export const CLIENT_API_DIR = 'Tauracle/Core/ClientApi/';
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// A bare name, and the same name read through _G (`_G.CastSpell`), which the bare look-behind skips.
 const named = (api) => [
   { name: api, match: api, re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escape(api)}(?!\\w)`, 'g') },
   { name: api, match: `_G.${api}`, re: new RegExp(`(?<![\\w.:])_G\\s*\\.\\s*${escape(api)}(?!\\w)`, 'g') },
 ];
 const ACTING = ACTING_APIS.flatMap(named);
-// A string holding exactly an acting name, or the member of a dotted one (`_G["CastSpell"]`,
-// `C_GossipInfo["SelectOption"]`): stripping hides strings from the patterns above, so they are checked raw.
 const QUOTED = new Set(ACTING_APIS.flatMap((api) => [api, api.split('.').at(-1)]));
 
-// Game calls that change macros, bars, bindings or settings, or read combo points: UI setup done only out of combat
-// after the player's confirm (AC23), so only the ClientApi files may make them.
 export const SETUP_APIS = [
   'CreateMacro', 'EditMacro', 'DeleteMacro', 'PickupMacro', 'PickupAction', 'PlaceAction', 'ClearCursor',
   'SetBinding', 'SetBindingClick', 'SetBindingMacro', 'SetBindingSpell', 'SaveBindings', 'SetCVar', 'C_CVar.SetCVar',
