@@ -1,4 +1,3 @@
--- The quest log, quest frames and gossip, read only.
 local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
@@ -11,21 +10,18 @@ function ClientApi.IsQuestInLog(questId)
   return plain(C_QuestLog.GetLogIndexForQuestID(questId)) ~= nil
 end
 
---- Whether a quest in the log has every objective done (ready to turn in).
 function ClientApi.IsQuestComplete(questId)
   if C_QuestLog.IsComplete then return plain(C_QuestLog.IsComplete(questId)) == true end
   if IsQuestComplete then return plain(IsQuestComplete(questId)) == true end
   return false
 end
 
---- Whether objective `index` of a quest in the log is finished.
 function ClientApi.QuestObjectiveDone(questId, index)
   local objectives = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)
   local objective = objectives and objectives[index]
   return objective ~= nil and plain(objective.finished) == true
 end
 
---- Objective `index` of a quest in the log: its text, how many are done and how many it needs; nil when unknown.
 function ClientApi.QuestObjectiveProgress(questId, index)
   local objectives = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)
   local o = objectives and objectives[index]
@@ -33,7 +29,6 @@ function ClientApi.QuestObjectiveProgress(questId, index)
   return plain(o.text), plain(o.numFulfilled), plain(o.numRequired)
 end
 
---- The objectives of a quest in the log, in the game's order: { { fulfilled, required, finished } }; {} when unknown.
 function ClientApi.QuestObjectives(questId)
   local out = {}
   for i, o in ipairs((C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)) or {}) do
@@ -42,7 +37,6 @@ function ClientApi.QuestObjectives(questId)
   return out
 end
 
---- The ids of the quests in the player's log, headers left out.
 function ClientApi.QuestLogIds()
   local ids = {}
   local count = C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or GetNumQuestLogEntries()
@@ -65,7 +59,6 @@ function ClientApi.QuestCompletable() return IsQuestCompletable() == true end
 
 function ClientApi.QuestChoices() return plain(GetNumQuestChoices()) or 0 end
 
---- The quests in an open gossip: active { id, complete } and available { id }.
 function ClientApi.GossipQuests()
   local active, available = {}, {}
   for _, q in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
@@ -75,9 +68,6 @@ function ClientApi.GossipQuests()
   return active, available
 end
 
---- The quests in an open quest greeting (older NPCs): active { index, complete, id? } and available { index, id? }.
---- The id comes from GetActiveQuestID and from GetAvailableQuestInfo's fifth value, as installed Questie's
---- QuestieCompat.GetQuestGreetingQuestID reads it on Forever; nil where the client gives none.
 function ClientApi.GreetingQuests()
   local active, available = {}, {}
   local function id(value)
@@ -94,8 +84,6 @@ function ClientApi.GreetingQuests()
   return active, available
 end
 
---- The options of an open gossip, in order: { id = gossipOptionID, order = orderIndex, name, kind? }, kind "taxi"
---- or "binder" from the option's type, else its icon (the icons installed RXPGuides' SelectGossipType matches).
 local OPTION_ICON = { [132057] = "taxi", [132052] = "binder", [136458] = "binder" }
 
 function ClientApi.GossipOptions()
@@ -108,15 +96,12 @@ function ClientApi.GossipOptions()
   return out
 end
 
---- The NPC id of the unit offering the open quest or gossip ("questnpc" or "npc"); nil for a player or no unit.
---- The second value is true when the game hides the GUID (Questie then leaves the window to the player).
 function ClientApi.TalkingNpcId(unit)
   local guid = UnitGUID(unit)
   if issecretvalue and issecretvalue(guid) then return nil, true end
   return ClientApi.NpcIdFromGuid(guid), false
 end
 
---- Whether a quest or gossip window is still open.
 function ClientApi.QuestWindowsOpen()
   for _, frame in ipairs({ GossipFrame, QuestFrame }) do
     if frame and frame:IsVisible() then return true end
@@ -132,14 +117,11 @@ end
 
 function ClientApi.QuestId() return GetQuestID() end
 
---- The game's tag id for a quest (1 elite, 41 PvP, 62 raid, 81 dungeon, ...), or nil when it has none or no data yet.
 function ClientApi.QuestTagId(questId)
   local info = C_QuestLog.GetQuestTagInfo and C_QuestLog.GetQuestTagInfo(questId)
   return info and plain(info.tagID) or nil
 end
 
---- The level offset below the player's within which a quest is still green, not grey (Questie's
---- QuestieCompat.GetQuestGreenRange: C_QuestLog.GetTrivialRange on Forever, else GetQuestGreenRange).
 function ClientApi.QuestGreenRange()
   if C_QuestLog.GetTrivialRange then return plain(C_QuestLog.GetTrivialRange()) end
   if GetQuestGreenRange then return plain(GetQuestGreenRange()) end
@@ -148,16 +130,10 @@ end
 
 function ClientApi.MaxLevel() return plain(GetMaxPlayerLevel()) end
 
---- The money a quest rewards, in copper, as the game knows it (Questie's QuestXP.GetQuestRewardMoney reads the same
---- call); 0 when the game has no data for it yet.
 function ClientApi.QuestRewardMoney(questId)
   return GetQuestLogRewardMoney and plain(GetQuestLogRewardMoney(questId)) or 0
 end
 
--- The quest log's selection, as Questie's QuestieCompat.SelectQuestLogEntry and _RestoreQuestLogSelection keep it
--- (QuestieCompat.lua :507-517, :1122-1134): by quest id where C_QuestLog both reads and sets it, else by log index (0:
--- none). Returns the selection now, a function that selects a quest by id and one that puts a saved selection back;
--- nil when this client can do neither.
 local function selection()
   if C_QuestLog.GetSelectedQuest and C_QuestLog.SetSelectedQuest then
     return plain(C_QuestLog.GetSelectedQuest()) or 0, function(questId) C_QuestLog.SetSelectedQuest(questId) end,
@@ -168,10 +144,6 @@ local function selection()
     function(saved) SelectQuestLogEntry(saved) end
 end
 
---- The rewards of a quest in the log: { links = { itemLink } (fixed rewards and choices), missing = the rewards whose
---- item the game has not loaded yet, money = copper }. Read with the quest selected and the selection put back after,
---- passing the quest id as well, as the installed EllesmereUIQuestTracker reads them on Forever
---- (EllesmereUIQuestTracker_Details.lua :42-50); nil when the quest is not in the log or this client lacks the calls.
 function ClientApi.QuestLogRewards(questId)
   if not (GetNumQuestLogRewards and GetNumQuestLogChoices and GetQuestLogItemLink) then return nil end
   if not plain(C_QuestLog.GetLogIndexForQuestID(questId)) then return nil end
@@ -190,7 +162,6 @@ function ClientApi.QuestLogRewards(questId)
   return out
 end
 
---- Copper as the game writes money, with coin icons.
 function ClientApi.MoneyText(copper) return GetCoinTextureString(copper) end
 
 ns.Boot:Step("Core\\ClientApi\\Quests.lua")
