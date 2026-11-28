@@ -38,7 +38,6 @@ local function errorOf(fn)
   return (not ok) and tostring(err) or nil
 end
 
--- Two characters on one account: each adapter holds its own overrides over the one shared account table.
 local function account()
   local values = {}
   local turok, sarkus = ns.SettingsAdapters.Memory.New(values), ns.SettingsAdapters.Memory.New(values)

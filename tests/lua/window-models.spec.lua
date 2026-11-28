@@ -58,7 +58,6 @@ describe("Training tab", function()
 end)
 
 describe("Gear tab", function()
-  -- The playtest's check: 33 items in reach, 12 of them gear; Pawn compared 2 and was silent on the 10 worn.
   local last = { time = 7, source = "merchant", counts = { equipped = 13, bags = 20, merchant = 0, auction = 0, loot = 0, reward = 0 },
     items = 12, notGear = 21, unloaded = 0, capped = 0, compared = 2, agree = 2, disagree = 0,
     skipped = { ["pawn-silent-equipped"] = 10 },

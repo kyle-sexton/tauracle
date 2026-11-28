@@ -6,7 +6,6 @@ local ns = __addon_ns
 local Port = ns.RoutePort
 local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 23, game = "FOREVER" }
 
--- done/log: quest ids turned in and in the log; waits: quest id -> why it cannot be taken yet (state:Waits).
 local function stateWith(done, log, waits)
   return {
     Done = function(_, q) return done[q] == true end, InLog = function(_, q) return log[q] == true end,
@@ -27,8 +26,6 @@ local function ids(items)
 end
 
 describe("Route steps the player cannot do yet", function()
-  -- The Barrens playtest: Mangletooth's step asks for Betrayal from Within (879, needs 5052 first) and Weapons of
-  -- Choice (893, already in the log); the next step accepts 1153.
   local steps = { step("start", { accept(10) }), step("mangletooth", { accept(879), accept(893) }), step("next", { accept(1153) }) }
 
   it("counts an accept done when the quest is in the log or turned in", function()
@@ -73,8 +70,6 @@ describe("Route steps the player cannot do yet", function()
   end)
 
   it("moves a skip on exactly one step, never back to an earlier quest the player never took", function()
-    -- The Barrens playtest: Lesh's accept (494, Hillsbrad) sits early in the guide, untaken; skipping Mangletooth's step
-    -- (its Weapons of Choice already in the log) sent the route back to Lesh instead of on to Gann.
     local route = { step("lesh", { accept(494) }), step("mangletooth", { accept(879), accept(893) }), step("gann", { accept(843) }) }
     local st = stateWith({}, { [893] = true }, {})
     expect(Port.Current(route, ctx, st).id).to_equal("mangletooth")

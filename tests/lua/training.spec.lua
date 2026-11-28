@@ -32,8 +32,6 @@
 -- loads: addon/Tauracle/Features/Training/Service.lua
 -- loads: addon/Tauracle/Features/Training/Overlay.lua
 
--- The trainer rows below copy the shape and the numbers of WhatsTraining's Forever class files (Classes/Camelot);
--- each expected cost is added up by hand from them.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
@@ -81,7 +79,6 @@ ns.TrainerSpells = {
   HUNTER = {
     [10] = { { id = 4187, cost = 10 }, { id = 1130, cost = 300 } },
   },
-  -- Priest.lua:31 tags Shadowguard (19236) for race 3; requiredIds is left out so the race filter alone decides.
   PRIEST = {
     [18] = { { id = 527, cost = 1500 }, { id = 19236, cost = 1500, race = 3 }, { id = 9035, cost = 1500, races = { 2, 5 } } },
   },
@@ -97,8 +94,6 @@ local baseData = {
 }
 ns.TrainerData = baseData
 ns.AreaToUiMap = { [1638] = 1456 }
--- RestedXP's curated list for the Druid: the trainer rows above and Moonfire rank 2 (8924), not Starfire (5229)
--- or Rejuvenation rank 3 (1430).
 local curatedDruid = { [1126] = true, [8921] = true, [774] = true, [99] = true, [5232] = true, [6807] = true, [3029] = true, [8924] = true }
 ns.RXPTrainerSpells = { DRUID = curatedDruid }
 
@@ -264,7 +259,6 @@ describe("Training service", function()
 
   it("calls a plan spell key under its Forever id though RestedXP's list has only the Classic rank", function()
     reset()
-    -- Ferocious Bite: Forever's 1328618 replaces Classic's rank 1, 22568, which is the only one on RestedXP's list.
     ns.TrainerSpells.DRUID[32] = { { id = 1328618, cost = 2000 } }
     curatedDruid[22568] = true
     ns.TrainerData = { overridden = { DRUID = { { 1328618, 22568, 22827 } } } }
@@ -471,7 +465,6 @@ describe("Trainer window summary", function()
 
   it("does not call a spell the plan casts skipped, by its Forever id or another rank, here or in /taur train", function()
     reset()
-    -- Ferocious Bite: the plan casts Forever's 1328618; RestedXP's list has only Classic's 22568.
     ns.TrainerSpells.DRUID[10][#ns.TrainerSpells.DRUID[10] + 1] = { id = 1328618, cost = 300 }
     ns.TrainerData = { overridden = { DRUID = { { 22827, 1328618 } } } }
     ns.Plan:Use({ sourcePriority = {}, macros = { { body = "/cast {22827}" } } })
