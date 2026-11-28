@@ -1,9 +1,3 @@
--- Combat setup slice, the game side (AC23): after the wizard, it offers the plan's TAUR_ macros, the bar slots the
--- plan gives them (Service.lua Layout) and their mouse buttons (BUTTON3 Interact), in one confirm, then the
--- loot settings in a second. Nothing is written before the click, and every write runs out of combat through
--- CombatQueue (ClientApi refuses it in combat as well). After the first confirm, Tauracle keeps its own macros'
--- bodies current at each login, level, learned spell and bag change; a macro a newly learned spell or a new item allows
--- waits for the same confirm.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -17,12 +11,7 @@ local function state()
   return c.combatSetup
 end
 
--- TAUR_EatDrink eats only while health is below this share and drinks only while mana is: macro conditions cannot
--- read either, so the body is rewritten as they change (SyncVitals).
 local HIGH = 0.95
--- Forever hides the player's health from Lua out of combat too (its health-probe journal entries say secret). Then
--- health counts as full once it has held still this many seconds: below full it regenerates, and each change is a
--- UNIT_HEALTH event (the same for mana and UNIT_POWER_UPDATE, which also waits out the five seconds after a cast).
 local QUIET = 8
 local changedAt = {}
 
@@ -30,8 +19,6 @@ local function still(kind)
   return changedAt[kind] == nil or api.Now() - changedAt[kind] >= QUIET
 end
 
--- Which of food and drink there is no need for now: health or mana at HIGH or more, or no mana at all (drink); a
--- value the game hides counts as full once it holds still (QUIET). `path` says which way each was decided.
 local function sated()
   local health, maxHealth, healthHidden = api.PlayerHealth()
   local mana, maxMana, manaHidden = api.PlayerMana()
@@ -49,7 +36,6 @@ local function sated()
   return s, path
 end
 
--- The plan's buffs as TAUR_Buff's {buff} resolves them: { line, why } (Service.lua NextBuff).
 local function nextBuff()
   local line, why = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnownSpell, spellName = api.SpellName,
     units = api.BuffUnits, hasAura = api.UnitHasAura })
@@ -68,9 +54,6 @@ local function join(list, fn)
   return table.concat(parts, ",")
 end
 
---- What the plan wants now and what the game has: { wanted, skipped, current (name -> body), obsolete (Tauracle
---- macros the plan no longer names, KEPT ones aside), diff }. The obsolete ones' slots count as free: the offer
---- deletes them first.
 function CS:Read()
   local planned = ns.Plan:Get().macros
   local wanted, skipped = self.Wanted(planned, env())
@@ -91,8 +74,6 @@ function CS:Read()
     diff = self.Diff(wanted, current, macros.free + #obsolete, state().icons) }
 end
 
--- The bars as Layout reads them: each slot's action, each macro's slots, the spells the plan's macros cover and the
--- form pages this character has.
 local function bars()
   local actions, slots = {}, {}
   for slot = 1, 120 do
@@ -112,8 +93,6 @@ local function bars()
     covered = covered, covers = covers, formPages = pages }
 end
 
--- The macros the offer lays out: the offered plan macros, then (the whole setup) the KEPT ones that exist, each on
--- a free main-bar slot.
 local function layoutFor(read, names, whole)
   local list = {}
   for _, m in ipairs(read.wanted) do
@@ -127,9 +106,6 @@ local function layoutFor(read, names, whole)
   return CS.Layout(list, bars())
 end
 
--- The offer: the macros to create (and, the whole setup the first time or asked again, every wanted one), the
--- unused ones to delete, their slots and keys. editsPending: the edits wait for this confirm (a character that
--- never confirmed); after it, sync makes them.
 local function offerFor(read, whole, editsPending)
   local names, list = {}, {}
   local function add(name)
@@ -144,7 +120,6 @@ local function offerFor(read, whole, editsPending)
   local isNew, isEdit = {}, {}
   for _, m in ipairs(read.diff.create) do isNew[m.name] = true end
   for _, m in ipairs(read.diff.edit) do isEdit[m.name] = true end
-  -- Only a new macro, an unused one or the whole setup moves anything on the bars: else no slot is read.
   if not whole and #read.diff.create == 0 and #read.obsolete == 0 then
     return { names = names, list = list, isNew = isNew, isEdit = isEdit, obsolete = read.obsolete, whole = whole, empty = true }
   end
@@ -153,7 +128,6 @@ local function offerFor(read, whole, editsPending)
   local key = table.concat({ join(list), join(bindings, function(b) return b.key .. "=" .. b.command end),
     join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end),
     join(layout.dedupes, function(d) return d.was .. "@" .. d.slot end) }, "|")
-  -- Nothing to write: no new macro, no edit waiting, nothing to delete, no slot to fill or empty, no key to bind.
   local empty = #read.diff.create == 0 and not (editsPending and #read.diff.edit > 0) and #read.obsolete == 0
     and #layout.places == 0 and #layout.clears == 0 and #layout.dedupes == 0 and #bindings == 0
   return { names = names, list = list, isNew = isNew, isEdit = isEdit, layout = layout, bindings = bindings,
@@ -201,7 +175,6 @@ local function setupText(offer, read)
   return table.concat(lines, "\n")
 end
 
--- A macro's icon is set with its body; the icon given is kept so a changed icon is written once.
 local function remember(m)
   if not m.icon then return end
   local s = state()
@@ -209,8 +182,6 @@ local function remember(m)
   s.icons[m.name] = m.icon
 end
 
--- A plan macro's former name (`was`) is renamed to its name in place, so its bar slots stay; the read before the
--- rename counts the former one as planned, never as unused.
 local function renameFormer()
   local current = {}
   for _, m in ipairs(api.Macros().list) do if m.name then current[m.name] = true end end
@@ -222,12 +193,9 @@ local function renameFormer()
   end
 end
 
--- The macro whose body follows health and mana, and its body as Tauracle last read or wrote it (the vitals probe).
 local EAT = "TAUR_EatDrink"
 local eatBody
 
--- Any sync forgets the vitals SyncVitals last wrote for, so its next one reads the macros again.
--- Returns the count and the names ("A,B") of the macros edited, and whether every edit took.
 local function applyEdits(read)
   CS.vitalsKey = nil
   if read.current[EAT] then eatBody = read.current[EAT] end
@@ -244,7 +212,6 @@ end
 
 local function skippedText(read) return join(read.skipped, function(s) return s.name .. ":" .. s.reason end) end
 
--- Every action slot: slot -> { kind, id, name }.
 local function snapshot()
   local bars = {}
   for slot = 1, 120 do
@@ -254,7 +221,6 @@ local function snapshot()
   return bars
 end
 
--- Whether the offer's preview showed this slot losing `was` (a drop, a clear or a dedupe): nothing else is cleared.
 local function shown(offer, slot, was)
   local layout = offer.layout or {}
   for _, p in ipairs(layout.places or {}) do if p.drop and p.slot == slot and p.was == was then return true end end
@@ -263,9 +229,6 @@ local function shown(offer, slot, was)
   return false
 end
 
---- Writes what the offer listed, read again now (the queue may run after the click): deletes the unused macros,
---- edits, new macros, the slots (moving what they held), the listed keys. A slot is emptied only as the preview
---- showed it. The bars before and after are kept for Undo. Returns the journal entry.
 function CS:Apply(offer)
   local before = snapshot()
   renameFormer()
@@ -330,8 +293,6 @@ local function lootText(changes)
   return table.concat(lines, "\n")
 end
 
--- After the setup answer: offers the loot settings when they are still undecided, then journals the entry with
--- the loot settings as they are.
 local function finish(entry)
   local s = state()
   local function journal()
@@ -353,7 +314,6 @@ local function finish(entry)
   end)
 end
 
--- "Set up combat again" always answers: the confirm, or a line in the window's Tools tab saying why there is none.
 local function report(lines)
   local window = ns.Facade.Window
   if window then ns.ClientApi.Protect("CombatSetupReport", function() window:Report("tools", "Combat setup", lines) end)() end
@@ -362,9 +322,6 @@ local function tell(reason, line)
   if reason == "again" then report({ line }) end
 end
 
---- Keeps Tauracle's macros current and offers what is new, out of combat. reason: "login" journals the sync;
---- "again" (Options, the Tools tab) offers the whole setup once more, every macro, slot and key that differs,
---- loot settings included.
 function CS:Offer(reason)
   if not ns.Features:IsOn("combatSetup") then return tell(reason, "Combat setup is off: turn it on in Settings, Combat.") end
   if not ns.Plan:WizardDone() then return tell(reason, "Finish the Tauracle setup first (/taur setup).") end
@@ -397,12 +354,6 @@ function CS:Offer(reason)
   end)
 end
 
---- Rewrites the confirmed macros whose body follows health and mana (TAUR_EatDrink) or who lacks a buff (TAUR_Buff),
---- out of combat only: a change in combat waits for the next change, or for combat's end. Reads the macros only when
---- what is needed (food, drink, the next buff) changed since the last sync. The journal entry says how health and
---- mana were read (sated's path).
--- The last SyncVitals outcome, for the probe: "edited", "same" (nothing to write), "cached" (what is needed had not
--- changed), "combat", "failed" (an edit did not take, so the next sync tries again).
 local lastSync = "none"
 
 function CS:SyncVitals()
@@ -420,21 +371,16 @@ function CS:SyncVitals()
     return
   end
   local edits, edited, all = applyEdits(self:Read())
-  -- A failed edit leaves the key unknown, so the next change or quiet sync writes again.
   if all then self.vitalsKey = key end
   lastSync = not all and "failed" or edits > 0 and "edited" or "same"
   if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits, edited = edited, health = path.health, mana = path.mana }) end
 end
 
---- The Options and Tools "Set up combat again": closes the game's settings window (a failure there cannot stop
---- the offer), then offers the whole setup.
 function CS:Again()
   api.Protect("CombatSetupClose", function() api.CloseOptions() end)()
   CS:Offer("again")
 end
 
---- The Tools "Undo last setup": out of combat, puts back each slot the last setup changed that nobody changed since
---- (Service.lua Restore), says in the Tools tab what it did and could not, and forgets that setup.
 function CS:Undo()
   ns.CombatQueue:Run(function()
     local s = state()
@@ -459,7 +405,6 @@ function CS:Undo()
   end)
 end
 
---- Every non-empty slot as "slot=kind:name", comma-separated, and how many.
 function CS.BarsLine()
   local parts = {}
   for slot = 1, 120 do
@@ -469,9 +414,6 @@ function CS.BarsLine()
   return table.concat(parts, ","), #parts
 end
 
--- The login sync runs once the game has loaded the macros (UPDATE_MACROS) and the spellbook (SPELLS_CHANGED) after
--- a login or reload, so no body compares different only because its text or a spell name is not there yet; at most
--- LOGIN_WAIT seconds after entering the world when an event never comes.
 local LOGIN_WAIT = 15
 local login = { pending = false, macros = false, spells = false }
 local function loginSync()
@@ -497,7 +439,6 @@ ns.Events:On("UPDATE_MACROS", function() loaded("macros") end)
 ns.Events:On("SPELLS_CHANGED", function() loaded("spells") end)
 ns.Events:On("LEARNED_SPELL_IN_SKILL_LINE", function() CS:Offer("learned") end)
 ns.Events:On("PLAYER_LEVEL_UP", function() CS:Offer("level") end)
--- The potion, bandage and food a macro names follow the bags: one sync a second after a burst of bag changes.
 local bagsQueued = false
 ns.Events:On("BAG_UPDATE_DELAYED", function()
   if bagsQueued then return end
@@ -508,8 +449,6 @@ ns.Events:On("BAG_UPDATE_DELAYED", function()
   end)
 end)
 ns.Features:OnChange("combatSetup", function() CS:Offer("switch") end)
--- Health and mana: one sync a second after a change (energy and rage aside), one when combat ends, and one when a
--- changed value has held still QUIET seconds (the way a hidden one counts as full).
 local vitalsQueued, quietQueued = false, false
 local function queueVitals()
   if vitalsQueued then return end
@@ -519,7 +458,6 @@ local function queueVitals()
     CS:SyncVitals()
   end)
 end
--- When the first changed value will have held still QUIET seconds, or nil.
 local function quietAt()
   local at
   for _, kind in ipairs({ "health", "mana" }) do
@@ -527,8 +465,6 @@ local function quietAt()
   end
   return at
 end
--- Re-armed while a value has not held still yet, so a timer that runs early (time() counts whole seconds) still
--- ends in the sync that finds it still.
 local function queueQuiet()
   local at = quietAt()
   if quietQueued or not at then return end
@@ -539,7 +475,6 @@ local function queueQuiet()
     queueQuiet()
   end)
 end
--- Health and mana events by second (time()), the last minute kept, for the probe.
 local seen = { health = {}, mana = {} }
 local function count(kind, now)
   local n = 0
@@ -557,9 +492,6 @@ local function changed(kind)
   queueQuiet()
 end
 
--- One vitals-probe entry at login and then at most once a minute while TAUR_EatDrink's body uses food or drink: the
--- health and mana events of the last minute, whether the game hides each value, what sated decided, the last sync's
--- outcome and the body's first line.
 local probedAt
 function CS:ProbeVitals(login)
   local now = api.Now()
@@ -578,7 +510,6 @@ end
 ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then changed("health") end end)
 ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType) if unit == "player" and powerType == "MANA" then changed("mana") end end)
 ns.Events:On("PLAYER_REGEN_ENABLED", queueVitals)
--- Who lacks a buff: one sync a second after a change on you, your party or your target, or in who they are.
 local BUFF_UNITS = { player = true, party1 = true, party2 = true, party3 = true, party4 = true, target = true }
 ns.Events:On("UNIT_AURA", function(unit) if BUFF_UNITS[unit] then queueVitals() end end)
 ns.Events:On("GROUP_ROSTER_UPDATE", queueVitals)

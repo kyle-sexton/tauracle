@@ -1,6 +1,3 @@
--- Draws the Gathering slice: one pin per node spot on the player's map, on the zone map and (in range) the minimap,
--- each display behind its own switch; while the world map shows another zone, that zone's nodes too. A pin's tooltip
--- names the resource and "Requires <profession> (n)" in its skill-up colour.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -19,9 +16,6 @@ local function lines(node)
   end
 end
 
---- The gathering pins for one map; `minimap` puts them on the minimap too. With gatheringNearRoute on, a node outside
---- the window round the route and the player (Gathering.InWindow) is a minimap pin only. Returns the pins and how many
---- show on the zone map (one per spot).
 function GatheringPins:PinsFor(uiMapId, minimap)
   local pins, onWorld, counted = {}, 0, {}
   local gathering = ns.Facade.Gathering
@@ -64,8 +58,6 @@ function GatheringPins:Refresh()
   end)
 end
 
---- The nodes of the zone the world map shows, when it is not the player's (nil or the player's map clears them).
---- Opened on the player's map, the player's own pins are drawn again, so the window round the player follows the walk.
 function GatheringPins:View(uiMapId)
   local own = uiMapId ~= nil and uiMapId == api.PlayerMapId()
   if own and ns.Features:IsOn("gatheringNearRoute") then self:Refresh() end
@@ -75,8 +67,6 @@ function GatheringPins:View(uiMapId)
   ns.CombatQueue:Run(function() ns.MapPins:Replace("gathering:view", pins) end)
 end
 
--- The minimap count changes as the player walks; the Journal keeps it (tools/journal.mjs --kind gather-pins), at
--- most once a minute so the walk does not push other entries out of the capped Journal.
 ns.MapPins:OnMinimapCount("gathering", function()
   if GatheringPins.refreshing or not GatheringPins.uiMapId then return end
   local now = api.Now()
@@ -94,7 +84,6 @@ for _, key in ipairs({ "gatheringPins", "gatherOre", "gatherHerb", "gatherContai
   ns.Features:OnChange(key, refresh)
 end
 
--- The window moves with the route: a new step draws the pins again (the route slice loads after this one).
 ns.Events:On("PLAYER_LOGIN", function()
   local route = ns.Facade.Route
   if route and route.OnStep then route:OnStep(refresh) end
