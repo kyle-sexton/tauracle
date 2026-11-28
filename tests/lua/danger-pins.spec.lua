@@ -33,8 +33,6 @@ ns.MapPins.renderer = {
   Draw = function(_, layer, pin) drawn[layer][#drawn[layer] + 1] = pin end,
 }
 
--- Rows in the vendored shape: the level filter keeps a normal mob whose top level is at least the player's less 1,
--- and an elite, rare or boss whose top level is at least the player's less 3 (RestedXP Tips.lua:399, 456).
 ns.RXPEmergency = { items = {}, spells = {} }
 ns.RXPDangers = {
   Alliance = { [1429] = {
@@ -109,7 +107,6 @@ describe("Dangerous mobs on the map", function()
   end)
 end)
 
--- 1000 yards across map 1429 in these tests.
 local function yards(a, b)
   if a.uiMapId ~= b.uiMapId then return nil end
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * 1000
@@ -130,10 +127,8 @@ describe("Dangerous mob near the step", function()
     local nearest = function(level, places) local row = ns.DangerPins.Nearest(rows(), 1429, level, places, yards) return row and row.name end
     expect(nearest(10, { at(0.41, 0.41) })).to_equal("Ogre Mate")
     expect(nearest(10, { at(0.2, 0.25) })).to_equal("Even Murloc")
-    -- Low Murloc is a plain mob and Even Murloc 141 yards off.
     expect(nearest(10, { at(0.1, 0.1) })).to_be_nil()
     expect(nearest(10, { at(0.1, 0.1), at(0.39, 0.36) })).to_equal("Ogre")
-    -- Old Ogre (level 6) is no threat at 10.
     expect(nearest(10, { at(0.3, 0.32) })).to_be_nil()
   end)
 

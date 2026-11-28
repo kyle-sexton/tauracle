@@ -22,13 +22,9 @@ api.Now = function() return 1 end
 api.InCombat = function() return false end
 api.QuestId = function() return 4641 end
 api.TalkingNpcId = function() return nil, false end
--- Complete everything: every offered quest is accepted (Level fast scopes it to the route, automation-route.spec).
 TauracleCharacter, TauracleJournal = { mode = "complete" }, nil
 ns.Journal:Init()
 
--- The other addons' saved settings in the shape their files hold them (WTF/Account/<account>/SavedVariables):
--- EnhanceQoL.lua keeps EnhanceQoLDB.profileKeys[<player GUID>] = profile name and profiles[<name>].sellAllJunk;
--- DialogueUI.lua keeps DialogueUI_DB.AutoCompleteQuest and DialogueUI_DB.AutoSelectGossip.
 local loaded = {}
 C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] == true end }
 UnitGUID = function() return "Player-6929-002FFCBD" end

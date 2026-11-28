@@ -8,8 +8,6 @@ local ns = __addon_ns
 local api = ns.ClientApi
 local D = ns.Dialog
 
--- A frame stand-in that keeps its height, shown state, word wrap and anchors; a font string is as tall as its
--- text's line count times 12 (one line per "|n").
 local function fake()
   local object = { shown = true, points = {} }
   object.SetHeight = function(self, h) self.height = h end
@@ -36,13 +34,11 @@ local screen = 768
 api.ScreenHeight = function() return screen end
 
 describe("Dialog size", function()
-  -- The title takes 44, the gap and button row under the content 52 (12 + 24 + 16): 96 around the content.
   it("is the content's height plus the title and the button row directly under it", function()
     expect(D.Size(200, 768)).to_equal({ height = 296, view = 200, scroll = false })
   end)
 
   it("stops at 70% of the screen height and scrolls the content past that", function()
-    -- 768 * 0.7 = 537.6, so 537; the content area keeps 537 - 96 = 441.
     expect(D.Size(800, 768)).to_equal({ height = 537, view = 441, scroll = true })
     expect(D.Size(441, 768)).to_equal({ height = 537, view = 441, scroll = false })
     expect(D.Size(442, 768)).to_equal({ height = 537, view = 441, scroll = true })
@@ -78,10 +74,8 @@ describe("Dialog rows", function()
     local c = d:Check(function() end)
     c.Set(false, "Long|nlabel", "Line")
     d:Show()
-    -- Label at 6, two lines of 12, then a gap of 4: the description starts 34 down.
     local point = c.description.points[#c.description.points]
     expect(point[5]).to_equal(-34)
-    -- The row: 6 + 24 beside the 26-high box, 14 for the one-line description (at least 14), 4 and 6 apart; 96 around.
     expect(d.frame.height).to_equal(96 + 30 + 14 + 4 + 6)
   end)
 

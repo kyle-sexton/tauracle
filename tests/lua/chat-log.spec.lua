@@ -23,7 +23,6 @@ TauracleJournal = nil
 ns.Journal:Init()
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
 
--- LoggingChat as the game documents it: LoggingChat(on) switches the log, LoggingChat() answers whether it is on.
 local logging, calls = false, 0
 LoggingChat = function(on)
   if on ~= nil then

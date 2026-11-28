@@ -46,8 +46,6 @@ local printed = {}
 api.Print = function(text) printed[#printed + 1] = text end
 ns.Notices = { Say = function(_, text) api.Print(text) end }
 
--- Two classes of Generated/Plan.lua: Druid's four specs share three tabs (Feral Damage and Tank on tab 2), and
--- Warrior's leveling spec (3) is not tab 1's spec.
 ns.GeneratedPlan = {
   plans = {},
   defaults = { [1] = 3, [11] = 2 },
@@ -59,7 +57,6 @@ ns.GeneratedPlan = {
   },
 }
 
--- The setup's spec and goal answers, finished with every option group kept (setup-steps.spec.lua covers the groups).
 local shown
 ns.Wizard = { Show = function(_, model, flow, onFinish)
   shown = { model = model, confirm = function(spec, goal)

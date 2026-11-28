@@ -41,8 +41,6 @@ end
 ns.SourceAdapters = { Fake = { id = "Fake", trust = "verified", probe = function() return true, "ok" end,
   provides = { QuestSource = { QuestsOn = function() return { { id = 2 } } end } } } }
 
--- AceDB-3.0 as its New(savedVariables, defaults, defaultProfile) documents it: the named table holds the data, its
--- `global` section the account's and its `char` section this character's; the stand-in records the call.
 local aceCalls = {}
 local aceDB = { New = function(_, name, defaults, defaultProfile)
   aceCalls[#aceCalls + 1] = { name = name, defaults = defaults, defaultProfile = defaultProfile }
@@ -116,7 +114,6 @@ describe("Bootstrap", function()
     ns.GeneratedPlan = nil
   end)
 
-  -- The window as Features/Window/Service.lua offers it, recording what each command asked of it.
   local shown
   ns.Facade.Window = {
     Toggle = function() shown[#shown + 1] = "toggle" end,

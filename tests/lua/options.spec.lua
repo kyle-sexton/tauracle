@@ -39,7 +39,6 @@ api.InCombat = function() return inCombat end
 api.After = function(_, fn) fn() end
 api.PlayerClassId = function() return 11 end
 
--- A frame stand-in: any method is a no-op, except text, shown state, check state and scripts.
 local function fake()
   local object = { shown = false, scripts = {}, checked = false }
   object.SetText = function(self, text) self.text = text end
@@ -75,7 +74,6 @@ TauracleJournal, TauracleCharacter = nil, nil
 ns.Journal:Init()
 local Options = Tauracle.Options
 local function last() return TauracleJournal.entries[#TauracleJournal.entries] end
--- The option behind each switch, in the order the canvas shows them (menu groups, then definition order).
 local keys = {}
 for _, g in ipairs(ns.OptionsView.Model(ns.Settings).groups) do
   for _, o in ipairs(g.options) do

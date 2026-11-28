@@ -13,7 +13,6 @@ local ns = __addon_ns
 local KNOWN = { ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LEVEL_UP = true }
 C_EventUtils = { IsEventValid = function(event) return KNOWN[event] == true end }
 
--- Like the game: RegisterEvent raises an error for an event this client does not have.
 local scripts, registered = {}, {}
 local frame = {
   RegisterEvent = function(_, event)

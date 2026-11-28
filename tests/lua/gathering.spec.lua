@@ -291,7 +291,6 @@ describe("Gathering tracking notice", function()
   end)
 end)
 
--- 1000 yards across map 1413 in these tests, so the 300-yard window is 0.3 of the map.
 local function yards(a, b)
   if a.uiMapId ~= b.uiMapId then return nil end
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * 1000
@@ -321,13 +320,11 @@ describe("Gathering pins near the route", function()
     api.YardsBetween, api.PlayerMapPosition = yards, function() return 1413, 0.1, 0.1 end
     ns.Facade.Route, TauracleCharacter = route, {}
     professions.mining, professions.fishing = 65, 1
-    -- Both copper spots by step A, tin by step B; the pool and the chest are far from both and from the player.
     expect(worldTitles()).to_equal({ "Copper Vein", "Copper Vein", "Tin Vein" })
   end)
 
   it("marks a node near the player too, but a chest only near the route", function()
     api.PlayerMapPosition = function() return 1413, 0.3, 0.75 end
-    -- The pool (0.2, 0.8) is by the player; the chest (0.7, 0.7) is not by the route.
     expect(worldTitles()).to_equal({ "Copper Vein", "Copper Vein", "Oily Blackmouth School", "Tin Vein" })
     api.PlayerMapPosition = function() return 1413, 0.65, 0.65 end
     expect(worldTitles()).to_equal({ "Copper Vein", "Copper Vein", "Tin Vein" })

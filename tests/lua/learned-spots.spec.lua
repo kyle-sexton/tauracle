@@ -31,8 +31,6 @@ api.InInstance = function() return false end
 api.After = function(_, fn) fn() end
 api.PlayerMapId = function() return 1413 end
 
--- One made-up map: 1413 covers world yards 0..1000 on instance 1 (map x = world x / 1000). No other map converts, so
--- a spot on instance 2991 has nowhere to go.
 api.WorldToMap = function(inst, x, y, uiMapId)
   if inst ~= 1 or uiMapId ~= 1413 or x < 0 or x > 1000 or y < 0 or y > 1000 then return nil end
   return x / 1000, y / 1000

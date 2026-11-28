@@ -31,11 +31,7 @@ local memory = ns.SettingsAdapters.Memory.New()
 S:Use(memory, S.CombatDeferred, S.Journaled)
 local function last() return TauracleJournal.entries[#TauracleJournal.entries] end
 
--- AceConfig-3.0 as its documentation describes it: RegisterOptionsTable(appName, options) where options may be a
--- function returning the table (AceConfigRegistry-3.0), AddToBlizOptions(appName, name) returning the panel's frame
--- and category id (AceConfigDialog-3.0), and NotifyChange(appName) asking open dialogs to redraw.
 local ace = { tables = {}, panels = {}, notified = 0, hooks = {}, tooltipHooks = {} }
--- AceConfigDialog's one shared GameTooltip (AceConfigDialog.tooltip), owned by whatever it was shown for.
 local tooltip = { HookScript = function(_, script, fn) ace.tooltipHooks[script] = fn end,
   GetOwner = function(self) return self.owner end, Hide = function(self) self.hidden = true end }
 local libraries = {
@@ -49,7 +45,6 @@ local libraries = {
 local withAce = true
 api.Library = function(name) return withAce and libraries[name] or nil end
 local canvas = {}
--- A frame stand-in: every method returns another stand-in.
 local function fake() return setmetatable({}, { __index = function() return function() return fake() end end }) end
 api.CreateFrame = fake
 api.RadioDropdown = fake

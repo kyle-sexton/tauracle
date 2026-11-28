@@ -36,7 +36,7 @@ api.InCombat = function() return false end
 api.InInstance = function() return false end
 api.PlayerMapId = function() return 1413 end
 api.PlayerLevel = function() return 12 end
-api.PlayerRaceId = function() return 6 end -- tauren: race bit 32
+api.PlayerRaceId = function() return 6 end
 api.PlayerClassId = function() return 11 end
 api.PlayerFaction = function() return "Horde" end
 api.SkillRank = function() return nil end
@@ -222,7 +222,6 @@ describe("Objective pins", function()
   end)
 
   describe("with a route", function()
-    -- Quest 55 is in the log but on no route step; the route's current and next steps name 50 and 56.
     quests[55] = { id = 55, name = "Off Route", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
       objectives = { { kind = "creature", id = 302, name = "Zhevra", count = 4, points = { P(0.8, 0.8), P(0.95, 0.95) }, npcs = { 302 } } } }
     quests[56] = { id = 56, name = "Next Step", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
@@ -449,7 +448,6 @@ describe("Townsfolk pins", function()
   end)
 
   it("counts a supply while its required level is within 20 below the player's", function()
-    -- 4540 needs level 5, 4542 level 25.
     expect(ns.Townsfolk.SupplyVendors({ 4540, 4542 }, 12)).to_equal({ [600] = true })
     expect(ns.Townsfolk.SupplyVendors({ 4540, 4542 }, 25)).to_equal({ [600] = true, [601] = true })
     expect(ns.Townsfolk.SupplyVendors({ 4540, 4542 }, 26)).to_equal({ [601] = true })

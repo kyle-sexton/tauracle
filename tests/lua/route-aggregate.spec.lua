@@ -76,7 +76,6 @@ TauracleCharacter = { mode = "fast" }
 TauracleJournal = nil
 ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
--- Registered in sorted id order, as Core/Bootstrap.lua does: Aggregate before RestedXP.
 registry:Register(ns.SourceAdapters.Aggregate)
 registry:Register(ns.SourceAdapters.RestedXP)
 registry:Load()
@@ -85,7 +84,6 @@ ns.Sources = registry
 local Route = ns.Facade.Route
 local Port = ns.RoutePort
 
--- Does what a step asks: accepts, finishes objectives, turns in; never anything a filter excludes.
 local function act(step)
   local ctx = Route:Context()
   if not ns.RouteFilter.Applies(step.filter, ctx) then return end
