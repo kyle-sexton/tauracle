@@ -30,3 +30,4 @@ Machine settings live in `tauracle.config.json` (git-ignored); start from `taura
 - The game runs Lua 5.1; the tests run Lua 5.4. Write 5.1 only; the lint rejects 5.2+ syntax.
 - Only `Core/ClientApi/<Area>.lua` calls game APIs (one area file per concern, all filling `ns.ClientApi`); slices read data through their port.
 - A spec names the addon files it needs with `-- loads: <path>` lines.
+- The comment lint runs only in the lefthook pre-commit hook; this private repo has no CI workflow for it (owner decision 2026-11-29: a workflow would bill hosted Actions minutes).
