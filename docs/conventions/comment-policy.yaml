@@ -1,4 +1,6 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/code-tidying/schemas/comment-policy.schema.json
+# Not a standards sync target (a kyle-sexton user repo, outside the org sync App), so this file states
+# posture and lint itself: https://github.com/melodic-software/standards/blob/main/distribution/sync-manifest.yml
 comment_posture: necessary
 comment_lint: block
 comment_lint_allow:
