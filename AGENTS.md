@@ -11,6 +11,7 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 
 ## Commands
 
+- `lefthook install`: run once per clone; the pre-commit hook it installs is the only comment-lint gate.
 - `npm test`: every test, including the Lua specs, the Lua 5.1 lint and compile limits (`tools/lua51-limits.mjs`), and the acting-call scan.
 - `node tools/link.mjs [--check]`: link each `addon/*` folder into the game's `Interface/AddOns`.
 - `node tools/vendor.mjs`: copy QuestieDB, the map libraries, the zone table and Pawn's scales from the install.
