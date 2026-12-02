@@ -11,7 +11,7 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 
 ## Commands
 
-- `lefthook install`: run once per clone; the pre-commit hook it installs is the only comment-lint gate.
+- `lefthook install`: run once per clone to install the pre-commit hook.
 - `npm test`: every test, including the Lua specs, the Lua 5.1 lint and compile limits (`tools/lua51-limits.mjs`), and the acting-call scan.
 - `node tools/link.mjs [--check]`: link each `addon/*` folder into the game's `Interface/AddOns`.
 - `node tools/vendor.mjs`: copy QuestieDB, the map libraries, the zone table and Pawn's scales from the install.
@@ -26,8 +26,8 @@ Machine settings live in `tauracle.config.json` (git-ignored); start from `taura
 
 ## Rules
 
-- Never call, store or pass a function listed in `tools/acting-apis.json` `apis`, by name, through `_G` or as a quoted name. The only exceptions are the approved automations under `automation`, each called from the one ClientApi file it maps to. The scan in `npm test` fails on anything else.
+- Reference a function listed in `tools/acting-apis.json` `apis` only as a bare call to an approved `automation` entry, made from the one ClientApi file that entry maps to; that excludes storing or passing it, reading it through `_G`, and quoting its name. The scan in `npm test` fails on anything else.
 - The game runs Lua 5.1; the tests run Lua 5.4. Write 5.1 only; the lint rejects 5.2+ syntax.
 - Only `Core/ClientApi/<Area>.lua` calls game APIs (one area file per concern, all filling `ns.ClientApi`); slices read data through their port.
 - A spec names the addon files it needs with `-- loads: <path>` lines.
-- The comment lint runs only in the lefthook pre-commit hook; this private repo has no CI workflow for it (owner decision 2026-11-29: a workflow would bill hosted Actions minutes).
+- The comment lint runs only in the lefthook pre-commit hook; this private repo has no CI workflow for it (owner decision: a workflow would bill hosted Actions minutes).
