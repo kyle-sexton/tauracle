@@ -1,4 +1,5 @@
-// The daily refresh job's deterministic part; the local scheduled task tauracle-refresh runs it hourly.
+// The daily refresh job's deterministic part; tools/refresh-run.mjs drives it, run daily by the Windows scheduled task
+// tauracle-refresh (register: pwsh -NoProfile -File tools/schedule-refresh.ps1 -Register [-At '5:00 AM']).
 // Usage: node tools/refresh.mjs --check      prints due=<sources,route,research | none> stale=<hours since lastRun | never>
 //        node tools/refresh.mjs --record     writes the RefreshRecord to data/refresh.json (after a refresh succeeded)
 //        node tools/refresh.mjs --research [--dry-run]   re-reads the due specs' sources through web.mjs
