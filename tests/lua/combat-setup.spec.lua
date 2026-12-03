@@ -28,6 +28,7 @@
 -- loads: addon/Tauracle/Features/CombatSetup/Service.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Confirm.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Setup.lua
+-- json: data/research/bar-roles.json __roles
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -56,6 +57,10 @@ api.After = function(_, fn) fn() end
 api.InCombat = function() return game.inCombat end
 api.PlayerLevel = function() return game.level end
 api.PlayerClassId = function() return 11 end
+api.PlayerClass = function() return "DRUID" end
+-- The bar roles the plan carries, for the druid's page labels ("Cat Form bar 1"); no BarLayout is loaded, so no
+-- macro slots come from them.
+ns.GeneratedPlan = { barRoles = __roles }
 api.KnownSpell = function(id) return game.known[id] == true end
 api.SpellName = function(id) return NAMES[id] end
 api.FormIndex = function(id) return id == 768 and 2 or nil end
@@ -267,10 +272,31 @@ describe("Combat setup templates", function()
     expect(diff.full[1]).to_equal("TAUR_B")
   end)
 
-  it("names slots as the bars show them", function()
-    expect(CS.SlotLabel(2)).to_equal("Main bar 2")
-    expect(CS.SlotLabel(62)).to_equal("Bar 2 button 2")
-    expect(CS.SlotLabel(73)).to_equal("Cat Form bar 1")
+  -- Each class's label for button `page` of pages 1 to 10 (slot (page - 1) * 12 + page), its pages read from
+  -- data/research/bar-roles.json: pages 1 and 3 to 6 are every class's, 7 to 10 the class's own form, stance or
+  -- stealth pages, and a page the class does not list (no shadowform page for the priest) a neutral one.
+  local SHARED = { "Main bar 1", "Bar page 2 button 2", "Bar 4 button 3", "Bar 5 button 4", "Bar 3 button 5", "Bar 2 button 6" }
+  local NONE = { "Bar page 7 button 7", "Bar page 8 button 8", "Bar page 9 button 9", "Bar page 10 button 10" }
+  local LABELS = {
+    DRUID = { "Cat Form bar 7", "Prowl bar 8", "Bear Form bar 9", "Moonkin bar 10" },
+    WARRIOR = { "Battle Stance bar 7", "Defensive Stance bar 8", "Berserker Stance bar 9", "Bar page 10 button 10" },
+    ROGUE = { "Stealth bar 7", "Bar page 8 button 8", "Bar page 9 button 9", "Bar page 10 button 10" },
+    PRIEST = NONE, MAGE = NONE, HUNTER = NONE, PALADIN = NONE, SHAMAN = NONE, WARLOCK = NONE, UNLISTED = NONE,
+  }
+  for _, class in ipairs({ "DRUID", "WARRIOR", "ROGUE", "PRIEST", "MAGE", "HUNTER", "PALADIN", "SHAMAN", "WARLOCK", "UNLISTED" }) do
+    it("names each page's slots as the bars show them for a " .. class, function()
+      local pages = CS.ClassPages(__roles, class)
+      for page = 1, 10 do
+        local want = page <= 6 and SHARED[page] or LABELS[class][page - 6]
+        expect(CS.SlotLabel((page - 1) * 12 + page, pages)).to_equal(want)
+      end
+    end)
+  end
+
+  it("names a form page's slot neutrally without the class's pages, and the last slot of a page", function()
+    expect(CS.SlotLabel(73)).to_equal("Bar page 7 button 1")
+    expect(CS.SlotLabel(120, CS.ClassPages(__roles, "DRUID"))).to_equal("Moonkin bar 12")
+    expect(CS.ClassPages(nil, "DRUID")).to_equal({})
     expect(CS.KeyLabel("BUTTON4")).to_equal("Side mouse button 4")
   end)
 
@@ -856,6 +882,7 @@ describe("The bar layout's slots for each macro", function()
       asked = { roles = roles, class = class, count = #macros }
       return { TAUR_Builder = { 1, 73, 97 } }
     end })
+    local generated = ns.GeneratedPlan
     ns.GeneratedPlan = { barRoles = { classes = {} } }
     local playerClass = api.PlayerClass
     api.PlayerClass = function() return "DRUID" end
@@ -871,7 +898,7 @@ describe("The bar layout's slots for each macro", function()
       lootDialog():Hide()
     end
     expect(game.slots[97]).to_equal("TAUR_Builder")
-    game.slots[97], ns.GeneratedPlan, api.PlayerClass = nil, nil, playerClass
+    game.slots[97], ns.GeneratedPlan, api.PlayerClass = nil, generated, playerClass
     rawset(ns.Facade, "BarLayout", nil)
   end)
 end)

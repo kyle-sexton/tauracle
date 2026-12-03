@@ -251,7 +251,9 @@ function Layout:Undo()
   local out = outcome(changes, ops)
   s.undo = nil
   local cs = ns.Facade.CombatSetup
-  local function label(slot) return cs and cs.SlotLabel(slot) or tostring(slot) end
+  local function label(slot)
+    return cs and cs.SlotLabel(slot, cs.ClassPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass())) or tostring(slot)
+  end
   local lines = { string.format("Undid the bar layout: %d of %d slots put back.", #changes - #out.failed, #changes) }
   if #out.failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(out.failed, ", ") end
   if #changed > 0 then lines[#lines + 1] = "Left as you changed them since: " .. join(changed, label) end

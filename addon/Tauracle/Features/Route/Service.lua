@@ -529,7 +529,8 @@ local function targetMacroSlot()
   if not (setup and setup.SLOTS and setup.SlotLabel and api.MacroSlot) then return nil end
   if not (ns.Settings:Option("targetMacro") and ns.Features:IsOn("targetMacro")) then return nil end
   local slot = api.MacroSlot("TAUR_Target", setup.SLOTS)
-  return slot and setup.SlotLabel(slot) or nil
+  if not slot then return nil end
+  return setup.SlotLabel(slot, setup.ClassPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()))
 end
 
 -- The step frame's texts for a patrol aim: the short one for the compact line, the full one for the hover panel.

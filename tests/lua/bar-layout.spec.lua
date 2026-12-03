@@ -274,6 +274,12 @@ describe("bar layout: an Orc warrior's stances", function()
     for slot = 1, 12 do expect(result.proposed[slot]).to_equal(nil) end
   end)
 
+  it("names a stance page it does not lay out by the warrior's own page, and a page the class has none of neutrally", function()
+    expect(Layout.Label(result.state, 97)).to_equal("Berserker Stance bar 1")
+    expect(Layout.Label(result.state, 120)).to_equal("Bar page 10 button 12")
+    expect(Layout.Label(result.state, 73)).to_equal("Battle Stance bar 1")
+  end)
+
   it("places no racial and leaves the buff and the player's macro where they are", function()
     for slot = 25, 72 do expect(changed(result, slot)).to_equal(false) end
     expect(at(result, 49)).to_equal(nil)

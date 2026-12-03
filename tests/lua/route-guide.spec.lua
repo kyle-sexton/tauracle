@@ -496,7 +496,8 @@ describe("The route arrow on QuestieDB's places", function()
     local plan = ns.Facade.Route:Guide(gann)
     expect({ plan.aimBrief, plan.arrow.sight, string.sub(plan.key, -6) }).to_equal({ "Gann Stonespire in sight", true, ":sight" })
     expect(plan.aim).to_equal("Gann Stonespire in sight (its nameplate shows): the arrow stays on its path")
-    ns.Facade.CombatSetup = { SLOTS = { 61, 4 }, SlotLabel = function(slot) return slot == 4 and "Main bar 4" or "?" end }
+    ns.Facade.CombatSetup = { SLOTS = { 61, 4 }, ClassPages = function() return {} end,
+      SlotLabel = function(slot) return slot == 4 and "Main bar 4" or "?" end }
     stub("MacroSlot", function(name, slots) return name == "TAUR_Target" and slots[2] or nil end)
     stub("UnitInSight", function() return "target" end)
     plan = ns.Facade.Route:Guide(gann)

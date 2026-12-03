@@ -17,20 +17,30 @@ for _, range in ipairs({ { 61, 72 }, { 49, 60 }, { 25, 36 }, { 37, 48 }, { 1, 12
   end
 end
 
--- Each action page as the player sees it (installed EllesmereUIActionBars.lua's bar list: page 6 is Action Bar 2,
--- 5 Bar 3, 3 Bar 4, 4 Bar 5), and the main bar's form pages on Forever (EUI_ActionBars_Paging.lua: page 6 plus the
--- bonus bar offset; a druid's Cat Form pages to 7, Prowl to 8, Bear Form to 9).
-CombatSetup.PAGE_NAMES = { [1] = "Main bar", [3] = "Bar 4", [4] = "Bar 5", [5] = "Bar 3", [6] = "Bar 2", [7] = "Cat Form bar",
-  [8] = "Prowl bar", [9] = "Bear Form bar", [10] = "Moonkin bar" }
+-- The action pages every class shares, as the player sees them (installed EllesmereUIActionBars.lua's bar list: page
+-- 6 is Action Bar 2, 5 Bar 3, 3 Bar 4, 4 Bar 5). Pages 7 to 10 are the main bar's form, stance and stealth pages
+-- (EUI_ActionBars_Paging.lua: page 6 plus the bonus bar offset), which differ by class: their labels come from the
+-- class's pages in the plan's bar roles (data/research/bar-roles.json).
+CombatSetup.PAGE_NAMES = { [1] = "Main bar", [3] = "Bar 4", [4] = "Bar 5", [5] = "Bar 3", [6] = "Bar 2" }
 -- The form pages a macro marked `forms` also takes, at the same button, when the character has the form.
 CombatSetup.FORM_PAGES = { { spell = 768, page = 7 }, { spell = 5215, page = 8 } }
 
---- "Main bar 2", "Cat Form bar 1", "Bar 2 button 3".
-function CombatSetup.SlotLabel(slot)
+--- A class's pages ({ key, page, label }) from the plan's bar roles; none for a class they do not list.
+function CombatSetup.ClassPages(roles, class)
+  local c = roles and roles.classes and roles.classes[class]
+  return c and c.pages or {}
+end
+
+--- "Main bar 2", "Bar 2 button 3", a page of `pages` (the class's, ClassPages) "Cat Form bar 1", and a page the class
+--- does not list "Bar page 7 button 1".
+function CombatSetup.SlotLabel(slot, pages)
   local page, index = math.floor((slot - 1) / 12) + 1, (slot - 1) % 12 + 1
-  local name = CombatSetup.PAGE_NAMES[page] or ("Page " .. page)
-  if page == 1 or page >= 7 then return name .. " " .. index end
-  return name .. " button " .. index
+  if page == 1 then return CombatSetup.PAGE_NAMES[1] .. " " .. index end
+  if CombatSetup.PAGE_NAMES[page] then return CombatSetup.PAGE_NAMES[page] .. " button " .. index end
+  for _, p in ipairs(pages or {}) do
+    if p.page == page and p.label then return p.label .. " " .. index end
+  end
+  return "Bar page " .. page .. " button " .. index
 end
 
 -- The plan names each macro's mouse button (`key`); BUTTON3 is the game's Interact key.

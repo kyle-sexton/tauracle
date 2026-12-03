@@ -4,7 +4,7 @@
   "sources": [
     {"id": "S1", "title": "Owner's target layout for the four bars and the main bar keys (orchestrator brief, 2026-11-21)", "url": "local: owner direction"},
     {"id": "S2", "title": "EllesmereUIActionBars EUI_ActionBars_Paging.lua (installed): Forever pages bar 1 by 6 plus the stance or form bonus bar offset for every class (lines 194-197, 270-273); druid Cat 7, Bear and Dire Bear 9, Moonkin 10; rogue stealth 7 (lines 121-122, 175-176)", "url": "local: Interface/AddOns/EllesmereUIActionBars/EUI_ActionBars_Paging.lua"},
-    {"id": "S3", "title": "Features/CombatSetup/Service.lua FORM_PAGES and PAGE_NAMES: Prowl pages to 8; the macros marked forms take the Cat Form and Prowl pages", "url": "local: addon/Tauracle/Features/CombatSetup/Service.lua"},
+    {"id": "S3", "title": "Features/CombatSetup/Service.lua FORM_PAGES: Prowl pages to 8; the macros marked forms take the Cat Form and Prowl pages", "url": "local: addon/Tauracle/Features/CombatSetup/Service.lua"},
     {"id": "S4", "title": "data/research/druid-feral.json notes (Warcraft Tavern druid leveling guide, S7 there): key druid spells and forms by level on Forever", "url": "https://www.warcrafttavern.com/forever/guides/druid-leveling/"},
     {"id": "S5", "title": "The owner's bars journal entry (2026-11-21): the Forever spell names Revive, Bait and Tackle, Cultivation and Gardening, and the bars the owner keeps them on", "url": "local: TauracleJournal bars entry"},
     {"id": "S6", "title": "data/research/druid-feral.json TAUR_Panic: healing potion and bandage item ids, strongest first (mmonster macros guide and Icy Veins, S13 and S3 there)", "url": "https://mmonster.co/wow-forever/guides/macros"},

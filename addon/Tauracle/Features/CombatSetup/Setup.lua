@@ -124,6 +124,11 @@ local function allowed()
   return layout.MacroSlots(roles, api.PlayerClass(), ns.Plan:Get().macros or {}, api.KnownSpell)
 end
 
+-- A slot's label, with this character's class pages from the plan's bar roles ("Battle Stance bar 1").
+local function slotLabel(slot)
+  return CS.SlotLabel(slot, CS.ClassPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()))
+end
+
 -- The bars as Layout reads them: each slot's action, each macro's slots, the form pages this character has and the
 -- slots the bar layout gives each macro.
 local function bars()
@@ -228,19 +233,19 @@ local function setupText(offer, read)
   local layout = offer.layout
   if #layout.places + #layout.clears > 0 then lines[#lines + 1] = "Buttons:" end
   for _, p in ipairs(layout.places) do
-    local line = "  " .. CS.SlotLabel(p.slot) .. ": " .. (p.was or "empty") .. " -> " .. p.name
-    if p.move then line = line .. " (" .. p.was .. " moves to " .. CS.SlotLabel(p.move) .. ")" end
+    local line = "  " .. slotLabel(p.slot) .. ": " .. (p.was or "empty") .. " -> " .. p.name
+    if p.move then line = line .. " (" .. p.was .. " moves to " .. slotLabel(p.move) .. ")" end
     if p.kept then
-      line = line .. " (" .. p.was .. " stays on " .. CS.SlotLabel(p.kept) .. ")"
+      line = line .. " (" .. p.was .. " stays on " .. slotLabel(p.kept) .. ")"
     elseif p.drop then
       line = line .. " (" .. p.name .. " does what " .. p.was .. " did)"
     end
     lines[#lines + 1] = line
   end
-  for _, c in ipairs(layout.clears) do lines[#lines + 1] = "  " .. CS.SlotLabel(c.slot) .. ": " .. c.name .. " -> empty" end
+  for _, c in ipairs(layout.clears) do lines[#lines + 1] = "  " .. slotLabel(c.slot) .. ": " .. c.name .. " -> empty" end
   for _, u in ipairs(layout.unplaced) do
     lines[#lines + 1] = u.slot and string.format("Not placed: %s (%s holds %s and the other bars have no empty slot)", u.name,
-      CS.SlotLabel(u.slot), u.was) or ("No empty bar slot for: " .. u.name)
+      slotLabel(u.slot), u.was) or ("No empty bar slot for: " .. u.name)
   end
   if #read.diff.full > 0 then lines[#lines + 1] = "No free character macro slot for: " .. table.concat(read.diff.full, ", ") end
   if #offer.bindings > 0 then lines[#lines + 1] = "Mouse buttons:" end
@@ -583,7 +588,7 @@ function CS:Undo()
     for _, f in ipairs(plan.skipped) do failed[#failed + 1] = f.name .. "@" .. f.slot end
     if #failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(failed, ", ") end
     if #plan.changed > 0 then
-      lines[#lines + 1] = "Left as you changed them since: " .. join(plan.changed, CS.SlotLabel)
+      lines[#lines + 1] = "Left as you changed them since: " .. join(plan.changed, slotLabel)
     end
     if #putBack > 0 then lines[#lines + 1] = "Key bindings put back: " .. (string.gsub(join(putBack, CS.KeyLabel), ",", ", ")) end
     if #unbound > 0 then lines[#lines + 1] = "Could not put back the key bindings: " .. table.concat(unbound, ", ") end

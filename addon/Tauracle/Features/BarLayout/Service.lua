@@ -165,12 +165,13 @@ function Layout.MacroSlots(roles, class, plan, knownId)
   return out
 end
 
---- The label of a slot: a laid-out page's own ("Cat Form bar 3", "Battle Stance bar 1"), else CombatSetup's.
+--- The label of a slot: a laid-out page's own ("Cat Form bar 3", "Battle Stance bar 1"), else CombatSetup's with the
+--- class's pages.
 function Layout.Label(s, slot)
   local p = s and s.laid and type(s.laid[slot]) == "table" and s.laid[slot]
   if p then return p.label .. " " .. ((slot - 1) % 12 + 1) end
   local cs = ns.Facade.CombatSetup
-  return cs and cs.SlotLabel(slot) or ("Slot " .. slot)
+  return cs and cs.SlotLabel(slot, s and s.index and s.index.class.pages) or ("Slot " .. slot)
 end
 
 local function newState(input)
