@@ -255,7 +255,8 @@ end
 Objectives.CLUSTER_RADIUS = 0.05
 
 --- `points` (MapPoints on one map) grouped into spots: each point joins the first spot whose first point lies within
---- `radius`, else starts one. Returns { { uiMapId, x, y (the centre of its points), n (how many) } } in input order.
+--- `radius`, else starts one. Returns { { uiMapId, x, y (the centre of its points), n (how many), points (them) } } in
+--- input order.
 function Objectives.Cluster(points, radius)
   local spots = {}
   for _, p in ipairs(points) do
@@ -265,12 +266,13 @@ function Objectives.Cluster(points, radius)
     end
     if spot then
       spot.n, spot.tx, spot.ty = spot.n + 1, spot.tx + p.x, spot.ty + p.y
+      spot.points[spot.n] = p
     else
-      spots[#spots + 1] = { uiMapId = p.uiMapId, sx = p.x, sy = p.y, tx = p.x, ty = p.y, n = 1 }
+      spots[#spots + 1] = { uiMapId = p.uiMapId, sx = p.x, sy = p.y, tx = p.x, ty = p.y, n = 1, points = { p } }
     end
   end
   local out = {}
-  for i, s in ipairs(spots) do out[i] = { uiMapId = s.uiMapId, x = s.tx / s.n, y = s.ty / s.n, n = s.n } end
+  for i, s in ipairs(spots) do out[i] = { uiMapId = s.uiMapId, x = s.tx / s.n, y = s.ty / s.n, n = s.n, points = s.points } end
   return out
 end
 

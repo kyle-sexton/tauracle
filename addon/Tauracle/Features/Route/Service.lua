@@ -726,6 +726,28 @@ function Route:Death(current)
   return ns.RouteGuide.Death(input)
 end
 
+--- The mobs a step asks the player to kill: { { name, points } } for each QuestieDB kill objective (creature or kill
+--- credit) of the step's open complete elements that the quest log does not show finished; {} for none.
+function Route:Kills(step, ctx)
+  ctx = ctx or self:Context()
+  local out, seen = {}, {}
+  for _, e in ipairs(step.elements) do
+    local info = e.kind == "complete" and e.questId and ns.RoutePort.Element(e, ctx, state) == "open" and questInfo(e.questId)
+    if info then
+      local log = api.QuestObjectives(e.questId)
+      for i, o in ipairs(info.objectives or {}) do
+        local key = e.questId .. ":" .. i
+        if (o.kind == "creature" or o.kind == "killcredit") and not seen[key] and (not e.objective or e.objective == i)
+          and not (log[i] and log[i].finished) then
+          seen[key] = true
+          out[#out + 1] = { name = o.name, points = o.points or {} }
+        end
+      end
+    end
+  end
+  return out
+end
+
 -- Mobs this many levels above the player count as a danger near a step.
 local DANGER_LEVELS = 3
 

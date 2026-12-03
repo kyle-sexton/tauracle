@@ -3,7 +3,8 @@
 -- place: a patrol shows at the start of its path, and pins within the merge radius draw as one (Display/MapPins.lua).
 -- World map only, as RestedXP draws them. The data is unverified on Forever, so each pin carries the mark.
 -- Near the player or the step's aim, the nearest marked one (an elite, rare, boss or patrol) is named on the step
--- frame (Display/RouteLine.lua), with an optional sound.
+-- frame (Display/RouteLine.lua), with an optional sound; with none, the nearest pack of the mobs the step asks the
+-- player to kill (many of their spawns in one spot), with an alert on screen.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -101,6 +102,59 @@ function DangerPins.Nearest(rows, uiMapId, level, places, yards)
   return best, bestYards
 end
 
+-- How many spawns of the step's kill mobs one spot holds to count as a pack. Basis: judgment (four or more spawns in
+-- one objective dot pull several mobs at once), to tune in play.
+DangerPins.PACK_SPAWNS = 4
+
+--- The packs among `kills` (Route:Kills, { { name, points } }) on uiMapId: the spots their spawns group into, as the
+--- objective dots group them (QuestObjectives.Cluster), holding at least PACK_SPAWNS spawns. Each is { uiMapId, x, y,
+--- n (spawns), name (the mob with the most spawns there, the first of a tie), kinds (how many mobs) }.
+function DangerPins.Packs(kills, uiMapId)
+  local objectives, points, out = ns.QuestObjectives, {}, {}
+  if not objectives then return out end
+  for _, kill in ipairs(kills or {}) do
+    for _, p in ipairs(kill.points or {}) do
+      if p.uiMapId == uiMapId then points[#points + 1] = { uiMapId = uiMapId, x = p.x, y = p.y, name = kill.name or "?" } end
+    end
+  end
+  for _, spot in ipairs(objectives.Cluster(points, objectives.CLUSTER_RADIUS)) do
+    if spot.n >= DangerPins.PACK_SPAWNS then
+      local count, order = {}, {}
+      for _, p in ipairs(spot.points) do
+        if not count[p.name] then count[p.name], order[#order + 1] = 0, p.name end
+        count[p.name] = count[p.name] + 1
+      end
+      local name = order[1]
+      for _, other in ipairs(order) do if count[other] > count[name] then name = other end end
+      out[#out + 1] = { uiMapId = uiMapId, x = spot.x, y = spot.y, n = spot.n, name = name, kinds = #order }
+    end
+  end
+  return out
+end
+
+--- The step frame's words for a pack: "Bloodfury Harpy pack (6 spawns) near", "... (12 spawns, 3 kinds) near".
+function DangerPins.PackWarning(pack)
+  return string.format("%s pack (%d spawns%s) near", pack.name, pack.n, pack.kinds > 1 and (", " .. pack.kinds .. " kinds") or "")
+end
+
+--- The nearest pack of `kills` within NEAR_YARDS of any of `places` (MapPoints), `yards(a, b)` measuring; returns the
+--- pack (Packs) and its yards, or nil.
+function DangerPins.NearestPack(kills, places, yards)
+  local best, bestYards, maps = nil, nil, {}
+  for _, at in ipairs(places) do
+    if not maps[at.uiMapId] then
+      maps[at.uiMapId] = true
+      for _, pack in ipairs(DangerPins.Packs(kills, at.uiMapId)) do
+        for _, place in ipairs(places) do
+          local d = yards(pack, place)
+          if d and d <= DangerPins.NEAR_YARDS and (not bestYards or d < bestYards) then best, bestYards = pack, d end
+        end
+      end
+    end
+  end
+  return best, bestYards
+end
+
 -- Where the warning looks: the player and the step's aim (the route arrow's target, else the step's own point).
 local function places()
   local out = {}
@@ -113,16 +167,25 @@ local function places()
   return out
 end
 
---- Names the nearest marked mob on the step frame (dangerWarning), and plays the alert sound for it at most once per
---- mob per SOUND_EVERY seconds (dangerWarningSound); journalled as `danger-near` when the mob named changes.
-function DangerPins:Check()
-  local line = ns.RouteLine
-  if not ns.Features:IsOn("dangerWarning") then
-    self.near = nil
-    if line and line.SetDanger then line:SetDanger(nil) end
-    return
-  end
-  local where, faction, level = places(), api.PlayerFaction(), self.level or api.PlayerLevel() or 1
+-- The mobs the step on the step frame asks the player to kill (Route:Kills).
+local function kills()
+  local route, line = ns.Facade.Route, ns.RouteLine
+  local step = line and line.step
+  return (step and route and route.Kills) and route:Kills(step) or {}
+end
+
+-- Whether `key` was last heard SOUND_EVERY seconds ago or more (or never), marking it heard now when it was.
+local function due(self, key)
+  self.heard = self.heard or {}
+  local now = api.Now()
+  if self.heard[key] and now - self.heard[key] < DangerPins.SOUND_EVERY then return false end
+  self.heard[key] = now
+  return true
+end
+
+-- The nearest marked mob near `where`: the row, its yards and its map, or nil.
+local function nearestMarked(self, where)
+  local faction, level = api.PlayerFaction(), self.level or api.PlayerLevel() or 1
   local maps, best, bestYards, bestMap = {}, nil, nil, nil
   for _, p in ipairs(where) do
     if not maps[p.uiMapId] then
@@ -132,20 +195,40 @@ function DangerPins:Check()
       if row and (not bestYards or d < bestYards) then best, bestYards, bestMap = row, d, p.uiMapId end
     end
   end
+  return best, bestYards, bestMap, level
+end
+
+--- Names on the step frame the nearest marked mob (dangerWarning), else the nearest pack of the step's kill mobs
+--- (dangerPackWarning); `self.shown` keeps the words. A marked mob plays the alert sound at most once per mob per
+--- SOUND_EVERY seconds (dangerWarningSound); a pack named shows the on-screen alert at most once per spot per
+--- SOUND_EVERY. Journalled as `danger-near` when the mob named changes, `danger-pack` when the pack does.
+function DangerPins:Check()
+  local line = ns.RouteLine
+  local warn, packs = ns.Features:IsOn("dangerWarning"), ns.Features:IsOn("dangerPackWarning")
+  local where = (warn or packs) and places() or {}
+  local best, bestYards, bestMap, level
+  if warn then best, bestYards, bestMap, level = nearestMarked(self, where) end
   local key = best and string.format("%s:%s:%.3f:%.3f", best.name, tostring(bestMap), best.x, best.y) or nil
   if key ~= self.near then
     self.near = key
     if key then ns.Journal:Append("danger-near", best.name, { uiMapId = bestMap, yards = math.floor(bestYards), level = level }) end
   end
-  if line and line.SetDanger then line:SetDanger(best and { name = best.name, text = DangerPins.Warning(best) } or nil) end
-  if best and ns.Features:IsOn("dangerWarningSound") then
-    self.heard = self.heard or {}
-    local now = api.Now()
-    if not self.heard[key] or now - self.heard[key] >= DangerPins.SOUND_EVERY then
-      self.heard[key] = now
-      api.AlertSound()
+  local pack, packYards
+  if packs then pack, packYards = DangerPins.NearestPack(kills(), where, api.YardsBetween) end
+  local packKey = pack and string.format("pack:%s:%s:%.3f:%.3f", pack.name, tostring(pack.uiMapId), pack.x, pack.y) or nil
+  if packKey ~= self.pack then
+    self.pack = packKey
+    if packKey then
+      ns.Journal:Append("danger-pack", pack.name, { uiMapId = pack.uiMapId, x = pack.x, y = pack.y, spawns = pack.n,
+        kinds = pack.kinds, yards = math.floor(packYards) })
     end
   end
+  local shown = (best and { name = best.name, text = DangerPins.Warning(best) })
+    or (pack and { name = pack.name, text = DangerPins.PackWarning(pack) }) or nil
+  self.shown = shown and shown.text or nil
+  if line and line.SetDanger then line:SetDanger(shown) end
+  if best and ns.Features:IsOn("dangerWarningSound") and due(self, key) then api.AlertSound() end
+  if pack and not best and ns.Alert and due(self, packKey) then ns.Alert:Show(DangerPins.PackWarning(pack)) end
 end
 
 local function refresh() DangerPins:Refresh() end
@@ -153,6 +236,7 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do 
 ns.Events:On("PLAYER_LEVEL_UP", function(level) DangerPins:Refresh(level) end)
 ns.Features:OnChange("dangerPins", refresh)
 ns.Features:OnChange("dangerWarning", function() DangerPins:Check() end)
+ns.Features:OnChange("dangerPackWarning", function() DangerPins:Check() end)
 
 -- The player moves: every two seconds the warning looks again, as the minimap pins do (Display/MapPins.lua).
 if api.Ticker then

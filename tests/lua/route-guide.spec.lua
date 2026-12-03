@@ -421,6 +421,12 @@ describe("The route arrow on QuestieDB's places", function()
       { name = "Charred Razormane Wand", points = { { uiMapId = 1413, x = 0.430, y = 0.788 } } },
       { name = "Razormane War Shield", points = { { uiMapId = 1413, x = 0.45, y = 0.85 } } },
     } },
+    [894] = { id = 894, name = "Harpies Threaten", starters = {}, finishers = {}, objectives = {
+      { kind = "creature", name = "Bloodfury Harpy", points = { at(0.30, 0.30) } },
+      { kind = "creature", name = "Bloodfury Slayer", points = { at(0.31, 0.30) } },
+      { kind = "item", name = "Harpy Feather", points = { at(0.32, 0.30) } },
+      { kind = "killcredit", name = "Bloodfury Ambusher", points = { at(0.33, 0.30) } },
+    } },
     -- Khazgorm's Journal three ways: on a crate, dropped by the patrolling prospector, and a random drop.
     [845] = { id = 845, name = "On a Crate", starters = {}, finishers = {}, objectives = {
       { kind = "item", id = 5006, name = "Khazgorm's Journal", npcs = {}, objects = { crate }, points = crate.points } } },
@@ -527,6 +533,33 @@ describe("The route arrow on QuestieDB's places", function()
     expect(plan.aim).to_equal("In the area: the arrow leads on to Razormane Backstabber you still need")
     stub("HostileTarget", function() return true end)
     expect(ns.Facade.Route:Guide(weapons).arrow.x).to_equal(0.44)
+    restore()
+  end)
+
+  it("lists the mobs a step asks to kill: open creature and kill-credit objectives the quest log does not show finished", function()
+    sources()
+    local finished = {}
+    stub("IsQuestInLog", function(q) return q == 894 end)
+    stub("QuestObjectives", function() return { { finished = finished[1] }, { finished = finished[2] }, {}, { finished = finished[4] } } end)
+    local function names(step)
+      local out = {}
+      for i, k in ipairs(ns.Facade.Route:Kills(step)) do out[i] = k.name .. ":" .. #k.points end
+      return out
+    end
+    local harpies = { id = "harpies", elements = { { kind = "complete", questId = 894 } }, guards = {}, warnings = {} }
+    local cases = {
+      { "every kill objective open", {}, harpies, { "Bloodfury Harpy:1", "Bloodfury Slayer:1", "Bloodfury Ambusher:1" } },
+      { "a kill objective done", { [2] = true }, harpies, { "Bloodfury Harpy:1", "Bloodfury Ambusher:1" } },
+      { "every kill objective done", { true, true, nil, true }, harpies, {} },
+      { "the element names one objective", {}, { id = "one", elements = { { kind = "complete", questId = 894, objective = 2 } }, guards = {}, warnings = {} },
+        { "Bloodfury Slayer:1" } },
+      { "the quest not in the log", {}, { id = "other", elements = { { kind = "complete", questId = 893 } }, guards = {}, warnings = {} }, {} },
+      { "an accept only", {}, { id = "accept", elements = { { kind = "accept", questId = 894 } }, guards = {}, warnings = {} }, {} },
+    }
+    for _, case in ipairs(cases) do
+      finished = case[2]
+      expect({ case[1], names(case[3]) }).to_equal({ case[1], case[4] })
+    end
     restore()
   end)
 
