@@ -133,6 +133,21 @@ function xpText({ level, xp }) {
   return `Grind until you are ${Math.round(xp * 100)}% into level ${level}`;
 }
 
+// A sentence that warns the player rather than says what to do.
+const CAUTION = /^(be careful|careful|beware|watch out|avoid)\b/i;
+
+/**
+ * A step text line split into what to do and its caution sentences (those starting "Be careful", "Careful",
+ * "Beware", "Watch out" or "Avoid"): { text, cautions }. `text` keeps the other sentences, or the whole line when
+ * every sentence is a caution.
+ */
+export function splitCautions(line) {
+  const sentences = line.split(/(?<=[.!?])\s+/).filter((s) => s !== '');
+  const cautions = sentences.filter((s) => CAUTION.test(s));
+  const rest = sentences.filter((s) => !CAUTION.test(s));
+  return { text: rest.length > 0 ? rest.join(' ') : line, cautions };
+}
+
 function parseStep(lines, report, zones) {
   const step = { elements: [], guards: [], warnings: [] };
   const tags = {};
@@ -148,8 +163,14 @@ function parseStep(lines, report, zones) {
       const [body, filter] = splitFilter(line.replace(/^(>>|\+)/, ''));
       const text = clean(body);
       // A warning for some characters only (`>>Save 2 silver << Priest`) keeps its filter: { text, filter }.
-      if (/cRXP_WARN_/.test(body)) step.warnings.push(filter ? { text, filter } : text);
-      else if (!step.text && !filter) step.text = text;
+      if (/cRXP_WARN_/.test(body)) {
+        step.warnings.push(filter ? { text, filter } : text);
+        continue;
+      }
+      // A caution sentence in the text is a warning too, with the line's filter.
+      const split = splitCautions(text);
+      for (const caution of split.cautions) step.warnings.push(filter ? { text: caution, filter } : caution);
+      if (!step.text && !filter) step.text = split.text;
       continue;
     }
     const m = /^\.(\w+)\s*(.*)$/.exec(line);
