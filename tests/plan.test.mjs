@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildPlan, renderPlanLua } from '../tools/plan.mjs';
+import { buildPlan, compileBestArmor, renderPlanLua } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -103,4 +103,27 @@ test('the rendered Lua carries the bar roles of data/research/bar-roles.json, so
   assert.equal(roles.items.travel.ids[0], 6948);
   assert.equal(roles.sources, undefined);
   assert.equal(renderPlanLua([buildPlan(character, research)]).includes('barRoles'), false);
+});
+
+test('the rendered Lua carries each class\'s best armor (data/research/best-armor.json) by armor subclass id', async () => {
+  const data = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'best-armor.json'), 'utf8'));
+  const lua = renderPlanLua([buildPlan(character, research)], { bestArmor: data });
+  const read = 'b = ns.GeneratedPlan.bestArmor\nbest = { w = b.WARRIOR[4], h = b.HUNTER[3], m = b.MAGE[2], c = b.MAGE[1] }';
+  const { best } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)\n${read}`, ['best']);
+  assert.deepEqual(best, { w: 40, h: 40, c: 1 });
+  assert.throws(() => compileBestArmor({ classes: { MAGE: { from: { Silk: 1 } } } }), /unknown armor type: MAGE Silk/);
+  assert.equal(renderPlanLua([buildPlan(character, research)]).includes('bestArmor'), false);
+});
+
+test('best-armor.json names every class in specs.json, each citing known sources', () => {
+  const root = join(import.meta.dirname, '..');
+  const data = JSON.parse(readFileSync(join(root, 'data', 'research', 'best-armor.json'), 'utf8'));
+  const { classes } = JSON.parse(readFileSync(join(root, 'data', 'specs.json'), 'utf8'));
+  const ids = new Set(data.sources.map((x) => x.id));
+  assert.deepEqual(Object.keys(data.classes).sort(), Object.values(classes).map((c) => c.file).sort());
+  for (const [cls, c] of Object.entries(data.classes)) {
+    const refs = c.source.split(',').map((x) => x.trim());
+    assert.ok(refs.every((id) => ids.has(id)), `${cls} cites known sources`);
+    assert.ok(Object.values(c.from).every((level) => Number.isInteger(level) && level >= 1), `${cls} levels`);
+  }
 });

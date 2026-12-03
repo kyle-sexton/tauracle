@@ -1,0 +1,23 @@
+{
+  "asOf": "2026-12-03",
+  "description": "The armor types each class counts as its best, each from the level it becomes so (Features/Gear/Service.lua: an armor type a class grows into later is not offered as an upgrade before then). A type a class does not list is never its best. Compiled into Generated/Plan.lua bestArmor (armor subclass id -> level) by tools/plan.mjs.",
+  "sources": [
+    {"id": "S1", "title": "data/research/warrior-arms.json and warrior-fury.json armorNote: Plate is trained at level 40; mail quest rewards at level 20", "url": "local: data/research/warrior-arms.json"},
+    {"id": "S2", "title": "data/research/paladin-holy.json, paladin-protection.json and paladin-retribution.json armorNote: Plate from level 40", "url": "local: data/research/paladin-retribution.json"},
+    {"id": "S3", "title": "data/research/hunter-*.json armorNote: Cloth and Leather from level 1; Mail is learned from the class trainer at level 40", "url": "local: data/research/hunter-beast-mastery.json"},
+    {"id": "S4", "title": "data/research/shaman-*.json armorNote: Leather until level 40, then Mail; Mail from level 40", "url": "local: data/research/shaman-enhancement.json"},
+    {"id": "S5", "title": "The per-spec research armor lists (data/research/<class>-<spec>.json armor): druids and rogues wear Cloth and Leather; mages, priests and warlocks wear Cloth", "url": "local: data/research"},
+    {"id": "J", "title": "Classic baseline: every class wears the lighter armor types it can from level 1 (no Forever source states it for warriors, per warrior-arms.json)", "url": null}
+  ],
+  "classes": {
+    "WARRIOR": {"source": "S1,J", "from": {"Cloth": 1, "Leather": 1, "Mail": 1, "Plate": 40}},
+    "PALADIN": {"source": "S2,J", "from": {"Cloth": 1, "Leather": 1, "Mail": 1, "Plate": 40}},
+    "HUNTER": {"source": "S3", "from": {"Cloth": 1, "Leather": 1, "Mail": 40}},
+    "SHAMAN": {"source": "S4,J", "from": {"Cloth": 1, "Leather": 1, "Mail": 40}},
+    "ROGUE": {"source": "S5", "from": {"Cloth": 1, "Leather": 1}},
+    "DRUID": {"source": "S5", "from": {"Cloth": 1, "Leather": 1}},
+    "MAGE": {"source": "S5", "from": {"Cloth": 1}},
+    "PRIEST": {"source": "S5", "from": {"Cloth": 1}},
+    "WARLOCK": {"source": "S5", "from": {"Cloth": 1}}
+  }
+}

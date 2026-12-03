@@ -22,6 +22,7 @@
 -- loads: addon/Tauracle/Sources/RestedXP/Weights.lua
 -- loads: addon/Tauracle/Features/Gear/ItemReader.lua
 -- loads: addon/Tauracle/Features/Gear/Service.lua
+-- json: data/research/best-armor.json __bestArmor
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
@@ -47,6 +48,14 @@ ns.GeneratedPlan = { defaults = { [11] = 2, [3] = 2, [1] = 2, [7] = 1 }, plans =
   [11] = { [2] = plan(11, 2, "Feral (Damage)", { 0, 1, 2 }), [3] = plan(11, 3, "Feral (Tank)", { 0, 1, 2 }) },
   [3] = { [2] = plan(3, 2, "Marksmanship") }, [1] = { [2] = plan(1, 2, "Fury") }, [7] = { [1] = plan(7, 1, "Enhancement", { 0, 2, 3, 6 }) },
 } }
+-- The best-armor table as tools/plan.mjs compiles it: class -> armor subclass id -> level.
+ns.GeneratedPlan.bestArmor = {}
+for class, c in pairs(__bestArmor.classes) do
+  ns.GeneratedPlan.bestArmor[class] = {}
+  for name, from in pairs(c.from) do
+    ns.GeneratedPlan.bestArmor[class][({ Cloth = 1, Leather = 2, Mail = 3, Plate = 4 })[name]] = from
+  end
+end
 local CLASS = { [11] = "DRUID", [3] = "HUNTER", [1] = "WARRIOR", [7] = "SHAMAN" }
 local classId, level = 11, 30
 api.PlayerClassId = function() return classId end
