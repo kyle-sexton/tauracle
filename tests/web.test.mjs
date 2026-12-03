@@ -27,7 +27,7 @@ test('a plain fetch is cached with its url, date and route, and a fresh entry ma
   const { calls, opts } = sandbox(t);
   const first = await fetchPage('https://www.icy-veins.com/wow-forever/x', { ...opts, maxAgeDays: 1 });
   assert.equal(first.via, 'plain');
-  assert.match(readFileSync(first.path, 'utf8'), /^url: https:\/\/www\.icy-veins\.com\/wow-forever\/x\nfetchedAt: 2026-11-18T12:00:00\.000Z\nvia: plain\n/);
+  assert.match(readFileSync(first.path, 'utf8'), /^url: https:\/\/www\.icy-veins\.com\/wow-forever\/x\nfetchedAt: 2026-11-18T12:00:00\.000Z\nvia: plain\ntextHash: [0-9a-f]{16}\n\n<h1>Guide<\/h1>$/);
   const second = await fetchPage('https://www.icy-veins.com/wow-forever/x', { ...opts, maxAgeDays: 1 });
   assert.equal(second.via, 'cache');
   assert.equal(calls.plain, 1);

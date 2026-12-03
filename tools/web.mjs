@@ -1,6 +1,6 @@
 // Reads web pages outside the game for research and refreshes. A plain fetch goes first; a site that refuses it
 // (403, 429, a challenge page) is read through the firecrawl CLI, which spends credits. Pages are cached under
-// data/web-cache/<host>/ with their url, fetch date and route. Usage:
+// data/web-cache/<host>/ with their url, fetch date, route and textHash (guide-text.mjs). Usage:
 //   node tools/web.mjs fetch <url> [--max-age <days>] [--budget daily|research]
 // Credit limits (data/refresh.json `web`, shared by every process through a lock file): no firecrawl call at or
 // below the floor of remaining credits; `daily` allows dailyCap credits a day (null: no cap), `research` a total
@@ -11,6 +11,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { repoRoot } from './config.mjs';
+import { textHash } from './guide-text.mjs';
 
 const run = promisify(execFile);
 export const LIMITS = { dailyCap: 8, researchBudget: 200, floor: 150 };
@@ -91,7 +92,7 @@ export async function fetchPage(url, opts) {
     via = 'firecrawl';
     body = await opts.firecrawl(url);
   }
-  const text = `url: ${url}\nfetchedAt: ${now().toISOString()}\nvia: ${via}\n\n${body}`;
+  const text = `url: ${url}\nfetchedAt: ${now().toISOString()}\nvia: ${via}\ntextHash: ${textHash(body)}\n\n${body}`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
   return { via, path, text };

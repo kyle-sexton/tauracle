@@ -11,6 +11,7 @@ import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileS
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from './config.mjs';
+import { textHash } from './guide-text.mjs';
 import { pickResearch } from './plan.mjs';
 import { guideHash } from './route.mjs';
 import { installedVersions } from './vendor.mjs';
@@ -100,7 +101,12 @@ function cacheEntry(ctx, url) {
   const path = join(ctx.cacheRoot, host, name);
   if (!existsSync(path)) return null;
   const text = readFileSync(path, 'utf8');
-  return { via: /^via: (.+)$/m.exec(text)?.[1], fetchedAt: /^fetchedAt: (.+)$/m.exec(text)?.[1] ?? '', body: text.split('\n').slice(4).join('\n') };
+  const split = text.indexOf('\n\n');
+  const head = split < 0 ? text : text.slice(0, split);
+  const body = split < 0 ? '' : text.slice(split + 2);
+  const field = (name) => new RegExp(`^${name}: (.+)$`, 'm').exec(head)?.[1];
+  const recorded = field('textHash');
+  return { via: field('via'), fetchedAt: field('fetchedAt') ?? '', body, get textHash() { return recorded ?? textHash(body); } };
 }
 
 /** True when the host has cached pages and every one came through firecrawl. */
@@ -140,7 +146,8 @@ export function researchTargets(ctx) {
   return { plain, rotation: firecrawl.slice(0, left), deferred: Math.max(0, firecrawl.length - left) };
 }
 
-/** Fetches the targets (web.mjs, --max-age 1, daily budget) and reports per page { url, files, via, changed, error }.
+/** Fetches the targets (web.mjs, --max-age 1, daily budget) and reports per page { url, files, via, changed, error };
+ *  changed means the page's guide text (guide-text.mjs textHash) differs, not its markup, ads or timestamps.
  *  The rotation stops at the first refused credit. A dry run lists the targets without fetching. */
 export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions = {}, dryRun = false } = {}) {
   const { plain, rotation } = researchTargets(ctx);
@@ -150,7 +157,7 @@ export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions 
       if (dryRun) { results.push({ url: t.url, files: t.files, via: `planned-${kind}`, changed: null }); continue; }
       try {
         const page = await fetchPage(t.url, { ...fetchOptions, maxAgeDays: 1, budget: 'daily' });
-        results.push({ url: t.url, files: t.files, via: page.via, changed: cacheEntry(ctx, t.url)?.body !== t.cache?.body });
+        results.push({ url: t.url, files: t.files, via: page.via, changed: cacheEntry(ctx, t.url)?.textHash !== t.cache?.textHash });
       } catch (error) {
         results.push({ url: t.url, files: t.files, via: 'error', changed: null, error: error.message });
         if (kind === 'firecrawl') break;
