@@ -30,3 +30,4 @@ Machine settings live in `tauracle.config.json` (git-ignored); start from `taura
 - Only `Core/ClientApi/<Area>.lua` calls game APIs (one area file per concern, all filling `ns.ClientApi`); slices read data through their port.
 - A spec names the addon files it needs with `-- loads: <path>` lines.
 - The comment lint runs only in the lefthook pre-commit hook; this private repo has no CI workflow for it (owner decision: a workflow would bill hosted Actions minutes).
+- Issue titles follow [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#issue-titles); as a personal-account repository without native Issue Types, express the type axis through labels.
