@@ -161,3 +161,51 @@ describe("A pack of the step's kill mobs near", function()
     expect(ns.DangerPins.PACK_SPAWNS).to_equal(4)
   end)
 end)
+
+describe("The death entry", function()
+  local harpies = { id = "harpies-25", index = 14 }
+  -- Each case: the danger case shown before the death, the route step, the fight (seconds from its start to the
+  -- death, and from its end, nil while it lasts), and the entry's fields.
+  local DEATHS = {
+    { name = "in a fight by a pack on a route step", danger = CASES[4], current = { value = harpies, position = 31 }, fight = { 12 },
+      want = { subject = "harpies-25", step = "harpies-25", index = 14, position = 31, danger = "Bloodfury Harpy pack (6 spawns) near", combatSeconds = 12 } },
+    { name = "by an elite", danger = CASES[8], current = { value = harpies, position = 31 }, fight = { 5 },
+      want = { subject = "harpies-25", step = "harpies-25", index = 14, position = 31, danger = { Alliance = "Ironfist Brute (elite, lvl 27) near",
+        Horde = "Grimtotem Brute (elite, lvl 27) near" }, combatSeconds = 5 } },
+    { name = "with no danger shown and no route step", danger = CASES[1], fight = { 3 },
+      want = { subject = "no step", danger = "none", combatSeconds = 3 } },
+    { name = "just after the game ended the fight", danger = CASES[1], fight = { 9, 2 }, want = { subject = "no step", danger = "none", combatSeconds = 9 } },
+    { name = "long after the last fight", danger = CASES[1], fight = { 40, 30 }, want = { subject = "no step", danger = "none" } },
+    { name = "with no fight this session", danger = CASES[1], want = { subject = "no step", danger = "none" } },
+  }
+
+  for _, character in ipairs({ CHARACTERS[2], CHARACTERS[3] }) do
+    for _, case in ipairs(DEATHS) do
+      it(string.format("%s (%s %s %s)", case.name, character.faction, character.race, character.class), function()
+        clock = clock + 1000
+        alerts = {}
+        drive(case.danger, character)
+        ns.DangerPins.combatFrom, ns.DangerPins.combatTo = nil, nil
+        if case.fight then
+          clock = clock - case.fight[1]
+          ns.Events:Dispatch("PLAYER_REGEN_DISABLED")
+          clock = clock + case.fight[1]
+          if case.fight[2] then
+            clock = clock - case.fight[2]
+            ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
+            clock = clock + case.fight[2]
+          end
+        end
+        ns.Facade.Route.current = case.current
+        ns.Events:Dispatch("PLAYER_DEAD")
+        local e = TauracleJournal.entries[#TauracleJournal.entries]
+        local d = e.data
+        local want = case.want
+        local danger = type(want.danger) == "table" and want.danger[character.faction] or want.danger
+        expect({ e.kind, e.subject, d.step, d.index, d.position, d.danger, d.combatSeconds, d.level, d.uiMapId, d.x, d.y }).to_equal({
+          "death", want.subject, want.step, want.index, want.position, danger, want.combatSeconds, character.level, MAP,
+          case.danger.player.x, case.danger.player.y })
+      end)
+    end
+  end
+end)

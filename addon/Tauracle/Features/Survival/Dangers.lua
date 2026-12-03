@@ -231,6 +231,31 @@ function DangerPins:Check()
   if pack and not best and ns.Alert and due(self, packKey) then ns.Alert:Show(DangerPins.PackWarning(pack)) end
 end
 
+-- Seconds after leaving combat in which a death still counts as in that fight: the game can end combat before
+-- PLAYER_DEAD arrives. Basis: judgment.
+DangerPins.COMBAT_GRACE = 2
+
+--- One `death` entry: where (uiMapId, x, y), the level, the route step on the step frame (its id, its guide index and
+--- its place in the route), the danger line then shown ("none" without one), and the seconds since the fight began
+--- when the player died in or just after combat (omitted otherwise).
+function DangerPins:Death()
+  local uiMapId, x, y = api.PlayerMapPosition()
+  local route = ns.Facade.Route
+  local current = route and route.current
+  local step = current and current.value
+  local now = api.Now()
+  local fighting = self.combatFrom and (not self.combatTo or now - self.combatTo <= DangerPins.COMBAT_GRACE)
+  ns.Journal:Append("death", step and step.id or "no step", {
+    uiMapId = uiMapId, x = x, y = y, level = api.PlayerLevel(), step = step and step.id, index = step and step.index,
+    position = current and current.position, danger = self.shown or "none",
+    combatSeconds = fighting and (now - self.combatFrom) or nil,
+  })
+end
+
+ns.Events:On("PLAYER_REGEN_DISABLED", function() DangerPins.combatFrom, DangerPins.combatTo = api.Now(), nil end)
+ns.Events:On("PLAYER_REGEN_ENABLED", function() DangerPins.combatTo = api.Now() end)
+ns.Events:On("PLAYER_DEAD", function() DangerPins:Death() end)
+
 local function refresh() DangerPins:Refresh() end
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" }) do ns.Events:On(event, refresh) end
 ns.Events:On("PLAYER_LEVEL_UP", function(level) DangerPins:Refresh(level) end)
