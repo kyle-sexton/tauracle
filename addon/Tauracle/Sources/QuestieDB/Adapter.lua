@@ -48,9 +48,9 @@ end
 -- the game's: Questie's QuestieDB.GetQuest builds the same list, and a kind ObjectiveFirst names goes to the front.
 local function objectives(lib, id)
   local raw, out = lib.Quest.Get(id, "objectives") or {}, {}
-  local function add(hint, kind, objectiveId, name, text, count, points, elite, npcs, objects)
+  local function add(hint, kind, objectiveId, name, text, count, points, elite, npcs, objects, mobs)
     local o = { kind = kind, id = objectiveId, name = name, text = text, count = count, points = points, elite = elite, npcs = npcs,
-      objects = objects }
+      objects = objects, mobs = mobs }
     if hint and first(lib, hint, id) then table.insert(out, 1, o) else out[#out + 1] = o end
   end
   for _, o in ipairs(raw[1] or {}) do
@@ -65,6 +65,11 @@ local function objectives(lib, id)
   for _, o in ipairs(raw[3] or {}) do
     local droppers = lib.Item.Get(o[1], "npcDrops") or {}
     local points, elite = npcPoints(lib, droppers)
+    -- Each mob that drops the item, with its own spawns: the mobs a loot objective asks the player to kill.
+    local mobs = {}
+    for _, npcId in ipairs(droppers) do
+      mobs[#mobs + 1] = { name = lib.Npc.Get(npcId, "name"), points = (npcPoints(lib, { npcId })) }
+    end
     local objects = {}
     for _, objectId in ipairs(lib.Item.Get(o[1], "objectDrops") or {}) do
       local own = {}
@@ -73,7 +78,8 @@ local function objectives(lib, id)
       objects[#objects + 1] = { id = objectId, name = lib.Object.Get(objectId, "name"), points = own }
       elite = false
     end
-    add("item", "item", o[1], lib.Item.Get(o[1], "name"), o[2], o[3], points, elite, droppers, #objects > 0 and objects or nil)
+    add("item", "item", o[1], lib.Item.Get(o[1], "name"), o[2], o[3], points, elite, droppers, #objects > 0 and objects or nil,
+      #mobs > 0 and mobs or nil)
   end
   if raw[4] then add(nil, "reputation", raw[4][1], nil, nil, raw[4][2], {}, false) end
   for _, o in ipairs(raw[5] or {}) do

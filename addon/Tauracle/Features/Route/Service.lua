@@ -727,7 +727,8 @@ function Route:Death(current)
 end
 
 --- The mobs a step asks the player to kill: { { name, points } } for each QuestieDB kill objective (creature or kill
---- credit) of the step's open complete elements that the quest log does not show finished; {} for none.
+--- credit), and each mob that drops a loot objective's item (an item from objects only asks for no kill), of the
+--- step's open complete elements that the quest log does not show finished; {} for none.
 function Route:Kills(step, ctx)
   ctx = ctx or self:Context()
   local out, seen = {}, {}
@@ -737,10 +738,13 @@ function Route:Kills(step, ctx)
       local log = api.QuestObjectives(e.questId)
       for i, o in ipairs(info.objectives or {}) do
         local key = e.questId .. ":" .. i
-        if (o.kind == "creature" or o.kind == "killcredit") and not seen[key] and (not e.objective or e.objective == i)
-          and not (log[i] and log[i].finished) then
+        if not seen[key] and (not e.objective or e.objective == i) and not (log[i] and log[i].finished) then
           seen[key] = true
-          out[#out + 1] = { name = o.name, points = o.points or {} }
+          if o.kind == "creature" or o.kind == "killcredit" then
+            out[#out + 1] = { name = o.name, points = o.points or {} }
+          elseif o.kind == "item" then
+            for _, mob in ipairs(o.mobs or {}) do out[#out + 1] = { name = mob.name or o.name, points = mob.points or {} } end
+          end
         end
       end
     end

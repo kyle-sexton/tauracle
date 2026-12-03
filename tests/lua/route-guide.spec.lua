@@ -426,6 +426,9 @@ describe("The route arrow on QuestieDB's places", function()
       { kind = "creature", name = "Bloodfury Slayer", points = { at(0.31, 0.30) } },
       { kind = "item", name = "Harpy Feather", points = { at(0.32, 0.30) } },
       { kind = "killcredit", name = "Bloodfury Ambusher", points = { at(0.33, 0.30) } },
+      { kind = "item", name = "Harpy Talon", npcs = { 4022, 4023 }, points = { at(0.34, 0.30), at(0.35, 0.30), at(0.36, 0.30) },
+        mobs = { { name = "Bloodfury Roguefeather", points = { at(0.34, 0.30), at(0.35, 0.30) } }, { name = "Bloodfury Wind Witch", points = { at(0.36, 0.30) } } } },
+      { kind = "item", name = "Harpy Totem", npcs = {}, objects = { { id = 1, name = "Totem", points = { at(0.37, 0.30) } } }, points = { at(0.37, 0.30) } },
     } },
     -- Khazgorm's Journal three ways: on a crate, dropped by the patrolling prospector, and a random drop.
     [845] = { id = 845, name = "On a Crate", starters = {}, finishers = {}, objectives = {
@@ -536,11 +539,15 @@ describe("The route arrow on QuestieDB's places", function()
     restore()
   end)
 
-  it("lists the mobs a step asks to kill: open creature and kill-credit objectives the quest log does not show finished", function()
+  it("lists the mobs a step asks to kill: open creature, kill-credit and mob-dropped loot objectives the quest log does not show finished", function()
     sources()
     local finished = {}
     stub("IsQuestInLog", function(q) return q == 894 end)
-    stub("QuestObjectives", function() return { { finished = finished[1] }, { finished = finished[2] }, {}, { finished = finished[4] } } end)
+    stub("QuestObjectives", function()
+      local log = {}
+      for i = 1, 6 do log[i] = { finished = finished[i] } end
+      return log
+    end)
     local function names(step)
       local out = {}
       for i, k in ipairs(ns.Facade.Route:Kills(step)) do out[i] = k.name .. ":" .. #k.points end
@@ -548,9 +555,16 @@ describe("The route arrow on QuestieDB's places", function()
     end
     local harpies = { id = "harpies", elements = { { kind = "complete", questId = 894 } }, guards = {}, warnings = {} }
     local cases = {
-      { "every kill objective open", {}, harpies, { "Bloodfury Harpy:1", "Bloodfury Slayer:1", "Bloodfury Ambusher:1" } },
-      { "a kill objective done", { [2] = true }, harpies, { "Bloodfury Harpy:1", "Bloodfury Ambusher:1" } },
-      { "every kill objective done", { true, true, nil, true }, harpies, {} },
+      { "every kill objective open", {}, harpies,
+        { "Bloodfury Harpy:1", "Bloodfury Slayer:1", "Bloodfury Ambusher:1", "Bloodfury Roguefeather:2", "Bloodfury Wind Witch:1" } },
+      { "a kill objective done", { [2] = true }, harpies,
+        { "Bloodfury Harpy:1", "Bloodfury Ambusher:1", "Bloodfury Roguefeather:2", "Bloodfury Wind Witch:1" } },
+      { "the mob-dropped loot done", { [5] = true }, harpies, { "Bloodfury Harpy:1", "Bloodfury Slayer:1", "Bloodfury Ambusher:1" } },
+      { "every kill objective done", { true, true, nil, true, true }, harpies, {} },
+      { "the element names the mob-dropped loot", {}, { id = "loot", elements = { { kind = "complete", questId = 894, objective = 5 } }, guards = {}, warnings = {} },
+        { "Bloodfury Roguefeather:2", "Bloodfury Wind Witch:1" } },
+      { "the element names loot from objects only", {}, { id = "totem", elements = { { kind = "complete", questId = 894, objective = 6 } }, guards = {}, warnings = {} }, {} },
+      { "the element names loot with no drop data", {}, { id = "feather", elements = { { kind = "complete", questId = 894, objective = 3 } }, guards = {}, warnings = {} }, {} },
       { "the element names one objective", {}, { id = "one", elements = { { kind = "complete", questId = 894, objective = 2 } }, guards = {}, warnings = {} },
         { "Bloodfury Slayer:1" } },
       { "the quest not in the log", {}, { id = "other", elements = { { kind = "complete", questId = 893 } }, guards = {}, warnings = {} }, {} },
@@ -558,7 +572,7 @@ describe("The route arrow on QuestieDB's places", function()
     }
     for _, case in ipairs(cases) do
       finished = case[2]
-      expect({ case[1], names(case[3]) }).to_equal({ case[1], case[4] })
+      expect(case[1] .. " = " .. table.concat(names(case[3]), ", ")).to_equal(case[1] .. " = " .. table.concat(case[4], ", "))
     end
     restore()
   end)

@@ -112,6 +112,12 @@ describe("QuestieDB adapter", function()
     expect(adapter.provides.QuestSource:Quest(2).objectives[3].objects).to_be_nil()
   end)
 
+  it("names each mob that drops a collect objective's item, with its own spawns, and none for an item from objects only", function()
+    expect(adapter.provides.QuestSource:Quest(2).objectives[3].mobs).to_equal({
+      { name = "Sharptalon", points = { { uiMapId = 1438, x = 0.4, y = 0.4 } } } })
+    expect(adapter.provides.QuestSource:Quest(6).objectives[1].mobs).to_be_nil()
+  end)
+
   it("gives one quest's type and flag fields", function()
     local q = adapter.provides.QuestSource:Quest(2)
     expect({ q.flags, q.special, q.sort, q.skill, q.exclusiveTo }).to_equal({ 64, 1, 141, { 186, 50 }, { 4 } })
