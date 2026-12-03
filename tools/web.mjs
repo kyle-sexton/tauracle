@@ -3,7 +3,8 @@
 // data/web-cache/<host>/ with their url, fetch date and route. Usage:
 //   node tools/web.mjs fetch <url> [--max-age <days>] [--budget daily|research]
 // Credit limits (data/refresh.json `web`, shared by every process through a lock file): no firecrawl call at or
-// below the floor of remaining credits; `daily` allows dailyCap credits a day, `research` a total researchBudget.
+// below the floor of remaining credits; `daily` allows dailyCap credits a day (null: no cap), `research` a total
+// researchBudget. tauracle.config.json `webLimits` overrides each (webLimits()).
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -13,6 +14,9 @@ import { repoRoot } from './config.mjs';
 
 const run = promisify(execFile);
 export const LIMITS = { dailyCap: 8, researchBudget: 200, floor: 150 };
+
+/** The credit limits every caller uses: tauracle.config.json `webLimits` over LIMITS; `dailyCap: null` is no daily cap. */
+export const webLimits = (config = {}) => ({ ...LIMITS, ...config.webLimits });
 const REFUSED = /<title>\s*(Just a moment|Attention Required)|cf-chl|challenge-platform|awsWafCookieDomainList|gokuProps/i;
 
 /** { host, name } of the cache file for a url, under the cache root. */
@@ -62,7 +66,7 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
     const remaining = await remainingCredits();
     if (remaining <= limits.floor) throw new Error(`firecrawl credits ${remaining} are at or below the floor ${limits.floor}`);
     if (budget === 'research' && web.researchUsed >= limits.researchBudget) throw new Error(`research budget of ${limits.researchBudget} credits is spent`);
-    if (budget !== 'research' && web.creditsToday >= limits.dailyCap) throw new Error(`daily cap of ${limits.dailyCap} credits is spent`);
+    if (budget !== 'research' && limits.dailyCap != null && web.creditsToday >= limits.dailyCap) throw new Error(`daily cap of ${limits.dailyCap} credits is spent`);
     if (budget === 'research') web.researchUsed += 1;
     else web.creditsToday += 1;
     Object.assign(web, { dailyCap: limits.dailyCap, researchBudget: limits.researchBudget, floor: limits.floor, remaining: remaining - 1 });
@@ -104,7 +108,7 @@ export function liveOptions(config = {}) {
     cacheRoot: join(repoRoot, 'data', 'web-cache'),
     ledgerPath: join(repoRoot, 'data', 'refresh.json'),
     now: () => new Date(),
-    limits: { ...LIMITS, ...config.webLimits },
+    limits: webLimits(config),
     plain: async (url) => {
       const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'text/html' } });
       return { status: res.status, text: await res.text() };

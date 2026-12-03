@@ -14,7 +14,7 @@ import { loadConfig, repoRoot } from './config.mjs';
 import { pickResearch } from './plan.mjs';
 import { guideHash } from './route.mjs';
 import { installedVersions } from './vendor.mjs';
-import { LIMITS, fetchPage as webFetch, liveOptions, slug, withLock } from './web.mjs';
+import { LIMITS, fetchPage as webFetch, liveOptions, slug, webLimits, withLock } from './web.mjs';
 
 const DAY = 86400000;
 
@@ -115,7 +115,8 @@ function firecrawlHost(ctx, host, memo) {
 
 /** The due specs' source URLs: plain ones (all, re-read daily) and firecrawl-only ones (cached via firecrawl, or
  *  uncached on a host only firecrawl has read), never-fetched and then oldest fetch first,
- *  cut to the credits left today; `deferred` counts the firecrawl pages left for a later day. */
+ *  cut to the credits left today under ctx.limits (the limits fetchPage uses; dailyCap null is no cap);
+ *  `deferred` counts the firecrawl pages left for a later day. */
 export function researchTargets(ctx) {
   const ledger = readLedger(ctx.ledgerPath);
   const byUrl = new Map();
@@ -134,8 +135,8 @@ export function researchTargets(ctx) {
   const plain = all.filter((t) => !viaFirecrawl(t));
   const firecrawl = all.filter(viaFirecrawl).sort((a, b) => (a.cache?.fetchedAt ?? '').localeCompare(b.cache?.fetchedAt ?? ''));
   const web = ledger.web ?? {};
-  const cap = web.dailyCap ?? LIMITS.dailyCap;
-  const left = Math.max(0, cap - (web.day === today(ctx.now) ? web.creditsToday ?? 0 : 0));
+  const cap = (ctx.limits ?? LIMITS).dailyCap;
+  const left = cap == null ? Infinity : Math.max(0, cap - (web.day === today(ctx.now) ? web.creditsToday ?? 0 : 0));
   return { plain, rotation: firecrawl.slice(0, left), deferred: Math.max(0, firecrawl.length - left) };
 }
 
@@ -159,9 +160,16 @@ export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions 
   return results;
 }
 
+/** tauracle.config.json, or {} when it is absent. */
+export function localConfig() {
+  const path = join(repoRoot, 'tauracle.config.json');
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+}
+
 /** The live context; --addons, --ledger and --specs point --check, --record and --research at fixtures. */
 export function liveContext(flags = {}) {
   return {
+    limits: webLimits(localConfig()),
     get addonsDir() { return flags.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns'); },
     ledgerPath: flags.ledger ?? join(repoRoot, 'data', 'refresh.json'),
     specsPath: flags.specs ?? join(repoRoot, 'data', 'specs.json'),
@@ -188,10 +196,8 @@ if (import.meta.main) {
     console.log(`lastRun=${r.lastRun} sources=${r.sources.map((s) => `${s.id}:${s.version}`).join(',')} rxp=${r.rxp.version}/${r.rxp.hash} specs=${r.specs.length}`);
   } else if (v.research) {
     const ctx = liveContext(v);
-    const configPath = join(repoRoot, 'tauracle.config.json');
-    const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
     const { deferred } = researchTargets(ctx);
-    const results = await refreshResearch(ctx, { fetchOptions: liveOptions(config), dryRun: v['dry-run'] === true });
+    const results = await refreshResearch(ctx, { fetchOptions: liveOptions(localConfig()), dryRun: v['dry-run'] === true });
     for (const r of results) {
       const page = r.via.startsWith('planned') || r.via === 'error' ? '' : ` cache=${join(ctx.cacheRoot, slug(r.url).host, slug(r.url).name)}`;
       console.log(`url=${r.url} via=${r.via} changed=${r.changed ?? '-'} files=${r.files.join(',')}${page}${r.error ? ` error=${r.error}` : ''}`);

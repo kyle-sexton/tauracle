@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { checkDue, formatCheck, promote, readLedger, record, refreshResearch, researchTargets } from '../tools/refresh.mjs';
 import { pickResearch, readPlanFile, writePlan } from '../tools/plan.mjs';
 import { compileRoutes, guideHash } from '../tools/route.mjs';
+import { webLimits } from '../tools/web.mjs';
 
 const root = join(import.meta.dirname, '..');
 const feral = JSON.parse(readFileSync(join(root, 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -201,6 +202,23 @@ test('an uncached page on a host every cached page reached through firecrawl joi
 test('a ledger from an earlier day leaves the whole daily cap for the rotation', (t) => {
   const { ctx } = researchSandbox(t, { day: '2026-11-18', creditsToday: 8, dailyCap: 8 });
   assert.equal(researchTargets(ctx).rotation.length, 3);
+});
+
+test('the planner takes the daily cap from the limits fetchPage uses (ctx.limits), not the cap the ledger last recorded', (t) => {
+  const { ctx } = researchSandbox(t, { day: '2026-11-19', creditsToday: 8, dailyCap: 8 });
+  assert.equal(researchTargets(ctx).rotation.length, 0);
+  ctx.limits = webLimits({ webLimits: { dailyCap: 1000000 } });
+  assert.equal(researchTargets(ctx).rotation.length, 3);
+  ctx.limits = { ...ctx.limits, dailyCap: 9 };
+  assert.equal(researchTargets(ctx).rotation.length, 1);
+});
+
+test('a null daily cap leaves every firecrawl page in the rotation', (t) => {
+  const { ctx } = researchSandbox(t, { day: '2026-11-19', creditsToday: 500, dailyCap: 8 });
+  ctx.limits = webLimits({ webLimits: { dailyCap: null } });
+  const targets = researchTargets(ctx);
+  assert.equal(targets.rotation.length, 3);
+  assert.equal(targets.deferred, 0);
 });
 
 test('research refresh fetches through web.mjs with --max-age 1 and the daily budget, and reports which pages changed', async (t) => {
