@@ -903,6 +903,48 @@ describe("The bar layout's slots for each macro", function()
   end)
 end)
 
+-- The extra pages a macro marked `forms` also takes: the class's macroPages in the plan's bar roles, each kept while
+-- the character knows one of that page's spells. The rogue's stealth entry is a fixture: the real data lists none.
+local function withMacroPages(class, keys)
+  local entry = {}
+  for k, v in pairs(__roles.classes[class]) do entry[k] = v end
+  entry.macroPages = keys
+  return { classes = { [class] = entry } }
+end
+local ROGUE_STEALTH = withMacroPages("ROGUE", { "stealth" })
+describe("The form pages a forms macro also takes", function()
+  for _, case in ipairs({
+    { what = "a druid knowing Cat Form", class = "DRUID", known = { 768 }, pages = { 7 } },
+    { what = "a druid knowing Cat Form and Prowl", class = "DRUID", known = { 768, 5215 }, pages = { 7, 8 } },
+    { what = "a druid knowing neither", class = "DRUID", known = {}, pages = {} },
+    { what = "a druid knowing Bear Form only (not one of its macro pages)", class = "DRUID", known = { 5487 }, pages = {} },
+    { what = "a rogue whose roles list stealth, knowing Stealth", class = "ROGUE", roles = ROGUE_STEALTH, known = { 1784 }, pages = { 7 } },
+    { what = "a rogue whose roles list stealth, not knowing Stealth", class = "ROGUE", roles = ROGUE_STEALTH, known = {}, pages = {} },
+    { what = "a rogue whose roles list no macro pages", class = "ROGUE", known = { 1784 }, pages = {} },
+    { what = "a warrior (no macro pages) knowing its stances and the druid's form spells", class = "WARRIOR",
+      known = { 2457, 71, 768, 5215 }, pages = {} },
+    { what = "a class the roles do not list", class = "UNLISTED", known = { 768, 5215 }, pages = {} },
+  }) do
+    it("are the known macro pages for " .. case.what, function()
+      local seen
+      local layout, generated, playerClass, known = CS.Layout, ns.GeneratedPlan, api.PlayerClass, game.known
+      CS.Layout = function(list, env)
+        seen = env.formPages
+        return layout(list, env)
+      end
+      ns.GeneratedPlan = { barRoles = case.roles or __roles }
+      api.PlayerClass = function() return case.class end
+      game.known = {}
+      for _, id in ipairs(case.known) do game.known[id] = true end
+      setupDialog():Hide()
+      CS:Offer("again")
+      CS.Layout, ns.GeneratedPlan, api.PlayerClass, game.known = layout, generated, playerClass, known
+      setupDialog():Hide()
+      expect(seen).to_equal(case.pages)
+    end)
+  end
+end)
+
 describe("TAUR_EatDrink follows health and mana", function()
   local EAT = { name = "TAUR_EatDrink", was = "TAUR_Eat", role = "utility", learnedAt = 1, bar = 12, icon = "INV_Misc_Food_11",
     doneIcon = "Spell_Holy_Renew", body = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}" }

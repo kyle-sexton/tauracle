@@ -22,13 +22,29 @@ end
 -- (EUI_ActionBars_Paging.lua: page 6 plus the bonus bar offset), which differ by class: their labels come from the
 -- class's pages in the plan's bar roles (data/research/bar-roles.json).
 CombatSetup.PAGE_NAMES = { [1] = "Main bar", [3] = "Bar 4", [4] = "Bar 5", [5] = "Bar 3", [6] = "Bar 2" }
--- The form pages a macro marked `forms` also takes, at the same button, when the character has the form.
-CombatSetup.FORM_PAGES = { { spell = 768, page = 7 }, { spell = 5215, page = 8 } }
-
---- A class's pages ({ key, page, label }) from the plan's bar roles; none for a class they do not list.
+--- A class's pages ({ key, page, spells, label }) from the plan's bar roles; none for a class they do not list.
 function CombatSetup.ClassPages(roles, class)
   local c = roles and roles.classes and roles.classes[class]
   return c and c.pages or {}
+end
+
+--- The pages a macro marked `forms` also takes, at the same button: the class's macroPages in the plan's bar roles,
+--- in that order, each kept while known(id) says the character has one of the page's spells.
+function CombatSetup.FormPages(roles, class, known)
+  local c, out = roles and roles.classes and roles.classes[class], {}
+  for _, key in ipairs(c and c.macroPages or {}) do
+    for _, p in ipairs(c.pages or {}) do
+      if p.key == key then
+        for _, id in ipairs(p.spells or {}) do
+          if known(id) then
+            out[#out + 1] = p.page
+            break
+          end
+        end
+      end
+    end
+  end
+  return out
 end
 
 --- "Main bar 2", "Bar 2 button 3", a page of `pages` (the class's, ClassPages) "Cat Form bar 1", and a page the class

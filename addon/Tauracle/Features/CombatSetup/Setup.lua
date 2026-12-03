@@ -141,10 +141,7 @@ local function bars()
       table.insert(slots[a.name], slot)
     end
   end
-  local pages = {}
-  for _, f in ipairs(CS.FORM_PAGES) do
-    if api.KnownSpell(f.spell) then pages[#pages + 1] = f.page end
-  end
+  local pages = CS.FormPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass(), api.KnownSpell)
   return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
     formPages = pages, allowed = allowed() }
 end
