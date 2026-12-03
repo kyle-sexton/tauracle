@@ -62,16 +62,20 @@ export function formatCheck({ due, stale, lines }) {
 }
 
 /** Writes lastRun, the installed source versions, the guide hash and each spec's asOf; a spec still over a day
- *  old gets today's lastAttempt, so its research is tried once a day. Keeps the credit ledger (`web`). */
-export async function record(ctx) {
+ *  old gets today's lastAttempt, so its research is tried once a day. Keeps the credit ledger (`web`).
+ *  `installed: false` keeps the recorded sources and guide hash, so sources and route stay due (the game ran). */
+export async function record(ctx, { installed = true } = {}) {
   return withLock(ctx.ledgerPath, async () => {
     const ledger = readLedger(ctx.ledgerPath);
-    const was = new Map((ledger.sources ?? []).map((s) => [s.id, s.version]));
-    const sources = installedVersions(ctx.addonsDir).map((s) => ({ ...s, changed: was.get(s.id) !== s.version }));
     const states = specStates(ctx, ledger).map((s) => ({
       classId: s.spec.classId, specId: s.spec.specId, asOf: s.picked.research.asOf, lastAttempt: s.due ? today(ctx.now) : s.lastAttempt,
     }));
-    const next = { ...ledger, lastRun: ctx.now().toISOString(), sources, rxp: guideHash(join(ctx.addonsDir, 'RXPGuides')), specs: states };
+    const was = new Map((ledger.sources ?? []).map((s) => [s.id, s.version]));
+    const seen = installed ? {
+      sources: installedVersions(ctx.addonsDir).map((s) => ({ ...s, changed: was.get(s.id) !== s.version })),
+      rxp: guideHash(join(ctx.addonsDir, 'RXPGuides')),
+    } : {};
+    const next = { ...ledger, lastRun: ctx.now().toISOString(), ...seen, specs: states };
     writeFileSync(ctx.ledgerPath, `${JSON.stringify(next, null, 2)}\n`);
     return next;
   });
