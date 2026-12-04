@@ -20,6 +20,9 @@ local function prerequisites(q)
   return before[q] or nil
 end
 
+-- QuestSource:Quest per quest (false: no source knows it); defined with the class trainers below.
+local questInfo
+
 local function questName(q)
   local p = prerequisites(q)
   return p and p.name or ("quest " .. q)
@@ -28,7 +31,25 @@ end
 -- The game as the route rules read it. A quest turned in this session counts as done at once, and the level
 -- from PLAYER_LEVEL_UP before UnitLevel has caught up. Waits reads QuestieDB's prerequisites as Questie does
 -- (Features/Quests/Rules.lua): every group quest and one single quest turned in, no exclusive quest taken.
+-- The quests the player abandoned (left the log without a turn-in): TauracleCharacter.route.abandoned = { [questId] =
+-- when }. Their accepts are left (RoutePort.Element) until the player takes the quest again by hand.
+local function abandoned()
+  local c = ns.Plan:Character()
+  c.route = type(c.route) == "table" and c.route or {}
+  c.route.abandoned = type(c.route.abandoned) == "table" and c.route.abandoned or {}
+  return c.route.abandoned
+end
+
 local state = {
+  -- Grey by the game's rule (QuestieLib GetDifficultyColor, Features/Quests/Rules.lua): quest level < player level -
+  -- green range; a quest of unknown level is never grey.
+  Grey = function(self, q)
+    local info = questInfo(q)
+    local level = info and tonumber(info.level)
+    if not level or level <= 0 then return false end
+    return level < self:Level() - ((api.QuestGreenRange and api.QuestGreenRange()) or 5)
+  end,
+  Abandoned = function(_, q) return abandoned()[q] ~= nil end,
   Done = function(_, q) return turnedIn[q] == true or api.IsQuestCompleted(q) end,
   InLog = function(_, q) return not turnedIn[q] and api.IsQuestInLog(q) end,
   Complete = function(_, q) return api.IsQuestComplete(q) end,
@@ -82,9 +103,10 @@ function Route:Current(ctx, st)
   if ctx.mark == nil then ctx.mark = self:Mark(ctx.variant) or {} end
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     if ns.RoutePort.Serves(answer.value, ctx.level) then
-      local step, position, waiting = ns.RoutePort.Current(answer.value, ctx, st)
+      local step, position, waiting, skipped = ns.RoutePort.Current(answer.value, ctx, st)
       if step then
-        return self:Prioritize({ value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting }, ctx, st)
+        return self:Prioritize({ value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting,
+          skipped = skipped }, ctx, st)
       end
     end
   end
@@ -111,6 +133,9 @@ local function guideLabel(steps, i)
   return step and ((step.guide or "?") .. " #" .. tostring(step.index or i)) or "the start"
 end
 
+-- Steps a `route-skip` line names by id. Basis: judgment (enough to check in the journal, short enough for one line).
+local SKIP_NAMED = 5
+
 -- Saves the route's mark at the guide step it shows now, journalling one `route-mark` line when it moves: from, to and
 -- why ("migrated": the first mark saved, where the route stood before; "passed": the walk went through done or
 -- left-out steps; "resumed": the saved step is no longer in the route).
@@ -125,6 +150,16 @@ local function remember(current)
   saved[step.variant] = { id = step.id, from = known and old.id or nil, undo = type(old) == "table" and old.undo or nil }
   ns.Journal:Append("route-mark", step.id, { from = type(old) == "table" and old.id or nil, to = step.id, why = why,
     level = state:Level() })
+  -- The steps the walk left for speed on the way: how many for each reason, and the first few.
+  local left = current.skipped or {}
+  if #left > 0 then
+    local counts, first = {}, {}
+    for i, s in ipairs(left) do
+      counts[s.why] = (counts[s.why] or 0) + 1
+      if i <= SKIP_NAMED then first[#first + 1] = s.id .. "=" .. s.why end
+    end
+    ns.Journal:Append("route-skip", step.id, { grey = counts.grey, abandoned = counts.abandoned, first = table.concat(first, "; ") })
+  end
 end
 
 --- The steps the automations and helpers act on now (RoutePort.Window), with the context and state used and the
@@ -264,7 +299,7 @@ local function placesOn(uiMapId)
 end
 
 local quests = {}
-local function questInfo(q)
+questInfo = function(q)
   if quests[q] == nil then
     local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
     quests[q] = answer and answer.value or false
@@ -444,6 +479,17 @@ ns.Events:On("TRAINER_SHOW", function()
   end
 end)
 
+-- RoutePort.MapLevels per route, built once.
+local mapLevels = setmetatable({}, { __mode = "k" })
+local function mapLevelOf(steps)
+  local levels = mapLevels[steps]
+  if not levels then
+    levels = ns.RoutePort.MapLevels(steps)
+    mapLevels[steps] = levels
+  end
+  return function(uiMapId) return levels[uiMapId] end
+end
+
 --- Puts the trainer the player chose (Route:Train), else a training stop, a class quest or a finished quest's turn-in
 --- ahead of the guide's step (RoutePort.Priority), for the player's own state only, unless the player skipped it; sets
 --- `note` when a key spell waits on money, and `later` to the class quest left for later (RoutePort.Priority's third
@@ -468,11 +514,16 @@ function Route:Prioritize(current, ctx, st)
   if not (stops or classQuests or turnIns or flightPaths) then return current end
   local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
   local player = playerPoint()
+  -- A flight path stop serves the map the player is on or the guide step's (RoutePort.FarFlight).
+  local maps, at = {}, current.value.point
+  if ctx.uiMapId then maps[ctx.uiMapId] = true end
+  if at and at.uiMapId then maps[at.uiMapId] = true end
   local input = { stops = stops, classQuests = classQuests, turnIns = turnIns, training = p, player = player,
     step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {},
     turnins = turnIns and finished(player, ctx.skipped) or {}, flightPaths = flightPaths,
     unlearned = flightPaths and ns.Flights:Unlearned(fpAhead(current.steps, current.position)) or {},
-    shown = self.current and self.current.inserted and self.current.value.id or nil }
+    shown = self.current and self.current.inserted and self.current.value.id or nil,
+    maps = maps, level = ctx.level, mapLevel = mapLevelOf(current.steps), farFlights = {} }
   if stops or classQuests then input.hearth = { ready = api.HearthReady() == true, place = api.BindLocation() } end
   if stops then input.trainers = trainerInputs(ctx.uiMapId, player) end
   for _, q in ipairs(classQuests and p.quests or {}) do
@@ -490,6 +541,12 @@ function Route:Prioritize(current, ctx, st)
   end
   local step, note, later = ns.RoutePort.Priority(input)
   current.note, current.later = note, later
+  local far = input.farFlights[1]
+  if far or self.farFlight then
+    ns.Journal:AppendChanged("route-fp-far", far and far.name or "none", { id = far and far.id, why = far and far.why, count = #input.farFlights,
+      step = current.value.id }, tostring(far and far.id) .. "|" .. tostring(far and far.why))
+  end
+  self.farFlight = far
   -- A stop the player set aside (Skip step) stays aside.
   if step and not ns.RoutePort.Skipped(step, ctx) then current.guided, current.value, current.inserted = current.value, step, true end
   return current
@@ -973,7 +1030,8 @@ function Route:Uses(ctx, st)
   local used = {}
   for i = current.position, #current.steps do
     for _, element in ipairs(current.steps[i].elements) do
-      if element.questId and ns.RoutePort.Element(element, ctx, st) ~= nil then used[element.questId] = true end
+      local status, why = ns.RoutePort.Element(element, ctx, st)
+      if element.questId and (status ~= nil or why ~= nil) then used[element.questId] = true end
     end
   end
   -- A quest in the log is never left behind: its steps behind the current one keep it on the route.
@@ -1033,7 +1091,7 @@ function Route:Realignment(ctx)
         local info = questInfo(q)
         return info and tonumber(info.level) or nil
       end }
-      local position, step = ns.RoutePort.Realign(steps, ctx, state, look)
+      local position, step, why = ns.RoutePort.Realign(steps, ctx, state, look)
       if not position then return nil end
       local saved = self:Mark(ctx.variant)
       local from = saved and ns.RoutePort.Find(steps, saved.id)
@@ -1042,8 +1100,9 @@ function Route:Realignment(ctx)
         from = ns.RoutePort.Start(steps, ctx, state)
       end
       if from == position then return nil end
-      return { variant = ctx.variant, id = step.id, steps = steps, position = position, step = step, from = from,
-        line = string.format("Realign: move from %s to %s — %s", guideLabel(steps, from), guideLabel(steps, position), stepWords(step)) }
+      return { variant = ctx.variant, id = step.id, steps = steps, position = position, step = step, from = from, why = why,
+        line = string.format("Realign: move from %s to %s — %s%s", guideLabel(steps, from), guideLabel(steps, position), stepWords(step),
+          why == "log" and " (a quest in your log)" or "") }
     end
   end
   return nil
@@ -1058,7 +1117,7 @@ function Route:Realign()
   local old = saved[plan.variant]
   local undo = type(old) == "table" and { id = old.id, from = old.from } or { none = true }
   saved[plan.variant] = { id = plan.id, undo = undo }
-  ns.Journal:Append("route-mark", plan.id, { from = undo.id, to = plan.id, why = "realign", level = state:Level() })
+  ns.Journal:Append("route-mark", plan.id, { from = undo.id, to = plan.id, why = "realign", target = plan.why, level = state:Level() })
   self.lastId = false
   self:Refresh()
   return plan
@@ -1282,6 +1341,19 @@ ns.Events:On("QUEST_TURNED_IN", function(questId)
   if questId then turnedIn[questId] = true end
   schedule()
 end)
+-- A quest that leaves the log and is not turned in within ABANDON_WAIT seconds (QUEST_TURNED_IN may come after
+-- QUEST_REMOVED) was abandoned: kept for the character and journalled as `route-abandon`.
+Route.ABANDON_WAIT = 1
+function Route:Removed(questId)
+  if type(questId) ~= "number" then return end
+  api.After(Route.ABANDON_WAIT, function()
+    if turnedIn[questId] or api.IsQuestCompleted(questId) or api.IsQuestInLog(questId) then return end
+    abandoned()[questId] = api.Now()
+    ns.Journal:Append("route-abandon", tostring(questId), { name = questName(questId), level = state:Level() })
+    Route:Schedule()
+  end)
+end
+ns.Events:On("QUEST_REMOVED", function(questId) Route:Removed(questId) end)
 ns.Events:On("PLAYER_LEVEL_UP", function(level)
   levelUp = tonumber(level)
   schedule()

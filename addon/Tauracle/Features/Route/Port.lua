@@ -81,7 +81,10 @@ local function reached(state, level, xp)
 end
 
 --- "done", "open", "unavailable" (an accept the player cannot take yet, state:Waits), or nil when the element does not
---- count (a hint, filtered out, or a turn-in of a quest never taken).
+--- count (a hint, filtered out, or a turn-in of a quest never taken). A quest element the route leaves for speed is nil
+--- with why as the second return: "grey" (state:Grey, the game's grey rule: an accept, or the objectives and turn-in of
+--- a quest in the log not finished yet; a finished one is still handed in) or "abandoned" (an accept of a quest the
+--- player abandoned and has not taken again, state:Abandoned).
 function Port.Element(element, ctx, state)
   if not applies(element.filter, ctx) then return nil end
   local kind, q = element.kind, element.questId
@@ -93,12 +96,15 @@ function Port.Element(element, ctx, state)
   end
   if kind == "accept" then
     if state:Done(q) or state:InLog(q) then return "done" end
+    if state.Abandoned and state:Abandoned(q) then return nil, "abandoned" end
+    if state.Grey and state:Grey(q) then return nil, "grey" end
     return (state.Waits and state:Waits(q)) and "unavailable" or "open"
   end
   if kind ~= "turnin" and kind ~= "complete" then return nil end
   if state:Done(q) then return "done" end
   if not state:InLog(q) then return nil end
   if kind == "complete" and (state:Complete(q) or (element.objective and state:Objective(q, element.objective))) then return "done" end
+  if state.Grey and not state:Complete(q) and state:Grey(q) then return nil, "grey" end
   return "open"
 end
 
@@ -242,23 +248,43 @@ local function openCount(step, ctx, state)
   return count
 end
 
+--- Why a step that applies has no open element though a quest element on it is not done: "grey" or "abandoned"
+--- (Port.Element's second return; "grey" when both), nil when it has none such.
+function Port.Left(step, ctx, state)
+  local found
+  for _, element in ipairs(step.elements) do
+    local status, why = Port.Element(element, ctx, state)
+    if status == "open" then return nil end
+    if why and found ~= "grey" then found = why end
+  end
+  return found
+end
+
 --- Up to n steps to do, from now on, each { step, position }, as RestedXP walks a guide: from the saved mark
 --- (Port.Start), each step that applies and has an open quest, xp or flight path element, in order. The walk passes a
 --- step whose elements are done, whose guards or filter leave it out, or that the player set aside; a step done
 --- before the walk reaches it (a quest taken early, a flight path learned early) is passed when reached, never
 --- jumped to, so an open step before it is never left behind. An accept the player cannot take yet (state:Waits)
---- never blocks. The first also carries `passed`: those accepts on the steps from ctx.mark.from (else the start) up
---- to it, which is why the route moved on. The first's position is the mark to save.
+--- never blocks, and neither does a grey quest or an abandoned accept (Port.Element). The first also carries `passed`:
+--- those accepts on the steps from ctx.mark.from (else the start) up to it, which is why the route moved on; and
+--- `skipped`: { { position, id, why } } for the steps from the start up to it left only because their quests are grey or
+--- abandoned (Port.Left). The first's position is the mark to save.
 function Port.Upcoming(steps, ctx, state, n)
   if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
   local start, out = Port.Start(steps, ctx, state), {}
+  local skipped = {}
   for i = start, #steps do
-    if (openCount(steps[i], ctx, state) or 0) > 0 then
+    local count = openCount(steps[i], ctx, state)
+    if (count or 0) > 0 then
       out[#out + 1] = { step = steps[i], position = i }
       if #out >= n then break end
+    elseif count and not out[1] then
+      local why = Port.Left(steps[i], ctx, state)
+      if why then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = why } end
     end
   end
   if out[1] then
+    out[1].skipped = skipped
     local from = ctx.mark and Port.Find(steps, ctx.mark.from) or start
     if from > start then from = start end
     local passed = {}
@@ -283,7 +309,8 @@ function Port.Behind(steps, ctx, state, position)
   local ahead = {}
   for i = position, #steps do
     for _, element in ipairs(steps[i].elements) do
-      if element.questId and Port.Element(element, ctx, state) ~= nil then ahead[element.questId] = true end
+      local status, why = Port.Element(element, ctx, state)
+      if element.questId and (status ~= nil or why ~= nil) then ahead[element.questId] = true end
     end
   end
   local out = {}
@@ -308,36 +335,81 @@ end
 -- above the player (Basis: owner's brief, "not more than 3 above"; the game colours 3-4 above orange, 5+ red).
 Port.REALIGN_RED = 3
 
---- The step RestedXP would put this character at now: the first step, from the start of the chain, that applies (the
---- guides' #maxlevel, the steps' filters and guards), is not set aside, and has an open element of a quest not in the
---- log, none of those quests above the player's level + REALIGN_RED and at least one of known level and not grey.
---- Grey is the game's rule (QuestieLib GetDifficultyColor): quest level < player level - greenRange. look = { level =
---- function(questId) -> quest level or nil, greenRange }. Returns the position and the step, or nil when no step
---- qualifies. Steps without a quest (xp, flight paths, hints) are passed, and so are the steps of quests in the log:
---- D43 keeps those (Port.Behind), so Realign never walks the route back for one.
+-- Realign goes to a quest already in the log only when it pays full experience: quest level >= player level -
+-- REALIGN_FULL. Basis: the server's quest experience penalty (Features/Quests/Rules.lua Rules.Xp, cmangos) cuts the
+-- experience of a quest more than 5 levels below the player (60% at 7 below, the last level before grey at 26).
+Port.REALIGN_FULL = 5
+
+-- A guide's steps from a Realign candidate on are mostly grey when more than this share of their quest work (accepts of
+-- quests not taken, objectives and turn-ins of quests in the log, of known level) is grey. Basis: owner's brief ("never
+-- land on a step whose whole guide section ahead is mostly grey"); half is where most of the section pays grey xp.
+Port.REALIGN_GREY_SHARE = 0.5
+
+-- Whether the steps of steps[i]'s guide from i on are mostly grey (REALIGN_GREY_SHARE) for quests below `greyBelow`.
+local function mostlyGrey(steps, i, ctx, state, look, greyBelow)
+  local guide, grey, total = steps[i].guide, 0, 0
+  for j = i, #steps do
+    local step = steps[j]
+    if step.guide ~= guide then break end
+    if not step.optional and not step.completewith and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state) then
+      for _, e in ipairs(step.elements) do
+        local q = e.questId
+        local work = q and applies(e.filter, ctx) and not state:Done(q)
+          and ((e.kind == "accept" and not state:InLog(q) and not (state.Abandoned and state:Abandoned(q)))
+            or ((e.kind == "complete" or e.kind == "turnin") and state:InLog(q)))
+        local l = work and look.level and look.level(q)
+        if l then
+          total = total + 1
+          if l < greyBelow then grey = grey + 1 end
+        end
+      end
+    end
+  end
+  return total > 0 and grey > total * Port.REALIGN_GREY_SHARE
+end
+
+--- Where Realign puts this character for the fastest leveling, over the steps that apply (the guides' #maxlevel, the
+--- steps' filters and guards), are not set aside and have an open element (Port.Element: never a grey quest or an
+--- abandoned accept), passing every step whose guide is mostly grey from it on (REALIGN_GREY_SHARE) or that has an open
+--- accept above the player's level + REALIGN_RED: first the earliest step with an open objective or turn-in of a quest
+--- in the log that pays full experience (REALIGN_FULL; no pickup travel), else the earliest with an open accept of a
+--- quest of known level and not grey. Grey is the game's rule (QuestieLib GetDifficultyColor): quest level < player level -
+--- greenRange. look = { level = function(questId) -> quest level or nil, greenRange }. Returns the position, the step
+--- and why ("log" | "new"), or nil when no step qualifies. Steps without a quest (xp, flight paths, hints) are passed.
 function Port.Realign(steps, ctx, state, look)
   local level = state:Level()
   local grey, red = level - (look.greenRange or 5), level + Port.REALIGN_RED
+  local fresh
   for i, step in ipairs(steps) do
     if (openCount(step, ctx, state) or 0) > 0 then
-      local fit, tooHigh = false, false
+      local serves, fit, tooHigh = false, false, false
       for _, element in ipairs(step.elements) do
-        if element.questId and not state:InLog(element.questId) and Port.Element(element, ctx, state) == "open" then
-          local q = look.level and look.level(element.questId)
-          if q ~= nil and q >= grey then fit = true end
-          if q ~= nil and q > red then tooHigh = true end
+        local id = element.questId
+        if id and Port.Element(element, ctx, state) == "open" then
+          local q = look.level and look.level(id)
+          if state:InLog(id) then
+            if element.kind ~= "accept" and q ~= nil and q >= level - Port.REALIGN_FULL then serves = true end
+          else
+            if q ~= nil and q >= grey then fit = true end
+            if q ~= nil and q > red then tooHigh = true end
+          end
         end
       end
-      if fit and not tooHigh then return i, step end
+      if (serves or (fit and not fresh)) and not tooHigh and not mostlyGrey(steps, i, ctx, state, look, grey) then
+        if serves then return i, step, "log" end
+        fresh = i
+      end
     end
   end
+  if fresh then return fresh, steps[fresh], "new" end
   return nil
 end
 
---- The step to do now, its position and the elements passed on the way (Port.Upcoming's first).
+--- The step to do now, its position, the elements passed on the way and the steps left as grey or abandoned
+--- (Port.Upcoming's first).
 function Port.Current(steps, ctx, state)
   local first = Port.Upcoming(steps, ctx, state, 1)[1]
-  if first then return first.step, first.position, first.passed end
+  if first then return first.step, first.position, first.passed, first.skipped end
   return nil
 end
 
@@ -563,7 +635,8 @@ end
 --- frame's travel leg); 3 a minor spell within MINOR_DETOUR, or a minor class quest within KEY_DETOUR, or a finished quest (`turnIns` on, input.turnins = { { questId, questName, point?, world?, by? (who takes it),
 --- zone? } }) whose
 --- finisher is within TURNIN_DETOUR, or a flight path the character lacks (`flightPaths` on, input.unlearned =
---- Flights:Unlearned's list) whose flight master is within TURNIN_DETOUR. A class quest or turn-in the guide names further on is left to the guide, so
+--- Flights:Unlearned's list) whose flight master is within TURNIN_DETOUR and not Port.FarFlight (input.maps, mapLevel,
+--- level; each one left so goes into input.farFlights = { { id, name, why } } when given). A class quest or turn-in the guide names further on is left to the guide, so
 --- taking it early never moves the route's mark past the steps between.
 --- Class quests "way" (On the way) go by that rule, a key one within KEY_QUEST_DETOUR; "now" (Right away) puts each
 --- one the guide does not name at tier 1, however far (past KEY_DETOUR a quick trip names the travel leg). On "way",
@@ -658,7 +731,9 @@ function Port.Priority(input)
   end
   for _, f in ipairs(input.flightPaths and input.unlearned or {}) do
     local yards = detour(input.player, f.world, input.step)
-    if yards <= Port.TURNIN_DETOUR then
+    local far = yards <= Port.TURNIN_DETOUR and Port.FarFlight(f, input)
+    if far and input.farFlights then input.farFlights[#input.farFlights + 1] = { id = f.id, name = f.name, why = far } end
+    if yards <= Port.TURNIN_DETOUR and not far then
       offer(3, yards, "fp:" .. f.id, function()
         return inserted("tauracle:fp:" .. f.id, "Flight path", nil, string.format("Get the %s flight path (%s)", f.town or "?", f.name or "?"),
           f.point, { { kind = "fp", location = f.location } })
@@ -666,6 +741,30 @@ function Port.Priority(input)
     end
   end
   return best and best.make() or nil, note, later
+end
+
+--- Why a flight master a short detour away (Priority's flight path stop) is still no stop on the way, or nil when it is
+--- one: "map" when input.maps ({ [uiMapId] = true }: the player's map and the next guide step's) does not hold its map,
+--- so it serves neither where the player is nor where the route goes; "level" when its map's level (input.mapLevel(
+--- uiMapId): the lowest level of a guide the route sends there, nil when none does) is above input.level + REALIGN_RED,
+--- a zone the route reaches only later. Both apply only when the input carries them.
+function Port.FarFlight(f, input)
+  local map = f.point and f.point.uiMapId
+  if input.maps and next(input.maps) and map and not input.maps[map] then return "map" end
+  local level = input.mapLevel and map and input.mapLevel(map)
+  if level and input.level and level > input.level + Port.REALIGN_RED then return "level" end
+  return nil
+end
+
+--- The lowest guide level (step.first) of the steps whose point is on each map: { [uiMapId] = level }, the level a route
+--- first sends the player to a zone.
+function Port.MapLevels(steps)
+  local out = {}
+  for _, step in ipairs(steps) do
+    local map = step.point and step.point.uiMapId
+    if map and step.first and (out[map] == nil or step.first < out[map]) then out[map] = step.first end
+  end
+  return out
 end
 
 --- The step frame's dim line for a class quest left for later ({ questName, zone?, more = how many others wait }):
