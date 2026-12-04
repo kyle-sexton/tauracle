@@ -5,6 +5,10 @@
 //   node tools/consensus.mjs [--quest <id>] [--dry-run] [--max-pages <n>] [--budget daily|research]
 //                            [--config <tauracle.config.json>] [--data <data/quests>] [--observed <file>] [--questie <QuestieDB folder>]
 //                            [--cache-only] [--out <folder for quests.json and checked.json, default data/overrides>]
+//                            [--all]
+// --all checks every QuestieDB quest in data/quests as well as the route and the game record, merges into the existing
+// overrides, prints `progress done=<n>/<total> pages=<p> credits=<c>` every PROGRESS_EVERY quests and writes
+// quests.json and checked.json at each of those lines, so a killed run resumes from what it wrote and the page cache.
 // Wowhead pages (Firecrawl raw HTML through tools/web.mjs, one credit each) are read only when a quest is new to the
 // raw cache, its tooltip hash changed, or QuestieDB's version changed (data/overrides/checked.json); otherwise the
 // cached page is used. ForeverDB is read only with tauracle.config.json `foreverdb.apiKey`.
@@ -34,6 +38,8 @@ export const RADIUS = 3;
 export const MIN_SOURCE_SHARE = 0.01;
 /** Source pages read per objective item when the quest page maps no spot for it. */
 const MAX_SOURCE_PAGES = 3;
+/** Quests between progress lines and checkpoint writes. */
+export const PROGRESS_EVERY = 50;
 
 const WOWHEAD = 'https://www.wowhead.com/forever';
 const TOOLTIP = 'https://nether.wowhead.com/forever/tooltip/quest';
@@ -431,41 +437,48 @@ const headerDate = (text) => /^fetchedAt: (.+)$/m.exec(text)?.[1] ?? null;
  * One consensus run. deps: { questIds, questie: Map id->row, observed: {id: entry}, questieVersion, state: {id:
  * {tooltipHash, questieVersion}}, existing: overrides object, read(url, { raw, maxAgeDays }) -> { via, text }
  * (tools/web.mjs fetchPage), cached(url, raw) -> boolean, foreverdb(id) -> json text | null (null: no key),
- * areas, maxPages, merge }. Returns { lines, overrides, state, code }.
+ * areas, maxPages, merge, every, progress(line), checkpoint({ overrides, state }) }. Every `every` quests and after
+ * the last, progress gets `progress done=<n>/<total> pages=<p> credits=<c>` and checkpoint the results so far.
+ * Returns { lines, overrides, state, code }.
  */
 export async function runConsensus(deps) {
-  const { questIds, questie, observed = {}, questieVersion, state = {}, existing = {}, read, cached, foreverdb = null, areas, maxPages = Infinity, merge = false, now = () => null } = deps;
+  const { questIds, questie, observed = {}, questieVersion, state = {}, existing = {}, read, cached, foreverdb = null, areas, maxPages = Infinity, merge = false, now = () => null,
+    every = PROGRESS_EVERY, progress = null, checkpoint = null } = deps;
   const lines = [];
   const overrides = merge ? { ...existing } : {};
   const nextState = { ...state };
   let code = 0;
   let pagesRead = 0;
+  let credits = 0;
+  const spent = (got) => { if (got.via === 'firecrawl') credits += 1; return got; };
   const readPages = new Set();
   if (!foreverdb) lines.push('skipped source=foreverdb reason="no foreverdb.apiKey in tauracle.config.json"');
 
   /** A raw Wowhead page: cached unless `force`; null (logged) when the page budget or a credit limit stops it. */
   const page = async (questId, url, force) => {
     const fresh = force && !readPages.has(url);
-    if (!fresh && cached(url, true)) return read(url, { raw: true, maxAgeDays: Infinity });
+    if (!fresh && cached(url, true)) return spent(await read(url, { raw: true, maxAgeDays: Infinity }));
     if (pagesRead >= maxPages) { lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="page budget of ${maxPages} spent"`); return null; }
     try {
       const got = await read(url, { raw: true, maxAgeDays: 0 });
       if (got.via !== 'cache') pagesRead += 1;
       readPages.add(url);
-      return got;
+      return spent(got);
     } catch (error) {
       lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="${error.message}"`);
       return null;
     }
   };
 
-  for (const questId of [...new Set(questIds)].sort((a, b) => a - b)) {
+  const ids = [...new Set(questIds)].sort((a, b) => a - b);
+  let done = 0;
+  for (const questId of ids) {
     try {
       const row = questie.get(questId) ?? null;
       const game = observed[questId] ?? null;
       let tip = null;
       try {
-        const t = await read(`${TOOLTIP}/${questId}`, { raw: false, maxAgeDays: 1 });
+        const t = spent(await read(`${TOOLTIP}/${questId}`, { raw: false, maxAgeDays: 1 }));
         tip = parseTooltip(rawBody(t.text));
       } catch (error) {
         if (error instanceof ParseError) throw error;
@@ -526,6 +539,11 @@ export async function runConsensus(deps) {
       code = 1;
       lines.push(`quest=${questId} failed reason="${error.message}"`);
     }
+    done += 1;
+    if (done % every === 0 || done === ids.length) {
+      progress?.(`progress done=${done}/${ids.length} pages=${pagesRead} credits=${credits}`);
+      checkpoint?.({ overrides, state: nextState });
+    }
   }
   lines.push(`done quests=${new Set(questIds).size} overrides=${Object.keys(overrides).length} pages=${pagesRead} code=${code}`);
   return { lines, overrides, state: nextState, code };
@@ -533,6 +551,10 @@ export async function runConsensus(deps) {
 
 /** QuestieDB's version from a TOC's `## Version:` line, or 'unknown'. */
 export const questieVersionOf = (toc) => /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? 'unknown';
+
+/** --all's quest ids: every QuestieDB quest, the route's and the game record's, once each, ascending. */
+export const allQuestIds = ({ questie, route, observed }) => [...new Set([...questie.keys(), ...route, ...Object.keys(observed).map(Number)])]
+  .sort((a, b) => a - b);
 
 /** The --quest value as a quest id; throws unless it is a positive integer. */
 export function questIdArg(value) {
@@ -552,7 +574,7 @@ function writeAtomic(path, text) {
 async function main() {
   const { values: cli } = parseArgs({
     options: {
-      quest: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'cache-only': { type: 'boolean' }, 'max-pages': { type: 'string' }, budget: { type: 'string' },
+      quest: { type: 'string' }, all: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'cache-only': { type: 'boolean' }, 'max-pages': { type: 'string' }, budget: { type: 'string' },
       config: { type: 'string' }, data: { type: 'string' }, observed: { type: 'string' }, questie: { type: 'string' }, out: { type: 'string' },
     },
   });
@@ -572,6 +594,7 @@ async function main() {
   const observedPath = cli.observed ?? join(repoRoot, 'data', 'observed', 'quests.json');
   const observed = readJson(observedPath, {});
   if (!existsSync(observedPath)) console.log(`skipped source=game reason="no ${observedPath}"`);
+  if (cli.all && cli.quest !== undefined) throw new Error('--all and --quest exclude each other');
   let questIds;
   if (cli.quest !== undefined) questIds = [questIdArg(cli.quest)];
   else {
@@ -580,8 +603,13 @@ async function main() {
     const route = routeQuestIds(compileInstalled(addons, maps).guides, tally);
     if (tally.negative) console.log(`route ids normalized kind=negative elements=${tally.negative} (skip-if-missing form, read as the positive id)`);
     if (tally.invalid) console.log(`route ids dropped kind=invalid elements=${tally.invalid} (no integer quest id)`);
-    questIds = [...new Set([...route, ...Object.keys(observed).map(Number)])];
-    console.log(`inputs route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`);
+    if (cli.all) {
+      questIds = allQuestIds({ questie, route, observed });
+      console.log(`inputs all questie=${questie.size} route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`);
+    } else {
+      questIds = [...new Set([...route, ...Object.keys(observed).map(Number)])];
+      console.log(`inputs route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`);
+    }
   }
   const live = liveOptions(config);
   const budget = cli.budget ?? 'daily';
@@ -609,16 +637,20 @@ async function main() {
   const outDir = cli.out ?? join(repoRoot, 'data', 'overrides');
   const overridesPath = join(outDir, 'quests.json');
   const statePath = join(outDir, 'checked.json');
+  const write = ({ overrides, state }) => {
+    writeAtomic(overridesPath, stableJson(overrides));
+    writeAtomic(statePath, stableJson(state));
+  };
   const result = await runConsensus({
     questIds, questie, observed, questieVersion, areas, read, cached, foreverdb,
-    state: readJson(statePath, {}), existing: readJson(overridesPath, {}), merge: Boolean(cli.quest),
+    state: readJson(statePath, {}), existing: readJson(overridesPath, {}), merge: Boolean(cli.quest !== undefined || cli.all),
+    progress: (line) => console.log(line), checkpoint: cli.all && !dryRun ? write : null,
     maxPages: cli['max-pages'] === undefined ? Infinity : Number(cli['max-pages']), now: () => new Date().toISOString(),
   });
   for (const l of result.lines) console.log(l);
   if (dryRun) console.log('dry-run: wrote nothing');
   else {
-    writeAtomic(overridesPath, stableJson(result.overrides));
-    writeAtomic(statePath, stableJson(result.state));
+    write(result);
     console.log(`wrote ${overridesPath}`);
   }
   process.exitCode = result.code;
