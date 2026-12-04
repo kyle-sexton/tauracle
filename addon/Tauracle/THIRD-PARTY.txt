@@ -1,5 +1,16 @@
 Tauracle's Training slice (Features/Training/Service.lua) ports the trainer pricing and replaced-rank rules of
-WhatsTraining by Sveng, under this licence:
+WhatsTraining by Sveng, and the repository's tests keep cut-down excerpts of WhatsTraining's files as fixtures
+(each opens with a `licence: MIT WhatsTraining` line):
+  tests/fixtures/vendor/AddOns/WhatsTraining/Classes/WeaponSkills.lua
+  tests/fixtures/vendor/AddOns/WhatsTraining/Classes/Camelot/Druid.lua
+  tests/fixtures/vendor/AddOns/WhatsTraining/Classes/Camelot/Hunter.lua
+  tests/fixtures/vendor/AddOns/WhatsTraining/Classes/Camelot/HunterPets.lua
+  tests/fixtures/vendor/AddOns/WhatsTraining/Classes/Camelot/QuestSpells.lua
+  tests/fixtures/vendor/AddOns/WhatsTraining/Classes/Camelot/TrainerFactions.lua
+  tests/fixtures/vendor/AddOns/WhatsTraining/Classes/Camelot/WarlockTomes.lua
+  tests/fixtures/vendor/AddOns/WhatsTraining/Classes/Camelot/WeaponSkills.lua
+  tests/fixtures/vendor/AddOns/WhatsTraining/Crafting/Recipes/Camelot/Mining.lua
+All of it is under this licence:
 
 MIT License
 
@@ -32,3 +43,55 @@ as we want to take or need, into our own add-on, so he gave me a full license th
 Under that grant Tauracle commits his shipped data (Learned.lua's spots, cave entrances and notes; Travel.lua's
 docks and zone crossings) as Sources/NextStep/Data.lua, made by tools/nextstep.mjs, and follows his learning,
 cave-entrance and travel logic (Features/Quests/Spots.lua, Features/Quests/Learn.lua, Features/Route/Guide.lua).
+
+---
+
+QuestieDB by the Questie team. The repository's tests keep cut-down
+excerpts of QuestieDB's files as fixtures (each opens with a `licence: GPL-3.0 QuestieDB` line):
+  tests/fixtures/vendor/AddOns/QuestieDB/QuestieDB_Camelot.toc
+  tests/fixtures/vendor/AddOns/QuestieDB/QuestieDB_Forever.toc
+  tests/fixtures/vendor/AddOns/QuestieDB/src/api.lua
+  tests/fixtures/vendor/AddOns/QuestieDB/src/config.lua
+  tests/fixtures/vendor/AddOns/QuestieDB/support/Forever/Zones/areaIdToUiMapId.lua
+  tests/fixtures/questxp/xpDB-classic.lua
+  tests/fixtures/questxp/xpDB-traces.lua
+Those excerpts are licensed under the GNU General Public License, version 3 (GPL-3.0):
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General
+Public License as published by the Free Software Foundation, version 3 of the License.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+more details.
+
+The full licence text: https://www.gnu.org/licenses/gpl-3.0.txt
+
+---
+
+GatherLite by Wuild. The repository's tests keep cut-down excerpts of GatherLite's files as fixtures (each opens
+with a `licence: MIT GatherLite` line):
+  tests/fixtures/vendor/AddOns/GatherLite/plugins/database/data/forever.lua
+  tests/fixtures/vendor/AddOns/GatherLite/scripts/nodes.lua
+Those excerpts are under this licence:
+
+MIT License
+
+Copyright (c) 2019 Wuild
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
