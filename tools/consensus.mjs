@@ -11,7 +11,9 @@
 // quests.json and checked.json at each of those lines, so a killed run resumes from what it wrote and the page cache.
 // Wowhead pages (Firecrawl raw HTML through tools/web.mjs, one credit each) are read only when a quest is new to the
 // raw cache, its tooltip hash changed, or QuestieDB's version changed (data/overrides/checked.json); otherwise the
-// cached page is used. ForeverDB is read only with tauracle.config.json `foreverdb.apiKey`.
+// cached page is used. A page whose fetch failed is recorded in checked.json (`failed`: url -> { at, reason,
+// tooltipHash, questieVersion }) and tried again only after RETRY_DAYS or when the quest's inputs change. A quest with
+// a page it could not read keeps its existing override unchanged. ForeverDB is read only with tauracle.config.json `foreverdb.apiKey`.
 // QuestieDB objective `count` in data/quests is not a count (the dump writes QuestieDB's icon type there), so it is
 // never read; counts come from the game or Wowhead only.
 import { createHash } from 'node:crypto';
@@ -40,8 +42,13 @@ export const MIN_SOURCE_SHARE = 0.01;
 const MAX_SOURCE_PAGES = 3;
 /** Quests between progress lines and checkpoint writes. */
 export const PROGRESS_EVERY = 50;
+/** Days before a page whose fetch failed is tried again, unless the quest's inputs change first. */
+export const RETRY_DAYS = 7;
+/** A read stopped by --cache-only, --dry-run or a credit limit: no failure of the page, so it is not recorded. */
+const STOPPED = /--cache-only|--dry-run|at or below the floor|budget of \d+ credits is spent|daily cap of \d+ credits is spent/;
 
 const WOWHEAD = 'https://www.wowhead.com/forever';
+const DAY = 86400000;
 const TOOLTIP = 'https://nether.wowhead.com/forever/tooltip/quest';
 const FOREVERDB = 'https://api.foreverdb.net/api/v1/quests';
 
@@ -438,7 +445,7 @@ const headerDate = (text) => /^fetchedAt: (.+)$/m.exec(text)?.[1] ?? null;
  * {tooltipHash, questieVersion}}, existing: overrides object, read(url, { raw, maxAgeDays }) -> { via, text }
  * (tools/web.mjs fetchPage), cached(url, raw) -> boolean, foreverdb(id) -> json text | null (null: no key),
  * areas, maxPages, merge, every, progress(line), checkpoint({ overrides, state }) }. Every `every` quests and after
- * the last, progress gets `progress done=<n>/<total> pages=<p> credits=<c>` and checkpoint the results so far.
+ * the last, progress gets `progress done=<n>/<total> pages=<p> credits=<c> failed=<f>` and checkpoint the results so far.
  * Returns { lines, overrides, state, code }.
  */
 export async function runConsensus(deps) {
@@ -451,21 +458,43 @@ export async function runConsensus(deps) {
   let pagesRead = 0;
   let credits = 0;
   const spent = (got) => { if (got.via === 'firecrawl') credits += 1; return got; };
+  let failures = 0;
   const readPages = new Set();
+  const failedNow = new Map();
   if (!foreverdb) lines.push('skipped source=foreverdb reason="no foreverdb.apiKey in tauracle.config.json"');
 
-  /** A raw Wowhead page: cached unless `force`; null (logged) when the page budget or a credit limit stops it. */
-  const page = async (questId, url, force) => {
+  /**
+   * A raw Wowhead page: cached unless `force`; null (logged, `quest.unread` set) when the page budget, a credit
+   * limit, a failed fetch or a recorded failure still waiting for its retry stops it. `quest`: { questId, prior,
+   * changed, inputs, failed, unread }.
+   */
+  const page = async (quest, url, force) => {
+    const { questId } = quest;
     const fresh = force && !readPages.has(url);
     if (!fresh && cached(url, true)) return spent(await read(url, { raw: true, maxAgeDays: Infinity }));
-    if (pagesRead >= maxPages) { lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="page budget of ${maxPages} spent"`); return null; }
+    const recorded = failedNow.get(url) ?? quest.prior?.failed?.[url];
+    const sameInputs = recorded && !quest.changed && recorded.tooltipHash === quest.inputs.tooltipHash && recorded.questieVersion === quest.inputs.questieVersion;
+    if (failedNow.has(url) || (sameInputs && Date.parse(now()) - Date.parse(recorded.at) < RETRY_DAYS * DAY)) {
+      quest.failed[url] = recorded;
+      quest.unread = true;
+      lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="failed ${recorded.at}: ${recorded.reason}; tried again after ${RETRY_DAYS} days or when the quest's inputs change"`);
+      return null;
+    }
+    if (pagesRead >= maxPages) { quest.unread = true; lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="page budget of ${maxPages} spent"`); return null; }
     try {
       const got = await read(url, { raw: true, maxAgeDays: 0 });
       if (got.via !== 'cache') pagesRead += 1;
       readPages.add(url);
       return spent(got);
     } catch (error) {
+      quest.unread = true;
       lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="${error.message}"`);
+      if (!STOPPED.test(error.message)) {
+        failures += 1;
+        const record = { at: now(), reason: error.message, ...quest.inputs };
+        failedNow.set(url, record);
+        quest.failed[url] = record;
+      }
       return null;
     }
   };
@@ -489,8 +518,9 @@ export async function runConsensus(deps) {
       const changed = !isNew && tip && prior && (prior.tooltipHash !== tip.hash || prior.questieVersion !== questieVersion);
       const force = isNew || Boolean(changed);
       const why = isNew ? 'new' : changed ? (prior?.tooltipHash !== tip.hash ? 'tooltip-changed' : 'questie-changed') : 'cached';
+      const quest = { questId, prior, changed: Boolean(changed), inputs: { tooltipHash: tip?.hash ?? null, questieVersion }, failed: {}, unread: false };
       let wowhead = null;
-      const got = await page(questId, questUrl(questId), force);
+      const got = await page(quest, questUrl(questId), force);
       if (got) {
         wowhead = { ...parseQuestPage(rawBody(got.text), areas), url: questUrl(questId), checkedAt: headerDate(got.text), items: {}, spots: {} };
         if (wowhead.id !== questId) throw new Error(`quest page ${questUrl(questId)} is quest ${wowhead.id}`);
@@ -500,7 +530,7 @@ export async function runConsensus(deps) {
           if (mapped.length) wowhead.spots[key] = { points: mapped.flatMap((s) => s.points), url: wowhead.url, checkedAt: wowhead.checkedAt };
           let from = [];
           if (o.kind === 'item') {
-            const itemPage = await page(questId, pageUrl('item', o.id), force);
+            const itemPage = await page(quest, pageUrl('item', o.id), force);
             if (itemPage) {
               const sources = itemSources(rawBody(itemPage.text));
               wowhead.items[o.id] = { sources, url: pageUrl('item', o.id), checkedAt: headerDate(itemPage.text) };
@@ -511,14 +541,18 @@ export async function runConsensus(deps) {
           if (from.length > MAX_SOURCE_PAGES) lines.push(`quest=${questId} skipped source=wowhead objective=${key} pages=${from.length - MAX_SOURCE_PAGES} reason="only the first ${MAX_SOURCE_PAGES} source pages are read"`);
           const spots = [];
           for (const s of from.slice(0, MAX_SOURCE_PAGES)) {
-            const sp = await page(questId, pageUrl(s.kind, s.id), force);
+            const sp = await page(quest, pageUrl(s.kind, s.id), force);
             if (sp) spots.push({ points: parseMapperData(rawBody(sp.text)), url: pageUrl(s.kind, s.id), checkedAt: headerDate(sp.text) });
           }
           const found = spots.filter((s) => s.points.length);
           if (found.length) wowhead.spots[key] = { points: found.flatMap((s) => s.points), url: found[0].url, checkedAt: found[0].checkedAt };
         }
-        if (tip) nextState[questId] = { tooltipHash: tip.hash, questieVersion };
       }
+      const { failed: _, ...kept } = prior ?? {};
+      const entry = got && tip ? { tooltipHash: tip.hash, questieVersion } : kept;
+      if (Object.keys(quest.failed).length) entry.failed = quest.failed;
+      if (Object.keys(entry).length) nextState[questId] = entry;
+      else delete nextState[questId];
       let fdb = null;
       if (foreverdb) {
         try {
@@ -533,19 +567,21 @@ export async function runConsensus(deps) {
       lines.push(...decided.lines);
       const n = Object.keys(decided.overrides).length;
       lines.push(`quest=${questId} page=${wowhead ? why : 'none'} sources=${['game', 'wowhead', 'questie', 'foreverdb'].filter((s, i) => [game, wowhead, row, fdb][i]).join(',') || 'none'} overrides=${n}`);
-      if (n) overrides[questId] = decided.overrides;
+      if (quest.unread && existing[questId]) overrides[questId] = existing[questId];
+      else if (n) overrides[questId] = decided.overrides;
       else delete overrides[questId];
     } catch (error) {
+      if (existing[questId]) overrides[questId] = existing[questId];
       code = 1;
       lines.push(`quest=${questId} failed reason="${error.message}"`);
     }
     done += 1;
     if (done % every === 0 || done === ids.length) {
-      progress?.(`progress done=${done}/${ids.length} pages=${pagesRead} credits=${credits}`);
+      progress?.(`progress done=${done}/${ids.length} pages=${pagesRead} credits=${credits} failed=${failures}`);
       checkpoint?.({ overrides, state: nextState });
     }
   }
-  lines.push(`done quests=${new Set(questIds).size} overrides=${Object.keys(overrides).length} pages=${pagesRead} code=${code}`);
+  lines.push(`done quests=${new Set(questIds).size} overrides=${Object.keys(overrides).length} pages=${pagesRead} failed=${failures} code=${code}`);
   return { lines, overrides, state: nextState, code };
 }
 
