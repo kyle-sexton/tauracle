@@ -289,8 +289,22 @@ function Models.Log(entries, kind, clock)
     choice = { label = "Show", value = kind or "all", choices = kinds, command = "log" } } }
 end
 
---- Tools: the report, a button for every command, each source's state ({ { id, status } }), the game API probe, and
---- the learned spots (spots = { own, caves, shared, agreed }, when known).
+-- What Tauracle is and whose work it builds on, as the licences ask (GPL notices, ForeverDB's visible link). Text only.
+Models.ABOUT = {
+  "Tauracle advises your leveling (the route, quests, gear, training and talents) and never acts for you. "
+    .. "This page is the last section of the Tools tab in the Tauracle window, opened from its minimap button or /taur.",
+  "Tauracle is free software under the GNU General Public License v3.0 (GPL-3.0), with no warranty: https://www.gnu.org/licenses/gpl-3.0.html",
+  "Quest data: QuestieDB by the Questie team (GPL-3.0).",
+  "Quest data checked against ForeverDB: https://foreverdb.net",
+  "Quest data reference: Wowhead (wowhead.com).",
+  "Route order: RestedXP guides (CC BY-NC-SA 4.0).",
+  "Learned spots, cave entrances and travel: Next Step by Seratur, used with his permission.",
+  "Trainer spells and prices: WhatsTraining by Sveng (MIT).",
+  "Gathering nodes: GatherLite by Wuild (MIT).",
+}
+
+--- Tools: the report, a button for every command, each source's state ({ { id, status } }), the game API probe, the
+--- learned spots (spots = { own, caves, shared, agreed }, when known), and last, About Tauracle and its credits.
 function Models.Tools(report, sources, spots)
   local sections = withReport(report)
   add(sections, "Commands", {}, { actions = {
@@ -318,6 +332,9 @@ function Models.Tools(report, sources, spots)
       string.format("Shared by your group and guild: %d, %d objectives with a verified one (kept 30 days).", spots.shared, spots.agreed),
     }, { actions = { { label = "Clear shared spots", command = "share", args = { "clear" } } } })
   end
+  local about = {}
+  for i, line in ipairs(Models.ABOUT) do about[i] = line end
+  add(sections, "About Tauracle and credits", about)
   return sections
 end
 

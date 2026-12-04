@@ -1,4 +1,5 @@
--- QuestSource over TauracleQuestieDB (the vendored Tauracle_QuestieDB addon's LibQuestieDB). Questie's conventions:
+-- QuestSource over TauracleQuestieDB (the vendored Tauracle_QuestieDB addon's LibQuestieDB), with the aggregated quest
+-- data (ns.GeneratedQuests) laid over it: each overridden field shows its winning value only. Questie's conventions:
 -- startedBy = { npcIds, objectIds, itemIds }; spawns = { [areaId] = { { x, y }, ... } } in 0-100.
 local _, ns = ...
 
@@ -111,13 +112,97 @@ local function extraObjectives(lib, id)
   return out
 end
 
+-- The aggregated quest data (ns.GeneratedQuests, Generated/Plan.lua from tools/plan.mjs): per quest the winning value
+-- of each field kind, laid over QuestieDB's. It names objectives as tools/consensus.mjs does: `npc` for a kill.
+local KIND = { npc = "creature" }
+local CONSENSUS_KIND = { creature = "npc", killcredit = "npc" }
+
+local function keyOf(kind, id) return (CONSENSUS_KIND[kind] or kind) .. ":" .. tostring(id) end
+
+local function copyPoints(list)
+  local out = {}
+  for i, p in ipairs(list or {}) do out[i] = { uiMapId = p.uiMapId, x = p.x, y = p.y } end
+  return out
+end
+
+-- A start or end: its own spots, else where QuestieDB spawns its NPC or object (none for one QuestieDB lacks); and the
+-- NPC ids that stand there.
+local function endpoint(lib, e)
+  local points = copyPoints(e.points)
+  if #points == 0 and e.id then addPoints(points, (e.kind == "object" and lib.Object or lib.Npc).Get(e.id, "spawns")) end
+  return points, (e.kind == "npc" and e.id) and { e.id } or {}
+end
+
+-- Field kind -> how its value replaces QuestieDB's, in ORDER: the objective list first, so the item sources and spots
+-- that follow land on the objectives the quest now has. An objective no source places keeps no spots: no pin.
+local APPLY = {
+  objectives = function(q, list, lib)
+    local known = {}
+    for _, o in ipairs(q.objectives or {}) do
+      if o.id then known[keyOf(o.kind, o.id)] = o end
+    end
+    local out = {}
+    for i, w in ipairs(list) do
+      local o = w.id and known[keyOf(w.kind, w.id)]
+      if o then
+        o.name, o.count = w.name or o.name, w.count
+      else
+        o = { kind = KIND[w.kind] or w.kind, id = w.id, name = w.name, count = w.count, points = {}, elite = false }
+        if o.kind == "creature" and w.id then
+          local _, elite = npcPoints(lib, { w.id })
+          o.npcs, o.elite = { w.id }, elite
+        end
+      end
+      out[i] = o
+    end
+    q.objectives = out
+  end,
+  itemSource = function(q, byItem, lib)
+    for _, o in ipairs(q.objectives or {}) do
+      local sources = o.kind == "item" and byItem[o.id]
+      if sources then
+        local npcIds, objects, mobs = {}, {}, {}
+        for _, s in ipairs(sources) do
+          if s.kind == "object" then
+            local own = {}
+            addPoints(own, lib.Object.Get(s.id, "spawns"), POINTS)
+            objects[#objects + 1] = { id = s.id, name = s.name or lib.Object.Get(s.id, "name"), points = own }
+          else
+            npcIds[#npcIds + 1] = s.id
+            mobs[#mobs + 1] = { name = s.name or lib.Npc.Get(s.id, "name"), points = (npcPoints(lib, { s.id })) }
+          end
+        end
+        o.npcs, o.objects, o.mobs = npcIds, #objects > 0 and objects or nil, #mobs > 0 and mobs or nil
+      end
+    end
+  end,
+  location = function(q, byKey)
+    for _, o in ipairs(q.objectives or {}) do
+      local points = o.id and byKey[keyOf(o.kind, o.id)]
+      if points then o.points = copyPoints(points) end
+    end
+  end,
+  start = function(q, e, lib) q.starts, q.starters = endpoint(lib, e) end,
+  ["end"] = function(q, e, lib) q.ends, q.finishers = endpoint(lib, e) end,
+}
+local ORDER = { "objectives", "itemSource", "location", "start", "end" }
+
+local function applyOverrides(lib, q, kinds)
+  local fields = ns.GeneratedQuests and ns.GeneratedQuests[q.id]
+  if not fields then return q end
+  for _, kind in ipairs(kinds) do
+    if fields[kind] ~= nil then APPLY[kind](q, fields[kind], lib) end
+  end
+  return q
+end
+
 local function toQuest(lib, id)
   local Q = lib.Quest
   local startedBy = Q.Get(id, "startedBy") or {}
   local starts = {}
   for _, npcId in ipairs(startedBy[1] or {}) do addPoints(starts, lib.Npc.Get(npcId, "spawns")) end
   for _, objectId in ipairs(startedBy[2] or {}) do addPoints(starts, lib.Object.Get(objectId, "spawns")) end
-  return {
+  return applyOverrides(lib, {
     id = id,
     name = Q.Get(id, "name"),
     level = Q.Get(id, "questLevel"),
@@ -127,7 +212,7 @@ local function toQuest(lib, id)
     preQuestSingle = Q.Get(id, "preQuestSingle"),
     preQuestGroup = Q.Get(id, "preQuestGroup"),
     starts = starts,
-  }
+  }, { "start" })
 end
 
 -- Built once on first use: uiMapId -> QuestInfo[] (each quest listed with only its starts on that map).
@@ -170,7 +255,8 @@ end
 --- `finishers`, the NPC ids that start and end it (startedBy[1], finishedBy[1]); `startItems`, the items that start it
 --- (startedBy[3]); its
 --- objectives with their spawns; and its type and flag fields (questFlags, specialFlags, zoneOrSort,
---- requiredSkill, exclusiveTo).
+--- requiredSkill, exclusiveTo). Objectives, item sources, objective spots, start and end come from the aggregated
+--- quest data where it has them (APPLY).
 function QuestSource:Quest(id)
   local lib = db()
   if not lib then return nil end
@@ -185,7 +271,7 @@ function QuestSource:Quest(id)
   q.extraObjectives = extraObjectives(lib, id)
   q.flags, q.special = lib.Quest.Get(id, "questFlags"), lib.Quest.Get(id, "specialFlags")
   q.sort, q.skill, q.exclusiveTo = lib.Quest.Get(id, "zoneOrSort"), lib.Quest.Get(id, "requiredSkill"), lib.Quest.Get(id, "exclusiveTo")
-  return q
+  return applyOverrides(lib, q, ORDER)
 end
 
 local rules = {}

@@ -70,7 +70,7 @@ function QuestPins:PinsFor(uiMapId)
         pins[#pins + 1] = {
           key = string.format("quest:%d:%d:%.3f:%.3f", q.id, uiMapId, p.x, p.y),
           point = p, label = label, title = spell and string.format("%s (teaches %s)", q.name, spell) or q.name,
-          lines = tip, provenance = sourced.provenance,
+          lines = tip, provenance = sourced.provenance, noSource = true,
         }
       end
     end
@@ -88,7 +88,7 @@ function QuestPins:TurnInPinsFor(uiMapId)
       if p.uiMapId == uiMapId then
         pins[#pins + 1] = {
           key = string.format("turnin:%d:%d:%.3f:%.3f", q.id, uiMapId, p.x, p.y),
-          point = p, label = xp > 0 and (xp .. "xp") or "", title = q.name, icon = TURNIN_ICON, provenance = sourced.provenance,
+          point = p, label = xp > 0 and (xp .. "xp") or "", title = q.name, icon = TURNIN_ICON, provenance = sourced.provenance, noSource = true,
           lines = lines(q, nil, xp, quests():Tag(q.id), "Ready to turn in"),
         }
       end

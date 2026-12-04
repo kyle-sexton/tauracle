@@ -1,0 +1,113 @@
+{
+  "licence": "Wowhead-excerpt https://www.wowhead.com/forever/quest=30 (data/overrides/quests.json as tools/consensus.mjs wrote it 2026-12-04; ids, names and coordinates only)",
+  "overrides": {
+    "30": {
+      "itemSource:15882": {
+        "checkedAt": "2026-12-04T02:00:47.232Z",
+        "others": {},
+        "source": "wowhead",
+        "url": "https://www.wowhead.com/forever/item=15882",
+        "value": [
+          {
+            "id": 177790,
+            "kind": "object",
+            "name": "Strange Lockbox"
+          },
+          {
+            "id": 177844,
+            "kind": "object",
+            "name": "Strange Lockbox"
+          }
+        ]
+      },
+      "itemSource:15883": {
+        "checkedAt": "2026-12-04T02:00:28.287Z",
+        "others": {},
+        "source": "wowhead",
+        "url": "https://www.wowhead.com/forever/item=15883",
+        "value": [
+          {
+            "id": 177792,
+            "kind": "object",
+            "name": "Strange Lockbox"
+          },
+          {
+            "id": 177794,
+            "kind": "object",
+            "name": "Strange Lockbox"
+          }
+        ]
+      },
+      "location:item:15882": {
+        "checkedAt": "2026-12-04T01:38:00.000Z",
+        "others": {},
+        "source": "wowhead",
+        "url": "https://www.wowhead.com/forever/object=177844",
+        "value": [
+          {
+            "uiMapId": 1421,
+            "x": 0.296,
+            "y": 0.294
+          },
+          {
+            "uiMapId": 1421,
+            "x": 0.296,
+            "y": 0.295
+          }
+        ]
+      },
+      "location:item:15883": {
+        "checkedAt": "2026-12-04T02:00:34.395Z",
+        "others": {},
+        "source": "wowhead",
+        "url": "https://www.wowhead.com/forever/object=177792",
+        "value": [
+          {
+            "uiMapId": 1439,
+            "x": 0.489,
+            "y": 0.113
+          },
+          {
+            "uiMapId": 1413,
+            "x": 0.567,
+            "y": 0.083
+          }
+        ]
+      },
+      "objectives": {
+        "checkedAt": "2026-12-04T01:50:46.575Z",
+        "others": {
+          "questie": [
+            {
+              "id": 15885,
+              "kind": "item",
+              "name": "Pendant of the Sea Lion"
+            }
+          ]
+        },
+        "source": "wowhead",
+        "url": "https://www.wowhead.com/forever/quest=30",
+        "value": [
+          {
+            "count": 1,
+            "id": 15882,
+            "kind": "item",
+            "name": "Half Pendant of Aquatic Endurance"
+          },
+          {
+            "count": 1,
+            "id": 15883,
+            "kind": "item",
+            "name": "Half Pendant of Aquatic Agility"
+          },
+          {
+            "count": 1,
+            "id": 15885,
+            "kind": "item",
+            "name": "Pendant of the Sea Lion"
+          }
+        ]
+      }
+    }
+  }
+}
