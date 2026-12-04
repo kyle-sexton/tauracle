@@ -1,0 +1,2 @@
+-- licence: Wowhead-excerpt https://nether.wowhead.com/forever/tooltip/npc/1 (fetched 2026-12-04T02:45Z; tooltip JSON for parser tests)
+{"error":"Entity not found"}
