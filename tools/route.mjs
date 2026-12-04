@@ -717,8 +717,16 @@ export function withOverrides(quest, fields, npcs = new Map()) {
   const q = { ...quest };
   if (fields.objectives) {
     const known = new Map((q.objectives ?? []).filter((o) => o.id != null).map((o) => [consensusKey(o), o]));
+    // An id-less objective (an event) is named by QuestieDB's own text (tools/consensus.mjs copies it).
+    const byText = new Map((q.objectives ?? []).filter((o) => o.id == null && o.text).map((o) => [`${o.kind}:${o.text}`, o]));
     q.objectives = fields.objectives.map((w) => {
-      const o = w.id != null && known.get(`${w.kind}:${w.id}`);
+      if (w.id == null) {
+        const key = `${w.kind}:${w.name}`;
+        const o = byText.get(key);
+        byText.delete(key);
+        return o ?? { kind: w.kind, text: w.name, elite: false, points: [] };
+      }
+      const o = known.get(`${w.kind}:${w.id}`);
       return o ? { ...o, name: w.name ?? o.name } : { kind: w.kind === 'npc' ? 'creature' : w.kind, id: w.id, name: w.name, elite: false, points: [] };
     });
   }

@@ -3,7 +3,8 @@
 -- on one map draw as one pin whose tooltip lists them all (T17), the layer earliest in LAYER_ORDER in front.
 -- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b?, once? } } (or a function that returns them, run
 -- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that colour instead of the icon), collapse?
--- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (no source line), minimap?, world?
+-- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (ignored: no pin shows a source line),
+-- minimap?, world?
 -- (false: minimap only), spread? (shows on every zone map that holds its spot and on the continent, as a route step), dim? (drawn half transparent), menu? (a function returning the right-click choices,
 -- { { text, run } }, MapPins.Menu), provenance }.
 -- World-map pins show on their own zone map only, never on the continent or world maps (T16), except a pin that
@@ -40,7 +41,8 @@ local rank = {}
 for i, layer in ipairs(LAYER_ORDER) do rank[layer] = i end
 local function layerRank(layer) return rank[(string.gsub(layer, ":.*$", ""))] or #LAYER_ORDER + 1 end
 
--- The tooltip lines of one pin: its own lines, else its title and level; then its source, unless noSource.
+-- The tooltip lines of one pin: its own lines, else its title and level. No source line: the map shows the
+-- aggregated data's winning values only (D41); an untrusted source's pin carries the unverified badge instead.
 local function pinLines(pin)
   local lines = {}
   if type(pin.lines) == "function" then pin.lines = pin.lines() end
@@ -49,10 +51,6 @@ local function pinLines(pin)
   else
     lines[#lines + 1] = { pin.title or pin.label }
     if pin.label ~= "" and pin.title then lines[#lines + 1] = { "Level " .. pin.label, 1, 1, 1 } end
-  end
-  if not pin.noSource then
-    local p = pin.provenance
-    lines[#lines + 1] = { "Source: " .. p.sourceId .. (pin.unverified and " (unverified)" or ""), 0.6, 0.6, 0.6 }
   end
   return lines
 end

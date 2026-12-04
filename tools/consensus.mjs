@@ -230,7 +230,7 @@ export function fromQuestie(row) {
     if (o.kind === 'item' && o.npcs?.length) sources[o.id] = o.npcs.map((id) => ({ kind: 'npc', id })).sort(byKindId);
   }
   const end = (list) => (list?.length ? { kind: null, id: null, points: points(list) } : undefined);
-  return { objectives: objectives.sort(byKindId), start: end(row.starts), end: end(row.ends), locations, itemSources: sources };
+  return { objectives, start: end(row.starts), end: end(row.ends), locations, itemSources: sources };
 }
 
 /**
@@ -245,7 +245,7 @@ export function fromGame(entry, named = []) {
     return { kind, id: match?.id ?? null, name, count: Number.isFinite(o.numRequired) ? o.numRequired : null };
   });
   const poi = entry.poi && Number.isFinite(entry.poi.uiMapId) ? points([entry.poi]) : null;
-  return { objectives: objectives.sort(byKindId), poi };
+  return { objectives, poi };
 }
 
 // ---- Comparators: true = disagree, false = agree, undefined = not comparable (no override, nothing logged as a disagreement).
@@ -338,6 +338,18 @@ function show(kind, v) {
 // ---- One quest: gather candidates per field and decide.
 
 /**
+ * An objectives override from a source that names objectives by id (a web page) keeps QuestieDB's id-less ones (an
+ * event: explore, escort), which no such page lists, after its own, as QuestieDB lists them last. The game's list is
+ * the whole quest log, so it stays as it is.
+ */
+function withIdless(override, questie = []) {
+  if (override.source === 'game') return override;
+  const has = (o) => override.value.some((w) => w.kind === o.kind && norm(w.name) === norm(o.name));
+  const kept = questie.filter((o) => o.id == null && !has(o));
+  return kept.length ? { ...override, value: [...override.value, ...kept] } : override;
+}
+
+/**
  * Decides every field of one quest. `wowhead` is the parsed quest page plus { url, checkedAt, items: {itemId:
  * {sources, url, checkedAt}}, spots: {key: {points, url, checkedAt}} } or null; `game` an observed entry or null;
  * `questie` a data/quests row or null; `foreverdb` { seen, start, end, url, checkedAt } or null.
@@ -352,7 +364,7 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, observ
   const fields = {};
   fields.objectives = {
     game: g && { value: g.objectives, ...gm },
-    wowhead: wowhead && { value: [...wowhead.objectives].sort(byKindId), ...wh },
+    wowhead: wowhead && { value: wowhead.objectives, ...wh },
     questie: q && { value: q.objectives, ...qs },
   };
   for (const end of ['start', 'end']) {
@@ -389,7 +401,7 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, observ
       const values = Object.entries(candidates).filter(([, c]) => c?.value != null).map(([s, c]) => `${s}=${show(kind, c.value)}`).join(' ');
       lines.push(`quest=${questId} field=${field} ${d.disagree.length ? 'disagree' : 'differs'} winner=${d.winner}${d.override ? ' override=yes' : ''}${d.tieBreak ? ` tiebreak="${d.tieBreak}"` : ''} ${values}`);
     }
-    if (d.override) overrides[field] = d.override;
+    if (d.override) overrides[field] = kind === 'objectives' ? withIdless(d.override, q?.objectives) : d.override;
   }
   return { lines, overrides };
 }

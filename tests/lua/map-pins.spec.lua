@@ -295,7 +295,7 @@ describe("MapPins dots and merged tooltips", function()
     })
     expect(lines).to_equal({
       { "Weapons of Choice" }, { "Collect Razormane Backstabber (3 spots)", 1, 1, 1 }, { "Collect Razormane Wand", 1, 1, 1 },
-      { " " }, { "Raptor Hunt" }, { "Level 12", 1, 1, 1 }, { "Source: QuestieDB", 0.6, 0.6, 0.6 },
+      { " " }, { "Raptor Hunt" }, { "Level 12", 1, 1, 1 },
       { " " }, { "Raptor Pelts" }, { "Kill Sunscale Raptor x6 (2 spots)", 1, 1, 1 },
     })
   end)
@@ -318,9 +318,8 @@ describe("MapPins dots and merged tooltips", function()
     end
     expect(ns.MapPins.TooltipLines({ node(1, "Silverleaf", gather), node(2, "Silverleaf", gather),
       node(3, "Peacebloom", gather), node(4, "Silverleaf", verified) })).to_equal({
-      { "Silverleaf (2)" }, { "Requires Herbalism (1)", 1, 1, 1 }, { "Source: GatherLite", 0.6, 0.6, 0.6 },
-      { " " }, { "Peacebloom" }, { "Requires Herbalism (1)", 1, 1, 1 }, { "Source: GatherLite", 0.6, 0.6, 0.6 },
-      { " " }, { "Silverleaf" }, { "Requires Herbalism (1)", 1, 1, 1 }, { "Source: QuestieDB", 0.6, 0.6, 0.6 },
+      { "Silverleaf (3)" }, { "Requires Herbalism (1)", 1, 1, 1 },
+      { " " }, { "Peacebloom" }, { "Requires Herbalism (1)", 1, 1, 1 },
     })
   end)
 end)
