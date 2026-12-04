@@ -6,7 +6,8 @@
 -- (KEYS; a plan macro on its key holds it, a shared spell such as Attack only on a page with no spell of its own of that
 -- role), and on a form or stance page whose TAUR macros cast spells, keys 6 to 10 hold the spells those macros cast.
 -- Every other action stays where it is. One leaves its slot only when a role spell needs that exact slot: it moves to
--- the nearest empty slot of the same bar, and the preview says so; with none, the role spell is not placed. A known
+-- the nearest empty slot of the same bar, and the preview says so; with none, the role spell is not placed. No action
+-- leaves its bar: a role spell wanted on another page is placed there by id, its button here kept. A known
 -- role spell of a key a plan macro holds, which no macro of the page casts and no button the page shows has, is not
 -- placed either, and the preview names it. Pages not laid out (13-24, a form the character lacks) are untouched.
 local _, ns = ...
@@ -385,22 +386,23 @@ local function nearestEmpty(s, slot, pending)
   return best
 end
 
--- The proposal from the wants: a role spell wanted elsewhere leaves its slot, then each want takes its slot, what
--- holds it moving to the nearest empty slot of the bar; a role spell none of whose wants found room goes back.
-local function placeAll(s)
-  local wantedAt = {}
-  for _, slot in ipairs(s.wantOrder) do
+-- One try at the wants of the bar from base + 1 to base + 12 (`slots`, in want order), the role spells in `stay` keeping
+-- their slots: a role spell wanted elsewhere on the bar leaves its slot, then each want takes its slot, what holds it
+-- moving to the nearest empty slot of the bar; a role spell none of whose wants found room goes back. Returns the
+-- "not placed" lines, and a role spell that left its slot when its slot is taken and the bar shows it nowhere.
+local function tryBar(s, base, slots, stay)
+  local wantedAt, notPlaced = {}, {}
+  for _, slot in ipairs(slots) do
     local id = identity(s.want[slot])
     wantedAt[id] = wantedAt[id] or {}
     wantedAt[id][slot] = true
   end
   local vacated, placed = {}, {}
-  for slot = 1, 120 do
+  for slot = base + 1, base + 12 do
     local a = s.out[slot]
     local id = identity(a)
-    if s.laid[slot] and keyRole(s, a) and wantedAt[id] and not wantedAt[id][slot] then
-      vacated[slot] = a
-      s.out[slot] = nil
+    if keyRole(s, a) and not stay[id] and wantedAt[id] and not wantedAt[id][slot] then
+      vacated[slot], s.out[slot] = a, nil
     end
   end
   local function pending()
@@ -410,41 +412,81 @@ local function placeAll(s)
   end
   -- First the wants whose slot is empty or holds them, so the slots their spells leave are free for what moves.
   local later = {}
-  for _, slot in ipairs(s.wantOrder) do
+  for _, slot in ipairs(slots) do
     local w, occ = s.want[slot], s.out[slot]
     local id = identity(w)
     if occ and identity(occ) == id then
       if w.kind == "spell" then s.out[slot] = w end
       placed[id] = true
+    elseif stay[id] then
+      s.want[slot] = nil
     elseif occ == nil then
-      s.out[slot] = w
-      placed[id] = true
+      s.out[slot], placed[id] = w, true
     else
       later[#later + 1] = slot
     end
   end
   for _, slot in ipairs(later) do
     local w, occ = s.want[slot], s.out[slot]
-    local id = identity(w)
     local to = nearestEmpty(s, slot, pending())
     if to then
       s.out[to], s.moved[slot], s.out[slot] = occ, to, w
-      placed[id] = true
+      placed[identity(w)] = true
     else
       s.want[slot] = nil
-      s.notPlaced[#s.notPlaced + 1] = { name = w.name, why = Layout.Label(s, slot) .. " holds " .. tostring(occ.name)
+      notPlaced[#notPlaced + 1] = { name = w.name, why = Layout.Label(s, slot) .. " holds " .. tostring(occ.name)
         .. " and its bar has no empty slot to move it to" }
     end
   end
-  for slot, a in pairs(vacated) do
+  for slot = base + 1, base + 12 do
+    local a = vacated[slot]
     local id = identity(a)
-    if placed[id] then
+    if a and not placed[id] then
+      if s.out[slot] ~= nil then return notPlaced, a end
+      s.out[slot] = a
+    elseif a then
       for to in pairs(wantedAt[id]) do
-        local d = s.want[to] and math.abs(to - slot)
+        local d = identity(s.out[to]) == id and math.abs(to - slot)
         if d and (not s.moved[slot] or d < math.abs(s.moved[slot] - slot)) then s.moved[slot] = to end
       end
-    elseif s.out[slot] == nil then
-      s.out[slot] = a
+    end
+  end
+  return notPlaced
+end
+
+-- The proposal from the wants, bar by bar (tryBar). No action leaves the bar it is on, since a page shows its buttons
+-- in its form only: a role spell that would lose its slot with no other on its bar keeps it instead, and its wants on
+-- that bar are dropped, the try that found it named in the preview.
+local function placeAll(s)
+  local byBar = {}
+  for _, slot in ipairs(s.wantOrder) do
+    local b = math.floor((slot - 1) / 12)
+    byBar[b] = byBar[b] or {}
+    table.insert(byBar[b], slot)
+  end
+  for b = 0, 9 do
+    local slots, base = byBar[b], b * 12
+    if slots then
+      local saved = { out = {}, want = {}, moved = {} }
+      for slot = base + 1, base + 12 do
+        saved.out[slot], saved.want[slot], saved.moved[slot] = s.out[slot], s.want[slot], s.moved[slot]
+      end
+      local stay, said = {}, {}
+      while true do
+        local notPlaced, lost = tryBar(s, base, slots, stay)
+        if not lost then
+          for _, n in ipairs(said) do s.notPlaced[#s.notPlaced + 1] = n end
+          for _, n in ipairs(notPlaced) do s.notPlaced[#s.notPlaced + 1] = n end
+          break
+        end
+        stay[identity(lost)] = true
+        for _, n in ipairs(notPlaced) do
+          if n.name == lost.name then said[#said + 1] = n end
+        end
+        for slot = base + 1, base + 12 do
+          s.out[slot], s.want[slot], s.moved[slot] = saved.out[slot], saved.want[slot], saved.moved[slot]
+        end
+      end
     end
   end
 end
@@ -595,7 +637,9 @@ function Layout.PreviewText(result, specLabel, rankOf)
           rows[#rows + 1] = label .. text(from) .. " -> " .. text(to) .. " (highest rank)"
         else
           local dest = result.moved[slot]
-          local note = from and dest and (" (" .. from.name .. " moves to " .. Layout.Label(s, dest) .. ")") or ""
+          local copy = dest and from and identity(result.current[dest]) == identity(from)
+          local note = from and dest and (" (" .. from.name .. (copy and " stays on " or " moves to ") .. Layout.Label(s, dest)
+            .. (copy and ", its other button)" or ")")) or ""
           rows[#rows + 1] = label .. text(from) .. " -> " .. text(to) .. note
         end
       end

@@ -986,3 +986,152 @@ describe("bar layout: a role spell behind a plan macro's key is named, never dro
     end
   end
 end)
+
+-- The owner's bars at the live preview of 2026-12-04 (Turok, Tauren Feral druid, level 28, Feral Combat 19 points),
+-- as the `bars login` journal entry has them: the layout applied once before, the main, Cat Form and Bear Form pages
+-- rearranged since.
+local LIVE = "1=spell:Wrath,2=spell:Moonfire,3=spell:Starfire,4=spell:Faerie Fire,5=spell:Entangling Roots,6=spell:Nature's Grasp,8=spell:Rejuvenation,9=spell:Regrowth,10=spell:Healing Touch,12=spell:War Stomp,49=macro:TAUR_Target,50=macro:TAUR_Panic,51=macro:TAUR_Buff,52=macro:TAUR_EatDrink,61=spell:Thorns,62=spell:Mark of the Wild,73=spell:Claw,74=spell:Shred,75=spell:Rake,76=spell:Rip,77=spell:Ferocious Bite,78=spell:Faerie Fire,79=spell:Dash,84=spell:Prowl,85=macro:TAUR_Attack,86=macro:TAUR_Finisher,90=spell:Shred,91=spell:Claw,92=spell:Ferocious Bite,97=spell:Attack,98=spell:Maul,99=spell:Bash,100=spell:Swipe,101=spell:Enrage,102=spell:Growl,103=spell:Demoralizing Roar,109=spell:Attack"
+
+describe("bar layout: the owner's live preview at level 28", function()
+  local input = druid(parse(LIVE), { [1328618] = true, [5221] = true })
+  for _, name in ipairs({ "Rake", "Dash", "Maul", "Bash", "Swipe", "Enrage", "Growl", "Demoralizing Roar", "Abolish Poison",
+    "Aquatic Form" }) do input.known[#input.known + 1] = name end
+  local result = Layout.Propose(input)
+  local text = Layout.PreviewText(result, "Feral Combat (19 points)")
+
+  it("keeps Faerie Fire on the Cat Form bar: Rip takes key 6, Faerie Fire moves to key 11 of that bar", function()
+    expect(contains(text, "Cat Form bar 6: Faerie Fire -> Rip (Faerie Fire moves to Cat Form bar 11)")).to_equal(true)
+    expect(contains(text, "moves to Main bar 4")).to_equal(false)
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,Rake,-,-,Rip,Dash,Shred,Claw,Ferocious Bite,Faerie Fire,Prowl")
+  end)
+
+  it("gives the main bar the macros on keys 1 and 2 and Moonfire, the caster opener, key 3", function()
+    expect(bar(result, 1)).to_equal("TAUR_Attack,TAUR_Finisher,Moonfire,Faerie Fire,Entangling Roots,Nature's Grasp,Wrath,Rejuvenation,Regrowth,Healing Touch,Starfire,War Stomp")
+  end)
+
+  it("gives the Bear Form page Maul on the attack key and Bash on the control key", function()
+    expect(bar(result, 97)).to_equal("Maul,-,-,Swipe,Bash,Growl,Demoralizing Roar,Attack,Enrage,-,-,-")
+  end)
+
+  it("shows every change and proposes none on its own proposal", function()
+    expect(shown(result, text)).to_equal("shown")
+    expect((check(input, result))).to_equal("ok")
+    expect(#Layout.Propose(applied(input, result)).changes).to_equal(0)
+  end)
+end)
+
+-- Every spec of every class, on seeded scrambles of its laid-out pages and side bars (role spells, other spells of
+-- the class, a racial, an item, a player macro and the plan macros, some twice and on several bars): what the owner's
+-- rules R16 and R20 promise of any proposal.
+local function isRole(class, spec, name)
+  if KEY_ROLE[(roleOf(class, spec, name))] then return true end
+  for role in pairs(KEY_ROLE) do
+    local g = __roles.shared.roles[role]
+    for _, e in ipairs(g and g.spells or {}) do if (type(e) == "string" and e or e.name) == name then return true end end
+  end
+  return false
+end
+
+local function scrambled(spec, seed)
+  local input = tableInput(spec, true)
+  local cls = __roles.classes[spec.class]
+  local pool = { { kind = "item", id = 6948, name = "Hearthstone" }, { kind = "macro", name = "My Macro" },
+    { kind = "spell", name = "War Stomp" } }
+  local names = {}
+  for _, g in pairs(cls.roles) do
+    for _, e in ipairs(g.spells or {}) do names[#names + 1] = type(e) == "string" and e or e.name end
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do pool[#pool + 1] = { kind = "spell", name = name } end
+  for _, m in ipairs(input.plan) do pool[#pool + 1] = { kind = "macro", name = m.name } end
+  local x = seed * 7919
+  local function rand(n)
+    x = (x * 1103515245 + 12345) % 2147483648
+    return math.floor(x / 65536) % n + 1
+  end
+  local slots = {}
+  for _, p in ipairs(cls.pages) do for k = 1, 12 do slots[#slots + 1] = (p.page - 1) * 12 + k end end
+  for slot = 25, 72, 3 do slots[#slots + 1] = slot end
+  local fill = 2 + seed % 3
+  local actions = {}
+  for _, slot in ipairs(slots) do
+    if rand(4) <= fill then actions[slot] = pool[rand(#pool)] end
+  end
+  input.actions = actions
+  return input
+end
+
+-- "ok", or the first promise a proposal breaks.
+local function promises(input, result)
+  local text = Layout.PreviewText(result, input.spec)
+  local barOf = function(slot) return math.floor((slot - 1) / 12) end
+  for _, slot in ipairs(result.slots) do
+    local a = input.actions[slot]
+    if a then
+      local kept = false
+      for k = 1, 12 do
+        local b = result.proposed[barOf(slot) * 12 + k]
+        if b and Layout.Identity(b) == Layout.Identity(a) then kept = true end
+      end
+      if not kept then return a.name .. " leaves the bar of slot " .. slot end
+    end
+  end
+  for _, c in ipairs(result.changes) do
+    local from, to = c.from, c.to
+    local role = from and from.kind == "spell" and isRole(input.class, input.spec, from.name)
+    local needed = to and ((to.kind == "spell" and isRole(input.class, input.spec, to.name)) or
+      (to.kind == "macro" and string.sub(to.name, 1, 5) == "TAUR_"))
+    if from and not role and not needed then return from.name .. " leaves slot " .. c.slot .. " for no role spell" end
+    local dest = result.moved[c.slot]
+    if from and dest then
+      if barOf(dest) ~= barOf(c.slot) then return from.name .. " said to move to another bar from slot " .. c.slot end
+      if Layout.Identity(result.proposed[dest]) ~= Layout.Identity(from) then return from.name .. " said to move to " .. dest end
+    end
+  end
+  if shown(result, text) ~= "shown" then return shown(result, text) end
+  local status = check(input, result)
+  if status ~= "ok" then return "apply: " .. status end
+  local again = Layout.Propose(applied(input, result))
+  if #again.changes > 0 then return "the second preview changes slot " .. again.changes[1].slot end
+  return "ok"
+end
+
+describe("bar layout table: no action leaves its bar, a non-role action moves only for a role spell, and a second preview is all keeps", function()
+  local SEEDS = 12
+  for _, spec in ipairs(SPECS) do
+    it(string.format("%s %s, %d scrambled bars", spec.class, spec.spec, SEEDS), function()
+      for seed = 1, SEEDS do
+        local input = scrambled(spec, seed)
+        expect("seed " .. seed .. ": " .. promises(input, Layout.Propose(input))).to_equal("seed " .. seed .. ": ok")
+      end
+    end)
+  end
+
+  it("finds the cross-bar removal it guards: Faerie Fire on the Cat Form bar while the main bar has it", function()
+    local input = druid(parse("4=spell:Faerie Fire,73=macro:TAUR_Attack,74=macro:TAUR_Finisher,78=spell:Faerie Fire"))
+    local result = Layout.Propose(input)
+    expect(promises(input, result)).to_equal("ok")
+    expect(at(result, 78)).to_equal("Faerie Fire")
+  end)
+
+  it("says a copy that leaves a key stays on the bar's other button, not that it moves there", function()
+    local input = druid(parse("73=macro:TAUR_Attack,74=macro:TAUR_Finisher,76=spell:Rip,78=spell:Rip"), { [1328618] = true })
+    local result = Layout.Propose(input)
+    expect(promises(input, result)).to_equal("ok")
+    local text = Layout.PreviewText(result, "Feral Combat")
+    expect(contains(text, "Cat Form bar 4: Rip -> empty (Rip stays on Cat Form bar 6, its other button)")).to_equal(true)
+  end)
+
+  it("keeps a role spell whose own key is held when its old slot is taken: Fireball stays, Frostbolt is not placed", function()
+    local actions = { [1] = { kind = "spell", name = "Fireball" } }
+    for k = 2, 12 do actions[k] = { kind = "macro", name = "M" .. k } end
+    local input = mageInput(actions)
+    local result = Layout.Propose(input)
+    expect(promises(input, result)).to_equal("ok")
+    expect(at(result, 1)).to_equal("Fireball")
+    expect(#result.changes).to_equal(0)
+    local lines = listed(result)
+    expect(has(lines, function(l) return l == "Fireball: Main bar 3 holds M3 and its bar has no empty slot to move it to" end)).to_equal(true)
+    expect(has(lines, function(l) return l == "Frostbolt: Main bar 1 holds Fireball and its bar has no empty slot to move it to" end)).to_equal(true)
+  end)
+end)
