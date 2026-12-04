@@ -1,13 +1,12 @@
 -- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Core/Facade.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Service.lua
--- json: data/research/shared-macros.json __shared
+-- json: data/research/bar-roles.json __roles
 
--- TAUR_Panic's own lists, for an Alliance Warrior: Forever's vendor-sold copies of the Classic potions count.
+-- TAUR_Panic's own lists (bar-roles.json consumable.healing, which tools/plan.mjs writes into its body), for an
+-- Alliance Warrior: Forever's vendor-sold copies of the Classic potions count.
 local CS = __addon_ns.Facade.CombatSetup
-local panic
-for _, m in ipairs(__shared.macros) do if m.name == "TAUR_Panic" then panic = m end end
-local healing = string.match(panic.body, "hpotion:([%d|]+)")
+local healing = table.concat(__roles.items.consumable.healing, "|")
 
 describe("TAUR_Panic's potion lists", function()
   it("drinks Forever's Major Healing Potion before its tooltip is read, over the Classic one", function()

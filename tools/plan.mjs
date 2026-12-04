@@ -25,16 +25,16 @@ const cite = (research, ids) => [...new Set(ids.flatMap((id) => String(id ?? '')
   return s ? `${s.title} <${s.url}>` : id;
 });
 
-const ITEMS_TOKEN = /\{(\??)items:(\w+)(?:\.(\w+))?\}/g;
+const ITEMS_TOKEN = /\{(\??)(\w+):@(\w+)(?:\.(\w+))?\}/g;
 
-/** A macro body with each {items:key} (or {items:key.list}) token of bar-roles.json's `items` written out as the
- *  {item:a|b} token the addon resolves (the first of the ids the bags hold); `?` carries over. An unknown key or an
- *  empty list throws, so a macro never names items the data does not have. */
+/** A macro body with each item token naming a list of bar-roles.json's `items` by @key (its ids) or @key.list
+ *  ({?item:@camp}, {?hpotion:@consumable.healing}) written out with that list's ids, the token the addon resolves; the
+ *  kind and `?` carry over. An unknown key or an empty list throws, so a macro never names items the data lacks. */
 export function expandItems(body, items) {
-  return body.replace(ITEMS_TOKEN, (_, optional, key, list) => {
+  return body.replace(ITEMS_TOKEN, (_, optional, kind, key, list) => {
     const ids = items?.[key]?.[list ?? 'ids'];
     if (!Array.isArray(ids) || ids.length === 0) throw new Error(`unknown bar-roles items list: ${key}${list ? `.${list}` : ''}`);
-    return `{${optional}item:${ids.join('|')}}`;
+    return `{${optional}${kind}:${ids.join('|')}}`;
   });
 }
 
@@ -43,7 +43,7 @@ const macroOf = (items) => ({ name, was, role, learnedAt, body, bar, forms, key,
 /** The plan for one character from its research file (data/research/*.json) and the macros every class shares
  *  (data/research/shared-macros.json): the spec's macros, then the shared ones, then its class's (TAUR_Heal,
  *  TAUR_Buff and the class's buffs), each cited from the file it comes from. `items` is bar-roles.json's items, the
- *  lists an {items:key} token in a macro body names. */
+ *  lists a macro body names by @key ({?item:@camp}). */
 export function buildPlan(character, research, shared, items) {
   const own = shared?.classes?.[research.class] ?? {};
   const common = [...(shared?.macros ?? []), ...(own.macros ?? [])];

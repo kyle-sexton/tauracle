@@ -69,11 +69,11 @@ for (const [s, file] of files) {
 
 const ROLES = ['builder', 'finisher', 'opener', 'utility'];
 // A spell is named only by a {spellId} token (resolved to the client's own name in game), {a|b} for the first known;
-// an item only by {item:a|b} (the first the bags hold) or {items:key} (tools/plan.mjs writes out bar-roles.json's items list), {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not) or {hpotion:a|b} / {mpotion:a|b} (the strongest healing or mana potion the bags hold); {?...} drops its line when nothing resolves; a form index only
+// an item only by {item:a|b} (the first the bags hold) or a bar-roles.json items list by @key ({?item:@camp}, which tools/plan.mjs writes out), {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not) or {hpotion:a|b} / {mpotion:a|b} (the strongest healing or mana potion the bags hold); {?...} drops its line when nothing resolves; a form index only
 // by {form:spellId}; {buff} is the next missing buff of the research buffs, "[@unit] Spell" (Features/CombatSetup/Service.lua Resolve). Lines that run code, step through a sequence or change settings stay out (research/macros.md).
 const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
 const BANNED = /^\/(run|script|console|castsequence|click)\b/i;
-const TOKEN = /^(\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+(\|\d+)*\}|\{\??items:\w+(\.\w+)?\}|\{buff\})$/;
+const TOKEN = /^(\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+(\|\d+)*\}|\{\??(item|food|drink|hpotion|mpotion):@\w+(\.\w+)?\}|\{buff\})$/;
 
 function checkMacro(m, ids) {
   const what = `macro ${m.name}`;
@@ -99,7 +99,7 @@ function checkMacro(m, ids) {
       assert.ok(!/\{(?!form:\d+\})/.test(cond), `${what} conditional ${cond} uses only {form:spellId} tokens`);
     }
   }
-  assert.ok(/\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+/.test(m.body) || /\{\??items:\w+/.test(m.body) || /^\/pet/m.test(m.body) || /\{buff\}/.test(m.body), `${what} names a spell or item by id or only commands the pet`);
+  assert.ok(/\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+/.test(m.body) || /\{\??(item|hpotion|mpotion):@\w+/.test(m.body) || /^\/pet/m.test(m.body) || /\{buff\}/.test(m.body), `${what} names a spell or item by id or only commands the pet`);
 }
 
 test('the two played specs carry a cited macro set: a builder each, the Feral finisher and its combo points', () => {
@@ -137,19 +137,23 @@ test('the shared macros are cited and checked like a class file\'s, and each cla
 });
 
 // The potions QuestieDB's Forever item store names (X-Item-<id>-S), strongest first; each Forever copy beside the
-// Classic potion of its name, ahead of it when a vendor sells the copy (X-Item-<id>-14: 223913, 223914 only).
+// Classic potion of its name, ahead of it when a vendor sells the copy (X-Item-<id>-14: 223913, 223914 only); the
+// Discolored potions by the top of what their Wowhead Forever tooltips restore (241650 3719, 247242 2125, 247241 1381,
+// 247240 850, 247239 425, 4596 213), and Restored (a share of health or mana: 282011, 282013) last.
 test('TAUR_Panic lists every Classic potion and its Forever copies by strength, a vendor-sold copy first', () => {
   const panic = shared.macros.find((m) => m.name === 'TAUR_Panic');
-  const list = (kind) => panic.body.match(new RegExp(`${kind}:([\\d|]+)`))[1];
-  assert.equal(list('hpotion'), '223913|13446|3928|288896|223914|1710|287977|929|858|287967|118|287966');
-  assert.equal(list('mpotion'), '13444|13443|288897|6149|3827|3385|287969|2455|287968');
+  assert.match(panic.body, /\{\?hpotion:@consumable\.healing\}/);
+  assert.match(panic.body, /\{\?mpotion:@consumable\.mana\}/);
+  assert.equal(roles.items.consumable.healing.join('|'), '241650|223913|13446|247242|247241|3928|288896|247240|223914|1710|287977|929|247239|858|287967|4596|118|287966|282011');
+  assert.equal(roles.items.consumable.mana.join('|'), '13444|13443|288897|6149|3827|3385|287969|2455|287968|282013');
 });
 
-test('TAUR_Panic: a press the strongest healing potion, shift the strongest mana potion; no racial, no bandage, and its own nothing icon', () => {
+test('TAUR_Panic: a press a healthstone and the strongest healing potion, shift the strongest mana potion; no racial, no bandage, and its own nothing icon', () => {
   const panic = shared.macros.find((m) => m.name === 'TAUR_Panic');
-  assert.deepEqual(panic.body.split('\n').map((l) => l.replace(/\{\?(\w+):.*$/, '$1')), ['/use [mod:shift] mpotion', '/use [nomod:shift] hpotion']);
+  assert.deepEqual(panic.body.split('\n').map((l) => l.replace(/\{\?(\w+):.*$/, '$1')), ['/use [nomod:shift] item', '/use [mod:shift] mpotion', '/use [nomod:shift] hpotion']);
+  assert.match(panic.body.split('\n')[0], /\{\?item:@healthstone\}$/);
   const potions = new Set(roles.items.consumable.potions);
-  for (const id of panic.body.match(/\d+/g).map(Number)) assert.ok(potions.has(id), `${id} is a potion of bar-roles.json`);
+  for (const id of [...roles.items.consumable.healing, ...roles.items.consumable.mana]) assert.ok(potions.has(id), `${id} is a potion of bar-roles.json`);
   assert.equal(panic.key, 'BUTTON5');
   const done = [...sharedNames].map((n) => [...shared.macros, ...Object.values(shared.classes).flatMap((c) => c.macros ?? [])].find((m) => m.name === n).doneIcon);
   assert.equal(done.filter((icon) => icon === panic.doneIcon).length, 1, 'its nothing icon is its own');

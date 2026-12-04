@@ -7,6 +7,7 @@ import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
 const shared = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'shared-macros.json'), 'utf8'));
+const { items } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'bar-roles.json'), 'utf8'));
 const character = { classId: 11, specId: 2, scaleName: 'Feral (Damage)', research: 'data/research/druid-feral.json', leveling: true };
 
 test('the plan names the Pawn scale, usable gear, talent order and source priority, each with a citation', () => {
@@ -30,7 +31,7 @@ test('a citation naming several sources ("S1,S3") resolves each to its title and
 });
 
 test('the plan carries the spec\'s macro templates, then the shared ones and its class\'s, and finisher point count, cited; a spec without them has none', async () => {
-  const plan = buildPlan(character, research, shared);
+  const plan = buildPlan(character, research, shared, items);
   assert.deepEqual(plan.macros[0], { name: 'TAUR_Attack', role: 'builder', learnedAt: 20, body: research.macros[0].body, bar: 1, forms: true });
   const panic = plan.macros.find((m) => m.name === 'TAUR_Panic');
   assert.deepEqual([panic.bar, panic.key, panic.icon], [false, 'BUTTON5', 'INV_Potion_54']);
@@ -42,7 +43,7 @@ test('the plan carries the spec\'s macro templates, then the shared ones and its
   assert.ok(plan.citations.buffs.length > 0);
   assert.equal(plan.macros.length, research.macros.length + shared.macros.length + shared.classes.DRUID.macros.length);
   assert.ok(plan.citations.macros.some((c) => c.startsWith('mmonster')), 'a shared macro cites the shared file\'s sources');
-  const priest = buildPlan({ ...character, classId: 5, specId: 1 }, { ...research, class: 'PRIEST', macros: undefined, comboPoints: undefined }, shared);
+  const priest = buildPlan({ ...character, classId: 5, specId: 1 }, { ...research, class: 'PRIEST', macros: undefined, comboPoints: undefined }, shared, items);
   assert.deepEqual(priest.buffs.map((b) => b.self === true), [false, true], 'a self-only buff says so');
   assert.deepEqual(plan.comboPoints, { finisherAt: 5 });
   assert.ok(plan.citations.macros.length > 0 && plan.citations.comboPoints.length > 0);
@@ -128,14 +129,15 @@ test('best-armor.json names every class in specs.json, each citing known sources
   }
 });
 
-test('an {items:key} token in a macro body becomes the {item:a|b} list of bar-roles.json items, in its order', async () => {
+test('an item token naming a bar-roles.json items list by @key becomes the ids of that list, in its order, its kind kept', async () => {
   const items = { camp: { ids: [279974, 279961, 279981] }, fishing: { ids: [6256], lures: [291005] } };
-  assert.equal(expandItems('#showtooltip\n/use {?items:camp}', items), '#showtooltip\n/use {?item:279974|279961|279981}');
-  assert.equal(expandItems('/use [mod:shift] {items:fishing.lures}', items), '/use [mod:shift] {item:291005}');
+  assert.equal(expandItems('#showtooltip\n/use {?item:@camp}', items), '#showtooltip\n/use {?item:279974|279961|279981}');
+  assert.equal(expandItems('/use [mod:shift] {item:@fishing.lures}', items), '/use [mod:shift] {item:291005}');
+  assert.equal(expandItems('/use {?hpotion:@consumable.healing}', { consumable: { healing: [241650, 223913] } }), '/use {?hpotion:241650|223913}');
   assert.equal(expandItems('/cast {1082}', items), '/cast {1082}');
-  assert.throws(() => expandItems('/use {?items:engineering}', items), /unknown bar-roles items list: engineering/);
-  assert.throws(() => expandItems('/use {?items:camp.poles}', items), /unknown bar-roles items list: camp\.poles/);
-  const withItems = { ...research, macros: [{ name: 'TAUR_Camp', role: 'utility', learnedAt: 1, body: '#showtooltip\n/use {?items:camp}', source: 'S6' }] };
+  assert.throws(() => expandItems('/use {?item:@engineering}', items), /unknown bar-roles items list: engineering/);
+  assert.throws(() => expandItems('/use {?item:@camp.poles}', items), /unknown bar-roles items list: camp\.poles/);
+  const withItems = { ...research, macros: [{ name: 'TAUR_Camp', role: 'utility', learnedAt: 1, body: '#showtooltip\n/use {?item:@camp}', source: 'S6' }] };
   const plan = buildPlan(character, withItems, undefined, items);
   assert.equal(plan.macros[0].body, '#showtooltip\n/use {?item:279974|279961|279981}');
   const { body } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[1].body`, ['body']);

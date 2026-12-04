@@ -1,8 +1,9 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-04",
   "class": "ROGUE",
   "spec": "Combat",
   "sources": [
+    {"id": "S8", "title": "Forever client tables, build 1.60.1.71139 (data/forever/out wowhead-list and db2 spell.jsonl): the spell ids these macros name and their trainer levels", "url": "local: data/forever/out/wowhead-list/spell.jsonl", "published": "2026-12-04", "forever": true},
     {"id": "S1", "title": "Mobalytics - WoW Forever Rogue Leveling Guide (Level 1-60) (by Djexde)", "url": "https://mobalytics.gg/wow-forever/classes/rogue-leveling-guide", "published": "2026-11-11 (updated)", "forever": true},
     {"id": "S2", "title": "Icy Veins - World of Warcraft: Forever Combat Rogue Leveling Guide (by Sellin)", "url": "https://www.icy-veins.com/wow-forever/combat-rogue-leveling", "published": "2026-11-16 (updated)", "forever": true},
     {"id": "S3", "title": "Method - WoW Forever Rogue Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-rogue-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
@@ -119,5 +120,23 @@
     {"text": "No Forever source gives numeric stat weights for Combat.", "source": null},
     {"text": "S2's interactive talent slider rendered only its level-10 state, so S2 gives no per-level order.", "source": null},
     {"text": "Wowhead was not used; no post-launch (1.60.1) rogue hotfix notes were read.", "source": null}
+  ],
+  "macros": [
+    {
+      "name": "TAUR_Stealth",
+      "role": "utility",
+      "learnedAt": 1,
+      "body": "/cast !{1784}",
+      "source": "S1,S8",
+      "note": "S1 Stealth macro: the ! never cancels Stealth (1784, at 1, S8) when pressed again."
+    },
+    {
+      "name": "TAUR_Attack",
+      "role": "builder",
+      "learnedAt": 22,
+      "body": "#showtooltip {1752}\n/startattack\n/cast {14251}\n/cast {1752}",
+      "source": "S1,S8",
+      "note": "S1 Combat priority: Riposte (14251, a Combat talent, so the macro waits until it is known) when it is usable after a parry, else Sinister Strike (1752) (S8)."
+    }
   ]
 }
