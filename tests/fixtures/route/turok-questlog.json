@@ -1,0 +1,120 @@
+{
+ "licence": "game-observation tools/questlog.mjs --character Turok --json (2026-12-03 after a /reload; ids, levels and completion only)",
+ "quests": [
+  {
+   "id": 99048,
+   "level": 9,
+   "complete": true
+  },
+  {
+   "id": 6128,
+   "level": 14,
+   "complete": false
+  },
+  {
+   "id": 1062,
+   "level": 19,
+   "complete": false
+  },
+  {
+   "id": 876,
+   "level": 20,
+   "complete": false
+  },
+  {
+   "id": 899,
+   "level": 20,
+   "complete": false
+  },
+  {
+   "id": 92706,
+   "level": 20,
+   "complete": false
+  },
+  {
+   "id": 95774,
+   "level": 20,
+   "complete": false
+  },
+  {
+   "id": 878,
+   "level": 21,
+   "complete": false
+  },
+  {
+   "id": 97291,
+   "level": 21,
+   "complete": false
+  },
+  {
+   "id": 868,
+   "level": 22,
+   "complete": false
+  },
+  {
+   "id": 6562,
+   "level": 22,
+   "complete": true
+  },
+  {
+   "id": 97250,
+   "level": 23,
+   "complete": false
+  },
+  {
+   "id": 822,
+   "level": 24,
+   "complete": false
+  },
+  {
+   "id": 6503,
+   "level": 24,
+   "complete": true
+  },
+  {
+   "id": 25,
+   "level": 25,
+   "complete": false
+  },
+  {
+   "id": 1221,
+   "level": 26,
+   "complete": false
+  },
+  {
+   "id": 6981,
+   "level": 26,
+   "complete": false
+  },
+  {
+   "id": 5064,
+   "level": 28,
+   "complete": false
+  },
+  {
+   "id": 4767,
+   "level": 29,
+   "complete": false
+  },
+  {
+   "id": 1131,
+   "level": 30,
+   "complete": false
+  },
+  {
+   "id": 1150,
+   "level": 30,
+   "complete": false
+  },
+  {
+   "id": 94217,
+   "level": 60,
+   "complete": false
+  },
+  {
+   "id": 94231,
+   "level": 60,
+   "complete": false
+  }
+ ]
+}

@@ -147,11 +147,13 @@ end)
 describe("Route realign", function()
   it("previews the move, applies it, and undoes it back to the saved mark", function()
     reset(7)
+    -- The walk leaves #2 to #6 (747 and 752, level 1, are grey at 7), so the mark is set ahead at #12 to have a move.
+    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#12" } } }
     Route:Refresh()
-    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#2")
+    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#12")
     local plan = Route:Realignment()
     expect(plan.id).to_equal("1-6 Mulgore#7")
-    expect(plan.line).to_equal("Realign: move from 1-6 Mulgore #2 to 1-6 Mulgore #7 — Talk to Greatmother Hawkwind")
+    expect(plan.line).to_equal("Realign: move from 1-6 Mulgore #12 to 1-6 Mulgore #7 — Talk to Greatmother Hawkwind")
     Route:Realign()
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#7")
     expect(Route:Realignment()).to_be_nil()
@@ -159,15 +161,14 @@ describe("Route realign", function()
       { undo = function() Route:Unrealign() end })
     expect(sections[1].actions[1].label).to_equal("Undo realign")
     sections[1].actions[1].run()
-    expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
-    expect(marks()).to_equal({ { nil, "1-6 Mulgore#2", "migrated" }, { "1-6 Mulgore#2", "1-6 Mulgore#7", "realign" },
-      { "1-6 Mulgore#7", "1-6 Mulgore#2", "undo" } })
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#12")
+    expect(marks()).to_equal({ { "1-6 Mulgore#12", "1-6 Mulgore#7", "realign" }, { "1-6 Mulgore#7", "1-6 Mulgore#12", "undo" } })
   end)
 
-  it("passes a done quest and the steps of a quest in the log (D43 keeps those), landing on the next fitting accept", function()
+  it("passes a done quest and lands on the step of a full-experience quest in the log: no pickup travel", function()
     reset(7)
     game.done[752], game.log[753] = true, true
-    -- #7: 752 done, 753 taken; #8 completes 753, in the log; #10 accepts 3094 (level 2, the first not grey) and 750.
-    expect(Route:Realignment().id).to_equal("1-6 Mulgore#10")
+    -- #7: 752 done, 753 taken; #8 completes 753 (level 3, full experience from 7 - 5 = 2), in the log.
+    expect(Route:Realignment().id).to_equal("1-6 Mulgore#8")
   end)
 end)
