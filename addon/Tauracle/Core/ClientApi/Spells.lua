@@ -213,6 +213,10 @@ function ClientApi.FormIndex(spellId)
   return nil
 end
 
+function ClientApi.InForm()
+  return GetShapeshiftForm ~= nil and (plain(GetShapeshiftForm()) or 0) > 0
+end
+
 function ClientApi.ComboPoints() return plain(GetComboPoints("player", "target")) end
 
 local function nearby(unit)

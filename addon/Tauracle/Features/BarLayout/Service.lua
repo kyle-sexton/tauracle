@@ -41,15 +41,13 @@ local function pagesOf(e, spec, default)
   return (e.specPages and spec and e.specPages[spec]) or e.pages or default
 end
 
---- The role index for a class and spec tab name: byName (name -> { name, role, pages, rank, shared }), order (rank
---- order), prefixes and the class block (pages, defaultPages, macroPages).
-function Layout.Index(roles, class, spec)
+function Layout.Index(roles, class, spec, mode)
   local cls = classOf(roles, class)
   local index = { byName = {}, order = {}, prefixes = {}, class = cls }
   local function add(role, e, default, shared)
     local name = nameOf(e)
     if index.byName[name] then return end
-    local over = type(e) == "table" and e.spec and spec and e.spec[spec]
+    local over = type(e) == "table" and ((e.modes and mode and e.modes[mode]) or (e.spec and spec and e.spec[spec]))
     local item = { name = name, role = over or role, pages = pagesOf(e, spec, default), rank = #index.order + 1,
       shared = shared }
     index.byName[name] = item
@@ -101,10 +99,12 @@ function Layout.Casts(macros, env)
       if n and not seen[n] then seen[n], all[#all + 1] = true, n end
     end
     for optional, inner in string.gmatch(m.body or "", "{(%??)([%w:|]+)}") do
-      local form = string.match(inner, "^form:(%d+)$")
-      if form then
-        add(tonumber(form))
-        name(tonumber(form))
+      local forms = string.match(inner, "^form:([%d|]+)$")
+      if forms then
+        for id in string.gmatch(forms, "%d+") do
+          if env.known(tonumber(id)) or not string.find(forms, "|", 1, true) then add(tonumber(id)) end
+          name(tonumber(id))
+        end
       elseif not string.find(inner, ":", 1, true) and string.find(inner, "%d") then
         local ids = {}
         for id in string.gmatch(inner, "%d+") do ids[#ids + 1] = tonumber(id) end
@@ -148,15 +148,13 @@ local function laidOut(cls, knownId)
   return pages
 end
 
--- The pages a plan macro with a key takes: marked forms, page 1 and the class's macro pages; else (TAUR_Buff,
+-- The pages a plan macro with a key takes: the laid-out pages its page list names; without one (TAUR_Buff,
 -- TAUR_EatDrink) every page laid out.
-local function macroPages(cls, pages, m)
-  if not m.forms then return pages end
-  local targets = {}
-  if pages[1] and pages[1].page == 1 then targets[1] = pages[1] end
-  for _, key in ipairs(cls.macroPages or {}) do
-    for _, p in ipairs(pages) do if p.key == key then targets[#targets + 1] = p end end
-  end
+local function macroPages(pages, m)
+  if not m.pages then return pages end
+  local wanted, targets = {}, {}
+  for _, key in ipairs(m.pages) do wanted[key] = true end
+  for _, p in ipairs(pages) do if wanted[p.key] then targets[#targets + 1] = p end end
   return targets
 end
 
@@ -168,7 +166,7 @@ function Layout.MacroSlots(roles, class, plan, knownId)
   for _, m in ipairs(plan or {}) do
     if type(m.bar) == "number" then
       out[m.name] = {}
-      for _, p in ipairs(macroPages(cls, pages, m)) do table.insert(out[m.name], (p.page - 1) * 12 + m.bar) end
+      for _, p in ipairs(macroPages(pages, m)) do table.insert(out[m.name], (p.page - 1) * 12 + m.bar) end
     end
   end
   return out
@@ -184,7 +182,7 @@ function Layout.Label(s, slot)
 end
 
 local function newState(input)
-  local index = Layout.Index(input.roles, input.class, input.spec)
+  local index = Layout.Index(input.roles, input.class, input.spec, input.mode)
   local s = { input = input, index = index, out = {}, want = {}, wantOrder = {}, notPlaced = {}, left = {}, moved = {},
     keyCover = {}, knownId = {}, known = {}, laid = {} }
   for _, k in ipairs(input.known or {}) do
@@ -236,7 +234,7 @@ local function keyMacros(s, page)
   local out = {}
   for _, m in ipairs(s.input.plan or {}) do
     if type(m.bar) == "number" and m.bar <= 5 and s.input.macros[m.name] then
-      for _, p in ipairs(macroPages(s.index.class, s.pages, m)) do
+      for _, p in ipairs(macroPages(s.pages, m)) do
         if p == page then out[m.bar] = m.name end
       end
     end
@@ -327,10 +325,14 @@ local function wants(s)
     local base = (page.page - 1) * 12
     local macros = keyMacros(s, page)
     local cast = castHere(s, page, macros)
-    local skip, castByKeys = {}, {}
-    for _, item in ipairs(cast) do skip[item] = true end
+    local skip, avoid, castByKeys = {}, {}, {}
+    for _, item in ipairs(cast) do skip[item], avoid[item] = true, true end
     for _, name in pairs(macros) do
       for n in pairs((s.input.casts or {})[name] or {}) do castByKeys[n] = true end
+      for _, n in ipairs((s.input.castNames or {})[name] or {}) do
+        local item = lookup(s.index, n)
+        if item then avoid[item] = true end
+      end
     end
     for _, role in ipairs(Layout.MAIN) do
       local k = Layout.KEYS[role]
@@ -338,7 +340,7 @@ local function wants(s)
         want(s, base + k, { kind = "macro", name = macros[k] })
         unplacedBehind(s, page, base, k, role, macros[k], skip, castByKeys)
       else
-        local list = candidates(s, page, role, skip)
+        local list = candidates(s, page, role, avoid)
         local pick = list[1]
         for _, item in ipairs(list) do
           if holds(s, base + k, spellAction(s, item)) then pick = item break end
@@ -588,9 +590,9 @@ end
 --- notPlaced ({ name, why }), left ({ slot, name, untouched }: on a page not laid out), placedAt (name -> its first
 --- slot), moved (slot -> the slot what held it moves to), onKey ({ name, by, key }: a spell a key-bound macro casts),
 --- casts ({ macro, key, spells = { { name, slots } } }), new ({ name, rank }: known since input.seen), pages }.
---- input: roles, class, spec (talent tab name), actions (slot -> { kind, id, name }), known ({ name | { name, id } }),
---- knownId(id), macros (name -> true), plan (the plan's macros), casts, castOrder and castNames (Casts), bound (macro name -> key
---- label), seen (name -> id | true, the spellbook at the last preview).
+--- input: roles, class, spec (talent tab name), mode (play profile, Index), actions (slot -> { kind, id, name }),
+--- known ({ name | { name, id } }), knownId(id), macros (name -> true), plan (the plan's macros), casts, castOrder and
+--- castNames (Casts), bound (macro name -> key label), seen (name -> id | true, the spellbook at the last preview).
 function Layout.Propose(input)
   local s = newState(input)
   coverage(s)
@@ -607,6 +609,36 @@ function Layout.SlotMap(result)
     if a then parts[#parts + 1] = slot .. "=" .. a.kind .. ":" .. tostring(a.name) .. (a.id and (":" .. a.id) or "") end
   end
   return table.concat(parts, ",")
+end
+
+function Layout.Profiles(roles, class)
+  local list, labels = {}, {}
+  for _, m in ipairs(roles and roles.modes and roles.modes.list or {}) do labels[m.key] = m.label end
+  local cls = roles and roles.classes and roles.classes[class]
+  for _, key in ipairs(cls and cls.profiles or {}) do
+    if labels[key] then list[#list + 1] = { key = key, label = labels[key] } end
+  end
+  return list
+end
+
+local MODIFIERS = { ctrl = "Ctrl", alt = "Alt", shift = "Shift" }
+
+function Layout.LeaveFormLine(plan, macros, bound)
+  local ways = {}
+  for _, m in ipairs(plan or {}) do
+    local cond = macros and macros[m.name] and string.match(m.body or "", "/cancelform([^\n]*)")
+    if cond then
+      local mod = MODIFIERS[string.match(cond, "mod:(%a+)") or ""]
+      local key = bound and bound[m.name]
+      if mod and type(m.bar) == "number" then
+        ways[#ways + 1] = string.format("%s with key %d (%s)", mod, m.bar, m.name)
+      elseif not mod and key then
+        ways[#ways + 1] = string.format("%s (%s, which then casts)", key, m.name)
+      end
+    end
+  end
+  if #ways == 0 then return nil end
+  return "Leave a form: " .. table.concat(ways, ", or ") .. ". Clicking the lit form button is not checked in game yet."
 end
 
 -- The bars in preview order: each laid-out page, then the side bars.
@@ -628,6 +660,15 @@ function Layout.PreviewText(result, specLabel, rankOf)
     for i, n in ipairs(result.new) do names[i] = n.name .. (n.rank and " (new rank)" or "") end
     lines[#lines + 1] = "New since last layout: " .. table.concat(names, ", ")
   end
+  local input = s.input
+  local profiles = Layout.Profiles(input.roles, input.class)
+  if #profiles > 0 then
+    local label = "Auto (solo or group)"
+    for _, p in ipairs(profiles) do if p.key == input.mode then label = p.label end end
+    lines[#lines + 1] = "Play profile: " .. label .. ". Change it with the Profile button or in Settings, Combat."
+  end
+  local leave = Layout.LeaveFormLine(input.plan, input.macros, input.bound)
+  if leave then lines[#lines + 1] = leave end
   local function text(a)
     if not a then return "empty" end
     local rank = a.kind == "spell" and a.id and rankOf and rankOf(a.id)

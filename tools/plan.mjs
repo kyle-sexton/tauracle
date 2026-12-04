@@ -38,7 +38,12 @@ export function expandItems(body, items) {
   });
 }
 
-const macroOf = (items) => ({ name, was, role, learnedAt, body, bar, forms, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body: expandItems(body, items), ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
+/** A macro row's per-mode fields as the addon reads them (Kernel/Plan.lua ForMode): "skip", or body, pages, bar and
+ *  learnedAt, the body's item tokens written out. */
+const modeOf = (items) => (over) => (over === 'skip' ? over : Object.fromEntries(Object.entries(over)
+  .filter(([k]) => ['body', 'pages', 'bar', 'learnedAt'].includes(k)).map(([k, v]) => [k, k === 'body' ? expandItems(v, items) : v])));
+
+const macroOf = (items) => ({ name, was, role, learnedAt, body, bar, pages, modes, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body: expandItems(body, items), ...(bar !== undefined ? { bar } : {}), ...(pages ? { pages } : {}), ...(modes ? { modes: Object.fromEntries(Object.entries(modes).map(([k, v]) => [k, modeOf(items)(v)])) } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
 
 /** The plan for one character from its research file (data/research/*.json) and the macros every class shares
  *  (data/research/shared-macros.json): the spec's macros, then the shared ones, then its class's (TAUR_Heal,
@@ -76,7 +81,7 @@ export function buildPlan(character, research, shared, items) {
     },
     researchAsOf: research.asOf,
     ...(macros.length ? { macros: macros.map(macroOf(items)) } : {}),
-    ...(buffs ? { buffs: buffs.map(({ spells, names, self }) => ({ spells, names, ...(self ? { self } : {}) })) } : {}),
+    ...(buffs ? { buffs: buffs.map(({ spells, names, self, modes }) => ({ spells, names, ...(self ? { self } : {}), ...(modes ? { modes } : {}) })) } : {}),
     ...(research.comboPoints ? { comboPoints: { finisherAt: research.comboPoints.finisherAt } } : {}),
   };
   if (macros.length) plan.citations.macros = [...cite(research, (research.macros ?? []).map((m) => m.source)), ...(common.length ? cite(shared, common.map((m) => m.source)) : [])];
@@ -150,7 +155,7 @@ export function compileQuestOverrides(overrides) {
 
 /** Lua source for Generated/Plan.lua: plans[classId][specId], defaults[classId] = the leveling spec,
  *  specs[classId][specId] = { name, tab, primaryForTab } for the first-login wizard, barRoles (the bar roles of
- *  data/research/bar-roles.json, its zones, items, shared and classes), bestArmor (compileBestArmor) and refreshedAt
+ *  data/research/bar-roles.json, its zones, items, shared, classes and play modes), bestArmor (compileBestArmor) and refreshedAt
  *  (when written); and, given `quests` (compileQuestOverrides), ns.GeneratedQuests, the aggregated quest data the
  *  QuestieDB port lays over QuestieDB's. */
 export function renderPlanLua(plans, { refreshedAt, barRoles, bestArmor, quests } = {}) {
@@ -166,7 +171,8 @@ export function renderPlanLua(plans, { refreshedAt, barRoles, bestArmor, quests 
       defaults[classId] = spec;
     }
   }
-  const roles = barRoles && { zones: barRoles.zones, items: barRoles.items, shared: barRoles.shared, classes: barRoles.classes };
+  const roles = barRoles && { zones: barRoles.zones, items: barRoles.items, shared: barRoles.shared, classes: barRoles.classes,
+    ...(barRoles.modes ? { modes: { list: barRoles.modes.list.map(({ key, select, when, label }) => ({ key, select, ...(when ? { when } : {}), label })) } } : {}) };
   const generated = { plans: byClass, defaults, specs, ...(roles ? { barRoles: roles } : {}),
     ...(bestArmor ? { bestArmor: compileBestArmor(bestArmor) } : {}), ...(refreshedAt ? { refreshedAt } : {}) };
   return [

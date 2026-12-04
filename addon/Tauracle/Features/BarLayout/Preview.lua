@@ -12,6 +12,22 @@ ns.Settings:Define({ key = "barLayoutApply", group = "Combat", label = "Bar layo
   description = "Shows Apply this layout in the bar layout preview, which makes only the changes it lists, and lets Tools undo them.",
   default = true, perCharacter = true, recommended = { fast = true, safe = true, complete = true } })
 
+local function roles() return ns.GeneratedPlan and ns.GeneratedPlan.barRoles end
+
+local AUTO = { value = "auto", label = "Auto (solo or group)" }
+
+local function profileChoices()
+  local list = { AUTO }
+  for _, p in ipairs(Layout.Profiles(roles(), api.PlayerClass())) do list[#list + 1] = { value = p.key, label = p.label } end
+  return list
+end
+
+ns.Settings:Define({ key = "playProfile", kind = "choice", group = "Combat", label = "Play profile",
+  description = "Auto plays solo or in a group (the macros switch inside with [group]). Tank or Healer changes the macros and the "
+    .. "bar layout preview for that role; the bars change only when you click Apply this layout.",
+  default = "auto", perCharacter = true, recommended = { fast = "auto", safe = "auto", complete = "auto" },
+  choices = profileChoices, shown = function() return #profileChoices() > 1 end })
+
 local function state()
   local c = ns.Plan:Character()
   if type(c.barLayout) ~= "table" then c.barLayout = {} end
@@ -53,7 +69,7 @@ function Layout:Read()
   local plan = ns.Plan:Get().macros or {}
   local spec, label = specOf()
   local casts, order, names = self.Casts(plan, { known = api.KnownSpell, spellName = api.SpellName })
-  return { roles = roles, class = api.PlayerClass(), spec = spec, actions = actions, known = api.SpellbookTop(),
+  return { roles = roles, class = api.PlayerClass(), spec = spec, mode = ns.Plan:Profile(), actions = actions, known = api.SpellbookTop(),
     knownId = api.KnownSpell, macros = macros, plan = plan, bound = bound(plan),
     casts = casts, castOrder = order, castNames = names, seen = state().seen }, label
 end
@@ -84,8 +100,20 @@ local function show(text)
     view:Button("Close", function() view:Hide() end)
     view.apply = view:Button("Apply this layout", api.Protect("BarLayoutApply", function() Layout:Apply() end), "right")
     view.apply:SetWidth(150)
+    view.profile = view:Button("Profile", api.Protect("BarLayoutProfile", function() Layout:NextProfile() end))
+    view.profile:SetWidth(125)
   end
   view.body:SetText(text)
+  local choices = profileChoices()
+  if #choices > 1 then
+    local now = ns.Settings:Get("playProfile")
+    for _, c in ipairs(choices) do
+      if c.value == now then view.profile:SetText("Profile: " .. (c == AUTO and "Auto" or c.label)) end
+    end
+    view.profile:Show()
+  else
+    view.profile:Hide()
+  end
   if ns.Features:IsOn("barLayoutApply") then view.apply:Show() else view.apply:Hide() end
   view:Show()
 end
@@ -264,6 +292,35 @@ function Layout:Undo()
     failed = table.concat(out.failed, ","), changed = join(changed, tostring), kept = join(kept, tostring),
     stuck = join(stuck, tostring) })
 end
+
+function Layout:NextProfile()
+  local choices, now = profileChoices(), ns.Settings:Get("playProfile")
+  local at = 1
+  for i, c in ipairs(choices) do if c.value == now then at = i end end
+  ns.Settings:Set("playProfile", choices[at % #choices + 1].value)
+end
+
+ns.Settings:OnChange("playProfile", function()
+  ns.Journal:Append("bar-layout", "profile", { profile = tostring(ns.Settings:Get("playProfile")) })
+  api.Protect("BarLayoutProfileChange", function()
+    if ns.GeneratedPlan and ns.GeneratedPlan.barRoles then Layout:Preview() end
+  end)()
+  local cs = ns.Facade.CombatSetup
+  if cs and cs.Offer then cs:Offer("profile") end
+end)
+
+function Layout:FormSections()
+  if not api.InForm() then return {} end
+  local plan, macros = ns.Plan:Get().macros or {}, {}
+  for _, m in ipairs(api.Macros().list) do macros[m.name] = true end
+  local line = self.LeaveFormLine(plan, macros, bound(plan))
+  return line and { { title = "Form", lines = { line } } } or {}
+end
+
+ns.Events:On("PLAYER_LOGIN", function()
+  local window = ns.Facade.Window
+  if window then window:Extend("now", function() return Layout:FormSections() end) end
+end)
 
 --- After the spellbook changes: the first time, remembers it; after, a notice names the new spells and ranks once.
 function Layout:CheckNew()

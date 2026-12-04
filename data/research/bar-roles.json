@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-04",
-  "description": "The role of each spell, item and Tauracle macro on the action bars, per class, for the bar layout preview (Features/BarLayout/Service.lua). Spells are matched by name (every rank shares it); items by id. A role group's basis names the Forever sources behind it, R marking a role placement of a sourced behavior; UNVERIFIED names what only an in-game check settles. An entry's specPages (talent tab -> page keys) replaces its pages for that spec. A macro item token names an items list by @key ({?item:@camp}, {?hpotion:@consumable.healing}); tools/plan.mjs writes out its ids. consumable.healing and consumable.mana are the TAUR_Panic lists, strongest first by the top of what each restores, a vendor-sold Forever copy ahead of the Classic potion of its name, Restored (a share of health or mana) last.",
+  "description": "The role of each spell, item and Tauracle macro on the action bars, per class, for the bar layout preview (Features/BarLayout/Service.lua). Spells are matched by name (every rank shares it); items by id. A role group's basis names the Forever sources behind it, R marking a role placement of a sourced behavior; UNVERIFIED names what only an in-game check settles. An entry's specPages (talent tab -> page keys) replaces its pages for that spec, and its modes (play mode -> role) its role in that mode. `modes` lists the play modes: solo and group switch inside a macro body ([nogroup], [group]); tank and healer are profiles the player picks in the Tauracle window, offered to a class by its `profiles`. A macro item token names an items list by @key ({?item:@camp}, {?hpotion:@consumable.healing}); tools/plan.mjs writes out its ids. consumable.healing and consumable.mana are the TAUR_Panic lists, strongest first by the top of what each restores, a vendor-sold Forever copy ahead of the Classic potion of its name, Restored (a share of health or mana) last.",
   "sources": [
     {"id":"S1","title":"Owner's target layout for the four bars and the main bar keys (orchestrator brief, 2026-11-21)","url":"local: owner direction"},
     {"id":"S2","title":"EllesmereUIActionBars EUI_ActionBars_Paging.lua (installed): Forever pages bar 1 by 6 plus the stance or form bonus bar offset for every class (lines 194-197, 270-273); druid Cat 7, Bear and Dire Bear 9, Moonkin 10; rogue stealth 7 (lines 121-122, 175-176)","url":"local: Interface/AddOns/EllesmereUIActionBars/EUI_ActionBars_Paging.lua"},
@@ -50,8 +50,21 @@
     {"id":"S46","title":"theforeverera, race guide (2026-12-02): Skyborne classes and actives","url":"https://theforeverera.com/en/races/skyborne/"},
     {"id":"S47","title":"foreverdb, Professions in WoW Forever (2026-12-02)","url":"https://foreverdb.net/guide/professions"},
     {"id":"S48","title":"barplanner README: Forever bonus bars per form from SpellShapeshiftForm (2026-11-27)","url":"https://github.com/rubensayshi/wowforever-barplanner/tree/main"},
+    {"id":"S49","title":"Icy Veins, WoW Forever Feral Druid Leveling (updated 2026-11-15): Shred from behind and Claw when you cannot get behind, tied to whether someone else is tanking; Rake on targets that live through the bleed and spread across several; open from Prowl with Ravage, Shred before it; Swipe over Lacerate against several enemies (MEDIUM; .work/research/forever-solo-vs-group F9-F12)","url":"https://www.icy-veins.com/wow-forever/feral-druid-leveling"},
+    {"id":"S50","title":"warcraft.wiki.gg, Macro conditionals (last edited 2025-10-27): group, stealth, form, mod and the others; no flavor named, so their evaluation on Forever is UNVERIFIED in game (MEDIUM; K1, K5)","url":"https://warcraft.wiki.gg/wiki/Macro_conditionals"},
+    {"id":"S51","title":"warcraft.wiki.gg, /cancelform (last edited 2024-01-04): cancels the current shapeshift form, takes conditionals, covers every Druid form, Shadowform and Ghost Wolf (MEDIUM; K2)","url":"https://warcraft.wiki.gg/wiki/MACRO_cancelform"},
+    {"id":"S52","title":"Mobalytics, WoW Forever Hunter Leveling Guide by Sanctum (updated 2026-11-12): pet Growl off and Bite on in a dungeon group (MEDIUM; C2)","url":"https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide-sanctum"},
     {"id":"R","title":"Role mapping: a Forever behavior cited by the S ids beside it, placed into this file's role vocabulary (which key or slot it takes). The behavior is sourced; the slot is a layout choice the owner may change.","url":null}
   ],
+  "modes": {
+    "basis": "S50 ([group] and [nogroup] switch a macro body by whether you are in a group: UNVERIFIED in game on Forever, and whether it switches in combat too); S49,S52 (where solo and group play differ); R (Tank and Healer change which spells a key casts and which buffs are kept up, so the player picks them out of combat)",
+    "list": [
+      {"key":"solo","select":"auto","when":"nogroup","label":"Solo"},
+      {"key":"group","select":"auto","when":"group","label":"Group"},
+      {"key":"tank","select":"profile","label":"Tank"},
+      {"key":"healer","select":"profile","label":"Healer"}
+    ]
+  },
   "zones": {
     "basis": "S1",
     "utility": {
@@ -101,10 +114,10 @@
         {"key":"moonkin","page":10,"spells":[24858],"label":"Moonkin bar"}
       ],
       "defaultPages": ["caster","moonkin"],
-      "macroPages": ["cat","prowl"],
+      "profiles": ["tank","healer"],
       "roles": {
         "attack": {"basis":"S4,S9; S25,S26 (guides, MEDIUM)","spells":[{"name":"Claw","pages":["cat","prowl"]},{"name":"Shred","pages":["cat","prowl"]},{"name":"Maul","pages":["bear"]},"Wrath","Starfire"]},
-        "finisher": {"basis":"S4; S12 (post 9: Ferocious Bite rank 1 at 24); S14","spells":[{"name":"Ferocious Bite","pages":["cat","prowl"]},{"name":"Rip","pages":["cat","prowl"]}]},
+        "finisher": {"basis":"S4; S12 (post 9: Ferocious Bite rank 1 at 24); S14 (Primal Bite at 40, a Bear Form attack generating a high amount of threat); R (Primal Bite on the Bear Form finisher key, where TAUR_Finisher casts it)","spells":[{"name":"Ferocious Bite","pages":["cat","prowl"]},{"name":"Rip","pages":["cat","prowl"]},{"name":"Primal Bite","pages":["bear"]}]},
         "opener": {"basis":"S4; S10 (Feral Charge charges in Cat Form too); S11 (Ravage before Pounce); S12 (post 9: Lacerate a Feral talent); S25,S26 (guides, MEDIUM)","spells":["Moonfire","Insect Swarm",{"name":"Rake","pages":["cat"]},{"name":"Ravage","pages":["prowl"]},{"name":"Pounce","pages":["prowl"]},{"name":"Feral Charge","pages":["cat","bear"]},{"name":"Lacerate","pages":["bear"]}]},
         "area": {"basis":"S4; S7 (Faerie Fire costs nothing in Cat, Bear and Dire Bear Form and makes threat in Bear Form); S8,S9; S10 (no Faerie Fire (Feral) on Forever); S25 (Hurricane on 3+ enemies, guide, MEDIUM)","spells":[{"name":"Swipe","pages":["bear"]},{"name":"Demoralizing Roar","pages":["bear"]},{"name":"Faerie Fire","pages":["caster","moonkin","cat","bear"]},{"name":"Hurricane","pages":["caster","moonkin"]}]},
         "control": {"basis":"S4; S14","spells":["Entangling Roots",{"name":"Bash","pages":["bear"]}]},
@@ -199,6 +212,7 @@
         {"key":"none","page":1,"label":"Main bar"}
       ],
       "defaultPages": ["none"],
+      "profiles": ["tank"],
       "roles": {
         "attack": {"basis":"S14 (Holy Strike from 6); S21,S22,S27 (keep a Seal up, Judgement and Holy Strike on cooldown: guide consensus, MEDIUM); Swift Judgement castable UNVERIFIED","spells":["Holy Strike","Judgement",{"name":"Swift Judgement","spec":{"Retribution":"situational","Holy":"situational"}}]},
         "finisher": {"basis":"S14; S21 (Exorcism, Hammer of Wrath from 44: guide, MEDIUM)","spells":["Hammer of Wrath","Exorcism"]},
@@ -207,7 +221,7 @@
         "control": {"basis":"S14","spells":["Hammer of Justice","Repentance","Turn Undead"]},
         "situational": {"basis":"S14; S29 (Holy Shield for Protection: guide, MEDIUM)","spells":[{"name":"Holy Shield","spec":{"Protection":"attack"}},"Seal of the Crusader","Seal of Light","Seal of Wisdom","Seal of Justice"]},
         "cooldown": {"basis":"S14","spells":["Divine Protection","Divine Shield","Lay on Hands","Templar's Bulwark","Divine Favor"]},
-        "buff": {"basis":"S12 (post 9: Salvation and Blessing of Light removed, Righteous Fury trains at 10); S14 (Sanctity Aura removed); S21 (Kings or Might: guide, MEDIUM)","spells":["Blessing of Might","Blessing of Kings","Blessing of Wisdom","Greater Blessing of Might","Greater Blessing of Kings","Greater Blessing of Wisdom","Devotion Aura","Retribution Aura","Concentration Aura","Shadow Resistance Aura","Frost Resistance Aura","Fire Resistance Aura",{"name":"Righteous Fury","spec":{"Retribution":"utility","Holy":"utility"}},"Oath of Light"]},
+        "buff": {"basis":"S12 (post 9: Salvation and Blessing of Light removed, Righteous Fury trains at 10); S14 (Sanctity Aura removed; the Righteous Fury text says it increases threat generated, so a buff in Tank only); S21 (Kings or Might: guide, MEDIUM)","spells":["Blessing of Might","Blessing of Kings","Blessing of Wisdom","Greater Blessing of Might","Greater Blessing of Kings","Greater Blessing of Wisdom","Devotion Aura","Retribution Aura","Concentration Aura","Shadow Resistance Aura","Frost Resistance Aura","Fire Resistance Aura",{"name":"Righteous Fury","spec":{"Retribution":"utility","Holy":"utility"},"modes":{"tank":"buff"}},"Oath of Light"]},
         "utility": {"basis":"S1 (out-of-combat heals and help); S14","spells":["Holy Light","Flash of Light","Purify","Cleanse","Blessing of Protection","Blessing of Freedom","Blessing of Sacrifice","Divine Intervention","Sense Undead"]},
         "travel": {"basis":"S1 (resurrection, mounts); S14","spells":["Redemption","Summon Warhorse","Summon Charger"]}
       }

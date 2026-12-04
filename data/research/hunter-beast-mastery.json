@@ -93,6 +93,13 @@
       "url": "https://www.curseforge.com/wow/addons/whatstraining",
       "published": "installed copy, read 2026-11-19",
       "forever": true
+    },
+    {
+      "id": "S14",
+      "title": "Mobalytics - WoW Forever Hunter Leveling Guide by Sanctum: keep pet Growl off and Bite on in a dungeon group (MEDIUM)",
+      "url": "https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide-sanctum",
+      "published": "2026-11-12 (updated)",
+      "forever": true
     }
   ],
   "talents": [
@@ -696,9 +703,9 @@
       "key": "BUTTON4",
       "role": "builder",
       "learnedAt": 1,
-      "body": "#showtooltip {75}\n/petfollow [@target,noexists]\n/petattack [@pettarget,noexists]\n/cast !{75}",
-      "source": "S5,S8",
-      "note": "S5 \"Pet Attack on Autoshot\": the ! never cancels Auto Shot; the pet attacks your target, or follows with no target. Auto Shot 75 from S5 and S8. Hunters have no finisher, so BUTTON5 stays unbound."
+      "body": "#showtooltip {75}\n/petautocastoff [group] Growl\n/petautocaston [nogroup] Growl\n/petfollow [@target,noexists]\n/petattack [@pettarget,noexists]\n/cast !{75}",
+      "source": "S5,S8,S14",
+      "note": "S5 \"Pet Attack on Autoshot\": the ! never cancels Auto Shot; the pet attacks your target, or follows with no target. Auto Shot 75 from S5 and S8. Hunters have no finisher, so BUTTON5 stays unbound. In a group the pet's Growl autocast goes off so the tank keeps the mobs, and solo it goes on (S14); the pet spell is named in plain text, since the player spellbook does not hold it. UNVERIFIED in game: that /petautocastoff and /petautocaston take [group] on Forever, in combat too."
     },
     {
       "name": "TAUR_Mark",

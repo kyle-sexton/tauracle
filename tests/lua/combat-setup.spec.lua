@@ -182,7 +182,7 @@ end
 api.Global = function() return fake() end
 
 local MACROS = {
-  { name = "TAUR_Builder", role = "builder", learnedAt = 20, bar = 1, forms = true, body = "#showtooltip\n/startattack\n/cast [stealth] {5221}; {1082}" },
+  { name = "TAUR_Builder", role = "builder", learnedAt = 20, bar = 1, pages = { "caster", "cat", "prowl" }, body = "#showtooltip\n/startattack\n/cast [stealth] {5221}; {1082}" },
   { name = "TAUR_Finisher", role = "finisher", learnedAt = 20, bar = 2, key = "BUTTON5", body = "#showtooltip\n/startattack\n/cast {1079}" },
   { name = "TAUR_Bite", role = "finisher", learnedAt = 24, bar = 3, body = "#showtooltip\n/startattack\n/cast {1328618}" },
   { name = "TAUR_CatDash", role = "utility", learnedAt = 26, icon = "Ability_Druid_Dash", body = "/cast [noform:{form:768}] !{768}\n/cast [form:{form:768}] {1850}" },
@@ -295,7 +295,7 @@ describe("Combat setup templates", function()
 
   it("lays a macro on its main-bar button, moving what was there (a spell it casts too) to a free side-bar slot, or not at all when none is free", function()
     local slots = { [1] = { kind = "spell", name = "Claw" }, [2] = { kind = "spell", name = "Rake" } }
-    local env = { actionAt = function(slot) return slots[slot] end, slotsOf = function() return {} end, formPages = {} }
+    local env = { actionAt = function(slot) return slots[slot] end, slotsOf = function() return {} end }
     local out = CS.Layout({ { name = "TAUR_A", bar = 1 }, { name = "TAUR_B", bar = 2 } }, env)
     expect(out.places[1]).to_equal({ name = "TAUR_A", slot = 1, was = "Claw", move = 61 })
     expect(out.places[2].move).to_equal(62)
@@ -317,10 +317,14 @@ describe("Combat setup templates", function()
 
   local function bars(slots, covers, formPages, slotsOf)
     return { actionAt = function(slot) return slots[slot] end, slotsOf = function(name) return (slotsOf or {})[name] or {} end,
-      covers = covers, formPages = formPages or { 7, 8 } }
+      covers = covers, pagesOf = function()
+        local list = { 1 }
+        for _, page in ipairs(formPages or { 7, 8 }) do list[#list + 1] = page end
+        return list
+      end }
   end
   local ATTACK, WRATH = { kind = "spell", name = "Attack" }, { kind = "spell", name = "Wrath" }
-  local ON_FORMS = { { name = "TAUR_Attack", bar = 1, forms = true }, { name = "TAUR_Finisher", bar = 2, forms = true } }
+  local ON_FORMS = { { name = "TAUR_Attack", bar = 1, pages = { "caster", "cat", "prowl" } }, { name = "TAUR_Finisher", bar = 2, pages = { "caster", "cat", "prowl" } } }
 
   it("never moves the same action twice: the copies after the first are dropped", function()
     local slots = { [1] = ATTACK, [73] = ATTACK, [85] = ATTACK, [2] = WRATH }
@@ -342,7 +346,7 @@ describe("Combat setup templates", function()
     local FIN, RIP = { kind = "macro", name = "TAUR_Finisher" }, { kind = "spell", name = "Rip" }
     local slots = { [2] = FIN, [74] = FIN, [76] = RIP, [6] = RIP, [64] = RIP }
     local on = { TAUR_Finisher = { 2, 74 } }
-    local out = CS.Layout({ { name = "TAUR_Finisher", bar = 2, forms = true } }, bars(slots, {}, { 7 }, on))
+    local out = CS.Layout({ { name = "TAUR_Finisher", bar = 2, pages = { "caster", "cat", "prowl" } } }, bars(slots, {}, { 7 }, on))
     expect(#out.places + #out.clears).to_equal(0)
     out = CS.Layout({ { name = "TAUR_Finisher", bar = 2 } }, bars(slots, {}, { 7 }, on))
     expect(out.clears).to_equal({ { name = "TAUR_Finisher", slot = 74 } })
@@ -895,46 +899,45 @@ describe("The bar layout's slots for each macro", function()
   end)
 end)
 
--- The extra pages a macro marked `forms` also takes: the class's macroPages in the plan's bar roles, each kept while
--- the character knows one of that page's spells. The rogue's stealth entry is a fixture: the real data lists none.
-local function withMacroPages(class, keys)
-  local entry = {}
-  for k, v in pairs(__roles.classes[class]) do entry[k] = v end
-  entry.macroPages = keys
-  return { classes = { [class] = entry } }
-end
-local ROGUE_STEALTH = withMacroPages("ROGUE", { "stealth" })
-describe("The form pages a forms macro also takes", function()
+-- The pages a macro's page list takes: the main bar always, a form or stance page while the character knows one of its
+-- spells (bar-roles.json: druid caster 1, Cat Form 7, Prowl 8, Bear Form 9 with Bear or Dire Bear Form; rogue Stealth 7).
+describe("The pages a macro's page list takes", function()
+  local ALL = { "caster", "cat", "prowl", "bear" }
   for _, case in ipairs({
-    { what = "a druid knowing Cat Form", class = "DRUID", known = { 768 }, pages = { 7 } },
-    { what = "a druid knowing Cat Form and Prowl", class = "DRUID", known = { 768, 5215 }, pages = { 7, 8 } },
-    { what = "a druid knowing neither", class = "DRUID", known = {}, pages = {} },
-    { what = "a druid knowing Bear Form only (not one of its macro pages)", class = "DRUID", known = { 5487 }, pages = {} },
-    { what = "a rogue whose roles list stealth, knowing Stealth", class = "ROGUE", roles = ROGUE_STEALTH, known = { 1784 }, pages = { 7 } },
-    { what = "a rogue whose roles list stealth, not knowing Stealth", class = "ROGUE", roles = ROGUE_STEALTH, known = {}, pages = {} },
-    { what = "a rogue whose roles list no macro pages", class = "ROGUE", known = { 1784 }, pages = {} },
-    { what = "a warrior (no macro pages) knowing its stances and the druid's form spells", class = "WARRIOR",
-      known = { 2457, 71, 768, 5215 }, pages = {} },
-    { what = "a class the roles do not list", class = "UNLISTED", known = { 768, 5215 }, pages = {} },
+    { what = "a druid knowing Cat Form", class = "DRUID", list = ALL, known = { 768 }, pages = { 1, 7 } },
+    { what = "a druid knowing Cat Form and Prowl", class = "DRUID", list = ALL, known = { 768, 5215 }, pages = { 1, 7, 8 } },
+    { what = "a druid knowing no form", class = "DRUID", list = ALL, known = {}, pages = { 1 } },
+    { what = "a druid knowing Dire Bear Form only", class = "DRUID", list = ALL, known = { 9634 }, pages = { 1, 9 } },
+    { what = "a druid's bear-only macro, Bear Form known", class = "DRUID", list = { "bear" }, known = { 768, 5487 }, pages = { 9 } },
+    { what = "a druid healer's list without the main bar", class = "DRUID", list = { "cat", "prowl", "bear" }, known = { 768, 5487 }, pages = { 7, 9 } },
+    { what = "a rogue's list naming Stealth, knowing Stealth", class = "ROGUE", list = { "none", "stealth" }, known = { 1784 }, pages = { 1, 7 } },
+    { what = "a rogue's list naming Stealth, not knowing it", class = "ROGUE", list = { "none", "stealth" }, known = {}, pages = { 1 } },
+    { what = "a warrior's stance list, knowing two stances", class = "WARRIOR", list = { "battle", "defensive", "berserker" },
+      known = { 2457, 71, 768 }, pages = { 7, 8 } },
+    { what = "a macro with no page list", class = "DRUID", known = { 768, 5215 }, pages = { 1 } },
+    { what = "a class the roles do not list", class = "UNLISTED", list = { "cat" }, known = { 768 }, pages = {} },
   }) do
-    it("are the known macro pages for " .. case.what, function()
-      local seen
-      local layout, generated, playerClass, known = CS.Layout, ns.GeneratedPlan, api.PlayerClass, game.known
-      CS.Layout = function(list, env)
-        seen = env.formPages
-        return layout(list, env)
-      end
-      ns.GeneratedPlan = { barRoles = case.roles or __roles }
-      api.PlayerClass = function() return case.class end
-      game.known = {}
-      for _, id in ipairs(case.known) do game.known[id] = true end
-      setupDialog():Hide()
-      CS:Offer("again")
-      CS.Layout, ns.GeneratedPlan, api.PlayerClass, game.known = layout, generated, playerClass, known
-      setupDialog():Hide()
-      expect(seen).to_equal(case.pages)
+    it("are " .. table.concat(case.pages, ",") .. " for " .. case.what, function()
+      local known = {}
+      for _, id in ipairs(case.known) do known[id] = true end
+      expect(CS.MacroPages(__roles, case.class, function(id) return known[id] == true end, case.list)).to_equal(case.pages)
     end)
   end
+
+  it("reach Layout from the setup: a macro takes its button on each page its list gives", function()
+    local seen
+    local layout, known = CS.Layout, game.known
+    CS.Layout = function(list, env)
+      seen = env.pagesOf({ pages = { "caster", "cat", "prowl" } })
+      return layout(list, env)
+    end
+    game.known = { [768] = true }
+    setupDialog():Hide()
+    CS:Offer("again")
+    CS.Layout, game.known = layout, known
+    setupDialog():Hide()
+    expect(seen).to_equal({ 1, 7 })
+  end)
 end)
 
 describe("TAUR_EatDrink follows health and mana", function()

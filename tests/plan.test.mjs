@@ -32,7 +32,8 @@ test('a citation naming several sources ("S1,S3") resolves each to its title and
 
 test('the plan carries the spec\'s macro templates, then the shared ones and its class\'s, and finisher point count, cited; a spec without them has none', async () => {
   const plan = buildPlan(character, research, shared, items);
-  assert.deepEqual(plan.macros[0], { name: 'TAUR_Attack', role: 'builder', learnedAt: 20, body: research.macros[0].body, bar: 1, forms: true });
+  assert.deepEqual(plan.macros[0], { name: 'TAUR_Attack', role: 'builder', learnedAt: 20, body: research.macros[0].body, bar: 1,
+    pages: ['caster', 'cat', 'prowl', 'bear'], modes: { tank: { body: research.macros[0].modes.tank.body }, healer: { pages: ['cat', 'prowl', 'bear'] } } });
   const panic = plan.macros.find((m) => m.name === 'TAUR_Panic');
   assert.deepEqual([panic.bar, panic.key, panic.icon], [false, 'BUTTON5', 'INV_Potion_54']);
   const eat = plan.macros.find((m) => m.name === 'TAUR_EatDrink');
@@ -142,4 +143,20 @@ test('an item token naming a bar-roles.json items list by @key becomes the ids o
   assert.equal(plan.macros[0].body, '#showtooltip\n/use {?item:279974|279961|279981}');
   const { body } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[1].body`, ['body']);
   assert.equal(body, '#showtooltip\n/use {?item:279974|279961|279981}');
+});
+
+test('a macro\'s per-profile body, pages and skip, a buff\'s profiles and the play modes reach Generated/Plan.lua', async () => {
+  const withModes = { ...research, macros: [{ name: 'TAUR_Camp', role: 'utility', learnedAt: 1, bar: 1, pages: ['caster', 'bear'],
+    body: '/use {?item:@camp}', source: 'S6', modes: { tank: { body: '/use {?item:@fishing.lures}', note: 'dropped' }, healer: 'skip' } }],
+  buffs: [{ name: 'Righteous Fury', self: true, modes: ['tank'], spells: [25780], names: [25780], source: 'S6' }] };
+  const plan = buildPlan(character, withModes, undefined, items);
+  assert.deepEqual(plan.macros[0].modes, { tank: { body: '/use {?item:291005}' }, healer: 'skip' });
+  assert.deepEqual(plan.macros[0].pages, ['caster', 'bear']);
+  assert.deepEqual(plan.buffs[0], { spells: [25780], names: [25780], self: true, modes: ['tank'] });
+  const roles = { zones: {}, items, shared: {}, classes: {}, modes: { basis: 'S1', list: [{ key: 'tank', select: 'profile', label: 'Tank' }] } };
+  const { out } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan], { barRoles: roles })}]==]))("Tauracle", ns)
+local g = ns.GeneratedPlan
+local m = g.plans[11][2].macros[1]
+out = m.modes.tank.body .. "|" .. m.modes.healer .. "|" .. g.plans[11][2].buffs[1].modes[1] .. "|" .. g.barRoles.modes.list[1].label`, ['out']);
+  assert.equal(out, '/use {?item:291005}|skip|tank|Tank');
 });

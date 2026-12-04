@@ -109,6 +109,41 @@ describe("Bar layout preview in the game", function()
     expect(string.find(shown, "inside TAUR_Heal", 1, true)).to_equal(nil)
   end)
 
+  it("steps the play profile with the preview's Profile button and shows the preview again for it, writing nothing", function()
+    expect(ns.Settings:Get("playProfile")).to_equal("auto")
+    expect(ns.Settings:Option("playProfile").shown()).to_equal(true)
+    local before = writes
+    shown = nil
+    ns.Facade.BarLayout:NextProfile()
+    expect(ns.Settings:Get("playProfile")).to_equal("tank")
+    expect(ns.Plan:Profile()).to_equal("tank")
+    expect(string.find(shown, "Play profile: Tank. Change it with the Profile button or in Settings, Combat.", 1, true) ~= nil).to_equal(true)
+    expect(last("bar-layout").data.profile).to_equal("tank")
+    ns.Facade.BarLayout:NextProfile()
+    expect(ns.Settings:Get("playProfile")).to_equal("healer")
+    ns.Facade.BarLayout:NextProfile()
+    expect(ns.Settings:Get("playProfile")).to_equal("auto")
+    expect(ns.Plan:Profile()).to_equal(nil)
+    expect(string.find(shown, "Play profile: Auto (solo or group).", 1, true) ~= nil).to_equal(true)
+    expect(writes).to_equal(before)
+  end)
+
+  it("offers no profile to a class the bar roles give none", function()
+    api.PlayerClass = function() return "WARRIOR" end
+    expect(ns.Settings:Option("playProfile").shown()).to_equal(false)
+    api.PlayerClass = function() return "DRUID" end
+  end)
+
+  it("says on the Now tab how to leave the form while in one, and nothing out of form", function()
+    local inForm = false
+    api.InForm = function() return inForm end
+    expect(ns.Facade.BarLayout:FormSections()).to_equal({})
+    inForm = true
+    local sections = ns.Facade.BarLayout:FormSections()
+    expect(sections[1].title).to_equal("Form")
+    expect(string.find(sections[1].lines[1], "Leave a form: Ctrl with key 1 (TAUR_Attack)", 1, true) ~= nil).to_equal(true)
+  end)
+
   it("says in the Tools tab when the plan has no bar roles", function()
     local reported
     ns.Facade:Register("Window", { Report = function(_, tab, title, lines) reported = lines[1] end })

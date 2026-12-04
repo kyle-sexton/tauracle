@@ -113,7 +113,7 @@ local function slotLabel(slot)
   return CS.SlotLabel(slot, CS.ClassPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()))
 end
 
--- The bars as Layout reads them: each slot's action, each macro's slots, the form pages this character has and the
+-- The bars as Layout reads them: each slot's action, each macro's slots, the pages each macro takes and the
 -- slots the bar layout gives each macro.
 local function bars()
   local actions, slots = {}, {}
@@ -125,9 +125,9 @@ local function bars()
       table.insert(slots[a.name], slot)
     end
   end
-  local pages = CS.FormPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass(), api.KnownSpell)
+  local roles, class = ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()
   return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
-    formPages = pages, allowed = allowed() }
+    pagesOf = function(m) return CS.MacroPages(roles, class, api.KnownSpell, m.pages) end, allowed = allowed() }
 end
 
 local function layoutFor(read, names, whole)
@@ -421,7 +421,7 @@ function CS:Offer(reason)
         ns.Journal:Append("combat-setup", "sync", { edits = edits, edited = edited, pending = join(read.diff.create, function(m) return m.name end), skipped = skippedText(read) })
       end
     end
-    local offer = offerFor(read, reason == "again" or not s.confirmed, not s.confirmed, reason == "keys")
+    local offer = offerFor(read, reason == "again" or reason == "profile" or not s.confirmed, not s.confirmed, reason == "keys")
     if offer.empty or offer.key == s.declined then
       tell(reason, "Combat setup is up to date.")
       return finish(nil)

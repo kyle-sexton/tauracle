@@ -54,7 +54,7 @@ for (const [s, file] of files) {
       assert.ok(Number.isInteger(t.level) && Number.isInteger(t.rank) && t.rank >= 1, `talent ${t.talent} level and rank`);
     }
     assert.ok(Array.isArray(r.armor) && r.armor.length > 0, 'armor types');
-    for (const m of r.macros ?? []) checkMacro(m, ids);
+    for (const m of r.macros ?? []) checkMacro({ ...m, class: r.class }, ids);
     if (r.macros?.some((m) => m.body.includes('{buff}'))) assert.ok(r.buffs?.length > 0, 'a {buff} macro has buffs to cast');
     for (const b of r.buffs ?? []) {
       assert.ok(b.spells.length > 0 && b.spells.every(Number.isInteger) && b.names.every(Number.isInteger), `buff ${b.name} spell ids`);
@@ -68,12 +68,21 @@ for (const [s, file] of files) {
 }
 
 const ROLES = ['builder', 'finisher', 'opener', 'utility'];
+const barRoles = read('data/research/bar-roles.json');
 // A spell is named only by a {spellId} token (resolved to the client's own name in game), {a|b} for the first known;
 // an item only by {item:a|b} (the first the bags hold) or a bar-roles.json items list by @key ({?item:@camp}, which tools/plan.mjs writes out), {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not) or {hpotion:a|b} / {mpotion:a|b} (the strongest healing or mana potion the bags hold); {?...} drops its line when nothing resolves; a form index only
 // by {form:spellId}; {buff} is the next missing buff of the research buffs, "[@unit] Spell" (Features/CombatSetup/Service.lua Resolve). Lines that run code, step through a sequence or change settings stay out (research/macros.md).
 const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
 const BANNED = /^\/(run|script|console|castsequence|click)\b/i;
 const TOKEN = /^(\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+(\|\d+)*\}|\{\??(item|food|drink|hpotion|mpotion):@\w+(\.\w+)?\}|\{buff\})$/;
+
+const ITEM_NAME_ALLOWANCE = 24;
+const SPELL_NAME_ALLOWANCE = 14;
+function boundLength(body) {
+  return body.replace(/\{\??form:([\d|]+)\}/g, (_, ids) => 'n/'.repeat(ids.split('|').length).slice(0, -1))
+    .replace(/\{\??(item|food|drink|hpotion|mpotion):[^}]*\}/g, 'x'.repeat(ITEM_NAME_ALLOWANCE))
+    .replace(/\{[^}]*\}/g, 'x'.repeat(SPELL_NAME_ALLOWANCE)).length;
+}
 
 function checkMacro(m, ids) {
   const what = `macro ${m.name}`;
@@ -84,7 +93,7 @@ function checkMacro(m, ids) {
   const refs = String(m.source ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   assert.ok(refs.length > 0 && refs.every((id) => ids.has(id)), `${what} cites known sources`);
   assert.equal(typeof m.body, 'string');
-  assert.ok(m.body.length <= 255, `${what} body fits 255 characters`);
+  assert.ok(boundLength(m.body) <= 255, `${what} body fits 255 characters once its tokens resolve`);
   assert.equal(m.body, m.body.trim(), `${what} body has no leading or trailing blank`);
   for (const line of m.body.split('\n')) {
     assert.ok(!BANNED.test(line.trim()), `${what} line "${line}" is not allowed`);
@@ -96,8 +105,19 @@ function checkMacro(m, ids) {
       for (const arg of args) assert.match(arg, TOKEN, `${what} names spell "${arg}" by a {spellId} or {item:id} token`);
     }
     for (const cond of rest.match(/\[[^\]]*\]/g) ?? []) {
-      assert.ok(!/\{(?!form:\d+\})/.test(cond), `${what} conditional ${cond} uses only {form:spellId} tokens`);
+      assert.ok(!/\{(?!\??form:\d+(\|\d+)*\})/.test(cond), `${what} conditional ${cond} uses only {form:spellId} tokens`);
     }
+  }
+  const classPages = new Set((barRoles.classes[m.class]?.pages ?? []).map((p) => p.key));
+  for (const list of [m.pages, ...Object.values(m.modes ?? {}).map((o) => o?.pages)]) {
+    for (const key of list ?? []) assert.ok(!m.class || classPages.has(key), `${what} page ${key} is a page of ${m.class}`);
+  }
+  const profiles = new Set(barRoles.modes.list.filter((x) => x.select === 'profile').map((x) => x.key));
+  for (const [mode, over] of Object.entries(m.modes ?? {})) {
+    assert.ok(profiles.has(mode), `${what} mode ${mode} is a profile of bar-roles.json modes`);
+    if (over === 'skip') continue;
+    assert.ok(Object.keys(over).every((k) => ['body', 'pages', 'bar', 'learnedAt'].includes(k)), `${what} mode ${mode} fields`);
+    if (over.body !== undefined) checkMacro({ ...m, body: over.body, modes: undefined }, ids);
   }
   assert.ok(/\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+/.test(m.body) || /\{\??(item|hpotion|mpotion):@\w+/.test(m.body) || /^\/pet/m.test(m.body) || /\{buff\}/.test(m.body), `${what} names a spell or item by id or only commands the pet`);
 }
@@ -124,7 +144,7 @@ test('the shared macros are cited and checked like a class file\'s, and each cla
   for (const m of shared.macros) checkMacro(m, sharedIds);
   for (const [cls, c] of Object.entries(shared.classes)) {
     assert.ok(Object.values(classes).some((x) => x.file === cls), `${cls} is a class`);
-    for (const m of c.macros ?? []) checkMacro(m, sharedIds);
+    for (const m of c.macros ?? []) checkMacro({ ...m, class: cls }, sharedIds);
     if ((c.macros ?? []).some((m) => m.body.includes('{buff}'))) assert.ok(c.buffs?.length > 0, `${cls} TAUR_Buff has buffs to cast`);
     const own = new Set((roles.classes[cls].roles.buff?.spells ?? []).map((x) => (typeof x === 'string' ? x : x.name)));
     for (const b of c.buffs ?? []) {
