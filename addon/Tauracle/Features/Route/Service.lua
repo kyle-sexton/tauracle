@@ -281,20 +281,53 @@ end
 -- Training stops and class quests (RoutePort.Priority, the trainingStops switch and the classQuests choice). The class trainers
 -- friendly to the player: QuestieDB NPCs with the trainer flag whose title is "<Class> Trainer", read once.
 local LETTER = { Horde = "H", Alliance = "A" }
-local trainersOf
+
+-- `point` on the smallest map of ns.AreaToUiMap that holds it: QuestieDB places some city NPCs on the zone around the
+-- city (a Thunder Bluff trainer at Mulgore 33.4, 22.1), and a stop names, pins and points at the city.
+local mapArea = {}
+local function areaOf(uiMapId)
+  if mapArea[uiMapId] == nil then
+    local x0, y0 = api.MapToWorld(uiMapId, 0, 0)
+    local x1, y1 = api.MapToWorld(uiMapId, 1, 1)
+    mapArea[uiMapId] = x0 and x1 and math.abs((x1 - x0) * (y1 - y0)) or false
+  end
+  return mapArea[uiMapId] or nil
+end
+
+local function narrowest(point)
+  local w = world(point)
+  if not w then return point end
+  local best, bestArea, seen = point, nil, {}
+  for _, uiMapId in pairs(ns.AreaToUiMap or {}) do
+    if uiMapId ~= 0 and not seen[uiMapId] then
+      seen[uiMapId] = true
+      local x, y = api.WorldToMap(w.inst, w.x, w.y, uiMapId)
+      local area = x and areaOf(uiMapId)
+      if area and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 and (not bestArea or area < bestArea) then
+        best, bestArea = { uiMapId = uiMapId, x = x, y = y }, area
+      end
+    end
+  end
+  return best
+end
+
+local trainersOf, trainersFor
 local function classTrainers()
-  if trainersOf then return trainersOf end
+  local class, faction = api.PlayerClass() or "", api.PlayerFaction()
+  local who = class .. ":" .. tostring(faction)
+  if trainersOf and trainersFor == who then return trainersOf end
   local flags = ns.Sources and ns.Sources:Ask("QuestSource", "NpcFlags")
   flags = flags and flags.value
   if not (flags and flags.TRAINER) then return {} end
   local answer = ns.Sources:Ask("QuestSource", "NpcsWithFlags", { TRAINER = flags.TRAINER })
-  local class, faction = api.PlayerClass() or "", api.PlayerFaction()
   local title = string.upper(string.sub(class, 1, 1)) .. string.lower(string.sub(class, 2)) .. " Trainer"
-  trainersOf = {}
+  trainersOf, trainersFor = {}, who
   for _, npc in ipairs(answer and answer.value and answer.value.TRAINER or {}) do
     local friendly = npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[faction]
     local point = npc.points and npc.points[1]
-    if npc.subName == title and friendly and point then trainersOf[#trainersOf + 1] = { id = npc.id, name = npc.name, point = point } end
+    if npc.subName == title and friendly and point then
+      trainersOf[#trainersOf + 1] = { id = npc.id, name = npc.name, point = narrowest(point) }
+    end
   end
   return trainersOf
 end
@@ -1144,7 +1177,9 @@ function Route:View(step, ctx, st, waiting, note)
   local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason }
   local point = self:Point(step)
   if point then
-    view.where = string.format("%s %.1f, %.1f", api.MapName(point.uiMapId) or ("map " .. point.uiMapId), point.x * 100, point.y * 100)
+    -- The map's name once: left out of `where` when the step's text already says it ("fly to Thunder Bluff").
+    local map, at = api.MapName(point.uiMapId) or ("map " .. point.uiMapId), string.format("%.1f, %.1f", point.x * 100, point.y * 100)
+    view.where = string.find(view.text, map, 1, true) and at or (map .. " " .. at)
   end
   view.careful = careful(step, ctx)
   return view

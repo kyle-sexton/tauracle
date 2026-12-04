@@ -19,7 +19,7 @@ end
 
 local function training(o)
   local t = { key = {}, minor = {}, keyNames = {}, minorNames = {}, waited = -1, affordable = true, minorAffordable = true,
-    priceText = "1g", minorPriceText = "10s" }
+    priceText = "1g", minorPriceText = "10s", keyCost = "1 skill, 1g", minorCost = "1 skill, 10s", allCost = "2 skills, 1g 10s" }
   for k, v in pairs(o) do t[k] = v end
   return t
 end
@@ -44,7 +44,7 @@ describe("Training stops", function()
     local s = Port.Priority(input({ training = waited, trainers = { trainer(3033, 20000) } }))
     expect(s.id).to_equal("tauracle:train:3033")
     expect(s.text).to_equal("Train at Trainer 3033")
-    expect(s.reason).to_equal("Train: Ferocious Bite (key for your plan), 1g")
+    expect(s.reason).to_equal("1 skill, 1g: Ferocious Bite (key for your plan)")
     expect(s.point).to_equal({ uiMapId = 1456, zx = 0.5, zy = 0.5 })
     expect(s.elements).to_equal({})
   end)
@@ -63,12 +63,13 @@ describe("Training stops", function()
     local thorns = training({ minor = { { spellId = 782, level = 24 } }, minorNames = { "Thorns" } })
     expect(Port.Priority(input({ training = thorns, trainers = { trainer(1, 400) } }))).to_be_nil()
     local s = Port.Priority(input({ training = thorns, trainers = { trainer(1, 50) } }))
-    expect(s.reason).to_equal("Train: Thorns, 10s")
+    expect(s.reason).to_equal("1 skill, 10s: Thorns")
   end)
 
-  it("trains the minor spells too on a key stop the player can pay for", function()
+  it("trains the minor spells too on a key stop the player can pay for, at the cost of every spell it names", function()
     local both = training({ key = bite.key, keyNames = bite.keyNames, waited = 0, minor = { { spellId = 782 } }, minorNames = { "Thorns" } })
-    expect(Port.Priority(input({ training = both, trainers = { trainer(1, 100) } })).reason).to_equal("Train: Ferocious Bite, Thorns (key for your plan), 1g")
+    expect(Port.Priority(input({ training = both, trainers = { trainer(1, 100) } })).reason)
+      .to_equal("2 skills, 1g 10s: Ferocious Bite (key for your plan), also Thorns")
   end)
 
   it("makes no stop without the money, and says how much is missing", function()
@@ -133,7 +134,7 @@ describe("Training stops a hearth or flight away", function()
     local s = Port.Priority(input({ training = both, hearth = { ready = true, place = "Thunder Bluff" }, trainers = { far(3033, "Thunder Bluff") } }))
     expect(s.id).to_equal("tauracle:train:3033")
     expect(s.text).to_equal("Train Ferocious Bite: hearth to Thunder Bluff")
-    expect(s.reason).to_equal("Train: Ferocious Bite, Thorns (key for your plan), 1g")
+    expect(s.reason).to_equal("2 skills, 1g 10s: Ferocious Bite (key for your plan), also Thorns")
     expect(s.point).to_equal({ uiMapId = 1456, zx = 0.5, zy = 0.5 })
   end)
 

@@ -176,6 +176,19 @@ function Training:Price(spells)
   return best and best.price or base, best, base
 end
 
+--- The one cost every training surface states for `spells`: "6 skills, 2g 43s at Thunder Bluff", the price where the
+--- best trainer reputation discount applies (Price), named by the discounting city or faction. `full` adds the price
+--- without the discount when it differs: "(2g 70s without the reputation discount)". Returns the text and the price.
+function Training:CostLabel(spells, full)
+  local price, at, base = self:Price(spells)
+  local text = string.format("%d %s, %s", #spells, #spells == 1 and "skill" or "skills", money(price))
+  if at and price < base then
+    text = text .. (at.city and (" at " .. at.name) or (" with your " .. at.name .. " reputation"))
+    if full then text = string.format("%s (%s without the reputation discount)", text, money(base)) end
+  end
+  return text, price
+end
+
 --- The class spells a quest teaches the player's race, reachable at `level`, not known and not ignored, whose
 --- quest is not done: { spellId, level, quests, uiMapIds, gates } sorted by level; `gates` lists the trainer spells
 --- of this and the next two levels that wait on it. A spell the player knows a better one for is left out, and the
@@ -265,6 +278,9 @@ function Training:Priorities(level)
   local price, minorPrice = self:Price(out.key), self:Price(out.minor)
   out.affordable, out.minorAffordable = have >= price, have >= minorPrice
   out.priceText, out.minorPriceText = money(price), money(minorPrice)
+  local both = {}
+  for _, list in ipairs({ out.key, out.minor }) do for _, s in ipairs(list) do both[#both + 1] = s end end
+  out.keyCost, out.minorCost, out.allCost = self:CostLabel(out.key), self:CostLabel(out.minor), self:CostLabel(both)
   if not out.affordable then out.needText = money(price - have) end
   for _, q in ipairs(quests) do
     q.key, q.name, q.waited = key[q.spellId] == true, spellName(q.spellId), level - q.level
@@ -343,22 +359,15 @@ local function questName(id)
   return answer and answer.value and answer.value.name or ("#" .. id)
 end
 
-local function costText(self, spells, total)
-  local price, at = self:Price(spells)
-  local text = money(total)
-  if at and price < total then text = string.format("%s, %s at %s", text, money(price), at.name) end
-  if api.Money() < price then text = string.format("%s (you have %s)", text, money(api.Money())) end
+local function costText(self, spells)
+  local text, price = self:CostLabel(spells, true)
+  if api.Money() < price then text = string.format("%s, you have %s", text, money(api.Money())) end
   return text
 end
 
--- The Training tab's total: "Cost 6s · after discount 5s 40c · your gold 3g" (after discount only where a trainer's
--- faction gives one).
-local function labeledCost(self, spells, total)
-  local price = self:Price(spells)
-  local parts = { "Cost " .. money(total) }
-  if price < total then parts[#parts + 1] = "after discount " .. money(price) end
-  parts[#parts + 1] = "your gold " .. money(api.Money())
-  return table.concat(parts, " \194\183 ")
+-- The Training tab's total: CostLabel's text and the player's gold, "2 skills, 6s · your gold 3g".
+local function labeledCost(self, spells)
+  return self:CostLabel(spells, true) .. " \194\183 your gold " .. money(api.Money())
 end
 
 local function names(list)
@@ -408,9 +417,9 @@ local function record(level, due, total, affordable, upcoming, upcomingTotal, qu
   ns.Journal:Append("trainer", subject, data)
 end
 
-local function dueLine(self, due, total, upcoming, upcomingTotal)
-  local line = string.format("Tauracle: %d new skills at your trainer, %s: %s.", #due, costText(self, due, total), names(due))
-  if #upcoming > 0 then line = string.format("%s Next two levels: %d more, %s.", line, #upcoming, money(upcomingTotal)) end
+local function dueLine(self, due, upcoming)
+  local line = string.format("Tauracle: train %s: %s.", costText(self, due), names(due))
+  if #upcoming > 0 then line = string.format("%s Next two levels: %s.", line, (self:CostLabel(upcoming))) end
   return line
 end
 
@@ -428,7 +437,7 @@ function Training:Notify(level)
   self.lastTold = key
   if key == "" then return end
   local upcoming, upcomingTotal = self:Upcoming(2, level)
-  if #due > 0 then ns.Notices:Say(dueLine(self, due, total, upcoming, upcomingTotal)) end
+  if #due > 0 then ns.Notices:Say(dueLine(self, due, upcoming)) end
   for _, line in ipairs(questLines(quests)) do ns.Notices:Say(line) end
   for _, r in ipairs(ranks) do ns.Notices:Say(rankLine(r)) end
   record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks, key)
@@ -454,23 +463,22 @@ local function spellSections(self, d, sections)
     lines[#lines + 1] = string.format("Tauracle: train %s (level %d, %s)%s", spellName(s.spellId), s.level, money(s.cost),
       s.curated and "" or ", not on RestedXP's list")
   end
-  if #d.due > 0 then lines[#lines + 1] = string.format("Tauracle: total %s.", costText(self, d.due, d.total)) end
+  if #d.due > 0 then lines[#lines + 1] = string.format("Tauracle: total %s.", costText(self, d.due)) end
   section(sections, "Due now", lines)
   lines = {}
   local byLevel, levels = {}, {}
   for _, s in ipairs(d.upcoming) do
     local group = byLevel[s.level]
     if not group then
-      group = { names = {}, cost = 0 }
+      group = {}
       byLevel[s.level], levels[#levels + 1] = group, s.level
     end
-    group.names[#group.names + 1] = spellName(s.spellId)
-    group.cost = group.cost + (s.cost or 0)
+    group[#group + 1] = s
   end
   table.sort(levels)
   for _, level in ipairs(levels) do
     local group = byLevel[level]
-    lines[#lines + 1] = string.format("Tauracle: Level %d (%s total): %s", level, money(group.cost), table.concat(group.names, ", "))
+    lines[#lines + 1] = string.format("Tauracle: Level %d, %s: %s", level, (self:CostLabel(group)), names(group))
   end
   section(sections, "Next two levels", lines)
   section(sections, "Taught by quests", questLines(d.quests))
@@ -570,7 +578,7 @@ function Training:List(level, filter)
   local index, quests = rankIndex(class), {}
   for _, q in ipairs(ask("QuestSpells", class, api.PlayerRaceId()) or {}) do quests[#quests + 1] = { spellId = q.spellId } end
   local key = keySet(class, rows, quests)
-  local buckets, due, dueTotal = { now = {}, soon = {}, later = {} }, {}, 0
+  local buckets, due = { now = {}, soon = {}, later = {} }, {}
   for _, s in ipairs(rows) do
     local at = s.status == "due" and "now" or s.status == "upcoming" and (s.level <= level + AHEAD and "soon" or "later")
       or (s.status == "missing" or s.status == "talent") and "later"
@@ -578,17 +586,14 @@ function Training:List(level, filter)
       local e = entry(s.spellId, s.level, s.cost, key[s.spellId], s.curated)
       for _, note in ipairs(at == "later" and waitNotes(s, index) or {}) do e.notes[#e.notes + 1] = note end
       table.insert(buckets[at], e)
-      if at == "now" then
-        due[#due + 1] = s
-        dueTotal = dueTotal + (s.cost or 0)
-      end
+      if at == "now" then due[#due + 1] = s end
     end
   end
   for _, e in ipairs(questEntries(self, class, index, key)) do
     table.insert(buckets[e.level <= level and "now" or e.level <= level + AHEAD and "soon" or "later"], e)
   end
   local needle = filter and filter ~= "" and string.lower(filter) or nil
-  local out = { level = level, filter = filter, total = #due > 0 and labeledCost(self, due, dueTotal) or nil, groups = {} }
+  local out = { level = level, filter = filter, total = #due > 0 and labeledCost(self, due) or nil, groups = {} }
   for _, g in ipairs(GROUPS) do
     local kept = {}
     for _, e in ipairs(buckets[g.id]) do
