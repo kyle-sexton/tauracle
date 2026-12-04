@@ -400,7 +400,7 @@ describe("Route training stops and class quests", function()
   local function stub(quest)
     ns.Facade.Training = { Priorities = function()
       return { key = { { spellId = 1328618, level = 24 } }, minor = {}, keyNames = { "Ferocious Bite" }, minorNames = {}, waited = 0,
-        affordable = false, minorAffordable = true, priceText = "1g", needText = "40s",
+        affordable = false, minorAffordable = true, priceText = "1g", needText = "40s", keyCost = "1 skill, 1g", allCost = "1 skill, 1g",
         quests = { quest or { spellId = 768, name = "Cat Form", key = true, waited = 3, quests = { 98362 } } } }
     end }
     ns.Events:Dispatch("SPELLS_CHANGED")

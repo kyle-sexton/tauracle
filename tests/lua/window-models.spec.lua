@@ -58,7 +58,7 @@ describe("Training tab", function()
 end)
 
 describe("Training tab spell list", function()
-  local list = { level = 10, filter = "", total = "Cost 6s \194\183 after discount 5s 40c \194\183 your gold 10g", groups = {
+  local list = { level = 10, filter = "", total = "2 skills, 5s 40c at Thunder Bluff (6s without the reputation discount) \194\183 your gold 10g", groups = {
     { id = "now", title = "Available Now", rows = {
       { spellId = 768, name = "Cat Form", subtext = "Shapeshift", icon = 1, level = 10, notes = { "key for your plan", "quest Heeding the Call" },
         quest = true, where = "Moonglade", uiMapId = 1450 },
@@ -72,7 +72,7 @@ describe("Training tab spell list", function()
     expect(titles(sections)).to_equal({ "What can I train?", "Available Now (2)", "Not Yet Available (1)", "Weapon skills", "Talent plan" })
     expect(sections[1].search).to_equal({ value = "" })
     expect({ sections[2].tone, sections[3].tone }).to_equal({ "now", "later" })
-    expect(sections[2].lines).to_equal({ "Cost 6s \194\183 after discount 5s 40c \194\183 your gold 10g" })
+    expect(sections[2].lines).to_equal({ "2 skills, 5s 40c at Thunder Bluff (6s without the reputation discount) \194\183 your gold 10g" })
     expect(sections[3].lines).to_equal({})
   end)
 

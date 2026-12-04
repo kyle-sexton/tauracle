@@ -799,30 +799,33 @@ function Port.Priority(input)
   end
   local training = input.training
   if input.stops and training then
-    local function stop(t, d, tier, names, priceText, key, how)
+    -- The reason states Training:CostLabel's cost of exactly the spells it lists, key spells first:
+    -- "6 skills, 2g 43s at Thunder Bluff: Rip (key for your plan), also Rejuvenation, Moonfire".
+    local function stop(t, d, tier, reason, how)
       offer(tier, d, "train:" .. t.id, function()
-        local reason = "Train: " .. table.concat(names, ", ") .. (key and " (key for your plan)" or "") .. ", " .. priceText
         local text = how and string.format("Train %s: %s to %s", table.concat(training.keyNames, ", "), how, t.town)
         return trainStop("tauracle:train:", t, reason, text, how, input.hearth)
       end)
     end
+    local minorText = table.concat(training.minorNames, ", ")
     if #training.key > 0 then
       local keyText = table.concat(training.keyNames, ", ")
-      local names = {}
-      for _, n in ipairs(training.keyNames) do names[#names + 1] = n end
-      if training.minorAffordable then for _, n in ipairs(training.minorNames) do names[#names + 1] = n end end
+      local reason = training.keyCost .. ": " .. keyText .. " (key for your plan)"
+      if training.minorAffordable and #training.minorNames > 0 then
+        reason = training.allCost .. ": " .. keyText .. " (key for your plan), also " .. minorText
+      end
       local t, d, how, nearest, yards = reach(input.trainers, input, detour, KEY_DETOUR, true, "tauracle:train:", input.shown)
       local tier = training.waited > 1 and 1 or 2
       if not training.affordable then
         note = string.format("Train %s once you have %s (need %s more)", keyText, training.priceText, training.needText)
       elseif t then
-        stop(t, d, tier, names, training.priceText, true, how)
+        stop(t, d, tier, reason, how)
       elseif nearest and tier == 1 then
-        stop(nearest, yards, 1, names, training.priceText, true)
+        stop(nearest, yards, 1, reason)
       end
     elseif #training.minor > 0 and training.minorAffordable then
       local t, d = reach(input.trainers, input, detour, MINOR_DETOUR, false, "tauracle:train:", input.shown)
-      if t then stop(t, d, 3, training.minorNames, training.minorPriceText, false) end
+      if t then stop(t, d, 3, training.minorCost .. ": " .. minorText) end
     end
   end
   local mode, later, waiting = input.classQuests, nil, 0
