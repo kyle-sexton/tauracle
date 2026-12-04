@@ -172,14 +172,15 @@ function Route:Window(ctx, st)
   return ns.RoutePort.Window(current.steps, ctx, st), ctx, st, current
 end
 
---- Shows `text` as the current step's travel leg (the flight automation took no flight, and says why) until the
---- flight master's map closes; nil clears it.
-function Route:FlightNote(text)
-  self.flightNote = text and { id = self.current and self.current.value.id, text = text } or nil
+--- Shows `text` as the current step's travel leg (the flight automation took a flight, or none, and says why) until the
+--- flight master's map closes, or with `landing` (a flight taken) until the player has control again; nil clears it.
+function Route:FlightNote(text, landing)
+  self.flightNote = text and { id = self.current and self.current.value.id, text = text, landing = landing == true } or nil
   self.guideKey = nil
   self:Schedule()
 end
-ns.Events:On("TAXIMAP_CLOSED", function() if Route.flightNote then Route:FlightNote(nil) end end)
+ns.Events:On("TAXIMAP_CLOSED", function() if Route.flightNote and not Route.flightNote.landing then Route:FlightNote(nil) end end)
+ns.Events:On("PLAYER_CONTROL_GAINED", function() if Route.flightNote and Route.flightNote.landing then Route:FlightNote(nil) end end)
 
 --- The reward the guide picks when it hands in `questId` (`.turnin id,N`), from the first route that names one
 --- for this character; nil when none does. Shown beside Tauracle's own pick, never clicked.

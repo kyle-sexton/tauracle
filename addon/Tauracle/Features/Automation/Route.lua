@@ -1,6 +1,6 @@
 -- Route automations (Q7, T18): what RestedXP does for the step in front of the player (RXPGuides functions.lua fly,
--- home, gossipoption, skipgossipid, skipgossip). At a flight master it flies to the stop the step names (switch
--- routeFlight); at an innkeeper on a step that sets the hearth it picks the bind option and confirms it (routeHearth);
+-- home, gossipoption, skipgossipid, skipgossip). At a flight master it flies where the guide's own `.fly` names (switch
+-- routeFlight), never for a stop Tauracle inserted; at an innkeeper on a step that sets the hearth it picks the bind option and confirms it (routeHearth);
 -- in a gossip it picks the option the step names (routeGossip). The steps are the route window's current part
 -- (Features/Route RoutePort.Window). Each acts once per step element in a session, Ctrl skips it, and each action is
 -- journalled as `auto`.
@@ -34,25 +34,27 @@ local function first(kind)
   end
 end
 
--- The flight the current step wants, as the taxi name (or part of it) to fly to, the key it is done once under, and
--- the place for a note when no node serves it. For an inserted stop (never the guide's flight behind it): its own
--- flight master (RoutePort.Priority's `fly.to`), else the route's planned flight leg (Route:Flight's `to`), else, for a
--- training stop, none, with its town for the note. For a guide step: its first `.fly` of the current part, else the
--- planned leg. Nil when the step wants no flight or it was taken.
+-- The flight the route wants now: the first `.fly` of the current part (the guide's step and the hint steps RestedXP
+-- keeps active with it) not taken yet, as the taxi name (or part of it) to fly to, the element (the key it is done once
+-- under) and the step. Only the guide's own `.fly` (RestedXP's): never for a stop Tauracle put ahead of the guide
+-- (a training stop, class quest, turn-in or flight path) nor for a planned travel leg (owner, 2026-12-03: "this auto
+-- flight path shit is annoying"). Also returns why there is none: "inserted" or "no-fly".
 local function wanted()
   local route = ns.Facade.Route
-  local window, _, _, current = nil, nil, nil, nil
-  if route then window, _, _, current = route:Window() end
-  if not window then return nil end
-  local step, plan = current.value, route.plan
-  local planned = plan and plan.to
-  local element = not current.inserted and first("fly")
-  if element then return element.location, element, element.location end
-  local fly = current.inserted and step.fly or {}
-  local to = fly.to or planned
-  local key = "fly:" .. step.id
-  if performed[key] or not (to or fly.town) then return nil end
-  return to, key, fly.town or to
+  local window, ctx, _, current
+  if route then window, ctx, _, current = route:Window() end
+  if not window then return nil, nil, nil, "no-route" end
+  if current.inserted then return nil, nil, current.value, "inserted" end
+  for _, item in ipairs(window) do
+    if item.part == 1 then
+      for _, element in ipairs(item.step.elements) do
+        if element.kind == "fly" and not performed[element] and ns.RouteFilter.Applies(element.filter, ctx) then
+          return element.location, element, item.step
+        end
+      end
+    end
+  end
+  return nil, nil, current.value, "no-fly"
 end
 
 local function pickKind(options, kind)
@@ -117,12 +119,16 @@ end
 
 ns.Events:On("GOSSIP_CLOSED", function() cycle = {} end)
 
--- Flights:Read (Features/Travel/Flights.lua, loaded first) has read this map's paths before this runs, so a stop that
--- just became a flight is one here.
+-- Flights:Read (Features/Travel/Flights.lua, loaded first) has read this map's paths before this runs. Each opening
+-- of the flight map with the switch on journals `route-fly`: the node flown to and the step's `.fly` that asked for it,
+-- or why no flight was taken ("inserted", "no-fly", "no-node"); a flight taken is named on the step frame until landing.
 ns.Events:On("TAXIMAP_OPENED", function()
   if not Automation:On("fly") then return end
-  local location, key, place = wanted()
-  if not key then return end
+  local location, element, step, why = wanted()
+  if not element then
+    if why ~= "no-route" then ns.Journal:Append("route-fly", "none", { why = why, step = step and step.id }) end
+    return
+  end
   local want = string.upper(location or "")
   for _, node in ipairs(want ~= "" and api.TaxiNodes() or {}) do
     local reachable = node.kind ~= "CURRENT" and node.kind ~= "NONE" and node.kind ~= "DISTANT"
@@ -130,14 +136,19 @@ ns.Events:On("TAXIMAP_OPENED", function()
       -- The flight timer (Features/Travel/Flights.lua) learns where this flight goes, as a hover tells it for the player's click.
       if ns.Flights then ns.Flights:Expect(node.index) end
       if api.FlyToNode(node.index) then
-        performed[key] = true
+        performed[element] = true
         Automation:Done("fly", node.name)
+        ns.Journal:Append("route-fly", node.name, { why = "guide", step = step.id, location = location })
+        if ns.Facade.Route then
+          ns.Facade.Route:FlightNote("Flying to " .. node.name .. ": the guide's step says to fly there (hold Ctrl at the flight master to skip)", true)
+        end
         return
       end
     end
   end
-  if ns.Facade.Route and place then
-    ns.Facade.Route:FlightNote("No flight taken: no path you know from this flight master goes to " .. place)
+  ns.Journal:Append("route-fly", "none", { why = "no-node", step = step.id, location = location })
+  if ns.Facade.Route then
+    ns.Facade.Route:FlightNote("No flight taken: no path you know from this flight master goes to " .. location)
   end
 end)
 

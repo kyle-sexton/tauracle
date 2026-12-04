@@ -191,7 +191,9 @@ describe("Flight automation on a training stop put ahead of the guide", function
   local nodes = { { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { index = 2, name = "Crossroads, The Barrens", kind = "REACHABLE" },
     { index = 3, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }
 
-  it("flies to the stop's flight master, not the guide's flight behind it, and only once", function()
+  -- Owner, 2026-12-03 ("this auto flight path shit is annoying"): a stop Tauracle put ahead of the guide is never flown
+  -- to, with or without its own flight master, nor is the guide's flight behind it or a planned travel leg.
+  it("takes no flight for the stop or the guide's flight behind it, opens no flight map for it, and journals why", function()
     reset()
     notes = {}
     -- The guide's step wants Crossroads; the stop in front of it wants Thunder Bluff.
@@ -201,25 +203,24 @@ describe("Flight automation on a training stop put ahead of the guide", function
     E:Dispatch("GOSSIP_SHOW")
     game.nodes = nodes
     E:Dispatch("TAXIMAP_OPENED")
-    E:Dispatch("TAXIMAP_OPENED")
-    expect(did).to_equal({ "option:9", "fly:3" })
-    expect(autos()[#autos()]).to_equal("fly:Thunder Bluff, Mulgore")
+    expect(did).to_equal({})
     expect(notes).to_equal({})
+    local last = TauracleJournal.entries[#TauracleJournal.entries]
+    expect({ last.kind, last.data.why }).to_equal({ "route-fly", "inserted" })
+    Route.Prioritize = prioritize
   end)
 
-  it("takes no flight when no known path serves the stop, opens no flight map for it, and says so", function()
+  it("takes no flight when the stop has no flight master of its own either, and says nothing", function()
     reset()
     notes = {}
     stop({ town = "Thunder Bluff" }, "tauracle:train:3036")
-    game.options = { { id = 9, order = 0, name = "Show me where I can fly.", kind = "taxi" } }
-    E:Dispatch("GOSSIP_SHOW")
     game.nodes = nodes
     E:Dispatch("TAXIMAP_OPENED")
-    expect(did).to_equal({})
-    expect(notes).to_equal({ "No flight taken: no path you know from this flight master goes to Thunder Bluff" })
+    expect({ did, notes }).to_equal({ {}, {} })
+    Route.Prioritize = prioritize
   end)
 
-  it("flies the planned flight leg of a stop with no flight master of its own, as a turn-in far off", function()
+  it("never flies the planned flight leg of a stop, as a turn-in far off", function()
     reset()
     notes = {}
     Route.Prioritize = function(_, current)
@@ -232,10 +233,11 @@ describe("Flight automation on a training stop put ahead of the guide", function
     game.nodes = { { index = 1, name = "Thunder Bluff, Mulgore", kind = "CURRENT" }, { index = 4, name = "Sun Rock Retreat, Stonetalon Mountains", kind = "REACHABLE" } }
     E:Dispatch("TAXIMAP_OPENED")
     Route.Draw = draw
-    expect(did).to_equal({ "fly:4" })
+    expect(did).to_equal({})
+    Route.Prioritize = prioritize
   end)
 
-  it("skips the stop's flight while Ctrl is held", function()
+  it("takes no stop flight with Ctrl held or let go", function()
     reset()
     notes = {}
     Route.Prioritize = function(_, current)
@@ -247,7 +249,7 @@ describe("Flight automation on a training stop put ahead of the guide", function
     game.ctrl = false
     expect({ did, notes }).to_equal({ {}, {} })
     E:Dispatch("TAXIMAP_OPENED")
-    expect(did).to_equal({ "fly:3" })
+    expect(did).to_equal({})
     Route.Prioritize, Route.FlightNote = prioritize, note
   end)
 end)
