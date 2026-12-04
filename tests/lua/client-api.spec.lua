@@ -167,4 +167,25 @@ describe("ClientApi.BagItems and QuestLogSpecialItems", function()
     expect(map).to_equal({ [881] = 10327, [901] = 777 })
     expect(none).to_equal({})
   end)
+
+  it("names the quests the game's tracker shows: watched (watch type 0 or 1), while the tracker is shown and open", function()
+    local saved = { C_QuestLog, ObjectiveTrackerFrame }
+    local types = { [881] = 0, [4763] = 1 }
+    C_QuestLog = { GetQuestWatchType = function(id) return types[id] end }
+    local tracker = { shown = true, collapsed = false }
+    ObjectiveTrackerFrame = { IsShown = function() return tracker.shown end, IsCollapsed = function() return tracker.collapsed end }
+    local ids = { 881, 4763, 900 }
+    local open = api.TrackerQuests(ids)
+    tracker.collapsed = true
+    local collapsed = api.TrackerQuests(ids)
+    tracker.collapsed, tracker.shown = false, false
+    local hidden = api.TrackerQuests(ids)
+    ObjectiveTrackerFrame = nil
+    local noFrame = api.TrackerQuests(ids)
+    C_QuestLog = {}
+    local noApi = api.TrackerQuests(ids)
+    C_QuestLog, ObjectiveTrackerFrame = saved[1], saved[2]
+    expect({ open, collapsed, hidden, noFrame, noApi }).to_equal({ { [881] = true, [4763] = true }, {}, {},
+      { [881] = true, [4763] = true }, {} })
+  end)
 end)

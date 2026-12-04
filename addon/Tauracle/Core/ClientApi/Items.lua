@@ -188,6 +188,20 @@ function ClientApi.QuestLogSpecialItems()
   return out
 end
 
+function ClientApi.TrackerQuests(questIds)
+  local out = {}
+  local watchType = C_QuestLog and C_QuestLog.GetQuestWatchType
+  local tracker = ObjectiveTrackerFrame
+  if type(watchType) ~= "function" then return out end
+  if tracker and tracker.IsShown and not tracker:IsShown() then return out end
+  if tracker and tracker.IsCollapsed and tracker:IsCollapsed() then return out end
+  for _, questId in ipairs(questIds or {}) do
+    -- Watch type 0 is a watch: https://warcraft.wiki.gg/wiki/API_C_QuestLog.GetQuestWatchType
+    if plain(watchType(questId)) ~= nil then out[questId] = true end
+  end
+  return out
+end
+
 --- Shows the game's tooltip for an item beside `owner`, then each of `lines` (gray) under it. Read only.
 function ClientApi.ShowItemTooltip(owner, itemId, lines)
   if not GameTooltip or (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) then return end

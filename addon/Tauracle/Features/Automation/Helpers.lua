@@ -53,15 +53,17 @@ end
 --- "objective" or "spell" for an item QuestieDB ties to a quest in the log and the client gives a use spell, "log" for
 --- the quest log's own usable item, "start" for an item that starts a quest not yet done or taken (no use spell
 --- needed: using it opens the quest). Quest items come by their quest's nearest open objective, then log order, then
---- quest starters. A `special` item (the game's quest tracker shows it) stays off unless `showTracked`, the route's never.
---- `input`: { bag, log, special = api.QuestLogSpecialItems(), route = { itemId, text, questId }?, questItems(questId),
+--- quest starters. A `special` item of a quest in `tracker` (api.TrackerQuests: it has a tracker button) stays off unless
+--- `showTracked`, the route's never. `input`: { bag, log, special = api.QuestLogSpecialItems(), tracker, route?, questItems,
 --- startQuest(itemId), questName(questId), completed(questId), distance(questId), hidden, showTracked, limit }.
 function Helpers.QuestItems(input)
   local bag, inLog, logOrder, tracked = {}, {}, {}, {}
   for _, b in ipairs(input.bag or {}) do bag[b.id] = b end
   for i, q in ipairs(input.log or {}) do inLog[q.id], logOrder[q.id] = q, i end
   if not input.showTracked then
-    for _, itemId in pairs(input.special or {}) do tracked[itemId] = true end
+    for questId, itemId in pairs(input.special or {}) do
+      if input.tracker and input.tracker[questId] then tracked[itemId] = true end
+    end
   end
   local hidden, list, picked = input.hidden or {}, {}, {}
   local function add(itemId, questId, role, text)
@@ -294,8 +296,10 @@ function Helpers:BarInput(route)
   local objectives = ns.QuestObjectives
   local open = objectives and api.Protect("QuestItemDistance", function() return objectives:Open() end)() or {}
   local distances = Helpers.Distances(open, api.PlayerMapPosition())
+  local special, specialQuests = api.QuestLogSpecialItems(), {}
+  for questId in pairs(special) do specialQuests[#specialQuests + 1] = questId end
   return {
-    bag = api.BagItems(), log = api.QuestLogEntries(), special = api.QuestLogSpecialItems(),
+    bag = api.BagItems(), log = api.QuestLogEntries(), special = special, tracker = api.TrackerQuests(specialQuests),
     route = route,
     questItems = function(id) return ask("QuestItems", id) end,
     startQuest = function(id) return ask("ItemStartsQuest", id) end,

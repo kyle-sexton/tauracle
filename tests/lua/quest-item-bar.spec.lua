@@ -26,7 +26,7 @@ TauracleJournal = nil
 api.Now = function() return 1 end
 ns.Journal:Init()
 local Helpers = ns.Facade.Helpers
-local clientSpecialItems = api.QuestLogSpecialItems
+local clientSpecialItems, clientTrackerQuests = api.QuestLogSpecialItems, api.TrackerQuests
 
 -- Route ids from the compiled Forever guides: Horde quest 881 with item 10327 and Alliance quest 4763 with item
 -- 12346, each a `.use` on the step that completes the quest.
@@ -37,7 +37,7 @@ local function input(t)
   local items = t.questItems or {}
   return {
     bag = t.bag or {}, log = t.log or {}, special = t.special or {}, route = t.route, hidden = t.hidden, limit = t.limit or 4,
-    showTracked = t.showTracked,
+    showTracked = t.showTracked, tracker = t.tracker,
     questItems = function(id) return items[id] end,
     startQuest = function(id) return (t.starts or {})[id] end,
     questName = function(id) return (t.names or {})[id] end,
@@ -141,20 +141,24 @@ end)
 describe("Which items the bar leaves to the game's quest tracker", function()
   local objective = { [ALLIANCE.quest] = { { itemId = ALLIANCE.item, role = "objective" } } }
   local bag, log = { { id = ALLIANCE.item, spell = "Fill" } }, { { id = ALLIANCE.quest, title = "The Blackwood Corrupted" } }
+  local special, watched = { [ALLIANCE.quest] = ALLIANCE.item }, { [ALLIANCE.quest] = true }
   local cases = {
-    { name = "leaves out an item the tracker shows",
-      t = { bag = bag, log = log, questItems = objective, special = { [ALLIANCE.quest] = ALLIANCE.item } }, want = {} },
-    { name = "shows an item the tracker does not show",
-      t = { bag = bag, log = log, questItems = objective, special = {} }, want = { ALLIANCE.item .. ":objective" } },
+    { name = "leaves out an item the tracker shows (its quest watched)",
+      t = { bag = bag, log = log, questItems = objective, special = special, tracker = watched }, want = {} },
+    { name = "shows the log's item for a quest the tracker does not show (not watched)",
+      t = { bag = bag, log = log, questItems = objective, special = special, tracker = {} }, want = { ALLIANCE.item .. ":objective" } },
+    { name = "shows an item the quest log does not name",
+      t = { bag = bag, log = log, questItems = objective, special = {}, tracker = watched }, want = { ALLIANCE.item .. ":objective" } },
     { name = "always shows the route step's item, even when the tracker shows it",
       t = { route = { itemId = HORDE.item, questId = HORDE.quest }, bag = { { id = HORDE.item, spell = "Horn" } },
-        log = { { id = HORDE.quest } }, special = { [HORDE.quest] = HORDE.item } },
+        log = { { id = HORDE.quest } }, special = { [HORDE.quest] = HORDE.item }, tracker = { [HORDE.quest] = true } },
       want = { HORDE.item .. ":route" } },
     { name = "shows an item the tracker shows with Also show items the quest tracker shows on",
-      t = { bag = bag, log = log, questItems = objective, special = { [ALLIANCE.quest] = ALLIANCE.item }, showTracked = true },
+      t = { bag = bag, log = log, questItems = objective, special = special, tracker = watched, showTracked = true },
       want = { ALLIANCE.item .. ":objective" } },
-    { name = "leaves out the quest log's own item, which only the tracker's list names",
-      t = { bag = { { id = HORDE.item } }, log = { { id = HORDE.quest } }, special = { [HORDE.quest] = HORDE.item } }, want = {} },
+    { name = "leaves out the quest log's own item while the tracker shows it",
+      t = { bag = { { id = HORDE.item } }, log = { { id = HORDE.quest } }, special = { [HORDE.quest] = HORDE.item },
+        tracker = { [HORDE.quest] = true } }, want = {} },
   }
   for _, c in ipairs(cases) do
     it(c.name, function() expect(ids((Helpers.QuestItems(input(c.t))))).to_equal(c.want) end)
@@ -163,9 +167,18 @@ describe("Which items the bar leaves to the game's quest tracker", function()
   it("treats every item as not on the tracker on a client without GetQuestLogSpecialItemInfo", function()
     local saved = GetQuestLogSpecialItemInfo
     GetQuestLogSpecialItemInfo = nil
-    local special = clientSpecialItems()
+    local none = clientSpecialItems()
     GetQuestLogSpecialItemInfo = saved
-    expect(ids((Helpers.QuestItems(input({ bag = bag, log = log, questItems = objective, special = special })))))
+    expect(ids((Helpers.QuestItems(input({ bag = bag, log = log, questItems = objective, special = none, tracker = watched })))))
+      .to_equal({ ALLIANCE.item .. ":objective" })
+  end)
+
+  it("shows the item on a client without C_QuestLog.GetQuestWatchType", function()
+    local saved = C_QuestLog
+    C_QuestLog = {}
+    local tracker = clientTrackerQuests({ ALLIANCE.quest })
+    C_QuestLog = saved
+    expect(ids((Helpers.QuestItems(input({ bag = bag, log = log, questItems = objective, special = special, tracker = tracker })))))
       .to_equal({ ALLIANCE.item .. ":objective" })
   end)
 end)
@@ -203,6 +216,11 @@ describe("The quest item bar in the game", function()
   api.BagItems = function() return game.bag end
   api.QuestLogEntries = function() return game.log end
   api.QuestLogSpecialItems = function() return game.special or {} end
+  api.TrackerQuests = function(ids)
+    local out = {}
+    for _, id in ipairs(ids) do out[id] = (game.watched or {})[id] end
+    return out
+  end
   api.ItemName = function() return nil end
   api.QuestObjectives = function() return {} end
   api.PlayerMapPosition = function() return nil end
@@ -258,15 +276,18 @@ describe("The quest item bar in the game", function()
     ns.Settings:Set("questItemBarSize", "4")
   end)
 
-  it("stays hidden when the tracker shows its only item, and shows it with Also show items the quest tracker shows on", function()
+  it("stays hidden when the tracker shows its only item, and shows it with the setting on or once the quest is unwatched", function()
     game.bag = { { id = ALLIANCE.item, spell = "Fill" } }
-    game.special = { [ALLIANCE.quest] = ALLIANCE.item }
+    game.special, game.watched = { [ALLIANCE.quest] = ALLIANCE.item }, { [ALLIANCE.quest] = true }
     Helpers:Refresh()
     expect({ Helpers.bar.shown, Helpers.total }).to_equal({ false, 0 })
     ns.Settings:Set("questItemBarTracked", true)
     Helpers:Refresh()
     expect({ Helpers.bar.shown, Helpers.buttons[1].attributes.item }).to_equal({ true, "item:" .. ALLIANCE.item })
     ns.Settings:Set("questItemBarTracked", false)
+    game.watched = nil
+    Helpers:Refresh()
+    expect(Helpers.bar.shown).to_equal(true)
     game.special = nil
   end)
 
