@@ -1,0 +1,2 @@
+-- licence: Wowhead-excerpt https://nether.wowhead.com/forever/tooltip/quest/5 (fetched 2026-12-04T02:45Z; tooltip JSON for parser tests)
+{"name":"Jitters' Growling Gut","tooltip":"<table><tr><td><b class=\"q\">Jitters' Growling Gut</b></td></tr></table><table><tr><td><br />Speak with Chef Grual.</td></tr></table>"}

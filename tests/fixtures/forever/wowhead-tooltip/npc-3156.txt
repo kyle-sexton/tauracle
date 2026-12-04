@@ -1,0 +1,2 @@
+-- licence: Wowhead-excerpt https://nether.wowhead.com/forever/tooltip/npc/3156 (fetched 2026-12-04T02:45Z; tooltip JSON for parser tests)
+{"name":"Nartok","tooltip":"<table>\n    <tr><td><b class=\"q\">Nartok</b></td></tr>\n<tr><td>Warlock Trainer</td></tr><tr><td>Level 9 Humanoid (Normal)</td></tr><tr><td>Orgrimmar</td></tr></table>\n","map":{"zone":14,"coords":{"0":[[40.6,68.4]]}},"completion_category":7}

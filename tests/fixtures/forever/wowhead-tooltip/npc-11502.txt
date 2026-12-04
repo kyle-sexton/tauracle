@@ -1,0 +1,2 @@
+-- licence: Wowhead-excerpt https://nether.wowhead.com/forever/tooltip/npc/11502 (fetched 2026-12-04T02:45Z; tooltip JSON for parser tests)
+{"name":"Ragnaros","tooltip":"<table>\n    <tr><td><b class=\"q\">Ragnaros</b></td></tr>\n<tr><td>Level ?? Elemental (Boss)</td></tr></table>\n","map":{"zone":2717,"coords":{}},"completion_category":4}
