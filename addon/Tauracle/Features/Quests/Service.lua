@@ -152,10 +152,17 @@ local function followersOf(id, who, used)
   return out
 end
 
+-- The quests the player chose to keep, never offered for abandoning: TauracleCharacter.questsKept = { [questId] = true }.
+local function kept()
+  local c = ns.Plan:Character()
+  c.questsKept = type(c.questsKept) == "table" and c.questsKept or {}
+  return c.questsKept
+end
+
 local function facts(self, id, used, path, who)
   local info, r = cached(id) or {}, ask("Rules", id) or {}
   local q = { id = id, name = info.name or ("quest " .. id), level = info.level, xp = self:Xp(id), complete = api.IsQuestComplete(id),
-    class = (info.classes or 0) ~= 0,
+    kept = kept()[id] == true, class = (info.classes or 0) ~= 0,
     profession = (r.skill and r.skill[1]) ~= nil or info.sort == Quests.CAMPING, special = (info.sort or 0) < 0,
     startItem = #(info.startItems or {}) > 0 }
   if used then q.onRoute = used[id] == true end
@@ -179,7 +186,11 @@ local function facts(self, id, used, path, who)
       for _, p in ipairs(o.points or {}) do points[#points + 1] = p end
     end
   end
+  local done, of = 0, 0
+  for _, o in ipairs(progress) do done, of = done + (o.fulfilled or 0), of + (o.required or 0) end
+  if done > 0 then q.progress = { done = done, of = of } end
   q.near = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(points)) <= ns.RoutePort.TURNIN_DETOUR
+  q.endNear = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(info.ends)) <= ns.RoutePort.TURNIN_DETOUR
   return q
 end
 
@@ -204,7 +215,7 @@ function Quests:Triage()
     local bucket, reason = ns.QuestRules.Triage(q, who)
     if q.reward and q.reward.unknown then out.waiting = true end
     local list = out[bucket]
-    list[#list + 1] = { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason }
+    list[#list + 1] = { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason, kept = q.kept and bucket == "keep" or nil }
     marks[#marks + 1] = id .. ":" .. bucket
   end
   local signature = table.concat(marks, ",")
@@ -238,6 +249,28 @@ function Quests:AbandonAction(triage)
   local n = #(triage and triage.abandon or {})
   if n == 0 or not ns.Features:IsOn("questAbandon") then return nil end
   return { label = "Abandon these " .. n, run = function() Quests:OfferAbandon() end }
+end
+
+--- Keeps quest `id` out of the quests offered for abandoning (`on` true), or lets the triage judge it again.
+function Quests:Keep(id, on)
+  kept()[id] = on and true or nil
+  ns.Journal:Append("quest-keep", "quest:" .. id, { kept = on and true or false })
+end
+
+--- The per-quest buttons beside the triage: { abandon = a "Keep" button per quest offered for abandoning (only while
+--- the Abandon switch is on), keep = a "Stop keeping" button per quest the player chose to keep }.
+function Quests:RowActions(triage)
+  local out = { abandon = {}, keep = {} }
+  local function button(list, label, row, on)
+    list[#list + 1] = { label = label .. row.name, run = function() Quests:Keep(row.id, on) end }
+  end
+  if ns.Features:IsOn("questAbandon") then
+    for _, row in ipairs(triage and triage.abandon or {}) do button(out.abandon, "Keep ", row, true) end
+  end
+  for _, row in ipairs(triage and triage.keep or {}) do
+    if row.kept then button(out.keep, "Stop keeping ", row, false) end
+  end
+  return out
 end
 
 local function abandonEach(self, rows)

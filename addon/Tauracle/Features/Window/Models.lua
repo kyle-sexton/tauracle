@@ -187,7 +187,9 @@ end
 local TRIAGE = { { "turnin", "Turn in on the way" }, { "elsewhere", "Ready to turn in elsewhere" },
   { "abandon", "Not worth finishing" }, { "keep", "Keep" } }
 
-function Models.Quests(report, triage, abandon)
+--- The Quests tab: each triage bucket with its quests; `abandon` (the Abandon these button) leads the Not worth
+--- finishing buttons, and `rows` ({ [bucket] = actions }, Quests:RowActions) adds the per-quest Keep buttons.
+function Models.Quests(report, triage, abandon, rows)
   local sections = withReport(report)
   local total = 0
   for _, part in ipairs(TRIAGE) do
@@ -196,7 +198,10 @@ function Models.Quests(report, triage, abandon)
       lines[i] = string.format("%s%s (%d): %s", q.level and ("[" .. q.level .. "] ") or "", q.name, q.id, q.reason)
     end
     total = total + #lines
-    local extra = part[1] == "abandon" and abandon and { actions = { abandon } } or nil
+    local actions = {}
+    if part[1] == "abandon" and abandon then actions[1] = abandon end
+    for _, a in ipairs(rows and rows[part[1]] or {}) do actions[#actions + 1] = a end
+    local extra = #actions > 0 and { actions = actions } or nil
     if #lines > 0 then add(sections, string.format("%s (%d)", part[2], #lines), lines, extra) end
   end
   if total == 0 then add(sections, "Quest log", { "No open quests in your log." }) end

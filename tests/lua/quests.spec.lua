@@ -184,6 +184,38 @@ describe("Quest log triage", function()
     log[#log], log[#log - 1] = nil, nil
   end)
 
+  it("keeps a quest it would abandon when its open objectives or turn-in are on the way, in Horde and Alliance zones", function()
+    setup()
+    MAPS[1440], MAPS[1436] = "Ashenvale", "Westfall"
+    local nearAsh, farAsh, nearWest, farWest = { uiMapId = 1440, x = 0.5, y = 0.1 }, { uiMapId = 1440, x = 3, y = 3 },
+      { uiMapId = 1436, x = 0.5, y = 0.1 }, { uiMapId = 1436, x = 3, y = 3 }
+    local progress = {
+      [7001] = { { fulfilled = 9, required = 20, finished = false } },
+      [7007] = { { fulfilled = 5, required = 5, finished = true }, { fulfilled = 0, required = 8, finished = false } },
+    }
+    api.QuestObjectives = function(id) return progress[id] or {} end
+    local n = #log
+    entry(7001, { name = "Naga at the Zoram Strand", level = 9, objectives = { { points = { nearAsh } } }, ends = { farAsh } })
+    entry(7002, { name = "Grey Turn-in On The Way", level = 9, objectives = { { points = { farAsh } } }, ends = { nearAsh } })
+    entry(7003, { name = "Grey Far Away", level = 9, objectives = { { points = { farWest } } }, ends = { farWest } })
+    entry(7004, { name = "Low Xp On The Way", level = 20, objectives = { { points = { nearWest } } }, ends = { farWest } })
+    entry(7005, { name = "Grey Class Quest", level = 9, classes = 1024, objectives = { { points = { farWest } } } })
+    entry(7006, { name = "Grey From An Item", level = 9, startItems = { 1307 }, objectives = { { points = { farAsh } } } })
+    entry(7007, { name = "Done Part On The Way", level = 9, objectives = { { points = { nearAsh } }, { points = { farAsh } } } })
+    base[7004] = 400
+    local t = Tauracle.Quests:Triage()
+    expect({ sorted(t, 7001), sorted(t, 7002), sorted(t, 7003), sorted(t, 7004), sorted(t, 7005), sorted(t, 7006), sorted(t, 7007) }).to_equal({
+      "keep: 9/20 done, its objectives are on your way",
+      "keep: its turn-in is on your way",
+      "abandon: grey, off the route",
+      "keep: its objectives are on your way",
+      "keep: class quest",
+      "keep: an item started it: abandoning loses it",
+      "abandon: grey, off the route, 5/13 done",
+    })
+    for i = #log, n + 1, -1 do log[i] = nil end
+  end)
+
   it("keeps every quest with no route to compare with", function()
     setup()
     ns.Facade.Route = nil
@@ -314,6 +346,61 @@ describe("Quest log triage", function()
     local list = entries("quest-abandon")
     expect({ list[#list - 1].subject, list[#list - 1].data.result }).to_equal({ "quest:99048", "kept" })
     complete[99048] = nil
+    restore()
+  end)
+
+  local function labels(actions)
+    local out = {}
+    for i, a in ipairs(actions) do out[i] = a.label end
+    return out
+  end
+
+  it("offers a Keep button per quest not worth finishing; a kept quest leaves the Abandon list until Stop keeping", function()
+    arm()
+    TauracleCharacter = {}
+    local rows = Tauracle.Quests:RowActions(Tauracle.Quests:Triage())
+    expect(labels(rows.abandon)).to_equal({ "Keep A Missing Hand", "Keep Traditions of the Bluff" })
+    expect(rows.keep).to_equal({})
+    rows.abandon[1].run()
+    local t = Tauracle.Quests:Triage()
+    expect(sorted(t, 99048)).to_equal("keep: you chose to keep it")
+    expect(Tauracle.Quests:AbandonAction(t).label).to_equal("Abandon these 1")
+    expect(TauracleCharacter.questsKept).to_equal({ [99048] = true })
+    local journal = entries("quest-keep")
+    expect({ journal[#journal].subject, journal[#journal].data.kept }).to_equal({ "quest:99048", true })
+    Tauracle.Quests:OfferAbandon()
+    expect(abandoned).to_equal({ 97485 })
+    restore()
+    local stop = Tauracle.Quests:RowActions(Tauracle.Quests:Triage()).keep
+    expect(labels(stop)).to_equal({ "Stop keeping A Missing Hand" })
+    stop[1].run()
+    expect(sorted(Tauracle.Quests:Triage(), 99048)).to_equal("abandon: grey, 50 xp, off the route")
+    TauracleCharacter = {}
+  end)
+
+  it("skips a quest kept between the Abandon click and the confirm", function()
+    arm()
+    TauracleCharacter = {}
+    Tauracle.Quests.confirm = function(_, _, onAnswer)
+      Tauracle.Quests:Keep(99048, true)
+      onAnswer(true)
+    end
+    Tauracle.Quests:OfferAbandon()
+    expect(abandoned).to_equal({ 97485 })
+    local list = entries("quest-abandon")
+    expect({ list[#list - 1].subject, list[#list - 1].data.result }).to_equal({ "quest:99048", "kept" })
+    TauracleCharacter = {}
+    restore()
+  end)
+
+  it("offers no Keep buttons with the Abandon switch off, but still Stop keeping", function()
+    arm()
+    TauracleCharacter = { questsKept = { [99048] = true } }
+    ns.Settings:Set("questAbandon", false)
+    local rows = Tauracle.Quests:RowActions(Tauracle.Quests:Triage())
+    expect({ #rows.abandon, labels(rows.keep) }).to_equal({ 0, { "Stop keeping A Missing Hand" } })
+    ns.Settings:Reset("questAbandon")
+    TauracleCharacter = {}
     restore()
   end)
 end)

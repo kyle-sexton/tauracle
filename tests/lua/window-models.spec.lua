@@ -163,6 +163,16 @@ describe("Quests tab", function()
     expect(sections[2].actions).to_be_nil()
   end)
 
+  it("puts each quest's Keep button after the Abandon button, and a Stop keeping button under Keep", function()
+    local button = { label = "Abandon these 1", run = function() end }
+    local keepA = { label = "Keep A", run = function() end }
+    local stopK = { label = "Stop keeping K", run = function() end }
+    local sections = M.Quests(nil, { turnin = {}, keep = { { id = 2, name = "K", reason = "you chose to keep it", kept = true } },
+      abandon = { { id = 1, name = "A", reason = "grey, off the route" } } }, button, { abandon = { keepA }, keep = { stopK } })
+    expect(sections[1].actions).to_equal({ button, keepA })
+    expect(sections[2].actions).to_equal({ stopK })
+  end)
+
   it("puts a /taur why answer first and says when the log is empty", function()
     local sections = M.Quests({ title = "Why quest 5", lines = { "x" } }, { turnin = {}, keep = {}, abandon = {} })
     expect(titles(sections)).to_equal({ "Why quest 5", "Quest log", "Why is a quest not shown?" })
