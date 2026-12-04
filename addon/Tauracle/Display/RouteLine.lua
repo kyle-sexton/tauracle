@@ -140,7 +140,17 @@ function RouteLine.Plain(view)
     full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
 end
 
+local GUIDE_NAME = 20
+
+--- The label of an upcoming step from another guide than `from`: "<short guide name> #<index>" (the Realign line's
+--- naming), nil for a step of the same guide, an inserted stop or one with no guide name.
+function RouteLine.GuideTag(step, from)
+  if step.variant == "inserted" or not step.index or not step.guide or step.guide == from then return nil end
+  return RouteLine.Short(step.guide, GUIDE_NAME) .. " #" .. step.index
+end
+
 local function tag(model)
+  if model.guideTag then return model.guideTag end
   if model.number then return model.number end
   local label, action = model.label, model.action or ""
   if label and string.lower(string.sub(action, 1, #label)) ~= string.lower(label) then return label end
@@ -347,9 +357,13 @@ function RouteLine:Upcoming(n)
   local out = {}
   local first = self.inserted and 1 or 2
   local items = ns.RoutePort.Upcoming(self.steps, self.ctx, self.st, n + first - 1)
+  local from = self.step and self.step.guide
+  if self.inserted and items[1] then from = items[1].step.guide end
   for i = first, #items do
     local step = items[i].step
-    out[#out + 1] = RouteLine.Describe(step, route:View(step, self.ctx, self.st, items[i].passed), self.look, items[i].passed)
+    local model = RouteLine.Describe(step, route:View(step, self.ctx, self.st, items[i].passed), self.look, items[i].passed)
+    model.guideTag = RouteLine.GuideTag(step, from)
+    out[#out + 1] = model
   end
   return out
 end
