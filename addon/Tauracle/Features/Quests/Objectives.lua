@@ -119,6 +119,53 @@ local function tipLines(q, o)
   return lines
 end
 
+-- A quest log line or an objective's name as words to compare: lower case, without the progress ("Raptor slain: 2/6"
+-- -> "raptor").
+local function words(text)
+  text = string.lower(text or "")
+  text = string.gsub(text, "%s*:%s*%d+%s*/%s*%d+%s*$", "")
+  text = string.gsub(text, "%s+slain$", "")
+  return (string.gsub(text, "^%s*(.-)%s*$", "%1"))
+end
+
+--- The game's index of each of `objectives` in the quest log `lines` (api.QuestObjectives): the line that names it
+--- (its text or its name), else, in list order, the first index no objective named. The data's order need not be the
+--- game's, so its position alone could tie an objective to another's progress.
+function Objectives.GameIndexes(objectives, lines)
+  local claimed, out = {}, {}
+  for i, o in ipairs(objectives) do
+    local text, name = o.text and words(o.text), o.name and words(o.name)
+    for j, line in ipairs(lines) do
+      local said = words(line.text)
+      if not claimed[j] and said ~= "" and (said == text or said == name) then
+        claimed[j], out[i] = true, j
+        break
+      end
+    end
+  end
+  local free = 1
+  for i in ipairs(objectives) do
+    if not out[i] then
+      while claimed[free] do free = free + 1 end
+      claimed[free], out[i] = true, free
+    end
+  end
+  return out
+end
+
+-- The quest log lines of a quest; none where the client cannot read them, which leaves the data's order and is
+-- journaled once a session.
+local unread = false
+local function logLines(questId)
+  local ok, lines = pcall(api.QuestObjectives, questId)
+  if ok and type(lines) == "table" then return lines end
+  if not unread and ns.Journal then
+    unread = true
+    ns.Journal:Append("quest-log-unread", "quest:" .. questId, { error = tostring(lines) })
+  end
+  return {}
+end
+
 --- Every objective still open in the log: { { quest, provenance, index, objective } }, index being the game's.
 function Objectives:Open()
   local out = {}
@@ -129,7 +176,9 @@ function Objectives:Open()
         out[#out + 1] = { quest = q, provenance = sourced.provenance, index = index, objective = o }
       end
     end
-    for i, o in ipairs(q.objectives or {}) do add(i, o) end
+    local objectives = q.objectives or {}
+    local indexes = Objectives.GameIndexes(objectives, #objectives > 0 and logLines(q.id) or {})
+    for i, o in ipairs(objectives) do add(indexes[i], o) end
     for _, o in ipairs(q.extraObjectives or {}) do add(o.index, o) end
   end
   return out
@@ -291,8 +340,8 @@ end
 --- unless `scope` is "all": then every quest's, those not in `only` dimmed and marked offRoute, after the route's so a
 --- merged pin holding a route quest's spot is a route one (MapPins draws the first in front). An objective with a
 --- learned spot shows that one spot (nothing here when the spot is on another map), else its QuestieDB spawns on the
---- map grouped into spots (Cluster). Each is a dot in its quest's colour whose repeats collapse in a merged tooltip,
---- with no source line there (Refresh journals the sources).
+--- map grouped into spots (Cluster). Each is a dot in its quest's colour whose repeats collapse in a merged tooltip
+--- (Refresh journals the sources).
 function Objectives:PinsFor(uiMapId, only, scope)
   local route, other = {}, {}
   for _, open in ipairs(self:Open()) do

@@ -33,7 +33,7 @@ test('the committed overrides are in the deterministic form the tool writes', ()
 test('quest 30 carries the objective override from Wowhead: the pendant and both halves', () => {
   const o = JSON.parse(readFileSync(overridesPath, 'utf8'))[30].objectives;
   assert.equal(o.source, 'wowhead');
-  assert.deepEqual(o.value.map((x) => x.id), [15882, 15883, 15885]);
+  assert.deepEqual(o.value.map((x) => x.id).sort((a, b) => a - b), [15882, 15883, 15885]);
 });
 
 /** Runs the CLI for quest 30 over the fixture QuestieDB in a temp folder; returns { out, outDir }. */

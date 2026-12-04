@@ -134,20 +134,28 @@ local function endpoint(lib, e)
 end
 
 -- Field kind -> how its value replaces QuestieDB's, in ORDER: the objective list first, so the item sources and spots
--- that follow land on the objectives the quest now has. An objective no source places keeps no spots: no pin.
+-- that follow land on the objectives the quest now has. An objective no source places keeps no spots: no pin. One with
+-- no id (an event) is QuestieDB's when the override names it by QuestieDB's own text (tools/consensus.mjs copies it).
 local APPLY = {
   objectives = function(q, list, lib)
-    local known = {}
+    local known, byText = {}, {}
     for _, o in ipairs(q.objectives or {}) do
-      if o.id then known[keyOf(o.kind, o.id)] = o end
+      if o.id then known[keyOf(o.kind, o.id)] = o
+      elseif o.text then byText[o.kind .. ":" .. o.text] = o end
     end
     local out = {}
     for i, w in ipairs(list) do
-      local o = w.id and known[keyOf(w.kind, w.id)]
-      if o then
-        o.name, o.count = w.name or o.name, w.count
+      local o
+      if w.id then
+        o = known[keyOf(w.kind, w.id)]
+        if o then o.name, o.count = w.name or o.name, w.count end
       else
-        o = { kind = KIND[w.kind] or w.kind, id = w.id, name = w.name, count = w.count, points = {}, elite = false }
+        local key = w.kind .. ":" .. tostring(w.name)
+        o, byText[key] = byText[key], nil
+      end
+      if not o then
+        o = { kind = KIND[w.kind] or w.kind, id = w.id, name = w.id and w.name or nil, text = not w.id and w.name or nil,
+          count = w.count, points = {}, elite = false }
         if o.kind == "creature" and w.id then
           local _, elite = npcPoints(lib, { w.id })
           o.npcs, o.elite = { w.id }, elite
@@ -215,12 +223,25 @@ local function toQuest(lib, id)
   }, { "start" })
 end
 
+-- QuestieDB's quest ids, then those only the aggregated quest data has, in id order.
+local function allQuestIds(lib)
+  local ids, seen = {}, {}
+  for _, id in ipairs(lib.Quest.GetAllIds()) do ids[#ids + 1], seen[id] = id, true end
+  local extra = {}
+  for id in pairs(ns.GeneratedQuests or {}) do
+    if not seen[id] then extra[#extra + 1] = id end
+  end
+  table.sort(extra)
+  for _, id in ipairs(extra) do ids[#ids + 1] = id end
+  return ids
+end
+
 -- Built once on first use: uiMapId -> QuestInfo[] (each quest listed with only its starts on that map).
 local byMap
 
 local function buildIndex(lib)
   byMap = {}
-  for _, id in ipairs(lib.Quest.GetAllIds()) do
+  for _, id in ipairs(allQuestIds(lib)) do
     local q = toQuest(lib, id)
     local perMap = {}
     for _, point in ipairs(q.starts) do

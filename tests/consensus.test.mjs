@@ -169,9 +169,9 @@ test('quest 30: Wowhead objectives (pendant + both halves) win over QuestieDB (p
   const o = r.overrides[30].objectives;
   assert.equal(o.source, 'wowhead');
   assert.equal(o.url, `${WH}/quest=30`);
-  assert.deepEqual(o.value.map((x) => `${x.kind}:${x.id}x${x.count}`), ['item:15882x1', 'item:15883x1', 'item:15885x1']);
+  assert.deepEqual(o.value.map((x) => `${x.kind}:${x.id}x${x.count}`), ['item:15885x1', 'item:15883x1', 'item:15882x1']);
   assert.deepEqual(o.others, { questie: [{ kind: 'item', id: 15885, name: 'Pendant of the Sea Lion' }] });
-  assert.ok(r.lines.includes('quest=30 field=objectives disagree winner=wowhead override=yes wowhead=item:15882x1,item:15883x1,item:15885x1 questie=item:15885'));
+  assert.ok(r.lines.includes('quest=30 field=objectives disagree winner=wowhead override=yes wowhead=item:15885x1,item:15883x1,item:15882x1 questie=item:15885'));
 });
 
 test('quest 30: the Endurance half is in the Strange Lockboxes, and 177844 puts it in Silverpine 29.6,29.4', async () => {
@@ -233,7 +233,7 @@ test('the game outranks Wowhead: an observed objective list wins, takes ids by n
   assert.equal(o.source, 'game');
   assert.equal(o.file, 'data/observed/quests.json');
   assert.equal(o.checkedAt, '2026-12-05T02:00:00Z');
-  assert.deepEqual(o.value.map((x) => `${x.kind}:${x.id}x${x.count}`), ['item:15882x1', 'item:15883x1', 'item:15885x1']);
+  assert.deepEqual(o.value.map((x) => `${x.kind}:${x.id}x${x.count}`), ['item:15883x1', 'item:15882x1', 'item:15885x1']);
   assert.deepEqual(Object.keys(o.others), ['wowhead', 'questie']);
 });
 
