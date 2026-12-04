@@ -145,15 +145,23 @@ local function guideLabel(steps, i)
   return step and ((step.guide or "?") .. " #" .. tostring(step.index or i)) or "the start"
 end
 
+-- TauracleCharacter.route.red: the red accepts the walk passed (D51), { [questId] = true }.
+local function redPassed()
+  local c = ns.Plan:Character()
+  c.route = type(c.route) == "table" and c.route or {}
+  c.route.red = type(c.route.red) == "table" and c.route.red or {}
+  return c.route.red
+end
+
 -- Steps a `route-skip` line names by id. Basis: judgment (enough to check in the journal, short enough for one line).
 local SKIP_NAMED = 5
 
 -- Saves the route's mark at the guide step it shows now, journalling one `route-mark` line when it moves: from, to and
 -- why ("migrated": the first mark saved, where the route stood before; "passed": the walk went through done or
--- left-out steps; "resumed": the saved step is no longer in the route). A red accept passed on the way holds the mark
--- at its step (RoutePort.MarkAt).
-local function remember(current)
-  local step = current and current.steps and current.steps[ns.RoutePort.MarkAt(current.position, current.skipped)]
+-- left-out steps; "resumed": the saved step is no longer in the route). The red accepts passed on the way are kept in
+-- TauracleCharacter.route.red = { [questId] = true } (RoutePort.PassedRed), to come back as stops (Route:Prioritize).
+local function remember(current, ctx)
+  local step = current and current.steps and current.steps[current.position]
   if not step or step.variant == "aggregate" or step.variant == "inserted" then return end
   local saved = marks()
   local old = saved[step.variant]
@@ -161,6 +169,7 @@ local function remember(current)
   local known = type(old) == "table" and old.id and ns.RoutePort.Find(current.steps, old.id)
   local why = type(old) ~= "table" and "migrated" or (known and "passed" or "resumed")
   saved[step.variant] = { id = step.id, from = known and old.id or nil, undo = type(old) == "table" and old.undo or nil }
+  for _, q in ipairs(ns.RoutePort.PassedRed(current.steps, current.skipped, ctx or Route:Context(), state)) do redPassed()[q] = true end
   ns.Journal:Append("route-mark", step.id, { from = type(old) == "table" and old.id or nil, to = step.id, why = why,
     level = state:Level() })
   -- The steps the walk left for speed on the way: how many for each reason, and the first few.
@@ -506,7 +515,24 @@ local function mapLevelOf(steps)
 end
 
 -- D47's watch over an absent giver and D46's open objectives on the way; defined with the NPC places below.
-local absence, openWork
+local absence, openWork, redBack
+
+-- D51: the red accepts passed earlier that the player can take now (RoutePort.RedBack), as RoutePort.Priority's
+-- input.red, with where each starts; a quest done or taken since is let go.
+redBack = function(player)
+  local passed = redPassed()
+  for q in pairs(passed) do
+    if state:Done(q) or state:InLog(q) then passed[q] = nil end
+  end
+  local out = {}
+  for _, q in ipairs(ns.RoutePort.RedBack(passed, state)) do
+    local info = questInfo(q)
+    local point = info and info.starts and info.starts[1]
+    local w = world(point)
+    out[#out + 1] = { questId = q, questName = (info and info.name) or questName(q), point = point, world = w, zone = (tripTo(point, w, player)) }
+  end
+  return out
+end
 
 --- Puts the trainer the player chose (Route:Train), else a training stop, a class quest or a finished quest's turn-in
 --- ahead of the guide's step (RoutePort.Priority), for the player's own state only, unless the player skipped it; sets
@@ -549,6 +575,7 @@ function Route:Prioritize(current, ctx, st)
   local input = { stops = stops, classQuests = classQuests, turnIns = turnIns, training = p, player = player,
     step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {},
     turnins = turnIns and finished(player, ctx.skipped) or {}, work = turnIns and openWork(player, current, ctx) or {},
+    red = turnIns and redBack(player) or {},
     flightPaths = flightPaths,
     unlearned = flightPaths and ns.Flights:Unlearned(fpAhead(current.steps, current.position)) or {},
     shown = self.current and self.current.inserted and self.current.value.id or nil,

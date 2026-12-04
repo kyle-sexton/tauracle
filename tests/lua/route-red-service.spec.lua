@@ -38,7 +38,8 @@
 
 -- D51 through the route service on tests/fixtures/route/Route.lua's "1-6 Mulgore" guide (read by hand: #2 accepts 747,
 -- #3 accepts 752, #4 and #5 are for warriors, #6 completes with the next, #7 turns in 752 and accepts 753), with 752 put
--- at level 5: at level 1 it is 4 above the player (red), at level 2 it is 3 above (kept).
+-- at level 5: at level 1 it is 4 above the player (red), at level 2 it is 3 above (kept). The player stands nowhere the
+-- map can place (no world position), so no stop is a short detour and a red accept back comes on the Later: line.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
@@ -95,27 +96,39 @@ local function journal(kind)
 end
 
 describe("Route service: red accepts (D51)", function()
-  it("passes the red accept, holds the mark at its step and journals route-skip reason red", function()
+  it("passes the red accept, moves the mark on, remembers it and journals route-skip reason red", function()
     reset(1)
     game.done[747] = true
     TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
     Route:Refresh()
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#7")
-    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#3")
+    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#7")
+    expect(TauracleCharacter.route.red).to_equal({ [752] = true })
     local skip = journal("route-skip")
     expect(#skip).to_equal(1)
     expect(skip[1].data).to_equal({ red = 1, first = "1-6 Mulgore#3=red" })
-    Route:Refresh()
-    expect(#journal("route-skip")).to_equal(1)
   end)
 
-  it("brings the accept back at the quest's level - 3", function()
+  it("never moves the mark back at the quest's level - 3: it comes back on the Later: line", function()
     reset(1)
     game.done[747] = true
     TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
     Route:Refresh()
+    expect(Route:Current().later).to_be_nil()
     game.level = 2
-    expect(Route:Current().value.id).to_equal("1-6 Mulgore#3")
+    local current = Route:Current()
+    expect(current.value.id).to_equal("1-6 Mulgore#7")
+    expect(current.later.text).to_equal("Later: pick up Quest 752")
+    Route:Refresh()
+    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#7")
+  end)
+
+  it("lets a remembered red accept go once the quest is taken", function()
+    reset(2)
+    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#7" } }, red = { [752] = true } }
+    game.log[752] = true
+    Route:Current()
+    expect(TauracleCharacter.route.red).to_equal({})
   end)
 
   it("never passes the accept of a red quest already in the log: its turn-in stays", function()

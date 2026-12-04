@@ -87,36 +87,59 @@ describe("Route red accepts (D51)", function()
     expect(upcoming[1].skipped[1].why).to_equal("red")
   end)
 
-  it("brings a red accept back once the player reaches its level - 3", function()
-    local st = stateWith(levels, {}, {}, 31)
-    st.Done = function(_, q) return q == 23 end
-    expect(Port.Upcoming(steps, ctx, st, 1)[1].step.id).to_equal("green")
-    st.level = 32
-    expect(Port.Upcoming(steps, ctx, st, 1)[1].step.id).to_equal("sovik")
-  end)
-
-  it("keeps the mark at the first red step passed, so the walk from the mark brings it back at level - 3", function()
-    local st = stateWith(levels, {}, {})
-    st.Done = function(_, q) return q == 23 or q == 22 end
-    local mctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 27, game = "FOREVER", mark = { id = "mark" } }
-    local first = Port.Upcoming(steps, mctx, st, 1)[1]
-    expect(first.step.id).to_equal("yellow")
-    local at = Port.MarkAt(first.position, first.skipped)
-    expect(steps[at].id).to_equal("sovik")
-    mctx.mark = { id = steps[at].id }
-    first = Port.Upcoming(steps, mctx, st, 1)[1]
-    expect(first.step.id).to_equal("yellow")
-    expect(steps[Port.MarkAt(first.position, first.skipped)].id).to_equal("sovik")
-    st.level = 32
-    expect(Port.Upcoming(steps, mctx, st, 1)[1].step.id).to_equal("sovik")
-  end)
-
-  it("saves the mark at the shown step when nothing red was passed", function()
+  it("names the red accepts a walk passed, from its skipped steps", function()
     local st = stateWith(levels, {}, {})
     st.Done = function(_, q) return q == 23 end
-    local mctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 27, game = "FOREVER", mark = { id = "green" } }
-    local first = Port.Upcoming(steps, mctx, st, 1)[1]
-    expect(Port.MarkAt(first.position, first.skipped)).to_equal(3)
+    local first = Port.Upcoming(steps, ctx, st, 1)[1]
+    expect(Port.PassedRed(steps, first.skipped, ctx, st)).to_equal({ 35 })
+    st.Done = function(_, q) return q == 23 or q == 35 end
+    expect(Port.PassedRed(steps, Port.Upcoming(steps, ctx, st, 1)[1].skipped, ctx, st)).to_equal({})
+  end)
+
+  it("gives a passed red accept back at the quest's level - 3, unless it was taken or done since", function()
+    local st = stateWith({ [35] = 35, [40] = 40 }, {}, {}, 31)
+    st.Done = function() return false end
+    expect(Port.RedBack({ [35] = true, [40] = true }, st)).to_equal({})
+    st.level = 32
+    expect(Port.RedBack({ [35] = true, [40] = true }, st)).to_equal({ 35 })
+    st.InLog = function(_, q) return q == 35 end
+    expect(Port.RedBack({ [35] = true }, st)).to_equal({})
+  end)
+
+  -- Priority's detour is given here as yards from the player to the quest's place (world.d).
+  local function detour(_, w) return w and w.d or math.huge end
+  local function input(red, extra)
+    local t = { detour = detour, player = {}, step = {}, red = red, quests = {} }
+    for k, v in pairs(extra or {}) do t[k] = v end
+    return t
+  end
+  local sovik = { questId = 2842, questName = "Sovik", world = { d = 300 }, point = { uiMapId = 1 }, zone = "Orgrimmar" }
+  local far = { questId = 2843, questName = "Far", world = { d = 2000 }, point = { uiMapId = 2 }, zone = "Stonetalon" }
+
+  it("offers a red accept that came back as an accept stop within 400 yards of the walk", function()
+    local step, _, later = Port.Priority(input({ sovik, far }))
+    expect(step.id).to_equal("tauracle:red:2842")
+    expect(step.elements).to_equal({ { kind = "accept", questId = 2842 } })
+    expect(later.text).to_equal("Later: pick up Far (Stonetalon)")
+    expect(later.title).to_equal("Quest, later")
+  end)
+
+  it("puts one further off on the Later: line, never as a stop", function()
+    local step, _, later = Port.Priority(input({ far }))
+    expect(step).to_be_nil()
+    expect(later.questId).to_equal(2843)
+    expect(later.point).to_equal({ uiMapId = 2 })
+  end)
+
+  it("offers it though the guide names the quest further on (only for its turn-in)", function()
+    expect(Port.Priority(input({ sovik }, { named = { [2842] = true } })).id).to_equal("tauracle:red:2842")
+  end)
+
+  it("keeps the Later: line for a class quest left for later", function()
+    local quest = { spellId = 1, name = "Cure", key = false, questId = 6128, kind = "accept", questName = "Gathering the Cure",
+      world = { d = 5000 }, town = "Moonglade" }
+    local _, _, later = Port.Priority(input({ far }, { classQuests = "way", quests = { quest } }))
+    expect(later.questId).to_equal(6128)
   end)
 
   it("keeps a red quest's turn-in step on the walk when the quest is in the log", function()

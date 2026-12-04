@@ -63,7 +63,7 @@ end
 function Pins.Later(later, provenance)
   if not (later and later.point) then return {} end
   return { { key = "route-later:" .. later.questId, point = later.point, label = "", minimap = false, spread = true, dim = true,
-    lines = { { "Class quest, later" }, { later.text, 1, 1, 1 } }, provenance = provenance } }
+    lines = { { later.title or "Class quest, later" }, { later.text, 1, 1, 1 } }, provenance = provenance } }
 end
 
 --- Marks the current route step, and the class quest left for later, on the maps, or clears the marks (no step, or the

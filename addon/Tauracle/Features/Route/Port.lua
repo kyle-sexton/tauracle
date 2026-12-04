@@ -541,14 +541,33 @@ function Port.Current(steps, ctx, state)
   return nil
 end
 
---- The position to save as the route mark for a walk whose first step is at `position` with `skipped` (Port.Upcoming):
---- the first step passed for a red accept, so the walk from the mark brings it back once the player is within
---- REALIGN_RED levels of its quest (D51); else `position`.
-function Port.MarkAt(position, skipped)
+--- The red accepts a walk passed on its way to its first step (Port.Upcoming `skipped`, reason "red"): { questId }.
+function Port.PassedRed(steps, skipped, ctx, state)
+  local out = {}
   for _, s in ipairs(skipped or {}) do
-    if s.why == "red" then return s.position end
+    if s.why == "red" then
+      for _, e in ipairs(steps[s.position].elements) do
+        local _, why = Port.Element(e, ctx, state)
+        if e.kind == "accept" and why == "red" then out[#out + 1] = e.questId end
+      end
+    end
   end
-  return position
+  return out
+end
+
+--- Of the red accepts passed earlier (`passed` = { [questId] = true }), those the player can take now: not done, not in
+--- the log, no longer red (within REALIGN_RED levels, state:QuestLevel); sorted by id. They come back as stops on the
+--- way or the Later: line (Port.Priority input.red), never by moving the mark back (D51).
+function Port.RedBack(passed, state)
+  local out = {}
+  for q in pairs(passed or {}) do
+    local level = state.QuestLevel and state:QuestLevel(q)
+    if not state:Done(q) and not state:InLog(q) and not (level and level > state:Level() + Port.REALIGN_RED) then
+      out[#out + 1] = q
+    end
+  end
+  table.sort(out)
+  return out
 end
 
 -- Whether a step has an element that counts for progress (Port.Element answers for it).
@@ -785,6 +804,10 @@ end
 --- one the guide does not name at tier 1, however far (past KEY_DETOUR a quick trip names the travel leg). On "way",
 --- a third return is the class quest left for later when one is open but not offered: { questId, key, yards,
 --- questName, zone?, point?, more = how many others wait, text = Port.Later's line }.
+--- D51: input.red = { { questId, questName, world, point, zone? } } (Port.RedBack: red accepts passed earlier, now
+--- within reach of the player's level) are offered at tier 3 within WORK_DETOUR as an accept stop; with no class quest
+--- left for later, the nearest other one becomes the Later: line (title "Quest, later"). The guide's later steps name
+--- such a quest only for its turn-in, so `named` does not hold one back.
 function Port.Priority(input)
   local detour = input.detour or (ns.RouteGuide and ns.RouteGuide.Detour) or function() return math.huge end
   local best, note
@@ -855,6 +878,26 @@ function Port.Priority(input)
   if later then
     later.more = waiting - 1
     later.text = Port.Later(later)
+  end
+  local redLater, redWaiting = nil, 0
+  for _, r in ipairs(input.red or {}) do
+    local yards = detour(input.player, r.world, input.step)
+    if yards <= Port.WORK_DETOUR then
+      offer(3, yards, "red:" .. r.questId, function()
+        return inserted("tauracle:red:" .. r.questId, "On the way", nil, "Pick up " .. r.questName .. " (passed when it was too high; on your way)",
+          r.point, { { kind = "accept", questId = r.questId } })
+      end)
+    else
+      redWaiting = redWaiting + 1
+      if not redLater or yards < redLater.yards or (yards == redLater.yards and r.questId < redLater.questId) then
+        redLater = { questId = r.questId, key = false, yards = yards, questName = r.questName, zone = r.zone, point = r.point }
+      end
+    end
+  end
+  if not later and redLater then
+    later, redLater.more, redLater.title = redLater, redWaiting - 1, "Quest, later"
+    later.text = "Later: pick up " .. later.questName .. (later.zone and (" (" .. later.zone .. ")") or "")
+      .. (later.more > 0 and (" (+" .. later.more .. ")") or "")
   end
   for _, t in ipairs(input.turnIns and input.turnins or {}) do
     local yards = detour(input.player, t.world, input.step)
