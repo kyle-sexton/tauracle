@@ -27,7 +27,7 @@ const READ = new Set(['new', 'updated', 'unconfirmed']);
 const CHECKPOINT_EVERY = 50;
 const PROGRESS_EVERY = 500;
 /** Errors that end network reads for the run: a spent --max or credit limit (cached pages are still read). */
-const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET']);
+const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHECK']);
 
 const typed = (code, message) => Object.assign(new Error(message), { code });
 export const pageUrl = (type, id) => `https://www.wowhead.com/forever/${type}=${id}`;

@@ -357,6 +357,7 @@ export async function collect(opts) {
     limiter: () => limiter,
     plainOnly: true,
     force: true,
+    retries: 0,
     plain: async (url, init) => {
       usage.requests += 1;
       run.requests += 1;

@@ -44,8 +44,8 @@ const MAX_SOURCE_PAGES = 3;
 export const PROGRESS_EVERY = 50;
 /** Days before a page whose fetch failed is tried again, unless the quest's inputs change first. */
 export const RETRY_DAYS = 7;
-/** A read stopped by --cache-only, --dry-run or a credit limit: no failure of the page, so it is not recorded. */
-const STOPPED = /--cache-only|--dry-run|at or below the floor|budget of \d+ credits is spent|daily cap of \d+ credits is spent/;
+/** A read stopped by --cache-only, --dry-run, a credit limit or a failed credit check: no failure of the page, so it is not recorded. */
+const STOPPED = /--cache-only|--dry-run|at or below the floor|budget of \d+ credits is spent|daily cap of \d+ credits is spent|firecrawl credit check failed/;
 
 const WOWHEAD = 'https://www.wowhead.com/forever';
 const DAY = 86400000;

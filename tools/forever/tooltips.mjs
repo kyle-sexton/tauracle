@@ -23,7 +23,6 @@ export const STATE_EVERY = 50;
 export const PROGRESS_EVERY = 500;
 const MISSING_CAP = 1000;
 const HOST = 'nether.wowhead.com';
-const TRANSIENT = /^(HTTP_429|HTTP_5\d\d|NETWORK|WAF)$/;
 const VIA = ['cache', 'not-modified', 'plain'];
 
 const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback);
@@ -83,7 +82,7 @@ export async function runTooltips({ types = TYPES, ids, idsArg, web, outRoot, st
     return web.plain(url, init);
   };
   const plain = withBackoff(counted, { clock, sleep, onBackoff: (b) => log(`backoff status=${b.status} attempt=${b.attempt} ms=${b.ms} retryAfter=${b.retryAfter ?? 'none'} url=${b.url}`) });
-  const opts = { ...web, now, plain, plainOnly: true };
+  const opts = { ...web, now, plain, plainOnly: true, retries: 0 };
   const concurrency = Math.max(1, hostLimits(web.limits, HOST).concurrency);
   const state = readJson(statePath, { source: SOURCE, types: {} });
   const manifest = { ...readJson(manifestPath, { types: {} }), source: SOURCE, build: readJson(join(outRoot, 'db2', 'manifest.json'), {}).build ?? null, ranAt: now().toISOString() };
@@ -122,13 +121,7 @@ export async function runTooltips({ types = TYPES, ids, idsArg, web, outRoot, st
         page = await fetch(url, { ...opts, maxAgeDays: age });
       } catch (error) {
         if (!error.code) throw error;
-        if (error.code !== 'RECENTLY_FAILED' || !TRANSIENT.test(error.failure?.code ?? '')) return failed.set(id, failureCode(error));
-        try {
-          page = await fetch(url, { ...opts, maxAgeDays: age, force: true });
-        } catch (retryError) {
-          if (!retryError.code) throw retryError;
-          return failed.set(id, failureCode(retryError));
-        }
+        return failed.set(id, failureCode(error));
       }
       via[page.via] = (via[page.via] ?? 0) + 1;
       try {

@@ -45,7 +45,7 @@ export const TYPES = {
   itemset: { path: 'item-sets', view: 'item-sets', idCriterion: 2 },
 };
 /** Errors that end the whole run: a spent budget or credit limit, not a fault of one slice. */
-const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CACHE_MISS']);
+const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHECK', 'CACHE_MISS']);
 
 const typed = (code, message) => Object.assign(new Error(message), { code });
 

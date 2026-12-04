@@ -164,13 +164,13 @@ test('a plain-only fetch that fails is recorded, and a retry inside the window f
   assert.equal(cacheRecord(TIP, opts).failure, undefined, 'a success clears the failure');
 });
 
-test('a firecrawl failure is recorded, and the retry spends no credit', async (t) => {
+test('a permanent firecrawl failure is recorded, and the retry spends no credit', async (t) => {
   const { calls, opts } = sandbox(t, {
     plain: async () => ({ status: 403, text: '' }),
-    firecrawl: async () => { calls.firecrawl += 1; throw new Error('scrape timed out'); },
+    firecrawl: async () => { calls.firecrawl += 1; throw new Error('Error: HTTP 404: Not Found'); },
   });
   const url = 'https://www.wowhead.com/forever/item=4536';
-  await assert.rejects(fetchPage(url, opts), (e) => e.code === 'FIRECRAWL' && e.message === 'scrape timed out');
+  await assert.rejects(fetchPage(url, opts), (e) => e.code === 'FIRECRAWL' && e.message === 'Error: HTTP 404: Not Found');
   assert.equal(ledger(opts).creditsToday, 1);
   await assert.rejects(fetchPage(url, opts), (e) => e.code === 'RECENTLY_FAILED');
   assert.equal(calls.firecrawl, 1);
@@ -180,12 +180,12 @@ test('a firecrawl failure is recorded, and the retry spends no credit', async (t
 test('webLimits.failureRetryDays sets the window and force bypasses it', async (t) => {
   const { calls, opts, time, setReply } = sandbox(t);
   const limits = { ...opts.limits, failureRetryDays: 1 };
-  setReply({ status: 500, text: '' });
-  await assert.rejects(fetchPage(TIP, { ...opts, limits, plainOnly: true }), (e) => e.code === 'HTTP_500');
-  await assert.rejects(fetchPage(TIP, { ...opts, limits, plainOnly: true, force: true }), (e) => e.code === 'HTTP_500');
+  setReply({ status: 404, text: '' });
+  await assert.rejects(fetchPage(TIP, { ...opts, limits, plainOnly: true }), (e) => e.code === 'HTTP_404');
+  await assert.rejects(fetchPage(TIP, { ...opts, limits, plainOnly: true, force: true }), (e) => e.code === 'HTTP_404');
   assert.equal(calls.plain.length, 2, 'force fetched inside the window');
   time.advanceDays(1.5);
-  await assert.rejects(fetchPage(TIP, { ...opts, limits, plainOnly: true }), (e) => e.code === 'HTTP_500');
+  await assert.rejects(fetchPage(TIP, { ...opts, limits, plainOnly: true }), (e) => e.code === 'HTTP_404');
   assert.equal(calls.plain.length, 3, 'a 1-day window is over after a day and a half');
 });
 
