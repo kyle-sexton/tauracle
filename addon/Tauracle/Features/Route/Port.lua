@@ -83,8 +83,9 @@ end
 --- "done", "open", "unavailable" (an accept the player cannot take yet, state:Waits), or nil when the element does not
 --- count (a hint, filtered out, or a turn-in of a quest never taken). A quest element the route leaves for speed is nil
 --- with why as the second return: "grey" (state:Grey, the game's grey rule: an accept, or the objectives and turn-in of
---- a quest in the log not finished yet; a finished one is still handed in) or "abandoned" (an accept of a quest the
---- player abandoned and has not taken again, state:Abandoned).
+--- a quest in the log not finished yet; a finished one is still handed in), "red" (D51: an accept of a quest more than
+--- Port.REALIGN_RED levels above the player, state:QuestLevel; a quest in the log is never red) or "abandoned" (an
+--- accept of a quest the player abandoned and has not taken again, state:Abandoned).
 function Port.Element(element, ctx, state)
   if not applies(element.filter, ctx) then return nil end
   local kind, q = element.kind, element.questId
@@ -98,6 +99,8 @@ function Port.Element(element, ctx, state)
     if state:Done(q) or state:InLog(q) then return "done" end
     if state.Abandoned and state:Abandoned(q) then return nil, "abandoned" end
     if state.Grey and state:Grey(q) then return nil, "grey" end
+    local level = state.QuestLevel and state:QuestLevel(q)
+    if level and level > state:Level() + Port.REALIGN_RED then return nil, "red" end
     return (state.Waits and state:Waits(q)) and "unavailable" or "open"
   end
   if kind ~= "turnin" and kind ~= "complete" then return nil end
@@ -248,14 +251,17 @@ local function openCount(step, ctx, state)
   return count
 end
 
---- Why a step that applies has no open element though a quest element on it is not done: "grey" or "abandoned"
---- (Port.Element's second return; "grey" when both), nil when it has none such.
+-- Port.Left's choice when a step has more than one reason: the lower wins.
+local LEFT_RANK = { grey = 1, red = 2, abandoned = 3 }
+
+--- Why a step that applies has no open element though a quest element on it is not done: "grey", "red" or
+--- "abandoned" (Port.Element's second return; in that order when several), nil when it has none such.
 function Port.Left(step, ctx, state)
   local found
   for _, element in ipairs(step.elements) do
     local status, why = Port.Element(element, ctx, state)
     if status == "open" then return nil end
-    if why and found ~= "grey" then found = why end
+    if why and (not found or LEFT_RANK[why] < LEFT_RANK[found]) then found = why end
   end
   return found
 end
@@ -333,7 +339,7 @@ end
 --- jumped to, so an open step before it is never left behind. An accept the player cannot take yet (state:Waits)
 --- never blocks, and neither does a grey quest or an abandoned accept (Port.Element). The first also carries `passed`:
 --- those accepts on the steps from ctx.mark.from (else the start) up to it, which is why the route moved on; and
---- `skipped`: { { position, id, why } } for the steps from the start up to it left only because their quests are grey or
+--- `skipped`: { { position, id, why } } for the steps from the start up to it left only because their quests are grey, red or
 --- abandoned (Port.Left). The first's position is the mark to save.
 function Port.Upcoming(steps, ctx, state, n)
   if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
@@ -427,7 +433,8 @@ function Port.Behind(steps, ctx, state, position)
 end
 
 -- Realign's danger and grey bounds: a step is never landed on when one of its open quests is more than RED levels
--- above the player (Basis: owner's brief, "not more than 3 above"; the game colours 3-4 above orange, 5+ red).
+-- above the player (Basis: owner's brief, "not more than 3 above"; the game colours 3-4 above orange, 5+ red). The walk
+-- passes such accepts too (Port.Element, D51).
 Port.REALIGN_RED = 3
 
 -- Realign goes to a quest already in the log only when it pays full experience: quest level >= player level -
@@ -532,6 +539,16 @@ function Port.Current(steps, ctx, state)
   local first = Port.Upcoming(steps, ctx, state, 1)[1]
   if first then return first.step, first.position, first.passed, first.skipped end
   return nil
+end
+
+--- The position to save as the route mark for a walk whose first step is at `position` with `skipped` (Port.Upcoming):
+--- the first step passed for a red accept, so the walk from the mark brings it back once the player is within
+--- REALIGN_RED levels of its quest (D51); else `position`.
+function Port.MarkAt(position, skipped)
+  for _, s in ipairs(skipped or {}) do
+    if s.why == "red" then return s.position end
+  end
+  return position
 end
 
 -- Whether a step has an element that counts for progress (Port.Element answers for it).

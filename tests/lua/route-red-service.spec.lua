@@ -1,0 +1,130 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Core/ClientApi/Map.lua
+-- loads: addon/Tauracle/Core/ClientApi/Items.lua
+-- loads: addon/Tauracle/Core/ClientApi/Quests.lua
+-- loads: addon/Tauracle/Core/ClientApi/Spells.lua
+-- loads: addon/Tauracle/Core/ClientApi/Settings.lua
+-- loads: addon/Tauracle/Core/ClientApi/Automation.lua
+-- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Provenance.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
+-- loads: addon/Tauracle/Features/Gear/Options.lua
+-- loads: addon/Tauracle/Features/Training/Options.lua
+-- loads: addon/Tauracle/Features/Talents/Options.lua
+-- loads: addon/Tauracle/Features/Gathering/Options.lua
+-- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Automation/Options.lua
+-- loads: addon/Tauracle/Features/Settings/Options.lua
+-- loads: addon/Tauracle/Features/CombatSetup/Options.lua
+-- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Display/MapPins.lua
+-- loads: addon/Tauracle/Display/RouteLine.lua
+-- loads: addon/Tauracle/Display/Arrow.lua
+-- loads: tests/fixtures/route/Route.lua
+-- loads: addon/Tauracle/Sources/RestedXP/Adapter.lua
+-- loads: addon/Tauracle/Features/Route/Filter.lua
+-- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Service.lua
+-- loads: addon/Tauracle/Features/Route/Choices.lua
+
+-- D51 through the route service on tests/fixtures/route/Route.lua's "1-6 Mulgore" guide (read by hand: #2 accepts 747,
+-- #3 accepts 752, #4 and #5 are for warriors, #6 completes with the next, #7 turns in 752 and accepts 753), with 752 put
+-- at level 5: at level 1 it is 4 above the player (red), at level 2 it is 3 above (kept).
+local ns = __addon_ns
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
+local api = ns.ClientApi
+
+local game
+local function reset(level)
+  game = { done = {}, log = {}, level = level or 1 }
+  TauracleCharacter = { mode = "fast" }
+  TauracleJournal = nil
+  ns.Journal:Init()
+  ns.Facade.Route.lastId = false
+end
+api.Now = function() return 1 end
+api.InCombat = function() return false end
+api.After = function(_, fn) fn() end
+api.PlayerClass = function() return "DRUID" end
+api.PlayerRaceFile = function() return "Tauren" end
+api.PlayerFaction = function() return "Horde" end
+api.PlayerGender = function() return "MALE" end
+api.Locale = function() return "enUS" end
+api.PlayerLevel = function() return game.level end
+api.PlayerXP = function() return 0, 1000 end
+api.IsQuestCompleted = function(q) return game.done[q] == true end
+api.IsQuestInLog = function(q) return game.log[q] == true end
+api.IsQuestComplete = function() return false end
+api.QuestObjectiveDone = function() return false end
+api.MapPosFromWorld = function() return nil end
+api.HearthReady = function() return false end
+api.MapName = function() return nil end
+api.PlayerMapPosition = function() return 1412, 0.5, 0.5 end
+api.QuestGreenRange = function() return 5 end
+ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
+ns.RouteLine.Show = function() end
+ns.Arrow.SetTarget = function() end
+reset()
+
+local LEVELS = { [747] = 1, [752] = 5, [753] = 3 }
+local registry = ns.SourceRegistry.New()
+registry:Register(ns.SourceAdapters.RestedXP)
+registry:Register({ id = "Levels", trust = "verified", probe = function() return true end, provides = { QuestSource = {
+  Quest = function(_, id) return LEVELS[id] and { id = id, name = "Quest " .. id, level = LEVELS[id] } or nil end,
+} } })
+registry:Load()
+ns.Sources = registry
+
+local Route = ns.Facade.Route
+
+local function journal(kind)
+  local out = {}
+  for _, e in ipairs(TauracleJournal.entries) do
+    if e.kind == kind then out[#out + 1] = { subject = e.subject, data = e.data } end
+  end
+  return out
+end
+
+describe("Route service: red accepts (D51)", function()
+  it("passes the red accept, holds the mark at its step and journals route-skip reason red", function()
+    reset(1)
+    game.done[747] = true
+    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    Route:Refresh()
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#7")
+    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#3")
+    local skip = journal("route-skip")
+    expect(#skip).to_equal(1)
+    expect(skip[1].data).to_equal({ red = 1, first = "1-6 Mulgore#3=red" })
+    Route:Refresh()
+    expect(#journal("route-skip")).to_equal(1)
+  end)
+
+  it("brings the accept back at the quest's level - 3", function()
+    reset(1)
+    game.done[747] = true
+    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    Route:Refresh()
+    game.level = 2
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#3")
+  end)
+
+  it("never passes the accept of a red quest already in the log: its turn-in stays", function()
+    reset(1)
+    game.done[747], game.log[752] = true, true
+    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#7")
+    Route:Refresh()
+    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#7")
+    expect(journal("route-skip")).to_equal({})
+  end)
+end)

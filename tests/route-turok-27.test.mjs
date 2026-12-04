@@ -1,4 +1,4 @@
-// The overnight audit's Turok case end to end on the real Horde route (owner decisions D47-D49; audit findings 2, 3).
+// The overnight audit's Turok case end to end on the real Horde route (owner decisions D47-D49, D51; audit findings 2, 3).
 // Turok is a level-27 Tauren druid whose quest log (tests/fixtures/route/turok-27-questlog.json, his saved questLog at
 // 1:03 AM) stands at 17-22 #268, "Talk to Muglash" (accept 6641 Vorsha the Lasher, an escort). The done set follows the
 // audit's simulator: quests the chain names before the mark and not in the log count as done (UNVERIFIED), and 6562,
@@ -39,7 +39,7 @@ local function worth(q) local r = xp[q] return r and R.Xp(r[2], r[1], 27, 60) or
 local st = { Done = function(_, q) return done[q] == true end, InLog = function(_, q) return inLog[q] == true end,
   Complete = function(_, q) return complete[q] == true end, Objective = function() return false end, Level = function() return 27 end,
   Xp = function() return 1000, 36000 end, Grey = function(_, q) return R.IsGrey(q, levels[q], 27, 7) end,
-  Worth = function(_, q) return worth(q) end }
+  Worth = function(_, q) return worth(q) end, QuestLevel = function(_, q) return levels[q] end }
 __out = { upcoming = {} }
 for _, u in ipairs(P.Upcoming(steps, ctx, st, 25)) do
   local open = {}
@@ -121,8 +121,12 @@ test('route: Turok (27) at Muglash, the overnight audit case', { skip: missing.l
   assert.ok(out.realign.new >= out.realign.from, `Realign stays at or after the mark (${out.realign.newId})`);
   assert.equal(out.realign.why, 'log');
 
-  const next = steps[1];
-  await t.test('after Muglash the walk goes on to 26-30 Ashenvale / Thousand Needles content (owner, D49)',
-    next.guide.startsWith('26-30') ? {} : { todo: `the grey-majority rule leaves 17-22 #335 and 20-23, 22-25, 25-26 (quests 20-35, not grey at 27): next is ${show(next)}` },
-    () => assert.ok(next.guide.startsWith('26-30')));
+  // D51: an accept more than 3 levels above 27 (Sovik's 2842 at 35) is passed; 1130 at 30 (3 above) and the green
+  // 20-26 quests stay, as RestedXP keeps them.
+  await t.test('after Muglash the walk passes red 17-22 #335 and goes on in RestedXP order (D51)', () => {
+    assert.equal(steps[1].id, '20-23 Stonetalon / The Barrens#116');
+    assert.ok(!steps.some((s) => s.id === '17-22 Stonetalon/Barrens/Ashenvale#335'), "Sovik's step is passed");
+    for (const s of steps) for (const e of s.open) if (e.kind === 'accept') assert.ok(e.level <= 30, `${s.id}: red accept of ${e.questId} [${e.level}]`);
+    assert.ok(steps.some((s) => s.open.some((e) => e.kind === 'accept' && e.level >= 20 && e.level <= 26)), 'green accepts stay');
+  });
 });

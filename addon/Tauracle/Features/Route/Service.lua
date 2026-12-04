@@ -50,6 +50,12 @@ local state = {
     if not level or level <= 0 then return false end
     return level < self:Level() - ((api.QuestGreenRange and api.QuestGreenRange()) or 5)
   end,
+  -- The quest's level as the Quests slice knows it, for the walk's red rule (D51); nil when unknown.
+  QuestLevel = function(_, q)
+    local info = questInfo(q)
+    local level = info and tonumber(info.level)
+    return level and level > 0 and level or nil
+  end,
   Abandoned = function(_, q) return abandoned()[q] ~= nil end,
   -- The experience a quest pays now (the Quests slice's Xp), for the walk's grey-section weighing; nil without it.
   Worth = function(self, q)
@@ -144,9 +150,10 @@ local SKIP_NAMED = 5
 
 -- Saves the route's mark at the guide step it shows now, journalling one `route-mark` line when it moves: from, to and
 -- why ("migrated": the first mark saved, where the route stood before; "passed": the walk went through done or
--- left-out steps; "resumed": the saved step is no longer in the route).
+-- left-out steps; "resumed": the saved step is no longer in the route). A red accept passed on the way holds the mark
+-- at its step (RoutePort.MarkAt).
 local function remember(current)
-  local step = current and current.steps and current.steps[current.position]
+  local step = current and current.steps and current.steps[ns.RoutePort.MarkAt(current.position, current.skipped)]
   if not step or step.variant == "aggregate" or step.variant == "inserted" then return end
   local saved = marks()
   local old = saved[step.variant]
@@ -164,7 +171,7 @@ local function remember(current)
       counts[s.why] = (counts[s.why] or 0) + 1
       if i <= SKIP_NAMED then first[#first + 1] = s.id .. "=" .. s.why end
     end
-    ns.Journal:Append("route-skip", step.id, { grey = counts.grey, abandoned = counts.abandoned, section = counts.section,
+    ns.Journal:Append("route-skip", step.id, { grey = counts.grey, red = counts.red, abandoned = counts.abandoned, section = counts.section,
       first = table.concat(first, "; ") })
   end
 end
