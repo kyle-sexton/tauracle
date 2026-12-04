@@ -1,11 +1,13 @@
 // Reads web pages outside the game for research and refreshes. A plain fetch goes first; a site that refuses it
 // (403, 429, a challenge page) is read through the firecrawl CLI, which spends credits. Pages are cached under
-// data/web-cache/<host>/ with their url, fetch date, route and textHash (guide-text.mjs). Usage:
-//   node tools/web.mjs fetch <url> [--max-age <days>] [--budget daily|research]
+// data/web-cache/<host>/ with their url, fetch date, route and textHash (guide-text.mjs). Raw mode (`--raw`, opts.raw)
+// keeps the page's HTML (firecrawl `--format rawHtml`) under data/web-cache/.raw/<host>/<name>.html instead. Usage:
+//   node tools/web.mjs fetch <url> [--raw] [--max-age <days>] [--budget daily|research]
 // Credit limits (data/refresh.json `web`, shared by every process through a lock file): no firecrawl call at or
 // below the floor of remaining credits; `daily` allows dailyCap credits a day (null: no cap), `research` a total
 // researchBudget. tauracle.config.json `webLimits` overrides each (webLimits()).
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -21,10 +23,13 @@ export const webLimits = (config = {}) => ({ ...LIMITS, ...config.webLimits });
 const REFUSED = /<title>\s*(Just a moment|Attention Required)|cf-chl|challenge-platform|awsWafCookieDomainList|gokuProps/i;
 
 /** { host, name } of the cache file for a url, under the cache root. */
-export const slug = (url) => {
+export const slug = (url, ext = 'md') => {
   const u = new URL(url);
-  return { host: u.hostname, name: `${(u.pathname + u.search).replace(/[^A-Za-z0-9=._-]+/g, '_').replace(/^_+|_+$/g, '') || 'index'}.md` };
+  return { host: u.hostname, name: `${(u.pathname + u.search).replace(/[^A-Za-z0-9=._-]+/g, '_').replace(/^_+|_+$/g, '') || 'index'}.${ext}` };
 };
+
+/** The page body of a cache file: everything after the header's blank line. */
+export const rawBody = (text) => text.slice(text.indexOf('\n\n') + 2);
 
 function readCache(path, maxAgeDays, now) {
   if (maxAgeDays === undefined || !existsSync(path)) return null;
@@ -76,11 +81,11 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
   });
 }
 
-/** { via: cache|plain|firecrawl, path, text } for a url; see the header for the limits. */
+/** { via: cache|plain|firecrawl, path, text } for a url; see the header for the limits and raw mode. */
 export async function fetchPage(url, opts) {
-  const { cacheRoot, now, maxAgeDays } = opts;
-  const { host, name } = slug(url);
-  const path = join(cacheRoot, host, name);
+  const { cacheRoot, rawCacheRoot, now, maxAgeDays, raw = false } = opts;
+  const { host, name } = slug(url, raw ? 'html' : 'md');
+  const path = join(raw ? rawCacheRoot : cacheRoot, host, name);
   const cached = readCache(path, maxAgeDays, now);
   if (cached) return { via: 'cache', path, text: cached };
   let via = 'plain';
@@ -90,9 +95,10 @@ export async function fetchPage(url, opts) {
   else {
     await reserveCredit(opts);
     via = 'firecrawl';
-    body = await opts.firecrawl(url);
+    body = await opts.firecrawl(url, raw ? 'rawHtml' : 'markdown');
   }
-  const text = `url: ${url}\nfetchedAt: ${now().toISOString()}\nvia: ${via}\ntextHash: ${textHash(body)}\n\n${body}`;
+  const hash = raw ? createHash('sha256').update(body).digest('hex').slice(0, 16) : textHash(body);
+  const text = `url: ${url}\nfetchedAt: ${now().toISOString()}\nvia: ${via}\ntextHash: ${hash}\n\n${body}`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
   return { via, path, text };
@@ -107,6 +113,7 @@ function firecrawlArgs(config, ...args) {
 export function liveOptions(config = {}) {
   return {
     cacheRoot: join(repoRoot, 'data', 'web-cache'),
+    rawCacheRoot: join(repoRoot, 'data', 'web-cache', '.raw'),
     ledgerPath: join(repoRoot, 'data', 'refresh.json'),
     now: () => new Date(),
     limits: webLimits(config),
@@ -114,10 +121,11 @@ export function liveOptions(config = {}) {
       const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'text/html' } });
       return { status: res.status, text: await res.text() };
     },
-    firecrawl: async (url) => {
-      const out = join(repoRoot, 'data', 'web-cache', '.firecrawl-out.md');
+    firecrawl: async (url, format = 'markdown') => {
+      const out = join(repoRoot, 'data', 'web-cache', `.firecrawl-out.${format === 'rawHtml' ? 'html' : 'md'}`);
       mkdirSync(dirname(out), { recursive: true });
-      await run('pwsh', firecrawlArgs(config, 'scrape', url, '--only-main-content', '-o', out), { maxBuffer: 1 << 26 });
+      const shape = format === 'rawHtml' ? ['--format', 'rawHtml'] : ['--only-main-content'];
+      await run('pwsh', firecrawlArgs(config, 'scrape', url, ...shape, '-o', out), { maxBuffer: 1 << 26 });
       const text = readFileSync(out, 'utf8');
       rmSync(out, { force: true });
       return text;
@@ -133,11 +141,11 @@ export function liveOptions(config = {}) {
 
 if (import.meta.main) {
   const [action, url, ...rest] = process.argv.slice(2);
-  if (action !== 'fetch' || !url) throw new Error('usage: node tools/web.mjs fetch <url> [--max-age <days>] [--budget daily|research]');
+  if (action !== 'fetch' || !url) throw new Error('usage: node tools/web.mjs fetch <url> [--raw] [--max-age <days>] [--budget daily|research]');
   const flag = (name) => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] : undefined; };
   const configPath = join(repoRoot, 'tauracle.config.json');
   const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
   const maxAge = flag('--max-age');
-  const page = await fetchPage(url, { ...liveOptions(config), maxAgeDays: maxAge === undefined ? undefined : Number(maxAge), budget: flag('--budget') ?? 'daily' });
+  const page = await fetchPage(url, { ...liveOptions(config), maxAgeDays: maxAge === undefined ? undefined : Number(maxAge), budget: flag('--budget') ?? 'daily', raw: rest.includes('--raw') });
   console.log(`via=${page.via} path=${page.path} bytes=${page.text.length}`);
 }
