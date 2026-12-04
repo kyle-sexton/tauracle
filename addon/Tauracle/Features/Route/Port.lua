@@ -6,7 +6,10 @@
 --     warnings = { text | { text, filter } } (a filtered one is for the characters its filter applies to)
 --   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, reward?, level?,
 --     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",
---     "gossip" (options = gossip option ids), "skipgossip" (choices?), "use" (itemId), "target" (name), "deathskip"
+--     "gossip" (options = gossip option ids), "skipgossip" (choices?), "use" (itemId), "target" (name), "deathskip",
+--     "acceptany" (questIds: RestedXP's accept of whichever one of these quests the character is offered)
+--   RouteStep guards the route cannot check yet hold the step open: "minreputation" and "belowreputation"
+--     ({ factionId, standing, value? }).
 --   RouteStep also carries points? (the waypoints after `point`), lines? = { { uiMapId, instance?, space?, points =
 --     { { x, y } } } } and pins? = { { uiMapId, x, y, label? } } for the map (Features/Route/Pins.lua).
 -- A route state answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level,

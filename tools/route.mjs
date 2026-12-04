@@ -134,6 +134,28 @@ function xpText({ level, xp }) {
   return `Grind until you are ${Math.round(xp * 100)}% into level ${level}`;
 }
 
+const STANDING = { hated: 1, hostile: 2, unfriendly: 3, neutral: 4, friendly: 5, honored: 6, revered: 7, exalted: 8 };
+
+/**
+ * `.reputation faction,standing[,value[,skip]]` as RXPGuides functions.lua addon.functions.reputation parses it:
+ * { factionId, standing (1 hated .. 8 exalted), value?, guard? }, or null without a faction or standing. The condition
+ * is "standing reached" (`value` short of it when negative, into it when 1 or more, that fraction into it when 0..1).
+ * Without `skip` the line is a goal to reach. With it the step is hidden: once the condition holds (guard
+ * 'belowreputation'), or, with a `<` before the value (or before the standing when there is no value), until it holds
+ * (guard 'minreputation').
+ */
+function parseReputation(arg) {
+  const [faction, str = '', value, skip] = arg.replace(/--.*/, '').split(',').map((s) => s.trim());
+  const factionId = Number(faction);
+  const m = /(<?)\s*([\da-z]+)([+.-]?\d*)/i.exec(str.replace(/ /g, ''));
+  const standing = m ? (STANDING[m[2].toLowerCase()] ?? Number(m[2])) : NaN;
+  if (!factionId || !Number.isInteger(standing) || standing < 1) return null;
+  const v = value === undefined ? undefined : /(<?)\s*(-?\d+\.?\d*)/.exec(value);
+  const below = value === undefined ? m[1] === '<' : v?.[1] === '<';
+  const amount = Number(value) || Number(value === undefined ? m[3] : v?.[2]) || 0;
+  return { factionId, standing, ...(amount ? { value: amount } : {}), ...(skip ? { guard: below ? 'minreputation' : 'belowreputation' } : {}) };
+}
+
 // A sentence that warns the player rather than says what to do.
 const CAUTION = /^(be careful|careful|beware|watch out|avoid)\b/i;
 
@@ -208,6 +230,17 @@ function parseStep(lines, report, zones) {
       else step.elements.push(withFilter({ kind: 'text', text }));
     } else if (directive === 'deathskip') {
       step.elements.push(withFilter({ kind: 'deathskip' }));
+    } else if (directive === 'acceptmultiple') {
+      // RXPGuides functions.lua addon.functions.acceptmultiple = addon.functions.daily: one accept element, done once
+      // any one of the listed quests is taken or turned in (the variants a quest giver offers different characters).
+      const questIds = numbers(arg);
+      if (questIds.length) step.elements.push(withFilter({ kind: 'acceptany', questIds, ...(words ? { text: words } : {}) }));
+      else ignore(report, directive);
+    } else if (directive === 'reputation') {
+      const rep = parseReputation(arg);
+      if (!rep) ignore(report, directive);
+      else if (rep.guard) step.guards.push(withFilter({ kind: rep.guard, factionId: rep.factionId, standing: rep.standing, ...(rep.value ? { value: rep.value } : {}) }));
+      else step.elements.push(withFilter({ kind: 'text', text: words ?? directive }));
     } else if (QUEST.has(directive)) {
       const [questId, second] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
       const extra = directive === 'complete' && second ? { objective: second } : directive === 'turnin' && second > 0 ? { reward: second } : {};
@@ -314,6 +347,12 @@ export function compileGuideText(text, { variant = 'standard', faction, zones } 
   return { guide: parseGuide(text, variant, faction, report, zones), report };
 }
 
+/**
+ * A guide's `#guideKind` (gearset, attunement, key, profession): RestedXP tags its endgame and profession guides with
+ * one and no leveling guide, so a guide that has one stays off the leveling route.
+ */
+const guideKind = (text) => /^\s*#guideKind\s+(\S+)/m.exec(text.split(/^\s*step\b/m)[0])?.[1];
+
 export const EXTRA_GUIDES = ['Guides/RestedXP Horde 20-30.lua', 'Guides/RestedXP Alliance 23-30.lua'];
 
 function routeFiles(rxpDir) {
@@ -389,7 +428,7 @@ const rxpVersion = (rxpDir) => /^## Version:\s*(\S+)/m.exec(readFileSync(join(rx
  */
 export function compileRoutes(rxpDir, { zones, questIds } = {}) {
   const files = routeFiles(rxpDir);
-  const report = { ...emptyReport(), listed: files.filter((f) => !f.extra).length, extra: 0, extraSkipped: 0, dropped: 0 };
+  const report = { ...emptyReport(), listed: files.filter((f) => !f.extra).length, extra: 0, extraSkipped: 0, dropped: 0, notLeveling: {} };
   const guides = [];
   for (const { variant, extra, read } of files) {
     if (!variant) { report.skipped += 1; continue; }
@@ -399,6 +438,11 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
     else report.parsed += 1;
     const faction = /if faction == "Alliance" then return end/.test(source) ? 'Horde' : /if faction == "Horde" then return end/.test(source) ? 'Alliance' : undefined;
     for (const m of source.matchAll(/RXPGuides\.RegisterGuide\(\s*\[\[([\s\S]*?)\]\]\s*\)/g)) {
+      const kind = guideKind(m[1]);
+      if (kind) {
+        report.notLeveling[kind] = (report.notLeveling[kind] ?? 0) + 1;
+        continue;
+      }
       const own = extra ? emptyReport() : report;
       const guide = parseGuide(m[1], variant, faction, own, zones);
       if (extra) {
@@ -892,6 +936,7 @@ if (import.meta.main && cli.aggregate) {
     console.log(`faction=${faction} addon=${factionAddon(faction)} file=Route.lua bytes=${Buffer.byteLength(text)}`);
   }
   console.log(`listed=${r.listed} skipped=${r.skipped} parsed=${r.parsed} extra=${r.extra} dropped=${r.dropped} guides=${compiled.guides.length} steps=${steps} world=${r.world} zone=${r.zone} unresolved=${r.unresolved} unknown=${Object.keys(r.unknown).length} version=${r.version} hash=${r.hash}`);
+  console.log(`notLeveling=${Object.entries(r.notLeveling).map(([k, n]) => `${k}:${n}`).join(',') || 'none'}`);
   console.log(`ignored=${Object.entries(r.ignored).map(([k, n]) => `${k}:${n}`).join(',')}`);
   if (r.unresolved) console.error(`unresolved zones: ${JSON.stringify(r.unresolvedZones)}`);
   if (Object.keys(r.unknown).length || r.unresolved) {
