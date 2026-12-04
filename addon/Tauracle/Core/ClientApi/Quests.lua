@@ -204,6 +204,30 @@ function ClientApi.QuestGreenRange()
   return nil
 end
 
+--- Whether the game has loaded a quest's data; true on a client without HaveQuestData.
+function ClientApi.QuestDataLoaded(questId)
+  if type(HaveQuestData) ~= "function" then return true end
+  return plain(HaveQuestData(questId)) == true
+end
+
+--- The game's own difficulty of a quest for the player, the Enum.RelativeContentDifficulty name in lower case
+--- ("trivial" is grey, then "easy", "fair", "difficult", "impossible"), from
+--- C_PlayerInfo.GetContentDifficultyQuestForPlayer, read only once the quest's data is cached, as installed Questie's
+--- QuestieCompat.GetQuestDifficulty reads it (uncached quests report Fair whatever they are); nil when this client
+--- lacks the call or the enum, or has no data for the quest yet.
+function ClientApi.QuestDifficulty(questId)
+  local info, names = C_PlayerInfo, Enum and Enum.RelativeContentDifficulty
+  if not (questId and questId > 0 and info and type(info.GetContentDifficultyQuestForPlayer) == "function" and type(names) == "table"
+    and type(HaveQuestData) == "function" and plain(HaveQuestData(questId)) == true) then
+    return nil
+  end
+  local value = plain(info.GetContentDifficultyQuestForPlayer(questId))
+  for name, v in pairs(names) do
+    if v == value then return string.lower(name) end
+  end
+  return nil
+end
+
 function ClientApi.MaxLevel() return plain(GetMaxPlayerLevel()) end
 
 --- The money a quest rewards, in copper, as the game knows it (Questie's QuestXP.GetQuestRewardMoney reads the same

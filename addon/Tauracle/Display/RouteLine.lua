@@ -74,7 +74,7 @@ end
 function RouteLine.Describe(step, view, look, waiting, note)
   local model = { number = step.variant ~= "inserted" and step.index or nil, label = step.label, careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim,
     aimBrief = view.aimBrief, full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
-  local blocked, seenObjective, objectiveQuest, briefs, open = {}, {}, nil, {}, false
+  local blocked, seenObjective, objectiveQuest, briefs, open, xpQuests = {}, {}, nil, {}, false, {}
   for _, e in ipairs(step.elements or {}) do
     local status = look.status(e)
     open = open or status == "open"
@@ -83,8 +83,14 @@ function RouteLine.Describe(step, view, look, waiting, note)
         model.more = model.more + 1
       else
         model.action = string.gsub(e.text, " %(%d+ xp%)$", "")
+      end
+      -- The step's experience is every open quest's, each quest once.
+      local key = e.questId or e
+      if not xpQuests[key] then
+        xpQuests[key] = true
         local xp = (e.kind == "accept" or e.kind == "turnin") and e.questId and look.xp(e.questId)
-        model.xp = xp or tonumber(string.match(e.text, " %((%d+) xp%)$"))
+        xp = xp or tonumber(string.match(e.text, " %((%d+) xp%)$"))
+        if xp then model.xp = (model.xp or 0) + xp end
       end
     elseif status == "unavailable" then
       blocked[#blocked + 1] = e
@@ -158,7 +164,7 @@ function RouteLine.Headline(model, plain)
   for _, p in ipairs(model.brief or model.progress) do parts[#parts + 1] = p end
   if model.sourceBrief then parts[#parts + 1] = model.sourceBrief end
   local line = table.concat(parts, DOT)
-  if model.more > 0 then line = line .. " +" .. model.more end
+  if model.more > 0 then line = line .. " +" .. model.more .. (model.more == 1 and " more action" or " more actions") end
   return line
 end
 

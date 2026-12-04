@@ -37,12 +37,22 @@ local function same(a, b)
   return true
 end
 
---- Records each quest in the log whose objective list is new or changed.
+-- Whether the game has given a quest's whole objective list. At login it gives each objective before its name or type
+-- is loaded; recording that would rewrite every record twice per login (audit finding 11).
+local function settled(questId, objectives)
+  if not api.QuestDataLoaded(questId) then return false end
+  for _, o in ipairs(objectives) do
+    if o.text == "" or o.type == nil then return false end
+  end
+  return true
+end
+
+--- Records each quest in the log whose objective list is new or changed, once the game has loaded it.
 function Observed:Scan()
   local store, uiMapId = self:Store(), nil
   for _, questId in ipairs(api.QuestLogIds()) do
     local objectives, old = Observed.Objectives(questId), store[questId]
-    if not (type(old) == "table" and same(old.objectives, objectives)) then
+    if settled(questId, objectives) and not (type(old) == "table" and same(old.objectives, objectives)) then
       uiMapId = uiMapId or api.PlayerMapId()
       local poi = api.QuestPoi(questId, uiMapId)
       store[questId] = { questId = questId, objectives = objectives, poi = poi, seenAt = api.Now() }
@@ -117,6 +127,26 @@ for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPD
   "QUEST_TURNED_IN" }) do
   ns.Events:On(event, function() QuestLog:Request() end)
 end
+
+-- What each turn-in paid beside what Tauracle predicted (D44), journalled as `quest-xp` { id, level? (the quest's,
+-- from its QuestXP row), playerLevel, predicted? (Rules.Xp), actual (QUEST_TURNED_IN's reward) }: the record that confirms
+-- or refutes the dungeon multiplier and any other gap.
+-- A turn-in that paid nothing (at the level cap, or a quest with no experience) is not recorded.
+local function questXp(questId, xpReward)
+  questId = tonumber(questId)
+  local actual = tonumber(xpReward)
+  if not questId or actual == 0 then return end
+  local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Xp", questId)
+  local row, playerLevel = answer and answer.value, api.PlayerLevel()
+  local data = { id = questId, playerLevel = playerLevel, actual = actual }
+  if row and row.level and playerLevel then
+    data.level = row.level
+    data.predicted = ns.QuestRules.Xp(row.xp, row.level, playerLevel, api.MaxLevel and api.MaxLevel())
+  end
+  ns.Journal:Append("quest-xp", tostring(questId), data)
+end
+
+ns.Events:On("QUEST_TURNED_IN", api.Protect("quest xp", questXp))
 
 ns.QuestLog = QuestLog
 ns.QuestObserved = Observed
