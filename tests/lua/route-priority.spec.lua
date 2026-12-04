@@ -195,42 +195,120 @@ describe("Training stops a hearth or flight away", function()
 end)
 
 describe("Class quests first", function()
-  -- Cat Form is quest-taught on Forever (WhatsTraining questSpells DRUID[768]: quest 98362 for Tauren, level 20).
-  local cat = { spellId = 768, name = "Cat Form", key = true, waited = 3, questId = 98362, kind = "accept", questName = "The Great Cat Spirit",
-    point = { uiMapId = 1450, x = 0.4, y = 0.5 }, world = { x = 0, y = 30000, inst = 1 }, chain = { 98362 } }
-  local poison = { spellId = 8946, name = "Cure Poison", key = false, waited = 9, questId = 6130, kind = "accept", questName = "Power over Poison",
-    point = { uiMapId = 1456, x = 0.7, y = 0.3 }, world = { x = 500, y = 2000, inst = 1 }, chain = { 6130 } }
+  -- A class quest is offered only when it speeds leveling, by the training stops' reach rule: within KEY_DETOUR (800
+  -- yards) of the walk, or for a key quest a hearth or flight away. Fixtures span classes and both factions; the
+  -- quest ids follow WhatsTraining questSpells and RestedXP's guides where they name one.
+  local function quest(o)
+    local q = { waited = 0, kind = "accept", point = { uiMapId = 1450, x = 0.3652, y = 0.401 }, world = { x = 500, y = 0, inst = 1 } }
+    for k, v in pairs(o) do q[k] = v end
+    q.chain = q.chain or { q.questId }
+    return q
+  end
+  local fixtures = {
+    -- The live case (2026-12-03): a level-26 Tauren druid in Ashenvale, the pendant at the Shrine of Remulos in Moonglade.
+    { faction = "Horde", q = quest({ spellId = 1066, name = "Aquatic Form", key = true, waited = 10, questId = 30,
+      questName = "Trial of the Sea Lion", town = "Moonglade", places = { Moonglade = true, Nighthaven = true }, chain = { 31, 30 } }) },
+    { faction = "Alliance", q = quest({ spellId = 768, name = "Cat Form", key = true, questId = 98397, questName = "The Great Cat Spirit",
+      town = "Darnassus", places = { Darnassus = true } }) },
+    { faction = "Horde", q = quest({ spellId = 71, name = "Defensive Stance", key = true, questId = 1505, questName = "Veteran Uzzek",
+      point = { uiMapId = 1413, x = 0.6, y = 0.4 }, town = "The Barrens", places = { ["The Crossroads"] = true } }) },
+    { faction = "Alliance", q = quest({ spellId = 697, name = "Summon Voidwalker", key = false, questId = 1688, questName = "Surena Caledon",
+      point = { uiMapId = 1453, x = 0.3, y = 0.7 }, town = "Stormwind City", places = { ["Stormwind City"] = true } }) },
+    { faction = "Horde", q = quest({ spellId = 8946, name = "Cure Poison", key = false, questId = 6130, questName = "Power over Poison",
+      point = { uiMapId = 1456, x = 0.7, y = 0.3 }, town = "Thunder Bluff", places = { ["Thunder Bluff"] = true } }) },
+  }
+  -- The quest `off` yards north of the walk's midpoint (detour = 2 * sqrt(500^2 + off^2) - 1000): 100 -> 20,
+  -- 600 -> 562, 800 -> 887, 30000 -> far; nil: no point known.
+  local function at(q, off, o)
+    local c = {}
+    for k, v in pairs(q) do c[k] = v end
+    c.world = off and { x = 500, y = off, inst = 1 } or nil
+    for k, v in pairs(o or {}) do c[k] = v end
+    return c
+  end
+  -- { what, key (nil: key or not), off, quest fields, input fields, offered, trip }; "@town" is the quest's town,
+  -- "@chain" its chain's first quest.
+  local cases = {
+    { "a key quest far off with no quick travel", true, 30000, nil, { hearth = { ready = true, place = "Orgrimmar" } }, false },
+    { "a key quest far off with the hearth on cooldown and no flight", true, 30000, nil, { hearth = { ready = false, place = "@town" } }, false },
+    { "a key quest far off whose town the hearth reaches", true, 30000, nil, { hearth = { ready = true, place = "@town" } }, true, "hearth" },
+    { "a key quest far off whose town a known flight reaches", true, 30000, { flight = "Town, Zone" }, {}, true, "fly" },
+    { "a key quest within KEY_DETOUR", true, 600, nil, {}, true },
+    { "a key quest just beyond KEY_DETOUR", true, 800, nil, {}, false },
+    { "a key quest with no point known", true, nil, nil, {}, false },
+    { "a non-key quest within MINOR_DETOUR", false, 100, nil, {}, true },
+    { "a non-key quest within KEY_DETOUR, its limit", false, 600, nil, {}, true },
+    { "a non-key quest beyond KEY_DETOUR", false, 800, nil, {}, false },
+    { "a non-key quest far off, however quick the trip", false, 30000, { flight = "Town, Zone" }, { hearth = { ready = true, place = "@town" } }, false },
+    { "a quest within reach that a later guide step names", nil, 100, nil, { named = "@chain" }, false },
+    { "a quest within reach with the switch off", nil, 100, nil, { classQuests = false }, false },
+  }
 
-  it("puts a key class quest the player can take ahead of the guide, however far", function()
-    local s = Port.Priority(input({ quests = { cat } }))
-    expect(s.id).to_equal("tauracle:classquest:98362")
-    expect(s.text).to_be_nil()
-    expect(s.reason).to_equal("Class quest: Cat Form (key for your plan)")
-    expect(s.elements).to_equal({ { kind = "accept", questId = 98362, text = "The Great Cat Spirit" } })
-    expect(s.point).to_equal({ uiMapId = 1450, zx = 0.4, zy = 0.5 })
-    expect(s.label).to_equal("Class quest")
-  end)
+  for _, f in ipairs(fixtures) do
+    for _, c in ipairs(cases) do
+      local what, key, off, fields, extra, offered, how = c[1], c[2], c[3], c[4], c[5], c[6], c[7]
+      if key == nil or key == f.q.key then
+        it(string.format("%s %s (%s, %s)", offered and "offers" or "leaves", what, f.faction, f.q.name), function()
+          local q = at(f.q, off, fields)
+          local o = { quests = { q } }
+          for k, v in pairs(extra) do o[k] = v end
+          if o.hearth and o.hearth.place == "@town" then o.hearth = { ready = o.hearth.ready, place = q.town } end
+          if o.named == "@chain" then o.named = { [q.chain[1]] = true } end
+          local s = Port.Priority(input(o))
+          if not offered then
+            expect(s).to_be_nil()
+            return
+          end
+          expect({ s.id, s.label, s.reason, s.trip }).to_equal({ "tauracle:classquest:" .. q.questId, "Class quest",
+            "Class quest: " .. q.name .. (q.key and " (key for your plan)" or ""), how })
+          expect(s.elements).to_equal({ { kind = "accept", questId = q.questId, text = q.questName } })
+          expect(s.point).to_equal({ uiMapId = q.point.uiMapId, zx = q.point.x, zy = q.point.y })
+          if how == "hearth" then expect(s.travel).to_equal("Use your hearthstone: it is bound in " .. q.town) end
+          if how == "fly" then
+            expect({ s.travel, s.fly }).to_equal({ "Fly to " .. q.town .. " from a flight master (you know its flight path)",
+              { to = "Town, Zone", town = q.town } })
+          end
+        end)
+      end
+    end
+  end
 
-  it("takes a minor class quest only near the route", function()
-    expect(Port.Priority(input({ quests = { poison } }))).to_be_nil()
-    local near = {}
-    for k, v in pairs(poison) do near[k] = v end
-    near.world = { x = 500, y = 100, inst = 1 }
-    expect(Port.Priority(input({ quests = { near } })).reason).to_equal("Class quest: Cure Poison")
-  end)
-
-  it("leaves a class quest to the guide when a step further on names any quest of its chain", function()
-    expect(Port.Priority(input({ quests = { cat }, named = { [98362] = true } }))).to_be_nil()
-  end)
-
-  it("ranks a key class quest above a key spell just due, and a long-waited key spell's nearer trainer above a far quest", function()
-    expect(Port.Priority(input({ quests = { cat }, training = bite, trainers = { trainer(1, 100) } })).id).to_equal("tauracle:classquest:98362")
+  it("ranks a reachable key class quest above a key spell just due, and a long-waited key spell's trainer above a far quest", function()
+    local cat = at(fixtures[2].q, 600)
+    expect(Port.Priority(input({ quests = { cat }, training = bite, trainers = { trainer(1, 100) } })).id).to_equal("tauracle:classquest:98397")
     local waited = training({ key = bite.key, keyNames = bite.keyNames, waited = 2 })
-    expect(Port.Priority(input({ quests = { cat }, training = waited, trainers = { trainer(1, 100) } })).id).to_equal("tauracle:train:1")
+    expect(Port.Priority(input({ quests = { at(cat, 30000) }, training = waited, trainers = { trainer(1, 100) } })).id).to_equal("tauracle:train:1")
   end)
 
-  it("inserts nothing with the switch off", function()
-    expect(Port.Priority(input({ classQuests = false, quests = { cat } }))).to_be_nil()
+  -- Live, 2026-12-03: the Sea Lion stop and the guide's step #28 took turns. With distance now deciding, a walk back
+  -- and forth across the limit must not swap them: the route feeds back the stop it shows (`shown`), which keeps its
+  -- place up to STAY (1.5) times its limit; a stop not shown is judged on the plain limit, so the same input always
+  -- gives the same answer.
+  it("keeps a shown class quest while the player walks back and forth across the limit", function()
+    local camp = { x = 500, y = 736, inst = 1 }
+    local walk = { { x = 0, y = 0, inst = 1 }, { x = 0, y = -60, inst = 1 }, { x = 0, y = 0, inst = 1 }, { x = 0, y = -60, inst = 1 } }
+    expect(math.floor(Guide.Detour(walk[1], camp, step))).to_equal(779)
+    expect(math.floor(Guide.Detour(walk[2], camp, step))).to_equal(827)
+    for _, f in ipairs({ fixtures[1], fixtures[5] }) do
+      local q = at(f.q, 0, { world = camp })
+      local seen, shown = {}, nil
+      for i, p in ipairs(walk) do
+        local s = Port.Priority(input({ player = p, quests = { q }, shown = shown }))
+        shown = s and s.id or nil
+        seen[i] = shown or "guide"
+      end
+      local id = "tauracle:classquest:" .. q.questId
+      expect(seen).to_equal({ id, id, id, id })
+      expect(Port.Priority(input({ player = walk[2], quests = { q } }))).to_be_nil()
+      expect(Port.Priority(input({ player = walk[2], quests = { q }, shown = "tauracle:train:" .. q.questId }))).to_be_nil()
+      expect(Port.Priority(input({ quests = { at(q, 1000) }, shown = id }))).to_be_nil()
+    end
+  end)
+
+  it("keeps a shown training stop the same way, by the same rule", function()
+    local t = trainer(1, 800)
+    expect(Port.Priority(input({ training = bite, trainers = { t } }))).to_be_nil()
+    expect(Port.Priority(input({ training = bite, trainers = { t }, shown = "tauracle:train:1" })).id).to_equal("tauracle:train:1")
   end)
 end)
 

@@ -394,28 +394,87 @@ end)
 describe("Route training stops and class quests", function()
   -- Training:Priorities as Turok's: Cat Form (quest-taught on Forever, quest 98362 for Tauren) waiting three levels, and
   -- a key trainer spell he cannot pay for.
-  local function stub()
+  local function stub(quest)
     ns.Facade.Training = { Priorities = function()
       return { key = { { spellId = 1328618, level = 24 } }, minor = {}, keyNames = { "Ferocious Bite" }, minorNames = {}, waited = 0,
         affordable = false, minorAffordable = true, priceText = "1g", needText = "40s",
-        quests = { { spellId = 768, name = "Cat Form", key = true, waited = 3, quests = { 98362 } } } }
+        quests = { quest or { spellId = 768, name = "Cat Form", key = true, waited = 3, quests = { 98362 } } } }
     end }
+    ns.Events:Dispatch("SPELLS_CHANGED")
   end
+
+  -- The quests' givers in Moonglade (Cat Form's 98362, Aquatic Form's 31), `yards` off the walk (the detour itself is
+  -- measured in route-priority.spec.lua; nil: no detour known, as with no route guide). The route reads a quest's data
+  -- once a session, so every test that offers one stubs the sources the same way.
+  local function withGiver(yards, fn)
+    local real, toWorld, at, name, bind, ready, shown = ns.Sources, api.MapToWorld, api.PlayerWorldPosition, api.MapName, api.BindLocation, api.HearthReady, Route.current
+    local map, sub, zone, guide = api.PlayerMapId, api.SubZoneText, api.MapZone, ns.RouteGuide
+    api.PlayerMapId, api.SubZoneText, api.MapZone = function() return 1412 end, function() return "" end, function(id) return id end
+    if yards then ns.RouteGuide = { Detour = function(_, via) return via and yards or math.huge end } end
+    ns.Sources = {
+      Answers = function(_, ...) return real:Answers(...) end,
+      Ask = function(_, port, method, q, ...)
+        if port == "QuestSource" and method == "Quest" and (q == 98362 or q == 31) then
+          return { value = { id = q, starts = { { uiMapId = 1450, x = 0.4, y = 0.5 } } } }
+        end
+        return real:Ask(port, method, q, ...)
+      end,
+    }
+    api.MapToWorld = function(_, x, y) return x * 1000, y * 1000, 1 end
+    api.PlayerWorldPosition = function() return 0, 0, 1 end
+    api.MapName = function(uiMapId) return uiMapId == 1450 and "Moonglade" or name(uiMapId) end
+    local ok, err = pcall(fn)
+    ns.Sources, api.MapToWorld, api.PlayerWorldPosition, ns.RouteGuide = real, toWorld, at, guide
+    api.MapName, api.BindLocation, api.HearthReady, Route.current, ns.Facade.Training = name, bind, ready, shown, nil
+    api.PlayerMapId, api.SubZoneText, api.MapZone = map, sub, zone
+    ns.Features:Set("trainingStops", true)
+    if not ok then error(err, 0) end
+  end
+  -- The live case (2026-12-03): Aquatic Form's quest, its giver a continent's walk away in Moonglade.
+  local aquatic = { spellId = 1066, name = "Aquatic Form", key = true, waited = 10, quests = { 31 } }
+
+  it("puts a far key class quest first only when the hearth reaches it, with training stops off too", function()
+    reset()
+    ns.Features:Set("trainingStops", false)
+    withGiver(nil, function()
+      stub(aquatic)
+      api.HearthReady, api.BindLocation = function() return true end, function() return "The Crossroads" end
+      expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+      api.HearthReady, api.BindLocation = function() return false end, function() return "Moonglade" end
+      expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+      api.HearthReady = function() return true end
+      local current = Route:Current()
+      expect({ current.value.id, current.value.trip, current.value.travel }).to_equal({ "tauracle:classquest:31", "hearth",
+        "Use your hearthstone: it is bound in Moonglade" })
+    end)
+  end)
+
+  it("keeps the class quest the route shows up to STAY times its limit", function()
+    reset()
+    withGiver(1000, function()
+      stub(aquatic)
+      expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+      Route.current = { inserted = true, value = { id = "tauracle:classquest:31" } }
+      expect(Route:Current().value.id).to_equal("tauracle:classquest:31")
+    end)
+  end)
 
   it("puts the key class quest first, keeps the guide's step and place behind it, and says what a stop waits on", function()
     reset()
-    stub()
-    local current = Route:Current()
-    expect(current.inserted).to_equal(true)
-    expect(current.value.reason).to_equal("Class quest: Cat Form (key for your plan)")
-    expect(current.value.elements[1]).to_equal({ kind = "accept", questId = 98362, text = "quest 98362" })
-    expect(current.guided.id).to_equal("1-6 Mulgore#2")
-    expect(current.note).to_equal("Train Ferocious Bite once you have 1g (need 40s more)")
-    local ahead = Route:Ahead(1)
-    expect(#ahead).to_equal(2)
-    expect(ahead[1].reason).to_equal("Class quest: Cat Form (key for your plan)")
-    expect(ahead[1].text).to_equal("Class quest: Cat Form (key for your plan) - quest 98362 - Train Ferocious Bite once you have 1g (need 40s more)")
-    ns.Facade.Training = nil
+    withGiver(nil, function()
+      stub()
+      api.HearthReady, api.BindLocation = function() return true end, function() return "Moonglade" end
+      local current = Route:Current()
+      expect(current.inserted).to_equal(true)
+      expect(current.value.reason).to_equal("Class quest: Cat Form (key for your plan)")
+      expect(current.value.elements[1]).to_equal({ kind = "accept", questId = 98362, text = "quest 98362" })
+      expect(current.guided.id).to_equal("1-6 Mulgore#2")
+      expect(current.note).to_equal("Train Ferocious Bite once you have 1g (need 40s more)")
+      local ahead = Route:Ahead(1)
+      expect(#ahead).to_equal(2)
+      expect(ahead[1].reason).to_equal("Class quest: Cat Form (key for your plan)")
+      expect(ahead[1].text).to_equal("Class quest: Cat Form (key for your plan) - quest 98362 - Train Ferocious Bite once you have 1g (need 40s more)")
+    end)
   end)
 
   it("inserts nothing with both switches off", function()

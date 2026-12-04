@@ -19,7 +19,7 @@ ns.Settings:Define({ key = "trainingStops", group = "Training and Talents", labe
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
 ns.Settings:Define({ key = "classQuests", group = "Training and Talents", label = "Class quests first",
-  description = "The route puts a class quest that teaches a form or a spell your plan needs ahead of other quests as soon as you can take it. Class quests for other spells come in only when they are near your route. Skipped when the guide already has the quest further on.",
+  description = "The route puts a class quest that teaches a form or a spell your plan needs ahead of other quests as soon as you can take it, when it is near your route or your hearthstone or a known flight reaches it. Class quests for other spells come in only when they are near your route. Skipped when the guide already has the quest further on.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
 -- Spells differ by class, so the list belongs to the character. The menu offers only the spells due now or in

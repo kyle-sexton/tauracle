@@ -348,8 +348,11 @@ end
 
 -- Training stops and class quests put ahead of the guide's step. Yards a stop may add to the walk to the next route
 -- step (Guide.Detour): a key spell's trainer within KEY_DETOUR, a minor spell's within MINOR_DETOUR (about the same
--- town), a minor class quest within KEY_DETOUR. Basis: judgment (a zone is about 1000-3000 yards across).
+-- town), a class quest within KEY_DETOUR. Basis: judgment (a zone is about 1000-3000 yards across).
 local KEY_DETOUR, MINOR_DETOUR = 800, 200
+-- A stop the route shows now keeps its place up to STAY times its limit, so a walk along the limit never swaps it with
+-- the guide's step and back. Basis: judgment (wide enough for a walk around one mob camp).
+local STAY = 1.5
 -- Yards a finished quest's finisher may add to the walk and still be turned in on the way (the quest log triage and the
 -- route's turn-in stop). Basis: judgment (between a minor and a key spell's trainer: a short walk off the road).
 Port.TURNIN_DETOUR = 400
@@ -375,8 +378,8 @@ local function inserted(id, label, text, reason, point, elements)
     warnings = {}, text = text, reason = reason, point = mapPoint(point) }
 end
 
--- How a trainer's town is quickly reached: "hearth" (the hearthstone ready and bound in a place on the trainer's map),
--- "fly" (a known flight path to the town), or nil.
+-- How a place's town (a trainer's, or a class quest's map) is quickly reached: "hearth" (the hearthstone ready and
+-- bound in a place on its map), "fly" (a known flight path to the town), or nil.
 local function trip(t, hearth)
   local place = hearth and hearth.ready and hearth.place
   if place and (place == t.town or (t.places or {})[place]) then return "hearth" end
@@ -397,15 +400,41 @@ local function nearestTrainer(trainers, player, step, detour)
   return nearest, yards
 end
 
--- The stop at trainer `t`, its id `kind` .. the trainer's id. `how` ("hearth" | "fly") is the quick trip to its town,
--- named as the travel leg; the flight automation flies to `fly.to` (the taxi name of the flight master serving the
--- trainer) from any flight master.
-local function trainStop(kind, t, reason, text, how, hearth)
-  local s = inserted(kind .. t.id, "Train", text or ("Train at " .. t.name), reason, t.point)
+-- Where a stop speeds leveling, the one reach rule of training stops and class quests. Over `places` (trainers, or a
+-- class quest's own point: { id, world, here?, town?, places?, flight? }): the nearest (nearestTrainer) when on the
+-- player's map or within `limit` yards of the walk (STAY times that while the route shows its stop, `shown` being the
+-- shown stop's id and `kind` its id prefix); else, for a key stop only, the one a quick trip reaches (the hearth over
+-- a flight, then the shortest detour, then the id). Returns the place, its detour and the trip ("hearth" | "fly" | nil
+-- when near); nil when no place speeds leveling. Also returns the nearest and its detour.
+local function reach(places, input, detour, limit, key, kind, shown)
+  local nearest, yards = nearestTrainer(places, input.player, input.step, detour)
+  local kept = nearest and shown ~= nil and shown == kind .. nearest.id
+  if nearest and (nearest.here or yards <= limit * (kept and STAY or 1)) then return nearest, yards, nil, nearest, yards end
+  if not key then return nil, nil, nil, nearest, yards end
+  local quick, how, d
+  for _, t in ipairs(places or {}) do
+    local h = trip(t, input.hearth)
+    local dt = detour(input.player, t.world, input.step)
+    if h and (not quick or (h == "hearth" and how ~= "hearth") or (h == how and (dt < d or (dt == d and t.id < quick.id)))) then
+      quick, how, d = t, h, dt
+    end
+  end
+  return quick, d, how, nearest, yards
+end
+
+-- The travel leg of a stop at `t` reached by trip `how` ("hearth" | "fly"); the flight automation flies to `fly.to`
+-- (the taxi name of the flight master serving `t`) from any flight master.
+local function travel(s, t, how, hearth)
   s.fly, s.trip = { to = t.flight, town = t.town }, how
   if how == "hearth" then s.travel = "Use your hearthstone: it is bound in " .. hearth.place end
   if how == "fly" then s.travel = "Fly to " .. t.town .. " from a flight master (you know its flight path)" end
   return s
+end
+
+-- The stop at trainer `t`, its id `kind` .. the trainer's id. `how` ("hearth" | "fly") is the quick trip to its town,
+-- named as the travel leg.
+local function trainStop(kind, t, reason, text, how, hearth)
+  return travel(inserted(kind .. t.id, "Train", text or ("Train at " .. t.name), reason, t.point), t, how, hearth)
 end
 
 --- The stop at the class trainer the player asked for (a spell row of the Training tab): the nearest, as Priority
@@ -428,13 +457,15 @@ end
 ---     Training:Priorities()?, hearth = { ready, place = the bind location's name }?, trainers = { { id, name, point =
 ---     MapPoint, world, here? = on the player's map, town? = the name of the trainer's map, places? = { [area name] =
 ---     true } on that map, flight? = the taxi name of a known flight master serving the trainer } }, quests = { { spellId, name, key, waited, questId, kind = "accept" |
----     "complete" | "turnin", questName, point?, world?, chain = { questId } } } }
---- Tiers, the lowest wins, then the shortest detour, then the id: 1 a key spell due more than a level ago (any distance;
---- the travel leg then names the dock or zone crossing), or a key class quest the player can take (any distance);
---- 2 a key spell with a trainer within KEY_DETOUR or on the player's own map (which wins over a nearer one), or else a quick trip (trip: hearth first, then flight) to a trainer's
---- town, from the level-up that makes it due (a long-waited one far off takes the quick trip too, at tier 1, and its
---- `travel` names the hearth or flight for the step frame's travel leg); 3 a minor spell within MINOR_DETOUR, or a minor class quest within
---- KEY_DETOUR, or a finished quest (`turnIns` on, input.turnins = { { questId, questName, point?, world?, by? (who takes it),
+---     "complete" | "turnin", questName, point?, world?, town?, places?, flight? (as a trainer's, for the point's map),
+---     chain = { questId } } }, shown? = the id of the inserted stop the route shows now (kept up to STAY times its limit) }
+--- Each stop goes by one reach rule (reach): within its limit, else for a key one a quick trip (hearth first, then
+--- flight) to its town. Tiers, the lowest wins, then the shortest detour, then the id: 1 a key spell due more than a
+--- level ago (any distance; the travel leg then names the dock or zone crossing), or a key class quest the player can
+--- take within KEY_DETOUR or a quick trip away; 2 a key spell with a trainer within KEY_DETOUR or on the player's own
+--- map (which wins over a nearer one), or else a quick trip to a trainer's town, from the level-up that makes it due (a
+--- long-waited one far off takes the quick trip too, at tier 1, and its `travel` names the hearth or flight for the step
+--- frame's travel leg); 3 a minor spell within MINOR_DETOUR, or a minor class quest within KEY_DETOUR, or a finished quest (`turnIns` on, input.turnins = { { questId, questName, point?, world?, by? (who takes it),
 --- zone? } }) whose
 --- finisher is within TURNIN_DETOUR, or a flight path the character lacks (`flightPaths` on, input.unlearned =
 --- Flights:Unlearned's list) whose flight master is within TURNIN_DETOUR. A class quest or turn-in the guide names further on is left to the guide, so
@@ -449,8 +480,6 @@ function Port.Priority(input)
   end
   local training = input.training
   if input.stops and training then
-    local nearest, yards = nearestTrainer(input.trainers, input.player, input.step, detour)
-    local close = nearest and nearest.here
     local function stop(t, d, tier, names, priceText, key, how)
       offer(tier, d, "train:" .. t.id, function()
         local reason = "Train: " .. table.concat(names, ", ") .. (key and " (key for your plan)" or "") .. ", " .. priceText
@@ -463,38 +492,33 @@ function Port.Priority(input)
       local names = {}
       for _, n in ipairs(training.keyNames) do names[#names + 1] = n end
       if training.minorAffordable then for _, n in ipairs(training.minorNames) do names[#names + 1] = n end end
-      local quick, how, d
-      for _, t in ipairs(input.trainers or {}) do
-        local h = trip(t, input.hearth)
-        local dt = detour(input.player, t.world, input.step)
-        if h and (not quick or (h == "hearth" and how ~= "hearth") or (h == how and (dt < d or (dt == d and t.id < quick.id)))) then
-          quick, how, d = t, h, dt
-        end
-      end
+      local t, d, how, nearest, yards = reach(input.trainers, input, detour, KEY_DETOUR, true, "tauracle:train:", input.shown)
       local tier = training.waited > 1 and 1 or 2
       if not training.affordable then
         note = string.format("Train %s once you have %s (need %s more)", keyText, training.priceText, training.needText)
-      elseif nearest and (close or yards <= KEY_DETOUR) then
-        stop(nearest, yards, tier, names, training.priceText, true)
-      elseif quick then
-        stop(quick, d, tier, names, training.priceText, true, how)
+      elseif t then
+        stop(t, d, tier, names, training.priceText, true, how)
       elseif nearest and tier == 1 then
         stop(nearest, yards, 1, names, training.priceText, true)
       end
-    elseif #training.minor > 0 and training.minorAffordable and nearest and (close or yards <= MINOR_DETOUR) then
-      stop(nearest, yards, 3, training.minorNames, training.minorPriceText, false)
+    elseif #training.minor > 0 and training.minorAffordable then
+      local t, d = reach(input.trainers, input, detour, MINOR_DETOUR, false, "tauracle:train:", input.shown)
+      if t then stop(t, d, 3, training.minorNames, training.minorPriceText, false) end
     end
   end
   if input.classQuests then
     for _, q in ipairs(input.quests or {}) do
       local named = false
       for _, id in ipairs(q.chain or { q.questId }) do named = named or (input.named or {})[id] == true end
-      local yards = detour(input.player, q.world, input.step)
-      if not named and (q.key or yards <= KEY_DETOUR) then
+      -- The quest's own point, with no `here`: a zone map spans thousands of yards, so only the detour or a trip counts.
+      local at = { id = q.questId, world = q.world, town = q.town, places = q.places, flight = q.flight }
+      local t, yards, how = reach({ at }, input, detour, KEY_DETOUR, q.key, "tauracle:classquest:", input.shown)
+      if not named and t then
         offer(q.key and 1 or 3, yards, "quest:" .. q.questId, function()
           local element = { kind = q.kind, questId = q.questId, text = q.questName }
-          return inserted("tauracle:classquest:" .. q.questId, "Class quest", nil, "Class quest: " .. q.name .. (q.key and " (key for your plan)" or ""),
+          local s = inserted("tauracle:classquest:" .. q.questId, "Class quest", nil, "Class quest: " .. q.name .. (q.key and " (key for your plan)" or ""),
             q.point, { element })
+          return how and travel(s, at, how, input.hearth) or s
         end)
       end
     end
