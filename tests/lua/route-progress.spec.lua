@@ -46,7 +46,8 @@ describe("Route progress past a done element a later step names again", function
     end)
   end
 
-  -- A later done element with another key still moves the route on, past a quest the player never took.
+  -- D43: a later done element, whatever its key, never moves the route past a quest the player never took; the later
+  -- steps are passed once the walk reaches them.
   local LATER = {
     { "accept then its turn-in", { kind = "accept", questId = 101 }, { kind = "turnin", questId = 101 } },
     { "another objective", { kind = "complete", questId = 100 }, { kind = "complete", questId = 100, objective = 1 } },
@@ -55,9 +56,12 @@ describe("Route progress past a done element a later step names again", function
   }
   for _, case in ipairs(LATER) do
     local name, first, later = case[1], case[2], case[3]
-    it(name .. ": a later done element with another key moves the route past an untaken earlier quest", function()
+    it(name .. ": a later done element with another key leaves the route on the untaken earlier quest", function()
       local route = { step("untaken", OPEN), step("first", first), step("later", later), step("next", { kind = "accept", questId = 300 }) }
-      expect(Port.Current(route, context(), state).id).to_equal("next")
+      expect(Port.Current(route, context(), state).id).to_equal("untaken")
+      local skipping = context({ [Port.Key(route[1])] = true })
+      skipping.mark = { id = "untaken" }
+      expect(Port.Current(route, skipping, state).id).to_equal("next")
     end)
   end
 

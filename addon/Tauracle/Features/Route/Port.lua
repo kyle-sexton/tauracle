@@ -41,7 +41,9 @@ end
 
 local Port = {}
 
---- The steps of the character's guides, chained from the lowest-level guide made for them along `next`.
+--- The steps of the character's guides, chained from the lowest-level guide made for them along `next`. A guide whose
+--- own `#maxlevel` is below ctx.level adds no steps but still leads on along its `next` (RXPGuides IsGuideActive's
+--- LevelCheck); Tauracle never drops a guide by the level range in its name.
 function Port.Chain(guides, ctx)
   local byName, start = {}, nil
   for _, guide in ipairs(guides) do
@@ -56,7 +58,8 @@ function Port.Chain(guides, ctx)
   local steps, seen, guide = {}, {}, start
   while guide and not seen[guide] do
     seen[guide] = true
-    for i, step in ipairs(guide.steps) do
+    local outlevelled = guide.maxlevel ~= nil and ctx.level ~= nil and ctx.level > guide.maxlevel
+    for i, step in ipairs(outlevelled and {} or guide.steps) do
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, guide.variant
       step.first, step.top = firstLevel(guide.name), topLevel(guide.name)
       steps[#steps + 1] = step
@@ -166,14 +169,8 @@ function Port.Skipped(step, ctx)
   return ctx.excluded ~= nil and point ~= nil and point.uiMapId ~= nil and ctx.excluded[point.uiMapId] ~= nil
 end
 
---- Up to n steps to do, from now on, each { step, position }: steps that apply, block and are not done, at or
---- after the last step with a finished quest or xp element no earlier step names, so a quest the player skipped
---- never pulls the route back and one named again later never pushes it past the steps between. A known flight path
---- (fp) completes its own step but sets no mark, so a path learned early skips no open step. Aggregate steps never set
---- that mark: their quests are done in any order (some through RestedXP).
---- Guides whose top level is below the player's are skipped. The first also carries `passed`: the accept elements
---- the player cannot take yet on the steps from that mark up to it, which is why the route moved on.
--- Aggregate routes run to thousands of steps and set no mark, so one pass stops at the n-th open step.
+-- Aggregate routes run to thousands of steps and keep no mark: their quests are done in any order (some through
+-- RestedXP), so one pass stops at the n-th open step, from the bands the player has not outlevelled.
 local function upcomingAggregate(steps, ctx, state, n, level)
   local out = {}
   for i, step in ipairs(steps) do
@@ -198,44 +195,76 @@ local function elementKey(e)
   return e.kind .. ":" .. tostring(e.questId) .. ":" .. tostring(e.objective)
 end
 
-function Port.Upcoming(steps, ctx, state, n)
-  if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
-  local level, open, mark, seen = state:Level(), {}, 1, {}
+--- Where the route stood before the saved mark (D28(b)): the last step with a finished quest or xp element no
+--- earlier step names, over the guides the player has not outlevelled by the range in their names; a known flight
+--- path sets no mark. Only a character with no saved mark starts from it, so an upgrade leaves the route where it was.
+function Port.LegacyMark(steps, ctx, state)
+  local level, mark, seen = state:Level(), 1, {}
   for i, step in ipairs(steps) do
     if (step.top == nil or step.top >= level) and Port.Applies(step, ctx, state) then
-      local count = 0
       for _, element in ipairs(step.elements) do
         local status = Port.Element(element, ctx, state)
-        -- A guide naming a done element again later (an accept taken early) leaves the mark where it first was.
         local key = status ~= nil and elementKey(element)
         local first = key and not seen[key]
         if key then seen[key] = true end
-        if status == "done" then
-          -- A flight path learned before its guide step (a nudge near its flight master) passes that step only:
-          -- it never moves the route past the open steps before it.
-          if first and step.variant ~= "aggregate" and element.kind ~= "fp" then mark = i end
-        elseif status == "open" then
-          count = count + 1
-        end
+        if status == "done" and first and element.kind ~= "fp" then mark = i end
       end
-      -- A step set aside is never one to do, but its finished quests still hold the mark, so a skip moves on.
-      if not Port.Skipped(step, ctx) then open[i] = count end
     end
   end
-  local out = {}
-  for i = mark, #steps do
-    local step = steps[i]
-    if (open[i] or 0) > 0 and not step.optional and not step.completewith then
-      out[#out + 1] = { step = step, position = i }
+  return mark
+end
+
+--- The position of the step with id `id` in `steps`, or nil.
+function Port.Find(steps, id)
+  if id == nil then return nil end
+  for i, step in ipairs(steps) do
+    if step.id == id then return i end
+  end
+  return nil
+end
+
+--- The position the walk starts from: ctx.mark = { id?, from? } is the saved mark (the step the route showed last);
+--- one whose step this route lacks, or {} (nothing saved yet), starts from Port.LegacyMark; no ctx.mark starts at 1.
+function Port.Start(steps, ctx, state)
+  local mark = ctx.mark
+  if mark == nil then return 1 end
+  return Port.Find(steps, mark.id) or Port.LegacyMark(steps, ctx, state)
+end
+
+-- How many counted elements of a step are open, or nil when the step is not one to do: it does not apply, the player
+-- set it aside, or it is optional or completes with another.
+local function openCount(step, ctx, state)
+  if step.optional or step.completewith or Port.Skipped(step, ctx) or not Port.Applies(step, ctx, state) then return nil end
+  local count = 0
+  for _, element in ipairs(step.elements) do
+    if Port.Element(element, ctx, state) == "open" then count = count + 1 end
+  end
+  return count
+end
+
+--- Up to n steps to do, from now on, each { step, position }, as RestedXP walks a guide: from the saved mark
+--- (Port.Start), each step that applies and has an open quest, xp or flight path element, in order. The walk passes a
+--- step whose elements are done, whose guards or filter leave it out, or that the player set aside; a step done
+--- before the walk reaches it (a quest taken early, a flight path learned early) is passed when reached, never
+--- jumped to, so an open step before it is never left behind. An accept the player cannot take yet (state:Waits)
+--- never blocks. The first also carries `passed`: those accepts on the steps from ctx.mark.from (else the start) up
+--- to it, which is why the route moved on. The first's position is the mark to save.
+function Port.Upcoming(steps, ctx, state, n)
+  if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
+  local start, out = Port.Start(steps, ctx, state), {}
+  for i = start, #steps do
+    if (openCount(steps[i], ctx, state) or 0) > 0 then
+      out[#out + 1] = { step = steps[i], position = i }
       if #out >= n then break end
     end
   end
   if out[1] then
+    local from = ctx.mark and Port.Find(steps, ctx.mark.from) or start
+    if from > start then from = start end
     local passed = {}
-    for i = mark, out[1].position - 1 do
-      local step = steps[i]
-      if open[i] and not step.optional and not step.completewith then
-        for _, element in ipairs(step.elements) do
+    for i = from, out[1].position - 1 do
+      if openCount(steps[i], ctx, state) then
+        for _, element in ipairs(steps[i].elements) do
           if Port.Element(element, ctx, state) == "unavailable" then passed[#passed + 1] = element end
         end
       end
@@ -243,6 +272,66 @@ function Port.Upcoming(steps, ctx, state, n)
     out[1].passed = passed
   end
   return out
+end
+
+--- The steps behind `position` (the route's current step) that hold an open objective or turn-in of a quest in the
+--- player's log which no counted element from `position` on names, in route order: { { step, position, quests } }.
+--- The route never walks back to them; they keep the quest on the route (Route:Uses), and a finished one is offered
+--- as a turn-in on the way (Port.Priority). Steps that do not apply or that the player set aside are left out.
+function Port.Behind(steps, ctx, state, position)
+  if steps[1] and steps[1].variant == "aggregate" then return {} end
+  local ahead = {}
+  for i = position, #steps do
+    for _, element in ipairs(steps[i].elements) do
+      if element.questId and Port.Element(element, ctx, state) ~= nil then ahead[element.questId] = true end
+    end
+  end
+  local out = {}
+  for i = 1, math.min(position - 1, #steps) do
+    local step = steps[i]
+    if openCount(step, ctx, state) then
+      local quests, seen = {}, {}
+      for _, element in ipairs(step.elements) do
+        local q = element.questId
+        if (element.kind == "complete" or element.kind == "turnin") and not ahead[q] and not seen[q]
+          and Port.Element(element, ctx, state) == "open" then
+          seen[q], quests[#quests + 1] = true, q
+        end
+      end
+      if #quests > 0 then out[#out + 1] = { step = step, position = i, quests = quests } end
+    end
+  end
+  return out
+end
+
+-- Realign's danger and grey bounds: a step is never landed on when one of its open quests is more than RED levels
+-- above the player (Basis: owner's brief, "not more than 3 above"; the game colours 3-4 above orange, 5+ red).
+Port.REALIGN_RED = 3
+
+--- The step RestedXP would put this character at now: the first step, from the start of the chain, that applies (the
+--- guides' #maxlevel, the steps' filters and guards), is not set aside, and has an open element of a quest not in the
+--- log, none of those quests above the player's level + REALIGN_RED and at least one of known level and not grey.
+--- Grey is the game's rule (QuestieLib GetDifficultyColor): quest level < player level - greenRange. look = { level =
+--- function(questId) -> quest level or nil, greenRange }. Returns the position and the step, or nil when no step
+--- qualifies. Steps without a quest (xp, flight paths, hints) are passed, and so are the steps of quests in the log:
+--- D43 keeps those (Port.Behind), so Realign never walks the route back for one.
+function Port.Realign(steps, ctx, state, look)
+  local level = state:Level()
+  local grey, red = level - (look.greenRange or 5), level + Port.REALIGN_RED
+  for i, step in ipairs(steps) do
+    if (openCount(step, ctx, state) or 0) > 0 then
+      local fit, tooHigh = false, false
+      for _, element in ipairs(step.elements) do
+        if element.questId and not state:InLog(element.questId) and Port.Element(element, ctx, state) == "open" then
+          local q = look.level and look.level(element.questId)
+          if q ~= nil and q >= grey then fit = true end
+          if q ~= nil and q > red then tooHigh = true end
+        end
+      end
+      if fit and not tooHigh then return i, step end
+    end
+  end
+  return nil
 end
 
 --- The step to do now, its position and the elements passed on the way (Port.Upcoming's first).

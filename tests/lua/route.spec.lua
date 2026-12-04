@@ -42,8 +42,10 @@ local api = ns.ClientApi
 
 -- The game, as far as the route sees it: quests done, in the log, objectives finished, level and xp.
 local game = {}
+-- A fresh character: no saved route mark either (D43 keeps the mark with the character).
 local function reset(level)
   game = { done = {}, log = {}, objectives = {}, level = level or 1, xp = 0, accepted = {} }
+  if TauracleCharacter then TauracleCharacter.route = nil end
 end
 reset()
 api.Now = function() return 1 end
@@ -251,10 +253,14 @@ describe("Route service", function()
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#10")
   end)
 
-  it("drops a level-gated step once the level is reached, and skips guides the player has outlevelled", function()
+  it("drops a level-gated step once the level is reached, and keeps a guide the player has outlevelled by its range (D43)", function()
     reset(7)
     local current = Route:Current()
-    expect(current.value.guide).to_equal("6-12 Mulgore")
+    expect(current.value.id).to_equal("1-6 Mulgore#2")
+    local grind
+    for _, step in ipairs(current.steps) do if step.text == "Grind to level 4" then grind = step end end
+    expect(ns.RoutePort.Applies(grind, Route:Context(), { Level = function() return 7 end })).to_equal(false)
+    expect(ns.RoutePort.Applies(grind, Route:Context(), { Level = function() return 3 end, Xp = function() return 0, 1000 end })).to_equal(true)
   end)
 
   it("follows the survival route when safe is on, and is off in complete mode", function()

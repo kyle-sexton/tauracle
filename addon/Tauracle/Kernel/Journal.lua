@@ -2,7 +2,9 @@
 -- Append-only, schema-versioned, capped; Claude's tools read it from the SavedVariables file.
 local _, ns = ...
 
-local Journal = { version = 1, cap = 500, loggedCap = 2000 }
+-- `kept`: kinds kept past `cap` up to their own count (the route audit reads every route step, mark move and level-up),
+-- so other entries never push them out; every other kind shares `cap`. Basis: judgment (a level-60 run's route steps).
+local Journal = { version = 1, cap = 500, loggedCap = 2000, kept = { ["route-step"] = 3000, ["route-mark"] = 3000, ["level-up"] = 100 } }
 
 function Journal:Init()
   if type(TauracleJournal) ~= "table" or TauracleJournal.version ~= self.version then
@@ -14,11 +16,31 @@ end
 function Journal:Append(kind, subject, data)
   local entries = self.store.entries
   entries[#entries + 1] = { time = ns.ClientApi.Now(), kind = kind, subject = subject, data = data }
-  local excess = #entries - self.cap
-  if excess > 0 then
-    for i = 1, #entries - excess do entries[i] = entries[i + excess] end
-    for i = #entries - excess + 1, #entries do entries[i] = nil end
+  if #entries <= self.cap then return end
+  -- Counted per class (a kept kind, or every other kind together); the oldest past each class's cap go.
+  local kept, counts = self.kept, {}
+  for _, e in ipairs(entries) do
+    local class = kept[e.kind] and e.kind or ""
+    counts[class] = (counts[class] or 0) + 1
   end
+  local excess, any = {}, false
+  for class, n in pairs(counts) do
+    local over = n - (class == "" and self.cap or kept[class])
+    if over > 0 then excess[class], any = over, true end
+  end
+  if not any then return end
+  local j = 0
+  for i = 1, #entries do
+    local e = entries[i]
+    local class = kept[e.kind] and e.kind or ""
+    if (excess[class] or 0) > 0 then
+      excess[class] = excess[class] - 1
+    else
+      j = j + 1
+      entries[j] = e
+    end
+  end
+  for i = #entries, j + 1, -1 do entries[i] = nil end
 end
 
 -- What was logged once, kept in the store so it lives and dies with the entries: { keys = { [key] = true }, order }.

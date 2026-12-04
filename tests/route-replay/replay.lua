@@ -475,6 +475,8 @@ local function walk(ctx)
   log.done, log.inLog, log.complete, log.level = {}, {}, {}, 1
   for k in pairs(skipped) do skipped[k] = nil end
   TauracleCharacter.flights = { seen = true, known = {} }
+  -- Each walk is a new character: no saved route mark (D43).
+  TauracleCharacter.route = nil
   local chain = chainOf(ctx)
   if #chain == 0 then return end
   stats.contexts = stats.contexts + 1
@@ -501,8 +503,7 @@ local function walk(ctx)
       end
       for i = from, #chain do
         local s = chain[i]
-        if not left and not s.optional and not s.completewith and not Port.Skipped(s, ctx3) and (s.top == nil or s.top >= log.level)
-          and Port.Applies(s, ctx3, st) then
+        if not left and not s.optional and not s.completewith and not Port.Skipped(s, ctx3) and Port.Applies(s, ctx3, st) then
           for _, e in ipairs(s.elements) do if Port.Element(e, ctx3, st) == "open" then left = { i, s, e } end end
         end
       end
