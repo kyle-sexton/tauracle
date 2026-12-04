@@ -33,6 +33,9 @@ Changed pages (url, cached copy, research files that cite it):
      `Co-Authored-By: Claude <noreply@anthropic.com>` and `Claude-Session: headless tauracle-refresh {{date}}`.
    - `git -C {{worktree}} commit -F {{worktree}}/.work/commit-msg.txt -- <the data/research paths>`.
    Never commit in the main checkout, never commit to `main` or `feat/wow-forever-addon`, never `git add -A`, and
-   never push: the owner has not allowed this job to push.
+   never push. Leave the branch and its worktree in place: after you exit, `tools/refresh-run.mjs` runs `npm test`
+   in that worktree, merges the branch into `feat/wow-forever-addon` in the main checkout, pushes that branch and
+   removes the worktree. Do not merge, push or remove anything yourself.
 6. Final message, one line per item: `changed=<live file> facts=<what changed>` or `unchanged=<live file>`, then
-   `branch=<branch> commit=<sha> worktree=<path>` or `branch=none`.
+   `branch=<branch> commit=<sha> worktree=<path>` or `branch=none`. The runner reads the last `branch=` line to find
+   what to merge, so write it exactly and only once.

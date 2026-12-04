@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { checkDue, readLedger } from '../tools/refresh.mjs';
-import { claudeArgs, fillPrompt, findClaude, runRefresh, takeRunLock, writeLog } from '../tools/refresh-run.mjs';
+import { claudeArgs, fillPrompt, findClaude, reportedBranch, runRefresh, takeRunLock, worktreeOf, writeLog } from '../tools/refresh-run.mjs';
 
 const root = join(import.meta.dirname, '..');
 const feral = JSON.parse(readFileSync(join(root, 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -16,15 +16,32 @@ const write = (path, text) => {
   writeFileSync(path, typeof text === 'string' ? text : `${JSON.stringify(text, null, 2)}\n`);
 };
 
-/** A checkout in a temp folder with stubbed processes; `changed` lists the urls the stub research reports changed. */
-function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0, changed = [], failStep } = {}) {
+const BRANCH = 'refresh/2026-12-04';
+
+/** A checkout in a temp folder with stubbed processes; `changed` lists the urls the stub research reports changed.
+ *  Steps: a node script's file name, `npm test main|worktree`, `git <args after -C repo>`, or `claude`. `fail` and
+ *  `out` map a step prefix to its exit code and stdout. */
+function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0, changed = [], failStep, fail = {}, out = {}, claudeOut } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-run-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(join(root, 'tests', 'fixtures', 'addons'), join(dir, 'AddOns'), { recursive: true });
   write(join(dir, 'data', 'specs.json'), { specs: [SPEC] });
   write(join(dir, SPEC.research), { ...feral, asOf: '2026-11-17' });
+  const worktree = join(dirname(dir), `${basename(dir)}-refresh-2026-12-04`).replaceAll('\\', '/');
   const calls = [];
-  const state = { game, claude, claudeCode, changed };
+  const state = {
+    game, claude, claudeCode, changed,
+    fail: { ...(failStep && { [failStep]: 2 }), ...fail },
+    out: {
+      'git symbolic-ref': 'feat/wow-forever-addon\n',
+      'git status': '',
+      'git rev-parse HEAD': 'abc1234\n',
+      'git worktree list': `worktree ${dir.replaceAll('\\', '/')}\nHEAD abc1234\nbranch refs/heads/feat/wow-forever-addon\n\nworktree ${worktree}\nHEAD def5678\nbranch refs/heads/${BRANCH}\n`,
+      ...out,
+    },
+    claudeOut: claudeOut ?? `changed=druid-feral.json facts=talents\nbranch=${BRANCH} commit=def5678 worktree=${worktree}\n`,
+  };
+  const pick = (map, step) => Object.entries(map).find(([k]) => step.startsWith(k))?.[1];
   const ctx = {
     addonsDir: join(dir, 'AddOns'),
     ledgerPath: join(dir, 'data', 'refresh.json'),
@@ -42,21 +59,35 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
     claudeExtra: [],
     fetchOptions: () => ({}),
     promptTemplate: () => readFileSync(join(root, 'tools', 'refresh-research-prompt.md'), 'utf8'),
-    run: async (file, args) => {
-      const step = file === process.execPath ? basename(args[0]) : 'claude';
-      calls.push({ step, file, args });
-      if (step === 'claude') return { code: state.claudeCode, stdout: 'changed=druid-feral.json', stderr: '' };
-      return { code: step === failStep ? 2 : 0, stdout: `${step} ok`, stderr: step === failStep ? 'boom' : '' };
+    prepareWorktree: (path, repo) => calls.push({ step: 'prepare', args: [path, repo] }),
+    run: async (file, args, opts = {}) => {
+      const step = file === process.execPath ? basename(args[0])
+        : file === 'npm' ? `npm test ${opts.cwd === dir ? 'main' : 'worktree'}`
+          : file === 'git' ? `git ${args.slice(2).join(' ')}` : 'claude';
+      calls.push({ step, file, args, cwd: opts.cwd });
+      if (file === 'git') assert.deepEqual(args.slice(0, 2), ['-C', dir], 'every git call names the main checkout');
+      if (step === 'claude') return { code: state.claudeCode, stdout: state.claudeOut, stderr: '' };
+      const code = pick(state.fail, step) ?? 0;
+      return { code, stdout: pick(state.out, step) ?? `${step} ok`, stderr: code ? 'boom' : '' };
     },
     research: async () => [
       { url: URL_A, files: [SPEC.research], via: 'firecrawl', changed: state.changed.includes(URL_A) },
       { url: 'https://www.method.gg/x', files: [SPEC.research], via: 'plain', changed: false },
     ],
   };
-  return { dir, ctx, deps, calls, state };
+  return { dir, ctx, deps, calls, state, worktree };
 }
 
 const steps = (calls) => calls.map((c) => c.step);
+const MERGE_CHECKS = ['git symbolic-ref --short -q HEAD', 'git status --porcelain'];
+const LANDED = (worktree) => [
+  'git push origin feat/wow-forever-addon',
+  `git worktree remove ${worktree}`,
+  `git branch -d ${BRANCH}`,
+];
+/** The steps after claude up to the merge: find the worktree, test it, check the checkout. */
+const VERIFIED = ['git worktree list --porcelain', 'prepare', 'npm test worktree', ...MERGE_CHECKS];
+const BUILD = ['vendor.mjs', 'route.mjs', 'plan.mjs'];
 
 test('with the game closed a due source runs vendor, route and plan, then research; no changed page means no claude', async (t) => {
   const { ctx, deps, calls } = sandbox(t);
@@ -87,11 +118,21 @@ test('a failed build step stops the build, leaves the versions unrecorded and fa
   assert.deepEqual(checkDue(ctx).due, ['sources', 'route']);
 });
 
-test('a really changed page runs claude once with the filled prompt, clears the pending pages and rebuilds the plan', async (t) => {
-  const { dir, ctx, deps, calls } = sandbox(t, { changed: [URL_A] });
-  const { code } = await runRefresh(deps);
+test('a really changed page runs claude once with the filled prompt; the runner tests, merges, pushes and cleans up', async (t) => {
+  const { dir, ctx, deps, calls, worktree } = sandbox(t, { changed: [URL_A] });
+  const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.deepEqual(steps(calls), ['vendor.mjs', 'route.mjs', 'plan.mjs', 'claude', 'plan.mjs']);
+  assert.deepEqual(steps(calls), [
+    ...BUILD, 'claude', ...VERIFIED, 'git rev-parse HEAD', `git merge --ff-only ${BRANCH}`, 'plan.mjs', 'npm test main', ...LANDED(worktree),
+  ]);
+  assert.deepEqual(calls.find((c) => c.step === 'prepare').args, [worktree, dir]);
+  assert.equal(calls.find((c) => c.step === 'npm test worktree').cwd, worktree);
+  assert.ok(lines.some((l) => / merge refresh\/2026-12-04 into feat\/wow-forever-addon \(fast-forward\)$/.test(l)));
+  assert.ok(lines.some((l) => / push feat\/wow-forever-addon exit=0$/.test(l)));
+  assert.ok(lines.some((l) => / cleanup branch -d refresh\/2026-12-04 exit=0$/.test(l)));
+  const ledger = readLedger(ctx.ledgerPath);
+  assert.equal(ledger.pendingMerge, undefined);
+  assert.equal(ledger.pendingPush, undefined);
   const claude = calls.find((c) => c.step === 'claude');
   assert.equal(claude.file, 'C:/bin/claude.exe');
   assert.equal(claude.args[0], '-p');
@@ -123,6 +164,127 @@ test('a failed claude run keeps the pages pending and fails the run', async (t) 
   assert.equal(code, 1);
   assert.ok(lines.some((l) => / claude failed: 1 page\(s\) stay pending/.test(l)));
   assert.equal(readLedger(ctx.ledgerPath).pendingResearch.length, 1);
+});
+
+const PENDING_A = [{ url: URL_A, files: [SPEC.research] }];
+
+test('failing tests in the refresh worktree leave the branch unmerged and the pages pending', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { changed: [URL_A], fail: { 'npm test worktree': 1 } });
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.deepEqual(steps(calls), [...BUILD, 'claude', 'git worktree list --porcelain', 'prepare', 'npm test worktree', 'plan.mjs']);
+  assert.ok(lines.some((l) => / verify failed: refresh\/2026-12-04 stays unmerged; 1 page\(s\) stay pending/.test(l)));
+  assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, PENDING_A);
+  assert.equal(readLedger(ctx.ledgerPath).pendingMerge, undefined);
+});
+
+for (const [name, opts, why] of [
+  ['uncommitted changes in the main checkout', { out: { 'git status': ' M tools/plan.mjs\n' } }, /merge waits: this checkout has uncommitted changes$/],
+  ['the main checkout on another branch', { out: { 'git symbolic-ref': 'main\n' } }, /merge waits: this checkout is on main, not feat\/wow-forever-addon$/],
+]) {
+  test(`${name}: the tested branch waits, and the next run merges it without claude`, async (t) => {
+    const { ctx, deps, calls, state, worktree } = sandbox(t, { changed: [URL_A], ...opts });
+    const first = await runRefresh(deps);
+    assert.equal(first.code, 0);
+    assert.ok(first.lines.some((l) => why.test(l)));
+    assert.ok(!steps(calls).some((s) => s.startsWith('git merge')));
+    const ledger = readLedger(ctx.ledgerPath);
+    assert.deepEqual(ledger.pendingMerge, { branch: BRANCH, worktree, pages: PENDING_A });
+    assert.deepEqual(ledger.pendingResearch, []);
+    state.out = { ...state.out, 'git status': '', 'git symbolic-ref': 'feat/wow-forever-addon\n' };
+    calls.length = 0;
+    const second = await runRefresh(deps);
+    assert.equal(second.code, 0);
+    assert.deepEqual(steps(calls), [...MERGE_CHECKS, 'git rev-parse HEAD', `git merge --ff-only ${BRANCH}`, 'plan.mjs', 'npm test main', ...LANDED(worktree)]);
+    assert.equal(readLedger(ctx.ledgerPath).pendingMerge, undefined);
+  });
+}
+
+test('while Wow.exe runs the tested branch waits and claude is not run again for new pages', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { changed: [URL_A], game: true });
+  const first = await runRefresh(deps);
+  assert.deepEqual(steps(calls), ['claude', ...VERIFIED]);
+  assert.ok(first.lines.some((l) => / merge waits: Wow\.exe is running/.test(l)));
+  assert.equal(readLedger(ctx.ledgerPath).pendingMerge.branch, BRANCH);
+  write(ctx.ledgerPath, { ...readLedger(ctx.ledgerPath), pendingResearch: PENDING_A });
+  calls.length = 0;
+  const second = await runRefresh(deps);
+  assert.deepEqual(steps(calls), MERGE_CHECKS, 'no second claude branch while the first waits');
+  assert.ok(second.lines.some((l) => / claude waits: refresh\/2026-12-04 did not merge this run; 1 page\(s\) stay pending/.test(l)));
+  assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, PENDING_A);
+});
+
+test('a branch that does not fast-forward gets a merge commit', async (t) => {
+  const { deps, calls, worktree } = sandbox(t, { changed: [URL_A], fail: { 'git merge --ff-only': 128 } });
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 0);
+  assert.deepEqual(steps(calls).slice(BUILD.length + 1 + VERIFIED.length), [
+    'git rev-parse HEAD', `git merge --ff-only ${BRANCH}`, `git merge --no-edit ${BRANCH}`, 'plan.mjs', 'npm test main', ...LANDED(worktree),
+  ]);
+  assert.ok(lines.some((l) => /\(merge commit\)$/.test(l)));
+});
+
+test('a conflict aborts the merge, keeps the branch and puts the pages back to pending', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { changed: [URL_A], fail: { 'git merge --ff-only': 128, 'git merge --no-edit': 1 } });
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.deepEqual(steps(calls).slice(BUILD.length + 1 + VERIFIED.length), [
+    'git rev-parse HEAD', `git merge --ff-only ${BRANCH}`, `git merge --no-edit ${BRANCH}`, 'git merge --abort', 'plan.mjs',
+  ]);
+  assert.ok(lines.some((l) => / merge failed: refresh\/2026-12-04 conflicts with feat\/wow-forever-addon; merge --abort exit=0/.test(l)));
+  const ledger = readLedger(ctx.ledgerPath);
+  assert.equal(ledger.pendingMerge, undefined);
+  assert.deepEqual(ledger.pendingResearch, PENDING_A);
+});
+
+test('failing tests after the merge move the branch back to the head before it and push nothing', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { changed: [URL_A], fail: { 'npm test main': 1 } });
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.deepEqual(steps(calls).slice(BUILD.length + 1 + VERIFIED.length), [
+    'git rev-parse HEAD', `git merge --ff-only ${BRANCH}`, 'plan.mjs', 'npm test main', 'git reset --keep abc1234', 'plan.mjs',
+  ]);
+  assert.ok(lines.some((l) => / merge failed: tests fail after the merge; reset --keep abc1234 exit=0; refresh\/2026-12-04 stays$/.test(l)));
+  assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, PENDING_A);
+});
+
+test('a failed push keeps the local merge and cleans up; the next run pushes again', async (t) => {
+  const { ctx, deps, calls, state, worktree } = sandbox(t, { changed: [URL_A], fail: { 'git push': 1 } });
+  const first = await runRefresh(deps);
+  assert.equal(first.code, 1);
+  assert.ok(steps(calls).includes(`git branch -d ${BRANCH}`), 'the merged branch is cleaned up');
+  assert.ok(!steps(calls).includes('git reset --keep abc1234'));
+  assert.ok(first.lines.some((l) => / push failed: the merge stays local; the next run pushes again$/.test(l)));
+  assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
+  assert.ok(LANDED(worktree).every((s) => steps(calls).includes(s)));
+  state.fail = {};
+  calls.length = 0;
+  const second = await runRefresh(deps);
+  assert.equal(second.code, 0);
+  assert.deepEqual(steps(calls), ['git push origin feat/wow-forever-addon']);
+  assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
+});
+
+test('claude reporting branch=none clears the pages; no branch line keeps them pending', async (t) => {
+  const none = sandbox(t, { changed: [URL_A], claudeOut: 'unchanged=druid-feral.json\nbranch=none\n' });
+  assert.equal((await runRefresh(none.deps)).code, 0);
+  assert.deepEqual(readLedger(none.ctx.ledgerPath).pendingResearch, []);
+  assert.ok(!steps(none.calls).some((s) => s.startsWith('git')));
+  const silent = sandbox(t, { changed: [URL_A], claudeOut: 'done' });
+  const { lines, code } = await runRefresh(silent.deps);
+  assert.equal(code, 1);
+  assert.ok(lines.some((l) => / verify failed: claude named no refresh\/<date> branch/.test(l)));
+  assert.deepEqual(readLedger(silent.ctx.ledgerPath).pendingResearch, PENDING_A);
+});
+
+test('reportedBranch takes the last branch= line and only refresh/<date> names; worktreeOf finds the branch\'s path', () => {
+  assert.equal(reportedBranch('branch=refresh/2026-12-04 commit=a\nbranch=refresh/2026-12-04-2 commit=b worktree=x'), 'refresh/2026-12-04-2');
+  assert.equal(reportedBranch('branch=none'), 'none');
+  assert.equal(reportedBranch('branch=feat/wow-forever-addon commit=a'), null);
+  assert.equal(reportedBranch('no report'), null);
+  const porcelain = 'worktree D:/r/t\nHEAD a\nbranch refs/heads/feat/wow-forever-addon\n\nworktree D:/r/t-refresh-2026-12-04\nHEAD b\nbranch refs/heads/refresh/2026-12-04\n';
+  assert.equal(worktreeOf(porcelain, 'refresh/2026-12-04'), 'D:/r/t-refresh-2026-12-04');
+  assert.equal(worktreeOf(porcelain, 'refresh/2026-12-05'), null);
 });
 
 test('a pause file stops the run before any step', async (t) => {
