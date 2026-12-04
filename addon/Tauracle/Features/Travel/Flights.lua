@@ -246,7 +246,7 @@ function Flights:Unlearned(ahead)
   return out
 end
 
--- Yards: an unlearned flight master this near the player is named on the step frame. Basis:
+-- Yards: an unlearned flight master this near the player is named on the step frame, on the route or off it. Basis:
 -- Freewind Post's quest givers (RestedXP's 26-30 Thousand Needles steps 93-97) stand within about 90 yards of Nyse, its
 -- flight master; 150 takes in such a town and stays well inside SERVE_REACH's town-across.
 Flights.NEAR_REACH = 150
@@ -271,13 +271,10 @@ local function fpLocations(elements)
 end
 
 --- The nearest flight master of `unlearned` (Flights:Unlearned's) on the continent of `player` (a world point) within
---- NEAR_REACH, passing over one whose path the step shown (`elements`) gets and one an `ahead` location (an `.fp` of
---- the guide's steps from here on) names: a path learned before the guide's own step marks that step done, which
---- moves the route past the open steps between (RoutePort.Upcoming). Returns that entry with `yards`, or nil. Pure.
---- Also returns why: "near" (one returned), "step" (the step shown gets the one in reach), "route" (the guide gets it
---- further on), "far" (none in reach), or "none" (none on the continent, or no position); then the nearest weighed
---- and its yards.
-function Flights.Nearest(unlearned, player, elements, ahead)
+--- NEAR_REACH, passing over one whose path the step shown (`elements`) gets: that entry with `yards`, or nil. Pure.
+--- Also returns why: "near" (one returned), "step" (the step shown gets the one in reach), "far" (none in reach), or
+--- "none" (none on the continent, or no position); then the nearest weighed and its yards.
+function Flights.Nearest(unlearned, player, elements)
   if not player then return nil, "none" end
   local here = fpLocations(elements)
   local best, bestYards, nearest, nearestYards, held = nil, nil, nil, nil, nil
@@ -285,9 +282,9 @@ function Flights.Nearest(unlearned, player, elements, ahead)
     if m.world and m.world.inst == player.inst then
       local d = yards(m.world, player)
       local names = m.names or { m.location }
-      local why = (d > Flights.NEAR_REACH and "far") or (named(here, names) and "step") or (named(ahead, names) and "route") or nil
+      local why = (d > Flights.NEAR_REACH and "far") or (named(here, names) and "step") or nil
       if not why and (not best or d < bestYards) then best, bestYards = m, d end
-      if why and why ~= "far" and (not held or d < held.yards) then held = { m = m, yards = d, why = why } end
+      if why == "step" and (not held or d < held.yards) then held = { m = m, yards = d, why = why } end
       if not nearest or d < nearestYards then nearest, nearestYards = m, d end
     end
   end
@@ -302,9 +299,9 @@ function Flights.Nearest(unlearned, player, elements, ahead)
 end
 
 --- Flights.Nearest over the paths this character lacks; nil and "unread" until a flight master's map has been read.
-function Flights:Nearby(player, elements, ahead)
+function Flights:Nearby(player, elements)
   if not record().seen then return nil, "unread" end
-  return Flights.Nearest(self:Unlearned(), player, elements, ahead)
+  return Flights.Nearest(self:Unlearned(), player, elements)
 end
 
 --- The step frame's line for a flight master near: "Get the flight path: Nyse, Freewind Post (35 yd)".

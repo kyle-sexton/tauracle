@@ -8,7 +8,8 @@
 -- loads: addon/Tauracle/Features/Travel/Flights.lua
 
 -- The flight master the step frame names when the player stands near one whose path the character lacks: faction,
--- class-only masters, known paths, the reach, the step shown or a later guide step getting it.
+-- class-only masters, known paths, the reach, the step shown getting it. On and off the route:
+-- flight-nearby-route.spec.lua.
 local ns = __addon_ns
 local api = ns.ClientApi
 local F = ns.Flights
@@ -75,10 +76,6 @@ local CASES = {
     elements = { { kind = "fp", location = "Freewind Post" } }, why = "step" },
   { name = "Horde, the route's inserted Freewind Post step shown", faction = "Horde", class = "DRUID", at = { "Nyse", 35 },
     elements = { { kind = "fp", location = "Freewind Post, Thousand Needles" } }, why = "step" },
-  { name = "Horde, the guide gets Freewind Post two steps on", faction = "Horde", class = "DRUID", at = { "Nyse", 35 },
-    ahead = { "Freewind Post" }, why = "route" },
-  { name = "Horde, the guide gets another path further on", faction = "Horde", class = "DRUID", at = { "Nyse", 35 },
-    ahead = { "Sun Rock Retreat", "Camp Taurajo" }, line = "Get the flight path: Nyse, Freewind Post (35 yd)", why = "near" },
   { name = "Horde, another continent", faction = "Horde", class = "DRUID", at = { "Nyse", 35, 0 }, why = "none" },
   { name = "Horde, no flight master's map read yet", faction = "Horde", class = "DRUID", at = { "Nyse", 35 }, unread = true, why = "unread" },
   { name = "Alliance beside the Horde's Nyse", faction = "Alliance", class = "DRUID", at = { "Nyse", 35 }, why = "far" },
@@ -104,7 +101,7 @@ describe("The flight path near the player", function()
       local known = {}
       for _, k in ipairs(c.known or {}) do known[k] = true end
       TauracleCharacter = { flights = { seen = not c.unread, known = known } }
-      local near, why = F:Nearby(beside(c.at[1], c.at[2], c.at[3]), c.elements or {}, c.ahead)
+      local near, why = F:Nearby(beside(c.at[1], c.at[2], c.at[3]), c.elements or {})
       expect({ near and F.NearLine(near) or "none", why }).to_equal({ c.line or "none", c.why })
     end)
   end
@@ -122,12 +119,6 @@ describe("The nearest of several unlearned flight masters", function()
   it("passes over the one the step shown gets, for the next within reach", function()
     local near, why = F.Nearest({ fm(1, "Far", "Far Post", 120), fm(2, "Close", "Close Post", -60) }, { x = 0, y = 0, inst = 1 },
       { { kind = "fp", location = "Close Post" } })
-    expect({ F.NearLine(near), why }).to_equal({ "Get the flight path: Far, Far Post (120 yd)", "near" })
-  end)
-
-  it("passes over the one a later guide step gets, for the next within reach", function()
-    local near, why = F.Nearest({ fm(1, "Far", "Far Post", 120), fm(2, "Close", "Close Post", -60) }, { x = 0, y = 0, inst = 1 }, {},
-      { "Close Post" })
     expect({ F.NearLine(near), why }).to_equal({ "Get the flight path: Far, Far Post (120 yd)", "near" })
   end)
 

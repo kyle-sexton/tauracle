@@ -26,9 +26,9 @@
 -- loads: addon/Tauracle/Features/Route/Service.lua
 
 -- The reported case end to end: Turok, a Horde druid, stands 35 yards from Nyse <Wind Rider Master> at Freewind Post
--- on RestedXP's 26-30 Thousand Needles step 96 (Accept Alien Egg). With no later guide step getting the path, the step
--- frame names the flight master and the arrow points at her until it is learned; with the guide's own `.fp Freewind
--- Post` two steps on, the line is held, since learning the path first moves the route past step 96.
+-- on RestedXP's 26-30 Thousand Needles step 96 (Accept Alien Egg), the guide's own `.fp Freewind Post` two steps on (and,
+-- off the route, with no such step): the step frame names the flight master and the arrow points at her until the path
+-- is learned, and learning it there leaves the route on step 96.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
@@ -156,34 +156,29 @@ local function nearbyEntries()
 end
 
 describe("Freewind Post's flight path near Turok", function()
-  it("is named on the step frame under step 96 when no later guide step gets it, and the arrow points at Nyse", function()
-    turok()
-    steps, player = offRoute, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
-    local current = route:Refresh()
-    expect(current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
-    expect(has(LINE)).to_equal(true)
-    local t = ns.Arrow.target
-    expect({ t.uiMapId, t.x, t.y, t.leg.name }).to_equal({ 1441, 0.4514, 0.4911, "Flight path: Nyse" })
-    expect(nearbyEntries()).to_equal({ "Nyse near 35" })
+  it("is named on the step frame under step 96, on the route (step 98 gets it) and off it, and the arrow points at Nyse", function()
+    for _, list in ipairs({ onRoute, offRoute }) do
+      turok()
+      steps, player = list, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
+      local current = route:Refresh()
+      expect(current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
+      expect(has(LINE)).to_equal(true)
+      local t = ns.Arrow.target
+      expect({ t.uiMapId, t.x, t.y, t.leg.name }).to_equal({ 1441, 0.4514, 0.4911, "Flight path: Nyse" })
+      expect(nearbyEntries()).to_equal({ "Nyse near 35" })
+    end
   end)
 
-  it("is held while the guide's own step 98 gets it, the hold journaled", function()
-    turok()
-    steps, player = onRoute, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
-    local current = route:Refresh()
-    expect(current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
-    expect(string.find(frameText(), "Get the flight path", 1, true)).to_be_nil()
-    expect(ns.Arrow.target.leg).to_be_nil()
-    expect(nearbyEntries()).to_equal({ "Nyse route 35" })
-  end)
-
-  it("is held there because the path learned at step 96 moves the route past step 96 to step 99", function()
+  it("learned at step 96, leaves the route on step 96, then passes step 98 as done", function()
     turok()
     steps, player = onRoute, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
     accepted[1197] = true
     expect(route:Refresh().value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
     ns.Events:Dispatch("UI_INFO_MESSAGE", 0, "New flight path discovered!")
-    expect(route:Current().value.id).to_equal("26-30 Ashenvale / Thousand Needles#99")
+    expect(route.current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
+    expect(string.find(frameText(), "Get the flight path", 1, true)).to_be_nil()
+    accepted[4821] = true
+    expect(route:Refresh().value.id).to_equal("26-30 Ashenvale / Thousand Needles#99")
   end)
 
   it("is not named past the reach, and the arrow keeps to the step", function()
