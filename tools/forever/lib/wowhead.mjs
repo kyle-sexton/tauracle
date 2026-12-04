@@ -230,7 +230,11 @@ export function parseEntityPage(type, html) {
     if (views.drops) fields.loot = lootOf(views.drops);
     if (views.sells) {
       fields.sells = views.sells.map((r) => r.id);
-      extra.stock = views.sells.map((r) => ({ itemId: r.id, ...(r.stock !== undefined && { stock: r.stock }), ...(r.cost !== undefined && { cost: r.cost }) }));
+      // A sells row's `avail` (item pages say `stock`) is the vendor's stock; -1 is unlimited.
+      extra.stock = views.sells.map((r) => {
+        const stock = r.avail ?? r.stock;
+        return { itemId: r.id, ...(stock !== undefined && { stock }), ...(r.cost !== undefined && { cost: r.cost }) };
+      });
     }
     for (const id of NPC_EXTRA_LOOT) if (views[id]) extra[id] = lootOf(views[id]);
   } else if (type === 'object') {

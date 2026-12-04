@@ -84,6 +84,14 @@ test('an NPC page gives loot with chances, other loot under extra, and spawns in
   assert.equal(f.sells, undefined, 'no sells listview: no sells field');
 });
 
+test('a vendor page gives the item ids it sells, with stock (-1 unlimited) and cost under extra', () => {
+  const f = parseEntityPage('npc', fixture('wowhead-page/npc-66.html'));
+  assert.deepEqual(f.sells, [2320, 2324]);
+  assert.deepEqual(f.extra.stock, [{ itemId: 2320, stock: -1, cost: [[10, [], []]] }, { itemId: 2324, stock: -1, cost: [[25, [], []]] }]);
+  assert.deepEqual(f.spawns, [{ uiMapId: 1429, x: 41.8, y: 67 }]);
+  assert.equal(f.loot, undefined, 'no drops listview: no loot field');
+});
+
 test('an object page gives contains, its outof read from the row modes when the row lacks one', () => {
   const f = parseEntityPage('object', fixture('wowhead-page/object-119.html'));
   assert.deepEqual(f.contains, [{ itemId: 1349, chance: 100 }]);

@@ -4,7 +4,7 @@
 // total in the note, as the real page does. Expected totals and id sets come from the fake's own id universe.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CAP, collectType, listFetcher, runLists } from '../tools/forever/lists.mjs';
@@ -103,6 +103,14 @@ test('a killed run resumes from the page cache without spending a credit twice, 
   const manifest = JSON.parse(readFileSync(join(out, 'out', 'wowhead-list', 'manifest.json'), 'utf8'));
   assert.equal(manifest.source, 'wowhead-list');
   assert.deepEqual([manifest.types.npc.expected, manifest.types.npc.collected, manifest.types.npc.missingCount], [2600, 2600, 0]);
+});
+
+test('a budget spent before the first page stops the run cleanly and writes nothing', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'forever-lists-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const web = webOptions(join(root, 'web'), fakeWowhead(UNIVERSE), { t: Date.parse('2026-12-04T03:00:00Z') });
+  const result = await runLists({ types: ['npc', 'quest'], fetchList: listFetcher({ ...web.opts, maxAgeDays: 7 }, { max: 0 }), outDir: join(root, 'out'), now: web.opts.now, log: () => {} });
+  assert.deepEqual([result.stopped, web.calls.firecrawl, existsSync(join(root, 'out', 'out', 'wowhead-list', 'npc.jsonl'))], ['BUDGET', 0, false]);
 });
 
 test('a refresh past the cache age refetches the root and the stored slices, not slices cut from the new sample', async (t) => {

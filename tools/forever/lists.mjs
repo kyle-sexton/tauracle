@@ -185,9 +185,12 @@ export async function runLists({ types, fetchList, outDir, now = () => new Date(
     try {
       result = await collectType(type, { fetchList, stored: state.types[type]?.leaves, ids, log });
     } catch (error) {
-      if (!error.partial) throw error;
+      if (!error.partial && !STOPS.has(error.code) && error.code !== 'FILTER_MISMATCH') {
+        log(`failed ${type} code=${error.code ?? 'PARSE'} reason="${error.message}" (the unfiltered list page could not be read)`);
+        continue;
+      }
       stopped = error.code;
-      log(`stopped ${type} code=${error.code} reason="${error.message}" done=${error.partial.rows.size}/${error.partial.expected}`);
+      log(`stopped ${type} code=${error.code} reason="${error.message}" done=${error.partial?.rows.size ?? 0}/${error.partial?.expected ?? '?'}`);
       break;
     }
     results[type] = result;

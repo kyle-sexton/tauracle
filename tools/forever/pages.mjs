@@ -115,26 +115,23 @@ export async function runPages({ types, fetchEntity, outDir, ids = null, now = (
       const tooltipHash = tooltips.get(id)?.hash;
       const entry = seen[id];
       const reason = needsFetch(entry, record, tooltipHash);
-      if (!reason && records.get(id)?.hash === entry.pageHash) {
-        via.kept = (via.kept ?? 0) + 1;
-        if (tooltipHash && !entry.tooltipHash) entry.tooltipHash = tooltipHash;
-      } else {
-        try {
-          const page = await fetchEntity(pageUrl(type, id), { fresh: reason === 'envChange' || reason === 'tooltip' });
-          via[page.via] = (via[page.via] ?? 0) + 1;
-          records.set(id, { id, type, source: SOURCE, fields: parseEntityPage(type, page.html), hash: page.hash });
-          seen[id] = { envKey: envKey(record), ...(tooltipHash && { tooltipHash }), pageHash: page.hash, at: now().toISOString() };
-        } catch (error) {
-          if (STOPS.has(error.code) || error.code === 'CACHE_MISS') {
-            if (!stopped && error.code !== 'CACHE_MISS') {
-              stopped = error.code;
-              log(`stopped ${type} code=${error.code} reason="${error.message}" (cached pages are still read)`);
-            }
-            if (!records.has(id)) missing.push(id);
-          } else {
-            failed.push({ id, code: error.code ?? 'PARSE' });
-            log(`failed ${type} id=${id} code=${error.code ?? 'PARSE'} reason="${error.message}"`);
+      try {
+        // Pages already read are parsed again from the cache, so a parser fix reaches every record.
+        const page = await fetchEntity(pageUrl(type, id), { fresh: reason === 'envChange' || reason === 'tooltip' });
+        via[page.via] = (via[page.via] ?? 0) + 1;
+        records.set(id, { id, type, source: SOURCE, fields: parseEntityPage(type, page.html), hash: page.hash });
+        if (reason) seen[id] = { envKey: envKey(record), ...(tooltipHash && { tooltipHash }), pageHash: page.hash, at: now().toISOString() };
+        else if (tooltipHash && !entry.tooltipHash) entry.tooltipHash = tooltipHash;
+      } catch (error) {
+        if (STOPS.has(error.code) || error.code === 'CACHE_MISS') {
+          if (!stopped && error.code !== 'CACHE_MISS') {
+            stopped = error.code;
+            log(`stopped ${type} code=${error.code} reason="${error.message}" (cached pages are still read)`);
           }
+          if (!records.has(id)) missing.push(id);
+        } else {
+          failed.push({ id, code: error.code ?? 'PARSE' });
+          log(`failed ${type} id=${id} code=${error.code ?? 'PARSE'} reason="${error.message}"`);
         }
       }
       done += 1;
