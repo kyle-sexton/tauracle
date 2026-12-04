@@ -26,6 +26,7 @@ TauracleJournal = nil
 api.Now = function() return 1 end
 ns.Journal:Init()
 local Helpers = ns.Facade.Helpers
+local clientSpecialItems = api.QuestLogSpecialItems
 
 -- Route ids from the compiled Forever guides: Horde quest 881 with item 10327 and Alliance quest 4763 with item
 -- 12346, each a `.use` on the step that completes the quest.
@@ -36,6 +37,7 @@ local function input(t)
   local items = t.questItems or {}
   return {
     bag = t.bag or {}, log = t.log or {}, special = t.special or {}, route = t.route, hidden = t.hidden, limit = t.limit or 4,
+    showTracked = t.showTracked,
     questItems = function(id) return items[id] end,
     startQuest = function(id) return (t.starts or {})[id] end,
     questName = function(id) return (t.names or {})[id] end,
@@ -86,8 +88,8 @@ describe("Which bag items the quest item bar shows", function()
     { name = "no quest starter whose quest is already in the log",
       t = { bag = { { id = SHARD.item } }, starts = { [SHARD.item] = SHARD.quest }, log = { { id = SHARD.quest } } },
       want = {} },
-    { name = "the quest log's own usable item",
-      t = { bag = { { id = HORDE.item } }, log = { { id = HORDE.quest } }, special = { [HORDE.quest] = HORDE.item } },
+    { name = "the quest log's own usable item, with Also show items the quest tracker shows on",
+      t = { bag = { { id = HORDE.item } }, log = { { id = HORDE.quest } }, special = { [HORDE.quest] = HORDE.item }, showTracked = true },
       want = { HORDE.item .. ":log" } },
     { name = "no item hidden with a right-click",
       t = { bag = { { id = ALLIANCE.item, spell = "Fill" } }, log = { { id = ALLIANCE.quest } }, hidden = { [tostring(ALLIANCE.item)] = true },
@@ -136,26 +138,58 @@ describe("Which bag items the quest item bar shows", function()
   end)
 end)
 
+describe("Which items the bar leaves to the game's quest tracker", function()
+  local objective = { [ALLIANCE.quest] = { { itemId = ALLIANCE.item, role = "objective" } } }
+  local bag, log = { { id = ALLIANCE.item, spell = "Fill" } }, { { id = ALLIANCE.quest, title = "The Blackwood Corrupted" } }
+  local cases = {
+    { name = "leaves out an item the tracker shows",
+      t = { bag = bag, log = log, questItems = objective, special = { [ALLIANCE.quest] = ALLIANCE.item } }, want = {} },
+    { name = "shows an item the tracker does not show",
+      t = { bag = bag, log = log, questItems = objective, special = {} }, want = { ALLIANCE.item .. ":objective" } },
+    { name = "always shows the route step's item, even when the tracker shows it",
+      t = { route = { itemId = HORDE.item, questId = HORDE.quest }, bag = { { id = HORDE.item, spell = "Horn" } },
+        log = { { id = HORDE.quest } }, special = { [HORDE.quest] = HORDE.item } },
+      want = { HORDE.item .. ":route" } },
+    { name = "shows an item the tracker shows with Also show items the quest tracker shows on",
+      t = { bag = bag, log = log, questItems = objective, special = { [ALLIANCE.quest] = ALLIANCE.item }, showTracked = true },
+      want = { ALLIANCE.item .. ":objective" } },
+    { name = "leaves out the quest log's own item, which only the tracker's list names",
+      t = { bag = { { id = HORDE.item } }, log = { { id = HORDE.quest } }, special = { [HORDE.quest] = HORDE.item } }, want = {} },
+  }
+  for _, c in ipairs(cases) do
+    it(c.name, function() expect(ids((Helpers.QuestItems(input(c.t))))).to_equal(c.want) end)
+  end
+
+  it("treats every item as not on the tracker on a client without GetQuestLogSpecialItemInfo", function()
+    local saved = GetQuestLogSpecialItemInfo
+    GetQuestLogSpecialItemInfo = nil
+    local special = clientSpecialItems()
+    GetQuestLogSpecialItemInfo = saved
+    expect(ids((Helpers.QuestItems(input({ bag = bag, log = log, questItems = objective, special = special })))))
+      .to_equal({ ALLIANCE.item .. ":objective" })
+  end)
+end)
+
 describe("What a quest item button's tooltip and the Now tab say", function()
   it("names the quest and what to do, and how to hide the item", function()
     expect(Helpers.TipLines({ role = "objective", title = "The Blackwood Corrupted" }, { "Filled Cleansing Bowl: 0/1" })).to_equal({
       "Tauracle: for The Blackwood Corrupted.", "Click it to use it for the objective.", "Still to do: Filled Cleansing Bowl: 0/1",
-      "Right-click: hide it from this bar (Settings, Automation, Hidden quest items)." })
+      "Right-click: hide it from this bar. Turn the bar off on the Now tab or in Settings, Automation." })
     expect(Helpers.TipLines({ role = "start", title = "The Glowing Shard" })).to_equal({
       "Tauracle: click it to start the quest The Glowing Shard.",
-      "Right-click: hide it from this bar (Settings, Automation, Hidden quest items)." })
+      "Right-click: hide it from this bar. Turn the bar off on the Now tab or in Settings, Automation." })
     expect(Helpers.TipLines({ role = "route", text = "Use the horn at the cave." })[1]).to_equal("Route step: Use the horn at the cave.")
   end)
 
   it("names the bar, where it is and its items, the ones that do not fit, or that it is off", function()
     local names = { [10327] = "Horn of Echeyakee" }
     local function nameOf(id) return names[id] end
-    local where = "Quest item bar (top center of your screen unless you dragged it elsewhere): "
+    local where = "Quest item bar (right of the step frame unless you dragged it): "
     expect(Helpers.NowLines(true, { { itemId = 10327, role = "route" }, { itemId = 10441, role = "start", title = "The Glowing Shard" } }, 5, nameOf))
       .to_equal({ where .. "Horn of Echeyakee (route step), item 10441 (starts The Glowing Shard). 3 more do not fit: raise Quest item bar buttons in Settings, Automation." })
     expect(Helpers.NowLines(true, {}, 0, nameOf)).to_equal({
-      "Quest item bar (top center of your screen unless you dragged it elsewhere): hidden until a usable quest item is in your bags." })
-    expect(Helpers.NowLines(false, {}, 0, nameOf)).to_equal({ "Quest item bar: off. Turn it on in Settings, Automation, Quest item bar." })
+      "Quest item bar (right of the step frame unless you dragged it): hidden until a usable quest item the quest tracker does not show is in your bags." })
+    expect(Helpers.NowLines(false, {}, 0, nameOf)).to_equal({ "Quest item bar: off. Turn it on below or in Settings, Automation, Quest item bar." })
   end)
 end)
 
@@ -168,7 +202,8 @@ describe("The quest item bar in the game", function()
   api.ItemIcon = function() return 1 end
   api.BagItems = function() return game.bag end
   api.QuestLogEntries = function() return game.log end
-  api.QuestLogSpecialItems = function() return {} end
+  api.QuestLogSpecialItems = function() return game.special or {} end
+  api.ItemName = function() return nil end
   api.QuestObjectives = function() return {} end
   api.PlayerMapPosition = function() return nil end
   api.IsQuestCompleted = function() return false end
@@ -221,5 +256,29 @@ describe("The quest item bar in the game", function()
     expect({ Helpers.buttons[1].shown, Helpers.buttons[2].shown, Helpers.buttons[2].name, Helpers.buttons[3] == nil, Helpers.total })
       .to_equal({ true, true, "TauracleQuestItemButton2", true, 3 })
     ns.Settings:Set("questItemBarSize", "4")
+  end)
+
+  it("stays hidden when the tracker shows its only item, and shows it with Also show items the quest tracker shows on", function()
+    game.bag = { { id = ALLIANCE.item, spell = "Fill" } }
+    game.special = { [ALLIANCE.quest] = ALLIANCE.item }
+    Helpers:Refresh()
+    expect({ Helpers.bar.shown, Helpers.total }).to_equal({ false, 0 })
+    ns.Settings:Set("questItemBarTracked", true)
+    Helpers:Refresh()
+    expect({ Helpers.bar.shown, Helpers.buttons[1].attributes.item }).to_equal({ true, "item:" .. ALLIANCE.item })
+    ns.Settings:Set("questItemBarTracked", false)
+    game.special = nil
+  end)
+
+  it("turns the bar off and on from the Now tab in one click, saying where to turn it back on", function()
+    local section = Helpers:NowSections()[1]
+    expect(section.actions[1].label).to_equal("Turn off quest item bar")
+    section.actions[1].run()
+    expect(ns.Features:IsOn("questItemButton")).to_equal(false)
+    section = Helpers:NowSections()[1]
+    expect({ section.lines[1], section.actions[1].label }).to_equal({
+      "Quest item bar: off. Turn it on below or in Settings, Automation, Quest item bar.", "Turn on quest item bar" })
+    section.actions[1].run()
+    expect(ns.Features:IsOn("questItemButton")).to_equal(true)
   end)
 end)

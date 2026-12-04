@@ -53,16 +53,19 @@ end
 --- "objective" or "spell" for an item QuestieDB ties to a quest in the log and the client gives a use spell, "log" for
 --- the quest log's own usable item, "start" for an item that starts a quest not yet done or taken (no use spell
 --- needed: using it opens the quest). Quest items come by their quest's nearest open objective, then log order, then
---- quest starters. `input`: { bag = api.BagItems(), log = api.QuestLogEntries(), special = api.QuestLogSpecialItems(),
---- route = { itemId, text, questId }?, questItems(questId), startQuest(itemId), questName(questId), completed(questId),
---- distance(questId), hidden = { ["<itemId>"] = true }, limit }.
+--- quest starters. A `special` item (the game's quest tracker shows it) stays off unless `showTracked`, the route's never.
+--- `input`: { bag, log, special = api.QuestLogSpecialItems(), route = { itemId, text, questId }?, questItems(questId),
+--- startQuest(itemId), questName(questId), completed(questId), distance(questId), hidden, showTracked, limit }.
 function Helpers.QuestItems(input)
-  local bag, inLog, logOrder = {}, {}, {}
+  local bag, inLog, logOrder, tracked = {}, {}, {}, {}
   for _, b in ipairs(input.bag or {}) do bag[b.id] = b end
   for i, q in ipairs(input.log or {}) do inLog[q.id], logOrder[q.id] = q, i end
+  if not input.showTracked then
+    for _, itemId in pairs(input.special or {}) do tracked[itemId] = true end
+  end
   local hidden, list, picked = input.hidden or {}, {}, {}
   local function add(itemId, questId, role, text)
-    if picked[itemId] or hidden[tostring(itemId)] then return end
+    if picked[itemId] or hidden[tostring(itemId)] or (role ~= "route" and tracked[itemId]) then return end
     picked[itemId] = true
     local q = questId and inLog[questId]
     local distance = q and input.distance and input.distance(questId) or nil
@@ -122,7 +125,7 @@ function Helpers.TipLines(entry, todo)
     if DO[entry.role] then lines[#lines + 1] = DO[entry.role] end
     if todo and #todo > 0 then lines[#lines + 1] = "Still to do: " .. table.concat(todo, "; ") end
   end
-  lines[#lines + 1] = "Right-click: hide it from this bar (Settings, Automation, Hidden quest items)."
+  lines[#lines + 1] = "Right-click: hide it from this bar. Turn the bar off on the Now tab or in Settings, Automation."
   return lines
 end
 
@@ -158,18 +161,40 @@ function Helpers.MacroBody(window, ctx, aimOf)
   return table.concat(lines, "\n")
 end
 
-local SIZE, GAP = 36, 4
+local SIZE, GAP, SIDE_GAP = 36, 4, 12
+
+function Helpers.Width(count) return count * SIZE + math.max(count - 1, 0) * GAP end
+
+function Helpers.Layout(step, half, width)
+  local x = step.right + SIDE_GAP
+  if half and x + width > half then x = step.left - SIDE_GAP - width end
+  return x, step.top
+end
+
+function Helpers:Place()
+  local f, line = self.bar, ns.RouteLine
+  if not (f and line and line.Rect) or f:IsUserPlaced() or api.InCombat() then return end
+  local parent = api.Global("UIParent")
+  local w = parent.GetWidth and parent:GetWidth()
+  local x, y = Helpers.Layout(line:Rect(parent), w and w / 2, f:GetWidth() or SIZE)
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", parent, "TOP", x, y)
+  local spot = x .. "," .. y
+  if spot ~= self.spot then
+    self.spot = spot
+    ns.Journal:Append("helper", "item-bar-place", { x = x, y = y })
+  end
+end
 
 local function bar()
   if Helpers.bar then return Helpers.bar end
-  local parent = api.Global("UIParent")
-  local f = api.CreateFrame("Frame", "TauracleQuestItemBar", parent)
+  local f = api.CreateFrame("Frame", "TauracleQuestItemBar", api.Global("UIParent"))
   f:SetSize(SIZE, SIZE)
   f:SetMovable(true)
   f:SetClampedToScreen(true)
-  if not f:IsUserPlaced() then f:SetPoint("TOP", parent, "TOP", 0, -140) end
   f:Hide()
   Helpers.bar, Helpers.buttons = f, {}
+  Helpers:Place()
   return f
 end
 
@@ -235,7 +260,8 @@ function Helpers:ShowItems(list)
     self.buttons[i]:Hide()
   end
   if #list > 0 then
-    f:SetWidth(#list * SIZE + (#list - 1) * GAP)
+    f:SetWidth(Helpers.Width(#list))
+    self:Place()
     f:Show()
   else
     f:Hide()
@@ -249,7 +275,7 @@ function Helpers:ShowItems(list)
   return true
 end
 
-Helpers.HIDDEN, Helpers.SIZE_KEY = "questItemBar.hidden", "questItemBarSize"
+Helpers.HIDDEN, Helpers.SIZE_KEY, Helpers.TRACKED = "questItemBar.hidden", "questItemBarSize", "questItemBarTracked"
 
 function Helpers:HideItem(itemId)
   local hidden = {}
@@ -277,17 +303,18 @@ function Helpers:BarInput(route)
     completed = api.IsQuestCompleted,
     distance = function(id) return distances[id] end,
     hidden = ns.Settings:Get(Helpers.HIDDEN) or {},
+    showTracked = ns.Features:IsOn(Helpers.TRACKED),
     limit = tonumber(ns.Settings:Get(Helpers.SIZE_KEY)) or 4,
   }
 end
 
-local WHERE = "top center of your screen unless you dragged it elsewhere"
+local WHERE = "right of the step frame unless you dragged it"
 
 --- The Now tab's line about the bar: what it shows and where it is, or that it is off and where to turn it on.
 function Helpers.NowLines(on, list, total, nameOf)
-  if not on then return { "Quest item bar: off. Turn it on in Settings, Automation, Quest item bar." } end
+  if not on then return { "Quest item bar: off. Turn it on below or in Settings, Automation, Quest item bar." } end
   if #list == 0 then
-    return { "Quest item bar (" .. WHERE .. "): hidden until a usable quest item is in your bags." }
+    return { "Quest item bar (" .. WHERE .. "): hidden until a usable quest item the quest tracker does not show is in your bags." }
   end
   local names = {}
   for i, entry in ipairs(list) do
@@ -305,7 +332,9 @@ end
 function Helpers:NowSections()
   local on = ns.Features:IsOn("questItemButton")
   local lines = Helpers.NowLines(on, self.list or {}, self.total or 0, function(id) return api.ItemName("item:" .. id) end)
-  return { { title = "Quest items", lines = lines } }
+  local switch = { label = on and "Turn off quest item bar" or "Turn on quest item bar",
+    run = function() ns.Features:Set("questItemButton", not on) end }
+  return { { title = "Quest items", lines = lines, actions = { switch } } }
 end
 
 function Helpers:WriteMacro(body)
@@ -367,6 +396,11 @@ ns.Features:OnChange("questItemButton", schedule)
 ns.Features:OnChange("targetMacro", schedule)
 ns.Settings:OnChange(Helpers.HIDDEN, schedule)
 ns.Settings:OnChange(Helpers.SIZE_KEY, schedule)
+ns.Settings:OnChange(Helpers.TRACKED, schedule)
+local function place() ns.CombatQueue:Run(function() Helpers:Place() end) end
+if ns.RouteLine and ns.RouteLine.OnPlace then ns.RouteLine:OnPlace(place) end
+ns.Events:On("UI_SCALE_CHANGED", place)
+ns.Events:On("DISPLAY_SIZE_CHANGED", place)
 ns.Events:On("PLAYER_LOGIN", function()
   local window = ns.Facade.Window
   if window then window:Extend("now", function() return Helpers:NowSections() end) end

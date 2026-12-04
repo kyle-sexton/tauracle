@@ -31,7 +31,8 @@ local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, 
   questTooltips = true, questNameplates = true, breadcrumbWarning = true, gatherOre = true, gatherHerb = true,
   gatherContainer = true, gatherFishing = true, gatheringMinimap = true, gatheringWorldMap = true, gatheringTrackingNotice = true,
   gatheringLearn = true, mapPinMerge = true, gatheringNearRoute = true, gatheringHideGrey = true }
-local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true }
+local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true,
+  questItemBarTracked = false }
 local PHASE26 = { questObjectivesAll = true }
 -- Towns and services on the map (Features/Quests/Townsfolk.lua), one switch per kind and where they show; the old
 -- townsfolkPins switch is gone, its value moved onto the kinds it covered.

@@ -23,8 +23,12 @@ ns.Settings:Define({ key = "sellJunk", group = "Automation", label = "Sell junk 
   default = false, recommended = { fast = true, safe = true, complete = true } })
 
 ns.Settings:Define({ key = "questItemButton", group = "Automation", label = "Quest item bar",
-  description = "A row of buttons at the top center of the screen (drag to move) for the usable quest items in your bags, for you to click: the route step's item or hearthstone first, then items for the quests nearest you, then items that start a quest. Hover one to see its quest and what to do; right-click hides it. Hidden when there are none; changes only out of combat.",
+  description = "A row of buttons right of the step frame (drag to move) for the usable quest items in your bags, for you to click: the route step's item or hearthstone first, then items for the quests nearest you, then items that start a quest. Items the game's quest tracker already shows are left out. Hover one to see its quest and what to do; right-click hides it. Hidden when there are none; changes only out of combat. The Now tab turns it off and on too.",
   default = true, recommended = ROUTE })
+
+ns.Settings:Define({ key = "questItemBarTracked", group = "Automation", label = "Also show items the quest tracker shows",
+  description = "Puts a quest's own item on the quest item bar even when the game's quest tracker (right side) shows a button for it.",
+  default = false, recommended = { fast = false, safe = false, complete = false } })
 
 local SIZES = {}
 for n = 1, 6 do SIZES[n] = { value = tostring(n), label = n == 1 and "1 button" or (n .. " buttons") } end

@@ -13,7 +13,7 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
-local RouteLine = { WIDTH = 400, NEXT = 3 }
+local RouteLine = { WIDTH = 400, NEXT = 3, TOP = -110, placed = {} }
 
 local DOT = " \194\183 "
 local GOLD, DIM, WARN = "|cffffd100", "|cff9d9d9d", "|cffff8040"
@@ -273,6 +273,24 @@ local function savePosition(frame)
   if ns.Settings.adapter then ns.Settings:Remember("stepFrame", { point = point, relativePoint = relativePoint, x = x, y = y }) end
 end
 
+function RouteLine.DefaultRect()
+  return { left = -RouteLine.WIDTH / 2, right = RouteLine.WIDTH / 2, top = RouteLine.TOP }
+end
+
+function RouteLine:Rect(parent)
+  local f = self.frame
+  local left, right, top = f and f:GetLeft(), f and f:GetRight(), f and f:GetTop()
+  local w, h = parent and parent.GetWidth and parent:GetWidth(), parent and parent.GetHeight and parent:GetHeight()
+  if not (left and right and top and w and h) then return RouteLine.DefaultRect() end
+  return { left = left - w / 2, right = right - w / 2, top = top - h }
+end
+
+function RouteLine:OnPlace(fn) self.placed[#self.placed + 1] = fn end
+
+function RouteLine:Placed()
+  for _, fn in ipairs(self.placed) do fn() end
+end
+
 local function build()
   local parent = api.Global("UIParent")
   local frame = api.CreateFrame("Frame", "TauracleRouteLine", parent, "BackdropTemplate")
@@ -282,7 +300,7 @@ local function build()
     frame:ClearAllPoints()
     frame:SetPoint(saved.point, parent, saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
   elseif not frame:IsUserPlaced() then
-    frame:SetPoint("TOP", parent, "TOP", 0, -110)
+    frame:SetPoint("TOP", parent, "TOP", 0, RouteLine.TOP)
   end
   frame:SetBackdrop(BACKDROP)
   frame:SetBackdropColor(0, 0, 0, 0.6)
@@ -298,6 +316,7 @@ local function build()
     f:StopMovingOrSizing()
     f:SetUserPlaced(false)
     savePosition(f)
+    RouteLine:Placed()
   end)
   frame:SetScript("OnEnter", function() RouteLine:Expand(true) end)
   frame:SetScript("OnLeave", leave)
@@ -427,6 +446,7 @@ function RouteLine:Render()
     self.step, self.model = nil, nil
     if ns.Arrow then ns.Arrow.stepLabel = nil end
     if self.frame then self.frame:Hide() end
+    self:Placed()
     return
   end
   self.frame = self.frame or build()
@@ -444,6 +464,7 @@ function RouteLine:Render()
   self:Paint()
   if not self.combatHidden then self.frame:Show() end
   if self.expanded then self:Expand(true) end
+  self:Placed()
 end
 
 function RouteLine:Show(view)
