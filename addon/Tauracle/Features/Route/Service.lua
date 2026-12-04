@@ -985,10 +985,10 @@ function Route:Draw(current, plan)
     target = { uiMapId = a.uiMapId, instance = a.instance, x = a.x, y = a.y, area = a.area, trail = a.trail, sight = a.sight,
       leg = { kind = plan.kind, name = plan.into } }
   end
-  -- A flight master near whose path the character lacks (Route:NearbyFlight) has the arrow until the path is learned;
-  -- a ghost's arrow keeps to the corpse.
+  -- The flight master the nearby line names has the arrow once the player asks for it (Route:AimNearby), until the
+  -- path is learned or the player asks again; a ghost's arrow keeps to the corpse.
   local near = self.nearby
-  if target and near and near.point and not plan.death then
+  if target and near and near.point and self.nearbyAimed == near.id and not plan.death then
     target = { uiMapId = near.point.uiMapId, x = near.point.x, y = near.point.y, leg = { kind = "fp", name = "Flight path: " .. near.name } }
   end
   ns.Arrow:SetTarget(target)
@@ -1026,8 +1026,19 @@ function Route:NearbyFlight(current)
     tostring(id) .. "|" .. why)
   local moved = (near and near.id) ~= (self.nearby and self.nearby.id)
   self.nearby = near
+  if moved then self.nearbyAimed = nil end
   if ns.RouteLine then ns.RouteLine:SetNearby(near and ns.Flights.NearLine(near) or nil) end
   return moved
+end
+
+--- Points the arrow at the flight master the nearby line names (the step frame's button), or back at the step when it
+--- already points there. Returns whether the arrow points at the flight master now.
+function Route:AimNearby()
+  local near = self.nearby
+  self.nearbyAimed = near and self.nearbyAimed ~= near.id and near.id or nil
+  ns.Journal:Append("fp-nearby-aim", near and near.name or "none", { id = near and near.id, aimed = self.nearbyAimed ~= nil })
+  if self.current then self:Draw(self.current, self.plan) end
+  return self.nearbyAimed ~= nil
 end
 if ns.Arrow then ns.Arrow.follow = function() Route:Follow() end end
 

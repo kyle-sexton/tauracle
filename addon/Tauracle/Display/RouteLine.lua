@@ -328,6 +328,16 @@ local function buildDetail(frame)
   d.skip:SetText("Skip step")
   d.skip:SetScript("OnClick", api.Protect("RouteLine.Skip", function() RouteLine:Skip() end))
   d.skip:SetScript("OnLeave", leave)
+  -- Points the arrow at the flight master the nearby line names (Route:AimNearby), and back at the step.
+  d.flight = api.CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
+  d.flight:SetSize(110, 20)
+  d.flight:SetPoint("LEFT", d.skip, "RIGHT", 6, 0)
+  d.flight:SetText("Arrow: flight path")
+  d.flight:SetScript("OnClick", api.Protect("RouteLine.AimNearby", function()
+    local route = ns.Facade.Route
+    if route then route:AimNearby() end
+  end))
+  d.flight:SetScript("OnLeave", leave)
   d.gear = api.CreateFrame("Button", nil, d)
   d.gear:SetSize(20, 20)
   d.gear:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -8, 6)
@@ -369,6 +379,7 @@ function RouteLine:Expand(open)
   d.text:SetText(RouteLine.Detail(self.model, self:Upcoming(RouteLine.NEXT)))
   d:SetHeight((d.text:GetStringHeight() or 14) + 42)
   if self.step then d.skip:Show() else d.skip:Hide() end
+  if self.nearby then d.flight:Show() else d.flight:Hide() end
   d:Show()
 end
 
@@ -408,6 +419,7 @@ function RouteLine:SetNearby(text)
   if text == self.nearby then return end
   self.nearby = text
   self:Paint()
+  if self.expanded then self:Expand(true) end
 end
 
 function RouteLine:Render()

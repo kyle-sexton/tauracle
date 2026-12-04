@@ -27,8 +27,8 @@
 
 -- The reported case end to end: Turok, a Horde druid, stands 35 yards from Nyse <Wind Rider Master> at Freewind Post
 -- on RestedXP's 26-30 Thousand Needles step 96 (Accept Alien Egg), the guide's own `.fp Freewind Post` two steps on (and,
--- off the route, with no such step): the step frame names the flight master and the arrow points at her until the path
--- is learned, and learning it there leaves the route on step 96.
+-- off the route, with no such step): the step frame names the flight master, the arrow points at her when the player
+-- asks (the hover panel's button) until the path is learned, and learning it there leaves the route on step 96.
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
@@ -131,7 +131,7 @@ local function turok()
   TauracleJournal = nil
   ns.Journal:Init()
   accepted = {}
-  route.lastId, route.nearby, route.guideKey = nil, nil, nil
+  route.lastId, route.nearby, route.nearbyAimed, route.guideKey = nil, nil, nil, nil
   ns.RouteLine.nearby = nil
 end
 
@@ -156,15 +156,20 @@ local function nearbyEntries()
 end
 
 describe("Freewind Post's flight path near Turok", function()
-  it("is named on the step frame under step 96, on the route (step 98 gets it) and off it, and the arrow points at Nyse", function()
+  it("is named on the step frame under step 96, on the route (step 98 gets it) and off it, and the arrow points at Nyse when asked", function()
     for _, list in ipairs({ onRoute, offRoute }) do
       turok()
       steps, player = list, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
       local current = route:Refresh()
       expect(current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
       expect(has(LINE)).to_equal(true)
+      -- The arrow keeps to the step until the player asks for the flight master, and goes back when asked again.
+      expect(ns.Arrow.target.leg).to_be_nil()
+      expect(route:AimNearby()).to_equal(true)
       local t = ns.Arrow.target
       expect({ t.uiMapId, t.x, t.y, t.leg.name }).to_equal({ 1441, 0.4514, 0.4911, "Flight path: Nyse" })
+      expect(route:AimNearby()).to_equal(false)
+      expect(ns.Arrow.target.leg).to_be_nil()
       expect(nearbyEntries()).to_equal({ "Nyse near 35" })
     end
   end)
@@ -197,10 +202,12 @@ describe("Freewind Post's flight path near Turok", function()
     player = { x = NYSE.x + 120, y = NYSE.y, inst = 1 }
     route:Follow()
     expect(has("Get the flight path: Nyse, Freewind Post (120 yd)")).to_equal(true)
+    route:AimNearby()
     expect(ns.Arrow.target.leg.name).to_equal("Flight path: Nyse")
     player = { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
     route:Follow()
     expect(has(LINE)).to_equal(true)
+    expect(ns.Arrow.target.leg.name).to_equal("Flight path: Nyse")
     -- One journal entry per change of which flight master shows and why, not per step walked.
     expect(nearbyEntries()).to_equal({ "Nyse far 400", "Nyse near 120" })
   end)
@@ -220,6 +227,8 @@ describe("Freewind Post's flight path near Turok", function()
     steps, player = offRoute, { x = NYSE.x + 35, y = NYSE.y, inst = 1 }
     route:Refresh()
     expect(has(LINE)).to_equal(true)
+    route:AimNearby()
+    expect(ns.Arrow.target.leg.name).to_equal("Flight path: Nyse")
     ns.Events:Dispatch("UI_INFO_MESSAGE", 0, "New flight path discovered!")
     expect(TauracleCharacter.flights.known["Freewind Post, Thousand Needles"]).to_equal(true)
     expect(route.current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
