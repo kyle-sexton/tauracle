@@ -16,6 +16,7 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 - `node tools/link.mjs [--check]`: link each `addon/*` folder into the game's `Interface/AddOns`.
 - `node tools/vendor.mjs`: copy QuestieDB, the map libraries, the zone table and Pawn's scales from the install.
 - `node tools/plan.mjs`: write `addon/Tauracle/Generated/Plan.lua` from `data/research/*.json` for each configured character.
+- `node tools/forever.mjs --daily [--full]`: the cheap daily Forever data delta (build check, list pages, new or changed pages, gated tooltips, consensus, merged store, report); `--full` forces the full tooltip re-check. `--report` prints completeness and the stale list.
 - `node tools/route.mjs [--aggregate]`: compile RestedXP's Forever guides into `addon/Tauracle_Route<Faction>/Route.lua`, one LoadOnDemand addon per faction that Tauracle loads after login (zone names from QuestieDB's zone table); `--aggregate` instead builds each faction's `Aggregate.lua` from `data/quests/`. Run `node tools/link.mjs` once after the first run.
 - `node tools/journal.mjs --character <name> [--kind <kind>] [--last]`: read the Journal after `/reload`; `--boot` prints the last boot trace (`Core/Boot.lua`).
 - `node tools/ask.mjs --character <name>`: the latest gear and bag snapshot.
