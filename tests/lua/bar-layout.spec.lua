@@ -335,12 +335,21 @@ describe("bar layout: a role spell needing a slot moves only what holds it", fun
   end)
 end)
 
+-- A one-page class for the placement mechanics, independent of the Forever rows: each spec's main nuke on key 1 and
+-- the other nuke on key 3 by a spec override.
+local MAGE_FIXTURE = { shared = __roles.shared, classes = { MAGE = { pages = { { key = "none", page = 1, label = "Main bar" } },
+  defaultPages = { "none" }, roles = {
+    attack = { spells = { { name = "Frostbolt", spec = { Fire = "opener" } }, { name = "Fireball", spec = { Frost = "opener" } } } },
+    finisher = { spells = { "Fire Blast" } }, area = { spells = { "Arcane Explosion" } }, control = { spells = { "Frost Nova" } },
+    situational = { spells = { "Blink" } }, buff = { spells = { "Arcane Intellect", "Frost Armor" } },
+    utility = { spells = { "Polymorph" } }, travel = { spells = { "Teleport: Stormwind" } } } } } }
+
 describe("bar layout: a Gnome mage, no forms, by spec", function()
   local actions = parse("1=spell:Frostbolt,2=spell:Fireball,3=spell:Frost Nova,4=spell:Arcane Intellect,5=spell:Frost Armor,6=spell:Polymorph,7=spell:Teleport: Stormwind,8=spell:Fire Blast,9=spell:Arcane Explosion,10=spell:Blink,12=item:Hearthstone")
   local known = { "Arcane Explosion", "Arcane Intellect", "Blink", "Escape Artist", "Fire Blast", "Fireball", "Frost Armor", "Frost Nova",
     "Frostbolt", "Polymorph", "Teleport: Stormwind" }
   local function run(spec)
-    local input = { roles = __roles, class = "MAGE", spec = spec, actions = actions, known = known,
+    local input = { roles = MAGE_FIXTURE, class = "MAGE", spec = spec, actions = actions, known = known,
       knownId = function() return false end, macros = {}, plan = {}, casts = {} }
     return Layout.Propose(input), input
   end
@@ -510,7 +519,7 @@ local function warriorInput(bars, known)
 end
 
 local function mageInput(actions)
-  return { roles = __roles, class = "MAGE", spec = "Frost", actions = actions, known = { "Arcane Explosion", "Arcane Intellect",
+  return { roles = MAGE_FIXTURE, class = "MAGE", spec = "Frost", actions = actions, known = { "Arcane Explosion", "Arcane Intellect",
     "Blink", "Fire Blast", "Fireball", "Frost Armor", "Frost Nova", "Frostbolt", "Polymorph", "Teleport: Stormwind" },
     knownId = function() return false end, macros = {}, plan = {}, casts = {} }
 end
@@ -1262,6 +1271,43 @@ describe("bar layout table: only known spells are placed", function()
         end
       end
       expect(placed > 0).to_equal(true)
+    end)
+  end
+end)
+
+-- The keys 1 to 5 each mage, priest and warlock spec gets once its spells are known, as the Forever research lists
+-- them (.work/research/forever-bar-roles-mage-priest-warlock, "Expected keys"): each spec knows its class's spells
+-- but the other trees' talents named here. "-" is an empty key.
+local EXPECTED_KEYS = {
+  { "MAGE", "Frost", { "Pyroblast", "Arcane Wrath", "Blast Wave" }, "Frostbolt,Ice Lance,Frostfire Bolt,Cone of Cold,Frost Nova" },
+  { "MAGE", "Fire", { "Ice Lance", "Arcane Wrath" }, "Scorch,Fire Blast,Pyroblast,Blast Wave,Frost Nova" },
+  { "MAGE", "Arcane", { "Ice Lance", "Pyroblast", "Blast Wave" }, "Arcane Blast,Fire Blast,Arcane Wrath,Arcane Explosion,Frost Nova" },
+  { "PRIEST", "Shadow", { "Penance", "Holy Nova" }, "Mind Flay,Mind Blast,Shadow Word: Pain,-,Psychic Scream" },
+  { "PRIEST", "Discipline", { "Holy Nova" }, "Smite,Penance,Holy Fire,-,Psychic Scream" },
+  { "PRIEST", "Holy", { "Penance" }, "Smite,Mind Blast,Holy Fire,Holy Nova,Psychic Scream" },
+  { "WARLOCK", "Affliction", { "Shadowburn" }, "Shadow Bolt,Wrack,Corruption,Rain of Fire,Fear" },
+  { "WARLOCK", "Demonology", { "Shadowburn" }, "Shadow Bolt,Soul Fire,Immolate,Rain of Fire,Fear" },
+  { "WARLOCK", "Destruction", {}, "Shadow Bolt,Shadowburn,Immolate,Rain of Fire,Fear" },
+}
+
+describe("bar layout: the Forever keys of each mage, priest and warlock spec", function()
+  for _, c in ipairs(EXPECTED_KEYS) do
+    it(c[1] .. " " .. c[2] .. ": " .. c[4], function()
+      local lacks, known = {}, {}
+      for _, n in ipairs(c[3]) do lacks[n] = true end
+      for role, g in pairs(__roles.classes[c[1]].roles) do
+        if role ~= "skip" then
+          for _, e in ipairs(g.spells) do
+            local n = type(e) == "string" and e or e.name
+            if not lacks[n] then known[#known + 1] = n end
+          end
+        end
+      end
+      local result = Layout.Propose({ roles = __roles, class = c[1], spec = c[2], actions = {}, known = known,
+        knownId = function() return false end, macros = {}, plan = {} })
+      local keys = {}
+      for k = 1, 5 do keys[k] = at(result, k) or "-" end
+      expect(table.concat(keys, ",")).to_equal(c[4])
     end)
   end
 end)

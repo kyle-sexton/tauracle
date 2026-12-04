@@ -13,7 +13,6 @@
     {"id":"S9","title":"Warcraft Tavern, Druid Leveling Guide (Forever): cat and bear rotations open with Faerie Fire 'to put up the debuff or to pull from range', usable 'without leaving form'; Faerie Fire is baseline, removed from the talent tree","url":"https://www.warcrafttavern.com/forever/guides/druid-leveling/"},
     {"id":"S10","title":"Forever spell store (data/forever/out: db2 and Wowhead Forever list, client 1.60.1): no Faerie Fire (Feral); one Feral Charge talent (1238122) with its Cat Form charge (1238124); no trainer Tiger's Fury (WhatsTraining Classes/Camelot/Druid.lua)","url":"local: data/forever/out/db2/spell.jsonl"},
     {"id":"S11","title":"Icy Veins, WoW Forever Feral Druid Leveling (updated 2026-11-04) and Method, WoW Forever Druid Leveling Guide (updated 2026-11-14): open from Prowl with Ravage (Shred before Ravage); Pounce is usually worse than Ravage and Shred for opening","url":"https://www.icy-veins.com/wow-forever/feral-druid-leveling"},
-    {"id":"J","title":"Judgment from the spell's Classic (1.12) effect: what it does (stun, interrupt, damage over time, area) and the forms or stances it needs. No page was read for it this session.","url":null},
     {"id":"S12","title":"Blizzard, WoW Forever Beta Development Notes (topic 2360696, posts 1-10, 2026-09-24 to 2026-11-04): post 4 (2026-10-01, beta era), post 7 (2026-10-26, racial changes), post 9 (2026-11-03, class changes)","url":"https://us.forums.blizzard.com/en/wow/raw/2360696"},
     {"id":"S13","title":"Blizzard, WoW: Forever Hotfixes, through 2026-12-03 (the running article; the same notes as the consolidated forum post https://us.forums.blizzard.com/en/wow/raw/2403040/1)","url":"https://worldofwarcraft.blizzard.com/en-us/news/24315281/wow-forever-hotfixes-december-1-2026"},
     {"id":"S14","title":"Forever client tables, build 1.60.1.71139 (data/forever/out: db2 spell, skill and talent tables; Wowhead Forever spell list and tooltips; manifest ranAt 2026-12-04): spell names, ranks, levels, trainer sources, change labels, skill lines and racial subtexts","url":"local: data/forever/out/db2/spell.jsonl"},
@@ -157,22 +156,22 @@
       }
     },
     "MAGE": {
-      "source": "J",
+      "source": "S12,S14,S18,S38,S39,S40,S41",
       "pages": [
         {"key":"none","page":1,"label":"Main bar"}
       ],
       "defaultPages": ["none"],
       "roles": {
-        "attack": {"basis":"J","spells":[{"name":"Frostbolt","spec":{"Fire":"opener"}},{"name":"Fireball","spec":{"Frost":"opener","Arcane":"opener"}},{"name":"Arcane Missiles","spec":{"Frost":"situational","Fire":"situational"}}]},
-        "finisher": {"basis":"J","spells":["Fire Blast"]},
-        "opener": {"basis":"J","spells":["Pyroblast"]},
-        "area": {"basis":"J","spells":["Arcane Explosion","Cone of Cold","Blizzard","Flamestrike","Blast Wave"]},
-        "control": {"basis":"J","spells":["Frost Nova","Counterspell"]},
-        "situational": {"basis":"J","spells":["Blink","Mana Shield","Frost Ward","Fire Ward","Ice Barrier","Scorch","Shoot"]},
-        "cooldown": {"basis":"J","spells":["Evocation","Cold Snap","Ice Block","Presence of Mind","Arcane Power","Combustion"]},
-        "buff": {"basis":"J","spells":["Arcane Intellect","Frost Armor","Ice Armor","Mage Armor","Arcane Brilliance"]},
-        "utility": {"basis":"J","spells":["Polymorph","Remove Lesser Curse","Slow Fall","Amplify Magic","Dampen Magic","Detect Magic","Conjure Water","Conjure Food","Conjure Mana Agate","Conjure Mana Jade","Conjure Mana Citrine","Conjure Mana Ruby"]},
-        "travel": {"basis":"S1 (class teleports); J","spells":["Teleport: Stormwind","Teleport: Ironforge","Teleport: Darnassus","Teleport: Orgrimmar","Teleport: Undercity","Teleport: Thunder Bluff","Portal: Stormwind","Portal: Ironforge","Portal: Darnassus","Portal: Orgrimmar","Portal: Undercity","Portal: Thunder Bluff"]}
+        "attack": {"basis":"S38,S39,S40,S41 (Frost fills with Frostbolt, Fire with Scorch, Arcane with Arcane Blast: guides, MEDIUM); S18","spells":[{"name":"Arcane Blast","spec":{"Frost":"situational","Fire":"situational"}},{"name":"Scorch","spec":{"Frost":"situational","Arcane":"situational"}},{"name":"Frostbolt","spec":{"Fire":"situational","Arcane":"situational"}},{"name":"Fireball","spec":{"Frost":"situational"}}]},
+        "finisher": {"basis":"S12 (post 9: Ice Lance has an 8 second cooldown shared with Fire Blast); S14 (Ice Lance 1312002 at 20, 400640 at 28); S38,S40 (guides, MEDIUM); Ice Lance rank 2 for Fire and Arcane UNVERIFIED","spells":["Ice Lance","Fire Blast"]},
+        "opener": {"basis":"S14 (Arcane Wrath 1326079-1326082 at 25, 36, 48, 60); S12 (post 6: Arcane Wrath a 16-point talent); S18 (Frostfire Bolt at 40); S39 (Fire opens with Frostfire Bolt or Pyroblast: single guide, MEDIUM); S40; Pyroblast's talent status UNVERIFIED","spells":["Arcane Wrath","Pyroblast","Frostfire Bolt"]},
+        "area": {"basis":"S38,S39,S40 (Frost Cone of Cold and Blizzard, Fire Blast Wave and Flamestrike, Arcane Arcane Explosion: guides, MEDIUM)","spells":["Blast Wave",{"name":"Arcane Explosion","spec":{"Frost":"situational","Fire":"situational"}},"Cone of Cold","Flamestrike","Blizzard"]},
+        "control": {"basis":"S38,S39; S14","spells":["Frost Nova","Counterspell","Polymorph"]},
+        "situational": {"basis":"S38,S40; S14","spells":["Arcane Missiles","Blink","Mana Shield","Ice Barrier","Frost Ward","Fire Ward","Shoot"]},
+        "cooldown": {"basis":"S38,S40; S14","spells":["Cold Snap","Presence of Mind","Arcane Power","Combustion","Evocation","Ice Block"]},
+        "buff": {"basis":"S14; S38","spells":["Arcane Intellect","Frost Armor","Ice Armor","Mage Armor","Arcane Brilliance"]},
+        "utility": {"basis":"S14 (no Detect Magic in the Forever spell list)","spells":["Remove Lesser Curse","Slow Fall","Amplify Magic","Dampen Magic","Conjure Water","Conjure Food","Conjure Mana Agate","Conjure Mana Jade","Conjure Mana Citrine","Conjure Mana Ruby"]},
+        "travel": {"basis":"S1 (class teleports); S14 (Teleport: Dalaran at 50, Alliance race mask: how it is learned and Horde access UNVERIFIED)","spells":["Teleport: Stormwind","Teleport: Ironforge","Teleport: Darnassus","Teleport: Orgrimmar","Teleport: Undercity","Teleport: Thunder Bluff","Teleport: Dalaran","Portal: Stormwind","Portal: Ironforge","Portal: Darnassus","Portal: Orgrimmar","Portal: Undercity","Portal: Thunder Bluff"]}
       }
     },
     "HUNTER": {
@@ -214,21 +213,21 @@
       }
     },
     "PRIEST": {
-      "source": "J",
+      "source": "S12,S14,S17,S20,S42,S43",
       "pages": [
         {"key":"none","page":1,"label":"Main bar"}
       ],
       "defaultPages": ["none"],
       "roles": {
-        "attack": {"basis":"J","spells":[{"name":"Smite","spec":{"Shadow":"situational"}},"Mind Flay"]},
-        "finisher": {"basis":"J","spells":["Mind Blast"]},
-        "opener": {"basis":"J","spells":["Shadow Word: Pain","Holy Fire","Devouring Plague","Starshards"]},
-        "area": {"basis":"J","spells":["Holy Nova","Vampiric Embrace","Hex of Weakness"]},
-        "control": {"basis":"J","spells":["Psychic Scream","Silence"]},
-        "situational": {"basis":"J","spells":["Power Word: Shield","Fade","Feedback","Shoot"]},
-        "cooldown": {"basis":"J","spells":["Inner Focus","Desperate Prayer","Power Infusion","Shadowform","Elune's Grace"]},
-        "buff": {"basis":"J","spells":["Power Word: Fortitude","Inner Fire","Divine Spirit","Shadow Protection","Prayer of Fortitude","Fear Ward","Shadowguard","Touch of Weakness"]},
-        "utility": {"basis":"J","spells":["Lesser Heal","Heal","Flash Heal","Greater Heal","Renew","Prayer of Healing","Dispel Magic","Cure Disease","Abolish Disease","Mind Control","Shackle Undead","Mind Soothe","Mind Vision","Levitate"]},
+        "attack": {"basis":"S42,S43 (Shadow fills with Mind Flay, Discipline with Smite: guides, MEDIUM)","spells":[{"name":"Mind Flay","spec":{"Holy":"situational","Discipline":"situational"}},"Smite"]},
+        "finisher": {"basis":"S43 (Penance: single guide, MEDIUM); S42 (Mind Blast: MEDIUM)","spells":["Penance","Mind Blast"]},
+        "opener": {"basis":"S43 (Holy Fire opens for Discipline: MEDIUM); S42 (Shadow Word: Pain, Devouring Plague: MEDIUM); S17 (Devouring Plague for every priest at 20; Starshards the Night Elf spell)","spells":[{"name":"Holy Fire","spec":{"Shadow":"situational"}},"Shadow Word: Pain","Devouring Plague","Starshards"]},
+        "area": {"basis":"S43","spells":["Holy Nova"]},
+        "control": {"basis":"S42; S17 (Chastise the Dwarf spell, Confounding Flash the Gnome spell)","spells":["Psychic Scream","Silence","Chastise","Confounding Flash"]},
+        "situational": {"basis":"S42 (Shadow Word: Death as a burst: MEDIUM); S12 (post 9: Shadow Word: Death 18 second cooldown, Vampiric Embrace 30 seconds); S14","spells":["Power Word: Shield","Shadow Word: Death","Vampiric Embrace","Fade","Feedback","Shoot"]},
+        "cooldown": {"basis":"S17 (race spells: Desperate Prayer, Elune's Grace, Dark Sacrifice); S14; S20 (Shadowform keeps the main bar: BonusActionBar 0)","spells":["Inner Focus","Power Infusion","Dark Sacrifice","Desperate Prayer","Elune's Grace","Shadowform"]},
+        "buff": {"basis":"S17 (Fear Ward at 20, Divine Spirit baseline at 30; Shadowguard, Touch of Weakness race spells); S14","spells":["Power Word: Fortitude","Inner Fire","Divine Spirit","Shadow Protection","Prayer of Fortitude","Fear Ward","Shadowguard","Touch of Weakness"]},
+        "utility": {"basis":"S17 (heals cannot be cast in Shadowform; Divine Grace, Contingency Plan, Hex of Weakness race spells); S14","spells":["Lesser Heal","Heal","Flash Heal","Greater Heal","Renew","Prayer of Healing","Divine Grace","Contingency Plan","Prayer of Mending","Lightwell","Dispel Magic","Cure Disease","Abolish Disease","Hex of Weakness","Mind Control","Shackle Undead","Mind Soothe","Mind Vision","Levitate"]},
         "travel": {"basis":"S1 (resurrection)","spells":["Resurrection"]}
       }
     },
@@ -252,22 +251,22 @@
       }
     },
     "WARLOCK": {
-      "source": "J",
+      "source": "S12,S14,S19,S44,S45",
       "pages": [
         {"key":"none","page":1,"label":"Main bar"}
       ],
       "defaultPages": ["none"],
       "roles": {
-        "attack": {"basis":"J","spells":["Shadow Bolt","Searing Pain"]},
-        "finisher": {"basis":"J","spells":["Drain Soul","Shadowburn","Conflagrate"]},
-        "opener": {"basis":"J","spells":["Immolate","Corruption","Curse of Agony","Siphon Life","Curse of Doom","Soul Fire"]},
-        "area": {"basis":"J","spells":["Curse of Weakness","Curse of Recklessness","Curse of the Elements","Curse of Shadow","Curse of Tongues","Curse of Exhaustion","Hellfire","Rain of Fire"]},
-        "control": {"basis":"J","spells":["Fear","Death Coil","Howl of Terror"]},
-        "situational": {"basis":"J","spells":["Life Tap","Drain Life","Drain Mana","Shadow Ward","Dark Pact","Shoot"]},
-        "cooldown": {"basis":"J","spells":["Amplify Curse","Fel Domination","Demonic Sacrifice"]},
-        "buff": {"basis":"J","spells":["Demon Skin","Demon Armor"]},
-        "utility": {"basis":"J","spells":["Summon Imp","Summon Voidwalker","Summon Succubus","Summon Felhunter","Health Funnel","Banish","Enslave Demon","Eye of Kilrogg","Ritual of Summoning","Unending Breath","Sense Demons","Detect Lesser Invisibility","Detect Invisibility","Detect Greater Invisibility"],"prefixes":["Create Healthstone","Create Soulstone","Create Spellstone","Create Firestone"]},
-        "travel": {"basis":"J","spells":["Summon Felsteed","Summon Dreadsteed"]}
+        "attack": {"basis":"S44,S45 (Shadow Bolt; Demonology Searing Pain; Incinerate at 40: guides, MEDIUM); S14 (Incinerate 412758 at 40)","spells":["Shadow Bolt",{"name":"Searing Pain","spec":{"Affliction":"situational","Destruction":"situational"}},{"name":"Incinerate","spec":{"Affliction":"situational","Demonology":"situational"}}]},
+        "finisher": {"basis":"S45 (Destruction finishes with Shadowburn; Demonology free Soul Fire: MEDIUM); S44 (Wrack for damage: MEDIUM); S14 (Wrack 1316697 at 40)","spells":["Shadowburn",{"name":"Soul Fire","spec":{"Affliction":"situational","Destruction":"situational"}},"Wrack","Drain Soul"]},
+        "opener": {"basis":"S44,S45 (Bane of Agony and Corruption; Immolate on the pull: MEDIUM); S19 (Curse of Agony and Curse of Doom are now Banes, one per target; Bane of Havoc a 21-point talent)","spells":[{"name":"Corruption","spec":{"Demonology":"situational","Destruction":"situational"}},{"name":"Immolate","spec":{"Affliction":"situational"}},"Bane of Agony","Siphon Life","Bane of Doom","Bane of Havoc"]},
+        "area": {"basis":"S44","spells":["Rain of Fire","Hellfire"]},
+        "control": {"basis":"S44","spells":["Fear","Death Coil","Howl of Terror"]},
+        "situational": {"basis":"S44,S45 (Life Tap, Drain Life; Conflagrate: MEDIUM); S14 (Curse of the Elements 440892 at 20; no Curse of Shadow trainer row: UNVERIFIED)","spells":["Life Tap","Drain Life","Conflagrate","Curse of the Elements","Curse of Weakness","Curse of Recklessness","Curse of Tongues","Curse of Exhaustion","Drain Mana","Shadow Ward","Shoot"]},
+        "cooldown": {"basis":"S44; S19 (Fel Domination a 16-point talent)","spells":["Amplify Curse","Fel Domination","Demonic Sacrifice"]},
+        "buff": {"basis":"S14","spells":["Demon Skin","Demon Armor"]},
+        "utility": {"basis":"S14 (Subjugate Demon from 30, Summon Incubus at 20 from a quest, one Detect Invisibility; no Dark Pact: UNVERIFIED); S44","spells":["Summon Imp","Summon Voidwalker","Summon Succubus","Summon Incubus","Summon Felhunter","Health Funnel","Banish","Subjugate Demon","Eye of Kilrogg","Ritual of Summoning","Unending Breath","Sense Demons","Detect Invisibility"],"prefixes":["Create Healthstone","Create Soulstone","Create Spellstone","Create Firestone"]},
+        "travel": {"basis":"S14 (the Wowhead Forever list marks Summon Felsteed and Summon Dreadsteed removed: UNVERIFIED, kept so a warlock who has one sees it placed)","spells":["Summon Felsteed","Summon Dreadsteed"]}
       }
     }
   }

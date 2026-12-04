@@ -9,7 +9,7 @@ const ROLES = ['attack', 'finisher', 'opener', 'area', 'control', 'situational',
   'profession', 'shared', 'skip'];
 const ids = new Set(data.sources.map((s) => s.id));
 // R marks a role placement (the behavior is cited by an S id beside it), so a basis cites at least one S id.
-const refs = (basis) => basis.match(/\b(S\d+|R|J)\b/g) ?? [];
+const refs = (basis) => basis.match(/\b(S\d+|R)\b/g) ?? [];
 const cited = (basis) => refs(basis).some((id) => id !== 'R') && refs(basis).every((id) => ids.has(id));
 const { classes: specClasses } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'specs.json'), 'utf8'));
 const tabsOf = Object.fromEntries(Object.values(specClasses).map((c) => [c.file, c.tabs]));
@@ -68,4 +68,12 @@ test('the bar layout table spec reads every class file in data/research', () => 
     const j = JSON.parse(readFileSync(join(dir, file), 'utf8'));
     if (j.class && j.spec) assert.match(spec, new RegExp(`^-- json: data/research/${file} __class_\\w+$`, 'm'), file);
   }
+});
+
+// Owner direction 2026-12-04 (decision D58): judgment from Classic is retired; every row cites a Forever source.
+test('no basis rests on Classic judgment: the file has no J source and no basis names one', () => {
+  assert.equal(ids.has('J'), false);
+  const bases = [data.zones.basis, ...Object.values(data.items).map((g) => g.basis),
+    ...[data.shared, ...Object.values(data.classes)].flatMap((c) => Object.values(c.roles).map((g) => g.basis))];
+  for (const b of bases) assert.doesNotMatch(b, /\bJ\b/, b);
 });
