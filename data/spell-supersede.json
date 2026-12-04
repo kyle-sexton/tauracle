@@ -1,0 +1,41 @@
+{
+  "build": "1.60.1.71139",
+  "rule": "tools/spell-supersede.mjs header",
+  "rows": [
+    {
+      "spellId": 370,
+      "name": "Purge",
+      "supersededBy": 8012,
+      "byName": "Purge",
+      "source": "db2 SkillLineAbility skill line 375 class mask 64; SpellEffect dispel types 1 within 1; SpellLevels 12 < 32"
+    },
+    {
+      "spellId": 527,
+      "name": "Dispel Magic",
+      "supersededBy": 988,
+      "byName": "Dispel Magic",
+      "source": "db2 SkillLineAbility skill line 613 class mask 16; SpellEffect dispel types 1 within 1; SpellLevels 18 < 36"
+    },
+    {
+      "spellId": 528,
+      "name": "Cure Disease",
+      "supersededBy": 552,
+      "byName": "Abolish Disease",
+      "source": "db2 SkillLineAbility skill line 56 class mask 16; SpellEffect dispel types 3 within 3; SpellLevels 14 < 32"
+    },
+    {
+      "spellId": 1152,
+      "name": "Purify",
+      "supersededBy": 4987,
+      "byName": "Cleanse",
+      "source": "db2 SkillLineAbility skill line 594 class mask 2; SpellEffect dispel types 3,4 within 1,3,4; SpellLevels 8 < 42"
+    },
+    {
+      "spellId": 8946,
+      "name": "Cure Poison",
+      "supersededBy": 2893,
+      "byName": "Abolish Poison",
+      "source": "db2 SkillLineAbility skill line 573 class mask 1024; SpellEffect dispel types 4 within 4; SpellLevels 14 < 26"
+    }
+  ]
+}

@@ -29,23 +29,39 @@ local function inBook(id) return api.KnownSpell(id) or api.SpellInBook(id) end
 
 local function spellName(id) return api.SpellName(id) or tostring(id) end
 
--- { [spellId] = { group, at } } over the class's rank groups, where a higher rank replaces the lower ones.
+-- { [spellId] = { { group, at } } } over the class's rank groups, where a later spell of a group replaces the earlier
+-- ones: a higher rank, or a better spell (the supersede pairs tools/vendor.mjs folds in). A spell may be in several.
 local function rankIndex(classFile)
   local index = {}
   for _, group in ipairs(ask("RankGroups", classFile) or {}) do
-    for i, id in ipairs(group) do index[id] = { group = group, at = i } end
+    for i, id in ipairs(group) do
+      index[id] = index[id] or {}
+      index[id][#index[id] + 1] = { group = group, at = i }
+    end
   end
   return index
 end
 
--- Known, or replaced by a higher rank of its group that is (WhatsTraining Utils.lua isPreviouslyLearnedAbility).
-local function known(id, index)
-  if inBook(id) then return true end
-  local entry = index[id]
-  if not entry then return false end
-  for i = #entry.group, entry.at + 1, -1 do if inBook(entry.group[i]) then return true end end
-  return false
+-- The known spell that replaces `id` through its groups, followed from group to group (Cure Poison -> Abolish Poison,
+-- or a rank of a spell that replaces it), or nil.
+local function replacedBy(id, index, seen)
+  seen = seen or { [id] = true }
+  for _, entry in ipairs(index[id] or {}) do
+    for i = #entry.group, entry.at + 1, -1 do
+      local later = entry.group[i]
+      if not seen[later] then
+        seen[later] = true
+        if inBook(later) then return later end
+        local found = replacedBy(later, index, seen)
+        if found then return found end
+      end
+    end
+  end
+  return nil
 end
+
+-- Known, or replaced by a later spell of one of its groups that is (WhatsTraining Utils.lua isPreviouslyLearnedAbility).
+local function known(id, index) return inBook(id) or replacedBy(id, index) ~= nil end
 
 local function allKnown(ids, index)
   for _, id in ipairs(ids or {}) do if not known(id, index) then return false end end
@@ -77,7 +93,9 @@ local function plannedSet(class)
   local index, planned = rankIndex(class), {}
   for id in pairs(planSpellIds()) do
     planned[id] = true
-    for _, other in ipairs(index[id] and index[id].group or {}) do planned[other] = true end
+    for _, entry in ipairs(index[id] or {}) do
+      for _, other in ipairs(entry.group) do planned[other] = true end
+    end
   end
   return planned
 end
@@ -185,14 +203,17 @@ end
 
 --- The class spells a quest teaches the player's race, reachable at `level`, not known and not ignored, whose
 --- quest is not done: { spellId, level, quests, uiMapIds, gates } sorted by level; `gates` lists the trainer spells
---- of this and the next two levels that wait on it.
+--- of this and the next two levels that wait on it. A spell the player knows a better one for is left out, and the
+--- Journal entry `trainer-skip` (why "superseded", spells "<id>><better id>; ...") says so each time that set changes.
 function Training:QuestTaught(level)
   level = level or api.PlayerLevel() or 0
   local class = api.PlayerClass()
-  local index, out = rankIndex(class), {}
+  local index, out, superseded = rankIndex(class), {}, {}
   local rows
   for _, q in ipairs(ask("QuestSpells", class, api.PlayerRaceId()) or {}) do
-    if q.level <= level and not known(q.spellId, index) and not self:IsIgnored(q.spellId) and not anyDone(q.quests) then
+    local better = not inBook(q.spellId) and replacedBy(q.spellId, index)
+    if better and q.level <= level and not anyDone(q.quests) then superseded[#superseded + 1] = q.spellId .. ">" .. better end
+    if q.level <= level and not inBook(q.spellId) and not better and not self:IsIgnored(q.spellId) and not anyDone(q.quests) then
       rows = rows or self:Rows(level, 2)
       q.gates = {}
       for _, s in ipairs(rows) do
@@ -205,6 +226,11 @@ function Training:QuestTaught(level)
     end
   end
   table.sort(out, byLevel)
+  if #superseded > 0 then
+    table.sort(superseded)
+    local spells = table.concat(superseded, "; ")
+    ns.Journal:AppendChanged("trainer-skip", "superseded", { why = "superseded", spells = spells }, spells)
+  end
   return out
 end
 
