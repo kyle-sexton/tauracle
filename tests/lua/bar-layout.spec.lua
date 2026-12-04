@@ -154,9 +154,9 @@ describe("bar layout: Turok's bars (druid, level 24) move role spells only", fun
     expect(contains(text, "Main bar 4: Starfire -> Faerie Fire (Starfire moves to Main bar 6)")).to_equal(true)
   end)
 
-  it("gives Cat Form keys 6 to 10 what TAUR_Attack and TAUR_Finisher cast, and Rip, the other spell of the finisher's choice, off key 4", function()
-    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,Prowl,Shred,Claw,Ferocious Bite,Rip,-,-,-")
-    expect(contains(text, "Cat Form bar 4: Rip -> empty (Rip moves to Cat Form bar 9)")).to_equal(true)
+  it("gives Cat Form keys 6 to 10 what TAUR_Attack and TAUR_Finisher cast, and Rip, the other spell of the finisher's choice, off key 4 for Faerie Fire", function()
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,Faerie Fire,Prowl,Shred,Claw,Ferocious Bite,Rip,-,-,-")
+    expect(contains(text, "Cat Form bar 4: Rip -> Faerie Fire (Rip moves to Cat Form bar 9)")).to_equal(true)
     expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Ferocious Bite,-,-,-,-")
     expect(contains(text, "TAUR_Finisher casts: Attack (")).to_equal(true)
     expect(contains(text, "Ferocious Bite (Cat Form bar 8, Prowl bar 8)")).to_equal(true)
@@ -181,7 +181,7 @@ describe("bar layout: the owner's druid bars", function()
   end)
 
   it("puts the spells the page's macros cast on keys 6 to 10 in the order they cast them; Prowl stays on key 5", function()
-    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,Prowl,Shred,Claw,Rip,-,-,-,-")
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,Faerie Fire,Prowl,Shred,Claw,Rip,-,-,-,-")
     expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Rip,-,-,-,-")
     expect(contains(Layout.PreviewText(result, "Feral Combat"), "Cat Form bar 3: Shred -> empty (Shred moves to Cat Form bar 6)")).to_equal(true)
   end)
@@ -590,8 +590,8 @@ describe("bar layout apply: a druid's Cat Form page, as the live preview listed 
   local input = druid(bars, { [1328618] = true, [1822] = true, [5221] = true })
   local result = Layout.Propose(input)
 
-  it("lists 1 TAUR_Attack, 2 TAUR_Finisher, 3 Rake, 5 Prowl, 6 Shred, 7 Claw, 8 Ferocious Bite", function()
-    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,Rake,-,Prowl,Shred,Claw,Ferocious Bite,-,-,-,-")
+  it("lists 1 TAUR_Attack, 2 TAUR_Finisher, 3 Rake, 4 Faerie Fire, 5 Prowl, 6 Shred, 7 Claw, 8 Ferocious Bite", function()
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,Rake,Faerie Fire,Prowl,Shred,Claw,Ferocious Bite,-,-,-,-")
   end)
 
   it("writes exactly that: Rake, Shred, Claw and Ferocious Bite placed, nothing else written", function()
@@ -999,10 +999,12 @@ describe("bar layout: the owner's live preview at level 28", function()
   local result = Layout.Propose(input)
   local text = Layout.PreviewText(result, "Feral Combat (19 points)")
 
-  it("keeps Faerie Fire on the Cat Form bar: Rip takes key 6, Faerie Fire moves to key 11 of that bar", function()
-    expect(contains(text, "Cat Form bar 6: Faerie Fire -> Rip (Faerie Fire moves to Cat Form bar 11)")).to_equal(true)
+  -- Forever casts Faerie Fire in Cat Form at no cost (Blizzard's beta notes, bar-roles.json S7): the area key 4.
+  it("gives Faerie Fire the Cat Form area key 4 and Rip its key 6, each said to move to the other's slot", function()
+    expect(contains(text, "Cat Form bar 4: Rip -> Faerie Fire (Rip moves to Cat Form bar 6)")).to_equal(true)
+    expect(contains(text, "Cat Form bar 6: Faerie Fire -> Rip (Faerie Fire moves to Cat Form bar 4)")).to_equal(true)
     expect(contains(text, "moves to Main bar 4")).to_equal(false)
-    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,Rake,-,-,Rip,Dash,Shred,Claw,Ferocious Bite,Faerie Fire,Prowl")
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,Rake,Faerie Fire,-,Rip,Dash,Shred,Claw,Ferocious Bite,-,Prowl")
   end)
 
   it("gives the main bar the macros on keys 1 and 2 and Moonfire, the caster opener, key 3", function()
@@ -1017,6 +1019,32 @@ describe("bar layout: the owner's live preview at level 28", function()
     expect(shown(result, text)).to_equal("shown")
     expect((check(input, result))).to_equal("ok")
     expect(#Layout.Propose(applied(input, result)).changes).to_equal(0)
+  end)
+end)
+
+-- The Forever feral rows of bar-roles.json: Ravage opens from Prowl over Pounce (Icy Veins and Method, S11 there), the
+-- one Feral Charge talent charges in Cat Form too (S10), and Faerie Fire keeps the Bear Form area key 4 for Swipe.
+describe("bar layout: the Forever feral openers and area keys", function()
+  local function propose(line, names)
+    local input = druid(parse(line))
+    for _, name in ipairs(names) do input.known[#input.known + 1] = name end
+    return Layout.Propose(input)
+  end
+
+  it("gives the Prowl bar's opener key 3 to Ravage when Pounce is known too", function()
+    local result = propose("73=macro:TAUR_Attack,74=macro:TAUR_Finisher", { "Pounce", "Ravage" })
+    expect(at(result, 87)).to_equal("Ravage")
+  end)
+
+  it("gives the Cat Form opener key 3 to Feral Charge before Rake is learned, and to Rake after", function()
+    expect(at(propose("73=macro:TAUR_Attack,74=macro:TAUR_Finisher", { "Feral Charge" }), 75)).to_equal("Feral Charge")
+    expect(at(propose("73=macro:TAUR_Attack,74=macro:TAUR_Finisher", { "Feral Charge", "Rake" }), 75)).to_equal("Rake")
+  end)
+
+  it("keeps Swipe on the Bear Form area key 4 and Faerie Fire off the Prowl bar", function()
+    local result = propose("4=spell:Faerie Fire,97=spell:Maul", { "Swipe" })
+    expect(at(result, 100)).to_equal("Swipe")
+    expect(at(result, 88)).to_equal(nil)
   end)
 end)
 
@@ -1111,7 +1139,9 @@ describe("bar layout table: no action leaves its bar, a non-role action moves on
     local input = druid(parse("4=spell:Faerie Fire,73=macro:TAUR_Attack,74=macro:TAUR_Finisher,78=spell:Faerie Fire"))
     local result = Layout.Propose(input)
     expect(promises(input, result)).to_equal("ok")
-    expect(at(result, 78)).to_equal("Faerie Fire")
+    expect(at(result, 4)).to_equal("Faerie Fire")
+    expect(at(result, 76)).to_equal("Faerie Fire")
+    expect(contains(Layout.PreviewText(result, "Feral Combat"), "Cat Form bar 6: Faerie Fire -> empty (Faerie Fire moves to Cat Form bar 4)")).to_equal(true)
   end)
 
   it("says a copy that leaves a key stays on the bar's other button, not that it moves there", function()

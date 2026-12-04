@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-11-21",
+  "asOf": "2026-12-04",
   "description": "The role of each spell, item and Tauracle macro on the action bars, per class, for the bar layout preview (Features/CombatSetup/Service.lua ProposeBars). Spells are matched by name (every rank shares it); items by id. A role group's basis names the sources behind it; J marks a judgment from the spell's Classic effect with no source read for it.",
   "sources": [
     {"id": "S1", "title": "Owner's target layout for the four bars and the main bar keys (orchestrator brief, 2026-11-21)", "url": "local: owner direction"},
@@ -8,6 +8,11 @@
     {"id": "S4", "title": "data/research/druid-feral.json notes (Warcraft Tavern druid leveling guide, S7 there): key druid spells and forms by level on Forever", "url": "https://www.warcrafttavern.com/forever/guides/druid-leveling/"},
     {"id": "S5", "title": "The owner's bars journal entry (2026-11-21): the Forever spell names Revive, Bait and Tackle, Cultivation and Gardening, and the bars the owner keeps them on", "url": "local: TauracleJournal bars entry"},
     {"id": "S6", "title": "data/research/druid-feral.json TAUR_Panic: healing potion and bandage item ids, strongest first (mmonster macros guide and Icy Veins, S13 and S3 there)", "url": "https://mmonster.co/wow-forever/guides/macros"},
+    {"id": "S7", "title": "Blizzard, WoW Forever Beta Development Notes (forum post 6, Druid): Faerie Fire costs no resources in Cat Form, Bear Form and Dire Bear Form, and generates threat in Bear and Dire Bear Form", "url": "https://us.forums.blizzard.com/en/wow/raw/2360696/6"},
+    {"id": "S8", "title": "Mobalytics, WoW Forever Feral Druid Guide (Bear Tank), updated 2026-11-18: usable in Feral forms includes Faerie Fire (a 6-second cooldown in bear or cat form) and Nature's Grasp", "url": "https://mobalytics.gg/wow-forever/classes/feral-druid-tank-guide"},
+    {"id": "S9", "title": "Warcraft Tavern, Druid Leveling Guide (Forever): cat and bear rotations open with Faerie Fire 'to put up the debuff or to pull from range', usable 'without leaving form'; Faerie Fire is baseline, removed from the talent tree", "url": "https://www.warcrafttavern.com/forever/guides/druid-leveling/"},
+    {"id": "S10", "title": "Forever spell store (data/forever/out: db2 and Wowhead Forever list, client 1.60.1): no Faerie Fire (Feral); one Feral Charge talent (1238122) with its Cat Form charge (1238124); no trainer Tiger's Fury (WhatsTraining Classes/Camelot/Druid.lua)", "url": "local: data/forever/out/db2/spell.jsonl"},
+    {"id": "S11", "title": "Icy Veins, WoW Forever Feral Druid Leveling (updated 2026-11-04) and Method, WoW Forever Druid Leveling Guide (updated 2026-11-14): open from Prowl with Ravage (Shred before Ravage); Pounce is usually worse than Ravage and Shred for opening", "url": "https://www.icy-veins.com/wow-forever/feral-druid-leveling"},
     {"id": "J", "title": "Judgment from the spell's Classic (1.12) effect: what it does (stun, interrupt, damage over time, area) and the forms or stances it needs. No page was read for it this session.", "url": null}
   ],
   "zones": {
@@ -46,8 +51,8 @@
       "roles": {
         "attack": {"basis": "S4,J", "spells": [{"name": "Claw", "pages": ["cat", "prowl"]}, {"name": "Shred", "pages": ["cat", "prowl"]}, {"name": "Maul", "pages": ["bear"]}, "Wrath", "Starfire"]},
         "finisher": {"basis": "S4,J", "spells": [{"name": "Ferocious Bite", "pages": ["cat", "prowl"]}, {"name": "Rip", "pages": ["cat", "prowl"]}]},
-        "opener": {"basis": "S4,J", "spells": ["Moonfire", "Insect Swarm", {"name": "Rake", "pages": ["cat"]}, {"name": "Pounce", "pages": ["prowl"]}, {"name": "Ravage", "pages": ["prowl"]}, {"name": "Feral Charge", "pages": ["bear"]}, {"name": "Lacerate", "pages": ["bear"]}]},
-        "area": {"basis": "S4,J", "spells": ["Faerie Fire", "Hurricane", {"name": "Faerie Fire (Feral)", "pages": ["cat", "bear"]}, {"name": "Swipe", "pages": ["bear"]}, {"name": "Demoralizing Roar", "pages": ["bear"]}]},
+        "opener": {"basis": "S4,S10 (Feral Charge charges in Cat Form too),S11 (Ravage before Pounce),J", "spells": ["Moonfire", "Insect Swarm", {"name": "Rake", "pages": ["cat"]}, {"name": "Ravage", "pages": ["prowl"]}, {"name": "Pounce", "pages": ["prowl"]}, {"name": "Feral Charge", "pages": ["cat", "bear"]}, {"name": "Lacerate", "pages": ["bear"]}]},
+        "area": {"basis": "S4; S7,S8,S9 (Faerie Fire is cast in Cat Form without leaving it, at no cost); S10 (no Faerie Fire (Feral) on Forever); J", "spells": [{"name": "Swipe", "pages": ["bear"]}, {"name": "Demoralizing Roar", "pages": ["bear"]}, {"name": "Faerie Fire", "pages": ["caster", "moonkin", "cat"]}, "Hurricane"]},
         "control": {"basis": "S4,J", "spells": ["Entangling Roots", {"name": "Bash", "pages": ["bear"]}]},
         "situational": {"basis": "S4,J", "spells": [{"name": "Prowl", "pages": ["cat", "prowl"]}, {"name": "Dash", "pages": ["cat", "prowl"]}, {"name": "Cower", "pages": ["cat"]}, {"name": "Track Humanoids", "pages": ["cat"]}, {"name": "Growl", "pages": ["bear"]}, {"name": "Enrage", "pages": ["bear"]}, {"name": "Challenging Roar", "pages": ["bear"]}, "Nature's Grasp", "Barkskin"]},
         "cooldown": {"basis": "J", "spells": [{"name": "Tiger's Fury", "pages": ["cat"]}, {"name": "Frenzied Regeneration", "pages": ["bear"]}, "Innervate", "Nature's Swiftness"]},
