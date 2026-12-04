@@ -1,8 +1,3 @@
--- Sends the player's own learned spots, and the player's "Wrong spot" disputes, to the group and guild over the addon
--- channel, and takes other players' spots and disputes in through Features/Quests/Share.lua's checks, while "Share
--- learned spots" is on. Only the player's own spots are sent, never a shared or Next Step one ("Seen it" stays on this
--- client), so one player's spot never comes back as a second sender's. Messages leave one
--- a second; a new group member gets the 100 newest own spots, at most once in ten minutes.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -21,7 +16,6 @@ local function channels()
   return out
 end
 
--- The next message is scheduled before this one leaves, so a failed send never stops the queue.
 local function drain()
   local item = table.remove(Sync.queue, 1)
   if not item then
@@ -32,7 +26,6 @@ local function drain()
   api.SendAddon(Share.PREFIX, item.text, item.channel)
 end
 
---- Queues own spots ({ questId, index, inst, x, y, sub? }) for every channel the player is on now.
 function Sync:Send(entries)
   if not on() or #entries == 0 then return 0 end
   local count = 0
@@ -49,10 +42,8 @@ function Sync:Send(entries)
   return count
 end
 
---- A spot the player just learned, or the player's dispute of a shared spot (Share:Wrong).
 function Sync:Offer(entry) return self:Send({ entry }) end
 
--- The newest own spots, as entries.
 local function newest(count)
   local list = {}
   for key, s in pairs(ns.QuestSpots:Own()) do
@@ -64,7 +55,6 @@ local function newest(count)
   return list
 end
 
---- On a roster change: a group that grew gets the newest own spots, unless that was sent in the last ten minutes.
 function Sync:Roster()
   local size = #api.GroupNames()
   local grew = size > self.groupSize
@@ -90,7 +80,6 @@ local function member(channel, sender)
   return false
 end
 
--- QuestieDB's spawns for one objective as world points, read once per quest a session.
 local function areaPoints(questId, index)
   local key = ns.QuestSpots.Key(questId, index)
   if Sync.areas[key] then return Sync.areas[key] end
@@ -109,7 +98,6 @@ local function areaPoints(questId, index)
   return points
 end
 
---- Whether a shared spot lies within the objective's known area; false when QuestieDB knows no spawn for it.
 function Sync.InArea(questId, index, spot)
   for _, p in ipairs(areaPoints(questId, index)) do
     local d = ns.QuestSpots.Distance2(p, spot)
@@ -118,12 +106,10 @@ function Sync.InArea(questId, index, spot)
   return false
 end
 
---- One received addon message.
 function Sync:Receive(prefix, text, channel, sender)
   if prefix ~= Share.PREFIX or not on() then return 0 end
   local kept, why = Share.Receive(Share:Store(), text, { channel = channel, sender = sender, now = api.Now() },
     { self = api.PlayerName(), realm = api.PlayerRealm(), member = member, area = Sync.InArea })
-  -- One entry per sender and outcome a session: a sender cannot fill the Journal.
   local told = tostring(sender) .. ":" .. tostring(kept > 0) .. ":" .. tostring(why)
   if why ~= "self" and why ~= "channel" and (kept > 0 or why) and not self.told[told] then
     self.told[told] = true

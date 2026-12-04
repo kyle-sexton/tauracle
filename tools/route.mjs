@@ -18,7 +18,6 @@ import { compileQuestOverrides, OVERRIDE_KINDS } from './plan.mjs';
 
 const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable']);
-// Directives that ask the player to do something by hand: shown as text only, never acted on.
 const TEXT = new Set(['train', 'trainer', 'vendor', 'abandon', 'usespell', 'cast', 'equip', 'destroy', 'emote', 'stable']);
 const IGNORED = new Set(['mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 'subzoneskip', 'group', 'skill', 'dungeon',
   'waypoint', 'zone', 'unitscan', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'timer',
@@ -52,7 +51,6 @@ const leadingNumber = (arg) => Number(/^\s*(-?\d+(?:\.\d+)?)/.exec(arg)?.[1]);
 const NUM = '(-?\\d+(?:\\.\\d+)?)';
 const WORLD = new RegExp(`^(\\d+)\\/(\\d+),${NUM}[\\d.]*,${NUM}`);
 
-// RXPGuides map.lua names that are not zone names in the zone table (Forever is a 1.x client: no coordinate change).
 const ZONE_ALIASES = { StormwindClassic: 'Stormwind City', StormwindNew: 'Stormwind City', EPLClassic: 'Eastern Plaguelands', EPLNew: 'Eastern Plaguelands' };
 const CONTINENTS = { Kalimdor: 1414, 'Eastern Kingdoms': 1415 };
 
@@ -113,7 +111,6 @@ function parsePin(arg, zones) {
   return { uiMapId, x: pct(x), y: pct(y), ...(text ? { label: text } : {}) };
 }
 
-// Step tags that depend on the game mode: true keeps the step for this variant.
 function keepForVariant(tags, variant) {
   if ('season' in tags && tags.season !== '0') return false;
   if ('som' in tags || 'ssf' in tags) return false;
@@ -202,18 +199,13 @@ function parseStep(lines, report, zones) {
       if (pin) (step.pins ??= []).push(withFilter(pin));
       else ignore(report, 'pin');
     } else if (directive === 'fp') {
-      // `.fp Location[,flags]`: the step is done once the flight path is known (RXPGuides functions.lua fp); flag 1 keeps
-      // it as text only.
       const [location, flags] = arg.replace(/--.*/, '').split(',').map((s) => s.trim());
       const text = words ?? `Get the ${location} flight path`;
       if (location && !(Number(flags) % 2 === 1)) step.elements.push(withFilter({ kind: 'fp', location, text }));
       else step.elements.push(withFilter({ kind: 'text', text }));
     } else if (directive === 'deathskip') {
-      // A step that asks the player to die and come back at the spirit healer (RXPGuides map.lua IsDeathSkip): the ghost
-      // arrow points at the nearest spirit healer rather than the corpse.
       step.elements.push(withFilter({ kind: 'deathskip' }));
     } else if (QUEST.has(directive)) {
-      // `.turnin id,N`: N is the reward the guide picks (RXPGuides functions.lua turnin); `.complete id,N`: objective N.
       const [questId, second] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
       const extra = directive === 'complete' && second ? { objective: second } : directive === 'turnin' && second > 0 ? { reward: second } : {};
       step.elements.push(withFilter({ kind: directive, questId, ...extra, ...(words ? { text: words } : {}) }));
@@ -221,11 +213,9 @@ function parseStep(lines, report, zones) {
       const location = arg.replace(/--.*/, '').trim();
       step.elements.push(withFilter({ kind: 'fly', location, text: words ?? `Fly to ${location}` }));
     } else if (directive === 'hs' || directive === 'home') {
-      // `.home N`: N is the area the guide binds at, when given (RXPGuides functions.lua home).
       const [areaId] = numbers(arg);
       step.elements.push(withFilter({ kind: directive, ...(directive === 'home' && areaId ? { areaId } : {}), text: words ?? directive }));
     } else if (directive === 'bindlocation') {
-      // RXPGuides functions.lua bindlocation: the step is done once the hearth is bound at the area; flag 1 reverses it.
       const [areaId, flags = 0] = numbers(arg);
       step.guards.push(withFilter({ kind: 'bindlocation', areaId, ...(flags % 2 === 1 ? { reverse: true } : {}) }));
     } else if (directive === 'gossipoption' || directive === 'skipgossipid') {
@@ -238,7 +228,6 @@ function parseStep(lines, report, zones) {
       if (itemId) step.elements.push(withFilter({ kind: 'use', itemId, ...(words ? { text: words } : {}) }));
       else report.ignored.use = (report.ignored.use ?? 0) + 1;
     } else if (directive === 'target') {
-      // `+Name` marks a name RestedXP lists first, `Name::123` carries the NPC id: the macro needs the name alone.
       for (const name of arg.replace(/--.*/, '').split(',').map((s) => s.trim().replace(/^\+/, '').replace(/::\d+$/, '')).filter(Boolean)) {
         step.elements.push(withFilter({ kind: 'target', name }));
       }
@@ -271,7 +260,6 @@ function parseStep(lines, report, zones) {
       report.unknown[directive] = (report.unknown[directive] ?? 0) + 1;
     }
   }
-  // `point` is a step's first `.goto`; `points` lists the waypoints after it, without the zone name (the map id has it).
   if (step.points) step.points = step.points.slice(1).map(({ zone, ...p }) => p);
   if (step.points && !step.points.length) delete step.points;
   if ('optional' in tags) step.optional = true;
@@ -311,7 +299,6 @@ function parseGuide(text, variant, faction, report, zones) {
 
 const emptyReport = () => ({ listed: 0, skipped: 0, parsed: 0, world: 0, zone: 0, unresolved: 0, unresolvedZones: {}, ignored: {}, unknown: {} });
 
-// Adds an extra guide's directive counts to the route's report; its unresolved zones went with its dropped steps.
 function mergeCounts(report, own) {
   report.world += own.world;
   report.zone += own.zone;
@@ -324,12 +311,8 @@ export function compileGuideText(text, { variant = 'standard', faction, zones } 
   return { guide: parseGuide(text, variant, faction, report, zones), report };
 }
 
-// The free TBC/Wrath-era guides (#tbc #wotlk) that carry the route on to level 30, where the Forever guides stop at 22-23.
-// GuideList-forever.xml does not list them; only their steps whose quests the Forever dump (data/quests) holds are kept.
 export const EXTRA_GUIDES = ['Guides/RestedXP Horde 20-30.lua', 'Guides/RestedXP Alliance 23-30.lua'];
 
-// The guide files the route uses, each with its variant (standard or survival): those GuideList-forever.xml lists,
-// then the extra guides that are installed.
 function routeFiles(rxpDir) {
   const read = (file) => () => readFileSync(join(rxpDir, ...file.split('/')), 'utf8');
   const list = readFileSync(join(rxpDir, 'Guides', 'GuideList-forever.xml'), 'utf8');
@@ -416,7 +399,6 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
       const own = extra ? emptyReport() : report;
       const guide = parseGuide(m[1], variant, faction, own, zones);
       if (extra) {
-        // A step in a zone Forever lacks (Blood Elf and Draenei starts) is dropped, not reported as unresolved.
         const before = guide.steps.length;
         guide.steps = guide.steps.filter((s) => s.unresolvedZone === undefined);
         guide.extra = true;
@@ -490,9 +472,6 @@ export function renderRouteLua({ guides, report }) {
   ].join('\n');
 }
 
-// ---- Per-faction data addons: each faction's route data is a LoadOnDemand addon that Tauracle loads after
-// login (Features/Route/Data.lua), so the loading screen parses neither faction's and a character never the other's.
-
 export const FACTIONS = ['Horde', 'Alliance'];
 
 /** The guides one faction's addon holds: the faction's own and those for either faction. */
@@ -543,14 +522,11 @@ export function writeFactionData(root, faction, file, text) {
   return files;
 }
 
-// ---- Aggregate route: QuestieDB quests (from /taur dump quests all) ordered per faction, level band and zone.
-
 const RACES = [[1, 'Human', 'Alliance'], [2, 'Orc', 'Horde'], [4, 'Dwarf', 'Alliance'], [8, 'NightElf', 'Alliance'],
   [16, 'Undead', 'Horde'], [32, 'Tauren', 'Horde'], [64, 'Gnome', 'Alliance'], [128, 'Troll', 'Horde'],
   [2 ** 32, 'Skyborne', 'Alliance'], [2 ** 33, 'Skyborne', 'Horde']];
 const CLASSES = [[1, 'Warrior'], [2, 'Paladin'], [4, 'Hunter'], [8, 'Rogue'], [16, 'Priest'], [64, 'Shaman'], [128, 'Mage'], [256, 'Warlock'], [1024, 'Druid']];
 const FACTION_LETTER = { Horde: 'H', Alliance: 'A' };
-// QuestieDB src/corrections/enum/quests.lua: questFlags RAID 64, DAILY 4096, WEEKLY 32768, MONTHLY 65536; specialFlags REPEATABLE 1.
 const QUEST_FLAG = { raid: 64, periodic: [4096, 32768, 65536] };
 const DANGER_RADIUS = 0.05;
 const DANGER_LEVELS = 3;
@@ -565,7 +541,6 @@ function questFilter(quest, faction) {
   if (quest.races) {
     const races = RACES.filter(([bit, , f]) => f === faction && hasBit(quest.races, bit)).map(([, name]) => name);
     if (!races.length) return null;
-    // A mask with every classic race of the faction is the whole faction, Skyborne included (older masks lack its bit).
     const classic = RACES.filter(([bit, name, f]) => f === faction && name !== 'Skyborne' && hasBit(quest.races, bit)).length;
     if (classic < 4) parts.push(races.join('/'));
   }
@@ -653,7 +628,6 @@ function orderTasks(quests, start) {
     let pick = null;
     let pickDistance = Infinity;
     for (const t of open.length ? open : left) {
-      // A text-only objective (no point on the route) is done where the player already is.
       const [point, d] = t.points.length ? nearest(t.points, at) : [null, 0];
       if (d < pickDistance) [pick, pickDistance] = [{ task: t, point }, d];
     }
@@ -786,8 +760,6 @@ export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
   for (const [faction, bands] of Object.entries(leveling.factions)) {
     const guides = [];
     const placed = new Set();
-    // Contiguous levels: a band no quest fills widens the guides of the band before it (or, for the first band,
-    // the band after it), so every level from the first band to the last has a guide.
     let previous = null;
     let pendingFrom = null;
     for (const band of bands) {

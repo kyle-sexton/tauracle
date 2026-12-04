@@ -1,0 +1,13 @@
+remotes:
+  - git_url: https://github.com/melodic-software/claude-code-plugins
+    ref: main
+    refetch_frequency: 24h
+    configs:
+      - lefthook-remote.yml
+
+pre-push:
+  jobs:
+    - name: npm-test
+      run: |
+        test -d node_modules || { echo "node_modules missing: run npm ci"; exit 1; }
+        npm test

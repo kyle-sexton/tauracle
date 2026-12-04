@@ -12,7 +12,6 @@ local Automation = ns.Facade.Automation
 local performed = {}
 local cycle = {}
 
--- The current part's elements of `kind` whose filter applies, with the step and context.
 local function elements(kind)
   local out = {}
   if not ns.Facade.Route then return out end
@@ -63,8 +62,6 @@ local function pickKind(options, kind)
   end
 end
 
--- `.skipgossip`: no choices picks a lone option of a gossip with no quests; one choice N picks option N (or the
--- first option at NPC N); with more, the first is the NPC (0 any) and the rest are picked in turn (RXPGuides).
 local function skipChoice(element, npcId)
   local choices = element.choices
   if not choices then return 1 end
@@ -77,8 +74,6 @@ local function skipChoice(element, npcId)
   return choices[cycle[element] + 1]
 end
 
---- One route gossip action for an open gossip: a step-named option, the flight master or innkeeper option on a
---- flight or hearth step, or a skipped chat line. Called by the quest automation when it picked no quest.
 function Automation:RouteGossip()
   local options = api.GossipOptions()
   if #options == 0 then return end
@@ -133,7 +128,6 @@ ns.Events:On("TAXIMAP_OPENED", function()
   for _, node in ipairs(want ~= "" and api.TaxiNodes() or {}) do
     local reachable = node.kind ~= "CURRENT" and node.kind ~= "NONE" and node.kind ~= "DISTANT"
     if reachable and node.name and string.find(string.upper(node.name), want, 1, true) then
-      -- The flight timer (Features/Travel/Flights.lua) learns where this flight goes, as a hover tells it for the player's click.
       if ns.Flights then ns.Flights:Expect(node.index) end
       if api.FlyToNode(node.index) then
         performed[element] = true

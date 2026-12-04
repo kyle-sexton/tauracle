@@ -1,11 +1,9 @@
--- Shows the Gear verdict on each group loot roll frame ("Upgrade +N%"). An overlay only: the player rolls.
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local LootRoll = {}
 
---- The overlay text for a verdict, or nil when the item is no upgrade.
 function LootRoll.Text(v)
   if not (v and v.isUpgrade) then return nil end
   if v.percent then return string.format("Upgrade +%.1f%%", 100 * v.percent) end
@@ -26,7 +24,6 @@ function LootRoll:Show(rollId)
   if text then frame.tauracleVerdict:Show() else frame.tauracleVerdict:Hide() end
 end
 
--- The game opens its roll frame on the same event; the overlay waits a frame so it lands on the shown one.
 local show = api.Protect("loot roll", function(rollId) LootRoll:Show(rollId) end)
 ns.Events:On("START_LOOT_ROLL", function(rollId) api.After(0, function() show(rollId) end) end)
 

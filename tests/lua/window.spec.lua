@@ -33,7 +33,6 @@ ns.Settings:Use(ns.SettingsAdapters.Memory.New())
 ns.Sources = ns.SourceRegistry.New()
 __deferred["addon/Tauracle/Core/Bootstrap.lua"]("Tauracle", ns)
 
--- The window view as Display/Window.lua offers it: the tab and sections last drawn.
 local drawn
 ns.WindowView = {
   Show = function(_, tab, sections) drawn = { tab = tab, sections = sections } end,

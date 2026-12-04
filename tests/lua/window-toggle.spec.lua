@@ -18,7 +18,6 @@
 local ns = __addon_ns
 local api = ns.ClientApi
 
--- A frame that is shown when made, as the game's are, and runs its OnHide when a shown frame hides.
 local function fake()
   local object = { shown = true, scripts = {} }
   object.Show = function(self) self.shown = true end

@@ -1,17 +1,9 @@
--- Onboarding slice: the setup wizard's steps and answers (T15). It preselects a spec from spent talent points
--- (D10), opens the wizard (Features/Onboarding/Wizard.lua) at login until it is done, saves the choice through
--- Kernel/Plan (CharacterChoice) and the option values through the settings port, and after a respec offers the
--- wizard again (C18). The steps are a pure model (Onboarding.Flow) the view only shows and drives.
 local _, ns = ...
 
 local api = ns.ClientApi
 
--- The menu group asked last and on every character: its options are per character (CombatSetup/Options.lua), and
--- a finish with combatSetup on leads into the combat setup offer (CombatSetup/Setup.lua listens to the switch).
 local COMBAT = "Combat"
 
--- The wizard's mode dropdown: level fast (preselected), level fast on the survival route, or complete
--- everything (route off). Saved as mode fast | complete plus safe.
 local MODES = {
   { label = "Level fast", value = "fast" },
   { label = "Level fast, safely", value = "safe" },
@@ -22,8 +14,6 @@ local Onboarding = { modes = MODES }
 
 local function generated() return ns.GeneratedPlan or { defaults = {}, specs = {} } end
 
---- The spec to preselect: the primaryForTab spec of the tab with the most points; with no points or a tie
---- for the most, the class's leveling spec.
 function Onboarding.Preselect(classId, tabPoints)
   local plan = generated()
   local leveling = plan.defaults[classId]
@@ -42,7 +32,6 @@ function Onboarding.Preselect(classId, tabPoints)
   return leveling
 end
 
---- The class's specs as dropdown entries, in spec id order.
 function Onboarding.Specs(classId)
   local byId = generated().specs[classId] or {}
   local ids = {}
@@ -64,8 +53,6 @@ local function tabPoints(tabs)
   return list
 end
 
---- The groups the setup steps through, from the options defined now: each menu group's switches, Combat last and
---- marked `always`. A list option (kind "set") is no step's: its recommended value would clear the player's list.
 function Onboarding.Groups(settings)
   local groups, combat = {}, nil
   for _, name in ipairs(settings:Groups()) do
@@ -84,13 +71,9 @@ function Onboarding.Groups(settings)
   return groups
 end
 
--- The setup's steps: goal, spec, then one per group. While `keep` is on, only the groups marked `always` are
--- steps; the others keep the values they have. A shown value is the player's edit, else the value the goal
--- recommends, so Back keeps edits and a goal change moves only what the player has not touched.
 local Flow = {}
 Flow.__index = Flow
 
---- input: { goal, spec, groups (Onboarding.Groups), keep (the account has settings: keep them by default) }.
 function Flow.New(input)
   return setmetatable({ input = input, goal = input.goal, spec = input.spec, keep = input.keep == true,
     edits = {}, skipped = {}, current = "goal" }, Flow)
@@ -118,8 +101,6 @@ function Flow:Value(o)
   return edit
 end
 
---- The step to show: { id, kind = "goal" | "spec" | "group", number, count, first, last, goal, spec, keep, canKeep,
---- options = { { key, label, description, value, recommended } } on a group step }.
 function Flow:Current()
   local steps, i = at(self)
   local step = steps[i]
@@ -135,7 +116,6 @@ function Flow:Current()
   return view
 end
 
--- Moves by one step; true when that moves past the last one (the setup is finished).
 local function move(self, by)
   local steps, i = at(self)
   local to = steps[i + by]
@@ -150,8 +130,6 @@ end
 
 function Flow:Back() move(self, -1) end
 
---- Leaves the step's values as they were before the setup (the goal and spec as saved) and moves on; true when
---- that finishes the setup.
 function Flow:Skip()
   if self.current == "goal" then self.goal = self.input.goal end
   if self.current == "spec" then self.spec = self.input.spec end
@@ -164,8 +142,6 @@ function Flow:SetSpec(spec) self.spec = spec end
 function Flow:SetValue(key, value) self.edits[key] = value end
 function Flow:SetKeep(keep) self.keep = keep == true end
 
---- { goal, spec, values = { { key, value } } of the groups walked, steps (every step id, kept groups too),
---- skipped and kept (step ids) }.
 function Flow:Result()
   local result = { goal = self.goal, spec = self.spec, values = {}, steps = { "goal", "spec" }, skipped = {}, kept = {} }
   for _, id in ipairs({ "goal", "spec" }) do
@@ -186,7 +162,6 @@ end
 
 Onboarding.Flow = Flow
 
---- What the wizard shows: the class, its talent tabs with points, the specs and the preselected answers.
 function Onboarding:Model()
   local classId = api.PlayerClassId()
   local tabs = api.TalentTabs()
@@ -199,9 +174,6 @@ function Onboarding:Model()
   }
 end
 
---- Saves a finished setup (Flow:Result): the spec and goal, then each value that differs from what the character
---- sees, through the settings port (the account, or the character for a perCharacter option); marks the account
---- set up, journals a `wizard` entry and has every slice redraw.
 function Onboarding:Finish(model, result)
   local goal = result.goal
   ns.Plan:SaveChoice(result.spec, goal == "complete" and "complete" or "fast", goal == "safe")
@@ -228,8 +200,6 @@ function Onboarding:Finish(model, result)
   ns.Features:Changed()
 end
 
---- Opens the wizard out of combat, its answers preselected now (talent data can be empty at login) and its
---- groups read now (some slices define their options after this file loads).
 function Onboarding:Open()
   ns.CombatQueue:Run(function()
     local model = Onboarding:Model()
@@ -239,8 +209,6 @@ function Onboarding:Open()
   end)
 end
 
---- After a talent change: when the points now preselect a spec on another tab than the saved one, says so
---- once and offers the wizard.
 function Onboarding:CheckRespec(event)
   if not ns.Plan:WizardDone() then return end
   local classId, saved = api.PlayerClassId(), ns.Plan:Spec()
@@ -258,8 +226,6 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin, isReload)
   if not (isLogin or isReload) or ns.Plan:WizardDone() then return end
   api.After(2, function() Onboarding:Open() end)
 end)
--- PLAYER_TALENT_UPDATE is not confirmed on this client; Events skips it when unknown. CHARACTER_POINTS_CHANGED
--- is the event the installed Details watches for classic talent trees.
 for _, event in ipairs({ "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED" }) do
   ns.Events:On(event, function() Onboarding:CheckRespec(event) end)
 end

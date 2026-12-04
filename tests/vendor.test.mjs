@@ -96,10 +96,6 @@ test('the area-to-map table is generated with overrides applied', async (t) => {
   assert.deepEqual(ns.AreaToUiMap, { 0: 0, 1: 1426, 12: 1453, 141: 1438 });
 });
 
-// Expected weights are worked by hand from the synthetic ScaleTemplates.lua and ClassicHawsJon.lua fixtures, in the
-// order Pawn applies at login: template starter values with the class never-usable list, the provider's weights on
-// top, zero weights dropped, then the Forever corrections (Mana, Health, resilience and spell power dropped; an
-// ignore weight on a primary stat dropped; spell hit, crit and haste folded into hit, crit and haste, larger wins).
 test('Pawn\'s Forever scales are extracted with the template merge, keyed by class and spec', async (t) => {
   const { out } = await runAsync(t);
   const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'Pawn', 'Scales.lua'), 'utf8');
@@ -187,8 +183,6 @@ test('RestedXP\'s curated trainer list is vendored per class as a set of spell i
   assert.deepEqual(list, { DRUID: { 1126: true, 774: true, 8921: true } });
 });
 
-// Expected values are read off the synthetic db.lua and dangerousMobs.lua fixtures by hand: map percentages over 100,
-// Elwynn Forest 1429 and Dun Morogh 1426 from the fixture zone table, Hellfire Peninsula absent from it.
 test('RestedXP\'s low-health tables are vendored with the Night Elf key as the game\'s race token, empty lists dropped', async (t) => {
   const { out } = await runAsync(t);
   const source = readFileSync(join(out, 'Tauracle', 'Vendor', 'RestedXP', 'Survival.lua'), 'utf8');

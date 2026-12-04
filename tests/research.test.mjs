@@ -26,7 +26,6 @@ test('each class has exactly one leveling spec, and each talent tab exactly one 
   }
 });
 
-// The refresh job's live overlay (data/live/research/, git-ignored) must meet the same bar as the tracked files.
 const live = (s) => join('data', 'live', 'research', basename(s.research));
 const files = [...specs.map((s) => [s, s.research]), ...specs.filter((s) => existsSync(join(root, live(s)))).map((s) => [s, live(s)])];
 

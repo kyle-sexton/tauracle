@@ -1,16 +1,3 @@
--- Shared spots: objective spots other Tauracle players send over the addon channel (Features/Quests/Sync.lua), with
--- the checks Next Step's sharing lacks (.work/tauracle/deepdive/NextStep.md section 3.5). A message counts
--- only on the PARTY, RAID or GUILD channel, from a player in the group or guild on that channel, never from the
--- player; each spot must lie within AREA_YARDS of the objective's spawns QuestieDB knows (none known: refused); text is
--- stripped of UI escape codes and capped; each sender gets RATE spots a minute and SESSION a session; the store holds
--- CAP spots (oldest dropped) and forgets each after 30 days. A shared spot shows at once, only where neither the
--- player's own nor Next Step's data has one (Features/Quests/Spots.lua): unverified from one sender, verified once two
--- senders agree within MERGE_YARDS, or once the player finishes the objective there or says "Seen it" there. "Wrong
--- spot" hides it for the player and sends a dispute; two disputes from different players drop it on every client
--- that hears them, and the spot stays dropped until it expires.
--- Wire format: "T1~S;<questId>;<objective>;<instance>;<x>;<y>;<name>~D;<questId>;<objective>;<instance>;<x>;<y>;",
--- at most 250 bytes a message; S is a spot, D a dispute of the spots there. Clients before disputes read S entries
--- only, so they skip D ones.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -21,8 +8,6 @@ local Share = {
   CHANNELS = { PARTY = true, RAID = true, GUILD = true },
 }
 
---- Text with WoW UI escape codes (|c colours, |T textures, |H links, |A atlases, |K, |r, |n), every other "|" and
---- control characters removed, spaces collapsed and trimmed, cut to `max` characters; nil when nothing is left.
 function Share.Plain(text, max)
   if type(text) ~= "string" then return nil end
   text = string.gsub(text, "|c%x%x%x%x%x%x%x%x", "")
@@ -35,7 +20,6 @@ function Share.Plain(text, max)
   return text ~= "" and text or nil
 end
 
---- A shared name as kept: Plain, without the wire separators, at most MAX_TEXT characters.
 function Share.Clean(text)
   return Share.Plain(type(text) == "string" and string.gsub(text, "[;~]", " ") or nil, Share.MAX_TEXT)
 end
@@ -45,7 +29,6 @@ local function entryText(e)
   return string.format("S;%d;%d;%d;%.1f;%.1f;%s", e.questId, e.index, e.inst, e.x, e.y, Share.Clean(e.sub) or "")
 end
 
---- The messages that carry `entries` ({ questId, index, inst, x, y, sub?, dispute? }), each within MAX_MESSAGE bytes.
 function Share.Pack(entries)
   local out, current = {}, Share.VERSION
   for _, e in ipairs(entries) do
@@ -71,7 +54,6 @@ local function integer(text, lo, hi)
   return n and math.floor(n) == n and n or nil
 end
 
---- The entries of a message, each well formed, a dispute with `dispute` set; nil for another version or no entry.
 function Share.Decode(message)
   if type(message) ~= "string" or #message > 255 then return nil end
   local parts = {}
@@ -90,15 +72,12 @@ function Share.Decode(message)
   return #out > 0 and out or nil
 end
 
--- A realm as compared: no spaces or hyphens (as GetNormalizedRealmName writes it), lower case; nil for none.
 local function realmKey(realm)
   if type(realm) ~= "string" then return nil end
   realm = string.lower((string.gsub(realm, "[%s%-]", "")))
   return realm ~= "" and realm or nil
 end
 
---- A sender's name and realm from "Name", "Name-Realm" or "Name Realm" (this client writes the last; player names hold
---- no space or hyphen); the realm without spaces or hyphens, nil when not given.
 function Share.Split(name)
   if type(name) ~= "string" then return nil end
   local base, realm = string.match(name, "^%s*([^%s%-]+)[%s%-]*(.-)%s*$")
@@ -107,8 +86,6 @@ function Share.Split(name)
   return base, realm ~= "" and realm or nil
 end
 
---- A player name as one sender: "Bob" for "Bob", "Bob-Realm" and "Bob Realm" on the player's own realm, else
---- "Bob-Realm".
 function Share.Name(name, realm)
   local base, theirs = Share.Split(name)
   if not base then return nil end
@@ -116,8 +93,6 @@ function Share.Name(name, realm)
   return base .. "-" .. theirs
 end
 
---- Whether `name` is the player (`self` on `realm`), with or without a realm; with the player's realm unknown, the
---- name alone decides.
 function Share.IsSelf(name, self, realm)
   local base, theirs = Share.Split(name)
   if not base or base ~= self then return false end
@@ -126,7 +101,6 @@ end
 
 local rates = {}
 
--- Whether the sender may add one more spot now (RATE a minute, SESSION a session); counts it when it may.
 local function allowed(sender, now)
   local r = rates[sender]
   if not r or now - r.start >= Share.RATE_WINDOW then
@@ -140,7 +114,6 @@ end
 
 function Share.ResetRates() rates = {} end
 
---- Forgets expired spots and keeps the CAP newest; returns how many are kept.
 function Share.Prune(store, now)
   local all = {}
   for key, bySender in pairs(store) do
@@ -174,8 +147,6 @@ local function count(t)
   return n
 end
 
---- Records `who`'s dispute on the spots of `key` within MERGE_YARDS of `point`; a spot two different players dispute
---- is dropped. Returns how many spots it touched.
 function Share.Dispute(store, key, point, who, now)
   local touched = 0
   for sender, s in pairs(store[key] or {}) do
@@ -189,8 +160,6 @@ function Share.Dispute(store, key, point, who, now)
   return touched
 end
 
--- Files one sender's spot. A spot sent again near the one held keeps what the player and the disputes said of it
--- (a dropped one stays dropped and keeps its age, so it still expires); one from farther away replaces it.
 local function keep(store, key, sender, e, now)
   local bySender = store[key] or {}
   local held = bySender[sender]
@@ -205,9 +174,6 @@ local function keep(store, key, sender, e, now)
   return true
 end
 
---- Takes one message into `store` ({ [key] = { [sender] = spot } }). meta = { channel, sender, now }; deps = { self,
---- realm, member(channel, sender), area(questId, index, spot) }. Returns the spots kept and why the rest were not
---- ("channel", "self", "sender", "format", "rate", "area", "dropped"); a dispute counts as kept when it touched a spot.
 function Share.Receive(store, message, meta, deps)
   if not Share.CHANNELS[meta.channel] then return 0, "channel" end
   local sender = Share.Name(meta.sender, deps.realm)
@@ -234,8 +200,6 @@ function Share.Receive(store, message, meta, deps)
   return kept, why
 end
 
---- Drops the player's own spots from `store` (kept before senders were matched with their realm) and files every
---- other sender under its Share.Name, the newest spot winning. Returns how many own spots it dropped.
 function Share.Tidy(store, self, realm)
   local dropped = 0
   for key, bySender in pairs(store) do
@@ -254,10 +218,6 @@ function Share.Tidy(store, self, realm)
   return dropped
 end
 
---- The shared spot to show for `key` and how many senders it stands for; nil when none is left. The spot is
---- { x, y, inst, sub, verified, senders = names }: the largest group of senders within MERGE_YARDS of one of them,
---- averaged, verified when two or more agree or the player finished or saw it there (`mine`); with no two agreeing, a
---- spot the player verified, else the newest, unverified. Hidden, dropped and expired spots never count.
 function Share.Pick(store, key, now)
   local spots = {}
   for sender, s in pairs(store[key] or {}) do
@@ -288,8 +248,6 @@ function Share.Pick(store, key, now)
     senders = names }, #best
 end
 
---- Marks the spots of `key` within MERGE_YARDS of `point` verified by the player (they finished the objective there,
---- or said "Seen it" there). Returns how many it marked.
 function Share.Verify(store, key, point)
   local marked = 0
   for _, s in pairs(store[key] or {}) do
@@ -300,8 +258,6 @@ function Share.Verify(store, key, point)
   return marked
 end
 
---- Hides the spots of `key` within MERGE_YARDS of `point` for the player and records the player's (`self`) dispute.
---- Returns how many it hid.
 function Share.Hide(store, key, point, self, now)
   local hidden = 0
   for _, s in pairs(store[key] or {}) do
@@ -313,10 +269,8 @@ function Share.Hide(store, key, point, self, now)
   return hidden
 end
 
---- Whether `here` (a world point) is close enough to `spot` to say "Seen it": within MERGE_YARDS.
 function Share.CanSee(spot, here) return spot ~= nil and here ~= nil and near(spot, here) end
 
--- The account's shared spots, in the settings store.
 function Share:Store()
   local settings = ns.Settings
   if not settings.adapter then
@@ -333,19 +287,14 @@ end
 
 function Share:Spot(key) return Share.Pick(self:Store(), key, api.Now()) end
 
---- The player finished objective `key` at `point` (world yards): the shared spots there turn verified.
 function Share:Completed(key, point) return Share.Verify(self:Store(), key, point) end
 
---- "Seen it" on the shown spot of `key`: verifies it when `here` (the player's world point) is within MERGE_YARDS.
---- Returns whether it did.
 function Share:Seen(key, here)
   local spot = self:Spot(key)
   if not Share.CanSee(spot, here) then return false end
   return Share.Verify(self:Store(), key, spot) > 0
 end
 
---- "Wrong spot" on the shown spot of an objective, said by `player` (the player's name): hides it for the player and
---- returns the dispute to send ({ questId, index, inst, x, y, dispute = true }), nil when nothing is shown.
 function Share:Wrong(questId, index, player)
   local key = ns.QuestSpots.Key(questId, index)
   local spot = self:Spot(key)
@@ -354,7 +303,6 @@ function Share:Wrong(questId, index, player)
   return { questId = questId, index = index, inst = spot.inst, x = spot.x, y = spot.y, dispute = true }
 end
 
---- Forgets every shared spot. Returns how many there were.
 function Share:Clear()
   local count = 0
   for _, bySender in pairs(self:Store()) do
@@ -364,7 +312,6 @@ function Share:Clear()
   return count
 end
 
---- Shared spots held, and how many objectives have a verified one.
 function Share:Counts()
   local store, now, spots, verified = self:Store(), api.Now(), 0, 0
   for key, bySender in pairs(store) do

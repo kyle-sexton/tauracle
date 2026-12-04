@@ -1,5 +1,3 @@
-// Copies source addons' code and data from the game's AddOns folder into this repository's addon/ tree.
-// Copies are git-ignored and rebuilt by re-running this tool. Usage: node tools/vendor.mjs
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
@@ -26,8 +24,6 @@ const LIBS = [
 // RXPGuides ships its Ace3 copies without Ace3's BSD notice; GatherLite (a source already) ships it.
 const ACE_LICENCE = join('GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt');
 
-// QuestieDB reads its data from its own TOC metadata by addon name, so it stays its own addon folder,
-// renamed to Tauracle_QuestieDB with a manifest whose name matches the folder.
 function vendorQuestieDB(addonsDir, outRoot) {
   const dest = join(outRoot, 'Tauracle_QuestieDB');
   rmSync(dest, { recursive: true, force: true });
@@ -37,8 +33,6 @@ function vendorQuestieDB(addonsDir, outRoot) {
   renameSync(join(dest, 'QuestieDB_Forever.toc'), toc);
   const text = readFileSync(toc, 'utf8').replaceAll('Interface\\AddOns\\QuestieDB\\', 'Interface\\AddOns\\Tauracle_QuestieDB\\');
   writeFileSync(toc, text);
-  // The original QuestieDB and Questie keep the LibQuestieDB and QuestDB/NpcDB/... globals; the copy
-  // publishes only TauracleQuestieDB, so loading after Questie never swaps Questie's data out.
   const apiFile = join(dest, 'src', 'api.lua');
   const api = readFileSync(apiFile, 'utf8')
     .replace(/^(\s*)_G\[entityType\.name \.\. "DB"\] = entity$/m, '$1-- Tauracle copy: entity globals stay with the original QuestieDB')
@@ -49,8 +43,6 @@ function vendorQuestieDB(addonsDir, outRoot) {
   return { source: 'QuestieDB', version: contract ? `contract-${contract[1]}` : 'unknown' };
 }
 
-// Upstream LibStub libraries from RXPGuides (Questie's HereBeDragons is a QuestieLoader module that needs
-// Questie loaded). HereBeDragons is renamed so it never shares an instance with another addon's copy.
 export function vendorLibs(addonsDir, outRoot) {
   for (const file of LIBS) {
     const text = readFileSync(join(addonsDir, 'RXPGuides', 'libs', file), 'utf8');
@@ -62,7 +54,6 @@ export function vendorLibs(addonsDir, outRoot) {
   const aceLicence = join(addonsDir, ACE_LICENCE);
   if (!existsSync(aceLicence)) throw new Error(`${ACE_LICENCE} is missing; Ace3's notice must travel with its copy`);
   cpSync(aceLicence, join(outRoot, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt'));
-  // The route arrow's art (Display/Arrow.lua).
   const arrow = join(addonsDir, 'RXPGuides', 'Textures', 'rxp_navigation_arrow-1.blp');
   if (existsSync(arrow)) {
     mkdirSync(join(outRoot, 'Tauracle', 'Vendor', 'Textures'), { recursive: true });
@@ -71,7 +62,6 @@ export function vendorLibs(addonsDir, outRoot) {
   return { source: 'RXPGuides-Libs', version: 'copied' };
 }
 
-// Questie's zone tables are Lua source held in strings ([[return { ... }]]); the override table wins.
 function vendorZones(addonsDir, outRoot) {
   const src = readFileSync(join(addonsDir, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8');
   const table = (name) => {
@@ -96,10 +86,6 @@ function vendorZones(addonsDir, outRoot) {
   return { source: 'QuestieDB-Zones', version: `${areas}-areas` };
 }
 
-// Pawn's scale files are code that registers scales with Pawn. Run its templates and the HawsJon provider in wasmoon
-// with Pawn's entry points stubbed as the Forever client, and keep only the numbers: each scale's template starter
-// values (Pawn's own builder), the provider's weights and the class never-usable list. pawnWeights then merges them
-// the way installed Pawn does at login, into ns.PawnScales[classId][specId or 0] = weights.
 const PAWN_IGNORE = -1000000;
 const PAWN_STUBS = String.raw`
 VgerCore = { IsClassic = false, IsBurningCrusade = false, IsForever = true, Fail = function(m) error(m) end }
@@ -122,13 +108,10 @@ end
 function PawnAddPluginScaleProvider(_, _, addScales) addScales() end
 `;
 
-// Stats Pawn drops from every scale on Forever: gone from the game, or never on a Forever item.
 const PAWN_DROPPED = ['Mana', 'Health', 'BaseArmor', 'BonusArmor', 'Multistrike', 'ResilienceRating', 'SpellPower',
   'Corruption', 'DominationSocket', 'PrismaticSocket', 'RedSocket', 'YellowSocket', 'BlueSocket', 'MetaSocket',
   'CogwheelSocket', 'ShaTouchedSocket', 'ColorlessSocket'];
-// Primary stats are on all armor, so Pawn never lets a scale mark them unusable.
 const PAWN_UNIGNORABLE = ['Strength', 'Agility', 'Stamina', 'Intellect'];
-// Forever merged melee and spell ratings: the spell rating folds into the melee one and the larger weight stays.
 const PAWN_FOLDS = [['HitRating', 'SpellHitRating'], ['CritRating', 'SpellCritRating'], ['HasteRating', 'SpellHasteRating']];
 
 /** One scale's weights as Pawn applies them on Forever, from the starter values, the provider and the never-usable list. */
@@ -173,8 +156,6 @@ async function vendorPawn(addonsDir, outRoot) {
   return { source: 'Pawn-Scales', version: `${__scales.length}-scales` };
 }
 
-// RestedXP's Forever stat weights (DB/forever/StatWeights.lua, data in a code file): run in wasmoon as the Forever
-// client and keep each level band's numbers, zero weights dropped and names trimmed, as ns.RXPStatWeights = [ set ].
 // CC BY-NC-SA: the copy stays git-ignored under Vendor/ and its LICENSE travels with it.
 async function vendorRXPWeights(addonsDir, outRoot) {
   const src = join(addonsDir, 'RXPGuides');
@@ -202,8 +183,6 @@ async function vendorRXPWeights(addonsDir, outRoot) {
   return { source: 'RXPGuides-StatWeights', version: `${sets.length}-sets` };
 }
 
-// RestedXP's curated "spells worth training" per class (DB/forever/spells.lua defaultSpellList, by level), kept
-// as ns.RXPTrainerSpells[classFile] = { [spellId] = true }; the race keys (cooking, riding) are left out.
 async function vendorRXPTrainerList(src, dest) {
   const file = join(src, 'DB', 'forever', 'spells.lua');
   if (!existsSync(file)) return;
@@ -242,8 +221,6 @@ export function tableLiteral(src, name) {
   return null;
 }
 
-// RestedXP keys a race's emergency spells by its English name; the game's race token has no space (UnitRace's second
-// return, RXPGuides.lua:243), so 'Night Elf' never matched.
 const RACE_TOKENS = { 'Night Elf': 'NightElf' };
 
 /** One place per row from a dangerous-mob Location: each `.pin` point, and a `.line` patrol at its first point. */
@@ -265,10 +242,6 @@ export function dangerPlaces(location, zones) {
   return { places, unresolved };
 }
 
-// RestedXP's low-health tables (DB/forever/db.lua emergencyItems, emergencySpells: only the two literals are run) and its
-// dangerous mobs (DB/forever/dangerousMobs.lua, both factions), as ns.RXPEmergency = { items = { [itemId] = name },
-// spells = { [race token or class] = { [spellId] = name } } } and ns.RXPDangers[faction][uiMapId] = { { name, min, max,
-// class, move?, notes?, x, y, patrol? } }. Zone names resolve through QuestieDB's zone table; Outland zones do not.
 async function vendorRXPSurvival(addonsDir, outRoot) {
   const src = join(addonsDir, 'RXPGuides', 'DB', 'forever');
   if (!existsSync(join(src, 'db.lua')) || !existsSync(join(src, 'dangerousMobs.lua'))) return { source: 'RXPGuides-Survival', version: 'missing' };
@@ -321,8 +294,6 @@ async function vendorRXPSurvival(addonsDir, outRoot) {
   return { source: 'RXPGuides-Survival', version: `${count}-places-${unresolved}-unresolved` };
 }
 
-// The data-file header RestedXP's DB files open with, spelled differently per file (`local _,addon = ...`,
-// `local addonName, addon = ...`).
 const RXP_HEADER = /^local\s+\w+\s*,\s*addon\s*=\s*\.\.\.\s*$/m;
 
 /** Each name-keyed table of a numeric-or-string-keyed Lua table read through wasmoon (an array or an object). */
@@ -351,7 +322,6 @@ export async function rxpTravel(dir) {
   let timed = 0;
   for (const [faction, nodes] of entries(__fp)) {
     const names = Object.fromEntries(entries(nodes).filter(([, n]) => n?.name).map(([id, n]) => [id, n.name]));
-    // Every named flight master is listed, timed or not, so the addon knows each name a `.fp` step may mean.
     const times = (flights[faction] = Object.fromEntries(Object.values(names).map((name) => [name, {}])));
     for (const [id, node] of entries(nodes)) {
       for (const [to, seconds] of entries(node)) {
@@ -393,17 +363,12 @@ function copyLicence(src, dest, source) {
   cpSync(file, join(dest, 'LICENSE'));
 }
 
-// WhatsTraining's Forever class files register data per class with wt.forClass(token) and set a few wt.* tables.
-// Run them in wasmoon with those entry points stubbed and keep only the data:
-// ns.TrainerSpells[classFile][level] = spells, and ns.TrainerData = { overridden, petAbilities, questSpells,
-// factions, tomes, weapons, ranks }. Weapon skills also need the shared Classes/WeaponSkills.lua run first.
 const WT_STUB = [
   '__wt = { ClassData = {}, gameVersion = "forever", locale = "enUS", L = { OR = " or " } }',
   'tinsert = table.insert',
   'function __wt.forClass(token) __wt.ClassData[token] = __wt.ClassData[token] or {} return __wt.ClassData[token] end',
 ].join('\n');
 const wtBody = (path) => readFileSync(path, 'utf8').replace(/^﻿/, '').replace(/^local _, wt = \.\.\.$/m, 'local _, wt = nil, __wt');
-// Profession rank-ups (Apprentice to Journeyman and up) for the gathering skills and First Aid, by skill line id.
 const RANK_FILES = { 186: 'Mining.lua', 182: 'Herbalism.lua', 393: 'Skinning.lua', 129: 'FirstAid.lua' };
 
 async function whatsTrainingRanks(root) {
@@ -533,8 +498,6 @@ export async function questiePolicy(questieDir) {
     supplies: townsfolkSupplies(questieDir) };
 }
 
-// The food and drink item lists Questie's townsfolk menu finds vendors by (Modules/QuestieMenu/Townsfolk.lua
-// _UpdateFoodDrink), as { food = { itemId, ... }, drink = { ... } }.
 function townsfolkSupplies(questieDir) {
   const file = join(questieDir, 'Modules', 'QuestieMenu', 'Townsfolk.lua');
   if (!existsSync(file)) return { food: [], drink: [] };
@@ -620,7 +583,6 @@ async function vendorGatherLite(addonsDir, outRoot) {
   return { source: 'GatherLite-Nodes', version: `${kinds.size}-objects` };
 }
 
-// The installed addons this tool copies from, each with the manifest whose `## Version:` it reads.
 const SOURCE_TOCS = [
   ['QuestieDB', 'QuestieDB_Forever.toc'], ['RXPGuides', 'RXPGuides.toc'], ['Pawn', 'Pawn.toc'],
   ['WhatsTraining', 'WhatsTraining.toc'], ['GatherLite', 'GatherLite.toc'],

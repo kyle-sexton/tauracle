@@ -1,4 +1,3 @@
--- Spells, professions, talents, forms, combo points and buffs.
 local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
@@ -7,28 +6,22 @@ function ClientApi.KnownSpell(spellId)
   return plain(C_SpellBook.IsSpellKnown(spellId, Enum.SpellBookSpellBank.Player)) == true
 end
 
---- True when the spell is in the player's spellbook; a lower rank a higher one replaced can be known yet absent
---- here, and the reverse, so the trainer checks both (as WhatsTraining's Utils.lua isAbilityKnown does).
 function ClientApi.SpellInBook(spellId)
   return plain(C_SpellBook.IsSpellInSpellBook(spellId, Enum.SpellBookSpellBank.Player, false)) == true
 end
 
---- True when the active pet's spellbook holds the spell (a Warlock demon's tome-taught ability).
 function ClientApi.PetSpellInBook(spellId)
   return plain(C_SpellBook.IsSpellInSpellBook(spellId, Enum.SpellBookSpellBank.Pet, false)) == true
 end
 
--- Skill line ids, read by id so the game's language does not matter (as GatherLite's compat.lua does).
 local SKILL_LINE = { herbalism = 182, mining = 186, fishing = 356 }
 
---- The character's skill in a gathering profession (rank plus bonuses), or 0 when it is not trained.
 function ClientApi.GatheringSkill(skill)
   local info = SKILL_LINE[skill] and C_SkillInfo.GetSkillLineInfoByID(SKILL_LINE[skill])
   if not info then return 0 end
   return (plain(info.rank) or 0) + (plain(info.modifier) or 0)
 end
 
---- The trained rank (no bonuses) in the skill line with this id, or nil when the character lacks the skill.
 function ClientApi.SkillRank(skillLineId)
   local info = C_SkillInfo.GetSkillLineInfoByID(skillLineId)
   local rank = info and plain(info.rank)
@@ -82,7 +75,6 @@ local function traitName(configId, info)
   return plain(def and def.overrideName) or plain(spell and spell.name)
 end
 
---- { [talentName] = rank } over every talent tab.
 function ClientApi.TalentRanks()
   local ranks = {}
   local configId, treeId = traitTree()
@@ -97,7 +89,6 @@ function ClientApi.TalentRanks()
     return ranks
   end
   if not GetNumTalentTabs then return ranks end
-  -- Classic: GetTalentInfo returns name, icon, tier, column, rank.
   for tab = 1, GetNumTalentTabs() do
     for index = 1, GetNumTalents(tab) do
       local name, _, _, _, rank = GetTalentInfo(tab, index)
@@ -107,9 +98,6 @@ function ClientApi.TalentRanks()
   return ranks
 end
 
---- The trait node of the talent called `name` in the active config: { configId, nodeId, rank, maxRanks,
---- canPurchase } (canPurchaseRank: a point is free and its tier and prerequisite are met, as installed
---- EllesmereUIForeverEssentials_ClassicTalents.lua reads it), or nil without a trait tree or such a talent.
 function ClientApi.TalentNode(name)
   local configId, treeId = traitTree()
   if not configId then return nil end
@@ -123,21 +111,13 @@ function ClientApi.TalentNode(name)
   return nil
 end
 
---- Whether the active config holds ranks staged and not yet learned (a click in a talent window before its Learn),
---- which a commit would learn too; nil without the call.
 function ClientApi.TalentsStaged()
   local configId = traitTree()
   if not (configId and C_Traits.ConfigHasStagedChanges) then return nil end
   return plain(C_Traits.ConfigHasStagedChanges(configId)) == true
 end
 
--- The talent windows, whichever this client and its addons have: Blizzard's (Blizzard_TalentUI's PlayerTalentFrame
--- on Classic and TBC, Blizzard_PlayerSpells' PlayerSpellsFrame on Forever, as installed EnhanceQoLMover
--- frames_Camelot.lua:214-220 and :853-856 name them; ClassTalentFrame from Blizzard_ClassTalentUI), and installed
--- EUIStandaloneForeverEssentials' EUI_ClassicTalents, which that addon builds the first time it opens
--- (_ClassicTalents.lua:389-391, :502-509), so no ADDON_LOADED announces it.
 local TALENT_FRAMES = { "PlayerTalentFrame", "PlayerSpellsFrame", "ClassTalentFrame", "EUI_ClassicTalents" }
--- The windows made on first open, by the addon that makes them: looked for each second while that addon is loaded.
 local LAZY_FRAMES = { EUI_ClassicTalents = "EUIStandaloneForeverEssentials" }
 
 local function addonLoaded(name)
@@ -145,8 +125,6 @@ local function addonLoaded(name)
   return loaded ~= nil and plain(loaded(name)) == true
 end
 
---- Calls handler(frame) each time one of the talent windows shows, and at once for one already shown when found.
---- A window not made yet is looked for at each ADDON_LOADED, and a lazily made one once a second until found.
 function ClientApi.OnTalentFrameShow(handler)
   local pending = {}
   for _, name in ipairs(TALENT_FRAMES) do pending[name] = true end
@@ -177,9 +155,6 @@ function ClientApi.OnTalentFrameShow(handler)
   look()
 end
 
---- { name, points, raw } per talent tab. Two return shapes exist: (id, name, description, icon, pointsSpent)
---- as installed Details core/gears.lua reads it, and (name, icon, pointsSpent, ...) where the third return
---- is a number, as installed RXPGuides ItemUpgrades.lua tells them apart. `raw` keeps the first five returns.
 local function talentTabs()
   local tabs = {}
   local configId, treeId = traitTree()
@@ -209,8 +184,6 @@ local function talentTabs()
 end
 ClientApi.TalentTabs = talentTabs
 
---- Unspent talent points: Forever's trait tree currency; else the classic calls; else one point a level
---- from 10 (level - 9) minus the points in the tabs.
 function ClientApi.UnspentTalentPoints()
   local configId, treeId = traitTree()
   if configId then
@@ -224,7 +197,6 @@ function ClientApi.UnspentTalentPoints()
   return math.max(0, unspent)
 end
 
---- The stance-bar index of the form a spell id gives (Cat Form 768), or nil when the character lacks it.
 function ClientApi.FormIndex(spellId)
   for index = 1, plain(GetNumShapeshiftForms()) or 0 do
     local _, _, _, formSpell = GetShapeshiftFormInfo(index)
@@ -233,11 +205,8 @@ function ClientApi.FormIndex(spellId)
   return nil
 end
 
---- The player's combo points on the target (GetComboPoints; never energy), or nil when the game hides the count.
 function ClientApi.ComboPoints() return plain(GetComboPoints("player", "target")) end
 
---- Whether a unit stands where a buff reaches it: UnitInRange (about 40 yards, party members only) when the game
---- answers it, else UnitIsVisible, as installed EllesmereUIAuraBuffReminders reads range (_Auras.lua:398-412).
 local function nearby(unit)
   local inRange, checked = UnitInRange(unit)
   inRange, checked = plain(inRange), plain(checked)
@@ -250,8 +219,6 @@ local function buffable(unit)
     and plain(UnitCanAssist("player", unit)) == true and nearby(unit)
 end
 
---- The units a buff goes to, in order: you, each party member alive and near, then a friendly target that is
---- neither you nor in your party.
 function ClientApi.BuffUnits()
   local list = { "player" }
   for i = 1, 4 do
@@ -263,9 +230,6 @@ function ClientApi.BuffUnits()
   return list
 end
 
---- Whether the unit wears a helpful aura of one of these names (true or false), or nil when the game hides it or
---- has no call for it (C_UnitAuras.GetAuraDataBySpellName, as installed EllesmereUI_BuffPresets.lua
---- ForeverFamilyAura reads a buff family on Forever).
 function ClientApi.UnitHasAura(unit, names)
   local byName = C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName
   if not byName then return nil end

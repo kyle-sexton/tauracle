@@ -1,9 +1,3 @@
--- The Tauracle window's tabs as data. Each model is built from plain inputs only (Features/Window/Service.lua
--- gathers them from the slices), so a spec builds it from a hand-written table. A tab is a list of sections:
---   Section = { title, lines = { string }, actions? = { Action }, choice? = { label, value, choices, command } }
---   Action  = { label, command, args? = { string }, input? = { label, value, text? } } (text: any characters, not a number)
--- An action names a /taur command (Core/Bootstrap.lua) and its words; one with an input asks the window for a value,
--- which becomes the last word.
 local _, ns = ...
 
 local Models = {}
@@ -14,7 +8,6 @@ Models.TABS = {
   { id = "tools", label = "Tools" }, { id = "settings", label = "Settings" },
 }
 
--- The tab each /taur command opens with its output.
 Models.COMMAND_TABS = {
   route = "now", train = "training", talents = "training", check = "gear", why = "quests", orphans = "quests",
   dump = "tools", status = "tools", options = "settings", note = "now", share = "tools",
@@ -27,7 +20,6 @@ local function add(sections, title, lines, extra)
   return s
 end
 
--- The report a command left for the tab, first.
 local function withReport(report)
   local sections = {}
   if report then add(sections, report.title, report.lines) end
@@ -42,10 +34,6 @@ local function routeLines(view)
   return lines
 end
 
---- Now: the report, the alerts (notices, newest first), the current route step, the step list (the next steps, each
---- with its warnings and the player's note), then each section a later phase adds (`extra`). input = { report?, notices
---- = { { time, text } }, clock(time), loading?, current? = view, upcoming = { view }, extra = { Section } };
---- view = { text, where?, careful? = { string }, travel?, note? }.
 function Models.Now(input)
   local sections = withReport(input.report)
   local alerts = {}
@@ -149,12 +137,10 @@ local WHERE = { equipped = "worn", bags = "in your bags", merchant = "at the mer
   loot = "in the loot", reward = "as a quest reward" }
 local TRIGGER = { manual = "by hand", merchant = "merchant opened", bags = "bags changed", auction = "auction house results",
   loot = "loot opened", reward = "quest reward shown" }
--- Why Pawn's verdict was not compared (Sources/Pawn/Live.lua skipReason, and no-pawn when Pawn is not loaded).
 local SKIPPED = { ["pawn-silent-equipped"] = "worn (Pawn does not score an item you wear)", ["pawn-not-ready"] = "Pawn's data not loaded",
   ["no-tauracle-score"] = "no scale in your plan", ["not-pawn-scored"] = "scored from another source than Pawn",
   ["scale-hidden-in-pawn"] = "your scale is hidden in Pawn", ["no-pawn"] = "Pawn not loaded" }
 
--- "10 worn (...), 1 Pawn's data not loaded", most first.
 local function skippedText(skipped)
   local list = {}
   for reason, n in pairs(skipped or {}) do list[#list + 1] = { reason = reason, n = n } end
@@ -163,9 +149,6 @@ local function skippedText(skipped)
   return table.concat(list, ", ")
 end
 
---- Gear: whether the check runs by itself, and the last check (GearCheck.last, nil before any) with where its items
---- came from, what was checked and what was skipped and why, its upgrades and where Pawn disagrees. Check gear runs
---- one by hand from the Tools tab.
 function Models.Gear(last, running, clock, auto)
   local sections = {}
   local intro = auto and "Checked automatically when a merchant, loot, a quest reward or the auction house opens, and when your bags change."
@@ -201,13 +184,9 @@ function Models.Gear(last, running, clock, auto)
   return sections
 end
 
--- The quest log triage's parts (Quests:Triage), in the order the tab lists them.
 local TRIAGE = { { "turnin", "Turn in on the way" }, { "elsewhere", "Ready to turn in elsewhere" },
   { "abandon", "Not worth finishing" }, { "keep", "Keep" } }
 
---- Quests: the report, then the quest log sorted into Turn in, Ready elsewhere, Not worth finishing and Keep
---- (Quests:Triage: { turnin, elsewhere, abandon, keep } lists of { id, name, level?, reason }), each quest with why; `abandon` (Quests:AbandonAction) is the
---- Not worth finishing part's one-click button.
 function Models.Quests(report, triage, abandon)
   local sections = withReport(report)
   local total = 0
@@ -227,8 +206,6 @@ end
 
 local PROFESSIONS = { { "mining", "Mining", "ore" }, { "herbalism", "Herbalism", "herb" }, { "fishing", "Fishing", "fishing" } }
 
---- Gathering: each gathering skill, and the nodes the map pins show on this map by kind. skills = { mining = n, ... },
---- counts = { ore = n, herb = n, container = n, fishing = n }.
 function Models.Gathering(skills, counts, mapName)
   local lines = {}
   for _, p in ipairs(PROFESSIONS) do
@@ -258,7 +235,6 @@ local function value(v)
   return #text > MAX_VALUE and (text:sub(1, MAX_VALUE - 3) .. "...") or text
 end
 
---- One Journal entry as a line: "20:31:05 trainer level:12  count=2, total=600".
 function Models.LogLine(entry, clock)
   local keys = {}
   for k in pairs(entry.data or {}) do keys[#keys + 1] = k end
@@ -268,7 +244,6 @@ function Models.LogLine(entry, clock)
   return string.format("%s %s %s%s", clock(entry.time), entry.kind, tostring(entry.subject or ""), #parts > 0 and ("  " .. table.concat(parts, ", ")) or "")
 end
 
---- Log: the newest Journal entries first (60 at most), only `kind`'s when given, under a choice of every kind.
 function Models.Log(entries, kind, clock)
   local kinds, seen, lines = { { value = "all", label = "All kinds" } }, {}, {}
   local names = {}

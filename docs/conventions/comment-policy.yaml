@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/code-tidying/schemas/comment-policy.schema.json
+# Not a standards sync target (a kyle-sexton user repo, outside the org sync App), so this file states
+# posture and lint itself: https://github.com/melodic-software/standards/blob/main/distribution/sync-manifest.yml
+comment_posture: necessary
+comment_lint: block
+comment_lint_allow:
+  # reader: the Lua spec runner loads the files each spec names on these lines: https://github.com/kyle-sexton/tauracle/blob/main/tests/run-lua-specs.test.mjs
+  - '^-- (loads|defer): [^[:space:]]+$'
+comment_lint_exclude:
+  # reader: fixtures are read whole, each opening with the licence line fixture-licence.test.mjs asserts: https://github.com/kyle-sexton/tauracle/blob/main/tests/fixture-licence.test.mjs
+  - tests/fixtures/**

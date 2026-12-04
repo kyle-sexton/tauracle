@@ -1,9 +1,7 @@
--- The Gathering slice's options (Kernel/Settings.lua).
 local _, ns = ...
 
 local ALL = { fast = true, safe = true, complete = true }
 
--- Gathering detours slow a fast run, so only the slower goals recommend the pins.
 ns.Settings:Define({ key = "gatheringPins", group = "Gathering", label = "Gathering pins",
   description = "Marks herb, ore and chest spots for the professions you have trained.",
   default = true, recommended = { fast = false, safe = true, complete = true } })
@@ -16,7 +14,6 @@ ns.Settings:Define({ key = "gatherHerb", group = "Gathering", label = "Herbs",
   description = "Marks herbs, once Herbalism is trained and your skill reaches the herb.",
   default = true, recommended = ALL })
 
--- Chests clutter the map for a fast run.
 ns.Settings:Define({ key = "gatherContainer", group = "Gathering", label = "Chests",
   description = "Marks chests and other containers anyone can open.",
   default = true, recommended = { fast = false, safe = true, complete = true } })
@@ -49,7 +46,6 @@ ns.Settings:Define({ key = "gatheringLearn", group = "Gathering", label = "Learn
   description = "Remembers each node you gather that the shipped data lacks, and marks it from then on.",
   default = true, recommended = ALL })
 
--- The resource names the shipped data knows, for the ignore list.
 local function resources()
   local out = {}
   for _, object in pairs(ns.GatherObjects or {}) do out[object.name] = object.label or object.name end

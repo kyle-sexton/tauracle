@@ -1,13 +1,8 @@
--- A small movable dialog: a title, then rows (text, labelled dropdowns and switches) top to bottom, and buttons in
--- a row directly under them. Only the rows shown take space: Layout stacks them (Stack) and sizes the frame to
--- them (Size), at most 70% of the screen high, the rows scrolling past that. Text wraps in full. Callers hide and
--- show rows freely and call Layout after (Show does). The wizard (Features/Onboarding/Wizard.lua) and the combat
--- setup confirms build one; callers show it out of combat.
 local _, ns = ...
 
 local api = ns.ClientApi
 
-local TOP, GAP, BUTTONS = 44, 12, 40 -- title; gap above the button row; button row and bottom margin
+local TOP, GAP, BUTTONS = 44, 12, 40
 local CAP = 0.7
 local PAD = 6
 local INSET = 20
@@ -15,9 +10,6 @@ local INSET = 20
 local Dialog = {}
 Dialog.__index = Dialog
 
---- The frame for `content` units of rows on a screen `screen` high (nil: no cap): { height, view, scroll }, where
---- view is the height the rows get and scroll whether they scroll. `around` is the frame's height outside the rows
---- (a dialog's title and button row when nil).
 function Dialog.Size(content, screen, around)
   local fixed = around or (TOP + GAP + BUTTONS)
   local cap = screen and math.floor(screen * CAP)
@@ -25,7 +17,6 @@ function Dialog.Size(content, screen, around)
   return { height = fixed + content, view = content, scroll = false }
 end
 
---- Each row's offset from the top of the rows (false for a hidden row, which takes no space), and their height.
 function Dialog.Stack(rows)
   local offsets, y = {}, 0
   for i, row in ipairs(rows) do
@@ -44,7 +35,6 @@ function Dialog.New(name, title, width)
   local frame = api.CreateFrame("Frame", name, api.Global("UIParent"), "BackdropTemplate")
   frame:SetSize(width, 80)
   frame:SetPoint("CENTER")
-  -- Above the Tauracle window (HIGH strata, Display/Window.lua), and raised over other dialogs when shown.
   frame:SetFrameStrata("DIALOG")
   frame:SetToplevel(true)
   -- A solid ground, as the window's (the dialog texture let the window's text and buttons show through).
@@ -70,8 +60,6 @@ function Dialog.New(name, title, width)
     rows = {}, buttons = 0 }, Dialog)
 end
 
--- A row: its regions (the first decides whether it is shown), each placed at (x, its y + the row's top), y a
--- number or measured at layout, and its height, measured at layout.
 local function addRow(self, regions, height)
   local row = { regions = regions, height = height }
   self.rows[#self.rows + 1] = row
@@ -128,8 +116,6 @@ function Dialog:Text(text)
   return line
 end
 
---- A labelled dropdown over entries { { label, value } }; onChange(value), when given, runs on each pick. Returns
---- a control with Get(), Set(value) and Show(shown).
 function Dialog:Dropdown(label, entries, onChange)
   local text = self.content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   text:SetText(label)
@@ -155,8 +141,6 @@ function Dialog:Dropdown(label, entries, onChange)
   return control
 end
 
---- A switch with a label and its description wrapped in full under it; onClick(checked) runs on each click.
---- Returns a control with Get(), Set(checked, label, description) and Show(shown).
 function Dialog:Check(onClick)
   local check = api.CreateFrame("CheckButton", nil, self.content, "UICheckButtonTemplate")
   check:SetScript("OnClick", function(f) onClick(f:GetChecked() == true) end)
@@ -191,7 +175,6 @@ function Dialog:Check(onClick)
   return control
 end
 
---- A button in the row under the content, left to right; anchor "right" places it from the right edge instead.
 function Dialog:Button(text, onClick, anchor)
   local button = api.CreateFrame("Button", nil, self.frame, "UIPanelButtonTemplate")
   button:SetSize(110, 24)
@@ -208,8 +191,6 @@ end
 
 local asks = {}
 
---- A yes-or-no question, its dialog built once per `name`: `text`, then the `yes` button and "Not now". Hides and calls
---- onAnswer(true) or onAnswer(false), any failure caught (ClientApi.Protect). Show it out of combat.
 function Dialog.Ask(name, title, text, yes, onAnswer)
   local d = asks[name]
   if not d then

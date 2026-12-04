@@ -1,5 +1,3 @@
--- A summary line over the class trainer window: how many spells are left to train there, their cost against the
--- player's money, and which of the listed spells the ignore list holds back. It never buys anything.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -8,8 +6,6 @@ local Overlay = {}
 
 local function label(s) return s.rank and s.rank ~= "" and (s.name .. " (" .. s.rank .. ")") or s.name end
 
---- The summary for the open trainer's services (ClientApi.TrainerServices), or nil when nothing is available.
---- Spells RestedXP's list leaves out still count; they are named so the player can skip them.
 function Overlay.Text(services, training, money)
   local count, cost, ignored, skipped = 0, 0, {}, {}
   for _, s in ipairs(services) do

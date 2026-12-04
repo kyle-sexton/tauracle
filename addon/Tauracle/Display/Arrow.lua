@@ -41,7 +41,6 @@ function Arrow:Draw()
   else
     rotation, yards = api.WorldVector(t.uiMapId, t.x, t.y)
   end
-  -- The window's cover ends once its frame is gone, even if its OnHide never came.
   if self.covered and self.coverFrame and not self.coverFrame:IsShown() then self.covered = false end
   -- On a taxi the flight timer (Display/FlightTimer.lua) has the screen: the arrow's label drew over it.
   local flying = api.OnTaxi and api.OnTaxi()
@@ -53,17 +52,14 @@ function Arrow:Draw()
   local arrived = yards < Arrow.ARRIVED and not t.trail and not t.sight and not (t.leg and t.leg.kind ~= "step")
   if arrived ~= self.frame.arrived then
     self.frame.arrived = arrived
-    -- A check mark this client lacks falls back to the arrow, pointing up; the label still says "here".
     if self.frame.arrow:SetTexture(arrived and CHECK or TEXTURE) == false then self.frame.arrow:SetTexture(TEXTURE) end
   end
   self.frame.arrow:SetRotation(arrived and 0 or rotation)
-  -- A ghost's arrow points at the corpse or a spirit healer, not the step.
   local ghost = api.PlayerGhost and api.PlayerGhost()
   self.frame.text:SetText(Arrow.Label(not ghost and self.stepLabel or nil, yards, t.area, (t.sight and "sight") or (t.trail and "trail") or nil,
     t.leg))
 end
 
--- Under the step frame when there is one; the arrow is not dragged on its own.
 local function place(frame)
   local parent, line = api.Global("UIParent"), ns.RouteLine and ns.RouteLine.frame
   frame:ClearAllPoints()
@@ -77,7 +73,7 @@ end
 local function build()
   local frame = api.CreateFrame("Frame", "TauracleArrow", api.Global("UIParent"))
   frame:SetSize(Arrow.SIZE, Arrow.SIZE)
-  frame:SetMovable(true) -- SetUserPlaced errors on a frame that is not movable
+  frame:SetMovable(true)
   frame:SetUserPlaced(false)
   frame:SetMovable(false)
   place(frame)
@@ -93,7 +89,6 @@ local function build()
     if Arrow.elapsed < Arrow.interval or not Arrow.target then return end
     Arrow.followed = Arrow.followed + Arrow.elapsed
     Arrow.elapsed = 0
-    -- `follow` (the route's) aims again as the player moves, once a FOLLOW seconds; it may set a new target.
     if Arrow.follow and Arrow.followed >= Arrow.FOLLOW then
       Arrow.followed = 0
       Arrow.follow()
@@ -123,14 +118,11 @@ function Arrow:SetTarget(point)
   self:Draw()
 end
 
---- Hides the arrow while the Tauracle window is open (its distance drew over the window), and shows it again after;
---- `frame` is the window, so the cover ends when it is no longer shown.
 function Arrow:Cover(covered, frame)
   self.covered, self.coverFrame = covered, covered and frame or nil
   if self.frame and self.target then self:Draw() end
 end
 
---- Hides the arrow while held (the step frame hidden in combat), apart from the window's cover.
 function Arrow:Hold(held)
   self.held = held
   if self.frame and self.target then self:Draw() end

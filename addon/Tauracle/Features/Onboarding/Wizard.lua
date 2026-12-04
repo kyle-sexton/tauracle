@@ -1,8 +1,3 @@
--- The setup wizard (Display/Dialog.lua): one step at a time from the Onboarding service's step model
--- (Onboarding.Flow): the goal, the spec with the class and talent points (and, when the account already has
--- settings, "Keep my current settings"), then each option group's switches with their descriptions, preset to the
--- goal's recommended values. Back, Skip and Next (Finish on the last step). It only shows the model and hands
--- each click back; the service saves the result.
 local _, ns = ...
 
 local Wizard = {}
@@ -23,7 +18,6 @@ end
 
 local function onOff(value) return value and "on" or "off" end
 
--- The label, and the recommendation only when the switch no longer shows it.
 local function label(o)
   if o.value == o.recommended then return o.label end
   return string.format("%s |cff999999(recommended: %s)|r", o.label, onOff(o.recommended))
@@ -55,7 +49,6 @@ local function build(model, rows)
   return d
 end
 
---- Shows the flow's current step.
 function Wizard:Render()
   local step = self.flow:Current()
   local kind = step.kind
@@ -87,14 +80,12 @@ function Wizard:Edit(change)
   self:Render()
 end
 
---- After Next or Skip: closes and hands back the result once the flow is finished, else shows the next step.
 function Wizard:Advance(finished)
   if not finished then return self:Render() end
   self.dialog:Hide()
   if self.onFinish then self.onFinish(self.flow:Result()) end
 end
 
---- Shows the setup for a model (Onboarding:Model) and its steps (Onboarding.Flow); onFinish(result) runs on Finish.
 function Wizard:Show(model, flow, onFinish)
   self.dialog = self.dialog or build(model, mostOptions(flow.input.groups))
   self.flow, self.onFinish = flow, onFinish

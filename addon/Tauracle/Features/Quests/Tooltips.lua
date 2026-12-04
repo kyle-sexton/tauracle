@@ -1,6 +1,3 @@
--- Quest lines on a creature's or an object's tooltip, as Questie's Tooltips/Tooltip.lua adds them: each quest in the
--- log the mob is needed for, with the objective's progress and, for a drop, its chance (QuestieDB's drop tables);
--- the quests the NPC starts that the player can take; and the quests in the log it takes back.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -13,7 +10,6 @@ local function progress(questId, index)
   return ""
 end
 
---- The quest lines for one NPC: { { text, r, g, b } }.
 function Tooltips:NpcLines(npcId)
   local lines = {}
   for _, open in ipairs(ns.QuestObjectives:Needing(npcId) or {}) do
@@ -47,7 +43,6 @@ function Tooltips:NpcLines(npcId)
   return lines
 end
 
---- The quest lines for an object named `title` that an open objective uses.
 function Tooltips:ObjectLines(title)
   local lines = {}
   for _, open in ipairs(ns.QuestObjectives:Open()) do

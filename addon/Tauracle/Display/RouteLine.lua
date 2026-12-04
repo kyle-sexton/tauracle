@@ -18,7 +18,6 @@ local RouteLine = { WIDTH = 400, NEXT = 3 }
 local DOT = " \194\183 "
 local GOLD, DIM, WARN = "|cffffd100", "|cff9d9d9d", "|cffff8040"
 
---- The full text of a view, as the line showed it before the step frame (the route preview report uses it).
 function RouteLine.Text(view)
   local lines = {}
   for _, warning in ipairs(view.careful or {}) do lines[#lines + 1] = "Careful: " .. warning end
@@ -27,7 +26,6 @@ function RouteLine.Text(view)
   return table.concat(lines, "\n")
 end
 
---- `text` cut to at most `max` bytes with "..." on the end, never inside a UTF-8 character; nil stays nil.
 function RouteLine.Short(text, max)
   if not text or #text <= max then return text end
   local cut = max - 3
@@ -37,16 +35,14 @@ function RouteLine.Short(text, max)
   return (string.gsub(string.sub(text, 1, cut), "%s+$", "")) .. "..."
 end
 
---- An objective's count, "Plainstrider Beak 2/7": the game's text without the count it may already start or end with.
 function RouteLine.Progress(text, done, need)
   local count = string.format("%d/%d", done or 0, need or 0)
   local name = text and string.gsub(string.gsub(text, ":?%s*%d+%s*/%s*%d+%s*$", ""), "^%s*%d+%s*/%s*%d+%s*", "")
-  name = name and string.gsub(name, "%s+[Ss]lain$", "") -- "Kolkar Bloodcharger slain": the mob, not the verb
+  name = name and string.gsub(name, "%s+[Ss]lain$", "")
   if not name or name == "" then return count end
   return name .. " " .. count
 end
 
--- Why an accept cannot be taken yet, in a few words, naming the quest that opens it.
 local function why(q, look)
   local wait = look.waits(q)
   if not wait then return nil end
@@ -139,14 +135,11 @@ function RouteLine.Describe(step, view, look, waiting, note)
   return model
 end
 
---- The model of a view with no step behind it (no route source answers for it now).
 function RouteLine.Plain(view)
   return { action = view.text, careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim, aimBrief = view.aimBrief,
     full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
 end
 
--- What an inserted stop shows in place of a step number: its label, unless the action already starts with it ("Train at
--- Sheal Runetotem" needs no "Train" before it).
 local function tag(model)
   if model.number then return model.number end
   local label, action = model.label, model.action or ""
@@ -154,8 +147,6 @@ local function tag(model)
   return nil
 end
 
---- The step's one line: number, or an inserted stop's label (gold unless `plain`), action, experience, every open
---- objective's count (short names), where a lone open objective's item comes from, and how many more actions the step has.
 function RouteLine.Headline(model, plain)
   local parts = { RouteLine.Short(model.action, 56) }
   local lead = tag(model)
@@ -175,7 +166,6 @@ function RouteLine.ArrowLabel(model)
   return model.label
 end
 
--- The step's warnings that do not name the mob already named near.
 local function otherWarnings(model)
   if not model.danger then return model.careful end
   local out = {}
@@ -212,7 +202,6 @@ end
 --- The hover panel's text: the guide's full text and place, every warning, the travel leg, the arrow's aim, where each
 --- open objective's item comes from, every reason the full text does not already say, the class quest left for later, and the headlines of the next steps.
 function RouteLine.Detail(model, upcoming)
-  -- The guide's own point stays here for reference when the arrow aims elsewhere.
   local where = model.where and ((model.aim and "guide point " or "") .. model.where)
   local lines = { model.full .. (where and (" (" .. where .. ")") or "") }
   if model.danger then lines[#lines + 1] = dangerLine(model.danger.text) end
@@ -233,7 +222,6 @@ function RouteLine.Detail(model, upcoming)
   return table.concat(lines, "\n")
 end
 
--- The answers Describe reads, for the player's route context and state (Route:Window).
 local function lookFor(ctx, st)
   return {
     status = function(e) return ns.RoutePort.Element(e, ctx, st) end,
@@ -251,7 +239,6 @@ local function lookFor(ctx, st)
     inLog = function(q) return st:InLog(q) end,
     objectives = function(q) return #api.QuestObjectives(q) end,
     progress = function(q, i) return api.QuestObjectiveProgress(q, i) end,
-    -- Where objective i's item comes from (Features/Quests/Objectives.lua), its place nearest the player.
     source = function(q, i)
       local where = ns.QuestObjectives and ns.QuestObjectives.Where
       local answer = where and ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
@@ -265,8 +252,6 @@ end
 local BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
   insets = { left = 3, right = 3, top = 3, bottom = 3 } }
 
--- Collapses the panel once the cursor is over neither the frame nor the panel (moving onto a button inside fires the
--- frame's OnLeave too).
 local function leave()
   local f, d = RouteLine.frame, RouteLine.detail
   if (f and f:IsMouseOver()) or (d and d:IsShown() and d:IsMouseOver()) then return end
@@ -313,7 +298,6 @@ local function build()
   return frame
 end
 
--- The hover panel: under the frame and over the arrow, with the full text, the next steps and the two buttons.
 local function buildDetail(frame)
   local d = api.CreateFrame("Frame", nil, frame, "BackdropTemplate")
   d:SetWidth(RouteLine.WIDTH)
@@ -357,12 +341,10 @@ local function buildDetail(frame)
   return d
 end
 
---- The models of up to `n` steps after the current one (empty with no route step behind the frame).
 function RouteLine:Upcoming(n)
   local route = ns.Facade.Route
   if not (route and self.steps and self.ctx) then return {} end
   local out = {}
-  -- After a training stop or class quest put ahead of it, the guide's own step comes next.
   local first = self.inserted and 1 or 2
   local items = ns.RoutePort.Upcoming(self.steps, self.ctx, self.st, n + first - 1)
   for i = first, #items do
@@ -372,7 +354,6 @@ function RouteLine:Upcoming(n)
   return out
 end
 
---- Opens (true) or closes the hover panel; open, it is drawn again from the step shown.
 function RouteLine:Expand(open)
   self.expanded = open == true
   if not self.expanded then
@@ -389,7 +370,6 @@ function RouteLine:Expand(open)
   d:Show()
 end
 
---- Skips the step shown, as the Now tab's "Skip this step" does, and draws the route again without opening the window.
 function RouteLine:Skip()
   local route = ns.Facade.Route
   local current = route and route:Current()
@@ -401,7 +381,6 @@ function RouteLine:Skip()
   return true
 end
 
---- Draws the compact text from the step shown (objective counts read now) and gives the arrow its step label.
 function RouteLine:Paint()
   local frame, view = self.frame, self.view
   if not (frame and view) then return end
@@ -412,7 +391,6 @@ function RouteLine:Paint()
   frame:SetHeight((frame.text:GetStringHeight() or 14) + 12)
 end
 
---- Names the dangerous mob near (Features/Survival/Dangers.lua: { name, text }, nil for none) and repaints on a change.
 function RouteLine:SetDanger(danger)
   if (danger and danger.text) == (self.danger and self.danger.text) then return end
   self.danger = danger
@@ -444,7 +422,6 @@ function RouteLine:Render()
     _, ctx, st = route:Window()
   end
   local current = ctx and route:Current(ctx, st)
-  -- The step behind the view, or none when the route has moved on since the view was made (a view held in combat).
   if current and route:View(current.value, ctx, st, current.waiting, current.note).text ~= view.text then current = nil end
   self.ctx, self.st, self.look = ctx, st, ctx and lookFor(ctx, st)
   self.step, self.steps, self.waiting = current and current.value, current and current.steps, current and current.waiting
@@ -455,7 +432,6 @@ function RouteLine:Render()
   if self.expanded then self:Expand(true) end
 end
 
---- Shows a view (nil hides the frame); in combat the latest view waits for combat to end.
 function RouteLine:Show(view)
   self.view = view
   if self.queued then return end
@@ -463,7 +439,6 @@ function RouteLine:Show(view)
   ns.CombatQueue:Run(function() RouteLine:Render() end)
 end
 
--- Kills and loot change the counts with no new step: one repaint per burst of quest log updates.
 ns.Events:On("QUEST_LOG_UPDATE", function()
   if RouteLine.repaintQueued or not RouteLine.step then return end
   RouteLine.repaintQueued = true
@@ -473,7 +448,6 @@ ns.Events:On("QUEST_LOG_UPDATE", function()
   end)
 end)
 
--- "Hide the step frame in combat": the frame and the arrow under it go while in combat.
 local function holdForCombat(held)
   RouteLine.combatHidden = held
   if ns.Arrow and ns.Arrow.Hold then ns.Arrow:Hold(held) end

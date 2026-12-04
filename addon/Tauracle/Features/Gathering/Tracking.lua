@@ -1,7 +1,3 @@
--- Two Gathering helpers on the game's own minimap tracking. A text-only notice, once a session, when the character has
--- Mining or Herbalism trained but no tracking on (GatherLite's tracking.lua offers a click that turns tracking on;
--- that click is an acting call, left out). And "Requires <profession> (n)" in its skill-up colour on the tooltip of a
--- minimap tracking dot or a node in the world, as GatherLite's main.lua adds it.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -10,7 +6,6 @@ local Tracking = {}
 
 local SKILL_NAME = { mining = "Mining", herbalism = "Herbalism" }
 
---- The notice for a tracking state and the trained gathering skills, or nil when nothing needs saying.
 function Tracking.Notice(state, skills)
   if not state or state.active then return nil end
   local off = {}
@@ -30,7 +25,6 @@ function Tracking:Check()
   ns.Journal:Append("gather-tracking-off", "session", { text = text })
 end
 
---- The requirement line for a node named `title`, its colour, or nil when the name is no known resource.
 function Tracking.Line(title)
   local objectId = ns.GatherLearn and ns.GatherLearn.ObjectFor(title)
   local object = objectId and ns.GatherObjects[objectId]

@@ -1,13 +1,9 @@
--- TrainerSource over WhatsTraining's Forever trainer data (vendored as ns.TrainerSpells[classFile][level] and
--- ns.TrainerData by tools/vendor.mjs).
 local _, ns = ...
 
 local TrainerSource = {}
 
 local function data() return ns.TrainerData or {} end
 
--- A row with no race tag is for every race; else its `race` or one of its `races` is the player's (WhatsTraining
--- Utils.lua RaceFilter).
 local function forRace(s, race)
   if s.race == nil and s.races == nil then return true end
   if s.races == nil then return s.race == race end
@@ -15,8 +11,6 @@ local function forRace(s, race)
   return false
 end
 
---- Every trainer spell for the class, faction and race up to `level`, as TrainableSpell rows
---- { spellId, level, cost, requiredIds?, requiredTalentId? }, or nil for an unknown class.
 function TrainerSource:SpellsFor(classFile, faction, level, race)
   local byLevel = ns.TrainerSpells and ns.TrainerSpells[classFile]
   if not byLevel then return nil end
@@ -33,18 +27,13 @@ function TrainerSource:SpellsFor(classFile, faction, level, race)
   return out
 end
 
---- The class's rank groups (spell ids, lowest rank first) in which a higher rank replaces the lower ones.
 function TrainerSource:RankGroups(classFile) return (data().overridden or {})[classFile] or {} end
 
---- { [spellId] = true } for the Hunter pet abilities, which the pet trainer teaches, not the class trainer.
 function TrainerSource:PetAbilities(classFile)
   if classFile ~= "HUNTER" then return {} end
   return data().petAbilities or {}
 end
 
---- { { spellId, level, quests, uiMapIds } }: the class spells quests teach the player's race (WhatsTraining Utils.lua
---- questSpellsFor); `level` is the first quest's minimum level, `uiMapIds` the start zones, from the AreaTable ids
---- through the vendored zone table.
 function TrainerSource:QuestSpells(classFile, race)
   local out = {}
   for spellId, entries in pairs((data().questSpells or {})[classFile] or {}) do
@@ -60,7 +49,6 @@ function TrainerSource:QuestSpells(classFile, race)
   return out
 end
 
---- { { id, city } }: the reputations whose trainers teach this class on the player's side.
 function TrainerSource:TrainerFactions(classFile, faction)
   local f = data().factions or {}
   local out = {}
@@ -70,23 +58,18 @@ function TrainerSource:TrainerFactions(classFile, faction)
   return out
 end
 
---- { { spellId, level?, cost?, masters = { { name, uiMapId, x, y } } } }: the weapon skills the class can learn,
---- with the side's weapon masters (x, y as 0..100 map percentages).
 function TrainerSource:WeaponSkills(classFile, faction)
   local out = {}
   for spellId, w in pairs(data().weapons or {}) do
     if w.classes and w.classes[classFile] then
-      -- WhatsTraining.lua prices a weapon skill without a cost at 1000 copper, its own guess.
       out[#out + 1] = { spellId = spellId, level = w.level, cost = w.cost or 1000, masters = (w.trainers or {})[faction] or {} }
     end
   end
   return out
 end
 
--- The summon spell of each demon family (WhatsTraining Classes/Camelot/WarlockTomes.lua WarlockPetSummonIds).
 local SUMMONS = { Imp = 688, Voidwalker = 697, Succubus = 712, Incubus = 713, Felhunter = 691 }
 
---- { { itemId, level, cost, family, summonId, taughtSpell } }: the Warlock demon tomes, sold by vendors.
 function TrainerSource:Tomes(classFile)
   if classFile ~= "WARLOCK" then return {} end
   local tomes = data().tomes or {}
@@ -100,7 +83,6 @@ function TrainerSource:Tomes(classFile)
   return out
 end
 
---- { [skillLineId] = { { spell, skill, rank, source, cost?, level?, item?, quests? } } }: profession rank-ups.
 function TrainerSource:RankUps() return data().ranks or {} end
 
 ns.SourceAdapters = ns.SourceAdapters or {}

@@ -26,8 +26,6 @@
 -- loads: addon/Tauracle/Features/Settings/Options.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 
--- Service.lua loads before the Options files here, as Onboarding loads before CombatSetup's options in the TOC:
--- the steps must come from the options defined when the wizard opens, not when the file loads.
 local ns = __addon_ns
 local api = ns.ClientApi
 api.Now = function() return 1 end

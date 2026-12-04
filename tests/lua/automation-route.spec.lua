@@ -33,9 +33,6 @@ local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 
--- A route in the shape tools/route.mjs compiles RestedXP's guide lines into (see tests/route.test.mjs): quest 100
--- is done; a flight and a hearth hint step come before the step accepting 101 (current), then an item hint
--- before 102 (next), then 103.
 local function s(t)
   t.elements, t.guards, t.warnings = t.elements or {}, t.guards or {}, t.warnings or {}
   return t
@@ -107,7 +104,6 @@ api.EditMacro = function(name, body)
   did[#did + 1] = "edit:" .. name
   return true
 end
--- A frame that records its secure attributes and whether it is shown.
 api.CreateFrame = function()
   local f = { attributes = {}, shown = false }
   local mt = { __index = function() return function() end end }
@@ -128,7 +124,6 @@ registry:Load()
 ns.Sources = registry
 local E = ns.Events
 local Helpers = ns.Facade.Helpers
--- The current step (accepting 101). Each automation acts once per element in a session, so a case adds its own.
 local function current() return ns.GeneratedRoute.guides[1].steps[4] end
 
 local function autos()
@@ -278,7 +273,6 @@ describe("Ctrl and the switches on the route automations", function()
   it("skip the flight while Ctrl is held or routeFlight is off", function()
     reset()
     local errors = api.ErrorCount()
-    -- A fresh element: the flight step above was taken this session.
     table.insert(ns.GeneratedRoute.guides[1].steps[3].elements, { kind = "fly", location = "Thunder Bluff" })
     game.nodes = { { index = 2, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }
     game.ctrl = true
@@ -366,7 +360,6 @@ describe("Route helpers", function()
     reset()
     game.items = { [5185] = 1 }
     Helpers:Refresh()
-    -- 5185 is a part-2 (next step) item: the current part has no .use, and no hearthstone is in the bags.
     expect(Helpers.button == nil or Helpers.button.shown == false).to_equal(true)
     expect(game.macros[1].name).to_equal("TAUR_Target")
     expect(game.macros[1].body).to_equal("/targetexact Grull Hawkwind\n/targetexact Innkeeper Boorand Plainswind\n/targetexact Bragok")
@@ -447,7 +440,6 @@ describe("The item and target helpers as pure functions", function()
     local elements = {}
     for i = 1, 20 do elements[i] = { kind = "target", name = string.format("Target Number %02d", i) } end
     local body = Helpers.MacroBody({ { part = 1, step = { elements = elements } } }, ctx)
-    -- Each line is "/targetexact Target Number NN": 29 characters, 30 with its line break: 8 lines fit in 255 (8*29+7 = 239).
     local lines = {}
     for line in string.gmatch(body, "[^\n]+") do lines[#lines + 1] = line end
     expect({ #lines, lines[1], lines[8], #body }).to_equal({ 8, "/targetexact Target Number 08", "/targetexact Target Number 01", 239 })

@@ -1,4 +1,3 @@
--- Where a value came from and whether its source is trusted. Every display shows the trust mark.
 local _, ns = ...
 
 local TRUST = { verified = true, unverified = true }

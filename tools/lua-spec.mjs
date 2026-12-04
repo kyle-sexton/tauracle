@@ -1,4 +1,3 @@
-// A minimal describe/it/expect harness for addon specs, run in wasmoon.
 import { createEngine, globalAsJson } from './lua.mjs';
 
 const HARNESS = String.raw`

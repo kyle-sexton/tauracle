@@ -208,8 +208,6 @@ describe("Where a collect objective's item comes from", function()
   end)
 end)
 
--- Quest log triage (Rules.Triage) on Turok's log at level 24: grey below level 17 (green range 7), 18,000 xp to the
--- next level. A quest is described by the facts Quests:Triage gathers.
 describe("Quest log triage", function()
   local turok = { level = 24, greenRange = 7, needed = 18000 }
   local function q(fields)

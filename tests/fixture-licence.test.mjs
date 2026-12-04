@@ -1,5 +1,3 @@
-// AC32: no committed fixture carries third-party text without saying so. Each tracked file under tests/fixtures
-// opens with `synthetic` (written for these tests) or `licence: <id> <source>`, in its format's comment.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

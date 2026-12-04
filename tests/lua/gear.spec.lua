@@ -31,7 +31,6 @@ api.Now = function() return 1 end
 api.PlayerName = function() return "Turok" end
 api.InCombat = function() return false end
 
--- Invented weights and items (not Pawn's); every expected score below is worked by hand from these tables.
 local IGNORE = -1000000
 ns.PawnScales = {
   [11] = { [2] = { Strength = 2, Agility = 1, Stamina = 0.5, MeleeDps = 4, IsWand = IGNORE }, [3] = { Stamina = 1 } },
@@ -62,7 +61,6 @@ api.PlayerClassId = function() return classId end
 api.PlayerClass = function() return CLASS[classId] end
 api.PlayerLevel = function() return level end
 
--- Item id -> { loc, class, sub, stats, lines?, unloaded? }. Armor class 4 (1 cloth, 2 leather, 3 mail), weapon class 2.
 local A, W = 4, 2
 local items = {
   [1] = { name = "Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 4 } },
@@ -95,10 +93,8 @@ local items = {
   [64] = { name = "Ranged Sword", loc = "INVTYPE_WEAPON", class = W, sub = 7, stats = {},
     lines = { { left = "Ranged Sword" }, { left = "10 - 20 Damage", right = "Speed 2.00" } } },
 }
--- A link in the game's shape: item:<id>:<enchant>:<gem1..gem4>:<suffix>.
 local function link(id, enchant, suffix) return "item:" .. id .. ":" .. (enchant or "") .. "::::" .. ":" .. (suffix or "") end
 local function rec(l) return items[tonumber(l:match("item:(%d+)"))] end
--- The game counts an enchant (enchant id 55 here) in the stats of the link that carries it.
 api.ItemInfo = function(l)
   local r = rec(l)
   return r and { itemId = tonumber(l:match("item:(%d+)")), equipLoc = r.loc, classId = r.class, subclassId = r.sub }
@@ -303,7 +299,6 @@ describe("Gear service, armor and handedness", function()
 
   it("scores a weapon from its tooltip damage range and speed when the stats carry no DPS", function()
     as(1) wear({})
-    -- DPS (10 + 20) / 2.0 / 2 = 7.5: 7.5 x 4 melee DPS, plus 10 x 1 minimum and 20 x 1 maximum damage.
     expect(G:EvaluateItem(link(64)).score).to_equal(60)
   end)
 end)

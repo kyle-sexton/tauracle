@@ -33,8 +33,6 @@ ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns
 local api = ns.ClientApi
 api.Now = function() return 1 end
 
--- The game's frames as the panel sees them: shown state, scripts and hooks, text; the ADDON_LOADED watchers and the
--- tickers ClientApi starts.
 local watchers, tickers, named = {}, {}, {}
 local function fake(name)
   local f = { name = name, shown = false, scripts = {}, hooks = {}, events = {} }
@@ -55,7 +53,6 @@ local function fake(name)
   function f:CreateFontString() return fake() end
   function f:RegisterEvent(event) self.events[event] = true if event == "ADDON_LOADED" then watchers[#watchers + 1] = self end end
   function f:UnregisterAllEvents() self.events = {} end
-  -- Any other method (an upper-case name) does nothing; any other field is nil, as on a game frame.
   return setmetatable(f, { __index = function(_, key) if key:match("^%u") then return function() end end end })
 end
 CreateFrame = function(_, name)
@@ -83,7 +80,6 @@ local function live(list)
   return n
 end
 
--- One unspent point; the plan's next is Ferocity 2.
 local ranks, unspent, committed = { Ferocity = 1 }, 1, {}
 api.TalentRanks = function() return ranks end
 api.UnspentTalentPoints = function() return unspent end

@@ -1,4 +1,3 @@
--- The Training slice's options (Kernel/Settings.lua).
 local _, ns = ...
 
 ns.Settings:Define({ key = "trainerNotice", group = "Training and Talents", label = "Trainer notice",
@@ -26,8 +25,6 @@ ns.Settings:Define({ key = "classQuests", kind = "choice", group = "Training and
     return { { value = "now", label = "Right away" }, { value = "way", label = "On the way" }, { value = "off", label = "Off" } }
   end })
 
--- Spells differ by class, so the list belongs to the character. The menu offers only the spells due now or in
--- the next two levels, and those already ignored.
 ns.Settings:Define({ key = "training.ignored", kind = "set", group = "Training and Talents", label = "Ignored trainer spells",
   description = "Ticked spells, every rank, leave the trainer notice, /taur train and the trainer summary.",
   default = {}, perCharacter = true, recommended = { fast = {}, safe = {}, complete = {} },

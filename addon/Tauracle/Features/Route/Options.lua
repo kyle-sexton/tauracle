@@ -1,4 +1,3 @@
--- The Route slice's options (Kernel/Settings.lua). The complete goal turns the route off.
 local _, ns = ...
 
 ns.Settings:Define({ key = "routeLine", group = "Route", label = "Route line",

@@ -40,8 +40,6 @@ local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 
--- A frame stand-in: any method is a no-op, except the text, shown state, alpha, scripts, points and mouse-over the specs
--- read.
 local frames = {}
 local function fake(kind)
   local object = { kind = kind, shown = false, scripts = {}, over = false, alpha = 1 }
@@ -144,7 +142,6 @@ describe("Route step frame", function()
     expect(string.find(d.text.text, "Talk to Grull Hawkwind - Accept 747 (Mulgore 44.9, 77.1)", 1, true)).to_equal(1)
     expect(string.find(d.text.text, "|cffffd100Next|r\n", 1, true) ~= nil).to_equal(true)
     expect(d.skip.text).to_equal("Skip step")
-    -- Onto the panel: the frame's OnLeave fires and the panel stays; off the panel through a button, it closes.
     f.over, d.over = false, true
     f.scripts.OnLeave(f)
     expect(d.shown).to_equal(true)

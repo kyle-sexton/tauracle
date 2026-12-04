@@ -1,18 +1,11 @@
--- Adds the Gear verdict to every item tooltip (green border on an upgrade), and journals each item once per
--- character (Journal:Logged, kept across sessions): the raw stats the game reports for it (item-stats), its verdict
--- on each scale and score (item-verdict), and, while Pawn is loaded, Pawn's own verdict beside Tauracle's on each
--- scale, score and outcome (pawn-compare, Sources/Pawn/Live.lua). GearCheck writes the same entries for every item
--- in reach on /taur check gear.
 local _, ns = ...
 
 local api = ns.ClientApi
 
 local GREEN, GREY, RED = { 0.2, 1, 0.2 }, { 0.6, 0.6, 0.6 }, { 1, 0.3, 0.3 }
 
--- seen: the verdicts handled this session, so a tooltip shown again does no work.
 local GearTooltip = { seen = {} }
 
---- text, color for a verdict.
 function GearTooltip.Line(v)
   if v.pending then return "Tauracle: reading item data, hover again", GREY end
   if not v.usable then return "Tauracle: you can't use this", RED end
@@ -31,8 +24,6 @@ function GearTooltip.Line(v)
   return string.format("Tauracle: not an upgrade (%s)%s", scale, mark), GREY
 end
 
--- An item as the logged keys name it: its id and random suffix (the link's seventh field), so neither the
--- instance, the enchant nor the player's level in the link make it new.
 local function ident(link, itemId)
   return itemId .. ":" .. (string.match(link, "item:%-?%d+:%-?%d*:%-?%d*:%-?%d*:%-?%d*:%-?%d*:(%-?%d*)") or "")
 end
@@ -41,7 +32,6 @@ local function statsKey(link, v) return "item-stats|" .. ident(link, v.itemId) e
 
 local function scored(v) return tostring(v.scale) .. "|" .. tostring(v.score) end
 
--- stats: what the game's stat API reports; scored: what the Gear slice scores (ItemReader.Scored), nil until read.
 local function writeStats(v, link)
   local stats = api.ItemStats(link)
   if not stats then return false end
@@ -52,7 +42,6 @@ local function writeStats(v, link)
   return true
 end
 
--- Pawn's verdict once per item, scale, score and outcome, so a "pawn-not-ready" does not stand for the comparison.
 local function pawnKey(link, v, data)
   return table.concat({ "pawn-compare", ident(link, v.itemId), scored(v), data.status or "", data.reason or "" }, "|")
 end
@@ -65,7 +54,6 @@ local function journalPawn(link, v, data, always)
   return true
 end
 
--- Reading Pawn's verdict can fill a tooltip inside this handler; that nested call adds nothing.
 local busy = false
 
 local function comparePawn(link, v, quiet)
@@ -110,20 +98,12 @@ end
 
 ns.Events:On("PLAYER_LOGIN", function() api.OnItemTooltip(GearTooltip.Handle) end)
 
--- The gear check: for every item in reach without hovering it (worn, bags, the open merchant, the auction house's
--- browse page, and the loot or quest reward that started it), the item-stats and pawn-compare entries a hover
--- writes, a few items a frame, then one gear-check entry with the counts. A run stays under MAX_ENTRIES so it never
--- pushes most of the Journal out. /taur check gear runs it by hand; with gearAutoCheck on, opening a merchant, loot,
--- a quest reward or the auction house's results, or a change in the bags, runs it (GearCheck:Trigger).
 local BATCH, MAX_ENTRIES, TRIES, RETRY_SECONDS = 4, 200, 5, 0.5
 local PER_ITEM = 2
--- Seconds a trigger waits for the ones that follow it (a merchant's show and update, a burst of bag changes), so
--- they make one run.
 local SETTLE = 1
 
 local SOURCES = { "equipped", "bags", "merchant", "auction", "loot", "reward" }
 
--- `extra` = { [source] = links } read when the trigger fired (the loot window may be gone by the run).
 local function gather(extra)
   local seen, queue, counts, from = {}, {}, {}, {}
   for _, source in ipairs(SOURCES) do counts[source] = 0 end
@@ -162,11 +142,9 @@ local function checkOne(run, link)
     run.waiting[#run.waiting + 1] = link
     return
   end
-  -- An automatic run journals only what this character has not logged yet; it still counts and compares each item.
   local data = comparePawn(link, v, true)
   local newStats = not (run.auto and ns.Journal:Logged(statsKey(link, v)))
   local newPawn = data and not (run.auto and ns.Journal:Logged(pawnKey(link, v, data)))
-  -- One entry stays free for the summary.
   if (newStats or newPawn) and run.entries + PER_ITEM > MAX_ENTRIES - 1 then run.capped = run.capped + 1 return end
   run.items = run.items + 1
   if v.isUpgrade then
@@ -193,7 +171,6 @@ local function finish(run, counts)
   local skipped = {}
   for reason, n in pairs(run.skipped) do skipped[#skipped + 1] = reason .. ":" .. n end
   table.sort(skipped)
-  -- An automatic run that met nothing new journals no summary either.
   if not run.auto or run.entries > 0 then
     ns.Journal:Append("gear-check", api.PlayerName() or "?", {
       equipped = counts.equipped, bags = counts.bags, merchant = counts.merchant, auction = counts.auction,
@@ -210,7 +187,6 @@ local function finish(run, counts)
     agree = run.agree, disagree = run.disagree, notGear = run.notGear, unloaded = #run.waiting, capped = run.capped,
     skipped = run.skipped, upgrades = run.upgrades, disagreements = run.disagreements, summary = text }
   if not run.auto then return ns.Notices:Say(text) end
-  -- Automatic: a notice only for an upgrade, and once a session for each.
   for _, u in ipairs(run.upgrades) do
     if not GearCheck.told[u.link] then
       GearCheck.told[u.link] = true
@@ -219,10 +195,6 @@ local function finish(run, counts)
   end
 end
 
---- Checks every item in reach; GearCheck.last then holds the result the Gear tab shows: { time, source, counts,
---- items, compared, agree, disagree, notGear, unloaded, capped, skipped = { [reason] = n }, upgrades = { { link,
---- source, line } }, disagreements = { { link, tauracle, pawn } }, summary }, tauracle and pawn being whether each
---- calls the item an upgrade. `source` is "manual" (the default) or what triggered it; `extra` as gather's.
 function GearCheck:Start(source, extra)
   source = source or "manual"
   if self.running then
@@ -250,8 +222,6 @@ function GearCheck:Start(source, extra)
   api.After(0, tick)
 end
 
---- An automatic check, while gearAutoCheck is on. It waits SETTLE seconds so the triggers that follow join it as one
---- run, and runs out of combat (a trigger in combat runs once combat ends). `links`: the loot or reward items.
 function GearCheck:Trigger(source, links)
   if not ns.Features:IsOn("gearAutoCheck") then return end
   local pending = self.pending
@@ -266,7 +236,6 @@ function GearCheck:Trigger(source, links)
       if api.InCombat() then ns.CombatQueue:Run(go) else go() end
     end)
   elseif pending.source == "bags" then
-    -- A merchant, loot or reward names the run better than the bag change it brings.
     pending.source = source
   end
   if links then pending.extra[source] = links end
@@ -276,7 +245,6 @@ ns.Events:On("MERCHANT_SHOW", function() GearCheck:Trigger("merchant") end)
 ns.Events:On("MERCHANT_UPDATE", function() GearCheck:Trigger("merchant") end)
 ns.Events:On("LOOT_OPENED", function() GearCheck:Trigger("loot", api.LootLinks()) end)
 ns.Events:On("BAG_UPDATE_DELAYED", function() GearCheck:Trigger("bags") end)
--- Blizzard_AuctionHouseUI's browse results: a new search, then each page added to it.
 ns.Events:On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() GearCheck:Trigger("auction") end)
 ns.Events:On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function() GearCheck:Trigger("auction") end)
 ns.Events:On("QUEST_DETAIL", function() GearCheck:Trigger("reward", api.QuestChoiceLinks()) end)

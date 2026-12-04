@@ -1,30 +1,18 @@
--- Survival slice. Each time health drops below the threshold: one alert on screen (Display/Alert.lua) with a sound, a
--- notice in the Now tab and an `alert` Journal entry, naming what the bags and spellbook hold for it from RestedXP's
--- lists; it re-arms once health is back above the threshold plus a margin. Each time the player goes under water: one
--- alert when the breath runs low. While the game hides health from Lua (in combat on Forever, possibly), the alert is
--- the screen glow bound to the health value instead, with no sound, notice or entry, since Lua cannot tell health
--- dropped. A `health-probe` entry records once per session, in and out of combat, whether health is secret.
 local _, ns = ...
 
 local api = ns.ClientApi
 
--- RestedXP's defaults (SettingsPanel.lua:226, 232): alert below 20% health and below 20% breath. The earlier warning
--- and the re-arm margin are this addon's choice. Percentages stay whole numbers so the comparisons are exact.
 local THRESHOLD, EARLY, MARGIN, BREATH = 20, 35, 10, 20
 local SHOWN = 4
 
 local Survival = { armed = true, probed = {}, paths = {} }
 
---- The health percentage the low-health alert fires below.
 function Survival:Threshold() return ns.Features:IsOn("survivalEarlyWarning") and EARLY or THRESHOLD end
 
--- RestedXP names its rows in lower case; the game's own name is used when it has one.
 local function capitalised(name)
   return (string.gsub(name, "(%a)([%w']*)", function(first, rest) return string.upper(first) .. rest end))
 end
 
---- What the player has for a low-health moment, by name: RestedXP's emergency items in the bags (with their count when
---- more than one), then the racial and class spells the player knows from its lists; each sorted, one row per name.
 function Survival:Helpers()
   local answer = ns.Sources and ns.Sources:Ask("SurvivalSource", "Emergency")
   local data = answer and answer.value
@@ -53,7 +41,6 @@ function Survival:Helpers()
   return items
 end
 
---- "A, B, C, D, +2 more", or nil for none.
 local function listed(names)
   if #names == 0 then return nil end
   local shown = {}
@@ -71,8 +58,6 @@ local function alert(kind, text, data)
   ns.Journal:Append("alert", kind, data)
 end
 
---- Journals `health-probe` once per session for each combat state: whether issecretvalue exists, whether health is
---- secret now, and whether the alpha path's calls exist.
 function Survival:Probe()
   local state = api.InCombat() and "combat" or "out"
   if self.probed[state] then return end
@@ -88,8 +73,6 @@ local function usePath(self, path)
   return path
 end
 
---- Reads health once and alerts on a drop below the threshold. Returns the path taken: "compare" (health readable),
---- "secret" (the glow bound to the hidden value), "none" (hidden and this client cannot bind it), or nil (switched off).
 function Survival:CheckHealth()
   self:Probe()
   if not ns.Features:IsOn("survivalLowHealth") then
@@ -115,7 +98,6 @@ function Survival:CheckHealth()
   return "compare"
 end
 
---- MIRROR_TIMER_START: the breath timer draining (scale below 0) starts a submersion; one filling ends it.
 function Survival:MirrorStart(timer, _, maximum, scale)
   if timer ~= "BREATH" then return end
   if (api.plain(scale) or 0) >= 0 then return self:Surfaced() end
@@ -129,7 +111,6 @@ function Survival:Surfaced()
   self.breath = nil
 end
 
---- Alerts once per submersion when the breath left falls below BREATH of the whole.
 function Survival:CheckBreath()
   local b = self.breath
   if not b or b.warned or b.max <= 0 or not ns.Features:IsOn("survivalDrowning") then return end
@@ -140,7 +121,6 @@ function Survival:CheckBreath()
   alert("drowning", string.format("Drowning: %d seconds of breath left. Swim up now.", seconds), { breath = seconds })
 end
 
---- The Now tab's Survival section.
 function Survival:Sections()
   local lines = {}
   if ns.Features:IsOn("survivalLowHealth") then

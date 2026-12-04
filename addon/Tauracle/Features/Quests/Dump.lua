@@ -1,9 +1,3 @@
--- /taur dump quests all: every quest QuestieDB starts on a map (with turn-ins, objectives and flags) and every
--- NPC not friendly to both factions, into the account-wide TauracleDump save, never the Journal. One batch
--- of work per frame, so the client never stalls. tools/snapshot.mjs --all turns it into data/quests/*.json
--- (for tools/route.mjs --aggregate) and acknowledges it; the next login clears an acknowledged dump.
--- TauracleDump = { schema, state ("running" | "done"), quests = { [id] = QuestInfo }, npcs = { [id] = NpcRow },
---   maps = { [uiMapId] = { quests = ids, npcs = ids } }, rows, points, bytes, errors }
 local addonName, ns = ...
 
 local api = ns.ClientApi
@@ -80,7 +74,6 @@ local function finish(dump, errorsBefore)
   for _, row in pairs(dump.quests) do points = points + pointCount(row) end
   for _, row in pairs(dump.npcs) do points = points + pointCount(row) end
   dump.state, dump.finished, dump.rows, dump.points = "done", api.Now(), quests + npcs, points
-  -- About 150 bytes a row and 40 a point as the game writes the save file.
   dump.bytes = (quests + npcs) * 150 + points * 40
   dump.errors = api.ErrorCount() - errorsBefore
   ns.QuestDump.running = false

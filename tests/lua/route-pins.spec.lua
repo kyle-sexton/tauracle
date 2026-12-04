@@ -25,7 +25,6 @@ ns.Journal:Init()
 local P = ns.RoutePins
 local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 10, game = "FOREVER" }
 local provenance = { sourceId = "RestedXP", trust = "verified" }
--- A world point converts to map 1432 at a tenth of its yards.
 local function convert(_, x, y, uiMapId) return uiMapId == 1432 and x / 10000 or nil, uiMapId == 1432 and y / 10000 or nil end
 
 local step = {

@@ -129,7 +129,6 @@ local GUARDS = {
     for _, q in ipairs(g.questIds) do if state:Done(q) then return false end end
     return true
   end,
-  -- The step is done once the hearth is bound at the area (reverse: until it is); a state that cannot tell keeps it.
   bindlocation = function(g, state)
     local bound = state.Bound and state:Bound(g.areaId)
     if bound == nil then return true end
@@ -137,7 +136,6 @@ local GUARDS = {
   end,
 }
 
---- Whether a step is for this character now: its filter and every guard that applies to them.
 function Port.Applies(step, ctx, state)
   if not applies(step.filter, ctx) then return false end
   for _, guard in ipairs(step.guards or {}) do
@@ -169,9 +167,6 @@ function Port.Key(step)
   return step.id
 end
 
---- Whether the player set a step aside (Features/Route/Choices.lua): ctx.skipped = { [key] = true } names its Port.Key
---- (or, before the keys were migrated, its id), or ctx.excluded = { [uiMapId] = name } holds the map its point is on.
---- A step set aside is never a step to do.
 function Port.Skipped(step, ctx)
   if ctx.skipped and next(ctx.skipped) and (ctx.skipped[Port.Key(step)] or ctx.skipped[step.id]) then return true end
   local point = step.point
@@ -578,7 +573,6 @@ local function counted(step, ctx, state)
   return false
 end
 
--- Earlier steps marked `#completewith <label>` stay active until the labelled step; this far back is looked at.
 local COMPLETEWITH_REACH = 40
 local labelsOf = setmetatable({}, { __mode = "k" })
 
@@ -594,11 +588,6 @@ local function labels(steps)
   return found
 end
 
---- The steps whose hints (flights, hearth, gossip, items, targets) apply now: part 1 is the current step, the
---- hint-only steps just before it, and earlier `#completewith <label>` steps whose labelled step is not passed yet;
---- part 2 is the next step and the hint-only steps between the two. RestedXP keeps such steps active beside the
---- current one (RXPGuides `step.active`). Returns { { step, part, position } } in route order, empty when nothing
---- is left to do.
 function Port.Window(steps, ctx, state)
   local upcoming = Port.Upcoming(steps, ctx, state, 2)
   local out, seen = {}, {}
@@ -633,8 +622,6 @@ function Port.Window(steps, ctx, state)
   return out
 end
 
---- Whether a route has a guide for this level: one whose level range (step.first..step.top) holds it, or no
---- guide with a level range at all. A route that only has guides above or below the level gives way to the next.
 function Port.Serves(steps, level)
   local ranged = false
   for _, step in ipairs(steps) do
@@ -646,7 +633,6 @@ function Port.Serves(steps, level)
   return not ranged
 end
 
---- The pin key prefix to highlight for a step: its first open accept ("quest:<id>:") or turn-in ("turnin:<id>:").
 function Port.Highlight(step, ctx, state)
   for _, element in ipairs(step.elements) do
     if (element.kind == "accept" or element.kind == "turnin") and Port.Element(element, ctx, state) == "open" then
@@ -655,8 +641,6 @@ function Port.Highlight(step, ctx, state)
   end
 end
 
---- A step point as a MapPoint: a world point through convert(instance, x, y, uiMapId), else the guide's own
---- map coordinates. Returns the MapPoint and whether it was converted.
 function Port.MapPoint(point, convert)
   if not point or not point.uiMapId then return nil end
   if point.space == "world" then
@@ -684,8 +668,6 @@ Port.TURNIN_DETOUR = 400
 -- (D46, finding 6). Basis: the turn-in stop's TURNIN_DETOUR, so finishing and handing in share one reach.
 Port.WORK_DETOUR = Port.TURNIN_DETOUR
 
---- The fewest yards a walk through `points` (world points in order: the player, then the route's next steps) grows by
---- going past one of `ends` (a finisher's world points) on one of its legs; math.huge when none is on the way.
 function Port.OnTheWay(points, ends)
   local best = math.huge
   for _, e in ipairs(ends or {}) do
@@ -699,7 +681,6 @@ end
 
 local function mapPoint(p) return p and { uiMapId = p.uiMapId, zx = p.x, zy = p.y } or nil end
 
--- An inserted step: `label` names what it is on the step frame in place of a step number (RouteLine.Headline).
 local function inserted(id, label, text, reason, point, elements)
   return { id = id, guide = "Tauracle", index = 0, variant = "inserted", label = label, elements = elements or {}, guards = {},
     warnings = {}, text = text, reason = reason, point = mapPoint(point) }

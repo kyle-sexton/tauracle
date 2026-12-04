@@ -1,13 +1,3 @@
--- Quest automation, as RestedXP's and Questie's (the player's choice, Q6): accepts offered quests, hands in completable
--- ones, takes the reward when there is no choice, and in gossip or the quest greeting picks a finished quest, else an
--- available one. In Level fast it accepts only the quests of the route's current and next step (D21, RestedXP's
--- RXPGuides.lua 300-307); in Complete everything, every quest. Escorts and Questie's deny lists (NPCs that must not be
--- automated, quests not to accept or hand in) are always left to the player. A reward choice stays the player's.
--- Holding Ctrl skips it, and after a Ctrl skip it stays off until the quest and gossip windows close (Questie's latch).
--- Switch: questAutomation. Each action is journalled as `auto` with its action.
--- A job another loaded addon already does stays off here (D22), and its option's status line names that addon:
--- EnhanceQoL's sellAllJunk covers junk selling; DialogueUI's AutoCompleteQuest covers the hand-in and reward
--- steps, and its AutoSelectGossip the gossip and greeting picks and lone gossip options. Read at PLAYER_LOGIN.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -24,12 +14,9 @@ local JOB_OPTION = {
   accept = "questAutomation", handIn = "questAutomation", gossip = "questAutomation", sellJunk = "sellJunk",
   fly = "routeFlight", hearth = "routeHearth", gossipOption = "routeGossip", skipGossip = "routeGossip",
 }
--- The jobs done in quest and gossip windows, which a Ctrl skip latches off.
 local WINDOW_JOBS = { accept = true, handIn = true, gossip = true }
--- QuestieDB.questTagIds.ESCORT (installed Questie Database/QuestieDB.lua).
 local ESCORT_TAG = 84
 
---- Reads the other addons' switches; journals the jobs left to them as `overlap` (job=addon).
 function Automation:ReadOverlaps()
   local others = api.OtherAddonAutomation()
   local doneBy, statuses, any = {}, {}, false
@@ -45,12 +32,10 @@ function Automation:ReadOverlaps()
   if any then ns.Journal:Append("overlap", "automation", doneBy) end
 end
 
---- Whether Tauracle does a job now: its switch is on and no other addon does it.
 function Automation:Allowed(job)
   return ns.Features:IsOn(JOB_OPTION[job]) and self.doneBy[job] == nil
 end
 
---- Whether to do a job at this moment: allowed, Ctrl not held and, for window jobs, not latched by a Ctrl skip.
 function Automation:On(job)
   if not self:Allowed(job) then return false end
   if api.ModifierHeld() then
@@ -60,7 +45,6 @@ function Automation:On(job)
   return not (WINDOW_JOBS[job] and self.latched)
 end
 
---- Journals a performed action as `auto` (subject: the quest, node, option or count it acted on).
 function Automation:Done(action, subject)
   ns.Journal:Append("auto", tostring(subject or action), { action = action })
 end
@@ -70,16 +54,12 @@ local function policy()
   return deny or {}
 end
 
--- Whether the NPC behind `unit` may be automated: not on Questie's NPC deny list, and its GUID readable.
 local function allowedNpc(unit)
   local npcId, secret = api.TalkingNpcId(unit)
   if secret then return false end
   return not (npcId and (policy().npcs or {})[npcId])
 end
 
---- Whether quest `questId` may be accepted for the player: never an escort or a quest on Questie's accept deny
---- list; in Complete everything any other quest; in Level fast only a quest the route's current or next step
---- accepts (nothing when there is no route step). An unknown id passes only in Complete everything.
 function Automation:MayAccept(questId)
   if questId and ((policy().accept or {})[questId] or (ns.Facade.Quests and ns.Facade.Quests:Tag(questId) == ESCORT_TAG)) then
     return false
@@ -98,7 +78,6 @@ end
 
 local function mayTurnIn(questId) return not (questId and (policy().turnIn or {})[questId]) end
 
---- Picks the first finished quest, else the first available one the player may accept; true when it picked.
 local function pick(active, available, turnIn, accept, key)
   for _, q in ipairs(active) do
     if q.complete and mayTurnIn(q.id) then
@@ -117,8 +96,6 @@ local function pick(active, available, turnIn, accept, key)
   return false
 end
 
--- The latch opens once the quest and gossip windows have stayed closed for a moment (between two dialogs of one
--- NPC every window is briefly closed; Questie's AutoQuesting waits 0.5 s for the same reason).
 local function unlatchSoon()
   if not Automation.latched then return end
   api.After(0.5, function()

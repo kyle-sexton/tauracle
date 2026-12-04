@@ -1,15 +1,9 @@
--- SurvivalSource over RestedXP's low-health tables and dangerous mobs (ns.RXPEmergency and ns.RXPDangers, vendored by
--- tools/vendor.mjs). The mob list is RestedXP's Classic data, unchanged on Forever, so this source is unverified and
--- its pins carry the mark.
 local _, ns = ...
 
 local SurvivalSource = {}
 
---- { items = { [itemId] = name }, spells = { [race token or class file] = { [spellId] = name } } }, or nil.
 function SurvivalSource:Emergency() return ns.RXPEmergency end
 
---- RestedXP's dangerous mobs on a map for a faction, one row per place: { name, min, max, class, move?, notes?, x, y,
---- patrol? } (x and y 0..1), or nil.
 function SurvivalSource:DangersOn(faction, uiMapId)
   local byMap = (ns.RXPDangers or {})[faction]
   return byMap and byMap[uiMapId]

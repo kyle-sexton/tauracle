@@ -61,8 +61,6 @@ api.GossipOptions = function() return {} end
 api.JunkCount = function() return game.junk end
 api.SellJunk = function() did[#did + 1] = "sell" return true end
 
--- Questie's deny lists in the shape tools/vendor.mjs writes them (Vendor/Questie/Policy.lua autoDeny), and the
--- game's quest tags (84 is QuestieDB's ESCORT).
 ns.QuestiePolicy = { autoDeny = { npcs = { [7802] = true }, accept = { [500] = true }, turnIn = { [889] = true } } }
 local tags = { [600] = 84, [601] = 1 }
 ns.Facade.Quests = { Tag = function(_, id) return tags[id] end }

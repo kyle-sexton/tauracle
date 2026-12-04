@@ -1,9 +1,3 @@
--- Route helpers the player presses (Q7, T18): a quest item button for the route step's `.use` item, else the
--- hearthstone on a `.hs` step (RestedXP's ActiveItemFrame), and the TAUR_Target macro that targets the step's
--- `.target` names (RestedXP's Targeting.lua RXPTargeting), else the mob or NPC the arrow aims at. Tauracle never uses the item or runs the macro: the button
--- is a secure item button and the macro is the player's to press. Both change only out of combat (CombatQueue; the
--- macro calls refuse in combat too). Switches: questItemButton, targetMacro. Rebuilt when the route, the bags or
--- combat change.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -11,15 +5,10 @@ local api = ns.ClientApi
 local Helpers = {}
 
 Helpers.MACRO = "TAUR_Target"
--- A crosshair: /targetexact lines give #showtooltip nothing to show, so the macro's own icon is the button's.
 Helpers.ICON = "Ability_Hunter_SniperShot"
--- The game's macro body limit.
 Helpers.MACRO_LIMIT = 255
--- RestedXP's .hs steps put the hearthstone (item 6948) on the item button.
 local HEARTHSTONE = 6948
 
---- The item the button shows for a route window: the first `.use` item of the current part the bags hold, else
---- the hearthstone on a `.hs` step when the bags hold one; nil for none. `count(itemId)` reads the bags.
 function Helpers.ButtonItem(window, ctx, count)
   local hearth = false
   for _, item in ipairs(window or {}) do
@@ -36,10 +25,6 @@ function Helpers.ButtonItem(window, ctx, count)
   return nil
 end
 
---- The TAUR_Target body for a route window: one /targetexact line per `.target` name of the current part, the
---- first name last so a press ends on it when it is near, cut by whole lines to the macro limit (first names kept).
---- With no `.target` name, the mob or NPC the arrow aims at in each current-part step (`aimOf(step)`, Route:Aim: an
---- objective's spawn or a quest's NPC), never a guide waypoint (mode loop).
 function Helpers.MacroBody(window, ctx, aimOf)
   local names, seen = {}, {}
   for _, item in ipairs(window or {}) do
@@ -90,7 +75,6 @@ local function button()
   return b
 end
 
--- Shows the button for `itemId`, or hides it for nil. Secure attributes cannot change in combat: the caller queues it.
 function Helpers:ShowItem(itemId)
   if api.InCombat() then return false end
   local b = button()
@@ -107,7 +91,6 @@ function Helpers:ShowItem(itemId)
   return true
 end
 
--- Writes the macro body when it changed: edits TAUR_Target, or creates it in a free character slot.
 function Helpers:WriteMacro(body)
   if api.InCombat() then return false end
   local macros, existing = api.Macros(), nil
@@ -128,7 +111,6 @@ function Helpers:WriteMacro(body)
   return ok == true
 end
 
---- Recomputes both helpers from the route and applies what changed, out of combat.
 function Helpers:Refresh()
   local window, ctx
   if ns.Facade.Route then window, ctx = ns.Facade.Route:Window() end
@@ -138,7 +120,6 @@ function Helpers:Refresh()
   local body = ns.Features:IsOn("targetMacro") and Helpers.MacroBody(window, ctx, aimOf) or nil
   ns.CombatQueue:Run(function()
     if itemId ~= Helpers.item or (itemId == nil and Helpers.button and Helpers.button:IsShown()) then Helpers:ShowItem(itemId) end
-    -- A step with nobody to target keeps the last body, so the macro stays useful until the next name.
     if body and body ~= "" and body ~= Helpers.body then Helpers:WriteMacro(body) end
   end)
 end

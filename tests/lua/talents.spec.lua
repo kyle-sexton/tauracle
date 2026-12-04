@@ -94,8 +94,6 @@ describe("Talents service", function()
   end)
 end)
 
--- The game's talent tree as spending sees it: each talent's node, whether it takes a point now, what is staged and
--- what the commit saved.
 local tree, staged, committed, ctrl, inCombat, commitOk
 local function resetTree()
   tree = { Ferocity = { canPurchase = true }, ["Feral Instinct"] = { canPurchase = true }, Furor = { canPurchase = true } }

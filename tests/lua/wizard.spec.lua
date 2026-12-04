@@ -16,7 +16,6 @@
 local ns = __addon_ns
 local api = ns.ClientApi
 
--- A frame stand-in: any method is a no-op, except text, shown state, check state and scripts.
 local function fake()
   local object = { shown = true, scripts = {}, checked = false }
   object.SetText = function(self, text) self.text = text end
@@ -65,7 +64,6 @@ local W = ns.Wizard
 local goalDropdown, specDropdown = 1, 2
 local back, skip, nextButton = 1, 2, 3
 local function click(i) buttons[i].scripts.OnClick() end
--- checks[1] is "Keep my current settings"; the option rows follow.
 local function row(i) return checks[i + 1] end
 
 describe("Setup wizard view", function()

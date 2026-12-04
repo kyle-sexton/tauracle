@@ -39,7 +39,6 @@ local real = { CreateMacro = api.CreateMacro, EditMacro = api.EditMacro, PlaceMa
   SaveBindings = api.SaveBindings, SetCVar = api.SetCVar, InCombat = api.InCombat, PlaceSaved = api.PlaceSaved,
   HasAction = api.HasAction }
 
--- The game, as far as combat setup sees it: macros, bar slots, bindings, CVars, known spells.
 local game
 local function reset()
   game = {
@@ -83,7 +82,6 @@ api.EditMacro = function(name, body, icon)
   if icon then game.icons[name] = icon end
   return true
 end
--- A rename keeps the macro's slots, as the game's do (a slot holds the macro's index, not its name).
 api.RenameMacro = function(name, newName)
   if game.inCombat or not game.macros[name] or game.macros[newName] then return false end
   write()
@@ -99,7 +97,6 @@ api.DeleteMacro = function(name)
   for slot, what in pairs(game.slots) do if what == name then game.slots[slot] = nil end end
   return true
 end
--- A slot holds a name: a macro's when the game has that macro, else a spell's.
 api.ActionAt = function(slot)
   local what = game.slots[slot]
   if not what then return nil end
@@ -164,7 +161,6 @@ api.SetCVar = function(name, value)
   return true
 end
 
--- Frames: a no-op stand-in that keeps text, shown state and scripts; buttons in creation order.
 local function fake()
   local object = { shown = false, scripts = {} }
   object.SetText = function(self, text) self.text = text end
@@ -185,8 +181,6 @@ api.CreateFrame = function(kind, name, parent)
 end
 api.Global = function() return fake() end
 
--- Builder on Main bar 1 and the Cat Form page, Finisher on Main bar 2 and side button 5, Bite on Main bar 3,
--- CatDash (no button) on the first empty slot of the side bars, with its own icon.
 local MACROS = {
   { name = "TAUR_Builder", role = "builder", learnedAt = 20, bar = 1, forms = true, body = "#showtooltip\n/startattack\n/cast [stealth] {5221}; {1082}" },
   { name = "TAUR_Finisher", role = "finisher", learnedAt = 20, bar = 2, key = "BUTTON5", body = "#showtooltip\n/startattack\n/cast {1079}" },
@@ -205,7 +199,6 @@ local function last(kind)
 end
 local function setupDialog() return frames.TauracleCombatSetup end
 local function lootDialog() return frames.TauracleLootSettings end
--- The dialogs' buttons: setup [Set up, Not now], loot [Turn on, Not now], built on first show.
 local function click(dialogName, which)
   for _, b in ipairs(buttons) do
     if b.parent == frames[dialogName] and b.text == which then return b.scripts.OnClick() end
@@ -322,7 +315,6 @@ describe("Combat setup templates", function()
     expect(by.TAUR_Heal).to_equal({ Wrath = true })
   end)
 
-  -- The bars of the 'Set up combat again' that put three copies of Attack on Bar 2.
   local function bars(slots, covers, formPages, slotsOf)
     return { actionAt = function(slot) return slots[slot] end, slotsOf = function(name) return (slotsOf or {})[name] or {} end,
       covers = covers, formPages = formPages or { 7, 8 } }
@@ -950,7 +942,6 @@ describe("TAUR_EatDrink follows health and mana", function()
     doneIcon = "Spell_Holy_Renew", body = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}" }
   local FOOD, DRINK = "/use [nocombat] Tough Hunk of Bread", "/use [nocombat] Refreshing Spring Water"
   local NOTHING = "# Tauracle: nothing to eat or drink now"
-  -- Its own clock and timers: a timer runs when tick() passes its time, as C_Timer would.
   local after, now, timers = api.After, api.Now, {}
   local clock = 100
   local function tick(seconds)
@@ -1156,7 +1147,6 @@ describe("TAUR_Buff casts the next missing buff", function()
   local BUFF = { name = "TAUR_Buff", role = "utility", learnedAt = 1, bar = 11, icon = "Spell_Nature_Regeneration",
     doneIcon = "Achievement_GuildPerk_EverybodysFriend", body = "/cancelform [form]\n/cast {buff}" }
   local BUFFS = { { spells = { 1126, 5232 }, names = { 1126, 21849 } }, { spells = { 467, 782 }, names = { 467 } } }
-  -- Who is near and what they wear: units in order, auras by unit (name -> true), `hidden` units read nil.
   local units, auras, hidden = { "player" }, { player = {} }, {}
   api.BuffUnits = function() return units end
   api.UnitHasAura = function(unit, names)
@@ -1284,7 +1274,6 @@ end)
 
 describe("Login sync", function()
   local after, timers = api.After, {}
-  -- Runs the timers due within `seconds`; the rest wait.
   local function run(seconds)
     local list, due = timers, {}
     timers = {}
@@ -1334,7 +1323,6 @@ describe("Login sync", function()
 
   it("at login waits for the macros and spells to load (UPDATE_MACROS, SPELLS_CHANGED) before it syncs", function()
     api.After = function(s, fn) timers[#timers + 1] = { s = s, fn = fn } end
-    -- The combat-setup entries only: the login also journals the bars and a vitals probe.
     local function syncs()
       local n = 0
       for _, e in ipairs(TauracleJournal.entries) do if e.kind == "combat-setup" then n = n + 1 end end

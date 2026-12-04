@@ -1,6 +1,3 @@
--- The options view model (T14): the menu as data, built only from the settings port, so a view adapter
--- (Adapters/OptionsView/AceConfig.lua, or the canvas in Display/OptionsPanel.lua) never reads saved values itself.
--- An action names the Options service method its button calls, and the argument.
 local _, ns = ...
 
 local OptionsView = {}
@@ -44,7 +41,6 @@ function OptionsView.Model(settings, target)
   }
 end
 
---- Calls the action's Options service method.
 function OptionsView.Run(service, action) return service[action.method](service, action.arg) end
 
 ns.OptionsView = OptionsView

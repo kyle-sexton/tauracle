@@ -1,9 +1,7 @@
--- NodeSource over GatherLite's Forever node positions (vendored as ns.GatherObjects and ns.GatherNodes).
 local _, ns = ...
 
 local NodeSource = {}
 
---- Every known gathering node on a map, as GatherNode rows, or nil when the map has none.
 function NodeSource:NodesOn(uiMapId)
   local out = {}
   for objectId, maps in pairs(ns.GatherNodes or {}) do

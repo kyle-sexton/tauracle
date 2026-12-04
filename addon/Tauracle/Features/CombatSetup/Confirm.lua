@@ -1,6 +1,3 @@
--- The two combat setup confirms (Display/Dialog.lua): "Set up your combat buttons?" with the macros, bar slots and
--- mouse buttons it will change, and "Turn on the loot settings?". Each shows what Setup.lua hands it and calls
--- onAnswer(true) on the confirm button, onAnswer(false) on "Not now"; it changes nothing itself.
 local _, ns = ...
 
 local Confirm = {}
@@ -8,7 +5,6 @@ local Confirm = {}
 local function dialog(key, name, title, yes)
   if Confirm[key] then return Confirm[key] end
   local d = ns.Dialog.New(name, title, 460)
-  -- A failure in the answer is caught here, like every Tauracle handler, never left to the game's error handler.
   local answer = ns.ClientApi.Protect(name, function(yes)
     d:Hide()
     if d.onAnswer then d.onAnswer(yes) end
@@ -27,7 +23,6 @@ local function show(d, text, onAnswer)
   d:Show()
 end
 
---- Lists the offer (Setup.lua's Offer model) and asks.
 function Confirm:ShowSetup(text, onAnswer)
   local d = dialog("setup", "TauracleCombatSetup", "Set up your combat buttons?", "Set up")
   self.body = d.body
@@ -38,7 +33,6 @@ function Confirm:ShowLoot(text, onAnswer)
   show(dialog("loot", "TauracleLootSettings", "Turn on the loot settings?", "Turn on"), text, onAnswer)
 end
 
---- Brings the confirm that is open to the front.
 function Confirm:Raise()
   for _, key in ipairs({ "setup", "loot" }) do
     if self[key] and self[key]:IsShown() then self[key]:Show() end

@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/harness-config/schemas/harness-config.schema.json
+suppressions:
+  1b96a9e6dd082af3:
+    check: "harness-config/audit/A/schema-present"
+    claim: "missing-key:$schema"
+    sites:
+      - surface: ".claude/settings.json"
+        "anchor/v1": "s:"
+    reason: "False positive from harness-config/audit/A/schema-present: this repository tracks no .claude/settings.json; the finding is raised against the absent file (harness-config:audit ran against a stand-in empty settings file because its engine refuses a target without one), so there is no settings document to carry a $schema key."
+    date: "2026-12-02"
+  b2ddf224a7a5b6a1:
+    check: "harness-config/audit/B/baseline-ask-rules"
+    claim: "missing-pattern:Bash(git push *)"
+    sites:
+      - surface: ".claude/settings.json"
+        "anchor/v1": "s:"
+    reason: "Accepted: this repository tracks no .claude/settings.json; the finding is raised against the absent file (harness-config:audit ran against a stand-in empty settings file because its engine refuses a target without one); workstation sessions take permissions from the user settings, which allow Bash(git push *) (~/.claude/settings.json:117) and ask only on branch-deletion pushes; a project ask on every push would override that user-scope rule for this repository, a permission change this audit does not make."
+    date: "2026-12-02"
+  f411614b422a930c:
+    check: "harness-config/audit/B/allow-completeness"
+    claim: "missing-allow:git commit"
+    sites:
+      - surface: ".claude/settings.json"
+        "anchor/v1": "s:"
+    reason: "Accepted: this repository tracks no .claude/settings.json; the finding is raised against the absent file (harness-config:audit ran against a stand-in empty settings file because its engine refuses a target without one); the user settings already allow Bash(git commit *) (~/.claude/settings.json:112), so the project needs no allow entry."
+    date: "2026-12-02"
+  cccdd860d56473a5:
+    check: "harness-config/audit/B/allow-completeness"
+    claim: "missing-allow:git fetch"
+    sites:
+      - surface: ".claude/settings.json"
+        "anchor/v1": "s:"
+    reason: "Accepted: this repository tracks no .claude/settings.json; the finding is raised against the absent file (harness-config:audit ran against a stand-in empty settings file because its engine refuses a target without one); the user settings already allow Bash(git fetch *) (~/.claude/settings.json:113), so the project needs no allow entry."
+    date: "2026-12-02"
+  ee17d56aeb99384e:
+    check: "harness-config/audit/B/allow-completeness"
+    claim: "missing-allow:git stash"
+    sites:
+      - surface: ".claude/settings.json"
+        "anchor/v1": "s:"
+    reason: "Accepted: this repository tracks no .claude/settings.json; the finding is raised against the absent file (harness-config:audit ran against a stand-in empty settings file because its engine refuses a target without one); an allow rule for git stash would widen permissions, which is an owner decision this repository does not record, and the user settings carry none."
+    date: "2026-12-02"
+  89c2d9cadd213468:
+    check: "harness-memory/audit/C5"
+    claim: "c5-inferable-layout"
+    sites:
+      - surface: "AGENTS.md"
+        "anchor/v1": "e:46e5cc7a7ac7:80c50329"
+    reason: "False positive from harness-memory/audit/C5: AGENTS.md:8 names the Adapters/<port> and Features/<slice> layout that the rule at AGENTS.md:30 (slices read data through their port) depends on; ls shows folder names, not which folder is a port and which a slice."
+    date: "2026-12-02"

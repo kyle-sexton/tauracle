@@ -1,20 +1,12 @@
--- Learns gathering nodes from the player's own gathers, as GatherLite's methods.lua does: a gathering cast sent at a
--- target whose name is a known resource, then that cast succeeding, saves the player's position (within interact
--- range of the node) unless a node of the same resource is already known within the merge radius. Nothing is learned
--- in an instance. Saved per character in TauracleCharacter.gathered = { { objectId, uiMapId, x, y, date } };
--- Sources/Gathered/Adapter.lua serves them as a NodeSource beside the shipped data.
 local _, ns = ...
 
 local api = ns.ClientApi
 local plain = api.plain
 
--- Mining, Herb Gathering, Opening and Pick Lock (GatherLite methods.lua), and the kind each gathers.
 local SPELLS = { [2575] = "ore", [2366] = "herb", [3365] = "container", [1804] = "container" }
 
 local Learn = { RADIUS = 0.0065 }
 
---- The kind a gathering cast gathers: by its spell id, else (a higher rank) by the base spell's name, as GatherLite's
---- findSpellType does.
 function Learn.KindOf(spellId)
   if SPELLS[spellId] then return SPELLS[spellId] end
   local name = spellId and api.SpellName(spellId)
@@ -26,7 +18,6 @@ function Learn.KindOf(spellId)
 end
 local tracker = {}
 
--- Lowercased resource label -> the lowest object id carrying it, for each label and alias of the shipped catalog.
 local byName
 local function names()
   if byName then return byName end
@@ -46,7 +37,6 @@ local function names()
   return byName
 end
 
---- The object id of a resource named `target` (the tooltip name the cast was sent at), or nil.
 function Learn.ObjectFor(target)
   if type(target) ~= "string" then return nil end
   return names()[string.lower(target)]
@@ -76,7 +66,6 @@ local function known(objectId, uiMapId, x, y)
   return false
 end
 
---- Saves a gathered node unless one of the same resource is known within the radius. Returns whether it was new.
 function Learn:Register(objectId, uiMapId, x, y)
   if known(objectId, uiMapId, x, y) then return false end
   local list = store()

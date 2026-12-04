@@ -27,8 +27,6 @@ ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns
 local RouteLine = ns.RouteLine
 local DOT = " \194\183 "
 
--- Answers for Describe: quest 10 open to accept (500 xp at the player's level), quest 11 in the log with objective 1 at
--- 2 of 3 and objective 2 done, quest 12 waiting on quest 10.
 local function look()
   local status = { [10] = "open", [11] = "open", [12] = "unavailable" }
   local names = { [10] = "Betrayal from Within", [12] = "Second Thoughts" }
@@ -117,7 +115,6 @@ describe("The step frame's model of a step", function()
     expect(lines[3]).to_equal("|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r (+2)")
     expect(#lines).to_equal(3)
     expect(string.find(RouteLine.Detail(m), "\n|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r\n|cffff8040Careful:|r Stay away", 1, true) ~= nil).to_equal(true)
-    -- A step warning about the same mob is not counted twice.
     m.careful = { "Sunscale Scytheclaw (level 18 elite) nearby" }
     expect(select(2, string.match(RouteLine.Compact(m), "^(.*)\n(.-)$"))).to_equal("|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r")
   end)
@@ -149,7 +146,6 @@ describe("The step frame's model of a step", function()
   end)
 
   it("names an area step by its quest and every open objective once, each short, the guide's sentence kept for the hover", function()
-    -- The Barrens playtest: "112 · Kill mobs in the area for Weapons of Choice. · 0/1 Razormane Backstabber 0/1 · ..."
     local l = look()
     local game = { "0/1 Razormane Backstabber", "0/1 Charred Razormane Wand", "Razormane War Shield: 0/1" }
     l.name = function(q) return q == 893 and "Weapons of Choice" or nil end
@@ -165,7 +161,6 @@ describe("The step frame's model of a step", function()
   end)
 
   it("says where each open objective's item comes from in the hover, and in short on the line when only one is open", function()
-    -- Gann's Reclamation (843) in the Bael'dun Digsite: the excavators and the foreman are done, the journal is left.
     local l = look()
     local game = { { "Bael'dun Excavator slain: 15/15", 15, 15 }, { "Bael'dun Foreman slain: 5/5", 5, 5 }, { "Khazgorm's Journal: 0/1", 0, 1 } }
     local where = { [3] = { text = "Khazgorm's Journal: drops from Prospector Khazgorm at 47.4, 85.8, 92.5% chance", brief = "from Prospector Khazgorm" } }

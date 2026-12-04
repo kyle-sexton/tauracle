@@ -1,13 +1,7 @@
--- ItemValue over Pawn's Forever stat scales (vendored as data: ns.PawnScales[classId][specId], merged by
--- tools/vendor.mjs the way Pawn merges them at login). The plan names the scale for the character; this adapter turns
--- an item (Features/Gear/ItemReader.lua) into the stat names Pawn weighs and sums them.
 local _, ns = ...
 
 local IGNORE = -1000000
 
--- The game's item stat keys -> Pawn's stat names, as Pawn pairs them (UIStrings.lua:34-89 in the installed Pawn).
--- Spell hit, crit and haste keep their own names: the Forever scales fold them into hit, crit and haste, so an item
--- that reports both counts once, as in Pawn.
 local STAT = {
   ITEM_MOD_STRENGTH_SHORT = "Strength", ITEM_MOD_AGILITY_SHORT = "Agility", ITEM_MOD_STAMINA_SHORT = "Stamina",
   ITEM_MOD_INTELLECT_SHORT = "Intellect", ITEM_MOD_SPIRIT_SHORT = "Spirit", RESISTANCE0_NAME = "Armor",
@@ -30,13 +24,11 @@ local STAT = {
   ITEM_MOD_FROST_DAMAGE_DONE_SHORT = "FrostSpellDamage", ITEM_MOD_HOLY_DAMAGE_DONE_SHORT = "HolySpellDamage",
 }
 
--- Which slot-specific weapon stats an item's damage counts as, by where it is worn.
 local WEAPON_SLOTS = {
   INVTYPE_WEAPONMAINHAND = { "MainHand", "Melee" }, INVTYPE_WEAPON = { "OneHand", "Melee" },
   INVTYPE_WEAPONOFFHAND = { "OffHand", "Melee" }, INVTYPE_2HWEAPON = { "TwoHand", "Melee" },
   INVTYPE_RANGED = { "Ranged" }, INVTYPE_RANGEDRIGHT = { "Ranged" }, INVTYPE_THROWN = { "Ranged" },
 }
--- Item type markers a scale can rule out (an ignore weight means the class cannot use the item).
 local SLOT_MARK = { INVTYPE_WEAPONOFFHAND = "IsOffHand", INVTYPE_HOLDABLE = "IsFrill", INVTYPE_SHIELD = "IsShield", INVTYPE_RELIC = "IsRelic" }
 local WEAPON, ARMOR = 2, 4
 local WEAPON_MARK = {
@@ -48,7 +40,6 @@ local ARMOR_MARK = { [1] = "IsCloth", [2] = "IsLeather", [3] = "IsMail", [4] = "
 
 local function add(out, stat, value) if value then out[stat] = (out[stat] or 0) + value end end
 
---- The item as Pawn's stat names and amounts.
 local function pawnStats(item)
   local out = {}
   for key, value in pairs(item.stats or {}) do
@@ -86,7 +77,6 @@ end
 
 local ItemValue = {}
 
---- Score for an item on the plan's scale (0 when the scale says the class can't use it), or nil with no Pawn scale.
 function ItemValue:Score(item)
   local w = weights()
   if not w then return nil end
@@ -102,7 +92,6 @@ function ItemValue:Score(item)
   return total
 end
 
---- Whether the plan's scale lets the class use the item: false when the item carries a stat it ignores.
 function ItemValue:CanUse(item)
   local w = weights()
   if not w then return nil end
@@ -112,7 +101,6 @@ function ItemValue:CanUse(item)
   return true
 end
 
---- Whether the plan's scale lets a one-hand weapon go in the off hand (Forever shamans and some tank scales cannot).
 function ItemValue:CanDualWield()
   local w = weights()
   if not w then return nil end

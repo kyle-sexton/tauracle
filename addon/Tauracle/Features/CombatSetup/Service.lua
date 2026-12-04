@@ -1,14 +1,7 @@
--- Combat setup slice, the pure part: from the plan's macro templates and what the game has, which TAUR_ macros
--- to create, edit or delete, which bar slots take them (and where what they cover moves), and which mouse
--- buttons to bind. It reads nothing itself;
--- Features/CombatSetup/Setup.lua hands it the game's state and writes through ClientApi (AC23, D20).
 local _, ns = ...
 
 local CombatSetup = {}
 
--- A macro the plan gives neither a main-bar button (`bar`) nor a mouse button (`key`) takes the first empty slot in
--- this order: the bottom-left and bottom-right bars, the two right bars, then the main bar. An action a macro moves
--- off its slot goes to the first empty slot of the four other bars (SPARE).
 CombatSetup.SLOTS, CombatSetup.SPARE = {}, {}
 for _, range in ipairs({ { 61, 72 }, { 49, 60 }, { 25, 36 }, { 37, 48 }, { 1, 12 } }) do
   for slot = range[1], range[2] do
@@ -59,7 +52,6 @@ function CombatSetup.SlotLabel(slot, pages)
   return "Bar page " .. page .. " button " .. index
 end
 
--- The plan names each macro's mouse button (`key`); BUTTON3 is the game's Interact key.
 CombatSetup.INTERACT = { key = "BUTTON3", command = "INTERACTTARGET", label = "Interact" }
 CombatSetup.KEY_NAMES = { BUTTON3 = "Middle mouse button", BUTTON4 = "Side mouse button 4", BUTTON5 = "Side mouse button 5" }
 function CombatSetup.KeyLabel(key) return CombatSetup.KEY_NAMES[key] or key end
@@ -76,7 +68,6 @@ end
 -- Macros another slice writes (Features/Automation/Helpers.lua): placed on a free main-bar slot, never deleted.
 CombatSetup.KEPT = { TAUR_Target = true }
 
--- The loot settings, offered on their own confirm: auto loot, and the Interact key on mouse and keyboard.
 CombatSetup.LOOT = { { name = "autoLootDefault", value = "1" }, { name = "SoftTargetInteract", value = "3" } }
 
 local MAX_BODY = 255
@@ -241,7 +232,6 @@ function CombatSetup.Tokens(template)
   return ids
 end
 
--- What a macro that has nothing to eat or drink now holds: a "#" line, which the game neither runs nor says aloud.
 CombatSetup.NOTHING_TO_EAT = "# Tauracle: nothing to eat or drink now"
 -- What the potion macro holds while the bags hold no potion.
 CombatSetup.NO_POTION = "# Tauracle: no potion in the bags"
@@ -376,8 +366,6 @@ function CombatSetup.Resolve(template, env)
     if not drop then lines[#lines + 1] = text end
   end
   if missing then return nil, missing end
-  -- An optional spell or item the character has whose name has not loaded yet (at login): no body now rather than
-  -- one without its line.
   if unloaded then return nil, "not loaded " .. unloaded end
   if none then return nil, "nothing" end
   if whole then return whole end
@@ -447,9 +435,6 @@ function CombatSetup.Wanted(macros, env)
   return wanted, skipped
 end
 
---- Against the current macros (name -> body): create the new ones while free slots last, edit a changed body or
---- icon (icons: name -> the icon Tauracle last gave it), leave an equal one. { create, edit, unchanged, full }.
--- A body as the game may hand it back: CRLF line ends and trailing blanks or newlines do not count as a change.
 local function normal(body) return (string.gsub(string.gsub(body, "\r\n", "\n"), "%s+$", "")) end
 
 function CombatSetup.Diff(wanted, current, free, icons)
@@ -470,12 +455,8 @@ function CombatSetup.Diff(wanted, current, free, icons)
   return diff
 end
 
--- Auto attack, which /startattack starts.
 CombatSetup.ATTACK = 6603
 
---- The names of the spells the plan's macros cast ({id}, {a|b} and {form:id} tokens; nameOf(id) gives a name), auto
---- attack for a /startattack line: a slot holding one of these is covered by a macro. Also by macro name: name ->
---- the names that macro covers.
 function CombatSetup.Covered(macros, nameOf)
   local covered, by = {}, {}
   for _, m in ipairs(macros or {}) do
@@ -588,7 +569,6 @@ function CombatSetup.Layout(macros, env)
   return out
 end
 
--- Two slot actions ({ kind, id, name } or nil) are the same: kind and id, or with no id, kind and name.
 local function same(x, y)
   if x == nil or y == nil then return x == y end
   if x.kind ~= y.kind then return false end
@@ -596,13 +576,8 @@ local function same(x, y)
   return x.name == y.name
 end
 
--- What Undo can put back on a slot (ClientApi.PlaceSaved).
 CombatSetup.PLACEABLE = { spell = true, macro = true, item = true }
 
---- Undoing the last setup, from the bars before and after it (slot -> action) and what they hold now: each slot the
---- setup changed and nobody changed since goes back. A slot changed since is left (`changed`), and one whose old
---- action cannot be placed again (a flyout, a mount) is left as it is (`skipped`).
---- { clears = { slot }, places = { { slot, action } }, changed = { slot }, skipped = { { slot, name } } }.
 function CombatSetup.Restore(before, after, actionAt)
   local out = { clears = {}, places = {}, changed = {}, skipped = {} }
   for slot = 1, 120 do
@@ -682,7 +657,6 @@ function CombatSetup.Bindings(wanted, names, interact, bindingOf, opts)
   return list
 end
 
---- The loot settings that differ from their wanted value: { name, value, was }.
 function CombatSetup.LootChanges(cvarOf)
   local list = {}
   for _, s in ipairs(CombatSetup.LOOT) do

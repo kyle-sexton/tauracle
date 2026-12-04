@@ -1,6 +1,3 @@
--- Game-event fan-out. Handlers register by name; Attach (called once at load) wires a frame to the game.
--- An event this client does not have is skipped and listed (Events.skipped, the boot trace), never registered:
--- the game raises an error for it, which would leave every event unwired.
 local _, ns = ...
 
 local Events = { handlers = {}, skipped = {} }

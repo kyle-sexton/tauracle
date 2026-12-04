@@ -30,8 +30,8 @@ api.PlayerFaction = function() return "Alliance" end
 api.SkillRank = function() return nil end
 local completed, inLog = { [10] = true }, { [11] = true }
 api.Now = function() return 1 end
-api.PlayerRaceId = function() return 4 end   -- night elf: race bit 8
-api.PlayerClassId = function() return 11 end -- druid: class bit 1024
+api.PlayerRaceId = function() return 4 end
+api.PlayerClassId = function() return 11 end
 api.IsQuestCompleted = function(id) return completed[id] == true end
 api.IsQuestInLog = function(id) return inLog[id] == true end
 api.HasBit = function(mask, bitValue) return math.floor(mask / bitValue) % 2 == 1 end
@@ -49,8 +49,8 @@ end
 
 local catalog = {
   quest(1), quest(2, { level = 60 }), quest(10), quest(11),
-  quest(12, { races = 1 }),             -- human only
-  quest(13, { classes = 1024 }),        -- druid only
+  quest(12, { races = 1 }),
+  quest(13, { classes = 1024 }),
   quest(14, { preQuestSingle = { 99, 10 } }), quest(15, { preQuestSingle = { 98 } }),
   quest(16, { preQuestGroup = { 10, 98 } }),
 }
@@ -82,8 +82,6 @@ describe("Quests service", function()
   end)
 end)
 
--- The quest log triage over Turok's log at level 24 (status.md, Playtest 2026-11-19 evening). Map points are world
--- yards here (MapToWorld multiplies by 1000): the player stands at 0,0 and the route's next step is 1000 yards east.
 describe("Quest log triage", function()
   local log, complete, rewards = {}, {}, {}
   local Q = {}
@@ -115,8 +113,6 @@ describe("Quest log triage", function()
   entry(871, { name = "Disrupt the Attacks", level = 22 })
   entry(500, { name = "Low But Leads On", level = 9 })
   entry(501, { name = "On the Route", level = 30 })
-  -- Ready, but handed in far off the route: in Silverpine Forest (1421), and in Durotar (1411) on a spot near the route's
-  -- line that MapToWorld puts on another world.
   entry(460, { name = "Resting in Pieces", level = 17, ends = { { uiMapId = 1421, x = 9, y = 9 } } })
   entry(99049, { name = "A Missing Hand", level = 9, ends = { { uiMapId = 1411, x = 0.5, y = 0 } } })
   base = { [865] = 1450, [99048] = 100, [871] = 1500, [500] = 100 }
@@ -131,8 +127,8 @@ describe("Quest log triage", function()
     api.PlayerXP = function() return 0, 18000 end
     api.QuestGreenRange = function() return 7 end
     api.MaxLevel = function() return 60 end
-    api.PlayerRaceId = function() return 6 end   -- tauren: race bit 32
-    api.PlayerClassId = function() return 11 end -- druid: class bit 1024
+    api.PlayerRaceId = function() return 6 end
+    api.PlayerClassId = function() return 11 end
     api.QuestLogIds = function() return log end
     api.IsQuestComplete = function(id) return complete[id] == true end
     api.IsQuestCompleted = function() return false end
@@ -213,7 +209,6 @@ describe("Quest log triage", function()
     complete[871] = nil
   end)
 
-  -- Abandoning (owner, 2026-11-19: one click, one confirm). The confirm is answered here instead of shown.
   local abandoned, asked, answer, combat, ctrl, said
   local function arm()
     setup()

@@ -1,10 +1,3 @@
--- SpotSource over Next Step's shipped data (Sources/NextStep/Data.lua, ns.NextStepSeed): where each objective got
--- done, cave entrances, his hints, and the docks and zone crossings. Spots stay world yards with their instance and
--- are converted where they are drawn; a spot the vendored HereBeDragons cannot place on its zone's map (a continent
--- it has no data for, as Forever's 2991) is left out, and the probe counts those per instance.
---   SpotSource: Spot(questId, index) -> { x, y, inst, sub? }; Entrances(name) -> { { x, y, inst } };
---     Hints(questId) -> { text }; Ports(faction) -> { { name, kind, to, point } }; Crossings() -> { { a, b, point } }
---   (point = { uiMapId, x, y } 0..1; a, b are uiMapIds).
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -25,7 +18,6 @@ local function placeable(s)
   return uiMapId ~= nil and uiMapId ~= 0 and api.WorldToMap(s.inst, s.x, s.y, uiMapId) ~= nil
 end
 
--- Which spots can be drawn, checked once: { [key] = true }, and the left-out count per instance.
 local function check()
   if usable then return usable end
   usable, skipped = {}, {}
@@ -68,7 +60,6 @@ function SpotSource:Hints(questId)
   return #out > 0 and out or nil
 end
 
---- The docks one faction uses ("Horde" or "Alliance"; any other gets every dock), as Next Step's Travel.PortsFor.
 function SpotSource:Ports(faction)
   local out = {}
   for _, p in ipairs(seed() and seed().ports or {}) do

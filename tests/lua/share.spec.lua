@@ -35,13 +35,11 @@ api.InGuild = function() return true end
 local sent = {}
 local gameSend = api.SendAddon
 api.SendAddon = function(prefix, text, channel) sent[#sent + 1] = { prefix = prefix, text = text, channel = channel } end
--- Map 1413 covers world yards 0..1000 on instance 1.
 api.MapToWorld = function(uiMapId, x, y) if uiMapId == 1413 then return x * 1000, y * 1000, 1 end end
 
 TauracleJournal = nil
 ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
--- Quest 50: raptors spawn around world (300, 300); objective 2 is a spell cast QuestieDB has no spawns for.
 registry:Register({ id = "Quests", trust = "verified", probe = function() return true end, provides = { QuestSource = {
   Quest = function(_, id)
     if id == 50 then return { id = 50, objectives = { { points = { { uiMapId = 1413, x = 0.3, y = 0.3 } } }, { points = {} } }, extraObjectives = {} } end
@@ -78,7 +76,6 @@ describe("A shared spot", function()
 
   it("is refused from the player when the client writes the sender \"Name Realm\", and others' match their roster names", function()
     reset()
-    -- The guild roster lists the player too, as this client writes every name.
     guild[#guild + 1] = "Me Moonshade"
     expect(receive(spot(310, 310), "GUILD", "Me Moonshade")).to_equal(0)
     expect(receive(spot(310, 310), "PARTY", "Me")).to_equal(0)
@@ -123,7 +120,6 @@ describe("A shared spot", function()
     expect(receive(spot(590, 300), "PARTY", "Ann")).to_equal(1)
   end)
 
-  -- Owner direction (amends D11 "two agreeing senders"): one sender's spot shows at once, marked unverified.
   it("shows at once, unverified, while one sender alone has it, and stays off the route", function()
     reset()
     receive(spot(310, 310), "PARTY", "Ann")

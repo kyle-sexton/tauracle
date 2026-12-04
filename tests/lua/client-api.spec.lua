@@ -51,7 +51,6 @@ describe("Item tooltip hook", function()
   end)
 end)
 
--- The quest log's reward read and the approved abandon (Quests:Triage, Quests:OfferAbandon), over stubbed game calls.
 describe("Quest log rewards and abandoning", function()
   local calls
   local function game(modern)

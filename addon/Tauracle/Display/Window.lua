@@ -1,8 +1,3 @@
--- The Tauracle window: one movable frame with a tab row, drawing the sections of the tab shown (Features/Window
--- Models.lua): a heading, its lines wrapped in full, its buttons (an input box beside one that takes a value) and a
--- choice. Sized as Display/Dialog.lua sizes a dialog: fixed width, height fitted to the content, at most 70% of the
--- screen high, scrolling past that. The Settings tab embeds the AceConfig menu (Adapters/OptionsView/AceConfig.lua)
--- at that cap. Where the window was dragged is kept for the account. Drawn regions are pooled and reused.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -53,7 +48,6 @@ end
 local SPELL_H, ICON, RIGHT_W = 20, 18, 110
 local FIXED = { gap = GAP, heading = 20, actions = BUTTON_H + 6, input = BUTTON_H + 6, choice = 32, search = BUTTON_H + 6, spell = SPELL_H }
 
---- A row's height; a line's is its font string's, measured.
 function WindowView.RowHeight(row, measure)
   return FIXED[row.kind] or (math.max(measure(row.text), 12) + 3)
 end
@@ -212,7 +206,6 @@ local function place(self, row, y)
       e:SetAutoFocus(false)
       return e
     end)
-    -- A text input (a note) is wide and takes any characters; a number input is short and numeric.
     local width = a.input.text and 300 or 80
     box:SetSize(width, 20)
     box:SetNumeric(not a.input.text)
@@ -237,7 +230,6 @@ local function place(self, row, y)
     local key = {}
     for i, choice in ipairs(c.choices) do key[i] = choice.value end
     key = table.concat(key, ",")
-    -- Set before the menu is made: its label is the choice isSelected names when it is generated.
     self.choiceValue = c.value
     if self.choiceKey ~= key then
       if self.dropdown then self.dropdown:Hide() end
@@ -270,15 +262,12 @@ local function tabRow(self)
   end
 end
 
---- The window frame, made once and placed where the account last dragged it.
 function WindowView:Build()
   if self.frame then return self.frame end
   local frame = api.CreateFrame("Frame", "TauracleWindow", api.Global("UIParent"), "BackdropTemplate")
-  -- Hidden before its OnHide is set: a new frame is shown, and that first hide is no close.
   frame:Hide()
   frame:SetSize(WIDTH, 200)
   frame:SetFrameStrata("HIGH")
-  -- A solid dark ground: the dialog texture let nameplates and world text show through the lines.
   frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
   frame:SetBackdropColor(0.05, 0.05, 0.05, 0.92)
   local saved = ns.Settings:Remembered("window")
@@ -296,7 +285,6 @@ function WindowView:Build()
     f:StopMovingOrSizing()
     savePosition(f)
   end)
-  -- Escape closes it too (the game hides the frames listed as special), so the slice hears every close.
   frame:SetScript("OnShow", function(f) if ns.Arrow then ns.Arrow:Cover(true, f) end end)
   frame:SetScript("OnHide", function()
     if ns.Arrow then ns.Arrow:Cover(false) end
@@ -389,7 +377,6 @@ local function size(self, contentHeight)
   return s
 end
 
--- The menu, embedded at the height cap; reopened whenever its options table changes while shown.
 local function settings(self, shown)
   local gui, dialog, registry = api.Library("AceGUI-3.0"), api.Library("AceConfigDialog-3.0"), api.Library("AceConfigRegistry-3.0")
   if not (gui and dialog and registry) then return false end
@@ -404,8 +391,6 @@ local function settings(self, shown)
   if not s.scroll then s = ns.Dialog.Size(480, nil, TOP + BOTTOM) end
   if not self.menu then
     self.menu = gui:Create("SimpleGroup")
-    -- AceConfigDialog lays the menu out as a flow, after which a SimpleGroup shrinks to its rows' height; the group
-    -- list and options, anchored to its bottom, would then get no height at all.
     self.menu.noAutoHeight = true
     self.menu:SetLayout("Fill")
     self.menu.frame:SetParent(self.frame)
@@ -425,7 +410,6 @@ local function settings(self, shown)
   return true
 end
 
---- Draws `sections` as the tab `tab` and shows the window.
 function WindowView:Show(tab, sections)
   self:Build()
   for id, b in pairs(self.tabs) do b:SetEnabled(id ~= tab) end
@@ -446,7 +430,6 @@ function WindowView:Show(tab, sections)
   self.frame:Show()
 end
 
---- True while the player types in one of the window's input boxes; a redraw then would wipe the text.
 function WindowView:Typing()
   local inputs = self.pools and self.pools.input
   for i = 1, inputs and inputs.used or 0 do

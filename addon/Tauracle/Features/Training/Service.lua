@@ -1,8 +1,3 @@
--- Training slice: which trainer spells the character can learn now and in the next levels, what they cost, the
--- class spells quests teach, profession rank-ups, weapon skills and Warlock tomes; a notice when that list changes.
--- Port it reads (TrainerSource, implemented by Sources/*): SpellsFor(classFile, faction, level, race) ->
--- TrainableSpell[]; RankGroups, PetAbilities, QuestSpells, TrainerFactions, WeaponSkills, Tomes, RankUps.
--- It advises only: it never buys or learns anything.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -14,7 +9,6 @@ local function ask(method, ...)
   return answer and answer.value
 end
 
---- Copper as "1g 2s 3c" without the zero parts ("0c" for none).
 local function money(copper)
   copper = math.floor(copper or 0)
   local parts = {}
@@ -75,7 +69,6 @@ end
 
 local function byLevel(a, b) return a.level < b.level or (a.level == b.level and a.spellId < b.spellId) end
 
--- The spell ids the plan's macros cast: {id}, {a|b}, {?id} and {form:id} tokens, item, food and drink tokens aside.
 local function planSpellIds()
   local ids = {}
   for _, m in ipairs(ns.Plan:Get().macros or {}) do
@@ -88,7 +81,6 @@ local function planSpellIds()
   return ids
 end
 
--- { [spellId] = true } for the plan's spells and every other rank of each (TrainerSource RankGroups).
 local function plannedSet(class)
   local index, planned = rankIndex(class), {}
   for id in pairs(planSpellIds()) do
@@ -100,20 +92,15 @@ local function plannedSet(class)
   return planned
 end
 
--- Whether leveling keeps a spell: RestedXP's curated list has it (or there is no list), or the plan casts it or
--- another rank of it (the list names Classic ids, and Forever gives some ranks new ones).
 local function keeps(curated, planned, spellId) return curated == nil or curated[spellId] == true or planned[spellId] == true end
 
 local Training = { Money = money }
 
---- This character's ignore list: { [spellId] = true } for one rank, { [spellName] = true } for every rank.
 function Training:Ignored()
   local value = ns.Settings:Get(IGNORED)
   return type(value) == "table" and value or {}
 end
 
---- False when a curated list (RestedXP's) leaves the spell out and the plan casts no rank of it, so leveling can skip
---- it; true otherwise.
 function Training:Curated(spellId)
   local class = api.PlayerClass()
   return keeps(ask("Curated", class), plannedSet(class), spellId)
@@ -124,7 +111,6 @@ function Training:IsIgnored(spellId, name)
   return set[spellId] == true or set[name or api.SpellName(spellId) or ""] == true
 end
 
---- Adds (on) or removes a spell id, or a spell name for all its ranks, from this character's ignore list.
 function Training:SetIgnored(key, on)
   local copy = {}
   for k, v in pairs(self:Ignored()) do copy[k] = v end
@@ -132,11 +118,6 @@ function Training:SetIgnored(key, on)
   ns.Settings:Set(IGNORED, copy)
 end
 
---- Every trainer spell up to `level + ahead`, each with `status`, in WhatsTraining's order of precedence
---- (DataBuilder.lua categorizeGroup): known, ignored, pet, talent (missing), upcoming, due, or missing (a required
---- spell is not known). Unlike WhatsTraining, a spell of a coming level is upcoming only when each required spell
---- is known or on this trainer's list, so a rank that needs a quest spell is not promised. Returns the rows and
---- the level used.
 function Training:Rows(level, ahead)
   level = level or api.PlayerLevel() or 0
   local class = api.PlayerClass()
@@ -170,21 +151,15 @@ local function pick(rows, status)
   return out, total
 end
 
---- The spells to train now at `level` (the player's when not given), each with its `cost`; their total; and
---- whether the player's money covers the cheapest trainer's price for them.
 function Training:Due(level)
   local due, total = pick((self:Rows(level, 0)), "due")
   return due, total, api.Money() >= (self:Price(due))
 end
 
---- The spells the trainer adds over the next `levels` levels (2 when not given), and their total cost.
 function Training:Upcoming(levels, level)
   return pick((self:Rows(level, levels or 2)), "upcoming")
 end
 
---- The cheapest price of `spells` at the class's trainers: Forever trainers give 10% off from Honored with their
---- faction, a faction charging floor((cost * (100 - pct) + 50) / 100) per spell (WhatsTraining Pricing.lua).
---- Returns the price, the faction row { name, pct, city } that charges it (nil without one), and the base cost.
 function Training:Price(spells)
   local base = 0
   for _, s in ipairs(spells) do base = base + (s.cost or 0) end
@@ -234,16 +209,6 @@ function Training:QuestTaught(level)
   return out
 end
 
--- Key spells, for the route's training stops and class quests (Features/Route/Port.lua Port.Priority). A spell is key
--- when, from data alone:
---   1. the plan's macros cast it: a {id}, {a|b}, {?id} or {form:id} token in a body (ns.Plan:Get().macros; item
---      tokens aside), or another rank of one (TrainerSource RankGroups);
---   2. its name names a shapeshift form or stance (ends in "form", as Cat Form and Shadowform, or " stance");
---   3. a key spell requires it (requiredIds, followed through), or, for a quest-taught spell, a key spell waits on it
---      (QuestTaught `gates`).
--- A spell left off RestedXP's curated list is key only by rule 1: the list names Classic ids, and Forever gives some
--- ranks new ones (Ferocious Bite 1328618 for Classic's 22568). Ignored spells never reach here. Every other spell is
--- minor.
 local function shapeshift(id)
   local name = string.lower(api.SpellName(id) or "")
   return string.match(name, "form$") ~= nil or string.match(name, " stance$") ~= nil
@@ -277,10 +242,6 @@ local function namesOf(list)
   return out
 end
 
---- What the route works in at `level` (the player's when nil): { key, minor = the due trainer spells (key ones first),
---- keyNames, minorNames, waited = levels the oldest key spell has been due (-1 with none), affordable, minorAffordable,
---- priceText (key spells), minorPriceText, needText (what is missing for the key spells, nil when affordable), quests =
---- QuestTaught rows, each with `key`, `name` and `waited` }.
 function Training:Priorities(level)
   level = level or api.PlayerLevel() or 0
   local rows = (self:Rows(level, 0))
@@ -311,7 +272,6 @@ function Training:Priorities(level)
   return out
 end
 
---- { [questId] = spellId }: the quests that teach a spell the character can earn now, for the quest pins.
 function Training:TeachingQuests()
   local out = {}
   for _, q in ipairs(self:QuestTaught()) do
@@ -320,8 +280,6 @@ function Training:TeachingQuests()
   return out
 end
 
---- The next profession rank the character can train, per gathering skill and First Aid it has:
---- { skillLine, spell, skill, rank, source, cost?, item?, quests? } (a higher rank replaces the lower in the spellbook).
 function Training:RankUps(level)
   level = level or api.PlayerLevel() or 0
   local faction, out = api.PlayerFaction(), {}
@@ -345,7 +303,6 @@ function Training:RankUps(level)
   return out
 end
 
--- The master the player is nearest to (in yards, on the same world), else the first listed.
 local function nearest(masters)
   local best, bestYards
   for _, m in ipairs(masters or {}) do
@@ -356,7 +313,6 @@ local function nearest(masters)
   return best or (masters or {})[1], bestYards
 end
 
---- The weapon skills the class can learn at `level` and does not know: { spellId, level?, cost?, master, yards? }.
 function Training:WeaponSkills(level)
   level = level or api.PlayerLevel() or 0
   local out = {}
@@ -370,9 +326,6 @@ function Training:WeaponSkills(level)
   return out
 end
 
---- The Warlock demon tomes at or below `level` for each demon the character can summon, unless the active
---- demon already knows the tome's spell: { itemId, level, cost, family }. The other demons' books cannot be read,
---- so their tomes show until that demon is summoned.
 function Training:Tomes(level)
   level = level or api.PlayerLevel() or 0
   local out = {}
@@ -390,7 +343,6 @@ local function questName(id)
   return answer and answer.value and answer.value.name or ("#" .. id)
 end
 
--- "6s", "6s (you have 4s)" or "6s, 5s 40c at Orgrimmar (Honored)".
 local function costText(self, spells, total)
   local price, at = self:Price(spells)
   local text = money(total)
@@ -415,7 +367,6 @@ local function names(list)
   return table.concat(out, ", ")
 end
 
--- One line per quest that teaches spells: "quest <name> in <zone> teaches A, B, which opens C, D".
 local function questLines(quests)
   local lines, byQuest, order = {}, {}, {}
   for _, q in ipairs(quests) do
@@ -447,9 +398,6 @@ local function rankLine(r)
   return string.format("Tauracle: train %s %s (skill %d), %s.", r.rank, spellName(r.spell), r.skill, where)
 end
 
--- The Journal entry `trainer` (read by tools/journal.mjs --kind trainer): what was told and the costs. With a
--- `signature` (the notice's list) it is journalled only when that list changed since the last one, as the notice
--- runs on every load.
 local function record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks, signature)
   local ids = {}
   for i, s in ipairs(due) do ids[i] = s.spellId end
@@ -466,8 +414,6 @@ local function dueLine(self, due, total, upcoming, upcomingTotal)
   return line
 end
 
---- Prints what to train when the list differs from the last one told, and records it. `level` is the level to
---- tell for (PLAYER_LEVEL_UP's argument, since UnitLevel still reads the old level during that event).
 function Training:Notify(level)
   if not ns.Features:IsOn("trainerNotice") then return end
   level = level or api.PlayerLevel() or 0
@@ -510,7 +456,6 @@ local function spellSections(self, d, sections)
   end
   if #d.due > 0 then lines[#lines + 1] = string.format("Tauracle: total %s.", costText(self, d.due, d.total)) end
   section(sections, "Due now", lines)
-  -- One line per level: "Level 24 (3s total): Swipe, Thorns".
   lines = {}
   local byLevel, levels = {}, {}
   for _, s in ipairs(d.upcoming) do
@@ -558,7 +503,6 @@ function Training:Sections(level)
   return sectionsOf(self, collect(self, level or api.PlayerLevel() or 0))
 end
 
---- /taur train: the Training tab's lines in order, recorded each time.
 function Training:Report()
   local d = collect(self, api.PlayerLevel() or 0)
   local out = {}

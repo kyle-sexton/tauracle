@@ -109,7 +109,6 @@ describe("Gear tooltip line", function()
 end)
 
 describe("Reward highlight", function()
-  -- Reward buttons that record which mark (by its texture) each shows.
   local shown, hidden
   local function buttons()
     shown, hidden = {}, {}

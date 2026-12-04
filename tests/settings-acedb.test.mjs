@@ -1,6 +1,3 @@
-// The AceDB settings adapter over the real AceDB-3.0 copy (git-ignored; `node tools/vendor.mjs` makes it), run in
-// wasmoon once per character over one saved table, as the game would: log in, change, log out (AceDB's
-// PLAYER_LOGOUT clean-up runs), then log in on another character over what was saved.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -15,8 +12,6 @@ const toLua = (v) => (v && typeof v === 'object'
   ? `{ ${Object.entries(v).map(([k, x]) => `[${JSON.stringify(k)}] = ${toLua(x)}`).join(', ')} }`
   : JSON.stringify(v ?? null).replace('null', 'nil'));
 
-// The game globals AceDB reads when it loads, as this 1.x client (interface 16001) answers them. CreateFrame keeps
-// the event script AceDB sets, so the test can send PLAYER_LOGOUT.
 const gameStubs = (name) => String.raw`
 GetRealmName = function() return "Earthwalker" end
 UnitFactionGroup = function() return "Horde" end
@@ -81,7 +76,6 @@ test('two characters on one saved table share the account values and keep separa
   assert.deepEqual(sarkusAgain.seen, { questPins: false, sellJunk: false },
     'after two logouts Sarkus keeps his override, including one equal to the option\'s default (sellJunk off)');
 
-  // AceDB keys a character's section "<name> - <realm key>"; on a 1.x client the realm key is the ruleset.
   assert.deepEqual(sarkusAgain.saved.global, { questPins: false, sellJunk: true });
   assert.deepEqual(sarkusAgain.saved.char, { 'Turok - PvE': { questPins: true }, 'Sarkus - PvE': { sellJunk: false } });
 });

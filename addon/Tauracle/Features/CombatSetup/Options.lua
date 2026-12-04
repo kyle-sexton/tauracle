@@ -1,6 +1,3 @@
--- The CombatSetup slice's options (Kernel/Settings.lua), with the combo hint it plans (Display/ComboHint.lua).
--- Both combat options are per character: the setup makes per-character macros (ClientApi.CreateMacro) for this
--- character's class and spec, and the hint shows only for a plan that uses combo points.
 local _, ns = ...
 
 ns.Settings:Define({ key = "combatSetup", group = "Combat", label = "Combat setup: macros, bars and mouse buttons",

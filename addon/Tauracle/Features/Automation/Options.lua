@@ -1,6 +1,3 @@
--- The Automation slice's options (Kernel/Settings.lua). Each stays off while another addon does the
--- same job (Features/Automation/Service.lua), and its status line names that addon. The route automations and
--- helpers follow the route, which Complete everything turns off.
 local _, ns = ...
 
 local ROUTE = { fast = true, safe = true, complete = false }
