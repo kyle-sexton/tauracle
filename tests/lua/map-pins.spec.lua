@@ -294,7 +294,7 @@ describe("MapPins dots and merged tooltips", function()
       objective("Raptor Pelts", "Kill Sunscale Raptor x6"), objective("Raptor Pelts", "Kill Sunscale Raptor x6"),
     })
     expect(lines).to_equal({
-      { "Weapons of Choice" }, { "Collect Razormane Backstabber x3", 1, 1, 1 }, { "Collect Razormane Wand", 1, 1, 1 },
+      { "Weapons of Choice" }, { "Collect Razormane Backstabber (3 spots)", 1, 1, 1 }, { "Collect Razormane Wand", 1, 1, 1 },
       { " " }, { "Raptor Hunt" }, { "Level 12", 1, 1, 1 }, { "Source: QuestieDB", 0.6, 0.6, 0.6 },
       { " " }, { "Raptor Pelts" }, { "Kill Sunscale Raptor x6 (2 spots)", 1, 1, 1 },
     })
@@ -306,7 +306,7 @@ describe("MapPins dots and merged tooltips", function()
         lines = { { "Gann's Reclamation" }, { "Collect Khazgorm's Journal", 1, 1, 1 }, { "drops from Prospector Khazgorm", 0.7, 0.7, 0.7, once = true } } }
     end
     expect(ns.MapPins.TooltipLines({ pin(1), pin(2), pin(3) })).to_equal({
-      { "Gann's Reclamation" }, { "Collect Khazgorm's Journal x3", 1, 1, 1 }, { "drops from Prospector Khazgorm", 0.7, 0.7, 0.7, once = true },
+      { "Gann's Reclamation" }, { "Collect Khazgorm's Journal (3 spots)", 1, 1, 1 }, { "drops from Prospector Khazgorm", 0.7, 0.7, 0.7, once = true },
     })
   end)
 

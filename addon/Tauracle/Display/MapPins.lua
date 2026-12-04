@@ -59,7 +59,7 @@ end
 
 -- The tooltip of a drawn pin and the pins merged into it (MapPins.Group), each pin's lines apart from the next by a
 -- blank line. Pins that `collapse` and share their first line (an objective's quest) show it once, with each other line
--- once and how many pins repeat it: "Collect Razormane Backstabber x3", or "(3 spots)" after a line that ends in a count;
+-- once and how many pins repeat it: "Collect Razormane Backstabber (3 spots)";
 -- a line marked `once` (where an objective's item comes from) shows once with no count. Other pins whose lines are
 -- all the same (one herb from one source, twice) show once, the first line with how many: "Silverleaf (2)".
 local function signature(lines)
@@ -104,8 +104,7 @@ local function tooltipLines(group)
       local n = block.counts[i]
       if i == 1 and block.repeats > 1 then line = { line[1] .. " (" .. block.repeats .. ")", line[2], line[3], line[4] } end
       if n > 1 and not line.once then
-        local text = line[1] .. (string.find(line[1], " x%d+$") and string.format(" (%d spots)", n) or (" x" .. n))
-        line = { text, line[2], line[3], line[4] }
+        line = { string.format("%s (%d spots)", line[1], n), line[2], line[3], line[4] }
       end
       out[#out + 1] = line
     end
