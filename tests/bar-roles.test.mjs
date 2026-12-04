@@ -8,7 +8,11 @@ const data = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 're
 const ROLES = ['attack', 'finisher', 'opener', 'area', 'control', 'situational', 'cooldown', 'buff', 'utility', 'travel',
   'profession', 'shared', 'skip'];
 const ids = new Set(data.sources.map((s) => s.id));
-const cited = (basis) => (basis.match(/\b(S\d+|J)\b/g) ?? []).length > 0 && (basis.match(/\b(S\d+|J)\b/g) ?? []).every((id) => ids.has(id));
+// R marks a role placement (the behavior is cited by an S id beside it), so a basis cites at least one S id.
+const refs = (basis) => basis.match(/\b(S\d+|R|J)\b/g) ?? [];
+const cited = (basis) => refs(basis).some((id) => id !== 'R') && refs(basis).every((id) => ids.has(id));
+const { classes: specClasses } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'specs.json'), 'utf8'));
+const tabsOf = Object.fromEntries(Object.values(specClasses).map((c) => [c.file, c.tabs]));
 const nameOf = (e) => (typeof e === 'string' ? e : e.name);
 
 test('every class names its pages, page 1 or a stance page each, with the forms that bring them', () => {
@@ -32,6 +36,11 @@ test('every role group is a known role, cites its basis, and its spells name onl
       for (const e of g.spells) {
         for (const p of (typeof e === 'string' ? [] : e.pages ?? [])) assert.ok(cls === 'shared' ? p === 'all' : pages.has(p), `${cls} ${nameOf(e)} page ${p}`);
         for (const r of Object.values(typeof e === 'string' ? {} : e.spec ?? {})) assert.ok(ROLES.includes(r), `${cls} ${nameOf(e)} spec role ${r}`);
+        for (const [tab, list] of Object.entries(typeof e === 'string' ? {} : e.specPages ?? {})) {
+          assert.ok(cls !== 'shared' && list.length > 0, `${cls} ${nameOf(e)} specPages ${tab}`);
+          for (const p of list) assert.ok(pages.has(p) && p !== 'all', `${cls} ${nameOf(e)} specPages ${tab} page ${p}`);
+        }
+        for (const tab of Object.keys(typeof e === 'string' ? {} : { ...e.spec, ...e.specPages })) assert.ok(tabsOf[cls]?.includes(tab), `${cls} ${nameOf(e)} names talent tab ${tab}`);
       }
     }
   }

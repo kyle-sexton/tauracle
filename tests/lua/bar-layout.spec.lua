@@ -696,7 +696,7 @@ local function roleOf(class, spec, name)
       for _, e in ipairs(g.spells or {}) do
         if (type(e) == "string" and e or e.name) == name then
           local over = type(e) == "table" and e.spec and e.spec[spec]
-          return over or role, type(e) == "table" and e.pages or default
+          return over or role, type(e) == "table" and (e.specPages and e.specPages[spec] or e.pages) or default
         end
       end
     end
@@ -1163,5 +1163,50 @@ describe("bar layout table: no action leaves its bar, a non-role action moves on
     local lines = listed(result)
     expect(has(lines, function(l) return l == "Fireball: Main bar 3 holds M3 and its bar has no empty slot to move it to" end)).to_equal(true)
     expect(has(lines, function(l) return l == "Frostbolt: Main bar 1 holds Fireball and its bar has no empty slot to move it to" end)).to_equal(true)
+  end)
+end)
+
+-- A spell on a page for one spec only: specPages (spec tab -> page keys) replaces its pages for that spec, and every
+-- other spec keeps its pages. The owner's example: Protection's Charge on the Defensive Stance page (with Vanguard).
+describe("bar layout: a spell's pages for one spec", function()
+  local roles = { classes = { WARRIOR = {
+    pages = { { key = "battle", page = 7, spells = { 2457 }, label = "Battle Stance bar" },
+      { key = "defensive", page = 8, spells = { 71 }, label = "Defensive Stance bar" } },
+    defaultPages = { "battle", "defensive" },
+    roles = { opener = { spells = { { name = "Charge", pages = { "battle" }, specPages = { Protection = { "battle", "defensive" } } },
+      { name = "Rend", pages = { "battle", "defensive" } } } } } } } }
+  local function propose(spec)
+    return Layout.Propose({ roles = roles, class = "WARRIOR", spec = spec, actions = {}, known = { "Charge", "Rend" },
+      knownId = function(id) return id == 2457 or id == 71 end, macros = {}, plan = {} })
+  end
+
+  it("puts Charge on the opener key 3 of both stance pages for Protection", function()
+    local result = propose("Protection")
+    expect({ at(result, 75), at(result, 87) }).to_equal({ "Charge", "Charge" })
+  end)
+
+  it("keeps Charge on the Battle Stance page alone for Arms, Rend taking the Defensive Stance opener key", function()
+    local result = propose("Arms")
+    expect({ at(result, 75), at(result, 87) }).to_equal({ "Charge", "Rend" })
+  end)
+end)
+
+-- The layout places a role spell only when the character knows it: an unknown higher-priority spell never takes a key.
+describe("bar layout: only known spells are placed", function()
+  local roles = { classes = { MAGE = { pages = { { key = "none", page = 1, label = "Main bar" } }, defaultPages = { "none" },
+    roles = { attack = { spells = { "Frostbolt", "Fireball" } }, control = { spells = { "Frost Nova" } } } } } }
+  local function propose(known)
+    return Layout.Propose({ roles = roles, class = "MAGE", actions = {}, known = known, knownId = function() return false end,
+      macros = {}, plan = {} })
+  end
+
+  it("gives the attack key to Fireball while Frostbolt, listed first, is not known", function()
+    local result = propose({ "Fireball" })
+    expect({ at(result, 1), at(result, 5) }).to_equal({ "Fireball", nil })
+  end)
+
+  it("gives it to Frostbolt once known, and Frost Nova the control key", function()
+    local result = propose({ "Fireball", "Frostbolt", "Frost Nova" })
+    expect({ at(result, 1), at(result, 5) }).to_equal({ "Frostbolt", "Frost Nova" })
   end)
 end)

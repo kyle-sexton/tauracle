@@ -25,12 +25,26 @@ const cite = (research, ids) => [...new Set(ids.flatMap((id) => String(id ?? '')
   return s ? `${s.title} <${s.url}>` : id;
 });
 
-const macroOf = ({ name, was, role, learnedAt, body, bar, forms, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body, ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
+const ITEMS_TOKEN = /\{(\??)items:(\w+)(?:\.(\w+))?\}/g;
+
+/** A macro body with each {items:key} (or {items:key.list}) token of bar-roles.json's `items` written out as the
+ *  {item:a|b} token the addon resolves (the first of the ids the bags hold); `?` carries over. An unknown key or an
+ *  empty list throws, so a macro never names items the data does not have. */
+export function expandItems(body, items) {
+  return body.replace(ITEMS_TOKEN, (_, optional, key, list) => {
+    const ids = items?.[key]?.[list ?? 'ids'];
+    if (!Array.isArray(ids) || ids.length === 0) throw new Error(`unknown bar-roles items list: ${key}${list ? `.${list}` : ''}`);
+    return `{${optional}item:${ids.join('|')}}`;
+  });
+}
+
+const macroOf = (items) => ({ name, was, role, learnedAt, body, bar, forms, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body: expandItems(body, items), ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
 
 /** The plan for one character from its research file (data/research/*.json) and the macros every class shares
  *  (data/research/shared-macros.json): the spec's macros, then the shared ones, then its class's (TAUR_Heal,
- *  TAUR_Buff and the class's buffs), each cited from the file it comes from. */
-export function buildPlan(character, research, shared) {
+ *  TAUR_Buff and the class's buffs), each cited from the file it comes from. `items` is bar-roles.json's items, the
+ *  lists an {items:key} token in a macro body names. */
+export function buildPlan(character, research, shared, items) {
   const own = shared?.classes?.[research.class] ?? {};
   const common = [...(shared?.macros ?? []), ...(own.macros ?? [])];
   const macros = [...(research.macros ?? []), ...common];
@@ -61,7 +75,7 @@ export function buildPlan(character, research, shared) {
         'plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for'],
     },
     researchAsOf: research.asOf,
-    ...(macros.length ? { macros: macros.map(macroOf) } : {}),
+    ...(macros.length ? { macros: macros.map(macroOf(items)) } : {}),
     ...(buffs ? { buffs: buffs.map(({ spells, names, self }) => ({ spells, names, ...(self ? { self } : {}) })) } : {}),
     ...(research.comboPoints ? { comboPoints: { finisherAt: research.comboPoints.finisherAt } } : {}),
   };
@@ -212,17 +226,17 @@ export async function writePlan({
 } = {}) {
   const sharedPath = join(repo, 'data', 'research', 'shared-macros.json');
   const shared = existsSync(sharedPath) ? readJson(sharedPath) : undefined;
+  const rolesPath = join(repo, 'data', 'research', 'bar-roles.json');
+  const barRoles = existsSync(rolesPath) ? readJson(rolesPath) : undefined;
   const plans = readJson(specsPath).specs.map((s) => {
     const picked = pickResearch(s, { repo, liveDir });
-    return { ...buildPlan(s, picked.research, shared), from: picked.from };
+    return { ...buildPlan(s, picked.research, shared, barRoles?.items), from: picked.from };
   });
   const { quests, counts } = compileQuestOverrides(existsSync(overridesPath) ? readJson(overridesPath) : {});
   const questSummary = { count: Object.keys(quests).length, counts };
   const refused = olderThanDisk(await readPlanFile(dest), plans);
   if (refused.length) return { plans, refused, quests: questSummary };
   mkdirSync(join(dest, '..'), { recursive: true });
-  const rolesPath = join(repo, 'data', 'research', 'bar-roles.json');
-  const barRoles = existsSync(rolesPath) ? readJson(rolesPath) : undefined;
   const armorPath = join(repo, 'data', 'research', 'best-armor.json');
   const bestArmor = existsSync(armorPath) ? readJson(armorPath) : undefined;
   writeFileSync(`${dest}.tmp`, renderPlanLua(plans.map(({ from, ...p }) => p), { refreshedAt: now().toISOString(), barRoles, bestArmor, quests }));

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildPlan, compileBestArmor, renderPlanLua } from '../tools/plan.mjs';
+import { buildPlan, compileBestArmor, expandItems, renderPlanLua } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -126,4 +126,18 @@ test('best-armor.json names every class in specs.json, each citing known sources
     assert.ok(refs.every((id) => ids.has(id)), `${cls} cites known sources`);
     assert.ok(Object.values(c.from).every((level) => Number.isInteger(level) && level >= 1), `${cls} levels`);
   }
+});
+
+test('an {items:key} token in a macro body becomes the {item:a|b} list of bar-roles.json items, in its order', async () => {
+  const items = { camp: { ids: [279974, 279961, 279981] }, fishing: { ids: [6256], lures: [291005] } };
+  assert.equal(expandItems('#showtooltip\n/use {?items:camp}', items), '#showtooltip\n/use {?item:279974|279961|279981}');
+  assert.equal(expandItems('/use [mod:shift] {items:fishing.lures}', items), '/use [mod:shift] {item:291005}');
+  assert.equal(expandItems('/cast {1082}', items), '/cast {1082}');
+  assert.throws(() => expandItems('/use {?items:engineering}', items), /unknown bar-roles items list: engineering/);
+  assert.throws(() => expandItems('/use {?items:camp.poles}', items), /unknown bar-roles items list: camp\.poles/);
+  const withItems = { ...research, macros: [{ name: 'TAUR_Camp', role: 'utility', learnedAt: 1, body: '#showtooltip\n/use {?items:camp}', source: 'S6' }] };
+  const plan = buildPlan(character, withItems, undefined, items);
+  assert.equal(plan.macros[0].body, '#showtooltip\n/use {?item:279974|279961|279981}');
+  const { body } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[1].body`, ['body']);
+  assert.equal(body, '#showtooltip\n/use {?item:279974|279961|279981}');
 });

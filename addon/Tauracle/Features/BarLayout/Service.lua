@@ -7,7 +7,9 @@
 -- role), and on a form or stance page whose TAUR macros cast spells, keys 6 to 10 hold the spells those macros cast.
 -- Every other action stays where it is. One leaves its slot only when a role spell needs that exact slot: it moves to
 -- the nearest empty slot of the same bar, and the preview says so; with none, the role spell is not placed. No action
--- leaves its bar: a role spell wanted on another page is placed there by id, its button here kept. A known
+-- leaves its bar: a role spell wanted on another page is placed there by id, its button here kept. An entry's
+-- specPages (spec tab -> page keys) replace its pages for that spec only (Protection's Charge on the Defensive Stance
+-- page). A known
 -- role spell of a key a plan macro holds, which no macro of the page casts and no button the page shows has, is not
 -- placed either, and the preview names it. Pages not laid out (13-24, a form the character lacks) are untouched.
 local _, ns = ...
@@ -33,6 +35,12 @@ local function classOf(roles, class)
     defaultPages = { "none" }, roles = {} }
 end
 
+-- The pages an entry belongs on for a spec tab: its specPages for that tab, else its pages, else the default.
+local function pagesOf(e, spec, default)
+  if type(e) ~= "table" then return default end
+  return (e.specPages and spec and e.specPages[spec]) or e.pages or default
+end
+
 --- The role index for a class and spec tab name: byName (name -> { name, role, pages, rank, shared }), order (rank
 --- order), prefixes and the class block (pages, defaultPages, macroPages).
 function Layout.Index(roles, class, spec)
@@ -42,7 +50,7 @@ function Layout.Index(roles, class, spec)
     local name = nameOf(e)
     if index.byName[name] then return end
     local over = type(e) == "table" and e.spec and spec and e.spec[spec]
-    local item = { name = name, role = over or role, pages = type(e) == "table" and e.pages or default, rank = #index.order + 1,
+    local item = { name = name, role = over or role, pages = pagesOf(e, spec, default), rank = #index.order + 1,
       shared = shared }
     index.byName[name] = item
     index.order[#index.order + 1] = item

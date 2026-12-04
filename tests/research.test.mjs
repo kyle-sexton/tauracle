@@ -69,11 +69,11 @@ for (const [s, file] of files) {
 
 const ROLES = ['builder', 'finisher', 'opener', 'utility'];
 // A spell is named only by a {spellId} token (resolved to the client's own name in game), {a|b} for the first known;
-// an item only by {item:a|b} (the first the bags hold), {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not) or {hpotion:a|b} / {mpotion:a|b} (the strongest healing or mana potion the bags hold); {?...} drops its line when nothing resolves; a form index only
+// an item only by {item:a|b} (the first the bags hold) or {items:key} (tools/plan.mjs writes out bar-roles.json's items list), {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not) or {hpotion:a|b} / {mpotion:a|b} (the strongest healing or mana potion the bags hold); {?...} drops its line when nothing resolves; a form index only
 // by {form:spellId}; {buff} is the next missing buff of the research buffs, "[@unit] Spell" (Features/CombatSetup/Service.lua Resolve). Lines that run code, step through a sequence or change settings stay out (research/macros.md).
 const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
 const BANNED = /^\/(run|script|console|castsequence|click)\b/i;
-const TOKEN = /^(\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+(\|\d+)*\}|\{buff\})$/;
+const TOKEN = /^(\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+(\|\d+)*\}|\{\??items:\w+(\.\w+)?\}|\{buff\})$/;
 
 function checkMacro(m, ids) {
   const what = `macro ${m.name}`;
@@ -99,7 +99,7 @@ function checkMacro(m, ids) {
       assert.ok(!/\{(?!form:\d+\})/.test(cond), `${what} conditional ${cond} uses only {form:spellId} tokens`);
     }
   }
-  assert.ok(/\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+/.test(m.body) || /^\/pet/m.test(m.body) || /\{buff\}/.test(m.body), `${what} names a spell or item by id or only commands the pet`);
+  assert.ok(/\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+/.test(m.body) || /\{\??items:\w+/.test(m.body) || /^\/pet/m.test(m.body) || /\{buff\}/.test(m.body), `${what} names a spell or item by id or only commands the pet`);
 }
 
 test('the two played specs carry a cited macro set: a builder each, the Feral finisher and its combo points', () => {
@@ -118,7 +118,7 @@ const shared = read('data/research/shared-macros.json');
 const sharedIds = new Set(shared.sources.map((x) => x.id));
 const sharedNames = new Set([...shared.macros, ...Object.values(shared.classes).flatMap((c) => c.macros ?? [])].map((m) => m.name));
 const roles = read('data/research/bar-roles.json');
-const plans = specs.map((s) => [s, buildPlan(s, read(s.research), shared)]);
+const plans = specs.map((s) => [s, buildPlan(s, read(s.research), shared, roles.items)]);
 
 test('the shared macros are cited and checked like a class file\'s, and each class\'s buffs are its own buff spells', () => {
   for (const m of shared.macros) checkMacro(m, sharedIds);
