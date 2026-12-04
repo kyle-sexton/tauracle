@@ -22,9 +22,26 @@ ns.Settings:Define({ key = "sellJunk", group = "Automation", label = "Sell junk 
   description = "Sells your poor-quality items when you open a merchant.",
   default = false, recommended = { fast = true, safe = true, complete = true } })
 
-ns.Settings:Define({ key = "questItemButton", group = "Automation", label = "Quest item button",
-  description = "Shows a button for the route step's quest item, or your hearthstone, for you to click; it changes only out of combat.",
+ns.Settings:Define({ key = "questItemButton", group = "Automation", label = "Quest item bar",
+  description = "A row of buttons at the top center of the screen (drag to move) for the usable quest items in your bags, for you to click: the route step's item or hearthstone first, then items for the quests nearest you, then items that start a quest. Hover one to see its quest and what to do; right-click hides it. Hidden when there are none; changes only out of combat.",
   default = true, recommended = ROUTE })
+
+local SIZES = {}
+for n = 1, 6 do SIZES[n] = { value = tostring(n), label = n == 1 and "1 button" or (n .. " buttons") } end
+
+ns.Settings:Define({ key = "questItemBarSize", kind = "choice", group = "Automation", label = "Quest item bar buttons",
+  description = "How many buttons the quest item bar shows at most; the Now tab names the items that do not fit.",
+  default = "4", recommended = { fast = "4", safe = "4", complete = "4" }, choices = function() return SIZES end })
+
+ns.Settings:Define({ key = "questItemBar.hidden", kind = "set", group = "Automation", label = "Hidden quest items",
+  description = "Items you right-clicked off the quest item bar; uncheck one to show it there again.",
+  default = {}, recommended = { fast = {}, safe = {}, complete = {} }, choices = function()
+    local out = {}
+    for key in pairs(ns.Settings:Get("questItemBar.hidden") or {}) do
+      out[key] = ns.ClientApi.ItemName("item:" .. key) or ("Item " .. key)
+    end
+    return out
+  end })
 
 ns.Settings:Define({ key = "targetMacro", group = "Automation", label = "TAUR_Target macro",
   description = "Keeps a character macro, TAUR_Target, that targets the route step's NPCs and mobs when you press it; rewritten only out of combat.",
