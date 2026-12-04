@@ -1236,12 +1236,15 @@ function Route:Uses(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local current = self:Current(ctx, st)
   if not current then return nil end
-  local used = ns.RoutePort.Ahead(current.steps, ctx, st, current.position)
+  local used, at = ns.RoutePort.Ahead(current.steps, ctx, st, current.position)
   -- A quest in the log is never left behind: its steps behind the current one keep it on the route.
   for _, item in ipairs(ns.RoutePort.Behind(current.steps, ctx, st, current.position)) do
-    for _, q in ipairs(item.quests) do used[q] = true end
+    for _, q in ipairs(item.quests) do
+      used[q] = true
+      if not at[q] or item.position < at[q] then at[q] = item.position end
+    end
   end
-  return used, current
+  return used, current, at
 end
 
 function Route:Orphans(ctx, st)

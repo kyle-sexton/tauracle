@@ -20,10 +20,15 @@ function WindowView.Rows(sections, widthOf, room)
   local rows = {}
   for i, s in ipairs(sections) do
     if i > 1 then rows[#rows + 1] = { kind = "gap" } end
-    if s.title and s.title ~= "" then rows[#rows + 1] = { kind = "heading", text = s.title } end
+    if s.toggle then
+      rows[#rows + 1] = { kind = "toggle", text = s.title, toggle = s.toggle }
+    elseif s.title and s.title ~= "" then
+      rows[#rows + 1] = { kind = "heading", text = s.title }
+    end
     if s.choice then rows[#rows + 1] = { kind = "choice", choice = s.choice } end
     if s.search then rows[#rows + 1] = { kind = "search", search = s.search } end
     for _, spell in ipairs(s.spells or {}) do rows[#rows + 1] = { kind = "spell", spell = spell, tone = s.tone } end
+    for _, quest in ipairs(s.quests or {}) do rows[#rows + 1] = { kind = "quest", quest = quest } end
     for _, line in ipairs(s.lines or {}) do rows[#rows + 1] = { kind = "line", text = (string.gsub(line, "^Tauracle: ", "")) } end
     local plain
     for _, a in ipairs(s.actions or {}) do
@@ -46,7 +51,9 @@ function WindowView.Rows(sections, widthOf, room)
 end
 
 local SPELL_H, ICON, RIGHT_W = 20, 18, 110
-local FIXED = { gap = GAP, heading = 20, actions = BUTTON_H + 6, input = BUTTON_H + 6, choice = 32, search = BUTTON_H + 6, spell = SPELL_H }
+local QUEST_H, QUEST_RIGHT, CONTROL = 18, 150, 16
+local FIXED = { gap = GAP, heading = 20, toggle = 20, actions = BUTTON_H + 6, input = BUTTON_H + 6, choice = 32,
+  search = BUTTON_H + 6, spell = SPELL_H, quest = QUEST_H }
 
 function WindowView.RowHeight(row, measure)
   return FIXED[row.kind] or (math.max(measure(row.text), 12) + 3)
@@ -176,10 +183,88 @@ local function placeSearch(self, row, y)
   if box:GetText() ~= row.search.value then box:SetText(row.search.value) end
 end
 
+local DIFFICULTY = { trivial = { 0.753, 0.753, 0.753 }, easy = { 0.251, 0.753, 0.251 }, fair = { 1, 1, 0 },
+  difficult = { 1, 0.502, 0.251 }, impossible = { 1, 0.102, 0.102 } }
+local KEPT, NOT_KEPT = "Interface\\Buttons\\UI-CheckBox-Check", "Interface\\Buttons\\UI-CheckBox-Check-Disabled"
+local ABANDON = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
+
+local function control(b, key)
+  local c = api.CreateFrame("Button", nil, b)
+  c:SetSize(CONTROL, CONTROL)
+  c.icon = c:CreateTexture(nil, "ARTWORK")
+  c.icon:SetAllPoints(c)
+  c:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  c:SetScript("OnLeave", function() api.HideTooltip() end)
+  b[key] = c
+  return c
+end
+
+local function questButton(self)
+  local width = self.width or INNER
+  return pool(self, "quest", function()
+    local b = api.CreateFrame("Button", nil, self.content)
+    b:SetSize(width, QUEST_H)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.label:SetPoint("LEFT", b, "LEFT", 4, 0)
+    b.label:SetWidth(width - QUEST_RIGHT - 2 * (CONTROL + 4) - 8)
+    b.label:SetJustifyH("LEFT")
+    b.label:SetWordWrap(false)
+    b.right = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.right:SetPoint("RIGHT", b, "RIGHT", -2 * (CONTROL + 4), 0)
+    b.right:SetWidth(QUEST_RIGHT)
+    b.right:SetJustifyH("RIGHT")
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    b:SetScript("OnLeave", function() api.HideTooltip() end)
+    control(b, "abandon"):SetPoint("RIGHT", b, "RIGHT", 0, 0)
+    control(b, "keep"):SetPoint("RIGHT", b, "RIGHT", -(CONTROL + 4), 0)
+    return b
+  end)
+end
+
+local function wire(c, spec, texture)
+  c:SetShown(spec ~= nil)
+  if not spec then return end
+  c.icon:SetTexture(texture)
+  c:SetScript("OnEnter", function(f) api.ShowTextTooltip(f, { spec.tooltip }) end)
+  c:SetScript("OnClick", function() run(spec) end)
+end
+
+local function placeQuest(self, row, y)
+  local q, b = row.quest, questButton(self)
+  b:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -y)
+  b.label:SetText(q.text .. (q.status ~= "" and ("  |cff9d9d9d" .. q.status .. "|r") or ""))
+  local c = DIFFICULTY[q.difficulty] or { 1, 1, 1 }
+  b.label:SetTextColor(c[1], c[2], c[3])
+  b.right:SetText(q.right)
+  b:SetScript("OnEnter", function(f) api.ShowTextTooltip(f, q.tooltip) end)
+  b:SetScript("OnClick", function()
+    if q.uiMapId then ns.CombatQueue:Run(function() api.OpenWorldMap(q.uiMapId) end) end
+  end)
+  wire(b.keep, q.keep, q.keep and q.keep.on and KEPT or NOT_KEPT)
+  wire(b.abandon, q.abandon, ABANDON)
+end
+
+local function placeToggle(self, row, y)
+  local b = pool(self, "toggle", function()
+    local t = api.CreateFrame("Button", nil, self.content)
+    t:SetSize(self.width or INNER, 20)
+    t.label = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    t.label:SetPoint("LEFT", t, "LEFT", 0, 0)
+    t.label:SetJustifyH("LEFT")
+    t:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    return t
+  end)
+  b:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -y)
+  b.label:SetText((row.toggle.open and "[-] " or "[+] ") .. row.text)
+  b:SetScript("OnClick", function() run(row.toggle) end)
+end
+
 -- Places one row at `y` below the content's top.
 local function place(self, row, y)
   local content = self.content
   if row.kind == "spell" then return placeSpell(self, row, y) end
+  if row.kind == "quest" then return placeQuest(self, row, y) end
+  if row.kind == "toggle" then return placeToggle(self, row, y) end
   if row.kind == "search" then return placeSearch(self, row, y) end
   if row.kind == "heading" or row.kind == "line" then
     local s = fontString(self, row.kind, row.kind == "heading" and "GameFontNormal" or "GameFontHighlight")
@@ -230,11 +315,13 @@ local function place(self, row, y)
     local key = {}
     for i, choice in ipairs(c.choices) do key[i] = choice.value end
     key = table.concat(key, ",")
-    self.choiceValue = c.value
+    self.choiceValue, self.choiceAction = c.value, c.action
     if self.choiceKey ~= key then
       if self.dropdown then self.dropdown:Hide() end
       self.dropdown = api.RadioDropdown(content, c.choices, function(value) return self.choiceValue == value end,
-        function(value) ns.Facade.Window:ShowKind(value) end)
+        function(value)
+          if self.choiceAction then run(self.choiceAction, value) else ns.Facade.Window:ShowKind(value) end
+        end)
       self.dropdown:SetWidth(220)
       self.choiceKey = key
     end

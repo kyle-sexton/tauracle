@@ -70,7 +70,7 @@ ns.Settings:Define({ key = "shareSpots", group = "Questing", label = "Share lear
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "questAbandon", group = "Questing", label = "Offer to abandon quests not worth finishing (hold Ctrl to skip)",
-  description = "The Quests tab lists the quests not worth finishing (grey, off the route, no chain worth it) with an Abandon these button; one confirm abandons exactly those, out of combat.",
+  description = "The Quests tab marks the quests not worth finishing (grey, off the route, no chain worth it), puts an X on each quest to abandon it alone, and an Abandon all not worth finishing button on top; each asks first, out of combat.",
   default = true, recommended = { fast = true, safe = true, complete = false } })
 
 ns.Boot:Step("Features\\Quests\\Options.lua")

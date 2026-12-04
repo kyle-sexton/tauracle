@@ -102,6 +102,7 @@ Sources\NextStep\Adapter.lua
 
 Features\Quests\Options.lua
 Features\Quests\Rules.lua
+Features\Quests\LogView.lua
 Features\Quests\Service.lua
 Features\Quests\Pins.lua
 Features\Quests\Objectives.lua

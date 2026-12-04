@@ -125,6 +125,12 @@ describe("Finding 7: the quests the route will act on (Port.Ahead, the Quests ta
       expect(Port.Ahead(steps, context(27), stateOf(c[3]), 1)[c[4]]).to_equal(c[5])
     end)
   end
+
+  it("names the step that first acts on each quest, the route's order", function()
+    local steps = { step("g#1", "g", { accept(2) }), step("g#2", "g", { complete(1) }), step("g#3", "g", { turnin(1), accept(4) }) }
+    local _, at = Port.Ahead(steps, context(27), stateOf({ inLog = { [1] = true } }), 1)
+    expect(at).to_equal({ [2] = 1, [1] = 2, [4] = 3 })
+  end)
 end)
 
 describe("D46 and finding 6: open objectives on the way", function()

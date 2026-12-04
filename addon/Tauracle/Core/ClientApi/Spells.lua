@@ -53,6 +53,14 @@ function ClientApi.ShowSpellTooltip(owner, spellId, lines)
   GameTooltip:Show()
 end
 
+function ClientApi.ShowTextTooltip(owner, lines)
+  if not GameTooltip or (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) or not (lines and lines[1]) then return end
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  GameTooltip:SetText(lines[1], 1, 1, 1, 1, true)
+  for i = 2, #lines do GameTooltip:AddLine(lines[i], 0.8, 0.8, 0.8, true) end
+  GameTooltip:Show()
+end
+
 function ClientApi.HideTooltip()
   if GameTooltip and not (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) then GameTooltip:Hide() end
 end
