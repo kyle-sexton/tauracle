@@ -54,5 +54,70 @@ end
 
 ns.Events:On("QUEST_LOG_UPDATE", api.Protect("quest record", function() Observed:Scan() end))
 
+-- The quest log as it is now, so tools outside the game (tools/questlog.mjs) see what is left to do: replaced in
+-- TauracleCharacter.questLog at most once a second, the game writing it at /reload or logout. A change in which
+-- quests are in the log is journalled as `quest-log` (added and removed ids, comma-separated).
+-- questLog = { at, quests = { { id, title, level, complete, failed, objectives = { { text, done, have, need } } } } }
+local QuestLog = { WAIT = 1 }
+
+function QuestLog.Snapshot()
+  local quests = {}
+  for i, q in ipairs(api.QuestLogEntries()) do
+    local objectives = {}
+    for j, o in ipairs(api.QuestObjectives(q.id)) do
+      objectives[j] = { text = bare(o.text), done = o.finished, have = o.fulfilled, need = o.required }
+    end
+    quests[i] = { id = q.id, title = q.title, level = q.level, complete = q.complete, failed = q.failed, objectives = objectives }
+  end
+  return { at = api.Now(), quests = quests }
+end
+
+local function idSet(log)
+  local set = {}
+  for _, q in ipairs(type(log) == "table" and type(log.quests) == "table" and log.quests or {}) do set[q.id] = true end
+  return set
+end
+
+local function missingFrom(a, b)
+  local ids = {}
+  for id in pairs(a) do
+    if not b[id] then ids[#ids + 1] = id end
+  end
+  table.sort(ids)
+  return table.concat(ids, ",")
+end
+
+function QuestLog:Write()
+  if type(TauracleCharacter) ~= "table" then TauracleCharacter = {} end
+  local before, log = idSet(TauracleCharacter.questLog), QuestLog.Snapshot()
+  TauracleCharacter.questLog = log
+  self.lastAt = log.at
+  local now = idSet(log)
+  local added, removed = missingFrom(now, before), missingFrom(before, now)
+  if added ~= "" or removed ~= "" then
+    ns.Journal:Append("quest-log", tostring(#log.quests), { count = #log.quests, added = added, removed = removed })
+  end
+end
+
+--- Writes now, or once WAIT seconds after the last write when one was that recent.
+function QuestLog:Request()
+  if self.pending then return end
+  if self.lastAt and api.Now() < self.lastAt + self.WAIT then
+    self.pending = true
+    api.After(self.WAIT, api.Protect("quest log", function()
+      QuestLog.pending = false
+      QuestLog:Write()
+    end))
+    return
+  end
+  self:Write()
+end
+
+for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED",
+  "QUEST_TURNED_IN" }) do
+  ns.Events:On(event, function() QuestLog:Request() end)
+end
+
+ns.QuestLog = QuestLog
 ns.QuestObserved = Observed
 ns.Boot:Step("Features\\Quests\\Observed.lua")

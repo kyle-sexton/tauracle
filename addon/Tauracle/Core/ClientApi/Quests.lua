@@ -93,6 +93,32 @@ function ClientApi.QuestLogIds()
   return ids
 end
 
+--- The quests in the player's log, headers left out: { { id, title, level, complete, failed } } in log order.
+--- GetQuestLogTitle's sixth value is 1 for complete and -1 for failed where C_QuestLog.GetInfo is missing.
+function ClientApi.QuestLogEntries()
+  local out = {}
+  local count = C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or GetNumQuestLogEntries()
+  for i = 1, plain(count) or 0 do
+    local entry
+    if C_QuestLog.GetInfo then
+      local info = C_QuestLog.GetInfo(i)
+      local id = info and plain(info.questID)
+      if id and id ~= 0 and not plain(info.isHeader) then
+        entry = { id = id, title = plain(info.title), level = plain(info.level), complete = ClientApi.IsQuestComplete(id),
+          failed = C_QuestLog.IsFailed ~= nil and plain(C_QuestLog.IsFailed(id)) == true }
+      end
+    else
+      local title, level, _, header, _, state, _, id = GetQuestLogTitle(i)
+      id, state = plain(id), plain(state)
+      if id and id ~= 0 and not plain(header) then
+        entry = { id = id, title = plain(title), level = plain(level), complete = state == 1, failed = state == -1 }
+      end
+    end
+    out[#out + 1] = entry
+  end
+  return out
+end
+
 function ClientApi.QuestCompletable() return IsQuestCompletable() == true end
 
 function ClientApi.QuestChoices() return plain(GetNumQuestChoices()) or 0 end
