@@ -7,7 +7,7 @@
 // total a source manifest gives: Wowhead list totals, DB2 row counts), collected (store records), per-source counts,
 // missing ids (named missing or failed by a source and in no source, plus expected - collected; first 20 with their
 // reasons), single-source ids, hidden in the client (DB2 ids without a name row), not in the client (store ids no DB2
-// table has) and conflicts by field, then the `stale` section (tools/forever/stale.mjs): per type the entities never
+// table has), conflicts by field and formatting-only differences by field, then the `stale` section (tools/forever/stale.mjs): per type the entities never
 // fetched, failures by class with when they are tried again, and the last full re-check. Always exits 0; --json prints
 // the same as JSON ({ types, stale }).
 //
@@ -52,6 +52,7 @@ export function reportOf(manifest) {
     hiddenInClient: t.hiddenInClient,
     notInClient: t.notInClient,
     conflicts: t.conflicts ?? {},
+    formatOnly: t.formatOnly ?? {},
   }));
   return { types };
 }
@@ -69,6 +70,7 @@ export function formatReport(report) {
     lines.push(`  collected by source: ${pairs(t.bySource)}`);
     lines.push(`  single-source by source: ${pairs(t.singleSourceBy)}`);
     if (conflicts) lines.push(`  conflicts by field: ${pairs(Object.fromEntries(Object.entries(t.conflicts).sort(([, a], [, b]) => b - a)))}`);
+    if (Object.keys(t.formatOnly).length) lines.push(`  formatting only by field (not conflicts): ${pairs(Object.fromEntries(Object.entries(t.formatOnly).sort(([, a], [, b]) => b - a)))}`);
     if (t.missingCount) {
       const named = t.missing.map((m) => `${m.id} (${m.reasons.join('; ')})`).join(', ');
       lines.push(t.missing.length ? `  missing ids (first ${t.missing.length} of ${t.missingCount}): ${named}` : `  missing ids: none known (${t.missingCount} by count only)`);

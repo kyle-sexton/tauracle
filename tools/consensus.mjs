@@ -28,6 +28,7 @@ import { addonRoot, repoRoot } from './config.mjs';
 import { compileInstalled, readQuestData, routeQuestIds } from './route.mjs';
 import { failureClass, fetchPage, liveOptions, rawBody, slug } from './web.mjs';
 import { withRunLock } from './forever/lib/runlock.mjs';
+import { sameValue, textKey } from './forever/values.mjs';
 
 // ---- Precedence (research section 5): sources per field, best first.
 
@@ -231,7 +232,8 @@ export function parseForeverDb(json) {
 
 const QUESTIE_KINDS = { creature: 'npc', killcredit: 'npc', item: 'item', object: 'object', event: 'event', reputation: 'reputation', spell: 'spell' };
 const GAME_KINDS = { monster: 'npc', item: 'item', object: 'object', event: 'event', reputation: 'reputation', spell: 'spell' };
-const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = textKey;
+const sameName = (a, b) => sameValue('name', a ?? '', b ?? '');
 const byKindId = (a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : (a.id ?? 0) - (b.id ?? 0) || norm(a.name).localeCompare(norm(b.name)));
 export const objectiveKey = (o) => `${o.kind}:${o.id}`;
 const points = (list) => (list ?? []).filter((p) => Number.isFinite(p.uiMapId)).map((p) => ({ uiMapId: p.uiMapId, x: round(p.x), y: round(p.y) }));
@@ -259,7 +261,7 @@ export function fromGame(entry, named = []) {
   const objectives = (entry.objectives ?? []).map((o) => {
     const kind = GAME_KINDS[o.type] ?? o.type;
     const name = String(o.text ?? '').replace(/:\s*\d+\s*\/\s*\d+\s*$/, '').replace(/\s+slain$/i, '').trim();
-    const match = named.find((n) => n.kind === kind && n.id != null && norm(n.name) === norm(name));
+    const match = named.find((n) => n.kind === kind && n.id != null && sameName(n.name, name));
     return { kind, id: match?.id ?? null, name, count: Number.isFinite(o.numRequired) ? o.numRequired : null };
   });
   const poi = entry.poi && Number.isFinite(entry.poi.uiMapId) ? points([entry.poi]) : null;
@@ -276,7 +278,7 @@ export function compareObjectives(a, b, { byName = false } = {}) {
   const right = [...use(b)];
   const diffs = [];
   for (const o of left) {
-    const i = right.findIndex((r) => r.kind === o.kind && (o.id != null && r.id != null ? o.id === r.id : norm(o.name) === norm(r.name)));
+    const i = right.findIndex((r) => r.kind === o.kind && (o.id != null && r.id != null ? o.id === r.id : sameName(o.name, r.name)));
     if (i < 0) { diffs.push(`only-first ${o.kind}:${o.id ?? norm(o.name)}`); continue; }
     const [r] = right.splice(i, 1);
     if (Number.isFinite(o.count) && Number.isFinite(r.count) && o.count !== r.count) diffs.push(`count ${o.kind}:${o.id ?? norm(o.name)} ${o.count}/${r.count}`);
@@ -362,7 +364,7 @@ function show(kind, v) {
  */
 function withIdless(override, questie = []) {
   if (override.source === 'game') return override;
-  const has = (o) => override.value.some((w) => w.kind === o.kind && norm(w.name) === norm(o.name));
+  const has = (o) => override.value.some((w) => w.kind === o.kind && sameName(w.name, o.name));
   const kept = questie.filter((o) => o.id == null && !has(o));
   return kept.length ? { ...override, value: [...override.value, ...kept] } : override;
 }

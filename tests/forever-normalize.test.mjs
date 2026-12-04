@@ -97,7 +97,7 @@ test('quests: the game\'s objectives win over Wowhead and QuestieDB; a QuestieDB
   assert.deepEqual(q30.fields.extra.poi, { uiMapId: 1421, x: 29.57, y: 29.3 });
   assert.deepEqual([q30.fields.name, q30.sources.name, q30.fields.level, q30.sources.level], ['Sea Lion', 'wowhead-tooltip', 20, 'wowhead-list']);
   assert.deepEqual([q30.fields.seenInForever, q30.sources.seenInForever], [true, 'foreverdb']);
-  assert.deepEqual(q30.conflicts.map((c) => c.field), ['level', 'name', 'objectives']);
+  assert.deepEqual(q30.conflicts.map((c) => c.field), ['level', 'objectives'], '"Sea Lion" against "The Sea Lion" differs by a leading article only');
   assert.deepEqual(q30.conflicts.find((c) => c.field === 'level').values, { 'wowhead-list': 20, foreverdb: 21, questie: 19 });
   assert.deepEqual(q31.fields, { name: 'Questie Only', level: 10, minLevel: 8, races: 77, objectives: [], extra: { flags: 0, special: 0, sort: 3 } });
   assert.equal(q31.sources.name, 'questie');
