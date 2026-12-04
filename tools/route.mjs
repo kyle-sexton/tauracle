@@ -439,9 +439,24 @@ export function compileInstalled(addons, maps) {
   return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds });
 }
 
-/** The quest ids the guides accept, complete or turn in, ascending (both factions, every variant). */
-export const routeQuestIds = (guides) => [...new Set(guides.flatMap((g) => g.steps.flatMap((s) => s.elements.filter((e) => QUEST.has(e.kind)).map((e) => e.questId))))]
-  .sort((a, b) => a - b);
+/**
+ * The quest ids the guides accept, complete or turn in, ascending (both factions, every variant). A negative id is
+ * RXPGuides' skip-if-missing form of the same quest (functions.lua: `id = math.abs(id)`); an id that is no integer is
+ * dropped. `tally` gains { negative, invalid } element counts for the ids it normalized or dropped.
+ */
+export function routeQuestIds(guides, tally = {}) {
+  const ids = new Set();
+  for (const g of guides) for (const s of g.steps) for (const e of s.elements) {
+    if (!QUEST.has(e.kind)) continue;
+    const id = e.questId;
+    if (!Number.isInteger(id) || id === 0) tally.invalid = (tally.invalid ?? 0) + 1;
+    else {
+      if (id < 0) tally.negative = (tally.negative ?? 0) + 1;
+      ids.add(Math.abs(id));
+    }
+  }
+  return [...ids].sort((a, b) => a - b);
+}
 
 /** Per faction: { guides, maxLevel, dropped } for the standard guides, maxLevel from the guide names' top levels. */
 export function factionSummary(guides) {

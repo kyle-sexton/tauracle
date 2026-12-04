@@ -522,6 +522,13 @@ export async function runConsensus(deps) {
 /** QuestieDB's version from a TOC's `## Version:` line, or 'unknown'. */
 export const questieVersionOf = (toc) => /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? 'unknown';
 
+/** The --quest value as a quest id; throws unless it is a positive integer. */
+export function questIdArg(value) {
+  const id = /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!(id > 0)) throw new Error(`--quest needs a positive integer quest id, got ${JSON.stringify(value)}`);
+  return id;
+}
+
 const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback);
 
 function writeAtomic(path, text) {
@@ -554,14 +561,16 @@ async function main() {
   const observed = readJson(observedPath, {});
   if (!existsSync(observedPath)) console.log(`skipped source=game reason="no ${observedPath}"`);
   let questIds;
-  if (cli.quest) questIds = [Number(cli.quest)];
+  if (cli.quest !== undefined) questIds = [questIdArg(cli.quest)];
   else {
     if (!addons) throw new Error(`wowRoot missing in ${configPath}: the route's quest ids come from the installed RXPGuides`);
-    const route = routeQuestIds(compileInstalled(addons, maps).guides);
+    const tally = {};
+    const route = routeQuestIds(compileInstalled(addons, maps).guides, tally);
+    if (tally.negative) console.log(`route ids normalized kind=negative elements=${tally.negative} (skip-if-missing form, read as the positive id)`);
+    if (tally.invalid) console.log(`route ids dropped kind=invalid elements=${tally.invalid} (no integer quest id)`);
     questIds = [...new Set([...route, ...Object.keys(observed).map(Number)])];
     console.log(`inputs route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`);
   }
-  if (questIds.some((id) => !Number.isInteger(id) || id <= 0)) throw new Error(`--quest needs a quest id, got ${cli.quest}`);
   const live = liveOptions(config);
   const budget = cli.budget ?? 'daily';
   const dryRun = Boolean(cli['dry-run']);
