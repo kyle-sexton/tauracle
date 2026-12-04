@@ -1,0 +1,116 @@
+// tools/forever/daily.mjs: the daily pipeline over an injected Wowhead, wago.tools and Firecrawl (20 NPCs, 10 listed as
+// new): day 1 reads everything once; day 2, with the same build and list, makes no tooltip request and spends only the
+// list page's credit; a build change re-checks every tooltip conditionally (304) and runs the build-gated steps; a list
+// row that changes costs one tooltip request, plus one page credit when its envChange changed. Expected counts are
+// worked by hand from the fake: 20 tooltips, 1 list page (20 rows, under the 1,000 cap), 10 page candidates.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { STEP_TABLE, dailySteps, meter, runDaily } from '../tools/forever/daily.mjs';
+
+const NPC_PAGE = readFileSync(join(import.meta.dirname, 'fixtures', 'forever', 'wowhead-page', 'npc-157.html'), 'utf8').replace(/^--[^\n]*\n/, '');
+const DAY = 86400000;
+const IDS = Array.from({ length: 20 }, (_, i) => i + 1);
+const tooltip = (id) => JSON.stringify({ name: `Npc ${id}`, tooltip: `<table><tr><td><b class="q">Npc ${id}</b></td></tr><tr><td>Level 5 Beast (Normal)</td></tr></table>` });
+
+function world(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-daily-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const wowRoot = join(dir, 'game', '_forever_');
+  mkdirSync(wowRoot, { recursive: true });
+  let time = Date.parse('2026-12-04T05:00:00Z');
+  const site = { version: '1.60.1.71091', key: 'aaaa', rows: Object.fromEntries(IDS.map((id) => [id, { name: `NPC ${id}`, status: id > 10 ? 'new' : 'unchanged' }])) };
+  const setBuild = () => {
+    writeFileSync(join(dir, 'game', '.build.info'), `Branch!STRING:0|Active!DEC:1|Build Key!HEX:16|Version!STRING:0|Product!STRING:0\nus|1|${site.key}|${site.version}|wowf\n`);
+  };
+  setBuild();
+  const listHtml = () => {
+    const data = IDS.map((id) => ({ id, name: site.rows[id].name, minlevel: 1, maxlevel: 2, envChange: { status: site.rows[id].status, labels: [], lines: [] } }));
+    return `<script>Filter.init(${JSON.stringify({ page: 'npcs', activeFilters: [] })});</script>\n<script>new Listview(${JSON.stringify({ id: 'npcs', template: 'npc', data }).slice(0, -1)},"extraCols":[Listview.extraCols.popularity]});</script>`;
+  };
+  const plain = async (url, init = {}) => {
+    const u = new URL(url);
+    if (u.hostname === 'wago.tools') return { status: 200, text: JSON.stringify({ wowf: [{ version: site.version, build_config: site.key, created_at: '2026-12-01' }] }) };
+    if (u.hostname === 'nether.wowhead.com') {
+      const text = tooltip(Number(u.pathname.split('/').pop()));
+      const etag = `W/"${createHash('sha256').update(text).digest('hex').slice(0, 8)}:${site.version}"`;
+      return init.headers?.['If-None-Match'] === etag ? { status: 304, text: '', etag } : { status: 200, text, etag };
+    }
+    return { status: 403, text: 'Forbidden' };
+  };
+  const firecrawl = async (url) => (url.endsWith('/npcs') ? listHtml() : NPC_PAGE);
+  const live = {
+    cacheRoot: join(dir, 'web-cache'), rawCacheRoot: join(dir, 'web-cache', '.raw'), ledgerPath: join(dir, 'refresh.json'), now: () => new Date(time),
+    limits: { dailyCap: null, researchBudget: null, floor: 0, failureRetryDays: 7, hosts: {} },
+    plain, firecrawl, remainingCredits: async () => 1e6,
+  };
+  const { web, counts } = meter(live);
+  const root = join(dir, 'forever');
+  const ran = [];
+  const stub = (name) => async () => { ran.push(name); return { code: 0 }; };
+  const lines = [];
+  const day = async () => {
+    lines.length = 0;
+    ran.length = 0;
+    const steps = {
+      ...dailySteps({ config: { wowRoot }, web, root, overridesDir: join(dir, 'overrides'), observedPath: join(dir, 'none.json'), questsDir: join(dir, 'no-quests'), types: { lists: ['npc'], tooltips: ['npc'], pages: ['npc'] }, log: (l) => lines.push(l) }),
+      db2: stub('db2'), 'spell-supersede': stub('spell-supersede'), foreverdb: stub('foreverdb'), consensus: stub('consensus'), 'consensus-all': stub('consensus-all'),
+    };
+    const r = await runDaily({ steps, counts, statePath: join(root, 'state', 'daily.json'), now: () => new Date(time), clock: () => time, log: (l) => lines.push(l) });
+    const s = r.steps;
+    return { code: r.code, tooltips: s.tooltips.requests['nether.wowhead.com'] ?? 0, credits: Object.values(s).reduce((a, x) => a + x.credits, 0), listCredits: s.lists.credits, pageCredits: s.pages.credits, ran: [...ran], lines: [...lines] };
+  };
+  return { site, setBuild, day, next: (d = 1) => { time += d * DAY; } };
+}
+
+test('day 1 reads everything; day 2 makes no tooltip request and spends one list credit; a build change re-checks every tooltip', async (t) => {
+  const w = world(t);
+  const d1 = await w.day();
+  assert.equal(d1.code, 0, d1.lines.join('\n'));
+  assert.deepEqual({ tooltips: d1.tooltips, listCredits: d1.listCredits, pageCredits: d1.pageCredits }, { tooltips: 20, listCredits: 1, pageCredits: 10 });
+  assert.deepEqual(d1.ran, ['db2', 'spell-supersede', 'foreverdb', 'consensus-all'], 'first day: the build-gated and weekly steps run; consensus-all covers consensus');
+  assert.ok(d1.lines.some((l) => /^step tooltips gate=daily cost=free exit=0 requests=20 \(nether\.wowhead\.com:20\) credits=0 skipped=0 ms=\d+/.test(l)), d1.lines.join('\n'));
+  assert.ok(d1.lines.includes('  npc tooltip: listed=20 never-fetched=0 failed transient=0 (next run) permanent=0 last-full=2026-12-04T05:00:00.000Z build=1.60.1.71091:aaaa'), d1.lines.join('\n'));
+
+  w.next();
+  const d2 = await w.day();
+  assert.deepEqual({ tooltips: d2.tooltips, credits: d2.credits }, { tooltips: 0, credits: 1 });
+  assert.deepEqual(d2.ran, ['foreverdb', 'consensus']);
+  assert.ok(d2.lines.some((l) => /^step tooltips .* requests=0 credits=0 skipped=20 /.test(l)), d2.lines.join('\n'));
+  assert.ok(d2.lines.some((l) => /^step db2 gate=build cost=free skipped reason="build 1\.60\.1\.71091:aaaa unchanged"$/.test(l)));
+
+  w.next();
+  w.site.version = '1.60.2.71200';
+  w.site.key = 'bbbb';
+  w.setBuild();
+  const d3 = await w.day();
+  assert.deepEqual({ tooltips: d3.tooltips, credits: d3.credits }, { tooltips: 20, credits: 1 }, 'conditional re-check of every tooltip; no page is bought again');
+  assert.deepEqual(d3.ran, ['db2', 'spell-supersede', 'foreverdb', 'consensus']);
+
+  w.next();
+  w.site.rows[5].name = 'NPC five';
+  w.site.rows[12].status = 'updated';
+  const d4 = await w.day();
+  assert.deepEqual({ tooltips: d4.tooltips, listCredits: d4.listCredits, pageCredits: d4.pageCredits }, { tooltips: 2, listCredits: 1, pageCredits: 1 });
+});
+
+test('consensus-all runs again once its last run is a week old', async (t) => {
+  const w = world(t);
+  await w.day();
+  const ran = [];
+  for (let i = 1; i <= 7; i += 1) {
+    w.next();
+    ran.push((await w.day()).ran.includes('consensus-all'));
+  }
+  assert.deepEqual(ran, [false, false, false, false, false, false, true]);
+});
+
+test('every step names its gate and cost class', () => {
+  for (const s of STEP_TABLE) {
+    assert.ok(['build', 'daily', 'weekly'].includes(s.gate), s.name);
+    assert.ok(['free', 'credits', 'quota', 'local'].includes(s.costClass), s.name);
+  }
+});

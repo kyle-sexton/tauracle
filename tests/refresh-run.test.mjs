@@ -78,7 +78,9 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
   return { dir, ctx, deps, calls, state, worktree };
 }
 
-const steps = (calls) => calls.map((c) => c.step);
+/** The forever step and its commit check end every run; refresh-run-consensus.test.mjs covers them. */
+const FOREVER_TAIL = ['forever.mjs', 'git status --porcelain -- data/overrides data/spell-supersede.json'];
+const steps = (calls) => calls.map((c) => c.step).filter((s) => !FOREVER_TAIL.includes(s));
 const MERGE_CHECKS = ['git symbolic-ref --short -q HEAD', 'git status --porcelain'];
 const LANDED = (worktree) => [
   'git push origin feat/wow-forever-addon',

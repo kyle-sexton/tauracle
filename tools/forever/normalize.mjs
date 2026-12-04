@@ -11,7 +11,10 @@
 // time and merged as sorted streams, so memory holds one record per source, never a file. Quests also read the game's
 // record (data/observed/quests.json, source `observed`) and QuestieDB's per-map dumps (data/quests, source `questie`).
 // A type whose input hashes (each source's lines, its manifest entry, this file's VERSION and PRECEDENCE) equal the
-// store manifest's is skipped; --force merges it anyway. Same inputs give the same bytes.
+// store manifest's is skipped; --force merges it anyway. Same inputs give the same bytes. Before hashing, the size and
+// modification time of every input file of the type are compared with those recorded at its last merge
+// (<out>/store/input-stats.json, kept out of the manifest so the manifest stays byte-identical): all equal skips the
+// type without reading a byte of its inputs.
 //
 // Precedence (D37 adapted per field), best first; PRECEDENCE[type][field] overrides ORDER where a row says so:
 //
@@ -34,7 +37,7 @@
 // string, boolean, array, object, null) differ by canonical JSON. A value of another kind (Wowhead's slot label
 // "Main Hand" against db2's inventory type 21) is a different encoding, not a disagreement, and is not compared.
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { parseArgs } from 'node:util';
@@ -260,7 +263,7 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   if (questie) inputs.questie = { lines: questie.hash };
   const inputHash = sha256(canonical({ VERSION, ORDER, PRECEDENCE, inputs }));
   if (!force && previous?.inputHash === inputHash && existsSync(join(storeDir, `${type}.jsonl`))) {
-    log(`skip ${type} inputs unchanged`);
+    log(`skip ${type} inputs unchanged (same content)`);
     return { entry: previous, skipped: true };
   }
 
@@ -323,6 +326,26 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   return { entry, skipped: false };
 }
 
+/** A fingerprint of files by path, size and modification time; a missing file counts as absent. */
+function statPrint(paths) {
+  return sha256(paths.map((p) => {
+    try {
+      const st = statSync(p);
+      return `${p}|${st.size}|${st.mtimeMs}`;
+    } catch {
+      return `${p}|absent`;
+    }
+  }).join('\n'));
+}
+
+/** Every file a type's merge reads. */
+function inputFiles({ type, sources, outDir, observedFile, questieDir }) {
+  const files = sources.flatMap((s) => [join(outDir, s, `${type}.jsonl`), join(outDir, s, 'manifest.json')]);
+  if (type === 'quest' && observedFile) files.push(observedFile);
+  if (type === 'quest' && questieDir) files.push(...questieFiles(questieDir).map((f) => join(questieDir, f)));
+  return files;
+}
+
 /**
  * Normalizes every type found under <inRoot>/out (or `types`) into <outRoot>/store. Returns { types: { <type>:
  * { skipped, ...manifest entry } } }. The store manifest is rewritten after each type, so a killed run keeps the types
@@ -342,7 +365,16 @@ export async function normalize({ inRoot = join(repoRoot, 'data', 'forever'), ou
   if ((observedFile || questieDir) && !found.quest) found.quest = [];
   const chosen = Object.keys(found).filter((t) => !types || types.includes(t)).sort();
   const result = { types: {} };
+  const statsPath = join(storeDir, 'input-stats.json');
+  const stats = existsSync(statsPath) ? readJson(statsPath) : {};
   for (const type of chosen) {
+    const print = sha256(canonical({ VERSION, ORDER, PRECEDENCE, files: statPrint(inputFiles({ type, sources: found[type], outDir, observedFile, questieDir })) }));
+    const previous = manifest.types[type];
+    if (!force && previous && stats[type]?.print === print && stats[type].inputHash === previous.inputHash && existsSync(join(storeDir, `${type}.jsonl`))) {
+      log(`skip ${type} inputs unchanged`);
+      result.types[type] = { skipped: true, ...previous };
+      continue;
+    }
     const quest = type === 'quest';
     const observed = quest && observedFile ? { hash: await hashFile(observedFile), load: () => loadObserved(observedFile) } : null;
     const questie = quest && questieDir ? { hash: await questieHash(questieDir), load: () => loadQuestie(questieDir) } : null;
@@ -350,6 +382,8 @@ export async function normalize({ inRoot = join(repoRoot, 'data', 'forever'), ou
     manifest.types[type] = entry;
     manifest.types = sortKeys(manifest.types);
     writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    stats[type] = { print, inputHash: entry.inputHash };
+    writeAtomic(statsPath, `${JSON.stringify(sortKeys(stats), null, 2)}\n`);
     result.types[type] = { skipped, ...entry };
   }
   log(`done normalize types=${chosen.length} skipped=${Object.values(result.types).filter((t) => t.skipped).length}`);

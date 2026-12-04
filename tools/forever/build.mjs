@@ -47,6 +47,27 @@ export async function currentBuild({ wowRoot, product = PRODUCT, web, maxAgeDays
   return { ...local, wago, via: page.via };
 }
 
+/**
+ * The client build as one string (`<version>:<buildKey>`) for build gates: currentBuild's local build (the wago
+ * check is cached a day), else .build.info alone when wago cannot be read; null without a readable install.
+ */
+export async function clientBuild({ config, web, product = config?.foreverProduct ?? PRODUCT, log = () => {} }) {
+  if (!config?.wowRoot) return null;
+  try {
+    const b = await currentBuild({ wowRoot: config.wowRoot, product, web });
+    return `${b.version}:${b.buildKey}`;
+  } catch (error) {
+    try {
+      const b = localBuild({ wowRoot: config.wowRoot, product });
+      log(`build check reason="${error.message}"; using .build.info alone`);
+      return `${b.version}:${b.buildKey}`;
+    } catch {
+      log(`build unknown reason="${error.message}"`);
+      return null;
+    }
+  }
+}
+
 /** True unless saved names the same product, version and build key. */
 export const buildChanged = (current, saved) => !saved || saved.product !== current.product || saved.version !== current.version || saved.buildKey !== current.buildKey;
 

@@ -13,10 +13,16 @@
 //      the merged branch. A failed test or conflict leaves the refresh branch and puts its pages back to pending.
 //   6. plan.mjs again after claude (game closed).
 //   7. consensus.mjs (plain Node, no claude; skipped without data/quests): quest-data overrides from the game record,
-//      Wowhead, QuestieDB and ForeverDB. Changed data/overrides is committed by this runner on feat/wow-forever-addon
-//      and pushed; on any other branch it waits uncommitted. Then record: the installed versions only when step 2 ran clean.
-// A second run refuses to start while the first holds data/refresh-run.lock (its pid still alive). While
-// data/refresh.pause exists (a phase is editing vendor.mjs or route.mjs) a run logs that and does nothing.
+//      Wowhead, QuestieDB and ForeverDB.
+//   8. forever.mjs --daily --no-consensus (plain Node, no claude): the Forever store's cheap daily delta
+//      (tools/forever/daily.mjs; its weekly consensus --all included, the daily consensus being step 7's).
+//      Changed committed outputs (data/overrides, data/spell-supersede.json) are committed by this runner on
+//      feat/wow-forever-addon and pushed; on any other branch they wait uncommitted. data/forever stays git-ignored.
+//      Then record: the installed versions only when step 2 ran clean.
+// A run takes the shared run lock (tools/forever/lib/runlock.mjs, data/forever/state/run.lock), which a running
+// Forever scrape also holds: while it is held the run logs `skipped: another run holds the lock (pid N, since T)` and
+// exits 0; the forever step inherits it. While data/refresh.pause exists (a phase is editing vendor.mjs or route.mjs)
+// a run logs that and does nothing.
 import { execFile } from 'node:child_process';
 import { appendFileSync, closeSync, cpSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -24,12 +30,15 @@ import { basename, delimiter, dirname, join } from 'node:path';
 import { isGameRunning, repoRoot } from './config.mjs';
 import { checkDue, liveContext, localConfig, readLedger, record, refreshResearch } from './refresh.mjs';
 import { liveOptions, slug, withLock } from './web.mjs';
+import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
 
 const KEEP_RUNS = 30;
 const RUN_MARK = '== run ';
 const TAIL = 40;
 const WORK_BRANCH = 'feat/wow-forever-addon';
 const REFRESH_BRANCH = /^refresh\/\d{4}-\d{2}-\d{2}(-\d+)?$/;
+/** The committed outputs the consensus and forever steps write. */
+export const COMMITTED = ['data/overrides', 'data/spell-supersede.json'];
 
 /** { code, stdout, stderr } of a child process; never throws. */
 export function runProcess(file, args, { cwd = repoRoot, timeout = 0, shell = false } = {}) {
@@ -163,6 +172,7 @@ export async function runRefresh(deps = {}) {
     claudeExtra = localConfig().refreshClaudeArgs ?? [],
     claudeTimeout = 3600000,
     testTimeout = 900000,
+    foreverTimeout = 8 * 3600000,
     prepareWorktree = copyModules,
   } = deps;
   const now = ctx.now;
@@ -241,22 +251,26 @@ export async function runRefresh(deps = {}) {
     return outcome;
   };
 
-  /** consensus.mjs (no claude), then the runner commits its data/overrides on WORK_BRANCH and pushes. */
+  /** consensus.mjs (no claude), then the forever daily pipeline, then the runner commits their outputs on WORK_BRANCH and pushes. */
   const consensus = async () => {
-    if (!existsSync(join(repo, 'data', 'quests'))) {
-      log('consensus', 'skipped: no data/quests (QuestieDB dump: /taur dump quests all, node tools/snapshot.mjs --all)');
-      return;
-    }
-    if (!(await node('consensus', 'consensus.mjs'))) code = 1;
-    const status = await git(['status', '--porcelain', '--', 'data/overrides']);
+    if (!existsSync(join(repo, 'data', 'quests'))) log('consensus', 'skipped: no data/quests (QuestieDB dump: /taur dump quests all, node tools/snapshot.mjs --all)');
+    else if (!(await node('consensus', 'consensus.mjs'))) code = 1;
+    const forever = await run(process.execPath, [join(repo, 'tools', 'forever.mjs'), '--daily', '--no-consensus'], { cwd: repo, timeout: foreverTimeout });
+    log('forever', `exit=${forever.code}`);
+    for (const l of tail(forever.code ? `${forever.stdout}\n${forever.stderr}` : forever.stdout, forever.code ? TAIL : 15)) lines.push(`  ${l}`);
+    if (forever.code) code = 1;
+    const status = await git(['status', '--porcelain', '--', ...COMMITTED]);
     if (status.code) { log('consensus', `failed: git status exit=${status.code}`); failTail(status); code = 1; return; }
-    if (!status.stdout.trim()) { log('consensus', 'overrides unchanged'); return; }
+    const changedPaths = COMMITTED.filter((p) => status.stdout.split(/\r?\n/).some((l) => l.slice(3).replace(/^"|"$/g, '').startsWith(p)));
+    if (!changedPaths.length) { log('consensus', 'overrides unchanged'); return; }
     const head = (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout.trim();
-    if (head !== WORK_BRANCH) { log('consensus', `waits: this checkout is on ${head || 'a detached HEAD'}, not ${WORK_BRANCH}; data/overrides stays uncommitted`); return; }
-    const added = await git(['add', '--', 'data/overrides']);
-    const committed = added.code ? added : await git(['commit', '-m', `chore(consensus): quest overrides ${now().toISOString().slice(0, 10)}`, '--', 'data/overrides']);
+    if (head !== WORK_BRANCH) { log('consensus', `waits: this checkout is on ${head || 'a detached HEAD'}, not ${WORK_BRANCH}; ${changedPaths.join(' and ')} stays uncommitted`); return; }
+    const day = now().toISOString().slice(0, 10);
+    const message = changedPaths.length === 1 && changedPaths[0] === 'data/overrides' ? `chore(consensus): quest overrides ${day}` : `chore(forever): ${changedPaths.map((p) => basename(p)).join(' and ')} ${day}`;
+    const added = await git(['add', '--', ...changedPaths]);
+    const committed = added.code ? added : await git(['commit', '-m', message, '--', ...changedPaths]);
     if (committed.code) { log('consensus', `failed: commit exit=${committed.code}`); failTail(committed); code = 1; return; }
-    log('consensus', `committed data/overrides on ${WORK_BRANCH}`);
+    log('consensus', `committed ${changedPaths.join(' and ')} on ${WORK_BRANCH}`);
     await push();
   };
 
@@ -356,9 +370,9 @@ export async function runRefresh(deps = {}) {
 
 if (import.meta.main) {
   const logPath = join(repoRoot, 'data', 'refresh-run.log');
-  const lockPath = join(repoRoot, 'data', 'refresh-run.lock');
-  if (!takeRunLock(lockPath)) {
-    writeLog(logPath, [`${RUN_MARK}${new Date().toISOString()} pid=${process.pid}`, `${new Date().toISOString()} lock refused: a previous run (pid ${readFileSync(lockPath, 'utf8')}) is still going`]);
+  const lock = takeSharedLock({ log: (line) => console.log(line) });
+  if (!lock.ok) {
+    writeLog(logPath, [`${RUN_MARK}${new Date().toISOString()} pid=${process.pid}`, `${new Date().toISOString()} ${blockedLine(lock.holder)}`]);
     process.exitCode = 0;
   } else {
     try {
@@ -370,7 +384,7 @@ if (import.meta.main) {
       writeLog(logPath, [`${RUN_MARK}${new Date().toISOString()} pid=${process.pid}`, `${new Date().toISOString()} crashed: ${error.stack}`]);
       process.exitCode = 1;
     } finally {
-      rmSync(lockPath, { force: true });
+      lock.release();
     }
   }
 }

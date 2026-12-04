@@ -1,5 +1,6 @@
-// The consensus step of tools/refresh-run.mjs: plain Node (tools/consensus.mjs), no claude, its overrides committed
-// on the work branch by the runner. Processes are stubbed as in refresh-run.test.mjs.
+// The consensus and forever steps of tools/refresh-run.mjs: plain Node (tools/consensus.mjs, then tools/forever.mjs
+// --daily --no-consensus), no claude, their committed outputs (data/overrides, data/spell-supersede.json) committed on
+// the work branch by the runner. Processes are stubbed as in refresh-run.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -49,7 +50,8 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
 }
 
 const steps = (calls) => calls.map((c) => c.step);
-const CONSENSUS = ['consensus.mjs', 'git status --porcelain -- data/overrides'];
+const STATUS = 'git status --porcelain -- data/overrides data/spell-supersede.json';
+const CONSENSUS = ['consensus.mjs', 'forever.mjs', STATUS];
 
 test('consensus runs as plain node after the build, with no claude, and unchanged overrides commit nothing', async (t) => {
   const { dir, deps, calls } = sandbox(t);
@@ -57,6 +59,7 @@ test('consensus runs as plain node after the build, with no claude, and unchange
   assert.equal(code, 0);
   assert.deepEqual(steps(calls), ['vendor.mjs', 'route.mjs', 'plan.mjs', ...CONSENSUS]);
   assert.deepEqual(calls.find((c) => c.step === 'consensus.mjs').args, [join(dir, 'tools', 'consensus.mjs')]);
+  assert.deepEqual(calls.find((c) => c.step === 'forever.mjs').args, [join(dir, 'tools', 'forever.mjs'), '--daily', '--no-consensus']);
   assert.ok(!steps(calls).includes('claude'));
   assert.ok(lines.some((l) => / consensus exit=0$/.test(l)));
   assert.ok(lines.some((l) => / consensus overrides unchanged$/.test(l)));
@@ -97,4 +100,27 @@ test('without data/quests (no QuestieDB dump yet) consensus is skipped with the 
   assert.equal(code, 0);
   assert.ok(!steps(calls).includes('consensus.mjs'));
   assert.ok(lines.some((l) => / consensus skipped: no data\/quests/.test(l)));
+  assert.deepEqual(steps(calls).slice(-2), ['forever.mjs', STATUS], 'the forever step still runs');
+});
+
+test('a changed spell supersede map is committed with the overrides, and nothing under data/forever', async (t) => {
+  const { deps, calls } = sandbox(t, { out: { [STATUS]: ' M data/overrides/quests.json\n M data/spell-supersede.json\n' } });
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 0);
+  assert.deepEqual(steps(calls).slice(3), [
+    ...CONSENSUS,
+    'git symbolic-ref --short -q HEAD',
+    'git add -- data/overrides data/spell-supersede.json',
+    'git commit -m chore(forever): overrides and spell-supersede.json 2026-12-04 -- data/overrides data/spell-supersede.json',
+    'git push origin feat/wow-forever-addon',
+  ]);
+  assert.ok(lines.some((l) => / consensus committed data\/overrides and data\/spell-supersede\.json on feat\/wow-forever-addon$/.test(l)));
+});
+
+test('a failed forever step fails the run but its committed outputs are still committed', async (t) => {
+  const { deps, calls } = sandbox(t, { fail: { 'forever.mjs': 1 }, out: { [STATUS]: ' M data/spell-supersede.json\n' } });
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.ok(lines.some((l) => / forever exit=1$/.test(l)));
+  assert.ok(steps(calls).includes('git add -- data/spell-supersede.json'));
 });
