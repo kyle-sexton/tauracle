@@ -1,0 +1,5 @@
+-- synthetic
+ID,DifficultyID,MaxLevel,MaxPassiveAuraLevel,BaseLevel,SpellLevel,SpellID
+1,0,0,0,1,1,133
+2,0,11,0,6,6,143
+3,1,0,0,99,99,143

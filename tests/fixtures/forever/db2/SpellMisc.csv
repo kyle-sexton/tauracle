@@ -1,0 +1,4 @@
+-- synthetic
+ID,DifficultyID,CastingTimeIndex,SchoolMask,SpellID
+10,0,4,4,133
+11,0,4,4,143

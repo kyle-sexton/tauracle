@@ -1,0 +1,5 @@
+-- synthetic
+ID,ZoneName,AreaName_lang,ContinentID,ParentAreaID,ExplorationLevel,FactionGroupMask
+1,TestMorogh,"Test Morogh",0,0,0,2
+2,Longshore,Longshore,0,40,0,0
+14,Testotar,Testotar,1,0,0,4
