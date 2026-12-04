@@ -74,10 +74,12 @@ end
 --- player, a training stop or class quest may come first (Route:Prioritize): then `inserted` is true, `guided` holds the
 --- guide's step and `position` stays the guide's.
 --- Sources are asked in plan order (RestedXP, then Aggregate); the first with a guide for the level and a step
---- left wins, so the aggregate fills every level RestedXP has no guide for. `ctx` and `st` default to the player.
+--- left wins, so the aggregate fills every level RestedXP has no guide for. `ctx` and `st` default to the player. The
+--- walk starts from ctx.mark, else the character's saved mark (Route:Mark; Route:Refresh saves where it stands).
 function Route:Current(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   if ctx.mode == "complete" or not ns.Sources then return nil end
+  if ctx.mark == nil then ctx.mark = self:Mark(ctx.variant) or {} end
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     if ns.RoutePort.Serves(answer.value, ctx.level) then
       local step, position, waiting = ns.RoutePort.Current(answer.value, ctx, st)
@@ -87,6 +89,42 @@ function Route:Current(ctx, st)
     end
   end
   return nil
+end
+
+-- The saved route marks: TauracleCharacter.route.mark = { [variant] = { id = the step the route showed last, from = the
+-- one before it (RoutePort.Upcoming `passed`), undo = the mark before the last realign } }.
+local function marks()
+  local c = ns.Plan:Character()
+  c.route = type(c.route) == "table" and c.route or {}
+  c.route.mark = type(c.route.mark) == "table" and c.route.mark or {}
+  return c.route.mark
+end
+
+--- The saved mark of a route variant ({ id, from?, undo? }), or nil before the route has saved one.
+function Route:Mark(variant)
+  local m = marks()[variant or "standard"]
+  return type(m) == "table" and m or nil
+end
+
+local function guideLabel(steps, i)
+  local step = steps and i and steps[i]
+  return step and ((step.guide or "?") .. " #" .. tostring(step.index or i)) or "the start"
+end
+
+-- Saves the route's mark at the guide step it shows now, journalling one `route-mark` line when it moves: from, to and
+-- why ("migrated": the first mark saved, where the route stood before; "passed": the walk went through done or
+-- left-out steps; "resumed": the saved step is no longer in the route).
+local function remember(current)
+  local step = current and current.steps and current.steps[current.position]
+  if not step or step.variant == "aggregate" or step.variant == "inserted" then return end
+  local saved = marks()
+  local old = saved[step.variant]
+  if type(old) == "table" and old.id == step.id then return end
+  local known = type(old) == "table" and old.id and ns.RoutePort.Find(current.steps, old.id)
+  local why = type(old) ~= "table" and "migrated" or (known and "passed" or "resumed")
+  saved[step.variant] = { id = step.id, from = known and old.id or nil, undo = type(old) == "table" and old.undo or nil }
+  ns.Journal:Append("route-mark", step.id, { from = type(old) == "table" and old.id or nil, to = step.id, why = why,
+    level = state:Level() })
 end
 
 --- The steps the automations and helpers act on now (RoutePort.Window), with the context and state used and the
@@ -938,6 +976,10 @@ function Route:Uses(ctx, st)
       if element.questId and ns.RoutePort.Element(element, ctx, st) ~= nil then used[element.questId] = true end
     end
   end
+  -- A quest in the log is never left behind: its steps behind the current one keep it on the route.
+  for _, item in ipairs(ns.RoutePort.Behind(current.steps, ctx, st, current.position)) do
+    for _, q in ipairs(item.quests) do used[q] = true end
+  end
   return used, current
 end
 
@@ -967,6 +1009,106 @@ function Route:Path(count)
   if current.inserted then add(current.value) end
   for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count)) do add(item.step) end
   return out
+end
+
+local function stepWords(step)
+  if step.text then return step.text end
+  for _, e in ipairs(step.elements) do
+    if e.questId then return questName(e.questId) end
+  end
+  return "a step"
+end
+
+--- Where Realign would move the route for the player now (RoutePort.Realign over the first route source that serves the
+--- level, quest levels from QuestSource and the game's green range): { variant, id, steps, position, step, from (the
+--- saved mark's position, nil before one is saved), line = "Realign: move from <guide> #<n> to <guide> #<n> — <text>" },
+--- or nil when no step qualifies or the route already stands there.
+function Route:Realignment(ctx)
+  ctx = ctx or self:Context()
+  if ctx.mode == "complete" or not ns.Sources then return nil end
+  for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
+    local steps = answer.value
+    if ns.RoutePort.Serves(steps, ctx.level) and not (steps[1] and steps[1].variant == "aggregate") then
+      local look = { greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, level = function(q)
+        local info = questInfo(q)
+        return info and tonumber(info.level) or nil
+      end }
+      local position, step = ns.RoutePort.Realign(steps, ctx, state, look)
+      if not position then return nil end
+      local saved = self:Mark(ctx.variant)
+      local from = saved and ns.RoutePort.Find(steps, saved.id)
+      if not from then
+        ctx.mark = saved or {}
+        from = ns.RoutePort.Start(steps, ctx, state)
+      end
+      if from == position then return nil end
+      return { variant = ctx.variant, id = step.id, steps = steps, position = position, step = step, from = from,
+        line = string.format("Realign: move from %s to %s — %s", guideLabel(steps, from), guideLabel(steps, position), stepWords(step)) }
+    end
+  end
+  return nil
+end
+
+--- Moves the route's mark to where Realign puts it (Route:Realignment), keeping the mark before it for Route:Unrealign.
+--- Returns the realignment made, or nil when there is none.
+function Route:Realign()
+  local plan = self:Realignment()
+  if not plan then return nil end
+  local saved = marks()
+  local old = saved[plan.variant]
+  local undo = type(old) == "table" and { id = old.id, from = old.from } or { none = true }
+  saved[plan.variant] = { id = plan.id, undo = undo }
+  ns.Journal:Append("route-mark", plan.id, { from = undo.id, to = plan.id, why = "realign", level = state:Level() })
+  self.lastId = false
+  self:Refresh()
+  return plan
+end
+
+--- Puts back the mark the last Realign replaced. Returns whether there was one.
+function Route:Unrealign(variant)
+  variant = variant or self:Context().variant
+  local saved = marks()
+  local m = saved[variant]
+  local undo = type(m) == "table" and m.undo
+  if not undo then return false end
+  saved[variant] = not undo.none and { id = undo.id, from = undo.from } or nil
+  ns.Journal:Append("route-mark", tostring(undo.id or "none"), { from = m.id, to = undo.id, why = "undo", level = state:Level() })
+  self.lastId = false
+  self:Refresh()
+  return true
+end
+
+--- Moves the saved mark back to the first step of the route that `keys` (Port.Key or step id = true: skips just taken
+--- back) names before it, so those steps come back in order. Returns whether the mark moved.
+function Route:Unskipped(keys)
+  local ctx = self:Context()
+  local saved = self:Mark(ctx.variant)
+  if not (saved and saved.id and ns.Sources) then return false end
+  for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
+    local steps = answer.value
+    local at = ns.RoutePort.Find(steps, saved.id)
+    if at then
+      for i = 1, at - 1 do
+        local step = steps[i]
+        if keys[ns.RoutePort.Key(step)] or keys[step.id] then
+          marks()[ctx.variant] = { id = step.id, undo = saved.undo }
+          ns.Journal:Append("route-mark", step.id, { from = saved.id, to = step.id, why = "unskip", level = state:Level() })
+          return true
+        end
+      end
+      return false
+    end
+  end
+  return false
+end
+
+--- The steps behind the route's current step that hold an open objective or turn-in of a quest in the log the steps
+--- ahead never name (RoutePort.Behind): the route never walks back to them, and keeps their quests (Route:Uses).
+function Route:Behind(ctx, st)
+  ctx, st = ctx or self:Context(), st or state
+  local current = self:Current(ctx, st)
+  if not current then return {} end
+  return ns.RoutePort.Behind(current.steps, ctx, st, current.position)
 end
 
 local stepListeners = {}
@@ -1068,6 +1210,7 @@ function Route:Refresh()
   local kept = onTaxi and type(character.heldStep) == "table" and character.heldStep.id and character.heldStep or nil
   local held = onTaxi and ns.Features:IsOn("routeLine") and (self.current or (kept and heldAs(self, kept))) or nil
   local current = held or (ns.Features:IsOn("routeLine") and self:Current()) or nil
+  if current and not held then remember(current) end
   self.current = current
   character.heldStep = onTaxi and current and current.value or nil
   local id = current and current.value.id or nil

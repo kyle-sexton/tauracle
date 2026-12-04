@@ -294,6 +294,7 @@ function parseGuide(text, variant, faction, report, zones) {
       const [names, filter] = tag[2].split(/\s*<<\s*/);
       for (const name of names.split(';').map((s) => s.trim()).filter(Boolean)) next.push(filter ? `${name} << ${filter.trim()}` : name);
     } else if (tag && ['name', 'group', 'defaultfor', 'subgroup'].includes(tag[1])) guide[tag[1]] = tag[2].trim();
+    else if (tag && tag[1] === 'maxlevel') guide.maxlevel = leadingNumber(tag[2]); // RXPGuides IsGuideActive LevelCheck
     else if (tag && tag[1] === 'hardcore') guide.variant = 'survival';
     else if (line.startsWith('<<')) guide.filter = line.slice(2).trim();
   }
