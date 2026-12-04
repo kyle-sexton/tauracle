@@ -30,10 +30,12 @@ test('a citation naming several sources ("S1,S3") resolves each to its title and
   for (const line of plan.citations.scale.slice(1)) assert.match(line, / <https:\/\//, line);
 });
 
-test('the plan carries the spec\'s macro templates, then the shared ones and its class\'s, and finisher point count, cited; a spec without them has none', async () => {
+test('the plan carries the shared macros and its class\'s, and finisher point count, cited; a spec without them has none', async () => {
   const plan = buildPlan(character, research, shared, items);
-  assert.deepEqual(plan.macros[0], { name: 'TAUR_Attack', role: 'builder', learnedAt: 20, body: research.macros[0].body, bar: 1,
-    pages: ['caster', 'cat', 'prowl', 'bear'], modes: { tank: { body: research.macros[0].modes.tank.body }, healer: { pages: ['cat', 'prowl', 'bear'] } } });
+  const attackRow = shared.classes.DRUID.macros.find((m) => m.name === 'TAUR_Attack');
+  const attackAt = plan.macros.findIndex((m) => m.name === 'TAUR_Attack');
+  assert.deepEqual(plan.macros[attackAt], { name: 'TAUR_Attack', role: 'builder', learnedAt: 20, body: attackRow.body, bar: 1,
+    pages: ['caster', 'cat', 'prowl', 'bear'], modes: { tank: { body: attackRow.modes.tank.body }, healer: { pages: ['cat', 'prowl', 'bear'] } } });
   const panic = plan.macros.find((m) => m.name === 'TAUR_Panic');
   assert.deepEqual([panic.bar, panic.key, panic.icon], [false, 'BUTTON5', 'INV_Potion_54']);
   const eat = plan.macros.find((m) => m.name === 'TAUR_EatDrink');
@@ -42,7 +44,7 @@ test('the plan carries the spec\'s macro templates, then the shared ones and its
   assert.equal(buff.doneIcon, 'Achievement_GuildPerk_EverybodysFriend');
   assert.deepEqual(plan.buffs[0], { spells: [1126, 5232, 6756, 5234, 8907, 9884, 9885], names: [1126, 21849] });
   assert.ok(plan.citations.buffs.length > 0);
-  assert.equal(plan.macros.length, research.macros.length + shared.macros.length + shared.classes.DRUID.macros.length);
+  assert.equal(plan.macros.length, shared.macros.length + shared.classes.DRUID.macros.length);
   assert.ok(plan.citations.macros.some((c) => c.startsWith('mmonster')), 'a shared macro cites the shared file\'s sources');
   const priest = buildPlan({ ...character, classId: 5, specId: 1 }, { ...research, class: 'PRIEST', macros: undefined, comboPoints: undefined }, shared, items);
   assert.deepEqual(priest.buffs.map((b) => b.self === true), [false, true], 'a self-only buff says so');
@@ -51,8 +53,30 @@ test('the plan carries the spec\'s macro templates, then the shared ones and its
   const bare = buildPlan(character, { ...research, macros: undefined, comboPoints: undefined });
   assert.equal(bare.macros, undefined);
   assert.equal(bare.comboPoints, undefined);
-  const { body } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[1].body`, ['body']);
-  assert.equal(body, research.macros[0].body);
+  const { body } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[${attackAt + 1}].body`, ['body']);
+  assert.equal(body, attackRow.body);
+});
+
+test('the druid attack, finisher and interrupt macros reach both Feral specs from one row each, and neither Balance nor Restoration', () => {
+  const FILES = { 'Feral (Damage)': 'druid-feral', 'Feral (Tank)': 'druid-feral-tank', Balance: 'druid-balance', Restoration: 'druid-restoration' };
+  const planFor = (scaleName) => buildPlan({ ...character, scaleName },
+    JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', `${FILES[scaleName]}.json`), 'utf8')), shared, items);
+  const names = (scaleName) => (planFor(scaleName).macros ?? []).map((m) => m.name);
+  const feral = ['TAUR_Attack', 'TAUR_Finisher', 'TAUR_Interrupt'];
+  for (const spec of ['Feral (Damage)', 'Feral (Tank)']) {
+    for (const name of feral) assert.ok(names(spec).includes(name), `${spec} gets ${name}`);
+  }
+  for (const spec of ['Balance', 'Restoration']) {
+    const got = names(spec);
+    for (const name of feral) assert.ok(!got.includes(name), `${spec} has no ${name}`);
+    for (const name of ['TAUR_Heal', 'TAUR_Buff']) assert.ok(got.includes(name), `${spec} keeps ${name}`);
+  }
+  const tank = planFor('Feral (Tank)');
+  const damage = planFor('Feral (Damage)');
+  for (const name of feral) {
+    assert.deepEqual(tank.macros.find((m) => m.name === name), damage.macros.find((m) => m.name === name), `${name} is the same in both Feral specs`);
+  }
+  assert.ok(!('specs' in damage.macros.find((m) => m.name === 'TAUR_Attack')), 'the spec filter stays out of the plan');
 });
 
 test('an unknown weapon type in the research fails instead of being dropped', () => {

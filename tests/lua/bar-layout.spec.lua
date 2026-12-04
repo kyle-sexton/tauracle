@@ -35,9 +35,15 @@
 -- json: data/research/warrior-fury.json __class_warrior_fury
 -- json: data/research/warrior-protection.json __class_warrior_protection
 
--- The druid's plan macros as tools/plan.mjs builds them: the spec's, then the shared ones and the druid's.
+local function forSpec(m, spec)
+  if m.specs == nil then return true end
+  for _, s in ipairs(m.specs) do if s == spec then return true end end
+  return false
+end
+
+__feral.macros = {}
 for _, list in ipairs({ __shared.macros, __shared.classes.DRUID.macros }) do
-  for _, m in ipairs(list) do __feral.macros[#__feral.macros + 1] = m end
+  for _, m in ipairs(list) do if forSpec(m, __feral.spec) then __feral.macros[#__feral.macros + 1] = m end end
 end
 
 local ns = __addon_ns
@@ -751,7 +757,7 @@ local function planOf(spec)
   local plan = {}
   for _, list in ipairs({ spec.macros or {}, __shared.macros, (__shared.classes[spec.class] or {}).macros or {},
     EXTRA[spec.class] or {} }) do
-    for _, m in ipairs(list) do plan[#plan + 1] = m end
+    for _, m in ipairs(list) do if forSpec(m, spec.spec) then plan[#plan + 1] = m end end
   end
   return ns.Plan.ForMode({ macros = plan }, spec.mode).macros
 end
@@ -1423,7 +1429,7 @@ do
     local own = __shared.classes[spec.class] or {}
     local macros = {}
     for _, list in ipairs({ spec.macros or {}, __shared.macros, own.macros or {} }) do
-      for _, m in ipairs(list) do macros[#macros + 1] = m end
+      for _, m in ipairs(list) do if forSpec(m, spec.spec) then macros[#macros + 1] = m end end
     end
     return { macros = macros, buffs = spec.buffs or own.buffs }
   end
@@ -1550,6 +1556,48 @@ do
       local m = find(planOf(specNamed("HUNTER", "Beast Mastery")).macros, "TAUR_Builder")
       local text = CS.Resolve(m.body, druidEnv({ 75 }, {}))
       expect(string.find(text, "/petautocastoff [group] Growl\n/petautocaston [nogroup] Growl", 1, true) ~= nil).to_equal(true)
+    end)
+
+    local GROUP_SPELLS = { [1966] = "Feint", [8017] = "Rockbiter Weapon", [8024] = "Flametongue Weapon", [8232] = "Windfury Weapon" }
+    local function groupEnv(ids)
+      local known = {}
+      for _, id in ipairs(ids) do known[id] = true end
+      return { level = 60, known = function(id) return known[id] == true end, spellName = function(id) return GROUP_SPELLS[id] end }
+    end
+    local function eachSpec(class, check)
+      local count = 0
+      for _, spec in ipairs(SPECS) do
+        if spec.class == class then
+          count = count + 1
+          check(planOf(spec), spec.spec)
+        end
+      end
+      expect(count > 0 and "specs" or ("no " .. class .. " spec")).to_equal("specs")
+    end
+
+    it("turns the Voidwalker's Torment autocast off in a group and on solo for every warlock spec", function()
+      eachSpec("WARLOCK", function(plan, spec)
+        local m = find(plan.macros, "TAUR_PetAttack")
+        local text = m and CS.Resolve(m.body, groupEnv({}))
+        expect(spec .. ": " .. tostring(text and string.find(text, "/petautocastoff [group] Torment\n/petautocaston [nogroup] Torment", 1, true) ~= nil))
+          .to_equal(spec .. ": true")
+      end)
+    end)
+
+    it("casts Feint in a group and nothing solo, for every rogue spec", function()
+      eachSpec("ROGUE", function(plan, spec)
+        local m = find(plan.macros, "TAUR_Feint")
+        expect(spec .. ": " .. tostring(m and CS.Resolve(m.body, groupEnv({ 1966 })))).to_equal(spec .. ": #showtooltip Feint\n/cast [group] Feint")
+      end)
+    end)
+
+    it("keeps Rockbiter Weapon out of a group once Flametongue Weapon is known, and takes Windfury Weapon in both from 30", function()
+      eachSpec("SHAMAN", function(plan, spec)
+        local body = find(plan.macros, "TAUR_Imbue").body
+        expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Rockbiter Weapon; Rockbiter Weapon")
+        expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017, 8024 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Flametongue Weapon; Rockbiter Weapon")
+        expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017, 8024, 8232 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Windfury Weapon; Windfury Weapon")
+      end)
     end)
 
     it("keeps Righteous Fury up in the Tank profile only", function()

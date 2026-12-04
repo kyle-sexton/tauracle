@@ -47,11 +47,12 @@ const macroOf = (items) => ({ name, was, role, learnedAt, body, bar, pages, mode
 
 /** The plan for one character from its research file (data/research/*.json) and the macros every class shares
  *  (data/research/shared-macros.json): the spec's macros, then the shared ones, then its class's (TAUR_Heal,
- *  TAUR_Buff and the class's buffs), each cited from the file it comes from. `items` is bar-roles.json's items, the
- *  lists a macro body names by @key ({?item:@camp}). */
+ *  TAUR_Buff, the class's buffs, and each class macro whose `specs` names this spec or that has none), each cited
+ *  from the file it comes from. `items` is bar-roles.json's items, the lists a macro body names by @key
+ *  ({?item:@camp}). */
 export function buildPlan(character, research, shared, items) {
   const own = shared?.classes?.[research.class] ?? {};
-  const common = [...(shared?.macros ?? []), ...(own.macros ?? [])];
+  const common = [...(shared?.macros ?? []), ...(own.macros ?? []).filter((m) => !m.specs || m.specs.includes(research.spec))];
   const macros = [...(research.macros ?? []), ...common];
   const buffs = research.buffs ?? own.buffs;
   const buffsFrom = research.buffs ? research : shared;

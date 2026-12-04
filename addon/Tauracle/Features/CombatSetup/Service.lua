@@ -338,8 +338,8 @@ local function token(inner, env, optional)
   return nil, "unloaded", id
 end
 
---- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its line
---- instead (an optional racial, potion or food). nil and the token when a required one is not known yet; nil and
+--- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its clause
+--- of a multi-clause line (clauses split at `;`), else its line (an optional racial, potion or food). nil and the token when a required one is not known yet; nil and
 --- "nothing" when no line but #showtooltip is left, except NOTHING_TO_EAT when a food or drink line dropped because
 --- health or mana is high (env.sated), and NO_POTION when a potion line dropped for want of one, so the macro stays
 --- and does nothing. env: spellName(id), formIndex(id), known(id), itemCount(id)?, itemName(id)?, sated?.

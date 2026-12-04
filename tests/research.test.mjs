@@ -125,12 +125,14 @@ function checkMacro(m, ids) {
 test('the two played specs carry a cited macro set: a builder each, the Feral finisher and its combo points', () => {
   const feral = read('data/research/druid-feral.json');
   const hunter = read('data/research/hunter-beast-mastery.json');
-  for (const r of [feral, hunter]) {
-    assert.ok(r.macros.length > 0 && r.macros.length <= 18, `${r.class} macro count`);
-    assert.ok(r.macros.some((m) => m.role === 'builder'), `${r.class} has a builder`);
-    assert.equal(new Set(r.macros.map((m) => m.name)).size, r.macros.length, `${r.class} macro names are unique`);
+  const sharedFile = read('data/research/shared-macros.json');
+  const feralMacros = sharedFile.classes.DRUID.macros.filter((m) => m.specs?.includes(feral.spec));
+  for (const [cls, macros] of [[feral.class, feralMacros], [hunter.class, hunter.macros]]) {
+    assert.ok(macros.length > 0 && macros.length <= 18, `${cls} macro count`);
+    assert.ok(macros.some((m) => m.role === 'builder'), `${cls} has a builder`);
+    assert.equal(new Set(macros.map((m) => m.name)).size, macros.length, `${cls} macro names are unique`);
   }
-  assert.ok(feral.macros.some((m) => m.role === 'finisher' && m.learnedAt <= 22), 'Feral has a finisher by level 22');
+  assert.ok(feralMacros.some((m) => m.role === 'finisher' && m.learnedAt <= 22), 'Feral has a finisher by level 22');
   assert.equal(feral.comboPoints.finisherAt, 5);
 });
 
@@ -144,7 +146,13 @@ test('the shared macros are cited and checked like a class file\'s, and each cla
   for (const m of shared.macros) checkMacro(m, sharedIds);
   for (const [cls, c] of Object.entries(shared.classes)) {
     assert.ok(Object.values(classes).some((x) => x.file === cls), `${cls} is a class`);
-    for (const m of c.macros ?? []) checkMacro({ ...m, class: cls }, sharedIds);
+    const classId = Object.keys(classes).find((id) => classes[id].file === cls);
+    const scaleNames = new Set(specs.filter((s) => String(s.classId) === classId).map((s) => s.scaleName));
+    for (const m of c.macros ?? []) {
+      checkMacro({ ...m, class: cls }, sharedIds);
+      for (const spec of m.specs ?? []) assert.ok(scaleNames.has(spec), `${cls} ${m.name} spec ${spec} is a ${cls} spec of specs.json`);
+      if (m.specs) assert.ok(m.specs.length > 0, `${cls} ${m.name} names at least one spec`);
+    }
     if ((c.macros ?? []).some((m) => m.body.includes('{buff}'))) assert.ok(c.buffs?.length > 0, `${cls} TAUR_Buff has buffs to cast`);
     const own = new Set((roles.classes[cls].roles.buff?.spells ?? []).map((x) => (typeof x === 'string' ? x : x.name)));
     for (const b of c.buffs ?? []) {
@@ -183,7 +191,8 @@ test('TAUR_Panic: a press a healthstone and the strongest healing potion, shift 
 test('no class file defines a shared macro again, nor buffs for a class whose buffs are shared', () => {
   for (const [s, file] of files) {
     const r = read(file);
-    for (const m of r.macros ?? []) assert.ok(!sharedNames.has(m.name) && m.name !== 'TAUR_Target', `${file} defines ${m.name}, a shared macro`);
+    const mine = new Set([...shared.macros, ...(shared.classes[r.class]?.macros ?? [])].map((m) => m.name));
+    for (const m of r.macros ?? []) assert.ok(!mine.has(m.name) && m.name !== 'TAUR_Target', `${file} defines ${m.name}, a shared macro`);
     if (shared.classes[classes[s.classId].file]?.buffs) assert.equal(r.buffs, undefined, `${file} buffs are shared`);
   }
 });
