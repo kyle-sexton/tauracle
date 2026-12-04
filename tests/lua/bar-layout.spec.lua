@@ -269,7 +269,7 @@ describe("bar layout: an Orc warrior's stances", function()
 
   it("lays out the Battle and Defensive Stance pages only, the same key the same role on each", function()
     expect(bar(result, 73)).to_equal("Heroic Strike,Charge,Rend,Thunder Clap,Hamstring,Bloodrage,-,-,-,-,-,-")
-    expect(bar(result, 85)).to_equal("Heroic Strike,Taunt,Rend,Sunder Armor,-,-,-,-,-,-,-,-")
+    expect(bar(result, 85)).to_equal("Heroic Strike,Taunt,Rend,Thunder Clap,-,Sunder Armor,-,-,-,-,-,-")
     for slot = 97, 108 do expect(result.proposed[slot]).to_equal(nil) end
     for slot = 1, 12 do expect(result.proposed[slot]).to_equal(nil) end
   end)
@@ -1063,8 +1063,9 @@ end
 local function scrambled(spec, seed)
   local input = tableInput(spec, true)
   local cls = __roles.classes[spec.class]
-  local pool = { { kind = "item", id = 6948, name = "Hearthstone" }, { kind = "macro", name = "My Macro" },
-    { kind = "spell", name = "War Stomp" } }
+  local pool = { { kind = "item", id = 6948, name = "Hearthstone" }, { kind = "macro", name = "My Macro" } }
+  -- Every race's active racials (bar-roles.json shared), so each class meets each race's buttons.
+  for _, e in ipairs(__roles.shared.roles.shared.spells) do pool[#pool + 1] = { kind = "spell", name = type(e) == "string" and e or e.name } end
   local names = {}
   for _, g in pairs(cls.roles) do
     for _, e in ipairs(g.spells or {}) do names[#names + 1] = type(e) == "string" and e or e.name end
@@ -1209,4 +1210,58 @@ describe("bar layout: only known spells are placed", function()
     local result = propose({ "Fireball", "Frostbolt", "Frost Nova" })
     expect({ at(result, 1), at(result, 5) }).to_equal({ "Frostbolt", "Frost Nova" })
   end)
+end)
+
+-- Every class and spec in data/research: an entry with specPages sits on the key of its role on exactly the pages it
+-- names for that spec (its pages for any other spec), with only it and the forms known.
+describe("bar layout table: a spell's pages follow its spec", function()
+  local checked = 0
+  for _, spec in ipairs(SPECS) do
+    local cls = __roles.classes[spec.class]
+    for role, g in pairs(cls.roles) do
+      for _, e in ipairs(g.spells or {}) do
+        if type(e) == "table" and e.specPages then
+          checked = checked + 1
+          local want = e.specPages[spec.spec] or e.pages or cls.defaultPages
+          local r = (e.spec and e.spec[spec.spec]) or role
+          it(string.format("%s %s: %s on %s", spec.class, spec.spec, e.name, table.concat(want, ", ")), function()
+            local forms = {}
+            for _, p in ipairs(cls.pages) do for _, id in ipairs(p.spells or {}) do forms[id] = true end end
+            local result = Layout.Propose({ roles = __roles, class = spec.class, spec = spec.spec, actions = {}, known = { e.name },
+              knownId = function(id) return forms[id] == true end, macros = {}, plan = {} })
+            for _, p in ipairs(result.pages) do
+              local slot = (p.page - 1) * 12 + (Layout.KEYS[r] or 0)
+              local on = Layout.KEYS[r] ~= nil and at(result, slot) == e.name
+              expect(p.key .. (on and " has it" or " lacks it")).to_equal(p.key .. (onPage(want, p.key) and Layout.KEYS[r] and " has it" or " lacks it"))
+            end
+          end)
+        end
+      end
+    end
+  end
+
+  it("finds the specPages entries it checks", function() expect(checked > 0).to_equal(true) end)
+end)
+
+-- Every class and spec: with half of its role spells known, every spell the proposal places is one the character knows.
+describe("bar layout table: only known spells are placed", function()
+  for _, spec in ipairs(SPECS) do
+    it(string.format("%s %s", spec.class, spec.spec), function()
+      local input = tableInput(spec, true)
+      local keep, known = {}, {}
+      for i, name in ipairs(input.known) do
+        if i % 2 == 0 or not roleOf(spec.class, spec.spec, name) then keep[#keep + 1], known[name] = name, true end
+      end
+      input.known = keep
+      local result = Layout.Propose(input)
+      local placed = 0
+      for _, c in ipairs(result.changes) do
+        if c.to and c.to.kind == "spell" then
+          placed = placed + 1
+          expect(c.to.name .. (known[c.to.name] and " known" or " not known")).to_equal(c.to.name .. " known")
+        end
+      end
+      expect(placed > 0).to_equal(true)
+    end)
+  end
 end)
