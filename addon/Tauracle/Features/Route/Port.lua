@@ -918,12 +918,19 @@ function Port.Priority(input)
     if far and input.farFlights then input.farFlights[#input.farFlights + 1] = { id = f.id, name = f.name, why = far } end
     if yards <= Port.TURNIN_DETOUR and not far then
       offer(3, yards, "fp:" .. f.id, function()
-        return inserted("tauracle:fp:" .. f.id, "Flight path", nil, string.format("Get the %s flight path (%s)", f.town or "?", f.name or "?"),
+        return inserted("tauracle:fp:" .. f.id, "Flight path", nil, Port.FlightPathText(f.town, f.name),
           f.point, { { kind = "fp", location = f.location } })
       end)
     end
   end
   return best and best.make() or nil, note, later
+end
+
+--- The flight path stop's text: "Get the <town> flight path (<master>)", the town's own leading "The" left out so the
+--- article is said once ("Get the Sepulcher flight path (Karos Razok)").
+function Port.FlightPathText(town, master)
+  local place = string.gsub(town or "?", "^[Tt][Hh][Ee]%s+", "")
+  return string.format("Get the %s flight path (%s)", place, master or "?")
 end
 
 --- Why a flight master a short detour away (Priority's flight path stop) is still no stop on the way, or nil when it is

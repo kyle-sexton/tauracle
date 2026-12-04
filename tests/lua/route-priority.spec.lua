@@ -413,6 +413,23 @@ describe("Flight paths on the way", function()
     expect(s.reason).to_equal("Get the Astranaar flight path (Daelyshia)")
   end)
 
+  -- A town named with "The" (the taxi node "The Sepulcher, Silverpine Forest") says the article once; a town whose
+  -- name only starts with the letters keeps them.
+  local towns = {
+    { town = "The Sepulcher", master = "Karos Razok", want = "Get the Sepulcher flight path (Karos Razok)" },
+    { town = "The Crossroads", master = "Devrak", want = "Get the Crossroads flight path (Devrak)" },
+    { town = "the Crossroads", master = "Devrak", want = "Get the Crossroads flight path (Devrak)" },
+    { town = "Thelsamar", master = "Thorgrum Borrelson", want = "Get the Thelsamar flight path (Thorgrum Borrelson)" },
+    { town = "Theramore", master = "Baldruc", want = "Get the Theramore flight path (Baldruc)" },
+    { town = "Sun Rock Retreat", master = "Tharm", want = "Get the Sun Rock Retreat flight path (Tharm)" },
+  }
+  for _, c in ipairs(towns) do
+    it("says the article once in the stop for " .. c.town, function()
+      local s = Port.Priority(input({ stops = false, classQuests = "off", flightPaths = true, unlearned = { fm(9, c.master, c.town, 20) } }))
+      expect(s.reason).to_equal(c.want)
+    end)
+  end
+
   it("leaves one far off the route, and all with the switch off", function()
     expect(Port.Priority(input({ stops = false, classQuests = "off", flightPaths = true, unlearned = { fm(1, "Far", "Far Town", 2000) } })))
       .to_be_nil()

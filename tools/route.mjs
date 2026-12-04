@@ -26,8 +26,11 @@ const IGNORED = new Set(['mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 's
 const numbers = (arg) => arg.replace(/--.*/, '').split(',').map((s) => s.trim().replace(/^\+/, '')).filter(Boolean).map(Number)
   .filter(Number.isFinite);
 
+/** "the" once before a place whose name starts with it: "Get the The Sepulcher flight path" -> "Get the Sepulcher flight path". */
+const oneArticle = (s) => s.replace(/\b(the)\s+the\b/gi, '$1');
+
 /** Plain text from a guide line: colour codes, textures, links and the NPC ids RestedXP writes after a name (`Kaya::3438`, which it shows as the name: functions.lua) removed. */
-const clean = (s) => s.replace(/\|T[^|]*\|t/g, '').replace(/\|cRXP_[A-Z]+_|\|c[0-9a-fA-F]{8}|\|r/g, '').replace(/::\d+/g, '').replace(/\s+/g, ' ').trim();
+const clean = (s) => oneArticle(s.replace(/\|T[^|]*\|t/g, '').replace(/\|cRXP_[A-Z]+_|\|c[0-9a-fA-F]{8}|\|r/g, '').replace(/::\d+/g, '').replace(/\s+/g, ' ').trim());
 
 /**
  * A guide line as [code, comment]: RXPGuides drops everything from `--` to the end of the line before it reads a guide
@@ -200,7 +203,7 @@ function parseStep(lines, report, zones) {
       else ignore(report, 'pin');
     } else if (directive === 'fp') {
       const [location, flags] = arg.replace(/--.*/, '').split(',').map((s) => s.trim());
-      const text = words ?? `Get the ${location} flight path`;
+      const text = words ?? oneArticle(`Get the ${location} flight path`);
       if (location && !(Number(flags) % 2 === 1)) step.elements.push(withFilter({ kind: 'fp', location, text }));
       else step.elements.push(withFilter({ kind: 'text', text }));
     } else if (directive === 'deathskip') {
