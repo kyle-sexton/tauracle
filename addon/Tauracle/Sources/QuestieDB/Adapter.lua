@@ -474,6 +474,40 @@ function QuestSource:NpcIds()
   return lib and lib.Npc.GetAllIds() or nil
 end
 
+--- The items a quest hands the player or asks for: { { itemId, role } }, role "source" for the quest's sourceItemId and
+--- requiredSourceItems (what the quest gives you to use or carry), "objective" for an item objective, "spell" for the
+--- item a spell objective casts with (objectives[6] = { spellId, text, itemId }, src/meta/normalize.lua). Each once.
+function QuestSource:QuestItems(id)
+  local lib = db()
+  if not lib then return nil end
+  local out, seen = {}, {}
+  local function add(itemId, role)
+    if type(itemId) == "number" and itemId > 0 and not seen[itemId] then
+      seen[itemId] = true
+      out[#out + 1] = { itemId = itemId, role = role }
+    end
+  end
+  add(lib.Quest.Get(id, "sourceItemId"), "source")
+  for _, itemId in ipairs(lib.Quest.Get(id, "requiredSourceItems") or {}) do add(itemId, "source") end
+  local raw = lib.Quest.Get(id, "objectives") or {}
+  for _, o in ipairs(raw[3] or {}) do add(o[1], "objective") end
+  for _, o in ipairs(raw[6] or {}) do add(o[3], "spell") end
+  return out
+end
+
+--- The quest an item starts (QuestieDB item startQuest), or nil.
+function QuestSource:ItemStartsQuest(itemId)
+  local lib = db()
+  local questId = lib and lib.Item.Get(itemId, "startQuest")
+  return type(questId) == "number" and questId > 0 and questId or nil
+end
+
+--- A quest's name, or nil.
+function QuestSource:QuestName(id)
+  local lib = db()
+  return lib and lib.Quest.Get(id, "name") or nil
+end
+
 ns.SourceAdapters = ns.SourceAdapters or {}
 ns.SourceAdapters.QuestieDB = {
   id = "QuestieDB",

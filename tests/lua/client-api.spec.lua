@@ -133,3 +133,38 @@ describe("ClientApi.BagConsumables", function()
     expect(list[3].name).to_equal("Minor Healing Potion")
   end)
 end)
+
+describe("ClientApi.BagItems and QuestLogSpecialItems", function()
+  it("lists each bag item once with its use spell and the quest the client ties it to", function()
+    local saved = { C_Container, C_Item }
+    local bag = { 12346, 12346, 10441, 2589 }
+    C_Container = { GetContainerNumSlots = function(b) return b == 0 and #bag or 0 end,
+      GetContainerItemID = function(_, slot) return bag[slot] end,
+      GetContainerItemQuestInfo = function(_, slot)
+        if bag[slot] == 12346 then return { isQuestItem = true, questID = 4763, isActive = true } end
+        if bag[slot] == 10441 then return { isQuestItem = true, questID = 6981, isActive = false } end
+        return { isQuestItem = false }
+      end }
+    C_Item = { GetItemSpell = function(id) return id == 12346 and "Fill Bowl" or nil end }
+    local list = api.BagItems()
+    C_Container, C_Item = saved[1], saved[2]
+    expect(list).to_equal({ { id = 12346, spell = "Fill Bowl", questId = 4763, active = true }, { id = 10441, questId = 6981, active = false },
+      { id = 2589, active = false } })
+  end)
+
+  it("maps each quest in the log to the log's usable item, a finished quest's only when the log says to show it", function()
+    local saved = { C_QuestLog, GetQuestLogSpecialItemInfo }
+    local rows = { { questID = 0, isHeader = true }, { questID = 881 }, { questID = 4763 }, { questID = 900 }, { questID = 901 } }
+    local special = { [2] = { "|cffffffff|Hitem:10327::::::::|h[Horn]|h|r" }, [3] = { "|Hitem:12346:0|h[Bowl]|h", nil, nil, false },
+      [5] = { "|Hitem:777|h[Done]|h", nil, nil, true } }
+    C_QuestLog = { GetNumQuestLogEntries = function() return #rows end, GetInfo = function(i) return rows[i] end,
+      IsComplete = function(id) return id == 4763 or id == 901 end }
+    GetQuestLogSpecialItemInfo = function(i) local s = special[i] or {} return s[1], s[2], s[3], s[4] end
+    local map = api.QuestLogSpecialItems()
+    GetQuestLogSpecialItemInfo = nil
+    local none = api.QuestLogSpecialItems()
+    C_QuestLog, GetQuestLogSpecialItemInfo = saved[1], saved[2]
+    expect(map).to_equal({ [881] = 10327, [901] = 777 })
+    expect(none).to_equal({})
+  end)
+end)

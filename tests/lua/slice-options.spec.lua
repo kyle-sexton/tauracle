@@ -123,7 +123,12 @@ describe("Each slice's Options.lua", function()
     expect(S:Get("training.ignored")).to_equal({})
     expect(S:Option("gathering.ignored").kind).to_equal("set")
     expect(S:Get("gathering.ignored")).to_equal({})
-    expect(#S:Options()).to_equal(#SWITCHES + 4 + added)
+    local size = S:Option("questItemBarSize")
+    expect({ S:Get("questItemBarSize"), size.group, size.kind }).to_equal({ "4", "Automation", "choice" })
+    added = added + 1
+    expect(S:Option("questItemBar.hidden").kind).to_equal("set")
+    expect(S:Get("questItemBar.hidden")).to_equal({})
+    expect(#S:Options()).to_equal(#SWITCHES + 5 + added)
   end)
 
   it("lets the fast goal skip chests, fishing and every detour quest, as Questie hides grey and repeatable quests", function()

@@ -91,6 +91,13 @@ api.FlyToNode = function(i) did[#did + 1] = "fly:" .. i return true end
 api.ConfirmHearth = function() did[#did + 1] = "bind" return true end
 api.ItemCount = function(id) return game.items[id] or 0 end
 api.ItemIcon = function() return 1 end
+api.BagItems = function()
+  local out = {}
+  for id, n in pairs(game.items) do if n > 0 then out[#out + 1] = { id = id, spell = "Use" } end end
+  return out
+end
+api.QuestLogEntries = function() return {} end
+api.QuestLogSpecialItems = function() return {} end
 api.Macros = function() return { list = game.macros, free = game.free } end
 api.CreateMacro = function(name, body)
   if game.combat then return false end
@@ -360,7 +367,7 @@ describe("Route helpers", function()
     reset()
     game.items = { [5185] = 1 }
     Helpers:Refresh()
-    expect(Helpers.button == nil or Helpers.button.shown == false).to_equal(true)
+    expect(Helpers.buttons == nil or Helpers.buttons[1] == nil or Helpers.buttons[1].shown == false).to_equal(true)
     expect(game.macros[1].name).to_equal("TAUR_Target")
     expect(game.macros[1].body).to_equal("/targetexact Grull Hawkwind\n/targetexact Innkeeper Boorand Plainswind\n/targetexact Bragok")
   end)
@@ -374,12 +381,12 @@ describe("Route helpers", function()
     Helpers.body = nil
     Helpers:Refresh()
     expect(did).to_equal({})
-    expect(Helpers.button == nil or Helpers.button.shown == false).to_equal(true)
+    expect(Helpers.buttons == nil or Helpers.buttons[1] == nil or Helpers.buttons[1].shown == false).to_equal(true)
     game.combat = false
     E:Dispatch("PLAYER_REGEN_ENABLED")
     expect(did).to_equal({ "edit:TAUR_Target" })
-    expect(Helpers.button.shown).to_equal(true)
-    expect(Helpers.button.attributes).to_equal({ type = "item", item = "item:2894" })
+    expect(Helpers.buttons[1].shown).to_equal(true)
+    expect(Helpers.buttons[1].attributes).to_equal({ type1 = "item", item = "item:2894" })
   end)
 
   it("keep TAUR_Target's last body when the step names nobody to target, instead of blanking it", function()
@@ -401,7 +408,7 @@ describe("Route helpers", function()
     Helpers.body = nil
     Helpers:Refresh()
     expect(did).to_equal({})
-    expect(Helpers.button.shown).to_equal(false)
+    expect(Helpers.buttons[1].shown).to_equal(false)
     ns.Features:Set("questItemButton", true)
     ns.Features:Set("targetMacro", true)
   end)
