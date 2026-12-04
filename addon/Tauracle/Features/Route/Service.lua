@@ -631,13 +631,31 @@ Route.WALK_SPEED, Route.FLY_FROM = 7, 800
 
 local function masterZone(m) return zoneOf(m.point and m.point.uiMapId) end
 
+-- How Route:Flight's line orders the flight masters it weighed, best first; another continent's are left out.
+local WEIGHED = { chosen = 1, slower = 2, destination = 3, route = 4, unlearned = 5, class = 6, faction = 7 }
+
+-- "name=why; ...": each flight master at its best standing over every landing (Flights:From's `why`, "slower" for one
+-- that could fly there, "chosen" for the leg's).
+local function weighedLine(standing)
+  local list = {}
+  for _, s in pairs(standing) do if WEIGHED[s.why] then list[#list + 1] = s end end
+  table.sort(list, function(a, b)
+    if WEIGHED[a.why] ~= WEIGHED[b.why] then return WEIGHED[a.why] < WEIGHED[b.why] end
+    return a.name < b.name
+  end)
+  local parts = {}
+  for i, s in ipairs(list) do parts[i] = s.name .. "=" .. s.why end
+  return table.concat(parts, "; ")
+end
+
 --- The flight leg to a step's point, as Guide.Plan's plan with `to` (the taxi name to fly to): the arrow on the nearest
 --- flight master with a path there (Flights:From) when walking to it, flying (the data's time) and walking on from where
 --- the flight lands is faster than walking to the step. Every walk follows the zone crossings Guide.Plan walks
 --- (Guide.WalkYards), so a landing beside the step across a border with no road counts the long way round. It lands at
 --- the stop's own flight master (RoutePort.Priority's `fly.to`), else at the known flight master that makes the trip
 --- shortest. nil when walking is faster (after landing or a hearth), the step is on another continent or within
---- FLY_FROM yards' walk (unless the stop is reached by flight), or no known flight path helps.
+--- FLY_FROM yards' walk (unless the stop is reached by flight), or no known flight path helps. Once it has weighed the
+--- flight masters it leaves `flightChoice` = { step (id), masters (weighedLine) }, journaled by Route:Refresh.
 function Route:Flight(step, point)
   local player, target = origin(), world(point)
   if not (player and target and ns.Flights and ns.RouteGuide and target.inst == player.inst) then return nil end
@@ -649,13 +667,21 @@ function Route:Flight(step, point)
   local F = ns.Flights
   local landings = step.fly and step.fly.to and { F:Master(step.fly.to) } or F:Landings(pinst)
   local m, dest, best = nil, nil, direct
+  local standing = {}
+  local function stand(master, why)
+    local s = standing[master.id]
+    if not s or WEIGHED[why] and (not WEIGHED[s.why] or WEIGHED[why] < WEIGHED[s.why]) then standing[master.id] = { name = master.name, why = why } end
+  end
   for _, landing in ipairs(landings) do
-    local from = F:From(player, landing.names[1])
+    local from, _, weighed = F:From(player, landing.names[1])
+    for _, w in ipairs(weighed or {}) do stand(w.m, w.why or "slower") end
     if from then
       local seconds = walk(player, here, from.world, masterZone(from)) + F.Seconds(from, landing) + walk(landing.world, masterZone(landing), target, there)
       if seconds < best then m, dest, best = from, landing, seconds end
     end
   end
+  if m then stand(m, "chosen") end
+  self.flightChoice = { step = step.id, masters = weighedLine(standing) }
   if not m then return nil end
   local place = #m.names == 1 and string.match(m.names[1], "^%s*([^,]-)%s*,") or m.zone or "?"
   local to = dest.names[1]
@@ -672,6 +698,7 @@ function Route:Guide(step)
   local point, spot = aim and aim.point or self:Point(step), stepSpot(step)
   local guide = ns.RouteGuide
   if not guide then return point and { kind = "step", arrow = point, key = "step" } or nil end
+  self.flightChoice = nil
   -- A stop reached by hearth keeps the hearth (RoutePort.Priority puts it before a flight).
   local planned = (step.trip ~= "hearth" and self:Flight(step, point)) or self:Plan(point, spot)
   local crossing = planned and (planned.kind == "crossing" or planned.kind == "dock")
@@ -1011,8 +1038,14 @@ function Route:Refresh()
   local later = current and current.later and current.later.text or nil
   local laterMoved = later ~= self.lastLater
   self.lastLater = later
+  self.flightChoice = nil
   local plan = self:Death(current) or (current and self:Guide(current.value)) or nil
   local key = plan and plan.key or nil
+  local choice = self.flightChoice
+  if choice and current and choice.step == current.value.id then
+    local leg = plan and plan.kind == "flight" and ("fly:" .. tostring(plan.to)) or "no flight"
+    ns.Journal:AppendChanged("travel-flight", choice.step, { leg = leg, masters = choice.masters }, choice.step .. "|" .. leg .. "|" .. choice.masters)
+  end
   if not moved then
     if laterMoved then
       for _, fn in ipairs(stepListeners) do fn() end
