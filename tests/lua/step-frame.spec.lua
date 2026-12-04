@@ -145,7 +145,7 @@ describe("The step frame's model of a step", function()
     expect(RouteLine.Headline(m)).to_equal("|cffffd1004|r" .. DOT .. "Kill boars." .. DOT .. "Weapons of Choice 2/3")
     m = RouteLine.Describe({ index = 5, elements = { { kind = "accept", questId = 10, text = "Accept A" }, { kind = "turnin", questId = 11, text = "Turn in B" } } },
       { text = "Accept A, Turn in B" }, look())
-    expect(RouteLine.Headline(m)).to_equal("|cffffd1005|r" .. DOT .. "Accept A" .. DOT .. "500 xp +1")
+    expect(RouteLine.Headline(m)).to_equal("|cffffd1005|r" .. DOT .. "Accept A" .. DOT .. "500 xp +1 more action")
   end)
 
   it("names an area step by its quest and every open objective once, each short, the guide's sentence kept for the hover", function()
