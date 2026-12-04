@@ -449,9 +449,9 @@ describe("Route training stops and class quests", function()
     end)
   end)
 
-  it("keeps the class quest the route shows up to STAY times its limit", function()
+  it("keeps the class quest the route shows up to STAY times its limit (a key one's twice KEY_DETOUR)", function()
     reset()
-    withGiver(1000, function()
+    withGiver(2000, function()
       stub(aquatic)
       expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
       Route.current = { inserted = true, value = { id = "tauracle:classquest:31" } }
@@ -480,14 +480,44 @@ describe("Route training stops and class quests", function()
   it("inserts nothing with both switches off", function()
     reset()
     stub()
-    ns.Features:Set("classQuests", false)
+    ns.Settings:Set("classQuests", "off")
     ns.Features:Set("trainingStops", false)
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
     expect(Route:Current().inserted).to_be_nil()
-    ns.Features:Set("classQuests", true)
+    ns.Settings:Set("classQuests", "way")
     ns.Features:Set("trainingStops", true)
     ns.Facade.Training = nil
   end)
+
+  -- The classQuests choice with both quests' givers far off and no quick trip: Cat Form's (98362) and Aquatic Form's
+  -- (31), both key. { saved value, the step, the Later line }; true and false are values saved while it was a switch.
+  local cat = { spellId = 768, name = "Cat Form", key = true, waited = 3, quests = { 98362 } }
+  local choices = {
+    { "now", "tauracle:classquest:31", nil },
+    { "way", "1-6 Mulgore#2", "Later: class quest quest 31 (Moonglade) (+1)" },
+    { true, "1-6 Mulgore#2", "Later: class quest quest 31 (Moonglade) (+1)" },
+    { "off", "1-6 Mulgore#2", nil },
+    { false, "1-6 Mulgore#2", nil },
+  }
+  for _, c in ipairs(choices) do
+    it(string.format("with class quests saved as %s, shows %s and %s", tostring(c[1]), c[2], c[3] or "no Later line"), function()
+      reset()
+      withGiver(nil, function()
+        ns.Facade.Training = { Priorities = function()
+          return { key = {}, minor = {}, keyNames = {}, minorNames = {}, waited = 0, affordable = true, minorAffordable = true,
+            quests = { cat, aquatic } }
+        end }
+        ns.Events:Dispatch("SPELLS_CHANGED")
+        ns.Settings.adapter:Write("classQuests", c[1], "account")
+        api.HearthReady, api.BindLocation = function() return false end, function() return "Moonglade" end
+        local current = Route:Current()
+        expect({ current.value.id, current.later and current.later.text }).to_equal({ c[2], c[3] })
+        if c[3] then expect(current.later.point).to_equal({ uiMapId = 1450, x = 0.4, y = 0.5 }) end
+        if c[1] == "now" then expect(current.value.trip).to_be_nil() end
+      end)
+      ns.Settings:Reset("classQuests")
+    end)
+  end
 end)
 
 describe("Route turn-ins on the way", function()

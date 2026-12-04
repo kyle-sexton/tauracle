@@ -182,7 +182,7 @@ end
 local function dangerLine(text) return WARN .. "Careful:|r " .. DIM .. text .. "|r" end
 
 --- The compact frame's text: the headline, then the travel leg, the arrow's aim (its short form), the model's `reason`
---- (dimmed) and the first warning, each one short line, only when there is one. A dangerous mob near
+--- (dimmed), the class quest left for later (`later`, dimmed: RoutePort.Later) and the first warning, each one short line, only when there is one. A dangerous mob near
 --- (model.danger = { name, text }) is the warning then, dimmed, with the step's other warnings counted after it.
 function RouteLine.Compact(model)
   local lines = { RouteLine.Headline(model) }
@@ -190,6 +190,7 @@ function RouteLine.Compact(model)
   local aim = model.aimBrief or model.aim
   if aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. RouteLine.Short(string.gsub(aim, "^Arrow: ", ""), 64) end
   if model.reason then lines[#lines + 1] = DIM .. RouteLine.Short(model.reason, 70) .. "|r" end
+  if model.later then lines[#lines + 1] = DIM .. RouteLine.Short(model.later, 70) .. "|r" end
   local others = otherWarnings(model)
   if model.danger then
     lines[#lines + 1] = dangerLine(RouteLine.Short(model.danger.text, 56)) .. (#others > 0 and (" (+" .. #others .. ")") or "")
@@ -201,7 +202,7 @@ function RouteLine.Compact(model)
 end
 
 --- The hover panel's text: the guide's full text and place, every warning, the travel leg, the arrow's aim, where each
---- open objective's item comes from, every reason the full text does not already say, and the headlines of the next steps.
+--- open objective's item comes from, every reason the full text does not already say, the class quest left for later, and the headlines of the next steps.
 function RouteLine.Detail(model, upcoming)
   -- The guide's own point stays here for reference when the arrow aims elsewhere.
   local where = model.where and ((model.aim and "guide point " or "") .. model.where)
@@ -215,6 +216,7 @@ function RouteLine.Detail(model, upcoming)
   for _, w in ipairs(model.why) do
     if not string.find(model.full, w, 1, true) then lines[#lines + 1] = DIM .. w .. "|r" end
   end
+  if model.later then lines[#lines + 1] = DIM .. model.later .. "|r" end
   if upcoming and #upcoming > 0 then
     lines[#lines + 1] = GOLD .. "Next|r"
     for _, m in ipairs(upcoming) do lines[#lines + 1] = DIM .. RouteLine.Headline(m, true) .. "|r" end
@@ -384,7 +386,7 @@ function RouteLine:Paint()
   local frame, view = self.frame, self.view
   if not (frame and view) then return end
   self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note) or RouteLine.Plain(view)
-  self.model.danger = self.danger
+  self.model.danger, self.model.later = self.danger, self.later
   if ns.Arrow then ns.Arrow.stepLabel = RouteLine.ArrowLabel(self.model) end
   frame.text:SetText(RouteLine.Compact(self.model))
   frame:SetHeight((frame.text:GetStringHeight() or 14) + 12)
@@ -418,6 +420,7 @@ function RouteLine:Render()
   self.ctx, self.st, self.look = ctx, st, ctx and lookFor(ctx, st)
   self.step, self.steps, self.waiting = current and current.value, current and current.steps, current and current.waiting
   self.note, self.inserted = current and current.note, current and current.inserted
+  self.later = current and current.later and current.later.text or nil
   self:Paint()
   if not self.combatHidden then self.frame:Show() end
   if self.expanded then self:Expand(true) end

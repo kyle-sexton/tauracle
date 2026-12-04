@@ -29,7 +29,8 @@ end
 --- perCharacter = true for one bound to the character, which then writes to the character unless told otherwise.
 --- An option without a kind is a switch (true or false); kind = "set" holds { [key] = true } and names its
 --- choices() -> { [key] = label }; its value is replaced whole, never changed in place. kind = "choice" holds one
---- value of its choices() -> { { value, label } }, in menu order. shown() -> false keeps an option out of the menu.
+--- value of its choices() -> { { value, label } }, in menu order; was = { [old value] = choice } reads a value saved
+--- before it became a choice (a switch's true or false) as that choice. shown() -> false keeps an option out of the menu.
 function Settings:Define(o)
   local function need(ok, what) if not ok then error("Tauracle: setting " .. tostring(o.key) .. " needs " .. what, 3) end end
   need(type(o.key) == "string", "a key")
@@ -67,12 +68,18 @@ local function notify(self, key)
   for _, fn in ipairs(self.listeners[key] or {}) do fn() end
 end
 
+-- A saved value as the option reads it now: an old one its `was` maps (Define), else itself.
+local function upgraded(o, value)
+  if o.was and value ~= nil and o.was[value] ~= nil then return o.was[value] end
+  return value
+end
+
 -- What this character sees, through anything with the store's Read.
 local function resolve(o, reader)
   local value = reader:Read(o.key, "character")
   if value == nil then value = reader:Read(o.key, "account") end
   if value == nil then return o.default end
-  return value
+  return upgraded(o, value)
 end
 
 -- The innermost store: writes the adapter, then tells the listeners of each key whose resolved value changed.
@@ -121,7 +128,7 @@ function Settings:Value(key, target)
   if checked(target) == "character" then return self:Get(key) end
   local value = self.store and self.store:Read(key, "account")
   if value == nil then return o.default end
-  return value
+  return upgraded(o, value)
 end
 
 --- True when this character has its own value for the key, hiding the account's.
@@ -188,7 +195,8 @@ function Settings:Migrate(character)
   local features = type(character.features) == "table" and character.features or {}
   for _, o in ipairs(self.order) do
     local value = features[o.key]
-    if type(value) == "boolean" and (seeding or value ~= resolve(o, adapter)) then
+    if type(value) == "boolean" then value = upgraded(o, value) else value = nil end
+    if value ~= nil and (seeding or value ~= resolve(o, adapter)) then
       adapter:Write(o.key, value, seeding and "account" or "character")
       moved = moved + 1
     end

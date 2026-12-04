@@ -189,7 +189,7 @@ local function travelData()
   return travel
 end
 
--- Training stops and class quests (RoutePort.Priority, switches trainingStops and classQuests). The class trainers
+-- Training stops and class quests (RoutePort.Priority, the trainingStops switch and the classQuests choice). The class trainers
 -- friendly to the player: QuestieDB NPCs with the trainer flag whose title is "<Class> Trainer", read once.
 local LETTER = { Horde = "H", Alliance = "A" }
 local trainersOf
@@ -408,7 +408,8 @@ end)
 
 --- Puts the trainer the player chose (Route:Train), else a training stop, a class quest or a finished quest's turn-in
 --- ahead of the guide's step (RoutePort.Priority), for the player's own state only, unless the player skipped it; sets
---- `note` when a key spell waits on money. Returns `current`.
+--- `note` when a key spell waits on money, and `later` to the class quest left for later (RoutePort.Priority's third
+--- return: the step frame's dim line, Display/RouteLine.lua, and its map pin, Features/Route/Pins.lua). Returns `current`.
 function Route:Prioritize(current, ctx, st)
   if st ~= state then return current end
   local chosen = self:Chosen()
@@ -422,7 +423,8 @@ function Route:Prioritize(current, ctx, st)
   end
   local training = ns.Facade.Training
   local stops = training ~= nil and ns.Features:IsOn("trainingStops")
-  local classQuests = training ~= nil and ns.Features:IsOn("classQuests")
+  -- "now" or "way" (Training/Options.lua); nil when off.
+  local classQuests = training ~= nil and ns.Settings:Get("classQuests") ~= "off" and ns.Settings:Get("classQuests") or nil
   local turnIns = ns.Features:IsOn("routeTurnIns")
   local flightPaths = ns.Flights ~= nil and ns.Features:IsOn("routeFlightPaths")
   if not (stops or classQuests or turnIns or flightPaths) then return current end
@@ -448,8 +450,8 @@ function Route:Prioritize(current, ctx, st)
         places = places, flight = flight }
     end
   end
-  local step, note = ns.RoutePort.Priority(input)
-  current.note = note
+  local step, note, later = ns.RoutePort.Priority(input)
+  current.note, current.later = note, later
   -- A stop the player set aside (Skip step) stays aside.
   if step and not ns.RoutePort.Skipped(step, ctx) then current.guided, current.value, current.inserted = current.value, step, true end
   return current
@@ -1005,10 +1007,19 @@ function Route:Refresh()
   character.heldStep = onTaxi and current and current.value or nil
   local id = current and current.value.id or nil
   local moved = id ~= self.lastId
+  -- The class quest left for later (the step frame's dim line and its pin) changing on the same step redraws both.
+  local later = current and current.later and current.later.text or nil
+  local laterMoved = later ~= self.lastLater
+  self.lastLater = later
   local plan = self:Death(current) or (current and self:Guide(current.value)) or nil
   local key = plan and plan.key or nil
   if not moved then
-    if key ~= self.guideKey then self:Draw(current, plan) end
+    if laterMoved then
+      for _, fn in ipairs(stepListeners) do fn() end
+      self:Draw(current, plan)
+    elseif key ~= self.guideKey then
+      self:Draw(current, plan)
+    end
     return current
   end
   self.lastId = id

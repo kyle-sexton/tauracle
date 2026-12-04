@@ -58,17 +58,30 @@ function Pins.For(step, ctx, convert, provenance)
   return pins, lines
 end
 
---- Marks the current route step on the maps, or clears the marks (no step, or the switch off).
+--- The pin of the class quest the route leaves for later (Route:Current's `later`, RoutePort.Priority) at its quest
+--- giver (or finisher), dimmed, on the world map only; {} with none or no point known.
+function Pins.Later(later, provenance)
+  if not (later and later.point) then return {} end
+  return { { key = "route-later:" .. later.questId, point = later.point, label = "", minimap = false, spread = true, dim = true,
+    lines = { { "Class quest, later" }, { later.text, 1, 1, 1 } }, provenance = provenance } }
+end
+
+--- Marks the current route step, and the class quest left for later, on the maps, or clears the marks (no step, or the
+--- switch off).
 function Pins:Refresh()
   local route = ns.Facade.Route
   local current = ns.Features:IsOn("routePins") and route and route:Current() or nil
-  local pins, lines = {}, {}
-  if current then pins, lines = Pins.For(current.value, route:Context(), api.MapPosFromWorld, current.provenance) end
+  local pins, lines, later = {}, {}, {}
+  if current then
+    pins, lines = Pins.For(current.value, route:Context(), api.MapPosFromWorld, current.provenance)
+    later = Pins.Later(current.later, current.provenance)
+  end
   local first = pins[1] and pins[1].point
   ns.Journal:Append("route-pins", current and current.value.id or "none", { count = #pins,
     uiMapId = first and first.uiMapId, x = first and first.x, y = first and first.y })
   ns.CombatQueue:Run(function()
     ns.MapPins:Replace("route", pins)
+    ns.MapPins:Replace("route:later", later)
     ns.MapPins:SetLines("route", lines)
   end)
 end

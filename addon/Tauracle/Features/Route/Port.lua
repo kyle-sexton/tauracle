@@ -350,6 +350,9 @@ end
 -- step (Guide.Detour): a key spell's trainer within KEY_DETOUR, a minor spell's within MINOR_DETOUR (about the same
 -- town), a class quest within KEY_DETOUR. Basis: judgment (a zone is about 1000-3000 yards across).
 local KEY_DETOUR, MINOR_DETOUR = 800, 200
+-- A key class quest's limit on the way: about twice KEY_DETOUR, the quest itself being what the plan waits on.
+-- Basis: judgment, to tune in play.
+local KEY_QUEST_DETOUR = 2 * KEY_DETOUR
 -- A stop the route shows now keeps its place up to STAY times its limit, so a walk along the limit never swaps it with
 -- the guide's step and back. Basis: judgment (wide enough for a walk around one mob camp).
 local STAY = 1.5
@@ -452,7 +455,7 @@ end
 
 --- The step the route puts ahead of the guide's now, or nil; and a note for the step line (a key spell is due but the
 --- money is short: "need ..."). Pure: Features/Route/Service.lua gathers the input.
----   input = { stops, classQuests (the switches), player, step (world points: the player, the guide's step), named =
+---   input = { stops (the switch), classQuests = "now" | "way" | "off" (the choice), player, step (world points: the player, the guide's step), named =
 ---     { [questId] = true } (quests the guide's steps from here on name), detour = Guide.Detour?, training =
 ---     Training:Priorities()?, hearth = { ready, place = the bind location's name }?, trainers = { { id, name, point =
 ---     MapPoint, world, here? = on the player's map, town? = the name of the trainer's map, places? = { [area name] =
@@ -470,6 +473,10 @@ end
 --- finisher is within TURNIN_DETOUR, or a flight path the character lacks (`flightPaths` on, input.unlearned =
 --- Flights:Unlearned's list) whose flight master is within TURNIN_DETOUR. A class quest or turn-in the guide names further on is left to the guide, so
 --- taking it early never moves the route's mark past the steps between.
+--- Class quests "way" (On the way) go by that rule, a key one within KEY_QUEST_DETOUR; "now" (Right away) puts each
+--- one the guide does not name at tier 1, however far (past KEY_DETOUR a quick trip names the travel leg). On "way",
+--- a third return is the class quest left for later when one is open but not offered: { questId, key, yards,
+--- questName, zone?, point?, more = how many others wait, text = Port.Later's line }.
 function Port.Priority(input)
   local detour = input.detour or (ns.RouteGuide and ns.RouteGuide.Detour) or function() return math.huge end
   local best, note
@@ -506,22 +513,40 @@ function Port.Priority(input)
       if t then stop(t, d, 3, training.minorNames, training.minorPriceText, false) end
     end
   end
-  if input.classQuests then
+  local mode, later, waiting = input.classQuests, nil, 0
+  if mode == "now" or mode == "way" then
     for _, q in ipairs(input.quests or {}) do
       local named = false
       for _, id in ipairs(q.chain or { q.questId }) do named = named or (input.named or {})[id] == true end
       -- The quest's own point, with no `here`: a zone map spans thousands of yards, so only the detour or a trip counts.
       local at = { id = q.questId, world = q.world, town = q.town, places = q.places, flight = q.flight }
-      local t, yards, how = reach({ at }, input, detour, KEY_DETOUR, q.key, "tauracle:classquest:", input.shown)
+      local t, yards, how, away, _
+      if mode == "now" then
+        t, yards = at, detour(input.player, q.world, input.step)
+        how = yards > KEY_DETOUR and trip(at, input.hearth) or nil
+      else
+        t, yards, how, _, away = reach({ at }, input, detour, q.key and KEY_QUEST_DETOUR or KEY_DETOUR, q.key, "tauracle:classquest:", input.shown)
+      end
       if not named and t then
-        offer(q.key and 1 or 3, yards, "quest:" .. q.questId, function()
+        offer((q.key or mode == "now") and 1 or 3, yards, "quest:" .. q.questId, function()
           local element = { kind = q.kind, questId = q.questId, text = q.questName }
           local s = inserted("tauracle:classquest:" .. q.questId, "Class quest", nil, "Class quest: " .. q.name .. (q.key and " (key for your plan)" or ""),
             q.point, { element })
           return how and travel(s, at, how, input.hearth) or s
         end)
+      elseif not named then
+        -- The one named for later: a key quest first, then the nearest, then the id.
+        waiting = waiting + 1
+        local key = q.key == true
+        if not later or (key and not later.key) or (key == later.key and (away < later.yards or (away == later.yards and q.questId < later.questId))) then
+          later = { questId = q.questId, key = key, yards = away, questName = q.questName, zone = q.town, point = q.point }
+        end
       end
     end
+  end
+  if later then
+    later.more = waiting - 1
+    later.text = Port.Later(later)
   end
   for _, t in ipairs(input.turnIns and input.turnins or {}) do
     local yards = detour(input.player, t.world, input.step)
@@ -548,7 +573,14 @@ function Port.Priority(input)
       end)
     end
   end
-  return best and best.make() or nil, note
+  return best and best.make() or nil, note, later
+end
+
+--- The step frame's dim line for a class quest left for later ({ questName, zone?, more = how many others wait }):
+--- "Later: class quest The Great Cat Spirit (Darnassus) (+1)".
+function Port.Later(later)
+  return "Later: class quest " .. later.questName .. (later.zone and (" (" .. later.zone .. ")") or "")
+    .. (later.more > 0 and (" (+" .. later.more .. ")") or "")
 end
 
 ns.RoutePort = Port

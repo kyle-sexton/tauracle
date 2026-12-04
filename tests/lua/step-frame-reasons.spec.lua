@@ -94,3 +94,21 @@ describe("The step frame's reasons", function()
     end)
   end
 end)
+
+-- The class quest the route leaves for later (RoutePort.Later, the classQuests choice On the way): one dim line under
+-- the step's own reason, on the frame and last in the hover; none without one.
+describe("The step frame's class quest for later", function()
+  local LATER = "Later: class quest The Great Cat Spirit (Darnassus) (+1)"
+  for _, c in ipairs(CASES) do
+    local name, s, waits, inLog, waiting, note, frame, hover = c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]
+    it("with " .. name .. ": the frame and the hover name it once, after the step's reasons", function()
+      local m = RouteLine.Describe(s, { text = s.text or "" }, look(waits, inLog), waiting, note)
+      m.later = LATER
+      local framed, hovered = frame and { frame, LATER } or { LATER }, {}
+      for i, h in ipairs(hover) do hovered[i] = h end
+      hovered[#hovered + 1] = LATER
+      expect(dimmed(RouteLine.Compact(m))).to_equal(framed)
+      expect(dimmed(RouteLine.Detail(m))).to_equal(hovered)
+    end)
+  end
+end)
