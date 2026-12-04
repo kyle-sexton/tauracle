@@ -431,6 +431,18 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
   return { guides, report };
 }
 
+/** compileRoutes over the installed RXPGuides in `addons` (Interface/AddOns), as the CLI runs it; `maps` = readQuestData rows. */
+export function compileInstalled(addons, maps) {
+  const zones = zoneIds(readFileSync(join(addons, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
+  const questIds = maps.length ? new Set(maps.flatMap((m) => (m.quests ?? []).map((q) => q.id))) : undefined;
+  if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (/taur dump quests all, node tools/snapshot.mjs --all)');
+  return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds });
+}
+
+/** The quest ids the guides accept, complete or turn in, ascending (both factions, every variant). */
+export const routeQuestIds = (guides) => [...new Set(guides.flatMap((g) => g.steps.flatMap((s) => s.elements.filter((e) => QUEST.has(e.kind)).map((e) => e.questId))))]
+  .sort((a, b) => a - b);
+
 /** Per faction: { guides, maxLevel, dropped } for the standard guides, maxLevel from the guide names' top levels. */
 export function factionSummary(guides) {
   const out = {};
@@ -831,11 +843,7 @@ if (import.meta.main && cli.aggregate) {
   });
 } else if (import.meta.main) {
   const addons = join(loadConfig().wowRoot, 'Interface', 'AddOns');
-  const zones = zoneIds(readFileSync(join(addons, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
-  const maps = readQuestData(cli.data ?? join(repoRoot, 'data', 'quests'));
-  const questIds = maps.length ? new Set(maps.flatMap((m) => (m.quests ?? []).map((q) => q.id))) : undefined;
-  if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (/taur dump quests all, node tools/snapshot.mjs --all)');
-  const compiled = compileRoutes(join(addons, 'RXPGuides'), { zones, questIds });
+  const compiled = compileInstalled(addons, readQuestData(cli.data ?? join(repoRoot, 'data', 'quests')));
   const r = compiled.report;
   const steps = compiled.guides.reduce((n, g) => n + g.steps.length, 0);
   for (const g of compiled.guides.filter((x) => x.extra)) console.log(`guide="${g.name}" faction=${g.faction} steps=${g.steps.length} dropped=${g.dropped}`);

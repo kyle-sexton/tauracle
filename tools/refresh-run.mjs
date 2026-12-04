@@ -11,7 +11,10 @@
 //      feat/wow-forever-addon in this checkout (only on that branch, clean, game closed; else it waits for a later
 //      run), runs plan.mjs and npm test, moves the branch back on a failure, pushes, then removes the worktree and
 //      the merged branch. A failed test or conflict leaves the refresh branch and puts its pages back to pending.
-//   6. plan.mjs again after claude (game closed), then record: the installed versions only when step 2 ran clean.
+//   6. plan.mjs again after claude (game closed).
+//   7. consensus.mjs (plain Node, no claude; skipped without data/quests): quest-data overrides from the game record,
+//      Wowhead, QuestieDB and ForeverDB. Changed data/overrides is committed by this runner on feat/wow-forever-addon
+//      and pushed; on any other branch it waits uncommitted. Then record: the installed versions only when step 2 ran clean.
 // A second run refuses to start while the first holds data/refresh-run.lock (its pid still alive). While
 // data/refresh.pause exists (a phase is editing vendor.mjs or route.mjs) a run logs that and does nothing.
 import { execFile } from 'node:child_process';
@@ -238,6 +241,25 @@ export async function runRefresh(deps = {}) {
     return outcome;
   };
 
+  /** consensus.mjs (no claude), then the runner commits its data/overrides on WORK_BRANCH and pushes. */
+  const consensus = async () => {
+    if (!existsSync(join(repo, 'data', 'quests'))) {
+      log('consensus', 'skipped: no data/quests (QuestieDB dump: /taur dump quests all, node tools/snapshot.mjs --all)');
+      return;
+    }
+    if (!(await node('consensus', 'consensus.mjs'))) code = 1;
+    const status = await git(['status', '--porcelain', '--', 'data/overrides']);
+    if (status.code) { log('consensus', `failed: git status exit=${status.code}`); failTail(status); code = 1; return; }
+    if (!status.stdout.trim()) { log('consensus', 'overrides unchanged'); return; }
+    const head = (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout.trim();
+    if (head !== WORK_BRANCH) { log('consensus', `waits: this checkout is on ${head || 'a detached HEAD'}, not ${WORK_BRANCH}; data/overrides stays uncommitted`); return; }
+    const added = await git(['add', '--', 'data/overrides']);
+    const committed = added.code ? added : await git(['commit', '-m', `chore(consensus): quest overrides ${now().toISOString().slice(0, 10)}`, '--', 'data/overrides']);
+    if (committed.code) { log('consensus', `failed: commit exit=${committed.code}`); failTail(committed); code = 1; return; }
+    log('consensus', `committed data/overrides on ${WORK_BRANCH}`);
+    await push();
+  };
+
   if (existsSync(pausePath)) {
     log('paused', `${pausePath} exists (${readFileSync(pausePath, 'utf8').trim() || 'no reason given'}); delete it to resume`);
     return { lines, code: 0 };
@@ -318,6 +340,8 @@ export async function runRefresh(deps = {}) {
   } else {
     log('claude', 'not needed: no guide text changed');
   }
+
+  await consensus();
 
   try {
     await record(ctx, { installed });

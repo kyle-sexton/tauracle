@@ -1,0 +1,21 @@
+-- licence: Wowhead-excerpt https://www.wowhead.com/forever/item=15882 (fetched 2026-12-04T01:38Z; ids, names and coordinates only, for parser tests)
+new Listview({
+    template: 'object',
+    id: 'contained-in-object',
+    name: WH.TERMS.containedin,
+    tabs: 'tabsRelated',
+    parent: 'lkljbjkb574',
+    hiddenCols: ['type'],
+    extraCols: ['count', 'percent', 'popularity'],
+    sort: ['-percent', 'name'],
+    computeDataFunc: Listview.funcBox.initLootTable,
+        data: [{"id":177844,"name":"Strange Lockbox","type":3,"location":[130],"count":622,"outof":622,"envChange":{"status":"unchanged","labels":[],"lines":[]}},{"id":177790,"name":"Strange Lockbox","type":3,"location":[130,17,40],"count":685,"outof":685,"envChange":{"status":"unchanged","labels":[],"lines":[]}}],
+});
+new Listview({
+    template: 'quest',
+    id: 'objective-of',
+    name: WH.TERMS.objectiveof,
+    tabs: 'tabsRelated',
+    parent: 'lkljbjkb574',
+    data: [{"id":30,"name":"Trial of the Sea Lion","envChange":{"status":"unchanged","labels":[],"lines":[]}},{"id":272,"name":"Trial of the Sea Lion","envChange":{"status":"unchanged","labels":[],"lines":[]}}],
+});
