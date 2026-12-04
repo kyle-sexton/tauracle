@@ -1,0 +1,176 @@
+// Full Wowhead Forever entity pages for what list rows and tooltips lack: NPC loot (drops with chance) and vendor
+// stock (sells), object contents, item sources (dropped by, sold by, contained in, quest reward, crafted), and
+// spawns (g_mapperData), as contract records of source `wowhead-page` (.work/tauracle/forever-contract.md). Usage:
+//   node tools/forever/pages.mjs [--type npc|object|item] [--ids a-b] [--dry-run] [--max <n>]
+//                                [--config <tauracle.config.json>] [--out <data/forever>]
+//
+// Which pages: the entities data/forever/out/wowhead-list/<type>.jsonl (tools/forever/lists.mjs) lists as new,
+// updated or unconfirmed, or with no envChange at all; an unchanged entity is Classic data and is not read. Each page
+// costs one Firecrawl credit (www.wowhead.com refuses plain requests and sends no ETag), so a page is read once and
+// again only when its list envChange (status and labels) or its tooltip hash
+// (data/forever/out/wowhead-tooltip/<type>.jsonl) differs from the one recorded when it was read. A page the shared
+// tools/web.mjs raw cache already holds (data/web-cache/.raw, bought by tools/consensus.mjs) is read from there.
+// --max caps network fetches (credits) per run. Progress per id lives in data/forever/state/wowhead-page.json
+// (envChange key, tooltip hash and page hash per id), written every 50 ids and at the end; a killed run resumes from
+// it and from the page cache without spending a credit twice. --dry-run reads caches only and writes nothing.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { repoRoot } from '../config.mjs';
+import { fetchPage, liveOptions, rawBody } from '../web.mjs';
+import { jsonlText, missingOf, parseEntityPage, readJson, readJsonl, writeAtomic } from './lib/wowhead.mjs';
+
+export const SOURCE = 'wowhead-page';
+export const PAGE_TYPES = ['npc', 'object', 'item'];
+const READ = new Set(['new', 'updated', 'unconfirmed']);
+/** Ids between state checkpoints and between progress lines. */
+const CHECKPOINT_EVERY = 50;
+const PROGRESS_EVERY = 500;
+/** Errors that end network reads for the run: a spent --max or credit limit (cached pages are still read). */
+const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET']);
+
+const typed = (code, message) => Object.assign(new Error(message), { code });
+export const pageUrl = (type, id) => `https://www.wowhead.com/forever/${type}=${id}`;
+
+/** The envChange a list record carries, as the key a page read is tied to. */
+export const envKey = (record) => JSON.stringify([record.fields.envChange ?? null, record.fields.extra?.envChangeLabels ?? []]);
+
+/**
+ * Why a list record's page must be read now, or null. entry: the state recorded when the page was last read.
+ * 'never-fetched' may be served by a cache; 'envChange' and 'tooltip' need a fresh read.
+ */
+export function needsFetch(entry, record, tooltipHash) {
+  const status = record.fields.envChange;
+  if (status !== undefined && !READ.has(status)) return null;
+  if (!entry) return 'never-fetched';
+  if (entry.envKey !== envKey(record)) return 'envChange';
+  if (tooltipHash && entry.tooltipHash && tooltipHash !== entry.tooltipHash) return 'tooltip';
+  return null;
+}
+
+/**
+ * fetchEntity(url, { fresh }) -> { html, via, hash } over tools/web.mjs fetchPage (raw mode). Without `fresh` a page
+ * in this source's raw cache or the shared one is used whatever its age; otherwise, or when neither holds it, it is
+ * a network read, at most `max` of them (then BUDGET). dryRun never reads the network (CACHE_MISS).
+ */
+export function pageFetcher(opts, { sharedRawRoot, max = Infinity, dryRun = false } = {}) {
+  const spent = { network: 0, firecrawl: 0 };
+  const fromCache = async (url, rawCacheRoot) => {
+    try {
+      return await fetchPage(url, { ...opts, rawCacheRoot, raw: true, cacheOnly: true, maxAgeDays: Infinity });
+    } catch (error) {
+      if (error.code === 'CACHE_MISS') return null;
+      throw error;
+    }
+  };
+  const fetchEntity = async (url, { fresh = false } = {}) => {
+    if (!fresh) {
+      const own = await fromCache(url, opts.rawCacheRoot);
+      if (own) return { html: rawBody(own.text), via: 'cache', hash: own.hash };
+      const shared = sharedRawRoot && (await fromCache(url, sharedRawRoot));
+      if (shared) return { html: rawBody(shared.text), via: 'shared-cache', hash: shared.hash };
+    }
+    if (dryRun) throw typed('CACHE_MISS', `${url} is not cached (dry run)`);
+    if (spent.network >= max) throw typed('BUDGET', `--max ${max} network fetches spent`);
+    spent.network += 1;
+    // maxAgeDays -1: no cached copy counts as fresh, even one fetched this millisecond.
+    const page = await fetchPage(url, { ...opts, raw: true, maxAgeDays: -1 });
+    if (page.via === 'firecrawl') spent.firecrawl += 1;
+    return { html: rawBody(page.text), via: page.via, hash: page.hash };
+  };
+  return Object.assign(fetchEntity, { spent });
+}
+
+/**
+ * Reads the pages each type needs into <outDir>/out/wowhead-page/<type>.jsonl and manifest.json.
+ * ids: { lo, hi } to consider one id range only. -> { stopped: null | <code>, types: { <type>: counts } }.
+ */
+export async function runPages({ types, fetchEntity, outDir, ids = null, now = () => new Date(), dryRun = false, log = console.log }) {
+  const outPath = join(outDir, 'out', SOURCE);
+  const statePath = join(outDir, 'state', `${SOURCE}.json`);
+  const manifestPath = join(outPath, 'manifest.json');
+  const state = readJson(statePath, { types: {} });
+  const manifest = readJson(manifestPath, { source: SOURCE, build: null, ranAt: null, types: {} });
+  const saveState = () => { if (!dryRun) writeAtomic(statePath, `${JSON.stringify(state, null, 2)}\n`); };
+  let stopped = null;
+  const summary = {};
+  for (const type of types) {
+    const list = readJsonl(join(outDir, 'out', 'wowhead-list', `${type}.jsonl`));
+    if (!list.size) {
+      log(`skip ${type} no list records in out/wowhead-list/${type}.jsonl (run tools/forever/lists.mjs first)`);
+      continue;
+    }
+    const tooltips = readJsonl(join(outDir, 'out', 'wowhead-tooltip', `${type}.jsonl`));
+    const seen = (state.types[type] ??= { ids: {} }).ids;
+    const records = readJsonl(join(outPath, `${type}.jsonl`));
+    const candidates = [...list.values()]
+      .filter((r) => (!ids || (r.id >= ids.lo && r.id < ids.hi)) && (r.fields.envChange === undefined || READ.has(r.fields.envChange)))
+      .sort((a, b) => a.id - b.id);
+    const via = {};
+    const failed = [];
+    const missing = [];
+    let done = 0;
+    for (const record of candidates) {
+      const { id } = record;
+      const tooltipHash = tooltips.get(id)?.hash;
+      const entry = seen[id];
+      const reason = needsFetch(entry, record, tooltipHash);
+      try {
+        // Pages already read are parsed again from the cache, so a parser fix reaches every record.
+        const page = await fetchEntity(pageUrl(type, id), { fresh: reason === 'envChange' || reason === 'tooltip' });
+        via[page.via] = (via[page.via] ?? 0) + 1;
+        records.set(id, { id, type, source: SOURCE, fields: parseEntityPage(type, page.html), hash: page.hash });
+        if (reason) seen[id] = { envKey: envKey(record), ...(tooltipHash && { tooltipHash }), pageHash: page.hash, at: now().toISOString() };
+        else if (tooltipHash && !entry.tooltipHash) entry.tooltipHash = tooltipHash;
+      } catch (error) {
+        if (STOPS.has(error.code) || error.code === 'CACHE_MISS') {
+          if (!stopped && error.code !== 'CACHE_MISS') {
+            stopped = error.code;
+            log(`stopped ${type} code=${error.code} reason="${error.message}" (cached pages are still read)`);
+          }
+          if (!records.has(id)) missing.push(id);
+        } else {
+          failed.push({ id, code: error.code ?? 'PARSE' });
+          log(`failed ${type} id=${id} code=${error.code ?? 'PARSE'} reason="${error.message}"`);
+        }
+      }
+      done += 1;
+      if (done % CHECKPOINT_EVERY === 0) saveState();
+      if (done % PROGRESS_EVERY === 0) log(`progress ${type} done=${done}/${candidates.length} via=${Object.entries(via).map(([k, v]) => `${k}:${v}`).join(',')} failed=${failed.length}`);
+    }
+    const collected = candidates.filter((r) => records.has(r.id)).length;
+    const credits = fetchEntity.spent?.firecrawl ?? 0;
+    log(`done ${type} expected=${candidates.length} collected=${collected} missing=${missing.length} via=${Object.entries(via).map(([k, v]) => `${k}:${v}`).join(',')} failed=${failed.length} credits=${credits}`);
+    summary[type] = { expected: candidates.length, collected, via, failed, missing };
+    if (dryRun) continue;
+    const { text, hash } = jsonlText(records.values());
+    writeAtomic(join(outPath, `${type}.jsonl`), text);
+    manifest.types[type] = { expected: candidates.length, collected, ...missingOf(missing), failed, hash, ...(ids && { ids: `${ids.lo}-${ids.hi - 1}` }) };
+    manifest.ranAt = now().toISOString();
+    writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    saveState();
+  }
+  return { stopped, types: summary };
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    options: {
+      type: { type: 'string' }, ids: { type: 'string' }, 'dry-run': { type: 'boolean', default: false }, max: { type: 'string' },
+      config: { type: 'string' }, out: { type: 'string' },
+    },
+  });
+  const configPath = values.config ?? join(repoRoot, 'tauracle.config.json');
+  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+  const outDir = values.out ?? join(repoRoot, 'data', 'forever');
+  const types = values.type ? [values.type] : PAGE_TYPES;
+  for (const t of types) if (!PAGE_TYPES.includes(t)) throw new Error(`--type must be one of ${PAGE_TYPES.join(', ')}`);
+  const range = values.ids && /^(\d+)-(\d+)$/.exec(values.ids);
+  if (values.ids && !range) throw new Error('--ids must be a-b');
+  const ids = range ? { lo: Number(range[1]), hi: Number(range[2]) + 1 } : null;
+  const live = liveOptions(config);
+  const opts = { ...live, rawCacheRoot: join(outDir, 'raw', SOURCE), budget: 'daily' };
+  const fetchEntity = pageFetcher(opts, { sharedRawRoot: live.rawCacheRoot, max: values.max === undefined ? Infinity : Number(values.max), dryRun: values['dry-run'] });
+  const { stopped } = await runPages({ types, fetchEntity, outDir, ids, dryRun: values['dry-run'] });
+  console.log(`done ${SOURCE} types=${types.length} stopped=${stopped ?? 'no'} network=${fetchEntity.spent.network} credits=${fetchEntity.spent.firecrawl}`);
+}
