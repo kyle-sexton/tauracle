@@ -260,6 +260,72 @@ function Port.Left(step, ctx, state)
   return found
 end
 
+-- D49: the walk passes a guide's remaining steps once more than this share of their quest work, weighed by the
+-- experience each quest pays now (state:Worth; 1 each when the state cannot tell), is grey. Basis: owner decision D49
+-- (">50% by expected XP"), the same half as REALIGN_GREY_SHARE.
+Port.SECTION_GREY_SHARE = 0.5
+
+-- The quest work a step holds for the section rule: accepts of quests neither taken nor done (nor abandoned), and
+-- objectives and turn-ins of quests in the log; each quest once per section (`seen`). Calls fn(questId, logged).
+local function sectionWork(step, ctx, state, seen, fn)
+  for _, e in ipairs(step.elements) do
+    local q = e.questId
+    if q and not seen[q] and applies(e.filter, ctx) and not state:Done(q) then
+      local logged = state:InLog(q)
+      if (e.kind == "accept" and not logged and not (state.Abandoned and state:Abandoned(q)))
+        or ((e.kind == "complete" or e.kind == "turnin") and logged) then
+        seen[q] = true
+        fn(q, logged)
+      end
+    end
+  end
+end
+
+--- Whether the walk passes the steps of steps[i]'s guide from i on (D49): more than SECTION_GREY_SHARE of their quest
+--- work, by experience, is grey (state:Grey). The steps that hold open work of a quest in the log stay (Port.Kept).
+--- A state with no Grey never passes a section.
+function Port.SectionGrey(steps, i, ctx, state)
+  if not state.Grey then return false end
+  local guide, grey, total, seen = steps[i].guide, 0, 0, {}
+  for j = i, #steps do
+    local step = steps[j]
+    if step.guide ~= guide then break end
+    if not step.optional and not step.completewith and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state) then
+      sectionWork(step, ctx, state, seen, function(q, logged)
+        if logged then return end
+        local worth = state.Worth and state:Worth(q) or 1
+        if worth <= 0 then worth = 1 end
+        total = total + worth
+        if state:Grey(q) then grey = grey + worth end
+      end)
+    end
+  end
+  return total > 0 and grey > total * Port.SECTION_GREY_SHARE
+end
+
+-- The level gates RestedXP authors on a step (.maxlevel, .xp N skip, .xp <N skip) and its grind steps (.xp N): with
+-- "Skip overleveled steps" (RXPGuides enableXpStepSkipping, on by default; LevelCheck and the maxlevel element) those
+-- gates decide such a step, so the grey-section rule leaves it to them.
+local LEVEL_GUARDS = { maxlevel = true, minlevel = true, belowlevel = true }
+
+--- Whether a step in a section the walk passes (Port.SectionGrey) stays: RestedXP gates it by level (it stands or goes
+--- by its own gate), or it holds an open objective or turn-in of a quest in the log.
+function Port.Kept(step, ctx, state)
+  for _, g in ipairs(step.guards or {}) do
+    if LEVEL_GUARDS[g.kind] then return true end
+  end
+  for _, e in ipairs(step.elements) do
+    if e.kind == "xp" then return true end
+  end
+  for _, e in ipairs(step.elements) do
+    if (e.kind == "complete" or e.kind == "turnin") and e.questId and state:InLog(e.questId)
+      and Port.Element(e, ctx, state) == "open" then
+      return true
+    end
+  end
+  return false
+end
+
 --- Up to n steps to do, from now on, each { step, position }, as RestedXP walks a guide: from the saved mark
 --- (Port.Start), each step that applies and has an open quest, xp or flight path element, in order. The walk passes a
 --- step whose elements are done, whose guards or filter leave it out, or that the player set aside; a step done
@@ -273,8 +339,16 @@ function Port.Upcoming(steps, ctx, state, n)
   if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
   local start, out = Port.Start(steps, ctx, state), {}
   local skipped = {}
+  local section, greySection
   for i = start, #steps do
+    if steps[i].guide ~= section then
+      section, greySection = steps[i].guide, Port.SectionGrey(steps, i, ctx, state)
+    end
     local count = openCount(steps[i], ctx, state)
+    if count and count > 0 and greySection and not Port.Kept(steps[i], ctx, state) then
+      if not out[1] then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = "section" } end
+      count = 0
+    end
     if (count or 0) > 0 then
       out[#out + 1] = { step = steps[i], position = i }
       if #out >= n then break end
@@ -300,19 +374,40 @@ function Port.Upcoming(steps, ctx, state, n)
   return out
 end
 
+--- { [questId] = true } for the quests the walk from `position` on will act on (the one rule behind the Quests tab's
+--- "on the route" and Port.Behind): a quest in the log only through an open objective or turn-in, any other through an
+--- open accept or one it cannot take yet ("unavailable"), on a step the walk does (it applies, is not set aside,
+--- optional or completewith, and is not passed with a grey section, Port.SectionGrey). A grey quest, an abandoned
+--- accept, or an accept of a quest already taken is no work.
+function Port.Ahead(steps, ctx, state, position)
+  local out, section, greySection = {}, nil, false
+  for i = position, #steps do
+    local step = steps[i]
+    if step.guide ~= section then section, greySection = step.guide, Port.SectionGrey(steps, i, ctx, state) end
+    if openCount(step, ctx, state) and not (greySection and not Port.Kept(step, ctx, state)) then
+      for _, e in ipairs(step.elements) do
+        local q = e.questId
+        if q and not out[q] then
+          local status = Port.Element(e, ctx, state)
+          local logged = state:InLog(q)
+          if (logged and (e.kind == "complete" or e.kind == "turnin") and status == "open")
+            or (not logged and e.kind == "accept" and (status == "open" or status == "unavailable")) then
+            out[q] = true
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
 --- The steps behind `position` (the route's current step) that hold an open objective or turn-in of a quest in the
 --- player's log which no counted element from `position` on names, in route order: { { step, position, quests } }.
 --- The route never walks back to them; they keep the quest on the route (Route:Uses), and a finished one is offered
 --- as a turn-in on the way (Port.Priority). Steps that do not apply or that the player set aside are left out.
 function Port.Behind(steps, ctx, state, position)
   if steps[1] and steps[1].variant == "aggregate" then return {} end
-  local ahead = {}
-  for i = position, #steps do
-    for _, element in ipairs(steps[i].elements) do
-      local status, why = Port.Element(element, ctx, state)
-      if element.questId and (status ~= nil or why ~= nil) then ahead[element.questId] = true end
-    end
-  end
+  local ahead = Port.Ahead(steps, ctx, state, position)
   local out = {}
   for i = 1, math.min(position - 1, #steps) do
     local step = steps[i]
@@ -336,14 +431,19 @@ end
 Port.REALIGN_RED = 3
 
 -- Realign goes to a quest already in the log only when it pays full experience: quest level >= player level -
--- REALIGN_FULL. Basis: the server's quest experience penalty (Features/Quests/Rules.lua Rules.Xp, cmangos) cuts the
--- experience of a quest more than 5 levels below the player (60% at 7 below, the last level before grey at 26).
+-- REALIGN_FULL. Basis: the quest experience penalty (Features/Quests/Rules.lua Rules.Xp) cuts the experience of a quest
+-- more than 5 levels below the player, down to Forever's floor of half (Rules.XP_FLOOR) from 7 below.
 Port.REALIGN_FULL = 5
 
 -- A guide's steps from a Realign candidate on are mostly grey when more than this share of their quest work (accepts of
 -- quests not taken, objectives and turn-ins of quests in the log, of known level) is grey. Basis: owner's brief ("never
 -- land on a step whose whole guide section ahead is mostly grey"); half is where most of the section pays grey xp.
 Port.REALIGN_GREY_SHARE = 0.5
+
+-- D48's travel weighing: seconds of work at a step (talking, handing in) added to its travel, and the travel counted for
+-- a step whose place cannot be measured (another continent, no point). Basis: judgment (a minute at a quest giver; a
+-- quarter hour is about a zone and a flight away).
+Port.REALIGN_WORK, Port.REALIGN_FAR = 60, 900
 
 -- Whether the steps of steps[i]'s guide from i on are mostly grey (REALIGN_GREY_SHARE) for quests below `greyBelow`.
 local function mostlyGrey(steps, i, ctx, state, look, greyBelow)
@@ -376,31 +476,52 @@ end
 --- quest of known level and not grey. Grey is the game's rule (QuestieLib GetDifficultyColor): quest level < player level -
 --- greenRange. look = { level = function(questId) -> quest level or nil, greenRange }. Returns the position, the step
 --- and why ("log" | "new"), or nil when no step qualifies. Steps without a quest (xp, flight paths, hints) are passed.
+---
+--- D48, with look.xp = function(questId) -> the experience it pays now: each candidate is worth the experience of its
+--- open quests (each once) and scores that over look.seconds(step) (travel seconds from the player; REALIGN_FAR when
+--- nil) plus REALIGN_WORK; the best score wins within "log", else within "new" (ties: the earliest). A candidate before
+--- look.from (the saved mark's position) worth less than look.least experience is never landed on.
 function Port.Realign(steps, ctx, state, look)
   local level = state:Level()
   local grey, red = level - (look.greenRange or 5), level + Port.REALIGN_RED
-  local fresh
+  local weigh = look.xp ~= nil
+  local fresh, best = nil, {}
   for i, step in ipairs(steps) do
     if (openCount(step, ctx, state) or 0) > 0 then
-      local serves, fit, tooHigh = false, false, false
+      local serves, fit, tooHigh, worth, counted = false, false, false, 0, {}
       for _, element in ipairs(step.elements) do
         local id = element.questId
         if id and Port.Element(element, ctx, state) == "open" then
           local q = look.level and look.level(id)
+          local pays = false
           if state:InLog(id) then
-            if element.kind ~= "accept" and q ~= nil and q >= level - Port.REALIGN_FULL then serves = true end
+            if element.kind ~= "accept" and q ~= nil and q >= level - Port.REALIGN_FULL then serves, pays = true, true end
           else
-            if q ~= nil and q >= grey then fit = true end
+            if q ~= nil and q >= grey then fit, pays = true, true end
             if q ~= nil and q > red then tooHigh = true end
+          end
+          if pays and weigh and not counted[id] then
+            counted[id] = true
+            worth = worth + (look.xp(id) or 0)
           end
         end
       end
-      if (serves or (fit and not fresh)) and not tooHigh and not mostlyGrey(steps, i, ctx, state, look, grey) then
-        if serves then return i, step, "log" end
-        fresh = i
+      local early = weigh and look.from and look.least and i < look.from and worth < look.least
+      if (serves or (fit and (weigh or not fresh))) and not tooHigh and not early and not mostlyGrey(steps, i, ctx, state, look, grey) then
+        if not weigh then
+          if serves then return i, step, "log" end
+          fresh = i
+        else
+          local why = serves and "log" or "new"
+          local seconds = look.seconds and look.seconds(step) or Port.REALIGN_FAR
+          local score = worth / (seconds + Port.REALIGN_WORK)
+          if not best[why] or score > best[why].score then best[why] = { i = i, score = score } end
+        end
       end
     end
   end
+  local pick = best.log or best.new
+  if pick then return pick.i, steps[pick.i], best.log and "log" or "new" end
   if fresh then return fresh, steps[fresh], "new" end
   return nil
 end
@@ -523,6 +644,9 @@ local STAY = 1.5
 -- Yards a finished quest's finisher may add to the walk and still be turned in on the way (the quest log triage and the
 -- route's turn-in stop). Basis: judgment (between a minor and a key spell's trainer: a short walk off the road).
 Port.TURNIN_DETOUR = 400
+-- Yards an open objective of a quest in the log may add to the walk to the next step and still be offered on the way
+-- (D46, finding 6). Basis: the turn-in stop's TURNIN_DETOUR, so finishing and handing in share one reach.
+Port.WORK_DETOUR = Port.TURNIN_DETOUR
 
 --- The fewest yards a walk through `points` (world points in order: the player, then the route's next steps) grows by
 --- going past one of `ends` (a finisher's world points) on one of its legs; math.huge when none is on the way.
@@ -638,6 +762,8 @@ end
 --- Flights:Unlearned's list) whose flight master is within TURNIN_DETOUR and not Port.FarFlight (input.maps, mapLevel,
 --- level; each one left so goes into input.farFlights = { { id, name, why } } when given). A class quest or turn-in the guide names further on is left to the guide, so
 --- taking it early never moves the route's mark past the steps between.
+--- Also at tier 3, input.work = { { questId, questName, world, point, place?, talk?, why } } (D46): an open objective of
+--- a quest in the log within WORK_DETOUR, named by the guide later or never (why "nearby" | "off-route"; grey ones too).
 --- Class quests "way" (On the way) go by that rule, a key one within KEY_QUEST_DETOUR; "now" (Right away) puts each
 --- one the guide does not name at tier 1, however far (past KEY_DETOUR a quick trip names the travel leg). On "way",
 --- a third return is the class quest left for later when one is open but not offered: { questId, key, yards,
@@ -729,6 +855,22 @@ function Port.Priority(input)
       end)
     end
   end
+  -- D46: open objectives of quests in the log (grey ones too) whose nearest place is a short detour, whether or not the
+  -- guide names them later; finding 6: a quest the route never names, its talk objective included.
+  for _, w in ipairs(input.work or {}) do
+    local yards = detour(input.player, w.world, input.step)
+    if yards <= Port.WORK_DETOUR then
+      offer(3, yards, "work:" .. w.questId, function()
+        local what = (w.talk and w.place) and ("Talk to " .. w.place .. ": " .. w.questName)
+          or ("Finish " .. w.questName .. (w.place and (": " .. w.place) or ""))
+        local s = inserted("tauracle:work:" .. w.questId, w.talk and "Talk" or "On the way", nil,
+          what .. (w.why == "off-route" and " (not on the route; on your way)" or " (on your way)"), w.point,
+          { { kind = "complete", questId = w.questId } })
+        s.why = w.why
+        return s
+      end)
+    end
+  end
   for _, f in ipairs(input.flightPaths and input.unlearned or {}) do
     local yards = detour(input.player, f.world, input.step)
     local far = yards <= Port.TURNIN_DETOUR and Port.FarFlight(f, input)
@@ -765,6 +907,81 @@ function Port.MapLevels(steps)
     if map and step.first and (out[map] == nil or step.first < out[map]) then out[map] = step.first end
   end
   return out
+end
+
+--- The steps of any of `guides` for this character (variant, faction and filters, as Port.Chain picks guides) with a
+--- point and a complete element of quest `questId`, in data order: where a guide outside the chain finishes an objective
+--- (a dungeon guide's "Speak with someone in Ratchet" at Sputtervalve).
+function Port.Elsewhere(guides, ctx, questId)
+  local out = {}
+  for _, guide in ipairs(guides or {}) do
+    if guide.variant == ctx.variant and (guide.faction == nil or guide.faction == ctx.faction) and applies(guide.filter, ctx) then
+      for _, step in ipairs(guide.steps or {}) do
+        if step.point and applies(step.filter, ctx) then
+          for _, e in ipairs(step.elements) do
+            if e.kind == "complete" and e.questId == questId and applies(e.filter, ctx) then
+              out[#out + 1] = step
+              break
+            end
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- An absent quest giver (D47): the player within ABSENT_YARDS of the giver's place for ABSENT_SECONDS with no sighting.
+-- Basis: owner decision D47 ("not seen within 40 yd of the step point for 15 s").
+Port.ABSENT_YARDS, Port.ABSENT_SECONDS = 40, 15
+
+local function bit(value, mask) return value ~= nil and math.floor(value / mask) % 2 == 1 end
+
+-- Words in a guide step's text that say its NPC may be gone: { pattern, why }, matched lower-case in this order.
+local ABSENT_WORDS = { { "escort", "escort" }, { "another player", "event" }, { "event", "event" }, { "respawn", "respawn" },
+  { "patrol", "patrol" } }
+
+--- Why the NPC an accept or turn-in element names may be away from its place, from data: "escort" (QuestieDB marks the
+--- quest party-accept, questFlags 2, and completed by event, specialFlags 2: cmangos' escort quests; or the step's text
+--- says escort), "event", "respawn" or "patrol" (the step's text), "patrol" (the NPC walks a QuestieDB path), "rare"
+--- (QuestieDB rank 2 or 4); nil for an NPC that stands at its place. info = QuestSource:Quest, npc = QuestSource:Npc.
+function Port.MayBeAbsent(step, element, info, npc)
+  if element.kind ~= "accept" and element.kind ~= "turnin" then return nil end
+  if info and bit(info.flags, 2) and bit(info.special, 2) then return "escort" end
+  local text = string.lower(step.text or "")
+  for _, w in ipairs(ABSENT_WORDS) do
+    if string.find(text, w[1], 1, true) then return w[2] end
+  end
+  if npc and npc.paths then return "patrol" end
+  if npc and (npc.rank == 2 or npc.rank == 4) then return "rare" end
+  return nil
+end
+
+--- Whether a watched giver is absent now: watch = { since? (when the player came within ABSENT_YARDS of the giver's place,
+--- cleared on leaving), seen? (the last sighting: nameplate, mouseover, target, a conversation), taken? (a conversation
+--- with the giver that did not offer the step's quest), absent? (when an earlier call found the giver absent) }. Absent
+--- once taken, or ABSENT_SECONDS near with no sighting since arriving; it stays absent (the player walks off to the
+--- meanwhile step) until a sighting after that verdict. Returns "taken", "unseen" or nil.
+function Port.Absent(watch, now)
+  local seen = watch.seen or -math.huge
+  if watch.taken and seen <= watch.taken then return "taken" end
+  if watch.absent and seen < watch.absent then return "unseen" end
+  if watch.since and now - watch.since >= Port.ABSENT_SECONDS and seen < watch.since then return "unseen" end
+  return nil
+end
+
+local ABSENT_WHY = { escort = "escort under way or respawning", event = "event under way or respawning",
+  respawn = "respawning", patrol = "patrolling or respawning", rare = "a rare spawn, not up now" }
+
+--- The stop the route shows while the giver of `step` is absent: the walk's next step (`next`) as an inserted
+--- "Meanwhile" stop, whose reason reads "Muglash is not here (escort under way or respawning). Meanwhile: <next step>".
+--- The guide's step keeps the route's mark; it is shown again once the giver is seen.
+function Port.Meanwhile(step, next, name, why, nextText)
+  local reason = string.format("%s is not here (%s). Meanwhile: %s", name or "The quest giver", ABSENT_WHY[why] or ABSENT_WHY.respawn,
+    nextText or next.text or "the next step")
+  local s = inserted("tauracle:meanwhile:" .. tostring(next.id), "Meanwhile", next.text, reason, nil, next.elements)
+  s.point, s.points, s.warnings, s.guards, s.absent = next.point, next.points, next.warnings or {}, next.guards or {}, step.id
+  return s
 end
 
 --- The step frame's dim line for a class quest left for later ({ questName, zone?, more = how many others wait }):

@@ -52,6 +52,24 @@ function ClientApi.NameplateFor(unit)
   return plate, npcId
 end
 
+--- The NPC id behind `unit` ("mouseover", "target", "nameplate3"), or nil (no unit, a player, a hidden GUID). Read only.
+function ClientApi.UnitNpcId(unit)
+  local guid = UnitGUID(unit)
+  if issecretvalue and issecretvalue(guid) then return nil end
+  return ClientApi.NpcIdFromGuid(plain(guid))
+end
+
+--- The NPC ids behind the nameplates shown now (friendly ones only while the game shows friendly nameplates).
+function ClientApi.NameplateNpcIds()
+  local out = {}
+  for _, plate in ipairs(C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() or {}) do
+    local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+    local id = unit and ClientApi.UnitNpcId(unit)
+    if id then out[#out + 1] = id end
+  end
+  return out
+end
+
 function ClientApi.CreateFrame(...) return CreateFrame(...) end
 function ClientApi.Print(text) DEFAULT_CHAT_FRAME:AddMessage(text) end
 function ClientApi.Library(name) return LibStub and LibStub(name, true) end

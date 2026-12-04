@@ -41,15 +41,21 @@ local function abandoned()
 end
 
 local state = {
-  -- Grey by the game's rule (QuestieLib GetDifficultyColor, Features/Quests/Rules.lua): quest level < player level -
-  -- green range; a quest of unknown level is never grey.
+  -- Grey as the Quests slice judges it (Features/Quests/Rules.lua IsGrey: the game's difficulty when the client gives
+  -- one, else the level rule); a quest of unknown level is never grey by level.
   Grey = function(self, q)
     local info = questInfo(q)
     local level = info and tonumber(info.level)
+    if ns.QuestRules and ns.QuestRules.IsGrey then return ns.QuestRules.IsGrey(q, level, self:Level()) end
     if not level or level <= 0 then return false end
     return level < self:Level() - ((api.QuestGreenRange and api.QuestGreenRange()) or 5)
   end,
   Abandoned = function(_, q) return abandoned()[q] ~= nil end,
+  -- The experience a quest pays now (the Quests slice's Xp), for the walk's grey-section weighing; nil without it.
+  Worth = function(self, q)
+    local quests = ns.Facade.Quests
+    return quests and quests.Xp and quests:Xp(q, self:Level()) or nil
+  end,
   Done = function(_, q) return turnedIn[q] == true or api.IsQuestCompleted(q) end,
   InLog = function(_, q) return not turnedIn[q] and api.IsQuestInLog(q) end,
   Complete = function(_, q) return api.IsQuestComplete(q) end,
@@ -158,7 +164,8 @@ local function remember(current)
       counts[s.why] = (counts[s.why] or 0) + 1
       if i <= SKIP_NAMED then first[#first + 1] = s.id .. "=" .. s.why end
     end
-    ns.Journal:Append("route-skip", step.id, { grey = counts.grey, abandoned = counts.abandoned, first = table.concat(first, "; ") })
+    ns.Journal:Append("route-skip", step.id, { grey = counts.grey, abandoned = counts.abandoned, section = counts.section,
+      first = table.concat(first, "; ") })
   end
 end
 
@@ -491,6 +498,9 @@ local function mapLevelOf(steps)
   return function(uiMapId) return levels[uiMapId] end
 end
 
+-- D47's watch over an absent giver and D46's open objectives on the way; defined with the NPC places below.
+local absence, openWork
+
 --- Puts the trainer the player chose (Route:Train), else a training stop, a class quest or a finished quest's turn-in
 --- ahead of the guide's step (RoutePort.Priority), for the player's own state only, unless the player skipped it; sets
 --- `note` when a key spell waits on money, and `later` to the class quest left for later (RoutePort.Priority's third
@@ -506,6 +516,16 @@ function Route:Prioritize(current, ctx, st)
     current.guided, current.value, current.inserted = current.value, chosen, true
     return current
   end
+  -- D47: the guide's step waits on a giver who is not here; the walk's next step shows meanwhile, the mark stays.
+  self.watched = current.value.variant ~= "inserted" and current.value or nil
+  local gone = absence(current.value, ctx)
+  if gone then
+    local after = ns.RoutePort.Upcoming(current.steps, ctx, st, 2)[2]
+    if after then
+      local meanwhile = ns.RoutePort.Meanwhile(current.value, after.step, gone.name, gone.why, self:View(after.step, ctx, st).text)
+      current.guided, current.value, current.inserted = current.value, meanwhile, true
+    end
+  end
   local training = ns.Facade.Training
   local stops = training ~= nil and ns.Features:IsOn("trainingStops")
   -- "now" or "way" (Training/Options.lua); nil when off.
@@ -513,15 +533,16 @@ function Route:Prioritize(current, ctx, st)
   local turnIns = ns.Features:IsOn("routeTurnIns")
   local flightPaths = ns.Flights ~= nil and ns.Features:IsOn("routeFlightPaths")
   if not (stops or classQuests or turnIns or flightPaths) then return current end
-  local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
   local player = playerPoint()
+  local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
   -- A flight path stop serves the map the player is on or the guide step's (RoutePort.FarFlight).
   local maps, at = {}, current.value.point
   if ctx.uiMapId then maps[ctx.uiMapId] = true end
   if at and at.uiMapId then maps[at.uiMapId] = true end
   local input = { stops = stops, classQuests = classQuests, turnIns = turnIns, training = p, player = player,
     step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {},
-    turnins = turnIns and finished(player, ctx.skipped) or {}, flightPaths = flightPaths,
+    turnins = turnIns and finished(player, ctx.skipped) or {}, work = turnIns and openWork(player, current, ctx) or {},
+    flightPaths = flightPaths,
     unlearned = flightPaths and ns.Flights:Unlearned(fpAhead(current.steps, current.position)) or {},
     shown = self.current and self.current.inserted and self.current.value.id or nil,
     maps = maps, level = ctx.level, mapLevel = mapLevelOf(current.steps), farFlights = {} }
@@ -550,6 +571,13 @@ function Route:Prioritize(current, ctx, st)
   self.farFlight = far
   -- A stop the player set aside (Skip step) stays aside.
   if step and not ns.RoutePort.Skipped(step, ctx) then current.guided, current.value, current.inserted = current.value, step, true end
+  -- Why an on-the-way objective stop shows (D46 "nearby", finding 6 "off-route"), or that none does, once per change.
+  local offered = step and step.why and step or nil
+  if offered or self.offered then
+    ns.Journal:AppendChanged("route-offer", offered and offered.id or "none", { why = offered and offered.why, candidates = #input.work,
+      shown = offered ~= nil and current.value == offered or nil, step = (current.guided or current.value).id }, tostring(offered and offered.id))
+  end
+  self.offered = offered
   return current
 end
 
@@ -627,6 +655,164 @@ local function objectivePlaces(e, info, places, seen, need)
       for _, p in ipairs(o.points or {}) do places[#places + 1] = place(p, o.text) end
     end
   end
+end
+
+-- D47 sightings by NPC id: { at, via } for the last time a nameplate, the mouseover, the target or a conversation
+-- showed each NPC. Read only (Core/ClientApi/Frames.lua UnitNpcId, NameplateNpcIds; Quests.lua TalkingNpcId).
+Route.sightings = {}
+local function sighted(npcId, via)
+  if npcId then Route.sightings[npcId] = { at = api.Now(), via = via } end
+end
+-- Route.watch: the watch over the shown step's giver, { stepId, questId, npcIds, name, why, since?, seen?, via?, taken?,
+-- absent? }.
+
+-- Says once per character what friendly nameplates are for and where to turn them on (D50); never sets the option.
+local function nameplateHint()
+  local c = ns.Plan:Character()
+  if c.nameplateHint or not api.GetCVar then return end
+  local on = api.GetCVar("nameplateShowFriends")
+  if on == nil or on == "1" then return end
+  c.nameplateHint = api.Now()
+  ns.Notices:Say("Tauracle: turn on friendly nameplates so the route sees quest givers who walk off or respawn"
+    .. " (Options > Interface > Names > Friendly Nameplates, or the game's equivalent).")
+  ns.Journal:Append("route-nameplates", "hint", { cvar = on })
+end
+
+-- The giver of a step's first open accept or turn-in when it may be away (RoutePort.MayBeAbsent), with its places.
+local function absentTarget(step, ctx)
+  for _, e in ipairs(step.elements or {}) do
+    if (e.kind == "accept" or e.kind == "turnin") and e.questId and ns.RoutePort.Element(e, ctx, state) == "open" then
+      local info = questInfo(e.questId)
+      local ids = info and ((e.kind == "accept" and info.starters or info.finishers) or {}) or {}
+      local npc = ids[1] and npcInfo(ids[1])
+      local why = info and ns.RoutePort.MayBeAbsent(step, e, info, npc)
+      if not why or #ids == 0 then return nil end
+      local places = npcPlaces(step, e, info)
+      return { questId = e.questId, npcIds = ids, name = (places[1] and places[1].name) or (npc and npc.name), why = why, places = places }
+    end
+  end
+  return nil
+end
+
+--- The watch, when the giver of `step` is absent now (RoutePort.Absent), else nil; journals `route-absent` when the
+--- verdict changes (absent: why, seconds near, the last sighting; back: how he was seen).
+absence = function(step, ctx)
+  if step.variant == "inserted" then return nil end
+  local target = absentTarget(step, ctx)
+  if not target then
+    Route.watch = nil
+    return nil
+  end
+  if not (Route.watch and Route.watch.stepId == step.id and Route.watch.questId == target.questId) then
+    Route.watch = { stepId = step.id, questId = target.questId, npcIds = target.npcIds, name = target.name, why = target.why }
+    nameplateHint()
+  end
+  local now = api.Now()
+  for _, id in ipairs(target.npcIds) do
+    local s = Route.sightings[id]
+    if s and (not Route.watch.seen or s.at > Route.watch.seen) then Route.watch.seen, Route.watch.via = s.at, s.via end
+  end
+  for _, shown in ipairs(api.NameplateNpcIds and api.NameplateNpcIds() or {}) do
+    for _, id in ipairs(target.npcIds) do if shown == id then sighted(id, "nameplate") Route.watch.seen, Route.watch.via = now, "nameplate" end end
+  end
+  local sight = api.UnitInSight and target.name and api.UnitInSight(target.name)
+  if sight then Route.watch.seen, Route.watch.via = now, sight end
+  local player, near = playerPoint(), false
+  for _, p in ipairs(target.places) do
+    local w = p.world
+    if player and w and w.inst == player.inst and (w.x - player.x) ^ 2 + (w.y - player.y) ^ 2 <= ns.RoutePort.ABSENT_YARDS ^ 2 then
+      near = true
+      break
+    end
+  end
+  Route.watch.since = near and (Route.watch.since or now) or nil
+  local verdict = ns.RoutePort.Absent(Route.watch, now)
+  if verdict and not Route.watch.absent then
+    Route.watch.absent = now
+    ns.Journal:Append("route-absent", Route.watch.name or "?", { step = step.id, quest = Route.watch.questId, why = Route.watch.why, verdict = verdict,
+      seconds = Route.watch.since and (now - Route.watch.since) or nil, seen = Route.watch.via })
+  elseif not verdict and Route.watch.absent then
+    Route.watch.absent, Route.watch.taken = nil, nil
+    ns.Journal:Append("route-absent", Route.watch.name or "?", { step = step.id, quest = Route.watch.questId, verdict = "back", seen = Route.watch.via })
+  end
+  return verdict and Route.watch or nil
+end
+
+-- A conversation with a watched giver: he is here, and the quest missing from what he offers means another player has
+-- it under way (an escort), so he counts as absent until seen again.
+local function talked()
+  local id = api.TalkingNpcId and api.TalkingNpcId("npc")
+  sighted(id, "talk")
+  if not (Route.watch and id) then return end
+  local mine = false
+  for _, n in ipairs(Route.watch.npcIds) do mine = mine or n == id end
+  if not mine then return end
+  local offered = false
+  local _, available = api.GossipQuests()
+  local _, greeting = api.GreetingQuests()
+  for _, list in ipairs({ available or {}, greeting or {} }) do
+    for _, q in ipairs(list) do offered = offered or q.id == Route.watch.questId end
+  end
+  if api.QuestId and api.QuestId() == Route.watch.questId then offered = true end
+  Route.watch.taken = not offered and api.Now() or nil
+end
+
+-- Points per quest weighed for the on-the-way objective stops. Basis: the Quests triage's POINTS (Features/Quests/Service.lua).
+local WORK_POINTS = 60
+local elsewhere = {}
+
+--- D46 and finding 6: each quest in the log not finished, not set aside ("<questId>:o") and not worked by the step shown,
+--- with the place nearest the player of an objective the log does not show finished (QuestieDB), else of a guide step
+--- anywhere in the route data that completes it (a talk objective: "Speak with someone in Ratchet"):
+--- { questId, questName, world, point, place?, talk?, why = "nearby" (the chain names it) | "off-route" (it never does) }.
+openWork = function(player, current, ctx)
+  local out = {}
+  if not (player and ns.Facade.Quests) then return out end
+  local here = {}
+  for _, e in ipairs(current.value.elements or {}) do if e.questId then here[e.questId] = true end end
+  local named = namedFrom(current.steps, 1)
+  for _, id in ipairs(api.QuestLogIds()) do
+    if not here[id] and not api.IsQuestComplete(id) and not (ctx.skipped and ctx.skipped[id .. ":o"]) then
+      local info = questInfo(id)
+      local log = api.QuestObjectives(id)
+      local best, bestYards, talk = nil, math.huge, false
+      local function consider(point, name)
+        local w = world(point)
+        if w and w.inst == player.inst then
+          local d = (w.x - player.x) ^ 2 + (w.y - player.y) ^ 2
+          if d < bestYards then best, bestYards = { point = point, world = w, name = name }, d end
+        end
+      end
+      local count = 0
+      for i, o in ipairs(info and info.objectives or {}) do
+        if not (log[i] and log[i].finished) then
+          for _, p in ipairs(o.points or {}) do
+            count = count + 1
+            if count > WORK_POINTS then break end
+            consider(p, o.name)
+          end
+        end
+      end
+      if not best and ns.GeneratedRoute then
+        local key = tostring(ctx.variant) .. ":" .. id
+        elsewhere[key] = elsewhere[key] or ns.RoutePort.Elsewhere(ns.GeneratedRoute.guides, ctx, id)
+        for _, s in ipairs(elsewhere[key]) do
+          local point = ns.RoutePort.MapPoint(s.point, api.MapPosFromWorld)
+          local target
+          for _, e in ipairs(s.elements) do if e.kind == "target" then target = target or e.name end end
+          if point then
+            consider(point, target)
+            talk = talk or target ~= nil
+          end
+        end
+      end
+      if best then
+        out[#out + 1] = { questId = id, questName = (info and info.name) or questName(id), world = best.world, point = best.point,
+          place = best.name, talk = talk, why = named[id] and "nearby" or "off-route" }
+      end
+    end
+  end
+  return out
 end
 
 -- The loop index per step id while the arrow walks a step's guide waypoints, and the place on a patrol path while it
@@ -1022,19 +1208,13 @@ local function questIds(step)
   return ids
 end
 
---- { [questId] = true } for the quests a step from the current one on names (and counts for this character), with the
---- route's current step; nil when there is no route step.
+--- { [questId] = true } for the quests the route will act on from the current step on (RoutePort.Ahead: a quest in the
+--- log only through an open objective or turn-in), with the route's current step; nil when there is no route step.
 function Route:Uses(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local current = self:Current(ctx, st)
   if not current then return nil end
-  local used = {}
-  for i = current.position, #current.steps do
-    for _, element in ipairs(current.steps[i].elements) do
-      local status, why = ns.RoutePort.Element(element, ctx, st)
-      if element.questId and (status ~= nil or why ~= nil) then used[element.questId] = true end
-    end
-  end
+  local used = ns.RoutePort.Ahead(current.steps, ctx, st, current.position)
   -- A quest in the log is never left behind: its steps behind the current one keep it on the route.
   for _, item in ipairs(ns.RoutePort.Behind(current.steps, ctx, st, current.position)) do
     for _, q in ipairs(item.quests) do used[q] = true end
@@ -1092,14 +1272,27 @@ function Route:Realignment(ctx)
         local info = questInfo(q)
         return info and tonumber(info.level) or nil
       end }
-      local position, step, why = ns.RoutePort.Realign(steps, ctx, state, look)
-      if not position then return nil end
       local saved = self:Mark(ctx.variant)
       local from = saved and ns.RoutePort.Find(steps, saved.id)
       if not from then
         ctx.mark = saved or {}
         from = ns.RoutePort.Start(steps, ctx, state)
       end
+      -- D48: experience over travel, never back before the mark for less than the triage's low-xp line.
+      local quests = ns.Facade.Quests
+      if quests and quests.Xp then
+        local _, needed = api.PlayerXP()
+        local player = playerPoint()
+        look.xp = function(q) return quests:Xp(q, ctx.level) end
+        look.from, look.least = from, (ns.QuestRules and ns.QuestRules.LOW_SHARE or 0) * (needed or 0)
+        look.seconds = function(s)
+          local w = world(self:Point(s))
+          if not (player and w and w.inst == player.inst) then return nil end
+          return math.sqrt((w.x - player.x) ^ 2 + (w.y - player.y) ^ 2) / Route.WALK_SPEED
+        end
+      end
+      local position, step, why = ns.RoutePort.Realign(steps, ctx, state, look)
+      if not position then return nil end
       if from == position then return nil end
       return { variant = ctx.variant, id = step.id, steps = steps, position = position, step = step, from = from, why = why,
         line = string.format("Realign: move from %s to %s — %s%s", guideLabel(steps, from), guideLabel(steps, position), stepWords(step),
@@ -1207,6 +1400,12 @@ end
 function Route:Follow()
   local current = self.current
   if not current then return end
+  -- The giver watched (D47) going absent or coming back changes the step shown.
+  if self.watched and not (api.OnTaxi and api.OnTaxi()) then
+    local was = Route.watch and Route.watch.absent ~= nil
+    absence(self.watched, self:Context())
+    if (Route.watch and Route.watch.absent ~= nil) ~= was then return self:Schedule() end
+  end
   local plan = self:Death(current) or self:Guide(current.value)
   local nearMoved = self:NearbyFlight(current)
   if nearMoved or (plan and plan.key or nil) ~= self.guideKey then self:Draw(current, plan) end
@@ -1383,6 +1582,16 @@ for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYE
   end)
 end
 if ns.RouteData then ns.RouteData:OnLoaded(redraw) end
+-- D47 sightings (read only): nameplates, the mouseover, the target, and conversations with quest givers.
+ns.Events:On("NAME_PLATE_UNIT_ADDED", function(unit) sighted(unit and api.UnitNpcId(unit), "nameplate") end)
+ns.Events:On("UPDATE_MOUSEOVER_UNIT", function() sighted(api.UnitNpcId("mouseover"), "mouseover") end)
+ns.Events:On("PLAYER_TARGET_CHANGED", function() sighted(api.UnitNpcId("target"), "target") end)
+for _, event in ipairs({ "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL" }) do
+  ns.Events:On(event, function()
+    talked()
+    schedule()
+  end)
+end
 
 ns.Facade:Register("Route", Route)
 ns.Boot:Step("Features\\Route\\Service.lua")
