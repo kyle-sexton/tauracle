@@ -2,5 +2,16 @@
   "wowRoot": "C:/Program Files (x86)/World of Warcraft/_forever_",
   "foreverdb": {
     "apiKey": ""
+  },
+  "webLimits": {
+    "dailyCap": 8,
+    "researchBudget": 200,
+    "floor": 150,
+    "failureRetryDays": 7,
+    "hosts": {
+      "*": { "concurrency": 2, "minIntervalMs": 250 },
+      "nether.wowhead.com": { "concurrency": 4, "minIntervalMs": 100 },
+      "wago.tools": { "concurrency": 2, "minIntervalMs": 250 }
+    }
   }
 }

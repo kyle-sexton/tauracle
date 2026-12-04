@@ -2,13 +2,29 @@
 // (403, 429, a challenge page) is read through the firecrawl CLI, which spends credits. Pages are cached under
 // data/web-cache/<host>/ with their url, fetch date, route and textHash (guide-text.mjs). Raw mode (`--raw`, opts.raw)
 // keeps the page's HTML (firecrawl `--format rawHtml`) under data/web-cache/.raw/<host>/<name>.html instead. Usage:
-//   node tools/web.mjs fetch <url> [--raw] [--max-age <days>] [--budget daily|research]
+//   node tools/web.mjs fetch <url> [--raw] [--max-age <days>] [--budget daily|research] [--plain-only] [--force]
 // Credit limits (data/refresh.json `web`, shared by every process through a lock file): no firecrawl call at or
-// below the floor of remaining credits; `daily` allows dailyCap credits a day (null: no cap), `research` a total
-// researchBudget. tauracle.config.json `webLimits` overrides each (webLimits()).
+// below the floor of remaining credits; `daily` allows dailyCap credits a day, `research` a total researchBudget
+// (null: no cap for either). tauracle.config.json `webLimits` overrides each (webLimits()), plus:
+//   failureRetryDays  a url whose last fetch failed is not fetched again for this many days unless opts.force
+//   hosts             { <host>|'*': { concurrency, minIntervalMs } } for plain requests (createLimiter)
+//
+// Cache index: one JSON record per cached url at <root>/.index/<host>/<name>.json, <root> being the markdown or the
+// raw cache root and <host>/<name> the body file's slug:
+//   { url, path: '<host>/<name>', via: 'plain'|'firecrawl', hash: sha256 hex of the body, etag, lastModified,
+//     fetchedAt: ISO time of the last 200 or 304, failure?: { at, code, reason, status? } }
+// A url that only ever failed has a record with url and failure alone. Body files and records are written to a
+// temporary file and renamed into place, each record under withLock on its own path, so concurrent processes see
+// either the old or the new copy. A refetch of a plain copy past maxAge sends its ETag and Last-Modified as
+// If-None-Match and If-Modified-Since; a 304 updates only the record's fetchedAt (and a new ETag or Last-Modified).
+//
+// fetchPage resolves { via: cache|not-modified|plain|firecrawl, path, text, hash, changed } and rejects with an
+// Error whose `code` callers branch on: FLOOR, DAILY_CAP, RESEARCH_BUDGET (credit limits, never recorded as a page
+// failure), CACHE_MISS (opts.cacheOnly), RECENTLY_FAILED (err.via 'recently-failed', err.failure the record),
+// FIRECRAWL, and for plain-only fetches WAF, HTTP_<status> or NETWORK.
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, openSync, closeSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -16,11 +32,24 @@ import { repoRoot } from './config.mjs';
 import { textHash } from './guide-text.mjs';
 
 const run = promisify(execFile);
-export const LIMITS = { dailyCap: 8, researchBudget: 200, floor: 150 };
+export const LIMITS = {
+  dailyCap: 8,
+  researchBudget: 200,
+  floor: 150,
+  failureRetryDays: 7,
+  hosts: { '*': { concurrency: 2, minIntervalMs: 250 }, 'nether.wowhead.com': { concurrency: 4, minIntervalMs: 100 }, 'wago.tools': { concurrency: 2, minIntervalMs: 250 } },
+};
+const DAY_MS = 86400000;
 
-/** The credit limits every caller uses: tauracle.config.json `webLimits` over LIMITS; `dailyCap: null` is no daily cap. */
-export const webLimits = (config = {}) => ({ ...LIMITS, ...config.webLimits });
+/** The limits every caller uses: tauracle.config.json `webLimits` over LIMITS, `hosts` merged per host. */
+export const webLimits = (config = {}) => ({ ...LIMITS, ...config.webLimits, hosts: { ...LIMITS.hosts, ...config.webLimits?.hosts } });
+
+/** { concurrency, minIntervalMs } for a host: its own entry over the '*' entry. */
+export const hostLimits = (limits, host) => ({ ...LIMITS.hosts['*'], ...limits?.hosts?.['*'], ...LIMITS.hosts[host], ...limits?.hosts?.[host] });
+
 const REFUSED = /<title>\s*(Just a moment|Attention Required)|cf-chl|challenge-platform|awsWafCookieDomainList|gokuProps/i;
+
+const typed = (code, message, extra = {}) => Object.assign(new Error(message, extra.cause ? { cause: extra.cause } : undefined), { code }, extra);
 
 /** { host, name } of the cache file for a url, under the cache root. */
 export const slug = (url, ext = 'md') => {
@@ -31,13 +60,44 @@ export const slug = (url, ext = 'md') => {
 /** The page body of a cache file: everything after the header's blank line. */
 export const rawBody = (text) => text.slice(text.indexOf('\n\n') + 2);
 
-function readCache(path, maxAgeDays, now) {
-  if (maxAgeDays === undefined || !existsSync(path)) return null;
-  const text = readFileSync(path, 'utf8');
-  const at = /^fetchedAt: (.+)$/m.exec(text)?.[1];
-  if (!at || now() - new Date(at) > maxAgeDays * 86400000) return null;
-  return text;
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+
+function locate(url, { cacheRoot, rawCacheRoot, raw = false }) {
+  const root = raw ? rawCacheRoot : cacheRoot;
+  const { host, name } = slug(url, raw ? 'html' : 'md');
+  return { host, rel: `${host}/${name}`, path: join(root, host, name), recordPath: join(root, '.index', host, `${name}.json`) };
 }
+
+/** Writes through a temporary file renamed into place; retries the rename a renaming peer briefly blocks (Windows). */
+function writeAtomic(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  writeFileSync(tmp, text);
+  for (let tries = 0; ; tries += 1) {
+    try {
+      renameSync(tmp, path);
+      return;
+    } catch (error) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || tries >= 20) {
+        rmSync(tmp, { force: true });
+        throw error;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
+const readRecord = (recordPath) => (existsSync(recordPath) ? JSON.parse(readFileSync(recordPath, 'utf8')) : null);
+
+/** The cache-index record of a url (see the header), or null; opts carries cacheRoot, rawCacheRoot and raw. */
+export const cacheRecord = (url, opts) => readRecord(locate(url, opts).recordPath);
+
+/** Replaces the url's record with change(previous record) under the record's lock. */
+const updateRecord = (recordPath, change) => withLock(recordPath, async () => {
+  const next = change(readRecord(recordPath));
+  writeAtomic(recordPath, `${JSON.stringify(next, null, 2)}\n`);
+  return next;
+});
 
 /** Runs body while holding the lock file beside the shared ledger (data/refresh.json). */
 export async function withLock(ledgerPath, body) {
@@ -70,9 +130,9 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
     if (web.day !== day) Object.assign(web, { day, creditsToday: 0 });
     web.researchUsed ??= 0;
     const remaining = await remainingCredits();
-    if (remaining <= limits.floor) throw new Error(`firecrawl credits ${remaining} are at or below the floor ${limits.floor}`);
-    if (budget === 'research' && web.researchUsed >= limits.researchBudget) throw new Error(`research budget of ${limits.researchBudget} credits is spent`);
-    if (budget !== 'research' && limits.dailyCap != null && web.creditsToday >= limits.dailyCap) throw new Error(`daily cap of ${limits.dailyCap} credits is spent`);
+    if (remaining <= limits.floor) throw typed('FLOOR', `firecrawl credits ${remaining} are at or below the floor ${limits.floor}`);
+    if (budget === 'research' && limits.researchBudget != null && web.researchUsed >= limits.researchBudget) throw typed('RESEARCH_BUDGET', `research budget of ${limits.researchBudget} credits is spent`);
+    if (budget !== 'research' && limits.dailyCap != null && web.creditsToday >= limits.dailyCap) throw typed('DAILY_CAP', `daily cap of ${limits.dailyCap} credits is spent`);
     if (budget === 'research') web.researchUsed += 1;
     else web.creditsToday += 1;
     Object.assign(web, { dailyCap: limits.dailyCap, researchBudget: limits.researchBudget, floor: limits.floor, remaining: remaining - 1 });
@@ -81,27 +141,124 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
   });
 }
 
-/** { via: cache|plain|firecrawl, path, text } for a url; see the header for the limits and raw mode. */
+/**
+ * A limiter: limit(fn) runs fn with at most `concurrency` in flight and starts spaced at least minIntervalMs apart.
+ * clock and sleep are injectable for tests.
+ */
+export function createLimiter({ concurrency = 1, minIntervalMs = 0 } = {}, { clock = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  let active = 0;
+  let nextStart = -Infinity;
+  const waiting = [];
+  const pump = () => {
+    while (active < concurrency && waiting.length) {
+      active += 1;
+      waiting.shift()();
+    }
+  };
+  return async (fn) => {
+    await new Promise((resolve) => { waiting.push(resolve); pump(); });
+    try {
+      const at = clock();
+      const start = Math.max(at, nextStart);
+      nextStart = start + minIntervalMs;
+      if (start > at) await sleep(start - at);
+      return await fn();
+    } finally {
+      active -= 1;
+      pump();
+    }
+  };
+}
+
+/** A host -> limiter function sharing one limiter per host for every caller in this process. */
+const processLimiters = new Map();
+export const hostLimiter = (limits) => (host) => {
+  if (!processLimiters.has(host)) processLimiters.set(host, createLimiter(hostLimits(limits, host)));
+  return processLimiters.get(host);
+};
+
+/** The plain request's outcome: { ok, status, text, etag, lastModified } or { failure: { code, reason, status? } }. */
+async function plainRequest(url, opts, headers) {
+  const { host } = new URL(url);
+  const limit = opts.limiter ? opts.limiter(host) : (fn) => fn();
+  let res;
+  try {
+    res = await limit(() => opts.plain(url, { headers }));
+  } catch (error) {
+    return { failure: { code: 'NETWORK', reason: error.message } };
+  }
+  if (res.status === 304) return { notModified: true, etag: res.etag, lastModified: res.lastModified };
+  if (res.status < 200 || res.status >= 300) return { failure: { code: `HTTP_${res.status}`, reason: `HTTP ${res.status}`, status: res.status } };
+  if (REFUSED.test(res.text)) return { failure: { code: 'WAF', reason: `challenge page (HTTP ${res.status})`, status: res.status } };
+  return { ok: true, text: res.text, etag: res.etag, lastModified: res.lastModified };
+}
+
+const fresh = (at, maxAgeDays, now) => maxAgeDays !== undefined && at && now() - new Date(at) <= maxAgeDays * DAY_MS;
+
+/** Fetches a url through the cache; see the header for the limits, raw mode, the index and the result. */
 export async function fetchPage(url, opts) {
-  const { cacheRoot, rawCacheRoot, now, maxAgeDays, raw = false } = opts;
-  const { host, name } = slug(url, raw ? 'html' : 'md');
-  const path = join(raw ? rawCacheRoot : cacheRoot, host, name);
-  const cached = readCache(path, maxAgeDays, now);
-  if (cached) return { via: 'cache', path, text: cached };
+  const { now, maxAgeDays, raw = false, force = false } = opts;
+  const { rel, path, recordPath } = locate(url, opts);
+  const record = readRecord(recordPath);
+  const cachedText = existsSync(path) ? readFileSync(path, 'utf8') : null;
+  const headerAt = cachedText ? /^fetchedAt: (.+)$/m.exec(cachedText)?.[1] : undefined;
+  const lastAt = [headerAt, record?.fetchedAt].filter(Boolean).sort().at(-1);
+  const hashOf = (text) => (record?.hash && record.path === rel ? record.hash : sha256(rawBody(text)));
+  if (cachedText && fresh(lastAt, maxAgeDays, now)) return { via: 'cache', path, text: cachedText, hash: hashOf(cachedText), changed: false };
+  if (opts.cacheOnly) throw typed('CACHE_MISS', 'not cached (cache only reads no network)');
+
+  const failure = record?.failure;
+  const retryDays = opts.limits?.failureRetryDays ?? LIMITS.failureRetryDays;
+  if (failure && !force && now() - new Date(failure.at) < retryDays * DAY_MS) {
+    const after = new Date(new Date(failure.at).getTime() + retryDays * DAY_MS).toISOString();
+    throw typed('RECENTLY_FAILED', `failed ${failure.at} (${failure.reason}); not retried before ${after}`, { via: 'recently-failed', failure });
+  }
+  const recordFailure = (f) => updateRecord(recordPath, (prev) => ({ ...(prev ?? { url }), failure: { at: now().toISOString(), ...f } }));
+
+  const validators = {};
+  if (cachedText && record?.via === 'plain' && record.path === rel) {
+    if (record.etag) validators['If-None-Match'] = record.etag;
+    if (record.lastModified) validators['If-Modified-Since'] = record.lastModified;
+  }
+  const plain = await plainRequest(url, opts, validators);
+  if (plain.notModified && Object.keys(validators).length) {
+    await updateRecord(recordPath, (prev) => {
+      const { failure: _cleared, ...kept } = prev;
+      return { ...kept, etag: plain.etag ?? prev.etag, lastModified: plain.lastModified ?? prev.lastModified, fetchedAt: now().toISOString() };
+    });
+    return { via: 'not-modified', path, text: cachedText, hash: record.hash, changed: false };
+  }
+
   let via = 'plain';
   let body;
-  const plain = await opts.plain(url).catch(() => ({ status: 0, text: '' }));
-  if (plain.status >= 200 && plain.status < 300 && !REFUSED.test(plain.text)) body = plain.text;
+  if (plain.ok) body = plain.text;
   else {
+    const failed = plain.failure ?? { code: `HTTP_304`, reason: 'HTTP 304 to an unconditional request', status: 304 };
+    if (opts.plainOnly || typeof opts.firecrawl !== 'function') {
+      await recordFailure(failed);
+      throw typed(failed.code, `${url}: ${failed.reason}`);
+    }
     await reserveCredit(opts);
     via = 'firecrawl';
-    body = await opts.firecrawl(url, raw ? 'rawHtml' : 'markdown');
+    try {
+      body = await opts.firecrawl(url, raw ? 'rawHtml' : 'markdown');
+    } catch (error) {
+      await recordFailure({ code: 'FIRECRAWL', reason: error.message });
+      throw typed('FIRECRAWL', error.message, { cause: error });
+    }
   }
-  const hash = raw ? createHash('sha256').update(body).digest('hex').slice(0, 16) : textHash(body);
-  const text = `url: ${url}\nfetchedAt: ${now().toISOString()}\nvia: ${via}\ntextHash: ${hash}\n\n${body}`;
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text);
-  return { via, path, text };
+  const fetchedAt = now().toISOString();
+  const guideHash = raw ? createHash('sha256').update(body).digest('hex').slice(0, 16) : textHash(body);
+  const text = `url: ${url}\nfetchedAt: ${fetchedAt}\nvia: ${via}\ntextHash: ${guideHash}\n\n${body}`;
+  const hash = sha256(body);
+  let previousHash;
+  await updateRecord(recordPath, (prev) => {
+    previousHash = prev?.hash;
+    writeAtomic(path, text);
+    const next = { url, path: rel, via, hash, etag: plain.ok ? plain.etag ?? null : null, lastModified: plain.ok ? plain.lastModified ?? null : null, fetchedAt };
+    return next;
+  });
+  return { via, path, text, hash, changed: previousHash !== hash };
 }
 
 const FIRECRAWL = join(homedir(), '.local', 'bin', 'firecrawl.ps1');
@@ -111,15 +268,17 @@ function firecrawlArgs(config, ...args) {
 }
 
 export function liveOptions(config = {}) {
+  const limits = webLimits(config);
   return {
     cacheRoot: join(repoRoot, 'data', 'web-cache'),
     rawCacheRoot: join(repoRoot, 'data', 'web-cache', '.raw'),
     ledgerPath: join(repoRoot, 'data', 'refresh.json'),
     now: () => new Date(),
-    limits: webLimits(config),
-    plain: async (url) => {
-      const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'text/html' } });
-      return { status: res.status, text: await res.text() };
+    limits,
+    limiter: hostLimiter(limits),
+    plain: async (url, { headers = {} } = {}) => {
+      const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'text/html', ...headers }, signal: AbortSignal.timeout(60000) });
+      return { status: res.status, text: await res.text(), etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined };
     },
     firecrawl: async (url, format = 'markdown') => {
       const out = join(repoRoot, 'data', 'web-cache', `.firecrawl-out.${format === 'rawHtml' ? 'html' : 'md'}`);
@@ -141,11 +300,16 @@ export function liveOptions(config = {}) {
 
 if (import.meta.main) {
   const [action, url, ...rest] = process.argv.slice(2);
-  if (action !== 'fetch' || !url) throw new Error('usage: node tools/web.mjs fetch <url> [--raw] [--max-age <days>] [--budget daily|research]');
+  if (action !== 'fetch' || !url) throw new Error('usage: node tools/web.mjs fetch <url> [--raw] [--max-age <days>] [--budget daily|research] [--plain-only] [--force]');
   const flag = (name) => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] : undefined; };
   const configPath = join(repoRoot, 'tauracle.config.json');
   const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
   const maxAge = flag('--max-age');
-  const page = await fetchPage(url, { ...liveOptions(config), maxAgeDays: maxAge === undefined ? undefined : Number(maxAge), budget: flag('--budget') ?? 'daily', raw: rest.includes('--raw') });
-  console.log(`via=${page.via} path=${page.path} bytes=${page.text.length}`);
+  try {
+    const page = await fetchPage(url, { ...liveOptions(config), maxAgeDays: maxAge === undefined ? undefined : Number(maxAge), budget: flag('--budget') ?? 'daily', raw: rest.includes('--raw'), plainOnly: rest.includes('--plain-only'), force: rest.includes('--force') });
+    console.log(`via=${page.via} path=${page.path} bytes=${page.text.length} hash=${page.hash} changed=${page.changed}`);
+  } catch (error) {
+    console.error(`fetch failed url=${url} code=${error.code ?? 'UNKNOWN'} via=${error.via ?? 'none'} reason="${error.message}"`);
+    process.exitCode = 1;
+  }
 }
