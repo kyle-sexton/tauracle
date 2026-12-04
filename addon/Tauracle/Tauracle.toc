@@ -113,6 +113,7 @@ Features\Quests\Dump.lua
 Features\Quests\Spots.lua
 Features\Quests\Share.lua
 Features\Quests\Learn.lua
+Features\Quests\Observed.lua
 Features\Quests\Sync.lua
 Features\Gear\Options.lua
 Features\Gear\ItemReader.lua

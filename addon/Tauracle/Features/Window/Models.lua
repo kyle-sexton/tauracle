@@ -289,8 +289,8 @@ function Models.Log(entries, kind, clock)
     choice = { label = "Show", value = kind or "all", choices = kinds, command = "log" } } }
 end
 
---- Tools: the report, a button for every command, each source's state ({ { id, status } }), and the learned spots
---- (spots = { own, caves, shared, agreed }, when known).
+--- Tools: the report, a button for every command, each source's state ({ { id, status } }), the game API probe, and
+--- the learned spots (spots = { own, caves, shared, agreed }, when known).
 function Models.Tools(report, sources, spots)
   local sections = withReport(report)
   add(sections, "Commands", {}, { actions = {
@@ -309,6 +309,9 @@ function Models.Tools(report, sources, spots)
   local lines = {}
   for i, s in ipairs(sources) do lines[i] = s.id .. ": " .. tostring(s.status) end
   add(sections, "Sources", lines)
+  add(sections, "Game API", {
+    "Dump API lists which quest map and objective functions this game client has, here and in the Log tab (kind api).",
+  }, { actions = { { label = "Dump API", command = "dump", args = { "api" } } } })
   if spots then
     add(sections, "Learned spots", {
       string.format("Yours: %d objective spots, %d cave entrances.", spots.own, spots.caves),

@@ -33,13 +33,45 @@ function ClientApi.QuestObjectiveProgress(questId, index)
   return plain(o.text), plain(o.numFulfilled), plain(o.numRequired)
 end
 
---- The objectives of a quest in the log, in the game's order: { { fulfilled, required, finished } }; {} when unknown.
+--- The objectives of a quest in the log, in the game's order: { { fulfilled, required, finished, type, text } }
+--- (type "item", "monster", "object", "event", ...; text with the progress in it, as the quest log shows it); {} when
+--- unknown.
 function ClientApi.QuestObjectives(questId)
   local out = {}
   for i, o in ipairs((C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)) or {}) do
-    out[i] = { fulfilled = plain(o.numFulfilled) or 0, required = plain(o.numRequired) or 0, finished = plain(o.finished) == true }
+    out[i] = { fulfilled = plain(o.numFulfilled) or 0, required = plain(o.numRequired) or 0, finished = plain(o.finished) == true,
+      type = plain(o.type), text = plain(o.text) }
   end
   return out
+end
+
+--- The game's map point for a quest in the log on map `uiMapId` ({ uiMapId, x, y }, x and y 0..1), from
+--- C_QuestLog.GetQuestsOnMap as installed QuestieTrace records it on Forever; nil when the quest has no point there or
+--- this client lacks the call.
+function ClientApi.QuestPoi(questId, uiMapId)
+  if not uiMapId or type(C_QuestLog.GetQuestsOnMap) ~= "function" then return nil end
+  for _, row in ipairs(C_QuestLog.GetQuestsOnMap(uiMapId) or {}) do
+    if plain(row.questID) == questId then
+      local x, y = plain(row.x), plain(row.y)
+      if x and y then return { uiMapId = uiMapId, x = x, y = y } end
+    end
+  end
+  return nil
+end
+
+--- `type()` of each quest map and objective function a Forever client may or may not have, in a fixed order:
+--- { { name, type } }. Reads each name only, calls none.
+function ClientApi.QuestApiTypes()
+  local log = C_QuestLog or {}
+  return {
+    { "C_QuestLog.GetQuestsOnMap", type(log.GetQuestsOnMap) },
+    { "C_QuestLog.GetNextWaypoint", type(log.GetNextWaypoint) },
+    { "C_QuestLog.GetDistanceSqToQuest", type(log.GetDistanceSqToQuest) },
+    { "C_QuestLog.GetMapForQuestPOIs", type(log.GetMapForQuestPOIs) },
+    { "QuestPOIGetIconInfo", type(QuestPOIGetIconInfo) },
+    { "GetQuestPOIBlobCount", type(GetQuestPOIBlobCount) },
+    { "GetQuestLogLeaderBoard", type(GetQuestLogLeaderBoard) },
+  }
 end
 
 --- The ids of the quests in the player's log, headers left out.

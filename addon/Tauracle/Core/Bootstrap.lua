@@ -52,10 +52,22 @@ local function tabFor(name) return ns.WindowModels and ns.WindowModels.COMMAND_T
 local function open(name) window():Open(tabFor(name)) end
 local function report(name, title, lines) window():Report(tabFor(name), title, lines) end
 
+-- /taur dump api: journals (kind api) which quest map and objective functions this client has, by type().
+local function dumpApi()
+  local data, lines = {}, {}
+  for i, probe in ipairs(api.QuestApiTypes()) do
+    data[probe[1]] = probe[2]
+    lines[i] = probe[1] .. ": " .. probe[2]
+  end
+  ns.Journal:Append("api", "quest-map", data)
+  report("dump", "Game API", lines)
+end
+
 -- /taur dump quests [uiMapId]: saves the decoded quest rows for a map, for test fixtures (tools/snapshot.mjs).
 -- /taur dump quests all: every map's quests and hostile NPCs into TauracleDump (Features/Quests/Dump.lua).
 function commands.dump(what, uiMapId)
-  if what ~= "quests" then return report("dump", "Dump", { "/taur dump quests [uiMapId | all]" }) end
+  if what == "api" then return dumpApi() end
+  if what ~= "quests" then return report("dump", "Dump", { "/taur dump quests [uiMapId | all] | dump api" }) end
   if uiMapId == "all" then
     open("dump")
     return ns.QuestDump:Start()
@@ -187,7 +199,7 @@ function commands.options() open("options") end
 function commands.status() open("status") end
 
 local USAGE = { "/taur [now | training | gear | quests | gathering | log | tools | settings]",
-  "/taur status | setup | combat [undo | preview | layout apply | layout undo] | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all]",
+  "/taur status | setup | combat [undo | preview | layout apply | layout undo] | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all] | dump api",
   "/taur route skip | unskip | exclude | include <uiMapId> | note [text] | share clear" }
 
 -- Guarded: a /reload after an update that added the window's files, before a client restart loads them, must still
