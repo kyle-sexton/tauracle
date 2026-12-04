@@ -243,6 +243,63 @@ describe("Window spell list", function()
   end)
 end)
 
+describe("Window quest log", function()
+  local keep, abandon, toggle = { on = true, run = function() end, tooltip = "Stop keeping: Tauracle judges this quest again" },
+    { run = function() end, tooltip = "Abandon this quest (asks first)" }, { open = true, run = function() end }
+  local horns = { id = 865, text = "[18] Raptor Horns", status = "3/8 done", right = "350 yd", difficulty = "easy", uiMapId = 1413,
+    tooltip = { "worth 1450 xp" }, keep = keep, abandon = abandon }
+  local hand = { id = 99048, text = "[9] A Missing Hand", status = "Not worth finishing", right = "", tooltip = { "grey" },
+    keep = { on = false, run = function() end, tooltip = "Keep: never offer to abandon this quest" } }
+  local sections = { { title = "The Barrens (2)", lines = {}, toggle = toggle, quests = { horns, hand } } }
+
+  it("draws a collapsing header, then one 18-high row per quest", function()
+    local rows = V.Rows(sections)
+    expect({ rows[1].kind, rows[1].text, rows[1].toggle, rows[2].kind, rows[2].quest, rows[3].quest })
+      .to_equal({ "toggle", "The Barrens (2)", toggle, "quest", horns, hand })
+    local canvas = { content = fake(), width = 300 }
+    expect(V.Draw(canvas, sections)).to_equal(20 + 18 + 18)
+  end)
+
+  it("colours the name by difficulty, shows the reason on hover, and runs the header, keep and X through the window", function()
+    local ran, tips = {}, {}
+    ns.Facade.Window.Run = function(_, action) ran[#ran + 1] = action end
+    api.ShowTextTooltip = function(_, lines) tips[#tips + 1] = lines[1] end
+    V.frame = nil
+    V:Show("quests", sections)
+    local header, first, second = V.pools.toggle[1], V.pools.quest[1], V.pools.quest[2]
+    expect(header.label.text).to_equal("[-] The Barrens (2)")
+    expect(first.label.text).to_equal("[18] Raptor Horns  |cff9d9d9d3/8 done|r")
+    first.scripts.OnEnter(first)
+    first.keep.scripts.OnEnter(first.keep)
+    first.abandon.scripts.OnEnter(first.abandon)
+    expect(tips).to_equal({ "worth 1450 xp", "Stop keeping: Tauracle judges this quest again", "Abandon this quest (asks first)" })
+    header.scripts.OnClick(header)
+    first.keep.scripts.OnClick(first.keep)
+    first.abandon.scripts.OnClick(first.abandon)
+    expect(ran).to_equal({ toggle, keep, abandon })
+    expect({ first.abandon.shown, second.abandon.shown, second.keep.shown }).to_equal({ true, false, true })
+    ns.Facade.Window.Run = function() end
+  end)
+
+  it("runs the View choice's own action with the value picked", function()
+    local picked, onSelect
+    api.RadioDropdown = function(_, _, _, select)
+      onSelect = select
+      local d = fake()
+      d.GenerateMenu = function() end
+      return d
+    end
+    ns.Facade.Window.Run = function(_, action, value) picked = { action, value } end
+    local action = { run = function() end }
+    V.frame = nil
+    V:Show("quests", { { title = "Quest log (0)", lines = {}, choice = { label = "View", value = "next",
+      choices = { { value = "next", label = "Next up" }, { value = "zone", label = "By zone" } }, action = action } } })
+    onSelect("zone")
+    expect(picked).to_equal({ action, "zone" })
+    ns.Facade.Window.Run = function() end
+  end)
+end)
+
 describe("Window buttons", function()
   it("fit their label: a long zone name widens its button and moves the next one along", function()
     local canvas = { content = fake(), width = 582 }

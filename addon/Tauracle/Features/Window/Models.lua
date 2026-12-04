@@ -184,27 +184,55 @@ function Models.Gear(last, running, clock, auto)
   return sections
 end
 
-local TRIAGE = { { "turnin", "Turn in on the way" }, { "elsewhere", "Ready to turn in elsewhere" },
-  { "abandon", "Not worth finishing" }, { "keep", "Keep" } }
+local DOT = " \194\183 "
+local STATUS = { turnin = "Turn in on the way", elsewhere = "Ready to turn in", abandon = "Not worth finishing", keep = "Keep" }
 
---- The Quests tab: each triage bucket with its quests; `abandon` (the Abandon these button) leads the Not worth
---- finishing buttons, and `rows` ({ [bucket] = actions }, Quests:RowActions) adds the per-quest Keep buttons.
-function Models.Quests(report, triage, abandon, rows)
-  local sections = withReport(report)
-  local total = 0
-  for _, part in ipairs(TRIAGE) do
-    local lines = {}
-    for i, q in ipairs(triage[part[1]] or {}) do
-      lines[i] = string.format("%s%s (%d): %s", q.level and ("[" .. q.level .. "] ") or "", q.name, q.id, q.reason)
-    end
-    total = total + #lines
-    local actions = {}
-    if part[1] == "abandon" and abandon then actions[1] = abandon end
-    for _, a in ipairs(rows and rows[part[1]] or {}) do actions[#actions + 1] = a end
-    local extra = #actions > 0 and { actions = actions } or nil
-    if #lines > 0 then add(sections, string.format("%s (%d)", part[2], #lines), lines, extra) end
+local function distance(yards)
+  if not yards then return nil end
+  return yards < 1000 and (yards .. " yd") or string.format("%.1fk yd", yards / 1000)
+end
+
+local function questRow(q, showZone)
+  local status = {}
+  if not q.complete and q.of then status[1] = string.format("%d/%d done", q.done or 0, q.of) end
+  status[#status + 1] = (q.bucket == "keep" and q.kept) and "Kept" or STATUS[q.bucket]
+  local right = {}
+  if showZone and q.zone then right[1] = q.zone end
+  right[#right + 1] = distance(q.yards)
+  local row = { id = q.id, difficulty = q.difficulty, uiMapId = q.uiMapId,
+    text = (q.level and ("[" .. q.level .. "] ") or "") .. q.name, status = table.concat(status, DOT),
+    right = table.concat(right, DOT), tooltip = { q.reason } }
+  if q.keep then
+    row.keep = { on = q.keep.on, run = q.keep.run, tooltip = q.keep.on and "Stop keeping: Tauracle judges this quest again"
+      or "Keep: never offer to abandon this quest" }
   end
-  if total == 0 then add(sections, "Quest log", { "No open quests in your log." }) end
+  if q.abandon then row.abandon = { run = q.abandon.run, tooltip = "Abandon this quest (asks first)" } end
+  return row
+end
+
+Models.ABANDON_OFF = "To abandon quests from this list, turn on \"Offer to abandon quests not worth finishing\" in Settings, Questing."
+
+function Models.Quests(report, log, abandon, on)
+  local sections = withReport(report)
+  local count = 0
+  for _, g in ipairs(log.groups) do count = count + #g.quests end
+  local actions = {}
+  if abandon then actions[1] = abandon end
+  if log.changed then actions[#actions + 1] = { label = "Reset view", run = function() on.reset() end } end
+  local lines = {}
+  if count == 0 then lines[1] = "No open quests in your log." end
+  if count > 0 and not log.abandonOn then lines[#lines + 1] = Models.ABANDON_OFF end
+  add(sections, string.format("Quest log (%d)", count), lines, {
+    choice = { label = "View", value = log.view, choices = ns.QuestLogView.VIEWS, action = { run = function(v) on.pick(v) end } },
+    actions = #actions > 0 and actions or nil })
+  for _, g in ipairs(log.groups) do
+    local rows = {}
+    if g.open then
+      for i, q in ipairs(g.quests) do rows[i] = questRow(q, log.view ~= "zone") end
+    end
+    add(sections, string.format("%s (%d)", g.title, #g.quests), {},
+      { toggle = { open = g.open, run = function() on.toggle(log.view, g.key) end }, quests = rows })
+  end
   add(sections, "Why is a quest not shown?", {}, { actions = { { label = "Why", command = "why", input = { label = "Quest id", value = "" } } } })
   return sections
 end

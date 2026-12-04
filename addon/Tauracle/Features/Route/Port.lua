@@ -384,7 +384,7 @@ end
 --- optional or completewith, and is not passed with a grey section, Port.SectionGrey). A grey quest, an abandoned
 --- accept, or an accept of a quest already taken is no work.
 function Port.Ahead(steps, ctx, state, position)
-  local out, section, greySection = {}, nil, false
+  local out, at, section, greySection = {}, {}, nil, false
   for i = position, #steps do
     local step = steps[i]
     if step.guide ~= section then section, greySection = step.guide, Port.SectionGrey(steps, i, ctx, state) end
@@ -396,13 +396,13 @@ function Port.Ahead(steps, ctx, state, position)
           local logged = state:InLog(q)
           if (logged and (e.kind == "complete" or e.kind == "turnin") and status == "open")
             or (not logged and e.kind == "accept" and (status == "open" or status == "unavailable")) then
-            out[q] = true
+            out[q], at[q] = true, i
           end
         end
       end
     end
   end
-  return out
+  return out, at
 end
 
 --- The steps behind `position` (the route's current step) that hold an open objective or turn-in of a quest in the

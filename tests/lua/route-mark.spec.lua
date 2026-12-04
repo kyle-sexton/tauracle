@@ -138,6 +138,8 @@ describe("Route mark", function()
     for i, item in ipairs(Route:Behind()) do behind[i] = item.step.id end
     expect(behind).to_equal({ "1-6 Mulgore#9", "1-6 Mulgore#10" })
     expect(Route:Uses()[747]).to_equal(true)
+    local _, _, at = Route:Uses()
+    expect(at[747]).to_equal(9)
     game.log[747], game.done[747] = nil, true
     expect(Route:Behind()).to_equal({})
     expect(Route:Uses()[747]).to_be_nil()

@@ -1,4 +1,5 @@
 -- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Features/Quests/LogView.lua
 -- loads: addon/Tauracle/Features/Window/Models.lua
 
 local ns = __addon_ns
@@ -135,47 +136,89 @@ describe("Gear tab", function()
 end)
 
 describe("Quests tab", function()
-  it("lists the log sorted into Turn in, Not worth finishing and Keep, each quest with its level and why", function()
-    local sections = M.Quests(nil, {
-      turnin = { { id = 865, name = "Raptor Horns", level = 18, reason = "on the way (about 120 yd off the route)" } },
-      keep = { { id = 871, name = "Disrupt the Attacks", level = 22, reason = "worth 1500 xp" }, { id = 5041, name = "Supplies", reason = "its level is not known" } },
-      abandon = { { id = 99048, name = "A Missing Hand", level = 9, reason = "grey, 10 xp, off the route" } } })
-    expect(sections[1]).to_equal({ title = "Turn in on the way (1)", lines = { "[18] Raptor Horns (865): on the way (about 120 yd off the route)" } })
-    expect(sections[2]).to_equal({ title = "Not worth finishing (1)", lines = { "[9] A Missing Hand (99048): grey, 10 xp, off the route" } })
-    expect(sections[3].lines).to_equal({ "[22] Disrupt the Attacks (871): worth 1500 xp", "Supplies (5041): its level is not known" })
-    expect(sections[4].actions[1].input.label).to_equal("Quest id")
+  local calls = {}
+  local on = {
+    pick = function(v) calls[#calls + 1] = "pick " .. v end,
+    toggle = function(v, k) calls[#calls + 1] = "toggle " .. v .. ":" .. k end,
+    reset = function() calls[#calls + 1] = "reset" end,
+  }
+  local keepRun, abandonRun = function() end, function() end
+  local horns = { id = 865, name = "Raptor Horns", level = 18, difficulty = "fair", bucket = "keep", done = 3, of = 8,
+    zone = "The Barrens", yards = 350, uiMapId = 1413, reason = "worth 1450 xp",
+    keep = { on = false, run = keepRun }, abandon = { run = abandonRun } }
+  local keg = { id = 819, name = "Chen's Empty Keg", level = 15, difficulty = "easy", bucket = "turnin", complete = true,
+    zone = "The Barrens", yards = 1300, reason = "ready: turn in at The Barrens", keep = { on = false, run = keepRun } }
+  local hand = { id = 99048, name = "A Missing Hand", level = 9, difficulty = "trivial", bucket = "abandon", done = 0, of = 1,
+    zone = "Durotar", reason = "grey, off the route", keep = { on = false, run = keepRun }, abandon = { run = abandonRun } }
+  local kept = { id = 5041, name = "Supplies", bucket = "keep", kept = true, reason = "you chose to keep it",
+    keep = { on = true, run = keepRun } }
+  local function log(view, groups, extra)
+    local l = { view = view, groups = groups, abandonOn = true }
+    for k, v in pairs(extra or {}) do l[k] = v end
+    return l
+  end
+
+  it("is one list: the quest log under its View choice, then a header per group with its count, then Why", function()
+    local sections = M.Quests(nil, log("next", { { key = "route", title = "On the route", open = true, quests = { horns, keg } },
+      { key = "elsewhere", title = "Elsewhere", open = true, quests = { hand } } }), nil, on)
+    expect(titles(sections)).to_equal({ "Quest log (3)", "On the route (2)", "Elsewhere (1)", "Why is a quest not shown?" })
+    local choice = sections[1].choice
+    expect({ choice.label, choice.value, #choice.choices }).to_equal({ "View", "next", 4 })
+    choice.action.run("zone")
+    sections[2].toggle.run()
+    expect(calls).to_equal({ "pick zone", "toggle next:route" })
   end)
 
-  it("lists quests ready to turn in far away under Ready to turn in elsewhere, after Turn in on the way, the zone named", function()
-    local sections = M.Quests(nil, {
-      turnin = { { id = 819, name = "Chen's Empty Keg", level = 15, reason = "ready: turn in at The Barrens" } },
-      elsewhere = { { id = 99048, name = "A Missing Hand", level = 9, reason = "ready: turn in at Durotar" } },
-      keep = {}, abandon = {} })
-    expect(titles(sections)).to_equal({ "Turn in on the way (1)", "Ready to turn in elsewhere (1)", "Why is a quest not shown?" })
-    expect(sections[2].lines).to_equal({ "[9] A Missing Hand (99048): ready: turn in at Durotar" })
+  it("draws each row as [level] name with progress and triage status, zone and distance, the reason on hover", function()
+    local rows = M.Quests(nil, log("next", { { key = "all", title = "Nearest first", open = true, quests = { horns, keg, hand, kept } } }),
+      nil, on)[2].quests
+    local function view(r) return { r.text, r.status, r.right, r.difficulty, r.tooltip[1] } end
+    expect({ view(rows[1]), view(rows[2]), view(rows[3]), view(rows[4]) }).to_equal({
+      { "[18] Raptor Horns", "3/8 done \194\183 Keep", "The Barrens \194\183 350 yd", "fair", "worth 1450 xp" },
+      { "[15] Chen's Empty Keg", "Turn in on the way", "The Barrens \194\183 1.3k yd", "easy", "ready: turn in at The Barrens" },
+      { "[9] A Missing Hand", "0/1 done \194\183 Not worth finishing", "Durotar", "trivial", "grey, off the route" },
+      { "Supplies", "Kept", "", nil, "you chose to keep it" },
+    })
+    expect(rows[1].uiMapId).to_equal(1413)
   end)
 
-  it("puts the one-click Abandon button on the Not worth finishing part only", function()
-    local button = { label = "Abandon these 1", run = function() end }
-    local sections = M.Quests(nil, { turnin = {}, keep = { { id = 2, name = "K", reason = "on the route" } },
-      abandon = { { id = 1, name = "A", reason = "grey, off the route" } } }, button)
-    expect(sections[1].actions).to_equal({ button })
-    expect(sections[2].actions).to_be_nil()
+  it("leaves the zone off the rows where the group header already names it", function()
+    local rows = M.Quests(nil, log("zone", { { key = "The Barrens", title = "The Barrens", open = true, quests = { horns } } }), nil, on)[2].quests
+    expect(rows[1].right).to_equal("350 yd")
   end)
 
-  it("puts each quest's Keep button after the Abandon button, and a Stop keeping button under Keep", function()
-    local button = { label = "Abandon these 1", run = function() end }
-    local keepA = { label = "Keep A", run = function() end }
-    local stopK = { label = "Stop keeping K", run = function() end }
-    local sections = M.Quests(nil, { turnin = {}, keep = { { id = 2, name = "K", reason = "you chose to keep it", kept = true } },
-      abandon = { { id = 1, name = "A", reason = "grey, off the route" } } }, button, { abandon = { keepA }, keep = { stopK } })
-    expect(sections[1].actions).to_equal({ button, keepA })
-    expect(sections[2].actions).to_equal({ stopK })
+  it("gives each row a keep toggle and an X that say what they do, the toggle saying so once kept", function()
+    local rows = M.Quests(nil, log("next", { { key = "all", title = "Nearest first", open = true, quests = { horns, kept } } }), nil, on)[2].quests
+    expect({ rows[1].keep.on, rows[1].keep.tooltip, rows[1].keep.run == keepRun }).to_equal({ false, "Keep: never offer to abandon this quest", true })
+    expect({ rows[1].abandon.tooltip, rows[1].abandon.run == abandonRun }).to_equal({ "Abandon this quest (asks first)", true })
+    expect({ rows[2].keep.on, rows[2].keep.tooltip, rows[2].abandon }).to_equal({ true, "Stop keeping: Tauracle judges this quest again", nil })
+  end)
+
+  it("draws a collapsed group's header with its count and none of its rows", function()
+    local s = M.Quests(nil, log("zone", { { key = "Durotar", title = "Durotar", open = false, quests = { hand } } }), nil, on)[2]
+    expect({ s.title, s.toggle.open, #s.quests }).to_equal({ "Durotar (1)", false, 0 })
+  end)
+
+  it("puts the one bulk Abandon button and, once the view differs from the defaults, Reset view at the top", function()
+    local bulk = { label = "Abandon all not worth finishing (1)", run = function() end }
+    local top = M.Quests(nil, log("zone", {}, { changed = true }), bulk, on)[1]
+    expect({ top.actions[1], top.actions[2].label }).to_equal({ bulk, "Reset view" })
+    calls = {}
+    top.actions[2].run()
+    expect(calls).to_equal({ "reset" })
+    expect(M.Quests(nil, log("next", {}), nil, on)[1].actions).to_be_nil()
+  end)
+
+  it("says where to turn abandoning on while the switch is off", function()
+    local off = M.Quests(nil, log("next", { { key = "all", title = "Nearest first", open = true, quests = { kept } } }, { abandonOn = false }), nil, on)
+    expect(off[1].lines).to_equal({ "To abandon quests from this list, turn on \"Offer to abandon quests not worth finishing\" in Settings, Questing." })
+    expect(M.Quests(nil, log("next", { { key = "all", title = "Nearest first", open = true, quests = { kept } } }), nil, on)[1].lines).to_equal({})
   end)
 
   it("puts a /taur why answer first and says when the log is empty", function()
-    local sections = M.Quests({ title = "Why quest 5", lines = { "x" } }, { turnin = {}, keep = {}, abandon = {} })
-    expect(titles(sections)).to_equal({ "Why quest 5", "Quest log", "Why is a quest not shown?" })
+    local sections = M.Quests({ title = "Why quest 5", lines = { "x" } }, log("next", {}), nil, on)
+    expect(titles(sections)).to_equal({ "Why quest 5", "Quest log (0)", "Why is a quest not shown?" })
+    expect(sections[2].lines).to_equal({ "No open quests in your log." })
   end)
 end)
 

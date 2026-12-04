@@ -189,6 +189,19 @@ function Rules.IsGrey(questId, questLevel, playerLevel, greenRange)
   return questLevel < playerLevel - range
 end
 
+function Rules.Difficulty(questId, questLevel, playerLevel, greenRange)
+  local native = questId and api.QuestDifficulty and api.QuestDifficulty(questId)
+  if native then return native end
+  if questLevel == -1 then questLevel = playerLevel end
+  if not questLevel or questLevel <= 0 then return nil end
+  local diff = questLevel - playerLevel
+  if diff >= 5 then return "impossible" end
+  if diff >= 3 then return "difficult" end
+  if diff >= -2 then return "fair" end
+  if -diff <= (greenRange or 5) then return "easy" end
+  return "trivial"
+end
+
 local function grey(level, who, id) return Rules.IsGrey(id, level, who.level, who.greenRange or 5) end
 
 local function progressed(q)
