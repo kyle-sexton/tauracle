@@ -5,14 +5,18 @@
 //   node tools/consensus.mjs [--quest <id>] [--dry-run] [--max-pages <n>] [--budget daily|research]
 //                            [--config <tauracle.config.json>] [--data <data/quests>] [--observed <file>] [--questie <QuestieDB folder>]
 //                            [--cache-only] [--out <folder for quests.json and checked.json, default data/overrides>]
-//                            [--all]
+//                            [--all] [--tooltip-max-age <days>] [--tooltip-fresh <file: JSON array of quest ids>]
+// Quest tooltips are read again after --tooltip-max-age days (default 1); the ids --tooltip-fresh names are read again
+// now. tools/forever.mjs --daily passes 7 and the quests its tooltip step fetched on a day the build gate held.
 // --all checks every QuestieDB quest in data/quests as well as the route and the game record, merges into the existing
 // overrides, prints `progress done=<n>/<total> pages=<p> credits=<c>` every PROGRESS_EVERY quests and writes
 // quests.json and checked.json at each of those lines, so a killed run resumes from what it wrote and the page cache.
 // Wowhead pages (Firecrawl raw HTML through tools/web.mjs, one credit each) are read only when a quest is new to the
 // raw cache, its tooltip hash changed, or QuestieDB's version changed (data/overrides/checked.json); otherwise the
-// cached page is used. A page whose fetch failed is recorded in checked.json (`failed`: url -> { at, reason,
-// tooltipHash, questieVersion }) and tried again only after RETRY_DAYS or when the quest's inputs change. A quest with
+// cached page is used. A page whose fetch failed is recorded in checked.json (`failed`: url -> { at, reason, code,
+// tooltipHash, questieVersion }); tools/web.mjs failureClass sorts it: a transient failure (5xx, 429, network,
+// challenge page) is tried again on the next run, a permanent one only after RETRY_DAYS or when the quest's inputs
+// change. --all takes the shared run lock (tools/forever/lib/runlock.mjs); a blocked run logs that and exits 0. A quest with
 // a page it could not read keeps its existing override unchanged. ForeverDB is read only with tauracle.config.json `foreverdb.apiKey`.
 // QuestieDB objective `count` in data/quests is not a count (the dump writes QuestieDB's icon type there), so it is
 // never read; counts come from the game or Wowhead only.
@@ -22,7 +26,8 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from './config.mjs';
 import { compileInstalled, readQuestData, routeQuestIds } from './route.mjs';
-import { fetchPage, liveOptions, rawBody, slug } from './web.mjs';
+import { failureClass, fetchPage, liveOptions, rawBody, slug } from './web.mjs';
+import { withRunLock } from './forever/lib/runlock.mjs';
 
 // ---- Precedence (research section 5): sources per field, best first.
 
@@ -42,7 +47,7 @@ export const MIN_SOURCE_SHARE = 0.01;
 const MAX_SOURCE_PAGES = 3;
 /** Quests between progress lines and checkpoint writes. */
 export const PROGRESS_EVERY = 50;
-/** Days before a page whose fetch failed is tried again, unless the quest's inputs change first. */
+/** Days before a page whose fetch failed permanently is tried again, unless the quest's inputs change first. */
 export const RETRY_DAYS = 7;
 /** A read stopped by --cache-only, --dry-run, a credit limit or a failed credit check: no failure of the page, so it is not recorded. */
 const STOPPED = /--cache-only|--dry-run|at or below the floor|budget of \d+ credits is spent|daily cap of \d+ credits is spent|firecrawl credit check failed/;
@@ -444,13 +449,14 @@ const headerDate = (text) => /^fetchedAt: (.+)$/m.exec(text)?.[1] ?? null;
  * One consensus run. deps: { questIds, questie: Map id->row, observed: {id: entry}, questieVersion, state: {id:
  * {tooltipHash, questieVersion}}, existing: overrides object, read(url, { raw, maxAgeDays }) -> { via, text }
  * (tools/web.mjs fetchPage), cached(url, raw) -> boolean, foreverdb(id) -> json text | null (null: no key),
- * areas, maxPages, merge, every, progress(line), checkpoint({ overrides, state }) }. Every `every` quests and after
+ * areas, maxPages, merge, every, progress(line), checkpoint({ overrides, state }), tooltipMaxAgeDays (default 1),
+ * tooltipFresh (Set of quest ids whose tooltip is read again now) }. Every `every` quests and after
  * the last, progress gets `progress done=<n>/<total> pages=<p> credits=<c> failed=<f>` and checkpoint the results so far.
  * Returns { lines, overrides, state, code }.
  */
 export async function runConsensus(deps) {
   const { questIds, questie, observed = {}, questieVersion, state = {}, existing = {}, read, cached, foreverdb = null, areas, maxPages = Infinity, merge = false, now = () => null,
-    every = PROGRESS_EVERY, progress = null, checkpoint = null } = deps;
+    every = PROGRESS_EVERY, progress = null, checkpoint = null, tooltipMaxAgeDays = 1, tooltipFresh = null } = deps;
   const lines = [];
   const overrides = merge ? { ...existing } : {};
   const nextState = { ...state };
@@ -474,10 +480,11 @@ export async function runConsensus(deps) {
     if (!fresh && cached(url, true)) return spent(await read(url, { raw: true, maxAgeDays: Infinity }));
     const recorded = failedNow.get(url) ?? quest.prior?.failed?.[url];
     const sameInputs = recorded && !quest.changed && recorded.tooltipHash === quest.inputs.tooltipHash && recorded.questieVersion === quest.inputs.questieVersion;
-    if (failedNow.has(url) || (sameInputs && Date.parse(now()) - Date.parse(recorded.at) < RETRY_DAYS * DAY)) {
+    const waits = sameInputs && failureClass({ code: recorded.code, reason: recorded.reason, transient: recorded.transient }) === 'permanent' && Date.parse(now()) - Date.parse(recorded.at) < RETRY_DAYS * DAY;
+    if (failedNow.has(url) || waits) {
       quest.failed[url] = recorded;
       quest.unread = true;
-      lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="failed ${recorded.at}: ${recorded.reason}; tried again after ${RETRY_DAYS} days or when the quest's inputs change"`);
+      lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="failed ${recorded.at}: ${recorded.reason}; ${waits ? `tried again after ${RETRY_DAYS} days or when the quest's inputs change` : 'tried again next run'}"`);
       return null;
     }
     if (pagesRead >= maxPages) { quest.unread = true; lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="page budget of ${maxPages} spent"`); return null; }
@@ -491,7 +498,7 @@ export async function runConsensus(deps) {
       lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="${error.message}"`);
       if (!STOPPED.test(error.message)) {
         failures += 1;
-        const record = { at: now(), reason: error.message, ...quest.inputs };
+        const record = { at: now(), reason: error.message, ...(error.code && { code: error.code }), ...quest.inputs };
         failedNow.set(url, record);
         quest.failed[url] = record;
       }
@@ -507,7 +514,7 @@ export async function runConsensus(deps) {
       const game = observed[questId] ?? null;
       let tip = null;
       try {
-        const t = spent(await read(`${TOOLTIP}/${questId}`, { raw: false, maxAgeDays: 1 }));
+        const t = spent(await read(`${TOOLTIP}/${questId}`, { raw: false, maxAgeDays: tooltipFresh?.has(questId) ? 0 : tooltipMaxAgeDays }));
         tip = parseTooltip(rawBody(t.text));
       } catch (error) {
         if (error instanceof ParseError) throw error;
@@ -610,10 +617,18 @@ function writeAtomic(path, text) {
 async function main() {
   const { values: cli } = parseArgs({
     options: {
-      quest: { type: 'string' }, all: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'cache-only': { type: 'boolean' }, 'max-pages': { type: 'string' }, budget: { type: 'string' },
+      quest: { type: 'string' }, all: { type: 'boolean' }, 'tooltip-max-age': { type: 'string' }, 'tooltip-fresh': { type: 'string' }, 'dry-run': { type: 'boolean' }, 'cache-only': { type: 'boolean' }, 'max-pages': { type: 'string' }, budget: { type: 'string' },
       config: { type: 'string' }, data: { type: 'string' }, observed: { type: 'string' }, questie: { type: 'string' }, out: { type: 'string' },
     },
   });
+  if (cli.all) {
+    await withRunLock(() => consensusMain(cli));
+    return;
+  }
+  await consensusMain(cli);
+}
+
+async function consensusMain(cli) {
   const configPath = cli.config ?? join(repoRoot, 'tauracle.config.json');
   const config = readJson(configPath, {});
   const addons = config.wowRoot ? join(config.wowRoot, 'Interface', 'AddOns') : null;
@@ -682,6 +697,8 @@ async function main() {
     state: readJson(statePath, {}), existing: readJson(overridesPath, {}), merge: Boolean(cli.quest !== undefined || cli.all),
     progress: (line) => console.log(line), checkpoint: cli.all && !dryRun ? write : null,
     maxPages: cli['max-pages'] === undefined ? Infinity : Number(cli['max-pages']), now: () => new Date().toISOString(),
+    tooltipMaxAgeDays: cli['tooltip-max-age'] === undefined ? 1 : Number(cli['tooltip-max-age']),
+    tooltipFresh: cli['tooltip-fresh'] ? new Set(readJson(cli['tooltip-fresh'], [])) : null,
   });
   for (const l of result.lines) console.log(l);
   if (dryRun) console.log('dry-run: wrote nothing');
