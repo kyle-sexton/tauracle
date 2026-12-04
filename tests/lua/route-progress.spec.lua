@@ -51,7 +51,6 @@ describe("Route progress past a done element a later step names again", function
     { "accept then its turn-in", { kind = "accept", questId = 101 }, { kind = "turnin", questId = 101 } },
     { "another objective", { kind = "complete", questId = 100 }, { kind = "complete", questId = 100, objective = 1 } },
     { "a higher level", { kind = "xp", level = 20 }, { kind = "xp", level = 22 } },
-    { "another flight path", { kind = "fp", location = "Crossroads" }, { kind = "fp", location = "Camp Taurajo" } },
     { "the same element filtered out before", { kind = "accept", questId = 100, filter = "Hunter" }, { kind = "accept", questId = 100 } },
   }
   for _, case in ipairs(LATER) do
@@ -61,4 +60,10 @@ describe("Route progress past a done element a later step names again", function
       expect(Port.Current(route, context(), state).id).to_equal("next")
     end)
   end
+
+  it("another flight path: later known flight paths leave the route on the untaken earlier quest", function()
+    local route = { step("untaken", OPEN), step("first", { kind = "fp", location = "Crossroads" }),
+      step("later", { kind = "fp", location = "Camp Taurajo" }), step("next", { kind = "accept", questId = 300 }) }
+    expect(Port.Current(route, context(), state).id).to_equal("untaken")
+  end)
 end)

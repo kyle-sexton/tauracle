@@ -226,7 +226,8 @@ end
 
 --- The faction's flight masters (Flights:Masters) none of whose paths the character knows, except one an `ahead`
 --- location (a guide step's `.fp`) names: { id, name, town, location (the taxi name, or the zone while the data cannot
---- tell several apart), point, world }. None until a flight master's map has been read, as Flights:Knows.
+--- tell several apart), names (the taxi names it may be), point, world }. None until a flight master's map has been
+--- read, as Flights:Knows.
 function Flights:Unlearned(ahead)
   local r, out = record(), {}
   if not r.seen then return out end
@@ -239,10 +240,73 @@ function Flights:Unlearned(ahead)
     if not skip then
       local one = #m.names == 1 and m.names[1]
       out[#out + 1] = { id = m.id, name = m.name, town = one and string.match(one, "^%s*([^,]-)%s*,") or m.zone,
-        location = one or m.zone, point = m.point, world = m.world }
+        location = one or m.zone, names = m.names, point = m.point, world = m.world }
     end
   end
   return out
+end
+
+-- Yards: an unlearned flight master this near the player is named on the step frame, on the route or off it. Basis:
+-- Freewind Post's quest givers (RestedXP's 26-30 Thousand Needles steps 93-97) stand within about 90 yards of Nyse, its
+-- flight master; 150 takes in such a town and stays well inside SERVE_REACH's town-across.
+Flights.NEAR_REACH = 150
+
+-- Whether one of `locations` (`.fp` locations) names one of the taxi names `names` (Flights.Matches).
+local function named(locations, names)
+  for _, location in ipairs(locations or {}) do
+    for _, name in ipairs(names) do
+      if Flights.Matches(name, location) then return true end
+    end
+  end
+  return false
+end
+
+-- The `.fp` locations among a step's elements.
+local function fpLocations(elements)
+  local out = {}
+  for _, e in ipairs(elements or {}) do
+    if e.kind == "fp" and e.location then out[#out + 1] = e.location end
+  end
+  return out
+end
+
+--- The nearest flight master of `unlearned` (Flights:Unlearned's) on the continent of `player` (a world point) within
+--- NEAR_REACH, passing over one whose path the step shown (`elements`) gets: that entry with `yards`, or nil. Pure.
+--- Also returns why: "near" (one returned), "step" (the step shown gets the one in reach), "far" (none in reach), or
+--- "none" (none on the continent, or no position); then the nearest weighed and its yards.
+function Flights.Nearest(unlearned, player, elements)
+  if not player then return nil, "none" end
+  local here = fpLocations(elements)
+  local best, bestYards, nearest, nearestYards, held = nil, nil, nil, nil, nil
+  for _, m in ipairs(unlearned) do
+    if m.world and m.world.inst == player.inst then
+      local d = yards(m.world, player)
+      local names = m.names or { m.location }
+      local why = (d > Flights.NEAR_REACH and "far") or (named(here, names) and "step") or nil
+      if not why and (not best or d < bestYards) then best, bestYards = m, d end
+      if why == "step" and (not held or d < held.yards) then held = { m = m, yards = d, why = why } end
+      if not nearest or d < nearestYards then nearest, nearestYards = m, d end
+    end
+  end
+  if best then
+    local near = {}
+    for k, v in pairs(best) do near[k] = v end
+    near.yards = bestYards
+    return near, "near", best, bestYards
+  end
+  if held then return nil, held.why, held.m, held.yards end
+  return nil, nearest and "far" or "none", nearest, nearestYards
+end
+
+--- Flights.Nearest over the paths this character lacks; nil and "unread" until a flight master's map has been read.
+function Flights:Nearby(player, elements)
+  if not record().seen then return nil, "unread" end
+  return Flights.Nearest(self:Unlearned(), player, elements)
+end
+
+--- The step frame's line for a flight master near: "Get the flight path: Nyse, Freewind Post (35 yd)".
+function Flights.NearLine(near)
+  return string.format("Get the flight path: %s, %s (%d yd)", near.name or "?", near.town or "?", math.floor(near.yards + 0.5))
 end
 
 -- Whether every taxi name a flight master may be is a path the character has, by its exact name: Flights:Knows matches a

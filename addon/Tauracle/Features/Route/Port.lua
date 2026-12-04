@@ -167,9 +167,10 @@ function Port.Skipped(step, ctx)
 end
 
 --- Up to n steps to do, from now on, each { step, position }: steps that apply, block and are not done, at or
---- after the last step with a finished quest, xp or fp element no earlier step names, so a quest the player skipped
---- never pulls the route back and one named again later never pushes it past the steps between. Aggregate steps
---- never set that mark: their quests are done in any order (some through RestedXP).
+--- after the last step with a finished quest or xp element no earlier step names, so a quest the player skipped
+--- never pulls the route back and one named again later never pushes it past the steps between. A known flight path
+--- (fp) completes its own step but sets no mark, so a path learned early skips no open step. Aggregate steps never set
+--- that mark: their quests are done in any order (some through RestedXP).
 --- Guides whose top level is below the player's are skipped. The first also carries `passed`: the accept elements
 --- the player cannot take yet on the steps from that mark up to it, which is why the route moved on.
 -- Aggregate routes run to thousands of steps and set no mark, so one pass stops at the n-th open step.
@@ -210,7 +211,9 @@ function Port.Upcoming(steps, ctx, state, n)
         local first = key and not seen[key]
         if key then seen[key] = true end
         if status == "done" then
-          if first and step.variant ~= "aggregate" then mark = i end
+          -- A flight path learned before its guide step (a nudge near its flight master) passes that step only:
+          -- it never moves the route past the open steps before it.
+          if first and step.variant ~= "aggregate" and element.kind ~= "fp" then mark = i end
         elseif status == "open" then
           count = count + 1
         end

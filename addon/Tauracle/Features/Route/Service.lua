@@ -985,6 +985,12 @@ function Route:Draw(current, plan)
     target = { uiMapId = a.uiMapId, instance = a.instance, x = a.x, y = a.y, area = a.area, trail = a.trail, sight = a.sight,
       leg = { kind = plan.kind, name = plan.into } }
   end
+  -- A flight master near whose path the character lacks (Route:NearbyFlight) has the arrow until the path is learned;
+  -- a ghost's arrow keeps to the corpse.
+  local near = self.nearby
+  if target and near and near.point and not plan.death then
+    target = { uiMapId = near.point.uiMapId, x = near.point.x, y = near.point.y, leg = { kind = "fp", name = "Flight path: " .. near.name } }
+  end
   ns.Arrow:SetTarget(target)
   -- The patrol of the step's NPC on the world map, beside the guide's own lines.
   local path = plan and plan.path or nil
@@ -1000,7 +1006,28 @@ function Route:Follow()
   local current = self.current
   if not current then return end
   local plan = self:Death(current) or self:Guide(current.value)
-  if (plan and plan.key or nil) ~= self.guideKey then self:Draw(current, plan) end
+  local nearMoved = self:NearbyFlight(current)
+  if nearMoved or (plan and plan.key or nil) ~= self.guideKey then self:Draw(current, plan) end
+end
+
+--- The flight master near the player whose path the character lacks (Flights:Nearby, under `routeFlightPaths`), on the
+--- route or off it, unless the step shown gets it (a path learned before the guide's own step skips no open step,
+--- RoutePort.Upcoming): kept as `nearby`, its line given to the step frame, and journaled
+--- ("fp-nearby": the nearest one weighed, its yards and why it shows or not) each time that verdict changes. Returns
+--- whether the flight master shown changed.
+function Route:NearbyFlight(current)
+  local near, why, weighed, yards = nil, "off", nil, nil
+  if current and ns.Flights and ns.Features:IsOn("routeFlightPaths") and not (api.OnTaxi and api.OnTaxi()) then
+    near, why, weighed, yards = ns.Flights:Nearby(playerPoint(), current.value.elements)
+  end
+  local id = weighed and weighed.id or nil
+  ns.Journal:AppendChanged("fp-nearby", weighed and weighed.name or "none",
+    { id = id, why = why, yards = yards and math.floor(yards + 0.5) or nil, place = weighed and weighed.town or nil, step = current and current.value.id or nil },
+    tostring(id) .. "|" .. why)
+  local moved = (near and near.id) ~= (self.nearby and self.nearby.id)
+  self.nearby = near
+  if ns.RouteLine then ns.RouteLine:SetNearby(near and ns.Flights.NearLine(near) or nil) end
+  return moved
 end
 if ns.Arrow then ns.Arrow.follow = function() Route:Follow() end end
 
@@ -1038,6 +1065,7 @@ function Route:Refresh()
   local later = current and current.later and current.later.text or nil
   local laterMoved = later ~= self.lastLater
   self.lastLater = later
+  local nearMoved = self:NearbyFlight(current)
   self.flightChoice = nil
   local plan = self:Death(current) or (current and self:Guide(current.value)) or nil
   local key = plan and plan.key or nil
@@ -1050,7 +1078,7 @@ function Route:Refresh()
     if laterMoved then
       for _, fn in ipairs(stepListeners) do fn() end
       self:Draw(current, plan)
-    elseif key ~= self.guideKey then
+    elseif nearMoved or key ~= self.guideKey then
       self:Draw(current, plan)
     end
     return current
