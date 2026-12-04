@@ -44,8 +44,22 @@ local function tabFor(name) return ns.WindowModels and ns.WindowModels.COMMAND_T
 local function open(name) window():Open(tabFor(name)) end
 local function report(name, title, lines) window():Report(tabFor(name), title, lines) end
 
+-- /taur dump api: journals (kind api) which quest map and objective functions this client has, by type().
+local function dumpApi()
+  local data, lines = {}, {}
+  for i, probe in ipairs(api.QuestApiTypes()) do
+    data[probe[1]] = probe[2]
+    lines[i] = probe[1] .. ": " .. probe[2]
+  end
+  ns.Journal:Append("api", "quest-map", data)
+  report("dump", "Game API", lines)
+end
+
+-- /taur dump quests [uiMapId]: saves the decoded quest rows for a map, for test fixtures (tools/snapshot.mjs).
+-- /taur dump quests all: every map's quests and hostile NPCs into TauracleDump (Features/Quests/Dump.lua).
 function commands.dump(what, uiMapId)
-  if what ~= "quests" then return report("dump", "Dump", { "/taur dump quests [uiMapId | all]" }) end
+  if what == "api" then return dumpApi() end
+  if what ~= "quests" then return report("dump", "Dump", { "/taur dump quests [uiMapId | all] | dump api" }) end
   if uiMapId == "all" then
     open("dump")
     return ns.QuestDump:Start()
@@ -148,9 +162,15 @@ function commands.orphans()
   open("orphans")
 end
 
+-- /taur setup: the first-login wizard again (spec and goal). /taur combat: the combat setup offer again; /taur combat
+-- undo: the bars as they were before the last setup; /taur combat preview: the bar layout by role, shown only;
+-- /taur combat layout apply | undo: makes the changes the preview showed, or puts back the last apply.
 function commands.setup() ns.Facade.Options:RunSetupAgain() end
-function commands.combat(what)
+function commands.combat(what, how)
   if what == "undo" then return ns.Facade.CombatSetup:Undo() end
+  if what == "preview" then return ns.Facade.BarLayout:Preview() end
+  if what == "layout" and how == "apply" then return ns.Facade.BarLayout:Apply() end
+  if what == "layout" and how == "undo" then return ns.Facade.BarLayout:Undo() end
   ns.Facade.Options:CombatSetupAgain()
 end
 
@@ -158,7 +178,7 @@ function commands.options() open("options") end
 function commands.status() open("status") end
 
 local USAGE = { "/taur [now | training | gear | quests | gathering | log | tools | settings]",
-  "/taur status | setup | combat [undo] | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all]",
+  "/taur status | setup | combat [undo | preview | layout apply | layout undo] | train | talents | route [preview <level>] | why <questId> | orphans | check gear | dump quests [uiMapId | all] | dump api",
   "/taur route skip | unskip | exclude | include <uiMapId> | note [text] | share clear" }
 
 local tabs = {}

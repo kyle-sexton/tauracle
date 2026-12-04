@@ -1,0 +1,4 @@
+-- synthetic
+ID,Name_lang,Description_lang,ReputationIndex,ParentFactionID,ReputationRaceMasks0_0,ReputationRaceMasks0_1,ReputationClassMask_0,ReputationBase_0,ReputationMax_0,ReputationFlags_0,ReputationRaceMasks1_0,ReputationRaceMasks1_1,ReputationClassMask_1,ReputationBase_1,ReputationMax_1,ReputationFlags_1
+1,"PLAYER, Test",,-1,0,0,0,0,0,0,0,0,0,0,0,0,0
+72,"Test City","The test city.",19,469,1101,0,0,3000,0,16,690,0,0,-42000,0,4

@@ -123,6 +123,9 @@ function ClientApi.JunkCount()
   return count
 end
 
+--- The bags' consumables (item class 0, any subclass: a client may file food under a subclass other than 5, Food &
+--- Drink), once per id: { id, name, minLevel, subclass, spell, text }, spell the name of the item's use spell ("Food",
+--- "Drink", "Refreshment"), text its tooltip's left lines joined by newlines; spell and text nil while not loaded.
 function ClientApi.BagConsumables()
   local list, seen = {}, {}
   local itemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
@@ -132,8 +135,11 @@ function ClientApi.BagConsumables()
       if id and not seen[id] then
         seen[id] = true
         local name, _, _, _, minLevel, _, _, _, _, _, _, classId, subclassId = C_Item.GetItemInfo(id)
-        if plain(classId) == 0 and plain(subclassId) == 5 and plain(name) then
-          list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0, spell = itemSpell and plain((itemSpell(id))) }
+        if plain(classId) == 0 and plain(name) then
+          local lines = {}
+          for _, line in ipairs(ClientApi.ItemTooltipLines("item:" .. id)) do lines[#lines + 1] = line.left end
+          list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0, subclass = plain(subclassId),
+            spell = itemSpell and plain((itemSpell(id))), text = #lines > 0 and table.concat(lines, "\n") or nil }
         end
       end
     end

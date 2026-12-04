@@ -1,9 +1,29 @@
+-- The only code that draws on the world map and minimap. Slices hand it pins by layer; one pin per key, so a spot
+-- two sources both know shows once (Brief AC2), and pins of any layers that stand within MERGE_RADIUS of each other
+-- on one map draw as one pin whose tooltip lists them all (T17), the layer earliest in LAYER_ORDER in front.
+-- Pin = { key, point = MapPoint, label, title?, lines? = { { text, r?, g?, b?, once? } } (or a function that returns them, run
+-- on the first hover), icon?, dot? = { r, g, b } (a small round dot of that colour instead of the icon), collapse?
+-- (a merged tooltip lists its repeats once, MapPins.TooltipLines), noSource? (ignored: no pin shows a source line),
+-- minimap?, world?
+-- (false: minimap only), spread? (shows on every zone map that holds its spot and on the continent, as a route step), dim? (drawn half transparent), menu? (a function returning the right-click choices,
+-- { { text, run } }, MapPins.Menu), provenance }.
+-- World-map pins show on their own zone map only, never on the continent or world maps (T16), except a pin that
+-- spreads; a minimap pin shows
+-- only between MINIMAP_NEAR and MINIMAP_FAR yards from the player, where the game's own tracking dot has not taken
+-- over (as GatherLite's minimap module does). Pins from an untrusted source carry the unverified mark.
+-- Highlight(key) marks the drawn pins whose key, or a merged pin's key, is `key` or starts with it, across redraws.
+-- SetLines(layer, lines) draws paths on the world map while it shows the path's own map; the minimap gets no lines.
 local _, ns = ...
 
 local api = ns.ClientApi
 local PINS_LIB = "HereBeDragonsTauracle-Pins-2.0"
 local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
-local DOT = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
+-- A round alpha mask the game ships. A vertex colour on it came out near black in game (its colour channels are not
+-- white), so it serves only as the black rim; a dot is a plain colour texture cut round by MASK, as EllesmereUI
+-- (interface 16001) cuts its round icons.
+local RIM = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
+local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+-- Pixels: an icon pin, a dot on the world map, a dot on the minimap; the glow around a pin is GLOW times its size.
 local ICON_SIZE, DOT_WORLD, DOT_MINIMAP, GLOW = 16, 10, 8, 44 / 16
 local DIM = 0.6
 local ZONE_ONLY, CONTINENT = 0, 2
@@ -16,6 +36,8 @@ local rank = {}
 for i, layer in ipairs(LAYER_ORDER) do rank[layer] = i end
 local function layerRank(layer) return rank[(string.gsub(layer, ":.*$", ""))] or #LAYER_ORDER + 1 end
 
+-- The tooltip lines of one pin: its own lines, else its title and level. No source line: the map shows the
+-- aggregated data's winning values only (D41); an untrusted source's pin carries the unverified badge instead.
 local function pinLines(pin)
   local lines = {}
   if type(pin.lines) == "function" then pin.lines = pin.lines() end
@@ -25,23 +47,37 @@ local function pinLines(pin)
     lines[#lines + 1] = { pin.title or pin.label }
     if pin.label ~= "" and pin.title then lines[#lines + 1] = { "Level " .. pin.label, 1, 1, 1 } end
   end
-  if not pin.noSource then
-    local p = pin.provenance
-    lines[#lines + 1] = { "Source: " .. p.sourceId .. (pin.unverified and " (unverified)" or ""), 0.6, 0.6, 0.6 }
-  end
   return lines
 end
 
+-- The tooltip of a drawn pin and the pins merged into it (MapPins.Group), each pin's lines apart from the next by a
+-- blank line. Pins that `collapse` and share their first line (an objective's quest) show it once, with each other line
+-- once and how many pins repeat it: "Collect Razormane Backstabber (3 spots)";
+-- a line marked `once` (where an objective's item comes from) shows once with no count. Other pins whose lines are
+-- all the same (one herb from one source, twice) show once, the first line with how many: "Silverleaf (2)".
+local function signature(lines)
+  local parts = {}
+  for i, line in ipairs(lines) do
+    parts[i] = table.concat({ tostring(line[1]), tostring(line[2]), tostring(line[3]), tostring(line[4]) }, "")
+  end
+  return table.concat(parts, "")
+end
+
 local function tooltipLines(group)
-  local blocks, byHead = {}, {}
+  local blocks, byHead, bySame = {}, {}, {}
   for _, pin in ipairs(group) do
     local lines = pinLines(pin)
     local head = pin.collapse and lines[1] and lines[1][1]
     local block = head and byHead[head]
-    if not block then
-      block = { lines = { lines[1] }, counts = { 1 }, at = {} }
+    local same = not head and signature(lines)
+    if same and bySame[same] then
+      bySame[same].repeats = bySame[same].repeats + 1
+      lines = {}
+    elseif not block then
+      block = { lines = { lines[1] }, counts = { 1 }, at = {}, repeats = 1 }
       blocks[#blocks + 1] = block
       if head then byHead[head] = block end
+      if same then bySame[same] = block end
     end
     for i = 2, #lines do
       local at = head and block.at[lines[i][1]]
@@ -59,9 +95,9 @@ local function tooltipLines(group)
     if b > 1 then out[#out + 1] = { " " } end
     for i, line in ipairs(block.lines) do
       local n = block.counts[i]
+      if i == 1 and block.repeats > 1 then line = { line[1] .. " (" .. block.repeats .. ")", line[2], line[3], line[4] } end
       if n > 1 and not line.once then
-        local text = line[1] .. (string.find(line[1], " x%d+$") and string.format(" (%d spots)", n) or (" x" .. n))
-        line = { text, line[2], line[3], line[4] }
+        line = { string.format("%s (%d spots)", line[1], n), line[2], line[3], line[4] }
       end
       out[#out + 1] = line
     end
@@ -71,15 +107,26 @@ end
 
 local hbdRenderer = { frames = {}, used = {}, minimap = {} }
 
+-- Cuts `texture` to a disc.
+local function round(frame, texture)
+  local mask = frame:CreateMaskTexture()
+  mask:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  mask:SetAllPoints(texture)
+  texture:AddMaskTexture(mask)
+end
+
 local function acquire(self)
   local frame = table.remove(self.frames)
   if frame then return frame end
   frame = api.CreateFrame("Frame", nil, api.Global("UIParent"))
   frame:SetSize(ICON_SIZE, ICON_SIZE)
   frame.ring = frame:CreateTexture(nil, "BACKGROUND")
-  frame.ring:SetTexture(DOT)
+  frame.ring:SetTexture(RIM)
   frame.ring:SetVertexColor(0, 0, 0, 0.8)
   frame.ring:SetPoint("CENTER")
+  frame.dot = frame:CreateTexture(nil, "ARTWORK")
+  frame.dot:SetAllPoints()
+  round(frame, frame.dot)
   frame.icon = frame:CreateTexture(nil, "ARTWORK")
   frame.icon:SetAllPoints()
   frame.icon:SetTexture(ICON)
@@ -123,8 +170,11 @@ local function place(self, pin, minimap)
   local dot = pin.dot
   local size = dot and (minimap and DOT_MINIMAP or DOT_WORLD) or ICON_SIZE
   frame:SetSize(size, size)
-  frame.icon:SetTexture(dot and DOT or pin.icon or ICON)
-  if dot then frame.icon:SetVertexColor(dot[1], dot[2], dot[3]) else frame.icon:SetVertexColor(1, 1, 1) end
+  frame.icon:SetTexture(pin.icon or ICON)
+  frame.icon:SetVertexColor(1, 1, 1)
+  frame.icon:SetShown(dot == nil)
+  if dot then frame.dot:SetColorTexture(dot[1], dot[2], dot[3]) end
+  frame.dot:SetShown(dot ~= nil)
   frame.ring:SetSize(size + 2, size + 2)
   frame.ring:SetShown(dot ~= nil)
   frame.glow:SetSize(size * GLOW, size * GLOW)
@@ -164,6 +214,17 @@ function hbdRenderer:Draw(layer, pin)
   end
 end
 
+--- How many of `layer`'s world-map pin frames show now: HereBeDragons parents each to a pin on the open world map's
+--- canvas, so a frame is visible only while the map shows it.
+function hbdRenderer:Shown(layer)
+  local n = 0
+  for _, frame in ipairs(self.used[layer] or {}) do
+    if frame:IsVisible() then n = n + 1 end
+  end
+  return n
+end
+
+--- Shows or hides a drawn pin's minimap icon (MapPins:UpdateMinimap decides by distance).
 function hbdRenderer:SetMinimap(layer, pin, shown)
   local pins = api.Library(PINS_LIB)
   if not pins then return end
@@ -368,6 +429,10 @@ function MapPins:UpdateMinimap(yardsTo)
   end
 end
 
+--- The world-map pins of `layer` showing on the open world map now; 0 while it is closed.
+function MapPins:Shown(layer) return self.renderer.Shown and self.renderer:Shown(layer) or 0 end
+
+--- The minimap pins of `layer` shown now.
 function MapPins:MinimapCount(layer) return (self.minimapCounts or {})[layer] or 0 end
 
 function MapPins:OnMinimapCount(layer, fn)

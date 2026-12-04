@@ -1,0 +1,151 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Features/Route/Filter.lua
+-- loads: addon/Tauracle/Features/Route/Port.lua
+
+-- D51: the walk passes an accept of a quest more than 3 levels above the player (red), keeps every other accept, and
+-- never passes a quest already in the log. The player is level 27 throughout unless a case says otherwise.
+local ns = __addon_ns
+local Port = ns.RoutePort
+local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 27, game = "FOREVER" }
+
+local function stateWith(levels, log, complete, level)
+  local s = { level = level or 27 }
+  s.Done = function() return false end
+  s.InLog = function(_, q) return log[q] == true end
+  s.Complete = function(_, q) return complete[q] == true end
+  s.Objective = function() return false end
+  s.Level = function(self) return self.level end
+  s.Xp = function() return 0, 1000 end
+  s.QuestLevel = function(_, q) return levels[q] end
+  return s
+end
+
+local function step(id, elements) return { id = id, elements = elements, guards = {}, warnings = {} } end
+local function el(kind, q) return { kind = kind, questId = q } end
+
+-- quest id = 27 + how far above the player it is (+2 -> 29, +3 -> 30, +4 -> 31, +10 -> 37).
+local ABOVE = { [2] = "open", [3] = "open", [4] = "red", [10] = "red" }
+
+describe("Route red accepts (D51)", function()
+  for above, want in pairs(ABOVE) do
+    local q = 27 + above
+    local levels = { [q] = q }
+
+    it("an accept " .. above .. " above, not in the log: " .. want, function()
+      local status, why = Port.Element(el("accept", q), ctx, stateWith(levels, {}, {}))
+      if want == "red" then
+        expect(status).to_be_nil()
+        expect(why).to_equal("red")
+      else
+        expect(status).to_equal("open")
+      end
+    end)
+
+    it("an accept " .. above .. " above, already in the log: done, never red", function()
+      expect(Port.Element(el("accept", q), ctx, stateWith(levels, { [q] = true }, {}))).to_equal("done")
+    end)
+
+    it("the objectives and turn-in " .. above .. " above, in the log: open", function()
+      local st = stateWith(levels, { [q] = true }, {})
+      expect(Port.Element(el("complete", q), ctx, st)).to_equal("open")
+      expect(Port.Element(el("turnin", q), ctx, st)).to_equal("open")
+    end)
+
+    it("the objectives and turn-in " .. above .. " above, not in the log: not counted", function()
+      local st = stateWith(levels, {}, {})
+      local cs, cwhy = Port.Element(el("complete", q), ctx, st)
+      local ts, twhy = Port.Element(el("turnin", q), ctx, st)
+      expect(cs).to_be_nil()
+      expect(cwhy).to_be_nil()
+      expect(ts).to_be_nil()
+      expect(twhy).to_be_nil()
+    end)
+  end
+
+  it("keeps an accept of unknown level", function()
+    expect(Port.Element(el("accept", 99), ctx, stateWith({}, {}, {}))).to_equal("open")
+  end)
+
+  it("never applies without a QuestLevel on the state", function()
+    local st = stateWith({ [37] = 37 }, {}, {})
+    st.QuestLevel = nil
+    expect(Port.Element(el("accept", 37), ctx, st)).to_equal("open")
+  end)
+
+  local steps = { step("mark", { el("accept", 23) }), step("sovik", { el("accept", 35) }), step("green", { el("accept", 22) }),
+    step("yellow", { el("accept", 30) }) }
+  local levels = { [23] = 23, [35] = 35, [22] = 22, [30] = 30 }
+
+  it("walks past a step of red accepts to the next step, keeping green and yellow ones, and says why", function()
+    local st = stateWith(levels, {}, {})
+    st.Done = function(_, q) return q == 23 end
+    local upcoming = Port.Upcoming(steps, ctx, st, 3)
+    expect(upcoming[1].step.id).to_equal("green")
+    expect(upcoming[2].step.id).to_equal("yellow")
+    expect(#upcoming).to_equal(2)
+    expect(upcoming[1].skipped[1].id).to_equal("sovik")
+    expect(upcoming[1].skipped[1].why).to_equal("red")
+  end)
+
+  it("names the red accepts a walk passed, from its skipped steps", function()
+    local st = stateWith(levels, {}, {})
+    st.Done = function(_, q) return q == 23 end
+    local first = Port.Upcoming(steps, ctx, st, 1)[1]
+    expect(Port.PassedRed(steps, first.skipped, ctx, st)).to_equal({ 35 })
+    st.Done = function(_, q) return q == 23 or q == 35 end
+    expect(Port.PassedRed(steps, Port.Upcoming(steps, ctx, st, 1)[1].skipped, ctx, st)).to_equal({})
+  end)
+
+  it("gives a passed red accept back at the quest's level - 3, unless it was taken or done since", function()
+    local st = stateWith({ [35] = 35, [40] = 40 }, {}, {}, 31)
+    st.Done = function() return false end
+    expect(Port.RedBack({ [35] = true, [40] = true }, st)).to_equal({})
+    st.level = 32
+    expect(Port.RedBack({ [35] = true, [40] = true }, st)).to_equal({ 35 })
+    st.InLog = function(_, q) return q == 35 end
+    expect(Port.RedBack({ [35] = true }, st)).to_equal({})
+  end)
+
+  -- Priority's detour is given here as yards from the player to the quest's place (world.d).
+  local function detour(_, w) return w and w.d or math.huge end
+  local function input(red, extra)
+    local t = { detour = detour, player = {}, step = {}, red = red, quests = {} }
+    for k, v in pairs(extra or {}) do t[k] = v end
+    return t
+  end
+  local sovik = { questId = 2842, questName = "Sovik", world = { d = 300 }, point = { uiMapId = 1 }, zone = "Orgrimmar" }
+  local far = { questId = 2843, questName = "Far", world = { d = 2000 }, point = { uiMapId = 2 }, zone = "Stonetalon" }
+
+  it("offers a red accept that came back as an accept stop within 400 yards of the walk", function()
+    local step, _, later = Port.Priority(input({ sovik, far }))
+    expect(step.id).to_equal("tauracle:red:2842")
+    expect(step.elements).to_equal({ { kind = "accept", questId = 2842 } })
+    expect(later.text).to_equal("Later: pick up Far (Stonetalon)")
+    expect(later.title).to_equal("Quest, later")
+  end)
+
+  it("puts one further off on the Later: line, never as a stop", function()
+    local step, _, later = Port.Priority(input({ far }))
+    expect(step).to_be_nil()
+    expect(later.questId).to_equal(2843)
+    expect(later.point).to_equal({ uiMapId = 2 })
+  end)
+
+  it("offers it though the guide names the quest further on (only for its turn-in)", function()
+    expect(Port.Priority(input({ sovik }, { named = { [2842] = true } })).id).to_equal("tauracle:red:2842")
+  end)
+
+  it("keeps the Later: line for a class quest left for later", function()
+    local quest = { spellId = 1, name = "Cure", key = false, questId = 6128, kind = "accept", questName = "Gathering the Cure",
+      world = { d = 5000 }, town = "Moonglade" }
+    local _, _, later = Port.Priority(input({ far }, { classQuests = "way", quests = { quest } }))
+    expect(later.questId).to_equal(6128)
+  end)
+
+  it("keeps a red quest's turn-in step on the walk when the quest is in the log", function()
+    local st = stateWith({ [35] = 35 }, { [35] = true }, {})
+    local walk = { step("take", { el("accept", 35) }), step("hand", { el("turnin", 35) }) }
+    local upcoming = Port.Upcoming(walk, ctx, st, 2)
+    expect(upcoming[1].step.id).to_equal("hand")
+  end)
+end)

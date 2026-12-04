@@ -1,0 +1,2 @@
+-- licence: Wowhead-excerpt https://nether.wowhead.com/forever/tooltip/quest/33 (fetched 2026-12-04T02:45Z; tooltip JSON for parser tests)
+{"name":"Wolves Across the Border","tooltip":"<table><tr><td><b class=\"q\">Wolves Across the Border</b></td></tr></table><table><tr><td><br />Bring 8 pieces of Tough Wolf Meat to Eagan Peltskinner outside Northshire Abbey.<br /><br /><span class=\"q\">Requirements:</span><br /> - Tough Wolf Meat x 8</td></tr></table>"}

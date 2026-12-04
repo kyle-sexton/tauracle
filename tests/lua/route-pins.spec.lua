@@ -19,6 +19,9 @@ local api = ns.ClientApi
 api.InCombat = function() return false end
 api.Library = function() return nil end
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
+api.Now = function() return 1 end
+TauracleJournal = nil
+ns.Journal:Init()
 local P = ns.RoutePins
 local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 10, game = "FOREVER" }
 local provenance = { sourceId = "RestedXP", trust = "verified" }
@@ -108,5 +111,25 @@ describe("The route layer", function()
     current = nil
     P:Refresh()
     expect(drawn.route).to_equal({})
+  end)
+
+  -- The class quest left for later (RoutePort.Priority on the classQuests choice On the way): a dim pin at its giver on
+  -- the world map, beside the step's; gone once none waits or with the switch off.
+  it("marks the class quest left for later, and clears it with none left or the switch off", function()
+    local later = { questId = 1688, questName = "Surena Caledon", zone = "Stormwind City", point = { uiMapId = 1453, x = 0.3, y = 0.7 },
+      more = 0, text = "Later: class quest Surena Caledon (Stormwind City)" }
+    current = { value = step, provenance = provenance, later = later }
+    P:Refresh()
+    expect(drawn.route).to_equal({ "route:1", "route:2", "route:3" })
+    expect(drawn["route:later"]).to_equal({ "route-later:1688" })
+    ns.Settings:Set("routePins", false)
+    expect(drawn["route:later"]).to_equal({})
+    ns.Settings:Set("routePins", true)
+    current = { value = step, provenance = provenance }
+    P:Refresh()
+    expect(drawn["route:later"]).to_equal({})
+    expect(P.Later({ questId = 1, questName = "Q", more = 0, text = "Later: class quest Q" })).to_equal({})
+    current = nil
+    P:Refresh()
   end)
 end)

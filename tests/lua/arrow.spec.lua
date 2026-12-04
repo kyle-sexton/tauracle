@@ -72,6 +72,18 @@ describe("Route arrow", function()
     expect(Arrow.frame.alpha).to_equal(1)
   end)
 
+  it("fades out while the player is on a taxi, so its label never draws over the flight timer", function()
+    local onTaxi = true
+    api.OnTaxi = function() return onTaxi end
+    vector = { rotation = 0, yards = 190 }
+    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    expect(Arrow.frame.alpha).to_equal(0)
+    onTaxi = false
+    Arrow.frame.OnUpdate(Arrow.frame, 0.2)
+    expect(Arrow.frame.alpha).to_equal(1)
+    api.OnTaxi = nil
+  end)
+
   it("is labelled with the step the step frame shows, and shows a check mark and here within 10 yards", function()
     Arrow.stepLabel = "Step 107"
     vector = { rotation = 2, yards = 88.4 }
@@ -160,6 +172,35 @@ describe("Route arrow", function()
     Arrow.frame.OnUpdate(Arrow.frame, 0.105)
     expect(asked).to_equal(1)
     Arrow.follow = nil
+  end)
+
+  -- Only the step itself is ever "here": a travel leg (a crossing, a dock, a flight master, a cave's entrance) or a
+  -- ghost's corpse or spirit healer keeps pointing and names the leg, so arriving there never reads as at the step.
+  it("shows the check mark and here only for the step within 10 yards, never for a travel leg or a ghost's target", function()
+    local legs = {
+      { kind = "step", far = "Turn in \194\183 300 yd", near = "Turn in \194\183 40 yd", at = "Turn in \194\183 here" },
+      { kind = "crossing", name = "Stonetalon Mountains", far = "Stonetalon Mountains \194\183 300 yd",
+        near = "Stonetalon Mountains \194\183 40 yd", at = "Cross into Stonetalon Mountains" },
+      { kind = "dock", far = "Dock \194\183 300 yd", near = "Dock \194\183 40 yd", at = "Dock \194\183 5 yd" },
+      { kind = "flight", far = "Flight master \194\183 300 yd", near = "Flight master \194\183 40 yd", at = "Flight master \194\183 5 yd" },
+      { kind = "cave", name = "Fake Cave", far = "Fake Cave \194\183 300 yd", near = "Fake Cave \194\183 40 yd", at = "Fake Cave \194\183 5 yd" },
+      { kind = "corpse", far = "Corpse \194\183 300 yd", near = "Corpse \194\183 40 yd", at = "Corpse \194\183 5 yd" },
+      { kind = "healer", far = "Spirit healer \194\183 300 yd", near = "Spirit healer \194\183 40 yd", at = "Spirit healer \194\183 5 yd" },
+    }
+    local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
+    Arrow.stepLabel = "Turn in"
+    for _, l in ipairs(legs) do
+      local seen = {}
+      for _, d in ipairs({ 300, 40, 5 }) do
+        vector = { rotation = 2, yards = d }
+        Arrow:SetTarget({ uiMapId = 1413, x = 0.35, y = 0.28, leg = { kind = l.kind, name = l.name } })
+        local here = string.find(Arrow.frame.text.text, "here", 1, true) ~= nil
+        seen[#seen + 1] = { Arrow.frame.text.text, Arrow.frame.arrow.texture == CHECK, here }
+      end
+      local isStep = l.kind == "step"
+      expect({ l.kind, seen }).to_equal({ l.kind, { { l.far, false, false }, { l.near, false, false }, { l.at, isStep, isStep } } })
+    end
+    Arrow.stepLabel = nil
   end)
 
   it("hides with no target", function()

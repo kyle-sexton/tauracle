@@ -1,0 +1,402 @@
+// The Forever store (D41: one source of truth, internal provenance kept, the UI reads only winners): every source's
+// records merged per (type, id) into one record
+//   { id, type, fields: <winner per field>, sources: { <field>: <source> }, conflicts: [{ field, values: { <source>: value } }] }
+// written to <out>/store/<type>.jsonl sorted by id, plus <out>/store/manifest.json (per type: input hashes, expected,
+// collected, per-source counts, single-source ids, missing ids with reasons, hidden-in-client, conflicts by field).
+// Usage:
+//   node tools/forever/normalize.mjs [--type <t>[,<t>]] [--force] [--in <data/forever>] [--out <data/forever>]
+//                                    [--observed <data/observed/quests.json>] [--quests <data/quests>]
+//
+// Inputs: <in>/out/<source>/<type>.jsonl and manifest.json (.work/tauracle/forever-contract.md), each read a line at a
+// time and merged as sorted streams, so memory holds one record per source, never a file. Quests also read the game's
+// record (data/observed/quests.json, source `observed`) and QuestieDB's per-map dumps (data/quests, source `questie`).
+// A type whose input hashes (each source's lines, its manifest entry, this file's VERSION and PRECEDENCE) equal the
+// store manifest's is skipped; --force merges it anyway. Same inputs give the same bytes.
+//
+// Precedence (D37 adapted per field), best first; PRECEDENCE[type][field] overrides ORDER where a row says so:
+//
+//   | type   | field                         | order                                                              |
+//   |--------|-------------------------------|--------------------------------------------------------------------|
+//   | every  | every field (and extra.<key>) | observed > db2 > wowhead-page > wowhead-tooltip > wowhead-list >   |
+//   |        |                               | foreverdb > questie                                                |
+//
+// What each source supplies, so the order above decides in practice:
+//   observed (quest): objectives, extra.poi                    - what the game said; outranks everything.
+//   db2 (client tables): names, levels, item quality/slot/class/stats allocations, spells, zones, taxi, factions,
+//     talents, skills, item sets, encounters.
+//   wowhead-page: loot, sells, contains, item sources, spawns. wowhead-tooltip: names, levels, stats, objectives,
+//     spawns, zoneIds. wowhead-list: names, levels, envChange, zoneIds, faction, classes.
+//   foreverdb: seenInForever (the tie-break: only it says an entity exists in Forever) and whatever it lists.
+//   questie (quest): name, level, minLevel, classes/races (0 = no restriction, left absent), objectives.
+// A source not in the order ranks after every listed one, by name.
+//
+// Conflicts: the values of a field from every source that has it, kept when two of them of the winner's kind (number,
+// string, boolean, array, object, null) differ by canonical JSON. A value of another kind (Wowhead's slot label
+// "Main Hand" against db2's inventory type 21) is a different encoding, not a disagreement, and is not compared.
+import { createHash } from 'node:crypto';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { parseArgs } from 'node:util';
+import { repoRoot } from '../config.mjs';
+import { canonical, hashFile, hashJsonl, readJsonl, sha256, sortKeys } from './lib/jsonl.mjs';
+
+export const VERSION = 1;
+export const ORDER = Object.freeze(['observed', 'db2', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'foreverdb', 'questie']);
+/** type -> field -> order, for a field whose order differs from ORDER; '*' is a type's own default. */
+export const PRECEDENCE = Object.freeze({});
+export const MISSING_CAP = 1000;
+const PROGRESS_EVERY = 10000;
+
+const typed = (code, message) => Object.assign(new Error(message), { code });
+
+/** The source order for one field of one type. */
+export function precedenceFor(type, field) {
+  const row = PRECEDENCE[type];
+  return [...(row?.[field] ?? row?.['*'] ?? ORDER)];
+}
+
+const kindOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+const rankOf = (order) => (source) => {
+  const i = order.indexOf(source);
+  return i < 0 ? order.length : i;
+};
+const bySourceRank = (order) => {
+  const rank = rankOf(order);
+  return (a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0);
+};
+
+/** The fields of one source's record, flattened so each extra.<key> is a field of its own. */
+function flatFields(fields) {
+  const out = {};
+  for (const [k, v] of Object.entries(fields ?? {})) {
+    if (k === 'extra' && v && typeof v === 'object' && !Array.isArray(v)) {
+      for (const [ek, ev] of Object.entries(v)) if (ev !== undefined) out[`extra.${ek}`] = ev;
+    } else if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * One store record from each source's fields for (type, id): bySource is { <source>: fields }. Returns { record,
+ * conflictFields }.
+ */
+export function mergeEntity(type, id, bySource) {
+  const flat = Object.fromEntries(Object.entries(bySource).map(([s, f]) => [s, flatFields(f)]));
+  const names = [...new Set(Object.values(flat).flatMap((f) => Object.keys(f)))].sort();
+  const fields = {};
+  const extra = {};
+  const sources = {};
+  const conflicts = [];
+  for (const name of names) {
+    const order = precedenceFor(type, name.startsWith('extra.') ? name.slice(6) : name);
+    const has = Object.keys(flat).filter((s) => name in flat[s]).sort(bySourceRank(order));
+    const winner = has[0];
+    const value = flat[winner][name];
+    if (name.startsWith('extra.')) extra[name.slice(6)] = value;
+    else fields[name] = value;
+    sources[name] = winner;
+    const comparable = has.filter((s) => kindOf(flat[s][name]) === kindOf(value));
+    if (new Set(comparable.map((s) => canonical(flat[s][name]))).size > 1) {
+      conflicts.push({ field: name, values: Object.fromEntries(comparable.map((s) => [s, flat[s][name]])) });
+    }
+  }
+  if (Object.keys(extra).length) fields.extra = extra;
+  return { record: { id, type, fields, sources, conflicts }, conflictFields: conflicts.map((c) => c.field) };
+}
+
+/** A store line: id and type first, the rest with sorted keys. */
+const storeLine = (r) => JSON.stringify({ id: r.id, type: r.type, fields: sortKeys(r.fields), sources: sortKeys(r.sources), conflicts: sortKeys(r.conflicts) });
+
+// ---- Quest sources outside data/forever/out.
+
+const GAME_KINDS = { monster: 'npc' };
+const QUESTIE_KINDS = { creature: 'npc', killcredit: 'npc' };
+const percent = (n) => Number((n * 100).toFixed(2));
+
+/** A data/observed/quests.json entry -> contract fields: objectives {kind, text, count}, extra.poi in map percent. */
+export function fromObserved(entry) {
+  const objectives = (entry.objectives ?? []).map((o) => ({
+    kind: GAME_KINDS[o.type] ?? o.type,
+    text: o.text,
+    ...(Number.isFinite(o.numRequired) ? { count: o.numRequired } : {}),
+  }));
+  const poi = entry.poi && Number.isFinite(entry.poi.uiMapId) ? { uiMapId: entry.poi.uiMapId, x: percent(entry.poi.x), y: percent(entry.poi.y) } : null;
+  return { objectives, ...(poi ? { extra: { poi } } : {}) };
+}
+
+/** A data/quests row -> contract fields. Its objective `count` is QuestieDB's icon type, not a count, and is not read. */
+export function fromQuestie(row) {
+  const nonZero = (n) => (Number.isFinite(n) && n !== 0 ? n : undefined);
+  const fields = {
+    name: row.name,
+    level: row.level,
+    minLevel: row.requiredLevel,
+    classes: nonZero(row.classes),
+    races: nonZero(row.races),
+    objectives: (row.objectives ?? []).map((o) => ({ kind: QUESTIE_KINDS[o.kind] ?? o.kind, ...(o.id != null ? { id: o.id } : {}), ...(o.name ? { text: o.name } : {}) })),
+    extra: { flags: row.flags, special: row.special, sort: row.sort },
+  };
+  return JSON.parse(JSON.stringify(fields));
+}
+
+/** { records (sorted by id), hash } of the game's quest record, or null when the file is absent. */
+function loadObserved(path) {
+  if (!path || !existsSync(path)) return null;
+  const text = readFileSync(path, 'utf8');
+  const records = Object.values(JSON.parse(text)).map((e) => ({ id: Number(e.questId), fields: fromObserved(e) })).sort((a, b) => a.id - b.id);
+  return { records, hash: sha256(text) };
+}
+
+const questieFiles = (dir) => (dir && existsSync(dir) ? readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)) : []);
+
+/** { records, hash } of QuestieDB's quests (a quest in several map files: the lowest map's row), or null. One file parsed at a time. */
+function loadQuestie(dir) {
+  const files = questieFiles(dir);
+  if (!files.length) return null;
+  const hash = createHash('sha256');
+  const byId = new Map();
+  for (const file of files) {
+    const text = readFileSync(join(dir, file), 'utf8');
+    hash.update(`${file}\n${sha256(text)}\n`);
+    for (const row of JSON.parse(text).quests ?? []) if (!byId.has(row.id)) byId.set(row.id, fromQuestie(row));
+  }
+  const records = [...byId].map(([id, fields]) => ({ id, fields })).sort((a, b) => a.id - b.id);
+  return { records, hash: hash.digest('hex') };
+}
+
+async function questieHash(dir) {
+  const hash = createHash('sha256');
+  for (const file of questieFiles(dir)) hash.update(`${file}\n${await hashFile(join(dir, file))}\n`);
+  return hash.digest('hex');
+}
+
+// ---- Inputs.
+
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+
+/** { <type>: [<source>, ...] } of every <in>/out/<source>/<type>.jsonl, sources in precedence order. */
+export function discoverInputs(outDir) {
+  const types = {};
+  if (!existsSync(outDir)) return types;
+  for (const source of readdirSync(outDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
+    for (const file of readdirSync(join(outDir, source)).filter((f) => f.endsWith('.jsonl'))) (types[file.slice(0, -6)] ??= []).push(source);
+  }
+  for (const list of Object.values(types)) list.sort(bySourceRank(ORDER));
+  return types;
+}
+
+function sourceManifest(outDir, source) {
+  const path = join(outDir, source, 'manifest.json');
+  try {
+    return existsSync(path) ? readJson(path) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Merges sorted record streams: yields { id, bySource: { <source>: fields } } in id order. */
+async function* mergeStreams(streams) {
+  const live = [];
+  for (const s of streams) {
+    const it = s.records[Symbol.asyncIterator]();
+    const next = await it.next();
+    if (!next.done) live.push({ ...s, it, head: next.value, prev: -Infinity });
+  }
+  while (live.length) {
+    const id = Math.min(...live.map((s) => s.head.id));
+    const bySource = {};
+    for (let i = live.length - 1; i >= 0; i -= 1) {
+      const s = live[i];
+      if (s.head.id !== id) continue;
+      bySource[s.source] = s.head.fields ?? {};
+      s.prev = id;
+      const next = await s.it.next();
+      if (next.done) { live.splice(i, 1); continue; }
+      const nextId = next.value.id;
+      if (!Number.isInteger(nextId)) throw typed('BAD_RECORD', `${s.source} ${s.type}: record without an integer id after ${id}`);
+      if (nextId <= id) throw typed('UNSORTED', `${s.source} ${s.type}: id ${nextId} after ${id}; inputs must be sorted by id with no repeats`);
+      s.head = next.value;
+    }
+    yield { id, bySource };
+  }
+}
+
+async function* fromArray(records) {
+  yield* records;
+}
+
+async function* checked(records, source, type) {
+  for await (const r of records) {
+    if (!Number.isInteger(r.id)) throw typed('BAD_RECORD', `${source} ${type}: record without an integer id`);
+    yield r;
+  }
+}
+
+/** Every (id -> [reason]) a source manifest names missing or failed for the type. */
+function namedMissing(manifests, type) {
+  const out = new Map();
+  for (const [source, m] of Object.entries(manifests)) {
+    const t = m?.types?.[type];
+    if (!t) continue;
+    const add = (id, why) => {
+      if (!Number.isInteger(id)) return;
+      if (!out.has(id)) out.set(id, []);
+      if (!out.get(id).includes(why)) out.get(id).push(why);
+    };
+    for (const f of t.failed ?? []) add(f.id, `${source} ${f.code}`);
+    for (const id of t.missing ?? []) add(id, `${source} missing`);
+  }
+  return out;
+}
+
+// ---- One type.
+
+async function normalizeType({ type, sources, outDir, storeDir, observed, questie, previous, force, log }) {
+  const manifests = Object.fromEntries(sources.map((s) => [s, sourceManifest(outDir, s)]));
+  const inputs = {};
+  for (const s of sources) inputs[s] = { lines: await hashJsonl(join(outDir, s, `${type}.jsonl`)), manifest: sha256(canonical(manifests[s]?.types?.[type] ?? null)) };
+  if (observed) inputs.observed = { lines: observed.hash };
+  if (questie) inputs.questie = { lines: questie.hash };
+  const inputHash = sha256(canonical({ VERSION, ORDER, PRECEDENCE, inputs }));
+  if (!force && previous?.inputHash === inputHash && existsSync(join(storeDir, `${type}.jsonl`))) {
+    log(`skip ${type} inputs unchanged`);
+    return { entry: previous, skipped: true };
+  }
+
+  const hashes = {};
+  const streams = sources.map((s) => {
+    hashes[s] = createHash('sha256');
+    return { source: s, type, records: checked(readJsonl(join(outDir, s, `${type}.jsonl`), { hash: hashes[s] }), s, type) };
+  });
+  const loaded = { observed: observed?.load(), questie: questie?.load() };
+  for (const [s, data] of Object.entries(loaded)) if (data) streams.push({ source: s, type, records: fromArray(data.records) });
+
+  const want = namedMissing(manifests, type);
+  const stats = { collected: 0, bySource: {}, singleSource: 0, singleSourceBy: {}, conflicts: {}, conflictRecords: 0, notInClient: 0 };
+  const tmp = join(storeDir, `${type}.jsonl.tmp`);
+  const out = createWriteStream(tmp, { encoding: 'utf8' });
+  try {
+    for await (const { id, bySource } of mergeStreams(streams)) {
+      const { record, conflictFields } = mergeEntity(type, id, bySource);
+      if (!out.write(`${storeLine(record)}\n`)) await once(out, 'drain');
+      const from = Object.keys(bySource);
+      stats.collected += 1;
+      for (const s of from) stats.bySource[s] = (stats.bySource[s] ?? 0) + 1;
+      if (from.length === 1) {
+        stats.singleSource += 1;
+        stats.singleSourceBy[from[0]] = (stats.singleSourceBy[from[0]] ?? 0) + 1;
+      }
+      if (!from.includes('db2')) stats.notInClient += 1;
+      for (const f of conflictFields) stats.conflicts[f] = (stats.conflicts[f] ?? 0) + 1;
+      if (conflictFields.length) stats.conflictRecords += 1;
+      want.delete(id);
+      if (stats.collected % PROGRESS_EVERY === 0) log(`progress ${type} done=${stats.collected}`);
+    }
+  } catch (error) {
+    out.destroy();
+    await once(out, 'close');
+    rmSync(tmp, { force: true });
+    throw error;
+  }
+  out.end();
+  await once(out, 'finish');
+  renameSync(tmp, join(storeDir, `${type}.jsonl`));
+
+  for (const s of sources) inputs[s].lines = hashes[s].digest('hex');
+  for (const [s, data] of Object.entries(loaded)) if (data) inputs[s] = { lines: data.hash };
+  const expectedBy = Object.fromEntries(Object.entries(manifests).map(([s, m]) => [s, m?.types?.[type]?.expected]).filter(([, n]) => Number.isFinite(n)));
+  const expected = Object.keys(expectedBy).length ? Math.max(...Object.values(expectedBy)) : null;
+  const missingIds = [...want.keys()].sort((a, b) => a - b);
+  const entry = {
+    inputHash: sha256(canonical({ VERSION, ORDER, PRECEDENCE, inputs })),
+    inputs,
+    expected,
+    expectedBy,
+    ...stats,
+    notInClient: sources.includes('db2') ? stats.notInClient : null,
+    hiddenInClient: Number.isFinite(manifests.db2?.types?.[type]?.hiddenInClient) ? manifests.db2.types[type].hiddenInClient : null,
+    missing: missingIds.slice(0, MISSING_CAP).map((id) => ({ id, reasons: want.get(id) })),
+    missingCount: Math.max(missingIds.length, expected === null ? 0 : expected - stats.collected),
+  };
+  log(`done ${type} collected=${entry.collected} expected=${expected ?? '?'} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords}`);
+  return { entry, skipped: false };
+}
+
+/**
+ * Normalizes every type found under <inRoot>/out (or `types`) into <outRoot>/store. Returns { types: { <type>:
+ * { skipped, ...manifest entry } } }. The store manifest is rewritten after each type, so a killed run keeps the types
+ * it finished.
+ */
+export async function normalize({ inRoot = join(repoRoot, 'data', 'forever'), outRoot = inRoot, observedPath, questsDir, types, force = false, log = console.log } = {}) {
+  const outDir = join(inRoot, 'out');
+  const storeDir = join(outRoot, 'store');
+  mkdirSync(storeDir, { recursive: true });
+  const manifestPath = join(storeDir, 'manifest.json');
+  const manifest = existsSync(manifestPath) ? readJson(manifestPath) : { version: VERSION, order: ORDER, types: {} };
+  if (manifest.version !== VERSION) Object.assign(manifest, { version: VERSION, order: ORDER, types: {} });
+
+  const found = discoverInputs(outDir);
+  const observedFile = observedPath && existsSync(observedPath) ? observedPath : null;
+  const questieDir = questieFiles(questsDir).length ? questsDir : null;
+  if ((observedFile || questieDir) && !found.quest) found.quest = [];
+  const chosen = Object.keys(found).filter((t) => !types || types.includes(t)).sort();
+  const result = { types: {} };
+  for (const type of chosen) {
+    const quest = type === 'quest';
+    const observed = quest && observedFile ? { hash: await hashFile(observedFile), load: () => loadObserved(observedFile) } : null;
+    const questie = quest && questieDir ? { hash: await questieHash(questieDir), load: () => loadQuestie(questieDir) } : null;
+    const { entry, skipped } = await normalizeType({ type, sources: found[type], outDir, storeDir, observed, questie, previous: manifest.types[type], force, log });
+    manifest.types[type] = entry;
+    manifest.types = sortKeys(manifest.types);
+    writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    result.types[type] = { skipped, ...entry };
+  }
+  log(`done normalize types=${chosen.length} skipped=${Object.values(result.types).filter((t) => t.skipped).length}`);
+  return result;
+}
+
+function writeAtomic(path, text) {
+  const tmp = `${path}.tmp`;
+  writeFileSync(tmp, text);
+  renameSync(tmp, path);
+}
+
+export const defaultPaths = () => ({
+  inRoot: join(repoRoot, 'data', 'forever'),
+  observedPath: join(repoRoot, 'data', 'observed', 'quests.json'),
+  questsDir: join(repoRoot, 'data', 'quests'),
+});
+
+/** normalize() options from command-line values (--in, --out, --observed, --quests, --type, --force). */
+export function normalizeOptions(values) {
+  const d = defaultPaths();
+  const inRoot = values.in ?? d.inRoot;
+  return {
+    inRoot,
+    outRoot: values.out ?? inRoot,
+    observedPath: values.observed ?? d.observedPath,
+    questsDir: values.quests ?? d.questsDir,
+    types: values.type ? values.type.split(',') : undefined,
+    force: Boolean(values.force),
+  };
+}
+
+export const NORMALIZE_ARGS = {
+  type: { type: 'string' },
+  force: { type: 'boolean' },
+  in: { type: 'string' },
+  out: { type: 'string' },
+  observed: { type: 'string' },
+  quests: { type: 'string' },
+};
+
+if (import.meta.main) {
+  try {
+    const { values } = parseArgs({ options: NORMALIZE_ARGS });
+    await normalize(normalizeOptions(values));
+  } catch (error) {
+    console.error(`normalize failed code=${error.code ?? 'ERROR'}`, error);
+    process.exitCode = 1;
+  }
+}

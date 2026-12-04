@@ -169,6 +169,86 @@ describe("Flight automation", function()
   end)
 end)
 
+describe("Flight automation on a training stop put ahead of the guide", function()
+  local Route = ns.Facade.Route
+  local prioritize = Route.Prioritize
+  local function stop(fly, id)
+    Route.Prioritize = function(_, current)
+      current.guided, current.inserted = current.value, true
+      current.value = { id = id or "tauracle:train:3034", variant = "inserted", label = "Train", elements = {}, guards = {}, warnings = {},
+        text = "Train at Sheal Runetotem", fly = fly }
+      return current
+    end
+  end
+  local notes
+  local note = Route.FlightNote
+  Route.FlightNote = function(_, text) notes[#notes + 1] = text end
+  local nodes = { { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { index = 2, name = "Crossroads, The Barrens", kind = "REACHABLE" },
+    { index = 3, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }
+
+  -- Owner, 2026-12-03 ("this auto flight path shit is annoying"): a stop Tauracle put ahead of the guide is never flown
+  -- to, with or without its own flight master, nor is the guide's flight behind it or a planned travel leg.
+  it("takes no flight for the stop or the guide's flight behind it, opens no flight map for it, and journals why", function()
+    reset()
+    notes = {}
+    -- The guide's step wants Crossroads; the stop in front of it wants Thunder Bluff.
+    table.insert(current().elements, { kind = "fly", location = "Crossroads" })
+    stop({ to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" })
+    game.options = { { id = 9, order = 0, name = "Show me where I can fly.", kind = "taxi" } }
+    E:Dispatch("GOSSIP_SHOW")
+    game.nodes = nodes
+    E:Dispatch("TAXIMAP_OPENED")
+    expect(did).to_equal({})
+    expect(notes).to_equal({})
+    local last = TauracleJournal.entries[#TauracleJournal.entries]
+    expect({ last.kind, last.data.why }).to_equal({ "route-fly", "inserted" })
+    Route.Prioritize = prioritize
+  end)
+
+  it("takes no flight when the stop has no flight master of its own either, and says nothing", function()
+    reset()
+    notes = {}
+    stop({ town = "Thunder Bluff" }, "tauracle:train:3036")
+    game.nodes = nodes
+    E:Dispatch("TAXIMAP_OPENED")
+    expect({ did, notes }).to_equal({ {}, {} })
+    Route.Prioritize = prioritize
+  end)
+
+  it("never flies the planned flight leg of a stop, as a turn-in far off", function()
+    reset()
+    notes = {}
+    Route.Prioritize = function(_, current)
+      current.inserted, current.value = true, { id = "tauracle:turnin:6629", elements = {} }
+      return current
+    end
+    local draw = Route.Draw
+    Route.Draw = function(self) self.plan = { kind = "flight", to = "Sun Rock Retreat, Stonetalon Mountains" } end
+    Route.plan = { kind = "flight", to = "Sun Rock Retreat, Stonetalon Mountains" }
+    game.nodes = { { index = 1, name = "Thunder Bluff, Mulgore", kind = "CURRENT" }, { index = 4, name = "Sun Rock Retreat, Stonetalon Mountains", kind = "REACHABLE" } }
+    E:Dispatch("TAXIMAP_OPENED")
+    Route.Draw = draw
+    expect(did).to_equal({})
+    Route.Prioritize = prioritize
+  end)
+
+  it("takes no stop flight with Ctrl held or let go", function()
+    reset()
+    notes = {}
+    Route.Prioritize = function(_, current)
+      current.inserted, current.value = true, { id = "tauracle:train:5", elements = {}, fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" } }
+      return current
+    end
+    game.nodes, game.ctrl = nodes, true
+    E:Dispatch("TAXIMAP_OPENED")
+    game.ctrl = false
+    expect({ did, notes }).to_equal({ {}, {} })
+    E:Dispatch("TAXIMAP_OPENED")
+    expect(did).to_equal({})
+    Route.Prioritize, Route.FlightNote = prioritize, note
+  end)
+end)
+
 describe("Gossip and hearth automation", function()
   it("picks the option the route step names, and does it once", function()
     reset()

@@ -178,6 +178,23 @@ function ClientApi.SetBinding(key, command)
   return (ok ~= nil and ok ~= false) or ClientApi.BindingAction(key) == command
 end
 
+--- The keys bound to a command ("MACRO TAUR_Heal"), in the game's order; {} when none.
+function ClientApi.BindingKeys(command)
+  local keys = {}
+  for _, key in ipairs({ GetBindingKey(command) }) do
+    if plain(key) then keys[#keys + 1] = key end
+  end
+  return keys
+end
+
+--- Unbinds a key; true when it holds nothing after. False in combat.
+function ClientApi.ClearBinding(key)
+  if ClientApi.InCombat() then return false end
+  SetBinding(key)
+  return ClientApi.BindingAction(key) == ""
+end
+
+--- True when the key bindings in use are the account-wide set (ACCOUNT_BINDINGS = 1).
 function ClientApi.AccountBindings() return GetCurrentBindingSet() == 1 end
 
 function ClientApi.SaveBindings()

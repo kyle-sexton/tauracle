@@ -36,11 +36,21 @@ function Choices:Skip(step)
   return true
 end
 
+--- Takes one step's skip back.
+function Choices:Forget(step)
+  local k = key(step)
+  if k then mine().skipped[k] = nil end
+end
+
+--- Takes every skip back. Returns how many there were.
 function Choices:Unskip()
-  local count = 0
-  for _ in pairs(mine().skipped) do count = count + 1 end
+  local count, keys = 0, mine().skipped
+  for _ in pairs(keys) do count = count + 1 end
   mine().skipped = {}
   ns.Journal:Append("route-unskip", "all", { count = count })
+  -- A step taken back that the route's mark has passed comes back: the mark returns to it.
+  local route = ns.Facade.Route
+  if count > 0 and route and route.Unskipped then route:Unskipped(keys) end
   return count
 end
 
@@ -113,7 +123,11 @@ local function questsOf(step)
   return out
 end
 
-function Choices:Sections(step, hints, zoneName)
+--- The Now tab's sections for the current step (`step`, nil when there is none): its hints and note with a box to
+--- change the note, the skip and exclude buttons, and what is set aside with the buttons that undo it. `hints(q)`
+--- gives the shipped hints for a quest; `zoneName(uiMapId)` a map's name. `realign` (optional) = { line?, apply?,
+--- undo? } adds the Realign section: where Realign would move the route, with its button and the one that undoes it.
+function Choices:Sections(step, hints, zoneName, realign)
   local sections = {}
   if step then
     local lines = {}
@@ -142,6 +156,12 @@ function Choices:Sections(step, hints, zoneName)
     actions[#actions + 1] = { label = "Include " .. tostring(self:Excluded()[id]), command = "route", args = { "include", tostring(id) } }
   end
   if #lines > 0 then sections[#sections + 1] = { title = "Set aside on the route", lines = lines, actions = actions } end
+  if realign and (realign.line or realign.undo) then
+    local section = { title = "Realign the route", lines = { realign.line }, actions = {} }
+    if realign.line and realign.apply then section.actions[#section.actions + 1] = { label = "Realign", run = realign.apply } end
+    if realign.undo then section.actions[#section.actions + 1] = { label = "Undo realign", run = realign.undo } end
+    sections[#sections + 1] = section
+  end
   return sections
 end
 
@@ -168,7 +188,14 @@ ns.Events:On("PLAYER_LOGIN", function()
       local answer = ns.Sources and ns.Sources:Ask("SpotSource", "Hints", q)
       return answer and answer.value
     end
-    return Choices:Sections(current and current.value, hints, api.MapName)
+    local plan = route.Realignment and route:Realignment()
+    local mark = route.Mark and route:Mark(route:Context().variant)
+    local realign = {
+      line = plan and plan.line,
+      apply = plan and function() route:Realign() end,
+      undo = mark and mark.undo and function() route:Unrealign() end,
+    }
+    return Choices:Sections(current and current.value, hints, api.MapName, realign)
   end)
 end)
 

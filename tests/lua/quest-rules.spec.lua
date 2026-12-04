@@ -135,11 +135,44 @@ describe("Quest display filters", function()
 end)
 
 describe("Quest XP", function()
-  it("scales a quest's base XP by the level penalty and rounds as the server does", function()
-    expect({ Rules.Xp(875, 12, 10), Rules.Xp(875, 12, 17), Rules.Xp(875, 12, 18), Rules.Xp(875, 12, 21), Rules.Xp(875, 12, 25), Rules.Xp(875, 12, 60) })
-      .to_equal({ 875, 875, 700, 180, 85, 0 })
+  -- Turok's turn-ins, "Experience gained" in his chat log (12/3 to 12/4, 2026), at level 26 before the 22:57:50 level-up
+  -- and 27 after; base XP and quest level from QuestieDB's Forever QuestXP rows.
+  -- { chat log time, quest, quest level, player level, base, experience gained }
+  local measured = {
+    { "12/3 18:24:11", "6441 Satyr Horns", 26, 26, 2100, 2100 },
+    { "12/3 21:08:13", "30 Trial of the Sea Lion", 16, 26, 880, 440 },
+    { "12/3 21:23:34", "31 Aquatic Form", 16, 26, 1150, 575 },
+    { "12/3 21:32:51", "5881 Calling in the Reserves", 28, 26, 1150, 1150 },
+    { "12/3 21:42:39", "4542 Message to Freewind Post", 25, 26, 510, 500 },
+    { "12/3 22:02:37", "1149 Test of Faith", 26, 26, 1050, 1050 },
+    { "12/3 22:04:41", "4841 Pacify the Centaur", 25, 26, 2000, 2000 },
+    { "12/3 22:57:50", "6503 Ashenvale Outrunners", 24, 26, 1950, 1950 },
+    { "12/3 23:32:11", "6562 Trouble in the Deeps", 22, 27, 435, 440 },
+    { "12/3 23:36:05", "25 Stonetalon Standstill", 25, 27, 2000, 2000 },
+    { "12/4 01:03:14", "6564 Allegiance to the Old Gods", 22, 27, 1300, 1300 },
+  }
+  for _, row in ipairs(measured) do
+    it(string.format("pays what Forever paid for %s (q%d at %d, %s): %d", row[2], row[3], row[4], row[1], row[6]), function()
+      expect(Rules.Xp(row[5], row[3], row[4])).to_equal(row[6])
+    end)
+  end
+
+  -- Dungeon quests paid about 2.38x their row (Amongst the Ruins 6921, q27 at 27, 12/4 01:03:23: 6550; Baron Aquanis
+  -- 6922, q30 at 27, 12/4 01:03:38: 7250). Two samples from one run: not modelled (D44), so the row is what shows.
+  it("gives a dungeon quest its row's XP until more turn-ins confirm a dungeon multiplier", function()
+    expect({ Rules.Xp(2750, 27, 27), Rules.Xp(3050, 30, 27) }).to_equal({ 2750, 3050 })
+  end)
+
+  -- Installed Questie QuestieXP.lua:67-77: "On Forever the fractions are 100% 80% 60% 50%".
+  it("steps down to 80% and 60% and never below 50% as the quest falls behind the player", function()
+    expect({ Rules.Xp(1000, 20, 25), Rules.Xp(1000, 20, 26), Rules.Xp(1000, 20, 27), Rules.Xp(1000, 20, 28), Rules.Xp(1000, 5, 40) })
+      .to_equal({ 1000, 800, 600, 500, 500 })
+  end)
+
+  it("gives nothing at the level cap or without a base", function()
+    expect({ Rules.Xp(875, 12, 60), Rules.Xp(nil, 12, 10), Rules.Xp(875, 12, 59, 59) }).to_equal({ 0, 0, 0 })
+    -- 1430 base above 1000 rounds to 50: 1450.
     expect(Rules.Xp(1430, 30, 30)).to_equal(1450)
-    expect(Rules.Xp(nil, 12, 10)).to_equal(0)
   end)
 end)
 

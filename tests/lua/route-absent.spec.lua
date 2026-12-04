@@ -1,0 +1,203 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Core/ClientApi/Map.lua
+-- loads: addon/Tauracle/Core/ClientApi/Items.lua
+-- loads: addon/Tauracle/Core/ClientApi/Quests.lua
+-- loads: addon/Tauracle/Core/ClientApi/Spells.lua
+-- loads: addon/Tauracle/Core/ClientApi/Settings.lua
+-- loads: addon/Tauracle/Core/ClientApi/Automation.lua
+-- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Provenance.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Kernel/Notices.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
+-- loads: addon/Tauracle/Features/Training/Options.lua
+-- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Settings/Options.lua
+-- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Display/MapPins.lua
+-- loads: addon/Tauracle/Display/RouteLine.lua
+-- loads: addon/Tauracle/Display/Arrow.lua
+-- loads: tests/fixtures/route/Route.lua
+-- loads: addon/Tauracle/Sources/RestedXP/Adapter.lua
+-- loads: addon/Tauracle/Features/Route/Filter.lua
+-- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Guide.lua
+-- loads: addon/Tauracle/Features/Route/Service.lua
+-- loads: addon/Tauracle/Features/Route/Choices.lua
+
+-- D47 in the route service: the giver of 1-6 Mulgore #2 (accept 747, Grull Hawkwind at Mulgore 44.92, 77.12) made an
+-- escort quest by its flags, the player standing 30 yd from his place. The sighting timer, the Meanwhile stop (the walk's
+-- next step, #3 Talk to Chief Hawkwind), the kept mark, the conversation check, the return when he is seen, the journal
+-- lines and the friendly nameplates hint.
+local ns = __addon_ns
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
+local api = ns.ClientApi
+
+local now, plates, inSight, cvar, said
+local function reset()
+  now, plates, inSight, cvar, said = 1000, {}, nil, "0", {}
+  TauracleCharacter = { mode = "fast" }
+  TauracleJournal = nil
+  ns.Journal:Init()
+  ns.Facade.Route.lastId = false
+  ns.Facade.Route.watch, ns.Facade.Route.sightings = nil, {}
+end
+api.Now = function() return now end
+api.InCombat = function() return false end
+api.After = function(_, fn) fn() end
+api.PlayerClass = function() return "DRUID" end
+api.PlayerRaceFile = function() return "Tauren" end
+api.PlayerFaction = function() return "Horde" end
+api.PlayerGender = function() return "MALE" end
+api.Locale = function() return "enUS" end
+api.PlayerLevel = function() return 1 end
+api.PlayerXP = function() return 0, 1000 end
+api.IsQuestCompleted = function() return false end
+api.IsQuestInLog = function() return false end
+api.IsQuestComplete = function() return false end
+api.QuestObjectiveDone = function() return false end
+api.MapPosFromWorld = function() return nil end
+api.MapToWorld = function(_, x, y) return x * 1000, y * 1000, 1 end
+api.PlayerWorldPosition = function() return 449.2, 801.2, 1 end
+api.OnTaxi = function() return false end
+api.HearthReady = function() return false end
+api.MapName = function() return nil end
+api.PlayerMapPosition = function() return 1412, 0.5, 0.5 end
+api.QuestGreenRange = function() return 5 end
+api.PlayerMapId = function() return 1412 end
+api.MapZone = function() return 1412 end
+api.SubZoneText = function() return "" end
+api.UnitInSight = function() return inSight end
+api.NameplateNpcIds = function() return plates end
+api.GetCVar = function() return cvar end
+ns.Notices.Say = function(_, text) said[#said + 1] = text end
+ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
+ns.RouteLine.Show = function() end
+ns.Arrow.SetTarget = function() end
+reset()
+
+local GRULL = 2981
+local registry = ns.SourceRegistry.New()
+registry:Register(ns.SourceAdapters.RestedXP)
+registry:Register({ id = "Quests", trust = "verified", probe = function() return true end, provides = { QuestSource = {
+  Quest = function(_, id)
+    if id == 747 then return { id = 747, name = "The Hunt Begins", level = 1, flags = 2, special = 2, starters = { GRULL } } end
+    return { id = id, name = "Quest " .. id, level = 1 }
+  end,
+  Npc = function(_, id)
+    return id == GRULL and { id = GRULL, name = "Grull Hawkwind", points = { { uiMapId = 1412, x = 0.4492, y = 0.7712 } } } or nil
+  end,
+} } })
+registry:Load()
+ns.Sources = registry
+
+local Route = ns.Facade.Route
+
+local function absentLines()
+  local out = {}
+  for _, e in ipairs(TauracleJournal.entries) do
+    if e.kind == "route-absent" then out[#out + 1] = { e.subject, e.data.verdict, e.data.why, e.data.seen } end
+  end
+  return out
+end
+
+describe("D47: an absent escort giver", function()
+  it("shows his step until 15 s near him have passed without a sighting", function()
+    reset()
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+    now = now + 14
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+  end)
+
+  it("then shows the walk's next step meanwhile, worded as the owner set it, and keeps the mark on his step", function()
+    reset()
+    Route:Refresh()
+    now = now + 15
+    Route:Refresh()
+    local current = Route:Current()
+    expect(current.value.label).to_equal("Meanwhile")
+    expect(string.find(current.value.reason, "Grull Hawkwind is not here (escort under way or respawning). Meanwhile: Talk to Chief Hawkwind", 1, true)).to_equal(1)
+    expect(current.guided.id).to_equal("1-6 Mulgore#2")
+    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#2")
+    expect(absentLines()).to_equal({ { "Grull Hawkwind", "unseen", "escort", nil } })
+  end)
+
+  it("stays absent when the player walks off, and brings his step back once his nameplate shows", function()
+    reset()
+    Route:Current()
+    now = now + 15
+    Route:Current()
+    api.PlayerWorldPosition = function() return 449.2, 2000, 1 end
+    now = now + 60
+    expect(Route:Current().value.label).to_equal("Meanwhile")
+    plates = { GRULL }
+    now = now + 1
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+    expect(absentLines()[2]).to_equal({ "Grull Hawkwind", "back", nil, "nameplate" })
+    api.PlayerWorldPosition = function() return 449.2, 801.2, 1 end
+  end)
+
+  it("is never absent while his name is in sight", function()
+    reset()
+    inSight = "nameplate"
+    Route:Current()
+    now = now + 30
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+  end)
+
+  it("counts a conversation without his quest as taken at once", function()
+    reset()
+    Route:Current()
+    api.TalkingNpcId = function() return GRULL end
+    api.GossipQuests = function() return {}, {} end
+    api.GreetingQuests = function() return {}, {} end
+    api.QuestId = function() return 0 end
+    ns.Events:Dispatch("GOSSIP_SHOW")
+    expect(Route:Current().value.label).to_equal("Meanwhile")
+    expect(absentLines()[1][2]).to_equal("taken")
+  end)
+
+  it("offers an open objective of a quest the route never names when it lies on the way, and journals why", function()
+    reset()
+    ns.Features:Set("routeTurnIns", true)
+    ns.Facade.Quests = { Finished = function() return {} end, Xp = function() return 0 end }
+    api.QuestLogIds = function() return { 9001 } end
+    api.QuestObjectives = function() return { { finished = false } } end
+    local quest = registry.byId.Quests.provides.QuestSource.Quest
+    registry.byId.Quests.provides.QuestSource.Quest = function(self, id)
+      if id == 9001 then
+        return { id = 9001, name = "The Glowing Shard", level = 23, objectives = { { name = "Sputtervalve", points = { { uiMapId = 1412, x = 0.4492, y = 0.8012 } } } } }
+      end
+      return quest(self, id)
+    end
+    local current = Route:Current()
+    expect(current.value.id).to_equal("tauracle:work:9001")
+    expect(current.value.reason).to_equal("Finish The Glowing Shard: Sputtervalve (not on the route; on your way)")
+    local offers = {}
+    for _, e in ipairs(TauracleJournal.entries) do if e.kind == "route-offer" then offers[#offers + 1] = e.data.why end end
+    expect(offers).to_equal({ "off-route" })
+    registry.byId.Quests.provides.QuestSource.Quest = quest
+    ns.Facade.Quests, api.QuestLogIds = nil, nil
+  end)
+
+  it("says once what friendly nameplates are for, and nothing while they are on", function()
+    reset()
+    Route:Current()
+    Route.lastId = false
+    Route:Current()
+    expect(#said).to_equal(1)
+    expect(string.find(said[1], "Friendly Nameplates", 1, true) ~= nil).to_equal(true)
+    reset()
+    cvar = "1"
+    Route:Current()
+    expect(#said).to_equal(0)
+  end)
+end)

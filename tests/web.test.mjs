@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fetchPage } from '../tools/web.mjs';
+import { LIMITS, fetchPage, liveOptions, webLimits } from '../tools/web.mjs';
 
 function sandbox(t, overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-web-'));
@@ -27,7 +27,7 @@ test('a plain fetch is cached with its url, date and route, and a fresh entry ma
   const { calls, opts } = sandbox(t);
   const first = await fetchPage('https://www.icy-veins.com/wow-forever/x', { ...opts, maxAgeDays: 1 });
   assert.equal(first.via, 'plain');
-  assert.match(readFileSync(first.path, 'utf8'), /^url: https:\/\/www\.icy-veins\.com\/wow-forever\/x\nfetchedAt: 2026-11-18T12:00:00\.000Z\nvia: plain\n/);
+  assert.match(readFileSync(first.path, 'utf8'), /^url: https:\/\/www\.icy-veins\.com\/wow-forever\/x\nfetchedAt: 2026-11-18T12:00:00\.000Z\nvia: plain\ntextHash: [0-9a-f]{16}\n\n<h1>Guide<\/h1>$/);
   const second = await fetchPage('https://www.icy-veins.com/wow-forever/x', { ...opts, maxAgeDays: 1 });
   assert.equal(second.via, 'cache');
   assert.equal(calls.plain, 1);
@@ -69,4 +69,17 @@ test('the research budget is a total across days, separate from the daily cap', 
   const { opts } = sandbox(t, { plain: async () => ({ status: 403, text: '' }), budget: 'research' });
   for (const n of [1, 2, 3]) await fetchPage(`https://www.wowhead.com/forever/item=${n}`, opts);
   await assert.rejects(fetchPage('https://www.wowhead.com/forever/item=4', opts), /research budget/);
+});
+
+test('a null daily cap means no daily cap, and the floor still holds', async (t) => {
+  const { calls, opts } = sandbox(t, { plain: async () => ({ status: 403, text: '' }), limits: { dailyCap: null, researchBudget: 3, floor: 150 } });
+  for (const n of [1, 2, 3, 4, 5]) await fetchPage(`https://www.wowhead.com/forever/item=${n}`, opts);
+  assert.equal(calls.firecrawl, 5);
+  await assert.rejects(fetchPage('https://www.wowhead.com/forever/item=6', { ...opts, remainingCredits: async () => 150 }), /floor/);
+});
+
+test('webLimits lays the config webLimits over the defaults, the limits liveOptions gives fetchPage', () => {
+  assert.deepEqual(webLimits({ webLimits: { dailyCap: null } }), { ...LIMITS, dailyCap: null });
+  assert.deepEqual(liveOptions({ webLimits: { dailyCap: 1000000 } }).limits, webLimits({ webLimits: { dailyCap: 1000000 } }));
+  assert.deepEqual(webLimits(), LIMITS);
 });

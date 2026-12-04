@@ -1,5 +1,13 @@
+// Writes addon/Tauracle/Generated/Plan.lua: per class and spec, the Pawn scale, usable gear, talent order and
+// source priority, macro templates and the finisher point count, each with the research it came from; and the
+// aggregated quest data of data/overrides/quests.json (tools/consensus.mjs), winner values only.
+// Usage: node tools/plan.mjs [--overrides <quests.json>]
+// Specs come from data/specs.json: { "specs": [ { classId, specId, scaleName, research, leveling } ] }
+// Per spec it reads the newer of data/research/<file> and the refresh job's data/live/research/<file> (live wins a
+// tie), and refuses to write when any spec's research would be older than the plan on disk.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from './config.mjs';
 import { readGlobals } from './lua.mjs';
 
@@ -17,8 +25,17 @@ const cite = (research, ids) => [...new Set(ids.flatMap((id) => String(id ?? '')
   return s ? `${s.title} <${s.url}>` : id;
 });
 
-/** The plan for one character from its research file (data/research/*.json). */
-export function buildPlan(character, research) {
+const macroOf = ({ name, was, role, learnedAt, body, bar, forms, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body, ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
+
+/** The plan for one character from its research file (data/research/*.json) and the macros every class shares
+ *  (data/research/shared-macros.json): the spec's macros, then the shared ones, then its class's (TAUR_Heal,
+ *  TAUR_Buff and the class's buffs), each cited from the file it comes from. */
+export function buildPlan(character, research, shared) {
+  const own = shared?.classes?.[research.class] ?? {};
+  const common = [...(shared?.macros ?? []), ...(own.macros ?? [])];
+  const macros = [...(research.macros ?? []), ...common];
+  const buffs = research.buffs ?? own.buffs;
+  const buffsFrom = research.buffs ? research : shared;
   const weapons = research.weapons
     .filter((w) => !/^General/.test(w.type))
     .map((w) => {
@@ -44,30 +61,85 @@ export function buildPlan(character, research) {
         'plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for'],
     },
     researchAsOf: research.asOf,
-    ...(research.macros ? { macros: research.macros.map(({ name, was, role, learnedAt, body, bar, forms, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body, ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) })) } : {}),
-    ...(research.buffs ? { buffs: research.buffs.map(({ spells, names }) => ({ spells, names })) } : {}),
+    ...(macros.length ? { macros: macros.map(macroOf) } : {}),
+    ...(buffs ? { buffs: buffs.map(({ spells, names, self }) => ({ spells, names, ...(self ? { self } : {}) })) } : {}),
     ...(research.comboPoints ? { comboPoints: { finisherAt: research.comboPoints.finisherAt } } : {}),
   };
-  if (research.macros) plan.citations.macros = cite(research, research.macros.map((m) => m.source));
-  if (research.buffs) plan.citations.buffs = cite(research, research.buffs.map((b) => b.source));
+  if (macros.length) plan.citations.macros = [...cite(research, (research.macros ?? []).map((m) => m.source)), ...(common.length ? cite(shared, common.map((m) => m.source)) : [])];
+  if (buffs) plan.citations.buffs = cite(buffsFrom, buffs.map((b) => b.source));
   if (research.comboPoints) plan.citations.comboPoints = cite(research, [research.comboPoints.source]);
   return plan;
 }
+
+const LUA_KEYWORDS = new Set(['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil',
+  'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while']);
 
 const lua = (v, indent = '') => {
   if (Array.isArray(v)) return `{ ${v.map((x) => lua(x, indent)).join(', ')} }`;
   if (v && typeof v === 'object') {
     const inner = `${indent}  `;
-    const key = (k) => (/^\d+$/.test(k) ? `[${k}]` : /^[A-Za-z_]\w*$/.test(k) ? k : `[${JSON.stringify(k)}]`);
+    // Integer keys (class and spec ids) stay numbers in Lua; the game looks them up as numbers.
+    const key = (k) => (/^\d+$/.test(k) ? `[${k}]` : /^[A-Za-z_]\w*$/.test(k) && !LUA_KEYWORDS.has(k) ? k : `[${JSON.stringify(k)}]`);
     const body = Object.entries(v).map(([k, x]) => `${inner}${key(k)} = ${lua(x, inner)},`);
     return `{\n${body.join('\n')}\n${indent}}`;
   }
   return typeof v === 'string' ? JSON.stringify(v) : String(v);
 };
 
+/** bestArmor for Generated/Plan.lua from data/research/best-armor.json: class -> armor subclass id -> the level that
+ *  armor type becomes the class's best. */
+export function compileBestArmor(data) {
+  return Object.fromEntries(Object.entries(data.classes).map(([cls, c]) => [cls, Object.fromEntries(Object.entries(c.from).map(([type, level]) => {
+    if (!(type in ARMOR_SUBCLASS)) throw new Error(`unknown armor type: ${cls} ${type}`);
+    return [ARMOR_SUBCLASS[type], level];
+  }))]));
+}
+
+// ---- Aggregated quest data (data/overrides/quests.json from tools/consensus.mjs): the winner of each field only.
+
+export const OVERRIDE_KINDS = ['objectives', 'location', 'itemSource', 'start', 'end'];
+
+/** Only the listed fields that hold a value, so no citation field and no null reaches the Lua. */
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
+const spots = (list) => (list ?? []).map((p) => pick(p, ['uiMapId', 'x', 'y']));
+const endpoint = (e) => ({ ...pick(e, ['kind', 'id', 'name']), points: spots(e.points) });
+
+// Field key -> [kind, sub-key or null, value shaper]: `location:<kind>:<id>` keyed by `<kind>:<id>`, `itemSource:<id>` by item id.
+const FIELDS = [
+  [/^objectives$/, () => ['objectives', null, (v) => v.map((o) => pick(o, ['kind', 'id', 'name', 'count']))]],
+  [/^location:(\w+:\d+)$/, (m) => ['location', m[1], spots]],
+  [/^itemSource:(\d+)$/, (m) => ['itemSource', m[1], (v) => v.map((s) => pick(s, ['kind', 'id', 'name']))]],
+  [/^(start|end)$/, (m) => [m[1], null, endpoint]],
+];
+
+/**
+ * data/overrides/quests.json -> { quests, counts }: quests[questId] = { objectives, location = { "<kind>:<id>" = points },
+ * itemSource = { [itemId] = sources }, start, end }, each the winner's value with its citation left in the JSON; counts
+ * = overrides per kind. A field of no known kind throws.
+ */
+export function compileQuestOverrides(overrides) {
+  const quests = {};
+  const counts = Object.fromEntries(OVERRIDE_KINDS.map((k) => [k, 0]));
+  for (const [questId, fields] of Object.entries(overrides ?? {})) {
+    for (const [field, override] of Object.entries(fields)) {
+      const row = FIELDS.map(([re, make]) => [re.exec(field), make]).find(([m]) => m);
+      if (!row) throw new Error(`unknown override field: quest ${questId} ${field}`);
+      const [kind, key, shape] = row[1](row[0]);
+      const quest = (quests[questId] ??= {});
+      if (key === null) quest[kind] = shape(override.value);
+      else (quest[kind] ??= {})[key] = shape(override.value);
+      counts[kind] += 1;
+    }
+  }
+  return { quests, counts };
+}
+
 /** Lua source for Generated/Plan.lua: plans[classId][specId], defaults[classId] = the leveling spec,
- *  specs[classId][specId] = { name, tab, primaryForTab } for the first-login wizard, and refreshedAt (when written). */
-export function renderPlanLua(plans, { refreshedAt } = {}) {
+ *  specs[classId][specId] = { name, tab, primaryForTab } for the first-login wizard, barRoles (the bar roles of
+ *  data/research/bar-roles.json, its zones, items, shared and classes), bestArmor (compileBestArmor) and refreshedAt
+ *  (when written); and, given `quests` (compileQuestOverrides), ns.GeneratedQuests, the aggregated quest data the
+ *  QuestieDB port lays over QuestieDB's. */
+export function renderPlanLua(plans, { refreshedAt, barRoles, bestArmor, quests } = {}) {
   const byClass = {};
   const defaults = {};
   const specs = {};
@@ -80,11 +152,14 @@ export function renderPlanLua(plans, { refreshedAt } = {}) {
       defaults[classId] = spec;
     }
   }
-  const generated = { plans: byClass, defaults, specs, ...(refreshedAt ? { refreshedAt } : {}) };
+  const roles = barRoles && { zones: barRoles.zones, items: barRoles.items, shared: barRoles.shared, classes: barRoles.classes };
+  const generated = { plans: byClass, defaults, specs, ...(roles ? { barRoles: roles } : {}),
+    ...(bestArmor ? { bestArmor: compileBestArmor(bestArmor) } : {}), ...(refreshedAt ? { refreshedAt } : {}) };
   return [
     '-- Generated by tools/plan.mjs. Do not edit; rerun the tool.',
     'local _, ns = ...',
     `ns.GeneratedPlan = ${lua(generated)}`,
+    ...(quests ? [`ns.GeneratedQuests = ${lua(quests)}`] : []),
     '',
   ].join('\n');
 }
@@ -127,25 +202,37 @@ export function olderThanDisk(disk, plans) {
   return out;
 }
 
-/** Builds every spec's plan and writes `dest` (temp file, then rename) unless it would be older: { plans, refused }. */
+/**
+ * Builds every spec's plan and the aggregated quest data (`overridesPath`, none when the file is missing) and writes
+ * `dest` (temp file, then rename) unless it would be older: { plans, refused, quests: { count, counts } }.
+ */
 export async function writePlan({
   specsPath = join(repoRoot, 'data', 'specs.json'), repo = repoRoot, liveDir, now = () => new Date(),
-  dest = join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
+  dest = join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'), overridesPath = join(repo, 'data', 'overrides', 'quests.json'),
 } = {}) {
+  const sharedPath = join(repo, 'data', 'research', 'shared-macros.json');
+  const shared = existsSync(sharedPath) ? readJson(sharedPath) : undefined;
   const plans = readJson(specsPath).specs.map((s) => {
     const picked = pickResearch(s, { repo, liveDir });
-    return { ...buildPlan(s, picked.research), from: picked.from };
+    return { ...buildPlan(s, picked.research, shared), from: picked.from };
   });
+  const { quests, counts } = compileQuestOverrides(existsSync(overridesPath) ? readJson(overridesPath) : {});
+  const questSummary = { count: Object.keys(quests).length, counts };
   const refused = olderThanDisk(await readPlanFile(dest), plans);
-  if (refused.length) return { plans, refused };
+  if (refused.length) return { plans, refused, quests: questSummary };
   mkdirSync(join(dest, '..'), { recursive: true });
-  writeFileSync(`${dest}.tmp`, renderPlanLua(plans.map(({ from, ...p }) => p), { refreshedAt: now().toISOString() }));
+  const rolesPath = join(repo, 'data', 'research', 'bar-roles.json');
+  const barRoles = existsSync(rolesPath) ? readJson(rolesPath) : undefined;
+  const armorPath = join(repo, 'data', 'research', 'best-armor.json');
+  const bestArmor = existsSync(armorPath) ? readJson(armorPath) : undefined;
+  writeFileSync(`${dest}.tmp`, renderPlanLua(plans.map(({ from, ...p }) => p), { refreshedAt: now().toISOString(), barRoles, bestArmor, quests }));
   renameSync(`${dest}.tmp`, dest);
-  return { plans, refused };
+  return { plans, refused, quests: questSummary };
 }
 
 if (import.meta.main) {
-  const { plans, refused } = await writePlan();
+  const { values: cli } = parseArgs({ options: { overrides: { type: 'string' } } });
+  const { plans, refused, quests } = await writePlan(cli.overrides ? { overridesPath: cli.overrides } : {});
   if (refused.length) {
     for (const line of refused) console.error(`refused: research older than the plan on disk: ${line}`);
     process.exit(1);
@@ -153,4 +240,5 @@ if (import.meta.main) {
   for (const p of plans) {
     console.log(`class=${p.scale.class} spec=${p.scale.spec} scale=${p.scale.name}${p.leveling ? ' leveling' : ''} talents=${p.talentBuild.length} research=${p.researchAsOf} from=${p.from}`);
   }
+  console.log(`quest-overrides quests=${quests.count} ${OVERRIDE_KINDS.map((k) => `${k}=${quests.counts[k]}`).join(' ')}`);
 }

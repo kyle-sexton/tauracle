@@ -57,6 +57,51 @@ describe("Training tab", function()
   end)
 end)
 
+describe("Training tab spell list", function()
+  local list = { level = 10, filter = "", total = "Cost 6s \194\183 after discount 5s 40c \194\183 your gold 10g", groups = {
+    { id = "now", title = "Available Now", rows = {
+      { spellId = 768, name = "Cat Form", subtext = "Shapeshift", icon = 1, level = 10, notes = { "key for your plan", "quest Heeding the Call" },
+        quest = true, where = "Moonglade", uiMapId = 1450 },
+      { spellId = 5232, name = "Mark of the Wild", subtext = "Rank 2", icon = 2, level = 10, cost = 300, price = "3s", notes = { "not on RestedXP's list" } },
+    } },
+    { id = "later", title = "Not Yet Available", rows = { { spellId = 6807, name = "Maul", level = 10, cost = 300, price = "3s", notes = { "needs Bear Form" } } } },
+  } }
+
+  it("puts a search box first, then each group with its count, its rows and the total under Available Now, then the rest", function()
+    local sections = M.Training({ { title = "Weapon skills", lines = { "Tauracle: Staves" } } }, { "> Ferocity 2" }, 1, nil, list)
+    expect(titles(sections)).to_equal({ "What can I train?", "Available Now (2)", "Not Yet Available (1)", "Weapon skills", "Talent plan" })
+    expect(sections[1].search).to_equal({ value = "" })
+    expect({ sections[2].tone, sections[3].tone }).to_equal({ "now", "later" })
+    expect(sections[2].lines).to_equal({ "Cost 6s \194\183 after discount 5s 40c \194\183 your gold 10g" })
+    expect(sections[3].lines).to_equal({})
+  end)
+
+  it("draws a row as WhatsTraining does: ! for a quest spell, the rank or form, its level and cost, the notes and where the quest starts; a trainer spell marked so", function()
+    local spells = M.Training({}, {}, 0, nil, list)[2].spells
+    expect(spells[1]).to_equal({ spellId = 768, icon = 1, text = "! Cat Form (Shapeshift)", right = "10", note = "key for your plan, quest Heeding the Call",
+      tooltip = { "Starts in Moonglade", "key for your plan", "quest Heeding the Call" }, uiMapId = 1450 })
+    expect(spells[2]).to_equal({ spellId = 5232, icon = 2, text = "Mark of the Wild (Rank 2)", right = "3s   10", note = "not on RestedXP's list",
+      tooltip = { "Costs 3s", "not on RestedXP's list" }, trainer = true })
+  end)
+
+  it("leads a click to the trainer only from Available Now; a later trainer spell says when it opens instead", function()
+    local soon = { level = 24, filter = "", groups = {
+      { id = "soon", title = "Coming Soon", rows = { { spellId = 2893, name = "Abolish Poison", level = 26, cost = 2000, price = "20s" } } },
+      { id = "later", title = "Not Yet Available", rows = { { spellId = 6807, name = "Maul", level = 10, notes = { "needs Bear Form" } } } },
+    } }
+    local sections = M.Training({}, {}, 0, nil, soon)
+    local abolish, maul = sections[2].spells[1], sections[3].spells[1]
+    expect({ abolish.trainer, abolish.wait }).to_equal({ nil, "Tauracle: Abolish Poison opens at level 26 (you are 24); nothing to train yet." })
+    expect({ maul.trainer, maul.wait }).to_equal({ nil, "Tauracle: Maul is not trainable yet: needs Bear Form." })
+  end)
+
+  it("says when nothing is left to train, or nothing matches the search", function()
+    expect(M.Training({}, {}, 0, nil, { groups = {} })[1].lines).to_equal({ "Nothing left to train." })
+    expect(M.Training({}, {}, 0, nil, { filter = "zz", groups = {} })[1]).to_equal({ title = "What can I train?",
+      search = { value = "zz" }, lines = { 'No spell matches "zz".' } })
+  end)
+end)
+
 describe("Gear tab", function()
   local last = { time = 7, source = "merchant", counts = { equipped = 13, bags = 20, merchant = 0, auction = 0, loot = 0, reward = 0 },
     items = 12, notGear = 21, unloaded = 0, capped = 0, compared = 2, agree = 2, disagree = 0,
@@ -157,7 +202,7 @@ describe("Tools tab", function()
     local sections = M.Tools(nil, { { id = "RestedXP", status = "up" } })
     local commands = {}
     for _, a in ipairs(sections[1].actions) do commands[#commands + 1] = a.command .. (a.input and ("<" .. a.input.label .. ">") or "") end
-    expect(commands).to_equal({ "check", "dump", "dump", "orphans", "setup", "combat", "combat", "route<Level>", "why<Quest id>" })
+    expect(commands).to_equal({ "check", "dump", "dump", "orphans", "setup", "combat", "combat", "combat", "combat", "route<Level>", "why<Quest id>" })
     expect(sections[2]).to_equal({ title = "Sources", lines = { "RestedXP: up" } })
   end)
 end)

@@ -1,0 +1,65 @@
+{
+  "character": "Turok",
+  "environment": "live",
+  "environments": {
+    "live": {
+      "production": true,
+      "writes": {
+        "flight-to-step-take-flight": "attended",
+        "panic-eatdrink-press-eatdrink": "attended",
+        "quests-abandon-confirm": "attended",
+        "talents-spend-click": "attended",
+        "route-choices-save-note": "attended",
+        "route-choices-skip-step": "attended",
+        "route-choices-leave-out-zone": "attended",
+        "route-choices-include-zone": "attended",
+        "route-choices-unskip": "attended",
+        "route-choices-remove-note": "attended",
+        "onboarding-wizard-rerun-setup": "attended",
+        "onboarding-wizard-skip-to-finish": "attended",
+        "combat-setup-set-up-again": "attended",
+        "combat-setup-confirm-set-up": "attended",
+        "combat-setup-undo": "attended",
+        "bar-layout-apply": "attended",
+        "bar-layout-undo": "attended"
+      },
+      "sources": {
+        "journal": {
+          "kind": "logs",
+          "where": "node .claude/skills/control-tauracle/cli/tauracle.mjs journal",
+          "read": "attended",
+          "data": { "category": "the owner's own game character activity (SavedVariables, local files)", "readers": "the owner and the agents of his sessions", "review": "owner answer relayed by the orchestrating session of the create run, 2026-11-21" }
+        },
+        "errors": {
+          "kind": "errors",
+          "where": "node .claude/skills/control-tauracle/cli/tauracle.mjs journal --kind error",
+          "read": "attended",
+          "data": { "category": "the owner's own game character activity (SavedVariables, local files)", "readers": "the owner and the agents of his sessions", "review": "owner answer relayed by the orchestrating session of the create run, 2026-11-21" }
+        },
+        "chatlog": {
+          "kind": "logs",
+          "where": "<wowRoot>/Logs/WoWChatLog.txt, read by node tools/watch.mjs",
+          "read": "never"
+        },
+        "tracker": {
+          "kind": "tracker",
+          "where": "gh issue list -R kyle-sexton/tauracle",
+          "read": "never",
+          "grants": "full-user-access"
+        }
+      }
+    }
+  },
+  "checkouts": {},
+  "pins": {},
+  "timeouts": { "launchSeconds": 0, "readySeconds": 30, "stepSeconds": 120 },
+  "budgets": {},
+  "credentials": {},
+  "safety": {
+    "recipients": { "say": [], "whisper": [], "party": [], "guild": [], "mail": [], "invite": [], "trade": [] },
+    "signInAttempts": {},
+    "spendGold": true,
+    "trade": false,
+    "send": false
+  }
+}

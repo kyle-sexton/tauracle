@@ -1,0 +1,6 @@
+-- synthetic
+ID,Description_lang,Display_lang,StatModifier_bonusStat_0,StatModifier_bonusStat_1,StatPercentEditor_0,StatPercentEditor_1,AllowableRace_0,SellPrice,BuyPrice,StartQuestID,ItemSet,ItemLevel,AllowableClass,Bonding,RequiredLevel,RequiredSkill,RequiredSkillRank,InventoryType,OverallQualityID
+17,,"Test Shirt, Plain",-1,-1,0,0,-1,1,5,0,0,1,-1,0,0,0,0,4,1
+25,"Says ""hi""
+twice","Worn Practice Blade",7,3,4000,2500,-1,7,35,0,0,2,-1,0,1,0,0,21,1
+900,,"Orphan Charm",-1,-1,0,0,1101,0,0,321,41,10,4,1,5,164,25,12,2

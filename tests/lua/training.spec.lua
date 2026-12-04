@@ -482,3 +482,90 @@ describe("Trainer window summary", function()
     expect(ns.TrainerOverlay.Text({ services[3], services[4] }, T, 100000)).to_equal(nil)
   end)
 end)
+
+describe("Training tab spell list", function()
+  api.SpellIcon = function(id) return 100000 + id end
+  api.SpellSubtext = function(id) return ({ [5232] = "Rank 2", [768] = "Shapeshift" })[id] end
+
+  local function listIds(group)
+    local out = {}
+    for i, r in ipairs(group.rows) do out[i] = r.spellId end
+    return out
+  end
+
+  local function group(list, id)
+    for _, g in ipairs(list.groups) do if g.id == id then return g end end
+  end
+
+  it("sorts every trainer spell not known into Available Now, Coming Soon (two levels) and Not Yet Available", function()
+    reset()
+    ns.TrainerSpells.DRUID[20] = { { id = 1062, cost = 1500 } }
+    local list = T:List()
+    local titles = {}
+    for i, g in ipairs(list.groups) do titles[i] = g.title end
+    expect(titles).to_equal({ "Available Now", "Coming Soon", "Not Yet Available" })
+    expect(listIds(group(list, "now"))).to_equal({ 5232, 99 })
+    expect(listIds(group(list, "soon"))).to_equal({ 5229 })
+    -- By level: the level 10 rank that needs Cat Form, the level 20 spell, the level 24 talent rank.
+    expect(listIds(group(list, "later"))).to_equal({ 6807, 1062, 3029 })
+    local swipe = group(list, "now").rows[1]
+    expect({ swipe.name, swipe.subtext, swipe.icon, swipe.level, swipe.cost, swipe.price }).to_equal({ "spell5232", "Rank 2", 105232, 10, 300, "3s" })
+    expect(list.total).to_equal("Cost 6s \194\183 your gold 10g")
+    -- The tab's other sections leave the spells to the list: none here, where /taur train has two.
+    expect(#T:Extras()).to_equal(0)
+    expect(#T:Sections()).to_equal(2)
+    ns.TrainerSpells.DRUID[20] = nil
+  end)
+
+  it("labels the total's parts, the discounted price only where a trainer's faction gives one", function()
+    reset()
+    money, standing[81] = 500, 6
+    -- Two 3s spells at 10% off: floor((300 * 90 + 50) / 100) = 270c each.
+    expect(T:List().total).to_equal("Cost 6s \194\183 after discount 5s 40c \194\183 your gold 5s")
+  end)
+
+  it("says why a spell is not yet available, and marks what RestedXP's list leaves out and what the plan needs", function()
+    reset()
+    curatedDruid[5232] = nil
+    ns.TrainerData = { overridden = { DRUID = { { 99, 9490 } } } }
+    ns.Plan:Use({ sourcePriority = {}, macros = { { body = "/cast {9490}" } } })
+    local list = T:List()
+    local now, later = group(list, "now").rows, group(list, "later").rows
+    expect(now[2].notes).to_equal({ "key for your plan" })
+    expect(now[1].notes).to_equal({ "not on RestedXP's list" })
+    expect(later[1].notes).to_equal({ "needs spell768" })
+    expect(later[2].notes).to_equal({ "needs the talent spell16942" })
+    ns.Plan:Use(nil)
+  end)
+
+  it("marks a quest-taught spell with where its quest starts, at its level, until it is known or the quest is done", function()
+    reset()
+    ns.TrainerData = { questSpells = { DRUID = {
+      [768] = { { races = { 6 }, level = 10, area = 1638, quests = { 98362 } } },
+      [1066] = { { races = { 6 }, level = 16, area = 1638, quests = { 31 } } },
+      [5487] = { { races = { 6 }, level = 10, area = 1638, quests = { 6002 } } },
+    } } }
+    local names = api.SpellName
+    api.SpellName = function(id) return id == 768 and "Cat Form" or names(id) end
+    local list = T:List()
+    local cat = group(list, "now").rows[1]
+    expect({ cat.spellId, cat.quest, cat.where, cat.uiMapId, cat.subtext, cat.cost }).to_equal({ 768, true, "map1456", 1456, "Shapeshift", nil })
+    expect(cat.notes).to_equal({ "key for your plan", "quest #98362" })
+    expect(listIds(group(list, "now"))).to_equal({ 768, 5232, 99 })
+    expect(group(list, "later").rows[2].spellId).to_equal(1066)
+    done[98362] = true
+    expect(listIds(group(T:List(), "now"))).to_equal({ 5232, 99 })
+    api.SpellName = names
+  end)
+
+  it("keeps the spells whose name holds the search text, any case and taken literally, and drops ignored spells", function()
+    reset()
+    expect(listIds(T:List(nil, "SPELL99").groups[1])).to_equal({ 99 })
+    expect(T:List(nil, "SPELL99").filter).to_equal("SPELL99")
+    expect(#T:List(nil, "(").groups).to_equal(0)
+    expect(#T:List(nil, "spell5").groups).to_equal(2)
+    T:SetIgnored("spell5232", true)
+    expect(listIds(T:List().groups[1])).to_equal({ 99 })
+    T:SetIgnored("spell5232", false)
+  end)
+end)

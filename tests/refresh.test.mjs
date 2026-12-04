@@ -7,6 +7,8 @@ import { dirname, join } from 'node:path';
 import { checkDue, formatCheck, promote, readLedger, record, refreshResearch, researchTargets } from '../tools/refresh.mjs';
 import { pickResearch, readPlanFile, writePlan } from '../tools/plan.mjs';
 import { compileRoutes, guideHash } from '../tools/route.mjs';
+import { webLimits } from '../tools/web.mjs';
+import { textHash } from '../tools/guide-text.mjs';
 
 const root = join(import.meta.dirname, '..');
 const feral = JSON.parse(readFileSync(join(root, 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -203,6 +205,23 @@ test('a ledger from an earlier day leaves the whole daily cap for the rotation',
   assert.equal(researchTargets(ctx).rotation.length, 3);
 });
 
+test('the planner takes the daily cap from the limits fetchPage uses (ctx.limits), not the cap the ledger last recorded', (t) => {
+  const { ctx } = researchSandbox(t, { day: '2026-11-19', creditsToday: 8, dailyCap: 8 });
+  assert.equal(researchTargets(ctx).rotation.length, 0);
+  ctx.limits = webLimits({ webLimits: { dailyCap: 1000000 } });
+  assert.equal(researchTargets(ctx).rotation.length, 3);
+  ctx.limits = { ...ctx.limits, dailyCap: 9 };
+  assert.equal(researchTargets(ctx).rotation.length, 1);
+});
+
+test('a null daily cap leaves every firecrawl page in the rotation', (t) => {
+  const { ctx } = researchSandbox(t, { day: '2026-11-19', creditsToday: 500, dailyCap: 8 });
+  ctx.limits = webLimits({ webLimits: { dailyCap: null } });
+  const targets = researchTargets(ctx);
+  assert.equal(targets.rotation.length, 3);
+  assert.equal(targets.deferred, 0);
+});
+
 test('research refresh fetches through web.mjs with --max-age 1 and the daily budget, and reports which pages changed', async (t) => {
   const { ctx } = researchSandbox(t, { day: '2026-11-19', creditsToday: 7, dailyCap: 8 });
   const calls = [];
@@ -223,6 +242,28 @@ test('research refresh fetches through web.mjs with --max-age 1 and the daily bu
     ['https://www.icy-veins.com/oldest', 'firecrawl', true],
   ]);
   assert.deepEqual(results[1].files, ['data/research/druid-feral.json']);
+});
+
+test('a refetched page is changed only when its guide text is: other ads and stamps are not, a talent line is', async (t) => {
+  const { ctx } = researchSandbox(t, { day: '2026-11-19', creditsToday: 0, dailyCap: 8 });
+  const page = (stamp, ad, talent) => `<html><body><nav>Classes</nav><main><p>Updated ${stamp}</p><div class="ad">${ad}</div><h2>Talents</h2><ol><li>Level 10-14: ${talent}</li></ol></main></body></html>`;
+  cached(ctx, 'https://www.method.gg/a', 'plain', '2026-11-17T00:00:00.000Z', page('Nov 16, 2026', '<script>ad(1)</script>', 'Ferocity 5/5'));
+  cached(ctx, 'https://www.icy-veins.com/oldest', 'firecrawl', '2026-11-16T00:00:00.000Z', '# Guide\n\nLast Updated: Nov 15, 2026 (1d ago)\n\n1. Level 10-14: Ferocity 5/5\n');
+  const fetchPage = async (url, opts) => {
+    const body = url.includes('method.gg') ? page('Nov 19, 2026', '<script>ad(2)</script><iframe src="x"></iframe>', 'Ferocity 5/5')
+      : url.includes('oldest') ? '# Guide\n\nLast Updated: Nov 18, 2026 (2h ago)\n\n1. Level 10-14: Feral Instinct 5/5\n'
+        : 'old';
+    const via = url.includes('method.gg') ? 'plain' : 'firecrawl';
+    cached(ctx, url, `${via}\ntextHash: ${textHash(body)}`, '2026-11-19T12:00:00.000Z', body);
+    return { via, path: 'p', text: '' };
+  };
+  const results = await refreshResearch(ctx, { fetchPage });
+  assert.deepEqual(results.map((r) => [r.url, r.changed]), [
+    ['https://www.method.gg/a', false],
+    ['https://www.icy-veins.com/oldest', true],
+    ['https://mobalytics.gg/middle', false],
+    ['https://www.icy-veins.com/new', false],
+  ]);
 });
 
 test('research refresh stops the rotation when web.mjs refuses a credit, and a dry run fetches nothing', async (t) => {

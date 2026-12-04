@@ -44,6 +44,7 @@ local function fake()
     local _, breaks = string.gsub(self.text or "", "|n", "")
     return (self.text or "") == "" and 0 or 12 * (breaks + 1)
   end
+  object.GetStringWidth = function(self) return #(self.text or "") * 6 end
   object.GetFrameLevel = function() return 1 end
   object.CreateFontString = function() return fake() end
   object.CreateTexture = function() return fake() end
@@ -81,6 +82,15 @@ describe("Window rows", function()
     for i, r in ipairs(rows) do kinds[i] = r.kind .. (r.actions and #r.actions or "") end
     expect(kinds).to_equal({ "heading", "line", "gap", "heading", "actions3", "actions1", "input" })
     expect(rows[2].text).to_equal("train Moonfire (level 4, 1s)")
+  end)
+
+  it("size each button to its label, at least the usual width, and start a new row when the next would not fit", function()
+    local widths = { ["Skip this step"] = 80, ["Leave out Stonetalon Mountains"] = 200, ["A very long third label"] = 300 }
+    local rows = V.Rows({ { title = "This step", actions = { { label = "Skip this step", command = "skip" },
+      { label = "Leave out Stonetalon Mountains", command = "route" }, { label = "A very long third label", command = "x" } } } },
+      function(label) return widths[label] end, 582)
+    expect(rows[2].widths).to_equal({ 174, 224 })
+    expect(rows[3].widths).to_equal({ 324 })
   end)
 end)
 
@@ -152,6 +162,97 @@ describe("Window choice", function()
       choices = { { value = "all", label = "All kinds" }, { value = "load", label = "load" } }, command = "log" } } })
     expect(selectedAtCreation).to_equal(true)
     expect(generated).to_equal(1)
+  end)
+end)
+
+describe("Window spell list", function()
+  local cat = { spellId = 768, icon = 132115, text = "! Cat Form (Shapeshift)", right = "10", note = "key for your plan",
+    tooltip = { "Starts in Moonglade", "key for your plan" }, uiMapId = 1450 }
+  local mark = { spellId = 5232, icon = 136078, text = "Mark of the Wild (Rank 2)", right = "3s   10", tooltip = { "Costs 3s" }, trainer = true }
+  local sections = { { title = "What can I train?", lines = {}, search = { value = "" } },
+    { title = "Available Now (2)", tone = "now", spells = { cat, mark }, lines = { "Total: 3s." } } }
+
+  it("draws the search box under its heading, then one row per spell before the section's lines", function()
+    local kinds = {}
+    for i, r in ipairs(V.Rows(sections)) do kinds[i] = r.kind end
+    expect(kinds).to_equal({ "heading", "search", "gap", "heading", "spell", "spell", "line" })
+    expect(V.Rows(sections)[5]).to_equal({ kind = "spell", spell = cat, tone = "now" })
+  end)
+
+  it("shows the game's spell tooltip with the notes on hover, opens the quest's map or points the route at a trainer on a click, and filters as the player types", function()
+    local shown, hidden, opened, filter, trained = nil, 0, nil, nil, {}
+    api.ShowSpellTooltip = function(_, id, lines) shown = { id, lines } end
+    api.HideTooltip = function() hidden = hidden + 1 end
+    api.OpenWorldMap = function(id) opened = id end
+    api.SpellName = function(id) return id == 5232 and "Mark of the Wild" or nil end
+    ns.Facade.Route = { Train = function(_, name) trained[#trained + 1] = name end }
+    ns.Facade.Window.SetTrainingFilter = function(_, text) filter = text end
+    V.frame = nil
+    V:Show("training", sections)
+    local first, second = V.pools.spell[1], V.pools.spell[2]
+    first.scripts.OnEnter(first)
+    expect(shown).to_equal({ 768, cat.tooltip })
+    first.scripts.OnLeave(first)
+    expect(hidden).to_equal(1)
+    first.scripts.OnClick(first)
+    expect(opened).to_equal(1450)
+    expect(trained).to_equal({})
+    opened = nil
+    second.scripts.OnClick(second)
+    expect(opened).to_equal(nil)
+    expect(trained).to_equal({ "Mark of the Wild" })
+    ns.Facade.Route = nil
+    local box = V.pools.search[1]
+    box:SetText("cat")
+    box.scripts.OnTextChanged(box, false)
+    expect(filter).to_equal(nil)
+    box.scripts.OnTextChanged(box, true)
+    expect(filter).to_equal("cat")
+  end)
+
+  it("links a spell on Shift-click instead of opening its map, and ignores it, every rank, on a right-click", function()
+    local linked, opened, ignored = nil, nil, nil
+    api.ShiftDown = function() return true end
+    api.LinkSpell = function(id) linked = id end
+    api.OpenWorldMap = function(id) opened = id end
+    api.SpellName = function(id) return id == 768 and "Cat Form" or nil end
+    ns.Facade.Training = { SetIgnored = function(_, key, on) ignored = { key, on } end }
+    V.frame = nil
+    V:Show("training", sections)
+    local first = V.pools.spell[1]
+    first.scripts.OnClick(first, "LeftButton")
+    expect(linked).to_equal(768)
+    expect(opened).to_equal(nil)
+    first.scripts.OnClick(first, "RightButton")
+    expect(ignored).to_equal({ "Cat Form", true })
+    api.ShiftDown = function() return false end
+    ns.Facade.Training = nil
+  end)
+
+  it("draws the same rows down another frame, with its own width and search handler", function()
+    local typed
+    local canvas = { content = fake(), width = 300, onFilter = function(text) typed = text end }
+    local height = V.Draw(canvas, sections)
+    expect(height).to_equal(20 + 28 + 10 + 20 + 20 + 20 + 15)
+    expect(canvas.content.height).to_equal(height)
+    expect(canvas.pools.spell[1].width).to_equal(300)
+    local box = canvas.pools.search[1]
+    box:SetText("ma")
+    box.scripts.OnTextChanged(box, true)
+    expect(typed).to_equal("ma")
+  end)
+end)
+
+describe("Window buttons", function()
+  it("fit their label: a long zone name widens its button and moves the next one along", function()
+    local canvas = { content = fake(), width = 582 }
+    V.Draw(canvas, { { title = "This step", actions = { { label = "Leave out Stonetalon Mountains", command = "route" },
+      { label = "Skip this step", command = "skip" } } } })
+    local leave, skip = canvas.pools.button[1], canvas.pools.button[2]
+    -- 30 characters at 6 each: 180 of text and 24 of edge.
+    expect(leave.width).to_equal(204)
+    expect(skip.width).to_equal(174)
+    expect(skip.points[#skip.points][4]).to_equal(210)
   end)
 end)
 

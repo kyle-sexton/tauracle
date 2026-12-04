@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { buildPlan } from '../tools/plan.mjs';
 
 const root = join(import.meta.dirname, '..');
 const { classes, specs } = JSON.parse(readFileSync(join(root, 'data', 'specs.json'), 'utf8'));
@@ -67,9 +68,12 @@ for (const [s, file] of files) {
 }
 
 const ROLES = ['builder', 'finisher', 'opener', 'utility'];
+// A spell is named only by a {spellId} token (resolved to the client's own name in game), {a|b} for the first known;
+// an item only by {item:a|b} (the first the bags hold), {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not) or {hpotion:a|b} / {mpotion:a|b} (the strongest healing or mana potion the bags hold); {?...} drops its line when nothing resolves; a form index only
+// by {form:spellId}; {buff} is the next missing buff of the research buffs, "[@unit] Spell" (Features/CombatSetup/Service.lua Resolve). Lines that run code, step through a sequence or change settings stay out (research/macros.md).
 const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
 const BANNED = /^\/(run|script|console|castsequence|click)\b/i;
-const TOKEN = /^(\{\??(item:|food:|drink:)?\d+(\|\d+)*\}|\{buff\})$/;
+const TOKEN = /^(\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+(\|\d+)*\}|\{buff\})$/;
 
 function checkMacro(m, ids) {
   const what = `macro ${m.name}`;
@@ -95,7 +99,7 @@ function checkMacro(m, ids) {
       assert.ok(!/\{(?!form:\d+\})/.test(cond), `${what} conditional ${cond} uses only {form:spellId} tokens`);
     }
   }
-  assert.ok(/\{\??(item:|food:|drink:)?\d+/.test(m.body) || /^\/pet/m.test(m.body) || /\{buff\}/.test(m.body), `${what} names a spell or item by id or only commands the pet`);
+  assert.ok(/\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+/.test(m.body) || /^\/pet/m.test(m.body) || /\{buff\}/.test(m.body), `${what} names a spell or item by id or only commands the pet`);
 }
 
 test('the two played specs carry a cited macro set: a builder each, the Feral finisher and its combo points', () => {
@@ -110,6 +114,91 @@ test('the two played specs carry a cited macro set: a builder each, the Feral fi
   assert.equal(feral.comboPoints.finisherAt, 5);
 });
 
+const shared = read('data/research/shared-macros.json');
+const sharedIds = new Set(shared.sources.map((x) => x.id));
+const sharedNames = new Set([...shared.macros, ...Object.values(shared.classes).flatMap((c) => c.macros ?? [])].map((m) => m.name));
+const roles = read('data/research/bar-roles.json');
+const plans = specs.map((s) => [s, buildPlan(s, read(s.research), shared)]);
+
+test('the shared macros are cited and checked like a class file\'s, and each class\'s buffs are its own buff spells', () => {
+  for (const m of shared.macros) checkMacro(m, sharedIds);
+  for (const [cls, c] of Object.entries(shared.classes)) {
+    assert.ok(Object.values(classes).some((x) => x.file === cls), `${cls} is a class`);
+    for (const m of c.macros ?? []) checkMacro(m, sharedIds);
+    if ((c.macros ?? []).some((m) => m.body.includes('{buff}'))) assert.ok(c.buffs?.length > 0, `${cls} TAUR_Buff has buffs to cast`);
+    const own = new Set((roles.classes[cls].roles.buff?.spells ?? []).map((x) => (typeof x === 'string' ? x : x.name)));
+    for (const b of c.buffs ?? []) {
+      assert.ok(b.spells.length > 0 && b.spells.every(Number.isInteger) && b.names.every(Number.isInteger), `${cls} buff ${b.name} spell ids`);
+      assert.ok(own.has(b.name), `${cls} buff ${b.name} is one of the class's buff spells (bar-roles.json)`);
+      const refs = String(b.source ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+      assert.ok(refs.length > 0 && refs.every((id) => sharedIds.has(id)), `${cls} buff ${b.name} cites known sources`);
+    }
+  }
+});
+
+// The potions QuestieDB's Forever item store names (X-Item-<id>-S), strongest first; each Forever copy beside the
+// Classic potion of its name, ahead of it when a vendor sells the copy (X-Item-<id>-14: 223913, 223914 only).
+test('TAUR_Panic lists every Classic potion and its Forever copies by strength, a vendor-sold copy first', () => {
+  const panic = shared.macros.find((m) => m.name === 'TAUR_Panic');
+  const list = (kind) => panic.body.match(new RegExp(`${kind}:([\\d|]+)`))[1];
+  assert.equal(list('hpotion'), '223913|13446|3928|288896|223914|1710|287977|929|858|287967|118|287966');
+  assert.equal(list('mpotion'), '13444|13443|288897|6149|3827|3385|287969|2455|287968');
+});
+
+test('TAUR_Panic: a press the strongest healing potion, shift the strongest mana potion; no racial, no bandage, and its own nothing icon', () => {
+  const panic = shared.macros.find((m) => m.name === 'TAUR_Panic');
+  assert.deepEqual(panic.body.split('\n').map((l) => l.replace(/\{\?(\w+):.*$/, '$1')), ['/use [mod:shift] mpotion', '/use [nomod:shift] hpotion']);
+  const potions = new Set(roles.items.consumable.potions);
+  for (const id of panic.body.match(/\d+/g).map(Number)) assert.ok(potions.has(id), `${id} is a potion of bar-roles.json`);
+  assert.equal(panic.key, 'BUTTON5');
+  const done = [...sharedNames].map((n) => [...shared.macros, ...Object.values(shared.classes).flatMap((c) => c.macros ?? [])].find((m) => m.name === n).doneIcon);
+  assert.equal(done.filter((icon) => icon === panic.doneIcon).length, 1, 'its nothing icon is its own');
+  assert.notEqual(panic.doneIcon, 'INV_Misc_QuestionMark');
+});
+
+test('no class file defines a shared macro again, nor buffs for a class whose buffs are shared', () => {
+  for (const [s, file] of files) {
+    const r = read(file);
+    for (const m of r.macros ?? []) assert.ok(!sharedNames.has(m.name) && m.name !== 'TAUR_Target', `${file} defines ${m.name}, a shared macro`);
+    if (shared.classes[classes[s.classId].file]?.buffs) assert.equal(r.buffs, undefined, `${file} buffs are shared`);
+  }
+});
+
+test('every class and spec gets TAUR_EatDrink and TAUR_Panic, the same in every plan; TAUR_Heal and TAUR_Buff only where the class has them', () => {
+  const pick = (plan, name) => (plan.macros ?? []).find((m) => m.name === name);
+  const [, first] = plans[0];
+  const eat = pick(first, 'TAUR_EatDrink');
+  assert.equal(eat.icon, 'INV_Misc_Food_11');
+  assert.equal(eat.doneIcon, 'Spell_Holy_Renew');
+  const heals = new Set(), buffs = new Set();
+  for (const [s, plan] of plans) {
+    const what = `${classes[s.classId].file} ${s.scaleName}`;
+    for (const name of ['TAUR_EatDrink', 'TAUR_Panic']) assert.deepEqual(pick(plan, name), pick(first, name), `${what} ${name}`);
+    assert.equal(new Set(plan.macros.map((m) => m.name)).size, plan.macros.length, `${what} macro names are unique`);
+    // Each macro's key setting has one default (Features/CombatSetup/Options.lua): its key in every plan.
+    for (const m of plan.macros) {
+      const elsewhere = plans.flatMap(([, p]) => p.macros).find((x) => x.name === m.name && x.key !== m.key);
+      assert.equal(elsewhere, undefined, `${what} ${m.name} has one mouse button in every plan`);
+    }
+    const keys = plan.macros.filter((m) => m.key).map((m) => m.key);
+    assert.equal(new Set(keys).size, keys.length, `${what} no two macros share a mouse button`);
+    if (pick(plan, 'TAUR_Heal')) heals.add(classes[s.classId].file);
+    const buff = pick(plan, 'TAUR_Buff');
+    if (buff) {
+      buffs.add(classes[s.classId].file);
+      assert.ok(plan.buffs?.length > 0, `${what} TAUR_Buff has buffs`);
+      assert.notEqual(buff.doneIcon, eat.doneIcon, `${what} TAUR_Buff's done icon differs from TAUR_EatDrink's beside it`);
+    }
+  }
+  // A heal it can cast on a friend: not the hunter's Mend Pet nor the warlock's Health Funnel (pet only). A buff it keeps
+  // up out of combat: not Battle Shout (no rage out of combat), a hunter's aspect (a choice, not a missing buff), nor
+  // anything for a rogue.
+  assert.deepEqual([...heals].sort(), ['DRUID', 'PALADIN', 'PRIEST', 'SHAMAN']);
+  assert.deepEqual([...buffs].sort(), ['DRUID', 'MAGE', 'PALADIN', 'PRIEST', 'SHAMAN', 'WARLOCK']);
+  const hunter = plans.find(([s]) => s.research.endsWith('hunter-beast-mastery.json'))[1];
+  for (const m of read('data/research/hunter-beast-mastery.json').macros) assert.deepEqual(pick(hunter, m.name).body, m.body, `hunter ${m.name} kept`);
+});
+
 test('the macro check rejects /run, spell names in plain text and long names', () => {
   const ids = new Set(['S1']);
   const ok = { name: 'TAUR_Builder', role: 'builder', learnedAt: 1, source: 'S1', body: '#showtooltip\n/startattack\n/cast [stealth] {5221}; {1082}' };
@@ -120,6 +209,8 @@ test('the macro check rejects /run, spell names in plain text and long names', (
   assert.throws(() => checkMacro({ ...ok, body: '/castsequence {1}, {2}' }, ids));
   checkMacro({ ...ok, body: '/use [combat] {?item:929|858}\n/cast {1328618|1079}' }, ids);
   assert.throws(() => checkMacro({ ...ok, body: '/use Healing Potion' }, ids));
+  checkMacro({ ...ok, body: '/use [mod:shift] {?mpotion:3385|2455}\n/use [nomod:shift] {?hpotion:858|118}' }, ids);
+  assert.throws(() => checkMacro({ ...ok, body: '/use [mod:shift] Minor Mana Potion' }, ids));
   assert.throws(() => checkMacro({ ...ok, name: 'Builder' }, ids));
   assert.throws(() => checkMacro({ ...ok, name: 'TAUR_ABCDEFGHIJKL' }, ids));
   assert.throws(() => checkMacro({ ...ok, source: 'S9' }, ids));

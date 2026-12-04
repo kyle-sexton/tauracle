@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildPlan, renderPlanLua } from '../tools/plan.mjs';
+import { buildPlan, compileBestArmor, renderPlanLua } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
+const shared = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'shared-macros.json'), 'utf8'));
 const character = { classId: 11, specId: 2, scaleName: 'Feral (Damage)', research: 'data/research/druid-feral.json', leveling: true };
 
 test('the plan names the Pawn scale, usable gear, talent order and source priority, each with a citation', () => {
@@ -28,17 +29,21 @@ test('a citation naming several sources ("S1,S3") resolves each to its title and
   for (const line of plan.citations.scale.slice(1)) assert.match(line, / <https:\/\//, line);
 });
 
-test('the plan carries the spec\'s macro templates and finisher point count, cited; a spec without them has none', async () => {
-  const plan = buildPlan(character, research);
+test('the plan carries the spec\'s macro templates, then the shared ones and its class\'s, and finisher point count, cited; a spec without them has none', async () => {
+  const plan = buildPlan(character, research, shared);
   assert.deepEqual(plan.macros[0], { name: 'TAUR_Attack', role: 'builder', learnedAt: 20, body: research.macros[0].body, bar: 1, forms: true });
-  assert.deepEqual([plan.macros[2].bar, plan.macros[2].key, plan.macros[2].icon], [false, 'BUTTON5', 'INV_Potion_54']);
+  const panic = plan.macros.find((m) => m.name === 'TAUR_Panic');
+  assert.deepEqual([panic.bar, panic.key, panic.icon], [false, 'BUTTON5', 'INV_Potion_54']);
   const eat = plan.macros.find((m) => m.name === 'TAUR_EatDrink');
   assert.equal(eat.was, 'TAUR_Eat', 'a renamed macro keeps its former name, so the game renames it in place');
   const buff = plan.macros.find((m) => m.name === 'TAUR_Buff');
   assert.equal(buff.doneIcon, 'Achievement_GuildPerk_EverybodysFriend');
   assert.deepEqual(plan.buffs[0], { spells: [1126, 5232, 6756, 5234, 8907, 9884, 9885], names: [1126, 21849] });
   assert.ok(plan.citations.buffs.length > 0);
-  assert.equal(plan.macros.length, research.macros.length);
+  assert.equal(plan.macros.length, research.macros.length + shared.macros.length + shared.classes.DRUID.macros.length);
+  assert.ok(plan.citations.macros.some((c) => c.startsWith('mmonster')), 'a shared macro cites the shared file\'s sources');
+  const priest = buildPlan({ ...character, classId: 5, specId: 1 }, { ...research, class: 'PRIEST', macros: undefined, comboPoints: undefined }, shared);
+  assert.deepEqual(priest.buffs.map((b) => b.self === true), [false, true], 'a self-only buff says so');
   assert.deepEqual(plan.comboPoints, { finisherAt: 5 });
   assert.ok(plan.citations.macros.length > 0 && plan.citations.comboPoints.length > 0);
   const bare = buildPlan(character, { ...research, macros: undefined, comboPoints: undefined });
@@ -87,4 +92,38 @@ test('shields count as usable armor when the research lists them', () => {
 test('two leveling defaults for one class fail instead of picking one silently', () => {
   const second = { ...character, specId: 3 };
   assert.throws(() => renderPlanLua([buildPlan(character, research), buildPlan(second, research)]), /two leveling specs for class 11/);
+});
+
+test('the rendered Lua carries the bar roles of data/research/bar-roles.json, sources left out', async () => {
+  const barRoles = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'bar-roles.json'), 'utf8'));
+  const lua = renderPlanLua([buildPlan(character, research)], { barRoles });
+  const { roles } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)\nroles = ns.GeneratedPlan.barRoles`, ['roles']);
+  assert.equal(roles.classes.DRUID.pages[1].page, 7);
+  assert.equal(roles.zones.utility.first, 61);
+  assert.equal(roles.items.travel.ids[0], 6948);
+  assert.equal(roles.sources, undefined);
+  assert.equal(renderPlanLua([buildPlan(character, research)]).includes('barRoles'), false);
+});
+
+test('the rendered Lua carries each class\'s best armor (data/research/best-armor.json) by armor subclass id', async () => {
+  const data = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'best-armor.json'), 'utf8'));
+  const lua = renderPlanLua([buildPlan(character, research)], { bestArmor: data });
+  const read = 'b = ns.GeneratedPlan.bestArmor\nbest = { w = b.WARRIOR[4], h = b.HUNTER[3], m = b.MAGE[2], c = b.MAGE[1] }';
+  const { best } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)\n${read}`, ['best']);
+  assert.deepEqual(best, { w: 40, h: 40, c: 1 });
+  assert.throws(() => compileBestArmor({ classes: { MAGE: { from: { Silk: 1 } } } }), /unknown armor type: MAGE Silk/);
+  assert.equal(renderPlanLua([buildPlan(character, research)]).includes('bestArmor'), false);
+});
+
+test('best-armor.json names every class in specs.json, each citing known sources', () => {
+  const root = join(import.meta.dirname, '..');
+  const data = JSON.parse(readFileSync(join(root, 'data', 'research', 'best-armor.json'), 'utf8'));
+  const { classes } = JSON.parse(readFileSync(join(root, 'data', 'specs.json'), 'utf8'));
+  const ids = new Set(data.sources.map((x) => x.id));
+  assert.deepEqual(Object.keys(data.classes).sort(), Object.values(classes).map((c) => c.file).sort());
+  for (const [cls, c] of Object.entries(data.classes)) {
+    const refs = c.source.split(',').map((x) => x.trim());
+    assert.ok(refs.every((id) => ids.has(id)), `${cls} cites known sources`);
+    assert.ok(Object.values(c.from).every((level) => Number.isInteger(level) && level >= 1), `${cls} levels`);
+  }
 });

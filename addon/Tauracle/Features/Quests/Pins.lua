@@ -19,14 +19,17 @@ end
 
 local function suffix(tag) return string.match(ns.QuestRules.LevelTag(0, tag), "^%[0(.-)%]") or "" end
 
+-- A quest only the aggregated quest data has carries no name.
+local function nameOf(q) return q.name or ("quest " .. q.id) end
+
 local function questName(id)
   local answer = ns.Sources:Ask("QuestSource", "Quest", id)
-  return answer and answer.value.name or ("quest " .. id)
+  return answer and nameOf(answer.value) or ("quest " .. id)
 end
 
 local function lines(q, r, xp, tag, extra)
   return function()
-    local out = { { ns.QuestRules.LevelTag(q.level, tag) .. q.name } }
+    local out = { { ns.QuestRules.LevelTag(q.level, tag) .. nameOf(q) } }
     if extra then out[#out + 1] = { extra, 1, 1, 1 } end
     if (q.requiredLevel or 0) > 0 then out[#out + 1] = { "Requires level " .. q.requiredLevel, 0.8, 0.8, 0.8 } end
     if xp > 0 then out[#out + 1] = { xp .. " experience", 0.6, 0.8, 1 } end
@@ -62,8 +65,8 @@ function QuestPins:PinsFor(uiMapId)
       if p.uiMapId == uiMapId then
         pins[#pins + 1] = {
           key = string.format("quest:%d:%d:%.3f:%.3f", q.id, uiMapId, p.x, p.y),
-          point = p, label = label, title = spell and string.format("%s (teaches %s)", q.name, spell) or q.name,
-          lines = tip, provenance = sourced.provenance,
+          point = p, label = label, title = spell and string.format("%s (teaches %s)", nameOf(q), spell) or nameOf(q),
+          lines = tip, provenance = sourced.provenance, noSource = true,
         }
       end
     end
@@ -81,7 +84,7 @@ function QuestPins:TurnInPinsFor(uiMapId)
       if p.uiMapId == uiMapId then
         pins[#pins + 1] = {
           key = string.format("turnin:%d:%d:%.3f:%.3f", q.id, uiMapId, p.x, p.y),
-          point = p, label = xp > 0 and (xp .. "xp") or "", title = q.name, icon = TURNIN_ICON, provenance = sourced.provenance,
+          point = p, label = xp > 0 and (xp .. "xp") or "", title = nameOf(q), icon = TURNIN_ICON, provenance = sourced.provenance, noSource = true,
           lines = lines(q, nil, xp, quests():Tag(q.id), "Ready to turn in"),
         }
       end

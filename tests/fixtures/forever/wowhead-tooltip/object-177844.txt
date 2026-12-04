@@ -1,0 +1,2 @@
+-- licence: Wowhead-excerpt https://nether.wowhead.com/forever/tooltip/object/177844 (fetched 2026-12-04T02:45Z; tooltip JSON for parser tests)
+{"name":"Strange Lockbox","tooltip":"<table><tr><td><b class=\"q\">Strange Lockbox</b></td></tr><tr><td>Container</td></tr></table>","map":{"zone":130,"coords":{"0":[[29.6,29.4],[29.6,29.5]]}}}

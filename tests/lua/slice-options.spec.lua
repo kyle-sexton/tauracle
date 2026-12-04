@@ -28,27 +28,39 @@ S:Use(ns.SettingsAdapters.Memory.New(), S.CombatDeferred, S.Journaled)
 local SWITCHES = { "questPins", "gearVerdicts", "rewardHighlight", "trainerNotice", "talentPlan", "gatheringPins", "routeLine",
   "routeArrow", "questAutomation", "gameSettings", "combatSetup", "lootSettings", "comboHint", "trainerOverlay" }
 local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, questRepeatable = false, questGroup = true,
-  questTooltips = true, questNameplates = true, breadcrumbWarning = true, townsfolkPins = true, gatherOre = true, gatherHerb = true,
+  questTooltips = true, questNameplates = true, breadcrumbWarning = true, gatherOre = true, gatherHerb = true,
   gatherContainer = true, gatherFishing = true, gatheringMinimap = true, gatheringWorldMap = true, gatheringTrackingNotice = true,
   gatheringLearn = true, mapPinMerge = true, gatheringNearRoute = true, gatheringHideGrey = true }
 local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true }
 local PHASE26 = { questObjectivesAll = true }
+-- Towns and services on the map (Features/Quests/Townsfolk.lua), one switch per kind and where they show; the old
+-- townsfolkPins switch is gone, its value moved onto the kinds it covered.
+local MAP = { mapMailbox = true, mapInnkeeper = true, mapFlightMaster = true, mapRepair = true, mapFood = true, mapGoods = false,
+  mapClassTrainer = true, mapProfessionTrainer = false, mapBanker = false, mapAuctioneer = false, mapStableMaster = false,
+  mapSpiritHealer = true, mapBattlemaster = false, mapServicesWorld = true, mapServicesMinimap = true }
+-- Phase 27's switch for sharing learned spots with the group and guild, on by default (PLAN Phase 27).
 local PHASE27 = { shareSpots = true }
 local TRIAGE = { questAbandon = true }
 local DISPLAY26 = { chatNotices = false, chatLog = true }
 local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, survivalDrowning = true, dangerPins = true,
-  dangerWarning = true, dangerWarningSound = false }
+  dangerWarning = true, dangerWarningSound = false, dangerPackWarning = true }
+-- Phase 25's guide and travel helpers, in the Route group, each on by default (PLAN Phase 25, T16: every display a switch).
 local PHASE25 = { deathArrow = true, routePins = true, flightTimers = true, levelingTracker = true }
-local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false, routeTurnIns = true }
+-- The step frame's lock and combat hiding, in the Route group, off by default.
+local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false, routeTurnIns = true, routeFlightPaths = true }
+-- The automatic gear check, in the Gear group, on by default.
 local GEAR = { gearAutoCheck = true }
-local ROUTE_TRAINING = { trainingStops = true, classQuests = true }
-local CHOICES = { talentSpend = "click" }
+-- The route's training stops, in the Training and Talents group, on by default.
+local ROUTE_TRAINING = { trainingStops = true, spellbookTraining = true }
+-- Spending talent points and class quests, three-way choices in the Training and Talents group: One click and On the
+-- way by default.
+local CHOICES = { talentSpend = "click", classQuests = "way" }
 local function switches()
   local out = {}
   for _, o in ipairs(S:Options()) do if o.kind == nil then out[#out + 1] = o end end
   return out
 end
-local MENU = { Questing = true, Route = true, Gear = true, ["Training and Talents"] = true, Gathering = true, Combat = true,
+local MENU = { Questing = true, Route = true, Gear = true, ["Training and Talents"] = true, Gathering = true, ["Map: towns and services"] = true, Combat = true,
   Automation = true, Display = true }
 
 describe("Each slice's Options.lua", function()
@@ -66,6 +78,10 @@ describe("Each slice's Options.lua", function()
     for _ in pairs(PHASE18) do added = added + 1 end
     for _ in pairs(PHASE21) do added = added + 1 end
     for _ in pairs(PHASE26) do added = added + 1 end
+    for key, default in pairs(MAP) do
+      expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Map: towns and services" })
+      added = added + 1
+    end
     for key, default in pairs(PHASE27) do
       expect({ key, S:Get(key), S:Option(key).group }).to_equal({ key, default, "Questing" })
       added = added + 1
@@ -177,5 +193,46 @@ describe("Features through the Memory adapter", function()
 
   it("refuses a switch no slice declares", function()
     expect(pcall(function() F:Set("noSuchSwitch", true) end)).to_equal(false)
+  end)
+end)
+
+-- Class quests was a switch ("Class quests first") until it became a three-way choice: a value saved then reads as
+-- the choice it meant, in either layer, until the player picks one.
+describe("The class quests choice", function()
+  it("offers Right away, On the way and Off, On the way by default", function()
+    expect(S:Option("classQuests").choices()).to_equal({ { value = "now", label = "Right away" }, { value = "way", label = "On the way" },
+      { value = "off", label = "Off" } })
+    expect(S:Get("classQuests")).to_equal("way")
+  end)
+
+  -- { saved for the account, saved for the character, what the character sees, what the account's menu shows }
+  local cases = {
+    { true, nil, "way", "way" },
+    { false, nil, "off", "off" },
+    { true, false, "off", "way" },
+    { false, true, "way", "off" },
+    { "now", nil, "now", "now" },
+    { true, "now", "now", "way" },
+    { "off", true, "way", "off" },
+  }
+  for _, c in ipairs(cases) do
+    it(string.format("reads a saved %s (account) and %s (character) as %s", tostring(c[1]), tostring(c[2]), c[3]), function()
+      S.adapter:Write("classQuests", c[1], "account")
+      S.adapter:Write("classQuests", c[2], "character")
+      expect({ S:Get("classQuests"), S:Value("classQuests", "account"), S:Value("classQuests", "character") }).to_equal({ c[3], c[4], c[3] })
+      S:Reset("classQuests")
+      S:Reset("classQuests", "character")
+      expect(S:Get("classQuests")).to_equal("way")
+    end)
+  end
+
+  it("moves a pre-port character's switch in as the choice it meant", function()
+    local adapter = ns.SettingsAdapters.Memory.New()
+    S:Use(adapter)
+    expect(S:Migrate({ features = { classQuests = false } }) >= 1).to_equal(true)
+    expect({ S:Get("classQuests"), adapter:Read("classQuests", "account") }).to_equal({ "off", "off" })
+    expect(S:Migrate({ features = { classQuests = true } }) >= 1).to_equal(true)
+    expect({ S:Get("classQuests"), adapter:Read("classQuests", "character") }).to_equal({ "way", "way" })
+    S:Use(ns.SettingsAdapters.Memory.New(), S.CombatDeferred, S.Journaled)
   end)
 end)

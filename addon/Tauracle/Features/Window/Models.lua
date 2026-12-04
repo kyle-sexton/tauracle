@@ -55,8 +55,68 @@ function Models.Now(input)
   return sections
 end
 
-function Models.Training(training, talentLines, unspent, spend)
+-- One spell row as the view draws it: "! " before a quest-taught spell, the rank or form in brackets, the cost and
+-- level on the right, the notes after the name and in the tooltip under the game's own. A trainer spell available now
+-- leads a click to the trainer (`trainer`); one in a later group says on a click why not yet (`wait`).
+local function spellRow(r, group, level)
+  local tooltip = {}
+  if r.where then tooltip[1] = "Starts in " .. r.where end
+  if r.price then tooltip[#tooltip + 1] = "Costs " .. r.price end
+  for _, note in ipairs(r.notes or {}) do tooltip[#tooltip + 1] = note end
+  local now, wait = group == "now", nil
+  if not (now or r.quest) then
+    wait = (level and r.level > level) and string.format("Tauracle: %s opens at level %d (you are %d); nothing to train yet.", r.name, r.level, level)
+      or string.format("Tauracle: %s is not trainable yet: %s.", r.name, #(r.notes or {}) > 0 and table.concat(r.notes, ", ") or "not learnable now")
+  end
+  return { spellId = r.spellId, icon = r.icon, uiMapId = r.uiMapId, trainer = (now and not r.quest) or nil, wait = wait,
+    text = (r.quest and "! " or "") .. r.name .. (r.subtext and (" (" .. r.subtext .. ")") or ""),
+    right = (r.price and (r.price .. "   ") or "") .. r.level,
+    note = #(r.notes or {}) > 0 and table.concat(r.notes, ", ") or nil, tooltip = tooltip }
+end
+
+-- The spell list (Training:List): a search box, then each group's rows, the total under Available Now.
+local function spellSections(sections, list)
+  local search = add(sections, "What can I train?", {}, { search = { value = list.filter or "" } })
+  if #list.groups == 0 then
+    search.lines[1] = (list.filter or "") ~= "" and string.format('No spell matches "%s".', list.filter) or "Nothing left to train."
+  end
+  for _, g in ipairs(list.groups) do
+    local spells = {}
+    for i, r in ipairs(g.rows) do spells[i] = spellRow(r, g.id, list.level) end
+    local lines = g.id == "now" and list.total and { list.total } or {}
+    add(sections, string.format("%s (%d)", g.title, #g.rows), lines, { tone = g.id, spells = spells })
+  end
+end
+
+--- The spell list both the window's Training tab and the spellbook's page draw: spellSections, then the learned
+--- spells no action bar holds (`unplaced`, TrainingSpellbook.Read: { { id, name } }), when there are any.
+function Models.SpellList(list, unplaced)
   local sections = {}
+  spellSections(sections, list)
+  if unplaced and #unplaced > 0 then
+    local named = {}
+    for i, s in ipairs(unplaced) do named[i] = s.name end
+    add(sections, "Your bars", { "Not on your bars: " .. table.concat(named, ", ") .. "." })
+  end
+  return sections
+end
+
+--- The spellbook's "What can I train?" page: SpellList, then a line naming what its clicks do.
+function Models.SpellbookPage(list, unplaced)
+  local sections = Models.SpellList(list, unplaced)
+  sections[#sections + 1] = { lines = { "Hover a spell for details; Shift-click to link it; right-click to ignore it; click a trainer spell to point the arrow at your trainer, a quest spell for its map. A glow in the spellbook marks a spell not on your bars." } }
+  return sections
+end
+
+--- Training: the spell list (Training:List, as WhatsTraining's "What can I train?": Section.search = { value } is a
+--- search box; Section.spells = { { spellId, icon?, text, right, note?, tooltip = { string }, uiMapId?, trainer? (a
+--- trainer teaches it) } } with
+--- `tone` "now" | "soon" | "later"), then `training`'s sections (Training:Extras), then the talent plan ("> " marks
+--- the first plan step the talents lack) under how many points are unspent: with none, that step is one the
+--- player's spent points passed over. `spend` (Talents:SpendAction) is the plan's one-click Spend button. `unplaced`
+--- (Models.SpellList) adds the spells not on the bars under the list.
+function Models.Training(training, talentLines, unspent, spend, list, unplaced)
+  local sections = list and Models.SpellList(list, unplaced) or {}
   for _, s in ipairs(training) do sections[#sections + 1] = s end
   if #talentLines > 0 then
     local lines = {}
@@ -204,6 +264,22 @@ function Models.Log(entries, kind, clock)
     choice = { label = "Show", value = kind or "all", choices = kinds, command = "log" } } }
 end
 
+-- What Tauracle is and whose work it builds on, as the licences ask (GPL notices, ForeverDB's visible link). Text only.
+Models.ABOUT = {
+  "Tauracle advises your leveling (the route, quests, gear, training and talents) and never acts for you. "
+    .. "This page is the last section of the Tools tab in the Tauracle window, opened from its minimap button or /taur.",
+  "Tauracle is free software under the GNU General Public License v3.0 (GPL-3.0), with no warranty: https://www.gnu.org/licenses/gpl-3.0.html",
+  "Quest data: QuestieDB by the Questie team (GPL-3.0).",
+  "Quest data checked against ForeverDB: https://foreverdb.net",
+  "Quest data reference: Wowhead (wowhead.com).",
+  "Route order: RestedXP guides (CC BY-NC-SA 4.0).",
+  "Learned spots, cave entrances and travel: Next Step by Seratur, used with his permission.",
+  "Trainer spells and prices: WhatsTraining by Sveng (MIT).",
+  "Gathering nodes: GatherLite by Wuild (MIT).",
+}
+
+--- Tools: the report, a button for every command, each source's state ({ { id, status } }), the game API probe, the
+--- learned spots (spots = { own, caves, shared, agreed }, when known), and last, About Tauracle and its credits.
 function Models.Tools(report, sources, spots)
   local sections = withReport(report)
   add(sections, "Commands", {}, { actions = {
@@ -214,18 +290,26 @@ function Models.Tools(report, sources, spots)
     { label = "Rerun setup", command = "setup" },
     { label = "Set up combat again", command = "combat" },
     { label = "Undo last setup", command = "combat", args = { "undo" } },
+    { label = "Preview bar layout", command = "combat", args = { "preview" } },
+    { label = "Undo bar layout", command = "combat", args = { "layout", "undo" } },
     { label = "Route preview", command = "route", args = { "preview" }, input = { label = "Level", value = "" } },
     { label = "Why", command = "why", input = { label = "Quest id", value = "" } },
   } })
   local lines = {}
   for i, s in ipairs(sources) do lines[i] = s.id .. ": " .. tostring(s.status) end
   add(sections, "Sources", lines)
+  add(sections, "Game API", {
+    "Dump API lists which quest map and objective functions this game client has, here and in the Log tab (kind api).",
+  }, { actions = { { label = "Dump API", command = "dump", args = { "api" } } } })
   if spots then
     add(sections, "Learned spots", {
       string.format("Yours: %d objective spots, %d cave entrances.", spots.own, spots.caves),
       string.format("Shared by your group and guild: %d, %d objectives with a verified one (kept 30 days).", spots.shared, spots.agreed),
     }, { actions = { { label = "Clear shared spots", command = "share", args = { "clear" } } } })
   end
+  local about = {}
+  for i, line in ipairs(Models.ABOUT) do about[i] = line end
+  add(sections, "About Tauracle and credits", about)
   return sections
 end
 

@@ -16,9 +16,11 @@ local Objectives = {}
 
 function Objectives.Color(questId) return PALETTE[(questId or 0) % #PALETTE + 1] end
 
+--- What an objective asks, as the pin and tooltip say it: its own text, else verb and name. No amount: QuestieDB has
+--- none, and the game's own progress ("2/6") is added by the tooltips from the quest log.
 function Objectives.Text(o)
   if o.text and o.text ~= "" then return o.text end
-  return string.format("%s %s%s", VERB[o.kind] or "Do", o.name or "?", (o.count or 1) > 1 and (" x" .. o.count) or "")
+  return string.format("%s %s", VERB[o.kind] or "Do", o.name or "?")
 end
 
 local function ask(method, ...)
@@ -99,6 +101,54 @@ local function tipLines(q, o)
   return lines
 end
 
+-- A quest log line or an objective's name as words to compare: lower case, without the progress ("Raptor slain: 2/6"
+-- -> "raptor").
+local function words(text)
+  text = string.lower(text or "")
+  text = string.gsub(text, "%s*:%s*%d+%s*/%s*%d+%s*$", "")
+  text = string.gsub(text, "%s+slain$", "")
+  return (string.gsub(text, "^%s*(.-)%s*$", "%1"))
+end
+
+--- The game's index of each of `objectives` in the quest log `lines` (api.QuestObjectives): the line that names it
+--- (its text or its name), else, in list order, the first index no objective named. The data's order need not be the
+--- game's, so its position alone could tie an objective to another's progress.
+function Objectives.GameIndexes(objectives, lines)
+  local claimed, out = {}, {}
+  for i, o in ipairs(objectives) do
+    local text, name = o.text and words(o.text), o.name and words(o.name)
+    for j, line in ipairs(lines) do
+      local said = words(line.text)
+      if not claimed[j] and said ~= "" and (said == text or said == name) then
+        claimed[j], out[i] = true, j
+        break
+      end
+    end
+  end
+  local free = 1
+  for i in ipairs(objectives) do
+    if not out[i] then
+      while claimed[free] do free = free + 1 end
+      claimed[free], out[i] = true, free
+    end
+  end
+  return out
+end
+
+-- The quest log lines of a quest; none where the client cannot read them, which leaves the data's order and is
+-- journaled once a session.
+local unread = false
+local function logLines(questId)
+  local ok, lines = pcall(api.QuestObjectives, questId)
+  if ok and type(lines) == "table" then return lines end
+  if not unread and ns.Journal then
+    unread = true
+    ns.Journal:Append("quest-log-unread", "quest:" .. questId, { error = tostring(lines) })
+  end
+  return {}
+end
+
+--- Every objective still open in the log: { { quest, provenance, index, objective } }, index being the game's.
 function Objectives:Open()
   local out = {}
   for _, sourced in ipairs(ns.Facade.Quests:InLog()) do
@@ -108,7 +158,9 @@ function Objectives:Open()
         out[#out + 1] = { quest = q, provenance = sourced.provenance, index = index, objective = o }
       end
     end
-    for i, o in ipairs(q.objectives or {}) do add(i, o) end
+    local objectives = q.objectives or {}
+    local indexes = Objectives.GameIndexes(objectives, #objectives > 0 and logLines(q.id) or {})
+    for i, o in ipairs(objectives) do add(indexes[i], o) end
     for _, o in ipairs(q.extraObjectives or {}) do add(o.index, o) end
   end
   return out
@@ -216,6 +268,9 @@ end
 
 Objectives.CLUSTER_RADIUS = 0.05
 
+--- `points` (MapPoints on one map) grouped into spots: each point joins the first spot whose first point lies within
+--- `radius`, else starts one. Returns { { uiMapId, x, y (the centre of its points), n (how many), points (them) } } in
+--- input order.
 function Objectives.Cluster(points, radius)
   local spots = {}
   for _, p in ipairs(points) do
@@ -225,12 +280,13 @@ function Objectives.Cluster(points, radius)
     end
     if spot then
       spot.n, spot.tx, spot.ty = spot.n + 1, spot.tx + p.x, spot.ty + p.y
+      spot.points[spot.n] = p
     else
-      spots[#spots + 1] = { uiMapId = p.uiMapId, sx = p.x, sy = p.y, tx = p.x, ty = p.y, n = 1 }
+      spots[#spots + 1] = { uiMapId = p.uiMapId, sx = p.x, sy = p.y, tx = p.x, ty = p.y, n = 1, points = { p } }
     end
   end
   local out = {}
-  for i, s in ipairs(spots) do out[i] = { uiMapId = s.uiMapId, x = s.tx / s.n, y = s.ty / s.n, n = s.n } end
+  for i, s in ipairs(spots) do out[i] = { uiMapId = s.uiMapId, x = s.tx / s.n, y = s.ty / s.n, n = s.n, points = s.points } end
   return out
 end
 
@@ -243,6 +299,12 @@ local function spotTip(tip, n)
   return lines
 end
 
+--- The pins of the open objectives on `uiMapId`; with `only` ({ [questId] = true }, the route's), only those quests',
+--- unless `scope` is "all": then every quest's, those not in `only` dimmed and marked offRoute, after the route's so a
+--- merged pin holding a route quest's spot is a route one (MapPins draws the first in front). An objective with a
+--- learned spot shows that one spot (nothing here when the spot is on another map), else its QuestieDB spawns on the
+--- map grouped into spots (Cluster). Each is a dot in its quest's colour whose repeats collapse in a merged tooltip
+--- (Refresh journals the sources).
 function Objectives:PinsFor(uiMapId, only, scope)
   local route, other = {}, {}
   for _, open in ipairs(self:Open()) do
@@ -292,14 +354,33 @@ function Objectives:Refresh()
   table.sort(sources)
   ns.CombatQueue:Run(function()
     local count = ns.MapPins:Replace("objectives", pins)
-    if count ~= self.count or scope ~= self.scope or dimmed ~= self.dimmed then
-      self.count, self.scope, self.dimmed = count, scope, dimmed
-      ns.Journal:Append("objective-pins", "map:" .. uiMapId,
-        { uiMapId = uiMapId, count = count, dimmed = dimmed, scope = scope, sources = table.concat(sources, ",") })
+    local shown = ns.MapPins:Shown("objectives")
+    if count ~= self.count or scope ~= self.scope or dimmed ~= self.dimmed or shown ~= self.shown or uiMapId ~= self.mapId then
+      self.count, self.scope, self.dimmed, self.shown = count, scope, dimmed, shown
+      self.mapId, self.sources = uiMapId, table.concat(sources, ",")
+      self:Journal()
     end
   end)
 end
 
+--- One objective-pins entry: the pins drawn on the player's map, how many dimmed, and how many show on the world map
+--- (shown, 0 while it is closed; CheckShown counts again when it opens on that map).
+function Objectives:Journal()
+  ns.Journal:Append("objective-pins", "map:" .. self.mapId, { uiMapId = self.mapId, count = self.count,
+    dimmed = self.dimmed, scope = self.scope, sources = self.sources, shown = self.shown })
+end
+
+--- The world map shows `uiMapId` (nil: it closed): on the map the pins were drawn for, journals how many of them show
+--- when that differs from the last count.
+function Objectives:CheckShown(uiMapId)
+  if not uiMapId or uiMapId ~= self.mapId then return end
+  local shown = ns.MapPins:Shown("objectives")
+  if shown == self.shown then return end
+  self.shown = shown
+  self:Journal()
+end
+
+--- The NPC index, built once per quest log change.
 function Objectives:Needing(npcId)
   self.byNpc = self.byNpc or self:ByNpc()
   return self.byNpc[npcId]
@@ -314,6 +395,11 @@ ns.Features:OnChange("questObjectivesAll", refresh)
 ns.Events:On("PLAYER_LOGIN", function()
   local route = ns.Facade.Route
   if route and route.OnStep then route:OnStep(refresh) end
+  -- HereBeDragons places the pins as the map opens; count them a moment later.
+  if api.WatchWorldMap then
+    local check = api.Protect("objective pins shown", function(uiMapId) Objectives:CheckShown(uiMapId) end)
+    api.WatchWorldMap(function(uiMapId) api.After(0.5, function() check(uiMapId) end) end)
+  end
 end)
 
 ns.Events:On("QUEST_LOG_UPDATE", function()

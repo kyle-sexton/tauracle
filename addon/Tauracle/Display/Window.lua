@@ -9,12 +9,21 @@ local APP = "Tauracle"
 
 local WindowView = {}
 
-function WindowView.Rows(sections)
+--- A button's width for a label `textWidth` wide: the usual width, or wider to fit the label.
+function WindowView.ButtonWidth(textWidth) return math.max(BUTTON_W - 6, math.ceil(textWidth or 0) + 24) end
+
+--- The rows a list of sections draws, top to bottom: { kind = "heading" | "search" | "spell" | "line" | "actions" |
+--- "input" | "choice", ... }. A section's spells come before its lines; plain buttons share rows of three; a button
+--- with an input takes its own row. With widthOf(label) (its text's width) and the `room` across, each actions row
+--- holds its buttons' `widths`, fitted to their labels, and starts a new row when the next button would not fit.
+function WindowView.Rows(sections, widthOf, room)
   local rows = {}
   for i, s in ipairs(sections) do
     if i > 1 then rows[#rows + 1] = { kind = "gap" } end
     if s.title and s.title ~= "" then rows[#rows + 1] = { kind = "heading", text = s.title } end
     if s.choice then rows[#rows + 1] = { kind = "choice", choice = s.choice } end
+    if s.search then rows[#rows + 1] = { kind = "search", search = s.search } end
+    for _, spell in ipairs(s.spells or {}) do rows[#rows + 1] = { kind = "spell", spell = spell, tone = s.tone } end
     for _, line in ipairs(s.lines or {}) do rows[#rows + 1] = { kind = "line", text = (string.gsub(line, "^Tauracle: ", "")) } end
     local plain
     for _, a in ipairs(s.actions or {}) do
@@ -22,18 +31,22 @@ function WindowView.Rows(sections)
         rows[#rows + 1] = { kind = "input", action = a }
         plain = nil
       else
-        if not plain or #plain.actions >= PER_ROW then
-          plain = { kind = "actions", actions = {} }
+        local w = widthOf and WindowView.ButtonWidth(widthOf(a.label))
+        if not plain or #plain.actions >= PER_ROW or (w and room and plain.used + 6 + w > room) then
+          plain = { kind = "actions", actions = {}, widths = widthOf and {} or nil, used = -6 }
           rows[#rows + 1] = plain
         end
         plain.actions[#plain.actions + 1] = a
+        if w then plain.widths[#plain.actions] = w end
+        plain.used = plain.used + 6 + (w or BUTTON_W - 6)
       end
     end
   end
   return rows
 end
 
-local FIXED = { gap = GAP, heading = 20, actions = BUTTON_H + 6, input = BUTTON_H + 6, choice = 32 }
+local SPELL_H, ICON, RIGHT_W = 20, 18, 110
+local FIXED = { gap = GAP, heading = 20, actions = BUTTON_H + 6, input = BUTTON_H + 6, choice = 32, search = BUTTON_H + 6, spell = SPELL_H }
 
 function WindowView.RowHeight(row, measure)
   return FIXED[row.kind] or (math.max(measure(row.text), 12) + 3)
@@ -69,7 +82,7 @@ local function fontString(self, kind, template)
     s:SetJustifyH("LEFT")
     s:SetJustifyV("TOP")
     s:SetWordWrap(true)
-    s:SetWidth(INNER)
+    s:SetWidth(self.width or INNER)
     return s
   end)
 end
@@ -84,17 +97,103 @@ local function run(action, input)
   ns.Facade.Window:Run(action, input)
 end
 
+-- WhatsTraining's colours: green for Available Now, blue for Coming Soon, red for Not Yet Available.
+local TONES = { now = { 0.25, 1, 0.25 }, soon = { 0.4, 0.7, 1 }, later = { 1, 0.35, 0.35 } }
+local NO_ICON = 134400
+
+local function spellButton(self)
+  local width = self.width or INNER
+  return pool(self, "spell", function()
+    local b = api.CreateFrame("Button", nil, self.content)
+    b:SetSize(width, SPELL_H)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(ICON, ICON)
+    b.icon:SetPoint("LEFT", b, "LEFT", 0, 0)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label:SetPoint("LEFT", b, "LEFT", ICON + 6, 0)
+    b.label:SetWidth(width - ICON - 6 - RIGHT_W)
+    b.label:SetJustifyH("LEFT")
+    b.label:SetWordWrap(false)
+    b.right = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.right:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+    b.right:SetWidth(RIGHT_W)
+    b.right:SetJustifyH("RIGHT")
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    b:SetScript("OnLeave", function() api.HideTooltip() end)
+    return b
+  end)
+end
+
+-- One spell of the Training tab's list: icon, name in its section's colour with the notes in gray, cost and level on
+-- the right; hover shows the game's tooltip, a click points the route at the nearest trainer for a trainer spell
+-- (Route:Train) or opens the map where a quest-taught spell's quest starts, Shift-click links the spell in chat and
+-- right-click puts it, every rank, on the ignore list.
+local function placeSpell(self, row, y)
+  local e, b = row.spell, spellButton(self)
+  b:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -y)
+  b.icon:SetTexture(e.icon or NO_ICON)
+  b.label:SetText(e.text .. (e.note and ("  |cff9d9d9d" .. e.note .. "|r") or ""))
+  local c = TONES[row.tone] or TONES.now
+  b.label:SetTextColor(c[1], c[2], c[3])
+  b.right:SetText(e.right)
+  b:SetScript("OnEnter", function(f) api.ShowSpellTooltip(f, e.spellId, e.tooltip) end)
+  b:SetScript("OnClick", function(_, mouse)
+    if mouse == "RightButton" then
+      local name = api.SpellName(e.spellId)
+      if name and ns.Facade.Training then ns.Facade.Training:SetIgnored(name, true) end
+    elseif api.ShiftDown() then
+      api.LinkSpell(e.spellId)
+    elseif e.trainer and ns.Facade.Route then
+      ns.Facade.Route:Train(api.SpellName(e.spellId) or e.text)
+    elseif e.wait then
+      ns.Notices:Say(e.wait)
+    elseif e.uiMapId then
+      ns.CombatQueue:Run(function() api.OpenWorldMap(e.uiMapId) end)
+    end
+  end)
+end
+
+-- The spell list's search box: each key the player types filters the list (the canvas's onFilter, else
+-- Window:SetTrainingFilter).
+local function placeSearch(self, row, y)
+  local label = fontString(self, "label", "GameFontNormal")
+  label:SetText("Search")
+  label:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -(y + 5))
+  local box = pool(self, "search", function()
+    local e = api.CreateFrame("EditBox", nil, self.content, "InputBoxTemplate")
+    e:SetAutoFocus(false)
+    e:SetSize(240, 20)
+    e:SetScript("OnTextChanged", function(f, typed)
+      if not typed then return end
+      if self.onFilter then self.onFilter(f:GetText()) else ns.Facade.Window:SetTrainingFilter(f:GetText()) end
+    end)
+    e:SetScript("OnEnterPressed", function(f) f:ClearFocus() end)
+    e:SetScript("OnEscapePressed", function(f) f:ClearFocus() end)
+    return e
+  end)
+  box:SetPoint("TOPLEFT", self.content, "TOPLEFT", 66, -(y + 1))
+  if box:GetText() ~= row.search.value then box:SetText(row.search.value) end
+end
+
+-- Places one row at `y` below the content's top.
 local function place(self, row, y)
   local content = self.content
+  if row.kind == "spell" then return placeSpell(self, row, y) end
+  if row.kind == "search" then return placeSearch(self, row, y) end
   if row.kind == "heading" or row.kind == "line" then
     local s = fontString(self, row.kind, row.kind == "heading" and "GameFontNormal" or "GameFontHighlight")
     s:SetText(row.text)
     s:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
   elseif row.kind == "actions" then
+    local x = 0
     for i, a in ipairs(row.actions) do
       local b = button(self)
+      local w = row.widths and row.widths[i] or BUTTON_W - 6
+      b:SetSize(w, BUTTON_H)
       b:SetText(a.label)
-      b:SetPoint("TOPLEFT", content, "TOPLEFT", (i - 1) * BUTTON_W, -y)
+      b:SetPoint("TOPLEFT", content, "TOPLEFT", x, -y)
+      x = x + w + 6
       b:SetScript("OnClick", function() run(a) end)
     end
   elseif row.kind == "input" then
@@ -217,7 +316,7 @@ local function measure(self)
   local probe = self.probe
   if not probe then
     probe = self.content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    probe:SetWidth(INNER)
+    probe:SetWidth(self.width or INNER)
     probe:SetWordWrap(true)
     probe:Hide()
     self.probe = probe
@@ -226,6 +325,47 @@ local function measure(self)
     probe:SetText(text)
     return probe:GetStringHeight() or 12
   end
+end
+
+-- A label's width in the button font, measured on a hidden probe.
+local function labelWidth(self)
+  local probe = self.labelProbe
+  if not probe then
+    probe = self.content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    probe:SetWordWrap(false)
+    probe:Hide()
+    self.labelProbe = probe
+  end
+  return function(label)
+    probe:SetText(label)
+    return probe:GetStringWidth() or 0
+  end
+end
+
+local function rowsOf(self, sections) return WindowView.Rows(sections, labelWidth(self), self.width or INNER) end
+
+-- Places the rows of `sections` down `canvas.content` and returns their height.
+local function drawRows(canvas, rows)
+  local y, height = 0, measure(canvas)
+  for _, row in ipairs(rows) do
+    place(canvas, row, y)
+    y = y + WindowView.RowHeight(row, height)
+  end
+  canvas.content:SetHeight(math.max(y, 1))
+  return y
+end
+
+--- Draws `sections` (headings, lines, spell rows and the search box) down any frame: `canvas` is { content, width,
+--- onFilter? = fn(text) }, given a pool of its own here. The spellbook's page draws the window's spell list so.
+--- Keeps the search box's focus through the redraw. Returns the height drawn.
+function WindowView.Draw(canvas, sections)
+  canvas.pools = canvas.pools or {}
+  local search = canvas.pools.search and canvas.pools.search[1]
+  local searching = search and search:HasFocus()
+  hideAll(canvas)
+  local y = drawRows(canvas, rowsOf(canvas, sections))
+  if searching and search:IsShown() then search:SetFocus() end
+  return y
 end
 
 local function size(self, contentHeight)
@@ -273,20 +413,19 @@ end
 function WindowView:Show(tab, sections)
   self:Build()
   for id, b in pairs(self.tabs) do b:SetEnabled(id ~= tab) end
+  -- The search box keeps the keyboard through the redraw its typing asks for.
+  local search = self.pools.search and self.pools.search[1]
+  local searching = search and search:HasFocus()
   hideAll(self)
   if self.dropdown then self.dropdown:Hide() end
   local onSettings = tab == "settings" and settings(self, true)
   if not onSettings then settings(self, false) end
   self.scroll:SetShown(not onSettings)
   if not onSettings then
-    local rows, y, height = WindowView.Rows(sections), 0, measure(self)
-    if tab == "settings" then rows = WindowView.Rows({ { title = "Settings", lines = { "The menu needs AceConfig-3.0, which did not load. Open it from the game's AddOns settings." } } }) end
-    for _, row in ipairs(rows) do
-      place(self, row, y)
-      y = y + WindowView.RowHeight(row, height)
-    end
-    self.content:SetHeight(math.max(y, 1))
-    size(self, y)
+    local rows = rowsOf(self, sections)
+    if tab == "settings" then rows = rowsOf(self, { { title = "Settings", lines = { "The menu needs AceConfig-3.0, which did not load. Open it from the game's AddOns settings." } } }) end
+    size(self, drawRows(self, rows))
+    if searching and search:IsShown() then search:SetFocus() end
   end
   self.frame:Show()
 end

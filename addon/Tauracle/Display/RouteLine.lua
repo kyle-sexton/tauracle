@@ -1,3 +1,14 @@
+-- The step frame: the route's current step on one compact line ("107 · Accept Betrayal from Within · 1500 xp", with the
+-- live count of each open kill or collect objective), the travel leg, a stop's reason or the route's note and the first
+-- warning as short lines under it only when they apply, as RestedXP's step frame. Hovering opens a panel under it with
+-- the guide's full text, why each of the step's accepts is closed, the next steps, Skip step (the Now tab's skip,
+-- Features/Route/Choices.lua) and a gear for the Settings tab.
+-- New steps wait for combat to end and only the latest is drawn then; objective counts repaint at once. The frame is
+-- dragged (unless locked) and its place kept in the settings store, as the window's; the route arrow sits under it.
+-- View = { text, where? (the guide's point), careful? = string[], travel? = the leg before the step, aim? = where the arrow
+-- aims when not at the guide's point (Route:Aim), aimBrief? = its short form for the compact line }; nil hides the frame.
+-- The dangerous mob near the player or the step (Features/Survival/Dangers.lua, RouteLine:SetDanger) takes the warning's
+-- line, dimmed.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -36,28 +47,46 @@ local function why(q, look)
   local wait = look.waits(q)
   if not wait then return nil end
   local function name(id) return look.name(id) or ("quest " .. id) end
-  if wait.took then return name(q) .. " is closed: you took " .. name(wait.took) end
-  if look.inLog(wait.needs) then return name(q) .. " opens after you turn in " .. name(wait.needs) end
-  return name(q) .. " needs " .. name(wait.needs) .. " first"
+  local function other(id) return ns.RoutePort.Before(name(q), name(id)) end
+  if wait.took then return name(q) .. " is closed: you took " .. other(wait.took) end
+  if look.inLog(wait.needs) then return name(q) .. " opens after you turn in " .. other(wait.needs) end
+  return name(q) .. " needs " .. other(wait.needs) .. " first"
 end
 
 local function firstSentence(text)
   return text and (string.match(text, "^(.-[%.!?])%s") or text)
 end
 
+--- What the frame shows for a step: { number (none for an inserted stop), label? (an inserted stop's), action, xp?, more (other open actions), progress = string[], brief =
+--- string[] (the same counts with each name's last word when there are several), why = string[], reason? (the one the
+--- compact frame shows: a stop's own or the route's note; a closed accept's only on a step with nothing open), careful = string[],
+--- travel?, aim?, aimBrief?, full, where?, sources = string[] (where each open objective's item comes from), sourceBrief?
+--- (its short form, when one objective is open) }. A step whose action is the guide's text and which has open objectives is
+--- named by their quest instead (the guide's full text stays in the hover). `view` is the step's Route:View; `look` answers
+--- status(element) (RoutePort.Element), xp(questId), name(questId), waits(questId), inLog(questId), objectives(questId) (how
+--- many), progress(questId, i) (text, done, need) and, optionally, source(questId, i) ({ text, brief }, or nil);
+--- `waiting` are the accepts passed on the way and `note` the route's note on the
+--- step (Route:Current), shown with the reasons, after a training stop's or class quest's own `reason`.
 function RouteLine.Describe(step, view, look, waiting, note)
-  local model = { number = step.variant ~= "inserted" and step.index or nil, label = step.label, careful = view.careful or {}, travel = view.travel, aim = view.aim,
+  local model = { number = step.variant ~= "inserted" and step.index or nil, label = step.label, careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim,
     aimBrief = view.aimBrief, full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
-  local blocked, seenObjective, objectiveQuest, briefs = {}, {}, nil, {}
+  local blocked, seenObjective, objectiveQuest, briefs, open, xpQuests = {}, {}, nil, {}, false, {}
   for _, e in ipairs(step.elements or {}) do
     local status = look.status(e)
+    open = open or status == "open"
     if status == "open" and e.text then
       if model.action then
         model.more = model.more + 1
       else
         model.action = string.gsub(e.text, " %(%d+ xp%)$", "")
+      end
+      -- The step's experience is every open quest's, each quest once.
+      local key = e.questId or e
+      if not xpQuests[key] then
+        xpQuests[key] = true
         local xp = (e.kind == "accept" or e.kind == "turnin") and e.questId and look.xp(e.questId)
-        model.xp = xp or tonumber(string.match(e.text, " %((%d+) xp%)$"))
+        xp = xp or tonumber(string.match(e.text, " %((%d+) xp%)$"))
+        if xp then model.xp = (model.xp or 0) + xp end
       end
     elseif status == "unavailable" then
       blocked[#blocked + 1] = e
@@ -78,26 +107,36 @@ function RouteLine.Describe(step, view, look, waiting, note)
       end
     end
   end
-  model.action = model.action or (objectiveQuest and look.name(objectiveQuest)) or firstSentence(step.text) or view.text
+  -- A stop with no text of its own is its reason; the view's text adds the notes, which follow as reasons.
+  model.action = model.action or (objectiveQuest and look.name(objectiveQuest)) or firstSentence(step.text) or step.reason or view.text
   if #model.progress == 1 then model.sourceBrief = briefs[1] or nil end
   for _, p in ipairs(model.progress) do
     model.brief[#model.brief + 1] = #model.progress > 1 and (string.match(p, "(%S+ %d+/%d+)$") or p) or p
   end
-  if step.reason then model.why[1] = step.reason end
+  -- A stop whose reason is all it says has the reason as its line already.
+  if step.reason and step.reason ~= model.action then model.why[1] = step.reason end
+  model.reason = model.why[1]
   local seen = {}
   for _, list in ipairs({ blocked, waiting or {} }) do
     for _, e in ipairs(list) do
+      -- Each reason once: quests of one name wait on the same quest.
       local reason = e.questId and not seen[e.questId] and why(e.questId, look)
       if e.questId then seen[e.questId] = true end
-      if reason then model.why[#model.why + 1] = reason end
+      if reason and not seen[reason] and reason ~= step.reason then model.why[#model.why + 1], seen[reason] = reason, true end
     end
   end
-  if note then model.why[#model.why + 1] = note end
+  -- A closed accept is never what to do now while the step has something open (a step is shown only then), so its
+  -- reason waits in the hover; the frame's line is the stop's reason or the route's note.
+  if not open then model.reason = model.reason or model.why[1] end
+  if note then
+    model.why[#model.why + 1] = note
+    model.reason = model.reason or note
+  end
   return model
 end
 
 function RouteLine.Plain(view)
-  return { action = view.text, careful = view.careful or {}, travel = view.travel, aim = view.aim, aimBrief = view.aimBrief,
+  return { action = view.text, careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim, aimBrief = view.aimBrief,
     full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
 end
 
@@ -116,10 +155,12 @@ function RouteLine.Headline(model, plain)
   for _, p in ipairs(model.brief or model.progress) do parts[#parts + 1] = p end
   if model.sourceBrief then parts[#parts + 1] = model.sourceBrief end
   local line = table.concat(parts, DOT)
-  if model.more > 0 then line = line .. " +" .. model.more end
+  if model.more > 0 then line = line .. " +" .. model.more .. (model.more == 1 and " more action" or " more actions") end
   return line
 end
 
+--- The arrow's label for the step: "Step 107", an inserted stop's label ("Train"), or nil. A travel leg's target
+--- names itself (Display/Arrow.lua Label).
 function RouteLine.ArrowLabel(model)
   if model.number then return "Step " .. model.number end
   return model.label
@@ -136,12 +177,18 @@ end
 
 local function dangerLine(text) return WARN .. "Careful:|r " .. DIM .. text .. "|r" end
 
+--- The compact frame's text: the headline, then the travel leg, the arrow's aim (its short form), the model's `reason`
+--- (dimmed), the flight master near whose path the character lacks (`nearby`: Flights.NearLine), the class quest left for
+--- later (`later`, dimmed: RoutePort.Later) and the first warning, each one short line, only when there is one. A dangerous mob near
+--- (model.danger = { name, text }) is the warning then, dimmed, with the step's other warnings counted after it.
 function RouteLine.Compact(model)
   local lines = { RouteLine.Headline(model) }
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. RouteLine.Short(model.travel, 60) end
   local aim = model.aimBrief or model.aim
   if aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. RouteLine.Short(string.gsub(aim, "^Arrow: ", ""), 64) end
-  if model.why[1] then lines[#lines + 1] = DIM .. RouteLine.Short(model.why[1], 70) .. "|r" end
+  if model.nearby then lines[#lines + 1] = RouteLine.Short(model.nearby, 70) end
+  if model.reason then lines[#lines + 1] = DIM .. RouteLine.Short(model.reason, 70) .. "|r" end
+  if model.later then lines[#lines + 1] = DIM .. RouteLine.Short(model.later, 70) .. "|r" end
   local others = otherWarnings(model)
   if model.danger then
     lines[#lines + 1] = dangerLine(RouteLine.Short(model.danger.text, 56)) .. (#others > 0 and (" (+" .. #others .. ")") or "")
@@ -152,6 +199,8 @@ function RouteLine.Compact(model)
   return table.concat(lines, "\n")
 end
 
+--- The hover panel's text: the guide's full text and place, every warning, the travel leg, the arrow's aim, where each
+--- open objective's item comes from, every reason the full text does not already say, the class quest left for later, and the headlines of the next steps.
 function RouteLine.Detail(model, upcoming)
   local where = model.where and ((model.aim and "guide point " or "") .. model.where)
   local lines = { model.full .. (where and (" (" .. where .. ")") or "") }
@@ -160,7 +209,12 @@ function RouteLine.Detail(model, upcoming)
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. model.travel end
   if model.aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. string.gsub(model.aim, "^Arrow: ", "") end
   for _, s in ipairs(model.sources or {}) do lines[#lines + 1] = GOLD .. "Where:|r " .. s end
-  for _, w in ipairs(model.why) do lines[#lines + 1] = DIM .. w .. "|r" end
+  -- The first line (Route:View's text) already holds the step's reasons and note it joins in; only the rest follow.
+  for _, w in ipairs(model.why) do
+    if not string.find(model.full, w, 1, true) then lines[#lines + 1] = DIM .. w .. "|r" end
+  end
+  if model.nearby then lines[#lines + 1] = model.nearby end
+  if model.later then lines[#lines + 1] = DIM .. model.later .. "|r" end
   if upcoming and #upcoming > 0 then
     lines[#lines + 1] = GOLD .. "Next|r"
     for _, m in ipairs(upcoming) do lines[#lines + 1] = DIM .. RouteLine.Headline(m, true) .. "|r" end
@@ -264,6 +318,16 @@ local function buildDetail(frame)
   d.skip:SetText("Skip step")
   d.skip:SetScript("OnClick", api.Protect("RouteLine.Skip", function() RouteLine:Skip() end))
   d.skip:SetScript("OnLeave", leave)
+  -- Points the arrow at the flight master the nearby line names (Route:AimNearby), and back at the step.
+  d.flight = api.CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
+  d.flight:SetSize(110, 20)
+  d.flight:SetPoint("LEFT", d.skip, "RIGHT", 6, 0)
+  d.flight:SetText("Arrow: flight path")
+  d.flight:SetScript("OnClick", api.Protect("RouteLine.AimNearby", function()
+    local route = ns.Facade.Route
+    if route then route:AimNearby() end
+  end))
+  d.flight:SetScript("OnLeave", leave)
   d.gear = api.CreateFrame("Button", nil, d)
   d.gear:SetSize(20, 20)
   d.gear:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -8, 6)
@@ -302,6 +366,7 @@ function RouteLine:Expand(open)
   d.text:SetText(RouteLine.Detail(self.model, self:Upcoming(RouteLine.NEXT)))
   d:SetHeight((d.text:GetStringHeight() or 14) + 42)
   if self.step then d.skip:Show() else d.skip:Hide() end
+  if self.nearby then d.flight:Show() else d.flight:Hide() end
   d:Show()
 end
 
@@ -320,7 +385,7 @@ function RouteLine:Paint()
   local frame, view = self.frame, self.view
   if not (frame and view) then return end
   self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note) or RouteLine.Plain(view)
-  self.model.danger = self.danger
+  self.model.danger, self.model.later, self.model.nearby = self.danger, self.later, self.nearby
   if ns.Arrow then ns.Arrow.stepLabel = RouteLine.ArrowLabel(self.model) end
   frame.text:SetText(RouteLine.Compact(self.model))
   frame:SetHeight((frame.text:GetStringHeight() or 14) + 12)
@@ -330,6 +395,15 @@ function RouteLine:SetDanger(danger)
   if (danger and danger.text) == (self.danger and self.danger.text) then return end
   self.danger = danger
   self:Paint()
+end
+
+--- Names the flight master near whose path the character lacks (Route:NearbyFlight's line, nil for none) and repaints
+--- on a change.
+function RouteLine:SetNearby(text)
+  if text == self.nearby then return end
+  self.nearby = text
+  self:Paint()
+  if self.expanded then self:Expand(true) end
 end
 
 function RouteLine:Render()
@@ -352,6 +426,7 @@ function RouteLine:Render()
   self.ctx, self.st, self.look = ctx, st, ctx and lookFor(ctx, st)
   self.step, self.steps, self.waiting = current and current.value, current and current.steps, current and current.waiting
   self.note, self.inserted = current and current.note, current and current.inserted
+  self.later = current and current.later and current.later.text or nil
   self:Paint()
   if not self.combatHidden then self.frame:Show() end
   if self.expanded then self:Expand(true) end

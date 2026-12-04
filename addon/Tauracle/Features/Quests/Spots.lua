@@ -31,7 +31,8 @@ end
 
 local session = {}
 
-local function stored(name)
+--- An account table in the settings store, made on first use; a session table before the store is bound.
+function Spots.Stored(name)
   local settings = ns.Settings
   if not settings.adapter then
     session[name] = session[name] or {}
@@ -45,20 +46,23 @@ local function stored(name)
   return t
 end
 
-function Spots:Own() return stored("learnedSpots") end
-function Spots:OwnEntrances() return stored("caveEntrances") end
+function Spots:Own() return Spots.Stored("learnedSpots") end
+function Spots:OwnEntrances() return Spots.Stored("caveEntrances") end
 
-local function dropOldest(own, cap)
+--- Drops the entries of `own` with the oldest `field` (default "t", a time) until at most `cap` are left.
+local function dropOldest(own, cap, field)
+  field = field or "t"
   local count, oldestKey, oldest = 0, nil, nil
   for key, s in pairs(own) do
     count = count + 1
-    if not oldest or (s.t or 0) < oldest then oldestKey, oldest = key, s.t or 0 end
+    if not oldest or (s[field] or 0) < oldest then oldestKey, oldest = key, s[field] or 0 end
   end
   if count > cap then
     own[oldestKey] = nil
-    return dropOldest(own, cap)
+    return dropOldest(own, cap, field)
   end
 end
+Spots.DropOldest = dropOldest
 
 function Spots:Record(questId, index, point, sub)
   if not (point and point.x and point.y and point.inst) then return nil end

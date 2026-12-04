@@ -17,7 +17,7 @@ end
 local OTHER = { Horde = "A", Alliance = "H" }
 
 local CHECKS = {
-  { "blacklist", function(q, _, who) if who.blacklist and who.blacklist[q.id] == true then return "Questie lists it as not in Forever" end end },
+  { "blacklist", function(q, _, who) if who.blacklist and who.blacklist[q.id] == true then return "listed as not in Forever" end end },
   { "done", function(q, _, who) if who.done(q.id) then return "already turned in" end end },
   { "log", function(q, _, who) if who.inLog(q.id) then return "already in your quest log" end end },
   { "race", function(q, _, who) if not allowedBy(q.races, who.raceBit) then return "not for your race" end end },
@@ -105,7 +105,7 @@ end
 local RAID, PERIODIC = 64, { 4096, 32768 }
 -- The game's quest tag ids (QuestieDB.questTagIds) that mark a group quest.
 -- https://github.com/Questie/Questie/blob/master/Database/QuestieDB.lua
-local GROUP_TAGS ={ [1] = true, [62] = true, [81] = true, [88] = true, [89] = true }
+local GROUP_TAGS = {[1] = true, [62] = true, [81] = true, [88] = true, [89] = true }
 
 local function repeatable(r)
   if r and r.special and api.HasBit(r.special, 1) then return true end
@@ -129,10 +129,17 @@ function Rules.LevelTag(level, tag)
   return "[" .. tostring(level or "?") .. (SUFFIX[tag or 0] or "") .. "] "
 end
 
-function Rules.Xp(base, questLevel, playerLevel, maxLevel)
+-- Forever's lowest quest XP share, in tenths: a quest far below the player still pays half (installed Questie
+-- QuestieXP.lua:67-77, "On Forever the fractions are 100% 80% 60% 50%"; 13 measured turn-ins, tests/lua/quest-rules.spec.lua).
+Rules.XP_FLOOR = 5
+
+--- The experience a quest gives at `playerLevel`: the base XP times the level penalty (2 * (questLevel - playerLevel)
+--- + 20, kept within `floor` (default XP_FLOOR) ..10, over 10), rounded as the server rounds it; 0 at maxLevel.
+--- Dungeon quests paid more than this in the two turn-ins measured; that is not modelled until more confirm it.
+function Rules.Xp(base, questLevel, playerLevel, maxLevel, floor)
   if not base or base <= 0 or not questLevel or questLevel <= 0 then return 0 end
   if playerLevel >= (maxLevel or 60) then return 0 end
-  local multiplier = math.max(1, math.min(10, 2 * (questLevel - playerLevel) + 20))
+  local multiplier = math.max(floor or Rules.XP_FLOOR, math.min(10, 2 * (questLevel - playerLevel) + 20))
   local xp = base * multiplier / 10
   if xp <= 100 then
     xp = 5 * math.floor((xp + 2) / 5)
@@ -171,7 +178,18 @@ local function money(copper)
   return table.concat(parts, " ")
 end
 
-local function grey(level, who) return level < who.level - (who.greenRange or 5) end
+--- Whether a quest is grey for the player: the game's own difficulty for it when the client gives one
+--- (ClientApi.QuestDifficulty, as installed Questie prefers it: "level-based estimates can disagree"), else its level
+--- below playerLevel minus `greenRange` (default the game's, else 5). A quest of unknown level is never grey by level.
+function Rules.IsGrey(questId, questLevel, playerLevel, greenRange)
+  local difficulty = questId and api.QuestDifficulty and api.QuestDifficulty(questId)
+  if difficulty then return difficulty == "trivial" end
+  if not questLevel or questLevel <= 0 then return false end
+  local range = greenRange or (api.QuestGreenRange and api.QuestGreenRange()) or 5
+  return questLevel < playerLevel - range
+end
+
+local function grey(level, who, id) return Rules.IsGrey(id, level, who.level, who.greenRange or 5) end
 
 function Rules.Triage(q, who)
   if q.complete then
@@ -195,12 +213,12 @@ function Rules.Triage(q, who)
     if f.onRoute then return "keep", "leads to " .. f.name .. ", on the route" end
   end
   for _, f in ipairs(q.followers or {}) do
-    if f.level and f.level > (q.level or 0) and not grey(f.level, who) then
+    if f.level and f.level > (q.level or 0) and not grey(f.level, who, f.id) then
       return "keep", string.format("leads to %s (level %d)", f.name, f.level)
     end
   end
   if not q.level or q.level <= 0 then return "keep", "its level is not known" end
-  local isGrey = grey(q.level, who)
+  local isGrey = grey(q.level, who, q.id)
   local low = isGrey or (q.xp > 0 and (who.needed or 0) > 0 and q.xp < Rules.LOW_SHARE * who.needed)
   if not low then return "keep", q.xp > 0 and ("worth " .. q.xp .. " xp") or ("not grey (level " .. q.level .. ")") end
   if q.onRoute == nil then return "keep", "no route to compare with" end

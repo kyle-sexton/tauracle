@@ -60,6 +60,16 @@ describe("The route arrow's target", function()
     expect({ p.kind, p.text }).to_equal({ "crossing", "Walk into Zone Two, then Zone Three" })
     expect(p.arrow).to_equal({ instance = 1, x = 100, y = 0 })
     expect(plan({ zone = 2 }).text).to_equal("Walk into Zone Three")
+    expect(plan({ zone = 1 }).into).to_equal("Zone Two")
+  end)
+
+  it("moves on to the next crossing, then the step, once the player stands at a crossing, before the zone changes", function()
+    -- At Zone One's crossing into Zone Two (100, 0), still in Zone One: the next leg is the crossing into Zone Three.
+    local p = plan({ zone = 1, player = w(95, 0, 1) })
+    expect({ p.kind, p.text, p.into, p.arrow }).to_equal({ "crossing", "Walk into Zone Three", "Zone Three", { instance = 1, x = 200, y = 0 } })
+    -- At the last crossing (a step just past the border, as Kaya's turn-in by the Barrens-Stonetalon crossing): the step.
+    p = plan({ zone = 2, player = w(205, 0, 1) })
+    expect({ p.kind, p.arrow }).to_equal({ "step", { uiMapId = 3, x = 0.5, y = 0.5 } })
   end)
 
   it("names each zone of the walk, up to three, and counts the rest after the first", function()
@@ -89,6 +99,16 @@ describe("The route arrow's target", function()
   it("is the learned spot for a step with no place of its own", function()
     local p = plan({ step = false, target = w(300, 0, 1), spot = { x = 300, y = 0, inst = 1 } })
     expect({ p.kind, p.arrow }).to_equal({ "step", { instance = 1, x = 300, y = 0 } })
+  end)
+end)
+
+describe("The yards walked between two places", function()
+  it("go through each zone crossing on the way, else straight", function()
+    expect(Guide.WalkYards(crossings, w(0, 0, 1), 1, w(300, 0, 1), 3)).to_equal(300)
+    -- Zone One to Zone Two through the crossing at (100, 0): 100 there, then the hypotenuse of 100 by 100.
+    expect(Guide.WalkYards(crossings, w(0, 0, 1), 1, w(0, 100, 1), 2)).to_equal(100 + math.sqrt(20000))
+    expect(Guide.WalkYards(crossings, w(0, 0, 1), 2, w(0, 100, 1), 2)).to_equal(100)
+    expect(Guide.WalkYards(crossings, w(0, 0, 1), 9, w(0, 100, 1), 2)).to_equal(100)
   end)
 end)
 
@@ -201,6 +221,7 @@ api.MapName = function() return "Mulgore" end
 api.PlayerMapPosition = function() return nil end
 api.WorldVector = function() return 0, 10 end
 api.WorldVectorAt = function() return 0, 20 end
+api.OnTaxi = function() return false end
 ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
 TauracleCharacter = { mode = "fast" }
 TauracleJournal = nil
@@ -224,13 +245,69 @@ describe("The route line and arrow", function()
     ns.Facade.Route:Refresh()
     local before = steps()
     expect(ns.Arrow.target).to_equal({ uiMapId = 1412, x = 0.4, y = 0.7 })
-    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into The Barrens", key = "b" } end
+    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into The Barrens", key = "b",
+      into = "The Barrens" } end
     ns.Facade.Route:Refresh()
-    expect(ns.Arrow.target).to_equal({ instance = 1, x = 5, y = 6 })
-    expect(ns.Arrow.frame.text.text).to_equal("Step 2 \194\183 20 yd")
+    expect(ns.Arrow.target).to_equal({ instance = 1, x = 5, y = 6, leg = { kind = "crossing", name = "The Barrens" } })
+    expect(ns.Arrow.frame.text.text).to_equal("The Barrens \194\183 20 yd")
     expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1002|r \194\183 Accept 747\n|cffffd100First:|r Walk into The Barrens")
     expect(steps()).to_equal(before)
     Guide.Plan = real
+  end)
+
+  it("label the arrow by the flight master, dock or crossing it points at for the travel leg, and by the step otherwise", function()
+    local real = Guide.Plan
+    Guide.Plan = function() return { kind = "flight", arrow = { instance = 1, x = 5, y = 6 }, text = "Fly to Thunder Bluff from Devrak, The Barrens", key = "f" } end
+    ns.Facade.Route:Refresh()
+    local flight = ns.Arrow.frame.text.text
+    Guide.Plan = function() return { kind = "dock", arrow = { instance = 1, x = 5, y = 7 }, text = "Take the zeppelin at Orgrimmar to Undercity", key = "d" } end
+    ns.Facade.Route:Refresh()
+    local dock = ns.Arrow.frame.text.text
+    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 8 }, text = "Walk into The Barrens", key = "w",
+      into = "The Barrens" } end
+    ns.Facade.Route:Refresh()
+    local walk = ns.Arrow.frame.text.text
+    Guide.Plan = function() return { kind = "step", arrow = { instance = 1, x = 5, y = 9 }, key = "s" } end
+    ns.Facade.Route:Refresh()
+    local step = ns.Arrow.frame.text.text
+    Guide.Plan = real
+    expect({ flight, dock, walk, step }).to_equal({ "Flight master \194\183 20 yd", "Dock \194\183 20 yd", "The Barrens \194\183 20 yd",
+      "Step 2 \194\183 20 yd" })
+  end)
+
+  it("keep the step the player took off with while on a taxi, and pick the step again once landed", function()
+    local route, real, taxi = ns.Facade.Route, ns.Facade.Route.Current, api.OnTaxi
+    local took = route:Refresh()
+    local other = { value = { id = "tauracle:turnin:6523", elements = {}, warnings = {}, text = "Turn in: Protect Kaya" }, steps = {}, provenance = took.provenance }
+    route.Current = function() return other end
+    api.OnTaxi = function() return true end
+    local ok, aloft = pcall(function() return route:Refresh().value.id end)
+    api.OnTaxi = function() return false end
+    local ok2, landed = pcall(function() return route:Refresh().value.id end)
+    route.Current, api.OnTaxi = real, taxi
+    route:Refresh()
+    expect({ ok, aloft, ok2, landed }).to_equal({ true, took.value.id, true, "tauracle:turnin:6523" })
+  end)
+
+  it("keep the step the player took off with through a /reload on the taxi, and pick the step again once landed", function()
+    local route, real, taxi = ns.Facade.Route, ns.Facade.Route.Current, api.OnTaxi
+    local took = route:Refresh()
+    api.OnTaxi = function() return true end
+    route:Refresh()
+    -- A /reload: the route starts over with nothing in memory, still on the taxi, the player's place in the air nearer
+    -- another step.
+    route.current, route.lastId = nil, nil
+    -- A new table each time, as Route:Current builds one.
+    route.Current = function()
+      return { value = { id = "tauracle:turnin:1483", elements = {}, warnings = {}, text = "Turn in: Ziz Fizziks" }, steps = took.steps,
+        position = took.position, provenance = took.provenance }
+    end
+    local ok, aloft = pcall(function() return route:Refresh() end)
+    api.OnTaxi = function() return false end
+    local ok2, landed = pcall(function() return route:Refresh().value.id end)
+    route.Current, api.OnTaxi = real, taxi
+    route:Refresh()
+    expect({ ok, aloft.value.id, aloft.position, ok2, landed }).to_equal({ true, took.value.id, took.position, true, "tauracle:turnin:1483" })
   end)
 
   it("name the hearth or flight as the travel leg of a stop reached that way, not the walk", function()
@@ -244,6 +321,60 @@ describe("The route line and arrow", function()
     Guide.Plan = real
   end)
 
+  it("fly a far step from the nearest flight master with a path, and walk once landed or with no known path", function()
+    local real, pos, toWorld, flights = Guide.Plan, api.PlayerWorldPosition, api.MapToWorld, ns.Flights
+    local mapId, zone, sub = api.PlayerMapId, api.MapZone, api.SubZoneText
+    api.PlayerMapId, api.MapZone, api.SubZoneText = function() return 1413 end, function(id) return id end, function() return '' end
+    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into Mulgore", key = "c" } end
+    local at = { -1500, 300 }
+    api.PlayerWorldPosition = function() return at[1], at[2], 1 end
+    -- Sheal Runetotem in Thunder Bluff, 1500 yards west of Camp Taurajo's flight master.
+    api.MapToWorld = function(uiMapId) if uiMapId == 1456 then return -1500, 0, 1 end end
+    local taurajo = { id = 10378, name = "Omusa Thunderhorn", names = { "Camp Taurajo, The Barrens" }, world = { x = 0, y = 10, inst = 1 } }
+    local tal = { id = 2995, name = "Tal", names = { "Thunder Bluff, Mulgore" }, world = { x = -1500, y = 50, inst = 1 } }
+    ns.Flights = { Master = function(_, to) return to == "Thunder Bluff, Mulgore" and tal or nil end, Landings = function() return { tal } end,
+      From = function(_, player, to)
+        if to ~= "Thunder Bluff, Mulgore" or player.x < -1000 then return nil end
+        return taurajo, math.sqrt((player.x - taurajo.world.x) ^ 2 + (player.y - taurajo.world.y) ^ 2)
+      end, Seconds = function() return 100 end }
+    local stop = { id = "tauracle:train:3034", variant = "inserted", elements = {}, trip = "fly", travel = "Fly to Thunder Bluff from a flight master (you know its flight path)",
+      fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" }, point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    at = { 5, 0 }
+    local p = ns.Facade.Route:Guide(stop)
+    expect({ p.kind, p.text, p.to, p.arrow }).to_equal({ "flight", "Fly to Thunder Bluff from Omusa Thunderhorn, Camp Taurajo",
+      "Thunder Bluff, Mulgore", { instance = 1, x = 0, y = 10 } })
+    -- A guide step 1500 yards off, with no stop behind it: the known flight master nearest it.
+    local step = { id = "g#9", elements = {}, point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    expect(ns.Facade.Route:Guide(step).text).to_equal("Fly to Thunder Bluff from Omusa Thunderhorn, Camp Taurajo")
+    -- Landed in Thunder Bluff: the walk to the trainer, which says where the stop is.
+    at = { -1400, 0 }
+    expect(ns.Facade.Route:Guide(stop).text).to_equal("Walk into Mulgore (the stop is at Mulgore 77.1, 27.0)")
+    -- A stop reached by hearth keeps the hearth, though a flight would serve it too.
+    at = { 5, 0 }
+    local hearth = { id = "tauracle:train:3033", variant = "inserted", elements = {}, trip = "hearth", travel = "Use your hearthstone: it is bound in Thunder Bluff",
+      fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" }, point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    expect(ns.Facade.Route:Guide(hearth).text).to_equal("Use your hearthstone: it is bound in Thunder Bluff")
+    -- Walking beats the flight master's detour.
+    at = { 500, 0 }
+    ns.Flights.Seconds = function() return 1000 end
+    expect(ns.Facade.Route:Guide(step).text).to_equal("Walk into Mulgore")
+    Guide.Plan, api.PlayerWorldPosition, api.MapToWorld, ns.Flights = real, pos, toWorld, flights
+    api.PlayerMapId, api.MapZone, api.SubZoneText = mapId, zone, sub
+  end)
+
+  it("say on the step frame why the flight automation took no flight, until the flight master's map closes", function()
+    local real = Guide.Plan
+    Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into Mulgore", key = "c" } end
+    local route = ns.Facade.Route
+    route.current = { value = { id = "tauracle:train:3034" } }
+    route:FlightNote("No flight taken: no path you know from this flight master goes to Thunder Bluff")
+    local stop = { id = "tauracle:train:3034", elements = {}, point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
+    expect(route:Guide(stop).text).to_equal("No flight taken: no path you know from this flight master goes to Thunder Bluff")
+    ns.Events:Dispatch("TAXIMAP_CLOSED")
+    expect(route:Guide(stop).text).to_equal("Walk into Mulgore")
+    Guide.Plan = real
+  end)
+
   it("point at the corpse while the player is a ghost, under its own switch, and back at the step once alive", function()
     local real = Guide.Plan
     Guide.Plan = function() return { kind = "step", arrow = { uiMapId = 1412, x = 0.4, y = 0.7 }, key = "a" } end
@@ -253,9 +384,9 @@ describe("The route line and arrow", function()
     api.PlayerWorldPosition = function() return nil end
     ns.Settings:Set("routeArrow", false)
     ns.Events:Dispatch("PLAYER_ALIVE")
-    expect(ns.Arrow.target).to_equal({ uiMapId = 1412, x = 0.52, y = 0.31 })
+    expect(ns.Arrow.target).to_equal({ uiMapId = 1412, x = 0.52, y = 0.31, leg = { kind = "corpse" } })
     expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1002|r \194\183 Accept 747\n|cffffd100First:|r Run back to your corpse")
-    expect(ns.Arrow.frame.text.text).to_equal("10 yd")
+    expect(ns.Arrow.frame.text.text).to_equal("Corpse \194\183 10 yd")
     ns.Settings:Set("deathArrow", false)
     expect(ns.Arrow.target).to_be_nil()
     ns.Settings:Set("deathArrow", true)
@@ -286,6 +417,16 @@ describe("The route arrow on QuestieDB's places", function()
       { name = "Charred Razormane Wand", points = { { uiMapId = 1413, x = 0.430, y = 0.788 } } },
       { name = "Razormane War Shield", points = { { uiMapId = 1413, x = 0.45, y = 0.85 } } },
     } },
+    [894] = { id = 894, name = "Harpies Threaten", starters = {}, finishers = {}, objectives = {
+      { kind = "creature", name = "Bloodfury Harpy", points = { at(0.30, 0.30) } },
+      { kind = "creature", name = "Bloodfury Slayer", points = { at(0.31, 0.30) } },
+      { kind = "item", name = "Harpy Feather", points = { at(0.32, 0.30) } },
+      { kind = "killcredit", name = "Bloodfury Ambusher", points = { at(0.33, 0.30) } },
+      { kind = "item", name = "Harpy Talon", npcs = { 4022, 4023 }, points = { at(0.34, 0.30), at(0.35, 0.30), at(0.36, 0.30) },
+        mobs = { { name = "Bloodfury Roguefeather", points = { at(0.34, 0.30), at(0.35, 0.30) } }, { name = "Bloodfury Wind Witch", points = { at(0.36, 0.30) } } } },
+      { kind = "item", name = "Harpy Totem", npcs = {}, objects = { { id = 1, name = "Totem", points = { at(0.37, 0.30) } } }, points = { at(0.37, 0.30) } },
+    } },
+    -- Khazgorm's Journal three ways: on a crate, dropped by the patrolling prospector, and a random drop.
     [845] = { id = 845, name = "On a Crate", starters = {}, finishers = {}, objectives = {
       { kind = "item", id = 5006, name = "Khazgorm's Journal", npcs = {}, objects = { crate }, points = crate.points } } },
     [846] = { id = 846, name = "From the Prospector", starters = {}, finishers = {}, objectives = {
@@ -350,7 +491,8 @@ describe("The route arrow on QuestieDB's places", function()
     local plan = ns.Facade.Route:Guide(gann)
     expect({ plan.aimBrief, plan.arrow.sight, string.sub(plan.key, -6) }).to_equal({ "Gann Stonespire in sight", true, ":sight" })
     expect(plan.aim).to_equal("Gann Stonespire in sight (its nameplate shows): the arrow stays on its path")
-    ns.Facade.CombatSetup = { SLOTS = { 61, 4 }, SlotLabel = function(slot) return slot == 4 and "Main bar 4" or "?" end }
+    ns.Facade.CombatSetup = { SLOTS = { 61, 4 }, ClassPages = function() return {} end,
+      SlotLabel = function(slot) return slot == 4 and "Main bar 4" or "?" end }
     stub("MacroSlot", function(name, slots) return name == "TAUR_Target" and slots[2] or nil end)
     stub("UnitInSight", function() return "target" end)
     plan = ns.Facade.Route:Guide(gann)
@@ -389,6 +531,44 @@ describe("The route arrow on QuestieDB's places", function()
     expect(plan.aim).to_equal("In the area: the arrow leads on to Razormane Backstabber you still need")
     stub("HostileTarget", function() return true end)
     expect(ns.Facade.Route:Guide(weapons).arrow.x).to_equal(0.44)
+    restore()
+  end)
+
+  it("lists the mobs a step asks to kill: open creature, kill-credit and mob-dropped loot objectives the quest log does not show finished", function()
+    sources()
+    local finished = {}
+    stub("IsQuestInLog", function(q) return q == 894 end)
+    stub("QuestObjectives", function()
+      local log = {}
+      for i = 1, 6 do log[i] = { finished = finished[i] } end
+      return log
+    end)
+    local function names(step)
+      local out = {}
+      for i, k in ipairs(ns.Facade.Route:Kills(step)) do out[i] = k.name .. ":" .. #k.points end
+      return out
+    end
+    local harpies = { id = "harpies", elements = { { kind = "complete", questId = 894 } }, guards = {}, warnings = {} }
+    local cases = {
+      { "every kill objective open", {}, harpies,
+        { "Bloodfury Harpy:1", "Bloodfury Slayer:1", "Bloodfury Ambusher:1", "Bloodfury Roguefeather:2", "Bloodfury Wind Witch:1" } },
+      { "a kill objective done", { [2] = true }, harpies,
+        { "Bloodfury Harpy:1", "Bloodfury Ambusher:1", "Bloodfury Roguefeather:2", "Bloodfury Wind Witch:1" } },
+      { "the mob-dropped loot done", { [5] = true }, harpies, { "Bloodfury Harpy:1", "Bloodfury Slayer:1", "Bloodfury Ambusher:1" } },
+      { "every kill objective done", { true, true, nil, true, true }, harpies, {} },
+      { "the element names the mob-dropped loot", {}, { id = "loot", elements = { { kind = "complete", questId = 894, objective = 5 } }, guards = {}, warnings = {} },
+        { "Bloodfury Roguefeather:2", "Bloodfury Wind Witch:1" } },
+      { "the element names loot from objects only", {}, { id = "totem", elements = { { kind = "complete", questId = 894, objective = 6 } }, guards = {}, warnings = {} }, {} },
+      { "the element names loot with no drop data", {}, { id = "feather", elements = { { kind = "complete", questId = 894, objective = 3 } }, guards = {}, warnings = {} }, {} },
+      { "the element names one objective", {}, { id = "one", elements = { { kind = "complete", questId = 894, objective = 2 } }, guards = {}, warnings = {} },
+        { "Bloodfury Slayer:1" } },
+      { "the quest not in the log", {}, { id = "other", elements = { { kind = "complete", questId = 893 } }, guards = {}, warnings = {} }, {} },
+      { "an accept only", {}, { id = "accept", elements = { { kind = "accept", questId = 894 } }, guards = {}, warnings = {} }, {} },
+    }
+    for _, case in ipairs(cases) do
+      finished = case[2]
+      expect(case[1] .. " = " .. table.concat(names(case[3]), ", ")).to_equal(case[1] .. " = " .. table.concat(case[4], ", "))
+    end
     restore()
   end)
 

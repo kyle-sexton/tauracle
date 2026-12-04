@@ -27,9 +27,9 @@ ns.Journal:Init()
 
 local loaded = {}
 C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] == true end }
-UnitGUID = function() return "Player-6929-002FFCBD" end
+UnitGUID = function() return "Player-0000-00000001" end
 local function enhanceQoL(sellAllJunk)
-  EnhanceQoLDB = { profileKeys = { ["Player-6929-002FFCBD"] = "Default" }, profileGlobal = "Default",
+  EnhanceQoLDB = { profileKeys = { ["Player-0000-00000001"] = "Default" }, profileGlobal = "Default",
     profiles = { Default = { sellAllJunk = sellAllJunk } } }
 end
 local function dialogueUI(complete, gossip) DialogueUI_DB = { AutoCompleteQuest = complete, AutoSelectGossip = gossip } end

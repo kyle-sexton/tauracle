@@ -14,7 +14,6 @@ local ONE_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE
 local MAIN_HAND, OFF_HAND = 16, 17
 local ARMOR, WEAPON = 4, 2
 local THRESHOLD = 1.005
-local BEST_ARMOR_LEVEL = 40
 
 local function contains(list, value)
   for _, v in ipairs(list or {}) do if v == value then return true end end
@@ -45,14 +44,14 @@ local function ask(method, ...)
   return answer.value
 end
 
+--- False when the armor is a type the class does not count as its best at this level: one it grows into later or
+--- never wears (Generated/Plan.lua bestArmor, from data/research/best-armor.json: class -> subclass id -> level).
 local function bestArmorType(info)
   if info.classId ~= ARMOR or info.subclassId < 1 or info.subclassId > 4 then return true end
-  local class, sub, level = api.PlayerClass(), info.subclassId, api.PlayerLevel() or 1
-  if class == "MAGE" or class == "PRIEST" or class == "WARLOCK" then return sub == 1 end
-  if class == "DRUID" or class == "ROGUE" then return sub <= 2 end
-  if class == "HUNTER" or class == "SHAMAN" then return sub <= 2 or (sub == 3 and level >= BEST_ARMOR_LEVEL) end
-  if class == "WARRIOR" or class == "PALADIN" then return sub ~= 4 or level >= BEST_ARMOR_LEVEL end
-  return true
+  local best = ns.GeneratedPlan and ns.GeneratedPlan.bestArmor
+  local from = best and best[api.PlayerClass()]
+  if not from then return true end
+  return from[info.subclassId] ~= nil and (api.PlayerLevel() or 1) >= from[info.subclassId]
 end
 
 local function wrongHandedness(equipLoc)

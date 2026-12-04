@@ -48,12 +48,14 @@ Core\ClientApi\Quests.lua
 Core\ClientApi\Spells.lua
 Core\ClientApi\Trainer.lua
 Core\ClientApi\Settings.lua
+Core\ClientApi\Bars.lua
 Core\ClientApi\Automation.lua
 Core\ClientApi\Frames.lua
 Core\ClientApi\Pawn.lua
 Core\ClientApi\Survival.lua
 Core\ClientApi\Comms.lua
 Core\ClientApi\Travel.lua
+Core\ClientApi\Spellbook.lua
 Core\Events.lua
 Core\CombatQueue.lua
 
@@ -76,6 +78,7 @@ Display\Options.lua
 Display\OptionsPanel.lua
 Display\ComboHint.lua
 Display\Window.lua
+Display\SpellbookTraining.lua
 Display\MinimapButton.lua
 Display\Alert.lua
 Display\FlightTimer.lua
@@ -110,6 +113,7 @@ Features\Quests\Dump.lua
 Features\Quests\Spots.lua
 Features\Quests\Share.lua
 Features\Quests\Learn.lua
+Features\Quests\Observed.lua
 Features\Quests\Sync.lua
 Features\Gear\Options.lua
 Features\Gear\ItemReader.lua
@@ -121,6 +125,7 @@ Features\Gear\Snapshot.lua
 Features\Training\Options.lua
 Features\Training\Service.lua
 Features\Training\Overlay.lua
+Features\Training\Spellbook.lua
 Features\Talents\Options.lua
 Features\Talents\Service.lua
 Features\Talents\Panel.lua
@@ -151,6 +156,8 @@ Features\CombatSetup\Options.lua
 Features\CombatSetup\Service.lua
 Features\CombatSetup\Confirm.lua
 Features\CombatSetup\Setup.lua
+Features\BarLayout\Service.lua
+Features\BarLayout\Preview.lua
 Features\Window\Models.lua
 Features\Window\Service.lua
 Features\Survival\Options.lua

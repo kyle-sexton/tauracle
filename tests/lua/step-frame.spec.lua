@@ -10,6 +10,8 @@
 -- loads: addon/Tauracle/Kernel/Features.lua
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Route/Filter.lua
+-- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua
 -- loads: addon/Tauracle/Display/Arrow.lua
 
@@ -60,6 +62,26 @@ describe("The step frame's short texts", function()
   end)
 end)
 
+describe("The step frame's reasons an accept is closed", function()
+  -- Quests 21 and 22 share a name and wait on quest 20; quest 31 waits on quest 30, the chain's earlier part of its name.
+  local names = { [20] = "Washed Ashore", [21] = "Beached Sea Creature", [22] = "Beached Sea Creature", [30] = "Call of Water",
+    [31] = "Call of Water" }
+  local waits = { [21] = { needs = 20 }, [22] = { needs = 20 }, [31] = { needs = 30 } }
+  local look = { status = function() return "unavailable" end, xp = function() return nil end, name = function(q) return names[q] end,
+    waits = function(q) return waits[q] end, inLog = function(q) return q == 30 end, objectives = function() return 0 end,
+    progress = function() return nil end }
+  local function why(...)
+    local elements = {}
+    for i, q in ipairs({ ... }) do elements[i] = { kind = "accept", questId = q, text = "Accept " .. names[q] } end
+    return RouteLine.Describe({ index = 1, elements = elements }, { text = "x" }, look).why
+  end
+
+  it("says each reason once, and names a quest of the same name as the one before it", function()
+    expect(why(21, 22)).to_equal({ "Beached Sea Creature needs Washed Ashore first" })
+    expect(why(31)).to_equal({ "Call of Water opens after you turn in the Call of Water quest before it" })
+  end)
+end)
+
 describe("The step frame's model of a step", function()
   local step = { index = 107, text = "Talk to Grull. He is by the tent.", elements = {
     { kind = "accept", questId = 10, text = "Accept Betrayal from Within (120 xp)" },
@@ -76,12 +98,11 @@ describe("The step frame's model of a step", function()
     expect(m.why).to_equal({ "Second Thoughts needs Betrayal from Within first" })
   end)
 
-  it("draws one line, then the travel leg, the reason dimmed and the first warning, each short", function()
+  it("draws one line, then the travel leg and the first warning, each short, a closed accept's reason left to the hover", function()
     local m = RouteLine.Describe(step, view, look())
     expect(RouteLine.Compact(m)).to_equal(table.concat({
       "|cffffd100107|r" .. DOT .. "Accept Betrayal from Within" .. DOT .. "500 xp" .. DOT .. "Weapons of Choice 2/3",
       "|cffffd100First:|r Take the zeppelin at Grommash Hold to Tirisfal Glades",
-      "|cff9d9d9dSecond Thoughts needs Betrayal from Within first|r",
       "|cffff8040Careful:|r Stay away from the Battleboars (+1)",
     }, "\n"))
   end)
@@ -91,8 +112,8 @@ describe("The step frame's model of a step", function()
     m.danger = { name = "Sunscale Scytheclaw", text = "Sunscale Scytheclaw (elite, lvl 18) near" }
     local lines = {}
     for line in string.gmatch(RouteLine.Compact(m), "[^\n]+") do lines[#lines + 1] = line end
-    expect(lines[4]).to_equal("|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r (+2)")
-    expect(#lines).to_equal(4)
+    expect(lines[3]).to_equal("|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r (+2)")
+    expect(#lines).to_equal(3)
     expect(string.find(RouteLine.Detail(m), "\n|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r\n|cffff8040Careful:|r Stay away", 1, true) ~= nil).to_equal(true)
     m.careful = { "Sunscale Scytheclaw (level 18 elite) nearby" }
     expect(select(2, string.match(RouteLine.Compact(m), "^(.*)\n(.-)$"))).to_equal("|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r")
@@ -121,7 +142,7 @@ describe("The step frame's model of a step", function()
     expect(RouteLine.Headline(m)).to_equal("|cffffd1004|r" .. DOT .. "Kill boars." .. DOT .. "Weapons of Choice 2/3")
     m = RouteLine.Describe({ index = 5, elements = { { kind = "accept", questId = 10, text = "Accept A" }, { kind = "turnin", questId = 11, text = "Turn in B" } } },
       { text = "Accept A, Turn in B" }, look())
-    expect(RouteLine.Headline(m)).to_equal("|cffffd1005|r" .. DOT .. "Accept A" .. DOT .. "500 xp +1")
+    expect(RouteLine.Headline(m)).to_equal("|cffffd1005|r" .. DOT .. "Accept A" .. DOT .. "500 xp +1 more action")
   end)
 
   it("names an area step by its quest and every open objective once, each short, the guide's sentence kept for the hover", function()
@@ -182,6 +203,21 @@ describe("The step frame's model of a step", function()
     expect(m.number).to_be_nil()
     expect(m.why).to_equal({ "Bear Form is due", "You need 2s more" })
     expect(RouteLine.Headline(m)).to_equal("Train at Gennia Runetotem")
+  end)
+
+  it("shows an inserted turn-in's reason once, as its line, when the reason is all the step says", function()
+    local reason = "Turn in: Ziz Fizziks (near your next step)"
+    local m = RouteLine.Describe({ index = 0, variant = "inserted", label = "Turn in", reason = reason, elements = {} }, { text = reason }, look())
+    m.travel = "Fly to Thunder Bluff from Devrak, The Barrens"
+    expect(RouteLine.Compact(m)).to_equal(reason .. "\n|cffffd100First:|r Fly to Thunder Bluff from Devrak, The Barrens")
+  end)
+
+  it("never repeats an inserted stop's line under it when the view adds a note to its reason", function()
+    local reason = "Turn in Ziz Fizziks in Stonetalon Mountains (near your next step)"
+    local m = RouteLine.Describe({ index = 0, variant = "inserted", label = "Turn in", reason = reason, elements = {} },
+      { text = reason .. " - You need 2s more" }, look(), nil, "You need 2s more")
+    expect(m.why).to_equal({ "You need 2s more" })
+    expect(RouteLine.Compact(m)).to_equal(RouteLine.Short(reason, 56) .. "\n|cff9d9d9dYou need 2s more|r")
   end)
 
   it("labels an inserted stop by what it is instead of its step number 0, on the line and the arrow", function()

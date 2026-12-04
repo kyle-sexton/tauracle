@@ -201,3 +201,73 @@ describe("The arrow when the player is dead", function()
     expect(Guide.Death({ ghost = true, deathskip = true, corpse = corpse, player = player, healers = {} }).kind).to_equal("corpse")
   end)
 end)
+
+-- Flight masters as QuestieDB places them (world yards) beside the taxi names RestedXP's data lists. The Barrens has
+-- three for the Horde, which its zone name alone cannot tell apart.
+describe("Flight masters and the flight to a far step", function()
+  local w = function(x, y, inst) return { x = x, y = y, inst = inst or 1 } end
+  local names = { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens", "Thunder Bluff, Mulgore",
+    "Stormwind, Elwynn", "Orgrimmar, Durotar" }
+  local npcs = {
+    { id = 10378, name = "Omusa Thunderhorn", zone = "The Barrens", world = w(0, 0) },
+    { id = 3615, name = "Devrak", zone = "The Barrens", world = w(0, 2000) },
+    { id = 2995, name = "Tal", zone = "Thunder Bluff", world = w(-1500, 0) },
+    { id = 3310, name = "Doras", zone = "Orgrimmar", world = w(3000, 4000) },
+    { id = 352, name = "Dungar Longdrink", zone = "Stormwind City", world = w(0, 0, 0) },
+  }
+
+  it("pairs each with the taxi names of its zone, one when a spot learned at its map is beside it", function()
+    local paired = F.Pair(npcs, names, { ["Camp Taurajo, The Barrens"] = w(10, 5) })
+    expect(paired[1].names).to_equal({ "Camp Taurajo, The Barrens" })
+    expect(paired[2].names).to_equal({ "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" })
+    expect({ paired[3].names, paired[4].names, paired[5].names }).to_equal({ { "Thunder Bluff, Mulgore" }, { "Orgrimmar, Durotar" },
+      { "Stormwind, Elwynn" } })
+  end)
+
+  it("keeps the spot where the player opened a flight master's map", function()
+    TauracleCharacter = {}
+    F:Read({ { name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }, w(3, 4))
+    expect(TauracleCharacter.flights.at).to_equal({ ["Camp Taurajo, The Barrens"] = w(3, 4) })
+  end)
+
+  local masters = F.Pair(npcs, names, { ["Camp Taurajo, The Barrens"] = w(10, 5) })
+  local real = F.Masters
+  local function with(known, fn)
+    F.Masters = function() return masters end
+    TauracleCharacter = { flights = { seen = true, known = known } }
+    fn()
+    F.Masters = real
+  end
+
+  it("names the known flight master serving a place, and the nearest known one with a path from the player", function()
+    with({ ["Camp Taurajo, The Barrens"] = true, ["Thunder Bluff, Mulgore"] = true, ["Orgrimmar, Durotar"] = true }, function()
+      expect(F:Serving(w(-1400, 100), "Thunder Bluff")).to_equal("Thunder Bluff, Mulgore")
+      expect(F:Serving(w(-9000, 0), "Thunder Bluff")).to_equal("Thunder Bluff, Mulgore")
+      expect(F:Serving(w(-9000, 0), "Nowhere")).to_be_nil()
+      local m, yards = F:From(w(30, 40), "Thunder Bluff, Mulgore")
+      expect({ m.name, yards }).to_equal({ "Omusa Thunderhorn", 50 })
+      -- Devrak may be any of The Barrens' three, and two are paths the character lacks: never offered.
+      expect(F:From(w(0, 1900), "Thunder Bluff, Mulgore").name).to_equal("Omusa Thunderhorn")
+      -- Never the destination itself, and never across the sea.
+      expect(F:From(w(-1500, 10), "Thunder Bluff, Mulgore").name).to_equal("Omusa Thunderhorn")
+      expect(F:From(w(0, 0, 0), "Thunder Bluff, Mulgore")).to_be_nil()
+      local landed = {}
+      for i, m in ipairs(F:Landings(1)) do landed[i] = m.name end
+      expect(landed).to_equal({ "Omusa Thunderhorn", "Tal", "Doras" })
+    end)
+    with({}, function() expect(F:From(w(30, 40), "Thunder Bluff, Mulgore")).to_be_nil() end)
+  end)
+
+  it("times a flight by the data, else by the straight line", function()
+    times["Camp Taurajo, The Barrens"] = { ["Thunder Bluff, Mulgore"] = 100 }
+    expect(F.Seconds(masters[1], masters[3])).to_equal(100)
+    expect(F.Seconds(masters[3], masters[4])).to_equal(math.sqrt(4500 ^ 2 + 4000 ^ 2) / F.FLY_SPEED)
+  end)
+
+  it("times a flight from a flight master the data cannot name at the taxis' measured speed, not at a guess", function()
+    -- Thunder Bluff and the Crossroads at their taxi nodes (world yards), 2732 yards apart; the flight takes 159 to 182 s.
+    local crossroads = { names = { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" }, world = w(-2596.08, -441.8) }
+    local bluff = { names = { "Thunder Bluff, Mulgore" }, world = w(29.71, -1197.21) }
+    expect(math.floor(F.Seconds(crossroads, bluff) + 0.5)).to_equal(140)
+  end)
+end)

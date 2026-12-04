@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileGuideText, compileRoutes, factionSummary, guidesFor, renderRouteLua, writeFactionData, zoneIds } from '../tools/route.mjs';
+import { compileGuideText, compileRoutes, factionSummary, guidesFor, renderRouteLua, splitCautions, writeFactionData, zoneIds } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const rxp = join(import.meta.dirname, 'fixtures', 'addons', 'RXPGuides');
@@ -47,6 +47,38 @@ test('.xp <N,1 and .xp >N,1 are level guards on the step; .xp N-M is a checkpoin
   assert.equal(compileRoutes(rxp).report.ignored.xp, undefined);
 });
 
+test('a `--` comment is dropped from every line as RXPGuides drops it: filters, tags and text keep only the code before it; text shows a name without its NPC id', () => {
+  const { guide } = compileGuideText([
+    '#name 1-6 Test --the start',
+    '#next 6-10 Next << Hunter --hunters go on',
+    '#next 6-11 Other;6-12 Third << !Hunter',
+    'step << skip --Warrior/Rogue',
+    '    .accept 1 --comment << Rogue',
+    '    .accept 2 << Rogue --Mage',
+    '>>Kill |cRXP_ENEMY_Boars::2966|r --not wolves',
+    '>>|cRXP_WARN_Save 2 silver|r << Priest',
+    '    .xp 7',
+    '    .xp 18.75',
+    '    .xp 9-40',
+    '#completewith next --until the turn-in',
+    '    .goto 1412/1,-259.85,-2914.28--c:Mulgore,44.92,77.12',
+  ].join('\n'), { zones: new Map([['Mulgore', 1412]]) });
+  assert.equal(guide.name, '1-6 Test');
+  assert.equal(guide.next, '6-10 Next << Hunter;6-11 Other << !Hunter;6-12 Third << !Hunter');
+  const [step] = guide.steps;
+  assert.equal(step.filter, 'skip');
+  assert.deepEqual(step.elements.filter((e) => e.questId).map((e) => [e.questId, e.filter ?? null]), [[1, null], [2, 'Rogue']]);
+  assert.deepEqual(step.elements.filter((e) => e.kind === 'xp'), [
+    { kind: 'xp', level: 7, text: 'Grind to level 7' },
+    { kind: 'xp', level: 18, xp: 0.75, text: 'Grind until you are 75% into level 18' },
+    { kind: 'xp', level: 9, xp: -40, text: 'Grind until you are 40 xp away from level 9' },
+  ]);
+  assert.equal(step.text, 'Kill Boars');
+  assert.deepEqual(step.warnings, [{ text: 'Save 2 silver', filter: 'Priest' }]);
+  assert.equal(step.completewith, 'next');
+  assert.deepEqual([step.point.zx, step.point.zy], [0.4492, 0.7712]);
+});
+
 test('warnings keep their text without colour codes; acting directives become text only', () => {
   const steps = compileRoutes(rxp).guides.find((g) => g.name === '1-6 Mulgore').steps;
   const kill = steps[3];
@@ -55,6 +87,41 @@ test('warnings keep their text without colour codes; acting directives become te
   assert.equal(kill.elements[1].text, 'Learn spell 5185');
   const survival = compileRoutes(rxp).guides.find((g) => g.name === '1-13 Mulgore');
   assert.deepEqual(survival.steps[1].warnings, ['Watch for Bristleback Quilboars in groups']);
+});
+
+// Each case: a step's `>>` lines, and the step's text and warnings after compiling.
+const CAUTION_CASES = [
+  { name: 'caution sentence last (the Stonetalon harpies step)',
+    lines: ['>>Kill |cRXP_ENEMY_Harpies|r. Be careful as the Slayers execute you when you\'re below 20% health'],
+    text: 'Kill Harpies.', warnings: ['Be careful as the Slayers execute you when you\'re below 20% health'] },
+  { name: 'caution sentence first', lines: ['>>Careful, the boars charge. Kill Boars.'],
+    text: 'Kill Boars.', warnings: ['Careful, the boars charge.'] },
+  { name: 'caution sentence in the middle', lines: ['>>Kill Wolves. Beware of the patrol! Loot their pelts.'],
+    text: 'Kill Wolves. Loot their pelts.', warnings: ['Beware of the patrol!'] },
+  { name: 'caution sentence only: the text keeps it', lines: ['>>Watch out for the elite ogre'],
+    text: 'Watch out for the elite ogre', warnings: ['Watch out for the elite ogre'] },
+  { name: 'each prefix, any case', lines: ['>>Go in. BE CAREFUL here. careful there. beware the pit. WATCH OUT above. avoid the camp.'],
+    text: 'Go in.', warnings: ['BE CAREFUL here.', 'careful there.', 'beware the pit.', 'WATCH OUT above.', 'avoid the camp.'] },
+  { name: 'a word starting with a prefix is no caution', lines: ['>>Kill Avoidance Bots. Carefully loot them.'],
+    text: 'Kill Avoidance Bots. Carefully loot them.', warnings: [] },
+  { name: 'a filtered line gives its caution with the filter and no text', lines: ['>>Kill Boars', '>>Use Rend. Avoid the yeti cave << Warrior'],
+    text: 'Kill Boars', warnings: [{ text: 'Avoid the yeti cave', filter: 'Warrior' }] },
+  { name: 'no caution sentence', lines: ['>>Kill Boars. Loot them.'], text: 'Kill Boars. Loot them.', warnings: [] },
+  { name: 'a cRXP_WARN_ line stays one warning', lines: ['>>Kill Boars', '>>|cRXP_WARN_Be careful. Avoid them|r'],
+    text: 'Kill Boars', warnings: ['Be careful. Avoid them'] },
+];
+
+for (const c of CAUTION_CASES) {
+  test(`a caution sentence in a step's text becomes a Careful warning: ${c.name}`, () => {
+    const { guide } = compileGuideText(['#name Cautions', 'step', ...c.lines.map((l) => `    ${l}`)].join('\n'));
+    const [step] = guide.steps;
+    assert.deepEqual({ text: step.text, warnings: step.warnings }, { text: c.text, warnings: c.warnings });
+  });
+}
+
+test('splitCautions keeps the line whole when every sentence is a caution, and splits only after . ! or ?', () => {
+  assert.deepEqual(splitCautions('Beware. Avoid it.'), { text: 'Beware. Avoid it.', cautions: ['Beware.', 'Avoid it.'] });
+  assert.deepEqual(splitCautions('Kill 5.5 boars, avoid wolves'), { text: 'Kill 5.5 boars, avoid wolves', cautions: [] });
 });
 
 test('steps for other seasons are dropped, unknown directives are counted, and every directive is accounted for', () => {

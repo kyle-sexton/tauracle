@@ -6,6 +6,11 @@ addon/Tauracle_*/
 data/web-cache/
 data/refresh.json
 data/refresh.json.lock
+data/refresh-run.log
+data/refresh-run.lock
+data/refresh-prompt.md
+data/refresh.pause
 data/live/
 data/quests/
+data/forever/
 .work/

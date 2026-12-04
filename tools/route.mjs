@@ -1,26 +1,48 @@
+// Compiles RestedXP's Forever guides (plain step text in RXPGuides/Guides) into Tauracle's route data, one
+// LoadOnDemand addon per faction: addon/Tauracle_RouteHorde/Route.lua and addon/Tauracle_RouteAlliance/Route.lua.
+// RXPGuides' own code never loads; only its guide text is read.
+// Usage: node tools/route.mjs        (reads the installed RXPGuides, writes each faction's Route.lua)
+//        node tools/route.mjs --aggregate [--data data/quests] [--out <addon folder root, default addon/>] [--overrides <quests.json>]
+//          (QuestieDB quests from /taur dump quests all, via tools/snapshot.mjs --all, with the aggregated quest data of
+//          data/overrides/quests.json laid over them, per faction and level band, into each faction's Aggregate.lua)
+// Compile settings are fixed per variant: standard = softcore, no season, auction house, normal XP rate;
+// survival (Guides/SurvivalGuide) = hardcore. Every directive is either used, counted as ignored, or
+// counted as unknown; the CLI fails on any unknown directive.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { readGlobals } from './lua.mjs';
+import { compileQuestOverrides, OVERRIDE_KINDS } from './plan.mjs';
 
 const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable']);
 const TEXT = new Set(['train', 'trainer', 'vendor', 'abandon', 'usespell', 'cast', 'equip', 'destroy', 'emote', 'stable']);
 const IGNORED = new Set(['mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 'subzoneskip', 'group', 'skill', 'dungeon',
   'waypoint', 'zone', 'unitscan', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'timer',
-  'aura', 'macro', 'solo', 'bankdeposit', 'bronzetube', 'showwhiledead', 'addquestitem', 'bankwithdraw', 'clicknext', 'engrave']);
+  'aura', 'macro', 'solo', 'bankdeposit', 'bronzetube', 'showwhiledead', 'addquestitem', 'bankwithdraw', 'clicknext', 'engrave', 'countdown']);
 /** The numbers of a directive argument list ("141556", "+98031,98032", "1,2 --comment"). */
 const numbers = (arg) => arg.replace(/--.*/, '').split(',').map((s) => s.trim().replace(/^\+/, '')).filter(Boolean).map(Number)
   .filter(Number.isFinite);
 
-/** Plain text from a guide line: colour codes, textures and links removed. */
-const clean = (s) => s.replace(/\|T[^|]*\|t/g, '').replace(/\|cRXP_[A-Z]+_|\|c[0-9a-fA-F]{8}|\|r/g, '').replace(/\s+/g, ' ').trim();
+/** Plain text from a guide line: colour codes, textures, links and the NPC ids RestedXP writes after a name (`Kaya::3438`, which it shows as the name: functions.lua) removed. */
+const clean = (s) => s.replace(/\|T[^|]*\|t/g, '').replace(/\|cRXP_[A-Z]+_|\|c[0-9a-fA-F]{8}|\|r/g, '').replace(/::\d+/g, '').replace(/\s+/g, ' ').trim();
 
+/**
+ * A guide line as [code, comment]: RXPGuides drops everything from `--` to the end of the line before it reads a guide
+ * (GuideLoader.lua), filters and text included. The comment is kept apart: a `.goto`'s `--c:zone,x,y` lives there.
+ */
+export function uncomment(line) {
+  const i = line.indexOf('--');
+  return i < 0 ? [line, ''] : [line.slice(0, i), line.slice(i)];
+}
+
+/** [body, filter] of a line's code (its `--` comment gone): the `<< filter` it ends with, if any. */
 function splitFilter(line) {
-  const i = line.lastIndexOf(' << ');
-  return i < 0 ? [line, undefined] : [line.slice(0, i), line.slice(i + 4).replace(/\s*--.*$/, '').trim()];
+  const [code] = uncomment(line);
+  const i = code.lastIndexOf(' << ');
+  return i < 0 ? [code.trimEnd(), undefined] : [code.slice(0, i), code.slice(i + 4).trim() || undefined];
 }
 
 const pct = (s) => Math.round(Number(s) * 100) / 10000;
@@ -101,6 +123,29 @@ function keepForVariant(tags, variant) {
   return true;
 }
 
+/** An `.xp` line's text when the guide gives none, as RXPGuides functions.lua writes it. */
+function xpText({ level, xp }) {
+  if (!xp) return `Grind to level ${level}`;
+  if (xp < 0) return `Grind until you are ${-xp} xp away from level ${level}`;
+  if (xp >= 1) return `Grind until you are ${xp} xp into level ${level}`;
+  return `Grind until you are ${Math.round(xp * 100)}% into level ${level}`;
+}
+
+// A sentence that warns the player rather than says what to do.
+const CAUTION = /^(be careful|careful|beware|watch out|avoid)\b/i;
+
+/**
+ * A step text line split into what to do and its caution sentences (those starting "Be careful", "Careful",
+ * "Beware", "Watch out" or "Avoid"): { text, cautions }. `text` keeps the other sentences, or the whole line when
+ * every sentence is a caution.
+ */
+export function splitCautions(line) {
+  const sentences = line.split(/(?<=[.!?])\s+/).filter((s) => s !== '');
+  const cautions = sentences.filter((s) => CAUTION.test(s));
+  const rest = sentences.filter((s) => !CAUTION.test(s));
+  return { text: rest.length > 0 ? rest.join(' ') : line, cautions };
+}
+
 function parseStep(lines, report, zones) {
   const step = { elements: [], guards: [], warnings: [] };
   const tags = {};
@@ -108,15 +153,22 @@ function parseStep(lines, report, zones) {
     const line = raw.trim();
     if (!line || line.startsWith('--')) continue;
     if (line.startsWith('#')) {
-      const [, tag, value = ''] = /^#(\w+)\s*(.*)$/.exec(line) ?? [];
+      const [, tag, value = ''] = /^#(\w+)\s*(.*)$/.exec(uncomment(line)[0]) ?? [];
       tags[tag] = value.trim();
       continue;
     }
     if (line.startsWith('>>') || line.startsWith('+')) {
       const [body, filter] = splitFilter(line.replace(/^(>>|\+)/, ''));
       const text = clean(body);
-      if (/cRXP_WARN_/.test(body)) step.warnings.push(text);
-      else if (!step.text && !filter) step.text = text;
+      // A warning for some characters only (`>>Save 2 silver << Priest`) keeps its filter: { text, filter }.
+      if (/cRXP_WARN_/.test(body)) {
+        step.warnings.push(filter ? { text, filter } : text);
+        continue;
+      }
+      // A caution sentence in the text is a warning too, with the line's filter.
+      const split = splitCautions(text);
+      for (const caution of split.cautions) step.warnings.push(filter ? { text: caution, filter } : caution);
+      if (!step.text && !filter) step.text = split.text;
       continue;
     }
     const m = /^\.(\w+)\s*(.*)$/.exec(line);
@@ -127,7 +179,7 @@ function parseStep(lines, report, zones) {
     const words = say ? clean(say) : undefined;
     const withFilter = (e) => (filter ? { ...e, filter } : e);
     if (directive === 'goto') {
-      const p = parsePoint(arg.trim(), zones);
+      const p = parsePoint(`${arg.trim()} ${uncomment(rest)[1]}`, zones);
       report[p.kind] += 1;
       if (p.kind === 'zone' && !p.resolved) {
         step.unresolvedZone = p.name;
@@ -184,14 +236,17 @@ function parseStep(lines, report, zones) {
       if (questId) step.elements.push(withFilter({ kind: 'complete', questId, ...(objective ? { objective } : {}) }));
       else report.ignored.collect = (report.ignored.collect ?? 0) + 1;
     } else if (directive === 'xp') {
-      const x = /^([<>]?)\s*(\d+)(?:([+-])(\d+))?\s*(,\s*-?\d+)?/.exec(arg.replace(/--.*/, '').trim());
+      // RXPGuides functions.lua addon.functions.xp: "<N,skip" hides the step until level N is reached;
+      // "N,skip" or ">N,skip" hides it once reached; "N-M" means M xp short of level N, "N+M" M xp into it, "N.F" the
+      // fraction F of the way into it (0.75: 75%).
+      const x = /^([<>]?)\s*(\d+)(?:([+-])(\d+)|(\.\d+))?\s*(,\s*-?\d+)?/.exec(arg.replace(/--.*/, '').trim());
       if (!x) report.ignored.xp = (report.ignored.xp ?? 0) + 1;
       else {
-        const [, op, level, sign, amount, skip] = x;
-        const xp = amount ? (sign === '-' ? -Number(amount) : Number(amount)) : undefined;
-        const reached = { level: Number(level), ...(xp !== undefined ? { xp } : {}) };
+        const [, op, level, sign, amount, fraction, skip] = x;
+        const xp = amount ? (sign === '-' ? -Number(amount) : Number(amount)) : fraction ? Number(fraction) : undefined;
+        const reached = { level: Number(level), ...(xp ? { xp } : {}) };
         if (skip) step.guards.push(withFilter({ kind: op === '<' ? 'minlevel' : 'belowlevel', ...reached }));
-        else step.elements.push(withFilter({ kind: 'xp', ...reached, ...(words ? { text: words } : {}) }));
+        else step.elements.push(withFilter({ kind: 'xp', ...reached, text: words ?? xpText(reached) }));
       }
     } else if (GUARD.has(directive)) {
       step.guards.push({ kind: directive, questId: leadingNumber(arg) });
@@ -217,17 +272,25 @@ function parseStep(lines, report, zones) {
 function parseGuide(text, variant, faction, report, zones) {
   const [header, ...chunks] = text.split(/^\s*step\b/m);
   const guide = { variant, faction, steps: [] };
+  const next = [];
   for (const raw of header.split(/\r?\n/)) {
-    const line = raw.trim();
+    const line = uncomment(raw)[0].trim();
     const tag = /^#(\w+)\s*(.*)$/.exec(line);
-    if (tag && ['name', 'next', 'group', 'defaultfor', 'subgroup'].includes(tag[1])) guide[tag[1]] = tag[2].trim();
+    if (tag && tag[1] === 'next') {
+      // Each `#next A;B << filter` line holds for the characters its filter applies to (RXPGuides reads the line only for
+      // them): every guide it names keeps that filter, `A << filter;B << filter`, and the lines add up.
+      const [names, filter] = tag[2].split(/\s*<<\s*/);
+      for (const name of names.split(';').map((s) => s.trim()).filter(Boolean)) next.push(filter ? `${name} << ${filter.trim()}` : name);
+    } else if (tag && ['name', 'group', 'defaultfor', 'subgroup'].includes(tag[1])) guide[tag[1]] = tag[2].trim();
+    else if (tag && tag[1] === 'maxlevel') guide.maxlevel = leadingNumber(tag[2]); // RXPGuides IsGuideActive LevelCheck
     else if (tag && tag[1] === 'hardcore') guide.variant = 'survival';
     else if (line.startsWith('<<')) guide.filter = line.slice(2).trim();
   }
+  if (next.length) guide.next = next.join(';');
   for (const chunk of chunks) {
     const [first, ...lines] = chunk.split(/\r?\n/);
     const { step, tags } = parseStep(lines, report, zones);
-    const filter = /<<\s*(.+)$/.exec(first)?.[1]?.trim();
+    const filter = /<<\s*(.+)$/.exec(uncomment(first)[0])?.[1]?.trim();
     if (filter) step.filter = filter;
     if (keepForVariant(tags, guide.variant)) guide.steps.push(step);
   }
@@ -350,6 +413,33 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
   if (report.extra) linkExtraGuides(guides);
   Object.assign(report, guideHash(rxpDir));
   return { guides, report };
+}
+
+/** compileRoutes over the installed RXPGuides in `addons` (Interface/AddOns), as the CLI runs it; `maps` = readQuestData rows. */
+export function compileInstalled(addons, maps) {
+  const zones = zoneIds(readFileSync(join(addons, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
+  const questIds = maps.length ? new Set(maps.flatMap((m) => (m.quests ?? []).map((q) => q.id))) : undefined;
+  if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (/taur dump quests all, node tools/snapshot.mjs --all)');
+  return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds });
+}
+
+/**
+ * The quest ids the guides accept, complete or turn in, ascending (both factions, every variant). A negative id is
+ * RXPGuides' skip-if-missing form of the same quest (functions.lua: `id = math.abs(id)`); an id that is no integer is
+ * dropped. `tally` gains { negative, invalid } element counts for the ids it normalized or dropped.
+ */
+export function routeQuestIds(guides, tally = {}) {
+  const ids = new Set();
+  for (const g of guides) for (const s of g.steps) for (const e of s.elements) {
+    if (!QUEST.has(e.kind)) continue;
+    const id = e.questId;
+    if (!Number.isInteger(id) || id === 0) tally.invalid = (tally.invalid ?? 0) + 1;
+    else {
+      if (id < 0) tally.negative = (tally.negative ?? 0) + 1;
+      ids.add(Math.abs(id));
+    }
+  }
+  return [...ids].sort((a, b) => a - b);
 }
 
 /** Per faction: { guides, maxLevel, dropped } for the standard guides, maxLevel from the guide names' top levels. */
@@ -578,7 +668,8 @@ function toStep({ task, point }, filter, xp, npcs, faction, band) {
   } else if (task.kind === 'complete') {
     const o = task.objective;
     element.objective = task.index;
-    step.text = `${VERB[o.kind] ?? 'Complete'} ${o.text ?? o.name ?? q.name}${o.count > 1 ? ` x${o.count}` : ''}`;
+    // No amount: QuestieDB stores none (an objective's `count` in older quest data is its map icon).
+    step.text = `${VERB[o.kind] ?? 'Complete'} ${o.text ?? o.name ?? q.name}`;
   } else {
     step.text = 'Turn in';
   }
@@ -587,18 +678,60 @@ function toStep({ task, point }, filter, xp, npcs, faction, band) {
   return step;
 }
 
+// The aggregated quest data names a kill objective `npc` (tools/consensus.mjs); data/quests names it creature or killcredit.
+const consensusKey = (o) => `${o.kind === 'creature' || o.kind === 'killcredit' ? 'npc' : o.kind}:${o.id}`;
+
+/**
+ * A data/quests row with the aggregated quest data of one quest (tools/plan.mjs compileQuestOverrides: objectives,
+ * location, start, end) laid over it, as the QuestieDB port does in the game: the objective list replaced (a known one
+ * keeps its spots, a new one has none), spots replaced, start and end at the override's spots, else where its NPC
+ * stands. Item sources do not change the route.
+ */
+export function withOverrides(quest, fields, npcs = new Map()) {
+  if (!fields) return quest;
+  const q = { ...quest };
+  if (fields.objectives) {
+    const known = new Map((q.objectives ?? []).filter((o) => o.id != null).map((o) => [consensusKey(o), o]));
+    // An id-less objective (an event) is named by QuestieDB's own text (tools/consensus.mjs copies it).
+    const byText = new Map((q.objectives ?? []).filter((o) => o.id == null && o.text).map((o) => [`${o.kind}:${o.text}`, o]));
+    q.objectives = fields.objectives.map((w) => {
+      if (w.id == null) {
+        const key = `${w.kind}:${w.name}`;
+        const o = byText.get(key);
+        byText.delete(key);
+        return o ?? { kind: w.kind, text: w.name, elite: false, points: [] };
+      }
+      const o = known.get(`${w.kind}:${w.id}`);
+      return o ? { ...o, name: w.name ?? o.name } : { kind: w.kind === 'npc' ? 'creature' : w.kind, id: w.id, name: w.name, elite: false, points: [] };
+    });
+  }
+  if (fields.location) {
+    q.objectives = (q.objectives ?? []).map((o) => {
+      const points = o.id != null && fields.location[consensusKey(o)];
+      return points ? { ...o, points } : o;
+    });
+  }
+  for (const [kind, key] of [['start', 'starts'], ['end', 'ends']]) {
+    const e = fields[kind];
+    if (e) q[key] = e.points?.length ? e.points : (e.kind === 'npc' && npcs.get(e.id)?.points) || [];
+  }
+  return q;
+}
+
 /**
  * The aggregate route: per faction, one guide per level band and zone of `leveling` (data/research/leveling-zones.json),
  * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first.
- * `maps` = data/quests/*.json rows, `zones` = zone name -> uiMapId, `xp` = QuestXP id -> [level, xp].
+ * `maps` = data/quests/*.json rows, `zones` = zone name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` =
+ * the aggregated quest data by quest id (compileQuestOverrides' quests), laid over the rows (withOverrides).
  */
-export function buildAggregate({ maps, leveling, zones, xp }) {
+export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
   const quests = new Map();
   const npcs = new Map();
   for (const map of maps) {
     for (const q of map.quests ?? []) if (!quests.has(q.id)) quests.set(q.id, q);
     for (const n of map.npcs ?? []) npcs.set(n.id, { ...n, points: [...(npcs.get(n.id)?.points ?? []), ...(n.points ?? [])] });
   }
+  for (const [id, q] of quests) quests.set(id, withOverrides(q, overrides[id], npcs));
   const unresolved = new Set();
   const bandZones = (band) => band.zones.flatMap((name) => {
     const uiMapId = zones.get(name);
@@ -701,7 +834,7 @@ const NO_DATA = (dir) => [
   '  4. node tools/route.mjs --aggregate',
 ].join('\n');
 
-async function aggregateMain({ data, out, listUnroutable }) {
+async function aggregateMain({ data, out, listUnroutable, overridesPath }) {
   const maps = readQuestData(data);
   if (!maps.length) {
     console.error(NO_DATA(data));
@@ -709,7 +842,10 @@ async function aggregateMain({ data, out, listUnroutable }) {
     return;
   }
   const questie = join(addonRoot, 'Tauracle_QuestieDB', 'support', 'Forever');
+  const { quests: overrides, counts: overridden } = compileQuestOverrides(existsSync(overridesPath) ? JSON.parse(readFileSync(overridesPath, 'utf8')) : {});
+  console.log(`quest-overrides quests=${Object.keys(overrides).length} ${OVERRIDE_KINDS.map((k) => `${k}=${overridden[k]}`).join(' ')}`);
   const built = buildAggregate({
+    overrides,
     maps,
     leveling: JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8')),
     zones: zoneIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
@@ -730,7 +866,7 @@ async function aggregateMain({ data, out, listUnroutable }) {
 }
 
 const { values: cli } = import.meta.main
-  ? parseArgs({ options: { aggregate: { type: 'boolean' }, data: { type: 'string' }, out: { type: 'string' }, unroutable: { type: 'boolean' } } })
+  ? parseArgs({ options: { aggregate: { type: 'boolean' }, data: { type: 'string' }, out: { type: 'string' }, unroutable: { type: 'boolean' }, overrides: { type: 'string' } } })
   : { values: {} };
 
 if (import.meta.main && cli.aggregate) {
@@ -738,14 +874,11 @@ if (import.meta.main && cli.aggregate) {
     data: cli.data ?? join(repoRoot, 'data', 'quests'),
     out: cli.out ?? addonRoot,
     listUnroutable: cli.unroutable,
+    overridesPath: cli.overrides ?? join(repoRoot, 'data', 'overrides', 'quests.json'),
   });
 } else if (import.meta.main) {
   const addons = join(loadConfig().wowRoot, 'Interface', 'AddOns');
-  const zones = zoneIds(readFileSync(join(addons, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
-  const maps = readQuestData(cli.data ?? join(repoRoot, 'data', 'quests'));
-  const questIds = maps.length ? new Set(maps.flatMap((m) => (m.quests ?? []).map((q) => q.id))) : undefined;
-  if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (/taur dump quests all, node tools/snapshot.mjs --all)');
-  const compiled = compileRoutes(join(addons, 'RXPGuides'), { zones, questIds });
+  const compiled = compileInstalled(addons, readQuestData(cli.data ?? join(repoRoot, 'data', 'quests')));
   const r = compiled.report;
   const steps = compiled.guides.reduce((n, g) => n + g.steps.length, 0);
   for (const g of compiled.guides.filter((x) => x.extra)) console.log(`guide="${g.name}" faction=${g.faction} steps=${g.steps.length} dropped=${g.dropped}`);

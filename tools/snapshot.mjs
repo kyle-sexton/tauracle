@@ -1,3 +1,8 @@
+// Turns /taur dump quests entries from the Journal into test fixtures: tests/fixtures/questiedb/<uiMapId>.json.
+// Usage: node tools/snapshot.mjs --character Turok
+//        node tools/snapshot.mjs --all   (with the game closed: the account-wide TauracleDump from
+//          /taur dump quests all into data/quests/<uiMapId>.json, then acknowledges it so the addon clears it)
+//        node tools/snapshot.mjs --strip-counts   (drops the objective `count` older dumps carry from data/quests)
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -36,6 +41,43 @@ export async function readDump(file) {
 }
 
 /**
+ * One data/quests map with `count` removed from every quest objective, and how many it removed. QuestieDB stores no
+ * required amount; a `count` in a dump is the objective's map icon.
+ */
+export function stripObjectiveCounts(map) {
+  let stripped = 0;
+  const quests = (map.quests ?? []).map((q) => {
+    if (!(q.objectives ?? []).some((o) => Object.hasOwn(o, 'count'))) return q;
+    const objectives = q.objectives.map((o) => {
+      if (!Object.hasOwn(o, 'count')) return o;
+      stripped += 1;
+      const { count, ...rest } = o;
+      return rest;
+    });
+    return { ...q, objectives };
+  });
+  return { map: stripped ? { ...map, quests } : map, stripped };
+}
+
+/** Rewrites each <uiMapId>.json in `dir` that holds an objective count, without it: { files, changed, stripped }. */
+export function stripQuestDataCounts(dir) {
+  if (!existsSync(dir)) return { files: 0, changed: [], stripped: 0 };
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  const changed = [];
+  let stripped = 0;
+  for (const name of files) {
+    const file = join(dir, name);
+    const result = stripObjectiveCounts(JSON.parse(readFileSync(file, 'utf8')));
+    if (!result.stripped) continue;
+    writeFileSync(`${file}.tmp`, `${JSON.stringify(result.map)}\n`);
+    renameSync(`${file}.tmp`, file);
+    changed.push(name);
+    stripped += result.stripped;
+  }
+  return { files: files.length, changed, stripped };
+}
+
+/**
  * data/quests/<uiMapId>.json per dumped map: { uiMapId, quests, npcs }, each NPC with only its points on that map.
  * Returns the file names written. Refuses a dump that has not finished.
  */
@@ -49,7 +91,7 @@ export function writeQuestData(dump, outDir) {
     const npcs = (entry.npcs ?? []).map((n) => dump.npcs[n]).filter(Boolean)
       .map((n) => ({ ...n, points: (n.points ?? []).filter((p) => p.uiMapId === id) }));
     const name = `${id}.json`;
-    writeFileSync(join(outDir, name), `${JSON.stringify({ uiMapId: id, quests, npcs })}\n`);
+    writeFileSync(join(outDir, name), `${JSON.stringify(stripObjectiveCounts({ uiMapId: id, quests, npcs }).map)}\n`);
     written.push(name);
   }
   return written.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
@@ -62,7 +104,12 @@ export function acknowledgeDump(file) {
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { character: { type: 'string' }, all: { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { character: { type: 'string' }, all: { type: 'boolean' }, 'strip-counts': { type: 'boolean' } } });
+  if (values['strip-counts']) {
+    const r = stripQuestDataCounts(join(repoRoot, 'data', 'quests'));
+    console.log(`files=${r.files} changed=${r.changed.length} stripped=${r.stripped}`);
+    process.exit(0);
+  }
   const wtf = join(loadConfig().wowRoot, 'WTF');
   if (values.all) {
     const file = accountSavePath(wtf);

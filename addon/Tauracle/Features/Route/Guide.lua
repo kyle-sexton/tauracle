@@ -1,3 +1,16 @@
+-- Where the route arrow points and the travel leg the route line names, as Next Step guides (Core.lua's step
+-- target, Learn.Apply's cave entrance, Travel.Ferry and its zone crossings; reused under the author's grant,
+-- THIRD-PARTY.txt). Pure: the Route slice gathers the world points. Order: a step on another continent goes through a
+-- dock first; one in another zone through the first zone crossing on the shortest walk; a step whose spot is in a cave
+-- the player is not in yet goes through the cave's entrance; else the step itself.
+--   input = { step = MapPoint?, target = world?, player = world?, zone?, targetZone?, spot? = { sub }, entrance =
+--     world?, sub = the player's sub-zone, ports = { { name, kind, to, world } }, crossings = { { a, b, world } },
+--     zoneName(uiMapId) }
+--   world = { x, y, inst } in yards. Returns { kind = "dock" | "crossing" | "cave" | "step", arrow, text?, key, into? (a
+--   crossing's zone, named; a cave's name) } or nil; a crossing the player stands at (within CROSSED yards, before the
+--   game says the zone changed) counts as crossed, so the arrow moves on to the next leg or the step;
+--   arrow is a MapPoint, or a world point as { instance, x, y } (Display/Arrow.lua takes both). Guide.Death plans the
+--   same way for a dead player ("corpse" | "healer", with death = true).
 local _, ns = ...
 
 local Guide = {}
@@ -51,6 +64,18 @@ function Guide.Path(crossings, from, to)
   return nil
 end
 
+--- Yards walked from world point `from` in zone `fromZone` to `to` in `toZone`: through each crossing of Guide.Path in
+--- turn, the straight line when no crossing joins the zones.
+function Guide.WalkYards(crossings, from, fromZone, to, toZone)
+  local total, at = 0, from
+  for _, leg in ipairs(Guide.Path(crossings, fromZone, toZone) or {}) do
+    total, at = total + distance(at, leg.crossing.world), leg.crossing.world
+  end
+  return total + distance(at, to)
+end
+
+--- The yards the walk from `player` to `step` grows by going through `via` (world points); with no step (or one on
+--- another continent), the walk to `via`. math.huge when `via` is unknown or on another continent than the player.
 function Guide.Detour(player, via, step)
   if not (player and via) or player.inst ~= via.inst then return math.huge end
   if not step or step.inst ~= player.inst then return distance(player, via) end
@@ -69,6 +94,9 @@ function Guide.Walk(path, zoneName)
   if rest == 0 then return "Walk into the next zone" end
   return "Walk into " .. (names[1] or "the next zone") .. string.format(" (%d more zone%s after it)", rest, rest == 1 and "" or "s")
 end
+
+-- Yards from a zone crossing within which the player has crossed it. Basis: the arrow's ARRIVED (Display/Arrow.lua).
+Guide.CROSSED = 10
 
 local function worldArrow(w) return { instance = w.inst, x = w.x, y = w.y } end
 
@@ -90,13 +118,18 @@ function Guide.Plan(input)
   end
   if target and player and target.inst == player.inst then
     local path = Guide.Path(input.crossings, input.zone, input.targetZone)
-    if path then
-      return plan("crossing", worldArrow(path[1].crossing.world), Guide.Walk(path, input.zoneName))
+    while path and path[1] and distance(player, path[1].crossing.world) <= Guide.CROSSED do table.remove(path, 1) end
+    if path and path[1] then
+      local p = plan("crossing", worldArrow(path[1].crossing.world), Guide.Walk(path, input.zoneName))
+      p.into = input.zoneName and input.zoneName(path[1].into) or nil
+      return p
     end
   end
   local spot = input.spot
   if spot and input.entrance and ns.QuestSpots.IsCaveName(spot.sub) and input.sub ~= spot.sub then
-    return plan("cave", worldArrow(input.entrance), "Enter " .. spot.sub .. " here first")
+    local p = plan("cave", worldArrow(input.entrance), "Enter " .. spot.sub .. " here first")
+    p.into = spot.sub
+    return p
   end
   if input.step then return plan("step", input.step) end
   if spot and spot.x then return plan("step", worldArrow(spot)) end

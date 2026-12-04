@@ -1,11 +1,22 @@
+// The daily refresh job's deterministic part; tools/refresh-run.mjs drives it, run daily by the Windows scheduled task
+// tauracle-refresh (register: pwsh -NoProfile -File tools/schedule-refresh.ps1 -Register [-At '5:00 AM']).
+// Usage: node tools/refresh.mjs --check      prints due=<sources,route,research | none> stale=<hours since lastRun | never>
+//        node tools/refresh.mjs --record     writes the RefreshRecord to data/refresh.json (after a refresh succeeded)
+//        node tools/refresh.mjs --research [--dry-run]   re-reads the due specs' sources through web.mjs
+//        node tools/refresh.mjs --promote    moves newer data/live/research/ files into data/research/
+// --check, --record and --research take --addons <AddOns dir>, --ledger <refresh.json> and --specs <specs.json>.
+// Due: sources when an installed source's TOC version differs from the recorded one; route when the RXPGuides
+// version or guide hash differs; research when a spec's asOf is over 24 hours old and it was not attempted today.
+// It writes only git-ignored files (data/refresh.json); --promote writes data/research/ for an attended commit.
 import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from './config.mjs';
+import { textHash } from './guide-text.mjs';
 import { pickResearch } from './plan.mjs';
 import { guideHash } from './route.mjs';
 import { installedVersions } from './vendor.mjs';
-import { LIMITS, fetchPage as webFetch, liveOptions, slug, withLock } from './web.mjs';
+import { LIMITS, fetchPage as webFetch, liveOptions, slug, webLimits, withLock } from './web.mjs';
 
 const DAY = 86400000;
 
@@ -52,16 +63,20 @@ export function formatCheck({ due, stale, lines }) {
 }
 
 /** Writes lastRun, the installed source versions, the guide hash and each spec's asOf; a spec still over a day
- *  old gets today's lastAttempt, so its research is tried once a day. Keeps the credit ledger (`web`). */
-export async function record(ctx) {
+ *  old gets today's lastAttempt, so its research is tried once a day. Keeps the credit ledger (`web`).
+ *  `installed: false` keeps the recorded sources and guide hash, so sources and route stay due (the game ran). */
+export async function record(ctx, { installed = true } = {}) {
   return withLock(ctx.ledgerPath, async () => {
     const ledger = readLedger(ctx.ledgerPath);
-    const was = new Map((ledger.sources ?? []).map((s) => [s.id, s.version]));
-    const sources = installedVersions(ctx.addonsDir).map((s) => ({ ...s, changed: was.get(s.id) !== s.version }));
     const states = specStates(ctx, ledger).map((s) => ({
       classId: s.spec.classId, specId: s.spec.specId, asOf: s.picked.research.asOf, lastAttempt: s.due ? today(ctx.now) : s.lastAttempt,
     }));
-    const next = { ...ledger, lastRun: ctx.now().toISOString(), sources, rxp: guideHash(join(ctx.addonsDir, 'RXPGuides')), specs: states };
+    const was = new Map((ledger.sources ?? []).map((s) => [s.id, s.version]));
+    const seen = installed ? {
+      sources: installedVersions(ctx.addonsDir).map((s) => ({ ...s, changed: was.get(s.id) !== s.version })),
+      rxp: guideHash(join(ctx.addonsDir, 'RXPGuides')),
+    } : {};
+    const next = { ...ledger, lastRun: ctx.now().toISOString(), ...seen, specs: states };
     writeFileSync(ctx.ledgerPath, `${JSON.stringify(next, null, 2)}\n`);
     return next;
   });
@@ -91,7 +106,12 @@ function cacheEntry(ctx, url) {
   const path = join(ctx.cacheRoot, host, name);
   if (!existsSync(path)) return null;
   const text = readFileSync(path, 'utf8');
-  return { via: /^via: (.+)$/m.exec(text)?.[1], fetchedAt: /^fetchedAt: (.+)$/m.exec(text)?.[1] ?? '', body: text.split('\n').slice(4).join('\n') };
+  const split = text.indexOf('\n\n');
+  const head = split < 0 ? text : text.slice(0, split);
+  const body = split < 0 ? '' : text.slice(split + 2);
+  const field = (name) => new RegExp(`^${name}: (.+)$`, 'm').exec(head)?.[1];
+  const recorded = field('textHash');
+  return { via: field('via'), fetchedAt: field('fetchedAt') ?? '', body, get textHash() { return recorded ?? textHash(body); } };
 }
 
 /** True when the host has cached pages and every one came through firecrawl. */
@@ -106,7 +126,8 @@ function firecrawlHost(ctx, host, memo) {
 
 /** The due specs' source URLs: plain ones (all, re-read daily) and firecrawl-only ones (cached via firecrawl, or
  *  uncached on a host only firecrawl has read), never-fetched and then oldest fetch first,
- *  cut to the credits left today; `deferred` counts the firecrawl pages left for a later day. */
+ *  cut to the credits left today under ctx.limits (the limits fetchPage uses; dailyCap null is no cap);
+ *  `deferred` counts the firecrawl pages left for a later day. */
 export function researchTargets(ctx) {
   const ledger = readLedger(ctx.ledgerPath);
   const byUrl = new Map();
@@ -125,12 +146,13 @@ export function researchTargets(ctx) {
   const plain = all.filter((t) => !viaFirecrawl(t));
   const firecrawl = all.filter(viaFirecrawl).sort((a, b) => (a.cache?.fetchedAt ?? '').localeCompare(b.cache?.fetchedAt ?? ''));
   const web = ledger.web ?? {};
-  const cap = web.dailyCap ?? LIMITS.dailyCap;
-  const left = Math.max(0, cap - (web.day === today(ctx.now) ? web.creditsToday ?? 0 : 0));
+  const cap = (ctx.limits ?? LIMITS).dailyCap;
+  const left = cap == null ? Infinity : Math.max(0, cap - (web.day === today(ctx.now) ? web.creditsToday ?? 0 : 0));
   return { plain, rotation: firecrawl.slice(0, left), deferred: Math.max(0, firecrawl.length - left) };
 }
 
-/** Fetches the targets (web.mjs, --max-age 1, daily budget) and reports per page { url, files, via, changed, error }.
+/** Fetches the targets (web.mjs, --max-age 1, daily budget) and reports per page { url, files, via, changed, error };
+ *  changed means the page's guide text (guide-text.mjs textHash) differs, not its markup, ads or timestamps.
  *  The rotation stops at the first refused credit. A dry run lists the targets without fetching. */
 export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions = {}, dryRun = false } = {}) {
   const { plain, rotation } = researchTargets(ctx);
@@ -140,7 +162,7 @@ export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions 
       if (dryRun) { results.push({ url: t.url, files: t.files, via: `planned-${kind}`, changed: null }); continue; }
       try {
         const page = await fetchPage(t.url, { ...fetchOptions, maxAgeDays: 1, budget: 'daily' });
-        results.push({ url: t.url, files: t.files, via: page.via, changed: cacheEntry(ctx, t.url)?.body !== t.cache?.body });
+        results.push({ url: t.url, files: t.files, via: page.via, changed: cacheEntry(ctx, t.url)?.textHash !== t.cache?.textHash });
       } catch (error) {
         results.push({ url: t.url, files: t.files, via: 'error', changed: null, error: error.message });
         if (kind === 'firecrawl') break;
@@ -150,9 +172,16 @@ export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions 
   return results;
 }
 
+/** tauracle.config.json, or {} when it is absent. */
+export function localConfig() {
+  const path = join(repoRoot, 'tauracle.config.json');
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+}
+
 /** The live context; --addons, --ledger and --specs point --check, --record and --research at fixtures. */
 export function liveContext(flags = {}) {
   return {
+    limits: webLimits(localConfig()),
     get addonsDir() { return flags.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns'); },
     ledgerPath: flags.ledger ?? join(repoRoot, 'data', 'refresh.json'),
     specsPath: flags.specs ?? join(repoRoot, 'data', 'specs.json'),
@@ -179,10 +208,8 @@ if (import.meta.main) {
     console.log(`lastRun=${r.lastRun} sources=${r.sources.map((s) => `${s.id}:${s.version}`).join(',')} rxp=${r.rxp.version}/${r.rxp.hash} specs=${r.specs.length}`);
   } else if (v.research) {
     const ctx = liveContext(v);
-    const configPath = join(repoRoot, 'tauracle.config.json');
-    const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
     const { deferred } = researchTargets(ctx);
-    const results = await refreshResearch(ctx, { fetchOptions: liveOptions(config), dryRun: v['dry-run'] === true });
+    const results = await refreshResearch(ctx, { fetchOptions: liveOptions(localConfig()), dryRun: v['dry-run'] === true });
     for (const r of results) {
       const page = r.via.startsWith('planned') || r.via === 'error' ? '' : ` cache=${join(ctx.cacheRoot, slug(r.url).host, slug(r.url).name)}`;
       console.log(`url=${r.url} via=${r.via} changed=${r.changed ?? '-'} files=${r.files.join(',')}${page}${r.error ? ` error=${r.error}` : ''}`);

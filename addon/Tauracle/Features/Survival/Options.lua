@@ -26,4 +26,8 @@ ns.Settings:Define({ key = "dangerWarningSound", group = "Combat", label = "Soun
   description = "Plays the alert sound when Warn me near dangerous mobs names a mob; once per mob every 5 minutes.",
   default = false, recommended = { fast = false, safe = true, complete = false } })
 
+ns.Settings:Define({ key = "dangerPackWarning", group = "Combat", label = "Warn me near a pack of quest mobs",
+  description = "Names on the step frame a spot of 4 or more spawns of the mobs your step asks you to kill, within 100 yards of you or your step, and shows it in large text at the top of the screen; once per spot every 5 minutes.",
+  default = true, recommended = ALL })
+
 ns.Boot:Step("Features\\Survival\\Options.lua")

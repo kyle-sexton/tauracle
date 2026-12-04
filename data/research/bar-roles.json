@@ -1,0 +1,202 @@
+{
+  "asOf": "2026-11-21",
+  "description": "The role of each spell, item and Tauracle macro on the action bars, per class, for the bar layout preview (Features/CombatSetup/Service.lua ProposeBars). Spells are matched by name (every rank shares it); items by id. A role group's basis names the sources behind it; J marks a judgment from the spell's Classic effect with no source read for it.",
+  "sources": [
+    {"id": "S1", "title": "Owner's target layout for the four bars and the main bar keys (orchestrator brief, 2026-11-21)", "url": "local: owner direction"},
+    {"id": "S2", "title": "EllesmereUIActionBars EUI_ActionBars_Paging.lua (installed): Forever pages bar 1 by 6 plus the stance or form bonus bar offset for every class (lines 194-197, 270-273); druid Cat 7, Bear and Dire Bear 9, Moonkin 10; rogue stealth 7 (lines 121-122, 175-176)", "url": "local: Interface/AddOns/EllesmereUIActionBars/EUI_ActionBars_Paging.lua"},
+    {"id": "S3", "title": "Features/CombatSetup/Service.lua FORM_PAGES: Prowl pages to 8; the macros marked forms take the Cat Form and Prowl pages", "url": "local: addon/Tauracle/Features/CombatSetup/Service.lua"},
+    {"id": "S4", "title": "data/research/druid-feral.json notes (Warcraft Tavern druid leveling guide, S7 there): key druid spells and forms by level on Forever", "url": "https://www.warcrafttavern.com/forever/guides/druid-leveling/"},
+    {"id": "S5", "title": "The owner's bars journal entry (2026-11-21): the Forever spell names Revive, Bait and Tackle, Cultivation and Gardening, and the bars the owner keeps them on", "url": "local: TauracleJournal bars entry"},
+    {"id": "S6", "title": "data/research/druid-feral.json TAUR_Panic: healing potion and bandage item ids, strongest first (mmonster macros guide and Icy Veins, S13 and S3 there)", "url": "https://mmonster.co/wow-forever/guides/macros"},
+    {"id": "J", "title": "Judgment from the spell's Classic (1.12) effect: what it does (stun, interrupt, damage over time, area) and the forms or stances it needs. No page was read for it this session.", "url": null}
+  ],
+  "zones": {
+    "basis": "S1",
+    "utility": {"first": 61, "last": 72, "macros": ["TAUR_Target", "TAUR_Panic"]},
+    "travel": {"first": 25, "last": 36},
+    "profession": {"first": 37, "last": 48},
+    "shared": {"first": 49, "last": 60}
+  },
+  "items": {
+    "travel": {"basis": "S1,J", "ids": [6948]},
+    "consumable": {"basis": "S6 (bandages, healing potions); J (mana potions 2455, 3385, 3827, 6149, 13443, 13444); QuestieDB Forever item store (Forever copies 223913, 223914, 287966, 287967, 287968, 287969, 287977, 288896, 288897)",
+      "ids": [1251, 2581, 3530, 3531, 6450, 6451, 8544, 8545, 14529, 14530, 118, 858, 929, 1710, 3928, 13446, 2455, 3385, 3827, 6149, 13443, 13444, 223913, 223914, 287966, 287967, 287968, 287969, 287977, 288896, 288897],
+      "potions": [118, 858, 929, 1710, 3928, 13446, 2455, 3385, 3827, 6149, 13443, 13444, 223913, 223914, 287966, 287967, 287968, 287969, 287977, 288896, 288897]}
+  },
+  "shared": {
+    "roles": {
+      "attack": {"basis": "J", "spells": [{"name": "Attack", "pages": ["all"]}]},
+      "shared": {"basis": "J (racials, usable in every form and stance, on the bottom-right bar)", "spells": ["Shadowmeld", "Stoneform", "Escape Artist", "Perception", "War Stomp", "Berserking", "Blood Fury", "Will of the Forsaken", "Cannibalize"]},
+      "profession": {"basis": "S1 (profession spells, then gathering); S5 (Bait and Tackle, Cultivation, Gardening); J",
+        "spells": ["First Aid", "Cooking", "Fishing", "Bait and Tackle", "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Tailoring", "Smelting", "Mining", "Herbalism", "Skinning", "Disenchant", "Basic Campfire", "Cultivation", "Gardening", "Find Herbs", "Find Minerals", "Find Treasure"]}
+    }
+  },
+  "classes": {
+    "DRUID": {
+      "source": "S2,S3,S4",
+      "pages": [
+        {"key": "caster", "page": 1, "label": "Main bar"},
+        {"key": "cat", "page": 7, "spells": [768], "label": "Cat Form bar"},
+        {"key": "prowl", "page": 8, "spells": [5215], "label": "Prowl bar"},
+        {"key": "bear", "page": 9, "spells": [5487, 9634], "label": "Bear Form bar"},
+        {"key": "moonkin", "page": 10, "spells": [24858], "label": "Moonkin bar"}
+      ],
+      "defaultPages": ["caster", "moonkin"],
+      "macroPages": ["cat", "prowl"],
+      "roles": {
+        "attack": {"basis": "S4,J", "spells": [{"name": "Claw", "pages": ["cat", "prowl"]}, {"name": "Shred", "pages": ["cat", "prowl"]}, {"name": "Maul", "pages": ["bear"]}, "Wrath", "Starfire"]},
+        "finisher": {"basis": "S4,J", "spells": [{"name": "Ferocious Bite", "pages": ["cat", "prowl"]}, {"name": "Rip", "pages": ["cat", "prowl"]}]},
+        "opener": {"basis": "S4,J", "spells": ["Moonfire", "Insect Swarm", {"name": "Rake", "pages": ["cat"]}, {"name": "Pounce", "pages": ["prowl"]}, {"name": "Ravage", "pages": ["prowl"]}, {"name": "Feral Charge", "pages": ["bear"]}, {"name": "Lacerate", "pages": ["bear"]}]},
+        "area": {"basis": "S4,J", "spells": ["Faerie Fire", "Hurricane", {"name": "Faerie Fire (Feral)", "pages": ["cat", "bear"]}, {"name": "Swipe", "pages": ["bear"]}, {"name": "Demoralizing Roar", "pages": ["bear"]}]},
+        "control": {"basis": "S4,J", "spells": ["Entangling Roots", {"name": "Bash", "pages": ["bear"]}]},
+        "situational": {"basis": "S4,J", "spells": [{"name": "Prowl", "pages": ["cat", "prowl"]}, {"name": "Dash", "pages": ["cat", "prowl"]}, {"name": "Cower", "pages": ["cat"]}, {"name": "Track Humanoids", "pages": ["cat"]}, {"name": "Growl", "pages": ["bear"]}, {"name": "Enrage", "pages": ["bear"]}, {"name": "Challenging Roar", "pages": ["bear"]}, "Nature's Grasp", "Barkskin"]},
+        "cooldown": {"basis": "J", "spells": [{"name": "Tiger's Fury", "pages": ["cat"]}, {"name": "Frenzied Regeneration", "pages": ["bear"]}, "Innervate", "Nature's Swiftness"]},
+        "buff": {"basis": "S4,J", "spells": ["Mark of the Wild", "Thorns", "Gift of the Wild", "Omen of Clarity"]},
+        "utility": {"basis": "S1 (out-of-form heals and crowd control); J", "spells": ["Healing Touch", "Rejuvenation", "Regrowth", "Swiftmend", "Tranquility", "Hibernate", "Soothe Animal", "Cure Poison", "Abolish Poison", "Remove Curse"]},
+        "travel": {"basis": "S1 (teleports, resurrection, travel and aquatic forms); S4; S5 (Revive)", "spells": ["Teleport: Moonglade", "Travel Form", "Aquatic Form", "Revive", "Rebirth"]},
+        "skip": {"basis": "J (on the stance bar)", "spells": ["Cat Form", "Bear Form", "Dire Bear Form", "Moonkin Form"]}
+      }
+    },
+    "WARRIOR": {
+      "source": "S2,J",
+      "pages": [
+        {"key": "battle", "page": 7, "spells": [2457], "label": "Battle Stance bar"},
+        {"key": "defensive", "page": 8, "spells": [71], "label": "Defensive Stance bar"},
+        {"key": "berserker", "page": 9, "spells": [2458], "label": "Berserker Stance bar"}
+      ],
+      "defaultPages": ["battle", "defensive", "berserker"],
+      "roles": {
+        "attack": {"basis": "J", "spells": ["Mortal Strike", "Bloodthirst", "Shield Slam", "Heroic Strike", "Slam", {"name": "Overpower", "pages": ["battle"]}, {"name": "Revenge", "pages": ["defensive"]}]},
+        "finisher": {"basis": "J", "spells": [{"name": "Execute", "pages": ["battle", "berserker"]}]},
+        "opener": {"basis": "J", "spells": [{"name": "Charge", "pages": ["battle"]}, {"name": "Intercept", "pages": ["berserker"]}, {"name": "Rend", "pages": ["battle", "defensive"]}]},
+        "area": {"basis": "J", "spells": [{"name": "Thunder Clap", "pages": ["battle"]}, {"name": "Whirlwind", "pages": ["berserker"]}, "Sunder Armor", "Demoralizing Shout", "Cleave"]},
+        "control": {"basis": "J", "spells": [{"name": "Hamstring", "pages": ["battle", "berserker"]}, {"name": "Shield Bash", "pages": ["battle", "defensive"]}, {"name": "Pummel", "pages": ["berserker"]}, {"name": "Disarm", "pages": ["defensive"]}, "Concussion Blow", "Piercing Howl", "Intimidating Shout"]},
+        "situational": {"basis": "J", "spells": ["Bloodrage", {"name": "Taunt", "pages": ["defensive"]}, {"name": "Shield Block", "pages": ["defensive"]}, {"name": "Mocking Blow", "pages": ["battle"]}, {"name": "Berserker Rage", "pages": ["berserker"]}, "Challenging Shout", "Shoot Bow", "Shoot Gun", "Shoot Crossbow", "Throw"]},
+        "cooldown": {"basis": "J", "spells": [{"name": "Retaliation", "pages": ["battle"]}, {"name": "Sweeping Strikes", "pages": ["battle"]}, {"name": "Shield Wall", "pages": ["defensive"]}, {"name": "Recklessness", "pages": ["berserker"]}, "Death Wish", "Last Stand"]},
+        "buff": {"basis": "J", "spells": ["Battle Shout"]},
+        "skip": {"basis": "J (on the stance bar)", "spells": ["Battle Stance", "Defensive Stance", "Berserker Stance"]}
+      }
+    },
+    "ROGUE": {
+      "source": "S2,J",
+      "pages": [
+        {"key": "none", "page": 1, "label": "Main bar"},
+        {"key": "stealth", "page": 7, "spells": [1784], "label": "Stealth bar"}
+      ],
+      "defaultPages": ["none"],
+      "roles": {
+        "attack": {"basis": "J", "spells": [{"name": "Sinister Strike", "pages": ["none", "stealth"]}, {"name": "Hemorrhage", "pages": ["none", "stealth"]}, {"name": "Backstab", "pages": ["none", "stealth"]}, "Ghostly Strike"]},
+        "finisher": {"basis": "J", "spells": [{"name": "Eviscerate", "pages": ["none", "stealth"]}, "Rupture", "Slice and Dice"]},
+        "opener": {"basis": "J", "spells": [{"name": "Cheap Shot", "pages": ["stealth"]}, {"name": "Ambush", "pages": ["stealth"]}, {"name": "Garrote", "pages": ["stealth"]}]},
+        "area": {"basis": "J", "spells": ["Expose Armor"]},
+        "control": {"basis": "J", "spells": ["Kick", "Gouge", "Kidney Shot", {"name": "Sap", "pages": ["stealth"]}, {"name": "Blind", "pages": ["none", "stealth"]}]},
+        "situational": {"basis": "J", "spells": [{"name": "Stealth", "pages": ["none", "stealth"]}, {"name": "Sprint", "pages": ["none", "stealth"]}, {"name": "Distract", "pages": ["none", "stealth"]}, {"name": "Premeditation", "pages": ["stealth"]}, "Feint", "Riposte", "Throw", "Shoot Bow", "Shoot Gun", "Shoot Crossbow"]},
+        "cooldown": {"basis": "J", "spells": ["Evasion", "Vanish", "Blade Flurry", "Adrenaline Rush", "Cold Blood", "Preparation"]},
+        "utility": {"basis": "J", "spells": ["Pick Pocket", "Pick Lock", "Detect Traps", "Disarm Trap"]},
+        "profession": {"basis": "J", "spells": ["Poisons"]}
+      }
+    },
+    "MAGE": {
+      "source": "J",
+      "pages": [{"key": "none", "page": 1, "label": "Main bar"}],
+      "defaultPages": ["none"],
+      "roles": {
+        "attack": {"basis": "J", "spells": [{"name": "Frostbolt", "spec": {"Fire": "opener"}}, {"name": "Fireball", "spec": {"Frost": "opener", "Arcane": "opener"}}, {"name": "Arcane Missiles", "spec": {"Frost": "situational", "Fire": "situational"}}]},
+        "finisher": {"basis": "J", "spells": ["Fire Blast"]},
+        "opener": {"basis": "J", "spells": ["Pyroblast"]},
+        "area": {"basis": "J", "spells": ["Arcane Explosion", "Cone of Cold", "Blizzard", "Flamestrike", "Blast Wave"]},
+        "control": {"basis": "J", "spells": ["Frost Nova", "Counterspell"]},
+        "situational": {"basis": "J", "spells": ["Blink", "Mana Shield", "Frost Ward", "Fire Ward", "Ice Barrier", "Scorch", "Shoot"]},
+        "cooldown": {"basis": "J", "spells": ["Evocation", "Cold Snap", "Ice Block", "Presence of Mind", "Arcane Power", "Combustion"]},
+        "buff": {"basis": "J", "spells": ["Arcane Intellect", "Frost Armor", "Ice Armor", "Mage Armor", "Arcane Brilliance"]},
+        "utility": {"basis": "J", "spells": ["Polymorph", "Remove Lesser Curse", "Slow Fall", "Amplify Magic", "Dampen Magic", "Detect Magic", "Conjure Water", "Conjure Food", "Conjure Mana Agate", "Conjure Mana Jade", "Conjure Mana Citrine", "Conjure Mana Ruby"]},
+        "travel": {"basis": "S1 (class teleports); J", "spells": ["Teleport: Stormwind", "Teleport: Ironforge", "Teleport: Darnassus", "Teleport: Orgrimmar", "Teleport: Undercity", "Teleport: Thunder Bluff", "Portal: Stormwind", "Portal: Ironforge", "Portal: Darnassus", "Portal: Orgrimmar", "Portal: Undercity", "Portal: Thunder Bluff"]}
+      }
+    },
+    "HUNTER": {
+      "source": "J",
+      "pages": [{"key": "none", "page": 1, "label": "Main bar"}],
+      "defaultPages": ["none"],
+      "roles": {
+        "attack": {"basis": "J", "spells": ["Auto Shot", "Raptor Strike"]},
+        "finisher": {"basis": "J", "spells": ["Arcane Shot"]},
+        "opener": {"basis": "J", "spells": ["Serpent Sting", "Aimed Shot"]},
+        "area": {"basis": "J", "spells": ["Hunter's Mark", "Multi-Shot", "Volley", "Scorpid Sting", "Viper Sting", "Explosive Trap", "Immolation Trap"]},
+        "control": {"basis": "J", "spells": ["Concussive Shot", "Wing Clip", "Scatter Shot", "Intimidation", "Counterattack", "Frost Trap"]},
+        "situational": {"basis": "J", "spells": ["Mongoose Bite", "Disengage", "Feign Death", "Distracting Shot", "Aspect of the Monkey"]},
+        "cooldown": {"basis": "J", "spells": ["Rapid Fire", "Bestial Wrath", "Deterrence"]},
+        "buff": {"basis": "J", "spells": ["Aspect of the Hawk", "Aspect of the Wild", "Trueshot Aura"]},
+        "utility": {"basis": "J", "spells": ["Mend Pet", "Call Pet", "Revive Pet", "Dismiss Pet", "Feed Pet", "Freezing Trap", "Scare Beast", "Tame Beast", "Beast Lore", "Beast Training", "Eyes of the Beast", "Eagle Eye", "Flare"]},
+        "travel": {"basis": "S1; J (tracking with the travel and utility bar)", "spells": ["Aspect of the Cheetah", "Aspect of the Pack", "Track Beasts", "Track Humanoids", "Track Undead", "Track Hidden", "Track Elementals", "Track Demons", "Track Giants", "Track Dragonkin"]}
+      }
+    },
+    "PALADIN": {
+      "source": "J",
+      "pages": [{"key": "none", "page": 1, "label": "Main bar"}],
+      "defaultPages": ["none"],
+      "roles": {
+        "attack": {"basis": "J", "spells": ["Seal of Righteousness", "Seal of Command"]},
+        "finisher": {"basis": "J", "spells": ["Judgement", "Hammer of Wrath"]},
+        "opener": {"basis": "J", "spells": ["Seal of the Crusader", "Exorcism", "Holy Shock"]},
+        "area": {"basis": "J", "spells": ["Consecration", "Holy Wrath"]},
+        "control": {"basis": "J", "spells": ["Hammer of Justice", "Repentance"]},
+        "situational": {"basis": "J", "spells": ["Seal of Wisdom", "Seal of Light", "Seal of Justice", "Holy Shield"]},
+        "cooldown": {"basis": "J", "spells": ["Divine Protection", "Divine Shield", "Lay on Hands"]},
+        "buff": {"basis": "J", "spells": ["Blessing of Might", "Blessing of Wisdom", "Blessing of Kings", "Blessing of Salvation", "Blessing of Light", "Blessing of Sanctuary", "Devotion Aura", "Retribution Aura", "Concentration Aura", "Shadow Resistance Aura", "Frost Resistance Aura", "Fire Resistance Aura", "Sanctity Aura", "Righteous Fury"]},
+        "utility": {"basis": "J", "spells": ["Holy Light", "Flash of Light", "Purify", "Cleanse", "Blessing of Protection", "Blessing of Freedom", "Blessing of Sacrifice", "Turn Undead", "Divine Intervention", "Sense Undead"]},
+        "travel": {"basis": "S1 (resurrection); J", "spells": ["Redemption", "Summon Warhorse", "Summon Charger"]}
+      }
+    },
+    "PRIEST": {
+      "source": "J",
+      "pages": [{"key": "none", "page": 1, "label": "Main bar"}],
+      "defaultPages": ["none"],
+      "roles": {
+        "attack": {"basis": "J", "spells": [{"name": "Smite", "spec": {"Shadow": "situational"}}, "Mind Flay"]},
+        "finisher": {"basis": "J", "spells": ["Mind Blast"]},
+        "opener": {"basis": "J", "spells": ["Shadow Word: Pain", "Holy Fire", "Devouring Plague", "Starshards"]},
+        "area": {"basis": "J", "spells": ["Holy Nova", "Vampiric Embrace", "Hex of Weakness"]},
+        "control": {"basis": "J", "spells": ["Psychic Scream", "Silence"]},
+        "situational": {"basis": "J", "spells": ["Power Word: Shield", "Fade", "Feedback", "Shoot"]},
+        "cooldown": {"basis": "J", "spells": ["Inner Focus", "Desperate Prayer", "Power Infusion", "Shadowform", "Elune's Grace"]},
+        "buff": {"basis": "J", "spells": ["Power Word: Fortitude", "Inner Fire", "Divine Spirit", "Shadow Protection", "Prayer of Fortitude", "Fear Ward", "Shadowguard", "Touch of Weakness"]},
+        "utility": {"basis": "J", "spells": ["Lesser Heal", "Heal", "Flash Heal", "Greater Heal", "Renew", "Prayer of Healing", "Dispel Magic", "Cure Disease", "Abolish Disease", "Mind Control", "Shackle Undead", "Mind Soothe", "Mind Vision", "Levitate"]},
+        "travel": {"basis": "S1 (resurrection)", "spells": ["Resurrection"]}
+      }
+    },
+    "SHAMAN": {
+      "source": "J",
+      "pages": [{"key": "none", "page": 1, "label": "Main bar"}],
+      "defaultPages": ["none"],
+      "roles": {
+        "attack": {"basis": "J", "spells": [{"name": "Lightning Bolt", "spec": {"Enhancement": "situational"}}, "Stormstrike"]},
+        "finisher": {"basis": "J", "spells": ["Earth Shock"]},
+        "opener": {"basis": "J", "spells": ["Flame Shock"]},
+        "area": {"basis": "J", "spells": ["Chain Lightning", "Fire Nova Totem", "Magma Totem"]},
+        "control": {"basis": "J", "spells": ["Frost Shock", "Earthbind Totem"]},
+        "situational": {"basis": "J", "spells": ["Searing Totem", "Stoneclaw Totem", "Grounding Totem", "Tremor Totem"]},
+        "cooldown": {"basis": "J", "spells": ["Elemental Mastery", "Nature's Swiftness", "Mana Tide Totem"]},
+        "buff": {"basis": "J", "spells": ["Lightning Shield", "Rockbiter Weapon", "Flametongue Weapon", "Frostbrand Weapon", "Windfury Weapon", "Strength of Earth Totem", "Stoneskin Totem", "Mana Spring Totem", "Healing Stream Totem", "Windfury Totem", "Grace of Air Totem", "Frost Resistance Totem", "Fire Resistance Totem", "Nature Resistance Totem", "Windwall Totem", "Tranquil Air Totem"]},
+        "utility": {"basis": "J", "spells": ["Healing Wave", "Lesser Healing Wave", "Chain Heal", "Cure Poison", "Cure Disease", "Purge", "Poison Cleansing Totem", "Disease Cleansing Totem", "Sentry Totem", "Far Sight", "Water Breathing", "Water Walking"]},
+        "travel": {"basis": "S1 (resurrection, travel); J", "spells": ["Ghost Wolf", "Astral Recall", "Ancestral Spirit"]}
+      }
+    },
+    "WARLOCK": {
+      "source": "J",
+      "pages": [{"key": "none", "page": 1, "label": "Main bar"}],
+      "defaultPages": ["none"],
+      "roles": {
+        "attack": {"basis": "J", "spells": ["Shadow Bolt", "Searing Pain"]},
+        "finisher": {"basis": "J", "spells": ["Drain Soul", "Shadowburn", "Conflagrate"]},
+        "opener": {"basis": "J", "spells": ["Immolate", "Corruption", "Curse of Agony", "Siphon Life", "Curse of Doom", "Soul Fire"]},
+        "area": {"basis": "J", "spells": ["Curse of Weakness", "Curse of Recklessness", "Curse of the Elements", "Curse of Shadow", "Curse of Tongues", "Curse of Exhaustion", "Hellfire", "Rain of Fire"]},
+        "control": {"basis": "J", "spells": ["Fear", "Death Coil", "Howl of Terror"]},
+        "situational": {"basis": "J", "spells": ["Life Tap", "Drain Life", "Drain Mana", "Shadow Ward", "Dark Pact", "Shoot"]},
+        "cooldown": {"basis": "J", "spells": ["Amplify Curse", "Fel Domination", "Demonic Sacrifice"]},
+        "buff": {"basis": "J", "spells": ["Demon Skin", "Demon Armor"]},
+        "utility": {"basis": "J", "spells": ["Summon Imp", "Summon Voidwalker", "Summon Succubus", "Summon Felhunter", "Health Funnel", "Banish", "Enslave Demon", "Eye of Kilrogg", "Ritual of Summoning", "Unending Breath", "Sense Demons", "Detect Lesser Invisibility", "Detect Invisibility", "Detect Greater Invisibility"], "prefixes": ["Create Healthstone", "Create Soulstone", "Create Spellstone", "Create Firestone"]},
+        "travel": {"basis": "J", "spells": ["Summon Felsteed", "Summon Dreadsteed"]}
+      }
+    }
+  }
+}

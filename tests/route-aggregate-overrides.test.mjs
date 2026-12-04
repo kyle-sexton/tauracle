@@ -1,0 +1,36 @@
+// The aggregate route (tools/route.mjs --aggregate) built with the aggregated quest data laid over QuestieDB's rows,
+// so its step text and spots match what the QuestieDB port shows in the game.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { buildAggregate, readQuestData, readQuestXp } from '../tools/route.mjs';
+
+const fixtures = join(import.meta.dirname, 'fixtures');
+const zones = new Map([['Darkshore', 1439]]);
+const leveling = { asOf: '2026-11-19', sources: [], factions: { Alliance: [{ from: 10, to: 16, zones: ['Darkshore'] }] } };
+
+// Quest 201 in tests/fixtures/quests/1439.json: kill Moonstalker (NPC 510) at Darkshore 40,50; given and ended at 37,44.
+const darkshore = async (overrides) => {
+  const { factions } = buildAggregate({ maps: readQuestData(join(fixtures, 'quests')), leveling, zones, xp: await readQuestXp(join(fixtures, 'questxp')), overrides });
+  return factions.Alliance[0].steps.map((s) => ({ kind: s.elements[0].kind, text: s.text, at: s.point ? `${s.point.zx},${s.point.zy}` : null }));
+};
+const SHARD = { kind: 'item', id: 600, name: 'Moon Shard', count: 1 };
+
+const KINDS = [
+  { kind: 'objectives', case: 'absent: QuestieDB\'s one kill', overrides: undefined,
+    want: [{ kind: 'accept', text: 'Accept', at: '0.37,0.44' }, { kind: 'complete', text: 'Kill Moonstalker', at: '0.4,0.5' }, { kind: 'turnin', text: 'Turn in', at: '0.37,0.44' }] },
+  { kind: 'objectives', case: 'present: the kill keeps its spot, a new item has none and is a text step', overrides: { 201: { objectives: [{ kind: 'npc', id: 510, name: 'Moonstalker', count: 5 }, SHARD] } },
+    want: [{ kind: 'accept', text: 'Accept', at: '0.37,0.44' }, { kind: 'complete', text: 'Collect Moon Shard', at: null }, { kind: 'complete', text: 'Kill Moonstalker', at: '0.4,0.5' }, { kind: 'turnin', text: 'Turn in', at: '0.37,0.44' }] },
+  { kind: 'location', case: 'present: the new item at its override spot', overrides: { 201: { objectives: [SHARD], location: { 'item:600': [{ uiMapId: 1439, x: 0.45, y: 0.55 }] } } },
+    want: [{ kind: 'accept', text: 'Accept', at: '0.37,0.44' }, { kind: 'complete', text: 'Collect Moon Shard', at: '0.45,0.55' }, { kind: 'turnin', text: 'Turn in', at: '0.37,0.44' }] },
+  { kind: 'end', case: 'present: the turn-in at the override\'s finisher', overrides: { 201: { end: { kind: 'npc', id: 9, name: 'Taker', points: [{ uiMapId: 1439, x: 0.3, y: 0.3 }] } } },
+    want: [{ kind: 'accept', text: 'Accept', at: '0.37,0.44' }, { kind: 'complete', text: 'Kill Moonstalker', at: '0.4,0.5' }, { kind: 'turnin', text: 'Turn in', at: '0.3,0.3' }] },
+  { kind: 'start', case: 'present: the accept at the override\'s giver', overrides: { 201: { start: { kind: 'npc', id: 8, name: 'Giver', points: [{ uiMapId: 1439, x: 0.38, y: 0.45 }] } } },
+    want: [{ kind: 'accept', text: 'Accept', at: '0.38,0.45' }, { kind: 'complete', text: 'Kill Moonstalker', at: '0.4,0.5' }, { kind: 'turnin', text: 'Turn in', at: '0.37,0.44' }] },
+];
+
+for (const row of KINDS) {
+  test(`aggregate route, ${row.kind} ${row.case}`, async () => {
+    assert.deepEqual(await darkshore(row.overrides), row.want);
+  });
+}

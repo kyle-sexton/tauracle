@@ -89,9 +89,9 @@ describe("QuestieDB adapter", function()
   it("gives one quest's objectives with their spawns, elite when every source creature is elite, rare-only not", function()
     local o = adapter.provides.QuestSource:Quest(2).objectives
     expect(#o).to_equal(4)
-    expect(o[1]).to_equal({ kind = "creature", id = 300, name = "Sharptalon", text = "Kill Sharptalon", count = 1, elite = true,
+    expect(o[1]).to_equal({ kind = "creature", id = 300, name = "Sharptalon", text = "Kill Sharptalon", elite = true,
       points = { { uiMapId = 1438, x = 0.4, y = 0.4 } }, npcs = { 300 } })
-    expect(o[2]).to_equal({ kind = "object", id = 200, name = "Chest", count = 2, elite = false,
+    expect(o[2]).to_equal({ kind = "object", id = 200, name = "Chest", elite = false,
       points = { { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } } })
     expect(o[3].kind).to_equal("item")
     expect(o[3].name).to_equal("Claw")
@@ -108,6 +108,12 @@ describe("QuestieDB adapter", function()
     expect(o.objects).to_equal({ { id = 200, name = "Chest", points = { { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } } } })
     expect({ o.npcs, #o.points }).to_equal({ {}, 2 })
     expect(adapter.provides.QuestSource:Quest(2).objectives[3].objects).to_be_nil()
+  end)
+
+  it("names each mob that drops a collect objective's item, with its own spawns, and none for an item from objects only", function()
+    expect(adapter.provides.QuestSource:Quest(2).objectives[3].mobs).to_equal({
+      { name = "Sharptalon", points = { { uiMapId = 1438, x = 0.4, y = 0.4 } } } })
+    expect(adapter.provides.QuestSource:Quest(6).objectives[1].mobs).to_be_nil()
   end)
 
   it("gives one quest's type and flag fields", function()
@@ -135,7 +141,7 @@ describe("QuestieDB adapter", function()
     local kinds = {}
     for i, x in ipairs(o) do kinds[i] = x.kind end
     expect(kinds).to_equal({ "item", "creature", "reputation", "spell", "event" })
-    expect({ o[3].id, o[3].count }).to_equal({ 76, 3000 })
+    expect(o[3].id).to_equal(76)
     expect({ o[5].text, o[5].points }).to_equal({ "Find the camp", { { uiMapId = 1438, x = 0.6, y = 0.6 } } })
     expect(adapter.provides.QuestSource:Quest(2).objectives[4].kind).to_equal("killcredit")
   end)

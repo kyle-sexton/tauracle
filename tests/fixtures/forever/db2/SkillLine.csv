@@ -1,0 +1,4 @@
+-- synthetic
+DisplayName_lang,Description_lang,ID,CategoryID,ParentSkillLineID
+Frost,,6,7,0
+Blacksmithing,"Craft metal",164,11,0

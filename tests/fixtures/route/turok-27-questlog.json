@@ -1,0 +1,385 @@
+{
+ "licence": "game-observation TauracleCharacter.questLog of Turok (level 27), saved 2026-12-04 1:03 AM EST (ids, levels, completion and objective counts only)",
+ "quests": [
+  {
+   "id": 6442,
+   "level": 19,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 9,
+     "need": 20,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 216,
+   "level": 24,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6462,
+   "level": 24,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 8,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6563,
+   "level": 22,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 15,
+     "need": 20,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6565,
+   "level": 26,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6561,
+   "level": 27,
+   "complete": true,
+   "objectives": [
+    {
+     "have": 1,
+     "need": 1,
+     "done": true
+    }
+   ]
+  },
+  {
+   "id": 94217,
+   "level": 60,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 1,
+     "need": 1,
+     "done": true
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 94231,
+   "level": 60,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 1,
+     "need": 1,
+     "done": true
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1221,
+   "level": 26,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 6,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 97291,
+   "level": 21,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1062,
+   "level": 19,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 15,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 899,
+   "level": 20,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 60,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 95774,
+   "level": 20,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 4,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 876,
+   "level": 20,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 92706,
+   "level": 20,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 878,
+   "level": 21,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 6,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 868,
+   "level": 22,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 97250,
+   "level": 23,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 2,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 822,
+   "level": 24,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 5,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 5064,
+   "level": 28,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 4767,
+   "level": 29,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 10,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1150,
+   "level": 30,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1131,
+   "level": 30,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6981,
+   "level": 26,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6128,
+   "level": 14,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 5,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 5,
+     "done": false
+    }
+   ]
+  }
+ ]
+}

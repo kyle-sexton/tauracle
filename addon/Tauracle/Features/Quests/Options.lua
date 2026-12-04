@@ -38,9 +38,28 @@ ns.Settings:Define({ key = "breadcrumbWarning", group = "Questing", label = "Los
   description = "Notes once in the Now tab when you take a quest whose breadcrumb you have not done, so its experience is lost (in chat too with Chat notices on).",
   default = true, recommended = ALL })
 
-ns.Settings:Define({ key = "townsfolkPins", group = "Questing", label = "Flight masters, innkeepers and food on the map",
-  description = "Marks flight masters, innkeepers and the vendors of food and drink for your level on the zone map.",
-  default = true, recommended = ALL })
+-- Towns and services (Townsfolk.lua): one switch per kind, then where they show.
+local MAP = "Map: towns and services"
+local NONE = { fast = false, safe = false, complete = false }
+for _, s in ipairs({
+  { "mapMailbox", "Mailboxes", "Marks mailboxes on the map.", true },
+  { "mapInnkeeper", "Innkeepers", "Marks innkeepers of your faction on the map.", true },
+  { "mapFlightMaster", "Flight masters", "Marks flight masters of your faction on the map.", true },
+  { "mapRepair", "Repair", "Marks the vendors of your faction who repair gear on the map.", true },
+  { "mapFood", "Food and drink", "Marks the vendors of your faction selling food and drink for your level on the map.", true },
+  { "mapGoods", "General goods and reagents", "Marks general goods and reagent vendors of your faction on the map.", false },
+  { "mapClassTrainer", "Class trainers", "Marks the trainers of your class and faction on the map.", true },
+  { "mapProfessionTrainer", "Profession trainers", "Marks the trainers of your professions, and of First Aid, Cooking and Fishing, of your faction on the map.", false },
+  { "mapBanker", "Bankers", "Marks the bankers of your faction on the map.", false },
+  { "mapAuctioneer", "Auction house", "Marks the auctioneers of your faction on the map.", false },
+  { "mapStableMaster", "Stable masters", "Marks the stable masters of your faction on the map, for hunters only.", false },
+  { "mapSpiritHealer", "Spirit healers", "Marks spirit healers on the map.", true },
+  { "mapBattlemaster", "Battlemasters", "Marks the battlemasters of your faction on the map.", false },
+  { "mapServicesWorld", "On the world map", "Shows the towns and services switched on above on the zone's world map.", true },
+  { "mapServicesMinimap", "On the minimap", "Shows the towns and services switched on above on the minimap, only those nearby.", true },
+}) do
+  ns.Settings:Define({ key = s[1], group = MAP, label = s[2], description = s[3], default = s[4], recommended = s[4] and ALL or NONE })
+end
 
 ns.Settings:Define({ key = "questObjectivesAll", group = "Questing", label = "Objective areas for every quest in your log",
   description = "Marks the objective areas of every quest in your log, those of quests off your current and next route steps dimmed; off marks the route's only. Without a route (Complete everything) every quest is marked anyway.",

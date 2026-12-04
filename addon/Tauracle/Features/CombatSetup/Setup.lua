@@ -36,16 +36,43 @@ local function sated()
   return s, path
 end
 
+-- The plan's buffs as TAUR_Buff's {buff} resolves them: { line, why, id } (Service.lua NextBuff).
 local function nextBuff()
-  local line, why = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnownSpell, spellName = api.SpellName,
+  local line, why, id = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnownSpell, spellName = api.SpellName,
     units = api.BuffUnits, hasAura = api.UnitHasAura })
-  return { line = line, why = why }
+  return { line = line, why = why, id = id }
 end
+
+-- The health (food) and mana (drink) missing, each nil while the game hides it (Forever does, out of combat too).
+local function missing()
+  local health, maxHealth, healthHidden = api.PlayerHealth()
+  local mana, maxMana, manaHidden = api.PlayerMana()
+  return { food = not healthHidden and health and maxHealth and math.max(0, maxHealth - health) or nil,
+    drink = not manaHidden and mana and maxMana and maxMana > 0 and math.max(0, maxMana - mana) or nil }
+end
+
+-- The vendored food and drink lists (Questie's townsfolk lists), the last resort for telling food from drink.
+local function supplies() return ns.QuestiePolicy and ns.QuestiePolicy.supplies end
 
 local function env()
   return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex,
-    itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, consumables = api.BagConsumables,
-    sated = sated(), buff = nextBuff() }
+    itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, itemIcon = api.ItemIcon,
+    spellIcon = api.SpellIcon, consumables = api.BagConsumables,
+    sated = sated(), buff = nextBuff(), missing = missing(), supplies = supplies() }
+end
+
+-- What TAUR_EatDrink would eat and drink now, whatever health and mana are: { food, drink } of { name, restore }
+-- (Service.lua Choose over the plan's ids and the vendored lists), and the missing amounts it chose by.
+local function picks()
+  local body, out, need = "", {}, missing()
+  for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == "TAUR_EatDrink" then body = m.body or "" end end
+  local items, list = api.BagConsumables(), supplies() or {}
+  for _, kind in ipairs({ "food", "drink" }) do
+    local item, restore = CS.Choose(kind, CS.IdSet(string.match(body, kind .. ":([%d|]+)"), list[kind]), items,
+      api.PlayerLevel() or 1, need[kind])
+    out[kind] = item and { name = item.name, restore = restore }
+  end
+  return out, need
 end
 
 local function join(list, fn)
@@ -74,6 +101,20 @@ function CS:Read()
     diff = self.Diff(wanted, current, macros.free + #obsolete, state().icons) }
 end
 
+-- The slots the bar layout gives the plan's macros (name -> { slot }), none without its roles.
+local function allowed()
+  local layout, roles = ns.Facade.BarLayout, ns.GeneratedPlan and ns.GeneratedPlan.barRoles
+  if not (layout and roles) then return {} end
+  return layout.MacroSlots(roles, api.PlayerClass(), ns.Plan:Get().macros or {}, api.KnownSpell)
+end
+
+-- A slot's label, with this character's class pages from the plan's bar roles ("Battle Stance bar 1").
+local function slotLabel(slot)
+  return CS.SlotLabel(slot, CS.ClassPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()))
+end
+
+-- The bars as Layout reads them: each slot's action, each macro's slots, the form pages this character has and the
+-- slots the bar layout gives each macro.
 local function bars()
   local actions, slots = {}, {}
   for slot = 1, 120 do
@@ -84,13 +125,9 @@ local function bars()
       table.insert(slots[a.name], slot)
     end
   end
-  local pages = {}
-  for _, f in ipairs(CS.FORM_PAGES) do
-    if api.KnownSpell(f.spell) then pages[#pages + 1] = f.page end
-  end
-  local covered, covers = CS.Covered(ns.Plan:Get().macros, api.SpellName)
+  local pages = CS.FormPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass(), api.KnownSpell)
   return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
-    covered = covered, covers = covers, formPages = pages }
+    formPages = pages, allowed = allowed() }
 end
 
 local function layoutFor(read, names, whole)
@@ -106,7 +143,28 @@ local function layoutFor(read, names, whole)
   return CS.Layout(list, bars())
 end
 
-local function offerFor(read, whole, editsPending)
+local function keyOf(m) return CS.KeyOf(m, ns.Settings) end
+
+-- The key Tauracle last bound each macro to (name -> key). A character set up before it was kept counts each macro
+-- that is on its key now as bound there by Tauracle.
+local function boundKeys(read)
+  local s = state()
+  if s.bound == nil then
+    s.bound = {}
+    if s.confirmed then
+      for _, m in ipairs(read.wanted) do
+        local key = keyOf(m)
+        if key and api.BindingAction(key) == "MACRO " .. m.name then s.bound[m.name] = key end
+      end
+    end
+  end
+  return s.bound
+end
+
+-- The offer: the macros to create (and, the whole setup the first time or asked again, every wanted one), the
+-- unused ones to delete, their slots and keys (with `keys`, a key setting changed: every macro's key).
+-- editsPending: the edits wait for this confirm (a character that never confirmed); after it, sync makes them.
+local function offerFor(read, whole, editsPending, keys)
   local names, list = {}, {}
   local function add(name)
     if names[name] then return end
@@ -120,16 +178,23 @@ local function offerFor(read, whole, editsPending)
   local isNew, isEdit = {}, {}
   for _, m in ipairs(read.diff.create) do isNew[m.name] = true end
   for _, m in ipairs(read.diff.edit) do isEdit[m.name] = true end
-  if not whole and #read.diff.create == 0 and #read.obsolete == 0 then
+  -- Only a new macro, an unused one or the whole setup moves anything on the bars: else no slot is read.
+  if not whole and not keys and #read.diff.create == 0 and #read.obsolete == 0 then
     return { names = names, list = list, isNew = isNew, isEdit = isEdit, obsolete = read.obsolete, whole = whole, empty = true }
   end
   local layout = layoutFor(read, names, whole)
-  local bindings = CS.Bindings(read.wanted, names, whole, api.BindingAction)
+  local bindNames = names
+  if keys then
+    bindNames = {}
+    for _, m in ipairs(read.wanted) do bindNames[m.name] = names[m.name] or read.current[m.name] ~= nil end
+  end
+  local bindings = CS.Bindings(read.wanted, bindNames, whole, api.BindingAction,
+    { keyOf = keyOf, bound = boundKeys(read), keysOf = api.BindingKeys })
   local key = table.concat({ join(list), join(bindings, function(b) return b.key .. "=" .. b.command end),
-    join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end),
-    join(layout.dedupes, function(d) return d.was .. "@" .. d.slot end) }, "|")
+    join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end) }, "|")
+  -- Nothing to write: no new macro, no edit waiting, nothing to delete, no slot to fill or empty, no key to bind.
   local empty = #read.diff.create == 0 and not (editsPending and #read.diff.edit > 0) and #read.obsolete == 0
-    and #layout.places == 0 and #layout.clears == 0 and #layout.dedupes == 0 and #bindings == 0
+    and #layout.places == 0 and #layout.clears == 0 and #bindings == 0
   return { names = names, list = list, isNew = isNew, isEdit = isEdit, layout = layout, bindings = bindings,
     obsolete = read.obsolete, whole = whole, key = key, empty = empty }
 end
@@ -145,29 +210,27 @@ local function setupText(offer, read)
   if #macros > 0 then lines[#lines + 1] = "Macros: " .. table.concat(macros, ", ") end
   if #offer.obsolete > 0 then lines[#lines + 1] = "Delete unused macros: " .. table.concat(offer.obsolete, ", ") end
   local layout = offer.layout
-  if #layout.places + #layout.clears + #layout.dedupes > 0 then lines[#lines + 1] = "Buttons:" end
+  if #layout.places + #layout.clears > 0 then lines[#lines + 1] = "Buttons:" end
   for _, p in ipairs(layout.places) do
-    local line = "  " .. CS.SlotLabel(p.slot) .. ": " .. (p.was or "empty") .. " -> " .. p.name
-    if p.move then line = line .. " (" .. p.was .. " moves to " .. CS.SlotLabel(p.move) .. ")" end
+    local line = "  " .. slotLabel(p.slot) .. ": " .. (p.was or "empty") .. " -> " .. p.name
+    if p.move then line = line .. " (" .. p.was .. " moves to " .. slotLabel(p.move) .. ")" end
     if p.kept then
-      line = line .. " (" .. p.was .. " stays on " .. CS.SlotLabel(p.kept) .. ")"
+      line = line .. " (" .. p.was .. " stays on " .. slotLabel(p.kept) .. ")"
     elseif p.drop then
       line = line .. " (" .. p.name .. " does what " .. p.was .. " did)"
     end
     lines[#lines + 1] = line
   end
-  for _, c in ipairs(layout.clears) do lines[#lines + 1] = "  " .. CS.SlotLabel(c.slot) .. ": " .. c.name .. " -> empty" end
-  for _, d in ipairs(layout.dedupes) do
-    lines[#lines + 1] = "  " .. CS.SlotLabel(d.slot) .. ": " .. d.was .. " -> empty (" .. d.by .. " casts " .. d.was .. ")"
-  end
+  for _, c in ipairs(layout.clears) do lines[#lines + 1] = "  " .. slotLabel(c.slot) .. ": " .. c.name .. " -> empty" end
   for _, u in ipairs(layout.unplaced) do
     lines[#lines + 1] = u.slot and string.format("Not placed: %s (%s holds %s and the other bars have no empty slot)", u.name,
-      CS.SlotLabel(u.slot), u.was) or ("No empty bar slot for: " .. u.name)
+      slotLabel(u.slot), u.was) or ("No empty bar slot for: " .. u.name)
   end
   if #read.diff.full > 0 then lines[#lines + 1] = "No free character macro slot for: " .. table.concat(read.diff.full, ", ") end
   if #offer.bindings > 0 then lines[#lines + 1] = "Mouse buttons:" end
   for _, b in ipairs(offer.bindings) do
-    lines[#lines + 1] = "  " .. CS.KeyLabel(b.key) .. ": " .. b.label .. (b.was ~= "" and (" (was " .. bindingName(b.was) .. ")") or "")
+    lines[#lines + 1] = "  " .. CS.KeyLabel(b.key) .. ": " .. (b.unbind and "nothing" or b.label)
+      .. (b.was ~= "" and (" (was " .. bindingName(b.was) .. ")") or "")
   end
   if #offer.bindings > 0 and api.AccountBindings() then
     lines[#lines + 1] = "Your key bindings are account-wide: the mouse buttons change on every character."
@@ -221,11 +284,11 @@ local function snapshot()
   return bars
 end
 
+-- Whether the offer's preview showed this slot losing `was` (a drop or a clear): nothing else is cleared.
 local function shown(offer, slot, was)
   local layout = offer.layout or {}
   for _, p in ipairs(layout.places or {}) do if p.drop and p.slot == slot and p.was == was then return true end end
   for _, c in ipairs(layout.clears or {}) do if c.slot == slot and c.name == was then return true end end
-  for _, d in ipairs(layout.dedupes or {}) do if d.slot == slot and d.was == was then return true end end
   return false
 end
 
@@ -250,7 +313,7 @@ function CS:Apply(offer)
   for _, c in ipairs(layout.clears) do
     if shown(offer, c.slot, c.name) then api.ClearAction(c.slot) end
   end
-  local placed, moved, deduped = {}, {}, {}
+  local placed, moved = {}, {}
   for _, p in ipairs(layout.places) do
     local ok = true
     if read.current[p.name] == nil then
@@ -263,26 +326,40 @@ function CS:Apply(offer)
     end
     if ok and api.PlaceMacro(p.name, p.slot) then placed[#placed + 1] = p.name .. "@" .. p.slot end
   end
-  for _, d in ipairs(layout.dedupes) do
-    if shown(offer, d.slot, d.was) and api.ClearAction(d.slot) then deduped[#deduped + 1] = d.was .. "@" .. d.slot end
-  end
-  local bound = {}
+  local bound, s = {}, state()
+  local keys = boundKeys(read)
+  local bindsBefore, bindsAfter = {}, {}
   for _, b in ipairs(offer.bindings) do
-    local macro = string.match(b.command, "^MACRO (.+)$")
-    if (not macro or read.current[macro] ~= nil) and api.SetBinding(b.key, b.command) then
+    if bindsBefore[b.key] == nil then bindsBefore[b.key] = api.BindingAction(b.key) end
+  end
+  for _, b in ipairs(offer.bindings) do
+    if b.unbind then
+      if api.ClearBinding(b.key) then
+        bound[#bound + 1] = b.key .. "="
+        if keys[b.macro] == b.key then keys[b.macro] = nil end
+      end
+    elseif (not b.macro or read.current[b.macro] ~= nil) and api.SetBinding(b.key, b.command) then
       bound[#bound + 1] = b.key .. "=" .. b.command
+      if b.macro then keys[b.macro] = b.key end
     end
   end
   if #bound > 0 then api.SaveBindings() end
-  local s = state()
+  for key, was in pairs(bindsBefore) do
+    local now = api.BindingAction(key)
+    if now ~= was then bindsAfter[key] = now else bindsBefore[key] = nil end
+  end
   s.confirmed, s.declined = true, nil
   s.barsBefore, s.barsAfter = before, snapshot()
+  s.bindsBefore, s.bindsAfter = bindsBefore, bindsAfter
+  -- A new setup: Undo puts back only the loot settings its own loot confirm turns on (finish).
+  s.lootBefore, s.lootAfter = nil, nil
   return { subject = "setup", data = {
     created = join(created), edits = edits, placed = table.concat(placed, ","), moved = table.concat(moved, ","),
-    deduped = table.concat(deduped, ","),
     deleted = join(deleted), bindings = table.concat(bound, ","), skipped = skippedText(read), full = join(read.diff.full),
   } }
 end
+
+local LOOT_NAMES = { autoLootDefault = "Auto loot", SoftTargetInteract = "Interact key" }
 
 local function lootText(changes)
   local lines = {}
@@ -308,7 +385,13 @@ local function finish(entry)
     entry = entry or { subject = "loot", data = {} }
     if not yes then return journal() end
     ns.CombatQueue:Run(function()
-      for _, c in ipairs(CS.LootChanges(api.GetCVar)) do api.SetCVar(c.name, c.value) end
+      for _, c in ipairs(CS.LootChanges(api.GetCVar)) do
+        -- Kept for Undo (saved with the character, so a /reload keeps it): each CVar that took the new value.
+        if api.SetCVar(c.name, c.value) and c.was ~= nil and api.GetCVar(c.name) == c.value then
+          s.lootBefore, s.lootAfter = s.lootBefore or {}, s.lootAfter or {}
+          s.lootBefore[c.name], s.lootAfter[c.name] = c.was, c.value
+        end
+      end
       journal()
     end)
   end)
@@ -338,7 +421,7 @@ function CS:Offer(reason)
         ns.Journal:Append("combat-setup", "sync", { edits = edits, edited = edited, pending = join(read.diff.create, function(m) return m.name end), skipped = skippedText(read) })
       end
     end
-    local offer = offerFor(read, reason == "again" or not s.confirmed, not s.confirmed)
+    local offer = offerFor(read, reason == "again" or not s.confirmed, not s.confirmed, reason == "keys")
     if offer.empty or offer.key == s.declined then
       tell(reason, "Combat setup is up to date.")
       return finish(nil)
@@ -365,7 +448,9 @@ function CS:SyncVitals()
   end
   local s, path = sated()
   local buff = nextBuff()
-  local key = table.concat({ tostring(s.food), tostring(s.drink), tostring(buff.line), tostring(buff.why) }, ",")
+  local pick = picks()
+  local key = table.concat({ tostring(s.food), tostring(s.drink), tostring(buff.line), tostring(buff.why),
+    tostring(pick.food and pick.food.name), tostring(pick.drink and pick.drink.name) }, ",")
   if key == self.vitalsKey then
     lastSync = "cached"
     return
@@ -376,32 +461,108 @@ function CS:SyncVitals()
   if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits, edited = edited, health = path.health, mana = path.mana }) end
 end
 
+-- The vendor data (QuestieDB through the QuestSource port): a method's value, or nil while it is not loaded.
+local function ask(method, ...)
+  local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
+  return answer and answer.value, answer and answer.provenance
+end
+
+--- The Now tab's Potions section while TAUR_Panic finds no potion in the bags: which healing potion to buy and the
+--- nearest vendor on this map that sells it (Service.lua BuyLine); none while the bags hold a healing or mana potion.
+function CS:PotionSections()
+  if not ns.Features:IsOn("combatSetup") then return {} end
+  local body
+  for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == "TAUR_Panic" then body = m.body end end
+  if not body then return {} end
+  local items, level = api.BagConsumables(), api.PlayerLevel() or 1
+  for _, kind in ipairs({ "hpotion", "mpotion" }) do
+    if CS.Strongest(kind, string.match(body, kind .. ":([%d|]+)"), items, level) then return {} end
+  end
+  local env = { level = level }
+  local _, loaded = ask("NpcFlags")
+  if loaded then
+    local uiMapId, x, y = api.PlayerMapPosition()
+    env.here = uiMapId and { uiMapId = uiMapId, x = x, y = y }
+    env.faction = api.PlayerFaction()
+    env.vendors = function(id) return (ask("ItemVendors", id)) end
+    env.npc = function(id) return (ask("Npc", id)) end
+  end
+  return { { title = "Potions", lines = { CS.BuyLine(string.match(body, "hpotion:([%d|]+)"), env) } } }
+end
+
+ns.Events:On("PLAYER_LOGIN", function()
+  local window = ns.Facade.Window
+  if window then window:Extend("now", function() return CS:PotionSections() end) end
+end)
+
+--- The Options and Tools "Set up combat again": closes the game's settings window (a failure there cannot stop
+--- the offer), then offers the whole setup.
 function CS:Again()
   api.Protect("CombatSetupClose", function() api.CloseOptions() end)()
   CS:Offer("again")
 end
 
+--- The Tools "Undo last setup": out of combat, puts back each slot, key binding and loot setting the last setup
+--- changed that nobody changed since (Service.lua Restore, RestoreBindings, RestoreLoot), says in the Tools tab what it
+--- did and could not, and forgets that setup.
 function CS:Undo()
   ns.CombatQueue:Run(function()
     local s = state()
-    if type(s.barsBefore) ~= "table" or type(s.barsAfter) ~= "table" then return report({ "No setup to undo." }) end
-    local plan = CS.Restore(s.barsBefore, s.barsAfter, api.ActionAt)
+    local bars = type(s.barsBefore) == "table" and type(s.barsAfter) == "table"
+    local lootAfter = type(s.lootAfter) == "table" and s.lootAfter or nil
+    if not bars and not lootAfter then return report({ "No setup to undo." }) end
+    local plan = bars and CS.Restore(s.barsBefore, s.barsAfter, api.ActionAt)
+      or { clears = {}, places = {}, changed = {}, skipped = {} }
     for _, slot in ipairs(plan.clears) do api.ClearAction(slot) end
     local restored, failed = {}, {}
     for _, p in ipairs(plan.places) do
       local list = api.PlaceSaved(p.action, p.slot) and restored or failed
       list[#list + 1] = p.action.name .. "@" .. p.slot
     end
-    s.barsBefore, s.barsAfter = nil, nil
+    local keys = CS.RestoreBindings(type(s.bindsBefore) == "table" and s.bindsBefore or {},
+      type(s.bindsAfter) == "table" and s.bindsAfter or {}, api.BindingAction)
+    local rebound, unbound, putBack = {}, {}, {}
+    local function took(ok, key, command)
+      local list = ok and rebound or unbound
+      list[#list + 1] = key .. "=" .. command
+      if ok then putBack[#putBack + 1] = key end
+    end
+    for _, key in ipairs(keys.clears) do took(api.ClearBinding(key), key, "") end
+    for _, b in ipairs(keys.sets) do took(api.SetBinding(b.key, b.command), b.key, b.command) end
+    if #rebound > 0 then api.SaveBindings() end
+    local loot = CS.RestoreLoot(type(s.lootBefore) == "table" and s.lootBefore or {}, lootAfter or {}, api.GetCVar)
+    local cvars, cvarsFailed, lootBack = {}, {}, {}
+    for _, c in ipairs(loot.sets) do
+      local ok = api.SetCVar(c.name, c.value)
+      local list = ok and cvars or cvarsFailed
+      list[#list + 1] = c.name .. ":" .. c.value
+      if ok then lootBack[#lootBack + 1] = string.format("%s (%s %s)", LOOT_NAMES[c.name], c.name, c.value) end
+    end
+    s.barsBefore, s.barsAfter, s.bindsBefore, s.bindsAfter = nil, nil, nil, nil
+    s.lootBefore, s.lootAfter = nil, nil
     local lines = { string.format("Undid the last setup: %d slots put back.", #restored) }
     for _, f in ipairs(plan.skipped) do failed[#failed + 1] = f.name .. "@" .. f.slot end
     if #failed > 0 then lines[#lines + 1] = "Could not put back: " .. table.concat(failed, ", ") end
     if #plan.changed > 0 then
-      lines[#lines + 1] = "Left as you changed them since: " .. join(plan.changed, CS.SlotLabel)
+      lines[#lines + 1] = "Left as you changed them since: " .. join(plan.changed, slotLabel)
+    end
+    if #putBack > 0 then lines[#lines + 1] = "Key bindings put back: " .. (string.gsub(join(putBack, CS.KeyLabel), ",", ", ")) end
+    if #unbound > 0 then lines[#lines + 1] = "Could not put back the key bindings: " .. table.concat(unbound, ", ") end
+    if #keys.changed > 0 then
+      lines[#lines + 1] = "Key bindings left as you changed them since: "
+        .. (string.gsub(join(keys.changed, CS.KeyLabel), ",", ", "))
+    end
+    if #lootBack > 0 then lines[#lines + 1] = "Loot settings put back: " .. table.concat(lootBack, ", ") end
+    if #cvarsFailed > 0 then lines[#lines + 1] = "Could not put back the loot settings: " .. table.concat(cvarsFailed, ", ") end
+    if #loot.changed > 0 then
+      lines[#lines + 1] = "Loot settings left as you changed them since: "
+        .. (string.gsub(join(loot.changed, function(name) return LOOT_NAMES[name] end), ",", ", "))
     end
     report(lines)
     ns.Journal:Append("combat-setup", "undo", { restored = table.concat(restored, ","), cleared = #plan.clears,
-      failed = table.concat(failed, ","), changed = join(plan.changed) })
+      failed = table.concat(failed, ","), changed = join(plan.changed), bindings = table.concat(rebound, ","),
+      bindingsFailed = table.concat(unbound, ","), bindingsChanged = table.concat(keys.changed, ","),
+      cvars = table.concat(cvars, ","), cvarsFailed = table.concat(cvarsFailed, ","), cvarsChanged = table.concat(loot.changed, ",") })
   end)
 end
 
@@ -502,10 +663,20 @@ function CS:ProbeVitals(login)
   local _, _, healthHidden = api.PlayerHealth()
   local _, _, manaHidden = api.PlayerMana()
   local s = sated()
+  local pick, need = picks()
+  local parts = {}
+  for _, item in ipairs(api.BagConsumables()) do
+    local said = CS.Restores(item.text)
+    parts[#parts + 1] = string.format("%s:%s:%s:%s/%s", item.id, tostring(item.subclass), tostring(item.spell),
+      tostring(said.health), tostring(said.mana))
+  end
   ns.Journal:Append("vitals-probe", login and "login" or "minute", { health = count("health", now), mana = count("mana", now),
     healthAgo = changedAt.health and now - changedAt.health or -1, healthHidden = healthHidden == true,
     manaHidden = manaHidden == true, food = s.food == true, drink = s.drink == true, combat = api.InCombat(),
-    sync = lastSync, line = eatBody and string.match(eatBody, "^[^\n]*") or "none" })
+    sync = lastSync, line = eatBody and string.match(eatBody, "^[^\n]*") or "none",
+    foodItem = pick.food and pick.food.name or "none", foodRestore = pick.food and pick.food.restore or -1,
+    foodMissing = need.food or "hidden", drinkItem = pick.drink and pick.drink.name or "none",
+    drinkRestore = pick.drink and pick.drink.restore or -1, drinkMissing = need.drink or "hidden", bags = table.concat(parts, ",") })
 end
 ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then changed("health") end end)
 ns.Events:On("UNIT_POWER_UPDATE", function(unit, powerType) if unit == "player" and powerType == "MANA" then changed("mana") end end)

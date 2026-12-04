@@ -45,6 +45,24 @@ function ClientApi.NameplateFor(unit)
   return plate, npcId
 end
 
+--- The NPC id behind `unit` ("mouseover", "target", "nameplate3"), or nil (no unit, a player, a hidden GUID). Read only.
+function ClientApi.UnitNpcId(unit)
+  local guid = UnitGUID(unit)
+  if issecretvalue and issecretvalue(guid) then return nil end
+  return ClientApi.NpcIdFromGuid(plain(guid))
+end
+
+--- The NPC ids behind the nameplates shown now (friendly ones only while the game shows friendly nameplates).
+function ClientApi.NameplateNpcIds()
+  local out = {}
+  for _, plate in ipairs(C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() or {}) do
+    local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+    local id = unit and ClientApi.UnitNpcId(unit)
+    if id then out[#out + 1] = id end
+  end
+  return out
+end
+
 function ClientApi.CreateFrame(...) return CreateFrame(...) end
 function ClientApi.Print(text) DEFAULT_CHAT_FRAME:AddMessage(text) end
 function ClientApi.Library(name) return LibStub and LibStub(name, true) end
@@ -73,6 +91,18 @@ function ClientApi.ChatLogging(on)
   return plain(LoggingChat()) == true
 end
 
+--- Whether a Shift key is held now; false without the call.
+function ClientApi.ShiftDown() return IsShiftKeyDown ~= nil and plain(IsShiftKeyDown()) == true end
+
+--- Puts the spell's link in the chat box being typed in, as a Shift-click on a spell does; false when no box is open
+--- or the spell has no link.
+function ClientApi.LinkSpell(spellId)
+  local link = spellId and C_Spell and C_Spell.GetSpellLink and C_Spell.GetSpellLink(spellId)
+  if not link or not ChatEdit_InsertLink then return false end
+  return ChatEdit_InsertLink(link) == true
+end
+
+--- The time of day of a time() value, "20:31:05".
 function ClientApi.Clock(t) return date("%H:%M:%S", t) end
 
 function ClientApi.CursorOnMinimap()

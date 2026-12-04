@@ -21,6 +21,8 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 - `node tools/ask.mjs --character <name>`: the latest gear and bag snapshot.
 - `node tools/snapshot.mjs --character <name>`: turn `/taur dump quests` output into test fixtures; `--all` (game closed) turns `/taur dump quests all` into `data/quests/*.json`.
 
+Driving the addon in the running game (computer use, read-back, write gates): `.claude/skills/control-tauracle/` (read by `/app-control:drive`).
+
 Machine settings live in `tauracle.config.json` (git-ignored); start from `tauracle.config.example.json`.
 
 ## Rules

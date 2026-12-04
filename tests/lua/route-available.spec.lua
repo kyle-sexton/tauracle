@@ -71,9 +71,13 @@ describe("Route steps the player cannot do yet", function()
 
   it("moves a skip on exactly one step, never back to an earlier quest the player never took", function()
     local route = { step("lesh", { accept(494) }), step("mangletooth", { accept(879), accept(893) }), step("gann", { accept(843) }) }
+    -- D43: walked from the start, the untaken Lesh holds the route; the saved mark at Mangletooth keeps it there.
     local st = stateWith({}, { [893] = true }, {})
-    expect(Port.Current(route, ctx, st).id).to_equal("mangletooth")
-    local skipping = { class = "DRUID", race = "Tauren", faction = "Horde", level = 23, game = "FOREVER", skipped = { ["879:a"] = true } }
+    expect(Port.Current(route, ctx, st).id).to_equal("lesh")
+    local marked = { class = "DRUID", race = "Tauren", faction = "Horde", level = 23, game = "FOREVER", mark = { id = "mangletooth" } }
+    expect(Port.Current(route, marked, st).id).to_equal("mangletooth")
+    local skipping = { class = "DRUID", race = "Tauren", faction = "Horde", level = 23, game = "FOREVER", skipped = { ["879:a"] = true },
+      mark = { id = "mangletooth" } }
     expect(Port.Current(route, skipping, st).id).to_equal("gann")
   end)
 

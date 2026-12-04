@@ -105,3 +105,31 @@ describe("Quest log rewards and abandoning", function()
     expect(calls).to_equal({ "index:9", "mark", "abandon" })
   end)
 end)
+
+describe("ClientApi.BagConsumables", function()
+  it("lists each consumable once, food filed under any subclass, with its use spell and tooltip text", function()
+    local saved = { C_Container, C_Item, C_TooltipInfo }
+    local bag = { 787, 787, 1205, 2589, 118 }
+    local info = { [787] = { "Slitherskin Mackerel", 5, 0, 0 }, [1205] = { "Melon Juice", 15, 0, 5 },
+      [2589] = { "Linen Cloth", 0, 7, 0 }, [118] = { "Minor Healing Potion", 1, 0, 1 } }
+    local spells = { [1205] = "Drink", [118] = "Healing Potion" }
+    C_Container = { GetContainerNumSlots = function(b) return b == 0 and #bag or 0 end,
+      GetContainerItemID = function(_, slot) return bag[slot] end }
+    C_Item = { GetItemInfo = function(id)
+      local i = info[id]
+      return i[1], nil, 1, 5, i[2], nil, nil, 20, nil, nil, 1, i[3], i[4]
+    end, GetItemSpell = function(id) return spells[id] end }
+    C_TooltipInfo = { GetHyperlink = function(link)
+      if link == "item:787" then return { lines = { { leftText = "Slitherskin Mackerel" }, { leftText = "Use: Restores 61.2 health over 18 sec." } } } end
+      return { lines = {} }
+    end }
+    local list = api.BagConsumables()
+    C_Container, C_Item, C_TooltipInfo = saved[1], saved[2], saved[3]
+    expect(#list).to_equal(3)
+    expect(list[1]).to_equal({ id = 787, name = "Slitherskin Mackerel", minLevel = 5, subclass = 0,
+      text = "Slitherskin Mackerel\nUse: Restores 61.2 health over 18 sec." })
+    expect(list[2].spell).to_equal("Drink")
+    expect(list[2].text).to_be_nil()
+    expect(list[3].name).to_equal("Minor Healing Potion")
+  end)
+end)
