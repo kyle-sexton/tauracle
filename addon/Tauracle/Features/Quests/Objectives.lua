@@ -24,10 +24,11 @@ local Objectives = {}
 --- The dot colour of a quest's objective pins, { r, g, b }, the same for the quest every time.
 function Objectives.Color(questId) return PALETTE[(questId or 0) % #PALETTE + 1] end
 
---- What an objective asks, as the pin and tooltip say it: its own text, else verb, name and count.
+--- What an objective asks, as the pin and tooltip say it: its own text, else verb and name. No amount: QuestieDB has
+--- none, and the game's own progress ("2/6") is added by the tooltips from the quest log.
 function Objectives.Text(o)
   if o.text and o.text ~= "" then return o.text end
-  return string.format("%s %s%s", VERB[o.kind] or "Do", o.name or "?", (o.count or 1) > 1 and (" x" .. o.count) or "")
+  return string.format("%s %s", VERB[o.kind] or "Do", o.name or "?")
 end
 
 local function ask(method, ...)

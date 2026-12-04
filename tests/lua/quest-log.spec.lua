@@ -66,8 +66,8 @@ local P = function(x, y) return { uiMapId = 1413, x = x, y = y } end
 local quests = {
   [50] = { id = 50, name = "Raptor Hunt", level = 12, requiredLevel = 10, starts = {}, ends = {},
     objectives = {
-      { kind = "creature", id = 300, name = "Sunscale Raptor", count = 6, points = { P(0.3, 0.3), { uiMapId = 1412, x = 0.1, y = 0.1 } }, npcs = { 300 } },
-      { kind = "item", id = 400, name = "Raptor Claw", count = 4, points = { P(0.4, 0.4) }, npcs = { 301 } },
+      { kind = "creature", id = 300, name = "Sunscale Raptor", points = { P(0.3, 0.3), { uiMapId = 1412, x = 0.1, y = 0.1 } }, npcs = { 300 } },
+      { kind = "item", id = 400, name = "Raptor Claw", points = { P(0.4, 0.4) }, npcs = { 301 } },
     },
     extraObjectives = { { kind = "extra", text = "Light the signal fire", index = 2, points = { P(0.6, 0.6) } } } },
   [51] = { id = 51, name = "Follow-up", level = 12, requiredLevel = 10, starts = {}, ends = {}, objectives = {}, extraObjectives = {} },
@@ -115,7 +115,7 @@ describe("Objective pins", function()
     expect(keys).to_equal({ "objective:50:1:1413:0.300:0.300", "objective:50:2:1413:0.400:0.400", "objective:50:2:1413:0.600:0.600" })
     expect(drawn.objectives[1].minimap).to_equal(true)
     expect(drawn.objectives[1].lines).to_equal({ { "Raptor Hunt" },
-      { "|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Sunscale Raptor x6", 1, 1, 1 } })
+      { "|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Sunscale Raptor", 1, 1, 1 } })
   end)
 
   it("draws each objective as a small dot in its quest's colour, collapsing repeats and naming no source in the tooltip", function()
@@ -123,7 +123,7 @@ describe("Objective pins", function()
     expect(pin.icon).to_be_nil()
     expect(pin.dot).to_equal(ns.QuestObjectives.Color(50))
     expect({ pin.collapse, pin.noSource }).to_equal({ true, true })
-    expect(drawn.objectives[2].lines[2][1]).to_equal("|TInterface\\GossipFrame\\VendorGossipIcon:12|t Collect Raptor Claw x4")
+    expect(drawn.objectives[2].lines[2][1]).to_equal("|TInterface\\GossipFrame\\VendorGossipIcon:12|t Collect Raptor Claw")
     expect(drawn.objectives[3].lines[2][1]).to_equal("|TInterface\\GossipFrame\\TaxiGossipIcon:12|t Light the signal fire")
   end)
 
@@ -235,24 +235,24 @@ describe("Objective pins", function()
     for i = 0, 24 do pack[#pack + 1] = P(0.2 + (i % 5) * 0.005, 0.7 + math.floor(i / 5) * 0.005) end
     pack[#pack + 1] = P(0.9, 0.1)
     quests[57] = { id = 57, name = "Plainstrider Menace", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
-      objectives = { { kind = "creature", id = 302, name = "Plainstrider", count = 7, points = pack, npcs = { 302 } } } }
+      objectives = { { kind = "creature", id = 302, name = "Plainstrider", points = pack, npcs = { 302 } } } }
     log[57] = true
     local pins = {}
     for _, pin in ipairs(ns.QuestObjectives:PinsFor(1413)) do if pin.title == "Plainstrider Menace" then pins[#pins + 1] = pin end end
     log[57], quests[57] = nil, nil
     expect(#pins).to_equal(2)
     expect({ pins[1].key, pins[2].key }).to_equal({ "objective:57:1:1413:0.210:0.710", "objective:57:1:1413:0.900:0.100" })
-    expect(pins[1].lines[2][1]).to_equal("|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Plainstrider x7 (25 spawns)")
-    expect(pins[2].lines[2][1]).to_equal("|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Plainstrider x7")
+    expect(pins[1].lines[2][1]).to_equal("|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Plainstrider (25 spawns)")
+    expect(pins[2].lines[2][1]).to_equal("|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Plainstrider")
     expect(#pins[2].lines).to_equal(2)
   end)
 
   describe("with a route", function()
     -- Quest 55 is in the log but on no route step; the route's current and next steps name 50 and 56.
     quests[55] = { id = 55, name = "Off Route", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
-      objectives = { { kind = "creature", id = 302, name = "Zhevra", count = 4, points = { P(0.8, 0.8), P(0.95, 0.95) }, npcs = { 302 } } } }
+      objectives = { { kind = "creature", id = 302, name = "Zhevra", points = { P(0.8, 0.8), P(0.95, 0.95) }, npcs = { 302 } } } }
     quests[56] = { id = 56, name = "Next Step", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
-      objectives = { { kind = "object", id = 303, name = "Water Pool", count = 1, points = { P(0.302, 0.3) }, npcs = {} } } }
+      objectives = { { kind = "object", id = 303, name = "Water Pool", points = { P(0.302, 0.3) }, npcs = {} } } }
     local window
     local function withRoute(fn)
       log[55], log[56] = true, true
@@ -295,13 +295,13 @@ describe("Objective pins", function()
       withRoute(function()
         local pin = ns.QuestObjectives:PinsFor(1413, ns.QuestObjectives:Scope())[5]
         expect({ pin.key, pin.dim }).to_equal({ "objective:55:1:1413:0.800:0.800", true })
-        expect(pin.lines).to_equal({ { "Off Route" }, { "|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Zhevra x4", 1, 1, 1 } })
+        expect(pin.lines).to_equal({ { "Off Route" }, { "|TInterface\\GossipFrame\\BattleMasterGossipIcon:12|t Kill Zhevra", 1, 1, 1 } })
       end)
     end)
 
     it("puts route quests' pins first, so a merged pin holding a route quest's spot draws in full colour", function()
       quests[49] = { id = 49, name = "Early Off Route", level = 12, requiredLevel = 10, starts = {}, ends = {}, extraObjectives = {},
-        objectives = { { kind = "creature", id = 302, name = "Zhevra", count = 2, points = { P(0.401, 0.4) }, npcs = { 302 } } } }
+        objectives = { { kind = "creature", id = 302, name = "Zhevra", points = { P(0.401, 0.4) }, npcs = { 302 } } } }
       withRoute(function()
         log[49] = true
         ns.QuestObjectives:Refresh()
@@ -318,7 +318,7 @@ describe("Objective pins", function()
 
     it("journals no more dimmed pins than pins when two of an off-route quest's pins share a spot", function()
       quests[58] = { id = 58, name = "Doubled", level = 12, requiredLevel = 10, starts = {}, ends = {},
-        objectives = { { kind = "creature", id = 302, name = "Zhevra", count = 1, points = { P(0.7, 0.2) }, npcs = { 302 } } },
+        objectives = { { kind = "creature", id = 302, name = "Zhevra", points = { P(0.7, 0.2) }, npcs = { 302 } } },
         extraObjectives = { { kind = "extra", text = "Find the den", index = 1, points = { P(0.7, 0.2) } } } }
       withRoute(function()
         log[58] = true
@@ -394,8 +394,8 @@ end)
 
 describe("Quest tooltips", function()
   it("names the quest a mob is needed for with the objective's progress, and a drop with its chance", function()
-    expect(ns.QuestTooltips:NpcLines(300)).to_equal({ { "Raptor Hunt: Kill Sunscale Raptor x6 (2/6)", 1, 0.82, 0 } })
-    expect(ns.QuestTooltips:NpcLines(301)).to_equal({ { "Raptor Hunt: Collect Raptor Claw x4, 35.5% drop", 1, 0.82, 0 } })
+    expect(ns.QuestTooltips:NpcLines(300)).to_equal({ { "Raptor Hunt: Kill Sunscale Raptor (2/6)", 1, 0.82, 0 } })
+    expect(ns.QuestTooltips:NpcLines(301)).to_equal({ { "Raptor Hunt: Collect Raptor Claw, 35.5% drop", 1, 0.82, 0 } })
     expect(ns.QuestTooltips:NpcLines(999)).to_equal({})
   end)
 

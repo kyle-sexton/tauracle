@@ -64,7 +64,7 @@ test('an unroutable quest names the end that is off the route; one whose only ob
   assert.equal(report.textObjectives, 1);
   const order = steps(factions.Horde[0]);
   const kill = factions.Horde[0].steps[at(order, 'complete:113')];
-  assert.equal(kill.text, 'Kill Deviate Ravager x3');
+  assert.equal(kill.text, 'Kill Deviate Ravager');
   assert.equal(kill.point, undefined, 'no point to walk to');
   assert.ok(at(order, 'accept:113') < at(order, 'complete:113') && at(order, 'complete:113') < at(order, 'turnin:113'));
 });
@@ -119,7 +119,7 @@ test('steps say what to do, with quest xp; accept steps carry level and prerequi
   assert.equal(accept101.text, 'Accept');
   assert.equal(accept101.elements[0].text, 'Raptor Hunt (875 xp)');
   const kill101 = guide.steps.find((s) => s.elements[0].kind === 'complete' && s.elements[0].questId === 101);
-  assert.equal(kill101.text, 'Kill Sunscale Raptor x6');
+  assert.equal(kill101.text, 'Kill Sunscale Raptor');
   assert.deepEqual(kill101.elements[0], { kind: 'complete', questId: 101, objective: 1, text: 'Raptor Hunt' });
   const accept102 = guide.steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 102);
   assert.deepEqual(accept102.guards, [{ kind: 'minlevel', level: 10 }, { kind: 'anyTurnedIn', questIds: [101] }]);

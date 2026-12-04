@@ -665,7 +665,8 @@ function toStep({ task, point }, filter, xp, npcs, faction, band) {
   } else if (task.kind === 'complete') {
     const o = task.objective;
     element.objective = task.index;
-    step.text = `${VERB[o.kind] ?? 'Complete'} ${o.text ?? o.name ?? q.name}${o.count > 1 ? ` x${o.count}` : ''}`;
+    // No amount: QuestieDB stores none (an objective's `count` in older quest data is its map icon).
+    step.text = `${VERB[o.kind] ?? 'Complete'} ${o.text ?? o.name ?? q.name}`;
   } else {
     step.text = 'Turn in';
   }

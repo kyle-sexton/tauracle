@@ -41,26 +41,27 @@ local function first(lib, kind, id)
   return hints ~= nil and hints[id] == true
 end
 
--- QuestieDB objectives = { creatures, objects, items, reputation, killCredits, spells }, each entry { id, text?, count }
--- (reputation { factionId, value }; killCredits { npcIds, creditId, text?, count }; spells { spellId, text? }), then the
--- event objective (triggerEnd { text, spawns }). Items are found where their drop NPCs and objects spawn, the objects
--- also listed (`objects` = { { id, name, points } }, QuestieDB item objectDrops) when any hold the item. The order is
+-- QuestieDB objectives = { creatures, objects, items, reputation, killCredits, spells } (src/meta/normalize.lua):
+-- creatures, objects and items { id, text?, icon }; reputation { factionId, value }; killCredits { npcIds, creditId,
+-- text?, icon }; spells { spellId, text?, itemId }; then the event objective (triggerEnd { text, spawns }). The icon is
+-- a map-icon enum, not an amount: QuestieDB stores no required amount, so no objective carries one. Items are found
+-- where their drop NPCs and objects spawn, the objects also listed (`objects` = { { id, name, points } }, QuestieDB item objectDrops) when any hold the item. The order is
 -- the game's: Questie's QuestieDB.GetQuest builds the same list, and a kind ObjectiveFirst names goes to the front.
 local function objectives(lib, id)
   local raw, out = lib.Quest.Get(id, "objectives") or {}, {}
-  local function add(hint, kind, objectiveId, name, text, count, points, elite, npcs, objects, mobs)
-    local o = { kind = kind, id = objectiveId, name = name, text = text, count = count, points = points, elite = elite, npcs = npcs,
-      objects = objects, mobs = mobs }
+  local function add(hint, kind, objectiveId, name, text, points, elite, npcs, objects, mobs)
+    local o = { kind = kind, id = objectiveId, name = name, text = text, points = points, elite = elite, npcs = npcs, objects = objects,
+      mobs = mobs }
     if hint and first(lib, hint, id) then table.insert(out, 1, o) else out[#out + 1] = o end
   end
   for _, o in ipairs(raw[1] or {}) do
     local points, elite = npcPoints(lib, { o[1] })
-    add(nil, "creature", o[1], lib.Npc.Get(o[1], "name"), o[2], o[3], points, elite, { o[1] })
+    add(nil, "creature", o[1], lib.Npc.Get(o[1], "name"), o[2], points, elite, { o[1] })
   end
   for _, o in ipairs(raw[2] or {}) do
     local points = {}
     addPoints(points, lib.Object.Get(o[1], "spawns"), POINTS)
-    add("object", "object", o[1], lib.Object.Get(o[1], "name"), o[2], o[3], points, false)
+    add("object", "object", o[1], lib.Object.Get(o[1], "name"), o[2], points, false)
   end
   for _, o in ipairs(raw[3] or {}) do
     local droppers = lib.Item.Get(o[1], "npcDrops") or {}
@@ -78,20 +79,20 @@ local function objectives(lib, id)
       objects[#objects + 1] = { id = objectId, name = lib.Object.Get(objectId, "name"), points = own }
       elite = false
     end
-    add("item", "item", o[1], lib.Item.Get(o[1], "name"), o[2], o[3], points, elite, droppers, #objects > 0 and objects or nil,
+    add("item", "item", o[1], lib.Item.Get(o[1], "name"), o[2], points, elite, droppers, #objects > 0 and objects or nil,
       #mobs > 0 and mobs or nil)
   end
-  if raw[4] then add(nil, "reputation", raw[4][1], nil, nil, raw[4][2], {}, false) end
+  if raw[4] then add(nil, "reputation", raw[4][1], nil, nil, {}, false) end
   for _, o in ipairs(raw[5] or {}) do
     local points, elite = npcPoints(lib, o[1] or {})
-    add("killCredit", "killcredit", o[2], lib.Npc.Get(o[2], "name"), o[3], o[4], points, elite, o[1] or {})
+    add("killCredit", "killcredit", o[2], lib.Npc.Get(o[2], "name"), o[3], points, elite, o[1] or {})
   end
-  for _, o in ipairs(raw[6] or {}) do add("spell", "spell", o[1], nil, o[2], 1, {}, false) end
+  for _, o in ipairs(raw[6] or {}) do add("spell", "spell", o[1], nil, o[2], {}, false) end
   local trigger = lib.Quest.Get(id, "triggerEnd")
   if trigger then
     local points = {}
     addPoints(points, trigger[2], POINTS)
-    add("event", "event", nil, nil, trigger[1], 1, points, false)
+    add("event", "event", nil, nil, trigger[1], points, false)
   end
   return out
 end
