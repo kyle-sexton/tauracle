@@ -182,13 +182,15 @@ end
 local function dangerLine(text) return WARN .. "Careful:|r " .. DIM .. text .. "|r" end
 
 --- The compact frame's text: the headline, then the travel leg, the arrow's aim (its short form), the model's `reason`
---- (dimmed), the class quest left for later (`later`, dimmed: RoutePort.Later) and the first warning, each one short line, only when there is one. A dangerous mob near
+--- (dimmed), the flight master near whose path the character lacks (`nearby`: Flights.NearLine), the class quest left for
+--- later (`later`, dimmed: RoutePort.Later) and the first warning, each one short line, only when there is one. A dangerous mob near
 --- (model.danger = { name, text }) is the warning then, dimmed, with the step's other warnings counted after it.
 function RouteLine.Compact(model)
   local lines = { RouteLine.Headline(model) }
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. RouteLine.Short(model.travel, 60) end
   local aim = model.aimBrief or model.aim
   if aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. RouteLine.Short(string.gsub(aim, "^Arrow: ", ""), 64) end
+  if model.nearby then lines[#lines + 1] = RouteLine.Short(model.nearby, 70) end
   if model.reason then lines[#lines + 1] = DIM .. RouteLine.Short(model.reason, 70) .. "|r" end
   if model.later then lines[#lines + 1] = DIM .. RouteLine.Short(model.later, 70) .. "|r" end
   local others = otherWarnings(model)
@@ -216,6 +218,7 @@ function RouteLine.Detail(model, upcoming)
   for _, w in ipairs(model.why) do
     if not string.find(model.full, w, 1, true) then lines[#lines + 1] = DIM .. w .. "|r" end
   end
+  if model.nearby then lines[#lines + 1] = model.nearby end
   if model.later then lines[#lines + 1] = DIM .. model.later .. "|r" end
   if upcoming and #upcoming > 0 then
     lines[#lines + 1] = GOLD .. "Next|r"
@@ -386,7 +389,7 @@ function RouteLine:Paint()
   local frame, view = self.frame, self.view
   if not (frame and view) then return end
   self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note) or RouteLine.Plain(view)
-  self.model.danger, self.model.later = self.danger, self.later
+  self.model.danger, self.model.later, self.model.nearby = self.danger, self.later, self.nearby
   if ns.Arrow then ns.Arrow.stepLabel = RouteLine.ArrowLabel(self.model) end
   frame.text:SetText(RouteLine.Compact(self.model))
   frame:SetHeight((frame.text:GetStringHeight() or 14) + 12)
@@ -396,6 +399,14 @@ end
 function RouteLine:SetDanger(danger)
   if (danger and danger.text) == (self.danger and self.danger.text) then return end
   self.danger = danger
+  self:Paint()
+end
+
+--- Names the flight master near whose path the character lacks (Route:NearbyFlight's line, nil for none) and repaints
+--- on a change.
+function RouteLine:SetNearby(text)
+  if text == self.nearby then return end
+  self.nearby = text
   self:Paint()
 end
 
