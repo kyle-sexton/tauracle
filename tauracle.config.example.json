@@ -1,3 +1,6 @@
 {
-  "wowRoot": "C:/Program Files (x86)/World of Warcraft/_forever_"
+  "wowRoot": "C:/Program Files (x86)/World of Warcraft/_forever_",
+  "foreverdb": {
+    "apiKey": ""
+  }
 }
