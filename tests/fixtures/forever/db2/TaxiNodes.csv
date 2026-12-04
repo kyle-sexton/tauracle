@@ -1,0 +1,4 @@
+-- synthetic
+Name_lang,Pos_0,Pos_1,Pos_2,ID,ContinentID,Flags,MountCreatureID_0,MountCreatureID_1
+"Test Abbey",-8888.5,-0.25,94.75,1,0,1024,308,0
+"Test City, Testshire",-8832.5,478.5,109.5,2,0,1025,0,541

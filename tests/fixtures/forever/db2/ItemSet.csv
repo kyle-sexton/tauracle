@@ -1,0 +1,4 @@
+-- synthetic
+ID,Name_lang,SetFlags,RequiredSkill,RequiredSkillRank,ItemID_0,ItemID_1,ItemID_2
+1,"The Testers",0,0,0,11729,11726,0
+41,"Test Arms",0,164,200,12940,12939,0

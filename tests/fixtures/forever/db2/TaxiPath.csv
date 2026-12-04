@@ -1,0 +1,5 @@
+-- synthetic
+ID,FromTaxiNode,ToTaxiNode,Cost
+7,1,2,110
+6,2,1,110
+8,1,5,20

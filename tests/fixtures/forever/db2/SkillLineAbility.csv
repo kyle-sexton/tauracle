@@ -1,0 +1,6 @@
+-- synthetic
+ID,SkillLine,Spell,MinSkillLineRank,ClassMask,AcquireMethod,TrivialSkillLineRankHigh,TrivialSkillLineRankLow
+69,6,116,1,128,0,0,0
+2660,164,2660,1,0,1,15,10
+2661,164,2661,15,0,0,55,45
+9999,777,1,1,0,0,0,0
