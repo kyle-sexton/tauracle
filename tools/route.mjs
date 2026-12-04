@@ -2,9 +2,9 @@
 // LoadOnDemand addon per faction: addon/Tauracle_RouteHorde/Route.lua and addon/Tauracle_RouteAlliance/Route.lua.
 // RXPGuides' own code never loads; only its guide text is read.
 // Usage: node tools/route.mjs        (reads the installed RXPGuides, writes each faction's Route.lua)
-//        node tools/route.mjs --aggregate [--data data/quests] [--out <addon folder root, default addon/>]
-//          (QuestieDB quests from /taur dump quests all, via tools/snapshot.mjs --all, per faction and level band,
-//          into each faction's Aggregate.lua)
+//        node tools/route.mjs --aggregate [--data data/quests] [--out <addon folder root, default addon/>] [--overrides <quests.json>]
+//          (QuestieDB quests from /taur dump quests all, via tools/snapshot.mjs --all, with the aggregated quest data of
+//          data/overrides/quests.json laid over them, per faction and level band, into each faction's Aggregate.lua)
 // Compile settings are fixed per variant: standard = softcore, no season, auction house, normal XP rate;
 // survival (Guides/SurvivalGuide) = hardcore. Every directive is either used, counted as ignored, or
 // counted as unknown; the CLI fails on any unknown directive.
@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { readGlobals } from './lua.mjs';
+import { compileQuestOverrides, OVERRIDE_KINDS } from './plan.mjs';
 
 const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable']);
@@ -702,18 +703,52 @@ function toStep({ task, point }, filter, xp, npcs, faction, band) {
   return step;
 }
 
+// The aggregated quest data names a kill objective `npc` (tools/consensus.mjs); data/quests names it creature or killcredit.
+const consensusKey = (o) => `${o.kind === 'creature' || o.kind === 'killcredit' ? 'npc' : o.kind}:${o.id}`;
+
+/**
+ * A data/quests row with the aggregated quest data of one quest (tools/plan.mjs compileQuestOverrides: objectives,
+ * location, start, end) laid over it, as the QuestieDB port does in the game: the objective list replaced (a known one
+ * keeps its spots, a new one has none), spots replaced, start and end at the override's spots, else where its NPC
+ * stands. Item sources do not change the route.
+ */
+export function withOverrides(quest, fields, npcs = new Map()) {
+  if (!fields) return quest;
+  const q = { ...quest };
+  if (fields.objectives) {
+    const known = new Map((q.objectives ?? []).filter((o) => o.id != null).map((o) => [consensusKey(o), o]));
+    q.objectives = fields.objectives.map((w) => {
+      const o = w.id != null && known.get(`${w.kind}:${w.id}`);
+      return o ? { ...o, name: w.name ?? o.name } : { kind: w.kind === 'npc' ? 'creature' : w.kind, id: w.id, name: w.name, elite: false, points: [] };
+    });
+  }
+  if (fields.location) {
+    q.objectives = (q.objectives ?? []).map((o) => {
+      const points = o.id != null && fields.location[consensusKey(o)];
+      return points ? { ...o, points } : o;
+    });
+  }
+  for (const [kind, key] of [['start', 'starts'], ['end', 'ends']]) {
+    const e = fields[kind];
+    if (e) q[key] = e.points?.length ? e.points : (e.kind === 'npc' && npcs.get(e.id)?.points) || [];
+  }
+  return q;
+}
+
 /**
  * The aggregate route: per faction, one guide per level band and zone of `leveling` (data/research/leveling-zones.json),
  * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first.
- * `maps` = data/quests/*.json rows, `zones` = zone name -> uiMapId, `xp` = QuestXP id -> [level, xp].
+ * `maps` = data/quests/*.json rows, `zones` = zone name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` =
+ * the aggregated quest data by quest id (compileQuestOverrides' quests), laid over the rows (withOverrides).
  */
-export function buildAggregate({ maps, leveling, zones, xp }) {
+export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
   const quests = new Map();
   const npcs = new Map();
   for (const map of maps) {
     for (const q of map.quests ?? []) if (!quests.has(q.id)) quests.set(q.id, q);
     for (const n of map.npcs ?? []) npcs.set(n.id, { ...n, points: [...(npcs.get(n.id)?.points ?? []), ...(n.points ?? [])] });
   }
+  for (const [id, q] of quests) quests.set(id, withOverrides(q, overrides[id], npcs));
   const unresolved = new Set();
   const bandZones = (band) => band.zones.flatMap((name) => {
     const uiMapId = zones.get(name);
@@ -818,7 +853,7 @@ const NO_DATA = (dir) => [
   '  4. node tools/route.mjs --aggregate',
 ].join('\n');
 
-async function aggregateMain({ data, out, listUnroutable }) {
+async function aggregateMain({ data, out, listUnroutable, overridesPath }) {
   const maps = readQuestData(data);
   if (!maps.length) {
     console.error(NO_DATA(data));
@@ -826,7 +861,10 @@ async function aggregateMain({ data, out, listUnroutable }) {
     return;
   }
   const questie = join(addonRoot, 'Tauracle_QuestieDB', 'support', 'Forever');
+  const { quests: overrides, counts: overridden } = compileQuestOverrides(existsSync(overridesPath) ? JSON.parse(readFileSync(overridesPath, 'utf8')) : {});
+  console.log(`quest-overrides quests=${Object.keys(overrides).length} ${OVERRIDE_KINDS.map((k) => `${k}=${overridden[k]}`).join(' ')}`);
   const built = buildAggregate({
+    overrides,
     maps,
     leveling: JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8')),
     zones: zoneIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
@@ -847,7 +885,7 @@ async function aggregateMain({ data, out, listUnroutable }) {
 }
 
 const { values: cli } = import.meta.main
-  ? parseArgs({ options: { aggregate: { type: 'boolean' }, data: { type: 'string' }, out: { type: 'string' }, unroutable: { type: 'boolean' } } })
+  ? parseArgs({ options: { aggregate: { type: 'boolean' }, data: { type: 'string' }, out: { type: 'string' }, unroutable: { type: 'boolean' }, overrides: { type: 'string' } } })
   : { values: {} };
 
 if (import.meta.main && cli.aggregate) {
@@ -855,6 +893,7 @@ if (import.meta.main && cli.aggregate) {
     data: cli.data ?? join(repoRoot, 'data', 'quests'),
     out: cli.out ?? addonRoot,
     listUnroutable: cli.unroutable,
+    overridesPath: cli.overrides ?? join(repoRoot, 'data', 'overrides', 'quests.json'),
   });
 } else if (import.meta.main) {
   const addons = join(loadConfig().wowRoot, 'Interface', 'AddOns');

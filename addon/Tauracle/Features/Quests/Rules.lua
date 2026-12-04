@@ -23,7 +23,7 @@ local OTHER = { Horde = "A", Alliance = "H" }
 
 -- Each rule returns nil when the quest passes it, else why not, in the words /taur why prints.
 local CHECKS = {
-  { "blacklist", function(q, _, who) if who.blacklist and who.blacklist[q.id] == true then return "Questie lists it as not in Forever" end end },
+  { "blacklist", function(q, _, who) if who.blacklist and who.blacklist[q.id] == true then return "listed as not in Forever" end end },
   { "done", function(q, _, who) if who.done(q.id) then return "already turned in" end end },
   { "log", function(q, _, who) if who.inLog(q.id) then return "already in your quest log" end end },
   { "race", function(q, _, who) if not allowedBy(q.races, who.raceBit) then return "not for your race" end end },
