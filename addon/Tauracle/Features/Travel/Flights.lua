@@ -147,33 +147,81 @@ end
 
 local LETTER = { Horde = "H", Alliance = "A" }
 
+-- Flight masters off the taxi network, by NPC id: each flies characters of one faction and class from its spot to one
+-- taxi node (`to`) through its gossip, with no flight path to learn; `seconds` is the flight's time where known.
+-- QuestieDB flags them as flight masters friendly to both factions, so without this they pass for the zone's taxi node.
+-- Basis: RXPGuides' Forever guides, Horde-12-22_Barrens.lua (`step << Druid`, .target Bunthen Plainswind, .fly Thunder
+-- Bluff) and Alliance-11-20.lua (`step << Druid`, .target Silva Fil'naveth, .fly Teldrassil, .timer 153).
+Flights.FIXED = {
+  [11798] = { faction = "Horde", class = "DRUID", to = "Thunder Bluff, Mulgore" },
+  [11800] = { faction = "Alliance", class = "DRUID", to = "Rut'theran Village, Teldrassil", seconds = 153 },
+}
+
+--- Whether flight master `id` flies a character of `faction` and `class` (a FIXED one only its own; any other, all):
+--- true, or false and "faction" or "class".
+function Flights.Serves(id, faction, class)
+  local fixed = Flights.FIXED[id]
+  if not fixed then return true end
+  if fixed.faction ~= faction then return false, "faction" end
+  if fixed.class ~= class then return false, "class" end
+  return true
+end
+
+-- The faction's FIXED flight masters (one per spawn), and the view of Flights:Masters for one class: `masters` with the
+-- FIXED ones serving it, and the rest `barred` (each with `why`, "faction" or "class").
+local fixed, view, viewClass, barred = {}, nil, nil, {}
+
 --- The faction's flight masters (QuestieDB NPCs with the flight master flag, one per spawn on a known world point),
---- paired with taxi names (Flights.Pair); read once, again after a new spot is learned.
+--- paired with taxi names (Flights.Pair); read once, again after a new spot is learned. A FIXED one serving this
+--- character comes with `to` (and `seconds`) and no taxi names of its own.
 function Flights:Masters()
   local faction = api.PlayerFaction()
-  if masters and mastersFaction == faction then return masters end
-  -- The first read walks every NPC; it waits until the login burst has passed (as Features/Quests/Townsfolk.lua).
-  if not Flights.ready then return {} end
-  local function ask(method, ...)
-    local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
-    return answer and answer.value
-  end
-  local flags = ask("NpcFlags")
-  local found = flags and flags.FLIGHT_MASTER and ask("NpcsWithFlags", { FLIGHT_MASTER = flags.FLIGHT_MASTER })
-  if not found then return {} end
-  local npcs, names = {}, {}
-  for _, npc in ipairs(found.FLIGHT_MASTER or {}) do
-    if npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[faction] then
-      for _, p in ipairs(npc.points or {}) do
-        local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
-        if x then npcs[#npcs + 1] = { id = npc.id, name = npc.name, zone = api.MapName(p.uiMapId), point = p, world = { x = x, y = y, inst = inst } } end
+  if not (masters and mastersFaction == faction) then
+    -- The first read walks every NPC; it waits until the login burst has passed (as Features/Quests/Townsfolk.lua).
+    if not Flights.ready then return {} end
+    local function ask(method, ...)
+      local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
+      return answer and answer.value
+    end
+    local flags = ask("NpcFlags")
+    local found = flags and flags.FLIGHT_MASTER and ask("NpcsWithFlags", { FLIGHT_MASTER = flags.FLIGHT_MASTER })
+    if not found then return {} end
+    local npcs, names = {}, {}
+    fixed, view, barred = {}, nil, {}
+    for _, npc in ipairs(found.FLIGHT_MASTER or {}) do
+      if npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[faction] then
+        for _, p in ipairs(npc.points or {}) do
+          local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
+          if x then
+            local m = { id = npc.id, name = npc.name, zone = api.MapName(p.uiMapId), point = p, world = { x = x, y = y, inst = inst } }
+            local list = Flights.FIXED[npc.id] and fixed or npcs
+            list[#list + 1] = m
+          end
+        end
       end
     end
+    for name in pairs(times() or {}) do names[#names + 1] = name end
+    table.sort(names)
+    masters, mastersFaction = Flights.Pair(npcs, names, record().at), faction
   end
-  for name in pairs(times() or {}) do names[#names + 1] = name end
-  table.sort(names)
-  masters, mastersFaction = Flights.Pair(npcs, names, record().at), faction
-  return masters
+  if #fixed == 0 then return masters end
+  local class = api.PlayerClass()
+  if view and viewClass == class then return view end
+  view, viewClass, barred = {}, class, {}
+  for i, m in ipairs(masters) do view[i] = m end
+  for _, m in ipairs(fixed) do
+    local serves, why = Flights.Serves(m.id, faction, class)
+    local route = Flights.FIXED[m.id]
+    local entry = { id = m.id, name = m.name, zone = m.zone, point = m.point, world = m.world, names = {} }
+    if serves then
+      entry.to, entry.seconds = route.to, route.seconds
+      view[#view + 1] = entry
+    else
+      entry.why = why
+      barred[#barred + 1] = entry
+    end
+  end
+  return view
 end
 
 --- The faction's flight masters (Flights:Masters) none of whose paths the character knows, except one an `ahead`
@@ -183,7 +231,7 @@ function Flights:Unlearned(ahead)
   local r, out = record(), {}
   if not r.seen then return out end
   for _, m in ipairs(self:Masters()) do
-    local skip = false
+    local skip = m.to ~= nil
     for _, name in ipairs(m.names) do
       skip = skip or r.known[name] == true
       for _, location in ipairs(ahead or {}) do skip = skip or Flights.Matches(name, location) end
@@ -231,11 +279,15 @@ function Flights:Serving(world, town)
   return found
 end
 
---- The known, settled flight masters on continent `inst`: where a flight there may land.
+--- The settled flight masters on continent `inst` that are known or a FIXED flight master's `to` there: where a flight
+--- there may land.
 function Flights:Landings(inst)
-  local out = {}
-  for _, m in ipairs(self:Masters()) do
-    if m.world.inst == inst and #m.names == 1 and known(m) then out[#out + 1] = m end
+  local out, list, fixedTo = {}, self:Masters(), {}
+  for _, m in ipairs(list) do
+    if m.to and m.world.inst == inst then fixedTo[m.to] = true end
+  end
+  for _, m in ipairs(list) do
+    if m.world.inst == inst and #m.names == 1 and (known(m) or fixedTo[m.names[1]]) then out[#out + 1] = m end
   end
   return out
 end
@@ -252,27 +304,40 @@ end
 -- 803 Forever flight times between TaxiNodes positions (quartiles 16.6 and 22.6).
 Flights.FLY_SPEED = 19.5
 
---- Seconds of a flight from flight master `from` (Flights:Masters' entry) to `to` (one, with a world point): the data's
---- time when `from` is settled and the time is known, else the straight line at FLY_SPEED.
+--- Seconds of a flight from flight master `from` (Flights:Masters' entry) to `to` (one, with a world point): a FIXED
+--- flight's own time, else the data's time when `from` is settled and the time is known, else the straight line at
+--- FLY_SPEED.
 function Flights.Seconds(from, to)
-  local seconds = #from.names == 1 and Flights.Time(times(), from.names[1], { to.names[1] }) or nil
+  local seconds = from.seconds or (#from.names == 1 and Flights.Time(times(), from.names[1], { to.names[1] })) or nil
   return seconds or yards(from.world, to.world) / Flights.FLY_SPEED
 end
 
---- The flight master nearest the player (world) with a path to taxi name `to`: one whose paths the character all knows,
---- on the player's continent and the destination's (a continent's flight paths join), not the destination itself; nil
---- when none.
+--- The flight master nearest the player (world) with a path to taxi name `to`: a FIXED one serving the character whose
+--- `to` it is, or one whose paths the character all knows; on the player's continent and the destination's (a
+--- continent's flight paths join), not the destination itself; nil when none. Also returns its yards and every flight
+--- master weighed: { { m, why } }, why nil for one that could fly there, else "continent", "destination", "route" (a
+--- FIXED one flying elsewhere), "unlearned", or a barred FIXED one's "faction" or "class".
 function Flights:From(player, to)
   local list, dest = self:Masters(), nil
   for _, m in ipairs(list) do if holds(m, to) then dest = m end end
-  local best, bestYards
-  for _, m in ipairs(player and to and list or {}) do
-    if m.world.inst == player.inst and not holds(m, to) and (not dest or dest.world.inst == m.world.inst) and known(m) then
+  local best, bestYards, weighed = nil, nil, {}
+  if not (player and to) then return nil, nil, weighed end
+  for _, m in ipairs(list) do
+    local why
+    if m.world.inst ~= player.inst or (dest and dest.world.inst ~= m.world.inst) then why = "continent"
+    elseif holds(m, to) then why = "destination"
+    elseif m.to then why = m.to ~= to and "route" or nil
+    elseif not known(m) then why = "unlearned" end
+    weighed[#weighed + 1] = { m = m, why = why }
+    if not why then
       local d = yards(m.world, player)
       if not best or d < bestYards then best, bestYards = m, d end
     end
   end
-  return best, bestYards
+  for _, m in ipairs(barred) do
+    weighed[#weighed + 1] = { m = m, why = m.world.inst == player.inst and m.why or "continent" }
+  end
+  return best, bestYards, weighed
 end
 
 --- Notes a path just learned: the flight master of the zone the player stands in (TravelSource FlightMasterIn), else,

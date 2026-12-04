@@ -88,6 +88,7 @@ end
 local function fits(kind, npc)
   if kind.id == "goods" then return has(npc.subName, GOODS) end
   if kind.id == "stableMaster" then return api.PlayerClass() == "HUNTER" end
+  if kind.id == "flightMaster" then return not ns.Flights or ns.Flights.Serves(npc.id, api.PlayerFaction(), api.PlayerClass()) end
   if kind.id == "classTrainer" then
     local className = api.PlayerClassName()
     return className ~= nil and has(npc.subName, { className .. " Trainer" })
