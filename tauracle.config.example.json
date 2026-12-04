@@ -1,7 +1,9 @@
 {
   "wowRoot": "C:/Program Files (x86)/World of Warcraft/_forever_",
   "foreverdb": {
-    "apiKey": ""
+    "apiKey": "",
+    "dailyLimit": 5000,
+    "perMinute": 30
   },
   "webLimits": {
     "dailyCap": 8,

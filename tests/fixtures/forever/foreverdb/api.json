@@ -1,0 +1,75 @@
+{
+  "licence": "synthetic",
+  "about": "Written for these tests. The envelope (every answer is {data, meta}; meta carries the build and, for lists, total and the next page), the paths and the query names (limit, offset, full=true, loot=full) follow https://foreverdb.net/developers; row field names it does not show are UNVERIFIED guesses. Keys are path?query without limit and offset.",
+  "build": "1.60.1.70790",
+  "lists": {
+    "/items": [
+      { "id": 25, "name": "Worn Shortsword", "quality": 1, "itemLevel": 2, "requiredLevel": 1, "class": 2, "subclass": 7, "slot": 13 },
+      { "id": 2070, "name": "Darnassian Bleu", "quality": 1, "itemLevel": 5, "requiredLevel": 1, "class": 0, "subclass": 0, "slot": 0 },
+      { "id": 2589, "name": "Linen Cloth", "quality": 1, "itemLevel": 5, "class": 7, "subclass": 0, "slot": 0 },
+      { "id": 6948, "name": "Hearthstone", "quality": 1, "itemLevel": 1, "class": 15, "subclass": 0, "slot": 0 },
+      { "id": 19019, "name": "Thunderfury, Blessed Blade of the Windseeker", "quality": 5, "itemLevel": 80, "requiredLevel": 60, "class": 2, "subclass": 7, "slot": 13, "betaEvent": false }
+    ],
+    "/spells": [
+      { "id": 133, "name": "Fireball", "rank": "Rank 1", "school": "Fire", "level": 1 },
+      { "id": 143, "name": "Fireball", "rank": "Rank 2", "school": "Fire", "level": 6 }
+    ],
+    "/quests": [
+      {
+        "id": 5, "name": "Jasperlode Mine", "level": 10, "side": "alliance", "zone": "Elwynn Forest", "seenInForever": false,
+        "starts": [{ "type": "npc", "id": 240, "name": "Marshal Dughan", "location": { "uiMapId": 1429, "zone": "Elwynn Forest", "x": 42.1, "y": 65.93 } }],
+        "ends": [{ "type": "object", "id": 2002, "name": "Wanted Poster", "location": null }]
+      },
+      {
+        "id": 783, "name": "A Threat Within", "level": 1, "side": "alliance", "zone": "Elwynn Forest", "seenInForever": true,
+        "starts": [{ "type": "npc", "id": 823, "name": "Deputy Willem", "location": { "uiMapId": 1429, "zone": "Elwynn Forest", "x": 48.17, "y": 42.946 } }],
+        "ends": [{ "type": "npc", "id": 197, "name": "Marshal McBride", "location": { "uiMapId": 1429, "zone": "Elwynn Forest", "x": 48.92, "y": 41.61 } }]
+      }
+    ],
+    "/zones": [
+      { "id": 1411, "name": "Durotar" },
+      { "id": 1429, "name": "Elwynn Forest" }
+    ],
+    "/vendors?full=true": [
+      { "id": 1250, "name": "Drake Lindgren", "seenInForever": true, "location": { "uiMapId": 1429, "zone": "Elwynn Forest", "x": 41.6, "y": 65.5 }, "items": [{ "itemId": 2070, "price": 25 }, { "itemId": 4540, "price": 25 }] }
+    ],
+    "/itemsets": [
+      { "id": 1, "name": "The Gladiator", "pieces": [11729, 11730] }
+    ],
+    "/dungeons": [
+      { "id": 33, "name": "Shadowfang Keep", "minLevel": 22, "maxLevel": 30 }
+    ],
+    "/professions": [
+      { "slug": "alchemy", "name": "Alchemy" }
+    ],
+    "/classes": [
+      { "name": "Warrior" }
+    ],
+    "/changes-seen": [
+      { "kind": "vendor", "id": 1250, "what": "price", "verified": true }
+    ]
+  },
+  "details": {
+    "/dungeons/33?loot=full": {
+      "id": 33, "name": "Shadowfang Keep", "minLevel": 22, "maxLevel": 30,
+      "bosses": [{ "id": 1, "npcId": 3914, "name": "Rethilgore", "loot": [{ "itemId": 5254, "name": "Rugged Spaulders", "chance": 45.2 }] }],
+      "trashLoot": [{ "itemId": 1489, "chance": 0.02 }]
+    },
+    "/classes/warrior": { "name": "Warrior", "talents": [{ "id": 130, "name": "Deflection", "tree": "Arms", "tier": 1, "column": 2 }] },
+    "/gathering/herbalism": { "zones": [] },
+    "/gathering/mining": { "zones": [] },
+    "/gathering/skinning": { "zones": [] },
+    "/gathering/fishing": { "zones": [] },
+    "/items/2589": { "id": 2589, "name": "Linen Cloth", "quality": 2, "itemLevel": 5, "class": 7, "subclass": 0, "slot": 0 }
+  },
+  "pagedDetails": {
+    "/professions/alchemy": {
+      "data": { "slug": "alchemy", "name": "Alchemy" },
+      "rows": "recipes",
+      "items": [
+        { "spellId": 2330, "name": "Minor Healing Potion" },
+        { "spellId": 2329, "name": "Elixir of Lion's Strength" }
+      ]
+    }
+  }
+}

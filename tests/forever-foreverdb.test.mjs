@@ -1,0 +1,289 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { collect } from '../tools/forever/foreverdb.mjs';
+
+const root = join(import.meta.dirname, '..');
+const FIXTURE = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'forever', 'foreverdb', 'api.json'), 'utf8'));
+const KEY = 'fdb_SECRET_7c41e2d0';
+const HOUR = 3600000;
+const DAY = 24 * HOUR;
+// Requests one full pull makes at page size 2 against the fixture: meta 1, items 3 (5 rows), spells, quests, zones,
+// vendors and itemsets 1 each, dungeons list + Shadowfang Keep, professions list + alchemy, classes list + warrior,
+// gathering 4, changes-seen 1.
+const FULL_PULL = 20;
+
+/** A fake ForeverDB serving the fixture in the documented {data, meta} envelope, paging lists by limit and offset. */
+function fakeApi(fixture = FIXTURE) {
+  const calls = [];
+  const state = { build: fixture.build, lists: structuredClone(fixture.lists), details: structuredClone(fixture.details), etags: {}, reply: null };
+  const page = (rows, q) => {
+    const limit = Number(q.limit ?? 25);
+    const offset = Number(q.offset ?? 0);
+    const next = offset + limit < rows.length ? offset + limit : null;
+    return { slice: rows.slice(offset, offset + limit), meta: { build: state.build, total: rows.length, next } };
+  };
+  const transport = async (url, init = {}) => {
+    calls.push({ url, headers: { ...init.headers } });
+    if (state.reply) {
+      const r = state.reply(url, calls.length);
+      if (r) return r;
+    }
+    const u = new URL(url);
+    assert.equal(u.origin + u.pathname.slice(0, 7), 'https://foreverdb.net/api/v1');
+    const path = u.pathname.slice('/api/v1'.length);
+    const q = Object.fromEntries(u.searchParams);
+    const rest = Object.entries(q).filter(([k]) => k !== 'limit' && k !== 'offset').sort(([a], [b]) => a.localeCompare(b));
+    const key = rest.length ? `${path}?${rest.map(([k, v]) => `${k}=${v}`).join('&')}` : path;
+    const etag = state.etags[url];
+    const json = (body) => ({ status: 200, text: JSON.stringify(body), etag });
+    if (etag && init.headers?.['If-None-Match'] === etag) return { status: 304, text: '', etag };
+    if (path === '/meta') return json({ data: { build: state.build, levelCap: 60 }, meta: { build: state.build } });
+    if (state.lists[key]) {
+      const { slice, meta } = page(state.lists[key], q);
+      return json({ data: slice, meta });
+    }
+    if (state.details[key]) return json({ data: state.details[key], meta: { build: state.build } });
+    const paged = fixture.pagedDetails[key];
+    if (paged) {
+      const { slice, meta } = page(paged.items, q);
+      return json({ data: { ...paged.data, [paged.rows]: slice }, meta });
+    }
+    return { status: 404, text: '{"error":"not_found"}' };
+  };
+  return { calls, state, transport };
+}
+
+/** A fake clock and a sleep that advances it, so rate-limit waits take no real time. */
+function fakeTime(start = '2026-12-03T12:00:00Z') {
+  let t = Date.parse(start);
+  const sleeps = [];
+  return {
+    now: () => new Date(t),
+    sleep: async (ms) => { sleeps.push(ms); t += ms; },
+    advance: (ms) => { t += ms; },
+    elapsed: () => t - Date.parse(start),
+    sleeps,
+  };
+}
+
+function sandbox(t, { apiKey = KEY, foreverdb = {}, ...rest } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-foreverdb-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const api = fakeApi();
+  const time = fakeTime(rest.start);
+  const lines = [];
+  const run = (extra = {}) => collect({
+    root: join(dir, 'forever'),
+    config: { foreverdb: { apiKey, ...foreverdb } },
+    transport: api.transport,
+    now: time.now,
+    sleep: time.sleep,
+    log: (line) => lines.push(line),
+    pageSize: 2,
+    ...extra,
+  });
+  const out = (type) => join(dir, 'forever', 'out', 'foreverdb', `${type}.jsonl`);
+  const records = (type) => readFileSync(out(type), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const record = (type, id) => records(type).find((r) => r.id === id);
+  const manifest = () => JSON.parse(readFileSync(join(dir, 'forever', 'out', 'foreverdb', 'manifest.json'), 'utf8'));
+  const state = () => JSON.parse(readFileSync(join(dir, 'forever', 'state', 'foreverdb.json'), 'utf8'));
+  return { dir, api, time, lines, run, out, records, record, manifest, state };
+}
+
+/** Every file under dir, recursively. */
+function filesUnder(dir) {
+  return readdirSync(dir, { recursive: true }).map((f) => join(dir, f)).filter((f) => statSync(f).isFile());
+}
+
+test('without an API key the CLI prints one skipped line, writes a manifest saying so and exits 0', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-foreverdb-cli-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({ foreverdb: { apiKey: '' } }));
+  const res = spawnSync(process.execPath, [join(root, 'tools', 'forever', 'foreverdb.mjs'), '--config', join(dir, 'config.json'), '--out', join(dir, 'forever')], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, 'skipped source=foreverdb reason=no-api-key\n');
+  const manifest = JSON.parse(readFileSync(join(dir, 'forever', 'out', 'foreverdb', 'manifest.json'), 'utf8'));
+  assert.equal(manifest.source, 'foreverdb');
+  assert.deepEqual(manifest.skipped, { reason: 'no-api-key' });
+  assert.deepEqual(manifest.types, {});
+  assert.equal(existsSync(join(dir, 'forever', 'raw')), false, 'no request was made');
+});
+
+test('a config with no foreverdb section is the same skip as an empty key', async (t) => {
+  const s = sandbox(t);
+  const result = await s.run({ config: {} });
+  assert.equal(result.skipped, 'no-api-key');
+  assert.equal(s.api.calls.length, 0);
+  assert.deepEqual(s.lines, ['skipped source=foreverdb reason=no-api-key']);
+});
+
+test('list endpoints are paged by limit and offset until the total, 100 rows a page by default', async (t) => {
+  const s = sandbox(t);
+  await s.run();
+  const items = s.api.calls.map((c) => new URL(c.url)).filter((u) => u.pathname === '/api/v1/items').map((u) => u.search);
+  assert.deepEqual(items, ['?limit=2&offset=0', '?limit=2&offset=2', '?limit=2&offset=4']);
+  assert.deepEqual(s.records('item').map((r) => r.id), [25, 2070, 2589, 6948, 19019]);
+  assert.equal(s.manifest().types.item.expected, 5);
+  assert.equal(s.manifest().types.item.collected, 5);
+  assert.equal(s.api.calls.length, FULL_PULL);
+
+  const d = sandbox(t);
+  await d.run({ pageSize: undefined });
+  const first = d.api.calls.map((c) => new URL(c.url)).find((u) => u.pathname === '/api/v1/items');
+  assert.equal(first.search, '?limit=100&offset=0');
+});
+
+test('records map to the contract: vendors sell, dungeon loot, recipes, quest starts and ends, seenInForever', async (t) => {
+  const s = sandbox(t);
+  await s.run();
+  const item = s.record('item', 19019);
+  assert.deepEqual({ ...item, hash: undefined }, {
+    id: 19019, type: 'item', source: 'foreverdb', hash: undefined,
+    fields: { name: 'Thunderfury, Blessed Blade of the Windseeker', quality: 5, itemLevel: 80, minLevel: 60, slot: 13, class: 2, subclass: 7, extra: { betaEvent: false } },
+  });
+  assert.match(item.hash, /^[0-9a-f]{64}$/);
+  const vendor = s.record('npc', 1250).fields;
+  assert.deepEqual([vendor.name, vendor.flags, vendor.sells, vendor.spawns, vendor.seenInForever], ['Drake Lindgren', ['vendor'], [2070, 4540], [{ uiMapId: 1429, x: 41.6, y: 65.5 }], true]);
+  assert.deepEqual(s.record('encounter', 1).fields.loot, [{ itemId: 5254, chance: 45.2 }]);
+  assert.equal(s.record('encounter', 1).fields.name, 'Rethilgore');
+  assert.deepEqual(s.record('npc', 3914).fields.loot, [{ itemId: 5254, chance: 45.2 }]);
+  assert.deepEqual(s.record('loot', 33).fields.loot, [{ itemId: 1489, chance: 0.02 }]);
+  assert.deepEqual(s.records('recipe').map((r) => [r.id, r.fields.name]), [[2329, "Elixir of Lion's Strength"], [2330, 'Minor Healing Potion']]);
+  const quest = s.record('quest', 783).fields;
+  assert.deepEqual([quest.faction, quest.seenInForever, quest.starts, quest.ends], ['A', true, [{ kind: 'npc', id: 823 }], [{ kind: 'npc', id: 197 }]]);
+  assert.equal(s.record('quest', 5).fields.seenInForever, false);
+  assert.deepEqual(s.record('quest', 5).fields.ends, [{ kind: 'object', id: 2002 }]);
+  assert.deepEqual(s.record('npc', 823).fields.spawns, [{ uiMapId: 1429, x: 48.17, y: 42.95 }]);
+  assert.equal(s.record('object', 2002).fields.spawns, undefined, 'a null location is no spawn');
+  assert.deepEqual(s.records('npc').map((r) => r.id), [197, 240, 823, 1250, 3914]);
+  assert.equal(s.record('talent', 130).fields.name, 'Deflection');
+  assert.deepEqual(s.records('zone').map((r) => r.fields.name), ['Durotar', 'Elwynn Forest']);
+  assert.equal(s.manifest().build, '1.60.1.70790');
+});
+
+test('the same input bytes give the same output bytes', async (t) => {
+  const a = sandbox(t);
+  const b = sandbox(t, { start: '2026-12-05T01:00:00Z' });
+  await a.run();
+  await b.run();
+  for (const type of ['item', 'npc', 'quest', 'recipe', 'encounter']) assert.equal(readFileSync(a.out(type), 'utf8'), readFileSync(b.out(type), 'utf8'), type);
+});
+
+test('requests are spaced to 30 a minute', async (t) => {
+  const s = sandbox(t);
+  await s.run();
+  assert.equal(s.api.calls.length, FULL_PULL);
+  assert.equal(s.time.elapsed(), (FULL_PULL - 1) * 2000, '60 s / 30 between request starts');
+});
+
+test('the daily cap stops the run cleanly; the next UTC day resumes without repeating a request', async (t) => {
+  const s = sandbox(t, { foreverdb: { dailyLimit: 10 }, start: '2026-12-03T20:00:00Z' });
+  const first = await s.run();
+  assert.equal(first.stopped, 'daily-limit');
+  assert.equal(s.api.calls.length, 10);
+  assert.equal(s.state().usage.requests, 10);
+  assert.ok(s.lines.some((l) => /^stopped source=foreverdb reason=daily-limit requestsToday=10\/10$/.test(l)), s.lines.join('\n'));
+
+  const again = await s.run();
+  assert.equal(again.stopped, 'daily-limit');
+  assert.equal(s.api.calls.length, 10, 'the same day makes no more requests');
+
+  s.time.advance(12 * HOUR);
+  const resumed = await s.run();
+  assert.equal(resumed.stopped, undefined);
+  assert.equal(s.api.calls.length, FULL_PULL, 'the second day fetches only what the first did not');
+  assert.equal(new Set(s.api.calls.map((c) => c.url)).size, FULL_PULL);
+  assert.equal(s.records('item').length, 5);
+  assert.equal(s.state().usage.requests, FULL_PULL - 10);
+});
+
+test('a 429 waits its Retry-After and retries the same page', async (t) => {
+  const s = sandbox(t);
+  let refused = false;
+  s.api.state.reply = (url) => {
+    if (!refused && url.includes('/items?')) {
+      refused = true;
+      return { status: 429, text: '{"error":"rate_limited"}', retryAfter: '7' };
+    }
+    return null;
+  };
+  const result = await s.run();
+  assert.equal(result.stopped, undefined);
+  assert.ok(s.time.sleeps.includes(7000), `sleeps ${s.time.sleeps}`);
+  const items = s.api.calls.filter((c) => c.url.includes('/items?limit=2&offset=0'));
+  assert.equal(items.length, 2);
+  assert.equal(s.records('item').length, 5);
+});
+
+test('a 402 (subscription_required) marks the day spent and stops', async (t) => {
+  const s = sandbox(t);
+  s.api.state.reply = (url) => (url.includes('/spells') ? { status: 402, text: '{"code":"subscription_required"}' } : null);
+  const result = await s.run();
+  assert.equal(result.stopped, 'quota-exhausted');
+  assert.equal(s.state().usage.requests, 5000);
+});
+
+test('a same-day rerun after a finished run makes no request', async (t) => {
+  const s = sandbox(t);
+  await s.run();
+  const before = readFileSync(s.out('item'), 'utf8');
+  s.time.advance(2 * HOUR);
+  await s.run();
+  assert.equal(s.api.calls.length, FULL_PULL);
+  assert.equal(readFileSync(s.out('item'), 'utf8'), before);
+});
+
+test('after the first full pull, changes-seen refreshes only the changed records', async (t) => {
+  const s = sandbox(t);
+  await s.run();
+  s.api.state.lists['/changes-seen'] = [
+    { kind: 'item', id: 2589, what: 'quality', verified: true },
+    { kind: 'npc', id: 823, what: 'level', verified: false },
+    ...FIXTURE.lists['/changes-seen'],
+  ];
+  s.time.advance(2 * DAY);
+  const result = await s.run();
+  const later = s.api.calls.slice(FULL_PULL).map((c) => new URL(c.url)).map((u) => u.pathname + u.search);
+  assert.deepEqual(later, ['/api/v1/meta', '/api/v1/changes-seen?limit=2&offset=0', '/api/v1/changes-seen?limit=2&offset=2', '/api/v1/items/2589']);
+  assert.equal(s.record('item', 2589).fields.quality, 2);
+  assert.equal(s.record('item', 25).fields.quality, 1);
+  assert.deepEqual(result.changes, { new: 2, refreshed: 1, unrefreshable: 1 });
+
+  s.time.advance(2 * DAY);
+  await s.run();
+  assert.equal(s.record('item', 2589).fields.quality, 2, 'a refresh stays applied on later runs');
+});
+
+test('a new build starts a fresh pull, sending the stored ETag so unchanged pages cost a 304', async (t) => {
+  const s = sandbox(t);
+  const itemsPage = 'https://foreverdb.net/api/v1/items?limit=2&offset=0';
+  s.api.state.etags[itemsPage] = '"items-0-v1"';
+  await s.run();
+  s.api.state.build = '1.60.1.71000';
+  s.time.advance(2 * DAY);
+  await s.run();
+  const later = s.api.calls.slice(FULL_PULL);
+  assert.equal(later.length, FULL_PULL);
+  assert.equal(later.find((c) => c.url === itemsPage).headers['If-None-Match'], '"items-0-v1"');
+  assert.equal(s.manifest().build, '1.60.1.71000');
+  assert.equal(s.records('item').length, 5);
+});
+
+test('the API key goes only into the request header, never into logs, state, cache or outputs', async (t) => {
+  const s = sandbox(t);
+  await s.run();
+  s.time.advance(2 * DAY);
+  s.api.state.reply = () => ({ status: 401, text: '{"error":"invalid_key"}' });
+  const result = await s.run();
+  assert.equal(result.stopped, 'http-401');
+  assert.equal(s.api.calls[0].headers['X-API-Key'], KEY, 'the key is sent');
+  assert.ok(s.lines.length > 5);
+  for (const line of s.lines) assert.ok(!line.includes(KEY), line);
+  const files = filesUnder(s.dir);
+  assert.ok(files.length > 20, `${files.length} files`);
+  for (const f of files) assert.ok(!readFileSync(f, 'utf8').includes(KEY), f);
+});
