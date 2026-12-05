@@ -33,9 +33,12 @@
 //   questie (quest): name, level, minLevel, classes/races (0 = no restriction, left absent), objectives.
 // A source not in the order ranks after every listed one, by name.
 //
-// Conflicts: the values of a field from every source that has it, kept when two of them of the winner's kind (number,
-// string, boolean, array, object, null) differ by canonical JSON. A value of another kind (Wowhead's slot label
-// "Main Hand" against db2's inventory type 21) is a different encoding, not a disagreement, and is not compared.
+// Conflicts: the values of a field from every source that has it, kept when two of them of the winner's kind differ
+// beyond formatting (./values.mjs compareKeys: text case, punctuation and articles, "1,400" against 1400, money
+// strings against copper, points at the coarser source's precision, sets in any order). A value of another kind
+// (Wowhead's slot label "Main Hand" against db2's inventory type 21) is a different encoding and is not compared. A
+// field whose values differ in formatting only is no conflict; the manifest counts it under formatOnly. Either way the
+// stored value is the winner's, as its source gave it.
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -43,8 +46,9 @@ import { once } from 'node:events';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
 import { canonical, hashFile, hashJsonl, readJsonl, sha256, sortKeys } from './lib/jsonl.mjs';
+import { compareKeys } from './values.mjs';
 
-export const VERSION = 1;
+export const VERSION = 2;
 export const ORDER = Object.freeze(['observed', 'db2', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'foreverdb', 'questie']);
 /** type -> field -> order, for a field whose order differs from ORDER; '*' is a type's own default. */
 export const PRECEDENCE = Object.freeze({});
@@ -59,7 +63,6 @@ export function precedenceFor(type, field) {
   return [...(row?.[field] ?? row?.['*'] ?? ORDER)];
 }
 
-const kindOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
 const rankOf = (order) => (source) => {
   const i = order.indexOf(source);
   return i < 0 ? order.length : i;
@@ -82,7 +85,7 @@ function flatFields(fields) {
 
 /**
  * One store record from each source's fields for (type, id): bySource is { <source>: fields }. Returns { record,
- * conflictFields }.
+ * conflictFields, formatOnlyFields }: formatOnlyFields differ between sources in formatting only (./values.mjs).
  */
 export function mergeEntity(type, id, bySource) {
   const flat = Object.fromEntries(Object.entries(bySource).map(([s, f]) => [s, flatFields(f)]));
@@ -91,6 +94,7 @@ export function mergeEntity(type, id, bySource) {
   const extra = {};
   const sources = {};
   const conflicts = [];
+  const formatOnly = [];
   for (const name of names) {
     const order = precedenceFor(type, name.startsWith('extra.') ? name.slice(6) : name);
     const has = Object.keys(flat).filter((s) => name in flat[s]).sort(bySourceRank(order));
@@ -99,13 +103,14 @@ export function mergeEntity(type, id, bySource) {
     if (name.startsWith('extra.')) extra[name.slice(6)] = value;
     else fields[name] = value;
     sources[name] = winner;
-    const comparable = has.filter((s) => kindOf(flat[s][name]) === kindOf(value));
-    if (new Set(comparable.map((s) => canonical(flat[s][name]))).size > 1) {
+    const { kinds, keys } = compareKeys(name, has.map((s) => flat[s][name]));
+    const comparable = has.filter((_s, i) => kinds[i] === kinds[0]);
+    if (new Set(keys.filter((_k, i) => kinds[i] === kinds[0])).size > 1) {
       conflicts.push({ field: name, values: Object.fromEntries(comparable.map((s) => [s, flat[s][name]])) });
-    }
+    } else if (new Set(comparable.map((s) => canonical(flat[s][name]))).size > 1) formatOnly.push(name);
   }
   if (Object.keys(extra).length) fields.extra = extra;
-  return { record: { id, type, fields, sources, conflicts }, conflictFields: conflicts.map((c) => c.field) };
+  return { record: { id, type, fields, sources, conflicts }, conflictFields: conflicts.map((c) => c.field), formatOnlyFields: formatOnly };
 }
 
 /** A store line: id and type first, the rest with sorted keys. */
@@ -276,12 +281,12 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   for (const [s, data] of Object.entries(loaded)) if (data) streams.push({ source: s, type, records: fromArray(data.records) });
 
   const want = namedMissing(manifests, type);
-  const stats = { collected: 0, bySource: {}, singleSource: 0, singleSourceBy: {}, conflicts: {}, conflictRecords: 0, notInClient: 0 };
+  const stats = { collected: 0, bySource: {}, singleSource: 0, singleSourceBy: {}, conflicts: {}, conflictRecords: 0, formatOnly: {}, notInClient: 0 };
   const tmp = join(storeDir, `${type}.jsonl.tmp`);
   const out = createWriteStream(tmp, { encoding: 'utf8' });
   try {
     for await (const { id, bySource } of mergeStreams(streams)) {
-      const { record, conflictFields } = mergeEntity(type, id, bySource);
+      const { record, conflictFields, formatOnlyFields } = mergeEntity(type, id, bySource);
       if (!out.write(`${storeLine(record)}\n`)) await once(out, 'drain');
       const from = Object.keys(bySource);
       stats.collected += 1;
@@ -293,6 +298,7 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
       if (!from.includes('db2')) stats.notInClient += 1;
       for (const f of conflictFields) stats.conflicts[f] = (stats.conflicts[f] ?? 0) + 1;
       if (conflictFields.length) stats.conflictRecords += 1;
+      for (const f of formatOnlyFields) stats.formatOnly[f] = (stats.formatOnly[f] ?? 0) + 1;
       want.delete(id);
       if (stats.collected % PROGRESS_EVERY === 0) log(`progress ${type} done=${stats.collected}`);
     }
@@ -322,7 +328,7 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
     missing: missingIds.slice(0, MISSING_CAP).map((id) => ({ id, reasons: want.get(id) })),
     missingCount: Math.max(missingIds.length, expected === null ? 0 : expected - stats.collected),
   };
-  log(`done ${type} collected=${entry.collected} expected=${expected ?? '?'} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords}`);
+  log(`done ${type} collected=${entry.collected} expected=${expected ?? '?'} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords} formatOnly=${Object.values(entry.formatOnly).reduce((a, b) => a + b, 0)}`);
   return { entry, skipped: false };
 }
 
