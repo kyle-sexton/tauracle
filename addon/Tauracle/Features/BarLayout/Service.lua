@@ -510,7 +510,7 @@ local function placeAll(s)
 end
 
 local NOT_NEW = { profession = true, shared = true, skip = true }
-local NEW_KEYS = { 6, 7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5 }
+local NEW_KEYS = { 6, 7, 8, 9, 10, 11, 12 }
 
 local function shownAfter(s, base, name)
   for slot = 1, 120 do
@@ -538,7 +538,7 @@ local function placeNew(s)
           if at then
             s.out[at] = spellAction(s, item)
           else
-            s.notPlaced[#s.notPlaced + 1] = { name = name, why = "no empty slot on the " .. page.label }
+            s.notPlaced[#s.notPlaced + 1] = { name = name, why = "no free key 6-12 on the " .. page.label }
           end
         end
       end

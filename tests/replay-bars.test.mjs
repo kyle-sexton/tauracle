@@ -27,10 +27,14 @@ test(`bar replay: ${CHARACTER}'s real bars and macros`, { skip }, async (t) => {
   t.diagnostic(formatReplay(CHARACTER, out));
   const bear = out.pages.find((p) => p.key === 'bear');
 
-  await t.test('Bear Form key 1 casts Maul and key 2 Demoralizing Roar, and no Bear Form key is empty', () => {
+  await t.test('Bear Form key 1 casts Maul and key 2 Demoralizing Roar', () => {
     assert.ok(bear, `no Bear Form page laid out: ${JSON.stringify(out.pages.map((p) => p.key))}`);
     assert.deepEqual(bear.keys.slice(0, 2).map((k) => k.casts), ['Maul', 'Demoralizing Roar']);
-    assert.deepEqual(bear.keys.filter((k) => !k.action).map((k) => k.key), []);
+  });
+
+  await t.test('no new spell lands on keys 1 to 5 of a page, which hold their role only', () => {
+    const added = out.changes.filter((c) => /=empty>/.test(c)).map((c) => Number(c.split('=')[0]));
+    assert.deepEqual(added.filter((slot) => out.pages.some((p) => slot > (p.page - 1) * 12 && slot <= (p.page - 1) * 12 + 5)), []);
   });
 
   await t.test('no TAUR macro drops its Bear Form branch', () => {

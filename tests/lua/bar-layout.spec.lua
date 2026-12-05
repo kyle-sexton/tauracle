@@ -477,20 +477,33 @@ describe("bar layout: bars follow training", function()
     expect(contains(text, "Cower")).to_equal(false)
   end)
 
-  it("puts a newly learned Challenging Roar on the one empty Bear Form key, key 3, with keys 6 to 12 full", function()
-    local result = Layout.Propose(input("DRUID", "Feral Combat", BEAR, DRUID_KNOWN, { 5487 }, SEEN))
-    expect(at(result, 99)).to_equal("Challenging Roar")
-    expect(changedSlots(result)).to_equal("99=Challenging Roar")
-  end)
-
-  it("names a new spell with no empty slot on its page as not placed", function()
-    local full = {}
-    for slot, a in pairs(BEAR) do full[slot] = a end
-    full[99] = { kind = "spell", id = 6603, name = "Attack" }
-    local result = Layout.Propose(input("DRUID", "Feral Combat", full, DRUID_KNOWN, { 5487 }, SEEN))
-    expect(#result.changes).to_equal(0)
-    expect(has(result.notPlaced, function(n) return n.name == "Challenging Roar" and n.why == "no empty slot on the Bear Form bar" end)).to_equal(true)
-  end)
+  local function page(base, empty, fill)
+    local actions = { [1] = { kind = "spell", id = 6603, name = "Attack" } }
+    for k = 1, 12 do actions[base + k] = k ~= empty and fill or nil end
+    return actions
+  end
+  local DASH = { kind = "spell", id = 1850, name = "Dash" }
+  local ATTACK = { kind = "spell", id = 6603, name = "Attack" }
+  local HEARTHSTONE = { kind = "item", id = 6948, name = "Hearthstone" }
+  local NO_FREE = {
+    { what = "Challenging Roar on the Bear Form bar", class = "DRUID", spec = "Feral Combat", known = DRUID_KNOWN, forms = { 5487 },
+      seen = SEEN, actions = page(96, 3, ATTACK), spell = "Challenging Roar", empty = 99, label = "Bear Form bar" },
+    { what = "Cower on the Cat Form bar", class = "DRUID", spec = "Feral Combat", known = DRUID_KNOWN, forms = { 768 },
+      seen = SEEN, actions = page(72, 5, DASH), spell = "Cower", empty = 77, label = "Cat Form bar" },
+    { what = "Challenging Shout on the Battle Stance bar", class = "WARRIOR", spec = "Arms",
+      known = { { name = "Battle Stance", id = 2457 }, { name = "Attack", id = 6603 }, { name = "Challenging Shout", id = 1161 } },
+      forms = { 2457 }, seen = { ["Battle Stance"] = 2457, Attack = 6603 }, actions = page(72, 4, HEARTHSTONE),
+      spell = "Challenging Shout", empty = 76, label = "Battle Stance bar" },
+  }
+  for _, c in ipairs(NO_FREE) do
+    it("never puts a new " .. c.what .. " on an empty key of 1 to 5 when keys 6 to 12 are full, and names it not placed", function()
+      local result = Layout.Propose(input(c.class, c.spec, c.actions, c.known, c.forms, c.seen))
+      expect(at(result, c.empty)).to_equal(nil)
+      expect(has(result.changes, function(ch) return ch.to and ch.to.name == c.spell end)).to_equal(false)
+      expect(has(result.notPlaced, function(n) return n.name == c.spell and n.why == "no free key 6-12 on the " .. c.label end)).to_equal(true)
+      expect(contains(Layout.PreviewText(result, c.spec), "Not placed: " .. c.spell .. " (no free key 6-12 on the " .. c.label .. ")")).to_equal(true)
+    end)
+  end
 
   it("puts a warrior's new Taunt on the Defensive Stance bar only, the page its entry names", function()
     local known = { { name = "Battle Stance", id = 2457 }, { name = "Defensive Stance", id = 71 }, { name = "Taunt", id = 355 } }
