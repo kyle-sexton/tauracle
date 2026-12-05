@@ -20,6 +20,7 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 - `node tools/route.mjs [--aggregate]`: compile RestedXP's Forever guides into `addon/Tauracle_Route<Faction>/Route.lua`, one LoadOnDemand addon per faction that Tauracle loads after login (zone names from QuestieDB's zone table); `--aggregate` instead builds each faction's `Aggregate.lua` from `data/quests/`. Run `node tools/link.mjs` once after the first run.
 - `node tools/journal.mjs --character <name> [--kind <kind>] [--last]`: read the Journal after `/reload`; `--boot` prints the last boot trace (`Core/Boot.lua`).
 - `node tools/ask.mjs --character <name>`: the latest gear and bag snapshot.
+- `node tools/replay-bars.mjs [--character Turok] [--json]`: run the combat setup and bar layout preview in wasmoon on the character's real save, `macros-cache.txt` and `data/forever` spell list; prints what each form page key casts. `npm test` asserts Turok's Bear keys when those files exist.
 - `node tools/snapshot.mjs --character <name>`: turn `/taur dump quests` output into test fixtures; `--all` (game closed) turns `/taur dump quests all` into `data/quests/*.json`.
 
 Driving the addon in the running game (computer use, read-back, write gates): `.claude/skills/control-tauracle/` (read by `/app-control:drive`).
