@@ -1160,7 +1160,7 @@ function Route:View(step, ctx, st, waiting, note)
   local quests, unavailable = {}, {}
   for _, element in ipairs(step.elements) do
     local status = element.text and ns.RoutePort.Element(element, ctx, st)
-    if status == "open" then quests[#quests + 1] = questText(element, ctx.level) end
+    if status == "open" or (status == "unfinished" and element.kind == "turnin") then quests[#quests + 1] = questText(element, ctx.level) end
     if status == "unavailable" then unavailable[#unavailable + 1] = element end
   end
   if #quests > 0 then parts[#parts + 1] = table.concat(quests, ", ") end

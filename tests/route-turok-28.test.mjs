@@ -108,8 +108,8 @@ test('route: Turok (28) with Steelsnap\'s Rib 0/1 is never sent to hand Steelsna
   for (const e of out.landed?.open ?? []) {
     if (e.kind === 'turnin') assert.ok(ready.has(e.questId), `Realign landed on a turn-in of ${e.questId}, not ready in the log`);
   }
-  assert.notEqual(out.walk[0].id, TURNIN, 'the walk from the saved #134 mark moves off the unfinished turn-in');
-  assert.ok(!out.walk.some((s) => s.open.some((e) => e.kind === 'turnin' && e.questId === STEELSNAP)), 'no step shown offers the Steelsnap turn-in');
+  assert.equal(out.walk[0].id, TURNIN, 'the walk from the saved #134 mark waits there, as RXPGuides does until the quest is turned in');
+  assert.ok(!out.walk.some((s) => s.open.some((e) => e.kind === 'turnin' && e.questId === STEELSNAP)), 'no step offers the Steelsnap turn-in as ready to hand in');
   assert.equal(out.kept, true, 'Steelsnap stays on the route (Port.Ahead or Port.Behind)');
   assert.equal(out.readyWalk[0].id, TURNIN, 'with Steelsnap\'s Rib 1/1 the walk stops at the turn-in');
 });

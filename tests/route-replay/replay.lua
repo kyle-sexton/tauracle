@@ -436,7 +436,9 @@ end
 local function finish(step, ctx)
   local n = 0
   for _, e in ipairs(step.elements) do
-    if Port.Element(e, ctx, st) == "open" then
+    local status = Port.Element(e, ctx, st)
+    if status == "unfinished" and e.kind == "turnin" and not e.skipIfIncomplete then log.complete[e.questId], status = true, "open" end
+    if status == "open" then
       n = n + 1
       if e.kind == "accept" then log.inLog[e.questId] = true
       elseif e.kind == "complete" then log.complete[e.questId] = true
