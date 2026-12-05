@@ -523,6 +523,7 @@ local NOT_NEW = { profession = true, shared = true, skip = true }
 local NEW_KEYS = { 6, 7, 8, 9, 10, 11, 12 }
 
 local function shownAfter(s, base, name)
+  for _, n in ipairs(s.input.stance or {}) do if n == name then return true end end
   for slot = 1, 120 do
     local a = s.out[slot]
     if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + 12) or (slot >= 25 and slot <= 72)) then
@@ -533,10 +534,10 @@ local function shownAfter(s, base, name)
 end
 
 local function placeNew(s)
-  if not s.input.seen then return end
+  local placed = s.input.placed or {}
   for _, k in ipairs(s.input.known or {}) do
     local name = nameOf(k)
-    local item = s.input.seen[name] == nil and lookup(s.index, name)
+    local item = not placed[name] and lookup(s.index, name)
     if item and not IS_MAIN[item.role] and not NOT_NEW[item.role] and not item.shared then
       for _, page in ipairs(s.pages) do
         local base = (page.page - 1) * 12

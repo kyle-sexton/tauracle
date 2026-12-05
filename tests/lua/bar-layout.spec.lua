@@ -166,7 +166,7 @@ describe("bar layout: Turok's bars (druid, level 24) move role spells only", fun
   it("gives Cat Form keys 6 to 10 what TAUR_Attack and TAUR_Finisher cast in body order (Rip in a group, Ferocious Bite solo), Rip off key 4 for Faerie Fire", function()
     expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,Faerie Fire,Prowl,Shred,Claw,Rip,Ferocious Bite,-,-,-")
     expect(contains(text, "Cat Form bar 4: Rip -> Faerie Fire (Rip moves to Cat Form bar 8)")).to_equal(true)
-    expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Rip,Ferocious Bite,-,-,-")
+    expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Rip,Ferocious Bite,Prowl,-,-")
     expect(contains(text, "TAUR_Finisher casts: Attack (")).to_equal(true)
     expect(contains(text, "Ferocious Bite (Cat Form bar 9, Prowl bar 9)")).to_equal(true)
     expect(string.match(text, "TAUR_Finisher casts:[^\n]*Rip") ~= nil).to_equal(true)
@@ -191,7 +191,7 @@ describe("bar layout: the owner's druid bars", function()
 
   it("puts the spells the page's macros cast on keys 6 to 10 in the order they cast them; Prowl stays on key 5", function()
     expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,Faerie Fire,Prowl,Shred,Claw,Rip,-,-,-,-")
-    expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Rip,-,-,-,-")
+    expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Rip,Prowl,-,-,-")
     expect(contains(Layout.PreviewText(result, "Feral Combat"), "Cat Form bar 3: Shred -> empty (Shred moves to Cat Form bar 6)")).to_equal(true)
   end)
 
@@ -214,7 +214,7 @@ describe("bar layout: the owner's druid bars", function()
     local later = Layout.Propose(druid(applied(first, r).actions, { [5221] = true }))
     local slots = {}
     for i, c in ipairs(later.changes) do slots[i] = c.slot end
-    expect(slots).to_equal({ 80, 92 })
+    expect(slots).to_equal({ 80, 93 })
     expect(at(later, 80)).to_equal("Shred")
   end)
 
@@ -277,8 +277,8 @@ describe("bar layout: an Orc warrior's stances", function()
   local result = Layout.Propose(input)
 
   it("lays out the Battle and Defensive Stance pages only, the same key the same role on each", function()
-    expect(bar(result, 73)).to_equal("Heroic Strike,Charge,Rend,Thunder Clap,Hamstring,Bloodrage,-,-,-,-,-,-")
-    expect(bar(result, 85)).to_equal("Heroic Strike,Taunt,Rend,Thunder Clap,-,Sunder Armor,-,-,-,-,-,-")
+    expect(bar(result, 73)).to_equal("Heroic Strike,Charge,Rend,Thunder Clap,Hamstring,Bloodrage,Sunder Armor,-,-,-,-,-")
+    expect(bar(result, 85)).to_equal("Heroic Strike,Taunt,Rend,Thunder Clap,-,Sunder Armor,Bloodrage,-,-,-,-,-")
     for slot = 97, 108 do expect(result.proposed[slot]).to_equal(nil) end
     for slot = 1, 12 do expect(result.proposed[slot]).to_equal(nil) end
   end)
@@ -462,6 +462,36 @@ describe("bar layout: not placed only when the page shows the spell nowhere", fu
   end
 end)
 
+describe("bar layout: a spell the stance bar shows is on every page", function()
+  local CASES = {
+    { class = "DRUID", spec = "Feral Combat", form = { name = "Cat Form", id = 768 }, spell = { name = "Aquatic Form", id = 1066 } },
+    { class = "DRUID", spec = "Feral Combat", form = { name = "Cat Form", id = 768 }, spell = { name = "Travel Form", id = 783 } },
+    { class = "ROGUE", spec = "Combat", spell = { name = "Stealth", id = 1784 } },
+    { class = "PALADIN", spec = "Retribution", spell = { name = "Devotion Aura", id = 465 } },
+    { class = "PRIEST", spec = "Shadow", spell = { name = "Shadowform", id = 15473 } },
+    { class = "SHAMAN", spec = "Enhancement", spell = { name = "Ghost Wolf", id = 2645 } },
+  }
+  local function propose(c, stance)
+    local known = { c.spell }
+    if c.form then known[#known + 1] = c.form end
+    return Layout.Propose({ roles = __roles, class = c.class, spec = c.spec, actions = {}, known = known,
+      knownId = function(id) return (c.form and id == c.form.id) or id == c.spell.id end, macros = {}, plan = {}, casts = {},
+      stance = stance })
+  end
+  local function touched(result, c)
+    return has(result.changes, function(ch) return ch.to and ch.to.name == c.spell.name end)
+      or has(result.notPlaced, function(n) return n.name == c.spell.name end)
+  end
+  for _, c in ipairs(CASES) do
+    it(c.class .. " " .. c.spell.name .. " on the stance bar is neither placed nor listed as not placed", function()
+      expect(touched(propose(c, { c.spell.name }), c)).to_equal(false)
+    end)
+    it(c.class .. " " .. c.spell.name .. " off the stance bar is caught up onto its page", function()
+      expect(touched(propose(c, {}), c)).to_equal(true)
+    end)
+  end
+end)
+
 describe("bar layout: bars follow training", function()
   local function input(class, spec, actions, known, forms, seen)
     local ids = {}
@@ -497,15 +527,55 @@ describe("bar layout: bars follow training", function()
     expect(at(result, 78)).to_equal("Dash")
   end)
 
-  it("leaves Cower off once the last preview saw it, so a spell the player took off stays off", function()
-    local seen = {}
-    for k, v in pairs(SEEN) do seen[k] = v end
-    seen.Cower = 8998
-    local result = Layout.Propose(input("DRUID", "Feral Combat", CAT, DRUID_KNOWN, { 768 }, seen))
-    expect(at(result, 79)).to_equal(nil)
-    local text = Layout.PreviewText(result, "Feral Combat")
-    expect(contains(text, "Cower")).to_equal(false)
-  end)
+  local CATCH_UP = {
+    { page = "Bear Form bar", class = "DRUID", spec = "Feral Combat", form = { name = "Bear Form", id = 5487 }, base = 96,
+      spell = { name = "Challenging Roar", id = 5209 } },
+    { page = "Cat Form bar", class = "DRUID", spec = "Feral Combat", form = { name = "Cat Form", id = 768 }, base = 72,
+      spell = { name = "Cower", id = 8998 } },
+    { page = "Battle Stance bar", class = "WARRIOR", spec = "Arms", form = { name = "Battle Stance", id = 2457 }, base = 72,
+      spell = { name = "Challenging Shout", id = 1161 } },
+  }
+  local function catchUp(c, opts)
+    local actions = {}
+    for k = 6, opts.full and 12 or 10 do actions[c.base + k] = { kind = "item", id = 6948, name = "Hearthstone" } end
+    if opts.onKey12 then actions[c.base + 12] = { kind = "spell", id = c.spell.id, name = c.spell.name } end
+    local seen = { [c.form.name] = c.form.id, [c.spell.name] = c.spell.id }
+    local i = input(c.class, c.spec, actions, { c.form, c.spell }, { c.form.id }, seen)
+    i.placed = opts.placed and { [c.spell.name] = true } or nil
+    return Layout.Propose(i)
+  end
+  local function placedOn(result, c)
+    local list = {}
+    for _, ch in ipairs(result.changes) do
+      if ch.to and ch.to.name == c.spell.name then list[#list + 1] = ch.slot - c.base end
+    end
+    return table.concat(list, ",")
+  end
+  local function listedNot(result, c)
+    return has(result.notPlaced, function(n) return n.name == c.spell.name end)
+  end
+  for _, c in ipairs(CATCH_UP) do
+    it(c.page .. ": " .. c.spell.name .. ", known since before the last preview and never placed, takes key 11", function()
+      local result = catchUp(c, {})
+      expect(placedOn(result, c)).to_equal("11")
+      expect(listedNot(result, c)).to_equal(false)
+    end)
+    it(c.page .. ": " .. c.spell.name .. ", placed by an Apply and taken off since, stays off and unlisted", function()
+      local result = catchUp(c, { placed = true })
+      expect(placedOn(result, c)).to_equal("")
+      expect(listedNot(result, c)).to_equal(false)
+    end)
+    it(c.page .. ": " .. c.spell.name .. " already on key 12 is left there and placed nowhere else", function()
+      local result = catchUp(c, { onKey12 = true })
+      expect(placedOn(result, c)).to_equal("")
+      expect(at(result, c.base + 12)).to_equal(c.spell.name)
+    end)
+    it(c.page .. ": " .. c.spell.name .. " with keys 6 to 12 full is not placed, and the preview says why", function()
+      local result = catchUp(c, { full = true })
+      expect(placedOn(result, c)).to_equal("")
+      expect(contains(Layout.PreviewText(result, c.spec), "Not placed: " .. c.spell.name .. " (no free key 6-12 on the " .. c.page .. ")")).to_equal(true)
+    end)
+  end
 
   local function page(base, empty, fill)
     local actions = { [1] = { kind = "spell", id = 6603, name = "Attack" } }
@@ -794,7 +864,7 @@ describe("bar layout undo", function()
     now[73] = { kind = "spell", name = "Charge" }
     local u = undo(now)
     expect(u.changed).to_equal({ 73 })
-    expect(u.kept).to_equal({ 78 })
+    expect(u.kept).to_equal({ 78, 90 })
     expect(#u.broken + #u.stuck).to_equal(0)
     expect(u.bars[73].name).to_equal("Charge")
     expect(u.bars[78].name).to_equal("Battle Shout")

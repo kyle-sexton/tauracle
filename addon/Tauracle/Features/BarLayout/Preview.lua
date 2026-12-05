@@ -40,6 +40,18 @@ local function state()
   return c.barLayout
 end
 
+local function placedBy(s)
+  if type(s.placed) ~= "table" then
+    s.placed = {}
+    local undo = type(s.undo) == "table" and s.undo or {}
+    for slot, a in pairs(type(undo.after) == "table" and undo.after or {}) do
+      local was = type(undo.before) == "table" and undo.before[slot]
+      if type(a) == "table" and a.kind == "spell" and a.name and not (was and was.name == a.name) then s.placed[a.name] = true end
+    end
+  end
+  return s.placed
+end
+
 -- The spec the layout is for: the talent tab with the most points (the bySpec roles key on it), and its label, with
 -- the spec group when the character has two.
 local function specOf()
@@ -81,10 +93,12 @@ function Layout:Read()
   local plan = ns.Plan:Get().macros or {}
   local spec, label = specOf()
   local casts, order, names = self.Casts(plan, { known = api.KnowsSpell, spellName = api.SpellName })
+  local stance = {}
+  for _, f in ipairs(api.StanceSpells()) do stance[#stance + 1] = f.name end
   local items = ns.Features:IsOn("barLayoutItems")
   return { roles = roles, class = api.PlayerClass(), spec = spec, mode = ns.Plan:Profile(), actions = actions, known = api.SpellbookTop(),
     knownId = api.KnowsSpell, macros = macros, plan = plan, bound = bound(plan), dropped = dropped(plan),
-    casts = casts, castOrder = order, castNames = names, seen = state().seen, fillItems = items,
+    casts = casts, castOrder = order, castNames = names, seen = state().seen, placed = placedBy(state()), stance = stance, fillItems = items,
     bags = items and api.BagUsables() or nil, mounts = items and api.KnownMounts() or nil,
     level = items and api.PlayerLevel() or nil, faction = items and api.PlayerFaction() or nil }, label
 end
@@ -260,6 +274,10 @@ function Layout:Apply()
     ns.Journal:Append("bar-layout", "apply", { changes = #result.changes, refused = join(stuck, tostring) })
     return report({ "Nothing changed: Tauracle cannot make these changes without taking something off your bars: "
       .. table.concat(where, ", ") .. "." })
+  end
+  local placed = placedBy(state())
+  for _, c in ipairs(result.changes) do
+    if c.to and c.to.kind == "spell" and not (c.from and c.from.name == c.to.name) then placed[c.to.name] = true end
   end
   local record = undoRecord(state().undo, result.changes)
   state().undo = record

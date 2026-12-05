@@ -55,6 +55,7 @@ api.SpellbookTop = function() return book end
 api.KnowsSpell = function(id) return id == 768 or id == 1082 or id == 20549 or id == 6603 or id == 5185 end
 api.SpellName = function(id) return NAMES[id] end
 api.FormIndex = function(id) return id == 768 and 1 or nil end
+api.StanceSpells = function() return { { id = 768, name = "Cat Form" } } end
 api.SpellSubtext = function(id) return id == 5187 and "Rank 3" or "Rank 1" end
 api.ItemCount = function(id) return id == 6948 and 1 or 0 end
 api.ItemName = function() return "Hearthstone" end
@@ -391,5 +392,23 @@ describe("Bar layout side-bar items in the game", function()
     expect(string.find(shown, "(item)", 1, true)).to_equal(nil)
     expect(string.find(shown, "(mount)", 1, true)).to_equal(nil)
     ns.Settings:Set("barLayoutItems", true)
+  end)
+  it("catches up a known spell no button of its page shows, but never offers again one an Apply placed and the player took off", function()
+    for slot = 1, 120 do slots[slot] = nil end
+    slots[1], slots[73] = { kind = "macro", name = "TAUR_Attack" }, { kind = "macro", name = "TAUR_Attack" }
+    book[#book + 1] = { name = "Tiger's Fury", id = 1312152 }
+    local function furySlots(result)
+      local list = {}
+      for _, c in ipairs(result.changes) do if c.to and c.to.name == "Tiger's Fury" then list[#list + 1] = c.slot end end
+      return list
+    end
+    expect(#furySlots(Layout.Propose(Layout:Read()))).to_equal(1)
+    Layout:Preview()
+    Layout:Apply()
+    local at
+    for slot = 73, 84 do if slots[slot] and slots[slot].name == "Tiger's Fury" then at = slot end end
+    expect(at ~= nil).to_equal(true)
+    slots[at] = nil
+    expect(furySlots(Layout.Propose(Layout:Read()))).to_equal({})
   end)
 end)
