@@ -55,6 +55,8 @@ export const RETRY_DAYS = 7;
  * lock: no failure of the page, so it is not recorded.
  */
 const STOPPED = /--cache-only|--dry-run|at or below the floor|budget of \d+ credits is spent|daily cap of \d+ credits is spent|firecrawl credit check failed|could not take .*\.lock/;
+/** tools/web.mjs codes for a url Wowhead has no page at. */
+const NOT_FOUND_CODE = /^(HTTP_404|HTTP_410|NOT_FOUND)$/;
 /** A failure reason as committed to checked.json: each absolute file path cut to its file name. */
 export const portableReason = (reason) => reason
   .replace(/(?<![A-Za-z])[A-Za-z]:[\\/][^\s'"]*/g, (p) => p.split(/[\\/]/).at(-1))
@@ -542,8 +544,8 @@ export async function runConsensus(deps) {
         tip = parseTooltip(rawBody(t.text));
       } catch (error) {
         if (error instanceof ParseError) throw error;
-        absent = error instanceof NotFoundError;
-        lines.push(absent ? `quest=${questId} skipped source=wowhead reason="Wowhead has no quest ${questId} (${error.message})"`
+        absent = error instanceof NotFoundError || NOT_FOUND_CODE.test(error.code === 'RECENTLY_FAILED' ? error.failure?.code ?? '' : error.code ?? '');
+        lines.push(absent ? `quest=${questId} skipped source=wowhead reason="Wowhead has no quest ${questId} (${portableReason(error.message)})"`
           : `quest=${questId} skipped source=wowhead-tooltip reason="${error.message}"`);
       }
       const prior = state[questId];

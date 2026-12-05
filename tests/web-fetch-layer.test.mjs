@@ -177,6 +177,29 @@ test('a permanent firecrawl failure is recorded, and the retry spends no credit'
   assert.equal(ledger(opts).creditsToday, 1);
 });
 
+for (const [name, reply, code] of [
+  ['a 404', { status: 404, text: '{"error":"Entity not found"}' }, 'HTTP_404'],
+  ['a 410', { status: 410, text: '' }, 'HTTP_410'],
+  ['a 200 whose body is Wowhead\'s Entity not found', { status: 200, text: '{"error":"Entity not found"}' }, 'NOT_FOUND'],
+]) {
+  test(`a plain reply of ${name} is not found (Wowhead refuses with 403, PLAN.md D13): no firecrawl call, no credit, recorded as permanent`, async (t) => {
+    const { calls, opts, time } = sandbox(t, { plain: async () => reply });
+    await assert.rejects(fetchPage(TIP, { ...opts, maxAgeDays: 1 }), (e) => e.code === code);
+    assert.equal(calls.firecrawl, 0);
+    assert.equal(ledger(opts).creditsToday ?? 0, 0);
+    assert.equal(cacheRecord(TIP, opts).failure.code, code);
+    time.advanceDays(1);
+    await assert.rejects(fetchPage(TIP, { ...opts, maxAgeDays: 1 }), (e) => e.code === 'RECENTLY_FAILED');
+  });
+}
+
+test('a plain 403 still falls through to firecrawl', async (t) => {
+  const { calls, opts } = sandbox(t, { plain: async () => ({ status: 403, text: '' }) });
+  const page = await fetchPage('https://www.wowhead.com/forever/item=8', opts);
+  assert.equal(page.via, 'firecrawl');
+  assert.equal(calls.firecrawl, 1);
+});
+
 test('webLimits.failureRetryDays sets the window and force bypasses it', async (t) => {
   const { calls, opts, time, setReply } = sandbox(t);
   const limits = { ...opts.limits, failureRetryDays: 1 };

@@ -232,10 +232,14 @@ async function plainRequest(url, opts, headers) {
   if (res.status === 304) return { notModified: true, etag: res.etag, lastModified: res.lastModified };
   if (res.status < 200 || res.status >= 300) return { failure: { code: `HTTP_${res.status}`, reason: `HTTP ${res.status}`, status: res.status }, retryAfter: res.retryAfter };
   if (REFUSED.test(res.text)) return { failure: { code: 'WAF', reason: `challenge page (HTTP ${res.status})`, status: res.status } };
+  if (ENTITY_NOT_FOUND.test(res.text)) return { failure: { code: 'NOT_FOUND', reason: `Entity not found (HTTP ${res.status})`, status: res.status } };
   return { ok: true, text: res.text, etag: res.etag, lastModified: res.lastModified };
 }
 
 const PLAIN_BEFORE_FALLBACK = /^(HTTP_5\d\d|NETWORK)$/;
+/** Wowhead refuses a plain request with 403 or a challenge page, so these mean the url has no page: no firecrawl. */
+const NOT_FOUND = /^(HTTP_404|HTTP_410|NOT_FOUND)$/;
+const ENTITY_NOT_FOUND = /^\s*\{\s*"error"\s*:\s*"Entity not found"\s*\}\s*$/;
 
 const fresh = (at, maxAgeDays, now) => maxAgeDays !== undefined && at && now() - new Date(at) <= maxAgeDays * DAY_MS;
 
@@ -296,7 +300,7 @@ export async function fetchPage(url, opts) {
   if (plain.ok) body = plain.text;
   else {
     const failed = plain.failure ?? { code: `HTTP_304`, reason: 'HTTP 304 to an unconditional request', status: 304 };
-    if (!fallback) {
+    if (!fallback || NOT_FOUND.test(failed.code)) {
       await recordFailure(failed);
       throw typed(failed.code, `${url}: ${failed.reason}`);
     }

@@ -297,6 +297,30 @@ test('a quest whose tooltip is Wowhead\'s Entity not found is no failure: no Wow
   assert.ok(r.lines.some((l) => /^quest=33 page=none sources=questie overrides=0$/.test(l)));
 });
 
+for (const [name, error] of [
+  ['a 404', Object.assign(new Error('HTTP 404'), { code: 'HTTP_404' })],
+  ['an Entity not found body', Object.assign(new Error('Entity not found (HTTP 200)'), { code: 'NOT_FOUND' })],
+  ['a recorded 404 inside its retry window', Object.assign(new Error('failed'), { code: 'RECENTLY_FAILED', failure: { code: 'HTTP_404' } })],
+]) {
+  test(`a quest whose tooltip read fails with ${name} (tools/web.mjs) has no Wowhead entry: no page is read`, async () => {
+    const h = harness();
+    const read = h.deps.read;
+    h.deps.read = async (url, o) => (url.endsWith('/tooltip/quest/33') ? Promise.reject(error) : read(url, o));
+    const r = await runConsensus(h.deps);
+    assert.equal(r.code, 0);
+    assert.ok(r.lines.some((l) => l.startsWith('quest=33 skipped source=wowhead reason="Wowhead has no quest 33 (')));
+    assert.ok(!h.reads.some((l) => l.startsWith(`${WH}/quest=33 `)));
+  });
+}
+
+test('a quest whose tooltip read fails with a 503 still reads its page', async () => {
+  const h = harness();
+  const read = h.deps.read;
+  h.deps.read = async (url, o) => (url.endsWith('/tooltip/quest/33') ? Promise.reject(Object.assign(new Error('HTTP 503'), { code: 'HTTP_503' })) : read(url, o));
+  await runConsensus(h.deps);
+  assert.ok(h.reads.some((l) => l.startsWith(`${WH}/quest=33 `)));
+});
+
 test('a quest whose objective NPC page has no g_mapperData decides without that spot, and the run exits 0', async () => {
   const npcPage = '<script>$.extend(g_npcs[10541], {"displayName":"Krakle\'s Thermometer","id":10541});</script>';
   const r = await runConsensus(harness({ pages: { ...PAGES, [`${WH}/object=177844`]: npcPage } }).deps);
