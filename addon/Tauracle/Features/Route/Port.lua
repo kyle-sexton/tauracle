@@ -609,6 +609,52 @@ local function labels(steps)
   return found
 end
 
+local function zoneOf(steps, i)
+  local guide = steps[i].guide
+  for d = 1, #steps do
+    local before, after = steps[i - d], steps[i + d]
+    if not (before and before.guide == guide) and not (after and after.guide == guide) then return nil end
+    for _, s in ipairs({ before, after }) do
+      if s and s.guide == guide and s.point and s.point.uiMapId then return s.point.uiMapId end
+    end
+  end
+  return nil
+end
+
+local function completewithTarget(steps, i)
+  local label, guide = steps[i].completewith, steps[i].guide
+  if label == "next" then return i + 1 end
+  for j = i + 1, #steps do
+    if steps[j].guide ~= guide then return nil end
+    if steps[j].label == label then return j end
+  end
+  return nil
+end
+
+function Port.Also(steps, ctx, state, position, mapId)
+  if not mapId or not steps[position] then return nil end
+  local working = {}
+  for _, e in ipairs(steps[position].elements) do
+    if e.kind == "complete" and e.questId then working[e.questId] = true end
+  end
+  for i = position, 1, -1 do
+    local step = steps[i]
+    if step.completewith and not step.optional then
+      for _, e in ipairs(step.elements) do
+        local text = step.text or e.text
+        if e.kind == "complete" and e.questId and text and not working[e.questId] and Port.Element(e, ctx, state) == "open" then
+          local target = completewithTarget(steps, i)
+          if not (target and target <= position) and zoneOf(steps, i) == mapId and not Port.Skipped(step, ctx)
+            and Port.Applies(step, ctx, state) then
+            return { position = i, step = step, text = text, questId = e.questId, objective = e.objective }
+          end
+        end
+      end
+    end
+  end
+  return nil
+end
+
 function Port.Window(steps, ctx, state)
   local upcoming = Port.Upcoming(steps, ctx, state, 2)
   local out, seen = {}, {}

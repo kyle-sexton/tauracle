@@ -12,7 +12,8 @@ const missing = [routeFile, questDir, xpFile].filter((f) => !existsSync(f));
 
 const FROM = '17-22 Stonetalon/Barrens/Ashenvale#268';
 const TURNIN = '26-30 Ashenvale / Thousand Needles#134';
-const STEELSNAP = 1131, THUNDER_BLUFF = 1456;
+const STEELSNAP = 1131, THUNDER_BLUFF = 1456, NEEDLES = 1441;
+const SPYING = '26-30 Ashenvale / Thousand Needles#149', HINT = '26-30 Ashenvale / Thousand Needles#122';
 
 const WALK = String.raw`
 local P, R = __addon_ns.RoutePort, __addon_ns.QuestRules
@@ -55,9 +56,20 @@ end
 local position, landed, why = P.Realign(steps, ctx, st, look)
 __out = { from = from, turnin = P.Find(steps, __turnin), landed = landed and { id = landed.id, open = opened(landed) }, why = why }
 __out.walk, __out.kept = walkFrom(__turnin)
-objectives[__steelsnap] = { { done = true } }
+local RL = __addon_ns.RouteLine
+local frameLook = { progress = function(q, i)
+  local o = objectives[q] and objectives[q][i]
+  if o then return __names[q] and __names[q][i], o.have or (o.done and 1 or 0), o.need or 1 end
+end }
+local function alsoAt(id)
+  local also = P.Also(steps, ctx, st, P.Find(steps, id), __needles)
+  return also and { line = RL.AlsoLine(also, frameLook, RL.ALSO), id = also.step.id } or { line = "none" }
+end
+__out.also = alsoAt(__spying)
+objectives[__steelsnap] = { { done = true, have = 1, need = 1 } }
 complete[__steelsnap] = true
 __out.readyWalk = walkFrom(__turnin)
+__out.readyAlso = alsoAt(__spying)
 `;
 
 const toLua = (v) => {
@@ -80,8 +92,8 @@ test('route: Turok (28) with Steelsnap\'s Rib 0/1 is never sent to hand Steelsna
   const lua = await createEngine();
   let out;
   try {
-    await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end } }');
-    for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Quests/Rules.lua']) {
+    await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }');
+    for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Quests/Rules.lua', 'Display/RouteLine.lua']) {
       lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
       await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
     }
@@ -89,8 +101,9 @@ test('route: Turok (28) with Steelsnap\'s Rib 0/1 is never sent to hand Steelsna
     await lua.doString('local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute; __src = nil');
     await lua.doString(`__levels = ${toLua(Object.fromEntries(Object.entries(Q).map(([k, q]) => [k, q.level])))}`);
     await lua.doString(`__xp = ${toLua(XP)}`);
-    await lua.doString(`__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete, objectives: q.objectives.map((o) => ({ done: o.done })) })))}`);
-    await lua.doString(`__from, __turnin, __steelsnap, __tb = ${JSON.stringify(FROM)}, ${JSON.stringify(TURNIN)}, ${STEELSNAP}, ${THUNDER_BLUFF}`);
+    await lua.doString(`__names = ${toLua({ [STEELSNAP]: (Q[STEELSNAP]?.objectives ?? []).map((o) => o.name) })}`);
+    await lua.doString(`__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete, objectives: q.objectives.map((o) => ({ done: o.done, have: o.have, need: o.need })) })))}`);
+    await lua.doString(`__from, __turnin, __steelsnap, __tb, __needles, __spying = ${JSON.stringify(FROM)}, ${JSON.stringify(TURNIN)}, ${STEELSNAP}, ${THUNDER_BLUFF}, ${NEEDLES}, ${JSON.stringify(SPYING)}`);
     await lua.doString(WALK);
     out = await globalAsJson(lua, '__out');
   } finally {
@@ -101,6 +114,8 @@ test('route: Turok (28) with Steelsnap\'s Rib 0/1 is never sent to hand Steelsna
   t.diagnostic(`realign from ${FROM}: ${out.landed ? show(out.landed) : 'none'} (${out.why})`);
   t.diagnostic(`walk from #134, 0/1: ${out.walk.map(show).join(' | ')}`);
   t.diagnostic(`walk from #134, 1/1: ${out.readyWalk.map(show).join(' | ')}`);
+  t.diagnostic(`frame at #149, 0/1: ${out.also.line}`);
+  t.diagnostic(`frame at #149, 1/1: ${out.readyAlso.line}`);
 
   assert.ok(out.turnin > out.from, `#134 is after the mark, where D48 weighs it (${out.turnin} > ${out.from})`);
   assert.notEqual(out.landed?.id, TURNIN, 'Realign never lands on the Steelsnap turn-in at 0/1');
@@ -112,4 +127,7 @@ test('route: Turok (28) with Steelsnap\'s Rib 0/1 is never sent to hand Steelsna
   assert.ok(!out.walk.some((s) => s.open.some((e) => e.kind === 'turnin' && e.questId === STEELSNAP)), 'no step offers the Steelsnap turn-in as ready to hand in');
   assert.equal(out.kept, true, 'Steelsnap stays on the route (Port.Ahead or Port.Behind)');
   assert.equal(out.readyWalk[0].id, TURNIN, 'with Steelsnap\'s Rib 1/1 the walk stops at the turn-in');
+  assert.equal(out.also.id, HINT, 'at #149 Grimtotem Spying, the Also line is Steelsnap\'s hint');
+  assert.equal(out.also.line, 'Also: Keep an eye out for Steelsnap. He patrols around the zone. \u00b7 Steelsnap\'s Rib 0/1', 'the guide\'s text and the live count');
+  assert.equal(out.readyAlso.line, 'none', 'with Steelsnap\'s Rib 1/1 there is no Also line');
 });

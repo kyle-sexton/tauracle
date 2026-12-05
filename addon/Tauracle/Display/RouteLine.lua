@@ -13,7 +13,7 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
-local RouteLine = { WIDTH = 400, NEXT = 3, TOP = -110, placed = {} }
+local RouteLine = { WIDTH = 400, NEXT = 3, TOP = -110, ALSO = 100, placed = {} }
 
 local DOT = " \194\183 "
 local GOLD, DIM, WARN = "|cffffd100", "|cff9d9d9d", "|cffff8040"
@@ -41,6 +41,13 @@ function RouteLine.Progress(text, done, need)
   name = name and string.gsub(name, "%s+[Ss]lain$", "")
   if not name or name == "" then return count end
   return name .. " " .. count
+end
+
+function RouteLine.AlsoLine(also, look, max)
+  local text, done, need = look.progress(also.questId, also.objective or 1)
+  local count = need and RouteLine.Progress(text, done, need)
+  local words = max and RouteLine.Short(also.text, max - (count and #count + 3 or 0)) or also.text
+  return "Also: " .. words .. (count and (DOT .. count) or "")
 end
 
 local function why(q, look)
@@ -200,6 +207,7 @@ function RouteLine.Compact(model)
   if model.nearby then lines[#lines + 1] = RouteLine.Short(model.nearby, 70) end
   if model.reason then lines[#lines + 1] = DIM .. RouteLine.Short(model.reason, 70) .. "|r" end
   if model.later then lines[#lines + 1] = DIM .. RouteLine.Short(model.later, 70) .. "|r" end
+  if model.also then lines[#lines + 1] = DIM .. model.also .. "|r" end
   local others = otherWarnings(model)
   if model.danger then
     lines[#lines + 1] = dangerLine(RouteLine.Short(model.danger.text, 56)) .. (#others > 0 and (" (+" .. #others .. ")") or "")
@@ -226,6 +234,7 @@ function RouteLine.Detail(model, upcoming)
   end
   if model.nearby then lines[#lines + 1] = model.nearby end
   if model.later then lines[#lines + 1] = DIM .. model.later .. "|r" end
+  if model.alsoFull then lines[#lines + 1] = DIM .. model.alsoFull .. "|r" end
   if model.mode then
     lines[#lines + 1] = DIM .. model.mode .. ": click it to change; Settings, Combat turns auto switching off.|r"
   end
@@ -441,6 +450,12 @@ function RouteLine:Paint()
   self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note) or RouteLine.Plain(view)
   self.model.danger, self.model.later, self.model.nearby = self.danger, self.later, self.nearby
   self.model.mode = self.mode
+  local also = self.step and self.position and ns.RoutePort.Also(self.steps, self.ctx, self.st, self.position,
+    (api.PlayerMapPosition()))
+  if also then
+    self.model.also = RouteLine.AlsoLine(also, self.look, RouteLine.ALSO)
+    self.model.alsoFull = RouteLine.AlsoLine(also, self.look)
+  end
   if ns.Arrow then ns.Arrow.stepLabel = RouteLine.ArrowLabel(self.model) end
   frame.text:SetText(RouteLine.Compact(self.model))
   local height = (frame.text:GetStringHeight() or 14) + 12
@@ -499,6 +514,7 @@ function RouteLine:Render()
   self.ctx, self.st, self.look = ctx, st, ctx and lookFor(ctx, st)
   self.step, self.steps, self.waiting = current and current.value, current and current.steps, current and current.waiting
   self.note, self.inserted = current and current.note, current and current.inserted
+  self.position = current and not current.inserted and current.position or nil
   self.later = current and current.later and current.later.text or nil
   self:Paint()
   if not self.combatHidden then self.frame:Show() end
@@ -512,6 +528,10 @@ function RouteLine:Show(view)
   self.queued = true
   ns.CombatQueue:Run(function() RouteLine:Render() end)
 end
+
+ns.Events:On("ZONE_CHANGED_NEW_AREA", function()
+  if RouteLine.step then RouteLine:Paint() end
+end)
 
 ns.Events:On("QUEST_LOG_UPDATE", function()
   if RouteLine.repaintQueued or not RouteLine.step then return end
