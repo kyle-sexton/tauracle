@@ -55,6 +55,7 @@ api.SpellbookTop = function() return book end
 api.KnowsSpell = function(id) return id == 768 or id == 1082 or id == 20549 or id == 6603 or id == 5185 end
 api.SpellName = function(id) return NAMES[id] end
 api.FormIndex = function(id) return id == 768 and 1 or nil end
+api.StanceSpells = function() return { { id = 768, name = "Cat Form" } } end
 api.SpellSubtext = function(id) return id == 5187 and "Rank 3" or "Rank 1" end
 api.ItemCount = function(id) return id == 6948 and 1 or 0 end
 api.ItemName = function() return "Hearthstone" end

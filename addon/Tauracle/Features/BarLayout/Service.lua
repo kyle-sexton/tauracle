@@ -523,6 +523,7 @@ local NOT_NEW = { profession = true, shared = true, skip = true }
 local NEW_KEYS = { 6, 7, 8, 9, 10, 11, 12 }
 
 local function shownAfter(s, base, name)
+  for _, n in ipairs(s.input.stance or {}) do if n == name then return true end end
   for slot = 1, 120 do
     local a = s.out[slot]
     if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + 12) or (slot >= 25 and slot <= 72)) then

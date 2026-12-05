@@ -93,10 +93,12 @@ function Layout:Read()
   local plan = ns.Plan:Get().macros or {}
   local spec, label = specOf()
   local casts, order, names = self.Casts(plan, { known = api.KnowsSpell, spellName = api.SpellName })
+  local stance = {}
+  for _, f in ipairs(api.StanceSpells()) do stance[#stance + 1] = f.name end
   local items = ns.Features:IsOn("barLayoutItems")
   return { roles = roles, class = api.PlayerClass(), spec = spec, mode = ns.Plan:Profile(), actions = actions, known = api.SpellbookTop(),
     knownId = api.KnowsSpell, macros = macros, plan = plan, bound = bound(plan), dropped = dropped(plan),
-    casts = casts, castOrder = order, castNames = names, seen = state().seen, placed = placedBy(state()), fillItems = items,
+    casts = casts, castOrder = order, castNames = names, seen = state().seen, placed = placedBy(state()), stance = stance, fillItems = items,
     bags = items and api.BagUsables() or nil, mounts = items and api.KnownMounts() or nil,
     level = items and api.PlayerLevel() or nil, faction = items and api.PlayerFaction() or nil }, label
 end

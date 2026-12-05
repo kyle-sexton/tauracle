@@ -462,6 +462,36 @@ describe("bar layout: not placed only when the page shows the spell nowhere", fu
   end
 end)
 
+describe("bar layout: a spell the stance bar shows is on every page", function()
+  local CASES = {
+    { class = "DRUID", spec = "Feral Combat", form = { name = "Cat Form", id = 768 }, spell = { name = "Aquatic Form", id = 1066 } },
+    { class = "DRUID", spec = "Feral Combat", form = { name = "Cat Form", id = 768 }, spell = { name = "Travel Form", id = 783 } },
+    { class = "ROGUE", spec = "Combat", spell = { name = "Stealth", id = 1784 } },
+    { class = "PALADIN", spec = "Retribution", spell = { name = "Devotion Aura", id = 465 } },
+    { class = "PRIEST", spec = "Shadow", spell = { name = "Shadowform", id = 15473 } },
+    { class = "SHAMAN", spec = "Enhancement", spell = { name = "Ghost Wolf", id = 2645 } },
+  }
+  local function propose(c, stance)
+    local known = { c.spell }
+    if c.form then known[#known + 1] = c.form end
+    return Layout.Propose({ roles = __roles, class = c.class, spec = c.spec, actions = {}, known = known,
+      knownId = function(id) return (c.form and id == c.form.id) or id == c.spell.id end, macros = {}, plan = {}, casts = {},
+      stance = stance })
+  end
+  local function touched(result, c)
+    return has(result.changes, function(ch) return ch.to and ch.to.name == c.spell.name end)
+      or has(result.notPlaced, function(n) return n.name == c.spell.name end)
+  end
+  for _, c in ipairs(CASES) do
+    it(c.class .. " " .. c.spell.name .. " on the stance bar is neither placed nor listed as not placed", function()
+      expect(touched(propose(c, { c.spell.name }), c)).to_equal(false)
+    end)
+    it(c.class .. " " .. c.spell.name .. " off the stance bar is caught up onto its page", function()
+      expect(touched(propose(c, {}), c)).to_equal(true)
+    end)
+  end
+end)
+
 describe("bar layout: bars follow training", function()
   local function input(class, spec, actions, known, forms, seen)
     local ids = {}
