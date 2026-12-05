@@ -32959,9 +32959,10 @@
       "value": [
         {
           "count": 1,
-          "id": 10541,
-          "kind": "npc",
-          "name": "Find the hottest area of Fire Plume Ridge"
+          "id": 148503,
+          "kind": "object",
+          "name": "Find the hottest area of Fire Plume Ridge",
+          "wowhead": "npc:10541"
         }
       ]
     }
@@ -58166,9 +58167,10 @@
       "value": [
         {
           "count": 1,
-          "id": 11836,
+          "id": 2164,
           "kind": "npc",
-          "name": "Rabid Thistle Bear captured"
+          "name": "Rabid Thistle Bear captured",
+          "wowhead": "npc:11836"
         }
       ]
     }
@@ -97264,9 +97266,10 @@
       "value": [
         {
           "count": 1,
-          "id": 269760,
+          "id": 1749,
           "kind": "npc",
-          "name": "Advice from Lady Prestor"
+          "name": "Advice from Lady Prestor",
+          "wowhead": "npc:269760"
         }
       ]
     }
@@ -157630,9 +157633,10 @@
       "value": [
         {
           "count": 5,
-          "id": 11627,
+          "id": 4700,
           "kind": "npc",
-          "name": "Kodos Tamed"
+          "name": "Kodos Tamed",
+          "wowhead": "npc:11627"
         }
       ]
     }
@@ -164368,9 +164372,10 @@
       "value": [
         {
           "count": 10,
-          "id": 12299,
+          "id": 12298,
           "kind": "npc",
-          "name": "Sickly Deer cured"
+          "name": "Sickly Deer cured",
+          "wowhead": "npc:12299"
         }
       ]
     }
@@ -164643,9 +164648,10 @@
       "value": [
         {
           "count": 10,
-          "id": 12297,
+          "id": 12296,
           "kind": "npc",
-          "name": "Sickly Gazelle cured"
+          "name": "Sickly Gazelle cured",
+          "wowhead": "npc:12297"
         }
       ]
     }
@@ -407242,9 +407248,10 @@
       "value": [
         {
           "count": 1,
-          "id": 273972,
+          "id": 251968,
           "kind": "npc",
-          "name": "Listen to Ayessa"
+          "name": "Listen to Ayessa",
+          "wowhead": "npc:273972"
         }
       ]
     }
@@ -407266,9 +407273,10 @@
       "value": [
         {
           "count": 1,
-          "id": 273972,
+          "id": 252475,
           "kind": "npc",
-          "name": "Listen to Elaadrin"
+          "name": "Listen to Elaadrin",
+          "wowhead": "npc:273972"
         }
       ]
     }
@@ -407604,9 +407612,10 @@
       "value": [
         {
           "count": 1,
-          "id": 266995,
-          "kind": "npc",
-          "name": "Detonator used"
+          "id": 581792,
+          "kind": "object",
+          "name": "Detonator used",
+          "wowhead": "npc:266995"
         }
       ]
     }
@@ -407628,9 +407637,10 @@
       "value": [
         {
           "count": 1,
-          "id": 260674,
+          "id": 267182,
           "kind": "npc",
-          "name": "Ve'han Talongrasp"
+          "name": "Ve'han Talongrasp",
+          "wowhead": "npc:260674"
         }
       ]
     }
@@ -419991,9 +420001,10 @@
       "value": [
         {
           "count": 8,
-          "id": 257066,
+          "id": 251727,
           "kind": "npc",
-          "name": "Enchanted Skyhopper Exterminated"
+          "name": "Enchanted Skyhopper Exterminated",
+          "wowhead": "npc:257066"
         }
       ]
     }
@@ -457324,9 +457335,10 @@
       "value": [
         {
           "count": 6,
-          "id": 265988,
+          "id": 265962,
           "kind": "npc",
-          "name": "Escaped Sheep"
+          "name": "Escaped Sheep",
+          "wowhead": "npc:265988"
         }
       ]
     }
@@ -462271,9 +462283,10 @@
       "value": [
         {
           "count": 1,
-          "id": 268571,
-          "kind": "npc",
-          "name": "Gatehouse Shipment delivered"
+          "id": 460004,
+          "kind": "object",
+          "name": "Gatehouse Shipment delivered",
+          "wowhead": "npc:268571"
         }
       ]
     }
@@ -465179,9 +465192,10 @@
         },
         {
           "count": 1,
-          "id": 269255,
-          "kind": "npc",
-          "name": "Spread incense"
+          "id": 665373,
+          "kind": "object",
+          "name": "Spread incense",
+          "wowhead": "npc:269255"
         }
       ]
     }
