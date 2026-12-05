@@ -1,0 +1,629 @@
+{
+  "25": {
+    "questId": 25,
+    "objectives": [
+      {
+        "type": "monster",
+        "text": "Befouled Water Elemental slain",
+        "numRequired": 12
+      },
+      {
+        "type": "event",
+        "text": "Scout the gazebo on Mystral Lake that overlooks the nearby Alliance outpost.",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "30": {
+    "questId": 30,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Pendant of the Sea Lion",
+        "numRequired": 1
+      }
+    ],
+    "poi": {
+      "uiMapId": 1421,
+      "x": 0.295714259147644,
+      "y": 0.2930952906608582
+    },
+    "seenAt": 1796349601
+  },
+  "31": {
+    "questId": 31,
+    "objectives": [],
+    "poi": null,
+    "seenAt": 1796351014
+  },
+  "460": {
+    "questId": 460,
+    "objectives": [
+      {
+        "type": "log",
+        "text": "Bring Alaric's Head to his grave.",
+        "numRequired": 1
+      }
+    ],
+    "poi": {
+      "uiMapId": 1421,
+      "x": 0.6788095235824585,
+      "y": 0.2484524250030518
+    },
+    "seenAt": 1796349601
+  },
+  "493": {
+    "questId": 493,
+    "objectives": [
+      {
+        "type": "log",
+        "text": "Deliver Apothecary Renferrel's findings to Apothecary Lydon in the town of Tarren Mill in the Hillsbrad Foothills.",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "822": {
+    "questId": 822,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Lightning Gland",
+        "numRequired": 5
+      },
+      {
+        "type": "item",
+        "text": "Thunderhawk Saliva Gland",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Kodo Liver",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "868": {
+    "questId": 868,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Silithid Egg",
+        "numRequired": 12
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "876": {
+    "questId": 876,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Serena's Head",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "878": {
+    "questId": 878,
+    "objectives": [
+      {
+        "type": "monster",
+        "text": "Bristleback Water Seeker slain",
+        "numRequired": 6
+      },
+      {
+        "type": "monster",
+        "text": "Bristleback Thornweaver slain",
+        "numRequired": 12
+      },
+      {
+        "type": "monster",
+        "text": "Bristleback Geomancer slain",
+        "numRequired": 12
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "880": {
+    "questId": 880,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Altered Snapjaw Shell",
+        "numRequired": 8
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "882": {
+    "questId": 882,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Ishamuhale's Fang",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "891": {
+    "questId": 891,
+    "objectives": [
+      {
+        "type": "monster",
+        "text": "Captain Fairmount slain",
+        "numRequired": 1
+      },
+      {
+        "type": "monster",
+        "text": "Cannoneer Whessan slain",
+        "numRequired": 1
+      },
+      {
+        "type": "monster",
+        "text": "Cannoneer Smythe slain",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Theramore Medal",
+        "numRequired": 10
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "899": {
+    "questId": 899,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Bristleback Quilboar Tusk",
+        "numRequired": 60
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "1062": {
+    "questId": 1062,
+    "objectives": [
+      {
+        "type": "monster",
+        "text": "Venture Co. Logger slain",
+        "numRequired": 15
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "1093": {
+    "questId": 1093,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Super Reaper 6000 Blueprints",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "1131": {
+    "questId": 1131,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Steelsnap's Rib",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796351129
+  },
+  "1149": {
+    "questId": 1149,
+    "objectives": [
+      {
+        "type": "",
+        "text": "",
+        "numRequired": 0
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796353247
+  },
+  "1150": {
+    "questId": 1150,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Grenka's Claw",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796353357
+  },
+  "1221": {
+    "questId": 1221,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Blueleaf Tuber",
+        "numRequired": 6
+      },
+      {
+        "type": "item",
+        "text": "Crate With Holes",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Snufflenose Owner's Manual",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Snufflenose Command Stick",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "4542": {
+    "questId": 4542,
+    "objectives": [],
+    "poi": {
+      "uiMapId": 1441,
+      "x": 0.3224242329597473,
+      "y": 0.2217046022415161
+    },
+    "seenAt": 1796352159
+  },
+  "4767": {
+    "questId": 4767,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Highperch Wyvern Egg",
+        "numRequired": 10
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796352171
+  },
+  "4841": {
+    "questId": 4841,
+    "objectives": [
+      {
+        "type": "monster",
+        "text": "Galak Scout slain",
+        "numRequired": 12
+      },
+      {
+        "type": "monster",
+        "text": "Galak Wrangler slain",
+        "numRequired": 10
+      },
+      {
+        "type": "monster",
+        "text": "Galak Windchaser slain",
+        "numRequired": 6
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796352160
+  },
+  "5064": {
+    "questId": 5064,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Secret Note #1",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Secret Note #2",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Secret Note #3",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796353481
+  },
+  "5881": {
+    "questId": 5881,
+    "objectives": [],
+    "poi": null,
+    "seenAt": 1796351571
+  },
+  "6128": {
+    "questId": 6128,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Earthroot",
+        "numRequired": 5
+      },
+      {
+        "type": "item",
+        "text": "Kodo Horn",
+        "numRequired": 5
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "6284": {
+    "questId": 6284,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Besseleth's Fang",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "6393": {
+    "questId": 6393,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Incendrites",
+        "numRequired": 10
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "6421": {
+    "questId": 6421,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Resonite Crystal",
+        "numRequired": 10
+      },
+      {
+        "type": "event",
+        "text": "Investigate Cave in Boulderslide Ravine",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "6461": {
+    "questId": 6461,
+    "objectives": [
+      {
+        "type": "monster",
+        "text": "Deepmoss Creeper slain",
+        "numRequired": 10
+      },
+      {
+        "type": "monster",
+        "text": "Deepmoss Venomspitter slain",
+        "numRequired": 7
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "6503": {
+    "questId": 6503,
+    "objectives": [
+      {
+        "type": "monster",
+        "text": "Ashenvale Outrunner slain",
+        "numRequired": 9
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "6543": {
+    "questId": 6543,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Warsong Scout Update",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Warsong Runner Update",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Warsong Outrider Update",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "6562": {
+    "questId": 6562,
+    "objectives": [],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "6981": {
+    "questId": 6981,
+    "objectives": [
+      {
+        "type": "event",
+        "text": "Speak with someone in Ratchet about the Glowing Shard",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "92706": {
+    "questId": 92706,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Bruuz's Dorsal Fin",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "94217": {
+    "questId": 94217,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Craftsman's Writ: Lesser Troll's Blood Elixir",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Lesser Troll's Blood Elixir",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "94231": {
+    "questId": 94231,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Craftsman's Writ: Moonsight Rifle",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Moonsight Rifle",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "95774": {
+    "questId": 95774,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Olgra's Adornments",
+        "numRequired": 4
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "97003": {
+    "questId": 97003,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Chol'aruk's Head",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "97250": {
+    "questId": 97250,
+    "objectives": [
+      {
+        "type": "monster",
+        "text": "Encroaching Soldier slain",
+        "numRequired": 2
+      },
+      {
+        "type": "monster",
+        "text": "Outraged Pillager slain",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "97291": {
+    "questId": 97291,
+    "objectives": [
+      {
+        "type": "item",
+        "text": "Toxic Skullcap",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Blisterweed",
+        "numRequired": 1
+      },
+      {
+        "type": "item",
+        "text": "Essence of Agony",
+        "numRequired": 1
+      }
+    ],
+    "poi": {
+      "uiMapId": 1421,
+      "x": 0.7364286780357361,
+      "y": 0.03666641190648079
+    },
+    "seenAt": 1796349601
+  },
+  "97927": {
+    "questId": 97927,
+    "objectives": [
+      {
+        "type": "object",
+        "text": "Raise your alchemy skill to 20",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "97932": {
+    "questId": 97932,
+    "objectives": [
+      {
+        "type": "object",
+        "text": "Raise your fishing skill to 20",
+        "numRequired": 1
+      }
+    ],
+    "poi": null,
+    "seenAt": 1796349601
+  },
+  "99048": {
+    "questId": 99048,
+    "objectives": [],
+    "poi": null,
+    "seenAt": 1796349601
+  }
+}
