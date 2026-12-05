@@ -33,7 +33,7 @@ test(`bar replay: ${CHARACTER}'s real bars and macros`, { skip }, async (t) => {
   });
 
   await t.test('no new spell lands on keys 1 to 5 of a page, which hold their role only', () => {
-    const added = out.changes.filter((c) => /=empty>/.test(c)).map((c) => Number(c.split('=')[0]));
+    const added = out.changes.filter((c) => /=empty>spell:/.test(c)).map((c) => Number(c.split('=')[0]));
     assert.deepEqual(added.filter((slot) => out.pages.some((p) => slot > (p.page - 1) * 12 && slot <= (p.page - 1) * 12 + 5)), []);
   });
 

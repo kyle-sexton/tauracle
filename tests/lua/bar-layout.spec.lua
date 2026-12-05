@@ -432,6 +432,36 @@ describe("bar layout: new spells and ranks", function()
   end)
 end)
 
+describe("bar layout: not placed only when the page shows the spell nowhere", function()
+  local ITEM = { kind = "item", id = 6948, name = "Hearthstone" }
+  local CASES = {
+    { class = "DRUID", spec = "Feral Combat", form = 5487, base = 96, label = "Bear Form bar", spell = "Maul", top = 6809, lower = 6807 },
+    { class = "DRUID", spec = "Feral Combat", form = 768, base = 72, label = "Cat Form bar", spell = "Claw", top = 3029, lower = 1082 },
+    { class = "WARRIOR", spec = "Arms", form = 2457, base = 72, label = "Battle Stance bar", spell = "Heroic Strike", top = 284, lower = 78 },
+  }
+  local function propose(c, onKey11)
+    local actions = {}
+    for k = 1, 12 do actions[c.base + k] = ITEM end
+    if onKey11 then actions[c.base + 11] = { kind = "spell", id = onKey11, name = c.spell } end
+    return Layout.Propose({ roles = __roles, class = c.class, spec = c.spec, actions = actions,
+      known = { { name = c.spell, id = c.top } }, knownId = function(id) return id == c.form end, macros = {}, plan = {}, casts = {} })
+  end
+  local function listed(result, c)
+    return has(result.notPlaced, function(n) return n.name == c.spell and string.sub(n.why, 1, #c.label) == c.label end)
+  end
+  for _, c in ipairs(CASES) do
+    it(c.label .. ": " .. c.spell .. " on key 11 at the same rank is not listed as not placed", function()
+      expect(listed(propose(c, c.top), c)).to_equal(false)
+    end)
+    it(c.label .. ": " .. c.spell .. " on key 11 at a lower rank is not listed as not placed", function()
+      expect(listed(propose(c, c.lower), c)).to_equal(false)
+    end)
+    it(c.label .. ": " .. c.spell .. " nowhere on the page is listed as not placed", function()
+      expect(listed(propose(c, nil), c)).to_equal(true)
+    end)
+  end
+end)
+
 describe("bar layout: bars follow training", function()
   local function input(class, spec, actions, known, forms, seen)
     local ids = {}
@@ -1337,7 +1367,7 @@ describe("bar layout table: no action leaves its bar, a non-role action moves on
     expect(contains(text, "Cat Form bar 4: Rip -> empty (Rip stays on Cat Form bar 6, its other button)")).to_equal(true)
   end)
 
-  it("keeps a role spell whose own key is held when its old slot is taken: Fireball stays, Frostbolt is not placed", function()
+  it("keeps a role spell whose own key is held when its old slot is taken: Fireball stays, unlisted, Frostbolt is not placed", function()
     local actions = { [1] = { kind = "spell", name = "Fireball" } }
     for k = 2, 12 do actions[k] = { kind = "macro", name = "M" .. k } end
     local input = mageInput(actions)
@@ -1346,7 +1376,7 @@ describe("bar layout table: no action leaves its bar, a non-role action moves on
     expect(at(result, 1)).to_equal("Fireball")
     expect(#result.changes).to_equal(0)
     local lines = listed(result)
-    expect(has(lines, function(l) return l == "Fireball: Main bar 3 holds M3 and its bar has no empty slot to move it to" end)).to_equal(true)
+    expect(has(lines, function(l) return string.sub(l, 1, 9) == "Fireball:" end)).to_equal(false)
     expect(has(lines, function(l) return l == "Frostbolt: Main bar 1 holds Fireball and its bar has no empty slot to move it to" end)).to_equal(true)
   end)
 end)

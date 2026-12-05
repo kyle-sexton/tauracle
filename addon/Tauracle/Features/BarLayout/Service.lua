@@ -404,6 +404,14 @@ local function nearestEmpty(s, slot, pending)
   return best
 end
 
+local function onBar(s, base, name)
+  for slot = base + 1, base + 12 do
+    local a = s.input.actions[slot]
+    if a and a.kind == "spell" and a.name == name then return true end
+  end
+  return false
+end
+
 -- One try at the wants of the bar from base + 1 to base + 12 (`slots`, in want order), the role spells in `stay` keeping
 -- their slots: a role spell wanted elsewhere on the bar leaves its slot, then each want takes its slot, what holds it
 -- moving to the nearest empty slot of the bar; a role spell none of whose wants found room goes back. Returns the
@@ -452,8 +460,10 @@ local function tryBar(s, base, slots, stay)
       placed[identity(w)] = true
     else
       s.want[slot] = nil
-      notPlaced[#notPlaced + 1] = { name = w.name, why = Layout.Label(s, slot) .. " holds " .. tostring(occ.name)
-        .. " and its bar has no empty slot to move it to" }
+      if not onBar(s, base, w.name) then
+        notPlaced[#notPlaced + 1] = { name = w.name, why = Layout.Label(s, slot) .. " holds " .. tostring(occ.name)
+          .. " and its bar has no empty slot to move it to" }
+      end
     end
   end
   for slot = base + 1, base + 12 do
