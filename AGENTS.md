@@ -33,4 +33,6 @@ Machine settings live in `tauracle.config.json` (git-ignored); start from `taura
 - Only `Core/ClientApi/<Area>.lua` calls game APIs (one area file per concern, all filling `ns.ClientApi`); slices read data through their port.
 - A spec names the addon files it needs with `-- loads: <path>` lines.
 - The comment lint runs only in the lefthook pre-commit hook; this private repo has no CI workflow for it (owner decision: a workflow would bill hosted Actions minutes).
+- Game facts (spells, forms, talents, XP, quests, items) come from Forever data (`data/forever/`, SavedVariables, Blizzard Forever notes) and verified consensus research; Classic 1.12 behavior is never evidence. Mark anything unsettled UNVERIFIED with its in-game check.
+- A bar, macro or layout change is ready only after it passes on the owner's real character data (SavedVariables, `macros-cache.txt`), not just fixture specs.
 - Issue titles follow [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#issue-titles); as a personal-account repository without native Issue Types, express the type axis through labels.
