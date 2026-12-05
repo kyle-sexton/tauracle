@@ -30,10 +30,14 @@ test('the committed overrides are in the deterministic form the tool writes', ()
   assert.equal(text, stableJson(JSON.parse(text)));
 });
 
-test('quest 30 carries the objective override from Wowhead: the pendant and both halves', () => {
-  const o = JSON.parse(readFileSync(overridesPath, 'utf8'))[30].objectives;
-  assert.equal(o.source, 'wowhead');
-  assert.deepEqual(o.value.map((x) => x.id).sort((a, b) => a - b), [15882, 15883, 15885]);
+test('quest 30 has no objectives override, and both pendant halves carry their Wowhead item sources', () => {
+  const q = JSON.parse(readFileSync(overridesPath, 'utf8'))[30];
+  assert.equal(q.objectives, undefined, 'the game log in data/observed/quests.json lists only the Pendant of the Sea Lion, as QuestieDB does, and the game outranks Wowhead');
+  for (const [item, objects] of [[15882, [177790, 177844]], [15883, [177792, 177794]]]) {
+    const o = q[`itemSource:${item}`];
+    assert.equal(o.source, 'wowhead', `itemSource:${item}`);
+    assert.deepEqual(o.value.map((x) => x.id), objects, `itemSource:${item}: the Strange Lockboxes on its Wowhead item page`);
+  }
 });
 
 /** Runs the CLI for quest 30 over the fixture QuestieDB in a temp folder; returns { out, outDir }. */
