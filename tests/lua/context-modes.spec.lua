@@ -125,6 +125,10 @@ describe("the mode in force", function()
     expect(Context.Line({ mode = "tank", by = "profile" }, ctx, __roles)).to_equal("Mode: Tank (profile)")
     expect(Context.Line({ by = "off" }, ctx, __roles)).to_equal("Mode: auto off")
   end)
+
+  it("reads Mode: Solo, once, for a player out of a group", function()
+    expect(Context.Line({ mode = "solo", by = "auto" }, { kind = "solo", size = 1 }, __roles)).to_equal("Mode: Solo")
+  end)
   it("cycles Auto, Solo, Group and only the profiles the class offers", function()
     local druid = Context.Choices(__roles, "DRUID")
     local values = {}

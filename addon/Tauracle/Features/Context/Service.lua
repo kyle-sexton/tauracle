@@ -83,7 +83,9 @@ function Context.Line(eff, ctx, roles)
   local name = modeLabel(roles, eff.mode)
   if eff.by == "chosen" then return "Mode: " .. name .. " (your choice)" end
   if eff.by == "profile" then return "Mode: " .. name .. " (profile)" end
-  return "Mode: " .. name .. " (" .. Context.Label(ctx, roles) .. ")"
+  local label = Context.Label(ctx, roles)
+  if label == name then return "Mode: " .. name end
+  return "Mode: " .. name .. " (" .. label .. ")"
 end
 
 function Context.Choices(roles, class)
