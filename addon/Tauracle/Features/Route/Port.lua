@@ -44,6 +44,13 @@ end
 
 local Port = {}
 
+local function firstApplying(lines, ctx)
+  for _, line in ipairs(lines) do
+    if applies(line.filter, ctx) then return line.value end
+  end
+  return nil
+end
+
 --- The steps of the character's guides, chained from the lowest-level guide made for them along `next`. A guide whose
 --- own `#maxlevel` is below ctx.level adds no steps but still leads on along its `next` (RXPGuides IsGuideActive's
 --- LevelCheck); Tauracle never drops a guide by the level range in its name.
@@ -65,6 +72,8 @@ function Port.Chain(guides, ctx)
     for i, step in ipairs(outlevelled and {} or guide.steps) do
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, guide.variant
       step.first, step.top = firstLevel(guide.name), topLevel(guide.name)
+      if step.completewithIf then step.completewith = firstApplying(step.completewithIf, ctx) end
+      if step.labelIf then step.label = firstApplying(step.labelIf, ctx) end
       steps[#steps + 1] = step
     end
     guide = nextGuide(guide, ctx, byName)

@@ -174,12 +174,17 @@ export function splitCautions(line) {
 function parseStep(lines, report, zones) {
   const step = { elements: [], guards: [], warnings: [] };
   const tags = {};
+  const filtered = { completewith: [], label: [] };
   for (const raw of lines) {
     const line = raw.trim();
     if (!line || line.startsWith('--')) continue;
     if (line.startsWith('#')) {
       const [, tag, value = ''] = /^#(\w+)\s*(.*)$/.exec(uncomment(line)[0]) ?? [];
       tags[tag] = value.trim();
+      if (filtered[tag]) {
+        const [, word, filter] = /^(.*?)\s*<<\s*(.*)$/.exec(value.trim()) ?? [null, value.trim()];
+        filtered[tag].push(filter ? { value: word, filter: filter.trim() } : { value: word });
+      }
       continue;
     }
     if (line.startsWith('>>') || line.startsWith('+')) {
@@ -303,8 +308,11 @@ function parseStep(lines, report, zones) {
   if (step.points) step.points = step.points.slice(1).map(({ zone, ...p }) => p);
   if (step.points && !step.points.length) delete step.points;
   if ('optional' in tags) step.optional = true;
-  if (tags.completewith) step.completewith = tags.completewith;
-  if (tags.label) step.label = tags.label;
+  for (const [tag, lines] of Object.entries(filtered)) {
+    if (!lines.length) continue;
+    if (lines[0].filter) step[`${tag}If`] = lines;
+    else step[tag] = lines[0].value;
+  }
   if (tags.requires) step.requires = tags.requires;
   return { step, tags };
 }
