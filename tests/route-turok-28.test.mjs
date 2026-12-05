@@ -14,6 +14,7 @@ const FROM = '17-22 Stonetalon/Barrens/Ashenvale#268';
 const TURNIN = '26-30 Ashenvale / Thousand Needles#134';
 const STEELSNAP = 1131, THUNDER_BLUFF = 1456, NEEDLES = 1441;
 const SPYING = '26-30 Ashenvale / Thousand Needles#149', HINT = '26-30 Ashenvale / Thousand Needles#122';
+const CLOSER = '26-30 Ashenvale / Thousand Needles#123';
 
 const WALK = String.raw`
 local P, R = __addon_ns.RoutePort, __addon_ns.QuestRules
@@ -66,6 +67,9 @@ local function alsoAt(id)
   return also and { line = RL.AlsoLine(also, frameLook, RL.ALSO), id = also.step.id } or { line = "none" }
 end
 __out.also = alsoAt(__spying)
+for i = P.Find(steps, __hint) + 1, #steps do
+  for _, l in ipairs(steps[i].carriedLabels or {}) do if l == "steelsnap" and not __out.closer then __out.closer = steps[i].id end end
+end
 objectives[__steelsnap] = { { done = true, have = 1, need = 1 } }
 complete[__steelsnap] = true
 __out.readyWalk = walkFrom(__turnin)
@@ -104,6 +108,7 @@ test('route: Turok (28) with Steelsnap\'s Rib 0/1 is never sent to hand Steelsna
     await lua.doString(`__names = ${toLua({ [STEELSNAP]: (Q[STEELSNAP]?.objectives ?? []).map((o) => o.name) })}`);
     await lua.doString(`__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete, objectives: q.objectives.map((o) => ({ done: o.done, have: o.have, need: o.need })) })))}`);
     await lua.doString(`__from, __turnin, __steelsnap, __tb, __needles, __spying = ${JSON.stringify(FROM)}, ${JSON.stringify(TURNIN)}, ${STEELSNAP}, ${THUNDER_BLUFF}, ${NEEDLES}, ${JSON.stringify(SPYING)}`);
+    await lua.doString(`__hint = ${JSON.stringify(HINT)}`);
     await lua.doString(WALK);
     out = await globalAsJson(lua, '__out');
   } finally {
@@ -127,7 +132,7 @@ test('route: Turok (28) with Steelsnap\'s Rib 0/1 is never sent to hand Steelsna
   assert.ok(!out.walk.some((s) => s.open.some((e) => e.kind === 'turnin' && e.questId === STEELSNAP)), 'no step offers the Steelsnap turn-in as ready to hand in');
   assert.equal(out.kept, true, 'Steelsnap stays on the route (Port.Ahead or Port.Behind)');
   assert.equal(out.readyWalk[0].id, TURNIN, 'with Steelsnap\'s Rib 1/1 the walk stops at the turn-in');
-  assert.equal(out.also.id, HINT, 'at #149 Grimtotem Spying, the Also line is Steelsnap\'s hint');
-  assert.equal(out.also.line, 'Also: Keep an eye out for Steelsnap. He patrols around the zone. \u00b7 Steelsnap\'s Rib 0/1', 'the guide\'s text and the live count');
+  assert.equal(out.closer, CLOSER, 'the steelsnap label of the dropped Thalanaar Moonwell step (RestedXP Horde 20-30.lua:3874) sits on the next kept step');
+  assert.equal(out.also.line, 'none', 'at #149 Grimtotem Spying the walk has passed the steelsnap label, so RXPGuides has closed the hint: no Also line');
   assert.equal(out.readyAlso.line, 'none', 'with Steelsnap\'s Rib 1/1 there is no Also line');
 });

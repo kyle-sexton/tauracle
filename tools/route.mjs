@@ -335,13 +335,16 @@ function parseGuide(text, variant, faction, report, zones) {
     else if (line.startsWith('<<')) guide.filter = line.slice(2).trim();
   }
   if (next.length) guide.next = next.join(';');
+  const parsed = [];
   for (const chunk of chunks) {
     const [first, ...lines] = chunk.split(/\r?\n/);
     const { step, tags } = parseStep(lines, report, zones);
     const filter = /<<\s*(.+)$/.exec(uncomment(first)[0])?.[1]?.trim();
     if (filter) step.filter = filter;
-    if (keepForVariant(tags, guide.variant)) guide.steps.push(step);
+    parsed.push({ step, keep: keepForVariant(tags, guide.variant) });
   }
+  const keep = new Set(parsed.filter((p) => p.keep).map((p) => p.step));
+  guide.steps = keepSteps(parsed.map((p) => p.step), (step) => keep.has(step));
   return guide;
 }
 
@@ -381,10 +384,34 @@ function routeFiles(rxpDir) {
 
 const QUEST_KINDS = new Set(['accept', 'turnin', 'complete']);
 
+/**
+ * The steps `keep` holds, in order. A dropped step's labels go on to the next kept step of the guide (the previous one
+ * when none follows), so completewith steps aimed at them close where RXPGuides closes them: `labels` gains one entry per
+ * label, its ordered { value, filter? } lines (a `#label` alone is one line without a filter).
+ */
+export function keepSteps(steps, keep) {
+  const kept = [];
+  let pending = [];
+  const own = (step) => [
+    ...(step.label ? [[{ value: step.label }]] : step.labelIf ? [step.labelIf] : []),
+    ...(step.labels ?? []),
+  ];
+  const give = (step, labels) => { if (labels.length) step.labels = [...(step.labels ?? []), ...labels]; };
+  for (const step of steps) {
+    if (keep(step)) {
+      give(step, pending);
+      pending = [];
+      kept.push(step);
+    } else pending.push(...own(step));
+  }
+  if (pending.length && kept.length) give(kept[kept.length - 1], pending);
+  return kept;
+}
+
 /** Drops the quest elements whose quest `questIds` lacks, and each step left with none; returns the steps dropped. */
-function keepKnownQuests(guide, questIds) {
+export function keepKnownQuests(guide, questIds) {
   const before = guide.steps.length;
-  guide.steps = guide.steps.filter((step) => {
+  guide.steps = keepSteps(guide.steps, (step) => {
     const quests = step.elements.filter((e) => QUEST_KINDS.has(e.kind));
     if (!quests.length) return true;
     step.elements = step.elements.filter((e) => !QUEST_KINDS.has(e.kind) || questIds.has(e.questId));
@@ -459,7 +486,7 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
       const guide = parseGuide(m[1], variant, faction, own, zones);
       if (extra) {
         const before = guide.steps.length;
-        guide.steps = guide.steps.filter((s) => s.unresolvedZone === undefined);
+        guide.steps = keepSteps(guide.steps, (s) => s.unresolvedZone === undefined);
         guide.extra = true;
         guide.dropped = before - guide.steps.length + keepKnownQuests(guide, questIds);
         report.dropped += guide.dropped;

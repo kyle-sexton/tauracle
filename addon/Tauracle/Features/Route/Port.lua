@@ -74,6 +74,10 @@ function Port.Chain(guides, ctx)
       step.first, step.top = firstLevel(guide.name), topLevel(guide.name)
       if step.completewithIf then step.completewith = firstApplying(step.completewithIf, ctx) end
       if step.labelIf then step.label = firstApplying(step.labelIf, ctx) end
+      if step.labels then
+        step.carriedLabels = {}
+        for _, lines in ipairs(step.labels) do step.carriedLabels[#step.carriedLabels + 1] = firstApplying(lines, ctx) end
+      end
       steps[#steps + 1] = step
     end
     guide = nextGuide(guide, ctx, byName)
@@ -606,12 +610,21 @@ end
 local COMPLETEWITH_REACH = 40
 local labelsOf = setmetatable({}, { __mode = "k" })
 
+local function hasLabel(step, label)
+  if step.label == label then return true end
+  for _, carried in ipairs(step.carriedLabels or {}) do
+    if carried == label then return true end
+  end
+  return false
+end
+
 local function labels(steps)
   local found = labelsOf[steps]
   if not found then
     found = {}
     for i, step in ipairs(steps) do
       if step.label and not found[step.label] then found[step.label] = i end
+      for _, carried in ipairs(step.carriedLabels or {}) do found[carried] = found[carried] or i end
     end
     labelsOf[steps] = found
   end
@@ -635,7 +648,7 @@ local function completewithTarget(steps, i)
   if label == "next" then return i + 1 end
   for j = i + 1, #steps do
     if steps[j].guide ~= guide then return nil end
-    if steps[j].label == label then return j end
+    if hasLabel(steps[j], label) then return j end
   end
   return nil
 end
