@@ -60,6 +60,7 @@ local state = {
   InLog = function(_, q) return not turnedIn[q] and api.IsQuestInLog(q) end,
   Complete = function(_, q) return api.IsQuestComplete(q) end,
   Objective = function(_, q, i) return api.QuestObjectiveDone(q, i) end,
+  Objectives = function(_, q) return api.QuestObjectiveCount and api.QuestObjectiveCount(q) or nil end,
   Level = function() return math.max(levelUp or 0, api.PlayerLevel() or 1) end,
   Xp = function() return api.PlayerXP() end,
   Bound = function(_, areaId) return api.BoundAt(areaId) end,

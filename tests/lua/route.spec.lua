@@ -61,6 +61,10 @@ api.IsQuestCompleted = function(q) return game.done[q] == true end
 api.IsQuestInLog = function(q) return game.log[q] == true end
 api.IsQuestComplete = function() return false end
 api.QuestObjectiveDone = function(q, i) return game.objectives[q .. ":" .. i] == true end
+api.QuestObjectiveCount = function(q)
+  if not game.log[q] then return nil end
+  return (game.counts or {})[q] or 0
+end
 api.MapPosFromWorld = function() return nil end
 api.HearthReady = function() return false end
 api.MapName = function(uiMapId) return uiMapId == 1412 and "Mulgore" or nil end
@@ -238,6 +242,7 @@ describe("Route service", function()
     game.done = { [747] = true, [752] = true }
     game.log = { [753] = true, [3094] = true, [750] = true }
     game.objectives = { ["753:1"] = true }
+    game.counts = { [753] = 1 }
     Route.lastId = nil
     Route:Refresh()
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#12")

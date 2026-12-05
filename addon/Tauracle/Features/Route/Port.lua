@@ -16,7 +16,7 @@
 -- needed), and optionally Bound(areaId) (whether the hearth is bound there; nil when unknown) and KnowsFlight(location)
 -- (whether the character has that flight path; nil until Tauracle has read the flight master's map once), and
 -- Waits(q) (why a quest not yet taken cannot be taken now: { needs = questId } or { took = questId }; nil when it can or
--- the state cannot tell).
+-- the state cannot tell), and Objectives(q) (how many objectives the live quest log lists; nil when unknown).
 -- Progress counts quest, xp and fp (get the flight path) elements; text and travel steps are hints; optional and
 -- completewith steps never block, and neither does a quest the player cannot take yet.
 local _, ns = ...
@@ -83,6 +83,16 @@ local function reached(state, level, xp)
   return now >= level or (now == level - 1 and needed - into <= -xp)
 end
 
+local function ready(q, state)
+  if state:Complete(q) then return true end
+  local count = state.Objectives and state:Objectives(q)
+  if count == nil then return false end
+  for i = 1, count do
+    if not state:Objective(q, i) then return false end
+  end
+  return true
+end
+
 --- "done", "open", "unavailable" (an accept the player cannot take yet, state:Waits), or nil when the element does not
 --- count (a hint, filtered out, or a turn-in of a quest never taken). A quest element the route leaves for speed is nil
 --- with why as the second return: "grey" (state:Grey, the game's grey rule: an accept, or the objectives and turn-in of
@@ -111,6 +121,7 @@ function Port.Element(element, ctx, state)
   if not state:InLog(q) then return nil end
   if kind == "complete" and (state:Complete(q) or (element.objective and state:Objective(q, element.objective))) then return "done" end
   if state.Grey and not state:Complete(q) and state:Grey(q) then return nil, "grey" end
+  if kind == "turnin" and not ready(q, state) then return "unfinished" end
   return "open"
 end
 
@@ -322,8 +333,9 @@ function Port.Kept(step, ctx, state)
     if e.kind == "xp" then return true end
   end
   for _, e in ipairs(step.elements) do
-    if (e.kind == "complete" or e.kind == "turnin") and e.questId and state:InLog(e.questId)
-      and Port.Element(e, ctx, state) == "open" then
+    local status = (e.kind == "complete" or e.kind == "turnin") and e.questId and state:InLog(e.questId)
+      and Port.Element(e, ctx, state)
+    if status == "open" or status == "unfinished" then
       return true
     end
   end
@@ -394,7 +406,7 @@ function Port.Ahead(steps, ctx, state, position)
         if q and not out[q] then
           local status = Port.Element(e, ctx, state)
           local logged = state:InLog(q)
-          if (logged and (e.kind == "complete" or e.kind == "turnin") and status == "open")
+          if (logged and (e.kind == "complete" or e.kind == "turnin") and (status == "open" or status == "unfinished"))
             or (not logged and e.kind == "accept" and (status == "open" or status == "unavailable")) then
             out[q], at[q] = true, i
           end
@@ -419,8 +431,9 @@ function Port.Behind(steps, ctx, state, position)
       local quests, seen = {}, {}
       for _, element in ipairs(step.elements) do
         local q = element.questId
+        local status = Port.Element(element, ctx, state)
         if (element.kind == "complete" or element.kind == "turnin") and not ahead[q] and not seen[q]
-          and Port.Element(element, ctx, state) == "open" then
+          and (status == "open" or status == "unfinished") then
           seen[q], quests[#quests + 1] = true, q
         end
       end

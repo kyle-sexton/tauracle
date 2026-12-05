@@ -46,9 +46,8 @@ describe("Route red accepts (D51)", function()
     end)
 
     it("the objectives and turn-in " .. above .. " above, in the log: open", function()
-      local st = stateWith(levels, { [q] = true }, {})
-      expect(Port.Element(el("complete", q), ctx, st)).to_equal("open")
-      expect(Port.Element(el("turnin", q), ctx, st)).to_equal("open")
+      expect(Port.Element(el("complete", q), ctx, stateWith(levels, { [q] = true }, {}))).to_equal("open")
+      expect(Port.Element(el("turnin", q), ctx, stateWith(levels, { [q] = true }, { [q] = true }))).to_equal("open")
     end)
 
     it("the objectives and turn-in " .. above .. " above, not in the log: not counted", function()
@@ -143,7 +142,7 @@ describe("Route red accepts (D51)", function()
   end)
 
   it("keeps a red quest's turn-in step on the walk when the quest is in the log", function()
-    local st = stateWith({ [35] = 35 }, { [35] = true }, {})
+    local st = stateWith({ [35] = 35 }, { [35] = true }, { [35] = true })
     local walk = { step("take", { el("accept", 35) }), step("hand", { el("turnin", 35) }) }
     local upcoming = Port.Upcoming(walk, ctx, st, 2)
     expect(upcoming[1].step.id).to_equal("hand")

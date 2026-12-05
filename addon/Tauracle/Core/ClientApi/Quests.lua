@@ -22,6 +22,13 @@ function ClientApi.QuestObjectiveDone(questId, index)
   return objective ~= nil and plain(objective.finished) == true
 end
 
+function ClientApi.QuestObjectiveCount(questId)
+  local log = C_QuestLog or {}
+  local objectives = log.GetQuestObjectives and log.GetQuestObjectives(questId)
+  if type(objectives) ~= "table" then return nil end
+  return #objectives
+end
+
 function ClientApi.QuestObjectiveProgress(questId, index)
   local objectives = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questId)
   local o = objectives and objectives[index]
