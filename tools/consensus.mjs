@@ -50,8 +50,15 @@ const MAX_SOURCE_PAGES = 3;
 export const PROGRESS_EVERY = 50;
 /** Days before a page whose fetch failed permanently is tried again, unless the quest's inputs change first. */
 export const RETRY_DAYS = 7;
-/** A read stopped by --cache-only, --dry-run, a credit limit or a failed credit check: no failure of the page, so it is not recorded. */
-const STOPPED = /--cache-only|--dry-run|at or below the floor|budget of \d+ credits is spent|daily cap of \d+ credits is spent|firecrawl credit check failed/;
+/**
+ * A read stopped by --cache-only, --dry-run, a credit limit, a failed credit check or another run holding the ledger
+ * lock: no failure of the page, so it is not recorded.
+ */
+const STOPPED = /--cache-only|--dry-run|at or below the floor|budget of \d+ credits is spent|daily cap of \d+ credits is spent|firecrawl credit check failed|could not take .*\.lock/;
+/** A failure reason as committed to checked.json: each absolute file path cut to its file name. */
+export const portableReason = (reason) => reason
+  .replace(/(?<![A-Za-z])[A-Za-z]:[\\/][^\s'"]*/g, (p) => p.split(/[\\/]/).at(-1))
+  .replace(/(^|[\s'"(])\/(?:[^\s'"/]+\/)+([^\s'"/]+)/g, '$1$2');
 
 const WOWHEAD = 'https://www.wowhead.com/forever';
 const DAY = 86400000;
@@ -514,7 +521,7 @@ export async function runConsensus(deps) {
       lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="${error.message}"`);
       if (!STOPPED.test(error.message)) {
         failures += 1;
-        const record = { at: now(), reason: error.message, ...(error.code && { code: error.code }), ...quest.inputs };
+        const record = { at: now(), reason: portableReason(error.message), ...(error.code && { code: error.code }), ...quest.inputs };
         failedNow.set(url, record);
         quest.failed[url] = record;
       }
