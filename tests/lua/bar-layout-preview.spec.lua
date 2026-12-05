@@ -52,7 +52,7 @@ api.TalentTabs = function() return { { name = "Balance", points = 0 }, { name = 
 api.ActionAt = function(slot) return slots[slot] end
 api.Macros = function() return { list = { { name = "TAUR_Attack" }, { name = "TAUR_Panic" } }, free = 10 } end
 api.SpellbookTop = function() return book end
-api.KnownSpell = function(id) return id == 768 or id == 1082 or id == 20549 or id == 6603 or id == 5185 end
+api.KnowsSpell = function(id) return id == 768 or id == 1082 or id == 20549 or id == 6603 or id == 5185 end
 api.SpellName = function(id) return NAMES[id] end
 api.FormIndex = function(id) return id == 768 and 1 or nil end
 api.SpellSubtext = function(id) return id == 5187 and "Rank 3" or "Rank 1" end

@@ -60,7 +60,7 @@ api.PlayerClass = function() return "DRUID" end
 -- The bar roles the plan carries, for the druid's page labels ("Cat Form bar 1"); no BarLayout is loaded, so no
 -- macro slots come from them.
 ns.GeneratedPlan = { barRoles = __roles }
-api.KnownSpell = function(id) return game.known[id] == true end
+api.KnowsSpell = function(id) return game.known[id] == true end
 api.SpellName = function(id) return NAMES[id] end
 api.FormIndex = function(id) return id == 768 and 2 or nil end
 api.Macros = function()
@@ -240,7 +240,7 @@ describe("Combat setup templates", function()
   end)
 
   it("wants only macros at or below the level whose spells are all known", function()
-    local wanted, skipped = CS.Wanted(MACROS, { level = 22, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex })
+    local wanted, skipped = CS.Wanted(MACROS, { level = 22, known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex })
     expect(#wanted).to_equal(2)
     expect(wanted[1].name).to_equal("TAUR_Builder")
     expect(wanted[2].name).to_equal("TAUR_Finisher")

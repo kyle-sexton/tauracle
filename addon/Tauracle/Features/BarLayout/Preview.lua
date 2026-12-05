@@ -67,7 +67,7 @@ end
 local function dropped(plan)
   local cs = ns.Facade.CombatSetup
   if not cs then return {} end
-  return cs.DroppedForms(plan, { known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex })
+  return cs.DroppedForms(plan, { known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex })
 end
 
 --- The proposal's input from the game, and the spec's label; nil without the plan's bar roles.
@@ -80,10 +80,10 @@ function Layout:Read()
   for _, m in ipairs(api.Macros().list) do macros[m.name] = true end
   local plan = ns.Plan:Get().macros or {}
   local spec, label = specOf()
-  local casts, order, names = self.Casts(plan, { known = api.KnownSpell, spellName = api.SpellName })
+  local casts, order, names = self.Casts(plan, { known = api.KnowsSpell, spellName = api.SpellName })
   local items = ns.Features:IsOn("barLayoutItems")
   return { roles = roles, class = api.PlayerClass(), spec = spec, mode = ns.Plan:Profile(), actions = actions, known = api.SpellbookTop(),
-    knownId = api.KnownSpell, macros = macros, plan = plan, bound = bound(plan), dropped = dropped(plan),
+    knownId = api.KnowsSpell, macros = macros, plan = plan, bound = bound(plan), dropped = dropped(plan),
     casts = casts, castOrder = order, castNames = names, seen = state().seen, fillItems = items,
     bags = items and api.BagUsables() or nil, mounts = items and api.KnownMounts() or nil,
     level = items and api.PlayerLevel() or nil, faction = items and api.PlayerFaction() or nil }, label

@@ -14,7 +14,7 @@ function Quests:Player()
     level = api.PlayerLevel() or 1,
     raceBit = 2 ^ ((api.PlayerRaceId() or 1) - 1), classBit = 2 ^ ((api.PlayerClassId() or 1) - 1),
     faction = api.PlayerFaction(), done = api.IsQuestCompleted, inLog = api.IsQuestInLog,
-    skill = function(id) return api.SkillRank(id) end, knows = function(id) return api.KnownSpell(id) end,
+    skill = function(id) return api.SkillRank(id) end, knows = function(id) return api.KnowsSpell(id) end,
     blacklist = ns.QuestiePolicy and ns.QuestiePolicy.blacklist or {},
   }
 end
