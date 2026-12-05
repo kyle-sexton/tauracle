@@ -73,8 +73,9 @@ function RouteLine.Describe(step, view, look, waiting, note)
   local blocked, seenObjective, objectiveQuest, briefs, open, xpQuests = {}, {}, nil, {}, false, {}
   for _, e in ipairs(step.elements or {}) do
     local status = look.status(e)
-    open = open or status == "open"
-    if status == "open" and e.text then
+    local held = status == "unfinished" and e.kind == "turnin"
+    open = open or status == "open" or held
+    if (status == "open" or held) and e.text then
       if model.action then
         model.more = model.more + 1
       else
@@ -91,7 +92,7 @@ function RouteLine.Describe(step, view, look, waiting, note)
     elseif status == "unavailable" then
       blocked[#blocked + 1] = e
     end
-    if status == "open" and e.kind == "complete" and e.questId then
+    if ((status == "open" and e.kind == "complete") or held) and e.questId then
       local first, last = e.objective or 1, e.objective or look.objectives(e.questId)
       for i = first, last do
         local key = e.questId .. ":" .. i

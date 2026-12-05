@@ -125,6 +125,11 @@ function Port.Element(element, ctx, state)
   return "open"
 end
 
+local function blocks(element, ctx, state)
+  local status = Port.Element(element, ctx, state)
+  return status == "open" or (status == "unfinished" and not element.skipIfIncomplete)
+end
+
 local GUARDS = {
   minlevel = function(g, state) return reached(state, g.level, g.xp) end,
   belowlevel = function(g, state) return not reached(state, g.level, g.xp) end,
@@ -195,7 +200,7 @@ local function upcomingAggregate(steps, ctx, state, n, level)
     if (step.top == nil or step.top >= level) and not step.optional and not step.completewith and not Port.Skipped(step, ctx)
       and Port.Applies(step, ctx, state) then
       for _, element in ipairs(step.elements) do
-        if Port.Element(element, ctx, state) == "open" then
+        if blocks(element, ctx, state) then
           out[#out + 1] = { step = step, position = i }
           if #out >= n then return out end
           break
@@ -255,7 +260,7 @@ local function openCount(step, ctx, state)
   if step.optional or step.completewith or Port.Skipped(step, ctx) or not Port.Applies(step, ctx, state) then return nil end
   local count = 0
   for _, element in ipairs(step.elements) do
-    if Port.Element(element, ctx, state) == "open" then count = count + 1 end
+    if blocks(element, ctx, state) then count = count + 1 end
   end
   return count
 end
@@ -268,8 +273,8 @@ local LEFT_RANK = { grey = 1, red = 2, abandoned = 3 }
 function Port.Left(step, ctx, state)
   local found
   for _, element in ipairs(step.elements) do
-    local status, why = Port.Element(element, ctx, state)
-    if status == "open" then return nil end
+    local _, why = Port.Element(element, ctx, state)
+    if blocks(element, ctx, state) then return nil end
     if why and (not found or LEFT_RANK[why] < LEFT_RANK[found]) then found = why end
   end
   return found

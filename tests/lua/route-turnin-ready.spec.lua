@@ -62,10 +62,24 @@ describe("Route turn-ins (Steelsnap 0/1, owner report 2026-12-04): offered only 
       else expect(id).to_equal(nil) end
     end)
 
-    it("the walk, " .. case.name .. (case.ready and ": stops at the turn-in" or ": passes the turn-in"), function()
+    it("the walk, " .. case.name .. (case.inLog and ": waits at the turn-in (RXPGuides completes it only once turned in)"
+      or ": passes the turn-in"), function()
       local steps = { step("turnin", { { kind = "turnin", questId = Q } }), step("later", { { kind = "accept", questId = OTHER } }) }
       local first = Port.Upcoming(steps, ctx, st, 1)[1]
+      expect(first and first.step.id).to_equal(case.inLog and "turnin" or "later")
+    end)
+
+    it("the walk, a guide turn-in marked skip-if-incomplete, " .. case.name .. (case.ready and ": stops at the turn-in"
+      or ": passes the turn-in"), function()
+      local steps = { step("turnin", { { kind = "turnin", questId = Q, skipIfIncomplete = true } }),
+        step("later", { { kind = "accept", questId = OTHER } }) }
+      local first = Port.Upcoming(steps, ctx, st, 1)[1]
       expect(first and first.step.id).to_equal(case.ready and "turnin" or "later")
+    end)
+
+    it("the turn-in highlight, " .. case.name .. (case.ready and ": the turn-in" or ": none"), function()
+      local turnin = step("turnin", { { kind = "turnin", questId = Q } })
+      expect(Port.Highlight(turnin, ctx, st)).to_equal(case.ready and ("turnin:" .. Q .. ":") or nil)
     end)
 
     it("the route keeps the quest, " .. case.name, function()

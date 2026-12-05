@@ -243,8 +243,12 @@ function parseStep(lines, report, zones) {
       else step.elements.push(withFilter({ kind: 'text', text: words ?? directive }));
     } else if (QUEST.has(directive)) {
       const [questId, second] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
-      const extra = directive === 'complete' && second ? { objective: second } : directive === 'turnin' && second > 0 ? { reward: second } : {};
-      step.elements.push(withFilter({ kind: directive, questId, ...extra, ...(words ? { text: words } : {}) }));
+      let id = questId, extra = directive === 'complete' && second ? { objective: second } : directive === 'turnin' && second > 0 ? { reward: second } : {};
+      if (directive === 'turnin' && questId < 0) {
+        id = -questId;
+        extra = { skipIfMissing: true, ...(second > 0 ? { skipIfIncomplete: true } : {}) };
+      }
+      step.elements.push(withFilter({ kind: directive, questId: id, ...extra, ...(words ? { text: words } : {}) }));
     } else if (directive === 'fly') {
       const location = arg.replace(/--.*/, '').trim();
       step.elements.push(withFilter({ kind: 'fly', location, text: words ?? `Fly to ${location}` }));
@@ -482,7 +486,7 @@ export function routeQuestIds(guides, tally = {}) {
     const id = e.questId;
     if (!Number.isInteger(id) || id === 0) tally.invalid = (tally.invalid ?? 0) + 1;
     else {
-      if (id < 0) tally.negative = (tally.negative ?? 0) + 1;
+      if (id < 0 || e.skipIfMissing) tally.negative = (tally.negative ?? 0) + 1;
       ids.add(Math.abs(id));
     }
   }
