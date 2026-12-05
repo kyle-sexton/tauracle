@@ -225,6 +225,9 @@ function RouteLine.Detail(model, upcoming)
   end
   if model.nearby then lines[#lines + 1] = model.nearby end
   if model.later then lines[#lines + 1] = DIM .. model.later .. "|r" end
+  if model.mode then
+    lines[#lines + 1] = DIM .. model.mode .. ": click it to change; Settings, Combat turns auto switching off.|r"
+  end
   if upcoming and #upcoming > 0 then
     lines[#lines + 1] = GOLD .. "Next|r"
     for _, m in ipairs(upcoming) do lines[#lines + 1] = DIM .. RouteLine.Headline(m, true) .. "|r" end
@@ -258,6 +261,8 @@ local function lookFor(ctx, st)
     end,
   }
 end
+
+local MODE_H = 12
 
 local BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
   insets = { left = 3, right = 3, top = 3, bottom = 3 } }
@@ -325,6 +330,21 @@ local function build()
   frame.text:SetWidth(RouteLine.WIDTH - 16)
   frame.text:SetJustifyH("CENTER")
   return frame
+end
+
+local function buildMode(frame)
+  local b = api.CreateFrame("Button", nil, frame)
+  b:SetHeight(MODE_H)
+  b:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 4)
+  b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.text:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+  b:SetScript("OnClick", api.Protect("RouteLine.Mode", function()
+    local context = ns.Facade.Context
+    if context then context:NextChoice() end
+  end))
+  b:SetScript("OnEnter", function() RouteLine:Expand(true) end)
+  b:SetScript("OnLeave", leave)
+  return b
 end
 
 local function buildDetail(frame)
@@ -419,9 +439,27 @@ function RouteLine:Paint()
   if not (frame and view) then return end
   self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note) or RouteLine.Plain(view)
   self.model.danger, self.model.later, self.model.nearby = self.danger, self.later, self.nearby
+  self.model.mode = self.mode
   if ns.Arrow then ns.Arrow.stepLabel = RouteLine.ArrowLabel(self.model) end
   frame.text:SetText(RouteLine.Compact(self.model))
-  frame:SetHeight((frame.text:GetStringHeight() or 14) + 12)
+  local height = (frame.text:GetStringHeight() or 14) + 12
+  if self.mode then
+    self.modeButton = self.modeButton or buildMode(frame)
+    local b = self.modeButton
+    b.text:SetText(DIM .. self.mode .. "|r")
+    b:SetWidth((b.text:GetStringWidth() or 100) + 4)
+    b:Show()
+    height = height + MODE_H
+  elseif self.modeButton then
+    self.modeButton:Hide()
+  end
+  frame:SetHeight(height)
+end
+
+function RouteLine:SetMode(text)
+  if text == self.mode then return end
+  self.mode = text
+  self:Paint()
 end
 
 function RouteLine:SetDanger(danger)

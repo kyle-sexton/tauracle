@@ -451,6 +451,14 @@ function CS:Offer(reason)
   end)
 end
 
+function CS:SyncBodies()
+  if not ns.Features:IsOn("combatSetup") then return nil, "off" end
+  if not state().confirmed then return nil, "unconfirmed" end
+  if api.InCombat() then return nil, "combat" end
+  local edits, edited = applyEdits(self:Read())
+  return edits, edited
+end
+
 local lastSync = "none"
 
 function CS:SyncVitals()

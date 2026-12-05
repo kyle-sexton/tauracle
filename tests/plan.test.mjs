@@ -186,3 +186,13 @@ local m = g.plans[11][2].macros[1]
 out = m.modes.tank.body .. "|" .. m.modes.healer .. "|" .. g.plans[11][2].buffs[1].modes[1] .. "|" .. g.barRoles.modes.list[1].label`, ['out']);
   assert.equal(out, '/use {?item:291005}|skip|tank|Tank');
 });
+
+test('the group contexts reach Generated/Plan.lua without their basis', async () => {
+  const roles = { zones: {}, items: {}, shared: {}, classes: { HUNTER: { contexts: { 'group-no-tank': 'solo' } } },
+    modes: { basis: 'S1', list: [{ key: 'solo', select: 'auto', label: 'Solo' }],
+      contexts: { basis: 'S53', default: { 'group-tank': 'group' }, tankClasses: ['WARRIOR'] } } };
+  const { out } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([buildPlan(character, research)], { barRoles: roles })}]==]))("Tauracle", ns)
+local c = ns.GeneratedPlan.barRoles.modes.contexts
+out = tostring(c.basis) .. "|" .. c.default["group-tank"] .. "|" .. c.tankClasses[1] .. "|" .. ns.GeneratedPlan.barRoles.classes.HUNTER.contexts["group-no-tank"]`, ['out']);
+  assert.equal(out, 'nil|group|WARRIOR|solo');
+});

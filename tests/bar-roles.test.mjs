@@ -93,3 +93,27 @@ test('each side-bar item group is cited, names an items list that exists, side-b
     if (g.coveredBy) assert.ok(macros.has(g.coveredBy), `${g.key} coveredBy ${g.coveredBy}`);
   }
 });
+
+test('the group contexts map each context key to the solo or group macros, for known classes and talent tabs', () => {
+  const ctx = data.modes.contexts;
+  assert.ok(cited(ctx.basis), ctx.basis);
+  const auto = new Set(data.modes.list.filter((m) => m.select === 'auto').map((m) => m.key));
+  const keys = new Set(['solo', ...Object.keys(ctx.kinds).filter((k) => k !== 'solo').flatMap((k) => [k, ...Object.keys(ctx.tanks).map((t) => `${k}-${t}`)])]);
+  const check = (where, map) => {
+    for (const [key, mode] of Object.entries(map)) {
+      assert.ok(keys.has(key), `${where} context ${key}`);
+      assert.ok(auto.has(mode), `${where} ${key} plays ${mode}`);
+    }
+  };
+  check('default', ctx.default);
+  for (const t of Object.keys(ctx.tanks)) assert.ok(ctx.default[`group-${t}`], `the default covers group-${t}`);
+  for (const [cls, c] of Object.entries(data.classes)) {
+    check(cls, c.contexts ?? {});
+    for (const [tab, map] of Object.entries(c.specContexts ?? {})) {
+      assert.ok(tabsOf[cls]?.includes(tab), `${cls} specContexts names talent tab ${tab}`);
+      check(`${cls} ${tab}`, map);
+    }
+  }
+  for (const cls of ctx.tankClasses) assert.ok(data.classes[cls], `tank class ${cls}`);
+  for (const cls of Object.keys(ctx.tankSpecs)) assert.ok(ctx.tankClasses.includes(cls), `tank specs for ${cls}, not a tank class`);
+});

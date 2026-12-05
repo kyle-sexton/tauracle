@@ -56,6 +56,7 @@ Core\ClientApi\Survival.lua
 Core\ClientApi\Comms.lua
 Core\ClientApi\Travel.lua
 Core\ClientApi\Spellbook.lua
+Core\ClientApi\Group.lua
 Core\Events.lua
 Core\CombatQueue.lua
 
@@ -159,6 +160,9 @@ Features\CombatSetup\Confirm.lua
 Features\CombatSetup\Setup.lua
 Features\BarLayout\Service.lua
 Features\BarLayout\Preview.lua
+Features\Context\Service.lua
+Features\Context\Options.lua
+Features\Context\Live.lua
 Features\Window\Models.lua
 Features\Window\Service.lua
 Features\Survival\Options.lua

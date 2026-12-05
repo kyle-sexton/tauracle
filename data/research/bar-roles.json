@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-04",
-  "description": "The role of each spell, item and Tauracle macro on the action bars, per class, for the bar layout preview (Features/BarLayout/Service.lua). Spells are matched by name (every rank shares it); items by id. A role group's basis names the Forever sources behind it, R marking a role placement of a sourced behavior; UNVERIFIED names what only an in-game check settles. An entry's specPages (talent tab -> page keys) replaces its pages for that spec, and its modes (play mode -> role) its role in that mode. `modes` lists the play modes: solo and group switch inside a macro body ([nogroup], [group]); tank and healer are profiles the player picks in the Tauracle window, offered to a class by its `profiles`. A macro item token names an items list by @key ({?item:@camp}, {?hpotion:@consumable.healing}); tools/plan.mjs writes out its ids. consumable.healing and consumable.mana are the TAUR_Panic lists, strongest first by the top of what each restores, a vendor-sold Forever copy ahead of the Classic potion of its name, Restored (a share of health or mana) last; consumable.bandages strongest first. sideItems lists, in priority order, the item groups the preview puts on empty side-bar slots and the bars each fills; a group whose coveredBy macro exists is left to that macro.",
+  "description": "The role of each spell, item and Tauracle macro on the action bars, per class, for the bar layout preview (Features/BarLayout/Service.lua). Spells are matched by name (every rank shares it); items by id. A role group's basis names the Forever sources behind it, R marking a role placement of a sourced behavior; UNVERIFIED names what only an in-game check settles. An entry's specPages (talent tab -> page keys) replaces its pages for that spec, and its modes (play mode -> role) its role in that mode. `modes` lists the play modes: solo and group switch inside a macro body ([nogroup], [group]); tank and healer are profiles the player picks in the Tauracle window, offered to a class by its `profiles`. `modes.contexts` picks solo oA macro item token names an items list by @key ({?item:@camp}, {?hpotion:@consumable.healing}); tools/plan.mjs writes out its ids. consumable.healing and consumable.mana are the TAUR_Panic lists, strongest first by the top of what each restores, a vendor-sold Forever copy ahead of the Classic potion of its name, Restored (a share of health or mana) last; consumable.bandages strongest first. sideItems lists, in priority order, the item groups the preview puts on empty side-bar slots and the bars each fills; a group whose coveredBy macro exists is left to that macro.",
   "sources": [
     {"id":"S1","title":"Owner's target layout for the four bars and the main bar keys (orchestrator brief, 2026-11-21)","url":"local: owner direction"},
     {"id":"S2","title":"EllesmereUIActionBars EUI_ActionBars_Paging.lua (installed): Forever pages bar 1 by 6 plus the stance or form bonus bar offset for every class (lines 194-197, 270-273); druid Cat 7, Bear and Dire Bear 9, Moonkin 10; rogue stealth 7 (lines 121-122, 175-176)","url":"local: Interface/AddOns/EllesmereUIActionBars/EUI_ActionBars_Paging.lua"},
@@ -54,6 +54,9 @@
     {"id":"S50","title":"warcraft.wiki.gg, Macro conditionals (last edited 2025-10-27): group, stealth, form, mod and the others; no flavor named, so their evaluation on Forever is UNVERIFIED in game (MEDIUM; K1, K5)","url":"https://warcraft.wiki.gg/wiki/Macro_conditionals"},
     {"id":"S51","title":"warcraft.wiki.gg, /cancelform (last edited 2024-01-04): cancels the current shapeshift form, takes conditionals, covers every Druid form, Shadowform and Ghost Wolf (MEDIUM; K2)","url":"https://warcraft.wiki.gg/wiki/MACRO_cancelform"},
     {"id":"S52","title":"Mobalytics, WoW Forever Hunter Leveling Guide by Sanctum (updated 2026-11-12): pet Growl off and Bite on in a dungeon group (MEDIUM; C2)","url":"https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide-sanctum"},
+    {"id":"S53","title":"Owner decision (2026-12-04): Tauracle reads the group context out of combat (group size, instance, whether there is a tank from roles, class and spec, and your spec), picks the mode (solo, group with a tank, group without one, dungeon, later raid) and rewrites macro bodies only; pets follow (Growl and Torment off when a tank is present); a profile the player chose wins","url":"local: owner direction"},
+    {"id":"S54","title":"Icy Veins, WoW Forever Demonology Warlock guide: turn off unwanted pet threat abilities in dungeons; the Voidwalker for harder solo pulls (shared-macros.json S15)","url":"https://www.icy-veins.com/wow-forever/demonology-warlock-ranged-dps-pve-guide"},
+    {"id":"S55","title":"EllesmereUIRaidFrames EUI_RaidFrames_ForeverMissingBuffs.lua (installed): RoleOf reads UnitGroupRolesAssigned, nil while secret, and a group without an assigned tank counts as having none (lines 253-266)","url":"local: Interface/AddOns/EllesmereUIRaidFrames/EUI_RaidFrames_ForeverMissingBuffs.lua"},
     {"id":"R","title":"Role mapping: a Forever behavior cited by the S ids beside it, placed into this file's role vocabulary (which key or slot it takes). The behavior is sourced; the slot is a layout choice the owner may change.","url":null}
   ],
   "modes": {
@@ -63,7 +66,15 @@
       {"key":"group","select":"auto","when":"group","label":"Group"},
       {"key":"tank","select":"profile","label":"Tank"},
       {"key":"healer","select":"profile","label":"Healer"}
-    ]
+    ],
+    "contexts": {
+      "basis": "S53 (the contexts, and switching between the solo and group macros by them); S49 (Shred when someone else tanks, Claw when you hold the mob: Feral Combat plays solo without a tank); S52,S54 (pet Growl and Torment off with a tank, on without one); S55 (an assigned role, else none); R (a member with no assigned role tanks when their spec is a tank spec, is unknown when their class can tank and no spec reads, and an unknown tank plays as a group)",
+      "kinds": {"solo":"Solo","group":"Group","dungeon":"Dungeon","raid":"Raid"},
+      "tanks": {"tank":"tank","no-tank":"no tank","unknown":"tank unknown"},
+      "default": {"solo":"solo","group-tank":"group","group-no-tank":"group","group-unknown":"group"},
+      "tankClasses": ["WARRIOR","DRUID","PALADIN"],
+      "tankSpecs": {"WARRIOR":["Protection"],"PALADIN":["Protection"],"DRUID":["Guardian"]}
+    }
   },
   "zones": {
     "basis": "S1",
@@ -138,6 +149,7 @@
       ],
       "defaultPages": ["caster","moonkin"],
       "profiles": ["tank","healer"],
+      "specContexts": {"Feral Combat": {"group-no-tank":"solo"}},
       "roles": {
         "attack": {"basis":"S4,S9; S25,S26 (guides, MEDIUM)","spells":[{"name":"Claw","pages":["cat","prowl"]},{"name":"Shred","pages":["cat","prowl"]},{"name":"Maul","pages":["bear"]},"Wrath","Starfire"]},
         "finisher": {"basis":"S4; S12 (post 9: Ferocious Bite rank 1 at 24); S14 (Primal Bite at 40, a Bear Form attack generating a high amount of threat); R (Primal Bite on the Bear Form finisher key, where TAUR_Finisher casts it)","spells":[{"name":"Ferocious Bite","pages":["cat","prowl"]},{"name":"Rip","pages":["cat","prowl"]},{"name":"Primal Bite","pages":["bear"]}]},
@@ -212,6 +224,7 @@
     },
     "HUNTER": {
       "source": "S14,S33",
+      "contexts": {"group-no-tank":"solo"},
       "pages": [
         {"key":"none","page":1,"label":"Main bar"}
       ],
@@ -289,6 +302,7 @@
     },
     "WARLOCK": {
       "source": "S12,S14,S19,S44,S45",
+      "contexts": {"group-no-tank":"solo"},
       "pages": [
         {"key":"none","page":1,"label":"Main bar"}
       ],

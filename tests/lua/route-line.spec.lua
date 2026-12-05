@@ -256,3 +256,20 @@ describe("Route step frame", function()
     expect(ns.Arrow.frame.shown).to_equal(true)
   end)
 end)
+
+describe("Route step frame play mode line", function()
+  it("shows the mode dimmed under the step, and a click on it cycles the player's choice", function()
+    ns.Facade.Route:Refresh()
+    expect(ns.RouteLine.modeButton).to_be_nil()
+    local cycled = 0
+    ns.Facade.Context = { NextChoice = function() cycled = cycled + 1 end }
+    ns.RouteLine:SetMode("Mode: Group (Dungeon, tank)")
+    local b = ns.RouteLine.modeButton
+    expect({ b.shown, b.text.text }).to_equal({ true, "|cff9d9d9dMode: Group (Dungeon, tank)|r" })
+    b.scripts.OnClick()
+    expect(cycled).to_equal(1)
+    ns.RouteLine:SetMode(nil)
+    expect(b.shown).to_equal(false)
+    ns.Facade.Context = nil
+  end)
+end)

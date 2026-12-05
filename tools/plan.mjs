@@ -156,7 +156,7 @@ export function compileQuestOverrides(overrides) {
 
 /** Lua source for Generated/Plan.lua: plans[classId][specId], defaults[classId] = the leveling spec,
  *  specs[classId][specId] = { name, tab, primaryForTab } for the first-login wizard, barRoles (the bar roles of
- *  data/research/bar-roles.json, its zones, items, side-bar item groups, shared, classes and play modes), bestArmor (compileBestArmor) and refreshedAt
+ *  data/research/bar-roles.json, its zones, items, side-bar item groups, shared, classes, play modes and group contexts), bestArmor (compileBestArmor) and refreshedAt
  *  (when written); and, given `quests` (compileQuestOverrides), ns.GeneratedQuests, the aggregated quest data the
  *  QuestieDB port lays over QuestieDB's. */
 export function renderPlanLua(plans, { refreshedAt, barRoles, bestArmor, quests } = {}) {
@@ -174,7 +174,8 @@ export function renderPlanLua(plans, { refreshedAt, barRoles, bestArmor, quests 
   }
   const roles = barRoles && { zones: barRoles.zones, items: barRoles.items,
     ...(barRoles.sideItems ? { sideItems: { bars: barRoles.sideItems.bars, groups: barRoles.sideItems.groups } } : {}), shared: barRoles.shared, classes: barRoles.classes,
-    ...(barRoles.modes ? { modes: { list: barRoles.modes.list.map(({ key, select, when, label }) => ({ key, select, ...(when ? { when } : {}), label })) } } : {}) };
+    ...(barRoles.modes ? { modes: { list: barRoles.modes.list.map(({ key, select, when, label }) => ({ key, select, ...(when ? { when } : {}), label })),
+      ...(barRoles.modes.contexts ? { contexts: (({ basis, ...rest }) => rest)(barRoles.modes.contexts) } : {}) } } : {}) };
   const generated = { plans: byClass, defaults, specs, ...(roles ? { barRoles: roles } : {}),
     ...(bestArmor ? { bestArmor: compileBestArmor(bestArmor) } : {}), ...(refreshedAt ? { refreshedAt } : {}) };
   return [
