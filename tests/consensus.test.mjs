@@ -237,7 +237,14 @@ test('the game outranks Wowhead: an observed objective list wins, takes ids by n
   assert.deepEqual(Object.keys(o.others), ['wowhead', 'questie']);
 });
 
-test('a game list that matches QuestieDB writes no objectives override; Wowhead\'s disagreement is still logged', async () => {
+test('a game override\'s checkedAt is an ISO date: seenAt is the game\'s time(), epoch seconds (ClientApi/Base.lua Now)', async () => {
+  const observed = seen(['Half Pendant of Aquatic Agility: 0/1', 'Half Pendant of Aquatic Endurance: 1/1', 'Pendant of the Sea Lion: 0/1']);
+  observed[30].seenAt = 1796349601;
+  const r = await runConsensus(harness({ observed }).deps);
+  assert.equal(r.overrides[30].objectives.checkedAt, '2026-12-04T02:00:01.000Z');
+});
+
+test('a game list that matches QuestieDB writes no objectives override;Wowhead\'s disagreement is still logged', async () => {
   const r = await runConsensus(harness({ observed: seen(['Pendant of the Sea Lion: 0/1']) }).deps);
   assert.equal(r.overrides[30].objectives, undefined);
   assert.ok(r.lines.some((l) => l.startsWith('quest=30 field=objectives disagree winner=game game=item:15885x1 wowhead=')));

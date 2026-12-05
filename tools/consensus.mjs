@@ -369,6 +369,9 @@ function withIdless(override, questie = []) {
   return kept.length ? { ...override, value: [...override.value, ...kept] } : override;
 }
 
+/** An observed seenAt as an ISO date: the game writes time() (epoch seconds); 0 or none is no date. */
+const seenDate = (seenAt) => (typeof seenAt === 'number' ? (seenAt > 0 ? new Date(seenAt * 1000).toISOString() : null) : seenAt ?? null);
+
 /**
  * Decides every field of one quest. `wowhead` is the parsed quest page plus { url, checkedAt, items: {itemId:
  * {sources, url, checkedAt}}, spots: {key: {points, url, checkedAt}} } or null; `game` an observed entry or null;
@@ -379,7 +382,7 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, observ
   const named = [...(wowhead?.objectives ?? []), ...(q?.objectives ?? [])];
   const g = game ? fromGame(game, named) : null;
   const wh = wowhead ? { url: wowhead.url, checkedAt: wowhead.checkedAt } : null;
-  const gm = game ? { file: observedFile, checkedAt: game.seenAt ?? null } : null;
+  const gm = game ? { file: observedFile, checkedAt: seenDate(game.seenAt) } : null;
   const qs = questie ? { file: 'data/quests (QuestieDB)', checkedAt: null } : null;
   const fields = {};
   fields.objectives = {
