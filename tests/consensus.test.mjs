@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { areaMap, compareEndpoint, compareObjectives, comparePoints, compareSources, decide, runConsensus, stableJson } from '../tools/consensus.mjs';
+import { areaMap, compareEndpoint, compareObjectives, comparePoints, compareSources, decide, decideQuest, runConsensus, stableJson } from '../tools/consensus.mjs';
 
 const dir = join(import.meta.dirname, 'fixtures', 'consensus');
 const fixture = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
@@ -335,4 +335,71 @@ test('a --quest run keeps the other quests\' overrides; a full run replaces them
   assert.deepEqual(Object.keys(one.overrides), ['7', '30']);
   const all = await runConsensus({ ...harness().deps, existing });
   assert.deepEqual(Object.keys(all.overrides), ['30', '33']);
+});
+
+const spot = [{ uiMapId: 1449, x: 0.5, y: 0.5 }];
+const whObjective = (kind, id, name, count) => ({ kind, id, name, count });
+const qsObjective = (kind, id, name, points) => ({ kind, id, name, points });
+const TARGETS = [
+  ['a kill-credit dummy NPC against a QuestieDB object with spawns (quest 974): the object, Wowhead\'s name and count',
+    [whObjective('npc', 10541, 'Find the hottest area of Fire Plume Ridge', 1)], ['npc:10541'],
+    [qsObjective('object', 148503, 'Fire Plume Ridge Hot Spot', spot)],
+    ['object:148503 Find the hottest area of Fire Plume Ridge x1']],
+  ['a dummy NPC against a QuestieDB NPC with spawns (quest 2118)',
+    [whObjective('npc', 11836, 'Rabid Thistle Bear captured', 1)], ['npc:11836'],
+    [qsObjective('creature', 2164, 'Rabid Thistle Bear', spot)],
+    ['npc:2164 Rabid Thistle Bear captured x1']],
+  ['two dummies paired by a shared name word (quest 8304)',
+    [whObjective('npc', 15221, 'Frankal Questioned', 1), whObjective('npc', 15222, 'Rutgar Questioned', 1)], ['npc:15221', 'npc:15222'],
+    [qsObjective('creature', 15170, 'Rutgar Glyphshaper', spot), qsObjective('creature', 15171, 'Frankal Stonebridge', spot)],
+    ['npc:15171 Frankal Questioned x1', 'npc:15170 Rutgar Questioned x1']],
+  ['both targets real: Wowhead\'s NPC has spawns, so it stays',
+    [whObjective('npc', 11836, 'Rabid Thistle Bear captured', 1)], [],
+    [qsObjective('creature', 2164, 'Rabid Thistle Bear', spot)],
+    ['npc:11836 Rabid Thistle Bear captured x1']],
+  ['both targets spawnless: QuestieDB\'s has no spot either, so Wowhead\'s stays',
+    [whObjective('npc', 10541, 'Find the hottest area of Fire Plume Ridge', 1)], ['npc:10541'],
+    [qsObjective('object', 148503, 'Fire Plume Ridge Hot Spot', [])],
+    ['npc:10541 Find the hottest area of Fire Plume Ridge x1']],
+  ['a dummy sharing no name word with the one open target stays (quest 96015: Ogre Miners and Twilight Subjugators are both killed)',
+    [whObjective('npc', 260417, '[DNT] Kill Credit: Ogre Miner', 1), whObjective('npc', 260995, 'Ogre Miner', 1)], ['npc:260417'],
+    [qsObjective('creature', 260995, 'Ogre Miner', spot), qsObjective('creature', 260996, 'Twilight Subjugator', spot)],
+    ['npc:260417 [DNT] Kill Credit: Ogre Miner x1', 'npc:260995 Ogre Miner x1']],
+  ['a shared word that another objective also shares is ambiguous, so the dummy stays (quest 98386)',
+    [whObjective('npc', 271898, 'Greater Tarantula', 1), whObjective('npc', 271988, 'Greater Tarantula', 1)], ['npc:271988'],
+    [qsObjective('object', 673101, 'Tarantula Egg', spot)],
+    ['npc:271898 Greater Tarantula x1', 'npc:271988 Greater Tarantula x1']],
+  ['an item objective sharing the word competes for no target (quest 97485)',
+    [whObjective('item', 278078, 'Prepared Incense', 1), whObjective('npc', 269255, 'Spread incense', 1)], ['npc:269255'],
+    [qsObjective('item', 278078, 'Prepared Incense', spot), qsObjective('object', 665373, 'Incense Burner', spot)],
+    ['item:278078 Prepared Incense x1', 'object:665373 Spread incense x1']],
+  ['a possessive name matches its owner (quest 9015)',
+    [whObjective('npc', 16166, 'Theldren\'s Team Defeated', 1)], ['npc:16166'],
+    [qsObjective('creature', 16059, 'Theldren', spot)],
+    ['npc:16059 Theldren\'s Team Defeated x1']],
+  ['a dummy with no QuestieDB target sharing a name word, among two open targets, stays',
+    [whObjective('npc', 10541, 'Find the hottest area', 1), whObjective('npc', 9, 'Other', 1)], ['npc:10541'],
+    [qsObjective('object', 148503, 'Hot Spot', spot), qsObjective('object', 7, 'Lever', spot)],
+    ['npc:10541 Find the hottest area x1', 'npc:9 Other x1']],
+];
+for (const [name, objectives, spawnless, questieObjectives, expected] of TARGETS) {
+  test(`objective target: ${name}`, () => {
+    const wowhead = { objectives, start: null, end: null, url: `${WH}/quest=974`, checkedAt: '2026-12-05T00:00:00.000Z', items: {}, spots: {}, spawnless };
+    const { overrides } = decideQuest({ questId: 974, wowhead, game: null, questie: { id: 974, objectives: questieObjectives } });
+    assert.equal(overrides.objectives.source, 'wowhead');
+    assert.deepEqual(overrides.objectives.value.map((o) => `${o.kind}:${o.id} ${o.name} x${o.count}`), expected);
+  });
+}
+
+test('a quest page objective whose NPC page has no g_mapperData is spawnless: the QuestieDB object takes its place', async () => {
+  const quest = '<script>$.extend(g_quests[974], {"name":"Finding the Source"});</script><h1>Finding the Source</h1><table class="icon-list"><tr><td><a href="/forever/npc=10541">Find the hottest area of Fire Plume Ridge</a></td></tr></table>';
+  const pages = {
+    'https://nether.wowhead.com/forever/tooltip/quest/974': JSON.stringify({ name: 'Finding the Source', tooltip: 'Find the hottest area' }),
+    [`${WH}/quest=974`]: quest,
+    [`${WH}/npc=10541`]: '<script>$.extend(g_npcs[10541], {"id":10541});</script>',
+  };
+  const rows = [{ id: 974, objectives: [qsObjective('object', 148503, 'Fire Plume Ridge Hot Spot', spot)] }];
+  const r = await runConsensus({ ...harness({ pages, cachedUrls: Object.keys(pages), rows }).deps, questIds: [974] });
+  assert.deepEqual(r.overrides[974].objectives.value.map((o) => `${o.kind}:${o.id}`), ['object:148503']);
+  assert.ok(r.lines.includes('quest=974 field=objectives target npc:10541->object:148503 reason="no Wowhead spawns; QuestieDB\'s target has 1"'));
 });

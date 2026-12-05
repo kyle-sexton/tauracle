@@ -389,12 +389,40 @@ function withIdless(override, questie = []) {
   return kept.length ? { ...override, value: [...override.value, ...kept] } : override;
 }
 
+const TARGET_KINDS = new Set(['npc', 'object']);
+const nameWords = (name) => new Set(norm(name ?? '').split(/[^a-z0-9']+/).filter((w) => w.length >= 4).map((w) => w.replace(/'s$/, '').replace(/s$/, '')));
+const sharesWord = (a, b) => { const words = nameWords(b); return [...nameWords(a)].some((w) => words.has(w)); };
+
+/**
+ * An objective whose NPC or object Wowhead maps no spawn for (`spawnless`, a kill-credit dummy such as npc 10541) takes
+ * the kind and id of the QuestieDB target with spots that stands for it, keeping its own name and count: the only
+ * open target that shares a name word with it and with no other NPC or object objective of the list. Returns { override, lines }.
+ */
+function retarget(override, questie, spawnless, questId) {
+  if (!questie || !spawnless?.length) return { override, lines: [] };
+  const own = new Set(questie.objectives.filter((o) => o.id != null).map(objectiveKey));
+  const taken = new Set(override.value.filter((o) => o.id != null).map(objectiveKey));
+  const open = questie.objectives.filter((o) => TARGET_KINDS.has(o.kind) && o.id != null && !taken.has(objectiveKey(o)) && questie.locations[objectiveKey(o)]?.length);
+  const unmatched = override.value.filter((o) => TARGET_KINDS.has(o.kind) && o.id != null && !own.has(objectiveKey(o)));
+  const dummies = unmatched.filter((o) => spawnless.includes(objectiveKey(o)));
+  const pairs = new Map();
+  for (const d of dummies) {
+    const hits = open.filter((o) => sharesWord(d.name, o.name));
+    if (hits.length === 1 && override.value.filter((x) => TARGET_KINDS.has(x.kind) && sharesWord(x.name, hits[0].name)).length === 1) pairs.set(d, hits[0]);
+  }
+  if (!pairs.size) return { override, lines: [] };
+  const lines = [...pairs].map(([d, o]) => `quest=${questId} field=objectives target ${objectiveKey(d)}->${objectiveKey(o)} reason="no Wowhead spawns; QuestieDB's target has ${questie.locations[objectiveKey(o)].length}"`);
+  const value = override.value.map((w) => (pairs.has(w) ? { ...w, kind: pairs.get(w).kind, id: pairs.get(w).id, wowhead: objectiveKey(w) } : w));
+  return { override: { ...override, value }, lines };
+}
+
 /** An observed seenAt as an ISO date: the game writes time() (epoch seconds); 0 or none is no date. */
 const seenDate = (seenAt) => (typeof seenAt === 'number' ? (seenAt > 0 ? new Date(seenAt * 1000).toISOString() : null) : seenAt ?? null);
 
 /**
  * Decides every field of one quest. `wowhead` is the parsed quest page plus { url, checkedAt, items: {itemId:
- * {sources, url, checkedAt}}, spots: {key: {points, url, checkedAt}} } or null; `game` an observed entry or null;
+ * {sources, url, checkedAt}}, spots: {key: {points, url, checkedAt}}, spawnless: [key of an
+ * objective NPC or object whose read page maps no spawn] } or null; `game` an observed entry or null;
  * `questie` a data/quests row or null; `foreverdb` { seen, start, end, url, checkedAt } or null.
  */
 export function decideQuest({ questId, wowhead, game, questie, foreverdb, observedFile = 'data/observed/quests.json' }) {
@@ -444,7 +472,11 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, observ
       const values = Object.entries(candidates).filter(([, c]) => c?.value != null).map(([s, c]) => `${s}=${show(kind, c.value)}`).join(' ');
       lines.push(`quest=${questId} field=${field} ${d.disagree.length ? 'disagree' : 'differs'} winner=${d.winner}${d.override ? ' override=yes' : ''}${d.tieBreak ? ` tiebreak="${d.tieBreak}"` : ''} ${values}`);
     }
-    if (d.override) overrides[field] = kind === 'objectives' ? withIdless(d.override, q?.objectives) : d.override;
+    if (d.override && kind === 'objectives') {
+      const t = retarget(withIdless(d.override, q?.objectives), q, wowhead?.spawnless, questId);
+      lines.push(...t.lines);
+      overrides[field] = t.override;
+    } else if (d.override) overrides[field] = d.override;
   }
   return { lines, overrides };
 }
@@ -557,7 +589,7 @@ export async function runConsensus(deps) {
       let wowhead = null;
       const got = absent ? null : await page(quest, questUrl(questId), force);
       if (got) {
-        wowhead = { ...parseQuestPage(rawBody(got.text), areas), url: questUrl(questId), checkedAt: headerDate(got.text), items: {}, spots: {} };
+        wowhead = { ...parseQuestPage(rawBody(got.text), areas), url: questUrl(questId), checkedAt: headerDate(got.text), items: {}, spots: {}, spawnless: [] };
         if (wowhead.id !== questId) throw new Error(`quest page ${questUrl(questId)} is quest ${wowhead.id}`);
         for (const o of wowhead.objectives) {
           const key = objectiveKey(o);
@@ -581,6 +613,7 @@ export async function runConsensus(deps) {
           }
           const found = spots.filter((s) => s.points.length);
           if (found.length) wowhead.spots[key] = { points: found.flatMap((s) => s.points), url: found[0].url, checkedAt: found[0].checkedAt };
+          else if (TARGET_KINDS.has(o.kind) && spots.length === Math.min(from.length, MAX_SOURCE_PAGES)) wowhead.spawnless.push(key);
         }
       }
       const { failed: _, ...kept } = prior ?? {};
