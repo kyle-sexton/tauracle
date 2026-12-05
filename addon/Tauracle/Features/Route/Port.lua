@@ -653,28 +653,42 @@ local function completewithTarget(steps, i)
   return nil
 end
 
+local function turninOnRoute(steps, ctx, state, questId)
+  for j = 1, #steps do
+    local step = steps[j]
+    for _, e in ipairs(step.elements) do
+      if e.kind == "turnin" and e.questId == questId and applies(e.filter, ctx) and not Port.Skipped(step, ctx)
+        and Port.Applies(step, ctx, state) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 function Port.Also(steps, ctx, state, position, mapId)
   if not mapId or not steps[position] then return nil end
   local working = {}
   for _, e in ipairs(steps[position].elements) do
     if e.kind == "complete" and e.questId then working[e.questId] = true end
   end
+  local closed
   for i = position, 1, -1 do
     local step = steps[i]
     if step.completewith and not step.optional then
       for _, e in ipairs(step.elements) do
         local text = step.text or e.text
-        if e.kind == "complete" and e.questId and text and not working[e.questId] and Port.Element(e, ctx, state) == "open" then
+        if e.kind == "complete" and e.questId and text and not working[e.questId] and Port.Element(e, ctx, state) == "open"
+          and zoneOf(steps, i) == mapId and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state) then
           local target = completewithTarget(steps, i)
-          if not (target and target <= position) and zoneOf(steps, i) == mapId and not Port.Skipped(step, ctx)
-            and Port.Applies(step, ctx, state) then
-            return { position = i, step = step, text = text, questId = e.questId, objective = e.objective }
-          end
+          local found = { position = i, step = step, text = text, questId = e.questId, objective = e.objective }
+          if not (target and target <= position) then return found end
+          if not closed and turninOnRoute(steps, ctx, state, e.questId) then closed = found end
         end
       end
     end
   end
-  return nil
+  return closed
 end
 
 function Port.Window(steps, ctx, state)

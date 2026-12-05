@@ -133,6 +133,8 @@ test('route: Turok (28) with Steelsnap\'s Rib 0/1 is never sent to hand Steelsna
   assert.equal(out.kept, true, 'Steelsnap stays on the route (Port.Ahead or Port.Behind)');
   assert.equal(out.readyWalk[0].id, TURNIN, 'with Steelsnap\'s Rib 1/1 the walk stops at the turn-in');
   assert.equal(out.closer, CLOSER, 'the steelsnap label of the dropped Thalanaar Moonwell step (RestedXP Horde 20-30.lua:3874) sits on the next kept step');
-  assert.equal(out.also.line, 'none', 'at #149 Grimtotem Spying the walk has passed the steelsnap label, so RXPGuides has closed the hint: no Also line');
-  assert.equal(out.readyAlso.line, 'none', 'with Steelsnap\'s Rib 1/1 there is no Also line');
+  assert.equal(out.also.id, HINT, 'at #149 Grimtotem Spying the closed Steelsnap hint is the Also line (D69): the quest is in the log, 0/1, its turn-in on the route');
+  assert.equal(out.also.line, 'Also: Keep an eye out for Steelsnap. He patrols around the zone. \u00b7 Steelsnap\'s Rib 0/1', 'the guide\'s text and the live count');
+  assert.notEqual(out.readyAlso.id, HINT, 'with Steelsnap\'s Rib 1/1 the Steelsnap Also line is gone');
+  assert.ok(!out.readyAlso.line.includes('Steelsnap'), `with Steelsnap's Rib 1/1 no Also line names Steelsnap (${out.readyAlso.line})`);
 });

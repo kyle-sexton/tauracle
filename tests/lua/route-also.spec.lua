@@ -55,6 +55,24 @@ local function needles(cw, label)
   }
 end
 
+local function closed(turnin)
+  local steps = needles("walk", "walk")
+  if turnin then steps[#steps + 1] = step("melor", { { kind = "turnin", questId = STEELSNAP } }, { point = at(BLUFF) }) end
+  return steps
+end
+
+local function closedTurninBehind()
+  local steps = closed(false)
+  table.insert(steps, 2, step("melor", { { kind = "turnin", questId = STEELSNAP } }, { point = at(NEEDLES) }))
+  return steps
+end
+
+local function closedAndOpen()
+  local steps = closed(true)
+  table.insert(steps, 2, step("eggs", { complete(WYVERN, 1) }, { completewith = "nests", text = WYVERN_TEXT }))
+  return steps
+end
+
 local function twoHints()
   local steps = needles()
   table.insert(steps, 4, step("eggs", { complete(WYVERN, 1) }, { completewith = "nests", text = WYVERN_TEXT }))
@@ -79,6 +97,18 @@ local CASES = {
   { name = "Horde: the quest is not in the log", steps = needles, ctx = horde, inLog = {}, mark = 5, map = NEEDLES, want = nil },
   { name = "Horde: its completewith target is reached", steps = function() return needles("search", "search") end, ctx = horde,
     inLog = { [STEELSNAP] = true }, mark = 5, map = NEEDLES, want = nil },
+  { name = "Horde: closed, still 0/1, in its zone, its turn-in ahead (D69: so you don't miss the XP)", steps = function() return closed(true) end,
+    ctx = horde, inLog = { [STEELSNAP] = true }, mark = 5, map = NEEDLES, want = { "hint", STEELSNAP_TEXT } },
+  { name = "Horde: closed, its turn-in behind the mark (offered on the way once finished)", steps = closedTurninBehind, ctx = horde,
+    inLog = { [STEELSNAP] = true }, mark = 6, map = NEEDLES, want = { "hint", STEELSNAP_TEXT } },
+  { name = "Horde: closed with no turn-in on the route", steps = function() return closed(false) end, ctx = horde,
+    inLog = { [STEELSNAP] = true }, mark = 5, map = NEEDLES, want = nil },
+  { name = "Horde: closed and the objective done", steps = function() return closed(true) end, ctx = horde,
+    inLog = { [STEELSNAP] = true }, done = { [STEELSNAP .. ":1"] = true }, mark = 5, map = NEEDLES, want = nil },
+  { name = "Horde: closed and out of its zone", steps = function() return closed(true) end, ctx = horde,
+    inLog = { [STEELSNAP] = true }, mark = 5, map = BLUFF, want = nil },
+  { name = "Horde: an open hint wins over a more recent closed one", steps = closedAndOpen, ctx = horde,
+    inLog = { [STEELSNAP] = true, [WYVERN] = true }, mark = 6, map = NEEDLES, want = { "eggs", WYVERN_TEXT } },
   { name = "Horde: its completewith target is ahead", steps = function() return needles("search", "search") end, ctx = horde,
     inLog = { [STEELSNAP] = true }, mark = 3, map = NEEDLES, want = { "hint", STEELSNAP_TEXT } },
   { name = "Horde: the hint is ahead of the mark", steps = needles, ctx = horde,
