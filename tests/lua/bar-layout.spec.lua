@@ -417,18 +417,95 @@ describe("bar layout: new spells and ranks", function()
     seen = { ["Healing Touch"] = 5188, Moonfire = 8921, Thorns = 467 } }
   local result = Layout.Propose(input)
 
-  it("puts the highest rank known of a role spell in its slot, and leaves a non-role spell's rank as it is", function()
+  it("puts the highest rank known of every spell in its slot, a role spell's or another's, moving neither", function()
     expect(result.proposed[3].id).to_equal(8924)
-    expect(result.proposed[61].id).to_equal(5185)
-    local text = Layout.PreviewText(result, "Feral Combat", function(id) return id == 8924 and "Rank 2" or "Rank 1" end)
+    expect(result.proposed[61].id).to_equal(5188)
+    local text = Layout.PreviewText(result, "Feral Combat", function(id) return ({ [8924] = "Rank 2", [5188] = "Rank 3" })[id] or "Rank 1" end)
     expect(contains(text, "Moonfire (Rank 1) -> Moonfire (Rank 2) (highest rank)")).to_equal(true)
-    expect(contains(text, "Bar 2 button 1: Healing Touch (Rank 1) (keeps)")).to_equal(true)
+    expect(contains(text, "Bar 2 button 1: Healing Touch (Rank 1) -> Healing Touch (Rank 3) (highest rank)")).to_equal(true)
   end)
 
   it("gives a newly learned spell the key of its role and lists what is new first", function()
     expect(at(result, 75)).to_equal("Rake")
     local text = Layout.PreviewText(result, "Feral Combat")
     expect(string.match(text, "\n([^\n]*)")).to_equal("New since last layout: Moonfire (new rank), Rake")
+  end)
+end)
+
+describe("bar layout: bars follow training", function()
+  local function input(class, spec, actions, known, forms, seen)
+    local ids = {}
+    for _, id in ipairs(forms) do ids[id] = true end
+    return { roles = __roles, class = class, spec = spec, actions = actions, known = known,
+      knownId = function(id) return ids[id] == true end, macros = {}, plan = {}, casts = {}, seen = seen }
+  end
+  local function changedSlots(result)
+    local list = {}
+    for _, c in ipairs(result.changes) do list[#list + 1] = c.slot .. "=" .. tostring(c.to and c.to.name) end
+    return table.concat(list, ",")
+  end
+  local CAT = { [73] = { kind = "spell", id = 1082, name = "Claw" }, [74] = { kind = "spell", id = 1079, name = "Rip" },
+    [78] = { kind = "spell", id = 1850, name = "Dash" } }
+  local BEAR = {}
+  for k = 1, 12 do BEAR[96 + k] = k ~= 3 and { kind = "spell", id = 6603, name = "Attack" } or nil end
+  BEAR[1] = { kind = "spell", id = 6603, name = "Attack" }
+  BEAR[97], BEAR[100] = { kind = "spell", id = 6809, name = "Maul" }, { kind = "spell", id = 1735, name = "Demoralizing Roar" }
+  local DRUID_KNOWN = { { name = "Cat Form", id = 768 }, { name = "Bear Form", id = 5487 }, { name = "Claw", id = 1082 },
+    { name = "Rip", id = 1079 }, { name = "Dash", id = 1850 }, { name = "Maul", id = 6809 },
+    { name = "Demoralizing Roar", id = 1735 }, { name = "Attack", id = 6603 }, { name = "Cower", id = 8998 },
+    { name = "Challenging Roar", id = 5209 } }
+  local SEEN = { ["Cat Form"] = 768, ["Bear Form"] = 5487, Claw = 1082, Rip = 1079, Dash = 1850, Maul = 6809,
+    ["Demoralizing Roar"] = 1735, Attack = 6603 }
+
+  it("puts a newly learned Cower on the first empty Cat Form key from 6, and moves nothing", function()
+    local actions = {}
+    for slot, a in pairs(CAT) do actions[slot] = a end
+    local result = Layout.Propose(input("DRUID", "Feral Combat", actions, DRUID_KNOWN, { 768 }, SEEN))
+    expect(at(result, 79)).to_equal("Cower")
+    expect(result.proposed[79].id).to_equal(8998)
+    expect(at(result, 73)).to_equal("Claw")
+    expect(at(result, 78)).to_equal("Dash")
+  end)
+
+  it("leaves Cower off once the last preview saw it, so a spell the player took off stays off", function()
+    local seen = {}
+    for k, v in pairs(SEEN) do seen[k] = v end
+    seen.Cower = 8998
+    local result = Layout.Propose(input("DRUID", "Feral Combat", CAT, DRUID_KNOWN, { 768 }, seen))
+    expect(at(result, 79)).to_equal(nil)
+    local text = Layout.PreviewText(result, "Feral Combat")
+    expect(contains(text, "Cower")).to_equal(false)
+  end)
+
+  it("puts a newly learned Challenging Roar on the one empty Bear Form key, key 3, with keys 6 to 12 full", function()
+    local result = Layout.Propose(input("DRUID", "Feral Combat", BEAR, DRUID_KNOWN, { 5487 }, SEEN))
+    expect(at(result, 99)).to_equal("Challenging Roar")
+    expect(changedSlots(result)).to_equal("99=Challenging Roar")
+  end)
+
+  it("names a new spell with no empty slot on its page as not placed", function()
+    local full = {}
+    for slot, a in pairs(BEAR) do full[slot] = a end
+    full[99] = { kind = "spell", id = 6603, name = "Attack" }
+    local result = Layout.Propose(input("DRUID", "Feral Combat", full, DRUID_KNOWN, { 5487 }, SEEN))
+    expect(#result.changes).to_equal(0)
+    expect(has(result.notPlaced, function(n) return n.name == "Challenging Roar" and n.why == "no empty slot on the Bear Form bar" end)).to_equal(true)
+  end)
+
+  it("puts a warrior's new Taunt on the Defensive Stance bar only, the page its entry names", function()
+    local known = { { name = "Battle Stance", id = 2457 }, { name = "Defensive Stance", id = 71 }, { name = "Taunt", id = 355 } }
+    local result = Layout.Propose(input("WARRIOR", "Protection", {}, known, { 2457, 71 },
+      { ["Battle Stance"] = 2457, ["Defensive Stance"] = 71 }))
+    expect(at(result, 90)).to_equal("Taunt")
+    expect(changedSlots(result)).to_equal("90=Taunt")
+  end)
+
+  it("puts a rogue's new Vanish on the main bar", function()
+    local actions = { [1] = { kind = "spell", id = 1752, name = "Sinister Strike" } }
+    local known = { { name = "Sinister Strike", id = 1752 }, { name = "Vanish", id = 1856 } }
+    local result = Layout.Propose(input("ROGUE", "Combat", actions, known, {}, { ["Sinister Strike"] = 1752 }))
+    expect(at(result, 6)).to_equal("Vanish")
+    expect(at(result, 1)).to_equal("Sinister Strike")
   end)
 end)
 

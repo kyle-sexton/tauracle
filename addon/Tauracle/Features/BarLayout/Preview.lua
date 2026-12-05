@@ -2,7 +2,7 @@
 -- layout Service.lua proposes (Tools "Preview bar layout", /taur combat preview) with a `bar-layout-preview` journal
 -- entry. The preview's "Apply this layout" writes exactly the changes it shows and Tools "Undo bar layout" puts them
 -- back, each only when the player clicks it (`bar-layout` journal entries). When a new spell or rank arrives it says
--- so in a notice; it never applies on its own.
+-- so in a notice and offers the preview; it never applies on its own.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -338,6 +338,12 @@ ns.Events:On("PLAYER_LOGIN", function()
   if window then window:Extend("now", function() return Layout:FormSections() end) end
 end)
 
+function Layout.OfferPreview(text, open)
+  ns.Dialog.Ask("TauracleBarLayoutOffer", "New spells for your bars", text, "Preview bar layout", function(yes)
+    if yes then open() end
+  end)
+end
+
 --- After the spellbook changes: the first time, remembers it; after, a notice names the new spells and ranks once.
 function Layout:CheckNew()
   if not (ns.GeneratedPlan and ns.GeneratedPlan.barRoles) then return end
@@ -355,6 +361,11 @@ function Layout:CheckNew()
   if #names == 0 or key == s.noticed then return end
   s.noticed = key
   ns.Notices:Say("Tauracle: new for your bars: " .. table.concat(names, ", ") .. ". Tools tab, Preview bar layout, shows where each goes.")
+  local input = self:Read()
+  if input and #self.Propose(input).changes > 0 then
+    self.OfferPreview("New for your bars: " .. table.concat(names, ", ") .. ". See where each goes in the bar layout preview? "
+      .. "Your bars change only when you click Apply this layout there.", function() Layout:Preview() end)
+  end
 end
 
 local queued = false
