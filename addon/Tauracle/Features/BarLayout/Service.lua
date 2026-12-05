@@ -533,10 +533,10 @@ local function shownAfter(s, base, name)
 end
 
 local function placeNew(s)
-  if not s.input.seen then return end
+  local placed = s.input.placed or {}
   for _, k in ipairs(s.input.known or {}) do
     local name = nameOf(k)
-    local item = s.input.seen[name] == nil and lookup(s.index, name)
+    local item = not placed[name] and lookup(s.index, name)
     if item and not IS_MAIN[item.role] and not NOT_NEW[item.role] and not item.shared then
       for _, page in ipairs(s.pages) do
         local base = (page.page - 1) * 12
