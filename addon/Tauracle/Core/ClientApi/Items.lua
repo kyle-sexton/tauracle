@@ -169,6 +169,25 @@ function ClientApi.BagItems()
   return list
 end
 
+function ClientApi.BagUsables()
+  local list, seen = {}, {}
+  local itemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+  for bag = 0, 4 do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+      local id = plain(C_Container.GetContainerItemID(bag, slot))
+      if id and not seen[id] then
+        seen[id] = true
+        local name, _, _, _, minLevel = C_Item.GetItemInfo(id)
+        if plain(name) then
+          list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0,
+            spell = itemSpell and plain((itemSpell(id))) or nil }
+        end
+      end
+    end
+  end
+  return list
+end
+
 --- The usable item the quest log names for each quest in it: { [questId] = itemId } (GetQuestLogSpecialItemInfo, as
 --- Questie's tracker reads it), leaving out a finished quest's item unless the log says to show it when complete; {}
 --- on a client without the call.

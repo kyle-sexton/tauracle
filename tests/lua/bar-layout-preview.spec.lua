@@ -58,6 +58,11 @@ api.FormIndex = function(id) return id == 768 and 1 or nil end
 api.SpellSubtext = function(id) return id == 5187 and "Rank 3" or "Rank 1" end
 api.ItemCount = function(id) return id == 6948 and 1 or 0 end
 api.ItemName = function() return "Hearthstone" end
+local bag, mounts = {}, {}
+api.BagUsables = function() return bag end
+api.KnownMounts = function() return mounts end
+api.PlayerLevel = function() return 24 end
+api.PlayerFaction = function() return "Horde" end
 api.BindingAction = function(key) return ({ BUTTON4 = "MACRO TAUR_Heal", BUTTON5 = "MACRO TAUR_Panic" })[key] or "" end
 for _, name in ipairs({ "PlaceAction", "PickupAction", "ClearAction", "MoveAction", "PlaceMacro", "PlaceSaved" }) do
   api[name] = function() writes = writes + 1 end
@@ -320,5 +325,48 @@ describe("Bar layout apply and undo in the game", function()
     for slot = 1, 120 do
       if slot ~= hearthAt then expect(Layout.Same(slots[slot], first[slot])).to_equal(true) end
     end
+  end)
+end)
+
+describe("Bar layout side-bar items in the game", function()
+  local Layout = ns.Facade.BarLayout
+  local function reset()
+    for slot = 1, 120 do slots[slot] = nil end
+    slots[1], slots[73] = { kind = "macro", name = "TAUR_Attack" }, { kind = "macro", name = "TAUR_Attack" }
+    bag[1] = { id = 6948, name = "Hearthstone", minLevel = 0 }
+    bag[2] = { id = 1251, name = "Linen Bandage", minLevel = 0 }
+    bag[3] = { id = 13446, name = "Major Healing Potion", minLevel = 45 }
+    bag[4] = { id = 858, name = "Lesser Healing Potion", minLevel = 3 }
+    mounts[1] = { id = 71, name = "Gray Kodo", faction = "Horde", usable = true }
+  end
+
+  it("previews each item on an empty side-bar slot, the potion left to TAUR_Panic, and Apply places them", function()
+    reset()
+    Layout:Preview()
+    expect(string.find(shown, "  Bar 4 button 1: empty -> Hearthstone (item)", 1, true) ~= nil).to_equal(true)
+    expect(string.find(shown, "  Bar 4 button 2: empty -> Gray Kodo (mount)", 1, true) ~= nil).to_equal(true)
+    expect(string.find(shown, "  Bar 3 button 1: empty -> Linen Bandage (item)", 1, true) ~= nil).to_equal(true)
+    expect(string.find(shown, "Left to the TAUR macro that uses it: Lesser Healing Potion (TAUR_Panic)", 1, true) ~= nil).to_equal(true)
+    expect(string.find(shown, "Major Healing Potion", 1, true)).to_equal(nil)
+    Layout:Apply()
+    expect(slots[25]).to_equal({ kind = "item", id = 6948, name = "Hearthstone" })
+    expect(slots[26]).to_equal({ kind = "summonmount", id = 71, name = "Gray Kodo" })
+    expect(slots[49]).to_equal({ kind = "item", id = 1251, name = "Linen Bandage" })
+    expect(#Layout.Propose(Layout:Read()).changes).to_equal(0)
+  end)
+
+  it("Undo takes the items off, the slots empty again", function()
+    Layout:Undo()
+    for _, slot in ipairs({ 25, 26, 49 }) do expect(slots[slot]).to_equal(nil) end
+    expect(last("bar-layout").data.failed).to_equal("")
+  end)
+
+  it("proposes no item with the setting off", function()
+    reset()
+    ns.Settings:Set("barLayoutItems", false)
+    Layout:Preview()
+    expect(string.find(shown, "(item)", 1, true)).to_equal(nil)
+    expect(string.find(shown, "(mount)", 1, true)).to_equal(nil)
+    ns.Settings:Set("barLayoutItems", true)
   end)
 end)

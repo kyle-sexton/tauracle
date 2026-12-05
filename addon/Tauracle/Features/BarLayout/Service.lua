@@ -122,10 +122,10 @@ function Layout.Casts(macros, env)
   return out, order, named
 end
 
--- An action's identity: a spell or macro by name, an item by id (by name without one).
+-- An action's identity: a spell or macro by name, an item or mount by id (by name without one).
 local function identity(a)
   if not a then return nil end
-  if a.kind == "item" and a.id then return "item:" .. tostring(a.id) end
+  if (a.kind == "item" or a.kind == "summonmount") and a.id then return a.kind .. ":" .. tostring(a.id) end
   return a.kind .. ":" .. tostring(a.name)
 end
 Layout.Identity = identity
@@ -190,7 +190,7 @@ end
 local function newState(input)
   local index = Layout.Index(input.roles, input.class, input.spec, input.mode)
   local s = { input = input, index = index, out = {}, want = {}, wantOrder = {}, notPlaced = {}, left = {}, moved = {},
-    keyCover = {}, knownId = {}, known = {}, laid = {} }
+    keyCover = {}, knownId = {}, known = {}, laid = {}, bagById = {}, covered = {}, added = {} }
   for _, k in ipairs(input.known or {}) do
     local name, id = nameOf(k), type(k) == "table" and k.id or nil
     s.known[name], s.knownId[name] = true, id
@@ -508,6 +508,110 @@ local function placeAll(s)
   end
 end
 
+local function listOf(roles, path)
+  local key, sub = string.match(path, "^(%w+)%.?(%w*)$")
+  local g = key and roles.items and roles.items[key]
+  return g and g[sub ~= "" and sub or "ids"] or {}
+end
+
+local function member(s, g, a)
+  if not a then return false end
+  if g.mount then return a.kind == "summonmount" end
+  if a.kind ~= "item" then return false end
+  if g.list then
+    for _, id in ipairs(listOf(s.input.roles, g.list)) do if id == a.id then return true end end
+    return false
+  end
+  local bag = s.bagById[a.id]
+  local spell = a.spell or (bag and bag.spell)
+  for _, name in ipairs(g.useSpells or {}) do if name == spell then return true end end
+  return false
+end
+
+local function usable(s, b) return s.input.level == nil or (b.minLevel or 0) <= s.input.level end
+
+local function picks(s, g)
+  local out = {}
+  if g.mount then
+    for _, m in ipairs(s.input.mounts or {}) do
+      if m.usable ~= false and (m.faction == nil or m.faction == s.input.faction) then
+        return { { kind = "summonmount", id = m.id, name = m.name } }
+      end
+    end
+  elseif g.list then
+    for _, id in ipairs(listOf(s.input.roles, g.list)) do
+      local b = s.bagById[id]
+      if b and usable(s, b) then
+        out[#out + 1] = { kind = "item", id = id, name = b.name }
+        if not g.each then break end
+      end
+    end
+  else
+    local best
+    for _, b in ipairs(s.input.bags or {}) do
+      if usable(s, b) and member(s, g, { kind = "item", id = b.id, spell = b.spell })
+        and (not best or (b.minLevel or 0) > (best.minLevel or 0)) then best = b end
+    end
+    if best then out[1] = { kind = "item", id = best.id, name = best.name } end
+  end
+  return out
+end
+
+local function after(s, slot)
+  if s.laid[slot] then return s.out[slot] end
+  return s.input.actions[slot]
+end
+
+local function emptySide(s, g)
+  local bars = s.input.roles.sideItems.bars or {}
+  for _, key in ipairs(g.bars or {}) do
+    local b = bars[key]
+    if b then
+      local from, to, step = b.first, b.last, 1
+      if b.fromEnd then from, to, step = b.last, b.first, -1 end
+      for slot = from, to, step do
+        if slot >= 25 and slot <= 72 and s.input.actions[slot] == nil and s.out[slot] == nil then return slot end
+      end
+    end
+  end
+end
+
+local function barNames(s, g)
+  local bars, names = s.input.roles.sideItems.bars or {}, {}
+  for _, key in ipairs(g.bars or {}) do
+    for _, side in ipairs(Layout.SIDE) do
+      if bars[key] and side.first == bars[key].first then names[#names + 1] = side.name end
+    end
+  end
+  return table.concat(names, " or ")
+end
+
+local function fillItems(s)
+  local side = s.input.fillItems and s.input.roles.sideItems
+  if not side then return end
+  for _, b in ipairs(s.input.bags or {}) do s.bagById[b.id] = b end
+  for _, g in ipairs(side.groups or {}) do
+    local present, covered = false, g.coveredBy and s.input.macros[g.coveredBy]
+    if not g.each then
+      for slot = 1, 120 do if member(s, g, after(s, slot)) then present = true end end
+    end
+    for _, a in ipairs(present and {} or picks(s, g)) do
+      local here = false
+      for slot = 1, 120 do if identity(after(s, slot)) == identity(a) then here = true end end
+      if not here and covered then
+        s.covered[#s.covered + 1] = { name = a.name, by = g.coveredBy }
+      elseif not here then
+        local slot = emptySide(s, g)
+        if slot then
+          s.out[slot], s.added[slot] = a, true
+        else
+          s.notPlaced[#s.notPlaced + 1] = { name = a.name, why = "no empty slot on " .. barNames(s, g) }
+        end
+      end
+    end
+  end
+end
+
 -- The spells a macro bound to a key (input.bound: name -> key label) casts, for the preview.
 local function coverage(s)
   local bound = {}
@@ -590,7 +694,7 @@ local function report(s)
   end
   return { slots = slots, proposed = s.out, current = s.input.actions, changes = changes, keeps = keeps,
     notPlaced = s.notPlaced, left = s.left, placedAt = placedAt, moved = s.moved, onKey = onKey, new = new,
-    casts = castList(s, at), pages = s.pages, state = s }
+    casts = castList(s, at), pages = s.pages, covered = s.covered, state = s }
 end
 
 --- The proposal: { slots (laid out), proposed (slot -> action), current, changes ({ slot, from, to }), keeps,
@@ -605,6 +709,7 @@ function Layout.Propose(input)
   coverage(s)
   wants(s)
   placeAll(s)
+  fillItems(s)
   return report(s)
 end
 
@@ -656,6 +761,8 @@ local function bars(result)
   return list
 end
 
+local ADDED = { item = " (item)", summonmount = " (mount)" }
+
 --- The preview: the spec, what is new, then per bar and slot current -> proposed ("keeps" when equal, and where what
 --- leaves a slot moves to), what was not placed, what a macro casts, and the pages left untouched. rankOf(id), when
 --- given, names a spell's rank.
@@ -696,7 +803,8 @@ function Layout.PreviewText(result, specLabel, rankOf)
           local copy = dest and from and identity(result.current[dest]) == identity(from)
           local note = from and dest and (" (" .. from.name .. (copy and " stays on " or " moves to ") .. Layout.Label(s, dest)
             .. (copy and ", its other button)" or ")")) or ""
-          rows[#rows + 1] = label .. text(from) .. " -> " .. text(to) .. note
+          local added = s.added[slot] and ADDED[to.kind] or ""
+          rows[#rows + 1] = label .. text(from) .. " -> " .. text(to) .. added .. note
         end
       end
     end
@@ -718,6 +826,9 @@ function Layout.PreviewText(result, specLabel, rankOf)
     lines[#lines + 1] = string.format("%s: also on %s inside %s.", k.name, k.key, k.by)
   end
   for _, n in ipairs(result.notPlaced) do lines[#lines + 1] = "Not placed: " .. n.name .. " (" .. n.why .. ")" end
+  local covered = {}
+  for i, c in ipairs(result.covered or {}) do covered[i] = c.name .. " (" .. c.by .. ")" end
+  if #covered > 0 then lines[#lines + 1] = "Left to the TAUR macro that uses it: " .. table.concat(covered, ", ") end
   local left = {}
   for _, l in ipairs(result.left) do left[#left + 1] = Layout.Label(s, l.slot) .. " " .. tostring(l.name) end
   if #left > 0 then lines[#lines + 1] = "Left where it is (bar not laid out): " .. table.concat(left, ", ") end
@@ -731,15 +842,12 @@ local function exact(a, b)
 end
 Layout.Same = exact
 
--- What ClientApi.PlaceSaved can put on a slot again; anything else (a flyout, a mount) only ever moves.
-local PLACEABLE = { spell = true, macro = true, item = true }
-
 --- The writes that turn each listed slot's `from` into its `to` (changes: { slot, from, to }, a proposal's changes),
 --- touching no other slot, in order: { op = "move", from, to }, { op = "clear", slot }, { op = "place", slot, action }.
 --- What one listed slot leaves and another wants moves there; a spell is cleared and placed again by id only to break
---- a swap or change its rank; a macro or item is cleared only when nothing else frees a slot; nothing else is ever
---- cleared. Also the listed slots it cannot reach (`stuck`): those stay as they are. idOf(name): a spell's id when the
---- wanted action has none.
+--- a swap or change its rank; a macro or item is cleared only when nothing else frees a slot, a mount only from a slot
+--- that is to end empty; nothing else is ever cleared. Also the listed slots it cannot reach (`stuck`): those stay as
+--- they are. idOf(name): a spell's id when the wanted action has none.
 function Layout.Steps(changes, idOf)
   local bars, want, order, ops = {}, {}, {}, {}
   for i, c in ipairs(changes) do order[i], bars[c.slot], want[c.slot] = c.slot, c.from, c.to end
@@ -750,7 +858,7 @@ function Layout.Steps(changes, idOf)
     end
   end
   local function placeable(a)
-    if a.kind ~= "spell" then return a.kind == "macro" or a.kind == "item", a end
+    if a.kind ~= "spell" then return a.kind == "macro" or a.kind == "item" or a.kind == "summonmount", a end
     if a.id ~= nil then return true, a end
     local id = idOf and idOf(a.name)
     return id ~= nil, { kind = a.kind, name = a.name, id = id, role = a.role }
@@ -772,11 +880,11 @@ function Layout.Steps(changes, idOf)
     end
     return any
   end
-  -- With no empty slot left to fill: clears one listed slot, a spell's first.
+  -- With no empty slot left to fill: clears one listed slot, a spell's first; a mount only from a slot to end empty.
   local function clearOne()
-    for _, kinds in ipairs({ { spell = true }, { macro = true, item = true } }) do
+    for _, kinds in ipairs({ { spell = true }, { macro = true, item = true }, { summonmount = true } }) do
       for _, slot in ipairs(order) do
-        if not done(slot) and bars[slot] and kinds[bars[slot].kind] then
+        if not done(slot) and bars[slot] and kinds[bars[slot].kind] and (not kinds.summonmount or want[slot] == nil) then
           ops[#ops + 1] = { op = "clear", slot = slot }
           bars[slot] = nil
           return true

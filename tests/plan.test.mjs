@@ -127,6 +127,8 @@ test('the rendered Lua carries the bar roles of data/research/bar-roles.json, so
   assert.equal(roles.classes.DRUID.pages[1].page, 7);
   assert.equal(roles.zones.utility.first, 61);
   assert.equal(roles.items.travel.ids[0], 6948);
+  assert.equal(roles.sideItems.bars.travel.first, 25);
+  assert.equal(roles.sideItems.groups[0].list, 'travel');
   assert.equal(roles.sources, undefined);
   assert.equal(renderPlanLua([buildPlan(character, research)]).includes('barRoles'), false);
 });

@@ -12,6 +12,12 @@ ns.Settings:Define({ key = "barLayoutApply", group = "Combat", label = "Bar layo
   description = "Shows Apply this layout in the bar layout preview, which makes only the changes it lists, and lets Tools undo them.",
   default = true, perCharacter = true, recommended = { fast = true, safe = true, complete = true } })
 
+ns.Settings:Define({ key = "barLayoutItems", group = "Combat", label = "Fill empty side-bar slots with items",
+  description = "The bar layout preview also puts items you carry and your mount (Hearthstone, mount, potions, food and drink, "
+    .. "bandages, profession items) on empty buttons of Bar 2, Bar 3, Bar 4 and Bar 5 only, never the main bar. Nothing on your "
+    .. "bars moves; an item a TAUR macro already uses is left to it. Apply this layout places them and Undo takes them off.",
+  default = true, perCharacter = true, recommended = { fast = true, safe = true, complete = true } })
+
 local function roles() return ns.GeneratedPlan and ns.GeneratedPlan.barRoles end
 
 local AUTO = { value = "auto", label = "Auto (solo or group)" }
@@ -75,9 +81,12 @@ function Layout:Read()
   local plan = ns.Plan:Get().macros or {}
   local spec, label = specOf()
   local casts, order, names = self.Casts(plan, { known = api.KnownSpell, spellName = api.SpellName })
+  local items = ns.Features:IsOn("barLayoutItems")
   return { roles = roles, class = api.PlayerClass(), spec = spec, mode = ns.Plan:Profile(), actions = actions, known = api.SpellbookTop(),
     knownId = api.KnownSpell, macros = macros, plan = plan, bound = bound(plan), dropped = dropped(plan),
-    casts = casts, castOrder = order, castNames = names, seen = state().seen }, label
+    casts = casts, castOrder = order, castNames = names, seen = state().seen, fillItems = items,
+    bags = items and api.BagUsables() or nil, mounts = items and api.KnownMounts() or nil,
+    level = items and api.PlayerLevel() or nil, faction = items and api.PlayerFaction() or nil }, label
 end
 
 local function seenOf(known)
@@ -138,7 +147,8 @@ function Layout:Preview()
   ns.Journal:Append("bar-layout-preview", "preview", { spec = label, slots = self.SlotMap(result), changes = #result.changes,
     keeps = result.keeps, new = join(result.new, function(n) return n.name end),
     notPlaced = join(result.notPlaced, function(n) return n.name .. ":" .. n.why end),
-    left = join(result.left, function(l) return l.slot .. "=" .. tostring(l.name) end) })
+    left = join(result.left, function(l) return l.slot .. "=" .. tostring(l.name) end),
+    covered = join(result.covered, function(c) return c.name .. ":" .. c.by end) })
   local s = state()
   s.seen, s.noticed = seenOf(input.known), nil
 end

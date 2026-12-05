@@ -77,3 +77,19 @@ test('no basis rests on Classic judgment: the file has no J source and no basis 
     ...[data.shared, ...Object.values(data.classes)].flatMap((c) => Object.values(c.roles).map((g) => g.basis))];
   for (const b of bases) assert.doesNotMatch(b, /\bJ\b/, b);
 });
+
+test('each side-bar item group is cited, names an items list that exists, side-bar slots only, and a macro the plan makes', () => {
+  const side = data.sideItems;
+  assert.ok(cited(side.basis), side.basis);
+  for (const [key, b] of Object.entries(side.bars)) assert.ok(b.first >= 25 && b.last <= 72 && b.last - b.first === 11, key);
+  const macros = new Set(JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'shared-macros.json'), 'utf8')).macros.map((m) => m.name));
+  for (const g of side.groups) {
+    assert.ok([g.list, g.useSpells, g.mount].filter(Boolean).length === 1, `${g.key} picks one way`);
+    if (g.list) {
+      const [k, sub = 'ids'] = g.list.split('.');
+      assert.ok(data.items[k]?.[sub]?.length > 0, `${g.key} list ${g.list}`);
+    }
+    for (const bar of g.bars) assert.ok(side.bars[bar], `${g.key} bar ${bar}`);
+    if (g.coveredBy) assert.ok(macros.has(g.coveredBy), `${g.key} coveredBy ${g.coveredBy}`);
+  }
+});
