@@ -52,7 +52,7 @@ api.TalentTabs = function() return { { name = "Balance", points = 0 }, { name = 
 api.ActionAt = function(slot) return slots[slot] end
 api.Macros = function() return { list = { { name = "TAUR_Attack" }, { name = "TAUR_Panic" } }, free = 10 } end
 api.SpellbookTop = function() return book end
-api.KnownSpell = function(id) return id == 768 or id == 1082 or id == 20549 or id == 6603 or id == 5185 end
+api.KnowsSpell = function(id) return id == 768 or id == 1082 or id == 20549 or id == 6603 or id == 5185 end
 api.SpellName = function(id) return NAMES[id] end
 api.FormIndex = function(id) return id == 768 and 1 or nil end
 api.SpellSubtext = function(id) return id == 5187 and "Rank 3" or "Rank 1" end
@@ -69,6 +69,8 @@ for _, name in ipairs({ "PlaceAction", "PickupAction", "ClearAction", "MoveActio
 end
 local shown
 ns.Facade.BarLayout.ShowText = function(text) shown = text end
+local offers = {}
+ns.Facade.BarLayout.OfferPreview = function(text, open) offers[#offers + 1] = { text = text, open = open } end
 
 local function last(kind)
   local entries = TauracleJournal.entries
@@ -76,17 +78,17 @@ local function last(kind)
 end
 
 describe("Bar layout preview in the game", function()
-  it("shows the layout for the spec in use, the dual spec named, and journals the whole slot map; writes nothing", function()
+  it("shows the layout for the spec in use, the dual spec named, the highest rank known, and journals the whole slot map; writes nothing", function()
     ns.Facade.BarLayout:Preview()
     expect(string.find(shown, "spec 2 of 2, Feral Combat (11 points)", 1, true) ~= nil).to_equal(true)
-    expect(string.find(shown, "Healing Touch (Rank 1) -> Healing Touch (Rank 3) (highest rank)", 1, true) == nil).to_equal(true)
+    expect(string.find(shown, "Healing Touch (Rank 1) -> Healing Touch (Rank 3) (highest rank)", 1, true) ~= nil).to_equal(true)
     expect(string.find(shown, "Healing Touch: also on Side mouse button 4 inside TAUR_Heal.", 1, true) ~= nil).to_equal(true)
     -- TAUR_Panic casts no spell (War Stomp is cast by hand): only potions.
     expect(string.find(shown, "inside TAUR_Panic", 1, true)).to_equal(nil)
     local e = last("bar-layout-preview")
     expect(e.data.spec).to_equal("spec 2 of 2, Feral Combat (11 points)")
     expect(string.find(e.data.slots, "78=spell:Claw:1082", 1, true) ~= nil).to_equal(true)
-    expect(string.find(e.data.slots, "5=spell:Healing Touch:5185", 1, true) ~= nil).to_equal(true)
+    expect(string.find(e.data.slots, "5=spell:Healing Touch:5187", 1, true) ~= nil).to_equal(true)
     expect(string.find(e.data.slots, "Hearthstone", 1, true)).to_equal(nil)
     expect(writes).to_equal(0)
   end)
@@ -104,6 +106,27 @@ describe("Bar layout preview in the game", function()
     expect(string.match(shown, "\n([^\n]*)")).to_equal("New since last layout: Healing Touch (new rank), Rake")
     ns.Events:Dispatch("SPELLS_CHANGED")
     expect(#ns.Notices:Recent()).to_equal(before + 1)
+  end)
+
+  it("offers the preview once a spell is learned or a level gained, and writes nothing until the player applies it", function()
+    offers = {}
+    ns.Facade.BarLayout:Preview()
+    ns.Events:Dispatch("LEARNED_SPELL_IN_SKILL_LINE")
+    expect(#offers).to_equal(0)
+    book[#book + 1] = { name = "Cower", id = 8998 }
+    ns.Events:Dispatch("LEARNED_SPELL_IN_SKILL_LINE")
+    expect(#offers).to_equal(1)
+    expect(offers[1].text).to_equal("New for your bars: Cower. See where each goes in the bar layout preview? Your bars change only when you click Apply this layout there.")
+    expect(writes).to_equal(0)
+    shown = nil
+    offers[1].open()
+    expect(string.match(shown, "\n([^\n]*)")).to_equal("New since last layout: Cower")
+    expect(string.find(shown, "Cat Form bar 7: empty -> Cower", 1, true) ~= nil).to_equal(true)
+    expect(writes).to_equal(0)
+    book[#book + 1] = { name = "Challenging Roar", id = 5209 }
+    ns.Events:Dispatch("PLAYER_LEVEL_UP", 28)
+    expect(#offers).to_equal(2)
+    expect(writes).to_equal(0)
   end)
 
   it("names the mouse button the player chose for a macro, not the plan's", function()

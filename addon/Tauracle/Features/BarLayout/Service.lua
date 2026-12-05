@@ -211,7 +211,8 @@ local function newState(input)
   for slot = 1, 120 do
     local a = input.actions[slot]
     if s.laid[slot] then
-      s.out[slot] = a
+      local top = a and a.kind == "spell" and a.id and s.knownId[a.name]
+      s.out[slot] = (top and top ~= a.id) and { kind = "spell", name = a.name, id = top } or a
     elseif a then
       s.left[#s.left + 1] = { slot = slot, name = a.name, untouched = true }
     end
@@ -508,6 +509,43 @@ local function placeAll(s)
   end
 end
 
+local NOT_NEW = { profession = true, shared = true, skip = true }
+local NEW_KEYS = { 6, 7, 8, 9, 10, 11, 12 }
+
+local function shownAfter(s, base, name)
+  for slot = 1, 120 do
+    local a = s.out[slot]
+    if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + 12) or (slot >= 25 and slot <= 72)) then
+      return true
+    end
+  end
+  return false
+end
+
+local function placeNew(s)
+  if not s.input.seen then return end
+  for _, k in ipairs(s.input.known or {}) do
+    local name = nameOf(k)
+    local item = s.input.seen[name] == nil and lookup(s.index, name)
+    if item and not IS_MAIN[item.role] and not NOT_NEW[item.role] and not item.shared then
+      for _, page in ipairs(s.pages) do
+        local base = (page.page - 1) * 12
+        if eligible(item, page) and not shownAfter(s, base, name) then
+          local at
+          for _, key in ipairs(NEW_KEYS) do
+            if not at and s.out[base + key] == nil and not s.want[base + key] then at = base + key end
+          end
+          if at then
+            s.out[at] = spellAction(s, item)
+          else
+            s.notPlaced[#s.notPlaced + 1] = { name = name, why = "no free key 6-12 on the " .. page.label }
+          end
+        end
+      end
+    end
+  end
+end
+
 local function listOf(roles, path)
   local key, sub = string.match(path, "^(%w+)%.?(%w*)$")
   local g = key and roles.items and roles.items[key]
@@ -709,6 +747,7 @@ function Layout.Propose(input)
   coverage(s)
   wants(s)
   placeAll(s)
+  placeNew(s)
   fillItems(s)
   return report(s)
 end

@@ -126,6 +126,9 @@ describe("the mode in force", function()
     expect(Context.Line({ by = "off" }, ctx, __roles)).to_equal("Mode: auto off")
   end)
 
+  it("reads Mode: Solo, once, for a player out of a group", function()
+    expect(Context.Line({ mode = "solo", by = "auto" }, { kind = "solo", size = 1 }, __roles)).to_equal("Mode: Solo")
+  end)
   it("cycles Auto, Solo, Group and only the profiles the class offers", function()
     local druid = Context.Choices(__roles, "DRUID")
     local values = {}
@@ -221,7 +224,7 @@ describe("switching the macros as the group changes", function()
   api.PlayerLevel = function() return 30 end
   api.PlayerClass = function() return "WARLOCK" end
   api.TalentTabs = function() return { { name = "Demonology", points = 10 } } end
-  api.KnownSpell = function() return true end
+  api.KnowsSpell = function() return true end
   api.SpellName = function() return nil end
   api.FormIndex = function() return nil end
   api.PlayerHealth = function() return 50, 100, false end

@@ -38,7 +38,7 @@ end
 
 -- The plan's buffs as TAUR_Buff's {buff} resolves them: { line, why, id } (Service.lua NextBuff).
 local function nextBuff()
-  local line, why, id = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnownSpell, spellName = api.SpellName,
+  local line, why, id = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnowsSpell, spellName = api.SpellName,
     units = api.BuffUnits, hasAura = api.UnitHasAura })
   return { line = line, why = why, id = id }
 end
@@ -55,7 +55,7 @@ end
 local function supplies() return ns.QuestiePolicy and ns.QuestiePolicy.supplies end
 
 local function env()
-  return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex,
+  return { level = api.PlayerLevel() or 1, known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex,
     itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, itemIcon = api.ItemIcon,
     spellIcon = api.SpellIcon, consumables = api.BagConsumables,
     sated = sated(), buff = nextBuff(), missing = missing(), supplies = supplies() }
@@ -118,8 +118,8 @@ local function allowed()
   local layout, roles = ns.Facade.BarLayout, ns.GeneratedPlan and ns.GeneratedPlan.barRoles
   if not (layout and roles) then return {} end
   local plan = ns.Plan:Get().macros or {}
-  local forms = { known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex }
-  return layout.MacroSlots(roles, api.PlayerClass(), plan, api.KnownSpell, CS.DroppedForms(plan, forms))
+  local forms = { known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex }
+  return layout.MacroSlots(roles, api.PlayerClass(), plan, api.KnowsSpell, CS.DroppedForms(plan, forms))
 end
 
 -- A slot's label, with this character's class pages from the plan's bar roles ("Battle Stance bar 1").
@@ -141,7 +141,7 @@ local function bars()
   end
   local roles, class = ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()
   return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
-    pagesOf = function(m) return CS.MacroPages(roles, class, api.KnownSpell, m.pages, m.dropped) end, allowed = allowed() }
+    pagesOf = function(m) return CS.MacroPages(roles, class, api.KnowsSpell, m.pages, m.dropped) end, allowed = allowed() }
 end
 
 local function layoutFor(read, names, whole)

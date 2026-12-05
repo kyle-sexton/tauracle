@@ -30,6 +30,27 @@ function ClientApi.BookSpells()
   return out
 end
 
+local learned, learnedAt
+
+local function learnedTop()
+  local now = GetTime and plain(GetTime())
+  if learned and now ~= nil and now == learnedAt then return learned end
+  learned, learnedAt = {}, now
+  for _, s in ipairs(ClientApi.BookSpells()) do
+    if s.name and s.id then learned[s.name] = s.id end
+  end
+  return learned
+end
+
+function ClientApi.KnowsSpell(spellId)
+  if not spellId then return false end
+  local name = ClientApi.SpellName(spellId)
+  local top = name and learnedTop()[name]
+  if top then return true, top end
+  if ClientApi.KnownSpell(spellId) then return true, spellId end
+  return false
+end
+
 --- The spells of the stance bar's forms and stances (Cat Form, Battle Stance), in bar order: { { id, name } }.
 function ClientApi.StanceSpells()
   local out = {}
