@@ -63,6 +63,9 @@ const FOREVERDB = 'https://api.foreverdb.net/api/v1/quests';
 /** A fetched page or response that is not what its parser reads: the run fails, never silently. */
 export class ParseError extends Error {}
 
+/** Wowhead's own answer that it has no such entity: an absence of the source, not a failed read. */
+export class NotFoundError extends Error {}
+
 const round = (n) => Number(n.toFixed(4));
 const pct = ([x, y], uiMapId) => ({ uiMapId, x: round(x / 100), y: round(y / 100) });
 const decode = (s) => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
@@ -95,14 +98,18 @@ export function areaMap(lua) {
   return map;
 }
 
-/** nether.wowhead.com quest tooltip JSON -> { name, text, requirements: [{name, count}], hash }. */
+/**
+ * nether.wowhead.com quest tooltip JSON -> { name, text, requirements: [{name, count}], hash }. A Firecrawl read is
+ * markdown with the JSON in a json fence. Throws NotFoundError on `{"error":"Entity not found"}`.
+ */
 export function parseTooltip(json) {
   let data;
   try {
-    data = JSON.parse(json);
+    data = JSON.parse(/^```(?:json)?\n([\s\S]*)\n```$/.exec(json.trim())?.[1] ?? json);
   } catch {
     throw new ParseError('Wowhead tooltip is not JSON');
   }
+  if (data?.error === 'Entity not found') throw new NotFoundError('tooltip: Entity not found');
   if (typeof data?.name !== 'string' || typeof data.tooltip !== 'string') throw new ParseError('Wowhead tooltip has no name and tooltip');
   const body = plain(data.tooltip.replace(/^<table>.*?<\/table>/, ''));
   const [text, reqs = ''] = body.split(/\n?Requirements:\n?/);
@@ -165,9 +172,13 @@ export function parseQuestPage(html, areas) {
   return { id: Number(g[1]), name: info.name, objectives, start: ends.start, end: ends.end, sources };
 }
 
-/** g_mapperData of an object or NPC page -> [{ uiMapId, x, y }] (0-1 map units). */
+/**
+ * g_mapperData of an object or NPC page -> [{ uiMapId, x, y }] (0-1 map units). Wowhead leaves g_mapperData out of an
+ * NPC or object page whose spawns it does not map (location unknown, or inside an instance): that page is no spots.
+ */
 export function parseMapperData(html) {
   const m = /g_mapperData\s*=\s*/.exec(html);
+  if (!m && /\$\.extend\(g_(?:npcs|objects)\[\d+\]/.test(html)) return [];
   if (!m) throw new ParseError('page has no g_mapperData');
   const data = jsonAt(html, m.index + m[0].length);
   return Object.values(data).flat().flatMap((z) => (z.coords ?? []).map((c) => pct(c, z.uiMapId)));
@@ -518,12 +529,15 @@ export async function runConsensus(deps) {
       const row = questie.get(questId) ?? null;
       const game = observed[questId] ?? null;
       let tip = null;
+      let absent = false;
       try {
         const t = spent(await read(`${TOOLTIP}/${questId}`, { raw: false, maxAgeDays: tooltipFresh?.has(questId) ? 0 : tooltipMaxAgeDays }));
         tip = parseTooltip(rawBody(t.text));
       } catch (error) {
         if (error instanceof ParseError) throw error;
-        lines.push(`quest=${questId} skipped source=wowhead-tooltip reason="${error.message}"`);
+        absent = error instanceof NotFoundError;
+        lines.push(absent ? `quest=${questId} skipped source=wowhead reason="Wowhead has no quest ${questId} (${error.message})"`
+          : `quest=${questId} skipped source=wowhead-tooltip reason="${error.message}"`);
       }
       const prior = state[questId];
       const isNew = !cached(questUrl(questId), true);
@@ -532,7 +546,7 @@ export async function runConsensus(deps) {
       const why = isNew ? 'new' : changed ? (prior?.tooltipHash !== tip.hash ? 'tooltip-changed' : 'questie-changed') : 'cached';
       const quest = { questId, prior, changed: Boolean(changed), inputs: { tooltipHash: tip?.hash ?? null, questieVersion }, failed: {}, unread: false };
       let wowhead = null;
-      const got = await page(quest, questUrl(questId), force);
+      const got = absent ? null : await page(quest, questUrl(questId), force);
       if (got) {
         wowhead = { ...parseQuestPage(rawBody(got.text), areas), url: questUrl(questId), checkedAt: headerDate(got.text), items: {}, spots: {} };
         if (wowhead.id !== questId) throw new Error(`quest page ${questUrl(questId)} is quest ${wowhead.id}`);

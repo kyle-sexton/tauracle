@@ -155,7 +155,7 @@ function harness({ pages = PAGES, cachedUrls = Object.keys(PAGES), rows = questi
     read: async (url, { maxAgeDays }) => {
       reads.push(`${url} ${maxAgeDays}`);
       if (!pages[url]) throw new Error('no fixture');
-      return { via: maxAgeDays === 0 ? 'firecrawl' : 'cache', text: `url: ${url}\nfetchedAt: 2026-12-04T01:50:46.575Z\nvia: x\n\n${typeof pages[url] === 'string' && pages[url].includes('.') ? fixture(pages[url]) : pages[url]}` };
+      return { via: maxAgeDays === 0 ? 'firecrawl' : 'cache', text: `url: ${url}\nfetchedAt: 2026-12-04T01:50:46.575Z\nvia: x\n\n${/^[\w-]+\.(html|txt)$/.test(pages[url]) ? fixture(pages[url]) : pages[url]}` };
     },
     ...rest,
   };
@@ -286,6 +286,23 @@ test('a fetched page that does not parse fails the run (non-zero code) and names
   assert.equal(r.code, 1);
   assert.ok(r.lines.some((l) => l.startsWith('quest=33 failed reason="not a Wowhead quest page')));
   assert.ok(r.overrides[30], 'the other quest still decides');
+});
+
+test('a quest whose tooltip is Wowhead\'s Entity not found is no failure: no Wowhead page is read for it, and the run exits 0', async () => {
+  const h = harness({ pages: { ...PAGES, 'https://nether.wowhead.com/forever/tooltip/quest/33': '{"error":"Entity not found"}' } });
+  const r = await runConsensus(h.deps);
+  assert.equal(r.code, 0);
+  assert.ok(r.lines.includes('quest=33 skipped source=wowhead reason="Wowhead has no quest 33 (tooltip: Entity not found)"'));
+  assert.ok(!h.reads.some((l) => l.startsWith(`${WH}/quest=33 `)));
+  assert.ok(r.lines.some((l) => /^quest=33 page=none sources=questie overrides=0$/.test(l)));
+});
+
+test('a quest whose objective NPC page has no g_mapperData decides without that spot, and the run exits 0', async () => {
+  const npcPage = '<script>$.extend(g_npcs[10541], {"displayName":"Krakle\'s Thermometer","id":10541});</script>';
+  const r = await runConsensus(harness({ pages: { ...PAGES, [`${WH}/object=177844`]: npcPage } }).deps);
+  assert.equal(r.code, 0);
+  assert.ok(!r.lines.some((l) => / failed reason=/.test(l)));
+  assert.equal(r.overrides[30]['location:item:15882'], undefined);
 });
 
 test('a --quest run keeps the other quests\' overrides; a full run replaces them', async () => {

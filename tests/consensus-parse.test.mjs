@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { areaMap, itemSources, parseForeverDb, parseListviews, parseMapperData, parseQuestPage, parseTooltip } from '../tools/consensus.mjs';
+import { NotFoundError, ParseError, areaMap, itemSources, parseForeverDb, parseListviews, parseMapperData, parseQuestPage, parseTooltip } from '../tools/consensus.mjs';
 
 const dir = join(import.meta.dirname, 'fixtures', 'consensus');
 /** A fixture's text without its licence line. */
@@ -36,9 +36,17 @@ test('the tooltip hash changes with the requirement text and not with markup alo
   assert.notEqual(parseTooltip(raw.replace('Tough Wolf Meat x 8', 'Tough Wolf Meat x 6')).hash, base);
 });
 
-test('a tooltip that is not the {name, tooltip} JSON is a parse failure', () => {
-  assert.throws(() => parseTooltip('<html>challenge</html>'), /tooltip/);
-});
+const NOT_FOUND = '{"error":"Entity not found"}';
+for (const [name, text, error] of [
+  ['Entity not found: Wowhead has no such quest', NOT_FOUND, NotFoundError],
+  ['Entity not found in a Firecrawl markdown json fence (the cached tooltip of quest 2358, 2026-12-05)', `\`\`\`json\n${NOT_FOUND}\n\`\`\``, NotFoundError],
+  ['a challenge page', '<html>challenge</html>', ParseError],
+  ['JSON of another shape', '{"error":"rate limited"}', ParseError],
+]) {
+  test(`a tooltip that is ${name}: ${error.name}`, () => {
+    assert.throws(() => parseTooltip(text), (e) => e.constructor === error);
+  });
+}
 
 test('quest 30 page: three item objectives of 1 each, start Tajarri and end Dendrite Starblaze with their Moonglade spots', () => {
   const q = parseQuestPage(fixture('wowhead-quest-30.html'), areas);
@@ -91,10 +99,18 @@ test('g_mapperData of an NPC page: Young Wolf 299, 27 spawns in Elwynn Forest', 
   assert.deepEqual(points.at(-1), { uiMapId: 1429, x: 0.508, y: 0.444 });
 });
 
-test('a page without g_mapperData is a parse failure; an empty one is no spawns', () => {
-  assert.throws(() => parseMapperData('<html></html>'), /g_mapperData/);
-  assert.deepEqual(parseMapperData('var g_mapperData = {};'), []);
-});
+for (const [name, html, expected] of [
+  ['an empty g_mapperData', 'var g_mapperData = {};', []],
+  ['an NPC page with no g_mapperData (npc=10541, "The location of this NPC is unknown")','<script>$.extend(g_npcs[10541], {"displayName":"Krakle\'s Thermometer","id":10541});</script>', []],
+  ['an object page with no g_mapperData (object=102984, location unknown)','<script>$.extend(g_objects[102984], {"displayName":"Bink\'s Toolbox","id":102984});</script>', []],
+  ['a page that is no NPC or object page', '<html><title>Just a moment</title></html>', ParseError],
+  ['an empty page', '<html></html>', ParseError],
+]) {
+  test(`g_mapperData: ${name} is ${expected === ParseError ? 'a parse failure' : 'no spawns'}`, () => {
+    if (expected === ParseError) assert.throws(() => parseMapperData(html), (e) => e instanceof ParseError);
+    else assert.deepEqual(parseMapperData(html), expected);
+  });
+}
 
 test('Listview JSON is read per id, whatever the order of id and data in the call', () => {
   const views = parseListviews(fixture('wowhead-item-15882.html'));
