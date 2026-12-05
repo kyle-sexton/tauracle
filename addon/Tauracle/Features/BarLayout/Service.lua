@@ -150,23 +150,29 @@ end
 
 -- The pages a plan macro with a key takes: the laid-out pages its page list names; without one (TAUR_Buff,
 -- TAUR_EatDrink) every page laid out.
-local function macroPages(pages, m)
+local function macroPages(pages, m, knownId, dropped)
   if not m.pages then return pages end
   local wanted, targets = {}, {}
   for _, key in ipairs(m.pages) do wanted[key] = true end
-  for _, p in ipairs(pages) do if wanted[p.key] then targets[#targets + 1] = p end end
+  for _, p in ipairs(pages) do
+    local branch = p.spells == nil or not dropped
+    for _, id in ipairs(dropped and p.spells or {}) do
+      if knownId(id) and not dropped[id] then branch = true end
+    end
+    if wanted[p.key] and branch then targets[#targets + 1] = p end
+  end
   return targets
 end
 
 --- The slots each plan macro with a key takes in the layout (name -> { slot }), the ones combat setup keeps it on.
 --- knownId(id) tells the forms and stances the character has.
-function Layout.MacroSlots(roles, class, plan, knownId)
+function Layout.MacroSlots(roles, class, plan, knownId, dropped)
   local cls, out = classOf(roles, class), {}
   local pages = laidOut(cls, knownId)
   for _, m in ipairs(plan or {}) do
     if type(m.bar) == "number" then
       out[m.name] = {}
-      for _, p in ipairs(macroPages(pages, m)) do table.insert(out[m.name], (p.page - 1) * 12 + m.bar) end
+      for _, p in ipairs(macroPages(pages, m, knownId, dropped and dropped[m.name])) do table.insert(out[m.name], (p.page - 1) * 12 + m.bar) end
     end
   end
   return out
@@ -234,7 +240,8 @@ local function keyMacros(s, page)
   local out = {}
   for _, m in ipairs(s.input.plan or {}) do
     if type(m.bar) == "number" and m.bar <= 5 and s.input.macros[m.name] then
-      for _, p in ipairs(macroPages(s.pages, m)) do
+      local dropped = s.input.dropped and s.input.dropped[m.name]
+      for _, p in ipairs(macroPages(s.pages, m, s.input.knownId or function() return false end, dropped)) do
         if p == page then out[m.bar] = m.name end
       end
     end

@@ -21,14 +21,15 @@ function CombatSetup.ClassPages(roles, class)
   return c and c.pages or {}
 end
 
-function CombatSetup.MacroPages(roles, class, known, pages)
+function CombatSetup.MacroPages(roles, class, known, pages, dropped)
   if not pages then return { 1 } end
   local c, wanted, out = roles and roles.classes and roles.classes[class], {}, {}
+  dropped = dropped or {}
   for _, key in ipairs(pages) do wanted[key] = true end
   for _, p in ipairs(c and c.pages or {}) do
     local has = wanted[p.key] and p.spells == nil
     for _, id in ipairs(wanted[p.key] and p.spells or {}) do
-      if known(id) then has = true end
+      if known(id) and not dropped[id] then has = true end
     end
     if has then out[#out + 1] = p.page end
   end
@@ -391,6 +392,56 @@ function CombatSetup.Resolve(template, env)
   return table.concat(lines, "\n")
 end
 
+function CombatSetup.FormBranches(template, env)
+  local listed, kept, why = {}, {}, {}
+  local quiet = setmetatable({ chosen = false }, { __index = env })
+  for line in string.gmatch(template .. "\n", "([^\n]*)\n") do
+    local rest = string.match(line, "^/%a+%s+(.*)$")
+    for clause in string.gmatch((rest or "") .. ";", "([^;]*);") do
+      local guards = {}
+      for at, forms in string.gmatch(clause, "()form:{%??form:([%d|]+)}") do
+        if string.sub(clause, at - 2, at - 1) ~= "no" then guards[#guards + 1] = forms end
+      end
+      if #guards > 0 then
+        local gone = false
+        for optional, inner in string.gmatch(clause, "{(%??)([%w:|]+)}") do
+          if token(inner, quiet, optional == "?") == nil then gone = true end
+        end
+        local modified = string.find(string.match(clause, "^(.*%])") or "", "mod", 1, true) ~= nil
+        for _, forms in ipairs(guards) do
+          local ids, found = {}, false
+          for id in string.gmatch(forms, "%d+") do
+            ids[#ids + 1] = tonumber(id)
+            if env.formIndex(tonumber(id)) then found = true end
+          end
+          for _, id in ipairs(ids) do
+            listed[id] = true
+            if found and not gone and not modified then kept[id] = true end
+            if not found then why[id] = "no stance index" elseif gone and not why[id] then why[id] = "no spell" end
+          end
+        end
+      end
+    end
+  end
+  local out = { dropped = {}, warnings = {} }
+  local ids = {}
+  for id in pairs(listed) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do
+    if not kept[id] then
+      out.dropped[id] = true
+      if env.known(id) then out.warnings[#out.warnings + 1] = { form = id, why = why[id] or "no branch without a modifier" } end
+    end
+  end
+  return out
+end
+
+function CombatSetup.DroppedForms(macros, env)
+  local out = {}
+  for _, m in ipairs(macros or {}) do out[m.name] = CombatSetup.FormBranches(m.body or "", env).dropped end
+  return out
+end
+
 -- The icon file id the game gives an item it has not loaded: the question mark.
 local QUESTION_MARK = 134400
 
@@ -440,8 +491,9 @@ function CombatSetup.Wanted(macros, env)
     if reason then
       skipped[#skipped + 1] = { name = m.name, reason = reason }
     else
+      local branches = CombatSetup.FormBranches(m.body, env)
       wanted[#wanted + 1] = { name = m.name, role = m.role, body = body, bar = m.bar, pages = m.pages, key = m.key,
-        icon = iconOf(m, body, chosen, env) }
+        icon = iconOf(m, body, chosen, env), dropped = branches.dropped, warnings = branches.warnings }
     end
   end
   return wanted, skipped

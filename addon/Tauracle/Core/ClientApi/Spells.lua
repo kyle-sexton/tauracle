@@ -206,11 +206,17 @@ function ClientApi.UnspentTalentPoints()
 end
 
 function ClientApi.FormIndex(spellId)
-  for index = 1, plain(GetNumShapeshiftForms()) or 0 do
+  local count, name, byName = plain(GetNumShapeshiftForms()) or 0, nil, nil
+  for index = 1, count do
     local _, _, _, formSpell = GetShapeshiftFormInfo(index)
-    if plain(formSpell) == spellId then return index end
+    formSpell = plain(formSpell)
+    if formSpell == spellId then return index end
+    if formSpell and not byName then
+      name = name or ClientApi.SpellName(spellId) or false
+      if name and ClientApi.SpellName(formSpell) == name then byName = index end
+    end
   end
-  return nil
+  return byName
 end
 
 function ClientApi.InForm()

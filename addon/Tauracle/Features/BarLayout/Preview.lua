@@ -58,6 +58,12 @@ local function bound(plan)
   return out
 end
 
+local function dropped(plan)
+  local cs = ns.Facade.CombatSetup
+  if not cs then return {} end
+  return cs.DroppedForms(plan, { known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex })
+end
+
 --- The proposal's input from the game, and the spec's label; nil without the plan's bar roles.
 function Layout:Read()
   local roles = ns.GeneratedPlan and ns.GeneratedPlan.barRoles
@@ -70,7 +76,7 @@ function Layout:Read()
   local spec, label = specOf()
   local casts, order, names = self.Casts(plan, { known = api.KnownSpell, spellName = api.SpellName })
   return { roles = roles, class = api.PlayerClass(), spec = spec, mode = ns.Plan:Profile(), actions = actions, known = api.SpellbookTop(),
-    knownId = api.KnownSpell, macros = macros, plan = plan, bound = bound(plan),
+    knownId = api.KnownSpell, macros = macros, plan = plan, bound = bound(plan), dropped = dropped(plan),
     casts = casts, castOrder = order, castNames = names, seen = state().seen }, label
 end
 
