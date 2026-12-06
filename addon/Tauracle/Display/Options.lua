@@ -2,6 +2,8 @@ local _, ns = ...
 
 local OptionsView = {}
 
+local FOREVERDB_CREDIT = "Data from ForeverDB.net (https://foreverdb.net)"
+
 local TARGETS = { { value = "account", label = "All characters" }, { value = "character", label = "This character only" } }
 
 --- { target, groups = { { name, options = { { key, kind?, label, description, value, choices?, status, note, useAccount } }, reset } },
@@ -38,6 +40,7 @@ function OptionsView.Model(settings, target)
       { label = "Set up combat again", method = "CombatSetupAgain" },
       { label = "Reset everything", method = "Reset", arg = "all" },
     },
+    credit = FOREVERDB_CREDIT,
   }
 end
 

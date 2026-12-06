@@ -169,6 +169,14 @@ describe("The AceConfig view", function()
     expect(groupNamed("Automation").args.sellJunkStatus).to_be_nil()
   end)
 
+  it("ends the menu's front page with the ForeverDB credit line, below the menu-wide buttons", function()
+    local args = optionsTable().args
+    local credit = args.credit
+    expect(credit.type).to_equal("description")
+    expect(credit.name).to_equal("Data from ForeverDB.net (https://foreverdb.net)")
+    expect(credit.order > button("Reset everything").order).to_equal(true)
+  end)
+
   it("shows each description in full on its own full-width line under the switch, not cut short beside it", function()
     local pins = groupNamed("Questing").args
     local text = pins.questPinsDescription

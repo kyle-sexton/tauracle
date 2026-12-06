@@ -96,6 +96,7 @@ function Panel:Build(service)
   y = y - ROW - 8
   self.dateLine = line(frame, y, "")
   self.refreshLine = line(frame, y - 20, "")
+  self.creditLine = line(frame, y - 48, model.credit)
   frame:SetScript("OnShow", function()
     service:ResetTarget()
     Panel:Refresh(service:PanelModel())
