@@ -135,6 +135,7 @@ function Port.Element(element, ctx, state)
   if not state:InLog(q) then return nil end
   if kind == "complete" and (state:Complete(q) or (element.objective and state:Objective(q, element.objective))) then return "done" end
   if state.Grey and not state:Complete(q) and state:Grey(q) then return nil, "grey" end
+  if state.Held and not ready(q, state) and state:Held(q) then return nil, "threat" end
   if kind == "turnin" and not ready(q, state) then return "unfinished" end
   return "open"
 end
@@ -280,7 +281,7 @@ local function openCount(step, ctx, state)
 end
 
 -- Port.Left's choice when a step has more than one reason: the lower wins.
-local LEFT_RANK = { grey = 1, red = 2, abandoned = 3 }
+local LEFT_RANK = { grey = 1, red = 2, abandoned = 3, threat = 4 }
 
 --- Why a step that applies has no open element though a quest element on it is not done: "grey", "red" or
 --- "abandoned" (Port.Element's second return; in that order when several), nil when it has none such.

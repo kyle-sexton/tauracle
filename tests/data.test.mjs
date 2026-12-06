@@ -87,3 +87,53 @@ test('a store without zone.jsonl is refused', async (t) => {
   t.after(() => rmSync(empty, { recursive: true, force: true }));
   await assert.rejects(buildData({ storeDir: empty, outRoot: empty }), /zone\.jsonl/);
 });
+
+const npc = (id, f, unresolved) => ({ id, type: 'npc', fields: f, sources: {}, conflicts: [], ...(unresolved ? { unresolved } : {}) });
+const NPCS = [
+  npc(4548, { name: 'Steelsnap', level: 30, minLevel: 30, extra: { classification: 0, creatureType: 'Beast', lines: ['Hyena'], react: [-1, -1] },
+    spawns: [{ uiMapId: 1441, x: 14.6, y: 20 }, { uiMapId: 1441, x: 14.6, y: 20 }, { uiMapId: 1441, x: 17, y: 29.8 }] }),
+  npc(4249, { name: 'Pesterhide "Snarler"', level: 29, minLevel: 28, extra: { classification: 2, creatureType: 'Beast', lines: ['Hyena'], react: [-1, null] },
+    spawns: [{ uiMapId: 1441, x: 14.5, y: 19.9 }, { uiMapId: 1441, x: 100, y: 0 }] }),
+  npc(3000, { name: 'Galak Mauler', level: 28, extra: { classification: 1, creatureType: 'Humanoid', react: [1, -1] }, spawns: [{ uiMapId: 1441, x: 14.9, y: 20.1 }] }),
+  npc(3001, { name: 'Friendly Guard', level: 55, extra: { classification: 0, creatureType: 'Humanoid', react: [1, 1] }, spawns: [{ uiMapId: 1441, x: 14, y: 20 }] }),
+  npc(3002, { name: 'Neutral Boar', level: 10, extra: { classification: 0, creatureType: 'Beast', react: [0, 0] }, spawns: [{ uiMapId: 1441, x: 14, y: 20 }] }),
+  npc(3003, { name: 'No Spawns', level: 10, extra: { classification: 0, react: [-1, -1] }, spawns: [] }),
+  npc(3004, { name: 'Unresolved Level', level: 10, extra: { classification: 0, react: [-1, -1] }, spawns: [{ uiMapId: 1441, x: 1, y: 1 }] },
+    { level: { wowhead: 10, foreverdb: 12 } }),
+];
+
+async function buildMobs(t) {
+  const out = mkdtempSync(join(tmpdir(), 'tauracle-mobs-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const store = join(out, 'store');
+  mkdirSync(store);
+  writeFileSync(join(store, 'zone.jsonl'), ZONES.map((r) => JSON.stringify(r)).join('\n'));
+  writeFileSync(join(store, 'npc.jsonl'), NPCS.map((r) => JSON.stringify(r)).join('\n'));
+  const report = await buildData({ storeDir: store, outRoot: out });
+  const dir = join(out, 'Tauracle_Data');
+  const body = ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'End.lua'].map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  return { report, body, dir };
+}
+
+const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i)).filter((c) => c !== '\\').slice(0, 90).join('');
+const at = (digit) => DIGITS[digit];
+
+test('mobs compile only hostile, levelled, resolved NPCs with spawns, each spawn packed once in its 5% cell', async (t) => {
+  const { report, body } = await buildMobs(t);
+  const { TauracleData } = await readGlobals(body, ['TauracleData']);
+  const m = TauracleData.mobs;
+  assert.deepEqual(Object.keys(m.npcs).map(Number).sort((a, b) => a - b), [3000, 4249, 4548], 'friendly, neutral, spawnless and unresolved NPCs are left out');
+  assert.deepEqual(m.npcs[4548], [30, 30, 0, 1 * 4 + 1, m.families.indexOf('Hyena') + 1, 'Steelsnap']);
+  assert.deepEqual(m.npcs[4249], [28, 29, 2, 1 * 4 + 0, m.families.indexOf('Hyena') + 1, 'Pesterhide "Snarler"']);
+  assert.deepEqual(m.npcs[3000], [28, 28, 1, 3 * 4 + 1, m.families.indexOf('Humanoid') + 1, 'Galak Mauler']);
+  const map = m.maps[1441];
+  assert.deepEqual(map.ids, [3000, 4249, 4548], 'per-map npc list sorted by id');
+  const cellOf = (x, y) => Math.floor(x / 5) * 21 + Math.floor(y / 5);
+  const cell = cellOf(14.9, 20.1);
+  assert.equal(map.cells[cell], at(0) + at(1) + at(49) + at(1) + at(0) + at(3) + at(46) + at(0), 'Galak then Steelsnap, the duplicate spawn once');
+  assert.equal(map.cells[2 * 21 + 3], at(0) + at(2) + at(45) + at(49), 'the Snarler at y 19.9 sits in the cell above');
+  assert.equal(map.cells[3 * 21 + 5], at(0) + at(3) + at(20) + at(48), 'Steelsnap at 17, 29.8');
+  assert.equal(map.cells[20 * 21 + 0], at(0) + at(2) + at(0) + at(0), 'the map edge 100% stays in range');
+  assert.deepEqual(report.domains.mobs.rows, 3);
+  assert.equal(report.domains.mobs.skipped, 1, 'the one NPC with an unresolved field');
+});

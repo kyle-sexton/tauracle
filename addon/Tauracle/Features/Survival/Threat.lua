@@ -1,0 +1,197 @@
+local _, ns = ...
+
+local Threat = {}
+
+Threat.AGGRO_EVEN, Threat.AGGRO_MIN, Threat.AGGRO_MAX = 20, 5, 45
+Threat.SOCIAL_YARDS = 10
+Threat.LEVEL_FACTOR = 1.2
+Threat.RANK = { normal = { 1, 1 }, rare = { 1.5, 1.2 }, elite = { 3, 1.5 }, rareelite = { 4.5, 1.8 }, boss = { 10, 3 } }
+Threat.SOLO_MAX = 3
+Threat.WARN_SHARE = 0.75
+Threat.LOOK_AHEAD = 10
+Threat.BASIS = {
+  aggro = "the brief: about 20 yards at even level, 1 more per level the mob is above, 45 at most; the 5-yard floor is judgment; UNVERIFIED on Forever (check a mob 3+ levels up)",
+  social = "UNVERIFIED on Forever: a mob of the target's family within 10 yards joins the fight",
+  level = "judgment: each level up multiplies a mob's health and damage by 1.2, so one normal mob 3 up scores just under SOLO_MAX, the route's red-rule edge (RoutePort.REALIGN_RED)",
+  rank = "judgment: health and damage multipliers against an even normal mob",
+  solo = "judgment: two even-level normal mobs at once is the most a solo pull takes",
+  warn = "judgment: a pull past three quarters of SOLO_MAX is named on the step frame",
+  lookAhead = "judgment: a hold further than 10 levels says skip it or bring help",
+}
+
+function Threat.Aggro(mobLevel, playerLevel)
+  return math.max(Threat.AGGRO_MIN, math.min(Threat.AGGRO_MAX, Threat.AGGRO_EVEN + mobLevel - playerLevel))
+end
+
+local function strength(mob, playerLevel)
+  local rank = Threat.RANK[mob.rank] or Threat.RANK.normal
+  local scale = Threat.LEVEL_FACTOR ^ (mob.level - playerLevel)
+  return rank[1] * scale, rank[2] * scale
+end
+
+function Threat.Score(mobs, playerLevel)
+  local list = {}
+  for i, m in ipairs(mobs) do
+    local hp, dps = strength(m, playerLevel)
+    list[i] = { hp = hp, dps = dps }
+  end
+  table.sort(list, function(a, b) return a.hp * b.dps < b.hp * a.dps end)
+  local clock, taken = 0, 0
+  for _, m in ipairs(list) do
+    clock = clock + m.hp
+    taken = taken + m.dps * clock
+  end
+  return taken
+end
+
+local function hostile(mob, faction) return mob and mob.react and mob.react[faction] == "hostile" end
+
+function Threat.Pull(input)
+  local target = input.source:Mob(input.target)
+  if not target then return nil end
+  local spot, w, h = input.spot, input.width, input.height
+  local reach = math.max(Threat.AGGRO_MAX, Threat.SOCIAL_YARDS)
+  local spawns = input.source:Near(spot.uiMapId, spot.x, spot.y, reach / w, reach / h) or {}
+  local itself, itselfYards
+  local found = {}
+  for _, s in ipairs(spawns) do
+    local yards = math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2)
+    if s.npcId == input.target and (not itselfYards or yards < itselfYards) then itself, itselfYards = s, yards end
+    found[#found + 1] = { spawn = s, yards = yards }
+  end
+  local adds = {}
+  for _, f in ipairs(found) do
+    local s = f.spawn
+    local mob = s.npcId == input.target and target or input.source:Mob(s.npcId)
+    local counted = s ~= itself and not (input.unique and s.npcId == input.target) and hostile(mob, input.faction)
+    if counted and (f.yards <= Threat.Aggro(mob.maxLevel, input.level)
+      or (f.yards <= Threat.SOCIAL_YARDS and mob.family == target.family)) then
+      adds[#adds + 1] = { mob = mob, x = s.x, y = s.y, yards = f.yards }
+    end
+  end
+  table.sort(adds, function(a, b) return a.yards < b.yards end)
+  return { target = target, adds = adds }
+end
+
+function Threat.PullScore(pull, level)
+  local mobs = { { level = pull.target.maxLevel, rank = pull.target.rank } }
+  for _, a in ipairs(pull.adds) do mobs[#mobs + 1] = { level = a.mob.maxLevel, rank = a.mob.rank } end
+  return Threat.Score(mobs, level)
+end
+
+function Threat.HoldUntil(input)
+  local level = input.level
+  for at = level, level + Threat.LOOK_AHEAD do
+    local copy = {}
+    for k, v in pairs(input) do copy[k] = v end
+    copy.level = at
+    local pull = Threat.Pull(copy)
+    if not pull or Threat.PullScore(pull, at) <= Threat.SOLO_MAX then return at end
+  end
+  return nil
+end
+
+local function plural(name, n)
+  if n == 1 or string.sub(name, -1) == "s" then return name end
+  return name .. "s"
+end
+
+function Threat.Warning(pull, level, back)
+  if not pull then return nil end
+  local score = Threat.PullScore(pull, level)
+  local held = back == nil or back > level
+  if not held and score < Threat.SOLO_MAX * Threat.WARN_SHARE then return nil end
+  local t = pull.target
+  local text = string.format("%s%s is level %d (%+d)", t.name, t.rank ~= "normal" and (" (" .. t.rank .. ")") or "", t.maxLevel, t.maxLevel - level)
+  local groups, order = {}, {}
+  for _, a in ipairs(pull.adds) do
+    local g = groups[a.mob.name]
+    if not g then
+      g = { name = a.mob.name, n = 0, level = a.mob.maxLevel }
+      groups[a.mob.name], order[#order + 1] = g, g
+    end
+    g.n = g.n + 1
+  end
+  if #order > 0 then
+    local parts = {}
+    for i, g in ipairs(order) do parts[i] = string.format("%d %s (%d)", g.n, g.name, g.level) end
+    local last = table.remove(parts)
+    text = text .. " with " .. (#parts > 0 and (table.concat(parts, ", ") .. " and ") or "") .. last .. " close by: likely a "
+      .. (#pull.adds + 1) .. "-mob pull."
+  end
+  local first = order[1] and ("pull the " .. plural(order[1].name, order[1].n) .. " first") or nil
+  if back == nil then return text .. (#order > 0 and " " or ". ") .. "Skip it or bring help." end
+  if held then
+    if first then return text .. " Come back at " .. back .. ", " .. first .. ", or bring help." end
+    return text .. ". Come back at " .. back .. " or bring help."
+  end
+  if first then return text .. " P" .. string.sub(first, 2) .. "." end
+  return text .. ": start it at full health."
+end
+
+function Threat.Around(input)
+  local spot, w, h = input.spot, input.width, input.height
+  local spawns = input.source:Near(spot.uiMapId, spot.x, spot.y, Threat.AGGRO_MAX / w, Threat.AGGRO_MAX / h) or {}
+  local groups, order, mobs = {}, {}, {}
+  for _, s in ipairs(spawns) do
+    local mob = input.source:Mob(s.npcId)
+    local yards = math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2)
+    if hostile(mob, input.faction) and yards <= Threat.Aggro(mob.maxLevel, input.level) then
+      mobs[#mobs + 1] = { level = mob.maxLevel, rank = mob.rank }
+      local g = groups[mob.id]
+      if not g then
+        g = { mob = mob, n = 0 }
+        groups[mob.id], order[#order + 1] = g, g
+      end
+      g.n = g.n + 1
+    end
+  end
+  if #mobs == 0 then return { text = "no hostile mob within reach", score = 0, count = 0 } end
+  table.sort(order, function(a, b)
+    if a.mob.maxLevel ~= b.mob.maxLevel then return a.mob.maxLevel > b.mob.maxLevel end
+    return a.mob.name < b.mob.name
+  end)
+  local parts = {}
+  for i, g in ipairs(order) do
+    parts[i] = string.format("%d %s (%s%d)", g.n, g.mob.name, g.mob.rank ~= "normal" and (g.mob.rank .. ", ") or "", g.mob.maxLevel)
+  end
+  return { text = #mobs .. (#mobs == 1 and " hostile mob" or " hostile mobs") .. " within reach: " .. table.concat(parts, ", "), score = Threat.Score(mobs, input.level), count = #mobs }
+end
+
+Threat.MAX_SPOTS = 20
+
+function Threat.Objective(o, ctx)
+  local candidates = {}
+  for i, npcId in ipairs(o.npcs or {}) do
+    local points = (ctx.spawns and ctx.spawns(ctx, npcId)) or (o.mobs and o.mobs[i] and o.mobs[i].points)
+      or (#o.npcs == 1 and o.points) or {}
+    for n, p in ipairs(points) do
+      if n > Threat.MAX_SPOTS then break end
+      local w, h = ctx.size(p.uiMapId)
+      if w and h then
+        local input = { target = npcId, unique = o.need == 1 and #o.npcs == 1, spot = p, width = w, height = h,
+          level = ctx.level, faction = ctx.faction, source = ctx.source }
+        local pull = Threat.Pull(input)
+        if pull then candidates[#candidates + 1] = { input = input, pull = pull, score = Threat.PullScore(pull, ctx.level) } end
+      end
+    end
+  end
+  if #candidates == 0 then return nil end
+  table.sort(candidates, function(a, b) return a.score < b.score end)
+  return candidates[math.ceil(#candidates / 2)]
+end
+
+function Threat.Quest(objectives, ctx)
+  local worst
+  for _, o in ipairs(objectives) do
+    local c = Threat.Objective(o, ctx)
+    if c and (not worst or c.score > worst.score) then worst = c end
+  end
+  if not worst then return nil end
+  local back = Threat.HoldUntil(worst.input)
+  return { back = back, held = back == nil or back > ctx.level, pull = worst.pull, score = worst.score, spot = worst.input.spot,
+    text = Threat.Warning(worst.pull, ctx.level, back) }
+end
+
+ns.Threat = Threat
+ns.Boot:Step("Features\\Survival\\Threat.lua")

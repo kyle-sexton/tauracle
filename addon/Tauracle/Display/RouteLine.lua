@@ -387,6 +387,14 @@ local function buildDetail(frame)
     if route then route:AimNearby() end
   end))
   d.flight:SetScript("OnLeave", leave)
+  d.threat = api.CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
+  d.threat:SetSize(90, 20)
+  d.threat:SetPoint("LEFT", d.flight, "RIGHT", 6, 0)
+  d.threat:SetText("Do it now")
+  d.threat:SetScript("OnClick", api.Protect("RouteLine.Unhold", function()
+    if RouteLine.held and ns.ThreatHolds then ns.ThreatHolds:Override(RouteLine.held) end
+  end))
+  d.threat:SetScript("OnLeave", leave)
   d.gear = api.CreateFrame("Button", nil, d)
   d.gear:SetSize(20, 20)
   d.gear:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -8, 6)
@@ -430,6 +438,7 @@ function RouteLine:Expand(open)
   d:SetHeight((d.text:GetStringHeight() or 14) + 42)
   if self.step then d.skip:Show() else d.skip:Hide() end
   if self.nearby then d.flight:Show() else d.flight:Hide() end
+  if self.held then d.threat:Show() else d.threat:Hide() end
   d:Show()
 end
 
@@ -516,6 +525,7 @@ function RouteLine:Render()
   self.note, self.inserted = current and current.note, current and current.inserted
   self.position = current and not current.inserted and current.position or nil
   self.later = current and current.later and current.later.text or nil
+  self.held = current and current.later and current.later.held and current.later.questId or nil
   self:Paint()
   if not self.combatHidden then self.frame:Show() end
   if self.expanded then self:Expand(true) end

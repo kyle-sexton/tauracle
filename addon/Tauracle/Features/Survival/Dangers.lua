@@ -161,6 +161,18 @@ local function kills()
   return (step and route and route.Kills) and route:Kills(step) or {}
 end
 
+local function stepThreat()
+  local holds, line = ns.ThreatHolds, ns.RouteLine
+  local step = line and line.step
+  if not (holds and step) then return nil end
+  local worst
+  for _, e in ipairs(step.elements or {}) do
+    local a = e.kind == "complete" and e.questId and api.IsQuestInLog(e.questId) and holds:Assess(e.questId)
+    if a and a.text and (not worst or a.score > worst.score) then worst = a end
+  end
+  return worst
+end
+
 -- Whether `key` was last heard SOUND_EVERY seconds ago or more (or never), marking it heard now when it was.
 local function due(self, key)
   self.heard = self.heard or {}
@@ -210,12 +222,24 @@ function DangerPins:Check()
         kinds = pack.kinds, yards = math.floor(packYards) })
     end
   end
-  local shown = (best and { name = best.name, text = DangerPins.Warning(best) })
+  local threat = warn and stepThreat() or nil
+  local threatKey = threat and ("threat:" .. threat.questId .. ":" .. threat.text) or nil
+  if threatKey ~= self.threat then
+    self.threat = threatKey
+    if threat then
+      ns.Journal:Append("danger-threat", threat.questId, { score = math.floor(threat.score * 100 + 0.5) / 100, pull = #threat.pull.adds + 1,
+        back = threat.back, level = api.PlayerLevel(), text = threat.text })
+    end
+  end
+  local shown = (threat and { name = threat.pull.target.name, text = threat.text })
+    or (best and { name = best.name, text = DangerPins.Warning(best) })
     or (pack and { name = pack.name, text = DangerPins.PackWarning(pack) }) or nil
   self.shown = shown and shown.text or nil
   if line and line.SetDanger then line:SetDanger(shown) end
+  local threatYards = threat and where[1] and api.YardsBetween(where[1], threat.spot)
+  if threatYards and threatYards <= DangerPins.NEAR_YARDS and ns.Alert and due(self, threatKey) then ns.Alert:Show(threat.text) end
   if best and ns.Features:IsOn("dangerWarningSound") and due(self, key) then api.AlertSound() end
-  if pack and not best and ns.Alert and due(self, packKey) then ns.Alert:Show(DangerPins.PackWarning(pack)) end
+  if pack and not best and not threat and ns.Alert and due(self, packKey) then ns.Alert:Show(DangerPins.PackWarning(pack)) end
 end
 
 -- Seconds after leaving combat in which a death still counts as in that fight: the game can end combat before
@@ -232,9 +256,15 @@ function DangerPins:Death()
   local step = current and current.value
   local now = api.Now()
   local fighting = self.combatFrom and (not self.combatTo or now - self.combatTo <= DangerPins.COMBAT_GRACE)
+  local level = api.PlayerLevel()
+  local width, height
+  if uiMapId and api.MapSize then width, height = api.MapSize(uiMapId) end
+  local around = width and height and ns.Mobs and ns.Threat and ns.Threat.Around({ spot = { uiMapId = uiMapId, x = x, y = y }, width = width,
+    height = height, level = level or 1, faction = api.PlayerFaction(), source = ns.Mobs }) or nil
   ns.Journal:Append("death", step and step.id or "no step", {
-    uiMapId = uiMapId, x = x, y = y, level = api.PlayerLevel(), step = step and step.id, index = step and step.index,
-    position = current and current.position, danger = self.shown or "none",
+    uiMapId = uiMapId, x = x, y = y, level = level, step = step and step.id, index = step and step.index,
+    position = current and current.position, danger = self.shown or (around and around.text) or "none",
+    threat = around and around.text or nil, threatScore = around and math.floor(around.score * 100 + 0.5) / 100 or nil,
     combatSeconds = fighting and (now - self.combatFrom) or nil,
     record = ns.DeathRecorder and ns.DeathRecorder:Close() or nil,
   })
