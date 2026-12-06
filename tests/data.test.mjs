@@ -7,14 +7,14 @@ import { buildData } from '../tools/data.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const ZONES = [
-  {"id":1,"type":"zone","fields":{"extra":{"uiMaps":[{"id":1426,"name":"Dun Morogh"}]},"level":56,"minLevel":1,"name":"Dun Morogh"},"sources":{"extra.uiMaps":"db2","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[]},
+  {"id":1,"type":"zone","fields":{"extra":{"uiMapId":1426},"level":56,"minLevel":1,"name":"Dun Morogh"},"sources":{"extra.uiMapId":"db2","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[]},
   {"id":2,"type":"zone","fields":{"extra":{"parentAreaId":40},"name":"Longshore"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
   {"id":5,"type":"zone","fields":{"extra":{"parentAreaId":2},"name":"Tom's \"Cove\""},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
-  {"id":7,"type":"zone","fields":{"extra":{"uiMaps":[{"id":1434,"name":"Stranglethorn Vale"}]}},"sources":{"extra.uiMaps":"db2"},"conflicts":[],"unresolved":{"name":{"db2":"Blackwater Cove","foreverdb":"Wild Shore"}}},
-  {"id":8,"type":"zone","fields":{"extra":{"parentAreaId":40,"uiMaps":[{"id":9999,"name":"Wrong"}]},"name":"Moonbrook"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[],"unresolved":{"extra.uiMaps":{"db2":[{"id":9999}],"foreverdb":[{"id":1436}]}}},
+  {"id":7,"type":"zone","fields":{"extra":{"uiMapId":1434}},"sources":{"extra.uiMapId":"db2"},"conflicts":[],"unresolved":{"name":{"db2":"Blackwater Cove","foreverdb":"Wild Shore"}}},
+  {"id":8,"type":"zone","fields":{"extra":{"parentAreaId":40,"uiMapId":9999},"name":"Moonbrook"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[],"unresolved":{"extra.uiMapId":{"db2":9999,"questie":1436}}},
   {"id":9,"type":"zone","fields":{"extra":{"parentAreaId":10},"name":"Loop A"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
   {"id":10,"type":"zone","fields":{"extra":{"parentAreaId":9},"name":"Loop B"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
-  {"id":40,"type":"zone","fields":{"extra":{"uiMaps":[{"id":1436,"name":"Westfall"}]},"level":20,"minLevel":10,"name":"Westfall"},"sources":{"extra.uiMaps":"db2","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[]},
+  {"id":40,"type":"zone","fields":{"extra":{"uiMapId":1436},"level":20,"minLevel":10,"name":"Westfall"},"sources":{"extra.uiMapId":"db2","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[]},
   {"id":209,"type":"zone","fields":{"extra":{"zoneType":"Dungeon"},"level":30,"minLevel":22,"name":"Shadowfang Keep"},"sources":{"extra.zoneType":"wowhead-tooltip","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[{"field":"level","values":{"wowhead-tooltip":30,"foreverdb":28}}]},
 ];
 

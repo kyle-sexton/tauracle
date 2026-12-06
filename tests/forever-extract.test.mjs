@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { contractLines, decodeCbor, storedValue, tocMetadata, writeSource } from '../tools/forever/extract/lib.mjs';
-import { bakedEntities, layExtras, policyRecords } from '../tools/forever/extract/questie.mjs';
+import { bakedEntities, layExtras, policyRecords, zoneRecords } from '../tools/forever/extract/questie.mjs';
 import { spellRecords as rxpSpells, taxiRecords } from '../tools/forever/extract/rxp.mjs';
 import { spellRecords as wtSpells } from '../tools/forever/extract/whatstraining.mjs';
 import { objectRecords } from '../tools/forever/extract/gatherlite.mjs';
@@ -41,6 +41,13 @@ test('QuestieDB baked rows become npc and object records with spawns on uiMap id
   assert.deepEqual(JSON.parse(JSON.stringify(npc)), [{ id: 46, fields: { name: 'Murloc Forager', level: 10, minLevel: 9, spawns: [{ uiMapId: 1429, x: 50, y: 25 }], zoneIds: [12], extra: { factionId: 18 } } }]);
   assert.deepEqual(JSON.parse(JSON.stringify(object)), [{ id: 324, fields: { name: 'Box', extra: {} } }]);
   assert.deepEqual(item, []);
+});
+
+test('QuestieDB\'s area table becomes one zone record per mapped area', () => {
+  assert.deepEqual(zoneRecords(new Map([[12, 1429], [10007, 255]])), [
+    { id: 12, fields: { extra: { uiMapId: 1429 } } },
+    { id: 10007, fields: { extra: { uiMapId: 255 } } },
+  ]);
 });
 
 test('Questie policy becomes extra fields on quest, npc and item records, laid over records of the same id', () => {

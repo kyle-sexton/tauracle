@@ -17,13 +17,13 @@ const log = (line) => console.error(`[data] ${line}`);
 
 const luaString = (s) => `"${s.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n').replace(/\r/g, '\\r')}"`;
 
-/** The record's value at a dotted store field (`extra.uiMaps`), or undefined when the store left it unresolved. */
+/** The record's value at a dotted store field (`extra.uiMapId`), or undefined when the store left it unresolved. */
 function field(record, path) {
   if (record.unresolved && Object.hasOwn(record.unresolved, path)) return undefined;
   return path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), record.fields);
 }
 
-const ZONE_FIELDS = ['extra.uiMaps', 'extra.parentAreaId', 'minLevel', 'level', 'name'];
+const ZONE_FIELDS = ['extra.uiMapId', 'extra.parentAreaId', 'minLevel', 'level', 'name'];
 
 /**
  * Zone records -> { rows: [[areaId, uiMapId, parentAreaId, minLevel, maxLevel, name?]] sorted by area id, skipped }:
@@ -31,7 +31,7 @@ const ZONE_FIELDS = ['extra.uiMaps', 'extra.parentAreaId', 'minLevel', 'level', 
  */
 export function compileZones(records) {
   const byId = new Map(records.map((r) => [r.id, r]));
-  const ownMap = (r) => field(r, 'extra.uiMaps')?.[0]?.id;
+  const ownMap = (r) => field(r, 'extra.uiMapId');
   const uiMapOf = (id) => {
     const seen = new Set();
     for (let r = byId.get(id); r && !seen.has(r.id); r = byId.get(field(r, 'extra.parentAreaId'))) {

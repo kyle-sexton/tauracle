@@ -115,7 +115,7 @@ test('talents, skills, zones and taxi nodes pull their joined and looked-up rows
   assert.deepEqual(fieldsById(s.records('zone')), {
     1: { name: 'Test Morogh', extra: { internalName: 'TestMorogh', mapId: 0, explorationLevel: 0, factionGroupMask: 2, mapName: 'Eastern Kingdoms' } },
     2: { name: 'Longshore', extra: { internalName: 'Longshore', mapId: 0, parentAreaId: 40, explorationLevel: 0, factionGroupMask: 0, mapName: 'Eastern Kingdoms' } },
-    14: { name: 'Testotar', extra: { internalName: 'Testotar', mapId: 1, explorationLevel: 0, factionGroupMask: 4, mapName: 'Kalimdor', uiMaps: [{ id: 1411, name: 'Testotar' }] } },
+    14: { name: 'Testotar', extra: { internalName: 'Testotar', mapId: 1, explorationLevel: 0, factionGroupMask: 4, mapName: 'Kalimdor', uiMapId: 1411, uiMaps: [{ id: 1411, name: 'Testotar' }] } },
   });
   assert.deepEqual(fieldsById(s.records('taxi')), {
     1: { name: 'Test Abbey', extra: { mapId: 0, position: { x: -8888.5, y: -0.25, z: 94.75 }, flags: 1024, mountCreatureIds: [308, 0], paths: [{ id: 7, to: 2, cost: 110 }, { id: 8, to: 5, cost: 20 }] } },

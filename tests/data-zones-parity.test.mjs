@@ -28,7 +28,7 @@ async function both() {
   return { inStore, compiled, vendored };
 }
 
-/** Every key whose map differs, by why: conflict (both name a map, different ones) is the only unexplained kind. */
+/** Every key whose map differs, by why: vendoredZero (Questie's no-map 0) and onlyCompiled (store gains) are explained. */
 function differences({ inStore, compiled, vendored }) {
   const out = { conflict: [], vendoredZero: [], notInStore: [], storeHasNoMap: [], onlyCompiled: [] };
   const keys = [...new Set([...compiled.keys(), ...vendored.keys()])].sort((a, b) => a - b);
@@ -42,9 +42,9 @@ function differences({ inStore, compiled, vendored }) {
   return out;
 }
 
-test('zones characterization: where the store and the vendored table both map an area, they agree', { skip }, async (t) => {
+test('zones characterization: the store maps every area the vendored table maps, to the same uiMap', { skip }, async (t) => {
   const diff = differences(await both());
   for (const [kind, rows] of Object.entries(diff)) t.diagnostic(`${kind} ${rows.length}: ${rows.join('; ')}`);
   t.diagnostic(`vendored areas the store cannot map: ${diff.notInStore.length + diff.storeHasNoMap.length}`);
-  assert.deepEqual(diff.conflict, []);
+  assert.deepEqual([...diff.conflict, ...diff.notInStore, ...diff.storeHasNoMap], []);
 });
