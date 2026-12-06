@@ -673,7 +673,8 @@ class KnownPage extends Error {}
 /**
  * The collected quests as tools/consensus.mjs reads them, with no request: (questId) -> the quest's list-row answer
  * text ({ data: { id, knownInForever, starts, ends } }, each start or end with its npc or object's first spawn as its
- * location) or null when ForeverDB lists no such quest. Null when outDir holds no quest.jsonl.
+ * location, an item one its name from item.jsonl) or null when ForeverDB lists no such quest. Null when outDir holds
+ * no quest.jsonl.
  */
 export function questAnswers(outDir = join(repoRoot, 'data', 'forever', 'out', SOURCE)) {
   const questPath = join(outDir, 'quest.jsonl');
@@ -684,7 +685,8 @@ export function questAnswers(outDir = join(repoRoot, 'data', 'forever', 'out', S
   };
   const spots = new Map(['npc', 'object'].flatMap((type) => lines(type).map((r) => [`${type}:${r.id}`, r.fields.spawns?.[0] ?? null])));
   const quests = new Map(lines('quest').map((r) => [r.id, r.fields]));
-  const end = (e) => ({ type: e.kind, id: e.id, location: spots.get(`${e.kind}:${e.id}`) ?? null });
+  const items = new Map(lines('item').map((r) => [r.id, r.fields.name]));
+  const end = (e) => ({ type: e.kind, id: e.id, ...(e.kind === 'item' && items.has(e.id) && { name: items.get(e.id) }), location: spots.get(`${e.kind}:${e.id}`) ?? null });
   return (questId) => {
     const q = quests.get(Number(questId));
     if (!q) return null;

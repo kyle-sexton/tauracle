@@ -738,13 +738,20 @@ function dangersNear(point, npcs, faction, band) {
   return found.sort((a, b) => a.d - b.d || a.danger.name.localeCompare(b.danger.name)).slice(0, 3).map((f) => f.danger);
 }
 
+/** "Starts from <item>", and where the first of its sources has it: "(drops from <NPC>)" or "(in <object>)". */
+function startItemText({ name, from }) {
+  const s = from.find((f) => f.name);
+  const where = s ? ` (${s.kind === 'object' ? 'in' : 'drops from'} ${s.name})` : '';
+  return `Starts from ${name ?? 'an item'}${where}`;
+}
+
 function toStep({ task, point }, filter, xp, npcs, faction, band) {
   const q = task.quest;
   const element = { kind: task.kind, questId: q.id, text: q.name };
   const step = { elements: [element], guards: [], warnings: [] };
   if (point) step.point = { uiMapId: point.uiMapId, zx: point.x, zy: point.y, space: 'map' };
   if (task.kind === 'accept') {
-    step.text = 'Accept';
+    step.text = q.startItem ? startItemText(q.startItem) : 'Accept';
     const reward = xp.get(q.id)?.[1];
     if (reward) element.text = `${q.name} (${reward} xp)`;
     if (q.requiredLevel) step.guards.push({ kind: 'minlevel', level: q.requiredLevel });
@@ -771,7 +778,8 @@ const consensusKey = (o) => `${o.kind === 'creature' || o.kind === 'killcredit' 
  * A data/quests row with the aggregated quest data of one quest (tools/plan.mjs compileQuestOverrides: objectives,
  * location, start, end) laid over it, as the QuestieDB port does in the game: the objective list replaced (a known one
  * keeps its spots, a new one has none), spots replaced, start and end at the override's spots, else where its NPC
- * stands. Item sources do not change the route.
+ * stands; an item start or end with no spots keeps the row's, and an item start is `startItem` { name, from }.
+ * Item sources do not change the route.
  */
 export function withOverrides(quest, fields, npcs = new Map()) {
   if (!fields) return quest;
@@ -799,8 +807,12 @@ export function withOverrides(quest, fields, npcs = new Map()) {
   }
   for (const [kind, key] of [['start', 'starts'], ['end', 'ends']]) {
     const e = fields[kind];
-    if (e) q[key] = e.points?.length ? e.points : (e.kind === 'npc' && npcs.get(e.id)?.points) || [];
+    if (!e) continue;
+    if (e.points?.length) q[key] = e.points;
+    else if (e.kind === 'item') q[key] = q[key] ?? [];
+    else q[key] = (e.kind === 'npc' && npcs.get(e.id)?.points) || [];
   }
+  if (fields.start?.kind === 'item') q.startItem = { name: fields.start.name, from: fields.start.from ?? [] };
   return q;
 }
 

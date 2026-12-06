@@ -240,6 +240,15 @@ test('questAnswers serves consensus each collected quest with its start and end 
   assert.equal(s.api.calls.length, calls);
 });
 
+test('questAnswers names an item that starts a quest from the collected items', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-fdb-items-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const rec = (type, id, fields) => `${JSON.stringify({ id, type, source: 'foreverdb', fields, hash: 'h' })}\n`;
+  writeFileSync(join(dir, 'quest.jsonl'), rec('quest', 123, { seenInForever: true, starts: [{ kind: 'item', id: 1307 }], ends: [{ kind: 'npc', id: 240 }] }));
+  writeFileSync(join(dir, 'item.jsonl'), rec('item', 1307, { name: 'Gold Pickup Schedule' }));
+  assert.deepEqual(parseForeverDb(questAnswers(dir)(123)).start, { kind: 'item', id: 1307, name: 'Gold Pickup Schedule', points: [] });
+});
+
 test('the same input bytes give the same output bytes', async (t) => {
   const a = sandbox(t);
   const b = sandbox(t, { start: '2026-12-05T01:00:00Z' });

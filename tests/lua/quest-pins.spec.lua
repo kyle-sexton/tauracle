@@ -63,7 +63,8 @@ ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
 registry:Register({ id = "Snapshot", trust = "verified", probe = function() return true end, provides = { QuestSource = {
   QuestsOn = function(_, map)
-    if map == 1439 then return { { id = 3, name = "Far Quest", level = 30, starts = { { uiMapId = 1439, x = 0.2, y = 0.2 } } } } end
+    if map == 1439 then return { { id = 3, name = "Far Quest", level = 30, starts = { { uiMapId = 1439, x = 0.2, y = 0.2 } },
+      startItem = { id = 1307, name = "Gold Pickup Schedule", from = { { kind = "npc", name = "Riverpaw Runt" }, { kind = "npc", name = "Riverpaw Outrunner" } } } } } end
     return { { id = 2, name = "Sharptalon's Claw", level = 30, starts = { { uiMapId = 1438, x = 0.5, y = 0.25 } } } }
   end,
   Xp = function(_, id) if id == 2 then return { level = 30, xp = 2000 } end end,
@@ -170,6 +171,7 @@ describe("Quest pins", function()
     ns.QuestPins:View(1439)
     expect(#view).to_equal(1)
     expect(view[1].title).to_equal("Far Quest")
+    expect(view[1].lines()[2]).to_equal({ "Starts from Gold Pickup Schedule (drops from Riverpaw Runt)", 1, 1, 1 })
     ns.QuestPins:View(1438)
     expect(#view).to_equal(0)
     ns.MapPins.renderer = renderer

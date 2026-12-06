@@ -27,9 +27,16 @@ local function questName(id)
   return answer and nameOf(answer.value) or ("quest " .. id)
 end
 
+local function startItemText(item)
+  local s = item.from and item.from[1]
+  local where = s and s.name and (" (" .. (s.kind == "object" and "in " or "drops from ") .. s.name .. ")") or ""
+  return "Starts from " .. (item.name or ("item " .. tostring(item.id))) .. where
+end
+
 local function lines(q, r, xp, tag, extra)
   return function()
     local out = { { ns.QuestRules.LevelTag(q.level, tag) .. nameOf(q) } }
+    if q.startItem then out[#out + 1] = { startItemText(q.startItem), 1, 1, 1 } end
     if extra then out[#out + 1] = { extra, 1, 1, 1 } end
     if (q.requiredLevel or 0) > 0 then out[#out + 1] = { "Requires level " .. q.requiredLevel, 0.8, 0.8, 0.8 } end
     if xp > 0 then out[#out + 1] = { xp .. " experience", 0.6, 0.8, 1 } end

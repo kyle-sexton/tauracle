@@ -22,7 +22,9 @@
  * a page it could not read keeps its existing override unchanged. ForeverDB quests come from the collector's output
  * (tools/forever/foreverdb.mjs questAnswers, --foreverdb <its out/foreverdb folder>, default data/forever/out/foreverdb):
  * consensus makes no ForeverDB request, so it never spends the account's daily calls; the list rows the collector reads
- * carry starts, ends and chain, so no quest detail call is needed.
+ * carry starts, ends and chain, so no quest detail call is needed. A start or end that is an item (the item starts or
+ * ends the quest) is placed where the item comes from: the spots of its Wowhead item page's first MAX_SOURCE_PAGES
+ * sources, keeping kind item, its id and name; an item page left unread leaves it without spots.
  * QuestieDB objective `count` in data/quests is not a count (the dump writes QuestieDB's icon type there), so it is
  * never read; counts come from the game or Wowhead only.
  */
@@ -236,7 +238,7 @@ const fdbEnd = (list) => {
   if (!Number.isFinite(id)) return null;
   const type = e.type ?? e.kind ?? '';
   const kind = e.objectId !== undefined || /object/i.test(type) ? 'object' : /^item$/i.test(type) ? 'item' : 'npc';
-  return { kind, id, points: fdbPoint(e) };
+  return { kind, id, ...(typeof e.name === 'string' && e.name && { name: e.name }), points: fdbPoint(e) };
 };
 
 /**
@@ -425,6 +427,15 @@ function retarget(override, questie, spawnless, questId) {
   return { override: { ...override, value }, lines };
 }
 
+/**
+ * A start or end an item stands for (the item starts or ends the quest) and that maps no spot of its own is placed where
+ * the item comes from: `itemSpots[itemId]` = { from: [{kind, id, name}], points }, the sources on its Wowhead item page.
+ */
+function placedItem(e, itemSpots) {
+  const spots = e?.kind === 'item' && !e.points?.length && itemSpots[e.id];
+  return spots && spots.points.length ? { ...e, from: spots.from, points: spots.points } : e;
+}
+
 /** An observed seenAt as an ISO date: the game writes time() (epoch seconds); 0 or none is no date. */
 const seenDate = (seenAt) => (typeof seenAt === 'number' ? (seenAt > 0 ? new Date(seenAt * 1000).toISOString() : null) : seenAt ?? null);
 
@@ -432,9 +443,10 @@ const seenDate = (seenAt) => (typeof seenAt === 'number' ? (seenAt > 0 ? new Dat
  * Decides every field of one quest. `wowhead` is the parsed quest page plus { url, checkedAt, items: {itemId:
  * {sources, url, checkedAt}}, spots: {key: {points, url, checkedAt}}, spawnless: [key of an
  * objective NPC or object whose read page maps no spawn] } or null; `game` an observed entry or null;
- * `questie` a data/quests row or null; `foreverdb` { seen, start, end, url, checkedAt } or null.
+ * `questie` a data/quests row or null; `foreverdb` { seen, start, end, url, checkedAt } or null; `itemSpots` where each
+ * item that starts or ends the quest comes from (placedItem).
  */
-export function decideQuest({ questId, wowhead, game, questie, foreverdb, observedFile = 'data/observed/quests.json' }) {
+export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSpots = {}, observedFile = 'data/observed/quests.json' }) {
   const q = questie ? fromQuestie(questie) : null;
   const named = [...(wowhead?.objectives ?? []), ...(q?.objectives ?? [])];
   const g = game ? fromGame(game, named) : null;
@@ -449,9 +461,9 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, observ
   };
   for (const end of ['start', 'end']) {
     fields[end] = {
-      wowhead: wowhead?.[end] && { value: wowhead[end], ...wh },
+      wowhead: wowhead?.[end] && { value: placedItem(wowhead[end], itemSpots), ...wh },
       questie: q?.[end] && { value: q[end], ...qs },
-      foreverdb: foreverdb?.[end] && { value: foreverdb[end], seen: foreverdb.seen, url: foreverdb.url, checkedAt: foreverdb.checkedAt },
+      foreverdb: foreverdb?.[end] && { value: placedItem(foreverdb[end], itemSpots), seen: foreverdb.seen, url: foreverdb.url, checkedAt: foreverdb.checkedAt },
     };
   }
   const keyed = new Map();
@@ -572,6 +584,26 @@ export async function runConsensus(deps) {
     }
   };
 
+  /** The spots of the first MAX_SOURCE_PAGES of `from` ([{kind, id}]), one { points, url, checkedAt } per page read. */
+  const sourceSpots = async (quest, what, from, force) => {
+    if (from.length > MAX_SOURCE_PAGES) lines.push(`quest=${quest.questId} skipped source=wowhead ${what} pages=${from.length - MAX_SOURCE_PAGES} reason="only the first ${MAX_SOURCE_PAGES} source pages are read"`);
+    const spots = [];
+    for (const s of from.slice(0, MAX_SOURCE_PAGES)) {
+      const sp = await page(quest, pageUrl(s.kind, s.id), force);
+      if (sp) spots.push({ points: parseMapperData(rawBody(sp.text)), url: pageUrl(s.kind, s.id), checkedAt: headerDate(sp.text) });
+    }
+    return spots;
+  };
+
+  /** Where an item that starts or ends a quest comes from: { from, points } off its item page, or null unread. */
+  const itemSpots = async (quest, itemId, what, force) => {
+    const itemPage = await page(quest, pageUrl('item', itemId), force);
+    if (!itemPage) return null;
+    const from = itemSources(rawBody(itemPage.text));
+    const spots = await sourceSpots(quest, what, from, force);
+    return { from: from.slice(0, MAX_SOURCE_PAGES), points: spots.flatMap((s) => s.points) };
+  };
+
   const ids = [...new Set(questIds)].sort((a, b) => a - b);
   let done = 0;
   for (const questId of ids) {
@@ -614,22 +646,12 @@ export async function runConsensus(deps) {
             }
           } else if (o.kind === 'npc' || o.kind === 'object') from = [o];
           if (mapped.length || !from.length) continue;
-          if (from.length > MAX_SOURCE_PAGES) lines.push(`quest=${questId} skipped source=wowhead objective=${key} pages=${from.length - MAX_SOURCE_PAGES} reason="only the first ${MAX_SOURCE_PAGES} source pages are read"`);
-          const spots = [];
-          for (const s of from.slice(0, MAX_SOURCE_PAGES)) {
-            const sp = await page(quest, pageUrl(s.kind, s.id), force);
-            if (sp) spots.push({ points: parseMapperData(rawBody(sp.text)), url: pageUrl(s.kind, s.id), checkedAt: headerDate(sp.text) });
-          }
+          const spots = await sourceSpots(quest, `objective=${key}`, from, force);
           const found = spots.filter((s) => s.points.length);
           if (found.length) wowhead.spots[key] = { points: found.flatMap((s) => s.points), url: found[0].url, checkedAt: found[0].checkedAt };
           else if (TARGET_KINDS.has(o.kind) && spots.length === Math.min(from.length, MAX_SOURCE_PAGES)) wowhead.spawnless.push(key);
         }
       }
-      const { failed: _, ...kept } = prior ?? {};
-      const entry = got && tip ? { tooltipHash: tip.hash, questieVersion } : kept;
-      if (Object.keys(quest.failed).length) entry.failed = quest.failed;
-      if (Object.keys(entry).length) nextState[questId] = entry;
-      else delete nextState[questId];
       let fdb = null;
       if (foreverdb) {
         try {
@@ -640,7 +662,21 @@ export async function runConsensus(deps) {
           lines.push(`quest=${questId} skipped source=foreverdb reason="${error.message}"`);
         }
       }
-      const decided = decideQuest({ questId, wowhead, game, questie: row, foreverdb: fdb });
+      const unreadWithoutItemPages = quest.unread;
+      const forceItemPages = got ? force : false;
+      const items = {};
+      for (const [which, e] of [wowhead?.start, wowhead?.end, fdb?.start, fdb?.end].map((x, i) => [i % 2 ? 'end' : 'start', x])) {
+        if (e?.kind !== 'item' || e.points.length || e.id in items) continue;
+        const spots = await itemSpots(quest, e.id, `${which}=item:${e.id}`, forceItemPages);
+        if (spots) items[e.id] = spots;
+      }
+      quest.unread = unreadWithoutItemPages;
+      const { failed: _, ...kept } = prior ?? {};
+      const entry = got && tip ? { tooltipHash: tip.hash, questieVersion } : kept;
+      if (Object.keys(quest.failed).length) entry.failed = quest.failed;
+      if (Object.keys(entry).length) nextState[questId] = entry;
+      else delete nextState[questId];
+      const decided = decideQuest({ questId, wowhead, game, questie: row, foreverdb: fdb, itemSpots: items });
       lines.push(...decided.lines);
       const n = Object.keys(decided.overrides).length;
       lines.push(`quest=${questId} page=${wowhead ? why : 'none'} sources=${['game', 'wowhead', 'questie', 'foreverdb'].filter((s, i) => [game, wowhead, row, fdb][i]).join(',') || 'none'} overrides=${n}`);

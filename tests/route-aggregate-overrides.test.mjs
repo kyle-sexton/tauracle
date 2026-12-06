@@ -27,6 +27,15 @@ const KINDS = [
     want: [{ kind: 'accept', text: 'Accept', at: '0.37,0.44' }, { kind: 'complete', text: 'Kill Moonstalker', at: '0.4,0.5' }, { kind: 'turnin', text: 'Turn in', at: '0.3,0.3' }] },
   { kind: 'start', case: 'present: the accept at the override\'s giver', overrides: { 201: { start: { kind: 'npc', id: 8, name: 'Giver', points: [{ uiMapId: 1439, x: 0.38, y: 0.45 }] } } },
     want: [{ kind: 'accept', text: 'Accept', at: '0.38,0.45' }, { kind: 'complete', text: 'Kill Moonstalker', at: '0.4,0.5' }, { kind: 'turnin', text: 'Turn in', at: '0.37,0.44' }] },
+  { kind: 'start', case: 'an item: the accept where the item drops, naming the item and what drops it',
+    overrides: { 201: { start: { kind: 'item', id: 1307, name: 'Gold Pickup Schedule', from: [{ kind: 'npc', id: 97, name: 'Riverpaw Runt' }, { kind: 'npc', id: 478, name: 'Riverpaw Outrunner' }], points: [{ uiMapId: 1439, x: 0.38, y: 0.45 }] } } },
+    want: [{ kind: 'accept', text: 'Starts from Gold Pickup Schedule (drops from Riverpaw Runt)', at: '0.38,0.45' }, { kind: 'complete', text: 'Kill Moonstalker', at: '0.4,0.5' }, { kind: 'turnin', text: 'Turn in', at: '0.37,0.44' }] },
+  { kind: 'start', case: 'an item in an object: the accept says where it lies',
+    overrides: { 201: { start: { kind: 'item', id: 1357, name: 'Captain Sander\'s Treasure Map', from: [{ kind: 'object', id: 2, name: 'Old Chest' }], points: [{ uiMapId: 1439, x: 0.38, y: 0.45 }] } } },
+    want: [{ kind: 'accept', text: 'Starts from Captain Sander\'s Treasure Map (in Old Chest)', at: '0.38,0.45' }, { kind: 'complete', text: 'Kill Moonstalker', at: '0.4,0.5' }, { kind: 'turnin', text: 'Turn in', at: '0.37,0.44' }] },
+  { kind: 'start', case: 'an item no source places: QuestieDB\'s spot stays, never an NPC of the item\'s id',
+    overrides: { 201: { start: { kind: 'item', id: 1307, name: 'Gold Pickup Schedule', points: [] } } },
+    want: [{ kind: 'accept', text: 'Starts from Gold Pickup Schedule', at: '0.37,0.44' }, { kind: 'complete', text: 'Kill Moonstalker', at: '0.4,0.5' }, { kind: 'turnin', text: 'Turn in', at: '0.37,0.44' }] },
 ];
 
 for (const row of KINDS) {

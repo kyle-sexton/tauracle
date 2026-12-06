@@ -117,6 +117,19 @@ local CASES = {
       ns.GeneratedQuests = { [9] = { start = { kind = "npc", id = 999, name = "Nobody", points = {} } } }
       expect(source:Quest(9).starts).to_equal({})
     end },
+  { kind = "start", case = "an item: its spots, no starter, and the item named as what starts it",
+    quest = 9, overrides = { [9] = { start = { kind = "item", id = 1307, name = "Gold Pickup Schedule",
+      from = { { kind = "npc", id = 97, name = "Riverpaw Runt" } }, points = { SILVERPINE } } } },
+    check = function(q)
+      expect({ q.starts, q.starters, q.startItems }).to_equal({ { SILVERPINE }, {}, { 1307 } })
+      expect(q.startItem).to_equal({ id = 1307, name = "Gold Pickup Schedule", from = { { kind = "npc", name = "Riverpaw Runt" } } })
+    end },
+  { kind = "start", case = "an item no source places: where QuestieDB has it drop, never an NPC of the item's id",
+    quest = 9, overrides = { [9] = { start = { kind = "item", id = 400, name = "Claw", points = {} } } },
+    check = function(q)
+      expect({ q.starts, q.starters }).to_equal({ { { uiMapId = 1438, x = 0.4, y = 0.4 } }, {} })
+      expect(q.startItem).to_equal({ id = 400, name = "Claw", from = { { kind = "npc", name = "Clawed Beast" } } })
+    end },
   { kind = "end", case = "present: ends and finisher are the override's",
     quest = 9, overrides = { [9] = { ["end"] = { kind = "object", id = 200, name = "Chest", points = { SILVERPINE } } } },
     check = function(q) expect({ q.ends, q.finishers }).to_equal({ { SILVERPINE }, {} }) end },
