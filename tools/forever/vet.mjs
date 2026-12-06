@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { repoRoot } from '../config.mjs';
 
 export const AUTHORITY_PATH = join(repoRoot, 'data', 'authority.json');
-export const RULE_KEYS = Object.freeze(['order', 'agreement', 'unlisted', 'tiebreak', 'baseline']);
+export const RULE_KEYS = Object.freeze(['order', 'agreement', 'unlisted', 'tiebreak', 'baseline', 'fillPoints']);
 const TIEBREAK_KEYS = Object.freeze(['kind', 'witness', 'flag', 'prefer', 'over', 'label']);
 
 export class AuthorityError extends Error {
@@ -32,6 +32,7 @@ function checkRule(rule, at, fail) {
   }
   if (rule.agreement !== undefined && typeof rule.agreement !== 'boolean') fail(`${at}.agreement`, 'must be true or false');
   if (rule.unlisted !== undefined && !['last', 'ignore'].includes(rule.unlisted)) fail(`${at}.unlisted`, 'must be "last" or "ignore"');
+  if (rule.fillPoints !== undefined && typeof rule.fillPoints !== 'boolean') fail(`${at}.fillPoints`, 'must be true or false');
   if (rule.baseline !== undefined && !seen.has(rule.baseline)) fail(`${at}.baseline`, `"${rule.baseline}" is not in the order`);
   if (rule.tiebreak !== undefined && !Array.isArray(rule.tiebreak)) fail(`${at}.tiebreak`, 'must be an array');
   (rule.tiebreak ?? []).forEach((t, i) => {
@@ -49,6 +50,7 @@ function checkRule(rule, at, fail) {
     unlisted: rule.unlisted ?? 'last',
     tiebreak: Object.freeze((rule.tiebreak ?? []).map((t) => Object.freeze({ ...t, label: t.label ?? `${t.witness} ${t.flag} agrees with ${t.prefer}` }))),
     baseline: rule.baseline ?? null,
+    fillPoints: rule.fillPoints ?? false,
   });
 }
 
@@ -68,6 +70,8 @@ function checkRule(rule, at, fail) {
  *              and `witness` (its candidate's `flag` exactly true) agrees with `prefer` and not with `over`, `prefer`
  *              wins. Every named source must be in the order.
  *   baseline   a source in the order whose value is the reference: the decision says whether the winner changes it.
+ *   fillPoints true: an entity-reference winner (quest start or end) also takes the spots of losing sources naming the
+ *              same entity that lie beyond the field's radius of its own; default false (the winner's spots only).
  * A disagreement is settled when the winner's tier outranks the dissenter, agreement picked it, or a tie-break fired;
  * any other disagreement is unresolved: the winner is still the first in preference, and the caller reports it.
  */

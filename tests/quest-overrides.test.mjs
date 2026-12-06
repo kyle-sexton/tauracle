@@ -47,6 +47,15 @@ test('an override field of no known kind fails the compile instead of being drop
   assert.throws(() => compileQuestOverrides({ 9: { prereqs: { value: [1], ...cite } } }), /unknown override field: quest 9 prereqs/);
 });
 
+test('an unresolved field compiles to nothing while a settled field of the same quest compiles', () => {
+  const { quests, counts } = compileQuestOverrides({ 9: {
+    end: { unresolved: true, candidates: { questie: { kind: null, id: null, points: [point] }, foreverdb: ender } },
+    start: { value: ender, ...cite },
+  } });
+  assert.deepEqual(quests, { 9: { start: { kind: 'npc', id: 77, name: 'Bob', points: [point] } } });
+  assert.deepEqual(counts, { objectives: 0, location: 0, itemSource: 0, start: 1, end: 0 });
+});
+
 test('quest 30 compiles to the two pendant halves and the pendant, the Silverpine lockbox spot and the lockbox sources', () => {
   const { quests, counts } = compileQuestOverrides(fixture);
   assert.deepEqual(quests[30].objectives.map((o) => [o.id, o.count]), [[15882, 1], [15883, 1], [15885, 1]]);

@@ -24,7 +24,6 @@
 //     talents, skills, item sets, encounters.
 //   wowhead-page: loot, sells, contains, item sources, spawns. wowhead-tooltip: names, levels, stats, objectives,
 //     spawns, zoneIds. wowhead-list: names, levels, envChange, zoneIds, faction, classes.
-//   foreverdb: seenInForever (the tie-break: only it says an entity exists in Forever) and whatever it lists.
 //   questie (quest): name, level, minLevel, classes/races (0 = no restriction, left absent), objectives.
 //
 // Conflicts: the values of a field from every source the rule admits, kept when two of them of the winner's kind differ
@@ -43,7 +42,7 @@ import { canonical, hashFile, hashJsonl, readJsonl, sha256, sortKeys } from './l
 import { compareKeys } from './values.mjs';
 import { bySourceRank, decide, loadAuthority, orderOf, ruleFor } from './vet.mjs';
 
-export const VERSION = 3;
+export const VERSION = 4;
 export const MISSING_CAP = 1000;
 /** Example ids kept per unresolved field. */
 export const UNRESOLVED_EXAMPLES = 5;
@@ -66,20 +65,25 @@ function flatFields(fields) {
   return out;
 }
 
+/** A ForeverDB record not flagged seen in Forever ranks as the source `foreverdb-unseen`, with Classic data. */
+export const UNSEEN = 'foreverdb-unseen';
+const bySeen = (bySource) => Object.fromEntries(Object.entries(bySource).map(([s, f]) => [s === 'foreverdb' && f?.seenInForever !== true ? UNSEEN : s, f]));
+
 /**
  * One store record from each source's fields for (type, id): bySource is { <source>: fields }. Returns { record,
  * conflictFields, formatOnlyFields, unresolvedFields }: formatOnlyFields differ between sources in formatting only
- * (./values.mjs); unresolvedFields disagree in a way no rule of `authority` settles.
+ * (./values.mjs); unresolvedFields disagree in a way no rule of `authority` settles. An unresolved field has no value
+ * in record.fields and no entry in record.sources; record.unresolved[field] holds each admitted source's value.
  */
 export function mergeEntity(type, id, bySource, authority = AUTHORITY) {
-  const flat = Object.fromEntries(Object.entries(bySource).map(([s, f]) => [s, flatFields(f)]));
+  const flat = Object.fromEntries(Object.entries(bySeen(bySource)).map(([s, f]) => [s, flatFields(f)]));
   const names = [...new Set(Object.values(flat).flatMap((f) => Object.keys(f)))].sort();
   const fields = {};
   const extra = {};
   const sources = {};
   const conflicts = [];
   const formatOnly = [];
-  const unresolved = [];
+  const unresolved = {};
   for (const name of names) {
     const rule = ruleFor(authority, type, name.startsWith('extra.') ? name.slice(6) : name);
     const all = Object.keys(flat).filter((s) => name in flat[s]);
@@ -89,23 +93,26 @@ export function mergeEntity(type, id, bySource, authority = AUTHORITY) {
     const d = decide(rule, Object.fromEntries(all.map((s) => [s, { value: flat[s][name] }])), compare);
     if (!d) continue;
     const { winner } = d;
-    const value = flat[winner][name];
-    if (name.startsWith('extra.')) extra[name.slice(6)] = value;
-    else fields[name] = value;
-    sources[name] = winner;
-    if (d.unresolved) unresolved.push(name);
+    if (d.unresolved) unresolved[name] = Object.fromEntries(d.ranked.map((s) => [s, flat[s][name]]));
+    else {
+      const value = flat[winner][name];
+      if (name.startsWith('extra.')) extra[name.slice(6)] = value;
+      else fields[name] = value;
+      sources[name] = winner;
+    }
     const comparable = d.ranked.filter((s) => kinds[at[s]] === kinds[at[winner]]);
     if (new Set(comparable.map((s) => keys[at[s]])).size > 1) {
       conflicts.push({ field: name, values: Object.fromEntries(comparable.map((s) => [s, flat[s][name]])) });
     } else if (new Set(comparable.map((s) => canonical(flat[s][name]))).size > 1) formatOnly.push(name);
   }
   if (Object.keys(extra).length) fields.extra = extra;
-  const record = { id, type, fields, sources, conflicts, ...(unresolved.length ? { unresolved } : {}) };
-  return { record, conflictFields: conflicts.map((c) => c.field), formatOnlyFields: formatOnly, unresolvedFields: unresolved };
+  const unresolvedFields = Object.keys(unresolved);
+  const record = { id, type, fields, sources, conflicts, ...(unresolvedFields.length ? { unresolved } : {}) };
+  return { record, conflictFields: conflicts.map((c) => c.field), formatOnlyFields: formatOnly, unresolvedFields };
 }
 
 /** A store line: id and type first, the rest with sorted keys. */
-const storeLine = (r) => JSON.stringify({ id: r.id, type: r.type, fields: sortKeys(r.fields), sources: sortKeys(r.sources), conflicts: sortKeys(r.conflicts), ...(r.unresolved ? { unresolved: r.unresolved } : {}) });
+const storeLine = (r) => JSON.stringify({ id: r.id, type: r.type, fields: sortKeys(r.fields), sources: sortKeys(r.sources), conflicts: sortKeys(r.conflicts), ...(r.unresolved ? { unresolved: sortKeys(r.unresolved) } : {}) });
 
 // ---- Quest sources outside data/forever/out.
 
@@ -194,7 +201,14 @@ function sourceManifest(outDir, source) {
   }
 }
 
-/** Merges sorted record streams: yields { id, bySource: { <source>: fields } } in id order. */
+/** Two records of one source for one id as one: `next`'s fields over `prior`'s, their extras joined. */
+function joinFields(prior, next) {
+  if (!prior) return next;
+  const extra = { ...prior.extra, ...next.extra };
+  return { ...prior, ...next, ...(Object.keys(extra).length ? { extra } : {}) };
+}
+
+/** Merges sorted record streams: yields { id, bySource: { <source>: fields } } in id order; streams of one source join per id. */
 async function* mergeStreams(streams) {
   const live = [];
   for (const s of streams) {
@@ -208,7 +222,7 @@ async function* mergeStreams(streams) {
     for (let i = live.length - 1; i >= 0; i -= 1) {
       const s = live[i];
       if (s.head.id !== id) continue;
-      bySource[s.source] = s.head.fields ?? {};
+      bySource[s.source] = joinFields(bySource[s.source], s.head.fields ?? {});
       s.prev = id;
       const next = await s.it.next();
       if (next.done) { live.splice(i, 1); continue; }
@@ -256,8 +270,9 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   const manifests = Object.fromEntries(sources.map((s) => [s, sourceManifest(outDir, s)]));
   const inputs = {};
   for (const s of sources) inputs[s] = { lines: await hashJsonl(join(outDir, s, `${type}.jsonl`)), manifest: sha256(canonical(manifests[s]?.types?.[type] ?? null)) };
-  if (observed) inputs.observed = { lines: observed.hash };
-  if (questie) inputs.questie = { lines: questie.hash };
+  const fileKey = (s) => (sources.includes(s) ? `${s}:file` : s);
+  if (observed) inputs[fileKey('observed')] = { lines: observed.hash };
+  if (questie) inputs[fileKey('questie')] = { lines: questie.hash };
   const inputHash = sha256(canonical({ VERSION, rules, inputs }));
   if (!force && previous?.inputHash === inputHash && existsSync(join(storeDir, `${type}.jsonl`))) {
     log(`skip ${type} inputs unchanged (same content)`);
@@ -310,7 +325,7 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   renameSync(tmp, join(storeDir, `${type}.jsonl`));
 
   for (const s of sources) inputs[s].lines = hashes[s].digest('hex');
-  for (const [s, data] of Object.entries(loaded)) if (data) inputs[s] = { lines: data.hash };
+  for (const [s, data] of Object.entries(loaded)) if (data) inputs[fileKey(s)] = { lines: data.hash };
   const expectedBy = Object.fromEntries(Object.entries(manifests).map(([s, m]) => [s, m?.types?.[type]?.expected]).filter(([, n]) => Number.isFinite(n)));
   const expected = Object.keys(expectedBy).length ? Math.max(...Object.values(expectedBy)) : null;
   const missingIds = [...want.keys()].sort((a, b) => a - b);

@@ -3,7 +3,8 @@
  * (data/observed/quests.json), reads each source per field, picks the winner by data/authority.json (tools/forever/vet.mjs,
  * the quest fields objectives, location, itemSource, start and end), logs every disagreement,
  * and writes data/overrides/quests.json with only the fields whose winner differs from QuestieDB, each citing its
- * source. No LLM and no guessing: every value comes from a parser below. Usage:
+ * source, plus each field no rule settles as { unresolved: true, candidates } (tools/plan.mjs skips it). No LLM and no
+ * guessing: every value comes from a parser below. Usage:
  *   node tools/consensus.mjs [--quest <id>] [--dry-run] [--max-pages <n>] [--budget daily|research]
  *                            [--config <tauracle.config.json>] [--data <data/quests>] [--observed <file>] [--questie <QuestieDB folder>]
  *                            [--cache-only] [--out <folder for quests.json and checked.json, default data/overrides>]
@@ -41,9 +42,11 @@ import { withRunLock } from './forever/lib/runlock.mjs';
 import { sameValue, textKey } from './forever/values.mjs';
 import { decide as vet, loadAuthority, ruleFor } from './forever/vet.mjs';
 
-/** Consensus source name -> its name in data/authority.json. */
+/** Consensus source name -> its name in data/authority.json; a ForeverDB answer not seen in Forever is foreverdb-unseen. */
 export const SOURCES = Object.freeze({ learned: 'learned', game: 'observed', wowhead: 'wowhead-page', questie: 'questie', foreverdb: 'foreverdb' });
-const CONSENSUS_NAME = Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [v, k]));
+const UNSEEN = 'foreverdb-unseen';
+const CONSENSUS_NAME = { ...Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [v, k])), [UNSEEN]: 'foreverdb' };
+const authorityName = (source, candidate) => (source === 'foreverdb' && candidate.seen !== true ? UNSEEN : SOURCES[source]);
 const AUTHORITY = loadAuthority();
 
 /** Map percent within which two spots agree (research section 5). */
@@ -344,16 +347,24 @@ const fieldKind = (field) => field.split(':')[0];
  * Picks the winner of one field by its data/authority.json rule (type quest). `candidates`: { <source>: { value,
  * url|file, checkedAt, seen? } }. Returns { winner, value, disagree: [sources], override|null, tieBreak, unresolved }
  * or null when no source has a value; an override is written when the winner changes the rule's baseline (QuestieDB).
+ * An unresolved field has no winner (null) and its override is { unresolved: true, candidates: { <source>: value } },
+ * which carries no value a consumer could take.
  */
 export function decide(field, candidates, authority = AUTHORITY) {
   const kind = fieldKind(field);
-  const has = Object.fromEntries(Object.entries(candidates).filter(([s, c]) => SOURCES[s] && c?.value !== undefined && c?.value !== null).map(([s, c]) => [SOURCES[s], c]));
+  const has = Object.fromEntries(Object.entries(candidates).filter(([s, c]) => SOURCES[s] && c?.value !== undefined && c?.value !== null).map(([s, c]) => [authorityName(s, c), c]));
   const compare = (a, b) => COMPARE[kind](has[a].value, has[b].value, { byName: a === SOURCES.game || b === SOURCES.game });
-  const d = vet(ruleFor(authority, 'quest', kind), has, compare);
+  const rule = ruleFor(authority, 'quest', kind);
+  const d = vet(rule, has, compare);
   if (!d) return null;
-  const winner = CONSENSUS_NAME[d.winner];
-  const value = candidates[winner].value;
   const present = d.ranked.map((s) => CONSENSUS_NAME[s]);
+  if (d.unresolved) {
+    const values = Object.fromEntries(present.map((s) => [s, candidates[s].value]));
+    return { winner: null, value: null, disagree: present, override: { unresolved: true, candidates: values }, tieBreak: null, unresolved: true };
+  }
+  const winner = CONSENSUS_NAME[d.winner];
+  const same = ENDPOINTS.has(kind) ? present.filter((s) => s !== winner).map((s) => candidates[s].value) : [];
+  const value = filledEndpoint(candidates[winner].value, same, rule.fillPoints);
   const disagree = d.disagree.map((s) => CONSENSUS_NAME[s]);
   let override = null;
   if (d.changesBaseline) {
@@ -361,7 +372,31 @@ export function decide(field, candidates, authority = AUTHORITY) {
     const others = Object.fromEntries(present.filter((s) => s !== winner).map((s) => [s, candidates[s].value]));
     override = { value, source: winner, ...(c.url ? { url: c.url } : { file: c.file }), checkedAt: c.checkedAt, others };
   }
-  return { winner, value, disagree, override, tieBreak: d.tieBreak, unresolved: d.unresolved };
+  return { winner, value, disagree, override, tieBreak: d.tieBreak, unresolved: false };
+}
+
+const ENDPOINTS = new Set(['start', 'end']);
+
+/**
+ * A winning start or end with what losing sources naming the same entity (kind and id) add: the first name when the
+ * winner has none and, with `fillPoints`, their spots beyond RADIUS of every spot already kept. The winner's own
+ * kind, id and spots are never replaced.
+ */
+export function filledEndpoint(winner, losers, fillPoints = false) {
+  if (winner?.id == null) return winner;
+  const twins = losers.filter((v) => v && v.id === winner.id && v.kind === winner.kind);
+  if (!twins.length) return winner;
+  const out = { ...winner };
+  if (!out.name) {
+    const name = twins.find((v) => v.name)?.name;
+    if (name) out.name = name;
+  }
+  if (fillPoints) {
+    const points = [...(out.points ?? [])];
+    for (const p of twins.flatMap((v) => v.points ?? [])) if (comparePoints([p], points) !== false) points.push(p);
+    out.points = points;
+  }
+  return out;
 }
 
 // ---- Log formatting: one line per decision worth showing, values short.
@@ -481,7 +516,7 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSp
       const values = Object.entries(candidates).filter(([, c]) => c?.value != null).map(([s, c]) => `${s}=${show(kind, c.value)}`).join(' ');
       lines.push(`quest=${questId} field=${field} ${d.disagree.length ? 'disagree' : 'differs'} winner=${d.winner}${d.override ? ' override=yes' : ''}${d.tieBreak ? ` tiebreak="${d.tieBreak}"` : ''}${d.unresolved ? ' unresolved=yes' : ''} ${values}`);
     }
-    if (d.override && kind === 'objectives') {
+    if (d.override && kind === 'objectives' && !d.unresolved) {
       const t = retarget(withIdless(d.override, q?.objectives), q, wowhead?.spawnless, questId);
       lines.push(...t.lines);
       overrides[field] = t.override;
