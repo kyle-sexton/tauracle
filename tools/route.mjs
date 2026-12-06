@@ -464,6 +464,8 @@ const rxpVersion = (rxpDir) => /^## Version:\s*(\S+)/m.exec(readFileSync(join(rx
  * { guides, report } for an RXPGuides folder: every guide GuideList-forever.xml lists, standard and survival.
  * `zones` (zoneIds) resolves `.goto Zone,x,y` names; a name it lacks counts as unresolved. The extra guides
  * (EXTRA_GUIDES) compile only with `questIds`, the quest ids of the Forever dump; without it they are skipped.
+ * A step kept after one of those drops carries `n`, its number before them, which Port.Chain builds its id from: a saved
+ * mark or skip names the same step whatever the quest data and zone table held at compile time.
  */
 export function compileRoutes(rxpDir, { zones, questIds } = {}) {
   const files = routeFiles(rxpDir);
@@ -484,6 +486,7 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
       }
       const own = extra ? emptyReport() : report;
       const guide = parseGuide(m[1], variant, faction, own, zones);
+      guide.steps.forEach((s, i) => { s.n = i + 1; });
       if (extra) {
         const before = guide.steps.length;
         guide.steps = keepSteps(guide.steps, (s) => s.unresolvedZone === undefined);
@@ -492,7 +495,10 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
         report.dropped += guide.dropped;
         mergeCounts(report, own);
       }
-      for (const s of guide.steps) delete s.unresolvedZone;
+      guide.steps.forEach((s, i) => {
+        delete s.unresolvedZone;
+        if (s.n === i + 1) delete s.n;
+      });
       guides.push(guide);
     }
   }
