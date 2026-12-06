@@ -1,18 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildData } from '../tools/data.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
-const store = join(import.meta.dirname, 'fixtures', 'data', 'store');
+const ZONES = [
+  {"id":1,"type":"zone","fields":{"extra":{"uiMaps":[{"id":1426,"name":"Dun Morogh"}]},"level":56,"minLevel":1,"name":"Dun Morogh"},"sources":{"extra.uiMaps":"db2","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[]},
+  {"id":2,"type":"zone","fields":{"extra":{"parentAreaId":40},"name":"Longshore"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
+  {"id":5,"type":"zone","fields":{"extra":{"parentAreaId":2},"name":"Tom's \"Cove\""},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
+  {"id":7,"type":"zone","fields":{"extra":{"uiMaps":[{"id":1434,"name":"Stranglethorn Vale"}]}},"sources":{"extra.uiMaps":"db2"},"conflicts":[],"unresolved":{"name":{"db2":"Blackwater Cove","foreverdb":"Wild Shore"}}},
+  {"id":8,"type":"zone","fields":{"extra":{"parentAreaId":40,"uiMaps":[{"id":9999,"name":"Wrong"}]},"name":"Moonbrook"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[],"unresolved":{"extra.uiMaps":{"db2":[{"id":9999}],"foreverdb":[{"id":1436}]}}},
+  {"id":9,"type":"zone","fields":{"extra":{"parentAreaId":10},"name":"Loop A"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
+  {"id":10,"type":"zone","fields":{"extra":{"parentAreaId":9},"name":"Loop B"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
+  {"id":40,"type":"zone","fields":{"extra":{"uiMaps":[{"id":1436,"name":"Westfall"}]},"level":20,"minLevel":10,"name":"Westfall"},"sources":{"extra.uiMaps":"db2","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[]},
+  {"id":209,"type":"zone","fields":{"extra":{"zoneType":"Dungeon"},"level":30,"minLevel":22,"name":"Shadowfang Keep"},"sources":{"extra.zoneType":"wowhead-tooltip","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[{"field":"level","values":{"wowhead-tooltip":30,"foreverdb":28}}]},
+];
 
 async function build(t) {
   const out = mkdtempSync(join(tmpdir(), 'tauracle-data-'));
   t.after(() => rmSync(out, { recursive: true, force: true }));
+  const store = join(out, 'store');
+  mkdirSync(store);
+  writeFileSync(join(store, 'zone.jsonl'), ZONES.map((r) => JSON.stringify(r)).join('\n'));
   const report = await buildData({ storeDir: store, outRoot: out });
-  return { out, dir: join(out, 'Tauracle_Data'), report };
+  return { out, store, dir: join(out, 'Tauracle_Data'), report };
 }
 
 const EXPECTED_ZONES = [
@@ -61,7 +74,7 @@ test('the compiled files run as Lua and fill TauracleData.zones keyed by area id
 });
 
 test('a rebuild writes the same bytes, and the report gives each domain\'s size and skipped fields', async (t) => {
-  const { out, dir, report } = await build(t);
+  const { out, store, dir, report } = await build(t);
   const first = readFileSync(join(dir, 'Zones.lua'));
   const again = await buildData({ storeDir: store, outRoot: out });
   assert.deepEqual(readFileSync(join(dir, 'Zones.lua')), first);
