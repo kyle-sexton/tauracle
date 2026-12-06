@@ -135,15 +135,16 @@ const FIELDS = [
 /**
  * data/overrides/quests.json -> { quests, counts }: quests[questId] = { objectives, location = { "<kind>:<id>" = points },
  * itemSource = { [itemId] = sources }, start, end }, each the winner's value with its citation left in the JSON; counts
- * = overrides per kind. A field no rule settled ({ unresolved: true }) has no winner and is left out. A field of no
- * known kind throws.
+ * = overrides per kind. A field no rule settled ({ unresolved: true }) has no winner and is left out, as is a
+ * low-confidence one (lowConfidence: its winner's points lie on a continent or world map only). A field of no known kind
+ * throws.
  */
 export function compileQuestOverrides(overrides) {
   const quests = {};
   const counts = Object.fromEntries(OVERRIDE_KINDS.map((k) => [k, 0]));
   for (const [questId, fields] of Object.entries(overrides ?? {})) {
     for (const [field, override] of Object.entries(fields)) {
-      if (override?.unresolved === true) continue;
+      if (override?.unresolved === true || override?.lowConfidence) continue;
       const row = FIELDS.map(([re, make]) => [re.exec(field), make]).find(([m]) => m);
       if (!row) throw new Error(`unknown override field: quest ${questId} ${field}`);
       const [kind, key, shape] = row[1](row[0]);
