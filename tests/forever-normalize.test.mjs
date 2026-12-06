@@ -51,8 +51,8 @@ function itemWorld(root) {
 }
 
 test('the precedence table (D73): client files, then the game record (first for quests), ForeverDB seen in Forever, Wowhead, then QuestieDB with unseen ForeverDB', () => {
-  assert.deepEqual(precedenceFor('item', 'name'), ['db2', 'observed', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'foreverdb-unseen']);
-  assert.deepEqual(precedenceFor('quest', 'objectives'), ['observed', 'db2', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'foreverdb-unseen']);
+  assert.deepEqual(precedenceFor('item', 'name'), ['db2', 'observed', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen']);
+  assert.deepEqual(precedenceFor('quest', 'objectives'), ['observed', 'db2', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen']);
 });
 
 test('each field takes the first source in its precedence that has it; a field one source lacks comes from the next', async (t) => {

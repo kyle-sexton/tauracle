@@ -201,7 +201,14 @@ function sourceManifest(outDir, source) {
   }
 }
 
-/** Merges sorted record streams: yields { id, bySource: { <source>: fields } } in id order. */
+/** Two records of one source for one id as one: `next`'s fields over `prior`'s, their extras joined. */
+function joinFields(prior, next) {
+  if (!prior) return next;
+  const extra = { ...prior.extra, ...next.extra };
+  return { ...prior, ...next, ...(Object.keys(extra).length ? { extra } : {}) };
+}
+
+/** Merges sorted record streams: yields { id, bySource: { <source>: fields } } in id order; streams of one source join per id. */
 async function* mergeStreams(streams) {
   const live = [];
   for (const s of streams) {
@@ -215,7 +222,7 @@ async function* mergeStreams(streams) {
     for (let i = live.length - 1; i >= 0; i -= 1) {
       const s = live[i];
       if (s.head.id !== id) continue;
-      bySource[s.source] = s.head.fields ?? {};
+      bySource[s.source] = joinFields(bySource[s.source], s.head.fields ?? {});
       s.prev = id;
       const next = await s.it.next();
       if (next.done) { live.splice(i, 1); continue; }
@@ -263,8 +270,9 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   const manifests = Object.fromEntries(sources.map((s) => [s, sourceManifest(outDir, s)]));
   const inputs = {};
   for (const s of sources) inputs[s] = { lines: await hashJsonl(join(outDir, s, `${type}.jsonl`)), manifest: sha256(canonical(manifests[s]?.types?.[type] ?? null)) };
-  if (observed) inputs.observed = { lines: observed.hash };
-  if (questie) inputs.questie = { lines: questie.hash };
+  const fileKey = (s) => (sources.includes(s) ? `${s}:file` : s);
+  if (observed) inputs[fileKey('observed')] = { lines: observed.hash };
+  if (questie) inputs[fileKey('questie')] = { lines: questie.hash };
   const inputHash = sha256(canonical({ VERSION, rules, inputs }));
   if (!force && previous?.inputHash === inputHash && existsSync(join(storeDir, `${type}.jsonl`))) {
     log(`skip ${type} inputs unchanged (same content)`);
@@ -317,7 +325,7 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   renameSync(tmp, join(storeDir, `${type}.jsonl`));
 
   for (const s of sources) inputs[s].lines = hashes[s].digest('hex');
-  for (const [s, data] of Object.entries(loaded)) if (data) inputs[s] = { lines: data.hash };
+  for (const [s, data] of Object.entries(loaded)) if (data) inputs[fileKey(s)] = { lines: data.hash };
   const expectedBy = Object.fromEntries(Object.entries(manifests).map(([s, m]) => [s, m?.types?.[type]?.expected]).filter(([, n]) => Number.isFinite(n)));
   const expected = Object.keys(expectedBy).length ? Math.max(...Object.values(expectedBy)) : null;
   const missingIds = [...want.keys()].sort((a, b) => a - b);

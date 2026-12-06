@@ -25,7 +25,7 @@ const brief = (d) => d && { winner: d.winner, basis: d.basis, unresolved: d.unre
 
 test('the committed data/authority.json loads; a field falls back to its type\'s "*", then to the "*" type', () => {
   const authority = loadAuthority();
-  assert.deepEqual(ruleFor(authority, 'quest', 'start').tiers, [['observed'], ['foreverdb'], ['wowhead-page'], ['questie', 'foreverdb-unseen']]);
+  assert.deepEqual(ruleFor(authority, 'quest', 'start').tiers, [['observed'], ['foreverdb'], ['wowhead-page'], ['questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen']]);
   assert.equal(ruleFor(authority, 'quest', 'name'), authority.types.quest['*']);
   assert.equal(ruleFor(authority, 'spell', 'name'), authority.types['*']['*']);
 });

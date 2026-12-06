@@ -1,0 +1,61 @@
+/**
+ * Build-time extractors (D74): each reads one third-party addon's shipped data from the install, read-only, and writes
+ * its records into <out>/out/<source>/<type>.jsonl with a manifest.json (.work/tauracle/forever-contract.md), so
+ * tools/forever/normalize.mjs merges them as ranked sources (data/authority.json). Usage:
+ *   node tools/forever/extract.mjs [--source questie,rxp,whatstraining,gatherlite,pawn,nextstep] [--out <data/forever>]
+ *                                  [--addons <Interface/AddOns folder>] [--config <tauracle.config.json>]
+ * Prints `done source=<s> build=<b> <type>=<n> ...` per source written, `skipped source=<s> reason=...` for a source
+ * not installed, and `failed source=<s> code=<c>` (exit code 1) for one that could not be read.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { repoRoot } from '../config.mjs';
+import { writeSource } from './extract/lib.mjs';
+import * as gatherlite from './extract/gatherlite.mjs';
+import * as nextstep from './extract/nextstep.mjs';
+import * as pawn from './extract/pawn.mjs';
+import * as questie from './extract/questie.mjs';
+import * as rxp from './extract/rxp.mjs';
+import * as whatstraining from './extract/whatstraining.mjs';
+
+export const EXTRACTORS = Object.freeze({ questie, rxp, whatstraining, gatherlite, pawn, nextstep });
+
+/** Runs the named extractors (default all) against `addonsDir`, writing under `out`; resolves { <source>: counts | null }, null for a source with nothing installed. */
+export async function extractAll({ addonsDir, out = join(repoRoot, 'data', 'forever'), sources = Object.keys(EXTRACTORS), log = console.log } = {}) {
+  const result = {};
+  let failed = 0;
+  for (const name of sources) {
+    const extractor = EXTRACTORS[name];
+    if (!extractor) throw Object.assign(new Error(`unknown source ${name} (known: ${Object.keys(EXTRACTORS).join(', ')})`), { code: 'BAD_SOURCE' });
+    try {
+      const { build, byType } = await extractor.extract(addonsDir);
+      if (!Object.values(byType).some((records) => records.length)) {
+        log(`skipped source=${extractor.SOURCE} reason="not installed under ${addonsDir}"`);
+        result[name] = null;
+        continue;
+      }
+      const counts = writeSource(out, extractor.SOURCE, byType, { build });
+      result[name] = counts;
+      log(`done source=${extractor.SOURCE} build=${build ?? '-'} ${Object.entries(counts).map(([t, n]) => `${t}=${n}`).join(' ')}`);
+    } catch (error) {
+      failed += 1;
+      console.error(`failed source=${extractor.SOURCE} code=${error.code ?? 'ERROR'}`, error);
+    }
+  }
+  return { result, failed };
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({ options: { source: { type: 'string' }, out: { type: 'string' }, addons: { type: 'string' }, config: { type: 'string' } } });
+  const configPath = resolve(values.config ?? join(repoRoot, 'tauracle.config.json'));
+  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+  const addonsDir = values.addons ?? (config.wowRoot ? join(config.wowRoot, 'Interface', 'AddOns') : null);
+  if (!addonsDir || !existsSync(addonsDir)) {
+    console.error(`failed code=NO_ADDONS no AddOns folder: pass --addons or set wowRoot in ${configPath}`);
+    process.exitCode = 1;
+  } else {
+    const { failed } = await extractAll({ addonsDir, out: values.out ? resolve(values.out) : undefined, sources: values.source?.split(',') });
+    if (failed) process.exitCode = 1;
+  }
+}

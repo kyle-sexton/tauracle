@@ -1,52 +1,52 @@
 {
-  "$comment": "Which source wins each field (D73), read by tools/forever/vet.mjs; the rule format is in that file's header. Tiers, best first: the client's own files (db2) for what the client holds; the game record (observed) for what players see; ForeverDB rows seen in Forever (foreverdb); Wowhead Forever (wowhead-page, wowhead-tooltip, wowhead-list, one tier, agreement breaks ties); last QuestieDB and other Classic data, with ForeverDB rows not seen in Forever (foreverdb-unseen). npc spawns and sells, object spawns and quest faction and category keep Wowhead above ForeverDB (ForeverDB first would change more than 5% of their winners), and npc title too (ForeverDB gives an empty or garbled title where Wowhead has one); each held for review. Quest consensus (tools/consensus.mjs) names game as observed and wowhead as wowhead-page; learned is a reserved source nothing supplies yet.",
+  "$comment": "Which source wins each field (D73), read by tools/forever/vet.mjs; the rule format is in that file's header. Tiers, best first: the client's own files (db2) for what the client holds; the game record (observed) for what players see; ForeverDB rows seen in Forever (foreverdb); Wowhead Forever (wowhead-page, wowhead-tooltip, wowhead-list, one tier, agreement breaks ties); last the third-party addon data tools/forever/extract.mjs reads (questie, rxp, whatstraining, gatherlite, pawn, nextstep) with ForeverDB rows not seen in Forever (foreverdb-unseen), agreement breaking ties. npc spawns and sells, object spawns and quest faction and category keep Wowhead above ForeverDB (ForeverDB first would change more than 5% of their winners), and npc title too (ForeverDB gives an empty or garbled title where Wowhead has one); each held for review. Quest consensus (tools/consensus.mjs) names game as observed and wowhead as wowhead-page; learned is a reserved source nothing supplies yet.",
   "version": 1,
   "types": {
     "*": {
       "*": {
-        "order": ["db2", "observed", "foreverdb", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], ["questie", "foreverdb-unseen"]],
+        "order": ["db2", "observed", "foreverdb", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]],
         "agreement": true
       }
     },
     "npc": {
-      "*": { "order": ["db2", "observed", "foreverdb", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], ["questie", "foreverdb-unseen"]], "agreement": true },
-      "spawns": { "order": ["db2", "observed", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "foreverdb-unseen"]], "agreement": true },
-      "sells": { "order": ["db2", "observed", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "foreverdb-unseen"]], "agreement": true },
-      "title": { "order": ["db2", "observed", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "foreverdb-unseen"]], "agreement": true }
+      "*": { "order": ["db2", "observed", "foreverdb", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]], "agreement": true },
+      "spawns": { "order": ["db2", "observed", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]], "agreement": true },
+      "sells": { "order": ["db2", "observed", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]], "agreement": true },
+      "title": { "order": ["db2", "observed", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]], "agreement": true }
     },
     "object": {
-      "*": { "order": ["db2", "observed", "foreverdb", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], ["questie", "foreverdb-unseen"]], "agreement": true },
-      "spawns": { "order": ["db2", "observed", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "foreverdb-unseen"]], "agreement": true }
+      "*": { "order": ["db2", "observed", "foreverdb", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]], "agreement": true },
+      "spawns": { "order": ["db2", "observed", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]], "agreement": true }
     },
     "quest": {
-      "faction": { "order": ["observed", "db2", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "foreverdb-unseen"]], "agreement": true },
-      "category": { "order": ["observed", "db2", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "foreverdb-unseen"]], "agreement": true },
+      "faction": { "order": ["observed", "db2", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]], "agreement": true },
+      "category": { "order": ["observed", "db2", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]], "agreement": true },
       "*": {
-        "order": ["observed", "db2", "foreverdb", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], ["questie", "foreverdb-unseen"]],
+        "order": ["observed", "db2", "foreverdb", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]],
         "agreement": true
       },
       "objectives": {
-        "order": ["observed", "db2", "foreverdb", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], ["questie", "foreverdb-unseen"]],
+        "order": ["observed", "db2", "foreverdb", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]],
         "agreement": true,
         "baseline": "questie"
       },
       "location": {
-        "order": ["learned", "observed", "foreverdb", "wowhead-page", ["questie", "foreverdb-unseen"]],
+        "order": ["learned", "observed", "foreverdb", "wowhead-page", ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]],
         "unlisted": "ignore",
         "baseline": "questie"
       },
       "itemSource": {
-        "order": ["learned", "foreverdb", "wowhead-page", ["questie", "foreverdb-unseen"]],
+        "order": ["learned", "foreverdb", "wowhead-page", ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]],
         "unlisted": "ignore",
         "baseline": "questie"
       },
       "start": {
-        "order": ["observed", "foreverdb", "wowhead-page", ["questie", "foreverdb-unseen"]],
+        "order": ["observed", "foreverdb", "wowhead-page", ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]],
         "unlisted": "ignore",
         "baseline": "questie"
       },
       "end": {
-        "order": ["observed", "foreverdb", "wowhead-page", ["questie", "foreverdb-unseen"]],
+        "order": ["observed", "foreverdb", "wowhead-page", ["questie", "rxp", "whatstraining", "gatherlite", "pawn", "nextstep", "foreverdb-unseen"]],
         "unlisted": "ignore",
         "baseline": "questie"
       }
