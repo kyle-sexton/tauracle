@@ -53,8 +53,26 @@ export function reportOf(manifest) {
     notInClient: t.notInClient,
     conflicts: t.conflicts ?? {},
     formatOnly: t.formatOnly ?? {},
+    unresolved: t.unresolved ?? null,
+    unresolvedIds: t.unresolvedIds ?? {},
   }));
   return { types };
+}
+
+/** The unresolved section: per type and field the disagreements no data/authority.json rule settles, with example ids. */
+export function formatUnresolved(report) {
+  const lines = ['unresolved (disagreements no data/authority.json rule settles; the winner is the first source in preference):'];
+  for (const t of report.types) {
+    if (t.unresolved === null) {
+      lines.push(`  ${t.type}: not recorded (store merged before the authority table; run normalize --force)`);
+      continue;
+    }
+    for (const [field, n] of Object.entries(t.unresolved).sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))) {
+      lines.push(`  ${t.type} ${field}=${n} e.g. ${(t.unresolvedIds[field] ?? []).join(',')}`);
+    }
+  }
+  if (lines.length === 1) lines.push('  none');
+  return lines;
 }
 
 const dash = (v) => (v === null || v === undefined ? '-' : v);
@@ -76,6 +94,7 @@ export function formatReport(report) {
       lines.push(t.missing.length ? `  missing ids (first ${t.missing.length} of ${t.missingCount}): ${named}` : `  missing ids: none known (${t.missingCount} by count only)`);
     }
   }
+  lines.push(...formatUnresolved(report));
   return `${lines.join('\n')}\n`;
 }
 
