@@ -70,7 +70,8 @@ function Port.Chain(guides, ctx)
     seen[guide] = true
     local outlevelled = guide.maxlevel ~= nil and ctx.level ~= nil and ctx.level > guide.maxlevel
     for i, step in ipairs(outlevelled and {} or guide.steps) do
-      step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, guide.variant
+      local n = step.n or i
+      step.id, step.guide, step.index, step.variant = guide.name .. "#" .. n, guide.name, n, guide.variant
       step.first, step.top = firstLevel(guide.name), topLevel(guide.name)
       if step.completewithIf then step.completewith = firstApplying(step.completewithIf, ctx) end
       if step.labelIf then step.label = firstApplying(step.labelIf, ctx) end

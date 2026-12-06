@@ -1,11 +1,11 @@
 // The hover panel's Next list (Display/RouteLine.lua RouteLine:Upcoming -> Port.Upcoming) on the real Horde route, for
 // every race and class: it lists the route's own next steps in route order, never a step of a guide the character's
-// chain does not hold. The case behind it: Turok (level-28 Tauren druid in Ashenvale) saw "10 · Get the The Sepulcher
-// flight path" after 17-22 #268 and 20-23 #185. That is "22-25 Hillsbrad / South Barrens" #10, the step at Karos Razok in
+// chain does not hold. The case behind it: Turok (level-28 Tauren druid in Ashenvale) saw "Get the The Sepulcher flight
+// path" after 17-22 #268 and 20-23 #185. That is "22-25 Hillsbrad / South Barrens" #12, the step at Karos Razok in
 // Silverpine Forest (RestedXP Horde 20-30.lua, `.fp The Sepulcher` under `#name 22-25 Hillsbrad / South Barrens`), on
-// the road from Undercity to Hillsbrad that every Horde race takes at this band; the leading number is the step's index
-// in its own guide. The Sepulcher path of the Undead start ("12-14 Silverpine Forest") stays off a chain that does not
-// go through Silverpine (Tauren, Troll, an Orc shaman: RestedXP's `#next` of their 10-12 guides names 12-17 The Barrens).
+// the road from Undercity to Hillsbrad that every Horde race takes at this band; the number is the step's in its own
+// guide, the steps the compile drops counted. The Sepulcher path of the Undead start ("12-14 Silverpine Forest") stays
+// off a chain that does not go through Silverpine (Tauren, Troll, an Orc shaman: RestedXP's `#next` of their 10-12 guides names 12-17 The Barrens).
 // The compiled route is machine-local (git-ignored): the test is skipped without it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,10 +28,10 @@ const CASES = [
   { race: 'Undead', cls: 'PRIEST', silverpine: true },
 ];
 
-// From the guide's first step with Journey to Hillsbrad Foothills (493) taken: #7 is its accept, #8 and #9 wait on
-// quests not in the log, #11 is a travel hint (completewith); #10 gets The Sepulcher path, #12 accepts Time To Strike
-// (494), #13 gets the Tarren Mill path (RestedXP Horde 20-30.lua, read by hand).
-const WANT = [`${HILLSBRAD}#10`, `${HILLSBRAD}#12`, `${HILLSBRAD}#13`];
+// From the guide's first step with Journey to Hillsbrad Foothills (493) taken: #9 is its accept, #10 and #11 wait on
+// quests not in the log, #13 is a travel hint (completewith); #12 gets The Sepulcher path, #14 accepts Time To Strike
+// (494), #15 gets the Tarren Mill path (RestedXP Horde 20-30.lua, read by hand).
+const WANT = [`${HILLSBRAD}#12`, `${HILLSBRAD}#14`, `${HILLSBRAD}#15`];
 
 const WALK = String.raw`
 local P = __addon_ns.RoutePort

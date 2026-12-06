@@ -108,7 +108,7 @@ test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 star
 });
 
 test('the headless dump matches the in-game dump per map, row and field, each difference with a known cause', { skip: parityMissing.length ? `missing ${parityMissing.join(', ')}` : false }, async (t) => {
-  const { dump, missing, errors } = await headlessDump({ addonsDir, dataAddon, plan });
+  const { dump, missing, errors } = await headlessDump({ addonsDir, dataAddon, plan, faction: 'Horde' });
   assert.deepEqual(errors, []);
   assert.deepEqual(missing, [], 'QuestieDB read no global STUBS lacks');
   const out = join(mkdtempSync(join(tmpdir(), 'taur-headless-')), 'quests');

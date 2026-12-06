@@ -43,6 +43,7 @@ import { compareKeys } from './values.mjs';
 import { bySourceRank, decide, loadAuthority, orderOf, ruleFor } from './vet.mjs';
 import { loadUiMapTypes, WIDE_ONLY, zonePositions } from './maps.mjs';
 import { liveOptions } from '../web.mjs';
+import { FACTIONS, questDataDir } from '../route.mjs';
 
 export const VERSION = 5;
 export const MISSING_CAP = 1000;
@@ -175,26 +176,66 @@ function loadObserved(path) {
   return { records, hash: sha256(text) };
 }
 
-const questieFiles = (dir) => (dir && existsSync(dir) ? readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)) : []);
+const mapNames = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)) : []);
 
-/** { records, hash } of QuestieDB's quests (a quest in several map files: the lowest map's row), or null. One file parsed at a time. */
+/** The map files of a data/quests folder as [{ faction, name }], name relative to it ('Horde/1411.json'); faction '' in a folder with no faction folders. */
+function questieFiles(dir) {
+  if (!dir || !existsSync(dir)) return [];
+  const own = FACTIONS.flatMap((faction) => mapNames(questDataDir(dir, faction)).map((f) => ({ faction, name: `${faction}/${f}` })));
+  return own.length ? own : mapNames(dir).map((name) => ({ faction: '', name }));
+}
+
+/**
+ * One quest's fromQuestie fields per faction ({ <faction>: fields }) as one record's fields. Fields (and extra.<key>)
+ * every faction holds alike stay where they are; when the factions differ, extra.factions holds, for each faction that
+ * has the quest, the fields it differs on ({ <field>: value, extra: { <key>: value } }): a faction's fields are the
+ * shared ones with its entry laid over them.
+ */
+export function factionFields(byFaction) {
+  const factions = Object.keys(byFaction);
+  const flats = factions.map((f) => flatFields(byFaction[f]));
+  const names = [...new Set(flats.flatMap((x) => Object.keys(x)))];
+  const alike = (name) => flats.every((x) => canonical(x[name]) === canonical(flats[0][name]));
+  const nest = (flat) => {
+    const out = {};
+    for (const [k, v] of Object.entries(flat)) {
+      if (k.startsWith('extra.')) (out.extra ??= {})[k.slice(6)] = v;
+      else out[k] = v;
+    }
+    return out;
+  };
+  const pick = (flat, keep) => Object.fromEntries(Object.entries(flat).filter(([k]) => keep(k)));
+  const shared = nest(pick(flats[0], alike));
+  if (names.every(alike) && FACTIONS.every((f) => factions.includes(f))) return shared;
+  const own = Object.fromEntries(factions.map((f, i) => [f, nest(pick(flats[i], (k) => !alike(k)))]));
+  return { ...shared, extra: { ...shared.extra, factions: own } };
+}
+
+/**
+ * { records, hash } of QuestieDB's quests (a quest in several map files: the lowest map's row), each faction's rows
+ * joined by factionFields, or null. One file parsed at a time.
+ */
 function loadQuestie(dir) {
   const files = questieFiles(dir);
   if (!files.length) return null;
   const hash = createHash('sha256');
   const byId = new Map();
-  for (const file of files) {
-    const text = readFileSync(join(dir, file), 'utf8');
-    hash.update(`${file}\n${sha256(text)}\n`);
-    for (const row of JSON.parse(text).quests ?? []) if (!byId.has(row.id)) byId.set(row.id, fromQuestie(row));
+  for (const { faction, name } of files) {
+    const text = readFileSync(join(dir, name), 'utf8');
+    hash.update(`${name}\n${sha256(text)}\n`);
+    for (const row of JSON.parse(text).quests ?? []) {
+      const rows = byId.get(row.id) ?? byId.set(row.id, {}).get(row.id);
+      rows[faction] ??= fromQuestie(row);
+    }
   }
-  const records = [...byId].map(([id, fields]) => ({ id, fields })).sort((a, b) => a.id - b.id);
+  const fields = (rows) => ('' in rows ? rows[''] : factionFields(rows));
+  const records = [...byId].map(([id, rows]) => ({ id, fields: fields(rows) })).sort((a, b) => a.id - b.id);
   return { records, hash: hash.digest('hex') };
 }
 
 async function questieHash(dir) {
   const hash = createHash('sha256');
-  for (const file of questieFiles(dir)) hash.update(`${file}\n${await hashFile(join(dir, file))}\n`);
+  for (const { name } of questieFiles(dir)) hash.update(`${name}\n${await hashFile(join(dir, name))}\n`);
   return hash.digest('hex');
 }
 
@@ -383,7 +424,7 @@ function statPrint(paths) {
 function inputFiles({ type, sources, outDir, observedFile, questieDir }) {
   const files = sources.flatMap((s) => [join(outDir, s, `${type}.jsonl`), join(outDir, s, 'manifest.json')]);
   if (type === 'quest' && observedFile) files.push(observedFile);
-  if (type === 'quest' && questieDir) files.push(...questieFiles(questieDir).map((f) => join(questieDir, f)));
+  if (type === 'quest' && questieDir) files.push(...questieFiles(questieDir).map((f) => join(questieDir, f.name)));
   return files;
 }
 

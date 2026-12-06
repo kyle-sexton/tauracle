@@ -6,15 +6,15 @@ import { createEngine, globalAsJson } from '../tools/lua.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
-const questDir = join(root, 'data/quests');
+const questDir = join(root, 'data/quests/Horde');
 const xpFile = join(root, 'addon/Tauracle_QuestieDB/support/Forever/QuestXP/xpDB-classic.lua');
 const missing = [routeFile, questDir, xpFile].filter((f) => !existsSync(f));
 
 const FROM = '17-22 Stonetalon/Barrens/Ashenvale#268';
-const TURNIN = '26-30 Ashenvale / Thousand Needles#134';
+const TURNIN = '26-30 Ashenvale / Thousand Needles#147';
 const STEELSNAP = 1131, THUNDER_BLUFF = 1456, NEEDLES = 1441;
-const SPYING = '26-30 Ashenvale / Thousand Needles#149', HINT = '26-30 Ashenvale / Thousand Needles#122';
-const CLOSER = '26-30 Ashenvale / Thousand Needles#123';
+const SPYING = '26-30 Ashenvale / Thousand Needles#162', HINT = '26-30 Ashenvale / Thousand Needles#131';
+const CLOSER = '26-30 Ashenvale / Thousand Needles#134';
 
 const WALK = String.raw`
 local P, R = __addon_ns.RoutePort, __addon_ns.QuestRules
@@ -117,23 +117,23 @@ test('route: Turok (28) with Steelsnap\'s Rib 0/1 is never sent to hand Steelsna
   t.diagnostic('done set: quests the chain names before the mark and not in the log (UNVERIFIED, as route-turok-27); travel: Thunder Bluff steps near, others REALIGN_FAR');
   const show = (s) => `${s.id} ${s.open.map((e) => `${e.kind}:${e.questId}`).join(',')}`;
   t.diagnostic(`realign from ${FROM}: ${out.landed ? show(out.landed) : 'none'} (${out.why})`);
-  t.diagnostic(`walk from #134, 0/1: ${out.walk.map(show).join(' | ')}`);
-  t.diagnostic(`walk from #134, 1/1: ${out.readyWalk.map(show).join(' | ')}`);
-  t.diagnostic(`frame at #149, 0/1: ${out.also.line}`);
-  t.diagnostic(`frame at #149, 1/1: ${out.readyAlso.line}`);
+  t.diagnostic(`walk from #147, 0/1: ${out.walk.map(show).join(' | ')}`);
+  t.diagnostic(`walk from #147, 1/1: ${out.readyWalk.map(show).join(' | ')}`);
+  t.diagnostic(`frame at #162, 0/1: ${out.also.line}`);
+  t.diagnostic(`frame at #162, 1/1: ${out.readyAlso.line}`);
 
-  assert.ok(out.turnin > out.from, `#134 is after the mark, where D48 weighs it (${out.turnin} > ${out.from})`);
+  assert.ok(out.turnin > out.from, `#147 is after the mark, where D48 weighs it (${out.turnin} > ${out.from})`);
   assert.notEqual(out.landed?.id, TURNIN, 'Realign never lands on the Steelsnap turn-in at 0/1');
   const ready = new Set(log.filter((q) => q.complete).map((q) => q.id));
   for (const e of out.landed?.open ?? []) {
     if (e.kind === 'turnin') assert.ok(ready.has(e.questId), `Realign landed on a turn-in of ${e.questId}, not ready in the log`);
   }
-  assert.equal(out.walk[0].id, TURNIN, 'the walk from the saved #134 mark waits there, as RXPGuides does until the quest is turned in');
+  assert.equal(out.walk[0].id, TURNIN, 'the walk from the saved #147 mark waits there, as RXPGuides does until the quest is turned in');
   assert.ok(!out.walk.some((s) => s.open.some((e) => e.kind === 'turnin' && e.questId === STEELSNAP)), 'no step offers the Steelsnap turn-in as ready to hand in');
   assert.equal(out.kept, true, 'Steelsnap stays on the route (Port.Ahead or Port.Behind)');
   assert.equal(out.readyWalk[0].id, TURNIN, 'with Steelsnap\'s Rib 1/1 the walk stops at the turn-in');
   assert.equal(out.closer, CLOSER, 'the steelsnap label of the dropped Thalanaar Moonwell step (RestedXP Horde 20-30.lua:3874) sits on the next kept step');
-  assert.equal(out.also.id, HINT, 'at #149 Grimtotem Spying the closed Steelsnap hint is the Also line (D69): the quest is in the log, 0/1, its turn-in on the route');
+  assert.equal(out.also.id, HINT, 'at #162 Grimtotem Spying the closed Steelsnap hint is the Also line (D69): the quest is in the log, 0/1, its turn-in on the route');
   assert.equal(out.also.line, 'Also: Keep an eye out for Steelsnap. He patrols around the zone. \u00b7 Steelsnap\'s Rib 0/1', 'the guide\'s text and the live count');
   assert.notEqual(out.readyAlso.id, HINT, 'with Steelsnap\'s Rib 1/1 the Steelsnap Also line is gone');
   assert.ok(!out.readyAlso.line.includes('Steelsnap'), `with Steelsnap's Rib 1/1 no Also line names Steelsnap (${out.readyAlso.line})`);

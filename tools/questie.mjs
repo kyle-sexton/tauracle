@@ -1,26 +1,27 @@
 /**
  * Loads the installed QuestieDB in wasmoon the way the game loads it (its Forever TOC's files in order, its corrections
  * applied for one faction) and runs Tauracle's own quest dump over it (Sources/QuestieDB/Adapter.lua,
- * Features/Quests/Dump.lua), writing data/quests/<uiMapId>.json without the game. Usage:
+ * Features/Quests/Dump.lua), writing data/quests/<faction>/<uiMapId>.json without the game, once per faction: QuestieDB
+ * applies its faction fixes at load, so the factions' rows differ. Usage:
  *   node tools/questie.mjs [--faction Horde|Alliance] [--out data/quests] [--addons <AddOns>]
  *                          [--data-addon <Tauracle_Data folder>] [--plan <Generated/Plan.lua>]
  *   node tools/questie.mjs --compare <in-game dump folder> [--out <headless folder>]
- * The rows are QuestieDB's own; --plan lays the aggregated quest data over them as the addon does in game (route.mjs
- * and consensus.mjs apply data/overrides themselves). A file whose rows are unchanged is not rewritten.
+ * Without --faction every faction is written. The rows are QuestieDB's own; --plan lays the aggregated quest data over
+ * them as the addon does in game (route.mjs and consensus.mjs apply data/overrides themselves). A file whose rows are
+ * unchanged is not rewritten; map files left directly in --out by the single-folder layout are removed.
  * --compare prints, per field, how the headless rows differ from an in-game dump (tools/snapshot.mjs --all).
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { inflateRawSync, inflateSync } from 'node:zlib';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { tocMetadata } from './forever/extract/lib.mjs';
 import { createEngine, globalAsJson } from './lua.mjs';
+import { FACTIONS, questDataDir } from './route.mjs';
 import { writeQuestData } from './snapshot.mjs';
 
 export const TOC = 'QuestieDB_Forever.toc';
-/** The faction QuestieDB's faction-specific corrections are applied for (UnitFactionGroup in STUBS). */
-export const FACTION = 'Horde';
 
 /**
  * The WoW API QuestieDB reads while it loads, as headless stand-ins. GetBuildInfo answers as the Forever client (1.60.1,
@@ -162,7 +163,7 @@ export async function run(lua, file, name, ...args) {
 }
 
 /** A wasmoon engine with the WoW API stand-ins of STUBS installed; `metadata` answers C_AddOns.GetAddOnMetadata. */
-export async function stubEngine({ metadata = () => undefined, faction = FACTION, className = 'DRUID' } = {}) {
+export async function stubEngine({ metadata = () => undefined, faction = FACTIONS[0], className = 'DRUID' } = {}) {
   const lua = await createEngine();
   lua.global.set('__metadata', metadata);
   lua.global.set('__inflate', (hex) => {
@@ -182,7 +183,8 @@ export async function stubEngine({ metadata = () => undefined, faction = FACTION
  * client: LibQuestieDB (also TauracleQuestieDB) with every QuestieDB correction applied. Resolves { lua, build, missing },
  * `missing` the undefined globals QuestieDB read while loading ({ <name>: reads }). Close the engine when done.
  */
-export async function loadQuestieDB(addonsDir, { faction = FACTION, className = 'DRUID' } = {}) {
+export async function loadQuestieDB(addonsDir, { faction, className = 'DRUID' } = {}) {
+  if (!FACTIONS.includes(faction)) throw new Error(`QuestieDB loads for one of ${FACTIONS.join(', ')}, not ${faction}`);
   const dir = join(addonsDir, 'QuestieDB');
   const toc = readFileSync(join(dir, TOC), 'utf8');
   const meta = tocMetadata(toc);
@@ -326,7 +328,7 @@ export function compareQuestDirs(actualDir, expectedDir) {
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { faction: { type: 'string', default: FACTION }, out: { type: 'string' }, addons: { type: 'string' }, 'data-addon': { type: 'string' }, plan: { type: 'string' }, compare: { type: 'string' } } });
+  const { values } = parseArgs({ options: { faction: { type: 'string' }, out: { type: 'string' }, addons: { type: 'string' }, 'data-addon': { type: 'string' }, plan: { type: 'string' }, compare: { type: 'string' } } });
   const out = resolve(values.out ?? join(repoRoot, 'data', 'quests'));
   if (values.compare) {
     const r = compareQuestDirs(out, resolve(values.compare));
@@ -336,12 +338,17 @@ if (import.meta.main) {
     if (r.unexplained.length) process.exitCode = 1;
   } else {
     const addonsDir = values.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns');
-    const started = Date.now();
-    const { dump, build, missing, errors } = await headlessDump({ addonsDir, dataAddon: values['data-addon'] ? resolve(values['data-addon']) : undefined, plan: values.plan ? resolve(values.plan) : null, faction: values.faction });
-    const written = writeQuestData(dump, out, { prune: true });
-    console.log(`questiedb=${build} faction=${values.faction} maps=${written.length} quests=${Object.keys(dump.quests ?? {}).length} npcs=${Object.keys(dump.npcs ?? {}).length} errors=${errors.length} ms=${Date.now() - started} out=${out}`);
-    if (Object.keys(missing).length) console.log(`unstubbed globals read: ${Object.keys(missing).sort().join(', ')}`);
-    for (const e of errors) console.error(`error ${e}`);
-    if (errors.length) process.exitCode = 1;
+    if (values.faction && !FACTIONS.includes(values.faction)) throw new Error(`--faction is one of ${FACTIONS.join(', ')}`);
+    for (const faction of values.faction ? [values.faction] : FACTIONS) {
+      const started = Date.now();
+      const dir = questDataDir(out, faction);
+      const { dump, build, missing, errors } = await headlessDump({ addonsDir, dataAddon: values['data-addon'] ? resolve(values['data-addon']) : undefined, plan: values.plan ? resolve(values.plan) : null, faction });
+      const written = writeQuestData(dump, dir, { prune: true });
+      console.log(`questiedb=${build} faction=${faction} maps=${written.length} quests=${Object.keys(dump.quests ?? {}).length} npcs=${Object.keys(dump.npcs ?? {}).length} errors=${errors.length} ms=${Date.now() - started} out=${dir}`);
+      if (Object.keys(missing).length) console.log(`unstubbed globals read: ${Object.keys(missing).sort().join(', ')}`);
+      for (const e of errors) console.error(`error ${e}`);
+      if (errors.length) process.exitCode = 1;
+    }
+    for (const name of mapFiles(out)) rmSync(join(out, name));
   }
 }

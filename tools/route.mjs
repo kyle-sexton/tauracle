@@ -3,8 +3,8 @@
 // RXPGuides' own code never loads; only its guide text is read.
 // Usage: node tools/route.mjs        (reads the installed RXPGuides, writes each faction's Route.lua)
 //        node tools/route.mjs --aggregate [--data data/quests] [--out <addon folder root, default addon/>] [--overrides <quests.json>]
-//          (QuestieDB quests that tools/questie.mjs writes to data/quests, with the aggregated quest data of
-//          data/overrides/quests.json laid over them, per faction and level band, into each faction's Aggregate.lua)
+//          (each faction's QuestieDB quests that tools/questie.mjs writes to data/quests/<faction>, with the aggregated
+//          quest data of data/overrides/quests.json laid over them, per level band, into that faction's Aggregate.lua)
 // Compile settings are fixed per variant: standard = softcore, no season, auction house, normal XP rate;
 // survival (Guides/SurvivalGuide) = hardcore. Every directive is either used, counted as ignored, or
 // counted as unknown; the CLI fails on any unknown directive.
@@ -464,6 +464,8 @@ const rxpVersion = (rxpDir) => /^## Version:\s*(\S+)/m.exec(readFileSync(join(rx
  * { guides, report } for an RXPGuides folder: every guide GuideList-forever.xml lists, standard and survival.
  * `zones` (zoneIds) resolves `.goto Zone,x,y` names; a name it lacks counts as unresolved. The extra guides
  * (EXTRA_GUIDES) compile only with `questIds`, the quest ids of the Forever dump; without it they are skipped.
+ * A step kept after one of those drops carries `n`, its number before them, which Port.Chain builds its id from: a saved
+ * mark or skip names the same step whatever the quest data and zone table held at compile time.
  */
 export function compileRoutes(rxpDir, { zones, questIds } = {}) {
   const files = routeFiles(rxpDir);
@@ -484,6 +486,7 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
       }
       const own = extra ? emptyReport() : report;
       const guide = parseGuide(m[1], variant, faction, own, zones);
+      guide.steps.forEach((s, i) => { s.n = i + 1; });
       if (extra) {
         const before = guide.steps.length;
         guide.steps = keepSteps(guide.steps, (s) => s.unresolvedZone === undefined);
@@ -492,7 +495,10 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
         report.dropped += guide.dropped;
         mergeCounts(report, own);
       }
-      for (const s of guide.steps) delete s.unresolvedZone;
+      guide.steps.forEach((s, i) => {
+        delete s.unresolvedZone;
+        if (s.n === i + 1) delete s.n;
+      });
       guides.push(guide);
     }
   }
@@ -816,13 +822,22 @@ export function withOverrides(quest, fields, npcs = new Map()) {
   return q;
 }
 
-/**
- * The aggregate route: per faction, one guide per level band and zone of `leveling` (data/research/leveling-zones.json),
- * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first.
- * `maps` = data/quests/*.json rows, `zones` = zone name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` =
- * the aggregated quest data by quest id (compileQuestOverrides' quests), laid over the rows (withOverrides).
- */
-export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
+const emptyTally = () => ({ excluded: {}, unroutable: {}, unroutableQuests: [], textObjectives: 0 });
+
+function tally(report, { quest, out, text }) {
+  if (!out) {
+    report.textObjectives += text;
+    return;
+  }
+  report.excluded[out.why] = (report.excluded[out.why] ?? 0) + 1;
+  if (out.reason) {
+    report.unroutable[out.reason] = (report.unroutable[out.reason] ?? 0) + 1;
+    report.unroutableQuests.push({ id: quest.id, name: quest.name, reason: out.reason });
+  }
+}
+
+/** One faction's data/quests rows as { usable quests, npcs, outcomes: [{ quest, out (exclusion), text }] }. */
+function routableQuests(maps, { overrides, xp, routable }) {
   const quests = new Map();
   const npcs = new Map();
   for (const map of maps) {
@@ -830,6 +845,30 @@ export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
     for (const n of map.npcs ?? []) npcs.set(n.id, { ...n, points: [...(npcs.get(n.id)?.points ?? []), ...(n.points ?? [])] });
   }
   for (const [id, q] of quests) quests.set(id, withOverrides(q, overrides[id], npcs));
+  const usable = [];
+  const outcomes = [];
+  for (const quest of [...quests.values()].sort((a, b) => a.id - b.id)) {
+    const out = exclusion(quest, xp, routable);
+    if (out) {
+      outcomes.push({ quest, out, text: 0 });
+      continue;
+    }
+    const [kept, text] = routableQuest(quest, routable);
+    outcomes.push({ quest, out: null, text });
+    usable.push(kept);
+  }
+  return { usable, npcs: [...npcs.values()], outcomes };
+}
+
+/**
+ * The aggregate route: per faction, one guide per level band and zone of `leveling` (data/research/leveling-zones.json),
+ * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first.
+ * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
+ * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
+ * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
+ * textObjectives count each quest id once, from the first faction whose rows hold it; report[faction] counts its own.
+ */
+export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
   const unresolved = new Set();
   const bandZones = (band) => band.zones.flatMap((name) => {
     const uiMapId = zones.get(name);
@@ -837,25 +876,22 @@ export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
     return uiMapId === undefined ? [] : [[name, uiMapId]];
   });
   const routable = new Set(Object.values(leveling.factions).flatMap((bands) => bands.flatMap((b) => bandZones(b).map(([, id]) => id))));
-  const report = { excluded: {}, unroutable: {}, unroutableQuests: [], textObjectives: 0 };
-  const usable = [];
-  for (const q of [...quests.values()].sort((a, b) => a.id - b.id)) {
-    const out = exclusion(q, xp, routable);
-    if (out) {
-      report.excluded[out.why] = (report.excluded[out.why] ?? 0) + 1;
-      if (out.reason) {
-        report.unroutable[out.reason] = (report.unroutable[out.reason] ?? 0) + 1;
-        report.unroutableQuests.push({ id: q.id, name: q.name, reason: out.reason });
-      }
-      continue;
-    }
-    const [kept, text] = routableQuest(q, routable);
-    report.textObjectives += text;
-    usable.push(kept);
-  }
-  const allNpcs = [...npcs.values()];
+  const report = emptyTally();
+  const counted = new Set();
+  const prepared = new Map();
+  const prepare = (rows) => {
+    if (!prepared.has(rows)) prepared.set(rows, routableQuests(rows, { overrides, xp, routable }));
+    return prepared.get(rows);
+  };
   const factions = {};
   for (const [faction, bands] of Object.entries(leveling.factions)) {
+    const { usable, npcs: allNpcs, outcomes } = prepare(Array.isArray(maps) ? maps : maps[faction] ?? []);
+    const own = emptyTally();
+    for (const o of outcomes) {
+      tally(own, o);
+      if (!counted.has(o.quest.id)) tally(report, o);
+      counted.add(o.quest.id);
+    }
     const guides = [];
     const placed = new Set();
     let previous = null;
@@ -890,6 +926,7 @@ export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
     const offband = usable.filter((q) => !placed.has(q.id) && questFilter(q, faction) !== null).length;
     factions[faction] = guides;
     report[faction] = {
+      ...own,
       bands: bands.length, maxLevel: Math.max(...bands.map((b) => b.to)), guides: guides.length,
       quests: placed.size, steps: guides.reduce((n, g) => n + g.steps.length, 0), offband,
       gaps: levelGaps(guides, Math.min(...bands.map((b) => b.from)), Math.max(...bands.map((b) => b.to))),
@@ -899,10 +936,18 @@ export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
   return { factions, asOf: leveling.asOf, sources: leveling.sources, report };
 }
 
-/** data/quests/<uiMapId>.json rows (tools/questie.mjs), or [] when the folder is missing or empty. */
-export function readQuestData(dir) {
+/** The folder of one faction's QuestieDB rows in a data/quests folder: data/quests/<faction>/<uiMapId>.json. */
+export const questDataDir = (dir, faction) => join(dir, faction);
+
+/**
+ * data/quests rows (tools/questie.mjs) of `faction`, or of every faction in FACTIONS order when none is named; a folder
+ * with no faction folders is one faction-less set and is read as it is. [] when the folder is missing or empty.
+ */
+export function readQuestData(dir, faction) {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
+  const read = (d) => readdirSync(d).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(readFileSync(join(d, f), 'utf8')));
+  const folders = (faction ? [faction] : FACTIONS).map((f) => questDataDir(dir, f)).filter((d) => existsSync(d));
+  return folders.length ? folders.flatMap(read) : read(dir);
 }
 
 /** QuestXP.db as questId -> [level, xp]: QuestieDB's xpDB-classic.lua, then xpDB-traces.lua over it (its TOC order). */
@@ -931,8 +976,8 @@ const NO_DATA = (dir) => [
 ].join('\n');
 
 async function aggregateMain({ data, out, listUnroutable, overridesPath }) {
-  const maps = readQuestData(data);
-  if (!maps.length) {
+  const maps = Object.fromEntries(FACTIONS.map((faction) => [faction, readQuestData(data, faction)]));
+  if (FACTIONS.some((faction) => !maps[faction].length)) {
     console.error(NO_DATA(data));
     process.exitCode = 1;
     return;
@@ -952,10 +997,10 @@ async function aggregateMain({ data, out, listUnroutable, overridesPath }) {
     const text = renderAggregateLua({ factions: { [faction]: built.factions[faction] }, asOf: built.asOf, sources: built.sources });
     writeFactionData(out, faction, 'Aggregate.lua', text);
     const f = r[faction];
-    console.log(`faction=${faction} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
+    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
   }
   const counts = (o) => Object.entries(o).map(([k, n]) => `${k}:${n}`).join(',');
-  console.log(`maps=${maps.length} excluded=${counts(r.excluded)}`);
+  console.log(`excluded=${counts(r.excluded)}`);
   console.log(`unroutable=${r.unroutableQuests.length} by=${counts(r.unroutable) || 'none'} textObjectives=${r.textObjectives}`);
   if (listUnroutable) for (const q of r.unroutableQuests) console.log(`unroutable quest=${q.id} reason=${q.reason} name="${q.name}"`);
   if (r.unresolvedZones.length) console.error(`unresolved zones: ${r.unresolvedZones.join(', ')}`);
