@@ -51,6 +51,7 @@ local state = {
     return level and level > 0 and level or nil
   end,
   Abandoned = function(_, q) return abandoned()[q] ~= nil end,
+  Held = function(_, q) return ns.ThreatHolds and ns.ThreatHolds:Held(q) or nil end,
   -- The experience a quest pays now (the Quests slice's Xp), for the walk's grey-section weighing; nil without it.
   Worth = function(self, q)
     local quests = ns.Facade.Quests
@@ -174,7 +175,7 @@ local function remember(current, ctx)
       counts[s.why] = (counts[s.why] or 0) + 1
       if i <= SKIP_NAMED then first[#first + 1] = s.id .. "=" .. s.why end
     end
-    ns.Journal:Append("route-skip", step.id, { grey = counts.grey, red = counts.red, abandoned = counts.abandoned, section = counts.section,
+    ns.Journal:Append("route-skip", step.id, { grey = counts.grey, red = counts.red, abandoned = counts.abandoned, section = counts.section, threat = counts.threat,
       first = table.concat(first, "; ") })
   end
 end
@@ -580,6 +581,7 @@ function Route:Prioritize(current, ctx, st)
   local classQuests = training ~= nil and ns.Settings:Get("classQuests") ~= "off" and ns.Settings:Get("classQuests") or nil
   local turnIns = ns.Features:IsOn("routeTurnIns")
   local flightPaths = ns.Flights ~= nil and ns.Features:IsOn("routeFlightPaths")
+  current.later = ns.ThreatHolds and ns.ThreatHolds:Later() or nil
   if not (stops or classQuests or turnIns or flightPaths) then return current end
   local player = playerPoint()
   local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
@@ -611,7 +613,7 @@ function Route:Prioritize(current, ctx, st)
     end
   end
   local step, note, later = ns.RoutePort.Priority(input)
-  current.note, current.later = note, later
+  current.note, current.later = note, later or current.later
   local far = input.farFlights[1]
   if far or self.farFlight then
     ns.Journal:AppendChanged("route-fp-far", far and far.name or "none", { id = far and far.id, why = far and far.why, count = #input.farFlights,
@@ -813,7 +815,7 @@ openWork = function(player, current, ctx)
   for _, e in ipairs(current.value.elements or {}) do if e.questId then here[e.questId] = true end end
   local named = namedFrom(current.steps, 1)
   for _, id in ipairs(api.QuestLogIds()) do
-    if not here[id] and not api.IsQuestComplete(id) and not (ctx.skipped and ctx.skipped[id .. ":o"]) then
+    if not here[id] and not api.IsQuestComplete(id) and not (ctx.skipped and ctx.skipped[id .. ":o"]) and not state:Held(id) then
       local info = questInfo(id)
       local log = api.QuestObjectives(id)
       local best, bestYards, talk = nil, math.huge, false

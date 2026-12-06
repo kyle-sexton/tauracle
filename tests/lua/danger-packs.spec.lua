@@ -20,6 +20,7 @@
 -- loads: addon/Tauracle/Features/Quests/Objectives.lua
 -- loads: addon/Tauracle/Sources/RestedXP/Survival.lua
 -- loads: addon/Tauracle/Features/Survival/Dangers.lua
+-- loads: addon/Tauracle/Features/Survival/Threat.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -207,5 +208,59 @@ describe("The death entry", function()
           case.danger.player.x, case.danger.player.y })
       end)
     end
+  end
+end)
+
+describe("The death entry with the curated mobs loaded", function()
+  local MOBS = {
+    [10] = { id = 10, name = "Steelsnap", maxLevel = 30, rank = "normal", family = "Hyena", react = { Horde = "hostile", Alliance = "hostile" } },
+    [11] = { id = 11, name = "Pesterhide Snarler", maxLevel = 29, rank = "normal", family = "Hyena", react = { Horde = "hostile", Alliance = "hostile" } },
+  }
+  local SPAWNS = { { npcId = 10, x = 0.30, y = 0.30 }, { npcId = 11, x = 0.305, y = 0.30 }, { npcId = 11, x = 0.30, y = 0.305 } }
+
+  for _, character in ipairs({ CHARACTERS[2], CHARACTERS[3] }) do
+    it("names the hostile mobs within reach of where the player fell (" .. character.faction .. ")", function()
+      clock = clock + 1000
+      drive(CASES[1], character)
+      ns.Mobs = { Mob = function(_, id) return MOBS[id] end, Near = function() return SPAWNS end }
+      api.MapSize = function(uiMapId) if uiMapId == MAP then return 1000, 1000 end end
+      ns.Facade.Route.current = nil
+      ns.Events:Dispatch("PLAYER_DEAD")
+      ns.Mobs, api.MapSize = nil, nil
+      local d = TauracleJournal.entries[#TauracleJournal.entries].data
+      local want = "3 hostile mobs within reach: 1 Steelsnap (30), 2 Pesterhide Snarler (29)"
+      expect(tostring(d.threat)).to_equal(want)
+      expect(tostring(d.danger)).to_equal(want)
+      expect(d.threatScore > ns.Threat.SOLO_MAX).to_equal(true)
+    end)
+  end
+end)
+
+describe("The step's kill pull named on the step frame (Survival Threat)", function()
+  local TEXT = "Steelsnap is level 30 (+2) with 2 Pesterhide Snarler (29) close by: likely a 3-mob pull. Come back at 32, pull the Pesterhide Snarlers first, or bring help."
+  local function assessed(q)
+    return { questId = q, text = TEXT, score = 9.85, back = 32, pull = { target = { name = "Steelsnap" }, adds = { {}, {} } },
+      spot = { uiMapId = MAP, x = 0.30, y = 0.30 } }
+  end
+  local CASES_NEAR = {
+    { "before arriving, 150 yards off: named, no alert", at(0.30, 0.45), TEXT, 0 },
+    { "within 100 yards of the spot: named and alerted once", at(0.30, 0.36), TEXT, 1 },
+  }
+  for _, c in ipairs(CASES_NEAR) do
+    it(c[1], function()
+      clock = clock + 1000
+      alerts = {}
+      ns.ThreatHolds = { Assess = function(_, q) return assessed(q) end }
+      api.IsQuestInLog = function() return true end
+      faction, level = "Horde", 28
+      api.PlayerMapPosition = function() return c[2].uiMapId, c[2].x, c[2].y end
+      ns.Arrow = nil
+      ns.Facade.Route = { Kills = function() return {} end, Point = function() return nil end }
+      ns.RouteLine = { step = { elements = { { kind = "complete", questId = 1131 } } }, SetDanger = function(_, d) shown = d and d.text or false end }
+      ns.DangerPins:Check()
+      ns.ThreatHolds = nil
+      expect(shown).to_equal(c[3])
+      expect(#alerts).to_equal(c[4])
+    end)
   end
 end)

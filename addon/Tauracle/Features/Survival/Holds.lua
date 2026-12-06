@@ -1,0 +1,98 @@
+local _, ns = ...
+
+local api = ns.ClientApi
+
+local Holds = { assessed = {}, spawns = {}, journaled = {} }
+
+local KILL = { item = true, creature = true, killcredit = true }
+
+local function overrides()
+  local c = ns.Plan:Character()
+  c.route = type(c.route) == "table" and c.route or {}
+  c.route.threatOverride = type(c.route.threatOverride) == "table" and c.route.threatOverride or {}
+  return c.route.threatOverride
+end
+
+local function openKills(q)
+  local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
+  local info = answer and answer.value
+  local log = api.QuestObjectives(q)
+  local out = {}
+  for i, o in ipairs(info and info.objectives or {}) do
+    if KILL[o.kind] and o.npcs and #o.npcs > 0 and not (log[i] and log[i].finished) then
+      out[#out + 1] = { npcs = o.npcs, need = (log[i] and log[i].required) or o.count, points = o.points, mobs = o.mobs }
+    end
+  end
+  return out, info
+end
+
+local function spawnsOf(_, npcId)
+  if Holds.spawns[npcId] == nil then Holds.spawns[npcId] = (ns.Mobs and ns.Mobs:Spawns(npcId)) or false end
+  return Holds.spawns[npcId] or nil
+end
+
+function Holds:Assess(q, level)
+  level = level or api.PlayerLevel() or 1
+  local faction = api.PlayerFaction()
+  local key = q .. ":" .. level .. ":" .. tostring(faction)
+  if self.assessed[key] == nil then
+    local kills, info = openKills(q)
+    local a = #kills > 0 and ns.Threat and ns.Mobs and ns.Threat.Quest(kills, { level = level, faction = faction, source = ns.Mobs,
+      size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf }) or nil
+    if a then a.questId, a.questName = q, info and info.name or ("quest " .. q) end
+    self.assessed[key] = a or false
+  end
+  return self.assessed[key] or nil
+end
+
+function Holds:Held(q)
+  if not ns.Features:IsOn("threatHold") or overrides()[q] then return nil end
+  local a = self:Assess(q)
+  if not (a and a.held) then return nil end
+  local signature = tostring(a.back) .. ":" .. tostring(api.PlayerLevel())
+  if self.journaled[q] ~= signature then
+    self.journaled[q] = signature
+    ns.Journal:Append("threat-hold", q, { back = a.back, score = math.floor(a.score * 100 + 0.5) / 100, pull = #a.pull.adds + 1,
+      level = api.PlayerLevel(), text = a.text })
+  end
+  return a.back or true
+end
+
+function Holds:Later()
+  local best
+  for _, q in ipairs(api.QuestLogIds()) do
+    if not api.IsQuestComplete(q) and self:Held(q) then
+      local a = self:Assess(q)
+      if not best or (a.back or math.huge) < (best.back or math.huge) then best = a end
+    end
+  end
+  if not best then return nil end
+  return { questId = best.questId, key = false, held = true, title = "Quest, held", point = best.spot, questName = best.questName,
+    text = "Later: " .. best.questName .. (best.back and (" at level " .. best.back) or " with help")
+      .. string.format(" (a %d-mob pull now)", #best.pull.adds + 1) }
+end
+
+function Holds:Override(q)
+  overrides()[q] = api.Now()
+  ns.Journal:Append("threat-override", q, { level = api.PlayerLevel() })
+  local route = ns.Facade.Route
+  if route and route.Unskipped then
+    local keys = { [q .. ":o"] = true, [q .. ":t"] = true }
+    for i = 1, 8 do keys[q .. ":o" .. i] = true end
+    route:Unskipped(keys)
+  end
+  if route and route.Refresh then route:Refresh() end
+end
+
+function Holds:Forget() self.assessed = {} end
+
+for _, event in ipairs({ "QUEST_LOG_UPDATE", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD" }) do
+  ns.Events:On(event, function() Holds:Forget() end)
+end
+ns.Features:OnChange("threatHold", function()
+  local route = ns.Facade.Route
+  if route and route.Refresh then route:Refresh() end
+end)
+
+ns.ThreatHolds = Holds
+ns.Boot:Step("Features\\Survival\\Holds.lua")

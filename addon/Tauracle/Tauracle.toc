@@ -167,7 +167,9 @@ Features\Window\Models.lua
 Features\Window\Service.lua
 Features\Survival\Options.lua
 Features\Survival\Service.lua
+Features\Survival\Threat.lua
 Features\Survival\Dangers.lua
+Features\Survival\Holds.lua
 Features\Leveling\Tracker.lua
 
 Core\Bootstrap.lua

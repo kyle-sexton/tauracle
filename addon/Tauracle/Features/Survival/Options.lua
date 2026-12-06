@@ -30,4 +30,8 @@ ns.Settings:Define({ key = "dangerPackWarning", group = "Combat", label = "Warn 
   description = "Names on the step frame a spot of 4 or more spawns of the mobs your step asks you to kill, within 100 yards of you or your step, and shows it in large text at the top of the screen; once per spot every 5 minutes.",
   default = true, recommended = ALL })
 
+ns.Settings:Define({ key = "threatHold", group = "Combat", label = "Hold kill steps too dangerous solo",
+  description = "Leaves a quest's kills for later when the expected pull (the target, mobs close enough to join, their levels and elite or rare rank) is too much for one player at your level; the step frame says why and the level to come back at, and Do it now on the step frame's detail takes it anyway.",
+  default = true, recommended = ALL })
+
 ns.Boot:Step("Features\\Survival\\Options.lua")
