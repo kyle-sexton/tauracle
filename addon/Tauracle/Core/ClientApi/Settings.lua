@@ -30,6 +30,14 @@ function ClientApi.LoadAddOn(name)
   return loaded and true or false, plain(reason)
 end
 
+function ClientApi.AddOnMemoryKB(name)
+  local update = (C_AddOns and C_AddOns.UpdateAddOnMemoryUsage) or UpdateAddOnMemoryUsage
+  local usage = (C_AddOns and C_AddOns.GetAddOnMemoryUsage) or GetAddOnMemoryUsage
+  if not (update and usage) then return nil end
+  update()
+  return plain(usage(name))
+end
+
 local function addonLoaded(name)
   local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
   return isLoaded ~= nil and isLoaded(name) == true
