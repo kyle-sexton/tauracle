@@ -40,6 +40,7 @@ export const STEP_TABLE = Object.freeze([
   { name: 'tooltips', cmd: 'node tools/forever/tooltips.mjs', gate: 'daily', costClass: 'free' },
   { name: 'pages', cmd: 'node tools/forever/pages.mjs', gate: 'daily', costClass: 'credits' },
   { name: 'foreverdb', cmd: 'node tools/forever/foreverdb.mjs', gate: 'daily', costClass: 'quota' },
+  { name: 'questie', cmd: 'node tools/questie.mjs', gate: 'daily', costClass: 'local' },
   { name: 'consensus-all', cmd: 'node tools/consensus.mjs --all', gate: 'weekly', costClass: 'credits' },
   { name: 'consensus', cmd: 'node tools/consensus.mjs', gate: 'daily', costClass: 'credits', coveredBy: 'consensus-all' },
   { name: 'normalize', cmd: 'node tools/forever/normalize.mjs', gate: 'daily', costClass: 'local' },
@@ -232,6 +233,12 @@ export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRo
     foreverdb: async () => {
       const r = await collectForeverDb({ config, transport: (url, init) => web.plain(url, init), root, now: web.now, log });
       return { code: 0, note: r.skipped ? `skipped=${r.skipped}` : `changes=${JSON.stringify(r.changes ?? {})}` };
+    },
+    questie: async () => {
+      if (!config.wowRoot || !existsSync(join(config.wowRoot, 'Interface', 'AddOns', 'QuestieDB'))) return { code: 0, note: 'skipped: QuestieDB not installed' };
+      const r = await spawn(['tools/questie.mjs', '--out', questsDir], { repo });
+      tail(r);
+      return { code: r.code };
     },
     'consensus-all': (ctx) => consensus(ctx, ['--all']),
     consensus: (ctx) => consensus(ctx, []),
