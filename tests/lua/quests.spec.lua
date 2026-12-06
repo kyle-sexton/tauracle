@@ -23,6 +23,7 @@
 -- loads: addon/Tauracle/Features/Quests/Service.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Guide.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -374,12 +375,12 @@ describe("Quest log triage", function()
 
   it("lists a quest under the zone QuestieDB files it in, before the zone of its nearest point", function()
     setup()
-    ns.AreaToUiMap = { [14] = 1440 }
+    TauracleData = { zones = { [14] = { 1440 } } }
     MAPS[1440] = "Ashenvale"
     local rows = {}
     for _, r in ipairs(Tauracle.Quests:Triage().rows) do rows[r.id] = r end
     expect({ rows[865].zone, rows[6128].zone }).to_equal({ "Ashenvale", nil })
-    ns.AreaToUiMap = nil
+    TauracleData = nil
   end)
 
   it("gives every row a keep toggle and, while the Abandon switch is on, an X; keeping takes it off the bulk button", function()

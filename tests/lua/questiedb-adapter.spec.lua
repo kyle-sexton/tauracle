@@ -8,6 +8,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 local ns = __addon_ns
 
@@ -54,7 +55,7 @@ local support = {
 TauracleQuestieDB = { contractVersion = 4, Quest = entity(quests), Npc = entity(npcs), Object = entity(objects), Item = entity(items),
   ObjectiveFirst = { itemObjectiveFirst = { [5] = true } }, Support = { Get = function(name) return support[name] end } }
 ns.ClientApi.Global = function(name) return _G[name] end
-ns.AreaToUiMap = { [141] = 1438, [1] = 1426 }
+TauracleData = { zones = { [141] = { 1438 }, [1] = { 1426 } } }
 
 local adapter = ns.SourceAdapters.QuestieDB
 

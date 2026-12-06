@@ -76,6 +76,9 @@ export function bakedEntities(toc, areas) {
   return out;
 }
 
+/** QuestieDB's area id -> uiMapId table as zone records, its own ids (10000 and up) included. */
+export const zoneRecords = (areas) => [...areas].map(([id, uiMapId]) => ({ id, fields: { extra: { uiMapId } } }));
+
 /** Questie's policy (tools/vendor.mjs questiePolicy) as extra fields of quest, npc and item records. */
 export function policyRecords(policy) {
   const quest = new Map();
@@ -111,7 +114,8 @@ export async function extract(addonsDir) {
   if (existsSync(tocPath)) {
     const toc = readFileSync(tocPath, 'utf8');
     build = /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? null;
-    Object.assign(byType, bakedEntities(toc, areaMap(readFileSync(join(dbDir, 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'))));
+    const areas = areaMap(readFileSync(join(dbDir, 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
+    Object.assign(byType, bakedEntities(toc, areas), { zone: zoneRecords(areas) });
   }
   if (existsSync(join(addonsDir, 'Questie', 'Database', 'Corrections', 'QuestieQuestBlacklist.lua'))) {
     const policy = policyRecords(await questiePolicy(join(addonsDir, 'Questie')));

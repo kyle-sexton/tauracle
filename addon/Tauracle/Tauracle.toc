@@ -3,7 +3,7 @@
 ## Notes: One addon for quests, gear, trainers, talents, gathering and the leveling route, answered from a plan prepared outside the game.
 ## Author: kyle-sexton
 ## Version: 0.1.0
-## OptionalDeps: Tauracle_QuestieDB
+## OptionalDeps: Tauracle_QuestieDB, Tauracle_Data
 ## SavedVariables: TauracleDump, TauracleAccountSettings
 ## SavedVariablesPerCharacter: TauracleJournal, TauracleCharacter
 
@@ -28,7 +28,6 @@ Vendor\Libs\AceConfig-3.0\AceConfigDialog-3.0\AceConfigDialog-3.0.lua
 Vendor\Libs\AceConfig-3.0\AceConfig-3.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-2.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-Pins-2.0.lua
-Vendor\Zones\AreaToUiMap.lua
 Vendor\Pawn\Scales.lua
 Vendor\RestedXP\StatWeights.lua
 Vendor\RestedXP\Spells.lua
@@ -100,6 +99,7 @@ Sources\RestedXP\Travel.lua
 Sources\Aggregate\Adapter.lua
 Sources\NextStep\Data.lua
 Sources\NextStep\Adapter.lua
+Sources\TauracleData\Adapter.lua
 
 Features\Quests\Options.lua
 Features\Quests\Rules.lua

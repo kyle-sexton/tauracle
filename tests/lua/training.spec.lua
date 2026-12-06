@@ -31,6 +31,7 @@
 -- loads: addon/Tauracle/Sources/RestedXP/Trainer.lua
 -- loads: addon/Tauracle/Features/Training/Service.lua
 -- loads: addon/Tauracle/Features/Training/Overlay.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -93,7 +94,7 @@ local baseData = {
   ranks = {},
 }
 ns.TrainerData = baseData
-ns.AreaToUiMap = { [1638] = 1456 }
+TauracleData = { zones = { [1638] = { 1456 } } }
 local curatedDruid = { [1126] = true, [8921] = true, [774] = true, [99] = true, [5232] = true, [6807] = true, [3029] = true, [8924] = true }
 ns.RXPTrainerSpells = { DRUID = curatedDruid }
 

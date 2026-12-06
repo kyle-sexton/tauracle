@@ -30,8 +30,19 @@ describe("ClientApi", function()
     expect(api.Global("UIParent")).to_equal(UIParent)
     expect(api.Global("GameTooltip")).to_equal(GameTooltip)
     expect(api.Global("TauracleQuestieDB")).to_equal(TauracleQuestieDB)
+    TauracleData = { zones = {} }
+    expect(api.Global("TauracleData")).to_equal(TauracleData)
     expect(api.Global("CastSpellByName")).to_be_nil()
     expect(api.Global("SLASH_TAUR1")).to_be_nil()
+  end)
+
+  it("AddOnMemoryKB refreshes the usage before reading one addon's, and is nil on a client without the calls", function()
+    expect(api.AddOnMemoryKB("Tauracle_Data")).to_be_nil()
+    local fresh = false
+    UpdateAddOnMemoryUsage = function() fresh = true end
+    GetAddOnMemoryUsage = function(name) return fresh and name == "Tauracle_Data" and 57.4 or 0 end
+    expect(api.AddOnMemoryKB("Tauracle_Data")).to_equal(57.4)
+    UpdateAddOnMemoryUsage, GetAddOnMemoryUsage = nil, nil
   end)
 end)
 

@@ -84,7 +84,7 @@ export const TABLE_MAP = {
     type: 'zone', key: 'AreaID', many: true, needs: ['UiMap'],
     fields: (rows, lookup) => {
       const ids = [...new Set(rows.map((r) => num(r.UiMapID)))].sort((a, b) => a - b);
-      return { extra: { uiMaps: ids.map((id) => ({ id, name: text(lookup('UiMap', id)?.Name_lang) })) } };
+      return { extra: { uiMapId: ids[0], uiMaps: ids.map((id) => ({ id, name: text(lookup('UiMap', id)?.Name_lang) })) } };
     },
   },
   UiMap: { type: 'zone', lookup: true },

@@ -11,7 +11,7 @@ local POINTS = 20
 
 local function addPoints(starts, spawns, cap)
   for areaId, points in pairs(spawns or {}) do
-    local uiMapId = ns.AreaToUiMap and ns.AreaToUiMap[areaId]
+    local uiMapId = ns.Zones and ns.Zones:UiMap(areaId)
     if uiMapId and uiMapId ~= 0 then
       local stride = cap and math.max(1, math.ceil(#points / cap)) or 1
       for i = 1, #points, stride do
@@ -472,7 +472,7 @@ end
 local function paths(waypoints)
   local out = {}
   for areaId, list in pairs(waypoints or {}) do
-    local uiMapId = ns.AreaToUiMap and ns.AreaToUiMap[areaId]
+    local uiMapId = ns.Zones and ns.Zones:UiMap(areaId)
     if uiMapId and uiMapId ~= 0 then
       for _, path in ipairs(list) do
         local points = {}

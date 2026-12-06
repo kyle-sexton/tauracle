@@ -2,21 +2,21 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../../tools/lua.mjs';
-import { zoneIds } from '../../tools/route.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
 
 // The addon files the route needs, in the TOC's order.
 const FILES = [
-  'Core/Boot.lua', 'Vendor/Zones/AreaToUiMap.lua', 'Vendor/RestedXP/Travel.lua', 'Core/Facade.lua', 'Core/ClientApi/Base.lua',
+  'Core/Boot.lua', 'Vendor/RestedXP/Travel.lua', 'Core/Facade.lua', 'Core/ClientApi/Base.lua',
   'Core/ClientApi/Map.lua', 'Core/ClientApi/Quests.lua', 'Core/ClientApi/Frames.lua', 'Core/ClientApi/Travel.lua', 'Core/Events.lua',
   'Core/CombatQueue.lua', 'Kernel/Provenance.lua', 'Kernel/Journal.lua', 'Kernel/Plan.lua', 'Kernel/Settings.lua', 'Kernel/Features.lua',
   'Kernel/Notices.lua', 'Kernel/SourceRegistry.lua', 'Adapters/Settings/Memory.lua', 'Display/MapPins.lua', 'Display/RouteLine.lua',
-  'Display/Arrow.lua', 'Sources/RestedXP/Travel.lua', 'Sources/NextStep/Data.lua', 'Sources/NextStep/Adapter.lua',
+  'Display/Arrow.lua', 'Sources/RestedXP/Travel.lua', 'Sources/NextStep/Data.lua', 'Sources/NextStep/Adapter.lua', 'Sources/TauracleData/Adapter.lua',
   'Features/Quests/Options.lua', 'Features/Quests/Rules.lua', 'Features/Quests/Spots.lua', 'Features/Route/Options.lua',
   'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Guide.lua', 'Features/Route/Service.lua',
   'Features/Travel/Flights.lua', 'Features/Automation/Options.lua',
 ].map((f) => `addon/Tauracle/${f}`);
+const DATA_FILES = ['Begin.lua', 'Zones.lua', 'End.lua'].map((f) => `addon/Tauracle_Data/${f}`);
 
 // A JSON value as a Lua constructor: arrays become sequences, objects keyed tables (numeric keys stay numbers).
 const toLua = (v) => {
@@ -86,7 +86,7 @@ async function replay(faction, routeSource, extra) {
   const lua = await createEngine();
   try {
     await lua.doString('__addon_ns = {}');
-    for (const file of FILES) {
+    for (const file of [...DATA_FILES, ...FILES]) {
       lua.global.set('__src', readFileSync(at(file), 'utf8'));
       await lua.doString(`assert(load(__src, ${JSON.stringify('@' + file)}))("Tauracle", __addon_ns)`);
     }
@@ -114,7 +114,16 @@ async function replay(faction, routeSource, extra) {
 
 export const at = (...p) => join(root, ...p);
 const routeFile = (faction) => at(`addon/Tauracle_Route${faction}/Route.lua`);
-const ZONES = 'addon/Tauracle/Vendor/Zones/AreaToUiMap.lua';
+const ZONES = 'addon/Tauracle_Data/Zones.lua';
+
+/** uiMapId -> name of each top-level area in Tauracle_Data's zone table (tools/data.mjs), the first by area id. */
+export function zoneNames(source) {
+  const names = {};
+  for (const m of source.matchAll(/^\[\d+\]=\{(\d+),0,\d+,\d+,"((?:[^"\\]|\\.)*)"\},$/gm)) {
+    if (m[1] !== '0' && !(m[1] in names)) names[m[1]] = m[2].replace(/\\(.)/g, '$1');
+  }
+  return names;
+}
 
 /** The files a faction's replay needs and lacks (git-ignored, machine-local). */
 export function missingFor(faction) {
@@ -125,8 +134,7 @@ export function missingFor(faction) {
 export async function replayFaction(faction) {
   const source = readFileSync(routeFile(faction), 'utf8');
   const wanted = [...new Set([...source.matchAll(/questId=(\d+)/g)].map((m) => Number(m[1])))];
-  const zones = {};
-  for (const [name, id] of zoneIds(readFileSync(at(ZONES), 'utf8'))) if (!(id in zones)) zones[id] = name;
+  const zones = zoneNames(readFileSync(at(ZONES), 'utf8'));
   const questie = questieFrom(at('data/quests'), wanted);
   const other = routeFile(faction === 'Horde' ? 'Alliance' : 'Horde');
   const otherRoute = existsSync(other) ? readFileSync(other, 'utf8') : null;

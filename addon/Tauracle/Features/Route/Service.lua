@@ -283,7 +283,7 @@ end
 -- friendly to the player: QuestieDB NPCs with the trainer flag whose title is "<Class> Trainer", read once.
 local LETTER = { Horde = "H", Alliance = "A" }
 
--- `point` on the smallest map of ns.AreaToUiMap that holds it: QuestieDB places some city NPCs on the zone around the
+-- `point` on the smallest zone map (ns.Zones) that holds it: QuestieDB places some city NPCs on the zone around the
 -- city (a Thunder Bluff trainer at Mulgore 33.4, 22.1), and a stop names, pins and points at the city.
 local mapArea = {}
 local function areaOf(uiMapId)
@@ -298,15 +298,12 @@ end
 local function narrowest(point)
   local w = world(point)
   if not w then return point end
-  local best, bestArea, seen = point, nil, {}
-  for _, uiMapId in pairs(ns.AreaToUiMap or {}) do
-    if uiMapId ~= 0 and not seen[uiMapId] then
-      seen[uiMapId] = true
-      local x, y = api.WorldToMap(w.inst, w.x, w.y, uiMapId)
-      local area = x and areaOf(uiMapId)
-      if area and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 and (not bestArea or area < bestArea) then
-        best, bestArea = { uiMapId = uiMapId, x = x, y = y }, area
-      end
+  local best, bestArea = point, nil
+  for _, uiMapId in ipairs(ns.Zones and ns.Zones:UiMaps() or {}) do
+    local x, y = api.WorldToMap(w.inst, w.x, w.y, uiMapId)
+    local area = x and areaOf(uiMapId)
+    if area and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 and (not bestArea or area < bestArea) then
+      best, bestArea = { uiMapId = uiMapId, x = x, y = y }, area
     end
   end
   return best
@@ -337,8 +334,8 @@ local placesAt = {}
 local function placesOn(uiMapId)
   if not placesAt[uiMapId] then
     local names = {}
-    for areaId, on in pairs(ns.AreaToUiMap or {}) do
-      local name = on == uiMapId and api.AreaName(areaId)
+    for _, areaId in ipairs(ns.Zones and ns.Zones:AreasOn(uiMapId) or {}) do
+      local name = api.AreaName(areaId)
       if name then names[name] = true end
     end
     placesAt[uiMapId] = names

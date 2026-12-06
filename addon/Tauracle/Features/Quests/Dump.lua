@@ -9,17 +9,7 @@ local function ask(method, ...)
   return answer and answer.value
 end
 
-local function mapIds()
-  local seen, out = {}, {}
-  for _, uiMapId in pairs(ns.AreaToUiMap or {}) do
-    if uiMapId ~= 0 and not seen[uiMapId] then
-      seen[uiMapId] = true
-      out[#out + 1] = uiMapId
-    end
-  end
-  table.sort(out)
-  return out
-end
+local function mapIds() return ns.Zones and ns.Zones:UiMaps() or {} end
 
 local function mapEntry(dump, uiMapId)
   local entry = dump.maps[uiMapId]
