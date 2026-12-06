@@ -1,6 +1,7 @@
 /**
  * Quest-data consensus (D37, D38): for the route's quests (both factions) and the quests the game recorded
- * (data/observed/quests.json), reads each source per field, picks the winner by PRECEDENCE, logs every disagreement,
+ * (data/observed/quests.json), reads each source per field, picks the winner by data/authority.json (tools/forever/vet.mjs,
+ * the quest fields objectives, location, itemSource, start and end), logs every disagreement,
  * and writes data/overrides/quests.json with only the fields whose winner differs from QuestieDB, each citing its
  * source. No LLM and no guessing: every value comes from a parser below. Usage:
  *   node tools/consensus.mjs [--quest <id>] [--dry-run] [--max-pages <n>] [--budget daily|research]
@@ -38,16 +39,12 @@ import { failureClass, fetchPage, liveOptions, rawBody, slug } from './web.mjs';
 import { questAnswers } from './forever/foreverdb.mjs';
 import { withRunLock } from './forever/lib/runlock.mjs';
 import { sameValue, textKey } from './forever/values.mjs';
+import { decide as vet, loadAuthority, ruleFor } from './forever/vet.mjs';
 
-// ---- Precedence (research section 5): sources per field, best first.
-
-export const PRECEDENCE = {
-  objectives: ['game', 'wowhead', 'questie'],
-  location: ['learned', 'game', 'wowhead', 'questie'],
-  itemSource: ['learned', 'wowhead', 'questie'],
-  start: ['game', 'wowhead', 'questie', 'foreverdb'],
-  end: ['game', 'wowhead', 'questie', 'foreverdb'],
-};
+/** Consensus source name -> its name in data/authority.json. */
+export const SOURCES = Object.freeze({ learned: 'learned', game: 'observed', wowhead: 'wowhead-page', questie: 'questie', foreverdb: 'foreverdb' });
+const CONSENSUS_NAME = Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [v, k]));
+const AUTHORITY = loadAuthority();
 
 /** Map percent within which two spots agree (research section 5). */
 export const RADIUS = 3;
@@ -344,36 +341,27 @@ export const COMPARE = { objectives: compareObjectives, location: comparePoints,
 const fieldKind = (field) => field.split(':')[0];
 
 /**
- * Picks the winner of one field. `candidates`: { <source>: { value, url|file, checkedAt, seen? } }. Returns
- * { winner, value, disagree: [sources], override|null, tieBreak } or null when no source has a value. ForeverDB's
- * seen-in-Forever flag breaks a Wowhead/QuestieDB disagreement toward the side it agrees with.
+ * Picks the winner of one field by its data/authority.json rule (type quest). `candidates`: { <source>: { value,
+ * url|file, checkedAt, seen? } }. Returns { winner, value, disagree: [sources], override|null, tieBreak, unresolved }
+ * or null when no source has a value; an override is written when the winner changes the rule's baseline (QuestieDB).
  */
-export function decide(field, candidates) {
+export function decide(field, candidates, authority = AUTHORITY) {
   const kind = fieldKind(field);
-  const compare = (a, b, s1, s2) => COMPARE[kind](a, b, { byName: s1 === 'game' || s2 === 'game' });
-  const present = PRECEDENCE[kind].filter((s) => candidates[s]?.value !== undefined && candidates[s]?.value !== null);
-  if (!present.length) return null;
-  let winner = present[0];
-  let tieBreak = null;
-  const questie = candidates.questie?.value;
-  const fdb = candidates.foreverdb;
-  if (winner === 'wowhead' && questie != null && fdb?.seen === true && fdb.value != null
-    && compare(candidates.wowhead.value, questie, 'wowhead', 'questie') === true
-    && compare(fdb.value, questie, 'foreverdb', 'questie') === false
-    && compare(fdb.value, candidates.wowhead.value, 'foreverdb', 'wowhead') === true) {
-    winner = 'questie';
-    tieBreak = 'foreverdb seen-in-Forever agrees with questie';
-  }
+  const has = Object.fromEntries(Object.entries(candidates).filter(([s, c]) => SOURCES[s] && c?.value !== undefined && c?.value !== null).map(([s, c]) => [SOURCES[s], c]));
+  const compare = (a, b) => COMPARE[kind](has[a].value, has[b].value, { byName: a === SOURCES.game || b === SOURCES.game });
+  const d = vet(ruleFor(authority, 'quest', kind), has, compare);
+  if (!d) return null;
+  const winner = CONSENSUS_NAME[d.winner];
   const value = candidates[winner].value;
-  const disagree = present.filter((s) => s !== winner && compare(value, candidates[s].value, winner, s) === true);
-  const differs = winner !== 'questie' && (questie == null || compare(value, questie, winner, 'questie') === true);
+  const present = d.ranked.map((s) => CONSENSUS_NAME[s]);
+  const disagree = d.disagree.map((s) => CONSENSUS_NAME[s]);
   let override = null;
-  if (differs) {
+  if (d.changesBaseline) {
     const c = candidates[winner];
     const others = Object.fromEntries(present.filter((s) => s !== winner).map((s) => [s, candidates[s].value]));
     override = { value, source: winner, ...(c.url ? { url: c.url } : { file: c.file }), checkedAt: c.checkedAt, others };
   }
-  return { winner, value, disagree, override, tieBreak };
+  return { winner, value, disagree, override, tieBreak: d.tieBreak, unresolved: d.unresolved };
 }
 
 // ---- Log formatting: one line per decision worth showing, values short.
@@ -491,7 +479,7 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSp
     const kind = fieldKind(field);
     if (d.disagree.length || d.override || d.tieBreak) {
       const values = Object.entries(candidates).filter(([, c]) => c?.value != null).map(([s, c]) => `${s}=${show(kind, c.value)}`).join(' ');
-      lines.push(`quest=${questId} field=${field} ${d.disagree.length ? 'disagree' : 'differs'} winner=${d.winner}${d.override ? ' override=yes' : ''}${d.tieBreak ? ` tiebreak="${d.tieBreak}"` : ''} ${values}`);
+      lines.push(`quest=${questId} field=${field} ${d.disagree.length ? 'disagree' : 'differs'} winner=${d.winner}${d.override ? ' override=yes' : ''}${d.tieBreak ? ` tiebreak="${d.tieBreak}"` : ''}${d.unresolved ? ' unresolved=yes' : ''} ${values}`);
     }
     if (d.override && kind === 'objectives') {
       const t = retarget(withIdless(d.override, q?.objectives), q, wowhead?.spawnless, questId);

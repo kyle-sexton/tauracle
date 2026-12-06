@@ -1,0 +1,45 @@
+{
+  "$comment": "Which source wins each field (D73), read by tools/forever/vet.mjs; the rule format is in that file's header. Store sources: observed (the game record), db2 (client files), wowhead-page, wowhead-tooltip, wowhead-list (Wowhead Forever), foreverdb, questie. Quest consensus (tools/consensus.mjs) names game as observed and wowhead as wowhead-page; learned is a reserved source nothing supplies yet.",
+  "version": 1,
+  "types": {
+    "*": {
+      "*": {
+        "order": ["observed", "db2", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", "questie"],
+        "agreement": true
+      }
+    },
+    "quest": {
+      "*": {
+        "order": ["observed", "db2", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", "questie"],
+        "agreement": true
+      },
+      "objectives": {
+        "order": ["observed", "db2", ["wowhead-page", "wowhead-tooltip", "wowhead-list"], "foreverdb", "questie"],
+        "agreement": true,
+        "baseline": "questie"
+      },
+      "location": {
+        "order": ["learned", "observed", "wowhead-page", "questie"],
+        "unlisted": "ignore",
+        "baseline": "questie"
+      },
+      "itemSource": {
+        "order": ["learned", "wowhead-page", "questie"],
+        "unlisted": "ignore",
+        "baseline": "questie"
+      },
+      "start": {
+        "order": ["observed", "wowhead-page", "questie", "foreverdb"],
+        "unlisted": "ignore",
+        "baseline": "questie",
+        "tiebreak": [{ "kind": "witness", "witness": "foreverdb", "flag": "seen", "prefer": "questie", "over": "wowhead-page", "label": "foreverdb seen-in-Forever agrees with questie" }]
+      },
+      "end": {
+        "order": ["observed", "wowhead-page", "questie", "foreverdb"],
+        "unlisted": "ignore",
+        "baseline": "questie",
+        "tiebreak": [{ "kind": "witness", "witness": "foreverdb", "flag": "seen", "prefer": "questie", "over": "wowhead-page", "label": "foreverdb seen-in-Forever agrees with questie" }]
+      }
+    }
+  }
+}
