@@ -4,7 +4,7 @@
 // audit's simulator: quests the chain names before the mark and not in the log count as done (UNVERIFIED), and 6562,
 // 6564, 6921, 6922 were turned in. Grey is Rules.IsGrey's level rule with the game's green range at 27 (7: QuestieLib
 // 27 - floor(27 / 10) - 5 = 20, grey below it); experience is Rules.Xp over QuestieDB's Forever QuestXP table. For
-// Realign, 6562 Trouble in the Deeps is put back in the log ready to hand in and the mark at 26-30 #114, where it stood
+// Realign, 6562 Trouble in the Deeps is put back in the log ready to hand in and the mark at 26-30 #123, where it stood
 // at 11:04 PM when Realign sent him back for its 440 xp. The compiled route, quest dump and QuestieDB copy are
 // machine-local (git-ignored): the test is skipped without them.
 import { test } from 'node:test';
@@ -20,7 +20,7 @@ const xpFile = join(root, 'addon/Tauracle_QuestieDB/support/Forever/QuestXP/xpDB
 const missing = [routeFile, questDir, xpFile].filter((f) => !existsSync(f));
 
 const MARK = '17-22 Stonetalon/Barrens/Ashenvale#268';
-const BEFORE = '26-30 Ashenvale / Thousand Needles#114';
+const BEFORE = '26-30 Ashenvale / Thousand Needles#123';
 
 const WALK = String.raw`
 local P, R = __addon_ns.RoutePort, __addon_ns.QuestRules
@@ -124,7 +124,7 @@ test('route: Turok (27) at Muglash, the overnight audit case', { skip: missing.l
   // D51: an accept more than 3 levels above 27 (Sovik's 2842 at 35) is passed; 1130 at 30 (3 above) and the green
   // 20-26 quests stay, as RestedXP keeps them.
   await t.test('after Muglash the walk passes red 17-22 #335 and goes on in RestedXP order (D51)', () => {
-    assert.equal(steps[1].id, '20-23 Stonetalon / The Barrens#116');
+    assert.equal(steps[1].id, '20-23 Stonetalon / The Barrens#119');
     assert.ok(!steps.some((s) => s.id === '17-22 Stonetalon/Barrens/Ashenvale#335'), "Sovik's step is passed");
     for (const s of steps) for (const e of s.open) if (e.kind === 'accept') assert.ok(e.level <= 30, `${s.id}: red accept of ${e.questId} [${e.level}]`);
     assert.ok(steps.some((s) => s.open.some((e) => e.kind === 'accept' && e.level >= 20 && e.level <= 26)), 'green accepts stay');
