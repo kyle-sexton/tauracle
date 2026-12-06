@@ -122,7 +122,7 @@ export const OVERRIDE_KINDS = ['objectives', 'location', 'itemSource', 'start', 
 /** Only the listed fields that hold a value, so no citation field and no null reaches the Lua. */
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
 const spots = (list) => (list ?? []).map((p) => pick(p, ['uiMapId', 'x', 'y']));
-const endpoint = (e) => ({ ...pick(e, ['kind', 'id', 'name']), points: spots(e.points) });
+const endpoint = (e) => ({ ...pick(e, ['kind', 'id', 'name']), ...(e.from?.length && { from: e.from.map((s) => pick(s, ['kind', 'id', 'name'])) }), points: spots(e.points) });
 
 // Field key -> [kind, sub-key or null, value shaper]: `location:<kind>:<id>` keyed by `<kind>:<id>`, `itemSource:<id>` by item id.
 const FIELDS = [

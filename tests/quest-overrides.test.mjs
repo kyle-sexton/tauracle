@@ -22,6 +22,8 @@ const KINDS = [
   { field: 'location:item:500', value: [point], group: 'location', key: 'item:500', want: [point] },
   { field: 'itemSource:500', value: [{ kind: 'object', id: 177844, name: 'Strange Lockbox' }], group: 'itemSource', key: '500', want: [{ kind: 'object', id: 177844, name: 'Strange Lockbox' }] },
   { field: 'start', value: ender, group: 'start', key: null, want: ender },
+  { field: 'start', value: { kind: 'item', id: 1307, name: 'Gold Pickup Schedule', from: [{ kind: 'npc', id: 97, name: 'Riverpaw Runt' }], points: [point] },
+    group: 'start', key: null, want: { kind: 'item', id: 1307, name: 'Gold Pickup Schedule', from: [{ kind: 'npc', id: 97, name: 'Riverpaw Runt' }], points: [point] } },
   { field: 'end', value: { kind: 'object', id: 88, name: 'Box', points: [] }, group: 'end', key: null, want: { kind: 'object', id: 88, name: 'Box', points: [] } },
 ];
 
