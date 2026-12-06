@@ -62,8 +62,106 @@ export function renderZonesLua(rows) {
   ].join('\n');
 }
 
+export const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i)).filter((c) => c !== '\\').slice(0, 90).join('');
+export const CELL = 5;
+const CELLS_PER_SIDE = 100 / CELL + 1;
+const REACT_CODE = { '-1': 1, 0: 2, 1: 3 };
+const CLASSIFICATIONS = new Set([0, 1, 2, 3, 4]);
+const MOB_FIELDS = ['name', 'level', 'minLevel', 'spawns', 'extra.react', 'extra.classification', 'extra.creatureType', 'extra.lines'];
+
+const reactCode = (v) => REACT_CODE[v] ?? 0;
+const familyOf = (r) => {
+  const type = field(r, 'extra.creatureType');
+  const lines = field(r, 'extra.lines');
+  if (type === 'Beast' && Array.isArray(lines) && typeof lines[0] === 'string') return lines[0];
+  return typeof type === 'string' ? type : 'Unknown';
+};
+
+/**
+ * NPC records -> the hostile mobs the threat check reads: rows = [[npcId, minLevel, maxLevel, classification, react,
+ * family, name]] for an NPC hostile to either faction (extra.react [alliance, horde], -1 hostile), with a level and a
+ * spawn; maps = { [uiMapId]: { ids, cells: { [cellKey]: packed } } }. `skipped` counts NPCs left out for an unresolved
+ * field the check needs.
+ */
+export function compileMobs(records) {
+  let skipped = 0;
+  const rows = [];
+  const byMap = new Map();
+  for (const r of [...records].sort((a, b) => a.id - b.id)) {
+    if (r.unresolved && MOB_FIELDS.some((f) => Object.hasOwn(r.unresolved, f))) {
+      skipped += 1;
+      continue;
+    }
+    const react = field(r, 'extra.react');
+    const level = field(r, 'level');
+    const spawns = field(r, 'spawns') ?? [];
+    if (!Array.isArray(react) || !(react[0] === -1 || react[1] === -1)) continue;
+    if (typeof level !== 'number' || level <= 0 || spawns.length === 0) continue;
+    const cls = field(r, 'extra.classification');
+    rows.push([r.id, field(r, 'minLevel') ?? level, level, CLASSIFICATIONS.has(cls) ? cls : 0,
+      reactCode(react[0]) * 4 + reactCode(react[1]), familyOf(r), field(r, 'name') ?? '']);
+    for (const s of spawns) {
+      if (typeof s.uiMapId !== 'number' || typeof s.x !== 'number' || typeof s.y !== 'number') continue;
+      if (!byMap.has(s.uiMapId)) byMap.set(s.uiMapId, new Map());
+      const points = byMap.get(s.uiMapId);
+      if (!points.has(r.id)) points.set(r.id, new Set());
+      points.get(r.id).add(`${Math.round(s.x * 10)},${Math.round(s.y * 10)}`);
+    }
+  }
+  const maps = {};
+  for (const uiMapId of [...byMap.keys()].sort((a, b) => a - b)) {
+    const ids = [...byMap.get(uiMapId).keys()].sort((a, b) => a - b);
+    if (ids.length > DIGITS.length ** 2 - 1) throw new Error(`map ${uiMapId} holds ${ids.length} mobs, more than two digits index`);
+    const cells = new Map();
+    ids.forEach((id, i) => {
+      const index = i + 1;
+      for (const xy of byMap.get(uiMapId).get(id)) {
+        const [tx, ty] = xy.split(',').map(Number);
+        const cx = Math.floor(tx / (CELL * 10)), cy = Math.floor(ty / (CELL * 10));
+        const key = cx * CELLS_PER_SIDE + cy;
+        const packed = DIGITS[Math.floor(index / DIGITS.length)] + DIGITS[index % DIGITS.length]
+          + DIGITS[tx - cx * CELL * 10] + DIGITS[ty - cy * CELL * 10];
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push({ index, tx, ty, packed });
+      }
+    });
+    const out = {};
+    for (const key of [...cells.keys()].sort((a, b) => a - b)) {
+      out[key] = cells.get(key).sort((a, b) => a.index - b.index || a.tx - b.tx || a.ty - b.ty).map((p) => p.packed).join('');
+    }
+    maps[uiMapId] = { ids, cells: out };
+  }
+  return { rows, skipped, maps };
+}
+
+export function renderMobsLua(rows, { maps }) {
+  const families = [...new Set(rows.map((r) => r[5]))].sort();
+  const family = new Map(families.map((f, i) => [f, i + 1]));
+  return [
+    HEADER,
+    '-- npcs[npcId] = { minLevel, maxLevel, classification (0 normal, 1 elite, 2 rare elite, 3 boss, 4 rare), react',
+    '-- (alliance * 4 + horde: 0 unknown, 1 hostile, 2 neutral, 3 friendly), family (index in families), name }.',
+    `-- maps[uiMapId] = { ids, cells }: cells[floor(x / ${CELL}) * ${CELLS_PER_SIDE} + floor(y / ${CELL})] packs each spawn (x, y in map percent)`,
+    `-- as four digits (base ${DIGITS.length}, digits): the npc's 1-based index in ids (two), then x and y in tenths of a percent from the cell corner.`,
+    'TauracleData.mobs = {',
+    `cell = ${CELL},`,
+    `digits = ${luaString(DIGITS)},`,
+    `families = {${families.map(luaString).join(',')}},`,
+    'npcs = {',
+    ...rows.map(([id, min, max, cls, react, fam, name]) => `[${id}]={${min},${max},${cls},${react},${family.get(fam)},${luaString(name)}},`),
+    '},',
+    'maps = {',
+    ...Object.entries(maps).map(([uiMapId, m]) => `[${uiMapId}]={ids={${m.ids.join(',')}},cells={${Object.entries(m.cells)
+      .map(([k, v]) => `[${k}]=${luaString(v)}`).join(',')}}},`),
+    '},',
+    '}',
+    '',
+  ].join('\n');
+}
+
 const DOMAINS = [
   { name: 'zones', type: 'zone', file: 'Zones.lua', compile: compileZones, render: renderZonesLua },
+  { name: 'mobs', type: 'npc', file: 'Mobs.lua', compile: compileMobs, render: renderMobsLua, optional: true },
 ];
 
 export function dataToc(files) {
@@ -88,7 +186,13 @@ async function readType(storeDir, type) {
 /** Writes addon/Tauracle_Data under `outRoot` from `storeDir`; returns { domains: { <name>: { rows, skipped, bytes } } }. */
 export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot } = {}) {
   const compiled = [];
-  for (const d of DOMAINS) compiled.push({ d, ...d.compile(await readType(storeDir, d.type)) });
+  for (const d of DOMAINS) {
+    if (d.optional && !existsSync(join(storeDir, `${d.type}.jsonl`))) {
+      log(`domain ${d.name} left out: no ${d.type}.jsonl in ${storeDir}`);
+      continue;
+    }
+    compiled.push({ d, ...d.compile(await readType(storeDir, d.type)) });
+  }
   const dir = join(outRoot, DATA_ADDON);
   mkdirSync(dir, { recursive: true });
   const write = (f, body) => {
@@ -97,12 +201,12 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
   };
   const domains = {};
   write('Begin.lua', BEGIN_LUA);
-  for (const { d, rows, skipped } of compiled) {
-    write(d.file, d.render(rows));
+  for (const { d, rows, skipped, ...rest } of compiled) {
+    write(d.file, d.render(rows, rest));
     domains[d.name] = { rows: rows.length, skipped, bytes: statSync(join(dir, d.file)).size };
   }
   write('End.lua', END_LUA);
-  write(`${DATA_ADDON}.toc`, dataToc(['Begin.lua', ...DOMAINS.map((d) => d.file), 'End.lua']));
+  write(`${DATA_ADDON}.toc`, dataToc(['Begin.lua', ...compiled.map(({ d }) => d.file), 'End.lua']));
   return { domains };
 }
 
