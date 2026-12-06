@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { areaMap } from '../../consensus.mjs';
+import { globalAsJson } from '../../lua.mjs';
+import { FACTION, loadAdapter, loadQuestieDB } from '../../questie.mjs';
 import { questiePolicy } from '../../vendor.mjs';
+import { fromQuestie } from '../normalize.mjs';
 import { decodeCbor, decodeCompressed, luaList, spotOf, storedValue, tocMetadata } from './lib.mjs';
 
 export const SOURCE = 'questie';
@@ -55,7 +58,8 @@ const decodeRow = (text) => decodeCbor(Buffer.from(text, 'base64'));
 
 /**
  * QuestieDB's baked npc, object and item rows (the X-<Entity>-* metadata of its Forever TOC) as { npc, object, item }
- * record lists. The rows are QuestieDB's base data: the corrections its Lua applies at load are not applied.
+ * record lists. Its static corrections are baked into the rows; the faction, race and class ones its Lua applies at
+ * load are not, so the records hold for both factions.
  */
 export function bakedEntities(toc, areas) {
   const meta = tocMetadata(toc);
@@ -74,6 +78,22 @@ export function bakedEntities(toc, areas) {
     });
   }
   return out;
+}
+
+/**
+ * Every QuestieDB quest as a quest record (normalize.mjs fromQuestie), read through Tauracle's QuestieDB adapter from
+ * QuestieDB loaded headlessly for `faction` (tools/questie.mjs), the same rows data/quests holds.
+ */
+export async function questRecords(addonsDir, { faction = FACTION } = {}) {
+  const { lua } = await loadQuestieDB(addonsDir, { faction });
+  try {
+    await loadAdapter(lua);
+    await lua.doString('__quests = {} for _, id in ipairs(LibQuestieDB.Quest.GetAllIds()) do __quests[#__quests + 1] = __tauracle_quests:Quest(id) end');
+    const rows = await globalAsJson(lua, '__quests');
+    return rows.map((row) => ({ id: row.id, fields: fromQuestie(row) }));
+  } finally {
+    lua.global.close();
+  }
 }
 
 /** QuestieDB's area id -> uiMapId table as zone records, its own ids (10000 and up) included. */
@@ -105,7 +125,7 @@ export function layExtras(base, extras) {
   return [...byId.values()];
 }
 
-/** { build, byType } for QuestieDB (baked rows) and Questie (policy) under the AddOns folder; a missing addon adds nothing. */
+/** { build, byType } for QuestieDB (baked rows, quests loaded headlessly) and Questie (policy) under the AddOns folder; a missing addon adds nothing. */
 export async function extract(addonsDir) {
   const dbDir = join(addonsDir, 'QuestieDB');
   const tocPath = join(dbDir, 'QuestieDB_Forever.toc');
@@ -115,7 +135,7 @@ export async function extract(addonsDir) {
     const toc = readFileSync(tocPath, 'utf8');
     build = /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? null;
     const areas = areaMap(readFileSync(join(dbDir, 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
-    Object.assign(byType, bakedEntities(toc, areas), { zone: zoneRecords(areas) });
+    Object.assign(byType, bakedEntities(toc, areas), { zone: zoneRecords(areas), quest: await questRecords(addonsDir) });
   }
   if (existsSync(join(addonsDir, 'Questie', 'Database', 'Corrections', 'QuestieQuestBlacklist.lua'))) {
     const policy = policyRecords(await questiePolicy(join(addonsDir, 'Questie')));

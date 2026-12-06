@@ -13,6 +13,7 @@ import { deflateSync } from 'node:zlib';
 import { globalAsJson } from '../tools/lua.mjs';
 import { CAUSES, compareQuestDirs, difference, headlessDump, loadQuestieDB, stubEngine, tocFiles } from '../tools/questie.mjs';
 import { REFERENCE_DIR, writeQuestData } from '../tools/snapshot.mjs';
+import { questRecords } from '../tools/forever/extract/questie.mjs';
 
 const root = join(import.meta.dirname, '..');
 
@@ -118,4 +119,14 @@ test('the headless dump matches the in-game dump per map, row and field, each di
   t.diagnostic(`maps=${r.maps} rows=${r.rows} causes: float = ${CAUSES.float}; order = ${CAUSES.order}`);
   assert.ok(r.maps > 0 && r.rows > 0);
   assert.deepEqual(r.unexplained.slice(0, 20), [], `${r.unexplained.length} differences with no known cause`);
+});
+
+test('the questie extractor gives every QuestieDB quest a quest record, as the in-game dump shows quest 784', { skip: installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)' }, async () => {
+  const records = await questRecords(addonsDir);
+  assert.ok(records.length > 5648, `${records.length} quests, more than the 5648 the dump places on a map`);
+  assert.deepEqual(records.find((r) => r.id === 784).fields, {
+    name: 'Vanquish the Betrayers', level: 7, minLevel: 3, races: 8589934770,
+    objectives: [{ kind: 'npc', id: 3128, text: 'Kul Tiras Sailor' }, { kind: 'npc', id: 3129, text: 'Kul Tiras Marine' }, { kind: 'npc', id: 3192, text: 'Lieutenant Benedict' }],
+    extra: { flags: 8, special: 0, sort: 14 },
+  });
 });
