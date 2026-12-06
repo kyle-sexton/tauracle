@@ -93,7 +93,8 @@ const dataAddon = beside('Tauracle_Data', join(root, 'addon', 'Tauracle_Data'));
 const parityMissing = [!installed && 'the QuestieDB install (wowRoot)', !existsSync(join(REFERENCE_DIR, '1411.json')) && REFERENCE_DIR,
   !existsSync(plan) && plan, !existsSync(join(dataAddon, 'Zones.lua')) && dataAddon].filter(Boolean);
 
-test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 starts at the Horde or the Alliance NPC', { skip: installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)' }, async () => {
+test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 starts at the Horde or the Alliance NPC', { skip: installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)' }, async (t) => {
+  t.diagnostic(`real data: ${addonsDir}`);
   const startedBy = async (faction) => {
     const { lua } = await loadQuestieDB(addonsDir, { faction });
     try {
@@ -108,6 +109,7 @@ test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 star
 });
 
 test('the headless dump matches the in-game dump per map, row and field, each difference with a known cause', { skip: parityMissing.length ? `missing ${parityMissing.join(', ')}` : false }, async (t) => {
+  t.diagnostic(`real data: ${[addonsDir, REFERENCE_DIR, plan, dataAddon].join(', ')}`);
   const { dump, missing, errors } = await headlessDump({ addonsDir, dataAddon, plan, faction: 'Horde' });
   assert.deepEqual(errors, []);
   assert.deepEqual(missing, [], 'QuestieDB read no global STUBS lacks');
@@ -121,7 +123,8 @@ test('the headless dump matches the in-game dump per map, row and field, each di
   assert.deepEqual(r.unexplained.slice(0, 20), [], `${r.unexplained.length} differences with no known cause`);
 });
 
-test('the questie extractor gives every QuestieDB quest a quest record, as the in-game dump shows quest 784', { skip: installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)' }, async () => {
+test('the questie extractor gives every QuestieDB quest a quest record, as the in-game dump shows quest 784', { skip: installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)' }, async (t) => {
+  t.diagnostic(`real data: ${addonsDir}`);
   const records = await questRecords(addonsDir);
   assert.ok(records.length > 5648, `${records.length} quests, more than the 5648 the dump places on a map`);
   assert.deepEqual(records.find((r) => r.id === 784).fields, {

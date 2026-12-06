@@ -40,7 +40,11 @@ test('quest 30 has no objectives override, and both pendant halves carry their W
   }
 });
 
-/** Runs the CLI for quest 30 over the fixture QuestieDB in a temp folder; returns { out, outDir }. */
+/**
+ * Runs the CLI for quest 30 over the fixture QuestieDB in a temp folder; returns { out, outDir }. Every input path is in
+ * that folder (an empty page cache, no ForeverDB output unless `extra` names one), so a machine's git-ignored
+ * data/web-cache and data/forever never reach it.
+ */
 function runCli(t, extra) {
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-consensus-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -53,8 +57,9 @@ function runCli(t, extra) {
   writeFileSync(join(dir, 'quests', '1450.json'), JSON.stringify({ uiMapId: 1450, quests: JSON.parse(readFileSync(join(fixtures, 'questie-quests.json'), 'utf8')).quests }));
   writeFileSync(join(dir, 'config.json'), '{}');
   const outDir = join(dir, 'overrides');
-  const out = execFileSync(process.execPath, [join(root, 'tools', 'consensus.mjs'), '--quest', '30', ...extra,
-    '--config', join(dir, 'config.json'), '--questie', questie, '--data', join(dir, 'quests'), '--observed', join(dir, 'none.json'), '--out', outDir],
+  const out = execFileSync(process.execPath, [join(root, 'tools', 'consensus.mjs'), '--quest', '30',
+    '--config', join(dir, 'config.json'), '--questie', questie, '--data', join(dir, 'quests'), '--observed', join(dir, 'none.json'), '--out', outDir,
+    '--web-cache', join(dir, 'web-cache'), '--foreverdb', join(dir, 'no-foreverdb'), ...extra],
   { encoding: 'utf8', timeout: 120000 });
   return { out, outDir };
 }

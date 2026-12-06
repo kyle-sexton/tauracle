@@ -8,6 +8,8 @@ import { formatReplay, readCharacter, replayBars } from '../tools/replay-bars.mj
 
 const CHARACTER = 'Turok';
 
+const inputs = [];
+
 function missing() {
   let config;
   try {
@@ -15,14 +17,18 @@ function missing() {
   } catch (e) {
     return e.message;
   }
-  if (!savePath(join(config.wowRoot, 'WTF'), CHARACTER)) return `no Tauracle save for ${CHARACTER}`;
-  if (!existsSync(join(repoRoot, 'data', 'forever', 'out', 'wowhead-list', 'spell.jsonl'))) return 'no data/forever spell list (node tools/forever.mjs --daily)';
+  const save = savePath(join(config.wowRoot, 'WTF'), CHARACTER);
+  if (!save) return `no Tauracle save for ${CHARACTER}`;
+  const spells = join(repoRoot, 'data', 'forever', 'out', 'wowhead-list', 'spell.jsonl');
+  if (!existsSync(spells)) return 'no data/forever spell list (node tools/forever.mjs --daily)';
+  inputs.push(save, join(config.wowRoot, 'WTF'), spells);
   return false;
 }
 
 const skip = missing();
 
 test(`bar replay: ${CHARACTER}'s real bars and macros`, { skip }, async (t) => {
+  t.diagnostic(`real data: ${inputs.join(', ')}`);
   const out = await replayBars(await readCharacter(CHARACTER));
   t.diagnostic(formatReplay(CHARACTER, out));
   const bear = out.pages.find((p) => p.key === 'bear');

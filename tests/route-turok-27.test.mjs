@@ -73,6 +73,7 @@ const toLua = (v) => {
 };
 
 test('route: Turok (27) at Muglash, the overnight audit case', { skip: missing.length ? `missing ${missing.join(', ')}` : false }, async (t) => {
+  t.diagnostic(`real data: ${[routeFile, questDir, xpFile].join(', ')}`);
   const Q = {};
   for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
     for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) Q[q.id] ??= q;
