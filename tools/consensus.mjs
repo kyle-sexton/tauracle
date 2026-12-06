@@ -41,6 +41,8 @@ import { questAnswers } from './forever/foreverdb.mjs';
 import { withRunLock } from './forever/lib/runlock.mjs';
 import { sameValue, textKey } from './forever/values.mjs';
 import { decide as vet, loadAuthority, ruleFor } from './forever/vet.mjs';
+import { loadUiMapTypes, WIDE_ONLY, zonePositions } from './forever/maps.mjs';
+import { foreverRoot } from './forever/build.mjs';
 
 /** Consensus source name -> its name in data/authority.json; a ForeverDB answer not seen in Forever is foreverdb-unseen. */
 export const SOURCES = Object.freeze({ learned: 'learned', game: 'observed', wowhead: 'wowhead-page', questie: 'questie', foreverdb: 'foreverdb' });
@@ -344,14 +346,19 @@ export const COMPARE = { objectives: compareObjectives, location: comparePoints,
 const fieldKind = (field) => field.split(':')[0];
 
 /**
- * Picks the winner of one field by its data/authority.json rule (type quest). `candidates`: { <source>: { value,
- * url|file, checkedAt, seen? } }. Returns { winner, value, disagree: [sources], override|null, tieBreak, unresolved }
- * or null when no source has a value; an override is written when the winner changes the rule's baseline (QuestieDB).
- * An unresolved field has no winner (null) and its override is { unresolved: true, candidates: { <source>: value } },
- * which carries no value a consumer could take.
+ * Picks the winner of one field by its data/authority.json rule (type quest). `original`: { <source>: { value,
+ * url|file, checkedAt, seen? } }. Returns { winner, value, disagree: [sources], override|null, tieBreak, unresolved,
+ * lowConfidence } or null when no source has a value; an override is written when the winner changes the rule's
+ * baseline (QuestieDB). An unresolved field has no winner (null) and its override is { unresolved: true, candidates:
+ * { <source>: value } }, which carries no value a consumer could take. With `uiMaps` (tools/forever/maps.mjs
+ * uiMapTypes), start, end and location fields set wide-map points aside first (zonePositions; start and end share points
+ * by kind and id); a winner left with wide points only is lowConfidence (WIDE_ONLY), marked on its override, which
+ * tools/plan.mjs leaves out. A baseline with wide points only that took the winner's zone points is overridden by the
+ * winner, as it agrees with the winner only through them. An override's `others` keep each source's value as given.
  */
-export function decide(field, candidates, authority = AUTHORITY) {
+export function decide(field, original, authority = AUTHORITY, uiMaps = null) {
   const kind = fieldKind(field);
+  const { candidates, wideOnly, borrowed } = zoned(kind, original, uiMaps);
   const has = Object.fromEntries(Object.entries(candidates).filter(([s, c]) => SOURCES[s] && c?.value !== undefined && c?.value !== null).map(([s, c]) => [authorityName(s, c), c]));
   const compare = (a, b) => COMPARE[kind](has[a].value, has[b].value, { byName: a === SOURCES.game || b === SOURCES.game });
   const rule = ruleFor(authority, 'quest', kind);
@@ -359,23 +366,39 @@ export function decide(field, candidates, authority = AUTHORITY) {
   if (!d) return null;
   const present = d.ranked.map((s) => CONSENSUS_NAME[s]);
   if (d.unresolved) {
-    const values = Object.fromEntries(present.map((s) => [s, candidates[s].value]));
+    const values = Object.fromEntries(present.map((s) => [s, original[s].value]));
     return { winner: null, value: null, disagree: present, override: { unresolved: true, candidates: values }, tieBreak: null, unresolved: true };
   }
   const winner = CONSENSUS_NAME[d.winner];
   const same = ENDPOINTS.has(kind) ? present.filter((s) => s !== winner).map((s) => candidates[s].value) : [];
   const value = filledEndpoint(candidates[winner].value, same, rule.fillPoints);
   const disagree = d.disagree.map((s) => CONSENSUS_NAME[s]);
+  const lowConfidence = wideOnly.has(winner) ? WIDE_ONLY : null;
+  const base = rule.baseline && CONSENSUS_NAME[rule.baseline];
   let override = null;
-  if (d.changesBaseline) {
+  if (d.changesBaseline || borrowed.has(base)) {
     const c = candidates[winner];
-    const others = Object.fromEntries(present.filter((s) => s !== winner).map((s) => [s, candidates[s].value]));
-    override = { value, source: winner, ...(c.url ? { url: c.url } : { file: c.file }), checkedAt: c.checkedAt, others };
+    const others = Object.fromEntries(present.filter((s) => s !== winner).map((s) => [s, original[s].value]));
+    override = { value, source: winner, ...(c.url ? { url: c.url } : { file: c.file }), checkedAt: c.checkedAt, others, ...(lowConfidence && { lowConfidence }) };
   }
-  return { winner, value, disagree, override, tieBreak: d.tieBreak, unresolved: false };
+  return { winner, value, disagree, override, tieBreak: d.tieBreak, unresolved: false, lowConfidence };
 }
 
 const ENDPOINTS = new Set(['start', 'end']);
+const POSITION_SHAPES = {
+  start: { pointsOf: (v) => v.points, withPoints: (v, points) => ({ ...v, points }), identity: (v) => (v.id == null ? null : `${v.kind}:${v.id}`) },
+  location: { pointsOf: (v) => v, withPoints: (_, points) => points },
+};
+POSITION_SHAPES.end = POSITION_SHAPES.start;
+
+/** The candidates of a position field with wide-map points set aside (tools/forever/maps.mjs zonePositions); others unchanged. */
+function zoned(kind, candidates, uiMaps) {
+  const shape = uiMaps && POSITION_SHAPES[kind];
+  if (!shape) return { candidates, wideOnly: new Set(), borrowed: new Set() };
+  const present = Object.entries(candidates).filter(([, c]) => c?.value != null);
+  const z = zonePositions(Object.fromEntries(present.map(([s, c]) => [s, c.value])), uiMaps, shape);
+  return { candidates: { ...candidates, ...Object.fromEntries(present.map(([s, c]) => [s, { ...c, value: z.candidates[s] }])) }, wideOnly: z.wideOnly, borrowed: z.borrowed };
+}
 
 /**
  * A winning start or end with what losing sources naming the same entity (kind and id) add: the first name when the
@@ -467,9 +490,9 @@ const seenDate = (seenAt) => (typeof seenAt === 'number' ? (seenAt > 0 ? new Dat
  * {sources, url, checkedAt}}, spots: {key: {points, url, checkedAt}}, spawnless: [key of an
  * objective NPC or object whose read page maps no spawn] } or null; `game` an observed entry or null;
  * `questie` a data/quests row or null; `foreverdb` { seen, start, end, url, checkedAt } or null; `itemSpots` where each
- * item that starts or ends the quest comes from (placedItem).
+ * item that starts or ends the quest comes from (placedItem); `uiMaps` the client's map types for decide.
  */
-export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSpots = {}, observedFile = 'data/observed/quests.json' }) {
+export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSpots = {}, uiMaps = null, observedFile = 'data/observed/quests.json' }) {
   const q = questie ? fromQuestie(questie) : null;
   const named = [...(wowhead?.objectives ?? []), ...(q?.objectives ?? [])];
   const g = game ? fromGame(game, named) : null;
@@ -509,12 +532,12 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSp
   const lines = [];
   const overrides = {};
   for (const [field, candidates] of Object.entries(fields)) {
-    const d = decide(field, Object.fromEntries(Object.entries(candidates).filter(([, c]) => c)));
+    const d = decide(field, Object.fromEntries(Object.entries(candidates).filter(([, c]) => c)), AUTHORITY, uiMaps);
     if (!d) continue;
     const kind = fieldKind(field);
     if (d.disagree.length || d.override || d.tieBreak) {
       const values = Object.entries(candidates).filter(([, c]) => c?.value != null).map(([s, c]) => `${s}=${show(kind, c.value)}`).join(' ');
-      lines.push(`quest=${questId} field=${field} ${d.disagree.length ? 'disagree' : 'differs'} winner=${d.winner}${d.override ? ' override=yes' : ''}${d.tieBreak ? ` tiebreak="${d.tieBreak}"` : ''}${d.unresolved ? ' unresolved=yes' : ''} ${values}`);
+      lines.push(`quest=${questId} field=${field} ${d.disagree.length ? 'disagree' : 'differs'} winner=${d.winner}${d.override ? ' override=yes' : ''}${d.tieBreak ? ` tiebreak="${d.tieBreak}"` : ''}${d.unresolved ? ' unresolved=yes' : ''}${d.lowConfidence ? ' lowConfidence=yes' : ''} ${values}`);
     }
     if (d.override && kind === 'objectives' && !d.unresolved) {
       const t = retarget(withIdless(d.override, q?.objectives), q, wowhead?.spawnless, questId);
@@ -551,13 +574,13 @@ const headerDate = (text) => /^fetchedAt: (.+)$/m.exec(text)?.[1] ?? null;
  * {tooltipHash, questieVersion}}, existing: overrides object, read(url, { raw, maxAgeDays }) -> { via, text }
  * (tools/web.mjs fetchPage), cached(url, raw) -> boolean, foreverdb(id) -> json text | null (itself null: no ForeverDB data),
  * areas, maxPages, merge, every, progress(line), checkpoint({ overrides, state }), tooltipMaxAgeDays (default 1),
- * tooltipFresh (Set of quest ids whose tooltip is read again now) }. Every `every` quests and after
+ * tooltipFresh (Set of quest ids whose tooltip is read again now), uiMaps (decide; null: continent points stand) }. Every `every` quests and after
  * the last, progress gets `progress done=<n>/<total> pages=<p> credits=<c> failed=<f>` and checkpoint the results so far.
  * Returns { lines, overrides, state, code }.
  */
 export async function runConsensus(deps) {
   const { questIds, questie, observed = {}, questieVersion, state = {}, existing = {}, read, cached, foreverdb = null, areas, maxPages = Infinity, merge = false, now = () => null,
-    every = PROGRESS_EVERY, progress = null, checkpoint = null, tooltipMaxAgeDays = 1, tooltipFresh = null } = deps;
+    every = PROGRESS_EVERY, progress = null, checkpoint = null, tooltipMaxAgeDays = 1, tooltipFresh = null, uiMaps = null } = deps;
   const lines = [];
   const overrides = merge ? { ...existing } : {};
   const nextState = { ...state };
@@ -569,6 +592,7 @@ export async function runConsensus(deps) {
   const readPages = new Set();
   const failedNow = new Map();
   if (!foreverdb) lines.push('skipped source=foreverdb reason="no ForeverDB quests from tools/forever/foreverdb.mjs"');
+  if (!uiMaps) lines.push('skipped rule=zone-positions reason="no UiMap table from tools/forever/db2.mjs; continent points stand"');
 
   /**
    * A raw Wowhead page: cached unless `force`; null (logged, `quest.unread` set) when the page budget, a credit
@@ -699,7 +723,7 @@ export async function runConsensus(deps) {
       if (Object.keys(quest.failed).length) entry.failed = quest.failed;
       if (Object.keys(entry).length) nextState[questId] = entry;
       else delete nextState[questId];
-      const decided = decideQuest({ questId, wowhead, game, questie: row, foreverdb: fdb, itemSpots: items });
+      const decided = decideQuest({ questId, wowhead, game, questie: row, foreverdb: fdb, itemSpots: items, uiMaps });
       lines.push(...decided.lines);
       const n = Object.keys(decided.overrides).length;
       lines.push(`quest=${questId} page=${wowhead ? why : 'none'} sources=${['game', 'wowhead', 'questie', 'foreverdb'].filter((s, i) => [game, wowhead, row, fdb][i]).join(',') || 'none'} overrides=${n}`);
@@ -806,6 +830,7 @@ async function consensusMain(cli) {
     }
     return fetchPage(url, { ...live, raw, maxAgeDays, budget });
   };
+  const uiMaps = loadUiMapTypes({ db2Dir: join(foreverRoot, 'out', 'db2'), rawCacheRoot: live.rawCacheRoot });
   const answers = questAnswers(cli.foreverdb);
   const foreverdb = answers && (async (id) => answers(id));
   const outDir = cli.out ?? join(repoRoot, 'data', 'overrides');
@@ -816,7 +841,7 @@ async function consensusMain(cli) {
     writeAtomic(statePath, stableJson(state));
   };
   const result = await runConsensus({
-    questIds, questie, observed, questieVersion, areas, read, cached, foreverdb,
+    questIds, questie, observed, questieVersion, areas, read, cached, foreverdb, uiMaps,
     state: readJson(statePath, {}), existing: readJson(overridesPath, {}), merge: Boolean(cli.quest !== undefined || cli.all),
     progress: (line) => console.log(line), checkpoint: cli.all && !dryRun ? write : null,
     maxPages: cli['max-pages'] === undefined ? Infinity : Number(cli['max-pages']), now: () => new Date().toISOString(),

@@ -41,8 +41,10 @@ import { repoRoot } from '../config.mjs';
 import { canonical, hashFile, hashJsonl, readJsonl, sha256, sortKeys } from './lib/jsonl.mjs';
 import { compareKeys } from './values.mjs';
 import { bySourceRank, decide, loadAuthority, orderOf, ruleFor } from './vet.mjs';
+import { loadUiMapTypes, WIDE_ONLY, zonePositions } from './maps.mjs';
+import { liveOptions } from '../web.mjs';
 
-export const VERSION = 4;
+export const VERSION = 5;
 export const MISSING_CAP = 1000;
 /** Example ids kept per unresolved field. */
 export const UNRESOLVED_EXAMPLES = 5;
@@ -69,13 +71,27 @@ function flatFields(fields) {
 export const UNSEEN = 'foreverdb-unseen';
 const bySeen = (bySource) => Object.fromEntries(Object.entries(bySource).map(([s, f]) => [s === 'foreverdb' && f?.seenInForever !== true ? UNSEEN : s, f]));
 
+const isPositions = (v) => Array.isArray(v) && v.length > 0 && v.every((p) => Number.isFinite(p?.uiMapId));
+const POSITIONS = { pointsOf: (v) => v, withPoints: (_, points) => points };
+
+/** Each source's value of one field, a list of map points set aside by zonePositions (./maps.mjs) when uiMaps is given. */
+function zonedValues(values, uiMaps) {
+  const lists = Object.entries(values).filter(([, v]) => isPositions(v));
+  if (!uiMaps || !lists.length) return { values, wideOnly: new Set() };
+  const z = zonePositions(Object.fromEntries(lists), uiMaps, POSITIONS);
+  return { values: { ...values, ...z.candidates }, wideOnly: z.wideOnly };
+}
+
 /**
  * One store record from each source's fields for (type, id): bySource is { <source>: fields }. Returns { record,
- * conflictFields, formatOnlyFields, unresolvedFields }: formatOnlyFields differ between sources in formatting only
- * (./values.mjs); unresolvedFields disagree in a way no rule of `authority` settles. An unresolved field has no value
- * in record.fields and no entry in record.sources; record.unresolved[field] holds each admitted source's value.
+ * conflictFields, formatOnlyFields, unresolvedFields, lowConfidenceFields }: formatOnlyFields differ between sources in
+ * formatting only (./values.mjs); unresolvedFields disagree in a way no rule of `authority` settles. An unresolved field
+ * has no value in record.fields and no entry in record.sources; record.unresolved[field] holds each admitted source's
+ * value. With `uiMaps` (./maps.mjs uiMapTypes) a field of map points drops each source's continent and world map points
+ * for another source's zone points; a winner left with wide points only keeps them, and record.lowConfidence[field]
+ * says why.
  */
-export function mergeEntity(type, id, bySource, authority = AUTHORITY) {
+export function mergeEntity(type, id, bySource, authority = AUTHORITY, uiMaps = null) {
   const flat = Object.fromEntries(Object.entries(bySeen(bySource)).map(([s, f]) => [s, flatFields(f)]));
   const names = [...new Set(Object.values(flat).flatMap((f) => Object.keys(f)))].sort();
   const fields = {};
@@ -84,35 +100,40 @@ export function mergeEntity(type, id, bySource, authority = AUTHORITY) {
   const conflicts = [];
   const formatOnly = [];
   const unresolved = {};
+  const lowConfidence = {};
   for (const name of names) {
     const rule = ruleFor(authority, type, name.startsWith('extra.') ? name.slice(6) : name);
     const all = Object.keys(flat).filter((s) => name in flat[s]);
-    const { kinds, keys } = compareKeys(name, all.map((s) => flat[s][name]));
+    const zoned = zonedValues(Object.fromEntries(all.map((s) => [s, flat[s][name]])), uiMaps);
+    const given = zoned.values;
+    const { kinds, keys } = compareKeys(name, all.map((s) => given[s]));
     const at = Object.fromEntries(all.map((s, i) => [s, i]));
     const compare = (a, b) => (kinds[at[a]] !== kinds[at[b]] ? undefined : keys[at[a]] !== keys[at[b]]);
-    const d = decide(rule, Object.fromEntries(all.map((s) => [s, { value: flat[s][name] }])), compare);
+    const d = decide(rule, Object.fromEntries(all.map((s) => [s, { value: given[s] }])), compare);
     if (!d) continue;
     const { winner } = d;
     if (d.unresolved) unresolved[name] = Object.fromEntries(d.ranked.map((s) => [s, flat[s][name]]));
     else {
-      const value = flat[winner][name];
+      const value = given[winner];
       if (name.startsWith('extra.')) extra[name.slice(6)] = value;
       else fields[name] = value;
       sources[name] = winner;
+      if (zoned.wideOnly.has(winner)) lowConfidence[name] = WIDE_ONLY;
     }
     const comparable = d.ranked.filter((s) => kinds[at[s]] === kinds[at[winner]]);
     if (new Set(comparable.map((s) => keys[at[s]])).size > 1) {
-      conflicts.push({ field: name, values: Object.fromEntries(comparable.map((s) => [s, flat[s][name]])) });
-    } else if (new Set(comparable.map((s) => canonical(flat[s][name]))).size > 1) formatOnly.push(name);
+      conflicts.push({ field: name, values: Object.fromEntries(comparable.map((s) => [s, given[s]])) });
+    } else if (new Set(comparable.map((s) => canonical(given[s]))).size > 1) formatOnly.push(name);
   }
   if (Object.keys(extra).length) fields.extra = extra;
   const unresolvedFields = Object.keys(unresolved);
-  const record = { id, type, fields, sources, conflicts, ...(unresolvedFields.length ? { unresolved } : {}) };
-  return { record, conflictFields: conflicts.map((c) => c.field), formatOnlyFields: formatOnly, unresolvedFields };
+  const lowConfidenceFields = Object.keys(lowConfidence);
+  const record = { id, type, fields, sources, conflicts, ...(unresolvedFields.length ? { unresolved } : {}), ...(lowConfidenceFields.length ? { lowConfidence } : {}) };
+  return { record, conflictFields: conflicts.map((c) => c.field), formatOnlyFields: formatOnly, unresolvedFields, lowConfidenceFields };
 }
 
 /** A store line: id and type first, the rest with sorted keys. */
-const storeLine = (r) => JSON.stringify({ id: r.id, type: r.type, fields: sortKeys(r.fields), sources: sortKeys(r.sources), conflicts: sortKeys(r.conflicts), ...(r.unresolved ? { unresolved: sortKeys(r.unresolved) } : {}) });
+const storeLine = (r) => JSON.stringify({ id: r.id, type: r.type, fields: sortKeys(r.fields), sources: sortKeys(r.sources), conflicts: sortKeys(r.conflicts), ...(r.unresolved ? { unresolved: sortKeys(r.unresolved) } : {}), ...(r.lowConfidence ? { lowConfidence: sortKeys(r.lowConfidence) } : {}) });
 
 // ---- Quest sources outside data/forever/out.
 
@@ -265,7 +286,7 @@ function namedMissing(manifests, type) {
 
 // ---- One type.
 
-async function normalizeType({ type, sources, outDir, storeDir, observed, questie, previous, force, log, authority }) {
+async function normalizeType({ type, sources, outDir, storeDir, observed, questie, previous, force, log, authority, uiMaps }) {
   const rules = authority.source;
   const manifests = Object.fromEntries(sources.map((s) => [s, sourceManifest(outDir, s)]));
   const inputs = {};
@@ -273,7 +294,8 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   const fileKey = (s) => (sources.includes(s) ? `${s}:file` : s);
   if (observed) inputs[fileKey('observed')] = { lines: observed.hash };
   if (questie) inputs[fileKey('questie')] = { lines: questie.hash };
-  const inputHash = sha256(canonical({ VERSION, rules, inputs }));
+  const maps = uiMaps?.fingerprint ?? null;
+  const inputHash = sha256(canonical({ VERSION, rules, maps, inputs }));
   if (!force && previous?.inputHash === inputHash && existsSync(join(storeDir, `${type}.jsonl`))) {
     log(`skip ${type} inputs unchanged (same content)`);
     return { entry: previous, skipped: true };
@@ -288,12 +310,13 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   for (const [s, data] of Object.entries(loaded)) if (data) streams.push({ source: s, type, records: fromArray(data.records) });
 
   const want = namedMissing(manifests, type);
-  const stats = { collected: 0, bySource: {}, singleSource: 0, singleSourceBy: {}, conflicts: {}, conflictRecords: 0, formatOnly: {}, unresolved: {}, unresolvedIds: {}, notInClient: 0 };
+  const stats = { collected: 0, bySource: {}, singleSource: 0, singleSourceBy: {}, conflicts: {}, conflictRecords: 0, formatOnly: {}, unresolved: {}, unresolvedIds: {}, lowConfidence: {}, notInClient: 0 };
   const tmp = join(storeDir, `${type}.jsonl.tmp`);
   const out = createWriteStream(tmp, { encoding: 'utf8' });
   try {
     for await (const { id, bySource } of mergeStreams(streams)) {
-      const { record, conflictFields, formatOnlyFields, unresolvedFields } = mergeEntity(type, id, bySource, authority);
+      const { record, conflictFields, formatOnlyFields, unresolvedFields, lowConfidenceFields } = mergeEntity(type, id, bySource, authority, uiMaps);
+      for (const f of lowConfidenceFields) stats.lowConfidence[f] = (stats.lowConfidence[f] ?? 0) + 1;
       if (!out.write(`${storeLine(record)}\n`)) await once(out, 'drain');
       const from = Object.keys(bySource);
       stats.collected += 1;
@@ -330,7 +353,7 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   const expected = Object.keys(expectedBy).length ? Math.max(...Object.values(expectedBy)) : null;
   const missingIds = [...want.keys()].sort((a, b) => a - b);
   const entry = {
-    inputHash: sha256(canonical({ VERSION, rules, inputs })),
+    inputHash: sha256(canonical({ VERSION, rules, maps, inputs })),
     inputs,
     expected,
     expectedBy,
@@ -340,7 +363,7 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
     missing: missingIds.slice(0, MISSING_CAP).map((id) => ({ id, reasons: want.get(id) })),
     missingCount: Math.max(missingIds.length, expected === null ? 0 : expected - stats.collected),
   };
-  log(`done ${type} collected=${entry.collected} expected=${expected ?? '?'} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords} formatOnly=${Object.values(entry.formatOnly).reduce((a, b) => a + b, 0)} unresolved=${Object.values(entry.unresolved).reduce((a, b) => a + b, 0)}`);
+  log(`done ${type} collected=${entry.collected} expected=${expected ?? '?'} missing=${entry.missingCount} single=${entry.singleSource} conflicts=${entry.conflictRecords} formatOnly=${Object.values(entry.formatOnly).reduce((a, b) => a + b, 0)} unresolved=${Object.values(entry.unresolved).reduce((a, b) => a + b, 0)} lowConfidence=${Object.values(entry.lowConfidence).reduce((a, b) => a + b, 0)}`);
   return { entry, skipped: false };
 }
 
@@ -367,9 +390,10 @@ function inputFiles({ type, sources, outDir, observedFile, questieDir }) {
 /**
  * Normalizes every type found under <inRoot>/out (or `types`) into <outRoot>/store. Returns { types: { <type>:
  * { skipped, ...manifest entry } } }. The store manifest is rewritten after each type, so a killed run keeps the types
- * it finished.
+ * it finished. `uiMaps` (./maps.mjs uiMapTypes) defaults to the UiMap table of <inRoot>/out/db2's last run; null leaves
+ * continent points standing.
  */
-export async function normalize({ inRoot = join(repoRoot, 'data', 'forever'), outRoot = inRoot, observedPath, questsDir, types, force = false, log = console.log, authority = AUTHORITY } = {}) {
+export async function normalize({ inRoot = join(repoRoot, 'data', 'forever'), outRoot = inRoot, observedPath, questsDir, types, force = false, log = console.log, authority = AUTHORITY, uiMaps } = {}) {
   const outDir = join(inRoot, 'out');
   const storeDir = join(outRoot, 'store');
   mkdirSync(storeDir, { recursive: true });
@@ -379,6 +403,8 @@ export async function normalize({ inRoot = join(repoRoot, 'data', 'forever'), ou
   const manifest = existsSync(manifestPath) ? readJson(manifestPath) : fresh();
   if (manifest.version !== VERSION) Object.assign(manifest, fresh());
   manifest.authority = sha256(canonical(rules));
+  const maps = uiMaps !== undefined ? uiMaps : loadUiMapTypes({ db2Dir: join(outDir, 'db2'), rawCacheRoot: liveOptions().rawCacheRoot });
+  if (!maps) log('skipped rule=zone-positions reason="no UiMap table from tools/forever/db2.mjs; continent points stand"');
 
   const found = discoverInputs(outDir, authority);
   const observedFile = observedPath && existsSync(observedPath) ? observedPath : null;
@@ -389,7 +415,7 @@ export async function normalize({ inRoot = join(repoRoot, 'data', 'forever'), ou
   const statsPath = join(storeDir, 'input-stats.json');
   const stats = existsSync(statsPath) ? readJson(statsPath) : {};
   for (const type of chosen) {
-    const print = sha256(canonical({ VERSION, rules, files: statPrint(inputFiles({ type, sources: found[type], outDir, observedFile, questieDir })) }));
+    const print = sha256(canonical({ VERSION, rules, maps: maps?.fingerprint ?? null, files: statPrint(inputFiles({ type, sources: found[type], outDir, observedFile, questieDir })) }));
     const previous = manifest.types[type];
     if (!force && previous && stats[type]?.print === print && stats[type].inputHash === previous.inputHash && existsSync(join(storeDir, `${type}.jsonl`))) {
       log(`skip ${type} inputs unchanged`);
@@ -399,7 +425,7 @@ export async function normalize({ inRoot = join(repoRoot, 'data', 'forever'), ou
     const quest = type === 'quest';
     const observed = quest && observedFile ? { hash: await hashFile(observedFile), load: () => loadObserved(observedFile) } : null;
     const questie = quest && questieDir ? { hash: await questieHash(questieDir), load: () => loadQuestie(questieDir) } : null;
-    const { entry, skipped } = await normalizeType({ type, sources: found[type], outDir, storeDir, observed, questie, previous: manifest.types[type], force, log, authority });
+    const { entry, skipped } = await normalizeType({ type, sources: found[type], outDir, storeDir, observed, questie, previous: manifest.types[type], force, log, authority, uiMaps: maps });
     manifest.types[type] = entry;
     manifest.types = sortKeys(manifest.types);
     writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
