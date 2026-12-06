@@ -19,7 +19,7 @@ local function fake(kind)
   return setmetatable(object, { __index = function() return function() end end })
 end
 api.CreateFrame = function() return fake("Frame") end
-api.Global = function() return fake("UIParent") end
+api.Global = function(name) return name == "TauracleData" and TauracleData or fake("UIParent") end
 api.InCombat = function() return false end
 api.PlayerFaction = function() return __faction end
 api.PlayerClass = function() return current_class end

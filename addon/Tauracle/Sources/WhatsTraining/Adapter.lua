@@ -40,7 +40,7 @@ function TrainerSource:QuestSpells(classFile, race)
     for _, e in ipairs(entries) do
       if forRace({ races = e.races }, race) then
         local maps = {}
-        for _, area in ipairs(e.areas or { e.area }) do maps[#maps + 1] = (ns.AreaToUiMap or {})[area] end
+        for _, area in ipairs(e.areas or { e.area }) do maps[#maps + 1] = ns.Zones and ns.Zones:UiMap(area) or nil end
         out[#out + 1] = { spellId = spellId, level = e.level, quests = e.quests, uiMapIds = maps }
         break
       end

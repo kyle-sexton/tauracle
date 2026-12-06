@@ -3,7 +3,7 @@ local _, ns = ...
 local api = ns.ClientApi
 
 local function seed() return ns.NextStepSeed end
-local function uiMap(areaId) return ns.AreaToUiMap and areaId and ns.AreaToUiMap[areaId] end
+local function uiMap(areaId) return ns.Zones and areaId and ns.Zones:UiMap(areaId) end
 
 local usable, skipped
 

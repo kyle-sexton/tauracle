@@ -28,6 +28,7 @@
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
 -- loads: addon/Tauracle/Features/Route/Pins.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 -- QuestieDB places some city trainers on the zone around the city (a Thunder Bluff druid trainer at Mulgore 33.4,
 -- 22.1). A training stop names the city the trainer stands in, the hearth bound there reaches it, and the step's place
@@ -53,7 +54,7 @@ local maps = {
   [1420] = { "Tirisfal Glades", 0, 0, 0, 10000, 10000 }, [1458] = { "Undercity", 0, 6000, 5000, 1000, 1000 },
   [1413] = { "The Barrens", 1, 10000, 0, 10000, 10000 },
 }
-ns.AreaToUiMap = { [14] = 1411, [1637] = 1454, [215] = 1412, [1638] = 1456, [85] = 1420, [1497] = 1458, [17] = 1413 }
+TauracleData = { zones = { [14] = { 1411 }, [1637] = { 1454 }, [215] = { 1412 }, [1638] = { 1456 }, [85] = { 1420 }, [1497] = { 1458 }, [17] = { 1413 } } }
 api.MapName = function(id) return maps[id] and maps[id][1] end
 api.MapToWorld = function(id, x, y)
   local m = maps[id]
@@ -65,7 +66,7 @@ api.WorldToMap = function(inst, x, y, id)
 end
 api.AreaName = function() return nil end
 api.CreateFrame = function() return fake("Frame") end
-api.Global = function() return fake("UIParent") end
+api.Global = function(name) return name == "TauracleData" and TauracleData or fake("UIParent") end
 api.InCombat = function() return false end
 api.Now = function() return 1 end
 api.After = function(_, fn) fn() end

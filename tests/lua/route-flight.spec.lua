@@ -29,7 +29,7 @@
 -- Whether a far step is flown or walked, on real places: zone map rects as the classic WorldMapArea table gives them
 -- (left, right, top, bottom in world yards; approximate, the game's C_Map supplies them at run time), flight masters at
 -- their QuestieDB spawns, and the zone crossings of Sources/NextStep/Data.lua (area ids turned into uiMapIds as
--- Vendor/Zones/AreaToUiMap.lua does).
+-- Tauracle_Data's zone table does).
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi

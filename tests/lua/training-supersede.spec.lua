@@ -31,6 +31,7 @@
 -- loads: addon/Tauracle/Sources/RestedXP/Trainer.lua
 -- loads: addon/Tauracle/Features/Training/Service.lua
 -- loads: addon/Tauracle/Features/Training/Overlay.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 
 -- Finding 8 (Gathering the Cure): a quest-taught class spell is not suggested when the player knows it, or knows a spell
@@ -55,7 +56,7 @@ api.SpellName = function(id) return "spell" .. id end
 api.MapName = function(uiMapId) return "map" .. uiMapId end
 api.IsQuestCompleted = function() return false end
 ns.TrainerSpells = { DRUID = {} }
-ns.AreaToUiMap = {}
+TauracleData = { zones = {} }
 local function quest(level, q) return { { races = { 6 }, level = level, area = 1, quests = { q } } } end
 ns.TrainerData = {
   overridden = { DRUID = { { 8946, 2893 }, { 101, 102 }, { 102, 103 }, { 103, 1031 }, { 104, 102 }, { 104, 105 } } },

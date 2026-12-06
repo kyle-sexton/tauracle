@@ -15,6 +15,7 @@
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
 -- loads: addon/Tauracle/Features/Quests/Dump.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -40,7 +41,7 @@ local function entity(rows)
 end
 TauracleQuestieDB = { Quest = entity(quests), Npc = entity(npcs), Object = entity({}), Item = entity({}) }
 api.Global = function(name) return _G[name] end
-ns.AreaToUiMap = { [215] = 1412, [17] = 1413, [1] = 0 }
+TauracleData = { zones = { [215] = { 1412 }, [17] = { 1413 }, [1] = { 0 } } }
 
 local printed, frames = {}, {}
 api.Print = function(text) printed[#printed + 1] = text end

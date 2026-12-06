@@ -14,6 +14,28 @@ function ZoneSource:UiMap(areaId)
   return row and row[1] ~= 0 and row[1] or nil
 end
 
+function ZoneSource:UiMaps()
+  local seen, out = {}, {}
+  for _, row in pairs(zones() or {}) do
+    local uiMapId = row[1]
+    if uiMapId ~= 0 and not seen[uiMapId] then
+      seen[uiMapId] = true
+      out[#out + 1] = uiMapId
+    end
+  end
+  table.sort(out)
+  return out
+end
+
+function ZoneSource:AreasOn(uiMapId)
+  local out = {}
+  for areaId, row in pairs(zones() or {}) do
+    if row[1] == uiMapId then out[#out + 1] = areaId end
+  end
+  table.sort(out)
+  return out
+end
+
 function ZoneSource:Zone(areaId)
   local row = zones() and zones()[areaId]
   if not row then return nil end
@@ -21,6 +43,7 @@ function ZoneSource:Zone(areaId)
   return { uiMapId = known(row[1]), parentAreaId = known(row[2]), minLevel = known(row[3]), maxLevel = known(row[4]), name = row[5] }
 end
 
+ns.Zones = ZoneSource
 ns.SourceAdapters = ns.SourceAdapters or {}
 ns.SourceAdapters.TauracleData = {
   id = "TauracleData",

@@ -22,6 +22,7 @@
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Quests/Objectives.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 -- QuestieDB stores no required amount for any objective: the number after an objective's text is a map-icon enum
 -- (src/corrections/enum/icons.lua: 3 EVENT, 5 TALK, 17 INTERACT; normalize.lua pads a missing one with 0), or for a
@@ -69,7 +70,7 @@ local function entity(rows)
 end
 TauracleQuestieDB = { Quest = entity(quests), Npc = entity(npcs), Object = entity(objects), Item = entity(items) }
 ns.ClientApi.Global = function(name) return _G[name] end
-ns.AreaToUiMap = { [141] = 1438 }
+TauracleData = { zones = { [141] = { 1438 } } }
 
 local source = ns.SourceAdapters.QuestieDB.provides.QuestSource
 
