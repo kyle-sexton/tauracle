@@ -1,0 +1,45 @@
+{
+  "licence": "synthetic",
+  "entries": [
+    { "time": 100, "kind": "death", "subject": "no step", "data": { "level": 9, "danger": "none" } },
+    { "time": 200, "kind": "level-up", "subject": "12", "data": {} },
+    { "time": 300, "kind": "death", "subject": "no step", "data": { "level": 12, "record": {
+      "v": 1, "level": 12, "class": "DRUID", "zone": "Mulgore", "subzone": "Red Rocks", "healthMax": 400, "manaMax": 350,
+      "group": { "kind": "solo", "size": 1 }, "log": 2, "seconds": 0, "taken": 312, "hits": 1, "healed": 0,
+      "killer": { "amount": 312, "overkill": 140, "env": "FALLING" }, "env": { "FALLING": 312 },
+      "attackers": {}, "casts": {}, "pressed": { "panic": 0, "heal": 0 }, "debuffs": {},
+      "timeline": [ { "t": 0, "k": "hit", "who": "falling", "amount": 312, "over": 140 }, { "t": 0, "k": "died", "who": "Turok" } ],
+      "causes": [ "fall" ], "verdict": "Fell: 312 falling damage" } } },
+    { "time": 400, "kind": "death", "subject": "steelsnap-28", "data": { "level": 28, "step": "steelsnap-28", "record": {
+      "v": 1, "level": 28, "class": "DRUID", "spec": "feral", "form": "Cat Form", "zone": "Thousand Needles", "subzone": "Darkcloud Pinnacle",
+      "healthMax": 1200, "manaMax": 900, "group": { "kind": "solo", "size": 1 }, "healerYards": 140, "log": 14,
+      "seconds": 30, "taken": 995, "hits": 8, "healed": 300,
+      "killer": { "name": "Steelsnap", "spell": "Bite", "amount": 240, "overkill": 45 },
+      "attackers": [
+        { "name": "Steelsnap", "npcId": 9001, "level": 30, "from": "unit", "rank": "normal", "damage": 740, "hits": 5, "biggest": 240, "spell": "Bite", "first": 0 },
+        { "name": "Pesterhide Snarler", "npcId": 9002, "level": 29, "from": "db", "rank": "normal", "damage": 165, "hits": 2, "biggest": 85, "spell": "melee", "first": 16 },
+        { "name": "Pesterhide Snarler", "npcId": 9002, "level": 29, "from": "db", "rank": "normal", "damage": 90, "hits": 1, "biggest": 90, "spell": "melee", "first": 18 }
+      ],
+      "casts": [ { "name": "Claw", "n": 1 }, { "name": "Healing Touch", "n": 1 }, { "name": "Rip", "n": 0, "failed": 1 } ],
+      "pressed": { "panic": 0, "heal": 1 }, "debuffs": [ { "name": "Rend", "from": "Pesterhide Snarler" } ],
+      "timeline": [
+        { "t": -20, "k": "hit", "who": "Steelsnap", "what": "melee", "amount": 120 },
+        { "t": -13, "k": "debuff", "who": "Pesterhide Snarler", "what": "Rend" },
+        { "t": -8, "k": "heal", "who": "Turok", "what": "Healing Touch", "amount": 300 },
+        { "t": -2, "k": "failed", "what": "Rip", "over": "Not enough energy" },
+        { "t": 0, "k": "hit", "who": "Steelsnap", "what": "Bite", "amount": 240, "over": 45 },
+        { "t": 0, "k": "died", "who": "Turok" }
+      ],
+      "causes": [ "over-level", "multi-pull", "add" ],
+      "verdict": "3 mobs: Steelsnap (30, +2), 2 Pesterhide Snarler (29, +1); 30 s fight; Panic not used" } } },
+    { "time": 500, "kind": "death", "subject": "no step", "data": { "level": 20, "record": {
+      "v": 1, "level": 20, "class": "WARRIOR", "zone": "The Barrens", "subzone": "",
+      "group": { "kind": "party", "size": 3, "members": [ { "level": 21, "class": "PRIEST", "health": 40 }, { "level": 19, "class": "MAGE", "dead": true } ] },
+      "log": 6, "seconds": 12, "taken": 1070, "hits": 3, "healed": 160,
+      "killer": { "name": "Ogre Brute", "spell": "melee", "amount": 420, "overkill": 90 },
+      "attackers": [ { "name": "Ogre Brute", "npcId": 9003, "level": 22, "from": "unit", "rank": "elite", "damage": 1070, "hits": 3, "biggest": 420, "spell": "melee", "first": 0 } ],
+      "casts": [ { "name": "Healing Potion", "n": 1 } ], "pressed": { "panic": 1, "heal": 0 }, "debuffs": {}, "timeline": [],
+      "causes": [ "over-level", "elite", "group" ],
+      "verdict": "1 mob: Ogre Brute (22, +2, elite); 12 s fight; Panic used 1x; in a party of 3" } } }
+  ]
+}
