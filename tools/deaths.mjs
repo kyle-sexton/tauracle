@@ -101,7 +101,7 @@ export function aggregate(entries) {
     zones.set(zone, (zones.get(zone) ?? 0) + 1);
     for (const c of list(r.causes)) causes.set(c, (causes.get(c) ?? 0) + 1);
   }
-  const out = [`${deaths.length} deaths${unrecorded ? `, ${unrecorded} saved before the death recorder` : ''}`];
+  const out = [`${deaths.length} death${deaths.length === 1 ? '' : 's'}${unrecorded ? `, ${unrecorded} saved before the death recorder` : ''}`];
   if (zones.size) out.push(`  By zone: ${counted(zones)}`);
   if (causes.size) out.push(`  By cause: ${counted(causes)}`);
   return out;
