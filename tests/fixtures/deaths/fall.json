@@ -1,0 +1,11 @@
+{
+  "licence": "synthetic",
+  "player": { "guid": "Player-1-0000BBBB", "level": 12, "class": "DRUID", "zone": "Mulgore", "subzone": "Red Rocks", "healthMax": 400, "manaMax": 350 },
+  "visible": [],
+  "npcs": {},
+  "events": [
+    ["CLEU", 500, "ENVIRONMENTAL_DAMAGE", false, "", "", 0, 0, "Player-1-0000BBBB", "Turok", 1297, 0, "FALLING", 312, 140, 1],
+    ["CLEU", 500, "UNIT_DIED", false, "", "", 0, 0, "Player-1-0000BBBB", "Turok", 1297, 0],
+    ["PLAYER_DEAD"]
+  ]
+}
