@@ -236,6 +236,7 @@ function DangerPins:Death()
     uiMapId = uiMapId, x = x, y = y, level = api.PlayerLevel(), step = step and step.id, index = step and step.index,
     position = current and current.position, danger = self.shown or "none",
     combatSeconds = fighting and (now - self.combatFrom) or nil,
+    record = ns.DeathRecorder and ns.DeathRecorder:Close() or nil,
   })
 end
 

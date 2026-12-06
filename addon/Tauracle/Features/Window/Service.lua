@@ -2,7 +2,7 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
-local Window = { tab = "now", reports = {}, logKind = "all", extra = { now = {} } }
+local Window = { tab = "now", reports = {}, logKind = "all", extra = { now = {}, tools = {} } }
 
 function Window:Extend(tab, fn)
   local list = self.extra[tab]
@@ -80,7 +80,9 @@ local BUILD = {
       local shared, agreed = ns.QuestShare:Counts()
       spots = { own = own, caves = caves, shared = shared, agreed = agreed }
     end
-    return ns.WindowModels.Tools(self.reports.tools, sources, spots)
+    local sections = ns.WindowModels.Tools(self.reports.tools, sources, spots)
+    for _, s in ipairs(extraSections(self, "tools")) do table.insert(sections, #sections, s) end
+    return sections
   end,
 }
 
