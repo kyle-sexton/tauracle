@@ -129,6 +129,35 @@ function Threat.Warning(pull, level, back)
   return text .. ": start it at full health."
 end
 
+function Threat.Around(input)
+  local spot, w, h = input.spot, input.width, input.height
+  local spawns = input.source:Near(spot.uiMapId, spot.x, spot.y, Threat.AGGRO_MAX / w, Threat.AGGRO_MAX / h) or {}
+  local groups, order, mobs = {}, {}, {}
+  for _, s in ipairs(spawns) do
+    local mob = input.source:Mob(s.npcId)
+    local yards = math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2)
+    if hostile(mob, input.faction) and yards <= Threat.Aggro(mob.maxLevel, input.level) then
+      mobs[#mobs + 1] = { level = mob.maxLevel, rank = mob.rank }
+      local g = groups[mob.id]
+      if not g then
+        g = { mob = mob, n = 0 }
+        groups[mob.id], order[#order + 1] = g, g
+      end
+      g.n = g.n + 1
+    end
+  end
+  if #mobs == 0 then return { text = "no hostile mob within reach", score = 0, count = 0 } end
+  table.sort(order, function(a, b)
+    if a.mob.maxLevel ~= b.mob.maxLevel then return a.mob.maxLevel > b.mob.maxLevel end
+    return a.mob.name < b.mob.name
+  end)
+  local parts = {}
+  for i, g in ipairs(order) do
+    parts[i] = string.format("%d %s (%s%d)", g.n, g.mob.name, g.mob.rank ~= "normal" and (g.mob.rank .. ", ") or "", g.mob.maxLevel)
+  end
+  return { text = #mobs .. (#mobs == 1 and " hostile mob" or " hostile mobs") .. " within reach: " .. table.concat(parts, ", "), score = Threat.Score(mobs, input.level), count = #mobs }
+end
+
 Threat.MAX_SPOTS = 20
 
 function Threat.Objective(o, ctx)

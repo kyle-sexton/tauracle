@@ -184,3 +184,27 @@ describe("A quest's threat: the median spot of each kill objective, the worst ob
     expect({ q.pull.target.name, q.back }).to_equal({ "Galak Mauler", 28 })
   end)
 end)
+
+describe("The hostile mobs within reach of a spot, with no target (the death record)", function()
+  local SPOTS = { { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 }, { 2, 0.53, 0.5 }, { 4, 0.5, 0.501 }, { 6, 0.509, 0.5 } }
+  local CASES = {
+    { "Horde at 28: Steelsnap and two Snarlers; not the far Snarler, the Brave or the grey Scout", 28, "Horde",
+      "3 hostile mobs within reach: 1 Steelsnap (30), 2 Pesterhide Snarler (29)", 9.8496 },
+    { "Alliance at 28: the Brave too", 28, "Alliance",
+      "4 hostile mobs within reach: 1 Freewind Brave (elite, 30), 1 Steelsnap (30), 2 Pesterhide Snarler (29)", nil },
+  }
+  for _, c in ipairs(CASES) do
+    it(c[1], function()
+      local around = T.Around({ spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = c[2],
+        faction = c[3], source = source(SPOTS) })
+      expect(around.text).to_equal(c[4])
+      if c[5] then expect(near(around.score, c[5])).to_equal(true) end
+    end)
+  end
+
+  it("says so when none is near", function()
+    local around = T.Around({ spot = { uiMapId = 9, x = 0.1, y = 0.1 }, width = MAP_YARDS, height = MAP_YARDS, level = 28,
+      faction = "Horde", source = source(SPOTS) })
+    expect({ around.text, around.score }).to_equal({ "no hostile mob within reach", 0 })
+  end)
+end)
