@@ -18,14 +18,14 @@ const ROWS = [
   ['objectives', ['game', 'wowhead', 'questie'], (i) => [{ kind: 'item', id: 100 + i, name: `x${i}` }]],
   ['location:item:1', ['learned', 'game', 'wowhead', 'questie'], (i) => [{ uiMapId: 1, x: 0.1 + i * 0.2, y: 0.5 }]],
   ['itemSource:1', ['learned', 'wowhead', 'questie'], (i) => [{ kind: 'npc', id: 100 + i }]],
-  ['start', ['game', 'wowhead', 'questie', 'foreverdb'], (i) => ({ kind: 'npc', id: 100 + i, points: [] })],
-  ['end', ['game', 'wowhead', 'questie', 'foreverdb'], (i) => ({ kind: 'npc', id: 100 + i, points: [] })],
+  ['start', ['game', 'foreverdb', 'wowhead', 'questie'], (i) => ({ kind: 'npc', id: 100 + i, points: [] })],
+  ['end', ['game', 'foreverdb', 'wowhead', 'questie'], (i) => ({ kind: 'npc', id: 100 + i, points: [] })],
 ];
 
 for (const [field, rank, value] of ROWS) {
   test(`precedence ${field}: ${rank.join(' > ')}; each source wins once every better one is missing`, () => {
     for (let top = 0; top < rank.length; top += 1) {
-      const candidates = Object.fromEntries(rank.slice(top).map((s, i) => [s, { value: value(top + i), url: `https://src/${s}`, checkedAt: 't' }]));
+      const candidates = Object.fromEntries(rank.slice(top).map((s, i) => [s, { value: value(top + i), url: `https://src/${s}`, checkedAt: 't', ...(s === 'foreverdb' ? { seen: true } : {}) }]));
       const d = decide(field, candidates);
       assert.equal(d.winner, rank[top], `${field} with ${rank.slice(top).join(',')}`);
       assert.equal(d.override === null, rank[top] === 'questie', 'an override exactly when the winner is not QuestieDB');
@@ -59,23 +59,23 @@ test('a winner that agrees with QuestieDB writes no override; the disagreement w
   assert.deepEqual(d.disagree, ['wowhead']);
 });
 
-// ---- ForeverDB's seen-in-Forever flag breaks a Wowhead/QuestieDB tie.
+// ---- ForeverDB's seen-in-Forever flag places it above Wowhead (seen) or with QuestieDB (not seen).
 
 const near = (id, x) => ({ kind: 'npc', id, points: [{ uiMapId: 1450, x, y: 0.4 }] });
-const TIE = [
-  ['seen and agreeing with QuestieDB: QuestieDB stands', { seen: true, value: { kind: 'npc', id: null, points: [{ uiMapId: 1450, x: 0.36, y: 0.4 }] } }, 'questie'],
-  ['not seen in Forever: Wowhead wins', { seen: false, value: { kind: 'npc', id: null, points: [{ uiMapId: 1450, x: 0.36, y: 0.4 }] } }, 'wowhead'],
-  ['seen and agreeing with Wowhead: Wowhead wins', { seen: true, value: near(7, 0.8) }, 'wowhead'],
+const SEEN = [
+  ['seen and agreeing with QuestieDB: ForeverDB wins and the QuestieDB value stands', { seen: true, value: { kind: 'npc', id: null, points: [{ uiMapId: 1450, x: 0.36, y: 0.4 }] } }, 'foreverdb', false],
+  ['not seen in Forever: Wowhead wins', { seen: false, value: { kind: 'npc', id: null, points: [{ uiMapId: 1450, x: 0.36, y: 0.4 }] } }, 'wowhead', true],
+  ['seen and agreeing with Wowhead: ForeverDB wins with an override', { seen: true, value: near(7, 0.8) }, 'foreverdb', true],
 ];
-for (const [name, fdb, winner] of TIE) {
-  test(`ForeverDB tie-break, ${name}`, () => {
+for (const [name, fdb, winner, overrides] of SEEN) {
+  test(`ForeverDB, ${name}`, () => {
     const d = decide('start', {
       wowhead: { value: near(7, 0.8), url: 'u' },
       questie: { value: { kind: null, id: null, points: [{ uiMapId: 1450, x: 0.36, y: 0.4 }] }, file: 'q' },
       foreverdb: { ...fdb, url: 'f' },
     });
     assert.equal(d.winner, winner);
-    assert.equal(d.override === null, winner === 'questie');
+    assert.equal(d.override !== null, overrides);
   });
 }
 

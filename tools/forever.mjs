@@ -61,7 +61,7 @@ export function reportOf(manifest) {
 
 /** The unresolved section: per type and field the disagreements no data/authority.json rule settles, with example ids. */
 export function formatUnresolved(report) {
-  const lines = ['unresolved (disagreements no data/authority.json rule settles; the winner is the first source in preference):'];
+  const lines = ['unresolved (disagreements no data/authority.json rule settles; the store keeps no winner for them):'];
   for (const t of report.types) {
     if (t.unresolved === null) {
       lines.push(`  ${t.type}: not recorded (store merged before the authority table; run normalize --force)`);
