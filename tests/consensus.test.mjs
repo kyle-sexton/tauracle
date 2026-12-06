@@ -329,6 +329,40 @@ test('a quest whose objective NPC page has no g_mapperData decides without that 
   assert.equal(r.overrides[30]['location:item:15882'], undefined);
 });
 
+/** A run of quest 123 alone: Wowhead and QuestieDB have no quest 123, ForeverDB says item `itemId` starts it. */
+function itemStart(itemId, name) {
+  const fdb = JSON.stringify({ seenInForever: true, starts: [{ type: 'item', id: itemId, name }] });
+  const pages = { ...PAGES, 'https://nether.wowhead.com/forever/tooltip/quest/123': '{"error":"Entity not found"}', [`${WH}/npc=299`]: 'wowhead-npc-299.html' };
+  const h = harness({ pages, cachedUrls: Object.keys(pages), foreverdb: async (id) => (id === 123 ? fdb : null) });
+  return { ...h, deps: { ...h.deps, questIds: [123] } };
+}
+
+test('a quest an item starts takes its start spots from where the item comes from (its Wowhead item page sources)', async () => {
+  const h = itemStart(15882, 'Half Pendant of Aquatic Endurance');
+  const r = await runConsensus(h.deps);
+  assert.deepEqual(h.reads.filter((l) => l.startsWith(`${WH}/item=15882 `)), [`${WH}/item=15882 Infinity`], 'a cached item page is not read again for a quest Wowhead lacks');
+  const start = r.overrides[123].start;
+  assert.equal(start.source, 'foreverdb');
+  assert.deepEqual([start.value.kind, start.value.id, start.value.name], ['item', 15882, 'Half Pendant of Aquatic Endurance']);
+  assert.deepEqual(start.value.from.map((s) => `${s.kind}:${s.id}`), ['object:177790', 'object:177844'], 'the Strange Lockboxes on its item page');
+  assert.deepEqual(start.value.points[0], { uiMapId: 1421, x: 0.296, y: 0.294 }, 'where object 177844 stands');
+});
+
+test('an item start reads at most MAX_SOURCE_PAGES source pages and says how many it left', async () => {
+  const h = itemStart(750, 'Tough Wolf Meat');
+  const r = await runConsensus(h.deps);
+  const start = r.overrides[123].start.value;
+  assert.deepEqual(start.from.map((s) => s.id), [69, 299, 704]);
+  assert.ok(start.points.length > 0 && start.points.every((p) => p.uiMapId === 1429), 'Young Wolf (npc 299) spawns in Elwynn Forest');
+  assert.ok(r.lines.includes('quest=123 skipped source=wowhead start=item:750 pages=1 reason="only the first 3 source pages are read"'));
+  assert.ok(!h.reads.some((l) => l.startsWith(`${WH}/npc=705 `)));
+});
+
+test('a quest an item starts keeps kind item and no spots when the item page cannot be read', async () => {
+  const r = await runConsensus(itemStart(1307, 'Gold Pickup Schedule').deps);
+  assert.deepEqual(r.overrides[123].start.value, { kind: 'item', id: 1307, name: 'Gold Pickup Schedule', points: [] });
+});
+
 test('a --quest run keeps the other quests\' overrides; a full run replaces them', async () => {
   const existing = { 7: { objectives: { value: [], source: 'wowhead', url: 'u', checkedAt: 't', others: {} } } };
   const one = await runConsensus({ ...harness().deps, questIds: [30], existing, merge: true });
