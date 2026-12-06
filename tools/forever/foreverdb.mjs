@@ -29,7 +29,9 @@ const BASE = 'https://api.foreverdb.net/api/v1';
 const LEGACY_HOST = 'foreverdb.net';
 const DAY_MS = 86400000;
 const USER_AGENT = 'tauracle-forever-collector/1.0';
-export const DEFAULTS = { pageSize: 100, perMinute: 30, dailyLimit: 5000, metaMaxAgeDays: 1, changesMaxAgeDays: 1, retryAfterSeconds: 60, maxRetries: 5 };
+export const DEFAULTS = { pageSize: 100, perMinute: 30, dailyLimit: 5000, metaMaxAgeDays: 1, changesMaxAgeDays: 1, retryAfterSeconds: 60, serverRetrySeconds: 5, maxRetries: 5 };
+/** Server and network failures a later try can pass: retried after serverRetrySeconds, doubling each time. */
+const TRANSIENT = /^(HTTP_50[0234]|NETWORK)$/;
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
@@ -438,6 +440,14 @@ export async function collect(opts) {
           log(`retry source=${SOURCE} status=429 waitMs=${wait} attempt=${attempt + 1}`);
           await sleep(wait);
           continue;
+        }
+        if (TRANSIENT.test(error.code ?? '')) {
+          if (attempt < settings.maxRetries) {
+            const wait = settings.serverRetrySeconds * 1000 * 2 ** attempt;
+            log(`retry source=${SOURCE} code=${error.code} waitMs=${wait} attempt=${attempt + 1}`);
+            await sleep(wait);
+            continue;
+          }
         }
         if (error.code === 'HTTP_402') {
           usage.requests = Math.max(usage.requests, settings.dailyLimit);

@@ -278,6 +278,40 @@ test('a 429 waits its Retry-After and retries the same page', async (t) => {
   assert.equal(s.records('item').length, 5);
 });
 
+test('a 502, 503 or network failure waits with doubling backoff and retries the same page, each try counted', async (t) => {
+  const s = sandbox(t);
+  const replies = [{ status: 502, text: 'Bad Gateway' }, { status: 503, text: 'Unavailable' }, { status: 504, text: 'Timeout' }];
+  let network = true;
+  s.api.state.reply = (url) => {
+    if (url.includes('/spells?') && replies.length) return replies.shift();
+    if (network && url.includes('/zones?')) {
+      network = false;
+      throw new Error('The operation was aborted due to timeout');
+    }
+    return null;
+  };
+  const result = await s.run();
+  assert.equal(result.stopped, undefined);
+  const waits = s.time.sleeps.filter((ms) => ms > 2000);
+  assert.deepEqual(waits, [5000, 10000, 20000, 5000], 'spells 5, 10 and 20 s, zones 5 s');
+  assert.equal(s.api.calls.filter((c) => c.url.includes('/spells?')).length, 4);
+  assert.equal(s.records('spell').length, 2);
+  assert.equal(s.records('zone').length, 2);
+  assert.equal(s.state().usage.requests, FULL_PULL + 4, 'every retry counts against the daily limit');
+  assert.deepEqual(s.manifest().types.spell.failed, []);
+});
+
+test('a page still failing with 5xx after maxRetries retries is recorded as failed and the pull goes on', async (t) => {
+  const s = sandbox(t, { foreverdb: { maxRetries: 2 } });
+  s.api.state.reply = (url) => (url.includes('/spells?') ? { status: 500, text: 'oops' } : null);
+  const result = await s.run();
+  assert.equal(result.stopped, undefined);
+  assert.equal(s.api.calls.filter((c) => c.url.includes('/spells?')).length, 3, 'one try and 2 retries');
+  assert.deepEqual(s.manifest().types.quest.failed, []);
+  assert.equal(s.records('item').length, 5);
+  assert.ok(s.lines.some((l) => /^failed source=foreverdb path=\/spells\?limit=2&offset=0 code=HTTP_500$/.test(l)), s.lines.join('\n'));
+});
+
 test('a 402 (subscription_required) marks the day spent and stops', async (t) => {
   const s = sandbox(t);
   s.api.state.reply = (url) => (url.includes('/spells') ? { status: 402, text: '{"code":"subscription_required"}' } : null);
