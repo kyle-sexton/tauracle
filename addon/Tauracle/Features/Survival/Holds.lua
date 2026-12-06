@@ -17,13 +17,14 @@ local function openKills(q)
   local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
   local info = answer and answer.value
   local log = api.QuestObjectives(q)
-  local out = {}
+  local out, open = {}, {}
   for i, o in ipairs(info and info.objectives or {}) do
     if KILL[o.kind] and o.npcs and #o.npcs > 0 and not (log[i] and log[i].finished) then
       out[#out + 1] = { npcs = o.npcs, need = (log[i] and log[i].required) or o.count, points = o.points, mobs = o.mobs }
+      open[#open + 1] = i
     end
   end
-  return out, info
+  return out, info, table.concat(open, ",")
 end
 
 local function spawnsOf(_, npcId)
@@ -34,9 +35,9 @@ end
 function Holds:Assess(q, level)
   level = level or api.PlayerLevel() or 1
   local faction = api.PlayerFaction()
-  local key = q .. ":" .. level .. ":" .. tostring(faction)
+  local kills, info, open = openKills(q)
+  local key = q .. ":" .. level .. ":" .. tostring(faction) .. ":" .. open
   if self.assessed[key] == nil then
-    local kills, info = openKills(q)
     local a = #kills > 0 and ns.Threat and ns.Mobs and ns.Threat.Quest(kills, { level = level, faction = faction, source = ns.Mobs,
       size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf }) or nil
     if a then a.questId, a.questName = q, info and info.name or ("quest " .. q) end
@@ -86,7 +87,7 @@ end
 
 function Holds:Forget() self.assessed = {} end
 
-for _, event in ipairs({ "QUEST_LOG_UPDATE", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD" }) do
+for _, event in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD" }) do
   ns.Events:On(event, function() Holds:Forget() end)
 end
 ns.Features:OnChange("threatHold", function()

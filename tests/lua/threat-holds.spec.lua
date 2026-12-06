@@ -69,6 +69,13 @@ describe("Threat holds for the quests in the log", function()
     expect({ e.kind, e.subject, e.data.back, e.data.pull }).to_equal({ "threat-hold", STEELSNAP, 32, 3 })
   end)
 
+  it("lets go once the log shows the kill objective finished, with no event needed", function()
+    api.QuestObjectives = function() return { { required = 1, finished = true } } end
+    expect(H:Held(STEELSNAP) or "none").to_equal("none")
+    api.QuestObjectives = function() return { { required = 1, finished = false } } end
+    expect(H:Held(STEELSNAP)).to_equal(32)
+  end)
+
   it("holds nothing with the setting off", function()
     H:Forget()
     ns.Settings:Set("threatHold", false)
