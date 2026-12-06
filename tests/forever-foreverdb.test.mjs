@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collect } from '../tools/forever/foreverdb.mjs';
+import { collect, questAnswers } from '../tools/forever/foreverdb.mjs';
+import { parseForeverDb } from '../tools/consensus.mjs';
 
 const root = join(import.meta.dirname, '..');
 const FIXTURE = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'forever', 'foreverdb', 'api.json'), 'utf8'));
@@ -220,6 +221,23 @@ test('every new answer is kept with its attribution: singles, paged lists, gathe
   }
   assert.deepEqual(s.manifest().docs.bis, { entries: 25, hash: s.manifest().docs.bis.hash });
   assert.equal(s.manifest().docs.endgame.entries, 1);
+});
+
+test('questAnswers serves consensus each collected quest with its start and end spots, and makes no request', async (t) => {
+  const s = sandbox(t);
+  await s.run();
+  const calls = s.api.calls.length;
+  const answer = questAnswers(join(s.dir, 'forever', 'out', 'foreverdb'));
+  assert.deepEqual(parseForeverDb(answer(783)), {
+    seen: true,
+    start: { kind: 'npc', id: 823, points: [{ uiMapId: 1429, x: 0.4817, y: 0.4295 }] },
+    end: { kind: 'npc', id: 197, points: [{ uiMapId: 1429, x: 0.4892, y: 0.4161 }] },
+  });
+  assert.deepEqual(parseForeverDb(answer(5)), { seen: false, start: { kind: 'npc', id: 240, points: [{ uiMapId: 1429, x: 0.421, y: 0.6593 }] }, end: { kind: 'object', id: 2002, points: [] } });
+  assert.deepEqual(parseForeverDb(answer(9001)).start, { kind: 'item', id: 90011, points: [] });
+  assert.equal(answer(424242), null, 'a quest ForeverDB does not list');
+  assert.equal(questAnswers(join(s.dir, 'nothing')), null, 'no collector output');
+  assert.equal(s.api.calls.length, calls);
 });
 
 test('the same input bytes give the same output bytes', async (t) => {

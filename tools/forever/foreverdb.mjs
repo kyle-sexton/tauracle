@@ -670,6 +670,28 @@ export async function collect(opts) {
 
 class KnownPage extends Error {}
 
+/**
+ * The collected quests as tools/consensus.mjs reads them, with no request: (questId) -> the quest's list-row answer
+ * text ({ data: { id, knownInForever, starts, ends } }, each start or end with its npc or object's first spawn as its
+ * location) or null when ForeverDB lists no such quest. Null when outDir holds no quest.jsonl.
+ */
+export function questAnswers(outDir = join(repoRoot, 'data', 'forever', 'out', SOURCE)) {
+  const questPath = join(outDir, 'quest.jsonl');
+  if (!existsSync(questPath)) return null;
+  const lines = (type) => {
+    const path = join(outDir, `${type}.jsonl`);
+    return existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  };
+  const spots = new Map(['npc', 'object'].flatMap((type) => lines(type).map((r) => [`${type}:${r.id}`, r.fields.spawns?.[0] ?? null])));
+  const quests = new Map(lines('quest').map((r) => [r.id, r.fields]));
+  const end = (e) => ({ type: e.kind, id: e.id, location: spots.get(`${e.kind}:${e.id}`) ?? null });
+  return (questId) => {
+    const q = quests.get(Number(questId));
+    if (!q) return null;
+    return JSON.stringify({ data: { id: Number(questId), knownInForever: q.seenInForever, starts: list(q.starts).map(end), ends: list(q.ends).map(end) } });
+  };
+}
+
 /** The live transport: web.mjs's plain fetch (its User-Agent and Accept replaced by ours through the headers). */
 function liveTransport(config) {
   const { plain } = liveOptions(config);

@@ -1,25 +1,31 @@
-// Quest-data consensus (D37, D38): for the route's quests (both factions) and the quests the game recorded
-// (data/observed/quests.json), reads each source per field, picks the winner by PRECEDENCE, logs every disagreement,
-// and writes data/overrides/quests.json with only the fields whose winner differs from QuestieDB, each citing its
-// source. No LLM and no guessing: every value comes from a parser below. Usage:
-//   node tools/consensus.mjs [--quest <id>] [--dry-run] [--max-pages <n>] [--budget daily|research]
-//                            [--config <tauracle.config.json>] [--data <data/quests>] [--observed <file>] [--questie <QuestieDB folder>]
-//                            [--cache-only] [--out <folder for quests.json and checked.json, default data/overrides>]
-//                            [--all] [--tooltip-max-age <days>] [--tooltip-fresh <file: JSON array of quest ids>]
-// Quest tooltips are read again after --tooltip-max-age days (default 1); the ids --tooltip-fresh names are read again
-// now. tools/forever.mjs --daily passes 7 and the quests its tooltip step fetched on a day the build gate held.
-// --all checks every QuestieDB quest in data/quests as well as the route and the game record, merges into the existing
-// overrides, prints `progress done=<n>/<total> pages=<p> credits=<c>` every PROGRESS_EVERY quests and writes
-// quests.json and checked.json at each of those lines, so a killed run resumes from what it wrote and the page cache.
-// Wowhead pages (Firecrawl raw HTML through tools/web.mjs, one credit each) are read only when a quest is new to the
-// raw cache, its tooltip hash changed, or QuestieDB's version changed (data/overrides/checked.json); otherwise the
-// cached page is used. A page whose fetch failed is recorded in checked.json (`failed`: url -> { at, reason, code,
-// tooltipHash, questieVersion }); tools/web.mjs failureClass sorts it: a transient failure (5xx, 429, network,
-// challenge page) is tried again on the next run, a permanent one only after RETRY_DAYS or when the quest's inputs
-// change. --all takes the shared run lock (tools/forever/lib/runlock.mjs); a blocked run logs that and exits 0. A quest with
-// a page it could not read keeps its existing override unchanged. ForeverDB is read only with tauracle.config.json `foreverdb.apiKey`.
-// QuestieDB objective `count` in data/quests is not a count (the dump writes QuestieDB's icon type there), so it is
-// never read; counts come from the game or Wowhead only.
+/**
+ * Quest-data consensus (D37, D38): for the route's quests (both factions) and the quests the game recorded
+ * (data/observed/quests.json), reads each source per field, picks the winner by PRECEDENCE, logs every disagreement,
+ * and writes data/overrides/quests.json with only the fields whose winner differs from QuestieDB, each citing its
+ * source. No LLM and no guessing: every value comes from a parser below. Usage:
+ *   node tools/consensus.mjs [--quest <id>] [--dry-run] [--max-pages <n>] [--budget daily|research]
+ *                            [--config <tauracle.config.json>] [--data <data/quests>] [--observed <file>] [--questie <QuestieDB folder>]
+ *                            [--cache-only] [--out <folder for quests.json and checked.json, default data/overrides>]
+ *                            [--all] [--tooltip-max-age <days>] [--tooltip-fresh <file: JSON array of quest ids>]
+ *                            [--foreverdb <the ForeverDB collector's out/foreverdb folder>]
+ * Quest tooltips are read again after --tooltip-max-age days (default 1); the ids --tooltip-fresh names are read again
+ * now. tools/forever.mjs --daily passes 7 and the quests its tooltip step fetched on a day the build gate held.
+ * --all checks every QuestieDB quest in data/quests as well as the route and the game record, merges into the existing
+ * overrides, prints `progress done=<n>/<total> pages=<p> credits=<c>` every PROGRESS_EVERY quests and writes
+ * quests.json and checked.json at each of those lines, so a killed run resumes from what it wrote and the page cache.
+ * Wowhead pages (Firecrawl raw HTML through tools/web.mjs, one credit each) are read only when a quest is new to the
+ * raw cache, its tooltip hash changed, or QuestieDB's version changed (data/overrides/checked.json); otherwise the
+ * cached page is used. A page whose fetch failed is recorded in checked.json (`failed`: url -> { at, reason, code,
+ * tooltipHash, questieVersion }); tools/web.mjs failureClass sorts it: a transient failure (5xx, 429, network,
+ * challenge page) is tried again on the next run, a permanent one only after RETRY_DAYS or when the quest's inputs
+ * change. --all takes the shared run lock (tools/forever/lib/runlock.mjs); a blocked run logs that and exits 0. A quest with
+ * a page it could not read keeps its existing override unchanged. ForeverDB quests come from the collector's output
+ * (tools/forever/foreverdb.mjs questAnswers, --foreverdb <its out/foreverdb folder>, default data/forever/out/foreverdb):
+ * consensus makes no ForeverDB request, so it never spends the account's daily calls; the list rows the collector reads
+ * carry starts, ends and chain, so no quest detail call is needed.
+ * QuestieDB objective `count` in data/quests is not a count (the dump writes QuestieDB's icon type there), so it is
+ * never read; counts come from the game or Wowhead only.
+ */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -27,6 +33,7 @@ import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from './config.mjs';
 import { compileInstalled, readQuestData, routeQuestIds } from './route.mjs';
 import { failureClass, fetchPage, liveOptions, rawBody, slug } from './web.mjs';
+import { questAnswers } from './forever/foreverdb.mjs';
 import { withRunLock } from './forever/lib/runlock.mjs';
 import { sameValue, textKey } from './forever/values.mjs';
 
@@ -217,7 +224,8 @@ export function itemSources(html) {
     .sort(byKindId);
 }
 
-const fdbPoint = (e) => {
+const fdbPoint = (end) => {
+  const e = end.location && typeof end.location === 'object' ? end.location : end;
   const uiMapId = e.uiMapId ?? e.uiMapID ?? e.mapId;
   if (!Number.isFinite(uiMapId) || !Number.isFinite(e.x) || !Number.isFinite(e.y)) return [];
   return e.x > 1 || e.y > 1 ? [pct([e.x, e.y], uiMapId)] : [{ uiMapId, x: round(e.x), y: round(e.y) }];
@@ -226,7 +234,8 @@ const fdbEnd = (list) => {
   const e = (Array.isArray(list) ? list : list ? [list] : [])[0];
   const id = e?.id ?? e?.npcId ?? e?.objectId;
   if (!Number.isFinite(id)) return null;
-  const kind = e.objectId !== undefined || /object/i.test(e.type ?? e.kind ?? '') ? 'object' : 'npc';
+  const type = e.type ?? e.kind ?? '';
+  const kind = e.objectId !== undefined || /object/i.test(type) ? 'object' : /^item$/i.test(type) ? 'item' : 'npc';
   return { kind, id, points: fdbPoint(e) };
 };
 
@@ -242,7 +251,7 @@ export function parseForeverDb(json) {
     throw new ParseError('ForeverDB response is not JSON');
   }
   const r = data?.data ?? data?.quest ?? data ?? {};
-  const flag = [r.seenInForever, r.seen, r.observed].find((v) => typeof v === 'boolean');
+  const flag = [r.seenInForever, r.knownInForever, r.seen, r.observed].find((v) => typeof v === 'boolean');
   const source = typeof r.source === 'string' ? r.source : '';
   const seen = flag ?? (/classic|cmangos/i.test(source) ? false : /forever/i.test(source) ? true : null);
   return { seen, start: fdbEnd(r.starts ?? r.start), end: fdbEnd(r.ends ?? r.end) };
@@ -505,7 +514,7 @@ const headerDate = (text) => /^fetchedAt: (.+)$/m.exec(text)?.[1] ?? null;
 /**
  * One consensus run. deps: { questIds, questie: Map id->row, observed: {id: entry}, questieVersion, state: {id:
  * {tooltipHash, questieVersion}}, existing: overrides object, read(url, { raw, maxAgeDays }) -> { via, text }
- * (tools/web.mjs fetchPage), cached(url, raw) -> boolean, foreverdb(id) -> json text | null (null: no key),
+ * (tools/web.mjs fetchPage), cached(url, raw) -> boolean, foreverdb(id) -> json text | null (itself null: no ForeverDB data),
  * areas, maxPages, merge, every, progress(line), checkpoint({ overrides, state }), tooltipMaxAgeDays (default 1),
  * tooltipFresh (Set of quest ids whose tooltip is read again now) }. Every `every` quests and after
  * the last, progress gets `progress done=<n>/<total> pages=<p> credits=<c> failed=<f>` and checkpoint the results so far.
@@ -524,7 +533,7 @@ export async function runConsensus(deps) {
   let failures = 0;
   const readPages = new Set();
   const failedNow = new Map();
-  if (!foreverdb) lines.push('skipped source=foreverdb reason="no foreverdb.apiKey in tauracle.config.json"');
+  if (!foreverdb) lines.push('skipped source=foreverdb reason="no ForeverDB quests from tools/forever/foreverdb.mjs"');
 
   /**
    * A raw Wowhead page: cached unless `force`; null (logged, `quest.unread` set) when the page budget, a credit
@@ -679,7 +688,7 @@ async function main() {
   const { values: cli } = parseArgs({
     options: {
       quest: { type: 'string' }, all: { type: 'boolean' }, 'tooltip-max-age': { type: 'string' }, 'tooltip-fresh': { type: 'string' }, 'dry-run': { type: 'boolean' }, 'cache-only': { type: 'boolean' }, 'max-pages': { type: 'string' }, budget: { type: 'string' },
-      config: { type: 'string' }, data: { type: 'string' }, observed: { type: 'string' }, questie: { type: 'string' }, out: { type: 'string' },
+      config: { type: 'string' }, data: { type: 'string' }, observed: { type: 'string' }, questie: { type: 'string' }, out: { type: 'string' }, foreverdb: { type: 'string' },
     },
   });
   if (cli.all) {
@@ -738,14 +747,8 @@ async function consensusMain(cli) {
     }
     return fetchPage(url, { ...live, raw, maxAgeDays, budget });
   };
-  const key = config.foreverdb?.apiKey;
-  const foreverdb = key ? async (id) => {
-    if (cacheOnly) throw new Error('--cache-only or --dry-run makes no ForeverDB request');
-    const res = await fetch(`${FOREVERDB}/${id}`, { headers: { 'X-API-Key': key, Accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.text();
-  } : null;
+  const answers = questAnswers(cli.foreverdb);
+  const foreverdb = answers && (async (id) => answers(id));
   const outDir = cli.out ?? join(repoRoot, 'data', 'overrides');
   const overridesPath = join(outDir, 'quests.json');
   const statePath = join(outDir, 'checked.json');
