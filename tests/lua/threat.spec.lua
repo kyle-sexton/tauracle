@@ -141,3 +141,35 @@ describe("Hold and warning", function()
     expect(T.Warning(T.Pull(i), 28, nil)).to_equal("Fury Elite (elite) is level 40 (+12). Skip it or bring help.")
   end)
 end)
+
+describe("A quest's threat: the median spot of each kill objective, the worst objective deciding", function()
+  local SPOTS = {
+    { 1, 0.2, 0.2 }, { 2, 0.205, 0.2 }, { 2, 0.2, 0.205 },
+    { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 },
+    { 1, 0.8, 0.8 },
+    { 3, 0.3, 0.7 },
+  }
+  local function ctx(level)
+    return { level = level, faction = "Horde", source = source(SPOTS), size = function(uiMapId) if uiMapId == 9 then return MAP_YARDS, MAP_YARDS end end }
+  end
+  local STEELSNAP = { npcs = { 1 }, need = 1, points = { { uiMapId = 9, x = 0.2, y = 0.2 }, { uiMapId = 9, x = 0.5, y = 0.5 }, { uiMapId = 9, x = 0.8, y = 0.8 } } }
+  local GALAK = { npcs = { 3 }, need = 5, points = { { uiMapId = 9, x = 0.3, y = 0.7 } } }
+  local CASES = {
+    { "two of three Steelsnap spots hold two Snarlers: held until 32", { STEELSNAP }, 28, 32, 3 },
+    { "the Galak alone is no hold", { GALAK }, 28, 28, 1 },
+    { "with the Galak too, Steelsnap's objective decides", { GALAK, STEELSNAP }, 28, 32, 3 },
+    { "on a map the size of which is unknown nothing is assessed", { { npcs = { 1 }, need = 1, points = { { uiMapId = 7, x = 0.2, y = 0.2 } } } }, 28, nil, nil },
+  }
+  for _, c in ipairs(CASES) do
+    it(c[1], function()
+      local q = T.Quest(c[2], ctx(c[3]))
+      expect({ q and q.back, q and (#q.pull.adds + 1) }).to_equal({ c[4], c[5] })
+    end)
+  end
+
+  it("an item dropped by two mobs is assessed per dropper, each with its own spots", function()
+    local q = T.Quest({ { npcs = { 3, 1 }, need = 1, mobs = { { points = { { uiMapId = 9, x = 0.3, y = 0.7 } } },
+      { points = { { uiMapId = 9, x = 0.5, y = 0.5 } } } } } }, ctx(28))
+    expect({ q.pull.target.name, q.back }).to_equal({ "Galak Mauler", 28 })
+  end)
+end)

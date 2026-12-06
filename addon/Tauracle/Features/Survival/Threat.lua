@@ -129,5 +129,39 @@ function Threat.Warning(pull, level, back)
   return text .. ": start it at full health."
 end
 
+Threat.MAX_SPOTS = 20
+
+function Threat.Objective(o, ctx)
+  local candidates = {}
+  for i, npcId in ipairs(o.npcs or {}) do
+    local points = (o.mobs and o.mobs[i] and o.mobs[i].points) or (#o.npcs == 1 and o.points) or {}
+    for n, p in ipairs(points) do
+      if n > Threat.MAX_SPOTS then break end
+      local w, h = ctx.size(p.uiMapId)
+      if w and h then
+        local input = { target = npcId, unique = o.need == 1 and #o.npcs == 1, spot = p, width = w, height = h,
+          level = ctx.level, faction = ctx.faction, source = ctx.source }
+        local pull = Threat.Pull(input)
+        if pull then candidates[#candidates + 1] = { input = input, pull = pull, score = Threat.PullScore(pull, ctx.level) } end
+      end
+    end
+  end
+  if #candidates == 0 then return nil end
+  table.sort(candidates, function(a, b) return a.score < b.score end)
+  return candidates[math.ceil(#candidates / 2)]
+end
+
+function Threat.Quest(objectives, ctx)
+  local worst
+  for _, o in ipairs(objectives) do
+    local c = Threat.Objective(o, ctx)
+    if c and (not worst or c.score > worst.score) then worst = c end
+  end
+  if not worst then return nil end
+  local back = Threat.HoldUntil(worst.input)
+  return { back = back, held = back == nil or back > ctx.level, pull = worst.pull, score = worst.score, spot = worst.input.spot,
+    text = Threat.Warning(worst.pull, ctx.level, back) }
+end
+
 ns.Threat = Threat
 ns.Boot:Step("Features\\Survival\\Threat.lua")
