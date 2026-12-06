@@ -34,6 +34,19 @@ local function npcPoints(lib, ids)
   return points, elite
 end
 
+local ITEM_SOURCES = 3
+local function itemDrops(lib, itemId)
+  local points, from = {}, {}
+  local function add(kind, entity, id)
+    if #from >= ITEM_SOURCES then return end
+    addPoints(points, entity.Get(id, "spawns"), POINTS)
+    from[#from + 1] = { kind = kind, name = entity.Get(id, "name") }
+  end
+  for _, npcId in ipairs(lib.Item.Get(itemId, "npcDrops") or {}) do add("npc", lib.Npc, npcId) end
+  for _, objectId in ipairs(lib.Item.Get(itemId, "objectDrops") or {}) do add("object", lib.Object, objectId) end
+  return points, from
+end
+
 local function first(lib, kind, id)
   local hints = lib.ObjectiveFirst and lib.ObjectiveFirst[kind .. "ObjectiveFirst"]
   return hints ~= nil and hints[id] == true
@@ -120,10 +133,16 @@ local function copyPoints(list)
   return out
 end
 
--- A start or end: its own spots, else where QuestieDB spawns its NPC or object (none for one QuestieDB lacks); and the
--- NPC ids that stand there.
+-- A start or end: its own spots, else where QuestieDB spawns its NPC or object (none for one QuestieDB lacks), or where
+-- QuestieDB has its item come from; the NPC ids that stand there; and for an item, { id, name, from = { { kind, name } } }.
 local function endpoint(lib, e)
   local points = copyPoints(e.points)
+  if e.kind == "item" then
+    local from = {}
+    for i, s in ipairs(e.from or {}) do from[i] = { kind = s.kind, name = s.name } end
+    if #points == 0 and e.id then points, from = itemDrops(lib, e.id) end
+    return points, {}, { id = e.id, name = e.name or lib.Item.Get(e.id, "name"), from = from }
+  end
   if #points == 0 and e.id then addPoints(points, (e.kind == "object" and lib.Object or lib.Npc).Get(e.id, "spawns")) end
   return points, (e.kind == "npc" and e.id) and { e.id } or {}
 end
@@ -185,7 +204,10 @@ local APPLY = {
       if points then o.points = copyPoints(points) end
     end
   end,
-  start = function(q, e, lib) q.starts, q.starters = endpoint(lib, e) end,
+  start = function(q, e, lib)
+    q.starts, q.starters, q.startItem = endpoint(lib, e)
+    if q.startItem then q.startItems = { q.startItem.id } end
+  end,
   ["end"] = function(q, e, lib) q.ends, q.finishers = endpoint(lib, e) end,
 }
 local ORDER = { "objectives", "itemSource", "location", "start", "end" }
@@ -205,6 +227,12 @@ local function toQuest(lib, id)
   local starts = {}
   for _, npcId in ipairs(startedBy[1] or {}) do addPoints(starts, lib.Npc.Get(npcId, "spawns")) end
   for _, objectId in ipairs(startedBy[2] or {}) do addPoints(starts, lib.Object.Get(objectId, "spawns")) end
+  local itemId, startItem = (startedBy[3] or {})[1], nil
+  if #starts == 0 and itemId then
+    local from
+    starts, from = itemDrops(lib, itemId)
+    startItem = { id = itemId, name = lib.Item.Get(itemId, "name"), from = from }
+  end
   return applyOverrides(lib, {
     id = id,
     name = Q.Get(id, "name"),
@@ -215,6 +243,7 @@ local function toQuest(lib, id)
     preQuestSingle = Q.Get(id, "preQuestSingle"),
     preQuestGroup = Q.Get(id, "preQuestGroup"),
     starts = starts,
+    startItem = startItem,
   }, { "start" })
 end
 
