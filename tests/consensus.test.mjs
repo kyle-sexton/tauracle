@@ -211,12 +211,12 @@ test('the output is deterministic: the same bytes whatever the input order, run 
   assert.ok(text.indexOf('"itemSource:15882"') < text.indexOf('"location:item:15882"') && text.indexOf('"location:item:15882"') < text.indexOf('"objectives"'));
 });
 
-test('without a ForeverDB key ForeverDB is skipped with one log line for the whole run', async () => {
+test('without the collector\'s ForeverDB quests ForeverDB is skipped with one log line for the whole run', async () => {
   const r = await runConsensus(harness().deps);
-  assert.deepEqual(r.lines.filter((l) => /foreverdb/.test(l)), ['skipped source=foreverdb reason="no foreverdb.apiKey in tauracle.config.json"']);
+  assert.deepEqual(r.lines.filter((l) => /foreverdb/.test(l)), ['skipped source=foreverdb reason="no ForeverDB quests from tools/forever/foreverdb.mjs"']);
 });
 
-test('with a key, a seen-in-Forever ForeverDB record that agrees with QuestieDB keeps QuestieDB\'s start', async () => {
+test('with the collector\'s quests, a seen-in-Forever ForeverDB record that agrees with QuestieDB keeps QuestieDB\'s start', async () => {
   const fdb = JSON.stringify({ seenInForever: true, starts: [{ type: 'npc', id: 11799, uiMapId: 1450, x: 36.52, y: 40.1 }] });
   const r = await runConsensus(harness({ foreverdb: async () => fdb }).deps);
   assert.ok(!r.lines.some((l) => /skipped source=foreverdb/.test(l)));

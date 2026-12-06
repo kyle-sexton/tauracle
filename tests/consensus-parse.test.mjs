@@ -144,3 +144,16 @@ test('ForeverDB: documented starts/ends read defensively, the seen-in-Forever fl
   assert.deepEqual(parseForeverDb(JSON.stringify({ whatever: 1 })), { seen: null, start: null, end: null });
   assert.throws(() => parseForeverDb('<html>'), /ForeverDB/);
 });
+
+test('ForeverDB: the list row shape, one start or end object with its spot under location, an item start kept as an item', () => {
+  const row = {
+    id: 9001, side: 'h', knownInForever: true, source: 'forever',
+    starts: { type: 'item', id: 90011, location: null, source: 'Classic data (CMaNGOS)' },
+    ends: { type: 'npc', id: 90012, location: { uiMapId: 1440, zone: 'Ashenvale', x: 73.7, y: 61.5, source: 'seen in WoW Forever' } },
+  };
+  assert.deepEqual(parseForeverDb(JSON.stringify({ data: row })), {
+    seen: true,
+    start: { kind: 'item', id: 90011, points: [] },
+    end: { kind: 'npc', id: 90012, points: [{ uiMapId: 1440, x: 0.737, y: 0.615 }] },
+  });
+});

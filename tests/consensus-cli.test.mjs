@@ -59,6 +59,20 @@ function runCli(t, extra) {
   return { out, outDir };
 }
 
+test('ForeverDB comes from the collector\'s output (--foreverdb), skipped with one line when there is none', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-consensus-fdb-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const rec = (type, id, fields) => JSON.stringify({ id, type, source: 'foreverdb', fields, hash: 'h' });
+  writeFileSync(join(dir, 'quest.jsonl'), `${rec('quest', 30, { seenInForever: true, starts: [{ kind: 'npc', id: 11799 }] })}\n`);
+  writeFileSync(join(dir, 'npc.jsonl'), `${rec('npc', 11799, { spawns: [{ uiMapId: 1450, x: 36.52, y: 40.1 }] })}\n`);
+  const read = runCli(t, ['--dry-run', '--foreverdb', dir]);
+  assert.match(read.out, /^quest=30 page=none sources=questie,foreverdb /m);
+  assert.doesNotMatch(read.out, /skipped source=foreverdb/);
+  const none = runCli(t, ['--dry-run', '--foreverdb', join(dir, 'missing')]);
+  assert.match(none.out, /^skipped source=foreverdb reason="no ForeverDB quests from tools\/forever\/foreverdb.mjs"$/m);
+  assert.match(none.out, /^quest=30 page=none sources=questie /m);
+});
+
 test('--dry-run writes nothing; the same run without it writes quests.json and checked.json', (t) => {
   const dry = runCli(t, ['--dry-run']);
   assert.match(dry.out, /^dry-run: wrote nothing$/m);

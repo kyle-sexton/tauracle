@@ -1,74 +1,552 @@
 {
   "licence": "synthetic",
-  "about": "Written for these tests. The envelope (every answer is {data, meta}; meta carries the build and, for lists, total and the next page), the paths and the query names (limit, offset, full=true, loot=full) follow https://foreverdb.net/developers; row field names it does not show are UNVERIFIED guesses. Keys are path?query without limit and offset.",
+  "about": "Written for these tests. The envelope (every answer is {data, meta}; meta carries the build, the attribution and, for lists, total and the next page), the paths and the query names (limit, offset, full=true, loot=full, ids, zone, mode, level, side, easy) follow the provider docs. Rows marked live-shape (quest 9001, vendor 9002, bis, gathering, buffs-nerfs) copy the field names of real answers read 2026-12-06 with invented values; other row field names are UNVERIFIED guesses. Keys are path?query without limit and offset, query keys sorted.",
   "build": "1.60.1.70790",
   "lists": {
     "/items": [
-      { "id": 25, "name": "Worn Shortsword", "quality": 1, "itemLevel": 2, "requiredLevel": 1, "class": 2, "subclass": 7, "slot": 13 },
-      { "id": 2070, "name": "Darnassian Bleu", "quality": 1, "itemLevel": 5, "requiredLevel": 1, "class": 0, "subclass": 0, "slot": 0 },
-      { "id": 2589, "name": "Linen Cloth", "quality": 1, "itemLevel": 5, "class": 7, "subclass": 0, "slot": 0 },
-      { "id": 6948, "name": "Hearthstone", "quality": 1, "itemLevel": 1, "class": 15, "subclass": 0, "slot": 0 },
-      { "id": 19019, "name": "Thunderfury, Blessed Blade of the Windseeker", "quality": 5, "itemLevel": 80, "requiredLevel": 60, "class": 2, "subclass": 7, "slot": 13, "betaEvent": false }
+      {
+        "id": 25,
+        "name": "Worn Shortsword",
+        "quality": 1,
+        "itemLevel": 2,
+        "requiredLevel": 1,
+        "class": 2,
+        "subclass": 7,
+        "slot": 13
+      },
+      {
+        "id": 2070,
+        "name": "Darnassian Bleu",
+        "quality": 1,
+        "itemLevel": 5,
+        "requiredLevel": 1,
+        "class": 0,
+        "subclass": 0,
+        "slot": 0
+      },
+      {
+        "id": 2589,
+        "name": "Linen Cloth",
+        "quality": 1,
+        "itemLevel": 5,
+        "class": 7,
+        "subclass": 0,
+        "slot": 0
+      },
+      {
+        "id": 6948,
+        "name": "Hearthstone",
+        "quality": 1,
+        "itemLevel": 1,
+        "class": 15,
+        "subclass": 0,
+        "slot": 0
+      },
+      {
+        "id": 19019,
+        "name": "Thunderfury, Blessed Blade of the Windseeker",
+        "quality": 5,
+        "itemLevel": 80,
+        "requiredLevel": 60,
+        "class": 2,
+        "subclass": 7,
+        "slot": 13,
+        "betaEvent": false
+      }
     ],
     "/spells": [
-      { "id": 133, "name": "Fireball", "rank": "Rank 1", "school": "Fire", "level": 1 },
-      { "id": 143, "name": "Fireball", "rank": "Rank 2", "school": "Fire", "level": 6 }
+      {
+        "id": 133,
+        "name": "Fireball",
+        "rank": "Rank 1",
+        "school": "Fire",
+        "level": 1
+      },
+      {
+        "id": 143,
+        "name": "Fireball",
+        "rank": "Rank 2",
+        "school": "Fire",
+        "level": 6
+      }
     ],
     "/quests": [
       {
-        "id": 5, "name": "Jasperlode Mine", "level": 10, "side": "alliance", "zone": "Elwynn Forest", "seenInForever": false,
-        "starts": [{ "type": "npc", "id": 240, "name": "Marshal Dughan", "location": { "uiMapId": 1429, "zone": "Elwynn Forest", "x": 42.1, "y": 65.93 } }],
-        "ends": [{ "type": "object", "id": 2002, "name": "Wanted Poster", "location": null }]
+        "id": 5,
+        "name": "Jasperlode Mine",
+        "level": 10,
+        "side": "alliance",
+        "zone": "Elwynn Forest",
+        "seenInForever": false,
+        "starts": [
+          {
+            "type": "npc",
+            "id": 240,
+            "name": "Marshal Dughan",
+            "location": {
+              "uiMapId": 1429,
+              "zone": "Elwynn Forest",
+              "x": 42.1,
+              "y": 65.93
+            }
+          }
+        ],
+        "ends": [
+          {
+            "type": "object",
+            "id": 2002,
+            "name": "Wanted Poster",
+            "location": null
+          }
+        ]
       },
       {
-        "id": 783, "name": "A Threat Within", "level": 1, "side": "alliance", "zone": "Elwynn Forest", "seenInForever": true,
-        "starts": [{ "type": "npc", "id": 823, "name": "Deputy Willem", "location": { "uiMapId": 1429, "zone": "Elwynn Forest", "x": 48.17, "y": 42.946 } }],
-        "ends": [{ "type": "npc", "id": 197, "name": "Marshal McBride", "location": { "uiMapId": 1429, "zone": "Elwynn Forest", "x": 48.92, "y": 41.61 } }]
+        "id": 783,
+        "name": "A Threat Within",
+        "level": 1,
+        "side": "alliance",
+        "zone": "Elwynn Forest",
+        "seenInForever": true,
+        "starts": [
+          {
+            "type": "npc",
+            "id": 823,
+            "name": "Deputy Willem",
+            "location": {
+              "uiMapId": 1429,
+              "zone": "Elwynn Forest",
+              "x": 48.17,
+              "y": 42.946
+            }
+          }
+        ],
+        "ends": [
+          {
+            "type": "npc",
+            "id": 197,
+            "name": "Marshal McBride",
+            "location": {
+              "uiMapId": 1429,
+              "zone": "Elwynn Forest",
+              "x": 48.92,
+              "y": 41.61
+            }
+          }
+        ]
+      },
+      {
+        "id": 9001,
+        "name": "Synthetic Claw",
+        "level": 30,
+        "requiredLevel": 20,
+        "side": "h",
+        "category": "Ashenvale",
+        "zone": {
+          "n": "Ashenvale",
+          "slug": "ashenvale",
+          "m": 1440
+        },
+        "knownInForever": true,
+        "source": "forever",
+        "levelSource": null,
+        "requiredLevelSource": null,
+        "starts": {
+          "type": "item",
+          "id": 90011,
+          "name": "Synthetic Claw",
+          "location": null,
+          "instance": null,
+          "source": "Classic data (CMaNGOS)",
+          "others": []
+        },
+        "ends": {
+          "type": "npc",
+          "id": 90012,
+          "name": "Synthetic Hunter",
+          "location": {
+            "uiMapId": 1440,
+            "zone": "Ashenvale",
+            "x": 73.7,
+            "y": 61.5,
+            "source": "seen in WoW Forever"
+          },
+          "instance": null,
+          "source": "seen in WoW Forever",
+          "players": 5,
+          "others": []
+        },
+        "chain": {
+          "previous": [
+            {
+              "questId": 9000,
+              "name": "Synthetic Hunt",
+              "relation": "Complete first",
+              "source": "Classic data (CMaNGOS)",
+              "url": "https://foreverdb.net/quest/9000"
+            }
+          ],
+          "next": [],
+          "questLine": null
+        },
+        "updated": "2026-12-06",
+        "url": "https://foreverdb.net/quest/9001-synthetic-claw",
+        "sources": [
+          {
+            "key": "cmangos",
+            "licence": "GPL-3.0",
+            "label": "Classic data (CMaNGOS, GPL-3.0), may differ in Forever",
+            "url": "https://github.com/cmangos/classic-db"
+          }
+        ]
       }
     ],
     "/zones": [
-      { "id": 1411, "name": "Durotar" },
-      { "id": 1429, "name": "Elwynn Forest" }
+      {
+        "id": 1411,
+        "name": "Durotar"
+      },
+      {
+        "id": 1429,
+        "name": "Elwynn Forest"
+      }
     ],
     "/vendors?full=true": [
-      { "id": 1250, "name": "Drake Lindgren", "seenInForever": true, "location": { "uiMapId": 1429, "zone": "Elwynn Forest", "x": 41.6, "y": 65.5 }, "items": [{ "itemId": 2070, "price": 25 }, { "itemId": 4540, "price": 25 }] }
+      {
+        "id": 1250,
+        "name": "Drake Lindgren",
+        "seenInForever": true,
+        "location": {
+          "uiMapId": 1429,
+          "zone": "Elwynn Forest",
+          "x": 41.6,
+          "y": 65.5
+        },
+        "items": [
+          {
+            "itemId": 2070,
+            "price": 25
+          },
+          {
+            "itemId": 4540,
+            "price": 25
+          }
+        ]
+      },
+      {
+        "id": 9002,
+        "name": "Synthetic Smith",
+        "title": "Weaponsmith",
+        "side": "Alliance",
+        "zone": "Elwynn Forest",
+        "mapId": 1429,
+        "x": 41.6,
+        "y": 65.8,
+        "seenInForever": true,
+        "source": "Seen in WoW Forever by ForeverDB players",
+        "stockHash": "0000aaaa",
+        "sells": [
+          {
+            "itemId": 2488,
+            "name": "Gladius",
+            "price": 536,
+            "stack": 1,
+            "limited": false,
+            "seenInForever": true
+          },
+          {
+            "itemId": 2489,
+            "name": "Two-handed Sword",
+            "price": 342,
+            "stack": 1,
+            "limited": false,
+            "seenInForever": true
+          }
+        ]
+      }
     ],
     "/itemsets": [
-      { "id": 1, "name": "The Gladiator", "pieces": [11729, 11730] }
+      {
+        "id": 1,
+        "name": "The Gladiator",
+        "pieces": [
+          11729,
+          11730
+        ]
+      }
     ],
     "/dungeons": [
-      { "id": 33, "name": "Shadowfang Keep", "minLevel": 22, "maxLevel": 30 }
+      {
+        "id": 33,
+        "name": "Shadowfang Keep",
+        "minLevel": 22,
+        "maxLevel": 30
+      }
     ],
     "/professions": [
-      { "slug": "alchemy", "name": "Alchemy" }
+      {
+        "slug": "alchemy",
+        "name": "Alchemy"
+      }
     ],
     "/classes": [
-      { "name": "Warrior" }
+      {
+        "name": "Warrior"
+      }
     ],
     "/changes-seen": [
-      { "kind": "vendor", "id": 1250, "what": "price", "verified": true }
+      {
+        "kind": "vendor",
+        "id": 1250,
+        "what": "price",
+        "verified": true
+      }
+    ],
+    "/bis": [
+      {
+        "id": "warrior-arms",
+        "class": "Warrior",
+        "spec": "Arms",
+        "url": "https://foreverdb.net/bis/warrior/arms"
+      }
+    ],
+    "/builds": [
+      {
+        "id": 1,
+        "name": "Build one"
+      },
+      {
+        "id": 2,
+        "name": "Build two"
+      },
+      {
+        "id": 3,
+        "name": "Build three"
+      }
+    ],
+    "/buffs-nerfs": [
+      {
+        "build": "1.60.1.70790",
+        "date": "2026-12-05",
+        "classId": 2,
+        "class": "Paladin",
+        "type": "ability",
+        "id": 133,
+        "name": "Synthetic Fury",
+        "direction": "buff",
+        "changes": [
+          {
+            "field": "Tooltip",
+            "before": "33%",
+            "after": "80%"
+          }
+        ],
+        "url": "https://foreverdb.net/spell/133"
+      }
     ]
   },
   "details": {
     "/dungeons/33?loot=full": {
-      "id": 33, "name": "Shadowfang Keep", "minLevel": 22, "maxLevel": 30,
-      "bosses": [{ "id": 1, "npcId": 3914, "name": "Rethilgore", "loot": [{ "itemId": 5254, "name": "Rugged Spaulders", "chance": 45.2 }] }],
-      "trashLoot": [{ "itemId": 1489, "chance": 0.02 }]
+      "id": 33,
+      "name": "Shadowfang Keep",
+      "minLevel": 22,
+      "maxLevel": 30,
+      "bosses": [
+        {
+          "id": 1,
+          "npcId": 3914,
+          "name": "Rethilgore",
+          "loot": [
+            {
+              "itemId": 5254,
+              "name": "Rugged Spaulders",
+              "chance": 45.2
+            }
+          ]
+        }
+      ],
+      "trashLoot": [
+        {
+          "itemId": 1489,
+          "chance": 0.02
+        }
+      ]
     },
-    "/classes/warrior": { "name": "Warrior", "talents": [{ "id": 130, "name": "Deflection", "tree": "Arms", "tier": 1, "column": 2 }] },
-    "/gathering/herbalism": { "zones": [] },
-    "/gathering/mining": { "zones": [] },
-    "/gathering/skinning": { "zones": [] },
-    "/gathering/fishing": { "zones": [] },
-    "/items/2589": { "id": 2589, "name": "Linen Cloth", "quality": 2, "itemLevel": 5, "class": 7, "subclass": 0, "slot": 0 }
+    "/classes/warrior": {
+      "name": "Warrior",
+      "talents": [
+        {
+          "id": 130,
+          "name": "Deflection",
+          "tree": "Arms",
+          "tier": 1,
+          "column": 2
+        }
+      ]
+    },
+    "/gathering/herbalism": {
+      "zones": []
+    },
+    "/gathering/mining": {
+      "zones": []
+    },
+    "/gathering/skinning": {
+      "profession": "skinning",
+      "url": "https://foreverdb.net/profession/skinning",
+      "note": "Synthetic note.",
+      "zones": [
+        {
+          "mapId": 1411,
+          "name": "Durotar",
+          "levels": {
+            "min": 1,
+            "max": 11
+          },
+          "spawns": 3,
+          "beastKinds": 2,
+          "skill": {
+            "min": 1,
+            "max": 10
+          }
+        }
+      ]
+    },
+    "/gathering/fishing": {
+      "zones": []
+    },
+    "/items/2589": {
+      "id": 2589,
+      "name": "Linen Cloth",
+      "quality": 2,
+      "itemLevel": 5,
+      "class": 7,
+      "subclass": 0,
+      "slot": 0
+    },
+    "/poisons": {
+      "name": "poisons",
+      "rows": [
+        {
+          "id": 1
+        }
+      ]
+    },
+    "/disenchant": {
+      "name": "disenchant",
+      "rows": [
+        {
+          "id": 1
+        }
+      ]
+    },
+    "/merchants-favor": {
+      "name": "merchants-favor",
+      "rows": [
+        {
+          "id": 1
+        }
+      ]
+    },
+    "/battlegrounds": {
+      "name": "battlegrounds",
+      "rows": [
+        {
+          "id": 1
+        }
+      ]
+    },
+    "/endgame": {
+      "name": "endgame",
+      "rows": [
+        {
+          "id": 1
+        }
+      ]
+    },
+    "/gathering/skinning?zone=1411": {
+      "profession": "skinning",
+      "zone": {
+        "mapId": 1411,
+        "name": "Durotar"
+      },
+      "beasts": [
+        {
+          "npcId": 3098,
+          "name": "Mottled Boar",
+          "level": 1
+        }
+      ]
+    }
   },
   "pagedDetails": {
     "/professions/alchemy": {
-      "data": { "slug": "alchemy", "name": "Alchemy" },
+      "data": {
+        "slug": "alchemy",
+        "name": "Alchemy"
+      },
       "rows": "recipes",
       "items": [
-        { "spellId": 2330, "name": "Minor Healing Potion" },
-        { "spellId": 2329, "name": "Elixir of Lion's Strength" }
+        {
+          "spellId": 2330,
+          "name": "Minor Healing Potion"
+        },
+        {
+          "spellId": 2329,
+          "name": "Elixir of Lion's Strength"
+        }
+      ]
+    }
+  },
+  "attribution": "Data from ForeverDB.net (https://foreverdb.net). Synthetic attribution line.",
+  "bis": {
+    "warrior-arms": {
+      "class": "Warrior",
+      "spec": "Arms",
+      "role": "Melee DPS",
+      "weapons": "2h",
+      "slots": [
+        {
+          "slot": "head",
+          "best": {
+            "itemId": 20521,
+            "name": "Synthetic Visor",
+            "quality": 3,
+            "itemLevel": 52,
+            "fromLevel": 50,
+            "score": 46,
+            "percentBelowBest": 0,
+            "ease": "easy",
+            "seenInForever": true
+          },
+          "alternatives": [
+            {
+              "itemId": 12587,
+              "name": "Synthetic Eye",
+              "score": 44.7,
+              "percentBelowBest": 3,
+              "ease": "some effort",
+              "seenInForever": true
+            }
+          ],
+          "enhancements": [
+            {
+              "rank": 1,
+              "id": "i11645",
+              "name": "Synthetic Arcanum",
+              "kind": "arcanum",
+              "effect": "Strength +8",
+              "score": 8
+            }
+          ]
+        }
+      ],
+      "url": "https://foreverdb.net/bis/warrior/arms",
+      "sources": [
+        {
+          "key": "att",
+          "licence": "MIT",
+          "label": "Synthetic source",
+          "url": "https://github.com/ATTWoWAddon/AllTheThings"
+        }
       ]
     }
   }
