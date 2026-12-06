@@ -1,5 +1,6 @@
 // ForeverDB collector (https://foreverdb.net/developers): pages every documented data endpoint of
-// https://foreverdb.net/api/v1 through tools/web.mjs into the Forever store (.work contract, Phase 31b):
+// https://api.foreverdb.net/api/v1 through tools/web.mjs into the Forever store (.work contract, Phase 31b):
+//
 //   <root>/raw/foreverdb/       web.mjs cache of each answer (URL and body only; the key travels in a header)
 //   <root>/state/foreverdb.json requests used per UTC day, the current pull, changes-seen entries handled
 //   <root>/out/foreverdb/       <type>.jsonl and manifest.json
@@ -23,7 +24,9 @@ import { repoRoot } from '../config.mjs';
 import { createLimiter, fetchPage, liveOptions, rawBody } from '../web.mjs';
 
 const SOURCE = 'foreverdb';
-const BASE = 'https://foreverdb.net/api/v1';
+/** The API host: calls to foreverdb.net itself pass a bot check that can block scripts. */
+const BASE = 'https://api.foreverdb.net/api/v1';
+const LEGACY_HOST = 'foreverdb.net';
 const DAY_MS = 86400000;
 const USER_AGENT = 'tauracle-forever-collector/1.0';
 export const DEFAULTS = { pageSize: 100, perMinute: 30, dailyLimit: 5000, metaMaxAgeDays: 1, changesMaxAgeDays: 1, retryAfterSeconds: 60, maxRetries: 5 };
@@ -169,10 +172,10 @@ function mapVendor(row) {
     name: row.name,
     flags: ['vendor'],
     sells: sells.length ? sells : undefined,
-    spawns: spawns(pick(row, 'location', 'locations')),
+    spawns: spawns(pick(row, 'location', 'locations') ?? row),
     faction: faction(pick(row, 'side', 'faction')),
     seenInForever: seenInForever(row),
-  }, row, ['id', 'name', 'location', 'locations', 'side', 'faction', 'seenInForever'])];
+  }, row, ['id', 'name', 'location', 'locations', 'mapId', 'uiMapId', 'x', 'y', 'side', 'faction', 'seenInForever'])];
 }
 
 function mapItemset(row) {
@@ -223,10 +226,21 @@ const slugOf = (row) => {
   return v === undefined ? undefined : String(v).toLowerCase().replace(/\s+/g, '-');
 };
 
+const BIS_LEVELS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
+/** Each spec's bis answers: pve for both sides at every BIS_LEVELS level, and at 60 with easy=1 (24 a spec). */
+const BIS_QUERIES = ['a', 'h'].flatMap((side) => [
+  ...BIS_LEVELS.map((level) => ({ mode: 'pve', level, side })),
+  { mode: 'pve', level: 60, easy: 1, side },
+]);
+const single = (name) => ({ name, path: `/${name}`, paging: 'one', types: [], doc: name });
+
 /**
  * Every endpoint the collector reads. paging 'list' pages by limit/offset, 'one' is a single answer. A `child` is read
- * for each row key of its parent's answer, its map(key) giving the row mapper. `rows` picks the paged array out of `data`; `expects` is the contract type
- * whose expected count is the list total.
+ * for each row key of its parent's answer, once per query of its queries(key) (default: its query), its map(key) giving
+ * the row mapper. `rows` picks the paged array out of `data`; `expects` is the contract type whose expected count is
+ * the list total; `doc` names the out/<doc>.json the answers are kept in, whole: answers with no per-entity integer id,
+ * which normalize.mjs (it reads every <type>.jsonl) cannot take. Vendors come with their full stock from the paged
+ * list (full=true); changed vendors are refreshed together, VENDOR_BATCH to a request (/vendors?ids=).
  */
 export const ENDPOINTS = [
   { name: 'items', path: '/items', paging: 'list', types: ['item'], expects: 'item', map: mapItem },
@@ -247,20 +261,50 @@ export const ENDPOINTS = [
     name: 'classes', path: '/classes', paging: 'one', types: ['talent'],
     child: { key: slugOf, path: (k) => `/classes/${encodeURIComponent(k)}`, paging: 'one', map: mapClass },
   },
-  { name: 'gathering', paths: ['herbalism', 'mining', 'skinning', 'fishing'].map((s) => `/gathering/${s}`), paging: 'one', types: [] },
+  { name: 'gathering', paths: ['herbalism', 'mining', 'fishing'].map((s) => `/gathering/${s}`), paging: 'one', types: [], doc: 'gathering' },
+  {
+    name: 'gathering-skinning', path: '/gathering/skinning', paging: 'one', types: [], doc: 'gathering', rows: (data) => data?.zones,
+    child: { key: (zone) => intId(pick(zone, 'mapId', 'uiMapId', 'id')), path: () => '/gathering/skinning', queries: (zone) => [{ zone }], paging: 'one', doc: 'gathering' },
+  },
+  ...['poisons', 'disenchant', 'merchants-favor', 'battlegrounds', 'endgame'].map(single),
+  { name: 'builds', path: '/builds', paging: 'list', types: [], doc: 'builds' },
+  { name: 'buffs-nerfs', path: '/buffs-nerfs', paging: 'list', types: [], doc: 'buffs-nerfs' },
+  {
+    name: 'bis', path: '/bis', paging: 'one', types: [], doc: 'bis',
+    child: {
+      key: (row) => (typeof row?.id === 'string' || typeof row?.id === 'number' ? String(row.id) : undefined),
+      path: (k) => `/bis/${encodeURIComponent(k)}`, queries: () => BIS_QUERIES, paging: 'one', doc: 'bis',
+    },
+  },
 ];
+const VENDOR_BATCH = 100;
 
 /** changes-seen kinds with a detail endpoint; npc and trainer have none. */
 const REFRESH = {
   item: { path: (id) => `/items/${id}`, map: mapItem, type: 'item' },
   quest: { path: (id) => `/quests/${id}`, map: mapQuest, type: 'quest' },
-  vendor: { path: (id) => `/vendors/${id}`, map: mapVendor, type: 'npc' },
+  vendor: { batch: (ids) => urlOf('/vendors', { ids: ids.join(',') }), map: mapVendor, type: 'npc' },
 };
 
 const urlOf = (path, query = {}) => {
   const q = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)])).toString();
   return `${BASE}${path}${q ? `?${q}` : ''}`;
 };
+
+/** A doc entry's request: the path and its query keys sorted, without limit and offset. */
+const requestOf = (path, query = {}) => {
+  const q = Object.entries(query).filter(([k]) => k !== 'limit' && k !== 'offset').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('&');
+  return q ? `${path}?${q}` : path;
+};
+
+/** Moves a cache an older collector wrote under foreverdb.net to the current host, unless the current one exists. */
+function moveLegacyCache(cacheRoot, log) {
+  const host = new URL(BASE).host;
+  const moves = [[join(cacheRoot, LEGACY_HOST), join(cacheRoot, host)], [join(cacheRoot, '.index', LEGACY_HOST), join(cacheRoot, '.index', host)]];
+  if (!existsSync(moves[0][0]) || existsSync(moves[0][1])) return;
+  for (const [from, to] of moves) if (existsSync(from) && !existsSync(to)) renameSync(from, to);
+  log(`moved source=${SOURCE} cache=${LEGACY_HOST} to=${host}`);
+}
 
 function rowsOf(data, rows) {
   if (rows) return list(rows(data));
@@ -339,12 +383,16 @@ export async function collect(opts) {
   const usage = state.usage;
 
   if (opts.dryRun) {
-    for (const e of endpoints) log(`plan endpoint=${e.name} paths=${(e.paths ?? [e.path]).join(',')} paging=${e.paging}${e.child ? ' child=yes' : ''}`);
+    for (const e of endpoints) {
+      const child = e.child ? ` child=yes queriesPerChild=${e.child.queries ? e.child.queries(undefined).length : 1}` : '';
+      log(`plan endpoint=${e.name} paths=${(e.paths ?? [e.path]).join(',')} paging=${e.paging}${child}`);
+    }
     log(`plan source=${SOURCE} pull=${state.pass?.complete ? 'complete' : state.pass ? 'resuming' : 'new'} requestsToday=${usage.requests}/${settings.dailyLimit}`);
     return { dryRun: true };
   }
 
   const saveState = () => writeAtomic(statePath, `${JSON.stringify(state, null, 2)}\n`);
+  moveLegacyCache(join(root, 'raw', SOURCE), log);
   const run = { requests: 0, retryAfter: undefined };
   const failed = [];
   const limiter = createLimiter({ concurrency: 1, minIntervalMs: Math.ceil(60000 / settings.perMinute) }, { clock: () => now().getTime(), sleep });
@@ -416,6 +464,28 @@ export async function collect(opts) {
       byId.set(r.id, !prev ? r : priority ? merge(r, prev) : merge(prev, r));
     }
   };
+  const docs = new Map();
+  /**
+   * Keeps one answer in its doc entry { request, data | rows and total, attribution, sources }: a single answer's data,
+   * or a list's rows appended page by page, with the answer's meta.attribution and sources where it has them.
+   */
+  const keep = (doc, path, query, spec, body) => {
+    if (!docs.has(doc)) docs.set(doc, new Map());
+    const request = requestOf(path, query);
+    const entries = docs.get(doc);
+    const entry = entries.get(request) ?? { request };
+    const data = body?.data;
+    if (spec.paging === 'list') {
+      entry.rows = [...(entry.rows ?? []), ...rowsOf(data)];
+      const total = num(body?.meta?.total);
+      if (total !== undefined) entry.total = total;
+    } else entry.data = data;
+    const attribution = body?.meta?.attribution;
+    if (attribution !== undefined) entry.attribution = attribution;
+    const sources = pick(data && !Array.isArray(data) ? data : undefined, 'sources') ?? body?.meta?.sources;
+    if (sources !== undefined) entry.sources = sources;
+    entries.set(request, entry);
+  };
   const expected = {};
   let currentTypes = [];
   let stopped;
@@ -423,14 +493,14 @@ export async function collect(opts) {
   const changes = { new: 0, refreshed: 0, unrefreshable: 0 };
 
   /** Reads one spec (a list paged to its total, or one answer), mapping each page's rows as it goes. */
-  const walk = async (label, path, spec, maxAgeDays, onRows) => {
+  const walk = async (label, path, spec, maxAgeDays, onRows, baseQuery = spec.query) => {
     const via = {};
     let done = 0;
     let total;
     let reported = 0;
     const progress = () => log(`progress ${label} done=${done}/${total ?? done} via=${Object.entries(via).map(([k, v]) => `${k}:${v}`).join(',') || 'none'} failed=${failed.length}`);
     for (let offset = 0; ; offset += settings.pageSize) {
-      const query = spec.paging === 'list' ? { ...spec.query, limit: settings.pageSize, offset } : spec.query;
+      const query = spec.paging === 'list' ? { ...baseQuery, limit: settings.pageSize, offset } : baseQuery;
       const answer = await get(urlOf(path, query), maxAgeDays);
       if (!answer) return { total, ok: false };
       via[answer.via] = (via[answer.via] ?? 0) + 1;
@@ -438,6 +508,7 @@ export async function collect(opts) {
       const pageTotal = num(answer.body?.meta?.total);
       total = spec.paging === 'list' ? pageTotal : page.length;
       done += page.length;
+      if (spec.doc) keep(spec.doc, path, baseQuery, spec, answer.body);
       await onRows(page);
       if (done - reported >= 500) { reported = done; progress(); }
       if (spec.paging !== 'list' || !page.length) break;
@@ -475,9 +546,11 @@ export async function collect(opts) {
         if (e.expects) expected[e.expects] = (expected[e.expects] ?? 0) + result.total;
         for (const k of children) {
           if (ids && typeof k === 'number' && (k < ids.from || k > ids.to)) continue;
-          const map = e.child.map(k);
-          const child = await walk(label, e.child.path(k), e.child, passAge(), async (rows) => add(rows.flatMap((row) => map(row))));
-          if (!child.ok) clean = false;
+          const map = e.child.map?.(k);
+          for (const query of e.child.queries ? e.child.queries(k) : [e.child.query]) {
+            const child = await walk(label, e.child.path(k), e.child, passAge(), async (rows) => { if (map) add(rows.flatMap((row) => map(row))); }, query);
+            if (!child.ok) clean = false;
+          }
         }
       }
     }
@@ -501,7 +574,7 @@ export async function collect(opts) {
         state.changes.baselined = true;
         saveState();
       } else {
-        const handled = new Set();
+        const pending = [];
         for (const { fp, entry } of fresh) {
           changes.new += 1;
           const kind = pick(entry, 'kind', 'type');
@@ -512,19 +585,33 @@ export async function collect(opts) {
             state.changes.seen[fp] = true;
             continue;
           }
-          const refreshKey = `${kind}:${id}`;
           if (opts.type && target.type !== opts.type) continue;
-          if (!handled.has(refreshKey)) {
-            const url = urlOf(target.path(id));
-            currentTypes = [target.type];
-            const answer = await get(url, 0);
-            if (!answer) continue;
-            state.refreshed[refreshKey] = url;
-            handled.add(refreshKey);
+          pending.push({ fp, kind, id, target });
+        }
+        /** Fetches one url for these entries and marks them handled; false when it failed. */
+        const refresh = async (url, group) => {
+          currentTypes = [group[0].target.type];
+          if (!(await get(url, 0))) return false;
+          for (const keyOf of new Set(group.map((p) => `${p.kind}:${p.id}`))) {
+            state.refreshed[keyOf] = url;
             changes.refreshed += 1;
           }
-          state.changes.seen[fp] = true;
+          for (const p of group) state.changes.seen[p.fp] = true;
           saveState();
+          return true;
+        };
+        const singles = pending.filter((p) => !p.target.batch);
+        for (const keyOf of new Set(singles.map((p) => `${p.kind}:${p.id}`))) {
+          const group = singles.filter((p) => `${p.kind}:${p.id}` === keyOf);
+          await refresh(urlOf(group[0].target.path(group[0].id)), group);
+        }
+        for (const kind of new Set(pending.filter((p) => p.target.batch).map((p) => p.kind))) {
+          const group = pending.filter((p) => p.kind === kind);
+          const batchIds = [...new Set(group.map((p) => p.id))].sort((a, b) => a - b);
+          for (let i = 0; i < batchIds.length; i += VENDOR_BATCH) {
+            const slice = new Set(batchIds.slice(i, i + VENDOR_BATCH));
+            await refresh(group[0].target.batch([...slice]), group.filter((p) => slice.has(p.id)));
+          }
         }
       }
     }
@@ -533,9 +620,10 @@ export async function collect(opts) {
     stopped = error.reason;
   }
 
-  for (const [refreshKey, url] of Object.entries(state.refreshed ?? {})) {
+  const refreshedUrls = new Map(Object.entries(state.refreshed ?? {}).map(([refreshKey, url]) => [url, refreshKey.split(':')[0]]));
+  for (const [url, kind] of refreshedUrls) {
     const cached = await fetchPage(url, { ...web, maxAgeDays: Infinity, cacheOnly: true }).catch(() => null);
-    if (cached) add(REFRESH[refreshKey.split(':')[0]].map(JSON.parse(rawBody(cached.text)).data), true);
+    if (cached) add(rowsOf(JSON.parse(rawBody(cached.text)).data).flatMap((row) => REFRESH[kind].map(row)), true);
   }
 
   const manifest = readJson(manifestPath, {});
@@ -554,7 +642,14 @@ export async function collect(opts) {
       hash: sha256(text),
     };
   }
-  writeAtomic(manifestPath, `${JSON.stringify({ source: SOURCE, build, ranAt: now().toISOString(), complete: Boolean(state.pass?.complete) && !stopped, stopped: stopped ?? null, requestsToday: usage.requests, dailyLimit: settings.dailyLimit, types }, null, 2)}\n`);
+  const docStats = manifest.skipped ? {} : { ...manifest.docs };
+  for (const [doc, entries] of [...docs].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const sorted = [...entries.values()].sort((a, b) => (a.request < b.request ? -1 : a.request > b.request ? 1 : 0));
+    const text = `${JSON.stringify({ source: SOURCE, build, entries: sorted })}\n`;
+    writeAtomic(join(outDir, `${doc}.json`), text);
+    docStats[doc] = { entries: sorted.length, hash: sha256(text) };
+  }
+  writeAtomic(manifestPath, `${JSON.stringify({ source: SOURCE, build, ranAt: now().toISOString(), complete: Boolean(state.pass?.complete) && !stopped, stopped: stopped ?? null, requestsToday: usage.requests, dailyLimit: settings.dailyLimit, types, docs: docStats }, null, 2)}\n`);
   saveState();
 
   if (stopped) log(`stopped source=${SOURCE} reason=${stopped} requestsToday=${usage.requests}/${settings.dailyLimit}`);
