@@ -253,7 +253,7 @@ export async function runRefresh(deps = {}) {
 
   /** consensus.mjs (no claude), then the forever daily pipeline, then the runner commits their outputs on WORK_BRANCH and pushes. */
   const consensus = async () => {
-    if (!existsSync(join(repo, 'data', 'quests'))) log('consensus', 'skipped: no data/quests (QuestieDB dump: /taur dump quests all, node tools/snapshot.mjs --all)');
+    if (!existsSync(join(repo, 'data', 'quests'))) log('consensus', 'skipped: no data/quests (node tools/questie.mjs)');
     else if (!(await node('consensus', 'consensus.mjs'))) code = 1;
     const forever = await run(process.execPath, [join(repo, 'tools', 'forever.mjs'), '--daily', '--no-consensus'], { cwd: repo, timeout: foreverTimeout });
     log('forever', `exit=${forever.code}`);

@@ -792,7 +792,7 @@ async function consensusMain(cli) {
   const questieVersion = toc ? questieVersionOf(readFileSync(toc, 'utf8')) : 'unknown';
   const areas = areaMap(readFileSync(join(questieDir, 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
   const maps = readQuestData(cli.data ?? join(repoRoot, 'data', 'quests'));
-  if (!maps.length) throw new Error(`no QuestieDB quest data in ${cli.data ?? 'data/quests'} (/taur dump quests all, node tools/snapshot.mjs --all)`);
+  if (!maps.length) throw new Error(`no QuestieDB quest data in ${cli.data ?? 'data/quests'} (node tools/questie.mjs)`);
   const questie = new Map();
   for (const m of maps) for (const q of m.quests ?? []) if (!questie.has(q.id)) questie.set(q.id, q);
   const observedPath = cli.observed ?? join(repoRoot, 'data', 'observed', 'quests.json');

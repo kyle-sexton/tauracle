@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { contractLines, decodeCbor, storedValue, tocMetadata, writeSource } from '../tools/forever/extract/lib.mjs';
 import { bakedEntities, layExtras, policyRecords, zoneRecords } from '../tools/forever/extract/questie.mjs';
-import { spellRecords as rxpSpells, taxiRecords } from '../tools/forever/extract/rxp.mjs';
+import { dangerRecords, mobName, spellRecords as rxpSpells, taxiRecords, weightRecords } from '../tools/forever/extract/rxp.mjs';
 import { spellRecords as wtSpells } from '../tools/forever/extract/whatstraining.mjs';
 import { objectRecords } from '../tools/forever/extract/gatherlite.mjs';
 import { scaleRecords } from '../tools/forever/extract/pawn.mjs';
-import { questRecords } from '../tools/forever/extract/nextstep.mjs';
+import { areaIdsByName, questRecords, zoneRecords as nextStepZones } from '../tools/forever/extract/nextstep.mjs';
 import { normalize } from '../tools/forever/normalize.mjs';
 
 const sandbox = (t) => {
@@ -106,6 +106,54 @@ test('Next Step learned spots become quest records listing each objective spot',
     { objective: 1, x: 1453.5, y: -10250.7, inst: 0, zone: 40, sub: 'The Molsen Farm' },
     { objective: 2, x: 1, y: 2, inst: 0 },
   ] } } }]);
+});
+
+test('RXPGuides stat weights become one scale record per class, spec and level band, clear of Pawn ids', () => {
+  const sets = [
+    { class: 'DRUID', kind: 'Speedrun', min: 10, max: 19, title: 'Druid 10-19', weights: { ITEM_MOD_AGILITY_SHORT: 1 }, spec: 'Feral Combat' },
+    { class: 'DRUID', kind: 'Speedrun', min: 1, max: 9, title: 'Druid 1-9', weights: { ITEM_MOD_INTELLECT_SHORT: 0.7 }, spec: 'Balance' },
+    { class: 'MAGE', kind: 'Speedrun', min: 1, max: 9, title: 'Mage 1-9', weights: { ITEM_MOD_INTELLECT_SHORT: 1 } },
+    { class: 'DEMONHUNTER', kind: 'Speedrun', min: 1, max: 9, title: 'x', weights: {} },
+  ];
+  assert.deepEqual(JSON.parse(JSON.stringify(weightRecords(sets))), [
+    { id: 110110, fields: { classes: 1024, extra: { classId: 11, spec: 'Feral Combat', kind: 'Speedrun', title: 'Druid 10-19', minLevel: 10, maxLevel: 19, weights: { ITEM_MOD_AGILITY_SHORT: 1 } } } },
+    { id: 110001, fields: { classes: 1024, extra: { classId: 11, spec: 'Balance', kind: 'Speedrun', title: 'Druid 1-9', minLevel: 1, maxLevel: 9, weights: { ITEM_MOD_INTELLECT_SHORT: 0.7 } } } },
+    { id: 80001, fields: { classes: 128, extra: { classId: 8, kind: 'Speedrun', title: 'Mage 1-9', minLevel: 1, maxLevel: 9, weights: { ITEM_MOD_INTELLECT_SHORT: 1 } } } },
+  ]);
+});
+
+test('RXPGuides dangerous mobs become npc danger entries by name, one entry per faction and description with its places', () => {
+  assert.equal(mobName("Ana'thek the Cruel <Skullsplitter Chief>"), "Ana'thek the Cruel");
+  assert.equal(mobName('Besseleth '), 'Besseleth');
+  const row = (name, x, y, patrol) => ({ name, min: 11, max: 11, class: 'Elite', move: 'Idle', notes: 'Charge / Stun', x, y, ...(patrol ? { patrol } : {}) });
+  const dangers = { Alliance: { 1429: [row('Hogger', 0.254, 0.938), row('Hogger', 0.286, 0.916, true)] }, Horde: { 1429: [row('Hogger ', 0.254, 0.938)], 1411: [row('Nobody', 0.1, 0.1)] } };
+  const { records, unresolved } = dangerRecords(dangers, new Map([['Hogger', [448]]]));
+  const entry = { minLevel: 11, maxLevel: 11, class: 'Elite', move: 'Idle', notes: 'Charge / Stun' };
+  assert.deepEqual(JSON.parse(JSON.stringify(records)), [{ id: 448, fields: { extra: { danger: [
+    { faction: 'A', ...entry, places: [{ uiMapId: 1429, x: 25.4, y: 93.8 }, { uiMapId: 1429, x: 28.6, y: 91.6, patrol: true }] },
+    { faction: 'H', ...entry, places: [{ uiMapId: 1429, x: 25.4, y: 93.8 }] },
+  ] } } }]);
+  assert.deepEqual(unresolved, ['Nobody']);
+});
+
+test('Next Step notes join the learned spots on their quest; caves, docks and crossings become zone records by area id', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(questRecords({ '846:o1': { x: 1, y: 2, inst: 1 } }, { '846:o1': 'Quest is up top', 'x': 'dropped' }))), [
+    { id: 846, fields: { extra: { learnedSpots: [{ objective: 1, x: 1, y: 2, inst: 1 }], notes: [{ objective: 1, text: 'Quest is up top' }] } } },
+  ]);
+  const areas = areaIdsByName('    [0] = 0, -- Existing fail-safe\n    [111] = 1436, -- Jangolode Mine -> Westfall\n', '    [718] = {"Wailing Caverns",nil,17,{{17, 46, 36.5}}},\n');
+  assert.deepEqual([...areas], [['Existing fail-safe', [0]], ['Jangolode Mine', [111]], ['Wailing Caverns', [718]]]);
+  const { records, unresolved } = nextStepZones({
+    entrances: { 'Jangolode Mine': [{ x: 1344.2, y: -10033.3, inst: 0 }], Nowhere: [{ x: 1, y: 1, inst: 0 }] },
+    ports: [{ faction: 'Horde', kind: 'zeppelin', name: 'Orgrimmar', npc: [9564], to: ['Undercity'], x: 50.8, y: 13.5, zone: 14 }, { faction: 'Alliance', kind: 'boat', name: 'Auberdine', to: ['Menethil Harbor'], x: 32, y: 43, zone: 148 }],
+    crossings: [{ a: 1497, b: 85, x: 61.8, y: 65, zone: 85 }],
+  }, areas);
+  assert.deepEqual(JSON.parse(JSON.stringify(records)), [
+    { id: 111, fields: { extra: { entrances: [{ x: 1344.2, y: -10033.3, inst: 0 }] } } },
+    { id: 14, fields: { extra: { docks: [{ name: 'Orgrimmar', kind: 'zeppelin', faction: 'Horde', to: ['Undercity'], npcs: [9564], x: 50.8, y: 13.5 }] } } },
+    { id: 148, fields: { extra: { docks: [{ name: 'Auberdine', kind: 'boat', faction: 'Alliance', to: ['Menethil Harbor'], x: 32, y: 43 }] } } },
+    { id: 85, fields: { extra: { crossings: [{ from: 1497, to: 85, x: 61.8, y: 65 }] } } },
+  ]);
+  assert.deepEqual(unresolved, ['Nowhere']);
 });
 
 test('contractLines sorts by id and refuses an id given twice', () => {

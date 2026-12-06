@@ -1,12 +1,12 @@
 // Turns /taur dump quests entries from the Journal into test fixtures: tests/fixtures/questiedb/<uiMapId>.json.
 // Usage: node tools/snapshot.mjs --character Turok
-//        node tools/snapshot.mjs --all   (with the game closed: the account-wide TauracleDump from
-//          /taur dump quests all into data/quests/<uiMapId>.json, then acknowledges it so the addon clears it)
+//        node tools/snapshot.mjs --all [--out <folder>]   (game closed: /taur dump quests all into REFERENCE_DIR,
+//          then acknowledges it so the addon clears it)
 //        node tools/snapshot.mjs --strip-counts   (drops the objective `count` older dumps carry from data/quests)
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadConfig, refuseWhileGameRuns, repoRoot } from './config.mjs';
+import { addonRoot, loadConfig, refuseWhileGameRuns, repoRoot } from './config.mjs';
 import { readJournal } from './journal.mjs';
 import { readGlobals } from './lua.mjs';
 
@@ -79,9 +79,10 @@ export function stripQuestDataCounts(dir) {
 
 /**
  * data/quests/<uiMapId>.json per dumped map: { uiMapId, quests, npcs }, each NPC with only its points on that map.
- * Returns the file names written. Refuses a dump that has not finished.
+ * A file whose content is unchanged is left untouched; `prune` removes the other <uiMapId>.json files of `outDir`.
+ * Returns the file names of the dump. Refuses a dump that has not finished.
  */
-export function writeQuestData(dump, outDir) {
+export function writeQuestData(dump, outDir, { prune = false } = {}) {
   if (dump?.state !== 'done') throw new Error(`the quest dump is not finished (state=${dump?.state}): wait for "Tauracle: dump done", then /reload`);
   mkdirSync(outDir, { recursive: true });
   const written = [];
@@ -91,10 +92,40 @@ export function writeQuestData(dump, outDir) {
     const npcs = (entry.npcs ?? []).map((n) => dump.npcs[n]).filter(Boolean)
       .map((n) => ({ ...n, points: (n.points ?? []).filter((p) => p.uiMapId === id) }));
     const name = `${id}.json`;
-    writeFileSync(join(outDir, name), `${JSON.stringify(stripObjectiveCounts({ uiMapId: id, quests, npcs }).map)}\n`);
+    const file = join(outDir, name);
+    const text = `${JSON.stringify(stripObjectiveCounts({ uiMapId: id, quests, npcs }).map)}\n`;
+    if (!existsSync(file) || readFileSync(file, 'utf8') !== text) {
+      writeFileSync(`${file}.tmp`, text);
+      renameSync(`${file}.tmp`, file);
+    }
     written.push(name);
   }
+  if (prune) for (const name of readdirSync(outDir).filter((f) => /^\d+\.json$/.test(f) && !written.includes(f))) rmSync(join(outDir, name));
   return written.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+}
+
+/**
+ * Where --all writes the in-game dump, beside the Generated/Plan.lua and Tauracle_Data zone table the game loaded: the
+ * reference tests/questie-headless.test.mjs compares node tools/questie.mjs against.
+ */
+export const REFERENCE_DIR = join(repoRoot, '.work', 'questie-dump-reference');
+
+/** Copies the aggregated quest data and the zone table the game loaded beside an in-game dump in `dir`; returns the copies. */
+export function copyDumpInputs(dir, root = addonRoot) {
+  const copied = [];
+  const plan = join(root, 'Tauracle', 'Generated', 'Plan.lua');
+  if (existsSync(plan)) copied.push(copyInto(plan, join(dir, 'Plan.lua')));
+  for (const file of ['Begin.lua', 'Zones.lua', 'End.lua']) {
+    const from = join(root, 'Tauracle_Data', file);
+    if (existsSync(from)) copied.push(copyInto(from, join(dir, 'Tauracle_Data', file)));
+  }
+  return copied;
+}
+
+function copyInto(from, to) {
+  mkdirSync(join(to, '..'), { recursive: true });
+  copyFileSync(from, to);
+  return to;
 }
 
 /** Replaces the dump in the save file with an acknowledgement; the addon clears it at the next login. */
@@ -104,7 +135,7 @@ export function acknowledgeDump(file) {
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { character: { type: 'string' }, all: { type: 'boolean' }, 'strip-counts': { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { character: { type: 'string' }, all: { type: 'boolean' }, out: { type: 'string' }, 'strip-counts': { type: 'boolean' } } });
   if (values['strip-counts']) {
     const r = stripQuestDataCounts(join(repoRoot, 'data', 'quests'));
     console.log(`files=${r.files} changed=${r.changed.length} stripped=${r.stripped}`);
@@ -116,9 +147,11 @@ if (import.meta.main) {
     if (!file) throw new Error(`no account-wide Tauracle save under ${wtf}: run /taur dump quests all in game, then /reload`);
     refuseWhileGameRuns('write the quest data and acknowledge the dump');
     const dump = await readDump(file);
-    const written = writeQuestData(dump, join(repoRoot, 'data', 'quests'));
+    const out = values.out ?? REFERENCE_DIR;
+    const written = writeQuestData(dump, out, { prune: true });
+    const copied = copyDumpInputs(out);
     acknowledgeDump(file);
-    console.log(`maps=${written.length} quests=${Object.keys(dump.quests ?? {}).length} npcs=${Object.keys(dump.npcs ?? {}).length} acknowledged=${file}`);
+    console.log(`maps=${written.length} quests=${Object.keys(dump.quests ?? {}).length} npcs=${Object.keys(dump.npcs ?? {}).length} inputs=${copied.length} out=${out} acknowledged=${file}`);
   } else {
     if (!values.character) throw new Error('--character or --all is required');
     const entries = await readJournal(wtf, values.character, { kind: 'dump-quests' });

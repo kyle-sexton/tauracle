@@ -139,20 +139,25 @@ async function vendorPawn(addonsDir, outRoot) {
   return { source: 'Pawn-Scales', version: `${__scales.length}-scales` };
 }
 
-// CC BY-NC-SA: the copy stays git-ignored under Vendor/ and its LICENSE travels with it.
-async function vendorRXPWeights(addonsDir, outRoot) {
-  const src = join(addonsDir, 'RXPGuides');
+/** RXPGuides' Forever stat weights (DB/forever/StatWeights.lua) as [{ class, kind, min, max, title, weights, spec? }], by key. */
+export async function readRXPStatWeights(src) {
   const body = readFileSync(join(src, 'DB', 'forever', 'StatWeights.lua'), 'utf8').replace(/^﻿/, '')
     .replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
   if (!/__rxp/.test(body)) throw new Error('RXPGuides StatWeights.lua no longer starts with `local _, addon = ...`; update tools/vendor.mjs');
   const { __weights } = await readGlobals(`__rxp = { game = "FOREVER" }\n${body}\n__weights = __rxp.statWeights`, ['__weights']);
-  const sets = Object.keys(__weights).sort().map((key) => {
+  return Object.keys(__weights).sort().map((key) => {
     const raw = __weights[key];
     const weights = Object.fromEntries(Object.entries(raw).filter(([k, v]) => /^(ITEM_MOD_|STAT_|RESISTANCE)/.test(k) && typeof v === 'number' && v !== 0));
     const set = { class: raw.Class.trim().toUpperCase(), kind: raw.Kind.trim(), min: raw.MIN_LEVEL, max: raw.MAX_LEVEL, title: raw.Title.trim(), weights };
     if (raw.Spec) set.spec = raw.Spec.trim();
     return set;
   });
+}
+
+/** CC BY-NC-SA: the copy stays git-ignored under Vendor/ and its LICENSE travels with it. */
+async function vendorRXPWeights(addonsDir, outRoot) {
+  const src = join(addonsDir, 'RXPGuides');
+  const sets = await readRXPStatWeights(src);
   const dest = join(outRoot, 'Tauracle', 'Vendor', 'RestedXP');
   mkdirSync(dest, { recursive: true });
   writeFileSync(join(dest, 'StatWeights.lua'), [
@@ -231,21 +236,13 @@ export function dangerPlaces(location, zones) {
   return { places, unresolved };
 }
 
-async function vendorRXPSurvival(addonsDir, outRoot) {
-  const src = join(addonsDir, 'RXPGuides', 'DB', 'forever');
-  if (!existsSync(join(src, 'db.lua')) || !existsSync(join(src, 'dangerousMobs.lua'))) return { source: 'RXPGuides-Survival', version: 'missing' };
-  const db = readFileSync(join(src, 'db.lua'), 'utf8');
-  const literals = ['addon.emergencyItems', 'addon.emergencySpells'].map((name) => {
-    const text = tableLiteral(db, name);
-    if (!text) throw new Error(`RXPGuides db.lua has no ${name} table; update tools/vendor.mjs`);
-    return text;
-  });
-  const { __items, __spells } = await readGlobals(`__items = ${literals[0]}\n__spells = ${literals[1]}`, ['__items', '__spells']);
-  const spells = {};
-  for (const [key, list] of Object.entries(__spells)) {
-    if (list && Object.keys(list).length) spells[RACE_TOKENS[key] ?? key] = list;
-  }
-  const body = readFileSync(join(src, 'dangerousMobs.lua'), 'utf8').replace(/^﻿/, '');
+/**
+ * RXPGuides' Forever dangerous mobs (DB/forever/dangerousMobs.lua) placed on uiMap ids through QuestieDB's zone table:
+ * { dangers: { <faction>: { <uiMapId>: [{ name, min, max, class, move?, notes?, x, y, patrol? }] } }, count, unresolved },
+ * x and y in 0-1, one row per place.
+ */
+export async function readRXPDangers(addonsDir) {
+  const body = readFileSync(join(addonsDir, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua'), 'utf8').replace(/^﻿/, '');
   const last = /^addon\.dangerousMobs = dangerousMobs\[_G\.UnitFactionGroup\("player"\)\]\s*$/m;
   if (!last.test(body)) throw new Error('RXPGuides dangerousMobs.lua no longer ends by picking the faction; update tools/vendor.mjs');
   const chunk = body.replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp').replace(last, '__mobs = dangerousMobs');
@@ -270,6 +267,24 @@ async function vendorRXPSurvival(addonsDir, outRoot) {
       }
     }
   }
+  return { dangers, count, unresolved };
+}
+
+async function vendorRXPSurvival(addonsDir, outRoot) {
+  const src = join(addonsDir, 'RXPGuides', 'DB', 'forever');
+  if (!existsSync(join(src, 'db.lua')) || !existsSync(join(src, 'dangerousMobs.lua'))) return { source: 'RXPGuides-Survival', version: 'missing' };
+  const db = readFileSync(join(src, 'db.lua'), 'utf8');
+  const literals = ['addon.emergencyItems', 'addon.emergencySpells'].map((name) => {
+    const text = tableLiteral(db, name);
+    if (!text) throw new Error(`RXPGuides db.lua has no ${name} table; update tools/vendor.mjs`);
+    return text;
+  });
+  const { __items, __spells } = await readGlobals(`__items = ${literals[0]}\n__spells = ${literals[1]}`, ['__items', '__spells']);
+  const spells = {};
+  for (const [key, list] of Object.entries(__spells)) {
+    if (list && Object.keys(list).length) spells[RACE_TOKENS[key] ?? key] = list;
+  }
+  const { dangers, count, unresolved } = await readRXPDangers(addonsDir);
   const dest = join(outRoot, 'Tauracle', 'Vendor', 'RestedXP');
   mkdirSync(dest, { recursive: true });
   writeFileSync(join(dest, 'Survival.lua'), [

@@ -151,15 +151,14 @@ test('the rendered aggregate loads in Lua and matches the fixture the Lua specs 
   assert.equal(`-- synthetic\n${lua}`, readFileSync(fixture, 'utf8'));
 });
 
-test('--aggregate with no quest data names the in-game step, writes nothing and exits 1', () => {
+test('--aggregate with no quest data names the headless QuestieDB step, writes nothing and exits 1', () => {
   const dir = mkdtempSync(join(tmpdir(), 'taur-agg-'));
   const out = join(dir, 'Aggregate.lua');
   const tool = join(import.meta.dirname, '..', 'tools', 'route.mjs');
   const run = spawnSync(process.execPath, [tool, '--aggregate', '--data', join(dir, 'quests'), '--out', out], { encoding: 'utf8' });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /no quest data in .*quests/);
-  assert.match(run.stderr, /\/taur dump quests all/);
-  assert.match(run.stderr, /node tools\/snapshot\.mjs --all/);
+  assert.match(run.stderr, /node tools\/questie\.mjs/);
   assert.equal(run.stdout, '');
   assert.equal(existsSync(out), false);
 });

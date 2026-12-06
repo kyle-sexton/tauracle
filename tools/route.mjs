@@ -3,7 +3,7 @@
 // RXPGuides' own code never loads; only its guide text is read.
 // Usage: node tools/route.mjs        (reads the installed RXPGuides, writes each faction's Route.lua)
 //        node tools/route.mjs --aggregate [--data data/quests] [--out <addon folder root, default addon/>] [--overrides <quests.json>]
-//          (QuestieDB quests from /taur dump quests all, via tools/snapshot.mjs --all, with the aggregated quest data of
+//          (QuestieDB quests that tools/questie.mjs writes to data/quests, with the aggregated quest data of
 //          data/overrides/quests.json laid over them, per faction and level band, into each faction's Aggregate.lua)
 // Compile settings are fixed per variant: standard = softcore, no season, auction house, normal XP rate;
 // survival (Guides/SurvivalGuide) = hardcore. Every directive is either used, counted as ignored, or
@@ -505,7 +505,7 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
 export function compileInstalled(addons, maps) {
   const zones = zoneIds(readFileSync(join(addons, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
   const questIds = maps.length ? new Set(maps.flatMap((m) => (m.quests ?? []).map((q) => q.id))) : undefined;
-  if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (/taur dump quests all, node tools/snapshot.mjs --all)');
+  if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (node tools/questie.mjs)');
   return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds });
 }
 
@@ -899,7 +899,7 @@ export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
   return { factions, asOf: leveling.asOf, sources: leveling.sources, report };
 }
 
-/** data/quests/<uiMapId>.json rows (tools/snapshot.mjs --all), or [] when the folder is missing or empty. */
+/** data/quests/<uiMapId>.json rows (tools/questie.mjs), or [] when the folder is missing or empty. */
 export function readQuestData(dir) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
@@ -925,11 +925,9 @@ export function renderAggregateLua({ factions, asOf, sources }) {
 }
 
 const NO_DATA = (dir) => [
-  `no quest data in ${dir}; the aggregate route needs a dump from the game first:`,
-  '  1. in game: /taur dump quests all, and wait for "Tauracle: dump done"',
-  '  2. /reload, then quit the game',
-  '  3. node tools/snapshot.mjs --all',
-  '  4. node tools/route.mjs --aggregate',
+  `no quest data in ${dir}; the aggregate route needs QuestieDB's quests first:`,
+  '  1. node tools/questie.mjs (reads the installed QuestieDB, writes data/quests)',
+  '  2. node tools/route.mjs --aggregate',
 ].join('\n');
 
 async function aggregateMain({ data, out, listUnroutable, overridesPath }) {

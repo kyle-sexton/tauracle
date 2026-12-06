@@ -90,6 +90,6 @@ test('the route test fixtures hold no objective count', () => {
 
 test('data/quests holds no objective count', (t) => {
   const dir = join(root, 'data', 'quests');
-  if (!existsSync(dir)) return t.skip('data/quests is git-ignored and absent here (node tools/snapshot.mjs --all)');
+  if (!existsSync(dir)) return t.skip('data/quests is git-ignored and absent here (node tools/questie.mjs)');
   assert.deepEqual(objectivesWithCount(dir), []);
 });
