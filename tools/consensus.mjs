@@ -354,7 +354,8 @@ export function decide(field, candidates, authority = AUTHORITY) {
   const kind = fieldKind(field);
   const has = Object.fromEntries(Object.entries(candidates).filter(([s, c]) => SOURCES[s] && c?.value !== undefined && c?.value !== null).map(([s, c]) => [authorityName(s, c), c]));
   const compare = (a, b) => COMPARE[kind](has[a].value, has[b].value, { byName: a === SOURCES.game || b === SOURCES.game });
-  const d = vet(ruleFor(authority, 'quest', kind), has, compare);
+  const rule = ruleFor(authority, 'quest', kind);
+  const d = vet(rule, has, compare);
   if (!d) return null;
   const present = d.ranked.map((s) => CONSENSUS_NAME[s]);
   if (d.unresolved) {
@@ -362,7 +363,8 @@ export function decide(field, candidates, authority = AUTHORITY) {
     return { winner: null, value: null, disagree: present, override: { unresolved: true, candidates: values }, tieBreak: null, unresolved: true };
   }
   const winner = CONSENSUS_NAME[d.winner];
-  const value = candidates[winner].value;
+  const same = ENDPOINTS.has(kind) ? present.filter((s) => s !== winner).map((s) => candidates[s].value) : [];
+  const value = filledEndpoint(candidates[winner].value, same, rule.fillPoints);
   const disagree = d.disagree.map((s) => CONSENSUS_NAME[s]);
   let override = null;
   if (d.changesBaseline) {
@@ -371,6 +373,30 @@ export function decide(field, candidates, authority = AUTHORITY) {
     override = { value, source: winner, ...(c.url ? { url: c.url } : { file: c.file }), checkedAt: c.checkedAt, others };
   }
   return { winner, value, disagree, override, tieBreak: d.tieBreak, unresolved: false };
+}
+
+const ENDPOINTS = new Set(['start', 'end']);
+
+/**
+ * A winning start or end with what losing sources naming the same entity (kind and id) add: the first name when the
+ * winner has none and, with `fillPoints`, their spots beyond RADIUS of every spot already kept. The winner's own
+ * kind, id and spots are never replaced.
+ */
+export function filledEndpoint(winner, losers, fillPoints = false) {
+  if (winner?.id == null) return winner;
+  const twins = losers.filter((v) => v && v.id === winner.id && v.kind === winner.kind);
+  if (!twins.length) return winner;
+  const out = { ...winner };
+  if (!out.name) {
+    const name = twins.find((v) => v.name)?.name;
+    if (name) out.name = name;
+  }
+  if (fillPoints) {
+    const points = [...(out.points ?? [])];
+    for (const p of twins.flatMap((v) => v.points ?? [])) if (comparePoints([p], points) !== false) points.push(p);
+    out.points = points;
+  }
+  return out;
 }
 
 // ---- Log formatting: one line per decision worth showing, values short.
