@@ -2,9 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { areaMap } from '../../consensus.mjs';
 import { globalAsJson } from '../../lua.mjs';
-import { FACTION, loadAdapter, loadQuestieDB } from '../../questie.mjs';
+import { loadAdapter, loadQuestieDB } from '../../questie.mjs';
+import { FACTIONS } from '../../route.mjs';
 import { questiePolicy } from '../../vendor.mjs';
-import { fromQuestie } from '../normalize.mjs';
+import { factionFields, fromQuestie } from '../normalize.mjs';
 import { decodeCbor, decodeCompressed, luaList, spotOf, storedValue, tocMetadata } from './lib.mjs';
 
 export const SOURCE = 'questie';
@@ -80,20 +81,30 @@ export function bakedEntities(toc, areas) {
   return out;
 }
 
-/**
- * Every QuestieDB quest as a quest record (normalize.mjs fromQuestie), read through Tauracle's QuestieDB adapter from
- * QuestieDB loaded headlessly for `faction` (tools/questie.mjs), the same rows data/quests holds.
- */
-export async function questRecords(addonsDir, { faction = FACTION } = {}) {
+/** One faction's QuestieDB quests as { <id>: fromQuestie fields }, read through Tauracle's QuestieDB adapter. */
+async function factionQuests(addonsDir, faction) {
   const { lua } = await loadQuestieDB(addonsDir, { faction });
   try {
     await loadAdapter(lua);
     await lua.doString('__quests = {} for _, id in ipairs(LibQuestieDB.Quest.GetAllIds()) do __quests[#__quests + 1] = __tauracle_quests:Quest(id) end');
-    const rows = await globalAsJson(lua, '__quests');
-    return rows.map((row) => ({ id: row.id, fields: fromQuestie(row) }));
+    return new Map((await globalAsJson(lua, '__quests')).map((row) => [row.id, fromQuestie(row)]));
   } finally {
     lua.global.close();
   }
+}
+
+/**
+ * Every QuestieDB quest as one quest record (normalize.mjs fromQuestie), QuestieDB loaded headlessly once per faction
+ * (tools/questie.mjs) as data/quests holds it, the factions' rows joined by normalize.mjs factionFields.
+ */
+export async function questRecords(addonsDir) {
+  const byFaction = {};
+  for (const faction of FACTIONS) byFaction[faction] = await factionQuests(addonsDir, faction);
+  const ids = [...new Set(FACTIONS.flatMap((f) => [...byFaction[f].keys()]))].sort((a, b) => a - b);
+  return ids.map((id) => ({
+    id,
+    fields: factionFields(Object.fromEntries(FACTIONS.filter((f) => byFaction[f].has(id)).map((f) => [f, byFaction[f].get(id)]))),
+  }));
 }
 
 /** QuestieDB's area id -> uiMapId table as zone records, its own ids (10000 and up) included. */

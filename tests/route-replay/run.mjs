@@ -29,7 +29,7 @@ const same = (a, b) => a.uiMapId === b.uiMapId && Math.abs(a.x - b.x) < 0.001 &&
 const OBJECTIVE_POINTS = 6;
 
 /**
- * QuestieDB's quests and NPCs as the QuestSource port gives them, derived from data/quests (tools/questie.mjs):
+ * QuestieDB's quests and NPCs as the QuestSource port gives them, derived from data/quests/<faction> (tools/questie.mjs):
  * the dump holds where a quest starts and ends and the NPCs on each map, not who starts or ends it, so a quest's
  * starters and finishers are the NPCs standing on those points. Only the quests the route names (and those they wait
  * on); null without the dump.
@@ -135,7 +135,7 @@ export async function replayFaction(faction) {
   const source = readFileSync(routeFile(faction), 'utf8');
   const wanted = [...new Set([...source.matchAll(/questId=(\d+)/g)].map((m) => Number(m[1])))];
   const zones = zoneNames(readFileSync(at(ZONES), 'utf8'));
-  const questie = questieFrom(at('data/quests'), wanted);
+  const questie = questieFrom(at(`data/quests/${faction}`), wanted);
   const other = routeFile(faction === 'Horde' ? 'Alliance' : 'Horde');
   const otherRoute = existsSync(other) ? readFileSync(other, 'utf8') : null;
   const started = Date.now();

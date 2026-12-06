@@ -15,7 +15,7 @@ import { createEngine, globalAsJson } from '../tools/lua.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
-const questDir = join(root, 'data/quests');
+const questDir = join(root, 'data/quests/Horde');
 const xpFile = join(root, 'addon/Tauracle_QuestieDB/support/Forever/QuestXP/xpDB-classic.lua');
 const missing = [routeFile, questDir, xpFile].filter((f) => !existsSync(f));
 
