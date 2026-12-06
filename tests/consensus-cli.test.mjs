@@ -5,11 +5,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PRECEDENCE, stableJson } from '../tools/consensus.mjs';
+import { SOURCES as CONSENSUS_SOURCES, stableJson } from '../tools/consensus.mjs';
 
 const root = join(import.meta.dirname, '..');
 const overridesPath = join(root, 'data', 'overrides', 'quests.json');
-const SOURCES = new Set(Object.values(PRECEDENCE).flat());
+const SOURCES = new Set(Object.keys(CONSENSUS_SOURCES));
 
 test('every override in data/overrides/quests.json cites a source: a known source, a url or file, a date, the other values', () => {
   const overrides = JSON.parse(readFileSync(overridesPath, 'utf8'));
