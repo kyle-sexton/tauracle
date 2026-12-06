@@ -134,7 +134,8 @@ Threat.MAX_SPOTS = 20
 function Threat.Objective(o, ctx)
   local candidates = {}
   for i, npcId in ipairs(o.npcs or {}) do
-    local points = (o.mobs and o.mobs[i] and o.mobs[i].points) or (#o.npcs == 1 and o.points) or {}
+    local points = (ctx.spawns and ctx.spawns(ctx, npcId)) or (o.mobs and o.mobs[i] and o.mobs[i].points)
+      or (#o.npcs == 1 and o.points) or {}
     for n, p in ipairs(points) do
       if n > Threat.MAX_SPOTS then break end
       local w, h = ctx.size(p.uiMapId)

@@ -92,6 +92,34 @@ function MobSource:Near(uiMapId, x, y, dx, dy)
   return out
 end
 
+function MobSource:Spawns(npcId)
+  local m = mobs()
+  if not (m and m.npcs[npcId]) then return nil end
+  local values, side, cell, base = digitValues(m), 100 / m.cell + 1, m.cell, string.len(m.digits)
+  local out = {}
+  for uiMapId, map in pairs(m.maps) do
+    local index
+    for i, id in ipairs(map.ids) do if id == npcId then index = i end end
+    if index then
+      for key, packed in pairs(map.cells) do
+        local cx, cy = math.floor(key / side), key % side
+        for i = 1, string.len(packed), 4 do
+          local a, b, px, py = string.byte(packed, i, i + 3)
+          if values[a] * base + values[b] == index then
+            out[#out + 1] = { uiMapId = uiMapId, x = (cx * cell + values[px] / 10) / 100, y = (cy * cell + values[py] / 10) / 100 }
+          end
+        end
+      end
+    end
+  end
+  table.sort(out, function(p, q)
+    if p.uiMapId ~= q.uiMapId then return p.uiMapId < q.uiMapId end
+    if p.x ~= q.x then return p.x < q.x end
+    return p.y < q.y
+  end)
+  return out
+end
+
 ns.Zones = ZoneSource
 ns.Mobs = MobSource
 ns.SourceAdapters = ns.SourceAdapters or {}

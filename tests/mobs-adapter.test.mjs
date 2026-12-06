@@ -50,6 +50,14 @@ test('MobSource reads back each compiled spawn inside the box asked, and nothing
   assert.equal(await globalAsJson(lua, '__other'), null, 'a map with no spawns answers nil');
 });
 
+test('MobSource lists every compiled spawn of one mob across its maps, and nil for a mob it does not hold', async (t) => {
+  const lua = await load(t);
+  await lua.doString('__s, __none = __addon_ns.Mobs:Spawns(4249), __addon_ns.Mobs:Spawns(1)');
+  const spawns = (await globalAsJson(lua, '__s')).map((p) => ({ uiMapId: p.uiMapId, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+  assert.deepEqual(spawns, [{ uiMapId: 1441, x: 0.145, y: 0.199 }, { uiMapId: 1441, x: 0.152, y: 0.2 }]);
+  assert.equal(await globalAsJson(lua, '__none'), null);
+});
+
 test('MobSource unpacks a mob row: levels, rank, family and each faction\'s reaction', async (t) => {
   const lua = await load(t);
   await lua.doString('__a, __b, __c = __addon_ns.Mobs:Mob(4249), __addon_ns.Mobs:Mob(3000), __addon_ns.Mobs:Mob(1)');

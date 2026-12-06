@@ -167,6 +167,17 @@ describe("A quest's threat: the median spot of each kill objective, the worst ob
     end)
   end
 
+  it("the curated data's own spawns of the target replace the quest data's points", function()
+    local c = ctx(28)
+    c.spawns = function(_, npcId)
+      if npcId ~= 1 then return nil end
+      return { { uiMapId = 9, x = 0.2, y = 0.2 }, { uiMapId = 9, x = 0.5, y = 0.5 }, { uiMapId = 9, x = 0.8, y = 0.8 } }
+    end
+    local lone = { npcs = { 1 }, need = 1, points = { { uiMapId = 9, x = 0.8, y = 0.8 } } }
+    expect(T.Quest({ lone }, ctx(28)).back).to_equal(28)
+    expect(T.Quest({ lone }, c).back).to_equal(32)
+  end)
+
   it("an item dropped by two mobs is assessed per dropper, each with its own spots", function()
     local q = T.Quest({ { npcs = { 3, 1 }, need = 1, mobs = { { points = { { uiMapId = 9, x = 0.3, y = 0.7 } } },
       { points = { { uiMapId = 9, x = 0.5, y = 0.5 } } } } } }, ctx(28))
