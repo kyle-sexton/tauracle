@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { needsFetch, pageFetcher, runPages } from '../tools/forever/pages.mjs';
+import { isPageOf, needsFetch, pageFetcher, runPages } from '../tools/forever/pages.mjs';
 
 const dir = join(import.meta.dirname, 'fixtures', 'forever', 'wowhead-page');
 const page = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
@@ -121,4 +121,30 @@ test('a page another tool already cached (data/web-cache/.raw) is read from ther
   assert.deepEqual(s.calls, []);
   const [record] = readFileSync(join(s.out, 'out', 'wowhead-page', 'object.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(record.fields.contains, [{ itemId: 1349, chance: 100 }]);
+});
+
+const canonical = (type, id) => `<html><head><link rel="canonical" href="https://www.wowhead.com/forever/${type}=${id}/name"></head><body></body></html>`;
+
+test('a page is taken as the entity its canonical link names', () => {
+  assert.equal(isPageOf('npc', 29, canonical('npc', 29)), true);
+  assert.equal(isPageOf('npc', 29, canonical('npc', 290)), false);
+  assert.equal(isPageOf('npc', 29, canonical('item', 29)), false);
+  assert.equal(isPageOf('npc', 29, '<html></html>'), true);
+});
+
+test('a cached page of another entity is read again fresh; a fresh one of another entity is a MISMATCH failure, never recorded', async (t) => {
+  const s = setup(t);
+  s.writeList('npc', [listRow('npc', 29, 'unchanged'), listRow('npc', 31, 'unchanged')]);
+  const reads = [];
+  const fetchEntity = async (url, { fresh = false } = {}) => {
+    const id = Number(url.split('=').pop());
+    reads.push(`${id}:${fresh ? 'fresh' : 'any'}`);
+    if (id === 29) return fresh ? { html: canonical('npc', 29), via: 'firecrawl', hash: 'a' } : { html: canonical('npc', 31), via: 'cache', hash: 'x' };
+    return { html: canonical('npc', 38), via: 'firecrawl', hash: 'b' };
+  };
+  const result = await runPages({ types: ['npc'], fetchEntity, outDir: s.out, now: s.opts.now, log: () => {}, concurrency: 1 });
+  assert.deepEqual(reads, ['29:any', '29:fresh', '31:any']);
+  assert.deepEqual(result.types.npc.failed, [{ id: 31, code: 'MISMATCH' }]);
+  const records = readFileSync(join(s.out, 'out', 'wowhead-page', 'npc.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(records.map((r) => [r.id, r.hash]), [[29, 'a']]);
 });

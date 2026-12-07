@@ -221,6 +221,12 @@ const ITEM_OTHER_SOURCES = ['contained-in-item', 'pick-pocketed-from', 'skinned-
 const NPC_EXTRA_LOOT = ['pickpocketing', 'skinning', 'mining', 'herbalism', 'engineering'];
 const OBJECT_EXTRA_LOOT = ['mining', 'herbalism', 'fishing'];
 
+/** The entity a Wowhead page is about, from its canonical link: { type, id }, or null when the page has none. */
+export function pageIdentity(html) {
+  const m = /<link rel="canonical" href="https:\/\/www\.wowhead\.com\/(?:[a-z]+\/)?([a-z-]+)=(\d+)/.exec(html);
+  return m ? { type: m[1], id: Number(m[2]) } : null;
+}
+
 /** The fields a page gives for its type (contract names; site-specific lists under extra). Absent views give absent fields. */
 export function parseEntityPage(type, html) {
   const { rows: views, capped } = entityViews(html);
