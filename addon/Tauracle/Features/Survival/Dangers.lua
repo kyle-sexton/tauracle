@@ -2,7 +2,7 @@
 -- the zone the player is in, as RestedXP loads them per zone, keeping only the mobs that threaten the player's level. One pin per
 -- place: a patrol shows at the start of its path, and pins within the merge radius draw as one (Display/MapPins.lua).
 -- World map only, as RestedXP draws them. The data is unverified on Forever, so each pin carries the mark.
--- Near the player or the step's aim, the nearest marked one (an elite, rare, boss or patrol) is named on the step
+-- Near the player or the step's aim, the nearest marked one (an elite, rare, boss, or a patrol anywhere on its path) is named on the step
 -- frame (Display/RouteLine.lua), with an optional sound; with none, the nearest pack of the mobs the step asks the
 -- player to kill (many of their spawns in one spot), with an alert on screen.
 local _, ns = ...
@@ -75,13 +75,27 @@ function DangerPins.Marked(row) return kind(row) ~= nil end
 
 function DangerPins.Warning(row) return string.format("%s (%s, lvl %s) near", row.name, kind(row), levels(row)) end
 
+local function rowYards(row, uiMapId, place, yards)
+  local path = row.path
+  if not (path and #path > 1) then return yards({ uiMapId = uiMapId, x = row.x, y = row.y }, place) end
+  local best
+  for i = 1, #path - 1 do
+    local ax, ay, bx, by = path[i][1], path[i][2], path[i + 1][1], path[i + 1][2]
+    local dx, dy = bx - ax, by - ay
+    local len = dx * dx + dy * dy
+    local t = len > 0 and math.max(0, math.min(1, ((place.x - ax) * dx + (place.y - ay) * dy) / len)) or 0
+    local d = yards({ uiMapId = uiMapId, x = ax + t * dx, y = ay + t * dy }, place)
+    if d and (not best or d < best) then best = d end
+  end
+  return best
+end
+
 function DangerPins.Nearest(rows, uiMapId, level, places, yards)
   local best, bestYards
   for _, row in ipairs(rows or {}) do
     if DangerPins.Marked(row) and DangerPins.Threat(row, level) then
-      local point = { uiMapId = uiMapId, x = row.x, y = row.y }
       for _, place in ipairs(places) do
-        local d = yards(point, place)
+        local d = rowYards(row, uiMapId, place, yards)
         if d and d <= DangerPins.NEAR_YARDS and (not bestYards or d < bestYards) then best, bestYards = row, d end
       end
     end
