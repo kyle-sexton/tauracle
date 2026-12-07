@@ -27,6 +27,10 @@ local CAST_KEYS = { 6, 7, 8, 9, 10 }
 -- The side bars by the label the player sees (CombatSetup.PAGE_NAMES) in the order the preview lists them.
 Layout.SIDE = { { first = 61, name = "Bar 2 (bottom left)" }, { first = 49, name = "Bar 3 (bottom right)" },
   { first = 25, name = "Bar 4 (right)" }, { first = 37, name = "Bar 5 (right 2)" } }
+local BUTTONS_PER_BAR = 12
+local SIDE_FIRST_SLOT, SIDE_LAST_SLOT = 25, 72
+
+local function isSideSlot(slot) return slot >= SIDE_FIRST_SLOT and slot <= SIDE_LAST_SLOT end
 
 local function nameOf(e) return type(e) == "string" and e or e.name end
 
@@ -172,7 +176,7 @@ function Layout.MacroSlots(roles, class, plan, knownId, dropped)
   for _, m in ipairs(plan or {}) do
     if type(m.bar) == "number" then
       out[m.name] = {}
-      for _, p in ipairs(macroPages(pages, m, knownId, dropped and dropped[m.name])) do table.insert(out[m.name], (p.page - 1) * 12 + m.bar) end
+      for _, p in ipairs(macroPages(pages, m, knownId, dropped and dropped[m.name])) do table.insert(out[m.name], (p.page - 1) * BUTTONS_PER_BAR + m.bar) end
     end
   end
   return out
@@ -182,7 +186,7 @@ end
 --- class's pages.
 function Layout.Label(s, slot)
   local p = s and s.laid and type(s.laid[slot]) == "table" and s.laid[slot]
-  if p then return p.label .. " " .. ((slot - 1) % 12 + 1) end
+  if p then return p.label .. " " .. ((slot - 1) % BUTTONS_PER_BAR + 1) end
   local cs = ns.Facade.CombatSetup
   return cs and cs.SlotLabel(slot, s and s.index and s.index.class.pages) or ("Slot " .. slot)
 end
@@ -205,9 +209,9 @@ local function newState(input)
   end
   s.pages = laidOut(index.class, input.knownId or function() return false end)
   for _, p in ipairs(s.pages) do
-    for i = 1, 12 do s.laid[(p.page - 1) * 12 + i] = p end
+    for i = 1, BUTTONS_PER_BAR do s.laid[(p.page - 1) * BUTTONS_PER_BAR + i] = p end
   end
-  for slot = 25, 72 do s.laid[slot] = s.laid[slot] or true end
+  for slot = SIDE_FIRST_SLOT, SIDE_LAST_SLOT do s.laid[slot] = s.laid[slot] or true end
   for slot = 1, 120 do
     local a = input.actions[slot]
     if s.laid[slot] then
@@ -257,8 +261,8 @@ end
 local function castHere(s, page, macros)
   local list, seen = {}, {}
   if not page.spells then return list end
-  local base, names, onPage = (page.page - 1) * 12, {}, {}
-  for k = 1, 12 do
+  local base, names, onPage = (page.page - 1) * BUTTONS_PER_BAR, {}, {}
+  for k = 1, BUTTONS_PER_BAR do
     local a = s.input.actions[base + k]
     names[k] = macros[k] or (a and a.kind == "macro" and a.name)
     if a and a.kind == "spell" then onPage[a.name] = true end
@@ -269,7 +273,7 @@ local function castHere(s, page, macros)
       seen[item], list[#list + 1] = true, item
     end
   end
-  for k = 1, 12 do
+  for k = 1, BUTTONS_PER_BAR do
     local cast = names[k] and (s.input.casts or {})[names[k]] or {}
     for _, name in ipairs(names[k] and (s.input.castOrder or {})[names[k]] or {}) do
       if cast[name] then add(name) end
@@ -302,7 +306,7 @@ end
 local function shownOn(s, base, name)
   for slot = 1, 120 do
     local a = s.input.actions[slot]
-    if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + 12) or (slot >= 25 and slot <= 72)) then
+    if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + BUTTONS_PER_BAR) or isSideSlot(slot)) then
       return true
     end
   end
@@ -330,7 +334,7 @@ end
 -- (one already on one of those keys keeps it, the rest the first empty key, else the first key).
 local function wants(s)
   for _, page in ipairs(s.pages) do
-    local base = (page.page - 1) * 12
+    local base = (page.page - 1) * BUTTONS_PER_BAR
     local macros = keyMacros(s, page)
     local cast = castHere(s, page, macros)
     local skip, avoid, castByKeys = {}, {}, {}
@@ -391,9 +395,9 @@ end
 -- The nearest empty slot of the bar holding `slot` that no role spell wants, keys 1 to 5 of a laid-out page aside,
 -- nor a slot a moving role spell left before it found its new one; nil when there is none.
 local function nearestEmpty(s, slot, pending)
-  local base, key = math.floor((slot - 1) / 12) * 12, (slot - 1) % 12 + 1
+  local base, key = math.floor((slot - 1) / BUTTONS_PER_BAR) * BUTTONS_PER_BAR, (slot - 1) % BUTTONS_PER_BAR + 1
   local best, bestDist
-  for k = 1, 12 do
+  for k = 1, BUTTONS_PER_BAR do
     local at = base + k
     local roleKey = k <= 5 and type(s.laid[at]) == "table"
     if s.laid[at] and s.out[at] == nil and not s.want[at] and not roleKey and not pending[at] then
@@ -405,14 +409,14 @@ local function nearestEmpty(s, slot, pending)
 end
 
 local function onBar(s, base, name)
-  for slot = base + 1, base + 12 do
+  for slot = base + 1, base + BUTTONS_PER_BAR do
     local a = s.input.actions[slot]
     if a and a.kind == "spell" and a.name == name then return true end
   end
   return false
 end
 
--- One try at the wants of the bar from base + 1 to base + 12 (`slots`, in want order), the role spells in `stay` keeping
+-- One try at the wants of the bar from base + 1 to base + BUTTONS_PER_BAR (`slots`, in want order), the role spells in `stay` keeping
 -- their slots: a role spell wanted elsewhere on the bar leaves its slot, then each want takes its slot, what holds it
 -- moving to the nearest empty slot of the bar; a role spell none of whose wants found room goes back. Returns the
 -- "not placed" lines, and a role spell that left its slot when its slot is taken and the bar shows it nowhere.
@@ -424,7 +428,7 @@ local function tryBar(s, base, slots, stay)
     wantedAt[id][slot] = true
   end
   local vacated, placed = {}, {}
-  for slot = base + 1, base + 12 do
+  for slot = base + 1, base + BUTTONS_PER_BAR do
     local a = s.out[slot]
     local id = identity(a)
     if keyRole(s, a) and not stay[id] and wantedAt[id] and not wantedAt[id][slot] then
@@ -466,7 +470,7 @@ local function tryBar(s, base, slots, stay)
       end
     end
   end
-  for slot = base + 1, base + 12 do
+  for slot = base + 1, base + BUTTONS_PER_BAR do
     local a = vacated[slot]
     local id = identity(a)
     if a and not placed[id] then
@@ -488,15 +492,15 @@ end
 local function placeAll(s)
   local byBar = {}
   for _, slot in ipairs(s.wantOrder) do
-    local b = math.floor((slot - 1) / 12)
+    local b = math.floor((slot - 1) / BUTTONS_PER_BAR)
     byBar[b] = byBar[b] or {}
     table.insert(byBar[b], slot)
   end
   for b = 0, 9 do
-    local slots, base = byBar[b], b * 12
+    local slots, base = byBar[b], b * BUTTONS_PER_BAR
     if slots then
       local saved = { out = {}, want = {}, moved = {} }
-      for slot = base + 1, base + 12 do
+      for slot = base + 1, base + BUTTONS_PER_BAR do
         saved.out[slot], saved.want[slot], saved.moved[slot] = s.out[slot], s.want[slot], s.moved[slot]
       end
       local stay, said = {}, {}
@@ -511,7 +515,7 @@ local function placeAll(s)
         for _, n in ipairs(notPlaced) do
           if n.name == lost.name then said[#said + 1] = n end
         end
-        for slot = base + 1, base + 12 do
+        for slot = base + 1, base + BUTTONS_PER_BAR do
           s.out[slot], s.want[slot], s.moved[slot] = saved.out[slot], saved.want[slot], saved.moved[slot]
         end
       end
@@ -526,7 +530,7 @@ local function shownAfter(s, base, name)
   for _, n in ipairs(s.input.stance or {}) do if n == name then return true end end
   for slot = 1, 120 do
     local a = s.out[slot]
-    if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + 12) or (slot >= 25 and slot <= 72)) then
+    if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + BUTTONS_PER_BAR) or isSideSlot(slot)) then
       return true
     end
   end
@@ -540,7 +544,7 @@ local function placeNew(s)
     local item = not placed[name] and lookup(s.index, name)
     if item and not IS_MAIN[item.role] and not NOT_NEW[item.role] and not item.shared then
       for _, page in ipairs(s.pages) do
-        local base = (page.page - 1) * 12
+        local base = (page.page - 1) * BUTTONS_PER_BAR
         if eligible(item, page) and not shownAfter(s, base, name) then
           local at
           for _, key in ipairs(NEW_KEYS) do
@@ -619,7 +623,7 @@ local function emptySide(s, g)
       local from, to, step = b.first, b.last, 1
       if b.fromEnd then from, to, step = b.last, b.first, -1 end
       for slot = from, to, step do
-        if slot >= 25 and slot <= 72 and s.input.actions[slot] == nil and s.out[slot] == nil then return slot end
+        if isSideSlot(slot) and s.input.actions[slot] == nil and s.out[slot] == nil then return slot end
       end
     end
   end
@@ -806,7 +810,7 @@ end
 -- The bars in preview order: each laid-out page, then the side bars.
 local function bars(result)
   local list = {}
-  for _, p in ipairs(result.pages) do list[#list + 1] = { first = (p.page - 1) * 12 + 1, name = p.label } end
+  for _, p in ipairs(result.pages) do list[#list + 1] = { first = (p.page - 1) * BUTTONS_PER_BAR + 1, name = p.label } end
   for _, b in ipairs(Layout.SIDE) do list[#list + 1] = b end
   return list
 end
