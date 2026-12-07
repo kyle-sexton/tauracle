@@ -1,12 +1,11 @@
-// The overnight audit's Turok case end to end on the real Horde route (owner decisions D47-D49, D51; audit findings 2, 3).
-// Turok is a level-27 Tauren druid whose quest log (tests/fixtures/route/turok-27-questlog.json, his saved questLog at
-// 1:03 AM) stands at 17-22 #268, "Talk to Muglash" (accept 6641 Vorsha the Lasher, an escort). The done set follows the
-// audit's simulator: quests the chain names before the mark and not in the log count as done (UNVERIFIED), and 6562,
-// 6564, 6921, 6922 were turned in. Grey is Rules.IsGrey's level rule with the game's green range at 27 (7: QuestieLib
-// 27 - floor(27 / 10) - 5 = 20, grey below it); experience is Rules.Xp over QuestieDB's Forever QuestXP table. For
-// Realign, 6562 Trouble in the Deeps is put back in the log ready to hand in and the mark at 26-30 #123, where it stood
-// at 11:04 PM when Realign sent him back for its 440 xp. The compiled route, quest dump and QuestieDB copy are
-// machine-local (git-ignored): the test is skipped without them.
+// Turok's case end to end on the real Horde route (owner decisions D47-D49, D51). Turok is a level-27 Tauren druid
+// whose quest log (tests/fixtures/route/turok-27-questlog.json, his saved questLog) stands at 17-22 #268, "Talk to
+// Muglash" (accept 6641 Vorsha the Lasher, an escort). In the done set, quests the chain names before the mark and not
+// in the log count as done (UNVERIFIED), and 6562, 6564, 6921, 6922 were turned in. Grey is Rules.IsGrey's level rule
+// with the game's green range at 27 (7: QuestieLib 27 - floor(27 / 10) - 5 = 20, grey below it); experience is Rules.Xp
+// over QuestieDB's Forever QuestXP table. For Realign, 6562 Trouble in the Deeps is put back in the log ready to hand
+// in and the mark at 26-30 #123, from where Realign sends him back for its 440 xp. The compiled route, quest dump and
+// QuestieDB copy are machine-local (git-ignored): the test is skipped without them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';

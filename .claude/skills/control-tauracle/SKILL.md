@@ -74,8 +74,6 @@ never publishable.
 
 ## Gotchas
 
-Basis for the driving lessons: the orchestrating session's live drive for this create, 2026-11-21.
-
 - Check the screen before any key or type: the game must be frontmost and in-world. On the login or
   character screen, stop and hand to the owner; keys sent there can land in the password field.
   After a focus loss the client was once found at the login screen.

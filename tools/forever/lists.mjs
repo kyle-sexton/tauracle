@@ -11,7 +11,7 @@
 // unknown) in the manifest. A slice whose page shows other filters than asked, or rows outside its range, stops the
 // type (FILTER_MISMATCH): the filter syntax no longer holds.
 //
-// Filter syntax (verified live 2026-12-04 with 2 credits on the NPC list, Filter.init activeFilters echoing it):
+// Filter syntax (the list page's Filter.init activeFilters echoes it back):
 //   ?filter=<cr>:<cr>;2:5;<lo>:<hi>   id >= lo and id < hi       (operators: 1 >, 2 >=, 3 =, 4 <=, 5 <)
 //   ?filter=<cr>;2;<lo>               id >= lo
 //   ?filter=<cr>;5;<hi>               id < hi (the first slice: the site drops a sent `id >= 0` from activeFilters)
