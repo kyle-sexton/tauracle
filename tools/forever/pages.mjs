@@ -1,4 +1,4 @@
-// Full Wowhead Forever entity pages for what list rows and tooltips lack: NPC loot (drops with chance) and vendor
+// Full Wowhead Forever entity pages for what list rows and tooltips lack: NPC loot (drops with chance), trainer spells and vendor
 // stock (sells), object contents, item sources (dropped by, sold by, contained in, quest reward, crafted), and
 // spawns (g_mapperData), as contract records of source `wowhead-page` (.work/tauracle/forever-contract.md). Usage:
 //   node tools/forever/pages.mjs [--type npc|object|item] [--ids a-b] [--dry-run] [--max <n>]

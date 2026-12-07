@@ -92,6 +92,12 @@ test('a vendor page gives the item ids it sells, with stock (-1 unlimited) and c
   assert.equal(f.loot, undefined, 'no drops listview: no loot field');
 });
 
+test('a trainer page gives the spells it teaches with their training cost, and a recipe its skill level', () => {
+  assert.deepEqual(parseEntityPage('npc', fixture('wowhead-page/npc-4218.html')).teaches, [{ spellId: 99, cost: 300 }, { spellId: 339, cost: 200 }]);
+  assert.deepEqual(parseEntityPage('npc', fixture('wowhead-page/npc-1103.html')).teaches, [{ spellId: 2385, cost: 50, skillAt: 10 }, { spellId: 2386, cost: 200, skillAt: 40 }]);
+  assert.equal(parseEntityPage('npc', fixture('wowhead-page/npc-66.html')).teaches, undefined, 'no teaches listview: no teaches field');
+});
+
 test('an object page gives contains, its outof read from the row modes when the row lacks one', () => {
   const f = parseEntityPage('object', fixture('wowhead-page/object-119.html'));
   assert.deepEqual(f.contains, [{ itemId: 1349, chance: 100 }]);
