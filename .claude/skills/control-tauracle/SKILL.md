@@ -6,8 +6,8 @@ description: Control skill for Tauracle, the World of Warcraft (Forever, client 
 # control-tauracle
 
 App: Tauracle, the in-game addon built from `addon/Tauracle/` (plus the source addons in
-`addon/Tauracle_*`), junction-linked into `C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`
-by `node tools/link.mjs`. Character: Turok, a level 24 Tauren Druid, Horde, on a live shared realm.
+`addon/Tauracle_*`), junction-linked into `<wowRoot>/Interface/AddOns` by `node tools/link.mjs`, `<wowRoot>`
+being the game folder `wowRoot` names in `tauracle.config.json`. Character: Turok, a level 24 Tauren Druid, Horde, on a live shared realm.
 
 Driving tool: computer use (`mcp__computer-use__*`: screenshot, zoom, key, type, hold_key,
 left_click, right_click, left_click_drag, scroll) on the app `Wow.exe` (request_access name
@@ -31,7 +31,7 @@ Driving conventions:
 
 ## Launch
 
-Attended only: the owner launches `C:/Program Files (x86)/World of Warcraft/_forever_/Wow.exe`
+Attended only: the owner launches `<wowRoot>/Wow.exe` (`wowRoot` in `tauracle.config.json`)
 through Battle.net and logs in. No agent launches the game, types credentials, logs out or closes
 it. Addon changes load with `/reload` in chat; a change that adds files to `Tauracle.toc` needs a
 full client restart by the owner.
@@ -116,3 +116,11 @@ never publishable.
 - Survival | features/survival/README.md | entry points: 4 | sources: addon/Tauracle/Features/Survival/*.lua, addon/Tauracle/Display/Alert.lua, addon/Tauracle/Display/RouteLine.lua
 - Setup wizard | features/onboarding-wizard/README.md | entry points: 4 | sources: addon/Tauracle/Features/Onboarding/*.lua, addon/Tauracle/Features/Options/Service.lua, addon/Tauracle/Kernel/Plan.lua
 - Combat setup | features/combat-setup/README.md | entry points: 4 | sources: addon/Tauracle/Features/CombatSetup/*.lua, addon/Tauracle/Features/Options/Service.lua
+- Play modes | features/play-modes/README.md | entry points: 3 | sources: addon/Tauracle/Features/Context/*.lua, addon/Tauracle/Core/ClientApi/Group.lua
+- Quest item bar | features/quest-item-bar/README.md | entry points: 3 | sources: addon/Tauracle/Features/Automation/Helpers.lua, addon/Tauracle/Features/Automation/Options.lua
+- Side-bar items | features/side-bar-items/README.md | entry points: 2 | sources: addon/Tauracle/Features/BarLayout/*.lua, data/research/bar-roles.json
+- Nameplate suggestion | features/nameplate-suggestion/README.md | entry points: 2 | sources: addon/Tauracle/Features/Route/Service.lua, addon/Tauracle/Features/Quests/Nameplates.lua
+- Tauracle_Data | features/tauracle-data/README.md | entry points: 2 | sources: tools/data.mjs, addon/Tauracle/Sources/TauracleData/Adapter.lua, addon/Tauracle/Core/Boot.lua
+- Automation | features/automation/README.md | entry points: 4 | sources: addon/Tauracle/Features/Automation/*.lua, addon/Tauracle/Core/ClientApi/Automation.lua
+- Leveling tracker | features/leveling/README.md | entry points: 2 | sources: addon/Tauracle/Features/Leveling/*.lua
+- Game settings | features/settings/README.md | entry points: 3 | sources: addon/Tauracle/Features/Settings/*.lua
