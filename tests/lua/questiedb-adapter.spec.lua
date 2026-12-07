@@ -7,6 +7,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Settings.lua
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Sources/Quests/Port.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 

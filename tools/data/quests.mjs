@@ -1,0 +1,365 @@
+/**
+ * The quests domain of Tauracle_Data: every quest, NPC, object and item field the QuestSource port reads
+ * (Sources/Quests/Port.lua), compiled from QuestieDB loaded headlessly for each faction (a build input, D74) with the
+ * vetted store's winner laid over the fields the store resolves (D73): quest name, level, required level and XP; NPC
+ * and object name and spawns; NPC levels; item name; drop chances. Spawns are put on their uiMap at build time and
+ * packed four digits a point (tenths of a map percent).
+ */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { globalAsJson } from '../lua.mjs';
+import { readJsonl } from '../forever/lib/jsonl.mjs';
+
+export const FIELDS = {
+  quest: ['name', 'questLevel', 'requiredLevel', 'requiredRaces', 'requiredClasses', 'preQuestSingle', 'preQuestGroup', 'startedBy',
+    'finishedBy', 'objectives', 'extraObjectives', 'triggerEnd', 'questFlags', 'specialFlags', 'zoneOrSort', 'requiredSkill',
+    'exclusiveTo', 'requiredMaxLevel', 'nextQuestInChain', 'parentQuest', 'breadcrumbForQuestId', 'breadcrumbs', 'childQuests',
+    'reputationReward', 'requiredSpell', 'disabledByQuest', 'availableUntilCompleted', 'sourceItemId', 'requiredSourceItems', 'xp'],
+  npc: ['name', 'minLevel', 'maxLevel', 'rank', 'friendlyToFaction', 'spawns', 'waypoints', 'questStarts', 'questEnds', 'npcFlags', 'subName'],
+  object: ['name', 'spawns'],
+  item: ['name', 'npcDrops', 'objectDrops', 'vendors', 'requiredLevel', 'startQuest'],
+};
+export const KINDS = Object.keys(FIELDS);
+const QUESTIE_FIELDS = { ...FIELDS, quest: FIELDS.quest.filter((f) => f !== 'xp') };
+const LIBRARY = { quest: 'Quest', npc: 'Npc', object: 'Object', item: 'Item' };
+export const OBJECT_NAMES = ['Mailbox'];
+
+const GATHER_LUA = (fields) => String.raw`
+local lib = LibQuestieDB
+local fields = ${luaValue(fields)}
+local library = ${luaValue(LIBRARY)}
+__q = { first = lib.ObjectiveFirst or {}, npcFlags = lib.Enum and lib.Enum.npcFlags or {}, xp = {}, drops = {} }
+for kind, list in pairs(fields) do
+  local E, rows = lib[library[kind]], {}
+  for _, id in ipairs(E.GetAllIds()) do
+    local row = {}
+    for _, f in ipairs(list) do row[f] = E.Get(id, f) end
+    rows[tostring(id)] = row
+  end
+  __q[kind] = rows
+end
+local xp = lib.Support and lib.Support.Get and lib.Support.Get("QuestXP")
+for id, row in pairs(xp and xp.db or {}) do __q.xp[tostring(id)] = row end
+local wanted = {}
+for _, row in pairs(__q.quest) do
+  local o, s = row.objectives or {}, row.startedBy or {}
+  for _, it in pairs(o[3] or {}) do wanted[it[1]] = true end
+  for _, it in pairs(s[3] or {}) do wanted[it] = true end
+end
+local support = lib.Support and lib.Support.Get and lib.Support.Get("QuestieClassicItemDrops")
+for _, field in ipairs({ "wowheadData", "cmangosData" }) do
+  local chunk = support and type(support[field]) == "string" and load(support[field])
+  local ok, data = false, nil
+  if chunk then ok, data = pcall(chunk) end
+  if ok and type(data) == "table" then
+    for itemId in pairs(wanted) do
+      for npcId, rate in pairs(data[itemId] or {}) do
+        local byNpc = __q.drops[tostring(itemId)] or {}
+        __q.drops[tostring(itemId)] = byNpc
+        if byNpc[tostring(npcId)] == nil then byNpc[tostring(npcId)] = rate end
+      end
+    end
+  end
+end
+`;
+
+/** A positional Lua list's i-th (1-based) entry from its JSON form: an array, or an object keyed by index. */
+export const at = (v, i) => (Array.isArray(v) ? v[i - 1] : v && typeof v === 'object' ? v[String(i)] : undefined) ?? undefined;
+/** A Lua table's [key, value] pairs from its JSON form, numeric keys as numbers. */
+export const entries = (v) => (Array.isArray(v) ? v.map((x, i) => [i + 1, x]).filter(([, x]) => x != null)
+  : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => [Number.isNaN(Number(k)) ? k : Number(k), x]) : []);
+/** A Lua sequence's values from its JSON form, holes dropped. */
+const list = (v) => entries(v).filter(([k]) => typeof k === 'number').sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+
+/** QuestieDB loaded headlessly as `faction` under `addonsDir`: { quest, npc, object, item (id -> { field: value }), first, npcFlags, xp, drops }. */
+export async function readQuestieFaction(addonsDir, faction) {
+  const { loadQuestieDB } = await import('../questie.mjs');
+  const { lua, build } = await loadQuestieDB(addonsDir, { faction });
+  try {
+    return { ...(await gatherQuestie(lua)), build };
+  } finally {
+    lua.global.close();
+  }
+}
+
+/** The rows readQuestieFaction returns, from an engine that already holds LibQuestieDB. */
+export async function gatherQuestie(lua) {
+  await lua.doString(GATHER_LUA(QUESTIE_FIELDS));
+  return globalAsJson(lua, '__q');
+}
+
+export const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i)).filter((c) => c !== '\\').slice(0, 90).join('');
+const digit2 = (n) => DIGITS[Math.floor(n / DIGITS.length)] + DIGITS[n % DIGITS.length];
+export const OFFSET = 10;
+const tenths = (v) => Math.max(0, Math.min(DIGITS.length ** 2 - 1, Math.round(v * 10 + 1e-6) + OFFSET));
+
+/**
+ * Points ([[x, y]] in map percent) as four digits each: x then y in tenths of a percent plus OFFSET (QuestieDB's -1, an
+ * unplaced instance spawn, stays -1), two base-90 digits apiece.
+ */
+export const packPoints = (points) => points.map(([x, y]) => digit2(tenths(x)) + digit2(tenths(y))).join('');
+
+/** An area-keyed point table ({ [areaId]: [[x, y]] }) on maps: { [uiMapId]: [[x, y]] }, an area no map holds dropped. */
+export function onMaps(byArea, areaToMap) {
+  const out = {};
+  for (const [area, points] of entries(byArea)) {
+    const uiMapId = areaToMap.get(Number(area));
+    if (!uiMapId) continue;
+    (out[uiMapId] ??= []).push(...list(points).map((p) => [at(p, 1), at(p, 2)]).filter(([x, y]) => typeof x === 'number' && typeof y === 'number'));
+  }
+  return out;
+}
+
+const packedSpawns = (byMap) => {
+  const out = {};
+  for (const [m, points] of Object.entries(byMap)) if (points.length) out[m] = packPoints(points);
+  return Object.keys(out).length ? out : undefined;
+};
+
+const packedPaths = (byArea, areaToMap) => {
+  const out = {};
+  for (const [area, paths] of entries(byArea)) {
+    const uiMapId = areaToMap.get(Number(area));
+    if (!uiMapId) continue;
+    for (const path of list(paths)) {
+      const points = list(path).map((p) => [at(p, 1), at(p, 2)]).filter(([x, y]) => typeof x === 'number' && typeof y === 'number');
+      if (points.length > 1) (out[uiMapId] ??= []).push(packPoints(points));
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+};
+
+/** The store record's value at a dotted field when a source above QuestieDB won it; undefined otherwise (D73). */
+export function storeWinner(record, path) {
+  if (!record || (record.unresolved && Object.hasOwn(record.unresolved, path))) return undefined;
+  const source = record.sources?.[path];
+  if (!source || source === 'questie') return undefined;
+  return path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), record.fields);
+}
+
+const positive = (v) => (typeof v === 'number' && v > 0 ? v : undefined);
+const storeSpawns = (record) => {
+  const spawns = storeWinner(record, 'spawns');
+  if (!Array.isArray(spawns)) return undefined;
+  const out = {};
+  for (const s of spawns) if (typeof s?.uiMapId === 'number' && typeof s.x === 'number' && typeof s.y === 'number') (out[s.uiMapId] ??= []).push([s.x, s.y]);
+  return Object.keys(out).length ? out : undefined;
+};
+
+/** One faction's QuestieDB rows as the rows Tauracle_Data ships, the store's winners laid over them; `stats` counts each store win. */
+function factionRows(q, { store, areaToMap, stats }) {
+  const win = (kind, field, value) => {
+    if (value === undefined) return undefined;
+    stats[`${kind}.${field}`] = (stats[`${kind}.${field}`] ?? 0) + 1;
+    return value;
+  };
+  const out = { quest: new Map(), npc: new Map(), object: new Map(), item: new Map() };
+  for (const [key, row] of Object.entries(q.quest ?? {})) {
+    const id = Number(key);
+    const s = store.quest?.get(id);
+    const r = { ...row };
+    if (r.triggerEnd) r.triggerEnd = [at(r.triggerEnd, 1), onMaps(at(r.triggerEnd, 2), areaToMap)];
+    if (r.extraObjectives) {
+      r.extraObjectives = list(r.extraObjectives).map((o) => [at(o, 1) ? onMaps(at(o, 1), areaToMap) : undefined, at(o, 2), at(o, 3), at(o, 4)]);
+    }
+    r.name = win('quest', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
+    r.questLevel = win('quest', 'questLevel', positive(storeWinner(s, 'level'))) ?? r.questLevel;
+    r.requiredLevel = win('quest', 'requiredLevel', positive(storeWinner(s, 'minLevel'))) ?? r.requiredLevel;
+    const questieXp = q.xp?.[key];
+    const storeXp = win('quest', 'xp', positive(storeWinner(s, 'extra.xp')));
+    r.xp = storeXp !== undefined ? [r.questLevel, storeXp] : questieXp ? [at(questieXp, 1), at(questieXp, 2)] : undefined;
+    out.quest.set(id, r);
+  }
+  for (const [key, row] of Object.entries(q.npc ?? {})) {
+    const id = Number(key);
+    const s = store.npc?.get(id);
+    const r = { ...row };
+    r.name = win('npc', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
+    r.minLevel = win('npc', 'minLevel', positive(storeWinner(s, 'minLevel'))) ?? r.minLevel;
+    r.maxLevel = win('npc', 'maxLevel', positive(storeWinner(s, 'level'))) ?? r.maxLevel;
+    r.spawns = packedSpawns(win('npc', 'spawns', storeSpawns(s)) ?? onMaps(r.spawns, areaToMap));
+    r.waypoints = packedPaths(r.waypoints, areaToMap);
+    out.npc.set(id, r);
+  }
+  for (const [key, row] of Object.entries(q.object ?? {})) {
+    const id = Number(key);
+    const s = store.object?.get(id);
+    const r = { ...row };
+    r.name = win('object', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
+    r.spawns = packedSpawns(win('object', 'spawns', storeSpawns(s)) ?? onMaps(r.spawns, areaToMap));
+    out.object.set(id, r);
+  }
+  for (const [key, row] of Object.entries(q.item ?? {})) {
+    const id = Number(key);
+    const s = store.item?.get(id);
+    out.item.set(id, { ...row, name: win('item', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? row.name });
+  }
+  return out;
+}
+
+/**
+ * The ids each kind ships: every quest and NPC (any NPC can be asked for by id); the objects a quest, a quest item or
+ * `extraObjectIds` names, and those named in OBJECT_NAMES; the items a quest names, that start a quest or that a vendor
+ * sells. Everything else QuestieDB holds no QuestSource method reads.
+ */
+function keptIds(rows, extraObjectIds) {
+  const objects = new Set(extraObjectIds), items = new Set();
+  for (const r of rows.quest.values()) {
+    const o = r.objectives, sb = r.startedBy, fb = r.finishedBy;
+    for (const x of list(at(o, 2))) objects.add(at(x, 1));
+    for (const x of list(at(sb, 2))) objects.add(x);
+    for (const x of list(at(fb, 2))) objects.add(x);
+    for (const x of list(at(o, 3))) items.add(at(x, 1));
+    for (const x of list(at(o, 6))) items.add(at(x, 3));
+    for (const x of list(at(sb, 3))) items.add(x);
+    items.add(r.sourceItemId);
+    for (const x of list(r.requiredSourceItems)) items.add(x);
+  }
+  for (const [id, r] of rows.item) {
+    if (positive(r.startQuest) || list(r.vendors).length) items.add(id);
+  }
+  for (const id of items) for (const x of list(rows.item.get(id)?.objectDrops)) objects.add(x);
+  for (const [id, r] of rows.object) if (OBJECT_NAMES.includes(r.name)) objects.add(id);
+  return { quest: new Set(rows.quest.keys()), npc: new Set(rows.npc.keys()), object: objects, item: items };
+}
+
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * QuestieDB's rows for each faction (readQuestieFaction) and the vetted store (`store`: kind -> Map<id, record>) as the
+ * quests domain: { rows, skipped, base, factions, stats, first, npcFlags, drops }. `base` holds kind -> Map<id, row>
+ * of the values both factions agree on; `factions[faction]` kind -> Map<id, { field: value }> the values only that
+ * faction has (QuestieDB applies faction fixes). `rows` lists the quest ids; `stats` counts store wins per field.
+ */
+export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [] }) {
+  const names = Object.keys(factions);
+  const stats = {};
+  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {} })]));
+  const kept = names.map((f) => keptIds(perFaction[f], extraObjectIds));
+  const base = {}, delta = Object.fromEntries(names.map((f) => [f, {}]));
+  for (const kind of KINDS) {
+    base[kind] = new Map();
+    for (const f of names) delta[f][kind] = new Map();
+    const ids = new Set(kept.flatMap((k) => [...k[kind]]).filter((id) => names.some((f) => perFaction[f][kind].has(id))));
+    for (const id of [...ids].sort((a, b) => a - b)) {
+      const rows = names.map((f) => (kept[names.indexOf(f)][kind].has(id) ? perFaction[f][kind].get(id) : undefined));
+      if (rows.every(Boolean)) {
+        const row = {};
+        for (const field of FIELDS[kind]) {
+          if (rows.every((r) => same(r[field], rows[0][field]))) row[field] = rows[0][field];
+          else names.forEach((f, i) => { if (rows[i][field] != null) (delta[f][kind].get(id) ?? delta[f][kind].set(id, {}).get(id))[field] = rows[i][field]; });
+        }
+        base[kind].set(id, row);
+      } else {
+        names.forEach((f, i) => { if (rows[i]) delta[f][kind].set(id, { ...rows[i] }); });
+      }
+    }
+  }
+  const first = factions[names[0]].first ?? {};
+  const drops = new Map();
+  for (const [item, byNpc] of entries(factions[names[0]].drops)) drops.set(Number(item), new Map(entries(byNpc).map(([n, r]) => [Number(n), r])));
+  for (const [npcId, record] of store.npc ?? new Map()) {
+    const loot = storeWinner(record, 'loot');
+    if (!Array.isArray(loot)) continue;
+    for (const { itemId, chance } of loot) {
+      const byNpc = drops.get(itemId);
+      if (byNpc?.has(npcId) && typeof chance === 'number' && chance > 0) {
+        byNpc.set(npcId, chance);
+        stats['drop.rate'] = (stats['drop.rate'] ?? 0) + 1;
+      }
+    }
+  }
+  return { rows: [...base.quest.keys(), ...names.flatMap((f) => [...delta[f].quest.keys()])].filter((id, i, a) => a.indexOf(id) === i),
+    skipped: 0, base, factions: delta, stats, first, npcFlags: factions[names[0]].npcFlags ?? {}, drops };
+}
+
+const luaKey = (k) => (typeof k === 'number' ? `[${k}]` : /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : `[${luaString(k)}]`);
+const luaString = (s) => `"${s.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n').replace(/\r/g, '\\r')}"`;
+
+/** A JSON-shaped value as a Lua literal: an array with its holes as nil, an object with numeric-looking keys as numbers. */
+export function luaValue(v) {
+  if (v == null) return 'nil';
+  if (typeof v === 'string') return luaString(v);
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'nil';
+  if (typeof v === 'boolean') return String(v);
+  if (Array.isArray(v)) {
+    let end = v.length;
+    while (end > 0 && v[end - 1] == null) end -= 1;
+    return `{${v.slice(0, end).map(luaValue).join(',')}}`;
+  }
+  return `{${Object.entries(v).filter(([, x]) => x != null)
+    .map(([k, x]) => `${luaKey(/^-?\d+$/.test(k) ? Number(k) : k)}=${luaValue(x)}`).join(',')}}`;
+}
+
+const rowLua = (kind, row) => luaValue(FIELDS[kind].map((f) => row[f]));
+const sparseLua = (kind, row) => `{${FIELDS[kind].map((f, i) => (row[f] != null ? `[${i + 1}]=${luaValue(row[f])}` : null)).filter(Boolean).join(',')}}`;
+
+export function renderQuestsLua(rows, { base, factions, first, npcFlags, drops }) {
+  const lines = [
+    '-- Generated by tools/data.mjs from the vetted Forever store and QuestieDB. Do not edit; rerun the tool.',
+    '-- Each row is the source of a Lua table, loaded when first read; fields[kind] names its positions. spawns and',
+    '-- waypoints are { [uiMapId] = packed } (a waypoint list',
+    `-- of packed paths), each point four digits (base ${DIGITS.length}, digits): x then y in tenths of a map percent plus offset.`,
+    '-- factions[faction][kind][id] holds the fields whose value differs by faction, by position.',
+    'TauracleData.quests = {',
+    `digits = ${luaString(DIGITS)},`,
+    `offset = ${OFFSET},`,
+    `fields = ${luaValue(FIELDS)},`,
+    `first = ${luaValue(Object.fromEntries(entries(first).map(([k, ids]) => [k, Object.fromEntries(entries(ids).filter(([, on]) => on === true))])))},`,
+    `npcFlags = ${luaValue(npcFlags)},`,
+    'drops = {',
+    ...[...drops].filter(([, m]) => m.size).map(([item, m]) => `[${item}]={${[...m].map(([n, r]) => `[${n}]=${r}`).join(',')}},`),
+    '},',
+  ];
+  for (const kind of KINDS) {
+    lines.push(`${kind} = {`);
+    for (const [id, row] of base[kind]) lines.push(`[${id}]=${luaString(rowLua(kind, row))},`);
+    lines.push('},');
+  }
+  lines.push('factions = {');
+  for (const [faction, kinds] of Object.entries(factions)) {
+    lines.push(`${faction} = {`);
+    for (const kind of KINDS) lines.push(`${kind} = {`, ...[...kinds[kind]].map(([id, row]) => `[${id}]=${sparseLua(kind, row)},`), '},');
+    lines.push('},');
+  }
+  lines.push('},', '}', '');
+  return lines.join('\n');
+}
+
+const STORE_PATHS = ['name', 'level', 'minLevel', 'spawns', 'loot', 'extra.xp'];
+
+/** The store's records of `type` as Map<id, record>, each cut to the STORE_PATHS fields; empty without the file. */
+async function storeRecords(storeDir, type) {
+  const path = join(storeDir, `${type}.jsonl`);
+  const out = new Map();
+  if (!existsSync(path)) return out;
+  for await (const r of readJsonl(path)) {
+    const fields = {}, sources = {}, unresolved = {};
+    for (const p of STORE_PATHS) {
+      const value = p.split('.').reduce((v, k) => (v == null ? undefined : v[k]), r.fields);
+      if (value !== undefined) p.split('.').reduce((o, k, i, a) => (i === a.length - 1 ? (o[k] = value) : (o[k] ??= {})), fields);
+      if (r.sources?.[p]) sources[p] = r.sources[p];
+      if (r.unresolved && Object.hasOwn(r.unresolved, p)) unresolved[p] = true;
+    }
+    if (Object.keys(sources).length) out.set(r.id, { fields, sources, unresolved });
+  }
+  return out;
+}
+
+/**
+ * The quests domain from QuestieDB under `addonsDir` and the store at `storeDir`: compileQuests' result, or null
+ * without QuestieDB. `zoneRows` (compileZones) maps areas to uiMaps; `factions` the faction names to load.
+ */
+export async function buildQuests({ storeDir, addonsDir, zoneRows, factionNames, extraObjectIds = [], log = () => {} }) {
+  if (!addonsDir || !existsSync(join(addonsDir, 'QuestieDB'))) return null;
+  const factions = {};
+  for (const f of factionNames) {
+    const started = Date.now();
+    factions[f] = await readQuestieFaction(addonsDir, f);
+    log(`questiedb=${factions[f].build} faction=${f} quests=${Object.keys(factions[f].quest).length} npcs=${Object.keys(factions[f].npc).length} ms=${Date.now() - started}`);
+  }
+  const store = {};
+  for (const kind of KINDS) store[kind] = await storeRecords(storeDir, kind);
+  const areaToMap = new Map(zoneRows.filter((r) => r[1]).map((r) => [r[0], r[1]]));
+  return compileQuests({ factions, store, areaToMap, extraObjectIds });
+}

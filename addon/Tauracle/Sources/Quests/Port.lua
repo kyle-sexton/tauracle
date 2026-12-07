@@ -1,17 +1,12 @@
--- QuestSource over TauracleQuestieDB (the vendored Tauracle_QuestieDB addon's LibQuestieDB), with the aggregated quest
--- data (ns.GeneratedQuests) laid over it: each overridden field shows its winning value only. Questie's conventions:
--- startedBy = { npcIds, objectIds, itemIds }; spawns = { [areaId] = { { x, y }, ... } } in 0-100.
 local _, ns = ...
 
 local api = ns.ClientApi
 
-local function db() return api.Global("TauracleQuestieDB") end
-
 local POINTS = 20
 
-local function addPoints(starts, spawns, cap)
+local function addPoints(lib, starts, spawns, cap)
   for areaId, points in pairs(spawns or {}) do
-    local uiMapId = ns.Zones and ns.Zones:UiMap(areaId)
+    local uiMapId = lib.UiMap and lib.UiMap(areaId) or (ns.Zones and ns.Zones:UiMap(areaId))
     if uiMapId and uiMapId ~= 0 then
       local stride = cap and math.max(1, math.ceil(#points / cap)) or 1
       for i = 1, #points, stride do
@@ -27,7 +22,7 @@ end
 local function npcPoints(lib, ids)
   local points, elite = {}, #ids > 0
   for _, npcId in ipairs(ids) do
-    addPoints(points, lib.Npc.Get(npcId, "spawns"), POINTS)
+    addPoints(lib, points, lib.Npc.Get(npcId, "spawns"), POINTS)
     local rank = lib.Npc.Get(npcId, "rank") or 0
     if rank < 1 or rank > 3 then elite = false end
   end
@@ -39,7 +34,7 @@ local function itemDrops(lib, itemId)
   local points, from = {}, {}
   local function add(kind, entity, id)
     if #from >= ITEM_SOURCES then return end
-    addPoints(points, entity.Get(id, "spawns"), POINTS)
+    addPoints(lib, points, entity.Get(id, "spawns"), POINTS)
     from[#from + 1] = { kind = kind, name = entity.Get(id, "name") }
   end
   for _, npcId in ipairs(lib.Item.Get(itemId, "npcDrops") or {}) do add("npc", lib.Npc, npcId) end
@@ -71,7 +66,7 @@ local function objectives(lib, id)
   end
   for _, o in ipairs(raw[2] or {}) do
     local points = {}
-    addPoints(points, lib.Object.Get(o[1], "spawns"), POINTS)
+    addPoints(lib, points, lib.Object.Get(o[1], "spawns"), POINTS)
     add("object", "object", o[1], lib.Object.Get(o[1], "name"), o[2], points, false)
   end
   for _, o in ipairs(raw[3] or {}) do
@@ -85,7 +80,7 @@ local function objectives(lib, id)
     local objects = {}
     for _, objectId in ipairs(lib.Item.Get(o[1], "objectDrops") or {}) do
       local own = {}
-      addPoints(own, lib.Object.Get(objectId, "spawns"), POINTS)
+      addPoints(lib, own, lib.Object.Get(objectId, "spawns"), POINTS)
       for _, p in ipairs(own) do points[#points + 1] = p end
       objects[#objects + 1] = { id = objectId, name = lib.Object.Get(objectId, "name"), points = own }
       elite = false
@@ -102,7 +97,7 @@ local function objectives(lib, id)
   local trigger = lib.Quest.Get(id, "triggerEnd")
   if trigger then
     local points = {}
-    addPoints(points, trigger[2], POINTS)
+    addPoints(lib, points, trigger[2], POINTS)
     add("event", "event", nil, nil, trigger[1], points, false)
   end
   return out
@@ -113,7 +108,7 @@ local function extraObjectives(lib, id)
   for _, o in ipairs(lib.Quest.Get(id, "extraObjectives") or {}) do
     if o[1] then
       local points = {}
-      addPoints(points, o[1], POINTS)
+      addPoints(lib, points, o[1], POINTS)
       out[#out + 1] = { kind = "extra", text = o[3], index = o[4], points = points }
     end
   end
@@ -143,7 +138,7 @@ local function endpoint(lib, e)
     if #points == 0 and e.id then points, from = itemDrops(lib, e.id) end
     return points, {}, { id = e.id, name = e.name or lib.Item.Get(e.id, "name"), from = from }
   end
-  if #points == 0 and e.id then addPoints(points, (e.kind == "object" and lib.Object or lib.Npc).Get(e.id, "spawns")) end
+  if #points == 0 and e.id then addPoints(lib, points, (e.kind == "object" and lib.Object or lib.Npc).Get(e.id, "spawns")) end
   return points, (e.kind == "npc" and e.id) and { e.id } or {}
 end
 
@@ -187,7 +182,7 @@ local APPLY = {
         for _, s in ipairs(sources) do
           if s.kind == "object" then
             local own = {}
-            addPoints(own, lib.Object.Get(s.id, "spawns"), POINTS)
+            addPoints(lib, own, lib.Object.Get(s.id, "spawns"), POINTS)
             objects[#objects + 1] = { id = s.id, name = s.name or lib.Object.Get(s.id, "name"), points = own }
           else
             npcIds[#npcIds + 1] = s.id
@@ -225,8 +220,8 @@ local function toQuest(lib, id)
   local Q = lib.Quest
   local startedBy = Q.Get(id, "startedBy") or {}
   local starts = {}
-  for _, npcId in ipairs(startedBy[1] or {}) do addPoints(starts, lib.Npc.Get(npcId, "spawns")) end
-  for _, objectId in ipairs(startedBy[2] or {}) do addPoints(starts, lib.Object.Get(objectId, "spawns")) end
+  for _, npcId in ipairs(startedBy[1] or {}) do addPoints(lib, starts, lib.Npc.Get(npcId, "spawns")) end
+  for _, objectId in ipairs(startedBy[2] or {}) do addPoints(lib, starts, lib.Object.Get(objectId, "spawns")) end
   local itemId, startItem = (startedBy[3] or {})[1], nil
   if #starts == 0 and itemId then
     local from
@@ -260,10 +255,8 @@ local function allQuestIds(lib)
   return ids
 end
 
-local byMap
-
 local function buildIndex(lib)
-  byMap = {}
+  local byMap = {}
   for _, id in ipairs(allQuestIds(lib)) do
     local q = toQuest(lib, id)
     local perMap = {}
@@ -284,15 +277,17 @@ local function buildIndex(lib)
       mapList[#mapList + 1] = entry
     end
   end
+  return byMap
 end
 
 local QuestSource = {}
+QuestSource.__index = QuestSource
 
 function QuestSource:QuestsOn(uiMapId)
-  local lib = db()
+  local lib = self.lib()
   if not lib then return nil end
-  if not byMap then buildIndex(lib) end
-  return byMap[uiMapId]
+  if not self.byMap then self.byMap = buildIndex(lib) end
+  return self.byMap[uiMapId]
 end
 
 --- One quest with `ends` (MapPoint[]): where its finishers (finishedBy = { npcIds, objectIds }) stand; `starters` and
@@ -302,15 +297,15 @@ end
 --- requiredSkill, exclusiveTo). Objectives, item sources, objective spots, start and end come from the aggregated
 --- quest data where it has them (APPLY).
 function QuestSource:Quest(id)
-  local lib = db()
+  local lib = self.lib()
   if not lib then return nil end
   local q = toQuest(lib, id)
   local finishedBy = lib.Quest.Get(id, "finishedBy") or {}
   q.ends = {}
   local startedBy = lib.Quest.Get(id, "startedBy") or {}
   q.starters, q.finishers, q.startItems = startedBy[1] or {}, finishedBy[1] or {}, startedBy[3] or {}
-  for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(q.ends, lib.Npc.Get(npcId, "spawns")) end
-  for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(q.ends, lib.Object.Get(objectId, "spawns")) end
+  for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(lib, q.ends, lib.Npc.Get(npcId, "spawns")) end
+  for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(lib, q.ends, lib.Object.Get(objectId, "spawns")) end
   q.objectives = objectives(lib, id)
   q.extraObjectives = extraObjectives(lib, id)
   q.flags, q.special = lib.Quest.Get(id, "questFlags"), lib.Quest.Get(id, "specialFlags")
@@ -318,11 +313,10 @@ function QuestSource:Quest(id)
   return applyOverrides(lib, q, ORDER)
 end
 
-local rules = {}
-
 function QuestSource:Rules(id)
+  local rules = self.rules
   if rules[id] then return rules[id] end
-  local lib = db()
+  local lib = self.lib()
   if not lib then return nil end
   local Q = lib.Quest
   local factions = {}
@@ -339,21 +333,21 @@ function QuestSource:Rules(id)
 end
 
 function QuestSource:Prerequisites(id)
-  local lib = db()
+  local lib = self.lib()
   local Q = lib and lib.Quest
   local name = Q and Q.Get(id, "name")
   if name == nil then return nil end
   return { name = name, single = Q.Get(id, "preQuestSingle") or {}, group = Q.Get(id, "preQuestGroup") or {}, exclusive = Q.Get(id, "exclusiveTo") or {} }
 end
 
-local openedBy
-
 function QuestSource:Followers(id)
-  local lib = db()
+  local lib = self.lib()
   if not lib then return nil end
   local Q = lib.Quest
+  local openedBy = self.openedBy
   if not openedBy then
     openedBy = {}
+    self.openedBy = openedBy
     for _, other in ipairs(Q.GetAllIds()) do
       for _, field in ipairs({ "preQuestSingle", "preQuestGroup" }) do
         for _, before in ipairs(Q.Get(other, field) or {}) do
@@ -377,47 +371,14 @@ function QuestSource:Followers(id)
   return out
 end
 
-function QuestSource:Xp(id)
-  local lib = db()
-  local support = lib and lib.Support and lib.Support.Get and lib.Support.Get("QuestXP")
-  local row = support and support.db and support.db[id]
-  if row then return { level = row[1], xp = row[2] } end
-  return nil
-end
-
 function QuestSource:NpcQuests(npcId)
-  local lib = db()
+  local lib = self.lib()
   if not lib or lib.Npc.Get(npcId, "name") == nil then return nil end
   return { starts = lib.Npc.Get(npcId, "questStarts") or {}, ends = lib.Npc.Get(npcId, "questEnds") or {} }
 end
 
-local drops
-
-local function dropTables(lib)
-  if drops then return drops end
-  drops = {}
-  local support = lib.Support and lib.Support.Get and lib.Support.Get("QuestieClassicItemDrops")
-  for _, field in ipairs({ "wowheadData", "cmangosData" }) do
-    local chunk = support and type(support[field]) == "string" and (loadstring or load)(support[field])
-    local ok, data = false, nil
-    if chunk then ok, data = pcall(chunk) end
-    if ok and type(data) == "table" then drops[#drops + 1] = data end
-  end
-  return drops
-end
-
-function QuestSource:DropRate(itemId, npcId)
-  local lib = db()
-  if not lib then return nil end
-  for _, data in ipairs(dropTables(lib)) do
-    local rate = data[itemId] and data[itemId][npcId]
-    if rate then return rate end
-  end
-  return nil
-end
-
 function QuestSource:NpcsWithFlags(masks)
-  local lib = db()
+  local lib = self.lib()
   if not lib then return nil end
   local out = {}
   for key in pairs(masks) do out[key] = {} end
@@ -428,7 +389,7 @@ function QuestSource:NpcsWithFlags(masks)
         local name = api.HasBit(flags, mask) and lib.Npc.Get(id, "name")
         if name and string.sub(name, 1, 5) ~= "[DND]" then
           local points = {}
-          addPoints(points, lib.Npc.Get(id, "spawns"), POINTS)
+          addPoints(lib, points, lib.Npc.Get(id, "spawns"), POINTS)
           table.insert(out[key], { id = id, name = name, subName = lib.Npc.Get(id, "subName"), friendly = lib.Npc.Get(id, "friendlyToFaction"), points = points })
         end
       end
@@ -440,7 +401,7 @@ end
 --- The objects whose name is one of `names` ({ [name] = true }), in one pass over every object:
 --- { [name] = { { id, name, points (every spawn) } } } (a mailbox is the object named "Mailbox").
 function QuestSource:ObjectsNamed(names)
-  local lib = db()
+  local lib = self.lib()
   if not lib then return nil end
   local out = {}
   for name in pairs(names) do out[name] = {} end
@@ -449,7 +410,7 @@ function QuestSource:ObjectsNamed(names)
     if name and out[name] then
       -- Every spawn: one mailbox object stands in many towns.
       local points = {}
-      addPoints(points, lib.Object.Get(id, "spawns"))
+      addPoints(lib, points, lib.Object.Get(id, "spawns"))
       table.insert(out[name], { id = id, name = name, points = points })
     end
   end
@@ -458,21 +419,21 @@ end
 
 --- One item's name, vendors and required level: { name, vendors = { npcId }, requiredLevel }.
 function QuestSource:ItemVendors(itemId)
-  local lib = db()
+  local lib = self.lib()
   if not lib then return nil end
   return { name = lib.Item.Get(itemId, "name"), vendors = lib.Item.Get(itemId, "vendors") or {},
     requiredLevel = lib.Item.Get(itemId, "requiredLevel") }
 end
 
 function QuestSource:NpcFlags()
-  local lib = db()
+  local lib = self.lib()
   return lib and lib.Enum and lib.Enum.npcFlags
 end
 
-local function paths(waypoints)
+local function paths(lib, waypoints)
   local out = {}
   for areaId, list in pairs(waypoints or {}) do
-    local uiMapId = ns.Zones and ns.Zones:UiMap(areaId)
+    local uiMapId = lib.UiMap and lib.UiMap(areaId) or (ns.Zones and ns.Zones:UiMap(areaId))
     if uiMapId and uiMapId ~= 0 then
       for _, path in ipairs(list) do
         local points = {}
@@ -485,21 +446,21 @@ local function paths(waypoints)
 end
 
 function QuestSource:Npc(id)
-  local lib = db()
+  local lib = self.lib()
   if not lib then return nil end
   local N = lib.Npc
   local name = N.Get(id, "name")
   if name == nil then return nil end
   local points = {}
-  addPoints(points, N.Get(id, "spawns"), POINTS)
+  addPoints(lib, points, N.Get(id, "spawns"), POINTS)
   return {
     id = id, name = name, minLevel = N.Get(id, "minLevel"), maxLevel = N.Get(id, "maxLevel"), rank = N.Get(id, "rank"),
-    friendly = N.Get(id, "friendlyToFaction"), points = points, paths = paths(N.Get(id, "waypoints")),
+    friendly = N.Get(id, "friendlyToFaction"), points = points, paths = paths(lib, N.Get(id, "waypoints")),
   }
 end
 
 function QuestSource:NpcIds()
-  local lib = db()
+  local lib = self.lib()
   return lib and lib.Npc.GetAllIds() or nil
 end
 
@@ -507,7 +468,7 @@ end
 --- requiredSourceItems (what the quest gives you to use or carry), "objective" for an item objective, "spell" for the
 --- item a spell objective casts with (objectives[6] = { spellId, text, itemId }, src/meta/normalize.lua). Each once.
 function QuestSource:QuestItems(id)
-  local lib = db()
+  local lib = self.lib()
   if not lib then return nil end
   local out, seen = {}, {}
   local function add(itemId, role)
@@ -526,28 +487,22 @@ end
 
 --- The quest an item starts (QuestieDB item startQuest), or nil.
 function QuestSource:ItemStartsQuest(itemId)
-  local lib = db()
+  local lib = self.lib()
   local questId = lib and lib.Item.Get(itemId, "startQuest")
   return type(questId) == "number" and questId > 0 and questId or nil
 end
 
 --- A quest's name, or nil.
 function QuestSource:QuestName(id)
-  local lib = db()
+  local lib = self.lib()
   return lib and lib.Quest.Get(id, "name") or nil
 end
 
-ns.SourceAdapters = ns.SourceAdapters or {}
-ns.SourceAdapters.QuestieDB = {
-  id = "QuestieDB",
-  trust = "verified",
-  provides = { QuestSource = QuestSource },
-  probe = function()
-    local lib = db()
-    if not lib or not lib.Quest then return false, "LibQuestieDB not loaded" end
-    local name = lib.Quest.Get(2, "name")
-    if type(name) ~= "string" or name == "" then return false, "quest:2 has no name" end
-    return true, "quest:2 name=" .. name
-  end,
-}
-ns.Boot:Step("Sources\\QuestieDB\\Adapter.lua")
+local QuestPort = {}
+
+function QuestPort.New(lib)
+  return setmetatable({ lib = lib, rules = {} }, QuestSource)
+end
+
+ns.QuestPort = QuestPort
+ns.Boot:Step("Sources\\Quests\\Port.lua")

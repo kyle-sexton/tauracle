@@ -3,7 +3,7 @@
 ## Notes: One addon for quests, gear, trainers, talents, gathering and the leveling route, answered from a plan prepared outside the game.
 ## Author: kyle-sexton
 ## Version: 0.1.0
-## OptionalDeps: Tauracle_QuestieDB, Tauracle_Data
+## OptionalDeps: Tauracle_Data
 ## SavedVariables: TauracleDump, TauracleAccountSettings
 ## SavedVariablesPerCharacter: TauracleJournal, TauracleCharacter
 
@@ -86,7 +86,7 @@ Display\FlightTimer.lua
 
 Adapters\OptionsView\AceConfig.lua
 
-Sources\QuestieDB\Adapter.lua
+Sources\Quests\Port.lua
 Sources\Pawn\Adapter.lua
 Sources\Pawn\Live.lua
 Sources\WhatsTraining\Adapter.lua
@@ -101,6 +101,7 @@ Sources\Aggregate\Adapter.lua
 Sources\NextStep\Data.lua
 Sources\NextStep\Adapter.lua
 Sources\TauracleData\Adapter.lua
+Sources\TauracleData\Quests.lua
 
 Features\Quests\Options.lua
 Features\Quests\Rules.lua
