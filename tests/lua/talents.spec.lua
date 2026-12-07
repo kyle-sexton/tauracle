@@ -94,13 +94,14 @@ describe("Talents service", function()
   end)
 end)
 
-local tree, staged, committed, ctrl, inCombat, commitOk
+local tree, staged, committed, ctrl, inCombat, commitOk, dead
 local function resetTree()
   tree = { Ferocity = { canPurchase = true }, ["Feral Instinct"] = { canPurchase = true }, Furor = { canPurchase = true } }
-  staged, committed, ctrl, inCombat, commitOk = {}, {}, false, false, true
+  staged, committed, ctrl, inCombat, commitOk, dead = {}, {}, false, false, true, false
 end
 resetTree()
 api.InCombat = function() return inCombat end
+api.PlayerDead = function() return dead end
 api.ModifierHeld = function() return ctrl end
 api.After = function(_, fn) fn() end
 api.TalentNode = function(name)
@@ -152,6 +153,19 @@ describe("Spending talent points", function()
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
     expect(committed).to_equal({ "Furor" })
     expect(printed[#printed]).to_equal("Tauracle: spent: Furor 1")
+  end)
+
+  it("spends nothing while dead or a ghost, then spends the point once alive", function()
+    resetTree()
+    ns.Settings:Set("talentSpend", "auto")
+    ranks, unspent = { Ferocity = 2, ["Feral Instinct"] = 1 }, 1
+    dead = true
+    expect(Tauracle.Talents:Spend("auto").skipped).to_equal("dead")
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD")
+    expect(#staged + #committed).to_equal(0)
+    dead = false
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD")
+    expect(committed).to_equal({ "Furor" })
   end)
 
   it("Off does nothing, by click or by event", function()

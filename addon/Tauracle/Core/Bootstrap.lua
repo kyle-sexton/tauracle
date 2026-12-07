@@ -2,6 +2,24 @@ local addonName, ns = ...
 
 local api = ns.ClientApi
 
+local blockedBeforeJournal = {}
+
+local function blockedAction(event)
+  local macro = string.find(event, "^MACRO_") ~= nil
+  return function(first, second)
+    local active, before = api.HandlerTrace()
+    local data = api.BlockedContext()
+    data.addon, data.call = (not macro) and first or nil, (macro and first or second) or "?"
+    data.handler, data.before = active, before
+    ns.Boot:Step("blocked:" .. tostring(data.addon) .. ":" .. data.call)
+    if ns.Journal.store then ns.Journal:Append("blocked-action", event, data) else blockedBeforeJournal[#blockedBeforeJournal + 1] = { event, data } end
+  end
+end
+
+for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "MACRO_ACTION_BLOCKED", "MACRO_ACTION_FORBIDDEN" }) do
+  ns.Events:On(event, blockedAction(event))
+end
+
 ns.Events:On("ADDON_LOADED", function(name)
   if name ~= addonName then return end
   ns.Boot:Flush()
@@ -10,6 +28,9 @@ ns.Events:On("ADDON_LOADED", function(name)
   api.OnError = function(where, message) ns.Journal:Append("error", where, { message = message }) end
   ns.Journal:Init()
   for _, event in ipairs(ns.Events.skipped) do ns.Journal:Append("unknown-event", event, {}) end
+  for _, event in ipairs(ns.Events.restricted) do ns.Journal:Append("restricted-event", event, {}) end
+  for _, early in ipairs(blockedBeforeJournal) do ns.Journal:Append("blocked-action", early[1], early[2]) end
+  blockedBeforeJournal = {}
   local aceDB = api.Library("AceDB-3.0")
   if not aceDB then ns.Boot:Step("missing:AceDB-3.0") end
   local adapters = ns.SettingsAdapters

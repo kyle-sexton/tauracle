@@ -77,9 +77,11 @@ function ClientApi.InInstance() return plain(IsInInstance()) == true end
 function ClientApi.PlayerClassName() return plain((UnitClass("player"))) end
 
 local errorCount, reportedAt = 0, {}
+local running, lastStarted, startedBefore = {}, nil, nil
 
 function ClientApi.Protect(where, fn)
   local function finish(ok, ...)
+    running[#running] = nil
     if ok then return ... end
     errorCount = errorCount + 1
     if not reportedAt[where] and ClientApi.OnError then
@@ -88,7 +90,20 @@ function ClientApi.Protect(where, fn)
     end
     return nil
   end
-  return function(...) return finish(pcall(fn, ...)) end
+  return function(...)
+    running[#running + 1] = where
+    startedBefore, lastStarted = lastStarted, where
+    return finish(pcall(fn, ...))
+  end
+end
+
+function ClientApi.HandlerTrace()
+  return table.concat(running, ">", 1, math.max(#running - 1, 0)), startedBefore
+end
+
+function ClientApi.BlockedContext()
+  local stack = debugstack and debugstack(2, 12, 0) or ""
+  return { combat = ClientApi.InCombat(), dead = plain(UnitIsDeadOrGhost("player")) == true, stack = string.sub(stack, 1, 1200) }
 end
 
 function ClientApi.ErrorCount() return errorCount end
@@ -98,6 +113,12 @@ function ClientApi.HasBit(mask, bitValue) return bit.band(mask, bitValue) ~= 0 e
 function ClientApi.IsEventKnown(event)
   if C_EventUtils and C_EventUtils.IsEventValid then return C_EventUtils.IsEventValid(event) == true end
   return true
+end
+
+local FORBIDDEN_ON_SECRET_VALUE_CLIENTS = { COMBAT_LOG_EVENT_UNFILTERED = true }
+
+function ClientApi.IsEventRestricted(event)
+  return issecretvalue ~= nil and FORBIDDEN_ON_SECRET_VALUE_CLIENTS[event] == true
 end
 
 ns.Boot:Step("Core\\ClientApi\\Base.lua")

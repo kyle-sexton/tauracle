@@ -4,7 +4,7 @@ local _, ns = ...
 -- move, skip, level-up, quest log change, automation and turn-in's experience), so other entries never push them out;
 -- every other kind shares `cap`. Basis: judgment (a level-60 run's route steps and turn-ins).
 local Journal = { version = 1, cap = 500, loggedCap = 2000, kept = { ["route-step"] = 3000, ["route-mark"] = 3000,
-  ["route-skip"] = 1000, ["level-up"] = 100, ["quest-log"] = 3000, ["quest-xp"] = 3000, ["auto"] = 3000, ["death"] = 50 } }
+  ["route-skip"] = 1000, ["level-up"] = 100, ["quest-log"] = 3000, ["quest-xp"] = 3000, ["auto"] = 3000, ["death"] = 50, ["blocked-action"] = 50 } }
 
 function Journal:Init()
   if type(TauracleJournal) ~= "table" or TauracleJournal.version ~= self.version then
