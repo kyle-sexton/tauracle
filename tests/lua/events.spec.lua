@@ -10,7 +10,7 @@
 -- loads: addon/Tauracle/Core/Events.lua
 
 local ns = __addon_ns
-local KNOWN = { ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LEVEL_UP = true }
+local KNOWN = { ADDON_LOADED = true, PLAYER_LOGIN = true, PLAYER_LEVEL_UP = true, COMBAT_LOG_EVENT_UNFILTERED = true }
 C_EventUtils = { IsEventValid = function(event) return KNOWN[event] == true end }
 
 local scripts, registered = {}, {}
@@ -45,6 +45,18 @@ describe("Events", function()
     ns.Events:On("PLAYER_LEVEL_UP", function() end)
     expect(registered.PLAYER_LEVEL_UP).to_equal(true)
     expect(ns.Events.skipped).to_equal({ "LEARNED_SPELL_IN_TAB", "NO_SUCH_EVENT" })
+  end)
+
+  it("leaves the combat log unregistered on a secret-values client, and registers it on one without", function()
+    issecretvalue = function() return false end
+    ns.Events:On("COMBAT_LOG_EVENT_UNFILTERED", function() end)
+    expect(registered.COMBAT_LOG_EVENT_UNFILTERED).to_be_nil()
+    expect(ns.Events.restricted).to_equal({ "COMBAT_LOG_EVENT_UNFILTERED" })
+    expect(has(ns.Boot.steps, "restricted-event:COMBAT_LOG_EVENT_UNFILTERED")).to_equal(true)
+    issecretvalue = nil
+    ns.Events.handlers.COMBAT_LOG_EVENT_UNFILTERED = nil
+    ns.Events:On("COMBAT_LOG_EVENT_UNFILTERED", function() end)
+    expect(registered.COMBAT_LOG_EVENT_UNFILTERED).to_equal(true)
   end)
 
   it("puts the skipped events and the wiring in the boot trace", function()

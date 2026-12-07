@@ -8,6 +8,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Settings.lua
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Core/ClientApi/Survival.lua
 -- loads: addon/Tauracle/Core/Events.lua
 -- loads: addon/Tauracle/Core/CombatQueue.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
@@ -69,6 +70,7 @@ end }
 local loaded = {}
 C_AddOns = { IsAddOnLoaded = function(name) return loaded[name] == true end }
 InCombatLockdown = function() return false end
+UnitIsDeadOrGhost = function() return false end
 IsControlKeyDown = function() return false end
 UIParent = fake("UIParent")
 local function addonLoaded()

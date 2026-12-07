@@ -52,7 +52,7 @@ function Talents:Spend(how)
     for k, v in pairs(extra or {}) do data[k] = v end
     ns.Journal:Append("talent-spend", how, data)
   end
-  local skipped = api.InCombat() and "combat" or api.ModifierHeld() and "ctrl" or api.TalentsStaged() and "staged" or nil
+  local skipped = api.InCombat() and "combat" or api.PlayerDead() and "dead" or api.ModifierHeld() and "ctrl" or api.TalentsStaged() and "staged" or nil
   if skipped then
     if skipped == "staged" and how == "click" then
       ns.Notices:Say("Tauracle: the talent window holds points you placed and did not learn: learn or undo them first.")
