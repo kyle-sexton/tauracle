@@ -15,9 +15,9 @@ const PAGES = { 'npc=157': page('npc-157.html'), 'npc=999': page('npc-157.html')
 
 const listRow = (type, id, envChange, labels = []) => ({ id, type, source: 'wowhead-list', fields: { name: `${type} ${id}`, envChange, ...(labels.length && { extra: { envChangeLabels: labels } }) }, hash: 'h' });
 
-test('only new, updated and unconfirmed entities are read, again only when envChange or the tooltip changes', () => {
+test('every listed entity is read once, again only when envChange or the tooltip changes', () => {
   const updated = listRow('npc', 1, 'updated', ['vendor_changed']);
-  assert.equal(needsFetch(undefined, listRow('npc', 1, 'unchanged'), undefined), null);
+  assert.equal(needsFetch(undefined, listRow('npc', 1, 'unchanged'), undefined), 'never-fetched');
   assert.equal(needsFetch(undefined, updated, undefined), 'never-fetched');
   assert.equal(needsFetch(undefined, listRow('npc', 1, 'new'), undefined), 'never-fetched');
   assert.equal(needsFetch(undefined, listRow('npc', 1, 'unconfirmed'), undefined), 'never-fetched');
@@ -51,18 +51,18 @@ function setup(t) {
 
 test('--max bounds the pages read; a rerun reads only what is left, and a third run reads nothing', async (t) => {
   const s = setup(t);
-  s.writeList('npc', [listRow('npc', 157, 'updated', ['loot_changed']), listRow('npc', 158, 'unchanged'), listRow('npc', 999, 'new')]);
+  s.writeList('npc', [listRow('npc', 157, 'updated', ['loot_changed']), listRow('npc', 999, 'unchanged')]);
   s.writeList('object', [listRow('object', 119, 'new')]);
 
   const first = await s.run(2);
-  assert.deepEqual(s.calls, ['npc=157', 'npc=999']);
+  assert.deepEqual([...s.calls].sort(), ['npc=157', 'npc=999']);
   assert.equal(first.stopped, 'BUDGET');
   let manifest = JSON.parse(readFileSync(join(s.out, 'out', 'wowhead-page', 'manifest.json'), 'utf8'));
   assert.deepEqual([manifest.types.npc.expected, manifest.types.npc.collected, manifest.types.npc.missingCount], [2, 2, 0]);
   assert.deepEqual([manifest.types.object.expected, manifest.types.object.collected, manifest.types.object.missing], [1, 0, [119]]);
 
   await s.run(5);
-  assert.deepEqual(s.calls, ['npc=157', 'npc=999', 'object=119']);
+  assert.deepEqual([...s.calls].sort(), ['npc=157', 'npc=999', 'object=119']);
   const npc = readFileSync(join(s.out, 'out', 'wowhead-page', 'npc.jsonl'), 'utf8');
   await s.run(5);
   assert.equal(s.calls.length, 3, 'nothing changed: no page is read again');
@@ -105,7 +105,7 @@ test('a run killed before it saved its state resumes from the page cache without
   rmSync(join(s.out, 'state'), { recursive: true, force: true });
   rmSync(join(s.out, 'out', 'wowhead-page'), { recursive: true, force: true });
   await s.run(5);
-  assert.deepEqual(s.calls, ['npc=157', 'npc=999', 'object=119']);
+  assert.deepEqual([...s.calls].sort(), ['npc=157', 'npc=999', 'object=119']);
   const records = readFileSync(join(s.out, 'out', 'wowhead-page', 'npc.jsonl'), 'utf8').trim().split('\n');
   assert.equal(records.length, 2);
 });
