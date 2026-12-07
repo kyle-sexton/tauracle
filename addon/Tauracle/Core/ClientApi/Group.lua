@@ -43,7 +43,7 @@ end
 function ClientApi.InspectStart(unit)
   if ClientApi.InCombat() or inspectWindowUp() or not (CanInspect and NotifyInspect) then return false end
   if plain(CanInspect(unit)) ~= true then return false end
-  return (pcall(NotifyInspect, unit))
+  return ClientApi.Protect("InspectStart", function() NotifyInspect(unit) return true end)() == true
 end
 
 function ClientApi.InspectSpec(unit)
@@ -55,7 +55,7 @@ function ClientApi.InspectSpec(unit)
 end
 
 function ClientApi.InspectDone()
-  if ClearInspectPlayer and not inspectWindowUp() then pcall(ClearInspectPlayer) end
+  if ClearInspectPlayer and not inspectWindowUp() then ClientApi.Protect("InspectDone", ClearInspectPlayer)() end
 end
 
 function ClientApi.SpecInfo(classId, specId)

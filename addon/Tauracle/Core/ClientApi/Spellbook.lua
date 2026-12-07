@@ -115,14 +115,14 @@ function ClientApi.SpellBookItems(book)
   local out = {}
   local paged = book and book.PagedSpellsFrame
   if not (paged and paged.EnumerateFrames) then return out end
-  pcall(function()
+  ClientApi.Protect("SpellBookItems", function()
     for _, item in paged:EnumerateFrames() do
       if item.HasValidData and item:HasValidData() and item.Button and item.Name then
         out[#out + 1] = { button = item.Button, name = plain(item.Name:GetText()),
           unlearned = item.RequiredLevel ~= nil and item.RequiredLevel:IsShown() == true }
       end
     end
-  end)
+  end)()
   return out
 end
 
