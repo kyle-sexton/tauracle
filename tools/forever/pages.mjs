@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
 import { fetchPage, liveOptions, rawBody } from '../web.mjs';
-import { jsonlText, missingOf, parseEntityPage, readJson, readJsonl, writeAtomic } from './lib/wowhead.mjs';
+import { jsonlText, missingOf, pageIdentity, parseEntityPage, readJson, readJsonl, writeAtomic } from './lib/wowhead.mjs';
 import { withRunLock } from './lib/runlock.mjs';
 
 export const SOURCE = 'wowhead-page';
@@ -38,6 +38,14 @@ const PROGRESS_EVERY = 500;
 const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHECK']);
 
 const typed = (code, message) => Object.assign(new Error(message), { code });
+const CACHED = new Set(['cache', 'shared-cache']);
+
+/** Whether a page's canonical link names this entity; a page without one is taken as asked. */
+export function isPageOf(type, id, html) {
+  const seen = pageIdentity(html);
+  return !seen || (seen.type === type && seen.id === id);
+}
+
 export const pageUrl = (type, id) => `https://www.wowhead.com/forever/${type}=${id}`;
 
 /** The envChange a list record carries, as the key a page read is tied to. */
@@ -134,7 +142,13 @@ export async function runPages({ types, fetchEntity, outDir, ids = null, inputs 
       }
       try {
         // Pages already read are parsed again from the cache, so a parser fix reaches every record.
-        const page = await fetchEntity(pageUrl(type, id), { fresh: reason === 'envChange' || reason === 'tooltip' });
+        const fresh = reason === 'envChange' || reason === 'tooltip';
+        let page = await fetchEntity(pageUrl(type, id), { fresh });
+        if (!isPageOf(type, id, page.html) && !fresh && CACHED.has(page.via)) page = await fetchEntity(pageUrl(type, id), { fresh: true });
+        if (!isPageOf(type, id, page.html)) {
+          const other = pageIdentity(page.html);
+          throw typed('MISMATCH', `the page read for ${type}=${id} is ${other.type}=${other.id}`);
+        }
         via[page.via] = (via[page.via] ?? 0) + 1;
         records.set(id, { id, type, source: SOURCE, fields: parseEntityPage(type, page.html), hash: page.hash });
         if (reason) seen[id] = { envKey: envKey(record), ...(tooltipHash && { tooltipHash }), pageHash: page.hash, at: now().toISOString() };

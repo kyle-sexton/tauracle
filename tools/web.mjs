@@ -384,7 +384,7 @@ export function liveOptions(config = {}) {
       return { status: res.status, text: await res.text(), etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined, retryAfter: res.headers.get('retry-after') ?? undefined };
     },
     firecrawl: async (url, format = 'markdown') => {
-      const out = join(repoRoot, 'data', 'web-cache', `.firecrawl-out.${format === 'rawHtml' ? 'html' : 'md'}`);
+      const out = join(repoRoot, 'data', 'web-cache', `.firecrawl-out.${process.pid}.${randomBytes(6).toString('hex')}.${format === 'rawHtml' ? 'html' : 'md'}`);
       mkdirSync(dirname(out), { recursive: true });
       const shape = format === 'rawHtml' ? ['--format', 'rawHtml'] : ['--only-main-content'];
       const script = config.firecrawl ?? FIRECRAWL;
