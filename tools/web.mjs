@@ -166,6 +166,9 @@ async function withFileLock(ledgerPath, body) {
   }
 }
 
+const BALANCE_MAX_AGE_MS = 60000;
+const BALANCE_RECHECK_MARGIN = 1000;
+
 /** Reserves one firecrawl credit in the shared ledger or throws with the limit that stops it. */
 async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits }) {
   return withLock(ledgerPath, async () => {
@@ -175,10 +178,16 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
     if (web.day !== day) Object.assign(web, { day, creditsToday: 0 });
     web.researchUsed ??= 0;
     let remaining;
-    try {
-      remaining = await remainingCredits();
-    } catch (error) {
-      throw typed('CREDIT_CHECK', `firecrawl credit check failed: ${error.message}`, { cause: error });
+    const at = now().getTime();
+    const fresh = web.balanceAt != null && at - web.balanceAt < BALANCE_MAX_AGE_MS && at >= web.balanceAt;
+    if (fresh && web.remaining - limits.floor > BALANCE_RECHECK_MARGIN) remaining = web.remaining;
+    else {
+      try {
+        remaining = await remainingCredits();
+      } catch (error) {
+        throw typed('CREDIT_CHECK', `firecrawl credit check failed: ${error.message}`, { cause: error });
+      }
+      web.balanceAt = at;
     }
     if (remaining <= limits.floor) throw typed('FLOOR', `firecrawl credits ${remaining} are at or below the floor ${limits.floor}`);
     if (budget === 'research' && limits.researchBudget != null && web.researchUsed >= limits.researchBudget) throw typed('RESEARCH_BUDGET', `research budget of ${limits.researchBudget} credits is spent`);
