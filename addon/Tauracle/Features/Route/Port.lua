@@ -790,6 +790,7 @@ local function inserted(id, label, text, reason, point, elements)
   return { id = id, guide = "Tauracle", index = 0, variant = "inserted", label = label, elements = elements or {}, guards = {},
     warnings = {}, text = text, reason = reason, point = mapPoint(point) }
 end
+Port.Inserted = inserted
 
 -- How a place's town (a trainer's, or a class quest's map) is quickly reached: "hearth" (the hearthstone ready and
 -- bound in a place on its map), "fly" (a known flight path to the town), or nil.

@@ -1,0 +1,129 @@
+-- loads: addon/Tauracle/Core/Boot.lua
+-- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Core/ClientApi/Base.lua
+-- loads: addon/Tauracle/Core/ClientApi/Map.lua
+-- loads: addon/Tauracle/Core/ClientApi/Items.lua
+-- loads: addon/Tauracle/Core/ClientApi/Quests.lua
+-- loads: addon/Tauracle/Core/ClientApi/Spells.lua
+-- loads: addon/Tauracle/Core/ClientApi/Settings.lua
+-- loads: addon/Tauracle/Core/ClientApi/Automation.lua
+-- loads: addon/Tauracle/Core/ClientApi/Frames.lua
+-- loads: addon/Tauracle/Core/Events.lua
+-- loads: addon/Tauracle/Core/CombatQueue.lua
+-- loads: addon/Tauracle/Kernel/Provenance.lua
+-- loads: addon/Tauracle/Kernel/Journal.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
+-- loads: addon/Tauracle/Kernel/Settings.lua
+-- loads: addon/Tauracle/Kernel/Features.lua
+-- loads: addon/Tauracle/Adapters/Settings/Memory.lua
+-- loads: addon/Tauracle/Features/Quests/Options.lua
+-- loads: addon/Tauracle/Features/Training/Options.lua
+-- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Display/MapPins.lua
+-- loads: addon/Tauracle/Display/RouteLine.lua
+-- loads: addon/Tauracle/Display/Arrow.lua
+-- loads: addon/Tauracle/Features/Route/Filter.lua
+-- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Fill.lua
+-- loads: addon/Tauracle/Features/Route/Service.lua
+-- loads: addon/Tauracle/Features/Route/Choices.lua
+
+local ns = __addon_ns
+ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
+local api = ns.ClientApi
+
+local game
+local function reset(into)
+  game = { into = into or 0 }
+  TauracleCharacter = { mode = "fast" }
+  TauracleJournal = nil
+  ns.Journal:Init()
+  ns.Settings:Set("routeGrindFill", true)
+  ns.Settings:Set("routeTurnIns", false)
+  ns.Settings:Set("routeFlightPaths", false)
+  ns.Settings:Set("trainingStops", false)
+  ns.Facade.Route.lastId = false
+end
+api.Now = function() return 1 end
+api.InCombat = function() return false end
+api.After = function(_, fn) fn() end
+api.PlayerClass = function() return "DRUID" end
+api.PlayerRaceFile = function() return "Tauren" end
+api.PlayerFaction = function() return "Horde" end
+api.PlayerGender = function() return "MALE" end
+api.Locale = function() return "enUS" end
+api.PlayerLevel = function() return 2 end
+api.PlayerXP = function() return game.into, 1000 end
+api.IsQuestCompleted = function() return false end
+api.IsQuestInLog = function() return false end
+api.IsQuestComplete = function() return false end
+api.QuestObjectiveDone = function() return false end
+api.QuestLogIds = function() return {} end
+api.MapToWorld = function(_, x, y) return x * 1000, y * 1000, 1 end
+api.PlayerWorldPosition = function() return 0, 0, 1 end
+api.MapPosFromWorld = function() return nil end
+api.HearthReady = function() return false end
+api.MapName = function() return "Mulgore" end
+api.PlayerMapPosition = function() return 1412, 0, 0 end
+api.QuestGreenRange = function() return 5 end
+ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
+ns.RouteLine.Show = function() end
+ns.Arrow.SetTarget = function() end
+reset()
+ns.Facade.Quests = { Xp = function(_, q) return q == 900 and 400 or 0 end, Player = function() return {} end, Tag = function() return nil end }
+
+local function point(x, y) return { uiMapId = 1412, x = x, y = y } end
+local STEPS = {
+  { elements = { { kind = "xp", level = 2, xp = 500, text = "Grind to 500" } }, guards = {}, warnings = {}, point = { uiMapId = 1412, zx = 0.5, zy = 0.5 } },
+  { elements = { { kind = "accept", questId = 901, text = "Accept Next" } }, guards = {}, warnings = {} },
+}
+local registry = ns.SourceRegistry.New()
+registry:Register({ id = "RestedXP", trust = "verified", probe = function() return true end, provides = {
+  RouteSource = { StepsFor = function()
+    for i, s in ipairs(STEPS) do s.id, s.guide, s.index, s.variant = "g#" .. i, "g", i, "standard" end
+    return STEPS
+  end },
+  QuestSource = { Quest = function(_, id)
+    if id == 900 then return { id = 900, name = "Quest Nine Hundred", level = 2, starts = { point(0.07, 0) }, ends = { point(0.07, 0) }, objectives = {} } end
+    return nil
+  end },
+} })
+registry:Load()
+ns.Sources = registry
+ns.GeneratedAggregate = { factions = { Horde = { { name = "1-3 Mulgore", from = 1, to = 3, uiMapId = 1412, steps = {
+  { elements = { { kind = "accept", questId = 900, text = "Accept" } }, guards = {}, warnings = {} } } } } } }
+
+local Route = ns.Facade.Route
+
+local function journal(kind)
+  local out = {}
+  for _, e in ipairs(TauracleJournal.entries) do
+    if e.kind == kind then out[#out + 1] = { subject = e.subject, data = e.data } end
+  end
+  return out
+end
+
+describe("Route service: a grind step filled with quests", function()
+  it("shows the reachable quest instead of the grind step and keeps the grind step as the guide's", function()
+    reset(100)
+    local current = Route:Current()
+    expect({ current.value.id, current.value.label, current.guided.id, current.inserted })
+      .to_equal({ "tauracle:fill:900", "Instead of grinding", "g#1", true })
+    expect(current.value.elements[1]).to_equal({ kind = "accept", questId = 900, text = "Instead of grinding: Quest Nine Hundred" })
+    expect(current.value.reason).to_equal("needs 500 xp into 2 (400 to go); quests cover 400 xp")
+    local logged = journal("route-fill")
+    expect({ #logged, logged[1].subject, logged[1].data.step, logged[1].data.offered }).to_equal({ 1, 900, "g#1", 1 })
+  end)
+
+  it("shows the grind step when the setting is off", function()
+    reset(100)
+    ns.Settings:Set("routeGrindFill", false)
+    expect(Route:Current().value.id).to_equal("g#1")
+  end)
+
+  it("goes on with the guide's order once the target is reached", function()
+    reset(500)
+    expect(Route:Current().value.id).to_equal("g#2")
+  end)
+end)

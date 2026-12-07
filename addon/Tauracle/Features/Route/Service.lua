@@ -550,6 +550,95 @@ redBack = function(player)
   return out
 end
 
+local function travelSeconds(a, b)
+  if not (a and b) or a.inst ~= b.inst then return nil end
+  local yards = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+  local walk, F = yards / Route.WALK_SPEED, ns.Flights
+  if not F or yards < Route.FLY_FROM then return walk end
+  local landing, near
+  for _, l in ipairs(F:Landings(a.inst)) do
+    local d = math.sqrt((l.world.x - b.x) ^ 2 + (l.world.y - b.y) ^ 2)
+    if not near or d < near then landing, near = l, d end
+  end
+  local from = landing and F:From(a, landing.names[1])
+  if not from then return walk end
+  local to = math.sqrt((from.world.x - a.x) ^ 2 + (from.world.y - a.y) ^ 2)
+  return math.min(walk, (to + near) / Route.WALK_SPEED + F.Seconds(from, landing))
+end
+
+local function fillLook(level)
+  local quests = ns.Facade.Quests
+  local who = quests and quests:Player()
+  local green = api.QuestGreenRange and api.QuestGreenRange() or 5
+  if who then who.level = level end
+  return {
+    quest = questInfo,
+    xp = function(q) return quests and quests:Xp(q, level) or 0 end,
+    doable = function(q, info)
+      if not (who and ns.QuestRules) then return true end
+      local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Rules", q)
+      local rules = answer and answer.value or {}
+      return ns.QuestRules.Doable(info, rules, who) and ns.QuestRules.Shown(info, rules, who, { greenRange = green }, quests:Tag(q))
+    end,
+    held = function(q) return state:Held(q) ~= nil end,
+    world = world, travel = travelSeconds,
+    progress = function(q)
+      local out = {}
+      for i, o in ipairs(api.QuestObjectives(q)) do
+        out[i] = { left = o.finished and 0 or math.max(1, (o.required or 0) - (o.fulfilled or 0)) }
+      end
+      return out
+    end,
+    mob = function(npcId) return ns.Mobs and ns.Mobs:Mob(npcId) end,
+    dropRate = function(itemId, npcId)
+      local answer = ns.Sources and ns.Sources:Ask("QuestSource", "DropRate", itemId, npcId)
+      return answer and answer.value
+    end,
+    zone = function(uiMapId) return api.MapName(uiMapId) end,
+  }
+end
+
+local function grindRate(level, faction)
+  local uiMapId, x, y = api.PlayerMapPosition()
+  local w, h = uiMapId and api.MapSize(uiMapId)
+  if not (w and h and ns.Mobs) then return nil end
+  local Fill = ns.RouteFill
+  local spawns = ns.Mobs:Near(uiMapId, x, y, Fill.GRIND_YARDS / w, Fill.GRIND_YARDS / h)
+  return Fill.GrindRate(spawns, { level = level, faction = faction, mob = function(npcId) return ns.Mobs:Mob(npcId) end })
+end
+
+local filled
+
+local function fill(current, ctx)
+  local Fill = ns.RouteFill
+  if current.inserted or not Fill or not ns.Features:IsOn("routeGrindFill") then return current end
+  local grind = Fill.Grind(current.value, ctx, state)
+  local data = ns.GeneratedAggregate
+  local guides = data and data.factions and data.factions[ctx.faction]
+  local player = playerPoint()
+  if not (grind and guides and player) then return current end
+  local log, skips = api.QuestLogIds(), 0
+  local parts = {}
+  for i, q in ipairs(log) do parts[i] = q .. (api.IsQuestComplete(q) and "c" or "") end
+  for _ in pairs(ctx.skipped or {}) do skips = skips + 1 end
+  local key = table.concat({ current.value.id, ctx.level, skips, player.inst, math.floor(player.x / 100), math.floor(player.y / 100),
+    table.concat(parts, ",") }, "|")
+  local now = api.Now()
+  if not (filled and filled.key == key and now - filled.at < Fill.TTL) then
+    local plan = Fill.Plan({ guides = guides, ctx = ctx, state = state, log = log, player = player, look = fillLook(ctx.level),
+      reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5 }, grindRate(ctx.level, ctx.faction))
+    filled = { key = key, at = now, plan = plan }
+  end
+  local plan = filled.plan
+  local stop = Fill.Stop(plan, grind)
+  local best = plan.best
+  ns.Journal:AppendChanged("route-fill", best and best.questId or "grind", { step = current.value.id, kind = best and best.kind,
+    perMinute = best and math.floor(best.perMinute), rate = plan.rate, offered = #plan.better, weighed = #plan.all, cover = plan.cover,
+    toGo = grind.toGo }, tostring(best and best.questId) .. "|" .. current.value.id)
+  if stop and not ns.RoutePort.Skipped(stop, ctx) then current.guided, current.value, current.inserted = current.value, stop, true end
+  return current
+end
+
 --- Puts the trainer the player chose (Route:Train), else a training stop, a class quest or a finished quest's turn-in
 --- ahead of the guide's step (RoutePort.Priority), for the player's own state only, unless the player skipped it; sets
 --- `note` when a key spell waits on money, and `later` to the class quest left for later (RoutePort.Priority's third
@@ -582,7 +671,7 @@ function Route:Prioritize(current, ctx, st)
   local turnIns = ns.Features:IsOn("routeTurnIns")
   local flightPaths = ns.Flights ~= nil and ns.Features:IsOn("routeFlightPaths")
   current.later = ns.ThreatHolds and ns.ThreatHolds:Later() or nil
-  if not (stops or classQuests or turnIns or flightPaths) then return current end
+  if not (stops or classQuests or turnIns or flightPaths) then return fill(current, ctx) end
   local player = playerPoint()
   local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
   -- A flight path stop serves the map the player is on or the guide step's (RoutePort.FarFlight).
@@ -629,7 +718,7 @@ function Route:Prioritize(current, ctx, st)
       shown = offered ~= nil and current.value == offered or nil, step = (current.guided or current.value).id }, tostring(offered and offered.id))
   end
   self.offered = offered
-  return current
+  return fill(current, ctx)
 end
 
 local function place(point, name, item) return { point = point, world = world(point), name = name, item = item } end
@@ -1586,6 +1675,7 @@ ns.Features:OnChange("deathArrow", redraw)
 ns.Features:OnChange("trainingStops", redraw)
 ns.Features:OnChange("classQuests", redraw)
 ns.Features:OnChange("routeTurnIns", redraw)
+ns.Features:OnChange("routeGrindFill", redraw)
 for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_MONEY" }) do
   ns.Events:On(event, function()
     priorities = nil
