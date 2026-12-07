@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { addonRoot, repoRoot } from './config.mjs';
+import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
+import { globalAsJson } from './lua.mjs';
+import { FACTIONS } from './route.mjs';
+import { mobName } from './forever/extract/rxp.mjs';
 
 export const DATA_ADDON = 'Tauracle_Data';
 export const defaultStoreDir = join(repoRoot, 'data', 'forever', 'store');
@@ -77,16 +80,79 @@ const familyOf = (r) => {
   return typeof type === 'string' ? type : 'Unknown';
 };
 
+/** Douglas-Peucker on [x, y] points: drops each point within `tolerance` of the line its kept neighbours draw. */
+export function simplify(points, tolerance) {
+  if (points.length < 3) return points;
+  const [ax, ay] = points[0], [bx, by] = points[points.length - 1];
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+  let far = 0, at = 0;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [px, py] = points[i];
+    const d = len ? Math.abs(dy * (px - ax) - dx * (py - ay)) / len : Math.hypot(px - ax, py - ay);
+    if (d > far) { far = d; at = i; }
+  }
+  if (far <= tolerance) return [points[0], points[points.length - 1]];
+  return [...simplify(points.slice(0, at + 1), tolerance).slice(0, -1), ...simplify(points.slice(at), tolerance)];
+}
+
+export const PATH_TOLERANCE = 1;
+
+const pathKey = (p) => `${p.uiMapId}:${JSON.stringify(p.points)}`;
+
+/**
+ * Patrol paths per npc id: Map<npcId, [{ uiMapId, points: [[x, y]] in map percent }]>. `waypoints` is QuestieDB's
+ * ({ [npcId]: { [areaId]: [[[x, y]]] } }), each area put on its map by `areaToMap`; `dangers` is RXPGuides' danger
+ * list (vendor.mjs readRXPDangers: faction -> uiMapId -> rows, a patrol row's `path` in 0-1), whose line counts only
+ * for a mob QuestieDB gives no path on that map. A danger row names its mob: the npc `records` of that name with a
+ * spawn on the map, else every one of that name.
+ */
+export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {}, records = [] }) {
+  const out = new Map();
+  const add = (id, path) => {
+    const list = out.get(id) ?? out.set(id, []).get(id);
+    if (!list.some((p) => pathKey(p) === pathKey(path))) list.push(path);
+  };
+  for (const [id, byArea] of Object.entries(waypoints)) {
+    for (const [area, paths] of Object.entries(byArea ?? {})) {
+      const uiMapId = areaToMap.get(Number(area));
+      if (!uiMapId) continue;
+      for (const points of paths ?? []) if (points?.length > 1) add(Number(id), { uiMapId, points });
+    }
+  }
+  const questie = new Set([...out].flatMap(([id, list]) => list.map((p) => `${id}:${p.uiMapId}`)));
+  const byName = new Map();
+  for (const r of records) {
+    const name = field(r, 'name');
+    if (typeof name === 'string') (byName.get(name) ?? byName.set(name, []).get(name)).push(r);
+  }
+  for (const byMap of Object.values(dangers)) {
+    for (const [map, rows] of Object.entries(byMap ?? {})) {
+      const uiMapId = Number(map);
+      for (const row of rows) {
+        if (!(row.path?.length > 1)) continue;
+        const named = byName.get(mobName(row.name)) ?? [];
+        const there = named.filter((r) => (field(r, 'spawns') ?? []).some((sp) => sp.uiMapId === uiMapId));
+        const points = row.path.map(([x, y]) => [Math.round(x * 10000) / 100, Math.round(y * 10000) / 100]);
+        for (const r of there.length ? there : named) {
+          if (!questie.has(`${r.id}:${uiMapId}`)) add(r.id, { uiMapId, points });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * NPC records -> the hostile mobs the threat check reads: rows = [[npcId, minLevel, maxLevel, classification, react,
  * family, name]] for an NPC hostile to either faction (extra.react [alliance, horde], -1 hostile), with a level and a
- * spawn; maps = { [uiMapId]: { ids, cells: { [cellKey]: packed } } }. `skipped` counts NPCs left out for an unresolved
- * field the check needs.
+ * spawn or a patrol; maps = { [uiMapId]: { ids, cells: { [cellKey]: packed }, paths: [packed] } }, `patrols` as
+ * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs.
  */
-export function compileMobs(records) {
+export function compileMobs(records, { patrols = new Map() } = {}) {
   let skipped = 0;
   const rows = [];
   const byMap = new Map();
+  const pathsByMap = new Map();
   for (const r of [...records].sort((a, b) => a.id - b.id)) {
     if (r.unresolved && MOB_FIELDS.some((f) => Object.hasOwn(r.unresolved, f))) {
       skipped += 1;
@@ -96,7 +162,8 @@ export function compileMobs(records) {
     const level = field(r, 'level');
     const spawns = field(r, 'spawns') ?? [];
     if (!Array.isArray(react) || !(react[0] === -1 || react[1] === -1)) continue;
-    if (typeof level !== 'number' || level <= 0 || spawns.length === 0) continue;
+    const paths = patrols.get(r.id) ?? [];
+    if (typeof level !== 'number' || level <= 0 || (spawns.length === 0 && paths.length === 0)) continue;
     const cls = field(r, 'extra.classification');
     rows.push([r.id, field(r, 'minLevel') ?? level, level, CLASSIFICATIONS.has(cls) ? cls : 0,
       reactCode(react[0]) * 4 + reactCode(react[1]), familyOf(r), field(r, 'name') ?? '']);
@@ -106,6 +173,11 @@ export function compileMobs(records) {
       const points = byMap.get(s.uiMapId);
       if (!points.has(r.id)) points.set(r.id, new Set());
       points.get(r.id).add(`${Math.round(s.x * 10)},${Math.round(s.y * 10)}`);
+    }
+    for (const p of paths) {
+      if (!byMap.has(p.uiMapId)) byMap.set(p.uiMapId, new Map());
+      if (!byMap.get(p.uiMapId).has(r.id)) byMap.get(p.uiMapId).set(r.id, new Set());
+      (pathsByMap.get(p.uiMapId) ?? pathsByMap.set(p.uiMapId, []).get(p.uiMapId)).push({ id: r.id, points: p.points });
     }
   }
   const maps = {};
@@ -129,7 +201,20 @@ export function compileMobs(records) {
     for (const key of [...cells.keys()].sort((a, b) => a - b)) {
       out[key] = cells.get(key).sort((a, b) => a.index - b.index || a.tx - b.tx || a.ty - b.ty).map((p) => p.packed).join('');
     }
-    maps[uiMapId] = { ids, cells: out };
+    const digit2 = (n) => DIGITS[Math.floor(n / DIGITS.length)] + DIGITS[n % DIGITS.length];
+    const packedPaths = [];
+    for (const { id, points } of (pathsByMap.get(uiMapId) ?? []).sort((a, b) => a.id - b.id)) {
+      const tenths = [];
+      for (const [x, y] of points) {
+        if (!(x >= 0 && x <= 100 && y >= 0 && y <= 100)) continue;
+        const t = [Math.round(x * 10), Math.round(y * 10)];
+        const last = tenths[tenths.length - 1];
+        if (!last || last[0] !== t[0] || last[1] !== t[1]) tenths.push(t);
+      }
+      const kept = simplify(tenths, PATH_TOLERANCE);
+      if (kept.length > 1) packedPaths.push(digit2(ids.indexOf(id) + 1) + kept.map(([x, y]) => digit2(x) + digit2(y)).join(''));
+    }
+    maps[uiMapId] = { ids, cells: out, ...(packedPaths.length ? { paths: packedPaths } : {}) };
   }
   return { rows, skipped, maps };
 }
@@ -143,6 +228,7 @@ export function renderMobsLua(rows, { maps }) {
     '-- (alliance * 4 + horde: 0 unknown, 1 hostile, 2 neutral, 3 friendly), family (index in families), name }.',
     `-- maps[uiMapId] = { ids, cells }: cells[floor(x / ${CELL}) * ${CELLS_PER_SIDE} + floor(y / ${CELL})] packs each spawn (x, y in map percent)`,
     `-- as four digits (base ${DIGITS.length}, digits): the npc's 1-based index in ids (two), then x and y in tenths of a percent from the cell corner.`,
+    '-- paths (optional) packs each patrol: the npc\'s index (two digits), then each point\'s x and y in tenths of a percent (two each).',
     'TauracleData.mobs = {',
     `cell = ${CELL},`,
     `digits = ${luaString(DIGITS)},`,
@@ -152,7 +238,7 @@ export function renderMobsLua(rows, { maps }) {
     '},',
     'maps = {',
     ...Object.entries(maps).map(([uiMapId, m]) => `[${uiMapId}]={ids={${m.ids.join(',')}},cells={${Object.entries(m.cells)
-      .map(([k, v]) => `[${k}]=${luaString(v)}`).join(',')}}},`),
+      .map(([k, v]) => `[${k}]=${luaString(v)}`).join(',')}}${m.paths ? `,paths={${m.paths.map(luaString).join(',')}}` : ''}},`),
     '},',
     '}',
     '',
@@ -183,15 +269,52 @@ async function readType(storeDir, type) {
   return records;
 }
 
-/** Writes addon/Tauracle_Data under `outRoot` from `storeDir`; returns { domains: { <name>: { rows, skipped, bytes } } }. */
-export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot } = {}) {
+/**
+ * The patrols of the installed QuestieDB (its npc waypoints, loaded headlessly for each faction) and RXPGuides' danger
+ * list under `addonsDir`, as patrolsFrom returns them; `zoneRows` (compileZones) maps areas, `records` names mobs.
+ */
+export async function readPatrols(addonsDir, { zoneRows, records }) {
+  const { loadQuestieDB } = await import('./questie.mjs');
+  const { readRXPDangers } = await import('./vendor.mjs');
+  const waypoints = {};
+  if (existsSync(join(addonsDir, 'QuestieDB'))) {
+    for (const faction of FACTIONS) {
+      const { lua } = await loadQuestieDB(addonsDir, { faction });
+      try {
+        await lua.doString(`__w = {} for _, id in ipairs(LibQuestieDB.Npc.GetAllIds()) do
+          local w = LibQuestieDB.Npc.Get(id, "waypoints") if w and next(w) then __w[tostring(id)] = w end end`);
+        for (const [id, byArea] of Object.entries(await globalAsJson(lua, '__w') ?? {})) waypoints[id] ??= byArea;
+      } finally {
+        lua.global.close();
+      }
+    }
+  }
+  const dangers = existsSync(join(addonsDir, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua')) ? (await readRXPDangers(addonsDir)).dangers : {};
+  return patrolsFrom({ waypoints, areaToMap: new Map(zoneRows.filter((r) => r[1]).map((r) => [r[0], r[1]])), dangers, records });
+}
+
+/**
+ * Writes addon/Tauracle_Data under `outRoot` from `storeDir`; returns { domains: { <name>: { rows, skipped, bytes } } }.
+ * Mob patrols come from `patrols` (patrolsFrom), else from the addons under `addonsDir` (readPatrols), else none.
+ */
+export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot, patrols, addonsDir } = {}) {
   const compiled = [];
+  let zoneRows = [];
   for (const d of DOMAINS) {
     if (d.optional && !existsSync(join(storeDir, `${d.type}.jsonl`))) {
       log(`domain ${d.name} left out: no ${d.type}.jsonl in ${storeDir}`);
       continue;
     }
-    compiled.push({ d, ...d.compile(await readType(storeDir, d.type)) });
+    const records = await readType(storeDir, d.type);
+    let options = {};
+    if (d.name === 'mobs') {
+      const found = patrols ?? (addonsDir ? await readPatrols(addonsDir, { zoneRows, records }) : new Map());
+      log(`patrols mobs=${found.size} paths=${[...found.values()].reduce((n, l) => n + l.length, 0)}`);
+      options = { patrols: found };
+    }
+    const result = d.compile(records, options);
+    if (d.name === 'zones') zoneRows = result.rows;
+    compiled.push({ d, ...result });
   }
   const dir = join(outRoot, DATA_ADDON);
   mkdirSync(dir, { recursive: true });
@@ -211,9 +334,13 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { store: { type: 'string' }, out: { type: 'string' } } });
+  const { values } = parseArgs({ options: { store: { type: 'string' }, out: { type: 'string' }, addons: { type: 'string' } } });
   try {
-    const { domains } = await buildData({ storeDir: values.store ?? defaultStoreDir, outRoot: values.out ?? addonRoot });
+    let addonsDir = values.addons;
+    if (!addonsDir) {
+      try { addonsDir = join(loadConfig().wowRoot, 'Interface', 'AddOns'); } catch (error) { log(`patrols left out: ${error.message}`); }
+    }
+    const { domains } = await buildData({ storeDir: values.store ?? defaultStoreDir, outRoot: values.out ?? addonRoot, addonsDir });
     for (const [name, d] of Object.entries(domains)) log(`domain ${name} rows=${d.rows} skipped=${d.skipped} bytes=${d.bytes}`);
     log(`done ${DATA_ADDON} bytes=${Object.values(domains).reduce((n, d) => n + d.bytes, 0)}`);
   } catch (error) {

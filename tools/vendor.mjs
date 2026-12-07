@@ -217,7 +217,7 @@ export function tableLiteral(src, name) {
 
 const RACE_TOKENS = { 'Night Elf': 'NightElf' };
 
-/** One place per row from a dangerous-mob Location: each `.pin` point, and a `.line` patrol at its first point. */
+/** One place per row from a dangerous-mob Location: each `.pin` point, and a `.line` patrol at its first point with its whole `path` ([x, y] in 0-1). */
 export function dangerPlaces(location, zones) {
   const places = [], seen = new Set();
   let unresolved = 0;
@@ -225,20 +225,26 @@ export function dangerPlaces(location, zones) {
     const m = /^\s*\.(pin|line)\s+([^,]+),(.*)$/.exec(part);
     if (!m) continue;
     const uiMapId = zones.get(m[2].trim());
-    const [x, y] = m[3].split(',').map((s) => Number.parseFloat(s));
+    const numbers = m[3].split(',').map((s) => Number.parseFloat(s));
+    const [x, y] = numbers;
     if (uiMapId === undefined) { unresolved++; continue; }
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     const key = `${uiMapId}:${x}:${y}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    places.push({ uiMapId, x: Math.round(x * 100) / 10000, y: Math.round(y * 100) / 10000, ...(m[1] === 'line' ? { patrol: true } : {}) });
+    const fraction = (v) => Math.round(v * 100) / 10000;
+    const path = [];
+    for (let i = 0; i + 1 < numbers.length; i += 2) {
+      if (Number.isFinite(numbers[i]) && Number.isFinite(numbers[i + 1])) path.push([fraction(numbers[i]), fraction(numbers[i + 1])]);
+    }
+    places.push({ uiMapId, x: fraction(x), y: fraction(y), ...(m[1] === 'line' ? { patrol: true, ...(path.length > 1 ? { path } : {}) } : {}) });
   }
   return { places, unresolved };
 }
 
 /**
  * RXPGuides' Forever dangerous mobs (DB/forever/dangerousMobs.lua) placed on uiMap ids through QuestieDB's zone table:
- * { dangers: { <faction>: { <uiMapId>: [{ name, min, max, class, move?, notes?, x, y, patrol? }] } }, count, unresolved },
+ * { dangers: { <faction>: { <uiMapId>: [{ name, min, max, class, move?, notes?, x, y, patrol?, path? }] } }, count, unresolved },
  * x and y in 0-1, one row per place.
  */
 export async function readRXPDangers(addonsDir) {
@@ -260,7 +266,7 @@ export async function readRXPDangers(addonsDir) {
           const row = { name, min: mob.MinLevel, max: mob.MaxLevel, class: mob.Classification };
           if (mob.Movement) row.move = mob.Movement;
           if (mob.Notes) row.notes = mob.Notes;
-          Object.assign(row, { x: p.x, y: p.y }, p.patrol ? { patrol: true } : {});
+          Object.assign(row, { x: p.x, y: p.y }, p.patrol ? { patrol: true } : {}, p.path ? { path: p.path } : {});
           (((dangers[faction] ??= {})[p.uiMapId]) ??= []).push(row);
           count++;
         }

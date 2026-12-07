@@ -46,6 +46,32 @@ end
 
 local function hostile(mob, faction) return mob and mob.react and mob.react[faction] == "hostile" end
 
+local function nearestOnPath(points, spot, w, h)
+  local best, bx, by
+  for i = 1, #points do
+    local a, b = points[i], points[i + 1] or points[i]
+    local ax, ay = (a.x - spot.x) * w, (a.y - spot.y) * h
+    local dx, dy = (b.x - a.x) * w, (b.y - a.y) * h
+    local len = dx * dx + dy * dy
+    local t = len > 0 and math.max(0, math.min(1, -(ax * dx + ay * dy) / len)) or 0
+    local yards = math.sqrt((ax + t * dx) ^ 2 + (ay + t * dy) ^ 2)
+    if not best or yards < best then best, bx, by = yards, a.x + t * (b.x - a.x), a.y + t * (b.y - a.y) end
+  end
+  return best, bx, by
+end
+
+local function patrolsNear(input, present)
+  local spot, out = input.spot, {}
+  local patrols = input.source.Patrols and input.source:Patrols(spot.uiMapId) or {}
+  for _, p in ipairs(patrols) do
+    if not present[p.npcId] then
+      local yards, x, y = nearestOnPath(p.points, spot, input.width, input.height)
+      if yards then out[#out + 1] = { npcId = p.npcId, x = x, y = y, yards = yards } end
+    end
+  end
+  return out
+end
+
 function Threat.Pull(input)
   local target = input.source:Mob(input.target)
   if not target then return nil end
@@ -53,12 +79,17 @@ function Threat.Pull(input)
   local reach = math.max(Threat.AGGRO_MAX, Threat.SOCIAL_YARDS)
   local spawns = input.source:Near(spot.uiMapId, spot.x, spot.y, reach / w, reach / h) or {}
   local itself, itselfYards
-  local found = {}
+  local found, present = {}, { [input.target] = true }
   for _, s in ipairs(spawns) do
     local yards = math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2)
     if s.npcId == input.target and (not itselfYards or yards < itselfYards) then itself, itselfYards = s, yards end
     found[#found + 1] = { spawn = s, yards = yards }
   end
+  for _, f in ipairs(found) do
+    local mob = input.source:Mob(f.spawn.npcId)
+    if mob and f.yards <= Threat.Aggro(mob.maxLevel, input.level) then present[f.spawn.npcId] = true end
+  end
+  for _, p in ipairs(patrolsNear(input, present)) do found[#found + 1] = { spawn = p, yards = p.yards } end
   local adds = {}
   for _, f in ipairs(found) do
     local s = f.spawn
@@ -132,10 +163,18 @@ end
 function Threat.Around(input)
   local spot, w, h = input.spot, input.width, input.height
   local spawns = input.source:Near(spot.uiMapId, spot.x, spot.y, Threat.AGGRO_MAX / w, Threat.AGGRO_MAX / h) or {}
-  local groups, order, mobs = {}, {}, {}
+  local found, present = {}, {}
   for _, s in ipairs(spawns) do
     local mob = input.source:Mob(s.npcId)
     local yards = math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2)
+    if mob and yards <= Threat.Aggro(mob.maxLevel, input.level) then present[s.npcId] = true end
+    found[#found + 1] = { npcId = s.npcId, yards = yards }
+  end
+  for _, p in ipairs(patrolsNear(input, present)) do found[#found + 1] = p end
+  local groups, order, mobs = {}, {}, {}
+  for _, s in ipairs(found) do
+    local mob = input.source:Mob(s.npcId)
+    local yards = s.yards
     if hostile(mob, input.faction) and yards <= Threat.Aggro(mob.maxLevel, input.level) then
       mobs[#mobs + 1] = { level = mob.maxLevel, rank = mob.rank }
       local g = groups[mob.id]
@@ -181,14 +220,29 @@ function Threat.Objective(o, ctx)
   return candidates[math.ceil(#candidates / 2)]
 end
 
-function Threat.Quest(objectives, ctx)
+local function worstAt(objectives, ctx, level)
+  local at = {}
+  for k, v in pairs(ctx) do at[k] = v end
+  at.level = level
   local worst
   for _, o in ipairs(objectives) do
-    local c = Threat.Objective(o, ctx)
+    local c = Threat.Objective(o, at)
     if c and (not worst or c.score > worst.score) then worst = c end
   end
+  return worst
+end
+
+function Threat.Quest(objectives, ctx)
+  local worst = worstAt(objectives, ctx, ctx.level)
   if not worst then return nil end
-  local back = Threat.HoldUntil(worst.input)
+  local back
+  for level = ctx.level, ctx.level + Threat.LOOK_AHEAD do
+    local w = level == ctx.level and worst or worstAt(objectives, ctx, level)
+    if not w or w.score <= Threat.SOLO_MAX then
+      back = level
+      break
+    end
+  end
   return { back = back, held = back == nil or back > ctx.level, pull = worst.pull, score = worst.score, spot = worst.input.spot,
     text = Threat.Warning(worst.pull, ctx.level, back) }
 end

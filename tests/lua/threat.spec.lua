@@ -49,9 +49,19 @@ local MOBS = {
 }
 
 local MAP_YARDS = 1000
-local function source(spawns)
+local function source(spawns, patrols)
   return {
     Mob = function(_, id) return MOBS[id] end,
+    Patrols = function(_, uiMapId)
+      if uiMapId ~= 9 or not patrols then return nil end
+      local out = {}
+      for _, p in ipairs(patrols) do
+        local points = {}
+        for i = 2, #p, 2 do points[#points + 1] = { x = p[i], y = p[i + 1] } end
+        out[#out + 1] = { npcId = p[1], points = points }
+      end
+      return out
+    end,
     Near = function(_, _, x, y, dx, dy)
       local out = {}
       for _, s in ipairs(spawns) do
@@ -107,6 +117,58 @@ describe("The expected pull around the target", function()
     local i = input(AROUND, 28)
     i.target = 99
     expect(T.Pull(i)).to_be_nil()
+  end)
+end)
+
+describe("A patrol counts in the pull when its path passes within its reach of the spot", function()
+  MOBS[8] = { id = 8, name = "Rok'Alim the Pounder", minLevel = 30, maxLevel = 30, rank = "normal", family = "Giant", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[9] = { id = 9, name = "Freewind Patrol", minLevel = 30, maxLevel = 30, rank = "normal", family = "Humanoid", react = { Horde = "friendly", Alliance = "hostile" } }
+  local TARGET = { { 1, 0.5, 0.5 } }
+  local function with(spawns, patrols, level)
+    local i = input(spawns, level or 28)
+    i.source = source(spawns, patrols)
+    return i
+  end
+  local CASES = {
+    { "a level 30 patrol walking 15 yards off: inside the 22 yards a +2 mob reaches at 28",
+      with(TARGET, { { 8, 0.4, 0.515, 0.6, 0.515 } }), { "Rok'Alim the Pounder" } },
+    { "the same path 25 yards off: outside its 22 yards", with(TARGET, { { 8, 0.4, 0.525, 0.6, 0.525 } }), {} },
+    { "a path 23 yards off: outside its reach at 28, inside the 24 yards it reaches at 26", with(TARGET, { { 8, 0.4, 0.523, 0.6, 0.523 } }, 26), { "Rok'Alim the Pounder" } },
+    { "the 23-yard path at 28", with(TARGET, { { 8, 0.4, 0.523, 0.6, 0.523 } }), {} },
+    { "both ends 100 yards away, the leg between passes 10 yards off", with(TARGET, { { 8, 0.4, 0.51, 0.6, 0.51 } }), { "Rok'Alim the Pounder" } },
+    { "a path of many legs counts once", with(TARGET, { { 8, 0.4, 0.51, 0.5, 0.51, 0.6, 0.51, 0.5, 0.49, 0.4, 0.51 } }), { "Rok'Alim the Pounder" } },
+    { "a grey patrol of the target's family 8 yards off joins by kin", with(TARGET, { { 5, 0.4, 0.508, 0.6, 0.508 } }), { "Pesterhide Pup" } },
+    { "a grey patrol of another family 8 yards off does not", with(TARGET, { { 6, 0.4, 0.508, 0.6, 0.508 } }), {} },
+    { "a patrol friendly to the player is no add", with(TARGET, { { 9, 0.4, 0.505, 0.6, 0.505 } }), {} },
+    { "the target's own patrol is the target, not an add", with(TARGET, { { 1, 0.4, 0.505, 0.6, 0.505 } }), {} },
+    { "a patrol whose mob already stands in reach as a spawn is that mob, counted once",
+      with({ { 1, 0.5, 0.5 }, { 8, 0.51, 0.5 } }, { { 8, 0.4, 0.505, 0.6, 0.505 } }), { "Rok'Alim the Pounder" } },
+    { "two patrols of one mob are two mobs", with(TARGET, { { 8, 0.4, 0.51, 0.6, 0.51 }, { 8, 0.4, 0.49, 0.6, 0.49 } }),
+      { "Rok'Alim the Pounder", "Rok'Alim the Pounder" } },
+  }
+  for _, c in ipairs(CASES) do
+    it(c[1], function() expect(names(T.Pull(c[2]))).to_equal(c[3]) end)
+  end
+
+  it("a patrol add is placed at the nearest point of its path, its distance the leg's", function()
+    local pull = T.Pull(with(TARGET, { { 8, 0.4, 0.51, 0.6, 0.51 } }))
+    local a = pull.adds[1]
+    expect({ math.floor(a.yards + 0.5), math.floor(a.x * 1000 + 0.5), math.floor(a.y * 1000 + 0.5) }).to_equal({ 10, 500, 510 })
+  end)
+
+  it("a source with no patrols still assesses the spawns", function()
+    local i = input(TARGET, 28)
+    expect(#T.Pull(i).adds).to_equal(0)
+  end)
+end)
+
+describe("The hostile mobs within reach of a spot count patrols too", function()
+  it("a level 30 patrol 15 yards off is within reach at 28; 25 yards off it is not", function()
+    local function around(y)
+      return T.Around({ spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28, faction = "Horde",
+        source = source({}, { { 8, 0.4, y, 0.6, y } }) }).text
+    end
+    expect({ around(0.515), around(0.525) }).to_equal({ "1 hostile mob within reach: 1 Rok'Alim the Pounder (30)", "no hostile mob within reach" })
   end)
 end)
 
@@ -176,6 +238,19 @@ describe("A quest's threat: the median spot of each kill objective, the worst ob
     local lone = { npcs = { 1 }, need = 1, points = { { uiMapId = 9, x = 0.8, y = 0.8 } } }
     expect(T.Quest({ lone }, ctx(28)).back).to_equal(28)
     expect(T.Quest({ lone }, c).back).to_equal(32)
+  end)
+
+  it("the level a held quest names is the first at which the whole quest is released, though its median spot moves (28: A 6.22, B 8.73, C 7.55; 29: C's add out of reach, A 4.32 the median; 30: A 3)", function()
+    MOBS[10] = { id = 10, name = "Even Giant", minLevel = 30, maxLevel = 30, rank = "normal", family = "Giant", react = { Horde = "hostile" } }
+    MOBS[11] = { id = 11, name = "Galak Brute", minLevel = 28, maxLevel = 28, rank = "elite", family = "Humanoid", react = { Horde = "hostile" } }
+    MOBS[12] = { id = 12, name = "High Wyvern", minLevel = 31, maxLevel = 31, rank = "normal", family = "Wyvern", react = { Horde = "hostile" } }
+    local spawns = { { 1, 0.25, 0.5 }, { 10, 0.253, 0.5 }, { 1, 0.5, 0.5 }, { 11, 0.516, 0.5 }, { 1, 0.75, 0.5 }, { 12, 0.7725, 0.5 } }
+    local o = { { npcs = { 1 }, need = 1, points = { { uiMapId = 9, x = 0.25, y = 0.5 }, { uiMapId = 9, x = 0.5, y = 0.5 }, { uiMapId = 9, x = 0.75, y = 0.5 } } } }
+    local function at(level)
+      local q = T.Quest(o, { level = level, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end })
+      return { q.held, q.back }
+    end
+    expect({ at(28), at(29), at(30) }).to_equal({ { true, 30 }, { true, 30 }, { false, 30 } })
   end)
 
   it("an item dropped by two mobs is assessed per dropper, each with its own spots", function()

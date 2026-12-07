@@ -120,6 +120,25 @@ function MobSource:Spawns(npcId)
   return out
 end
 
+local patrols = setmetatable({}, { __mode = "k" })
+
+function MobSource:Patrols(uiMapId)
+  local m = mobs()
+  local map = m and m.maps[uiMapId]
+  if not (map and map.paths) then return nil end
+  if patrols[map] then return patrols[map] end
+  local values, base = digitValues(m), string.len(m.digits)
+  local out = {}
+  for _, packed in ipairs(map.paths) do
+    local function at(i) return values[string.byte(packed, i)] * base + values[string.byte(packed, i + 1)] end
+    local points = {}
+    for i = 3, string.len(packed), 4 do points[#points + 1] = { x = at(i) / 1000, y = at(i + 2) / 1000 } end
+    out[#out + 1] = { npcId = map.ids[at(1)], points = points }
+  end
+  patrols[map] = out
+  return out
+end
+
 ns.Zones = ZoneSource
 ns.Mobs = MobSource
 ns.SourceAdapters = ns.SourceAdapters or {}
