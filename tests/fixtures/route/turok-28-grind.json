@@ -1,0 +1,407 @@
+{
+ "licence": "game-observation tools/questlog.mjs --character Turok --json with TauracleCharacter.leveling.snap, route.mark and the last route-step (2026-12-07 at 26-30 Ashenvale / Thousand Needles#134, quest log saved at 2026-12-07T02:46:56.000Z; ids, levels, completion and objective counts only)",
+ "at": 1796611616,
+ "level": 28,
+ "xp": 11481,
+ "max": 41400,
+ "mark": "26-30 Ashenvale / Thousand Needles#134",
+ "position": {
+  "uiMapId": 1441,
+  "x": 0.164,
+  "y": 0.226
+ },
+ "quests": [
+  {
+   "id": 5064,
+   "level": 28,
+   "complete": true,
+   "objectives": [
+    {
+     "have": 1,
+     "need": 1,
+     "done": true
+    },
+    {
+     "have": 1,
+     "need": 1,
+     "done": true
+    },
+    {
+     "have": 1,
+     "need": 1,
+     "done": true
+    }
+   ]
+  },
+  {
+   "id": 4904,
+   "level": 29,
+   "complete": true,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 4767,
+   "level": 29,
+   "complete": true,
+   "objectives": [
+    {
+     "have": 10,
+     "need": 10,
+     "done": true
+    }
+   ]
+  },
+  {
+   "id": 5151,
+   "level": 30,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1150,
+   "level": 30,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1131,
+   "level": 30,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6442,
+   "level": 19,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 9,
+     "need": 20,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 216,
+   "level": 24,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6462,
+   "level": 24,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 8,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6563,
+   "level": 22,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 15,
+     "need": 20,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6565,
+   "level": 26,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 94217,
+   "level": 60,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 1,
+     "need": 1,
+     "done": true
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 94231,
+   "level": 60,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 1,
+     "need": 1,
+     "done": true
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1221,
+   "level": 26,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 6,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 97291,
+   "level": 21,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1062,
+   "level": 19,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 15,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 899,
+   "level": 20,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 60,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 95774,
+   "level": 20,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 4,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 876,
+   "level": 20,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 92706,
+   "level": 20,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 878,
+   "level": 21,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 6,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 868,
+   "level": 22,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 97250,
+   "level": 23,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 2,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 822,
+   "level": 24,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 5,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6981,
+   "level": 26,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6128,
+   "level": 14,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 5,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 5,
+     "done": false
+    }
+   ]
+  }
+ ]
+}

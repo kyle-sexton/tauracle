@@ -117,12 +117,14 @@ function RouteLine.Describe(step, view, look, waiting, note)
   end
   -- A stop with no text of its own is its reason; the view's text adds the notes, which follow as reasons.
   model.action = model.action or (objectiveQuest and look.name(objectiveQuest)) or firstSentence(step.text) or step.reason or view.text
+  model.xp, model.zone = step.xp or model.xp, step.zone
   if #model.progress == 1 then model.sourceBrief = briefs[1] or nil end
   for _, p in ipairs(model.progress) do
     model.brief[#model.brief + 1] = #model.progress > 1 and (string.match(p, "(%S+ %d+/%d+)$") or p) or p
   end
   -- A stop whose reason is all it says has the reason as its line already.
   if step.reason and step.reason ~= model.action then model.why[1] = step.reason end
+  for _, line in ipairs(step.notes or {}) do model.why[#model.why + 1] = line end
   model.reason = model.why[1]
   local seen = {}
   for _, list in ipairs({ blocked, waiting or {} }) do
@@ -170,6 +172,7 @@ function RouteLine.Headline(model, plain)
   local lead = tag(model)
   if lead then parts[1] = (plain and lead or (GOLD .. lead .. "|r")) .. DOT .. parts[1] end
   if model.xp then parts[#parts + 1] = model.xp .. " xp" end
+  if model.zone then parts[#parts + 1] = model.zone end
   for _, p in ipairs(model.brief or model.progress) do parts[#parts + 1] = p end
   if model.sourceBrief then parts[#parts + 1] = model.sourceBrief end
   local line = table.concat(parts, DOT)
