@@ -31,6 +31,7 @@
 -- loads: addon/Tauracle/Sources/RestedXP/Trainer.lua
 -- loads: addon/Tauracle/Features/Training/Service.lua
 -- loads: addon/Tauracle/Features/Training/Overlay.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -93,7 +94,7 @@ local baseData = {
   ranks = {},
 }
 ns.TrainerData = baseData
-ns.AreaToUiMap = { [1638] = 1456 }
+TauracleData = { zones = { [1638] = { 1456 } } }
 local curatedDruid = { [1126] = true, [8921] = true, [774] = true, [99] = true, [5232] = true, [6807] = true, [3029] = true, [8924] = true }
 ns.RXPTrainerSpells = { DRUID = curatedDruid }
 
@@ -358,7 +359,7 @@ describe("Trainer notice", function()
     T:Notify()
     T:Notify()
     expect(#printed).to_equal(1)
-    expect(printed[1]).to_equal("Tauracle: 2 new skills at your trainer, 6s: spell99, spell5232. Next two levels: 1 more, 8s.")
+    expect(printed[1]).to_equal("Tauracle: train 2 skills, 6s: spell99, spell5232. Next two levels: 1 skill, 8s.")
     local last = lastEntry("trainer")
     expect(last.subject).to_equal("level:10")
     expect(last.data.count).to_equal(2)
@@ -387,14 +388,15 @@ describe("Trainer notice", function()
     reset()
     money, standing[81] = 500, 6
     T:Notify()
-    expect(printed[1]).to_equal("Tauracle: 2 new skills at your trainer, 6s, 5s 40c at faction81 (you have 5s): spell99, spell5232. Next two levels: 1 more, 8s.")
+    expect(printed[1]).to_equal("Tauracle: train 2 skills, 5s 40c at faction81 (6s without the reputation discount), you have 5s: spell99, spell5232."
+      .. " Next two levels: 1 skill, 7s 20c at faction81.")
   end)
 
   it("uses the level PLAYER_LEVEL_UP passes, while UnitLevel still reads the old one", function()
     reset()
     level = 9
     T:Notify(10)
-    expect(printed[1]).to_equal("Tauracle: 2 new skills at your trainer, 6s: spell99, spell5232. Next two levels: 1 more, 8s.")
+    expect(printed[1]).to_equal("Tauracle: train 2 skills, 6s: spell99, spell5232. Next two levels: 1 skill, 8s.")
     expect(lastEntry("trainer").subject).to_equal("level:10")
   end)
 
@@ -414,7 +416,7 @@ describe("Trainer notice", function()
     reset()
     curatedDruid[5232] = nil
     T:Notify()
-    expect(printed[1]).to_equal("Tauracle: 2 new skills at your trainer, 6s: spell99, spell5232. Next two levels: 1 more, 8s.")
+    expect(printed[1]).to_equal("Tauracle: train 2 skills, 6s: spell99, spell5232. Next two levels: 1 skill, 8s.")
     expect(T:Report()[2]).to_equal("Tauracle: train spell5232 (level 10, 3s), not on RestedXP's list")
   end)
 
@@ -430,16 +432,16 @@ describe("Trainer notice", function()
     reset()
     local sections = T:Sections()
     expect(sections[1].title).to_equal("Due now")
-    expect(sections[1].lines[3]).to_equal("Tauracle: total 6s.")
-    expect(sections[2]).to_equal({ title = "Next two levels", lines = { "Tauracle: Level 12 (8s total): spell5229" } })
+    expect(sections[1].lines[3]).to_equal("Tauracle: total 2 skills, 6s.")
+    expect(sections[2]).to_equal({ title = "Next two levels", lines = { "Tauracle: Level 12, 1 skill, 8s: spell5229" } })
   end)
 
   it("answers /taur train with every spell, its cost and the total, and records it each time", function()
     reset()
     local lines = T:Report()
     expect(lines[1]).to_equal("Tauracle: train spell99 (level 10, 3s)")
-    expect(lines[3]).to_equal("Tauracle: total 6s.")
-    expect(lines[4]).to_equal("Tauracle: Level 12 (8s total): spell5229")
+    expect(lines[3]).to_equal("Tauracle: total 2 skills, 6s.")
+    expect(lines[4]).to_equal("Tauracle: Level 12, 1 skill, 8s: spell5229")
     expect(#printed).to_equal(0)
     local count = #TauracleJournal.entries
     T:Report()
@@ -510,7 +512,7 @@ describe("Training tab spell list", function()
     expect(listIds(group(list, "later"))).to_equal({ 6807, 1062, 3029 })
     local swipe = group(list, "now").rows[1]
     expect({ swipe.name, swipe.subtext, swipe.icon, swipe.level, swipe.cost, swipe.price }).to_equal({ "spell5232", "Rank 2", 105232, 10, 300, "3s" })
-    expect(list.total).to_equal("Cost 6s \194\183 your gold 10g")
+    expect(list.total).to_equal("2 skills, 6s \194\183 your gold 10g")
     -- The tab's other sections leave the spells to the list: none here, where /taur train has two.
     expect(#T:Extras()).to_equal(0)
     expect(#T:Sections()).to_equal(2)
@@ -521,7 +523,7 @@ describe("Training tab spell list", function()
     reset()
     money, standing[81] = 500, 6
     -- Two 3s spells at 10% off: floor((300 * 90 + 50) / 100) = 270c each.
-    expect(T:List().total).to_equal("Cost 6s \194\183 after discount 5s 40c \194\183 your gold 5s")
+    expect(T:List().total).to_equal("2 skills, 5s 40c at faction81 (6s without the reputation discount) \194\183 your gold 5s")
   end)
 
   it("says why a spell is not yet available, and marks what RestedXP's list leaves out and what the plan needs", function()
@@ -567,5 +569,41 @@ describe("Training tab spell list", function()
     T:SetIgnored("spell5232", true)
     expect(listIds(T:List().groups[1])).to_equal({ 99 })
     T:SetIgnored("spell5232", false)
+  end)
+end)
+
+describe("One training cost on every surface", function()
+  -- Each class's trainer faction at Honored (10% off): floor((cost * 90 + 50) / 100) per spell. A city faction names
+  -- the place the discount holds; another names the reputation.
+  local factions = { factions = { [81] = { city = true }, [68] = { city = true }, [530] = { city = false } },
+    roles = { DRUID = { Horde = { 81 } }, PRIEST = { Horde = { 68 } }, HUNTER = { Horde = { 530 } } } }
+  local data = { factions = factions, petAbilities = { [4187] = true } }
+  local function totalLine()
+    for _, line in ipairs(T:Report()) do if string.find(line, "Tauracle: total ", 1, true) == 1 then return line end end
+  end
+  local cases = {
+    { "DRUID", 6, 10, 81, "2 skills, 5s 40c at faction81", " (6s without the reputation discount)", "spell99, spell5232",
+      " Next two levels: 1 skill, 7s 20c at faction81." },
+    { "PRIEST", 5, 18, 68, "2 skills, 27s at faction68", " (30s without the reputation discount)", "spell527, spell9035", "" },
+    { "HUNTER", 2, 10, 530, "1 skill, 2s 70c with your faction530 reputation", " (3s without the reputation discount)", "spell1130", "" },
+  }
+  for _, c in ipairs(cases) do
+    it(string.format("states a %s's due spells at one discounted price, with the full price named", c[1]), function()
+      reset()
+      class, race, level, standing[c[4]] = c[1], c[2], c[3], 6
+      ns.TrainerData = data
+      T:Notify()
+      expect(printed[1]).to_equal("Tauracle: train " .. c[5] .. c[6] .. ": " .. c[7] .. "." .. c[8])
+      expect(totalLine()).to_equal("Tauracle: total " .. c[5] .. c[6] .. ".")
+      expect(T:List().total).to_equal(c[5] .. c[6] .. " \194\183 your gold 10g")
+      expect(T:Priorities().allCost).to_equal(c[5])
+    end)
+  end
+
+  it("states the price without any discount when the player has none", function()
+    reset()
+    class, race, level = "PRIEST", 5, 18
+    ns.TrainerData = data
+    expect(T:Priorities().allCost).to_equal("2 skills, 30s")
   end)
 end)

@@ -63,6 +63,14 @@ local function names(list)
   return table.concat(out, ", ") .. (#list > 2 and (" + " .. (#list - 2) .. " more") or "")
 end
 
+-- Whether a source's name is the objective's own (an item looted from an object of the same name): naming it says nothing.
+local function repeats(name, o)
+  local said = name and string.lower(name)
+  return said ~= nil and (said == (o.name and string.lower(o.name)) or said == (o.text and string.lower(o.text)))
+end
+
+--- Where an item objective's item comes from: { text, brief? } (brief, the step frame's short form, is left out when
+--- it would only repeat the objective's name), or nil when the objective is no item or its source is unknown.
 function Objectives.Where(o, uiMapId, x, y)
   local src = itemSource(o)
   if not src then return nil end
@@ -73,6 +81,7 @@ function Objectives.Where(o, uiMapId, x, y)
   if src.kind == "object" then
     local _, row = nearest(src.objects, uiMapId, x, y)
     local name = (row or src.objects[1]).name or "?"
+    if repeats(name, o) then return { text = "an object you click" .. at(src.objects) } end
     return { text = "on " .. name .. at(src.objects), brief = "on " .. name }
   end
   if src.kind == "npc" then
@@ -81,7 +90,8 @@ function Objectives.Where(o, uiMapId, x, y)
     if RANK[n.rank or 0] then tags[#tags + 1] = RANK[n.rank] end
     if #(n.points or {}) == 1 then tags[#tags + 1] = "one spawn" end
     local text = "drops from " .. (n.name or "?") .. (#tags > 0 and (" (" .. table.concat(tags, ", ") .. ")") or "") .. at(src.npcs)
-    return { text = text .. (n.rate and (", " .. percent(n.rate) .. "% chance") or ""), brief = "from " .. (n.name or "?") }
+    return { text = text .. (n.rate and (", " .. percent(n.rate) .. "% chance") or ""),
+      brief = not repeats(n.name, o) and ("from " .. (n.name or "?")) or nil }
   end
   local list, low, high = {}, nil, nil
   for _, n in ipairs(src.npcs) do

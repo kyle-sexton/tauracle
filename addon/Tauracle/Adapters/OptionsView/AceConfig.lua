@@ -23,6 +23,7 @@ local function build(service, redraw)
       redraw()
     end } }
   for i, action in ipairs(model.actions) do args["action" .. i] = execute(action, i) end
+  args.credit = { type = "description", name = model.credit, fontSize = "small", width = "full", order = 1000 }
   for i, group in ipairs(model.groups) do
     local groupArgs = { reset = execute(group.reset, 1000) }
     for j, o in ipairs(group.options) do

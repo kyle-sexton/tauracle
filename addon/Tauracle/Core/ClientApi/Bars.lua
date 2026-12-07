@@ -1,5 +1,5 @@
--- The bar layout preview's reads (Features/BarLayout): the spellbook at each spell's highest rank, and the talent
--- spec groups. Read only.
+-- The bar layout preview's reads (Features/BarLayout): the spellbook at each spell's highest rank, the talent spec
+-- groups and the mount journal. Read only.
 local _, ns = ...
 local ClientApi = ns.ClientApi
 local plain = ClientApi.plain
@@ -51,6 +51,21 @@ function ClientApi.SpecGroups()
     active = ok and plain(g) or nil
   end
   return type(active) == "number" and active or 1, type(count) == "number" and count > 0 and count or 1
+end
+
+local FACTION = { [0] = "Horde", [1] = "Alliance" }
+
+function ClientApi.KnownMounts()
+  local journal, out = C_MountJournal, {}
+  if not (journal and journal.GetMountIDs and journal.GetMountInfoByID) then return out end
+  for _, mountId in ipairs(journal.GetMountIDs() or {}) do
+    local name, spellId, _, _, usable, _, _, factionOnly, faction, hidden, collected = journal.GetMountInfoByID(mountId)
+    if plain(collected) and not plain(hidden) and plain(name) then
+      out[#out + 1] = { id = plain(mountId), name = plain(name), spell = plain(spellId), usable = plain(usable) == true,
+        faction = plain(factionOnly) and FACTION[plain(faction)] or nil }
+    end
+  end
+  return out
 end
 
 ns.Boot:Step("Core\\ClientApi\\Bars.lua")

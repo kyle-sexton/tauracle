@@ -3,6 +3,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Map.lua
 -- loads: addon/Tauracle/Core/ClientApi/Quests.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 local ns = __addon_ns
 
@@ -29,7 +30,7 @@ local function entity(rows)
 end
 TauracleQuestieDB = { Quest = entity(quests), Npc = entity(npcs), Object = entity(objects), Item = entity(items) }
 ns.ClientApi.Global = function(name) return _G[name] end
-ns.AreaToUiMap = { [141] = 1438, [130] = 1421 }
+TauracleData = { zones = { [141] = { 1438 }, [130] = { 1421 } } }
 
 local source = ns.SourceAdapters.QuestieDB.provides.QuestSource
 
@@ -116,6 +117,19 @@ local CASES = {
       expect({ q.starts, q.starters }).to_equal({ { { uiMapId = 1421, x = 0.2, y = 0.3 } }, { 310 } })
       ns.GeneratedQuests = { [9] = { start = { kind = "npc", id = 999, name = "Nobody", points = {} } } }
       expect(source:Quest(9).starts).to_equal({})
+    end },
+  { kind = "start", case = "an item: its spots, no starter, and the item named as what starts it",
+    quest = 9, overrides = { [9] = { start = { kind = "item", id = 1307, name = "Gold Pickup Schedule",
+      from = { { kind = "npc", id = 97, name = "Riverpaw Runt" } }, points = { SILVERPINE } } } },
+    check = function(q)
+      expect({ q.starts, q.starters, q.startItems }).to_equal({ { SILVERPINE }, {}, { 1307 } })
+      expect(q.startItem).to_equal({ id = 1307, name = "Gold Pickup Schedule", from = { { kind = "npc", name = "Riverpaw Runt" } } })
+    end },
+  { kind = "start", case = "an item no source places: where QuestieDB has it drop, never an NPC of the item's id",
+    quest = 9, overrides = { [9] = { start = { kind = "item", id = 400, name = "Claw", points = {} } } },
+    check = function(q)
+      expect({ q.starts, q.starters }).to_equal({ { { uiMapId = 1438, x = 0.4, y = 0.4 } }, {} })
+      expect(q.startItem).to_equal({ id = 400, name = "Claw", from = { { kind = "npc", name = "Clawed Beast" } } })
     end },
   { kind = "end", case = "present: ends and finisher are the override's",
     quest = 9, overrides = { [9] = { ["end"] = { kind = "object", id = 200, name = "Chest", points = { SILVERPINE } } } },

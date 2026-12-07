@@ -1,8 +1,15 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-04",
   "class": "WARRIOR",
   "spec": "Fury",
   "sources": [
+    {
+      "id": "S14",
+      "title": "Forever client tables, build 1.60.1.71139 (data/forever/out wowhead-list and db2 spell.jsonl): the spell ids these macros name and their trainer levels",
+      "url": "local: data/forever/out/wowhead-list/spell.jsonl",
+      "published": "2026-12-04",
+      "forever": true
+    },
     {
       "id": "S1",
       "title": "Mobalytics - WoW Forever Warrior Leveling Guide (Level 1-60) (by Ahlaundoh); scrape shows the Arms tab only",
@@ -602,6 +609,24 @@
     {
       "text": "No Forever source states which armor types a Warrior can wear before Plate at 40.",
       "source": null
+    }
+  ],
+  "macros": [
+    {
+      "name": "TAUR_Interrupt",
+      "role": "utility",
+      "learnedAt": 12,
+      "body": "#showtooltip\n/cast [equipped:Shields,stance:1/2] {72}; [stance:1/2] {2458|72}; [stance:3] {6552|72}",
+      "source": "S1,S14",
+      "note": "S1 interrupt macro: Shield Bash (72, at 12) with a shield in Battle or Defensive Stance; without one, Berserker Stance (2458, a level-30 quest) first; Pummel (6552, at 38) in Berserker Stance. Before Berserker Stance or Pummel is learned each choice falls back to Shield Bash, so the macro works from 12 (S14). One spell per press."
+    },
+    {
+      "name": "TAUR_BerserkRage",
+      "role": "utility",
+      "learnedAt": 30,
+      "body": "#showtooltip {18499}\n/cast [stance:1/2] {2458}; {18499}",
+      "source": "S1,S14",
+      "note": "S1: in Battle or Defensive Stance a press shifts to Berserker Stance (2458), the next casts Berserker Rage (18499, at 30, S14)."
     }
   ]
 }

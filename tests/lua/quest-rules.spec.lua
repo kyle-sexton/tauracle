@@ -250,8 +250,49 @@ describe("Quest log triage", function()
   it("abandons a near-grey quest (low experience at your level) only when its objectives are far from the route", function()
     expect(triage({ level = 18, xp = 400 })).to_equal({ "abandon", "low xp (400), off the route, its objectives far from it" })
     expect(triage({ level = 18, xp = 400, near = true })).to_equal({ "keep", "its objectives are on your way" })
-    expect(triage({ level = 9, xp = 10, near = true })[1]).to_equal("abandon")
   end)
+
+  -- Owner rule: any quest the triage would abandon (grey, low xp, off the route) whose open objectives or turn-in lie
+  -- on the way of the next route steps is kept, with that reason; partial progress shows in the reason.
+  local splintertree = { level = 28, greenRange = 8, needed = 30000 }
+  local ON_THE_WAY = {
+    { "grey, objectives on the route (Naga at the Zoram Strand, Ashenvale, Horde)",
+      { name = "Naga at the Zoram Strand", level = 19, xp = 725, near = true }, splintertree,
+      { "keep", "its objectives are on your way" } },
+    { "grey, partial progress, objectives on the route (9/20 Wrathtail Head)",
+      { name = "Naga at the Zoram Strand", level = 19, xp = 725, near = true, progress = { done = 9, of = 20 } }, splintertree,
+      { "keep", "9/20 done, its objectives are on your way" } },
+    { "grey, partial progress, turn-in on the route (Zoram'gar Outpost)",
+      { name = "Naga at the Zoram Strand", level = 19, xp = 725, endNear = true, progress = { done = 9, of = 20 } }, splintertree,
+      { "keep", "9/20 done, its turn-in is on your way" } },
+    { "grey, objectives and turn-in on the route",
+      { level = 19, xp = 725, near = true, endNear = true }, splintertree, { "keep", "its objectives and turn-in are on your way" } },
+    { "grey far away (A Missing Hand, Durotar, Horde)", { name = "A Missing Hand", level = 9, xp = 10 }, nil,
+      { "abandon", "grey, 10 xp, off the route" } },
+    { "grey far away with partial progress says what is lost", { level = 9, xp = 10, progress = { done = 3, of = 8 } }, nil,
+      { "abandon", "grey, 10 xp, off the route, 3/8 done" } },
+    { "low xp, objectives on the route (Elwynn Forest, Alliance)", { name = "Princess Must Die!", level = 18, xp = 400, near = true }, nil,
+      { "keep", "its objectives are on your way" } },
+    { "low xp, turn-in on the route (Westfall, Alliance)", { name = "The Defias Brotherhood", level = 18, xp = 400, endNear = true }, nil,
+      { "keep", "its turn-in is on your way" } },
+    { "low xp far away", { level = 18, xp = 400 }, nil, { "abandon", "low xp (400), off the route, its objectives far from it" } },
+    { "no objective done yet: no progress in the reason", { level = 9, xp = 10, near = true, progress = { done = 0, of = 8 } }, nil,
+      { "keep", "its objectives are on your way" } },
+    { "class quest far away", { name = "Gathering the Cure", level = 14, xp = 80, class = true }, nil, { "keep", "class quest" } },
+    { "class quest on the way stays a class quest", { level = 14, xp = 80, class = true, near = true }, nil, { "keep", "class quest" } },
+    { "item-started quest far away", { level = 9, xp = 10, startItem = true }, nil, { "keep", "an item started it: abandoning loses it" } },
+    { "on the way but no route to compare with", { level = 9, xp = 10, near = true }, nil, { "keep", "no route to compare with" }, "onRoute" },
+    { "the player chose to keep it", { level = 9, xp = 10, kept = true }, nil, { "keep", "you chose to keep it" } },
+    { "kept and ready to turn in still turns in", { level = 9, xp = 10, kept = true, complete = true, here = true }, nil,
+      { "turnin", "ready to turn in" } },
+  }
+  for _, case in ipairs(ON_THE_WAY) do
+    it("on the way: " .. case[1], function()
+      local t = q(case[2])
+      if case[5] then t[case[5]] = nil end
+      expect({ Rules.Triage(t, case[3] or turok) }).to_equal(case[4])
+    end)
+  end
 
   it("keeps a quest worth its experience, one on the route, and every quest when there is no route to compare with", function()
     expect(triage({ level = 22, xp = 1500 })).to_equal({ "keep", "worth 1500 xp" })

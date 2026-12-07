@@ -22,6 +22,8 @@ const KINDS = [
   { field: 'location:item:500', value: [point], group: 'location', key: 'item:500', want: [point] },
   { field: 'itemSource:500', value: [{ kind: 'object', id: 177844, name: 'Strange Lockbox' }], group: 'itemSource', key: '500', want: [{ kind: 'object', id: 177844, name: 'Strange Lockbox' }] },
   { field: 'start', value: ender, group: 'start', key: null, want: ender },
+  { field: 'start', value: { kind: 'item', id: 1307, name: 'Gold Pickup Schedule', from: [{ kind: 'npc', id: 97, name: 'Riverpaw Runt' }], points: [point] },
+    group: 'start', key: null, want: { kind: 'item', id: 1307, name: 'Gold Pickup Schedule', from: [{ kind: 'npc', id: 97, name: 'Riverpaw Runt' }], points: [point] } },
   { field: 'end', value: { kind: 'object', id: 88, name: 'Box', points: [] }, group: 'end', key: null, want: { kind: 'object', id: 88, name: 'Box', points: [] } },
 ];
 
@@ -43,6 +45,15 @@ test('a quest with no overrides compiles to nothing, and every kind counts 0', (
 
 test('an override field of no known kind fails the compile instead of being dropped', () => {
   assert.throws(() => compileQuestOverrides({ 9: { prereqs: { value: [1], ...cite } } }), /unknown override field: quest 9 prereqs/);
+});
+
+test('an unresolved field compiles to nothing while a settled field of the same quest compiles', () => {
+  const { quests, counts } = compileQuestOverrides({ 9: {
+    end: { unresolved: true, candidates: { questie: { kind: null, id: null, points: [point] }, foreverdb: ender } },
+    start: { value: ender, ...cite },
+  } });
+  assert.deepEqual(quests, { 9: { start: { kind: 'npc', id: 77, name: 'Bob', points: [point] } } });
+  assert.deepEqual(counts, { objectives: 0, location: 0, itemSource: 0, start: 1, end: 0 });
 });
 
 test('quest 30 compiles to the two pendant halves and the pendant, the Silverpine lockbox spot and the lockbox sources', () => {
@@ -77,7 +88,7 @@ test('without overrides the plan file has no quests table', () => {
 const ADDON_FILES = ['Core/Boot.lua', 'Core/Facade.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Map.lua', 'Core/ClientApi/Quests.lua',
   'Core/ClientApi/Frames.lua', 'Core/Events.lua', 'Core/CombatQueue.lua', 'Kernel/Provenance.lua', 'Kernel/Journal.lua', 'Kernel/Plan.lua',
   'Kernel/Settings.lua', 'Kernel/Features.lua', 'Kernel/SourceRegistry.lua', 'Adapters/Settings/Memory.lua', 'Display/MapPins.lua',
-  'Sources/QuestieDB/Adapter.lua', 'Features/Quests/Options.lua', 'Features/Quests/Rules.lua', 'Features/Quests/Objectives.lua'];
+  'Sources/QuestieDB/Adapter.lua', 'Sources/TauracleData/Adapter.lua', 'Features/Quests/Options.lua', 'Features/Quests/Rules.lua', 'Features/Quests/Objectives.lua'];
 const luaString = (s) => `[==[${s}]==]`;
 const load = (name, chunk) => `assert(load(${luaString(chunk)}, ${luaString(`@${name}`)}))("Tauracle", __addon_ns)`;
 
@@ -96,7 +107,7 @@ TauracleQuestieDB = {
   Object = entity({ [9100] = { name = "Shrine", spawns = { [493] = { { 36, 41.42 } } } } }),
   Item = entity({ [15885] = { name = "Pendant of the Sea Lion", objectDrops = { 9100 } } }),
 }
-ns.AreaToUiMap = { [130] = 1421, [148] = 1439, [17] = 1413, [493] = 1450 }
+TauracleData = { zones = { [130] = { 1421 }, [148] = { 1439 }, [17] = { 1413 }, [493] = { 1450 } } }
 local api = ns.ClientApi
 api.Global = function(name) return _G[name] end
 api.QuestObjectiveDone = function() return false end

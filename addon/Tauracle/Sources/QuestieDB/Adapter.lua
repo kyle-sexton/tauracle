@@ -11,7 +11,7 @@ local POINTS = 20
 
 local function addPoints(starts, spawns, cap)
   for areaId, points in pairs(spawns or {}) do
-    local uiMapId = ns.AreaToUiMap and ns.AreaToUiMap[areaId]
+    local uiMapId = ns.Zones and ns.Zones:UiMap(areaId)
     if uiMapId and uiMapId ~= 0 then
       local stride = cap and math.max(1, math.ceil(#points / cap)) or 1
       for i = 1, #points, stride do
@@ -32,6 +32,19 @@ local function npcPoints(lib, ids)
     if rank < 1 or rank > 3 then elite = false end
   end
   return points, elite
+end
+
+local ITEM_SOURCES = 3
+local function itemDrops(lib, itemId)
+  local points, from = {}, {}
+  local function add(kind, entity, id)
+    if #from >= ITEM_SOURCES then return end
+    addPoints(points, entity.Get(id, "spawns"), POINTS)
+    from[#from + 1] = { kind = kind, name = entity.Get(id, "name") }
+  end
+  for _, npcId in ipairs(lib.Item.Get(itemId, "npcDrops") or {}) do add("npc", lib.Npc, npcId) end
+  for _, objectId in ipairs(lib.Item.Get(itemId, "objectDrops") or {}) do add("object", lib.Object, objectId) end
+  return points, from
 end
 
 local function first(lib, kind, id)
@@ -120,10 +133,16 @@ local function copyPoints(list)
   return out
 end
 
--- A start or end: its own spots, else where QuestieDB spawns its NPC or object (none for one QuestieDB lacks); and the
--- NPC ids that stand there.
+-- A start or end: its own spots, else where QuestieDB spawns its NPC or object (none for one QuestieDB lacks), or where
+-- QuestieDB has its item come from; the NPC ids that stand there; and for an item, { id, name, from = { { kind, name } } }.
 local function endpoint(lib, e)
   local points = copyPoints(e.points)
+  if e.kind == "item" then
+    local from = {}
+    for i, s in ipairs(e.from or {}) do from[i] = { kind = s.kind, name = s.name } end
+    if #points == 0 and e.id then points, from = itemDrops(lib, e.id) end
+    return points, {}, { id = e.id, name = e.name or lib.Item.Get(e.id, "name"), from = from }
+  end
   if #points == 0 and e.id then addPoints(points, (e.kind == "object" and lib.Object or lib.Npc).Get(e.id, "spawns")) end
   return points, (e.kind == "npc" and e.id) and { e.id } or {}
 end
@@ -185,7 +204,10 @@ local APPLY = {
       if points then o.points = copyPoints(points) end
     end
   end,
-  start = function(q, e, lib) q.starts, q.starters = endpoint(lib, e) end,
+  start = function(q, e, lib)
+    q.starts, q.starters, q.startItem = endpoint(lib, e)
+    if q.startItem then q.startItems = { q.startItem.id } end
+  end,
   ["end"] = function(q, e, lib) q.ends, q.finishers = endpoint(lib, e) end,
 }
 local ORDER = { "objectives", "itemSource", "location", "start", "end" }
@@ -205,6 +227,12 @@ local function toQuest(lib, id)
   local starts = {}
   for _, npcId in ipairs(startedBy[1] or {}) do addPoints(starts, lib.Npc.Get(npcId, "spawns")) end
   for _, objectId in ipairs(startedBy[2] or {}) do addPoints(starts, lib.Object.Get(objectId, "spawns")) end
+  local itemId, startItem = (startedBy[3] or {})[1], nil
+  if #starts == 0 and itemId then
+    local from
+    starts, from = itemDrops(lib, itemId)
+    startItem = { id = itemId, name = lib.Item.Get(itemId, "name"), from = from }
+  end
   return applyOverrides(lib, {
     id = id,
     name = Q.Get(id, "name"),
@@ -215,6 +243,7 @@ local function toQuest(lib, id)
     preQuestSingle = Q.Get(id, "preQuestSingle"),
     preQuestGroup = Q.Get(id, "preQuestGroup"),
     starts = starts,
+    startItem = startItem,
   }, { "start" })
 end
 
@@ -443,7 +472,7 @@ end
 local function paths(waypoints)
   local out = {}
   for areaId, list in pairs(waypoints or {}) do
-    local uiMapId = ns.AreaToUiMap and ns.AreaToUiMap[areaId]
+    local uiMapId = ns.Zones and ns.Zones:UiMap(areaId)
     if uiMapId and uiMapId ~= 0 then
       for _, path in ipairs(list) do
         local points = {}
@@ -472,6 +501,40 @@ end
 function QuestSource:NpcIds()
   local lib = db()
   return lib and lib.Npc.GetAllIds() or nil
+end
+
+--- The items a quest hands the player or asks for: { { itemId, role } }, role "source" for the quest's sourceItemId and
+--- requiredSourceItems (what the quest gives you to use or carry), "objective" for an item objective, "spell" for the
+--- item a spell objective casts with (objectives[6] = { spellId, text, itemId }, src/meta/normalize.lua). Each once.
+function QuestSource:QuestItems(id)
+  local lib = db()
+  if not lib then return nil end
+  local out, seen = {}, {}
+  local function add(itemId, role)
+    if type(itemId) == "number" and itemId > 0 and not seen[itemId] then
+      seen[itemId] = true
+      out[#out + 1] = { itemId = itemId, role = role }
+    end
+  end
+  add(lib.Quest.Get(id, "sourceItemId"), "source")
+  for _, itemId in ipairs(lib.Quest.Get(id, "requiredSourceItems") or {}) do add(itemId, "source") end
+  local raw = lib.Quest.Get(id, "objectives") or {}
+  for _, o in ipairs(raw[3] or {}) do add(o[1], "objective") end
+  for _, o in ipairs(raw[6] or {}) do add(o[3], "spell") end
+  return out
+end
+
+--- The quest an item starts (QuestieDB item startQuest), or nil.
+function QuestSource:ItemStartsQuest(itemId)
+  local lib = db()
+  local questId = lib and lib.Item.Get(itemId, "startQuest")
+  return type(questId) == "number" and questId > 0 and questId or nil
+end
+
+--- A quest's name, or nil.
+function QuestSource:QuestName(id)
+  local lib = db()
+  return lib and lib.Quest.Get(id, "name") or nil
 end
 
 ns.SourceAdapters = ns.SourceAdapters or {}

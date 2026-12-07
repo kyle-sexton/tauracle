@@ -226,6 +226,28 @@ test('a step keeps every waypoint, its drawn lines and pins, its flight path to 
   assert.deepEqual(report.ignored, { line: 1 });
 });
 
+// RestedXP writes ".fp The Sepulcher >> Get the The Sepulcher flight path" (RestedXP Horde 20-30.lua), and a bare
+// ".fp <place>" reads "Get the <place> flight path": a place named with "The" says the article once, every other place
+// keeps its name whole.
+test('a flight path step names a place that starts with "The" with one article, in RestedXP words or our own', () => {
+  const cases = [
+    ['.fp The Sepulcher >> Get the The Sepulcher flight path', 'Get the Sepulcher flight path'],
+    ['.fp The Sepulcher', 'Get the Sepulcher flight path'],
+    ['.fp The Crossroads', 'Get the Crossroads flight path'],
+    ['.fp the Crossroads', 'Get the Crossroads flight path'],
+    ['.fp Thelsamar', 'Get the Thelsamar flight path'],
+    ['.fp Theramore', 'Get the Theramore flight path'],
+    ['.fp Tarren Mill>> Get the Tarren Mill Flight Path', 'Get the Tarren Mill Flight Path'],
+  ];
+  for (const [line, want] of cases) {
+    const { guide } = compileGuideText(['#name 1-2 Test', 'step', `    ${line}`].join('\n'));
+    assert.equal(guide.steps[0].elements[0].text, want, line);
+  }
+  const { guide } = compileGuideText(['#name 1-2 Test', 'step', '    >>Talk to the The Sepulcher flight master', '    .fly The Sepulcher'].join('\n'));
+  assert.equal(guide.steps[0].text, 'Talk to the Sepulcher flight master');
+  assert.equal(guide.steps[0].elements[0].text, 'Fly to The Sepulcher', 'a place after a word other than "the" keeps its "The"');
+});
+
 test('the rendered Lua loads in Lua and keeps quest ids as numbers', async () => {
   const lua = renderRouteLua(compileRoutes(rxp));
   const { ns } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)`, ['ns']);

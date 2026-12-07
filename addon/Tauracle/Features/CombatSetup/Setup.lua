@@ -38,7 +38,7 @@ end
 
 -- The plan's buffs as TAUR_Buff's {buff} resolves them: { line, why, id } (Service.lua NextBuff).
 local function nextBuff()
-  local line, why, id = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnownSpell, spellName = api.SpellName,
+  local line, why, id = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnowsSpell, spellName = api.SpellName,
     units = api.BuffUnits, hasAura = api.UnitHasAura })
   return { line = line, why = why, id = id }
 end
@@ -55,7 +55,7 @@ end
 local function supplies() return ns.QuestiePolicy and ns.QuestiePolicy.supplies end
 
 local function env()
-  return { level = api.PlayerLevel() or 1, known = api.KnownSpell, spellName = api.SpellName, formIndex = api.FormIndex,
+  return { level = api.PlayerLevel() or 1, known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex,
     itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, itemIcon = api.ItemIcon,
     spellIcon = api.SpellIcon, consumables = api.BagConsumables,
     sated = sated(), buff = nextBuff(), missing = missing(), supplies = supplies() }
@@ -81,9 +81,21 @@ local function join(list, fn)
   return table.concat(parts, ",")
 end
 
+local function warnDropped(wanted)
+  local parts = {}
+  for _, m in ipairs(wanted) do
+    for _, w in ipairs(m.warnings or {}) do parts[#parts + 1] = m.name .. ":" .. w.form .. ":" .. w.why end
+  end
+  local text = table.concat(parts, ",")
+  if text == "" and not (ns.Journal.store.last or {})["macro-branch"] then return end
+  local stances = join(api.StanceSpells(), function(s) return tostring(s.id) .. "=" .. tostring(s.name) end)
+  ns.Journal:AppendChanged("macro-branch", "form-dropped", { dropped = text, stances = stances }, text)
+end
+
 function CS:Read()
   local planned = ns.Plan:Get().macros
   local wanted, skipped = self.Wanted(planned, env())
+  warnDropped(wanted)
   local macros = api.Macros()
   local named, current, obsolete = {}, {}, {}
   for _, m in ipairs(planned or {}) do
@@ -105,7 +117,9 @@ end
 local function allowed()
   local layout, roles = ns.Facade.BarLayout, ns.GeneratedPlan and ns.GeneratedPlan.barRoles
   if not (layout and roles) then return {} end
-  return layout.MacroSlots(roles, api.PlayerClass(), ns.Plan:Get().macros or {}, api.KnownSpell)
+  local plan = ns.Plan:Get().macros or {}
+  local forms = { known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex }
+  return layout.MacroSlots(roles, api.PlayerClass(), plan, api.KnowsSpell, CS.DroppedForms(plan, forms))
 end
 
 -- A slot's label, with this character's class pages from the plan's bar roles ("Battle Stance bar 1").
@@ -113,7 +127,7 @@ local function slotLabel(slot)
   return CS.SlotLabel(slot, CS.ClassPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()))
 end
 
--- The bars as Layout reads them: each slot's action, each macro's slots, the form pages this character has and the
+-- The bars as Layout reads them: each slot's action, each macro's slots, the pages each macro takes and the
 -- slots the bar layout gives each macro.
 local function bars()
   local actions, slots = {}, {}
@@ -125,9 +139,9 @@ local function bars()
       table.insert(slots[a.name], slot)
     end
   end
-  local pages = CS.FormPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass(), api.KnownSpell)
+  local roles, class = ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()
   return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
-    formPages = pages, allowed = allowed() }
+    pagesOf = function(m) return CS.MacroPages(roles, class, api.KnowsSpell, m.pages, m.dropped) end, allowed = allowed() }
 end
 
 local function layoutFor(read, names, whole)
@@ -421,7 +435,7 @@ function CS:Offer(reason)
         ns.Journal:Append("combat-setup", "sync", { edits = edits, edited = edited, pending = join(read.diff.create, function(m) return m.name end), skipped = skippedText(read) })
       end
     end
-    local offer = offerFor(read, reason == "again" or not s.confirmed, not s.confirmed, reason == "keys")
+    local offer = offerFor(read, reason == "again" or reason == "profile" or not s.confirmed, not s.confirmed, reason == "keys")
     if offer.empty or offer.key == s.declined then
       tell(reason, "Combat setup is up to date.")
       return finish(nil)
@@ -435,6 +449,14 @@ function CS:Offer(reason)
       end
     end)
   end)
+end
+
+function CS:SyncBodies()
+  if not ns.Features:IsOn("combatSetup") then return nil, "off" end
+  if not state().confirmed then return nil, "unconfirmed" end
+  if api.InCombat() then return nil, "combat" end
+  local edits, edited = applyEdits(self:Read())
+  return edits, edited
 end
 
 local lastSync = "none"

@@ -19,7 +19,7 @@ local function fake(kind)
   return setmetatable(object, { __index = function() return function() end end })
 end
 api.CreateFrame = function() return fake("Frame") end
-api.Global = function() return fake("UIParent") end
+api.Global = function(name) return name == "TauracleData" and TauracleData or fake("UIParent") end
 api.InCombat = function() return false end
 api.PlayerFaction = function() return __faction end
 api.PlayerClass = function() return current_class end
@@ -436,7 +436,9 @@ end
 local function finish(step, ctx)
   local n = 0
   for _, e in ipairs(step.elements) do
-    if Port.Element(e, ctx, st) == "open" then
+    local status = Port.Element(e, ctx, st)
+    if status == "unfinished" and e.kind == "turnin" and not e.skipIfIncomplete then log.complete[e.questId], status = true, "open" end
+    if status == "open" then
       n = n + 1
       if e.kind == "accept" then log.inLog[e.questId] = true
       elseif e.kind == "complete" then log.complete[e.questId] = true

@@ -61,6 +61,10 @@ api.IsQuestCompleted = function(q) return game.done[q] == true end
 api.IsQuestInLog = function(q) return game.log[q] == true end
 api.IsQuestComplete = function() return false end
 api.QuestObjectiveDone = function(q, i) return game.objectives[q .. ":" .. i] == true end
+api.QuestObjectiveCount = function(q)
+  if not game.log[q] then return nil end
+  return (game.counts or {})[q] or 0
+end
 api.MapPosFromWorld = function() return nil end
 api.MapName = function() return nil end
 api.PlayerMapPosition = function() return player.map, 0.5, 0.5 end

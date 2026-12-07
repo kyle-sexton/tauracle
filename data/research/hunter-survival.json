@@ -1,8 +1,15 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-04",
   "class": "HUNTER",
   "spec": "Survival",
   "sources": [
+    {
+      "id": "S11",
+      "title": "Forever client tables, build 1.60.1.71139 (data/forever/out wowhead-list and db2 spell.jsonl): the spell ids these macros name and their trainer levels",
+      "url": "local: data/forever/out/wowhead-list/spell.jsonl",
+      "published": "2026-12-04",
+      "forever": true
+    },
     {
       "id": "S8",
       "title": "Warcraft Tavern - Hunter Leveling Guide (WoW Forever)",
@@ -666,6 +673,16 @@
     {
       "text": "No source lists named melee weapons for Survival leveling in the pages read; S8's melee weapon table was not captured in the fetched copy.",
       "source": null
+    }
+  ],
+  "macros": [
+    {
+      "name": "TAUR_Burst",
+      "role": "utility",
+      "learnedAt": 26,
+      "body": "#showtooltip {3045}\n/cast {3045}\n/cast {?20572}\n/cast {?1259799}\n/cast {?20554|1286304}",
+      "source": "S1,S11",
+      "note": "S1 cooldown macro: Rapid Fire (3045, at 26) with the race's damage racial when the character has one: Blood Fury (20572), Elune's Light (1259799) or Berserking (20554, 1286304); a racial line drops when not known (S11)."
     }
   ]
 }

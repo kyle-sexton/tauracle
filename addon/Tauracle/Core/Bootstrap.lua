@@ -6,6 +6,7 @@ ns.Events:On("ADDON_LOADED", function(name)
   if name ~= addonName then return end
   ns.Boot:Flush()
   ns.Boot:Step("addon-loaded")
+  ns.Boot:Step(ns.Boot.DataLine(api.Global("TauracleData"), api.AddOnMemoryKB("Tauracle_Data")))
   api.OnError = function(where, message) ns.Journal:Append("error", where, { message = message }) end
   ns.Journal:Init()
   for _, event in ipairs(ns.Events.skipped) do ns.Journal:Append("unknown-event", event, {}) end

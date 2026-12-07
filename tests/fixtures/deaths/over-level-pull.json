@@ -1,0 +1,24 @@
+{
+  "licence": "synthetic",
+  "player": { "guid": "Player-1-0000AAAA", "level": 28, "class": "DRUID", "form": "Cat Form", "zone": "Thousand Needles", "subzone": "Darkcloud Pinnacle", "healthMax": 1200, "manaMax": 900 },
+  "visible": [ { "guid": "Creature-0-1-1-1-9001-0000000001", "name": "Steelsnap", "level": 30, "classification": "normal", "npcId": 9001 } ],
+  "npcs": { "9002": { "minLevel": 29, "maxLevel": 29, "rank": 0 } },
+  "events": [
+    ["PLAYER_REGEN_DISABLED"],
+    ["CLEU", 990, "SWING_DAMAGE", false, "Creature-0-1-1-1-9001-0000000001", "Steelsnap", 2632, 0, "Player-1-0000AAAA", "Turok", 1297, 0, 50, -1, 1],
+    ["CLEU", 1000, "SWING_DAMAGE", false, "Creature-0-1-1-1-9001-0000000001", "Steelsnap", 2632, 0, "Player-1-0000AAAA", "Turok", 1297, 0, 120, -1, 1],
+    ["CLEU", 1002, "SPELL_CAST_SUCCESS", false, "Player-1-0000AAAA", "Turok", 1297, 0, "Creature-0-1-1-1-9001-0000000001", "Steelsnap", 2632, 0, 1082, "Claw", 1],
+    ["CLEU", 1003, "SWING_DAMAGE", false, "Creature-0-1-1-1-9001-0000000001", "Steelsnap", 2632, 0, "Player-1-0000AAAA", "Turok", 1297, 0, 130, -1, 1],
+    ["CLEU", 1006, "SWING_DAMAGE", false, "Creature-0-1-1-1-9002-0000000002", "Pesterhide Snarler", 2632, 0, "Player-1-0000AAAA", "Turok", 1297, 0, 80, -1, 1],
+    ["CLEU", 1007, "SPELL_AURA_APPLIED", false, "Creature-0-1-1-1-9002-0000000002", "Pesterhide Snarler", 2632, 0, "Player-1-0000AAAA", "Turok", 1297, 0, 772, "Rend", 1, "DEBUFF"],
+    ["CLEU", 1008, "SWING_DAMAGE", false, "Creature-0-1-1-1-9002-0000000003", "Pesterhide Snarler", 2632, 0, "Player-1-0000AAAA", "Turok", 1297, 0, 90, -1, 1],
+    ["CLEU", 1010, "SPELL_DAMAGE", false, "Creature-0-1-1-1-9001-0000000001", "Steelsnap", 2632, 0, "Player-1-0000AAAA", "Turok", 1297, 0, 17255, "Bite", 1, 200, -1, 1],
+    ["CLEU", 1012, "SPELL_CAST_SUCCESS", false, "Player-1-0000AAAA", "Turok", 1297, 0, "", "", 0, 0, 5185, "Healing Touch", 8],
+    ["CLEU", 1012, "SPELL_HEAL", false, "Player-1-0000AAAA", "Turok", 1297, 0, "Player-1-0000AAAA", "Turok", 1297, 0, 5185, "Healing Touch", 8, 300, 0, 0, false],
+    ["CLEU", 1015, "SWING_DAMAGE", false, "Creature-0-1-1-1-9002-0000000002", "Pesterhide Snarler", 2632, 0, "Player-1-0000AAAA", "Turok", 1297, 0, 85, -1, 1],
+    ["CLEU", 1018, "SPELL_CAST_FAILED", false, "Player-1-0000AAAA", "Turok", 1297, 0, "", "", 0, 0, 1079, "Rip", 1, "Not enough energy"],
+    ["CLEU", 1020, "SPELL_DAMAGE", false, "Creature-0-1-1-1-9001-0000000001", "Steelsnap", 2632, 0, "Player-1-0000AAAA", "Turok", 1297, 0, 17255, "Bite", 1, 240, 45, 1],
+    ["CLEU", 1020, "UNIT_DIED", false, "", "", 0, 0, "Player-1-0000AAAA", "Turok", 1297, 0],
+    ["PLAYER_DEAD"]
+  ]
+}

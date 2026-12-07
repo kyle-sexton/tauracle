@@ -14,7 +14,7 @@ import { createEngine, globalAsJson } from '../tools/lua.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
-const questDir = join(root, 'data/quests');
+const questDir = join(root, 'data/quests/Horde');
 const missing = [routeFile, questDir].filter((f) => !existsSync(f));
 
 const BARRENS = 1413, NEEDLES = 1441, STONETALON = 1442, DUSTWALLOW = 1445;
@@ -90,6 +90,7 @@ end
 `;
 
 test('route: Turok (26, Horde) realigns to his log and walks on without grey, abandoned or far stops', { skip: missing.length ? `missing ${missing.join(', ')}` : false }, async (t) => {
+  t.diagnostic(`real data: ${[routeFile, questDir].join(', ')}`);
   const log = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-questlog.json'), 'utf8')).quests;
   const lua = await createEngine();
   let result;

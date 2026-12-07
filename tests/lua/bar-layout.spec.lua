@@ -1,5 +1,6 @@
 -- loads: addon/Tauracle/Core/Boot.lua
 -- loads: addon/Tauracle/Core/Facade.lua
+-- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Service.lua
 -- loads: addon/Tauracle/Features/BarLayout/Service.lua
 -- json: data/research/bar-roles.json __roles
@@ -34,9 +35,15 @@
 -- json: data/research/warrior-fury.json __class_warrior_fury
 -- json: data/research/warrior-protection.json __class_warrior_protection
 
--- The druid's plan macros as tools/plan.mjs builds them: the spec's, then the shared ones and the druid's.
+local function forSpec(m, spec)
+  if m.specs == nil then return true end
+  for _, s in ipairs(m.specs) do if s == spec then return true end end
+  return false
+end
+
+__feral.macros = {}
 for _, list in ipairs({ __shared.macros, __shared.classes.DRUID.macros }) do
-  for _, m in ipairs(list) do __feral.macros[#__feral.macros + 1] = m end
+  for _, m in ipairs(list) do if forSpec(m, __feral.spec) then __feral.macros[#__feral.macros + 1] = m end end
 end
 
 local ns = __addon_ns
@@ -58,7 +65,8 @@ end
 local NAMES = { [768] = "Cat Form", [5221] = "Shred", [1082] = "Claw", [1328618] = "Ferocious Bite", [1079] = "Rip",
   [6603] = "Attack", [8936] = "Regrowth", [774] = "Rejuvenation", [5185] = "Healing Touch", [20549] = "War Stomp",
   [5215] = "Prowl", [5487] = "Bear Form", [2457] = "Battle Stance", [71] = "Defensive Stance", [1822] = "Rake",
-  [2782] = "Remove Curse" }
+  [2782] = "Remove Curse", [9634] = "Dire Bear Form", [779] = "Swipe", [1328617] = "Lacerate", [6807] = "Maul",
+  [6785] = "Ravage", [407995] = "Primal Bite", [99] = "Demoralizing Roar", [5211] = "Bash" }
 
 -- A Tauren druid. Known: every spell on a bar, what the existing TAUR_Attack requires (Cat Form, Claw), Bear Form
 -- (the bear page holds Maul) and War Stomp; TAUR_Panic is on side mouse button 5. The Hearthstone is in the bags.
@@ -75,6 +83,7 @@ local function druid(actions, learn)
     local a = actions[slot]
     if a and a.kind == "spell" then seen[a.name] = true end
   end
+  for id, name in pairs(NAMES) do if seen[name] and (learn or {})[id] == nil then knownIds[id] = true end end
   for name in pairs(seen) do known[#known + 1] = name end
   table.sort(known)
   local macros = { TAUR_Attack = true, TAUR_Finisher = true, TAUR_Buff = true, TAUR_EatDrink = true, TAUR_Target = true,
@@ -154,13 +163,13 @@ describe("bar layout: Turok's bars (druid, level 24) move role spells only", fun
     expect(contains(text, "Main bar 4: Starfire -> Faerie Fire (Starfire moves to Main bar 6)")).to_equal(true)
   end)
 
-  it("gives Cat Form keys 6 to 10 what TAUR_Attack and TAUR_Finisher cast, and Rip, the other spell of the finisher's choice, off key 4", function()
-    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,Prowl,Shred,Claw,Ferocious Bite,Rip,-,-,-")
-    expect(contains(text, "Cat Form bar 4: Rip -> empty (Rip moves to Cat Form bar 9)")).to_equal(true)
-    expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Ferocious Bite,-,-,-,-")
+  it("gives Cat Form keys 6 to 10 what TAUR_Attack and TAUR_Finisher cast in body order (Rip in a group, Ferocious Bite solo), Rip off key 4 for Faerie Fire", function()
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,Faerie Fire,Prowl,Shred,Claw,Rip,Ferocious Bite,-,-,-")
+    expect(contains(text, "Cat Form bar 4: Rip -> Faerie Fire (Rip moves to Cat Form bar 8)")).to_equal(true)
+    expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Rip,Ferocious Bite,Prowl,-,-")
     expect(contains(text, "TAUR_Finisher casts: Attack (")).to_equal(true)
-    expect(contains(text, "Ferocious Bite (Cat Form bar 8, Prowl bar 8)")).to_equal(true)
-    expect(string.match(text, "TAUR_Finisher casts:[^\n]*Rip")).to_equal(nil)
+    expect(contains(text, "Ferocious Bite (Cat Form bar 9, Prowl bar 9)")).to_equal(true)
+    expect(string.match(text, "TAUR_Finisher casts:[^\n]*Rip") ~= nil).to_equal(true)
   end)
 
   it("shows every change it makes, removes nothing, and proposes no change on its own proposal", function()
@@ -181,8 +190,8 @@ describe("bar layout: the owner's druid bars", function()
   end)
 
   it("puts the spells the page's macros cast on keys 6 to 10 in the order they cast them; Prowl stays on key 5", function()
-    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,Prowl,Shred,Claw,Rip,-,-,-,-")
-    expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Rip,-,-,-,-")
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,-,Faerie Fire,Prowl,Shred,Claw,Rip,-,-,-,-")
+    expect(bar(result, 85)).to_equal("TAUR_Attack,TAUR_Finisher,-,-,-,Shred,Claw,Rip,Prowl,-,-,-")
     expect(contains(Layout.PreviewText(result, "Feral Combat"), "Cat Form bar 3: Shred -> empty (Shred moves to Cat Form bar 6)")).to_equal(true)
   end)
 
@@ -205,24 +214,24 @@ describe("bar layout: the owner's druid bars", function()
     local later = Layout.Propose(druid(applied(first, r).actions, { [5221] = true }))
     local slots = {}
     for i, c in ipairs(later.changes) do slots[i] = c.slot end
-    expect(slots).to_equal({ 80, 92 })
+    expect(slots).to_equal({ 80, 93 })
     expect(at(later, 80)).to_equal("Shred")
   end)
 
   it("lists for each macro the spells it casts and where their own buttons are", function()
     local text = Layout.PreviewText(result, "Feral Combat")
-    expect(contains(text, "TAUR_Finisher casts: Attack (Bear Form bar 8, ")).to_equal(true)
+    expect(contains(text, "TAUR_Finisher casts: Attack (Bear Form bar 11, ")).to_equal(true)
     expect(contains(text, "Rip (Cat Form bar 8, Prowl bar 8)")).to_equal(true)
     expect(contains(text, "Healing Touch: also on Side mouse button 4 inside TAUR_Heal.")).to_equal(true)
     -- TAUR_Panic casts no spell (War Stomp is cast by hand): only potions.
     expect(contains(text, "inside TAUR_Panic")).to_equal(false)
   end)
 
-  it("gives the Bear Form page Maul, Swipe and Bash, and moves Attack and Demoralizing Roar off their keys on that bar", function()
-    expect(bar(result, 97)).to_equal("Maul,-,-,Swipe,Bash,Enrage,Growl,Attack,Demoralizing Roar,-,-,-")
+  it("gives the Bear Form page TAUR_Attack and TAUR_Finisher on keys 1 and 2, what they cast on keys 6 to 10, Faerie Fire and Bash on 4 and 5", function()
+    expect(bar(result, 97)).to_equal("TAUR_Attack,TAUR_Finisher,-,Faerie Fire,Bash,Enrage,Growl,Swipe,Maul,Demoralizing Roar,Attack,-")
     local text = Layout.PreviewText(result, "Feral Combat")
-    expect(contains(text, "Bear Form bar 1: Attack -> Maul (Attack moves to Bear Form bar 8)")).to_equal(true)
-    expect(contains(text, "Bear Form bar 5: Demoralizing Roar -> Bash (Demoralizing Roar moves to Bear Form bar 9)")).to_equal(true)
+    expect(contains(text, "Bear Form bar 1: Attack -> TAUR_Attack (Attack moves to Bear Form bar 11)")).to_equal(true)
+    expect(contains(text, "Bear Form bar 5: Demoralizing Roar -> Bash (Demoralizing Roar moves to Bear Form bar 10)")).to_equal(true)
   end)
 
   it("leaves the side bars and the pages it does not lay out as they are", function()
@@ -268,8 +277,8 @@ describe("bar layout: an Orc warrior's stances", function()
   local result = Layout.Propose(input)
 
   it("lays out the Battle and Defensive Stance pages only, the same key the same role on each", function()
-    expect(bar(result, 73)).to_equal("Heroic Strike,Charge,Rend,Thunder Clap,Hamstring,Bloodrage,-,-,-,-,-,-")
-    expect(bar(result, 85)).to_equal("Heroic Strike,Taunt,Rend,Sunder Armor,-,-,-,-,-,-,-,-")
+    expect(bar(result, 73)).to_equal("Heroic Strike,Charge,Rend,Thunder Clap,Hamstring,Bloodrage,Sunder Armor,-,-,-,-,-")
+    expect(bar(result, 85)).to_equal("Heroic Strike,Taunt,Rend,Thunder Clap,-,Sunder Armor,Bloodrage,-,-,-,-,-")
     for slot = 97, 108 do expect(result.proposed[slot]).to_equal(nil) end
     for slot = 1, 12 do expect(result.proposed[slot]).to_equal(nil) end
   end)
@@ -335,12 +344,21 @@ describe("bar layout: a role spell needing a slot moves only what holds it", fun
   end)
 end)
 
+-- A one-page class for the placement mechanics, independent of the Forever rows: each spec's main nuke on key 1 and
+-- the other nuke on key 3 by a spec override.
+local MAGE_FIXTURE = { shared = __roles.shared, classes = { MAGE = { pages = { { key = "none", page = 1, label = "Main bar" } },
+  defaultPages = { "none" }, roles = {
+    attack = { spells = { { name = "Frostbolt", spec = { Fire = "opener" } }, { name = "Fireball", spec = { Frost = "opener" } } } },
+    finisher = { spells = { "Fire Blast" } }, area = { spells = { "Arcane Explosion" } }, control = { spells = { "Frost Nova" } },
+    situational = { spells = { "Blink" } }, buff = { spells = { "Arcane Intellect", "Frost Armor" } },
+    utility = { spells = { "Polymorph" } }, travel = { spells = { "Teleport: Stormwind" } } } } } }
+
 describe("bar layout: a Gnome mage, no forms, by spec", function()
   local actions = parse("1=spell:Frostbolt,2=spell:Fireball,3=spell:Frost Nova,4=spell:Arcane Intellect,5=spell:Frost Armor,6=spell:Polymorph,7=spell:Teleport: Stormwind,8=spell:Fire Blast,9=spell:Arcane Explosion,10=spell:Blink,12=item:Hearthstone")
   local known = { "Arcane Explosion", "Arcane Intellect", "Blink", "Escape Artist", "Fire Blast", "Fireball", "Frost Armor", "Frost Nova",
     "Frostbolt", "Polymorph", "Teleport: Stormwind" }
   local function run(spec)
-    local input = { roles = __roles, class = "MAGE", spec = spec, actions = actions, known = known,
+    local input = { roles = MAGE_FIXTURE, class = "MAGE", spec = spec, actions = actions, known = known,
       knownId = function() return false end, macros = {}, plan = {}, casts = {} }
     return Layout.Propose(input), input
   end
@@ -399,18 +417,208 @@ describe("bar layout: new spells and ranks", function()
     seen = { ["Healing Touch"] = 5188, Moonfire = 8921, Thorns = 467 } }
   local result = Layout.Propose(input)
 
-  it("puts the highest rank known of a role spell in its slot, and leaves a non-role spell's rank as it is", function()
+  it("puts the highest rank known of every spell in its slot, a role spell's or another's, moving neither", function()
     expect(result.proposed[3].id).to_equal(8924)
-    expect(result.proposed[61].id).to_equal(5185)
-    local text = Layout.PreviewText(result, "Feral Combat", function(id) return id == 8924 and "Rank 2" or "Rank 1" end)
+    expect(result.proposed[61].id).to_equal(5188)
+    local text = Layout.PreviewText(result, "Feral Combat", function(id) return ({ [8924] = "Rank 2", [5188] = "Rank 3" })[id] or "Rank 1" end)
     expect(contains(text, "Moonfire (Rank 1) -> Moonfire (Rank 2) (highest rank)")).to_equal(true)
-    expect(contains(text, "Bar 2 button 1: Healing Touch (Rank 1) (keeps)")).to_equal(true)
+    expect(contains(text, "Bar 2 button 1: Healing Touch (Rank 1) -> Healing Touch (Rank 3) (highest rank)")).to_equal(true)
   end)
 
   it("gives a newly learned spell the key of its role and lists what is new first", function()
     expect(at(result, 75)).to_equal("Rake")
     local text = Layout.PreviewText(result, "Feral Combat")
     expect(string.match(text, "\n([^\n]*)")).to_equal("New since last layout: Moonfire (new rank), Rake")
+  end)
+end)
+
+describe("bar layout: not placed only when the page shows the spell nowhere", function()
+  local ITEM = { kind = "item", id = 6948, name = "Hearthstone" }
+  local CASES = {
+    { class = "DRUID", spec = "Feral Combat", form = 5487, base = 96, label = "Bear Form bar", spell = "Maul", top = 6809, lower = 6807 },
+    { class = "DRUID", spec = "Feral Combat", form = 768, base = 72, label = "Cat Form bar", spell = "Claw", top = 3029, lower = 1082 },
+    { class = "WARRIOR", spec = "Arms", form = 2457, base = 72, label = "Battle Stance bar", spell = "Heroic Strike", top = 284, lower = 78 },
+  }
+  local function propose(c, onKey11)
+    local actions = {}
+    for k = 1, 12 do actions[c.base + k] = ITEM end
+    if onKey11 then actions[c.base + 11] = { kind = "spell", id = onKey11, name = c.spell } end
+    return Layout.Propose({ roles = __roles, class = c.class, spec = c.spec, actions = actions,
+      known = { { name = c.spell, id = c.top } }, knownId = function(id) return id == c.form end, macros = {}, plan = {}, casts = {} })
+  end
+  local function listed(result, c)
+    return has(result.notPlaced, function(n) return n.name == c.spell and string.sub(n.why, 1, #c.label) == c.label end)
+  end
+  for _, c in ipairs(CASES) do
+    it(c.label .. ": " .. c.spell .. " on key 11 at the same rank is not listed as not placed", function()
+      expect(listed(propose(c, c.top), c)).to_equal(false)
+    end)
+    it(c.label .. ": " .. c.spell .. " on key 11 at a lower rank is not listed as not placed", function()
+      expect(listed(propose(c, c.lower), c)).to_equal(false)
+    end)
+    it(c.label .. ": " .. c.spell .. " nowhere on the page is listed as not placed", function()
+      expect(listed(propose(c, nil), c)).to_equal(true)
+    end)
+  end
+end)
+
+describe("bar layout: a spell the stance bar shows is on every page", function()
+  local CASES = {
+    { class = "DRUID", spec = "Feral Combat", form = { name = "Cat Form", id = 768 }, spell = { name = "Aquatic Form", id = 1066 } },
+    { class = "DRUID", spec = "Feral Combat", form = { name = "Cat Form", id = 768 }, spell = { name = "Travel Form", id = 783 } },
+    { class = "ROGUE", spec = "Combat", spell = { name = "Stealth", id = 1784 } },
+    { class = "PALADIN", spec = "Retribution", spell = { name = "Devotion Aura", id = 465 } },
+    { class = "PRIEST", spec = "Shadow", spell = { name = "Shadowform", id = 15473 } },
+    { class = "SHAMAN", spec = "Enhancement", spell = { name = "Ghost Wolf", id = 2645 } },
+  }
+  local function propose(c, stance)
+    local known = { c.spell }
+    if c.form then known[#known + 1] = c.form end
+    return Layout.Propose({ roles = __roles, class = c.class, spec = c.spec, actions = {}, known = known,
+      knownId = function(id) return (c.form and id == c.form.id) or id == c.spell.id end, macros = {}, plan = {}, casts = {},
+      stance = stance })
+  end
+  local function touched(result, c)
+    return has(result.changes, function(ch) return ch.to and ch.to.name == c.spell.name end)
+      or has(result.notPlaced, function(n) return n.name == c.spell.name end)
+  end
+  for _, c in ipairs(CASES) do
+    it(c.class .. " " .. c.spell.name .. " on the stance bar is neither placed nor listed as not placed", function()
+      expect(touched(propose(c, { c.spell.name }), c)).to_equal(false)
+    end)
+    it(c.class .. " " .. c.spell.name .. " off the stance bar is caught up onto its page", function()
+      expect(touched(propose(c, {}), c)).to_equal(true)
+    end)
+  end
+end)
+
+describe("bar layout: bars follow training", function()
+  local function input(class, spec, actions, known, forms, seen)
+    local ids = {}
+    for _, id in ipairs(forms) do ids[id] = true end
+    return { roles = __roles, class = class, spec = spec, actions = actions, known = known,
+      knownId = function(id) return ids[id] == true end, macros = {}, plan = {}, casts = {}, seen = seen }
+  end
+  local function changedSlots(result)
+    local list = {}
+    for _, c in ipairs(result.changes) do list[#list + 1] = c.slot .. "=" .. tostring(c.to and c.to.name) end
+    return table.concat(list, ",")
+  end
+  local CAT = { [73] = { kind = "spell", id = 1082, name = "Claw" }, [74] = { kind = "spell", id = 1079, name = "Rip" },
+    [78] = { kind = "spell", id = 1850, name = "Dash" } }
+  local BEAR = {}
+  for k = 1, 12 do BEAR[96 + k] = k ~= 3 and { kind = "spell", id = 6603, name = "Attack" } or nil end
+  BEAR[1] = { kind = "spell", id = 6603, name = "Attack" }
+  BEAR[97], BEAR[100] = { kind = "spell", id = 6809, name = "Maul" }, { kind = "spell", id = 1735, name = "Demoralizing Roar" }
+  local DRUID_KNOWN = { { name = "Cat Form", id = 768 }, { name = "Bear Form", id = 5487 }, { name = "Claw", id = 1082 },
+    { name = "Rip", id = 1079 }, { name = "Dash", id = 1850 }, { name = "Maul", id = 6809 },
+    { name = "Demoralizing Roar", id = 1735 }, { name = "Attack", id = 6603 }, { name = "Cower", id = 8998 },
+    { name = "Challenging Roar", id = 5209 } }
+  local SEEN = { ["Cat Form"] = 768, ["Bear Form"] = 5487, Claw = 1082, Rip = 1079, Dash = 1850, Maul = 6809,
+    ["Demoralizing Roar"] = 1735, Attack = 6603 }
+
+  it("puts a newly learned Cower on the first empty Cat Form key from 6, and moves nothing", function()
+    local actions = {}
+    for slot, a in pairs(CAT) do actions[slot] = a end
+    local result = Layout.Propose(input("DRUID", "Feral Combat", actions, DRUID_KNOWN, { 768 }, SEEN))
+    expect(at(result, 79)).to_equal("Cower")
+    expect(result.proposed[79].id).to_equal(8998)
+    expect(at(result, 73)).to_equal("Claw")
+    expect(at(result, 78)).to_equal("Dash")
+  end)
+
+  local CATCH_UP = {
+    { page = "Bear Form bar", class = "DRUID", spec = "Feral Combat", form = { name = "Bear Form", id = 5487 }, base = 96,
+      spell = { name = "Challenging Roar", id = 5209 } },
+    { page = "Cat Form bar", class = "DRUID", spec = "Feral Combat", form = { name = "Cat Form", id = 768 }, base = 72,
+      spell = { name = "Cower", id = 8998 } },
+    { page = "Battle Stance bar", class = "WARRIOR", spec = "Arms", form = { name = "Battle Stance", id = 2457 }, base = 72,
+      spell = { name = "Challenging Shout", id = 1161 } },
+  }
+  local function catchUp(c, opts)
+    local actions = {}
+    for k = 6, opts.full and 12 or 10 do actions[c.base + k] = { kind = "item", id = 6948, name = "Hearthstone" } end
+    if opts.onKey12 then actions[c.base + 12] = { kind = "spell", id = c.spell.id, name = c.spell.name } end
+    local seen = { [c.form.name] = c.form.id, [c.spell.name] = c.spell.id }
+    local i = input(c.class, c.spec, actions, { c.form, c.spell }, { c.form.id }, seen)
+    i.placed = opts.placed and { [c.spell.name] = true } or nil
+    return Layout.Propose(i)
+  end
+  local function placedOn(result, c)
+    local list = {}
+    for _, ch in ipairs(result.changes) do
+      if ch.to and ch.to.name == c.spell.name then list[#list + 1] = ch.slot - c.base end
+    end
+    return table.concat(list, ",")
+  end
+  local function listedNot(result, c)
+    return has(result.notPlaced, function(n) return n.name == c.spell.name end)
+  end
+  for _, c in ipairs(CATCH_UP) do
+    it(c.page .. ": " .. c.spell.name .. ", known since before the last preview and never placed, takes key 11", function()
+      local result = catchUp(c, {})
+      expect(placedOn(result, c)).to_equal("11")
+      expect(listedNot(result, c)).to_equal(false)
+    end)
+    it(c.page .. ": " .. c.spell.name .. ", placed by an Apply and taken off since, stays off and unlisted", function()
+      local result = catchUp(c, { placed = true })
+      expect(placedOn(result, c)).to_equal("")
+      expect(listedNot(result, c)).to_equal(false)
+    end)
+    it(c.page .. ": " .. c.spell.name .. " already on key 12 is left there and placed nowhere else", function()
+      local result = catchUp(c, { onKey12 = true })
+      expect(placedOn(result, c)).to_equal("")
+      expect(at(result, c.base + 12)).to_equal(c.spell.name)
+    end)
+    it(c.page .. ": " .. c.spell.name .. " with keys 6 to 12 full is not placed, and the preview says why", function()
+      local result = catchUp(c, { full = true })
+      expect(placedOn(result, c)).to_equal("")
+      expect(contains(Layout.PreviewText(result, c.spec), "Not placed: " .. c.spell.name .. " (no free key 6-12 on the " .. c.page .. ")")).to_equal(true)
+    end)
+  end
+
+  local function page(base, empty, fill)
+    local actions = { [1] = { kind = "spell", id = 6603, name = "Attack" } }
+    for k = 1, 12 do actions[base + k] = k ~= empty and fill or nil end
+    return actions
+  end
+  local DASH = { kind = "spell", id = 1850, name = "Dash" }
+  local ATTACK = { kind = "spell", id = 6603, name = "Attack" }
+  local HEARTHSTONE = { kind = "item", id = 6948, name = "Hearthstone" }
+  local NO_FREE = {
+    { what = "Challenging Roar on the Bear Form bar", class = "DRUID", spec = "Feral Combat", known = DRUID_KNOWN, forms = { 5487 },
+      seen = SEEN, actions = page(96, 3, ATTACK), spell = "Challenging Roar", empty = 99, label = "Bear Form bar" },
+    { what = "Cower on the Cat Form bar", class = "DRUID", spec = "Feral Combat", known = DRUID_KNOWN, forms = { 768 },
+      seen = SEEN, actions = page(72, 5, DASH), spell = "Cower", empty = 77, label = "Cat Form bar" },
+    { what = "Challenging Shout on the Battle Stance bar", class = "WARRIOR", spec = "Arms",
+      known = { { name = "Battle Stance", id = 2457 }, { name = "Attack", id = 6603 }, { name = "Challenging Shout", id = 1161 } },
+      forms = { 2457 }, seen = { ["Battle Stance"] = 2457, Attack = 6603 }, actions = page(72, 4, HEARTHSTONE),
+      spell = "Challenging Shout", empty = 76, label = "Battle Stance bar" },
+  }
+  for _, c in ipairs(NO_FREE) do
+    it("never puts a new " .. c.what .. " on an empty key of 1 to 5 when keys 6 to 12 are full, and names it not placed", function()
+      local result = Layout.Propose(input(c.class, c.spec, c.actions, c.known, c.forms, c.seen))
+      expect(at(result, c.empty)).to_equal(nil)
+      expect(has(result.changes, function(ch) return ch.to and ch.to.name == c.spell end)).to_equal(false)
+      expect(has(result.notPlaced, function(n) return n.name == c.spell and n.why == "no free key 6-12 on the " .. c.label end)).to_equal(true)
+      expect(contains(Layout.PreviewText(result, c.spec), "Not placed: " .. c.spell .. " (no free key 6-12 on the " .. c.label .. ")")).to_equal(true)
+    end)
+  end
+
+  it("puts a warrior's new Taunt on the Defensive Stance bar only, the page its entry names", function()
+    local known = { { name = "Battle Stance", id = 2457 }, { name = "Defensive Stance", id = 71 }, { name = "Taunt", id = 355 } }
+    local result = Layout.Propose(input("WARRIOR", "Protection", {}, known, { 2457, 71 },
+      { ["Battle Stance"] = 2457, ["Defensive Stance"] = 71 }))
+    expect(at(result, 90)).to_equal("Taunt")
+    expect(changedSlots(result)).to_equal("90=Taunt")
+  end)
+
+  it("puts a rogue's new Vanish on the main bar", function()
+    local actions = { [1] = { kind = "spell", id = 1752, name = "Sinister Strike" } }
+    local known = { { name = "Sinister Strike", id = 1752 }, { name = "Vanish", id = 1856 } }
+    local result = Layout.Propose(input("ROGUE", "Combat", actions, known, {}, { ["Sinister Strike"] = 1752 }))
+    expect(at(result, 6)).to_equal("Vanish")
+    expect(at(result, 1)).to_equal("Sinister Strike")
   end)
 end)
 
@@ -430,18 +638,37 @@ describe("bar layout: what a macro casts", function()
 
   it("orders only the spell of a choice it casts: Ferocious Bite once learned, not Rip", function()
     local known = { [1082] = true, [768] = true, [1079] = true, [1328618] = true }
-    local casts, order, names = Layout.Casts(__feral.macros, { known = function(id) return known[id] == true end,
+    local casts, order, names = Layout.Casts({ { name = "TAUR_Bite", body = "#showtooltip\n/cast {1328618|1079}" } },
+      { known = function(id) return known[id] == true end, spellName = function(id) return NAMES[id] end })
+    expect(casts.TAUR_Bite.Rip).to_equal(nil)
+    expect(order.TAUR_Bite).to_equal({ "Ferocious Bite" })
+    expect(names.TAUR_Bite).to_equal({ "Ferocious Bite", "Rip" })
+  end)
+
+  it("counts both finishers of the Feral TAUR_Finisher once Ferocious Bite is learned: Rip in a group, Ferocious Bite solo", function()
+    local known = { [1082] = true, [768] = true, [1079] = true, [1328618] = true }
+    local casts, order = Layout.Casts(__feral.macros, { known = function(id) return known[id] == true end,
       spellName = function(id) return NAMES[id] end })
-    expect(casts.TAUR_Finisher.Rip).to_equal(nil)
-    expect(order.TAUR_Finisher).to_equal({ "Ferocious Bite" })
-    expect(names.TAUR_Finisher).to_equal({ "Ferocious Bite", "Rip" })
+    expect(casts.TAUR_Finisher.Rip).to_equal(true)
+    expect(order.TAUR_Finisher).to_equal({ "Rip", "Ferocious Bite" })
+  end)
+
+  it("counts each known form of a form choice, and Swipe and Lacerate once Bear Form and they are known", function()
+    local known = { [1082] = true, [768] = true, [5487] = true, [779] = true, [1328617] = true, [6807] = true }
+    local casts, order = Layout.Casts(__feral.macros, { known = function(id) return known[id] == true end,
+      spellName = function(id) return NAMES[id] end })
+    expect(casts.TAUR_Attack["Bear Form"]).to_equal(true)
+    expect(casts.TAUR_Attack["Dire Bear Form"]).to_equal(nil)
+    expect(casts.TAUR_Attack.Maul).to_equal(nil)
+    expect(order.TAUR_Attack).to_equal({ "Bear Form", "Swipe", "Lacerate", "Cat Form", "Claw" })
   end)
 end)
 
 describe("bar layout: the slots its macros take, for combat setup", function()
-  it("gives a macro marked forms page 1 and the macro pages, any other its key on every page laid out", function()
+  it("gives a macro its key on each laid-out page its page list names, one without a list every page laid out", function()
     local slots = Layout.MacroSlots(__roles, "DRUID", __feral.macros, druid(parse(OWNER)).knownId)
-    expect(slots.TAUR_Attack).to_equal({ 1, 73, 85 })
+    expect(slots.TAUR_Attack).to_equal({ 1, 73, 85, 97 })
+    expect(slots.TAUR_Interrupt).to_equal({ 101 })
     expect(slots.TAUR_Buff).to_equal({ 11, 83, 95, 107 })
     expect(slots.TAUR_EatDrink).to_equal({ 12, 84, 96, 108 })
     expect(slots.TAUR_Panic).to_equal(nil)
@@ -510,7 +737,7 @@ local function warriorInput(bars, known)
 end
 
 local function mageInput(actions)
-  return { roles = __roles, class = "MAGE", spec = "Frost", actions = actions, known = { "Arcane Explosion", "Arcane Intellect",
+  return { roles = MAGE_FIXTURE, class = "MAGE", spec = "Frost", actions = actions, known = { "Arcane Explosion", "Arcane Intellect",
     "Blink", "Fire Blast", "Fireball", "Frost Armor", "Frost Nova", "Frostbolt", "Polymorph", "Teleport: Stormwind" },
     knownId = function() return false end, macros = {}, plan = {}, casts = {} }
 end
@@ -590,8 +817,8 @@ describe("bar layout apply: a druid's Cat Form page, as the live preview listed 
   local input = druid(bars, { [1328618] = true, [1822] = true, [5221] = true })
   local result = Layout.Propose(input)
 
-  it("lists 1 TAUR_Attack, 2 TAUR_Finisher, 3 Rake, 5 Prowl, 6 Shred, 7 Claw, 8 Ferocious Bite", function()
-    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,Rake,-,Prowl,Shred,Claw,Ferocious Bite,-,-,-,-")
+  it("lists 1 TAUR_Attack, 2 TAUR_Finisher, 3 Rake, 4 Faerie Fire, 5 Prowl, 6 Shred, 7 Claw, 8 Ferocious Bite", function()
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,Rake,Faerie Fire,Prowl,Shred,Claw,Ferocious Bite,-,-,-,-")
   end)
 
   it("writes exactly that: Rake, Shred, Claw and Ferocious Bite placed, nothing else written", function()
@@ -637,7 +864,7 @@ describe("bar layout undo", function()
     now[73] = { kind = "spell", name = "Charge" }
     local u = undo(now)
     expect(u.changed).to_equal({ 73 })
-    expect(u.kept).to_equal({ 78 })
+    expect(u.kept).to_equal({ 78, 90 })
     expect(#u.broken + #u.stuck).to_equal(0)
     expect(u.bars[73].name).to_equal("Charge")
     expect(u.bars[78].name).to_equal("Battle Shout")
@@ -662,7 +889,11 @@ local SPELL = { [768] = "Cat Form", [5221] = "Shred", [1082] = "Claw", [1328618]
   [2050] = "Lesser Heal", [2054] = "Heal", [19750] = "Flash of Light", [635] = "Holy Light",
   [8004] = "Lesser Healing Wave", [331] = "Healing Wave",
   [12294] = "Mortal Strike", [78] = "Heroic Strike", [100] = "Charge", [772] = "Rend", [1833] = "Cheap Shot",
-  [8676] = "Ambush", [1752] = "Sinister Strike" }
+  [8676] = "Ambush", [1752] = "Sinister Strike", [5487] = "Bear Form", [9634] = "Dire Bear Form", [779] = "Swipe",
+  [1328617] = "Lacerate", [6807] = "Maul", [6785] = "Ravage", [407995] = "Primal Bite", [99] = "Demoralizing Roar",
+  [5211] = "Bash", [14251] = "Riposte", [2565] = "Shield Block", [6572] = "Revenge", [72] = "Shield Bash",
+  [2458] = "Berserker Stance", [6552] = "Pummel", [18499] = "Berserker Rage", [3045] = "Rapid Fire", [20572] = "Blood Fury",
+  [1259799] = "Racial 1259799", [20554] = "Berserking", [1286304] = "Berserking" }
 
 -- Keyed macros beyond the druid's (no other class file has one yet), each with a choice: a warrior's on keys 1 and 3
 -- of every stance page, a rogue's on key 3 of the main and Stealth bars.
@@ -678,9 +909,9 @@ local KEY_ROLE = { attack = true, finisher = true, opener = true, area = true, c
 local function namedIds(body)
   local ids = {}
   for inner in string.gmatch(body or "", "{%??([%w:|]+)}") do
-    local form = string.match(inner, "^form:(%d+)$")
-    if form then
-      ids[#ids + 1] = tonumber(form)
+    local forms = string.match(inner, "^form:([%d|]+)$")
+    if forms then
+      for id in string.gmatch(forms, "%d+") do ids[#ids + 1] = tonumber(id) end
     elseif not string.find(inner, ":", 1, true) then
       for id in string.gmatch(inner, "%d+") do ids[#ids + 1] = tonumber(id) end
     end
@@ -696,7 +927,7 @@ local function roleOf(class, spec, name)
       for _, e in ipairs(g.spells or {}) do
         if (type(e) == "string" and e or e.name) == name then
           local over = type(e) == "table" and e.spec and e.spec[spec]
-          return over or role, type(e) == "table" and e.pages or default
+          return over or role, type(e) == "table" and (e.specPages and e.specPages[spec] or e.pages) or default
         end
       end
     end
@@ -716,10 +947,21 @@ local function planOf(spec)
   local plan = {}
   for _, list in ipairs({ spec.macros or {}, __shared.macros, (__shared.classes[spec.class] or {}).macros or {},
     EXTRA[spec.class] or {} }) do
-    for _, m in ipairs(list) do plan[#plan + 1] = m end
+    for _, m in ipairs(list) do if forSpec(m, spec.spec) then plan[#plan + 1] = m end end
   end
-  return plan
+  return ns.Plan.ForMode({ macros = plan }, spec.mode).macros
 end
+
+local MODES = { false }
+for _, m in ipairs(__roles.modes.list) do if m.select == "profile" then MODES[#MODES + 1] = m.key end end
+
+local function inMode(spec, mode)
+  local copy = {}
+  for k, v in pairs(spec) do copy[k] = v end
+  copy.mode = mode or nil
+  return copy
+end
+local function modeLabel(mode) return mode and (mode .. " profile") or "no profile" end
 
 -- The input for a spec: every form and stance known, every spell its macros name known (the first of a choice too),
 -- and with `full` every role spell of the class; the plan macros on the slots combat setup keeps them on, and `seed`
@@ -752,8 +994,8 @@ local function tableInput(spec, full, seed)
   for _, m in ipairs(plan) do macros[m.name] = true end
   for slot, name in pairs(seed or {}) do actions[slot] = { kind = "spell", name = name } end
   local casts, order, castNames = Layout.Casts(plan, env)
-  return { roles = __roles, class = class, spec = spec.spec, actions = actions, known = known, knownId = env.known,
-    macros = macros, plan = plan, casts = casts, castOrder = order, castNames = castNames, bound = {} }
+  return { roles = __roles, class = class, spec = spec.spec, mode = spec.mode, actions = actions, known = known,
+    knownId = env.known, macros = macros, plan = plan, casts = casts, castOrder = order, castNames = castNames, bound = {} }
 end
 
 -- The spells the macros on a page name that belong on keys 1 to 5 of it (name -> true), by the data alone.
@@ -818,7 +1060,9 @@ end
 
 describe("bar layout table: no spell a page's TAUR macro names stays on keys 1 to 5 of that page", function()
   local visited, seeded = 0, {}
-  for _, spec in ipairs(SPECS) do
+  for _, base in ipairs(SPECS) do
+   for _, mode in ipairs(MODES) do
+    local spec = inMode(base, mode)
     for _, page in ipairs(formPages(spec.class)) do
       visited = visited + 1
       for _, full in ipairs({ false, true }) do
@@ -840,7 +1084,7 @@ describe("bar layout table: no spell a page's TAUR macro names stays on keys 1 t
           cases[#cases + 1] = { label = "each on a free key at once", seed = all }
         end
         if #cases > 1 then seeded[spec.class] = (seeded[spec.class] or 0) + #cases - 1 end
-        it(string.format("%s %s, %s, %s: %d cases", spec.class, spec.spec, page.label,
+        it(string.format("%s %s, %s, %s, %s: %d cases", spec.class, spec.spec, modeLabel(mode), page.label,
           full and "every role spell known" or "only its macros' spells known", #cases), function()
           for _, c in ipairs(cases) do
             local input = tableInput(spec, full, c.seed)
@@ -849,6 +1093,7 @@ describe("bar layout table: no spell a page's TAUR macro names stays on keys 1 t
         end)
       end
     end
+   end
   end
 
   it("reads every class file and seeds the druid's, the warrior's and the rogue's form and stance pages", function()
@@ -884,17 +1129,16 @@ local CAT_BARS = "1=macro:TAUR_Attack,2=macro:TAUR_Finisher,73=macro:TAUR_Attack
 local PROWL_BARS = CAT_BARS .. ",85=macro:TAUR_Attack,86=macro:TAUR_Finisher"
 local STRIKE_BARS = "73=macro:TAUR_Strike,75=macro:TAUR_Open,85=macro:TAUR_Strike,87=macro:TAUR_Open"
 local WARRIOR_KNOWN = { "Battle Stance", "Defensive Stance", "Mortal Strike", "Heroic Strike", "Overpower", "Revenge" }
-local BITE = "holds TAUR_Finisher, which casts Ferocious Bite"
 local STRIKE = "holds TAUR_Strike, which casts Mortal Strike"
 
 -- { case, input, every "spell: why" the proposal lists, sorted }.
 local NOT_PLACED_CASES = {
-  { "druid Cat Form: Rip on no bar while TAUR_Finisher casts Ferocious Bite",
+  { "druid Cat Form: Rip on no bar is no loss, TAUR_Finisher casting it in a group and Ferocious Bite solo",
     notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Ferocious Bite", "Rip" }, CAT_BARS),
-    { "Rip: the finisher key, Cat Form bar 2, " .. BITE } },
-  { "druid Cat Form and Prowl: Rip named on each page whose finisher key the macro holds",
+    {} },
+  { "druid Cat Form and Prowl: Rip on no bar, cast by TAUR_Finisher on each page",
     notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Ferocious Bite", "Prowl", "Rip" }, PROWL_BARS),
-    { "Rip: the finisher key, Cat Form bar 2, " .. BITE, "Rip: the finisher key, Prowl bar 2, " .. BITE } },
+    {} },
   { "druid Cat Form: Rip before Ferocious Bite is learned, which the macro casts",
     notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Rip" }, CAT_BARS), {} },
   { "druid Cat Form: Rip on the page already",
@@ -985,4 +1229,772 @@ describe("bar layout: a role spell behind a plan macro's key is named, never dro
       end)
     end
   end
+end)
+
+-- The owner's bars at the live preview of 2026-12-04 (Turok, Tauren Feral druid, level 28, Feral Combat 19 points),
+-- as the `bars login` journal entry has them: the layout applied once before, the main, Cat Form and Bear Form pages
+-- rearranged since.
+local LIVE = "1=spell:Wrath,2=spell:Moonfire,3=spell:Starfire,4=spell:Faerie Fire,5=spell:Entangling Roots,6=spell:Nature's Grasp,8=spell:Rejuvenation,9=spell:Regrowth,10=spell:Healing Touch,12=spell:War Stomp,49=macro:TAUR_Target,50=macro:TAUR_Panic,51=macro:TAUR_Buff,52=macro:TAUR_EatDrink,61=spell:Thorns,62=spell:Mark of the Wild,73=spell:Claw,74=spell:Shred,75=spell:Rake,76=spell:Rip,77=spell:Ferocious Bite,78=spell:Faerie Fire,79=spell:Dash,84=spell:Prowl,85=macro:TAUR_Attack,86=macro:TAUR_Finisher,90=spell:Shred,91=spell:Claw,92=spell:Ferocious Bite,97=spell:Attack,98=spell:Maul,99=spell:Bash,100=spell:Swipe,101=spell:Enrage,102=spell:Growl,103=spell:Demoralizing Roar,109=spell:Attack"
+
+describe("bar layout: the owner's live preview at level 28", function()
+  local input = druid(parse(LIVE), { [1328618] = true, [5221] = true })
+  for _, name in ipairs({ "Rake", "Dash", "Maul", "Bash", "Swipe", "Enrage", "Growl", "Demoralizing Roar", "Abolish Poison",
+    "Aquatic Form" }) do input.known[#input.known + 1] = name end
+  local result = Layout.Propose(input)
+  local text = Layout.PreviewText(result, "Feral Combat (19 points)")
+
+  -- Forever casts Faerie Fire in Cat Form at no cost (Blizzard's beta notes, bar-roles.json S7): the area key 4.
+  it("gives Faerie Fire the Cat Form area key 4 and the macros' spells keys 6 to 10, each move said", function()
+    expect(contains(text, "Cat Form bar 4: Rip -> Faerie Fire (Rip moves to Cat Form bar 10)")).to_equal(true)
+    expect(contains(text, "Cat Form bar 6: Faerie Fire -> Ferocious Bite (Faerie Fire moves to Cat Form bar 4)")).to_equal(true)
+    expect(contains(text, "moves to Main bar 4")).to_equal(false)
+    expect(bar(result, 73)).to_equal("TAUR_Attack,TAUR_Finisher,Rake,Faerie Fire,-,Ferocious Bite,Dash,Shred,Claw,Rip,-,Prowl")
+  end)
+
+  it("gives the main bar the macros on keys 1 and 2 and Moonfire, the caster opener, key 3", function()
+    expect(bar(result, 1)).to_equal("TAUR_Attack,TAUR_Finisher,Moonfire,Faerie Fire,Entangling Roots,Nature's Grasp,Wrath,Rejuvenation,Regrowth,Healing Touch,Starfire,War Stomp")
+  end)
+
+  it("gives the Bear Form page the macros on keys 1 and 2, Faerie Fire and Bash on 4 and 5, Swipe and Maul on keys 6 to 10", function()
+    expect(bar(result, 97)).to_equal("TAUR_Attack,TAUR_Finisher,-,Faerie Fire,Bash,Growl,Demoralizing Roar,Swipe,Maul,Attack,Enrage,-")
+  end)
+
+  it("shows every change and proposes none on its own proposal", function()
+    expect(shown(result, text)).to_equal("shown")
+    expect((check(input, result))).to_equal("ok")
+    expect(#Layout.Propose(applied(input, result)).changes).to_equal(0)
+  end)
+end)
+
+-- The Forever feral rows of bar-roles.json: Ravage opens from Prowl over Pounce (Icy Veins and Method, S11 there), the
+-- one Feral Charge talent charges in Cat Form too (S10), and Faerie Fire keeps the Bear Form area key 4 for Swipe.
+describe("bar layout: the Forever feral openers and area keys", function()
+  local function propose(line, names)
+    local input = druid(parse(line))
+    for _, name in ipairs(names) do input.known[#input.known + 1] = name end
+    return Layout.Propose(input)
+  end
+
+  it("gives the Prowl bar's opener key 3 to Ravage when Pounce is known too", function()
+    local result = propose("73=macro:TAUR_Attack,74=macro:TAUR_Finisher", { "Pounce", "Ravage" })
+    expect(at(result, 87)).to_equal("Ravage")
+  end)
+
+  it("gives the Cat Form opener key 3 to Feral Charge before Rake is learned, and to Rake after", function()
+    expect(at(propose("73=macro:TAUR_Attack,74=macro:TAUR_Finisher", { "Feral Charge" }), 75)).to_equal("Feral Charge")
+    expect(at(propose("73=macro:TAUR_Attack,74=macro:TAUR_Finisher", { "Feral Charge", "Rake" }), 75)).to_equal("Rake")
+  end)
+
+  it("keeps Swipe on the Bear Form area key 4 and Faerie Fire off the Prowl bar", function()
+    local result = propose("4=spell:Faerie Fire,97=spell:Maul", { "Swipe" })
+    expect(at(result, 100)).to_equal("Swipe")
+    expect(at(result, 88)).to_equal(nil)
+  end)
+end)
+
+-- Every spec of every class, on seeded scrambles of its laid-out pages and side bars (role spells, other spells of
+-- the class, a racial, an item, a player macro and the plan macros, some twice and on several bars): what the owner's
+-- rules R16 and R20 promise of any proposal.
+local function isRole(class, spec, name)
+  if KEY_ROLE[(roleOf(class, spec, name))] then return true end
+  for role in pairs(KEY_ROLE) do
+    local g = __roles.shared.roles[role]
+    for _, e in ipairs(g and g.spells or {}) do if (type(e) == "string" and e or e.name) == name then return true end end
+  end
+  return false
+end
+
+local BAG_POOL = { { id = 6948, name = "Hearthstone", minLevel = 0 }, { id = 929, name = "Healing Potion", minLevel = 12 },
+  { id = 13446, name = "Major Healing Potion", minLevel = 45 }, { id = 5512, name = "Minor Healthstone", minLevel = 0 },
+  { id = 2581, name = "Heavy Linen Bandage", minLevel = 0 }, { id = 4541, name = "Freshly Baked Bread", minLevel = 15, spell = "Food" },
+  { id = 1179, name = "Ice Cold Milk", minLevel = 15, spell = "Drink" }, { id = 3385, name = "Lesser Mana Potion", minLevel = 14 },
+  { id = 279981, name = "Basic Campfire Kit", minLevel = 0 }, { id = 6256, name = "Fishing Pole", minLevel = 0 },
+  { id = 291005, name = "Camper's Lure", minLevel = 0 }, { id = 4384, name = "Explosive Sheep", minLevel = 0 },
+  { id = 18232, name = "Field Repair Bot 74A", minLevel = 0 } }
+
+local function scrambled(spec, seed)
+  local input = tableInput(spec, true)
+  local cls = __roles.classes[spec.class]
+  local pool = { { kind = "item", id = 6948, name = "Hearthstone" }, { kind = "macro", name = "My Macro" } }
+  -- Every race's active racials (bar-roles.json shared), so each class meets each race's buttons.
+  for _, e in ipairs(__roles.shared.roles.shared.spells) do pool[#pool + 1] = { kind = "spell", name = type(e) == "string" and e or e.name } end
+  local names = {}
+  for _, g in pairs(cls.roles) do
+    for _, e in ipairs(g.spells or {}) do names[#names + 1] = type(e) == "string" and e or e.name end
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do pool[#pool + 1] = { kind = "spell", name = name } end
+  for _, m in ipairs(input.plan) do pool[#pool + 1] = { kind = "macro", name = m.name } end
+  local x = seed * 7919
+  local function rand(n)
+    x = (x * 1103515245 + 12345) % 2147483648
+    return math.floor(x / 65536) % n + 1
+  end
+  local slots = {}
+  for _, p in ipairs(cls.pages) do for k = 1, 12 do slots[#slots + 1] = (p.page - 1) * 12 + k end end
+  for slot = 25, 72, 3 do slots[#slots + 1] = slot end
+  local fill = 2 + seed % 3
+  local actions = {}
+  for _, slot in ipairs(slots) do
+    if rand(4) <= fill then actions[slot] = pool[rand(#pool)] end
+  end
+  input.actions = actions
+  input.fillItems, input.level, input.faction = true, 10 + seed * 4, seed % 2 == 0 and "Horde" or "Alliance"
+  input.bags = {}
+  for i, b in ipairs(BAG_POOL) do
+    if rand(3) > 1 or i == 1 then input.bags[#input.bags + 1] = b end
+  end
+  input.mounts = { { id = 71, name = "Gray Kodo", faction = "Horde", usable = true },
+    { id = 6, name = "Brown Horse", faction = "Alliance", usable = true } }
+  if seed % 2 == 0 then
+    for _, name in ipairs({ "TAUR_Panic", "TAUR_Bandage", "TAUR_EatDrink", "TAUR_Camp", "TAUR_Fish" }) do input.macros[name] = nil end
+  end
+  return input
+end
+
+-- "ok", or the first promise a proposal breaks.
+local function promises(input, result)
+  local text = Layout.PreviewText(result, input.spec)
+  local barOf = function(slot) return math.floor((slot - 1) / 12) end
+  for _, slot in ipairs(result.slots) do
+    local a = input.actions[slot]
+    if a then
+      local kept = false
+      for k = 1, 12 do
+        local b = result.proposed[barOf(slot) * 12 + k]
+        if b and Layout.Identity(b) == Layout.Identity(a) then kept = true end
+      end
+      if not kept then return a.name .. " leaves the bar of slot " .. slot end
+    end
+  end
+  for _, c in ipairs(result.changes) do
+    local from, to = c.from, c.to
+    local role = from and from.kind == "spell" and isRole(input.class, input.spec, from.name)
+    local needed = to and ((to.kind == "spell" and isRole(input.class, input.spec, to.name)) or
+      (to.kind == "macro" and string.sub(to.name, 1, 5) == "TAUR_"))
+    if from and not role and not needed then return from.name .. " leaves slot " .. c.slot .. " for no role spell" end
+    if not from and to and (to.kind == "item" or to.kind == "summonmount") and result.state.added[c.slot] then
+      if c.slot < 25 or c.slot > 72 then return to.name .. " placed off the side bars at slot " .. c.slot end
+      for slot = 1, 120 do
+        local a = input.actions[slot]
+        if a and Layout.Identity(a) == Layout.Identity(to) then return to.name .. " placed again beside slot " .. slot end
+      end
+    end
+    local dest = result.moved[c.slot]
+    if from and dest then
+      if barOf(dest) ~= barOf(c.slot) then return from.name .. " said to move to another bar from slot " .. c.slot end
+      if Layout.Identity(result.proposed[dest]) ~= Layout.Identity(from) then return from.name .. " said to move to " .. dest end
+    end
+  end
+  if shown(result, text) ~= "shown" then return shown(result, text) end
+  local status = check(input, result)
+  if status ~= "ok" then return "apply: " .. status end
+  local again = Layout.Propose(applied(input, result))
+  if #again.changes > 0 then return "the second preview changes slot " .. again.changes[1].slot end
+  return "ok"
+end
+
+describe("bar layout table: no action leaves its bar, a non-role action moves only for a role spell, and a second preview is all keeps", function()
+  local SEEDS = 12
+  for _, base in ipairs(SPECS) do
+    for _, mode in ipairs(MODES) do
+      local spec = inMode(base, mode)
+      it(string.format("%s %s, %s, %d scrambled bars", spec.class, spec.spec, modeLabel(mode), SEEDS), function()
+        for seed = 1, SEEDS do
+          local input = scrambled(spec, seed)
+          expect("seed " .. seed .. ": " .. promises(input, Layout.Propose(input))).to_equal("seed " .. seed .. ": ok")
+        end
+      end)
+    end
+  end
+
+  it("places side-bar items in the scrambles and leaves some to a TAUR macro, so the item promises are exercised", function()
+    local added, covered = 0, 0
+    for _, spec in ipairs(SPECS) do
+      for seed = 1, SEEDS do
+        local result = Layout.Propose(scrambled(spec, seed))
+        for _ in pairs(result.state.added) do added = added + 1 end
+        covered = covered + #result.covered
+      end
+    end
+    expect(added > 0 and covered > 0).to_equal(true)
+  end)
+
+  it("finds the cross-bar removal it guards: Faerie Fire on the Cat Form bar while the main bar has it", function()
+    local input = druid(parse("4=spell:Faerie Fire,73=macro:TAUR_Attack,74=macro:TAUR_Finisher,78=spell:Faerie Fire"))
+    local result = Layout.Propose(input)
+    expect(promises(input, result)).to_equal("ok")
+    expect(at(result, 4)).to_equal("Faerie Fire")
+    expect(at(result, 76)).to_equal("Faerie Fire")
+    expect(contains(Layout.PreviewText(result, "Feral Combat"), "Cat Form bar 6: Faerie Fire -> empty (Faerie Fire moves to Cat Form bar 4)")).to_equal(true)
+  end)
+
+  it("says a copy that leaves a key stays on the bar's other button, not that it moves there", function()
+    local input = druid(parse("73=macro:TAUR_Attack,74=macro:TAUR_Finisher,76=spell:Rip,78=spell:Rip"), { [1328618] = true })
+    local result = Layout.Propose(input)
+    expect(promises(input, result)).to_equal("ok")
+    local text = Layout.PreviewText(result, "Feral Combat")
+    expect(contains(text, "Cat Form bar 4: Rip -> empty (Rip stays on Cat Form bar 6, its other button)")).to_equal(true)
+  end)
+
+  it("keeps a role spell whose own key is held when its old slot is taken: Fireball stays, unlisted, Frostbolt is not placed", function()
+    local actions = { [1] = { kind = "spell", name = "Fireball" } }
+    for k = 2, 12 do actions[k] = { kind = "macro", name = "M" .. k } end
+    local input = mageInput(actions)
+    local result = Layout.Propose(input)
+    expect(promises(input, result)).to_equal("ok")
+    expect(at(result, 1)).to_equal("Fireball")
+    expect(#result.changes).to_equal(0)
+    local lines = listed(result)
+    expect(has(lines, function(l) return string.sub(l, 1, 9) == "Fireball:" end)).to_equal(false)
+    expect(has(lines, function(l) return l == "Frostbolt: Main bar 1 holds Fireball and its bar has no empty slot to move it to" end)).to_equal(true)
+  end)
+end)
+
+-- A spell on a page for one spec only: specPages (spec tab -> page keys) replaces its pages for that spec, and every
+-- other spec keeps its pages. The owner's example: Protection's Charge on the Defensive Stance page (with Vanguard).
+describe("bar layout: a spell's pages for one spec", function()
+  local roles = { classes = { WARRIOR = {
+    pages = { { key = "battle", page = 7, spells = { 2457 }, label = "Battle Stance bar" },
+      { key = "defensive", page = 8, spells = { 71 }, label = "Defensive Stance bar" } },
+    defaultPages = { "battle", "defensive" },
+    roles = { opener = { spells = { { name = "Charge", pages = { "battle" }, specPages = { Protection = { "battle", "defensive" } } },
+      { name = "Rend", pages = { "battle", "defensive" } } } } } } } }
+  local function propose(spec)
+    return Layout.Propose({ roles = roles, class = "WARRIOR", spec = spec, actions = {}, known = { "Charge", "Rend" },
+      knownId = function(id) return id == 2457 or id == 71 end, macros = {}, plan = {} })
+  end
+
+  it("puts Charge on the opener key 3 of both stance pages for Protection", function()
+    local result = propose("Protection")
+    expect({ at(result, 75), at(result, 87) }).to_equal({ "Charge", "Charge" })
+  end)
+
+  it("keeps Charge on the Battle Stance page alone for Arms, Rend taking the Defensive Stance opener key", function()
+    local result = propose("Arms")
+    expect({ at(result, 75), at(result, 87) }).to_equal({ "Charge", "Rend" })
+  end)
+end)
+
+-- The layout places a role spell only when the character knows it: an unknown higher-priority spell never takes a key.
+describe("bar layout: only known spells are placed", function()
+  local roles = { classes = { MAGE = { pages = { { key = "none", page = 1, label = "Main bar" } }, defaultPages = { "none" },
+    roles = { attack = { spells = { "Frostbolt", "Fireball" } }, control = { spells = { "Frost Nova" } } } } } }
+  local function propose(known)
+    return Layout.Propose({ roles = roles, class = "MAGE", actions = {}, known = known, knownId = function() return false end,
+      macros = {}, plan = {} })
+  end
+
+  it("gives the attack key to Fireball while Frostbolt, listed first, is not known", function()
+    local result = propose({ "Fireball" })
+    expect({ at(result, 1), at(result, 5) }).to_equal({ "Fireball", nil })
+  end)
+
+  it("gives it to Frostbolt once known, and Frost Nova the control key", function()
+    local result = propose({ "Fireball", "Frostbolt", "Frost Nova" })
+    expect({ at(result, 1), at(result, 5) }).to_equal({ "Frostbolt", "Frost Nova" })
+  end)
+end)
+
+-- Every class and spec in data/research: an entry with specPages sits on the key of its role on exactly the pages it
+-- names for that spec (its pages for any other spec), with only it and the forms known.
+describe("bar layout table: a spell's pages follow its spec", function()
+  local checked = 0
+  for _, spec in ipairs(SPECS) do
+    local cls = __roles.classes[spec.class]
+    for role, g in pairs(cls.roles) do
+      for _, e in ipairs(g.spells or {}) do
+        if type(e) == "table" and e.specPages then
+          checked = checked + 1
+          local want = e.specPages[spec.spec] or e.pages or cls.defaultPages
+          local r = (e.spec and e.spec[spec.spec]) or role
+          it(string.format("%s %s: %s on %s", spec.class, spec.spec, e.name, table.concat(want, ", ")), function()
+            local forms = {}
+            for _, p in ipairs(cls.pages) do for _, id in ipairs(p.spells or {}) do forms[id] = true end end
+            local result = Layout.Propose({ roles = __roles, class = spec.class, spec = spec.spec, actions = {}, known = { e.name },
+              knownId = function(id) return forms[id] == true end, macros = {}, plan = {} })
+            for _, p in ipairs(result.pages) do
+              local slot = (p.page - 1) * 12 + (Layout.KEYS[r] or 0)
+              local on = Layout.KEYS[r] ~= nil and at(result, slot) == e.name
+              expect(p.key .. (on and " has it" or " lacks it")).to_equal(p.key .. (onPage(want, p.key) and Layout.KEYS[r] and " has it" or " lacks it"))
+            end
+          end)
+        end
+      end
+    end
+  end
+
+  it("finds the specPages entries it checks", function() expect(checked > 0).to_equal(true) end)
+end)
+
+-- Every class and spec: with half of its role spells known, every spell the proposal places is one the character knows.
+describe("bar layout table: only known spells are placed", function()
+  for _, spec in ipairs(SPECS) do
+    it(string.format("%s %s", spec.class, spec.spec), function()
+      local input = tableInput(spec, true)
+      local keep, known = {}, {}
+      for i, name in ipairs(input.known) do
+        if i % 2 == 0 or not roleOf(spec.class, spec.spec, name) then keep[#keep + 1], known[name] = name, true end
+      end
+      input.known = keep
+      local result = Layout.Propose(input)
+      local placed = 0
+      for _, c in ipairs(result.changes) do
+        if c.to and c.to.kind == "spell" then
+          placed = placed + 1
+          expect(c.to.name .. (known[c.to.name] and " known" or " not known")).to_equal(c.to.name .. " known")
+        end
+      end
+      expect(placed > 0).to_equal(true)
+    end)
+  end
+end)
+
+-- The keys 1 to 5 each mage, priest and warlock spec gets once its spells are known, as the Forever research lists
+-- them (.work/research/forever-bar-roles-mage-priest-warlock, "Expected keys"): each spec knows its class's spells
+-- but the other trees' talents named here. "-" is an empty key.
+local EXPECTED_KEYS = {
+  { "MAGE", "Frost", { "Pyroblast", "Arcane Wrath", "Blast Wave" }, "Frostbolt,Ice Lance,Frostfire Bolt,Cone of Cold,Frost Nova" },
+  { "MAGE", "Fire", { "Ice Lance", "Arcane Wrath" }, "Scorch,Fire Blast,Pyroblast,Blast Wave,Frost Nova" },
+  { "MAGE", "Arcane", { "Ice Lance", "Pyroblast", "Blast Wave" }, "Arcane Blast,Fire Blast,Arcane Wrath,Arcane Explosion,Frost Nova" },
+  { "PRIEST", "Shadow", { "Penance", "Holy Nova" }, "Mind Flay,Mind Blast,Shadow Word: Pain,-,Psychic Scream" },
+  { "PRIEST", "Discipline", { "Holy Nova" }, "Smite,Penance,Holy Fire,-,Psychic Scream" },
+  { "PRIEST", "Holy", { "Penance" }, "Smite,Mind Blast,Holy Fire,Holy Nova,Psychic Scream" },
+  { "WARLOCK", "Affliction", { "Shadowburn" }, "Shadow Bolt,Wrack,Corruption,Rain of Fire,Fear" },
+  { "WARLOCK", "Demonology", { "Shadowburn" }, "Shadow Bolt,Soul Fire,Immolate,Rain of Fire,Fear" },
+  { "WARLOCK", "Destruction", {}, "Shadow Bolt,Shadowburn,Immolate,Rain of Fire,Fear" },
+}
+
+describe("bar layout: the Forever keys of each mage, priest and warlock spec", function()
+  for _, c in ipairs(EXPECTED_KEYS) do
+    it(c[1] .. " " .. c[2] .. ": " .. c[4], function()
+      local lacks, known = {}, {}
+      for _, n in ipairs(c[3]) do lacks[n] = true end
+      for role, g in pairs(__roles.classes[c[1]].roles) do
+        if role ~= "skip" then
+          for _, e in ipairs(g.spells) do
+            local n = type(e) == "string" and e or e.name
+            if not lacks[n] then known[#known + 1] = n end
+          end
+        end
+      end
+      local result = Layout.Propose({ roles = __roles, class = c[1], spec = c[2], actions = {}, known = known,
+        knownId = function() return false end, macros = {}, plan = {} })
+      local keys = {}
+      for k = 1, 5 do keys[k] = at(result, k) or "-" end
+      expect(table.concat(keys, ",")).to_equal(c[4])
+    end)
+  end
+end)
+
+local function playPlanOf(spec)
+  local own = __shared.classes[spec.class] or {}
+  local macros = {}
+  for _, list in ipairs({ spec.macros or {}, __shared.macros, own.macros or {} }) do
+    for _, m in ipairs(list) do macros[#macros + 1] = m end
+  end
+  return { macros = macros, buffs = spec.buffs or own.buffs }
+end
+local PROFILES = {}
+for _, m in ipairs(__roles.modes.list) do if m.select == "profile" then PROFILES[#PROFILES + 1] = m.key end end
+local ForMode = ns.Plan.ForMode
+local function names(plan, mode)
+  for _, m in ipairs(plan.macros or {}) do if m.modes and m.modes[mode] then return true end end
+  for _, b in ipairs(plan.buffs or {}) do
+    for _, k in ipairs(b.modes or {}) do if k == mode then return true end end
+  end
+  return false
+end
+
+local function digest(plan)
+  local parts = {}
+  for _, m in ipairs(plan.macros or {}) do
+    parts[#parts + 1] = m.name .. "|" .. table.concat(m.pages or {}, "/") .. "|" .. tostring(m.bar) .. "|" .. m.body
+  end
+  for _, b in ipairs(plan.buffs or {}) do parts[#parts + 1] = "buff " .. tostring(b.spells[1]) end
+  return table.concat(parts, "\n")
+end
+
+describe("play modes: every class, spec and profile", function()
+  local fellBack, varied = 0, 0
+  for _, spec in ipairs(SPECS) do
+    local plan = playPlanOf(spec)
+    for _, mode in ipairs(PROFILES) do
+      it(string.format("%s %s, %s: %s", spec.class, spec.spec, mode, names(plan, mode) and "its rows apply" or "no row names it, so it plays as the default"), function()
+        local same = digest(ForMode(plan, mode)) == digest(ForMode(plan, nil))
+        expect(same).to_equal(not names(plan, mode))
+      end)
+      if names(plan, mode) then varied = varied + 1 else fellBack = fellBack + 1 end
+    end
+  end
+
+  it("finds both: profiles with rows and profiles that fall back", function()
+    expect(varied > 0 and fellBack > 0).to_equal(true)
+  end)
+
+  it("offers a class only profiles one of its specs has rows for", function()
+    for class, c in pairs(__roles.classes) do
+      for _, mode in ipairs(c.profiles or {}) do
+        local named = false
+        for _, spec in ipairs(SPECS) do if spec.class == class and names(playPlanOf(spec), mode) then named = true end end
+        expect(class .. " " .. mode .. (named and " has rows" or " has none")).to_equal(class .. " " .. mode .. " has rows")
+      end
+    end
+  end)
+
+  it("lists the druid's Tank and Healer, the paladin's Tank, and none for a warrior", function()
+    expect(Layout.Profiles(__roles, "DRUID")).to_equal({ { key = "tank", label = "Tank" }, { key = "healer", label = "Healer" } })
+    expect(Layout.Profiles(__roles, "PALADIN")).to_equal({ { key = "tank", label = "Tank" } })
+    expect(Layout.Profiles(__roles, "WARRIOR")).to_equal({})
+  end)
+end)
+
+do
+  local CS = ns.Facade.CombatSetup
+
+  local function planOf(spec)
+    local own = __shared.classes[spec.class] or {}
+    local macros = {}
+    for _, list in ipairs({ spec.macros or {}, __shared.macros, own.macros or {} }) do
+      for _, m in ipairs(list) do if forSpec(m, spec.spec) then macros[#macros + 1] = m end end
+    end
+    return { macros = macros, buffs = spec.buffs or own.buffs }
+  end
+
+  local function find(list, name)
+    for _, m in ipairs(list or {}) do if m.name == name then return m end end
+  end
+
+  local BY_NAME = { ["DRUID Feral (Damage)"] = __class_druid_feral, ["HUNTER Beast Mastery"] = __class_hunter_beast_mastery,
+    ["PALADIN Retribution"] = __class_paladin_retribution, ["PRIEST Shadow"] = __class_priest_shadow,
+    ["WARRIOR Arms"] = __class_warrior_arms, ["ROGUE Combat"] = __class_rogue_combat }
+  local function specNamed(class, name) return BY_NAME[class .. " " .. name] end
+
+  local NAMES = { [768] = "Cat Form", [5487] = "Bear Form", [9634] = "Dire Bear Form", [779] = "Swipe", [6807] = "Maul",
+    [1328617] = "Lacerate", [6785] = "Ravage", [5221] = "Shred", [1082] = "Claw", [1079] = "Rip",
+    [1328618] = "Ferocious Bite", [407995] = "Primal Bite", [99] = "Demoralizing Roar", [5211] = "Bash", [75] = "Auto Shot" }
+  local function druidEnv(ids, forms)
+    local known = {}
+    for _, id in ipairs(ids) do known[id] = true end
+    return { level = 40, known = function(id) return known[id] == true end, spellName = function(id) return NAMES[id] end,
+      formIndex = function(id) return forms[id] end }
+  end
+  local FERAL = specNamed("DRUID", "Feral (Damage)")
+  local function body(mode, name, env)
+    return (CS.Resolve(find(ForMode(planOf(FERAL), mode).macros, name).body, env))
+  end
+  local CAT_LINE = "[noform:3] Cat Form; [stealth] Shred; [group,nomod:alt][nogroup,mod:alt] Shred; Claw"
+
+  describe("play modes: the druid's caster, Cat Form, Prowl and Bear Form branches", function()
+    local base = { 768, 5487, 779, 6807, 5221, 1082, 1079, 99 }
+
+    it("casts Swipe with Alt and Maul in Bear Form before Lacerate, shifts to Cat Form from caster, Shred in a group and Claw solo", function()
+      expect(body(nil, "TAUR_Attack", druidEnv(base, { [5487] = 1, [768] = 3 }))).to_equal(
+        "#showtooltip\n/cancelform [mod:ctrl]\n/startattack\n/cast [mod:ctrl]; [form:1,mod:alt] Swipe; [form:1] Maul; " .. CAT_LINE)
+    end)
+
+    it("follows Dire Bear Form at the bear index and casts Lacerate once known, Ravage from Prowl once known", function()
+      local ids = { 768, 9634, 779, 6807, 1328617, 6785, 5221, 1082, 1079, 99 }
+      expect(body(nil, "TAUR_Attack", druidEnv(ids, { [9634] = 1, [768] = 3 }))).to_equal(
+        "#showtooltip\n/cancelform [mod:ctrl]\n/startattack\n/cast [mod:ctrl]; [form:1,mod:alt] Swipe; [form:1] Lacerate; "
+          .. "[noform:3] Cat Form; [stealth] Ravage; [group,nomod:alt][nogroup,mod:alt] Shred; Claw")
+    end)
+
+    it("leaves the Bear Form branches out for a druid without a bear form, keeping the Ctrl branch that leaves Cat Form", function()
+      expect(body(nil, "TAUR_Attack", druidEnv({ 768, 5221, 1082, 1079 }, { [768] = 3 }))).to_equal(
+        "#showtooltip\n/cancelform [mod:ctrl]\n/startattack\n/cast [mod:ctrl]; " .. CAT_LINE)
+    end)
+
+    it("shifts to Dire Bear Form instead of Cat Form from caster in the Tank profile", function()
+      expect(body("tank", "TAUR_Attack", druidEnv({ 768, 9634, 779, 6807, 5221, 1082 }, { [9634] = 1, [768] = 3 }))).to_equal(
+        "#showtooltip\n/cancelform [mod:ctrl]\n/startattack\n/cast [mod:ctrl]; [form:1,mod:alt] Swipe; [form:1] Maul; "
+          .. "[noform:3] Dire Bear Form; [stealth] Shred; [group,nomod:alt][nogroup,mod:alt] Shred; Claw")
+    end)
+
+    it("finishes with Primal Bite in Bear Form, Demoralizing Roar before it; Rip in a group and Ferocious Bite solo", function()
+      expect(body(nil, "TAUR_Finisher", druidEnv(base, { [5487] = 1, [768] = 3 }))).to_equal(
+        "#showtooltip\n/startattack\n/cast [form:1] Demoralizing Roar; [group,nomod:alt][nogroup,mod:alt] Rip; Rip")
+      local later = { 768, 5487, 407995, 99, 1079, 1328618 }
+      expect(body(nil, "TAUR_Finisher", druidEnv(later, { [5487] = 1, [768] = 3 }))).to_equal(
+        "#showtooltip\n/startattack\n/cast [form:1] Primal Bite; [group,nomod:alt][nogroup,mod:alt] Rip; Ferocious Bite")
+    end)
+
+    it("fits every body in 255 characters with every spell and both bear forms known, in every profile", function()
+      local all = {}
+      for id in pairs(NAMES) do all[#all + 1] = id end
+      local env = druidEnv(all, { [5487] = 1, [9634] = 4, [768] = 3 })
+      for _, mode in ipairs({ false, "tank", "healer" }) do
+        for _, m in ipairs(ForMode(planOf(FERAL), mode or nil).macros) do
+          local text = CS.Resolve(m.body, env)
+          if text and string.find(m.body, "{form:", 1, true) then
+            expect(m.name .. " " .. tostring(mode) .. " " .. (#text <= 255 and "fits" or ("is " .. #text))).to_equal(m.name .. " " .. tostring(mode) .. " fits")
+          end
+        end
+      end
+    end)
+
+    it("puts the attack and finisher macros on the caster, Cat Form, Prowl and Bear Form pages, Bash's macro on Bear Form only", function()
+      local known = function(id) return id == 768 or id == 5215 or id == 9634 end
+      local slots = Layout.MacroSlots(__roles, "DRUID", ForMode(planOf(FERAL), nil).macros, known)
+      expect(slots.TAUR_Attack).to_equal({ 1, 73, 85, 97 })
+      expect(slots.TAUR_Finisher).to_equal({ 2, 74, 86, 98 })
+      expect(slots.TAUR_Interrupt).to_equal({ 101 })
+    end)
+
+    it("frees the main bar in the Healer profile: Wrath takes key 1, the macros keep the form pages", function()
+      local plan = ForMode(planOf(FERAL), "healer").macros
+      local known = function(id) return id == 768 or id == 5487 end
+      local slots = Layout.MacroSlots(__roles, "DRUID", plan, known)
+      expect(slots.TAUR_Attack).to_equal({ 73, 97 })
+      local macros = {}
+      for _, m in ipairs(plan) do macros[m.name] = true end
+      local env = druidEnv({ 768, 5487, 1082, 6807 }, { [5487] = 1, [768] = 3 })
+      local casts, order, castNames = Layout.Casts(plan, env)
+      local result = Layout.Propose({ roles = __roles, class = "DRUID", spec = "Restoration", mode = "healer", actions = {},
+        known = { "Wrath", "Cat Form", "Bear Form", "Claw", "Maul" }, knownId = known, macros = macros, plan = plan,
+        casts = casts, castOrder = order, castNames = castNames, bound = {} })
+      expect(result.proposed[1].name).to_equal("Wrath")
+      expect(result.proposed[73].name).to_equal("TAUR_Attack")
+      expect(string.find(Layout.PreviewText(result, "Restoration"), "Play profile: Healer.", 1, true) ~= nil).to_equal(true)
+    end)
+  end)
+
+  describe("play modes: each class's own switches", function()
+    it("keeps the warrior's stance interrupt and the rogue's Stealth macro the same in every profile", function()
+      for _, pair in ipairs({ { "WARRIOR", "Arms", "TAUR_Interrupt" }, { "ROGUE", "Combat", "TAUR_Stealth" } }) do
+        local plan = planOf(specNamed(pair[1], pair[2]))
+        for _, mode in ipairs(PROFILES) do
+          expect(find(ForMode(plan, mode).macros, pair[3]).body).to_equal(find(plan.macros, pair[3]).body)
+        end
+      end
+    end)
+
+    it("lays a warrior's stance pages out the same in the Tank profile as with none", function()
+      local known = { "Battle Stance", "Defensive Stance", "Heroic Strike", "Charge", "Rend", "Thunder Clap", "Hamstring", "Taunt" }
+      local function propose(mode)
+        return Layout.SlotMap(Layout.Propose({ roles = __roles, class = "WARRIOR", spec = "Protection", mode = mode, actions = {},
+          known = known, knownId = function(id) return id == 2457 or id == 71 end, macros = {}, plan = {}, casts = {} }))
+      end
+      expect(propose("tank")).to_equal(propose(nil))
+      expect(propose(nil) ~= "").to_equal(true)
+    end)
+
+    it("turns the hunter pet's Growl off in a group and on solo", function()
+      local m = find(planOf(specNamed("HUNTER", "Beast Mastery")).macros, "TAUR_Builder")
+      local text = CS.Resolve(m.body, druidEnv({ 75 }, {}))
+      expect(string.find(text, "/petautocastoff [group] Growl\n/petautocaston [nogroup] Growl", 1, true) ~= nil).to_equal(true)
+    end)
+
+    local GROUP_SPELLS = { [1966] = "Feint", [8017] = "Rockbiter Weapon", [8024] = "Flametongue Weapon", [8232] = "Windfury Weapon" }
+    local function groupEnv(ids)
+      local known = {}
+      for _, id in ipairs(ids) do known[id] = true end
+      return { level = 60, known = function(id) return known[id] == true end, spellName = function(id) return GROUP_SPELLS[id] end }
+    end
+    local function eachSpec(class, check)
+      local count = 0
+      for _, spec in ipairs(SPECS) do
+        if spec.class == class then
+          count = count + 1
+          check(planOf(spec), spec.spec)
+        end
+      end
+      expect(count > 0 and "specs" or ("no " .. class .. " spec")).to_equal("specs")
+    end
+
+    it("turns the Voidwalker's Torment autocast off in a group and on solo for every warlock spec", function()
+      eachSpec("WARLOCK", function(plan, spec)
+        local m = find(plan.macros, "TAUR_PetAttack")
+        local text = m and CS.Resolve(m.body, groupEnv({}))
+        expect(spec .. ": " .. tostring(text and string.find(text, "/petautocastoff [group] Torment\n/petautocaston [nogroup] Torment", 1, true) ~= nil))
+          .to_equal(spec .. ": true")
+      end)
+    end)
+
+    it("casts Feint in a group and nothing solo, for every rogue spec", function()
+      eachSpec("ROGUE", function(plan, spec)
+        local m = find(plan.macros, "TAUR_Feint")
+        expect(spec .. ": " .. tostring(m and CS.Resolve(m.body, groupEnv({ 1966 })))).to_equal(spec .. ": #showtooltip Feint\n/cast [group] Feint")
+      end)
+    end)
+
+    it("keeps Rockbiter Weapon out of a group once Flametongue Weapon is known, and takes Windfury Weapon in both from 30", function()
+      eachSpec("SHAMAN", function(plan, spec)
+        local body = find(plan.macros, "TAUR_Imbue").body
+        expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Rockbiter Weapon; Rockbiter Weapon")
+        expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017, 8024 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Flametongue Weapon; Rockbiter Weapon")
+        expect(spec .. ": " .. CS.Resolve(body, groupEnv({ 8017, 8024, 8232 }))).to_equal(spec .. ": #showtooltip\n/cast [group] Windfury Weapon; Windfury Weapon")
+      end)
+    end)
+
+    it("keeps Righteous Fury up in the Tank profile only", function()
+      local plan = planOf(specNamed("PALADIN", "Retribution"))
+      local spells = { [19740] = "Blessing of Might", [465] = "Devotion Aura", [25780] = "Righteous Fury" }
+      local env = { known = function(id) return spells[id] ~= nil end, spellName = function(id) return spells[id] or ("spell " .. id) end,
+        units = function() return { "player" } end,
+        hasAura = function(_, list)
+          for _, n in ipairs(list) do if n == "Blessing of Might" or n == "Devotion Aura" then return true end end
+          return false
+        end }
+      expect((CS.NextBuff(ForMode(plan, "tank").buffs, env))).to_equal("[@player] Righteous Fury")
+      local line, why = CS.NextBuff(ForMode(plan, nil).buffs, env)
+      expect({ line, why }).to_equal({ nil, "buffed" })
+    end)
+
+    it("tells a druid how to leave a form, and a priest nothing: TAUR_Heal keeps Shadowform", function()
+      local druid = ForMode(planOf(FERAL), nil).macros
+      local all = {}
+      for _, m in ipairs(druid) do all[m.name] = true end
+      expect(Layout.LeaveFormLine(druid, all, { TAUR_Heal = "Side mouse button 4" })).to_equal("Leave a form: Ctrl with key 1 "
+        .. "(TAUR_Attack), or Side mouse button 4 (TAUR_Heal, which then casts). Clicking the lit form button is not checked in game yet.")
+      local priest = planOf(specNamed("PRIEST", "Shadow")).macros
+      local heal = find(priest, "TAUR_Heal")
+      expect(string.find(heal.body, "/cancelform", 1, true)).to_equal(nil)
+      local mine = {}
+      for _, m in ipairs(priest) do mine[m.name] = true end
+      expect(Layout.LeaveFormLine(priest, mine, { TAUR_Heal = "Side mouse button 4" })).to_equal(nil)
+    end)
+  end)
+
+  describe("play modes: a branch the character lacks is left out of its command", function()
+    local env = { known = function(id) return id == 1 or id == 2 end, spellName = function(id) return "S" .. id end,
+      formIndex = function(id) return ({ [10] = 1, [11] = 4 })[id] end }
+
+    it("joins every listed form index the character has with /", function()
+      expect(CS.Resolve("/cast [form:{form:10|11}] {1}", env)).to_equal("/cast [form:1/4] S1")
+      expect(CS.Resolve("/cast [form:{form:12|11}] {1}", env)).to_equal("/cast [form:4] S1")
+    end)
+
+    it("drops only the clause whose optional token resolves to nothing, keeping the rest of the line", function()
+      expect(CS.Resolve("/cast [mod:ctrl]; [form:{?form:12}] {1}; [mod:alt] {?3}; {2}", env)).to_equal("/cast [mod:ctrl]; S2")
+      expect(CS.Resolve("/cast [form:{?form:10}] {1}; {2}", env)).to_equal("/cast [form:1] S1; S2")
+    end)
+
+    it("drops a single-clause line as before, and a line left with no clause", function()
+      expect(CS.Resolve("#showtooltip\n/cast {?3}\n/cast {1}", env)).to_equal("#showtooltip\n/cast S1")
+      expect(CS.Resolve("#showtooltip\n/cast [mod:alt] {?3}; {?4}\n/cast {1}", env)).to_equal("#showtooltip\n/cast S1")
+    end)
+  end)
+
+end
+
+local function specFor(class, name)
+  for _, s in ipairs(SPECS) do if s.class == class and s.spec == name then return s end end
+end
+
+local HEARTH = { id = 6948, name = "Hearthstone", minLevel = 0 }
+local LINEN = { id = 1251, name = "Linen Bandage", minLevel = 0 }
+local KODO = { id = 71, name = "Gray Kodo", faction = "Horde", usable = true }
+local HORSE = { id = 6, name = "Brown Horse", faction = "Alliance", usable = true }
+
+local function itemInput(class, name, bags, extra)
+  local input = tableInput(specFor(class, name), true)
+  input.fillItems, input.level, input.faction, input.bags, input.mounts = true, 30, "Horde", bags, {}
+  for _, m in ipairs({ "TAUR_Panic", "TAUR_Bandage", "TAUR_EatDrink", "TAUR_Camp", "TAUR_Fish" }) do input.macros[m] = nil end
+  for k, v in pairs(extra or {}) do input[k] = v end
+  return input
+end
+
+local function sideItems(result)
+  local list = {}
+  for slot = 25, 72 do
+    if result.state.added[slot] then list[#list + 1] = slot .. "=" .. result.proposed[slot].name end
+  end
+  return table.concat(list, ",")
+end
+
+describe("bar layout table: side-bar items fill empty slots only", function()
+  it("puts the Hearthstone on the first empty Bar 4 slot and moves nothing the player placed", function()
+    local input = itemInput("WARRIOR", "Arms", { HEARTH })
+    input.actions[25] = { kind = "spell", name = "Bloodrage" }
+    input.actions[61] = { kind = "macro", name = "My Macro" }
+    local result = Layout.Propose(input)
+    expect(sideItems(result)).to_equal("26=Hearthstone")
+    for slot = 1, 120 do
+      if input.actions[slot] then expect(Layout.Same(result.proposed[slot] or input.actions[slot], input.actions[slot])).to_equal(true) end
+    end
+    expect(promises(input, result)).to_equal("ok")
+    expect(contains(Layout.PreviewText(result, "Arms"), "  Bar 4 button 2: empty -> Hearthstone (item)")).to_equal(true)
+  end)
+
+  it("places no mount the character does not know, nor one of the other faction", function()
+    expect(sideItems(Layout.Propose(itemInput("WARRIOR", "Arms", {})))).to_equal("")
+    expect(sideItems(Layout.Propose(itemInput("WARRIOR", "Arms", {}, { mounts = { HORSE } })))).to_equal("")
+    expect(sideItems(Layout.Propose(itemInput("WARRIOR", "Arms", {}, { mounts = { { id = 9, name = "Hidden", usable = false } } })))).to_equal("")
+  end)
+
+  it("gives the Horde its Kodo and the Alliance its horse, each on Bar 4 button 1", function()
+    local both = { HORSE, KODO }
+    local horde = Layout.Propose(itemInput("WARRIOR", "Arms", {}, { mounts = both }))
+    local alliance = Layout.Propose(itemInput("WARRIOR", "Arms", {}, { mounts = both, faction = "Alliance" }))
+    expect(sideItems(horde)).to_equal("25=Gray Kodo")
+    expect(sideItems(alliance)).to_equal("25=Brown Horse")
+    expect(contains(Layout.PreviewText(horde, "Arms"), "  Bar 4 button 1: empty -> Gray Kodo (mount)")).to_equal(true)
+  end)
+
+  it("places no potion with none in the bags, and the strongest one the level can use when there are", function()
+    expect(sideItems(Layout.Propose(itemInput("MAGE", "Frost", { HEARTH })))).to_equal("25=Hearthstone")
+    local bags = { { id = 13446, name = "Major Healing Potion", minLevel = 45 }, { id = 858, name = "Lesser Healing Potion", minLevel = 3 },
+      { id = 929, name = "Healing Potion", minLevel = 12 } }
+    expect(sideItems(Layout.Propose(itemInput("MAGE", "Frost", bags)))).to_equal("49=Healing Potion")
+  end)
+
+  it("names the item that finds no empty slot on its bars", function()
+    local input = itemInput("ROGUE", "Combat", { HEARTH }, { mounts = { KODO } })
+    for slot = 25, 35 do input.actions[slot] = { kind = "macro", name = "M" .. slot } end
+    for slot = 61, 72 do input.actions[slot] = { kind = "macro", name = "N" .. slot } end
+    local result = Layout.Propose(input)
+    expect(sideItems(result)).to_equal("36=Hearthstone")
+    expect(has(listed(result), function(l) return l == "Gray Kodo: no empty slot on Bar 4 (right) or Bar 2 (bottom left)" end)).to_equal(true)
+    expect(contains(Layout.PreviewText(result, "Combat"), "Not placed: Gray Kodo (no empty slot on Bar 4 (right) or Bar 2 (bottom left))")).to_equal(true)
+  end)
+
+  it("takes Bar 2 from its last button once the group's own bar is full", function()
+    local input = itemInput("PRIEST", "Shadow", { LINEN })
+    for slot = 49, 60 do input.actions[slot] = { kind = "macro", name = "M" .. slot } end
+    expect(sideItems(Layout.Propose(input))).to_equal("72=Linen Bandage")
+  end)
+
+  it("places nothing already on a bar: the Hearthstone on the main bar, a mount, a weaker potion of the same list", function()
+    local input = itemInput("MAGE", "Frost", { HEARTH, { id = 929, name = "Healing Potion", minLevel = 12 } }, { mounts = { KODO } })
+    input.actions[9] = { kind = "item", id = 6948, name = "Hearthstone" }
+    input.actions[40] = { kind = "summonmount", id = 14, name = "Black Wolf" }
+    input.actions[50] = { kind = "item", id = 858, name = "Lesser Healing Potion" }
+    local result = Layout.Propose(input)
+    expect(sideItems(result)).to_equal("")
+    expect(has(result.changes, function(c) return c.slot >= 25 and c.slot <= 72 end)).to_equal(false)
+  end)
+
+  it("leaves a potion to TAUR_Panic and a bandage to TAUR_Bandage when they exist, and says so", function()
+    local input = itemInput("DRUID", "Feral (Damage)", { LINEN, { id = 929, name = "Healing Potion", minLevel = 12 } })
+    input.macros.TAUR_Panic, input.macros.TAUR_Bandage = true, true
+    local result = Layout.Propose(input)
+    expect(sideItems(result)).to_equal("")
+    expect(contains(Layout.PreviewText(result, "Feral"), "Left to the TAUR macro that uses it: Healing Potion (TAUR_Panic), Linen Bandage (TAUR_Bandage)")).to_equal(true)
+  end)
+
+  it("places the highest-level food and drink, a Refreshment once for both, and each engineering device", function()
+    local foods = { { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food" },
+      { id = 4541, name = "Freshly Baked Bread", minLevel = 15, spell = "Food" }, { id = 1179, name = "Ice Cold Milk", minLevel = 15, spell = "Drink" },
+      { id = 4384, name = "Explosive Sheep", minLevel = 0 }, { id = 18232, name = "Field Repair Bot 74A", minLevel = 0 } }
+    expect(sideItems(Layout.Propose(itemInput("WARRIOR", "Arms", foods)))).to_equal(
+      "37=Field Repair Bot 74A,38=Explosive Sheep,49=Freshly Baked Bread,50=Ice Cold Milk")
+    local refresh = { { id = 900001, name = "Conjured Refreshment", minLevel = 5, spell = "Refreshment" } }
+    expect(sideItems(Layout.Propose(itemInput("WARRIOR", "Arms", refresh)))).to_equal("49=Conjured Refreshment")
+  end)
+
+  it("puts the Hearthstone and a bandage on the same buttons for every class, applies, undoes and keeps on a second preview", function()
+    for _, c in ipairs({ { "DRUID", "Feral (Damage)" }, { "WARRIOR", "Arms" }, { "MAGE", "Frost" }, { "ROGUE", "Combat" }, { "PRIEST", "Shadow" } }) do
+      local input = itemInput(c[1], c[2], { HEARTH, LINEN })
+      local result = Layout.Propose(input)
+      expect(c[1] .. ": " .. sideItems(result)).to_equal(c[1] .. ": 25=Hearthstone,49=Linen Bandage")
+      expect(c[1] .. ": " .. tableVerdict(input, result)).to_equal(c[1] .. ": ok")
+    end
+  end)
+
+  it("proposes no item with fillItems off", function()
+    local input = itemInput("WARRIOR", "Arms", { HEARTH, LINEN }, { mounts = { KODO } })
+    input.fillItems = false
+    expect(sideItems(Layout.Propose(input))).to_equal("")
+  end)
 end)

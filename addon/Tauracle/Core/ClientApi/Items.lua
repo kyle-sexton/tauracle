@@ -147,6 +147,89 @@ function ClientApi.BagConsumables()
   return list
 end
 
+--- Every distinct item in the bags: { { id, spell, questId, active } }, spell the name of the item's use spell (nil when
+--- it has none or is not loaded yet), questId the quest the client ties the item to and active whether that quest is in
+--- the log (C_Container.GetContainerItemQuestInfo: an item with a questId and active false starts that quest). Both
+--- calls as EnhanceQoLQuickActions/QuestItems.lua reads them on Forever.
+function ClientApi.BagItems()
+  local list, seen = {}, {}
+  local itemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+  local questInfo = C_Container.GetContainerItemQuestInfo
+  for bag = 0, 4 do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+      local id = plain(C_Container.GetContainerItemID(bag, slot))
+      if id and not seen[id] then
+        seen[id] = true
+        local info = questInfo and questInfo(bag, slot)
+        list[#list + 1] = { id = id, spell = itemSpell and plain((itemSpell(id))) or nil,
+          questId = info and plain(info.questID) or nil, active = info ~= nil and plain(info.isActive) == true }
+      end
+    end
+  end
+  return list
+end
+
+function ClientApi.BagUsables()
+  local list, seen = {}, {}
+  local itemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+  for bag = 0, 4 do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) do
+      local id = plain(C_Container.GetContainerItemID(bag, slot))
+      if id and not seen[id] then
+        seen[id] = true
+        local name, _, _, _, minLevel = C_Item.GetItemInfo(id)
+        if plain(name) then
+          list[#list + 1] = { id = id, name = plain(name), minLevel = plain(minLevel) or 0,
+            spell = itemSpell and plain((itemSpell(id))) or nil }
+        end
+      end
+    end
+  end
+  return list
+end
+
+--- The usable item the quest log names for each quest in it: { [questId] = itemId } (GetQuestLogSpecialItemInfo, as
+--- Questie's tracker reads it), leaving out a finished quest's item unless the log says to show it when complete; {}
+--- on a client without the call.
+function ClientApi.QuestLogSpecialItems()
+  local out = {}
+  if type(GetQuestLogSpecialItemInfo) ~= "function" then return out end
+  local count = C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries() or GetNumQuestLogEntries()
+  for i = 1, plain(count) or 0 do
+    local info = C_QuestLog.GetInfo and C_QuestLog.GetInfo(i)
+    local questId = info and not plain(info.isHeader) and plain(info.questID)
+    if questId and questId ~= 0 then
+      local link, _, _, showWhenComplete = GetQuestLogSpecialItemInfo(i)
+      local itemId = tonumber(string.match(plain(link) or "", "item:(%d+)") or "")
+      if itemId and (not ClientApi.IsQuestComplete(questId) or plain(showWhenComplete)) then out[questId] = itemId end
+    end
+  end
+  return out
+end
+
+function ClientApi.TrackerQuests(questIds)
+  local out = {}
+  local watchType = C_QuestLog and C_QuestLog.GetQuestWatchType
+  local tracker = ObjectiveTrackerFrame
+  if type(watchType) ~= "function" then return out end
+  if tracker and tracker.IsShown and not tracker:IsShown() then return out end
+  if tracker and tracker.IsCollapsed and tracker:IsCollapsed() then return out end
+  for _, questId in ipairs(questIds or {}) do
+    -- Watch type 0 is a watch: https://warcraft.wiki.gg/wiki/API_C_QuestLog.GetQuestWatchType
+    if plain(watchType(questId)) ~= nil then out[questId] = true end
+  end
+  return out
+end
+
+--- Shows the game's tooltip for an item beside `owner`, then each of `lines` (gray) under it. Read only.
+function ClientApi.ShowItemTooltip(owner, itemId, lines)
+  if not GameTooltip or (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) then return end
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  GameTooltip:SetItemByID(itemId)
+  for _, line in ipairs(lines or {}) do GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true) end
+  GameTooltip:Show()
+end
+
 function ClientApi.ItemCount(itemId)
   local count = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemId) or (GetItemCount and GetItemCount(itemId))
   return plain(count) or 0

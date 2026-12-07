@@ -30,6 +30,14 @@ function ClientApi.LoadAddOn(name)
   return loaded and true or false, plain(reason)
 end
 
+function ClientApi.AddOnMemoryKB(name)
+  local update = (C_AddOns and C_AddOns.UpdateAddOnMemoryUsage) or UpdateAddOnMemoryUsage
+  local usage = (C_AddOns and C_AddOns.GetAddOnMemoryUsage) or GetAddOnMemoryUsage
+  if not (update and usage) then return nil end
+  update()
+  return plain(usage(name))
+end
+
 local function addonLoaded(name)
   local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
   return isLoaded ~= nil and isLoaded(name) == true
@@ -115,7 +123,16 @@ function ClientApi.ActionAt(slot)
   if not kind then return nil end
   if kind == "macro" then return { kind = kind, name = plain(GetActionText(slot)) or "macro" } end
   if kind == "spell" then return { kind = kind, id = id, name = ClientApi.SpellName(id) or ("spell " .. tostring(id)) } end
-  if kind == "item" then return { kind = kind, id = id, name = plain((C_Item.GetItemInfo(id))) or ("item " .. tostring(id)) } end
+  if kind == "item" then
+    local itemSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    return { kind = kind, id = id, name = plain((C_Item.GetItemInfo(id))) or ("item " .. tostring(id)),
+      spell = itemSpell and plain((itemSpell(id))) or nil }
+  end
+  if kind == "summonmount" then
+    local journal = C_MountJournal
+    local name = journal and journal.GetMountInfoByID and plain((journal.GetMountInfoByID(id)))
+    return { kind = kind, id = id, name = name or "mount" }
+  end
   return { kind = kind, id = id, name = kind }
 end
 
@@ -151,6 +168,14 @@ function ClientApi.PlaceMacro(name, slot)
   return ClientApi.HasAction(slot)
 end
 
+-- C_MountJournal.Pickup takes a displayed-list index, not a mount id: https://warcraft.wiki.gg/wiki/API_C_MountJournal.Pickup
+local function pickupMount(mountId)
+  local journal = C_MountJournal
+  for i = 1, plain(journal.GetNumDisplayedMounts()) or 0 do
+    if plain((select(12, journal.GetDisplayedMountInfo(i)))) == mountId then return journal.Pickup(i) end
+  end
+end
+
 function ClientApi.PlaceSaved(action, slot)
   if ClientApi.InCombat() or ClientApi.HasAction(slot) or GetCursorInfo() then return false end
   local pickup, what
@@ -160,8 +185,10 @@ function ClientApi.PlaceSaved(action, slot)
     pickup, what = (C_Spell and C_Spell.PickupSpell) or PickupSpell, action.id
   elseif action.kind == "item" then
     pickup, what = (C_Item and C_Item.PickupItem) or PickupItem, action.id
+  elseif action.kind == "summonmount" and C_MountJournal then
+    pickup, what = pickupMount, action.id
   end
-  if not pickup or what == nil or not pcall(pickup, what) then return false end
+  if not pickup or what == nil or not ClientApi.Protect("PlaceSaved", function() pickup(what) return true end)() then return false end
   if not GetCursorInfo() then return false end
   PlaceAction(slot)
   ClearCursor()

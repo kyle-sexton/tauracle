@@ -20,6 +20,7 @@
 -- loads: addon/Tauracle/Features/Quests/Spots.lua
 -- loads: addon/Tauracle/Features/Quests/Share.lua
 -- loads: addon/Tauracle/Features/Quests/Learn.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
@@ -45,7 +46,7 @@ api.QuestLogIds = function() return log end
 api.QuestObjectives = function(q) return objectives[q] or {} end
 api.QuestObjectiveDone = function(q, i) return objectives[q] and objectives[q][i] and objectives[q][i].finished end
 
-ns.AreaToUiMap = { [17] = 1413, [16593] = 2400 }
+TauracleData = { zones = { [17] = { 1413 }, [16593] = { 2400 } } }
 ns.NextStepSeed = {
   version = "test",
   spots = {

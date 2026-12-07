@@ -47,3 +47,16 @@ for (const [value, id] of ARGS) {
     else assert.throws(() => questIdArg(value), (e) => e instanceof Error && e.message.includes('--quest') && e.message.includes(JSON.stringify(value)));
   });
 }
+
+const TURNINS = [
+  { shape: 'a positive turn-in keeps its reward', line: '.turnin 1339,2', element: { kind: 'turnin', questId: 1339, reward: 2 } },
+  { shape: 'a negative turn-in is the quest, skipped when missing', line: '.turnin -414', element: { kind: 'turnin', questId: 414, skipIfMissing: true } },
+  { shape: 'a negative turn-in with a reward is skipped when incomplete too, its reward dropped', line: '.turnin -92709,1',
+    element: { kind: 'turnin', questId: 92709, skipIfMissing: true, skipIfIncomplete: true } },
+];
+
+for (const c of TURNINS) {
+  test(`compiled turn-in (RXPGuides functions.lua addon.functions.turnin): ${c.shape}`, () => {
+    assert.deepEqual(guide([c.line]).steps[0].elements, [c.element]);
+  });
+}

@@ -53,6 +53,14 @@ function ClientApi.ShowSpellTooltip(owner, spellId, lines)
   GameTooltip:Show()
 end
 
+function ClientApi.ShowTextTooltip(owner, lines)
+  if not GameTooltip or (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) or not (lines and lines[1]) then return end
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  GameTooltip:SetText(lines[1], 1, 1, 1, 1, true)
+  for i = 2, #lines do GameTooltip:AddLine(lines[i], 0.8, 0.8, 0.8, true) end
+  GameTooltip:Show()
+end
+
 function ClientApi.HideTooltip()
   if GameTooltip and not (GameTooltip.IsForbidden and GameTooltip:IsForbidden()) then GameTooltip:Hide() end
 end
@@ -198,11 +206,21 @@ function ClientApi.UnspentTalentPoints()
 end
 
 function ClientApi.FormIndex(spellId)
-  for index = 1, plain(GetNumShapeshiftForms()) or 0 do
+  local count, name, byName = plain(GetNumShapeshiftForms()) or 0, nil, nil
+  for index = 1, count do
     local _, _, _, formSpell = GetShapeshiftFormInfo(index)
-    if plain(formSpell) == spellId then return index end
+    formSpell = plain(formSpell)
+    if formSpell == spellId then return index end
+    if formSpell and not byName then
+      name = name or ClientApi.SpellName(spellId) or false
+      if name and ClientApi.SpellName(formSpell) == name then byName = index end
+    end
   end
-  return nil
+  return byName
+end
+
+function ClientApi.InForm()
+  return GetShapeshiftForm ~= nil and (plain(GetShapeshiftForm()) or 0) > 0
 end
 
 function ClientApi.ComboPoints() return plain(GetComboPoints("player", "target")) end

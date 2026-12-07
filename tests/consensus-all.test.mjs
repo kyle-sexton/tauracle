@@ -171,6 +171,23 @@ test('a read stopped by --cache-only or the page budget is no failed fetch: noth
   assert.ok(plain.state[30].failed, 'the same quest records failures when the fetch itself fails');
 });
 
+test('a read stopped by another run holding the ledger lock (tools/web.mjs withLock) is no failed fetch: nothing is recorded', async () => {
+  const r = await runConsensus(harness({ error: 'could not take X:\\work\\data\\refresh.json.lock' }).deps);
+  assert.equal(r.state[30]?.failed, undefined);
+  assert.ok(r.lines.at(-1).includes(' failed=0 '));
+});
+
+for (const [name, error, reason] of [
+  ['a Windows path', "ENOENT: no such file or directory, open 'X:\\work\\cache\\page.html'", "ENOENT: no such file or directory, open 'page.html'"],
+  ['a POSIX path', 'EACCES: permission denied, open /srv/work/cache/page.html', 'EACCES: permission denied, open page.html'],
+  ['a url, which stays', 'https://www.wowhead.com/forever/item=15883: HTTP 404', 'https://www.wowhead.com/forever/item=15883: HTTP 404'],
+]) {
+  test(`a failure record keeps no machine path: ${name}`, async () => {
+    const r = await runConsensus({ ...harness({ error }).deps, questIds: [30] });
+    assert.equal(r.state[30].failed[`${WH}/item=15883`].reason, reason);
+  });
+}
+
 const UNREAD = [
   ['the quest page is not cached under --cache-only', { questIds: [30, 33] }, { error: 'not cached (--cache-only or --dry-run reads no network)', pages: {} }],
   ['the page budget is spent', { questIds: [30, 33], maxPages: 0 }, {}],

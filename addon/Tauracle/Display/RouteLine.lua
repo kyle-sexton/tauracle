@@ -13,7 +13,7 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
-local RouteLine = { WIDTH = 400, NEXT = 3 }
+local RouteLine = { WIDTH = 400, NEXT = 3, TOP = -110, ALSO = 100, placed = {} }
 
 local DOT = " \194\183 "
 local GOLD, DIM, WARN = "|cffffd100", "|cff9d9d9d", "|cffff8040"
@@ -41,6 +41,13 @@ function RouteLine.Progress(text, done, need)
   name = name and string.gsub(name, "%s+[Ss]lain$", "")
   if not name or name == "" then return count end
   return name .. " " .. count
+end
+
+function RouteLine.AlsoLine(also, look, max)
+  local text, done, need = look.progress(also.questId, also.objective or 1)
+  local count = need and RouteLine.Progress(text, done, need)
+  local words = max and RouteLine.Short(also.text, max - (count and #count + 3 or 0)) or also.text
+  return "Also: " .. words .. (count and (DOT .. count) or "")
 end
 
 local function why(q, look)
@@ -73,8 +80,9 @@ function RouteLine.Describe(step, view, look, waiting, note)
   local blocked, seenObjective, objectiveQuest, briefs, open, xpQuests = {}, {}, nil, {}, false, {}
   for _, e in ipairs(step.elements or {}) do
     local status = look.status(e)
-    open = open or status == "open"
-    if status == "open" and e.text then
+    local held = status == "unfinished" and e.kind == "turnin"
+    open = open or status == "open" or held
+    if (status == "open" or held) and e.text then
       if model.action then
         model.more = model.more + 1
       else
@@ -91,7 +99,7 @@ function RouteLine.Describe(step, view, look, waiting, note)
     elseif status == "unavailable" then
       blocked[#blocked + 1] = e
     end
-    if status == "open" and e.kind == "complete" and e.questId then
+    if ((status == "open" and e.kind == "complete") or held) and e.questId then
       local first, last = e.objective or 1, e.objective or look.objectives(e.questId)
       for i = first, last do
         local key = e.questId .. ":" .. i
@@ -140,7 +148,17 @@ function RouteLine.Plain(view)
     full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
 end
 
+local GUIDE_NAME = 20
+
+--- The label of an upcoming step from another guide than `from`: "<short guide name> #<index>" (the Realign line's
+--- naming), nil for a step of the same guide, an inserted stop or one with no guide name.
+function RouteLine.GuideTag(step, from)
+  if step.variant == "inserted" or not step.index or not step.guide or step.guide == from then return nil end
+  return RouteLine.Short(step.guide, GUIDE_NAME) .. " #" .. step.index
+end
+
 local function tag(model)
+  if model.guideTag then return model.guideTag end
   if model.number then return model.number end
   local label, action = model.label, model.action or ""
   if label and string.lower(string.sub(action, 1, #label)) ~= string.lower(label) then return label end
@@ -189,6 +207,7 @@ function RouteLine.Compact(model)
   if model.nearby then lines[#lines + 1] = RouteLine.Short(model.nearby, 70) end
   if model.reason then lines[#lines + 1] = DIM .. RouteLine.Short(model.reason, 70) .. "|r" end
   if model.later then lines[#lines + 1] = DIM .. RouteLine.Short(model.later, 70) .. "|r" end
+  if model.also then lines[#lines + 1] = DIM .. model.also .. "|r" end
   local others = otherWarnings(model)
   if model.danger then
     lines[#lines + 1] = dangerLine(RouteLine.Short(model.danger.text, 56)) .. (#others > 0 and (" (+" .. #others .. ")") or "")
@@ -215,6 +234,10 @@ function RouteLine.Detail(model, upcoming)
   end
   if model.nearby then lines[#lines + 1] = model.nearby end
   if model.later then lines[#lines + 1] = DIM .. model.later .. "|r" end
+  if model.alsoFull then lines[#lines + 1] = DIM .. model.alsoFull .. "|r" end
+  if model.mode then
+    lines[#lines + 1] = DIM .. model.mode .. ": click it to change; Settings, Combat turns auto switching off.|r"
+  end
   if upcoming and #upcoming > 0 then
     lines[#lines + 1] = GOLD .. "Next|r"
     for _, m in ipairs(upcoming) do lines[#lines + 1] = DIM .. RouteLine.Headline(m, true) .. "|r" end
@@ -249,6 +272,8 @@ local function lookFor(ctx, st)
   }
 end
 
+local MODE_H = 12
+
 local BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
   insets = { left = 3, right = 3, top = 3, bottom = 3 } }
 
@@ -263,6 +288,24 @@ local function savePosition(frame)
   if ns.Settings.adapter then ns.Settings:Remember("stepFrame", { point = point, relativePoint = relativePoint, x = x, y = y }) end
 end
 
+function RouteLine.DefaultRect()
+  return { left = -RouteLine.WIDTH / 2, right = RouteLine.WIDTH / 2, top = RouteLine.TOP }
+end
+
+function RouteLine:Rect(parent)
+  local f = self.frame
+  local left, right, top = f and f:GetLeft(), f and f:GetRight(), f and f:GetTop()
+  local w, h = parent and parent.GetWidth and parent:GetWidth(), parent and parent.GetHeight and parent:GetHeight()
+  if not (left and right and top and w and h) then return RouteLine.DefaultRect() end
+  return { left = left - w / 2, right = right - w / 2, top = top - h }
+end
+
+function RouteLine:OnPlace(fn) self.placed[#self.placed + 1] = fn end
+
+function RouteLine:Placed()
+  for _, fn in ipairs(self.placed) do fn() end
+end
+
 local function build()
   local parent = api.Global("UIParent")
   local frame = api.CreateFrame("Frame", "TauracleRouteLine", parent, "BackdropTemplate")
@@ -272,7 +315,7 @@ local function build()
     frame:ClearAllPoints()
     frame:SetPoint(saved.point, parent, saved.relativePoint or saved.point, saved.x or 0, saved.y or 0)
   elseif not frame:IsUserPlaced() then
-    frame:SetPoint("TOP", parent, "TOP", 0, -110)
+    frame:SetPoint("TOP", parent, "TOP", 0, RouteLine.TOP)
   end
   frame:SetBackdrop(BACKDROP)
   frame:SetBackdropColor(0, 0, 0, 0.6)
@@ -288,6 +331,7 @@ local function build()
     f:StopMovingOrSizing()
     f:SetUserPlaced(false)
     savePosition(f)
+    RouteLine:Placed()
   end)
   frame:SetScript("OnEnter", function() RouteLine:Expand(true) end)
   frame:SetScript("OnLeave", leave)
@@ -296,6 +340,21 @@ local function build()
   frame.text:SetWidth(RouteLine.WIDTH - 16)
   frame.text:SetJustifyH("CENTER")
   return frame
+end
+
+local function buildMode(frame)
+  local b = api.CreateFrame("Button", nil, frame)
+  b:SetHeight(MODE_H)
+  b:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 4)
+  b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.text:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+  b:SetScript("OnClick", api.Protect("RouteLine.Mode", function()
+    local context = ns.Facade.Context
+    if context then context:NextChoice() end
+  end))
+  b:SetScript("OnEnter", function() RouteLine:Expand(true) end)
+  b:SetScript("OnLeave", leave)
+  return b
 end
 
 local function buildDetail(frame)
@@ -328,6 +387,14 @@ local function buildDetail(frame)
     if route then route:AimNearby() end
   end))
   d.flight:SetScript("OnLeave", leave)
+  d.threat = api.CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
+  d.threat:SetSize(90, 20)
+  d.threat:SetPoint("LEFT", d.flight, "RIGHT", 6, 0)
+  d.threat:SetText("Do it now")
+  d.threat:SetScript("OnClick", api.Protect("RouteLine.Unhold", function()
+    if RouteLine.held and ns.ThreatHolds then ns.ThreatHolds:Override(RouteLine.held) end
+  end))
+  d.threat:SetScript("OnLeave", leave)
   d.gear = api.CreateFrame("Button", nil, d)
   d.gear:SetSize(20, 20)
   d.gear:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -8, 6)
@@ -347,9 +414,13 @@ function RouteLine:Upcoming(n)
   local out = {}
   local first = self.inserted and 1 or 2
   local items = ns.RoutePort.Upcoming(self.steps, self.ctx, self.st, n + first - 1)
+  local from = self.step and self.step.guide
+  if self.inserted and items[1] then from = items[1].step.guide end
   for i = first, #items do
     local step = items[i].step
-    out[#out + 1] = RouteLine.Describe(step, route:View(step, self.ctx, self.st, items[i].passed), self.look, items[i].passed)
+    local model = RouteLine.Describe(step, route:View(step, self.ctx, self.st, items[i].passed), self.look, items[i].passed)
+    model.guideTag = RouteLine.GuideTag(step, from)
+    out[#out + 1] = model
   end
   return out
 end
@@ -367,6 +438,7 @@ function RouteLine:Expand(open)
   d:SetHeight((d.text:GetStringHeight() or 14) + 42)
   if self.step then d.skip:Show() else d.skip:Hide() end
   if self.nearby then d.flight:Show() else d.flight:Hide() end
+  if self.held then d.threat:Show() else d.threat:Hide() end
   d:Show()
 end
 
@@ -386,9 +458,33 @@ function RouteLine:Paint()
   if not (frame and view) then return end
   self.model = self.step and RouteLine.Describe(self.step, view, self.look, self.waiting, self.note) or RouteLine.Plain(view)
   self.model.danger, self.model.later, self.model.nearby = self.danger, self.later, self.nearby
+  self.model.mode = self.mode
+  local also = self.step and self.position and ns.RoutePort.Also(self.steps, self.ctx, self.st, self.position,
+    (api.PlayerMapPosition()))
+  if also then
+    self.model.also = RouteLine.AlsoLine(also, self.look, RouteLine.ALSO)
+    self.model.alsoFull = RouteLine.AlsoLine(also, self.look)
+  end
   if ns.Arrow then ns.Arrow.stepLabel = RouteLine.ArrowLabel(self.model) end
   frame.text:SetText(RouteLine.Compact(self.model))
-  frame:SetHeight((frame.text:GetStringHeight() or 14) + 12)
+  local height = (frame.text:GetStringHeight() or 14) + 12
+  if self.mode then
+    self.modeButton = self.modeButton or buildMode(frame)
+    local b = self.modeButton
+    b.text:SetText(DIM .. self.mode .. "|r")
+    b:SetWidth((b.text:GetStringWidth() or 100) + 4)
+    b:Show()
+    height = height + MODE_H
+  elseif self.modeButton then
+    self.modeButton:Hide()
+  end
+  frame:SetHeight(height)
+end
+
+function RouteLine:SetMode(text)
+  if text == self.mode then return end
+  self.mode = text
+  self:Paint()
 end
 
 function RouteLine:SetDanger(danger)
@@ -413,6 +509,7 @@ function RouteLine:Render()
     self.step, self.model = nil, nil
     if ns.Arrow then ns.Arrow.stepLabel = nil end
     if self.frame then self.frame:Hide() end
+    self:Placed()
     return
   end
   self.frame = self.frame or build()
@@ -426,10 +523,13 @@ function RouteLine:Render()
   self.ctx, self.st, self.look = ctx, st, ctx and lookFor(ctx, st)
   self.step, self.steps, self.waiting = current and current.value, current and current.steps, current and current.waiting
   self.note, self.inserted = current and current.note, current and current.inserted
+  self.position = current and not current.inserted and current.position or nil
   self.later = current and current.later and current.later.text or nil
+  self.held = current and current.later and current.later.held and current.later.questId or nil
   self:Paint()
   if not self.combatHidden then self.frame:Show() end
   if self.expanded then self:Expand(true) end
+  self:Placed()
 end
 
 function RouteLine:Show(view)
@@ -438,6 +538,10 @@ function RouteLine:Show(view)
   self.queued = true
   ns.CombatQueue:Run(function() RouteLine:Render() end)
 end
+
+ns.Events:On("ZONE_CHANGED_NEW_AREA", function()
+  if RouteLine.step then RouteLine:Paint() end
+end)
 
 ns.Events:On("QUEST_LOG_UPDATE", function()
   if RouteLine.repaintQueued or not RouteLine.step then return end

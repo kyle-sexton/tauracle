@@ -6,21 +6,32 @@
 // Credit limits (data/refresh.json `web`, shared by every process through a lock file): no firecrawl call at or
 // below the floor of remaining credits; `daily` allows dailyCap credits a day, `research` a total researchBudget
 // (null: no cap for either). tauracle.config.json `webLimits` overrides each (webLimits()), plus:
-//   failureRetryDays  a url whose last fetch failed is not fetched again for this many days unless opts.force
+//   failureRetryDays  a url whose last fetch failed permanently is not fetched again for this many days unless
+//                     opts.force
 //   hosts             { <host>|'*': { concurrency, minIntervalMs } } for plain requests (createLimiter)
+//
+// Failure classes (failureClass): transient is HTTP 5xx, 429, a network error or timeout, a challenge page, a
+// firecrawl CLI error whose text shows one of those or that never reached firecrawl (error.reached === false), and a
+// failed credit-usage check; everything else (404, 410, ...) is permanent. A transient failure is retried within
+// the call opts.retries times (default 2) after RETRY.delaysMs (1 s, 4 s) or the reply's Retry-After when that is
+// at most RETRY.maxRetryAfterMs, and its record never blocks the next call. A plain failure in front of a firecrawl
+// fallback is retried only for 5xx and network errors; refusals go straight to firecrawl. A scrape retry reserves a
+// new credit only when the failed attempt reached firecrawl. A credit-usage check that still fails rejects with
+// CREDIT_CHECK and records nothing. opts.sleep (ms) and opts.log (line) are injectable.
 //
 // Cache index: one JSON record per cached url at <root>/.index/<host>/<name>.json, <root> being the markdown or the
 // raw cache root and <host>/<name> the body file's slug:
 //   { url, path: '<host>/<name>', via: 'plain'|'firecrawl', hash: sha256 hex of the body, etag, lastModified,
 //     fetchedAt: ISO time of the last 200 or 304, failure?: { at, code, reason, status? } }
+// failure.transient is true on a transient failure the code and reason alone do not show (a CLI that never ran).
 // A url that only ever failed has a record with url and failure alone. Body files and records are written to a
 // temporary file and renamed into place, each record under withLock on its own path, so concurrent processes see
 // either the old or the new copy. A refetch of a plain copy past maxAge sends its ETag and Last-Modified as
 // If-None-Match and If-Modified-Since; a 304 updates only the record's fetchedAt (and a new ETag or Last-Modified).
 //
 // fetchPage resolves { via: cache|not-modified|plain|firecrawl, path, text, hash, changed } and rejects with an
-// Error whose `code` callers branch on: FLOOR, DAILY_CAP, RESEARCH_BUDGET (credit limits, never recorded as a page
-// failure), CACHE_MISS (opts.cacheOnly), RECENTLY_FAILED (err.via 'recently-failed', err.failure the record),
+// Error whose `code` callers branch on: FLOOR, DAILY_CAP, RESEARCH_BUDGET, CREDIT_CHECK (credit limits and a failed
+// credit check, never recorded as a page failure), CACHE_MISS (opts.cacheOnly), RECENTLY_FAILED (err.via 'recently-failed', err.failure the record),
 // FIRECRAWL, and for plain-only fetches WAF, HTTP_<status> or NETWORK.
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -49,7 +60,30 @@ export const hostLimits = (limits, host) => ({ ...LIMITS.hosts['*'], ...limits?.
 
 const REFUSED = /<title>\s*(Just a moment|Attention Required)|cf-chl|challenge-platform|awsWafCookieDomainList|gokuProps/i;
 
+export const RETRY = { delaysMs: [1000, 4000], maxRetryAfterMs: 60000 };
+const TRANSIENT_CODE = /^(HTTP_5\d\d|HTTP_429|NETWORK|WAF|CREDIT_CHECK)$/;
+const TRANSIENT_TEXT = /\b(?:HTTP|status(?: code)?)[\s:]*(?:5\d\d|429)\b|bad gateway|service unavailable|gateway time-?out|too many requests|rate[- ]limit|timed out|timeout|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|EAI_AGAIN|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|EPIPE|socket hang up|fetch failed|network/i;
+
+/** 'transient' or 'permanent' for a failure { code, reason, transient? }; see the header. */
+export const failureClass = (failure) => (failure.transient === true || TRANSIENT_CODE.test(failure.code ?? '') || (failure.code === 'FIRECRAWL' && TRANSIENT_TEXT.test(failure.reason ?? '')) ? 'transient' : 'permanent');
+
 const typed = (code, message, extra = {}) => Object.assign(new Error(message, extra.cause ? { cause: extra.cause } : undefined), { code }, extra);
+
+/** Milliseconds a Retry-After value (seconds or an HTTP date) asks for, or undefined. */
+function retryAfterMs(value, now) {
+  if (value == null) return undefined;
+  const s = String(value).trim();
+  if (/^\d+$/.test(s)) return Number(s) * 1000;
+  const at = Date.parse(s);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - now().getTime());
+}
+
+/** The wait before retry number attempt + 1, or null when the server asks for more than RETRY.maxRetryAfterMs. */
+function retryDelay(attempt, retryAfter, now) {
+  const asked = retryAfterMs(retryAfter, now);
+  if (asked === undefined) return RETRY.delaysMs[Math.min(attempt, RETRY.delaysMs.length - 1)];
+  return asked <= RETRY.maxRetryAfterMs ? asked : null;
+}
 
 /** { host, name } of the cache file for a url, under the cache root. */
 export const slug = (url, ext = 'md') => {
@@ -129,7 +163,12 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
     const web = ledger.web ?? {};
     if (web.day !== day) Object.assign(web, { day, creditsToday: 0 });
     web.researchUsed ??= 0;
-    const remaining = await remainingCredits();
+    let remaining;
+    try {
+      remaining = await remainingCredits();
+    } catch (error) {
+      throw typed('CREDIT_CHECK', `firecrawl credit check failed: ${error.message}`, { cause: error });
+    }
     if (remaining <= limits.floor) throw typed('FLOOR', `firecrawl credits ${remaining} are at or below the floor ${limits.floor}`);
     if (budget === 'research' && limits.researchBudget != null && web.researchUsed >= limits.researchBudget) throw typed('RESEARCH_BUDGET', `research budget of ${limits.researchBudget} credits is spent`);
     if (budget !== 'research' && limits.dailyCap != null && web.creditsToday >= limits.dailyCap) throw typed('DAILY_CAP', `daily cap of ${limits.dailyCap} credits is spent`);
@@ -177,7 +216,10 @@ export const hostLimiter = (limits) => (host) => {
   return processLimiters.get(host);
 };
 
-/** The plain request's outcome: { ok, status, text, etag, lastModified } or { failure: { code, reason, status? } }. */
+/**
+ * The plain request's outcome: { ok, status, text, etag, lastModified }, { notModified, ... } or
+ * { failure: { code, reason, status? }, retryAfter? }.
+ */
 async function plainRequest(url, opts, headers) {
   const { host } = new URL(url);
   const limit = opts.limiter ? opts.limiter(host) : (fn) => fn();
@@ -188,10 +230,16 @@ async function plainRequest(url, opts, headers) {
     return { failure: { code: 'NETWORK', reason: error.message } };
   }
   if (res.status === 304) return { notModified: true, etag: res.etag, lastModified: res.lastModified };
-  if (res.status < 200 || res.status >= 300) return { failure: { code: `HTTP_${res.status}`, reason: `HTTP ${res.status}`, status: res.status } };
+  if (res.status < 200 || res.status >= 300) return { failure: { code: `HTTP_${res.status}`, reason: `HTTP ${res.status}`, status: res.status }, retryAfter: res.retryAfter };
   if (REFUSED.test(res.text)) return { failure: { code: 'WAF', reason: `challenge page (HTTP ${res.status})`, status: res.status } };
+  if (ENTITY_NOT_FOUND.test(res.text)) return { failure: { code: 'NOT_FOUND', reason: `Entity not found (HTTP ${res.status})`, status: res.status } };
   return { ok: true, text: res.text, etag: res.etag, lastModified: res.lastModified };
 }
+
+const PLAIN_BEFORE_FALLBACK = /^(HTTP_5\d\d|NETWORK)$/;
+/** Wowhead refuses a plain request with 403 or a challenge page, so these mean the url has no page: no firecrawl. */
+const NOT_FOUND = /^(HTTP_404|HTTP_410|NOT_FOUND)$/;
+const ENTITY_NOT_FOUND = /^\s*\{\s*"error"\s*:\s*"Entity not found"\s*\}\s*$/;
 
 const fresh = (at, maxAgeDays, now) => maxAgeDays !== undefined && at && now() - new Date(at) <= maxAgeDays * DAY_MS;
 
@@ -209,18 +257,36 @@ export async function fetchPage(url, opts) {
 
   const failure = record?.failure;
   const retryDays = opts.limits?.failureRetryDays ?? LIMITS.failureRetryDays;
-  if (failure && !force && now() - new Date(failure.at) < retryDays * DAY_MS) {
+  if (failure && !force && failureClass(failure) === 'permanent' && now() - new Date(failure.at) < retryDays * DAY_MS) {
     const after = new Date(new Date(failure.at).getTime() + retryDays * DAY_MS).toISOString();
     throw typed('RECENTLY_FAILED', `failed ${failure.at} (${failure.reason}); not retried before ${after}`, { via: 'recently-failed', failure });
   }
   const recordFailure = (f) => updateRecord(recordPath, (prev) => ({ ...(prev ?? { url }), failure: { at: now().toISOString(), ...f } }));
+  const retries = opts.retries ?? RETRY.delaysMs.length;
+  const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const log = opts.log ?? (() => {});
+  /** Waits before retry number attempt + 1 and resolves true, or resolves false when no retry is left or allowed. */
+  const backoff = async (attempt, code, retryAfter) => {
+    const ms = attempt < retries ? retryDelay(attempt, retryAfter, now) : null;
+    if (ms === null) return false;
+    log(`retry url=${url} code=${code} attempt=${attempt + 2} waitMs=${ms}`);
+    await sleep(ms);
+    return true;
+  };
 
   const validators = {};
   if (cachedText && record?.via === 'plain' && record.path === rel) {
     if (record.etag) validators['If-None-Match'] = record.etag;
     if (record.lastModified) validators['If-Modified-Since'] = record.lastModified;
   }
-  const plain = await plainRequest(url, opts, validators);
+  const fallback = !opts.plainOnly && typeof opts.firecrawl === 'function';
+  let plain;
+  for (let attempt = 0; ; attempt += 1) {
+    plain = await plainRequest(url, opts, validators);
+    const code = plain.failure?.code;
+    const retryable = code && failureClass(plain.failure) === 'transient' && (!fallback || PLAIN_BEFORE_FALLBACK.test(code));
+    if (!retryable || !(await backoff(attempt, code, plain.retryAfter))) break;
+  }
   if (plain.notModified && Object.keys(validators).length) {
     await updateRecord(recordPath, (prev) => {
       const { failure: _cleared, ...kept } = prev;
@@ -234,17 +300,34 @@ export async function fetchPage(url, opts) {
   if (plain.ok) body = plain.text;
   else {
     const failed = plain.failure ?? { code: `HTTP_304`, reason: 'HTTP 304 to an unconditional request', status: 304 };
-    if (opts.plainOnly || typeof opts.firecrawl !== 'function') {
+    if (!fallback || NOT_FOUND.test(failed.code)) {
       await recordFailure(failed);
       throw typed(failed.code, `${url}: ${failed.reason}`);
     }
-    await reserveCredit(opts);
     via = 'firecrawl';
-    try {
-      body = await opts.firecrawl(url, raw ? 'rawHtml' : 'markdown');
-    } catch (error) {
-      await recordFailure({ code: 'FIRECRAWL', reason: error.message });
-      throw typed('FIRECRAWL', error.message, { cause: error });
+    let reserved = false;
+    for (let attempt = 0; ; attempt += 1) {
+      for (let check = 0; !reserved; check += 1) {
+        try {
+          await reserveCredit(opts);
+          reserved = true;
+        } catch (error) {
+          if (error.code !== 'CREDIT_CHECK' || !(await backoff(check, error.code))) throw error;
+        }
+      }
+      try {
+        body = await opts.firecrawl(url, raw ? 'rawHtml' : 'markdown');
+        break;
+      } catch (error) {
+        const reached = error.reached !== false;
+        const scrapeFailure = { code: 'FIRECRAWL', reason: error.message, ...(reached ? {} : { transient: true }) };
+        if (failureClass(scrapeFailure) === 'transient' && (await backoff(attempt, 'FIRECRAWL'))) {
+          reserved = !reached;
+          continue;
+        }
+        await recordFailure(scrapeFailure);
+        throw typed('FIRECRAWL', error.message, { cause: error });
+      }
     }
   }
   const fetchedAt = now().toISOString();
@@ -278,13 +361,21 @@ export function liveOptions(config = {}) {
     limiter: hostLimiter(limits),
     plain: async (url, { headers = {} } = {}) => {
       const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'text/html', ...headers }, signal: AbortSignal.timeout(60000) });
-      return { status: res.status, text: await res.text(), etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined };
+      return { status: res.status, text: await res.text(), etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined, retryAfter: res.headers.get('retry-after') ?? undefined };
     },
     firecrawl: async (url, format = 'markdown') => {
       const out = join(repoRoot, 'data', 'web-cache', `.firecrawl-out.${format === 'rawHtml' ? 'html' : 'md'}`);
       mkdirSync(dirname(out), { recursive: true });
       const shape = format === 'rawHtml' ? ['--format', 'rawHtml'] : ['--only-main-content'];
-      await run('pwsh', firecrawlArgs(config, 'scrape', url, ...shape, '-o', out), { maxBuffer: 1 << 26 });
+      const script = config.firecrawl ?? FIRECRAWL;
+      if (!existsSync(script)) throw Object.assign(new Error(`firecrawl CLI not found at ${script}`), { reached: false });
+      try {
+        await run('pwsh', firecrawlArgs(config, 'scrape', url, ...shape, '-o', out), { maxBuffer: 1 << 26 });
+      } catch (error) {
+        // A string code (ENOENT, EACCES) is a spawn failure: pwsh never ran, so the scrape never reached firecrawl.
+        if (typeof error.code === 'string') error.reached = false;
+        throw error;
+      }
       const text = readFileSync(out, 'utf8');
       rmSync(out, { force: true });
       return text;

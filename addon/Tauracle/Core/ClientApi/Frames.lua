@@ -69,7 +69,7 @@ function ClientApi.Library(name) return LibStub and LibStub(name, true) end
 
 function ClientApi.ScreenHeight() return UIParent and UIParent:GetHeight() or nil end
 
-local GLOBALS = { UIParent = true, GameTooltip = true, WorldMapFrame = true, Minimap = true, TauracleQuestieDB = true }
+local GLOBALS = { UIParent = true, GameTooltip = true, WorldMapFrame = true, Minimap = true, TauracleQuestieDB = true, TauracleData = true }
 
 function ClientApi.Global(name)
   if GLOBALS[name] then return _G[name] end

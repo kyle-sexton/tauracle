@@ -25,14 +25,34 @@ const cite = (research, ids) => [...new Set(ids.flatMap((id) => String(id ?? '')
   return s ? `${s.title} <${s.url}>` : id;
 });
 
-const macroOf = ({ name, was, role, learnedAt, body, bar, forms, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body, ...(bar !== undefined ? { bar } : {}), ...(forms ? { forms } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
+const ITEMS_TOKEN = /\{(\??)(\w+):@(\w+)(?:\.(\w+))?\}/g;
+
+/** A macro body with each item token naming a list of bar-roles.json's `items` by @key (its ids) or @key.list
+ *  ({?item:@camp}, {?hpotion:@consumable.healing}) written out with that list's ids, the token the addon resolves; the
+ *  kind and `?` carry over. An unknown key or an empty list throws, so a macro never names items the data lacks. */
+export function expandItems(body, items) {
+  return body.replace(ITEMS_TOKEN, (_, optional, kind, key, list) => {
+    const ids = items?.[key]?.[list ?? 'ids'];
+    if (!Array.isArray(ids) || ids.length === 0) throw new Error(`unknown bar-roles items list: ${key}${list ? `.${list}` : ''}`);
+    return `{${optional}${kind}:${ids.join('|')}}`;
+  });
+}
+
+/** A macro row's per-mode fields as the addon reads them (Kernel/Plan.lua ForMode): "skip", or body, pages, bar and
+ *  learnedAt, the body's item tokens written out. */
+const modeOf = (items) => (over) => (over === 'skip' ? over : Object.fromEntries(Object.entries(over)
+  .filter(([k]) => ['body', 'pages', 'bar', 'learnedAt'].includes(k)).map(([k, v]) => [k, k === 'body' ? expandItems(v, items) : v])));
+
+const macroOf = (items) => ({ name, was, role, learnedAt, body, bar, pages, modes, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body: expandItems(body, items), ...(bar !== undefined ? { bar } : {}), ...(pages ? { pages } : {}), ...(modes ? { modes: Object.fromEntries(Object.entries(modes).map(([k, v]) => [k, modeOf(items)(v)])) } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
 
 /** The plan for one character from its research file (data/research/*.json) and the macros every class shares
  *  (data/research/shared-macros.json): the spec's macros, then the shared ones, then its class's (TAUR_Heal,
- *  TAUR_Buff and the class's buffs), each cited from the file it comes from. */
-export function buildPlan(character, research, shared) {
+ *  TAUR_Buff, the class's buffs, and each class macro whose `specs` names this spec or that has none), each cited
+ *  from the file it comes from. `items` is bar-roles.json's items, the lists a macro body names by @key
+ *  ({?item:@camp}). */
+export function buildPlan(character, research, shared, items) {
   const own = shared?.classes?.[research.class] ?? {};
-  const common = [...(shared?.macros ?? []), ...(own.macros ?? [])];
+  const common = [...(shared?.macros ?? []), ...(own.macros ?? []).filter((m) => !m.specs || m.specs.includes(research.spec))];
   const macros = [...(research.macros ?? []), ...common];
   const buffs = research.buffs ?? own.buffs;
   const buffsFrom = research.buffs ? research : shared;
@@ -61,8 +81,8 @@ export function buildPlan(character, research, shared) {
         'plan D16: RestedXP first, the aggregate route for every level RestedXP has no guide for'],
     },
     researchAsOf: research.asOf,
-    ...(macros.length ? { macros: macros.map(macroOf) } : {}),
-    ...(buffs ? { buffs: buffs.map(({ spells, names, self }) => ({ spells, names, ...(self ? { self } : {}) })) } : {}),
+    ...(macros.length ? { macros: macros.map(macroOf(items)) } : {}),
+    ...(buffs ? { buffs: buffs.map(({ spells, names, self, modes }) => ({ spells, names, ...(self ? { self } : {}), ...(modes ? { modes } : {}) })) } : {}),
     ...(research.comboPoints ? { comboPoints: { finisherAt: research.comboPoints.finisherAt } } : {}),
   };
   if (macros.length) plan.citations.macros = [...cite(research, (research.macros ?? []).map((m) => m.source)), ...(common.length ? cite(shared, common.map((m) => m.source)) : [])];
@@ -102,7 +122,7 @@ export const OVERRIDE_KINDS = ['objectives', 'location', 'itemSource', 'start', 
 /** Only the listed fields that hold a value, so no citation field and no null reaches the Lua. */
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
 const spots = (list) => (list ?? []).map((p) => pick(p, ['uiMapId', 'x', 'y']));
-const endpoint = (e) => ({ ...pick(e, ['kind', 'id', 'name']), points: spots(e.points) });
+const endpoint = (e) => ({ ...pick(e, ['kind', 'id', 'name']), ...(e.from?.length && { from: e.from.map((s) => pick(s, ['kind', 'id', 'name'])) }), points: spots(e.points) });
 
 // Field key -> [kind, sub-key or null, value shaper]: `location:<kind>:<id>` keyed by `<kind>:<id>`, `itemSource:<id>` by item id.
 const FIELDS = [
@@ -115,13 +135,16 @@ const FIELDS = [
 /**
  * data/overrides/quests.json -> { quests, counts }: quests[questId] = { objectives, location = { "<kind>:<id>" = points },
  * itemSource = { [itemId] = sources }, start, end }, each the winner's value with its citation left in the JSON; counts
- * = overrides per kind. A field of no known kind throws.
+ * = overrides per kind. A field no rule settled ({ unresolved: true }) has no winner and is left out, as is a
+ * low-confidence one (lowConfidence: its winner's points lie on a continent or world map only). A field of no known kind
+ * throws.
  */
 export function compileQuestOverrides(overrides) {
   const quests = {};
   const counts = Object.fromEntries(OVERRIDE_KINDS.map((k) => [k, 0]));
   for (const [questId, fields] of Object.entries(overrides ?? {})) {
     for (const [field, override] of Object.entries(fields)) {
+      if (override?.unresolved === true || override?.lowConfidence) continue;
       const row = FIELDS.map(([re, make]) => [re.exec(field), make]).find(([m]) => m);
       if (!row) throw new Error(`unknown override field: quest ${questId} ${field}`);
       const [kind, key, shape] = row[1](row[0]);
@@ -136,7 +159,7 @@ export function compileQuestOverrides(overrides) {
 
 /** Lua source for Generated/Plan.lua: plans[classId][specId], defaults[classId] = the leveling spec,
  *  specs[classId][specId] = { name, tab, primaryForTab } for the first-login wizard, barRoles (the bar roles of
- *  data/research/bar-roles.json, its zones, items, shared and classes), bestArmor (compileBestArmor) and refreshedAt
+ *  data/research/bar-roles.json, its zones, items, side-bar item groups, shared, classes, play modes and group contexts), bestArmor (compileBestArmor) and refreshedAt
  *  (when written); and, given `quests` (compileQuestOverrides), ns.GeneratedQuests, the aggregated quest data the
  *  QuestieDB port lays over QuestieDB's. */
 export function renderPlanLua(plans, { refreshedAt, barRoles, bestArmor, quests } = {}) {
@@ -152,7 +175,10 @@ export function renderPlanLua(plans, { refreshedAt, barRoles, bestArmor, quests 
       defaults[classId] = spec;
     }
   }
-  const roles = barRoles && { zones: barRoles.zones, items: barRoles.items, shared: barRoles.shared, classes: barRoles.classes };
+  const roles = barRoles && { zones: barRoles.zones, items: barRoles.items,
+    ...(barRoles.sideItems ? { sideItems: { bars: barRoles.sideItems.bars, groups: barRoles.sideItems.groups } } : {}), shared: barRoles.shared, classes: barRoles.classes,
+    ...(barRoles.modes ? { modes: { list: barRoles.modes.list.map(({ key, select, when, label }) => ({ key, select, ...(when ? { when } : {}), label })),
+      ...(barRoles.modes.contexts ? { contexts: (({ basis, ...rest }) => rest)(barRoles.modes.contexts) } : {}) } } : {}) };
   const generated = { plans: byClass, defaults, specs, ...(roles ? { barRoles: roles } : {}),
     ...(bestArmor ? { bestArmor: compileBestArmor(bestArmor) } : {}), ...(refreshedAt ? { refreshedAt } : {}) };
   return [
@@ -212,17 +238,17 @@ export async function writePlan({
 } = {}) {
   const sharedPath = join(repo, 'data', 'research', 'shared-macros.json');
   const shared = existsSync(sharedPath) ? readJson(sharedPath) : undefined;
+  const rolesPath = join(repo, 'data', 'research', 'bar-roles.json');
+  const barRoles = existsSync(rolesPath) ? readJson(rolesPath) : undefined;
   const plans = readJson(specsPath).specs.map((s) => {
     const picked = pickResearch(s, { repo, liveDir });
-    return { ...buildPlan(s, picked.research, shared), from: picked.from };
+    return { ...buildPlan(s, picked.research, shared, barRoles?.items), from: picked.from };
   });
   const { quests, counts } = compileQuestOverrides(existsSync(overridesPath) ? readJson(overridesPath) : {});
   const questSummary = { count: Object.keys(quests).length, counts };
   const refused = olderThanDisk(await readPlanFile(dest), plans);
   if (refused.length) return { plans, refused, quests: questSummary };
   mkdirSync(join(dest, '..'), { recursive: true });
-  const rolesPath = join(repo, 'data', 'research', 'bar-roles.json');
-  const barRoles = existsSync(rolesPath) ? readJson(rolesPath) : undefined;
   const armorPath = join(repo, 'data', 'research', 'best-armor.json');
   const bestArmor = existsSync(armorPath) ? readJson(armorPath) : undefined;
   writeFileSync(`${dest}.tmp`, renderPlanLua(plans.map(({ from, ...p }) => p), { refreshedAt: now().toISOString(), barRoles, bestArmor, quests }));

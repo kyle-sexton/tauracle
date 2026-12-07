@@ -1,8 +1,15 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-04",
   "class": "HUNTER",
   "spec": "Beast Mastery",
   "sources": [
+    {
+      "id": "S13",
+      "title": "Forever client tables, build 1.60.1.71139 (data/forever/out wowhead-list and db2 spell.jsonl): the spell ids these macros name and their trainer levels",
+      "url": "local: data/forever/out/wowhead-list/spell.jsonl",
+      "published": "2026-12-04",
+      "forever": true
+    },
     {
       "id": "S1",
       "title": "Mobalytics - WoW Forever Hunter Leveling Guide (Level 1-60) (by Feor)",
@@ -85,6 +92,13 @@
       "title": "WhatsTraining Classes/Camelot/Hunter.lua (installed 16001 addon): trainer spell ids and levels on Forever",
       "url": "https://www.curseforge.com/wow/addons/whatstraining",
       "published": "installed copy, read 2026-11-19",
+      "forever": true
+    },
+    {
+      "id": "S14",
+      "title": "Mobalytics - WoW Forever Hunter Leveling Guide by Sanctum: keep pet Growl off and Bite on in a dungeon group (MEDIUM)",
+      "url": "https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide-sanctum",
+      "published": "2026-11-12 (updated)",
       "forever": true
     }
   ],
@@ -689,9 +703,9 @@
       "key": "BUTTON4",
       "role": "builder",
       "learnedAt": 1,
-      "body": "#showtooltip {75}\n/petfollow [@target,noexists]\n/petattack [@pettarget,noexists]\n/cast !{75}",
-      "source": "S5,S8",
-      "note": "S5 \"Pet Attack on Autoshot\": the ! never cancels Auto Shot; the pet attacks your target, or follows with no target. Auto Shot 75 from S5 and S8. Hunters have no finisher, so BUTTON5 stays unbound."
+      "body": "#showtooltip {75}\n/petautocastoff [group] Growl\n/petautocaston [nogroup] Growl\n/petfollow [@target,noexists]\n/petattack [@pettarget,noexists]\n/cast !{75}",
+      "source": "S5,S8,S14",
+      "note": "S5 \"Pet Attack on Autoshot\": the ! never cancels Auto Shot; the pet attacks your target, or follows with no target. Auto Shot 75 from S5 and S8. Hunters have no finisher, so BUTTON5 stays unbound. In a group the pet's Growl autocast goes off so the tank keeps the mobs, and solo it goes on (S14); the pet spell is named in plain text, since the player spellbook does not hold it. UNVERIFIED in game: that /petautocastoff and /petautocaston take [group] on Forever, in combat too."
     },
     {
       "name": "TAUR_Mark",
@@ -721,9 +735,17 @@
       "name": "TAUR_Feign",
       "role": "utility",
       "learnedAt": 30,
-      "body": "#showtooltip {5384}\n/petfollow [mod:ctrl]\n/cast {5384}",
-      "source": "S11,S12",
-      "note": "S11 \"Feign Death, pet back with Ctrl\". Feign Death 5384 at 30 (S12)."
+      "body": "#showtooltip {5384}\n/stopcasting\n/petfollow [mod:ctrl]\n/cast {5384}",
+      "source": "S11,S12,S1",
+      "note": "S11 \"Feign Death, pet back with Ctrl\". Feign Death 5384 at 30 (S12). /stopcasting first, as in S1's Feign Death macro (a proposal from the Forever bar research: it ends a cast so Feign Death goes off on the press)."
+    },
+    {
+      "name": "TAUR_Burst",
+      "role": "utility",
+      "learnedAt": 26,
+      "body": "#showtooltip {3045}\n/cast {3045}\n/cast {?20572}\n/cast {?1259799}\n/cast {?20554|1286304}",
+      "source": "S1,S13",
+      "note": "S1 cooldown macro: Rapid Fire (3045, at 26) with the race's damage racial when the character has one: Blood Fury (20572), Elune's Light (1259799) or Berserking (20554, 1286304); a racial line drops when not known (S13)."
     }
   ]
 }

@@ -1,0 +1,18 @@
+{
+  "licence": "synthetic",
+  "player": { "guid": "Player-1-0000CCCC", "level": 20, "class": "WARRIOR", "zone": "The Barrens", "subzone": "", "healthMax": 900, "manaMax": 0 },
+  "group": { "grouped": true, "raid": false, "size": 3, "members": [ { "unit": "party1", "class": "PRIEST" }, { "unit": "party2", "class": "MAGE" } ] },
+  "briefs": { "party1": { "level": 21, "class": "PRIEST", "health": 40, "dead": false }, "party2": { "level": 19, "class": "MAGE", "dead": true } },
+  "visible": [ { "guid": "Creature-0-1-1-1-9003-0000000004", "name": "Ogre Brute", "level": 22, "classification": "elite", "npcId": 9003 } ],
+  "npcs": {},
+  "events": [
+    ["PLAYER_REGEN_DISABLED"],
+    ["CLEU", 700, "SWING_DAMAGE", false, "Creature-0-1-1-1-9003-0000000004", "Ogre Brute", 2632, 0, "Player-1-0000CCCC", "Grosh", 1297, 0, 300, -1, 1],
+    ["CLEU", 704, "SPELL_CAST_SUCCESS", false, "Player-1-0000CCCC", "Grosh", 1297, 0, "", "", 0, 0, 441, "Healing Potion", 1],
+    ["CLEU", 704, "SPELL_HEAL", false, "Player-1-0000CCCC", "Grosh", 1297, 0, "Player-1-0000CCCC", "Grosh", 1297, 0, 441, "Healing Potion", 1, 160, 0, 0, false],
+    ["CLEU", 708, "SWING_DAMAGE", false, "Creature-0-1-1-1-9003-0000000004", "Ogre Brute", 2632, 0, "Player-1-0000CCCC", "Grosh", 1297, 0, 350, -1, 1],
+    ["CLEU", 712, "SWING_DAMAGE", false, "Creature-0-1-1-1-9003-0000000004", "Ogre Brute", 2632, 0, "Player-1-0000CCCC", "Grosh", 1297, 0, 420, 90, 1],
+    ["CLEU", 712, "UNIT_DIED", false, "", "", 0, 0, "Player-1-0000CCCC", "Grosh", 1297, 0],
+    ["PLAYER_DEAD"]
+  ]
+}

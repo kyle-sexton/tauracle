@@ -189,9 +189,38 @@ function Rules.IsGrey(questId, questLevel, playerLevel, greenRange)
   return questLevel < playerLevel - range
 end
 
+function Rules.Difficulty(questId, questLevel, playerLevel, greenRange)
+  local native = questId and api.QuestDifficulty and api.QuestDifficulty(questId)
+  if native then return native end
+  if questLevel == -1 then questLevel = playerLevel end
+  if not questLevel or questLevel <= 0 then return nil end
+  local diff = questLevel - playerLevel
+  if diff >= 5 then return "impossible" end
+  if diff >= 3 then return "difficult" end
+  if diff >= -2 then return "fair" end
+  if -diff <= (greenRange or 5) then return "easy" end
+  return "trivial"
+end
+
 local function grey(level, who, id) return Rules.IsGrey(id, level, who.level, who.greenRange or 5) end
 
+local function progressed(q)
+  local p = q.progress
+  return p and (p.done or 0) > 0 and string.format("%d/%d done", p.done, p.of or 0) or nil
+end
+
+-- Why a quest the triage would abandon is worth finishing on the way: its open objectives (`near`) or its turn-in
+-- (`endNear`) within the route's turn-in detour of the next steps; nil when neither is.
+local function onTheWay(q)
+  local what = (q.near and q.endNear and "its objectives and turn-in are") or (q.near and "its objectives are")
+    or (q.endNear and "its turn-in is")
+  if not what then return nil end
+  local done = progressed(q)
+  return (done and (done .. ", ") or "") .. what .. " on your way"
+end
+
 function Rules.Triage(q, who)
+  if q.kept and not q.complete then return "keep", "you chose to keep it" end
   if q.complete then
     if q.onRoute then return "turnin", "the route turns it in" end
     if q.onTheWay then return "turnin", string.format("on the way (about %d yd off the route)", q.yards or 0) end
@@ -222,9 +251,12 @@ function Rules.Triage(q, who)
   local low = isGrey or (q.xp > 0 and (who.needed or 0) > 0 and q.xp < Rules.LOW_SHARE * who.needed)
   if not low then return "keep", q.xp > 0 and ("worth " .. q.xp .. " xp") or ("not grey (level " .. q.level .. ")") end
   if q.onRoute == nil then return "keep", "no route to compare with" end
-  if isGrey then return "abandon", "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" end
-  if q.near then return "keep", "its objectives are on your way" end
-  return "abandon", string.format("low xp (%d), off the route, its objectives far from it", q.xp)
+  local way = onTheWay(q)
+  if way then return "keep", way end
+  local done = progressed(q)
+  done = done and (", " .. done) or ""
+  if isGrey then return "abandon", "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" .. done end
+  return "abandon", string.format("low xp (%d), off the route, its objectives far from it", q.xp) .. done
 end
 
 ns.QuestRules = Rules

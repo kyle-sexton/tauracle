@@ -31,7 +31,8 @@ local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, 
   questTooltips = true, questNameplates = true, breadcrumbWarning = true, gatherOre = true, gatherHerb = true,
   gatherContainer = true, gatherFishing = true, gatheringMinimap = true, gatheringWorldMap = true, gatheringTrackingNotice = true,
   gatheringLearn = true, mapPinMerge = true, gatheringNearRoute = true, gatheringHideGrey = true }
-local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true }
+local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true,
+  questItemBarTracked = false }
 local PHASE26 = { questObjectivesAll = true }
 -- Towns and services on the map (Features/Quests/Townsfolk.lua), one switch per kind and where they show; the old
 -- townsfolkPins switch is gone, its value moved onto the kinds it covered.
@@ -43,7 +44,7 @@ local PHASE27 = { shareSpots = true }
 local TRIAGE = { questAbandon = true }
 local DISPLAY26 = { chatNotices = false, chatLog = true }
 local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, survivalDrowning = true, dangerPins = true,
-  dangerWarning = true, dangerWarningSound = false, dangerPackWarning = true }
+  dangerWarning = true, dangerWarningSound = false, dangerPackWarning = true, threatHold = true }
 -- Phase 25's guide and travel helpers, in the Route group, each on by default (PLAN Phase 25, T16: every display a switch).
 local PHASE25 = { deathArrow = true, routePins = true, flightTimers = true, levelingTracker = true }
 -- The step frame's lock and combat hiding, in the Route group, off by default.
@@ -123,7 +124,12 @@ describe("Each slice's Options.lua", function()
     expect(S:Get("training.ignored")).to_equal({})
     expect(S:Option("gathering.ignored").kind).to_equal("set")
     expect(S:Get("gathering.ignored")).to_equal({})
-    expect(#S:Options()).to_equal(#SWITCHES + 4 + added)
+    local size = S:Option("questItemBarSize")
+    expect({ S:Get("questItemBarSize"), size.group, size.kind }).to_equal({ "4", "Automation", "choice" })
+    added = added + 1
+    expect(S:Option("questItemBar.hidden").kind).to_equal("set")
+    expect(S:Get("questItemBar.hidden")).to_equal({})
+    expect(#S:Options()).to_equal(#SWITCHES + 5 + added)
   end)
 
   it("lets the fast goal skip chests, fishing and every detour quest, as Questie hides grey and repeatable quests", function()

@@ -60,6 +60,9 @@ test('the text report lists at most 20 missing ids per type', () => {
   const manifest = { types: { npc: { expected: 30, expectedBy: { 'wowhead-list': 30 }, collected: 5, bySource: { 'wowhead-list': 5 }, singleSource: 5, singleSourceBy: { 'wowhead-list': 5 }, conflicts: {}, hiddenInClient: null, notInClient: null, missing, missingCount: 25 } } };
   const text = formatReport(reportOf(manifest));
   assert.match(text, /^npc expected=30 collected=5 missing=25 single=5 hidden=- notInClient=- conflicts=0$/m);
+  assert.doesNotMatch(text, /formatting only/, 'no formatting-only line for a type without any');
+  manifest.types.npc.formatOnly = { name: 2, spawns: 5 };
+  assert.match(formatReport(reportOf(manifest)), /^ {2}formatting only by field \(not conflicts\): spawns=5 name=2$/m);
   const ids = /missing ids \(first 20 of 25\): (.*)$/m.exec(text)[1].split(', ');
   assert.deepEqual([ids.length, ids[0], ids[19]], [20, '1 (wowhead-tooltip HTTP_404)', '20 (wowhead-tooltip HTTP_404)']);
 });

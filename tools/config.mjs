@@ -18,6 +18,28 @@ export function loadConfig() {
   return config;
 }
 
+/**
+ * Checks the tauracle.config.json section `name` against its tool's defaults: each key is a default's name, with the
+ * default's type (a number finite and not negative), or one of `extra` (key -> typeof, null allowed). Throws naming the
+ * bad key; returns the section, {} when absent.
+ */
+export function checkKnobs(name, section, defaults, extra = {}) {
+  if (section == null) return {};
+  if (typeof section !== 'object' || Array.isArray(section)) throw new Error(`${name} in tauracle.config.json must be an object`);
+  const known = [...Object.keys(defaults), ...Object.keys(extra)];
+  for (const [key, value] of Object.entries(section)) {
+    const at = `${name}.${key} in tauracle.config.json`;
+    if (Object.hasOwn(extra, key)) {
+      if (value != null && typeof value !== extra[key]) throw new Error(`${at} must be a ${extra[key]}, not ${JSON.stringify(value)}`);
+    } else if (!Object.hasOwn(defaults, key)) {
+      throw new Error(`${at} is not a setting (${known.join(', ')})`);
+    } else if (typeof value !== typeof defaults[key] || (typeof value === 'number' && !(Number.isFinite(value) && value >= 0))) {
+      throw new Error(`${at} must be a ${typeof defaults[key] === 'number' ? 'number 0 or more' : typeof defaults[key]}, not ${JSON.stringify(value)}`);
+    }
+  }
+  return section;
+}
+
 /** True while Wow.exe runs; game files written then are overwritten on logout. */
 export function isGameRunning() {
   if (process.platform !== 'win32') return false;

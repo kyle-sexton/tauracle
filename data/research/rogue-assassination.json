@@ -1,8 +1,9 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-04",
   "class": "ROGUE",
   "spec": "Assassination",
   "sources": [
+    {"id": "S8", "title": "Forever client tables, build 1.60.1.71139 (data/forever/out wowhead-list and db2 spell.jsonl): the spell ids these macros name and their trainer levels", "url": "local: data/forever/out/wowhead-list/spell.jsonl", "published": "2026-12-04", "forever": true},
     {"id": "S1", "title": "Mobalytics - WoW Forever Rogue Leveling Guide (Level 1-60) (by Djexde)", "url": "https://mobalytics.gg/wow-forever/classes/rogue-leveling-guide", "published": "2026-11-11 (updated)", "forever": true},
     {"id": "S2", "title": "Icy Veins - World of Warcraft: Forever Assassination Rogue Leveling Guide (by Sellin)", "url": "https://www.icy-veins.com/wow-forever/assassination-rogue-leveling", "published": "2026-11-16 (updated)", "forever": true},
     {"id": "S3", "title": "Method - WoW Forever Rogue Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-rogue-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
@@ -117,5 +118,15 @@
     {"text": "No Forever source gives numeric stat weights for Assassination.", "source": null},
     {"text": "S2's interactive talent slider rendered only its level-10 state, so S2 gives no per-level order. S1's Assassination tab and the per-level text of S5's build were not in the fetched pages; S5's order comes only from decoding its calculator link.", "source": null},
     {"text": "Wowhead was not used (firecrawl budget kept for other pages); no post-launch (1.60.1) rogue hotfix notes were read.", "source": null}
+  ],
+  "macros": [
+    {
+      "name": "TAUR_Stealth",
+      "role": "utility",
+      "learnedAt": 1,
+      "body": "/cast !{1784}",
+      "source": "S1,S8",
+      "note": "S1 Stealth macro: the ! never cancels Stealth (1784, at 1, S8) when pressed again."
+    }
   ]
 }

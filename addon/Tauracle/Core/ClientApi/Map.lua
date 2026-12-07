@@ -116,6 +116,14 @@ function ClientApi.YardsTo(uiMapId, x, y)
   return hbd:GetZoneDistance(playerMap, px, py, uiMapId, x, y)
 end
 
+function ClientApi.MapSize(uiMapId)
+  local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
+  if not (hbd and uiMapId) then return nil end
+  local width, height = hbd:GetZoneSize(uiMapId)
+  if not (width and height and width > 0 and height > 0) then return nil end
+  return width, height
+end
+
 function ClientApi.YardsBetween(a, b)
   local hbd = ClientApi.Library("HereBeDragonsTauracle-2.0")
   if not (hbd and a and b and a.uiMapId and b.uiMapId) then return nil end

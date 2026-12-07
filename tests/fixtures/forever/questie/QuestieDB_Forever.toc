@@ -1,0 +1,11 @@
+# licence: GPL-3.0 QuestieDB (X-Npc-46-S excerpted from QuestieDB_Forever.toc 1.1.10; the other rows synthetic)
+## Interface: 16001
+## Version: 1.1.10
+## X-Npc-IDS: eJxrlNADAAHkAMg=
+## X-Npc-46-S: pgFOTXVybG9jIEZvcmFnZXIECQUKCQwMEkFwGEA=
+## X-Npc-46-7: ~2~
+## X-Npc-46-7-1: oQyBghgy
+## X-Npc-46-7-2: GBk=
+## X-Object-IDS: eJxrlGR0AQACmQDg
+## X-Object-324-S: ogFjQm94YXAI
+## X-Item-IDS: eJxrAAAAgQCB

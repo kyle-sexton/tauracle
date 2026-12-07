@@ -19,9 +19,11 @@
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
+-- loads: addon/Tauracle/Features/Quests/LogView.lua
 -- loads: addon/Tauracle/Features/Quests/Service.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Guide.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 local ns = __addon_ns
 local api = ns.ClientApi
@@ -184,6 +186,38 @@ describe("Quest log triage", function()
     log[#log], log[#log - 1] = nil, nil
   end)
 
+  it("keeps a quest it would abandon when its open objectives or turn-in are on the way, in Horde and Alliance zones", function()
+    setup()
+    MAPS[1440], MAPS[1436] = "Ashenvale", "Westfall"
+    local nearAsh, farAsh, nearWest, farWest = { uiMapId = 1440, x = 0.5, y = 0.1 }, { uiMapId = 1440, x = 3, y = 3 },
+      { uiMapId = 1436, x = 0.5, y = 0.1 }, { uiMapId = 1436, x = 3, y = 3 }
+    local progress = {
+      [7001] = { { fulfilled = 9, required = 20, finished = false } },
+      [7007] = { { fulfilled = 5, required = 5, finished = true }, { fulfilled = 0, required = 8, finished = false } },
+    }
+    api.QuestObjectives = function(id) return progress[id] or {} end
+    local n = #log
+    entry(7001, { name = "Naga at the Zoram Strand", level = 9, objectives = { { points = { nearAsh } } }, ends = { farAsh } })
+    entry(7002, { name = "Grey Turn-in On The Way", level = 9, objectives = { { points = { farAsh } } }, ends = { nearAsh } })
+    entry(7003, { name = "Grey Far Away", level = 9, objectives = { { points = { farWest } } }, ends = { farWest } })
+    entry(7004, { name = "Low Xp On The Way", level = 20, objectives = { { points = { nearWest } } }, ends = { farWest } })
+    entry(7005, { name = "Grey Class Quest", level = 9, classes = 1024, objectives = { { points = { farWest } } } })
+    entry(7006, { name = "Grey From An Item", level = 9, startItems = { 1307 }, objectives = { { points = { farAsh } } } })
+    entry(7007, { name = "Done Part On The Way", level = 9, objectives = { { points = { nearAsh } }, { points = { farAsh } } } })
+    base[7004] = 400
+    local t = Tauracle.Quests:Triage()
+    expect({ sorted(t, 7001), sorted(t, 7002), sorted(t, 7003), sorted(t, 7004), sorted(t, 7005), sorted(t, 7006), sorted(t, 7007) }).to_equal({
+      "keep: 9/20 done, its objectives are on your way",
+      "keep: its turn-in is on your way",
+      "abandon: grey, off the route",
+      "keep: its objectives are on your way",
+      "keep: class quest",
+      "keep: an item started it: abandoning loses it",
+      "abandon: grey, off the route, 5/13 done",
+    })
+    for i = #log, n + 1, -1 do log[i] = nil end
+  end)
+
   it("keeps every quest with no route to compare with", function()
     setup()
     ns.Facade.Route = nil
@@ -244,7 +278,7 @@ describe("Quest log triage", function()
     arm()
     local before = #entries("quest-abandon")
     local action = Tauracle.Quests:AbandonAction(Tauracle.Quests:Triage())
-    expect(action.label).to_equal("Abandon these 2")
+    expect(action.label).to_equal("Abandon all not worth finishing (2)")
     action.run()
     expect(asked.yes).to_equal("Abandon 2")
     expect(asked.text).to_equal("Abandon these quests? Their quest items go with them; you can take them again.\n\n"
@@ -314,6 +348,130 @@ describe("Quest log triage", function()
     local list = entries("quest-abandon")
     expect({ list[#list - 1].subject, list[#list - 1].data.result }).to_equal({ "quest:99048", "kept" })
     complete[99048] = nil
+    restore()
+  end)
+
+  local function rowOf(log, id)
+    for _, g in ipairs(log.groups) do
+      for _, q in ipairs(g.quests) do if q.id == id then return q end end
+    end
+  end
+
+  it("gives each quest row its zone, distance from the player, route order and difficulty colour", function()
+    setup()
+    ns.Facade.Route.Uses = function() return used, nil, { [501] = 7 } end
+    local rows = {}
+    for _, r in ipairs(Tauracle.Quests:Triage().rows) do rows[r.id] = r end
+    local function view(r) return { r.zone, r.yards, r.rank, r.difficulty, r.complete } end
+    expect({ view(rows[865]), view(rows[99048]), view(rows[460]), view(rows[99049]), view(rows[501]) }).to_equal({
+      { "The Barrens", 510, nil, "easy", true },
+      { "The Barrens", 4243, nil, "trivial", nil },
+      { "Silverpine Forest", 12728, nil, "easy", true },
+      { "Durotar", nil, nil, "trivial", true },
+      { nil, nil, 7, "impossible", nil },
+    })
+    expect(#Tauracle.Quests:Triage().rows).to_equal(#log)
+  end)
+
+  it("lists a quest under the zone QuestieDB files it in, before the zone of its nearest point", function()
+    setup()
+    TauracleData = { zones = { [14] = { 1440 } } }
+    MAPS[1440] = "Ashenvale"
+    local rows = {}
+    for _, r in ipairs(Tauracle.Quests:Triage().rows) do rows[r.id] = r end
+    expect({ rows[865].zone, rows[6128].zone }).to_equal({ "Ashenvale", nil })
+    TauracleData = nil
+  end)
+
+  it("gives every row a keep toggle and, while the Abandon switch is on, an X; keeping takes it off the bulk button", function()
+    arm()
+    TauracleCharacter = {}
+    local view = Tauracle.Quests:LogView(Tauracle.Quests:Triage())
+    local hand = rowOf(view, 99048)
+    expect({ view.abandonOn, hand.keep.on, hand.abandon ~= nil, hand.bucket }).to_equal({ true, false, true, "abandon" })
+    hand.keep.run()
+    local t = Tauracle.Quests:Triage()
+    view = Tauracle.Quests:LogView(t)
+    expect({ rowOf(view, 99048).keep.on, rowOf(view, 99048).bucket, rowOf(view, 99048).kept }).to_equal({ true, "keep", true })
+    expect(Tauracle.Quests:AbandonAction(t).label).to_equal("Abandon all not worth finishing (1)")
+    Tauracle.Quests:OfferAbandon()
+    expect(abandoned).to_equal({ 97485 })
+    restore()
+    rowOf(Tauracle.Quests:LogView(Tauracle.Quests:Triage()), 99048).keep.run()
+    expect(sorted(Tauracle.Quests:Triage(), 99048)).to_equal("abandon: grey, 50 xp, off the route")
+    local journal = entries("quest-keep")
+    expect({ journal[#journal].subject, journal[#journal].data.kept }).to_equal({ "quest:99048", false })
+    TauracleCharacter = {}
+  end)
+
+  it("hides every X with the Abandon switch off, keeping the keep toggle", function()
+    arm()
+    TauracleCharacter = { questsKept = { [99048] = true } }
+    ns.Settings:Set("questAbandon", false)
+    local view = Tauracle.Quests:LogView(Tauracle.Quests:Triage())
+    expect({ view.abandonOn, rowOf(view, 97485).abandon, rowOf(view, 99048).keep.on }).to_equal({ false, nil, true })
+    expect(Tauracle.Quests:OfferAbandonOne(rowOf(view, 97485))).to_equal("off")
+    expect(abandoned).to_equal({})
+    ns.Settings:Reset("questAbandon")
+    TauracleCharacter = {}
+    restore()
+  end)
+
+  it("abandons one quest from its X after a confirm naming it and what is lost, whatever its triage says", function()
+    arm()
+    TauracleCharacter = {}
+    local row = rowOf(Tauracle.Quests:LogView(Tauracle.Quests:Triage()), 871)
+    row.abandon.run()
+    expect({ asked.text, asked.yes }).to_equal({ "Abandon [22] Disrupt the Attacks?\n\nIts quest items go with it. You can take it again.", "Abandon" })
+    expect(abandoned).to_equal({ 871 })
+    local list = entries("quest-abandon")
+    expect({ list[#list].subject, list[#list].data.result, list[#list].data.chosen }).to_equal({ "quest:871", "abandoned", true })
+    answer = false
+    rowOf(Tauracle.Quests:LogView(Tauracle.Quests:Triage()), 865).abandon.run()
+    expect(abandoned).to_equal({ 871 })
+    restore()
+  end)
+
+  it("words the one-quest confirm by what abandoning loses", function()
+    local cases = {
+      { { name = "Raptor Horns", level = 18, complete = true }, "Abandon [18] Raptor Horns?\n\nIt is finished: you lose the turn-in and its reward. You can take it again." },
+      { { name = "Naga", level = 9, done = 9, of = 20 }, "Abandon [9] Naga?\n\nYou lose your progress (9/20 done) and its quest items. You can take it again." },
+      { { name = "Supplies", done = 0, of = 3 }, "Abandon Supplies?\n\nIts quest items go with it. You can take it again." },
+    }
+    for _, c in ipairs(cases) do expect(Tauracle.Quests.AbandonText(c[1])).to_equal(c[2]) end
+  end)
+
+  it("keeps the chosen view and collapsed groups per character, until Reset view", function()
+    setup()
+    TauracleCharacter = {}
+    local t = Tauracle.Quests:Triage()
+    expect({ Tauracle.Quests:LogView(t).view, Tauracle.Quests:LogView(t).changed }).to_equal({ "next", false })
+    Tauracle.Quests:SetView("zone")
+    Tauracle.Quests:ToggleGroup("zone", "The Barrens")
+    local view = Tauracle.Quests:LogView(t)
+    local open = {}
+    for _, g in ipairs(view.groups) do open[g.key] = g.open end
+    expect({ TauracleCharacter.questLog.view, view.view, view.changed, open["The Barrens"], open["Durotar"] })
+      .to_equal({ "zone", "zone", true, false, true })
+    Tauracle.Quests:ResetView()
+    expect({ TauracleCharacter.questLog, Tauracle.Quests:LogView(t).view, Tauracle.Quests:LogView(t).changed }).to_equal({ nil, "next", false })
+    Tauracle.Quests:SetView("byLatest")
+    expect(Tauracle.Quests:LogView(t).view).to_equal("next")
+    TauracleCharacter = {}
+  end)
+
+  it("skips a quest kept between the Abandon click and the confirm", function()
+    arm()
+    TauracleCharacter = {}
+    Tauracle.Quests.confirm = function(_, _, onAnswer)
+      Tauracle.Quests:Keep(99048, true)
+      onAnswer(true)
+    end
+    Tauracle.Quests:OfferAbandon()
+    expect(abandoned).to_equal({ 97485 })
+    local list = entries("quest-abandon")
+    expect({ list[#list - 1].subject, list[#list - 1].data.result }).to_equal({ "quest:99048", "kept" })
+    TauracleCharacter = {}
     restore()
   end)
 end)

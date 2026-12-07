@@ -21,21 +21,17 @@ function CombatSetup.ClassPages(roles, class)
   return c and c.pages or {}
 end
 
---- The pages a macro marked `forms` also takes, at the same button: the class's macroPages in the plan's bar roles,
---- in that order, each kept while known(id) says the character has one of the page's spells.
-function CombatSetup.FormPages(roles, class, known)
-  local c, out = roles and roles.classes and roles.classes[class], {}
-  for _, key in ipairs(c and c.macroPages or {}) do
-    for _, p in ipairs(c.pages or {}) do
-      if p.key == key then
-        for _, id in ipairs(p.spells or {}) do
-          if known(id) then
-            out[#out + 1] = p.page
-            break
-          end
-        end
-      end
+function CombatSetup.MacroPages(roles, class, known, pages, dropped)
+  if not pages then return { 1 } end
+  local c, wanted, out = roles and roles.classes and roles.classes[class], {}, {}
+  dropped = dropped or {}
+  for _, key in ipairs(pages) do wanted[key] = true end
+  for _, p in ipairs(c and c.pages or {}) do
+    local has = wanted[p.key] and p.spells == nil
+    for _, id in ipairs(wanted[p.key] and p.spells or {}) do
+      if known(id) and not dropped[id] then has = true end
     end
+    if has then out[#out + 1] = p.page end
   end
   return out
 end
@@ -289,10 +285,14 @@ local function token(inner, env, optional)
     if not env.buff then return nil, "none" end
     return env.buff.line, env.buff.why
   end
-  local form = string.match(inner, "^form:(%d+)$")
-  if form then
-    local index = env.formIndex(tonumber(form))
-    return index and tostring(index)
+  local forms = string.match(inner, "^form:([%d|]+)$")
+  if forms then
+    local indexes = {}
+    for id in string.gmatch(forms, "%d+") do
+      local index = env.formIndex(tonumber(id))
+      if index then indexes[#indexes + 1] = tostring(index) end
+    end
+    return #indexes > 0 and table.concat(indexes, "/") or nil
   end
   local kind, listed = string.match(inner, "^(%a+):([%d|]+)$")
   if POTIONS[kind] then
@@ -339,8 +339,8 @@ local function token(inner, env, optional)
   return nil, "unloaded", id
 end
 
---- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its line
---- instead (an optional racial, potion or food). nil and the token when a required one is not known yet; nil and
+--- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its clause
+--- of a multi-clause line (clauses split at `;`), else its line (an optional racial, potion or food). nil and the token when a required one is not known yet; nil and
 --- "nothing" when no line but #showtooltip is left, except NOTHING_TO_EAT when a food or drink line dropped because
 --- health or mana is high (env.sated), and NO_POTION when a potion line dropped for want of one, so the macro stays
 --- and does nothing. env: spellName(id), formIndex(id), known(id), itemCount(id)?, itemName(id)?, sated?.
@@ -349,10 +349,9 @@ local WHOLE = { buffed = CombatSetup.NOTHING_TO_BUFF, hidden = CombatSetup.BUFFS
 
 function CombatSetup.Resolve(template, env)
   local missing, sated, nopotion, whole, none, unloaded
-  local lines = {}
-  for line in string.gmatch(template .. "\n", "([^\n]*)\n") do
+  local function fill(text)
     local drop = false
-    local text = string.gsub(line, "{(%??)([%w:|]+)}", function(optional, inner)
+    local out = string.gsub(text, "{(%??)([%w:|]+)}", function(optional, inner)
       local value, why, id = token(inner, env, optional == "?")
       if value == nil then
         if why == "sated" then sated = true end
@@ -363,6 +362,20 @@ function CombatSetup.Resolve(template, env)
       end
       return value or ""
     end)
+    return out, drop
+  end
+  local lines = {}
+  for line in string.gmatch(template .. "\n", "([^\n]*)\n") do
+    local text, drop = fill(line)
+    local command, rest = string.match(line, "^(/%a+%s+)(.*)$")
+    if drop and command and string.find(rest, ";", 1, true) then
+      local kept = {}
+      for clause in string.gmatch(rest .. ";", "([^;]*);") do
+        local part, gone = fill(clause)
+        if not gone then kept[#kept + 1] = string.match(part, "^%s*(.-)%s*$") end
+      end
+      if #kept > 0 then text, drop = command .. table.concat(kept, "; "), false end
+    end
     if not drop then lines[#lines + 1] = text end
   end
   if missing then return nil, missing end
@@ -377,6 +390,56 @@ function CombatSetup.Resolve(template, env)
     return nil, "nothing"
   end
   return table.concat(lines, "\n")
+end
+
+function CombatSetup.FormBranches(template, env)
+  local listed, kept, why = {}, {}, {}
+  local quiet = setmetatable({ chosen = false }, { __index = env })
+  for line in string.gmatch(template .. "\n", "([^\n]*)\n") do
+    local rest = string.match(line, "^/%a+%s+(.*)$")
+    for clause in string.gmatch((rest or "") .. ";", "([^;]*);") do
+      local guards = {}
+      for at, forms in string.gmatch(clause, "()form:{%??form:([%d|]+)}") do
+        if string.sub(clause, at - 2, at - 1) ~= "no" then guards[#guards + 1] = forms end
+      end
+      if #guards > 0 then
+        local gone = false
+        for optional, inner in string.gmatch(clause, "{(%??)([%w:|]+)}") do
+          if token(inner, quiet, optional == "?") == nil then gone = true end
+        end
+        local modified = string.find(string.match(clause, "^(.*%])") or "", "mod", 1, true) ~= nil
+        for _, forms in ipairs(guards) do
+          local ids, found = {}, false
+          for id in string.gmatch(forms, "%d+") do
+            ids[#ids + 1] = tonumber(id)
+            if env.formIndex(tonumber(id)) then found = true end
+          end
+          for _, id in ipairs(ids) do
+            listed[id] = true
+            if found and not gone and not modified then kept[id] = true end
+            if not found then why[id] = "no stance index" elseif gone and not why[id] then why[id] = "no spell" end
+          end
+        end
+      end
+    end
+  end
+  local out = { dropped = {}, warnings = {} }
+  local ids = {}
+  for id in pairs(listed) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do
+    if not kept[id] then
+      out.dropped[id] = true
+      if env.known(id) then out.warnings[#out.warnings + 1] = { form = id, why = why[id] or "no branch without a modifier" } end
+    end
+  end
+  return out
+end
+
+function CombatSetup.DroppedForms(macros, env)
+  local out = {}
+  for _, m in ipairs(macros or {}) do out[m.name] = CombatSetup.FormBranches(m.body or "", env).dropped end
+  return out
 end
 
 -- The icon file id the game gives an item it has not loaded: the question mark.
@@ -428,8 +491,9 @@ function CombatSetup.Wanted(macros, env)
     if reason then
       skipped[#skipped + 1] = { name = m.name, reason = reason }
     else
-      wanted[#wanted + 1] = { name = m.name, role = m.role, body = body, bar = m.bar, forms = m.forms, key = m.key,
-        icon = iconOf(m, body, chosen, env) }
+      local branches = CombatSetup.FormBranches(m.body, env)
+      wanted[#wanted + 1] = { name = m.name, role = m.role, body = body, bar = m.bar, pages = m.pages, key = m.key,
+        icon = iconOf(m, body, chosen, env), dropped = branches.dropped, warnings = branches.warnings }
     end
   end
   return wanted, skipped
@@ -479,15 +543,15 @@ end
 local function always(slot) return slot >= 25 and slot <= 72 end
 local function pageOf(slot) return math.floor((slot - 1) / 12) + 1 end
 
---- Where the macros go. One with a `bar` button takes that main-bar slot, and with `forms` the same button on each
---- page in env.formPages; bar = "free" takes the first empty main-bar slot while the macro is on no bar; bar = false
+--- Where the macros go. One with a `bar` button takes that button on each page env.pagesOf(m) gives (the main bar
+--- alone without it, or for a macro with no page list); bar = "free" takes the first empty main-bar slot while the macro is on no bar; bar = false
 --- (a mouse-button macro) takes none; any other takes the first empty SLOTS slot while it is on no bar. A slot a
 --- macro takes that holds a Tauracle macro is replaced; anything else, a spell the macro casts too (the player
 --- keeps a button for each), moves to the first empty SPARE slot, and with none keeps its slot. A bar macro leaves
 --- every other slot it holds. An action never moves twice: a second copy, or one with a copy the player still sees
 --- on a slot the layout keeps (a side bar, or the same page), is dropped (`kept` names that slot). A slot the bar
 --- layout gives the macro (env.allowed, BarLayout.MacroSlots) is not cleared either.
---- env: actionAt(slot) -> { name, kind } | nil, slotsOf(name) -> { slot }, formPages, allowed (name -> { slot })?.
+--- env: actionAt(slot) -> { name, kind } | nil, slotsOf(name) -> { slot }, pagesOf(m) -> { page }?, allowed (name -> { slot })?.
 --- { places = { { name, slot, was, move, drop, kept } }, clears = { { name, slot } }, unplaced = { { name, slot, was } } }.
 function CombatSetup.Layout(macros, env)
   local out, taken = { places = {}, clears = {}, unplaced = {} }, {}
@@ -497,13 +561,15 @@ function CombatSetup.Layout(macros, env)
     end
   end
   -- The slots macros take by button, and where each action sits now (kind:name -> slots).
+  local function buttons(m)
+    local list = {}
+    for _, page in ipairs(m.pages and env.pagesOf and env.pagesOf(m) or { 1 }) do list[#list + 1] = (page - 1) * 12 + m.bar end
+    return list
+  end
   local fixed, at = {}, {}
   for _, m in ipairs(macros) do
     if type(m.bar) == "number" then
-      fixed[m.bar] = true
-      if m.forms then
-        for _, page in ipairs(env.formPages or {}) do fixed[(page - 1) * 12 + m.bar] = true end
-      end
+      for _, slot in ipairs(buttons(m)) do fixed[slot] = true end
     end
   end
   for slot = 1, 120 do
@@ -528,10 +594,7 @@ function CombatSetup.Layout(macros, env)
     if m.bar == "free" then
       if not onBars then targets[1] = first(main) end
     elseif type(m.bar) == "number" then
-      targets[1] = m.bar
-      if m.forms then
-        for _, page in ipairs(env.formPages or {}) do targets[#targets + 1] = (page - 1) * 12 + m.bar end
-      end
+      targets = buttons(m)
     elseif m.bar ~= false and not onBars then
       targets[1] = first(CombatSetup.SLOTS)
       if not targets[1] then out.unplaced[#out.unplaced + 1] = { name = m.name } end

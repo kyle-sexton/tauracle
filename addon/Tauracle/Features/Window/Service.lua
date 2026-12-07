@@ -2,7 +2,7 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
-local Window = { tab = "now", reports = {}, logKind = "all", extra = { now = {} } }
+local Window = { tab = "now", reports = {}, logKind = "all", extra = { now = {}, tools = {} } }
 
 function Window:Extend(tab, fn)
   local list = self.extra[tab]
@@ -55,7 +55,12 @@ local BUILD = {
     local quests = ns.Facade.Quests
     local triage = quests and ns.Sources and quests:Triage() or {}
     self.waitingItems = triage.waiting == true
-    return ns.WindowModels.Quests(self.reports.quests, triage, quests and quests.AbandonAction and quests:AbandonAction(triage))
+    local log = quests and quests.LogView and quests:LogView(triage) or { view = "next", groups = {}, abandonOn = true }
+    return ns.WindowModels.Quests(self.reports.quests, log, quests and quests.AbandonAction and quests:AbandonAction(triage), {
+      pick = function(view) quests:SetView(view) end,
+      toggle = function(view, key) quests:ToggleGroup(view, key) end,
+      reset = function() quests:ResetView() end,
+    })
   end,
   gathering = function()
     local counts, map = nodeCounts()
@@ -75,7 +80,9 @@ local BUILD = {
       local shared, agreed = ns.QuestShare:Counts()
       spots = { own = own, caves = caves, shared = shared, agreed = agreed }
     end
-    return ns.WindowModels.Tools(self.reports.tools, sources, spots)
+    local sections = ns.WindowModels.Tools(self.reports.tools, sources, spots)
+    for _, s in ipairs(extraSections(self, "tools")) do table.insert(sections, #sections, s) end
+    return sections
   end,
 }
 
@@ -152,6 +159,17 @@ ns.Events:On("GET_ITEM_INFO_RECEIVED", function()
 end)
 for _, event in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
   ns.Events:On(event, function() if Window.tab == "quests" then Window:Refresh() end end)
+end
+local QUEST_REDRAW = 2
+for _, event in ipairs({ "QUEST_LOG_UPDATE", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
+  ns.Events:On(event, function()
+    if Window.tab ~= "quests" or not Window.open or Window.questsDue then return end
+    Window.questsDue = true
+    api.After(QUEST_REDRAW, function()
+      Window.questsDue = false
+      if Window.tab == "quests" then Window:Refresh() end
+    end)
+  end)
 end
 ns.Events:On("PLAYER_LOGIN", function()
   local route = ns.Facade.Route

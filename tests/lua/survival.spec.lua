@@ -56,7 +56,7 @@ end
 local bag = { [118] = 3, [1251] = 1, [4540] = 5 }
 api.BagItemCounts = function() return bag end
 api.ItemName = function(id) return ({ [118] = "Minor Healing Potion", [4540] = "Tough Hunk of Bread" })[id] end
-api.KnownSpell = function(id) return id == 20580 end
+api.KnowsSpell = function(id) return id == 20580 end
 api.SpellName = function(id) return ({ [20580] = "Shadowmeld", [22812] = "Barkskin" })[id] end
 api.PlayerRaceFile = function() return "NightElf" end
 api.PlayerClass = function() return "DRUID" end
@@ -129,11 +129,11 @@ describe("Low-health alert", function()
   it("says so when nothing in the bags or spellbook helps", function()
     local had = bag
     bag = { [4540] = 5 }
-    api.KnownSpell = function() return false end
+    api.KnowsSpell = function() return false end
     setHealth(10)
     expect(ns.Alert.frame.text.text).to_equal("Low health: 10%. Nothing in your bags or spellbook for it.")
     bag = had
-    api.KnownSpell = function(id) return id == 20580 end
+    api.KnowsSpell = function(id) return id == 20580 end
     setHealth(100)
   end)
 

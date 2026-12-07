@@ -84,6 +84,7 @@ local npcs = {
   [301] = { id = 301, name = "Sunscale Scytheclaw", rank = 4, points = { P(0.4, 0.4) } },
   [302] = { id = 302, name = "Sunscale Lashtail", rank = 0, points = { P(0.35, 0.3), P(0.36, 0.3) } },
   [304] = { id = 304, name = "Sunscale Hatchling", rank = 1, points = { P(0.3, 0.35), P(0.3, 0.36) } },
+  [305] = { id = 305, name = "Burning Ember", rank = 0, points = { P(0.7, 0.7), P(0.72, 0.7) } },
 }
 local rates = { ["400:301"] = 35.5, ["402:301"] = 4, ["402:304"] = 12, ["403:301"] = 4 }
 TauracleJournal = nil
@@ -141,6 +142,32 @@ describe("Objective pins", function()
     expect(ns.QuestObjectives.Where(o).text).to_equal("on Dusty Crate")
     expect(ns.QuestObjectives.Where(o, 1411, 0.5, 0.5).text).to_equal("on Dusty Crate")
   end)
+
+  -- The Essence of Aku'Mai: its Sapphire of Aku'Mai is looted from an object of the same name, so "on Sapphire of
+  -- Aku'Mai" tells nothing; a source of another name stays named.
+  local repeated = {
+    { why = "an object named as the item", o = { kind = "item", id = 410, name = "Sapphire of Aku'Mai", npcs = {},
+      objects = { { id = 210, name = "Sapphire of Aku'Mai", points = { P(0.489, 0.853) } } } },
+      want = { text = "an object you click at 48.9, 85.3" } },
+    { why = "an object named as the item in another case", o = { kind = "item", id = 411, name = "Sapphire of Aku'Mai", npcs = {},
+      objects = { { id = 211, name = "sapphire of aku'mai", points = { P(0.489, 0.853) } } } },
+      want = { text = "an object you click at 48.9, 85.3" } },
+    { why = "an object named as the objective's text", o = { kind = "item", id = 412, name = "Scrap Metal", text = "Rusted Strongbox",
+      npcs = {}, objects = { { id = 212, name = "Rusted Strongbox", points = { P(0.489, 0.853) } } } },
+      want = { text = "an object you click at 48.9, 85.3" } },
+    { why = "an object of another name", o = { kind = "item", id = 413, name = "Khazgorm's Journal", npcs = {},
+      objects = { { id = 213, name = "Dusty Crate", points = { P(0.489, 0.853) } } } },
+      want = { text = "on Dusty Crate at 48.9, 85.3", brief = "on Dusty Crate" } },
+    { why = "the one NPC named as the item", o = { kind = "item", id = 414, name = "Burning Ember", npcs = { 305 } },
+      want = { text = "drops from Burning Ember at 70.0, 70.0" } },
+    { why = "the one NPC of another name", o = { kind = "item", id = 415, name = "Ember Shard", npcs = { 305 } },
+      want = { text = "drops from Burning Ember at 70.0, 70.0", brief = "from Burning Ember" } },
+  }
+  for _, case in ipairs(repeated) do
+    it("leaves out the short source when it only repeats the objective's name: " .. case.why, function()
+      expect(ns.QuestObjectives.Where(case.o, 1413, 0.5, 0.86)).to_equal(case.want)
+    end)
+  end
 
   it("names the one NPC that drops it, rare, elite or with one spawn, where he stands and the drop chance QuestieDB holds", function()
     local o = { kind = "item", id = 400, name = "Raptor Claw", npcs = { 301 } }

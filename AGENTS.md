@@ -14,12 +14,18 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 - `lefthook install`: run once per clone to install the pre-commit and pre-push hooks.
 - `npm test`: every test, including the Lua specs, the Lua 5.1 lint and compile limits (`tools/lua51-limits.mjs`), and the acting-call scan. The pre-push hook runs it.
 - `node tools/link.mjs [--check]`: link each `addon/*` folder into the game's `Interface/AddOns`.
-- `node tools/vendor.mjs`: copy QuestieDB, the map libraries, the zone table and Pawn's scales from the install.
+- `node tools/vendor.mjs`: copy QuestieDB, the map libraries and Pawn's scales from the install.
 - `node tools/plan.mjs`: write `addon/Tauracle/Generated/Plan.lua` from `data/research/*.json` for each configured character.
-- `node tools/route.mjs [--aggregate]`: compile RestedXP's Forever guides into `addon/Tauracle_Route<Faction>/Route.lua`, one LoadOnDemand addon per faction that Tauracle loads after login (zone names from QuestieDB's zone table); `--aggregate` instead builds each faction's `Aggregate.lua` from `data/quests/`. Run `node tools/link.mjs` once after the first run.
+- `node tools/forever.mjs --daily [--full]`: the cheap daily Forever data delta (build check, list pages, new or changed pages, gated tooltips, consensus, merged store, report); `--full` forces the full tooltip re-check. `--report` prints completeness and the stale list.
+- `node tools/forever/extract.mjs [--source <s>] [--out <dir>]`: read QuestieDB, Questie, RXPGuides, WhatsTraining, GatherLite, Pawn and Next Step from the install into `data/forever/out/<source>/` for the merged store.
+- `node tools/data.mjs [--store <dir>]`: compile the vetted store (`data/forever/store`) into `addon/Tauracle_Data/` (zones so far: area to uiMap, names, level bands), printing each domain's size in bytes. Run `node tools/link.mjs` once after the first run.
+- `node tools/route.mjs [--aggregate]`: compile RestedXP's Forever guides into `addon/Tauracle_Route<Faction>/Route.lua`, one LoadOnDemand addon per faction that Tauracle loads after login (zone names from QuestieDB's zone table); `--aggregate` instead builds each faction's `Aggregate.lua` from its own `data/quests/<faction>/`. Run `node tools/link.mjs` once after the first run.
 - `node tools/journal.mjs --character <name> [--kind <kind>] [--last]`: read the Journal after `/reload`; `--boot` prints the last boot trace (`Core/Boot.lua`).
 - `node tools/ask.mjs --character <name>`: the latest gear and bag snapshot.
-- `node tools/snapshot.mjs --character <name>`: turn `/taur dump quests` output into test fixtures; `--all` (game closed) turns `/taur dump quests all` into `data/quests/*.json`.
+- `node tools/deaths.mjs --character <name> [--last|--all]`: a retrospective per death (attackers, timeline, what you pressed, verdict) and counts by zone and cause.
+- `node tools/replay-bars.mjs [--character Turok] [--json]`: run the combat setup and bar layout preview in wasmoon on the character's real save, `macros-cache.txt` and `data/forever` spell list; prints what each form page key casts. `npm test` asserts Turok's Bear keys when those files exist.
+- `node tools/questie.mjs [--faction <faction>]`: load the installed QuestieDB headlessly (wasmoon) once per faction (its faction fixes applied) and write its quests and NPCs to `data/quests/<faction>/*.json`, the QuestieDB input of `route.mjs --aggregate`, `consensus.mjs` and the store; the daily run refreshes it.
+- `node tools/snapshot.mjs --character <name>`: turn `/taur dump quests` output into test fixtures.
 
 Driving the addon in the running game (computer use, read-back, write gates): `.claude/skills/control-tauracle/` (read by `/app-control:drive`).
 
@@ -32,4 +38,6 @@ Machine settings live in `tauracle.config.json` (git-ignored); start from `taura
 - Only `Core/ClientApi/<Area>.lua` calls game APIs (one area file per concern, all filling `ns.ClientApi`); slices read data through their port.
 - A spec names the addon files it needs with `-- loads: <path>` lines.
 - The comment lint runs only in the lefthook pre-commit hook; this private repo has no CI workflow for it (owner decision: a workflow would bill hosted Actions minutes).
+- Game facts (spells, forms, talents, XP, quests, items) come from Forever data (`data/forever/`, SavedVariables, Blizzard Forever notes) and verified consensus research; Classic 1.12 behavior is never evidence. Mark anything unsettled UNVERIFIED with its in-game check.
+- A bar, macro or layout change is ready only after it passes on the owner's real character data (SavedVariables, `macros-cache.txt`), not just fixture specs.
 - Issue titles follow [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#issue-titles); as a personal-account repository without native Issue Types, express the type axis through labels.

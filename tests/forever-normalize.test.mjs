@@ -50,9 +50,9 @@ function itemWorld(root) {
   ], { expected: 1, collected: 1 });
 }
 
-test('the precedence table puts the game first, then db2, page, tooltip, list, ForeverDB, QuestieDB', () => {
-  assert.deepEqual(precedenceFor('item', 'name'), ['observed', 'db2', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'foreverdb', 'questie']);
-  assert.deepEqual(precedenceFor('quest', 'objectives'), ['observed', 'db2', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'foreverdb', 'questie']);
+test('the precedence table (D73): client files, then the game record (first for quests), ForeverDB seen in Forever, Wowhead, then QuestieDB with unseen ForeverDB', () => {
+  assert.deepEqual(precedenceFor('item', 'name'), ['db2', 'observed', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen']);
+  assert.deepEqual(precedenceFor('quest', 'objectives'), ['observed', 'db2', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen']);
 });
 
 test('each field takes the first source in its precedence that has it; a field one source lacks comes from the next', async (t) => {
@@ -63,8 +63,8 @@ test('each field takes the first source in its precedence that has it; a field o
   assert.deepEqual(r25.fields, { name: 'Worn Shortsword', quality: 1, slot: 21, envChange: 'unchanged', stats: { stamina: 1 }, sources: [{ kind: 'vendor', id: 3 }], extra: { sellPrice: 7 } });
   assert.deepEqual(r25.sources, { name: 'db2', quality: 'db2', slot: 'db2', envChange: 'wowhead-list', stats: 'wowhead-tooltip', sources: 'wowhead-page', 'extra.sellPrice': 'db2' });
   assert.deepEqual([r25.id, r25.type, r40.id, r90.id], [25, 'item', 40, 90]);
-  assert.deepEqual(r90.fields, { name: 'Server Only Blade', quality: 3, envChange: 'new' }, 'the tooltip outranks the list on quality');
-  assert.equal(r90.sources.quality, 'wowhead-tooltip');
+  assert.deepEqual(r90.fields, { name: 'Server Only Blade', envChange: 'new' }, 'tooltip and list share a tier and disagree on quality: no winner');
+  assert.deepEqual(r90.unresolved, { quality: { 'wowhead-tooltip': 3, 'wowhead-list': 2 } });
 });
 
 test('a disagreement between sources of the same kind of value is a conflict naming every value; a label against a number is not', async (t) => {
@@ -95,9 +95,9 @@ test('quests: the game\'s objectives win over Wowhead and QuestieDB; a QuestieDB
   assert.deepEqual(q30.fields.objectives, [{ kind: 'item', text: 'Pendant of the Sea Lion', count: 1 }]);
   assert.equal(q30.sources.objectives, 'observed');
   assert.deepEqual(q30.fields.extra.poi, { uiMapId: 1421, x: 29.57, y: 29.3 });
-  assert.deepEqual([q30.fields.name, q30.sources.name, q30.fields.level, q30.sources.level], ['Sea Lion', 'wowhead-tooltip', 20, 'wowhead-list']);
+  assert.deepEqual([q30.fields.name, q30.sources.name, q30.fields.level, q30.sources.level], ['Sea Lion', 'wowhead-tooltip', 21, 'foreverdb'], 'ForeverDB seen in Forever outranks Wowhead');
   assert.deepEqual([q30.fields.seenInForever, q30.sources.seenInForever], [true, 'foreverdb']);
-  assert.deepEqual(q30.conflicts.map((c) => c.field), ['level', 'name', 'objectives']);
+  assert.deepEqual(q30.conflicts.map((c) => c.field), ['level', 'objectives'], '"Sea Lion" against "The Sea Lion" differs by a leading article only');
   assert.deepEqual(q30.conflicts.find((c) => c.field === 'level').values, { 'wowhead-list': 20, foreverdb: 21, questie: 19 });
   assert.deepEqual(q31.fields, { name: 'Questie Only', level: 10, minLevel: 8, races: 77, objectives: [], extra: { flags: 0, special: 0, sort: 3 } });
   assert.equal(q31.sources.name, 'questie');

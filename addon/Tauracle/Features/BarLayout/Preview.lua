@@ -2,7 +2,7 @@
 -- layout Service.lua proposes (Tools "Preview bar layout", /taur combat preview) with a `bar-layout-preview` journal
 -- entry. The preview's "Apply this layout" writes exactly the changes it shows and Tools "Undo bar layout" puts them
 -- back, each only when the player clicks it (`bar-layout` journal entries). When a new spell or rank arrives it says
--- so in a notice; it never applies on its own.
+-- so in a notice and offers the preview; it never applies on its own.
 local _, ns = ...
 
 local api = ns.ClientApi
@@ -12,10 +12,44 @@ ns.Settings:Define({ key = "barLayoutApply", group = "Combat", label = "Bar layo
   description = "Shows Apply this layout in the bar layout preview, which makes only the changes it lists, and lets Tools undo them.",
   default = true, perCharacter = true, recommended = { fast = true, safe = true, complete = true } })
 
+ns.Settings:Define({ key = "barLayoutItems", group = "Combat", label = "Fill empty side-bar slots with items",
+  description = "The bar layout preview also puts items you carry and your mount (Hearthstone, mount, potions, food and drink, "
+    .. "bandages, profession items) on empty buttons of Bar 2, Bar 3, Bar 4 and Bar 5 only, never the main bar. Nothing on your "
+    .. "bars moves; an item a TAUR macro already uses is left to it. Apply this layout places them and Undo takes them off.",
+  default = true, perCharacter = true, recommended = { fast = true, safe = true, complete = true } })
+
+local function roles() return ns.GeneratedPlan and ns.GeneratedPlan.barRoles end
+
+local AUTO = { value = "auto", label = "Auto (solo or group)" }
+
+local function profileChoices()
+  local list = { AUTO }
+  for _, p in ipairs(Layout.Profiles(roles(), api.PlayerClass())) do list[#list + 1] = { value = p.key, label = p.label } end
+  return list
+end
+
+ns.Settings:Define({ key = "playProfile", kind = "choice", group = "Combat", label = "Play profile",
+  description = "Auto plays solo or in a group (the macros switch inside with [group]). Tank or Healer changes the macros and the "
+    .. "bar layout preview for that role; the bars change only when you click Apply this layout.",
+  default = "auto", perCharacter = true, recommended = { fast = "auto", safe = "auto", complete = "auto" },
+  choices = profileChoices, shown = function() return #profileChoices() > 1 end })
+
 local function state()
   local c = ns.Plan:Character()
   if type(c.barLayout) ~= "table" then c.barLayout = {} end
   return c.barLayout
+end
+
+local function placedBy(s)
+  if type(s.placed) ~= "table" then
+    s.placed = {}
+    local undo = type(s.undo) == "table" and s.undo or {}
+    for slot, a in pairs(type(undo.after) == "table" and undo.after or {}) do
+      local was = type(undo.before) == "table" and undo.before[slot]
+      if type(a) == "table" and a.kind == "spell" and a.name and not (was and was.name == a.name) then s.placed[a.name] = true end
+    end
+  end
+  return s.placed
 end
 
 -- The spec the layout is for: the talent tab with the most points (the bySpec roles key on it), and its label, with
@@ -42,6 +76,12 @@ local function bound(plan)
   return out
 end
 
+local function dropped(plan)
+  local cs = ns.Facade.CombatSetup
+  if not cs then return {} end
+  return cs.DroppedForms(plan, { known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex })
+end
+
 --- The proposal's input from the game, and the spec's label; nil without the plan's bar roles.
 function Layout:Read()
   local roles = ns.GeneratedPlan and ns.GeneratedPlan.barRoles
@@ -52,10 +92,15 @@ function Layout:Read()
   for _, m in ipairs(api.Macros().list) do macros[m.name] = true end
   local plan = ns.Plan:Get().macros or {}
   local spec, label = specOf()
-  local casts, order, names = self.Casts(plan, { known = api.KnownSpell, spellName = api.SpellName })
-  return { roles = roles, class = api.PlayerClass(), spec = spec, actions = actions, known = api.SpellbookTop(),
-    knownId = api.KnownSpell, macros = macros, plan = plan, bound = bound(plan),
-    casts = casts, castOrder = order, castNames = names, seen = state().seen }, label
+  local casts, order, names = self.Casts(plan, { known = api.KnowsSpell, spellName = api.SpellName })
+  local stance = {}
+  for _, f in ipairs(api.StanceSpells()) do stance[#stance + 1] = f.name end
+  local items = ns.Features:IsOn("barLayoutItems")
+  return { roles = roles, class = api.PlayerClass(), spec = spec, mode = ns.Plan:Profile(), actions = actions, known = api.SpellbookTop(),
+    knownId = api.KnowsSpell, macros = macros, plan = plan, bound = bound(plan), dropped = dropped(plan),
+    casts = casts, castOrder = order, castNames = names, seen = state().seen, placed = placedBy(state()), stance = stance, fillItems = items,
+    bags = items and api.BagUsables() or nil, mounts = items and api.KnownMounts() or nil,
+    level = items and api.PlayerLevel() or nil, faction = items and api.PlayerFaction() or nil }, label
 end
 
 local function seenOf(known)
@@ -84,8 +129,20 @@ local function show(text)
     view:Button("Close", function() view:Hide() end)
     view.apply = view:Button("Apply this layout", api.Protect("BarLayoutApply", function() Layout:Apply() end), "right")
     view.apply:SetWidth(150)
+    view.profile = view:Button("Profile", api.Protect("BarLayoutProfile", function() Layout:NextProfile() end))
+    view.profile:SetWidth(125)
   end
   view.body:SetText(text)
+  local choices = profileChoices()
+  if #choices > 1 then
+    local now = ns.Settings:Get("playProfile")
+    for _, c in ipairs(choices) do
+      if c.value == now then view.profile:SetText("Profile: " .. (c == AUTO and "Auto" or c.label)) end
+    end
+    view.profile:Show()
+  else
+    view.profile:Hide()
+  end
   if ns.Features:IsOn("barLayoutApply") then view.apply:Show() else view.apply:Hide() end
   view:Show()
 end
@@ -104,7 +161,8 @@ function Layout:Preview()
   ns.Journal:Append("bar-layout-preview", "preview", { spec = label, slots = self.SlotMap(result), changes = #result.changes,
     keeps = result.keeps, new = join(result.new, function(n) return n.name end),
     notPlaced = join(result.notPlaced, function(n) return n.name .. ":" .. n.why end),
-    left = join(result.left, function(l) return l.slot .. "=" .. tostring(l.name) end) })
+    left = join(result.left, function(l) return l.slot .. "=" .. tostring(l.name) end),
+    covered = join(result.covered, function(c) return c.name .. ":" .. c.by end) })
   local s = state()
   s.seen, s.noticed = seenOf(input.known), nil
 end
@@ -129,10 +187,10 @@ local function idOf(input)
   end
 end
 
--- Runs the writes in order through ClientApi, stopping at the first that does not take: how many took.
+-- Runs the writes in order through ClientApi, stopping at the first that does not take or throws: how many took.
 local function write(ops)
   local took = 0
-  pcall(function()
+  api.Protect("BarLayout write", function()
     for _, op in ipairs(ops) do
       local done
       if op.op == "move" then
@@ -145,7 +203,7 @@ local function write(ops)
       if not done then return end
       took = took + 1
     end
-  end)
+  end)()
   return took
 end
 
@@ -217,6 +275,10 @@ function Layout:Apply()
     return report({ "Nothing changed: Tauracle cannot make these changes without taking something off your bars: "
       .. table.concat(where, ", ") .. "." })
   end
+  local placed = placedBy(state())
+  for _, c in ipairs(result.changes) do
+    if c.to and c.to.kind == "spell" and not (c.from and c.from.name == c.to.name) then placed[c.to.name] = true end
+  end
   local record = undoRecord(state().undo, result.changes)
   state().undo = record
   local took = write(ops)
@@ -265,6 +327,41 @@ function Layout:Undo()
     stuck = join(stuck, tostring) })
 end
 
+function Layout:NextProfile()
+  local choices, now = profileChoices(), ns.Settings:Get("playProfile")
+  local at = 1
+  for i, c in ipairs(choices) do if c.value == now then at = i end end
+  ns.Settings:Set("playProfile", choices[at % #choices + 1].value)
+end
+
+ns.Settings:OnChange("playProfile", function()
+  ns.Journal:Append("bar-layout", "profile", { profile = tostring(ns.Settings:Get("playProfile")) })
+  api.Protect("BarLayoutProfileChange", function()
+    if ns.GeneratedPlan and ns.GeneratedPlan.barRoles then Layout:Preview() end
+  end)()
+  local cs = ns.Facade.CombatSetup
+  if cs and cs.Offer then cs:Offer("profile") end
+end)
+
+function Layout:FormSections()
+  if not api.InForm() then return {} end
+  local plan, macros = ns.Plan:Get().macros or {}, {}
+  for _, m in ipairs(api.Macros().list) do macros[m.name] = true end
+  local line = self.LeaveFormLine(plan, macros, bound(plan))
+  return line and { { title = "Form", lines = { line } } } or {}
+end
+
+ns.Events:On("PLAYER_LOGIN", function()
+  local window = ns.Facade.Window
+  if window then window:Extend("now", function() return Layout:FormSections() end) end
+end)
+
+function Layout.OfferPreview(text, open)
+  ns.Dialog.Ask("TauracleBarLayoutOffer", "New spells for your bars", text, "Preview bar layout", function(yes)
+    if yes then open() end
+  end)
+end
+
 --- After the spellbook changes: the first time, remembers it; after, a notice names the new spells and ranks once.
 function Layout:CheckNew()
   if not (ns.GeneratedPlan and ns.GeneratedPlan.barRoles) then return end
@@ -282,6 +379,11 @@ function Layout:CheckNew()
   if #names == 0 or key == s.noticed then return end
   s.noticed = key
   ns.Notices:Say("Tauracle: new for your bars: " .. table.concat(names, ", ") .. ". Tools tab, Preview bar layout, shows where each goes.")
+  local input = self:Read()
+  if input and #self.Propose(input).changes > 0 then
+    self.OfferPreview("New for your bars: " .. table.concat(names, ", ") .. ". See where each goes in the bar layout preview? "
+      .. "Your bars change only when you click Apply this layout there.", function() Layout:Preview() end)
+  end
 end
 
 local queued = false

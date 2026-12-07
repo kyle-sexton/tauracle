@@ -11,6 +11,7 @@
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Settings/Options.lua
 -- loads: addon/Tauracle/Kernel/Notices.lua
+-- loads: addon/Tauracle/Features/Quests/LogView.lua
 -- loads: addon/Tauracle/Features/Window/Models.lua
 -- loads: addon/Tauracle/Features/Window/Service.lua
 -- defer: addon/Tauracle/Core/Bootstrap.lua

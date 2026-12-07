@@ -8,6 +8,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
+-- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 
 local ns = __addon_ns
 
@@ -54,7 +55,7 @@ local support = {
 TauracleQuestieDB = { contractVersion = 4, Quest = entity(quests), Npc = entity(npcs), Object = entity(objects), Item = entity(items),
   ObjectiveFirst = { itemObjectiveFirst = { [5] = true } }, Support = { Get = function(name) return support[name] end } }
 ns.ClientApi.Global = function(name) return _G[name] end
-ns.AreaToUiMap = { [141] = 1438, [1] = 1426 }
+TauracleData = { zones = { [141] = { 1438 }, [1] = { 1426 } } }
 
 local adapter = ns.SourceAdapters.QuestieDB
 
@@ -67,7 +68,8 @@ describe("QuestieDB adapter", function()
 
   it("lists the quests whose starters stand on a map, with points converted to 0-1", function()
     local list = adapter.provides.QuestSource:QuestsOn(1438)
-    expect(#list).to_equal(3)
+    expect(#list).to_equal(4)
+    expect(list[4].id).to_equal(7)
     expect(list[1].id).to_equal(2)
     expect(list[1].level).to_equal(30)
     expect(list[1].starts).to_equal({ { uiMapId = 1438, x = 0.5, y = 0.25 } })
@@ -184,6 +186,13 @@ describe("QuestieDB adapter", function()
   it("names the items that start a quest", function()
     expect(adapter.provides.QuestSource:Quest(7).startItems).to_equal({ 401 })
     expect(adapter.provides.QuestSource:Quest(4).startItems).to_equal({})
+  end)
+
+  it("places a quest an item starts where the item comes from, naming the item and its source", function()
+    local q = adapter.provides.QuestSource:Quest(7)
+    expect(q.starts).to_equal({ { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } })
+    expect(q.startItem).to_equal({ id = 401, name = "Journal", from = { { kind = "object", name = "Chest" } } })
+    expect(adapter.provides.QuestSource:Quest(2).startItem).to_be_nil()
   end)
 
   it("fails the probe when the copy is missing", function()

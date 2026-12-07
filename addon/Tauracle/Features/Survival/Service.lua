@@ -28,7 +28,7 @@ function Survival:Helpers()
   end
   for _, key in ipairs({ api.PlayerRaceFile() or "", api.PlayerClass() or "" }) do
     for id, listed in pairs(data.spells[key] or {}) do
-      local name = api.KnownSpell(id) and (api.SpellName(id) or capitalised(listed))
+      local name = api.KnowsSpell(id) and (api.SpellName(id) or capitalised(listed))
       if name and not seen[name] then
         seen[name] = true
         spells[#spells + 1] = name

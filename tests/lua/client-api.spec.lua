@@ -30,8 +30,19 @@ describe("ClientApi", function()
     expect(api.Global("UIParent")).to_equal(UIParent)
     expect(api.Global("GameTooltip")).to_equal(GameTooltip)
     expect(api.Global("TauracleQuestieDB")).to_equal(TauracleQuestieDB)
+    TauracleData = { zones = {} }
+    expect(api.Global("TauracleData")).to_equal(TauracleData)
     expect(api.Global("CastSpellByName")).to_be_nil()
     expect(api.Global("SLASH_TAUR1")).to_be_nil()
+  end)
+
+  it("AddOnMemoryKB refreshes the usage before reading one addon's, and is nil on a client without the calls", function()
+    expect(api.AddOnMemoryKB("Tauracle_Data")).to_be_nil()
+    local fresh = false
+    UpdateAddOnMemoryUsage = function() fresh = true end
+    GetAddOnMemoryUsage = function(name) return fresh and name == "Tauracle_Data" and 57.4 or 0 end
+    expect(api.AddOnMemoryKB("Tauracle_Data")).to_equal(57.4)
+    UpdateAddOnMemoryUsage, GetAddOnMemoryUsage = nil, nil
   end)
 end)
 
@@ -131,5 +142,61 @@ describe("ClientApi.BagConsumables", function()
     expect(list[2].spell).to_equal("Drink")
     expect(list[2].text).to_be_nil()
     expect(list[3].name).to_equal("Minor Healing Potion")
+  end)
+end)
+
+describe("ClientApi.BagItems and QuestLogSpecialItems", function()
+  it("lists each bag item once with its use spell and the quest the client ties it to", function()
+    local saved = { C_Container, C_Item }
+    local bag = { 12346, 12346, 10441, 2589 }
+    C_Container = { GetContainerNumSlots = function(b) return b == 0 and #bag or 0 end,
+      GetContainerItemID = function(_, slot) return bag[slot] end,
+      GetContainerItemQuestInfo = function(_, slot)
+        if bag[slot] == 12346 then return { isQuestItem = true, questID = 4763, isActive = true } end
+        if bag[slot] == 10441 then return { isQuestItem = true, questID = 6981, isActive = false } end
+        return { isQuestItem = false }
+      end }
+    C_Item = { GetItemSpell = function(id) return id == 12346 and "Fill Bowl" or nil end }
+    local list = api.BagItems()
+    C_Container, C_Item = saved[1], saved[2]
+    expect(list).to_equal({ { id = 12346, spell = "Fill Bowl", questId = 4763, active = true }, { id = 10441, questId = 6981, active = false },
+      { id = 2589, active = false } })
+  end)
+
+  it("maps each quest in the log to the log's usable item, a finished quest's only when the log says to show it", function()
+    local saved = { C_QuestLog, GetQuestLogSpecialItemInfo }
+    local rows = { { questID = 0, isHeader = true }, { questID = 881 }, { questID = 4763 }, { questID = 900 }, { questID = 901 } }
+    local special = { [2] = { "|cffffffff|Hitem:10327::::::::|h[Horn]|h|r" }, [3] = { "|Hitem:12346:0|h[Bowl]|h", nil, nil, false },
+      [5] = { "|Hitem:777|h[Done]|h", nil, nil, true } }
+    C_QuestLog = { GetNumQuestLogEntries = function() return #rows end, GetInfo = function(i) return rows[i] end,
+      IsComplete = function(id) return id == 4763 or id == 901 end }
+    GetQuestLogSpecialItemInfo = function(i) local s = special[i] or {} return s[1], s[2], s[3], s[4] end
+    local map = api.QuestLogSpecialItems()
+    GetQuestLogSpecialItemInfo = nil
+    local none = api.QuestLogSpecialItems()
+    C_QuestLog, GetQuestLogSpecialItemInfo = saved[1], saved[2]
+    expect(map).to_equal({ [881] = 10327, [901] = 777 })
+    expect(none).to_equal({})
+  end)
+
+  it("names the quests the game's tracker shows: watched (watch type 0 or 1), while the tracker is shown and open", function()
+    local saved = { C_QuestLog, ObjectiveTrackerFrame }
+    local types = { [881] = 0, [4763] = 1 }
+    C_QuestLog = { GetQuestWatchType = function(id) return types[id] end }
+    local tracker = { shown = true, collapsed = false }
+    ObjectiveTrackerFrame = { IsShown = function() return tracker.shown end, IsCollapsed = function() return tracker.collapsed end }
+    local ids = { 881, 4763, 900 }
+    local open = api.TrackerQuests(ids)
+    tracker.collapsed = true
+    local collapsed = api.TrackerQuests(ids)
+    tracker.collapsed, tracker.shown = false, false
+    local hidden = api.TrackerQuests(ids)
+    ObjectiveTrackerFrame = nil
+    local noFrame = api.TrackerQuests(ids)
+    C_QuestLog = {}
+    local noApi = api.TrackerQuests(ids)
+    C_QuestLog, ObjectiveTrackerFrame = saved[1], saved[2]
+    expect({ open, collapsed, hidden, noFrame, noApi }).to_equal({ { [881] = true, [4763] = true }, {}, {},
+      { [881] = true, [4763] = true }, {} })
   end)
 end)

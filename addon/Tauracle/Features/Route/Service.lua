@@ -51,6 +51,7 @@ local state = {
     return level and level > 0 and level or nil
   end,
   Abandoned = function(_, q) return abandoned()[q] ~= nil end,
+  Held = function(_, q) return ns.ThreatHolds and ns.ThreatHolds:Held(q) or nil end,
   -- The experience a quest pays now (the Quests slice's Xp), for the walk's grey-section weighing; nil without it.
   Worth = function(self, q)
     local quests = ns.Facade.Quests
@@ -60,6 +61,7 @@ local state = {
   InLog = function(_, q) return not turnedIn[q] and api.IsQuestInLog(q) end,
   Complete = function(_, q) return api.IsQuestComplete(q) end,
   Objective = function(_, q, i) return api.QuestObjectiveDone(q, i) end,
+  Objectives = function(_, q) return api.QuestObjectiveCount and api.QuestObjectiveCount(q) or nil end,
   Level = function() return math.max(levelUp or 0, api.PlayerLevel() or 1) end,
   Xp = function() return api.PlayerXP() end,
   Bound = function(_, areaId) return api.BoundAt(areaId) end,
@@ -173,7 +175,7 @@ local function remember(current, ctx)
       counts[s.why] = (counts[s.why] or 0) + 1
       if i <= SKIP_NAMED then first[#first + 1] = s.id .. "=" .. s.why end
     end
-    ns.Journal:Append("route-skip", step.id, { grey = counts.grey, red = counts.red, abandoned = counts.abandoned, section = counts.section,
+    ns.Journal:Append("route-skip", step.id, { grey = counts.grey, red = counts.red, abandoned = counts.abandoned, section = counts.section, threat = counts.threat,
       first = table.concat(first, "; ") })
   end
 end
@@ -281,20 +283,50 @@ end
 -- Training stops and class quests (RoutePort.Priority, the trainingStops switch and the classQuests choice). The class trainers
 -- friendly to the player: QuestieDB NPCs with the trainer flag whose title is "<Class> Trainer", read once.
 local LETTER = { Horde = "H", Alliance = "A" }
-local trainersOf
+
+-- `point` on the smallest zone map (ns.Zones) that holds it: QuestieDB places some city NPCs on the zone around the
+-- city (a Thunder Bluff trainer at Mulgore 33.4, 22.1), and a stop names, pins and points at the city.
+local mapArea = {}
+local function areaOf(uiMapId)
+  if mapArea[uiMapId] == nil then
+    local x0, y0 = api.MapToWorld(uiMapId, 0, 0)
+    local x1, y1 = api.MapToWorld(uiMapId, 1, 1)
+    mapArea[uiMapId] = x0 and x1 and math.abs((x1 - x0) * (y1 - y0)) or false
+  end
+  return mapArea[uiMapId] or nil
+end
+
+local function narrowest(point)
+  local w = world(point)
+  if not w then return point end
+  local best, bestArea = point, nil
+  for _, uiMapId in ipairs(ns.Zones and ns.Zones:UiMaps() or {}) do
+    local x, y = api.WorldToMap(w.inst, w.x, w.y, uiMapId)
+    local area = x and areaOf(uiMapId)
+    if area and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 and (not bestArea or area < bestArea) then
+      best, bestArea = { uiMapId = uiMapId, x = x, y = y }, area
+    end
+  end
+  return best
+end
+
+local trainersOf, trainersFor
 local function classTrainers()
-  if trainersOf then return trainersOf end
+  local class, faction = api.PlayerClass() or "", api.PlayerFaction()
+  local who = class .. ":" .. tostring(faction)
+  if trainersOf and trainersFor == who then return trainersOf end
   local flags = ns.Sources and ns.Sources:Ask("QuestSource", "NpcFlags")
   flags = flags and flags.value
   if not (flags and flags.TRAINER) then return {} end
   local answer = ns.Sources:Ask("QuestSource", "NpcsWithFlags", { TRAINER = flags.TRAINER })
-  local class, faction = api.PlayerClass() or "", api.PlayerFaction()
   local title = string.upper(string.sub(class, 1, 1)) .. string.lower(string.sub(class, 2)) .. " Trainer"
-  trainersOf = {}
+  trainersOf, trainersFor = {}, who
   for _, npc in ipairs(answer and answer.value and answer.value.TRAINER or {}) do
     local friendly = npc.friendly == nil or npc.friendly == "AH" or npc.friendly == LETTER[faction]
     local point = npc.points and npc.points[1]
-    if npc.subName == title and friendly and point then trainersOf[#trainersOf + 1] = { id = npc.id, name = npc.name, point = point } end
+    if npc.subName == title and friendly and point then
+      trainersOf[#trainersOf + 1] = { id = npc.id, name = npc.name, point = narrowest(point) }
+    end
   end
   return trainersOf
 end
@@ -303,8 +335,8 @@ local placesAt = {}
 local function placesOn(uiMapId)
   if not placesAt[uiMapId] then
     local names = {}
-    for areaId, on in pairs(ns.AreaToUiMap or {}) do
-      local name = on == uiMapId and api.AreaName(areaId)
+    for _, areaId in ipairs(ns.Zones and ns.Zones:AreasOn(uiMapId) or {}) do
+      local name = api.AreaName(areaId)
       if name then names[name] = true end
     end
     placesAt[uiMapId] = names
@@ -549,6 +581,7 @@ function Route:Prioritize(current, ctx, st)
   local classQuests = training ~= nil and ns.Settings:Get("classQuests") ~= "off" and ns.Settings:Get("classQuests") or nil
   local turnIns = ns.Features:IsOn("routeTurnIns")
   local flightPaths = ns.Flights ~= nil and ns.Features:IsOn("routeFlightPaths")
+  current.later = ns.ThreatHolds and ns.ThreatHolds:Later() or nil
   if not (stops or classQuests or turnIns or flightPaths) then return current end
   local player = playerPoint()
   local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
@@ -580,7 +613,7 @@ function Route:Prioritize(current, ctx, st)
     end
   end
   local step, note, later = ns.RoutePort.Priority(input)
-  current.note, current.later = note, later
+  current.note, current.later = note, later or current.later
   local far = input.farFlights[1]
   if far or self.farFlight then
     ns.Journal:AppendChanged("route-fp-far", far and far.name or "none", { id = far and far.id, why = far and far.why, count = #input.farFlights,
@@ -782,7 +815,7 @@ openWork = function(player, current, ctx)
   for _, e in ipairs(current.value.elements or {}) do if e.questId then here[e.questId] = true end end
   local named = namedFrom(current.steps, 1)
   for _, id in ipairs(api.QuestLogIds()) do
-    if not here[id] and not api.IsQuestComplete(id) and not (ctx.skipped and ctx.skipped[id .. ":o"]) then
+    if not here[id] and not api.IsQuestComplete(id) and not (ctx.skipped and ctx.skipped[id .. ":o"]) and not state:Held(id) then
       local info = questInfo(id)
       local log = api.QuestObjectives(id)
       local best, bestYards, talk = nil, math.huge, false
@@ -1126,7 +1159,7 @@ function Route:View(step, ctx, st, waiting, note)
   local quests, unavailable = {}, {}
   for _, element in ipairs(step.elements) do
     local status = element.text and ns.RoutePort.Element(element, ctx, st)
-    if status == "open" then quests[#quests + 1] = questText(element, ctx.level) end
+    if status == "open" or (status == "unfinished" and element.kind == "turnin") then quests[#quests + 1] = questText(element, ctx.level) end
     if status == "unavailable" then unavailable[#unavailable + 1] = element end
   end
   if #quests > 0 then parts[#parts + 1] = table.concat(quests, ", ") end
@@ -1144,7 +1177,9 @@ function Route:View(step, ctx, st, waiting, note)
   local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason }
   local point = self:Point(step)
   if point then
-    view.where = string.format("%s %.1f, %.1f", api.MapName(point.uiMapId) or ("map " .. point.uiMapId), point.x * 100, point.y * 100)
+    -- The map's name once: left out of `where` when the step's text already says it ("fly to Thunder Bluff").
+    local map, at = api.MapName(point.uiMapId) or ("map " .. point.uiMapId), string.format("%.1f, %.1f", point.x * 100, point.y * 100)
+    view.where = string.find(view.text, map, 1, true) and at or (map .. " " .. at)
   end
   view.careful = careful(step, ctx)
   return view
@@ -1201,12 +1236,15 @@ function Route:Uses(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   local current = self:Current(ctx, st)
   if not current then return nil end
-  local used = ns.RoutePort.Ahead(current.steps, ctx, st, current.position)
+  local used, at = ns.RoutePort.Ahead(current.steps, ctx, st, current.position)
   -- A quest in the log is never left behind: its steps behind the current one keep it on the route.
   for _, item in ipairs(ns.RoutePort.Behind(current.steps, ctx, st, current.position)) do
-    for _, q in ipairs(item.quests) do used[q] = true end
+    for _, q in ipairs(item.quests) do
+      used[q] = true
+      if not at[q] or item.position < at[q] then at[q] = item.position end
+    end
   end
-  return used, current
+  return used, current, at
 end
 
 function Route:Orphans(ctx, st)

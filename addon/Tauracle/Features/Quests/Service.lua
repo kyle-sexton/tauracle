@@ -14,7 +14,7 @@ function Quests:Player()
     level = api.PlayerLevel() or 1,
     raceBit = 2 ^ ((api.PlayerRaceId() or 1) - 1), classBit = 2 ^ ((api.PlayerClassId() or 1) - 1),
     faction = api.PlayerFaction(), done = api.IsQuestCompleted, inLog = api.IsQuestInLog,
-    skill = function(id) return api.SkillRank(id) end, knows = function(id) return api.KnownSpell(id) end,
+    skill = function(id) return api.SkillRank(id) end, knows = function(id) return api.KnowsSpell(id) end,
     blacklist = ns.QuestiePolicy and ns.QuestiePolicy.blacklist or {},
   }
 end
@@ -108,6 +108,25 @@ local function worlds(points, cap)
   return out
 end
 
+local function nearest(points, player)
+  local yards, map
+  for i, p in ipairs(points or {}) do
+    if i > POINTS then break end
+    local w = player and worldOf(p)
+    local d = w and ns.RouteGuide.Detour(player, w) or math.huge
+    if d < math.huge and (not yards or d < yards) then yards, map = d, p.uiMapId end
+    map = map or p.uiMapId
+  end
+  return yards and math.floor(yards + 0.5) or nil, map
+end
+
+local function zoneOf(info, map)
+  local uiMapId = (info.sort or 0) > 0 and ns.Zones and ns.Zones:UiMap(info.sort)
+  if uiMapId and uiMapId ~= 0 then return api.MapName(uiMapId) end
+  local zone = map and api.MapZone(map)
+  return zone and api.MapName(zone) or nil
+end
+
 local rewardCache = {}
 
 local function rewardOf(id)
@@ -152,15 +171,24 @@ local function followersOf(id, who, used)
   return out
 end
 
+-- The quests the player chose to keep, never offered for abandoning: TauracleCharacter.questsKept = { [questId] = true }.
+local function kept()
+  local c = ns.Plan:Character()
+  c.questsKept = type(c.questsKept) == "table" and c.questsKept or {}
+  return c.questsKept
+end
+
 local function facts(self, id, used, path, who)
   local info, r = cached(id) or {}, ask("Rules", id) or {}
   local q = { id = id, name = info.name or ("quest " .. id), level = info.level, xp = self:Xp(id), complete = api.IsQuestComplete(id),
-    class = (info.classes or 0) ~= 0,
+    kept = kept()[id] == true, class = (info.classes or 0) ~= 0,
     profession = (r.skill and r.skill[1]) ~= nil or info.sort == Quests.CAMPING, special = (info.sort or 0) < 0,
     startItem = #(info.startItems or {}) > 0 }
   if used then q.onRoute = used[id] == true end
   if q.complete then
     local ends = info.ends or {}
+    q.distance, q.map = nearest(ends, who.player)
+    q.zone = zoneOf(info, q.map)
     q.yards = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(ends)) or math.huge
     q.onTheWay = q.yards <= ns.RoutePort.TURNIN_DETOUR
     q.yards = q.onTheWay and math.floor(q.yards + 0.5) or nil
@@ -179,7 +207,14 @@ local function facts(self, id, used, path, who)
       for _, p in ipairs(o.points or {}) do points[#points + 1] = p end
     end
   end
+  local done, of = 0, 0
+  for _, o in ipairs(progress) do done, of = done + (o.fulfilled or 0), of + (o.required or 0) end
+  if done > 0 then q.progress = { done = done, of = of } end
+  if of > 0 then q.done, q.of = done, of end
+  q.distance, q.map = nearest(points, who.player)
+  q.zone = zoneOf(info, q.map)
   q.near = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(points)) <= ns.RoutePort.TURNIN_DETOUR
+  q.endNear = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(info.ends)) <= ns.RoutePort.TURNIN_DETOUR
   return q
 end
 
@@ -189,7 +224,11 @@ local BUCKETS = { "turnin", "elsewhere", "keep", "abandon" }
 
 function Quests:Triage()
   local route = ns.Facade.Route
-  local used = route and route:Uses() or nil
+  local used, rank
+  if route then
+    local u, _, r = route:Uses()
+    used, rank = u, r
+  end
   local path = used and route:Path(AHEAD) or {}
   local level = api.PlayerLevel() or 1
   local _, needed = api.PlayerXP()
@@ -197,14 +236,21 @@ function Quests:Triage()
   who.greenRange, who.needed = api.QuestGreenRange() or 5, needed
   local map = api.PlayerMapId()
   who.zone = map and api.MapZone(map)
-  local out, marks = { turnin = {}, elsewhere = {}, keep = {}, abandon = {} }, {}
+  local px, py, pinst = api.PlayerWorldPosition()
+  who.player = px and { x = px, y = py, inst = pinst } or nil
+  local out, marks = { turnin = {}, elsewhere = {}, keep = {}, abandon = {}, rows = {} }, {}
   who.level = level
   for _, id in ipairs(api.QuestLogIds()) do
     local q = facts(self, id, used, path, who)
     local bucket, reason = ns.QuestRules.Triage(q, who)
     if q.reward and q.reward.unknown then out.waiting = true end
-    local list = out[bucket]
-    list[#list + 1] = { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason }
+    local list, row = out[bucket], { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason,
+      kept = q.kept and bucket == "keep" or nil, bucket = bucket, complete = q.complete or nil, done = q.done, of = q.of,
+      zone = q.zone, yards = q.distance, uiMapId = q.map, rank = rank and rank[id] or nil,
+      onTheWay = (bucket == "turnin" or q.near or q.endNear) or nil,
+      difficulty = ns.QuestRules.Difficulty(id, q.level, level, who.greenRange) }
+    list[#list + 1] = row
+    out.rows[#out.rows + 1] = row
     marks[#marks + 1] = id .. ":" .. bucket
   end
   local signature = table.concat(marks, ",")
@@ -237,12 +283,22 @@ end
 function Quests:AbandonAction(triage)
   local n = #(triage and triage.abandon or {})
   if n == 0 or not ns.Features:IsOn("questAbandon") then return nil end
-  return { label = "Abandon these " .. n, run = function() Quests:OfferAbandon() end }
+  return { label = "Abandon all not worth finishing (" .. n .. ")", run = function() Quests:OfferAbandon() end }
 end
 
-local function abandonEach(self, rows)
+--- Keeps quest `id` out of the quests offered for abandoning (`on` true), or lets the triage judge it again.
+function Quests:Keep(id, on)
+  kept()[id] = on and true or nil
+  ns.Journal:Append("quest-keep", "quest:" .. id, { kept = on and true or false })
+end
+
+local function levelName(row) return (row.level and ("[" .. row.level .. "] ") or "") .. row.name end
+
+local function abandonEach(self, rows, chosen)
   local still = {}
-  for _, row in ipairs(self:Triage().abandon) do still[row.id] = true end
+  if not chosen then
+    for _, row in ipairs(self:Triage().abandon) do still[row.id] = true end
+  end
   local gone, i = {}, 0
   local function step()
     i = i + 1
@@ -256,9 +312,9 @@ local function abandonEach(self, rows)
     local why = refused()
     if why then return refuse(why, "confirm") end
     local result = "kept"
-    if still[row.id] and api.IsQuestInLog(row.id) then result = api.AbandonQuest(row.id) and "abandoned" or "refused" end
+    if (chosen or still[row.id]) and api.IsQuestInLog(row.id) then result = api.AbandonQuest(row.id) and "abandoned" or "refused" end
     if result == "abandoned" then gone[#gone + 1] = row.name end
-    ns.Journal:Append("quest-abandon", "quest:" .. row.id, { name = row.name, reason = row.reason, result = result })
+    ns.Journal:Append("quest-abandon", "quest:" .. row.id, { name = row.name, reason = row.reason, result = result, chosen = chosen or nil })
     api.After(0.3, step)
   end
   step()
@@ -270,14 +326,67 @@ function Quests:OfferAbandon()
   local rows = self:Triage().abandon
   if #rows == 0 then return "none" end
   local lines = {}
-  for i, row in ipairs(rows) do
-    lines[i] = string.format("%s%s: %s", row.level and ("[" .. row.level .. "] ") or "", row.name, row.reason)
-  end
+  for i, row in ipairs(rows) do lines[i] = levelName(row) .. ": " .. row.reason end
   local text = "Abandon these quests? Their quest items go with them; you can take them again.\n\n" .. table.concat(lines, "\n")
   Quests.confirm(text, "Abandon " .. #rows, function(yes)
     if yes then abandonEach(self, rows) end
   end)
   return nil
+end
+
+function Quests.AbandonText(row)
+  local lost = (row.complete and "It is finished: you lose the turn-in and its reward.")
+    or ((row.done or 0) > 0 and string.format("You lose your progress (%d/%d done) and its quest items.", row.done, row.of or 0))
+    or "Its quest items go with it."
+  return string.format("Abandon %s?\n\n%s You can take it again.", levelName(row), lost)
+end
+
+function Quests:OfferAbandonOne(row)
+  local why = refused()
+  if why then return refuse(why, "click") end
+  Quests.confirm(Quests.AbandonText(row), "Abandon", function(yes)
+    if yes then abandonEach(self, { row }, true) end
+  end)
+  return nil
+end
+
+local function viewState()
+  local c = ns.Plan:Character()
+  local s = type(c.questLog) == "table" and c.questLog or {}
+  s.collapsed = type(s.collapsed) == "table" and s.collapsed or {}
+  c.questLog = s
+  return s
+end
+
+function Quests:LogView(triage)
+  local s = viewState()
+  local view = ns.QuestLogView.Known(s.view)
+  local on = ns.Features:IsOn("questAbandon")
+  local groups = ns.QuestLogView.Groups(triage and triage.rows or {}, view)
+  for _, g in ipairs(groups) do
+    g.open = not s.collapsed[view .. ":" .. g.key]
+    for _, row in ipairs(g.quests) do
+      local isKept = kept()[row.id] == true
+      row.keep = { on = isKept, run = function() Quests:Keep(row.id, not isKept) end }
+      row.abandon = on and { run = function() Quests:OfferAbandonOne(row) end } or nil
+    end
+  end
+  return { view = view, groups = groups, abandonOn = on, changed = view ~= ns.QuestLogView.DEFAULT or next(s.collapsed) ~= nil }
+end
+
+function Quests:SetView(view)
+  viewState().view = ns.QuestLogView.Known(view)
+  ns.Journal:Append("quest-view", "view", { view = viewState().view })
+end
+
+function Quests:ToggleGroup(view, key)
+  local collapsed, k = viewState().collapsed, view .. ":" .. key
+  collapsed[k] = not collapsed[k] or nil
+end
+
+function Quests:ResetView()
+  ns.Plan:Character().questLog = nil
+  ns.Journal:Append("quest-view", "reset", { view = ns.QuestLogView.DEFAULT })
 end
 
 ns.Facade:Register("Quests", Quests)

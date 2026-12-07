@@ -50,6 +50,8 @@ end }
 local withAceDB = false
 api.Library = function(name) return withAceDB and name == "AceDB-3.0" and aceDB or nil end
 TauracleCharacter = { features = { questPins = false } }
+TauracleData = { loadMs = 8.26, zones = {} }
+api.AddOnMemoryKB = function(name) return name == "Tauracle_Data" and 61.6 or nil end
 
 local chunk = __deferred["addon/Tauracle/Core/Bootstrap.lua"]
 
@@ -68,6 +70,11 @@ describe("Bootstrap", function()
     ns.Events:Dispatch("ADDON_LOADED", "Tauracle")
     expect(TauracleJournal.version).to_equal(1)
     expect(ns.Sources:Status("Fake")).to_equal("up")
+  end)
+
+  it("records Tauracle_Data's memory and load time in the boot trace once the addon loads", function()
+    local steps = table.concat(ns.Boot.steps, ",")
+    expect(string.find(steps, "addon-loaded,Tauracle_Data kb=62 ms=8.3", 1, true) ~= nil).to_equal(true)
   end)
 
   it("binds an in-memory settings store when AceDB-3.0 is missing, and moves the old switches into it once", function()

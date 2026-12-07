@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildAggregate } from '../tools/route.mjs';
+import { buildAggregate, FACTIONS, questDataDir } from '../tools/route.mjs';
 import { stripObjectiveCounts, stripQuestDataCounts } from '../tools/snapshot.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -89,7 +89,8 @@ test('the route test fixtures hold no objective count', () => {
 });
 
 test('data/quests holds no objective count', (t) => {
-  const dir = join(root, 'data', 'quests');
-  if (!existsSync(dir)) return t.skip('data/quests is git-ignored and absent here (node tools/snapshot.mjs --all)');
-  assert.deepEqual(objectivesWithCount(dir), []);
+  const dirs = FACTIONS.map((f) => questDataDir(join(root, 'data', 'quests'), f)).filter((d) => existsSync(d));
+  if (!dirs.length) return t.skip('data/quests is git-ignored and absent here (node tools/questie.mjs)');
+  t.diagnostic(`real data: ${dirs.join(', ')}`);
+  assert.deepEqual(dirs.flatMap(objectivesWithCount), []);
 });

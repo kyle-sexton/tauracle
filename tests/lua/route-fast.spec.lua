@@ -96,7 +96,7 @@ describe("Fast route: Realign", function()
     { "a quest in the log below full experience (20, 6 under) does not; the earlier new quest is landed on",
       { step("new", { accept(3) }), step("carry", { complete(5) }) }, { { [5] = true } }, "new", "new" },
     { "a quest in the log at 21 (5 under) is full experience",
-      { step("new", { accept(3) }), step("carry", { turnin(4) }) }, { { [4] = true } }, "carry", "log" },
+      { step("new", { accept(3) }), step("carry", { turnin(4) }) }, { { [4] = true }, { [4] = true } }, "carry", "log" },
     { "an abandoned accept is never landed on",
       { step("left", { accept(3) }), step("new", { accept(8) }) }, { nil, nil, { [3] = true } }, "new", "new" },
     { "a guide mostly grey ahead is passed (1 green of 3)",

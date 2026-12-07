@@ -28,13 +28,13 @@
           "kind": "logs",
           "where": "node .claude/skills/control-tauracle/cli/tauracle.mjs journal",
           "read": "attended",
-          "data": { "category": "the owner's own game character activity (SavedVariables, local files)", "readers": "the owner and the agents of his sessions", "review": "owner answer relayed by the orchestrating session of the create run, 2026-11-21" }
+          "data": { "category": "the owner's own game character activity (SavedVariables, local files)", "readers": "the owner and the agents of his sessions", "review": "owner approved" }
         },
         "errors": {
           "kind": "errors",
           "where": "node .claude/skills/control-tauracle/cli/tauracle.mjs journal --kind error",
           "read": "attended",
-          "data": { "category": "the owner's own game character activity (SavedVariables, local files)", "readers": "the owner and the agents of his sessions", "review": "owner answer relayed by the orchestrating session of the create run, 2026-11-21" }
+          "data": { "category": "the owner's own game character activity (SavedVariables, local files)", "readers": "the owner and the agents of his sessions", "review": "owner approved" }
         },
         "chatlog": {
           "kind": "logs",

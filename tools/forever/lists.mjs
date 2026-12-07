@@ -11,7 +11,7 @@
 // unknown) in the manifest. A slice whose page shows other filters than asked, or rows outside its range, stops the
 // type (FILTER_MISMATCH): the filter syntax no longer holds.
 //
-// Filter syntax (verified live 2026-12-04 with 2 credits on the NPC list, Filter.init activeFilters echoing it):
+// Filter syntax (the list page's Filter.init activeFilters echoes it back):
 //   ?filter=<cr>:<cr>;2:5;<lo>:<hi>   id >= lo and id < hi       (operators: 1 >, 2 >=, 3 =, 4 <=, 5 <)
 //   ?filter=<cr>;2;<lo>               id >= lo
 //   ?filter=<cr>;5;<hi>               id < hi (the first slice: the site drops a sent `id >= 0` from activeFilters)
@@ -22,12 +22,15 @@
 // data/forever/state/wowhead-list.json, so a refresh refetches the root and those slices only. --max caps network
 // fetches (credits) per run; a run stopped by it, by a credit limit or by a kill resumes from the cache without
 // spending a credit twice. --dry-run reads the cache only and writes nothing.
+// tools/forever.mjs --daily reads every list page once a day (--max-age 0.5) to see what is new or changed. Takes the
+// shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
 import { fetchPage, liveOptions, rawBody } from '../web.mjs';
 import { jsonlText, listRecord, parseListPage, readJson, writeAtomic } from './lib/wowhead.mjs';
+import { withRunLock } from './lib/runlock.mjs';
 
 export const SOURCE = 'wowhead-list';
 export const CAP = 1000;
@@ -45,7 +48,7 @@ export const TYPES = {
   itemset: { path: 'item-sets', view: 'item-sets', idCriterion: 2 },
 };
 /** Errors that end the whole run: a spent budget or credit limit, not a fault of one slice. */
-const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CACHE_MISS']);
+const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHECK', 'CACHE_MISS']);
 
 const typed = (code, message) => Object.assign(new Error(message), { code });
 
@@ -214,23 +217,25 @@ export async function runLists({ types, fetchList, outDir, now = () => new Date(
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({
-    options: {
-      type: { type: 'string' }, ids: { type: 'string' }, 'dry-run': { type: 'boolean', default: false }, max: { type: 'string' },
-      'max-age': { type: 'string', default: '7' }, config: { type: 'string' }, out: { type: 'string' },
-    },
+  await withRunLock(async () => {
+    const { values } = parseArgs({
+      options: {
+        type: { type: 'string' }, ids: { type: 'string' }, 'dry-run': { type: 'boolean', default: false }, max: { type: 'string' },
+        'max-age': { type: 'string', default: '7' }, config: { type: 'string' }, out: { type: 'string' },
+      },
+    });
+    const configPath = values.config ?? join(repoRoot, 'tauracle.config.json');
+    const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
+    const outDir = values.out ?? join(repoRoot, 'data', 'forever');
+    const types = values.type ? [values.type] : Object.keys(TYPES);
+    for (const t of types) if (!TYPES[t]) throw new Error(`--type must be one of ${Object.keys(TYPES).join(', ')}`);
+    const range = values.ids && /^(\d+)-(\d+)$/.exec(values.ids);
+    if (values.ids && !range) throw new Error('--ids must be a-b');
+    const ids = range ? { lo: Number(range[1]), hi: Number(range[2]) + 1 } : null;
+    const opts = { ...liveOptions(config), rawCacheRoot: join(outDir, 'raw', SOURCE), budget: 'daily', maxAgeDays: Number(values['max-age']) };
+    const fetchList = listFetcher(opts, { max: values.max === undefined ? Infinity : Number(values.max), dryRun: values['dry-run'] });
+    const { stopped } = await runLists({ types, fetchList, outDir, ids, dryRun: values['dry-run'] });
+    console.log(`done ${SOURCE} types=${types.length} stopped=${stopped ?? 'no'} network=${fetchList.spent.network} credits=${fetchList.spent.firecrawl}`);
+    if (stopped) process.exitCode = 1;
   });
-  const configPath = values.config ?? join(repoRoot, 'tauracle.config.json');
-  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
-  const outDir = values.out ?? join(repoRoot, 'data', 'forever');
-  const types = values.type ? [values.type] : Object.keys(TYPES);
-  for (const t of types) if (!TYPES[t]) throw new Error(`--type must be one of ${Object.keys(TYPES).join(', ')}`);
-  const range = values.ids && /^(\d+)-(\d+)$/.exec(values.ids);
-  if (values.ids && !range) throw new Error('--ids must be a-b');
-  const ids = range ? { lo: Number(range[1]), hi: Number(range[2]) + 1 } : null;
-  const opts = { ...liveOptions(config), rawCacheRoot: join(outDir, 'raw', SOURCE), budget: 'daily', maxAgeDays: Number(values['max-age']) };
-  const fetchList = listFetcher(opts, { max: values.max === undefined ? Infinity : Number(values.max), dryRun: values['dry-run'] });
-  const { stopped } = await runLists({ types, fetchList, outDir, ids, dryRun: values['dry-run'] });
-  console.log(`done ${SOURCE} types=${types.length} stopped=${stopped ?? 'no'} network=${fetchList.spent.network} credits=${fetchList.spent.firecrawl}`);
-  if (stopped) process.exitCode = 1;
 }

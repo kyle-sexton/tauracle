@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildPlan, compileBestArmor, renderPlanLua } from '../tools/plan.mjs';
+import { buildPlan, compileBestArmor, expandItems, renderPlanLua } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
 const shared = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'shared-macros.json'), 'utf8'));
+const { items } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'bar-roles.json'), 'utf8'));
 const character = { classId: 11, specId: 2, scaleName: 'Feral (Damage)', research: 'data/research/druid-feral.json', leveling: true };
 
 test('the plan names the Pawn scale, usable gear, talent order and source priority, each with a citation', () => {
@@ -29,9 +30,12 @@ test('a citation naming several sources ("S1,S3") resolves each to its title and
   for (const line of plan.citations.scale.slice(1)) assert.match(line, / <https:\/\//, line);
 });
 
-test('the plan carries the spec\'s macro templates, then the shared ones and its class\'s, and finisher point count, cited; a spec without them has none', async () => {
-  const plan = buildPlan(character, research, shared);
-  assert.deepEqual(plan.macros[0], { name: 'TAUR_Attack', role: 'builder', learnedAt: 20, body: research.macros[0].body, bar: 1, forms: true });
+test('the plan carries the shared macros and its class\'s, and finisher point count, cited; a spec without them has none', async () => {
+  const plan = buildPlan(character, research, shared, items);
+  const attackRow = shared.classes.DRUID.macros.find((m) => m.name === 'TAUR_Attack');
+  const attackAt = plan.macros.findIndex((m) => m.name === 'TAUR_Attack');
+  assert.deepEqual(plan.macros[attackAt], { name: 'TAUR_Attack', role: 'builder', learnedAt: 20, body: attackRow.body, bar: 1,
+    pages: ['caster', 'cat', 'prowl', 'bear'], modes: { tank: { body: attackRow.modes.tank.body }, healer: { pages: ['cat', 'prowl', 'bear'] } } });
   const panic = plan.macros.find((m) => m.name === 'TAUR_Panic');
   assert.deepEqual([panic.bar, panic.key, panic.icon], [false, 'BUTTON5', 'INV_Potion_54']);
   const eat = plan.macros.find((m) => m.name === 'TAUR_EatDrink');
@@ -40,17 +44,39 @@ test('the plan carries the spec\'s macro templates, then the shared ones and its
   assert.equal(buff.doneIcon, 'Achievement_GuildPerk_EverybodysFriend');
   assert.deepEqual(plan.buffs[0], { spells: [1126, 5232, 6756, 5234, 8907, 9884, 9885], names: [1126, 21849] });
   assert.ok(plan.citations.buffs.length > 0);
-  assert.equal(plan.macros.length, research.macros.length + shared.macros.length + shared.classes.DRUID.macros.length);
+  assert.equal(plan.macros.length, shared.macros.length + shared.classes.DRUID.macros.length);
   assert.ok(plan.citations.macros.some((c) => c.startsWith('mmonster')), 'a shared macro cites the shared file\'s sources');
-  const priest = buildPlan({ ...character, classId: 5, specId: 1 }, { ...research, class: 'PRIEST', macros: undefined, comboPoints: undefined }, shared);
+  const priest = buildPlan({ ...character, classId: 5, specId: 1 }, { ...research, class: 'PRIEST', macros: undefined, comboPoints: undefined }, shared, items);
   assert.deepEqual(priest.buffs.map((b) => b.self === true), [false, true], 'a self-only buff says so');
   assert.deepEqual(plan.comboPoints, { finisherAt: 5 });
   assert.ok(plan.citations.macros.length > 0 && plan.citations.comboPoints.length > 0);
   const bare = buildPlan(character, { ...research, macros: undefined, comboPoints: undefined });
   assert.equal(bare.macros, undefined);
   assert.equal(bare.comboPoints, undefined);
-  const { body } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[1].body`, ['body']);
-  assert.equal(body, research.macros[0].body);
+  const { body } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[${attackAt + 1}].body`, ['body']);
+  assert.equal(body, attackRow.body);
+});
+
+test('the druid attack, finisher and interrupt macros reach both Feral specs from one row each, and neither Balance nor Restoration', () => {
+  const FILES = { 'Feral (Damage)': 'druid-feral', 'Feral (Tank)': 'druid-feral-tank', Balance: 'druid-balance', Restoration: 'druid-restoration' };
+  const planFor = (scaleName) => buildPlan({ ...character, scaleName },
+    JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', `${FILES[scaleName]}.json`), 'utf8')), shared, items);
+  const names = (scaleName) => (planFor(scaleName).macros ?? []).map((m) => m.name);
+  const feral = ['TAUR_Attack', 'TAUR_Finisher', 'TAUR_Interrupt'];
+  for (const spec of ['Feral (Damage)', 'Feral (Tank)']) {
+    for (const name of feral) assert.ok(names(spec).includes(name), `${spec} gets ${name}`);
+  }
+  for (const spec of ['Balance', 'Restoration']) {
+    const got = names(spec);
+    for (const name of feral) assert.ok(!got.includes(name), `${spec} has no ${name}`);
+    for (const name of ['TAUR_Heal', 'TAUR_Buff']) assert.ok(got.includes(name), `${spec} keeps ${name}`);
+  }
+  const tank = planFor('Feral (Tank)');
+  const damage = planFor('Feral (Damage)');
+  for (const name of feral) {
+    assert.deepEqual(tank.macros.find((m) => m.name === name), damage.macros.find((m) => m.name === name), `${name} is the same in both Feral specs`);
+  }
+  assert.ok(!('specs' in damage.macros.find((m) => m.name === 'TAUR_Attack')), 'the spec filter stays out of the plan');
 });
 
 test('an unknown weapon type in the research fails instead of being dropped', () => {
@@ -101,6 +127,8 @@ test('the rendered Lua carries the bar roles of data/research/bar-roles.json, so
   assert.equal(roles.classes.DRUID.pages[1].page, 7);
   assert.equal(roles.zones.utility.first, 61);
   assert.equal(roles.items.travel.ids[0], 6948);
+  assert.equal(roles.sideItems.bars.travel.first, 25);
+  assert.equal(roles.sideItems.groups[0].list, 'travel');
   assert.equal(roles.sources, undefined);
   assert.equal(renderPlanLua([buildPlan(character, research)]).includes('barRoles'), false);
 });
@@ -126,4 +154,45 @@ test('best-armor.json names every class in specs.json, each citing known sources
     assert.ok(refs.every((id) => ids.has(id)), `${cls} cites known sources`);
     assert.ok(Object.values(c.from).every((level) => Number.isInteger(level) && level >= 1), `${cls} levels`);
   }
+});
+
+test('an item token naming a bar-roles.json items list by @key becomes the ids of that list, in its order, its kind kept', async () => {
+  const items = { camp: { ids: [279974, 279961, 279981] }, fishing: { ids: [6256], lures: [291005] } };
+  assert.equal(expandItems('#showtooltip\n/use {?item:@camp}', items), '#showtooltip\n/use {?item:279974|279961|279981}');
+  assert.equal(expandItems('/use [mod:shift] {item:@fishing.lures}', items), '/use [mod:shift] {item:291005}');
+  assert.equal(expandItems('/use {?hpotion:@consumable.healing}', { consumable: { healing: [241650, 223913] } }), '/use {?hpotion:241650|223913}');
+  assert.equal(expandItems('/cast {1082}', items), '/cast {1082}');
+  assert.throws(() => expandItems('/use {?item:@engineering}', items), /unknown bar-roles items list: engineering/);
+  assert.throws(() => expandItems('/use {?item:@camp.poles}', items), /unknown bar-roles items list: camp\.poles/);
+  const withItems = { ...research, macros: [{ name: 'TAUR_Camp', role: 'utility', learnedAt: 1, body: '#showtooltip\n/use {?item:@camp}', source: 'S6' }] };
+  const plan = buildPlan(character, withItems, undefined, items);
+  assert.equal(plan.macros[0].body, '#showtooltip\n/use {?item:279974|279961|279981}');
+  const { body } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[1].body`, ['body']);
+  assert.equal(body, '#showtooltip\n/use {?item:279974|279961|279981}');
+});
+
+test('a macro\'s per-profile body, pages and skip, a buff\'s profiles and the play modes reach Generated/Plan.lua', async () => {
+  const withModes = { ...research, macros: [{ name: 'TAUR_Camp', role: 'utility', learnedAt: 1, bar: 1, pages: ['caster', 'bear'],
+    body: '/use {?item:@camp}', source: 'S6', modes: { tank: { body: '/use {?item:@fishing.lures}', note: 'dropped' }, healer: 'skip' } }],
+  buffs: [{ name: 'Righteous Fury', self: true, modes: ['tank'], spells: [25780], names: [25780], source: 'S6' }] };
+  const plan = buildPlan(character, withModes, undefined, items);
+  assert.deepEqual(plan.macros[0].modes, { tank: { body: '/use {?item:291005}' }, healer: 'skip' });
+  assert.deepEqual(plan.macros[0].pages, ['caster', 'bear']);
+  assert.deepEqual(plan.buffs[0], { spells: [25780], names: [25780], self: true, modes: ['tank'] });
+  const roles = { zones: {}, items, shared: {}, classes: {}, modes: { basis: 'S1', list: [{ key: 'tank', select: 'profile', label: 'Tank' }] } };
+  const { out } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan], { barRoles: roles })}]==]))("Tauracle", ns)
+local g = ns.GeneratedPlan
+local m = g.plans[11][2].macros[1]
+out = m.modes.tank.body .. "|" .. m.modes.healer .. "|" .. g.plans[11][2].buffs[1].modes[1] .. "|" .. g.barRoles.modes.list[1].label`, ['out']);
+  assert.equal(out, '/use {?item:291005}|skip|tank|Tank');
+});
+
+test('the group contexts reach Generated/Plan.lua without their basis', async () => {
+  const roles = { zones: {}, items: {}, shared: {}, classes: { HUNTER: { contexts: { 'group-no-tank': 'solo' } } },
+    modes: { basis: 'S1', list: [{ key: 'solo', select: 'auto', label: 'Solo' }],
+      contexts: { basis: 'S53', default: { 'group-tank': 'group' }, tankClasses: ['WARRIOR'] } } };
+  const { out } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([buildPlan(character, research)], { barRoles: roles })}]==]))("Tauracle", ns)
+local c = ns.GeneratedPlan.barRoles.modes.contexts
+out = tostring(c.basis) .. "|" .. c.default["group-tank"] .. "|" .. c.tankClasses[1] .. "|" .. ns.GeneratedPlan.barRoles.classes.HUNTER.contexts["group-no-tank"]`, ['out']);
+  assert.equal(out, 'nil|group|WARRIOR|solo');
 });
