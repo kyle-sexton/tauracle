@@ -133,8 +133,19 @@ const updateRecord = (recordPath, change) => withLock(recordPath, async () => {
   return next;
 });
 
-/** Runs body while holding the lock file beside the shared ledger (data/refresh.json). */
-export async function withLock(ledgerPath, body) {
+const lockQueues = new Map();
+
+/** Runs body while holding the lock file beside the shared ledger (data/refresh.json); callers in one process queue. */
+export function withLock(ledgerPath, body) {
+  const before = lockQueues.get(ledgerPath) ?? Promise.resolve();
+  const run = before.then(() => withFileLock(ledgerPath, body));
+  const tail = run.catch(() => {});
+  lockQueues.set(ledgerPath, tail);
+  tail.then(() => { if (lockQueues.get(ledgerPath) === tail) lockQueues.delete(ledgerPath); });
+  return run;
+}
+
+async function withFileLock(ledgerPath, body) {
   const lock = `${ledgerPath}.lock`;
   mkdirSync(dirname(ledgerPath), { recursive: true });
   for (let tries = 0; ; tries += 1) {
