@@ -33,7 +33,6 @@ Vendor\RestedXP\StatWeights.lua
 Vendor\RestedXP\Spells.lua
 Vendor\RestedXP\Survival.lua
 Vendor\RestedXP\Travel.lua
-Vendor\WhatsTraining\Spells.lua
 Vendor\GatherLite\Objects.lua
 Vendor\GatherLite\Nodes.lua
 Vendor\Questie\Policy.lua
@@ -89,7 +88,6 @@ Adapters\OptionsView\AceConfig.lua
 Sources\QuestieDB\Adapter.lua
 Sources\Pawn\Adapter.lua
 Sources\Pawn\Live.lua
-Sources\WhatsTraining\Adapter.lua
 Sources\GatherLite\Adapter.lua
 Sources\Gathered\Adapter.lua
 Sources\RestedXP\Adapter.lua
@@ -101,6 +99,7 @@ Sources\Aggregate\Adapter.lua
 Sources\NextStep\Data.lua
 Sources\NextStep\Adapter.lua
 Sources\TauracleData\Adapter.lua
+Sources\TauracleData\Trainer.lua
 
 Features\Quests\Options.lua
 Features\Quests\Rules.lua
