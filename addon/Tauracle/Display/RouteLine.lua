@@ -54,8 +54,8 @@ local function why(q, look)
   local wait = look.waits(q)
   if not wait then return nil end
   local function name(id) return look.name(id) or ("quest " .. id) end
-  local function other(id) return ns.RoutePort.Before(name(q), name(id)) end
-  if wait.took then return name(q) .. " is closed: you took " .. other(wait.took) end
+  local function other(id, how) return ns.RoutePort.Before(name(q), name(id), how) end
+  if wait.took then return name(q) .. " is closed: you took " .. other(wait.took, "took") end
   if look.inLog(wait.needs) then return name(q) .. " opens after you turn in " .. other(wait.needs) end
   return name(q) .. " needs " .. other(wait.needs) .. " first"
 end

@@ -181,11 +181,11 @@ end
 
 local KEY_SUFFIX = { accept = "a", turnin = "t", complete = "o" }
 
---- How a reason about quest `name` names quest `other` that it waits on: by its name, or "the <name> quest before it"
---- when both have one name (a chain's parts: "Call of Water needs the Call of Water quest before it first").
-function Port.Before(name, other)
-  if name == other then return "the " .. other .. " quest before it" end
-  return other
+function Port.Before(name, other, how)
+  if name ~= other then return other end
+  if how == "took" then return "its other version" end
+  if how == "deeper" then return "the part before that" end
+  return "its earlier part"
 end
 
 --- The key a note or skip on a step is kept under, which a route regeneration leaves alone: its first quest element as
@@ -514,19 +514,15 @@ end
 --- quest of known level and not grey. Grey is the game's rule (QuestieLib GetDifficultyColor): quest level < player level -
 --- greenRange. look = { level = function(questId) -> quest level or nil, greenRange }. Returns the position, the step
 --- and why ("log" | "new"), or nil when no step qualifies. Steps without a quest (xp, flight paths, hints) are passed.
----
---- D48, with look.xp = function(questId) -> the experience it pays now: each candidate is worth the experience of its
---- open quests (each once) and scores that over look.seconds(step) (travel seconds from the player; REALIGN_FAR when
---- nil) plus REALIGN_WORK; the best score wins within "log", else within "new" (ties: the earliest). A candidate before
---- look.from (the saved mark's position) worth less than look.least experience is never landed on.
 function Port.Realign(steps, ctx, state, look)
   local level = state:Level()
   local grey, red = level - (look.greenRange or 5), level + Port.REALIGN_RED
   local weigh = look.xp ~= nil
-  local fresh, best = nil, {}
+  local fresh, best, behind = nil, {}, {}
+  local bar = 0
   for i, step in ipairs(steps) do
     if (openCount(step, ctx, state) or 0) > 0 then
-      local serves, fit, tooHigh, worth, counted = false, false, false, 0, {}
+      local serves, fit, tooHigh, worth, counted, quests = false, false, false, 0, {}, {}
       for _, element in ipairs(step.elements) do
         local id = element.questId
         if id and Port.Element(element, ctx, state) == "open" then
@@ -538,30 +534,45 @@ function Port.Realign(steps, ctx, state, look)
             if q ~= nil and q >= grey then fit, pays = true, true end
             if q ~= nil and q > red then tooHigh = true end
           end
-          if pays and weigh and not counted[id] then
-            counted[id] = true
-            worth = worth + (look.xp(id) or 0)
+          if pays and not counted[id] then
+            counted[id], quests[#quests + 1] = true, id
+            if weigh then worth = worth + (look.xp(id) or 0) end
           end
         end
       end
-      local early = weigh and look.from and look.least and i < look.from and worth < look.least
-      if (serves or (fit and (weigh or not fresh))) and not tooHigh and not early and not mostlyGrey(steps, i, ctx, state, look, grey) then
-        if not weigh then
-          if serves then return i, step, "log" end
+      local back = look.from ~= nil and i < look.from
+      local seconds = weigh and look.seconds and look.seconds(step) or nil
+      local score = weigh and worth / ((seconds or Port.REALIGN_FAR) + Port.REALIGN_WORK) or 0
+      if weigh and i == look.from then bar = score end
+      if (serves or (fit and (weigh or not fresh))) and not tooHigh and not mostlyGrey(steps, i, ctx, state, look, grey) then
+        if back then
+          if serves and weigh and worth > 0 and worth >= (look.least or 0) then
+            behind[#behind + 1] = { position = i, step = step, quests = quests, worth = worth, seconds = seconds, score = score }
+          end
+        elseif not weigh then
+          if serves then return i, step, "log", {} end
           fresh = i
         else
           local why = serves and "log" or "new"
-          local seconds = look.seconds and look.seconds(step) or Port.REALIGN_FAR
-          local score = worth / (seconds + Port.REALIGN_WORK)
           if not best[why] or score > best[why].score then best[why] = { i = i, score = score } end
         end
       end
     end
   end
   local pick = best.log or best.new
-  if pick then return pick.i, steps[pick.i], best.log and "log" or "new" end
-  if fresh then return fresh, steps[fresh], "new" end
-  return nil
+  if pick then bar = math.max(bar, pick.score) end
+  local aside = {}
+  for _, b in ipairs(behind) do
+    if b.score >= bar then aside[#aside + 1] = b end
+  end
+  table.sort(aside, function(a, b)
+    if (a.seconds == nil) ~= (b.seconds == nil) then return a.seconds ~= nil end
+    if a.seconds ~= b.seconds then return a.seconds < b.seconds end
+    return a.position < b.position
+  end)
+  if pick then return pick.i, steps[pick.i], best.log and "log" or "new", aside end
+  if fresh then return fresh, steps[fresh], "new", aside end
+  return nil, nil, nil, aside
 end
 
 --- The step to do now, its position, the elements passed on the way and the steps left as grey or abandoned
@@ -864,6 +875,21 @@ function Port.TrainerStop(input, name)
   return trainStop("tauracle:chosen-train:", t, "Train: " .. name .. " (you chose it in the Training tab)", text, how, input.hearth)
 end
 
+Port.GOALS = {
+  fast = { weigh = true, risky = true, holdShare = 1.5, keepAll = false },
+  safe = { weigh = true, risky = false, holdShare = 1, keepAll = false },
+  complete = { weigh = false, risky = false, holdShare = 1, keepAll = true },
+}
+
+function Port.Goal(goal) return Port.GOALS[goal] or Port.GOALS.fast end
+
+function Port.Worth(w, bar, goal)
+  local rule = Port.Goal(goal)
+  if w.risky and not rule.risky then return false end
+  if not rule.weigh or bar == nil then return true end
+  return (w.perMinute or 0) > bar
+end
+
 --- The step the route puts ahead of the guide's now, or nil; and a note for the step line (a key spell is due but the
 --- money is short: "need ..."). Pure: Features/Route/Service.lua gathers the input.
 ---   input = { stops (the switch), classQuests = "now" | "way" | "off" (the choice), player, step (world points: the player, the guide's step), named =
@@ -885,8 +911,6 @@ end
 --- Flights:Unlearned's list) whose flight master is within TURNIN_DETOUR and not Port.FarFlight (input.maps, mapLevel,
 --- level; each one left so goes into input.farFlights = { { id, name, why } } when given). A class quest or turn-in the guide names further on is left to the guide, so
 --- taking it early never moves the route's mark past the steps between.
---- Also at tier 3, input.work = { { questId, questName, world, point, place?, talk?, why } } (D46): an open objective of
---- a quest in the log within WORK_DETOUR, named by the guide later or never (why "nearby" | "off-route"; grey ones too).
 --- Class quests "way" (On the way) go by that rule, a key one within KEY_QUEST_DETOUR; "now" (Right away) puts each
 --- one the guide does not name at tier 1, however far (past KEY_DETOUR a quick trip names the travel leg). On "way",
 --- a third return is the class quest left for later when one is open but not offered: { questId, key, yards,
@@ -1009,7 +1033,7 @@ function Port.Priority(input)
   -- guide names them later; finding 6: a quest the route never names, its talk objective included.
   for _, w in ipairs(input.work or {}) do
     local yards = detour(input.player, w.world, input.step)
-    if yards <= Port.WORK_DETOUR then
+    if yards <= Port.WORK_DETOUR and Port.Worth(w, input.bar, input.goal) then
       offer(3, yards, "work:" .. w.questId, function()
         local what = (w.talk and w.place) and ("Talk to " .. w.place .. ": " .. w.questName)
           or ("Finish " .. w.questName .. (w.place and (": " .. w.place) or ""))
@@ -1138,6 +1162,32 @@ function Port.Meanwhile(step, next, name, why, nextText)
     nextText or next.text or "the next step")
   local s = inserted("tauracle:meanwhile:" .. tostring(next.id), "Meanwhile", next.text, reason, nil, next.elements)
   s.point, s.points, s.warnings, s.guards, s.absent = next.point, next.points, next.warnings or {}, next.guards or {}, step.id
+  return s
+end
+
+Port.MEANWHILE_SECONDS = 90
+
+function Port.MeanwhileStep(upcoming, look)
+  for _, item in ipairs(upcoming or {}) do
+    local seconds = look.seconds(item.step)
+    if look.here ~= nil and look.zone(item.step) == look.here and seconds and seconds <= Port.MEANWHILE_SECONDS then return item end
+  end
+  return nil
+end
+
+function Port.SideStop(items)
+  local near
+  for _, it in ipairs(items or {}) do
+    local better = not near
+      or ((it.seconds ~= nil) and (near.seconds == nil or it.seconds < near.seconds))
+      or (it.seconds == near.seconds and it.questId < near.questId)
+    if better then near = it end
+  end
+  if not near then return nil end
+  local what = near.kind == "turnin" and ("Turn in " .. near.questName) or ("Finish " .. near.questName)
+  local s = inserted("tauracle:aside:" .. near.questId, "On the way", nil, what .. " (in your log; the route waits for you)", near.point,
+    { { kind = near.kind, questId = near.questId } })
+  s.why = "aside"
   return s
 end
 

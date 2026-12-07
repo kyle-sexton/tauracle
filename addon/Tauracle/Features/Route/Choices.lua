@@ -192,7 +192,7 @@ ns.Events:On("PLAYER_LOGIN", function()
     local mark = route.Mark and route:Mark(route:Context().variant)
     local realign = {
       line = plan and plan.line,
-      apply = plan and function() route:Realign() end,
+      apply = plan and function() route:Realign("button") end,
       undo = mark and mark.undo and function() route:Unrealign() end,
     }
     return Choices:Sections(current and current.value, hints, api.MapName, realign)

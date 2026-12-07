@@ -566,6 +566,40 @@ local function travelSeconds(a, b)
   return math.min(walk, (to + near) / Route.WALK_SPEED + F.Seconds(from, landing))
 end
 
+local function asideItems(player)
+  local route = ns.Plan:Character().route
+  local list = type(route) == "table" and route.aside
+  if type(list) ~= "table" then return {} end
+  local kept, out = {}, {}
+  for _, q in ipairs(list) do
+    if state:InLog(q) then
+      kept[#kept + 1] = q
+      local info = questInfo(q)
+      local done = api.IsQuestComplete(q)
+      local places = {}
+      if done then
+        places = info and info.ends or {}
+      else
+        local log = api.QuestObjectives(q)
+        for i, o in ipairs(info and info.objectives or {}) do
+          if not (log[i] and log[i].finished) then
+            for _, p in ipairs(o.points or {}) do places[#places + 1] = p end
+          end
+        end
+      end
+      local best, seconds
+      for _, p in ipairs(places) do
+        local s = travelSeconds(player, world(p))
+        if not best or (s and (not seconds or s < seconds)) then best, seconds = p, s end
+      end
+      out[#out + 1] = { questId = q, questName = (info and info.name) or questName(q), kind = done and "turnin" or "complete",
+        point = best, seconds = seconds }
+    end
+  end
+  route.aside = #kept > 0 and kept or nil
+  return out
+end
+
 local function fillLook(level)
   local quests = ns.Facade.Quests
   local who = quests and quests:Player()
@@ -607,7 +641,45 @@ local function grindRate(level, faction)
   return Fill.GrindRate(spawns, { level = level, faction = faction, mob = function(npcId) return ns.Mobs:Mob(npcId) end })
 end
 
+local weighed = { key = nil, at = 0, bar = nil, worth = {} }
+
+local function weighing(current, ctx, player)
+  local step = current.guided or current.value
+  local key = table.concat({ step.id, ctx.level, player.inst, math.floor(player.x / 100), math.floor(player.y / 100) }, "|")
+  local now = api.Now()
+  if weighed.key == key and now - weighed.at < ((ns.RouteFill and ns.RouteFill.TTL) or 10) then return weighed end
+  local quests = ns.Facade.Quests
+  local bar
+  if quests and quests.Xp then
+    local xp, seen = 0, {}
+    for _, e in ipairs(step.elements or {}) do
+      local q = e.questId
+      if q and not seen[q] and ns.RoutePort.Element(e, ctx, state) == "open" then
+        seen[q], xp = true, xp + (quests:Xp(q, ctx.level) or 0)
+      end
+    end
+    local here = xp > 0 and (travelSeconds(player, world(Route:Point(step))) or ns.RoutePort.REALIGN_FAR) or nil
+    bar = math.max(here and xp * 60 / (here + ns.RoutePort.REALIGN_WORK) or 0, grindRate(ctx.level, ctx.faction) or 0)
+  end
+  weighed = { key = key, at = now, bar = bar, worth = {} }
+  return weighed
+end
+
+local function sideWorth(q, ctx, player, w)
+  if w.worth[q] == nil then
+    local info = questInfo(q)
+    local Fill, T, holds = ns.RouteFill, ns.Threat, ns.ThreatHolds
+    local c = Fill and info and Fill.Candidate(q, api.IsQuestComplete(q) and "turnin" or "complete", info,
+      { look = fillLook(ctx.level), player = player, ctx = ctx })
+    local a = not api.IsQuestComplete(q) and holds and holds:Assess(q, ctx.level) or nil
+    w.worth[q] = { perMinute = c and c.perMinute or 0, risky = (a and T and a.score >= T.SOLO_MAX * T.WARN_SHARE) or nil }
+  end
+  return w.worth[q]
+end
+
 local filled
+
+local MEANWHILE_LOOK = 6
 
 local function fill(current, ctx)
   local Fill = ns.RouteFill
@@ -658,7 +730,19 @@ function Route:Prioritize(current, ctx, st)
   self.watched = current.value.variant ~= "inserted" and current.value or nil
   local gone = absence(current.value, ctx)
   if gone then
-    local after = ns.RoutePort.Upcoming(current.steps, ctx, st, 2)[2]
+    local upcoming = ns.RoutePort.Upcoming(current.steps, ctx, st, MEANWHILE_LOOK)
+    table.remove(upcoming, 1)
+    local at = self:Point(current.value)
+    local here = world(at) or playerPoint()
+    local after = ns.RoutePort.MeanwhileStep(upcoming, { here = zoneOf(at and at.uiMapId or ctx.uiMapId),
+      zone = function(s) local p = self:Point(s) return p and zoneOf(p.uiMapId) end,
+      seconds = function(s)
+        local w = world(self:Point(s))
+        if not (here and w and w.inst == here.inst) then return nil end
+        return math.sqrt((w.x - here.x) ^ 2 + (w.y - here.y) ^ 2) / Route.WALK_SPEED
+      end })
+    ns.Journal:AppendChanged("route-meanwhile", after and after.step.id or "none", { step = current.value.id, looked = #upcoming,
+      why = not after and "far" or nil }, tostring(after and after.step.id) .. "|" .. current.value.id)
     if after then
       local meanwhile = ns.RoutePort.Meanwhile(current.value, after.step, gone.name, gone.why, self:View(after.step, ctx, st).text)
       current.guided, current.value, current.inserted = current.value, meanwhile, true
@@ -671,8 +755,23 @@ function Route:Prioritize(current, ctx, st)
   local turnIns = ns.Features:IsOn("routeTurnIns")
   local flightPaths = ns.Flights ~= nil and ns.Features:IsOn("routeFlightPaths")
   current.later = ns.ThreatHolds and ns.ThreatHolds:Later() or nil
-  if not (stops or classQuests or turnIns or flightPaths) then return fill(current, ctx) end
   local player = playerPoint()
+  local w = player and weighing(current, ctx, player)
+  local side
+  if player then
+    local worth = {}
+    for _, it in ipairs(asideItems(player)) do
+      local weighed = sideWorth(it.questId, ctx, player, w)
+      it.perMinute, it.risky = weighed.perMinute, weighed.risky
+      if ns.RoutePort.Worth(it, w.bar, ns.Plan:Goal()) then worth[#worth + 1] = it end
+    end
+    side = ns.RoutePort.SideStop(worth)
+  end
+  if side and ns.RoutePort.Skipped(side, ctx) then side = nil end
+  if not (stops or classQuests or turnIns or flightPaths) then
+    if side then current.guided, current.value, current.inserted = current.value, side, true end
+    return fill(current, ctx)
+  end
   local p = (stops or classQuests) and trainingPriorities(training, ctx.level) or { quests = {} }
   -- A flight path stop serves the map the player is on or the guide step's (RoutePort.FarFlight).
   local maps, at = {}, current.value.point
@@ -680,7 +779,7 @@ function Route:Prioritize(current, ctx, st)
   if at and at.uiMapId then maps[at.uiMapId] = true end
   local input = { stops = stops, classQuests = classQuests, turnIns = turnIns, training = p, player = player,
     step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {},
-    turnins = turnIns and finished(player, ctx.skipped) or {}, work = turnIns and openWork(player, current, ctx) or {},
+    turnins = turnIns and finished(player, ctx.skipped) or {}, work = turnIns and openWork(player, current, ctx, w) or {}, bar = w and w.bar, goal = ns.Plan:Goal(),
     red = turnIns and redBack(player) or {},
     flightPaths = flightPaths,
     unlearned = flightPaths and ns.Flights:Unlearned(fpAhead(current.steps, current.position)) or {},
@@ -702,6 +801,7 @@ function Route:Prioritize(current, ctx, st)
     end
   end
   local step, note, later = ns.RoutePort.Priority(input)
+  step = step or side
   current.note, current.later = note, later or current.later
   local far = input.farFlights[1]
   if far or self.farFlight then
@@ -893,11 +993,7 @@ end
 local WORK_POINTS = 60
 local elsewhere = {}
 
---- D46 and finding 6: each quest in the log not finished, not set aside ("<questId>:o") and not worked by the step shown,
---- with the place nearest the player of an objective the log does not show finished (QuestieDB), else of a guide step
---- anywhere in the route data that completes it (a talk objective: "Speak with someone in Ratchet"):
---- { questId, questName, world, point, place?, talk?, why = "nearby" (the chain names it) | "off-route" (it never does) }.
-openWork = function(player, current, ctx)
+openWork = function(player, current, ctx, w)
   local out = {}
   if not (player and ns.Facade.Quests) then return out end
   local here = {}
@@ -939,8 +1035,9 @@ openWork = function(player, current, ctx)
         end
       end
       if best then
+        local weighed = w and sideWorth(id, ctx, player, w) or {}
         out[#out + 1] = { questId = id, questName = (info and info.name) or questName(id), world = best.world, point = best.point,
-          place = best.name, talk = talk, why = named[id] and "nearby" or "off-route" }
+          place = best.name, talk = talk, why = named[id] and "nearby" or "off-route", perMinute = weighed.perMinute, risky = weighed.risky }
       end
     end
   end
@@ -1230,12 +1327,12 @@ local function waitText(q, st)
   local wait = st.Waits and st:Waits(q)
   if not wait then return nil end
   local name = questName(q)
-  local function other(of, id) return ns.RoutePort.Before(questName(of), questName(id)) end
-  if wait.took then return name .. " is closed: you took " .. other(q, wait.took) end
+  local function other(of, id, how) return ns.RoutePort.Before(questName(of), questName(id), how) end
+  if wait.took then return name .. " is closed: you took " .. other(q, wait.took, "took") end
   if st:InLog(wait.needs) then return name .. " opens after you turn in " .. other(q, wait.needs) end
   local deeper = st:Waits(wait.needs)
   if deeper and deeper.needs and st:InLog(deeper.needs) then
-    return name .. " needs " .. other(q, wait.needs) .. " first, which opens after you turn in " .. other(wait.needs, deeper.needs)
+    return name .. " needs " .. other(q, wait.needs) .. " first, which opens after you turn in " .. other(wait.needs, deeper.needs, "deeper")
   end
   return name .. " needs " .. other(q, wait.needs) .. " first"
 end
@@ -1263,6 +1360,15 @@ function Route:View(step, ctx, st, waiting, note)
   end
   if #reasons > 0 then parts[#parts + 1] = table.concat(reasons, "; ") end
   if note then parts[#parts + 1] = note end
+  local said = {}
+  for i, part in ipairs(parts) do
+    local within = false
+    for j, other in ipairs(parts) do
+      if j ~= i and (#other > #part or (other == part and j < i)) and string.find(other, part, 1, true) then within = true end
+    end
+    if not within then said[#said + 1] = part end
+  end
+  parts = said
   local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason }
   local point = self:Point(step)
   if point then
@@ -1326,14 +1432,26 @@ function Route:Uses(ctx, st)
   local current = self:Current(ctx, st)
   if not current then return nil end
   local used, at = ns.RoutePort.Ahead(current.steps, ctx, st, current.position)
-  -- A quest in the log is never left behind: its steps behind the current one keep it on the route.
+  -- A quest in the log behind the current step stays on the route while it is worth the trip (Route:Worth).
   for _, item in ipairs(ns.RoutePort.Behind(current.steps, ctx, st, current.position)) do
     for _, q in ipairs(item.quests) do
-      used[q] = true
-      if not at[q] or item.position < at[q] then at[q] = item.position end
+      if st ~= state or self:Worth(q, ctx, current) ~= false then
+        used[q] = true
+        if not at[q] or item.position < at[q] then at[q] = item.position end
+      end
     end
   end
   return used, current, at
+end
+
+function Route:Worth(q, ctx, current)
+  ctx = ctx or self:Context()
+  current = current or self:Current(ctx, state)
+  local player = playerPoint()
+  if not (current and player and ns.Facade.Quests and ns.Facade.Quests.Xp) then return nil end
+  local w = weighing(current, ctx, player)
+  local item = sideWorth(q, ctx, player, w)
+  return ns.RoutePort.Worth(item, w.bar, ns.Plan:Goal()), { perMinute = item.perMinute, risky = item.risky, bar = w.bar }
 end
 
 function Route:Orphans(ctx, st)
@@ -1368,10 +1486,6 @@ local function stepWords(step)
   return "a step"
 end
 
---- Where Realign would move the route for the player now (RoutePort.Realign over the first route source that serves the
---- level, quest levels from QuestSource and the game's green range): { variant, id, steps, position, step, from (the
---- saved mark's position, nil before one is saved), line = "Realign: move from <guide> #<n> to <guide> #<n> — <text>" },
---- or nil when no step qualifies or the route already stands there.
 function Route:Realignment(ctx)
   ctx = ctx or self:Context()
   if ctx.mode == "complete" or not ns.Sources then return nil end
@@ -1388,40 +1502,61 @@ function Route:Realignment(ctx)
         ctx.mark = saved or {}
         from = ns.RoutePort.Start(steps, ctx, state)
       end
-      -- D48: experience over travel, never back before the mark for less than the triage's low-xp line.
+      look.from = from
+      -- D48: experience over travel; a quest behind the mark below the triage's low-xp line is no side stop.
       local quests = ns.Facade.Quests
       if quests and quests.Xp then
         local _, needed = api.PlayerXP()
         local player = playerPoint()
         look.xp = function(q) return quests:Xp(q, ctx.level) end
-        look.from, look.least = from, (ns.QuestRules and ns.QuestRules.LOW_SHARE or 0) * (needed or 0)
+        look.least = (ns.QuestRules and ns.QuestRules.LOW_SHARE or 0) * (needed or 0)
         look.seconds = function(s)
           local w = world(self:Point(s))
           if not (player and w and w.inst == player.inst) then return nil end
           return math.sqrt((w.x - player.x) ^ 2 + (w.y - player.y) ^ 2) / Route.WALK_SPEED
         end
       end
-      local position, step, why = ns.RoutePort.Realign(steps, ctx, state, look)
-      if not position then return nil end
-      if from == position then return nil end
-      return { variant = ctx.variant, id = step.id, steps = steps, position = position, step = step, from = from, why = why,
-        line = string.format("Realign: move from %s to %s — %s%s", guideLabel(steps, from), guideLabel(steps, position), stepWords(step),
-          why == "log" and " (a quest in your log)" or "") }
+      local position, step, why, behind = ns.RoutePort.Realign(steps, ctx, state, look)
+      if position == from then position, step, why = nil, nil, nil end
+      local aside, names, seen = {}, {}, {}
+      for _, b in ipairs(behind or {}) do
+        for _, q in ipairs(b.quests) do
+          if not seen[q] then
+            seen[q], aside[#aside + 1], names[#names + 1] = true, q, questName(q)
+          end
+        end
+      end
+      if not position and #aside == 0 then return nil end
+      local line = position
+        and string.format("Realign: move from %s to %s — %s%s", guideLabel(steps, from), guideLabel(steps, position), stepWords(step),
+          why == "log" and " (a quest in your log)" or "")
+        or string.format("Realign: on the way, %s (in your log); the route stays at %s", table.concat(names, ", "), guideLabel(steps, from))
+      return { variant = ctx.variant, id = step and step.id, steps = steps, position = position, step = step, from = from, why = why,
+        aside = aside, line = line }
     end
   end
   return nil
 end
 
---- Moves the route's mark to where Realign puts it (Route:Realignment), keeping the mark before it for Route:Unrealign.
---- Returns the realignment made, or nil when there is none.
-function Route:Realign()
+function Route:Realign(trigger)
   local plan = self:Realignment()
   if not plan then return nil end
-  local saved = marks()
-  local old = saved[plan.variant]
-  local undo = type(old) == "table" and { id = old.id, from = old.from } or { none = true }
-  saved[plan.variant] = { id = plan.id, undo = undo }
-  ns.Journal:Append("route-mark", plan.id, { from = undo.id, to = plan.id, why = "realign", target = plan.why, level = state:Level() })
+  trigger = trigger or "button"
+  if plan.position then
+    local saved = marks()
+    local old = saved[plan.variant]
+    local undo = type(old) == "table" and { id = old.id, from = old.from } or { none = true }
+    saved[plan.variant] = { id = plan.id, undo = undo }
+    ns.Journal:Append("route-mark", plan.id, { from = undo.id, to = plan.id, why = "realign", target = plan.why, level = state:Level(),
+      trigger = trigger })
+  end
+  local c = ns.Plan:Character()
+  c.route = type(c.route) == "table" and c.route or {}
+  c.route.aside = #plan.aside > 0 and plan.aside or nil
+  if #plan.aside > 0 then
+    ns.Journal:Append("route-aside", table.concat(plan.aside, ","), { at = plan.steps[plan.from] and plan.steps[plan.from].id,
+      trigger = trigger, level = state:Level() })
+  end
   self.lastId = false
   self:Refresh()
   return plan
@@ -1435,6 +1570,7 @@ function Route:Unrealign(variant)
   local undo = type(m) == "table" and m.undo
   if not undo then return false end
   saved[variant] = not undo.none and { id = undo.id, from = undo.from } or nil
+  ns.Plan:Character().route.aside = nil
   ns.Journal:Append("route-mark", tostring(undo.id or "none"), { from = m.id, to = undo.id, why = "undo", level = state:Level() })
   self.lastId = false
   self:Refresh()

@@ -213,6 +213,7 @@ local function facts(self, id, used, path, who)
   if of > 0 then q.done, q.of = done, of end
   q.distance, q.map = nearest(points, who.player)
   q.zone = zoneOf(info, q.map)
+  if who.worth then q.worth = who.worth(id) end
   q.near = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(points)) <= ns.RoutePort.TURNIN_DETOUR
   q.endNear = #path > 0 and ns.RoutePort.OnTheWay(path, worlds(info.ends)) <= ns.RoutePort.TURNIN_DETOUR
   return q
@@ -224,10 +225,10 @@ local BUCKETS = { "turnin", "elsewhere", "keep", "abandon" }
 
 function Quests:Triage()
   local route = ns.Facade.Route
-  local used, rank
+  local used, rank, current
   if route then
-    local u, _, r = route:Uses()
-    used, rank = u, r
+    local u, c, r = route:Uses()
+    used, rank, current = u, r, c
   end
   local path = used and route:Path(AHEAD) or {}
   local level = api.PlayerLevel() or 1
@@ -240,6 +241,11 @@ function Quests:Triage()
   who.player = px and { x = px, y = py, inst = pinst } or nil
   local out, marks = { turnin = {}, elsewhere = {}, keep = {}, abandon = {}, rows = {} }, {}
   who.level = level
+  who.keepAll = ns.RoutePort and ns.RoutePort.Goal(ns.Plan:Goal()).keepAll or nil
+  if current and route.Worth then
+    local ctx = route:Context()
+    who.worth = function(id) return (route:Worth(id, ctx, current)) end
+  end
   for _, id in ipairs(api.QuestLogIds()) do
     local q = facts(self, id, used, path, who)
     local bucket, reason = ns.QuestRules.Triage(q, who)
@@ -247,7 +253,7 @@ function Quests:Triage()
     local list, row = out[bucket], { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason,
       kept = q.kept and bucket == "keep" or nil, bucket = bucket, complete = q.complete or nil, done = q.done, of = q.of,
       zone = q.zone, yards = q.distance, uiMapId = q.map, rank = rank and rank[id] or nil,
-      onTheWay = (bucket == "turnin" or q.near or q.endNear) or nil,
+      onTheWay = (bucket == "turnin" or ((q.near or q.endNear) and q.worth ~= false)) or nil,
       difficulty = ns.QuestRules.Difficulty(id, q.level, level, who.greenRange) }
     list[#list + 1] = row
     out.rows[#out.rows + 1] = row
