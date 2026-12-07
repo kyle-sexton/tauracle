@@ -1,9 +1,12 @@
 local _, ns = ...
 
-local Events = { handlers = {}, skipped = {} }
+local Events = { handlers = {}, skipped = {}, restricted = {} }
 
 local function register(self, event)
-  if ns.ClientApi.IsEventKnown(event) then
+  if ns.ClientApi.IsEventRestricted(event) then
+    self.restricted[#self.restricted + 1] = event
+    ns.Boot:Step("restricted-event:" .. event)
+  elseif ns.ClientApi.IsEventKnown(event) then
     self.frame:RegisterEvent(event)
   else
     self.skipped[#self.skipped + 1] = event

@@ -20,7 +20,9 @@ function ClientApi.OpenOptions()
 end
 
 function ClientApi.CloseOptions()
+  if ClientApi.InCombat() then return false end
   if SettingsPanel and SettingsPanel:IsShown() then SettingsPanel:Hide() end
+  return true
 end
 
 function ClientApi.LoadAddOn(name)
