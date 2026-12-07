@@ -235,10 +235,10 @@ end
 function Threat.Quest(objectives, ctx)
   local worst = worstAt(objectives, ctx, ctx.level)
   if not worst then return nil end
-  local back
+  local back, max = nil, ctx.max or Threat.SOLO_MAX
   for level = ctx.level, ctx.level + Threat.LOOK_AHEAD do
     local w = level == ctx.level and worst or worstAt(objectives, ctx, level)
-    if not w or w.score <= Threat.SOLO_MAX then
+    if not w or w.score <= max then
       back = level
       break
     end

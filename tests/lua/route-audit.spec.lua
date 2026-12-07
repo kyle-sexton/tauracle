@@ -191,14 +191,20 @@ describe("D48: Realign weighs experience over travel", function()
   end
   local st = stateOf({ inLog = inLog, complete = { [6562] = true, [5064] = true } })
 
-  it("never goes back before the mark for less than the least worth, however near", function()
-    local at = Port.Realign(steps, context(27), st, look({ ["g#1"] = 0, ["g#2"] = 6000, ["h#1"] = 600, ["h#2"] = 600, ["h#3"] = 600 }, 3))
-    expect(at).to_equal(5)
+  local function positions(aside)
+    local out = {}
+    for i, a in ipairs(aside) do out[i] = a.position end
+    return out
+  end
+
+  it("never goes back before the mark, and sets aside nothing below the least worth or the route's rate", function()
+    local at, _, _, aside = Port.Realign(steps, context(27), st, look({ ["g#1"] = 0, ["g#2"] = 6000, ["h#1"] = 600, ["h#2"] = 600, ["h#3"] = 600 }, 3))
+    expect({ at, positions(aside) }).to_equal({ 5, {} })
   end)
 
-  it("goes back for an objective worth more than the least when it is the best experience over travel", function()
-    local at, _, why = Port.Realign(steps, context(27), st, look({ ["g#1"] = 0, ["g#2"] = 0, ["h#1"] = 3000, ["h#2"] = 3000, ["h#3"] = 3000 }, 3))
-    expect({ at, why }).to_equal({ 2, "log" })
+  it("keeps the mark ahead and offers a worthwhile objective behind it as a side stop, never moving back", function()
+    local at, _, why, aside = Port.Realign(steps, context(27), st, look({ ["g#1"] = 0, ["g#2"] = 0, ["h#1"] = 3000, ["h#2"] = 3000, ["h#3"] = 3000 }, 3))
+    expect({ at, why, positions(aside) }).to_equal({ 5, "log", { 2 } })
   end)
 
   it("picks the best experience per second among the steps after the mark", function()

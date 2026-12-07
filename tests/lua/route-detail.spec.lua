@@ -18,7 +18,7 @@ local ns = __addon_ns
 local RouteLine = ns.RouteLine
 local DIM = "|cff9d9d9d"
 
-local REASON = "A New Plague needs the A New Plague quest before it first"
+local REASON = "A New Plague needs its earlier part first"
 local OTHER = "Betrayal from Within needs Blood Shards of Agamaggan first"
 -- Route:View's longer form of a reason whose prerequisite waits on a quest in the log; the step frame's is its start.
 local DEEPER = OTHER .. ", which opens after you turn in Blood Shards"

@@ -80,11 +80,24 @@ local MOBS = {
 }
 local function mob(id) return MOBS[id] end
 
+describe("Kill seconds by mob level (Fill.KillSeconds)", function()
+  local CASES = {
+    { "an even mob: the full 30", 28, 28, 30 },
+    { "a mob above: the full 30", 30, 28, 30 },
+    { "19 at 28 (the Naga): 30 * (19/28)^2", 19, 28, 30 * (19 / 28) ^ 2 },
+    { "far below: never under a quarter", 5, 28, 7.5 },
+    { "unknown level: the full 30", nil, 28, 30 },
+  }
+  for _, c in ipairs(CASES) do
+    it(c[1], function() expect(Fill.KillSeconds(c[2], c[3], 30)).to_equal(c[4]) end)
+  end
+end)
+
 describe("Grinding experience per minute near the player", function()
-  it("averages (185 + 185 + 151) / 3 over the hostile mobs a solo player kills for experience, a kill every 30 s (the elite, the friendly and the grey one left out)", function()
+  it("pays (185 + 185 + 151) xp over 30 + 30 + 30 * (26/28)^2 s, the hostile mobs a solo player kills for experience (the elite, the friendly and the grey one left out)", function()
     local spawns = { { npcId = 100 }, { npcId = 100 }, { npcId = 101 }, { npcId = 102 }, { npcId = 103 }, { npcId = 104 } }
     local rate, count = Fill.GrindRate(spawns, { level = 28, faction = "Horde", mob = mob, killSeconds = 30 })
-    expect({ rate, count }).to_equal({ 347, 3 })
+    expect({ rate, count }).to_equal({ 364, 3 })
   end)
   it("has no rate with no mob worth killing", function()
     expect(Fill.GrindRate({ { npcId = 102 }, { npcId = 104 } }, { level = 28, faction = "Horde", mob = mob, killSeconds = 30 })).to_be_nil()
@@ -144,8 +157,8 @@ local function ranked(list)
   return out
 end
 
-describe("Quests that fill a grind step, by experience per minute (7 yd/s on foot, a minute at each giver, 30 s a kill)", function()
-  local ALL = { { 2, "turnin", 800, 110, 436 }, { 1, "accept", 1740, 270, 386 }, { 3, "complete", 953, 190, 300 } }
+describe("Quests that fill a grind step, by experience per minute (7 yd/s on foot, a minute at each giver, 30 s an even kill, less below the player)", function()
+  local ALL = { { 2, "turnin", 800, 110, 436 }, { 1, "accept", 1740, 270, 386 }, { 3, "complete", 953, 178, 321 } }
   local CASES = {
     { "every reachable quest that beats grinding, best first", {}, 347, { ALL[1], ALL[2] }, 2, 2540 },
     { "no grinding estimate: every reachable quest", {}, nil, ALL, 2, 3493 },

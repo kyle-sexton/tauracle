@@ -32,14 +32,20 @@ local function spawnsOf(_, npcId)
   return Holds.spawns[npcId] or nil
 end
 
+local function holdMax()
+  local T, P = ns.Threat, ns.RoutePort
+  return T and T.SOLO_MAX * ((P and P.Goal(ns.Plan:Goal()).holdShare) or 1)
+end
+
 function Holds:Assess(q, level)
   level = level or api.PlayerLevel() or 1
   local faction = api.PlayerFaction()
   local kills, info, open = openKills(q)
-  local key = q .. ":" .. level .. ":" .. tostring(faction) .. ":" .. open
+  local max = holdMax()
+  local key = q .. ":" .. level .. ":" .. tostring(faction) .. ":" .. open .. ":" .. tostring(max)
   if self.assessed[key] == nil then
     local a = #kills > 0 and ns.Threat and ns.Mobs and ns.Threat.Quest(kills, { level = level, faction = faction, source = ns.Mobs,
-      size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf }) or nil
+      size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf, max = max }) or nil
     if a then a.questId, a.questName = q, info and info.name or ("quest " .. q) end
     self.assessed[key] = a or false
   end

@@ -201,3 +201,30 @@ describe("D47: an absent escort giver", function()
     expect(#said).to_equal(0)
   end)
 end)
+
+describe("The step text says each thing once", function()
+  local MEANWHILE = "Grull Hawkwind is not here (escort under way or respawning). Meanwhile: Talk to Chief Hawkwind - Accept 752"
+  local function plainStep(text, elements) return { id = "x", guide = "g", index = 1, text = text, elements = elements, guards = {}, warnings = {} } end
+  local cases = {
+    { "an absent giver's meanwhile stop quotes the next step once", function()
+      Route:Current()
+      now = now + 15
+      return Route:Current().value
+    end, MEANWHILE },
+    { "an inserted stop whose reason repeats its text", function()
+      return ns.RoutePort.Inserted("tauracle:test", "On the way", "Kill Plainstriders", "Kill Plainstriders (on your way)", nil, {})
+    end, "Kill Plainstriders (on your way)" },
+    { "a guide step's text and its quest stay", function()
+      return plainStep("Talk to Grull Hawkwind", { { kind = "accept", questId = 747, text = "Accept 747" } })
+    end, "Talk to Grull Hawkwind - Accept 747" },
+    { "a guide step whose text is its quest's", function()
+      return plainStep("Accept 747", { { kind = "accept", questId = 747, text = "Accept 747" } })
+    end, "Accept 747" },
+  }
+  for _, case in ipairs(cases) do
+    it(case[1], function()
+      reset()
+      expect(Route:View(case[2]()).text).to_equal(case[3])
+    end)
+  end
+end)
