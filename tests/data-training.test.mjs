@@ -168,3 +168,19 @@ test('a store with spells but no WhatsTraining records fails the build, keeping 
   writeFileSync(join(store, 'spell.jsonl'), SPELLS.map((r) => JSON.stringify(r)).join('\n'));
   await assert.rejects(buildData({ storeDir: store, outRoot: out, patrols: new Map() }), { code: 'NO_WHATSTRAINING' });
 });
+
+test('given the installed addons, the build extracts WhatsTraining\'s records itself before compiling', async (t) => {
+  const out = mkdtempSync(join(tmpdir(), 'tauracle-training-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const store = join(out, 'forever', 'store');
+  mkdirSync(store, { recursive: true });
+  writeFileSync(join(store, 'zone.jsonl'), '');
+  writeFileSync(join(store, 'spell.jsonl'), '');
+  const addonsDir = join(root, 'tests', 'fixtures', 'vendor', 'AddOns');
+  await buildData({ storeDir: store, outRoot: out, patrols: new Map(), addonsDir });
+  const lua = await createEngine();
+  t.after(() => lua.global.close());
+  for (const f of ['Begin.lua', 'Training.lua']) await lua.doString(readFileSync(join(out, 'Tauracle_Data', f), 'utf8'));
+  await lua.doString('__ids = {} for id in pairs(TauracleData.training.spells.DRUID) do __ids[#__ids + 1] = id end table.sort(__ids)');
+  assert.deepEqual(await globalAsJson(lua, '__ids'), [774, 1126, 1822, 3029, 8921], 'the fixture Druid\'s trainer spells');
+});

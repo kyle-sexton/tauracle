@@ -299,7 +299,7 @@ export async function readPatrols(addonsDir, { zoneRows, records }) {
  * Writes addon/Tauracle_Data under `outRoot` from `storeDir`; returns { domains: { <name>: { rows, skipped, bytes,
  * disagreements? } } }. Mob patrols come from `patrols` (patrolsFrom), else from the addons under `addonsDir`
  * (readPatrols), else none. A domain with its own `read` gets `extractRoot`, the folder whose out/<source> holds the
- * extractors' records (default the store's parent).
+ * extractors' records (default the store's parent), and `addonsDir` to extract them from.
  */
 export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot, patrols, addonsDir, extractRoot } = {}) {
   const compiled = [];
@@ -309,7 +309,7 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
       log(`domain ${d.name} left out: no ${d.type}.jsonl in ${storeDir}`);
       continue;
     }
-    const records = d.read ? await d.read(storeDir, { extractRoot }) : await readType(storeDir, d.type);
+    const records = d.read ? await d.read(storeDir, { extractRoot, addonsDir }) : await readType(storeDir, d.type);
     let options = {};
     if (d.name === 'mobs') {
       const found = patrols ?? (addonsDir ? await readPatrols(addonsDir, { zoneRows, records }) : new Map());

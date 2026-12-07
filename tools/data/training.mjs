@@ -185,11 +185,17 @@ function weaponOf(id, w, npcById, disagree) {
 
 /**
  * The spells, NPCs and talents of `storeDir` and the WhatsTraining records under `<extractRoot>/out/whatstraining`, as
- * compileTraining reads them. Throws NO_WHATSTRAINING when those records are missing: without their rank groups and
- * quests the build would ship a training table that calls superseded spells due, so the last good build stays.
+ * compileTraining reads them, extracted afresh first from the WhatsTraining installed under `addonsDir` when given.
+ * Throws NO_WHATSTRAINING when those records are missing: without their rank groups and quests the build would ship a
+ * training table that calls superseded spells due, so the last good build stays.
  */
-export async function readTraining(storeDir, { extractRoot = join(storeDir, '..') } = {}) {
+export async function readTraining(storeDir, { extractRoot = join(storeDir, '..'), addonsDir } = {}) {
   const wtDir = join(extractRoot, 'out', WT);
+  if (addonsDir && existsSync(join(addonsDir, 'WhatsTraining'))) {
+    const { extractAll } = await import('../forever/extract.mjs');
+    const { failed } = await extractAll({ addonsDir, out: extractRoot, sources: [WT], log: (line) => console.error(`[data] ${line}`) });
+    if (failed) throw Object.assign(new Error(`WhatsTraining under ${addonsDir} could not be read`), { code: 'NO_WHATSTRAINING' });
+  }
   if (!['spell', 'class'].every((type) => existsSync(join(wtDir, `${type}.jsonl`)))) {
     throw Object.assign(new Error(`no WhatsTraining records in ${wtDir}: run node tools/forever/extract.mjs --source whatstraining${extractRoot === join(storeDir, '..') ? '' : ` --out ${extractRoot}`}`), { code: 'NO_WHATSTRAINING' });
   }
