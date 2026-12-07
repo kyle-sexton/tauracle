@@ -6,7 +6,7 @@
 //   <root>/out/foreverdb/       <type>.jsonl and manifest.json
 // <root> is data/forever unless --out names another. Usage:
 //   node tools/forever/foreverdb.mjs [--type <t>] [--ids a-b] [--dry-run] [--max <n>] [--config <path>] [--out <dir>] [--full]
-// Settings (tauracle.config.json `foreverdb`): apiKey (none: one `skipped` line, exit 0), dailyLimit (5000), perMinute (30).
+// Settings (tauracle.config.json `foreverdb`): apiKey (none: one `skipped` line, exit 0) and the DEFAULTS knobs below.
 // The data is GPL-3.0; on the free tier, wherever it is shown, credit ForeverDB.net with a visible link to https://foreverdb.net.
 //
 // A pull walks every endpoint once per client build: pages fetched since the pull started are read from the cache, so a
@@ -20,7 +20,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { repoRoot } from '../config.mjs';
+import { checkKnobs, repoRoot } from '../config.mjs';
 import { createLimiter, fetchPage, liveOptions, rawBody } from '../web.mjs';
 
 const SOURCE = 'foreverdb';
@@ -364,7 +364,8 @@ function parseIds(spec) {
  * Resolves { skipped } without a key, else { build, requests, stopped?, changes, types }.
  */
 export async function collect(opts) {
-  const settings = { ...DEFAULTS, ...opts.config?.foreverdb, ...(opts.pageSize ? { pageSize: opts.pageSize } : {}) };
+  const configured = checkKnobs('foreverdb', opts.config?.foreverdb, DEFAULTS, { apiKey: 'string' });
+  const settings = { ...DEFAULTS, ...configured, ...(opts.pageSize ? { pageSize: opts.pageSize } : {}) };
   const { now = () => new Date(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log } = opts;
   const root = opts.root ?? join(repoRoot, 'data', 'forever');
   const outDir = join(root, 'out', SOURCE);
