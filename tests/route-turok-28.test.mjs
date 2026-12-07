@@ -83,6 +83,7 @@ const toLua = (v) => {
 };
 
 test('route: Turok (28) with Steelsnap\'s Rib 0/1 is never sent to hand Steelsnap in', { skip: missing.length ? `missing ${missing.join(', ')}` : false }, async (t) => {
+  t.diagnostic(`real data: ${[routeFile, questDir, xpFile].join(', ')}`);
   const Q = {};
   for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
     for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) Q[q.id] ??= q;

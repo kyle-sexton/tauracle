@@ -10,6 +10,7 @@
  *                            [--cache-only] [--out <folder for quests.json and checked.json, default data/overrides>]
  *                            [--all] [--tooltip-max-age <days>] [--tooltip-fresh <file: JSON array of quest ids>]
  *                            [--foreverdb <the ForeverDB collector's out/foreverdb folder>]
+ *                            [--web-cache <page cache folder, default data/web-cache; raw pages under its .raw>]
  * Quest tooltips are read again after --tooltip-max-age days (default 1); the ids --tooltip-fresh names are read again
  * now. tools/forever.mjs --daily passes 7 and the quests its tooltip step fetched on a day the build gate held.
  * --all checks every QuestieDB quest in data/quests as well as the route and the game record, merges into the existing
@@ -771,7 +772,7 @@ async function main() {
   const { values: cli } = parseArgs({
     options: {
       quest: { type: 'string' }, all: { type: 'boolean' }, 'tooltip-max-age': { type: 'string' }, 'tooltip-fresh': { type: 'string' }, 'dry-run': { type: 'boolean' }, 'cache-only': { type: 'boolean' }, 'max-pages': { type: 'string' }, budget: { type: 'string' },
-      config: { type: 'string' }, data: { type: 'string' }, observed: { type: 'string' }, questie: { type: 'string' }, out: { type: 'string' }, foreverdb: { type: 'string' },
+      config: { type: 'string' }, data: { type: 'string' }, observed: { type: 'string' }, questie: { type: 'string' }, out: { type: 'string' }, foreverdb: { type: 'string' }, 'web-cache': { type: 'string' },
     },
   });
   if (cli.all) {
@@ -815,7 +816,8 @@ async function consensusMain(cli) {
       console.log(`inputs route=${route.length} observed=${Object.keys(observed).length} quests=${questIds.length}`);
     }
   }
-  const live = liveOptions(config);
+  const webCache = cli['web-cache'];
+  const live = { ...liveOptions(config), ...(webCache && { cacheRoot: webCache, rawCacheRoot: join(webCache, '.raw') }) };
   const budget = cli.budget ?? 'daily';
   const dryRun = Boolean(cli['dry-run']);
   const cacheOnly = dryRun || Boolean(cli['cache-only']);

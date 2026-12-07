@@ -187,10 +187,10 @@ local function idOf(input)
   end
 end
 
--- Runs the writes in order through ClientApi, stopping at the first that does not take: how many took.
+-- Runs the writes in order through ClientApi, stopping at the first that does not take or throws: how many took.
 local function write(ops)
   local took = 0
-  pcall(function()
+  api.Protect("BarLayout write", function()
     for _, op in ipairs(ops) do
       local done
       if op.op == "move" then
@@ -203,7 +203,7 @@ local function write(ops)
       if not done then return end
       took = took + 1
     end
-  end)
+  end)()
   return took
 end
 

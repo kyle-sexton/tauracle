@@ -59,6 +59,7 @@ const toLua = (v) => {
 };
 
 test('route Next list: the route\'s own steps in route order, for every Horde race and class', { skip: existsSync(routeFile) ? false : `missing ${routeFile}` }, async (t) => {
+  t.diagnostic(`real data: ${routeFile}`);
   const lua = await createEngine();
   let out;
   try {

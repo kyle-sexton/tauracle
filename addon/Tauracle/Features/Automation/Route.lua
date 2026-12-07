@@ -36,8 +36,8 @@ end
 -- The flight the route wants now: the first `.fly` of the current part (the guide's step and the hint steps RestedXP
 -- keeps active with it) not taken yet, as the taxi name (or part of it) to fly to, the element (the key it is done once
 -- under) and the step. Only the guide's own `.fly` (RestedXP's): never for a stop Tauracle put ahead of the guide
--- (a training stop, class quest, turn-in or flight path) nor for a planned travel leg (owner, 2026-12-03: "this auto
--- flight path shit is annoying"). Also returns why there is none: "inserted" or "no-fly".
+-- (a training stop, class quest, turn-in or flight path) nor for a planned travel leg. Also returns why there is none:
+-- "inserted" or "no-fly".
 local function wanted()
   local route = ns.Facade.Route
   local window, ctx, _, current

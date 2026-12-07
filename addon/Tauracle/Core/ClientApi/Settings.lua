@@ -188,7 +188,7 @@ function ClientApi.PlaceSaved(action, slot)
   elseif action.kind == "summonmount" and C_MountJournal then
     pickup, what = pickupMount, action.id
   end
-  if not pickup or what == nil or not pcall(pickup, what) then return false end
+  if not pickup or what == nil or not ClientApi.Protect("PlaceSaved", function() pickup(what) return true end)() then return false end
   if not GetCursorInfo() then return false end
   PlaceAction(slot)
   ClearCursor()

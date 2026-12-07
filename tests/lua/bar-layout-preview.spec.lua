@@ -350,6 +350,21 @@ describe("Bar layout apply and undo in the game", function()
       if slot ~= hearthAt then expect(Layout.Same(slots[slot], first[slot])).to_equal(true) end
     end
   end)
+
+  it("a write that throws stops the apply, is reported, and the journal counts no write as taken", function()
+    for slot = 1, 120 do slots[slot] = nil end
+    slots[1], slots[73] = { kind = "macro", name = "TAUR_Attack" }, { kind = "macro", name = "TAUR_Attack" }
+    Layout:Preview()
+    local saved = { api.MoveAction, api.ClearAction, api.PlaceSaved, api.OnError }
+    local errors = {}
+    api.OnError = function(where, message) errors[#errors + 1] = where .. ": " .. message end
+    local function locked() error("action bars locked", 0) end
+    api.MoveAction, api.ClearAction, api.PlaceSaved = locked, locked, locked
+    Layout:Apply()
+    api.MoveAction, api.ClearAction, api.PlaceSaved, api.OnError = saved[1], saved[2], saved[3], saved[4]
+    expect(errors).to_equal({ "BarLayout write: action bars locked" })
+    expect(string.sub(last("bar-layout").data.writes, 1, 2)).to_equal("0/")
+  end)
 end)
 
 describe("Bar layout side-bar items in the game", function()

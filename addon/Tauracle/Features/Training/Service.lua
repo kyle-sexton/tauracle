@@ -407,12 +407,12 @@ local function rankLine(r)
   return string.format("Tauracle: train %s %s (skill %d), %s.", r.rank, spellName(r.spell), r.skill, where)
 end
 
-local function record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks, signature)
+local function record(d, signature)
   local ids = {}
-  for i, s in ipairs(due) do ids[i] = s.spellId end
-  local subject = "level:" .. tostring(level)
-  local data = { count = #due, spells = table.concat(ids, ","), total = total, money = api.Money(),
-    affordable = affordable, upcoming = #upcoming, upcomingTotal = upcomingTotal, quests = #quests, rankUps = #ranks }
+  for i, s in ipairs(d.due) do ids[i] = s.spellId end
+  local subject = "level:" .. tostring(d.level)
+  local data = { count = #d.due, spells = table.concat(ids, ","), total = d.total, money = api.Money(),
+    affordable = d.affordable, upcoming = #d.upcoming, upcomingTotal = d.upcomingTotal, quests = #d.quests, rankUps = #d.ranks }
   if signature then return ns.Journal:AppendChanged("trainer", subject, data, subject .. "|" .. signature) end
   ns.Journal:Append("trainer", subject, data)
 end
@@ -440,7 +440,8 @@ function Training:Notify(level)
   if #due > 0 then ns.Notices:Say(dueLine(self, due, upcoming)) end
   for _, line in ipairs(questLines(quests)) do ns.Notices:Say(line) end
   for _, r in ipairs(ranks) do ns.Notices:Say(rankLine(r)) end
-  record(level, due, total, affordable, upcoming, upcomingTotal, quests, ranks, key)
+  record({ level = level, due = due, total = total, affordable = affordable, upcoming = upcoming,
+    upcomingTotal = upcomingTotal, quests = quests, ranks = ranks }, key)
 end
 
 local function section(sections, title, lines)
@@ -517,7 +518,7 @@ function Training:Report()
   for _, s in ipairs(sectionsOf(self, d)) do
     for _, line in ipairs(s.lines) do out[#out + 1] = line end
   end
-  record(d.level, d.due, d.total, d.affordable, d.upcoming, d.upcomingTotal, d.quests, d.ranks)
+  record(d)
   return out
 end
 

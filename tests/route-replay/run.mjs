@@ -126,8 +126,13 @@ export function zoneNames(source) {
 }
 
 /** The files a faction's replay needs and lacks (git-ignored, machine-local). */
+/** The machine-local (git-ignored) files one faction's replay reads. */
+export function inputsFor(faction) {
+  return [routeFile(faction), at(ZONES), at('addon/Tauracle/Vendor/RestedXP/Travel.lua'), at(`data/quests/${faction}`)];
+}
+
 export function missingFor(faction) {
-  return [routeFile(faction), at(ZONES), at('addon/Tauracle/Vendor/RestedXP/Travel.lua')].filter((f) => !existsSync(f));
+  return inputsFor(faction).slice(0, 3).filter((f) => !existsSync(f));
 }
 
 /** { result: __replay, wanted (the quest ids the route names), questie, ms } for one faction. */

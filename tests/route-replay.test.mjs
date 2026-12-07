@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { at, missingFor, questieIds, replayFaction } from './route-replay/run.mjs';
+import { at, inputsFor, missingFor, questieIds, replayFaction } from './route-replay/run.mjs';
 
 // A check whose failures wait on an owner decision: reported as a todo with its count, not failed. Key: check name.
 const PENDING = {};
@@ -18,6 +18,7 @@ const show = (c) => `${c.count} step(s), first: ${JSON.stringify(c.examples, nul
 for (const faction of ['Alliance', 'Horde']) {
   const missing = missingFor(faction);
   test(`route replay: ${faction}`, { skip: missing.length ? `missing ${missing.join(', ')} (node tools/route.mjs, node tools/vendor.mjs)` : false }, async (t) => {
+    t.diagnostic(`real data: ${inputsFor(faction).filter(existsSync).join(', ')}`);
     const { result, wanted, taken, questie, ms } = await replayFaction(faction);
     const s = result.stats;
     t.diagnostic(`steps=${s.steps} rendered=${s.rendered} walks=${s.contexts} walked=${s.walked} reached=${s.reached} inserted=${s.inserted ?? 0} plans=${JSON.stringify(s.plans)} unfitMaps=${JSON.stringify(s.unfit)} questie=${questie ? Object.keys(questie.quests).length : 'none'} ms=${ms} phases=${JSON.stringify(s.ms)} runs=${JSON.stringify(s.runs)} unnamed=${s.unnamed ?? 0} flights=${s.flights}`);
