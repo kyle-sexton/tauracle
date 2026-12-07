@@ -22,12 +22,12 @@ local function line(parent, y, text)
   return fontString
 end
 
-local function button(parent, x, y, width, text, onClick)
+local function button(parent, spec)
   local b = api.CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(width, 24)
-  b:SetPoint("TOPLEFT", x, y)
-  b:SetText(text)
-  b:SetScript("OnClick", onClick)
+  b:SetSize(spec.width, 24)
+  b:SetPoint("TOPLEFT", spec.x, spec.y)
+  b:SetText(spec.text)
+  b:SetScript("OnClick", spec.onClick)
   return b
 end
 
@@ -77,7 +77,8 @@ function Panel:Build(service)
   y = y - ROW - 8
   for i, o in ipairs(options(model)) do
     self.checks[i], self.labels[i] = checkbox(frame, y, changed(function(on) service:Set(o.key, on) end))
-    self.useAccount[i] = button(frame, 420, y, 160, "Use account setting", changed(function() service:UseAccount(o.key) end))
+    self.useAccount[i] = button(frame, { x = 420, y = y, width = 160, text = "Use account setting",
+      onClick = changed(function() service:UseAccount(o.key) end) })
     y = y - ROW
   end
   y = y - 8
@@ -91,7 +92,8 @@ function Panel:Build(service)
   self.goal:SetPoint("TOPLEFT", 120, y)
   y = y - ROW - 8
   for i, action in ipairs(model.actions) do
-    button(frame, 20 + (i - 1) * 170, y, 160, action.label, changed(function() ns.OptionsView.Run(service, action) end))
+    button(frame, { x = 20 + (i - 1) * 170, y = y, width = 160, text = action.label,
+      onClick = changed(function() ns.OptionsView.Run(service, action) end) })
   end
   y = y - ROW - 8
   self.dateLine = line(frame, y, "")

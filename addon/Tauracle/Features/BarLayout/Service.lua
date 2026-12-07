@@ -315,7 +315,8 @@ end
 
 -- The known role spells of the key a plan macro holds that no macro of the page casts and no button of the page shows:
 -- left off the bars, so the preview names each and the spell the macro casts in its place.
-local function unplacedBehind(s, page, base, k, role, macro, skip, castByKeys)
+local function unplacedBehind(s, at, role, macro)
+  local base, k = at.base, Layout.KEYS[role]
   local instead = {}
   for _, name in ipairs((s.input.castOrder or {})[macro] or {}) do
     local item = lookup(s.index, name)
@@ -323,8 +324,8 @@ local function unplacedBehind(s, page, base, k, role, macro, skip, castByKeys)
   end
   local why = "the " .. role .. " key, " .. Layout.Label(s, base + k) .. ", holds " .. macro
     .. (#instead > 0 and (", which casts " .. table.concat(instead, ", ")) or "")
-  for _, item in ipairs(candidates(s, page, role, {})) do
-    if not skip[item] and not castByKeys[item.name] and not shownOn(s, base, item.name) then
+  for _, item in ipairs(candidates(s, at.page, role, {})) do
+    if not at.skip[item] and not at.castByKeys[item.name] and not shownOn(s, base, item.name) then
       s.notPlaced[#s.notPlaced + 1] = { name = item.name, why = why }
     end
   end
@@ -346,11 +347,12 @@ local function wants(s)
         if item then avoid[item] = true end
       end
     end
+    local at = { page = page, base = base, skip = skip, castByKeys = castByKeys }
     for _, role in ipairs(Layout.MAIN) do
       local k = Layout.KEYS[role]
       if macros[k] then
         want(s, base + k, { kind = "macro", name = macros[k] })
-        unplacedBehind(s, page, base, k, role, macros[k], skip, castByKeys)
+        unplacedBehind(s, at, role, macros[k])
       else
         local list = candidates(s, page, role, avoid)
         local pick = list[1]

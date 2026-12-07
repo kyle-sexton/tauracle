@@ -91,8 +91,8 @@ function lootLines(lines) {
   return out.length ? out : undefined;
 }
 
-/** A contract record; keys of `row` not in `used` go to fields.extra, undefined fields are left out. */
-function record(type, id, fields, row, used, hashOf = row) {
+/** A contract record; keys of `row` not in `used` go to fields.extra, undefined fields are left out; the hash is of `hashOf`. */
+function record(type, id, fields, { row = {}, used = [], hashOf = row } = {}) {
   const out = {};
   for (const [k, v] of Object.entries(fields)) if (v !== undefined) out[k] = v;
   const extra = {};
@@ -114,7 +114,7 @@ function mapItem(row) {
     subclass: num(pick(row, 'subclass', 'subClass', 'subclassId')),
     stats: row.stats && typeof row.stats === 'object' && !Array.isArray(row.stats) ? row.stats : undefined,
     seenInForever: seenInForever(row),
-  }, row, ['id', 'name', 'quality', 'itemLevel', 'ilvl', 'requiredLevel', 'minLevel', 'reqLevel', 'slot', 'inventoryType', 'class', 'classId', 'itemClass', 'subclass', 'subClass', 'subclassId', 'stats', 'seenInForever'])];
+  }, { row, used: ['id', 'name', 'quality', 'itemLevel', 'ilvl', 'requiredLevel', 'minLevel', 'reqLevel', 'slot', 'inventoryType', 'class', 'classId', 'itemClass', 'subclass', 'subClass', 'subclassId', 'stats', 'seenInForever'] })];
 }
 
 function mapSpell(row) {
@@ -126,7 +126,7 @@ function mapSpell(row) {
     school: row.school,
     level: num(pick(row, 'level', 'requiredLevel', 'spellLevel')),
     classMask: num(row.classMask),
-  }, row, ['id', 'name', 'rank', 'school', 'level', 'requiredLevel', 'spellLevel', 'classMask'])];
+  }, { row, used: ['id', 'name', 'rank', 'school', 'level', 'requiredLevel', 'spellLevel', 'classMask'] })];
 }
 
 /** The quest, plus an npc or object record for each start or end that names one (with its spot when known). */
@@ -150,19 +150,19 @@ function mapQuest(row) {
     seenInForever: seenInForever(row),
     starts: ends(row.starts),
     ends: ends(row.ends),
-  }, row, ['id', 'name', 'level', 'minLevel', 'requiredLevel', 'reqLevel', 'side', 'faction', 'seenInForever', 'starts', 'ends'])];
+  }, { row, used: ['id', 'name', 'level', 'minLevel', 'requiredLevel', 'reqLevel', 'side', 'faction', 'seenInForever', 'starts', 'ends'] })];
   for (const e of [...list(row.starts), ...list(row.ends)]) {
     const kind = pick(e, 'type', 'kind');
     const eid = intId(e?.id);
     if ((kind !== 'npc' && kind !== 'object') || eid === undefined) continue;
-    records.push(record(kind, eid, { name: e.name ?? undefined, spawns: spawns(e.location), seenInForever: seenInForever(e) }, {}, [], e));
+    records.push(record(kind, eid, { name: e.name ?? undefined, spawns: spawns(e.location), seenInForever: seenInForever(e) }, { hashOf: e }));
   }
   return records;
 }
 
 function mapZone(row) {
   const id = intId(row?.id);
-  return id === undefined ? [] : [record('zone', id, { name: row.name }, row, ['id', 'name'])];
+  return id === undefined ? [] : [record('zone', id, { name: row.name }, { row, used: ['id', 'name'] })];
 }
 
 function mapVendor(row) {
@@ -177,12 +177,12 @@ function mapVendor(row) {
     spawns: spawns(pick(row, 'location', 'locations') ?? row),
     faction: faction(pick(row, 'side', 'faction')),
     seenInForever: seenInForever(row),
-  }, row, ['id', 'name', 'location', 'locations', 'mapId', 'uiMapId', 'x', 'y', 'side', 'faction', 'seenInForever'])];
+  }, { row, used: ['id', 'name', 'location', 'locations', 'mapId', 'uiMapId', 'x', 'y', 'side', 'faction', 'seenInForever'] })];
 }
 
 function mapItemset(row) {
   const id = intId(row?.id);
-  return id === undefined ? [] : [record('itemset', id, { name: row.name }, row, ['id', 'name'])];
+  return id === undefined ? [] : [record('itemset', id, { name: row.name }, { row, used: ['id', 'name'] })];
 }
 
 /** Each boss as an encounter (and its npc when the answer names one), the trash loot as the dungeon's loot record. */
@@ -193,10 +193,10 @@ function mapDungeon(dungeon) {
     const loot = lootLines(boss.loot);
     const encounterId = intId(pick(boss, 'encounterId', 'id'));
     if (encounterId !== undefined) {
-      records.push(record('encounter', encounterId, { name: boss.name, loot }, { ...boss, dungeonId }, ['id', 'encounterId', 'name', 'loot']));
+      records.push(record('encounter', encounterId, { name: boss.name, loot }, { row: { ...boss, dungeonId }, used: ['id', 'encounterId', 'name', 'loot'] }));
     }
     const npcId = intId(boss.npcId);
-    if (npcId !== undefined) records.push(record('npc', npcId, { name: boss.name, loot }, {}, [], boss));
+    if (npcId !== undefined) records.push(record('npc', npcId, { name: boss.name, loot }, { hashOf: boss }));
   }
   if (dungeonId !== undefined) {
     const { bosses: _bosses, trashLoot, ...rest } = dungeon;
@@ -205,21 +205,21 @@ function mapDungeon(dungeon) {
       minLevel: num(dungeon.minLevel),
       level: num(dungeon.maxLevel),
       loot: lootLines(trashLoot),
-    }, rest, ['id', 'name', 'minLevel', 'maxLevel']));
+    }, { row: rest, used: ['id', 'name', 'minLevel', 'maxLevel'] }));
   }
   return records;
 }
 
 const mapRecipe = (profession) => (row) => {
   const id = intId(pick(row, 'spellId', 'id'));
-  return id === undefined ? [] : [record('recipe', id, { name: row.name }, { ...row, profession }, ['spellId', 'id', 'name'])];
+  return id === undefined ? [] : [record('recipe', id, { name: row.name }, { row: { ...row, profession }, used: ['spellId', 'id', 'name'] })];
 };
 
 const mapClass = (className) => (data) => {
   const talents = [...list(data?.talents), ...list(data?.trees).flatMap((tree) => list(tree?.talents).map((t) => ({ tree: tree.name, ...t })))];
   return talents.flatMap((t) => {
     const id = intId(pick(t, 'id', 'talentId'));
-    return id === undefined ? [] : [record('talent', id, { name: t.name }, { ...t, class: className }, ['id', 'talentId', 'name'])];
+    return id === undefined ? [] : [record('talent', id, { name: t.name }, { row: { ...t, class: className }, used: ['id', 'talentId', 'name'] })];
   });
 };
 
