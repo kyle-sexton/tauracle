@@ -147,24 +147,34 @@ describe("Route mark", function()
 end)
 
 describe("Route realign", function()
-  it("previews the move, applies it, and undoes it back to the saved mark", function()
-    reset(7)
-    -- The walk leaves #2 to #6 (747 and 752, level 1, are grey at 7), so the mark is set ahead at #12 to have a move.
-    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#12" } } }
-    Route:Refresh()
-    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#12")
+  it("previews a forward move, applies it, and undoes it back to the saved mark", function()
+    reset()
+    -- 753 (level 3) in the log: #8 completes it, ahead of the mark at #2, whose accept of 747 is still open.
+    game.log[753] = true
+    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
     local plan = Route:Realignment()
-    expect(plan.id).to_equal("1-6 Mulgore#7")
-    expect(plan.line).to_equal("Realign: move from 1-6 Mulgore #12 to 1-6 Mulgore #7 — Talk to Greatmother Hawkwind")
-    Route:Realign()
-    expect(Route:Current().value.id).to_equal("1-6 Mulgore#7")
+    expect(plan.id).to_equal("1-6 Mulgore#8")
+    expect(plan.line).to_equal("Realign: move from 1-6 Mulgore #2 to 1-6 Mulgore #8 — Loot the Water Pitcher (a quest in your log)")
+    Route:Realign("button")
+    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#8")
     expect(Route:Realignment()).to_be_nil()
     local sections = ns.RouteChoices:Sections(nil, function() return {} end, function() return nil end,
       { undo = function() Route:Unrealign() end })
     expect(sections[1].actions[1].label).to_equal("Undo realign")
     sections[1].actions[1].run()
-    expect(Route:Current().value.id).to_equal("1-6 Mulgore#12")
-    expect(marks()).to_equal({ { "1-6 Mulgore#12", "1-6 Mulgore#7", "realign" }, { "1-6 Mulgore#7", "1-6 Mulgore#12", "undo" } })
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+    expect(marks()).to_equal({ { "1-6 Mulgore#2", "1-6 Mulgore#8", "realign" }, { "1-6 Mulgore#8", "1-6 Mulgore#2", "undo" } })
+    local triggers = {}
+    for _, e in ipairs(TauracleJournal.entries) do if e.kind == "route-mark" and e.data.why == "realign" then triggers[#triggers + 1] = e.data.trigger end end
+    expect(triggers).to_equal({ "button" })
+  end)
+
+  it("never moves the mark back to a step before it (D43): from #12, #7's quest work is behind", function()
+    reset(7)
+    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#12" } } }
+    Route:Refresh()
+    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#12")
+    expect(Route:Realignment()).to_be_nil()
   end)
 
   it("passes a done quest and lands on the step of a full-experience quest in the log: no pickup travel", function()

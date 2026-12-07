@@ -249,9 +249,13 @@ function Rules.Triage(q, who)
   if not q.level or q.level <= 0 then return "keep", "its level is not known" end
   local isGrey = grey(q.level, who, q.id)
   local low = isGrey or (q.xp > 0 and (who.needed or 0) > 0 and q.xp < Rules.LOW_SHARE * who.needed)
-  if not low then return "keep", q.xp > 0 and ("worth " .. q.xp .. " xp") or ("not grey (level " .. q.level .. ")") end
+  if not low then
+    local worth = q.xp > 0 and ("worth " .. q.xp .. " xp") or ("not grey (level " .. q.level .. ")")
+    return "keep", q.worth == false and (worth .. ", not on your way now") or worth
+  end
+  if who.keepAll then return "keep", "you play to complete everything" end
   if q.onRoute == nil then return "keep", "no route to compare with" end
-  local way = onTheWay(q)
+  local way = q.worth ~= false and onTheWay(q)
   if way then return "keep", way end
   local done = progressed(q)
   done = done and (", " .. done) or ""

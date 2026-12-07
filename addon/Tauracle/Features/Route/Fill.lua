@@ -14,6 +14,9 @@ Fill.BASIS = {
     .. "minus (level - mob) / zero difference; nothing at or under the grey level; elites double), from memory with no "
     .. "source read; check a few kills' experience in the combat log at known mob levels",
   kill = "judgment: about 20 seconds to kill an even normal mob and 15 to recover and reach the next; tune from the leveling tracker",
+  killLevel = "judgment, UNVERIFIED on Forever: a mob below the player dies faster and needs less recovery, both by its "
+    .. "level over the player's squared (health and damage both grow with level), never under a quarter; owner 2026-12-06: "
+    .. "level-19 Naga at 28 went down in moments. Tune from kill times the leveling tracker records",
   item = "judgment: half the mobs drop a quest item when the data has no drop rate",
   object = "judgment: 20 seconds to reach and loot one quest object",
   count = "judgment: a kill or collect objective with no count in the data (QuestieDB lists none) asks for about 8",
@@ -57,21 +60,30 @@ end
 
 local function mobLevel(m) return math.floor(((m.minLevel or m.maxLevel or 0) + (m.maxLevel or m.minLevel or 0)) / 2) end
 
+function Fill.KillSeconds(mobLevel, level, base)
+  base = base or Fill.KILL_SECONDS
+  if not (mobLevel and level and mobLevel > 0 and mobLevel < level) then return base end
+  return base * math.max(0.25, (mobLevel / level) ^ 2)
+end
+
 local function soloable(m, level)
   local T = ns.Threat
   return not T or T.Score({ { level = mobLevel(m), rank = m.rank } }, level) <= T.SOLO_MAX
 end
 
 function Fill.GrindRate(spawns, input)
-  local total, count = 0, 0
+  local total, seconds, count = 0, 0, 0
   for _, s in ipairs(spawns or {}) do
     local m = input.mob(s.npcId)
     local xp = m and m.react and m.react[input.faction] == "hostile" and soloable(m, input.level)
       and Fill.MobXp(mobLevel(m), input.level, m.rank) or 0
-    if xp > 0 then total, count = total + xp, count + 1 end
+    if xp > 0 then
+      total, count = total + xp, count + 1
+      seconds = seconds + Fill.KillSeconds(mobLevel(m), input.level, input.killSeconds)
+    end
   end
   if count == 0 then return nil end
-  return math.floor(total / count * 60 / (input.killSeconds or Fill.KILL_SECONDS)), count
+  return math.floor(total * 60 / seconds), count
 end
 
 function Fill.Grind(step, ctx, state)
@@ -125,9 +137,10 @@ local function placesOf(o)
 end
 
 local function work(o, left, input)
-  local look, kill = input.look, input.killSeconds or Fill.KILL_SECONDS
+  local look = input.look
   local npc = o.npcs and o.npcs[1]
   local m = npc and look.mob and look.mob(npc)
+  local kill = Fill.KillSeconds(m and mobLevel(m), input.ctx.level, input.killSeconds)
   local each = m and Fill.MobXp(mobLevel(m), input.ctx.level, m.rank) or 0
   if (o.kind == "creature" or o.kind == "killcredit") and npc then return left * kill, left * each end
   if o.kind == "item" and npc then
@@ -174,6 +187,8 @@ local function candidate(q, kind, info, input)
   return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), seconds = seconds,
     perMinute = xp * 60 / seconds, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
 end
+
+Fill.Candidate = candidate
 
 local KEY = { accept = "a", complete = "o", turnin = "t" }
 

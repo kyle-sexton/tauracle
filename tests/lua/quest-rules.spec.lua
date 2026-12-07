@@ -294,6 +294,28 @@ describe("Quest log triage", function()
     end)
   end
 
+  local WORTH = {
+    { "grey on the way, not worth the trip (Goblin Invaders, Stonetalon)", { name = "Goblin Invaders", level = 19, xp = 725, near = true, worth = false },
+      { "abandon", "grey, 725 xp, off the route" } },
+    { "not grey, full experience, but a flight away for less than the route makes (Egg Hunt, The Barrens)",
+      { name = "Egg Hunt", level = 22, xp = 1750, near = true, worth = false }, { "keep", "worth 1750 xp, not on your way now" } },
+    { "the same quest worth the trip", { name = "Egg Hunt", level = 22, xp = 1750, worth = true }, { "keep", "worth 1750 xp" } },
+    { "the same quest with no weighing (no position or route step)", { name = "Egg Hunt", level = 22, xp = 1750 }, { "keep", "worth 1750 xp" } },
+    { "not worth the trip but the route ahead uses it", { level = 19, xp = 725, worth = false, onRoute = true }, { "keep", "on the route" } },
+    { "not worth the trip but a class quest", { level = 19, xp = 725, worth = false, class = true }, { "keep", "class quest" } },
+    { "not worth the trip but an item started it", { level = 19, xp = 725, worth = false, startItem = true },
+      { "keep", "an item started it: abandoning loses it" } },
+    { "not worth the trip but its reward is an upgrade", { level = 19, xp = 725, worth = false, reward = { value = 0, upgrade = "Belt" } },
+      { "keep", "reward Belt is an upgrade" } },
+    { "not worth the trip but ready to turn in here", { level = 19, xp = 725, worth = false, complete = true, here = true },
+      { "turnin", "ready to turn in" } },
+  }
+  for _, case in ipairs(WORTH) do
+    it("worth the trip: " .. case[1], function()
+      expect({ Rules.Triage(q(case[2]), splintertree) }).to_equal(case[3])
+    end)
+  end
+
   it("keeps a quest worth its experience, one on the route, and every quest when there is no route to compare with", function()
     expect(triage({ level = 22, xp = 1500 })).to_equal({ "keep", "worth 1500 xp" })
     expect(triage({ level = 9, xp = 10, onRoute = true })).to_equal({ "keep", "on the route" })

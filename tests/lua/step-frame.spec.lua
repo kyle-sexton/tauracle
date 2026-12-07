@@ -76,9 +76,9 @@ describe("The step frame's reasons an accept is closed", function()
     return RouteLine.Describe({ index = 1, elements = elements }, { text = "x" }, look).why
   end
 
-  it("says each reason once, and names a quest of the same name as the one before it", function()
+  it("says each reason once, and names a quest of the same name as its earlier part", function()
     expect(why(21, 22)).to_equal({ "Beached Sea Creature needs Washed Ashore first" })
-    expect(why(31)).to_equal({ "Call of Water opens after you turn in the Call of Water quest before it" })
+    expect(why(31)).to_equal({ "Call of Water opens after you turn in its earlier part" })
   end)
 end)
 
