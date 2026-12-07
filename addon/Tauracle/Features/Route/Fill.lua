@@ -1,0 +1,245 @@
+local _, ns = ...
+
+local Fill = {}
+
+Fill.KILL_SECONDS = 35
+Fill.ITEM_KILLS = 2
+Fill.OBJECT_SECONDS = 20
+Fill.COUNT = 8
+Fill.GRIND_YARDS = 300
+Fill.LIST = 5
+Fill.TTL = 10
+Fill.BASIS = {
+  mobXp = "UNVERIFIED on Forever: the Classic mob experience formula (5 * level + 45; +5% a level above, up to 4; below, "
+    .. "minus (level - mob) / zero difference; nothing at or under the grey level; elites double), from memory with no "
+    .. "source read; check a few kills' experience in the combat log at known mob levels",
+  kill = "judgment: about 20 seconds to kill an even normal mob and 15 to recover and reach the next; tune from the leveling tracker",
+  item = "judgment: half the mobs drop a quest item when the data has no drop rate",
+  object = "judgment: 20 seconds to reach and loot one quest object",
+  count = "judgment: a kill or collect objective with no count in the data (QuestieDB lists none) asks for about 8",
+  grind = "judgment: the mobs within 300 yards are the ones a player grinds without travelling",
+  list = "judgment: five quests fit the step frame's hover",
+  ttl = "judgment: a plan is reused for 10 seconds while the step, level, quest log, choices and 100-yard square stay",
+  work = "RoutePort.REALIGN_WORK: a minute at each quest giver",
+  reach = "RoutePort.REALIGN_FAR: a quest whose first place is more than a quarter hour away is not nearby",
+  band = "the walk's own bounds: quests below the grey range or more than RoutePort.REALIGN_RED above are left (RoutePort.Element)",
+}
+
+local ZERO_DIFFERENCE = { { 7, 5 }, { 9, 6 }, { 11, 7 }, { 15, 8 }, { 19, 9 }, { 29, 11 }, { 39, 12 }, { 44, 13 }, { 49, 14 },
+  { 54, 15 }, { 59, 16 } }
+local ELITE = { elite = true, rareelite = true, boss = true }
+
+local function zeroDifference(level)
+  for _, row in ipairs(ZERO_DIFFERENCE) do
+    if level <= row[1] then return row[2] end
+  end
+  return 17
+end
+
+local function greyLevel(level)
+  if level <= 5 then return 0 end
+  if level < 40 then return level - math.floor(level / 10) - 5 end
+  if level < 60 then return level - math.floor(level / 5) - 1 end
+  return 48
+end
+
+function Fill.MobXp(mobLevel, level, rank)
+  if not mobLevel or mobLevel <= greyLevel(level) then return 0 end
+  local base, xp = 5 * level + 45, nil
+  if mobLevel >= level then
+    xp = base * (1 + 0.05 * math.min(mobLevel - level, 4))
+  else
+    xp = base * (1 - (level - mobLevel) / zeroDifference(level))
+  end
+  if ELITE[rank] then xp = xp * 2 end
+  return math.floor(xp)
+end
+
+local function mobLevel(m) return math.floor(((m.minLevel or m.maxLevel or 0) + (m.maxLevel or m.minLevel or 0)) / 2) end
+
+local function soloable(m, level)
+  local T = ns.Threat
+  return not T or T.Score({ { level = mobLevel(m), rank = m.rank } }, level) <= T.SOLO_MAX
+end
+
+function Fill.GrindRate(spawns, input)
+  local total, count = 0, 0
+  for _, s in ipairs(spawns or {}) do
+    local m = input.mob(s.npcId)
+    local xp = m and m.react and m.react[input.faction] == "hostile" and soloable(m, input.level)
+      and Fill.MobXp(mobLevel(m), input.level, m.rank) or 0
+    if xp > 0 then total, count = total + xp, count + 1 end
+  end
+  if count == 0 then return nil end
+  return math.floor(total / count * 60 / (input.killSeconds or Fill.KILL_SECONDS)), count
+end
+
+function Fill.Grind(step, ctx, state)
+  local target
+  for _, e in ipairs(step.elements or {}) do
+    local status = ns.RoutePort.Element(e, ctx, state)
+    if e.kind == "xp" and status == "open" then
+      target = target or e
+    elseif status == "open" or status == "unfinished" then
+      return nil
+    end
+  end
+  if not target then return nil end
+  local now = state:Level()
+  local into, needed = state:Xp()
+  local level, xp, rest = target.level, target.xp, (needed or 0) - (into or 0)
+  local toGo, need
+  if xp == nil then
+    toGo, need = rest, "needs level " .. level
+  elseif xp < 0 then
+    toGo, need = rest + xp, string.format("needs to be %d xp short of %d", -xp, level)
+  else
+    local amount = (xp < 1) and math.floor(xp * (needed or 0)) or xp
+    toGo = now >= level and amount - (into or 0) or rest + amount
+    need = (xp < 1) and string.format("needs %d%% into %d", math.floor(xp * 100), level) or string.format("needs %d xp into %d", xp, level)
+  end
+  return { level = level, xp = xp, toGo = math.max(0, toGo), need = need }
+end
+
+local function nearest(points, from, look)
+  local best, bestWorld, bestYards
+  for _, p in ipairs(points or {}) do
+    local w = look.world(p)
+    local d = w and w.inst == from.inst and (w.x - from.x) ^ 2 + (w.y - from.y) ^ 2
+    if d and (not bestYards or d < bestYards) then best, bestWorld, bestYards = p, w, d end
+  end
+  local seconds = best and look.travel(from, bestWorld)
+  if not seconds then return nil end
+  return best, bestWorld, seconds
+end
+
+local function placesOf(o)
+  local out = {}
+  for _, p in ipairs(o.points or {}) do out[#out + 1] = p end
+  for _, list in ipairs({ o.mobs or {}, o.objects or {} }) do
+    for _, row in ipairs(list) do
+      for _, p in ipairs(row.points or {}) do out[#out + 1] = p end
+    end
+  end
+  return out
+end
+
+local function work(o, left, input)
+  local look, kill = input.look, input.killSeconds or Fill.KILL_SECONDS
+  local npc = o.npcs and o.npcs[1]
+  local m = npc and look.mob and look.mob(npc)
+  local each = m and Fill.MobXp(mobLevel(m), input.ctx.level, m.rank) or 0
+  if (o.kind == "creature" or o.kind == "killcredit") and npc then return left * kill, left * each end
+  if o.kind == "item" and npc then
+    local rate = look.dropRate and o.id and look.dropRate(o.id, npc)
+    local kills = left * ((rate and rate > 0) and (100 / rate) or Fill.ITEM_KILLS)
+    return kills * kill, kills * each
+  end
+  if o.kind == "item" or o.kind == "object" then return left * Fill.OBJECT_SECONDS, 0 end
+  return ns.RoutePort.REALIGN_WORK, 0
+end
+
+local function candidate(q, kind, info, input)
+  local look, talk = input.look, ns.RoutePort.REALIGN_WORK
+  local seconds, xp, first, here = 0, look.xp(q) or 0, nil, input.player
+  if xp <= 0 then return nil end
+  local function go(points)
+    local p, w, s = nearest(points, here, look)
+    if not p or (not first and input.reach and s > input.reach) then return false end
+    seconds, here, first = seconds + s, w, first or p
+    return true
+  end
+  if kind == "accept" then
+    if not go(info.starts) then return nil end
+    seconds = seconds + talk
+  end
+  if kind ~= "turnin" then
+    local progress = kind == "complete" and look.progress and look.progress(q) or {}
+    local places, jobs = {}, {}
+    for i, o in ipairs(info.objectives or {}) do
+      local left = kind == "complete" and progress[i] and progress[i].left or (kind == "accept" and (o.count or Fill.COUNT)) or 0
+      if left > 0 then
+        jobs[#jobs + 1] = { o = o, left = left }
+        for _, p in ipairs(placesOf(o)) do places[#places + 1] = p end
+      end
+    end
+    if #jobs > 0 and not go(places) then return nil end
+    for _, j in ipairs(jobs) do
+      local s, kills = work(j.o, j.left, input)
+      seconds, xp = seconds + s, xp + kills
+    end
+  end
+  if not go(info.ends) then return nil end
+  seconds = seconds + talk
+  return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), seconds = seconds,
+    perMinute = xp * 60 / seconds, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
+end
+
+local KEY = { accept = "a", complete = "o", turnin = "t" }
+
+function Fill.Candidates(input)
+  local ctx, state, look = input.ctx, input.state, input.look
+  local level, out, seen = state:Level(), {}, {}
+  local function add(q, kind)
+    if seen[q] then return end
+    seen[q] = true
+    if (ctx.skipped and ctx.skipped[q .. ":" .. KEY[kind]]) or look.held(q) then return end
+    local info = look.quest(q)
+    local c = info and candidate(q, kind, info, input)
+    if c then out[#out + 1] = c end
+  end
+  for _, q in ipairs(input.log or {}) do
+    if not state:Done(q) then add(q, state:Complete(q) and "turnin" or "complete") end
+  end
+  local low, high = level - (input.greenRange or 5), level + ns.RoutePort.REALIGN_RED
+  for _, guide in ipairs(input.guides or {}) do
+    if (guide.to or level) >= low and (guide.from or level) <= high then
+      for _, step in ipairs(guide.steps or {}) do
+        for _, e in ipairs(step.elements or {}) do
+          local q = e.questId
+          if e.kind == "accept" and q and not seen[q] and ns.RoutePort.Element(e, ctx, state) == "open"
+            and ns.RoutePort.Applies(step, ctx, state) then
+            local info = look.quest(q)
+            if info and look.doable(q, info) then add(q, "accept") end
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
+function Fill.Plan(input, rate)
+  local all = Fill.Candidates(input)
+  table.sort(all, function(a, b)
+    if a.perMinute ~= b.perMinute then return a.perMinute > b.perMinute end
+    return a.questId < b.questId
+  end)
+  local better, cover = {}, 0
+  for _, c in ipairs(all) do
+    if not rate or c.perMinute > rate then
+      better[#better + 1] = c
+      cover = cover + c.xp
+    end
+  end
+  return { all = all, better = better, best = better[1], rate = rate, cover = cover }
+end
+
+function Fill.Stop(plan, grind)
+  local best = plan.best
+  if not best then return nil end
+  local reason = string.format("%s (%d to go); quests cover %d xp", grind.need, grind.toGo, plan.cover)
+  local element = { kind = best.kind, questId = best.questId, text = "Instead of grinding: " .. best.name }
+  local stop = ns.RoutePort.Inserted("tauracle:fill:" .. best.questId, "Instead of grinding", nil, reason, best.point, { element })
+  local notes = {}
+  for i = 1, math.min(Fill.LIST, #plan.better) do
+    local c = plan.better[i]
+    notes[i] = string.format("%d. %s: %d xp, %d xp/min%s", i, c.name, c.xp, math.floor(c.perMinute), c.zone and (" (" .. c.zone .. ")") or "")
+  end
+  notes[#notes + 1] = plan.rate and string.format("Grinding here: about %d xp/min", plan.rate) or "Grinding here: no estimate (no mob to grind nearby)"
+  stop.xp, stop.zone, stop.notes = best.xp, best.zone, notes
+  return stop
+end
+
+ns.RouteFill = Fill
+ns.Boot:Step("Features\\Route\\Fill.lua")

@@ -40,4 +40,8 @@ ns.Settings:Define({ key = "routeFlightPaths", group = "Route", label = "Get fli
   description = "Puts a step to learn a flight path your character lacks ahead of the route when its flight master is a short detour away, unless the route gets it in the next few steps.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
+ns.Settings:Define({ key = "routeGrindFill", group = "Route", label = "Fill grind steps with quests",
+  description = "When the route asks you to grind experience, the step frame shows the nearby quest that gives the most experience a minute instead, as long as one beats grinding; hovering the step frame lists the others and the grind target.",
+  default = true, recommended = { fast = true, safe = true, complete = false } })
+
 ns.Boot:Step("Features\\Route\\Options.lua")
