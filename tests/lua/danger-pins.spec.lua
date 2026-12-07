@@ -177,3 +177,40 @@ describe("Dangerous mob near the step", function()
     expect(shown).to_equal("Ogre Mate (rare elite, lvl 12) near")
   end)
 end)
+
+describe("A patrol on the danger list (Steelsnap's line in RXPGuides dangerousMobs.lua) is near wherever its path passes, not only where it starts", function()
+  local LINE = { 13.05,26.42, 13.40,27.20, 13.87,28.83, 14.15,29.65, 14.46,30.46, 15.12,31.63, 15.57,31.70, 16.19,30.80,
+    16.86,30.01, 17.20,29.62, 17.62,28.03, 17.98,27.32, 18.49,26.72, 18.64,26.10, 18.68,24.65, 18.52,23.98, 18.10,23.59,
+    17.90,23.13, 17.62,22.94, 17.55,22.55, 17.20,22.27, 17.88,20.75, 17.98,20.25, 17.65,19.42, 17.24,18.91, 16.65,18.59,
+    16.23,18.51, 15.70,18.67, 14.72,19.73, 14.54,20.11, 13.28,20.01, 12.95,19.89, 12.44,20.44, 11.92,20.87, 11.17,22.50,
+    11.17,23.26, 11.30,23.78, 11.48,24.04, 11.59,24.56, 11.92,25.08, 13.05,26.42 }
+  local path = {}
+  for i = 1, #LINE, 2 do path[#path + 1] = { LINE[i] / 100, LINE[i + 1] / 100 } end
+  local STEELSNAP = { name = "Steelsnap", min = 30, max = 30, class = "Normal", move = "Slow Patrol", notes = "2 adds",
+    x = 0.1305, y = 0.2642, patrol = true, path = path }
+  local NEEDLES = 1441
+  local function needles(a, b)
+    if a.uiMapId ~= b.uiMapId then return nil end
+    return math.sqrt(((a.x - b.x) * 4400) ^ 2 + ((a.y - b.y) * 2933) ^ 2)
+  end
+  local function spot(x, y) return { uiMapId = NEEDLES, x = x / 100, y = y / 100 } end
+  local CASES = {
+    { "where Turok died at 28, 228 yards from the line's start and within 21 of its path", 28, spot(15.04, 19.23), "Steelsnap", 21 },
+    { "at the line's start", 28, spot(13.05, 26.42), "Steelsnap", 0.5 },
+    { "on the far side of the loop", 28, spot(18.68, 24.65), "Steelsnap", 0.5 },
+    { "more than 100 yards off every leg", 28, spot(30, 30), nil },
+    { "past the level a normal mob threatens (a level 30 one through 31)", 32, spot(15.04, 19.23), nil },
+  }
+  for _, c in ipairs(CASES) do
+    it(c[1], function()
+      local row, d = ns.DangerPins.Nearest({ STEELSNAP }, NEEDLES, c[2], { c[3] }, needles)
+      expect({ row and row.name, c[5] and d and d <= c[5] or nil }).to_equal({ c[4], c[5] and true or nil })
+    end)
+  end
+
+  it("still measures a row with no path at its one point", function()
+    local pinned = { name = "Pinned", min = 30, max = 30, class = "Elite", x = 0.5, y = 0.5 }
+    local function nearest(x) local row = ns.DangerPins.Nearest({ pinned }, NEEDLES, 28, { spot(x, 50) }, needles) return row and row.name end
+    expect({ nearest(51), nearest(53) }).to_equal({ "Pinned", nil })
+  end)
+end)
