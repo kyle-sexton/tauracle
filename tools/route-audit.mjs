@@ -240,14 +240,14 @@ for gi, guide in ipairs(route.guides) do
           elseif #gs > 0 and not target and objectiveItem(e, q) then
             local points = {}
             for i, o in ipairs(q.objectives or {}) do
-              if not e.objective or e.objective == i then
+              if (e.item and o.kind == "item" and o.id == e.item) or (not e.item and (not e.objective or e.objective == i)) then
                 for _, p in ipairs(o.points or {}) do points[#points + 1] = p end
                 for _, m in ipairs(o.mobs or {}) do for _, p in ipairs(m.points or {}) do points[#points + 1] = p end end
                 for _, ob in ipairs(o.objects or {}) do for _, p in ipairs(ob.points or {}) do points[#points + 1] = p end end
               end
             end
             for _, o in ipairs(q.extraObjectives or {}) do
-              if not e.objective or e.objective == o.index then for _, p in ipairs(o.points or {}) do points[#points + 1] = p end end
+              if not e.item and (not e.objective or e.objective == o.index) then for _, p in ipairs(o.points or {}) do points[#points + 1] = p end end
             end
             if #points > 0 then
               local d, at, maps = nearest(gs, points)

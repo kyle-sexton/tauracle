@@ -65,6 +65,10 @@ local state = {
   Complete = function(_, q) return api.IsQuestComplete(q) end,
   Objective = function(_, q, i) return api.QuestObjectiveDone(q, i) end,
   Objectives = function(_, q) return api.QuestObjectiveCount and api.QuestObjectiveCount(q) or nil end,
+  Fulfilled = function(_, q, i)
+    local _, n = api.QuestObjectiveProgress(q, i)
+    return n
+  end,
   Items = function(_, itemId) return api.ItemCount and api.ItemCount(itemId) or nil end,
   Money = function() return api.Money and api.Money() or nil end,
   Skill = function(_, name)
@@ -239,14 +243,20 @@ end
 
 function Route:Point(step) return (ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld)) end
 
+local function wants(e, i, o)
+  if e.item then return o ~= nil and o.kind == "item" and o.id == e.item end
+  return not e.objective or e.objective == i
+end
+
 local function stepSpot(step)
   local spots = ns.QuestSpots
   if not spots then return nil end
   for _, e in ipairs(step.elements) do
     if e.kind == "complete" and e.questId and state:InLog(e.questId) then
       local objectives = api.QuestObjectives(e.questId)
-      for i = 1, math.max(#objectives, e.objective or 0) do
-        if (not e.objective or e.objective == i) and not (objectives[i] and objectives[i].finished) then
+      local data = e.item and (questInfo(e.questId) or {}).objectives or {}
+      for i = 1, math.max(#objectives, e.objective or 0, #data) do
+        if wants(e, i, data[i]) and not (objectives[i] and objectives[i].finished) then
           local spot = spots:Best(e.questId, i)
           if spot then return spot end
         end
@@ -889,7 +899,7 @@ local function objectivePlaces(e, info, places, seen, need)
   local log = api.QuestObjectives(e.questId)
   local function needed(i)
     local key = e.questId .. ":" .. tostring(i)
-    if seen[key] or (e.objective and e.objective ~= i) or (log[i] and log[i].finished) then return false end
+    if seen[key] or not wants(e, i, info.objectives[i]) or (log[i] and log[i].finished) then return false end
     seen[key] = true
     return true
   end
@@ -909,7 +919,7 @@ local function objectivePlaces(e, info, places, seen, need)
     end
   end
   for _, o in ipairs(info.extraObjectives or {}) do
-    if o.index and (not e.objective or e.objective == o.index) and not (log[o.index] and log[o.index].finished) then
+    if o.index and not e.item and (not e.objective or e.objective == o.index) and not (log[o.index] and log[o.index].finished) then
       need.count = need.count + 1
       for _, p in ipairs(o.points or {}) do places[#places + 1] = place(p, o.text) end
     end
@@ -1305,7 +1315,7 @@ function Route:Kills(step, ctx)
       local log = api.QuestObjectives(e.questId)
       for i, o in ipairs(info.objectives or {}) do
         local key = e.questId .. ":" .. i
-        if not seen[key] and (not e.objective or e.objective == i) and not (log[i] and log[i].finished) then
+        if not seen[key] and wants(e, i, o) and not (log[i] and log[i].finished) then
           seen[key] = true
           if o.kind == "creature" or o.kind == "killcredit" then
             out[#out + 1] = { name = o.name, points = o.points or {} }
