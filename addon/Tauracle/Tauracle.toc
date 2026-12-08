@@ -3,7 +3,7 @@
 ## Notes: One addon for quests, gear, trainers, talents, gathering and the leveling route, answered from a plan prepared outside the game.
 ## Author: kyle-sexton
 ## Version: 0.1.0
-## OptionalDeps: Tauracle_QuestieDB, Tauracle_Data
+## OptionalDeps: Tauracle_Data
 ## SavedVariables: TauracleDump, TauracleAccountSettings
 ## SavedVariablesPerCharacter: TauracleJournal, TauracleCharacter
 
@@ -28,15 +28,6 @@ Vendor\Libs\AceConfig-3.0\AceConfigDialog-3.0\AceConfigDialog-3.0.lua
 Vendor\Libs\AceConfig-3.0\AceConfig-3.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-2.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-Pins-2.0.lua
-Vendor\Pawn\Scales.lua
-Vendor\RestedXP\StatWeights.lua
-Vendor\RestedXP\Spells.lua
-Vendor\RestedXP\Survival.lua
-Vendor\RestedXP\Travel.lua
-Vendor\WhatsTraining\Spells.lua
-Vendor\GatherLite\Objects.lua
-Vendor\GatherLite\Nodes.lua
-Vendor\Questie\Policy.lua
 Generated\Plan.lua
 
 Core\Facade.lua
@@ -86,10 +77,9 @@ Display\FlightTimer.lua
 
 Adapters\OptionsView\AceConfig.lua
 
-Sources\QuestieDB\Adapter.lua
+Sources\Quests\Port.lua
 Sources\Pawn\Adapter.lua
 Sources\Pawn\Live.lua
-Sources\WhatsTraining\Adapter.lua
 Sources\GatherLite\Adapter.lua
 Sources\Gathered\Adapter.lua
 Sources\RestedXP\Adapter.lua
@@ -101,6 +91,11 @@ Sources\Aggregate\Adapter.lua
 Sources\NextStep\Data.lua
 Sources\NextStep\Adapter.lua
 Sources\TauracleData\Adapter.lua
+Sources\TauracleData\Gear.lua
+Sources\TauracleData\World.lua
+Sources\TauracleData\Quests.lua
+Sources\TauracleData\Trainer.lua
+Sources\TauracleData\Policy.lua
 
 Features\Quests\Options.lua
 Features\Quests\Rules.lua

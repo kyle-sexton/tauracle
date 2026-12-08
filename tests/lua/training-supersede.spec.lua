@@ -27,7 +27,7 @@
 -- loads: addon/Tauracle/Features/Settings/Options.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
--- loads: addon/Tauracle/Sources/WhatsTraining/Adapter.lua
+-- loads: tests/lua/support/WhatsTrainingSource.lua
 -- loads: addon/Tauracle/Sources/RestedXP/Trainer.lua
 -- loads: addon/Tauracle/Features/Training/Service.lua
 -- loads: addon/Tauracle/Features/Training/Overlay.lua

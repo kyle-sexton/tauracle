@@ -350,3 +350,16 @@ test('a guide whose next guide is missing continues into the 20-30 guides; their
 test('rendering refuses a value that is not a finite number, which Lua would read as nil', () => {
   assert.throws(() => renderRouteLua({ guides: [{ steps: [{ guards: [{ kind: 'maxlevel', level: NaN }] }] }], report: { version: 'v', hash: 'h' } }), /not a finite number/);
 });
+
+test('a collect keeps its item and count, and reads RXPGuides objFlags as a bitmask of the quest objectives', () => {
+  const { guide } = compileGuideText(['#name Collect', 'step',
+    '    .collect 2495,1,786,1 --Collect Walking Stick (1)',
+    '    .collect 5022,1,850,4',
+    '    .collect 4890,3,857,3',
+    '    .collect 2589,10'].join('\n'));
+  assert.deepEqual(guide.steps[0].elements, [
+    { kind: 'complete', questId: 786, objective: 1, item: 2495, count: 1 },
+    { kind: 'complete', questId: 850, objective: 3, item: 5022, count: 1 },
+    { kind: 'complete', questId: 857, item: 4890, count: 3 },
+  ]);
+});
