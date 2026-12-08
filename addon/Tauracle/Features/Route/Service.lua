@@ -62,6 +62,7 @@ local state = {
   Complete = function(_, q) return api.IsQuestComplete(q) end,
   Objective = function(_, q, i) return api.QuestObjectiveDone(q, i) end,
   Objectives = function(_, q) return api.QuestObjectiveCount and api.QuestObjectiveCount(q) or nil end,
+  Items = function(_, itemId) return api.ItemCount and api.ItemCount(itemId) or nil end,
   Level = function() return math.max(levelUp or 0, api.PlayerLevel() or 1) end,
   Xp = function() return api.PlayerXP() end,
   Bound = function(_, areaId) return api.BoundAt(areaId) end,
@@ -858,6 +859,14 @@ local function npcPlaces(step, e, info)
   return walks(#named > 0 and named or found)
 end
 
+local function objectiveItem(e, info)
+  if not e.item then return true end
+  for _, o in ipairs(info.objectives or {}) do
+    if o.kind == "item" and o.id == e.item then return true end
+  end
+  return false
+end
+
 local function objectivePlaces(e, info, places, seen, need)
   local log = api.QuestObjectives(e.questId)
   local function needed(i)
@@ -1079,7 +1088,7 @@ function Route:Aim(step, ctx)
   for _, e in ipairs(step.elements) do
     if e.questId and ns.RoutePort.Element(e, ctx, state) == "open" then
       local info = questInfo(e.questId)
-      if e.kind == "complete" then
+      if e.kind == "complete" and not (info and not objectiveItem(e, info)) then
         area = true
         if info and kind ~= "npc" then
           kind = "area"

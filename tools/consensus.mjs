@@ -844,7 +844,7 @@ async function consensusMain(cli) {
   };
   const result = await runConsensus({
     questIds, questie, observed, questieVersion, areas, read, cached, foreverdb, uiMaps,
-    state: readJson(statePath, {}), existing: readJson(overridesPath, {}), merge: Boolean(cli.quest !== undefined || cli.all),
+    state: readJson(statePath, {}), existing: readJson(overridesPath, {}), merge: true,
     progress: (line) => console.log(line), checkpoint: cli.all && !dryRun ? write : null,
     maxPages: cli['max-pages'] === undefined ? Infinity : Number(cli['max-pages']), now: () => new Date().toISOString(),
     tooltipMaxAgeDays: cli['tooltip-max-age'] === undefined ? 1 : Number(cli['tooltip-max-age']),
