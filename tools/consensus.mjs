@@ -318,7 +318,8 @@ export function fromQuestie(row) {
     if (o.kind === 'item' && o.npcs?.length) sources[o.id] = o.npcs.map((id) => ({ kind: 'npc', id })).sort(byKindId);
   }
   const end = (list, givers) => (list?.length ? { kind: null, id: null, points: points(list), ...(givers?.length && { givers }) } : undefined);
-  return { objectives, start: end(row.starts, row.starters), end: end(row.ends, row.finishers), locations, itemSources: sources, sourceItems: row.sourceItems ?? [] };
+  return { objectives, start: end(row.starts, row.starters), end: end(row.ends, row.finishers), locations, itemSources: sources, sourceItems: row.sourceItems ?? [],
+    vendorItems: row.vendorItems ?? [] };
 }
 
 export async function questieSourceItems(addonsDir) {
@@ -326,11 +327,15 @@ export async function questieSourceItems(addonsDir) {
   const { globalAsJson } = await import('./lua.mjs');
   const { lua } = await loadQuestieDB(addonsDir, { faction: 'Horde' });
   try {
-    await lua.doString(`__s = {} local Q = LibQuestieDB.Quest for _, id in ipairs(Q.GetAllIds()) do
-      local list = {} local one = Q.Get(id, "sourceItemId") if type(one) == "number" and one > 0 then list[#list + 1] = one end
+    await lua.doString(`__s = {} local Q, I = LibQuestieDB.Quest, LibQuestieDB.Item for _, id in ipairs(Q.GetAllIds()) do
+      local list, sold = {}, {} local one = Q.Get(id, "sourceItemId") if type(one) == "number" and one > 0 then list[#list + 1] = one end
       for _, it in ipairs(Q.Get(id, "requiredSourceItems") or {}) do list[#list + 1] = it end
-      if #list > 0 then __s[tostring(id)] = list end end`);
-    return new Map(Object.entries(await globalAsJson(lua, '__s') ?? {}).map(([id, list]) => [Number(id), Object.values(list)]));
+      for _, it in ipairs((Q.Get(id, "objectives") or {})[3] or {}) do
+        local vendors = I.Get(it[1], "vendors") if vendors and #vendors > 0 then sold[#sold + 1] = it[1] end
+      end
+      if #list > 0 or #sold > 0 then __s[tostring(id)] = { sourceItems = list, vendorItems = sold } end end`);
+    const rows = Object.entries(await globalAsJson(lua, '__s') ?? {});
+    return new Map(rows.map(([id, r]) => [Number(id), { sourceItems: Object.values(r.sourceItems ?? {}), vendorItems: Object.values(r.vendorItems ?? {}) }]));
   } finally {
     lua.global.close();
   }
@@ -595,6 +600,8 @@ function placedItem(e, itemSpots) {
 /** An observed seenAt as an ISO date: the game writes time() (epoch seconds); 0 or none is no date. */
 const seenDate = (seenAt) => (typeof seenAt === 'number' ? (seenAt > 0 ? new Date(seenAt * 1000).toISOString() : null) : seenAt ?? null);
 
+const byMapOver = (points, baseline = []) => [...points, ...baseline.filter((p) => !points.some((w) => w.uiMapId === p.uiMapId))];
+
 /**
  * Decides every field of one quest. `wowhead` is the parsed quest page plus { url, checkedAt, items: {itemId:
  * {sources, url, checkedAt}}, spots: {key: {points, url, checkedAt}}, spawnless: [key of an
@@ -627,15 +634,16 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSp
   for (const o of [...(wowhead?.objectives ?? []), ...(q?.objectives ?? []), ...(g?.objectives ?? [])]) if (o.id != null) keyed.set(objectiveKey(o), o);
   for (const [key, o] of [...keyed].sort(([a], [b]) => a.localeCompare(b))) {
     const spot = wowhead?.spots?.[key];
+    const sold = o.kind === 'item' && q?.vendorItems.includes(o.id);
     fields[`location:${key}`] = {
       game: g?.poi && keyed.size === 1 ? { value: g.poi, ...gm } : undefined,
-      wowhead: spot?.points?.length ? { value: spot.points, url: spot.url, checkedAt: spot.checkedAt } : undefined,
+      wowhead: spot?.points?.length && !sold ? { value: spot.points, url: spot.url, checkedAt: spot.checkedAt } : undefined,
       questie: q?.locations[key] && { value: q.locations[key], ...qs },
     };
     if (o.kind === 'item') {
       const item = wowhead?.items?.[o.id];
       fields[`itemSource:${o.id}`] = {
-        wowhead: item?.sources?.length ? { value: item.sources, url: item.url, checkedAt: item.checkedAt } : undefined,
+        wowhead: item?.sources?.length && !sold ? { value: item.sources, url: item.url, checkedAt: item.checkedAt } : undefined,
         questie: q?.itemSources[o.id] && { value: q.itemSources[o.id], ...qs },
       };
     }
@@ -654,6 +662,8 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSp
       const t = retarget(withIdless(d.override, q?.objectives, tooltip), q, wowhead?.spawnless, questId);
       lines.push(...t.lines);
       overrides[field] = t.override;
+    } else if (d.override && kind === 'location' && d.winner === 'wowhead' && !d.override.lowConfidence) {
+      overrides[field] = { ...d.override, value: byMapOver(d.override.value, candidates.questie?.value) };
     } else if (d.override) overrides[field] = d.override;
   }
   return { lines, overrides };
@@ -906,7 +916,7 @@ async function consensusMain(cli) {
   if (!maps.length) throw new Error(`no QuestieDB quest data in ${cli.data ?? 'data/quests'} (node tools/questie.mjs)`);
   const questie = questieRows(maps);
   if (addons && existsSync(join(addons, 'QuestieDB'))) {
-    for (const [id, sourceItems] of await questieSourceItems(addons)) if (questie.has(id)) questie.set(id, { ...questie.get(id), sourceItems });
+    for (const [id, items] of await questieSourceItems(addons)) if (questie.has(id)) questie.set(id, { ...questie.get(id), ...items });
   }
   const observedPath = cli.observed ?? join(repoRoot, 'data', 'observed', 'quests.json');
   const observed = readJson(observedPath, {});

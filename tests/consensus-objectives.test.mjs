@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { compareEndpoint, compareObjectives, pageObjectives, parseMapperData, parseQuestPage } from '../tools/consensus.mjs';
+import { compareEndpoint, compareObjectives, decideQuest, pageObjectives, parseMapperData, parseQuestPage } from '../tools/consensus.mjs';
 import { eraFrames, questLevelOf, withoutEraCopies } from '../tools/data/quests.mjs';
 import { rawBody } from '../tools/web.mjs';
 
@@ -78,4 +78,19 @@ test('a Classic-frame copy of a spawn is dropped where QuestieDB or ForeverDB pl
   assert.deepEqual(withoutEraCopies([forever, era], [fdbBeside], frames), [forever]);
   const elsewhere = { uiMapId: 1413, x: 10, y: 10 };
   assert.deepEqual(withoutEraCopies([elsewhere], [], frames), [elsewhere]);
+});
+
+const at = (uiMapId, x, y) => ({ uiMapId, x, y });
+const itemQuest = ({ vendorItems = [], points = [] } = {}) => ({ id: 7, vendorItems, objectives: [{ kind: 'item', id: 20, name: 'Hide', npcs: [5], points }] });
+const itemPage = (spots, sources) => ({ objectives: [{ kind: 'item', id: 20, name: 'Hide', count: 1 }], url: 'https://www.wowhead.com/forever/quest=7', checkedAt: null,
+  spots: { 'item:20': { points: spots, url: 'u', checkedAt: null } }, items: { 20: { sources, url: 'i', checkedAt: null } } });
+
+test('a Wowhead objective location replaces QuestieDB only on the maps it names', () => {
+  const r = decideQuest({ questId: 7, questie: itemQuest({ points: [at(1420, 0.4, 0.4), at(1458, 0.5, 0.5)] }), wowhead: itemPage([at(1458, 0.2, 0.2)], []) });
+  assert.deepEqual(r.overrides['location:item:20'].value, [at(1458, 0.2, 0.2), at(1420, 0.4, 0.4)]);
+});
+
+test('an objective item vendors sell takes no Wowhead location or item source', () => {
+  const r = decideQuest({ questId: 7, questie: itemQuest({ vendorItems: [20] }), wowhead: itemPage([at(1426, 0.2, 0.2)], [{ kind: 'object', id: 9, name: 'Fishing Rack' }]) });
+  assert.deepEqual([r.overrides['location:item:20'], r.overrides['itemSource:20']], [undefined, undefined]);
 });

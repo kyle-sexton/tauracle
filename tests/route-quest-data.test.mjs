@@ -15,7 +15,7 @@ const READ = String.raw`
 local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
 local function brief(list)
   local out = {}
-  for i, o in ipairs(list or {}) do out[i] = { kind = o.kind, id = o.id, name = o.name, points = o.points } end
+  for i, o in ipairs(list or {}) do out[i] = { kind = o.kind, id = o.id, name = o.name, points = o.points, objects = o.objects and #o.objects or 0 } end
   return out
 end
 __out = { quests = {}, npcs = {}, leaks = {} }
@@ -152,6 +152,25 @@ test('Redridge npcs whose own Forever spawn sits beside a converted copy keep on
     assert.ok(redridge.length > 0, `${id} has Redridge spawns`);
     assert.ok(!near(redridge, 1433, copy[0] / 100, copy[1] / 100, 0.01), `${id} keeps its Classic-frame copy: ${JSON.stringify(redridge)}`);
   }
+});
+
+test('a Wowhead objective location keeps the QuestieDB maps it leaves out', { skip }, async () => {
+  const horde = await read('Horde', { questIds: [97558] });
+  const hide = horde.quests['97558'].objectives.find((o) => o.kind === 'item' && o.id === 278243);
+  assert.ok(list(hide.points).some((p) => p.uiMapId === 1420), `97558 Darkhound Hide keeps its Tirisfal points: ${JSON.stringify(list(hide.points).slice(0, 4))}`);
+  const alliance = await read('Alliance', { questIds: [1644, 1648] });
+  for (const id of ['1644', '1648']) {
+    const linen = alliance.quests[id].objectives.find((o) => o.kind === 'item' && o.id === 2589);
+    const maps = new Set(list(linen.points).map((p) => p.uiMapId));
+    assert.ok(maps.has(1426) && maps.has(1432), `${id} Linen Cloth keeps Dun Morogh and Loch Modan: ${[...maps]}`);
+  }
+});
+
+test('an objective item vendors sell takes no Wowhead drop or container places', { skip }, async () => {
+  const out = await read('Alliance', { questIds: [95065] });
+  const items = out.quests['95065'].objectives.filter((o) => o.kind === 'item');
+  assert.deepEqual(items.map((o) => o.id).sort(), [6529, 6530]);
+  for (const o of items) assert.deepEqual([o.objects, list(o.points).length], [0, 0], `${o.id} ${o.name}`);
 });
 
 test('quest levels follow the Forever change Wowhead logs, else the majority of the sources', { skip }, async () => {
