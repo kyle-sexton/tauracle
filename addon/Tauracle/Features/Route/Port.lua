@@ -128,6 +128,8 @@ function Port.Element(element, ctx, state)
     if state.Grey and state:Grey(q) then return nil, "grey" end
     local level = state.QuestLevel and state:QuestLevel(q)
     if level and level > state:Level() + Port.REALIGN_RED then return nil, "red" end
+    local back = state.Held and state:Held(q)
+    if back and (back == true or (state.GreyAt and state:GreyAt(q, back))) then return nil, "threat" end
     return (state.Waits and state:Waits(q)) and "unavailable" or "open"
   end
   if kind ~= "turnin" and kind ~= "complete" then return nil end
@@ -605,7 +607,8 @@ function Port.RedBack(passed, state)
   local out = {}
   for q in pairs(passed or {}) do
     local level = state.QuestLevel and state:QuestLevel(q)
-    if not state:Done(q) and not state:InLog(q) and not (level and level > state:Level() + Port.REALIGN_RED) then
+    if not state:Done(q) and not state:InLog(q) and not (level and level > state:Level() + Port.REALIGN_RED)
+      and not (state.Grey and state:Grey(q)) then
       out[#out + 1] = q
     end
   end
@@ -784,6 +787,15 @@ Port.TURNIN_DETOUR = 400
 -- Yards an open objective of a quest in the log may add to the walk to the next step and still be offered on the way
 -- (D46, finding 6). Basis: the turn-in stop's TURNIN_DETOUR, so finishing and handing in share one reach.
 Port.WORK_DETOUR = Port.TURNIN_DETOUR
+
+function Port.OffMap(point, w, input)
+  local map = point and point.uiMapId
+  if not (input.maps and next(input.maps) and map) or input.maps[map] then return nil end
+  local function near(p)
+    return p and w and p.inst == w.inst and math.sqrt((p.x - w.x) ^ 2 + (p.y - w.y) ^ 2) <= KEY_DETOUR
+  end
+  return (near(input.player) or near(input.step)) and "border" or "far"
+end
 
 function Port.OnTheWay(points, ends)
   local best = math.huge
@@ -997,9 +1009,11 @@ function Port.Priority(input)
   local redLater, redWaiting = nil, 0
   for _, r in ipairs(input.red or {}) do
     local yards = detour(input.player, r.world, input.step)
-    if yards <= Port.WORK_DETOUR then
+    local off = Port.OffMap(r.point, r.world, input)
+    if yards <= Port.WORK_DETOUR and off ~= "far" then
       offer(3, yards, "red:" .. r.questId, function()
-        return inserted("tauracle:red:" .. r.questId, "On the way", nil, "Pick up " .. r.questName .. " (passed when it was too high; on your way)",
+        local where = (off and r.zone) and ("in " .. r.zone .. ", on your way") or "on your way"
+        return inserted("tauracle:red:" .. r.questId, "On the way", nil, "Pick up " .. r.questName .. " (passed when it was too high; " .. where .. ")",
           r.point, { { kind = "accept", questId = r.questId } })
       end)
     else
@@ -1016,7 +1030,7 @@ function Port.Priority(input)
   end
   for _, t in ipairs(input.turnIns and input.turnins or {}) do
     local yards = detour(input.player, t.world, input.step)
-    if not (input.named or {})[t.questId] and yards <= Port.TURNIN_DETOUR then
+    if not (input.named or {})[t.questId] and yards <= Port.TURNIN_DETOUR and Port.OffMap(t.point, t.world, input) ~= "far" then
       offer(3, yards, "turnin:" .. t.questId, function()
         -- On the way from here only when the finisher is near the player; else it lies by the walk to the next step.
         local near = input.player and t.world and input.player.inst == t.world.inst
@@ -1034,12 +1048,14 @@ function Port.Priority(input)
   -- guide names them later; finding 6: a quest the route never names, its talk objective included.
   for _, w in ipairs(input.work or {}) do
     local yards = detour(input.player, w.world, input.step)
-    if yards <= Port.WORK_DETOUR and Port.Worth(w, input.bar, input.goal) then
+    local off = Port.OffMap(w.point, w.world, input)
+    if yards <= Port.WORK_DETOUR and off ~= "far" and Port.Worth(w, w.bar or input.bar, input.goal) then
       offer(3, yards, "work:" .. w.questId, function()
         local what = (w.talk and w.place) and ("Talk to " .. w.place .. ": " .. w.questName)
           or ("Finish " .. w.questName .. (w.place and (": " .. w.place) or ""))
+        local where = (off and w.zone) and ("in " .. w.zone .. ", on your way") or "on your way"
         local s = inserted("tauracle:work:" .. w.questId, w.talk and "Talk" or "On the way", nil,
-          what .. (w.why == "off-route" and " (not on the route; on your way)" or " (on your way)"), w.point,
+          what .. (w.why == "off-route" and (" (not on the route; " .. where .. ")") or (" (" .. where .. ")")), w.point,
           { { kind = "complete", questId = w.questId } })
         s.why = w.why
         return s

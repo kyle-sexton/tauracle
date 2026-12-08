@@ -1,0 +1,102 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { harness, missing, turokLog } from './route-stops/harness.mjs';
+
+const skip = missing.length ? `missing ${missing.join(', ')}` : false;
+const G = '26-30 Ashenvale / Thousand Needles';
+const grind = turokLog('turok-28-grind.json');
+const ashenvale = turokLog('turok-28-ashenvale.json');
+const TURNED_IN_BEFORE_181 = [4904, 5064, 4767, 4966];
+const FREEWIND = { uiMapId: 1441, x: 0.46, y: 0.515 };
+const THUNDER_BLUFF = { uiMapId: 1456, x: 0.45, y: 0.55 };
+const FROSTMAW_GIVER = { uiMapId: 1456, x: 0.612, y: 0.806 };
+
+const fills = (r) => r.journal.filter((j) => j.kind === 'route-fill').map((j) => ({ quest: j.subject, ...j.data }));
+
+describe('the real route service on Turok\'s saved state', { skip }, () => {
+  let h;
+  before(async () => { h = await harness(); });
+  after(() => h?.close());
+
+  const atGrind = (o = {}) => h.run({ level: 28, xp: grind.fixture.xp, max: grind.fixture.max, mark: grind.fixture.mark,
+    at: grind.fixture.position, log: grind.log, ...o });
+
+  test('a grind step measures grinding: the fill offers only quests that beat it, and side work faces the same bar', async (t) => {
+    const r = await atGrind();
+    const fill = fills(r).at(-1);
+    t.diagnostic(`shown ${r.shown}; fill ${JSON.stringify(fill)}; notes ${JSON.stringify(r.notes)}`);
+    assert.equal(r.guided, `${G}#134`);
+    assert.ok(fill.rate >= 250 && fill.rate <= 400, `the grind rate at Thousand Needles #134 is measured (${fill.rate})`);
+    assert.ok(fill.offered < fill.weighed, `${fill.offered} of ${fill.weighed} quests beat grinding, not all`);
+    assert.ok(r.bar >= fill.rate, `the side-work bar is at least the grind rate (${r.bar})`);
+    assert.ok(r.notes.some((n) => n.startsWith('Grinding at the guide\'s spot: about ')), 'the hover gives the estimate');
+  });
+
+  test('in a town the grind is measured at the guide\'s grind spot, not where the player stands', async () => {
+    const spot = fills(await atGrind()).at(-1).rate;
+    const r = await atGrind({ at: THUNDER_BLUFF });
+    assert.equal(fills(r).at(-1).rate, spot, 'Thunder Bluff has no mob to grind; the rate is the step\'s');
+    assert.equal(r.bar, spot);
+    assert.equal(r.shownMap, 1441, `the stop shown (${r.shown}) is in Thousand Needles, where the grind is`);
+    assert.ok(!r.work.some((w) => r.shown === `tauracle:work:${w.questId}`), 'no side work passes a zero bar');
+  });
+
+  test('a fill pays for the trip back to the grind: no flight to Thunder Bluff for one turn-in the guide makes later', async () => {
+    const r = await atGrind({ at: { uiMapId: 1441, x: 0.456, y: 0.504 }, log: [...grind.log, { id: 5062, complete: true }], done: TURNED_IN_BEFORE_181 });
+    assert.equal(r.shown, `${G}#134`, `shown ${r.shown} (${r.plan?.text})`);
+  });
+
+  test('at #181 the fill weighs a quest by the time it adds to the trip to the grind spot', async () => {
+    const at181 = (o) => atGrind({ mark: `${G}#181`, done: TURNED_IN_BEFORE_181, ...o });
+    const freewind = await at181({ at: FREEWIND });
+    assert.equal(freewind.shown, `${G}#181`, `from Freewind no Barrens quest beats grinding at the spot (shown ${freewind.shown})`);
+    const feralas = await at181({ level: 29, at: { uiMapId: 1444, x: 0.889, y: 0.412 } });
+    assert.equal(feralas.shown, 'tauracle:fill:897', 'from the Feralas border The Harvester lies on the way and still pays');
+  });
+
+  test('open work by the straight line of a long flight, in a third zone, is no stop on the way', async (t) => {
+    const r = await h.run({ level: 28, mark: `${G}#101`, at: ashenvale.fixture.position, log: ashenvale.log.filter((q) => !q.complete),
+      skipped: { '6442:o': true }, worthAll: true });
+    const third = r.work.filter((w) => w.yards <= 400 && !r.maps.includes(w.map));
+    t.diagnostic(`third-map work within 400 yd: ${third.map((w) => `${w.questId}@${w.map} ${w.yards}yd`).join(', ')}`);
+    assert.ok(third.some((w) => w.questId === 1062) && third.some((w) => w.questId === 868), 'Goblin Invaders and Egg Hunt sit by the line');
+    assert.ok(!third.some((w) => r.shown === `tauracle:work:${w.questId}`), `shown ${r.shown}: ${r.reason}`);
+  });
+
+  test('a passed red quest comes back while green and is let go once grey', async () => {
+    const green = await h.run({ level: 34, mark: grind.fixture.mark, at: FROSTMAW_GIVER, log: [], red: [1136] });
+    assert.equal(green.shown, 'tauracle:red:1136');
+    const grey = await h.run({ level: 55, mark: grind.fixture.mark, at: FROSTMAW_GIVER, log: [], red: [1136] });
+    assert.notEqual(grey.shown, 'tauracle:red:1136');
+    assert.deepEqual(grey.savedRed, [], 'Frostmaw (37) at 55 leaves the saved red set');
+  });
+
+  test('turning off quest stops on the way leaves the open-work stops, not the passed red quests', async () => {
+    const off = { routeTurnIns: false };
+    const red = await h.run({ level: 34, mark: grind.fixture.mark, at: FROSTMAW_GIVER, log: [], red: [1136], settings: off });
+    assert.equal(red.shown, 'tauracle:red:1136');
+    const work = { level: 28, mark: `${G}#101`, at: ashenvale.fixture.position, log: ashenvale.log.filter((q) => !q.complete), worthAll: true };
+    assert.equal((await h.run(work)).shown, 'tauracle:work:6442');
+    assert.notEqual((await h.run({ ...work, settings: off })).shown, 'tauracle:work:6442');
+  });
+
+  test('an accept held past the level its quest turns grey is passed; one held for a while stays', async () => {
+    const reaver = await h.element('accept', 1104, 30);
+    assert.deepEqual(reaver, { why: 'threat', back: 38, grey: true }, 'Fizzle Brassbolts\' 1104 (level 30) is held until 38, when it is grey');
+    const arnak = await h.element('accept', 5147, 28);
+    assert.deepEqual({ ...arnak, grey: arnak.grey ?? false }, { status: 'open', back: 33, grey: false }, 'Arnak (5147) is held until 33, before it turns grey');
+    const kept = await h.run({ level: 28, mark: `${G}#101`, at: FREEWIND, log: ashenvale.log.filter((q) => !q.complete) });
+    assert.equal(kept.guided, `${G}#101`, 'so its accept at #101 stays');
+  });
+
+  test('a threat hold counts no summoned ward, scores a scaled minion at its neighbours\' level and no invasion elite', async () => {
+    const arnak = await h.assess(5147, 28);
+    assert.equal(arnak.back, 33, arnak.text);
+    assert.ok(!arnak.adds.some((a) => a.name === 'Healing Ward'), arnak.text);
+    const hammer = await h.assess(676, 30);
+    assert.ok(hammer.adds.every((a) => a.level <= 35), hammer.text);
+    const bump = await h.assess(1175, 30);
+    assert.equal(bump.back, 37, bump.text);
+    assert.ok(!bump.adds.some((a) => /Qiraji|Anubisath/.test(a.name)), bump.text);
+  });
+});
