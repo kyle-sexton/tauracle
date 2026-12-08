@@ -95,7 +95,7 @@ describe("Setup steps on a first character", function()
     flow:SetGoal("complete")
     local route = goTo(flow, "Route")
     expect(route.kind).to_equal("group")
-    expect(#route.options).to_equal(11)
+    expect(#route.options).to_equal(12)
     expect(route.options[1]).to_equal({ key = "routeLine", label = "Route line",
       description = "Shows the next step of the leveling route in a line on screen.", value = false, recommended = false })
   end)

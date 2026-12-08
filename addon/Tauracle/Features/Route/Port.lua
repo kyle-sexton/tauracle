@@ -75,6 +75,12 @@ function Port.Chain(guides, ctx)
       step.first, step.top = firstLevel(guide.name), topLevel(guide.name)
       if step.completewithIf then step.completewith = firstApplying(step.completewithIf, ctx) end
       if step.labelIf then step.label = firstApplying(step.labelIf, ctx) end
+      if step.optionalIf then
+        step.optional = nil
+        for _, line in ipairs(step.optionalIf) do
+          if applies(line.filter, ctx) then step.optional = true end
+        end
+      end
       if step.labels then
         step.carriedLabels = {}
         for _, lines in ipairs(step.labels) do step.carriedLabels[#step.carriedLabels + 1] = firstApplying(lines, ctx) end
@@ -146,16 +152,57 @@ local function blocks(element, ctx, state)
   return status == "open" or (status == "unfinished" and not element.skipIfIncomplete)
 end
 
+local function anyQuest(g, holds)
+  for _, q in ipairs(g.questIds or { g.questId }) do
+    if holds(q) then return true end
+  end
+  return false
+end
+
+local function groupQuests(state) return state.GroupQuests ~= nil and state:GroupQuests() == true end
+
 local GUARDS = {
   minlevel = function(g, state) return reached(state, g.level, g.xp) end,
   belowlevel = function(g, state) return not reached(state, g.level, g.xp) end,
   maxlevel = function(g, state) return state:Level() <= g.level end,
-  isOnQuest = function(g, state) return state:InLog(g.questId) end,
-  isNotOnQuest = function(g, state) return not state:InLog(g.questId) end,
+  isOnQuest = function(g, state) return anyQuest(g, function(q) return state:InLog(q) end) end,
+  isNotOnQuest = function(g, state) return not anyQuest(g, function(q) return state:InLog(q) end) end,
   isQuestComplete = function(g, state) return state:InLog(g.questId) and state:Complete(g.questId) end,
   isQuestNotComplete = function(g, state) return not (state:InLog(g.questId) and state:Complete(g.questId)) end,
-  isQuestTurnedIn = function(g, state) return state:Done(g.questId) end,
-  isQuestAvailable = function(g, state) return not state:Done(g.questId) and not state:InLog(g.questId) end,
+  isQuestTurnedIn = function(g, state) return anyQuest(g, function(q) return state:Done(q) end) end,
+  isQuestAvailable = function(g, state) return anyQuest(g, function(q) return not state:Done(q) end) end,
+  money = function(g, state)
+    local money = state.Money and state:Money()
+    if money == nil then return true end
+    if g.op == "<" then return money >= g.copper end
+    return money < g.copper
+  end,
+  itemcount = function(g, state)
+    if not state.Items then return true end
+    local count = 0
+    for _, item in ipairs(g.items) do
+      local n = state:Items(item)
+      if n == nil then return true end
+      count = count + n
+    end
+    if g.eq and count == g.count then return true end
+    if g.op == "<" then return count < g.count end
+    if g.op == ">" then return count > g.count end
+    return not g.eq and count >= g.count
+  end,
+  skill = function(g, state)
+    local level = state.Skill and state:Skill(g.skill)
+    if level == nil then return true end
+    return (level >= g.level) == (g.below == true)
+  end,
+  train = function(g, state)
+    local known = state.KnowsSpell and state:KnowsSpell(g.spellId)
+    if known == nil then return true end
+    return known == (g.reverse == true)
+  end,
+  dungeon = function(g) return g.without == true end,
+  group = function(_, state) return groupQuests(state) end,
+  solo = function(_, state) return not groupQuests(state) end,
   anyTurnedIn = function(g, state)
     for _, q in ipairs(g.questIds) do if state:Done(q) then return true end end
     return false
@@ -348,7 +395,7 @@ local LEVEL_GUARDS = { maxlevel = true, minlevel = true, belowlevel = true }
 --- by its own gate), or it holds an open objective or turn-in of a quest in the log.
 function Port.Kept(step, ctx, state)
   for _, g in ipairs(step.guards or {}) do
-    if LEVEL_GUARDS[g.kind] then return true end
+    if LEVEL_GUARDS[g.kind] and applies(g.filter, ctx) then return true end
   end
   for _, e in ipairs(step.elements) do
     if e.kind == "xp" then return true end

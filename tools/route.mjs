@@ -19,9 +19,12 @@ import { compileQuestOverrides, OVERRIDE_KINDS } from './plan.mjs';
 const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable']);
 const TEXT = new Set(['train', 'trainer', 'vendor', 'abandon', 'usespell', 'cast', 'equip', 'destroy', 'emote', 'stable']);
-const IGNORED = new Set(['mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 'subzoneskip', 'group', 'skill', 'dungeon',
+const ANY_ID_GUARDS = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestTurnedIn', 'isQuestAvailable']);
+export const IGNORED = new Set(['mob', 'itemStat', 'zoneskip', 'subzoneskip',
   'waypoint', 'zone', 'unitscan', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'timer',
-  'aura', 'macro', 'solo', 'bankdeposit', 'bronzetube', 'showwhiledead', 'addquestitem', 'bankwithdraw', 'clicknext', 'engrave', 'countdown']);
+  'aura', 'macro', 'bankdeposit', 'bronzetube', 'showwhiledead', 'addquestitem', 'bankwithdraw', 'clicknext', 'engrave', 'countdown']);
+const FILTER_TYPOS = { Palsadin: 'Paladin', Dawrf: 'Dwarf', Rogues: 'Rogue' };
+const fixFilter = (filter) => filter?.replace(/\b(Palsadin|Dawrf|Rogues)\b/g, (word) => FILTER_TYPOS[word]);
 /** The numbers of a directive argument list ("141556", "+98031,98032", "1,2 --comment"). */
 const numbers = (arg) => arg.replace(/--.*/, '').split(',').map((s) => s.trim().replace(/^\+/, '')).filter(Boolean).map(Number)
   .filter(Number.isFinite);
@@ -43,9 +46,9 @@ export function uncomment(line) {
 
 /** [body, filter] of a line's code (its `--` comment gone): the `<< filter` it ends with, if any. */
 function splitFilter(line) {
-  const [code] = uncomment(line);
+  const code = ` ${uncomment(line)[0]}`;
   const i = code.lastIndexOf(' << ');
-  return i < 0 ? [code.trimEnd(), undefined] : [code.slice(0, i), code.slice(i + 4).trim() || undefined];
+  return i < 0 ? [code.slice(1).trimEnd(), undefined] : [code.slice(1, Math.max(i, 1)), fixFilter(code.slice(i + 4).trim()) || undefined];
 }
 
 const pct = (s) => Math.round(Number(s) * 100) / 10000;
@@ -114,16 +117,42 @@ function parsePin(arg, zones) {
   return { uiMapId, x: pct(x), y: pct(y), ...(text ? { label: text } : {}) };
 }
 
-function keepForVariant(tags, variant) {
-  if ('season' in tags && tags.season !== '0') return false;
-  if ('som' in tags || 'ssf' in tags) return false;
-  if ('hardcore' in tags && variant !== 'survival') return false;
-  if ('softcore' in tags && variant === 'survival') return false;
-  if ('xprate' in tags) {
-    const m = /^([<>])\s*([\d.]+)/.exec(tags.xprate);
-    if (m && !(m[1] === '<' ? 1 < Number(m[2]) : 1 > Number(m[2]))) return false;
+function xpRateKeeps(value) {
+  const m = /^([<>]?)\s*(\d+\.?\d*)-?(\d*\.?\d*)/.exec(value.trim());
+  if (!m) return true;
+  let min = Number(m[2]), max = m[3] ? Number(m[3]) : 0xfff;
+  if (m[1] === '<') [min, max] = [0, Number(m[2]) - 1e-4];
+  else if (m[1] === '>') [min, max] = [Number(m[2]) + 1e-4, 0xfff];
+  return 1 >= min && 1 <= max;
+}
+
+const GATES = {
+  season: (value) => value.split(/[,;\s]+/).filter(Boolean).some((s) => Number(s) === 0),
+  som: () => false,
+  ssf: () => false,
+  hardcore: (value, variant) => variant === 'survival',
+  softcore: (value, variant) => variant !== 'survival',
+  xprate: (value) => xpRateKeeps(value),
+};
+
+const anyOf = (a, rest) => (rest === true ? true : rest === false ? a : `${a}/(${rest})`);
+const allOf = (a, rest) => (rest === false ? false : rest === true ? a : `${a} (${rest})`);
+
+function keepForVariant(tagLines, variant) {
+  const hides = [];
+  for (const [tag, keeps] of Object.entries(GATES)) {
+    let hide = false;
+    const lines = tagLines.filter((l) => l.tag === tag);
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      const drop = !keeps(lines[i].value, variant);
+      const filter = lines[i].filter;
+      if (!filter) hide = drop;
+      else hide = drop ? anyOf(`(${filter})`, hide) : allOf(`!(${filter})`, hide);
+    }
+    if (hide === true) return { keep: false };
+    if (hide) hides.push(hide);
   }
-  return true;
+  return { keep: true, ...(hides.length ? { hide: hides.map((h) => `(${h})`).join('/') } : {}) };
 }
 
 /** An `.xp` line's text when the guide gives none, as RXPGuides functions.lua writes it. */
@@ -173,18 +202,20 @@ export function splitCautions(line) {
 
 function parseStep(lines, report, zones) {
   const step = { elements: [], guards: [], warnings: [] };
-  const tags = {};
+  const tagLines = [];
   const filtered = { completewith: [], label: [] };
   for (const raw of lines) {
     const line = raw.trim();
     if (!line || line.startsWith('--')) continue;
     if (line.startsWith('#')) {
       const [, tag, value = ''] = /^#(\w+)\s*(.*)$/.exec(uncomment(line)[0]) ?? [];
-      tags[tag] = value.trim();
-      if (filtered[tag]) {
-        const [, word, filter] = /^(.*?)\s*<<\s*(.*)$/.exec(value.trim()) ?? [null, value.trim()];
-        filtered[tag].push(filter ? { value: word, filter: filter.trim() } : { value: word });
-      }
+      if (!tag) continue;
+      const [, word, rawFilter] = /^(.*?)\s*<<\s*(.*)$/.exec(value.trim()) ?? [null, value.trim()];
+      const filter = fixFilter(rawFilter?.trim()) || undefined;
+      const entry = filter ? { value: word, filter } : { value: word };
+      tagLines.push({ tag, ...entry });
+      if (filtered[tag]) filtered[tag].push(entry);
+      if (tag === 'level' && Number(word) > 0) step.guards.push({ kind: 'minlevel', level: Number(word), ...(filter ? { filter } : {}) });
       continue;
     }
     if (line.startsWith('>>') || line.startsWith('+')) {
@@ -252,6 +283,9 @@ function parseStep(lines, report, zones) {
       if (directive === 'turnin' && questId < 0) {
         id = -questId;
         extra = { skipIfMissing: true, ...(second > 0 ? { skipIfIncomplete: true } : {}) };
+      } else if (directive === 'complete' && questId < 0) {
+        id = -questId;
+        extra = { ...(second ? { objective: second } : {}), skipIfMissing: true };
       }
       step.elements.push(withFilter({ kind: directive, questId: id, ...extra, ...(words ? { text: words } : {}) }));
     } else if (directive === 'fly') {
@@ -295,10 +329,41 @@ function parseStep(lines, report, zones) {
         else step.elements.push(withFilter({ kind: 'xp', ...reached, text: words ?? xpText(reached) }));
       }
     } else if (GUARD.has(directive)) {
-      step.guards.push({ kind: directive, questId: leadingNumber(arg) });
+      const ids = ANY_ID_GUARDS.has(directive) ? numbers(arg) : [leadingNumber(arg)];
+      step.guards.push(withFilter({ kind: directive, questId: ids[0], ...(ids.length > 1 ? { questIds: ids } : {}) }));
     } else if (directive === 'maxlevel') {
-      step.guards.push({ kind: 'maxlevel', level: leadingNumber(arg) });
+      step.guards.push(withFilter({ kind: 'maxlevel', level: leadingNumber(arg) }));
+    } else if (directive === 'money') {
+      const [amount] = arg.replace(/--.*/, '').split(',');
+      const m = /^\s*([<>])\s*(\d+\.?\d*)/.exec(amount);
+      if (m) step.guards.push(withFilter({ kind: 'money', op: m[1], copper: Math.round(Number(m[2]) * 1e4) }));
+      else ignore(report, directive);
+    } else if (directive === 'itemcount') {
+      const [ids = '', count = ''] = arg.replace(/--.*/, '').split(',');
+      const items = (ids.match(/\d+/g) ?? []).map(Number);
+      const m = /([<>]?)(=?)\s*(\d+)/.exec(count.replace(/ /g, ''));
+      if (items.length && m) {
+        step.guards.push(withFilter({ kind: 'itemcount', items, count: Number(m[3]), ...(m[1] ? { op: m[1] } : {}), ...(m[2] ? { eq: true } : {}) }));
+      } else ignore(report, directive);
+    } else if (directive === 'skill') {
+      const [name, level = '', skipstep] = arg.replace(/--.*/, '').split(',').map((s) => s.trim());
+      const m = /(<?)\s*(\d+)/.exec(level.replace(/ /g, ''));
+      if (name && m && skipstep !== undefined && skipstep !== '' && Number.isFinite(Number(skipstep))) {
+        step.guards.push(withFilter({ kind: 'skill', skill: name.toLowerCase(), level: Number(m[2]), ...(m[1] ? { below: true } : {}) }));
+      } else ignore(report, directive);
+    } else if (directive === 'dungeon') {
+      const name = arg.replace(/--.*/, '').trim();
+      step.guards.push(withFilter({ kind: 'dungeon', name: name.replace(/^!/, ''), ...(name.startsWith('!') ? { without: true } : {}) }));
+    } else if (directive === 'group') {
+      const [size] = numbers(arg);
+      step.guards.push(withFilter({ kind: 'group', ...(size ? { size } : {}) }));
+    } else if (directive === 'solo') {
+      step.guards.push(withFilter({ kind: 'solo' }));
     } else if (TEXT.has(directive)) {
+      if (directive === 'train') {
+        const [spellId, flags = 0] = numbers(arg);
+        if (spellId && flags % 2 === 1) step.guards.push(withFilter({ kind: 'train', spellId, ...(flags & 2 ? { reverse: true } : {}) }));
+      }
       step.elements.push(withFilter({ kind: 'text', text: words ?? directive }));
     } else if (IGNORED.has(directive)) {
       report.ignored[directive] = (report.ignored[directive] ?? 0) + 1;
@@ -308,14 +373,35 @@ function parseStep(lines, report, zones) {
   }
   if (step.points) step.points = step.points.slice(1).map(({ zone, ...p }) => p);
   if (step.points && !step.points.length) delete step.points;
-  if ('optional' in tags) step.optional = true;
+  const optional = tagLines.filter((l) => l.tag === 'optional');
+  if (optional.some((l) => !l.filter)) step.optional = true;
+  else if (optional.length) step.optionalIf = optional.map(({ filter }) => ({ filter }));
   for (const [tag, lines] of Object.entries(filtered)) {
     if (!lines.length) continue;
     if (lines[0].filter) step[`${tag}If`] = lines;
     else step[tag] = lines[0].value;
   }
-  if (tags.requires) step.requires = tags.requires;
-  return { step, tags };
+  const requires = tagLines.find((l) => l.tag === 'requires' && !l.filter)?.value;
+  if (requires) step.requires = requires;
+  coverRewardSplits(step);
+  return { step, tagLines };
+}
+
+function coverRewardSplits(step) {
+  const splits = new Map();
+  for (const e of step.elements) {
+    if (e.kind === 'turnin') {
+      if (!splits.has(e.questId)) splits.set(e.questId, []);
+      splits.get(e.questId).push(e);
+    }
+  }
+  for (const [questId, list] of splits) {
+    if (list.length < 2 || list.some((e) => !e.filter) || !list.some((e) => e.reward)) continue;
+    const last = list[list.length - 1];
+    const text = list.find((e) => e.text)?.text;
+    step.elements.splice(step.elements.indexOf(last) + 1, 0,
+      { kind: 'turnin', questId, filter: `!(${list.map((e) => `(${e.filter})`).join('/')})`, ...(text ? { text } : {}) });
+  }
 }
 
 function parseGuide(text, variant, faction, report, zones) {
@@ -339,10 +425,12 @@ function parseGuide(text, variant, faction, report, zones) {
   const parsed = [];
   for (const chunk of chunks) {
     const [first, ...lines] = chunk.split(/\r?\n/);
-    const { step, tags } = parseStep(lines, report, zones);
-    const filter = /<<\s*(.+)$/.exec(uncomment(first)[0])?.[1]?.trim();
-    if (filter) step.filter = filter;
-    parsed.push({ step, keep: keepForVariant(tags, guide.variant) });
+    const { step, tagLines } = parseStep(lines, report, zones);
+    const filter = fixFilter(/<<\s*(.+)$/.exec(uncomment(first)[0])?.[1]?.trim());
+    const { keep, hide } = keepForVariant(tagLines, guide.variant);
+    if (filter && hide) step.filter = `(${filter}) !(${hide})`;
+    else if (filter || hide) step.filter = filter ?? `!(${hide})`;
+    parsed.push({ step, keep });
   }
   const keep = new Set(parsed.filter((p) => p.keep).map((p) => p.step));
   guide.steps = keepSteps(parsed.map((p) => p.step), (step) => keep.has(step));

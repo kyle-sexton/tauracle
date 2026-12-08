@@ -36,6 +36,10 @@ ns.Settings:Define({ key = "routeTurnIns", group = "Route", label = "Turn in fin
   description = "Puts a step to hand in a finished quest ahead of the route when its quest giver is a short detour away, unless the route turns it in later.",
   default = true, recommended = { fast = true, safe = true, complete = false } })
 
+ns.Settings:Define({ key = "routeGroupQuests", group = "Route", label = "Group quests on the route",
+  description = "Keeps the guide's group and elite quest steps on the route; off, the route takes the solo steps instead, as RestedXP does by default.",
+  default = false, recommended = { fast = false, safe = false, complete = false } })
+
 ns.Settings:Define({ key = "routeFlightPaths", group = "Route", label = "Get flight paths on the way",
   description = "Puts a step to learn a flight path your character lacks ahead of the route when its flight master is a short detour away, unless the route gets it in the next few steps.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
