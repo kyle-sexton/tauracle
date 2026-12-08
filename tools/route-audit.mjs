@@ -19,7 +19,7 @@ import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { liveOptions } from './web.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
-import { buildAggregate, compileInstalled, foreverWithReputation, readForeverFacts, guidesFor, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
+import { buildAggregate, compileInstalled, questOrderFaults, foreverWithReputation, readForeverFacts, guidesFor, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
 import { compileQuestOverrides } from './plan.mjs';
 
 export const NPC_YARDS = 40;
@@ -205,6 +205,8 @@ export function questChoice(guides, faction, facts) {
   return out;
 }
 
+export const questOrder = (guides) => questOrderFaults(guides).map((f) => ({ kind: 'quest-order', guide: f.guide, step: f.step, element: f.element, questId: f.questId, after: f.after }));
+
 /** The faction's aggregate guides from Tauracle_Route<Faction>/Aggregate.lua under `addons`. */
 export async function aggregateGuides(faction, addons = addonRoot) {
   const src = readFileSync(join(addons, `Tauracle_Route${faction}`, 'Aggregate.lua'), 'utf8');
@@ -229,7 +231,8 @@ async function main() {
   for (const faction of factions) {
     const { findings, stats } = await auditFaction(faction, { addons, frames });
     findings.push(...(await staleness(faction, { addons })));
-    findings.push(...questChoice(await aggregateGuides(faction, addons), faction, await readForeverFacts(join(repoRoot, 'data', 'forever', 'store'))).map((r) => ({ ...r, source: 'aggregate' })));
+    const aggregate = await aggregateGuides(faction, addons);
+    findings.push(...[...questChoice(aggregate, faction, await readForeverFacts(join(repoRoot, 'data', 'forever', 'store'))), ...questOrder(aggregate)].map((r) => ({ ...r, source: 'aggregate' })));
     const settled = settle(findings, questieIndex(join(repoRoot, 'data', 'quests', faction)), frames);
     const list = misdirecting(settled);
     stats.guideOnly = settled.length - list.length;

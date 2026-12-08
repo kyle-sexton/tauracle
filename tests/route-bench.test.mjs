@@ -108,16 +108,23 @@ test('on real data, the yardstick walks Turok\'s start (Tauren Druid) to 30 on b
   t.diagnostic(JSON.stringify(summary(runs)));
 });
 
+const KIND_ORDER = { accept: 0, complete: 1, turnin: 2 };
+
 for (const faction of ['Horde', 'Alliance']) {
-  test(`on real data, every ${faction} aggregate step done on another zone's map is in that zone's guide when the band or a later one has it`, { skip: existsSync(join(addonRoot, `Tauracle_Route${faction}`, 'Aggregate.lua')) ? false : 'missing Aggregate.lua' }, async () => {
+  test(`on real data, every ${faction} aggregate quest is accepted before it is worked and turned in, by band and within a guide`, { skip: existsSync(join(addonRoot, `Tauracle_Route${faction}`, 'Aggregate.lua')) ? false : 'missing Aggregate.lua' }, async () => {
     const guides = await aggregateGuides(faction);
-    const off = [];
-    for (const g of guides) {
-      for (const s of g.steps) {
-        const map = s.point?.uiMapId;
-        if (map !== undefined && map !== g.uiMapId && guides.some((h) => h !== g && h.uiMapId === map && h.from >= g.from)) off.push(`${g.name}:${s.elements[0].kind}${s.elements[0].questId}@${map}`);
+    const steps = new Map();
+    guides.forEach((g, gi) => g.steps.forEach((s, si) => {
+      for (const e of s.elements) if (e.questId && e.kind in KIND_ORDER) steps.set(e.questId, [...(steps.get(e.questId) ?? []), { kind: e.kind, from: g.from, gi, si, at: `${g.name}#${si + 1}` }]);
+    }));
+    const wrong = [];
+    for (const [quest, list] of steps) {
+      for (const a of list) {
+        for (const b of list) {
+          if (KIND_ORDER[a.kind] < KIND_ORDER[b.kind] && (b.from < a.from || (b.gi === a.gi && b.si < a.si))) wrong.push(`${quest} ${b.kind}@${b.at} before ${a.kind}@${a.at}`);
+        }
       }
     }
-    assert.deepEqual(off.slice(0, 10), [], `${off.length} steps`);
+    assert.deepEqual(wrong.slice(0, 10), [], `${wrong.length} steps`);
   });
 }
