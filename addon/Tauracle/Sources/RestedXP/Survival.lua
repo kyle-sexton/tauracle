@@ -15,7 +15,7 @@ ns.SourceAdapters.RestedXPSurvival = {
   trust = "unverified",
   provides = { SurvivalSource = SurvivalSource },
   probe = function()
-    if not ns.RXPEmergency then return false, "no RestedXP survival data vendored" end
+    if not ns.RXPEmergency then return false, "no RestedXP survival data in Tauracle_Data (node tools/data.mjs)" end
     local maps = 0
     for _, byMap in pairs(ns.RXPDangers or {}) do
       for _ in pairs(byMap) do maps = maps + 1 end

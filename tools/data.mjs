@@ -1,11 +1,13 @@
-import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
 import { globalAsJson } from './lua.mjs';
 import { FACTIONS } from './route.mjs';
 import { mobName } from './forever/extract/rxp.mjs';
+import { gear } from './data/gear.mjs';
+import { gather, survival, travel } from './data/world.mjs';
 
 export const DATA_ADDON = 'Tauracle_Data';
 export const defaultStoreDir = join(repoRoot, 'data', 'forever', 'store');
@@ -248,6 +250,10 @@ export function renderMobsLua(rows, { maps }) {
 const DOMAINS = [
   { name: 'zones', type: 'zone', file: 'Zones.lua', compile: compileZones, render: renderZonesLua },
   { name: 'mobs', type: 'npc', file: 'Mobs.lua', compile: compileMobs, render: renderMobsLua, optional: true },
+  gear,
+  gather,
+  travel,
+  survival,
 ];
 
 export function dataToc(files) {
@@ -301,6 +307,12 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
   const compiled = [];
   let zoneRows = [];
   for (const d of DOMAINS) {
+    if (d.read) {
+      const input = addonsDir ? await d.read(addonsDir) : null;
+      if (input) compiled.push({ d, ...d.compile(input) });
+      else log(`domain ${d.name} left out: its source addons are not under ${addonsDir ?? '(no --addons)'}`);
+      continue;
+    }
     if (d.optional && !existsSync(join(storeDir, `${d.type}.jsonl`))) {
       log(`domain ${d.name} left out: no ${d.type}.jsonl in ${storeDir}`);
       continue;
@@ -324,8 +336,9 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
   };
   const domains = {};
   write('Begin.lua', BEGIN_LUA);
-  for (const { d, rows, skipped, ...rest } of compiled) {
+  for (const { d, rows, skipped, licences = [], ...rest } of compiled) {
     write(d.file, d.render(rows, rest));
+    for (const file of licences) copyFileSync(file, join(dir, `LICENSE-${basename(dirname(file))}.txt`));
     domains[d.name] = { rows: rows.length, skipped, bytes: statSync(join(dir, d.file)).size };
   }
   write('End.lua', END_LUA);

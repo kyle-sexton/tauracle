@@ -28,14 +28,8 @@ Vendor\Libs\AceConfig-3.0\AceConfigDialog-3.0\AceConfigDialog-3.0.lua
 Vendor\Libs\AceConfig-3.0\AceConfig-3.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-2.0.lua
 Vendor\Libs\HereBeDragons\HereBeDragons-Pins-2.0.lua
-Vendor\Pawn\Scales.lua
-Vendor\RestedXP\StatWeights.lua
 Vendor\RestedXP\Spells.lua
-Vendor\RestedXP\Survival.lua
-Vendor\RestedXP\Travel.lua
 Vendor\WhatsTraining\Spells.lua
-Vendor\GatherLite\Objects.lua
-Vendor\GatherLite\Nodes.lua
 Vendor\Questie\Policy.lua
 Generated\Plan.lua
 
@@ -101,6 +95,8 @@ Sources\Aggregate\Adapter.lua
 Sources\NextStep\Data.lua
 Sources\NextStep\Adapter.lua
 Sources\TauracleData\Adapter.lua
+Sources\TauracleData\Gear.lua
+Sources\TauracleData\World.lua
 
 Features\Quests\Options.lua
 Features\Quests\Rules.lua
