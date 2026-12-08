@@ -153528,6 +153528,51 @@
       ]
     }
   },
+  "5639": {
+    "end": {
+      "checkedAt": "2026-12-05T06:03:24.648Z",
+      "others": {
+        "foreverdb": {
+          "id": 376,
+          "kind": "npc",
+          "name": "High Priestess Laurena",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.4953,
+              "y": 0.446
+            }
+          ]
+        },
+        "questie": {
+          "id": 376,
+          "kind": "npc",
+          "name": "High Priestess Laurena",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.4953,
+              "y": 0.446
+            }
+          ]
+        }
+      },
+      "source": "wowhead",
+      "url": "https://www.wowhead.com/forever/quest=5639",
+      "value": {
+        "id": 11406,
+        "kind": "npc",
+        "name": "High Priest Rohan",
+        "points": [
+          {
+            "uiMapId": 1455,
+            "x": 0.25,
+            "y": 0.084
+          }
+        ]
+      }
+    }
+  },
   "5781": {
     "itemSource:14613": {
       "checkedAt": "2026-12-05T06:10:19.756Z",

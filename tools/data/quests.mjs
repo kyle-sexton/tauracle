@@ -120,6 +120,14 @@ const packedPaths = (byArea, areaToMap) => {
 };
 
 /** The store record's value at a dotted field when a source above QuestieDB won it; undefined otherwise (D73). */
+export function questItemObjects(record, objectDrops) {
+  const sources = storeWinner(record, 'sources');
+  if (record?.fields?.class !== QUEST_ITEM_CLASS || !Array.isArray(sources)) return undefined;
+  const listed = new Set(sources.filter((x) => x.kind === 'object').map((x) => x.id));
+  const kept = objectDrops.filter((o) => listed.has(o));
+  return kept.length && kept.length < objectDrops.length ? kept : undefined;
+}
+
 export function storeWinner(record, path) {
   if (!record || (record.unresolved && Object.hasOwn(record.unresolved, path))) return undefined;
   const source = record.sources?.[path];
@@ -214,7 +222,10 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances }) {
   for (const [key, row] of Object.entries(q.item ?? {})) {
     const id = Number(key);
     const s = store.item?.get(id);
-    out.item.set(id, { ...row, name: win('item', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? row.name });
+    const r = { ...row, name: win('item', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? row.name };
+    const listed = questItemObjects(s, list(r.objectDrops));
+    if (listed) r.objectDrops = win('item', 'objectDrops', listed);
+    out.item.set(id, r);
   }
   return out;
 }
@@ -348,7 +359,8 @@ export function renderQuestsLua(rows, { base, factions, first, npcFlags, drops }
   return lines.join('\n');
 }
 
-const STORE_PATHS = ['name', 'level', 'minLevel', 'spawns', 'loot', 'extra.xp', 'extra.envChangeLines'];
+const QUEST_ITEM_CLASS = 12;
+const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'extra.xp', 'extra.envChangeLines'];
 const CONFLICT_PATHS = new Set(['level', 'minLevel', 'spawns']);
 
 /** The store's records of `type` as Map<id, record>, each cut to the STORE_PATHS fields; empty without the file. */
