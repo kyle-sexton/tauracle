@@ -5,7 +5,7 @@
  * and object name and spawns; NPC levels; item name; drop chances. Spawns are put on their uiMap at build time and
  * packed four digits a point (tenths of a map percent).
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { globalAsJson } from '../lua.mjs';
 import { readJsonl } from '../forever/lib/jsonl.mjs';
@@ -124,16 +124,49 @@ export function storeWinner(record, path) {
 }
 
 const positive = (v) => (typeof v === 'number' && v > 0 ? v : undefined);
-const storeSpawns = (record) => {
+const placed = (s) => typeof s?.uiMapId === 'number' && typeof s.x === 'number' && typeof s.y === 'number' && (s.x !== 0 || s.y !== 0);
+export const FRAME_RADIUS = 0.6;
+const near = (p, list) => list.some((q) => q.uiMapId === p.uiMapId && Math.hypot(q.x - p.x, q.y - p.y) <= FRAME_RADIUS);
+const toForever = ([sx, ox, sy, oy], p) => ({ uiMapId: p.uiMapId, x: p.x * sx + ox, y: p.y * sy + oy });
+const FEW_SPAWNS = 8;
+
+export function withoutEraCopies(spawns, others, frames) {
+  const own = (p) => spawns.filter((q) => q !== p && q.uiMapId === p.uiMapId);
+  return spawns.filter((p) => {
+    const frame = frames.get(p.uiMapId);
+    if (!frame || own(p).length + 1 > FEW_SPAWNS) return true;
+    if (others.length) return near(p, others) || !near(toForever(frame, p), others);
+    return !near(toForever(frame, p), own(p));
+  });
+}
+
+const storeSpawns = (record, frames = new Map()) => {
   const spawns = storeWinner(record, 'spawns');
   if (!Array.isArray(spawns)) return undefined;
+  const conflict = record.conflicts?.find((c) => c.field === 'spawns')?.values ?? {};
+  const others = ['foreverdb', 'questie'].flatMap((s) => conflict[s] ?? []).filter(placed);
   const out = {};
-  for (const s of spawns) if (typeof s?.uiMapId === 'number' && typeof s.x === 'number' && typeof s.y === 'number') (out[s.uiMapId] ??= []).push([s.x, s.y]);
+  for (const s of withoutEraCopies(spawns.filter(placed), others, frames)) (out[s.uiMapId] ??= []).push([s.x, s.y]);
   return Object.keys(out).length ? out : undefined;
 };
 
+const CHANGE_LINES = { level: /^Level (\d+) instead of \d+$/, minLevel: /^Requires level (\d+) instead of \d+$/ };
+const WOWHEAD = ['wowhead-page', 'wowhead-list', 'wowhead-tooltip'];
+
+export function questLevelOf(record, field) {
+  const line = (record?.fields?.extra?.envChangeLines ?? []).map((l) => CHANGE_LINES[field].exec(l)).find(Boolean);
+  if (line) return Number(line[1]);
+  const shipped = storeWinner(record, field);
+  const values = record?.conflicts?.find((c) => c.field === field)?.values;
+  if (!values) return shipped;
+  const wowhead = [...new Set(WOWHEAD.map((s) => values[s]).filter((v) => v !== undefined))];
+  const votes = [values.foreverdb, wowhead.length === 1 ? wowhead[0] : undefined, values.questie].filter(positive);
+  const majority = votes.find((v) => votes.filter((w) => w === v).length >= 2);
+  return majority ?? shipped;
+}
+
 /** One faction's QuestieDB rows as the rows Tauracle_Data ships, the store's winners laid over them; `stats` counts each store win. */
-function factionRows(q, { store, areaToMap, stats }) {
+function factionRows(q, { store, areaToMap, stats, frames }) {
   const win = (kind, field, value) => {
     if (value === undefined) return undefined;
     stats[`${kind}.${field}`] = (stats[`${kind}.${field}`] ?? 0) + 1;
@@ -149,8 +182,8 @@ function factionRows(q, { store, areaToMap, stats }) {
       r.extraObjectives = list(r.extraObjectives).map((o) => [at(o, 1) ? onMaps(at(o, 1), areaToMap) : undefined, at(o, 2), at(o, 3), at(o, 4)]);
     }
     r.name = win('quest', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
-    r.questLevel = win('quest', 'questLevel', positive(storeWinner(s, 'level'))) ?? r.questLevel;
-    r.requiredLevel = win('quest', 'requiredLevel', positive(storeWinner(s, 'minLevel'))) ?? r.requiredLevel;
+    r.questLevel = win('quest', 'questLevel', positive(questLevelOf(s, 'level'))) ?? r.questLevel;
+    r.requiredLevel = win('quest', 'requiredLevel', positive(questLevelOf(s, 'minLevel'))) ?? r.requiredLevel;
     const questieXp = q.xp?.[key];
     const storeXp = win('quest', 'xp', positive(storeWinner(s, 'extra.xp')));
     r.xp = storeXp !== undefined ? [r.questLevel, storeXp] : questieXp ? [at(questieXp, 1), at(questieXp, 2)] : undefined;
@@ -163,7 +196,7 @@ function factionRows(q, { store, areaToMap, stats }) {
     r.name = win('npc', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
     r.minLevel = win('npc', 'minLevel', positive(storeWinner(s, 'minLevel'))) ?? r.minLevel;
     r.maxLevel = win('npc', 'maxLevel', positive(storeWinner(s, 'level'))) ?? r.maxLevel;
-    r.spawns = packedSpawns(win('npc', 'spawns', storeSpawns(s)) ?? onMaps(r.spawns, areaToMap));
+    r.spawns = packedSpawns(win('npc', 'spawns', storeSpawns(s, frames)) ?? onMaps(r.spawns, areaToMap));
     r.waypoints = packedPaths(r.waypoints, areaToMap);
     out.npc.set(id, r);
   }
@@ -172,7 +205,7 @@ function factionRows(q, { store, areaToMap, stats }) {
     const s = store.object?.get(id);
     const r = { ...row };
     r.name = win('object', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
-    r.spawns = packedSpawns(win('object', 'spawns', storeSpawns(s)) ?? onMaps(r.spawns, areaToMap));
+    r.spawns = packedSpawns(win('object', 'spawns', storeSpawns(s, frames)) ?? onMaps(r.spawns, areaToMap));
     out.object.set(id, r);
   }
   for (const [key, row] of Object.entries(q.item ?? {})) {
@@ -217,10 +250,10 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
  * of the values both factions agree on; `factions[faction]` kind -> Map<id, { field: value }> the values only that
  * faction has (QuestieDB applies faction fixes). `rows` lists the quest ids; `stats` counts store wins per field.
  */
-export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [] }) {
+export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], frames = new Map() }) {
   const names = Object.keys(factions);
   const stats = {};
-  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {} })]));
+  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, frames })]));
   const kept = names.map((f) => keptIds(perFaction[f], extraObjectIds));
   const base = {}, delta = Object.fromEntries(names.map((f) => [f, {}]));
   for (const kind of KINDS) {
@@ -312,7 +345,8 @@ export function renderQuestsLua(rows, { base, factions, first, npcFlags, drops }
   return lines.join('\n');
 }
 
-const STORE_PATHS = ['name', 'level', 'minLevel', 'spawns', 'loot', 'extra.xp'];
+const STORE_PATHS = ['name', 'level', 'minLevel', 'spawns', 'loot', 'extra.xp', 'extra.envChangeLines'];
+const CONFLICT_PATHS = new Set(['level', 'minLevel', 'spawns']);
 
 /** The store's records of `type` as Map<id, record>, each cut to the STORE_PATHS fields; empty without the file. */
 async function storeRecords(storeDir, type) {
@@ -327,9 +361,17 @@ async function storeRecords(storeDir, type) {
       if (r.sources?.[p]) sources[p] = r.sources[p];
       if (r.unresolved && Object.hasOwn(r.unresolved, p)) unresolved[p] = true;
     }
-    if (Object.keys(sources).length) out.set(r.id, { fields, sources, unresolved });
+    const conflicts = (r.conflicts ?? []).filter((c) => CONFLICT_PATHS.has(c.field));
+    if (Object.keys(sources).length) out.set(r.id, { fields, sources, unresolved, ...(conflicts.length && { conflicts }) });
   }
   return out;
+}
+
+export function eraFrames(lua) {
+  const byArea = new Map([...lua.matchAll(/\[(\d+)\]\s*=\s*\{\s*([-\d.e]+)\s*,\s*([-\d.e]+)\s*,\s*([-\d.e]+)\s*,\s*([-\d.e]+)\s*\}/g)]
+    .map((m) => [Number(m[1]), m.slice(2).map(Number)]));
+  const uiMaps = /uiMapToArea\s*=\s*\{([\s\S]*?)\n\}/.exec(lua)?.[1] ?? '';
+  return new Map([...uiMaps.matchAll(/\[(\d+)\]\s*=\s*(\d+)/g)].filter((m) => byArea.has(Number(m[2]))).map((m) => [Number(m[1]), byArea.get(Number(m[2]))]));
 }
 
 /**
@@ -352,5 +394,8 @@ export async function buildQuests({ storeDir, addonsDir, zoneRows, factionNames,
   const store = {};
   for (const kind of KINDS) store[kind] = await storeRecords(storeDir, kind);
   const areaToMap = new Map(zoneRows.filter((r) => r[1]).map((r) => [r[0], r[1]]));
-  return compileQuests({ factions, store, areaToMap, extraObjectIds });
+  const eraPath = join(addonsDir, 'QuestieDB', 'src', 'support', 'eraToForever.lua');
+  const frames = existsSync(eraPath) ? eraFrames(readFileSync(eraPath, 'utf8')) : new Map();
+  log(`era frames uiMaps=${[...frames.keys()].join(',') || 'none'}`);
+  return compileQuests({ factions, store, areaToMap, extraObjectIds, frames });
 }
