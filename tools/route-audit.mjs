@@ -37,7 +37,7 @@ const ADDON_FILES = [
   'Kernel/SourceRegistry.lua', 'Adapters/Settings/Memory.lua', 'Display/MapPins.lua', 'Display/RouteLine.lua', 'Display/Arrow.lua',
   'Generated/Plan.lua', 'Sources/Quests/Port.lua', 'Sources/RestedXP/Travel.lua', 'Sources/NextStep/Data.lua',
   'Sources/NextStep/Adapter.lua', 'Sources/TauracleData/Adapter.lua', 'Sources/TauracleData/World.lua',
-  'Sources/TauracleData/Quests.lua', 'Features/Quests/Options.lua', 'Features/Quests/Rules.lua', 'Features/Quests/Spots.lua',
+  'Sources/TauracleData/Quests.lua', 'Features/Quests/Options.lua', 'Features/Quests/Rules.lua', 'Features/Quests/Objectives.lua', 'Features/Quests/Spots.lua',
   'Features/Route/Options.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Guide.lua',
   'Features/Route/Service.lua', 'Features/Travel/Flights.lua', 'Features/Automation/Options.lua', 'Features/Survival/Options.lua',
   'Features/Survival/Threat.lua', 'Features/Survival/Holds.lua',
@@ -66,6 +66,7 @@ export function questieIndex(dir) {
     for (const n of data.npcs ?? []) {
       const had = npcs.get(n.id) ?? npcs.set(n.id, []).get(n.id);
       had.push(...(n.points ?? []));
+      for (const line of n.paths ?? []) had.push(...(line.points ?? []).map(([x, y]) => ({ uiMapId: line.uiMapId, x, y })));
     }
     for (const q of data.quests ?? []) if (!quests.has(q.id)) quests.set(q.id, q);
   }
@@ -86,7 +87,9 @@ export function majority(finding, questie, frames, limit) {
   } else if (finding.kind.startsWith('objective-off')) {
     const q = questie.quests.get(finding.questId);
     const index = finding.onlyObjective ?? finding.objective;
-    (q?.objectives ?? []).forEach((o, i) => { if (!index || index === i + 1) pts.push(...(o.points ?? [])); });
+    const same = finding.objectiveKind ? (q?.objectives ?? []).findIndex((o) => o.kind === finding.objectiveKind && (o.id ?? null) === (finding.objectiveId ?? null)) : -1;
+    const at = same >= 0 ? same + 1 : index;
+    (q?.objectives ?? []).forEach((o, i) => { if (!at || at === i + 1) pts.push(...(o.points ?? [])); });
     for (const o of q?.extraObjectives ?? []) if (!index || o.index === index) pts.push(...(o.points ?? []));
   }
   const worlds = pts.map((p) => frames.toWorld(p.uiMapId, p.x, p.y)).filter(Boolean);
@@ -100,8 +103,25 @@ export function majority(finding, questie, frames, limit) {
 const LIMIT = { 'giver-off': NPC_YARDS, 'objective-off': OBJECTIVE_YARDS };
 
 /** Each finding with `wrong` (majority) where QuestieDB can settle it: route giver and objective spots. */
+export function questiePlaces(finding, questie) {
+  const q = questie.quests.get(finding.questId);
+  if (!q) return [];
+  if (finding.element === 'accept' || finding.element === 'turnin') {
+    const accept = finding.element === 'accept';
+    return [...((accept ? q.starts : q.ends) ?? []), ...((accept ? q.starters : q.finishers) ?? []).flatMap((id) => questie.npcs.get(id) ?? [])];
+  }
+  const index = finding.onlyObjective ?? finding.objective;
+  return [
+    ...(q.objectives ?? []).flatMap((o, i) => (!index || index === i + 1 ? o.points ?? [] : [])),
+    ...(q.extraObjectives ?? []).flatMap((o) => (!index || o.index === index ? o.points ?? [] : [])),
+  ];
+}
+
 export function settle(findings, questie, frames) {
-  return findings.map((r) => (r.source === 'route' && LIMIT[r.kind] ? { ...r, wrong: majority(r, questie, frames, LIMIT[r.kind]) } : r));
+  return findings.map((r) => {
+    if (r.kind === 'no-arrow' && r.unplaced) return questiePlaces(r, questie).length ? r : { ...r, wrong: 'nowhere' };
+    return r.source === 'route' && LIMIT[r.kind] ? { ...r, wrong: majority(r, questie, frames, LIMIT[r.kind]) } : r;
+  });
 }
 
 /** The Aggregate.lua tools/route.mjs --aggregate would write for `faction` now, from the same inputs. */
@@ -214,7 +234,7 @@ assert(load([==[${src}]==]))("Tauracle_Route${faction}", ns)`, ['ns']);
 export const findingKey = (r) => [r.source, r.kind, r.wrong ?? '', r.guide ?? '', r.questId ?? '', r.element ?? '', r.onlyObjective ?? r.objective ?? ''].join('|');
 
 /** The findings that misdirect: all but those QuestieDB settles against the guide. */
-export const misdirecting = (settled) => settled.filter((r) => r.wrong !== 'guide');
+export const misdirecting = (settled) => settled.filter((r) => r.wrong !== 'guide' && r.wrong !== 'nowhere');
 
 async function main() {
   const { values } = parseArgs({ options: { faction: { type: 'string' }, addons: { type: 'string' }, out: { type: 'string' }, json: { type: 'boolean' }, known: { type: 'boolean' } } });

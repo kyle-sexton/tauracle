@@ -46,7 +46,9 @@ test('a spot disagreement goes to the side QuestieDB stands with, in world yards
   const objective = { kind: 'objective-off', questId: 5, onlyObjective: 2, nearWorld: at(0.5, 0.5), dataWorld: at(0.6, 0.5) };
   const quests = new Map([[5, { objectives: [{ points: [{ uiMapId: 1411, x: 0.6, y: 0.5 }] }, { points: [{ uiMapId: 1411, x: 0.5, y: 0.5 }] }] }]]);
   assert.equal(majority(objective, { npcs: new Map(), quests }, FRAMES, 250), 'data', 'the objective the finding is about, not another');
-});
+  const event = new Map([[5, { objectives: [{ kind: 'event', points: [{ uiMapId: 1411, x: 0.6, y: 0.5 }] }] }]]);
+  assert.equal(majority({ ...objective, objectiveKind: 'event' }, { npcs: new Map(), quests: event }, FRAMES, 250), 'guide',
+    "QuestieDB's objective of the same kind, wherever its list puts it");});
 
 const frames = defaultFrames();
 const need = ['Tauracle_Data/Quests.lua', 'Tauracle/Generated/Plan.lua'].map((f) => join(addonRoot, f)).filter((f) => !existsSync(f));
@@ -71,7 +73,8 @@ function fixtureRoutes() {
     990005: { id: 990005, name: 'Optional giver far', level: 10, starters: [990101], objectives: [] },
     990006: { id: 990006, name: 'Collect index', level: 10, objectives: [{ kind: 'item', id: 990301, name: 'Hide', points: [at(1411, 0.5, 0.5)] }, { kind: 'item', id: 990302, name: 'Tusk', points: [at(1411, 0.5, 0.5)] }] },
     990007: { id: 990007, name: 'Second objective far', level: 10, objectives: [{ kind: 'monster', id: 990151, name: 'Near', points: [at(1411, 0.5, 0.5)] }, { kind: 'monster', id: 990152, name: 'Far', points: [FAR] }] },
-    990008: { id: 990008, name: 'Nowhere', level: 10, objectives: [{ kind: 'monster', id: 990153, name: 'Ghost', points: [] }] },
+    990008: { id: 990008, name: 'Placed, yet the addon finds no arrow', level: 10, objectives: [{ kind: 'monster', id: 990153, name: 'Ghost', points: [at(1411, 0.5, 0.5)] }] },
+    990015: { id: 990015, name: 'Nowhere', level: 10, objectives: [{ kind: 'monster', id: 990155, name: 'Ghost', points: [] }] },
     990009: { id: 990009, name: 'Started by an item', level: 10, startItem: { id: 990401, name: 'Letter' }, objectives: [] },
     990010: { id: 990010, name: 'Giver labelled on the next map', level: 26, starters: [990104], objectives: [] },
     990011: { id: 990011, name: 'Seed spot far', level: 10, objectives: [{ kind: 'monster', id: 990154, name: 'Here', points: [at(1411, 0.5, 0.5)] }] },
@@ -98,6 +101,7 @@ function fixtureRoutes() {
       step([complete(990006, { objective: 1, item: 990302, count: 1 })]),
       step([complete(990007)]),
       step([complete(990008, { objective: 1 })], null),
+      step([complete(990015, { objective: 1 })], null),
       step(accept(990009), null),
       step(accept(990010, 'Border Giver'), tn),
       step([complete(990011, { objective: 1 })]),
@@ -115,6 +119,12 @@ function fixtureRoutes() {
       local quest, npc = qs.Quest, qs.Npc
       qs.Quest = function(self, id) return Q[id] or quest(self, id) end
       qs.Npc = function(self, id) return N[id] or npc(self, id) end
+      local aim = ns.Facade.Route.Aim
+      ns.Facade.Route.Aim = function(self, s, ctx)
+        if s.elements[1] and s.elements[1].questId == 990008 then return nil end
+        return aim(self, s, ctx)
+      end
+      ns.QuestSpots.SEED_YARDS = math.huge
       local spots = ns.SourceAdapters.NextStep.provides.SpotSource
       local spot = spots.Spot
       spots.Spot = function(self, q, i)
@@ -126,7 +136,7 @@ function fixtureRoutes() {
 
 test('the audit runs the addon\'s own aim and travel plan and flags each way a step misdirects', { skip: noData }, async () => {
   const { findings } = await auditFaction('Horde', { frames, ...fixtureRoutes() });
-  const got = findings.map((r) => `${r.questId}:${r.kind}${r.onlyObjective ? `:o${r.onlyObjective}` : ''}${r.patrol ? ':patrol' : ''}`).sort();
+  const got = findings.map((r) => `${r.questId}:${r.kind}${r.onlyObjective ? `:o${r.onlyObjective}` : ''}${r.patrol ? ':patrol' : ''}${r.unplaced ? ':unplaced' : ''}`).sort();
   assert.deepEqual(got, [
     '990001:giver-off',
     '990002:objective-off',
@@ -139,7 +149,12 @@ test('the audit runs the addon\'s own aim and travel plan and flags each way a s
     '990011:seed-spot-off:o1',
     '990012:unmeasured',
     '990013:accept-held',
+    '990015:no-arrow:unplaced',
   ]);
+  const unaimed = (questie) => settle(findings, questie, frames).filter((r) => r.kind === 'no-arrow').map((r) => `${r.questId}:${r.wrong ?? ''}`);
+  assert.deepEqual(unaimed({ npcs: new Map(), quests: new Map() }), ['990008:', '990015:nowhere'], 'a step no source places has no arrow to miss');
+  const placedByQuestie = { npcs: new Map(), quests: new Map([[990015, { objectives: [{ points: [{ uiMapId: 1411, x: 0.5, y: 0.5 }] }] }]]) };
+  assert.deepEqual(unaimed(placedByQuestie), ['990008:', '990015:'], 'QuestieDB placing it keeps the missing arrow a misdirection');
   const crossing = findings.find((r) => r.kind === 'false-crossing');
   assert.match(crossing.plan, /^Walk into The Barrens/);
 });

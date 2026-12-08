@@ -186,7 +186,7 @@ local function aimFrom(step, ctx, where, hostileNow)
     return { error = tostring(aim) }
   end
   if not (aim and aim.point) then return nil end
-  return { mode = aim.mode, uiMapId = aim.point.uiMapId, x = aim.point.x, y = aim.point.y, world = worldOf(aim.point), name = aim.name, patrol = aim.patrol }
+  return { mode = aim.mode, uiMapId = aim.point.uiMapId, x = aim.point.x, y = aim.point.y, world = worldOf(aim.point), name = aim.name, patrol = aim.patrol, path = aim.path }
 end
 
 local function planFrom(step, ctx, where)
@@ -222,6 +222,31 @@ local function objectivePlaces(o)
 end
 
 local NPC_MODES = { npc = true, path = true, sight = true, trail = true }
+
+local function toSegment(p, a, b)
+  local dx, dy = b.x - a.x, b.y - a.y
+  local l = dx * dx + dy * dy
+  local t = l > 0 and ((p.x - a.x) * dx + (p.y - a.y) * dy) / l or 0
+  t = math.max(0, math.min(1, t))
+  return math.sqrt((p.x - a.x - t * dx) ^ 2 + (p.y - a.y - t * dy) ^ 2)
+end
+
+local function walksNear(path, gpts)
+  local best
+  for _, line in ipairs(path or {}) do
+    for _, xy in ipairs(line.points or {}) do
+      local w = worldOf({ uiMapId = line.uiMapId, x = xy[1], y = xy[2] })
+      for i, g in ipairs(gpts) do
+        local h = gpts[i + 1] or g
+        if w and g.world and h.world and w.inst == g.world.inst and h.world.inst == w.inst then
+          local d = toSegment(w, g.world, h.world)
+          if not best or d < best then best = d end
+        end
+      end
+    end
+  end
+  return best
+end
 
 local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
   local own = Port.MapPoint(step.point, api.MapPosFromWorld)
@@ -321,17 +346,35 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
     flag("aim-error", first, { error = (aimA and aimA.error) or aimG.error })
     return
   end
-  local placed = false
+  local listed, placed = false, false
   local function objectiveItem(q, item)
     for _, o in ipairs(q.objectives or {}) do if o.kind == "item" and o.id == item then return true end end
     return false
   end
-  for _, x in ipairs(quests) do
-    placed = placed or not ((x.e.kind == "accept" and x.q.startItem) or (x.e.kind == "complete" and x.e.item and not objectiveItem(x.q, x.e.item)))
+  local function somewhere(e, q)
+    if e.kind ~= "complete" then
+      for _, id in ipairs((e.kind == "accept" and q.starters or q.finishers) or {}) do
+        local n = npcInfo(id)
+        if n and (#(n.points or {}) > 0 or #(n.paths or {}) > 0) then return true end
+      end
+      return #((e.kind == "accept" and q.starts or q.ends) or {}) > 0
+    end
+    for i, o in ipairs(q.objectives or {}) do
+      if (not e.objective or e.objective == i) and #objectivePlaces(o) > 0 then return true end
+    end
+    for _, o in ipairs(q.extraObjectives or {}) do
+      if (not e.objective or e.objective == o.index) and #(o.points or {}) > 0 then return true end
+    end
+    return false
   end
-  if placed and not aimA and not aimG and #gpts == 0 then
+  for _, x in ipairs(quests) do
+    local wants = not ((x.e.kind == "accept" and x.q.startItem) or (x.e.kind == "complete" and x.e.item and not objectiveItem(x.q, x.e.item)))
+    listed = listed or wants
+    placed = placed or (wants and somewhere(x.e, x.q))
+  end
+  if listed and not aimA and not aimG and #gpts == 0 then
     local plan = approach and planFrom(step, ctx, approach)
-    if not plan then flag("no-arrow", first) end
+    if not plan then flag("no-arrow", first, { unplaced = not placed or nil }) end
   end
   local function judge(aim, limit, kind, extra)
     if not aim or #gpts == 0 then return end
@@ -340,9 +383,13 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
       return
     end
     local d, at = nearestGuide(aim.world, gpts)
+    if d and extra and extra.patrol and aim.path then d = math.min(d, walksNear(aim.path, gpts) or d) end
     local r = { mode = aim.mode, aimName = aim.name, dataMap = aim.uiMapId, dataX = aim.x, dataY = aim.y, dataWorld = aim.world,
       nearMap = at and at.uiMapId, nearX = at and at.x, nearY = at and at.y, nearWorld = at and at.world }
     for k, v in pairs(extra or {}) do r[k] = v end
+    local qi = info(r.questId or first.questId)
+    local o = qi and qi.objectives and qi.objectives[r.onlyObjective or first.objective or 0]
+    if o then r.objectiveKind, r.objectiveId = o.kind, o.id end
     if not d then
       flag(kind .. "-elsewhere", first, r)
     elseif d > limit then
@@ -357,6 +404,15 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
     end
   end
   local lead = aimA or aimG
+  if lead and lead.patrol and #npcIds == 0 then
+    for _, x in ipairs(quests) do
+      if x.e.kind == "complete" then
+        for i, o in ipairs(x.q.objectives or {}) do
+          if not x.e.objective or x.e.objective == i then for _, id in ipairs(o.npcs or {}) do npcIds[#npcIds + 1] = id end end
+        end
+      end
+    end
+  end
   if lead and lead.patrol then
     if aimG and aimG.mode ~= "trail" and aimG.mode ~= "sight" then judge(aimG, LIMITS.npc, "giver-off", { npcIds = npcIds, patrol = true }) end
   elseif lead and NPC_MODES[lead.mode] then
@@ -387,7 +443,7 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
         local from = worldOf(where)
         local d = yards(from, tw)
         if d and d < LIMITS.crossing then
-          flag("false-crossing", first, { yards = round(d), plan = plan.text, from = where == own and "guide" or "approach" })
+          flag("false-crossing", first, { yards = round(d), plan = plan.text, from = where == own and "guide" or "approach", aimName = target and target.name, dataMap = target and target.uiMapId, dataX = target and target.x, dataY = target and target.y })
         end
       end
     end

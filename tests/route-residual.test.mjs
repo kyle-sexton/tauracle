@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { auditFaction, defaultFrames } from '../tools/route-audit.mjs';
+import { auditFaction, defaultFrames, questieIndex, settle } from '../tools/route-audit.mjs';
 import { compileInstalled, readQuestData } from '../tools/route.mjs';
-import { onMaps, readEntrances } from '../tools/data/quests.mjs';
+import { onMaps, questItemObjects, readEntrances } from '../tools/data/quests.mjs';
 import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
 
 const frames = defaultFrames();
@@ -110,11 +110,11 @@ const luaOf = (v) => {
   return v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
 };
 
-async function auditSteps(faction, guideName, from, to) {
+async function auditSteps(faction, guideName, from, to, variant) {
   const { readGlobals } = await import('../tools/lua.mjs');
   const src = readFileSync(join(addonRoot, `Tauracle_Route${faction}`, 'Route.lua'), 'utf8');
   const { ns } = await readGlobals(`ns = {}\nassert(load([==[${src}]==]))("x", ns)`, ['ns']);
-  const guide = ns.GeneratedRoute.guides.find((g) => g.name === guideName);
+  const guide = ns.GeneratedRoute.guides.find((g) => g.name === guideName && (!variant || g.variant === variant));
   const steps = guide.steps.filter((s, i) => (s.n ?? i + 1) >= from && (s.n ?? i + 1) <= to);
   return auditFaction(faction, { routes: `{ { source = "route", guides = { ${luaOf({ ...guide, steps })} } } }`, frames, threat: false });
 }
@@ -127,4 +127,86 @@ test('the Deeprun Rat Roundup steps lead to the tram from Ironforge on the real 
 test('an accept the guide gives the other faction is no misdirection of this one', { skip: noData }, async () => {
   const { findings } = await auditSteps('Alliance', '9-13 Zephras Isle', 29, 29);
   assert.deepEqual(findings.filter((f) => f.kind === 'quest-other-faction').map((f) => f.questId), []);
+});
+
+const kinds = (findings) => findings.map((f) => `${f.kind} #${f.step} ${f.element} ${f.questId}`);
+
+test('Desperate Prayer ends at High Priest Rohan, as Wowhead logs the Forever change, and the step names no far giver', { skip: noData || noCompile }, async () => {
+  assert.ok(storeRecord('quest', 5639).fields.extra.envChangeLines.includes('Quest givers: adds Ends at High Priest Rohan'));
+  const page = readFileSync(join(repoRoot, 'data', 'web-cache', '.raw', 'www.wowhead.com', 'forever_quest=5639.html'), 'utf8');
+  const ends = [...page.matchAll(/"point":"end","name":"([^"]+)"[^}]*"id":(\d+)/g)].map((m) => [m[1], Number(m[2])]);
+  assert.deepEqual(ends.find(([name]) => name === 'High Priest Rohan'), ['High Priest Rohan', 11406]);
+  const end = JSON.parse(readFileSync(join(repoRoot, 'data', 'overrides', 'quests.json'), 'utf8'))['5639'].end.value;
+  assert.equal(end.id, 11406);
+  const targets = stepOf('5-11 Dun Morogh', 'standard', 237).elements.filter((e) => e.kind === 'target').map((e) => e.name);
+  assert.deepEqual(targets, ['High Priest Rohan'], 'Laurena stands in Stormwind, not at the Ironforge step');
+  const { findings } = await auditSteps('Alliance', '5-11 Dun Morogh', 237, 237);
+  assert.deepEqual(kinds(findings), []);
+});
+
+test("Next Step's seed spot gives way where the objective's data places outvote it", { skip: noData }, async () => {
+  const { findings } = await auditSteps('Alliance', '13-15 Westfall', 4, 35, 'standard');
+  assert.deepEqual(kinds(findings).filter((k) => k.startsWith('seed-spot-off')), []);
+  const sentinels = await auditSteps('Alliance', '6-11 Teldrassil', 249, 258);
+  assert.deepEqual(kinds(sentinels.findings).filter((k) => k.startsWith('seed-spot-off')), []);
+});
+
+test('an objective arrow from the guide point finds the spawn beside it among many', { skip: noData }, async () => {
+  const raptors = await auditSteps('Horde', '15-19 The Barrens', 227, 227, 'survival');
+  assert.deepEqual(kinds(raptors.findings), []);
+  const bears = await auditSteps('Alliance', '14-16 Darkshore', 27, 27);
+  assert.deepEqual(kinds(bears.findings), []);
+  const cones = await auditSteps('Alliance', '6-11 Teldrassil', 76, 76);
+  assert.deepEqual(kinds(cones.findings), []);
+});
+
+test('a giver the step names in any of its targets is the one the arrow leads to', { skip: noData || noCompile }, async () => {
+  const s = stepOf('6-11 Elwynn Forest', 'survival', 107);
+  assert.deepEqual(s.elements.filter((e) => e.kind === 'target').map((e) => e.name), ['Ilsa Corbin', 'Lyria Du Lac']);
+  const { findings } = await auditSteps('Alliance', '6-11 Elwynn Forest', 107, 107, 'survival');
+  assert.deepEqual(kinds(findings), []);
+});
+
+test("a patrolling NPC whose walk passes the guide's waypoints is no giver misdirection", { skip: noData }, async () => {
+  for (const [faction, guide, n, variant] of [['Horde', '12-17 The Barrens', 102, 'standard'], ['Alliance', '14-16 Darkshore', 123], ['Alliance', '11-13 Loch Modan (Dwarf/Gnome)', 6, 'survival']]) {
+    const { findings } = await auditSteps(faction, guide, n, n, variant);
+    assert.deepEqual(kinds(findings), [], `${guide} #${n}`);
+  }
+});
+
+test("QuestieDB's own walk and objective settle a spot against the guide", { skip: noData }, async () => {
+  const questie = questieIndex(join(repoRoot, 'data', 'quests', 'Alliance'));
+  const vagash = await auditSteps('Alliance', '14-16 Loch Modan', 35, 35);
+  assert.deepEqual(settle(vagash.findings, questie, frames).map((f) => `${f.kind} ${f.wrong}`), ['giver-off guide'], 'the guide points where to kite Vagash, not where he walks');
+  const sleeper = await auditSteps('Alliance', '20-21 Darkshore/Ashenvale', 53, 53, 'survival');
+  assert.deepEqual(settle(sleeper.findings, questie, frames).map((f) => `${f.kind} ${f.wrong}`), ['objective-off guide'], 'Forever ends the escort at his bag in Darkshore');
+});
+
+test('a turn-in at an object leads to it, and a step no source places has no arrow to miss', { skip: noData }, async () => {
+  const glaive = await auditSteps('Alliance', '12-18 Darkshore Mage AoE', 112, 114);
+  assert.deepEqual(kinds(glaive.findings), []);
+  const spells = await auditSteps('Alliance', '1-6 Shadowglen', 67, 67);
+  const alliance = questieIndex(join(repoRoot, 'data', 'quests', 'Alliance'));
+  assert.deepEqual(settle(spells.findings, alliance, frames).map((f) => `${f.kind} ${f.wrong}`), ['no-arrow nowhere']);
+  const fish = await auditSteps('Horde', '6-12 Mulgore', 228, 228);
+  const horde = questieIndex(join(repoRoot, 'data', 'quests', 'Horde'));
+  assert.deepEqual(settle(fish.findings, horde, frames).map((f) => `${f.kind} ${f.wrong}`), ['no-arrow nowhere']);
+});
+
+test('a waypoint the store puts in Westfall alone, with QuestieDB beside it, compiles onto Westfall', { skip: noCompile || noData }, async () => {
+  const { findings } = await auditSteps('Alliance', '13-15 Westfall', 7, 8, 'standard');
+  assert.deepEqual(kinds(findings), [], 'no zone crossing between the waypoint and Furlbrow 56 yards on');
+  assert.equal(stepOf('13-15 Westfall', 'standard', 7).point.uiMapId, 1436);
+  assert.equal(stepOf('10-12 Tirisfal (Orc/Troll)', 'standard', 70).point.uiMapId, 1420, 'a store split between Tirisfal and Undercity moves nothing');
+});
+
+test("a quest item drops only from the objects Wowhead's Forever page lists, so the Blood Shard arrow stays with the Barrens Bristlebacks", { skip: noData || noCompile }, async () => {
+  const shard = storeRecord('item', 5075);
+  const listed = shard.fields.sources.filter((s) => s.kind === 'object').map((s) => s.id);
+  assert.deepEqual(listed, [3763, 3764], 'the Forever page names the Barrens Copper and Tin Veins only');
+  assert.deepEqual(questItemObjects(shard, [1731, 1732, 3763, 3764]), [3763, 3764]);
+  assert.equal(questItemObjects(storeRecord('item', 2592), [1721, 2849]), undefined, 'a trade good keeps every QuestieDB object');
+  const { findings } = await auditSteps('Horde', '19-23 Stonetalon/Barrens/Ashenvale', 122, 123, 'survival');
+  const questie = questieIndex(join(repoRoot, 'data', 'quests', 'Horde'));
+  assert.deepEqual(settle(findings, questie, frames).map((f) => `${f.kind} ${f.wrong}`), ['objective-off guide'], 'the arrow leads to a Bristleback, not across into Mulgore for a vein Forever does not list');
 });
