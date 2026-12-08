@@ -9,6 +9,7 @@ Fill.COUNT = 8
 Fill.GRIND_YARDS = 300
 Fill.LIST = 5
 Fill.TTL = 10
+Fill.MARGIN = 1.1
 Fill.BASIS = {
   mobXp = "UNVERIFIED on Forever: the Classic mob experience formula (5 * level + 45; +5% a level above, up to 4; below, "
     .. "minus (level - mob) / zero difference; nothing at or under the grey level; elites double), from memory with no "
@@ -22,6 +23,8 @@ Fill.BASIS = {
   count = "judgment: a kill or collect objective with no count in the data (QuestieDB lists none) asks for about 8",
   grind = "judgment: the mobs within 300 yards are the ones a player grinds without travelling",
   list = "judgment: five quests fit the step frame's hover",
+  margin = "judgment: both rates are estimates (mob experience and kill time UNVERIFIED on Forever), so a quest beats "
+    .. "grinding only by a tenth or more; a quest within the estimates' noise is no reason to leave the grind",
   ttl = "judgment: a plan is reused for 10 seconds while the step, level, quest log, choices and 100-yard square stay",
   work = "RoutePort.REALIGN_WORK: a minute at each quest giver",
   reach = "RoutePort.REALIGN_FAR: a quest whose first place is more than a quarter hour away is not nearby",
@@ -245,7 +248,7 @@ function Fill.Plan(input, rate)
   end)
   local better, cover = {}, 0
   for _, c in ipairs(all) do
-    if not rate or c.perMinute > rate then
+    if not rate or c.perMinute > rate * Fill.MARGIN then
       better[#better + 1] = c
       cover = cover + c.xp
     end
