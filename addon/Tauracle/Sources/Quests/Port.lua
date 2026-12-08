@@ -42,6 +42,31 @@ local function itemDrops(lib, itemId)
   return points, from
 end
 
+local FACTION_LETTER = { Horde = "H", Alliance = "A" }
+
+local function friendlyNpc(lib, npcId)
+  local friendly = lib.Npc.Get(npcId, "friendlyToFaction")
+  if friendly ~= "A" and friendly ~= "H" then return true end
+  local mine = FACTION_LETTER[api.PlayerFaction() or ""]
+  return mine == nil or friendly == mine
+end
+
+local function itemSources(lib, itemId)
+  local npcs, objects = lib.Item.Get(itemId, "npcDrops") or {}, lib.Item.Get(itemId, "objectDrops") or {}
+  if #npcs + #objects > 0 then return npcs, objects, {} end
+  local vendors = {}
+  for _, id in ipairs(lib.Item.Get(itemId, "vendors") or {}) do
+    if friendlyNpc(lib, id) then vendors[#vendors + 1] = id end
+  end
+  if #vendors > 0 then return {}, {}, vendors end
+  npcs, objects = {}, {}
+  for _, container in ipairs(lib.Item.Get(itemId, "itemDrops") or {}) do
+    for _, id in ipairs(lib.Item.Get(container, "npcDrops") or {}) do npcs[#npcs + 1] = id end
+    for _, id in ipairs(lib.Item.Get(container, "objectDrops") or {}) do objects[#objects + 1] = id end
+  end
+  return npcs, objects, {}
+end
+
 local function first(lib, kind, id)
   local hints = lib.ObjectiveFirst and lib.ObjectiveFirst[kind .. "ObjectiveFirst"]
   return hints ~= nil and hints[id] == true
@@ -59,6 +84,7 @@ local function objectives(lib, id)
     local o = { kind = kind, id = objectiveId, name = name, text = text, points = points, elite = elite, npcs = npcs, objects = objects,
       mobs = mobs }
     if hint and first(lib, hint, id) then table.insert(out, 1, o) else out[#out + 1] = o end
+    return o
   end
   for _, o in ipairs(raw[1] or {}) do
     local points, elite = npcPoints(lib, { o[1] })
@@ -70,23 +96,25 @@ local function objectives(lib, id)
     add("object", "object", o[1], lib.Object.Get(o[1], "name"), o[2], points, false)
   end
   for _, o in ipairs(raw[3] or {}) do
-    local droppers = lib.Item.Get(o[1], "npcDrops") or {}
+    local droppers, objectDrops, vendors = itemSources(lib, o[1])
     local points, elite = npcPoints(lib, droppers)
+    if #vendors > 0 then points = npcPoints(lib, vendors) end
     -- Each mob that drops the item, with its own spawns: the mobs a loot objective asks the player to kill.
     local mobs = {}
     for _, npcId in ipairs(droppers) do
       mobs[#mobs + 1] = { name = lib.Npc.Get(npcId, "name"), points = (npcPoints(lib, { npcId })) }
     end
     local objects = {}
-    for _, objectId in ipairs(lib.Item.Get(o[1], "objectDrops") or {}) do
+    for _, objectId in ipairs(objectDrops) do
       local own = {}
       addPoints(lib, own, lib.Object.Get(objectId, "spawns"), POINTS)
       for _, p in ipairs(own) do points[#points + 1] = p end
       objects[#objects + 1] = { id = objectId, name = lib.Object.Get(objectId, "name"), points = own }
       elite = false
     end
-    add("item", "item", o[1], lib.Item.Get(o[1], "name"), o[2], points, elite, droppers, #objects > 0 and objects or nil,
+    local item = add("item", "item", o[1], lib.Item.Get(o[1], "name"), o[2], points, elite, droppers, #objects > 0 and objects or nil,
       #mobs > 0 and mobs or nil)
+    if #vendors > 0 then item.vendors = vendors end
   end
   if raw[4] then add(nil, "reputation", raw[4][1], nil, nil, {}, false) end
   for _, o in ipairs(raw[5] or {}) do
@@ -141,8 +169,6 @@ local function endpoint(lib, e)
   if #points == 0 and e.id then addPoints(lib, points, (e.kind == "object" and lib.Object or lib.Npc).Get(e.id, "spawns")) end
   return points, (e.kind == "npc" and e.id) and { e.id } or {}
 end
-
-local FACTION_LETTER = { Horde = "H", Alliance = "A" }
 
 local function foreign(lib, e, own)
   if e.kind ~= "npc" or not e.id or #(own or {}) == 0 then return false end
@@ -199,7 +225,7 @@ local APPLY = {
             mobs[#mobs + 1] = { name = s.name or lib.Npc.Get(s.id, "name"), points = (npcPoints(lib, { s.id })) }
           end
         end
-        o.npcs, o.objects, o.mobs = npcIds, #objects > 0 and objects or nil, #mobs > 0 and mobs or nil
+        o.npcs, o.objects, o.mobs, o.vendors = npcIds, #objects > 0 and objects or nil, #mobs > 0 and mobs or nil, nil
       end
     end
   end,

@@ -1001,6 +1001,7 @@ local function objectivePlaces(e, info, places, seen, need, guideZone, guideWorl
   for i, o in ipairs(info.objectives or {}) do
     if needed(i) then
       need.count = need.count + 1
+      if o.vendors then need.sold = (need.sold or 0) + 1 end
       local src = o.kind == "item" and ns.QuestRules and ns.QuestRules.ItemSource(o, npcInfo)
       local found, rows = itemPlaces(o, src, guideZone, guideWorld)
       need.npc = rows and src.kind == "npc" and rows[1] or nil
@@ -1225,7 +1226,7 @@ function Route:Aim(step, ctx)
     kind = "npc"
   end
   local input = { kind = kind, places = places, path = path ~= nil, player = origin(), zone = guideZone,
-    hostile = kind == "area" and api.HostileTarget and api.HostileTarget() or false }
+    hostile = kind == "area" and api.HostileTarget and api.HostileTarget() or false, stay = need.count > 0 and need.sold == need.count }
   local sight
   if kind == "npc" and lines then
     sight = api.UnitInSight and api.UnitInSight(places[1].name) or nil

@@ -17,7 +17,7 @@ export const FIELDS = {
     'reputationReward', 'requiredSpell', 'disabledByQuest', 'availableUntilCompleted', 'sourceItemId', 'requiredSourceItems', 'xp'],
   npc: ['name', 'minLevel', 'maxLevel', 'rank', 'friendlyToFaction', 'spawns', 'waypoints', 'questStarts', 'questEnds', 'npcFlags', 'subName'],
   object: ['name', 'spawns'],
-  item: ['name', 'npcDrops', 'objectDrops', 'vendors', 'requiredLevel', 'startQuest'],
+  item: ['name', 'npcDrops', 'objectDrops', 'vendors', 'requiredLevel', 'startQuest', 'itemDrops'],
 };
 export const KINDS = Object.keys(FIELDS);
 const QUESTIE_FIELDS = { ...FIELDS, quest: FIELDS.quest.filter((f) => f !== 'xp') };
@@ -236,6 +236,7 @@ function keptIds(rows, extraObjectIds) {
   for (const [id, r] of rows.item) {
     if (positive(r.startQuest) || list(r.vendors).length) items.add(id);
   }
+  for (const id of [...items]) for (const x of list(rows.item.get(id)?.itemDrops)) items.add(x);
   for (const id of items) for (const x of list(rows.item.get(id)?.objectDrops)) objects.add(x);
   for (const [id, r] of rows.object) if (OBJECT_NAMES.includes(r.name)) objects.add(id);
   return { quest: new Set(rows.quest.keys()), npc: new Set(rows.npc.keys()), object: objects, item: items };
