@@ -11,7 +11,7 @@ local function addPoints(lib, starts, spawns, cap)
       local stride = cap and math.max(1, math.ceil(#points / cap)) or 1
       for i = 1, #points, stride do
         local p = points[i]
-        starts[#starts + 1] = { uiMapId = uiMapId, x = p[1] / 100, y = p[2] / 100 }
+        if p[1] ~= 0 or p[2] ~= 0 then starts[#starts + 1] = { uiMapId = uiMapId, x = p[1] / 100, y = p[2] / 100 } end
       end
     end
   end
@@ -142,6 +142,16 @@ local function endpoint(lib, e)
   return points, (e.kind == "npc" and e.id) and { e.id } or {}
 end
 
+local FACTION_LETTER = { Horde = "H", Alliance = "A" }
+
+local function foreign(lib, e, own)
+  if e.kind ~= "npc" or not e.id or #(own or {}) == 0 then return false end
+  local friendly = lib.Npc.Get(e.id, "friendlyToFaction")
+  if friendly ~= "A" and friendly ~= "H" then return false end
+  local mine = FACTION_LETTER[api.PlayerFaction() or ""]
+  return mine ~= nil and friendly ~= mine
+end
+
 -- Field kind -> how its value replaces QuestieDB's, in ORDER: the objective list first, so the item sources and spots
 -- that follow land on the objectives the quest now has. An objective no source places keeps no spots: no pin. One with
 -- no id (an event) is QuestieDB's when the override names it by QuestieDB's own text (tools/consensus.mjs copies it).
@@ -200,10 +210,14 @@ local APPLY = {
     end
   end,
   start = function(q, e, lib)
+    if foreign(lib, e, q.starts) then return end
     q.starts, q.starters, q.startItem = endpoint(lib, e)
     if q.startItem then q.startItems = { q.startItem.id } end
   end,
-  ["end"] = function(q, e, lib) q.ends, q.finishers = endpoint(lib, e) end,
+  ["end"] = function(q, e, lib)
+    if foreign(lib, e, q.ends) then return end
+    q.ends, q.finishers = endpoint(lib, e)
+  end,
 }
 local ORDER = { "objectives", "itemSource", "location", "start", "end" }
 
