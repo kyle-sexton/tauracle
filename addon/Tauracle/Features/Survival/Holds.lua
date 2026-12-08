@@ -5,6 +5,7 @@ local api = ns.ClientApi
 local Holds = { assessed = {}, spawns = {}, journaled = {} }
 
 local KILL = { item = true, creature = true, killcredit = true }
+local NEEDS_EVENT = 2
 
 local function overrides()
   local c = ns.Plan:Character()
@@ -18,6 +19,7 @@ local function openKills(q)
   local info = answer and answer.value
   local log = api.QuestObjectives(q)
   local out, open = {}, {}
+  if info and info.special and api.HasBit(info.special, NEEDS_EVENT) then return out, info, "" end
   for i, o in ipairs(info and info.objectives or {}) do
     if KILL[o.kind] and o.npcs and #o.npcs > 0 and not (log[i] and log[i].finished) then
       out[#out + 1] = { npcs = o.npcs, need = (log[i] and log[i].required) or o.count, points = o.points, mobs = o.mobs }

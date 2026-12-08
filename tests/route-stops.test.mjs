@@ -99,4 +99,10 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
     assert.equal(bump.back, 37, bump.text);
     assert.ok(!bump.adds.some((a) => /Qiraji|Anubisath/.test(a.name)), bump.text);
   });
+  test('an event quest is never held by a static pull: Protect Kanati Greycloud (4966), which Turok finished at 28', async () => {
+    const kanati = await h.assess(4966, 28);
+    assert.equal(kanati.held ?? false, false, kanati.text);
+    const accept = await h.element('accept', 4966, 28);
+    assert.equal(accept.back ?? null, null);
+  });
 });
