@@ -283,3 +283,26 @@ describe("The hostile mobs within reach of a spot, with no target (the death rec
     expect({ around.text, around.score }).to_equal({ "no hostile mob within reach", 0 })
   end)
 end)
+
+describe("An NPC whose data spans more than SCALED_SPAN levels takes the level of the mob it stands by", function()
+  MOBS[12] = { id = 12, name = "Imp Minion", minLevel = 10, maxLevel = 58, rank = "normal", family = "Demon", react = { Horde = "hostile", Alliance = "hostile" } }
+  local SPOT = { { 1, 0.5, 0.5 }, { 12, 0.51, 0.5 } }
+
+  it("is clamped into its range, a narrow one keeps its top", function()
+    expect({ T.Level(MOBS[12], 34), T.Level(MOBS[12], 5), T.Level(MOBS[12], 70), T.Level(MOBS[2], 20), T.Level(MOBS[12]) })
+      .to_equal({ 34, 10, 58, 29, 58 })
+  end)
+
+  it("scores and names a scaled add at the target's level, not its data's top", function()
+    local pull = T.Pull(input(SPOT, 28))
+    expect(names(pull)).to_equal({ "Imp Minion" })
+    expect(near(T.PullScore(pull, 28), T.Score({ { level = 30, rank = "normal" }, { level = 30, rank = "normal" } }, 28))).to_equal(true)
+    expect(T.Warning(pull, 28, 31)).to_equal("Steelsnap is level 30 (+2) with 1 Imp Minion (30) close by: likely a 2-mob pull. Come back at 31, pull the Imp Minion first, or bring help.")
+  end)
+
+  it("reads at the player's level in the danger text", function()
+    local around = T.Around({ spot = { uiMapId = 9, x = 0.51, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28,
+      faction = "Horde", source = source({ { 12, 0.51, 0.5 } }) })
+    expect(around.text).to_equal("1 hostile mob within reach: 1 Imp Minion (28)")
+  end)
+end)

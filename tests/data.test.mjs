@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildData } from '../tools/data.mjs';
+import { buildData, compileMobs, readAbsentMobs, summonNames } from '../tools/data.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const ZONES = [
@@ -117,6 +117,23 @@ async function buildMobs(t) {
 
 const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i)).filter((c) => c !== '\\').slice(0, 90).join('');
 const at = (digit) => DIGITS[digit];
+
+test('an NPC a spell summons for a fight, or one listed as absent, is no standing mob; mounts and companions stay', () => {
+  const spell = (id, name, description) => ({ id, type: 'spell', fields: { name, extra: { description } } });
+  const summons = summonNames([
+    spell(4971, 'Healing Ward', 'Summons a ward that lasts $d. and periodically heals allies in an area around it.'),
+    spell(1, 'Panther', 'Summons and dismisses a rideable Sabre Cat.'),
+    spell(2, 'Razormane Wolf', 'Summons $s1 $lRazormane Wolf:Razormane Wolves; to accompany the caster until dismissed.'),
+    spell(3, 'Rejuvenation', 'Heals the target over $d.'),
+  ]);
+  assert.deepEqual([...summons], ['Healing Ward']);
+  const hostile = (id, name) => npc(id, { name, level: 30, minLevel: 15, extra: { classification: 0, react: [-1, -1] },
+    spawns: [{ uiMapId: 1441, x: 10, y: 10 }] });
+  const records = [hostile(3560, 'Healing Ward'), hostile(736, 'Panther'), hostile(15751, 'Anubisath Warbringer'), hostile(4548, 'Steelsnap')];
+  const { rows } = compileMobs(records, { summons, absent: new Set([15751]) });
+  assert.deepEqual(rows.map((r) => r[0]), [736, 4548]);
+  assert.ok(readAbsentMobs().has(15816), 'data/overrides/mobs.json lists the Shimmering Flats invasion elites');
+});
 
 test('mobs compile only hostile, levelled, resolved NPCs with spawns, each spawn packed once in its 5% cell', async (t) => {
   const { report, body } = await buildMobs(t);

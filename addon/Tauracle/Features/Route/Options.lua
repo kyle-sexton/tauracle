@@ -32,8 +32,8 @@ ns.Settings:Define({ key = "levelingTracker", group = "Route", label = "Leveling
   description = "Records the time, deaths and experience by source of each level, shown in the Now tab.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
-ns.Settings:Define({ key = "routeTurnIns", group = "Route", label = "Turn in finished quests on the way",
-  description = "Puts a step to hand in a finished quest ahead of the route when its quest giver is a short detour away, unless the route turns it in later.",
+ns.Settings:Define({ key = "routeTurnIns", group = "Route", label = "Quest stops on the way",
+  description = "Puts a step ahead of the route when a short detour lets you hand in a finished quest (unless the route turns it in later) or finish an objective of a quest in your log that is worth the time.",
   default = true, recommended = { fast = true, safe = true, complete = false } })
 
 ns.Settings:Define({ key = "routeGroupQuests", group = "Route", label = "Group quests on the route",

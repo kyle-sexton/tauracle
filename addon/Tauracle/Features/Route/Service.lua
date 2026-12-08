@@ -53,6 +53,10 @@ local state = {
     local level = info and tonumber(info.level)
     return level and level > 0 and level or nil
   end,
+  GreyAt = function(_, q, level)
+    local info = questInfo(q)
+    return ns.QuestRules ~= nil and ns.QuestRules.IsGrey(nil, info and tonumber(info.level), level)
+  end,
   Abandoned = function(_, q) return abandoned()[q] ~= nil end,
   Held = function(_, q) return ns.ThreatHolds and ns.ThreatHolds:Held(q) or nil end,
   -- The experience a quest pays now (the Quests slice's Xp), for the walk's grey-section weighing; nil without it.
@@ -560,7 +564,7 @@ local absence, openWork, redBack
 redBack = function(player)
   local passed = redPassed()
   for q in pairs(passed) do
-    if state:Done(q) or state:InLog(q) then passed[q] = nil end
+    if state:Done(q) or state:InLog(q) or state:Grey(q) then passed[q] = nil end
   end
   local out = {}
   for _, q in ipairs(ns.RoutePort.RedBack(passed, state)) do
@@ -654,13 +658,14 @@ local function fillLook(level)
   }
 end
 
-local function grindRate(level, faction)
-  local uiMapId, x, y = api.PlayerMapPosition()
-  local w, h = uiMapId and api.MapSize(uiMapId)
-  if not (w and h and ns.Mobs) then return nil end
-  local Fill = ns.RouteFill
-  local spawns = ns.Mobs:Near(uiMapId, x, y, Fill.GRIND_YARDS / w, Fill.GRIND_YARDS / h)
-  return Fill.GrindRate(spawns, { level = level, faction = faction, mob = function(npcId) return ns.Mobs:Mob(npcId) end })
+local function grindRate(level, faction, spot)
+  local uiMapId, x, y
+  if spot then uiMapId, x, y = spot.uiMapId, spot.x, spot.y else uiMapId, x, y = api.PlayerMapPosition() end
+  return ns.RouteFill and ns.Mobs and ns.RouteFill.GrindAt({ source = ns.Mobs, size = api.MapSize, level = level, faction = faction, uiMapId = uiMapId, x = x, y = y })
+end
+
+local function grindSpot(step, ctx)
+  return ns.RouteFill and ns.RouteFill.Grind(step, ctx, state) and Route:Point(step) or nil
 end
 
 local weighed = { key = nil, at = 0, bar = nil, worth = {} }
@@ -681,7 +686,7 @@ local function weighing(current, ctx, player)
       end
     end
     local here = xp > 0 and (travelSeconds(player, world(Route:Point(step))) or ns.RoutePort.REALIGN_FAR) or nil
-    bar = math.max(here and xp * 60 / (here + ns.RoutePort.REALIGN_WORK) or 0, grindRate(ctx.level, ctx.faction) or 0)
+    bar = math.max(here and xp * 60 / (here + ns.RoutePort.REALIGN_WORK) or 0, grindRate(ctx.level, ctx.faction, grindSpot(step, ctx)) or 0)
   end
   weighed = { key = key, at = now, bar = bar, worth = {} }
   return weighed
@@ -719,8 +724,10 @@ local function fill(current, ctx)
     table.concat(parts, ",") }, "|")
   local now = api.Now()
   if not (filled and filled.key == key and now - filled.at < Fill.TTL) then
+    local spot = Route:Point(current.value)
     local plan = Fill.Plan({ guides = guides, ctx = ctx, state = state, log = log, player = player, look = fillLook(ctx.level),
-      reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5 }, grindRate(ctx.level, ctx.faction))
+      reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, back = world(spot) },
+      grindRate(ctx.level, ctx.faction, spot))
     filled = { key = key, at = now, plan = plan }
   end
   local plan = filled.plan
@@ -790,7 +797,8 @@ function Route:Prioritize(current, ctx, st)
     side = ns.RoutePort.SideStop(worth)
   end
   if side and ns.RoutePort.Skipped(side, ctx) then side = nil end
-  if not (stops or classQuests or turnIns or flightPaths) then
+  local red = redBack(player)
+  if not (stops or classQuests or turnIns or flightPaths or #red > 0) then
     if side then current.guided, current.value, current.inserted = current.value, side, true end
     return fill(current, ctx)
   end
@@ -802,7 +810,7 @@ function Route:Prioritize(current, ctx, st)
   local input = { stops = stops, classQuests = classQuests, turnIns = turnIns, training = p, player = player,
     step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {},
     turnins = turnIns and finished(player, ctx.skipped) or {}, work = turnIns and openWork(player, current, ctx, w) or {}, bar = w and w.bar, goal = ns.Plan:Goal(),
-    red = turnIns and redBack(player) or {},
+    red = red,
     flightPaths = flightPaths,
     unlearned = flightPaths and ns.Flights:Unlearned(fpAhead(current.steps, current.position)) or {},
     shown = self.current and self.current.inserted and self.current.value.id or nil,
@@ -1155,7 +1163,8 @@ openWork = function(player, current, ctx, w)
       if best then
         local weighed = w and sideWorth(id, ctx, player, w) or {}
         out[#out + 1] = { questId = id, questName = (info and info.name) or questName(id), world = best.world, point = best.point,
-          place = best.name, talk = talk, why = named[id] and "nearby" or "off-route", perMinute = weighed.perMinute, risky = weighed.risky }
+          place = best.name, talk = talk, why = named[id] and "nearby" or "off-route", perMinute = weighed.perMinute, risky = weighed.risky,
+          zone = api.MapName(best.point.uiMapId) }
       end
     end
   end

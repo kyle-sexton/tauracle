@@ -86,6 +86,16 @@ function Fill.GrindRate(spawns, input)
   return math.floor(total * 60 / seconds), count
 end
 
+function Fill.GrindAt(input)
+  local source, uiMapId, x, y = input.source, input.uiMapId, input.x, input.y
+  if not (source and uiMapId and x and y) then return nil end
+  local w, h = input.size(uiMapId)
+  if not (w and h) then return nil end
+  local spawns = source:Near(uiMapId, x, y, Fill.GRIND_YARDS / w, Fill.GRIND_YARDS / h)
+  return Fill.GrindRate(spawns, { level = input.level, faction = input.faction, killSeconds = input.killSeconds,
+    mob = function(npcId) return source:Mob(npcId) end })
+end
+
 function Fill.Grind(step, ctx, state)
   local target
   for _, e in ipairs(step.elements or {}) do
@@ -154,12 +164,12 @@ end
 
 local function candidate(q, kind, info, input)
   local look, talk = input.look, ns.RoutePort.REALIGN_WORK
-  local seconds, xp, first, here = 0, look.xp(q) or 0, nil, input.player
+  local seconds, xp, first, here, moved = 0, look.xp(q) or 0, nil, input.player, 0
   if xp <= 0 then return nil end
   local function go(points)
     local p, w, s = nearest(points, here, look)
     if not p or (not first and input.reach and s > input.reach) then return false end
-    seconds, here, first = seconds + s, w, first or p
+    seconds, here, first, moved = seconds + s, w, first or p, moved + s
     return true
   end
   if kind == "accept" then
@@ -184,6 +194,9 @@ local function candidate(q, kind, info, input)
   end
   if not go(info.ends) then return nil end
   seconds = seconds + talk
+  local back = input.back and look.travel(here, input.back)
+  local direct = back and look.travel(input.player, input.back)
+  if direct then seconds = seconds - moved + math.max(0, moved + back - direct) end
   return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), seconds = seconds,
     perMinute = xp * 60 / seconds, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
 end
@@ -237,7 +250,7 @@ function Fill.Plan(input, rate)
       cover = cover + c.xp
     end
   end
-  return { all = all, better = better, best = better[1], rate = rate, cover = cover }
+  return { all = all, better = better, best = better[1], rate = rate, cover = cover, spot = input.back ~= nil }
 end
 
 function Fill.Stop(plan, grind)
@@ -251,7 +264,8 @@ function Fill.Stop(plan, grind)
     local c = plan.better[i]
     notes[i] = string.format("%d. %s: %d xp, %d xp/min%s", i, c.name, c.xp, math.floor(c.perMinute), c.zone and (" (" .. c.zone .. ")") or "")
   end
-  notes[#notes + 1] = plan.rate and string.format("Grinding here: about %d xp/min", plan.rate) or "Grinding here: no estimate (no mob to grind nearby)"
+  local where = plan.spot and "Grinding at the guide's spot" or "Grinding here"
+  notes[#notes + 1] = plan.rate and string.format("%s: about %d xp/min", where, plan.rate) or (where .. ": no estimate (no mob to grind nearby)")
   stop.xp, stop.zone, stop.notes = best.xp, best.zone, notes
   return stop
 end

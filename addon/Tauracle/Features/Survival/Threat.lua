@@ -9,6 +9,7 @@ Threat.RANK = { normal = { 1, 1 }, rare = { 1.5, 1.2 }, elite = { 3, 1.5 }, rare
 Threat.SOLO_MAX = 3
 Threat.WARN_SHARE = 0.75
 Threat.LOOK_AHEAD = 10
+Threat.SCALED_SPAN = 5
 Threat.BASIS = {
   aggro = "the brief: about 20 yards at even level, 1 more per level the mob is above, 45 at most; the 5-yard floor is judgment; UNVERIFIED on Forever (check a mob 3+ levels up)",
   social = "UNVERIFIED on Forever: a mob of the target's family within 10 yards joins the fight",
@@ -17,7 +18,15 @@ Threat.BASIS = {
   solo = "judgment: two even-level normal mobs at once is the most a solo pull takes",
   warn = "judgment: a pull past three quarters of SOLO_MAX is named on the step frame",
   lookAhead = "judgment: a hold further than 10 levels says skip it or bring help",
+  scaled = "judgment: an NPC whose data spans more than 5 levels (a totem, minion or scaled spawn: Imp Minion 10-58) takes the level of the mob it stands by, kept within its range; UNVERIFIED on Forever (target one by a known mob)",
 }
+
+function Threat.Level(mob, near)
+  if near and mob.minLevel and mob.maxLevel - mob.minLevel > Threat.SCALED_SPAN then
+    return math.max(mob.minLevel, math.min(mob.maxLevel, near))
+  end
+  return mob.maxLevel
+end
 
 function Threat.Aggro(mobLevel, playerLevel)
   return math.max(Threat.AGGRO_MIN, math.min(Threat.AGGRO_MAX, Threat.AGGRO_EVEN + mobLevel - playerLevel))
@@ -87,7 +96,7 @@ function Threat.Pull(input)
   end
   for _, f in ipairs(found) do
     local mob = input.source:Mob(f.spawn.npcId)
-    if mob and f.yards <= Threat.Aggro(mob.maxLevel, input.level) then present[f.spawn.npcId] = true end
+    if mob and f.yards <= Threat.Aggro(Threat.Level(mob, target.maxLevel), input.level) then present[f.spawn.npcId] = true end
   end
   for _, p in ipairs(patrolsNear(input, present)) do found[#found + 1] = { spawn = p, yards = p.yards } end
   local adds = {}
@@ -95,7 +104,7 @@ function Threat.Pull(input)
     local s = f.spawn
     local mob = s.npcId == input.target and target or input.source:Mob(s.npcId)
     local counted = s ~= itself and not (input.unique and s.npcId == input.target) and hostile(mob, input.faction)
-    if counted and (f.yards <= Threat.Aggro(mob.maxLevel, input.level)
+    if counted and (f.yards <= Threat.Aggro(Threat.Level(mob, target.maxLevel), input.level)
       or (f.yards <= Threat.SOCIAL_YARDS and mob.family == target.family)) then
       adds[#adds + 1] = { mob = mob, x = s.x, y = s.y, yards = f.yards }
     end
@@ -106,7 +115,7 @@ end
 
 function Threat.PullScore(pull, level)
   local mobs = { { level = pull.target.maxLevel, rank = pull.target.rank } }
-  for _, a in ipairs(pull.adds) do mobs[#mobs + 1] = { level = a.mob.maxLevel, rank = a.mob.rank } end
+  for _, a in ipairs(pull.adds) do mobs[#mobs + 1] = { level = Threat.Level(a.mob, pull.target.maxLevel), rank = a.mob.rank } end
   return Threat.Score(mobs, level)
 end
 
@@ -138,7 +147,7 @@ function Threat.Warning(pull, level, back)
   for _, a in ipairs(pull.adds) do
     local g = groups[a.mob.name]
     if not g then
-      g = { name = a.mob.name, n = 0, level = a.mob.maxLevel }
+      g = { name = a.mob.name, n = 0, level = Threat.Level(a.mob, t.maxLevel) }
       groups[a.mob.name], order[#order + 1] = g, g
     end
     g.n = g.n + 1
@@ -167,7 +176,7 @@ function Threat.Around(input)
   for _, s in ipairs(spawns) do
     local mob = input.source:Mob(s.npcId)
     local yards = math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2)
-    if mob and yards <= Threat.Aggro(mob.maxLevel, input.level) then present[s.npcId] = true end
+    if mob and yards <= Threat.Aggro(Threat.Level(mob, input.level), input.level) then present[s.npcId] = true end
     found[#found + 1] = { npcId = s.npcId, yards = yards }
   end
   for _, p in ipairs(patrolsNear(input, present)) do found[#found + 1] = p end
@@ -175,8 +184,9 @@ function Threat.Around(input)
   for _, s in ipairs(found) do
     local mob = input.source:Mob(s.npcId)
     local yards = s.yards
-    if hostile(mob, input.faction) and yards <= Threat.Aggro(mob.maxLevel, input.level) then
-      mobs[#mobs + 1] = { level = mob.maxLevel, rank = mob.rank }
+    local level = mob and Threat.Level(mob, input.level)
+    if hostile(mob, input.faction) and yards <= Threat.Aggro(level, input.level) then
+      mobs[#mobs + 1] = { level = level, rank = mob.rank }
       local g = groups[mob.id]
       if not g then
         g = { mob = mob, n = 0 }
@@ -187,12 +197,13 @@ function Threat.Around(input)
   end
   if #mobs == 0 then return { text = "no hostile mob within reach", score = 0, count = 0 } end
   table.sort(order, function(a, b)
-    if a.mob.maxLevel ~= b.mob.maxLevel then return a.mob.maxLevel > b.mob.maxLevel end
+    local la, lb = Threat.Level(a.mob, input.level), Threat.Level(b.mob, input.level)
+    if la ~= lb then return la > lb end
     return a.mob.name < b.mob.name
   end)
   local parts = {}
   for i, g in ipairs(order) do
-    parts[i] = string.format("%d %s (%s%d)", g.n, g.mob.name, g.mob.rank ~= "normal" and (g.mob.rank .. ", ") or "", g.mob.maxLevel)
+    parts[i] = string.format("%d %s (%s%d)", g.n, g.mob.name, g.mob.rank ~= "normal" and (g.mob.rank .. ", ") or "", Threat.Level(g.mob, input.level))
   end
   return { text = #mobs .. (#mobs == 1 and " hostile mob" or " hostile mobs") .. " within reach: " .. table.concat(parts, ", "), score = Threat.Score(mobs, input.level), count = #mobs }
 end

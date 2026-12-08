@@ -125,7 +125,7 @@ __out.grind = grind
 local pos = save.position
 local w, h = size(pos.uiMapId)
 local spawns = ns.Mobs:Near(pos.uiMapId, pos.x, pos.y, F.GRIND_YARDS / w, F.GRIND_YARDS / h)
-local rate, counted = F.GrindRate(spawns, { level = LEVEL, faction = "Horde", mob = look.mob })
+local rate, counted = F.GrindAt({ source = ns.Mobs, size = size, level = LEVEL, faction = "Horde", uiMapId = pos.uiMapId, x = pos.x, y = pos.y })
 __out.rate, __out.counted, __out.spawns = rate, counted, #spawns
 local plan = F.Plan({ guides = __aggregate.factions.Horde, ctx = ctx, state = st, log = logIds, player = world(pos), look = look,
   reach = P.REALIGN_FAR, greenRange = 7 }, rate)
@@ -206,7 +206,7 @@ test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests i
   assert.deepEqual(out.grind && { need: out.grind.need, toGo: out.grind.toGo }, { need: 'needs 25000 xp into 28', toGo: 25000 - save.xp });
   assert.ok(out.stop, 'the step frame offers a quest instead of grinding');
   assert.equal(out.stop.label, 'Instead of grinding');
-  assert.ok(out.better.length >= 1 && out.better.every((c) => out.rate == null || c.perMinute > out.rate), 'every offered quest beats grinding');
+  assert.ok(out.better.length >= 1 && out.rate > 0 && out.better.every((c) => c.perMinute > out.rate), 'every offered quest beats grinding');
   assert.equal(out.stop.quest, out.better[0].id, 'the stop is the best quest');
   for (const q of HELD) assert.ok(!out.better.some((c) => c.id === q), `quest ${q}, held in Turok's journal (threat-hold), is never offered`);
   const lines = plain(out.compact).split('\n');
