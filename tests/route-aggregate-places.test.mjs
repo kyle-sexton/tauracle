@@ -93,3 +93,87 @@ test('on real data, the quest port places a sold item at the player\'s own facti
     assert.ok(out.logbook.npcs.some((id) => tazan.some((n) => n.id === id)), `${faction}: Tazan's Logbook comes from a dropper of Tazan's Satchel`);
   }
 });
+
+const storeRows = {};
+async function storeSpawns(type, ids) {
+  if (!storeRows[type]) {
+    storeRows[type] = new Map();
+    for await (const r of readJsonl(join(STORE, `${type}.jsonl`))) storeRows[type].set(r.id, { id: r.id, fields: { spawns: r.fields?.spawns, extra: { vendors: r.fields?.extra?.vendors } } });
+  }
+  return ids.map((id) => storeRows[type].get(id)).filter(Boolean);
+}
+const itemVendors = async (itemId) => (await storeSpawns('item', [itemId]))[0]?.fields?.extra?.vendors ?? [];
+const stepOf = (guides, questId, text) => completes(guides, questId).find((s) => s.text === text);
+
+const PORT_POINTS = String.raw`
+local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
+__out = {}
+for i, o in ipairs(s:Quest(__quest).objectives) do __out[i] = o.points end
+`;
+
+async function portPoints(faction, questId) {
+  const lua = await stubEngine({ faction });
+  try {
+    await loadAdapter(lua, { dataAddon: DATA, plan: join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua') });
+    await run(lua, join(DATA, 'Quests.lua'), 'Tauracle_Data/Quests.lua', '"Tauracle_Data"', '{}');
+    await run(lua, join(addonRoot, 'Tauracle', 'Sources', 'TauracleData', 'Quests.lua'), 'Tauracle/Sources/TauracleData/Quests.lua', '"Tauracle"', '__tauracle');
+    await lua.doString(`__quest = ${questId}`);
+    await lua.doString(PORT_POINTS);
+    return Object.values(await globalAsJson(lua, '__out')).map((points) => Object.values(points ?? {}));
+  } finally {
+    lua.global.close();
+  }
+}
+
+const BLIND_SCREECHER_KILLS = [255174, 255207, 263681];
+
+for (const faction of ['Horde', 'Alliance']) {
+  test(`on real data, the ${faction} aggregate kill step stands on a spawn the game's quest port gives it, where the store places the kill`, { skip: noAggregate || noData }, async () => {
+    const step = stepOf(await aggregateGuides(faction), 96060, 'Kill Blind Screecher');
+    assert.ok(step?.point, 'Tempered Expectations (96060) has its kill step');
+    const [points] = await portPoints(faction, 96060);
+    assert.ok(points.some((p) => p.uiMapId === step.point.uiMapId && Math.hypot(p.x - step.point.zx, p.y - step.point.zy) < 0.0005), `${JSON.stringify(step.point)} is one of the port's ${points.length} spawns`);
+    assert.ok(spawnNear(await storeSpawns('npc', BLIND_SCREECHER_KILLS), pointOf(step)), `${JSON.stringify(step.point)} is a store spawn of ${BLIND_SCREECHER_KILLS.join(', ')}`);
+  });
+}
+
+test('on real data, an aggregate item held in an object or sold by a vendor the store places stays on the route, placed there', { skip: noAggregate }, async () => {
+  const cases = [
+    ['Horde', 78133, 'Collect Dragonslayer\'s Shield', 'object', [409754]],
+    ['Alliance', 78133, 'Collect Dragonslayer\'s Shield', 'object', [409754]],
+    ['Horde', 8309, 'Collect Hive\'Regal Rubbing', 'object', [180453]],
+    ['Alliance', 8309, 'Collect Hive\'Regal Rubbing', 'object', [180453]],
+    ['Alliance', 95988, 'Buy Fresh Chum', 'npc', await itemVendors(271657)],
+    ['Alliance', 95988, 'Buy Expired Poison', 'npc', await itemVendors(271654)],
+    ['Alliance', 95988, 'Buy Goblin Degreaser', 'npc', await itemVendors(271653)],
+    ['Horde', 78134, 'Buy Dragonslayer\'s Lance', 'npc', await itemVendors(209874)],
+    ['Horde', 97186, 'Buy Enriched Manna Biscuit', 'npc', await itemVendors(13724)],
+    ['Alliance', 7645, 'Buy Enriched Manna Biscuit', 'npc', await itemVendors(13724)],
+    ['Alliance', 8928, 'Buy Fel Elemental Rod', 'npc', [16015]],
+  ];
+  const guides = { Horde: await aggregateGuides('Horde'), Alliance: await aggregateGuides('Alliance') };
+  for (const [faction, questId, text, type, ids] of cases) {
+    const step = stepOf(guides[faction], questId, text);
+    assert.ok(step?.point, `${faction} ${questId} has "${text}"`);
+    assert.ok(ids.length && spawnNear(await storeSpawns(type, ids), pointOf(step)), `${faction} ${questId} "${text}" at ${JSON.stringify(step.point)}, where the store places ${type} ${ids.join(', ')}`);
+  }
+});
+
+test('on real data, a quest whose aggregated objective list no source places keeps QuestieDB\'s placed targets on the aggregate route', { skip: noAggregate }, async () => {
+  const guides = { Horde: await aggregateGuides('Horde'), Alliance: await aggregateGuides('Alliance') };
+  const cases = [
+    ['Horde', 96018, 'Use Shen\'dralar Pylon', 'object', [577959, 577960]],
+    ['Alliance', 96018, 'Use Shen\'dralar Pylon', 'object', [577959, 577960]],
+    ['Alliance', 98386, 'Use Tarantula Egg', 'object', [673101]],
+    ['Horde', 97292, 'Use Othmar\'s Head', 'object', [460007]],
+  ];
+  for (const [faction, questId, text, type, ids] of cases) {
+    const steps = completes(guides[faction], questId).filter((s) => s.text === text);
+    assert.ok(steps.length, `${faction} ${questId} has "${text}"`);
+    for (const step of steps) assert.ok(spawnNear(await storeSpawns(type, ids), pointOf(step)), `${faction} ${questId} "${text}" at ${JSON.stringify(step.point)}, where the store places ${type} ${ids.join(', ')}`);
+  }
+  for (const questId of [1435, 93196, 95006, 96786, 95125]) {
+    const steps = completes(guides.Horde, questId);
+    assert.ok(steps.length && steps.every((s) => s.point), `Horde ${questId} is on the route with a place for every objective`);
+  }
+});

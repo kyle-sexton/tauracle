@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { loadAdapter, run, stubEngine } from '../tools/questie.mjs';
-import { readItemSources } from '../tools/route.mjs';
+import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
 
 const dataAddon = join(addonRoot, 'Tauracle_Data');
 const plan = join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua');
@@ -168,8 +168,8 @@ test('a Wowhead objective location keeps the QuestieDB maps it leaves out', { sk
 });
 
 test('an objective item vendors sell is placed at its vendors only, never at Wowhead drop or container places', { skip }, async () => {
-  const sources = await readItemSources(join(repoRoot, 'data', 'forever', 'store'));
-  const vendors = [6529, 6530].flatMap((id) => sources.get(id)?.vendors ?? []);
+  const vendors = [];
+  for await (const r of readJsonl(join(repoRoot, 'data', 'forever', 'store', 'item.jsonl'))) if (r.id === 6529 || r.id === 6530) vendors.push(...(r.fields?.extra?.vendors ?? []));
   const out = await read('Alliance', { questIds: [95065], npcIds: vendors });
   const items = out.quests['95065'].objectives.filter((o) => o.kind === 'item');
   assert.deepEqual(items.map((o) => o.id).sort(), [6529, 6530]);

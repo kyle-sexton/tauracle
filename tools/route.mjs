@@ -835,7 +835,7 @@ const CAPITALS = new Set(Object.keys(CAPITAL_SIDE).map(Number));
 const CONTINENT_MAPS = new Set([1414, 1415]);
 const SIDELINE_GROUPS = new Set([5, 7]);
 const SIDELINE_SORTS = new Set([-22, -284, -641, -666]);
-const NO_FACTS = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, items: new Map() };
+const NO_FACTS = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, ported: {} };
 const STANDING_FLOOR = [[8, 42000], [7, 21000], [6, 9000], [5, 3000], [4, 0], [3, -3000], [2, -6000], [1, -42000]];
 const standingOf = ([factionId, value]) => {
   const [standing, floor] = STANDING_FLOOR.find(([, f]) => value >= f) ?? STANDING_FLOOR.at(-1);
@@ -886,28 +886,7 @@ function exclusion(quest, xp, routable, facts) {
 
 const instanceSpot = (p) => p.x < 0 || p.y < 0;
 
-function itemPlaces(o, { items, npcs, letter, routable }) {
-  const spots = (ids, keep = () => true) => ids.flatMap((id) => {
-    const n = npcs.get(id);
-    return n && keep(n) ? (n.points ?? []).filter((p) => routable.has(p.uiMapId) && !instanceSpot(p)) : [];
-  });
-  if (o.sources) {
-    const named = spots(o.sources.filter((s) => s.kind === 'npc').map((s) => s.id));
-    return named.length ? { via: 'source', points: named } : null;
-  }
-  const item = items.get(o.id);
-  if (!item) return null;
-  const friendly = (n) => (n.friendly !== 'A' && n.friendly !== 'H') || n.friendly === letter;
-  const vendors = (item.vendors ?? []).filter((id) => npcs.has(id) && friendly(npcs.get(id)));
-  if (vendors.length) {
-    const sold = spots(vendors);
-    return sold.length ? { via: 'vendor', points: sold } : null;
-  }
-  const dropped = (item.itemDrops ?? []).flatMap((c) => spots(items.get(c)?.npcDrops ?? []));
-  return dropped.length ? { via: 'container', points: dropped } : null;
-}
-
-function routableQuest(quest, routable, sources) {
+function routableQuest(quest, routable, reputation) {
   const placed = {};
   const objectives = [];
   for (const o of quest.objectives ?? []) {
@@ -916,16 +895,14 @@ function routableQuest(quest, routable, sources) {
       continue;
     }
     if (o.points?.length && o.points.every(instanceSpot)) return [null, { why: 'dungeon' }, placed];
-    const rep = o.kind === 'reputation' ? sources.reputation?.get(quest.id) : undefined;
+    const rep = o.kind === 'reputation' ? reputation?.get(quest.id) : undefined;
     if (rep?.min && rep.goal && rep.min[0] === o.id && rep.goal[0] === o.id && rep.min[1] >= rep.goal[1]) {
       objectives.push({ ...o, onAccept: true });
       continue;
     }
-    const found = o.kind === 'item' && o.id != null ? itemPlaces(o, { ...sources, routable }) : null;
-    if (!found) return [null, { why: 'unroutable', reason: `objective:${o.kind || 'text'}` }, placed];
-    placed[found.via] = (placed[found.via] ?? 0) + 1;
-    objectives.push({ ...o, points: found.points, via: found.via });
+    return [null, { why: 'unroutable', reason: `objective:${o.kind || 'text'}` }, placed];
   }
+  for (const o of objectives) if (o.via) placed[o.via] = (placed[o.via] ?? 0) + 1;
   return [{ ...quest, objectives }, null, placed];
 }
 
@@ -1114,8 +1091,11 @@ function routableQuests(maps, { overrides, xp, routable, facts, faction }) {
     for (const q of map.quests ?? []) if (!quests.has(q.id)) quests.set(q.id, q);
     for (const n of map.npcs ?? []) npcs.set(n.id, { ...n, points: [...(npcs.get(n.id)?.points ?? []), ...(n.points ?? [])] });
   }
-  for (const [id, q] of quests) quests.set(id, withOverrides(q, overrides[id], npcs));
-  const sources = { items: facts.items ?? new Map(), npcs, letter: FACTION_LETTER[faction], reputation: facts.reputation?.[faction] };
+  const ported = facts.ported[faction];
+  for (const [id, q] of quests) {
+    const laid = withOverrides(q, overrides[id], npcs);
+    quests.set(id, ported?.has(id) ? { ...laid, objectives: ported.get(id) } : laid);
+  }
   const usable = [];
   const outcomes = [];
   for (const quest of [...quests.values()].sort((a, b) => a.id - b.id)) {
@@ -1124,7 +1104,7 @@ function routableQuests(maps, { overrides, xp, routable, facts, faction }) {
       outcomes.push({ quest, out });
       continue;
     }
-    const [kept, unplaced, placed] = routableQuest(quest, routable, sources);
+    const [kept, unplaced, placed] = routableQuest(quest, routable, facts.reputation?.[faction]);
     outcomes.push({ quest, out: unplaced, placed });
     if (kept) usable.push(kept);
   }
@@ -1248,7 +1228,8 @@ end`);
  * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first. A quest's zone
  * is where it starts on the continent of its work, else where its work is, else its chain's; a quest's objectives and
  * turn-in on another continent move to the first guide on that continent in the same or a later band. `forever`
- * (readForeverFacts) leaves out world-event, unwitnessed, battleground and other-faction quests.
+ * (readForeverFacts) leaves out world-event, unwitnessed, battleground and other-faction quests; its `ported`
+ * (portedObjectives) replaces each quest's objectives with the game's, so each step stands where the arrow points.
  * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
@@ -1378,23 +1359,70 @@ const NO_DATA = (dir) => [
   '  2. node tools/route.mjs --aggregate',
 ].join('\n');
 
-const ITEM_SOURCE_FIELDS = ['npcDrops', 'itemDrops', 'vendors'];
+const PORT_ASK = String.raw`
+local source = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
+__ported = {}
+for _, id in ipairs(__ids) do
+  local q = source:Quest(id)
+  if q then
+    local list = {}
+    for i, o in ipairs(q.objectives or {}) do
+      local points, npcs = o.points, o.npcs or {}
+      local walker = o.kind == "item" and #npcs == 1 and not o.objects and source:Npc(npcs[1])
+      if walker and walker.paths then
+        points = {}
+        for _, line in ipairs(walker.paths) do
+          for _, xy in ipairs(line.points) do points[#points + 1] = { uiMapId = line.uiMapId, x = xy[1], y = xy[2] } end
+        end
+      end
+      list[i] = { kind = o.kind, id = o.id, name = o.name, text = o.text, elite = o.elite, points = points, vendor = o.vendors ~= nil }
+    end
+    __ported[tostring(id)] = list
+  end
+end`;
 
-export async function readItemSources(storeDir) {
-  const items = new Map();
-  const file = join(storeDir, 'item.jsonl');
-  if (!existsSync(file)) return items;
-  for await (const r of readJsonl(file)) {
-    const extra = r.fields?.extra ?? {};
-    const row = Object.fromEntries(ITEM_SOURCE_FIELDS.filter((f) => r.sources?.[`extra.${f}`] === 'questie' && Array.isArray(extra[f])).map((f) => [f, extra[f]]));
-    if (Object.keys(row).length) items.set(r.id, row);
+const asList = (v) => (Array.isArray(v) ? v : Object.values(v ?? {}));
+
+/**
+ * Each of `ids`' objectives as the game's quest port gives them for `faction` (Sources/Quests/Port.lua over
+ * Tauracle_Data with Generated/Plan.lua laid over it): quest id -> [{ kind, id, name, text, elite, points, via? }], via
+ * 'vendor' for an item bought from its vendors; an item one patrolling NPC drops is placed on its patrol, where the
+ * arrow follows it (Features/Route/Service.lua). Null without Tauracle_Data/Quests.lua or Plan.lua under `addons`.
+ */
+export async function readPortedObjectives(addons, faction, ids) {
+  const dataAddon = join(addons, 'Tauracle_Data');
+  const plan = join(addons, 'Tauracle', 'Generated', 'Plan.lua');
+  if (!existsSync(join(dataAddon, 'Quests.lua')) || !existsSync(plan)) return null;
+  const { loadAdapter, run, stubEngine } = await import('./questie.mjs');
+  const lua = await stubEngine({ faction });
+  try {
+    await loadAdapter(lua, { dataAddon, plan, tauracleDir: join(addons, 'Tauracle') });
+    await run(lua, join(dataAddon, 'Quests.lua'), 'Tauracle_Data/Quests.lua', '"Tauracle_Data"', '{}');
+    await run(lua, join(addons, 'Tauracle', 'Sources', 'TauracleData', 'Quests.lua'), 'Tauracle/Sources/TauracleData/Quests.lua', '"Tauracle"', '__tauracle');
+    await lua.doString(`__ids = { ${ids.join(', ')} }`);
+    await lua.doString(PORT_ASK);
+    const rows = await globalAsJson(lua, '__ported');
+    return new Map(Object.entries(rows ?? {}).map(([id, list]) => [Number(id), asList(list).map(({ vendor, points, ...o }) => ({
+      ...o, elite: Boolean(o.elite), points: asList(points), ...(vendor ? { via: 'vendor' } : {}),
+    }))]));
+  } finally {
+    lua.global.close();
   }
-  return items;
+}
+
+/** Every faction's ported objectives (readPortedObjectives) for the quests of its data/quests `maps`, or null. */
+export async function portedObjectives(addons, maps) {
+  const out = {};
+  for (const faction of FACTIONS) {
+    const ids = [...new Set((maps[faction] ?? []).flatMap((m) => (m.quests ?? []).map((q) => q.id)))];
+    out[faction] = await readPortedObjectives(addons, faction, ids);
+    if (!out[faction]) return null;
+  }
+  return out;
 }
 
 export async function foreverWithReputation(store) {
   const forever = await readForeverFacts(store);
-  forever.items = await readItemSources(store);
   let addons = null;
   try {
     addons = join(loadConfig().wowRoot, 'Interface', 'AddOns');
@@ -1416,6 +1444,12 @@ async function aggregateMain({ data, out, listUnroutable, overridesPath, store }
     process.exitCode = 1;
     return;
   }
+  const ported = await portedObjectives(addonRoot, maps);
+  if (!ported) {
+    console.error(`no ${join(addonRoot, 'Tauracle_Data', 'Quests.lua')} or Generated/Plan.lua: the aggregate places objectives where the game's quest port does. Run node tools/data.mjs and node tools/plan.mjs first.`);
+    process.exitCode = 1;
+    return;
+  }
   const questie = join(addonRoot, 'Tauracle_QuestieDB', 'support', 'Forever');
   const { quests: overrides, counts: overridden } = compileQuestOverrides(existsSync(overridesPath) ? JSON.parse(readFileSync(overridesPath, 'utf8')) : {});
   console.log(`quest-overrides quests=${Object.keys(overrides).length} ${OVERRIDE_KINDS.map((k) => `${k}=${overridden[k]}`).join(' ')}`);
@@ -1425,7 +1459,7 @@ async function aggregateMain({ data, out, listUnroutable, overridesPath, store }
     leveling: JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8')),
     zones: zoneIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     xp: await readQuestXp(join(questie, 'QuestXP')),
-    forever: await foreverWithReputation(store),
+    forever: { ...(await foreverWithReputation(store)), ported },
   });
   const r = built.report;
   for (const faction of Object.keys(built.factions)) {
