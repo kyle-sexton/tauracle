@@ -348,14 +348,19 @@ async function storeRecords(storeDir, type) {
 
 /**
  * The quests domain from QuestieDB under `addonsDir` and the store at `storeDir`: compileQuests' result, or null
- * without QuestieDB. `zoneRows` (compileZones) maps areas to uiMaps; `factions` the faction names to load.
+ * without a QuestieDB that loads. `zoneRows` (compileZones) maps areas to uiMaps; `factions` the faction names to load.
  */
 export async function buildQuests({ storeDir, addonsDir, zoneRows, factionNames, extraObjectIds = [], log = () => {} }) {
   if (!addonsDir || !existsSync(join(addonsDir, 'QuestieDB'))) return null;
   const factions = {};
   for (const f of factionNames) {
     const started = Date.now();
-    factions[f] = await readQuestieFaction(addonsDir, f);
+    try {
+      factions[f] = await readQuestieFaction(addonsDir, f);
+    } catch (error) {
+      log(`questiedb faction=${f} did not load: ${error.message.split('\n')[0]}`);
+      return null;
+    }
     log(`questiedb=${factions[f].build} faction=${f} quests=${Object.keys(factions[f].quest).length} npcs=${Object.keys(factions[f].npc).length} ms=${Date.now() - started}`);
   }
   const store = {};
