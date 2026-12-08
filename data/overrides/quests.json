@@ -10140,7 +10140,7 @@
   },
   "215": {
     "start": {
-      "checkedAt": "2026-12-07T19:21:02.869Z",
+      "checkedAt": "2026-12-08T10:06:47.520Z",
       "others": {
         "questie": {
           "id": null,
@@ -11411,7 +11411,7 @@
   },
   "337": {
     "start": {
-      "checkedAt": "2026-12-07T19:21:14.581Z",
+      "checkedAt": "2026-12-08T10:06:47.897Z",
       "others": {
         "questie": {
           "id": null,
@@ -19413,7 +19413,7 @@
   },
   "414": {
     "end": {
-      "checkedAt": "2026-12-07T19:21:22.072Z",
+      "checkedAt": "2026-12-08T10:06:48.094Z",
       "others": {
         "questie": {
           "id": null,
@@ -19517,7 +19517,7 @@
   },
   "416": {
     "end": {
-      "checkedAt": "2026-12-07T19:21:22.243Z",
+      "checkedAt": "2026-12-08T10:06:48.107Z",
       "others": {
         "questie": {
           "id": null,
@@ -19619,7 +19619,7 @@
       }
     },
     "start": {
-      "checkedAt": "2026-12-07T19:21:22.243Z",
+      "checkedAt": "2026-12-08T10:06:48.107Z",
       "others": {
         "questie": {
           "id": null,
@@ -51365,7 +51365,7 @@
   },
   "1243": {
     "end": {
-      "checkedAt": "2026-12-07T19:22:38.182Z",
+      "checkedAt": "2026-12-08T10:06:49.910Z",
       "others": {
         "questie": {
           "id": null,
@@ -51499,7 +51499,7 @@
   },
   "1244": {
     "end": {
-      "checkedAt": "2026-12-07T19:22:38.267Z",
+      "checkedAt": "2026-12-08T10:06:49.914Z",
       "others": {
         "questie": {
           "id": null,
@@ -51644,7 +51644,7 @@
       ]
     },
     "start": {
-      "checkedAt": "2026-12-07T19:22:38.267Z",
+      "checkedAt": "2026-12-08T10:06:49.914Z",
       "others": {
         "questie": {
           "id": null,
@@ -51778,7 +51778,7 @@
   },
   "1245": {
     "start": {
-      "checkedAt": "2026-12-07T19:22:38.381Z",
+      "checkedAt": "2026-12-08T10:06:49.915Z",
       "others": {
         "questie": {
           "id": null,
@@ -52232,7 +52232,7 @@
   },
   "1339": {
     "start": {
-      "checkedAt": "2026-12-07T19:22:42.449Z",
+      "checkedAt": "2026-12-08T10:06:49.933Z",
       "others": {
         "questie": {
           "id": null,
@@ -55256,7 +55256,7 @@
   },
   "1431": {
     "start": {
-      "checkedAt": "2026-12-07T19:22:47.258Z",
+      "checkedAt": "2026-12-08T10:06:49.937Z",
       "others": {
         "questie": {
           "id": null,
@@ -55999,7 +55999,7 @@
   },
   "1486": {
     "end": {
-      "checkedAt": "2026-12-07T19:22:52.382Z",
+      "checkedAt": "2026-12-08T10:06:49.964Z",
       "lowConfidence": "continent or world map only",
       "others": {
         "questie": {
@@ -56240,7 +56240,7 @@
       ]
     },
     "start": {
-      "checkedAt": "2026-12-07T19:22:52.382Z",
+      "checkedAt": "2026-12-08T10:06:49.964Z",
       "lowConfidence": "continent or world map only",
       "others": {
         "questie": {
@@ -56279,7 +56279,7 @@
   },
   "1487": {
     "end": {
-      "checkedAt": "2026-12-07T19:22:52.495Z",
+      "checkedAt": "2026-12-08T10:06:49.974Z",
       "lowConfidence": "continent or world map only",
       "others": {
         "questie": {
@@ -56316,7 +56316,7 @@
       }
     },
     "start": {
-      "checkedAt": "2026-12-07T19:22:52.495Z",
+      "checkedAt": "2026-12-08T10:06:49.974Z",
       "lowConfidence": "continent or world map only",
       "others": {
         "questie": {
@@ -56662,7 +56662,7 @@
   },
   "1642": {
     "end": {
-      "checkedAt": "2026-12-07T19:22:58.311Z",
+      "checkedAt": "2026-12-08T10:06:50.057Z",
       "others": {
         "wowhead": {
           "id": 6171,
@@ -56715,7 +56715,7 @@
       "value": []
     },
     "start": {
-      "checkedAt": "2026-12-07T19:22:58.311Z",
+      "checkedAt": "2026-12-08T10:06:50.057Z",
       "others": {},
       "source": "foreverdb",
       "url": "https://api.foreverdb.net/api/v1/quests/1642",
@@ -59010,7 +59010,7 @@
   },
   "1646": {
     "end": {
-      "checkedAt": "2026-12-07T19:22:58.705Z",
+      "checkedAt": "2026-12-08T10:06:50.068Z",
       "others": {
         "wowhead": {
           "id": 6179,
@@ -59073,7 +59073,7 @@
       "value": []
     },
     "start": {
-      "checkedAt": "2026-12-07T19:22:58.705Z",
+      "checkedAt": "2026-12-08T10:06:50.068Z",
       "others": {},
       "source": "foreverdb",
       "url": "https://api.foreverdb.net/api/v1/quests/1646",
@@ -59087,7 +59087,7 @@
   },
   "1647": {
     "end": {
-      "checkedAt": "2026-12-07T19:22:58.836Z",
+      "checkedAt": "2026-12-08T10:06:50.071Z",
       "others": {
         "questie": {
           "id": null,
@@ -59491,7 +59491,7 @@
   },
   "1648": {
     "end": {
-      "checkedAt": "2026-12-07T19:22:58.904Z",
+      "checkedAt": "2026-12-08T10:06:50.075Z",
       "others": {
         "questie": {
           "id": null,
@@ -62072,7 +62072,7 @@
       ]
     },
     "start": {
-      "checkedAt": "2026-12-07T19:22:58.904Z",
+      "checkedAt": "2026-12-08T10:06:50.075Z",
       "others": {
         "questie": {
           "id": null,
@@ -62476,7 +62476,7 @@
   },
   "1649": {
     "end": {
-      "checkedAt": "2026-12-07T19:22:58.995Z",
+      "checkedAt": "2026-12-08T10:06:50.078Z",
       "others": {
         "wowhead": {
           "id": 6171,
@@ -62529,7 +62529,7 @@
       "value": []
     },
     "start": {
-      "checkedAt": "2026-12-07T19:22:58.995Z",
+      "checkedAt": "2026-12-08T10:06:50.078Z",
       "others": {},
       "source": "foreverdb",
       "url": "https://api.foreverdb.net/api/v1/quests/1649",
@@ -63208,7 +63208,7 @@
   },
   "1718": {
     "start": {
-      "checkedAt": "2026-12-07T19:23:04.088Z",
+      "checkedAt": "2026-12-08T10:06:50.105Z",
       "others": {
         "questie": {
           "id": null,
@@ -63296,7 +63296,7 @@
   },
   "1778": {
     "start": {
-      "checkedAt": "2026-12-07T19:23:04.781Z",
+      "checkedAt": "2026-12-08T10:06:50.118Z",
       "others": {
         "questie": {
           "id": null,
@@ -175769,7 +175769,7 @@
   },
   "5481": {
     "start": {
-      "checkedAt": "2026-12-07T19:24:51.457Z",
+      "checkedAt": "2026-12-08T10:06:50.757Z",
       "others": {
         "questie": {
           "id": null,
@@ -194868,7 +194868,7 @@
   },
   "6661": {
     "end": {
-      "checkedAt": "2026-12-07T19:25:26.307Z",
+      "checkedAt": "2026-12-08T10:06:51.031Z",
       "others": {
         "wowhead": {
           "id": 12997,
@@ -194901,7 +194901,7 @@
       ]
     },
     "start": {
-      "checkedAt": "2026-12-07T19:25:26.307Z",
+      "checkedAt": "2026-12-08T10:06:51.031Z",
       "others": {
         "wowhead": {
           "id": 12997,
@@ -194922,7 +194922,7 @@
   },
   "6662": {
     "end": {
-      "checkedAt": "2026-12-07T19:25:26.410Z",
+      "checkedAt": "2026-12-08T10:06:51.033Z",
       "others": {
         "wowhead": {
           "id": 13018,
@@ -194948,7 +194948,7 @@
       "value": []
     },
     "start": {
-      "checkedAt": "2026-12-07T19:25:26.410Z",
+      "checkedAt": "2026-12-08T10:06:51.033Z",
       "others": {
         "wowhead": {
           "id": 12997,
@@ -444346,7 +444346,7 @@
   },
   "94217": {
     "end": {
-      "checkedAt": "2026-12-07T19:28:32.655Z",
+      "checkedAt": "2026-12-08T10:06:51.418Z",
       "others": {
         "wowhead": {
           "id": 14508,
@@ -444434,7 +444434,7 @@
   },
   "94231": {
     "end": {
-      "checkedAt": "2026-12-07T19:28:32.686Z",
+      "checkedAt": "2026-12-08T10:06:51.423Z",
       "others": {
         "wowhead": {
           "id": 257317,
@@ -483516,7 +483516,7 @@
   },
   "98252": {
     "end": {
-      "checkedAt": "2026-12-07T19:29:46.737Z",
+      "checkedAt": "2026-12-08T10:06:51.761Z",
       "others": {
         "questie": {
           "id": null,
@@ -483724,7 +483724,7 @@
   },
   "98342": {
     "end": {
-      "checkedAt": "2026-12-07T19:29:49.043Z",
+      "checkedAt": "2026-12-08T10:06:51.784Z",
       "others": {
         "questie": {
           "id": null,
@@ -483810,7 +483810,7 @@
       ]
     },
     "start": {
-      "checkedAt": "2026-12-07T19:29:49.043Z",
+      "checkedAt": "2026-12-08T10:06:51.784Z",
       "others": {
         "questie": {
           "id": null,
@@ -484223,7 +484223,7 @@
   },
   "98394": {
     "end": {
-      "checkedAt": "2026-12-07T19:29:49.928Z",
+      "checkedAt": "2026-12-08T10:06:51.803Z",
       "others": {
         "questie": {
           "id": null,
@@ -484272,7 +484272,7 @@
   },
   "98396": {
     "end": {
-      "checkedAt": "2026-12-07T19:29:50.044Z",
+      "checkedAt": "2026-12-08T10:06:51.811Z",
       "others": {
         "questie": {
           "id": null,
@@ -484358,7 +484358,7 @@
       ]
     },
     "start": {
-      "checkedAt": "2026-12-07T19:29:50.044Z",
+      "checkedAt": "2026-12-08T10:06:51.811Z",
       "others": {
         "questie": {
           "id": null,
@@ -484448,7 +484448,7 @@
   },
   "98405": {
     "end": {
-      "checkedAt": "2026-12-07T19:29:50.551Z",
+      "checkedAt": "2026-12-08T10:06:51.819Z",
       "others": {
         "questie": {
           "id": null,
@@ -487124,7 +487124,7 @@
   },
   "98731": {
     "start": {
-      "checkedAt": "2026-12-07T19:29:52.751Z",
+      "checkedAt": "2026-12-08T10:06:51.847Z",
       "others": {
         "questie": {
           "id": null,
@@ -487173,7 +487173,7 @@
   },
   "98739": {
     "start": {
-      "checkedAt": "2026-12-07T19:29:52.949Z",
+      "checkedAt": "2026-12-08T10:06:51.849Z",
       "others": {
         "questie": {
           "id": null,
