@@ -114,6 +114,10 @@ export function questChoice(route, aggregate) {
   };
 }
 
+const listed = (x) => (Array.isArray(x) ? x : Object.values(x ?? {}));
+
+export const dropped = (run) => ({ orphans: listed(run.orphans), skipped: listed(run.skipped) });
+
 const f1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '-');
 const f0 = (v) => (Number.isFinite(v) ? Math.round(v).toString() : '-');
 
@@ -133,6 +137,8 @@ export function formatRuns(faction, runs) {
       for (const r of bandRows(run, bands)) {
         lines.push(`${key} | ${r.band} | ${source} | ${f1(r.hours)} | ${f0(r.xpPerHour)} | ${r.turnins} | ${r.zones} | ${r.crossings} | ${r.flights} | ${f1(r.perStop)} | ${r.held}/${r.accepts} | ${f0(100 * r.grindShare)} | ${f0(100 * r.travelShare)}`);
       }
+      const d = dropped(run);
+      lines.push(`${key} | ${source} accepted and never turned in ${d.orphans.length} (${d.orphans.slice(0, 10).join(' ')}); accepted after their turn-in band ${d.skipped.length} (${d.skipped.slice(0, 10).join(' ')})`);
       if (run.ended) lines.push(`${key} | ${source} ran out of steps at ${run.ended}${run.stuck ? `, stuck on ${run.stuck}` : ''}`);
       else if (run.stuck) lines.push(`${key} | ${source} stuck on ${run.stuck}`);
     }
@@ -148,15 +154,15 @@ export function formatRuns(faction, runs) {
 export function summary(runs) {
   const out = {};
   for (const source of [...new Set(runs.map((r) => r.source))]) {
-    const rows = runs.filter((r) => r.source === source).map((r) => bandRows(r, [[r.from, r.to - 1]])[0]);
+    const rows = runs.filter((r) => r.source === source).map((r) => ({ ...bandRows(r, [[r.from, r.to - 1]])[0], orphans: dropped(r).orphans.length, skipped: dropped(r).skipped.length }));
     const mean = (k) => rows.reduce((n, r) => n + r[k], 0) / rows.length;
     out[source] = { runs: rows.length, hours: mean('hours'), xpPerHour: mean('xpPerHour'), zones: mean('zones'), crossings: mean('crossings'),
-      perStop: mean('perStop'), travelShare: mean('travelShare'), held: mean('held') };
+      perStop: mean('perStop'), travelShare: mean('travelShare'), held: mean('held'), orphans: mean('orphans'), skipped: mean('skipped') };
   }
   return out;
 }
 
-const formatSummary = (faction, s) => Object.entries(s).map(([source, m]) => `${faction} ${source}: ${m.runs} runs, mean ${f1(m.hours)} h, ${f0(m.xpPerHour)} xp/h, ${f1(m.zones)} zone changes, ${f1(m.crossings)} crossings, ${m.perStop.toFixed(2)} turn-ins/stop, ${f0(100 * m.travelShare)}% travel, ${f1(m.held)} held accepts`).join('\n');
+const formatSummary = (faction, s) => Object.entries(s).map(([source, m]) => `${faction} ${source}: ${m.runs} runs, mean ${f1(m.hours)} h, ${f0(m.xpPerHour)} xp/h, ${f1(m.zones)} zone changes, ${f1(m.crossings)} crossings, ${m.perStop.toFixed(2)} turn-ins/stop, ${f0(100 * m.travelShare)}% travel, ${f1(m.held)} held accepts, ${f1(m.orphans)} accepted never turned in, ${f1(m.skipped)} accepted after their turn-in band`).join('\n');
 
 async function main() {
   const { values } = parseArgs({ options: { faction: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, source: { type: 'string' }, json: { type: 'boolean' }, out: { type: 'string' }, addons: { type: 'string' }, map: { type: 'string' }, all: { type: 'boolean' } } });

@@ -76,7 +76,7 @@ local function run(spec)
   E.setClass(spec.class)
   local ctx = { class = spec.class, race = spec.race, faction = __faction, game = "FOREVER", gender = "MALE", locale = "enUS",
     variant = "standard", mode = "fast", skipped = {} }
-  local S = { done = {}, inLog = {}, complete = {}, obj = {}, level = spec.from, into = 0 }
+  local S = { done = {}, inLog = {}, complete = {}, obj = {}, level = spec.from, into = 0, acceptedAt = {} }
   E.log.done, E.log.inLog, E.log.complete, E.log.objDone = S.done, S.inLog, S.complete, S.obj
   local function objectives(q) local i = E.info(q) return i and i.objectives or {} end
   local state = {
@@ -117,7 +117,18 @@ local function run(spec)
     end
   end
 
-  local out = { levels = {}, quests = {}, trace = {}, ended = nil, iterations = 0, startMap = spec.startMap }
+  local out = { levels = {}, quests = {}, trace = {}, ended = nil, iterations = 0, startMap = spec.startMap, skipped = {} }
+  local turninTop = {}
+  local function indexTurnin(step, top)
+    for _, e in ipairs(step.elements) do
+      if e.kind == "turnin" and e.questId and top and (turninTop[e.questId] or -1) < top then turninTop[e.questId] = top end
+    end
+  end
+  if steps then
+    for _, step in ipairs(steps) do indexTurnin(step, step.top) end
+  else
+    for _, g in ipairs(__routes.aggregate) do for _, step in ipairs(g.steps) do indexTurnin(step, g.to) end end
+  end
   local function at(level)
     out.levels[level] = out.levels[level] or { seconds = 0, travel = 0, work = 0, quest = 0, kill = 0, grind = 0, grindSeconds = 0,
       turnins = 0, stops = 0, zones = 0, crossings = 0, held = 0, flights = 0, accepts = 0 }
@@ -292,8 +303,10 @@ local function run(spec)
       local a = E.holds and E.holds:Assess(q, S.level)
       if a and a.held then at(S.level).held = at(S.level).held + 1 end
       at(S.level).accepts = at(S.level).accepts + 1
+      if turninTop[q] and step.first and turninTop[q] < step.first then out.skipped[#out.skipped + 1] = q end
       talk(q, places, info and (info.starts or npcPlaces(info.starters)) or {}, false)
       S.inLog[q] = true
+      S.acceptedAt[q] = S.level
     elseif e.kind == "complete" then
       local list = objectives(q)
       if e.objective and list[e.objective] then
@@ -320,6 +333,11 @@ local function run(spec)
     spent.travel, spent.work, spent.grindSeconds = 0, 0, 0
   end
   out.level, out.into = S.level, S.into
+  out.orphans = {}
+  for q in pairs(S.inLog) do
+    if S.acceptedAt[q] < spec.to - 1 then out.orphans[#out.orphans + 1] = q end
+  end
+  table.sort(out.orphans)
   return out
 end
 

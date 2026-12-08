@@ -6,7 +6,7 @@ import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
 import { savePath } from '../tools/journal.mjs';
 import { globalAsJson, readGlobals } from '../tools/lua.mjs';
 import { aggregateGuides, auditFaction, defaultFrames } from '../tools/route-audit.mjs';
-import { bandRows, benchFaction, MODEL, questChoice, storeFacts, summary } from '../tools/route-bench.mjs';
+import { bandRows, benchFaction, dropped, MODEL, questChoice, storeFacts, summary } from '../tools/route-bench.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const frames = defaultFrames();
@@ -128,3 +128,13 @@ for (const faction of ['Horde', 'Alliance']) {
     assert.deepEqual(wrong.slice(0, 10), [], `${wrong.length} steps`);
   });
 }
+
+test('on real data, a walk of the aggregate turns in every quest it accepts in the 1-9 band (Orc Warrior, Undead Priest)', { skip: noData }, async () => {
+  const runs = [...await benchFaction('Horde', { frames, starts: [['Orc', 'WARRIOR'], ['Scourge', 'PRIEST']], sources: ['aggregate'] })];
+  for (const r of runs) {
+    const accepted = new Map(r.trace.filter((t) => t.kind === 'accept').map((t) => [t.questId, t.level]));
+    const turnedIn = new Set(r.trace.filter((t) => t.kind === 'turnin').map((t) => t.questId));
+    assert.deepEqual([...accepted].filter(([q, l]) => l < 10 && !turnedIn.has(q)).map(([q]) => q), [], `${r.race} ${r.class}`);
+    assert.deepEqual(dropped(r).skipped, [], `${r.race} ${r.class} accepts no quest after its turn-in band`);
+  }
+});
