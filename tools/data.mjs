@@ -151,9 +151,11 @@ export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {
  * NPC records -> the hostile mobs the threat check reads: rows = [[npcId, minLevel, maxLevel, classification, react,
  * family, name]] for an NPC hostile to either faction (extra.react [alliance, horde], -1 hostile), with a level and a
  * spawn or a patrol; maps = { [uiMapId]: { ids, cells: { [cellKey]: packed }, paths: [packed] } }, `patrols` as
- * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs.
+ * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs. An NPC a spell
+ * summons in combat (its name in `summons`, summonNames) or one `absent` names (readAbsentMobs) is left out: it is not
+ * standing there before a pull.
  */
-export function compileMobs(records, { patrols = new Map() } = {}) {
+export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set() } = {}) {
   let skipped = 0;
   const rows = [];
   const byMap = new Map();
@@ -165,9 +167,10 @@ export function compileMobs(records, { patrols = new Map() } = {}) {
     }
     const react = field(r, 'extra.react');
     const level = field(r, 'level');
-    const spawns = field(r, 'spawns') ?? [];
+    const standing = !summons.has(field(r, 'name')) && !absent.has(r.id);
+    const spawns = standing ? field(r, 'spawns') ?? [] : [];
     if (!Array.isArray(react) || !(react[0] === -1 || react[1] === -1)) continue;
-    const paths = patrols.get(r.id) ?? [];
+    const paths = standing ? patrols.get(r.id) ?? [] : [];
     if (typeof level !== 'number' || level <= 0 || (spawns.length === 0 && paths.length === 0)) continue;
     const cls = field(r, 'extra.classification');
     rows.push([r.id, field(r, 'minLevel') ?? level, level, CLASSIFICATIONS.has(cls) ? cls : 0,
@@ -292,6 +295,25 @@ function buildQuestsDomain({ storeDir, addonsDir, zoneRows, overridesPath = join
   return buildQuests({ storeDir, addonsDir, zoneRows, factionNames: FACTIONS, extraObjectIds, log });
 }
 
+/**
+ * The names of the NPCs a spell summons for a fight: a Forever spell whose description starts "Summons", not a mount
+ * ("rideable") nor a companion ("accompany").
+ */
+export function summonNames(spells) {
+  const out = new Set();
+  for (const r of spells) {
+    const text = field(r, 'extra.description') ?? '';
+    if (/^Summons\b/.test(text) && !/rideable|accompany/.test(text) && field(r, 'name')) out.add(field(r, 'name'));
+  }
+  return out;
+}
+
+/** The npc ids data/overrides/mobs.json lists as not standing in the world. */
+export function readAbsentMobs(path = join(repoRoot, 'data', 'overrides', 'mobs.json')) {
+  if (!existsSync(path)) return new Set();
+  return new Set(JSON.parse(readFileSync(path, 'utf8')).absent.flatMap((group) => group.ids));
+}
+
 async function readType(storeDir, type) {
   const path = join(storeDir, `${type}.jsonl`);
   if (!existsSync(path)) throw new Error(`no ${type}.jsonl in ${storeDir}: run node tools/forever.mjs --daily first`);
@@ -353,7 +375,8 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
     if (d.name === 'mobs') {
       const found = patrols ?? (addonsDir ? await readPatrols(addonsDir, { zoneRows, records }) : new Map());
       log(`patrols mobs=${found.size} paths=${[...found.values()].reduce((n, l) => n + l.length, 0)}`);
-      options = { patrols: found };
+      const summons = existsSync(join(storeDir, 'spell.jsonl')) ? summonNames(await readType(storeDir, 'spell')) : new Set();
+      options = { patrols: found, summons, absent: readAbsentMobs() };
     }
     const result = d.compile(records, options);
     if (d.name === 'zones') zoneRows = result.rows;
