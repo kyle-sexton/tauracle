@@ -28,14 +28,72 @@ export function uiMapTypes(csv) {
  * The map types of the UiMap table tools/forever/db2.mjs last fetched: its url from <db2Dir>/manifest.json, its body
  * from the raw web cache. Reads no network; null when the manifest or the cached CSV is missing.
  */
-export function loadUiMapTypes({ db2Dir, rawCacheRoot }) {
+export function loadUiMapTypes(where) {
+  const csv = cachedTable(where, 'UiMap');
+  return csv === null ? null : uiMapTypes(csv);
+}
+
+function cachedTable({ db2Dir, rawCacheRoot }, table) {
   const manifestPath = join(db2Dir, 'manifest.json');
   if (!existsSync(manifestPath)) return null;
-  const url = JSON.parse(readFileSync(manifestPath, 'utf8')).tables?.UiMap?.url;
+  const url = JSON.parse(readFileSync(manifestPath, 'utf8')).tables?.[table]?.url;
   if (!url) return null;
   const { host, name } = slug(url, 'html');
   const path = join(rawCacheRoot, host, name);
-  return existsSync(path) ? uiMapTypes(rawBody(readFileSync(path, 'utf8'))) : null;
+  return existsSync(path) ? rawBody(readFileSync(path, 'utf8')) : null;
+}
+
+export function uiMapFrames(uiMapCsv, assignmentCsv) {
+  const maps = new Map();
+  for (const { values: v } of parseCsv(uiMapCsv).rows) {
+    const id = Number(v.ID);
+    if (Number.isInteger(id)) maps.set(id, { id, name: v.Name_lang, parent: Number(v.ParentUiMapID), type: Number(v.Type) });
+  }
+  for (const { values: v } of parseCsv(assignmentCsv).rows) {
+    const m = maps.get(Number(v.UiMapID));
+    if (!m) continue;
+    const ui = [v.UiMin_0, v.UiMin_1, v.UiMax_0, v.UiMax_1].map(Number);
+    const span = (ui[2] - ui[0]) * (ui[3] - ui[1]);
+    if (m.frame && m.frame.span >= span) continue;
+    const r = [0, 1, 3, 4].map((i) => Number(v[`Region_${i}`]));
+    m.frame = { span, inst: Number(v.MapID), u0: ui[0], v0: ui[1], u1: ui[2], v1: ui[3], minX: r[0], minY: r[1], maxX: r[2], maxY: r[3] };
+  }
+  const frame = (id) => maps.get(id)?.frame ?? null;
+  const up = (id, type) => {
+    for (let m = maps.get(id), n = 0; m && n < 8; m = maps.get(m.parent), n++) {
+      if (m.type === type) return m.id;
+      if (m.type < type) return null;
+    }
+    return null;
+  };
+  return Object.freeze({
+    map: (id) => maps.get(id) ?? null,
+    ids: () => [...maps.keys()],
+    toWorld(id, mx, my) {
+      const f = frame(id);
+      if (!f) return null;
+      const fx = (mx - f.u0) / (f.u1 - f.u0), fy = (my - f.v0) / (f.v1 - f.v0);
+      return { x: f.maxY - fx * (f.maxY - f.minY), y: f.maxX - fy * (f.maxX - f.minX), inst: f.inst };
+    },
+    toMap(id, w) {
+      const f = frame(id);
+      if (!f || (w.inst !== undefined && w.inst !== f.inst)) return null;
+      const fx = (f.maxY - w.x) / (f.maxY - f.minY), fy = (f.maxX - w.y) / (f.maxX - f.minX);
+      return { x: f.u0 + fx * (f.u1 - f.u0), y: f.v0 + fy * (f.v1 - f.v0) };
+    },
+    size(id) {
+      const f = frame(id);
+      return f ? { width: (f.maxY - f.minY) / (f.u1 - f.u0), height: (f.maxX - f.minX) / (f.v1 - f.v0) } : null;
+    },
+    zone: (id) => up(id, 3),
+    continent: (id) => up(id, 2),
+  });
+}
+
+export function loadUiMapFrames(where) {
+  const maps = cachedTable(where, 'UiMap');
+  const assignments = cachedTable(where, 'UiMapAssignment');
+  return maps === null || assignments === null ? null : uiMapFrames(maps, assignments);
 }
 
 const pointKey = (p) => `${p.uiMapId}:${p.x}:${p.y}`;
