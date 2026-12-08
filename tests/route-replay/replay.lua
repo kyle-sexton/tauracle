@@ -24,6 +24,9 @@ api.InCombat = function() return false end
 api.PlayerFaction = function() return __faction end
 api.PlayerClass = function() return current_class end
 api.Now = function() return 1 end
+api.Money = function() return nil end
+api.SkillRank = function() return nil end
+api.KnownSpell = function() return false end
 api.After = function(_, fn) fn() end
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
@@ -662,10 +665,9 @@ end
 local KNOWN = { Alliance = true, Horde = true, Human = true, Dwarf = true, Gnome = true, NightElf = true, Skyborne = true, Orc = true,
   Troll = true, Tauren = true, Undead = true, Scourge = true }
 for _, c in ipairs(CLASSES) do KNOWN[string.sub(c, 1, 1) .. string.lower(string.sub(c, 2))] = true end
--- Words that never match on Forever: RestedXP's off switches, other games' races and seasons, and the guide authors'
--- own typos (Dawrf, Palsadin), which RXPGuides never matches either.
+-- Words that never match on Forever: RestedXP's off switches and other games' races and seasons.
 local OFF = { skip = true, none = true, None = true, tbc = true, wotlk = true, sod = true, era = true, Sod = true, BloodElf = true,
-  Draenei = true, Blood = true, Elf = true, Dawrf = true, Palsadin = true }
+  Draenei = true, Blood = true, Elf = true }
 local function checkFilter(where, filter)
   if not filter then return end
   if string.find(filter, "--", 1, true) then fail("filter: holds a comment", where .. ": " .. filter) end
@@ -684,6 +686,7 @@ local function filters()
       checkFilter(id, step.filter)
       for _, e in ipairs(step.elements) do checkFilter(id .. " " .. e.kind, e.filter) end
       for _, g in ipairs(step.guards) do checkFilter(id .. " " .. g.kind, g.filter) end
+      for _, o in ipairs(step.optionalIf or {}) do checkFilter(id .. " optional", o.filter) end
     end
   end
 end

@@ -1,2 +1,5 @@
 [files]
 extend-exclude = ["data/overrides/*.json"]
+
+[default.extend-words]
+som = "som"

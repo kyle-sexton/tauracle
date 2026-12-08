@@ -34,6 +34,9 @@ local function abandoned()
   return c.route.abandoned
 end
 
+local SKILL_LINES = { firstaid = 129, blacksmithing = 164, leatherworking = 165, alchemy = 171, herbalism = 182, cooking = 185,
+  mining = 186, tailoring = 197, engineering = 202, enchanting = 333, fishing = 356, skinning = 393, lockpicking = 633 }
+
 local state = {
   -- Grey as the Quests slice judges it (Features/Quests/Rules.lua IsGrey: the game's difficulty when the client gives
   -- one, else the level rule); a quest of unknown level is never grey by level.
@@ -63,6 +66,21 @@ local state = {
   Objective = function(_, q, i) return api.QuestObjectiveDone(q, i) end,
   Objectives = function(_, q) return api.QuestObjectiveCount and api.QuestObjectiveCount(q) or nil end,
   Items = function(_, itemId) return api.ItemCount and api.ItemCount(itemId) or nil end,
+  Money = function() return api.Money and api.Money() or nil end,
+  Skill = function(_, name)
+    local line = SKILL_LINES[name]
+    if not line or not api.SkillRank then return nil end
+    return api.SkillRank(line) or -1
+  end,
+  KnowsSpell = function(_, spellId) return api.KnownSpell and api.KnownSpell(spellId) or false end,
+  GroupQuests = function() return ns.Features ~= nil and ns.Features:IsOn("routeGroupQuests") == true end,
+  MapId = function() return api.PlayerMapId and api.PlayerMapId() or nil end,
+  InArea = function(_, areaId, mapless)
+    local name = api.AreaName and api.AreaName(areaId)
+    if not name or not (api.ZoneText and api.SubZoneText) then return nil end
+    if mapless and api.PlayerMapId() then return false end
+    return name == api.ZoneText() or name == api.SubZoneText()
+  end,
   Level = function() return math.max(levelUp or 0, api.PlayerLevel() or 1) end,
   Xp = function() return api.PlayerXP() end,
   Bound = function(_, areaId) return api.BoundAt(areaId) end,
@@ -1820,6 +1838,7 @@ ns.Features:OnChange("deathArrow", redraw)
 ns.Features:OnChange("trainingStops", redraw)
 ns.Features:OnChange("classQuests", redraw)
 ns.Features:OnChange("routeTurnIns", redraw)
+ns.Features:OnChange("routeGroupQuests", redraw)
 ns.Features:OnChange("routeGrindFill", redraw)
 for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_MONEY" }) do
   ns.Events:On(event, function()
