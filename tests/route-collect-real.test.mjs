@@ -130,7 +130,7 @@ const DWARF = { faction: 'Alliance', race: 'Dwarf', class: 'WARRIOR', level: 12 
 
 test('a .collect of Bear Meat aims at the bears and lists only them, though the player stands among the spiders', { skip: skip('Alliance') }, async () => {
   const spider = { uiMapId: 1432, x: 0.462, y: 0.73 };
-  const r = await serve({ ...DWARF, quest: 418, done: [1], items: { 3172: 3, 3174: 3 }, step: '12-14 Loch Modan (Dwarf/Gnome)#45', stand: spider });
+  const r = await serve({ ...DWARF, quest: 418, done: [1], items: { 3172: 3, 3174: 3 }, step: '12-14 Loch Modan (Dwarf/Gnome)#47', stand: spider });
   assert.deepEqual(sourceOf(r, spider), ['Spider Ichor']);
   assert.ok(r.aim, 'no aim');
   assert.deepEqual(sourceOf(r, r.aim), ['Bear Meat'], JSON.stringify(r.aim));

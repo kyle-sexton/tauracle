@@ -78,8 +78,8 @@ test('a textOnly .collect (flags 1) does not hold the step: the Blue nest clicke
 
 test('a .collect ignores its objFlags as an objective: Bear Meat stays open after Boar Intestines are done', { skip: skip('Alliance') }, async () => {
   const r = await walk({ faction: 'Alliance', race: 'Dwarf', class: 'WARRIOR', level: 12, inLog: [418], objectives: { 418: [1] },
-    show: ['12-14 Loch Modan (Dwarf/Gnome)#45'] });
-  const step = r.steps['12-14 Loch Modan (Dwarf/Gnome)#45'];
+    show: ['12-14 Loch Modan (Dwarf/Gnome)#47'] });
+  const step = r.steps['12-14 Loch Modan (Dwarf/Gnome)#47'];
   assert.ok(step, 'the Bear Meat step is in the chain');
   assert.ok(step.open.includes('complete:418=open'), `Bear Meat still to collect: ${step.open}`);
 });
