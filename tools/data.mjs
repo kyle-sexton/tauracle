@@ -151,9 +151,7 @@ export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {
  * NPC records -> the hostile mobs the threat check reads: rows = [[npcId, minLevel, maxLevel, classification, react,
  * family, name]] for an NPC hostile to either faction (extra.react [alliance, horde], -1 hostile), with a level and a
  * spawn or a patrol; maps = { [uiMapId]: { ids, cells: { [cellKey]: packed }, paths: [packed] } }, `patrols` as
- * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs. An NPC a spell
- * summons in combat (its name in `summons`, summonNames) or one `absent` names (readAbsentMobs) is left out: it is not
- * standing there before a pull.
+ * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs.
  */
 export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set() } = {}) {
   let skipped = 0;
@@ -295,10 +293,6 @@ function buildQuestsDomain({ storeDir, addonsDir, zoneRows, overridesPath = join
   return buildQuests({ storeDir, addonsDir, zoneRows, factionNames: FACTIONS, extraObjectIds, log });
 }
 
-/**
- * The names of the NPCs a spell summons for a fight: a Forever spell whose description starts "Summons", not a mount
- * ("rideable") nor a companion ("accompany").
- */
 export function summonNames(spells) {
   const out = new Set();
   for (const r of spells) {
@@ -308,7 +302,6 @@ export function summonNames(spells) {
   return out;
 }
 
-/** The npc ids data/overrides/mobs.json lists as not standing in the world. */
 export function readAbsentMobs(path = join(repoRoot, 'data', 'overrides', 'mobs.json')) {
   if (!existsSync(path)) return new Set();
   return new Set(JSON.parse(readFileSync(path, 'utf8')).absent.flatMap((group) => group.ids));
