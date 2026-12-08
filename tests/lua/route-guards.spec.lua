@@ -19,6 +19,11 @@ local function state(opts)
     Skill = opts.skills and function(_, name) return opts.skills[name] or -1 end or nil,
     KnowsSpell = opts.spells and function(_, id) return opts.spells[id] == true end or nil,
     GroupQuests = opts.group ~= nil and function() return opts.group end or nil,
+    MapId = opts.map ~= nil and function() return opts.map end or nil,
+    InArea = opts.areas and function(_, id, mapless)
+      if mapless and opts.map then return false end
+      return opts.areas[id] == true
+    end or nil,
   }
 end
 
@@ -97,6 +102,30 @@ describe("Route guards as RestedXP reads them", function()
     expect(applies({ kind = "solo" }, state())).to_equal(true)
     expect(applies({ kind = "solo" }, state({ group = true }))).to_equal(false)
     expect(applies({ kind = "group", filter = "Rogue/Warrior" }, state(), shaman)).to_equal(true)
+  end)
+
+  it("skips a step in a listed zone, or with reverse outside all of them, and keeps it when the zone is unknown", function()
+    local inside = { kind = "zoneskip", maps = { 1456, 1412 } }
+    local outside = { kind = "zoneskip", maps = { 1458 }, reverse = true }
+    expect(applies(inside, state({ map = 1456 }))).to_equal(false)
+    expect(applies(inside, state({ map = 1412 }))).to_equal(false)
+    expect(applies(inside, state({ map = 1413 }))).to_equal(true)
+    expect(applies(outside, state({ map = 1458 }))).to_equal(true)
+    expect(applies(outside, state({ map = 1420 }))).to_equal(false)
+    expect(applies(inside, state())).to_equal(true)
+    expect(applies(outside, state())).to_equal(true)
+  end)
+
+  it("skips a step in a subzone, or with reverse outside it, and reads a mapless subzone only where the map is unknown", function()
+    local here = { kind = "subzoneskip", areaId = 87 }
+    local away = { kind = "subzoneskip", areaId = 16624, reverse = true }
+    expect(applies(here, state({ areas = { [87] = true } }))).to_equal(false)
+    expect(applies(here, state({ areas = {} }))).to_equal(true)
+    expect(applies(away, state({ areas = { [16624] = true } }))).to_equal(true)
+    expect(applies(away, state({ areas = {} }))).to_equal(false)
+    expect(applies(here, state())).to_equal(true)
+    local mapless = { kind = "subzoneskip", areaId = 87, mapless = true }
+    expect(applies(mapless, state({ map = 1429, areas = { [87] = true } }))).to_equal(true)
   end)
 
   it("counts a level guard as the step's own gate only for the characters its filter fits", function()

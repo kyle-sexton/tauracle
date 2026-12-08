@@ -74,6 +74,13 @@ local state = {
   end,
   KnowsSpell = function(_, spellId) return api.KnownSpell and api.KnownSpell(spellId) or false end,
   GroupQuests = function() return ns.Features ~= nil and ns.Features:IsOn("routeGroupQuests") == true end,
+  MapId = function() return api.PlayerMapId and api.PlayerMapId() or nil end,
+  InArea = function(_, areaId, mapless)
+    local name = api.AreaName and api.AreaName(areaId)
+    if not name or not (api.ZoneText and api.SubZoneText) then return nil end
+    if mapless and api.PlayerMapId() then return false end
+    return name == api.ZoneText() or name == api.SubZoneText()
+  end,
   Level = function() return math.max(levelUp or 0, api.PlayerLevel() or 1) end,
   Xp = function() return api.PlayerXP() end,
   Bound = function(_, areaId) return api.BoundAt(areaId) end,

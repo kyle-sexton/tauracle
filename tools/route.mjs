@@ -20,7 +20,7 @@ const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable']);
 const TEXT = new Set(['train', 'trainer', 'vendor', 'abandon', 'usespell', 'cast', 'equip', 'destroy', 'emote', 'stable']);
 const ANY_ID_GUARDS = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestTurnedIn', 'isQuestAvailable']);
-export const IGNORED = new Set(['mob', 'itemStat', 'zoneskip', 'subzoneskip',
+export const IGNORED = new Set(['mob', 'itemStat',
   'waypoint', 'zone', 'unitscan', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'timer',
   'aura', 'macro', 'bankdeposit', 'bronzetube', 'showwhiledead', 'addquestitem', 'bankwithdraw', 'clicknext', 'engrave', 'countdown']);
 const FILTER_TYPOS = { Palsadin: 'Paladin', Dawrf: 'Dwarf', Rogues: 'Rogue' };
@@ -359,6 +359,17 @@ function parseStep(lines, report, zones) {
       step.guards.push(withFilter({ kind: 'group', ...(size ? { size } : {}) }));
     } else if (directive === 'solo') {
       step.guards.push(withFilter({ kind: 'solo' }));
+    } else if (directive === 'zoneskip') {
+      const [names = '', flags = ''] = arg.replace(/--.*/, '').split(',').map((s) => s.trim());
+      const maps = names.split(/[+/]/).map((n) => resolveZone(n.trim(), zones));
+      if (maps.length && maps.every((m) => m !== undefined)) {
+        step.guards.push(withFilter({ kind: 'zoneskip', maps, ...(Number(flags) & 1 ? { reverse: true } : {}) }));
+      } else ignore(report, directive);
+    } else if (directive === 'subzoneskip') {
+      const [areaId, flags = 0] = numbers(arg);
+      if (areaId) {
+        step.guards.push(withFilter({ kind: 'subzoneskip', areaId, ...(flags & 1 ? { reverse: true } : {}), ...(flags & 2 ? { mapless: true } : {}) }));
+      } else ignore(report, directive);
     } else if (TEXT.has(directive)) {
       if (directive === 'train') {
         const [spellId, flags = 0] = numbers(arg);

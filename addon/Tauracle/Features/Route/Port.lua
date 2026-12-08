@@ -203,6 +203,20 @@ local GUARDS = {
   dungeon = function(g) return g.without == true end,
   group = function(_, state) return groupQuests(state) end,
   solo = function(_, state) return not groupQuests(state) end,
+  zoneskip = function(g, state)
+    local map = state.MapId and state:MapId()
+    if map == nil then return true end
+    local inside = false
+    for _, m in ipairs(g.maps) do
+      if m == map then inside = true end
+    end
+    return inside == (g.reverse == true)
+  end,
+  subzoneskip = function(g, state)
+    local inside = state.InArea and state:InArea(g.areaId, g.mapless)
+    if inside == nil then return true end
+    return inside == (g.reverse == true)
+  end,
   anyTurnedIn = function(g, state)
     for _, q in ipairs(g.questIds) do if state:Done(q) then return true end end
     return false

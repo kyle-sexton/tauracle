@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, repoRoot } from '../tools/config.mjs';
-import { compileGuideText, EXTRA_GUIDES, IGNORED, uncomment } from '../tools/route.mjs';
+import { compileGuideText, EXTRA_GUIDES, IGNORED, uncomment, zoneIds } from '../tools/route.mjs';
 
 let rxp;
 try { rxp = join(loadConfig().wowRoot, 'Interface', 'AddOns', 'RXPGuides'); } catch { rxp = undefined; }
 const installed = rxp && existsSync(join(rxp, 'Guides', 'GuideList-forever.xml'));
 
 const GUARD_KINDS = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable',
-  'maxlevel', 'money', 'itemcount', 'dungeon', 'group', 'solo']);
+  'maxlevel', 'money', 'itemcount', 'dungeon', 'group', 'solo', 'zoneskip', 'subzoneskip']);
+const NO_FOREVER_MAP = /^(Eversong Woods|Ghostlands|Silvermoon City)(,|$)/;
 const ANY_ID = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestTurnedIn', 'isQuestAvailable']);
 const TYPOS = { Palsadin: 'Paladin', Dawrf: 'Dwarf', Rogues: 'Rogue' };
 const SKIP_DIRECTIVES = ['itemStat', 'zoneskip', 'subzoneskip', 'money', 'itemcount', 'skill', 'dungeon', 'group', 'solo'];
@@ -34,6 +35,7 @@ function rawConditions(chunk) {
     const filterAt = ` ${rest}`.lastIndexOf(' << ');
     const filter = filterAt < 0 ? undefined : ` ${rest}`.slice(filterAt + 4).trim().replace(/\b(Palsadin|Dawrf|Rogues)\b/g, (w) => TYPOS[w]) || undefined;
     const arg = (filterAt < 0 ? rest : ` ${rest}`.slice(1, Math.max(filterAt, 1))).split(/\s*>>\s*/)[0];
+    if (directive === 'zoneskip' && NO_FOREVER_MAP.test(arg.trim())) continue;
     if (GUARD_KINDS.has(directive)) {
       const ids = arg.split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n !== 0);
       out.guards.push({ kind: directive, filter, ...(ANY_ID.has(directive) ? { ids } : {}) });
@@ -47,6 +49,7 @@ function rawConditions(chunk) {
 test('every RestedXP step condition compiles with its filter and quest ids', { skip: installed ? false : 'no installed RXPGuides' }, () => {
   const problems = [];
   let checked = 0;
+  const zones = zoneIds(readFileSync(join(rxp, '..', 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
   for (const file of guideFiles()) {
     const variant = file.startsWith('Guides/SurvivalGuide/') ? 'survival' : 'standard';
     const source = readFileSync(join(rxp, ...file.split('/')), 'utf8');
@@ -55,7 +58,7 @@ test('every RestedXP step condition compiles with its filter and quest ids', { s
       for (const chunk of chunks) {
         const want = rawConditions(chunk);
         if (!want.guards.length && !want.negative.length && !want.optional.length) continue;
-        const [step] = compileGuideText(`#name 1-2 Parity\nstep${chunk}`, { variant }).guide.steps;
+        const [step] = compileGuideText(`#name 1-2 Parity\nstep${chunk}`, { variant, zones }).guide.steps;
         if (!step) continue;
         checked += 1;
         const where = `${file}: ${chunk.split(/\r?\n/).find((l) => /^\s*\.(accept|turnin|complete)/.test(l))?.trim() ?? chunk.slice(0, 60)}`;
@@ -86,9 +89,9 @@ test('every RestedXP step condition compiles with its filter and quest ids', { s
 
 test('the step-skipping directives the compiler leaves out are the ones the parity ledger accounts for', () => {
   const left = SKIP_DIRECTIVES.filter((d) => IGNORED.has(d));
-  assert.deepEqual(left, ['itemStat', 'zoneskip', 'subzoneskip']);
+  assert.deepEqual(left, ['itemStat']);
   const ledger = JSON.parse(readFileSync(join(repoRoot, 'data', 'parity', 'RXPGuides.json'), 'utf8'));
   const rows = JSON.stringify(ledger);
   assert.match(rows, /"Gear gates on vendor steps \(itemStat\)"[^}]*"status": ?"waived"/);
-  assert.match(rows, /zoneskip/);
+  assert.match(rows, /"Zone skips on steps \(zoneskip, subzoneskip\)"[^}]*"status": ?"ported"/);
 });

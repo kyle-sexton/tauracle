@@ -47,6 +47,8 @@ local st = {
 if c.money then st.Money = function() return c.money end end
 if c.skills then st.Skill = function(_, name) return c.skills[name] or -1 end end
 if c.group then st.GroupQuests = function() return true end end
+if c.map then st.MapId = function() return c.map end end
+if c.area then st.InArea = function(_, a) return a == c.area end end
 local ctx = { class = c.class, race = c.race, faction = c.faction, level = c.level, game = "FOREVER", gender = 2,
   variant = c.variant or "standard", mark = c.mark and { id = c.mark } or nil }
 local steps = Port.Chain(__route.guides, ctx)
@@ -186,4 +188,20 @@ test('reward splits name every class: a Skyborne Paladin turns in 92528 and an A
   const shaman = await walk({ faction: 'Alliance', class: 'SHAMAN', race: 'Skyborne', level: 12, inLog: [92880], complete: [92880],
     probe: ['9-13 Zephras Isle V2#225'] });
   assert.ok(shaman.elements['9-13 Zephras Isle V2#225'].includes('turnin:92880=open'), JSON.stringify(shaman.elements));
+});
+
+test('.zoneskip passes a step while the player is in the zone it names, or with ,1 outside it', horde, async () => {
+  const undead = { faction: 'Horde', class: 'WARRIOR', race: 'Scourge', level: 13, mark: '12-14 Silverpine Forest#73', inLog: [6321], complete: [6321] };
+  assert.notEqual((await walk({ ...undead, map: 1458 })).upcoming[0], '12-14 Silverpine Forest#73', 'in Undercity');
+  assert.equal((await walk({ ...undead, map: 1421 })).upcoming[0], '12-14 Silverpine Forest#73', 'in Silverpine Forest');
+  const orc = { faction: 'Horde', class: 'WARRIOR', race: 'Orc', level: 11, mark: '10-12 Tirisfal (Orc/Troll)#40', inLog: [91920], probe: ['10-12 Tirisfal (Orc/Troll)#40'] };
+  assert.equal((await walk({ ...orc, map: 1458 })).applies['10-12 Tirisfal (Orc/Troll)#40'], true, 'inside Undercity');
+  assert.equal((await walk({ ...orc, map: 1420 })).applies['10-12 Tirisfal (Orc/Troll)#40'], false, 'outside Undercity');
+});
+
+test("a .subzoneskip 16624,1 turn-in is passed once the player is outside Shen'dar Village", horde, async () => {
+  const at = '1-9 Zephras Isle V2#165';
+  const base = { faction: 'Horde', class: 'WARRIOR', race: 'Skyborne', level: 6, mark: at, inLog: [92553, 92517], complete: [92553] };
+  assert.equal((await walk({ ...base, area: 16624 })).upcoming[0], at, 'in the village');
+  assert.notEqual((await walk({ ...base, area: 16626 })).upcoming[0], at, 'out in the Gustberry Lowlands');
 });
