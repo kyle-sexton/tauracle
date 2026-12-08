@@ -4,14 +4,17 @@
  * (Features/Route/Service.lua Route:Aim): an accept or turn-in at its giver's spawns, preferring the NPC the step
  * names; an objective at its objective spots. A step whose quest the data lacks, whose quest the faction cannot take,
  * whose named NPC does not give or take the quest, or whose data spot is off the guide's own point is a misdirection.
- * Usage: node tools/route-audit.mjs [--faction Horde|Alliance] [--addons <addon dir>] [--out <dir>] [--json]
+ * Usage: node tools/route-audit.mjs [--faction Horde|Alliance] [--addons <addon dir>] [--out <dir>] [--json] [--aggregate]
+ * --aggregate audits each faction's Aggregate.lua as well, with its accepts checked against the vetted store
+ * (questChoice); its spot-offs are not settled by QuestieDB, the source its points come from.
  * Exits 1 when any step misdirects.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from './config.mjs';
-import { globalAsJson } from './lua.mjs';
+import { globalAsJson, readGlobals } from './lua.mjs';
+import { readForeverFacts } from './route.mjs';
 import { loadAdapter, run, stubEngine } from './questie.mjs';
 
 export const NPC_YARDS = 40;
@@ -301,12 +304,46 @@ export function majority(finding, questie, limit = NPC_YARDS) {
   return 'split';
 }
 
-/** { findings, stats } for one faction, from the route, Tauracle_Data and Plan.lua under `addons`. */
-export async function auditFaction(faction, { addons = addonRoot } = {}) {
+/**
+ * The accepts of `guides` whose quest the vetted store (readForeverFacts) puts outside the faction's leveling route:
+ * "quest-event" (a world event), "quest-unwitnessed" (only QuestieDB or the client's db2 know it) and
+ * "quest-faction-store" (the store's winning faction is the other one).
+ */
+export function questChoice(guides, faction, facts) {
+  const letter = faction === 'Horde' ? 'H' : 'A';
+  const out = [];
+  guides.forEach((guide, gi) => guide.steps.forEach((step, si) => {
+    for (const e of step.elements) {
+      if (e.kind !== 'accept' || !e.questId) continue;
+      const f = facts.quests.get(e.questId) ?? {};
+      const kind = f.seasonal ? 'quest-event' : f.absent ? 'quest-unwitnessed'
+        : ['A', 'H'].includes(f.faction) && f.faction !== letter ? 'quest-faction-store' : null;
+      if (kind) out.push({ kind, guide: guide.name ?? guide.variant, gi: gi + 1, step: si + 1, element: 'accept', questId: e.questId, storeFaction: f.faction });
+    }
+  }));
+  return out;
+}
+
+/** The faction's aggregate guides from Tauracle_Route<Faction>/Aggregate.lua under `addons`. */
+export async function aggregateGuides(faction, addons = addonRoot) {
+  const src = readFileSync(join(addons, `Tauracle_Route${faction}`, 'Aggregate.lua'), 'utf8');
+  const { ns } = await readGlobals(`ns = {}
+assert(load([==[${src}]==]))("Tauracle_Route${faction}", ns)`, ['ns']);
+  return ns.GeneratedAggregate.factions[faction] ?? [];
+}
+
+/**
+ * { findings, stats } for one faction, from the route, Tauracle_Data and Plan.lua under `addons`; `aggregate` audits
+ * the faction's Aggregate.lua instead of its Route.lua.
+ */
+export async function auditFaction(faction, { addons = addonRoot, aggregate = false } = {}) {
   const routeFile = (f) => join(addons, `Tauracle_Route${f}`, 'Route.lua');
+  const aggregateFile = join(addons, `Tauracle_Route${faction}`, 'Aggregate.lua');
   const dataAddon = join(addons, 'Tauracle_Data');
   const plan = join(addons, 'Tauracle', 'Generated', 'Plan.lua');
-  for (const f of [routeFile(faction), join(dataAddon, 'Quests.lua'), plan]) if (!existsSync(f)) throw new Error(`missing ${f} (node tools/route.mjs, tools/data.mjs, tools/plan.mjs)`);
+  for (const f of [routeFile(faction), join(dataAddon, 'Quests.lua'), plan, ...(aggregate ? [aggregateFile] : [])]) {
+    if (!existsSync(f)) throw new Error(`missing ${f} (node tools/route.mjs [--aggregate], tools/data.mjs, tools/plan.mjs)`);
+  }
   const lua = await stubEngine({ faction });
   try {
     await loadAdapter(lua, { plan, dataAddon });
@@ -318,6 +355,11 @@ export async function auditFaction(faction, { addons = addonRoot } = {}) {
       if (!existsSync(routeFile(f))) continue;
       await run(lua, routeFile(f), `Tauracle_Route${f}/Route.lua`, `"Tauracle_Route${f}"`, '__scratch');
       await lua.doString(`for _, g in ipairs(__scratch.GeneratedRoute.guides) do __fitGuides[#__fitGuides + 1] = g end${f === faction ? '; __route = __scratch.GeneratedRoute' : ''}`);
+    }
+    if (aggregate) {
+      await lua.doString('__scratch = {}');
+      await run(lua, aggregateFile, `Tauracle_Route${faction}/Aggregate.lua`, `"Tauracle_Route${faction}"`, '__scratch');
+      await lua.doString(`__route = { guides = __scratch.GeneratedAggregate.factions[${JSON.stringify(faction)}] or {} }`);
     }
     await run(lua, join(addonRoot, 'Tauracle', 'Features', 'Route', 'Filter.lua'), 'Tauracle/Features/Route/Filter.lua', '"Tauracle"', '__tauracle');
     await lua.doString(`__races = {${RACES[faction].map((r) => JSON.stringify(r)).join(',')}}; __faction = ${JSON.stringify(faction)}`);
@@ -334,16 +376,19 @@ export async function auditFaction(faction, { addons = addonRoot } = {}) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { faction: { type: 'string' }, addons: { type: 'string' }, out: { type: 'string' }, json: { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { faction: { type: 'string' }, addons: { type: 'string' }, out: { type: 'string' }, json: { type: 'boolean' }, aggregate: { type: 'boolean' }, store: { type: 'string' } } });
   const factions = values.faction ? [values.faction] : ['Alliance', 'Horde'];
   const outDir = values.out ?? join(repoRoot, '.work', 'route-audit');
   mkdirSync(outDir, { recursive: true });
   let total = 0;
-  for (const faction of factions) {
-    const { findings, stats, pairs } = await auditFaction(faction, { addons: values.addons ?? addonRoot });
+  const facts = values.aggregate ? await readForeverFacts(values.store ?? join(repoRoot, 'data', 'forever', 'store')) : null;
+  const runs = factions.flatMap((faction) => [{ faction, name: faction }, ...(values.aggregate ? [{ faction, name: `${faction}.aggregate`, aggregate: true }] : [])]);
+  for (const { faction, name, aggregate } of runs) {
+    const { findings, stats, pairs } = await auditFaction(faction, { addons: values.addons ?? addonRoot, aggregate });
     const questie = questieNpcs(join(repoRoot, 'data', 'quests', faction));
-    const all = Array.isArray(findings) ? findings : [];
-    const settled = all.map((r) => (r.kind === 'spot-off' ? { ...r, wrong: majority(r, questie) } : r));
+    const all = (Array.isArray(findings) ? findings : []).map((r) => (aggregate ? { ...r, source: 'aggregate' } : r));
+    if (aggregate) all.push(...questChoice(await aggregateGuides(faction, values.addons ?? addonRoot), faction, facts).map((r) => ({ ...r, source: 'aggregate' })));
+    const settled = all.map((r) => (r.kind === 'spot-off' && !aggregate ? { ...r, wrong: majority(r, questie) } : r));
     const list = settled.filter((r) => r.wrong !== 'guide');
     stats.guideOnly = settled.length - list.length;
     stats.byKind = {};
@@ -352,10 +397,10 @@ async function main() {
       stats.byKind[k] = (stats.byKind[k] ?? 0) + 1;
     }
     total += list.length;
-    writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(list, null, 1));
-    writeFileSync(join(outDir, `${faction}.pairs.json`), JSON.stringify(pairs ?? []));
+    writeFileSync(join(outDir, `${name}.json`), JSON.stringify(list, null, 1));
+    writeFileSync(join(outDir, `${name}.pairs.json`), JSON.stringify(pairs ?? []));
     if (values.json) continue;
-    console.log(`${faction}: steps=${stats.steps} quest elements=${stats.elements} misdirecting=${list.length} ${JSON.stringify(stats.byKind ?? {})} guide-only=${stats.guideOnly} -> ${join(outDir, `${faction}.json`)}`);
+    console.log(`${name}: steps=${stats.steps} quest elements=${stats.elements} misdirecting=${list.length} ${JSON.stringify(stats.byKind ?? {})} guide-only=${stats.guideOnly} -> ${join(outDir, `${name}.json`)}`);
   }
   process.exitCode = total ? 1 : 0;
 }
