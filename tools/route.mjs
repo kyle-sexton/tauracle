@@ -2,7 +2,7 @@
 // LoadOnDemand addon per faction: addon/Tauracle_RouteHorde/Route.lua and addon/Tauracle_RouteAlliance/Route.lua.
 // RXPGuides' own code never loads; only its guide text is read.
 // Usage: node tools/route.mjs        (reads the installed RXPGuides, writes each faction's Route.lua)
-//        node tools/route.mjs --aggregate [--data data/quests] [--out <addon folder root, default addon/>] [--overrides <quests.json>]
+//        node tools/route.mjs --aggregate [--data data/quests] [--out <addon folder root, default addon/>] [--overrides <quests.json>] [--store data/forever/store]
 //          (each faction's QuestieDB quests that tools/questie.mjs writes to data/quests/<faction>, with the aggregated
 //          quest data of data/overrides/quests.json laid over them, per level band, into that faction's Aggregate.lua)
 // Compile settings are fixed per variant: standard = softcore, no season, auction house, normal XP rate;
@@ -13,7 +13,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
-import { readGlobals } from './lua.mjs';
+import { readJsonl } from './forever/lib/jsonl.mjs';
+import { globalAsJson, readGlobals } from './lua.mjs';
 import { compileQuestOverrides, OVERRIDE_KINDS } from './plan.mjs';
 
 const QUEST = new Set(['accept', 'turnin', 'complete']);
@@ -623,7 +624,18 @@ const FACTION_LETTER = { Horde: 'H', Alliance: 'A' };
 const QUEST_FLAG = { raid: 64, periodic: [4096, 32768, 65536] };
 const DANGER_RADIUS = 0.05;
 const DANGER_LEVELS = 3;
-const VERB = { creature: 'Kill', killcredit: 'Kill', object: 'Use', item: 'Collect', event: 'Go to', spell: 'Cast', reputation: 'Gain reputation' };
+const VERB = { creature: 'Kill', killcredit: 'Kill', object: 'Use', item: 'Collect', event: 'Go to', spell: 'Cast', reputation: 'Gain reputation with' };
+const CAPITAL_SIDE = { 1453: 'A', 1455: 'A', 1457: 'A', 1454: 'H', 1456: 'H', 1458: 'H' };
+const CAPITALS = new Set(Object.keys(CAPITAL_SIDE).map(Number));
+const CONTINENT_MAPS = new Set([1414, 1415]);
+const SIDELINE_GROUPS = new Set([5, 7]);
+const SIDELINE_SORTS = new Set([-22, -284, -641, -666]);
+const NO_FACTS = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {} };
+const STANDING_FLOOR = [[8, 42000], [7, 21000], [6, 9000], [5, 3000], [4, 0], [3, -3000], [2, -6000], [1, -42000]];
+const standingOf = ([factionId, value]) => {
+  const [standing, floor] = STANDING_FLOOR.find(([, f]) => value >= f) ?? STANDING_FLOOR.at(-1);
+  return { factionId, standing, ...(value > floor ? { value: value - floor } : {}) };
+};
 
 /** Bit test without 32-bit truncation: Forever's Skyborne race bits are 2^32 and 2^33. */
 const hasBit = (mask, bit) => Math.floor((mask ?? 0) / bit) % 2 === 1;
@@ -648,16 +660,21 @@ const onRoute = (points, routable) => (points ?? []).some((p) => routable.has(p.
 
 /**
  * Why a quest cannot be on a solo leveling route, or null; `unroutable` also says which end is off the route
- * (start, end or start+end). `routable` holds the uiMapIds of every band zone. An objective with no point on the
- * route does not exclude its quest: it becomes a text step (routableQuest).
+ * (start, end or start+end). `routable` holds the uiMapIds of every band zone and every zone map on a continent. An
+ * objective with no point on the route does not exclude its quest: it becomes a text step (routableQuest).
  */
-function exclusion(quest, xp, routable) {
+function exclusion(quest, xp, routable, facts) {
   if (hasBit(quest.flags, QUEST_FLAG.raid)) return { why: 'raid' };
   if (quest.skill) return { why: 'profession' };
   if (hasBit(quest.special, 1) || QUEST_FLAG.periodic.some((bit) => hasBit(quest.flags, bit))) return { why: 'repeatable' };
   if ((quest.objectives ?? []).some((o) => o.elite)) return { why: 'elite' };
   const known = xp.get(quest.id);
   if (known && known[1] <= 0) return { why: 'noxp' };
+  const fact = facts.quests.get(quest.id);
+  if (fact?.seasonal) return { why: 'event' };
+  if (fact?.sideline || SIDELINE_SORTS.has(quest.sort)) return { why: 'sideline' };
+  if (fact?.absent) return { why: 'absent' };
+  if (facts.battlegrounds.has(quest.sort)) return { why: 'pvp' };
   const ends = [onRoute(quest.starts, routable) ? null : 'start', onRoute(quest.ends, routable) ? null : 'end'].filter(Boolean);
   if (ends.length) return { why: 'unroutable', reason: ends.join('+') };
   return null;
@@ -691,19 +708,24 @@ export function levelGaps(guides, from, to) {
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** The point of `points` nearest `from` on the same map, and its distance (10 + when only other maps have one). */
-function nearest(points, from) {
+/**
+ * The point of `points` nearest `from` on the same map, and its distance (10 when only other maps have one, on `home`
+ * before its continent at 10.5 before the rest at 11).
+ */
+function nearest(points, from, home, continentOf = () => undefined) {
   let best = null;
   let bestDistance = Infinity;
+  const side = continentOf(home);
   for (const p of points) {
-    const d = from && p.uiMapId === from.uiMapId ? distance(p, from) : 10;
+    const d = from && p.uiMapId === from.uiMapId ? distance(p, from)
+      : p.uiMapId === home ? 10 : side !== undefined && continentOf(p.uiMapId) === side ? 10.5 : 11;
     if (d < bestDistance) [best, bestDistance] = [p, d];
   }
   return [best, bestDistance];
 }
 
 /** Every quest's accept, objectives and turn-in, each after what it needs, nearest open point next. */
-function orderTasks(quests, start) {
+function orderTasks(quests, start, home, continentOf) {
   const tasks = [];
   const inZone = new Set(quests.map((q) => q.id));
   for (const q of quests) {
@@ -721,7 +743,7 @@ function orderTasks(quests, start) {
     let pick = null;
     let pickDistance = Infinity;
     for (const t of open.length ? open : left) {
-      const [point, d] = t.points.length ? nearest(t.points, at) : [null, 0];
+      const [point, d] = t.points.length ? nearest(t.points, at, home, continentOf) : [null, 0];
       if (d < pickDistance) [pick, pickDistance] = [{ task: t, point }, d];
     }
     out.push(pick);
@@ -752,7 +774,7 @@ function startItemText({ name, from }) {
   return `Starts from ${name ?? 'an item'}${where}`;
 }
 
-function toStep({ task, point }, filter, xp, npcs, faction, band) {
+function toStep({ task, point }, filter, xp, npcs, faction, band, { factions = new Map(), reputation = new Map() } = {}) {
   const q = task.quest;
   const element = { kind: task.kind, questId: q.id, text: q.name };
   const step = { elements: [element], guards: [], warnings: [] };
@@ -765,11 +787,15 @@ function toStep({ task, point }, filter, xp, npcs, faction, band) {
     for (const p of q.preQuestGroup ?? []) step.guards.push({ kind: 'isQuestTurnedIn', questId: p });
     if (q.preQuestSingle?.length) step.guards.push({ kind: 'anyTurnedIn', questIds: q.preQuestSingle });
     if (q.exclusiveTo?.length) step.guards.push({ kind: 'noneTurnedIn', questIds: q.exclusiveTo });
+    const rep = reputation.get(q.id);
+    if (rep?.min) step.guards.push({ kind: 'minreputation', ...standingOf(rep.min) });
+    if (rep?.max) step.guards.push({ kind: 'belowreputation', ...standingOf(rep.max) });
   } else if (task.kind === 'complete') {
     const o = task.objective;
     element.objective = task.index;
     // No amount: QuestieDB stores none (an objective's `count` in older quest data is its map icon).
-    step.text = `${VERB[o.kind] ?? 'Complete'} ${o.text ?? o.name ?? q.name}`;
+    const named = o.kind === 'reputation' ? factions.get(o.id) : undefined;
+    step.text = `${VERB[o.kind] ?? 'Complete'} ${named ?? o.text ?? o.name ?? q.name}`;
   } else {
     step.text = 'Turn in';
   }
@@ -838,7 +864,7 @@ function tally(report, { quest, out, text }) {
 }
 
 /** One faction's data/quests rows as { usable quests, npcs, outcomes: [{ quest, out (exclusion), text }] }. */
-function routableQuests(maps, { overrides, xp, routable }) {
+function routableQuests(maps, { overrides, xp, routable, facts }) {
   const quests = new Map();
   const npcs = new Map();
   for (const map of maps) {
@@ -849,7 +875,7 @@ function routableQuests(maps, { overrides, xp, routable }) {
   const usable = [];
   const outcomes = [];
   for (const quest of [...quests.values()].sort((a, b) => a.id - b.id)) {
-    const out = exclusion(quest, xp, routable);
+    const out = exclusion(quest, xp, routable, facts);
     if (out) {
       outcomes.push({ quest, out, text: 0 });
       continue;
@@ -861,27 +887,147 @@ function routableQuests(maps, { overrides, xp, routable }) {
   return { usable, npcs: [...npcs.values()], outcomes };
 }
 
+function homesOf(quests, { bandOf, researched, routable, continentOf }) {
+  const mapsOf = (points) => [...new Set((points ?? []).map((p) => p.uiMapId).filter((id) => routable.has(id)))];
+  const homes = new Map();
+  const pending = [];
+  for (const q of quests) {
+    const band = bandOf(q);
+    if (!band) continue;
+    const work = [...(q.objectives ?? []).flatMap((o) => mapsOf(o.points)), ...mapsOf(q.ends)];
+    const votes = new Map();
+    for (const m of work) if (continentOf(m) !== undefined) votes.set(continentOf(m), (votes.get(continentOf(m)) ?? 0) + 1);
+    const side = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const starts = mapsOf(q.starts);
+    const near = starts.filter((m) => continentOf(m) === side);
+    const options = near.length ? near : starts;
+    const home = researched(band).find((m) => options.includes(m)) ?? options.find((m) => !CAPITALS.has(m))
+      ?? work.find((m) => !CAPITALS.has(m) && (side === undefined || continentOf(m) === side));
+    if (home !== undefined) homes.set(q.id, home);
+    else pending.push([q, options[0]]);
+  }
+  const linked = new Map();
+  const link = (a, b) => linked.set(a, [...(linked.get(a) ?? []), b]);
+  for (const q of quests) for (const p of [...(q.preQuestSingle ?? []), ...(q.preQuestGroup ?? [])]) { link(p, q.id); link(q.id, p); }
+  for (let pass = 0; pass < 3; pass += 1) {
+    for (const [q] of pending) {
+      const via = homes.has(q.id) ? undefined : (linked.get(q.id) ?? []).find((id) => homes.has(id));
+      if (via !== undefined) homes.set(q.id, homes.get(via));
+    }
+  }
+  for (const [q, fallback] of pending) if (!homes.has(q.id) && fallback !== undefined) homes.set(q.id, fallback);
+  return homes;
+}
+
+function carryAcross(guides, continentOf) {
+  const moves = guides.map(() => []);
+  let carried = 0;
+  guides.forEach((g, gi) => {
+    const home = continentOf(g.uiMapId);
+    if (home === undefined) return;
+    const keep = [];
+    for (const step of g.steps) {
+      const side = step.point && continentOf(step.point.uiMapId);
+      const later = (h, hi) => hi !== gi && h.from >= g.from;
+      const t = side !== undefined && side !== home
+        ? [guides.findIndex((h, hi) => later(h, hi) && h.uiMapId === step.point.uiMapId),
+          guides.findIndex((h, hi) => later(h, hi) && continentOf(h.uiMapId) === side)].find((i) => i >= 0) ?? -1 : -1;
+      if (t >= 0) {
+        moves[t].push(step);
+        carried += 1;
+      } else keep.push(step);
+    }
+    g.steps = keep;
+  });
+  guides.forEach((g, i) => { if (moves[i].length) g.steps = [...moves[i], ...g.steps]; });
+  return carried;
+}
+
 /**
- * The aggregate route: per faction, one guide per level band and zone of `leveling` (data/research/leveling-zones.json),
- * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first.
+ * What the vetted store (data/forever/store) adds to the aggregate's choice of quests: per quest its winning faction
+ * letter, whether it is a world-event quest (Wowhead category2 9), a sideline (professions, miscellaneous) and whether only QuestieDB or the client's db2 know
+ * it; the battleground areas; each zone map's continent; faction names.
+ */
+export async function readForeverFacts(storeDir) {
+  const facts = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {} };
+  const file = (name) => join(storeDir, `${name}.jsonl`);
+  if (existsSync(file('quest'))) {
+    for await (const r of readJsonl(file('quest'))) {
+      const fact = {};
+      if (typeof r.fields?.faction === 'string') fact.faction = r.fields.faction;
+      if (r.fields?.extra?.category2 === 9) fact.seasonal = true;
+      if (SIDELINE_GROUPS.has(r.fields?.extra?.category2) || SIDELINE_SORTS.has(r.fields?.extra?.category)) fact.sideline = true;
+      if (!Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
+      facts.quests.set(r.id, fact);
+    }
+  }
+  if (existsSync(file('zone'))) {
+    const maps = new Map();
+    for await (const r of readJsonl(file('zone'))) {
+      const extra = r.fields?.extra ?? {};
+      if (extra.zoneType === 'Battleground') facts.battlegrounds.add(r.id);
+      if (/\/maps\/\d+/.test(extra.url ?? '')) maps.set(r.id, extra);
+    }
+    for (const [id, extra] of maps) {
+      if (extra.type !== 3) continue;
+      let parent = extra.parentId;
+      for (let depth = 0; parent !== undefined && !CONTINENT_MAPS.has(parent) && depth < 4; depth += 1) parent = maps.get(parent)?.parentId;
+      if (CONTINENT_MAPS.has(parent)) facts.continents.set(id, parent);
+    }
+  }
+  if (existsSync(file('faction'))) {
+    for await (const r of readJsonl(file('faction'))) if (typeof r.fields?.name === 'string') facts.factions.set(r.id, r.fields.name);
+  }
+  return facts;
+}
+
+/** QuestieDB's reputation requirements for `faction`, loaded headlessly from `addonsDir`: quest id -> { min?, max? } ([factionId, value]). */
+export async function readQuestieReputation(addonsDir, faction) {
+  const { loadQuestieDB } = await import('./questie.mjs');
+  const { lua } = await loadQuestieDB(addonsDir, { faction });
+  try {
+    await lua.doString(`__rep = {} local Q = LibQuestieDB.Quest
+for _, id in ipairs(Q.GetAllIds()) do
+  local min, max = Q.Get(id, "requiredMinRep"), Q.Get(id, "requiredMaxRep")
+  if min or max then __rep[tostring(id)] = { min = min, max = max } end
+end`);
+    const rows = await globalAsJson(lua, '__rep');
+    return new Map(Object.entries(rows ?? {}).map(([id, r]) => [Number(id), r]));
+  } finally {
+    lua.global.close();
+  }
+}
+
+/**
+ * The aggregate route: per faction, one guide per level band and zone, the band's zones of `leveling`
+ * (data/research/leveling-zones.json) first, then every other zone where a quest of the band's levels is done,
+ * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first. A quest's zone
+ * is where it starts on the continent of its work, else where its work is, else its chain's; a quest's objectives and
+ * turn-in on another continent move to the first guide on that continent in the same or a later band. `forever`
+ * (readForeverFacts) leaves out world-event, unwitnessed, battleground and other-faction quests.
  * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
  * textObjectives count each quest id once, from the first faction whose rows hold it; report[faction] counts its own.
  */
-export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
+export function buildAggregate({ maps, leveling, zones, xp, overrides = {}, forever = NO_FACTS }) {
+  const facts = { ...NO_FACTS, ...forever };
   const unresolved = new Set();
+  const zoneNames = new Map();
+  for (const [name, id] of zones) if (!zoneNames.has(id)) zoneNames.set(id, name);
   const bandZones = (band) => band.zones.flatMap((name) => {
     const uiMapId = zones.get(name);
     if (uiMapId === undefined) unresolved.add(name);
     return uiMapId === undefined ? [] : [[name, uiMapId]];
   });
   const routable = new Set(Object.values(leveling.factions).flatMap((bands) => bands.flatMap((b) => bandZones(b).map(([, id]) => id))));
+  for (const id of facts.continents.keys()) routable.add(id);
+  const continentOf = (uiMapId) => facts.continents.get(uiMapId);
   const report = emptyTally();
   const counted = new Set();
   const prepared = new Map();
   const prepare = (rows) => {
-    if (!prepared.has(rows)) prepared.set(rows, routableQuests(rows, { overrides, xp, routable }));
+    if (!prepared.has(rows)) prepared.set(rows, routableQuests(rows, { overrides, xp, routable, facts }));
     return prepared.get(rows);
   };
   const factions = {};
@@ -893,24 +1039,39 @@ export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
       if (!counted.has(o.quest.id)) tally(report, o);
       counted.add(o.quest.id);
     }
+    const letter = FACTION_LETTER[faction];
+    const sideOf = (q) => facts.quests.get(q.id)?.faction;
+    const otherSide = (q) => ['A', 'H'].includes(sideOf(q)) && sideOf(q) !== letter;
+    const enemy = (p) => CAPITALS.has(p.uiMapId) && CAPITAL_SIDE[p.uiMapId] !== letter;
+    const friendly = (points) => (points?.some((p) => !enemy(p)) ? points.filter((p) => !enemy(p)) : points);
+    const fits = usable.filter((q) => questFilter(q, faction) !== null && !otherSide(q) && !q.starts.every(enemy))
+      .map((q) => ({ ...q, starts: friendly(q.starts), ends: friendly(q.ends) }));
+    const levelOf = (q) => (q.level > 0 ? q.level : q.requiredLevel);
+    const bandOf = (q) => bands.find((b) => levelOf(q) >= b.from && levelOf(q) <= b.to);
+    const homes = homesOf(fits, { bandOf, researched: (b) => bandZones(b).map(([, id]) => id), routable, continentOf });
     const guides = [];
     const placed = new Set();
     let previous = null;
     let pendingFrom = null;
     for (const band of bands) {
       const bandGuides = [];
-      for (const [zone, uiMapId] of bandZones(band)) {
-        const here = usable.filter((q) => {
-          const level = q.level > 0 ? q.level : q.requiredLevel;
-          return !placed.has(q.id) && level >= band.from && level <= band.to && questFilter(q, faction) !== null
-            && q.starts.some((p) => p.uiMapId === uiMapId);
-        });
+      const inBand = fits.filter((q) => bandOf(q) === band && homes.has(q.id));
+      const researched = bandZones(band);
+      const lead = continentOf(researched[0]?.[1]);
+      const counts = new Map();
+      for (const q of inBand) counts.set(homes.get(q.id), (counts.get(homes.get(q.id)) ?? 0) + 1);
+      const extra = [...counts.keys()].filter((id) => !researched.some(([, r]) => r === id))
+        .sort((a, b) => (continentOf(a) === lead ? 0 : 1) - (continentOf(b) === lead ? 0 : 1) || counts.get(b) - counts.get(a) || a - b)
+        .map((id) => [zoneNames.get(id) ?? `${id}`, id]);
+      for (const [zone, uiMapId] of [...researched, ...extra]) {
+        const here = inBand.filter((q) => !placed.has(q.id) && homes.get(q.id) === uiMapId);
         if (!here.length) continue;
         here.forEach((q) => placed.add(q.id));
         const first = [...here].sort((a, b) => a.level - b.level || a.id - b.id)[0];
-        const start = first.starts.find((p) => p.uiMapId === uiMapId);
+        const start = [...first.starts, ...(first.objectives ?? []).flatMap((o) => o.points ?? []), ...first.ends].find((p) => p.uiMapId === uiMapId);
         const mapNpcs = allNpcs.filter((n) => (n.points ?? []).some((p) => p.uiMapId === uiMapId));
-        const steps = orderTasks(here, start).map((t) => toStep(t, questFilter(t.task.quest, faction), xp, mapNpcs, faction, band));
+        const steps = orderTasks(here, start, uiMapId, continentOf).map((t) => toStep(t, questFilter(t.task.quest, faction), xp, mapNpcs, faction, band,
+          { factions: facts.factions, reputation: facts.reputation[faction] }));
         bandGuides.push({ name: '', faction, from: pendingFrom ?? band.from, to: band.to, zone, uiMapId, source: `QuestieDB;leveling-zones ${band.source ?? ''}`.trim(), steps });
       }
       if (bandGuides.length) {
@@ -924,10 +1085,12 @@ export function buildAggregate({ maps, leveling, zones, xp, overrides = {} }) {
       }
     }
     for (const g of guides) g.name = `${g.from}-${g.to} ${g.zone}`;
-    const offband = usable.filter((q) => !placed.has(q.id) && questFilter(q, faction) !== null).length;
-    factions[faction] = guides;
+    const carried = carryAcross(guides, continentOf);
+    const offband = fits.filter((q) => !placed.has(q.id)).length;
+    factions[faction] = guides.filter((g) => g.steps.length);
     report[faction] = {
       ...own,
+      otherFaction: usable.filter((q) => questFilter(q, faction) !== null && otherSide(q)).length, carried,
       bands: bands.length, maxLevel: Math.max(...bands.map((b) => b.to)), guides: guides.length,
       quests: placed.size, steps: guides.reduce((n, g) => n + g.steps.length, 0), offband,
       gaps: levelGaps(guides, Math.min(...bands.map((b) => b.from)), Math.max(...bands.map((b) => b.to))),
@@ -976,7 +1139,23 @@ const NO_DATA = (dir) => [
   '  2. node tools/route.mjs --aggregate',
 ].join('\n');
 
-async function aggregateMain({ data, out, listUnroutable, overridesPath }) {
+async function foreverWithReputation(store) {
+  const forever = await readForeverFacts(store);
+  let addons = null;
+  try {
+    addons = join(loadConfig().wowRoot, 'Interface', 'AddOns');
+  } catch {
+    addons = null;
+  }
+  if (!addons || !existsSync(join(addons, 'QuestieDB'))) {
+    console.error('no installed QuestieDB: quest reputation requirements are left off the aggregate route');
+    return forever;
+  }
+  for (const faction of FACTIONS) forever.reputation[faction] = await readQuestieReputation(addons, faction);
+  return forever;
+}
+
+async function aggregateMain({ data, out, listUnroutable, overridesPath, store }) {
   const maps = Object.fromEntries(FACTIONS.map((faction) => [faction, readQuestData(data, faction)]));
   if (FACTIONS.some((faction) => !maps[faction].length)) {
     console.error(NO_DATA(data));
@@ -992,13 +1171,14 @@ async function aggregateMain({ data, out, listUnroutable, overridesPath }) {
     leveling: JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8')),
     zones: zoneIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     xp: await readQuestXp(join(questie, 'QuestXP')),
+    forever: await foreverWithReputation(store),
   });
   const r = built.report;
   for (const faction of Object.keys(built.factions)) {
     const text = renderAggregateLua({ factions: { [faction]: built.factions[faction] }, asOf: built.asOf, sources: built.sources });
     writeFactionData(out, faction, 'Aggregate.lua', text);
     const f = r[faction];
-    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
+    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
   }
   const counts = (o) => Object.entries(o).map(([k, n]) => `${k}:${n}`).join(',');
   console.log(`excluded=${counts(r.excluded)}`);
@@ -1008,15 +1188,19 @@ async function aggregateMain({ data, out, listUnroutable, overridesPath }) {
 }
 
 const { values: cli } = import.meta.main
-  ? parseArgs({ options: { aggregate: { type: 'boolean' }, data: { type: 'string' }, out: { type: 'string' }, unroutable: { type: 'boolean' }, overrides: { type: 'string' } } })
+  ? parseArgs({ options: { aggregate: { type: 'boolean' }, data: { type: 'string' }, out: { type: 'string' }, unroutable: { type: 'boolean' }, overrides: { type: 'string' }, store: { type: 'string' } } })
   : { values: {} };
 
 if (import.meta.main && cli.aggregate) {
-  await aggregateMain({
+  aggregateMain({
     data: cli.data ?? join(repoRoot, 'data', 'quests'),
     out: cli.out ?? addonRoot,
     listUnroutable: cli.unroutable,
     overridesPath: cli.overrides ?? join(repoRoot, 'data', 'overrides', 'quests.json'),
+    store: cli.store ?? join(repoRoot, 'data', 'forever', 'store'),
+  }).catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
   });
 } else if (import.meta.main) {
   const addons = join(loadConfig().wowRoot, 'Interface', 'AddOns');

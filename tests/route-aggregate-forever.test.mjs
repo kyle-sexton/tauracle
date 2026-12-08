@@ -1,0 +1,141 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { buildAggregate, readForeverFacts } from '../tools/route.mjs';
+import { readGlobals } from '../tools/lua.mjs';
+import { aggregateFile, missingWalk, storeDir, walkAggregate } from './route-aggregate-walk.mjs';
+
+const zones = new Map([['The Barrens', 1413], ['Desolace', 1443], ['Hillsbrad Foothills', 1424], ['Orgrimmar', 1454], ['Undercity', 1458],
+  ['Stormwind City', 1453]]);
+const continents = new Map([[1413, 1414], [1443, 1414], [1454, 1414], [1424, 1415], [1458, 1415], [1453, 1415]]);
+const leveling = {
+  asOf: '2026-12-08',
+  sources: [],
+  factions: { Horde: [{ from: 30, to: 32, zones: ['Hillsbrad Foothills'] }, { from: 33, to: 34, zones: ['Desolace'] }] },
+};
+const at = (uiMapId, x = 0.5, y = 0.5) => ({ uiMapId, x, y });
+const quest = (id, level, starts, ends, objectives = [], extra = {}) => ({ id, name: `Quest ${id}`, level, requiredLevel: level - 2, races: 0, classes: 0, starts, ends,
+  objectives: objectives.map((points, i) => ({ kind: 'creature', id: id * 10 + i, name: `Mob ${id}`, elite: false, points })), ...extra });
+const xp = new Map();
+
+const QUESTS = [
+  quest(1, 30, [at(1424)], [at(1424)], [[at(1424, 0.4, 0.4)]]),
+  quest(2, 30, [at(1424)], [at(1424)], [[at(1424)]]),
+  quest(3, 30, [at(1424)], [at(1424)], [[at(1424)]], { sort: 3277 }),
+  quest(4, 31, [at(1424)], [at(1424)], [[at(1424)]]),
+  quest(5, 31, [at(1424)], [at(1424)], [[at(1424)]]),
+  quest(6, 31, [at(1424)], [at(1424)], [[at(1424)]]),
+  quest(7, 31, [at(1413)], [at(1413)], [[at(1413)]]),
+  quest(8, 33, [at(1454)], [at(1454)], [[at(1443)]]),
+  quest(9, 33, [at(1454)], [at(1454)]),
+  quest(10, 33, [at(1443)], [at(1443)], [[at(1443)]], { preQuestSingle: [9] }),
+  quest(11, 30, [at(1424)], [at(1413)], [[at(1424)]]),
+  quest(12, 32, [at(1424), at(1454)], [at(1413)]),
+  quest(13, 33, [at(1443)], [at(1443)], [[at(1443)]]),
+  quest(14, 30, [at(1453)], [at(1424)], [[at(1424)]]),
+  quest(15, 33, [at(1443)], [at(1443)], [], { objectives: [{ kind: 'reputation', id: 93, elite: false, points: [] }] }),
+];
+
+const facts = {
+  quests: new Map([[2, { seasonal: true }], [4, { absent: true }], [5, { faction: 'A' }], [6, { sideline: true }], [13, { faction: 'AH' }]]),
+  battlegrounds: new Set([3277]),
+  continents,
+  factions: new Map([[93, 'Magram Clan Centaur']]),
+  reputation: { Horde: new Map([[13, { min: [93, 3000] }], [15, { max: [92, 3000] }]]) },
+};
+
+const build = (forever = facts) => buildAggregate({ maps: [{ uiMapId: 0, quests: QUESTS, npcs: [] }], leveling, zones, xp, forever });
+const placed = (guides) => new Set(guides.flatMap((g) => g.steps.map((s) => s.elements[0].questId)));
+const where = (guides, kind, questId) => guides.find((g) => g.steps.some((s) => s.elements[0].kind === kind && s.elements[0].questId === questId))?.name;
+
+test('the store leaves out world-event, unwitnessed, sideline, battleground and other-faction quests', () => {
+  const { factions, report } = build();
+  const ids = placed(factions.Horde);
+  for (const q of [2, 3, 4, 5, 6]) assert.ok(!ids.has(q), `quest ${q} left out`);
+  for (const q of [1, 13]) assert.ok(ids.has(q), `quest ${q} kept`);
+  assert.deepEqual({ event: report.excluded.event, absent: report.excluded.absent, sideline: report.excluded.sideline, pvp: report.excluded.pvp },
+    { event: 1, absent: 1, sideline: 1, pvp: 1 });
+  assert.equal(report.Horde.otherFaction, 1);
+  const without = placed(build({}).factions.Horde);
+  for (const q of [2, 4, 5, 6]) assert.ok(without.has(q), `quest ${q} is only left out by the store`);
+});
+
+test('a quest of the band\'s levels off the band\'s zones gets a guide of its own zone after the named ones', () => {
+  const { factions } = build();
+  assert.deepEqual(factions.Horde.map((g) => g.name), ['30-32 Hillsbrad Foothills', '30-32 The Barrens', '33-34 Desolace']);
+  assert.equal(where(factions.Horde, 'accept', 7), '30-32 The Barrens');
+});
+
+test('a quest that starts in a capital joins the zone of its work, or its chain\'s; an enemy capital start is no start', () => {
+  const { factions } = build();
+  assert.equal(where(factions.Horde, 'accept', 8), '33-34 Desolace');
+  assert.equal(where(factions.Horde, 'accept', 9), '33-34 Desolace', 'a talk quest in the city follows the quest it opens');
+  assert.ok(!placed(factions.Horde).has(14), 'a quest given only in Stormwind is not for the Horde');
+});
+
+test('a start on the continent of the work wins, and a step on another continent moves to a guide there', () => {
+  const { factions, report } = build();
+  assert.equal(where(factions.Horde, 'accept', 12), '30-32 The Barrens', 'taken in Orgrimmar, not Hillsbrad, for a Barrens turn-in');
+  const accept12 = factions.Horde.flatMap((g) => g.steps).find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 12);
+  assert.equal(accept12.point.uiMapId, 1454);
+  assert.equal(where(factions.Horde, 'accept', 11), '30-32 Hillsbrad Foothills');
+  assert.equal(where(factions.Horde, 'turnin', 11), '30-32 The Barrens', 'the Barrens turn-in leaves the Hillsbrad guide');
+  assert.ok(report.Horde.carried >= 1);
+  for (const g of factions.Horde) {
+    for (const s of g.steps) if (s.point) assert.equal(continents.get(s.point.uiMapId), continents.get(g.uiMapId), `${g.name} ${s.elements[0].kind} ${s.elements[0].questId}`);
+  }
+});
+
+test('reputation requirements become accept guards and a reputation objective names its faction', () => {
+  const { factions } = build();
+  const steps = factions.Horde.flatMap((g) => g.steps);
+  const accept = (q) => steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === q);
+  assert.deepEqual(accept(13).guards.at(-1), { kind: 'minreputation', factionId: 93, standing: 5 });
+  assert.deepEqual(accept(15).guards.at(-1), { kind: 'belowreputation', factionId: 92, standing: 5 });
+  assert.equal(steps.find((s) => s.elements[0].kind === 'complete' && s.elements[0].questId === 15).text, 'Gain reputation with Magram Clan Centaur');
+});
+
+const loadAggregate = async (faction) => {
+  const src = readFileSync(aggregateFile(faction), 'utf8');
+  const { ns } = await readGlobals(`ns = {}\nassert(load([==[${src}]==]))("T", ns)`, ['ns']);
+  return ns.GeneratedAggregate.factions[faction];
+};
+const accepts = (guides) => guides.flatMap((g) => g.steps.filter((s) => s.elements[0].kind === 'accept').map((s) => ({ guide: g.name, step: s, q: s.elements[0].questId })));
+const realMissing = (faction) => missingWalk(faction).concat([join(storeDir, 'quest.jsonl')].filter((f) => !existsSync(f)));
+const skipReal = (faction) => (realMissing(faction).length ? `missing ${realMissing(faction).join(', ')}` : false);
+
+for (const faction of ['Horde', 'Alliance']) {
+  test(`real ${faction} aggregate: no accept of a world-event, unwitnessed, battleground or other-faction quest`, { skip: skipReal(faction) }, async () => {
+    const forever = await readForeverFacts(storeDir);
+    const letter = faction === 'Horde' ? 'H' : 'A';
+    const bad = accepts(await loadAggregate(faction)).filter(({ q }) => {
+      const f = forever.quests.get(q) ?? {};
+      return f.seasonal || f.absent || (['A', 'H'].includes(f.faction) && f.faction !== letter);
+    });
+    assert.deepEqual(bad.map(({ guide, q }) => `${guide}:${q}`), []);
+    const pvp = [8368, 8427, 8428, 8436, 8437, 98887, 98889, 8372, 8374, 8393, 8399, 8400, 98895, 8260];
+    assert.deepEqual(accepts(await loadAggregate(faction)).filter(({ q }) => pvp.includes(q)).map(({ guide, q }) => `${guide}:${q}`), []);
+  });
+}
+
+test('real Horde aggregate: capital quests are routed and Broken Tears waits for Magram reputation', { skip: skipReal('Horde') }, async () => {
+  const guides = await loadAggregate('Horde');
+  const steps = guides.flatMap((g) => g.steps);
+  const has = (kind, q) => steps.some((s) => s.elements[0].kind === kind && s.elements[0].questId === q);
+  for (const q of [550, 1136]) assert.ok(has('accept', q) && has('turnin', q), `quest ${q} (start or end in a capital) is routed`);
+  assert.ok(has('accept', 1432), 'Alliance Relations (Orgrimmar) opens the Desolace chain');
+  const tears = steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 1369);
+  assert.ok(tears.guards.some((g) => g.kind === 'minreputation' && g.factionId === 93 && g.standing === 5), JSON.stringify(tears.guards));
+});
+
+const WALKS = [['Horde', 'Tauren', 'DRUID', 1446, 30], ['Alliance', 'Human', 'WARRIOR', 1453, 33]];
+for (const [faction, race, cls, startMap, start] of WALKS) {
+  test(`real ${faction} aggregate walk ${start}-60: a step at every level, quests enough to level without grinding, few continent crossings`, { skip: skipReal(faction) }, async (t) => {
+    const w = await walkAggregate({ faction, race, cls, k: 2, start, startMap });
+    t.diagnostic(`k=2: ${w.steps} steps, ${w.quests} quests, ${w.crossings} crossings, ${(100 * w.dry / w.total).toFixed(1)}% of the XP ground at levels ${w.dryLevels.join(',') || 'none'}`);
+    assert.equal(w.empty, 0, 'the route always shows a step');
+    assert.ok(w.dry / w.total <= 0.05, `${(100 * w.dry / w.total).toFixed(1)}% of ${start}-60 ground with no quest`);
+    assert.ok(w.crossings <= 15, `${w.crossings} continent crossings`);
+  });
+}

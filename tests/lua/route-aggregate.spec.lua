@@ -113,13 +113,37 @@ describe("Aggregate adapter", function()
 
   it("gives the faction's steps band by band, each an aggregate step with its band's levels", function()
     local steps = ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1413 })
-    expect(#steps).to_equal(26)
+    expect(#steps).to_equal(26 + 59)
     expect({ steps[1].id, steps[1].guide, steps[1].variant, steps[1].first, steps[1].top }).to_equal({ "10-17 The Barrens#1", "10-17 The Barrens", "aggregate", 10, 17 })
     expect(steps[24].guide).to_equal("18-21 Stonetalon Mountains")
     expect(steps[23].guide).to_equal("10-17 The Barrens")
     local alliance = ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Alliance", uiMapId = 1439 })
-    expect(#alliance).to_equal(3)
+    expect(#alliance).to_equal(3 + 8 + 59)
     expect(alliance[1].guide).to_equal("10-16 Darkshore")
+  end)
+
+  it("ends the walk in one grind step per level, after every guide, with no band", function()
+    local steps = ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1413 })
+    local first, last = steps[27], steps[#steps]
+    expect({ first.id, first.guide, first.variant, first.top, first.text }).to_equal({ "Grind#2", "Grind", "aggregate", nil, "Grind to level 2" })
+    expect(first.elements).to_equal({ { kind = "xp", level = 2, text = "Grind to level 2" } })
+    expect(last.id).to_equal("Grind#60")
+  end)
+
+  it("puts the guides of bands the player has reached on his continent before those elsewhere, later bands after", function()
+    local saved = ns.GeneratedAggregate
+    local function guide(name, from, uiMapId) return { name = name, from = from, to = from + 2, uiMapId = uiMapId, steps = { { elements = {}, guards = {}, warnings = {} } } } end
+    ns.GeneratedAggregate = { factions = { Horde = {
+      guide("28-29 Hillsbrad", 28, 1424), guide("30-32 Arathi", 30, 1417), guide("30-32 Barrens", 30, 1413), guide("33-34 Desolace", 33, 1443),
+    } } }
+    continents[1424], continents[1443], continents[1417], continents[1446] = 1415, 1414, 1415, 1414
+    local order, seen = {}, {}
+    for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1446, level = 30 })) do
+      if step.guide ~= "Grind" and not seen[step.guide] then order[#order + 1], seen[step.guide] = step.guide, true end
+    end
+    continents[1446] = nil
+    ns.GeneratedAggregate = saved
+    expect(order).to_equal({ "30-32 Barrens", "28-29 Hillsbrad", "30-32 Arathi", "33-34 Desolace" })
   end)
 
   it("puts the zone the player stands in first inside a band, then zones on the player's continent", function()
@@ -130,13 +154,17 @@ describe("Aggregate adapter", function()
     } } }
     continents[1436], continents[1432], continents[1440] = 1415, 1415, 1414
     local source = ns.SourceAdapters.Aggregate.provides.RouteSource
-    local order = {}
-    for _, step in ipairs(source:StepsFor({ faction = "Alliance", uiMapId = 1411 })) do order[#order + 1] = step.guide end
-    expect(order).to_equal({ "10-16 Darkshore", "10-16 Westfall", "10-16 Loch Modan" })
-    order = {}
-    for _, step in ipairs(source:StepsFor({ faction = "Alliance", uiMapId = 1432 })) do order[#order + 1] = step.guide end
-    expect(order).to_equal({ "10-16 Loch Modan", "10-16 Westfall", "10-16 Darkshore" })
+    local function guidesFrom(uiMapId)
+      local order = {}
+      for _, step in ipairs(source:StepsFor({ faction = "Alliance", uiMapId = uiMapId })) do
+        if step.guide ~= "Grind" then order[#order + 1] = step.guide end
+      end
+      return order
+    end
+    local fromDurotar, fromLoch = guidesFrom(1411), guidesFrom(1432)
     ns.GeneratedAggregate = saved
+    expect(fromDurotar).to_equal({ "10-16 Darkshore", "10-16 Westfall", "10-16 Loch Modan" })
+    expect(fromLoch).to_equal({ "10-16 Loch Modan", "10-16 Westfall", "10-16 Darkshore" })
   end)
 
   it("fails the probe when the aggregate route did not load", function()
@@ -253,6 +281,60 @@ describe("Aggregate replay", function()
     expect(Port.Applies(oasis, ctx, state)).to_equal(true)
     game.done[117] = true
     expect(Port.Applies(oasis, ctx, state)).to_equal(false)
+  end)
+end)
+
+describe("Aggregate walk rules", function()
+  local function step(kind, questId, top, guards)
+    return { id = kind .. questId, variant = "aggregate", top = top, elements = { { kind = kind, questId = questId } }, guards = guards or {}, warnings = {} }
+  end
+  local function walkState(level, s)
+    return { Done = function(_, q) return s.done[q] == true end, InLog = function(_, q) return s.log[q] == true end,
+      Complete = function(_, q) return s.complete[q] == true end, Objective = function() return false end,
+      Objectives = function() return 1 end, Level = function() return level end, Standing = s.standing }
+  end
+  local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 35 }
+
+  it("keeps the objective and turn-in of a quest in the log after the player outlevels its band", function()
+    local steps = { step("accept", 1, 34), step("complete", 2, 34), step("turnin", 2, 34) }
+    local s = { done = {}, log = { [2] = true }, complete = {} }
+    expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("complete2")
+    s.complete[2] = true
+    expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("turnin2")
+    s.log[2], s.done[2] = nil, true
+    expect(Port.Current(steps, ctx, walkState(35, s))).to_be_nil()
+  end)
+
+  it("passes a turn-in whose quest is not finished, so work elsewhere comes first", function()
+    local steps = { step("turnin", 3, 40), step("accept", 4, 40) }
+    local s = { done = {}, log = { [3] = true }, complete = {} }
+    expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("accept4")
+  end)
+
+  it("holds an accept that needs a reputation until the player has the standing", function()
+    local friendly = { kind = "minreputation", factionId = 93, standing = 5 }
+    local steps = { step("accept", 5, 40, { friendly }), step("accept", 6, 40) }
+    local standing
+    local s = { done = {}, log = {}, complete = {}, standing = function() return standing end }
+    expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("accept6")
+    standing = 4
+    expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("accept6")
+    standing = 5
+    expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("accept5")
+    local below = { elements = {}, guards = { { kind = "belowreputation", factionId = 93, standing = 5 } } }
+    expect(Port.Applies(below, ctx, walkState(35, s))).to_equal(false)
+    standing = 4
+    expect(Port.Applies(below, ctx, walkState(35, s))).to_equal(true)
+    expect(Port.Applies(step("accept", 5, 40, { friendly }), ctx, walkState(35, { done = {}, log = {}, complete = {} }))).to_equal(true)
+  end)
+
+  it("shows a grind step to the next level once every guide step is done", function()
+    reset(19)
+    for q = 100, 120 do game.done[q] = true end
+    local current = Route:Current()
+    expect(current.provenance.sourceId).to_equal("Aggregate")
+    expect(current.value.id).to_equal("Grind#20")
+    expect(Route:View(current.value).text).to_equal("Grind to level 20")
   end)
 end)
 

@@ -66,6 +66,7 @@ local state = {
   Level = function() return math.max(levelUp or 0, api.PlayerLevel() or 1) end,
   Xp = function() return api.PlayerXP() end,
   Bound = function(_, areaId) return api.BoundAt(areaId) end,
+  Standing = function(_, factionId) return api.FactionStanding and (api.FactionStanding(factionId)) or nil end,
   KnowsFlight = function(_, location) return ns.Flights and ns.Flights:Knows(location) end,
   Waits = function(self, q)
     local p = prerequisites(q)

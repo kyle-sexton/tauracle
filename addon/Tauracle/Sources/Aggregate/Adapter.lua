@@ -13,7 +13,7 @@ end
 
 local cached = {}
 
-local function ordered(guides, here)
+local function ordered(guides, here, level)
   local index, hereContinent, list = {}, continent(here), {}
   for i, guide in ipairs(guides) do
     index[guide] = i
@@ -24,13 +24,24 @@ local function ordered(guides, here)
     if hereContinent and continent(guide.uiMapId) == hereContinent then return 1 end
     return 2
   end
+  local function reached(guide) return level ~= nil and guide.from <= level end
   table.sort(list, function(a, b)
-    if a.from ~= b.from then return a.from < b.from end
+    local wa, wb = reached(a), reached(b)
+    if wa ~= wb then return wa end
     local ra, rb = rank(a), rank(b)
+    if wa and ra ~= rb then return ra < rb end
+    if a.from ~= b.from then return a.from < b.from end
     if ra ~= rb then return ra < rb end
     return index[a] < index[b]
   end)
   return list
+end
+
+local grind = {}
+for level = 2, 60 do
+  local text = "Grind to level " .. level
+  grind[#grind + 1] = { id = "Grind#" .. level, guide = "Grind", index = level, variant = "aggregate",
+    elements = { { kind = "xp", level = level, text = text } }, guards = {}, warnings = {}, text = text }
 end
 
 local RouteSource = {}
@@ -39,16 +50,17 @@ function RouteSource:StepsFor(ctx)
   local d = data()
   local guides = d and d.factions and d.factions[ctx.faction]
   if not guides or #guides == 0 then return nil end
-  local key = tostring(ctx.faction) .. "|" .. tostring(ctx.uiMapId)
+  local key = tostring(ctx.faction) .. "|" .. tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level)
   if cached.data == d and cached.key == key then return cached.steps end
   local steps = {}
-  for _, guide in ipairs(ordered(guides, ctx.uiMapId)) do
+  for _, guide in ipairs(ordered(guides, ctx.uiMapId, ctx.level)) do
     for i, step in ipairs(guide.steps) do
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, "aggregate"
       step.first, step.top = guide.from, guide.to
       steps[#steps + 1] = step
     end
   end
+  for _, step in ipairs(grind) do steps[#steps + 1] = step end
   cached.data, cached.key, cached.steps = d, key, steps
   return steps
 end
