@@ -176,8 +176,8 @@ local APPLY = {
         o = { kind = KIND[w.kind] or w.kind, id = w.id, name = w.id and w.name or nil, text = not w.id and w.name or nil,
           count = w.count, points = {}, elite = false }
         if o.kind == "creature" and w.id then
-          local _, elite = npcPoints(lib, { w.id })
-          o.npcs, o.elite = { w.id }, elite
+          o.points, o.elite = npcPoints(lib, { w.id })
+          o.npcs = { w.id }
         end
       end
       out[i] = o

@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { globalAsJson } from '../lua.mjs';
+import { repoRoot } from '../config.mjs';
 import { readJsonl } from '../forever/lib/jsonl.mjs';
 
 export const FIELDS = {
@@ -86,11 +87,14 @@ const tenths = (v) => Math.max(0, Math.min(DIGITS.length ** 2 - 1, Math.round(v 
 export const packPoints = (points) => points.map(([x, y]) => digit2(tenths(x)) + digit2(tenths(y))).join('');
 
 /** An area-keyed point table ({ [areaId]: [[x, y]] }) on maps: { [uiMapId]: [[x, y]] }, an area no map holds dropped. */
-export function onMaps(byArea, areaToMap) {
+export function onMaps(byArea, areaToMap, entrances = new Map()) {
   const out = {};
   for (const [area, points] of entries(byArea)) {
     const uiMapId = areaToMap.get(Number(area));
-    if (!uiMapId) continue;
+    if (!uiMapId) {
+      for (const p of entrances.get(Number(area)) ?? []) (out[p.uiMapId] ??= []).push([p.x, p.y]);
+      continue;
+    }
     (out[uiMapId] ??= []).push(...list(points).map((p) => [at(p, 1), at(p, 2)]).filter(([x, y]) => typeof x === 'number' && typeof y === 'number'));
   }
   return out;
@@ -165,7 +169,7 @@ export function questLevelOf(record, field) {
 }
 
 /** One faction's QuestieDB rows as the rows Tauracle_Data ships, the store's winners laid over them; `stats` counts each store win. */
-function factionRows(q, { store, areaToMap, stats, frames }) {
+function factionRows(q, { store, areaToMap, stats, frames, entrances }) {
   const win = (kind, field, value) => {
     if (value === undefined) return undefined;
     stats[`${kind}.${field}`] = (stats[`${kind}.${field}`] ?? 0) + 1;
@@ -195,7 +199,7 @@ function factionRows(q, { store, areaToMap, stats, frames }) {
     r.name = win('npc', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
     r.minLevel = win('npc', 'minLevel', positive(storeWinner(s, 'minLevel'))) ?? r.minLevel;
     r.maxLevel = win('npc', 'maxLevel', positive(storeWinner(s, 'level'))) ?? r.maxLevel;
-    r.spawns = packedSpawns(win('npc', 'spawns', storeSpawns(s, frames)) ?? onMaps(r.spawns, areaToMap));
+    r.spawns = packedSpawns(win('npc', 'spawns', storeSpawns(s, frames)) ?? onMaps(r.spawns, areaToMap, entrances));
     r.waypoints = packedPaths(r.waypoints, areaToMap);
     out.npc.set(id, r);
   }
@@ -204,7 +208,7 @@ function factionRows(q, { store, areaToMap, stats, frames }) {
     const s = store.object?.get(id);
     const r = { ...row };
     r.name = win('object', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
-    r.spawns = packedSpawns(win('object', 'spawns', storeSpawns(s, frames)) ?? onMaps(r.spawns, areaToMap));
+    r.spawns = packedSpawns(win('object', 'spawns', storeSpawns(s, frames)) ?? onMaps(r.spawns, areaToMap, entrances));
     out.object.set(id, r);
   }
   for (const [key, row] of Object.entries(q.item ?? {})) {
@@ -249,10 +253,10 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
  * of the values both factions agree on; `factions[faction]` kind -> Map<id, { field: value }> the values only that
  * faction has (QuestieDB applies faction fixes). `rows` lists the quest ids; `stats` counts store wins per field.
  */
-export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], frames = new Map() }) {
+export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], frames = new Map(), entrances = new Map() }) {
   const names = Object.keys(factions);
   const stats = {};
-  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, frames })]));
+  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, frames, entrances })]));
   const kept = names.map((f) => keptIds(perFaction[f], extraObjectIds));
   const base = {}, delta = Object.fromEntries(names.map((f) => [f, {}]));
   for (const kind of KINDS) {
@@ -396,5 +400,10 @@ export async function buildQuests({ storeDir, addonsDir, zoneRows, factionNames,
   const eraPath = join(addonsDir, 'QuestieDB', 'src', 'support', 'eraToForever.lua');
   const frames = existsSync(eraPath) ? eraFrames(readFileSync(eraPath, 'utf8')) : new Map();
   log(`era frames uiMaps=${[...frames.keys()].join(',') || 'none'}`);
-  return compileQuests({ factions, store, areaToMap, extraObjectIds, frames });
+  return compileQuests({ factions, store, areaToMap, extraObjectIds, frames, entrances: readEntrances() });
+}
+
+export function readEntrances(path = join(repoRoot, 'data', 'overrides', 'entrances.json')) {
+  if (!existsSync(path)) return new Map();
+  return new Map(Object.entries(JSON.parse(readFileSync(path, 'utf8')).areas ?? {}).map(([area, a]) => [Number(area), a.points]));
 }
