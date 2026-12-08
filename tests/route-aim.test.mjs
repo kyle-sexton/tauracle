@@ -124,3 +124,12 @@ test("from Ashenvale a druid's key training stop flies to a Thunder Bluff traine
     assert.equal(r.point.uiMapId, 1456, `${id}: ${r.text}`);
   }
 });
+
+test('a Darkshore step RestedXP wrote on the Felwood map plans no walk out through Ashenvale from Auberdine', { skip: skipAlliance }, async () => {
+  const auberdine = { uiMapId: 1439, x: 0.37, y: 0.44 };
+  for (const [id, variant] of [['15-18 Darkshore#14', 'survival'], ['11-13 Darkshore (Night Elf)#22', 'survival'], ['20-21 Darkshore/Ashenvale#40', 'survival']]) {
+    const r = await alliance.probe(id, { race: 'NightElf', class: 'WARRIOR', level: 15, variant, from: auberdine });
+    assert.equal(r.guide?.uiMapId, 1439, id);
+    assert.equal(r.plan?.kind, 'step', `${id}: ${r.plan?.text}`);
+  }
+});

@@ -85,6 +85,45 @@ export function foreverFrame(uiMapId, name, x, y) {
   return [round4((fl - (cl - x * cw)) / fw), round4((ft - (ct - y * ch)) / fh)];
 }
 
+const OVERLAPPING = {
+  1439: { name: 'Darkshore', left: 2941.6665, top: 8333.333, w: 6549.9998, h: 4366.6665 },
+  1448: { name: 'Felwood', left: 1641.6666, top: 7133.333, w: 5749.9996, h: 3833.3333 },
+};
+
+const onMap = (r, wx, wy) => {
+  const x = (r.left - wx) / r.w, y = (r.top - wy) / r.h;
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [x, y] : null;
+};
+
+function worldOf(point) {
+  if (point.space === 'world') return [point.x, point.y];
+  const r = OVERLAPPING[point.uiMapId];
+  return point.zx === undefined ? null : [r.left - point.zx * r.w, r.top - point.zy * r.h];
+}
+
+export function rehomeGuide(steps) {
+  const points = new Set();
+  for (const step of steps) for (const p of [step.point, ...(step.points ?? [])]) if (p) points.add(p);
+  const count = {};
+  for (const p of points) count[p.uiMapId] = (count[p.uiMapId] ?? 0) + 1;
+  for (const p of points) {
+    if (!OVERLAPPING[p.uiMapId]) continue;
+    const w = worldOf(p);
+    if (!w) continue;
+    let best = p.uiMapId;
+    for (const id of Object.keys(OVERLAPPING).map(Number)) {
+      if ((count[id] ?? 0) > (count[best] ?? 0) && onMap(OVERLAPPING[id], ...w)) best = id;
+    }
+    if (best === p.uiMapId) continue;
+    if (p.space !== 'world') {
+      const [x, y] = onMap(OVERLAPPING[best], ...w);
+      Object.assign(p, { zone: OVERLAPPING[best].name, zx: round4(x), zy: round4(y) });
+    }
+    p.uiMapId = best;
+  }
+  return steps;
+}
+
 function parsePoint(arg, zones) {
   const comment = /--c:([^,]+),([\d.]+),([\d.]+)/.exec(arg);
   const world = WORLD.exec(arg);
@@ -367,7 +406,7 @@ function parseGuide(text, variant, faction, report, zones) {
     parsed.push({ step, keep: keepForVariant(tags, guide.variant) });
   }
   const keep = new Set(parsed.filter((p) => p.keep).map((p) => p.step));
-  guide.steps = keepSteps(parsed.map((p) => p.step), (step) => keep.has(step));
+  guide.steps = rehomeGuide(keepSteps(parsed.map((p) => p.step), (step) => keep.has(step)));
   return guide;
 }
 

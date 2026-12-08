@@ -62,3 +62,35 @@ test('every installed Classic-frame comment on Mulgore, Redridge and Stormwind c
   assert.ok(checked > 800, `checked ${checked}`);
   assert.ok(worst < 1, `worst ${worst.toFixed(1)} yd`);
 });
+
+const darkshoreZones = zoneIds(['    [148] = 1439, -- Darkshore', '    [361] = 1448, -- Felwood'].join('\n'));
+
+test("a guide's point on a neighbor map whose rectangle overlaps the guide's own zone compiles onto that zone", () => {
+  const text = ['#name Darkshore', ...Array.from({ length: 3 }, () => ['step', '    .goto Darkshore,36.6,45.6']).flat(),
+    'step', '    .goto Felwood,19.10,20.63', 'step', '    .goto 1448/1,577.92,6371.65'].join('\n');
+  const { guide } = compileGuideText(text, { zones: darkshoreZones });
+  const [felwood, world] = [guide.steps[3].point, guide.steps[4].point];
+  assert.equal(felwood.uiMapId, 1439);
+  assert.equal(felwood.zone, 'Darkshore');
+  assert.ok(Math.abs(felwood.zx - 0.366) < 0.002 && Math.abs(felwood.zy - 0.456) < 0.002, `${felwood.zx},${felwood.zy}`);
+  assert.deepEqual([world.uiMapId, world.x, world.y, world.space], [1439, 577.92, 6371.65, 'world']);
+  const felwoodGuide = ['#name Felwood', 'step', '    .goto Felwood,34.4,53.6', 'step', '    .goto Felwood,19.10,20.63'].join('\n');
+  const own = compileGuideText(felwoodGuide, { zones: darkshoreZones }).guide.steps;
+  assert.deepEqual(own.map((s) => [s.point.uiMapId, s.point.zx, s.point.zy]), [[1448, 0.344, 0.536], [1448, 0.191, 0.2063]]);
+});
+
+test('no installed Darkshore guide compiles a point onto Felwood', { skip: !existsSync(rxp) && 'RXPGuides not installed' }, () => {
+  const files = [join(rxp, 'Guides/SurvivalGuide/A-Classic-Alliance-11-20.lua'), join(rxp, 'Guides/SurvivalGuide/A-Classic-Alliance-11-16_NightElf.lua'),
+    join(rxp, 'Guides/forever/Alliance-11-20.lua'), join(rxp, 'Guides/forever/Alliance-Mage-12-21.lua')];
+  let felwood = 0, guides = 0;
+  for (const f of files) {
+    for (const body of readFileSync(f, 'utf8').split(/RXPGuides\.RegisterGuide\(/).slice(1)) {
+      const { guide } = compileGuideText(body, { variant: f.includes('Survival') ? 'survival' : 'standard', zones: darkshoreZones });
+      if (!/Darkshore/.test(guide.name ?? '')) continue;
+      guides += 1;
+      for (const s of guide.steps) for (const p of [s.point, ...(s.points ?? [])]) if (p?.uiMapId === 1448) felwood += 1;
+    }
+  }
+  assert.ok(guides >= 5, `guides ${guides}`);
+  assert.equal(felwood, 0);
+});
