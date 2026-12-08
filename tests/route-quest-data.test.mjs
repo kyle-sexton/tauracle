@@ -145,6 +145,15 @@ test('Mulgore, Redridge and Eastern Plaguelands npcs keep no Classic-frame copy 
   }
 });
 
+test('Redridge npcs whose own Forever spawn sits beside a converted copy keep only the Forever spawn', { skip }, async () => {
+  const out = await read('Alliance', { npcIds: [379, 903] });
+  for (const [id, copy] of [['379', [27, 45.6]], ['903', [31.6, 57.2]]]) {
+    const redridge = list(out.npcs[id]).filter((p) => p.uiMapId === 1433);
+    assert.ok(redridge.length > 0, `${id} has Redridge spawns`);
+    assert.ok(!near(redridge, 1433, copy[0] / 100, copy[1] / 100, 0.01), `${id} keeps its Classic-frame copy: ${JSON.stringify(redridge)}`);
+  }
+});
+
 test('quest levels follow the Forever change Wowhead logs, else the majority of the sources', { skip }, async () => {
   const out = await read('Alliance', { questIds: [631, 299] });
   assert.equal(out.quests['631'].requiredLevel, 26);

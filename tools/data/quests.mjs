@@ -135,8 +135,7 @@ export function withoutEraCopies(spawns, others, frames) {
   return spawns.filter((p) => {
     const frame = frames.get(p.uiMapId);
     if (!frame || own(p).length + 1 > FEW_SPAWNS) return true;
-    if (others.length) return near(p, others) || !near(toForever(frame, p), others);
-    return !near(toForever(frame, p), own(p));
+    return near(p, others) || !near(toForever(frame, p), [...others, ...own(p)]);
   });
 }
 

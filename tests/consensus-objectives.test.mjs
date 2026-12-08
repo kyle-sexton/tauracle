@@ -74,6 +74,8 @@ test('a Classic-frame copy of a spawn is dropped where QuestieDB or ForeverDB pl
   const era = { uiMapId: 1412, x: (47.4 - 7.0075) / 0.8348, y: (62.8 - 13.1539) / 0.8349 };
   assert.deepEqual(withoutEraCopies([forever, era], [forever], frames), [forever]);
   assert.deepEqual(withoutEraCopies([forever, era], [], frames), [forever]);
+  const fdbBeside = { uiMapId: 1412, x: forever.x + 0.61, y: forever.y };
+  assert.deepEqual(withoutEraCopies([forever, era], [fdbBeside], frames), [forever]);
   const elsewhere = { uiMapId: 1413, x: 10, y: 10 };
   assert.deepEqual(withoutEraCopies([elsewhere], [], frames), [elsewhere]);
 });
