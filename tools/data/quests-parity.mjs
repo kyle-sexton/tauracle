@@ -31,7 +31,6 @@ for i, id in ipairs(TauracleQuestieDB.Quest.GetAllIds()) do
       itemIds[o[1]] = true
       for _, n in ipairs(TauracleQuestieDB.Item.Get(o[1], "npcDrops") or {}) do
         npcIds[n] = true
-        __out.drops[o[1] .. ":" .. n] = both("DropRate", o[1], n)
       end
     end
   end
