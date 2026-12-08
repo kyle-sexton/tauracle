@@ -9,6 +9,7 @@ local api = ns.ClientApi
 local race = 96
 
 bit = { band = function(a, b)
+  a, b = a % 4294967296, b % 4294967296
   local out, place = 0, 1
   while a > 0 and b > 0 do
     if a % 2 == 1 and b % 2 == 1 then out = out + place end
