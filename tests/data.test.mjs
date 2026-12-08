@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildData, compileMobs, readAbsentMobs, summonNames } from '../tools/data.mjs';
@@ -97,6 +97,7 @@ const NPCS = [
   npc(3000, { name: 'Galak Mauler', level: 28, extra: { classification: 1, creatureType: 'Humanoid', react: [1, -1] }, spawns: [{ uiMapId: 1441, x: 14.9, y: 20.1 }] }),
   npc(3001, { name: 'Friendly Guard', level: 55, extra: { classification: 0, creatureType: 'Humanoid', react: [1, 1] }, spawns: [{ uiMapId: 1441, x: 14, y: 20 }] }),
   npc(3002, { name: 'Neutral Boar', level: 10, extra: { classification: 0, creatureType: 'Beast', react: [0, 0] }, spawns: [{ uiMapId: 1441, x: 14, y: 20 }] }),
+  npc(3005, { name: 'Town Tailor', level: 43, extra: { classification: 0, creatureType: 'Humanoid', react: [1, 0] }, spawns: [{ uiMapId: 1441, x: 50, y: 50 }] }),
   npc(3003, { name: 'No Spawns', level: 10, extra: { classification: 0, react: [-1, -1] }, spawns: [] }),
   npc(3004, { name: 'Unresolved Level', level: 10, extra: { classification: 0, react: [-1, -1] }, spawns: [{ uiMapId: 1441, x: 1, y: 1 }] },
     { level: { wowhead: 10, foreverdb: 12 } }),
@@ -135,22 +136,48 @@ test('an NPC a spell summons for a fight, or one listed as absent, is no standin
   assert.ok(readAbsentMobs().has(15816), 'data/overrides/mobs.json lists the Shimmering Flats invasion elites');
 });
 
-test('mobs compile only hostile, levelled, resolved NPCs with spawns, each spawn packed once in its 5% cell', async (t) => {
+test('mobs compile only hostile or neutral, levelled, resolved NPCs with spawns, each spawn packed once in its 5% cell', async (t) => {
   const { report, body } = await buildMobs(t);
   const { TauracleData } = await readGlobals(body, ['TauracleData']);
   const m = TauracleData.mobs;
-  assert.deepEqual(Object.keys(m.npcs).map(Number).sort((a, b) => a - b), [3000, 4249, 4548], 'friendly, neutral, spawnless and unresolved NPCs are left out');
+  assert.deepEqual(Object.keys(m.npcs).map(Number).sort((a, b) => a - b), [3000, 3002, 4249, 4548], 'friendly, spawnless and unresolved NPCs, and a townsman neutral to one faction and friendly to the other, are left out');
   assert.deepEqual(m.npcs[4548], [30, 30, 0, 1 * 4 + 1, m.families.indexOf('Hyena') + 1, 'Steelsnap']);
   assert.deepEqual(m.npcs[4249], [28, 29, 2, 1 * 4 + 0, m.families.indexOf('Hyena') + 1, 'Pesterhide "Snarler"']);
   assert.deepEqual(m.npcs[3000], [28, 28, 1, 3 * 4 + 1, m.families.indexOf('Humanoid') + 1, 'Galak Mauler']);
+  assert.deepEqual(m.npcs[3002], [10, 10, 0, 2 * 4 + 2, m.families.indexOf('Beast') + 1, 'Neutral Boar'], 'a neutral beast a quest sends the player to kill');
   const map = m.maps[1441];
-  assert.deepEqual(map.ids, [3000, 4249, 4548], 'per-map npc list sorted by id');
+  assert.deepEqual(map.ids, [3000, 3002, 4249, 4548], 'per-map npc list sorted by id');
   const cellOf = (x, y) => Math.floor(x / 5) * 21 + Math.floor(y / 5);
   const cell = cellOf(14.9, 20.1);
-  assert.equal(map.cells[cell], at(0) + at(1) + at(49) + at(1) + at(0) + at(3) + at(46) + at(0), 'Galak then Steelsnap, the duplicate spawn once');
-  assert.equal(map.cells[2 * 21 + 3], at(0) + at(2) + at(45) + at(49), 'the Snarler at y 19.9 sits in the cell above');
-  assert.equal(map.cells[3 * 21 + 5], at(0) + at(3) + at(20) + at(48), 'Steelsnap at 17, 29.8');
-  assert.equal(map.cells[20 * 21 + 0], at(0) + at(2) + at(0) + at(0), 'the map edge 100% stays in range');
-  assert.deepEqual(report.domains.mobs.rows, 3);
+  assert.equal(map.cells[cell], at(0) + at(1) + at(49) + at(1) + at(0) + at(2) + at(40) + at(0) + at(0) + at(4) + at(46) + at(0), 'Galak, the Boar, then Steelsnap, the duplicate spawn once');
+  assert.equal(map.cells[2 * 21 + 3], at(0) + at(3) + at(45) + at(49), 'the Snarler at y 19.9 sits in the cell above');
+  assert.equal(map.cells[3 * 21 + 5], at(0) + at(4) + at(20) + at(48), 'Steelsnap at 17, 29.8');
+  assert.equal(map.cells[20 * 21 + 0], at(0) + at(3) + at(0) + at(0), 'the map edge 100% stays in range');
+  assert.deepEqual(report.domains.mobs.rows, 4);
   assert.equal(report.domains.mobs.skipped, 1, 'the one NPC with an unresolved field');
+});
+
+const storeNpcs = join(import.meta.dirname, '..', 'data', 'forever', 'store', 'npc.jsonl');
+
+test('a mob Wowhead lists at the "??" placeholder level takes the level QuestieDB gives it; one no source levels stays a placeholder', { skip: existsSync(storeNpcs) ? false : 'no vetted store' }, () => {
+  const wanted = new Set([7846, 15204, 221204, 242605]);
+  const records = readFileSync(storeNpcs, 'utf8').split('\n').filter((l) => wanted.has(Number(l.slice(6, l.indexOf(','))))).map((l) => JSON.parse(l));
+  assert.equal(records.length, 4);
+  for (const r of records) assert.equal(r.fields.level, 9999, `the store keeps Wowhead's placeholder for ${r.fields.name}`);
+  const { rows } = compileMobs(records);
+  const level = Object.fromEntries(rows.map((r) => [r[0], [r[1], r[2]]]));
+  assert.deepEqual(level[7846], [60, 60], 'Teremus the Devourer: QuestieDB 60');
+  assert.deepEqual(level[15204], [63, 63], 'High Marshal Whirlaxis: QuestieDB 63');
+  assert.deepEqual(level[221204], [9999, 9999], 'Ylanthrius: no source gives a level');
+  assert.deepEqual(level[242605], [9999, 9999], 'The Creature: QuestieDB gives a level (1) but no minimum, so its range stays the placeholder');
+});
+
+test('a summoned ward of any rank ("Healing Ward IV") is no standing mob', { skip: existsSync(storeNpcs) ? false : 'no vetted store' }, () => {
+  const ward = readFileSync(storeNpcs, 'utf8').split('\n').filter((l) => l.startsWith('{"id":3844,')).map((l) => JSON.parse(l));
+  assert.equal(ward[0]?.fields.name, 'Healing Ward IV');
+  assert.ok(ward[0].fields.spawns.length > 0, 'Wowhead lists spawn points for the ward');
+  const spells = join(storeNpcs, '..', 'spell.jsonl');
+  const summons = summonNames(readFileSync(spells, 'utf8').split('\n').filter((l) => l.startsWith('{"id":6274,')).map((l) => JSON.parse(l)));
+  assert.ok(summons.has('Healing Ward'), 'the store\'s spell 6274 summons a Healing Ward');
+  assert.deepEqual(compileMobs(ward, { summons }).rows, []);
 });
