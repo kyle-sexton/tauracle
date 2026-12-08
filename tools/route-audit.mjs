@@ -44,7 +44,7 @@ const ADDON_FILES = [
 ];
 const DATA_FILES = ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'Travel.lua', 'Quests.lua', 'End.lua'];
 
-const toLua = (v) => {
+export const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
   if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `[${/^-?\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`).join(',')}}`;
   return v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
@@ -145,7 +145,7 @@ async function load(lua, file, chunk, args) {
 }
 
 /** { findings, stats } for one faction's routes (`aggregate` false leaves Aggregate.lua out), from the files under `addons`. */
-export async function auditFaction(faction, { addons = addonRoot, frames = defaultFrames(), aggregate = true, threat = true, routes, fixture } = {}) {
+export async function auditFaction(faction, { addons = addonRoot, frames = defaultFrames(), aggregate = true, threat = true, routes, fixture, then } = {}) {
   if (!frames) throw new Error('missing the client map frames: data/forever/out/db2/manifest.json and its UiMap and UiMapAssignment CSVs in the raw web cache (node tools/forever/db2.mjs)');
   const dataAddon = join(addons, 'Tauracle_Data');
   const routeDir = join(addons, `Tauracle_Route${faction}`);
@@ -174,7 +174,9 @@ end` : 'nil'}`);
     lua.global.set('__factionRaces', FACTION_RACES[faction]);
     lua.global.set('__knownRaces', KNOWN_RACES);
     lua.global.set('__threat', threat);
+    lua.global.set('__envOnly', Boolean(then));
     await load(lua, join(repoRoot, 'tools', 'route-audit.lua'), 'tools/route-audit.lua', '');
+    if (then) return await then(lua, (file, chunk) => load(lua, file, chunk, '"Tauracle", __addon_ns'));
     const result = await globalAsJson(lua, '__audit');
     if (!Array.isArray(result.findings)) result.findings = [];
     return result;

@@ -155,6 +155,11 @@ local function yards(a, b)
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
 end
 local function round(v) return v and math.floor(v + 0.5) or nil end
+if __envOnly then
+  __env = { log = log, info = info, npcInfo = npcInfo, worldOf = worldOf, yards = yards, standAt = standAt, holds = holds,
+    setClass = function(class) currentClass = class end }
+  return
+end
 
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local contexts = {}
