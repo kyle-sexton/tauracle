@@ -30,4 +30,4 @@ export function renderGearLua(rows, { pawn, leveling }) {
   ].join('\n');
 }
 
-export const gear = { name: 'gear', file: 'Gear.lua', read: (_, { addonsDir } = {}) => (addonsDir ? readGear(addonsDir) : null), compile: compileGear, render: renderGearLua };
+export const gear = { name: 'gear', file: 'Gear.lua', build: async ({ addonsDir }) => { const input = addonsDir && await readGear(addonsDir); return input ? compileGear(input) : null; }, render: renderGearLua };

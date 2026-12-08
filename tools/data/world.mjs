@@ -117,6 +117,6 @@ export function renderSurvivalLua(rows, { emergency, mobs, places }) {
   ].join('\n');
 }
 
-export const gather = { name: 'gather', file: 'Gather.lua', read: (_, { addonsDir } = {}) => (addonsDir ? readGather(addonsDir) : null), compile: compileGather, render: renderGatherLua };
-export const travel = { name: 'travel', file: 'Travel.lua', read: (_, { addonsDir } = {}) => (addonsDir ? readTravel(addonsDir) : null), compile: compileTravel, render: renderTravelLua };
-export const survival = { name: 'survival', file: 'Survival.lua', read: (_, { addonsDir } = {}) => (addonsDir ? readSurvival(addonsDir) : null), compile: compileSurvival, render: renderSurvivalLua };
+export const gather = { name: 'gather', file: 'Gather.lua', build: async ({ addonsDir }) => { const input = addonsDir && await readGather(addonsDir); return input ? compileGather(input) : null; }, render: renderGatherLua };
+export const travel = { name: 'travel', file: 'Travel.lua', build: async ({ addonsDir }) => { const input = addonsDir && await readTravel(addonsDir); return input ? compileTravel(input) : null; }, render: renderTravelLua };
+export const survival = { name: 'survival', file: 'Survival.lua', build: async ({ addonsDir }) => { const input = addonsDir && await readSurvival(addonsDir); return input ? compileSurvival(input) : null; }, render: renderSurvivalLua };
