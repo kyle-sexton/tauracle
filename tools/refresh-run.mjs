@@ -283,6 +283,7 @@ export async function runRefresh(deps = {}) {
     const live = join(repo, 'addon', DATA_ADDON);
     const prev = `${live}.prev`;
     rmSync(stage, { recursive: true, force: true });
+    if (existsSync(live)) cpSync(live, join(stage, DATA_ADDON), { recursive: true });
     const r = await run(process.execPath, [join(repo, 'tools', 'data.mjs'), '--out', stage], { cwd: repo });
     log('data', `compile exit=${r.code}`);
     for (const l of tail(r.stderr, r.code ? TAIL : 12)) lines.push(`  ${l}`);

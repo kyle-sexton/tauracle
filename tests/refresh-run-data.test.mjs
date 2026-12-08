@@ -21,6 +21,7 @@ function sandbox(t, { store = true, game = false, compileFails = false, testFail
   write(join(dir, SPEC.research), { ...JSON.parse(readFileSync(join(root, SPEC.research), 'utf8')), asOf: '2026-11-17' });
   if (store) write(join(dir, 'data', 'forever', 'store', 'zone.jsonl'), '');
   if (old) write(join(dir, 'addon', 'Tauracle_Data', 'Zones.lua'), 'old');
+  if (old) write(join(dir, 'addon', 'Tauracle_Data', 'Quests.lua'), 'kept');
   const calls = [];
   const deps = {
     ctx: {
@@ -53,7 +54,7 @@ function sandbox(t, { store = true, game = false, compileFails = false, testFail
 
 const zones = (dir) => readFileSync(join(dir, 'addon', 'Tauracle_Data', 'Zones.lua'), 'utf8');
 
-test('a clean compile and test release the new build and leave no staging or previous copy', async (t) => {
+test('a clean compile and test release the new build, keep the files the compile left as they were, and leave no previous copy', async (t) => {
   const { dir, deps, calls } = sandbox(t);
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
@@ -61,6 +62,7 @@ test('a clean compile and test release the new build and leave no staging or pre
   assert.deepEqual(data.args, [join(dir, 'tools', 'data.mjs'), '--out', join(dir, 'data', 'forever', 'release')]);
   assert.equal(calls.indexOf(data), calls.findIndex((c) => c.step === 'forever.mjs') + 2);
   assert.equal(zones(dir), 'new');
+  assert.equal(readFileSync(join(dir, 'addon', 'Tauracle_Data', 'Quests.lua'), 'utf8'), 'kept');
   assert.ok(!existsSync(join(dir, 'addon', 'Tauracle_Data.prev')));
   assert.ok(lines.some((l) => / data released Tauracle_Data$/.test(l)));
   assert.ok(lines.includes('  [data] done Tauracle_Data bytes=3'));
