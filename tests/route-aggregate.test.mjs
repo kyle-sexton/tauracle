@@ -50,23 +50,18 @@ test('each faction gets one guide per band and zone, named by its levels, with e
 test('other faction, elite, raid, profession, repeatable, no-xp, unroutable and off-band quests are left out', async () => {
   const { factions, report } = await build();
   const horde = factions.Horde.flatMap((g) => g.steps.map((s) => s.elements[0].questId));
-  for (const q of [104, 106, 108, 109, 111, 112, 115, 118, 201]) assert.ok(!horde.includes(q), `quest ${q} left out`);
-  for (const q of [101, 102, 103, 105, 107, 110, 113, 114, 116]) assert.ok(horde.includes(q), `quest ${q} kept`);
+  for (const q of [104, 106, 108, 109, 111, 112, 113, 115, 118, 201]) assert.ok(!horde.includes(q), `quest ${q} left out`);
+  for (const q of [101, 102, 103, 105, 107, 110, 114, 116]) assert.ok(horde.includes(q), `quest ${q} kept`);
   assert.deepEqual(factions.Alliance[0].steps.map((s) => s.elements[0].questId), [201, 201, 201]);
-  assert.deepEqual(report.excluded, { elite: 1, raid: 1, profession: 1, repeatable: 1, noxp: 1, unroutable: 1 });
+  assert.deepEqual(report.excluded, { elite: 1, raid: 1, profession: 1, repeatable: 1, noxp: 1, unroutable: 2 });
   assert.equal(report.Horde.offband, 1);
 });
 
-test('an unroutable quest names the end that is off the route; one whose only objective is off it stays, that objective as text', async () => {
+test('an unroutable quest names the end that is off the route, or the kind of the objective no source places on it', async () => {
   const { factions, report } = await build();
-  assert.deepEqual(report.unroutable, { end: 1 });
-  assert.deepEqual(report.unroutableQuests, [{ id: 118, name: 'Letter to the City', reason: 'end' }]);
-  assert.equal(report.textObjectives, 1);
-  const order = steps(factions.Horde[0]);
-  const kill = factions.Horde[0].steps[at(order, 'complete:113')];
-  assert.equal(kill.text, 'Kill Deviate Ravager');
-  assert.equal(kill.point, undefined, 'no point to walk to');
-  assert.ok(at(order, 'accept:113') < at(order, 'complete:113') && at(order, 'complete:113') < at(order, 'turnin:113'));
+  assert.deepEqual(report.unroutable, { end: 1, 'objective:creature': 1 });
+  assert.deepEqual(report.unroutableQuests, [{ id: 113, name: 'Into the Caverns', reason: 'objective:creature' }, { id: 118, name: 'Letter to the City', reason: 'end' }]);
+  assert.ok(factions.Horde.every((g) => g.steps.every((s) => s.elements[0].kind !== 'complete' || s.point)), 'every objective step has a point');
 });
 
 test('a band no quest fills widens the band before it, so the levels stay contiguous and gaps are none', async () => {

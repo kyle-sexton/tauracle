@@ -35,6 +35,7 @@ const QUESTS = [
   quest(13, 33, [at(1443)], [at(1443)], [[at(1443)]]),
   quest(14, 30, [at(1453)], [at(1424)], [[at(1424)]]),
   quest(15, 33, [at(1443)], [at(1443)], [], { objectives: [{ kind: 'reputation', id: 93, elite: false, points: [] }] }),
+  quest(16, 33, [at(1443)], [at(1443)], [], { objectives: [{ kind: 'reputation', id: 93, elite: false, points: [] }, { kind: 'creature', id: 160, name: 'Mob 16', elite: false, points: [at(1443, 0.6, 0.6)] }] }),
 ];
 
 const facts = {
@@ -42,7 +43,7 @@ const facts = {
   battlegrounds: new Set([3277]),
   continents,
   factions: new Map([[93, 'Magram Clan Centaur']]),
-  reputation: { Horde: new Map([[13, { min: [93, 3000] }], [15, { max: [92, 3000] }]]) },
+  reputation: { Horde: new Map([[13, { min: [93, 3000] }], [15, { max: [92, 3000], goal: [93, 3000] }], [16, { min: [93, 3000], goal: [93, 3000] }]]) },
 };
 
 const build = (forever = facts) => buildAggregate({ maps: [{ uiMapId: 0, quests: QUESTS, npcs: [] }], leveling, zones, xp, forever });
@@ -87,13 +88,15 @@ test('a start on the continent of the work wins, and a step on another continent
   }
 });
 
-test('reputation requirements become accept guards and a reputation objective names its faction', () => {
-  const { factions } = build();
+test('reputation requirements become accept guards; a reputation objective the accept already demands needs no step, one it does not leaves the quest out', () => {
+  const { factions, report } = build();
   const steps = factions.Horde.flatMap((g) => g.steps);
   const accept = (q) => steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === q);
   assert.deepEqual(accept(13).guards.at(-1), { kind: 'minreputation', factionId: 93, standing: 5 });
-  assert.deepEqual(accept(15).guards.at(-1), { kind: 'belowreputation', factionId: 92, standing: 5 });
-  assert.equal(steps.find((s) => s.elements[0].kind === 'complete' && s.elements[0].questId === 15).text, 'Gain reputation with Magram Clan Centaur');
+  assert.deepEqual(accept(16).guards.at(-1), { kind: 'minreputation', factionId: 93, standing: 5 });
+  assert.deepEqual(steps.filter((s) => s.elements[0].questId === 16).map((s) => `${s.elements[0].kind}:${s.elements[0].objective ?? ''}`), ['accept:', 'complete:2', 'turnin:']);
+  assert.ok(!placed(factions.Horde).has(15));
+  assert.deepEqual(report.unroutableQuests.find((q) => q.id === 15), { id: 15, name: 'Quest 15', reason: 'objective:reputation' });
 });
 
 const loadAggregate = async (faction) => {
