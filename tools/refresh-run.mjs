@@ -179,8 +179,8 @@ export async function runRefresh(deps = {}) {
   const now = ctx.now;
   const lines = [`${RUN_MARK}${now().toISOString()} pid=${process.pid}`];
   const log = (step, detail) => lines.push(`${now().toISOString()} ${step} ${detail}`);
-  const node = async (step, script) => {
-    const r = await run(process.execPath, [join(repo, 'tools', script)], { cwd: repo });
+  const node = async (step, script, ...args) => {
+    const r = await run(process.execPath, [join(repo, 'tools', script), ...args], { cwd: repo });
     log(step, `exit=${r.code}`);
     for (const l of tail(r.code ? `${r.stdout}\n${r.stderr}` : r.stdout, r.code ? TAIL : 5)) lines.push(`  ${l}`);
     return r.code === 0;
@@ -292,6 +292,7 @@ export async function runRefresh(deps = {}) {
     if (existsSync(live)) renameSync(live, prev);
     else mkdirSync(dirname(live), { recursive: true });
     renameSync(join(stage, DATA_ADDON), live);
+    if (!(await node('aggregate', 'route.mjs', '--aggregate'))) code = 1;
     if (await npmTest('data', repo)) {
       rmSync(prev, { recursive: true, force: true });
       log('data', `released ${DATA_ADDON}`);

@@ -61,6 +61,8 @@ test('a clean compile and test release the new build, keep the files the compile
   const data = calls.find((c) => c.step === 'data.mjs');
   assert.deepEqual(data.args, [join(dir, 'tools', 'data.mjs'), '--out', join(dir, 'data', 'forever', 'release')]);
   assert.equal(calls.indexOf(data), calls.findIndex((c) => c.step === 'forever.mjs') + 2);
+  const aggregate = calls.findIndex((c) => c.step === 'route.mjs' && c.args.includes('--aggregate'));
+  assert.ok(aggregate > calls.indexOf(data) && aggregate < calls.findIndex((c) => c.step === 'npm test'), 'Aggregate.lua is rebuilt from the day\'s quest data before the release is tested');
   assert.equal(zones(dir), 'new');
   assert.equal(readFileSync(join(dir, 'addon', 'Tauracle_Data', 'Quests.lua'), 'utf8'), 'kept');
   assert.ok(!existsSync(join(dir, 'addon', 'Tauracle_Data.prev')));
