@@ -125,6 +125,10 @@ api.UnitInSight = function() return nil end
 api.OnTaxi = function() return false end
 api.MacroSlot = function() return nil end
 api.ItemCount = function() return 0 end
+api.QuestObjectiveProgress = function() return nil end
+api.Money = function() return nil end
+api.SkillRank = function() return nil end
+api.KnownSpell = function() return false end
 
 local realPre = qs.Prerequisites
 qs.Prerequisites = function(self, id)
@@ -313,7 +317,13 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach)
     return
   end
   local placed = false
-  for _, x in ipairs(quests) do placed = placed or not (x.e.kind == "accept" and x.q.startItem) end
+  local function objectiveItem(q, item)
+    for _, o in ipairs(q.objectives or {}) do if o.kind == "item" and o.id == item then return true end end
+    return false
+  end
+  for _, x in ipairs(quests) do
+    placed = placed or not ((x.e.kind == "accept" and x.q.startItem) or (x.e.kind == "complete" and x.e.item and not objectiveItem(x.q, x.e.item)))
+  end
   if placed and not aimA and not aimG and #gpts == 0 then
     local plan = approach and planFrom(step, ctx, approach)
     if not plan then flag("no-arrow", first) end
@@ -378,10 +388,26 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach)
     end
   end
   local spotsOn = ns.QuestSpots
+  local stepTarget
+  for _, t in ipairs(step.elements) do if not stepTarget and t.kind == "target" and t.name then stepTarget = t.name end end
+  local function sourcedBy(o, name)
+    for _, id in ipairs(o.npcs or {}) do
+      local n = npcInfo(id)
+      if n and n.name == name then return true end
+    end
+    for _, rows in ipairs({ o.objects or {}, o.mobs or {} }) do
+      for _, row in ipairs(rows) do if row.name == name then return true end end
+    end
+    return false
+  end
+  local function seeded(e, i, o)
+    if e.item then return o.kind == "item" and o.id == e.item and (not stepTarget or sourcedBy(o, stepTarget)) end
+    return not e.objective or e.objective == i
+  end
   for _, x in ipairs(quests) do
     if spotsOn and x.e.kind == "complete" then
       for i, o in ipairs(x.q.objectives or {}) do
-        if not x.e.objective or x.e.objective == i then
+        if seeded(x.e, i, o) then
           local spot, origin = spotsOn:Best(x.e.questId, i)
           if spot and origin == "seed" and spot.x then
             local places = objectivePlaces(o)

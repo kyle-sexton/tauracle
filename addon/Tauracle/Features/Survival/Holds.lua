@@ -19,7 +19,7 @@ local function openKills(q)
   local info = answer and answer.value
   local log = api.QuestObjectives(q)
   local out, open = {}, {}
-  if info and info.special and api.HasBit(info.special, NEEDS_EVENT) then return out, info, "" end
+  if info and info.special and math.floor(info.special / NEEDS_EVENT) % 2 == 1 then return out, info, "" end
   for i, o in ipairs(info and info.objectives or {}) do
     if KILL[o.kind] and o.npcs and #o.npcs > 0 and not (log[i] and log[i].finished) then
       out[#out + 1] = { npcs = o.npcs, need = (log[i] and log[i].required) or o.count, points = o.points, mobs = o.mobs }

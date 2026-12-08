@@ -1344,7 +1344,7 @@ const NO_DATA = (dir) => [
   '  2. node tools/route.mjs --aggregate',
 ].join('\n');
 
-async function foreverWithReputation(store) {
+export async function foreverWithReputation(store) {
   const forever = await readForeverFacts(store);
   let addons = null;
   try {

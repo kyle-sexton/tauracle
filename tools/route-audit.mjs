@@ -19,7 +19,7 @@ import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { liveOptions } from './web.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
-import { buildAggregate, compileInstalled, readForeverFacts, guidesFor, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
+import { buildAggregate, compileInstalled, foreverWithReputation, readForeverFacts, guidesFor, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
 import { compileQuestOverrides } from './plan.mjs';
 
 export const NPC_YARDS = 40;
@@ -105,7 +105,7 @@ export function settle(findings, questie, frames) {
 }
 
 /** The Aggregate.lua tools/route.mjs --aggregate would write for `faction` now, from the same inputs. */
-export async function rebuiltAggregate(faction, { data = join(repoRoot, 'data', 'quests'), addons = addonRoot, overridesPath = join(repoRoot, 'data', 'overrides', 'quests.json') } = {}) {
+export async function rebuiltAggregate(faction, { data = join(repoRoot, 'data', 'quests'), addons = addonRoot, overridesPath = join(repoRoot, 'data', 'overrides', 'quests.json'), store = join(repoRoot, 'data', 'forever', 'store') } = {}) {
   const questie = join(addons, 'Tauracle_QuestieDB', 'support', 'Forever');
   const { quests: overrides } = compileQuestOverrides(existsSync(overridesPath) ? JSON.parse(readFileSync(overridesPath, 'utf8')) : {});
   const built = buildAggregate({
@@ -114,6 +114,7 @@ export async function rebuiltAggregate(faction, { data = join(repoRoot, 'data', 
     leveling: JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8')),
     zones: zoneIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     xp: await readQuestXp(join(questie, 'QuestXP')),
+    forever: await foreverWithReputation(store),
   });
   return renderAggregateLua({ factions: { [faction]: built.factions[faction] }, asOf: built.asOf, sources: built.sources });
 }

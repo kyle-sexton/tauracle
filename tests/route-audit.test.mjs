@@ -66,7 +66,7 @@ function fixtureRoutes() {
   const quests = {
     990001: { id: 990001, name: 'Giver far', level: 10, starters: [990101], finishers: [990101], objectives: [] },
     990002: { id: 990002, name: 'Objective far on a target step', level: 10, objectives: [{ kind: 'monster', id: 990150, name: 'Boar', points: [FAR] }] },
-    990003: { id: 990003, name: 'Dropper on another continent', level: 10, objectives: [{ kind: 'item', id: 990201, name: 'Tar', points: [at(1411, 0.501, 0.501)], npcs: [990102] }] },
+    990003: { id: 990003, name: 'Objective on another continent', level: 10, objectives: [{ kind: 'monster', id: 990102, name: 'Tunnel Rat', points: [at(1426, 0.3, 0.3)] }] },
     990004: { id: 990004, name: 'Patrol far', level: 10, starters: [990103], objectives: [] },
     990005: { id: 990005, name: 'Optional giver far', level: 10, starters: [990101], objectives: [] },
     990006: { id: 990006, name: 'Collect index', level: 10, objectives: [{ kind: 'item', id: 990301, name: 'Hide', points: [at(1411, 0.5, 0.5)] }, { kind: 'item', id: 990302, name: 'Tusk', points: [at(1411, 0.5, 0.5)] }] },
@@ -76,6 +76,7 @@ function fixtureRoutes() {
     990010: { id: 990010, name: 'Giver labelled on the next map', level: 26, starters: [990104], objectives: [] },
     990011: { id: 990011, name: 'Seed spot far', level: 10, objectives: [{ kind: 'monster', id: 990154, name: 'Here', points: [at(1411, 0.5, 0.5)] }] },
     990012: { id: 990012, name: 'Giver on a map the client lacks', level: 10, starters: [990105], objectives: [] },
+    990014: { id: 990014, name: 'Dropper on another continent', level: 10, objectives: [{ kind: 'item', id: 990201, name: 'Tar', points: [at(1411, 0.501, 0.501)], npcs: [990102] }] },
     990013: { id: 990013, name: 'Kill an elite', level: 10, starters: [990106], objectives: [{ kind: 'creature', id: 12262, name: 'Ziggurat Protector', npcs: [12262], count: 1, points: [at(1411, 0.5, 0.5)] }] },
   };
   const npcs = {
@@ -102,6 +103,7 @@ function fixtureRoutes() {
       step([complete(990011, { objective: 1 })]),
       step(accept(990012)),
       step(accept(990013)),
+      step([complete(990014, { objective: 1 })]),
     ],
   };
   const lua = (v) => (Array.isArray(v) ? `{${v.map(lua).join(',')}}` : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${lua(x)}`).join(',')}}` : v === undefined || v === null ? 'nil' : JSON.stringify(v));
@@ -150,7 +152,7 @@ test('an Aggregate.lua the compiler would no longer write is stale', { skip: noD
 const GENERATED = ['Route.lua', 'Aggregate.lua'].flatMap((f) => ['Horde', 'Alliance'].map((faction) => join(addonRoot, `Tauracle_Route${faction}`, f)));
 const noRoutes = noData || (GENERATED.some((f) => !existsSync(f)) ? `missing ${GENERATED.filter((f) => !existsSync(f)).join(', ')} (node tools/route.mjs [--aggregate])` : false);
 
-test('RestedXP\'s own world and map pairs sit on the client frames, except the maps whose map points it still writes in the Classic frame', { skip: noRoutes }, async () => {
+test('RestedXP\'s own world and map pairs sit on the client frames once the compiler moves the Classic-frame map points (Mulgore, Redridge, Stormwind) onto them', { skip: noRoutes }, async () => {
   const off = {};
   for (const faction of ['Horde', 'Alliance']) {
     const { route } = await readGlobals(`local ns = {}; assert(load(${JSON.stringify(readFileSync(join(addonRoot, `Tauracle_Route${faction}`, 'Route.lua'), 'utf8'))}))("x", ns); route = ns.GeneratedRoute`, ['route']);
@@ -160,7 +162,7 @@ test('RestedXP\'s own world and map pairs sit on the client frames, except the m
       if (!(w && w.inst === p.instance && Math.hypot(w.x - p.x, w.y - p.y) <= 1)) off[p.uiMapId] = (off[p.uiMapId] ?? 0) + 1;
     }
   }
-  assert.deepEqual(Object.keys(off).map(Number).sort(), [1412, 1433, 1453]);
+  assert.deepEqual(Object.keys(off).map(Number).sort(), []);
 });
 
 for (const faction of ['Horde', 'Alliance']) {
