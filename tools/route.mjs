@@ -76,16 +76,75 @@ function resolveZone(name, zones) {
   return zones?.get(ZONE_ALIASES[name] ?? name) ?? CONTINENTS[name];
 }
 
+const REFRAMED = {
+  1412: { classic: [2047.917, -272.917, 5137.5, 3425], forever: [2479.167, 266.666, 6154.167, 4102.083] },
+  1433: { classic: [-1570.833, -8575, 2170.833, 1447.917], forever: [-1681.25, -8575, 2170.834, 1447.916] },
+  1453: { classic: [1380.97, -8278.85, 1344.27, 896.36], forever: [1722.92, -7995.83, 1737.504, 1158.34] },
+};
+const round4 = (v) => Math.round(v * 10000) / 10000;
+
+export function foreverFrame(uiMapId, name, x, y) {
+  const r = REFRAMED[uiMapId];
+  if (!r || name === 'StormwindNew') return [x, y];
+  const [cl, ct, cw, ch] = r.classic, [fl, ft, fw, fh] = r.forever;
+  return [round4((fl - (cl - x * cw)) / fw), round4((ft - (ct - y * ch)) / fh)];
+}
+
+const OVERLAPPING = {
+  1439: { name: 'Darkshore', left: 2941.6665, top: 8333.333, w: 6549.9998, h: 4366.6665 },
+  1448: { name: 'Felwood', left: 1641.6666, top: 7133.333, w: 5749.9996, h: 3833.3333 },
+};
+
+const onMap = (r, wx, wy) => {
+  const x = (r.left - wx) / r.w, y = (r.top - wy) / r.h;
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [x, y] : null;
+};
+
+function worldOf(point) {
+  if (point.space === 'world') return [point.x, point.y];
+  const r = OVERLAPPING[point.uiMapId];
+  return point.zx === undefined ? null : [r.left - point.zx * r.w, r.top - point.zy * r.h];
+}
+
+export function rehomeGuide(steps) {
+  const points = new Set();
+  for (const step of steps) for (const p of [step.point, ...(step.points ?? [])]) if (p) points.add(p);
+  const count = {};
+  for (const p of points) count[p.uiMapId] = (count[p.uiMapId] ?? 0) + 1;
+  for (const p of points) {
+    if (!OVERLAPPING[p.uiMapId]) continue;
+    const w = worldOf(p);
+    if (!w) continue;
+    let best = p.uiMapId;
+    for (const id of Object.keys(OVERLAPPING).map(Number)) {
+      if ((count[id] ?? 0) > (count[best] ?? 0) && onMap(OVERLAPPING[id], ...w)) best = id;
+    }
+    if (best === p.uiMapId) continue;
+    if (p.space !== 'world') {
+      const [x, y] = onMap(OVERLAPPING[best], ...w);
+      Object.assign(p, { zone: OVERLAPPING[best].name, zx: round4(x), zy: round4(y) });
+    }
+    p.uiMapId = best;
+  }
+  return steps;
+}
+
 function parsePoint(arg, zones) {
   const comment = /--c:([^,]+),([\d.]+),([\d.]+)/.exec(arg);
-  const zone = comment ? { zone: comment[1].trim(), zx: pct(comment[2]), zy: pct(comment[3]) } : {};
   const world = WORLD.exec(arg);
+  const zone = {};
+  if (comment) {
+    const name = comment[1].trim();
+    const [zx, zy] = foreverFrame(world ? Number(world[1]) : resolveZone(name, zones), name, pct(comment[2]), pct(comment[3]));
+    Object.assign(zone, { zone: name, zx, zy });
+  }
   if (world) return { kind: 'world', point: { uiMapId: Number(world[1]), instance: Number(world[2]), x: Number(world[3]), y: Number(world[4]), ...zone, space: 'world' } };
   const named = /^([^,]+),([\d.]+),([\d.]+)/.exec(arg);
   if (named) {
     const name = named[1].trim();
     const uiMapId = resolveZone(name, zones);
-    return { kind: 'zone', name, resolved: uiMapId !== undefined, point: { zone: name, zx: pct(named[2]), zy: pct(named[3]), uiMapId, space: 'map' } };
+    const [zx, zy] = foreverFrame(uiMapId, name, pct(named[2]), pct(named[3]));
+    return { kind: 'zone', name, resolved: uiMapId !== undefined, point: { zone: name, zx, zy, uiMapId, space: 'map' } };
   }
   return { kind: 'unresolved' };
 }
@@ -105,9 +164,10 @@ function parseLine(arg, zones) {
   for (let i = 0; i < numbers.length; i += 2) pairs.push([numbers[i], numbers[i + 1]]);
   const world = /^\+?(\d+)\/(\d+)$/.exec(zone);
   if (world) return { uiMapId: Number(world[1]), instance: Number(world[2]), space: 'world', points: pairs };
-  const uiMapId = resolveZone(zone.replace(/^\+/, ''), zones);
+  const name = zone.replace(/^\+/, '');
+  const uiMapId = resolveZone(name, zones);
   if (uiMapId === undefined) return null;
-  return { uiMapId, points: pairs.map(([x, y]) => [pct(x), pct(y)]) };
+  return { uiMapId, points: pairs.map(([x, y]) => foreverFrame(uiMapId, name, pct(x), pct(y))) };
 }
 
 /** `.pin Zone,x,y[,label]`: one marked place on the zone's map, { uiMapId, x, y, label? } in 0..1; null when unknown. */
@@ -116,7 +176,8 @@ function parsePin(arg, zones) {
   const uiMapId = resolveZone(zone ?? '', zones);
   if (uiMapId === undefined || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y)) || x === '' || y === '') return null;
   const text = clean(label.join(','));
-  return { uiMapId, x: pct(x), y: pct(y), ...(text ? { label: text } : {}) };
+  const [fx, fy] = foreverFrame(uiMapId, zone, pct(x), pct(y));
+  return { uiMapId, x: fx, y: fy, ...(text ? { label: text } : {}) };
 }
 
 function xpRateKeeps(value) {
@@ -457,7 +518,7 @@ function parseGuide(text, variant, faction, report, zones) {
     parsed.push({ step, keep });
   }
   const keep = new Set(parsed.filter((p) => p.keep).map((p) => p.step));
-  guide.steps = keepSteps(parsed.map((p) => p.step), (step) => keep.has(step));
+  guide.steps = rehomeGuide(keepSteps(parsed.map((p) => p.step), (step) => keep.has(step)));
   return guide;
 }
 

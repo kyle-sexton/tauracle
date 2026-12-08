@@ -157,6 +157,15 @@ describe("Training stops a hearth or flight away", function()
     expect(s.text).to_equal("Train Ferocious Bite: fly to Thunder Bluff")
   end)
 
+  it("flies to the trainer nearest the flight's landing, not the one a straight line from the player favors", function()
+    local landing = { x = 500, y = 20000, inst = 1 }
+    local hana = far(262560, "Mulgore", { flight = "Thunder Bluff, Mulgore", landing = landing })
+    hana.world = { x = 500, y = 19300, inst = 1 }
+    local turak = far(3033, "Thunder Bluff", { flight = "Thunder Bluff, Mulgore", landing = landing })
+    turak.world = { x = 500, y = 20100, inst = 1 }
+    expect(Port.Priority(input({ training = bite, trainers = { hana, turak } })).id).to_equal("tauracle:train:3033")
+  end)
+
   it("takes the hearth over a flight, to the trainer the hearth reaches", function()
     local s = Port.Priority(input({ training = bite, hearth = { ready = true, place = "Nighthaven" },
       trainers = { far(3033, "Thunder Bluff", { flight = true }), far(12042, "Moonglade", { places = { Nighthaven = true } }) } }))

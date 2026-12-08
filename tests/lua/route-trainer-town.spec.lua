@@ -53,8 +53,9 @@ local maps = {
   [1412] = { "Mulgore", 1, 0, 0, 10000, 10000 }, [1456] = { "Thunder Bluff", 1, 3000, 2000, 1000, 1000 },
   [1420] = { "Tirisfal Glades", 0, 0, 0, 10000, 10000 }, [1458] = { "Undercity", 0, 6000, 5000, 1000, 1000 },
   [1413] = { "The Barrens", 1, 10000, 0, 10000, 10000 },
+  [1443] = { "Desolace", 1, -2000, 0, 3000, 3000 },
 }
-TauracleData = { zones = { [14] = { 1411 }, [1637] = { 1454 }, [215] = { 1412 }, [1638] = { 1456 }, [85] = { 1420 }, [1497] = { 1458 }, [17] = { 1413 } } }
+TauracleData = { zones = { [14] = { 1411 }, [1637] = { 1454 }, [215] = { 1412 }, [1638] = { 1456 }, [85] = { 1420 }, [1497] = { 1458 }, [17] = { 1413 }, [405] = { 1443 } } }
 api.MapName = function(id) return maps[id] and maps[id][1] end
 api.MapToWorld = function(id, x, y)
   local m = maps[id]
@@ -101,6 +102,7 @@ local npcs = {
   { id = 3033, name = "Turak Runetotem", subName = "Druid Trainer", friendly = "H", points = { { uiMapId = 1412, x = 0.334, y = 0.221 } } },
   { id = 4567, name = "Ursyn Ghull", subName = "Mage Trainer", friendly = "H", points = { { uiMapId = 1420, x = 0.62, y = 0.53 } } },
   { id = 3173, name = "Swart", subName = "Shaman Trainer", friendly = "H", points = { { uiMapId = 1411, x = 0.52, y = 0.44 } } },
+  { id = 262560, name = "Hana Lighthoof", subName = "Hunter Trainer", friendly = "H", points = { { uiMapId = 1412, x = 0.05, y = 0.2 } } },
 }
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.RestedXP)
@@ -124,6 +126,7 @@ local cases = {
   { "MAGE", "Frostbolt", "Undercity", "Train Frostbolt: hearth to Undercity", 1458, "20.0, 30.0" },
   -- A trainer outside any city stays on his zone, which the step's text does not name, so the place does.
   { "SHAMAN", "Earth Shock", "Orgrimmar", "Train at Swart", 1411, "Durotar 52.0, 44.0" },
+  { "HUNTER", "Arcane Shot", "Orgrimmar", "Train at Hana Lighthoof", 1412, "Mulgore 5.0, 20.0" },
 }
 
 describe("A training stop at a trainer QuestieDB places on the zone around his city", function()

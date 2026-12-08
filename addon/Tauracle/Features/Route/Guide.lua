@@ -192,15 +192,33 @@ function Guide.Aim(input)
     if not (player and w and w.inst == player.inst) then return math.huge end
     return distance(player, w)
   end
+  local function home(p)
+    if not (input.zone and p.zone and p.zone ~= input.zone and p.world) then return p end
+    local near, nearD = p, Guide.AREA
+    for _, q in ipairs(places) do
+      if q.zone == input.zone and q.world and q.world.inst == p.world.inst then
+        local d = distance(q.world, p.world)
+        if d <= nearD then near, nearD = q, d end
+      end
+    end
+    return near
+  end
   if #places > 0 then
-    local best, bestD, beyond, beyondD, inside = places[1], math.huge, nil, math.huge, false
+    local best, bestD = places[1], math.huge
     for _, p in ipairs(places) do
       local d = yards(p.world)
       if d < bestD then best, bestD = p, d end
-      if d < Guide.AREA then inside = true elseif d < beyondD then beyond, beyondD = p, d end
+    end
+    best = home(best)
+    local inside, beyond, beyondD = bestD < Guide.AREA, nil, math.huge
+    if inside and input.kind == "area" and not input.hostile then
+      for _, p in ipairs(places) do
+        local d = yards(p.world)
+        if d >= Guide.AREA and d < beyondD and p.zone == best.zone then beyond, beyondD = p, d end
+      end
     end
     if input.kind == "area" then
-      local pick = (inside and not input.hostile and beyond) or best
+      local pick = beyond and home(beyond) or best
       return { point = pick.point, mode = "spawn", area = inside, name = pick.name, item = pick.item }
     end
     return { point = best.point, mode = input.path and "path" or "npc", name = best.name, item = best.item }

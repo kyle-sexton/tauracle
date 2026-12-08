@@ -958,12 +958,16 @@ local function reach(places, input, detour, limit, key, kind, shown)
   local kept = nearest and shown ~= nil and shown == kind .. nearest.id
   if nearest and (nearest.here or yards <= limit * (kept and STAY or 1)) then return nearest, yards, nil, nearest, yards end
   if not key then return nil, nil, nil, nearest, yards end
-  local quick, how, d
+  local quick, how, d, cost
   for _, t in ipairs(places or {}) do
     local h = trip(t, input.hearth)
     local dt = detour(input.player, t.world, input.step)
-    if h and (not quick or (h == "hearth" and how ~= "hearth") or (h == how and (dt < d or (dt == d and t.id < quick.id)))) then
-      quick, how, d = t, h, dt
+    local ct = dt
+    if h == "fly" and t.landing and t.world and t.landing.inst == t.world.inst then
+      ct = detour(input.player, t.landing, input.step) + detour(t.landing, t.world)
+    end
+    if h and (not quick or (h == "hearth" and how ~= "hearth") or (h == how and (ct < cost or (ct == cost and t.id < quick.id)))) then
+      quick, how, d, cost = t, h, dt, ct
     end
   end
   return quick, d, how, nearest, yards
@@ -1018,7 +1022,7 @@ end
 ---     { [questId] = true } (quests the guide's steps from here on name), detour = Guide.Detour?, training =
 ---     Training:Priorities()?, hearth = { ready, place = the bind location's name }?, trainers = { { id, name, point =
 ---     MapPoint, world, here? = on the player's map, town? = the name of the trainer's map, places? = { [area name] =
----     true } on that map, flight? = the taxi name of a known flight master serving the trainer } }, quests = { { spellId, name, key, waited, questId, kind = "accept" |
+---     true } on that map, flight? = the taxi name of a known flight master serving the trainer, landing? = its world point } }, quests = { { spellId, name, key, waited, questId, kind = "accept" |
 ---     "complete" | "turnin", questName, point?, world?, town?, places?, flight? (as a trainer's, for the point's map),
 ---     chain = { questId } } }, shown? = the id of the inserted stop the route shows now (kept up to STAY times its limit) }
 --- Each stop goes by one reach rule (reach): within its limit, else for a key one a quick trip (hearth first, then
@@ -1086,7 +1090,7 @@ function Port.Priority(input)
       local named = false
       for _, id in ipairs(q.chain or { q.questId }) do named = named or (input.named or {})[id] == true end
       -- The quest's own point, with no `here`: a zone map spans thousands of yards, so only the detour or a trip counts.
-      local at = { id = q.questId, world = q.world, town = q.town, places = q.places, flight = q.flight }
+      local at = { id = q.questId, world = q.world, town = q.town, places = q.places, flight = q.flight, landing = q.landing }
       local t, yards, how, away, _
       if mode == "now" then
         t, yards = at, detour(input.player, q.world, input.step)
