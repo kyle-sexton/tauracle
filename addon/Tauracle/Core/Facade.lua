@@ -13,7 +13,7 @@ end
 ns.Facade = Facade
 Tauracle = Facade
 
-for _, key in ipairs({ "TrainerSpells", "QuestiePolicy", "GeneratedPlan" }) do
+for _, key in ipairs({ "QuestiePolicy", "GeneratedPlan" }) do
   if ns[key] == nil then ns.Boot:Step("missing:" .. key) end
 end
 ns.Boot:Step("Core\\Facade.lua")
