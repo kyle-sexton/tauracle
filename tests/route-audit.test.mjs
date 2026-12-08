@@ -75,6 +75,7 @@ function fixtureRoutes() {
     990010: { id: 990010, name: 'Giver labelled on the next map', level: 26, starters: [990104], objectives: [] },
     990011: { id: 990011, name: 'Seed spot far', level: 10, objectives: [{ kind: 'monster', id: 990154, name: 'Here', points: [at(1411, 0.5, 0.5)] }] },
     990012: { id: 990012, name: 'Giver on a map the client lacks', level: 10, starters: [990105], objectives: [] },
+    990013: { id: 990013, name: 'Kill an elite', level: 10, starters: [990106], objectives: [{ kind: 'creature', id: 12262, name: 'Ziggurat Protector', npcs: [12262], count: 1, points: [at(1411, 0.5, 0.5)] }] },
   };
   const npcs = {
     990101: { id: 990101, name: 'Far Giver', points: [FAR] },
@@ -82,6 +83,7 @@ function fixtureRoutes() {
     990103: { id: 990103, name: 'Walker', points: [at(1411, 0.5, 0.5)], paths: [{ uiMapId: 1411, points: [[0.7, 0.7], [0.72, 0.7], [0.74, 0.7]] }] },
     990104: { id: 990104, name: 'Border Giver', points: [at(1413, barrens.x, barrens.y)] },
     990105: { id: 990105, name: 'Lost Giver', points: [at(235, 0.5, 0.5)] },
+    990106: { id: 990106, name: 'Near Giver', points: [at(1411, 0.5, 0.5)] },
   };
   const guide = {
     name: '10-11 Audit Fixture', faction: 'Horde',
@@ -98,6 +100,7 @@ function fixtureRoutes() {
       step(accept(990010, 'Border Giver'), tn),
       step([complete(990011, { objective: 1 })]),
       step(accept(990012)),
+      step(accept(990013)),
     ],
   };
   const lua = (v) => (Array.isArray(v) ? `{${v.map(lua).join(',')}}` : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${lua(x)}`).join(',')}}` : v === undefined || v === null ? 'nil' : JSON.stringify(v));
@@ -132,6 +135,7 @@ test('the audit runs the addon\'s own aim and travel plan and flags each way a s
     '990010:false-crossing',
     '990011:seed-spot-off:o1',
     '990012:unmeasured',
+    '990013:accept-held',
   ]);
   const crossing = findings.find((r) => r.kind === 'false-crossing');
   assert.match(crossing.plan, /^Walk into The Barrens/);
@@ -160,7 +164,7 @@ test('RestedXP\'s own world and map pairs sit on the client frames, except the m
 
 for (const faction of ['Horde', 'Alliance']) {
   test(`on real data, the ${faction} audit covers both RestedXP variants and the aggregate, and finds no misdirection beyond the known list`, { skip: noRoutes }, async () => {
-    const { findings, stats } = await auditFaction(faction, { frames });
+    const { findings, stats } = await auditFaction(faction, { frames, threat: false });
     assert.equal(stats.errors, 0);
     for (const k of ['route:standard', 'route:survival', 'aggregate:any']) assert.ok(stats.covered[k] > 100, `${k} steps audited: ${stats.covered[k]}`);
     assert.deepEqual(await staleness(faction), [], 'the compiled routes are what their compiler writes now (node tools/route.mjs [--aggregate])');

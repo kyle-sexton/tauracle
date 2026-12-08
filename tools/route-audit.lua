@@ -4,6 +4,8 @@ local Port, Filter, Rules = ns.RoutePort, ns.RouteFilter, ns.QuestRules
 local route = ns.Facade.Route
 local LIMITS = __limits
 local FRAMES = __frames
+local holds = __threat and ns.ThreatHolds or nil
+ns.ThreatHolds = nil
 
 local function fake(kind)
   local object = { kind = kind, shown = false }
@@ -278,6 +280,11 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach)
             spots = spots + #(n and n.points or {}) + #(n and n.paths or {})
           end
           if spots == 0 and #ids > 0 then flag("no-data-spot", row) end
+          if e.kind == "accept" and holds then
+            local top = tonumber(string.match(guide.name or "", "^%d+%-(%d+)"))
+            local a = top and holds:Assess(e.questId, top)
+            if a and a.held then flag("accept-held", row, { level = top, back = a.back, threat = a.text }) end
+          end
         elseif e.kind == "complete" and e.item and e.objective then
           for j, o in ipairs(q.objectives or {}) do
             if o.kind == "item" and o.id == e.item and j ~= e.objective then
@@ -426,31 +433,6 @@ for _, r in ipairs(__routes) do
         auditStep(r.source, guide, gi, step.n or si, step, ctx, who, r.source == "route" and prev or nil)
       end
       if own then prev = own end
-    end
-  end
-end
-
-stats.questLog = {}
-for _, r in ipairs(__routes) do
-  if r.source == "route" then
-    for _, c in ipairs(contexts) do
-      local held, n, peak, at = {}, 0, 0, {}
-      for _, step in ipairs(Port.Chain(r.guides, c)) do
-        if Filter.Applies(step.filter, c) and not step.optional then
-          for _, e in ipairs(step.elements) do
-            if e.questId and Filter.Applies(e.filter, c) then
-              if e.kind == "accept" and not held[e.questId] then
-                if n >= __questLogCap then at[#at + 1] = step.id end
-                held[e.questId], n = true, n + 1
-                if n > peak then peak = n end
-              elseif e.kind == "turnin" and held[e.questId] then
-                held[e.questId], n = nil, n - 1
-              end
-            end
-          end
-        end
-      end
-      stats.questLog[#stats.questLog + 1] = { race = c.race, class = c.class, variant = c.variant, peak = peak, acceptsAtCap = #at, first = at[1] }
     end
   end
 end

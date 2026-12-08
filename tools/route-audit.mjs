@@ -5,8 +5,8 @@
  * (Tauracle_Data with Generated/Plan.lua), on the client's map frames (db2 UiMap and UiMapAssignment, as
  * HereBeDragons reads them). It flags an arrow that rests off the guide's point (a giver from the previous step, an
  * objective from the step's own point, each objective alone), a crossing or dock planned to a target in reach, a step
- * with no arrow, a collect whose objective index is not its item's, a shipped Next Step spot off its objective, data
- * the quest lacks, and an Aggregate.lua the compiler would no longer write. A disagreement with the guide is settled
+ * with no arrow, a collect whose objective index is not its item's, a shipped Next Step spot off its objective, an
+ * accept of a quest the threat check holds even at the guide's top level, data the quest lacks, and an Aggregate.lua the compiler would no longer write. A disagreement with the guide is settled
  * by QuestieDB as a third source; one where QuestieDB sides with the data is the guide's and not counted.
  * Usage: node tools/route-audit.mjs [--faction Horde|Alliance] [--addons <addon dir>] [--out <dir>] [--json] [--known]
  * Exits 1 when any step misdirects. --known rewrites tests/fixtures/route-audit/<faction>.known.json, the misdirections
@@ -25,7 +25,6 @@ import { compileQuestOverrides } from './plan.mjs';
 export const NPC_YARDS = 40;
 export const OBJECTIVE_YARDS = 250;
 export const CROSSING_YARDS = 150;
-export const QUEST_LOG_CAP = 20;
 
 export const FACTION_RACES = { Alliance: 1 | 4 | 8 | 64, Horde: 2 | 16 | 32 | 128 };
 const RACES = { Alliance: ['Human', 'Dwarf', 'NightElf', 'Gnome', 'Skyborne'], Horde: ['Orc', 'Scourge', 'Tauren', 'Troll', 'Skyborne'] };
@@ -40,7 +39,8 @@ const ADDON_FILES = [
   'Sources/NextStep/Adapter.lua', 'Sources/TauracleData/Adapter.lua', 'Sources/TauracleData/World.lua',
   'Sources/TauracleData/Quests.lua', 'Features/Quests/Options.lua', 'Features/Quests/Rules.lua', 'Features/Quests/Spots.lua',
   'Features/Route/Options.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Guide.lua',
-  'Features/Route/Service.lua', 'Features/Travel/Flights.lua', 'Features/Automation/Options.lua',
+  'Features/Route/Service.lua', 'Features/Travel/Flights.lua', 'Features/Automation/Options.lua', 'Features/Survival/Options.lua',
+  'Features/Survival/Threat.lua', 'Features/Survival/Holds.lua',
 ];
 const DATA_FILES = ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'Travel.lua', 'Quests.lua', 'End.lua'];
 
@@ -144,7 +144,7 @@ async function load(lua, file, chunk, args) {
 }
 
 /** { findings, stats } for one faction's routes (`aggregate` false leaves Aggregate.lua out), from the files under `addons`. */
-export async function auditFaction(faction, { addons = addonRoot, frames = defaultFrames(), aggregate = true, routes, fixture } = {}) {
+export async function auditFaction(faction, { addons = addonRoot, frames = defaultFrames(), aggregate = true, threat = true, routes, fixture } = {}) {
   if (!frames) throw new Error('missing the client map frames: data/forever/out/db2/manifest.json and its UiMap and UiMapAssignment CSVs in the raw web cache (node tools/forever/db2.mjs)');
   const dataAddon = join(addons, 'Tauracle_Data');
   const routeDir = join(addons, `Tauracle_Route${faction}`);
@@ -167,11 +167,12 @@ export async function auditFaction(faction, { addons = addonRoot, frames = defau
       }
     }
     await lua.doString(`__frames = ${framesLua(frames)}; __faction = ${JSON.stringify(faction)}; __races = ${toLua(RACES[faction])}`);
-    await lua.doString(`__limits = { npc = ${NPC_YARDS}, objective = ${OBJECTIVE_YARDS}, crossing = ${CROSSING_YARDS} }; __questLogCap = ${QUEST_LOG_CAP}`);
+    await lua.doString(`__limits = { npc = ${NPC_YARDS}, objective = ${OBJECTIVE_YARDS}, crossing = ${CROSSING_YARDS} }`);
     await lua.doString(`__fixture = ${fixture ? `function(ns) ${fixture}
 end` : 'nil'}`);
     lua.global.set('__factionRaces', FACTION_RACES[faction]);
     lua.global.set('__knownRaces', KNOWN_RACES);
+    lua.global.set('__threat', threat);
     await load(lua, join(repoRoot, 'tools', 'route-audit.lua'), 'tools/route-audit.lua', '');
     const result = await globalAsJson(lua, '__audit');
     if (!Array.isArray(result.findings)) result.findings = [];
