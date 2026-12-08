@@ -33,7 +33,8 @@ test('inside the only nearby spot the arrow leads on only within the zone; acros
   const binding = await horde.probe('6-12 Tirisfal Glades#188', { class: 'WARLOCK', race: 'Scourge', level: 10, atGuide: true });
   assert.equal(binding.aim?.point.uiMapId, 1458, JSON.stringify(binding.aim));
   const prowlers = await horde.probe('12-17 The Barrens#192', { level: 14, from: { uiMapId: 1413, x: 0.554, y: 0.158 }, near: { uiMapId: 1413, x: 0.594, y: 0.345 } });
-  assert.ok(prowlers.aim?.area && prowlers.aimYards <= 40, `the same-zone lead-on stays: ${JSON.stringify(prowlers.aim)}`);
+  assert.ok(prowlers.aim?.area && prowlers.aim.point.uiMapId === 1413 && prowlers.aim.name === 'Savannah Prowler', `the same-zone lead-on stays: ${JSON.stringify(prowlers.aim)}`);
+  assert.equal(prowlers.plan?.kind, 'step', prowlers.plan?.text);
 });
 
 test('a spawn tagged to a city map over the zone does not turn a step in the zone into a walk into the city', { skip: skipHorde }, async () => {

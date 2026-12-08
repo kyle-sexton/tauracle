@@ -902,13 +902,14 @@ local function stepTarget(step)
 end
 
 local function npcPlaces(step, e, info)
-  local wanted = stepTarget(step)
+  local wanted = {}
+  for _, t in ipairs(step.elements) do if t.kind == "target" and t.name then wanted[t.name] = true end end
   local found, named = {}, {}
   for _, id in ipairs((e.kind == "accept" and info.starters or info.finishers) or {}) do
     local npc = npcInfo(id)
     if npc then
       found[#found + 1] = npc
-      if npc.name == wanted then named[#named + 1] = npc end
+      if wanted[npc.name] then named[#named + 1] = npc end
     end
   end
   local list = #named > 0 and named or found
@@ -1216,6 +1217,10 @@ function Route:Aim(step, ctx)
         end
       elseif (e.kind == "accept" or e.kind == "turnin") and not kind and info then
         places, path, lines = npcPlaces(step, e, info)
+        local ids = (e.kind == "accept" and info.starters or info.finishers) or {}
+        if #places == 0 and #ids == 0 and not guidePoint and not (e.kind == "accept" and info.startItem) then
+          for _, p in ipairs((e.kind == "accept" and info.starts or info.ends) or {}) do places[#places + 1] = place(p) end
+        end
         kind = #places > 0 and "npc" or nil
       end
     end
