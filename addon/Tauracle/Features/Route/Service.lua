@@ -909,7 +909,9 @@ aimsAtObjective = function(step, e, info)
   return false
 end
 
-local function itemPlaces(o, src, guideZone)
+local WIDEN_REACH = 200
+
+local function itemPlaces(o, src, guideZone, guideWorld)
   local rows = src and ((src.kind == "object" and src.objects) or (src.kind == "npc" and src.npcs))
   local out = {}
   if rows then
@@ -927,10 +929,32 @@ local function itemPlaces(o, src, guideZone)
   if rows then
     for _, p in ipairs(o.points or {}) do out[#out + 1] = place(p, o.name) end
   end
-  return out, nil
+  local zone = {}
+  for _, p in ipairs(out) do
+    if p.zone == guideZone and yardsBetween(p.world, guideWorld) <= WIDEN_REACH then zone[#zone + 1] = p end
+  end
+  return zone, nil
 end
 
-local function objectivePlaces(e, info, places, seen, need, guideZone)
+local CAPITAL = {}
+for _, uiMapId in ipairs(CAPITALS) do CAPITAL[uiMapId] = true end
+
+local function cityCopies(found, guideZone)
+  if not guideZone or CAPITAL[guideZone] then return found end
+  local onZone = {}
+  for _, p in ipairs(found) do if p.zone == guideZone and p.name then onZone[p.name] = true end end
+  local out = {}
+  for i, p in ipairs(found) do
+    out[i] = p
+    if p.name and onZone[p.name] and CAPITAL[p.point.uiMapId] and p.world then
+      local x, y = api.WorldToMap(p.world.inst, p.world.x, p.world.y, guideZone)
+      if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then out[i] = place({ uiMapId = guideZone, x = x, y = y }, p.name, p.item) end
+    end
+  end
+  return out
+end
+
+local function objectivePlaces(e, info, places, seen, need, guideZone, guideWorld)
   local log = api.QuestObjectives(e.questId)
   local function needed(i)
     local key = e.questId .. ":" .. tostring(i)
@@ -942,9 +966,9 @@ local function objectivePlaces(e, info, places, seen, need, guideZone)
     if needed(i) then
       need.count = need.count + 1
       local src = o.kind == "item" and ns.QuestRules and ns.QuestRules.ItemSource(o, npcInfo)
-      local found, rows = itemPlaces(o, src, guideZone)
+      local found, rows = itemPlaces(o, src, guideZone, guideWorld)
       need.npc = rows and src.kind == "npc" and rows[1] or nil
-      for _, p in ipairs(found) do places[#places + 1] = p end
+      for _, p in ipairs(cityCopies(found, guideZone)) do places[#places + 1] = p end
     end
   end
   for _, o in ipairs(info.extraObjectives or {}) do
@@ -1151,7 +1175,7 @@ function Route:Aim(step, ctx)
         area = true
         if info and kind ~= "npc" then
           kind = "area"
-          objectivePlaces(e, info, places, seen, need, guideZone)
+          objectivePlaces(e, info, places, seen, need, guideZone, guidePoint and world(guidePoint))
         end
       elseif (e.kind == "accept" or e.kind == "turnin") and not kind and info then
         places, path, lines = npcPlaces(step, e, info)

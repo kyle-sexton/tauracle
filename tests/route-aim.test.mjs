@@ -46,6 +46,22 @@ test('a spawn tagged to a city map over the zone does not turn a step in the zon
   assert.deepEqual([gate.plan?.kind, gate.plan?.text], ['crossing', 'Walk into Orgrimmar']);
 });
 
+test('a mob with spawns tagged to the city over its zone plans no walk into the city from anywhere near the step', { skip: skipHorde }, async () => {
+  const r = await horde.run(`
+local id, api = "6-12 Mulgore#217", __ns.ClientApi
+local g = H.point(H.step(id))
+local gx, gy, inst = api.MapToWorld(g.uiMapId, g.x, g.y)
+__out = { total = 0, crossings = {} }
+for dx = -120, 120, 40 do for dy = -120, 120, 40 do
+  local x, y = api.WorldToMap(inst, gx + dx, gy + dy, g.uiMapId)
+  local r = H.probe(id, { level = 9, from = { uiMapId = g.uiMapId, x = x, y = y } })
+  __out.total = __out.total + 1
+  if not (r.plan and r.plan.kind == "step") then __out.crossings[#__out.crossings + 1] = dx .. "," .. dy .. " " .. tostring(r.plan and r.plan.text) end
+end end`);
+  assert.equal(r.total, 49);
+  assert.deepEqual(r.crossings ?? [], []);
+});
+
 test('a collect bought from the step target aims at the guide point, not at where the item drops', { skip: skipHorde }, async () => {
   const r = await horde.probe('6-12 Mulgore#210', { level: 9 });
   assert.equal(r.aim, undefined, JSON.stringify(r.aim));
@@ -59,6 +75,13 @@ test("an item override that misses the guide's zone does not send the arrow to a
   const horn = await horde.probe('17-22 Stonetalon/Barrens/Ashenvale#55', { level: 17, atGuide: true });
   assert.equal(horn.aim?.point.uiMapId, 1413, JSON.stringify(horn.aim));
   assert.equal(horn.plan?.kind, 'step');
+});
+
+test("an item whose droppers near the guide point are none keeps the arrow on the guide's own waypoints", { skip: skipAlliance }, async () => {
+  const r = await alliance.probe('11-12 Elwynn (Dwarf/Gnome)#78', { race: 'Dwarf', class: 'PALADIN', level: 11, atGuide: true });
+  assert.equal(r.plan?.kind, 'step', r.plan?.text);
+  assert.equal(r.plan.arrow?.uiMapId, 1429, JSON.stringify(r.plan.arrow));
+  assert.ok(r.arrowYards <= 120, `${JSON.stringify(r.aim)} ${r.arrowYards}`);
 });
 
 test("a step whose data places are all unplaceable aims at the guide point", { skip: skipAlliance }, async () => {
