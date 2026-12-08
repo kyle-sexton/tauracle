@@ -223,7 +223,7 @@ end
 
 local NPC_MODES = { npc = true, path = true, sight = true, trail = true }
 
-local function auditStep(source, guide, gi, si, step, ctx, who, approach)
+local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
   local own = Port.MapPoint(step.point, api.MapPosFromWorld)
   local gpts = {}
   local all = { step.point }
@@ -251,8 +251,13 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach)
   end
   log.done, log.inLog, log.complete, log.objDone = {}, {}, {}, {}
   local level
+  local function anyApplies(filter)
+    if not filter then return true end
+    for _, c in ipairs(ctxs) do if Filter.Applies(filter, c) then return true end end
+    return false
+  end
   for _, e in ipairs(step.elements) do
-    if e.questId and (e.kind == "accept" or e.kind == "turnin" or e.kind == "complete") then
+    if e.questId and (e.kind == "accept" or e.kind == "turnin" or e.kind == "complete") and anyApplies(e.filter) then
       stats.elements = stats.elements + 1
       local row = {}
       for k, v in pairs(base) do row[k] = v end
@@ -444,11 +449,12 @@ for _, r in ipairs(__routes) do
     local prev
     for si, step in ipairs(guide.steps) do
       step.id = (guide.name or "?") .. "#" .. (step.n or si)
-      local ctx, who = nil, 0
+      local ctx, who, ctxs = nil, 0, {}
       for _, c in ipairs(mine) do
         if Filter.Applies(step.filter, c) and not completesWith(step, c) then
           who = who + 1
           ctx = ctx or c
+          ctxs[#ctxs + 1] = c
         end
       end
       local own = Port.MapPoint(step.point, api.MapPosFromWorld)
@@ -456,7 +462,7 @@ for _, r in ipairs(__routes) do
         stats.steps = stats.steps + 1
         local key = r.source .. ":" .. (guide.variant or "any")
         stats.covered[key] = (stats.covered[key] or 0) + 1
-        auditStep(r.source, guide, gi, step.n or si, step, ctx, who, r.source == "route" and prev or nil)
+        auditStep(r.source, guide, gi, step.n or si, step, ctx, who, r.source == "route" and prev or nil, ctxs)
       end
       if own then prev = own end
     end
