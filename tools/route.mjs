@@ -20,8 +20,9 @@ const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable']);
 const TEXT = new Set(['train', 'trainer', 'vendor', 'abandon', 'usespell', 'cast', 'equip', 'destroy', 'emote', 'stable']);
 const IGNORED = new Set(['mob', 'itemStat', 'itemcount', 'money', 'zoneskip', 'subzoneskip', 'group', 'skill', 'dungeon',
-  'waypoint', 'zone', 'unitscan', 'subzone', 'link', 'cooldown', 'disablecheckbox', 'timer',
+  'waypoint', 'zone', 'unitscan', 'subzone', 'link', 'cooldown', 'timer',
   'aura', 'macro', 'solo', 'bankdeposit', 'bronzetube', 'showwhiledead', 'addquestitem', 'bankwithdraw', 'clicknext', 'engrave', 'countdown']);
+const UNCHECKED = new Set(['itemcount', 'itemStat', 'money', 'skill', 'zoneskip', 'subzoneskip', 'dungeon']);
 /** The numbers of a directive argument list ("141556", "+98031,98032", "1,2 --comment"). */
 const numbers = (arg) => arg.replace(/--.*/, '').split(',').map((s) => s.trim().replace(/^\+/, '')).filter(Boolean).map(Number)
   .filter(Number.isFinite);
@@ -174,7 +175,8 @@ export function splitCautions(line) {
 function parseStep(lines, report, zones) {
   const step = { elements: [], guards: [], warnings: [] };
   const tags = {};
-  const filtered = { completewith: [], label: [] };
+  const filtered = { completewith: [], label: [], optional: [] };
+  const texts = [], gotos = [];
   for (const raw of lines) {
     const line = raw.trim();
     if (!line || line.startsWith('--')) continue;
@@ -187,8 +189,8 @@ function parseStep(lines, report, zones) {
       }
       continue;
     }
-    if (line.startsWith('>>') || line.startsWith('+')) {
-      const [body, filter] = splitFilter(line.replace(/^(>>|\+)/, ''));
+    if (line.startsWith('>>') || line.startsWith('+') || line.startsWith('*')) {
+      const [body, filter] = splitFilter(line.replace(/^(>>|\+|\*)/, ''));
       const text = clean(body);
       // A warning for some characters only (`>>Save 2 silver << Priest`) keeps its filter: { text, filter }.
       if (/cRXP_WARN_/.test(body)) {
@@ -198,13 +200,13 @@ function parseStep(lines, report, zones) {
       // A caution sentence in the text is a warning too, with the line's filter.
       const split = splitCautions(text);
       for (const caution of split.cautions) step.warnings.push(filter ? { text: caution, filter } : caution);
-      if (!step.text && !filter) step.text = split.text;
+      if (split.text) texts.push(filter ? { value: split.text, filter } : { value: split.text });
       continue;
     }
     const m = /^\.(\w+)\s*(.*)$/.exec(line);
     if (!m) continue;
     const [, directive, rest] = m;
-    const [body, filter] = splitFilter(rest);
+    const [body, filter] = splitFilter(rest.startsWith('<<') ? ` ${rest}` : rest);
     const [arg, say] = body.split(/\s*>>\s*/);
     const words = say ? clean(say) : undefined;
     const withFilter = (e) => (filter ? { ...e, filter } : e);
@@ -216,10 +218,9 @@ function parseStep(lines, report, zones) {
         report.unresolved += 1;
         report.unresolvedZones[p.name] = (report.unresolvedZones[p.name] ?? 0) + 1;
       }
-      if (p.point) {
-        if (!step.point) step.point = p.point;
-        (step.points ??= []).push(p.point);
-      }
+      if (p.point) gotos.push(filter ? { point: p.point, filter } : { point: p.point });
+      const [, , , radius, optional] = arg.replace(/--.*/, '').split(',').map((s) => s.trim());
+      if (Number(radius) > 0 && !optional) step.arrive = true;
     } else if (directive === 'line') {
       const line = parseLine(arg, zones);
       if (line) (step.lines ??= []).push(withFilter(line));
@@ -247,11 +248,14 @@ function parseStep(lines, report, zones) {
       else if (rep.guard) step.guards.push(withFilter({ kind: rep.guard, factionId: rep.factionId, standing: rep.standing, ...(rep.value ? { value: rep.value } : {}) }));
       else step.elements.push(withFilter({ kind: 'text', text: words ?? directive }));
     } else if (QUEST.has(directive)) {
-      const [questId, second] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
-      let id = questId, extra = directive === 'complete' && second ? { objective: second } : directive === 'turnin' && second > 0 ? { reward: second } : {};
+      const [questId, second, objMax] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
+      let id = questId, extra = directive === 'complete' && second ? { objective: second, ...(objMax > 0 ? { objMax } : {}) } : directive === 'turnin' && second > 0 ? { reward: second } : {};
       if (directive === 'turnin' && questId < 0) {
         id = -questId;
         extra = { skipIfMissing: true, ...(second > 0 ? { skipIfIncomplete: true } : {}) };
+      } else if (directive === 'complete' && questId < 0) {
+        id = -questId;
+        extra = { ...extra, skipIfMissing: true };
       }
       step.elements.push(withFilter({ kind: directive, questId: id, ...extra, ...(words ? { text: words } : {}) }));
     } else if (directive === 'fly') {
@@ -277,10 +281,13 @@ function parseStep(lines, report, zones) {
         step.elements.push(withFilter({ kind: 'target', name }));
       }
     } else if (directive === 'collect') {
-      const [item, count, questId, objFlags] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
-      const objective = objFlags > 0 && (objFlags & (objFlags - 1)) === 0 ? Math.log2(objFlags) + 1 : undefined;
-      if (questId > 0) step.elements.push(withFilter({ kind: 'complete', questId, ...(objective ? { objective } : {}), ...(item > 0 ? { item, count: count > 0 ? count : 1 } : {}) }));
-      else report.ignored.collect = (report.ignored.collect ?? 0) + 1;
+      const [item, count, questId, objFlags = 0, flags = 0] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
+      const held = item > 0 ? { item, count: count > 0 ? count : 1 } : {};
+      if (!(questId > 0)) report.ignored.collect = (report.ignored.collect ?? 0) + 1;
+      else if (flags < 0 || (flags & 1) === 1) step.elements.push(withFilter({ kind: 'collect', questId, ...held }));
+      else step.elements.push(withFilter({ kind: 'complete', questId, ...held, objFlags: objFlags > 0 ? objFlags : 0 }));
+    } else if (directive === 'disablecheckbox') {
+      step.elements.push(withFilter({ kind: 'nocount' }));
     } else if (directive === 'xp') {
       // RXPGuides functions.lua addon.functions.xp: "<N,skip" hides the step until level N is reached;
       // "N,skip" or ">N,skip" hides it once reached; "N-M" means M xp short of level N, "N+M" M xp into it, "N.F" the
@@ -302,18 +309,25 @@ function parseStep(lines, report, zones) {
       step.elements.push(withFilter({ kind: 'text', text: words ?? directive }));
     } else if (IGNORED.has(directive)) {
       report.ignored[directive] = (report.ignored[directive] ?? 0) + 1;
+      if (UNCHECKED.has(directive)) step.unchecked = true;
     } else {
       report.unknown[directive] = (report.unknown[directive] ?? 0) + 1;
     }
   }
-  if (step.points) step.points = step.points.slice(1).map(({ zone, ...p }) => p);
-  if (step.points && !step.points.length) delete step.points;
-  if ('optional' in tags) step.optional = true;
+  if (gotos.length) {
+    step.point = gotos[0].point;
+    if (gotos.length > 1) step.points = gotos.slice(1).map(({ point: { zone, ...p } }) => p);
+    if (gotos.some((g) => g.filter)) step.gotoIf = gotos;
+  }
+  const plain = texts.filter((t) => !t.filter).map((t) => t.value).join(' ');
+  if (plain) step.text = plain;
+  if (texts.some((t) => t.filter)) step.textIf = texts;
   for (const [tag, lines] of Object.entries(filtered)) {
     if (!lines.length) continue;
     if (lines[0].filter) step[`${tag}If`] = lines;
-    else step[tag] = lines[0].value;
+    else step[tag] = tag === 'optional' ? true : lines[0].value;
   }
+  if ('sticky' in tags) step.sticky = true;
   if (tags.requires) step.requires = tags.requires;
   return { step, tags };
 }
@@ -468,7 +482,7 @@ const rxpVersion = (rxpDir) => /^## Version:\s*(\S+)/m.exec(readFileSync(join(rx
  * A step kept after one of those drops carries `n`, its number before them, which Port.Chain builds its id from: a saved
  * mark or skip names the same step whatever the quest data and zone table held at compile time.
  */
-export function compileRoutes(rxpDir, { zones, questIds } = {}) {
+export function compileRoutes(rxpDir, { zones, questIds, quests } = {}) {
   const files = routeFiles(rxpDir);
   const report = { ...emptyReport(), listed: files.filter((f) => !f.extra).length, extra: 0, extraSkipped: 0, dropped: 0, notLeveling: {} };
   const guides = [];
@@ -496,8 +510,11 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
         report.dropped += guide.dropped;
         mergeCounts(report, own);
       }
+      if (quests) arrivalQuests(guide, quests);
+      guide.steps = placeSticky(guide.steps);
       guide.steps.forEach((s, i) => {
         delete s.unresolvedZone;
+        delete s.arrive;
         if (s.n === i + 1) delete s.n;
       });
       guides.push(guide);
@@ -508,12 +525,42 @@ export function compileRoutes(rxpDir, { zones, questIds } = {}) {
   return { guides, report };
 }
 
+const COUNTED = new Set(['accept', 'acceptany', 'turnin', 'complete', 'collect', 'xp', 'fp']);
+
+export function arrivalQuests(guide, quests) {
+  const completes = new Set(guide.steps.flatMap((s) => s.elements.filter((e) => e.kind === 'complete').map((e) => e.questId)));
+  for (const s of guide.steps) {
+    const onQuest = s.guards.filter((g) => g.kind === 'isOnQuest');
+    if (!s.arrive || onQuest.length !== 1 || s.elements.some((e) => COUNTED.has(e.kind))) continue;
+    const q = onQuest[0].questId, info = quests.get(q);
+    if (info && !completes.has(q) && (info.special & 2) === 2 && !info.objectives?.length) s.elements.push({ kind: 'complete', questId: q, objective: 1 });
+  }
+}
+
+const requiredLabels = (step) => (step.requires ?? '').split('<<')[0].split(';').map((s) => s.trim()).filter(Boolean);
+
+export function placeSticky(steps) {
+  const out = [...steps];
+  for (const s of steps) {
+    if (!s.sticky || s.completewith || s.completewithIf || s.labelIf) continue;
+    const from = steps.indexOf(s);
+    const quests = new Set(s.elements.map((e) => e.questId).filter(Boolean));
+    let to = from + 1;
+    while (to < steps.length && !(!steps[to].sticky && s.label !== undefined && requiredLabels(steps[to]).includes(s.label))
+      && !steps[to].elements.some((e) => quests.has(e.questId))) to += 1;
+    out.splice(out.indexOf(s), 1);
+    out.splice(to < steps.length ? out.indexOf(steps[to]) : out.length, 0, s);
+  }
+  return out;
+}
+
 /** compileRoutes over the installed RXPGuides in `addons` (Interface/AddOns), as the CLI runs it; `maps` = readQuestData rows. */
 export function compileInstalled(addons, maps) {
   const zones = zoneIds(readFileSync(join(addons, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
   const questIds = maps.length ? new Set(maps.flatMap((m) => (m.quests ?? []).map((q) => q.id))) : undefined;
   if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (node tools/questie.mjs)');
-  return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds });
+  const quests = new Map(maps.flatMap((m) => (m.quests ?? []).map((q) => [q.id, q])));
+  return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds, quests: quests.size ? quests : undefined });
 }
 
 /**

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileGuideText, compileRoutes, factionSummary, guidesFor, renderRouteLua, splitCautions, writeFactionData, zoneIds } from '../tools/route.mjs';
+import { arrivalQuests, compileGuideText, compileRoutes, factionSummary, guidesFor, placeSticky, renderRouteLua, splitCautions, writeFactionData, zoneIds } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const rxp = join(import.meta.dirname, 'fixtures', 'addons', 'RXPGuides');
@@ -351,15 +351,64 @@ test('rendering refuses a value that is not a finite number, which Lua would rea
   assert.throws(() => renderRouteLua({ guides: [{ steps: [{ guards: [{ kind: 'maxlevel', level: NaN }] }] }], report: { version: 'v', hash: 'h' } }), /not a finite number/);
 });
 
-test('a collect keeps its item and count, and reads RXPGuides objFlags as a bitmask of the quest objectives', () => {
+test('a collect keeps its item, count and objFlags, names no objective, and is a hint when its flags disable the checkbox', () => {
   const { guide } = compileGuideText(['#name Collect', 'step',
     '    .collect 2495,1,786,1 --Collect Walking Stick (1)',
     '    .collect 5022,1,850,4',
     '    .collect 4890,3,857,3',
+    '    .collect 5877,1,1148',
+    '    .collect 5165,3,905,7,3',
+    '    .collect 2251,6,93,1,-1',
+    '    .collect 769,50,2178,1,0x21,cooking',
+    '    .disablecheckbox << !Druid',
     '    .collect 2589,10'].join('\n'));
   assert.deepEqual(guide.steps[0].elements, [
-    { kind: 'complete', questId: 786, objective: 1, item: 2495, count: 1 },
-    { kind: 'complete', questId: 850, objective: 3, item: 5022, count: 1 },
-    { kind: 'complete', questId: 857, item: 4890, count: 3 },
+    { kind: 'complete', questId: 786, item: 2495, count: 1, objFlags: 1 },
+    { kind: 'complete', questId: 850, item: 5022, count: 1, objFlags: 4 },
+    { kind: 'complete', questId: 857, item: 4890, count: 3, objFlags: 3 },
+    { kind: 'complete', questId: 1148, item: 5877, count: 1, objFlags: 0 },
+    { kind: 'collect', questId: 905, item: 5165, count: 3 },
+    { kind: 'collect', questId: 93, item: 2251, count: 6 },
+    { kind: 'collect', questId: 2178, item: 769, count: 50 },
+    { kind: 'nocount', filter: '!Druid' },
   ]);
+});
+
+test('.complete keeps its partial target, and a negative quest id is the same quest when it is in the log', () => {
+  const { guide } = compileGuideText(['#name Complete', 'step', '    .complete 549,1,7 --Kill Syndicate Rogue (x10)', '    .complete -1148,2', '    .complete 380,1,0'].join('\n'));
+  assert.deepEqual(guide.steps[0].elements, [
+    { kind: 'complete', questId: 549, objective: 1, objMax: 7 },
+    { kind: 'complete', questId: 1148, objective: 2, skipIfMissing: true },
+    { kind: 'complete', questId: 380, objective: 1 },
+  ]);
+});
+
+test('every instruction line is the step text, a filtered one as textIf; #optional and .goto keep their filters', () => {
+  const { guide } = compileGuideText(['#name Text', 'step', '    #optional << Undead', '    >>Talk to Hagar', '    >>Buy a [Bow] from him << Hunter',
+    '    *Equip the [Bow]', '    .goto Durotar,10,20 << Warlock', '    .goto Durotar,30,40', 'step', '    >>Talk to Gadrin', '    >>Then talk to Vornal'].join('\n'));
+  const [first, second] = guide.steps;
+  assert.equal(first.text, 'Talk to Hagar Equip the [Bow]');
+  assert.deepEqual(first.textIf, [{ value: 'Talk to Hagar' }, { value: 'Buy a [Bow] from him', filter: 'Hunter' }, { value: 'Equip the [Bow]' }]);
+  assert.deepEqual(first.optionalIf, [{ value: '', filter: 'Undead' }]);
+  assert.equal(first.optional, undefined);
+  assert.deepEqual(first.gotoIf.map((g) => [g.filter, g.point.zx]), [['Warlock', 0.1], [undefined, 0.3]]);
+  assert.equal(second.text, 'Talk to Gadrin Then talk to Vornal');
+});
+
+test('a #sticky step moves to just before the step that #requires it, or before a step that names its quest', () => {
+  const step = (lines) => ['step', ...lines.map((l) => `    ${l}`)];
+  const steps = placeSticky(compileGuideText(['#name Sticky',
+    ...step(['#sticky', '#label Kobolds', '.complete 1153,1']), ...step(['.complete 4821,1']), ...step(['#requires Kobolds', '.complete 4841,1']),
+    ...step(['#sticky', '#label Swarm', '.accept 1148']), ...step(['.complete 1148,1']), ...step(['#requires Swarm', '.turnin 1147']),
+    ...step(['#sticky', '.complete 19,1']), ...step(['.complete 20,1']),
+  ].join('\n')).guide.steps.map((s, i) => ({ ...s, n: i + 1 })));
+  assert.deepEqual(steps.map((s) => s.n), [2, 1, 3, 4, 5, 6, 8, 7]);
+});
+
+test('a step RestedXP holds only for the player to arrive finishes the scripted quest it guards; delivery and pass-through gotos do not', () => {
+  const { guide } = compileGuideText(['#name Arrive', 'step', '    >>Jump off the platform', '    .goto Thousand Needles,26.4,32.6,15', '    .isOnQuest 1149',
+    'step', '    >>Talk to Tal', '    .goto Durotar,10,20,15', '    .isOnQuest 95350', 'step', '    .goto Durotar,10,20,15,0', '    .isOnQuest 1150',
+    'step', '    .turnin 1149'].join('\n'));
+  arrivalQuests(guide, new Map([[1149, { special: 2, objectives: [] }], [95350, { special: 0, objectives: [] }], [1150, { special: 2, objectives: [] }]]));
+  assert.deepEqual(guide.steps.map((s) => s.elements.filter((e) => e.kind === 'complete')), [[{ kind: 'complete', questId: 1149, objective: 1 }], [], [], []]);
 });

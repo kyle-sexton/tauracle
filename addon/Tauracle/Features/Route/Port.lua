@@ -17,8 +17,8 @@
 -- (whether the character has that flight path; nil until Tauracle has read the flight master's map once), and
 -- Waits(q) (why a quest not yet taken cannot be taken now: { needs = questId } or { took = questId }; nil when it can or
 -- the state cannot tell), and Objectives(q) (how many objectives the live quest log lists; nil when unknown).
--- Progress counts quest, xp and fp (get the flight path) elements; text and travel steps are hints; optional and
--- completewith steps never block, and neither does a quest the player cannot take yet.
+-- Progress counts quest, xp and fp (get the flight path) elements; text and travel steps are hints; completewith steps,
+-- and optional ones with a condition the route cannot check, never block, and neither does a quest the player cannot take yet.
 local _, ns = ...
 
 local function applies(filter, ctx) return ns.RouteFilter.Applies(filter, ctx) end
@@ -51,6 +51,43 @@ local function firstApplying(lines, ctx)
   return nil
 end
 
+local function aside(step) return step.completewith ~= nil or (step.optional == true and step.unchecked == true) end
+
+local CHECKBOX = { accept = true, acceptany = true, turnin = true, complete = true, collect = true, xp = true, fp = true }
+
+local function resolve(step, ctx)
+  if step.optionalIf then step.optional = firstApplying(step.optionalIf, ctx) ~= nil end
+  if step.textIf then
+    local parts = {}
+    for _, line in ipairs(step.textIf) do
+      if applies(line.filter, ctx) then parts[#parts + 1] = line.value end
+    end
+    step.text = #parts > 0 and table.concat(parts, " ") or nil
+  end
+  if step.gotoIf then
+    step.point, step.points = nil, nil
+    for _, g in ipairs(step.gotoIf) do
+      if applies(g.filter, ctx) then
+        if step.point then
+          step.points = step.points or {}
+          step.points[#step.points + 1] = g.point
+        else
+          step.point = g.point
+        end
+      end
+    end
+  end
+  local parent
+  for _, e in ipairs(step.elements) do
+    if e.kind == "nocount" then
+      if parent and applies(e.filter, ctx) then parent.noCount = true end
+    else
+      if CHECKBOX[e.kind] then e.noCount = nil end
+      if CHECKBOX[e.kind] and applies(e.filter, ctx) then parent = e end
+    end
+  end
+end
+
 --- The steps of the character's guides, chained from the lowest-level guide made for them along `next`. A guide whose
 --- own `#maxlevel` is below ctx.level adds no steps but still leads on along its `next` (RXPGuides IsGuideActive's
 --- LevelCheck); Tauracle never drops a guide by the level range in its name.
@@ -79,6 +116,7 @@ function Port.Chain(guides, ctx)
         step.carriedLabels = {}
         for _, lines in ipairs(step.labels) do step.carriedLabels[#step.carriedLabels + 1] = firstApplying(lines, ctx) end
       end
+      resolve(step, ctx)
       steps[#steps + 1] = step
     end
     guide = nextGuide(guide, ctx, byName)
@@ -114,7 +152,7 @@ end
 --- Port.REALIGN_RED levels above the player, state:QuestLevel; a quest in the log is never red) or "abandoned" (an
 --- accept of a quest the player abandoned and has not taken again, state:Abandoned).
 function Port.Element(element, ctx, state)
-  if not applies(element.filter, ctx) then return nil end
+  if element.noCount or not applies(element.filter, ctx) then return nil end
   local kind, q = element.kind, element.questId
   if kind == "xp" then return reached(state, element.level, element.xp) and "done" or "open" end
   if kind == "fp" then
@@ -134,6 +172,8 @@ function Port.Element(element, ctx, state)
   if state:Done(q) then return "done" end
   if not state:InLog(q) then return nil end
   if kind == "complete" and (state:Complete(q) or (element.objective and state:Objective(q, element.objective))) then return "done" end
+  if kind == "complete" and element.objFlags == 0 then return "done" end
+  if kind == "complete" and element.objMax and state.Fulfilled and (state:Fulfilled(q, element.objective) or 0) >= element.objMax then return "done" end
   if kind == "complete" and element.item and state.Items and (state:Items(element.item) or 0) >= (element.count or 1) then return "done" end
   if state.Grey and not state:Complete(q) and state:Grey(q) then return nil, "grey" end
   if state.Held and not ready(q, state) and state:Held(q) then return nil, "threat" end
@@ -196,6 +236,7 @@ function Port.Key(step)
   for _, e in ipairs(step.elements or {}) do
     local suffix = KEY_SUFFIX[e.kind]
     if suffix and e.questId then
+      if e.kind == "complete" and e.item then return e.questId .. ":c" .. e.item end
       return e.questId .. ":" .. suffix .. (e.kind == "complete" and e.objective and tostring(e.objective) or "")
     end
   end
@@ -213,7 +254,7 @@ end
 local function upcomingAggregate(steps, ctx, state, n, level)
   local out = {}
   for i, step in ipairs(steps) do
-    if (step.top == nil or step.top >= level) and not step.optional and not step.completewith and not Port.Skipped(step, ctx)
+    if (step.top == nil or step.top >= level) and not aside(step) and not Port.Skipped(step, ctx)
       and Port.Applies(step, ctx, state) then
       for _, element in ipairs(step.elements) do
         if blocks(element, ctx, state) then
@@ -231,7 +272,7 @@ end
 local function elementKey(e)
   if e.kind == "xp" then return "xp:" .. e.level .. ":" .. tostring(e.xp) end
   if e.kind == "fp" then return "fp:" .. tostring(e.location) end
-  return e.kind .. ":" .. tostring(e.questId) .. ":" .. tostring(e.objective)
+  return e.kind .. ":" .. tostring(e.questId) .. ":" .. tostring(e.objective) .. ":" .. tostring(e.item)
 end
 
 --- Where the route stood before the saved mark (D28(b)): the last step with a finished quest or xp element no
@@ -271,9 +312,9 @@ function Port.Start(steps, ctx, state)
 end
 
 -- How many counted elements of a step are open, or nil when the step is not one to do: it does not apply, the player
--- set it aside, or it is optional or completes with another.
+-- set it aside, or it completes with another (or is optional with a condition the route cannot check).
 local function openCount(step, ctx, state)
-  if step.optional or step.completewith or Port.Skipped(step, ctx) or not Port.Applies(step, ctx, state) then return nil end
+  if aside(step) or Port.Skipped(step, ctx) or not Port.Applies(step, ctx, state) then return nil end
   local count = 0
   for _, element in ipairs(step.elements) do
     if blocks(element, ctx, state) then count = count + 1 end
@@ -326,7 +367,7 @@ function Port.SectionGrey(steps, i, ctx, state)
   for j = i, #steps do
     local step = steps[j]
     if step.guide ~= guide then break end
-    if not step.optional and not step.completewith and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state) then
+    if not aside(step) and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state) then
       sectionWork(step, ctx, state, seen, function(q, logged)
         if logged then return end
         local worth = state.Worth and state:Worth(q) or 1
@@ -490,7 +531,7 @@ local function mostlyGrey(steps, i, ctx, state, look, greyBelow)
   for j = i, #steps do
     local step = steps[j]
     if step.guide ~= guide then break end
-    if not step.optional and not step.completewith and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state) then
+    if not aside(step) and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, state) then
       for _, e in ipairs(step.elements) do
         local q = e.questId
         local work = q and applies(e.filter, ctx) and not state:Done(q)
