@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
 import { savePath } from '../tools/journal.mjs';
 import { globalAsJson, readGlobals } from '../tools/lua.mjs';
-import { auditFaction, defaultFrames } from '../tools/route-audit.mjs';
+import { aggregateGuides, auditFaction, defaultFrames } from '../tools/route-audit.mjs';
 import { bandRows, benchFaction, MODEL, questChoice, storeFacts, summary } from '../tools/route-bench.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
@@ -107,3 +107,17 @@ test('on real data, the yardstick walks Turok\'s start (Tauren Druid) to 30 on b
   }
   t.diagnostic(JSON.stringify(summary(runs)));
 });
+
+for (const faction of ['Horde', 'Alliance']) {
+  test(`on real data, every ${faction} aggregate step done on another zone's map is in that zone's guide when the band or a later one has it`, { skip: existsSync(join(addonRoot, `Tauracle_Route${faction}`, 'Aggregate.lua')) ? false : 'missing Aggregate.lua' }, async () => {
+    const guides = await aggregateGuides(faction);
+    const off = [];
+    for (const g of guides) {
+      for (const s of g.steps) {
+        const map = s.point?.uiMapId;
+        if (map !== undefined && map !== g.uiMapId && guides.some((h) => h !== g && h.uiMapId === map && h.from >= g.from)) off.push(`${g.name}:${s.elements[0].kind}${s.elements[0].questId}@${map}`);
+      }
+    }
+    assert.deepEqual(off.slice(0, 10), [], `${off.length} steps`);
+  });
+}

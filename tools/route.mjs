@@ -1148,6 +1148,40 @@ function carryAcross(guides, continentOf) {
   return carried;
 }
 
+const stepLeg = (a, b) => (!a?.point || !b?.point ? 0 : a.point.uiMapId === b.point.uiMapId ? Math.hypot(a.point.zx - b.point.zx, a.point.zy - b.point.zy) : 10);
+
+function carryToZone(guides) {
+  let carried = 0;
+  const moving = guides.map(() => []);
+  guides.forEach((g, gi) => {
+    const keep = [];
+    for (const step of g.steps) {
+      const map = step.point?.uiMapId;
+      const targets = map === undefined || map === g.uiMapId ? [] : guides.map((h, hi) => [h, hi]).filter(([h, hi]) => hi !== gi && h.uiMapId === map && h.from >= g.from);
+      const target = targets.sort(([a], [b]) => a.from - b.from)[0];
+      if (target) moving[target[1]].push(step);
+      else keep.push(step);
+    }
+    g.steps = keep;
+  });
+  guides.forEach((g, gi) => {
+    for (const step of moving[gi]) {
+      const quest = step.elements[0].questId;
+      let lo = 0;
+      g.steps.forEach((s, k) => { if (s.elements[0].questId === quest) lo = k + 1; });
+      let at = g.steps.length, best = Infinity;
+      for (let k = lo; k <= g.steps.length; k += 1) {
+        const a = g.steps[k - 1], b = g.steps[k];
+        const cost = stepLeg(a, step) + stepLeg(step, b) - stepLeg(a, b);
+        if (cost < best) [at, best] = [k, cost];
+      }
+      g.steps.splice(at, 0, step);
+      carried += 1;
+    }
+  });
+  return carried;
+}
+
 /**
  * What the vetted store (data/forever/store) adds to the aggregate's choice of quests: per quest its winning faction
  * letter, whether it is a world-event quest (Wowhead category2 9), a sideline (professions, miscellaneous) and whether only QuestieDB or the client's db2 know
@@ -1291,11 +1325,12 @@ export function buildAggregate({ maps, leveling, zones, xp, overrides = {}, fore
     }
     for (const g of guides) g.name = `${g.from}-${g.to} ${g.zone}`;
     const carried = carryAcross(guides, continentOf);
+    const zoned = carryToZone(guides);
     const offband = fits.filter((q) => !placed.has(q.id)).length;
     factions[faction] = guides.filter((g) => g.steps.length);
     report[faction] = {
       ...own,
-      otherFaction: usable.filter((q) => questFilter(q, faction) !== null && otherSide(q)).length, carried,
+      otherFaction: usable.filter((q) => questFilter(q, faction) !== null && otherSide(q)).length, carried, zoned,
       bands: bands.length, maxLevel: Math.max(...bands.map((b) => b.to)), guides: guides.length,
       quests: placed.size, steps: guides.reduce((n, g) => n + g.steps.length, 0), offband,
       gaps: levelGaps(guides, Math.min(...bands.map((b) => b.from)), Math.max(...bands.map((b) => b.to))),
@@ -1383,7 +1418,7 @@ async function aggregateMain({ data, out, listUnroutable, overridesPath, store }
     const text = renderAggregateLua({ factions: { [faction]: built.factions[faction] }, asOf: built.asOf, sources: built.sources });
     writeFactionData(out, faction, 'Aggregate.lua', text);
     const f = r[faction];
-    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
+    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} otherFaction=${f.otherFaction} carried=${f.carried} zoned=${f.zoned} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
   }
   const counts = (o) => Object.entries(o).map(([k, n]) => `${k}:${n}`).join(',');
   console.log(`excluded=${counts(r.excluded)}`);
