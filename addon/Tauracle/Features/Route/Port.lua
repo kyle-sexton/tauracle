@@ -8,8 +8,6 @@
 --     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",
 --     "gossip" (options = gossip option ids), "skipgossip" (choices?), "use" (itemId), "target" (name), "deathskip",
 --     "acceptany" (questIds: RestedXP's accept of whichever one of these quests the character is offered)
---   RouteStep guards the route cannot check yet hold the step open: "minreputation" and "belowreputation"
---     ({ factionId, standing, value? }).
 --   RouteStep also carries points? (the waypoints after `point`), lines? = { { uiMapId, instance?, space?, points =
 --     { { x, y } } } } and pins? = { { uiMapId, x, y, label? } } for the map (Features/Route/Pins.lua).
 -- A route state answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level,
@@ -201,7 +199,21 @@ end
 
 local function groupQuests(state) return state.GroupQuests ~= nil and state:GroupQuests() == true end
 
+local function reputationReached(g, state)
+  if not state.Standing then return nil end
+  local standing = state:Standing(g.factionId)
+  if standing == nil then
+    if g.standing > 4 then return false end
+    return nil
+  end
+  if standing ~= g.standing then return standing > g.standing end
+  if g.value then return nil end
+  return true
+end
+
 local GUARDS = {
+  minreputation = function(g, state) return reputationReached(g, state) ~= false end,
+  belowreputation = function(g, state) return reputationReached(g, state) ~= true end,
   minlevel = function(g, state) return reached(state, g.level, g.xp) end,
   belowlevel = function(g, state) return not reached(state, g.level, g.xp) end,
   maxlevel = function(g, state) return state:Level() <= g.level end,
@@ -310,15 +322,22 @@ function Port.Skipped(step, ctx)
   return ctx.excluded ~= nil and point ~= nil and point.uiMapId ~= nil and ctx.excluded[point.uiMapId] ~= nil
 end
 
+local function carried(step, state)
+  for _, e in ipairs(step.elements) do
+    if (e.kind == "complete" or e.kind == "turnin") and e.questId and state:InLog(e.questId) then return true end
+  end
+  return false
+end
+
 -- Aggregate routes run to thousands of steps and keep no mark: their quests are done in any order (some through
 -- RestedXP), so one pass stops at the n-th open step, from the bands the player has not outlevelled.
 local function upcomingAggregate(steps, ctx, state, n, level)
   local out = {}
   for i, step in ipairs(steps) do
-    if (step.top == nil or step.top >= level) and not aside(step) and not Port.Skipped(step, ctx)
+    if (step.top == nil or step.top >= level or carried(step, state)) and not aside(step) and not Port.Skipped(step, ctx)
       and Port.Applies(step, ctx, state) then
       for _, element in ipairs(step.elements) do
-        if blocks(element, ctx, state) then
+        if Port.Element(element, ctx, state) == "open" then
           out[#out + 1] = { step = step, position = i }
           if #out >= n then return out end
           break

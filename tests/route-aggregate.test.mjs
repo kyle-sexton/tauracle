@@ -39,7 +39,7 @@ test('QuestXP reads the classic table, then the trace overlay on top of it', asy
 test('each faction gets one guide per band and zone, named by its levels, with every level band reported', async () => {
   const { factions, report } = await build();
   assert.deepEqual(factions.Horde.map((g) => g.name), ['10-17 The Barrens', '18-21 Stonetalon Mountains']);
-  assert.deepEqual(factions.Alliance.map((g) => g.name), ['10-16 Darkshore']);
+  assert.deepEqual(factions.Alliance.map((g) => g.name), ['10-16 Darkshore', '10-16 The Barrens'], 'a zone the band does not name follows the named ones');
   const barrens = factions.Horde[0];
   assert.deepEqual({ from: barrens.from, to: barrens.to, uiMapId: barrens.uiMapId, faction: barrens.faction }, { from: 10, to: 17, uiMapId: 1413, faction: 'Horde' });
   assert.equal(report.Horde.bands, 2);
