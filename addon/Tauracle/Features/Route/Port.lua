@@ -4,7 +4,7 @@
 --   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
 --     optional?, completewith? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step);
 --     warnings = { text | { text, filter } } (a filtered one is for the characters its filter applies to)
---   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, reward?, level?,
+--   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, item?, count?, reward?, level?,
 --     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",
 --     "gossip" (options = gossip option ids), "skipgossip" (choices?), "use" (itemId), "target" (name), "deathskip",
 --     "acceptany" (questIds: RestedXP's accept of whichever one of these quests the character is offered)
@@ -134,6 +134,7 @@ function Port.Element(element, ctx, state)
   if state:Done(q) then return "done" end
   if not state:InLog(q) then return nil end
   if kind == "complete" and (state:Complete(q) or (element.objective and state:Objective(q, element.objective))) then return "done" end
+  if kind == "complete" and element.item and state.Items and (state:Items(element.item) or 0) >= (element.count or 1) then return "done" end
   if state.Grey and not state:Complete(q) and state:Grey(q) then return nil, "grey" end
   if state.Held and not ready(q, state) and state:Held(q) then return nil, "threat" end
   if kind == "turnin" and not ready(q, state) then return "unfinished" end

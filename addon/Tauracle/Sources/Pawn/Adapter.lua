@@ -115,7 +115,7 @@ ns.SourceAdapters.Pawn = {
   probe = function()
     local count = 0
     for _ in pairs(ns.PawnScales or {}) do count = count + 1 end
-    if count == 0 then return false, "no Pawn scales vendored" end
+    if count == 0 then return false, "no Pawn scales in Tauracle_Data (node tools/data.mjs)" end
     return true, "classes=" .. count
   end,
 }

@@ -1,0 +1,166 @@
+/**
+ * The quests domain of Tauracle_Data (tools/data/quests.mjs) end to end: QuestieDB rows for two factions and store
+ * records, compiled and rendered, then loaded with Sources/Quests/Port.lua and Sources/TauracleData/Quests.lua and
+ * asked through the QuestSource port. Expected values are worked by hand from the fixture below.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { compileQuests, packPoints, renderQuestsLua, storeWinner } from '../tools/data/quests.mjs';
+import { overrideObjectIds } from '../tools/data.mjs';
+import { addonRoot } from '../tools/config.mjs';
+import { globalAsJson } from '../tools/lua.mjs';
+import { loadAdapter, run, stubEngine } from '../tools/questie.mjs';
+
+const questie = (faction) => ({
+  quest: {
+    10: { name: 'Q Ten', questLevel: 5, requiredLevel: 3, startedBy: [[100]], finishedBy: [[101]],
+      objectives: [[[200, 'Kill boars']], null, [[300]]], exclusiveTo: faction === 'Horde' ? [11] : [12] },
+    ...(faction === 'Horde' ? { 11: { name: 'Horde Only', questLevel: 7, startedBy: [[100]] } } : {}),
+  },
+  npc: {
+    100: { name: 'Giver', spawns: { 12: [[45.67, 30]] }, friendlyToFaction: faction === 'Horde' ? 'H' : 'A', npcFlags: 2 },
+    101: { name: 'Ender', spawns: { 9999: [[1, 1]], 12: [[-1, -1]] } },
+    200: { name: 'Boar', minLevel: 2, maxLevel: 3, rank: 0, spawns: { 12: [[10, 10]] } },
+    201: { name: 'Dropper', rank: 1, spawns: { 12: [[20, 20]] } },
+  },
+  object: { 500: { name: 'Mailbox', spawns: { 12: [[50, 50]] } }, 501: { name: 'Rock', spawns: { 12: [[1, 1]] } } },
+  item: {
+    300: { name: 'Tusk', npcDrops: [201] }, 301: { name: 'Junk' }, 302: { name: 'Arrow', vendors: [101], requiredLevel: 1 },
+    303: { name: 'Note', startQuest: 10 },
+  },
+  xp: { 10: [5, 100] },
+  drops: { 300: {}, 302: {} },
+  first: { itemObjectiveFirst: { 10: true } },
+  npcFlags: { VENDOR: 128 },
+});
+
+const record = (id, fields, sources, unresolved) => ({ id, fields, sources, ...(unresolved ? { unresolved } : {}) });
+const STORE = {
+  quest: new Map([[10, record(10, { name: 'Q Ten (Forever)', level: 6, extra: { xp: 150 } }, { name: 'wowhead-page', level: 'questie', 'extra.xp': 'wowhead-list' })]]),
+  npc: new Map([
+    [100, record(100, { name: 'Wrong' }, { name: 'foreverdb' }, { name: { foreverdb: 'Wrong', questie: 'Giver' } })],
+    [200, record(200, { level: 4, spawns: [{ uiMapId: 1412, x: 5, y: 6 }] }, { level: 'foreverdb', spawns: 'wowhead-page' })],
+    [201, record(201, { loot: [{ itemId: 300, chance: 12.5 }, { itemId: 301, chance: 50 }] }, { loot: 'foreverdb' })],
+  ]),
+};
+
+const compiled = () => compileQuests({ factions: { Horde: questie('Horde'), Alliance: questie('Alliance') }, store: STORE, areaToMap: new Map([[12, 1411]]) });
+
+const ASK = String.raw`
+local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
+local q = s:Quest(10)
+local kinds = {}
+for i, o in ipairs(q.objectives) do kinds[i] = o.kind end
+__out = {
+  name = q.name, level = q.level, requiredLevel = q.requiredLevel, exclusiveTo = q.exclusiveTo, kinds = kinds,
+  starts = q.starts, ends = q.ends, horde = s:QuestName(11), boar = s:Npc(200), xp = s:Xp(10), drop = s:DropRate(300, 201), noDrop = s:DropRate(302, 201),
+  arrow = s:ItemVendors(302), junk = s:ItemVendors(301), note = s:ItemStartsQuest(303), flags = s:NpcFlags(),
+  mail = s:ObjectsNamed({ Mailbox = true, Rock = true }), npcQuests = s:NpcQuests(100), giver = s:Npc(100),
+}
+`;
+
+async function ask(t, faction, body) {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-data-quests-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'Begin.lua'), 'TauracleData = {}\n');
+  writeFileSync(join(dir, 'Zones.lua'), 'TauracleData.zones = { [12] = { 1411, 0, 0, 0, "Zone" } }\n');
+  writeFileSync(join(dir, 'End.lua'), '\n');
+  writeFileSync(join(dir, 'Quests.lua'), body);
+  const lua = await stubEngine({ faction });
+  try {
+    await loadAdapter(lua, { dataAddon: dir });
+    await run(lua, join(dir, 'Quests.lua'), 'Tauracle_Data/Quests.lua', '"Tauracle_Data"', '{}');
+    await run(lua, join(addonRoot, 'Tauracle', 'Sources', 'TauracleData', 'Quests.lua'), 'Tauracle/Sources/TauracleData/Quests.lua', '"Tauracle"', '__tauracle');
+    await lua.doString(ASK);
+    return await globalAsJson(lua, '__out');
+  } finally {
+    lua.global.close();
+  }
+}
+
+test('points pack as four base-90 digits in tenths of a percent plus 10, halves rounding up and -1 kept', () => {
+  assert.equal(packPoints([[45.67, -1]]), '(4##');
+  assert.equal(packPoints([[73.95, 0]]), '+A#-');
+});
+
+test('a store value wins only when a source above QuestieDB won it and the field is resolved', () => {
+  assert.equal(storeWinner(STORE.quest.get(10), 'name'), 'Q Ten (Forever)');
+  assert.equal(storeWinner(STORE.quest.get(10), 'level'), undefined);
+  assert.equal(storeWinner(STORE.npc.get(100), 'name'), undefined);
+});
+
+test('rows both factions agree on are shared; a differing field or a one-faction quest goes to that faction only', () => {
+  const c = compiled();
+  assert.deepEqual(c.base.quest.get(10).exclusiveTo, undefined);
+  assert.deepEqual(c.factions.Horde.quest.get(10), { exclusiveTo: [11] });
+  assert.deepEqual(c.factions.Alliance.quest.get(10), { exclusiveTo: [12] });
+  assert.equal(c.base.quest.has(11), false);
+  assert.equal(c.factions.Horde.quest.get(11).name, 'Horde Only');
+  assert.equal(c.factions.Alliance.quest.has(11), false);
+  assert.deepEqual(c.rows.sort(), [10, 11]);
+});
+
+test('only the objects and items a QuestSource method reads are kept', () => {
+  const c = compiled();
+  assert.deepEqual([...c.base.object.keys()], [500]);
+  assert.deepEqual([...c.base.item.keys()], [300, 302, 303]);
+});
+
+test('the Horde answers: store winners laid over QuestieDB, spawns on their maps, the item objective first', async (t) => {
+  const c = compiled();
+  const out = await ask(t, 'Horde', renderQuestsLua(c.rows, c));
+  assert.equal(out.name, 'Q Ten (Forever)');
+  assert.equal(out.level, 5);
+  assert.equal(out.requiredLevel, 3);
+  assert.deepEqual(out.exclusiveTo, [11]);
+  assert.deepEqual(out.kinds, ['item', 'creature']);
+  assert.deepEqual(out.starts, [{ uiMapId: 1411, x: 0.457, y: 0.3 }]);
+  assert.deepEqual(out.ends, [{ uiMapId: 1411, x: -0.01, y: -0.01 }]);
+  assert.equal(out.horde, 'Horde Only');
+  assert.deepEqual(out.boar, { id: 200, name: 'Boar', minLevel: 2, maxLevel: 4, rank: 0, points: [{ uiMapId: 1412, x: 0.05, y: 0.06 }] });
+  assert.deepEqual(out.xp, { level: 5, xp: 150 });
+  assert.equal(out.drop, 12.5);
+  assert.equal(out.noDrop, undefined, 'no Forever loot chance: no rate');
+  assert.deepEqual(out.arrow, { name: 'Arrow', vendors: [101], requiredLevel: 1 });
+  assert.deepEqual(out.junk, { vendors: [] });
+  assert.equal(out.note, 10);
+  assert.deepEqual(out.flags, { VENDOR: 128 });
+  assert.deepEqual(out.mail, { Mailbox: [{ id: 500, name: 'Mailbox', points: [{ uiMapId: 1411, x: 0.5, y: 0.5 }] }], Rock: [] });
+  assert.deepEqual(out.npcQuests, { starts: [], ends: [] });
+  assert.equal(out.giver.friendly, 'H');
+});
+
+test('the Alliance answers take the Alliance values and know no Horde-only quest', async (t) => {
+  const c = compiled();
+  const out = await ask(t, 'Alliance', renderQuestsLua(c.rows, c));
+  assert.deepEqual(out.exclusiveTo, [12]);
+  assert.equal(out.horde, undefined);
+  assert.equal(out.giver.friendly, 'A');
+  assert.equal(out.name, 'Q Ten (Forever)');
+});
+
+test('the object ids the quest overrides name are found wherever they sit', () => {
+  const overrides = { 10: { 'itemSource:8593': { value: [{ id: 144053, kind: 'object', name: 'Gear' }, { id: 6, kind: 'npc' }] } },
+    16: { end: { value: { kind: 'object', id: 7 } } } };
+  assert.deepEqual(overrideObjectIds(overrides), [7, 144053]);
+});
+
+test('a build without QuestieDB keeps the last Quests.lua in the TOC, and one with no last build leaves quests out', async (t) => {
+  const { buildData } = await import('../tools/data.mjs');
+  const { mkdirSync, readFileSync } = await import('node:fs');
+  const out = mkdtempSync(join(tmpdir(), 'tauracle-data-kept-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const store = join(out, 'store');
+  mkdirSync(store);
+  writeFileSync(join(store, 'zone.jsonl'), JSON.stringify({ id: 1, type: 'zone', fields: { extra: { uiMapId: 1426 }, name: 'Dun Morogh' }, sources: {}, conflicts: [] }));
+  const first = await buildData({ storeDir: store, outRoot: out });
+  assert.equal(first.domains.quests, undefined);
+  assert.doesNotMatch(readFileSync(join(out, 'Tauracle_Data', 'Tauracle_Data.toc'), 'utf8'), /Quests\.lua/);
+  writeFileSync(join(out, 'Tauracle_Data', 'Quests.lua'), 'TauracleData.quests = {}\n');
+  const second = await buildData({ storeDir: store, outRoot: out });
+  assert.deepEqual(second.domains.quests, { kept: true, bytes: 25 });
+  assert.match(readFileSync(join(out, 'Tauracle_Data', 'Tauracle_Data.toc'), 'utf8'), /^Quests\.lua$/m);
+});

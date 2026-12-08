@@ -1,6 +1,6 @@
 /**
  * Loads the installed QuestieDB in wasmoon the way the game loads it (its Forever TOC's files in order, its corrections
- * applied for one faction) and runs Tauracle's own quest dump over it (Sources/QuestieDB/Adapter.lua,
+ * applied for one faction) and runs Tauracle's own quest dump over it (Sources/Quests/Port.lua, Sources/QuestieDB/Adapter.lua,
  * Features/Quests/Dump.lua), writing data/quests/<faction>/<uiMapId>.json without the game, once per faction: QuestieDB
  * applies its faction fixes at load, so the factions' rows differ. Usage:
  *   node tools/questie.mjs [--faction Horde|Alliance] [--out data/quests] [--addons <AddOns>]
@@ -197,7 +197,7 @@ export async function loadQuestieDB(addonsDir, { faction, className = 'DRUID' } 
 }
 
 const TAURACLE_FILES = ['Core/Boot.lua', 'Core/ClientApi/Base.lua'];
-const SOURCE_FILES = ['Sources/QuestieDB/Adapter.lua', 'Sources/TauracleData/Adapter.lua', 'Features/Quests/Dump.lua'];
+const SOURCE_FILES = ['Sources/Quests/Port.lua', 'Sources/QuestieDB/Adapter.lua', 'Sources/TauracleData/Adapter.lua', 'Features/Quests/Dump.lua'];
 
 const HOST = String.raw`
 __tauracle_said, __tauracle_errors, __tauracle_frames = {}, {}, {}

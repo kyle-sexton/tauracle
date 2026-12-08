@@ -277,8 +277,9 @@ function parseStep(lines, report, zones) {
         step.elements.push(withFilter({ kind: 'target', name }));
       }
     } else if (directive === 'collect') {
-      const [, , questId, objective] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
-      if (questId) step.elements.push(withFilter({ kind: 'complete', questId, ...(objective ? { objective } : {}) }));
+      const [item, count, questId, objFlags] = arg.replace(/--.*/, '').split(',').map((x) => Number(x.trim()));
+      const objective = objFlags > 0 && (objFlags & (objFlags - 1)) === 0 ? Math.log2(objFlags) + 1 : undefined;
+      if (questId > 0) step.elements.push(withFilter({ kind: 'complete', questId, ...(objective ? { objective } : {}), ...(item > 0 ? { item, count: count > 0 ? count : 1 } : {}) }));
       else report.ignored.collect = (report.ignored.collect ?? 0) + 1;
     } else if (directive === 'xp') {
       // RXPGuides functions.lua addon.functions.xp: "<N,skip" hides the step until level N is reached;

@@ -1,11 +1,16 @@
-import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
-import { globalAsJson } from './lua.mjs';
+import { createEngine, globalAsJson } from './lua.mjs';
 import { FACTIONS } from './route.mjs';
 import { mobName } from './forever/extract/rxp.mjs';
+import { gear } from './data/gear.mjs';
+import { policy } from './data/policy.mjs';
+import { gather, survival, travel } from './data/world.mjs';
+import { buildQuests, renderQuestsLua } from './data/quests.mjs';
+import { compileTraining, readTraining, renderTrainingLua } from './data/training.mjs';
 
 export const DATA_ADDON = 'Tauracle_Data';
 export const defaultStoreDir = join(repoRoot, 'data', 'forever', 'store');
@@ -248,6 +253,13 @@ export function renderMobsLua(rows, { maps }) {
 const DOMAINS = [
   { name: 'zones', type: 'zone', file: 'Zones.lua', compile: compileZones, render: renderZonesLua },
   { name: 'mobs', type: 'npc', file: 'Mobs.lua', compile: compileMobs, render: renderMobsLua, optional: true },
+  gear,
+  gather,
+  travel,
+  survival,
+  { name: 'quests', file: 'Quests.lua', build: buildQuestsDomain, render: renderQuestsLua },
+  { name: 'training', type: 'spell', file: 'Training.lua', read: readTraining, compile: compileTraining, render: renderTrainingLua, optional: true },
+  policy,
 ];
 
 export function dataToc(files) {
@@ -259,6 +271,25 @@ export function dataToc(files) {
     ...files,
     '',
   ].join('\n');
+}
+
+/** The object ids data/overrides/quests.json names (an item source or quest end that is an object). */
+export function overrideObjectIds(overrides) {
+  const out = new Set();
+  const walk = (v) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') {
+      if (v.kind === 'object' && Number.isInteger(v.id)) out.add(v.id);
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(overrides);
+  return [...out].sort((a, b) => a - b);
+}
+
+function buildQuestsDomain({ storeDir, addonsDir, zoneRows, overridesPath = join(repoRoot, 'data', 'overrides', 'quests.json') }) {
+  const extraObjectIds = existsSync(overridesPath) ? overrideObjectIds(JSON.parse(readFileSync(overridesPath, 'utf8'))) : [];
+  return buildQuests({ storeDir, addonsDir, zoneRows, factionNames: FACTIONS, extraObjectIds, log });
 }
 
 async function readType(storeDir, type) {
@@ -294,18 +325,30 @@ export async function readPatrols(addonsDir, { zoneRows, records }) {
 }
 
 /**
- * Writes addon/Tauracle_Data under `outRoot` from `storeDir`; returns { domains: { <name>: { rows, skipped, bytes } } }.
- * Mob patrols come from `patrols` (patrolsFrom), else from the addons under `addonsDir` (readPatrols), else none.
+ * Writes addon/Tauracle_Data under `outRoot` from `storeDir`; returns { domains: { <name>: { rows, skipped, bytes,
+ * disagreements? } } }. Mob patrols come from `patrols` (patrolsFrom), else from the addons under `addonsDir`
+ * (readPatrols), else none. A domain with its own `read` gets `extractRoot`, the folder whose out/<source> holds the
+ * extractors' records (default the store's parent), and `addonsDir` to extract them from. The quests domain needs
+ * QuestieDB under `addonsDir`; without it the last Quests.lua stays ({ kept: true, bytes }).
  */
-export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot, patrols, addonsDir } = {}) {
+export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot, patrols, addonsDir, extractRoot } = {}) {
   const compiled = [];
   let zoneRows = [];
   for (const d of DOMAINS) {
+    if (d.build) {
+      const result = await d.build({ storeDir, addonsDir, zoneRows });
+      if (result) compiled.push({ d, ...result });
+      else if (existsSync(join(outRoot, DATA_ADDON, d.file))) {
+        compiled.push({ d, kept: true });
+        log(`domain ${d.name} kept its last build: no build input`);
+      } else log(`domain ${d.name} left out: no build input`);
+      continue;
+    }
     if (d.optional && !existsSync(join(storeDir, `${d.type}.jsonl`))) {
       log(`domain ${d.name} left out: no ${d.type}.jsonl in ${storeDir}`);
       continue;
     }
-    const records = await readType(storeDir, d.type);
+    const records = d.read ? await d.read(storeDir, { extractRoot, addonsDir }) : await readType(storeDir, d.type);
     let options = {};
     if (d.name === 'mobs') {
       const found = patrols ?? (addonsDir ? await readPatrols(addonsDir, { zoneRows, records }) : new Map());
@@ -324,25 +367,68 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
   };
   const domains = {};
   write('Begin.lua', BEGIN_LUA);
-  for (const { d, rows, skipped, ...rest } of compiled) {
-    write(d.file, d.render(rows, rest));
-    domains[d.name] = { rows: rows.length, skipped, bytes: statSync(join(dir, d.file)).size };
+  for (const { d, rows, skipped, kept, licences = [], ...rest } of compiled) {
+    if (!kept) write(d.file, d.render(rows, rest));
+    for (const file of licences) copyFileSync(file, join(dir, `LICENSE-${basename(dirname(file))}.txt`));
+    domains[d.name] = kept ? { kept, bytes: statSync(join(dir, d.file)).size } : { rows: rows.length, skipped, bytes: statSync(join(dir, d.file)).size,
+      ...(rest.disagreements ? { disagreements: rest.disagreements } : {}) };
   }
   write('End.lua', END_LUA);
   write(`${DATA_ADDON}.toc`, dataToc(['Begin.lua', ...compiled.map(({ d }) => d.file), 'End.lua']));
   return { domains };
 }
 
+/**
+ * The Lua memory and load time of each file the data addon's TOC loads, loaded in order in wasmoon (Lua 5.4, a proxy
+ * for the client's 5.1): { files: [{ file, kb, ms }], kb }, kb the collected heap growth with the source text excluded.
+ */
+export async function measureData(dir) {
+  const lua = await createEngine();
+  try {
+    await lua.doString('collectgarbage("collect") __start = collectgarbage("count")');
+    const files = [];
+    const toc = readFileSync(join(dir, `${DATA_ADDON}.toc`), 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#'));
+    for (const file of toc) {
+      lua.global.set('__src', readFileSync(join(dir, file), 'utf8'));
+      const started = performance.now();
+      await lua.doString(`local before, n = collectgarbage("count"), #__src
+        assert(load(__src, "@${file}"))() __src = nil collectgarbage("collect") __kb = collectgarbage("count") - before + n / 1024`);
+      files.push({ file, kb: Math.round(lua.global.get('__kb')), ms: Math.round(performance.now() - started) });
+    }
+    await lua.doString('collectgarbage("collect") __kb = collectgarbage("count") - __start');
+    return { files, kb: Math.round(lua.global.get('__kb')) };
+  } finally {
+    lua.global.close();
+  }
+}
+
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { store: { type: 'string' }, out: { type: 'string' }, addons: { type: 'string' } } });
+  const { values } = parseArgs({ options: { store: { type: 'string' }, out: { type: 'string' }, addons: { type: 'string' }, extract: { type: 'string' }, report: { type: 'string' }, measure: { type: 'boolean' } } });
   try {
     let addonsDir = values.addons;
     if (!addonsDir) {
       try { addonsDir = join(loadConfig().wowRoot, 'Interface', 'AddOns'); } catch (error) { log(`patrols left out: ${error.message}`); }
     }
-    const { domains } = await buildData({ storeDir: values.store ?? defaultStoreDir, outRoot: values.out ?? addonRoot, addonsDir });
-    for (const [name, d] of Object.entries(domains)) log(`domain ${name} rows=${d.rows} skipped=${d.skipped} bytes=${d.bytes}`);
+    const { domains } = await buildData({ storeDir: values.store ?? defaultStoreDir, outRoot: values.out ?? addonRoot, addonsDir, extractRoot: values.extract });
+    for (const [name, d] of Object.entries(domains)) {
+      log(`domain ${name} rows=${d.rows} skipped=${d.skipped} bytes=${d.bytes}`);
+      const kinds = Object.entries(Object.groupBy(d.disagreements ?? [], (x) => x.kind)).map(([k, list]) => `${k}=${list.length}`);
+      if (kinds.length) log(`domain ${name} disagreements ${kinds.join(' ')}`);
+    }
+    if (values.report) {
+      writeFileSync(values.report, `${JSON.stringify(Object.fromEntries(Object.entries(domains).filter(([, d]) => d.disagreements).map(([name, d]) => [name, d.disagreements])), null, 1)}\n`);
+      log(`report ${values.report}`);
+    }
     log(`done ${DATA_ADDON} bytes=${Object.values(domains).reduce((n, d) => n + d.bytes, 0)}`);
+    if (!domains.quests) {
+      log(`failed: ${DATA_ADDON} has no quests domain; the installed QuestieDB (--addons or wowRoot) is its build input`);
+      process.exitCode = 1;
+    }
+    if (values.measure) {
+      const { files, kb } = await measureData(join(values.out ?? addonRoot, DATA_ADDON));
+      for (const f of files) log(`measure file=${f.file} kb=${f.kb} ms=${f.ms}`);
+      log(`measure ${DATA_ADDON} kb=${kb}`);
+    }
   } catch (error) {
     log(`failed ${error.stack}`);
     process.exitCode = 1;

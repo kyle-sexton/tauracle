@@ -24,11 +24,12 @@
 // exits 0; the forever step inherits it. While data/refresh.pause exists (a phase is editing vendor.mjs or route.mjs)
 // a run logs that and does nothing.
 import { execFile } from 'node:child_process';
-import { appendFileSync, closeSync, cpSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { isGameRunning, repoRoot } from './config.mjs';
 import { checkDue, liveContext, localConfig, readLedger, record, refreshResearch } from './refresh.mjs';
+import { DATA_ADDON } from './data.mjs';
 import { liveOptions, slug, withLock } from './web.mjs';
 import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
 
@@ -274,6 +275,34 @@ export async function runRefresh(deps = {}) {
     await push();
   };
 
+  /** data.mjs into a staging folder, swapped in for addon/Tauracle_Data, then npm test; a failure puts the last good build back. */
+  const releaseData = async () => {
+    if (!existsSync(join(repo, 'data', 'forever', 'store'))) { log('data', 'skipped: no data/forever/store'); return; }
+    if (gameRunning()) { log('data', `skipped: Wow.exe is running; ${DATA_ADDON} waits for a run with the game closed`); return; }
+    const stage = join(repo, 'data', 'forever', 'release');
+    const live = join(repo, 'addon', DATA_ADDON);
+    const prev = `${live}.prev`;
+    rmSync(stage, { recursive: true, force: true });
+    if (existsSync(live)) cpSync(live, join(stage, DATA_ADDON), { recursive: true });
+    const r = await run(process.execPath, [join(repo, 'tools', 'data.mjs'), '--out', stage], { cwd: repo });
+    log('data', `compile exit=${r.code}`);
+    for (const l of tail(r.stderr, r.code ? TAIL : 12)) lines.push(`  ${l}`);
+    if (r.code || !existsSync(join(stage, DATA_ADDON))) { log('data', `failed: the last good ${DATA_ADDON} stays`); code = 1; return; }
+    rmSync(prev, { recursive: true, force: true });
+    if (existsSync(live)) renameSync(live, prev);
+    else mkdirSync(dirname(live), { recursive: true });
+    renameSync(join(stage, DATA_ADDON), live);
+    if (await npmTest('data', repo)) {
+      rmSync(prev, { recursive: true, force: true });
+      log('data', `released ${DATA_ADDON}`);
+      return;
+    }
+    rmSync(live, { recursive: true, force: true });
+    if (existsSync(prev)) renameSync(prev, live);
+    log('data', `failed: tests fail on the new build; the last good ${DATA_ADDON} is back`);
+    code = 1;
+  };
+
   if (existsSync(pausePath)) {
     log('paused', `${pausePath} exists (${readFileSync(pausePath, 'utf8').trim() || 'no reason given'}); delete it to resume`);
     return { lines, code: 0 };
@@ -356,6 +385,7 @@ export async function runRefresh(deps = {}) {
   }
 
   await consensus();
+  await releaseData();
 
   try {
     await record(ctx, { installed });
