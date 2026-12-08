@@ -134,6 +134,7 @@ export function rehomeGuide(steps) {
 }
 
 export const RELABEL_YARDS = 40;
+const UNANIMOUS = 3;
 
 function pointsIn(value, out = []) {
   if (Array.isArray(value)) for (const v of value) pointsIn(v, out);
@@ -222,8 +223,10 @@ export function relabelSteps(steps, quests, frames, spawnsNear, questieNear) {
       move(p, w, m.to);
       continue;
     }
-    const best = questieNear && top(questieNear(w, RELABEL_YARDS));
-    if (best !== undefined && best !== p.uiMapId && top(spawnsNear(w, RELABEL_YARDS)) === best) move(p, w, best);
+    const store = spawnsNear(w, RELABEL_YARDS);
+    const only = store.size === 1 && [...store.values()][0] >= UNANIMOUS ? [...store.keys()][0] : undefined;
+    const best = questieNear && (top(questieNear(w, RELABEL_YARDS)) ?? (only !== undefined ? top(questieNear(w, 2 * RELABEL_YARDS)) : undefined));
+    if (best !== undefined && best !== p.uiMapId && top(store) === best) move(p, w, best);
   }
   return steps;
 }
@@ -233,17 +236,24 @@ const targetsName = (targets, name) => targets.some((t) => {
   return a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `);
 });
 
-export function completeTargets(steps, quests, npcs, faction) {
+export function completeTargets(steps, quests, npcs, faction, frames) {
   const side = { Horde: 'H', Alliance: 'A' }[faction];
   const ours = (n) => n && (!side || !n.friendly || n.friendly.includes(side));
+  const worldOf = (p) => (p.space === 'world' ? { x: p.x, y: p.y, inst: p.instance } : p.zx === undefined ? null : frames.toWorld(p.uiMapId, p.zx, p.zy));
   for (const step of steps) {
     const targets = step.elements.filter((e) => e.kind === 'target' && e.name).map((e) => e.name);
     if (!targets.length) continue;
+    const at = [step.point, ...(step.points ?? [])].filter(Boolean).map(worldOf).filter(Boolean);
+    const standsNear = (n) => (n.points ?? []).some((p) => {
+      const w = frames.toWorld(p.uiMapId, p.x, p.y);
+      return w && at.some((a) => a.inst === w.inst && Math.hypot(a.x - w.x, a.y - w.y) <= RELABEL_YARDS);
+    });
     for (const e of step.elements) {
       const q = (e.kind === 'accept' || e.kind === 'turnin') && quests.get(e.questId);
-      const names = ((q ? (e.kind === 'accept' ? q.starters : q.finishers) : null) ?? []).map((id) => npcs.get(id)).filter(ours).map((n) => n.name);
-      if (!names.length || names.some((n) => targetsName(targets, n))) continue;
-      const name = names[0];
+      const givers = ((q ? (e.kind === 'accept' ? q.starters : q.finishers) : null) ?? []).map((id) => npcs.get(id)).filter(ours);
+      if (!givers.length || givers.some((n) => targetsName(targets, n.name))) continue;
+      const name = givers.find(standsNear)?.name;
+      if (!name) continue;
       targets.push(name);
       step.elements.push({ kind: 'target', name });
     }
@@ -793,7 +803,7 @@ export function compileRoutes(rxpDir, { zones, questIds, quests, frames, spawnsN
       }
       if (quests) arrivalQuests(guide, quests);
       if (quests && frames && spawnsNear) relabelSteps(guide.steps, quests, frames, spawnsNear, questieNear);
-      if (quests && npcs) completeTargets(guide.steps, quests, npcs, guide.faction);
+      if (quests && npcs && frames) completeTargets(guide.steps, quests, npcs, guide.faction, frames);
       guide.steps = placeSticky(guide.steps);
       guide.steps.forEach((s, i) => {
         delete s.unresolvedZone;
