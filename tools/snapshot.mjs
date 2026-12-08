@@ -77,6 +77,17 @@ export function stripQuestDataCounts(dir) {
   return { files: files.length, changed, stripped };
 }
 
+export function questRows(dump) {
+  return Object.entries(dump.maps ?? {}).map(([uiMapId, entry]) => {
+    const id = Number(uiMapId);
+    const quests = (entry.quests ?? []).map((q) => dump.quests[q]).filter(Boolean);
+    const npcs = (entry.npcs ?? []).map((n) => dump.npcs[n]).filter(Boolean)
+      .map((n) => ({ ...n, points: (n.points ?? []).filter((p) => p.uiMapId === id) }));
+    const objects = entry.objects && { objects: entry.objects.map((o) => dump.objects?.[o]).filter(Boolean).map((o) => ({ ...o, points: o.points.filter((p) => p.uiMapId === id) })) };
+    return stripObjectiveCounts({ uiMapId: id, quests, npcs, ...objects }).map;
+  });
+}
+
 /**
  * data/quests/<uiMapId>.json per dumped map: { uiMapId, quests, npcs }, each NPC with only its points on that map.
  * A file whose content is unchanged is left untouched; `prune` removes the other <uiMapId>.json files of `outDir`.
@@ -86,14 +97,10 @@ export function writeQuestData(dump, outDir, { prune = false } = {}) {
   if (dump?.state !== 'done') throw new Error(`the quest dump is not finished (state=${dump?.state}): wait for "Tauracle: dump done", then /reload`);
   mkdirSync(outDir, { recursive: true });
   const written = [];
-  for (const [uiMapId, entry] of Object.entries(dump.maps ?? {})) {
-    const id = Number(uiMapId);
-    const quests = (entry.quests ?? []).map((q) => dump.quests[q]).filter(Boolean);
-    const npcs = (entry.npcs ?? []).map((n) => dump.npcs[n]).filter(Boolean)
-      .map((n) => ({ ...n, points: (n.points ?? []).filter((p) => p.uiMapId === id) }));
-    const name = `${id}.json`;
+  for (const map of questRows(dump)) {
+    const name = `${map.uiMapId}.json`;
     const file = join(outDir, name);
-    const text = `${JSON.stringify(stripObjectiveCounts({ uiMapId: id, quests, npcs }).map)}\n`;
+    const text = `${JSON.stringify(map)}\n`;
     if (!existsSync(file) || readFileSync(file, 'utf8') !== text) {
       writeFileSync(`${file}.tmp`, text);
       renameSync(`${file}.tmp`, file);
