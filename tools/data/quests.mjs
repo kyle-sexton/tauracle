@@ -46,21 +46,7 @@ for _, row in pairs(__q.quest) do
   for _, it in pairs(o[3] or {}) do wanted[it[1]] = true end
   for _, it in pairs(s[3] or {}) do wanted[it] = true end
 end
-local support = lib.Support and lib.Support.Get and lib.Support.Get("QuestieClassicItemDrops")
-for _, field in ipairs({ "wowheadData", "cmangosData" }) do
-  local chunk = support and type(support[field]) == "string" and load(support[field])
-  local ok, data = false, nil
-  if chunk then ok, data = pcall(chunk) end
-  if ok and type(data) == "table" then
-    for itemId in pairs(wanted) do
-      for npcId, rate in pairs(data[itemId] or {}) do
-        local byNpc = __q.drops[tostring(itemId)] or {}
-        __q.drops[tostring(itemId)] = byNpc
-        if byNpc[tostring(npcId)] == nil then byNpc[tostring(npcId)] = rate end
-      end
-    end
-  end
-end
+for itemId in pairs(wanted) do __q.drops[tostring(itemId)] = {} end
 `;
 
 /** A positional Lua list's i-th (1-based) entry from its JSON form: an array, or an object keyed by index. */
@@ -263,7 +249,7 @@ export function compileQuests({ factions, store = {}, areaToMap = new Map(), ext
     if (!Array.isArray(loot)) continue;
     for (const { itemId, chance } of loot) {
       const byNpc = drops.get(itemId);
-      if (byNpc?.has(npcId) && typeof chance === 'number' && chance > 0) {
+      if (byNpc && typeof chance === 'number' && chance > 0) {
         byNpc.set(npcId, chance);
         stats['drop.rate'] = (stats['drop.rate'] ?? 0) + 1;
       }

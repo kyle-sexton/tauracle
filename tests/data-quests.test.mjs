@@ -32,7 +32,7 @@ const questie = (faction) => ({
     303: { name: 'Note', startQuest: 10 },
   },
   xp: { 10: [5, 100] },
-  drops: { 300: { 201: 25 } },
+  drops: { 300: {}, 302: {} },
   first: { itemObjectiveFirst: { 10: true } },
   npcFlags: { VENDOR: 128 },
 });
@@ -56,7 +56,7 @@ local kinds = {}
 for i, o in ipairs(q.objectives) do kinds[i] = o.kind end
 __out = {
   name = q.name, level = q.level, requiredLevel = q.requiredLevel, exclusiveTo = q.exclusiveTo, kinds = kinds,
-  starts = q.starts, ends = q.ends, horde = s:QuestName(11), boar = s:Npc(200), xp = s:Xp(10), drop = s:DropRate(300, 201),
+  starts = q.starts, ends = q.ends, horde = s:QuestName(11), boar = s:Npc(200), xp = s:Xp(10), drop = s:DropRate(300, 201), noDrop = s:DropRate(302, 201),
   arrow = s:ItemVendors(302), junk = s:ItemVendors(301), note = s:ItemStartsQuest(303), flags = s:NpcFlags(),
   mail = s:ObjectsNamed({ Mailbox = true, Rock = true }), npcQuests = s:NpcQuests(100), giver = s:Npc(100),
 }
@@ -123,6 +123,7 @@ test('the Horde answers: store winners laid over QuestieDB, spawns on their maps
   assert.deepEqual(out.boar, { id: 200, name: 'Boar', minLevel: 2, maxLevel: 4, rank: 0, points: [{ uiMapId: 1412, x: 0.05, y: 0.06 }] });
   assert.deepEqual(out.xp, { level: 5, xp: 150 });
   assert.equal(out.drop, 12.5);
+  assert.equal(out.noDrop, undefined, 'no Forever loot chance: no rate');
   assert.deepEqual(out.arrow, { name: 'Arrow', vendors: [101], requiredLevel: 1 });
   assert.deepEqual(out.junk, { vendors: [] });
   assert.equal(out.note, 10);
