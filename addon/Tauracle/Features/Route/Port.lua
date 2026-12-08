@@ -54,7 +54,6 @@ local function aside(step) return step.completewith ~= nil or (step.optional == 
 local CHECKBOX = { accept = true, acceptany = true, turnin = true, complete = true, collect = true, xp = true, fp = true }
 
 local function resolve(step, ctx)
-  if step.optionalIf then step.optional = firstApplying(step.optionalIf, ctx) ~= nil end
   if step.textIf then
     local parts = {}
     for _, line in ipairs(step.textIf) do

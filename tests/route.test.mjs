@@ -389,7 +389,7 @@ test('every instruction line is the step text, a filtered one as textIf; #option
   const [first, second] = guide.steps;
   assert.equal(first.text, 'Talk to Hagar Equip the [Bow]');
   assert.deepEqual(first.textIf, [{ value: 'Talk to Hagar' }, { value: 'Buy a [Bow] from him', filter: 'Hunter' }, { value: 'Equip the [Bow]' }]);
-  assert.deepEqual(first.optionalIf, [{ value: '', filter: 'Undead' }]);
+  assert.deepEqual(first.optionalIf, [{ filter: 'Undead' }]);
   assert.equal(first.optional, undefined);
   assert.deepEqual(first.gotoIf.map((g) => [g.filter, g.point.zx]), [['Warlock', 0.1], [undefined, 0.3]]);
   assert.equal(second.text, 'Talk to Gadrin Then talk to Vornal');
