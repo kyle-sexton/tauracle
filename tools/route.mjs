@@ -1042,19 +1042,23 @@ function toStep({ task, point }, filter, xp, npcs, faction, band, { factions = n
   return step;
 }
 
+const everyPlaced = (list) => Boolean(list?.length) && list.every((o) => o.points?.length);
+
 // The aggregated quest data names a kill objective `npc` (tools/consensus.mjs); data/quests names it creature or killcredit.
 const consensusKey = (o) => `${o.kind === 'creature' || o.kind === 'killcredit' ? 'npc' : o.kind}:${o.id}`;
 
 /**
  * A data/quests row with the aggregated quest data of one quest (tools/plan.mjs compileQuestOverrides: objectives,
  * location, start, end) laid over it, as the QuestieDB port does in the game: the objective list replaced (a known one
- * keeps its spots, a new one has none), spots replaced, start and end at the override's spots, else where its NPC
+ * keeps its spots, a new one has none; a list that leaves one with no spots keeps QuestieDB's when every one of its own
+ * has spots), spots replaced, start and end at the override's spots, else where its NPC
  * stands; an item start or end with no spots keeps the row's, and an item start is `startItem` { name, from }. An
  * item objective's item sources are its `sources`.
  */
 export function withOverrides(quest, fields, npcs = new Map()) {
   if (!fields) return quest;
   const q = { ...quest };
+  const own = fields.objectives && everyPlaced(q.objectives) ? q.objectives : null;
   if (fields.objectives) {
     const known = new Map((q.objectives ?? []).filter((o) => o.id != null).map((o) => [consensusKey(o), o]));
     // An id-less objective (an event) is named by QuestieDB's own text (tools/consensus.mjs copies it).
@@ -1070,12 +1074,12 @@ export function withOverrides(quest, fields, npcs = new Map()) {
       return o ? { ...o, name: w.name ?? o.name } : { kind: w.kind === 'npc' ? 'creature' : w.kind, id: w.id, name: w.name, elite: false, points: [] };
     });
   }
-  if (fields.location) {
-    q.objectives = (q.objectives ?? []).map((o) => {
-      const points = o.id != null && fields.location[consensusKey(o)];
-      return points ? { ...o, points } : o;
-    });
-  }
+  const located = (list) => (fields.location ? list.map((o) => {
+    const points = o.id != null && fields.location[consensusKey(o)];
+    return points ? { ...o, points } : o;
+  }) : list);
+  if (q.objectives) q.objectives = located(q.objectives);
+  if (own && !everyPlaced(q.objectives)) q.objectives = located(own);
   for (const [kind, key] of [['start', 'starts'], ['end', 'ends']]) {
     const e = fields[kind];
     if (!e) continue;

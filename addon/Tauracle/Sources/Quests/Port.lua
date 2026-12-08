@@ -247,11 +247,26 @@ local APPLY = {
 }
 local ORDER = { "objectives", "itemSource", "location", "start", "end" }
 
+local function everyPlaced(list)
+  if not list or #list == 0 then return false end
+  for _, o in ipairs(list) do
+    if #(o.points or {}) == 0 then return false end
+  end
+  return true
+end
+
 local function applyOverrides(lib, q, kinds)
   local fields = ns.GeneratedQuests and ns.GeneratedQuests[q.id]
   if not fields then return q end
+  local own = fields.objectives and everyPlaced(q.objectives) and q.objectives
   for _, kind in ipairs(kinds) do
     if fields[kind] ~= nil then APPLY[kind](q, fields[kind], lib) end
+  end
+  if own and q.objectives ~= own and not everyPlaced(q.objectives) then
+    q.objectives = own
+    for _, kind in ipairs({ "itemSource", "location" }) do
+      if fields[kind] ~= nil then APPLY[kind](q, fields[kind], lib) end
+    end
   end
   return q
 end

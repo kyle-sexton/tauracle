@@ -13,6 +13,7 @@ local ns = __addon_ns
 local quests = {
   [9] = { name = "Old Claws", questLevel = 10, startedBy = { { 100 } }, finishedBy = { { 101 } },
     objectives = { { { 301 } }, nil, { { 400 } } } },
+  [10] = { name = "Lost Thing", questLevel = 10, objectives = { nil, nil, { { 401 } } } },
 }
 local npcs = {
   [100] = { name = "Giver", spawns = { [141] = { { 50, 50 } } } },
@@ -22,7 +23,7 @@ local npcs = {
   [310] = { name = "New Giver", rank = 0, spawns = { [130] = { { 20, 30 } } } },
 }
 local objects = { [200] = { name = "Chest", spawns = { [130] = { { 29, 29 } } } } }
-local items = { [400] = { name = "Claw", npcDrops = { 300 }, objectDrops = {} } }
+local items = { [400] = { name = "Claw", npcDrops = { 300 }, objectDrops = {} }, [401] = { name = "Trinket", npcDrops = {}, objectDrops = {} } }
 local function entity(rows)
   return {
     Get = function(id, key) return rows[id] and rows[id][key] end,
@@ -56,7 +57,7 @@ local NEW_ITEM = { kind = "item", id = 500, name = "Shiny Thing", count = 1 }
 -- Each field kind, each with the override present, absent, and naming what QuestieDB lacks.
 local CASES = {
   { kind = "objectives", case = "present: the list is the override's, in its order, a known objective keeping QuestieDB's spawns",
-    quest = 9, overrides = { [9] = { objectives = { { kind = "item", id = 400, name = "Sharp Claw", count = 3 }, NEW_ITEM } } },
+    quest = 9, overrides = { [9] = { objectives = { { kind = "item", id = 400, name = "Sharp Claw", count = 3 }, NEW_ITEM }, location = { ["item:500"] = { SILVERPINE } } } },
     check = function(q)
       expect(objectiveIds(q)).to_equal({ "item:400", "item:500" })
       expect({ find(q, 400).name, find(q, 400).count, #find(q, 400).points }).to_equal({ "Sharp Claw", 3, 1 })
@@ -65,10 +66,16 @@ local CASES = {
     quest = 9, overrides = nil,
     check = function(q) expect(objectiveIds(q)).to_equal({ "creature:301", "item:400" }) end },
   { kind = "objectives", case = "QuestieDB-missing: a new objective has no spawns, so no pin",
-    quest = 9, overrides = { [9] = { objectives = { NEW_ITEM } } },
+    quest = 10, overrides = { [10] = { objectives = { NEW_ITEM } } },
     check = function(q)
       expect(objectiveIds(q)).to_equal({ "item:500" })
       expect({ find(q, 500).name, find(q, 500).kind, #find(q, 500).points }).to_equal({ "Shiny Thing", "item", 0 })
+    end },
+  { kind = "objectives", case = "a list that leaves an objective with no spawns, where QuestieDB places every one of its own: QuestieDB's list, with the override's spots",
+    quest = 9, overrides = { [9] = { objectives = { { kind = "npc", id = 301, name = "Wisp", count = 6 }, NEW_ITEM }, location = { ["npc:301"] = { SILVERPINE } } } },
+    check = function(q)
+      expect(objectiveIds(q)).to_equal({ "creature:301", "item:400" })
+      expect({ find(q, 301).points, find(q, 400).points }).to_equal({ { SILVERPINE }, { { uiMapId = 1438, x = 0.4, y = 0.4 } } })
     end },
   { kind = "objectives", case = "an npc objective is a kill (creature), matched to QuestieDB's by id",
     quest = 9, overrides = { [9] = { objectives = { { kind = "npc", id = 301, name = "Wisp", count = 6 } } } },
@@ -101,7 +108,7 @@ local CASES = {
     quest = 9, overrides = nil,
     check = function(q) expect({ find(q, 400).npcs, find(q, 400).objects }).to_equal({ { 300 }, nil }) end },
   { kind = "itemSource", case = "QuestieDB-missing: a new item's dropper, with its spawns as the mob to kill",
-    quest = 9, overrides = { [9] = { objectives = { NEW_ITEM }, itemSource = { [500] = { { kind = "npc", id = 300, name = "Clawed Beast" } } } } },
+    quest = 10, overrides = { [10] = { objectives = { NEW_ITEM }, itemSource = { [500] = { { kind = "npc", id = 300, name = "Clawed Beast" } } } } },
     check = function(q)
       local o = find(q, 500)
       expect({ o.npcs, o.objects, o.mobs }).to_equal({ { 300 }, nil, { { name = "Clawed Beast", points = { { uiMapId = 1438, x = 0.4, y = 0.4 } } } } })
