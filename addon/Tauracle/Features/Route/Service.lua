@@ -446,12 +446,14 @@ end
 
 -- How RoutePort.Priority's quick trip reaches map point `point` (world point `w`): its town (the map's name), the
 -- places on that map a hearth may be bound in, and the known flight master serving it (on the player's continent
--- only: Flights:Serving). Returns town, places, flight.
+-- only: Flights:Serving) with its world point. Returns town, places, flight, landing.
 local function tripTo(point, w, player)
   if not point then return nil, nil, nil end
   local town = api.MapName(point.uiMapId)
   local flies = ns.Flights and town and w and player and w.inst == player.inst
-  return town, placesOn(point.uiMapId), flies and ns.Flights:Serving(w, town) or nil
+  local flight = flies and ns.Flights:Serving(w, town) or nil
+  local master = flight and ns.Flights:Master(flight)
+  return town, placesOn(point.uiMapId), flight, master and master.world
 end
 
 -- The class trainers as RoutePort.Priority reads them: { id, name, point, world, town, here (on map `uiMapId`), places,
@@ -460,9 +462,9 @@ local function trainerInputs(uiMapId, player)
   local out = {}
   for _, t in ipairs(classTrainers()) do
     local w = world(t.point)
-    local town, places, flight = tripTo(t.point, w, player)
+    local town, places, flight, landing = tripTo(t.point, w, player)
     out[#out + 1] = { id = t.id, name = t.name, point = t.point, world = w, town = town, here = t.point.uiMapId == uiMapId,
-      places = places, flight = flight }
+      places = places, flight = flight, landing = landing }
   end
   return out
 end
@@ -786,10 +788,10 @@ function Route:Prioritize(current, ctx, st)
       if info and head.kind == "accept" then point = info.starts and info.starts[1] end
       if info and head.kind == "turnin" then point = info.ends and info.ends[1] end
       local w = world(point)
-      local town, places, flight = tripTo(point, w, player)
+      local town, places, flight, landing = tripTo(point, w, player)
       input.quests[#input.quests + 1] = { spellId = q.spellId, name = q.name, key = q.key, waited = q.waited, questId = head.questId,
         kind = head.kind, chain = head.chain, questName = questName(head.questId), point = point, world = w, town = town,
-        places = places, flight = flight }
+        places = places, flight = flight, landing = landing }
     end
   end
   local step, note, later = ns.RoutePort.Priority(input)

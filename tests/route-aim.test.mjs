@@ -83,3 +83,21 @@ test('Alliance: the Voidwalker spot in Stormwind keeps the arrow; a Stormwind au
   assert.equal(jaxon.plan?.kind, 'step', jaxon.plan?.text);
   assert.ok(jaxon.arrowYards < 1, JSON.stringify(jaxon.plan?.arrow));
 });
+
+const TUROK_FLIGHTS = {
+  'Sun Rock Retreat, Stonetalon Mountains': { x: 1040.2, y: 967.5, inst: 1 }, "Zoram'gar Outpost, Ashenvale": { x: 995.1, y: 3371.5, inst: 1 },
+  'Freewind Post, Thousand Needles': { x: -2416.4, y: -5409.5, inst: 1 }, 'Ratchet, The Barrens': { x: -3771.4, y: -900.9, inst: 1 },
+  'Orgrimmar, Durotar': { x: -4315.8, y: 1675.9, inst: 1 }, 'Splintertree Post, Ashenvale': { x: -2523.2, y: 2308.6, inst: 1 },
+  'Camp Taurajo, The Barrens': { x: -1882.7, y: -2380.7, inst: 1 }, 'Thunder Bluff, Mulgore': { x: 28.5, y: -1200.4, inst: 1 },
+  'Crossroads, The Barrens': { x: -2599.7, y: -436.7, inst: 1 },
+};
+const TUROK_KNOWN = Object.fromEntries([...Object.keys(TUROK_FLIGHTS), 'Splintertree'].map((k) => [k, true]));
+
+test("from Ashenvale a druid's key training stop flies to a Thunder Bluff trainer, not to one a long walk from the landing", { skip: skipHorde }, async () => {
+  for (const n of [40, 45, 53, 66]) {
+    const id = `26-30 Ashenvale / Thousand Needles#${n}`;
+    const r = await horde.train(id, { known: TUROK_KNOWN, at: TUROK_FLIGHTS });
+    assert.equal(r?.trip, 'fly', `${id}: ${JSON.stringify(r)}`);
+    assert.equal(r.point.uiMapId, 1456, `${id}: ${r.text}`);
+  }
+});

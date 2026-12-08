@@ -39,6 +39,7 @@ api.BindLocation = function() return nil end
 api.BoundAt = function() return false end
 api.AreaName = function() return nil end
 api.SubZoneText = function() return "" end
+api.HasBit = function(mask, b) return math.floor(mask / b) % 2 == 1 end
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
 TauracleCharacter = { mode = "fast" }
@@ -178,4 +179,39 @@ function H.probe(id, opts)
   local function yards(p, to) return p and p.uiMapId and to and H.yards(p, to) or nil end
   local to = opts.near or guide
   return { guide = guide, aim = aim, plan = plan, aimYards = yards(aim and aim.point, to), arrowYards = yards(plan and plan.arrow, to) }
+end
+
+function H.train(id, opts)
+  H.class, H.race, H.level = "DRUID", "Tauren", opts.level or 28
+  H.done, H.inLog, H.complete, H.objDone = {}, {}, {}, {}
+  local s = H.step(id)
+  for _, e in ipairs(s.elements) do
+    if e.questId then
+      if e.kind == "accept" then H.ready(e.questId) else H.inLog[e.questId] = true end
+      if e.kind == "turnin" then H.complete[e.questId] = true end
+    end
+  end
+  local from = opts.from or H.point(s)
+  H.stand(from.uiMapId, from.x, from.y)
+  TauracleCharacter.flights = { seen = true, known = opts.known or {}, at = opts.at or {} }
+  ns.Flights.ready = true
+  local refresh = route.Refresh
+  route.Refresh = function() end
+  ns.Settings:Set("trainingStops", true)
+  ns.Settings:Set("routeTurnIns", false)
+  ns.Settings:Set("routeFlightPaths", false)
+  ns.Settings:Set("classQuests", "off")
+  route.Refresh = refresh
+  ns.Facade.Training = { Priorities = function()
+    return { key = { { spellId = 1079, level = 28 } }, minor = {}, keyNames = { "Rip" }, minorNames = {}, waited = 2,
+      affordable = true, minorAffordable = false, priceText = "1g", needText = "0", keyCost = "1 skill, 1g", allCost = "1 skill, 1g",
+      quests = {} }
+  end }
+  local ctx = H.ctx()
+  ctx.mark = { id = id }
+  local current = route:Current(ctx)
+  ns.Facade.Training = nil
+  local v = current and current.value
+  return v and { id = v.id, text = v.text, trip = v.trip, point = pt(v.point and { uiMapId = v.point.uiMapId, x = v.point.zx, y = v.point.zy }),
+    town = v.fly and v.fly.town, fly = v.fly and v.fly.to, guided = current.guided and current.guided.id } or nil
 end

@@ -16,7 +16,7 @@ const FILES = [
   'Sources/TauracleData/Adapter.lua', 'Sources/TauracleData/World.lua', 'Sources/TauracleData/Quests.lua', 'Features/Quests/Options.lua',
   'Features/Quests/Rules.lua', 'Features/Quests/Spots.lua', 'Features/Route/Options.lua', 'Features/Route/Filter.lua',
   'Features/Route/Port.lua', 'Features/Route/Guide.lua', 'Features/Route/Service.lua', 'Features/Travel/Flights.lua',
-  'Features/Automation/Options.lua',
+  'Features/Automation/Options.lua', 'Features/Training/Options.lua',
 ].map((f) => `addon/Tauracle/${f}`);
 const DATA = ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'Travel.lua', 'Quests.lua', 'End.lua'].map((f) => `addon/Tauracle_Data/${f}`);
 
@@ -76,6 +76,9 @@ export async function harness(faction = 'Horde', { patch } = {}) {
     },
     probe(id, opts = {}) {
       return this.run(`__out = H.probe(${JSON.stringify(id)}, ${toLua(opts)})`);
+    },
+    train(id, opts = {}) {
+      return this.run(`__out = H.train(${JSON.stringify(id)}, ${toLua(opts)})`);
     },
     close() { lua.global.close(); },
   };
