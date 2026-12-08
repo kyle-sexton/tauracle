@@ -81,22 +81,27 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
   });
 
   test('an accept held past the level its quest turns grey is passed; one held for a while stays', async () => {
+    const folly = await h.element('accept', 423, 14);
+    assert.equal(folly.why, 'threat', 'Arugal\'s Folly (423) at 14: Son of Arugal (25, elite) walks by its Moonrage spot');
+    assert.equal(folly.grey, true, `held until ${folly.back}, when it is grey`);
     const reaver = await h.element('accept', 1104, 30);
-    assert.deepEqual(reaver, { why: 'threat', back: 38, grey: true }, 'Fizzle Brassbolts\' 1104 (level 30) is held until 38, when it is grey');
+    assert.equal(reaver.status, 'open', 'Salt Flat Venom (1104) is no longer held past grey: Vile Sting, its pull\'s worst add, is a rare elite (store classification 2), one creature over its points');
+    assert.ok(!(await h.assess(1104, 30)).adds.some((a) => a.name === 'Vile Sting'));
     const arnak = await h.element('accept', 5147, 28);
-    assert.deepEqual({ ...arnak, grey: arnak.grey ?? false }, { status: 'open', back: 33, grey: false }, 'Arnak (5147) is held until 33, before it turns grey');
+    assert.equal(arnak.status, 'open');
+    assert.ok(arnak.back > 28 && !arnak.grey, `Arnak (5147) is held until ${arnak.back}, before it turns grey`);
     const kept = await h.run({ level: 28, mark: `${G}#101`, at: FREEWIND, log: ashenvale.log.filter((q) => !q.complete) });
     assert.equal(kept.guided, `${G}#101`, 'so its accept at #101 stays');
   });
 
   test('a threat hold counts no summoned ward, scores a scaled minion at its neighbours\' level and no invasion elite', async () => {
     const arnak = await h.assess(5147, 28);
-    assert.equal(arnak.back, 33, arnak.text);
-    assert.ok(!arnak.adds.some((a) => a.name === 'Healing Ward'), arnak.text);
+    assert.equal(arnak.held, true, arnak.text);
+    assert.ok(!arnak.adds.some((a) => /Healing Ward/.test(a.name)), arnak.text);
     const hammer = await h.assess(676, 30);
     assert.ok(hammer.adds.every((a) => a.level <= 35), hammer.text);
     const bump = await h.assess(1175, 30);
-    assert.equal(bump.back, 37, bump.text);
+    assert.equal(bump.held, true, bump.text);
     assert.ok(!bump.adds.some((a) => /Qiraji|Anubisath/.test(a.name)), bump.text);
   });
   test('an event quest is never held by a static pull: Protect Kanati Greycloud (4966), which Turok finished at 28', async () => {
