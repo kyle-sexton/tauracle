@@ -118,6 +118,13 @@ describe("The expected pull around the target", function()
     i.target = 99
     expect(T.Pull(i)).to_be_nil()
   end)
+
+  it("is nil for a target friendly to the player, and a pull for the faction it is hostile to", function()
+    local horde, alliance = input(AROUND, 28), input(AROUND, 28, "Alliance")
+    horde.target, alliance.target = 4, 4
+    expect(T.Pull(horde)).to_be_nil()
+    expect(T.Pull(alliance).target.name).to_equal("Freewind Brave")
+  end)
 end)
 
 describe("A patrol counts in the pull when its path passes within its reach of the spot", function()
