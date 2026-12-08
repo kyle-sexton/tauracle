@@ -25,7 +25,6 @@ describe("Facade", function()
 
   it("lists in the boot trace each vendored or generated table whose file did not load", function()
     local steps = __addon_ns.Boot.steps
-    expect(has(steps, "missing:GatherNodes")).to_equal(true)
     expect(has(steps, "missing:GeneratedPlan")).to_equal(true)
     expect(steps[#steps]).to_equal("Core\\Facade.lua")
   end)

@@ -1,11 +1,15 @@
-import { existsSync, lstatSync, readdirSync, readlinkSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readlinkSync, rmdirSync, statSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { addonRoot as defaultAddonRoot, loadConfig } from './config.mjs';
 
 const norm = (p) => resolve(p).replace(/[\\/]+$/, '').toLowerCase();
 
+/** Folders the tools read at build time that the game must not load (#31 D74). */
+export const BUILD_INPUTS = new Set(['Tauracle_QuestieDB']);
+
 function addonNames(addonRoot) {
   return readdirSync(addonRoot)
+    .filter((d) => !BUILD_INPUTS.has(d))
     .filter((d) => statSync(join(addonRoot, d)).isDirectory())
     .filter((d) => readdirSync(join(addonRoot, d)).some((f) => f.toLowerCase().endsWith('.toc')))
     .sort();
@@ -38,6 +42,10 @@ export function createLinks(addonRoot, wowRoot) {
     throw new Error(`${foreign.map((r) => r.dest).join(', ')} is not a link to this repository; move it aside first`);
   }
   for (const r of rows.filter((r) => r.status === 'missing')) symlinkSync(join(addonRoot, r.name), r.dest, 'junction');
+  for (const name of BUILD_INPUTS) {
+    const dest = join(wowRoot, 'Interface', 'AddOns', name);
+    if (isLink(dest) && norm(readlinkSync(dest)) === norm(join(addonRoot, name))) rmdirSync(dest);
+  }
   return checkLinks(addonRoot, wowRoot);
 }
 

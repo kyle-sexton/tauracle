@@ -72,7 +72,7 @@ export function buildPlan(character, research, shared, items) {
     scale: { class: character.classId, spec: character.specId, name: character.scaleName },
     usable: { armor: armor.sort((a, b) => a - b), weapons },
     talentBuild: research.talents.map(({ level, talent, tree, rank }) => ({ level, talent, tree, rank })),
-    sourcePriority: { ItemValue: { Score: ['Pawn'] }, QuestSource: { QuestsOn: ['QuestieDB'] }, RouteSource: { StepsFor: ['RestedXP', 'Aggregate'] } },
+    sourcePriority: { ItemValue: { Score: ['Pawn'] }, QuestSource: { QuestsOn: ['TauracleData'] }, RouteSource: { StepsFor: ['RestedXP', 'Aggregate'] } },
     citations: {
       scale: ['Pawn ClassicHawsJon.lua, Forever scales curated by HawsJon', ...cite(research, research.statPriority.map((s) => s.source))],
       usable: cite(research, research.weapons.map((w) => w.source)),
