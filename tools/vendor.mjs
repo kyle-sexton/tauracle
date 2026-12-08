@@ -530,7 +530,7 @@ async function vendorGatherLite(addonsDir, outRoot) {
   return { source: 'GatherLite-Icons', version: 'copied' };
 }
 
-const MOVED_TO_DATA = [['Pawn'], ['RestedXP', 'StatWeights.lua'], ['RestedXP', 'Survival.lua'], ['RestedXP', 'Travel.lua']];
+const MOVED_TO_DATA = [['Pawn'], ['RestedXP', 'StatWeights.lua'], ['RestedXP', 'Survival.lua'], ['RestedXP', 'Travel.lua'], ['RestedXP', 'Spells.lua'], ['Questie']];
 
 function removeMovedToData(outRoot) {
   for (const parts of MOVED_TO_DATA) rmSync(join(outRoot, 'Tauracle', 'Vendor', ...parts), { recursive: true, force: true });
@@ -560,8 +560,7 @@ export function vendorFiles(addonsDir, outRoot) {
  */
 export async function vendorAll(addonsDir, outRoot) {
   removeMovedToData(outRoot);
-  return [...vendorFiles(addonsDir, outRoot), await vendorRXPTrainer(addonsDir, outRoot), await vendorGatherLite(addonsDir, outRoot),
-    await vendorQuestie(addonsDir, outRoot)];
+  return [...vendorFiles(addonsDir, outRoot), await vendorGatherLite(addonsDir, outRoot)];
 }
 
 if (import.meta.main) {

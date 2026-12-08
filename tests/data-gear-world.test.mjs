@@ -50,7 +50,7 @@ test('each gear and world domain is compiled from the source addons, measured, a
   for (const d of ['gear', 'gather', 'travel', 'survival']) assert.ok(report.domains[d].bytes > 0, d);
   assert.equal(readFileSync(join(dir, 'LICENSE-RXPGuides.txt'), 'utf8'), readFileSync(join(addonsDir, 'RXPGuides', 'LICENSE'), 'utf8'));
   assert.equal(readFileSync(join(dir, 'LICENSE-GatherLite.txt'), 'utf8'), readFileSync(join(addonsDir, 'GatherLite', 'LICENSE'), 'utf8'));
-  assert.match(readFileSync(join(dir, 'Tauracle_Data.toc'), 'utf8'), /Gear\.lua\nGather\.lua\nTravel\.lua\nSurvival\.lua\nEnd\.lua/);
+  assert.match(readFileSync(join(dir, 'Tauracle_Data.toc'), 'utf8'), /Gear\.lua\nGather\.lua\nTravel\.lua\nSurvival\.lua\nPolicy\.lua\nEnd\.lua/);
 });
 
 test('without the source addons the gear and world domains are left out, not written empty', async (t) => {

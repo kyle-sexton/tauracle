@@ -7,6 +7,7 @@ import { createEngine, globalAsJson } from './lua.mjs';
 import { FACTIONS } from './route.mjs';
 import { mobName } from './forever/extract/rxp.mjs';
 import { gear } from './data/gear.mjs';
+import { policy } from './data/policy.mjs';
 import { gather, survival, travel } from './data/world.mjs';
 import { buildQuests, renderQuestsLua } from './data/quests.mjs';
 import { compileTraining, readTraining, renderTrainingLua } from './data/training.mjs';
@@ -258,6 +259,7 @@ const DOMAINS = [
   survival,
   { name: 'quests', file: 'Quests.lua', build: buildQuestsDomain, render: renderQuestsLua },
   { name: 'training', type: 'spell', file: 'Training.lua', read: readTraining, compile: compileTraining, render: renderTrainingLua, optional: true },
+  policy,
 ];
 
 export function dataToc(files) {
