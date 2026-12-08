@@ -29,7 +29,7 @@ test('each line becomes an element with its own filter, and a step keeps its gua
   assert.equal(steps[0].completewith, 'next');
   const talk = steps[1];
   assert.deepEqual(talk.elements.filter((e) => e.kind === 'accept').map((e) => [e.questId, e.filter ?? null]), [[747, null], [752, 'Druid'], [9999, 'Orc']]);
-  assert.deepEqual(talk.point, { uiMapId: 1412, instance: 1, x: -259.85, y: -2914.28, zone: 'Mulgore', zx: 0.4492, zy: 0.7712, space: 'world' });
+  assert.deepEqual(talk.point, { uiMapId: 1412, instance: 1, x: -259.85, y: -2914.28, zone: 'Mulgore', zx: 0.4451, zy: 0.7754, space: 'world' });
   assert.equal(talk.text, 'Speak with Grull Hawkwind');
   assert.deepEqual(steps[2].guards, [{ kind: 'isOnQuest', questId: 747 }]);
   assert.equal(steps[2].optional, true);
@@ -76,7 +76,7 @@ test('a `--` comment is dropped from every line as RXPGuides drops it: filters, 
   assert.equal(step.text, 'Kill Boars');
   assert.deepEqual(step.warnings, [{ text: 'Save 2 silver', filter: 'Priest' }]);
   assert.equal(step.completewith, 'next');
-  assert.deepEqual([step.point.zx, step.point.zy], [0.4492, 0.7712]);
+  assert.deepEqual([step.point.zx, step.point.zy], [0.4451, 0.7754]);
 });
 
 test('warnings keep their text without colour codes; acting directives become text only', () => {
@@ -311,7 +311,7 @@ test('zone names resolve to a uiMapId from the zone table comments; numbers, ali
   ].join('\n');
   const { guide, report } = compileGuideText(text, { variant: 'standard', zones });
   assert.deepEqual(guide.steps.map((s) => s.point.uiMapId), [1412, 2521, 1453, 1414, undefined, 1412]);
-  assert.deepEqual(guide.steps[0].point, { zone: 'Mulgore', zx: 0.4492, zy: 0.7712, uiMapId: 1412, space: 'map' });
+  assert.deepEqual(guide.steps[0].point, { zone: 'Mulgore', zx: 0.4451, zy: 0.7754, uiMapId: 1412, space: 'map' });
   assert.equal(guide.steps[5].point.space, 'world');
   assert.deepEqual({ zone: report.zone, world: report.world, unresolved: report.unresolved }, { zone: 5, world: 1, unresolved: 1 });
   assert.deepEqual(report.unresolvedZones, { 'Nowhere Land': 1 });

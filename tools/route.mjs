@@ -71,16 +71,36 @@ function resolveZone(name, zones) {
   return zones?.get(ZONE_ALIASES[name] ?? name) ?? CONTINENTS[name];
 }
 
+const REFRAMED = {
+  1412: { classic: [2047.917, -272.917, 5137.5, 3425], forever: [2479.167, 266.666, 6154.167, 4102.083] },
+  1433: { classic: [-1570.833, -8575, 2170.833, 1447.917], forever: [-1681.25, -8575, 2170.834, 1447.916] },
+  1453: { classic: [1380.97, -8278.85, 1344.27, 896.36], forever: [1722.92, -7995.83, 1737.504, 1158.34] },
+};
+const round4 = (v) => Math.round(v * 10000) / 10000;
+
+export function foreverFrame(uiMapId, name, x, y) {
+  const r = REFRAMED[uiMapId];
+  if (!r || name === 'StormwindNew') return [x, y];
+  const [cl, ct, cw, ch] = r.classic, [fl, ft, fw, fh] = r.forever;
+  return [round4((fl - (cl - x * cw)) / fw), round4((ft - (ct - y * ch)) / fh)];
+}
+
 function parsePoint(arg, zones) {
   const comment = /--c:([^,]+),([\d.]+),([\d.]+)/.exec(arg);
-  const zone = comment ? { zone: comment[1].trim(), zx: pct(comment[2]), zy: pct(comment[3]) } : {};
   const world = WORLD.exec(arg);
+  const zone = {};
+  if (comment) {
+    const name = comment[1].trim();
+    const [zx, zy] = foreverFrame(world ? Number(world[1]) : resolveZone(name, zones), name, pct(comment[2]), pct(comment[3]));
+    Object.assign(zone, { zone: name, zx, zy });
+  }
   if (world) return { kind: 'world', point: { uiMapId: Number(world[1]), instance: Number(world[2]), x: Number(world[3]), y: Number(world[4]), ...zone, space: 'world' } };
   const named = /^([^,]+),([\d.]+),([\d.]+)/.exec(arg);
   if (named) {
     const name = named[1].trim();
     const uiMapId = resolveZone(name, zones);
-    return { kind: 'zone', name, resolved: uiMapId !== undefined, point: { zone: name, zx: pct(named[2]), zy: pct(named[3]), uiMapId, space: 'map' } };
+    const [zx, zy] = foreverFrame(uiMapId, name, pct(named[2]), pct(named[3]));
+    return { kind: 'zone', name, resolved: uiMapId !== undefined, point: { zone: name, zx, zy, uiMapId, space: 'map' } };
   }
   return { kind: 'unresolved' };
 }
@@ -100,9 +120,10 @@ function parseLine(arg, zones) {
   for (let i = 0; i < numbers.length; i += 2) pairs.push([numbers[i], numbers[i + 1]]);
   const world = /^\+?(\d+)\/(\d+)$/.exec(zone);
   if (world) return { uiMapId: Number(world[1]), instance: Number(world[2]), space: 'world', points: pairs };
-  const uiMapId = resolveZone(zone.replace(/^\+/, ''), zones);
+  const name = zone.replace(/^\+/, '');
+  const uiMapId = resolveZone(name, zones);
   if (uiMapId === undefined) return null;
-  return { uiMapId, points: pairs.map(([x, y]) => [pct(x), pct(y)]) };
+  return { uiMapId, points: pairs.map(([x, y]) => foreverFrame(uiMapId, name, pct(x), pct(y))) };
 }
 
 /** `.pin Zone,x,y[,label]`: one marked place on the zone's map, { uiMapId, x, y, label? } in 0..1; null when unknown. */
@@ -111,7 +132,8 @@ function parsePin(arg, zones) {
   const uiMapId = resolveZone(zone ?? '', zones);
   if (uiMapId === undefined || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y)) || x === '' || y === '') return null;
   const text = clean(label.join(','));
-  return { uiMapId, x: pct(x), y: pct(y), ...(text ? { label: text } : {}) };
+  const [fx, fy] = foreverFrame(uiMapId, zone, pct(x), pct(y));
+  return { uiMapId, x: fx, y: fy, ...(text ? { label: text } : {}) };
 }
 
 function keepForVariant(tags, variant) {
