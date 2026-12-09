@@ -41,6 +41,9 @@ local npcs = {
   [310] = { name = "Crowd", minLevel = 5, maxLevel = 6, rank = 0, friendlyToFaction = "A", spawns = { [141] = {} } },
 }
 for i = 1, 45 do npcs[310].spawns[141][i] = { i, i } end
+npcs[311] = { name = "Swarm", minLevel = 5, maxLevel = 6, rank = 0, spawns = { [141] = {} } }
+for i = 1, 2000 do npcs[311].spawns[141][i] = { 10 + (i % 50) * 0.3, 10 + math.floor(i / 50) * 0.3 } end
+npcs[311].spawns[141][2001] = { 90, 90 }
 local objects = { [200] = { name = "Chest", spawns = { [141] = { { 20, 80 }, { 21, 81 } } } } }
 local items = { [400] = { name = "Claw", npcDrops = { 300 }, objectDrops = {} }, [401] = { name = "Journal", objectDrops = { 200 } } }
 local function entity(rows)
@@ -125,18 +128,23 @@ describe("QuestieDB adapter", function()
     expect(adapter.provides.QuestSource:Quest(3).objectives).to_equal({})
   end)
 
-  it("gives an NPC's levels, rank, friendliness and at most 20 spawn points per map", function()
+  it("gives an NPC's levels, rank, friendliness and its spawns one per map cell, at most 200 per map", function()
     local qs = adapter.provides.QuestSource
     local npc = qs:Npc(300)
     expect(npc).to_equal({ id = 300, name = "Sharptalon", minLevel = 31, maxLevel = 32, rank = 1, points = { { uiMapId = 1438, x = 0.4, y = 0.4 } } })
     local crowd = qs:Npc(310)
     expect(crowd.friendly).to_equal("A")
-    expect(#crowd.points <= 20).to_equal(true)
-    expect(#crowd.points >= 15).to_equal(true)
+    expect(#crowd.points).to_equal(45)
+    local swarm = qs:Npc(311).points
+    expect(#swarm <= 200).to_equal(true)
+    expect(#swarm >= 50).to_equal(true)
+    local lone = false
+    for _, p in ipairs(swarm) do lone = lone or (p.x == 0.9 and p.y == 0.9) end
+    expect(lone).to_equal(true)
     expect(npc.paths).to_be_nil()
     expect(qs:Npc(100).paths).to_equal({ { uiMapId = 1438, points = { { 0.5, 0.25 }, { 0.52, 0.25 }, { 0.52, 0.3 } } } })
     expect(qs:Npc(9999)).to_be_nil()
-    expect(qs:NpcIds()).to_equal({ 100, 101, 300, 301, 302, 303, 310 })
+    expect(qs:NpcIds()).to_equal({ 100, 101, 300, 301, 302, 303, 310, 311 })
   end)
 
   it("orders objectives as the game does: QuestieDB's ObjectiveFirst moves the item to the front; reputation, spell and event follow", function()

@@ -15,6 +15,10 @@ import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
 import { globalAsJson, readGlobals } from './lua.mjs';
+import { loadUiMapFrames } from './forever/maps.mjs';
+import { liveOptions } from './web.mjs';
+
+const clientFrames = () => loadUiMapFrames({ db2Dir: join(repoRoot, 'data', 'forever', 'out', 'db2'), rawCacheRoot: liveOptions().rawCacheRoot });
 
 const QUEST = new Set(['accept', 'turnin', 'complete']);
 const GUARD = new Set(['isOnQuest', 'isNotOnQuest', 'isQuestComplete', 'isQuestNotComplete', 'isQuestTurnedIn', 'isQuestAvailable']);
@@ -127,6 +131,134 @@ export function rehomeGuide(steps) {
       Object.assign(p, { zone: OVERLAPPING[best].name, zx: round4(x), zy: round4(y) });
     }
     p.uiMapId = best;
+  }
+  return steps;
+}
+
+export const RELABEL_YARDS = 40;
+const UNANIMOUS = 3;
+
+function pointsIn(value, out = []) {
+  if (Array.isArray(value)) for (const v of value) pointsIn(v, out);
+  else if (value && typeof value === 'object') {
+    if (typeof value.uiMapId === 'number' && typeof value.x === 'number' && typeof value.y === 'number') out.push(value);
+    else for (const [k, v] of Object.entries(value)) if (k === 'points' || k === 'mobs' || k === 'objects' || k === 'npcs') pointsIn(v, out);
+  }
+  return out;
+}
+
+function elementPlaces(e, q) {
+  if (e.kind === 'accept') return q.starts ?? [];
+  if (e.kind === 'turnin') return q.ends ?? [];
+  if (e.kind !== 'complete') return [];
+  return pointsIn([...(q.objectives ?? []), ...(q.extraObjectives ?? [])].filter((o, i) => !e.objective || o.index === e.objective || (o.index === undefined && i + 1 === e.objective)));
+}
+
+const CELL = 100;
+
+export function spawnIndex(rows, frames) {
+  const cells = new Map();
+  for (const r of rows) for (const s of r.fields?.spawns ?? []) {
+    if (s.x === 0 && s.y === 0) continue;
+    const w = frames.toWorld(s.uiMapId, s.x / 100, s.y / 100);
+    if (!w) continue;
+    const key = `${w.inst}:${Math.floor(w.x / CELL)}:${Math.floor(w.y / CELL)}`;
+    (cells.get(key) ?? cells.set(key, []).get(key)).push({ uiMapId: s.uiMapId, w });
+  }
+  return (w, yards) => {
+    const votes = new Map();
+    const span = Math.ceil(yards / CELL);
+    const cx = Math.floor(w.x / CELL), cy = Math.floor(w.y / CELL);
+    for (let i = cx - span; i <= cx + span; i++) for (let j = cy - span; j <= cy + span; j++) {
+      for (const s of cells.get(`${w.inst}:${i}:${j}`) ?? []) {
+        if (Math.hypot(s.w.x - w.x, s.w.y - w.y) <= yards) votes.set(s.uiMapId, (votes.get(s.uiMapId) ?? 0) + 1);
+      }
+    }
+    return votes;
+  };
+}
+
+export function relabelSteps(steps, quests, frames, spawnsNear, questieNear) {
+  const worldOf = (p) => (p.space === 'world' ? { x: p.x, y: p.y, inst: p.instance } : p.zx === undefined ? null : frames.toWorld(p.uiMapId, p.zx, p.zy));
+  const near = (a, b) => a.inst === b.inst && Math.hypot(a.x - b.x, a.y - b.y) <= RELABEL_YARDS;
+  const moved = [], rest = [];
+  const move = (p, w, to) => {
+    const at = frames.toMap(to, w);
+    if (!at || at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1) return;
+    moved.push({ from: p.uiMapId, to, w });
+    if (p.space !== 'world' || p.zx !== undefined) Object.assign(p, { zone: frames.map(to).name, zx: round4(at.x), zy: round4(at.y) });
+    p.uiMapId = to;
+  };
+  for (const step of steps) {
+    const own = [];
+    for (const e of step.elements) {
+      const q = e.questId && quests.get(e.questId);
+      if (!q) continue;
+      for (const p of elementPlaces(e, q)) {
+        const w = frames.toWorld(p.uiMapId, p.x, p.y);
+        if (w) own.push({ uiMapId: p.uiMapId, w });
+      }
+    }
+    for (const p of [step.point, ...(step.points ?? [])]) {
+      const w = p && worldOf(p);
+      if (!w) continue;
+      const votes = new Map();
+      for (const o of own) if (near(o.w, w)) votes.set(o.uiMapId, (votes.get(o.uiMapId) ?? 0) + 1);
+      const [best, n] = [...votes].sort((a, b) => b[1] - a[1])[0] ?? [];
+      if (best === undefined) {
+        rest.push([p, w]);
+        continue;
+      }
+      if (best === p.uiMapId || n <= (votes.get(p.uiMapId) ?? 0)) continue;
+      const store = spawnsNear(w, RELABEL_YARDS);
+      if ([...store].some(([id, k]) => id !== best && k >= (store.get(best) ?? 0))) continue;
+      move(p, w, best);
+    }
+  }
+  const top = (votes) => {
+    const [best, n] = [...votes].sort((a, b) => b[1] - a[1])[0] ?? [];
+    return best !== undefined && ![...votes].some(([id, k]) => id !== best && k >= n) ? best : undefined;
+  };
+  for (const [p, w] of rest) {
+    const m = moved.find((x) => x.from === p.uiMapId && near(x.w, w));
+    if (m) {
+      move(p, w, m.to);
+      continue;
+    }
+    const store = spawnsNear(w, RELABEL_YARDS);
+    const only = store.size === 1 && [...store.values()][0] >= UNANIMOUS ? [...store.keys()][0] : undefined;
+    const best = questieNear && (top(questieNear(w, RELABEL_YARDS)) ?? (only !== undefined ? top(questieNear(w, 2 * RELABEL_YARDS)) : undefined));
+    if (best !== undefined && best !== p.uiMapId && top(store) === best) move(p, w, best);
+  }
+  return steps;
+}
+
+const targetsName = (targets, name) => targets.some((t) => {
+  const a = t.toLowerCase(), b = name.toLowerCase();
+  return a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `);
+});
+
+export function completeTargets(steps, quests, npcs, faction, frames) {
+  const side = { Horde: 'H', Alliance: 'A' }[faction];
+  const ours = (n) => n && (!side || !n.friendly || n.friendly.includes(side));
+  const worldOf = (p) => (p.space === 'world' ? { x: p.x, y: p.y, inst: p.instance } : p.zx === undefined ? null : frames.toWorld(p.uiMapId, p.zx, p.zy));
+  for (const step of steps) {
+    const targets = step.elements.filter((e) => e.kind === 'target' && e.name).map((e) => e.name);
+    if (!targets.length) continue;
+    const at = [step.point, ...(step.points ?? [])].filter(Boolean).map(worldOf).filter(Boolean);
+    const standsNear = (n) => (n.points ?? []).some((p) => {
+      const w = frames.toWorld(p.uiMapId, p.x, p.y);
+      return w && at.some((a) => a.inst === w.inst && Math.hypot(a.x - w.x, a.y - w.y) <= RELABEL_YARDS);
+    });
+    for (const e of step.elements) {
+      const q = (e.kind === 'accept' || e.kind === 'turnin') && quests.get(e.questId);
+      const givers = ((q ? (e.kind === 'accept' ? q.starters : q.finishers) : null) ?? []).map((id) => npcs.get(id)).filter(ours);
+      if (!givers.length || givers.some((n) => targetsName(targets, n.name))) continue;
+      const name = givers.find(standsNear)?.name;
+      if (!name) continue;
+      targets.push(name);
+      step.elements.push({ kind: 'target', name });
+    }
   }
   return steps;
 }
@@ -643,7 +775,7 @@ const rxpVersion = (rxpDir) => /^## Version:\s*(\S+)/m.exec(readFileSync(join(rx
  * A step kept after one of those drops carries `n`, its number before them, which Port.Chain builds its id from: a saved
  * mark or skip names the same step whatever the quest data and zone table held at compile time.
  */
-export function compileRoutes(rxpDir, { zones, questIds, quests } = {}) {
+export function compileRoutes(rxpDir, { zones, questIds, quests, frames, spawnsNear, questieNear, npcs } = {}) {
   const files = routeFiles(rxpDir);
   const report = { ...emptyReport(), listed: files.filter((f) => !f.extra).length, extra: 0, extraSkipped: 0, dropped: 0, notLeveling: {} };
   const guides = [];
@@ -672,6 +804,8 @@ export function compileRoutes(rxpDir, { zones, questIds, quests } = {}) {
         mergeCounts(report, own);
       }
       if (quests) arrivalQuests(guide, quests);
+      if (quests && frames && spawnsNear) relabelSteps(guide.steps, quests, frames, spawnsNear, questieNear);
+      if (quests && npcs && frames) completeTargets(guide.steps, quests, npcs, guide.faction, frames);
       guide.steps = placeSticky(guide.steps);
       guide.steps.forEach((s, i) => {
         delete s.unresolvedZone;
@@ -716,12 +850,17 @@ export function placeSticky(steps) {
 }
 
 /** compileRoutes over the installed RXPGuides in `addons` (Interface/AddOns), as the CLI runs it; `maps` = readQuestData rows. */
-export function compileInstalled(addons, maps) {
+export function compileInstalled(addons, maps, { frames = clientFrames(), store = join(repoRoot, 'data', 'forever', 'store') } = {}) {
   const zones = zoneIds(readFileSync(join(addons, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
   const questIds = maps.length ? new Set(maps.flatMap((m) => (m.quests ?? []).map((q) => q.id))) : undefined;
   if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (node tools/questie.mjs)');
   const quests = new Map(maps.flatMap((m) => (m.quests ?? []).map((q) => [q.id, q])));
-  return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds, quests: quests.size ? quests : undefined });
+  const files = ['npc.jsonl', 'object.jsonl'].map((f) => join(store, f));
+  const spawnsNear = frames && files.every((f) => existsSync(f)) ? spawnIndex(files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))), frames) : undefined;
+  if (!spawnsNear) console.error('no client map frames or Forever store: guide points keep the maps RestedXP wrote');
+  const npcs = new Map(maps.flatMap((m) => (m.npcs ?? []).map((n) => [n.id, n])));
+  const questieNear = frames ? spawnIndex([...npcs.values()].map((n) => ({ fields: { spawns: (n.points ?? []).map((p) => ({ uiMapId: p.uiMapId, x: p.x * 100, y: p.y * 100 })) } })), frames) : undefined;
+  return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds, quests: quests.size ? quests : undefined, frames: frames ?? undefined, spawnsNear, questieNear, npcs: npcs.size ? npcs : undefined });
 }
 
 /**
