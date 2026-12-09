@@ -5216,7 +5216,7 @@
   },
   "337": {
     "start": {
-      "checkedAt": "2026-12-08T14:36:54.059Z",
+      "checkedAt": "2026-12-09T10:18:43.496Z",
       "others": {
         "questie": {
           "id": null,
@@ -33719,7 +33719,7 @@
   },
   "1642": {
     "end": {
-      "checkedAt": "2026-12-08T14:36:55.790Z",
+      "checkedAt": "2026-12-09T10:19:32.328Z",
       "others": {
         "wowhead": {
           "id": 6171,
@@ -33765,7 +33765,7 @@
       }
     },
     "start": {
-      "checkedAt": "2026-12-08T14:36:55.790Z",
+      "checkedAt": "2026-12-09T10:19:32.328Z",
       "others": {},
       "source": "foreverdb",
       "url": "https://api.foreverdb.net/api/v1/quests/1642",
@@ -37050,7 +37050,7 @@
   },
   "1646": {
     "end": {
-      "checkedAt": "2026-12-08T14:36:55.796Z",
+      "checkedAt": "2026-12-09T10:19:32.704Z",
       "others": {
         "wowhead": {
           "id": 6179,
@@ -37106,7 +37106,7 @@
       }
     },
     "start": {
-      "checkedAt": "2026-12-08T14:36:55.796Z",
+      "checkedAt": "2026-12-09T10:19:32.704Z",
       "others": {},
       "source": "foreverdb",
       "url": "https://api.foreverdb.net/api/v1/quests/1646",
@@ -40291,7 +40291,7 @@
   },
   "1649": {
     "end": {
-      "checkedAt": "2026-12-08T14:36:55.801Z",
+      "checkedAt": "2026-12-09T10:19:33.121Z",
       "others": {
         "wowhead": {
           "id": 6171,
@@ -40337,7 +40337,7 @@
       }
     },
     "start": {
-      "checkedAt": "2026-12-08T14:36:55.801Z",
+      "checkedAt": "2026-12-09T10:19:33.121Z",
       "others": {},
       "source": "foreverdb",
       "url": "https://api.foreverdb.net/api/v1/quests/1649",
@@ -153528,51 +153528,6 @@
       ]
     }
   },
-  "5639": {
-    "end": {
-      "checkedAt": "2026-12-05T06:03:24.648Z",
-      "others": {
-        "foreverdb": {
-          "id": 376,
-          "kind": "npc",
-          "name": "High Priestess Laurena",
-          "points": [
-            {
-              "uiMapId": 1453,
-              "x": 0.4953,
-              "y": 0.446
-            }
-          ]
-        },
-        "questie": {
-          "id": 376,
-          "kind": "npc",
-          "name": "High Priestess Laurena",
-          "points": [
-            {
-              "uiMapId": 1453,
-              "x": 0.4953,
-              "y": 0.446
-            }
-          ]
-        }
-      },
-      "source": "wowhead",
-      "url": "https://www.wowhead.com/forever/quest=5639",
-      "value": {
-        "id": 11406,
-        "kind": "npc",
-        "name": "High Priest Rohan",
-        "points": [
-          {
-            "uiMapId": 1455,
-            "x": 0.25,
-            "y": 0.084
-          }
-        ]
-      }
-    }
-  },
   "5781": {
     "itemSource:14613": {
       "checkedAt": "2026-12-05T06:10:19.756Z",
@@ -162495,7 +162450,7 @@
   },
   "6661": {
     "end": {
-      "checkedAt": "2026-12-08T14:36:58.107Z",
+      "checkedAt": "2026-12-09T10:20:06.314Z",
       "others": {
         "wowhead": {
           "id": 12997,
@@ -162528,7 +162483,7 @@
       ]
     },
     "start": {
-      "checkedAt": "2026-12-08T14:36:58.107Z",
+      "checkedAt": "2026-12-09T10:20:06.314Z",
       "others": {
         "wowhead": {
           "id": 12997,
@@ -162549,7 +162504,7 @@
   },
   "6662": {
     "end": {
-      "checkedAt": "2026-12-08T14:36:58.108Z",
+      "checkedAt": "2026-12-09T10:20:06.386Z",
       "others": {
         "wowhead": {
           "id": 13018,
@@ -162568,7 +162523,7 @@
       }
     },
     "start": {
-      "checkedAt": "2026-12-08T14:36:58.108Z",
+      "checkedAt": "2026-12-09T10:20:06.386Z",
       "others": {
         "wowhead": {
           "id": 12997,
@@ -396020,7 +395975,7 @@
   },
   "94217": {
     "end": {
-      "checkedAt": "2026-12-08T14:37:02.859Z",
+      "checkedAt": "2026-12-09T10:20:21.170Z",
       "others": {
         "wowhead": {
           "id": 14508,
@@ -396108,7 +396063,7 @@
   },
   "94231": {
     "end": {
-      "checkedAt": "2026-12-08T14:37:02.861Z",
+      "checkedAt": "2026-12-09T10:20:21.249Z",
       "others": {
         "wowhead": {
           "id": 257317,
