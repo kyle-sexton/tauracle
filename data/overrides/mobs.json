@@ -10,6 +10,16 @@
       "ids": [7167],
       "reason": "Polly (7167), the level 50 form of the rogue quest parrot Polly (7168, level 18) south of Ratchet: Wowhead lists it on Polly's own spots (two of its four points are 7168's), QuestieDB on 7168's 64.78,45.5 only and at level 18; the evidence reads as a second entry for the one bird (Wowhead had it at the ?? level until it changed to 50), not a second bird standing beside her.",
       "check": "UNVERIFIED in game: at The Barrens 64.6,45.4 before using the quest item, target Polly; a level 50 Polly standing there beside the level 18 one puts 7167 back."
+    },
+    {
+      "ids": [16383, 16394],
+      "reason": "Flameshocker (16383) and Pallid Horror (16394), the Scourge invasion's attackers of the capitals: Wowhead lists them only in Undercity and Stormwind (1303 and 583 points), QuestieDB spawns them nowhere; they stand there only while the invasion event runs.",
+      "check": "UNVERIFIED in game: in Undercity's Magic Quarter and Stormwind's Mage Quarter outside an invasion, no Flameshocker or Pallid Horror stands; one there with no event running puts the ids back."
+    },
+    {
+      "ids": [211875, 212763],
+      "reason": "Season of Discovery rune creatures RXPGuides names only in its SoD class guides: the Decayed Elemental (211875) the shaman summons with the Rot Totem (Guides/SoD/Shaman.lua), which Wowhead also sights in Orgrimmar, and the Sadistic Fiend (212763) the warlock meets in the cave at Silverpine 56.6,46.4 (Guides/SoD/Warlock.lua). The store has no loot for either, and RXPGuides' Forever guides and dangerousMobs.lua never name them.",
+      "check": "UNVERIFIED in game: target-scan the Dead Fields at Silverpine 43-45,20-22 and Grimson the Pale's spot at 58.4,44.8; a Decayed Elemental or Sadistic Fiend standing there with no totem used puts its id back."
     }
   ]
 }

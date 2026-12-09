@@ -119,7 +119,7 @@ async function buildMobs(t) {
 const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i)).filter((c) => c !== '\\').slice(0, 90).join('');
 const at = (digit) => DIGITS[digit];
 
-test('an NPC a spell summons for a fight, or one listed as absent, is no standing mob; mounts and companions stay', () => {
+test('an NPC a spell summons for a fight, one named Summoned, or one listed as absent, is no standing mob; mounts and companions stay', () => {
   const spell = (id, name, description) => ({ id, type: 'spell', fields: { name, extra: { description } } });
   const summons = summonNames([
     spell(4971, 'Healing Ward', 'Summons a ward that lasts $d. and periodically heals allies in an area around it.'),
@@ -130,10 +130,25 @@ test('an NPC a spell summons for a fight, or one listed as absent, is no standin
   assert.deepEqual([...summons], ['Healing Ward']);
   const hostile = (id, name) => npc(id, { name, level: 30, minLevel: 15, extra: { classification: 0, react: [-1, -1] },
     spawns: [{ uiMapId: 1441, x: 10, y: 10 }] });
-  const records = [hostile(3560, 'Healing Ward'), hostile(736, 'Panther'), hostile(15751, 'Anubisath Warbringer'), hostile(4548, 'Steelsnap')];
+  const records = [hostile(3560, 'Healing Ward'), hostile(736, 'Panther'), hostile(15751, 'Anubisath Warbringer'), hostile(5677, 'Summoned Succubus'), hostile(4548, 'Steelsnap')];
   const { rows } = compileMobs(records, { summons, absent: new Set([15751]) });
   assert.deepEqual(rows.map((r) => r[0]), [736, 4548]);
   assert.ok(readAbsentMobs().has(15816), 'data/overrides/mobs.json lists the Shimmering Flats invasion elites');
+  assert.deepEqual([16383, 16394, 211875, 212763].filter((id) => readAbsentMobs().has(id)), [16383, 16394, 211875, 212763], 'and the Scourge invasion attackers of the capitals and two Season of Discovery rune creatures');
+});
+
+test('an NPC Wowhead sights in three or more zones with no loot is a summon or a roamer, not a camp; one with loot, in two zones, or new to Forever stands', () => {
+  const at = (...maps) => maps.map((uiMapId, i) => ({ uiMapId, x: 10 + i / 10, y: 10 }));
+  const mob = (id, spawns, more = {}) => npc(id, { name: `Mob ${id}`, level: 30, minLevel: 30, extra: { classification: 0, react: [-1, -1] }, spawns, ...more });
+  const loot = [{ itemId: 1, chance: 5 }];
+  const { rows } = compileMobs([
+    mob(11859, at(1418, 1454, 1453)),
+    mob(210537, at(1429, 1436, 1453)),
+    mob(217, at(1431, 1429, 1436), { loot }),
+    mob(1871, at(1431, 1436)),
+    mob(253529, at(2652, 1412, 1443), { envChange: 'new' }),
+  ]);
+  assert.deepEqual(rows.map((r) => r[0]), [217, 1871, 253529]);
 });
 
 test('mobs compile only hostile or neutral, levelled, resolved NPCs with spawns, each spawn packed once in its 5% cell', async (t) => {

@@ -81,6 +81,13 @@ const reactCode = (v) => REACT_CODE[v] ?? 0;
 
 const PLACEHOLDER_LEVEL = 100;
 
+const UNLOOTED_ZONES = 3;
+
+const unlooted = (r) => {
+  if (field(r, 'loot')?.length || field(r, 'envChange') === 'new') return false;
+  return new Set((field(r, 'spawns') ?? []).map((s) => s.uiMapId)).size >= UNLOOTED_ZONES;
+};
+
 const levelElsewhere = (r, path) => Math.max(0, ...Object.values((r.conflicts ?? []).find((c) => c.field === path)?.values ?? {})
   .filter((x) => typeof x === 'number' && x > 0 && x < PLACEHOLDER_LEVEL));
 
@@ -179,7 +186,7 @@ export function compileMobs(records, { patrols = new Map(), summons = new Set(),
     const react = field(r, 'extra.react');
     const [min, level] = mobLevels(r);
     const name = field(r, 'name') ?? '';
-    const standing = !summons.has(name) && !summons.has(name.replace(/ [IVX]+$/, '')) && !absent.has(r.id);
+    const standing = !/^Summoned /.test(name) && !unlooted(r) && !summons.has(name) && !summons.has(name.replace(/ [IVX]+$/, '')) && !absent.has(r.id);
     const spawns = standing ? field(r, 'spawns') ?? [] : [];
     if (!Array.isArray(react) || !(react[0] === -1 || react[1] === -1 || (react.includes(0) && !react.includes(1)))) continue;
     const paths = standing ? patrols.get(r.id) ?? [] : [];
