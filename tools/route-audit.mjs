@@ -20,7 +20,6 @@ import { liveOptions } from './web.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
 import { areaIds, buildAggregate, compileInstalled, foreverWithReputation, readForeverFacts, guidesFor, readArrowQuestData, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
-import { compileQuestOverrides } from './plan.mjs';
 
 export const NPC_YARDS = 40;
 export const OBJECTIVE_YARDS = 250;
@@ -105,11 +104,9 @@ export function settle(findings, questie, frames) {
 }
 
 /** The Aggregate.lua tools/route.mjs --aggregate would write for `faction` now, from the same inputs. */
-export async function rebuiltAggregate(faction, { addons = addonRoot, overridesPath = join(repoRoot, 'data', 'overrides', 'quests.json'), store = join(repoRoot, 'data', 'forever', 'store') } = {}) {
+export async function rebuiltAggregate(faction, { addons = addonRoot, store = join(repoRoot, 'data', 'forever', 'store') } = {}) {
   const questie = join(addons, 'Tauracle_QuestieDB', 'support', 'Forever');
-  const { quests: overrides } = compileQuestOverrides(existsSync(overridesPath) ? JSON.parse(readFileSync(overridesPath, 'utf8')) : {});
   const built = buildAggregate({
-    overrides,
     maps: { [faction]: await readArrowQuestData(join(addons, 'Tauracle_Data'), faction) },
     leveling: JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8')),
     zones: zoneIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),

@@ -84,10 +84,12 @@ test("an item whose droppers near the guide point are none keeps the arrow on th
   assert.ok(r.arrowYards <= 120, `${JSON.stringify(r.aim)} ${r.arrowYards}`);
 });
 
-test("a step whose data places are all unplaceable aims at the guide point", { skip: skipAlliance }, async () => {
+test("an item a vendor sells keeps the arrow on the vendor where the guide buys it, not on to the next seller", { skip: skipAlliance }, async () => {
+  const helbrek = { uiMapId: 1437, x: 0.106, y: 0.608 };
   const r = await alliance.probe('23-24 Wetlands#37', { race: 'Human', class: 'WARRIOR', level: 23 });
   assert.equal(r.plan?.arrow?.uiMapId, 1437, JSON.stringify(r.plan));
-  assert.ok(r.arrowYards < 1);
+  assert.ok(Math.hypot(r.plan.arrow.x - helbrek.x, r.plan.arrow.y - helbrek.y) < 0.002, `Innkeeper Helbrek, whose stock lists Flagon of Dwarven Honeymead: ${JSON.stringify(r.plan.arrow)}`);
+  assert.ok(r.arrowYards <= 40, `${r.arrowYards}`);
 });
 
 test('a giver listed in two coordinate frames gets the same arrow from either side of town', { skip: skipAlliance }, async () => {

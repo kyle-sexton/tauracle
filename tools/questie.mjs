@@ -336,15 +336,17 @@ for _, id in ipairs(lib.Object.GetAllIds()) do
 end
 `;
 
-export async function tauracleDataRows({ dataAddon = join(addonRoot, 'Tauracle_Data'), faction, tauracleDir = join(addonRoot, 'Tauracle') }) {
+export async function tauracleDataRows({ dataAddon = join(addonRoot, 'Tauracle_Data'), faction, tauracleDir = join(addonRoot, 'Tauracle'), plan = join(tauracleDir, 'Generated', 'Plan.lua') }) {
   for (const file of ['Zones.lua', 'Quests.lua']) {
     if (!existsSync(join(dataAddon, file))) throw Object.assign(new Error(`no ${file} at ${dataAddon}: run node tools/data.mjs`), { code: 'NO_DATA' });
   }
+  if (!existsSync(plan)) throw Object.assign(new Error(`no ${plan}: run node tools/plan.mjs`), { code: 'NO_DATA' });
   const lua = await stubEngine({ faction });
   try {
     await lua.doString('__tauracle = {}');
     for (const file of TAURACLE_FILES) await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', '__tauracle');
     await lua.doString(HOST);
+    await run(lua, plan, 'Tauracle/Generated/Plan.lua', '"Tauracle"', '__tauracle');
     for (const file of ['Begin.lua', 'Zones.lua', 'Quests.lua', 'End.lua']) await run(lua, join(dataAddon, file), `Tauracle_Data/${file}`, '"Tauracle_Data"', '{}');
     for (const file of ['Sources/Quests/Port.lua', 'Sources/TauracleData/Adapter.lua', 'Sources/TauracleData/Quests.lua', 'Features/Quests/Dump.lua']) {
       await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', '__tauracle');

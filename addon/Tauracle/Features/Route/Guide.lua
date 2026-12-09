@@ -211,7 +211,7 @@ function Guide.Aim(input)
     end
     best = home(best)
     local inside, beyond, beyondD = bestD < Guide.AREA, nil, math.huge
-    if inside and input.kind == "area" and not input.hostile then
+    if inside and input.kind == "area" and not input.hostile and not input.stay then
       for _, p in ipairs(places) do
         local d = yards(p.world)
         if d >= Guide.AREA and d < beyondD and p.zone == best.zone then beyond, beyondD = p, d end

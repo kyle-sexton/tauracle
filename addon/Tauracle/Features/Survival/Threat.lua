@@ -83,7 +83,7 @@ end
 
 function Threat.Pull(input)
   local target = input.source:Mob(input.target)
-  if not target then return nil end
+  if not target or (target.react and target.react[input.faction] == "friendly") then return nil end
   local spot, w, h = input.spot, input.width, input.height
   local reach = math.max(Threat.AGGRO_MAX, Threat.SOCIAL_YARDS)
   local spawns = input.source:Near(spot.uiMapId, spot.x, spot.y, reach / w, reach / h) or {}

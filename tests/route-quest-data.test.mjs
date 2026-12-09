@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { addonRoot } from '../tools/config.mjs';
+import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { loadAdapter, run, stubEngine } from '../tools/questie.mjs';
+import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
 
 const dataAddon = join(addonRoot, 'Tauracle_Data');
 const plan = join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua');
@@ -166,11 +167,18 @@ test('a Wowhead objective location keeps the QuestieDB maps it leaves out', { sk
   }
 });
 
-test('an objective item vendors sell takes no Wowhead drop or container places', { skip }, async () => {
-  const out = await read('Alliance', { questIds: [95065] });
+test('an objective item vendors sell is placed at its vendors only, never at Wowhead drop or container places', { skip }, async () => {
+  const vendors = [];
+  for await (const r of readJsonl(join(repoRoot, 'data', 'forever', 'store', 'item.jsonl'))) if (r.id === 6529 || r.id === 6530) vendors.push(...(r.fields?.extra?.vendors ?? []));
+  const out = await read('Alliance', { questIds: [95065], npcIds: vendors });
   const items = out.quests['95065'].objectives.filter((o) => o.kind === 'item');
   assert.deepEqual(items.map((o) => o.id).sort(), [6529, 6530]);
-  for (const o of items) assert.deepEqual([o.objects, list(o.points).length], [0, 0], `${o.id} ${o.name}`);
+  const spawns = vendors.flatMap((id) => list(out.npcs[String(id)]));
+  for (const o of items) {
+    assert.equal(o.objects, 0, `${o.id} ${o.name}`);
+    assert.ok(list(o.points).length > 0, `${o.id} ${o.name} has its vendors' places`);
+    for (const p of list(o.points)) assert.ok(near(spawns, p.uiMapId, p.x, p.y, 0.0001), `${o.id} ${o.name}: ${JSON.stringify(p)} is a vendor's spawn`);
+  }
 });
 
 test('quest levels follow the Forever change Wowhead logs, else the majority of the sources', { skip }, async () => {
