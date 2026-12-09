@@ -87,9 +87,9 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
     const reaver = await h.element('accept', 1104, 30);
     assert.equal(reaver.status, 'open', 'Salt Flat Venom (1104) is no longer held past grey: Vile Sting, its pull\'s worst add, is a rare elite (store classification 2), one creature over its points');
     assert.ok(!(await h.assess(1104, 30)).adds.some((a) => a.name === 'Vile Sting'));
-    const ignition = await h.element('accept', 858, 17);
-    assert.equal(ignition.status, 'open', 'Ignition (858) at 17 stays on the route');
-    assert.ok(ignition.back > 17 && !ignition.grey, `Ignition (858) is held until ${ignition.back}, before it turns grey`);
+    const thistlefur = await h.element('accept', 216, 22);
+    assert.equal(thistlefur.status, 'open', 'Between a Rock and a Thistlefur (216) at 22 stays on the route');
+    assert.ok(thistlefur.back > 22 && !thistlefur.grey, `Between a Rock and a Thistlefur (216) is held until ${thistlefur.back}, before it turns grey (Turok turned it in at 28)`);
   });
 
   test('a threat hold counts no summoned ward, scores a scaled minion at its neighbours\' level and no invasion elite', async () => {
