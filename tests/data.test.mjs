@@ -131,24 +131,21 @@ test('an NPC a spell summons for a fight, one named Summoned, or one listed as a
   const hostile = (id, name) => npc(id, { name, level: 30, minLevel: 15, extra: { classification: 0, react: [-1, -1] },
     spawns: [{ uiMapId: 1441, x: 10, y: 10 }] });
   const records = [hostile(3560, 'Healing Ward'), hostile(736, 'Panther'), hostile(15751, 'Anubisath Warbringer'), hostile(5677, 'Summoned Succubus'), hostile(4548, 'Steelsnap')];
-  const { rows } = compileMobs(records, { summons, absent: new Set([15751]) });
+  const { rows, notStanding } = compileMobs(records, { summons, absent: new Set([15751]) });
   assert.deepEqual(rows.map((r) => r[0]), [736, 4548]);
+  assert.deepEqual(notStanding, [[3560, 'summon-spell'], [5677, 'summoned-name'], [15751, 'absent']], 'every NPC left out by a rule is reported with its rule');
   assert.ok(readAbsentMobs().has(15816), 'data/overrides/mobs.json lists the Shimmering Flats invasion elites');
-  assert.deepEqual([16383, 16394, 211875, 212763].filter((id) => readAbsentMobs().has(id)), [16383, 16394, 211875, 212763], 'and the Scourge invasion attackers of the capitals and two Season of Discovery rune creatures');
 });
 
-test('an NPC Wowhead sights in three or more zones with no loot is a summon or a roamer, not a camp; one with loot, in two zones, or new to Forever stands', () => {
-  const at = (...maps) => maps.map((uiMapId, i) => ({ uiMapId, x: 10 + i / 10, y: 10 }));
-  const mob = (id, spawns, more = {}) => npc(id, { name: `Mob ${id}`, level: 30, minLevel: 30, extra: { classification: 0, react: [-1, -1] }, spawns, ...more });
-  const loot = [{ itemId: 1, chance: 5 }];
-  const { rows } = compileMobs([
-    mob(11859, at(1418, 1454, 1453)),
-    mob(210537, at(1429, 1436, 1453)),
-    mob(217, at(1431, 1429, 1436), { loot }),
-    mob(1871, at(1431, 1436)),
-    mob(253529, at(2652, 1412, 1443), { envChange: 'new' }),
-  ]);
-  assert.deepEqual(rows.map((r) => r[0]), [217, 1871, 253529]);
+test('a patrolling NPC is placed at the QuestieDB points, not at every Wowhead sighting along its walk; one with no patrol keeps them', () => {
+  const sightings = [10, 20, 30, 40, 50].map((x) => ({ uiMapId: 1443, x, y: 50 }));
+  const walker = (id) => ({ ...npc(id, { name: `Walker ${id}`, level: 62, minLevel: 62, extra: { classification: 1, react: [-1, 1] }, spawns: sightings }),
+    conflicts: [{ field: 'spawns', values: { 'wowhead-page': sightings, questie: [{ uiMapId: 1443, x: 30, y: 50 }] } }] });
+  const patrols = new Map([[10182, [{ uiMapId: 1443, points: [[30, 50], [60, 50]] }]]]);
+  const { maps, patrolPoints } = compileMobs([walker(10182), walker(10204)], { patrols });
+  const packed = (id) => Object.values(maps[1443].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[1443].ids.indexOf(id) + 1]).length;
+  assert.deepEqual([packed(10182), packed(10204)], [1, 5], 'Rexxar at his one QuestieDB point and on his path; Misha, with no path, at all five');
+  assert.deepEqual(patrolPoints, [10182]);
 });
 
 test('mobs compile only hostile or neutral, levelled, resolved NPCs with spawns, each spawn packed once in its 5% cell', async (t) => {

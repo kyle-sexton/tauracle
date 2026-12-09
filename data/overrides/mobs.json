@@ -12,6 +12,16 @@
       "check": "UNVERIFIED in game: at The Barrens 64.6,45.4 before using the quest item, target Polly; a level 50 Polly standing there beside the level 18 one puts 7167 back."
     },
     {
+      "ids": [11859],
+      "reason": "Doomguard (11859), the demon a warlock's Ritual of Doom summons (store spell 18540: 'sacrifices a random participant to summon a doomguard'): Wowhead sights it at 256 points over 13 zones, Orgrimmar, Stormwind and Ironforge among them, with no loot; QuestieDB spawns it nowhere.",
+      "check": "UNVERIFIED in game: at a Wowhead point away from any warlock (the Blasted Lands and Felwood Shadowsworn and Jadefire camps), target-scan for a Doomguard; one standing there with no ritual cast puts 11859 back."
+    },
+    {
+      "ids": [1860, 8996, 10928, 12922],
+      "reason": "Warlock pets: the player Voidwalker (1860, levels 17-24, 248 points over 15 zones including Orgrimmar and Undercity) and the caster NPCs' Voidwalker Minion (8996, levels 10-57), Succubus Minion (10928, 24-43) and Imp Minion (12922, 10-58), each sighted over 4 to 13 zones with no loot, QuestieDB placing at most one point (store). A pet comes with its caster, who is counted where it stands; the pet's own points are wherever a caster was seen.",
+      "check": "UNVERIFIED in game: at Durotar's Burning Blade Coven (55,10), target-scan before pulling; a Voidwalker Minion standing out of combat beside a Burning Blade Fanatic puts 8996 (and its kin) back."
+    },
+    {
       "ids": [16383, 16394],
       "reason": "Flameshocker (16383) and Pallid Horror (16394), the Scourge invasion's attackers of the capitals: Wowhead lists them only in Undercity and Stormwind (1303 and 583 points), QuestieDB spawns them nowhere; they stand there only while the invasion event runs.",
       "check": "UNVERIFIED in game: in Undercity's Magic Quarter and Stormwind's Mage Quarter outside an invasion, no Flameshocker or Pallid Horror stands; one there with no event running puts the ids back."

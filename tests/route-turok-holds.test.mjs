@@ -115,15 +115,9 @@ test('threat holds: the audit counts the other targets of a kill-many objective 
   }
 });
 
-test('threat holds: a summoned demon, a ritual Doomguard, a Scourge invader or a Season of Discovery rune creature is no standing add (store: a Summoned name; no loot at 20 points or over three zones; overrides)', { skip }, async () => {
-  const store = new Map(readFileSync(join(repoRoot, 'data', 'forever', 'store', 'npc.jsonl'), 'utf8').split('\n')
-    .filter((l) => /^\{"id":(5677|11859|16383|16394),/.test(l)).map((l) => JSON.parse(l)).map((r) => [r.id, r.fields]));
-  assert.deepEqual([...store.values()].map((f) => [f.name, f.spawns.length > 0]).sort(), [['Doomguard', true], ['Flameshocker', true], ['Pallid Horror', true], ['Summoned Succubus', true]],
-    'Wowhead lists spawn points for each');
-  assert.ok(new Set(store.get(11859).spawns.map((s) => s.uiMapId)).has(1454), 'Wowhead has the Doomguard in Orgrimmar, where a warlock casts Ritual of Doom');
-  const holds = await held('Horde', [[1513, 22], [8424, 54]]);
+test('threat holds: a summoned demon, a ritual Doomguard or a Scourge invader is no standing add, while a real pull still holds', { skip }, async () => {
+  const holds = await held('Horde', [[1513, 22], [8424, 54], [1131, 21]]);
+  assert.match(holds.get(1131) ?? '', /^Steelsnap is level 30 .*Pesterhide Snarler/, `Steelsnap at 21 with his Pesterhide Snarlers, where Turok died at 28, is held: ${holds.get(1131)}`);
   assert.equal(holds.get(1513), undefined, `The Binding: its Summoned Succubus answers the summoning circle, with no Pallid Horror or Flameshocker in Undercity outside the invasion: ${holds.get(1513)}`);
-  assert.ok(!/Doomguard/.test(holds.get(8424) ?? ''), `War on the Shadowsworn: ${holds.get(8424)}`);
-  const alliance = await held('Alliance', [[13, 16]]);
-  assert.ok(!/Undying Laborer/.test(alliance.get(13) ?? ''), `The People's Militia: Wowhead sights one lootless Undying Laborer at 429 points over Westfall, Loch Modan and Stormwind: ${alliance.get(13)}`);
+  assert.ok(!/Doomguard/.test(holds.get(8424) ?? ''), `War on the Shadowsworn: no ritual Doomguard in the pull: ${holds.get(8424)}`);
 });

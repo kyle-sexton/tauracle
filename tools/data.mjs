@@ -81,12 +81,7 @@ const reactCode = (v) => REACT_CODE[v] ?? 0;
 
 const PLACEHOLDER_LEVEL = 100;
 
-const UNLOOTED_ZONES = 3;
-
-const unlooted = (r) => {
-  if (field(r, 'loot')?.length || field(r, 'envChange') === 'new') return false;
-  return new Set((field(r, 'spawns') ?? []).map((s) => s.uiMapId)).size >= UNLOOTED_ZONES;
-};
+const questiePoints = (r) => (r.conflicts ?? []).find((c) => c.field === 'spawns')?.values?.questie;
 
 const levelElsewhere = (r, path) => Math.max(0, ...Object.values((r.conflicts ?? []).find((c) => c.field === path)?.values ?? {})
   .filter((x) => typeof x === 'number' && x > 0 && x < PLACEHOLDER_LEVEL));
@@ -171,11 +166,16 @@ export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {
  * NPC records -> the mobs the threat check reads: rows = [[npcId, minLevel, maxLevel, classification, react,
  * family, name]] for an NPC hostile to either faction, or neutral and friendly to neither (extra.react [alliance, horde], -1 hostile, 0 neutral), with a level and a
  * spawn or a patrol; maps = { [uiMapId]: { ids, cells: { [cellKey]: packed }, paths: [packed] } }, `patrols` as
- * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs.
+ * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs; `notStanding` lists
+ * [npcId, rule] for each NPC with a spawn or patrol whose spawns are left out as summoned (`summoned-name`, `summon-spell`)
+ * or listed absent (`absent`), and `patrolPoints` the ids of patrolling NPCs whose Wowhead points (sightings along the
+ * walk) give way to QuestieDB's.
  */
 export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set() } = {}) {
   let skipped = 0;
   const rows = [];
+  const notStanding = [];
+  const patrolPoints = [];
   const byMap = new Map();
   const pathsByMap = new Map();
   for (const r of [...records].sort((a, b) => a.id - b.id)) {
@@ -186,10 +186,15 @@ export function compileMobs(records, { patrols = new Map(), summons = new Set(),
     const react = field(r, 'extra.react');
     const [min, level] = mobLevels(r);
     const name = field(r, 'name') ?? '';
-    const standing = !/^Summoned /.test(name) && !unlooted(r) && !summons.has(name) && !summons.has(name.replace(/ [IVX]+$/, '')) && !absent.has(r.id);
-    const spawns = standing ? field(r, 'spawns') ?? [] : [];
+    const rule = absent.has(r.id) ? 'absent' : /^Summoned /.test(name) ? 'summoned-name'
+      : summons.has(name) || summons.has(name.replace(/ [IVX]+$/, '')) ? 'summon-spell' : null;
+    const standing = !rule;
     if (!Array.isArray(react) || !(react[0] === -1 || react[1] === -1 || (react.includes(0) && !react.includes(1)))) continue;
     const paths = standing ? patrols.get(r.id) ?? [] : [];
+    const walked = paths.length > 0 && Array.isArray(questiePoints(r)) && questiePoints(r).length < (field(r, 'spawns') ?? []).length;
+    if (walked) patrolPoints.push(r.id);
+    const spawns = !standing ? [] : walked ? questiePoints(r) : field(r, 'spawns') ?? [];
+    if (rule && ((field(r, 'spawns') ?? []).length || patrols.get(r.id)?.length)) notStanding.push([r.id, rule]);
     if (typeof level !== 'number' || level <= 0 || (spawns.length === 0 && paths.length === 0)) continue;
     const cls = field(r, 'extra.classification');
     rows.push([r.id, min, level, CLASSIFICATIONS.has(cls) ? cls : 0,
@@ -243,7 +248,7 @@ export function compileMobs(records, { patrols = new Map(), summons = new Set(),
     }
     maps[uiMapId] = { ids, cells: out, ...(packedPaths.length ? { paths: packedPaths } : {}) };
   }
-  return { rows, skipped, maps };
+  return { rows, skipped, maps, notStanding, patrolPoints };
 }
 
 export function renderMobsLua(rows, { maps }) {
@@ -408,7 +413,7 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
     if (!kept) write(d.file, d.render(rows, rest));
     for (const file of licences) copyFileSync(file, join(dir, `LICENSE-${basename(dirname(file))}.txt`));
     domains[d.name] = kept ? { kept, bytes: statSync(join(dir, d.file)).size } : { rows: rows.length, skipped, bytes: statSync(join(dir, d.file)).size,
-      ...(rest.disagreements ? { disagreements: rest.disagreements } : {}) };
+      ...(rest.disagreements ? { disagreements: rest.disagreements } : {}), ...(rest.notStanding ? { notStanding: rest.notStanding, patrolPoints: rest.patrolPoints } : {}) };
   }
   write('End.lua', END_LUA);
   write(`${DATA_ADDON}.toc`, dataToc(['Begin.lua', ...compiled.map(({ d }) => d.file), 'End.lua']));
@@ -451,6 +456,10 @@ if (import.meta.main) {
       log(`domain ${name} rows=${d.rows} skipped=${d.skipped} bytes=${d.bytes}`);
       const kinds = Object.entries(Object.groupBy(d.disagreements ?? [], (x) => x.kind)).map(([k, list]) => `${k}=${list.length}`);
       if (kinds.length) log(`domain ${name} disagreements ${kinds.join(' ')}`);
+      for (const [rule, list] of Object.entries(Object.groupBy(d.notStanding ?? [], ([, r]) => r))) {
+        log(`domain ${name} not standing ${rule}=${list.length}: ${list.map(([id]) => id).join(' ')}`);
+      }
+      if (d.patrolPoints?.length) log(`domain ${name} patrol points from QuestieDB=${d.patrolPoints.length}: ${d.patrolPoints.join(' ')}`);
     }
     if (values.report) {
       writeFileSync(values.report, `${JSON.stringify(Object.fromEntries(Object.entries(domains).filter(([, d]) => d.disagreements).map(([name, d]) => [name, d.disagreements])), null, 1)}\n`);
