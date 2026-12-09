@@ -36,7 +36,7 @@ function sandbox(t, { store = true, game = false, compileFails = false, testFail
     prepareWorktree: () => {},
     research: async () => [],
     run: async (file, args, opts = {}) => {
-      const step = file === process.execPath ? basename(args[0]) : file === 'git' ? `git ${args.slice(2).join(' ')}` : file === 'npm' ? 'npm test' : 'other';
+      const step = file === process.execPath ? basename(args[0]) : file === 'git' ? `git ${args.slice(2).join(' ')}` : file === 'npm' ? 'npm test' : file === 'gh' ? `gh ${args.join(' ')}` : 'other';
       calls.push({ step, args, cwd: opts.cwd });
       if (step === 'data.mjs') {
         if (compileFails) return { code: 1, stdout: '', stderr: '[data] failed boom' };
@@ -46,7 +46,7 @@ function sandbox(t, { store = true, game = false, compileFails = false, testFail
       if (step === 'npm test' && opts.cwd === dir && testFails) {
         return { code: 1, stdout: '', stderr: readFileSync(join(dir, 'addon', 'Tauracle_Data', 'Zones.lua'), 'utf8') };
       }
-      return { code: 0, stdout: step === 'git symbolic-ref' ? 'feat/wow-forever-addon\n' : '', stderr: '' };
+      return { code: 0, stdout: step.startsWith('git symbolic-ref') ? 'feat/wow-forever-addon\n' : step.startsWith('gh issue list') ? '[]' : '', stderr: '' };
     },
   };
   return { dir, deps, calls };
@@ -66,7 +66,8 @@ test('a clean compile and test release the new build, keep the files the compile
   assert.equal(zones(dir), 'new');
   assert.equal(readFileSync(join(dir, 'addon', 'Tauracle_Data', 'Quests.lua'), 'utf8'), 'kept');
   assert.ok(!existsSync(join(dir, 'addon', 'Tauracle_Data.prev')));
-  assert.ok(lines.some((l) => / data released Tauracle_Data$/.test(l)));
+  assert.ok(!existsSync(join(dir, 'data', 'forever', 'last-good')));
+  assert.ok(lines.some((l) => / data released Tauracle_Data, plan and routes$/.test(l)));
   assert.ok(lines.includes('  [data] done Tauracle_Data bytes=3'));
 });
 
@@ -76,7 +77,7 @@ test('tests failing on the new build put the last good build back', async (t) =>
   assert.equal(code, 1);
   assert.equal(zones(dir), 'old');
   assert.ok(!existsSync(join(dir, 'addon', 'Tauracle_Data.prev')));
-  assert.ok(lines.some((l) => / data failed: tests fail on the new build; the last good Tauracle_Data is back$/.test(l)));
+  assert.ok(lines.some((l) => / data failed: tests fail on the new build; the last good build is back$/.test(l)));
 });
 
 test('a failed compile leaves the live build untouched', async (t) => {
