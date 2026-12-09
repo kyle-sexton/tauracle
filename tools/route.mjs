@@ -1343,7 +1343,8 @@ function carryAcross(guides, continentOf, rank) {
       const side = step.point && continentOf(step.point.uiMapId);
       if (home === undefined || side === undefined || side === home) continue;
       const t = [guides.findIndex((h, hi) => later(h, hi) && h.uiMapId === step.point.uiMapId),
-        guides.findIndex((h, hi) => later(h, hi) && continentOf(h.uiMapId) === side)].find((i) => i >= 0);
+        guides.findIndex((h, hi) => later(h, hi) && continentOf(h.uiMapId) === side)].filter((i) => i >= 0)
+        .sort((a, b) => guides[a].from - guides[b].from)[0];
       if (t !== undefined) proposed.set(step, t);
     }
   });
