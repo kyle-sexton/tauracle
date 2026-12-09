@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createReadStream, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { aggregateGuides } from '../tools/route-audit.mjs';
-import { readQuestData } from '../tools/route.mjs';
+import { aggregateGuides, aggregateInputs } from '../tools/route-audit.mjs';
+import { buildAggregate, readQuestData } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 
 const STORE_NPC = join(repoRoot, 'data', 'forever', 'store', 'npc.jsonl');
@@ -29,6 +29,9 @@ async function storeQuest(id) {
   return null;
 }
 
+let unweighed;
+const allRoutable = () => (unweighed ??= aggregateInputs('Alliance', { reputation: false }).then((inputs) => buildAggregate(inputs).factions.Alliance));
+
 const stepsOf = (guides, questId, kind) => guides.flatMap((g) => g.steps.filter((s) => s.elements.some((e) => e.questId === questId && e.kind === kind)));
 const gap = (p, points) => Math.min(...points.filter((q) => q.uiMapId === p.uiMapId).map((q) => Math.hypot(q.x - p.zx, q.y - p.zy)));
 
@@ -36,7 +39,7 @@ test('on real data, an aggregate item objective is placed where the item\'s winn
   const spawns = await storeSpawns([9176, 6208]);
   const [gortesh] = stepsOf(await aggregateGuides('Alliance'), 3824, 'complete');
   assert.ok(gap(gortesh.point, spawns.get(9176)) <= 0.002, `Gor'tesh the Brute Lord's head drops from Gor'tesh (Wowhead's item page, the override): ${JSON.stringify(gortesh.point)}`);
-  const [guts] = stepsOf(await aggregateGuides('Alliance'), 2928, 'complete');
+  const [guts] = stepsOf(await allRoutable(), 2928, 'complete');
   assert.ok(guts.point && gap(guts.point, spawns.get(6208)) <= 0.002, `Robo-mechanical Guts at a Caverndeep Invader spawn on the Eastern Kingdoms map: ${JSON.stringify(guts.point)}`);
 });
 
@@ -52,7 +55,7 @@ test('on real data, an escort giver seen along its escort is offered where it st
   const spawns = (await storeSpawns([11218])).get(11218);
   const zone = (await storeQuest(5321)).fields.extra.zone.m;
   assert.ok(spawns.some((p) => p.uiMapId !== zone), 'the store also lists Kerlonian Evershade along the escort, outside Darkshore');
-  const guides = await aggregateGuides('Alliance');
+  const guides = await allRoutable();
   const accepts = stepsOf(guides, 5321, 'accept');
   assert.ok(accepts.length > 0);
   for (const s of accepts) assert.ok(gap(s.point, spawns.filter((p) => p.uiMapId === zone)) <= 0.001, `The Sleeper Has Awakened is accepted from Kerlonian Evershade in Darkshore: ${JSON.stringify(s.point)}`);

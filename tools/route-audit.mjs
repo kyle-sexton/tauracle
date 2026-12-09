@@ -19,7 +19,7 @@ import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { liveOptions } from './web.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
-import { areaIds, buildAggregate, compileInstalled, questOrderFaults, foreverWithReputation, readForeverFacts, guidesFor, readArrowQuestData, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
+import { aggregateModel, areaIds, buildAggregate, compileInstalled, questOrderFaults, foreverWithReputation, readForeverFacts, guidesFor, readArrowQuestData, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
 
 export const NPC_YARDS = 40;
 export const OBJECTIVE_YARDS = 250;
@@ -123,17 +123,25 @@ export function settle(findings, questie, frames) {
   });
 }
 
-/** The Aggregate.lua tools/route.mjs --aggregate would write for `faction` now, from the same inputs. */
-export async function rebuiltAggregate(faction, { addons = addonRoot, store = join(repoRoot, 'data', 'forever', 'store') } = {}) {
+/**
+ * buildAggregate's inputs for `faction` from the files under `addons` and the store, without the value model; `reputation`
+ * false reads the store alone, not QuestieDB's reputation requirements.
+ */
+export async function aggregateInputs(faction, { addons = addonRoot, store = join(repoRoot, 'data', 'forever', 'store'), reputation = true } = {}) {
   const questie = join(addons, 'Tauracle_QuestieDB', 'support', 'Forever');
-  const built = buildAggregate({
+  return {
     maps: { [faction]: await readArrowQuestData(join(addons, 'Tauracle_Data'), faction) },
     leveling: JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8')),
     zones: zoneIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     areas: areaIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     xp: await readQuestXp(join(questie, 'QuestXP')),
-    forever: await foreverWithReputation(store),
-  });
+    forever: reputation ? await foreverWithReputation(store) : await readForeverFacts(store),
+  };
+}
+
+/** The Aggregate.lua tools/route.mjs --aggregate would write for `faction` now, from the same inputs. */
+export async function rebuiltAggregate(faction, { addons = addonRoot, store = join(repoRoot, 'data', 'forever', 'store') } = {}) {
+  const built = buildAggregate({ ...(await aggregateInputs(faction, { addons, store })), model: await aggregateModel(join(addons, 'Tauracle')), frames: defaultFrames() });
   return renderAggregateLua({ factions: { [faction]: built.factions[faction] }, asOf: built.asOf, sources: built.sources });
 }
 

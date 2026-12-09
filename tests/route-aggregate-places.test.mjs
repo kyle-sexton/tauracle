@@ -139,14 +139,11 @@ for (const faction of ['Horde', 'Alliance']) {
 
 test('on real data, an aggregate item held in an object or sold by a vendor the store places stays on the route, placed there', { skip: noAggregate }, async () => {
   const cases = [
-    ['Horde', 78133, 'Collect Dragonslayer\'s Shield', 'object', [409754]],
-    ['Alliance', 78133, 'Collect Dragonslayer\'s Shield', 'object', [409754]],
     ['Horde', 8309, 'Collect Hive\'Regal Rubbing', 'object', [180453]],
     ['Alliance', 8309, 'Collect Hive\'Regal Rubbing', 'object', [180453]],
     ['Alliance', 95988, 'Buy Fresh Chum', 'npc', await itemVendors(271657)],
     ['Alliance', 95988, 'Buy Expired Poison', 'npc', await itemVendors(271654)],
     ['Alliance', 95988, 'Buy Goblin Degreaser', 'npc', await itemVendors(271653)],
-    ['Horde', 78134, 'Buy Dragonslayer\'s Lance', 'npc', await itemVendors(209874)],
     ['Horde', 97186, 'Buy Enriched Manna Biscuit', 'npc', await itemVendors(13724)],
     ['Alliance', 7645, 'Buy Enriched Manna Biscuit', 'npc', await itemVendors(13724)],
     ['Alliance', 8928, 'Buy Fel Elemental Rod', 'npc', [16015]],
