@@ -5,12 +5,12 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileQuests, packPoints, renderQuestsLua, storeWinner } from '../tools/data/quests.mjs';
+import { compileQuests, objectiveCounts, packPoints, renderQuestsLua, storeWinner } from '../tools/data/quests.mjs';
 import { overrideObjectIds } from '../tools/data.mjs';
-import { addonRoot } from '../tools/config.mjs';
+import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { loadAdapter, run, stubEngine } from '../tools/questie.mjs';
 
@@ -163,4 +163,18 @@ test('a build without QuestieDB keeps the last Quests.lua in the TOC, and one wi
   const second = await buildData({ storeDir: store, outRoot: out });
   assert.deepEqual(second.domains.quests, { kept: true, bytes: 25 });
   assert.match(readFileSync(join(out, 'Tauracle_Data', 'Tauracle_Data.toc'), 'utf8'), /^Quests\.lua$/m);
+});
+
+const storeQuests = join(repoRoot, 'data', 'forever', 'store', 'quest.jsonl');
+
+test("each objective carries the amount the store records for it: the game's own count, else Wowhead's tooltip, where no number means one", { skip: existsSync(storeQuests) ? false : 'no vetted store' }, () => {
+  const lines = readFileSync(storeQuests, 'utf8').split('\n');
+  const real = (id) => JSON.parse(lines.find((l) => l.startsWith(`{"id":${id},`)));
+  const herak = real(99080), rib = real(1131);
+  assert.match(herak.fields.objectives[0].text, /^Kill 6 Galak Centaurs, 4 Galak Outrunners, and bring the head of Herak/);
+  const rows = { npc: new Map([[2967, { name: 'Galak Centaur' }], [2968, { name: 'Galak Outrunner' }]]), object: new Map(),
+    item: new Map([[286075, { name: "Herak's Head" }], [5837, { name: "Steelsnap's Rib" }]]) };
+  assert.deepEqual(objectiveCounts(herak, { objectives: [[[2967], [2968]], null, [[286075]]] }, rows),
+    { 'creature:2967': 6, 'creature:2968': 4, 'item:286075': 1 });
+  assert.deepEqual(objectiveCounts(rib, { objectives: [null, null, [[5837]]] }, rows), { 'item:5837': 1 });
 });

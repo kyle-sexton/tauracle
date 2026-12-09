@@ -5,6 +5,11 @@
         15806, 15807, 15808, 15810, 15811, 15812, 15813, 15814, 15815, 15816, 15817, 15818],
       "reason": "The Ahn'Qiraj war's Resonating Crystal invasion elites and bosses: the store spawns them from Wowhead's Forever pages only; Questie's Forever data spawns the crystals but none of these, and RXPGuides' Forever dangerousMobs.lua names lesser mobs at the same Shimmering Flats spots but no Qiraji or Anubisath.",
       "check": "UNVERIFIED in game: target-scan the east edge of the Shimmering Flats in Thousand Needles (64-86, 54-94) and the Barrens and Darkshore crystal sites; any Qiraji or Anubisath standing there puts its ids back."
+    },
+    {
+      "ids": [7167],
+      "reason": "Polly (7167), the level 50 form of the rogue quest parrot Polly (7168, level 18) south of Ratchet: Wowhead lists it on Polly's own spots (two of its four points are 7168's), QuestieDB on 7168's 64.78,45.5 only and at level 18; the evidence reads as a second entry for the one bird (Wowhead had it at the ?? level until it changed to 50), not a second bird standing beside her.",
+      "check": "UNVERIFIED in game: at The Barrens 64.6,45.4 before using the quest item, target Polly; a level 50 Polly standing there beside the level 18 one puts 7167 back."
     }
   ]
 }

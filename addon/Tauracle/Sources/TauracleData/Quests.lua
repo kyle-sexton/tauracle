@@ -134,6 +134,7 @@ local library = {
   Item = entity("item"),
   UiMap = function(uiMapId) return uiMapId end,
 }
+library.ObjectiveCounts = function(id) return library.Quest.Get(id, "objectiveCounts") end
 
 local function lib()
   local d = quests()

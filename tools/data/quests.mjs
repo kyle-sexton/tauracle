@@ -15,13 +15,15 @@ export const FIELDS = {
   quest: ['name', 'questLevel', 'requiredLevel', 'requiredRaces', 'requiredClasses', 'preQuestSingle', 'preQuestGroup', 'startedBy',
     'finishedBy', 'objectives', 'extraObjectives', 'triggerEnd', 'questFlags', 'specialFlags', 'zoneOrSort', 'requiredSkill',
     'exclusiveTo', 'requiredMaxLevel', 'nextQuestInChain', 'parentQuest', 'breadcrumbForQuestId', 'breadcrumbs', 'childQuests',
-    'reputationReward', 'requiredSpell', 'disabledByQuest', 'availableUntilCompleted', 'sourceItemId', 'requiredSourceItems', 'xp'],
+    'reputationReward', 'requiredSpell', 'disabledByQuest', 'availableUntilCompleted', 'sourceItemId', 'requiredSourceItems', 'xp',
+    'objectiveCounts'],
   npc: ['name', 'minLevel', 'maxLevel', 'rank', 'friendlyToFaction', 'spawns', 'waypoints', 'questStarts', 'questEnds', 'npcFlags', 'subName'],
   object: ['name', 'spawns'],
   item: ['name', 'npcDrops', 'objectDrops', 'vendors', 'requiredLevel', 'startQuest', 'itemDrops'],
 };
 export const KINDS = Object.keys(FIELDS);
-const QUESTIE_FIELDS = { ...FIELDS, quest: FIELDS.quest.filter((f) => f !== 'xp') };
+const BUILT_FIELDS = new Set(['xp', 'objectiveCounts']);
+const QUESTIE_FIELDS = { ...FIELDS, quest: FIELDS.quest.filter((f) => !BUILT_FIELDS.has(f)) };
 const LIBRARY = { quest: 'Quest', npc: 'Npc', object: 'Object', item: 'Item' };
 export const OBJECT_NAMES = ['Mailbox'];
 
@@ -176,6 +178,39 @@ export function questLevelOf(record, field) {
   return majority ?? shipped;
 }
 
+const COUNT_SOURCES = ['observed', 'wowhead-tooltip'];
+const nameKey = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
+
+/** The store record's required amount per objective name ({ name: count }), the game's own record before Wowhead's tooltip, which lists an amount of one with no number. */
+export function requiredByName(record) {
+  const conflict = record?.conflicts?.find((c) => c.field === 'objectives')?.values;
+  const lists = conflict ? COUNT_SOURCES.map((s) => conflict[s]) : COUNT_SOURCES.includes(record?.sources?.objectives) ? [record.fields.objectives] : [];
+  const out = new Map();
+  for (const list of lists.filter(Array.isArray).reverse()) {
+    for (const o of list) if (o && o.kind !== 'text' && nameKey(o.text)) out.set(nameKey(o.text), positive(o.count) ?? 1);
+  }
+  return out;
+}
+
+/**
+ * A QuestieDB quest row's required amount per objective ({ 'creature:id' | 'object:id' | 'item:id' | 'killcredit:id':
+ * count }), by the objective's own text or its NPC, object or item name in `rows`; undefined when the store names none.
+ */
+export function objectiveCounts(record, row, rows) {
+  const required = requiredByName(record);
+  if (!required.size) return undefined;
+  const o = row.objectives, out = {};
+  const put = (kind, id, ...names) => {
+    const count = names.map(nameKey).filter(Boolean).map((n) => required.get(n)).find((c) => c !== undefined);
+    if (id != null && count !== undefined) out[`${kind}:${id}`] = count;
+  };
+  for (const x of list(at(o, 1))) put('creature', at(x, 1), at(x, 2), rows.npc.get(at(x, 1))?.name);
+  for (const x of list(at(o, 2))) put('object', at(x, 1), at(x, 2), rows.object.get(at(x, 1))?.name);
+  for (const x of list(at(o, 3))) put('item', at(x, 1), at(x, 2), rows.item.get(at(x, 1))?.name);
+  for (const x of list(at(o, 5))) put('killcredit', at(x, 2), at(x, 3), rows.npc.get(at(x, 2))?.name);
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** One faction's QuestieDB rows as the rows Tauracle_Data ships, the store's winners laid over them; `stats` counts each store win. */
 function factionRows(q, { store, areaToMap, stats, frames, entrances }) {
   const win = (kind, field, value) => {
@@ -227,6 +262,7 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances }) {
     if (listed) r.objectDrops = win('item', 'objectDrops', listed);
     out.item.set(id, r);
   }
+  for (const [id, r] of out.quest) r.objectiveCounts = win('quest', 'objectiveCounts', objectiveCounts(store.quest?.get(id), r, out));
   return out;
 }
 
@@ -361,8 +397,8 @@ export function renderQuestsLua(rows, { base, factions, first, npcFlags, drops }
 }
 
 const QUEST_ITEM_CLASS = 12;
-const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'extra.xp', 'extra.envChangeLines'];
-const CONFLICT_PATHS = new Set(['level', 'minLevel', 'spawns']);
+const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'objectives', 'extra.xp', 'extra.envChangeLines'];
+const CONFLICT_PATHS = new Set(['level', 'minLevel', 'spawns', 'objectives']);
 
 /** The store's records of `type` as Map<id, record>, each cut to the STORE_PATHS fields; empty without the file. */
 async function storeRecords(storeDir, type) {

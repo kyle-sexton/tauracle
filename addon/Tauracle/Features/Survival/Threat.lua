@@ -19,6 +19,10 @@ Threat.BASIS = {
   warn = "judgment: a pull past three quarters of SOLO_MAX is named on the step frame",
   lookAhead = "judgment: a hold further than 10 levels says skip it or bring help",
   scaled = "judgment: an NPC whose data spans more than 5 levels (a totem, minion or scaled spawn: Imp Minion 10-58) takes the level of the mob it stands by, kept within its range; UNVERIFIED on Forever (target one by a known mob)",
+  friendly = "data: a kill-credit NPC the store marks friendly to the player's faction is spoken to or used, not fought",
+  rare = "judgment: a rare or rare elite is one creature over all its listed spawn points, so it is no add beside a target; UNVERIFIED on Forever (visit a rare's listed points: at most one holds it)",
+  slot = "data: two NPCs Wowhead lists on one spawn point, to the tenth of a percent, share that slot (QuestieDB never lists them together); one stands there, and none where a unique target stands; UNVERIFIED on Forever (look at a shared point: one creature)",
+  easiest = "judgment: an objective any of several mobs fills is done on the one with the lightest typical pull",
 }
 
 function Threat.Level(mob, near)
@@ -54,6 +58,14 @@ function Threat.Score(mobs, playerLevel)
 end
 
 local function hostile(mob, faction) return mob and mob.react and mob.react[faction] == "hostile" end
+
+local RARE = { rare = true, rareelite = true }
+
+local function slot(s) return math.floor(s.x * 1000 + 0.5) .. ":" .. math.floor(s.y * 1000 + 0.5) end
+
+local function weight(mob, level)
+  return (Threat.RANK[mob.rank] or Threat.RANK.normal)[1] * Threat.LEVEL_FACTOR ^ level
+end
 
 local function nearestOnPath(points, spot, w, h)
   local best, bx, by
@@ -98,15 +110,26 @@ function Threat.Pull(input)
     local mob = input.source:Mob(f.spawn.npcId)
     if mob and f.yards <= Threat.Aggro(Threat.Level(mob, target.maxLevel), input.level) then present[f.spawn.npcId] = true end
   end
-  for _, p in ipairs(patrolsNear(input, present)) do found[#found + 1] = { spawn = p, yards = p.yards } end
-  local adds = {}
+  for _, p in ipairs(patrolsNear(input, present)) do found[#found + 1] = { spawn = p, yards = p.yards, patrol = true } end
+  local adds, slots = {}, { [itself and slot(itself) or ""] = false }
+  for _, f in ipairs(found) do
+    if input.unique and f.spawn.npcId == input.target and not f.patrol then slots[slot(f.spawn)] = false end
+  end
   for _, f in ipairs(found) do
     local s = f.spawn
     local mob = s.npcId == input.target and target or input.source:Mob(s.npcId)
-    local counted = s ~= itself and not (input.unique and s.npcId == input.target) and hostile(mob, input.faction)
+    local counted = s ~= itself and not (input.unique and s.npcId == input.target) and hostile(mob, input.faction) and not RARE[mob.rank]
     if counted and (f.yards <= Threat.Aggro(Threat.Level(mob, target.maxLevel), input.level)
       or (f.yards <= Threat.SOCIAL_YARDS and mob.family == target.family)) then
-      adds[#adds + 1] = { mob = mob, x = s.x, y = s.y, yards = f.yards }
+      local add = { mob = mob, x = s.x, y = s.y, yards = f.yards }
+      local key = not f.patrol and slot(s) or nil
+      local held = key and slots[key]
+      if not key or held == nil then
+        adds[#adds + 1] = add
+        if key then slots[key] = add end
+      elseif held and weight(mob, Threat.Level(mob, target.maxLevel)) > weight(held.mob, Threat.Level(held.mob, target.maxLevel)) then
+        held.mob = mob
+      end
     end
   end
   table.sort(adds, function(a, b) return a.yards < b.yards end)
@@ -211,10 +234,11 @@ end
 Threat.MAX_SPOTS = 20
 
 function Threat.Objective(o, ctx)
-  local candidates = {}
+  local best
   for i, npcId in ipairs(o.npcs or {}) do
     local points = (ctx.spawns and ctx.spawns(ctx, npcId)) or (o.mobs and o.mobs[i] and o.mobs[i].points)
       or (#o.npcs == 1 and o.points) or {}
+    local candidates = {}
     for n, p in ipairs(points) do
       if n > Threat.MAX_SPOTS then break end
       local w, h = ctx.size(p.uiMapId)
@@ -225,10 +249,13 @@ function Threat.Objective(o, ctx)
         if pull then candidates[#candidates + 1] = { input = input, pull = pull, score = Threat.PullScore(pull, ctx.level) } end
       end
     end
+    if #candidates > 0 then
+      table.sort(candidates, function(a, b) return a.score < b.score end)
+      local typical = candidates[math.ceil(#candidates / 2)]
+      if not best or typical.score < best.score then best = typical end
+    end
   end
-  if #candidates == 0 then return nil end
-  table.sort(candidates, function(a, b) return a.score < b.score end)
-  return candidates[math.ceil(#candidates / 2)]
+  return best
 end
 
 local function worstAt(objectives, ctx, level)

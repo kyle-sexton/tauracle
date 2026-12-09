@@ -110,9 +110,12 @@ api.QuestObjectiveDone = objectiveDone
 api.QuestObjectiveCount = function(q) local i = info(q) return math.max(1, #(i and i.objectives or {})) end
 api.QuestObjectives = function(q)
   local out = {}
+  if not log.inLog[q] then return out end
+  local objectives = (info(q) or {}).objectives or {}
   for i = 1, api.QuestObjectiveCount(q) do
     local fin = objectiveDone(q, i)
-    out[i] = { fulfilled = fin and 1 or 0, required = 1, finished = fin }
+    local required = (objectives[i] and (objectives[i].required or objectives[i].count)) or 0
+    out[i] = { fulfilled = fin and required or 0, required = required, finished = fin }
   end
   return out
 end

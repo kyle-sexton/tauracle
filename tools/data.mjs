@@ -78,6 +78,19 @@ const CLASSIFICATIONS = new Set([0, 1, 2, 3, 4]);
 const MOB_FIELDS = ['name', 'level', 'minLevel', 'spawns', 'extra.react', 'extra.classification', 'extra.creatureType', 'extra.lines'];
 
 const reactCode = (v) => REACT_CODE[v] ?? 0;
+
+const PLACEHOLDER_LEVEL = 100;
+
+const levelElsewhere = (r, path) => Math.max(0, ...Object.values((r.conflicts ?? []).find((c) => c.field === path)?.values ?? {})
+  .filter((x) => typeof x === 'number' && x > 0 && x < PLACEHOLDER_LEVEL));
+
+function mobLevels(r) {
+  const level = field(r, 'level'), min = field(r, 'minLevel') ?? level;
+  if (!(typeof level === 'number' && level >= PLACEHOLDER_LEVEL)) return [min, level];
+  const max = levelElsewhere(r, 'level'), low = levelElsewhere(r, 'minLevel');
+  return max && low ? [Math.min(low, max), max] : [level, level];
+}
+
 const familyOf = (r) => {
   const type = field(r, 'extra.creatureType');
   const lines = field(r, 'extra.lines');
@@ -148,8 +161,8 @@ export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {
 }
 
 /**
- * NPC records -> the hostile mobs the threat check reads: rows = [[npcId, minLevel, maxLevel, classification, react,
- * family, name]] for an NPC hostile to either faction (extra.react [alliance, horde], -1 hostile), with a level and a
+ * NPC records -> the mobs the threat check reads: rows = [[npcId, minLevel, maxLevel, classification, react,
+ * family, name]] for an NPC hostile to either faction, or neutral and friendly to neither (extra.react [alliance, horde], -1 hostile, 0 neutral), with a level and a
  * spawn or a patrol; maps = { [uiMapId]: { ids, cells: { [cellKey]: packed }, paths: [packed] } }, `patrols` as
  * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs.
  */
@@ -164,14 +177,15 @@ export function compileMobs(records, { patrols = new Map(), summons = new Set(),
       continue;
     }
     const react = field(r, 'extra.react');
-    const level = field(r, 'level');
-    const standing = !summons.has(field(r, 'name')) && !absent.has(r.id);
+    const [min, level] = mobLevels(r);
+    const name = field(r, 'name') ?? '';
+    const standing = !summons.has(name) && !summons.has(name.replace(/ [IVX]+$/, '')) && !absent.has(r.id);
     const spawns = standing ? field(r, 'spawns') ?? [] : [];
-    if (!Array.isArray(react) || !(react[0] === -1 || react[1] === -1)) continue;
+    if (!Array.isArray(react) || !(react[0] === -1 || react[1] === -1 || (react.includes(0) && !react.includes(1)))) continue;
     const paths = standing ? patrols.get(r.id) ?? [] : [];
     if (typeof level !== 'number' || level <= 0 || (spawns.length === 0 && paths.length === 0)) continue;
     const cls = field(r, 'extra.classification');
-    rows.push([r.id, field(r, 'minLevel') ?? level, level, CLASSIFICATIONS.has(cls) ? cls : 0,
+    rows.push([r.id, min, level, CLASSIFICATIONS.has(cls) ? cls : 0,
       reactCode(react[0]) * 4 + reactCode(react[1]), familyOf(r), field(r, 'name') ?? '']);
     for (const s of spawns) {
       if (typeof s.uiMapId !== 'number' || typeof s.x !== 'number' || typeof s.y !== 'number') continue;
