@@ -126,8 +126,8 @@ test('real Horde aggregate: capital quests are routed and Broken Tears waits for
   const guides = await loadAggregate('Horde');
   const steps = guides.flatMap((g) => g.steps);
   const has = (kind, q) => steps.some((s) => s.elements[0].kind === kind && s.elements[0].questId === q);
-  for (const q of [550, 1136]) assert.ok(has('accept', q) && has('turnin', q), `quest ${q} (start or end in a capital) is routed`);
-  assert.ok(has('accept', 1432), 'Alliance Relations (Orgrimmar) opens the Desolace chain');
+  for (const q of [4969, 1136]) assert.ok(has('accept', q) && has('turnin', q), `quest ${q} (start or end in a capital) is routed`);
+  assert.ok(has('accept', 1146), 'The Swarm Grows (Orgrimmar) opens its Thousand Needles work');
   const tears = steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 1369);
   assert.ok(tears.guards.some((g) => g.kind === 'minreputation' && g.factionId === 93 && g.standing === 5), JSON.stringify(tears.guards));
 });

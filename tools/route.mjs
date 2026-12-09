@@ -14,8 +14,9 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
-import { globalAsJson, readGlobals } from './lua.mjs';
+import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
+import { MODEL } from './route-model.mjs';
 import { liveOptions } from './web.mjs';
 
 const clientFrames = () => loadUiMapFrames({ db2Dir: join(repoRoot, 'data', 'forever', 'out', 'db2'), rawCacheRoot: liveOptions().rawCacheRoot });
@@ -1316,6 +1317,8 @@ function homesOf(quests, { bandOf, researched, routable, continentOf }) {
 }
 
 const questOf = (step) => step.elements[0]?.questId;
+const VALUED_TO = 30;
+const prerequisites = (q) => [...(q.preQuestGroup ?? []), ...(q.preQuestSingle ?? [])];
 
 function keepQuestOrder(guides, rank, proposed) {
   const at = new Map();
@@ -1386,7 +1389,7 @@ export function questOrderFaults(guides) {
 
 /**
  * What the vetted store (data/forever/store) adds to the aggregate's choice of quests: per quest its winning faction
- * letter, whether it is a world-event quest (Wowhead category2 9), a sideline (professions, miscellaneous) and whether only QuestieDB or the client's db2 know
+ * letter, its base experience (Wowhead list), whether it is a world-event quest (Wowhead category2 9), a sideline (professions, miscellaneous) and whether only QuestieDB or the client's db2 know
  * it; the battleground areas; each zone map's continent; faction names.
  */
 export async function readForeverFacts(storeDir) {
@@ -1397,6 +1400,7 @@ export async function readForeverFacts(storeDir) {
       const fact = {};
       if (typeof r.fields?.faction === 'string') fact.faction = r.fields.faction;
       if (r.fields?.extra?.category2 === 9) fact.seasonal = true;
+      if (typeof r.fields?.extra?.xp === 'number') fact.xp = r.fields.extra.xp;
       if (SIDELINE_GROUPS.has(r.fields?.extra?.category2) || SIDELINE_SORTS.has(r.fields?.extra?.category)) fact.sideline = true;
       if (!Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
       facts.quests.set(r.id, fact);
@@ -1440,18 +1444,46 @@ end`);
 }
 
 /**
+ * Per quest of one zone guide's `tasks` (orderTasks), the experience grinding pays at its level in the time it adds to
+ * the guide: talking at its giver and finisher, and at each place the walk there and back from the nearest place of
+ * another quest of the guide.
+ */
+function grindCost(tasks, { frames, model, levelOf, band }) {
+  const spots = tasks.map(({ task, point }) => ({ id: task.quest.id, talk: task.kind !== 'complete', at: point && frames.toWorld(point.uiMapId, point.x, point.y) }));
+  const added = new Map();
+  for (const s of spots) {
+    let seconds = s.talk ? model.talkSeconds : 0;
+    if (s.at) {
+      let yards = Infinity;
+      for (const o of spots) if (o.id !== s.id && o.at?.inst === s.at.inst) yards = Math.min(yards, Math.hypot(o.at.x - s.at.x, o.at.y - s.at.y));
+      seconds += Number.isFinite(yards) ? (2 * yards) / model.walkSpeed : model.crossingSeconds;
+    }
+    added.set(s.id, (added.get(s.id) ?? 0) + seconds);
+  }
+  const out = new Map();
+  for (const { task: { quest } } of tasks) {
+    const level = Math.min(band.to, Math.max(band.from, levelOf(quest) || band.from));
+    out.set(quest.id, (model.grind.get(level) * added.get(quest.id)) / 3600);
+  }
+  return out;
+}
+
+/**
  * The aggregate route: per faction, one guide per level band and zone, the band's zones of `leveling`
  * (data/research/leveling-zones.json) first, then every other zone where a quest of the band's levels is done,
  * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first. A quest's zone
  * is where it starts on the continent of its work, else where its work is, else its chain's; a quest's objectives and
  * turn-in on another continent move to the first guide on that continent in the same or a later band. `forever`
- * (readForeverFacts) leaves out world-event, unwitnessed, battleground and other-faction quests.
+ * (readForeverFacts) leaves out world-event, unwitnessed, battleground and other-faction quests. With `model`
+ * (aggregateModel) and `frames` (the client map frames), in the bands that start at or below VALUED_TO, a quest is
+ * left out when it and the quests it opens pay less than grinding in the time they add to their guides (grindCost),
+ * weighed again over the quests kept until none more is left out.
  * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
  * placedObjectives count each quest id once, from the first faction whose rows hold it; report[faction] counts its own.
  */
-export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, overrides = {}, forever = NO_FACTS }) {
+export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, overrides = {}, forever = NO_FACTS, model = null, frames = null }) {
   const facts = { ...NO_FACTS, ...forever };
   const unresolved = new Set();
   const zoneNames = new Map();
@@ -1464,6 +1496,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
   const routable = new Set(Object.values(leveling.factions).flatMap((bands) => bands.flatMap((b) => bandZones(b).map(([, id]) => id))));
   for (const id of facts.continents.keys()) routable.add(id);
   const continentOf = (uiMapId) => facts.continents.get(uiMapId);
+  const experience = (id) => facts.quests.get(id)?.xp ?? xp.get(id)?.[1] ?? 0;
   const report = emptyTally();
   const counted = new Set();
   const factions = {};
@@ -1485,12 +1518,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     const levelOf = (q) => (q.level > 0 ? q.level : q.requiredLevel);
     const bandOf = (q) => bands.find((b) => levelOf(q) >= b.from && levelOf(q) <= b.to);
     const homes = homesOf(fits, { bandOf, researched: (b) => bandZones(b).map(([, id]) => id), routable, continentOf });
-    const guides = [];
-    const placed = new Set();
-    let previous = null;
-    let pendingFrom = null;
-    for (const band of bands) {
-      const bandGuides = [];
+    const zonesOf = (band) => {
       const inBand = fits.filter((q) => bandOf(q) === band && homes.has(q.id));
       const researched = bandZones(band);
       const lead = continentOf(researched[0]?.[1]);
@@ -1499,14 +1527,53 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       const extra = [...counts.keys()].filter((id) => !researched.some(([, r]) => r === id))
         .sort((a, b) => (continentOf(a) === lead ? 0 : 1) - (continentOf(b) === lead ? 0 : 1) || counts.get(b) - counts.get(a) || a - b)
         .map((id) => [zoneNames.get(id) ?? `${id}`, id]);
-      for (const [zone, uiMapId] of [...researched, ...extra]) {
-        const here = inBand.filter((q) => !placed.has(q.id) && homes.get(q.id) === uiMapId);
+      return [...researched, ...extra].map(([zone, uiMapId]) => [zone, uiMapId, inBand.filter((q) => homes.get(q.id) === uiMapId)]);
+    };
+    const startOf = (quests, uiMapId) => {
+      const first = [...quests].sort((a, b) => a.level - b.level || a.id - b.id)[0];
+      return [...first.starts, ...(first.objectives ?? []).flatMap((o) => o.points ?? []), ...first.ends].find((p) => p.uiMapId === uiMapId);
+    };
+    const left = new Set();
+    const valued = bands.filter((b) => b.from <= VALUED_TO);
+    if (model && frames) {
+      const opens = new Map();
+      for (const q of fits) for (const p of prerequisites(q)) opens.set(p, [...(opens.get(p) ?? []), q.id]);
+      for (let size = -1; size !== left.size;) {
+        size = left.size;
+        const cost = new Map();
+        for (const band of valued) {
+          for (const [, uiMapId, all] of zonesOf(band)) {
+            const quests = all.filter((q) => !left.has(q.id));
+            if (!quests.length) continue;
+            const tasks = orderTasks(quests, startOf(quests, uiMapId), uiMapId, continentOf);
+            for (const [id, xpCost] of grindCost(tasks, { frames, model, levelOf, band })) cost.set(id, xpCost);
+          }
+        }
+        const worth = new Map();
+        const worthOf = (id) => {
+          if (!worth.has(id)) {
+            worth.set(id, 0);
+            const opened = (opens.get(id) ?? []).filter((f) => !left.has(f)).reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
+            worth.set(id, experience(id) - (cost.get(id) ?? 0) + opened);
+          }
+          return worth.get(id);
+        };
+        for (const id of cost.keys()) if (worthOf(id) < 0) left.add(id);
+      }
+    }
+    const guides = [];
+    const placed = new Set();
+    let previous = null;
+    let pendingFrom = null;
+    for (const band of bands) {
+      const bandGuides = [];
+      for (const [zone, uiMapId, quests] of zonesOf(band)) {
+        const here = quests.filter((q) => !placed.has(q.id) && !left.has(q.id));
         if (!here.length) continue;
         here.forEach((q) => placed.add(q.id));
-        const first = [...here].sort((a, b) => a.level - b.level || a.id - b.id)[0];
-        const start = [...first.starts, ...(first.objectives ?? []).flatMap((o) => o.points ?? []), ...first.ends].find((p) => p.uiMapId === uiMapId);
+        const tasks = orderTasks(here, startOf(here, uiMapId), uiMapId, continentOf);
         const mapNpcs = allNpcs.filter((n) => (n.points ?? []).some((p) => p.uiMapId === uiMapId));
-        const steps = orderTasks(here, start, uiMapId, continentOf).map((t) => toStep(t, questFilter(t.task.quest, faction), xp, mapNpcs, faction, band,
+        const steps = tasks.map((t) => toStep(t, questFilter(t.task.quest, faction), xp, mapNpcs, faction, band,
           { factions: facts.factions, reputation: facts.reputation[faction] }));
         bandGuides.push({ name: '', faction, from: pendingFrom ?? band.from, to: band.to, zone, uiMapId, source: `Tauracle_Data;leveling-zones ${band.source ?? ''}`.trim(), steps });
       }
@@ -1525,13 +1592,13 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     const carried = carryAcross(guides, continentOf, rank);
     const faults = questOrderFaults(guides);
     if (faults.length) throw new Error(`${faction} aggregate puts ${faults.length} quest steps before the step their quest needs first: ${faults.slice(0, 5).map((f) => `${f.questId} ${f.element} at ${f.guide}#${f.step} before its ${f.after.element} at ${f.after.guide}#${f.after.step}`).join('; ')}`);
-    const offband = fits.filter((q) => !placed.has(q.id)).length;
+    const offband = fits.filter((q) => !placed.has(q.id) && !left.has(q.id)).length;
     factions[faction] = guides.filter((g) => g.steps.length);
     report[faction] = {
       ...own,
       otherFaction: usable.filter((q) => questFilter(q, faction) !== null && otherSide(q)).length, carried,
       bands: bands.length, maxLevel: Math.max(...bands.map((b) => b.to)), guides: guides.length,
-      quests: placed.size, steps: guides.reduce((n, g) => n + g.steps.length, 0), offband,
+      quests: placed.size, steps: guides.reduce((n, g) => n + g.steps.length, 0), offband, belowGrind: left.size,
       gaps: levelGaps(guides, Math.min(...bands.map((b) => b.from)), Math.max(...bands.map((b) => b.to))),
     };
   }
@@ -1577,6 +1644,31 @@ export async function readArrowQuestData(dataAddon, faction, tauracleDir = join(
   return tauracleDataRows({ dataAddon, faction, tauracleDir });
 }
 
+/**
+ * What the aggregate weighs a quest's time with, read from the addon (`tauracleDir`) and the yardstick: `grind` =
+ * level -> experience an hour grinding even normal mobs (Fill.MobXp over Fill.KillSeconds), `walkSpeed` (yards a
+ * second, Route.WALK_SPEED), and the yardstick MODEL's `talkSeconds` and `crossingSeconds`.
+ */
+export async function aggregateModel(tauracleDir = join(addonRoot, 'Tauracle')) {
+  const lua = await createEngine();
+  try {
+    await lua.doString(`local stub
+stub = setmetatable({}, { __index = function() return stub end, __call = function() return stub end })
+__ns = setmetatable({ Facade = { Register = function(self, name, t) self[name] = t end } }, { __index = function() return stub end })`);
+    for (const f of ['Fill.lua', 'Port.lua', 'Service.lua']) {
+      lua.global.set('__src', readFileSync(join(tauracleDir, 'Features', 'Route', f), 'utf8'));
+      await lua.doString(`assert(load(__src, ${JSON.stringify(`@Features/Route/${f}`)}))(nil, __ns); __src = nil`);
+    }
+    await lua.doString(`local F = __ns.RouteFill
+__model = { grind = {}, walkSpeed = __ns.Facade.Route.WALK_SPEED }
+for level = 1, 60 do __model.grind[level] = F.MobXp(level, level, "normal") * 3600 / F.KillSeconds(level, level) end`);
+    const m = await globalAsJson(lua, '__model');
+    return { grind: new Map(m.grind.map((v, i) => [i + 1, v])), walkSpeed: m.walkSpeed, talkSeconds: MODEL.talkSeconds.value, crossingSeconds: MODEL.crossingSeconds.value };
+  } finally {
+    lua.global.close();
+  }
+}
+
 export async function foreverWithReputation(store) {
   const forever = await readForeverFacts(store);
   let addons = null;
@@ -1604,13 +1696,15 @@ async function aggregateMain({ dataAddon, out, listUnroutable, store }) {
     areas: areaIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     xp: await readQuestXp(join(questie, 'QuestXP')),
     forever: await foreverWithReputation(store),
+    model: await aggregateModel(),
+    frames: clientFrames(),
   });
   const r = built.report;
   for (const faction of Object.keys(built.factions)) {
     const text = renderAggregateLua({ factions: { [faction]: built.factions[faction] }, asOf: built.asOf, sources: built.sources });
     writeFactionData(out, faction, 'Aggregate.lua', text);
     const f = r[faction];
-    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
+    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} belowGrind=${f.belowGrind} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
   }
   const counts = (o) => Object.entries(o).map(([k, n]) => `${k}:${n}`).join(',');
   console.log(`excluded=${counts(r.excluded)}`);

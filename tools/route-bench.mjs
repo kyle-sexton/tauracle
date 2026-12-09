@@ -4,29 +4,14 @@ import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from './config.mjs';
 import { globalAsJson } from './lua.mjs';
 import { auditFaction, defaultFrames, toLua } from './route-audit.mjs';
+import { MODEL } from './route-model.mjs';
 
 export const XP_TO_LEVEL = [0, 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000, 17700,
   19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800, 54500, 58600, 62800, 67100, 71600,
   76100, 80800, 85700, 90700, 95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100, 141200, 147500, 153900, 160400, 167100,
   173900, 180800, 187900, 195000, 202300, 209800];
 
-export const MODEL = {
-  levelXp: { value: 'XP_TO_LEVEL', basis: 'levels 24-28 match Turok\'s leveling tracker (quest + kill + other per finished level, and its 41400 at 28); the rest UNVERIFIED on Forever', check: 'note UnitXPMax("player") (the bar\'s total) at each new level; the leveling tracker keeps it per level in TauracleCharacter.leveling' },
-  questXp: { value: null, from: 'Features/Quests/Rules.lua Rules.Xp over the store\'s base xp (Wowhead list, data/forever/store/quest.jsonl extra.xp), else QuestieDB QuestXP', basis: 'Rules.XP_FLOOR is measured (13 turn-ins); the base amounts are Forever data; 7 of Turok\'s turn-ins at 28 match their prediction exactly (tools/calibrate.mjs, 2026-12-09)', check: 'none needed beyond Rules.XP_FLOOR\'s own spec' },
-  mobXp: { value: null, from: 'Fill.MobXp', basis: 'UNVERIFIED on Forever: the Classic mob experience formula (Fill.BASIS.mobXp); Turok\'s journal held no kill lines before 2026-12-09', check: 'kill a few mobs at a known player level, /reload, then node tools/calibrate.mjs --character <name> (kill-xp entries: experience over Fill.MobXp)' },
-  killSeconds: { value: null, from: 'Fill.KILL_SECONDS, Fill.KillSeconds', basis: 'UNVERIFIED judgment: 35 seconds to kill and recover per even mob, less for lower mobs (Fill.BASIS.kill, killLevel)', check: 'grind a few minutes, /reload, then node tools/calibrate.mjs --character <name> (chained kill seconds); route-bench --kill-seconds shows whether the 1-30 comparison depends on it' },
-  itemKills: { value: null, from: 'Fill.ITEM_KILLS and the QuestSource drop rate', basis: 'drop rates from the data; UNVERIFIED judgment: 2 kills an item where it has none', check: 'count kills per quest item on a collect quest' },
-  objectSeconds: { value: null, from: 'Fill.OBJECT_SECONDS', basis: 'UNVERIFIED judgment: 20 seconds to reach and loot a quest object', check: 'time a few object loots' },
-  count: { value: null, from: 'the store requirement amount (Wowhead tooltips name one only above 1, so a named requirement with none is 1), else Fill.COUNT', basis: 'UNVERIFIED judgment: an objective the store names no requirement for asks for 8 (Fill.BASIS.count)', check: 'read the count in the quest log' },
-  walkSpeed: { value: null, from: 'Route.WALK_SPEED (7 yards a second), straight lines', basis: 'UNVERIFIED: run speed 7 yd/s; straight lines ignore terrain, so walking is a lower bound; Turok\'s journal (28 moves between route steps, tools/calibrate.mjs, 2026-12-09) has short hops of 6.2-7.3 yd/s, consistent with 7, and longer ones up to 15 that unlogged flights or a mount explain', check: 'time a run between two map points of known distance (/taur dump position at each end); route-bench --walk-speed shows whether the comparison depends on it' },
-  flight: { value: null, from: 'Flights.Seconds (RestedXP flight times, else Flights.FLY_SPEED 19.5 yd/s), taken past Route.FLY_FROM (800 yards) when the two flight masters are known', basis: 'flight times are RestedXP data; FLY_SPEED is their median; 3 of Turok\'s flights took within 1 s of the data\'s time (tools/calibrate.mjs, 2026-12-09)', check: 'time a flight the data has no time for' },
-  learnYards: { value: 400, basis: 'judgment: a flight path counts as learned once the walk passes within Port.TURNIN_DETOUR (400 yards) of its master, the detour Tauracle\'s flight path stops take', check: 'none: a model choice, the same for both routes' },
-  crossingSeconds: { value: 300, basis: 'UNVERIFIED judgment: five minutes for a boat or zeppelin crossing (walk to the dock, wait, ride)', check: 'time three crossings door to door' },
-  talkSeconds: { value: 10, basis: 'UNVERIFIED judgment: ten seconds to accept or hand in one quest at a giver already reached', check: 'time a few accepts and turn-ins' },
-  objectiveCap: { value: 3600, basis: 'judgment: no objective takes over an hour; a slower estimate is data the model cannot read (a pickpocketed item, a unique item\'s chance drop), the same for both routes', check: 'time the slowest objectives the bench reports (its trace) in the game' },
-  stopYards: { value: 40, basis: 'tools/route-audit.mjs NPC_YARDS: turn-ins within 40 yards of the last are one stop', check: 'none: a model choice' },
-  grind: { value: null, from: 'Fill.MobXp and Fill.KillSeconds of an even normal mob', basis: 'UNVERIFIED, as mobXp and killSeconds', check: 'as mobXp and killSeconds' },
-};
+export { MODEL } from './route-model.mjs';
 
 const modelLua = () => toLua({ objectiveCap: MODEL.objectiveCap.value, learnYards: MODEL.learnYards.value, crossingSeconds: MODEL.crossingSeconds.value, talkSeconds: MODEL.talkSeconds.value, stopYards: MODEL.stopYards.value });
 
