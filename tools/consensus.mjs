@@ -176,9 +176,13 @@ function objectiveRow(row) {
   return name ? { kind: 'event', id: null, name, count } : null;
 }
 
+const addedEnds = (info) => new Set((info.envChange?.lines ?? []).map((l) => /^Quest givers: adds Ends at (.+)$/.exec(l)?.[1]).filter(Boolean));
+
 /**
  * A Wowhead quest page's raw HTML -> { id, name, objectives: [{kind, id, name, count, group?}], start, end, sources }.
- * start/end: { kind, id, name, points } (points from the page's map, [] when it has none). sources: the map's
+ * start/end: { kind, id, name, points } (points from the page's map, [] when it has none), the first on the map, except
+ * an end its Forever change log adds ('Quest givers: adds Ends at <name>'); a start stays the first, since an added
+ * giver serves other races; such an end sets endAdded. sources: the map's
  * per-objective spots, [{ kind, id, name, item, points }]. Points are { uiMapId, x, y } in 0-1 map units; a zone
  * `areas` (areaMap) lacks keeps no points.
  */
@@ -199,7 +203,7 @@ export function parseQuestPage(html, areas) {
       objectives.push(o);
     }
   }
-  const ends = { start: null, end: null };
+  const listed = { start: [], end: [] };
   const sources = [];
   const mapper = /new Mapper\(/.exec(html);
   if (mapper) {
@@ -210,20 +214,24 @@ export function parseQuestPage(html, areas) {
         const points = uiMapId ? (p.coords ?? (p.coord ? [p.coord] : [])).map((c) => pct(c, uiMapId)) : [];
         const kind = MAPPER_KINDS[p.type] ?? 'npc';
         if (p.point === 'start' || p.point === 'end') {
-          const prior = ends[p.point];
-          ends[p.point] = prior && prior.id === p.id ? { ...prior, points: [...prior.points, ...points] } : prior ?? { kind, id: p.id, name: p.name, points };
+          const list = listed[p.point];
+          const prior = list.find((e) => e.id === p.id);
+          if (prior) prior.points.push(...points);
+          else list.push({ kind, id: p.id, name: p.name, points });
         } else if (p.item || p.point === 'requirement' || p.point === 'sourcerequirement') {
           sources.push({ kind, id: p.id, name: p.name, item: p.item ?? null, points });
         }
       }
     }
   }
+  const added = listed.end.find((e) => addedEnds(info).has(e.name));
+  const ends = { start: listed.start[0] ?? null, end: added ?? listed.end[0] ?? null };
   for (const [which, icon] of [['start', 'quest-start'], ['end', 'quest-end']]) {
     if (ends[which]) continue;
     const m = new RegExp(`\\[icon name=${icon}\\][^\\[]*\\[url=\\\\?/forever\\\\?/(npc|object|item)=(\\d+)[^\\]]*\\]([^\\[]+)\\[`).exec(html);
     if (m) ends[which] = { kind: LINK_KINDS[m[1]], id: Number(m[2]), name: m[3], points: [] };
   }
-  return { id: Number(g[1]), name: info.name, objectives, start: ends.start, end: ends.end, sources };
+  return { id: Number(g[1]), name: info.name, objectives, start: ends.start, end: ends.end, sources, ...(added && ends.end === added && { endAdded: true }) };
 }
 
 /**
@@ -607,7 +615,8 @@ const byMapOver = (points, baseline = []) => [...points, ...baseline.filter((p) 
  * {sources, url, checkedAt}}, spots: {key: {points, url, checkedAt}}, spawnless: [key of an
  * objective NPC or object whose read page maps no spawn] } or null; `game` an observed entry or null;
  * `questie` a data/quests row or null; `foreverdb` { seen, start, end, url, checkedAt } or null; `itemSpots` where each
- * item that starts or ends the quest comes from (placedItem); `uiMaps` the client's map types for decide.
+ * item that starts or ends the quest comes from (placedItem); `uiMaps` the client's map types for decide. An end the page's
+ * Forever change log adds (endAdded) ranks ForeverDB's end as unseen, since ForeverDB carries Classic givers (CMaNGOS).
  */
 export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSpots = {}, uiMaps = null, tooltip = null, observedFile = 'data/observed/quests.json' }) {
   const q = questie ? fromQuestie(questie) : null;
@@ -627,7 +636,7 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSp
     fields[end] = {
       wowhead: wowhead?.[end] && { value: placedItem(wowhead[end], itemSpots), ...wh },
       questie: q?.[end] && { value: q[end], ...qs },
-      foreverdb: foreverdb?.[end] && { value: placedItem(foreverdb[end], itemSpots), seen: foreverdb.seen, url: foreverdb.url, checkedAt: foreverdb.checkedAt },
+      foreverdb: foreverdb?.[end] && { value: placedItem(foreverdb[end], itemSpots), seen: end === 'end' && wowhead?.endAdded ? false : foreverdb.seen, url: foreverdb.url, checkedAt: foreverdb.checkedAt },
     };
   }
   const keyed = new Map();
