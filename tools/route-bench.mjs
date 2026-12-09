@@ -12,14 +12,14 @@ export const XP_TO_LEVEL = [0, 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 650
 
 export const MODEL = {
   levelXp: { value: 'XP_TO_LEVEL', basis: 'levels 24-28 match Turok\'s leveling tracker (quest + kill + other per finished level, and its 41400 at 28); the rest UNVERIFIED on Forever', check: 'note UnitXPMax("player") (the bar\'s total) at each new level; the leveling tracker keeps it per level in TauracleCharacter.leveling' },
-  questXp: { value: null, from: 'Features/Quests/Rules.lua Rules.Xp over the store\'s base xp (Wowhead list, data/forever/store/quest.jsonl extra.xp), else QuestieDB QuestXP', basis: 'Rules.XP_FLOOR is measured (13 turn-ins); the base amounts are Forever data', check: 'none needed beyond Rules.XP_FLOOR\'s own spec' },
-  mobXp: { value: null, from: 'Fill.MobXp', basis: 'UNVERIFIED on Forever: the Classic mob experience formula (Fill.BASIS.mobXp)', check: 'kill a few mobs of known level at a known player level and read the combat log\'s experience lines' },
-  killSeconds: { value: null, from: 'Fill.KILL_SECONDS, Fill.KillSeconds', basis: 'UNVERIFIED judgment: 35 seconds to kill and recover per even mob, less for lower mobs (Fill.BASIS.kill, killLevel)', check: 'the leveling tracker\'s seconds and kill experience per level over a grind-only stretch: kills = kill xp / Fill.MobXp, seconds per kill = seconds / kills' },
+  questXp: { value: null, from: 'Features/Quests/Rules.lua Rules.Xp over the store\'s base xp (Wowhead list, data/forever/store/quest.jsonl extra.xp), else QuestieDB QuestXP', basis: 'Rules.XP_FLOOR is measured (13 turn-ins); the base amounts are Forever data; 7 of Turok\'s turn-ins at 28 match their prediction exactly (tools/calibrate.mjs, 2026-12-09)', check: 'none needed beyond Rules.XP_FLOOR\'s own spec' },
+  mobXp: { value: null, from: 'Fill.MobXp', basis: 'UNVERIFIED on Forever: the Classic mob experience formula (Fill.BASIS.mobXp); Turok\'s journal held no kill lines before 2026-12-09', check: 'kill a few mobs at a known player level, /reload, then node tools/calibrate.mjs --character <name> (kill-xp entries: experience over Fill.MobXp)' },
+  killSeconds: { value: null, from: 'Fill.KILL_SECONDS, Fill.KillSeconds', basis: 'UNVERIFIED judgment: 35 seconds to kill and recover per even mob, less for lower mobs (Fill.BASIS.kill, killLevel)', check: 'grind a few minutes, /reload, then node tools/calibrate.mjs --character <name> (chained kill seconds); route-bench --kill-seconds shows whether the 1-30 comparison depends on it' },
   itemKills: { value: null, from: 'Fill.ITEM_KILLS and the QuestSource drop rate', basis: 'drop rates from the data; UNVERIFIED judgment: 2 kills an item where it has none', check: 'count kills per quest item on a collect quest' },
   objectSeconds: { value: null, from: 'Fill.OBJECT_SECONDS', basis: 'UNVERIFIED judgment: 20 seconds to reach and loot a quest object', check: 'time a few object loots' },
   count: { value: null, from: 'the store requirement amount (Wowhead tooltips name one only above 1, so a named requirement with none is 1), else Fill.COUNT', basis: 'UNVERIFIED judgment: an objective the store names no requirement for asks for 8 (Fill.BASIS.count)', check: 'read the count in the quest log' },
-  walkSpeed: { value: null, from: 'Route.WALK_SPEED (7 yards a second), straight lines', basis: 'UNVERIFIED: run speed 7 yd/s; straight lines ignore terrain, so walking is a lower bound', check: 'time a run between two map points of known distance (/taur dump position at each end)' },
-  flight: { value: null, from: 'Flights.Seconds (RestedXP flight times, else Flights.FLY_SPEED 19.5 yd/s), taken past Route.FLY_FROM (800 yards) when the two flight masters are known', basis: 'flight times are RestedXP data; FLY_SPEED is their median', check: 'time a flight the data has no time for' },
+  walkSpeed: { value: null, from: 'Route.WALK_SPEED (7 yards a second), straight lines', basis: 'UNVERIFIED: run speed 7 yd/s; straight lines ignore terrain, so walking is a lower bound; Turok\'s journal (28 moves between route steps, tools/calibrate.mjs, 2026-12-09) has short hops of 6.2-7.3 yd/s, consistent with 7, and longer ones up to 15 that unlogged flights or a mount explain', check: 'time a run between two map points of known distance (/taur dump position at each end); route-bench --walk-speed shows whether the comparison depends on it' },
+  flight: { value: null, from: 'Flights.Seconds (RestedXP flight times, else Flights.FLY_SPEED 19.5 yd/s), taken past Route.FLY_FROM (800 yards) when the two flight masters are known', basis: 'flight times are RestedXP data; FLY_SPEED is their median; 3 of Turok\'s flights took within 1 s of the data\'s time (tools/calibrate.mjs, 2026-12-09)', check: 'time a flight the data has no time for' },
   learnYards: { value: 400, basis: 'judgment: a flight path counts as learned once the walk passes within Port.TURNIN_DETOUR (400 yards) of its master, the detour Tauracle\'s flight path stops take', check: 'none: a model choice, the same for both routes' },
   crossingSeconds: { value: 300, basis: 'UNVERIFIED judgment: five minutes for a boat or zeppelin crossing (walk to the dock, wait, ride)', check: 'time three crossings door to door' },
   talkSeconds: { value: 10, basis: 'UNVERIFIED judgment: ten seconds to accept or hand in one quest at a giver already reached', check: 'time a few accepts and turn-ins' },
@@ -61,13 +61,15 @@ export function storeFacts(store = join(repoRoot, 'data', 'forever', 'store')) {
 
 const EXTRA_FILES = ['Features/Route/Fill.lua', 'Sources/Aggregate/Adapter.lua'];
 
-export async function benchFaction(faction, { addons = addonRoot, frames = defaultFrames(), from = 1, to = 30, sources = ['route', 'aggregate'], starts = STARTS[faction], startMap, facts = storeFacts() } = {}) {
+export async function benchFaction(faction, { addons = addonRoot, frames = defaultFrames(), from = 1, to = 30, sources = ['route', 'aggregate'], starts = STARTS[faction], startMap, facts = storeFacts(), killSeconds, walkSpeed } = {}) {
   const runs = [];
   for (const [race, cls] of starts) for (const source of sources) runs.push({ source, race, class: cls, from, to, ...(startMap ? { startMap } : {}) });
   return auditFaction(faction, {
     addons, frames,
     then: async (lua, load) => {
       for (const f of EXTRA_FILES) await load(join(addons, 'Tauracle', f), `Tauracle/${f}`);
+      if (killSeconds) await lua.doString(`__addon_ns.RouteFill.KILL_SECONDS = ${Number(killSeconds)}`);
+      if (walkSpeed) await lua.doString(`__addon_ns.Facade.Route.WALK_SPEED = ${Number(walkSpeed)}`);
       await lua.doString('__routes = { route = __routes[1].guides, aggregate = __routes[2] and __routes[2].guides or {} }');
       await lua.doString(`__model = ${modelLua()}; __need = ${toLua(Object.fromEntries(XP_TO_LEVEL.map((v, i) => [i, v])))}; __runs = ${toLua(runs)}`);
       await lua.doString(`__baseXp = ${toLua(facts.xp)}; __counts = ${toLua(facts.counts)}`);
@@ -165,7 +167,7 @@ export function summary(runs) {
 const formatSummary = (faction, s) => Object.entries(s).map(([source, m]) => `${faction} ${source}: ${m.runs} runs, mean ${f1(m.hours)} h, ${f0(m.xpPerHour)} xp/h, ${f1(m.zones)} zone changes, ${f1(m.crossings)} crossings, ${m.perStop.toFixed(2)} turn-ins/stop, ${f0(100 * m.travelShare)}% travel, ${f1(m.held)} held accepts, ${f1(m.orphans)} accepted never turned in, ${f1(m.skipped)} accepted after their turn-in band`).join('\n');
 
 async function main() {
-  const { values } = parseArgs({ options: { faction: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, source: { type: 'string' }, json: { type: 'boolean' }, out: { type: 'string' }, addons: { type: 'string' }, map: { type: 'string' }, all: { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { faction: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, source: { type: 'string' }, json: { type: 'boolean' }, out: { type: 'string' }, addons: { type: 'string' }, map: { type: 'string' }, all: { type: 'boolean' }, 'kill-seconds': { type: 'string' }, 'walk-speed': { type: 'string' } } });
   const factions = values.faction ? [values.faction] : ['Horde', 'Alliance'];
   const outDir = values.out ?? join(repoRoot, '.work', 'route-bench');
   mkdirSync(outDir, { recursive: true });
@@ -175,7 +177,7 @@ async function main() {
     const runs = await benchFaction(faction, {
       frames, facts, addons: values.addons ?? addonRoot, from: Number(values.from ?? 1), to: Number(values.to ?? 30),
       sources: (values.source ?? 'route,aggregate').split(','), startMap: values.map ? Number(values.map) : undefined,
-      starts: (values.all ? ALL_STARTS : STARTS)[faction],
+      starts: (values.all ? ALL_STARTS : STARTS)[faction], killSeconds: values['kill-seconds'], walkSpeed: values['walk-speed'],
     });
     writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(runs, null, 1));
     if (!values.json) console.log(formatRuns(faction, runs));
