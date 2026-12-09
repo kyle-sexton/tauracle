@@ -1469,6 +1469,22 @@ function grindCost(tasks, { frames, model, levelOf, band }) {
 }
 
 /**
+ * The experience grinding pays at `level` in the time a trip to one zone guide's `tasks` takes: reaching the zone
+ * (`model.entrySeconds`), walking from place to place in their order and talking at each giver and finisher.
+ */
+function tripCost(tasks, { frames, model, level }) {
+  let seconds = model.entrySeconds, at = null;
+  for (const { task, point } of tasks) {
+    if (task.kind !== 'complete') seconds += model.talkSeconds;
+    const w = point && frames.toWorld(point.uiMapId, point.x, point.y);
+    if (!w) continue;
+    if (at) seconds += at.inst === w.inst ? Math.hypot(at.x - w.x, at.y - w.y) / model.walkSpeed : model.crossingSeconds;
+    at = w;
+  }
+  return (model.grind.get(level) * seconds) / 3600;
+}
+
+/**
  * The aggregate route: per faction, one guide per level band and zone, the band's zones of `leveling`
  * (data/research/leveling-zones.json) first, then every other zone where a quest of the band's levels is done,
  * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first. A quest's zone
@@ -1477,7 +1493,9 @@ function grindCost(tasks, { frames, model, levelOf, band }) {
  * (readForeverFacts) leaves out world-event, unwitnessed, battleground and other-faction quests. With `model`
  * (aggregateModel) and `frames` (the client map frames), in the bands that start at or below VALUED_TO, a quest is
  * left out when it and the quests it opens pay less than grinding in the time they add to their guides (grindCost),
- * weighed again over the quests kept until none more is left out.
+ * weighed again over the quests kept until none more is left out; then a zone outside the band's researched zones is
+ * left out when its quests, with what the quests kept elsewhere that they open pay, pay less than grinding in the trip
+ * to it (tripCost).
  * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
@@ -1534,10 +1552,12 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       return [...first.starts, ...(first.objectives ?? []).flatMap((o) => o.points ?? []), ...first.ends].find((p) => p.uiMapId === uiMapId);
     };
     const left = new Set();
+    const far = new Set();
     const valued = bands.filter((b) => b.from <= VALUED_TO);
     if (model && frames) {
       const opens = new Map();
       for (const q of fits) for (const p of prerequisites(q)) opens.set(p, [...(opens.get(p) ?? []), q.id]);
+      let worthOf = () => 0;
       for (let size = -1; size !== left.size;) {
         size = left.size;
         const cost = new Map();
@@ -1550,7 +1570,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
           }
         }
         const worth = new Map();
-        const worthOf = (id) => {
+        worthOf = (id) => {
           if (!worth.has(id)) {
             worth.set(id, 0);
             const opened = (opens.get(id) ?? []).filter((f) => !left.has(f)).reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
@@ -1559,6 +1579,19 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
           return worth.get(id);
         };
         for (const id of cost.keys()) if (worthOf(id) < 0) left.add(id);
+      }
+      for (const band of valued) {
+        const researched = new Set(bandZones(band).map(([, id]) => id));
+        for (const [, uiMapId, all] of zonesOf(band)) {
+          const quests = all.filter((q) => !left.has(q.id));
+          if (!quests.length || researched.has(uiMapId)) continue;
+          const tasks = orderTasks(quests, startOf(quests, uiMapId), uiMapId, continentOf);
+          const here = new Set(quests.map((q) => q.id));
+          const opened = quests.flatMap((q) => (opens.get(q.id) ?? []).filter((f) => !here.has(f) && !left.has(f)));
+          const pays = quests.reduce((n, q) => n + experience(q.id), 0) + opened.reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
+          if (pays >= tripCost(tasks, { frames, model, level: band.from })) continue;
+          quests.forEach((q) => { left.add(q.id); far.add(q.id); });
+        }
       }
     }
     const guides = [];
@@ -1598,7 +1631,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       ...own,
       otherFaction: usable.filter((q) => questFilter(q, faction) !== null && otherSide(q)).length, carried,
       bands: bands.length, maxLevel: Math.max(...bands.map((b) => b.to)), guides: guides.length,
-      quests: placed.size, steps: guides.reduce((n, g) => n + g.steps.length, 0), offband, belowGrind: left.size,
+      quests: placed.size, steps: guides.reduce((n, g) => n + g.steps.length, 0), offband, belowGrind: left.size - far.size, farZone: far.size,
       gaps: levelGaps(guides, Math.min(...bands.map((b) => b.from)), Math.max(...bands.map((b) => b.to))),
     };
   }
@@ -1647,7 +1680,8 @@ export async function readArrowQuestData(dataAddon, faction, tauracleDir = join(
 /**
  * What the aggregate weighs a quest's time with, read from the addon (`tauracleDir`) and the yardstick: `grind` =
  * level -> experience an hour grinding even normal mobs (Fill.MobXp over Fill.KillSeconds), `walkSpeed` (yards a
- * second, Route.WALK_SPEED), and the yardstick MODEL's `talkSeconds` and `crossingSeconds`.
+ * second, Route.WALK_SPEED), `entrySeconds` (reaching another zone, RoutePort.REALIGN_FAR), and the yardstick MODEL's
+ * `talkSeconds` and `crossingSeconds`.
  */
 export async function aggregateModel(tauracleDir = join(addonRoot, 'Tauracle')) {
   const lua = await createEngine();
@@ -1660,10 +1694,10 @@ __ns = setmetatable({ Facade = { Register = function(self, name, t) self[name] =
       await lua.doString(`assert(load(__src, ${JSON.stringify(`@Features/Route/${f}`)}))(nil, __ns); __src = nil`);
     }
     await lua.doString(`local F = __ns.RouteFill
-__model = { grind = {}, walkSpeed = __ns.Facade.Route.WALK_SPEED }
+__model = { grind = {}, walkSpeed = __ns.Facade.Route.WALK_SPEED, entrySeconds = __ns.RoutePort.REALIGN_FAR }
 for level = 1, 60 do __model.grind[level] = F.MobXp(level, level, "normal") * 3600 / F.KillSeconds(level, level) end`);
     const m = await globalAsJson(lua, '__model');
-    return { grind: new Map(m.grind.map((v, i) => [i + 1, v])), walkSpeed: m.walkSpeed, talkSeconds: MODEL.talkSeconds.value, crossingSeconds: MODEL.crossingSeconds.value };
+    return { grind: new Map(m.grind.map((v, i) => [i + 1, v])), walkSpeed: m.walkSpeed, entrySeconds: m.entrySeconds, talkSeconds: MODEL.talkSeconds.value, crossingSeconds: MODEL.crossingSeconds.value };
   } finally {
     lua.global.close();
   }
@@ -1704,7 +1738,7 @@ async function aggregateMain({ dataAddon, out, listUnroutable, store }) {
     const text = renderAggregateLua({ factions: { [faction]: built.factions[faction] }, asOf: built.asOf, sources: built.sources });
     writeFactionData(out, faction, 'Aggregate.lua', text);
     const f = r[faction];
-    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} belowGrind=${f.belowGrind} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
+    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} belowGrind=${f.belowGrind} farZone=${f.farZone} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
   }
   const counts = (o) => Object.entries(o).map(([k, n]) => `${k}:${n}`).join(',');
   console.log(`excluded=${counts(r.excluded)}`);
