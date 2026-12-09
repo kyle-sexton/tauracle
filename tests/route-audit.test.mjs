@@ -180,13 +180,24 @@ test('RestedXP\'s own world and map pairs sit on the client frames once the comp
   assert.deepEqual(Object.keys(off).map(Number).sort(), []);
 });
 
+const KNOWN_CEILING = { Horde: 236, Alliance: 339 };
+const knownKeys = (faction) => JSON.parse(readFileSync(join(repoRoot, 'tests', 'fixtures', 'route-audit', `${faction}.known.json`), 'utf8')).known;
+
+for (const faction of ['Horde', 'Alliance']) {
+  test(`the ${faction} known misdirections only shrink: at most ${KNOWN_CEILING[faction]}`, () => {
+    const known = knownKeys(faction);
+    assert.equal(new Set(known).size, known.length, 'each known misdirection is listed once');
+    assert.ok(known.length <= KNOWN_CEILING[faction], `${known.length} known misdirections, ceiling ${KNOWN_CEILING[faction]}: fix the new ones instead of listing them`);
+  });
+}
+
 for (const faction of ['Horde', 'Alliance']) {
   test(`on real data, the ${faction} audit covers both RestedXP variants and the aggregate, and finds no misdirection beyond the known list`, { skip: noRoutes }, async () => {
     const { findings, stats } = await auditFaction(faction, { frames, threat: false });
     assert.equal(stats.errors, 0);
     for (const k of ['route:standard', 'route:survival', 'aggregate:any']) assert.ok(stats.covered[k] > 100, `${k} steps audited: ${stats.covered[k]}`);
     assert.deepEqual(await staleness(faction), [], 'the compiled routes are what their compiler writes now (node tools/route.mjs [--aggregate])');
-    const known = new Set(JSON.parse(readFileSync(join(repoRoot, 'tests', 'fixtures', 'route-audit', `${faction}.known.json`), 'utf8')).known);
+    const known = new Set(knownKeys(faction));
     const found = misdirecting(settle(findings, questieIndex(join(repoRoot, 'data', 'quests', faction)), frames));
     assert.equal(found.filter((r) => r.kind === 'quest-missing').length, 0);
     assert.deepEqual([...new Set(found.map(findingKey))].filter((k) => !known.has(k)).sort(), [], 'a new misdirection (node tools/route-audit.mjs lists them all)');
