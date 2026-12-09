@@ -180,7 +180,7 @@ test('RestedXP\'s own world and map pairs sit on the client frames once the comp
   assert.deepEqual(Object.keys(off).map(Number).sort(), []);
 });
 
-const KNOWN_CEILING = { Horde: 225, Alliance: 330 };
+const KNOWN_CEILING = { Horde: 210, Alliance: 322 };
 const knownKeys = (faction) => JSON.parse(readFileSync(join(repoRoot, 'tests', 'fixtures', 'route-audit', `${faction}.known.json`), 'utf8')).known;
 
 for (const faction of ['Horde', 'Alliance']) {
