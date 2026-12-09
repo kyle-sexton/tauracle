@@ -36,6 +36,7 @@ const toLua = (v) => {
 const REPLAY = String.raw`
 local ns = __addon_ns
 ns.ClientApi.HasBit = function(mask, bitValue) return math.floor(mask / bitValue) % 2 == 1 end
+ns.ClientApi.PlayerFaction = function() return "Horde" end
 local P, F, R, T, RL = ns.RoutePort, ns.RouteFill, ns.QuestRules, ns.Threat, ns.RouteLine
 local LEVEL, Q, save = 28, __quests, __save
 local inLog, complete, have = {}, {}, {}
@@ -52,12 +53,23 @@ local done = {}
 for i = 1, from - 1 do
   for _, e in ipairs(steps[i].elements) do if e.questId and not inLog[e.questId] then done[e.questId] = true end end
 end
+local store = ns.SourceAdapters.TauracleData.provides.QuestSource.lib()
+local counted = {}
+local function quest(q)
+  local info = Q[q]
+  if info and not counted[q] then
+    counted[q] = true
+    local counts = store.ObjectiveCounts(q) or {}
+    for _, o in ipairs(info.objectives or {}) do o.required = o.id and counts[o.kind .. ":" .. o.id] end
+  end
+  return info
+end
 local function size(uiMapId) local m = __maps[uiMapId] if m then return m[1], m[2] end end
 local function objectives(q)
   local out = {}
-  for i, o in ipairs((Q[q] or {}).objectives or {}) do
+  for i, o in ipairs((quest(q) or {}).objectives or {}) do
     if (o.kind == "item" or o.kind == "creature" or o.kind == "killcredit") and o.npcs and #o.npcs > 0 then
-      out[#out + 1] = { npcs = o.npcs, need = have[q] and have[q][i] and have[q][i].need, points = o.points, mobs = o.mobs }
+      out[#out + 1] = { npcs = o.npcs, need = have[q] and have[q][i] and have[q][i].need or o.required, points = o.points, mobs = o.mobs }
     end
   end
   return out
@@ -98,7 +110,7 @@ local function world(p)
   return { x = m[3] - m[1] * p.x, y = m[4] - m[2] * p.y, inst = m[5] }
 end
 local look = {
-  quest = function(q) return Q[q] end,
+  quest = quest,
   xp = xp,
   doable = function(q, info)
     local r = { exclusiveTo = info.exclusiveTo, flags = info.flags, special = info.special }
@@ -116,6 +128,7 @@ local look = {
     return out
   end,
   mob = function(npcId) return ns.Mobs:Mob(npcId) end,
+  source = ns.Mobs, size = size,
   zone = function(uiMapId) return __names[uiMapId] end,
 }
 local current, position = P.Current(steps, ctx, st)
@@ -133,6 +146,18 @@ local function row(c)
   return { id = c.questId, kind = c.kind, name = c.name, xp = c.xp, minutes = c.seconds / 60, perMinute = math.floor(c.perMinute), zone = c.zone }
 end
 __out.better, __out.weighed = {}, #plan.all
+__out.ids = {}
+for i, c in ipairs(plan.all) do __out.ids[i] = c.questId end
+__out.amounts = {}
+for _, sq in ipairs(save.quests) do
+  for i, ob in ipairs(sq.objectives) do
+    local o = quest(sq.id) and quest(sq.id).objectives[i]
+    if o and o.required then __out.amounts[#__out.amounts + 1] = { id = sq.id, index = i, need = ob.need, amount = F.Amount(o) } end
+  end
+end
+local tear = F.Guard(quest(857).objectives[1], { look = look, ctx = ctx })
+__out.tear = { score = tear.score, max = T.SOLO_MAX, mobs = {} }
+for i, m in ipairs(tear.mobs) do __out.tear.mobs[i] = m.name .. " " .. m.maxLevel end
 for i, c in ipairs(plan.better) do __out.better[i] = row(c) end
 __out.top = {}
 for i = 1, math.min(5, #plan.all) do __out.top[i] = row(plan.all[i]) end
@@ -162,7 +187,7 @@ test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests i
   const lua = await createEngine();
   let out;
   try {
-    for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua']) await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
+    for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'Quests.lua']) await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
     await lua.doString('__zones = TauracleData.zones');
     const zones = await globalAsJson(lua, '__zones');
     const maps = {}, names = {};
@@ -171,6 +196,7 @@ test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests i
     }
     await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }');
     for (const f of ['Core/Boot.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Frames.lua', 'Sources/TauracleData/Adapter.lua',
+      'Sources/Quests/Port.lua', 'Sources/TauracleData/Quests.lua',
       'Features/Survival/Threat.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Fill.lua',
       'Features/Quests/Rules.lua', 'Display/RouteLine.lua']) {
       lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
@@ -195,12 +221,20 @@ test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests i
   t.diagnostic(`grind: ${out.grind ? `${out.grind.need}, ${out.grind.toGo} to go` : 'none'}`);
   t.diagnostic(`grinding estimate: ${out.rate ?? 'none'} xp/min from ${out.counted ?? 0} of ${out.spawns} spawns within ${300} yd (Classic mob formula, UNVERIFIED on Forever)`);
   t.diagnostic(`weighed ${out.weighed} quests; ${out.better.length} beat grinding`);
+  t.diagnostic(`The Tear of the Moons (857) strongbox pull: ${out.tear.mobs.join(', ')}, score ${out.tear.score.toFixed(2)} of ${out.tear.max}`);
   for (const [i, c] of out.top.entries()) {
     t.diagnostic(`  ${i + 1}. ${c.name} [${c.id} ${c.kind}] ${c.xp} xp in ${c.minutes.toFixed(1)} min = ${c.perMinute} xp/min (${c.zone ?? '?'})`);
   }
   for (const line of plain(out.compact).split('\n')) t.diagnostic(`frame: ${line}`);
   for (const line of plain(out.detail).split('\n')) t.diagnostic(`hover: ${line}`);
 
+  const amounts = out.amounts.filter((a) => a.amount !== a.need);
+  assert.ok(out.amounts.length >= 20, `the store names amounts for most of Turok's ${out.amounts.length} logged objectives`);
+  assert.deepEqual(amounts, [], "an accept is priced on the amount the game asks (Turok's quest log), not a guess");
+  assert.ok(out.tear.mobs.includes('General Twinbraid 30') && out.tear.mobs.some((m) => m.startsWith("Bael'dun")),
+    `the Tear of the Moons strongbox stands among the Bael'dun and General Twinbraid (30): ${out.tear.mobs.join(', ')}`);
+  assert.ok(out.tear.score > out.tear.max, 'that pull is more than a solo player takes');
+  assert.ok(!out.ids.includes(857), 'so The Tear of the Moons (857) is not weighed at 28');
   assert.equal(out.current, save.mark, 'the walk stands at the saved mark, RestedXP\'s grind step');
   assert.equal(out.text, 'Grind to 25000+/33900xp', 'RestedXP authors the step as a grind');
   assert.deepEqual(out.grind && { need: out.grind.need, toGo: out.grind.toGo }, { need: 'needs 25000 xp into 28', toGo: 25000 - save.xp });

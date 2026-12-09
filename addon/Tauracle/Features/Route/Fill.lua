@@ -20,7 +20,12 @@ Fill.BASIS = {
     .. "level-19 Naga at 28 went down in moments. Tune from kill times the leveling tracker records",
   item = "judgment: half the mobs drop a quest item when the data has no drop rate",
   object = "judgment: 20 seconds to reach and loot one quest object",
-  count = "judgment: a kill or collect objective with no count in the data (QuestieDB lists none) asks for about 8",
+  count = "data first: the store's required amount (o.required, Sources/Quests/Port.lua); judgment: an objective the store "
+    .. "names no amount for asks for about 8",
+  guard = "judgment, UNVERIFIED on Forever: an object, or an item only objects hold, is looted after the pull standing over "
+    .. "it (Threat.Pull from the nearest hostile within its aggro, at up to Threat.MAX_SPOTS of its spots, the median "
+    .. "spot's pull); a pull over Threat.SOLO_MAX leaves the quest out, as a threat hold does a kill, and a lighter pull "
+    .. "is killed for each pickup. Check: stand at the object and count what aggroes",
   grind = "judgment: the mobs within 300 yards are the ones a player grinds without travelling",
   list = "judgment: five quests fit the step frame's hover",
   margin = "judgment: both rates are estimates (mob experience and kill time UNVERIFIED on Forever), so a quest beats "
@@ -158,6 +163,50 @@ local function bestDrop(o, look)
   return npc, best
 end
 
+local function guardSpots(o)
+  if o.kind == "object" then return o.points or {} end
+  if o.kind ~= "item" or (o.npcs and #o.npcs > 0) or not o.objects then return {} end
+  local out = {}
+  for _, row in ipairs(o.objects) do
+    for _, p in ipairs(row.points or {}) do out[#out + 1] = p end
+  end
+  return out
+end
+
+local function guardAt(p, input)
+  local T, look, level, faction = ns.Threat, input.look, input.ctx.level, input.ctx.faction
+  local w, h = look.size(p.uiMapId)
+  if not (w and h) then return nil end
+  local reach = T.AGGRO_MAX
+  local nearest, yards
+  for _, s in ipairs(look.source:Near(p.uiMapId, p.x, p.y, reach / w, reach / h) or {}) do
+    local m = look.source:Mob(s.npcId)
+    local d = math.sqrt(((s.x - p.x) * w) ^ 2 + ((s.y - p.y) * h) ^ 2)
+    if m and m.react and m.react[faction] == "hostile" and d <= T.Aggro(T.Level(m, level), level) and (not yards or d < yards) then
+      nearest, yards = s, d
+    end
+  end
+  if not nearest then return { score = 0, mobs = {} } end
+  local pull = T.Pull({ target = nearest.npcId, spot = p, width = w, height = h, level = level, faction = faction, source = look.source })
+  if not pull then return { score = 0, mobs = {} } end
+  local mobs = { pull.target }
+  for _, a in ipairs(pull.adds) do mobs[#mobs + 1] = a.mob end
+  return { score = T.PullScore(pull, level), mobs = mobs }
+end
+
+function Fill.Guard(o, input)
+  local look = input.look
+  if not (ns.Threat and look.source and look.size) then return nil end
+  local found = {}
+  for n, p in ipairs(guardSpots(o)) do
+    if n > ns.Threat.MAX_SPOTS then break end
+    found[#found + 1] = guardAt(p, input)
+  end
+  if #found == 0 then return nil end
+  table.sort(found, function(a, b) return a.score < b.score end)
+  return found[math.ceil(#found / 2)]
+end
+
 local function work(o, left, input)
   local look = input.look
   local npc, rate = nil, nil
@@ -171,9 +220,20 @@ local function work(o, left, input)
     local kills = left * (rate and (100 / rate) or Fill.ITEM_KILLS)
     return kills * kill, kills * each
   end
-  if o.kind == "item" or o.kind == "object" then return left * Fill.OBJECT_SECONDS, 0 end
+  if o.kind == "item" or o.kind == "object" then
+    local guard = Fill.Guard(o, input)
+    if guard and guard.score > ns.Threat.SOLO_MAX then return nil end
+    local seconds, xp = Fill.OBJECT_SECONDS, 0
+    for _, g in ipairs(guard and guard.mobs or {}) do
+      seconds = seconds + Fill.KillSeconds(mobLevel(g), input.ctx.level, input.killSeconds)
+      xp = xp + Fill.MobXp(mobLevel(g), input.ctx.level, g.rank)
+    end
+    return left * seconds, left * xp
+  end
   return ns.RoutePort.REALIGN_WORK, 0
 end
+
+function Fill.Amount(o) return o.required or o.count or Fill.COUNT end
 
 local function candidate(q, kind, info, input)
   local look, talk = input.look, ns.RoutePort.REALIGN_WORK
@@ -193,7 +253,7 @@ local function candidate(q, kind, info, input)
     local progress = kind == "complete" and look.progress and look.progress(q) or {}
     local places, jobs = {}, {}
     for i, o in ipairs(info.objectives or {}) do
-      local left = kind == "complete" and progress[i] and progress[i].left or (kind == "accept" and (o.count or Fill.COUNT)) or 0
+      local left = kind == "complete" and progress[i] and progress[i].left or (kind == "accept" and Fill.Amount(o)) or 0
       if left > 0 then
         jobs[#jobs + 1] = { o = o, left = left }
         for _, p in ipairs(placesOf(o)) do places[#places + 1] = p end
@@ -202,6 +262,7 @@ local function candidate(q, kind, info, input)
     if #jobs > 0 and not go(places) then return nil end
     for _, j in ipairs(jobs) do
       local s, kills = work(j.o, j.left, input)
+      if not s then return nil end
       seconds, xp = seconds + s, xp + kills
     end
   end

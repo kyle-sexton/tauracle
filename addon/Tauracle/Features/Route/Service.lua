@@ -650,6 +650,7 @@ local function fillLook(level)
       return out
     end,
     mob = function(npcId) return ns.Mobs and ns.Mobs:Mob(npcId) end,
+    source = ns.Mobs, size = api.MapSize,
     dropRate = function(itemId, npcId)
       local answer = ns.Sources and ns.Sources:Ask("QuestSource", "DropRate", itemId, npcId)
       return answer and answer.value
