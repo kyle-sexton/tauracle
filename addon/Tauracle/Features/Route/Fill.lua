@@ -149,16 +149,26 @@ local function placesOf(o)
   return out
 end
 
+local function bestDrop(o, look)
+  local npc, best
+  for _, id in ipairs(o.npcs or {}) do
+    local rate = look.dropRate and o.id and look.dropRate(o.id, id)
+    if rate and rate > 0 and (not best or rate > best) then npc, best = id, rate end
+  end
+  return npc, best
+end
+
 local function work(o, left, input)
   local look = input.look
-  local npc = o.npcs and o.npcs[1]
+  local npc, rate = nil, nil
+  if o.kind == "item" then npc, rate = bestDrop(o, look) end
+  npc = npc or (o.npcs and o.npcs[1])
   local m = npc and look.mob and look.mob(npc)
   local kill = Fill.KillSeconds(m and mobLevel(m), input.ctx.level, input.killSeconds)
   local each = m and Fill.MobXp(mobLevel(m), input.ctx.level, m.rank) or 0
   if (o.kind == "creature" or o.kind == "killcredit") and npc then return left * kill, left * each end
   if o.kind == "item" and npc then
-    local rate = look.dropRate and o.id and look.dropRate(o.id, npc)
-    local kills = left * ((rate and rate > 0) and (100 / rate) or Fill.ITEM_KILLS)
+    local kills = left * (rate and (100 / rate) or Fill.ITEM_KILLS)
     return kills * kill, kills * each
   end
   if o.kind == "item" or o.kind == "object" then return left * Fill.OBJECT_SECONDS, 0 end
@@ -205,6 +215,7 @@ local function candidate(q, kind, info, input)
 end
 
 Fill.Candidate = candidate
+Fill.Work = work
 
 local KEY = { accept = "a", complete = "o", turnin = "t" }
 

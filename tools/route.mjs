@@ -1315,28 +1315,72 @@ function homesOf(quests, { bandOf, researched, routable, continentOf }) {
   return homes;
 }
 
-function carryAcross(guides, continentOf) {
-  const moves = guides.map(() => []);
-  let carried = 0;
+const questOf = (step) => step.elements[0]?.questId;
+
+function keepQuestOrder(guides, rank, proposed) {
+  const at = new Map();
+  guides.forEach((g, gi) => g.steps.forEach((s) => at.set(s, gi)));
+  const byQuest = new Map();
+  for (const s of at.keys()) if (questOf(s) !== undefined) byQuest.set(questOf(s), [...(byQuest.get(questOf(s)) ?? []), s]);
+  for (const list of byQuest.values()) {
+    list.sort((a, b) => rank.get(a) - rank.get(b));
+    let ceiling = Infinity;
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const s = list[i];
+      if (proposed.has(s) && guides[proposed.get(s)].from > ceiling) proposed.delete(s);
+      ceiling = Math.min(ceiling, guides[proposed.get(s) ?? at.get(s)].from);
+    }
+  }
+  return proposed;
+}
+
+function carryAcross(guides, continentOf, rank) {
+  const proposed = new Map();
   guides.forEach((g, gi) => {
     const home = continentOf(g.uiMapId);
-    if (home === undefined) return;
-    const keep = [];
+    const later = (h, hi) => hi !== gi && h.from >= g.from;
     for (const step of g.steps) {
       const side = step.point && continentOf(step.point.uiMapId);
-      const later = (h, hi) => hi !== gi && h.from >= g.from;
-      const t = side !== undefined && side !== home
-        ? [guides.findIndex((h, hi) => later(h, hi) && h.uiMapId === step.point.uiMapId),
-          guides.findIndex((h, hi) => later(h, hi) && continentOf(h.uiMapId) === side)].find((i) => i >= 0) ?? -1 : -1;
-      if (t >= 0) {
-        moves[t].push(step);
-        carried += 1;
-      } else keep.push(step);
+      if (home === undefined || side === undefined || side === home) continue;
+      const t = [guides.findIndex((h, hi) => later(h, hi) && h.uiMapId === step.point.uiMapId),
+        guides.findIndex((h, hi) => later(h, hi) && continentOf(h.uiMapId) === side)].find((i) => i >= 0);
+      if (t !== undefined) proposed.set(step, t);
     }
-    g.steps = keep;
   });
-  guides.forEach((g, i) => { if (moves[i].length) g.steps = [...moves[i], ...g.steps]; });
-  return carried;
+  keepQuestOrder(guides, rank, proposed);
+  const moves = guides.map(() => []);
+  for (const g of guides) {
+    g.steps = g.steps.filter((step) => {
+      if (!proposed.has(step)) return true;
+      moves[proposed.get(step)].push(step);
+      return false;
+    });
+  }
+  guides.forEach((g, gi) => { if (moves[gi].length) g.steps = [...moves[gi], ...g.steps]; });
+  return proposed.size;
+}
+
+const ORDER = { accept: 0, complete: 1, turnin: 2 };
+
+export function questOrderFaults(guides) {
+  const seen = new Map();
+  const faults = [];
+  guides.forEach((g, gi) => g.steps.forEach((step, si) => {
+    for (const e of step.elements) {
+      if (e.questId === undefined || ORDER[e.kind] === undefined) continue;
+      seen.set(e.questId, [...(seen.get(e.questId) ?? []), { kind: e.kind, from: g.from, gi, step: si + 1, guide: g.name }]);
+    }
+  }));
+  for (const [questId, list] of seen) {
+    for (const a of list) {
+      for (const b of list) {
+        if (ORDER[a.kind] < ORDER[b.kind] && (b.from < a.from || (b.gi === a.gi && b.step < a.step))) {
+          faults.push({ questId, element: b.kind, guide: b.guide, step: b.step, after: { element: a.kind, guide: a.guide, step: a.step } });
+        }
+      }
+    }
+  }
+  return faults;
 }
 
 /**
@@ -1476,7 +1520,10 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       }
     }
     for (const g of guides) g.name = `${g.from}-${g.to} ${g.zone}`;
-    const carried = carryAcross(guides, continentOf);
+    const rank = new Map(guides.flatMap((g) => g.steps).map((step, i) => [step, i]));
+    const carried = carryAcross(guides, continentOf, rank);
+    const faults = questOrderFaults(guides);
+    if (faults.length) throw new Error(`${faction} aggregate puts ${faults.length} quest steps before the step their quest needs first: ${faults.slice(0, 5).map((f) => `${f.questId} ${f.element} at ${f.guide}#${f.step} before its ${f.after.element} at ${f.after.guide}#${f.after.step}`).join('; ')}`);
     const offband = fits.filter((q) => !placed.has(q.id)).length;
     factions[faction] = guides.filter((g) => g.steps.length);
     report[faction] = {

@@ -19,7 +19,7 @@ import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { liveOptions } from './web.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
-import { areaIds, buildAggregate, compileInstalled, foreverWithReputation, readForeverFacts, guidesFor, readArrowQuestData, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
+import { areaIds, buildAggregate, compileInstalled, questOrderFaults, foreverWithReputation, readForeverFacts, guidesFor, readArrowQuestData, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
 
 export const NPC_YARDS = 40;
 export const OBJECTIVE_YARDS = 250;
@@ -43,7 +43,7 @@ const ADDON_FILES = [
 ];
 const DATA_FILES = ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'Travel.lua', 'Quests.lua', 'End.lua'];
 
-const toLua = (v) => {
+export const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
   if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `[${/^-?\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`).join(',')}}`;
   return v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
@@ -163,7 +163,7 @@ async function load(lua, file, chunk, args) {
 }
 
 /** { findings, stats } for one faction's routes (`aggregate` false leaves Aggregate.lua out), from the files under `addons`. */
-export async function auditFaction(faction, { addons = addonRoot, frames = defaultFrames(), aggregate = true, threat = true, routes, fixture } = {}) {
+export async function auditFaction(faction, { addons = addonRoot, frames = defaultFrames(), aggregate = true, threat = true, routes, fixture, then } = {}) {
   if (!frames) throw new Error('missing the client map frames: data/forever/out/db2/manifest.json and its UiMap and UiMapAssignment CSVs in the raw web cache (node tools/forever/db2.mjs)');
   const dataAddon = join(addons, 'Tauracle_Data');
   const routeDir = join(addons, `Tauracle_Route${faction}`);
@@ -192,7 +192,9 @@ end` : 'nil'}`);
     lua.global.set('__factionRaces', FACTION_RACES[faction]);
     lua.global.set('__knownRaces', KNOWN_RACES);
     lua.global.set('__threat', threat);
+    lua.global.set('__envOnly', Boolean(then));
     await load(lua, join(repoRoot, 'tools', 'route-audit.lua'), 'tools/route-audit.lua', '');
+    if (then) return await then(lua, (file, chunk) => load(lua, file, chunk, '"Tauracle", __addon_ns'));
     const result = await globalAsJson(lua, '__audit');
     if (!Array.isArray(result.findings)) result.findings = [];
     return result;
@@ -221,6 +223,8 @@ export function questChoice(guides, faction, facts) {
   return out;
 }
 
+export const questOrder = (guides) => questOrderFaults(guides).map((f) => ({ kind: 'quest-order', guide: f.guide, step: f.step, element: f.element, questId: f.questId, after: f.after }));
+
 /** The faction's aggregate guides from Tauracle_Route<Faction>/Aggregate.lua under `addons`. */
 export async function aggregateGuides(faction, addons = addonRoot) {
   const src = readFileSync(join(addons, `Tauracle_Route${faction}`, 'Aggregate.lua'), 'utf8');
@@ -245,7 +249,8 @@ async function main() {
   for (const faction of factions) {
     const { findings, stats } = await auditFaction(faction, { addons, frames });
     findings.push(...(await staleness(faction, { addons })));
-    findings.push(...questChoice(await aggregateGuides(faction, addons), faction, await readForeverFacts(join(repoRoot, 'data', 'forever', 'store'))).map((r) => ({ ...r, source: 'aggregate' })));
+    const aggregate = await aggregateGuides(faction, addons);
+    findings.push(...[...questChoice(aggregate, faction, await readForeverFacts(join(repoRoot, 'data', 'forever', 'store'))), ...questOrder(aggregate)].map((r) => ({ ...r, source: 'aggregate' })));
     const settled = settle(findings, questieIndex(join(repoRoot, 'data', 'quests', faction)), frames);
     const list = misdirecting(settled);
     stats.guideOnly = settled.length - list.length;

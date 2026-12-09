@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { aggregateGuides, auditFaction, defaultFrames, questChoice, findingKey, majority, misdirecting, questieIndex, settle, staleness } from '../tools/route-audit.mjs';
+import { aggregateGuides, auditFaction, defaultFrames, questChoice, questOrder, findingKey, majority, misdirecting, questieIndex, settle, staleness } from '../tools/route-audit.mjs';
 import { uiMapFrames } from '../tools/forever/maps.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { readForeverFacts } from '../tools/route.mjs';
@@ -198,6 +198,15 @@ test('an aggregate accept of a world-event, unwitnessed or other-faction quest i
   const guides = [{ name: '30-32 X', steps: [step(1), step(2), step(3), step(4), step(5)] }];
   const facts = { quests: new Map([[1, { seasonal: true }], [2, { absent: true }], [3, { faction: 'A' }], [4, { faction: 'AH' }]]) };
   assert.deepEqual(questChoice(guides, 'Horde', facts).map((r) => `${r.kind}:${r.questId}`), ['quest-event:1', 'quest-unwitnessed:2', 'quest-faction-store:3']);
+});
+
+test('an aggregate step of a quest in an earlier band than its accept, or before it in one guide, is flagged', () => {
+  const step = (kind, questId) => ({ elements: [{ kind, questId }] });
+  const guides = [
+    { name: '1-9 A', from: 1, steps: [step('turnin', 1), step('turnin', 2), step('accept', 2), step('accept', 3), step('complete', 3), step('turnin', 3)] },
+    { name: '10-17 B', from: 10, steps: [step('accept', 1), step('complete', 2)] },
+  ];
+  assert.deepEqual(questOrder(guides).map((r) => `${r.kind}:${r.questId}:${r.element}@${r.guide}#${r.step}<${r.after.element}`), ['quest-order:1:turnin@1-9 A#1<accept', 'quest-order:2:turnin@1-9 A#2<accept', 'quest-order:2:turnin@1-9 A#2<complete']);
 });
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
