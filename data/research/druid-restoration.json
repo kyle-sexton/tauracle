@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-07",
+  "asOf": "2026-12-10",
   "class": "DRUID",
   "spec": "Restoration",
   "sources": [
@@ -76,7 +76,7 @@
     {"stat": "Healing Power", "note": "Priority stat at 60 and for dungeon healing. S3 ranks Increased Healing first (it also saves mana by needing fewer casts).", "source": "S2,S3"},
     {"stat": "Intellect", "note": "Bigger mana pool plus some spell crit; heal-over-time effects can now crit.", "source": "S2,S3"},
     {"stat": "Critical Strike", "note": "Spells including damage- and heal-over-time effects can crit.", "source": "S2"},
-    {"stat": "Haste", "note": "Shortens cast times, not HoT tick rate; rare on gear (Skyborne druids get 3% automatically).", "source": "S2"},
+    {"stat": "Haste", "note": "Shortens cast times, not HoT tick rate; rare on gear (Skyborne druids get 2% automatically).", "source": "S2"},
     {"stat": "Spirit", "note": "Out-of-casting mana regen; Reflection (taken early) and Living Spirit keep part of it going. S3 rates it equal to Intellect: over several pulls Spirit gives more mana.", "source": "S2,S3"},
     {"stat": "MP5", "note": "Mana every 5 seconds regardless of casting.", "source": "S2"},
     {"stat": "Stamina", "note": "Well below the first three in S3; nice when free.", "source": "S3"}
@@ -89,7 +89,7 @@
   "armor": ["Cloth", "Leather"],
   "armorNote": {"text": "Cloth and Leather; Idols in the Relic slot; no shields. For group content it does not matter which, but solo, while taking hits, full Cloth makes you take a lot more damage than Leather.", "source": "S5,S3"},
   "weapons": [
-    {"type": "Staves", "note": "Every leveling weapon S2 names is a staff: Golemheart Stave (Hall of Thanes), Staff of Westfall (Defias chain, needs Deadmines), Gnarled Necromancer's Staff ('The Wrath of Rath'mael', Ruins of Lordaeron), Odo's Ley Staff (Shadowfang Keep).", "source": "S2,S5"},
+    {"type": "Staves", "note": "Most leveling weapons S2 names are staves: Golemheart Stave (Hall of Thanes), Staff of Westfall (Defias chain, needs Deadmines), Gnarled Necromancer's Staff ('The Wrath of Rath'mael', Ruins of Lordaeron), Odo's Ley Staff (Shadowfang Keep), Healer's Staff ('Earthen Echo', Excavation Site: Wetlands). S2 now also lists Spine of the Devourer (City of Dalaran), Hand of Righteousness (Scarlet Monastery Cathedral) and Shadowlight Athame (Krol'dok Stronghold), weapon types not shown.", "source": "S2,S5"},
     {"type": "One-Handed Maces", "note": "Usable by druids.", "source": "S5"},
     {"type": "Daggers", "note": "Usable by druids.", "source": "S5"},
     {"type": "Two-Handed Maces", "note": "Usable by druids.", "source": "S5"},

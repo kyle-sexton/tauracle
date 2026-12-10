@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-10",
   "class": "PRIEST",
   "spec": "Discipline",
   "sources": [
@@ -21,21 +21,21 @@
       "id": "S3",
       "title": "Mobalytics - WoW Forever Priest Leveling Guide (Level 1-60), Shadow (by Twicks); its calculator also shows all three trees with max ranks",
       "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide",
-      "published": "2026-11-13 (updated; first published 2026-10-21)",
+      "published": "2026-12-04 (updated; first published 2026-10-21)",
       "forever": true
     },
     {
       "id": "S4",
       "title": "Mobalytics - WoW Forever Priest Leveling Guide by Yumytv (Discipline 1-39, Shadow 40+)",
       "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide-yumytv",
-      "published": "2026-11-15 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     },
     {
       "id": "S5",
       "title": "Method - WoW Forever Priest Leveling Guide & Talents (by Amaxagon)",
       "url": "https://www.method.gg/wow-forever/wow-forever-priest-leveling-guide-and-talents",
-      "published": "2026-11-14 (updated)",
+      "published": "2026-12-05 (updated)",
       "forever": true
     },
     {
@@ -49,7 +49,7 @@
       "id": "S7",
       "title": "Icy Veins - WoW Forever Shadow Priest Leveling Guide",
       "url": "https://www.icy-veins.com/wow-forever/shadow-priest-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-17 (updated)",
       "forever": true
     }
   ],
