@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { aggregateGuides, auditFaction, defaultFrames, questChoice, questOrder, findingKey, majority, misdirecting, questieIndex, settle, staleness } from '../tools/route-audit.mjs';
+import { aggregateGuides, auditFaction, defaultFrames, questChoice, questOrder, findingKey, isHeldAccept, majority, mergeHolds, misdirecting, questieIndex, settle, staleness } from '../tools/route-audit.mjs';
 import { uiMapFrames } from '../tools/forever/maps.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { readForeverFacts } from '../tools/route.mjs';
@@ -180,16 +180,24 @@ test('RestedXP\'s own world and map pairs sit on the client frames once the comp
   assert.deepEqual(Object.keys(off).map(Number).sort(), []);
 });
 
-const KNOWN_CEILING = { Horde: 207, Alliance: 315 };
+const KNOWN_CEILING = { Horde: 0, Alliance: 0 };
 const knownKeys = (faction) => JSON.parse(readFileSync(join(repoRoot, 'tests', 'fixtures', 'route-audit', `${faction}.known.json`), 'utf8')).known;
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`the ${faction} known misdirections only shrink: at most ${KNOWN_CEILING[faction]}`, () => {
+  test(`the ${faction} known misdirections other than held accepts only shrink: at most ${KNOWN_CEILING[faction]}`, () => {
     const known = knownKeys(faction);
     assert.equal(new Set(known).size, known.length, 'each known misdirection is listed once');
-    assert.ok(known.length <= KNOWN_CEILING[faction], `${known.length} known misdirections, ceiling ${KNOWN_CEILING[faction]}: fix the new ones instead of listing them`);
+    const misdirections = known.filter((k) => !isHeldAccept(k));
+    assert.ok(misdirections.length <= KNOWN_CEILING[faction], `${misdirections.length} known misdirections, ceiling ${KNOWN_CEILING[faction]}: fix the new ones instead of listing them`);
   });
 }
+
+test('merging held accepts adds the new ones, drops the gone ones, and leaves every other kind as listed', () => {
+  const held = (q) => `route|accept-held||5-11 Dun Morogh|${q}|accept|`;
+  const arrow = 'route|npc-far|data|5-11 Dun Morogh|7|turnin|';
+  const merged = mergeHolds([held(1), held(2), arrow], new Set([held(2), held(3), 'route|npc-far|data|5-11 Dun Morogh|8|turnin|']));
+  assert.deepEqual(merged, { known: [held(2), held(3), arrow].sort(), added: [held(3)], removed: [held(1)] });
+});
 
 for (const faction of ['Horde', 'Alliance']) {
   test(`on real data, the ${faction} audit covers both RestedXP variants and the aggregate, and its misdirections, held accepts included, are the known list`, { skip: noRoutes }, async () => {

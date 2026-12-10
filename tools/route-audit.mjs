@@ -8,12 +8,13 @@
  * with no arrow, a collect whose objective index is not its item's, a shipped Next Step spot off its objective, an
  * accept of a quest the threat check holds even at the guide's top level, data the quest lacks, and an Aggregate.lua the compiler would no longer write. A disagreement with the guide is settled
  * by QuestieDB as a third source; one where QuestieDB sides with the data is the guide's and not counted.
- * Usage: node tools/route-audit.mjs [--faction Horde|Alliance] [--addons <addon dir>] [--out <dir>] [--json] [--known]
+ * Usage: node tools/route-audit.mjs [--faction Horde|Alliance] [--addons <addon dir>] [--out <dir>] [--json] [--known | --known-holds]
  * Exits 1 when any step misdirects. --known rewrites tests/fixtures/route-audit/<faction>.known.json, the misdirections
- * tests/route-audit.test.mjs lets stand, from this run.
+ * tests/route-audit.test.mjs lets stand, from this run; --known-holds rewrites only their held accepts, prints each one it
+ * adds or drops (held-added / held-removed), and exits 0.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { liveOptions } from './web.mjs';
@@ -246,8 +247,18 @@ export const findingKey = (r) => [r.source, r.kind, r.wrong ?? '', r.guide ?? ''
 /** The findings that misdirect: all but those QuestieDB settles against the guide. */
 export const misdirecting = (settled) => settled.filter((r) => r.wrong !== 'guide' && r.wrong !== 'nowhere');
 
+export const isHeldAccept = (key) => key.includes('|accept-held|');
+
+/** The known list with its held accepts set to those `found` holds; every other kind stays as listed. */
+export function mergeHolds(known, found) {
+  const keep = known.filter((k) => !isHeldAccept(k) || found.has(k));
+  const added = [...found].filter((k) => isHeldAccept(k) && !known.includes(k)).sort();
+  const removed = known.filter((k) => isHeldAccept(k) && !found.has(k)).sort();
+  return { known: [...new Set([...keep, ...added])].sort(), added, removed };
+}
+
 async function main() {
-  const { values } = parseArgs({ options: { faction: { type: 'string' }, addons: { type: 'string' }, out: { type: 'string' }, json: { type: 'boolean' }, known: { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { faction: { type: 'string' }, addons: { type: 'string' }, out: { type: 'string' }, json: { type: 'boolean' }, known: { type: 'boolean' }, 'known-holds': { type: 'boolean' } } });
   const factions = values.faction ? [values.faction] : ['Alliance', 'Horde'];
   const addons = values.addons ?? addonRoot;
   const outDir = values.out ?? join(repoRoot, '.work', 'route-audit');
@@ -269,16 +280,23 @@ async function main() {
     }
     total += list.length;
     writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(list, null, 1));
-    if (values.known) {
-      const dir = join(repoRoot, 'tests', 'fixtures', 'route-audit');
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, `${faction}.known.json`), `${JSON.stringify({ licence: 'synthetic', known: [...new Set(list.map(findingKey))].sort() }, null, 1)}
+    const knownFile = join(repoRoot, 'tests', 'fixtures', 'route-audit', `${faction}.known.json`);
+    const writeKnown = (known) => {
+      mkdirSync(dirname(knownFile), { recursive: true });
+      writeFileSync(knownFile, `${JSON.stringify({ licence: 'synthetic', known }, null, 1)}
 `);
+    };
+    if (values.known) writeKnown([...new Set(list.map(findingKey))].sort());
+    else if (values['known-holds']) {
+      const merged = mergeHolds(JSON.parse(readFileSync(knownFile, 'utf8')).known, new Set(list.map(findingKey)));
+      if (merged.added.length || merged.removed.length) writeKnown(merged.known);
+      for (const k of merged.added) console.log(`held-added ${faction} ${k}`);
+      for (const k of merged.removed) console.log(`held-removed ${faction} ${k}`);
     }
     if (values.json) continue;
     console.log(`${faction}: steps=${stats.steps} quest elements=${stats.elements} aimed=${stats.aimed} errors=${stats.errors} misdirecting=${list.length} ${JSON.stringify(stats.byKind)} guide-only=${stats.guideOnly} -> ${join(outDir, `${faction}.json`)}`);
   }
-  process.exitCode = total ? 1 : 0;
+  process.exitCode = total && !values['known-holds'] ? 1 : 0;
 }
 
 if (process.argv[1]?.endsWith('route-audit.mjs')) await main();

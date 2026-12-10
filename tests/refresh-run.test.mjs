@@ -377,11 +377,44 @@ test('a store change rebuilds data, plan, routes and aggregate before the one np
   assert.equal(code, 0);
   const tail = calls.slice(calls.findIndex((c) => c.step === 'data.mjs'));
   assert.deepEqual(tail.filter((c) => c.file !== 'gh').map((c) => [c.step, ...c.args.slice(1)].join(' ')), [
-    `data.mjs --out ${join(dir, 'data', 'forever', 'release')}`, 'plan.mjs', 'route.mjs', 'route.mjs --aggregate', 'npm test main',
+    `data.mjs --out ${join(dir, 'data', 'forever', 'release')}`, 'plan.mjs', 'route.mjs', 'route.mjs --aggregate', 'route-audit.mjs --known-holds --json', 'npm test main',
   ]);
   for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'new', f);
   assert.ok(!existsSync(join(dir, 'data', 'forever', 'last-good')));
   assert.ok(lines.some((l) => / data released Tauracle_Data, plan and routes$/.test(l)));
+  assert.deepEqual(ghCalls(calls).map((c) => c.args.slice(0, 2).join(' ')), ['issue list'], 'no hold added, no review issue');
+});
+
+const HELD = 'route|accept-held||5-11 Dun Morogh|96390|accept|';
+const AUDIT_ADDED = { 'route-audit.mjs': `held-added Alliance ${HELD}\nheld-removed Horde route|accept-held||6-10 Durotar|826|accept|\n` };
+
+test('a new build whose audit holds a new accept commits the known lists with the outputs and lists the hold on a review issue', async (t) => {
+  const { deps, calls } = sandbox(t, { store: true, out: { ...CHANGED_OVERRIDES, ...AUDIT_ADDED } });
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 0);
+  assert.ok(calls.some((c) => c.step === 'git add -- data/overrides tests/fixtures/route-audit'), 'the known lists are committed with the outputs');
+  const create = ghCalls(calls).find((c) => c.args.slice(0, 2).join(' ') === 'issue create' && c.args.includes('threat-hold-review'));
+  assert.ok(create, 'a review issue is opened');
+  assert.match(ghArg(create, '--body'), new RegExp(`- Alliance: \`${HELD.replaceAll('|', '\\|')}\``));
+  assert.doesNotMatch(ghArg(create, '--body'), /826/, 'a dropped hold needs no review');
+  assert.ok(lines.some((l) => l.trim() === `held-added Alliance ${HELD}`));
+});
+
+test('tests failing on a build whose audit holds a new accept hold the known lists with the outputs and open no review issue', async (t) => {
+  const { deps, calls } = sandbox(t, { store: true, out: { ...CHANGED_OVERRIDES, ...AUDIT_ADDED }, fail: { 'npm test main': 1 } });
+  assert.equal((await runRefresh(deps)).code, 1);
+  const added = calls.find((c) => c.step.startsWith('git add --'));
+  assert.equal(added.step, 'git add -- data/overrides tests/fixtures/route-audit');
+  assert.equal(added.head, 'refresh/2026-12-04-data');
+  assert.ok(!ghCalls(calls).some((c) => c.args.includes('threat-hold-review')));
+});
+
+test('a failed audit of the new build fails the run and leaves the known lists out of the commit', async (t) => {
+  const { deps, calls } = sandbox(t, { store: true, fail: { 'route-audit.mjs': 1 } });
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.ok(lines.some((l) => / audit known-holds exit=1$/.test(l)));
+  assert.ok(!calls.some((c) => c.step.includes('tests/fixtures/route-audit')));
 });
 
 test('tests failing on a rebuild put back every built file: data, plan, routes and aggregate', async (t) => {

@@ -45,6 +45,10 @@ export const ALERT_REPO = 'kyle-sexton/tauracle';
 export const ALERT_LABEL = 'nightly-refresh';
 export const ALERT_TITLE = 'Fix the failing nightly refresh';
 const ALERT_TAIL = 25;
+/** The route audit's known lists; the nightly sets their held accepts to the new build's (route-audit.mjs --known-holds). */
+export const KNOWN_DIR = 'tests/fixtures/route-audit';
+export const HOLD_LABEL = 'threat-hold-review';
+export const HOLD_TITLE = 'Review the threat holds new data added';
 
 /** { code, stdout, stderr } of a child process; never throws. */
 export function runProcess(file, args, { cwd = repoRoot, timeout = 0, shell = false } = {}) {
@@ -226,6 +230,40 @@ export async function alert({ run, repo, issueRepo = ALERT_REPO, log, ok, date, 
   await gh(['label', 'create', ALERT_LABEL, '--color', 'D93F0B', '--description', 'A nightly refresh run failed or held its outputs', '--force']);
   const created = await gh(['issue', 'create', '--title', ALERT_TITLE, '--label', ALERT_LABEL, '--label', 'bug', '--body', body]);
   if (!created.code) log('alert', `opened ${created.stdout.trim()}`);
+}
+
+/** Lists the held accepts a clean run added to the known lists on the one open HOLD_LABEL issue (opened when none is
+ *  open); a gh failure is logged and never fails the run. */
+export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date, keys }) {
+  const gh = async (args) => {
+    const r = await run('gh', [...args, '--repo', issueRepo], { cwd: repo });
+    if (r.code) log('holds', `failed: gh ${args.slice(0, 2).join(' ')} exit=${r.code} ${tail(scrubPaths(r.stderr || r.stdout, repo), 1)[0] ?? ''}`.trim());
+    return r;
+  };
+  const body = [
+    `The nightly refresh of ${date} landed new data whose route audit holds these accepts it did not hold before, and added them to \`${KNOWN_DIR}\`:`,
+    '',
+    ...keys.map((k) => k.replace(/^(\S+) (.*)$/, '- $1: `$2`')),
+    '',
+    'Check each hold\'s pull (`node tools/route-audit.mjs`); fix a wrong one in the threat model or the data, then `node tools/route-audit.mjs --known-holds`.',
+  ].join('\n');
+  const list = await gh(['issue', 'list', '--label', HOLD_LABEL, '--state', 'open', '--json', 'number', '--limit', '1']);
+  if (list.code) return;
+  let open;
+  try {
+    open = JSON.parse(list.stdout || '[]')[0]?.number;
+  } catch {
+    log('holds', 'failed: gh issue list printed no JSON');
+    return;
+  }
+  if (open) {
+    const commented = await gh(['issue', 'comment', String(open), '--body', body]);
+    if (!commented.code) log('holds', `commented on #${open}`);
+    return;
+  }
+  await gh(['label', 'create', HOLD_LABEL, '--color', 'FBCA04', '--description', 'Threat holds new nightly data added to the route audit', '--force']);
+  const created = await gh(['issue', 'create', '--title', HOLD_TITLE, '--label', HOLD_LABEL, '--body', body]);
+  if (!created.code) log('holds', `opened ${created.stdout.trim()}`);
 }
 
 /** One refresh run; every dependency is injectable. Returns { lines, code }.
@@ -447,18 +485,35 @@ export async function runRefresh(deps = {}) {
     log('hold', `${paths.join(' and ')} committed on ${branch}; ${WORK_BRANCH} keeps its last tested outputs`);
   };
 
-  /** Outputs, then the whole build, then one npm test: a pass commits the outputs on WORK_BRANCH and keeps the build;
-   *  a failure holds the outputs and puts the last good build back. */
+  /** route-audit.mjs --known-holds on the new build: { added, changed } for the known lists' held accepts, null when it fails. */
+  const knownHolds = async () => {
+    const r = await run(process.execPath, [join(repo, 'tools', 'route-audit.mjs'), '--known-holds', '--json'], { cwd: repo, timeout: testTimeout });
+    log('audit', `known-holds exit=${r.code}`);
+    if (r.code) { failTail(r); return null; }
+    const out = r.stdout.split(/\r?\n/).filter((l) => /^held-(added|removed) /.test(l));
+    for (const l of out) lines.push(`  ${l}`);
+    return { added: out.filter((l) => l.startsWith('held-added ')).map((l) => l.slice('held-added '.length)), changed: out.length > 0 };
+  };
+
+  /** Outputs, the whole build, the known lists' held accepts set to the new build's, then one npm test: a pass commits
+   *  the outputs on WORK_BRANCH, keeps the build and lists any added hold on a HOLD_LABEL issue; a failure holds the
+   *  outputs and puts the last good build back. */
   const settle = async () => {
     const outputs = (await writeOutputs()) ?? [];
     const build = await rebuild();
+    const holds = build === 'built' ? await knownHolds() : { added: [], changed: false };
+    if (!holds) fail('audit');
+    else if (holds.changed) outputs.push(KNOWN_DIR);
+    const heldAdded = holds?.added ?? [];
     const passed = build === 'built' || (build === 'skipped' && outputs.length) ? await npmTest('test', repo) : build === 'skipped';
     if (!passed && build !== 'failed') fail('test');
     if (build === 'built' && passed) { rmSync(lastGood, { recursive: true, force: true }); log('data', `released ${DATA_ADDON}, plan and routes`); }
     if (build === 'built' && !passed) { restoreBuild(); log('data', 'failed: tests fail on the new build; the last good build is back'); }
     if (!outputs.length) return;
-    if (passed) await commitOutputs(outputs);
-    else await holdOutputs(outputs);
+    if (passed) {
+      await commitOutputs(outputs);
+      if (heldAdded.length) await reviewHolds({ run, repo, issueRepo, log, date: day(), keys: heldAdded });
+    } else await holdOutputs(outputs);
   };
 
   const notify = () => alert({
