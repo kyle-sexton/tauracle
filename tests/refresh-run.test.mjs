@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { checkDue, readLedger } from '../tools/refresh.mjs';
-import { claudeArgs, failingTestNames, fillPrompt, findClaude, reportedBranch, runRefresh, takeRunLock, worktreeOf, writeLog } from '../tools/refresh-run.mjs';
+import { claudeArgs, failingTestNames, fillPrompt, findClaude, HOLD_ADD_MAX, reportedBranch, runRefresh, takeRunLock, worktreeOf, writeLog } from '../tools/refresh-run.mjs';
 
 const root = join(import.meta.dirname, '..');
 const feral = JSON.parse(readFileSync(join(root, 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -409,12 +409,33 @@ test('tests failing on a build whose audit holds a new accept hold the known lis
   assert.ok(!ghCalls(calls).some((c) => c.args.includes('threat-hold-review')));
 });
 
-test('a failed audit of the new build fails the run and leaves the known lists out of the commit', async (t) => {
-  const { deps, calls } = sandbox(t, { store: true, fail: { 'route-audit.mjs': 1 } });
+test('a failed audit of the new build restores the known lists, runs no test, puts the last good build back and holds the outputs', async (t) => {
+  const { dir, deps, calls } = sandbox(t, { store: true, out: CHANGED_OVERRIDES, fail: { 'route-audit.mjs': 1 } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assert.ok(lines.some((l) => / audit known-holds exit=1$/.test(l)));
-  assert.ok(!calls.some((c) => c.step.includes('tests/fixtures/route-audit')));
+  assert.ok(calls.some((c) => c.step === 'git restore --source=HEAD --staged --worktree -- tests/fixtures/route-audit'));
+  assert.ok(!calls.some((c) => c.step.startsWith('npm test')));
+  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
+  assert.equal(calls.find((c) => c.step.startsWith('git add --')).head, 'refresh/2026-12-04-data');
+});
+
+test('more new held accepts than HOLD_ADD_MAX hold the outputs with the known lists and open no review issue', async (t) => {
+  const many = Array.from({ length: HOLD_ADD_MAX + 1 }, (_, i) => `held-added Alliance route|accept-held||5-11 Dun Morogh|${i + 1}|accept|`).join('\n');
+  const { deps, calls } = sandbox(t, { store: true, out: { ...CHANGED_OVERRIDES, 'route-audit.mjs': `${many}\n` } });
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.ok(lines.some((l) => new RegExp(` audit failed: ${HOLD_ADD_MAX + 1} new held accepts, more than ${HOLD_ADD_MAX}`).test(l)));
+  const added = calls.find((c) => c.step.startsWith('git add --'));
+  assert.deepEqual([added.step, added.head], ['git add -- data/overrides tests/fixtures/route-audit', 'refresh/2026-12-04-data']);
+  assert.ok(!ghCalls(calls).some((c) => c.args.includes('threat-hold-review')));
+});
+
+test('a new hold whose commit waits (the checkout on another branch) opens no review issue', async (t) => {
+  const { deps, calls } = sandbox(t, { store: true, out: { ...CHANGED_OVERRIDES, ...AUDIT_ADDED, 'git symbolic-ref': 'other\n' } });
+  await runRefresh(deps);
+  assert.ok(!calls.some((c) => c.step.startsWith('git commit')));
+  assert.ok(!ghCalls(calls).some((c) => c.args.includes('threat-hold-review')));
 });
 
 test('tests failing on a rebuild put back every built file: data, plan, routes and aggregate', async (t) => {

@@ -247,7 +247,7 @@ export const findingKey = (r) => [r.source, r.kind, r.wrong ?? '', r.guide ?? ''
 /** The findings that misdirect: all but those QuestieDB settles against the guide. */
 export const misdirecting = (settled) => settled.filter((r) => r.wrong !== 'guide' && r.wrong !== 'nowhere');
 
-export const isHeldAccept = (key) => key.includes('|accept-held|');
+export const isHeldAccept = (key) => key.split('|')[1] === 'accept-held';
 
 /** The known list with its held accepts set to those `found` holds; every other kind stays as listed. */
 export function mergeHolds(known, found) {
@@ -265,6 +265,8 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   const frames = defaultFrames();
   let total = 0;
+  const writes = [];
+  const changes = [];
   for (const faction of factions) {
     const { findings, stats } = await auditFaction(faction, { addons, frames });
     findings.push(...(await staleness(faction, { addons })));
@@ -281,21 +283,22 @@ async function main() {
     total += list.length;
     writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(list, null, 1));
     const knownFile = join(repoRoot, 'tests', 'fixtures', 'route-audit', `${faction}.known.json`);
-    const writeKnown = (known) => {
-      mkdirSync(dirname(knownFile), { recursive: true });
-      writeFileSync(knownFile, `${JSON.stringify({ licence: 'synthetic', known }, null, 1)}
-`);
-    };
-    if (values.known) writeKnown([...new Set(list.map(findingKey))].sort());
+    if (values.known) writes.push([knownFile, [...new Set(list.map(findingKey))].sort()]);
     else if (values['known-holds']) {
       const merged = mergeHolds(JSON.parse(readFileSync(knownFile, 'utf8')).known, new Set(list.map(findingKey)));
-      if (merged.added.length || merged.removed.length) writeKnown(merged.known);
-      for (const k of merged.added) console.log(`held-added ${faction} ${k}`);
-      for (const k of merged.removed) console.log(`held-removed ${faction} ${k}`);
+      if (merged.added.length || merged.removed.length) writes.push([knownFile, merged.known]);
+      for (const k of merged.added) changes.push(`held-added ${faction} ${k}`);
+      for (const k of merged.removed) changes.push(`held-removed ${faction} ${k}`);
     }
     if (values.json) continue;
     console.log(`${faction}: steps=${stats.steps} quest elements=${stats.elements} aimed=${stats.aimed} errors=${stats.errors} misdirecting=${list.length} ${JSON.stringify(stats.byKind)} guide-only=${stats.guideOnly} -> ${join(outDir, `${faction}.json`)}`);
   }
+  for (const [file, known] of writes) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify({ licence: 'synthetic', known }, null, 1)}
+`);
+  }
+  for (const line of changes) console.log(line);
   process.exitCode = total && !values['known-holds'] ? 1 : 0;
 }
 

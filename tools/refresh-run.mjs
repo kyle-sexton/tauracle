@@ -49,6 +49,8 @@ const ALERT_TAIL = 25;
 export const KNOWN_DIR = 'tests/fixtures/route-audit';
 export const HOLD_LABEL = 'threat-hold-review';
 export const HOLD_TITLE = 'Review the threat holds new data added';
+/** More new held accepts than this in one run is taken for a threat model or data fault, not new sightings. */
+export const HOLD_ADD_MAX = 25;
 
 /** { code, stdout, stderr } of a child process; never throws. */
 export function runProcess(file, args, { cwd = repoRoot, timeout = 0, shell = false } = {}) {
@@ -454,12 +456,13 @@ export async function runRefresh(deps = {}) {
 
   const commitOutputs = async (paths) => {
     const head = await headBranch();
-    if (head !== WORK_BRANCH) { log('consensus', `waits: this checkout is on ${head || 'a detached HEAD'}, not ${WORK_BRANCH}; ${paths.join(' and ')} stays uncommitted`); return; }
+    if (head !== WORK_BRANCH) { log('consensus', `waits: this checkout is on ${head || 'a detached HEAD'}, not ${WORK_BRANCH}; ${paths.join(' and ')} stays uncommitted`); return false; }
     const added = await git(['add', '--', ...paths]);
     const committed = added.code ? added : await git(['commit', '-m', outputsMessage(paths), '--', ...paths]);
-    if (committed.code) { log('consensus', `failed: commit exit=${committed.code}`); failTail(committed); fail('consensus'); return; }
+    if (committed.code) { log('consensus', `failed: commit exit=${committed.code}`); failTail(committed); fail('consensus'); return false; }
     log('consensus', `committed ${paths.join(' and ')} on ${WORK_BRANCH}`);
     await push();
+    return true;
   };
 
   /** Commits failing outputs on refresh/<date>-data instead of WORK_BRANCH, which gets its own back. */
@@ -496,23 +499,31 @@ export async function runRefresh(deps = {}) {
   };
 
   /** Outputs, the whole build, the known lists' held accepts set to the new build's, then one npm test: a pass commits
-   *  the outputs on WORK_BRANCH, keeps the build and lists any added hold on a HOLD_LABEL issue; a failure holds the
-   *  outputs and puts the last good build back. */
+   *  the outputs on WORK_BRANCH, keeps the build and lists any added hold on a HOLD_LABEL issue; a failure, a failed
+   *  audit or more than HOLD_ADD_MAX new holds holds the outputs and puts the last good build back. */
   const settle = async () => {
     const outputs = (await writeOutputs()) ?? [];
     const build = await rebuild();
     const holds = build === 'built' ? await knownHolds() : { added: [], changed: false };
-    if (!holds) fail('audit');
-    else if (holds.changed) outputs.push(KNOWN_DIR);
+    if (!holds) {
+      const restored = await git(['restore', '--source=HEAD', '--staged', '--worktree', '--', KNOWN_DIR]);
+      log('audit', `failed: the new build is not released; restore exit=${restored.code} puts back ${KNOWN_DIR}`);
+      fail('audit');
+    } else if (holds.added.length > HOLD_ADD_MAX) {
+      log('audit', `failed: ${holds.added.length} new held accepts, more than ${HOLD_ADD_MAX}; the new build is not released`);
+      fail('audit');
+    }
+    const audited = holds && holds.added.length <= HOLD_ADD_MAX;
+    if (holds?.changed) outputs.push(KNOWN_DIR);
     const heldAdded = holds?.added ?? [];
-    const passed = build === 'built' || (build === 'skipped' && outputs.length) ? await npmTest('test', repo) : build === 'skipped';
-    if (!passed && build !== 'failed') fail('test');
+    const tested = audited && (build === 'built' || (build === 'skipped' && outputs.length));
+    const passed = tested ? await npmTest('test', repo) : audited && build === 'skipped';
+    if (tested && !passed) fail('test');
     if (build === 'built' && passed) { rmSync(lastGood, { recursive: true, force: true }); log('data', `released ${DATA_ADDON}, plan and routes`); }
     if (build === 'built' && !passed) { restoreBuild(); log('data', 'failed: tests fail on the new build; the last good build is back'); }
     if (!outputs.length) return;
     if (passed) {
-      await commitOutputs(outputs);
-      if (heldAdded.length) await reviewHolds({ run, repo, issueRepo, log, date: day(), keys: heldAdded });
+      if ((await commitOutputs(outputs)) && heldAdded.length) await reviewHolds({ run, repo, issueRepo, log, date: day(), keys: heldAdded });
     } else await holdOutputs(outputs);
   };
 
