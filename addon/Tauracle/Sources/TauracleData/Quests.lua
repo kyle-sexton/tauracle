@@ -135,6 +135,7 @@ local library = {
   UiMap = function(uiMapId) return uiMapId end,
 }
 library.ObjectiveCounts = function(id) return library.Quest.Get(id, "objectiveCounts") end
+library.ItemRewardOf = function(id) return library.Item.Get(id, "rewardOf") end
 
 local function lib()
   local d = quests()

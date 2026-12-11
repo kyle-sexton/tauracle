@@ -99,6 +99,30 @@ test('reputation requirements become accept guards; a reputation objective the a
   assert.deepEqual(report.unroutableQuests.find((q) => q.id === 15), { id: 15, name: 'Quest 15', reason: 'objective:reputation' });
 });
 
+test('a city quest whose item drops on both continents tells no zone of its own: it follows its chain, however long the chain', () => {
+  const city = [at(1454)];
+  const cloth = { objectives: [{ kind: 'item', id: 1040, name: 'Cloth', elite: false, points: [at(1413), at(1424)] }] };
+  const chain = [
+    quest(101, 33, city, city),
+    quest(102, 33, city, city, [], { preQuestSingle: [101] }),
+    quest(103, 33, city, city, [], { preQuestSingle: [102] }),
+    quest(104, 33, city, city, [], { preQuestSingle: [103], ...cloth }),
+    quest(105, 33, city, city, [], { preQuestSingle: [104] }),
+    quest(106, 33, city, [at(1443)], [[at(1443)]], { preQuestSingle: [105] }),
+  ];
+  const { factions } = buildAggregate({ maps: [{ uiMapId: 0, quests: chain, npcs: [] }], leveling, zones, xp, forever: facts });
+  for (const q of [101, 102, 103, 104, 105, 106]) assert.match(where(factions.Horde, 'accept', q) ?? '', / Desolace$/, `quest ${q} joins the Desolace guide of the quest its chain leads to`);
+});
+
+test('a quest repeatable only so its start item can be had again is routed when the store says it hands that item', () => {
+  const tome = [quest(201, 30, [at(1424)], [at(1424)], [], { special: 1 }), quest(202, 30, [at(1424)], [at(1424)], [], { preQuestSingle: [201] })];
+  const run = (handsStartItem) => buildAggregate({ maps: [{ uiMapId: 0, quests: tome, npcs: [] }], leveling, zones, xp,
+    forever: { ...facts, quests: new Map(handsStartItem ? [[201, { handsStartItem: true }]] : []) } });
+  assert.ok(placed(run(true).factions.Horde).has(201), 'the store names it among a start item\'s sources: routed');
+  assert.equal(run(false).report.excluded.repeatable, 1, 'any other repeatable quest is left out');
+  assert.ok(!placed(run(false).factions.Horde).has(201));
+});
+
 const loadAggregate = async (faction) => {
   const src = readFileSync(aggregateFile(faction), 'utf8');
   const { ns } = await readGlobals(`ns = {}\nassert(load([==[${src}]==]))("T", ns)`, ['ns']);

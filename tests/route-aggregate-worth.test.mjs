@@ -62,6 +62,38 @@ test('on real data, a class quest teaches an ability when the store names it in 
   assert.equal(facts.quests.get(1792)?.ability, undefined, 'Whirlwind Weapon (1792): Wowhead\'s Forever page offers a choice of weapons and teaches nothing');
 });
 
+test('on real data, the paladin tome chains open: each tome is read where the quest that hands it is turned in, after that turn-in, and the chain\'s ability quests are routed', { skip: noData }, async () => {
+  const facts = await readForeverFacts(STORE);
+  const guides = await aggregateGuides('Alliance');
+  const steps = guides.flatMap((g) => g.steps);
+  const index = (kind, q) => steps.findIndex((s) => s.elements[0].kind === kind && s.elements[0].questId === q);
+  const storeSpawns = (npcId) => readFileSync(join(STORE, 'npc.jsonl'), 'utf8').split('\n').filter((l) => l.startsWith(`{"id":${npcId},`)).map((l) => JSON.parse(l).fields.spawns)[0];
+  for (const [ability, name] of [[1788, 'The Tome of Divinity (Human)'], [1785, 'The Tome of Divinity (Dwarf)'], [1652, 'The Tome of Valor']]) {
+    assert.equal(facts.quests.get(ability)?.ability, true, `${name} (${ability}) teaches an ability`);
+    assert.ok(index('accept', ability) >= 0 && index('turnin', ability) >= 0, `Alliance routes ${name} (${ability})`);
+  }
+  for (const [tome, handedBy, giver, item] of [[1642, 1641, 6171, 'Tome of Divinity'], [1646, 1645, 6179, 'Tome of Divinity'], [1649, 1793, 6171, 'Tome of Valor']]) {
+    assert.equal(facts.quests.get(handedBy)?.handsStartItem, true, `${handedBy} hands the ${item} (store item sources)`);
+    const accept = steps[index('accept', tome)];
+    assert.ok(accept, `Alliance accepts ${tome}`);
+    assert.ok(index('turnin', handedBy) >= 0 && index('turnin', handedBy) < index('accept', tome), `${tome} is accepted after ${handedBy} hands the ${item}`);
+    assert.match(accept.text, new RegExp(`^Starts from ${item} \\(reward of The Tome of (Divinity|Valor)\\)$`));
+    const near = storeSpawns(giver).some((p) => p.uiMapId === accept.point.uiMapId && Math.hypot(p.x / 100 - accept.point.zx, p.y / 100 - accept.point.zy) <= 0.01);
+    assert.ok(near, `${tome} is accepted at ${giver}'s store spawn, not ${JSON.stringify(accept.point)}`);
+  }
+});
+
+test('on real data, the paladin Tome of Valor kept in 20-26 Westfall pays for no other quest\'s trip there: Westfall\'s quests for every class stay out', { skip: noData }, async () => {
+  const leveling = JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8'));
+  assert.ok(!leveling.factions.Alliance.find((b) => b.from === 20).zones.includes('Westfall'), 'Westfall is outside the 20-26 band\'s researched zones');
+  const westfall = (await aggregateGuides('Alliance')).find((g) => g.name === '20-26 Westfall');
+  assert.ok(westfall, 'the Alliance aggregate keeps a 20-26 Westfall guide for its class quests');
+  const accepts = westfall.steps.filter((s) => s.elements[0].kind === 'accept');
+  assert.ok(accepts.some((s) => s.elements[0].questId === 1650), 'The Tome of Valor (1650) is done in Westfall');
+  assert.deepEqual(accepts.filter((s) => !/\b(Paladin|Rogue)\b/.test(s.filter ?? '')).map((s) => s.elements[0].questId), [],
+    'The Coastal Menace (104), Devils in Westfall (1076) and the like pay less than the trip on their own');
+});
+
 test('on real data, the aggregate keeps the riding, mount and ability class quests of every band that the worth rule would weigh, and weighs a weapon reward', { skip: noData }, async () => {
   const accepts = async (faction) => new Set((await aggregateGuides(faction)).flatMap((g) => g.steps.filter((s) => s.elements[0].kind === 'accept').map((s) => s.elements[0].questId)));
   const horde = await accepts('Horde');

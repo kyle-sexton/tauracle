@@ -54,6 +54,15 @@ local function itemDrops(lib, itemId)
   end
   for _, npcId in ipairs(lib.Item.Get(itemId, "npcDrops") or {}) do add("npc", lib.Npc, npcId) end
   for _, objectId in ipairs(lib.Item.Get(itemId, "objectDrops") or {}) do add("object", lib.Object, objectId) end
+  if #from == 0 and lib.ItemRewardOf then
+    for _, questId in ipairs(lib.ItemRewardOf(itemId) or {}) do
+      if #from >= ITEM_SOURCES then break end
+      local finishedBy = lib.Quest.Get(questId, "finishedBy") or {}
+      for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(lib, points, lib.Npc.Get(npcId, "spawns"), CELL) end
+      for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(lib, points, lib.Object.Get(objectId, "spawns"), CELL) end
+      from[#from + 1] = { kind = "quest", name = lib.Quest.Get(questId, "name") }
+    end
+  end
   return points, from
 end
 

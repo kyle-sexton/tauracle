@@ -62,7 +62,7 @@ __out = {
 }
 `;
 
-async function ask(t, faction, body) {
+async function ask(t, faction, body, script = ASK) {
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-data-quests-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'Begin.lua'), 'TauracleData = {}\n');
@@ -74,7 +74,7 @@ async function ask(t, faction, body) {
     await loadAdapter(lua, { dataAddon: dir });
     await run(lua, join(dir, 'Quests.lua'), 'Tauracle_Data/Quests.lua', '"Tauracle_Data"', '{}');
     await run(lua, join(addonRoot, 'Tauracle', 'Sources', 'TauracleData', 'Quests.lua'), 'Tauracle/Sources/TauracleData/Quests.lua', '"Tauracle"', '__tauracle');
-    await lua.doString(ASK);
+    await lua.doString(script);
     return await globalAsJson(lua, '__out');
   } finally {
     lua.global.close();
@@ -140,6 +140,59 @@ test('the Alliance answers take the Alliance values and know no Horde-only quest
   assert.equal(out.horde, undefined);
   assert.equal(out.giver.friendly, 'A');
   assert.equal(out.name, 'Q Ten (Forever)');
+});
+
+const tomeQuestie = () => ({
+  quest: {
+    20: { name: 'Fetch the Tome', questLevel: 12, startedBy: [[100]], finishedBy: [[100]] },
+    21: { name: 'Read the Tome', questLevel: 12, startedBy: { 3: [304] }, finishedBy: [[101]] },
+    22: { name: 'Lost Necklace', questLevel: 12, startedBy: {}, finishedBy: [[101]] },
+    23: { name: 'Dropped Letter', questLevel: 12, startedBy: { 3: [306] }, finishedBy: [[101]] },
+  },
+  npc: {
+    100: { name: 'Trainer', spawns: { 12: [[45.67, 30]] } },
+    101: { name: 'Ender', spawns: { 12: [[60, 70]] } },
+    102: { name: 'Owner', spawns: { 12: [[20, 20]] } },
+  },
+  object: {},
+  item: { 304: { name: 'Tome', startQuest: 21 }, 305: { name: 'Necklace', startQuest: 0 }, 306: { name: 'Letter', startQuest: 23, npcDrops: [102] } },
+});
+const TOME_STORE = {
+  item: new Map([
+    [304, record(304, { extra: { startQuestId: 21 }, sources: [{ id: 20, kind: 'quest' }] }, { 'extra.startQuestId': 'db2', sources: 'wowhead-page' })],
+    [305, record(305, { extra: { startQuestId: 22 }, sources: [{ id: 20, kind: 'quest' }, { id: 9, kind: 'craft' }] }, { 'extra.startQuestId': 'db2', sources: 'wowhead-page' })],
+    [306, record(306, { extra: { startQuestId: 23 }, sources: [{ id: 20, kind: 'quest' }] }, { 'extra.startQuestId': 'db2', sources: 'wowhead-page' })],
+  ]),
+};
+const ASK_TOMES = String.raw`
+local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
+local mapped = {}
+for _, q in ipairs(s:QuestsOn(1411) or {}) do mapped[#mapped + 1] = q.id end
+table.sort(mapped)
+local tome, necklace, letter = s:Quest(21), s:Quest(22), s:Quest(23)
+__out = { mapped = mapped, tomeStarts = tome.starts, tomeItem = tome.startItem, necklaceStarts = necklace.starts, necklaceItem = necklace.startItem,
+  letterStarts = letter.starts, necklaceStartsQuest = s:ItemStartsQuest(305) }
+`;
+
+test('a start item no QuestieDB source holds is taken where the store\'s reward quests end, and a quest QuestieDB gives no starter takes the store\'s start item', async (t) => {
+  const c = compileQuests({ factions: { Horde: tomeQuestie(), Alliance: tomeQuestie() }, store: TOME_STORE, areaToMap: new Map([[12, 1411]]) });
+  assert.deepEqual(c.base.item.get(304).rewardOf, [20], 'the Tome comes only as the reward of Fetch the Tome');
+  assert.deepEqual(c.base.quest.get(21).preQuestSingle, [20], 'Read the Tome waits on the quest that hands the Tome');
+  assert.deepEqual(c.base.quest.get(22).startedBy, { 3: [305] }, 'the store\'s start item becomes the starter QuestieDB lacks');
+  assert.equal(c.base.item.get(305).startQuest, 22);
+  assert.deepEqual(c.base.item.get(305).rewardOf, [20]);
+  assert.equal(c.base.quest.get(22).preQuestSingle, undefined, 'a craft can make the Necklace too: no prerequisite');
+  assert.equal(c.base.item.get(306).rewardOf, undefined, 'QuestieDB already has the Letter drop from the Owner');
+  assert.equal(c.base.quest.get(23).preQuestSingle, undefined);
+  const out = await ask(t, 'Horde', renderQuestsLua(c.rows, c), ASK_TOMES);
+  const trainer = [{ uiMapId: 1411, x: 0.457, y: 0.3 }];
+  assert.deepEqual(out.mapped, [20, 21, 22, 23], 'every quest now has a start on the map');
+  assert.deepEqual(out.tomeStarts, trainer, 'the Tome is read where Fetch the Tome is turned in');
+  assert.deepEqual(out.tomeItem, { id: 304, name: 'Tome', from: [{ kind: 'quest', name: 'Fetch the Tome' }] });
+  assert.deepEqual(out.necklaceStarts, trainer);
+  assert.deepEqual(out.necklaceItem, { id: 305, name: 'Necklace', from: [{ kind: 'quest', name: 'Fetch the Tome' }] });
+  assert.deepEqual(out.letterStarts, [{ uiMapId: 1411, x: 0.2, y: 0.2 }], 'the Owner\'s spawn');
+  assert.equal(out.necklaceStartsQuest, 22);
 });
 
 test('the object ids the quest overrides name are found wherever they sit', () => {

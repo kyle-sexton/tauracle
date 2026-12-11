@@ -19,11 +19,11 @@ export const FIELDS = {
     'objectiveCounts'],
   npc: ['name', 'minLevel', 'maxLevel', 'rank', 'friendlyToFaction', 'spawns', 'waypoints', 'questStarts', 'questEnds', 'npcFlags', 'subName'],
   object: ['name', 'spawns'],
-  item: ['name', 'npcDrops', 'objectDrops', 'vendors', 'requiredLevel', 'startQuest', 'itemDrops'],
+  item: ['name', 'npcDrops', 'objectDrops', 'vendors', 'requiredLevel', 'startQuest', 'itemDrops', 'rewardOf'],
 };
 export const KINDS = Object.keys(FIELDS);
-const BUILT_FIELDS = new Set(['xp', 'objectiveCounts']);
-const QUESTIE_FIELDS = { ...FIELDS, quest: FIELDS.quest.filter((f) => !BUILT_FIELDS.has(f)) };
+const BUILT_FIELDS = { quest: new Set(['xp', 'objectiveCounts']), item: new Set(['rewardOf']) };
+const QUESTIE_FIELDS = Object.fromEntries(Object.entries(FIELDS).map(([kind, list]) => [kind, list.filter((f) => !BUILT_FIELDS[kind]?.has(f))]));
 const LIBRARY = { quest: 'Quest', npc: 'Npc', object: 'Object', item: 'Item' };
 export const OBJECT_NAMES = ['Mailbox'];
 
@@ -262,8 +262,38 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances }) {
     if (listed) r.objectDrops = win('item', 'objectDrops', listed);
     out.item.set(id, r);
   }
+  startItems(out, store, win);
   for (const [id, r] of out.quest) r.objectiveCounts = win('quest', 'objectiveCounts', objectiveCounts(store.quest?.get(id), r, out));
   return out;
+}
+
+const ITEM_SOURCE_FIELDS = ['npcDrops', 'objectDrops', 'vendors', 'itemDrops'];
+
+/**
+ * The store's start items laid over QuestieDB's quest and item rows: a quest QuestieDB gives no starter takes the item
+ * whose store `startQuestId` (the client's db2) names it. A start item no QuestieDB mob, object, vendor or container
+ * holds gets `rewardOf`, the quests the store lists as its sources, and when quests are its only sources its quest,
+ * with no prerequisite of its own in QuestieDB, waits on one of them: the item exists only once one is turned in.
+ */
+function startItems(out, store, win) {
+  for (const [itemId, s] of store.item ?? new Map()) {
+    const item = out.item.get(itemId);
+    const questId = positive(storeWinner(s, 'extra.startQuestId'));
+    const quest = questId === undefined ? undefined : out.quest.get(questId);
+    if (!item || !quest) continue;
+    if (![1, 2, 3].some((i) => list(at(quest.startedBy, i)).length)) {
+      quest.startedBy = win('quest', 'startedBy', { 3: [itemId] });
+      if (!positive(item.startQuest)) item.startQuest = questId;
+    }
+    if (!list(at(quest.startedBy, 3)).includes(itemId) || ITEM_SOURCE_FIELDS.some((f) => list(item[f]).length)) continue;
+    const sources = storeWinner(s, 'sources');
+    const rewards = (Array.isArray(sources) ? sources : []).filter((x) => x.kind === 'quest' && x.id !== questId && out.quest.has(x.id)).map((x) => x.id);
+    if (!rewards.length) continue;
+    item.rewardOf = win('item', 'rewardOf', rewards);
+    if (rewards.length === sources.length && !list(quest.preQuestSingle).length && !list(quest.preQuestGroup).length) {
+      quest.preQuestSingle = win('quest', 'preQuestSingle', rewards);
+    }
+  }
 }
 
 /**
@@ -397,7 +427,7 @@ export function renderQuestsLua(rows, { base, factions, first, npcFlags, drops }
 }
 
 const QUEST_ITEM_CLASS = 12;
-const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'objectives', 'extra.xp', 'extra.envChangeLines'];
+const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'objectives', 'extra.xp', 'extra.envChangeLines', 'extra.startQuestId'];
 const CONFLICT_PATHS = new Set(['level', 'minLevel', 'spawns', 'objectives']);
 
 /** The store's records of `type` as Map<id, record>, each cut to the STORE_PATHS fields; empty without the file. */

@@ -1008,16 +1008,18 @@ const onRoute = (points, routable) => (points ?? []).some((p) => routable.has(p.
 /**
  * Why a quest cannot be on a solo leveling route, or null; `unroutable` also says which end is off the route
  * (start, end or start+end). `routable` holds the uiMapIds of every band zone and every zone map on a continent. An
- * objective with no point on the route does not exclude its quest: it becomes a text step (routableQuest).
+ * objective with no point on the route does not exclude its quest: it becomes a text step (routableQuest). A quest
+ * repeatable only so a lost item can be had again (the store's `handsStartItem`) is the one way into the chain that
+ * item starts, and is routed.
  */
 function exclusion(quest, xp, routable, facts) {
+  const fact = facts.quests.get(quest.id);
   if (hasBit(quest.flags, QUEST_FLAG.raid)) return { why: 'raid' };
   if (quest.skill) return { why: 'profession' };
-  if (hasBit(quest.special, 1) || QUEST_FLAG.periodic.some((bit) => hasBit(quest.flags, bit))) return { why: 'repeatable' };
+  if ((hasBit(quest.special, 1) && !fact?.handsStartItem) || QUEST_FLAG.periodic.some((bit) => hasBit(quest.flags, bit))) return { why: 'repeatable' };
   if ((quest.objectives ?? []).some((o) => o.elite)) return { why: 'elite' };
   const known = xp.get(quest.id);
   if (known && known[1] <= 0) return { why: 'noxp' };
-  const fact = facts.quests.get(quest.id);
   if (fact?.seasonal) return { why: 'event' };
   if (fact?.sideline || SIDELINE_SORTS.has(quest.sort)) return { why: 'sideline' };
   if (fact?.absent) return { why: 'absent' };
@@ -1127,10 +1129,12 @@ function dangersNear(point, npcs, faction, band) {
   return found.sort((a, b) => a.d - b.d || a.danger.name.localeCompare(b.danger.name)).slice(0, 3).map((f) => f.danger);
 }
 
-/** "Starts from <item>", and where the first of its sources has it: "(drops from <NPC>)" or "(in <object>)". */
+const ITEM_FROM = { object: 'in', quest: 'reward of' };
+
+/** "Starts from <item>", and where the first of its sources has it: "(drops from <NPC>)", "(in <object>)" or "(reward of <quest>)". */
 function startItemText({ name, from }) {
   const s = from.find((f) => f.name);
-  const where = s ? ` (${s.kind === 'object' ? 'in' : 'drops from'} ${s.name})` : '';
+  const where = s ? ` (${ITEM_FROM[s.kind] ?? 'drops from'} ${s.name})` : '';
   return `Starts from ${name ?? 'an item'}${where}`;
 }
 
@@ -1291,7 +1295,8 @@ function homesOf(quests, { bandOf, researched, routable, continentOf }) {
   for (const q of quests) {
     const band = bandOf(q);
     if (!band) continue;
-    const work = [...(q.objectives ?? []).filter((o) => !o.via).flatMap((o) => mapsOf(o.points)), ...mapsOf(q.ends)];
+    const local = (o) => new Set(mapsOf(o.points).map(continentOf).filter((c) => c !== undefined)).size <= 1;
+    const work = [...(q.objectives ?? []).filter((o) => !o.via && local(o)).flatMap((o) => mapsOf(o.points)), ...mapsOf(q.ends)];
     const votes = new Map();
     for (const m of work) if (continentOf(m) !== undefined) votes.set(continentOf(m), (votes.get(continentOf(m)) ?? 0) + 1);
     const side = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -1306,10 +1311,14 @@ function homesOf(quests, { bandOf, researched, routable, continentOf }) {
   const linked = new Map();
   const link = (a, b) => linked.set(a, [...(linked.get(a) ?? []), b]);
   for (const q of quests) for (const p of [...(q.preQuestSingle ?? []), ...(q.preQuestGroup ?? [])]) { link(p, q.id); link(q.id, p); }
-  for (let pass = 0; pass < 3; pass += 1) {
+  for (let changed = true; changed;) {
+    changed = false;
     for (const [q] of pending) {
       const via = homes.has(q.id) ? undefined : (linked.get(q.id) ?? []).find((id) => homes.has(id));
-      if (via !== undefined) homes.set(q.id, homes.get(via));
+      if (via !== undefined) {
+        homes.set(q.id, homes.get(via));
+        changed = true;
+      }
     }
   }
   for (const [q, fallback] of pending) if (!homes.has(q.id) && fallback !== undefined) homes.set(q.id, fallback);
@@ -1409,7 +1418,9 @@ export function questOrderFaults(guides) {
  * letter, its base experience (Wowhead list), whether it is a world-event quest (Wowhead category2 9), a sideline (professions, miscellaneous) and whether only QuestieDB or the client's db2 know
  * it, whether it teaches a riding skill or mount (MOUNT_OBJECTIVE) and whether it teaches an ability (`ability`: a spell
  * whose store `questTaught` names the quest, or a reward item a trainer-taught class spell's tooltip names as its tool,
- * such as a totem); the battleground areas; each zone map's continent; faction names.
+ * such as a totem) and whether it hands an item that starts a quest (`handsStartItem`: a store item with a `startQuestId`
+ * lists the quest among its sources, such as the paladin's Tome of Divinity); the battleground areas; each zone map's
+ * continent; faction names.
  */
 export async function readForeverFacts(storeDir) {
   const facts = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {} };
@@ -1441,10 +1452,17 @@ export async function readForeverFacts(storeDir) {
     }
   }
   const tools = new Set();
-  if (toolNames.size && existsSync(file('item'))) {
-    for await (const r of readJsonl(file('item'))) if (toolNames.has(r.fields?.name)) tools.add(r.id);
+  const handing = new Set();
+  if (existsSync(file('item'))) {
+    for await (const r of readJsonl(file('item'))) {
+      if (toolNames.has(r.fields?.name)) tools.add(r.id);
+      if (r.fields?.extra?.startQuestId) for (const s of r.fields.sources ?? []) if (s.kind === 'quest') handing.add(s.id);
+    }
   }
-  for (const [id, fact] of facts.quests) if (taught.has(id) || rewardsOf.get(id)?.some((item) => tools.has(item))) fact.ability = true;
+  for (const [id, fact] of facts.quests) {
+    if (taught.has(id) || rewardsOf.get(id)?.some((item) => tools.has(item))) fact.ability = true;
+    if (handing.has(id)) fact.handsStartItem = true;
+  }
   if (existsSync(file('zone'))) {
     const maps = new Map();
     for await (const r of readJsonl(file('zone'))) {
@@ -1527,14 +1545,16 @@ function tripCost(tasks, { frames, model, level }) {
  * The aggregate route: per faction, one guide per level band and zone, the band's zones of `leveling`
  * (data/research/leveling-zones.json) first, then every other zone where a quest of the band's levels is done,
  * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first. A quest's zone
- * is where it starts on the continent of its work, else where its work is, else its chain's; a quest's objectives and
- * turn-in on another continent move to the first guide on that continent in the same or a later band. `forever`
+ * is where it starts on the continent of its work, else where its work is, else its chain's, followed however far the
+ * chain runs (an objective found on more than one continent, a common drop such as Linen Cloth, is no work zone);
+ * a quest's objectives and turn-in on another continent move to the first guide on that continent in the same or a later band. `forever`
  * (readForeverFacts) leaves out world-event, unwitnessed, battleground and other-faction quests. With `model`
  * (aggregateModel) and `frames` (the client map frames), in the bands that start at or below VALUED_TO or at or above
  * VALUED_FROM, a quest is left out when it and the quests it opens pay less than grinding in the time they add to their
  * guides (grindCost), weighed again over the quests kept until none more is left out; then, in the bands that start at
  * or below TRIPS_TO, a zone outside the band's researched zones is left out when its quests, with what the quests kept
- * elsewhere that they open pay, pay less than grinding in the trip to it (tripCost). The bands and zones beyond are
+ * elsewhere that they open pay, pay less than grinding in the trip to it (tripCost); a class quest the rules below keep
+ * regardless pays for no other quest's trip, since only its class walks there for it. The bands and zones beyond are
  * left unweighed: weighing them too leaves each continent's work of a band done before the band is outlevelled, and the
  * walk crosses back and forth for what remains (tests/route-aggregate-walk.mjs). A weighed quest no routable chain
  * opens (a prerequisite the aggregate never has) is left out too, and so is every quest whose prerequisites these rules
@@ -1655,8 +1675,8 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
           if (!quests.length || researched.has(uiMapId)) continue;
           const tasks = orderTasks(quests, startOf(quests, uiMapId), uiMapId, continentOf);
           const here = new Set(quests.map((q) => q.id));
-          const opened = quests.flatMap((q) => (opens.get(q.id) ?? []).filter((f) => !here.has(f) && !left.has(f)));
-          const pays = quests.reduce((n, q) => n + experience(q.id), 0) + opened.reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
+          const opened = quests.flatMap((q) => (opens.get(q.id) ?? []).filter((f) => !here.has(f) && !left.has(f) && !kept.has(f)));
+          const pays = quests.filter((q) => !(kept.has(q.id) && q.classes)).reduce((n, q) => n + experience(q.id), 0) + opened.reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
           if (pays >= tripCost(tasks, { frames, model, level: band.from })) continue;
           quests.filter((q) => !kept.has(q.id)).forEach((q) => { left.add(q.id); far.add(q.id); });
         }
