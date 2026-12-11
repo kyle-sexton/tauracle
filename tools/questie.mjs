@@ -1,6 +1,6 @@
 /**
  * Loads the installed QuestieDB in wasmoon the way the game loads it (its Forever TOC's files in order, its corrections
- * applied for one faction) and runs Tauracle's own quest dump over it (Sources/QuestieDB/Adapter.lua,
+ * applied for one faction) and runs Tauracle's own quest dump over it (Sources/Quests/Port.lua, Sources/QuestieDB/Adapter.lua,
  * Features/Quests/Dump.lua), writing data/quests/<faction>/<uiMapId>.json without the game, once per faction: QuestieDB
  * applies its faction fixes at load, so the factions' rows differ. Usage:
  *   node tools/questie.mjs [--faction Horde|Alliance] [--out data/quests] [--addons <AddOns>]
@@ -19,7 +19,7 @@ import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { tocMetadata } from './forever/extract/lib.mjs';
 import { createEngine, globalAsJson } from './lua.mjs';
 import { FACTIONS, questDataDir } from './route.mjs';
-import { writeQuestData } from './snapshot.mjs';
+import { questRows, writeQuestData } from './snapshot.mjs';
 
 export const TOC = 'QuestieDB_Forever.toc';
 
@@ -197,7 +197,7 @@ export async function loadQuestieDB(addonsDir, { faction, className = 'DRUID' } 
 }
 
 const TAURACLE_FILES = ['Core/Boot.lua', 'Core/ClientApi/Base.lua'];
-const SOURCE_FILES = ['Sources/QuestieDB/Adapter.lua', 'Sources/TauracleData/Adapter.lua', 'Features/Quests/Dump.lua'];
+const SOURCE_FILES = ['Sources/Quests/Port.lua', 'Sources/QuestieDB/Adapter.lua', 'Sources/TauracleData/Adapter.lua', 'Features/Quests/Dump.lua'];
 
 const HOST = String.raw`
 __tauracle_said, __tauracle_errors, __tauracle_frames = {}, {}, {}
@@ -262,6 +262,102 @@ export async function headlessDump({ addonsDir, dataAddon = join(addonRoot, 'Tau
     const dump = await globalAsJson(lua, 'TauracleDump');
     const errors = await globalAsJson(lua, '__tauracle_errors');
     return { dump, build, missing, errors: Array.isArray(errors) ? errors : [] };
+  } finally {
+    lua.global.close();
+  }
+}
+
+const DATA_SOURCES = String.raw`
+local ns = __tauracle
+ns.ClientApi.PlayerFaction = function() return __faction end
+local port = ns.SourceAdapters.TauracleData.provides.QuestSource
+__tauracle_quests = port
+ns.Sources = { Ask = function(_, portName, method, ...)
+  if portName ~= "QuestSource" then return nil end
+  local value = port[method](port, ...)
+  return value ~= nil and { value = value } or nil
+end }
+`;
+
+const GIVERS = String.raw`
+local dump, port = TauracleDump, __tauracle_quests
+local function add(id)
+  if dump.npcs[id] then return end
+  local row = port:Npc(id)
+  if not (row and #row.points > 0) then return end
+  dump.npcs[id] = row
+  local seen = {}
+  for _, p in ipairs(row.points) do
+    if not seen[p.uiMapId] then
+      seen[p.uiMapId] = true
+      local entry = dump.maps[p.uiMapId] or { quests = {}, npcs = {} }
+      dump.maps[p.uiMapId] = entry
+      entry.npcs[#entry.npcs + 1] = id
+    end
+  end
+end
+local ids = {}
+for _, q in pairs(dump.quests) do
+  for _, id in ipairs(q.starters or {}) do ids[id] = true end
+  for _, id in ipairs(q.finishers or {}) do ids[id] = true end
+  for _, o in ipairs(q.objectives or {}) do for _, id in ipairs(o.npcs or {}) do ids[id] = true end end
+end
+local sorted = {}
+for id in pairs(ids) do sorted[#sorted + 1] = id end
+table.sort(sorted)
+for _, id in ipairs(sorted) do add(id) end
+local lib = port.lib()
+dump.objects = {}
+for _, id in ipairs(lib.Object.GetAllIds()) do
+  local points, spawns, maps = {}, lib.Object.Get(id, "spawns") or {}, {}
+  for uiMapId in pairs(spawns) do maps[#maps + 1] = uiMapId end
+  table.sort(maps)
+  for _, uiMapId in ipairs(maps) do
+    local list = spawns[uiMapId]
+    local stride = math.max(1, math.ceil(#list / 20))
+    for i = 1, #list, stride do
+      local p = list[i]
+      if p[1] ~= 0 or p[2] ~= 0 then points[#points + 1] = { uiMapId = uiMapId, x = p[1] / 100, y = p[2] / 100 } end
+    end
+  end
+  if #points > 0 then
+    dump.objects[id] = { id = id, name = lib.Object.Get(id, "name"), points = points }
+    local seen = {}
+    for _, p in ipairs(points) do
+      if not seen[p.uiMapId] then
+        seen[p.uiMapId] = true
+        local entry = dump.maps[p.uiMapId] or { quests = {}, npcs = {} }
+        dump.maps[p.uiMapId] = entry
+        entry.objects = entry.objects or {}
+        entry.objects[#entry.objects + 1] = id
+      end
+    end
+  end
+end
+`;
+
+export async function tauracleDataRows({ dataAddon = join(addonRoot, 'Tauracle_Data'), faction, tauracleDir = join(addonRoot, 'Tauracle'), plan = join(tauracleDir, 'Generated', 'Plan.lua') }) {
+  for (const file of ['Zones.lua', 'Quests.lua']) {
+    if (!existsSync(join(dataAddon, file))) throw Object.assign(new Error(`no ${file} at ${dataAddon}: run node tools/data.mjs`), { code: 'NO_DATA' });
+  }
+  if (!existsSync(plan)) throw Object.assign(new Error(`no ${plan}: run node tools/plan.mjs`), { code: 'NO_DATA' });
+  const lua = await stubEngine({ faction });
+  try {
+    await lua.doString('__tauracle = {}');
+    for (const file of TAURACLE_FILES) await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', '__tauracle');
+    await lua.doString(HOST);
+    await run(lua, plan, 'Tauracle/Generated/Plan.lua', '"Tauracle"', '__tauracle');
+    for (const file of ['Begin.lua', 'Zones.lua', 'Quests.lua', 'End.lua']) await run(lua, join(dataAddon, file), `Tauracle_Data/${file}`, '"Tauracle_Data"', '{}');
+    for (const file of ['Sources/Quests/Port.lua', 'Sources/TauracleData/Adapter.lua', 'Sources/TauracleData/Quests.lua', 'Features/Quests/Dump.lua']) {
+      await run(lua, join(tauracleDir, file), `Tauracle/${file}`, '"Tauracle"', '__tauracle');
+    }
+    await lua.doString(DATA_SOURCES);
+    await lua.doString(DRIVER);
+    await lua.doString(GIVERS);
+    const dump = await globalAsJson(lua, 'TauracleDump');
+    const errors = await globalAsJson(lua, '__tauracle_errors');
+    if (Array.isArray(errors) && errors.length) throw new Error(`the Tauracle_Data quest dump failed: ${errors[0]}`);
+    return questRows(dump).sort((a, b) => `${a.uiMapId}.json`.localeCompare(`${b.uiMapId}.json`));
   } finally {
     lua.global.close();
   }

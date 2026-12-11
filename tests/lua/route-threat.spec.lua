@@ -5,7 +5,8 @@
 local ns = __addon_ns
 local Port = ns.RoutePort
 local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 28, game = "FOREVER" }
-local HELD, SAFE = 1131, 1132
+local HELD, SAFE, GREY_BY_THEN, FOR_GOOD = 1131, 1132, 1104, 5147
+local LEVEL = { [HELD] = 30, [GREY_BY_THEN] = 30, [FOR_GOOD] = 29 }
 
 local function stateWith(log, complete, held)
   local s = {}
@@ -17,6 +18,7 @@ local function stateWith(log, complete, held)
   s.Level = function() return 28 end
   s.Xp = function() return 0, 1000 end
   s.Held = function(_, q) return held[q] end
+  s.GreyAt = function(_, q, level) return LEVEL[q] ~= nil and LEVEL[q] < level - 7 end
   return s
 end
 
@@ -27,12 +29,14 @@ describe("A quest the threat check holds (Survival Threat.Quest)", function()
     { "its objectives, in the log, unfinished: left as threat", el("complete", HELD), { [HELD] = true }, {}, nil, "threat" },
     { "its turn-in, not ready: left as threat", el("turnin", HELD), { [HELD] = true }, {}, nil, "threat" },
     { "its turn-in once finished: open", el("turnin", HELD), { [HELD] = true }, { [HELD] = true }, "open", nil },
-    { "its accept: open (taking it costs nothing)", el("accept", HELD), {}, {}, "open", nil },
+    { "its accept, held until before it turns grey: open (taking it costs nothing)", el("accept", HELD), {}, {}, "open", nil },
+    { "its accept, held until it is grey: left as threat", el("accept", GREY_BY_THEN), {}, {}, nil, "threat" },
+    { "its accept, held with no level that frees it: left as threat", el("accept", FOR_GOOD), {}, {}, nil, "threat" },
     { "a quest not held: its objectives open", el("complete", SAFE), { [SAFE] = true }, {}, "open", nil },
   }
   for _, c in ipairs(CASES) do
     it(c[1], function()
-      local status, why = Port.Element(c[2], ctx, stateWith(c[3], c[4], { [HELD] = 32 }))
+      local status, why = Port.Element(c[2], ctx, stateWith(c[3], c[4], { [HELD] = 32, [GREY_BY_THEN] = 38, [FOR_GOOD] = true }))
       expect({ status or "nil", why or "nil" }).to_equal({ c[5] or "nil", c[6] or "nil" })
     end)
   end

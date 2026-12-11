@@ -18,7 +18,7 @@ ns.SourceAdapters.RestedXPTravel = {
   provides = { TravelSource = TravelSource },
   probe = function()
     local data = ns.RXPTravel
-    if not data then return false, "no RestedXP travel data vendored" end
+    if not data then return false, "no RestedXP travel data in Tauracle_Data (node tools/data.mjs)" end
     local flights = 0
     for _, times in pairs(data.flights or {}) do
       for _ in pairs(times) do flights = flights + 1 end

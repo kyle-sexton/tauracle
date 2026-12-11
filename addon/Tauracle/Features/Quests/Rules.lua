@@ -53,6 +53,11 @@ local CHECKS = {
     for _, id in ipairs(single) do if who.done(id) then return nil end end
     return "needs one of quests " .. table.concat(single, ", ") .. " turned in first"
   end },
+  { "item", function(q, _, who)
+    local item = q.startItem
+    if not (item and item.rewardOf and who.items) or (who.items(item.id) or 0) > 0 then return nil end
+    return "needs " .. (item.name or ("item " .. item.id)) .. ", the reward of quest " .. table.concat(item.rewardOf, " or ")
+  end },
   { "parent", function(_, r, who)
     local parent = r and r.parent
     if parent and parent > 0 and not who.inLog(parent) then return "needs quest " .. parent .. " in your quest log" end

@@ -1,0 +1,13 @@
+{
+  "areas": {
+    "2257": {
+      "name": "Deeprun Tram",
+      "points": [
+        { "uiMapId": 1453, "x": 69.12, "y": 30.76 },
+        { "uiMapId": 1455, "x": 78.0, "y": 51.4 }
+      ],
+      "reason": "The client has no map of the Deeprun Tram: Map.db2 row 369 (Deeprun Tram, area 2257) has no UiMapAssignment row and no UiMap of its own in build 1.60.1.71309, and QuestieDB maps area 2257 to no uiMap, so an NPC or object that spawns only inside can be placed nowhere. Its places are the two tram entrances, where RestedXP's Forever guides enter it with .subzone 2257: Stormwind 1453/0,522.000,-8352.101 (Alliance-1-13_Human.lua, Alliance-11-20.lua twice, dungeon/Alliance-11-20.lua; 522.12,-8352.80 and 521.98,-8353.25 in the Mage guides; Map.db2 row 369's corpse point -8349.2,517.3 lies 5 yards off) and Ironforge 1455/0,-1330.28,-4840.430 (Alliance-1-14_DwarfGnome.lua three times; -4843.6 in Alliance-11-20.lua). QuestieDB's dungeons.lua entrances (1519 71.98,27.61 and 1537 84.1,53.1) sit about 200 and 50 yards off in the Forever frames and are outvoted.",
+      "check": "UNVERIFIED in game: on an Alliance character with Deeprun Rat Roundup (6661) to accept, the arrow leads to the tram portal in Stormwind's Dwarven District or Ironforge's Tinker Town and hides once the loading screen puts you inside."
+    }
+  }
+}

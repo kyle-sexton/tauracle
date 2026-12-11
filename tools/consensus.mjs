@@ -142,9 +142,47 @@ export function parseTooltip(json) {
 const LINK_KINDS = { item: 'item', npc: 'npc', object: 'object', faction: 'reputation', spell: 'spell' };
 const MAPPER_KINDS = { 1: 'npc', 2: 'object' };
 
+function topRows(html, start) {
+  const rows = [];
+  const tag = /<(\/?)(table|tr)\b[^>]*>/g;
+  tag.lastIndex = start;
+  let depth = 0;
+  let open = -1;
+  for (let m = tag.exec(html); m; m = tag.exec(html)) {
+    const [, close, name] = m;
+    if (name === 'table') depth += close ? -1 : 1;
+    else if (depth === 1 && !close) open = m.index;
+    else if (depth === 1 && close && open >= 0) { rows.push(html.slice(open, m.index)); open = -1; }
+    if (depth === 0) break;
+  }
+  return rows;
+}
+
+function objectiveRow(row) {
+  const td = row.slice(row.indexOf('<td'));
+  if (/\(Provided\)|>Provided</.test(td) || /class="money/.test(td)) return null;
+  const qty = /data-icon-list-quantity="(\d+)"/.exec(row);
+  const count = qty ? Number(qty[1]) : null;
+  if (/id="npcgroup-\d+"/.test(td)) {
+    const heading = /<a class="disclosure[^"]*"[^>]*>([\s\S]*?)<\/a>\s*(?:&nbsp;|\s)*\((\d+)\)/.exec(td);
+    const group = [...new Set([...td.matchAll(/\/npc=(\d+)/g)].map((m) => Number(m[1])))];
+    return { kind: 'npc', id: null, name: heading ? plain(heading[1]) : '', count: heading ? Number(heading[2]) : count, group };
+  }
+  const link = /<a href="[^"]*\/(item|npc|object|faction|spell)=(\d+)[^"]*"[^>]*>([^<]+)<\/a>/.exec(td);
+  if (link) return { kind: LINK_KINDS[link[1]], id: Number(link[2]), name: decode(link[3]).trim(), count };
+  const name = plain(td.replace(/<span class="icon-list-quantity-wrapper"[\s\S]*?<\/span>\s*\)?\s*<\/span>/, '')).replace(/\s*\(\d+\)\s*$/, '').trim();
+  const icon = /<a href="[^"]*\/(item|npc|object|faction|spell)=(\d+)[^"]*"/.exec(row);
+  if (icon) return { kind: LINK_KINDS[icon[1]], id: Number(icon[2]), name, count };
+  return name ? { kind: 'event', id: null, name, count } : null;
+}
+
+const addedEnds = (info) => new Set((info.envChange?.lines ?? []).map((l) => /^Quest givers: adds Ends at (.+)$/.exec(l)?.[1]).filter(Boolean));
+
 /**
- * A Wowhead quest page's raw HTML -> { id, name, objectives: [{kind, id, name, count}], start, end, sources }.
- * start/end: { kind, id, name, points } (points from the page's map, [] when it has none). sources: the map's
+ * A Wowhead quest page's raw HTML -> { id, name, objectives: [{kind, id, name, count, group?}], start, end, sources }.
+ * start/end: { kind, id, name, points } (points from the page's map, [] when it has none), the first on the map, except
+ * an end its Forever change log adds ('Quest givers: adds Ends at <name>'); a start stays the first, since an added
+ * giver serves other races; such an end sets endAdded. sources: the map's
  * per-objective spots, [{ kind, id, name, item, points }]. Points are { uiMapId, x, y } in 0-1 map units; a zone
  * `areas` (areaMap) lacks keeps no points.
  */
@@ -157,16 +195,15 @@ export function parseQuestPage(html, areas) {
   const table = html.indexOf('<table class="icon-list">', h1);
   const objectives = [];
   if (table >= 0 && (description < 0 || table < description)) {
-    const rows = html.slice(table, html.indexOf('</table>', table)).split('<tr').slice(1);
-    for (const row of rows) {
-      const td = row.slice(row.indexOf('<td'));
-      const link = /<a href="[^"]*\/(item|npc|object|faction|spell)=(\d+)[^"]*"[^>]*>([^<]+)<\/a>/.exec(td);
-      if (!link || /\(Provided\)|>Provided</.test(td)) continue;
-      const qty = /data-icon-list-quantity="(\d+)"/.exec(row);
-      objectives.push({ kind: LINK_KINDS[link[1]], id: Number(link[2]), name: decode(link[3]).trim(), count: qty ? Number(qty[1]) : null });
+    const grouped = new Set();
+    for (const row of topRows(html, table)) {
+      const o = objectiveRow(row);
+      if (!o || (o.kind === 'npc' && grouped.has(o.id))) continue;
+      for (const id of o.group ?? []) grouped.add(id);
+      objectives.push(o);
     }
   }
-  const ends = { start: null, end: null };
+  const listed = { start: [], end: [] };
   const sources = [];
   const mapper = /new Mapper\(/.exec(html);
   if (mapper) {
@@ -177,20 +214,24 @@ export function parseQuestPage(html, areas) {
         const points = uiMapId ? (p.coords ?? (p.coord ? [p.coord] : [])).map((c) => pct(c, uiMapId)) : [];
         const kind = MAPPER_KINDS[p.type] ?? 'npc';
         if (p.point === 'start' || p.point === 'end') {
-          const prior = ends[p.point];
-          ends[p.point] = prior && prior.id === p.id ? { ...prior, points: [...prior.points, ...points] } : prior ?? { kind, id: p.id, name: p.name, points };
+          const list = listed[p.point];
+          const prior = list.find((e) => e.id === p.id);
+          if (prior) prior.points.push(...points);
+          else list.push({ kind, id: p.id, name: p.name, points });
         } else if (p.item || p.point === 'requirement' || p.point === 'sourcerequirement') {
           sources.push({ kind, id: p.id, name: p.name, item: p.item ?? null, points });
         }
       }
     }
   }
+  const added = listed.end.find((e) => addedEnds(info).has(e.name));
+  const ends = { start: listed.start[0] ?? null, end: added ?? listed.end[0] ?? null };
   for (const [which, icon] of [['start', 'quest-start'], ['end', 'quest-end']]) {
     if (ends[which]) continue;
     const m = new RegExp(`\\[icon name=${icon}\\][^\\[]*\\[url=\\\\?/forever\\\\?/(npc|object|item)=(\\d+)[^\\]]*\\]([^\\[]+)\\[`).exec(html);
     if (m) ends[which] = { kind: LINK_KINDS[m[1]], id: Number(m[2]), name: m[3], points: [] };
   }
-  return { id: Number(g[1]), name: info.name, objectives, start: ends.start, end: ends.end, sources };
+  return { id: Number(g[1]), name: info.name, objectives, start: ends.start, end: ends.end, sources, ...(added && ends.end === added && { endAdded: true }) };
 }
 
 /**
@@ -202,7 +243,7 @@ export function parseMapperData(html) {
   if (!m && /\$\.extend\(g_(?:npcs|objects)\[\d+\]/.test(html)) return [];
   if (!m) throw new ParseError('page has no g_mapperData');
   const data = jsonAt(html, m.index + m[0].length);
-  return Object.values(data).flat().flatMap((z) => (z.coords ?? []).map((c) => pct(c, z.uiMapId)));
+  return Object.values(data).flat().flatMap((z) => (z.coords ?? []).filter(([x, y]) => x !== 0 || y !== 0).map((c) => pct(c, z.uiMapId)));
 }
 
 /** Every `new Listview({... id: '<id>' ... data: [...]})` of a page -> { <id>: rows }; calls whose data is a variable are skipped. */
@@ -274,7 +315,8 @@ const points = (list) => (list ?? []).filter((p) => Number.isFinite(p.uiMapId)).
 
 /** A data/quests row -> the common shape. Its objective `count` is deliberately not read (see the header). */
 export function fromQuestie(row) {
-  const objectives = (row.objectives ?? []).map((o) => ({ kind: QUESTIE_KINDS[o.kind] ?? o.kind, id: o.id ?? null, name: o.name ?? o.text ?? '' }));
+  const objectives = (row.objectives ?? []).map((o) => ({ kind: QUESTIE_KINDS[o.kind] ?? o.kind, id: o.id ?? null, name: o.name ?? o.text ?? '',
+    ...(o.kind === 'killcredit' && o.npcs?.length && { group: o.npcs }) }));
   const locations = {};
   const sources = {};
   for (const o of row.objectives ?? []) {
@@ -283,8 +325,43 @@ export function fromQuestie(row) {
     if (o.points?.length) locations[key] = points(o.points);
     if (o.kind === 'item' && o.npcs?.length) sources[o.id] = o.npcs.map((id) => ({ kind: 'npc', id })).sort(byKindId);
   }
-  const end = (list) => (list?.length ? { kind: null, id: null, points: points(list) } : undefined);
-  return { objectives, start: end(row.starts), end: end(row.ends), locations, itemSources: sources };
+  const end = (list, givers) => (list?.length ? { kind: null, id: null, points: points(list), ...(givers?.length && { givers }) } : undefined);
+  return { objectives, start: end(row.starts, row.starters), end: end(row.ends, row.finishers), locations, itemSources: sources, sourceItems: row.sourceItems ?? [],
+    vendorItems: row.vendorItems ?? [] };
+}
+
+export async function questieSourceItems(addonsDir) {
+  const { loadQuestieDB } = await import('./questie.mjs');
+  const { globalAsJson } = await import('./lua.mjs');
+  const { lua } = await loadQuestieDB(addonsDir, { faction: 'Horde' });
+  try {
+    await lua.doString(`__s = {} local Q, I = LibQuestieDB.Quest, LibQuestieDB.Item for _, id in ipairs(Q.GetAllIds()) do
+      local list, sold = {}, {} local one = Q.Get(id, "sourceItemId") if type(one) == "number" and one > 0 then list[#list + 1] = one end
+      for _, it in ipairs(Q.Get(id, "requiredSourceItems") or {}) do list[#list + 1] = it end
+      for _, it in ipairs((Q.Get(id, "objectives") or {})[3] or {}) do
+        local vendors = I.Get(it[1], "vendors") if vendors and #vendors > 0 then sold[#sold + 1] = it[1] end
+      end
+      if #list > 0 or #sold > 0 then __s[tostring(id)] = { sourceItems = list, vendorItems = sold } end end`);
+    const rows = Object.entries(await globalAsJson(lua, '__s') ?? {});
+    return new Map(rows.map(([id, r]) => [Number(id), { sourceItems: Object.values(r.sourceItems ?? {}), vendorItems: Object.values(r.vendorItems ?? {}) }]));
+  } finally {
+    lua.global.close();
+  }
+}
+
+const unionPoints = (a = [], b = []) => [...a, ...b.filter((p) => !a.some((q) => q.uiMapId === p.uiMapId && q.x === p.x && q.y === p.y))];
+const unionIds = (a = [], b = []) => [...new Set([...a, ...b])];
+
+export function questieRows(maps) {
+  const rows = new Map();
+  for (const m of maps) {
+    for (const q of m.quests ?? []) {
+      const prior = rows.get(q.id);
+      rows.set(q.id, prior ? { ...prior, starts: unionPoints(prior.starts, q.starts), ends: unionPoints(prior.ends, q.ends),
+        starters: unionIds(prior.starters, q.starters), finishers: unionIds(prior.finishers, q.finishers) } : q);
+    }
+  }
+  return rows;
 }
 
 /**
@@ -309,15 +386,18 @@ export function compareObjectives(a, b, { byName = false } = {}) {
   if (!a || !b) return undefined;
   const use = (list) => list.filter((o) => o.id != null || byName);
   const left = use(a);
-  const right = [...use(b)];
+  const right = use(b).map((r, at) => ({ r, at }));
   const diffs = [];
+  const order = [];
   for (const o of left) {
-    const i = right.findIndex((r) => r.kind === o.kind && (o.id != null && r.id != null ? o.id === r.id : sameName(o.name, r.name)));
+    const i = right.findIndex(({ r }) => r.kind === o.kind && (o.id != null && r.id != null ? o.id === r.id : sameName(o.name, r.name)));
     if (i < 0) { diffs.push(`only-first ${o.kind}:${o.id ?? norm(o.name)}`); continue; }
-    const [r] = right.splice(i, 1);
+    const [{ r, at }] = right.splice(i, 1);
+    order.push(at);
     if (Number.isFinite(o.count) && Number.isFinite(r.count) && o.count !== r.count) diffs.push(`count ${o.kind}:${o.id ?? norm(o.name)} ${o.count}/${r.count}`);
   }
-  for (const r of right) diffs.push(`only-second ${r.kind}:${r.id ?? norm(r.name)}`);
+  for (const { r } of right) diffs.push(`only-second ${r.kind}:${r.id ?? norm(r.name)}`);
+  if (!diffs.length && order.some((at, i) => i > 0 && at < order[i - 1])) diffs.push('order');
   return diffs.length > 0;
 }
 
@@ -331,6 +411,8 @@ export function comparePoints(a, b) {
 /** Start or end: the NPC/object id differs, or the spots disagree (same id beyond the radius, or no id on one side). */
 export function compareEndpoint(a, b) {
   if (!a || !b) return undefined;
+  const giver = (named, listed) => named.kind === 'npc' && named.id != null && listed.givers?.includes(named.id);
+  if (giver(a, b) || giver(b, a)) return false;
   if (a.id != null && b.id != null && (a.id !== b.id || a.kind !== b.kind)) return true;
   return comparePoints(a.points, b.points);
 }
@@ -440,9 +522,10 @@ function show(kind, v) {
  * event: explore, escort), which no such page lists, after its own, as QuestieDB lists them last. The game's list is
  * the whole quest log, so it stays as it is.
  */
-function withIdless(override, questie = []) {
+function withIdless(override, questie = [], tooltip = null) {
   if (override.source === 'game') return override;
-  const has = (o) => override.value.some((w) => w.kind === o.kind && sameName(w.name, o.name));
+  const rows = (name) => Math.max(1, tooltip?.filter((r) => sameName(r.name, name)).length ?? 0);
+  const has = (o) => override.value.filter((w) => sameName(w.name, o.name)).length >= rows(o.name);
   const kept = questie.filter((o) => o.id == null && !has(o));
   return kept.length ? { ...override, value: [...override.value, ...kept] } : override;
 }
@@ -450,6 +533,45 @@ function withIdless(override, questie = []) {
 const TARGET_KINDS = new Set(['npc', 'object']);
 const nameWords = (name) => new Set(norm(name ?? '').split(/[^a-z0-9']+/).filter((w) => w.length >= 4).map((w) => w.replace(/'s$/, '').replace(/s$/, '')));
 const sharesWord = (a, b) => { const words = nameWords(b); return [...nameWords(a)].some((w) => words.has(w)); };
+
+export function pageObjectives(rows, questie = [], { spawnless = [], tooltip = null, sourceItems = [] } = {}) {
+  const used = new Set();
+  const free = (test) => questie.findIndex((x, i) => !used.has(i) && test(x));
+  const copy = (x, o) => ({ kind: x.kind, id: x.id, name: x.name, ...(Number.isFinite(o.count) && { count: o.count }) });
+  const unlisted = (o) => o.kind === 'event' && tooltip?.length > 0 && !tooltip.some((r) => sameName(r.name, o.name));
+  const page = rows.filter((o) => !unlisted(o) && !(o.kind === 'item' && sourceItems.includes(o.id) && !questie.some((x) => x.kind === 'item' && x.id === o.id)));
+  const out = page.map((o) => ({ ...o }));
+  const filled = new Set();
+  for (const o of out) {
+    const i = o.id == null ? -1 : free((x) => x.id === o.id && x.kind === o.kind);
+    if (i >= 0) used.add(i);
+  }
+  const listedRows = (name) => tooltip?.filter((r) => sameName(r.name, name)).length ?? 0;
+  out.forEach((o, k) => {
+    if (o.group) {
+      const i = free((x) => x.kind === 'npc' && x.id != null && (o.group.includes(x.id) || x.group?.some((m) => o.group.includes(m))));
+      const { group: _, ...rest } = o;
+      out[k] = i >= 0 ? { ...copy(questie[i], o), name: o.name } : { ...rest, kind: 'event' };
+      if (i >= 0) used.add(i);
+      filled.add(k);
+    } else if (o.id != null && !questie.some((x) => x.id === o.id && x.kind === o.kind)) {
+      const i = free((x) => x.id == null && sameName(x.name, o.name));
+      if (i < 0 || listedRows(o.name) > 1) return;
+      used.add(i);
+      if (spawnless.includes(objectiveKey(o))) out[k] = copy(questie[i], o);
+    }
+  });
+  const open = () => out.map((_, k) => k).filter((k) => page[k].id == null && !filled.has(k));
+  const pair = (k, i) => { used.add(i); out[k] = copy(questie[i], out[k]); filled.add(k); };
+  for (const k of open()) { const i = free((x) => sameName(x.name, out[k].name)); if (i >= 0) pair(k, i); }
+  for (const k of open()) {
+    const hits = questie.map((_, i) => i).filter((i) => !used.has(i) && sharesWord(questie[i].name, out[k].name));
+    if (hits.length === 1) pair(k, hits[0]);
+  }
+  const left = questie.map((_, i) => i).filter((i) => !used.has(i));
+  open().slice(0, left.length).forEach((k, j) => pair(k, left[j]));
+  return out;
+}
 
 /**
  * An objective whose NPC or object Wowhead maps no spawn for (`spawnless`, a kill-credit dummy such as npc 10541) takes
@@ -486,16 +608,20 @@ function placedItem(e, itemSpots) {
 /** An observed seenAt as an ISO date: the game writes time() (epoch seconds); 0 or none is no date. */
 const seenDate = (seenAt) => (typeof seenAt === 'number' ? (seenAt > 0 ? new Date(seenAt * 1000).toISOString() : null) : seenAt ?? null);
 
+const byMapOver = (points, baseline = []) => [...points, ...baseline.filter((p) => !points.some((w) => w.uiMapId === p.uiMapId))];
+
 /**
  * Decides every field of one quest. `wowhead` is the parsed quest page plus { url, checkedAt, items: {itemId:
  * {sources, url, checkedAt}}, spots: {key: {points, url, checkedAt}}, spawnless: [key of an
  * objective NPC or object whose read page maps no spawn] } or null; `game` an observed entry or null;
  * `questie` a data/quests row or null; `foreverdb` { seen, start, end, url, checkedAt } or null; `itemSpots` where each
- * item that starts or ends the quest comes from (placedItem); `uiMaps` the client's map types for decide.
+ * item that starts or ends the quest comes from (placedItem); `uiMaps` the client's map types for decide. An end the page's
+ * Forever change log adds (endAdded) ranks ForeverDB's end as unseen, since ForeverDB carries Classic givers (CMaNGOS).
  */
-export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSpots = {}, uiMaps = null, observedFile = 'data/observed/quests.json' }) {
+export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSpots = {}, uiMaps = null, tooltip = null, observedFile = 'data/observed/quests.json' }) {
   const q = questie ? fromQuestie(questie) : null;
   const named = [...(wowhead?.objectives ?? []), ...(q?.objectives ?? [])];
+  const listed = wowhead ? pageObjectives(wowhead.objectives, q?.objectives, { spawnless: wowhead.spawnless, tooltip, sourceItems: q?.sourceItems }) : [];
   const g = game ? fromGame(game, named) : null;
   const wh = wowhead ? { url: wowhead.url, checkedAt: wowhead.checkedAt } : null;
   const gm = game ? { file: observedFile, checkedAt: seenDate(game.seenAt) } : null;
@@ -503,29 +629,30 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSp
   const fields = {};
   fields.objectives = {
     game: g && { value: g.objectives, ...gm },
-    wowhead: wowhead && { value: wowhead.objectives, ...wh },
+    wowhead: listed.length > 0 && { value: listed, ...wh },
     questie: q && { value: q.objectives, ...qs },
   };
   for (const end of ['start', 'end']) {
     fields[end] = {
       wowhead: wowhead?.[end] && { value: placedItem(wowhead[end], itemSpots), ...wh },
       questie: q?.[end] && { value: q[end], ...qs },
-      foreverdb: foreverdb?.[end] && { value: placedItem(foreverdb[end], itemSpots), seen: foreverdb.seen, url: foreverdb.url, checkedAt: foreverdb.checkedAt },
+      foreverdb: foreverdb?.[end] && { value: placedItem(foreverdb[end], itemSpots), seen: end === 'end' && wowhead?.endAdded ? false : foreverdb.seen, url: foreverdb.url, checkedAt: foreverdb.checkedAt },
     };
   }
   const keyed = new Map();
   for (const o of [...(wowhead?.objectives ?? []), ...(q?.objectives ?? []), ...(g?.objectives ?? [])]) if (o.id != null) keyed.set(objectiveKey(o), o);
   for (const [key, o] of [...keyed].sort(([a], [b]) => a.localeCompare(b))) {
     const spot = wowhead?.spots?.[key];
+    const sold = o.kind === 'item' && q?.vendorItems.includes(o.id);
     fields[`location:${key}`] = {
       game: g?.poi && keyed.size === 1 ? { value: g.poi, ...gm } : undefined,
-      wowhead: spot?.points?.length ? { value: spot.points, url: spot.url, checkedAt: spot.checkedAt } : undefined,
+      wowhead: spot?.points?.length && !sold ? { value: spot.points, url: spot.url, checkedAt: spot.checkedAt } : undefined,
       questie: q?.locations[key] && { value: q.locations[key], ...qs },
     };
     if (o.kind === 'item') {
       const item = wowhead?.items?.[o.id];
       fields[`itemSource:${o.id}`] = {
-        wowhead: item?.sources?.length ? { value: item.sources, url: item.url, checkedAt: item.checkedAt } : undefined,
+        wowhead: item?.sources?.length && !sold ? { value: item.sources, url: item.url, checkedAt: item.checkedAt } : undefined,
         questie: q?.itemSources[o.id] && { value: q.itemSources[o.id], ...qs },
       };
     }
@@ -541,9 +668,11 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, itemSp
       lines.push(`quest=${questId} field=${field} ${d.disagree.length ? 'disagree' : 'differs'} winner=${d.winner}${d.override ? ' override=yes' : ''}${d.tieBreak ? ` tiebreak="${d.tieBreak}"` : ''}${d.unresolved ? ' unresolved=yes' : ''}${d.lowConfidence ? ' lowConfidence=yes' : ''} ${values}`);
     }
     if (d.override && kind === 'objectives' && !d.unresolved) {
-      const t = retarget(withIdless(d.override, q?.objectives), q, wowhead?.spawnless, questId);
+      const t = retarget(withIdless(d.override, q?.objectives, tooltip), q, wowhead?.spawnless, questId);
       lines.push(...t.lines);
       overrides[field] = t.override;
+    } else if (d.override && kind === 'location' && d.winner === 'wowhead' && !d.override.lowConfidence) {
+      overrides[field] = { ...d.override, value: byMapOver(d.override.value, candidates.questie?.value) };
     } else if (d.override) overrides[field] = d.override;
   }
   return { lines, overrides };
@@ -692,7 +821,7 @@ export async function runConsensus(deps) {
               wowhead.items[o.id] = { sources, url: pageUrl('item', o.id), checkedAt: headerDate(itemPage.text) };
               from = sources;
             }
-          } else if (o.kind === 'npc' || o.kind === 'object') from = [o];
+          } else if ((o.kind === 'npc' || o.kind === 'object') && o.id != null) from = [o];
           if (mapped.length || !from.length) continue;
           const spots = await sourceSpots(quest, `objective=${key}`, from, force);
           const found = spots.filter((s) => s.points.length);
@@ -724,7 +853,7 @@ export async function runConsensus(deps) {
       if (Object.keys(quest.failed).length) entry.failed = quest.failed;
       if (Object.keys(entry).length) nextState[questId] = entry;
       else delete nextState[questId];
-      const decided = decideQuest({ questId, wowhead, game, questie: row, foreverdb: fdb, itemSpots: items, uiMaps });
+      const decided = decideQuest({ questId, wowhead, game, questie: row, foreverdb: fdb, itemSpots: items, uiMaps, tooltip: tip?.requirements ?? null });
       lines.push(...decided.lines);
       const n = Object.keys(decided.overrides).length;
       lines.push(`quest=${questId} page=${wowhead ? why : 'none'} sources=${['game', 'wowhead', 'questie', 'foreverdb'].filter((s, i) => [game, wowhead, row, fdb][i]).join(',') || 'none'} overrides=${n}`);
@@ -794,8 +923,10 @@ async function consensusMain(cli) {
   const areas = areaMap(readFileSync(join(questieDir, 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
   const maps = readQuestData(cli.data ?? join(repoRoot, 'data', 'quests'));
   if (!maps.length) throw new Error(`no QuestieDB quest data in ${cli.data ?? 'data/quests'} (node tools/questie.mjs)`);
-  const questie = new Map();
-  for (const m of maps) for (const q of m.quests ?? []) if (!questie.has(q.id)) questie.set(q.id, q);
+  const questie = questieRows(maps);
+  if (addons && existsSync(join(addons, 'QuestieDB'))) {
+    for (const [id, items] of await questieSourceItems(addons)) if (questie.has(id)) questie.set(id, { ...questie.get(id), ...items });
+  }
   const observedPath = cli.observed ?? join(repoRoot, 'data', 'observed', 'quests.json');
   const observed = readJson(observedPath, {});
   if (!existsSync(observedPath)) console.log(`skipped source=game reason="no ${observedPath}"`);
@@ -844,7 +975,7 @@ async function consensusMain(cli) {
   };
   const result = await runConsensus({
     questIds, questie, observed, questieVersion, areas, read, cached, foreverdb, uiMaps,
-    state: readJson(statePath, {}), existing: readJson(overridesPath, {}), merge: Boolean(cli.quest !== undefined || cli.all),
+    state: readJson(statePath, {}), existing: readJson(overridesPath, {}), merge: true,
     progress: (line) => console.log(line), checkpoint: cli.all && !dryRun ? write : null,
     maxPages: cli['max-pages'] === undefined ? Infinity : Number(cli['max-pages']), now: () => new Date().toISOString(),
     tooltipMaxAgeDays: cli['tooltip-max-age'] === undefined ? 1 : Number(cli['tooltip-max-age']),

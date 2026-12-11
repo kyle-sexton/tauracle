@@ -13,6 +13,7 @@
 -- loads: addon/Tauracle/Kernel/Journal.lua
 -- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
+-- loads: addon/Tauracle/Sources/Quests/Port.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
 -- loads: addon/Tauracle/Features/Quests/Dump.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua

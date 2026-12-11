@@ -103,6 +103,17 @@ function Objectives.Where(o, uiMapId, x, y)
   return { text = "random drop from " .. names(list) .. chance, brief = "random drop" }
 end
 
+function Objectives.Places(o)
+  local src = itemSource(o)
+  local out = {}
+  for _, rows in ipairs(src and { src.npcs, src.objects } or { { o } }) do
+    for _, r in ipairs(rows) do
+      for _, p in ipairs(r.points or {}) do out[#out + 1] = p end
+    end
+  end
+  return out
+end
+
 local function tipLines(q, o)
   local icon = ICON[o.kind]
   local lines = { { q.name }, { (icon and ("|T" .. icon .. ":12|t ") or "") .. Objectives.Text(o), 1, 1, 1 } }

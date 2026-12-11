@@ -1,0 +1,251 @@
+local ns, H = __addon_ns, __harness
+local api, Port, Fill, Rules = ns.ClientApi, ns.RoutePort, ns.RouteFill, ns.QuestRules
+local route = ns.Facade.Route
+local log, player = H.log, H.player
+
+api.WatchWorldMap = function() end
+api.QuestObjectiveProgress = function(q, i)
+  local o = log.inLog[q] and log.objectives[q] and log.objectives[q][i]
+  if not o then return nil end
+  return "", o.have or 0, o.need or 1
+end
+
+local zoneMin = {}
+for _, row in pairs(TauracleData.zones) do
+  if row[2] == 0 and row[1] and row[1] > 0 and row[3] and row[3] > 0 then zoneMin[row[1]] = row[3] end
+end
+
+local infos = {}
+local function info(q)
+  if infos[q] == nil then
+    local a = ns.Sources:Ask("QuestSource", "Quest", q)
+    infos[q] = (a and a.value) or false
+  end
+  return infos[q] or nil
+end
+local npcs = {}
+local function npc(id)
+  if npcs[id] == nil then
+    local a = ns.Sources:Ask("QuestSource", "Npc", id)
+    npcs[id] = (a and a.value) or false
+  end
+  return npcs[id] or nil
+end
+
+local function world(p)
+  if not (p and p.uiMapId and p.x) then return nil end
+  local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
+  return x and { x = x, y = y, inst = inst } or nil
+end
+local function yards(a, b)
+  if not (a and b) or a.inst ~= b.inst then return nil end
+  return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+end
+
+local function nearestOf(w, ids, points)
+  local best
+  local function try(p)
+    local d = yards(w, world(p))
+    if d and (not best or d < best) then best = d end
+  end
+  for _, id in ipairs(ids or {}) do
+    local n = npc(id)
+    for _, p in ipairs(n and n.points or {}) do try(p) end
+  end
+  for _, p in ipairs(points or {}) do try(p) end
+  return best
+end
+
+local look = {
+  mob = function(id) return ns.Mobs and ns.Mobs:Mob(id) end,
+  dropRate = function(itemId, npcId)
+    local a = ns.Sources:Ask("QuestSource", "DropRate", itemId, npcId)
+    return a and a.value
+  end,
+}
+
+function __walk(s)
+  local NEED = s.need
+  log.done, log.inLog, log.complete, log.objectives = {}, {}, {}, {}
+  log.level, log.xp, log.max = s.level, s.xp, NEED[s.level]
+  for _, q in ipairs(s.done) do log.done[q] = true end
+  local inferred = {}
+  local logged = {}
+  for _, q in ipairs(s.log) do logged[q.id] = true end
+  for _, q in ipairs(s.abandoned or {}) do logged[q] = true end
+  local c = { class = s.class, race = s.race, faction = s.faction, level = s.level, game = "FOREVER", variant = "standard" }
+  local chain = Port.Chain(ns.GeneratedRoute.guides, c)
+  local markAt = s.mark and s.mark.id and Port.Find(chain, s.mark.id) or nil
+  local chainAt = {}
+  for i, step in ipairs(chain) do chainAt[step.id] = i end
+  local function inGap(step)
+    local from, to = string.match(step.guide or "", "^(%d+)%-(%d+)")
+    from, to = tonumber(from), tonumber(to)
+    return from ~= nil and from <= s.inferTo and to >= s.inferFrom
+  end
+  if s.doneBeforeMark and markAt then
+    for i = 1, markAt - 1 do
+      for _, e in ipairs(inGap(chain[i]) and chain[i].elements or {}) do
+        if e.questId and not logged[e.questId] and not log.done[e.questId] then
+          log.done[e.questId] = true
+          inferred[#inferred + 1] = e.questId
+        end
+      end
+    end
+  end
+  table.sort(inferred)
+  for _, q in ipairs(s.log) do
+    log.inLog[q.id], log.done[q.id] = true, nil
+    if q.complete then log.complete[q.id] = true end
+    log.objectives[q.id] = q.objectives
+  end
+  local known = {}
+  for _, id in ipairs(s.spells or {}) do known[id] = true end
+  api.KnownSpell = function(id) return known[id] == true end
+  local skipped = H.skipped
+  for k in pairs(skipped) do skipped[k] = nil end
+  for k, v in pairs(s.skipped or {}) do skipped[k] = v end
+  local abandoned, red = {}, {}
+  for _, q in ipairs(s.abandoned or {}) do abandoned[q] = 1 end
+  for _, q in ipairs(s.red or {}) do red[q] = true end
+  TauracleCharacter = { mode = s.mode or "fast", safe = false, schema = 1, flights = s.flights,
+    route = { mark = { standard = s.mark }, abandoned = abandoned, red = red } }
+  ns.ThreatHolds:Forget()
+  ns.ThreatHolds.journaled = {}
+  local function stand(p)
+    local w = world(p)
+    if w then player.x, player.y, player.inst, player.map = w.x, w.y, w.inst, p.uiMapId end
+    return w
+  end
+  stand(s.at)
+
+  local function gain(n)
+    n = math.floor(n)
+    while n > 0 and log.level < s.to do
+      local take = math.min(n, NEED[log.level] - log.xp)
+      log.xp, n = log.xp + take, n - take
+      if log.xp >= NEED[log.level] then log.level, log.xp = log.level + 1, 0 end
+      log.max = NEED[log.level]
+    end
+  end
+  local function objectivesOf(q) local i = info(q) return i and i.objectives or {} end
+  local function work(q, i)
+    local o = objectivesOf(q)[i]
+    local list = log.objectives[q]
+    if list and list[i] and list[i].done then return end
+    if o then
+      local _, xp = Fill.Work(o, o.count or Fill.COUNT, { look = look, ctx = { level = log.level } })
+      gain(xp or 0)
+    end
+    log.objectives[q] = list or {}
+    log.objectives[q][i] = { have = o and o.count or 1, need = o and o.count or 1, done = true }
+  end
+  local function finish(q)
+    for i = 1, math.max(#objectivesOf(q), #(log.objectives[q] or {})) do work(q, i) end
+    log.complete[q] = true
+  end
+
+  local out, lastKey, repeats, stuck = {}, nil, 0, {}
+  local NOW = 2000
+  api.Now = function() return NOW end
+  while log.level < s.to and #out < s.limit do
+    NOW = NOW + 600
+    route.lastId, route.current = false, nil
+    local ok, cur = pcall(route.Refresh, route)
+    if not ok then out[#out + 1] = { error = tostring(cur), level = log.level } break end
+    if not cur then out[#out + 1] = { ended = true, level = log.level } break end
+    local step = cur.value
+    local _, ctx, st = route:Window()
+    ctx = ctx or route:Context()
+    local e
+    for _, x in ipairs(step.elements or {}) do
+      local status = Port.Element(x, ctx, st)
+      if status == "open" or (status == "unfinished" and not x.skipIfIncomplete) then e = x break end
+    end
+    local view = route:View(step, ctx, st)
+    local aim = route:Aim(step, ctx)
+    local plan = route.plan
+    local pin = route:Point(step)
+    local q = e and e.questId
+    local qi = q and info(q)
+    local row = { beforeMark = markAt ~= nil and chainAt[step.id] ~= nil and chainAt[step.id] < markAt or nil, id = step.id, guide = step.guide, variant = step.variant, inserted = cur.inserted == true,
+      guided = cur.guided and cur.guided.id or nil, level = log.level, xp = log.xp, text = view.text, where = view.where,
+      kind = e and e.kind or nil, questId = q, questName = qi and qi.name or nil, questLevel = qi and tonumber(qi.level) or nil,
+      requiredLevel = qi and qi.requiredLevel or nil, location = e and e.location or nil,
+      zone = pin and api.MapName(pin.uiMapId) or nil, pin = pin and { uiMapId = pin.uiMapId, x = pin.x, y = pin.y } or nil,
+      aim = aim and aim.point and { uiMapId = aim.point.uiMapId, x = aim.point.x, y = aim.point.y, name = aim.name, mode = aim.mode } or nil,
+      plan = plan and { kind = plan.kind, to = plan.to } or nil,
+      from = { x = player.x, y = player.y, inst = player.inst, map = player.map } }
+    local target = (aim and aim.point) or pin
+    row.zoneMin = target and zoneMin[target.uiMapId] or nil
+    row.placed = target ~= nil and world(target) ~= nil
+    local tw = world(target)
+    row.yards = tw and yards({ x = player.x, y = player.y, inst = player.inst }, tw) or nil
+    row.crossing = tw ~= nil and player.inst ~= -1 and tw.inst ~= player.inst or nil
+    if qi and tw and (e.kind == "accept" or e.kind == "turnin") then
+      row.toNpc = nearestOf(tw, e.kind == "accept" and qi.starters or qi.finishers, e.kind == "accept" and qi.starts or qi.ends)
+      row.npcs = #((e.kind == "accept" and qi.starters or qi.finishers) or {}) + #((e.kind == "accept" and qi.starts or qi.ends) or {})
+      row.npcIds = (e.kind == "accept" and qi.starters or qi.finishers) or {}
+      local onPath
+      for _, id in ipairs(row.npcIds) do
+        local n = npc(id)
+        for _, path in ipairs(n and n.paths or {}) do
+          for _, p in ipairs(path.points or {}) do
+            local d = yards(tw, world({ uiMapId = path.uiMapId, x = p[1], y = p[2] }))
+            if d and (not onPath or d < onPath) then onPath = d end
+          end
+        end
+      end
+      row.toPath = onPath
+    elseif qi and e.kind == "turnin" then
+      row.npcs = #(qi.finishers or {}) + #(qi.ends or {})
+    end
+    if q then
+      row.grey = Rules.IsGrey(q, row.questLevel, log.level) or nil
+      row.held = st.Held and st:Held(q) or nil
+      row.waits = st.Waits and st:Waits(q) and true or nil
+      row.abandoned = abandoned[q] ~= nil or nil
+    end
+    out[#out + 1] = row
+    if tw then stand(target) end
+
+    local key = tostring(step.id) .. ":" .. tostring(e and e.kind) .. ":" .. tostring(q) .. ":" .. tostring(e and e.objective)
+    repeats = key == lastKey and repeats + 1 or 0
+    lastKey = key
+    if not e or repeats > 2 then
+      row.stuck = true
+      skipped[Port.Key(step)] = true
+    elseif e.kind == "accept" then
+      log.inLog[q] = true
+      local list = {}
+      for i, o in ipairs(objectivesOf(q)) do list[i] = { have = 0, need = o.count or 1, done = false } end
+      log.objectives[q] = list
+      if #list == 0 then log.complete[q] = true end
+    elseif e.kind == "complete" then
+      if e.objective then work(q, e.objective) else finish(q) end
+      local all = true
+      for _, o in ipairs(log.objectives[q] or {}) do if not o.done then all = false end end
+      if all then log.complete[q] = true end
+    elseif e.kind == "turnin" then
+      if not log.complete[q] then finish(q) end
+      local a = ns.Sources:Ask("QuestSource", "Xp", q)
+      local x = a and a.value
+      row.reward = x and Rules.Xp(x.xp, x.level, log.level, 60) or 0
+      gain(row.reward)
+      log.done[q], log.inLog[q], log.complete[q], log.objectives[q] = true, nil, nil, nil
+    elseif e.kind == "xp" then
+      local guard = 0
+      while not (Port.Element(e, ctx, st) == "done") and log.level < s.to and guard < 200 do
+        guard = guard + 1
+        gain(Fill.MobXp(log.level, log.level, "normal") * 10)
+      end
+    elseif e.kind == "fp" then
+      s.flights.known[e.location] = true
+      local id = tonumber(string.match(step.id, "^tauracle:fp:(%d+)$") or "")
+      for _, m in ipairs(id and ns.Flights:Masters() or {}) do
+        if m.id == id then for _, name in ipairs(m.names) do s.flights.known[name] = true end end
+      end
+    end
+  end
+  return { steps = out, inferred = inferred }
+end

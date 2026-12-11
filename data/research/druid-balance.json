@@ -1,12 +1,12 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-10",
   "class": "DRUID",
   "spec": "Balance",
   "sources": [
     {"id": "S1", "title": "Method - WoW Forever Druid Leveling Guide & Talents (by Birra), Balance Build embed; tree, row and max ranks from Method's talent data file ForeverTalentsData-1.60.1-2nov.json", "url": "https://www.method.gg/wow-forever/wow-forever-druid-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S2", "title": "Kami Labs - Balance Druid Levelling Build (Level 10-60), order credited to the Method.gg levelling guide", "url": "https://kami-labs.fr/en/wow-forever/build-druide-equilibre-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
-    {"id": "S3", "title": "Icy Veins - WoW Forever Balance Druid Leveling Guide (by Voulk)", "url": "https://www.icy-veins.com/wow-forever/balance-druid-leveling", "published": "2026-11-04 (updated)", "forever": true},
-    {"id": "S4", "title": "Mobalytics - WoW Forever Balance Druid Leveling Guide 1-60 (by Stoyven); only the level 1-20 tab was readable", "url": "https://mobalytics.gg/wow-forever/classes/balance-druid-leveling-guide-1-60-stoyven", "published": "2026-10-27 (updated)", "forever": true},
+    {"id": "S3", "title": "Icy Veins - WoW Forever Balance Druid Leveling Guide (by Voulk)", "url": "https://www.icy-veins.com/wow-forever/balance-druid-leveling", "published": "2026-11-26 (updated)", "forever": true},
+    {"id": "S4", "title": "Mobalytics - WoW Forever Balance Druid Leveling Guide 1-60 (by Stoyven); only the level 1-20 tab was readable", "url": "https://mobalytics.gg/wow-forever/classes/balance-druid-leveling-guide-1-60-stoyven", "published": "2026-12-04 (updated)", "forever": true},
     {"id": "S5", "title": "Warcraft Tavern - Druid Guide: Talent Builds, Races, Forms & Changes (as read for druid-feral.json)", "url": "https://www.warcrafttavern.com/forever/guides/druid/", "published": "not shown (page sidebar dated 2026-11-17)", "forever": true},
     {"id": "S6", "title": "Blizzard forums - WoW Forever Beta Development Notes, updated November 2 (as read for druid-feral.json)", "url": "https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes/2360696/9", "published": "2026-11-02", "forever": true},
     {"id": "S7", "title": "Icy Veins - WoW Forever Restoration Druid Leveling Guide (by Voulk)", "url": "https://www.icy-veins.com/wow-forever/restoration-druid-leveling", "published": "2026-11-04 (updated)", "forever": true},
@@ -69,8 +69,8 @@
     {"text": "Order is the Balance Build embed on S1, decoded against Method's own talent data file (nodes of all three tabs sorted by id; every point passes the 5-points-per-row gate and max ranks). S2 shows the same 51-point order and says it is taken from the Method.gg guide, so S1 and S2 are one build, not two independent ones; S2's t-string confirms the final ranks. Totals: 41 Balance / 0 Feral Combat / 10 Restoration.", "source": "S1,S2"},
     {"text": "Max ranks: Improved Wrath 5, Genesis 5, Moonglow 3, Nature's Reach 2, Nature's Majesty 2, Nature's Splendor 1, Insect Swarm 1, Improved Moonfire 2, Improved Entangling Roots 3, Nature's Grace 1, Eclipse 3, Vengeance 5, Moonkin Form 1, Improved Starfire 5, Moonfury 5 (Balance); Nature's Focus 5, Naturalist 5 (Restoration).", "source": "S1"},
     {"text": "S1's reasons: Genesis and Nature's Splendor first because periodic damage is a large part of Balance damage; Nature's Reach adds spell range and spell hit; Moonglow saves mana at low levels; Insect Swarm at 25 is a key early talent; Naturalist adds damage; Reflection is an optional mana-regeneration pick. S1 thinks Balance is better taken from level 30 onward.", "source": "S1"},
-    {"text": "S3 (its own level-by-level order sits behind a level slider and could not be read; only its level-10 state, Improved Wrath 1/5, was visible): take Improved Wrath right away; take Nature's Reach early because its range helps tag mobs first in crowded zones; Reflection's early points can be skipped; skip Vengeance at first because leveling crit is low, then fill it in later; Eclipse is what makes Starfire usable.", "source": "S3"},
-    {"text": "Forever values: Genesis raises periodic damage and healing by 2/4/6/8/10%; Naturalist raises all damage by 2/4/6/8/10%. Improved Wrath reduces Wrath's cast time by 0.1 sec and its mana cost by 10% at rank 1.", "source": "S6,S8,S3"},
+    {"text": "S3 (its own level-by-level order sits behind a level slider and could not be read; only its level-10 state, Starlight Wrath 1/5, was visible; its calculator now shows that name where Improved Wrath stood after its November 26 Balance-tree revamp, while its text still says Improved Wrath): take Improved Wrath right away; take Nature's Reach early because its range helps tag mobs first in crowded zones; Reflection's early points can be skipped; skip Vengeance at first because leveling crit is low, then fill it in later; Eclipse is what makes Starfire usable.", "source": "S3"},
+    {"text": "Forever values: Genesis raises periodic damage and healing by 2/4/6/8/10%; Naturalist raises all damage by 2/4/6/8/10%. At rank 1 Improved Wrath (S3's calculator now names it Starlight Wrath) reduces the cast time of Wrath and Starfire by 0.1 sec and Wrath's mana cost by 10%.", "source": "S6,S8,S3"},
     {"text": "Legacy Systems unlock at level 25 (S7's milestone table).", "source": "S7"}
   ],
   "statPriority": [
@@ -89,7 +89,7 @@
   "armor": ["Cloth", "Leather"],
   "armorNote": {"text": "Druids wear Cloth and Leather and put Idols in the Relic slot; no shields. Idol of Shifting Tides from the level 16+ Aquatic Form quest chain is an early Idol.", "source": "S5,S3"},
   "weapons": [
-    {"type": "Staves", "note": "Every leveling weapon S3 names is a staff: Golemheart Stave (Hall of Thanes), Staff of Westfall (Defias quest chain, needs Deadmines), Gnarled Necromancer's Staff ('The Wrath of Rath'mael', Ruins of Lordaeron), Odo's Ley Staff (Shadowfang Keep).", "source": "S3,S5"},
+    {"type": "Staves", "note": "Most leveling weapons S3 names are staves: Golemheart Stave (Hall of Thanes), Staff of Westfall (Defias quest chain, needs Deadmines), Gnarled Necromancer's Staff ('The Wrath of Rath'mael', Ruins of Lordaeron), Odo's Ley Staff (Shadowfang Keep). S3 now also lists Spine of the Devourer (City of Dalaran), Hypnotic Blade or Illusionary Rod (Scarlet Monastery Library) and Shadowlight Athame (Krol'dok Stronghold), weapon types not shown.", "source": "S3,S5"},
     {"type": "One-Handed Maces", "note": "Usable by druids.", "source": "S5"},
     {"type": "Daggers", "note": "Usable by druids.", "source": "S5"},
     {"type": "Two-Handed Maces", "note": "Usable by druids.", "source": "S5"},

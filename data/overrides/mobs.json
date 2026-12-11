@@ -1,0 +1,35 @@
+{
+  "absent": [
+    {
+      "ids": [15740, 15741, 15742, 15743, 15744, 15747, 15748, 15749, 15750, 15751, 15752, 15753, 15754, 15756, 15757, 15758, 15759,
+        15806, 15807, 15808, 15810, 15811, 15812, 15813, 15814, 15815, 15816, 15817, 15818],
+      "reason": "The Ahn'Qiraj war's Resonating Crystal invasion elites and bosses: the store spawns them from Wowhead's Forever pages only; Questie's Forever data spawns the crystals but none of these, and RXPGuides' Forever dangerousMobs.lua names lesser mobs at the same Shimmering Flats spots but no Qiraji or Anubisath.",
+      "check": "UNVERIFIED in game: target-scan the east edge of the Shimmering Flats in Thousand Needles (64-86, 54-94) and the Barrens and Darkshore crystal sites; any Qiraji or Anubisath standing there puts its ids back."
+    },
+    {
+      "ids": [7167],
+      "reason": "Polly (7167), the level 50 form of the rogue quest parrot Polly (7168, level 18) south of Ratchet: Wowhead lists it on Polly's own spots (two of its four points are 7168's), QuestieDB on 7168's 64.78,45.5 only and at level 18; the evidence reads as a second entry for the one bird (Wowhead had it at the ?? level until it changed to 50), not a second bird standing beside her.",
+      "check": "UNVERIFIED in game: at The Barrens 64.6,45.4 before using the quest item, target Polly; a level 50 Polly standing there beside the level 18 one puts 7167 back."
+    },
+    {
+      "ids": [11859],
+      "reason": "Doomguard (11859), the demon a warlock's Ritual of Doom summons (store spell 18540: 'sacrifices a random participant to summon a doomguard'): Wowhead sights it at 256 points over 13 zones, Orgrimmar, Stormwind and Ironforge among them, with no loot; QuestieDB spawns it nowhere.",
+      "check": "UNVERIFIED in game: at a Wowhead point away from any warlock (the Blasted Lands and Felwood Shadowsworn and Jadefire camps), target-scan for a Doomguard; one standing there with no ritual cast puts 11859 back."
+    },
+    {
+      "ids": [1860, 8996, 10928, 12922],
+      "reason": "Warlock pets: the player Voidwalker (1860, levels 17-24, 248 points over 15 zones including Orgrimmar and Undercity) and the caster NPCs' Voidwalker Minion (8996, levels 10-57), Succubus Minion (10928, 24-43) and Imp Minion (12922, 10-58), each sighted over 4 to 13 zones with no loot, QuestieDB placing at most one point (store). A pet comes with its caster, who is counted where it stands; the pet's own points are wherever a caster was seen.",
+      "check": "UNVERIFIED in game: at Durotar's Burning Blade Coven (55,10), target-scan before pulling; a Voidwalker Minion standing out of combat beside a Burning Blade Fanatic puts 8996 (and its kin) back."
+    },
+    {
+      "ids": [16383, 16394],
+      "reason": "Flameshocker (16383) and Pallid Horror (16394), the Scourge invasion's attackers of the capitals: Wowhead lists them only in Undercity and Stormwind (1303 and 583 points), QuestieDB spawns them nowhere; they stand there only while the invasion event runs.",
+      "check": "UNVERIFIED in game: in Undercity's Magic Quarter and Stormwind's Mage Quarter outside an invasion, no Flameshocker or Pallid Horror stands; one there with no event running puts the ids back."
+    },
+    {
+      "ids": [211875, 212763],
+      "reason": "Season of Discovery rune creatures RXPGuides names only in its SoD class guides: the Decayed Elemental (211875) the shaman summons with the Rot Totem (Guides/SoD/Shaman.lua), which Wowhead also sights in Orgrimmar, and the Sadistic Fiend (212763) the warlock meets in the cave at Silverpine 56.6,46.4 (Guides/SoD/Warlock.lua). The store has no loot for either, and RXPGuides' Forever guides and dangerousMobs.lua never name them.",
+      "check": "UNVERIFIED in game: target-scan the Dead Fields at Silverpine 43-45,20-22 and Grimson the Pale's spot at 58.4,44.8; a Decayed Elemental or Sadistic Fiend standing there with no totem used puts its id back."
+    }
+  ]
+}

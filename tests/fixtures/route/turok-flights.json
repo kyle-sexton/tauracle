@@ -1,0 +1,18 @@
+{
+  "licence": "game-observation TauracleCharacter.flights.known of Turok (Tauren Druid, level 28) in his SavedVariables, 2026-12-07; flight path names only",
+  "flights": {
+    "seen": true,
+    "known": {
+      "Camp Taurajo, The Barrens": true,
+      "Crossroads, The Barrens": true,
+      "Freewind Post, Thousand Needles": true,
+      "Orgrimmar, Durotar": true,
+      "Ratchet, The Barrens": true,
+      "Splintertree Post, Ashenvale": true,
+      "Splintertree": true,
+      "Sun Rock Retreat, Stonetalon Mountains": true,
+      "Thunder Bluff, Mulgore": true,
+      "Zoram'gar Outpost, Ashenvale": true
+    }
+  }
+}

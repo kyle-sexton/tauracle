@@ -75,6 +75,14 @@ function Tracker.KillXp(message)
   return xp + (tonumber(string.match(string.lower(message), "%+(%d+)[%a ]-group bonus")) or 0)
 end
 
+function Tracker.Kill(message)
+  local mob, xp = string.match(message or "", "^(.-) dies, you gain (%d+)")
+  if not mob then return nil end
+  local lower = string.lower(message)
+  return { mob = mob, xp = tonumber(xp), rested = tonumber(string.match(lower, "%+(%d+)[%a ]-rested bonus")) or 0,
+    group = tonumber(string.match(lower, "%+(%d+)[%a ]-group bonus")) or 0 }
+end
+
 function Tracker:Data()
   local c = ns.Plan:Character()
   if type(c.leveling) ~= "table" or type(c.leveling.levels) ~= "table" then c.leveling = Tracker.New() end
@@ -119,7 +127,13 @@ ns.Events:On("QUEST_TURNED_IN", function(_, xpReward)
   if ns.Features:IsOn("levelingTracker") then Tracker.Credit(Tracker:Data(), "quest", tonumber(xpReward)) end
 end)
 ns.Events:On("CHAT_MSG_COMBAT_XP_GAIN", function(message)
-  if ns.Features:IsOn("levelingTracker") then Tracker.Credit(Tracker:Data(), "kill", Tracker.KillXp(message)) end
+  if not ns.Features:IsOn("levelingTracker") then return end
+  Tracker.Credit(Tracker:Data(), "kill", Tracker.KillXp(message))
+  local kill = Tracker.Kill(message)
+  if kill then
+    kill.level = api.PlayerLevel()
+    ns.Journal:Append("kill-xp", kill.mob, kill)
+  end
 end)
 ns.Events:On("PLAYER_DEAD", function()
   if ns.Features:IsOn("levelingTracker") then Tracker.Death(Tracker:Data(), api.PlayerLevel() or 1) end

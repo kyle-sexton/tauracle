@@ -25,11 +25,20 @@ function missing() {
   return false;
 }
 
-const skip = missing();
+let skip = missing();
+let character;
+if (!skip) {
+  try {
+    character = await readCharacter(CHARACTER);
+  } catch (e) {
+    if (!/journal lacks/.test(e.message)) throw e;
+    skip = e.message;
+  }
+}
 
 test(`bar replay: ${CHARACTER}'s real bars and macros`, { skip }, async (t) => {
   t.diagnostic(`real data: ${inputs.join(', ')}`);
-  const out = await replayBars(await readCharacter(CHARACTER));
+  const out = await replayBars(character);
   t.diagnostic(formatReplay(CHARACTER, out));
   const bear = out.pages.find((p) => p.key === 'bear');
 

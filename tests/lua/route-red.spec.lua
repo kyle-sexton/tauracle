@@ -105,6 +105,16 @@ describe("Route red accepts (D51)", function()
     expect(Port.RedBack({ [35] = true }, st)).to_equal({})
   end)
 
+  it("gives no passed red accept back while it waits on a prerequisite or after the player abandoned it", function()
+    local st = stateWith({ [35] = 35, [36] = 36 }, {}, {}, 33)
+    st.Done = function() return false end
+    expect(Port.RedBack({ [35] = true, [36] = true }, st)).to_equal({ 35, 36 })
+    st.Waits = function(_, q) return q == 36 and { needs = 35 } or nil end
+    expect(Port.RedBack({ [35] = true, [36] = true }, st)).to_equal({ 35 })
+    st.Abandoned = function(_, q) return q == 35 end
+    expect(Port.RedBack({ [35] = true, [36] = true }, st)).to_equal({})
+  end)
+
   -- Priority's detour is given here as yards from the player to the quest's place (world.d).
   local function detour(_, w) return w and w.d or math.huge end
   local function input(red, extra)

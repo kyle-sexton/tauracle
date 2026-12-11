@@ -22,6 +22,9 @@ local STEELSNAP, GALAK, DONE = 1131, 4000, 4001
 
 api.PlayerLevel = function() return LEVEL end
 api.PlayerFaction = function() return "Horde" end
+local class, known = "DRUID", {}
+api.PlayerClass = function() return class end
+api.KnownSpell = function(id) return known[id] == true end
 api.Now = function() return 100 end
 api.MapSize = function(uiMapId) if uiMapId == MAP then return 1000, 1000 end end
 api.QuestLogIds = function() return { STEELSNAP, GALAK, DONE } end
@@ -88,5 +91,29 @@ describe("Threat holds for the quests in the log", function()
     H:Override(STEELSNAP)
     local e = TauracleJournal.entries[#TauracleJournal.entries]
     expect({ e.kind, e.subject, H:Held(STEELSNAP) or "none" }).to_equal({ "threat-override", STEELSNAP, "none" })
+  end)
+end)
+
+describe("Threat holds for a class that can tank", function()
+  local function steelsnapAs(who, spells)
+    class, known = who, spells
+    TauracleCharacter.route.threatOverride = {}
+    H:Forget()
+    local back = H:Held(STEELSNAP)
+    class, known = "DRUID", {}
+    H:Forget()
+    return back
+  end
+
+  it("lets a druid who knows Bear Form take Steelsnap's 3-mob pull (score 6.84 x 1.2^(2*(29-level))) at 31, under 1.2 x 3, a level before the solo limit lets go at 32", function()
+    expect(steelsnapAs("DRUID", { [5487] = true })).to_equal(31)
+  end)
+
+  it("counts Dire Bear Form, which takes Bear Form's place in the spellbook", function()
+    expect(steelsnapAs("DRUID", { [9634] = true })).to_equal(31)
+  end)
+
+  it("keeps the solo limit for a druid without Bear Form and for a class with no tanking row", function()
+    expect({ steelsnapAs("DRUID", {}), steelsnapAs("WARRIOR", { [5487] = true }), steelsnapAs("MAGE", {}) }).to_equal({ 32, 32, 32 })
   end)
 end)

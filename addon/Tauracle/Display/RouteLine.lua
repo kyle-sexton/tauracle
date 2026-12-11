@@ -99,7 +99,9 @@ function RouteLine.Describe(step, view, look, waiting, note)
     elseif status == "unavailable" then
       blocked[#blocked + 1] = e
     end
-    if ((status == "open" and e.kind == "complete") or held) and e.questId then
+    if status == "open" and e.kind == "complete" and e.item then
+      objectiveQuest = objectiveQuest or e.questId
+    elseif ((status == "open" and e.kind == "complete") or held) and e.questId then
       local first, last = e.objective or 1, e.objective or look.objectives(e.questId)
       for i = first, last do
         local key = e.questId .. ":" .. i

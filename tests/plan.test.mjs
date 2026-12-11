@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPlan, compileBestArmor, expandItems, renderPlanLua } from '../tools/plan.mjs';
+import { buildPlan, compileBestArmor, expandItems, itemPlacesOnFriendly, itemSourceForOthers, renderPlanLua } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -18,7 +19,7 @@ test('the plan names the Pawn scale, usable gear, talent order and source priori
   assert.equal(plan.talentBuild.length, 51);
   assert.deepEqual(plan.talentBuild[0], { level: 10, talent: 'Ferocity', tree: 'Feral Combat', rank: 1 });
   assert.deepEqual(plan.sourcePriority, {
-    ItemValue: { Score: ['Pawn'] }, QuestSource: { QuestsOn: ['QuestieDB'] }, RouteSource: { StepsFor: ['RestedXP', 'Aggregate'] },
+    ItemValue: { Score: ['Pawn'] }, QuestSource: { QuestsOn: ['TauracleData'] }, RouteSource: { StepsFor: ['RestedXP', 'Aggregate'] },
   });
   for (const field of ['scale', 'usable', 'talentBuild', 'sourcePriority']) {
     assert.ok(plan.citations[field]?.length, `${field} has a citation`);
@@ -195,4 +196,49 @@ test('the group contexts reach Generated/Plan.lua without their basis', async ()
 local c = ns.GeneratedPlan.barRoles.modes.contexts
 out = tostring(c.basis) .. "|" .. c.default["group-tank"] .. "|" .. c.tankClasses[1] .. "|" .. ns.GeneratedPlan.barRoles.classes.HUNTER.contexts["group-no-tank"]`, ['out']);
   assert.equal(out, 'nil|group|WARRIOR|solo');
+});
+
+test('an itemSource winner naming only another race\'s quest droppers on another continent is left out; one where the quest is done stays', () => {
+  const store = mkdtempSync(join(tmpdir(), 'tauracle-store-'));
+  try {
+    const jsonl = (name, rows) => writeFileSync(join(store, `${name}.jsonl`), rows.map((r) => JSON.stringify(r)).join('\n'));
+    jsonl('zone', [{ id: 1411, fields: { extra: { parentId: 1414 } } }, { id: 1413, fields: { extra: { parentId: 1414 } } }, { id: 1432, fields: { extra: { parentId: 1415 } } }]);
+    jsonl('npc', [{ id: 10, fields: { spawns: [{ uiMapId: 1411 }] } }, { id: 20, fields: { spawns: [{ uiMapId: 1432 }] } }, { id: 30, fields: { spawns: [{ uiMapId: 1413 }] } },
+      { id: 40, fields: { spawns: [{ uiMapId: 1411 }] } }]);
+    jsonl('quest', [{ id: 1, fields: { races: 2, starts: [{ kind: 'npc', id: 10 }], ends: [{ kind: 'npc', id: 10 }] } }, { id: 2, fields: { races: 4 } }]);
+    jsonl('item', [{ id: 500, fields: { extra: { relatedQuests: [2] } } }]);
+    const reject = itemSourceForOthers(store);
+    const override = (value, questie) => ({ value: value.map((id) => ({ kind: 'npc', id })), others: { questie: questie.map((id) => ({ kind: 'npc', id })) } });
+    assert.equal(reject('1', 'itemSource:500', override([20], [20, 30])), true, 'the Dwarf quest\'s Loch Modan dropper alone, for an Orc quest done in Durotar');
+    assert.equal(reject('1', 'itemSource:500', override([40], [40, 20])), false, 'a dropper in Durotar, where the quest is done');
+    assert.equal(reject('1', 'itemSource:500', override([20, 30], [20, 30])), false, 'no dropper QuestieDB names more');
+    assert.equal(reject('1', 'location:npc:20', override([20], [20, 30])), false, 'only itemSource fields');
+  } finally {
+    rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test('an item location placed only on its droppers friendly to both factions is left out; one on a mob, a mob among them, or a friendly non-dropper stays', () => {
+  const store = mkdtempSync(join(tmpdir(), 'tauracle-store-'));
+  try {
+    const npc = (id, react, spawns, classification = 0) => ({ id, fields: { spawns, extra: { react, classification } } });
+    writeFileSync(join(store, 'npc.jsonl'), [
+      npc(15184, [1, 1], [{ uiMapId: 1451, x: 47.8, y: 39.6 }, { uiMapId: 1451, x: 48.8, y: 37.2 }]),
+      npc(2000, [-1, -1], [{ uiMapId: 1418, x: 40, y: 50 }]),
+      npc(15571, [1, 1], [{ uiMapId: 1451, x: 30, y: 30 }], 3),
+      npc(3000, [1, 1], [{ uiMapId: 1454, x: 50, y: 50 }]),
+    ].map((r) => JSON.stringify(r)).join('\n'));
+    const drops = (id, ...ids) => ({ id, fields: { sources: [...ids.map((x) => ({ id: x, kind: 'drop' })), { id: 1, kind: 'craft' }] } });
+    writeFileSync(join(store, 'item.jsonl'), [drops(3829, 15184), drops(5, 2000, 15571, 15184), drops(6, 2000)].map((r) => JSON.stringify(r)).join('\n'));
+    const reject = itemPlacesOnFriendly(store);
+    const at = (...points) => ({ value: points.map(([uiMapId, x, y]) => ({ uiMapId, x, y })) });
+    assert.equal(reject('713', 'location:item:3829', at([1451, 0.478, 0.396], [1451, 0.488, 0.372])), true, 'Frost Oil on Cenarion Hold Infantry');
+    assert.equal(reject('1', 'location:item:5', at([1418, 0.4, 0.5])), false, 'a hostile mob\'s spawn');
+    assert.equal(reject('1', 'location:item:5', at([1451, 0.478, 0.396], [1418, 0.4, 0.5])), false, 'a hostile mob among the points');
+    assert.equal(reject('1', 'location:item:5', at([1451, 0.3, 0.3])), false, 'a boss the data marks friendly');
+    assert.equal(reject('713', 'location:npc:15184', at([1451, 0.478, 0.396])), false, 'only item locations');
+    assert.equal(reject('1', 'location:item:6', at([1454, 0.5, 0.5])), false, 'a friendly NPC the store names no dropper of the item');
+  } finally {
+    rmSync(store, { recursive: true, force: true });
+  }
 });
