@@ -1317,7 +1317,9 @@ function homesOf(quests, { bandOf, researched, routable, continentOf }) {
 }
 
 const questOf = (step) => step.elements[0]?.questId;
-const VALUED_TO = 30;
+const VALUED_TO = 40;
+const VALUED_FROM = 55;
+const TRIPS_TO = 30;
 const prerequisites = (q) => [...(q.preQuestGroup ?? []), ...(q.preQuestSingle ?? [])];
 
 function keepQuestOrder(guides, rank, proposed) {
@@ -1491,11 +1493,13 @@ function tripCost(tasks, { frames, model, level }) {
  * is where it starts on the continent of its work, else where its work is, else its chain's; a quest's objectives and
  * turn-in on another continent move to the first guide on that continent in the same or a later band. `forever`
  * (readForeverFacts) leaves out world-event, unwitnessed, battleground and other-faction quests. With `model`
- * (aggregateModel) and `frames` (the client map frames), in the bands that start at or below VALUED_TO, a quest is
- * left out when it and the quests it opens pay less than grinding in the time they add to their guides (grindCost),
- * weighed again over the quests kept until none more is left out; then a zone outside the band's researched zones is
- * left out when its quests, with what the quests kept elsewhere that they open pay, pay less than grinding in the trip
- * to it (tripCost).
+ * (aggregateModel) and `frames` (the client map frames), in the bands that start at or below VALUED_TO or at or above
+ * VALUED_FROM, a quest is left out when it and the quests it opens pay less than grinding in the time they add to their
+ * guides (grindCost), weighed again over the quests kept until none more is left out; then, in the bands that start at
+ * or below TRIPS_TO, a zone outside the band's researched zones is left out when its quests, with what the quests kept
+ * elsewhere that they open pay, pay less than grinding in the trip to it (tripCost). The bands and zones beyond are left unweighed: weighing them too leaves each continent's work of a
+ * band done before the band is outlevelled, and the walk crosses back and forth for what remains
+ * (tests/route-aggregate-walk.mjs).
  * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
@@ -1553,7 +1557,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     };
     const left = new Set();
     const far = new Set();
-    const valued = bands.filter((b) => b.from <= VALUED_TO);
+    const valued = bands.filter((b) => b.from <= VALUED_TO || b.from >= VALUED_FROM);
     if (model && frames) {
       const opens = new Map();
       for (const q of fits) for (const p of prerequisites(q)) opens.set(p, [...(opens.get(p) ?? []), q.id]);
@@ -1580,7 +1584,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
         };
         for (const id of cost.keys()) if (worthOf(id) < 0) left.add(id);
       }
-      for (const band of valued) {
+      for (const band of bands.filter((b) => b.from <= TRIPS_TO)) {
         const researched = new Set(bandZones(band).map(([, id]) => id));
         for (const [, uiMapId, all] of zonesOf(band)) {
           const quests = all.filter((q) => !left.has(q.id));

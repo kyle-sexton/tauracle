@@ -145,8 +145,8 @@ test('on real data, an aggregate item held in an object or sold by a vendor the 
     ['Alliance', 95988, 'Buy Expired Poison', 'npc', await itemVendors(271654)],
     ['Alliance', 95988, 'Buy Goblin Degreaser', 'npc', await itemVendors(271653)],
     ['Horde', 97186, 'Buy Enriched Manna Biscuit', 'npc', await itemVendors(13724)],
-    ['Alliance', 7645, 'Buy Enriched Manna Biscuit', 'npc', await itemVendors(13724)],
-    ['Alliance', 8928, 'Buy Fel Elemental Rod', 'npc', [16015]],
+    ['Alliance', 714, 'Buy Gyrochronatom', 'npc', await itemVendors(4389)],
+    ['Horde', 8928, 'Buy Fel Elemental Rod', 'npc', [16015]],
   ];
   const guides = { Horde: await aggregateGuides('Horde'), Alliance: await aggregateGuides('Alliance') };
   for (const [faction, questId, text, type, ids] of cases) {

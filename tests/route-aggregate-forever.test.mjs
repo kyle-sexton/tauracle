@@ -122,14 +122,14 @@ for (const faction of ['Horde', 'Alliance']) {
   });
 }
 
-test('real Horde aggregate: capital quests are routed and Broken Tears waits for Magram reputation', { skip: skipReal('Horde') }, async () => {
+test('real Horde aggregate: capital quests are routed and Khan Shaka waits for Magram reputation', { skip: skipReal('Horde') }, async () => {
   const guides = await loadAggregate('Horde');
   const steps = guides.flatMap((g) => g.steps);
   const has = (kind, q) => steps.some((s) => s.elements[0].kind === kind && s.elements[0].questId === q);
-  for (const q of [4969, 1136]) assert.ok(has('accept', q) && has('turnin', q), `quest ${q} (start or end in a capital) is routed`);
-  assert.ok(has('accept', 1146), 'The Swarm Grows (Orgrimmar) opens its Thousand Needles work');
-  const tears = steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 1369);
-  assert.ok(tears.guards.some((g) => g.kind === 'minreputation' && g.factionId === 93 && g.standing === 5), JSON.stringify(tears.guards));
+  for (const q of [1205, 4511]) assert.ok(has('accept', q) && has('turnin', q), `quest ${q} (start or end in a capital) is routed`);
+  assert.ok(has('accept', 2341), 'Necklace Recovery, Take 3 (Orgrimmar) is routed');
+  const shaka = steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 1375);
+  assert.ok(shaka.guards.some((g) => g.kind === 'minreputation' && g.factionId === 93 && g.standing === 5), JSON.stringify(shaka.guards));
 });
 
 const WALKS = [['Horde', 'Tauren', 'DRUID', 1446, 30], ['Alliance', 'Human', 'WARRIOR', 1453, 33]];

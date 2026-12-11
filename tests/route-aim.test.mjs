@@ -22,7 +22,7 @@ test("an escort giver's arrow goes to where he stands at the guide point, not to
 });
 
 test('one patrolling giver does not take the arrow from the giver standing at the step', { skip: skipHorde }, async () => {
-  for (const id of ['33-34 Thousand Needles#6', '33-34 Thousand Needles#7']) {
+  for (const id of ['33-34 Thousand Needles#1', '33-34 Thousand Needles#2']) {
     const r = await horde.probe(id, { class: 'SHAMAN', level: 33, atGuide: true });
     assert.equal(r.aim?.point.uiMapId, 1441, `${id}: ${JSON.stringify(r.aim)}`);
     assert.ok(!r.aim.patrol && r.aimYards <= 40, `${id}: ${r.aim.name} ${r.aimYards}`);
