@@ -188,6 +188,8 @@ function __element(kind, q, level)
   return { status = status, why = why, back = back, grey = type(back) == "number" and st:GreyAt(q, back) or nil }
 end
 
+__harness = { log = log, player = player, skipped = skipped, journal = function() return journal end, world = world }
+
 function __run(s)
   log.done, log.inLog, log.complete, log.objectives = {}, {}, {}, {}
   log.level, log.xp, log.max = s.level or 28, s.xp, s.max
