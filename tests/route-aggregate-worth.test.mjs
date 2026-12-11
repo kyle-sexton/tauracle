@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { aggregateGuides } from '../tools/route-audit.mjs';
 import { storeFacts } from '../tools/route-bench.mjs';
-import { readQuestXp, unopened } from '../tools/route.mjs';
+import { readForeverFacts, readQuestXp, unopened } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
@@ -54,15 +54,27 @@ for (const faction of ['Horde', 'Alliance']) {
   });
 }
 
-test('on real data, the aggregate keeps the riding, mount and class quests of the bands above 30 that the worth rule would weigh', { skip: noData }, async () => {
+test('on real data, a class quest teaches an ability when the store names it in a spell\'s questTaught or it rewards a class spell\'s tool; a weapon reward does not', { skip: noData }, async () => {
+  const facts = await readForeverFacts(STORE);
+  assert.equal(facts.quests.get(6002)?.ability, true, 'Body and Heart (6002): Wowhead\'s Forever page, "You will learn: Bear Form"');
+  assert.equal(facts.quests.get(1518)?.ability, true, 'Call of Earth (1518): Wowhead\'s Forever page, "You will learn: Stoneskin Totem"');
+  assert.equal(facts.quests.get(1532)?.ability, true, 'Call of Air (1532): Wowhead\'s Forever page, "You will receive: Air Totem", the tool Grounding Totem\'s tooltip names');
+  assert.equal(facts.quests.get(1792)?.ability, undefined, 'Whirlwind Weapon (1792): Wowhead\'s Forever page offers a choice of weapons and teaches nothing');
+});
+
+test('on real data, the aggregate keeps the riding, mount and ability class quests of every band that the worth rule would weigh, and weighs a weapon reward', { skip: noData }, async () => {
   const accepts = async (faction) => new Set((await aggregateGuides(faction)).flatMap((g) => g.steps.filter((s) => s.elements[0].kind === 'accept').map((s) => s.elements[0].questId)));
   const horde = await accepts('Horde');
   const alliance = await accepts('Alliance');
   for (const [q, name] of [[97203, 'Learning to Ride'], [97200, 'Learning to Ride'], [96982, 'Your First Riding Kodo'], [96994, 'Your First Riding Wolf'],
-    [96989, 'Your First Riding Raptor'], [94971, 'A Paladin\'s Steed'], [3631, 'Summon Felsteed'], [96136, 'Call of Air'], [1792, 'Whirlwind Weapon']]) {
+    [96989, 'Your First Riding Raptor'], [94971, 'A Paladin\'s Steed'], [3631, 'Summon Felsteed'], [96136, 'Call of Air'], [1532, 'Call of Air'],
+    [6002, 'Body and Heart'], [1518, 'Call of Earth']]) {
     assert.ok(horde.has(q), `Horde routes ${name} (${q})`);
   }
-  for (const [q, name] of [[97205, 'Learning to Ride'], [1661, 'The Tome of Nobility'], [4487, 'Summon Felsteed'], [1792, 'Whirlwind Weapon']]) {
+  for (const [q, name] of [[97205, 'Learning to Ride'], [1661, 'The Tome of Nobility'], [4487, 'Summon Felsteed'], [94789, 'Call of Air'], [6001, 'Body and Heart']]) {
     assert.ok(alliance.has(q), `Alliance routes ${name} (${q})`);
+  }
+  for (const [faction, routed] of [['Horde', horde], ['Alliance', alliance]]) {
+    assert.ok(UNOPENED_BEFORE[faction].includes(1792) && !routed.has(1792), `${faction}: Whirlwind Weapon (1792), whose chain the aggregate cannot open, is no longer kept as a class quest and so is left out`);
   }
 });

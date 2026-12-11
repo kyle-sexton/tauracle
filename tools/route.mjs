@@ -1320,7 +1320,7 @@ const questOf = (step) => step.elements[0]?.questId;
 const VALUED_TO = 40;
 const VALUED_FROM = 55;
 const TRIPS_TO = 30;
-const MOUNT_OBJECTIVE = /\blearn the \w+ riding skill\b|\bchoose your (first|epic) mount\b/i;
+const MOUNT_OBJECTIVE = /\blearn the \w+ riding skill\b|\bchoose your (first|epic) mount\b|\blearn to summon your \w+/i;
 const prerequisites = (q) => [...(q.preQuestGroup ?? []), ...(q.preQuestSingle ?? [])];
 
 function keepQuestOrder(guides, rank, proposed) {
@@ -1407,11 +1407,15 @@ export function questOrderFaults(guides) {
 /**
  * What the vetted store (data/forever/store) adds to the aggregate's choice of quests: per quest its winning faction
  * letter, its base experience (Wowhead list), whether it is a world-event quest (Wowhead category2 9), a sideline (professions, miscellaneous) and whether only QuestieDB or the client's db2 know
- * it; the battleground areas; each zone map's continent; faction names.
+ * it, whether it teaches a riding skill or mount (MOUNT_OBJECTIVE) and whether it teaches an ability (`ability`: a spell
+ * whose store `questTaught` names the quest, or a reward item a trainer-taught class spell's tooltip names as its tool,
+ * such as a totem); the battleground areas; each zone map's continent; faction names.
  */
 export async function readForeverFacts(storeDir) {
   const facts = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {} };
   const file = (name) => join(storeDir, `${name}.jsonl`);
+  const rewardsOf = new Map();
+  const taught = new Set();
   if (existsSync(file('quest'))) {
     for await (const r of readJsonl(file('quest'))) {
       const fact = {};
@@ -1421,9 +1425,26 @@ export async function readForeverFacts(storeDir) {
       if (SIDELINE_GROUPS.has(r.fields?.extra?.category2) || SIDELINE_SORTS.has(r.fields?.extra?.category)) fact.sideline = true;
       if (!Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
       if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? ''))) fact.mount = true;
+      const rewards = (r.fields?.extra?.itemrewards ?? []).map(([id]) => id);
+      if (rewards.length) rewardsOf.set(r.id, rewards);
       facts.quests.set(r.id, fact);
     }
   }
+  const toolNames = new Set();
+  if (existsSync(file('spell'))) {
+    for await (const r of readJsonl(file('spell'))) {
+      const extra = r.fields?.extra ?? {};
+      for (const list of Object.values(extra.questTaught ?? {})) for (const e of list) for (const id of e.quests ?? []) taught.add(id);
+      const lines = extra.lines ?? [];
+      const at = lines.indexOf('Tools:');
+      if (extra.trainerClasses?.length && at >= 0 && typeof lines[at + 1] === 'string') lines[at + 1].split(', ').forEach((name) => toolNames.add(name));
+    }
+  }
+  const tools = new Set();
+  if (toolNames.size && existsSync(file('item'))) {
+    for await (const r of readJsonl(file('item'))) if (toolNames.has(r.fields?.name)) tools.add(r.id);
+  }
+  for (const [id, fact] of facts.quests) if (taught.has(id) || rewardsOf.get(id)?.some((item) => tools.has(item))) fact.ability = true;
   if (existsSync(file('zone'))) {
     const maps = new Map();
     for await (const r of readJsonl(file('zone'))) {
@@ -1517,9 +1538,10 @@ function tripCost(tasks, { frames, model, level }) {
  * left unweighed: weighing them too leaves each continent's work of a band done before the band is outlevelled, and the
  * walk crosses back and forth for what remains (tests/route-aggregate-walk.mjs). A weighed quest no routable chain
  * opens (a prerequisite the aggregate never has), other than a class quest, is left out too, and so is every quest whose prerequisites these rules
- * left out, until none more is: no accept waits on a turn-in the route leaves out. A class quest or a mount quest (a
- * store objective MOUNT_OBJECTIVE matches) of a band above TRIPS_TO, with what of the chain that opens it the aggregate
- * has, is never left out: the bench cannot see the spell or riding speed it pays.
+ * left out, until none more is: no accept waits on a turn-in the route leaves out. A class quest that teaches an ability
+ * (readForeverFacts `ability`) that a routable chain opens, or a mount quest (a store objective MOUNT_OBJECTIVE matches),
+ * of any band, with what of the chain that opens it the aggregate has, is never left out: the bench cannot see the spell
+ * or riding speed it pays. Other class quests, such as a weapon reward, are weighed like any quest.
  * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
@@ -1596,7 +1618,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       for (const p of q?.preQuestGroup ?? []) keep(p);
       if (q?.preQuestSingle?.length && !q.preQuestSingle.some((p) => kept.has(p))) keep(q.preQuestSingle.find(reach));
     };
-    for (const q of fits) if ((q.classes || facts.quests.get(q.id)?.mount) && bandOf(q)?.from > TRIPS_TO) keep(q.id);
+    for (const q of fits) if ((q.classes && facts.quests.get(q.id)?.ability && reach(q.id)) || facts.quests.get(q.id)?.mount) keep(q.id);
     if (model && frames) {
       const opens = new Map();
       for (const q of fits) for (const p of prerequisites(q)) opens.set(p, [...(opens.get(p) ?? []), q.id]);
