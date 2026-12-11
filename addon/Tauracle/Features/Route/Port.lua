@@ -728,7 +728,8 @@ function Port.RedBack(passed, state)
   for q in pairs(passed or {}) do
     local level = state.QuestLevel and state:QuestLevel(q)
     if not state:Done(q) and not state:InLog(q) and not (level and level > state:Level() + Port.REALIGN_RED)
-      and not (state.Grey and state:Grey(q)) then
+      and not (state.Grey and state:Grey(q)) and not (state.Abandoned and state:Abandoned(q))
+      and not (state.Waits and state:Waits(q)) then
       out[#out + 1] = q
     end
   end

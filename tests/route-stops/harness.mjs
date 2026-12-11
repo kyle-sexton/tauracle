@@ -62,7 +62,8 @@ export async function harness() {
   const zones = await globalAsJson(lua, '__zr');
   const byName = mapData(readFileSync(mapFile, 'utf8'));
   const maps = {}, names = {};
-  for (const row of Object.values(zones)) {
+  const rows = Object.values(zones).sort((a, b) => (a[1] === 0 ? 0 : 1) - (b[1] === 0 ? 0 : 1));
+  for (const row of rows) {
     if (row[0] && row[4] && !names[row[0]]) names[row[0]] = row[4];
     if (row[0] && row[4] && byName[row[4]] && !maps[row[0]]) maps[row[0]] = byName[row[4]];
   }

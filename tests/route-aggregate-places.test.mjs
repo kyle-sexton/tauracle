@@ -150,7 +150,7 @@ test('on real data, an aggregate item held in an object or sold by a vendor the 
     ['Alliance', 95988, 'Buy Expired Poison', 'npc', await itemVendors(271654)],
     ['Alliance', 95988, 'Buy Goblin Degreaser', 'npc', await itemVendors(271653)],
     ['Horde', 97186, 'Buy Enriched Manna Biscuit', 'npc', await itemVendors(13724)],
-    ['Horde', 714, 'Buy Gyrochronatom', 'npc', await itemVendors(4389)],
+    ['Horde', 7625, 'Buy Xorothian Stardust', 'npc', await itemVendors(18687)],
     ['Horde', 375, 'Buy Coarse Thread', 'npc', await itemVendors(2320)],
     ['Alliance', 288, 'Buy Flagon of Dwarven Honeymead', 'npc', await itemVendors(2594)],
   ];
@@ -160,6 +160,13 @@ test('on real data, an aggregate item held in an object or sold by a vendor the 
     assert.ok(step?.point, `${faction} ${questId} has "${text}"`);
     assert.ok(ids.length && spawnNear(await storeSpawns(type, ids), pointOf(step)), `${faction} ${questId} "${text}" at ${JSON.stringify(step.point)}, where the store places ${type} ${ids.join(', ')}`);
   }
+});
+
+test('on real data, the Horde aggregate leaves out Coolant Heads Prevail (713) and Gyro... What? (714): Frost Oil is placed only on Cenarion Hold Infantry, friendly to both factions', { skip: noAggregate }, async () => {
+  const guides = await aggregateGuides('Horde');
+  const named = (q) => guides.flatMap((g) => g.steps.filter((s) => s.elements.some((e) => e.questId === q)).map((s) => `${g.name} ${s.text}`));
+  assert.deepEqual([...named(713), ...named(714)], [], 'a quest whose item no player can loot has no step; 714 waits on 713');
+  assert.ok(named(7625).length > 0, 'the Horde aggregate names other vendor-item quests (7625)');
 });
 
 test('on real data, a quest whose aggregated objective list no source places keeps QuestieDB\'s placed targets on the aggregate route before the worth rule weighs it', { skip: noAggregate }, async () => {
