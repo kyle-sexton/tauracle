@@ -275,7 +275,7 @@ local GUARDS = {
     return false
   end,
   noneTurnedIn = function(g, state)
-    for _, q in ipairs(g.questIds) do if state:Done(q) then return false end end
+    for _, q in ipairs(g.questIds) do if state:Done(q) or state:InLog(q) then return false end end
     return true
   end,
   bindlocation = function(g, state)

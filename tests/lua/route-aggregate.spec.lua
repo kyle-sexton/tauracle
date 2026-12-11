@@ -167,6 +167,27 @@ describe("Aggregate adapter", function()
     expect(fromLoch).to_equal({ "10-16 Loch Modan", "10-16 Westfall", "10-16 Darkshore" })
   end)
 
+  it("walks the ability chain steps of reached bands first: all on the player's continent, elsewhere all but a chain's head", function()
+    local saved = ns.GeneratedAggregate
+    local function at(id, ability, guards) return { id = id, ability = ability, elements = { { kind = "accept", questId = id } }, guards = guards or {}, warnings = {} } end
+    local follows = { { kind = "anyTurnedIn", questIds = { 1 } } }
+    ns.GeneratedAggregate = { factions = { Horde = {
+      { name = "10-17 The Barrens", from = 10, to = 17, uiMapId = 1413, steps = { at(1), at(2) } },
+      { name = "10-17 Durotar", from = 10, to = 17, uiMapId = 1411, steps = { at(3), at(4, true) } },
+      { name = "10-17 Silverpine Forest", from = 10, to = 17, uiMapId = 1421, steps = { at(5, true), at(6, true, follows), at(7) } },
+      { name = "18-21 Ashenvale", from = 18, to = 21, uiMapId = 1440, steps = { at(8, true) } },
+    } } }
+    continents[1421], continents[1440] = 1415, 1414
+    local order, tops = {}, {}
+    for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1413, level = 12 })) do
+      if step.guide ~= "Grind" then order[#order + 1], tops[#tops + 1] = step.elements[1].questId, step.top or 0 end
+    end
+    continents[1421], continents[1440] = nil, nil
+    ns.GeneratedAggregate = saved
+    expect(order).to_equal({ 4, 6, 1, 2, 3, 5, 7, 8 })
+    expect(tops).to_equal({ 0, 0, 17, 17, 17, 17, 17, 21 })
+  end)
+
   it("fails the probe when the aggregate route did not load", function()
     local saved = ns.GeneratedAggregate
     ns.GeneratedAggregate = nil
@@ -281,6 +302,15 @@ describe("Aggregate replay", function()
     expect(Port.Applies(oasis, ctx, state)).to_equal(true)
     game.done[117] = true
     expect(Port.Applies(oasis, ctx, state)).to_equal(false)
+  end)
+
+  it("drops a quest whose rival is in the log, not only once the rival is turned in", function()
+    local rival = { elements = { { kind = "accept", questId = 1521 } }, guards = { { kind = "noneTurnedIn", questIds = { 1518 } } } }
+    local log = {}
+    local state = { Done = function() return false end, InLog = function(_, q) return log[q] == true end, Level = function() return 5 end }
+    expect(Port.Applies(rival, Route:Context(), state)).to_equal(true)
+    log[1518] = true
+    expect(Port.Applies(rival, Route:Context(), state)).to_equal(false)
   end)
 end)
 

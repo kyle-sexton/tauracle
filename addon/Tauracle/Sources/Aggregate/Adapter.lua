@@ -13,22 +13,24 @@ end
 
 local cached = {}
 
+local function rankOf(guide, here)
+  if guide.uiMapId == here then return 0 end
+  local hereContinent = continent(here)
+  if hereContinent and continent(guide.uiMapId) == hereContinent then return 1 end
+  return 2
+end
+
 local function ordered(guides, here, level)
-  local index, hereContinent, list = {}, continent(here), {}
+  local index, list = {}, {}
   for i, guide in ipairs(guides) do
     index[guide] = i
     if #guide.steps > 0 then list[#list + 1] = guide end
-  end
-  local function rank(guide)
-    if guide.uiMapId == here then return 0 end
-    if hereContinent and continent(guide.uiMapId) == hereContinent then return 1 end
-    return 2
   end
   local function reached(guide) return level ~= nil and guide.from <= level end
   table.sort(list, function(a, b)
     local wa, wb = reached(a), reached(b)
     if wa ~= wb then return wa end
-    local ra, rb = rank(a), rank(b)
+    local ra, rb = rankOf(a, here), rankOf(b, here)
     if wa and ra ~= rb then return ra < rb end
     if a.from ~= b.from then return a.from < b.from end
     if ra ~= rb then return ra < rb end
@@ -46,20 +48,43 @@ end
 
 local RouteSource = {}
 
+local FOLLOWS = { isQuestTurnedIn = true, anyTurnedIn = true, itemcount = true }
+
+local function opensChain(step)
+  local accepts = false
+  for _, e in ipairs(step.elements) do
+    if e.kind == "accept" then accepts = true end
+  end
+  if not accepts then return false end
+  for _, g in ipairs(step.guards or {}) do
+    if FOLLOWS[g.kind] then return false end
+  end
+  return true
+end
+
 function RouteSource:StepsFor(ctx)
   local d = data()
   local guides = d and d.factions and d.factions[ctx.faction]
   if not guides or #guides == 0 then return nil end
   local key = tostring(ctx.faction) .. "|" .. tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level)
   if cached.data == d and cached.key == key then return cached.steps end
-  local steps = {}
+  local hoisted, steps = {}, {}
   for _, guide in ipairs(ordered(guides, ctx.uiMapId, ctx.level)) do
+    local reached = ctx.level ~= nil and guide.from <= ctx.level
+    local near = rankOf(guide, ctx.uiMapId) <= 1
     for i, step in ipairs(guide.steps) do
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, "aggregate"
       step.first, step.top = guide.from, guide.to
-      steps[#steps + 1] = step
+      if reached and step.ability and (near or not opensChain(step)) then
+        step.top = nil
+        hoisted[#hoisted + 1] = step
+      else
+        steps[#steps + 1] = step
+      end
     end
   end
+  for _, step in ipairs(steps) do hoisted[#hoisted + 1] = step end
+  steps = hoisted
   for _, step in ipairs(grind) do steps[#steps + 1] = step end
   cached.data, cached.key, cached.steps = d, key, steps
   return steps
