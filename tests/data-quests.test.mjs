@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileQuests, objectiveCounts, packPoints, questMaps, raceSide, renderQuestsLua, storeWinner } from '../tools/data/quests.mjs';
+import { compileQuests, foreverMaps, objectiveCounts, packPoints, questMaps, raceSide, renderQuestsLua, storeSideRaces, storeWinner } from '../tools/data/quests.mjs';
 import { overrideObjectIds } from '../tools/data.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
@@ -205,7 +205,11 @@ const cauldronQuestie = () => ({
   object: { 2076: { name: 'Bubbling Cauldron', spawns: { 33: [[32.2, 27.7]], 14: [[51.1, 42.4]], 38: [[25.8, 43.2]] } } },
   item: {},
 });
-const CAULDRON_STORE = { quest: new Map([[585, record(585, { extra: { zone: { m: 1434, n: 'Stranglethorn Vale' } } }, { 'extra.zone': 'foreverdb' })]]) };
+const CAULDRON_STORE = {
+  quest: new Map([[585, record(585, { extra: { zone: { m: 1434, n: 'Stranglethorn Vale' } } }, { 'extra.zone': 'foreverdb' })]]),
+  object: new Map([[2076, { ...record(2076, { spawns: [{ uiMapId: 1434, x: 32.2, y: 27.7 }, { uiMapId: 1411, x: 51.1, y: 42.4 }, { uiMapId: 1432, x: 25.8, y: 43.2 }] }, { spawns: 'wowhead-page' }),
+    conflicts: [{ field: 'spawns', values: { foreverdb: [{ uiMapId: 1434, x: 32.2, y: 27.6 }], questie: [{ uiMapId: 1434, x: 32.22, y: 27.6 }] } }] }]]),
+};
 const ASK_CAULDRON = String.raw`
 local q = __tauracle.SourceAdapters.TauracleData.provides.QuestSource:Quest(585)
 __out = { starts = q.starts, ends = q.ends }
@@ -228,7 +232,11 @@ test("a giver spawned on several maps keeps those of the quest's other givers, a
     object: new Map(Object.entries(objects).map(([id, maps]) => [Number(id), { spawns: Object.fromEntries(maps.map((m) => [m, 'x'])) }])) });
   const earth = rows({ 5887: [1411], 5891: [1411, 1412, 1426] });
   assert.deepEqual(questMaps({ requiredRaces: 2 | 128, startedBy: [[5887]], finishedBy: [[5891]] }, earth),
-    { startMaps: undefined, endMaps: [1411] }, 'Call of Earth (1517) ends at the spirit near its Durotar giver, not those in Mulgore and Dun Morogh');
+    { startMaps: undefined, endMaps: [1411, 1412] }, "Call of Earth (1517) ends at its spirits off the Alliance's Dun Morogh: the start giver in Durotar does not narrow the end");
+  const shell = rows({}, { 415106: [1413, 1436], 415107: [1436] });
+  const forever = (kind, id) => new Set(id === 415106 ? [1413] : [1436]);
+  assert.deepEqual(questMaps({ requiredRaces: 2 | 16 | 32 | 128, startedBy: [null, [415106]], finishedBy: [null, [415107]] }, shell, undefined, forever),
+    { startMaps: [1413], endMaps: undefined }, 'quest 79007 starts at the object ForeverDB and QuestieDB put in The Barrens only, not where its Westfall end stands');
   assert.deepEqual(questMaps({ requiredRaces: 4, startedBy: [null, [61934]], finishedBy: [[257597]] }, rows({ 257597: [1426] }, { 61934: [1411, 1432] })),
     { startMaps: [1432], endMaps: undefined }, 'a Dwarf quest starting at a brazier in Durotar and Loch Modan starts in Loch Modan');
   assert.deepEqual(questMaps({ requiredRaces: 1 | 4 | 8 | 64, startedBy: [[620]], finishedBy: [[620]] }, rows({ 620: [1420, 1429, 1436] })),
@@ -238,6 +246,24 @@ test("a giver spawned on several maps keeps those of the quest's other givers, a
   assert.equal(raceSide(HORDE_RACES), 'H');
   assert.equal(raceSide(1 | 2), null);
   assert.equal(raceSide(2 ** 32), 'A', 'the Alliance Skyborne');
+});
+
+test("Forever's own sources' maps of a giver are those of ForeverDB and QuestieDB in its store record, or every shipped map when the store has none of its own", () => {
+  const row = { spawns: { 1413: 'x', 1436: 'x' } };
+  const page = { sources: { spawns: 'wowhead-page' }, fields: { spawns: [{ uiMapId: 1413 }, { uiMapId: 1436 }] },
+    conflicts: [{ field: 'spawns', values: { foreverdb: [{ uiMapId: 1413, x: 46.3, y: 73.9 }], questie: [{ uiMapId: 1413, x: 46.3, y: 73.9 }] } }] };
+  assert.deepEqual([...foreverMaps(page, row)], [1413]);
+  assert.deepEqual([...foreverMaps(undefined, row)].sort(), [1413, 1436], 'QuestieDB spawns are shipped');
+  assert.deepEqual([...foreverMaps({ sources: { spawns: 'wowhead-page' }, fields: {} }, row)], [], 'Wowhead alone holds no Forever map');
+});
+
+test("a quest whose store side and starters' friendliness both contradict QuestieDB's races takes the store side's races", () => {
+  const rows = { npc: new Map([[276171, { friendlyToFaction: 'H' }], [5398, { friendlyToFaction: 'AH' }]]) };
+  const donation = { requiredRaces: 4294967373, startedBy: [[276171]] };
+  const store = { sources: { faction: 'wowhead-list' }, fields: { faction: 'H' } };
+  assert.equal(storeSideRaces(store, donation, rows), 2 + 16 + 32 + 128 + 2 ** 33, "A Donation of Runecloth (99199): Horde, given by the Horde's Oura Stormspinner");
+  assert.equal(storeSideRaces(store, { ...donation, startedBy: [[5398]] }, rows), undefined, 'a neutral starter settles nothing');
+  assert.equal(storeSideRaces({ ...store, fields: { faction: 'A' } }, donation, rows), undefined, 'the store agrees with the races');
 });
 
 test('the object ids the quest overrides name are found wherever they sit', () => {

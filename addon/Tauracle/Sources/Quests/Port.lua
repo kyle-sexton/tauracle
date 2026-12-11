@@ -44,6 +44,14 @@ local function npcPoints(lib, ids)
   return points, elite
 end
 
+local function questMaps(lib, id, field)
+  local list = lib.QuestMaps and lib.QuestMaps(id, field)
+  if type(list) ~= "table" or #list == 0 then return nil end
+  local set = {}
+  for _, m in ipairs(list) do set[m] = true end
+  return set
+end
+
 local ITEM_SOURCES = 3
 local function itemDrops(lib, itemId)
   local points, from, rewardOf = {}, {}, nil
@@ -57,9 +65,9 @@ local function itemDrops(lib, itemId)
   if #from == 0 and lib.ItemRewardOf then
     for _, questId in ipairs(lib.ItemRewardOf(itemId) or {}) do
       if #from >= ITEM_SOURCES then break end
-      local finishedBy = lib.Quest.Get(questId, "finishedBy") or {}
-      for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(lib, points, lib.Npc.Get(npcId, "spawns"), CELL) end
-      for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(lib, points, lib.Object.Get(objectId, "spawns"), CELL) end
+      local finishedBy, maps = lib.Quest.Get(questId, "finishedBy") or {}, questMaps(lib, questId, "endMaps")
+      for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(lib, points, lib.Npc.Get(npcId, "spawns"), CELL, maps) end
+      for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(lib, points, lib.Object.Get(objectId, "spawns"), CELL, maps) end
       from[#from + 1] = { kind = "quest", name = lib.Quest.Get(questId, "name") }
       rewardOf = rewardOf or {}
       rewardOf[#rewardOf + 1] = questId
@@ -296,14 +304,6 @@ local function applyOverrides(lib, q, kinds)
     end
   end
   return q
-end
-
-local function questMaps(lib, id, field)
-  local list = lib.QuestMaps and lib.QuestMaps(id, field)
-  if type(list) ~= "table" or #list == 0 then return nil end
-  local set = {}
-  for _, m in ipairs(list) do set[m] = true end
-  return set
 end
 
 local function toQuest(lib, id)
