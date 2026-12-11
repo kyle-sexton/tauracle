@@ -201,3 +201,9 @@ test('on real data, no aggregate step of a quest only its own faction\'s races t
     }
   }
 });
+
+test('on real data, each faction\'s Body and Heart sends its druid to the Lunaclaw Spirit on his own side of Kalimdor', { skip: noAggregate }, async () => {
+  const zones = async (faction, questId) => [...new Set(completes(await aggregateGuides(faction), questId).map((s) => s.point.uiMapId))];
+  assert.deepEqual(await zones('Alliance', 6001), [1439], 'the Night Elf\'s Body and Heart (6001): Darkshore, where QuestieDB loaded for the Alliance places the spirit (data/quests/Alliance)');
+  assert.deepEqual(await zones('Horde', 6002), [1413], 'the Tauren\'s Body and Heart (6002): The Barrens, where QuestieDB loaded for the Horde places it (data/quests/Horde)');
+});

@@ -164,3 +164,14 @@ test('a collect objective with one dropper moves to its spawns only where they s
   assert.deepEqual(onGivers(objective([1174]), npcs).objectives[0].points, [{ uiMapId: 1413, x: 0.5, y: 0.25 }], 'a Loch Modan dropper leaves the Barrens points');
   assert.deepEqual(onGivers(objective([3269]), npcs).objectives[0].points, [{ uiMapId: 1413, x: 0.54, y: 0.25 }], 'a Barrens dropper takes its own spawns');
 });
+
+test('a collect objective keeps its own points when another dropper the store names spawns where the QuestieDB dropper leaves out', () => {
+  const own = [{ uiMapId: 1411, x: 0.38, y: 0.58 }, { uiMapId: 2521, x: 0.4, y: 0.6 }];
+  const quest = { objectives: [{ kind: 'item', id: 6655, npcs: [5893], points: own }] };
+  const npcs = new Map([[5893, { id: 5893, points: [{ uiMapId: 1411, x: 0.384, y: 0.584 }] }]]);
+  const store = (zone) => ({ droppers: new Map([[6655, new Set([5893, 268763])]]), spawnZones: new Map([[5893, new Set([1411])], [268763, new Set([zone])]]) });
+  assert.deepEqual(onGivers(quest, npcs, new Map(), undefined, store(2521)).objectives[0].points, own,
+    'Glowing Ember: the store has the Manifestation of Flames on Verdantis River drop it too');
+  assert.deepEqual(onGivers(quest, npcs, new Map(), undefined, store(1411)).objectives[0].points, [{ uiMapId: 1411, x: 0.384, y: 0.584 }],
+    'another dropper in the zone of the QuestieDB dropper leaves the swap to his spawns');
+});

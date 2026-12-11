@@ -215,6 +215,46 @@ describe("Aggregate adapter", function()
     expect(tops).to_equal({ 9, 9, 17, 17, 17, 17, 21, 17, 17 })
   end)
 
+  local function chainWalk(level, done, log)
+    local saved = ns.GeneratedAggregate
+    local function at(id, chain) return { ability = chain ~= nil or nil, chain = chain, elements = { { kind = "accept", questId = id } }, guards = {}, warnings = {} } end
+    ns.GeneratedAggregate = { factions = { Horde = {
+      { name = "10-17 The Barrens", from = 10, to = 17, uiMapId = 1413, steps = { at(1), at(2) } },
+      { name = "10-17 Silverpine Forest", from = 10, to = 17, uiMapId = 1421, steps = { at(5, { 5, 7 }), at(6) } },
+    } } }
+    continents[1421] = 1415
+    reset(level)
+    game.done, game.log = done or {}, log or {}
+    local ok, steps = pcall(function()
+      return ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1413, level = level })
+    end)
+    continents[1421] = nil
+    ns.GeneratedAggregate = saved
+    reset()
+    assert(ok, steps)
+    local order = {}
+    for _, step in ipairs(steps) do
+      if step.guide ~= "Grind" then order[#order + 1] = step.elements[1].questId end
+    end
+    return order
+  end
+
+  it("walks an ability step on another continent first once an earlier quest of its chain is turned in", function()
+    expect(chainWalk(12, { [7] = true })).to_equal({ 5, 1, 2, 6 })
+  end)
+
+  it("walks an ability step on another continent first while a quest of its chain is in the log", function()
+    expect(chainWalk(12, nil, { [5] = true })).to_equal({ 5, 1, 2, 6 })
+  end)
+
+  it("keeps an ability step on another continent in its band while its chain is unbegun", function()
+    expect(chainWalk(12)).to_equal({ 1, 2, 5, 6 })
+  end)
+
+  it("keeps a begun chain's step on another continent in its band once the player is 5 levels past it", function()
+    expect(chainWalk(23, { [7] = true })).to_equal({ 1, 2, 5, 6 })
+  end)
+
   it("fails the probe when the aggregate route did not load", function()
     local saved = ns.GeneratedAggregate
     ns.GeneratedAggregate = nil

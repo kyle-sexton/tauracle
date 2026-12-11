@@ -50,22 +50,48 @@ local RouteSource = {}
 
 RouteSource.ABILITY_LEVELS_PAST_BAND = 5
 
+local function inWindow(guide, level)
+  return level ~= nil and guide.from <= level and level <= guide.to + RouteSource.ABILITY_LEVELS_PAST_BAND
+end
+
+local function begun(step)
+  for _, questId in ipairs(step.chain or {}) do
+    if api.IsQuestCompleted(questId) or api.IsQuestInLog(questId) then return true end
+  end
+  return false
+end
+
+local function begunAway(guides, here, level)
+  local ids = {}
+  for _, guide in ipairs(guides) do
+    if inWindow(guide, level) and rankOf(guide, here) > 1 then
+      for i, step in ipairs(guide.steps) do
+        if step.ability and begun(step) then ids[#ids + 1] = guide.name .. "#" .. i end
+      end
+    end
+  end
+  table.sort(ids)
+  return table.concat(ids, ",")
+end
+
 function RouteSource:StepsFor(ctx)
   local d = data()
   local guides = d and d.factions and d.factions[ctx.faction]
   if not guides or #guides == 0 then return nil end
   local key = tostring(ctx.faction) .. "|" .. tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level)
+    .. "|" .. begunAway(guides, ctx.uiMapId, ctx.level)
   if cached.data == d and cached.key == key then return cached.steps end
   local outlevelled, hoisted, rest = {}, {}, {}
   for _, guide in ipairs(ordered(guides, ctx.uiMapId, ctx.level)) do
     local reached = ctx.level ~= nil and guide.from <= ctx.level
     local lastLevel = guide.to + RouteSource.ABILITY_LEVELS_PAST_BAND
-    local early = reached and ctx.level <= lastLevel and rankOf(guide, ctx.uiMapId) <= 1
+    local window = inWindow(guide, ctx.level)
+    local near = rankOf(guide, ctx.uiMapId) <= 1
     local behind = reached and guide.uiMapId == ctx.uiMapId and guide.to < ctx.level
     for i, step in ipairs(guide.steps) do
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, "aggregate"
       step.first, step.top = guide.from, guide.to
-      if early and step.ability then
+      if window and step.ability and (near or begun(step)) then
         step.top = lastLevel
         hoisted[#hoisted + 1] = step
       elseif behind then

@@ -26,14 +26,7 @@ const UNREACHABLE = {
     7647: 'Judgment and Redemption: elite', 94505: 'Call of Water: 94500\'s objective item has no place' },
 };
 
-const ALLOWED_MISSES = [
-  'Alliance Human WARLOCK 1-30 spell:712',
-  'Alliance Human WARLOCK 1-30 spell:713',
-  'Alliance Gnome WARLOCK 1-30 spell:712',
-  'Alliance Gnome WARLOCK 1-30 spell:713',
-  'Alliance Human WARLOCK 30-60 spell:691',
-  'Alliance Gnome WARLOCK 30-60 spell:691',
-];
+const ALLOWED_MISSES = [];
 
 for (const faction of ['Horde', 'Alliance']) {
   test(`on real data, every ${faction} start's aggregate walk turns in, where the quest ends, a class quest for each ability its class quests teach, 1-30 and 30-60`, { skip: noData }, async () => {
