@@ -136,15 +136,15 @@ const FIELDS = [
  * data/overrides/quests.json -> { quests, counts }: quests[questId] = { objectives, location = { "<kind>:<id>" = points },
  * itemSource = { [itemId] = sources }, start, end }, each the winner's value with its citation left in the JSON; counts
  * = overrides per kind. A field no rule settled ({ unresolved: true }) has no winner and is left out, as is a
- * low-confidence one (lowConfidence: its winner's points lie on a continent or world map only). A field of no known kind
- * throws.
+ * low-confidence one (lowConfidence: its winner's points lie on a continent or world map only), and so is one `reject`
+ * (questId, field, override) refuses (itemSourceForOthers). A field of no known kind throws.
  */
-export function compileQuestOverrides(overrides) {
+export function compileQuestOverrides(overrides, { reject = () => false } = {}) {
   const quests = {};
   const counts = Object.fromEntries(OVERRIDE_KINDS.map((k) => [k, 0]));
   for (const [questId, fields] of Object.entries(overrides ?? {})) {
     for (const [field, override] of Object.entries(fields)) {
-      if (override?.unresolved === true || override?.lowConfidence) continue;
+      if (override?.unresolved === true || override?.lowConfidence || reject(questId, field, override)) continue;
       const row = FIELDS.map(([re, make]) => [re.exec(field), make]).find(([m]) => m);
       if (!row) throw new Error(`unknown override field: quest ${questId} ${field}`);
       const [kind, key, shape] = row[1](row[0]);
@@ -155,6 +155,46 @@ export function compileQuestOverrides(overrides) {
     }
   }
   return { quests, counts };
+}
+
+const CONTINENTS = new Set([1414, 1415]);
+const shareRace = (a, b) => typeof a !== 'number' || typeof b !== 'number' || (BigInt(a) & BigInt(b)) !== 0n;
+
+/**
+ * compileQuestOverrides' `reject` from the store (data/forever/store): an itemSource winner that names fewer droppers
+ * than QuestieDB does, all of them QuestieDB's, for an item the store ties only to other quests (`relatedQuests`) that
+ * no race able to take this quest can take, when those droppers spawn on no continent where the quest is given or
+ * handed in and one of QuestieDB's does, such as Fire Tar (5026) for Call of Fire (1525, Horde): Wowhead names only
+ * the Tunnel Rat Geomancer of the Dwarf quest 94466, QuestieDB the Razormane droppers in the Barrens too.
+ */
+export function itemSourceForOthers(store) {
+  const rows = (name) => {
+    const file = join(store, `${name}.jsonl`);
+    return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  };
+  const quest = new Map(rows('quest').map((r) => [r.id, r.fields ?? {}]));
+  const related = new Map(rows('item').filter((r) => r.fields?.extra?.relatedQuests?.length).map((r) => [r.id, r.fields.extra.relatedQuests]));
+  const spawns = new Map(rows('npc').map((r) => [r.id, (r.fields?.spawns ?? []).map((s) => s.uiMapId)]));
+  const parent = new Map(rows('zone').filter((r) => r.fields?.extra?.parentId !== undefined).map((r) => [r.id, r.fields.extra.parentId]));
+  const continentOf = (uiMapId) => {
+    let at = uiMapId;
+    for (let depth = 0; at !== undefined && !CONTINENTS.has(at) && depth < 5; depth += 1) at = parent.get(at);
+    return CONTINENTS.has(at) ? at : undefined;
+  };
+  const continents = (npcs) => new Set(npcs.flatMap((n) => (n.kind === 'npc' ? spawns.get(n.id) ?? [] : [])).map(continentOf).filter(Boolean));
+  return (questId, field, override) => {
+    const item = /^itemSource:(\d+)$/.exec(field)?.[1];
+    if (!item) return false;
+    const questie = override.others?.questie ?? [];
+    const named = override.value ?? [];
+    if (questie.length <= named.length || !named.every((v) => questie.some((q) => q.kind === v.kind && q.id === v.id))) return false;
+    const own = quest.get(Number(questId));
+    const quests = related.get(Number(item)) ?? [];
+    if (!quests.length || quests.includes(Number(questId)) || quests.some((q) => shareRace(quest.get(q)?.races, own?.races))) return false;
+    const home = continents([...(own?.starts ?? []), ...(own?.ends ?? [])]);
+    const there = continents(named);
+    return home.size > 0 && ![...there].some((c) => home.has(c)) && [...continents(questie)].some((c) => home.has(c));
+  };
 }
 
 /** Lua source for Generated/Plan.lua: plans[classId][specId], defaults[classId] = the leveling spec,
@@ -235,6 +275,7 @@ export function olderThanDisk(disk, plans) {
 export async function writePlan({
   specsPath = join(repoRoot, 'data', 'specs.json'), repo = repoRoot, liveDir, now = () => new Date(),
   dest = join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'), overridesPath = join(repo, 'data', 'overrides', 'quests.json'),
+  store = join(repo, 'data', 'forever', 'store'),
 } = {}) {
   const sharedPath = join(repo, 'data', 'research', 'shared-macros.json');
   const shared = existsSync(sharedPath) ? readJson(sharedPath) : undefined;
@@ -244,7 +285,7 @@ export async function writePlan({
     const picked = pickResearch(s, { repo, liveDir });
     return { ...buildPlan(s, picked.research, shared, barRoles?.items), from: picked.from };
   });
-  const { quests, counts } = compileQuestOverrides(existsSync(overridesPath) ? readJson(overridesPath) : {});
+  const { quests, counts } = compileQuestOverrides(existsSync(overridesPath) ? readJson(overridesPath) : {}, { reject: itemSourceForOthers(store) });
   const questSummary = { count: Object.keys(quests).length, counts };
   const refused = olderThanDisk(await readPlanFile(dest), plans);
   if (refused.length) return { plans, refused, quests: questSummary };

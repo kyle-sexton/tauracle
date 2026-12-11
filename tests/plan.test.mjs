@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPlan, compileBestArmor, expandItems, renderPlanLua } from '../tools/plan.mjs';
+import { buildPlan, compileBestArmor, expandItems, itemSourceForOthers, renderPlanLua } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -195,4 +196,24 @@ test('the group contexts reach Generated/Plan.lua without their basis', async ()
 local c = ns.GeneratedPlan.barRoles.modes.contexts
 out = tostring(c.basis) .. "|" .. c.default["group-tank"] .. "|" .. c.tankClasses[1] .. "|" .. ns.GeneratedPlan.barRoles.classes.HUNTER.contexts["group-no-tank"]`, ['out']);
   assert.equal(out, 'nil|group|WARRIOR|solo');
+});
+
+test('an itemSource winner naming only another race\'s quest droppers on another continent is left out; one where the quest is done stays', () => {
+  const store = mkdtempSync(join(tmpdir(), 'tauracle-store-'));
+  try {
+    const jsonl = (name, rows) => writeFileSync(join(store, `${name}.jsonl`), rows.map((r) => JSON.stringify(r)).join('\n'));
+    jsonl('zone', [{ id: 1411, fields: { extra: { parentId: 1414 } } }, { id: 1413, fields: { extra: { parentId: 1414 } } }, { id: 1432, fields: { extra: { parentId: 1415 } } }]);
+    jsonl('npc', [{ id: 10, fields: { spawns: [{ uiMapId: 1411 }] } }, { id: 20, fields: { spawns: [{ uiMapId: 1432 }] } }, { id: 30, fields: { spawns: [{ uiMapId: 1413 }] } },
+      { id: 40, fields: { spawns: [{ uiMapId: 1411 }] } }]);
+    jsonl('quest', [{ id: 1, fields: { races: 2, starts: [{ kind: 'npc', id: 10 }], ends: [{ kind: 'npc', id: 10 }] } }, { id: 2, fields: { races: 4 } }]);
+    jsonl('item', [{ id: 500, fields: { extra: { relatedQuests: [2] } } }]);
+    const reject = itemSourceForOthers(store);
+    const override = (value, questie) => ({ value: value.map((id) => ({ kind: 'npc', id })), others: { questie: questie.map((id) => ({ kind: 'npc', id })) } });
+    assert.equal(reject('1', 'itemSource:500', override([20], [20, 30])), true, 'the Dwarf quest\'s Loch Modan dropper alone, for an Orc quest done in Durotar');
+    assert.equal(reject('1', 'itemSource:500', override([40], [40, 20])), false, 'a dropper in Durotar, where the quest is done');
+    assert.equal(reject('1', 'itemSource:500', override([20, 30], [20, 30])), false, 'no dropper QuestieDB names more');
+    assert.equal(reject('1', 'location:npc:20', override([20], [20, 30])), false, 'only itemSource fields');
+  } finally {
+    rmSync(store, { recursive: true, force: true });
+  }
 });

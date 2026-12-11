@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildAggregate, levelGaps, readQuestData, readQuestXp, renderAggregateLua } from '../tools/route.mjs';
+import { buildAggregate, levelGaps, onGivers, readQuestData, readQuestXp, renderAggregateLua } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const fixtures = join(import.meta.dirname, 'fixtures');
@@ -119,7 +119,7 @@ test('steps say what to do, with quest xp; accept steps carry level and prerequi
   const accept102 = guide.steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 102);
   assert.deepEqual(accept102.guards, [{ kind: 'minlevel', level: 10 }, { kind: 'anyTurnedIn', questIds: [101] }]);
   const accept116 = guide.steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 116);
-  assert.deepEqual(accept116.guards, [{ kind: 'minlevel', level: 10 }, { kind: 'noneTurnedIn', questIds: [117] }]);
+  assert.deepEqual(accept116.guards, [{ kind: 'minlevel', level: 10 }, { kind: 'noneTaken', questIds: [117] }]);
   const turnin110 = guide.steps.find((s) => s.elements[0].kind === 'turnin' && s.elements[0].questId === 110);
   assert.equal(turnin110.text, 'Turn in');
   assert.deepEqual(turnin110.point, { uiMapId: 1413, zx: 0.3, zy: 0.3, space: 'map' });
@@ -156,4 +156,11 @@ test('--aggregate with no Tauracle_Data names the tools/data.mjs step, writes no
   assert.match(run.stderr, /node tools\/data\.mjs/);
   assert.equal(run.stdout, '');
   assert.equal(existsSync(out), false);
+});
+
+test('a collect objective with one dropper moves to its spawns only where they share a zone with the objective\'s own points', () => {
+  const objective = (npcs) => ({ objectives: [{ kind: 'item', id: 5026, npcs, points: [{ uiMapId: 1413, x: 0.5, y: 0.25 }] }] });
+  const npcs = new Map([[1174, { id: 1174, points: [{ uiMapId: 1432, x: 0.35, y: 0.2 }] }], [3269, { id: 3269, points: [{ uiMapId: 1413, x: 0.54, y: 0.25 }] }]]);
+  assert.deepEqual(onGivers(objective([1174]), npcs).objectives[0].points, [{ uiMapId: 1413, x: 0.5, y: 0.25 }], 'a Loch Modan dropper leaves the Barrens points');
+  assert.deepEqual(onGivers(objective([3269]), npcs).objectives[0].points, [{ uiMapId: 1413, x: 0.54, y: 0.25 }], 'a Barrens dropper takes its own spawns');
 });

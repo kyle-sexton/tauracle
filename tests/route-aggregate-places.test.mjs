@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { aggregateGuides } from '../tools/route-audit.mjs';
-import { aggregateInputs, buildAggregate } from '../tools/route.mjs';
+import { aggregateInputs, buildAggregate, readArrowQuestData } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
@@ -174,5 +174,30 @@ test('on real data, a quest whose aggregated objective list no source places kee
   for (const questId of [1435, 93196, 95006, 96786, 95125]) {
     const steps = completes(guides.Horde, questId);
     assert.ok(steps.length && steps.every((s) => s.point), `Horde ${questId} is on the route with a place for every objective`);
+  }
+});
+
+const OTHER_SIDE_CAPITALS = { Horde: [1453, 1455, 1457], Alliance: [1454, 1456, 1458] };
+const CALL_OF_FIRE = 1525;
+const LOCH_MODAN = 1432;
+
+test('on real data, no aggregate step of a quest only its own faction\'s races take points into the other faction\'s capitals or starting zones, and Call of Fire (1525) collects Fire Tar outside Loch Modan', { skip: noAggregate }, async () => {
+  const leveling = JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8'));
+  const guides = { Horde: await aggregateGuides('Horde'), Alliance: await aggregateGuides('Alliance') };
+  const mapOf = new Map([...guides.Horde, ...guides.Alliance].map((g) => [g.zone, g.uiMapId]));
+  const early = (faction) => new Set(leveling.factions[faction].filter((b) => b.from === 1).flatMap((b) => b.zones));
+  const races = new Map();
+  for (const faction of ['Horde', 'Alliance']) for (const row of await readArrowQuestData(DATA, faction)) for (const q of row.quests ?? []) races.set(q.id, q.races);
+  const SIDE = { Horde: 2 + 16 + 32 + 128 + 2 ** 33, Alliance: 1 + 4 + 8 + 64 + 2 ** 32 };
+  const ownOnly = (mask, faction) => typeof mask === 'number' && mask > 0 && (BigInt(mask) & BigInt(SIDE[faction === 'Horde' ? 'Alliance' : 'Horde'])) === 0n;
+  for (const [faction, other] of [['Horde', 'Alliance'], ['Alliance', 'Horde']]) {
+    const theirs = new Set([...early(other)].filter((z) => !early(faction).has(z)).map((z) => mapOf.get(z)).filter(Boolean).concat(OTHER_SIDE_CAPITALS[faction]));
+    const wrong = guides[faction].flatMap((g) => g.steps.filter((s) => s.point && theirs.has(s.point.uiMapId) && ownOnly(races.get(s.elements[0].questId), faction))
+      .map((s) => `${s.elements[0].questId} ${s.elements[0].kind} at ${g.name} -> ${s.point.uiMapId}`));
+    assert.deepEqual(wrong, [], `${faction}: ${wrong.length} steps`);
+    if (faction === 'Horde') {
+      const fireTar = guides.Horde.flatMap((g) => g.steps).filter((s) => s.elements[0].questId === CALL_OF_FIRE && s.elements[0].kind === 'complete');
+      assert.ok(fireTar.length && fireTar.every((s) => s.point.uiMapId !== LOCH_MODAN), 'Call of Fire (1525) collects its Fire Tar outside Loch Modan');
+    }
   }
 });

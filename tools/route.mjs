@@ -1152,7 +1152,7 @@ function toStep({ task, point }, filter, xp, npcs, faction, band, { factions = n
     for (const p of q.preQuestGroup ?? []) step.guards.push({ kind: 'isQuestTurnedIn', questId: p });
     if (q.heldItem) step.guards.push({ kind: 'itemcount', items: [q.heldItem], count: 1 });
     else if (q.preQuestSingle?.length) step.guards.push({ kind: 'anyTurnedIn', questIds: q.preQuestSingle });
-    if (q.exclusiveTo?.length) step.guards.push({ kind: 'noneTurnedIn', questIds: q.exclusiveTo });
+    if (q.exclusiveTo?.length) step.guards.push({ kind: 'noneTaken', questIds: q.exclusiveTo });
     const rep = reputation.get(q.id);
     if (rep?.min) step.guards.push({ kind: 'minreputation', ...standingOf(rep.min) });
     if (rep?.max) step.guards.push({ kind: 'belowreputation', ...standingOf(rep.max) });
@@ -1241,7 +1241,11 @@ export function onGivers(quest, npcs, objects = new Map(), home = undefined) {
     if (o.kind !== 'item' || !o.points?.length) return o;
     const droppers = (o.npcs ?? []).map((id) => npcs.get(id)).filter(Boolean);
     const holders = (o.objects ?? []).map((x) => (x.points ? x : objects.get(x.id))).filter(Boolean);
-    if ((o.npcs ?? []).length === 1 && droppers.length === 1 && !(o.objects ?? []).length) return { ...o, points: placesOf(droppers[0]) };
+    if ((o.npcs ?? []).length === 1 && droppers.length === 1 && !(o.objects ?? []).length) {
+      const places = placesOf(droppers[0]);
+      const zones = new Set(o.points.map((p) => p.uiMapId));
+      return places.some((p) => zones.has(p.uiMapId)) ? { ...o, points: places } : o;
+    }
     if (!(o.npcs ?? []).length && holders.length) return { ...o, points: holders.flatMap((x) => x.points ?? []) };
     return o;
   });
@@ -1581,7 +1585,7 @@ function tripCost(tasks, { frames, model, level }) {
  * left out, until none more is: no accept waits on a turn-in the route leaves out. A class quest that teaches an ability
  * (readForeverFacts `ability`) that a routable chain opens, or a mount quest (a store objective MOUNT_OBJECTIVE matches),
  * of any band, with what of the chain that opens it the aggregate has (where one of several quests opens it, one for each
- * of its races, such as the Tauren's and the Skyborne's Great Cat Spirit), is never left out: the bench cannot see the spell
+ * of its races and classes, such as the Tauren's and the Skyborne's Great Cat Spirit), is never left out: the bench cannot see the spell
  * or riding speed it pays; each step of such an ability quest's chain carries `ability`, which the Aggregate source walks
  * before the zone work of every band reached (Sources/Aggregate/Adapter.lua). Other class quests, such as a weapon
  * reward, are weighed like any quest. report[faction]
@@ -1656,32 +1660,33 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       }
       return reachable.get(id);
     };
-    const racesOf = (q) => RACES.filter(([bit, , f]) => f === faction && (!q?.races || hasBit(q.races, bit))).map(([bit]) => bit);
-    const chainInto = (set) => {
-      const add = (id) => {
-        if (id === undefined || set.has(id)) return;
-        set.add(id);
-        const q = byId.get(id);
-        for (const p of q?.preQuestGroup ?? []) add(p);
-        if (!q?.preQuestSingle?.length) return;
-        const open = new Set(racesOf(q));
-        const cover = (p) => racesOf(byId.get(p)).forEach((r) => open.delete(r));
-        q.preQuestSingle.filter((p) => set.has(p)).forEach(cover);
-        for (const p of q.preQuestSingle) {
-          if (set.has(p) || !reach(p) || !racesOf(byId.get(p)).some((r) => open.has(r))) continue;
-          add(p);
-          cover(p);
-        }
-        if (!q.preQuestSingle.some((p) => set.has(p))) add(q.preQuestSingle.find(reach));
-      };
-      return add;
-    };
+    const audience = (q) => RACES.filter(([bit, , f]) => f === faction && (!q?.races || hasBit(q.races, bit)))
+      .flatMap(([race]) => CLASSES.filter(([bit]) => !q?.classes || hasBit(q.classes, bit)).map(([bit]) => `${race}:${bit}`));
     const kept = new Set();
-    const keep = chainInto(kept);
-    const forAbility = new Set();
+    const keep = (id) => {
+      if (id === undefined || kept.has(id)) return;
+      kept.add(id);
+      const q = byId.get(id);
+      for (const p of q?.preQuestGroup ?? []) keep(p);
+      if (!q?.preQuestSingle?.length) return;
+      const open = new Set(audience(q));
+      const cover = (p) => audience(byId.get(p)).forEach((who) => open.delete(who));
+      q.preQuestSingle.filter((p) => kept.has(p)).forEach(cover);
+      for (const p of q.preQuestSingle) {
+        if (kept.has(p) || !reach(p) || !audience(byId.get(p)).some((who) => open.has(who))) continue;
+        keep(p);
+        cover(p);
+      }
+      if (!q.preQuestSingle.some((p) => kept.has(p))) keep(q.preQuestSingle.find(reach));
+    };
     const isAbility = (q) => q.classes && facts.quests.get(q.id)?.ability && reach(q.id);
     for (const q of fits) if (isAbility(q) || facts.quests.get(q.id)?.mount) keep(q.id);
-    const markAbility = chainInto(forAbility);
+    const forAbility = new Set();
+    const markAbility = (id) => {
+      if (forAbility.has(id)) return;
+      forAbility.add(id);
+      for (const p of prerequisites(byId.get(id) ?? {})) if (kept.has(p)) markAbility(p);
+    };
     for (const q of fits) if (isAbility(q)) markAbility(q.id);
     if (model && frames) {
       const opens = new Map();

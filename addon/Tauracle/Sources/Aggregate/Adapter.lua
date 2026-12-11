@@ -48,19 +48,7 @@ end
 
 local RouteSource = {}
 
-local FOLLOWS = { isQuestTurnedIn = true, anyTurnedIn = true, itemcount = true }
-
-local function opensChain(step)
-  local accepts = false
-  for _, e in ipairs(step.elements) do
-    if e.kind == "accept" then accepts = true end
-  end
-  if not accepts then return false end
-  for _, g in ipairs(step.guards or {}) do
-    if FOLLOWS[g.kind] then return false end
-  end
-  return true
-end
+RouteSource.ABILITY_LEVELS_PAST_BAND = 5
 
 function RouteSource:StepsFor(ctx)
   local d = data()
@@ -71,13 +59,14 @@ function RouteSource:StepsFor(ctx)
   local outlevelled, hoisted, rest = {}, {}, {}
   for _, guide in ipairs(ordered(guides, ctx.uiMapId, ctx.level)) do
     local reached = ctx.level ~= nil and guide.from <= ctx.level
-    local near = rankOf(guide, ctx.uiMapId) <= 1
+    local lastLevel = guide.to + RouteSource.ABILITY_LEVELS_PAST_BAND
+    local early = reached and ctx.level <= lastLevel and rankOf(guide, ctx.uiMapId) <= 1
     local behind = reached and guide.uiMapId == ctx.uiMapId and guide.to < ctx.level
     for i, step in ipairs(guide.steps) do
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, "aggregate"
       step.first, step.top = guide.from, guide.to
-      if reached and step.ability and (near or not opensChain(step)) then
-        step.top = nil
+      if early and step.ability then
+        step.top = lastLevel
         hoisted[#hoisted + 1] = step
       elseif behind then
         outlevelled[#outlevelled + 1] = step

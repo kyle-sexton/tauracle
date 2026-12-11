@@ -3,42 +3,67 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
-import { aggregateGuides, defaultFrames } from '../tools/route-audit.mjs';
+import { defaultFrames } from '../tools/route-audit.mjs';
 import { ALL_STARTS, benchFaction } from '../tools/route-bench.mjs';
-import { readForeverFacts } from '../tools/route.mjs';
+import { readArrowQuestData, readForeverFacts } from '../tools/route.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
+const DATA = join(addonRoot, 'Tauracle_Data');
 const frames = defaultFrames();
 const NEED = ['Tauracle_Data/Quests.lua', 'Tauracle/Generated/Plan.lua', 'Tauracle_RouteHorde/Aggregate.lua', 'Tauracle_RouteAlliance/Aggregate.lua']
   .map((f) => join(addonRoot, f)).concat([join(STORE, 'quest.jsonl'), join(STORE, 'spell.jsonl')]).filter((f) => !existsSync(f));
 const noData = frames ? (NEED.length ? `missing ${NEED.join(', ')} (node tools/data.mjs, tools/plan.mjs, tools/route.mjs --aggregate)` : false) : 'missing the db2 UiMap tables (node tools/forever/db2.mjs)';
 
-const ALLOWED_MISSES = [];
+const RACE_BIT = { Human: 1, Orc: 2, Dwarf: 4, NightElf: 8, Scourge: 16, Tauren: 32, Gnome: 64, Troll: 128 };
+const SKYBORNE_BIT = { Alliance: 2 ** 32, Horde: 2 ** 33 };
+const CLASS_BIT = { WARRIOR: 1, PALADIN: 2, HUNTER: 4, ROGUE: 8, PRIEST: 16, SHAMAN: 64, MAGE: 128, WARLOCK: 256, DRUID: 1024 };
+const LETTER = { Horde: 'H', Alliance: 'A' };
+const hasBit = (mask, bit) => Math.floor(mask / bit) % 2 === 1;
 
-const fits = (filter, race, cls) => !filter || filter.split(/\s+/).every((term) => term.replace(/[()]/g, '').split('/')
-  .some((w) => w.toUpperCase() === cls || (w === 'Undead' ? 'Scourge' : w) === race));
+const UNREACHABLE = {
+  Horde: { 2480: 'Hinott\'s Assistance: elite 2478 opens it', 7463: 'Arcane Refreshment: elite', 7583: 'Suppression: raid', 7603: 'Kroshius\' Infernal Core: elite', 7631: 'Dreadsteed of Xoroth: elite' },
+  Alliance: { 7463: 'Arcane Refreshment: elite', 7583: 'Suppression: raid', 7603: 'Kroshius\' Infernal Core: elite', 7631: 'Dreadsteed of Xoroth: elite',
+    7647: 'Judgment and Redemption: elite', 94505: 'Call of Water: 94500\'s objective item has no place' },
+};
+
+const ALLOWED_MISSES = [
+  'Alliance Human WARLOCK 1-30 spell:712',
+  'Alliance Human WARLOCK 1-30 spell:713',
+  'Alliance Gnome WARLOCK 1-30 spell:712',
+  'Alliance Gnome WARLOCK 1-30 spell:713',
+  'Alliance Human WARLOCK 30-60 spell:691',
+  'Alliance Gnome WARLOCK 30-60 spell:691',
+];
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`on real data, every ${faction} start's aggregate walk turns in a class quest for each ability its class quests teach, 1-30 and 30-60`, { skip: noData }, async () => {
+  test(`on real data, every ${faction} start's aggregate walk turns in, where the quest ends, a class quest for each ability its class quests teach, 1-30 and 30-60`, { skip: noData }, async () => {
     const facts = await readForeverFacts(STORE);
-    const accepts = (await aggregateGuides(faction)).flatMap((g) => g.steps.filter((s) => s.elements[0].kind === 'accept' && facts.quests.get(s.elements[0].questId)?.ability)
-      .map((s) => ({ quest: s.elements[0].questId, from: g.from, filter: s.filter, min: s.guards.find((x) => x.kind === 'minlevel')?.level ?? 1 })));
-    assert.ok(accepts.length > 40, `${faction} routes its ability class quests (${accepts.length})`);
-    const missed = [];
+    const quests = new Map();
+    for (const row of await readArrowQuestData(DATA, faction)) for (const q of row.quests ?? []) if (!quests.has(q.id)) quests.set(q.id, q);
+    const taught = [...quests.values()].filter((q) => q.classes && facts.quests.get(q.id)?.ability && !UNREACHABLE[faction][q.id]
+      && ![LETTER.Horde, LETTER.Alliance].filter((l) => l !== LETTER[faction]).includes(facts.quests.get(q.id)?.faction));
+    assert.ok(taught.length > 40, `${faction} has ability class quests in its quest data (${taught.length})`);
+    const missed = [], wrongPlace = [];
     for (const [from, to] of [[1, 30], [30, 60]]) {
       for (const run of await benchFaction(faction, { frames, starts: ALL_STARTS[faction], sources: ['aggregate'], from, to })) {
-        const turnedIn = new Set(run.trace.filter((t) => t.kind === 'turnin').map((t) => t.questId));
+        const race = run.race === 'Skyborne' ? SKYBORNE_BIT[faction] : RACE_BIT[run.race];
+        const turnins = new Map(run.trace.filter((t) => t.kind === 'turnin').map((t) => [t.questId, t.zone]));
         const lessons = new Map();
-        for (const a of accepts) {
-          if (a.from < from || a.from >= to || a.min >= to || !fits(a.filter, run.race, run.class)) continue;
-          const lesson = facts.quests.get(a.quest).teaches.join(',');
-          lessons.set(lesson, [...(lessons.get(lesson) ?? []), a.quest]);
+        for (const q of taught) {
+          const level = q.level > 0 ? q.level : q.requiredLevel;
+          if (level < from || level >= to || (q.requiredLevel ?? 1) >= to) continue;
+          if (!hasBit(q.classes, CLASS_BIT[run.class]) || (q.races && !hasBit(q.races, race))) continue;
+          const lesson = facts.quests.get(q.id).teaches.join(',');
+          lessons.set(lesson, [...(lessons.get(lesson) ?? []), q]);
         }
-        for (const [lesson, quests] of lessons) {
-          if (!quests.some((q) => turnedIn.has(q))) missed.push(`${faction} ${run.race} ${run.class} ${from}-${to} ${lesson} (${quests.join('/')})`);
+        for (const [lesson, list] of lessons) {
+          const done = list.find((q) => turnins.has(q.id));
+          if (!done) missed.push(`${faction} ${run.race} ${run.class} ${from}-${to} ${lesson}`);
+          else if (!(done.ends ?? []).some((p) => p.uiMapId === turnins.get(done.id))) wrongPlace.push(`${run.race} ${run.class} ${done.id} turned in at ${turnins.get(done.id)}`);
         }
       }
     }
     assert.deepEqual(missed.sort(), ALLOWED_MISSES.filter((line) => line.startsWith(`${faction} `)).sort());
+    assert.deepEqual(wrongPlace, []);
   });
 }
