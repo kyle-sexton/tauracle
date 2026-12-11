@@ -1537,11 +1537,13 @@ function tripCost(tasks, { frames, model, level }) {
  * elsewhere that they open pay, pay less than grinding in the trip to it (tripCost). The bands and zones beyond are
  * left unweighed: weighing them too leaves each continent's work of a band done before the band is outlevelled, and the
  * walk crosses back and forth for what remains (tests/route-aggregate-walk.mjs). A weighed quest no routable chain
- * opens (a prerequisite the aggregate never has), other than a class quest, is left out too, and so is every quest whose prerequisites these rules
+ * opens (a prerequisite the aggregate never has) is left out too, and so is every quest whose prerequisites these rules
  * left out, until none more is: no accept waits on a turn-in the route leaves out. A class quest that teaches an ability
  * (readForeverFacts `ability`) that a routable chain opens, or a mount quest (a store objective MOUNT_OBJECTIVE matches),
  * of any band, with what of the chain that opens it the aggregate has, is never left out: the bench cannot see the spell
- * or riding speed it pays. Other class quests, such as a weapon reward, are weighed like any quest.
+ * or riding speed it pays. Other class quests, such as a weapon reward, are weighed like any quest. report[faction]
+ * .unreachableAbility lists each of the faction's ability class quests left off the route, with the quests that block it
+ * (excluded, of no routable chain, or absent from the quest data).
  * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
@@ -1643,7 +1645,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
           }
           return worth.get(id);
         };
-        const thin = [...cost.keys()].filter((id) => !kept.has(id) && (worthOf(id) < 0 || (!reach(id) && !byId.get(id)?.classes)));
+        const thin = [...cost.keys()].filter((id) => !kept.has(id) && (worthOf(id) < 0 || !reach(id)));
         thin.forEach((id) => left.add(id));
       }
       for (const band of bands.filter((b) => b.from <= TRIPS_TO)) {
@@ -1696,6 +1698,17 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     const faults = questOrderFaults(guides);
     if (faults.length) throw new Error(`${faction} aggregate puts ${faults.length} quest steps before the step their quest needs first: ${faults.slice(0, 5).map((f) => `${f.questId} ${f.element} at ${f.guide}#${f.step} before its ${f.after.element} at ${f.after.guide}#${f.after.step}`).join('; ')}`);
     const offband = fits.filter((q) => !placed.has(q.id) && !left.has(q.id)).length;
+    const excludedWhy = new Map(outcomes.filter((o) => o.out).map((o) => [o.quest.id, o.out.reason ? `${o.out.why}:${o.out.reason}` : o.out.why]));
+    const anyQuest = new Map(outcomes.map((o) => [o.quest.id, o.quest]));
+    const blockers = (id, seen = new Set()) => {
+      if (seen.has(id)) return [];
+      seen.add(id);
+      if (!byId.has(id)) return [`${id} ${excludedWhy.get(id) ?? (anyQuest.has(id) ? 'not for this faction' : 'not in the quest data')}`];
+      return prerequisites(byId.get(id)).filter((p) => !reach(p)).flatMap((p) => blockers(p, seen));
+    };
+    const unreachableAbility = outcomes.map((o) => o.quest)
+      .filter((q) => q.classes && facts.quests.get(q.id)?.ability && questFilter(q, faction) !== null && !otherSide(q) && !placed.has(q.id))
+      .map((q) => ({ id: q.id, name: q.name, blocked: byId.has(q.id) ? blockers(q.id) : [`${q.id} ${excludedWhy.get(q.id) ?? 'not routed'}`] }));
     factions[faction] = guides.filter((g) => g.steps.length);
     report[faction] = {
       ...own,
@@ -1704,6 +1717,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       quests: placed.size, steps: guides.reduce((n, g) => n + g.steps.length, 0), offband, belowGrind: left.size - far.size, farZone: far.size,
       left: [...left].sort((a, b) => a - b).map((id) => ({ id, name: byId.get(id)?.name, level: levelOf(byId.get(id)), far: far.has(id) })),
       orphans: unopened(guides),
+      unreachableAbility,
       gaps: levelGaps(guides, Math.min(...bands.map((b) => b.from)), Math.max(...bands.map((b) => b.to))),
     };
   }
@@ -1819,6 +1833,7 @@ async function aggregateMain({ dataAddon, out, listUnroutable, listLeft, store }
       for (const q of f.left) console.log(`left faction=${faction} quest=${q.id} level=${q.level} why=${q.far ? 'farZone' : 'belowGrind'} name="${q.name}"`);
       for (const o of f.orphans) console.log(`orphan faction=${faction} quest=${o.questId} needs=${o.needs.join(',')}`);
     }
+    for (const q of f.unreachableAbility) console.log(`unreachable-ability faction=${faction} quest=${q.id} name="${q.name}" blocked=${q.blocked.join('; ') || 'none'}`);
     console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} belowGrind=${f.belowGrind} farZone=${f.farZone} orphans=${f.orphans.length} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
   }
   const counts = (o) => Object.entries(o).map(([k, n]) => `${k}:${n}`).join(',');

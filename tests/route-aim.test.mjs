@@ -21,8 +21,14 @@ test("an escort giver's arrow goes to where he stands at the guide point, not to
   }
 });
 
+const EYES_ON_THE_SKY = `table.insert(__ns.GeneratedAggregate.factions.Horde, { name = "Eyes on the Sky", faction = "Horde", from = 33, to = 34, zone = "Thousand Needles", uiMapId = 1441, steps = {
+  { elements = { { kind = "accept", questId = 79364, text = "Eyes on the Sky" } }, filter = "Shaman", guards = { { kind = "minlevel", level = 30 }, { kind = "anyTurnedIn", questIds = { 79360 } } }, warnings = {}, dangers = {}, point = { space = "map", uiMapId = 1441, zx = 0.46, zy = 0.514 }, text = "Accept" },
+  { elements = { { kind = "turnin", questId = 79364, text = "Eyes on the Sky" } }, filter = "Shaman", guards = {}, warnings = {}, dangers = {}, point = { space = "map", uiMapId = 1441, zx = 0.536, zy = 0.428 }, text = "Turn in" },
+} })`;
+
 test('one patrolling giver does not take the arrow from the giver standing at the step', { skip: skipHorde }, async () => {
-  for (const id of ['33-34 Thousand Needles#1', '33-34 Thousand Needles#2']) {
+  await horde.run(EYES_ON_THE_SKY);
+  for (const id of ['Eyes on the Sky#1', 'Eyes on the Sky#2']) {
     const r = await horde.probe(id, { class: 'SHAMAN', level: 33, atGuide: true });
     assert.equal(r.questId, 79364, `${id} is Eyes on the Sky`);
     assert.equal(r.aim?.point.uiMapId, 1441, `${id}: ${JSON.stringify(r.aim)}`);

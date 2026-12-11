@@ -17,18 +17,18 @@ const questsOf = (guides) => new Set(guides.flatMap((g) => g.steps.flatMap((s) =
 
 const DUSKWOOD_MISSION_VII = 81736;
 const TIRISFAL_22_27_QUEST = 91858;
-const FURENS_ARMOR = 1782;
+const PROVING_YOUR_WORTH = 323;
 
-test('on real data, the Alliance aggregate leaves out Duskwood Mission VII, which no Forever source gives experience for, and keeps Furen\'s Armor from the same guide', { skip: noData }, async () => {
+test('on real data, the Alliance aggregate leaves out Duskwood Mission VII, which no Forever source gives experience for, and keeps Proving Your Worth from the same guide', { skip: noData }, async () => {
   const { xp } = storeFacts(STORE);
   const questXp = await readQuestXp(QUEST_XP);
   assert.equal(xp[DUSKWOOD_MISSION_VII], undefined, 'the store names no experience for Duskwood Mission VII');
   assert.equal(questXp.get(DUSKWOOD_MISSION_VII), undefined, 'QuestieDB QuestXP names none either');
-  assert.equal(xp[FURENS_ARMOR], 3400, 'Furen\'s Armor pays 3400 xp (store)');
+  assert.equal(xp[PROVING_YOUR_WORTH], 2300, 'Proving Your Worth pays 2300 xp (store)');
   const guides = await aggregateGuides('Alliance');
   const duskwood = guides.find((g) => g.name === '27-29 Duskwood');
   assert.ok(duskwood, 'the Alliance aggregate has its 27-29 Duskwood guide');
-  assert.ok(questsOf([duskwood]).has(FURENS_ARMOR), 'Furen\'s Armor stays in 27-29 Duskwood');
+  assert.ok(questsOf([duskwood]).has(PROVING_YOUR_WORTH), 'Proving Your Worth stays in 27-29 Duskwood');
   assert.ok(!questsOf(guides).has(DUSKWOOD_MISSION_VII), 'a quest that pays nothing costs the walk to it and back: left out');
 });
 
@@ -74,7 +74,10 @@ test('on real data, the aggregate keeps the riding, mount and ability class ques
   for (const [q, name] of [[97205, 'Learning to Ride'], [1661, 'The Tome of Nobility'], [4487, 'Summon Felsteed'], [94789, 'Call of Air'], [6001, 'Body and Heart']]) {
     assert.ok(alliance.has(q), `Alliance routes ${name} (${q})`);
   }
+  const facts = await readForeverFacts(STORE);
+  assert.equal(facts.quests.get(5648)?.ability, undefined, 'Garments of Spirituality (5648) teaches nothing');
+  assert.ok(horde.has(5648), 'Horde routes Garments of Spirituality (5648), a priest quest that teaches nothing, on its worth');
   for (const [faction, routed] of [['Horde', horde], ['Alliance', alliance]]) {
-    assert.ok(UNOPENED_BEFORE[faction].includes(1792) && !routed.has(1792), `${faction}: Whirlwind Weapon (1792), whose chain the aggregate cannot open, is no longer kept as a class quest and so is left out`);
+    assert.ok(!routed.has(1792), `${faction}: Whirlwind Weapon (1792), a weapon reward whose chain the aggregate cannot open, is weighed and left out`);
   }
 });

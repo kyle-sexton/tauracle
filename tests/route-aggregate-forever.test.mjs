@@ -129,6 +129,10 @@ test('real Horde aggregate: capital quests are routed and Long-Term Solutions wa
   for (const q of [2981, 4294]) assert.ok(has('accept', q) && has('turnin', q), `quest ${q} (start or end in a capital) is routed`);
   const threat = guides.find((g) => g.steps.some((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 2981));
   assert.equal(threat?.zone, 'Feralas', 'A Threat in Feralas (2981), given in a capital, joins the guide of the zone its work is in');
+  const acceptOf = (q) => guides.find((g) => g.steps.some((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === q));
+  const ripple = acceptOf(650)?.steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 650);
+  assert.equal(ripple?.point?.uiMapId, 1454, 'Ripple Recovery (650) is accepted in Orgrimmar, where the store puts its giver');
+  assert.equal(acceptOf(77)?.zone, 'The Hinterlands', 'Ripple Recovery opens A Sticky Situation (77, store chain), whose work is in The Hinterlands');
   const solutions = steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 93072);
   assert.ok(solutions.guards.some((g) => g.kind === 'minreputation' && g.factionId === 93 && g.standing === 5), JSON.stringify(solutions.guards));
 });
