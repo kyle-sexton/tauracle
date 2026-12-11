@@ -212,7 +212,7 @@ export function objectiveCounts(record, row, rows) {
 }
 
 /** One faction's QuestieDB rows as the rows Tauracle_Data ships, the store's winners laid over them; `stats` counts each store win. */
-function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [] }) {
+function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [], places = true }) {
   const win = (kind, field, value) => {
     if (value === undefined) return undefined;
     stats[`${kind}.${field}`] = (stats[`${kind}.${field}`] ?? 0) + 1;
@@ -265,7 +265,7 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [
   startItems(out, store, win, cycles);
   for (const [id, r] of out.quest) {
     r.objectiveCounts = win('quest', 'objectiveCounts', objectiveCounts(store.quest?.get(id), r, out));
-    const maps = questMaps(r, out, storeWinner(store.quest?.get(id), 'extra.zone')?.m);
+    const maps = places ? questMaps(r, out, storeWinner(store.quest?.get(id), 'extra.zone')?.m) : {};
     r.startMaps = win('quest', 'startMaps', maps.startMaps);
     r.endMaps = win('quest', 'endMaps', maps.endMaps);
   }
@@ -381,14 +381,14 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
  * QuestieDB's rows for each faction (readQuestieFaction) and the vetted store (`store`: kind -> Map<id, record>) as the
  * quests domain: { rows, skipped, base, factions, stats, cycles, first, npcFlags, drops }. `base` holds kind -> Map<id, row>
  * of the values both factions agree on; `factions[faction]` kind -> Map<id, { field: value }> the values only that
- * faction has (QuestieDB applies faction fixes). `rows` lists the quest ids; `stats` counts store wins per field;
+ * faction has (QuestieDB applies faction fixes); `places` false leaves out questMaps' startMaps and endMaps. `rows` lists the quest ids; `stats` counts store wins per field;
  * `cycles` the start items whose reward quest waits on their own quest (startItems).
  */
-export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], frames = new Map(), entrances = new Map() }) {
+export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], frames = new Map(), entrances = new Map(), places = true }) {
   const names = Object.keys(factions);
   const stats = {};
   const cycles = [];
-  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, frames, entrances, cycles: i === 0 ? cycles : [] })]));
+  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, frames, entrances, cycles: i === 0 ? cycles : [], places })]));
   const kept = names.map((f) => keptIds(perFaction[f], extraObjectIds));
   const base = {}, delta = Object.fromEntries(names.map((f) => [f, {}]));
   for (const kind of KINDS) {

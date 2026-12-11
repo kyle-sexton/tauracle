@@ -1,6 +1,7 @@
 /**
  * The QuestSource of Tauracle_Data (Sources/TauracleData/Quests.lua) against the QuestieDB one it replaces, on the
  * installed QuestieDB loaded headlessly as one faction. The quests domain is compiled from that same load with no store
+ * and no placement rule (compileQuests `places`)
  * (so the answers can only differ by how the data is shipped), then both ports answer every method for a sample.
  * Usage: node tools/data/quests-parity.mjs [--faction Horde|Alliance] [--every <n>] [--addons <AddOns>] [--quests <Quests.lua>]
  */
@@ -96,7 +97,7 @@ export async function questParity({ addonsDir, faction = 'Horde', every = 10, zo
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-parity-'));
   const { lua } = await loadQuestieDB(addonsDir, { faction });
   try {
-    const compiled = quests ? null : compileQuests({ factions: { [faction]: await gatherQuestie(lua) }, areaToMap: new Map(zoneRows.filter((r) => r[1])) });
+    const compiled = quests ? null : compileQuests({ factions: { [faction]: await gatherQuestie(lua) }, areaToMap: new Map(zoneRows.filter((r) => r[1])), places: false });
     writeFileSync(join(dir, 'Begin.lua'), 'TauracleData = {}\n');
     writeFileSync(join(dir, 'Zones.lua'), readFileSync(zones, 'utf8'));
     writeFileSync(join(dir, 'End.lua'), '\n');
