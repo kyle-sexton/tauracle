@@ -126,8 +126,9 @@ test('real Horde aggregate: capital quests are routed and Long-Term Solutions wa
   const guides = await loadAggregate('Horde');
   const steps = guides.flatMap((g) => g.steps);
   const has = (kind, q) => steps.some((s) => s.elements[0].kind === kind && s.elements[0].questId === q);
-  for (const q of [1947, 4294]) assert.ok(has('accept', q) && has('turnin', q), `quest ${q} (start or end in a capital) is routed`);
-  assert.ok(has('accept', 1948) && has('accept', 1949), 'Journey to the Marsh (Thunder Bluff) opens its Dustwallow Marsh work');
+  for (const q of [2981, 4294]) assert.ok(has('accept', q) && has('turnin', q), `quest ${q} (start or end in a capital) is routed`);
+  const threat = guides.find((g) => g.steps.some((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 2981));
+  assert.equal(threat?.zone, 'Feralas', 'A Threat in Feralas (2981), given in a capital, joins the guide of the zone its work is in');
   const solutions = steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 93072);
   assert.ok(solutions.guards.some((g) => g.kind === 'minreputation' && g.factionId === 93 && g.standing === 5), JSON.stringify(solutions.guards));
 });
