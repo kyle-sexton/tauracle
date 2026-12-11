@@ -1,7 +1,6 @@
 {
  "licence": "game-observation TauracleCharacter, TauracleJournal and RXPCTrackingData of Turok in his SavedVariables, read by tools/character-state.mjs",
  "character": "Turok",
- "savedAt": 1796615502,
  "level": 28,
  "xp": 31027,
  "max": 41400,
@@ -439,7 +438,6 @@
    6922
   ]
  },
- "journalFrom": 1796352159,
  "journalFromLevel": 26,
  "abandoned": [
   876,

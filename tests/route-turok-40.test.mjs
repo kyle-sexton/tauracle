@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readForeverFacts } from '../tools/route.mjs';
-import { formatStep, missing, recordedDone, TUROK, walk } from './route-walk/run.mjs';
+import { formatStep, lastTracked, missing, recordedDone, TUROK, walk } from './route-walk/run.mjs';
 
 const root = join(import.meta.dirname, '..');
 const state = JSON.parse(readFileSync(TUROK, 'utf8'));
 
 const ARROW_YARDS = 40;
+const STORE_MAP_SHARE = 0.02;
 const ZONE_LEVELS_ABOVE = 5;
-const MOVING_GIVER = { 5821: 'Bodyguard for Hire: Cork Gizelton walks the Gizelton caravan path, and the arrow follows the path' };
+const MOVING_GIVER = { 5821: { kind: 'accept', why: 'Bodyguard for Hire: Cork Gizelton walks the Gizelton caravan path, and the arrow follows the path' } };
 const UNPLACED_MAPS = { 2548: 'Riverglades, a Forever zone RXPGuides\' cata map table lacks' };
 
 function questData() {
@@ -27,7 +28,7 @@ function abilityChains(quests, facts) {
   const out = new Map();
   for (const [id, fact] of facts.quests) {
     const q = quests.get(id);
-    if (!fact.ability || !q?.classes || !(Math.floor(q.classes / 1024) % 2) || !(Math.floor((q.races ?? 32) / 32) % 2)) continue;
+    if (!fact.ability || !q?.classes || !(Math.floor(q.classes / 1024) % 2) || !(!q.races || Math.floor(q.races / 32) % 2)) continue;
     const chain = new Set();
     const walkBack = (qid) => {
       const p = quests.get(qid);
@@ -41,11 +42,22 @@ function abilityChains(quests, facts) {
   return out;
 }
 
-const skip = missing.length ? `missing ${missing.join(', ')} (node tools/data.mjs, tools/plan.mjs, tools/route.mjs, tools/route.mjs --aggregate)` : false;
+/** Each store NPC's spawns, map percent: npcId -> [{ uiMapId, x, y }]. */
+function storeSpawns() {
+  const out = new Map();
+  for (const line of readFileSync(join(root, 'data/forever/store/npc.jsonl'), 'utf8').split('\n')) {
+    if (!line) continue;
+    const r = JSON.parse(line);
+    out.set(r.id, r.fields?.spawns ?? []);
+  }
+  return out;
+}
+
+const skip = missing.length ? `runs on the locally built Tauracle_Data, Generated/Plan.lua and Tauracle_RouteHorde Route.lua and Aggregate.lua (git-ignored); rebuild them: node tools/data.mjs, tools/plan.mjs, tools/route.mjs, tools/route.mjs --aggregate (missing ${missing.join(', ')})` : false;
 
 test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a done, abandoned, grey, dead or misdirected step', { skip }, async (t) => {
   const { steps, inferred } = await walk(state, { to: 40 });
-  t.diagnostic(`done recorded ${recordedDone(state).length}, counted done before his RestedXP mark ${inferred.length} (UNVERIFIED: his saves record no turn-ins between RestedXP's tracking at 24 and the Journal from 26)`);
+  t.diagnostic(`done recorded ${recordedDone(state).length}, counted done before his RestedXP mark in guides of levels ${lastTracked(state)}-${state.journalFromLevel} ${inferred.length} (UNVERIFIED: his saves record no turn-ins between RestedXP's tracking and the Journal)`);
   t.diagnostic(`first 15: ${steps.slice(0, 15).map(formatStep).join('\n')}`);
   const done = new Set(recordedDone(state));
   const abandoned = new Set(state.abandoned);
@@ -75,13 +87,18 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
     assert.deepEqual(steps.filter((s) => sent.includes(s.questId)).map((s) => `${s.id} ${s.kind} ${s.questId}`), []);
   });
 
-  await t.test('each accept and turn-in arrow lands on its giver or taker', () => {
-    const measured = steps.filter((s) => (s.kind === 'accept' || s.kind === 'turnin') && !UNPLACED_MAPS[s.pin?.uiMapId ?? s.aim?.uiMapId]);
+  await t.test('each accept and turn-in arrow lands within 40 yards of a spawn the quest port gives its giver or taker, and on a store spawn of that NPC', () => {
+    const measured = steps.filter((s) => (s.kind === 'accept' || s.kind === 'turnin') && !UNPLACED_MAPS[s.aim?.uiMapId ?? s.pin?.uiMapId]);
     assert.ok(measured.length > 100, `arrows measured (${measured.length})`);
     assert.deepEqual(measured.filter((s) => s.toNpc == null).map((s) => `${s.id} ${s.kind} ${s.questId}`), [], 'the data places the NPC');
-    const far = measured.filter((s) => s.toNpc > ARROW_YARDS && !MOVING_GIVER[s.questId]);
+    const moving = (s) => MOVING_GIVER[s.questId]?.kind === s.kind && s.toPath != null && s.toPath <= ARROW_YARDS;
+    const far = measured.filter((s) => s.toNpc > ARROW_YARDS && !moving(s));
     assert.deepEqual(far.map((s) => `${s.id} ${s.kind} ${s.questId} ${Math.round(s.toNpc)} yd from ${s.aim?.name}`), []);
-    const unplaced = steps.filter((s) => UNPLACED_MAPS[s.pin?.uiMapId ?? s.aim?.uiMapId]).length;
+    const spawns = storeSpawns();
+    const offStore = measured.filter((s) => s.aim && s.npcIds?.length && !moving(s) && !s.npcIds.some((id) => (spawns.get(id) ?? [])
+      .some((p) => p.uiMapId === s.aim.uiMapId && Math.hypot(p.x / 100 - s.aim.x, p.y / 100 - s.aim.y) <= STORE_MAP_SHARE)));
+    assert.deepEqual(offStore.map((s) => `${s.id} ${s.kind} ${s.questId} ${s.aim.name} @${s.aim.uiMapId}:${s.aim.x},${s.aim.y}`), [], 'the arrow stands on a store spawn of the NPC');
+    const unplaced = steps.filter((s) => UNPLACED_MAPS[s.aim?.uiMapId ?? s.pin?.uiMapId]).length;
     t.diagnostic(`arrows left unmeasured on unplaced maps: ${unplaced} (${Object.values(UNPLACED_MAPS).join('; ')})`);
   });
 
@@ -93,4 +110,18 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
 
   t.diagnostic(`threat-held accepts shown (the objectives wait): ${steps.filter((s) => s.kind === 'accept' && typeof s.held === 'number').map((s) => `${s.questId}@${s.level}->${s.held}`).join(' ')}`);
   t.diagnostic(`continent crossings: ${steps.filter((s) => s.crossing).map((s) => `${s.id}@${s.level}`).join(' ')}`);
+});
+
+test('route: Turok\'s walk with no quest counted done by the route itself takes no done, abandoned, grey or waiting accept from his mark on', { skip }, async (t) => {
+  const { steps, inferred } = await walk(state, { to: 40, doneBeforeMark: false });
+  assert.deepEqual(inferred, [], 'only the quests his saves record count as done');
+  const done = new Set(recordedDone(state));
+  const abandoned = new Set(state.abandoned);
+  const after = steps.filter((s) => !s.beforeMark);
+  t.diagnostic(`steps ${steps.length}, before his mark ${steps.length - after.length}`);
+  assert.deepEqual(steps.filter((s) => s.error || s.ended || s.stuck).map((s) => s.error ?? `${s.id} at ${s.level}`), []);
+  const accepts = after.filter((s) => s.kind === 'accept');
+  assert.ok(accepts.length > 50, `accepts from the mark on (${accepts.length})`);
+  assert.deepEqual(accepts.filter((s) => done.has(s.questId) || abandoned.has(s.questId) || s.abandoned || s.grey || s.waits)
+    .map((s) => `${s.id} ${s.questId} at ${s.level}`), []);
 });

@@ -13,9 +13,13 @@ export const TUROK = join(root, 'tests/fixtures/route/turok-28-state.json');
 /** The quests the state records turned in: RestedXP's tracking and the Journal. */
 export const recordedDone = (state) => [...new Set([...Object.values(state.turnedIn.rxp).flat(), ...state.turnedIn.journal])].sort((a, b) => a - b);
 
+/** The highest level RestedXP's tracking records a turn-in at. */
+export const lastTracked = (state) => Math.max(0, ...Object.keys(state.turnedIn.rxp).map(Number));
+
 /**
  * Walks from `state` to level `to`: { steps, inferred }. `steps` holds each shown step (walk.lua's row); `inferred` the
- * quests counted done only because RestedXP's chain names them before the saved mark (`doneBeforeMark`).
+ * quests counted done only because RestedXP's chain names them before the saved mark (`doneBeforeMark`), from the guides
+ * whose levels fall in the gap between RestedXP's last tracked level and the Journal's first (`lastTracked`).
  */
 export async function walk(state, { to = 40, limit = 3000, doneBeforeMark = true, race = 'Tauren', cls = 'DRUID', faction = 'Horde' } = {}) {
   const h = await harness();
@@ -27,6 +31,7 @@ export async function walk(state, { to = 40, limit = 3000, doneBeforeMark = true
       done: recordedDone(state), log: state.log.map((q) => ({ id: q.id, complete: q.complete, objectives: q.objectives })),
       abandoned: state.abandoned, red: state.red, skipped: state.skipped, mark: state.mark, flights: state.flights,
       spells: state.spells, at: state.at, mode: state.mode, doneBeforeMark, race, class: cls, faction,
+      inferFrom: lastTracked(state), inferTo: state.journalFromLevel ?? state.level,
     };
     await h.lua.doString(`__walked = __walk(${toLua(spec)})`);
     const out = await globalAsJson(h.lua, '__walked');

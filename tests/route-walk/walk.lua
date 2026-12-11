@@ -73,11 +73,19 @@ function __walk(s)
   local logged = {}
   for _, q in ipairs(s.log) do logged[q.id] = true end
   for _, q in ipairs(s.abandoned or {}) do logged[q] = true end
-  if s.doneBeforeMark and s.mark and s.mark.id then
-    local c = { class = s.class, race = s.race, faction = s.faction, level = s.level, game = "FOREVER", variant = "standard" }
-    local steps = Port.Chain(ns.GeneratedRoute.guides, c)
-    for i = 1, (Port.Find(steps, s.mark.id) or 1) - 1 do
-      for _, e in ipairs(steps[i].elements) do
+  local c = { class = s.class, race = s.race, faction = s.faction, level = s.level, game = "FOREVER", variant = "standard" }
+  local chain = Port.Chain(ns.GeneratedRoute.guides, c)
+  local markAt = s.mark and s.mark.id and Port.Find(chain, s.mark.id) or nil
+  local chainAt = {}
+  for i, step in ipairs(chain) do chainAt[step.id] = i end
+  local function inGap(step)
+    local from, to = string.match(step.guide or "", "^(%d+)%-(%d+)")
+    from, to = tonumber(from), tonumber(to)
+    return from ~= nil and from <= s.inferTo and to >= s.inferFrom
+  end
+  if s.doneBeforeMark and markAt then
+    for i = 1, markAt - 1 do
+      for _, e in ipairs(inGap(chain[i]) and chain[i].elements or {}) do
         if e.questId and not logged[e.questId] and not log.done[e.questId] then
           log.done[e.questId] = true
           inferred[#inferred + 1] = e.questId
@@ -160,7 +168,7 @@ function __walk(s)
     local pin = route:Point(step)
     local q = e and e.questId
     local qi = q and info(q)
-    local row = { id = step.id, guide = step.guide, variant = step.variant, inserted = cur.inserted == true,
+    local row = { beforeMark = markAt ~= nil and chainAt[step.id] ~= nil and chainAt[step.id] < markAt or nil, id = step.id, guide = step.guide, variant = step.variant, inserted = cur.inserted == true,
       guided = cur.guided and cur.guided.id or nil, level = log.level, xp = log.xp, text = view.text, where = view.where,
       kind = e and e.kind or nil, questId = q, questName = qi and qi.name or nil, questLevel = qi and tonumber(qi.level) or nil,
       requiredLevel = qi and qi.requiredLevel or nil, location = e and e.location or nil,
@@ -177,6 +185,18 @@ function __walk(s)
     if qi and tw and (e.kind == "accept" or e.kind == "turnin") then
       row.toNpc = nearestOf(tw, e.kind == "accept" and qi.starters or qi.finishers, e.kind == "accept" and qi.starts or qi.ends)
       row.npcs = #((e.kind == "accept" and qi.starters or qi.finishers) or {}) + #((e.kind == "accept" and qi.starts or qi.ends) or {})
+      row.npcIds = (e.kind == "accept" and qi.starters or qi.finishers) or {}
+      local onPath
+      for _, id in ipairs(row.npcIds) do
+        local n = npc(id)
+        for _, path in ipairs(n and n.paths or {}) do
+          for _, p in ipairs(path.points or {}) do
+            local d = yards(tw, world({ uiMapId = path.uiMapId, x = p[1], y = p[2] }))
+            if d and (not onPath or d < onPath) then onPath = d end
+          end
+        end
+      end
+      row.toPath = onPath
     elseif qi and e.kind == "turnin" then
       row.npcs = #(qi.finishers or {}) + #(qi.ends or {})
     end
