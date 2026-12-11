@@ -18,7 +18,7 @@ const questDir = join(root, 'data/quests/Horde');
 const missing = [routeFile, questDir].filter((f) => !existsSync(f));
 
 const BARRENS = 1413, NEEDLES = 1441, STONETALON = 1442, DUSTWALLOW = 1445;
-const ABANDONED = [97003, 97005, 880, 6461, 1093];
+const ABANDONED = [97003, 97005, 880, 6461, 1093, 6393];
 const GREY_BELOW = 19, FULL_FROM = 21;
 
 const toLua = (v) => {
