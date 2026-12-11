@@ -17,6 +17,7 @@ import { readJsonl } from './forever/lib/jsonl.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
 import { MODEL } from './route-model.mjs';
+import { handedStartItem } from './data/quests.mjs';
 import { liveOptions } from './web.mjs';
 
 const clientFrames = () => loadUiMapFrames({ db2Dir: join(repoRoot, 'data', 'forever', 'out', 'db2'), rawCacheRoot: liveOptions().rawCacheRoot });
@@ -1149,7 +1150,8 @@ function toStep({ task, point }, filter, xp, npcs, faction, band, { factions = n
     if (reward) element.text = `${q.name} (${reward} xp)`;
     if (q.requiredLevel) step.guards.push({ kind: 'minlevel', level: q.requiredLevel });
     for (const p of q.preQuestGroup ?? []) step.guards.push({ kind: 'isQuestTurnedIn', questId: p });
-    if (q.preQuestSingle?.length) step.guards.push({ kind: 'anyTurnedIn', questIds: q.preQuestSingle });
+    if (q.heldItem) step.guards.push({ kind: 'itemcount', items: [q.heldItem], count: 1 });
+    else if (q.preQuestSingle?.length) step.guards.push({ kind: 'anyTurnedIn', questIds: q.preQuestSingle });
     if (q.exclusiveTo?.length) step.guards.push({ kind: 'noneTurnedIn', questIds: q.exclusiveTo });
     const rep = reputation.get(q.id);
     if (rep?.min) step.guards.push({ kind: 'minreputation', ...standingOf(rep.min) });
@@ -1262,7 +1264,12 @@ function tally(report, { quest, out, placed }) {
   }
 }
 
-/** One faction's data/quests rows as { usable quests, npcs, outcomes: [{ quest, out (exclusion), text }] }. */
+/**
+ * One faction's data/quests rows as { usable quests, npcs, outcomes: [{ quest, out (exclusion), text }], cycles }. A
+ * quest started by an item only quests hand out (startItem.rewardOf), with no prerequisite of its own, is opened by one
+ * of those quests (preQuestSingle, for the route's order) and accepted while the item is held (heldItem); `cycles` lists
+ * each reward quest left out of that because it waits on the item's quest itself.
+ */
 function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }) {
   const quests = new Map();
   const npcs = new Map();
@@ -1273,6 +1280,17 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
     for (const o of map.objects ?? []) objects.set(o.id, { ...o, points: [...(objects.get(o.id)?.points ?? []), ...(o.points ?? [])] });
   }
   for (const [id, q] of quests) quests.set(id, bought(onGivers(withOverrides(q, overrides[id], npcs), npcs, objects, areas.get(q.sort))));
+  const cycles = [];
+  for (const [id, q] of quests) {
+    const rewards = q.startItem?.rewardOf ?? [];
+    if (!rewards.length || prerequisites(q).length) continue;
+    const openers = rewards.filter((r) => {
+      const loops = prerequisites(quests.get(r) ?? {}).includes(id);
+      if (loops) cycles.push({ questId: id, reward: r });
+      return !loops;
+    });
+    if (openers.length) quests.set(id, { ...q, preQuestSingle: openers, heldItem: q.startItem.id });
+  }
   const usable = [];
   const outcomes = [];
   for (const quest of [...quests.values()].sort((a, b) => a.id - b.id)) {
@@ -1285,7 +1303,7 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
     outcomes.push({ quest, out: unplaced, placed });
     if (kept) usable.push(kept);
   }
-  return { usable, npcs: [...npcs.values()], outcomes };
+  return { usable, npcs: [...npcs.values()], outcomes, cycles };
 }
 
 function homesOf(quests, { bandOf, researched, routable, continentOf }) {
@@ -1456,7 +1474,7 @@ export async function readForeverFacts(storeDir) {
   if (existsSync(file('item'))) {
     for await (const r of readJsonl(file('item'))) {
       if (toolNames.has(r.fields?.name)) tools.add(r.id);
-      if (r.fields?.extra?.startQuestId) for (const s of r.fields.sources ?? []) if (s.kind === 'quest') handing.add(s.id);
+      for (const id of handedStartItem(r)?.rewards ?? []) handing.add(id);
     }
   }
   for (const [id, fact] of facts.quests) {
@@ -1563,7 +1581,8 @@ function tripCost(tasks, { frames, model, level }) {
  * of any band, with what of the chain that opens it the aggregate has, is never left out: the bench cannot see the spell
  * or riding speed it pays. Other class quests, such as a weapon reward, are weighed like any quest. report[faction]
  * .unreachableAbility lists each of the faction's ability class quests left off the route, with the quests that block it
- * (excluded, of no routable chain, or absent from the quest data).
+ * (excluded, of no routable chain, or absent from the quest data); report[faction].itemCycles the start-item loops
+ * routableQuests left open.
  * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
@@ -1587,7 +1606,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
   const counted = new Set();
   const factions = {};
   for (const [faction, bands] of Object.entries(leveling.factions)) {
-    const { usable, npcs: allNpcs, outcomes } = routableQuests(Array.isArray(maps) ? maps : maps[faction] ?? [], { overrides, xp, routable, facts, areas, faction });
+    const { usable, npcs: allNpcs, outcomes, cycles } = routableQuests(Array.isArray(maps) ? maps : maps[faction] ?? [], { overrides, xp, routable, facts, areas, faction });
     const own = emptyTally();
     for (const o of outcomes) {
       tally(own, o);
@@ -1738,6 +1757,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       left: [...left].sort((a, b) => a - b).map((id) => ({ id, name: byId.get(id)?.name, level: levelOf(byId.get(id)), far: far.has(id) })),
       orphans: unopened(guides),
       unreachableAbility,
+      itemCycles: cycles,
       gaps: levelGaps(guides, Math.min(...bands.map((b) => b.from)), Math.max(...bands.map((b) => b.to))),
     };
   }
@@ -1853,6 +1873,7 @@ async function aggregateMain({ dataAddon, out, listUnroutable, listLeft, store }
       for (const q of f.left) console.log(`left faction=${faction} quest=${q.id} level=${q.level} why=${q.far ? 'farZone' : 'belowGrind'} name="${q.name}"`);
       for (const o of f.orphans) console.log(`orphan faction=${faction} quest=${o.questId} needs=${o.needs.join(',')}`);
     }
+    for (const c of f.itemCycles) console.log(`item-cycle faction=${faction} quest=${c.questId} reward=${c.reward}`);
     for (const q of f.unreachableAbility) console.log(`unreachable-ability faction=${faction} quest=${q.id} name="${q.name}" blocked=${q.blocked.join('; ') || 'none'}`);
     console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} belowGrind=${f.belowGrind} farZone=${f.farZone} orphans=${f.orphans.length} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
   }

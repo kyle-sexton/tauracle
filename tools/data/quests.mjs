@@ -212,7 +212,7 @@ export function objectiveCounts(record, row, rows) {
 }
 
 /** One faction's QuestieDB rows as the rows Tauracle_Data ships, the store's winners laid over them; `stats` counts each store win. */
-function factionRows(q, { store, areaToMap, stats, frames, entrances }) {
+function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [] }) {
   const win = (kind, field, value) => {
     if (value === undefined) return undefined;
     stats[`${kind}.${field}`] = (stats[`${kind}.${field}`] ?? 0) + 1;
@@ -262,37 +262,46 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances }) {
     if (listed) r.objectDrops = win('item', 'objectDrops', listed);
     out.item.set(id, r);
   }
-  startItems(out, store, win);
+  startItems(out, store, win, cycles);
   for (const [id, r] of out.quest) r.objectiveCounts = win('quest', 'objectiveCounts', objectiveCounts(store.quest?.get(id), r, out));
   return out;
 }
 
 const ITEM_SOURCE_FIELDS = ['npcDrops', 'objectDrops', 'vendors', 'itemDrops'];
 
+/** A store item record's start quest (its db2 `startQuestId`) and the quests its store sources name it the reward of; undefined for an item that starts no quest. */
+export function handedStartItem(record) {
+  const questId = positive(storeWinner(record, 'extra.startQuestId'));
+  if (questId === undefined) return undefined;
+  const sources = storeWinner(record, 'sources');
+  return { questId, rewards: (Array.isArray(sources) ? sources : []).filter((x) => x.kind === 'quest' && x.id !== questId).map((x) => x.id) };
+}
+
 /**
- * The store's start items laid over QuestieDB's quest and item rows: a quest QuestieDB gives no starter takes the item
- * whose store `startQuestId` (the client's db2) names it. A start item no QuestieDB mob, object, vendor or container
- * holds gets `rewardOf`, the quests the store lists as its sources, and when quests are its only sources its quest,
- * with no prerequisite of its own in QuestieDB, waits on one of them: the item exists only once one is turned in.
+ * The store's start items laid over QuestieDB's quest and item rows (handedStartItem): a quest QuestieDB gives no
+ * starter takes the item the store says starts it, and a start item no QuestieDB mob, object, vendor or container holds
+ * gets `rewardOf`, the quests that hand it out. A reward quest that itself waits on the item's quest would close a
+ * loop: it is left out and listed in `cycles`.
  */
-function startItems(out, store, win) {
+function startItems(out, store, win, cycles) {
   for (const [itemId, s] of store.item ?? new Map()) {
     const item = out.item.get(itemId);
-    const questId = positive(storeWinner(s, 'extra.startQuestId'));
-    const quest = questId === undefined ? undefined : out.quest.get(questId);
+    const handed = handedStartItem(s);
+    const quest = handed && out.quest.get(handed.questId);
     if (!item || !quest) continue;
     if (![1, 2, 3].some((i) => list(at(quest.startedBy, i)).length)) {
       quest.startedBy = win('quest', 'startedBy', { 3: [itemId] });
-      if (!positive(item.startQuest)) item.startQuest = questId;
+      if (!positive(item.startQuest)) item.startQuest = handed.questId;
     }
     if (!list(at(quest.startedBy, 3)).includes(itemId) || ITEM_SOURCE_FIELDS.some((f) => list(item[f]).length)) continue;
-    const sources = storeWinner(s, 'sources');
-    const rewards = (Array.isArray(sources) ? sources : []).filter((x) => x.kind === 'quest' && x.id !== questId && out.quest.has(x.id)).map((x) => x.id);
-    if (!rewards.length) continue;
-    item.rewardOf = win('item', 'rewardOf', rewards);
-    if (rewards.length === sources.length && !list(quest.preQuestSingle).length && !list(quest.preQuestGroup).length) {
-      quest.preQuestSingle = win('quest', 'preQuestSingle', rewards);
-    }
+    const rewards = handed.rewards.filter((id) => {
+      const reward = out.quest.get(id);
+      if (!reward) return false;
+      const loops = [...list(reward.preQuestSingle), ...list(reward.preQuestGroup)].includes(handed.questId);
+      if (loops) cycles.push({ item: itemId, quest: handed.questId, reward: id });
+      return !loops;
+    });
+    if (rewards.length) item.rewardOf = win('item', 'rewardOf', rewards);
   }
 }
 
@@ -327,14 +336,16 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
  * QuestieDB's rows for each faction (readQuestieFaction) and the vetted store (`store`: kind -> Map<id, record>) as the
- * quests domain: { rows, skipped, base, factions, stats, first, npcFlags, drops }. `base` holds kind -> Map<id, row>
+ * quests domain: { rows, skipped, base, factions, stats, cycles, first, npcFlags, drops }. `base` holds kind -> Map<id, row>
  * of the values both factions agree on; `factions[faction]` kind -> Map<id, { field: value }> the values only that
- * faction has (QuestieDB applies faction fixes). `rows` lists the quest ids; `stats` counts store wins per field.
+ * faction has (QuestieDB applies faction fixes). `rows` lists the quest ids; `stats` counts store wins per field;
+ * `cycles` the start items whose reward quest waits on their own quest (startItems).
  */
 export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], frames = new Map(), entrances = new Map() }) {
   const names = Object.keys(factions);
   const stats = {};
-  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, frames, entrances })]));
+  const cycles = [];
+  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, frames, entrances, cycles: i === 0 ? cycles : [] })]));
   const kept = names.map((f) => keptIds(perFaction[f], extraObjectIds));
   const base = {}, delta = Object.fromEntries(names.map((f) => [f, {}]));
   for (const kind of KINDS) {
@@ -370,7 +381,7 @@ export function compileQuests({ factions, store = {}, areaToMap = new Map(), ext
     }
   }
   return { rows: [...base.quest.keys(), ...names.flatMap((f) => [...delta[f].quest.keys()])].filter((id, i, a) => a.indexOf(id) === i),
-    skipped: 0, base, factions: delta, stats, first, npcFlags: factions[names[0]].npcFlags ?? {}, drops };
+    skipped: 0, base, factions: delta, stats, cycles, first, npcFlags: factions[names[0]].npcFlags ?? {}, drops };
 }
 
 const luaKey = (k) => (typeof k === 'number' ? `[${k}]` : /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : `[${luaString(k)}]`);
@@ -479,7 +490,9 @@ export async function buildQuests({ storeDir, addonsDir, zoneRows, factionNames,
   const eraPath = join(addonsDir, 'QuestieDB', 'src', 'support', 'eraToForever.lua');
   const frames = existsSync(eraPath) ? eraFrames(readFileSync(eraPath, 'utf8')) : new Map();
   log(`era frames uiMaps=${[...frames.keys()].join(',') || 'none'}`);
-  return compileQuests({ factions, store, areaToMap, extraObjectIds, frames, entrances: readEntrances() });
+  const compiled = compileQuests({ factions, store, areaToMap, extraObjectIds, frames, entrances: readEntrances() });
+  for (const c of compiled.cycles) log(`start item ${c.item} of quest ${c.quest}: reward quest ${c.reward} waits on quest ${c.quest}, so it is not where the item is had`);
+  return compiled;
 }
 
 export function readEntrances(path = join(repoRoot, 'data', 'overrides', 'entrances.json')) {

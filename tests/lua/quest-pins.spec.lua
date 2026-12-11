@@ -63,6 +63,8 @@ ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
 registry:Register({ id = "Snapshot", trust = "verified", probe = function() return true end, provides = { QuestSource = {
   QuestsOn = function(_, map)
+    if map == 1440 then return { { id = 4, name = "Read the Tome", level = 30, starts = { { uiMapId = 1440, x = 0.4, y = 0.4 } },
+      startItem = { id = 6775, name = "Tome of Divinity", from = { { kind = "quest", name = "The Tome of Divinity" } }, rewardOf = { 1641 } } } } end
     if map == 1439 then return { { id = 3, name = "Far Quest", level = 30, starts = { { uiMapId = 1439, x = 0.2, y = 0.2 } },
       startItem = { id = 1307, name = "Gold Pickup Schedule", from = { { kind = "npc", name = "Riverpaw Runt" }, { kind = "npc", name = "Riverpaw Outrunner" } } } } } end
     return { { id = 2, name = "Sharptalon's Claw", level = 30, starts = { { uiMapId = 1438, x = 0.5, y = 0.25 } } } }
@@ -175,5 +177,22 @@ describe("Quest pins", function()
     ns.QuestPins:View(1438)
     expect(#view).to_equal(0)
     ns.MapPins.renderer = renderer
+  end)
+
+  it("names the quest that hands out a start item, and shows its quest only while the item is in the bags", function()
+    local view = {}
+    local renderer, itemCount = ns.MapPins.renderer, api.ItemCount
+    ns.MapPins.renderer = { Clear = function(_, layer) if layer == "quests:view" then view = {} end end,
+      Draw = function(_, layer, pin) if layer == "quests:view" then view[#view + 1] = pin end end }
+    api.ItemCount = function(id) return id == 6775 and 1 or 0 end
+    ns.QuestPins:View(1440)
+    expect(#view).to_equal(1)
+    expect(view[1].lines()[2]).to_equal({ "Starts from Tome of Divinity (reward of The Tome of Divinity)", 1, 1, 1 })
+    api.ItemCount = function() return 0 end
+    ns.QuestPins:View(1440)
+    expect(#view).to_equal(0)
+    expect(ns.QuestRules.Why({ id = 4, startItem = { id = 6775, name = "Tome of Divinity", rewardOf = { 1641 } } }, {}, ns.Facade.Quests:Player())[1])
+      .to_equal({ "item", "needs Tome of Divinity, the reward of quest 1641" })
+    api.ItemCount, ns.MapPins.renderer = itemCount, renderer
   end)
 end)

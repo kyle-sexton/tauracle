@@ -148,6 +148,8 @@ const tomeQuestie = () => ({
     21: { name: 'Read the Tome', questLevel: 12, startedBy: { 3: [304] }, finishedBy: [[101]] },
     22: { name: 'Lost Necklace', questLevel: 12, startedBy: {}, finishedBy: [[101]] },
     23: { name: 'Dropped Letter', questLevel: 12, startedBy: { 3: [306] }, finishedBy: [[101]] },
+    24: { name: 'Loop Head', questLevel: 12, startedBy: { 3: [307] }, finishedBy: [[101]] },
+    25: { name: 'Loop Tail', questLevel: 12, startedBy: [[100]], finishedBy: [[100]], preQuestSingle: [24] },
   },
   npc: {
     100: { name: 'Trainer', spawns: { 12: [[45.67, 30]] } },
@@ -155,13 +157,14 @@ const tomeQuestie = () => ({
     102: { name: 'Owner', spawns: { 12: [[20, 20]] } },
   },
   object: {},
-  item: { 304: { name: 'Tome', startQuest: 21 }, 305: { name: 'Necklace', startQuest: 0 }, 306: { name: 'Letter', startQuest: 23, npcDrops: [102] } },
+  item: { 304: { name: 'Tome', startQuest: 21 }, 305: { name: 'Necklace', startQuest: 0 }, 306: { name: 'Letter', startQuest: 23, npcDrops: [102] }, 307: { name: 'Ring', startQuest: 24 } },
 });
 const TOME_STORE = {
   item: new Map([
     [304, record(304, { extra: { startQuestId: 21 }, sources: [{ id: 20, kind: 'quest' }] }, { 'extra.startQuestId': 'db2', sources: 'wowhead-page' })],
     [305, record(305, { extra: { startQuestId: 22 }, sources: [{ id: 20, kind: 'quest' }, { id: 9, kind: 'craft' }] }, { 'extra.startQuestId': 'db2', sources: 'wowhead-page' })],
     [306, record(306, { extra: { startQuestId: 23 }, sources: [{ id: 20, kind: 'quest' }] }, { 'extra.startQuestId': 'db2', sources: 'wowhead-page' })],
+    [307, record(307, { extra: { startQuestId: 24 }, sources: [{ id: 25, kind: 'quest' }] }, { 'extra.startQuestId': 'db2', sources: 'wowhead-page' })],
   ]),
 };
 const ASK_TOMES = String.raw`
@@ -177,20 +180,20 @@ __out = { mapped = mapped, tomeStarts = tome.starts, tomeItem = tome.startItem, 
 test('a start item no QuestieDB source holds is taken where the store\'s reward quests end, and a quest QuestieDB gives no starter takes the store\'s start item', async (t) => {
   const c = compileQuests({ factions: { Horde: tomeQuestie(), Alliance: tomeQuestie() }, store: TOME_STORE, areaToMap: new Map([[12, 1411]]) });
   assert.deepEqual(c.base.item.get(304).rewardOf, [20], 'the Tome comes only as the reward of Fetch the Tome');
-  assert.deepEqual(c.base.quest.get(21).preQuestSingle, [20], 'Read the Tome waits on the quest that hands the Tome');
+  assert.equal(c.base.quest.get(21).preQuestSingle, undefined, 'no prerequisite: the Tome in hand is what opens Read the Tome, and a repeatable reward quest may never read as done');
   assert.deepEqual(c.base.quest.get(22).startedBy, { 3: [305] }, 'the store\'s start item becomes the starter QuestieDB lacks');
   assert.equal(c.base.item.get(305).startQuest, 22);
   assert.deepEqual(c.base.item.get(305).rewardOf, [20]);
-  assert.equal(c.base.quest.get(22).preQuestSingle, undefined, 'a craft can make the Necklace too: no prerequisite');
   assert.equal(c.base.item.get(306).rewardOf, undefined, 'QuestieDB already has the Letter drop from the Owner');
-  assert.equal(c.base.quest.get(23).preQuestSingle, undefined);
+  assert.equal(c.base.item.get(307).rewardOf, undefined, 'Loop Tail waits on Loop Head, so it cannot be where the Ring is had');
+  assert.deepEqual(c.cycles, [{ item: 307, quest: 24, reward: 25 }]);
   const out = await ask(t, 'Horde', renderQuestsLua(c.rows, c), ASK_TOMES);
   const trainer = [{ uiMapId: 1411, x: 0.457, y: 0.3 }];
-  assert.deepEqual(out.mapped, [20, 21, 22, 23], 'every quest now has a start on the map');
+  assert.deepEqual(out.mapped, [20, 21, 22, 23, 25], 'every quest but the loop head now has a start on the map');
   assert.deepEqual(out.tomeStarts, trainer, 'the Tome is read where Fetch the Tome is turned in');
-  assert.deepEqual(out.tomeItem, { id: 304, name: 'Tome', from: [{ kind: 'quest', name: 'Fetch the Tome' }] });
+  assert.deepEqual(out.tomeItem, { id: 304, name: 'Tome', from: [{ kind: 'quest', name: 'Fetch the Tome' }], rewardOf: [20] });
   assert.deepEqual(out.necklaceStarts, trainer);
-  assert.deepEqual(out.necklaceItem, { id: 305, name: 'Necklace', from: [{ kind: 'quest', name: 'Fetch the Tome' }] });
+  assert.deepEqual(out.necklaceItem, { id: 305, name: 'Necklace', from: [{ kind: 'quest', name: 'Fetch the Tome' }], rewardOf: [20] });
   assert.deepEqual(out.letterStarts, [{ uiMapId: 1411, x: 0.2, y: 0.2 }], 'the Owner\'s spawn');
   assert.equal(out.necklaceStartsQuest, 22);
 });

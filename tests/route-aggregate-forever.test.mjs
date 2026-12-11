@@ -123,6 +123,43 @@ test('a quest repeatable only so its start item can be had again is routed when 
   assert.ok(!placed(run(false).factions.Horde).has(201));
 });
 
+test('a quest started by an item only a quest hands out waits for the item in hand, follows that quest, and a reward quest that waits on it is reported', () => {
+  const hill = [at(1424)];
+  const tomeQuests = [
+    quest(301, 30, hill, hill, [], { special: 1 }),
+    quest(302, 30, hill, hill, [], { startItem: { id: 9001, name: 'Tome', from: [{ kind: 'quest', name: 'Quest 301' }], rewardOf: [301] } }),
+    quest(303, 30, hill, hill, [], { startItem: { id: 9002, name: 'Ring', from: [{ kind: 'quest', name: 'Quest 304' }], rewardOf: [304] } }),
+    quest(304, 30, hill, hill, [], { preQuestSingle: [303] }),
+  ];
+  const { factions, report } = buildAggregate({ maps: [{ uiMapId: 0, quests: tomeQuests, npcs: [] }], leveling, zones, xp,
+    forever: { ...facts, quests: new Map([[301, { handsStartItem: true }]]) } });
+  const steps = factions.Horde.flatMap((g) => g.steps);
+  const index = (kind, q) => steps.findIndex((s) => s.elements[0].kind === kind && s.elements[0].questId === q);
+  const accept = steps[index('accept', 302)];
+  assert.deepEqual(accept.guards.filter((g) => g.kind !== 'minlevel'), [{ kind: 'itemcount', items: [9001], count: 1 }], 'the Tome in hand opens it, not a turn-in a repeatable quest may never report');
+  assert.equal(accept.text, 'Starts from Tome (reward of Quest 301)');
+  assert.ok(index('turnin', 301) >= 0 && index('turnin', 301) < index('accept', 302), 'the quest that hands the Tome comes first');
+  assert.deepEqual(report.Horde.itemCycles, [{ questId: 303, reward: 304 }]);
+});
+
+test('a far zone\'s trip is weighed without the class quests kept there: they neither pay for it nor lengthen it', () => {
+  const farLeveling = { asOf: '2026-12-11', sources: [], factions: { Horde: [{ from: 10, to: 12, zones: ['Durotar'] }] } };
+  const farZones = new Map([['Durotar', 1411], ['Mulgore', 1412]]);
+  const frames = { toWorld: (uiMapId, x, y) => ({ inst: 1, x: x * 1000, y: y * 1000 }) };
+  const model = { grind: new Map([[10, 3600], [11, 3600], [12, 3600]]), walkSpeed: 10, talkSeconds: 10, crossingSeconds: 60, entrySeconds: 600 };
+  const durotar = [at(1411)], mulgore = [at(1412)];
+  const far = (keptAs) => buildAggregate({
+    maps: [{ uiMapId: 0, npcs: [], quests: [quest(1, 10, durotar, durotar), quest(2, 10, mulgore, mulgore, [], { classes: keptAs === 'class' ? 1 : 0 }), quest(3, 10, mulgore, mulgore)] }],
+    leveling: farLeveling, zones: farZones, xp, model, frames,
+    forever: { ...facts, continents: new Map([[1411, 1414], [1412, 1414]]),
+      quests: new Map([[1, { xp: 1000 }], [2, { xp: 3000, ...(keptAs === 'class' ? { ability: true } : { mount: true }) }], [3, { xp: 500 }]]) },
+  }).factions.Horde;
+  const asClass = placed(far('class'));
+  assert.ok(asClass.has(2), 'the warrior quest is kept regardless');
+  assert.ok(!asClass.has(3), 'quest 3 pays 500 xp for a 620 s trip (600 s to reach Mulgore, 10 s at each of its giver and finisher) at 3600 xp an hour: left out');
+  assert.ok(placed(far('mount')).has(3), 'a mount quest every class walks there for pays the trip with it (3500 xp): kept');
+});
+
 const loadAggregate = async (faction) => {
   const src = readFileSync(aggregateFile(faction), 'utf8');
   const { ns } = await readGlobals(`ns = {}\nassert(load([==[${src}]==]))("T", ns)`, ['ns']);

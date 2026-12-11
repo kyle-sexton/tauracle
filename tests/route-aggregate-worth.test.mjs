@@ -72,10 +72,12 @@ test('on real data, the paladin tome chains open: each tome is read where the qu
     assert.equal(facts.quests.get(ability)?.ability, true, `${name} (${ability}) teaches an ability`);
     assert.ok(index('accept', ability) >= 0 && index('turnin', ability) >= 0, `Alliance routes ${name} (${ability})`);
   }
-  for (const [tome, handedBy, giver, item] of [[1642, 1641, 6171, 'Tome of Divinity'], [1646, 1645, 6179, 'Tome of Divinity'], [1649, 1793, 6171, 'Tome of Valor']]) {
+  for (const [tome, handedBy, giver, item, itemId] of [[1642, 1641, 6171, 'Tome of Divinity', 6775], [1646, 1645, 6179, 'Tome of Divinity', 6916], [1649, 1793, 6171, 'Tome of Valor', 6776]]) {
     assert.equal(facts.quests.get(handedBy)?.handsStartItem, true, `${handedBy} hands the ${item} (store item sources)`);
     const accept = steps[index('accept', tome)];
     assert.ok(accept, `Alliance accepts ${tome}`);
+    assert.deepEqual(accept.guards.filter((g) => g.kind === 'itemcount' || g.kind === 'anyTurnedIn'), [{ kind: 'itemcount', items: [itemId], count: 1 }],
+      `${tome} waits for the ${item} (item ${itemId}, store) in the bags, not for a turn-in of a repeatable quest`);
     assert.ok(index('turnin', handedBy) >= 0 && index('turnin', handedBy) < index('accept', tome), `${tome} is accepted after ${handedBy} hands the ${item}`);
     assert.match(accept.text, new RegExp(`^Starts from ${item} \\(reward of The Tome of (Divinity|Valor)\\)$`));
     const near = storeSpawns(giver).some((p) => p.uiMapId === accept.point.uiMapId && Math.hypot(p.x / 100 - accept.point.zx, p.y / 100 - accept.point.zy) <= 0.01);

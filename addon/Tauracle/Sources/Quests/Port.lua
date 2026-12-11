@@ -46,7 +46,7 @@ end
 
 local ITEM_SOURCES = 3
 local function itemDrops(lib, itemId)
-  local points, from = {}, {}
+  local points, from, rewardOf = {}, {}, nil
   local function add(kind, entity, id)
     if #from >= ITEM_SOURCES then return end
     addPoints(lib, points, entity.Get(id, "spawns"), CELL)
@@ -61,9 +61,11 @@ local function itemDrops(lib, itemId)
       for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(lib, points, lib.Npc.Get(npcId, "spawns"), CELL) end
       for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(lib, points, lib.Object.Get(objectId, "spawns"), CELL) end
       from[#from + 1] = { kind = "quest", name = lib.Quest.Get(questId, "name") }
+      rewardOf = rewardOf or {}
+      rewardOf[#rewardOf + 1] = questId
     end
   end
-  return points, from
+  return points, from, rewardOf
 end
 
 local FACTION_LETTER = { Horde = "H", Alliance = "A" }
@@ -186,10 +188,10 @@ end
 local function endpoint(lib, e)
   local points = copyPoints(e.points)
   if e.kind == "item" then
-    local from = {}
+    local from, rewardOf = {}, nil
     for i, s in ipairs(e.from or {}) do from[i] = { kind = s.kind, name = s.name } end
-    if #points == 0 and e.id then points, from = itemDrops(lib, e.id) end
-    return points, {}, { id = e.id, name = e.name or lib.Item.Get(e.id, "name"), from = from }
+    if #points == 0 and e.id then points, from, rewardOf = itemDrops(lib, e.id) end
+    return points, {}, { id = e.id, name = e.name or lib.Item.Get(e.id, "name"), from = from, rewardOf = rewardOf }
   end
   if #points == 0 and e.id then addPoints(lib, points, (e.kind == "object" and lib.Object or lib.Npc).Get(e.id, "spawns")) end
   return points, (e.kind == "npc" and e.id) and { e.id } or {}
@@ -304,9 +306,9 @@ local function toQuest(lib, id)
   for _, objectId in ipairs(startedBy[2] or {}) do addPoints(lib, starts, lib.Object.Get(objectId, "spawns")) end
   local itemId, startItem = (startedBy[3] or {})[1], nil
   if #starts == 0 and itemId then
-    local from
-    starts, from = itemDrops(lib, itemId)
-    startItem = { id = itemId, name = lib.Item.Get(itemId, "name"), from = from }
+    local from, rewardOf
+    starts, from, rewardOf = itemDrops(lib, itemId)
+    startItem = { id = itemId, name = lib.Item.Get(itemId, "name"), from = from, rewardOf = rewardOf }
   end
   return applyOverrides(lib, {
     id = id,
