@@ -121,3 +121,37 @@ test('threat holds: a summoned demon, a ritual Doomguard or a Scourge invader is
   assert.equal(holds.get(1513), undefined, `The Binding: its Summoned Succubus answers the summoning circle, with no Pallid Horror or Flameshocker in Undercity outside the invasion: ${holds.get(1513)}`);
   assert.ok(!/Doomguard/.test(holds.get(8424) ?? ''), `War on the Shadowsworn: no ritual Doomguard in the pull: ${holds.get(8424)}`);
 });
+
+test("threat holds: Bear Form loosens Turok's holds a little: Unwelcome Guests frees at his turn-in level, Steelsnap stays held at 28 where he died", { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+  const at = await turnedInAt();
+  const h = await clientHarness();
+  const knows = (spells) => h.lua.doString(`local s = {${spells.map((id) => `[${id}]=true`).join(',')}}
+__addon_ns.ClientApi.KnownSpell = function(id) return s[id] == true end`);
+  const both = async (q, level) => {
+    await knows([]);
+    const plain = await h.assess(q, level);
+    await knows([5487]);
+    return { plain, bear: await h.assess(q, level) };
+  };
+  try {
+    for (const q of [95508, 858]) {
+      const level = at.get(q);
+      assert.ok(level, `Turok's save records turning in ${q}`);
+      const { bear } = await both(q, level);
+      assert.notEqual(bear.held, true, `${q}: Turok turned it in at ${level} in Bear Form, the addon still holds it: ${bear.text}`);
+    }
+    const guests = await both(95508, at.get(95508));
+    assert.equal(guests.plain.held, true, `Unwelcome Guests at ${at.get(95508)} without Bear Form is held: ${guests.plain.text}`);
+    const steelsnap = await both(1131, 28);
+    assert.equal(steelsnap.bear.held, true, `Steelsnap at 28, where Turok died, is held in Bear Form: ${steelsnap.bear.text}`);
+    for (const q of [190, 186, 1131]) {
+      for (let level = 28; level <= 35; level++) {
+        const { plain, bear } = await both(q, level);
+        assert.ok(!bear.held || (plain.held && (bear.back ?? 99) <= (plain.back ?? 99)),
+          `${q} at ${level}: Bear Form holds it ${bear.held ? `until ${bear.back}` : 'not at all'}, longer than the solo limit (${plain.held ? `until ${plain.back}` : 'not held'})`);
+      }
+    }
+  } finally {
+    h.close();
+  }
+});

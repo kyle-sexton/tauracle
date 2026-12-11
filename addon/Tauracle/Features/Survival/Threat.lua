@@ -7,6 +7,8 @@ Threat.SOCIAL_YARDS = 10
 Threat.LEVEL_FACTOR = 1.2
 Threat.RANK = { normal = { 1, 1 }, rare = { 1.5, 1.2 }, elite = { 3, 1.5 }, rareelite = { 4.5, 1.8 }, boss = { 10, 3 } }
 Threat.SOLO_MAX = 3
+Threat.TANK_SHARE = 1.2
+Threat.TANKS = { DRUID = { 5487, 9634 } }
 Threat.WARN_SHARE = 0.75
 Threat.LOOK_AHEAD = 10
 Threat.SCALED_SPAN = 5
@@ -16,6 +18,7 @@ Threat.BASIS = {
   level = "judgment: each level up multiplies a mob's health and damage by 1.2, so one normal mob 3 up scores just under SOLO_MAX, the route's red-rule edge (RoutePort.REALIGN_RED)",
   rank = "judgment: health and damage multipliers against an even normal mob",
   solo = "judgment: two even-level normal mobs at once is the most a solo pull takes",
+  tank = "judgment (owner, kyle-sexton/tauracle#25): a class that knows a tanking form or stance its TANKS row lists (data: Forever spells, Bear Form 5487 and Dire Bear Form 9634) takes 1.2 times the solo limit, the smallest round step that frees Unwelcome Guests 95508, which Turok turned in at 17, while Steelsnap 1131 at 28, where he died, stays held; UNVERIFIED on Forever (time Bear Form pulls of 2 and 3 mobs 1-3 levels up and tune it from them)",
   warn = "judgment: a pull past three quarters of SOLO_MAX is named on the step frame",
   lookAhead = "judgment: a hold further than 10 levels says skip it or bring help",
   scaled = "judgment: an NPC whose data spans more than 5 levels (a totem, minion or scaled spawn: Imp Minion 10-58) takes the level of the mob it stands by, kept within its range; UNVERIFIED on Forever (target one by a known mob)",
@@ -24,6 +27,13 @@ Threat.BASIS = {
   slot = "data: two NPCs Wowhead lists on one spawn point, to the tenth of a percent, share that slot (QuestieDB never lists them together); one stands there, and none where a unique target stands; UNVERIFIED on Forever (look at a shared point: one creature)",
   easiest = "judgment: an objective any of several mobs fills is done on the one with the lightest typical pull",
 }
+
+function Threat.TankShare(class, knows)
+  for _, spellId in ipairs(class and Threat.TANKS[class] or {}) do
+    if knows(spellId) then return Threat.TANK_SHARE end
+  end
+  return 1
+end
 
 function Threat.Level(mob, near)
   if near and mob.minLevel and mob.maxLevel - mob.minLevel > Threat.SCALED_SPAN then

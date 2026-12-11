@@ -36,7 +36,9 @@ end
 
 local function holdMax()
   local T, P = ns.Threat, ns.RoutePort
-  return T and T.SOLO_MAX * ((P and P.Goal(ns.Plan:Goal()).holdShare) or 1)
+  if not T then return nil end
+  local tank = T.TankShare(api.PlayerClass(), function(spellId) return api.KnownSpell and api.KnownSpell(spellId) end)
+  return T.SOLO_MAX * ((P and P.Goal(ns.Plan:Goal()).holdShare) or 1) * tank
 end
 
 function Holds:Assess(q, level)
