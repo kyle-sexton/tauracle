@@ -60,6 +60,17 @@ test('on real data, a class quest teaches an ability when the store names it in 
   assert.equal(facts.quests.get(1518)?.ability, true, 'Call of Earth (1518): Wowhead\'s Forever page, "You will learn: Stoneskin Totem"');
   assert.equal(facts.quests.get(1532)?.ability, true, 'Call of Air (1532): Wowhead\'s Forever page, "You will receive: Air Totem", the tool Grounding Totem\'s tooltip names');
   assert.equal(facts.quests.get(1792)?.ability, undefined, 'Whirlwind Weapon (1792): Wowhead\'s Forever page offers a choice of weapons and teaches nothing');
+  assert.ok(facts.quests.get(6002).teaches.includes('spell:5487'), 'Body and Heart (6002) teaches Bear Form (spell 5487)');
+  assert.ok(facts.quests.get(1532).teaches.includes('item:5178'), 'Call of Air (1532) teaches through the Air Totem (item 5178)');
+  assert.deepEqual(facts.quests.get(1819).teaches, facts.quests.get(1498).teaches,
+    'Ulag the Cleaver (1819) and Path of Defense (1498) are one lesson: the store\'s Defensive Stance questTaught lists both, one per start');
+});
+
+test('on real data, the Horde aggregate keeps the Tauren\'s and the Skyborne\'s way to Cat Form (98362), where one of several quests opens it', { skip: noData }, async () => {
+  const accepts = new Set((await aggregateGuides('Horde')).flatMap((g) => g.steps.filter((s) => s.elements[0].kind === 'accept').map((s) => s.elements[0].questId)));
+  assert.ok(accepts.has(98362), 'To Thunder Bluff (98362) teaches Cat Form');
+  assert.ok(accepts.has(98739), 'Blessings of the Great Cat Spirit (98739, Tauren only in QuestieDB) opens it for a Tauren');
+  assert.ok(accepts.has(98738), 'Blessings of the Great Windborne Cat Spirit (98738, Skyborne only in QuestieDB) opens it for a Skyborne');
 });
 
 test('on real data, the paladin tome chains open: each tome is read where the quest that hands it is turned in, after that turn-in, and the chain\'s ability quests are routed', { skip: noData }, async () => {

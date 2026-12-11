@@ -1436,7 +1436,8 @@ export function questOrderFaults(guides) {
  * letter, its base experience (Wowhead list), whether it is a world-event quest (Wowhead category2 9), a sideline (professions, miscellaneous) and whether only QuestieDB or the client's db2 know
  * it, whether it teaches a riding skill or mount (MOUNT_OBJECTIVE) and whether it teaches an ability (`ability`: a spell
  * whose store `questTaught` names the quest, or a reward item a trainer-taught class spell's tooltip names as its tool,
- * such as a totem) and whether it hands an item that starts a quest (`handsStartItem`: a store item with a `startQuestId`
+ * such as a totem; `teaches` lists them as "spell:<id>" and "item:<id>", so quests teaching one thing are told apart from
+ * quests teaching another) and whether it hands an item that starts a quest (`handsStartItem`: a store item with a `startQuestId`
  * lists the quest among its sources, such as the paladin's Tome of Divinity); the battleground areas; each zone map's
  * continent; faction names.
  */
@@ -1444,7 +1445,7 @@ export async function readForeverFacts(storeDir) {
   const facts = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {} };
   const file = (name) => join(storeDir, `${name}.jsonl`);
   const rewardsOf = new Map();
-  const taught = new Set();
+  const taught = new Map();
   if (existsSync(file('quest'))) {
     for await (const r of readJsonl(file('quest'))) {
       const fact = {};
@@ -1463,7 +1464,7 @@ export async function readForeverFacts(storeDir) {
   if (existsSync(file('spell'))) {
     for await (const r of readJsonl(file('spell'))) {
       const extra = r.fields?.extra ?? {};
-      for (const list of Object.values(extra.questTaught ?? {})) for (const e of list) for (const id of e.quests ?? []) taught.add(id);
+      for (const list of Object.values(extra.questTaught ?? {})) for (const e of list) for (const id of e.quests ?? []) taught.set(id, [...(taught.get(id) ?? []), `spell:${r.id}`]);
       const lines = extra.lines ?? [];
       const at = lines.indexOf('Tools:');
       if (extra.trainerClasses?.length && at >= 0 && typeof lines[at + 1] === 'string') lines[at + 1].split(', ').forEach((name) => toolNames.add(name));
@@ -1478,7 +1479,8 @@ export async function readForeverFacts(storeDir) {
     }
   }
   for (const [id, fact] of facts.quests) {
-    if (taught.has(id) || rewardsOf.get(id)?.some((item) => tools.has(item))) fact.ability = true;
+    const teaches = [...new Set([...(taught.get(id) ?? []), ...(rewardsOf.get(id) ?? []).filter((item) => tools.has(item)).map((item) => `item:${item}`)])].sort();
+    if (teaches.length) Object.assign(fact, { ability: true, teaches });
     if (handing.has(id)) fact.handsStartItem = true;
   }
   if (existsSync(file('zone'))) {
@@ -1578,8 +1580,11 @@ function tripCost(tasks, { frames, model, level }) {
  * opens (a prerequisite the aggregate never has) is left out too, and so is every quest whose prerequisites these rules
  * left out, until none more is: no accept waits on a turn-in the route leaves out. A class quest that teaches an ability
  * (readForeverFacts `ability`) that a routable chain opens, or a mount quest (a store objective MOUNT_OBJECTIVE matches),
- * of any band, with what of the chain that opens it the aggregate has, is never left out: the bench cannot see the spell
- * or riding speed it pays. Other class quests, such as a weapon reward, are weighed like any quest. report[faction]
+ * of any band, with what of the chain that opens it the aggregate has (where one of several quests opens it, one for each
+ * of its races, such as the Tauren's and the Skyborne's Great Cat Spirit), is never left out: the bench cannot see the spell
+ * or riding speed it pays; each step of such an ability quest's chain carries `ability`, which the Aggregate source walks
+ * before the zone work of every band reached (Sources/Aggregate/Adapter.lua). Other class quests, such as a weapon
+ * reward, are weighed like any quest. report[faction]
  * .unreachableAbility lists each of the faction's ability class quests left off the route, with the quests that block it
  * (excluded, of no routable chain, or absent from the quest data); report[faction].itemCycles the start-item loops
  * routableQuests left open.
@@ -1651,15 +1656,33 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       }
       return reachable.get(id);
     };
-    const kept = new Set();
-    const keep = (id) => {
-      if (id === undefined || kept.has(id)) return;
-      kept.add(id);
-      const q = byId.get(id);
-      for (const p of q?.preQuestGroup ?? []) keep(p);
-      if (q?.preQuestSingle?.length && !q.preQuestSingle.some((p) => kept.has(p))) keep(q.preQuestSingle.find(reach));
+    const racesOf = (q) => RACES.filter(([bit, , f]) => f === faction && (!q?.races || hasBit(q.races, bit))).map(([bit]) => bit);
+    const chainInto = (set) => {
+      const add = (id) => {
+        if (id === undefined || set.has(id)) return;
+        set.add(id);
+        const q = byId.get(id);
+        for (const p of q?.preQuestGroup ?? []) add(p);
+        if (!q?.preQuestSingle?.length) return;
+        const open = new Set(racesOf(q));
+        const cover = (p) => racesOf(byId.get(p)).forEach((r) => open.delete(r));
+        q.preQuestSingle.filter((p) => set.has(p)).forEach(cover);
+        for (const p of q.preQuestSingle) {
+          if (set.has(p) || !reach(p) || !racesOf(byId.get(p)).some((r) => open.has(r))) continue;
+          add(p);
+          cover(p);
+        }
+        if (!q.preQuestSingle.some((p) => set.has(p))) add(q.preQuestSingle.find(reach));
+      };
+      return add;
     };
-    for (const q of fits) if ((q.classes && facts.quests.get(q.id)?.ability && reach(q.id)) || facts.quests.get(q.id)?.mount) keep(q.id);
+    const kept = new Set();
+    const keep = chainInto(kept);
+    const forAbility = new Set();
+    const isAbility = (q) => q.classes && facts.quests.get(q.id)?.ability && reach(q.id);
+    for (const q of fits) if (isAbility(q) || facts.quests.get(q.id)?.mount) keep(q.id);
+    const markAbility = chainInto(forAbility);
+    for (const q of fits) if (isAbility(q)) markAbility(q.id);
     if (model && frames) {
       const opens = new Map();
       for (const q of fits) for (const p of prerequisites(q)) opens.set(p, [...(opens.get(p) ?? []), q.id]);
@@ -1734,6 +1757,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     for (const g of guides) g.name = `${g.from}-${g.to} ${g.zone}`;
     const rank = new Map(guides.flatMap((g) => g.steps).map((step, i) => [step, i]));
     const carried = carryAcross(guides, continentOf, rank);
+    for (const g of guides) for (const step of g.steps) if (forAbility.has(questOf(step))) step.ability = true;
     const faults = questOrderFaults(guides);
     if (faults.length) throw new Error(`${faction} aggregate puts ${faults.length} quest steps before the step their quest needs first: ${faults.slice(0, 5).map((f) => `${f.questId} ${f.element} at ${f.guide}#${f.step} before its ${f.after.element} at ${f.after.guide}#${f.after.step}`).join('; ')}`);
     const offband = fits.filter((q) => !placed.has(q.id) && !left.has(q.id)).length;
