@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { aggregateGuides } from '../tools/route-audit.mjs';
 import { storeFacts } from '../tools/route-bench.mjs';
-import { readQuestXp } from '../tools/route.mjs';
+import { readQuestXp, unopened } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
@@ -40,4 +40,29 @@ test('on real data, the Horde aggregate leaves out 22-27 Tirisfal Glades, a zone
   const names = (await aggregateGuides('Horde')).map((g) => g.name);
   assert.ok(names.includes('10-17 Durotar'), 'Durotar\'s 10-17 quests pay more than the trip: kept');
   assert.ok(!names.includes('22-27 Tirisfal Glades'), 'a quarter hour to reach it (RoutePort.REALIGN_FAR) grinding at 22 pays 3986 xp (155 a kill, a kill every 35 s): left out');
+});
+
+const UNOPENED_BEFORE = {
+  Horde: [521, 592, 645, 864, 1388, 1792, 1952, 1957, 2338, 2340, 2440, 2479, 3442, 3454, 3908, 3913, 4002, 4148, 4781, 4786, 4787, 4964, 4975, 4976, 7633, 7847, 8316, 8377, 8378, 8379, 8380, 8381, 8382, 78307, 78699, 79364, 79442, 91316, 91317, 93072, 93122, 93196, 93394, 93546, 93601, 95278],
+  Alliance: [1643, 1647, 1650, 1782, 1792, 1952, 1957, 2361, 2439, 2943, 2992, 3442, 3454, 3843, 3908, 3913, 4144, 4183, 4781, 4786, 4787, 4964, 4975, 4976, 7633, 7646, 7648, 8316, 8377, 8378, 8379, 8381, 8382, 78699, 79358, 93072, 93394, 93546, 93601, 94891, 94997, 95264, 96016],
+};
+
+for (const faction of ['Horde', 'Alliance']) {
+  test(`on real data, every ${faction} aggregate accept waits only on turn-ins the aggregate routes, beyond the accepts it could not open before`, { skip: noData }, async () => {
+    const extra = unopened(await aggregateGuides(faction)).filter((o) => !UNOPENED_BEFORE[faction].includes(o.questId));
+    assert.deepEqual(extra.map((o) => `${o.questId} needs ${o.needs.join('|')}`), []);
+  });
+}
+
+test('on real data, the aggregate keeps the riding, mount and class quests of the bands above 30 that the worth rule would weigh', { skip: noData }, async () => {
+  const accepts = async (faction) => new Set((await aggregateGuides(faction)).flatMap((g) => g.steps.filter((s) => s.elements[0].kind === 'accept').map((s) => s.elements[0].questId)));
+  const horde = await accepts('Horde');
+  const alliance = await accepts('Alliance');
+  for (const [q, name] of [[97203, 'Learning to Ride'], [97200, 'Learning to Ride'], [96982, 'Your First Riding Kodo'], [96994, 'Your First Riding Wolf'],
+    [96989, 'Your First Riding Raptor'], [94971, 'A Paladin\'s Steed'], [3631, 'Summon Felsteed'], [96136, 'Call of Air'], [1792, 'Whirlwind Weapon']]) {
+    assert.ok(horde.has(q), `Horde routes ${name} (${q})`);
+  }
+  for (const [q, name] of [[97205, 'Learning to Ride'], [1661, 'The Tome of Nobility'], [4487, 'Summon Felsteed'], [1792, 'Whirlwind Weapon']]) {
+    assert.ok(alliance.has(q), `Alliance routes ${name} (${q})`);
+  }
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { aggregateGuides } from '../tools/route-audit.mjs';
+import { aggregateInputs, buildAggregate } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
@@ -145,8 +146,9 @@ test('on real data, an aggregate item held in an object or sold by a vendor the 
     ['Alliance', 95988, 'Buy Expired Poison', 'npc', await itemVendors(271654)],
     ['Alliance', 95988, 'Buy Goblin Degreaser', 'npc', await itemVendors(271653)],
     ['Horde', 97186, 'Buy Enriched Manna Biscuit', 'npc', await itemVendors(13724)],
-    ['Alliance', 714, 'Buy Gyrochronatom', 'npc', await itemVendors(4389)],
-    ['Horde', 8928, 'Buy Fel Elemental Rod', 'npc', [16015]],
+    ['Alliance', 7645, 'Buy Enriched Manna Biscuit', 'npc', await itemVendors(13724)],
+    ['Horde', 714, 'Buy Gyrochronatom', 'npc', await itemVendors(4389)],
+    ['Alliance', 7625, 'Buy Xorothian Stardust', 'npc', await itemVendors(18687)],
   ];
   const guides = { Horde: await aggregateGuides('Horde'), Alliance: await aggregateGuides('Alliance') };
   for (const [faction, questId, text, type, ids] of cases) {
@@ -156,8 +158,8 @@ test('on real data, an aggregate item held in an object or sold by a vendor the 
   }
 });
 
-test('on real data, a quest whose aggregated objective list no source places keeps QuestieDB\'s placed targets on the aggregate route', { skip: noAggregate }, async () => {
-  const guides = { Horde: await aggregateGuides('Horde'), Alliance: await aggregateGuides('Alliance') };
+test('on real data, a quest whose aggregated objective list no source places keeps QuestieDB\'s placed targets on the aggregate route before the worth rule weighs it', { skip: noAggregate }, async () => {
+  const guides = buildAggregate(await aggregateInputs()).factions;
   const cases = [
     ['Horde', 96018, 'Use Shen\'dralar Pylon', 'object', [577959, 577960]],
     ['Alliance', 96018, 'Use Shen\'dralar Pylon', 'object', [577959, 577960]],

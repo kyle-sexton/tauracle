@@ -1320,6 +1320,7 @@ const questOf = (step) => step.elements[0]?.questId;
 const VALUED_TO = 40;
 const VALUED_FROM = 55;
 const TRIPS_TO = 30;
+const MOUNT_OBJECTIVE = /\blearn the \w+ riding skill\b|\bchoose your (first|epic) mount\b/i;
 const prerequisites = (q) => [...(q.preQuestGroup ?? []), ...(q.preQuestSingle ?? [])];
 
 function keepQuestOrder(guides, rank, proposed) {
@@ -1368,6 +1369,20 @@ function carryAcross(guides, continentOf, rank) {
 
 const ORDER = { accept: 0, complete: 1, turnin: 2 };
 
+/** The accepts of `guides` that wait on a turn-in no step of `guides` makes (isQuestTurnedIn, anyTurnedIn): { questId, needs }. */
+export function unopened(guides) {
+  const steps = guides.flatMap((g) => g.steps);
+  const turned = new Set(steps.filter((s) => s.elements[0]?.kind === 'turnin').map(questOf));
+  const out = [];
+  for (const s of steps) {
+    if (s.elements[0]?.kind !== 'accept') continue;
+    const needs = (s.guards ?? []).flatMap((g) => (g.kind === 'isQuestTurnedIn' && !turned.has(g.questId) ? [g.questId]
+      : g.kind === 'anyTurnedIn' && !g.questIds.some((q) => turned.has(q)) ? g.questIds : []));
+    if (needs.length) out.push({ questId: questOf(s), needs });
+  }
+  return out;
+}
+
 export function questOrderFaults(guides) {
   const seen = new Map();
   const faults = [];
@@ -1405,6 +1420,7 @@ export async function readForeverFacts(storeDir) {
       if (typeof r.fields?.extra?.xp === 'number') fact.xp = r.fields.extra.xp;
       if (SIDELINE_GROUPS.has(r.fields?.extra?.category2) || SIDELINE_SORTS.has(r.fields?.extra?.category)) fact.sideline = true;
       if (!Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
+      if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? ''))) fact.mount = true;
       facts.quests.set(r.id, fact);
     }
   }
@@ -1497,9 +1513,13 @@ function tripCost(tasks, { frames, model, level }) {
  * VALUED_FROM, a quest is left out when it and the quests it opens pay less than grinding in the time they add to their
  * guides (grindCost), weighed again over the quests kept until none more is left out; then, in the bands that start at
  * or below TRIPS_TO, a zone outside the band's researched zones is left out when its quests, with what the quests kept
- * elsewhere that they open pay, pay less than grinding in the trip to it (tripCost). The bands and zones beyond are left unweighed: weighing them too leaves each continent's work of a
- * band done before the band is outlevelled, and the walk crosses back and forth for what remains
- * (tests/route-aggregate-walk.mjs).
+ * elsewhere that they open pay, pay less than grinding in the trip to it (tripCost). The bands and zones beyond are
+ * left unweighed: weighing them too leaves each continent's work of a band done before the band is outlevelled, and the
+ * walk crosses back and forth for what remains (tests/route-aggregate-walk.mjs). A weighed quest no routable chain
+ * opens (a prerequisite the aggregate never has), other than a class quest, is left out too, and so is every quest whose prerequisites these rules
+ * left out, until none more is: no accept waits on a turn-in the route leaves out. A class quest or a mount quest (a
+ * store objective MOUNT_OBJECTIVE matches) of a band above TRIPS_TO, with what of the chain that opens it the aggregate
+ * has, is never left out: the bench cannot see the spell or riding speed it pays.
  * `maps` = data/quests rows, one list for every faction or { <faction>: rows } (readQuestData for each), `zones` = zone
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
@@ -1558,6 +1578,25 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     const left = new Set();
     const far = new Set();
     const valued = bands.filter((b) => b.from <= VALUED_TO || b.from >= VALUED_FROM);
+    const byId = new Map(fits.map((q) => [q.id, q]));
+    const reachable = new Map();
+    const reach = (id) => {
+      if (!reachable.has(id)) {
+        reachable.set(id, false);
+        const q = byId.get(id);
+        reachable.set(id, Boolean(q) && (q.preQuestGroup ?? []).every(reach) && (!q.preQuestSingle?.length || q.preQuestSingle.some(reach)));
+      }
+      return reachable.get(id);
+    };
+    const kept = new Set();
+    const keep = (id) => {
+      if (id === undefined || kept.has(id)) return;
+      kept.add(id);
+      const q = byId.get(id);
+      for (const p of q?.preQuestGroup ?? []) keep(p);
+      if (q?.preQuestSingle?.length && !q.preQuestSingle.some((p) => kept.has(p))) keep(q.preQuestSingle.find(reach));
+    };
+    for (const q of fits) if ((q.classes || facts.quests.get(q.id)?.mount) && bandOf(q)?.from > TRIPS_TO) keep(q.id);
     if (model && frames) {
       const opens = new Map();
       for (const q of fits) for (const p of prerequisites(q)) opens.set(p, [...(opens.get(p) ?? []), q.id]);
@@ -1582,7 +1621,8 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
           }
           return worth.get(id);
         };
-        for (const id of cost.keys()) if (worthOf(id) < 0) left.add(id);
+        const thin = [...cost.keys()].filter((id) => !kept.has(id) && (worthOf(id) < 0 || (!reach(id) && !byId.get(id)?.classes)));
+        thin.forEach((id) => left.add(id));
       }
       for (const band of bands.filter((b) => b.from <= TRIPS_TO)) {
         const researched = new Set(bandZones(band).map(([, id]) => id));
@@ -1594,9 +1634,13 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
           const opened = quests.flatMap((q) => (opens.get(q.id) ?? []).filter((f) => !here.has(f) && !left.has(f)));
           const pays = quests.reduce((n, q) => n + experience(q.id), 0) + opened.reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
           if (pays >= tripCost(tasks, { frames, model, level: band.from })) continue;
-          quests.forEach((q) => { left.add(q.id); far.add(q.id); });
+          quests.filter((q) => !kept.has(q.id)).forEach((q) => { left.add(q.id); far.add(q.id); });
         }
       }
+      const opensFor = (q) => q.preQuestSingle.some((p) => !left.has(p) && reach(p));
+      const pending = () => fits.filter((q) => !left.has(q.id) && !kept.has(q.id) && ((q.preQuestGroup ?? []).some((p) => left.has(p))
+        || (q.preQuestSingle?.length > 0 && q.preQuestSingle.some((p) => left.has(p)) && !opensFor(q))));
+      for (let open = pending(); open.length; open = pending()) open.forEach((q) => left.add(q.id));
     }
     const guides = [];
     const placed = new Set();
@@ -1636,6 +1680,8 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       otherFaction: usable.filter((q) => questFilter(q, faction) !== null && otherSide(q)).length, carried,
       bands: bands.length, maxLevel: Math.max(...bands.map((b) => b.to)), guides: guides.length,
       quests: placed.size, steps: guides.reduce((n, g) => n + g.steps.length, 0), offband, belowGrind: left.size - far.size, farZone: far.size,
+      left: [...left].sort((a, b) => a - b).map((id) => ({ id, name: byId.get(id)?.name, level: levelOf(byId.get(id)), far: far.has(id) })),
+      orphans: unopened(guides),
       gaps: levelGaps(guides, Math.min(...bands.map((b) => b.from)), Math.max(...bands.map((b) => b.to))),
     };
   }
@@ -1723,26 +1769,35 @@ export async function foreverWithReputation(store) {
   return forever;
 }
 
-async function aggregateMain({ dataAddon, out, listUnroutable, store }) {
+/** buildAggregate's inputs as `node tools/route.mjs --aggregate` reads them, without the worth model and map frames. */
+export async function aggregateInputs({ dataAddon = join(addonRoot, 'Tauracle_Data'), store = join(repoRoot, 'data', 'forever', 'store') } = {}) {
   const maps = {};
   for (const faction of FACTIONS) maps[faction] = await readArrowQuestData(dataAddon, faction);
   const questie = join(addonRoot, 'Tauracle_QuestieDB', 'support', 'Forever');
-  const built = buildAggregate({
+  return {
     maps,
     leveling: JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8')),
     zones: zoneIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     areas: areaIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     xp: await readQuestXp(join(questie, 'QuestXP')),
     forever: await foreverWithReputation(store),
-    model: await aggregateModel(),
-    frames: clientFrames(),
-  });
+  };
+}
+
+async function aggregateMain({ dataAddon, out, listUnroutable, listLeft, store }) {
+  const inputs = await aggregateInputs({ dataAddon, store });
+  const { maps } = inputs;
+  const built = buildAggregate({ ...inputs, model: await aggregateModel(), frames: clientFrames() });
   const r = built.report;
   for (const faction of Object.keys(built.factions)) {
     const text = renderAggregateLua({ factions: { [faction]: built.factions[faction] }, asOf: built.asOf, sources: built.sources });
     writeFactionData(out, faction, 'Aggregate.lua', text);
     const f = r[faction];
-    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} belowGrind=${f.belowGrind} farZone=${f.farZone} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
+    if (listLeft) {
+      for (const q of f.left) console.log(`left faction=${faction} quest=${q.id} level=${q.level} why=${q.far ? 'farZone' : 'belowGrind'} name="${q.name}"`);
+      for (const o of f.orphans) console.log(`orphan faction=${faction} quest=${o.questId} needs=${o.needs.join(',')}`);
+    }
+    console.log(`faction=${faction} maps=${maps[faction].length} bands=${f.bands} maxLevel=${f.maxLevel} guides=${f.guides} quests=${f.quests} steps=${f.steps} offband=${f.offband} belowGrind=${f.belowGrind} farZone=${f.farZone} orphans=${f.orphans.length} otherFaction=${f.otherFaction} carried=${f.carried} gaps=${f.gaps} addon=${factionAddon(faction)} bytes=${Buffer.byteLength(text)}`);
   }
   const counts = (o) => Object.entries(o).map(([k, n]) => `${k}:${n}`).join(',');
   console.log(`excluded=${counts(r.excluded)}`);
@@ -1752,7 +1807,7 @@ async function aggregateMain({ dataAddon, out, listUnroutable, store }) {
 }
 
 const { values: cli } = import.meta.main
-  ? parseArgs({ options: { aggregate: { type: 'boolean' }, 'data-addon': { type: 'string' }, out: { type: 'string' }, unroutable: { type: 'boolean' }, store: { type: 'string' } } })
+  ? parseArgs({ options: { aggregate: { type: 'boolean' }, 'data-addon': { type: 'string' }, out: { type: 'string' }, unroutable: { type: 'boolean' }, left: { type: 'boolean' }, store: { type: 'string' } } })
   : { values: {} };
 
 if (import.meta.main && cli.aggregate) {
@@ -1760,6 +1815,7 @@ if (import.meta.main && cli.aggregate) {
     dataAddon: cli['data-addon'] ?? join(addonRoot, 'Tauracle_Data'),
     out: cli.out ?? addonRoot,
     listUnroutable: cli.unroutable,
+    listLeft: cli.left,
     store: cli.store ?? join(repoRoot, 'data', 'forever', 'store'),
   }).catch((error) => {
     console.error(error.code === 'NO_DATA' ? error.message : error);

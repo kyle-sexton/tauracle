@@ -122,14 +122,14 @@ for (const faction of ['Horde', 'Alliance']) {
   });
 }
 
-test('real Horde aggregate: capital quests are routed and Khan Shaka waits for Magram reputation', { skip: skipReal('Horde') }, async () => {
+test('real Horde aggregate: capital quests are routed and Long-Term Solutions waits for Magram reputation', { skip: skipReal('Horde') }, async () => {
   const guides = await loadAggregate('Horde');
   const steps = guides.flatMap((g) => g.steps);
   const has = (kind, q) => steps.some((s) => s.elements[0].kind === kind && s.elements[0].questId === q);
-  for (const q of [1205, 4511]) assert.ok(has('accept', q) && has('turnin', q), `quest ${q} (start or end in a capital) is routed`);
-  assert.ok(has('accept', 2341), 'Necklace Recovery, Take 3 (Orgrimmar) is routed');
-  const shaka = steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 1375);
-  assert.ok(shaka.guards.some((g) => g.kind === 'minreputation' && g.factionId === 93 && g.standing === 5), JSON.stringify(shaka.guards));
+  for (const q of [1947, 4294]) assert.ok(has('accept', q) && has('turnin', q), `quest ${q} (start or end in a capital) is routed`);
+  assert.ok(has('accept', 1948) && has('accept', 1949), 'Journey to the Marsh (Thunder Bluff) opens its Dustwallow Marsh work');
+  const solutions = steps.find((s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 93072);
+  assert.ok(solutions.guards.some((g) => g.kind === 'minreputation' && g.factionId === 93 && g.standing === 5), JSON.stringify(solutions.guards));
 });
 
 const WALKS = [['Horde', 'Tauren', 'DRUID', 1446, 30], ['Alliance', 'Human', 'WARRIOR', 1453, 33]];
@@ -139,6 +139,6 @@ for (const [faction, race, cls, startMap, start] of WALKS) {
     t.diagnostic(`k=2: ${w.steps} steps, ${w.quests} quests, ${w.crossings} crossings, ${(100 * w.dry / w.total).toFixed(1)}% of the XP ground at levels ${w.dryLevels.join(',') || 'none'}`);
     assert.equal(w.empty, 0, 'the route always shows a step');
     assert.ok(w.dry / w.total <= 0.05, `${(100 * w.dry / w.total).toFixed(1)}% of ${start}-60 ground with no quest`);
-    assert.ok(w.crossings <= 15, `${w.crossings} continent crossings`);
+    assert.ok(w.crossings <= 15 + 2, `${w.crossings} continent crossings: at most 15, and the trip there and back to the race's riding trainer at 40`);
   });
 }

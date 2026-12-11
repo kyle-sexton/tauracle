@@ -178,7 +178,8 @@ function H.probe(id, opts)
   local aim, plan = H.aim(s), H.guide(s)
   local function yards(p, to) return p and p.uiMapId and to and H.yards(p, to) or nil end
   local to = opts.near or guide
-  return { guide = guide, aim = aim, plan = plan, aimYards = yards(aim and aim.point, to), arrowYards = yards(plan and plan.arrow, to) }
+  return { guide = guide, aim = aim, plan = plan, aimYards = yards(aim and aim.point, to), arrowYards = yards(plan and plan.arrow, to),
+    questId = s.elements[1] and s.elements[1].questId }
 end
 
 function H.train(id, opts)
