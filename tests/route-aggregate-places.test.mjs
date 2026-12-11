@@ -33,8 +33,9 @@ const pointOf = (s) => ({ uiMapId: s.point.uiMapId, x: s.point.zx, y: s.point.zy
 for (const faction of ['Horde', 'Alliance']) {
   test(`on real data, every ${faction} aggregate objective step has a place to walk to`, { skip: noAggregate }, async () => {
     const guides = await aggregateGuides(faction);
-    const blind = guides.flatMap((g) => g.steps.filter((s) => s.elements[0].kind === 'complete' && !s.point).map((s) => `${g.name}: ${s.elements[0].questId} ${s.text}`));
-    assert.deepEqual(blind, []);
+    const solo = (s) => !(s.guards ?? []).some((x) => x.kind === 'group');
+    const blind = guides.flatMap((g) => g.steps.filter((s) => solo(s) && s.elements[0].kind === 'complete' && !s.point).map((s) => `${g.name}: ${s.elements[0].questId} ${s.text}`));
+    assert.deepEqual(blind, [], 'a step with no place is only a group quest\'s, inside its instance');
   });
 }
 
@@ -50,9 +51,11 @@ test('on real data, an aggregate item held in a container is collected where the
   assert.ok(spawnNear(await droppers(TAZANS_SATCHEL), pointOf(step)), `${JSON.stringify(step.point)} is where an NPC whose store loot lists Tazan's Satchel stands`);
 });
 
-test('on real data, a quest whose objective is only inside a dungeon is not on the aggregate route', { skip: noAggregate }, async () => {
+test('on real data, a quest whose objective is only inside a dungeon is on the aggregate route only behind the group guard', { skip: noAggregate }, async () => {
   for (const faction of ['Horde', 'Alliance']) {
-    assert.ok(!(await aggregateGuides(faction)).some((g) => g.steps.some((s) => s.elements[0].questId === 6921)), `${faction}: Amongst the Ruins (6921), its Fathom Stone in Blackfathom Deeps (store zone 719, Dungeon)`);
+    const steps = (await aggregateGuides(faction)).flatMap((g) => g.steps.filter((s) => s.elements[0].questId === 6921));
+    if (faction === 'Horde') assert.ok(steps.length > 0, 'Horde: Amongst the Ruins (6921) is routed for a group');
+    assert.ok(steps.every((s) => (s.guards ?? []).some((x) => x.kind === 'group')), `${faction}: Amongst the Ruins (6921), its Fathom Stone in Blackfathom Deeps (store zone 719, Dungeon)`);
   }
 });
 
@@ -126,15 +129,16 @@ async function portPoints(faction, questId) {
   }
 }
 
-const BLIND_SCREECHER_KILLS = [255174, 255207, 263681];
+const LOST_ONES_QUEST = 93429;
+const LOST_ONE_HUNTER_KILLS = [759, 760, 761, 762, 763, 1106];
 
 for (const faction of ['Horde', 'Alliance']) {
   test(`on real data, the ${faction} aggregate kill step stands on a spawn the game's quest port gives it, where the store places the kill`, { skip: noAggregate || noData }, async () => {
-    const step = stepOf(await aggregateGuides(faction), 96060, 'Kill Blind Screecher');
-    assert.ok(step?.point, 'Tempered Expectations (96060) has its kill step');
-    const [points] = await portPoints(faction, 96060);
+    const step = stepOf(await aggregateGuides(faction), LOST_ONES_QUEST, 'Kill Lost One Hunter');
+    assert.ok(step?.point, `${LOST_ONES_QUEST} has its Lost One Hunter kill step`);
+    const [points] = await portPoints(faction, LOST_ONES_QUEST);
     assert.ok(points.some((p) => p.uiMapId === step.point.uiMapId && Math.hypot(p.x - step.point.zx, p.y - step.point.zy) < 0.0005), `${JSON.stringify(step.point)} is one of the port's ${points.length} spawns`);
-    assert.ok(spawnNear(await storeSpawns('npc', BLIND_SCREECHER_KILLS), pointOf(step)), `${JSON.stringify(step.point)} is a store spawn of ${BLIND_SCREECHER_KILLS.join(', ')}`);
+    assert.ok(spawnNear(await storeSpawns('npc', LOST_ONE_HUNTER_KILLS), pointOf(step)), `${JSON.stringify(step.point)} is a store spawn of ${LOST_ONE_HUNTER_KILLS.join(', ')}`);
   });
 }
 
@@ -192,7 +196,8 @@ test('on real data, no aggregate step of a quest only its own faction\'s races t
   const ownOnly = (mask, faction) => typeof mask === 'number' && mask > 0 && (BigInt(mask) & BigInt(SIDE[faction === 'Horde' ? 'Alliance' : 'Horde'])) === 0n;
   for (const [faction, other] of [['Horde', 'Alliance'], ['Alliance', 'Horde']]) {
     const theirs = new Set([...early(other)].filter((z) => !early(faction).has(z)).map((z) => mapOf.get(z)).filter(Boolean).concat(OTHER_SIDE_CAPITALS[faction]));
-    const wrong = guides[faction].flatMap((g) => g.steps.filter((s) => s.point && theirs.has(s.point.uiMapId) && ownOnly(races.get(s.elements[0].questId), faction))
+    const solo = (s) => !(s.guards ?? []).some((x) => x.kind === 'group');
+    const wrong = guides[faction].flatMap((g) => g.steps.filter((s) => solo(s) && s.point && theirs.has(s.point.uiMapId) && ownOnly(races.get(s.elements[0].questId), faction))
       .map((s) => `${s.elements[0].questId} ${s.elements[0].kind} at ${g.name} -> ${s.point.uiMapId}`));
     assert.deepEqual(wrong, [], `${faction}: ${wrong.length} steps`);
     if (faction === 'Horde') {

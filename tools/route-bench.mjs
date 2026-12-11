@@ -46,9 +46,9 @@ export function storeFacts(store = join(repoRoot, 'data', 'forever', 'store')) {
 
 const EXTRA_FILES = ['Features/Route/Fill.lua', 'Sources/Aggregate/Adapter.lua'];
 
-export async function benchFaction(faction, { addons = addonRoot, frames = defaultFrames(), from = 1, to = 30, sources = ['route', 'aggregate'], starts = STARTS[faction], startMap, facts = storeFacts(), killSeconds, walkSpeed } = {}) {
+export async function benchFaction(faction, { addons = addonRoot, frames = defaultFrames(), from = 1, to = 30, sources = ['route', 'aggregate'], starts = STARTS[faction], startMap, facts = storeFacts(), killSeconds, walkSpeed, groups = false } = {}) {
   const runs = [];
-  for (const [race, cls] of starts) for (const source of sources) runs.push({ source, race, class: cls, from, to, ...(startMap ? { startMap } : {}) });
+  for (const [race, cls] of starts) for (const source of sources) runs.push({ source, race, class: cls, from, to, ...(startMap ? { startMap } : {}), ...(groups ? { groups } : {}) });
   return auditFaction(faction, {
     addons, frames,
     then: async (lua, load) => {
@@ -152,7 +152,7 @@ export function summary(runs) {
 const formatSummary = (faction, s) => Object.entries(s).map(([source, m]) => `${faction} ${source}: ${m.runs} runs, mean ${f1(m.hours)} h, ${f0(m.xpPerHour)} xp/h, ${f1(m.zones)} zone changes, ${f1(m.crossings)} crossings, ${m.perStop.toFixed(2)} turn-ins/stop, ${f0(100 * m.travelShare)}% travel, ${f1(m.held)} held accepts, ${f1(m.orphans)} accepted never turned in, ${f1(m.skipped)} accepted after their turn-in band`).join('\n');
 
 async function main() {
-  const { values } = parseArgs({ options: { faction: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, source: { type: 'string' }, json: { type: 'boolean' }, out: { type: 'string' }, addons: { type: 'string' }, map: { type: 'string' }, all: { type: 'boolean' }, 'kill-seconds': { type: 'string' }, 'walk-speed': { type: 'string' } } });
+  const { values } = parseArgs({ options: { faction: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, source: { type: 'string' }, json: { type: 'boolean' }, out: { type: 'string' }, addons: { type: 'string' }, map: { type: 'string' }, all: { type: 'boolean' }, 'kill-seconds': { type: 'string' }, 'walk-speed': { type: 'string' }, groups: { type: 'boolean' } } });
   const factions = values.faction ? [values.faction] : ['Horde', 'Alliance'];
   const outDir = values.out ?? join(repoRoot, '.work', 'route-bench');
   mkdirSync(outDir, { recursive: true });
@@ -162,7 +162,7 @@ async function main() {
     const runs = await benchFaction(faction, {
       frames, facts, addons: values.addons ?? addonRoot, from: Number(values.from ?? 1), to: Number(values.to ?? 30),
       sources: (values.source ?? 'route,aggregate').split(','), startMap: values.map ? Number(values.map) : undefined,
-      starts: (values.all ? ALL_STARTS : STARTS)[faction], killSeconds: values['kill-seconds'], walkSpeed: values['walk-speed'],
+      starts: (values.all ? ALL_STARTS : STARTS)[faction], killSeconds: values['kill-seconds'], walkSpeed: values['walk-speed'], groups: values.groups,
     });
     writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(runs, null, 1));
     if (!values.json) console.log(formatRuns(faction, runs));

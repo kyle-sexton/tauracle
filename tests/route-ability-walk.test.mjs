@@ -20,10 +20,12 @@ const CLASS_BIT = { WARRIOR: 1, PALADIN: 2, HUNTER: 4, ROGUE: 8, PRIEST: 16, SHA
 const LETTER = { Horde: 'H', Alliance: 'A' };
 const hasBit = (mask, bit) => Math.floor(mask / bit) % 2 === 1;
 
+const GIVEN_INSIDE = 'Arcane Refreshment: its giver stands inside Dire Maul, which the route has no point outside of';
+const GROUP_ONLY = { 7583: 'Suppression: a raid quest', 7631: 'Dreadsteed of Xoroth: its chain runs through Scholomance and Dire Maul' };
 const UNREACHABLE = {
-  Horde: { 2480: 'Hinott\'s Assistance: elite 2478 opens it', 7463: 'Arcane Refreshment: elite', 7583: 'Suppression: raid', 7603: 'Kroshius\' Infernal Core: elite', 7631: 'Dreadsteed of Xoroth: elite' },
-  Alliance: { 7463: 'Arcane Refreshment: elite', 7583: 'Suppression: raid', 7603: 'Kroshius\' Infernal Core: elite', 7631: 'Dreadsteed of Xoroth: elite',
-    7647: 'Judgment and Redemption: elite', 94505: 'Call of Water: 94500\'s objective item has no place' },
+  Horde: { 7463: GIVEN_INSIDE, ...GROUP_ONLY },
+  Alliance: { 7463: GIVEN_INSIDE, ...GROUP_ONLY, 7647: 'Judgment and Redemption: 7644\'s giver stands inside Scholomance',
+    94505: 'Call of Water: 94500\'s objective item has no place' },
 };
 
 const ALLOWED_MISSES = [];

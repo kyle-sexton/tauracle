@@ -1339,5 +1339,36 @@ function Port.Later(later)
     .. (later.more > 0 and (" (+" .. later.more .. ")") or "")
 end
 
+local function groupOnly(step)
+  for _, g in ipairs(step.guards or {}) do
+    if g.kind == "group" then return true end
+  end
+  return false
+end
+
+function Port.GroupLater(steps, ctx, state)
+  if groupQuests(state) then return nil end
+  local level = state:Level()
+  local open = setmetatable({ GroupQuests = function() return true end }, { __index = state })
+  local first, more, seen = nil, 0, {}
+  for _, step in ipairs(steps or {}) do
+    if step.variant == "aggregate" and step.ability and (step.first or 0) <= level and groupOnly(step) and not aside(step)
+      and not Port.Skipped(step, ctx) and Port.Applies(step, ctx, open) then
+      for _, e in ipairs(step.elements) do
+        if e.kind == "accept" and not seen[e.questId] and Port.Element(e, ctx, open) == "open" then
+          seen[e.questId] = true
+          if first then more = more + 1 else first = { step = step, element = e } end
+          break
+        end
+      end
+    end
+  end
+  if not first then return nil end
+  local name = string.gsub(first.element.text or ("quest " .. first.element.questId), " %(%d+ xp%)$", "")
+  return { questId = first.element.questId, key = false, group = true, title = "Group quest, later", questName = name,
+    point = first.step.point, more = more,
+    text = "Later: group quest " .. name .. " (Group quests on the route is off)" .. (more > 0 and (" (+" .. more .. ")") or "") }
+end
+
 ns.RoutePort = Port
 ns.Boot:Step("Features\\Route\\Port.lua")

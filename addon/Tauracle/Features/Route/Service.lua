@@ -785,7 +785,7 @@ function Route:Prioritize(current, ctx, st)
   local classQuests = training ~= nil and ns.Settings:Get("classQuests") ~= "off" and ns.Settings:Get("classQuests") or nil
   local turnIns = ns.Features:IsOn("routeTurnIns")
   local flightPaths = ns.Flights ~= nil and ns.Features:IsOn("routeFlightPaths")
-  current.later = ns.ThreatHolds and ns.ThreatHolds:Later() or nil
+  current.later = (ns.ThreatHolds and ns.ThreatHolds:Later()) or ns.RoutePort.GroupLater(current.steps, ctx, st)
   local player = playerPoint()
   local w = player and weighing(current, ctx, player)
   local side

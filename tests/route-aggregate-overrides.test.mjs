@@ -52,10 +52,13 @@ for (const row of KINDS) {
   });
 }
 
-test('aggregate route, an objective whose only spots are inside an instance leaves its quest out as a dungeon quest', async () => {
+test('aggregate route, an objective whose only spots are inside an instance routes its quest as a dungeon quest behind the group guard, the objective with no point', async () => {
   const overrides = { 201: { objectives: [SHARD], location: { 'item:600': [{ uiMapId: 221, x: -0.01, y: -0.01 }] } } };
   const { factions, report } = buildAggregate({ maps: readQuestData(join(fixtures, 'quests')), leveling, zones, xp: await readQuestXp(join(fixtures, 'questxp')), overrides });
-  assert.deepEqual(factions.Alliance, []);
-  assert.equal(report.excluded.dungeon, 1);
+  const steps = factions.Alliance.flatMap((g) => g.steps);
+  assert.deepEqual(steps.map((s) => s.elements[0].kind), ['accept', 'complete', 'turnin']);
+  assert.ok(steps.every((s) => s.guards.some((g) => g.kind === 'group')), 'each step carries the group guard');
+  assert.equal(steps[1].point, undefined, 'the instance spot is no place to walk to');
+  assert.equal(report.excluded.dungeon, undefined);
   assert.ok(!report.unroutableQuests.some((q) => q.id === 201));
 });

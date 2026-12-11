@@ -380,7 +380,9 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
     listed = listed or wants
     placed = placed or (wants and somewhere(x.e, x.q))
   end
-  if listed and not aimA and not aimG and #gpts == 0 then
+  local offWorld = false
+  for _, g in ipairs(step.guards or {}) do if g.kind == "group" and not own then offWorld = true end end
+  if listed and not aimA and not aimG and #gpts == 0 and not offWorld then
     local plan = approach and planFrom(step, ctx, approach)
     if not plan then flag("no-arrow", first, { unplaced = not placed or nil }) end
   end

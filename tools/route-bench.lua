@@ -89,6 +89,7 @@ local function run(spec)
     Xp = function() return S.into, NEED[S.level] or 1 end,
     QuestLevel = function(_, q) return questLevel(q) end,
     Grey = function(_, q) return Rules.IsGrey(nil, questLevel(q), S.level) end,
+    GroupQuests = function() return spec.groups == true end,
   }
   ctx.state = state
   local steps, source
@@ -110,7 +111,9 @@ local function run(spec)
   if spec.from > 1 then
     for _, g in ipairs(__routes.aggregate) do
       for _, step in ipairs(g.steps) do
-        for _, e in ipairs(step.elements) do
+        local hidden = false
+        for _, guard in ipairs(step.guards or {}) do if guard.kind == "group" and not spec.groups then hidden = true end end
+        for _, e in ipairs(hidden and {} or step.elements) do
           local l = e.questId and questLevel(e.questId)
           if l and l < spec.from then S.done[e.questId] = true end
         end

@@ -13,6 +13,7 @@ const aggregate = (faction) => join(addonRoot, `Tauracle_Route${faction}`, 'Aggr
 const noData = ['Horde', 'Alliance'].every((f) => existsSync(aggregate(f))) && existsSync(join(STORE, 'quest.jsonl')) && existsSync(QUEST_XP)
   ? false : 'missing Aggregate.lua, the store or QuestieDB QuestXP (node tools/route.mjs --aggregate)';
 
+const solo = (step) => !(step.guards ?? []).some((g) => g.kind === 'group');
 const questsOf = (guides) => new Set(guides.flatMap((g) => g.steps.flatMap((s) => s.elements.map((e) => e.questId))));
 
 const DUSKWOOD_MISSION_VII = 81736;
@@ -37,7 +38,7 @@ test('on real data, the Horde aggregate leaves out 22-27 Tirisfal Glades, a zone
   const band = (from) => leveling.factions.Horde.find((b) => b.from === from);
   assert.ok(!band(22).zones.includes('Tirisfal Glades') && !band(10).zones.includes('Durotar'), 'both zones are outside their band\'s researched zones');
   assert.equal(storeFacts(STORE).xp[TIRISFAL_22_27_QUEST], 435, 'its quest pays 435 xp (store)');
-  const names = (await aggregateGuides('Horde')).map((g) => g.name);
+  const names = (await aggregateGuides('Horde')).filter((g) => g.steps.some(solo)).map((g) => g.name);
   assert.ok(names.includes('10-17 Durotar'), 'Durotar\'s 10-17 quests pay more than the trip: kept');
   assert.ok(!names.includes('22-27 Tirisfal Glades'), 'a quarter hour to reach it (RoutePort.REALIGN_FAR) grinding at 22 pays 3986 xp (155 a kill, a kill every 35 s): left out');
 });
@@ -101,7 +102,7 @@ test('on real data, the paladin Tome of Valor kept in 20-26 Westfall pays for no
   assert.ok(!leveling.factions.Alliance.find((b) => b.from === 20).zones.includes('Westfall'), 'Westfall is outside the 20-26 band\'s researched zones');
   const westfall = (await aggregateGuides('Alliance')).find((g) => g.name === '20-26 Westfall');
   assert.ok(westfall, 'the Alliance aggregate keeps a 20-26 Westfall guide for its class quests');
-  const accepts = westfall.steps.filter((s) => s.elements[0].kind === 'accept');
+  const accepts = westfall.steps.filter((s) => solo(s) && s.elements[0].kind === 'accept');
   assert.ok(accepts.some((s) => s.elements[0].questId === 1650), 'The Tome of Valor (1650) is done in Westfall');
   assert.deepEqual(accepts.filter((s) => !/\b(Paladin|Rogue)\b/.test(s.filter ?? '')).map((s) => s.elements[0].questId), [],
     'The Coastal Menace (104), Devils in Westfall (1076) and the like pay less than the trip on their own');

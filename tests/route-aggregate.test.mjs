@@ -47,13 +47,25 @@ test('each faction gets one guide per band and zone, named by its levels, with e
   assert.deepEqual(report.unresolvedZones, ['Nowhere']);
 });
 
-test('other faction, elite, raid, profession, repeatable, no-xp, unroutable and off-band quests are left out', async () => {
+test('other faction, profession, repeatable, no-xp, unroutable and off-band quests are left out; elite and raid quests are routed behind the group guard, after the solo work', async () => {
   const { factions, report } = await build();
+  const barrens = factions.Horde[0].steps;
   const horde = factions.Horde.flatMap((g) => g.steps.map((s) => s.elements[0].questId));
-  for (const q of [104, 106, 108, 109, 111, 112, 113, 115, 118, 201]) assert.ok(!horde.includes(q), `quest ${q} left out`);
+  for (const q of [106, 109, 111, 112, 113, 115, 118, 201]) assert.ok(!horde.includes(q), `quest ${q} left out`);
   for (const q of [101, 102, 103, 105, 107, 110, 114, 116]) assert.ok(horde.includes(q), `quest ${q} kept`);
+  const guarded = (s) => s.guards.some((g) => g.kind === 'group');
+  for (const q of [104, 108]) {
+    const own = barrens.filter((s) => s.elements[0].questId === q);
+    const kinds = own.map((s) => s.elements[0].kind);
+    assert.ok(kinds.includes('accept') && kinds.includes('turnin'), `quest ${q} is accepted and turned in on the route (${kinds})`);
+    assert.ok(own.every(guarded), `every step of quest ${q} (Ogre Chief elite, Raid Call raid) carries the group guard`);
+  }
+  assert.ok(barrens.filter((s) => ![104, 108].includes(s.elements[0].questId)).every((s) => !guarded(s)), 'no solo step carries it');
+  const firstGroup = barrens.findIndex(guarded);
+  assert.ok(barrens.slice(firstGroup).every(guarded), 'the group steps come after every solo step of the guide');
   assert.deepEqual(factions.Alliance[0].steps.map((s) => s.elements[0].questId), [201, 201, 201]);
-  assert.deepEqual(report.excluded, { elite: 1, raid: 1, profession: 1, repeatable: 1, noxp: 1, unroutable: 2 });
+  assert.deepEqual(report.excluded, { profession: 1, repeatable: 1, noxp: 1, unroutable: 2 });
+  assert.deepEqual(report.grouped, { elite: 1, raid: 1 });
   assert.equal(report.Horde.offband, 1);
 });
 
