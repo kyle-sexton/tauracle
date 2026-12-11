@@ -410,13 +410,18 @@ local function fpAhead(steps, position)
 end
 
 local function namedFrom(steps, position)
-  local last = namedAt[steps]
+  local groups = state:GroupQuests()
+  local seen = namedAt[steps] or {}
+  namedAt[steps] = seen
+  local last = seen[groups]
   if not last then
     last = {}
     for i, step in ipairs(steps) do
-      for _, e in ipairs(step.elements) do if e.questId then last[e.questId] = i end end
+      if groups or not ns.RoutePort.GroupOnly(step) then
+        for _, e in ipairs(step.elements) do if e.questId then last[e.questId] = i end end
+      end
     end
-    namedAt[steps] = last
+    seen[groups] = last
   end
   return setmetatable({}, { __index = function(_, q) return last[q] ~= nil and last[q] >= position end })
 end

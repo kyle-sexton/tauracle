@@ -1339,12 +1339,13 @@ function Port.Later(later)
     .. (later.more > 0 and (" (+" .. later.more .. ")") or "")
 end
 
-local function groupOnly(step)
+function Port.GroupOnly(step)
   for _, g in ipairs(step.guards or {}) do
     if g.kind == "group" then return true end
   end
   return false
 end
+local groupOnly = Port.GroupOnly
 
 function Port.GroupLater(steps, ctx, state)
   if groupQuests(state) then return nil end

@@ -31,10 +31,10 @@ const completes = (guides, questId) => guides.flatMap((g) => g.steps.filter((s) 
 const pointOf = (s) => ({ uiMapId: s.point.uiMapId, x: s.point.zx, y: s.point.zy });
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`on real data, every ${faction} aggregate objective step has a place to walk to`, { skip: noAggregate }, async () => {
+  test(`on real data, every unguarded ${faction} aggregate step has a place to walk to`, { skip: noAggregate }, async () => {
     const guides = await aggregateGuides(faction);
     const solo = (s) => !(s.guards ?? []).some((x) => x.kind === 'group');
-    const blind = guides.flatMap((g) => g.steps.filter((s) => solo(s) && s.elements[0].kind === 'complete' && !s.point).map((s) => `${g.name}: ${s.elements[0].questId} ${s.text}`));
+    const blind = guides.flatMap((g) => g.steps.filter((s) => solo(s) && !s.point).map((s) => `${g.name}: ${s.elements[0].kind} ${s.elements[0].questId} ${s.text}`));
     assert.deepEqual(blind, [], 'a step with no place is only a group quest\'s, inside its instance');
   });
 }

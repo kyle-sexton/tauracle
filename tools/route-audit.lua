@@ -322,7 +322,7 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
             spots = spots + #(n and n.points or {}) + #(n and n.paths or {})
           end
           if spots == 0 and #ids > 0 then flag("no-data-spot", row) end
-          if e.kind == "accept" and holds then
+          if e.kind == "accept" and holds and not Port.GroupOnly(step) then
             local top = tonumber(string.match(guide.name or "", "^%d+%-(%d+)"))
             local a = top and holds:Assess(e.questId, top)
             if a and a.held then flag("accept-held", row, { level = top, back = a.back, threat = a.text }) end
@@ -380,9 +380,8 @@ local function auditStep(source, guide, gi, si, step, ctx, who, approach, ctxs)
     listed = listed or wants
     placed = placed or (wants and somewhere(x.e, x.q))
   end
-  local offWorld = false
-  for _, g in ipairs(step.guards or {}) do if g.kind == "group" and not own then offWorld = true end end
-  if listed and not aimA and not aimG and #gpts == 0 and not offWorld then
+  local groupNoPoint = step.point == nil and Port.GroupOnly(step)
+  if listed and not aimA and not aimG and #gpts == 0 and not groupNoPoint then
     local plan = approach and planFrom(step, ctx, approach)
     if not plan then flag("no-arrow", first, { unplaced = not placed or nil }) end
   end

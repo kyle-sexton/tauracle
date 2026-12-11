@@ -1039,7 +1039,8 @@ const instanceSpot = (p) => p.x < 0 || p.y < 0;
 
 /**
  * The quest with the objectives the route can do, or why it cannot be routed. A quest a group does keeps every
- * objective, one inside an instance as a step with no point, and says why (`group`): 'raid' or 'elite' (groupKind),
+ * objective, one inside an instance as a step with no point, and a turn-in only inside an instance as a step with no
+ * point, and says why (`group`): 'raid' or 'elite' (groupKind),
  * 'dungeon' (an objective only inside an instance, or work off the route's maps), or 'unplaced' (a quest `near` one a
  * group does, with an objective the quest data places nowhere).
  */
@@ -1075,7 +1076,8 @@ function routableQuest(quest, routable, reputation, near = false) {
     return [null, { why: 'unroutable', reason: `objective:${o.kind || 'text'}` }, placed];
   }
   for (const o of objectives) if (o.via) placed[o.via] = (placed[o.via] ?? 0) + 1;
-  return [{ ...quest, objectives, ...(group ? { group } : {}) }, null, placed];
+  const ends = open && quest.ends?.length && quest.ends.every(instanceSpot) ? [] : quest.ends;
+  return [{ ...quest, objectives, ends, ...(group ? { group } : {}) }, null, placed];
 }
 
 /** The levels from..to no guide covers, as "none" or ranges ("51,53-54"). */
@@ -1488,7 +1490,7 @@ export function questOrderFaults(guides) {
 /**
  * What the vetted store (data/forever/store) adds to the aggregate's choice of quests: per quest its winning faction
  * letter, its base experience (Wowhead list), whether it is a world-event quest (Wowhead category2 9), a sideline (professions, miscellaneous) and whether only QuestieDB or the client's db2 know
- * it, whether it teaches a riding skill or mount (MOUNT_OBJECTIVE) and whether it teaches an ability (`ability`: a spell
+ * it, or only ForeverDB's Classic data does while QuestieDB always hides it and no Wowhead list has it (Khan Jehn), whether it teaches a riding skill or mount (MOUNT_OBJECTIVE) and whether it teaches an ability (`ability`: a spell
  * whose store `questTaught` names the quest, or a reward item a trainer-taught class spell's tooltip names as its tool,
  * such as a totem; `teaches` lists them as "spell:<id>" and "item:<id>", so quests teaching one thing are told apart from
  * quests teaching another) and whether it hands an item that starts a quest (`handsStartItem`: a store item with a `startQuestId`
@@ -1507,7 +1509,9 @@ export async function readForeverFacts(storeDir) {
       if (r.fields?.extra?.category2 === 9) fact.seasonal = true;
       if (typeof r.fields?.extra?.xp === 'number') fact.xp = r.fields.extra.xp;
       if (SIDELINE_GROUPS.has(r.fields?.extra?.category2) || SIDELINE_SORTS.has(r.fields?.extra?.category)) fact.sideline = true;
-      if (!Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
+      const listed = Object.values(r.sources ?? {}).some((s) => s.startsWith('wowhead'));
+      const classicOnly = r.fields?.extra?.source === 'classic' && r.fields?.extra?.hidden === 'always' && !listed;
+      if (classicOnly || !Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
       if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? ''))) fact.mount = true;
       const rewards = (r.fields?.extra?.itemrewards ?? []).map(([id]) => id);
       if (rewards.length) rewardsOf.set(r.id, rewards);
@@ -1662,8 +1666,8 @@ function tripCost(tasks, { frames, model, level }) {
  * routableQuests left open.
  * A quest a group does (routableQuest's `group`) is routed with a `group` guard on each of its steps (Group quests on
  * the route, RoutePort's `group` guard, as RestedXP's .group steps carry it), and so is every quest only such a quest
- * opens, and every quest of an ability or mount chain that cannot be done without a raid or dungeon quest (the warlock's
- * Dreadsteed). An ability or mount chain that can be done without one keeps its elite steps unguarded, for the threat
+ * opens, and every quest of an ability or mount chain that cannot be done without a raid or dungeon quest, or one whose
+ * objective the quest data places nowhere (the warlock's Dreadsteed). An ability or mount chain that can be done without one keeps its elite steps unguarded, for the threat
  * check to hold or warn at the player's level (Features/Survival/Holds.lua): the rogue's Poisons behind the elite of
  * Mission: Possible But Not Probable. A guarded quest has no say in the default route: it neither pays for nor costs
  * the worth and trip rules, a raid, elite or dungeon quest sets no other quest's home, and it comes after the solo work
@@ -1773,7 +1777,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
         insideOnly.set(id, false);
         const q = byId.get(id);
         const single = q?.preQuestSingle ?? [];
-        insideOnly.set(id, Boolean(q) && (q.group === 'raid' || q.group === 'dungeon' || (q.preQuestGroup ?? []).some(hard)
+        insideOnly.set(id, Boolean(q) && (['raid', 'dungeon', 'unplaced'].includes(q.group) || (q.preQuestGroup ?? []).some(hard)
           || (single.length > 0 && single.every(hard))));
       }
       return insideOnly.get(id);
