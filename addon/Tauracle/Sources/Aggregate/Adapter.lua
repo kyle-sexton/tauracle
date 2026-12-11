@@ -68,23 +68,27 @@ function RouteSource:StepsFor(ctx)
   if not guides or #guides == 0 then return nil end
   local key = tostring(ctx.faction) .. "|" .. tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level)
   if cached.data == d and cached.key == key then return cached.steps end
-  local hoisted, steps = {}, {}
+  local outlevelled, hoisted, rest = {}, {}, {}
   for _, guide in ipairs(ordered(guides, ctx.uiMapId, ctx.level)) do
     local reached = ctx.level ~= nil and guide.from <= ctx.level
     local near = rankOf(guide, ctx.uiMapId) <= 1
+    local behind = reached and guide.uiMapId == ctx.uiMapId and guide.to < ctx.level
     for i, step in ipairs(guide.steps) do
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, "aggregate"
       step.first, step.top = guide.from, guide.to
       if reached and step.ability and (near or not opensChain(step)) then
         step.top = nil
         hoisted[#hoisted + 1] = step
+      elseif behind then
+        outlevelled[#outlevelled + 1] = step
       else
-        steps[#steps + 1] = step
+        rest[#rest + 1] = step
       end
     end
   end
-  for _, step in ipairs(steps) do hoisted[#hoisted + 1] = step end
-  steps = hoisted
+  local steps = outlevelled
+  for _, step in ipairs(hoisted) do steps[#steps + 1] = step end
+  for _, step in ipairs(rest) do steps[#steps + 1] = step end
   for _, step in ipairs(grind) do steps[#steps + 1] = step end
   cached.data, cached.key, cached.steps = d, key, steps
   return steps
