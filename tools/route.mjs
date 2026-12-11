@@ -1589,9 +1589,11 @@ function tripCost(tasks, { frames, model, level }) {
  * The aggregate route: per faction, one guide per level band and zone, the band's zones of `leveling`
  * (data/research/leveling-zones.json) first, then every other zone where a quest of the band's levels is done,
  * holding the band's quests for that faction (race and class quests filtered), ordered nearest-first. Where a quest's
- * starts, ends or an objective lie in several zones, those in a zone only another faction's bands name are dropped
- * when one of the rest is in a zone the route walks (an objective's in its quest's start or end zone kept), such as
- * the Lunaclaw Spirit of the Night Elf's Body and Heart (6001), which QuestieDB places in Darkshore and The Barrens.
+ * starts, ends or an objective lie in several zones, those in the other side's zones are dropped when the rest hold at
+ * least half the points and one of them is in a zone the route walks (an objective's in its quest's start or end zone
+ * kept), such as the Lunaclaw Spirit of the Night Elf's Body and Heart (6001), which QuestieDB places in Darkshore and
+ * The Barrens. The other side's zones are those only another faction's bands name, save where one of this faction's
+ * own quests (store side, no class) starts and ends, such as Stonetalon Peak for the Alliance.
  * A quest's zone is where it starts on the continent of its work, else where its work is, else its chain's,
  * followed however far the chain runs (an objective found on more than one continent, a common drop such as Linen
  * Cloth, is no work zone);
@@ -1601,9 +1603,9 @@ function tripCost(tasks, { frames, model, level }) {
  * VALUED_FROM, a quest is left out when it and the quests it opens pay less than grinding in the time they add to their
  * guides (grindCost), weighed again over the quests kept until none more is left out; then, in the bands that start at
  * or below TRIPS_TO, a zone outside the band's researched zones is left out when its quests, with what the quests kept
- * elsewhere that they open pay, pay less than grinding in the trip to it (tripCost), or when only another faction's bands
- * name it, such as Ratchet's quests in The Barrens for the Alliance at 10-16; a class quest the rules below keep
- * regardless pays for no other quest's trip, since only its class walks there for it. The bands and zones beyond are
+ * elsewhere that they open pay, pay less than grinding in the trip to it (tripCost), or when it is the other side's and
+ * none of its quests is this faction's own, such as Ratchet's in The Barrens for the Alliance at 10-16; a class quest
+ * the rules below keep regardless pays for no other quest's trip, since only its class walks there for it. The bands and zones beyond are
  * left unweighed: weighing them too leaves each continent's work of a band done before the band is outlevelled, and the
  * walk crosses back and forth for what remains (tests/route-aggregate-walk.mjs). A weighed quest no routable chain
  * opens (a prerequisite the aggregate never has) is left out too, and so is every quest whose prerequisites these rules
@@ -1655,10 +1657,13 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     const friendly = (points) => (points?.some((p) => !enemy(p)) ? points.filter((p) => !enemy(p)) : points);
     const researchedBy = (f) => new Set(leveling.factions[f].flatMap((b) => bandZones(b).map(([, id]) => id)));
     const ours = researchedBy(faction);
-    const theirs = new Set(Object.keys(leveling.factions).filter((f) => f !== faction).flatMap((f) => [...researchedBy(f)]).filter((id) => !ours.has(id)));
+    const hubs = new Set(usable.filter((q) => !q.classes && sideOf(q) === letter && questFilter(q, faction) !== null)
+      .flatMap((q) => (q.starts ?? []).map((p) => p.uiMapId).filter((id) => (q.ends ?? []).some((e) => e.uiMapId === id))));
+    const theirs = new Set(Object.keys(leveling.factions).filter((f) => f !== faction).flatMap((f) => [...researchedBy(f)])
+      .filter((id) => !ours.has(id) && !hubs.has(id)));
     const ourSide = (points, keep = new Set()) => {
       const near = points?.filter((p) => !theirs.has(p.uiMapId) || keep.has(p.uiMapId));
-      return near?.some((p) => routable.has(p.uiMapId)) ? near : points;
+      return near?.length * 2 >= points?.length && near.some((p) => routable.has(p.uiMapId)) ? near : points;
     };
     const fits = usable.filter((q) => questFilter(q, faction) !== null && !otherSide(q) && !q.starts.every(enemy))
       .map((q) => {
@@ -1770,7 +1775,8 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
           const here = new Set(quests.map((q) => q.id));
           const opened = quests.flatMap((q) => (opens.get(q.id) ?? []).filter((f) => !here.has(f) && !left.has(f) && !kept.has(f)));
           const pays = quests.filter((q) => !(kept.has(q.id) && q.classes)).reduce((n, q) => n + experience(q.id), 0) + opened.reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
-          if (!theirs.has(uiMapId) && pays >= tripCost(tasks, { frames, model, level: band.from })) continue;
+          const foreign = theirs.has(uiMapId) && !quests.some((q) => sideOf(q) === letter);
+          if (!foreign && pays >= tripCost(tasks, { frames, model, level: band.from })) continue;
           quests.filter((q) => !kept.has(q.id)).forEach((q) => { left.add(q.id); far.add(q.id); });
         }
       }

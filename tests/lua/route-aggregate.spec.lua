@@ -215,44 +215,78 @@ describe("Aggregate adapter", function()
     expect(tops).to_equal({ 9, 9, 17, 17, 17, 17, 21, 17, 17 })
   end)
 
-  local function chainWalk(level, done, log)
-    local saved = ns.GeneratedAggregate
+  local function chainRoute()
     local function at(id, chain) return { ability = chain ~= nil or nil, chain = chain, elements = { { kind = "accept", questId = id } }, guards = {}, warnings = {} } end
-    ns.GeneratedAggregate = { factions = { Horde = {
+    return { factions = { Horde = {
       { name = "10-17 The Barrens", from = 10, to = 17, uiMapId = 1413, steps = { at(1), at(2) } },
       { name = "10-17 Silverpine Forest", from = 10, to = 17, uiMapId = 1421, steps = { at(5, { 5, 7 }), at(6) } },
     } } }
+  end
+
+  local function routeState(done, log)
+    return {
+      Done = function(_, q) return (done or {})[q] == true end,
+      InLog = function(_, q) return (log or {})[q] == true end,
+    }
+  end
+
+  local function chainSteps(route, level, state)
+    local saved = ns.GeneratedAggregate
+    ns.GeneratedAggregate = route
     continents[1421] = 1415
-    reset(level)
-    game.done, game.log = done or {}, log or {}
     local ok, steps = pcall(function()
-      return ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1413, level = level })
+      return ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1413, level = level, state = state })
     end)
     continents[1421] = nil
     ns.GeneratedAggregate = saved
-    reset()
     assert(ok, steps)
-    local order = {}
+    local order, top = {}, nil
     for _, step in ipairs(steps) do
       if step.guide ~= "Grind" then order[#order + 1] = step.elements[1].questId end
+      if step.elements[1].questId == 5 then top = step.top end
     end
-    return order
+    return order, top
   end
 
-  it("walks an ability step on another continent first once an earlier quest of its chain is turned in", function()
-    expect(chainWalk(12, { [7] = true })).to_equal({ 5, 1, 2, 6 })
+  local function chainWalk(level, done, log) return chainSteps(chainRoute(), level, routeState(done, log)) end
+
+  it("walks an ability step on another continent first, its top 5 levels past its band, once an earlier quest of its chain is turned in", function()
+    local order, top = chainWalk(12, { [7] = true })
+    expect(order).to_equal({ 5, 1, 2, 6 })
+    expect(top).to_equal(22)
   end)
 
   it("walks an ability step on another continent first while a quest of its chain is in the log", function()
-    expect(chainWalk(12, nil, { [5] = true })).to_equal({ 5, 1, 2, 6 })
+    expect((chainWalk(12, nil, { [5] = true }))).to_equal({ 5, 1, 2, 6 })
   end)
 
   it("keeps an ability step on another continent in its band while its chain is unbegun", function()
-    expect(chainWalk(12)).to_equal({ 1, 2, 5, 6 })
+    local order, top = chainWalk(12)
+    expect(order).to_equal({ 1, 2, 5, 6 })
+    expect(top).to_equal(17)
   end)
 
-  it("keeps a begun chain's step on another continent in its band once the player is 5 levels past it", function()
-    expect(chainWalk(23, { [7] = true })).to_equal({ 1, 2, 5, 6 })
+  it("keeps a begun chain's step on another continent in its band, with its band's top, once the player is 5 levels past it", function()
+    local order, top = chainWalk(23, { [7] = true })
+    expect(order).to_equal({ 1, 2, 5, 6 })
+    expect(top).to_equal(17)
+  end)
+
+  it("reads the game's quest log when the context carries no route state", function()
+    reset(12)
+    game.done = { [7] = true }
+    local order = chainSteps(chainRoute(), 12, nil)
+    reset()
+    expect(order).to_equal({ 5, 1, 2, 6 })
+  end)
+
+  it("walks a chain step first as soon as its chain begins, on the same route data and level", function()
+    local route, log = chainRoute(), {}
+    local before = chainSteps(route, 12, routeState(nil, log))
+    log[5] = true
+    local after = chainSteps(route, 12, routeState(nil, log))
+    expect(before).to_equal({ 1, 2, 5, 6 })
+    expect(after).to_equal({ 5, 1, 2, 6 })
   end)
 
   it("fails the probe when the aggregate route did not load", function()

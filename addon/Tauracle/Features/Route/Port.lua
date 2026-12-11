@@ -1,6 +1,6 @@
 -- Route slice port (RouteSource, implemented by Sources/*) and the route rules every route source shares.
 --   RouteSource: StepsFor(ctx) -> RouteStep[], the steps of the guides chained for the character, in order
---   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival" }
+--   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival", state? }
 --   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
 --     optional?, completewith? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step);
 --     warnings = { text | { text, filter } } (a filtered one is for the characters its filter applies to)
@@ -10,7 +10,7 @@
 --     "acceptany" (questIds: RestedXP's accept of whichever one of these quests the character is offered)
 --   RouteStep also carries points? (the waypoints after `point`), lines? = { { uiMapId, instance?, space?, points =
 --     { { x, y } } } } and pins? = { { uiMapId, x, y, label? } } for the map (Features/Route/Pins.lua).
--- A route state answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level,
+-- A route state (ctx.state, which the Aggregate source reads chains from) answers Done(q), InLog(q), Complete(q) (ready to turn in), Objective(q, i), Level(), Xp() (into level,
 -- needed), and optionally Bound(areaId) (whether the hearth is bound there; nil when unknown) and KnowsFlight(location)
 -- (whether the character has that flight path; nil until Tauracle has read the flight master's map once), and
 -- Waits(q) (why a quest not yet taken cannot be taken now: { needs = questId } or { took = questId }; nil when it can or

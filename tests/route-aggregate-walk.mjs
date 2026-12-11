@@ -33,7 +33,6 @@ for _, g in ipairs(NS.GeneratedAggregate.factions[faction]) do
   end
 end
 local S = { done = {}, inlog = {}, complete = {}, level = start, into = 0, map = __startMap }
-__S = S
 for q, l in pairs(QL) do if l < start then S.done[q] = true end end
 local state = {
   Done = function(_, q) return S.done[q] == true end,
@@ -57,7 +56,7 @@ local function gain(n)
   S.into = S.into + n
   while S.level < 60 and S.into >= NEED[S.level] do S.into = S.into - NEED[S.level]; S.level = S.level + 1 end
 end
-local ctx = { class = class, race = race, faction = faction, game = "FOREVER", gender = "MALE", locale = "enUS", variant = "standard" }
+local ctx = { class = class, race = race, faction = faction, game = "FOREVER", gender = "MALE", locale = "enUS", variant = "standard", state = state }
 local guard = 0
 while S.level < stop and guard < 20000 do
   guard = guard + 1
@@ -128,8 +127,7 @@ export async function walkAggregate({ faction, race, cls, k = 2, start = 30, sto
     await lua.doString(`QL = {${Object.entries(levels).map(([id, l]) => `[${id}]=${l}`).join(',')}}`);
     await lua.doString(`__continent = {${[...continents].map(([id, c]) => `[${id}]=${c}`).join(',')}}`);
     await lua.doString(`__startMap = ${startMap}`);
-    await lua.doString(`NS = { Boot = { Step = function() end }, ClientApi = { MapContinent = function(id) return __continent[id] end,
-      IsQuestCompleted = function(q) return __S.done[q] == true end, IsQuestInLog = function(q) return __S.inlog[q] == true end } }`);
+    await lua.doString('NS = { Boot = { Step = function() end }, ClientApi = { MapContinent = function(id) return __continent[id] end } }');
     for (const rel of ['addon/Tauracle/Features/Route/Filter.lua', 'addon/Tauracle/Features/Route/Port.lua', 'addon/Tauracle/Sources/Aggregate/Adapter.lua']) {
       lua.global.set('__src', read(rel));
       await lua.doString(`assert(load(__src, "@${rel}"))("Tauracle", NS)`);

@@ -90,6 +90,7 @@ local function run(spec)
     QuestLevel = function(_, q) return questLevel(q) end,
     Grey = function(_, q) return Rules.IsGrey(nil, questLevel(q), S.level) end,
   }
+  ctx.state = state
   local steps, source
   local c = {}
   for k, v in pairs(ctx) do c[k] = v end

@@ -54,19 +54,24 @@ local function inWindow(guide, level)
   return level ~= nil and guide.from <= level and level <= guide.to + RouteSource.ABILITY_LEVELS_PAST_BAND
 end
 
-local function begun(step)
+local live = {
+  Done = function(_, questId) return api.IsQuestCompleted(questId) end,
+  InLog = function(_, questId) return api.IsQuestInLog(questId) end,
+}
+
+local function begun(step, st)
   for _, questId in ipairs(step.chain or {}) do
-    if api.IsQuestCompleted(questId) or api.IsQuestInLog(questId) then return true end
+    if st:Done(questId) or st:InLog(questId) then return true end
   end
   return false
 end
 
-local function begunAway(guides, here, level)
+local function begunAway(guides, here, level, st)
   local ids = {}
   for _, guide in ipairs(guides) do
     if inWindow(guide, level) and rankOf(guide, here) > 1 then
       for i, step in ipairs(guide.steps) do
-        if step.ability and begun(step) then ids[#ids + 1] = guide.name .. "#" .. i end
+        if step.ability and begun(step, st) then ids[#ids + 1] = guide.name .. "#" .. i end
       end
     end
   end
@@ -78,8 +83,9 @@ function RouteSource:StepsFor(ctx)
   local d = data()
   local guides = d and d.factions and d.factions[ctx.faction]
   if not guides or #guides == 0 then return nil end
+  local st = ctx.state or live
   local key = tostring(ctx.faction) .. "|" .. tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level)
-    .. "|" .. begunAway(guides, ctx.uiMapId, ctx.level)
+    .. "|" .. begunAway(guides, ctx.uiMapId, ctx.level, st)
   if cached.data == d and cached.key == key then return cached.steps end
   local outlevelled, hoisted, rest = {}, {}, {}
   for _, guide in ipairs(ordered(guides, ctx.uiMapId, ctx.level)) do
@@ -91,7 +97,7 @@ function RouteSource:StepsFor(ctx)
     for i, step in ipairs(guide.steps) do
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, "aggregate"
       step.first, step.top = guide.from, guide.to
-      if window and step.ability and (near or begun(step)) then
+      if window and step.ability and (near or begun(step, st)) then
         step.top = lastLevel
         hoisted[#hoisted + 1] = step
       elseif behind then

@@ -121,7 +121,7 @@ function Route:Context()
     class = api.PlayerClass(), race = api.PlayerRaceFile(), faction = api.PlayerFaction(), level = state:Level(),
     game = "FOREVER", gender = api.PlayerGender(), locale = api.Locale(), uiMapId = (api.PlayerMapPosition()),
     mode = ns.Plan:Mode(), safe = safe, variant = safe and "survival" or "standard",
-    skipped = choices and choices:Skipped(), excluded = choices and choices:Excluded(),
+    skipped = choices and choices:Skipped(), excluded = choices and choices:Excluded(), state = state,
   }
 end
 
@@ -136,6 +136,7 @@ function Route:Current(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   if ctx.mode == "complete" or not ns.Sources then return nil end
   if ctx.mark == nil then ctx.mark = self:Mark(ctx.variant) or {} end
+  if ctx.state == nil then ctx.state = st end
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     if ns.RoutePort.Serves(answer.value, ctx.level) then
       local step, position, waiting, skipped = ns.RoutePort.Current(answer.value, ctx, st)

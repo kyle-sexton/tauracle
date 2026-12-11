@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildAggregate, levelGaps, onGivers, readQuestData, readQuestXp, renderAggregateLua } from '../tools/route.mjs';
+import { buildAggregate, levelGaps, onGivers, readForeverFacts, readQuestData, readQuestXp, renderAggregateLua } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const fixtures = join(import.meta.dirname, 'fixtures');
@@ -163,6 +163,27 @@ test('a collect objective with one dropper moves to its spawns only where they s
   const npcs = new Map([[1174, { id: 1174, points: [{ uiMapId: 1432, x: 0.35, y: 0.2 }] }], [3269, { id: 3269, points: [{ uiMapId: 1413, x: 0.54, y: 0.25 }] }]]);
   assert.deepEqual(onGivers(objective([1174]), npcs).objectives[0].points, [{ uiMapId: 1413, x: 0.5, y: 0.25 }], 'a Loch Modan dropper leaves the Barrens points');
   assert.deepEqual(onGivers(objective([3269]), npcs).objectives[0].points, [{ uiMapId: 1413, x: 0.54, y: 0.25 }], 'a Barrens dropper takes its own spawns');
+});
+
+test('the store facts name the droppers of each item, from its npcDrops and drop sources, and where those droppers spawn', async () => {
+  const store = mkdtempSync(join(tmpdir(), 'taur-drops-'));
+  const rows = (list) => `${list.map((r) => JSON.stringify(r)).join('\n')}\n`;
+  writeFileSync(join(store, 'item.jsonl'), rows([
+    { id: 6655, type: 'item', fields: { name: 'Glowing Ember', extra: { npcDrops: [5893, 268763] }, sources: [{ chance: 100, id: 5893, kind: 'drop' }] } },
+    { id: 9061, type: 'item', fields: { name: 'Goblin Rocket Fuel', sources: [{ id: 14224, kind: 'drop' }, { id: 11456, kind: 'craft' }] } },
+  ]));
+  writeFileSync(join(store, 'npc.jsonl'), rows([
+    { id: 5893, type: 'npc', fields: { name: 'Minor Manifestation of Fire', spawns: [{ uiMapId: 1411, x: 38.4, y: 58.4 }, { uiMapId: 1432, x: 31.8, y: 64.4 }] } },
+    { id: 14224, type: 'npc', fields: { name: '7:XT', spawns: [{ uiMapId: 1418, x: 2.8, y: 79.8 }] } },
+    { id: 268763, type: 'npc', fields: { name: 'Manifestation of Flames', spawns: [{ uiMapId: 2521, x: 40, y: 60 }] } },
+    { id: 3, type: 'npc', fields: { name: 'Flesh Eater', spawns: [{ uiMapId: 1431, x: 1, y: 1 }] } },
+  ]));
+  const facts = await readForeverFacts(store);
+  assert.deepEqual([...facts.droppers.get(6655)].sort((a, b) => a - b), [5893, 268763]);
+  assert.deepEqual([...facts.droppers.get(9061)], [14224], 'a craft source drops nothing');
+  assert.deepEqual([...facts.spawnZones.get(268763)], [2521]);
+  assert.deepEqual([...facts.spawnZones.get(5893)].sort((a, b) => a - b), [1411, 1432]);
+  assert.equal(facts.spawnZones.has(3), false, 'an NPC that drops none of the items is not read');
 });
 
 test('a collect objective keeps its own points when another dropper the store names spawns where the QuestieDB dropper leaves out', () => {
