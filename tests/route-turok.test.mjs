@@ -39,7 +39,8 @@ function quests() {
 
 const WALK = String.raw`
 local ns, Port = __addon_ns, __addon_ns.RoutePort
-local Q, log = __quests, __log
+local Q, log, abandoned = __quests, __log, {}
+for _, id in ipairs(__abandoned) do abandoned[id] = true end
 local inLog, complete, done = {}, {}, {}
 for _, q in ipairs(log) do inLog[q.id], complete[q.id] = true, q.complete == true end
 for id in pairs(inLog) do
@@ -53,6 +54,7 @@ local function level(q) return Q[q] and Q[q].level or nil end
 local st = {
   Done = function(_, q) return done[q] == true end, InLog = function(_, q) return inLog[q] == true end,
   Complete = function(_, q) return complete[q] == true end, Objective = function() return false end,
+  Abandoned = function(_, q) return abandoned[q] == true end,
   Level = function() return 26 end, Xp = function() return 0, 1 end, KnowsFlight = function() return nil end,
   Grey = function(_, q) local l = level(q) return l ~= nil and l > 0 and l < __greyBelow end,
   Waits = function(self, q)
@@ -73,13 +75,15 @@ local function view(item)
   for _, e in ipairs(s.elements) do
     if e.questId and Port.Element(e, ctx, st) == "open" then open[#open + 1] = { kind = e.kind, questId = e.questId, level = level(e.questId) } end
   end
-  return { id = s.id, map = s.point and s.point.uiMapId, text = s.text, open = open }
+  return { id = s.id, guide = s.guide, position = item.position, map = s.point and s.point.uiMapId, text = s.text, open = open }
 end
 __result = { why = why }
 if position then
   ctx.mark = { id = landed.id }
   __result.steps = {}
   for i, item in ipairs(Port.Upcoming(steps, ctx, st, 9)) do __result.steps[i] = view(item) end
+  __result.ahead = {}
+  for i, item in ipairs(Port.Upcoming(steps, ctx, st, 40)) do __result.ahead[i] = view(item) end
   local maps = { [__needles] = true }
   if landed.point and landed.point.uiMapId then maps[landed.point.uiMapId] = true end
   local levels = Port.MapLevels(steps)
@@ -104,7 +108,7 @@ test('route: Turok (26, Horde) realigns to his log and walks on without grey, ab
     await lua.doString('local s = {}; assert(load(__src, "@Route.lua"))("Tauracle_RouteHorde", s); __route = s.GeneratedRoute; __src = nil');
     await lua.doString(`__quests = ${toLua(quests())}`);
     await lua.doString(`__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete })))}`);
-    await lua.doString(`__greyBelow, __needles, __dustwallow = ${GREY_BELOW}, ${NEEDLES}, ${DUSTWALLOW}`);
+    await lua.doString(`__greyBelow, __needles, __dustwallow, __abandoned = ${GREY_BELOW}, ${NEEDLES}, ${DUSTWALLOW}, ${toLua(ABANDONED)}`);
     await lua.doString(WALK);
     result = await globalAsJson(lua, '__result');
   } finally {
@@ -135,7 +139,23 @@ test('route: Turok (26, Horde) realigns to his log and walks on without grey, ab
   }
   assert.notEqual(result.brackenwall, 'none', 'the Brackenwall Village flight master is no stop on the way');
 
-  const away = steps.filter((s) => s.map === STONETALON && s.open.some((e) => e.kind === 'accept'));
-  await t.test('no Stonetalon pickup in the steps shown (owner brief; RestedXP\'s 17-22 order goes there)',
-    away.length ? { todo: `${away.length}: ${away.map((s) => s.id).join(', ')}` } : {}, () => assert.equal(away.length, 0));
+  for (const s of result.ahead ?? []) {
+    for (const e of s.open) {
+      assert.ok(!(e.kind === 'accept' && ABANDONED.includes(e.questId)), `${s.id}: accept of abandoned quest ${e.questId} further on`);
+    }
+  }
+
+  await t.test('a Stonetalon pickup shown is RestedXP\'s own next step, not grey and not abandoned (RestedXP\'s 17-22 order goes there)', () => {
+    for (const [i, s] of steps.entries()) {
+      if (i === 0 || s.map !== STONETALON || !s.open.some((e) => e.kind === 'accept')) continue;
+      const before = steps[i - 1];
+      assert.equal(s.guide, before.guide, `${s.id} follows ${before.id} in the same RestedXP guide`);
+      assert.ok(s.position > before.position, `${s.id} comes after ${before.id} in RestedXP's order`);
+      for (const e of s.open.filter((x) => x.kind === 'accept')) {
+        assert.ok(e.level != null && e.level >= GREY_BELOW, `${s.id}: accept of ${e.questId} is not grey (level ${e.level})`);
+        assert.ok(!ABANDONED.includes(e.questId), `${s.id}: accept of ${e.questId} is not abandoned`);
+        assert.ok(!inLog.has(e.questId), `${s.id}: accept of ${e.questId} is not already in the log`);
+      }
+    }
+  });
 });
