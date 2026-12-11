@@ -162,6 +162,13 @@ test('on real data, an aggregate item held in an object or sold by a vendor the 
   }
 });
 
+test('on real data, the Horde aggregate leaves out Coolant Heads Prevail (713) and Gyro... What? (714): Frost Oil is placed only on Cenarion Hold Infantry, friendly to both factions', { skip: noAggregate }, async () => {
+  const guides = await aggregateGuides('Horde');
+  const named = (q) => guides.flatMap((g) => g.steps.filter((s) => s.elements.some((e) => e.questId === q)).map((s) => `${g.name} ${s.text}`));
+  assert.deepEqual([...named(713), ...named(714)], [], 'a quest whose item no player can loot has no step; 714 waits on 713');
+  assert.ok(named(7625).length > 0, 'the Horde aggregate names other vendor-item quests (7625)');
+});
+
 test('on real data, a quest whose aggregated objective list no source places keeps QuestieDB\'s placed targets on the aggregate route before the worth rule weighs it', { skip: noAggregate }, async () => {
   const guides = buildAggregate(await aggregateInputs()).factions;
   const cases = [

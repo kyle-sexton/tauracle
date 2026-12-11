@@ -203,24 +203,33 @@ const anyOf = (...rules) => (...args) => rules.some((rule) => rule(...args));
 
 /**
  * compileQuestOverrides' `reject` from the store: a `location:item:<id>` winner whose every point is a spawn of an NPC
- * the store marks friendly to both factions (`react` [1, 1]), such as Frost Oil (3829) for Coolant Heads Prevail (713),
- * placed on Cenarion Hold Infantry in Silithus. No player fights such an NPC, so its spawns are no place to loot the item.
- * A boss is left out of the rule: a boss marked friendly to both (Maws) is the data's error, not a guard.
+ * the store names a dropper of that item (its `sources` of kind drop) and marks friendly to both factions (`react`
+ * [1, 1]), such as Frost Oil (3829) for Coolant Heads Prevail (713), placed on its dropper Cenarion Hold Infantry in
+ * Silithus. No player fights such an NPC, so its spawns are no place to loot the item. A boss is left out of the rule: a
+ * boss marked friendly to both (Maws) is the data's error, not a guard.
  */
 export function itemPlacesOnFriendly(store) {
-  const file = join(store, 'npc.jsonl');
-  const friendly = new Set();
+  const rows = (name) => {
+    const file = join(store, `${name}.jsonl`);
+    return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  };
   const key = (uiMapId, x, y) => `${uiMapId}:${Math.round(x * 10)}:${Math.round(y * 10)}`;
-  for (const line of existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []) {
-    if (!line) continue;
-    const f = JSON.parse(line).fields ?? {};
-    const react = f.extra?.react;
-    if (!(Array.isArray(react) && react[0] === 1 && react[1] === 1) || f.extra?.classification === BOSS) continue;
-    for (const s of f.spawns ?? []) friendly.add(key(s.uiMapId, s.x, s.y));
+  const friendlyAt = new Map();
+  for (const r of rows('npc')) {
+    const react = r.fields?.extra?.react;
+    if (!(Array.isArray(react) && react[0] === 1 && react[1] === 1) || r.fields?.extra?.classification === BOSS) continue;
+    for (const p of r.fields?.spawns ?? []) {
+      const k = key(p.uiMapId, p.x, p.y);
+      friendlyAt.set(k, [...(friendlyAt.get(k) ?? []), r.id]);
+    }
   }
+  const droppers = new Map(rows('item').map((r) => [r.id, new Set((r.fields?.sources ?? []).filter((x) => x.kind === 'drop').map((x) => x.id))]));
   return (questId, field, override) => {
-    const points = /^location:item:\d+$/.test(field) && Array.isArray(override.value) ? override.value : [];
-    return points.length > 0 && points.every((p) => friendly.has(key(p.uiMapId, p.x * 100, p.y * 100)));
+    const item = /^location:item:(\d+)$/.exec(field)?.[1];
+    const points = item && Array.isArray(override.value) ? override.value : [];
+    const drops = droppers.get(Number(item));
+    return points.length > 0 && drops !== undefined
+      && points.every((p) => (friendlyAt.get(key(p.uiMapId, p.x * 100, p.y * 100)) ?? []).some((id) => drops.has(id)));
   };
 }
 
