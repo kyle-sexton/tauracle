@@ -197,6 +197,33 @@ export function itemSourceForOthers(store) {
   };
 }
 
+const BOSS = 3;
+
+const anyOf = (...rules) => (...args) => rules.some((rule) => rule(...args));
+
+/**
+ * compileQuestOverrides' `reject` from the store: a `location:item:<id>` winner whose every point is a spawn of an NPC
+ * the store marks friendly to both factions (`react` [1, 1]), such as Frost Oil (3829) for Coolant Heads Prevail (713),
+ * placed on Cenarion Hold Infantry in Silithus. No player fights such an NPC, so its spawns are no place to loot the item.
+ * A boss is left out of the rule: a boss marked friendly to both (Maws) is the data's error, not a guard.
+ */
+export function itemPlacesOnFriendly(store) {
+  const file = join(store, 'npc.jsonl');
+  const friendly = new Set();
+  const key = (uiMapId, x, y) => `${uiMapId}:${Math.round(x * 10)}:${Math.round(y * 10)}`;
+  for (const line of existsSync(file) ? readFileSync(file, 'utf8').split('\n') : []) {
+    if (!line) continue;
+    const f = JSON.parse(line).fields ?? {};
+    const react = f.extra?.react;
+    if (!(Array.isArray(react) && react[0] === 1 && react[1] === 1) || f.extra?.classification === BOSS) continue;
+    for (const s of f.spawns ?? []) friendly.add(key(s.uiMapId, s.x, s.y));
+  }
+  return (questId, field, override) => {
+    const points = /^location:item:\d+$/.test(field) && Array.isArray(override.value) ? override.value : [];
+    return points.length > 0 && points.every((p) => friendly.has(key(p.uiMapId, p.x * 100, p.y * 100)));
+  };
+}
+
 /** Lua source for Generated/Plan.lua: plans[classId][specId], defaults[classId] = the leveling spec,
  *  specs[classId][specId] = { name, tab, primaryForTab } for the first-login wizard, barRoles (the bar roles of
  *  data/research/bar-roles.json, its zones, items, side-bar item groups, shared, classes, play modes and group contexts), bestArmor (compileBestArmor) and refreshedAt
@@ -285,7 +312,7 @@ export async function writePlan({
     const picked = pickResearch(s, { repo, liveDir });
     return { ...buildPlan(s, picked.research, shared, barRoles?.items), from: picked.from };
   });
-  const { quests, counts } = compileQuestOverrides(existsSync(overridesPath) ? readJson(overridesPath) : {}, { reject: itemSourceForOthers(store) });
+  const { quests, counts } = compileQuestOverrides(existsSync(overridesPath) ? readJson(overridesPath) : {}, { reject: anyOf(itemSourceForOthers(store), itemPlacesOnFriendly(store)) });
   const questSummary = { count: Object.keys(quests).length, counts };
   const refused = olderThanDisk(await readPlanFile(dest), plans);
   if (refused.length) return { plans, refused, quests: questSummary };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPlan, compileBestArmor, expandItems, itemSourceForOthers, renderPlanLua } from '../tools/plan.mjs';
+import { buildPlan, compileBestArmor, expandItems, itemPlacesOnFriendly, itemSourceForOthers, renderPlanLua } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -213,6 +213,27 @@ test('an itemSource winner naming only another race\'s quest droppers on another
     assert.equal(reject('1', 'itemSource:500', override([40], [40, 20])), false, 'a dropper in Durotar, where the quest is done');
     assert.equal(reject('1', 'itemSource:500', override([20, 30], [20, 30])), false, 'no dropper QuestieDB names more');
     assert.equal(reject('1', 'location:npc:20', override([20], [20, 30])), false, 'only itemSource fields');
+  } finally {
+    rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test('an item location placed only on NPCs friendly to both factions is left out; one on a mob, or with a mob among them, stays', () => {
+  const store = mkdtempSync(join(tmpdir(), 'tauracle-store-'));
+  try {
+    const npc = (id, react, spawns, classification = 0) => ({ id, fields: { spawns, extra: { react, classification } } });
+    writeFileSync(join(store, 'npc.jsonl'), [
+      npc(15184, [1, 1], [{ uiMapId: 1451, x: 47.8, y: 39.6 }, { uiMapId: 1451, x: 48.8, y: 37.2 }]),
+      npc(2000, [-1, -1], [{ uiMapId: 1418, x: 40, y: 50 }]),
+      npc(15571, [1, 1], [{ uiMapId: 1451, x: 30, y: 30 }], 3),
+    ].map((r) => JSON.stringify(r)).join('\n'));
+    const reject = itemPlacesOnFriendly(store);
+    const at = (...points) => ({ value: points.map(([uiMapId, x, y]) => ({ uiMapId, x, y })) });
+    assert.equal(reject('713', 'location:item:3829', at([1451, 0.478, 0.396], [1451, 0.488, 0.372])), true, 'Frost Oil on Cenarion Hold Infantry');
+    assert.equal(reject('1', 'location:item:5', at([1418, 0.4, 0.5])), false, 'a hostile mob\'s spawn');
+    assert.equal(reject('1', 'location:item:5', at([1451, 0.478, 0.396], [1418, 0.4, 0.5])), false, 'a hostile mob among the points');
+    assert.equal(reject('1', 'location:item:5', at([1451, 0.3, 0.3])), false, 'a boss the data marks friendly');
+    assert.equal(reject('713', 'location:npc:15184', at([1451, 0.478, 0.396])), false, 'only item locations');
   } finally {
     rmSync(store, { recursive: true, force: true });
   }
