@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileQuests, objectiveCounts, packPoints, renderQuestsLua, storeWinner } from '../tools/data/quests.mjs';
+import { compileQuests, objectiveCounts, packPoints, questMaps, raceSide, renderQuestsLua, storeWinner } from '../tools/data/quests.mjs';
 import { overrideObjectIds } from '../tools/data.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
@@ -196,6 +196,48 @@ test('a start item no QuestieDB source holds is taken where the store\'s reward 
   assert.deepEqual(out.necklaceItem, { id: 305, name: 'Necklace', from: [{ kind: 'quest', name: 'Fetch the Tome' }], rewardOf: [20] });
   assert.deepEqual(out.letterStarts, [{ uiMapId: 1411, x: 0.2, y: 0.2 }], 'the Owner\'s spawn');
   assert.equal(out.necklaceStartsQuest, 22);
+});
+
+const HORDE_RACES = 2 | 16 | 32 | 128;
+const cauldronQuestie = () => ({
+  quest: { 585: { name: 'Speaking with Nezzliok', questLevel: 40, requiredRaces: HORDE_RACES, startedBy: [null, [2076]], finishedBy: [null, [2076]] } },
+  npc: {},
+  object: { 2076: { name: 'Bubbling Cauldron', spawns: { 33: [[32.2, 27.7]], 14: [[51.1, 42.4]], 38: [[25.8, 43.2]] } } },
+  item: {},
+});
+const CAULDRON_STORE = { quest: new Map([[585, record(585, { extra: { zone: { m: 1434, n: 'Stranglethorn Vale' } } }, { 'extra.zone': 'foreverdb' })]]) };
+const ASK_CAULDRON = String.raw`
+local q = __tauracle.SourceAdapters.TauracleData.provides.QuestSource:Quest(585)
+__out = { starts = q.starts, ends = q.ends }
+`;
+
+test('a quest given at one object spawned on several maps starts and ends only on the map the store puts the quest in', async (t) => {
+  const c = compileQuests({ factions: { Horde: cauldronQuestie(), Alliance: cauldronQuestie() }, store: CAULDRON_STORE,
+    areaToMap: new Map([[33, 1434], [14, 1411], [38, 1432]]) });
+  assert.deepEqual(c.base.quest.get(585).startMaps, [1434]);
+  assert.deepEqual(c.base.quest.get(585).endMaps, [1434]);
+  const out = await ask(t, 'Horde', renderQuestsLua(c.rows, c), ASK_CAULDRON);
+  const grom = [{ uiMapId: 1434, x: 0.322, y: 0.277 }];
+  const rounded = (points) => points.map((p) => ({ ...p, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+  assert.deepEqual(rounded(out.starts), grom, "the Grom'gol cauldron, not those in Durotar and Loch Modan");
+  assert.deepEqual(rounded(out.ends), grom);
+});
+
+test("a giver spawned on several maps keeps those of the quest's other givers, and a quest for one side's races loses the other side's starting zones and capitals", () => {
+  const rows = (npcs, objects = {}) => ({ npc: new Map(Object.entries(npcs).map(([id, maps]) => [Number(id), { spawns: Object.fromEntries(maps.map((m) => [m, 'x'])) }])),
+    object: new Map(Object.entries(objects).map(([id, maps]) => [Number(id), { spawns: Object.fromEntries(maps.map((m) => [m, 'x'])) }])) });
+  const earth = rows({ 5887: [1411], 5891: [1411, 1412, 1426] });
+  assert.deepEqual(questMaps({ requiredRaces: 2 | 128, startedBy: [[5887]], finishedBy: [[5891]] }, earth),
+    { startMaps: undefined, endMaps: [1411] }, 'Call of Earth (1517) ends at the spirit near its Durotar giver, not those in Mulgore and Dun Morogh');
+  assert.deepEqual(questMaps({ requiredRaces: 4, startedBy: [null, [61934]], finishedBy: [[257597]] }, rows({ 257597: [1426] }, { 61934: [1411, 1432] })),
+    { startMaps: [1432], endMaps: undefined }, 'a Dwarf quest starting at a brazier in Durotar and Loch Modan starts in Loch Modan');
+  assert.deepEqual(questMaps({ requiredRaces: 1 | 4 | 8 | 64, startedBy: [[620]], finishedBy: [[620]] }, rows({ 620: [1420, 1429, 1436] })),
+    { startMaps: [1429, 1436], endMaps: [1429, 1436] }, 'an Alliance quest loses Tirisfal Glades and keeps its other maps');
+  assert.deepEqual(questMaps({ requiredRaces: 0, startedBy: [[620]], finishedBy: [[620]] }, rows({ 620: [1420, 1429, 1436] })),
+    { startMaps: undefined, endMaps: undefined }, 'a quest for every race keeps every map');
+  assert.equal(raceSide(HORDE_RACES), 'H');
+  assert.equal(raceSide(1 | 2), null);
+  assert.equal(raceSide(2 ** 32), 'A', 'the Alliance Skyborne');
 });
 
 test('the object ids the quest overrides name are found wherever they sit', () => {

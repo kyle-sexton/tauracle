@@ -17,10 +17,10 @@ local function onePerCell(points, cell)
   return out
 end
 
-local function addPoints(lib, starts, spawns, cell)
+local function addPoints(lib, starts, spawns, cell, maps)
   for areaId, points in pairs(spawns or {}) do
     local uiMapId = lib.UiMap and lib.UiMap(areaId) or (ns.Zones and ns.Zones:UiMap(areaId))
-    if uiMapId and uiMapId ~= 0 then
+    if uiMapId and uiMapId ~= 0 and (not maps or maps[uiMapId]) then
       local size = cell
       local kept = onePerCell(points, size)
       while size and #kept > MOST do
@@ -298,12 +298,20 @@ local function applyOverrides(lib, q, kinds)
   return q
 end
 
+local function questMaps(lib, id, field)
+  local list = lib.QuestMaps and lib.QuestMaps(id, field)
+  if type(list) ~= "table" or #list == 0 then return nil end
+  local set = {}
+  for _, m in ipairs(list) do set[m] = true end
+  return set
+end
+
 local function toQuest(lib, id)
   local Q = lib.Quest
   local startedBy = Q.Get(id, "startedBy") or {}
-  local starts = {}
-  for _, npcId in ipairs(startedBy[1] or {}) do addPoints(lib, starts, lib.Npc.Get(npcId, "spawns")) end
-  for _, objectId in ipairs(startedBy[2] or {}) do addPoints(lib, starts, lib.Object.Get(objectId, "spawns")) end
+  local starts, maps = {}, questMaps(lib, id, "startMaps")
+  for _, npcId in ipairs(startedBy[1] or {}) do addPoints(lib, starts, lib.Npc.Get(npcId, "spawns"), nil, maps) end
+  for _, objectId in ipairs(startedBy[2] or {}) do addPoints(lib, starts, lib.Object.Get(objectId, "spawns"), nil, maps) end
   local itemId, startItem = (startedBy[3] or {})[1], nil
   if #starts == 0 and itemId then
     local from, rewardOf
@@ -386,8 +394,9 @@ function QuestSource:Quest(id)
   q.ends = {}
   local startedBy = lib.Quest.Get(id, "startedBy") or {}
   q.starters, q.finishers, q.startItems = startedBy[1] or {}, finishedBy[1] or {}, startedBy[3] or {}
-  for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(lib, q.ends, lib.Npc.Get(npcId, "spawns")) end
-  for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(lib, q.ends, lib.Object.Get(objectId, "spawns")) end
+  local maps = questMaps(lib, id, "endMaps")
+  for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(lib, q.ends, lib.Npc.Get(npcId, "spawns"), nil, maps) end
+  for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(lib, q.ends, lib.Object.Get(objectId, "spawns"), nil, maps) end
   q.objectives = objectives(lib, id)
   q.extraObjectives = extraObjectives(lib, id)
   q.flags, q.special = lib.Quest.Get(id, "questFlags"), lib.Quest.Get(id, "specialFlags")

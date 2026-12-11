@@ -136,6 +136,7 @@ local library = {
 }
 library.ObjectiveCounts = function(id) return library.Quest.Get(id, "objectiveCounts") end
 library.ItemRewardOf = function(id) return library.Item.Get(id, "rewardOf") end
+library.QuestMaps = function(id, field) return library.Quest.Get(id, field) end
 
 local function lib()
   local d = quests()

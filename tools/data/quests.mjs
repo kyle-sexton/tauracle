@@ -16,13 +16,13 @@ export const FIELDS = {
     'finishedBy', 'objectives', 'extraObjectives', 'triggerEnd', 'questFlags', 'specialFlags', 'zoneOrSort', 'requiredSkill',
     'exclusiveTo', 'requiredMaxLevel', 'nextQuestInChain', 'parentQuest', 'breadcrumbForQuestId', 'breadcrumbs', 'childQuests',
     'reputationReward', 'requiredSpell', 'disabledByQuest', 'availableUntilCompleted', 'sourceItemId', 'requiredSourceItems', 'xp',
-    'objectiveCounts'],
+    'objectiveCounts', 'startMaps', 'endMaps'],
   npc: ['name', 'minLevel', 'maxLevel', 'rank', 'friendlyToFaction', 'spawns', 'waypoints', 'questStarts', 'questEnds', 'npcFlags', 'subName'],
   object: ['name', 'spawns'],
   item: ['name', 'npcDrops', 'objectDrops', 'vendors', 'requiredLevel', 'startQuest', 'itemDrops', 'rewardOf'],
 };
 export const KINDS = Object.keys(FIELDS);
-const BUILT_FIELDS = { quest: new Set(['xp', 'objectiveCounts']), item: new Set(['rewardOf']) };
+const BUILT_FIELDS = { quest: new Set(['xp', 'objectiveCounts', 'startMaps', 'endMaps']), item: new Set(['rewardOf']) };
 const QUESTIE_FIELDS = Object.fromEntries(Object.entries(FIELDS).map(([kind, list]) => [kind, list.filter((f) => !BUILT_FIELDS[kind]?.has(f))]));
 const LIBRARY = { quest: 'Quest', npc: 'Npc', object: 'Object', item: 'Item' };
 export const OBJECT_NAMES = ['Mailbox'];
@@ -263,8 +263,51 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [
     out.item.set(id, r);
   }
   startItems(out, store, win, cycles);
-  for (const [id, r] of out.quest) r.objectiveCounts = win('quest', 'objectiveCounts', objectiveCounts(store.quest?.get(id), r, out));
+  for (const [id, r] of out.quest) {
+    r.objectiveCounts = win('quest', 'objectiveCounts', objectiveCounts(store.quest?.get(id), r, out));
+    const maps = questMaps(r, out, storeWinner(store.quest?.get(id), 'extra.zone')?.m);
+    r.startMaps = win('quest', 'startMaps', maps.startMaps);
+    r.endMaps = win('quest', 'endMaps', maps.endMaps);
+  }
   return out;
+}
+
+/** Each side's starting zones and capitals: Elwynn Forest, Dun Morogh, Teldrassil, Stormwind, Ironforge, Darnassus; Durotar, Mulgore, Tirisfal Glades, Orgrimmar, Thunder Bluff, Undercity. */
+export const HOME_MAPS = { A: new Set([1429, 1426, 1438, 1453, 1455, 1457]), H: new Set([1411, 1412, 1420, 1454, 1456, 1458]) };
+const SIDE_RACES = { A: [1, 4, 8, 64, 2 ** 32], H: [2, 16, 32, 128, 2 ** 33] };
+const hasRace = (mask, bit) => Math.floor(mask / bit) % 2 === 1;
+
+/** 'A' or 'H' when a requiredRaces mask admits only that side's races, else null. */
+export function raceSide(races) {
+  if (!positive(races)) return null;
+  const admits = (side) => SIDE_RACES[side].some((bit) => hasRace(races, bit));
+  return admits('A') && !admits('H') ? 'A' : admits('H') && !admits('A') ? 'H' : null;
+}
+
+/**
+ * The uiMaps a quest row's start (startedBy NPCs and objects) and end (finishedBy) are had on, where its givers' spawns
+ * (`rows` npc and object, keyed by uiMap) hold more: a giver spawned on several maps, one entry shared by unrelated
+ * places such as the Bubbling Cauldron of Grom'gol (2076), keeps the maps of the quest's store zone (`zone`), else those
+ * of its other givers spawned on one map only; then a quest for one side's races loses the other side's HOME_MAPS. Each
+ * is undefined when every map stays.
+ */
+export function questMaps(row, rows, zone) {
+  const giversOf = (by) => [...list(at(by, 1)).map((id) => rows.npc.get(id)), ...list(at(by, 2)).map((id) => rows.object.get(id))]
+    .filter(Boolean).map((g) => new Set(Object.keys(g.spawns ?? {}).map(Number)));
+  const sides = [giversOf(row.startedBy), giversOf(row.finishedBy)];
+  const home = new Set([...(typeof zone === 'number' ? [zone] : []), ...sides.flat().filter((maps) => maps.size === 1).flatMap((maps) => [...maps])]);
+  const enemy = HOME_MAPS[{ A: 'H', H: 'A' }[raceSide(row.requiredRaces)]];
+  const [startMaps, endMaps] = sides.map((givers) => {
+    const all = new Set(givers.flatMap((maps) => [...maps]));
+    let kept = new Set(givers.flatMap((maps) => {
+      const own = [...maps].filter((m) => home.has(m));
+      return maps.size > 1 && own.length ? own : [...maps];
+    }));
+    const friendly = enemy && [...kept].filter((m) => !enemy.has(m));
+    if (friendly?.length) kept = new Set(friendly);
+    return kept.size < all.size ? [...kept].sort((a, b) => a - b) : undefined;
+  });
+  return { startMaps, endMaps };
 }
 
 const ITEM_SOURCE_FIELDS = ['npcDrops', 'objectDrops', 'vendors', 'itemDrops'];
@@ -438,7 +481,7 @@ export function renderQuestsLua(rows, { base, factions, first, npcFlags, drops }
 }
 
 const QUEST_ITEM_CLASS = 12;
-const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'objectives', 'extra.xp', 'extra.envChangeLines', 'extra.startQuestId'];
+const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'objectives', 'extra.xp', 'extra.envChangeLines', 'extra.startQuestId', 'extra.zone'];
 const CONFLICT_PATHS = new Set(['level', 'minLevel', 'spawns', 'objectives']);
 
 /** The store's records of `type` as Map<id, record>, each cut to the STORE_PATHS fields; empty without the file. */
