@@ -20,15 +20,12 @@ import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { liveOptions } from './web.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
+import { RACES, factionRaces } from './races.mjs';
 import { aggregateModel, areaIds, buildAggregate, compileInstalled, questOrderFaults, foreverWithReputation, readForeverFacts, guidesFor, readArrowQuestData, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
 
 export const NPC_YARDS = 40;
 export const OBJECTIVE_YARDS = 250;
 export const CROSSING_YARDS = 150;
-
-export const FACTION_RACES = { Alliance: 1 | 4 | 8 | 64, Horde: 2 | 16 | 32 | 128 };
-const RACES = { Alliance: ['Human', 'Dwarf', 'NightElf', 'Gnome', 'Skyborne'], Horde: ['Orc', 'Scourge', 'Tauren', 'Troll', 'Skyborne'] };
-const KNOWN_RACES = FACTION_RACES.Alliance | FACTION_RACES.Horde;
 
 const ADDON_FILES = [
   'Core/Boot.lua', 'Core/Facade.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Map.lua', 'Core/ClientApi/Quests.lua',
@@ -194,12 +191,12 @@ export async function auditFaction(faction, { addons = addonRoot, frames = defau
         await lua.doString(`__routes[#__routes + 1] = { source = "aggregate", guides = __scratch.GeneratedAggregate.factions[${JSON.stringify(faction)}] }`);
       }
     }
-    await lua.doString(`__frames = ${framesLua(frames)}; __faction = ${JSON.stringify(faction)}; __races = ${toLua(RACES[faction])}`);
+    await lua.doString(`__frames = ${framesLua(frames)}; __faction = ${JSON.stringify(faction)}; __races = ${toLua(RACES.filter(([, , f]) => f === faction).map(([, , , token]) => token))}`);
     await lua.doString(`__limits = { npc = ${NPC_YARDS}, objective = ${OBJECTIVE_YARDS}, crossing = ${CROSSING_YARDS} }`);
     await lua.doString(`__fixture = ${fixture ? `function(ns) ${fixture}
 end` : 'nil'}`);
-    lua.global.set('__factionRaces', FACTION_RACES[faction]);
-    lua.global.set('__knownRaces', KNOWN_RACES);
+    lua.global.set('__factionRaces', factionRaces(faction));
+    lua.global.set('__knownRaces', factionRaces('Alliance') + factionRaces('Horde'));
     lua.global.set('__threat', threat);
     lua.global.set('__envOnly', Boolean(then));
     await load(lua, join(repoRoot, 'tools', 'route-audit.lua'), 'tools/route-audit.lua', '');

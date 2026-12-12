@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { arrivalQuests, compileGuideText, compileRoutes, factionSummary, guidesFor, placeSticky, renderRouteLua, splitCautions, writeFactionData, zoneIds } from '../tools/route.mjs';
+import { arrivalQuests, compileGuideText, compileRoutes, factionSummary, guidesFor, placeSticky, sideQuests, renderRouteLua, splitCautions, writeFactionData, zoneIds } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const rxp = join(import.meta.dirname, 'fixtures', 'addons', 'RXPGuides');
@@ -260,6 +260,26 @@ test('a faction\'s route holds its own guides and those for either faction, neve
   const guides = [{ name: 'H', faction: 'Horde' }, { name: 'A', faction: 'Alliance' }, { name: 'Both' }];
   assert.deepEqual(guidesFor(guides, 'Horde').map((g) => g.name), ['H', 'Both']);
   assert.deepEqual(guidesFor(guides, 'Alliance').map((g) => g.name), ['A', 'Both']);
+});
+
+test('a guide for both factions gives each side its own quest: the other side takes the twin its givers hold, or skips a step of one side\'s quests', () => {
+  const ALLIANCE = 1 + 4 + 8 + 64 + 2 ** 32, HORDE = 2 + 16 + 32 + 128 + 2 ** 33;
+  const quest = (id, name, races, givers) => [id, { id, name, races, starters: [givers], finishers: [givers + 1] }];
+  const quests = new Map([quest(1, 'Tailoring', ALLIANCE, 10), quest(2, 'Tailoring', HORDE, 10), quest(3, 'Boughs', ALLIANCE, 20),
+    quest(4, 'Supplies', 2 ** 32, 30), quest(5, 'For all', 0, 40), quest(6, 'Tailoring', HORDE, 50)]);
+  const sides = new Map([[1, 'A'], [2, 'H'], [3, 'A'], [4, 'AH'], [5, 'AH'], [6, 'H']]);
+  const { guide } = compileGuideText(['#name 1-9 Shared', 'step', '    .isQuestComplete 1', '    .turnin 1', 'step << Mage/Priest', '    .accept 3', '    .target Belann',
+    'step', '    .accept 3 << Mage', '    .accept 5', 'step', '    .accept 4', 'step', '    .isOnQuest 3', '    .accept 5', 'step << Alliance Mage', '    .turnin 3'].join('\n'));
+  sideQuests(guide, quests, sides);
+  const short = (e) => `${e.kind}:${e.questId ?? e.name}${e.filter ? ` << ${e.filter}` : ''}`;
+  assert.deepEqual(guide.steps.map((s) => [s.filter, s.guards.map(short), s.elements.map(short)]), [
+    [undefined, ['isQuestComplete:1 << Alliance', 'isQuestComplete:2 << Horde'], ['turnin:1 << Alliance', 'turnin:2 << Horde']],
+    ['Alliance (Mage/Priest)', [], ['accept:3', 'target:Belann']],
+    [undefined, [], ['accept:3 << Alliance (Mage)', 'accept:5']],
+    [undefined, [], ['accept:4']],
+    [undefined, ['isOnQuest:3'], ['accept:5']],
+    ['Alliance Mage', [], ['turnin:3']],
+  ], 'quest 4, one side in the races alone, a guard the other side never passes and a step the guide limits stay as they are');
 });
 
 test('each faction\'s data is a LoadOnDemand addon needing Tauracle, its TOC listing the data files it holds, then Export.lua', (t) => {

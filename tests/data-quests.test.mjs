@@ -266,6 +266,16 @@ test("a quest whose store side and starters' friendliness both contradict Questi
   assert.equal(storeSideRaces({ ...store, fields: { faction: 'A' } }, donation, rows), undefined, 'the store agrees with the races');
 });
 
+test("a quest the store gives both sides, started and ended by givers friendly to both, loses QuestieDB's one-side races", () => {
+  const rows = { npc: new Map([[252172, { friendlyToFaction: 'AH' }], [16013, { friendlyToFaction: 'A' }]]) };
+  const supplies = { requiredRaces: 2 ** 32, startedBy: [[252172]], finishedBy: [[252172]] };
+  const store = { sources: { faction: 'wowhead-list' }, fields: { faction: 'AH' } };
+  assert.equal(storeSideRaces(store, supplies, rows), 0, 'Stolen Supplies (92551), of Danarii Bellowveil on Zephras Isle');
+  assert.equal(storeSideRaces(store, { ...supplies, finishedBy: [[16013]] }, rows), undefined, "Anthion's Parting Words (8953) ends at the Alliance's Deliana");
+  assert.equal(storeSideRaces(store, { ...supplies, finishedBy: [null, [1]] }, rows), undefined, 'an object settles nothing');
+  assert.equal(storeSideRaces({ ...store, sources: { faction: 'foreverdb' } }, supplies, rows), undefined, 'ForeverDB gives both sides to quests it has no side for');
+});
+
 test('the object ids the quest overrides name are found wherever they sit', () => {
   const overrides = { 10: { 'itemSource:8593': { value: [{ id: 144053, kind: 'object', name: 'Gear' }, { id: 6, kind: 'npc' }] } },
     16: { end: { value: { kind: 'object', id: 7 } } } };
