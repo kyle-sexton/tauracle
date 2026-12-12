@@ -38,12 +38,26 @@ export function expandItems(body, items) {
   });
 }
 
+/** The only commands a macro body may hold. Bodies come from research read off web pages, and other commands run code,
+ *  speak or leave the guild. */
+const MACRO_COMMANDS = ['#showtooltip', '/cast', '/use', '/equip', '/cancelform', '/startattack', '/stopcasting',
+  '/petattack', '/petfollow', '/petpassive', '/petstopattack', '/petautocaston', '/petautocastoff'];
+
+/** The first line of a macro body whose command is none of MACRO_COMMANDS, as its first word; undefined when all are. */
+export const strayCommand = (body) => body.split(/[\r\n]/).map((line) => line.trim().split(/\s/)[0]).find((word) => !MACRO_COMMANDS.includes(word));
+
+const bodyOf = (name, body, items) => {
+  const stray = strayCommand(body);
+  if (stray !== undefined) throw new Error(`macro ${name}: ${stray} is not a command a macro may use`);
+  return expandItems(body, items);
+};
+
 /** A macro row's per-mode fields as the addon reads them (Kernel/Plan.lua ForMode): "skip", or body, pages, bar and
  *  learnedAt, the body's item tokens written out. */
-const modeOf = (items) => (over) => (over === 'skip' ? over : Object.fromEntries(Object.entries(over)
-  .filter(([k]) => ['body', 'pages', 'bar', 'learnedAt'].includes(k)).map(([k, v]) => [k, k === 'body' ? expandItems(v, items) : v])));
+const modeOf = (name, items) => (over) => (over === 'skip' ? over : Object.fromEntries(Object.entries(over)
+  .filter(([k]) => ['body', 'pages', 'bar', 'learnedAt'].includes(k)).map(([k, v]) => [k, k === 'body' ? bodyOf(name, v, items) : v])));
 
-const macroOf = (items) => ({ name, was, role, learnedAt, body, bar, pages, modes, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body: expandItems(body, items), ...(bar !== undefined ? { bar } : {}), ...(pages ? { pages } : {}), ...(modes ? { modes: Object.fromEntries(Object.entries(modes).map(([k, v]) => [k, modeOf(items)(v)])) } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
+const macroOf = (items) => ({ name, was, role, learnedAt, body, bar, pages, modes, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body: bodyOf(name, body, items), ...(bar !== undefined ? { bar } : {}), ...(pages ? { pages } : {}), ...(modes ? { modes: Object.fromEntries(Object.entries(modes).map(([k, v]) => [k, modeOf(name, items)(v)])) } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
 
 /** The plan for one character from its research file (data/research/*.json) and the macros every class shares
  *  (data/research/shared-macros.json): the spec's macros, then the shared ones, then its class's (TAUR_Heal,
