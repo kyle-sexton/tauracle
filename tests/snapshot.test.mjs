@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { accountSavePath, acknowledgeDump, readDump, writeQuestData } from '../tools/snapshot.mjs';
+import { SOURCE_FILES, TAURACLE_FILES } from '../tools/questie.mjs';
+import { accountSavePath, acknowledgeDump, copyDumpInputs, readDump, writeQuestData } from '../tools/snapshot.mjs';
 import { tempDir } from './temp-dir.mjs';
 
 const DUMP = String.raw`
@@ -62,4 +63,21 @@ test('the acknowledgement replaces the dump in the save file, and the addon clea
   const file = accountSavePath(wtfWith(t, DUMP));
   acknowledgeDump(file);
   assert.deepEqual(await readDump(file), { schema: 1, ack: true });
+});
+
+test('--all keeps beside the dump every adapter file the headless loader runs, as the game loaded it, and the QuestieDB version', (t) => {
+  const addons = tempDir(t, 'taur-addons-');
+  const adapterFiles = [...TAURACLE_FILES, ...SOURCE_FILES];
+  for (const file of adapterFiles) {
+    mkdirSync(join(addons, 'Tauracle', file, '..'), { recursive: true });
+    writeFileSync(join(addons, 'Tauracle', file), `-- ${file} as loaded`);
+  }
+  const pinned = tempDir(t, 'taur-ref-');
+  copyDumpInputs(pinned, addons, '1.1.10');
+  for (const file of adapterFiles) assert.equal(readFileSync(join(pinned, 'Tauracle', file), 'utf8'), `-- ${file} as loaded`);
+  assert.equal(readFileSync(join(pinned, 'questiedb.txt'), 'utf8'), '1.1.10\n');
+
+  const unversioned = tempDir(t, 'taur-ref-');
+  copyDumpInputs(unversioned, addons);
+  assert.ok(!readdirSync(unversioned).includes('questiedb.txt'), 'no version file when the install version is unknown');
 });
