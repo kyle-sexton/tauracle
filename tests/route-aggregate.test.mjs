@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildAggregate, levelGaps, onGivers, readForeverFacts, readQuestData, readQuestXp, renderAggregateLua } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const fixtures = join(import.meta.dirname, 'fixtures');
 const zones = new Map([['The Barrens', 1413], ['Stonetalon Mountains', 1442], ['Darkshore', 1439]]);
@@ -158,8 +158,8 @@ test('the rendered aggregate loads in Lua and matches the fixture the Lua specs 
   assert.equal(`-- synthetic\n${lua}`, readFileSync(fixture, 'utf8'));
 });
 
-test('--aggregate with no Tauracle_Data names the tools/data.mjs step, writes nothing and exits 1', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'taur-agg-'));
+test('--aggregate with no Tauracle_Data names the tools/data.mjs step, writes nothing and exits 1', (t) => {
+  const dir = tempDir(t, 'taur-agg-');
   const out = join(dir, 'Aggregate.lua');
   const tool = join(import.meta.dirname, '..', 'tools', 'route.mjs');
   const run = spawnSync(process.execPath, [tool, '--aggregate', '--data-addon', join(dir, 'Tauracle_Data'), '--out', out], { encoding: 'utf8' });
@@ -177,8 +177,8 @@ test('a collect objective with one dropper moves to its spawns only where they s
   assert.deepEqual(onGivers(objective([3269]), npcs).objectives[0].points, [{ uiMapId: 1413, x: 0.54, y: 0.25 }], 'a Barrens dropper takes its own spawns');
 });
 
-test('the store facts name the droppers of each item, from its npcDrops and drop sources, and where those droppers spawn', async () => {
-  const store = mkdtempSync(join(tmpdir(), 'taur-drops-'));
+test('the store facts name the droppers of each item, from its npcDrops and drop sources, and where those droppers spawn', async (t) => {
+  const store = tempDir(t, 'taur-drops-');
   const rows = (list) => `${list.map((r) => JSON.stringify(r)).join('\n')}\n`;
   writeFileSync(join(store, 'item.jsonl'), rows([
     { id: 6655, type: 'item', fields: { name: 'Glowing Ember', extra: { npcDrops: [5893, 268763] }, sources: [{ chance: 100, id: 5893, kind: 'drop' }] } },

@@ -6,14 +6,14 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { globalAsJson } from '../tools/lua.mjs';
 import { CAUSES, compareQuestDirs, difference, headlessDump, loadQuestieDB, questieVersion, stubEngine, tocFiles } from '../tools/questie.mjs';
 import { REFERENCE_DIR, writeQuestData } from '../tools/snapshot.mjs';
 import { questRecords } from '../tools/forever/extract/questie.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const root = join(import.meta.dirname, '..');
 
@@ -65,8 +65,8 @@ test('a field difference is float below 1e-9, order of the same points, or a val
   assert.equal(difference({ id: 2 }, { id: 2 }), null);
 });
 
-test('two data/quests folders compare per map, row and field; a row or map one side lacks is unexplained', () => {
-  const dir = () => mkdtempSync(join(tmpdir(), 'taur-parity-'));
+test('two data/quests folders compare per map, row and field; a row or map one side lacks is unexplained', (t) => {
+  const dir = () => tempDir(t, 'taur-parity-');
   const a = dir(), b = dir();
   const write = (d, name, v) => writeFileSync(join(d, name), JSON.stringify(v));
   const quest = (id, x) => ({ id, name: `Q${id}`, starts: [{ uiMapId: 1411, x, y: 0.5 }] });
@@ -128,7 +128,7 @@ test('the headless dump matches the in-game dump per map, row and field, each di
   const { dump, missing, errors } = await headlessDump({ addonsDir, dataAddon, plan, faction: 'Horde', tauracleDir: pinnedAdapter });
   assert.deepEqual(errors, []);
   assert.deepEqual(missing, [], 'QuestieDB read no global STUBS lacks');
-  const out = join(mkdtempSync(join(tmpdir(), 'taur-headless-')), 'quests');
+  const out = join(tempDir(t, 'taur-headless-'), 'quests');
   mkdirSync(out);
   writeQuestData(dump, out);
   const r = compareQuestDirs(out, REFERENCE_DIR);

@@ -65,3 +65,15 @@ test('createLinks leaves a real Tauracle_QuestieDB folder in the game AddOns fol
   createLinks(addonRoot, wowRoot);
   assert.ok(existsSync(dest));
 });
+
+test('createLinks leaves a build input link owned by a different checkout alone', (t) => {
+  const { base, addonRoot, wowRoot } = sandbox();
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const foreign = join(base, process.platform === 'win32' ? 'other' : 'ADDON', 'Tauracle_QuestieDB');
+  mkdirSync(foreign, { recursive: true });
+  const dest = join(wowRoot, 'Interface', 'AddOns', 'Tauracle_QuestieDB');
+  symlinkSync(foreign, dest, 'junction');
+  createLinks(addonRoot, wowRoot);
+  assert.ok(existsSync(dest));
+  assert.ok(existsSync(foreign));
+});
