@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
+import { raceClasses } from '../tools/races.mjs';
 import { savePath } from '../tools/journal.mjs';
 import { globalAsJson, readGlobals } from '../tools/lua.mjs';
 import { aggregateGuides, auditFaction, defaultFrames } from '../tools/route-audit.mjs';
-import { bandRows, benchFaction, dropped, MODEL, questChoice, storeFacts, summary } from '../tools/route-bench.mjs';
+import { allStarts, bandRows, benchFaction, dropped, MODEL, questChoice, storeFacts, summary } from '../tools/route-bench.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const frames = defaultFrames();
@@ -33,6 +34,23 @@ test('quests one route turns in and the other does not are ranked by experience 
   assert.deepEqual([c.both, c.routeOnly, c.aggregateOnly, c.aggregateMedianPerHour], [1, 2, 2, 1000]);
   assert.deepEqual(c.missingHighValue.map((x) => x.questId), [2]);
   assert.deepEqual(c.extraLowValue.map((x) => x.questId), [4]);
+});
+
+test('a race plays each class a quest for that race alone names, and a quest for several races proves nothing', () => {
+  const quests = [{ races: 16, classes: 2 }, { races: 16, classes: 1 }, { races: 2 ** 33, classes: 1 + 4 + 64 }, { races: 2 + 16, classes: 256 }, { races: 4, classes: 0 }, { races: 2 ** 32, classes: 128 }];
+  assert.deepEqual(raceClasses(quests, 'Horde'), [['Scourge', 'WARRIOR'], ['Scourge', 'PALADIN'], ['Skyborne', 'WARRIOR'], ['Skyborne', 'HUNTER'], ['Skyborne', 'SHAMAN']]);
+  assert.deepEqual(raceClasses(quests, 'Alliance'), [['Skyborne', 'MAGE']]);
+});
+
+const questDir = join(repoRoot, 'data', 'quests');
+test('on real data, every start of --all holds the pairs only Forever has and its own start map; a pair without one fails', { skip: noData || (existsSync(questDir) ? false : 'no data/quests (node tools/questie.mjs)') }, async () => {
+  const has = (faction) => new Set(allStarts(faction).map((s) => s.join(' ')));
+  for (const s of ['Scourge PALADIN', 'Orc MAGE', 'Troll WARLOCK', 'Skyborne SHAMAN', 'Skyborne DRUID', 'Skyborne HUNTER', 'Skyborne ROGUE', 'Tauren DRUID']) assert.ok(has('Horde').has(s), s);
+  for (const s of ['Dwarf SHAMAN', 'Gnome PRIEST', 'Human HUNTER', 'Skyborne MAGE', 'Skyborne DRUID', 'NightElf DRUID']) assert.ok(has('Alliance').has(s), s);
+  for (const s of ['Skyborne MAGE', 'Tauren ROGUE']) assert.ok(!has('Horde').has(s), s);
+  const runs = await benchFaction('Horde', { frames, starts: allStarts('Horde'), sources: ['route'], to: 2 });
+  assert.deepEqual([...new Set(runs.map((r) => `${r.race} ${r.startMap}`))], ['Orc 1411', 'Scourge 1420', 'Tauren 1412', 'Troll 1411', 'Skyborne 2521']);
+  await assert.rejects(benchFaction('Horde', { frames, starts: [['Nobody', 'HUNTER']], sources: ['route'], to: 2 }), /no start point for Horde Nobody HUNTER/);
 });
 
 test('every model parameter names its basis and how to check it; the ones only the game settles say UNVERIFIED', () => {
