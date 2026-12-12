@@ -65,7 +65,8 @@ function Rewards:Advise(announce)
     ns.Notices:Say(string.format("Tauracle: the route's guide takes reward %d, %s", guide, api.ItemName(links[guide]) or "?"))
   end
   if advice.best then
-    ns.Notices:Say(string.format("Tauracle: take reward %d, %s", advice.best, api.ItemName(links[advice.best]) or "?"))
+    local from = advice.bestFrom and (", an upgrade from level " .. advice.bestFrom) or ""
+    ns.Notices:Say(string.format("Tauracle: take reward %d, %s%s", advice.best, api.ItemName(links[advice.best]) or "?", from))
   elseif advice.vendor then
     ns.Notices:Say(string.format("Tauracle: no reward is an upgrade; reward %d, %s, sells for most", advice.vendor, api.ItemName(links[advice.vendor]) or "?"))
   end

@@ -26,6 +26,8 @@ function ClientApi.ItemSellPrice(link) return plain((select(11, C_Item.GetItemIn
 
 function ClientApi.ItemQuality(link) return plain((select(3, C_Item.GetItemInfo(link)))) end
 
+function ClientApi.ItemMinLevel(link) return plain((select(5, C_Item.GetItemInfo(link)))) end
+
 function ClientApi.ItemTooltipLines(link)
   local data = C_TooltipInfo and C_TooltipInfo.GetHyperlink and C_TooltipInfo.GetHyperlink(link)
   local lines = {}

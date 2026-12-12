@@ -5,9 +5,10 @@ local api = ns.ClientApi
 local LootRoll = {}
 
 function LootRoll.Text(v)
-  if not (v and v.isUpgrade) then return nil end
-  if v.percent then return string.format("Upgrade +%.1f%%", 100 * v.percent) end
-  return "Upgrade"
+  if not (v and (v.isUpgrade or v.fromLevel)) then return nil end
+  local text = v.fromLevel and ("Upgrade from level " .. v.fromLevel) or "Upgrade"
+  if v.percent then return string.format("%s +%.1f%%", text, 100 * v.percent) end
+  return text
 end
 
 function LootRoll:Show(rollId)

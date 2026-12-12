@@ -154,7 +154,10 @@ local function rewardOf(id)
   for _, link in ipairs(offer.links) do
     local verdict = gear and gear:EvaluateItem(link)
     if verdict and verdict.pending then out.unknown = true end
-    if verdict and verdict.isUpgrade and not out.upgrade then out.upgrade = api.ItemName(link) end
+    local from = verdict and verdict.fromLevel
+    if verdict and ((verdict.isUpgrade and (not out.upgrade or out.upgradeFrom)) or (from and not out.upgrade)) then
+      out.upgrade, out.upgradeFrom = api.ItemName(link), from
+    end
   end
   return out
 end

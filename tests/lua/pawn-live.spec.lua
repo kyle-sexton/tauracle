@@ -46,6 +46,15 @@ describe("Pawn compare", function()
     expect(last().data.pawnPercent).to_equal(0.5)
   end)
 
+  it("agrees with Pawn, which ignores required levels, on an upgrade for a later level, but not on an armor type to come", function()
+    answers["[A]"] = { upgrades = { { ScaleName = "\"Classic\":DRUID2", PercentUpgrade = 0.5 } }, value = 30 }
+    Live:Compare("[A]", { itemId = 1, isUpgrade = false, fromLevel = 35, score = 30, provenance = pawnScored })
+    expect(last().data.agree).to_equal(true)
+    answers["[M]"] = { value = 30 }
+    Live:Compare("[M]", { itemId = 8, isUpgrade = false, wrongArmor = true, fromLevel = 40, score = 30, provenance = pawnScored })
+    expect(last().data.agree).to_equal(true)
+  end)
+
   it("journals a disagreement when Pawn calls it an upgrade only on another scale", function()
     answers["[B]"] = { upgrades = { { ScaleName = "\"Classic\":DRUID3", PercentUpgrade = 0.2 } }, value = 12 }
     Live:Compare("[B]", { itemId = 2, isUpgrade = true, score = 12, provenance = pawnScored })

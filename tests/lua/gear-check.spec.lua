@@ -267,6 +267,18 @@ describe("Automatic gear check", function()
     expect(#printed).to_equal(1)
   end)
 
+  it("notes nothing at a merchant or the auction house for an item the character cannot wear yet", function()
+    fresh()
+    item("[Plate]", { itemId = 35, usable = true, isUpgrade = false, fromLevel = 35, score = 20, percent = 0.2, provenance = pawn },
+      { upgrades = { { ScaleName = "\"Classic\":DRUID2", PercentUpgrade = 0.2 } }, value = 20 })
+    equipped, bags, merchant, merchantOpen = {}, {}, { "[Plate]" }, true
+    trigger("merchant")
+    merchantOpen = false
+    expect(ns.GearCheck.last.items).to_equal(1)
+    expect(#ns.GearCheck.last.upgrades).to_equal(0)
+    expect(printed).to_equal({})
+  end)
+
   it("checks the loot it was opened for, and says where the upgrade is", function()
     fresh()
     equipped, bags = {}, {}

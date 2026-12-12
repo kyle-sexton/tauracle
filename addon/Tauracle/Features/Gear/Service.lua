@@ -44,14 +44,19 @@ local function ask(method, ...)
   return answer.value
 end
 
---- False when the armor is a type the class does not count as its best at this level: one it grows into later or
---- never wears (Generated/Plan.lua bestArmor, from data/research/best-armor.json: class -> subclass id -> level).
-local function bestArmorType(info)
-  if info.classId ~= ARMOR or info.subclassId < 1 or info.subclassId > 4 then return true end
+--- The level from which the class counts the armor's type among its best, nil for a type it never wears
+--- (Generated/Plan.lua bestArmor, from data/research/best-armor.json: class -> subclass id -> level).
+local function bestArmorFrom(info)
+  if info.classId ~= ARMOR or info.subclassId < 1 or info.subclassId > 4 then return 1 end
   local best = ns.GeneratedPlan and ns.GeneratedPlan.bestArmor
   local from = best and best[api.PlayerClass()]
-  if not from then return true end
-  return from[info.subclassId] ~= nil and (api.PlayerLevel() or 1) >= from[info.subclassId]
+  if not from then return 1 end
+  return from[info.subclassId]
+end
+
+local function judge(verdict, better, from)
+  if better and from > (api.PlayerLevel() or 1) then verdict.fromLevel = from else verdict.isUpgrade = better end
+  return verdict
 end
 
 local function wrongHandedness(equipLoc)
@@ -75,8 +80,8 @@ function Gear:EvaluateItem(link)
   if not (info and SLOTS[info.equipLoc]) then return nil end
   local plan = ns.Plan:Get()
   local verdict = { itemId = info.itemId, scale = plan.scale and plan.scale.name, usable = planAllows(info), isUpgrade = false }
-  local item = ns.ItemReader.Read(unenchanted(link))
-  if not item then verdict.pending = true return verdict end
+  local item, required = ns.ItemReader.Read(unenchanted(link)), api.ItemMinLevel(link)
+  if not (item and required) then verdict.pending = true return verdict end
   local answer, leveling = score(item)
   if not answer then return verdict end
   verdict.score, verdict.provenance = answer.value, answer.provenance
@@ -87,8 +92,11 @@ function Gear:EvaluateItem(link)
   verdict.usable = verdict.usable and ask("CanUse", item) ~= false
   if info.equipLoc == "INVTYPE_TRINKET" then verdict.trinket = true return verdict end
   if not verdict.usable then return verdict end
-  if not bestArmorType(info) then verdict.wrongArmor = true return verdict end
+  local armorFrom = bestArmorFrom(info)
+  if not armorFrom then verdict.wrongArmor = true return verdict end
+  if armorFrom > (api.PlayerLevel() or 1) then verdict.wrongArmor = true end
   if wrongHandedness(info.equipLoc) then verdict.wrongHand = true return verdict end
+  local from = math.max(required, armorFrom)
 
   local slots, held = slotsFor(info.equipLoc), {}
   for _, slot in ipairs(slots) do
@@ -103,15 +111,19 @@ function Gear:EvaluateItem(link)
   end
   if #held < #slots then
     verdict.emptySlot, verdict.equippedScore = true, 0
-    verdict.isUpgrade = answer.value > 0
-    return verdict
+    return judge(verdict, answer.value > 0, from)
   end
   local weakest = held[1]
   for _, h in ipairs(held) do if h.value < weakest.value then weakest = h end end
   verdict.equippedScore, verdict.versus = weakest.value, api.ItemName(weakest.link)
-  verdict.isUpgrade = answer.value > weakest.value * THRESHOLD
   if weakest.value > 0 then verdict.percent = (answer.value - weakest.value) / weakest.value end
-  return verdict
+  return judge(verdict, answer.value > weakest.value * THRESHOLD, from)
+end
+
+local function beats(v, gain, advice)
+  if not advice.best then return true end
+  if (v.fromLevel == nil) ~= (advice.bestFrom == nil) then return v.fromLevel == nil end
+  return gain > advice.bestGain
 end
 
 function Gear:AdviseRewards(questId, links)
@@ -120,17 +132,17 @@ function Gear:AdviseRewards(questId, links)
   for index, link in ipairs(links) do
     local v = self:EvaluateItem(link)
     if v and v.trinket then advice.trinkets[#advice.trinkets + 1] = index end
-    if v and v.isUpgrade then
+    if v and (v.isUpgrade or v.fromLevel) then
       local gain = v.percent or math.huge
       advice.upgrades[#advice.upgrades + 1] = { index = index, itemId = v.itemId, percent = v.percent }
-      if not advice.best or gain > advice.bestGain then advice.best, advice.bestGain = index, gain end
+      if beats(v, gain, advice) then advice.best, advice.bestGain, advice.bestFrom = index, gain, v.fromLevel end
     end
     local sells = api.ItemSellPrice(link) or 0
     if sells > price then priciest, price = index, sells end
   end
   if #advice.upgrades == 0 and #advice.trinkets == 0 then advice.vendor = priciest end
   ns.Journal:Append("reward-pick", "quest:" .. tostring(questId), {
-    best = advice.best, upgrades = #advice.upgrades, vendor = advice.vendor, trinkets = #advice.trinkets,
+    best = advice.best, bestFrom = advice.bestFrom, upgrades = #advice.upgrades, vendor = advice.vendor, trinkets = #advice.trinkets,
   })
   return advice
 end
