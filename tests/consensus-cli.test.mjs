@@ -11,14 +11,15 @@ const root = join(import.meta.dirname, '..');
 const overridesPath = join(root, 'data', 'overrides', 'quests.json');
 const SOURCES = new Set(Object.keys(CONSENSUS_SOURCES));
 
-test('every override in data/overrides/quests.json cites a source: a known source, a url or file, a date, the other values', () => {
+test('every override in data/overrides/quests.json cites a source: a known source, a page, url or file, a date, the other values', () => {
   const overrides = JSON.parse(readFileSync(overridesPath, 'utf8'));
   const fields = Object.entries(overrides).flatMap(([quest, f]) => Object.entries(f).map(([field, o]) => ({ quest, field, o })));
   assert.ok(fields.length > 0, 'the quest 30 overrides are committed');
   for (const { quest, field, o } of fields) {
     const at = `quest ${quest} ${field}`;
     assert.ok(SOURCES.has(o.source) && o.source !== 'questie', `${at}: source ${o.source}`);
-    assert.ok(/^https:\/\/\S+$/.test(o.url ?? '') || (typeof o.file === 'string' && o.file.length > 0), `${at}: url or file`);
+    const cites = [/^(quest|item|npc|object)=\d+$/.test(o.page ?? ''), /^https:\/\/api\.foreverdb\.net\/\S+$/.test(o.url ?? ''), typeof o.file === 'string' && o.file.length > 0];
+    assert.equal(cites.filter(Boolean).length, 1, `${at}: one page, url or file`);
     assert.match(o.checkedAt ?? '', /^\d{4}-\d{2}-\d{2}T/, `${at}: checkedAt`);
     assert.equal(typeof o.others, 'object', `${at}: others`);
     assert.notEqual(o.value, undefined, `${at}: value`);

@@ -3,7 +3,7 @@
  * (data/observed/quests.json), reads each source per field, picks the winner by data/authority.json (tools/forever/vet.mjs,
  * the quest fields objectives, location, itemSource, start and end), logs every disagreement,
  * and writes data/overrides/quests.json with only the fields whose winner differs from QuestieDB, each citing its
- * source, plus each field no rule settles as { unresolved: true, candidates } (tools/plan.mjs skips it). No LLM and no
+ * source (a `page` such as 'quest=30', a `url` or a `file`), plus each field no rule settles as { unresolved: true, candidates } (tools/plan.mjs skips it). No LLM and no
  * guessing: every value comes from a parser below. Usage:
  *   node tools/consensus.mjs [--quest <id>] [--dry-run] [--max-pages <n>] [--budget daily|research]
  *                            [--config <tauracle.config.json>] [--data <data/quests>] [--observed <file>] [--questie <QuestieDB folder>]
@@ -18,7 +18,7 @@
  * quests.json and checked.json at each of those lines, so a killed run resumes from what it wrote and the page cache.
  * Wowhead pages (Firecrawl raw HTML through tools/web.mjs, one credit each) are read only when a quest is new to the
  * raw cache, its tooltip hash changed, or QuestieDB's version changed (data/overrides/checked.json); otherwise the
- * cached page is used. A page whose fetch failed is recorded in checked.json (`failed`: url -> { at, reason, code,
+ * cached page is used. A page whose fetch failed is recorded in checked.json (`failed`: page -> { at, reason, code,
  * tooltipHash, questieVersion }); tools/web.mjs failureClass sorts it: a transient failure (5xx, 429, network,
  * challenge page) is tried again on the next run, a permanent one only after RETRY_DAYS or when the quest's inputs
  * change. --all takes the shared run lock (tools/forever/lib/runlock.mjs); a blocked run logs that and exits 0. A quest with
@@ -72,9 +72,12 @@ const NOT_FOUND_CODE = /^(HTTP_404|HTTP_410|NOT_FOUND)$/;
 /** A failure reason as committed to checked.json: each absolute file path cut to its file name. */
 export const portableReason = (reason) => reason
   .replace(/(?<![A-Za-z])[A-Za-z]:[\\/][^\s'"]*/g, (p) => p.split(/[\\/]/).at(-1))
-  .replace(/(^|[\s'"(])\/(?:[^\s'"/]+\/)+([^\s'"/]+)/g, '$1$2');
+  .replace(/(^|[\s'"(])\/(?:[^\s'"/]+\/)+([^\s'"/]+)/g, '$1$2')
+  .replaceAll(`${WOWHEAD}/`, '');
 
 const WOWHEAD = 'https://www.wowhead.com/forever';
+/** A page as committed data names it: 'quest=30', or null for a url of another site. */
+const pageId = (url) => (url.startsWith(`${WOWHEAD}/`) ? url.slice(WOWHEAD.length + 1) : null);
 const DAY = 86400000;
 const TOOLTIP = 'https://nether.wowhead.com/forever/tooltip/quest';
 const FOREVERDB = 'https://api.foreverdb.net/api/v1/quests';
@@ -427,6 +430,11 @@ export function compareSources(a, b) {
 export const COMPARE = { objectives: compareObjectives, location: comparePoints, itemSource: compareSources, start: compareEndpoint, end: compareEndpoint };
 
 const fieldKind = (field) => field.split(':')[0];
+const citation = ({ url, file }) => {
+  const page = url && pageId(url);
+  if (page) return { page };
+  return url ? { url } : { file };
+};
 
 /**
  * Picks the winner of one field by its data/authority.json rule (type quest). `original`: { <source>: { value,
@@ -462,7 +470,7 @@ export function decide(field, original, authority = AUTHORITY, uiMaps = null) {
   if (d.changesBaseline || borrowed.has(base)) {
     const c = candidates[winner];
     const others = Object.fromEntries(present.filter((s) => s !== winner).map((s) => [s, original[s].value]));
-    override = { value, source: winner, ...(c.url ? { url: c.url } : { file: c.file }), checkedAt: c.checkedAt, others, ...(lowConfidence && { lowConfidence }) };
+    override = { value, source: winner, ...citation(c), checkedAt: c.checkedAt, others, ...(lowConfidence && { lowConfidence }) };
   }
   return { winner, value, disagree, override, tieBreak: d.tieBreak, unresolved: false, lowConfidence };
 }
@@ -733,11 +741,11 @@ export async function runConsensus(deps) {
     const { questId } = quest;
     const fresh = force && !readPages.has(url);
     if (!fresh && cached(url, true)) return spent(await read(url, { raw: true, maxAgeDays: Infinity }));
-    const recorded = failedNow.get(url) ?? quest.prior?.failed?.[url];
+    const recorded = failedNow.get(url) ?? quest.prior?.failed?.[pageId(url)];
     const sameInputs = recorded && !quest.changed && recorded.tooltipHash === quest.inputs.tooltipHash && recorded.questieVersion === quest.inputs.questieVersion;
     const waits = sameInputs && failureClass({ code: recorded.code, reason: recorded.reason, transient: recorded.transient }) === 'permanent' && Date.parse(now()) - Date.parse(recorded.at) < RETRY_DAYS * DAY;
     if (failedNow.has(url) || waits) {
-      quest.failed[url] = recorded;
+      quest.failed[pageId(url)] = recorded;
       quest.unread = true;
       lines.push(`quest=${questId} skipped source=wowhead page=${url} reason="failed ${recorded.at}: ${recorded.reason}; ${waits ? `tried again after ${RETRY_DAYS} days or when the quest's inputs change` : 'tried again next run'}"`);
       return null;
@@ -755,7 +763,7 @@ export async function runConsensus(deps) {
         failures += 1;
         const record = { at: now(), reason: portableReason(error.message), ...(error.code && { code: error.code }), ...quest.inputs };
         failedNow.set(url, record);
-        quest.failed[url] = record;
+        quest.failed[pageId(url)] = record;
       }
       return null;
     }

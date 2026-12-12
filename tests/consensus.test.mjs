@@ -44,7 +44,7 @@ test('an override carries the winner value, its source, its citation, its date a
     questie: { value: [{ kind: 'item', id: 2, name: 'b' }], file: 'data/quests (QuestieDB)', checkedAt: null },
   });
   assert.deepEqual(d.override, {
-    value: [{ kind: 'item', id: 1, name: 'a', count: 1 }], source: 'wowhead', url: `${WH}/quest=1`, checkedAt: '2026-12-04T00:00:00.000Z',
+    value: [{ kind: 'item', id: 1, name: 'a', count: 1 }], source: 'wowhead', page: 'quest=1', checkedAt: '2026-12-04T00:00:00.000Z',
     others: { questie: [{ kind: 'item', id: 2, name: 'b' }] },
   });
 });
@@ -169,7 +169,7 @@ test('quest 30: Wowhead objectives (pendant + both halves) win over QuestieDB (p
   assert.equal(r.code, 0);
   const o = r.overrides[30].objectives;
   assert.equal(o.source, 'wowhead');
-  assert.equal(o.url, `${WH}/quest=30`);
+  assert.deepEqual([o.page, o.url], ['quest=30', undefined]);
   assert.deepEqual(o.value.map((x) => `${x.kind}:${x.id}x${x.count}`), ['item:15885x1', 'item:15883x1', 'item:15882x1']);
   assert.deepEqual(o.others, { questie: [{ kind: 'item', id: 15885, name: 'Pendant of the Sea Lion' }] });
   assert.ok(r.lines.includes('quest=30 field=objectives disagree winner=wowhead override=yes wowhead=item:15885x1,item:15883x1,item:15882x1 questie=item:15885'));
@@ -179,10 +179,10 @@ test('quest 30: the Endurance half is in the Strange Lockboxes, and 177844 puts 
   const { deps } = harness();
   const r = await runConsensus(deps);
   assert.deepEqual(r.overrides[30]['itemSource:15882'].value.map((s) => `${s.kind}:${s.id}`), ['object:177790', 'object:177844']);
-  assert.equal(r.overrides[30]['itemSource:15882'].url, `${WH}/item=15882`);
+  assert.equal(r.overrides[30]['itemSource:15882'].page, 'item=15882');
   const spot = r.overrides[30]['location:item:15882'];
   assert.deepEqual(spot.value[0], { uiMapId: 1421, x: 0.296, y: 0.294 });
-  assert.equal(spot.url, `${WH}/object=177844`);
+  assert.equal(spot.page, 'object=177844');
   assert.ok(r.lines.some((l) => l.startsWith(`quest=30 skipped source=wowhead page=${WH}/object=177790 `)), 'a page it could not read is logged');
 });
 

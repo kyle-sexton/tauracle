@@ -9,7 +9,7 @@ spellbook hold for it. The Now tab's "Survival" section states both.
 
 - **P1.** Survival section: `Low-health alert below <20|35>% health.`, then `You have: <items and spells>` or "Nothing in your bags or spellbook for a low-health moment.", and `Dangerous mobs marked on this map: <n>`.
 - **P2.** Danger warning: the step frame's line `Careful: <mob> (<elite|rare|patrol...>, lvl <n>) near`; journal `danger-near <mob> level=<n> uiMapId=<id> yards=<n>` when the mob named changes.
-- **P3.** Danger pins: RestedXP's dangerous mobs on the zone map, marked unverified on Forever; journal `danger-pins map:<id> count=<n>`.
+- **P3.** Danger pins: the guide data's dangerous mobs on the zone map, marked unverified on Forever; journal `danger-pins map:<id> count=<n>`.
 - **P4.** Low-health alert: large red text `Low health: <n>%. You have: ...` near the top of the screen, a red edge glow and a sound, once per drop; journal `alert low-health`.
 - **P5.** Hidden health: while the game hides health from Lua, only the glow shows, bound to health, with no text, sound, notice or entry; `alert-path secret` and `health-probe` entries say which path ran.
 

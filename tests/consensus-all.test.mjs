@@ -115,7 +115,7 @@ test('a failed page fetch is recorded in checked.json with its time, its reason 
   const r = await runConsensus(harness().deps);
   const inputs = { tooltipHash: r.state[30].tooltipHash, questieVersion: '1.1.10' };
   assert.match(inputs.tooltipHash, /^[0-9a-f]{16}$/);
-  assert.deepEqual(r.state[30].failed, Object.fromEntries(MISSING_30.map((u) => [u, { at: at(0), reason: 'no fixture', ...inputs }])));
+  assert.deepEqual(r.state[30].failed, Object.fromEntries(MISSING_30.map((u) => [u.slice(WH.length + 1), { at: at(0), reason: 'no fixture', ...inputs }])));
   assert.equal(r.state[33].failed, undefined, 'quest 33 read every page');
 });
 
@@ -127,8 +127,8 @@ test('a quest page that never read is tried again when the tooltip changes, not 
   const quiet = harness({ pages, day: 1 });
   await runConsensus({ ...quiet.deps, questIds: [33], state: a.state });
   assert.deepEqual(failed(quiet.net), [], 'same tooltip: waits');
-  const record = a.state[33].failed[`${WH}/quest=33`];
-  const edited = { 33: { failed: { [`${WH}/quest=33`]: { ...record, tooltipHash: '0000000000000000' } } } };
+  const record = a.state[33].failed['quest=33'];
+  const edited = { 33: { failed: { 'quest=33': { ...record, tooltipHash: '0000000000000000' } } } };
   const moved = harness({ pages, day: 1 });
   await runConsensus({ ...moved.deps, questIds: [33], state: edited });
   assert.deepEqual(failed(moved.net), [`${WH}/quest=33`], 'a different tooltip: tried again');
@@ -146,7 +146,7 @@ for (const [name, day, edit, expected] of RETRY) {
     const h = harness({ cache: first.cache, day });
     const r = await runConsensus({ ...h.deps, questIds: [30], state: edit(a.state), existing: a.overrides, merge: true });
     assert.deepEqual(failed(h.net).sort(), expected);
-    const record = r.state[30].failed[`${WH}/object=177790`];
+    const record = r.state[30].failed['object=177790'];
     assert.equal(record.at, expected.length ? at(day) : at(0), 'a retry that fails again restamps the record');
     if (!expected.length) assert.ok(r.lines.some((l) => l.startsWith(`quest=30 skipped source=wowhead page=${WH}/object=177790 reason="failed ${at(0)}`)));
   });
@@ -158,7 +158,7 @@ test('a page that reads on retry leaves the failed record', async () => {
   const h = harness({ cache: first.cache, day: 7, pages: { ...PAGES, [`${WH}/object=177790`]: 'wowhead-object-177844.html' } });
   const r = await runConsensus({ ...h.deps, questIds: [30], state: a.state, existing: a.overrides, merge: true });
   assert.ok(ok(h.net).includes(`${WH}/object=177790`));
-  assert.deepEqual(Object.keys(r.state[30].failed).sort(), [`${WH}/item=15883`, `${WH}/item=15885`]);
+  assert.deepEqual(Object.keys(r.state[30].failed).sort(), ['item=15883', 'item=15885']);
 });
 
 test('a read stopped by --cache-only or the page budget is no failed fetch: nothing is recorded', async () => {
@@ -180,11 +180,11 @@ test('a read stopped by another run holding the ledger lock (tools/web.mjs withL
 for (const [name, error, reason] of [
   ['a Windows path', "ENOENT: no such file or directory, open 'X:\\work\\cache\\page.html'", "ENOENT: no such file or directory, open 'page.html'"],
   ['a POSIX path', 'EACCES: permission denied, open /srv/work/cache/page.html', 'EACCES: permission denied, open page.html'],
-  ['a url, which stays', 'https://www.wowhead.com/forever/item=15883: HTTP 404', 'https://www.wowhead.com/forever/item=15883: HTTP 404'],
+  ['a page url, cut to the page', 'https://www.wowhead.com/forever/item=15883: HTTP 404', 'item=15883: HTTP 404'],
 ]) {
   test(`a failure record keeps no machine path: ${name}`, async () => {
     const r = await runConsensus({ ...harness({ error }).deps, questIds: [30] });
-    assert.equal(r.state[30].failed[`${WH}/item=15883`].reason, reason);
+    assert.equal(r.state[30].failed['item=15883'].reason, reason);
   });
 }
 
