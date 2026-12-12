@@ -196,8 +196,8 @@ export async function loadQuestieDB(addonsDir, { faction, className = 'DRUID' } 
   return { lua, build: meta.get('Version') ?? null, missing };
 }
 
-const TAURACLE_FILES = ['Core/Boot.lua', 'Core/ClientApi/Base.lua'];
-const SOURCE_FILES = ['Sources/Quests/Port.lua', 'Sources/QuestieDB/Adapter.lua', 'Sources/TauracleData/Adapter.lua', 'Features/Quests/Dump.lua'];
+export const TAURACLE_FILES = ['Core/Boot.lua', 'Core/ClientApi/Base.lua'];
+export const SOURCE_FILES = ['Sources/Quests/Port.lua', 'Sources/QuestieDB/Adapter.lua', 'Sources/TauracleData/Adapter.lua', 'Features/Quests/Dump.lua'];
 
 const HOST = String.raw`
 __tauracle_said, __tauracle_errors, __tauracle_frames = {}, {}, {}

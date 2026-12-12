@@ -6,12 +6,13 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { globalAsJson } from '../tools/lua.mjs';
-import { CAUSES, compareQuestDirs, difference, headlessDump, loadQuestieDB, stubEngine, tocFiles } from '../tools/questie.mjs';
+import { CAUSES, compareQuestDirs, difference, headlessDump, loadQuestieDB, SOURCE_FILES, stubEngine, TAURACLE_FILES, tocFiles } from '../tools/questie.mjs';
 import { REFERENCE_DIR, writeQuestData } from '../tools/snapshot.mjs';
 import { questRecords } from '../tools/forever/extract/questie.mjs';
 
@@ -92,6 +93,12 @@ const plan = beside('Plan.lua', join(root, 'addon', 'Tauracle', 'Generated', 'Pl
 const dataAddon = beside('Tauracle_Data', join(root, 'addon', 'Tauracle_Data'));
 const parityMissing = [!installed && 'the QuestieDB install (wowRoot)', !existsSync(join(REFERENCE_DIR, '1411.json')) && REFERENCE_DIR,
   !existsSync(plan) && plan, !existsSync(join(dataAddon, 'Zones.lua')) && dataAddon].filter(Boolean);
+const referenceAt = parityMissing.length ? 0 : statSync(join(REFERENCE_DIR, '1411.json')).mtimeMs / 1000;
+const [adapterAt, adapterCommit] = referenceAt
+  ? execFileSync('git', ['log', '-1', '--format=%ct %h', '--', ...[...TAURACLE_FILES, ...SOURCE_FILES].map((f) => `addon/Tauracle/${f}`)], { cwd: root, encoding: 'utf8' }).trim().split(' ')
+  : [];
+const staleReference = Number(adapterAt) > referenceAt
+  && `the in-game dump predates adapter commit ${adapterCommit}: run /taur dump quests all in game, /reload, close the game, then node tools/snapshot.mjs --all`;
 
 test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 starts at the Horde or the Alliance NPC', { skip: installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)' }, async (t) => {
   t.diagnostic(`real data: ${addonsDir}`);
@@ -108,7 +115,7 @@ test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 star
   assert.notDeepEqual(await startedBy('Alliance'), [[211022], [409496]]);
 });
 
-test('the headless dump matches the in-game dump per map, row and field, each difference with a known cause', { skip: parityMissing.length ? `missing ${parityMissing.join(', ')}` : false }, async (t) => {
+test('the headless dump matches the in-game dump per map, row and field, each difference with a known cause', { skip: parityMissing.length ? `missing ${parityMissing.join(', ')}` : staleReference }, async (t) => {
   t.diagnostic(`real data: ${[addonsDir, REFERENCE_DIR, plan, dataAddon].join(', ')}`);
   const { dump, missing, errors } = await headlessDump({ addonsDir, dataAddon, plan, faction: 'Horde' });
   assert.deepEqual(errors, []);
