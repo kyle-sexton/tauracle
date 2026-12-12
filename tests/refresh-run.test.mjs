@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { writePlan } from '../tools/plan.mjs';
 import { checkDue, readLedger } from '../tools/refresh.mjs';
-import { claudeArgs, failingTestNames, fillPrompt, findClaude, HOLD_ADD_MAX, runRefresh, takeRunLock, writeLog } from '../tools/refresh-run.mjs';
+import { claudeArgs, failingTestNames, fillPrompt, findClaude, HOLD_CHANGE_MAX, runRefresh, takeRunLock, writeLog } from '../tools/refresh-run.mjs';
 
 const root = join(import.meta.dirname, '..');
 const feral = JSON.parse(readFileSync(join(root, 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -479,15 +479,27 @@ test('a failed audit of the new build restores the known lists, runs no test, pu
   assert.equal(calls.find((c) => c.step.startsWith('git add --')).head, 'refresh/2026-12-04-data');
 });
 
-test('more new held accepts than HOLD_ADD_MAX hold the outputs with the known lists and open no review issue', async (t) => {
-  const many = Array.from({ length: HOLD_ADD_MAX + 1 }, (_, i) => `held-added Alliance route|accept-held||5-11 Dun Morogh|${i + 1}|accept|`).join('\n');
-  const { deps, calls } = sandbox(t, { store: true, out: { ...CHANGED_OVERRIDES, 'route-audit.mjs': `${many}\n` } });
+const heldLines = (kind, n) => `${Array.from({ length: n }, (_, i) => `held-${kind} Alliance route|accept-held||5-11 Dun Morogh|${i + 1}|accept|`).join('\n')}\n`;
+
+for (const [kind, said] of [['added', 'new'], ['removed', 'dropped']]) {
+  test(`more ${said} held accepts than HOLD_CHANGE_MAX keep the last good build, hold the outputs with the known lists and open the alert issue`, async (t) => {
+    const { dir, deps, calls } = sandbox(t, { store: true, out: { ...CHANGED_OVERRIDES, 'route-audit.mjs': heldLines(kind, HOLD_CHANGE_MAX + 1) } });
+    const { lines, code } = await runRefresh(deps);
+    assert.equal(code, 1);
+    assert.ok(lines.some((l) => new RegExp(` audit failed: ${HOLD_CHANGE_MAX + 1} ${said} held accepts, more than ${HOLD_CHANGE_MAX}`).test(l)));
+    const added = calls.find((c) => c.step.startsWith('git add --'));
+    assert.deepEqual([added.step, added.head], ['git add -- data/overrides tests/fixtures/route-audit', 'refresh/2026-12-04-data']);
+    for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
+    const created = ghCalls(calls).filter((c) => c.args.slice(0, 2).join(' ') === 'issue create');
+    assert.deepEqual(created.map((c) => ghArg(c, '--label')), ['nightly-refresh']);
+  });
+}
+
+test('HOLD_CHANGE_MAX dropped held accepts still release the build', async (t) => {
+  const { deps } = sandbox(t, { store: true, out: { 'route-audit.mjs': heldLines('removed', HOLD_CHANGE_MAX) } });
   const { lines, code } = await runRefresh(deps);
-  assert.equal(code, 1);
-  assert.ok(lines.some((l) => new RegExp(` audit failed: ${HOLD_ADD_MAX + 1} new held accepts, more than ${HOLD_ADD_MAX}`).test(l)));
-  const added = calls.find((c) => c.step.startsWith('git add --'));
-  assert.deepEqual([added.step, added.head], ['git add -- data/overrides tests/fixtures/route-audit', 'refresh/2026-12-04-data']);
-  assert.ok(!ghCalls(calls).some((c) => c.args.includes('threat-hold-review')));
+  assert.equal(code, 0);
+  assert.ok(lines.some((l) => / data released /.test(l)));
 });
 
 test('a new hold whose commit waits (the checkout on another branch) opens no review issue', async (t) => {

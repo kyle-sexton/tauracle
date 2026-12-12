@@ -42,8 +42,9 @@ const ALERT_TAIL = 25;
 export const KNOWN_DIR = 'tests/fixtures/route-audit';
 export const HOLD_LABEL = 'threat-hold-review';
 export const HOLD_TITLE = 'Review the threat holds new data added';
-/** More new held accepts than this in one run is taken for a threat model or data fault, not new sightings. */
-export const HOLD_ADD_MAX = 25;
+/** More new or more dropped held accepts than this in one run is taken for a threat model or data fault: a dropped hold
+ *  sends the player to a quest the threat check kept him off. */
+export const HOLD_CHANGE_MAX = 25;
 
 /** { code, stdout, stderr } of a child process; never throws. */
 export function runProcess(file, args, { cwd = repoRoot, timeout = 0, shell = false } = {}) {
@@ -501,33 +502,35 @@ export async function runRefresh(deps = {}) {
     log('hold', `${paths.join(' and ')} committed on ${branch}; ${WORK_BRANCH} keeps its last tested outputs`);
   };
 
-  /** route-audit.mjs --known-holds on the new build: { added, changed } for the known lists' held accepts, null when it fails. */
+  /** route-audit.mjs --known-holds on the new build: the known lists' held accepts { added, removed }, null when it fails. */
   const knownHolds = async () => {
     const r = await run(process.execPath, [join(repo, 'tools', 'route-audit.mjs'), '--known-holds', '--json'], { cwd: repo, timeout: testTimeout });
     log('audit', `known-holds exit=${r.code}`);
     if (r.code) { failTail(r); return null; }
     const out = r.stdout.split(/\r?\n/).filter((l) => /^held-(added|removed) /.test(l));
     for (const l of out) lines.push(`  ${l}`);
-    return { added: out.filter((l) => l.startsWith('held-added ')).map((l) => l.slice('held-added '.length)), changed: out.length > 0 };
+    const keys = (kind) => out.filter((l) => l.startsWith(`held-${kind} `)).map((l) => l.slice(`held-${kind} `.length));
+    return { added: keys('added'), removed: keys('removed') };
   };
 
   /** Outputs, the whole build, the known lists' held accepts set to the new build's, then one npm test: a pass commits
    *  the outputs on WORK_BRANCH, keeps the build and lists any added hold on a HOLD_LABEL issue; a failure, a failed
-   *  audit or more than HOLD_ADD_MAX new holds holds the outputs and puts the last good build back. */
+   *  audit or more than HOLD_CHANGE_MAX new or dropped holds holds the outputs and puts the last good build back. */
   const settle = async () => {
     const outputs = (await writeOutputs()) ?? [];
     const build = await rebuild();
-    const holds = build === 'built' ? await knownHolds() : { added: [], changed: false };
+    const holds = build === 'built' ? await knownHolds() : { added: [], removed: [] };
+    const jump = [['new', holds?.added], ['dropped', holds?.removed]].find(([, keys]) => keys?.length > HOLD_CHANGE_MAX);
     if (!holds) {
       const restored = await git(['restore', '--source=HEAD', '--staged', '--worktree', '--', KNOWN_DIR]);
       log('audit', `failed: the new build is not released; restore exit=${restored.code} puts back ${KNOWN_DIR}`);
       fail('audit');
-    } else if (holds.added.length > HOLD_ADD_MAX) {
-      log('audit', `failed: ${holds.added.length} new held accepts, more than ${HOLD_ADD_MAX}; the new build is not released`);
+    } else if (jump) {
+      log('audit', `failed: ${jump[1].length} ${jump[0]} held accepts, more than ${HOLD_CHANGE_MAX}; the new build is not released`);
       fail('audit');
     }
-    const audited = holds && holds.added.length <= HOLD_ADD_MAX;
-    if (holds?.changed) outputs.push(KNOWN_DIR);
+    const audited = holds && !jump;
+    if (holds?.added.length || holds?.removed.length) outputs.push(KNOWN_DIR);
     const heldAdded = holds?.added ?? [];
     const tested = audited && (build === 'built' || (build === 'skipped' && outputs.length));
     const passed = tested ? await npmTest('test', repo) : audited && build === 'skipped';
