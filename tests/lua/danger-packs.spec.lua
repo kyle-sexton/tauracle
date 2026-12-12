@@ -263,4 +263,26 @@ describe("The step's kill pull named on the step frame (Survival Threat)", funct
       expect(#alerts).to_equal(c[4])
     end)
   end
+
+  local SCORES = { [1131] = 9.85, [4000] = 3.2 }
+  for _, order in ipairs({ { 4000, 1131 }, { 1131, 4000 } }) do
+    it("names the hardest pull of a step with several kill quests (listed " .. order[1] .. ", " .. order[2] .. ")", function()
+      clock = clock + 1000
+      ns.ThreatHolds = { Assess = function(_, q)
+        local a = assessed(q)
+        a.score, a.text = SCORES[q], "Quest " .. q
+        return a
+      end }
+      api.IsQuestInLog = function() return true end
+      faction, level = "Horde", 28
+      api.PlayerMapPosition = function() return MAP, 0.30, 0.45 end
+      ns.Arrow = nil
+      ns.Facade.Route = { Kills = function() return {} end, Point = function() return nil end }
+      ns.RouteLine = { step = { elements = { { kind = "complete", questId = order[1] }, { kind = "complete", questId = order[2] } } },
+        SetDanger = function(_, d) shown = d and d.text or false end }
+      ns.DangerPins:Check()
+      ns.ThreatHolds = nil
+      expect(shown).to_equal("Quest 1131")
+    end)
+  end
 end)
