@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-11",
   "class": "MAGE",
   "spec": "Frost",
   "sources": [
@@ -7,7 +7,7 @@
       "id": "S1",
       "title": "Mobalytics - WoW Forever Mage Leveling Guide (Level 1-60) (by Asuna_qt); the page scrape holds only its Arcane Leveling 1-60 path and the full talent grid with max ranks",
       "url": "https://mobalytics.gg/wow-forever/classes/mage-leveling-guide",
-      "published": "2026-11-17 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     },
     {
@@ -49,7 +49,7 @@
       "id": "S7",
       "title": "Zockify - WoW Forever Mage (class page: changes from Classic)",
       "url": "https://www.zockify.com/forever/mage/",
-      "published": "2026-11-16 (updated)",
+      "published": "2026-12-08 (updated)",
       "forever": true
     },
     {
@@ -523,7 +523,7 @@
       "source": "S1,S2,S4,S5,S6"
     },
     {
-      "text": "Forever mage kit changes: Frostfire Bolt is new at level 40 (counts as Fire and Frost, uses the lower resistance); Frost Blast is new at level 24 (1.5 s cast, 40% slow for 9 s); Teleport: Dalaran is new at level 50; Cone of Cold slows 40% for 6 s, and its first four targets get an extra 10% for 3 s more; mana regenerates continuously, not in ticks; Mage Armor lets 50% of mana regeneration continue while casting (30% in Classic); each mage has a separate Ignite; Orcs and Skyborne can be mages.",
+      "text": "Forever mage kit changes: Frostfire Bolt is new at level 40 (counts as Fire and Frost, uses the lower resistance); Frost Blast is new at level 24 (1.5 s cast, 40% slow for 9 s); Teleport: Dalaran is new at level 50; Cone of Cold slows 40% for 6 s, and its first four targets get an extra 10% for 3 s more; mana regenerates continuously, not in ticks; Mage Armor lets 50% of mana regeneration continue while casting (30% in Classic); each mage has a separate Ignite; Orcs and Alliance-aligned Skyborne can be mages.",
       "source": "S7"
     },
     {
@@ -562,7 +562,8 @@
         "S2 (Method, 2026-11-14): 33 Frost / 18 Arcane, as listed.",
         "S10 (Kami Labs, 2026-11-12): 39 Frost / 12 Arcane. Same first 20 points; then Ice Shards 4 at 21-24, Ice Block 25, Shatter 3, Ice Shards 5 at 29, Fingers of Frost 2, Cold Snap 32, Improved Cone of Cold 2, Winter's Chill 5, Ice Barrier 40, Improved Cone of Cold 3, Frostbite 3 at 42, Frost Channeling 3, Improved Blizzard 3, then Improved Channeling 5, Missile Barrage 1, Arcane Subtlety 2, Arcane Concentration 4.",
         "S4: 33 Frost / 13 Arcane / 5 Fire. Opens with Improved Channeling 5 and Missile Barrage 2 (10-16), then Improved Frostbolt 5, Precision 2, Frostbite 3, Ice Lance 27, Ice Shards 4, Ice Block 32, Shatter 3, Ice Shards 5, Fingers of Frost 2, Cold Snap, Improved Cone of Cold 2, Winter's Chill 5, Ice Barrier 47, Precision 3, Arcane Concentration 5, Improved Cone of Cold 3, Incineration 5, Arcane Impact 1.",
-        "S5 (prose; its slider order is not in the scrape): Precision 2 first, Frostbite 3 before finishing Improved Frostbolt; respec Frostbite into Improved Frost Nova and Permafrost once Fingers of Frost is taken; then Cold Snap and Improved Cone of Cold, Frost Channeling, 1 point in Improved Blizzard, Ice Barrier, Precision 3rd, Winter's Chill 5, Arctic Reach, Frost Warding, Improved Blizzard, Permafrost, then Arcane Subtlety."
+        "S5 (prose; its slider order is not in the scrape): Precision 2 first, Frostbite 3 before finishing Improved Frostbolt; respec Frostbite into Improved Frost Nova and Permafrost once Fingers of Frost is taken; then Cold Snap and Improved Cone of Cold, Frost Channeling, 1 point in Improved Blizzard, Ice Barrier, Precision 3rd, Winter's Chill 5, Arctic Reach, Frost Warding, Improved Blizzard, Permafrost, then Arcane Subtlety.",
+        "S6 (Frost Mage Leveling Build, for switching to Frost around 30-34): 31 Frost / 20 Arcane. Improved Frostbolt 5 (10-14), Frostbite 3 (15-17), Ice Shards 2 (18-19), Ice Lance 20, Precision 2 (21-22), Ice Shards to 4 (23-24), Shatter 3 (25-27), Ice Block 28, Ice Shards 5th (29), Fingers of Frost 2 (30-31), Cold Snap 32, Precision 3rd (33), Arctic Reach 2 (34-35), Permafrost 3 (36-38), Frost Channeling 1 (39), Ice Barrier 40, then Improved Channeling 5, Arcane Subtlety 2, Arcane Concentration 5, Missile Barrage 2, Arcane Impact 1, Arcane Meditation 3, Improved Counterspell 2 (59-60, for PvP; otherwise those 2 points go to Frost). No Improved Cone of Cold or Winter's Chill."
       ]
     },
     {
