@@ -1,18 +1,17 @@
 /**
  * QuestieDB loaded headlessly (tools/questie.mjs). The encoding stand-ins are checked against the RFC vectors; the
  * parity test runs the whole load and dump against an in-game `/taur dump quests all` (tools/snapshot.mjs --all writes
- * it to .work/questie-dump-reference with the Plan.lua and zone table the game loaded) and is skipped on a machine
- * without the install or that dump. Every difference it finds must have one of the causes in CAUSES.
+ * it to .work/questie-dump-reference with the Plan.lua, zone table, adapter files and QuestieDB version the game loaded)
+ * and is skipped on a machine without the install or that dump, or when the install's QuestieDB differs from the dump's. Every difference it finds must have one of the causes in CAUSES.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { globalAsJson } from '../tools/lua.mjs';
-import { CAUSES, compareQuestDirs, difference, headlessDump, loadQuestieDB, SOURCE_FILES, stubEngine, TAURACLE_FILES, tocFiles } from '../tools/questie.mjs';
+import { CAUSES, compareQuestDirs, difference, headlessDump, loadQuestieDB, questieVersion, stubEngine, tocFiles } from '../tools/questie.mjs';
 import { REFERENCE_DIR, writeQuestData } from '../tools/snapshot.mjs';
 import { questRecords } from '../tools/forever/extract/questie.mjs';
 
@@ -91,14 +90,23 @@ const installed = addonsDir && existsSync(join(addonsDir, 'QuestieDB', 'QuestieD
 const beside = (name, fallback) => (existsSync(join(REFERENCE_DIR, name)) ? join(REFERENCE_DIR, name) : fallback);
 const plan = beside('Plan.lua', join(root, 'addon', 'Tauracle', 'Generated', 'Plan.lua'));
 const dataAddon = beside('Tauracle_Data', join(root, 'addon', 'Tauracle_Data'));
-const parityMissing = [!installed && 'the QuestieDB install (wowRoot)', !existsSync(join(REFERENCE_DIR, '1411.json')) && REFERENCE_DIR,
-  !existsSync(plan) && plan, !existsSync(join(dataAddon, 'Zones.lua')) && dataAddon].filter(Boolean);
-const referenceAt = parityMissing.length ? 0 : statSync(join(REFERENCE_DIR, '1411.json')).mtimeMs / 1000;
-const [adapterAt, adapterCommit] = referenceAt
-  ? execFileSync('git', ['log', '-1', '--format=%ct %h', '--', ...[...TAURACLE_FILES, ...SOURCE_FILES].map((f) => `addon/Tauracle/${f}`)], { cwd: root, encoding: 'utf8' }).trim().split(' ')
-  : [];
-const staleReference = Number(adapterAt) > referenceAt
-  && `the in-game dump predates adapter commit ${adapterCommit}: run /taur dump quests all in game, /reload, close the game, then node tools/snapshot.mjs --all`;
+const pinnedAdapter = join(REFERENCE_DIR, 'Tauracle');
+const loadMissing = [!installed && 'the QuestieDB install (wowRoot)', !existsSync(plan) && plan, !existsSync(join(dataAddon, 'Zones.lua')) && dataAddon].filter(Boolean);
+const redump = 'run /taur dump quests all in game, /reload, close the game, then node tools/snapshot.mjs --all';
+const pinnedVersion = existsSync(join(REFERENCE_DIR, 'questiedb.txt')) ? readFileSync(join(REFERENCE_DIR, 'questiedb.txt'), 'utf8').trim() : null;
+const paritySkip = loadMissing.length ? `missing ${loadMissing.join(', ')}`
+  : !existsSync(join(REFERENCE_DIR, '1411.json')) ? `missing ${REFERENCE_DIR}`
+    : !existsSync(pinnedAdapter) || !pinnedVersion ? `the in-game dump has no adapter copy or QuestieDB version beside it: ${redump}`
+      : pinnedVersion !== questieVersion(addonsDir) ? `the in-game dump ran QuestieDB ${pinnedVersion}, the install is ${questieVersion(addonsDir)}: ${redump}`
+        : false;
+
+test('the headless load and dump of the live adapter runs with no error and no global the stubs lack', { skip: loadMissing.length ? `missing ${loadMissing.join(', ')}` : false }, async (t) => {
+  t.diagnostic(`real data: ${[addonsDir, plan, dataAddon].join(', ')}`);
+  const { dump, missing, errors } = await headlessDump({ addonsDir, dataAddon, plan, faction: 'Horde' });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(missing, [], 'QuestieDB read no global STUBS lacks');
+  assert.ok(Object.keys(dump.quests ?? {}).length > 0);
+});
 
 test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 starts at the Horde or the Alliance NPC', { skip: installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)' }, async (t) => {
   t.diagnostic(`real data: ${addonsDir}`);
@@ -115,9 +123,9 @@ test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 star
   assert.notDeepEqual(await startedBy('Alliance'), [[211022], [409496]]);
 });
 
-test('the headless dump matches the in-game dump per map, row and field, each difference with a known cause', { skip: parityMissing.length ? `missing ${parityMissing.join(', ')}` : staleReference }, async (t) => {
-  t.diagnostic(`real data: ${[addonsDir, REFERENCE_DIR, plan, dataAddon].join(', ')}`);
-  const { dump, missing, errors } = await headlessDump({ addonsDir, dataAddon, plan, faction: 'Horde' });
+test('the headless dump matches the in-game dump per map, row and field, each difference with a known cause', { skip: paritySkip }, async (t) => {
+  t.diagnostic(`real data: ${[addonsDir, REFERENCE_DIR, plan, dataAddon, pinnedAdapter].join(', ')}`);
+  const { dump, missing, errors } = await headlessDump({ addonsDir, dataAddon, plan, faction: 'Horde', tauracleDir: pinnedAdapter });
   assert.deepEqual(errors, []);
   assert.deepEqual(missing, [], 'QuestieDB read no global STUBS lacks');
   const out = join(mkdtempSync(join(tmpdir(), 'taur-headless-')), 'quests');

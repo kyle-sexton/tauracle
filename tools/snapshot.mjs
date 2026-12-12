@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, refuseWhileGameRuns, repoRoot } from './config.mjs';
 import { readJournal } from './journal.mjs';
 import { readGlobals } from './lua.mjs';
+import { questieVersion, SOURCE_FILES, TAURACLE_FILES } from './questie.mjs';
 
 /** Writes the newest dump per map into `outDir`; returns the file names written. */
 export function writeSnapshots(dumpEntries, outDir) {
@@ -117,14 +118,22 @@ export function writeQuestData(dump, outDir, { prune = false } = {}) {
  */
 export const REFERENCE_DIR = join(repoRoot, '.work', 'questie-dump-reference');
 
-/** Copies the aggregated quest data and the zone table the game loaded beside an in-game dump in `dir`; returns the copies. */
-export function copyDumpInputs(dir, root = addonRoot) {
+/**
+ * Copies the aggregated quest data, the zone table and the adapter files the game loaded beside an in-game dump in
+ * `dir`, and records the QuestieDB version it ran in `questiedb.txt`; returns the copies.
+ */
+export function copyDumpInputs(dir, root = addonRoot, questieVersion = null) {
   const copied = [];
   const plan = join(root, 'Tauracle', 'Generated', 'Plan.lua');
   if (existsSync(plan)) copied.push(copyInto(plan, join(dir, 'Plan.lua')));
   for (const file of ['Begin.lua', 'Zones.lua', 'End.lua']) {
     const from = join(root, 'Tauracle_Data', file);
     if (existsSync(from)) copied.push(copyInto(from, join(dir, 'Tauracle_Data', file)));
+  }
+  for (const file of [...TAURACLE_FILES, ...SOURCE_FILES]) copied.push(copyInto(join(root, 'Tauracle', file), join(dir, 'Tauracle', file)));
+  if (questieVersion) {
+    writeFileSync(join(dir, 'questiedb.txt'), `${questieVersion}\n`);
+    copied.push(join(dir, 'questiedb.txt'));
   }
   return copied;
 }
@@ -148,7 +157,8 @@ if (import.meta.main) {
     console.log(`files=${r.files} changed=${r.changed.length} stripped=${r.stripped}`);
     process.exit(0);
   }
-  const wtf = join(loadConfig().wowRoot, 'WTF');
+  const { wowRoot } = loadConfig();
+  const wtf = join(wowRoot, 'WTF');
   if (values.all) {
     const file = accountSavePath(wtf);
     if (!file) throw new Error(`no account-wide Tauracle save under ${wtf}: run /taur dump quests all in game, then /reload`);
@@ -156,7 +166,7 @@ if (import.meta.main) {
     const dump = await readDump(file);
     const out = values.out ?? REFERENCE_DIR;
     const written = writeQuestData(dump, out, { prune: true });
-    const copied = copyDumpInputs(out);
+    const copied = copyDumpInputs(out, addonRoot, questieVersion(join(wowRoot, 'Interface', 'AddOns')));
     acknowledgeDump(file);
     console.log(`maps=${written.length} quests=${Object.keys(dump.quests ?? {}).length} npcs=${Object.keys(dump.npcs ?? {}).length} inputs=${copied.length} out=${out} acknowledged=${file}`);
   } else {

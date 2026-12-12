@@ -183,6 +183,9 @@ export async function stubEngine({ metadata = () => undefined, faction = FACTION
  * client: LibQuestieDB (also TauracleQuestieDB) with every QuestieDB correction applied. Resolves { lua, build, missing },
  * `missing` the undefined globals QuestieDB read while loading ({ <name>: reads }). Close the engine when done.
  */
+/** The installed QuestieDB's toc Version, or null. */
+export const questieVersion = (addonsDir) => tocMetadata(readFileSync(join(addonsDir, 'QuestieDB', TOC), 'utf8')).get('Version') ?? null;
+
 export async function loadQuestieDB(addonsDir, { faction, className = 'DRUID' } = {}) {
   if (!FACTIONS.includes(faction)) throw new Error(`QuestieDB loads for one of ${FACTIONS.join(', ')}, not ${faction}`);
   const dir = join(addonsDir, 'QuestieDB');
