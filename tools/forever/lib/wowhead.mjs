@@ -187,7 +187,7 @@ export function listRecord(type, row) {
   return { id: row.id, type, source: 'wowhead-list', fields, hash: sha256(JSON.stringify(data)) };
 }
 
-// ---- Entity pages (npc=, object=, item=) -> loot, vendor stock, sources, spawns.
+// ---- Entity pages (npc=, object=, item=) -> loot, vendor stock, trainer spells, sources, spawns.
 
 /** The page's listviews as { <id>: rows }: tools/consensus.mjs parseListviews, or listviews() where its strict JSON fails (unquoted keys). */
 function entityViews(html) {
@@ -220,6 +220,13 @@ const ITEM_SOURCES = { 'dropped-by': 'drop', 'sold-by': 'vendor', 'reward-from-q
 const ITEM_OTHER_SOURCES = ['contained-in-item', 'pick-pocketed-from', 'skinned-from', 'disenchanted-from', 'fished-in', 'salvaged-from', 'milled-from', 'prospected-from'];
 const NPC_EXTRA_LOOT = ['pickpocketing', 'skinning', 'mining', 'herbalism', 'engineering'];
 const OBJECT_EXTRA_LOOT = ['mining', 'herbalism', 'fishing'];
+const TEACHES = ['teaches-ability', 'teaches-recipe'];
+
+/** The entity a Wowhead page is about, from its canonical link: { type, id }, or null when the page has none. */
+export function pageIdentity(html) {
+  const m = /<link rel="canonical" href="https:\/\/www\.wowhead\.com\/(?:[a-z]+\/)?([a-z-]+)=(\d+)/.exec(html);
+  return m ? { type: m[1], id: Number(m[2]) } : null;
+}
 
 /** The fields a page gives for its type (contract names; site-specific lists under extra). Absent views give absent fields. */
 export function parseEntityPage(type, html) {
@@ -237,6 +244,10 @@ export function parseEntityPage(type, html) {
       });
     }
     for (const id of NPC_EXTRA_LOOT) if (views[id]) extra[id] = lootOf(views[id]);
+    const teaches = TEACHES.flatMap((view) => (views[view] ?? []).map((r) => ({
+      spellId: r.id, ...(r.trainingcost != null && { cost: r.trainingcost }), ...(r.learnedat > 0 && { skillAt: r.learnedat }),
+    })));
+    if (teaches.length) fields.teaches = teaches;
   } else if (type === 'object') {
     if (views.contains) fields.contains = lootOf(views.contains);
     for (const id of OBJECT_EXTRA_LOOT) if (views[id]) extra[id] = lootOf(views[id]);

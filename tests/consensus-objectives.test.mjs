@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { compareEndpoint, compareObjectives, decideQuest, pageObjectives, parseMapperData, parseQuestPage } from '../tools/consensus.mjs';
+import { eraFrames, questLevelOf, withoutEraCopies } from '../tools/data/quests.mjs';
+import { rawBody } from '../tools/web.mjs';
+
+const cacheDir = join(import.meta.dirname, '..', 'data', 'web-cache', '.raw', 'www.wowhead.com');
+const pagePath = (id) => join(cacheDir, `forever_quest=${id}.html`);
+const page = (id) => parseQuestPage(rawBody(readFileSync(pagePath(id), 'utf8')), new Map()).objectives;
+const cached = (...ids) => (ids.every((id) => existsSync(pagePath(id))) ? false : 'no cached Wowhead quest page');
+const brief = (list) => list.map((o) => `${o.kind}:${o.id ?? o.name}`);
+
+test('a g_mapperData (0,0) placeholder is no spawn', () => {
+  const html = 'var g_mapperData = {"1519":[{"uiMapId":1453,"coords":[[0,0],[50.5,40.2]]}]};';
+  assert.deepEqual(parseMapperData(html).map((p) => [p.uiMapId, Math.round(p.x * 1000), Math.round(p.y * 1000)]), [[1453, 505, 402]]);
+});
+
+test('a page lists every objective row: links, plain-text events and grouped kill credits', { skip: cached(4966, 94489, 4285) }, () => {
+  assert.ok(page(4966).length > 0);
+  const wounds = page(94489);
+  assert.equal(wounds.length, 2);
+  assert.deepEqual(wounds.map((o) => o.id ?? o.group?.[0]), [257964, 258130]);
+  assert.ok(page(4285).length > 0);
+});
+
+test('a group row pairs with the QuestieDB kill credit that shares a member', () => {
+  const rows = [{ kind: 'npc', id: null, name: 'Injured Druids healed', count: 7, group: [257964, 258137] }];
+  const out = pageObjectives(rows, [{ kind: 'npc', id: 257964, name: 'Injured Druid', group: [257964, 258137] }]);
+  assert.deepEqual(brief(out), ['npc:257964']);
+});
+
+test('a page entry and the QuestieDB event of the same name are one objective, unless the quest log lists the name twice', () => {
+  const rows = [{ kind: 'npc', id: 236987, name: 'Panacea administered', count: 1 }];
+  const questie = [{ kind: 'event', id: null, name: 'Panacea administered' }];
+  assert.equal(pageObjectives(rows, questie, { tooltip: [{ name: 'Panacea administered' }] }).length, 1);
+  const twice = [{ name: 'Panacea administered' }, { name: 'Panacea administered' }];
+  assert.equal(pageObjectives(rows, questie, { tooltip: twice }).filter((o) => o.name === 'Panacea administered').length, 1);
+});
+
+test('a page event the quest log does not list, and an item QuestieDB provides, are no objective', () => {
+  const rows = [
+    { kind: 'event', id: null, name: 'Explore Zone', count: 1 },
+    { kind: 'item', id: 15877, name: 'Shrine Bauble', count: 1 },
+    { kind: 'object', id: 15885, name: 'Shrine of Dath\'Remar', count: 1 },
+  ];
+  const out = pageObjectives(rows, [{ kind: 'object', id: 15885, name: 'Shrine of Dath\'Remar' }], { tooltip: [{ name: 'Shrine of Dath\'Remar' }], sourceItems: [15877] });
+  assert.deepEqual(brief(out), ['object:15885']);
+});
+
+test('the same objectives in another order disagree: the list position is the quest log index', () => {
+  const a = [{ kind: 'item', id: 1, name: 'Note' }, { kind: 'npc', id: 2, name: 'Aanders' }];
+  assert.equal(compareObjectives(a, [a[1], a[0]]), true);
+  assert.equal(compareObjectives(a, a), false);
+});
+
+test('an endpoint naming one of QuestieDB\'s givers agrees with QuestieDB', () => {
+  const questie = { kind: null, id: null, points: [{ uiMapId: 1456, x: 0.5, y: 0.5 }], givers: [3041, 3169, 5479] };
+  assert.equal(compareEndpoint({ kind: 'npc', id: 5479, points: [{ uiMapId: 1453, x: 0.6, y: 0.6 }] }, questie), false);
+  assert.equal(compareEndpoint({ kind: 'npc', id: 9999, points: [{ uiMapId: 1453, x: 0.6, y: 0.6 }] }, questie), true);
+});
+
+test('a quest level is the Forever change Wowhead logs, else the majority of ForeverDB, Wowhead and QuestieDB', () => {
+  const logged = { fields: { minLevel: 28, extra: { envChangeLines: ['Requires level 26 instead of 28'] } }, sources: { minLevel: 'foreverdb' } };
+  assert.equal(questLevelOf(logged, 'minLevel'), 26);
+  const voted = { fields: { level: 30 }, sources: { level: 'foreverdb' }, conflicts: [{ field: 'level', values: { foreverdb: 30, 'wowhead-list': 28, questie: 28 } }] };
+  assert.equal(questLevelOf(voted, 'level'), 28);
+});
+
+test('a Classic-frame copy of a spawn is dropped where QuestieDB or ForeverDB place the npc in the Forever frame', () => {
+  const frames = eraFrames(`local transforms = {\n  [215] = { 0.8348, 7.0075, 0.8349, 13.1539 },\n}\nlocal uiMapToArea = {\n  [1412] = 215,\n}`);
+  const forever = { uiMapId: 1412, x: 47.4, y: 62.8 };
+  const era = { uiMapId: 1412, x: (47.4 - 7.0075) / 0.8348, y: (62.8 - 13.1539) / 0.8349 };
+  assert.deepEqual(withoutEraCopies([forever, era], [forever], frames), [forever]);
+  assert.deepEqual(withoutEraCopies([forever, era], [], frames), [forever]);
+  const fdbBeside = { uiMapId: 1412, x: forever.x + 0.61, y: forever.y };
+  assert.deepEqual(withoutEraCopies([forever, era], [fdbBeside], frames), [forever]);
+  const elsewhere = { uiMapId: 1413, x: 10, y: 10 };
+  assert.deepEqual(withoutEraCopies([elsewhere], [], frames), [elsewhere]);
+});
+
+const at = (uiMapId, x, y) => ({ uiMapId, x, y });
+const itemQuest = ({ vendorItems = [], points = [] } = {}) => ({ id: 7, vendorItems, objectives: [{ kind: 'item', id: 20, name: 'Hide', npcs: [5], points }] });
+const itemPage = (spots, sources) => ({ objectives: [{ kind: 'item', id: 20, name: 'Hide', count: 1 }], url: 'https://www.wowhead.com/forever/quest=7', checkedAt: null,
+  spots: { 'item:20': { points: spots, url: 'u', checkedAt: null } }, items: { 20: { sources, url: 'i', checkedAt: null } } });
+
+test('a Wowhead objective location replaces QuestieDB only on the maps it names', () => {
+  const r = decideQuest({ questId: 7, questie: itemQuest({ points: [at(1420, 0.4, 0.4), at(1458, 0.5, 0.5)] }), wowhead: itemPage([at(1458, 0.2, 0.2)], []) });
+  assert.deepEqual(r.overrides['location:item:20'].value, [at(1458, 0.2, 0.2), at(1420, 0.4, 0.4)]);
+});
+
+test('an objective item vendors sell takes no Wowhead location or item source', () => {
+  const r = decideQuest({ questId: 7, questie: itemQuest({ vendorItems: [20] }), wowhead: itemPage([at(1426, 0.2, 0.2)], [{ kind: 'object', id: 9, name: 'Fishing Rack' }]) });
+  assert.deepEqual([r.overrides['location:item:20'], r.overrides['itemSource:20']], [undefined, undefined]);
+});
+
+test('of several finishers on the map, the one Forever adds ends the quest; a start stays the first', { skip: cached(5639, 1505) }, () => {
+  const ends = (id) => parseQuestPage(rawBody(readFileSync(pagePath(id), 'utf8')), new Map());
+  assert.equal(ends(5639).end.name, 'High Priest Rohan');
+  assert.equal(ends(1505).start.name, 'Tarshaw Jaggedscar');
+});
+
+test('an end Forever adds outranks ForeverDB\'s Classic finisher, so the override survives a consensus run', { skip: cached(5639) }, () => {
+  const wowhead = { ...parseQuestPage(rawBody(readFileSync(pagePath(5639), 'utf8')), new Map()), url: 'u', checkedAt: 'c', items: {}, spots: {}, spawnless: [] };
+  const laurena = { kind: 'npc', id: 376, points: [{ uiMapId: 1453, x: 0.495, y: 0.446 }] };
+  const foreverdb = { seen: true, start: { kind: 'npc', id: 11406, points: [] }, end: laurena, url: 'f', checkedAt: 'c' };
+  const questie = { id: 5639, objectives: [], finishedBy: [376], finishers: [{ uiMapId: 1453, x: 0.495, y: 0.446 }] };
+  const { overrides } = decideQuest({ questId: 5639, wowhead, game: null, questie, foreverdb });
+  assert.equal(overrides.end?.value.id, 11406);
+});

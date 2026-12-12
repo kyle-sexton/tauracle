@@ -32,6 +32,7 @@ local ns = __addon_ns
 ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns.Settings.Journaled)
 local api = ns.ClientApi
 local Guide = ns.RouteGuide
+api.MapZone = function(id) return id end
 
 local w = function(x, y, inst) return { x = x, y = y, inst = inst } end
 local names = { [1] = "Zone One", [2] = "Zone Two", [3] = "Zone Three" }
@@ -130,6 +131,18 @@ describe("Where the arrow aims inside a step", function()
     expect({ a.point.x, a.area, a.name }).to_equal({ 0.09, true, "Razormane Stalker" })
     a = Guide.Aim({ kind = "area", places = places, player = w(0, 0, 1), hostile = true })
     expect({ a.point.x, a.area }).to_equal({ 0.02, true })
+  end)
+
+  it("leads on only to a spawn in the zone of the one the player stands in, and takes the guide's zone over a city map above it", function()
+    local function in_(zone, x) local p = at(x, 0) p.zone, p.point.uiMapId = zone, zone return p end
+    local a = Guide.Aim({ kind = "area", places = { in_(1458, 10), in_(1453, 9000) }, player = w(0, 0, 1) })
+    expect({ a.point.uiMapId, a.area }).to_equal({ 1458, true })
+    a = Guide.Aim({ kind = "area", places = { in_(1458, 10), in_(1453, 9000), in_(1458, 600) }, player = w(0, 0, 1) })
+    expect(a.point.x).to_equal(0.6)
+    a = Guide.Aim({ kind = "area", zone = 1420, places = { in_(1458, 300), in_(1420, 320), in_(1420, 900) }, player = w(0, 0, 1) })
+    expect({ a.point.uiMapId, a.point.x }).to_equal({ 1420, 0.32 })
+    a = Guide.Aim({ kind = "npc", zone = 1420, places = { in_(1458, 300), in_(1420, 400) }, player = w(0, 0, 1) })
+    expect(a.point.uiMapId).to_equal(1458)
   end)
 
   it("takes any place when the player's position is unknown or on another continent", function()
@@ -253,6 +266,9 @@ describe("The route line and arrow", function()
     expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1002|r \194\183 Accept 747\n|cffffd100First:|r Walk into The Barrens")
     expect(steps()).to_equal(before)
     Guide.Plan = real
+    local logged
+    for _, e in ipairs(TauracleJournal.entries) do if e.kind == "route-step" then logged = e end end
+    expect(logged.data.arrow).to_equal("1412:0.400,0.700")
   end)
 
   it("label the arrow by the flight master, dock or crossing it points at for the travel leg, and by the step otherwise", function()

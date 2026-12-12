@@ -7,16 +7,16 @@ const root = join(import.meta.dirname, '..', '..');
 
 // The addon files the route needs, in the TOC's order.
 const FILES = [
-  'Core/Boot.lua', 'Vendor/RestedXP/Travel.lua', 'Core/Facade.lua', 'Core/ClientApi/Base.lua',
+  'Core/Boot.lua', 'Core/Facade.lua', 'Core/ClientApi/Base.lua',
   'Core/ClientApi/Map.lua', 'Core/ClientApi/Quests.lua', 'Core/ClientApi/Frames.lua', 'Core/ClientApi/Travel.lua', 'Core/Events.lua',
   'Core/CombatQueue.lua', 'Kernel/Provenance.lua', 'Kernel/Journal.lua', 'Kernel/Plan.lua', 'Kernel/Settings.lua', 'Kernel/Features.lua',
   'Kernel/Notices.lua', 'Kernel/SourceRegistry.lua', 'Adapters/Settings/Memory.lua', 'Display/MapPins.lua', 'Display/RouteLine.lua',
-  'Display/Arrow.lua', 'Sources/RestedXP/Travel.lua', 'Sources/NextStep/Data.lua', 'Sources/NextStep/Adapter.lua', 'Sources/TauracleData/Adapter.lua',
+  'Display/Arrow.lua', 'Sources/RestedXP/Travel.lua', 'Sources/NextStep/Data.lua', 'Sources/NextStep/Adapter.lua', 'Sources/TauracleData/Adapter.lua', 'Sources/TauracleData/World.lua',
   'Features/Quests/Options.lua', 'Features/Quests/Rules.lua', 'Features/Quests/Spots.lua', 'Features/Route/Options.lua',
   'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Guide.lua', 'Features/Route/Service.lua',
   'Features/Travel/Flights.lua', 'Features/Automation/Options.lua',
 ].map((f) => `addon/Tauracle/${f}`);
-const DATA_FILES = ['Begin.lua', 'Zones.lua', 'End.lua'].map((f) => `addon/Tauracle_Data/${f}`);
+const DATA_FILES = ['Begin.lua', 'Zones.lua', 'Travel.lua', 'End.lua'].map((f) => `addon/Tauracle_Data/${f}`);
 
 // A JSON value as a Lua constructor: arrays become sequences, objects keyed tables (numeric keys stay numbers).
 const toLua = (v) => {
@@ -128,7 +128,7 @@ export function zoneNames(source) {
 /** The files a faction's replay needs and lacks (git-ignored, machine-local). */
 /** The machine-local (git-ignored) files one faction's replay reads. */
 export function inputsFor(faction) {
-  return [routeFile(faction), at(ZONES), at('addon/Tauracle/Vendor/RestedXP/Travel.lua'), at(`data/quests/${faction}`)];
+  return [routeFile(faction), at(ZONES), at('addon/Tauracle_Data/Travel.lua'), at(`data/quests/${faction}`)];
 }
 
 export function missingFor(faction) {

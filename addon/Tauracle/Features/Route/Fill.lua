@@ -9,6 +9,7 @@ Fill.COUNT = 8
 Fill.GRIND_YARDS = 300
 Fill.LIST = 5
 Fill.TTL = 10
+Fill.MARGIN = 1.1
 Fill.BASIS = {
   mobXp = "UNVERIFIED on Forever: the Classic mob experience formula (5 * level + 45; +5% a level above, up to 4; below, "
     .. "minus (level - mob) / zero difference; nothing at or under the grey level; elites double), from memory with no "
@@ -19,9 +20,16 @@ Fill.BASIS = {
     .. "level-19 Naga at 28 went down in moments. Tune from kill times the leveling tracker records",
   item = "judgment: half the mobs drop a quest item when the data has no drop rate",
   object = "judgment: 20 seconds to reach and loot one quest object",
-  count = "judgment: a kill or collect objective with no count in the data (QuestieDB lists none) asks for about 8",
+  count = "data first: the store's required amount (o.required, Sources/Quests/Port.lua); judgment: an objective the store "
+    .. "names no amount for asks for about 8",
+  guard = "judgment, UNVERIFIED on Forever: an object, or an item only objects hold, is looted after the pull standing over "
+    .. "it (Threat.Pull from the nearest hostile within its aggro, at up to Threat.MAX_SPOTS of its spots, the median "
+    .. "spot's pull); a pull over Threat.SOLO_MAX leaves the quest out, as a threat hold does a kill, and a lighter pull "
+    .. "is killed for each pickup. Check: stand at the object and count what aggroes",
   grind = "judgment: the mobs within 300 yards are the ones a player grinds without travelling",
   list = "judgment: five quests fit the step frame's hover",
+  margin = "judgment: both rates are estimates (mob experience and kill time UNVERIFIED on Forever), so a quest beats "
+    .. "grinding only by a tenth or more; a quest within the estimates' noise is no reason to leave the grind",
   ttl = "judgment: a plan is reused for 10 seconds while the step, level, quest log, choices and 100-yard square stay",
   work = "RoutePort.REALIGN_WORK: a minute at each quest giver",
   reach = "RoutePort.REALIGN_FAR: a quest whose first place is more than a quarter hour away is not nearby",
@@ -86,6 +94,16 @@ function Fill.GrindRate(spawns, input)
   return math.floor(total * 60 / seconds), count
 end
 
+function Fill.GrindAt(input)
+  local source, uiMapId, x, y = input.source, input.uiMapId, input.x, input.y
+  if not (source and uiMapId and x and y) then return nil end
+  local w, h = input.size(uiMapId)
+  if not (w and h) then return nil end
+  local spawns = source:Near(uiMapId, x, y, Fill.GRIND_YARDS / w, Fill.GRIND_YARDS / h)
+  return Fill.GrindRate(spawns, { level = input.level, faction = input.faction, killSeconds = input.killSeconds,
+    mob = function(npcId) return source:Mob(npcId) end })
+end
+
 function Fill.Grind(step, ctx, state)
   local target
   for _, e in ipairs(step.elements or {}) do
@@ -136,30 +154,95 @@ local function placesOf(o)
   return out
 end
 
+local function bestDrop(o, look)
+  local npc, best
+  for _, id in ipairs(o.npcs or {}) do
+    local rate = look.dropRate and o.id and look.dropRate(o.id, id)
+    if rate and rate > 0 and (not best or rate > best) then npc, best = id, rate end
+  end
+  return npc, best
+end
+
+local function guardSpots(o)
+  if o.kind == "object" then return o.points or {} end
+  if o.kind ~= "item" or (o.npcs and #o.npcs > 0) or not o.objects then return {} end
+  local out = {}
+  for _, row in ipairs(o.objects) do
+    for _, p in ipairs(row.points or {}) do out[#out + 1] = p end
+  end
+  return out
+end
+
+local function guardAt(p, input)
+  local T, look, level, faction = ns.Threat, input.look, input.ctx.level, input.ctx.faction
+  local w, h = look.size(p.uiMapId)
+  if not (w and h) then return nil end
+  local reach = T.AGGRO_MAX
+  local nearest, yards
+  for _, s in ipairs(look.source:Near(p.uiMapId, p.x, p.y, reach / w, reach / h) or {}) do
+    local m = look.source:Mob(s.npcId)
+    local d = math.sqrt(((s.x - p.x) * w) ^ 2 + ((s.y - p.y) * h) ^ 2)
+    if m and m.react and m.react[faction] == "hostile" and d <= T.Aggro(T.Level(m, level), level) and (not yards or d < yards) then
+      nearest, yards = s, d
+    end
+  end
+  if not nearest then return { score = 0, mobs = {} } end
+  local pull = T.Pull({ target = nearest.npcId, spot = p, width = w, height = h, level = level, faction = faction, source = look.source })
+  if not pull then return { score = 0, mobs = {} } end
+  local mobs = { pull.target }
+  for _, a in ipairs(pull.adds) do mobs[#mobs + 1] = a.mob end
+  return { score = T.PullScore(pull, level), mobs = mobs }
+end
+
+function Fill.Guard(o, input)
+  local look = input.look
+  if not (ns.Threat and look.source and look.size) then return nil end
+  local found = {}
+  for n, p in ipairs(guardSpots(o)) do
+    if n > ns.Threat.MAX_SPOTS then break end
+    found[#found + 1] = guardAt(p, input)
+  end
+  if #found == 0 then return nil end
+  table.sort(found, function(a, b) return a.score < b.score end)
+  return found[math.ceil(#found / 2)]
+end
+
 local function work(o, left, input)
   local look = input.look
-  local npc = o.npcs and o.npcs[1]
+  local npc, rate = nil, nil
+  if o.kind == "item" then npc, rate = bestDrop(o, look) end
+  npc = npc or (o.npcs and o.npcs[1])
   local m = npc and look.mob and look.mob(npc)
   local kill = Fill.KillSeconds(m and mobLevel(m), input.ctx.level, input.killSeconds)
   local each = m and Fill.MobXp(mobLevel(m), input.ctx.level, m.rank) or 0
   if (o.kind == "creature" or o.kind == "killcredit") and npc then return left * kill, left * each end
   if o.kind == "item" and npc then
-    local rate = look.dropRate and o.id and look.dropRate(o.id, npc)
-    local kills = left * ((rate and rate > 0) and (100 / rate) or Fill.ITEM_KILLS)
+    local kills = left * (rate and (100 / rate) or Fill.ITEM_KILLS)
     return kills * kill, kills * each
   end
-  if o.kind == "item" or o.kind == "object" then return left * Fill.OBJECT_SECONDS, 0 end
+  if o.kind == "item" or o.kind == "object" then
+    local guard = Fill.Guard(o, input)
+    if guard and guard.score > ns.Threat.SOLO_MAX then return nil end
+    local seconds, xp = Fill.OBJECT_SECONDS, 0
+    for _, g in ipairs(guard and guard.mobs or {}) do
+      seconds = seconds + Fill.KillSeconds(mobLevel(g), input.ctx.level, input.killSeconds)
+      xp = xp + Fill.MobXp(mobLevel(g), input.ctx.level, g.rank)
+    end
+    return left * seconds, left * xp
+  end
   return ns.RoutePort.REALIGN_WORK, 0
 end
 
+function Fill.Amount(o) return o.required or o.count or Fill.COUNT end
+
 local function candidate(q, kind, info, input)
   local look, talk = input.look, ns.RoutePort.REALIGN_WORK
-  local seconds, xp, first, here = 0, look.xp(q) or 0, nil, input.player
+  local seconds, xp, first, here, moved = 0, look.xp(q) or 0, nil, input.player, 0
   if xp <= 0 then return nil end
   local function go(points)
     local p, w, s = nearest(points, here, look)
     if not p or (not first and input.reach and s > input.reach) then return false end
-    seconds, here, first = seconds + s, w, first or p
+    seconds, here, first, moved = seconds + s, w, first or p, moved + s
     return true
   end
   if kind == "accept" then
@@ -170,7 +253,7 @@ local function candidate(q, kind, info, input)
     local progress = kind == "complete" and look.progress and look.progress(q) or {}
     local places, jobs = {}, {}
     for i, o in ipairs(info.objectives or {}) do
-      local left = kind == "complete" and progress[i] and progress[i].left or (kind == "accept" and (o.count or Fill.COUNT)) or 0
+      local left = kind == "complete" and progress[i] and progress[i].left or (kind == "accept" and Fill.Amount(o)) or 0
       if left > 0 then
         jobs[#jobs + 1] = { o = o, left = left }
         for _, p in ipairs(placesOf(o)) do places[#places + 1] = p end
@@ -179,16 +262,21 @@ local function candidate(q, kind, info, input)
     if #jobs > 0 and not go(places) then return nil end
     for _, j in ipairs(jobs) do
       local s, kills = work(j.o, j.left, input)
+      if not s then return nil end
       seconds, xp = seconds + s, xp + kills
     end
   end
   if not go(info.ends) then return nil end
   seconds = seconds + talk
+  local back = input.back and look.travel(here, input.back)
+  local direct = back and look.travel(input.player, input.back)
+  if direct then seconds = seconds - moved + math.max(0, moved + back - direct) end
   return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), seconds = seconds,
     perMinute = xp * 60 / seconds, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
 end
 
 Fill.Candidate = candidate
+Fill.Work = work
 
 local KEY = { accept = "a", complete = "o", turnin = "t" }
 
@@ -232,12 +320,12 @@ function Fill.Plan(input, rate)
   end)
   local better, cover = {}, 0
   for _, c in ipairs(all) do
-    if not rate or c.perMinute > rate then
+    if not rate or c.perMinute > rate * Fill.MARGIN then
       better[#better + 1] = c
       cover = cover + c.xp
     end
   end
-  return { all = all, better = better, best = better[1], rate = rate, cover = cover }
+  return { all = all, better = better, best = better[1], rate = rate, cover = cover, spot = input.back ~= nil }
 end
 
 function Fill.Stop(plan, grind)
@@ -251,7 +339,8 @@ function Fill.Stop(plan, grind)
     local c = plan.better[i]
     notes[i] = string.format("%d. %s: %d xp, %d xp/min%s", i, c.name, c.xp, math.floor(c.perMinute), c.zone and (" (" .. c.zone .. ")") or "")
   end
-  notes[#notes + 1] = plan.rate and string.format("Grinding here: about %d xp/min", plan.rate) or "Grinding here: no estimate (no mob to grind nearby)"
+  local where = plan.spot and "Grinding at the guide's spot" or "Grinding here"
+  notes[#notes + 1] = plan.rate and string.format("%s: about %d xp/min", where, plan.rate) or (where .. ": no estimate (no mob to grind nearby)")
   stop.xp, stop.zone, stop.notes = best.xp, best.zone, notes
   return stop
 end

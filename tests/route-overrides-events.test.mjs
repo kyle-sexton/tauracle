@@ -26,8 +26,13 @@ for (const [kind, row] of WINNERS) {
 }
 
 test('objectives: an event QuestieDB lacks is new, its text the override\'s, with no spawns', () => {
-  const q = withOverrides({ id: 9, objectives: [EVENT] }, { objectives: [{ kind: 'event', name: 'Escort the scout' }] });
+  const q = withOverrides({ id: 9, objectives: [{ ...EVENT, points: [] }] }, { objectives: [{ kind: 'event', name: 'Escort the scout' }] });
   assert.deepEqual(q.objectives.map((o) => [o.kind, o.id ?? null, o.text, o.points]), [['event', null, 'Escort the scout', []]]);
+});
+
+test("objectives: a list that leaves an objective with no spawns keeps QuestieDB's, every one of which has spawns", () => {
+  const q = withOverrides({ id: 9, objectives: [EVENT] }, { objectives: [{ kind: 'event', name: 'Escort the scout' }] });
+  assert.deepEqual(q.objectives, [EVENT]);
 });
 
 test('objectives: an override without the event drops it', () => {

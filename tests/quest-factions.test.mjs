@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildAggregate, readQuestData, readQuestXp } from '../tools/route.mjs';
 import { factionFields } from '../tools/forever/normalize.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const fixtures = join(import.meta.dirname, 'fixtures');
 const zones = new Map([['The Barrens', 1413], ['Stonetalon Mountains', 1442], ['Darkshore', 1439]]);
@@ -15,8 +15,8 @@ const leveling = {
 };
 const ALLIANCE_START = { uiMapId: 1439, x: 0.52, y: 0.61 };
 
-function questData() {
-  const dir = mkdtempSync(join(tmpdir(), 'taur-factions-'));
+function questData(t) {
+  const dir = tempDir(t, 'taur-factions-');
   cpSync(join(fixtures, 'quests'), join(dir, 'Horde'), { recursive: true });
   mkdirSync(join(dir, 'Alliance'));
   for (const f of ['1413.json', '1439.json', '1442.json']) {
@@ -29,8 +29,8 @@ function questData() {
 
 const startOf = (rows, id) => rows.flatMap((m) => m.quests).find((q) => q.id === id)?.starts;
 
-test('quest data: each faction reads its own folder, no faction reads both in faction order, a flat folder reads as it is', () => {
-  const dir = questData();
+test('quest data: each faction reads its own folder, no faction reads both in faction order, a flat folder reads as it is', (t) => {
+  const dir = questData(t);
   const fixtureStart = [{ uiMapId: 1439, x: 0.37, y: 0.44 }];
   const CASES = [
     { shape: 'Horde', rows: readQuestData(dir, 'Horde'), maps: 3, start: fixtureStart },
@@ -44,8 +44,8 @@ test('quest data: each faction reads its own folder, no faction reads both in fa
   }
 });
 
-test('the aggregate route builds each faction from its own quest data; the Horde guides are those of the Horde rows alone', async () => {
-  const dir = questData();
+test('the aggregate route builds each faction from its own quest data; the Horde guides are those of the Horde rows alone', async (t) => {
+  const dir = questData(t);
   const xp = await readQuestXp(join(fixtures, 'questxp'));
   const own = buildAggregate({ maps: { Horde: readQuestData(dir, 'Horde'), Alliance: readQuestData(dir, 'Alliance') }, leveling, zones, xp });
   const hordeOnly = buildAggregate({ maps: readQuestData(dir, 'Horde'), leveling, zones, xp });

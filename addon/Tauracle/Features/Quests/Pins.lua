@@ -29,7 +29,8 @@ end
 
 local function startItemText(item)
   local s = item.from and item.from[1]
-  local where = s and s.name and (" (" .. (s.kind == "object" and "in " or "drops from ") .. s.name .. ")") or ""
+  local how = s and (s.kind == "object" and "in " or s.kind == "quest" and "reward of " or "drops from ")
+  local where = s and s.name and (" (" .. how .. s.name .. ")") or ""
   return "Starts from " .. (item.name or ("item " .. tostring(item.id))) .. where
 end
 

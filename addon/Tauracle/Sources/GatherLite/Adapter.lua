@@ -31,7 +31,7 @@ ns.SourceAdapters.GatherLite = {
   probe = function()
     local objects = 0
     for _ in pairs(ns.GatherObjects or {}) do objects = objects + 1 end
-    if objects == 0 or not ns.GatherNodes then return false, "no gathering nodes vendored" end
+    if objects == 0 or not ns.GatherNodes then return false, "no gathering nodes in Tauracle_Data (node tools/data.mjs)" end
     return true, "objects=" .. objects
   end,
 }

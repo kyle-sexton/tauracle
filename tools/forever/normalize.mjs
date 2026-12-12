@@ -22,7 +22,7 @@
 //   observed (quest): objectives, extra.poi                    - what the game said; outranks everything.
 //   db2 (client tables): names, levels, item quality/slot/class/stats allocations, spells, zones, taxi, factions,
 //     talents, skills, item sets, encounters.
-//   wowhead-page: loot, sells, contains, item sources, spawns. wowhead-tooltip: names, levels, stats, objectives,
+//   wowhead-page: loot, sells, teaches, contains, item sources, spawns. wowhead-tooltip: names, levels, stats, objectives,
 //     spawns, zoneIds. wowhead-list: names, levels, envChange, zoneIds, faction, classes.
 //   questie (quest): name, level, minLevel, classes/races (0 = no restriction, left absent), objectives.
 //

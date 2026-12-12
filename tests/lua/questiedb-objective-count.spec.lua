@@ -21,6 +21,7 @@
 -- loads: addon/Tauracle/Display/MapPins.lua
 -- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Quests/Objectives.lua
+-- loads: addon/Tauracle/Sources/Quests/Port.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
 -- loads: addon/Tauracle/Sources/TauracleData/Adapter.lua
 

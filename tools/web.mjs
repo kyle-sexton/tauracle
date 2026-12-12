@@ -133,8 +133,19 @@ const updateRecord = (recordPath, change) => withLock(recordPath, async () => {
   return next;
 });
 
-/** Runs body while holding the lock file beside the shared ledger (data/refresh.json). */
-export async function withLock(ledgerPath, body) {
+const lockQueues = new Map();
+
+/** Runs body while holding the lock file beside the shared ledger (data/refresh.json); callers in one process queue. */
+export function withLock(ledgerPath, body) {
+  const before = lockQueues.get(ledgerPath) ?? Promise.resolve();
+  const run = before.then(() => withFileLock(ledgerPath, body));
+  const tail = run.catch(() => {});
+  lockQueues.set(ledgerPath, tail);
+  tail.then(() => { if (lockQueues.get(ledgerPath) === tail) lockQueues.delete(ledgerPath); });
+  return run;
+}
+
+async function withFileLock(ledgerPath, body) {
   const lock = `${ledgerPath}.lock`;
   mkdirSync(dirname(ledgerPath), { recursive: true });
   for (let tries = 0; ; tries += 1) {
@@ -155,6 +166,9 @@ export async function withLock(ledgerPath, body) {
   }
 }
 
+const BALANCE_MAX_AGE_MS = 60000;
+const BALANCE_RECHECK_MARGIN = 1000;
+
 /** Reserves one firecrawl credit in the shared ledger or throws with the limit that stops it. */
 async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits }) {
   return withLock(ledgerPath, async () => {
@@ -164,10 +178,16 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
     if (web.day !== day) Object.assign(web, { day, creditsToday: 0 });
     web.researchUsed ??= 0;
     let remaining;
-    try {
-      remaining = await remainingCredits();
-    } catch (error) {
-      throw typed('CREDIT_CHECK', `firecrawl credit check failed: ${error.message}`, { cause: error });
+    const at = now().getTime();
+    const fresh = web.balanceAt != null && at - web.balanceAt < BALANCE_MAX_AGE_MS && at >= web.balanceAt;
+    if (fresh && web.remaining - limits.floor > BALANCE_RECHECK_MARGIN) remaining = web.remaining;
+    else {
+      try {
+        remaining = await remainingCredits();
+      } catch (error) {
+        throw typed('CREDIT_CHECK', `firecrawl credit check failed: ${error.message}`, { cause: error });
+      }
+      web.balanceAt = at;
     }
     if (remaining <= limits.floor) throw typed('FLOOR', `firecrawl credits ${remaining} are at or below the floor ${limits.floor}`);
     if (budget === 'research' && limits.researchBudget != null && web.researchUsed >= limits.researchBudget) throw typed('RESEARCH_BUDGET', `research budget of ${limits.researchBudget} credits is spent`);
@@ -364,7 +384,7 @@ export function liveOptions(config = {}) {
       return { status: res.status, text: await res.text(), etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined, retryAfter: res.headers.get('retry-after') ?? undefined };
     },
     firecrawl: async (url, format = 'markdown') => {
-      const out = join(repoRoot, 'data', 'web-cache', `.firecrawl-out.${format === 'rawHtml' ? 'html' : 'md'}`);
+      const out = join(repoRoot, 'data', 'web-cache', `.firecrawl-out.${process.pid}.${randomBytes(6).toString('hex')}.${format === 'rawHtml' ? 'html' : 'md'}`);
       mkdirSync(dirname(out), { recursive: true });
       const shape = format === 'rawHtml' ? ['--format', 'rawHtml'] : ['--only-main-content'];
       const script = config.firecrawl ?? FIRECRAWL;

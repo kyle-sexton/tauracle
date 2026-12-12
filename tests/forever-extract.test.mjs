@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { contractLines, decodeCbor, storedValue, tocMetadata, writeSource } from '../tools/forever/extract/lib.mjs';
 import { bakedEntities, layExtras, policyRecords, zoneRecords } from '../tools/forever/extract/questie.mjs';
 import { dangerRecords, mobName, spellRecords as rxpSpells, taxiRecords, weightRecords } from '../tools/forever/extract/rxp.mjs';
-import { spellRecords as wtSpells } from '../tools/forever/extract/whatstraining.mjs';
+import { classRecords as wtClasses, spellRecords as wtSpells } from '../tools/forever/extract/whatstraining.mjs';
 import { objectRecords } from '../tools/forever/extract/gatherlite.mjs';
 import { scaleRecords } from '../tools/forever/extract/pawn.mjs';
 import { areaIdsByName, questRecords, zoneRecords as nextStepZones } from '../tools/forever/extract/nextstep.mjs';
@@ -77,10 +77,31 @@ test('trainer lists become spell records at their lowest level with every class 
     { id: 774, fields: { level: 1, extra: { trainerClasses: ['DRUID', 'SHAMAN'] } } },
     { id: 20549, fields: { extra: { emergency: { label: 'Warstomp', for: ['Tauren'] } } } },
   ]);
-  const wt = wtSpells({ DRUID: { 6: [{ id: 5177, cost: 100, requiredIds: [5176] }] } }, { 186: [{ spell: 2580, skill: 1, rank: 1, source: 'trainer', cost: 10 }] });
+  const wt = wtSpells({ DRUID: { 6: [{ id: 5177, cost: 100, requiredIds: [5176] }] }, PRIEST: { 10: [{ id: 19236, cost: 1500, race: 3 }] } }, {
+    ranks: { 186: [{ spell: 2580, skill: 1, rank: 1, source: 'trainer', cost: 10 }] },
+    petAbilities: { 4187: true },
+    questSpells: { DRUID: { 768: [{ races: [6, 96], level: 20, area: 1638, quests: [98362] }] } },
+    weapons: { 227: { classes: { DRUID: true, MAGE: false }, cost: 1000, trainers: { Horde: [{ npc: 3044, name: 'Miles Welsh', area: 1638, uiMapId: 1456, x: 1, y: 2 }] } } },
+  });
   assert.deepEqual(JSON.parse(JSON.stringify(wt)), [
-    { id: 5177, fields: { level: 6, extra: { trainerClasses: ['DRUID'], trainerCost: 100, requiredIds: [5176] } } },
+    { id: 5177, fields: { level: 6, extra: { trainerClasses: ['DRUID'], trainer: { DRUID: { level: 6, cost: 100, requiredIds: [5176] } } } } },
+    { id: 19236, fields: { level: 10, extra: { trainerClasses: ['PRIEST'], trainer: { PRIEST: { level: 10, cost: 1500, races: [3] } } } } },
     { id: 2580, fields: { extra: { profession: { skillLine: 186, skill: 1, rank: 1, source: 'trainer', cost: 10 } } } },
+    { id: 4187, fields: { extra: { petAbility: true } } },
+    { id: 768, fields: { extra: { questTaught: { DRUID: [{ races: [6, 96], level: 20, areas: [1638], quests: [98362] }] } } } },
+    { id: 227, fields: { extra: { weaponSkill: { classes: ['DRUID'], cost: 1000, trainers: { Horde: [{ npc: 3044, name: 'Miles Welsh', area: 1638, uiMapId: 1456, x: 1, y: 2 }] } } } } },
+  ]);
+});
+
+test('WhatsTraining\'s per-class tables become class records keyed by class id', () => {
+  const classes = wtClasses({
+    overridden: { DRUID: [[5487, 9634]] },
+    factions: { factions: { 81: { side: 2, city: true }, 609: { side: 0 } }, roles: { DRUID: { Horde: [81, 609] } } },
+    tomes: { byLevel: { 8: [{ itemId: 16302, cost: 100, family: 'Imp' }] }, taught: { 16302: 20270 } },
+  });
+  assert.deepEqual(classes, [
+    { id: 9, fields: { name: 'WARLOCK', extra: { tomes: [{ itemId: 16302, level: 8, cost: 100, family: 'Imp', taughtSpell: 20270 }] } } },
+    { id: 11, fields: { name: 'DRUID', extra: { rankGroups: [[5487, 9634]], trainerFactions: { Horde: [{ id: 81, city: true }, { id: 609, city: false }] } } } },
   ]);
 });
 

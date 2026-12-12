@@ -141,9 +141,7 @@ local function fillLook(have)
 end
 
 local function grindAt(pos)
-  local w, h = size(pos.uiMapId)
-  local spawns = ns.Mobs:Near(pos.uiMapId, pos.x, pos.y, F.GRIND_YARDS / w, F.GRIND_YARDS / h)
-  return F.GrindRate(spawns, { level = LEVEL, faction = "Horde", mob = function(npcId) return ns.Mobs:Mob(npcId) end })
+  return F.GrindAt({ source = ns.Mobs, size = size, level = LEVEL, faction = "Horde", uiMapId = pos.uiMapId, x = pos.x, y = pos.y })
 end
 
 __out = { presses = {} }

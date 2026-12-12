@@ -3,11 +3,11 @@
 // data may hold it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildAggregate, FACTIONS, questDataDir } from '../tools/route.mjs';
 import { stripObjectiveCounts, stripQuestDataCounts } from '../tools/snapshot.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const root = join(import.meta.dirname, '..');
 const P = (x, y) => ({ uiMapId: 1413, x, y });
@@ -60,8 +60,8 @@ test('stripping removes count from every objective of every kind and leaves the 
   assert.equal(stripObjectiveCounts(out).stripped, 0);
 });
 
-test('stripping a quest data folder rewrites only files holding a count, and a second run changes nothing', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'taur-strip-'));
+test('stripping a quest data folder rewrites only files holding a count, and a second run changes nothing', (t) => {
+  const dir = tempDir(t, 'taur-strip-');
   const clean = { uiMapId: 1411, quests: [{ id: 1, objectives: [{ kind: 'creature', id: 3 }] }], npcs: [] };
   writeFileSync(join(dir, '1413.json'), `${JSON.stringify(questData())}\n`);
   writeFileSync(join(dir, '1411.json'), `${JSON.stringify(clean, null, 1)}\n`);

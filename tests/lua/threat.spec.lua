@@ -118,6 +118,13 @@ describe("The expected pull around the target", function()
     i.target = 99
     expect(T.Pull(i)).to_be_nil()
   end)
+
+  it("is nil for a target friendly to the player, and a pull for the faction it is hostile to", function()
+    local horde, alliance = input(AROUND, 28), input(AROUND, 28, "Alliance")
+    horde.target, alliance.target = 4, 4
+    expect(T.Pull(horde)).to_be_nil()
+    expect(T.Pull(alliance).target.name).to_equal("Freewind Brave")
+  end)
 end)
 
 describe("A patrol counts in the pull when its path passes within its reach of the spot", function()
@@ -281,5 +288,72 @@ describe("The hostile mobs within reach of a spot, with no target (the death rec
     local around = T.Around({ spot = { uiMapId = 9, x = 0.1, y = 0.1 }, width = MAP_YARDS, height = MAP_YARDS, level = 28,
       faction = "Horde", source = source(SPOTS) })
     expect({ around.text, around.score }).to_equal({ "no hostile mob within reach", 0 })
+  end)
+end)
+
+describe("An NPC whose data spans more than SCALED_SPAN levels takes the level of the mob it stands by", function()
+  MOBS[12] = { id = 12, name = "Imp Minion", minLevel = 10, maxLevel = 58, rank = "normal", family = "Demon", react = { Horde = "hostile", Alliance = "hostile" } }
+  local SPOT = { { 1, 0.5, 0.5 }, { 12, 0.51, 0.5 } }
+
+  it("is clamped into its range, a narrow one keeps its top", function()
+    expect({ T.Level(MOBS[12], 34), T.Level(MOBS[12], 5), T.Level(MOBS[12], 70), T.Level(MOBS[2], 20), T.Level(MOBS[12]) })
+      .to_equal({ 34, 10, 58, 29, 58 })
+  end)
+
+  it("scores and names a scaled add at the target's level, not its data's top", function()
+    local pull = T.Pull(input(SPOT, 28))
+    expect(names(pull)).to_equal({ "Imp Minion" })
+    expect(near(T.PullScore(pull, 28), T.Score({ { level = 30, rank = "normal" }, { level = 30, rank = "normal" } }, 28))).to_equal(true)
+    expect(T.Warning(pull, 28, 31)).to_equal("Steelsnap is level 30 (+2) with 1 Imp Minion (30) close by: likely a 2-mob pull. Come back at 31, pull the Imp Minion first, or bring help.")
+  end)
+
+  it("reads at the player's level in the danger text", function()
+    local around = T.Around({ spot = { uiMapId = 9, x = 0.51, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28,
+      faction = "Horde", source = source({ { 12, 0.51, 0.5 } }) })
+    expect(around.text).to_equal("1 hostile mob within reach: 1 Imp Minion (28)")
+  end)
+end)
+
+describe("Who stands in the pull: no fight with a friend, no rare in waiting, one creature per spawn point", function()
+  MOBS[20] = { id = 20, name = "Elder Windshaper", minLevel = 20, maxLevel = 20, rank = "normal", family = "Humanoid", react = { Horde = "friendly", Alliance = "hostile" } }
+  MOBS[21] = { id = 21, name = "Stormherald", minLevel = 30, maxLevel = 30, rank = "rare", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[22] = { id = 22, name = "Razorsnout", minLevel = 30, maxLevel = 30, rank = "rareelite", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[23] = { id = 23, name = "Drudger", minLevel = 26, maxLevel = 26, rank = "normal", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[24] = { id = 24, name = "Foreman", minLevel = 29, maxLevel = 29, rank = "normal", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } }
+
+  it("a kill-credit target friendly to the player is no pull, hostile to the other faction it is", function()
+    local i = input({ { 20, 0.5, 0.5 } }, 9)
+    i.target = 20
+    local other = input({ { 20, 0.5, 0.5 } }, 9, "Alliance")
+    other.target = 20
+    expect({ T.Pull(i) == nil, T.Pull(other).target.name }).to_equal({ true, "Elder Windshaper" })
+  end)
+
+  it("a rare or rare elite add is not counted; a rare target still is", function()
+    expect(names(T.Pull(input({ { 1, 0.5, 0.5 }, { 21, 0.51, 0.5 }, { 22, 0.5, 0.51 } }, 28)))).to_equal({})
+    local i = input({ { 21, 0.5, 0.5 } }, 28)
+    i.target = 21
+    expect(T.Pull(i).target.rank).to_equal("rare")
+  end)
+
+  it("a mob listed on the target's own spawn point is that slot's other occupant, not an add", function()
+    expect(names(T.Pull(input({ { 1, 0.5, 0.5 }, { 23, 0.5, 0.5 } }, 28)))).to_equal({})
+  end)
+
+  it("a unique target's other spawn points are its own slots too", function()
+    expect(names(T.Pull(input({ { 1, 0.5, 0.5 }, { 1, 0.51, 0.5 }, { 23, 0.51, 0.5 } }, 28)))).to_equal({})
+    expect(names(T.Pull(input({ { 1, 0.5, 0.5 }, { 1, 0.51, 0.5 }, { 23, 0.51, 0.5 } }, 28, "Horde", false)))).to_equal({ "Steelsnap" })
+  end)
+
+  it("two mobs listed on one spawn point are one add, the stronger", function()
+    expect(names(T.Pull(input({ { 1, 0.5, 0.5 }, { 23, 0.51, 0.5 }, { 24, 0.51, 0.5 } }, 28)))).to_equal({ "Foreman" })
+  end)
+
+  it("an objective any of several mobs fills is judged at the easiest one's typical spot", function()
+    local spawns = { { 1, 0.2, 0.2 }, { 2, 0.205, 0.2 }, { 2, 0.2, 0.205 }, { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 }, { 3, 0.7, 0.7 } }
+    local q = T.Quest({ { npcs = { 1, 3 }, need = 8, mobs = { { points = { { uiMapId = 9, x = 0.2, y = 0.2 }, { uiMapId = 9, x = 0.5, y = 0.5 } } },
+      { points = { { uiMapId = 9, x = 0.7, y = 0.7 } } } } } },
+      { level = 28, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end })
+    expect({ q.pull.target.name, q.held }).to_equal({ "Galak Mauler", false })
   end)
 end)

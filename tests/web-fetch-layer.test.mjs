@@ -313,3 +313,21 @@ test('parallel fetches of one url leave one readable record', async (t) => {
   await Promise.all([1, 2, 3, 4].map(() => fetchPage(TIP, opts)));
   assert.equal(cacheRecord(TIP, opts).hash, APPLE_SHA256);
 });
+
+test('withLock queues callers in one process instead of failing them on the lock file', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'with-lock-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ledger = join(dir, 'refresh.json');
+  let inside = 0;
+  let most = 0;
+  const hold = async (i) => {
+    inside += 1;
+    most = Math.max(most, inside);
+    await new Promise((r) => setTimeout(r, 300));
+    inside -= 1;
+    return i;
+  };
+  const done = await Promise.all(Array.from({ length: 20 }, (_, i) => web.withLock(ledger, () => hold(i))));
+  assert.deepEqual(done, Array.from({ length: 20 }, (_, i) => i));
+  assert.equal(most, 1);
+});

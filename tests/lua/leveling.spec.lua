@@ -73,6 +73,13 @@ describe("The leveling tracker's numbers", function()
     expect(T.KillXp("Kobold Vermin dies, you gain 90 experience. (+45 exp Rested bonus, +9 exp group bonus)")).to_equal(99)
   end)
 
+  it("reads a kill line's mob, experience, rested and group bonus for the journal", function()
+    expect(T.Kill("Kobold Vermin dies, you gain 90 experience. (+45 exp Rested bonus, +9 exp group bonus)"))
+      .to_equal({ mob = "Kobold Vermin", xp = 90, rested = 45, group = 9 })
+    expect(T.Kill("Kobold Vermin dies, you gain 45 experience.")).to_equal({ mob = "Kobold Vermin", xp = 45, rested = 0, group = 0 })
+    expect(T.Kill("You gain 45 experience.")).to_be_nil()
+  end)
+
   it("says a level with no experience yet has none, instead of three zeros", function()
     expect(T.Lines({ levels = {} }, 12)).to_equal({ "Level 12 so far: 0s, 0 deaths; no experience yet this level" })
   end)

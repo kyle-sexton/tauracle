@@ -183,6 +183,59 @@ describe("Quests that fill a grind step, by experience per minute (7 yd/s on foo
   end)
 end)
 
+describe("An accept priced on its objective's amount", function()
+  local quest = { name = "Two Kills", starts = { at(0.007, 0) }, ends = { at(0.007, 0) },
+    objectives = { { kind = "creature", npcs = { 100 }, required = 2, points = { at(0.014, 0) } } } }
+
+  it("kills the 2 the store requires, not a guessed 8: 1 s, 60 at the giver, 1, 2 * 30 s, 1, 60 at the giver", function()
+    local c = Fill.Candidate(1, "accept", quest, { look = look(), player = { x = 0, y = 0, inst = 1 }, ctx = ctx, killSeconds = 30 })
+    expect({ c.seconds, c.xp }).to_equal({ 183, 1000 + 2 * 185 })
+  end)
+end)
+
+describe("A quest object and the pull standing over it (map 1000 yards square, 30 s a kill)", function()
+  local GUARDS = {
+    [100] = { name = "Even", minLevel = 28, maxLevel = 28, rank = "normal", react = { Horde = "hostile" } },
+    [103] = { name = "Friend", minLevel = 28, maxLevel = 28, rank = "normal", react = { Horde = "friendly" } },
+    [105] = { name = "Three Up", minLevel = 31, maxLevel = 31, rank = "normal", react = { Horde = "hostile" } },
+    [106] = { name = "Four Up", minLevel = 32, maxLevel = 32, rank = "normal", react = { Horde = "hostile" } },
+  }
+  local function guarded(spawns)
+    local source = {}
+    function source:Near(_, x, y, dx, dy)
+      local out = {}
+      for _, s in ipairs(spawns) do
+        if math.abs(s.x - x) <= dx and math.abs(s.y - y) <= dy then out[#out + 1] = s end
+      end
+      return out
+    end
+    function source:Mob(id) return GUARDS[id] end
+    return { look = look({ source = source, size = function() return 1000, 1000 end }), player = { x = 0, y = 0, inst = 1 }, ctx = ctx,
+      killSeconds = 30 }
+  end
+  local function by(npcId, yards) return { npcId = npcId, x = 0.5 + yards / 1000, y = 0.5 } end
+  local box = { kind = "object", points = { at(0.5, 0.5) } }
+
+  local CASES = {
+    { "nothing hostile in reach: 20 s a pickup", { by(103, 3), by(100, 25) }, { 40, 0 } },
+    { "one even guard (score 1): 20 s and a 30 s kill worth 185 xp a pickup", { by(100, 3) }, { 100, 370 } },
+    { "one guard three up (score 1.2^6, just under 3): kept, 185 * 1.15 = 212 xp a kill", { by(105, 3) }, { 100, 424 } },
+    { "one guard four up (score 1.2^8, over 3): left out", { by(106, 3) }, nil },
+    { "three even guards (score 1 + 2 + 3 = 6, over 3): left out", { by(100, 3), by(100, 6), by(100, 9) }, nil },
+  }
+  for _, c in ipairs(CASES) do
+    it(c[1], function()
+      local seconds, xp = Fill.Work(box, 2, guarded(c[2]))
+      expect(seconds and { seconds, xp }).to_equal(c[3])
+    end)
+  end
+
+  it("leaves a quest whose object is held out of the plan", function()
+    local held = { name = "Guarded Box", starts = { at(0.007, 0) }, ends = { at(0.007, 0) }, objectives = { box } }
+    expect(Fill.Candidate(1, "accept", held, guarded({ by(106, 3) }))).to_be_nil()
+  end)
+end)
+
 describe("The step frame on a filled grind step", function()
   local grind = { level = 28, xp = 25000, toGo = 13519, need = "needs 25000 xp into 28" }
   local function frame(rate)

@@ -82,7 +82,8 @@ for (const [name, fdb, winner, overrides] of SEEN) {
 // ---- Disagreement rules.
 
 const OBJECTIVES = [
-  ['same (kind, id) sets agree', [{ kind: 'item', id: 1 }, { kind: 'npc', id: 2 }], [{ kind: 'npc', id: 2 }, { kind: 'item', id: 1 }], false],
+  ['same (kind, id) lists in the same order agree', [{ kind: 'item', id: 1 }, { kind: 'npc', id: 2 }], [{ kind: 'item', id: 1 }, { kind: 'npc', id: 2 }], false],
+  ['the same (kind, id) set in another order disagrees: list position is the quest log index', [{ kind: 'item', id: 1 }, { kind: 'npc', id: 2 }], [{ kind: 'npc', id: 2 }, { kind: 'item', id: 1 }], true],
   ['a missing entry disagrees', [{ kind: 'item', id: 1 }, { kind: 'item', id: 3 }], [{ kind: 'item', id: 1 }], true],
   ['an extra entry disagrees', [{ kind: 'item', id: 1 }], [{ kind: 'item', id: 1 }, { kind: 'item', id: 3 }], true],
   ['same id, other kind disagrees', [{ kind: 'item', id: 1 }], [{ kind: 'object', id: 1 }], true],

@@ -17,7 +17,6 @@ import { tooltipUrl } from './lib/tooltip.mjs';
 import { pageUrl } from './pages.mjs';
 
 const DAY_MS = 86400000;
-const READ = new Set(['new', 'updated', 'unconfirmed']);
 const readJson = (path, fallback) => {
   try {
     return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
@@ -83,7 +82,7 @@ export function staleOf({ root, overridesDir, lists = {}, limits = LIMITS }) {
     const pfailed = pageManifest.types?.[type]?.failed ?? [];
     if (seen || pfailed.length) {
       const failedIds = new Set(pfailed.map((f) => f.id));
-      const candidates = [...listed.values()].filter((r) => r.fields?.envChange === undefined || READ.has(r.fields.envChange));
+      const candidates = [...listed.values()];
       entry.page = { candidates: candidates.length, neverFetched: candidates.filter((r) => !seen?.[r.id] && !failedIds.has(r.id)).length, failed: byClass(pfailed.map((f) => {
         const failure = cacheRecord(pageUrl(type, f.id), pageCache)?.failure;
         return { code: f.code, reason: failure?.reason, at: failure?.at, transient: failure?.transient };

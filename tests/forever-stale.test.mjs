@@ -46,13 +46,13 @@ test('stale counts never-fetched ids, failures by class with their retry time, a
     failed: { transient: { count: 1 }, permanent: { count: 1, from: '2026-12-09T00:00:00.000Z', to: '2026-12-09T00:00:00.000Z', nextRun: 0 } },
     lastFull: '2026-12-01T00:00:00.000Z', build: '1.60.1:aaaa',
   });
-  assert.deepEqual(stale.types.npc.page, { candidates: 3, neverFetched: 1, failed: { transient: { count: 0 }, permanent: { count: 1, from: null, to: null, nextRun: 1 } } });
+  assert.deepEqual(stale.types.npc.page, { candidates: 5, neverFetched: 3, failed: { transient: { count: 0 }, permanent: { count: 1, from: null, to: null, nextRun: 1 } } });
   assert.deepEqual(stale.types.npc.list, { lastComplete: '2026-12-03T00:00:00.000Z', failedSlices: 0 });
   assert.deepEqual(stale.consensus.failed, { transient: { count: 1 }, permanent: { count: 1, from: '2026-12-08T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z', nextRun: 0 } });
   assert.deepEqual(formatStale(stale), [
     'stale',
     '  npc tooltip: listed=5 never-fetched=1 failed transient=1 (next run) permanent=1 (after 2026-12-09T00:00:00.000Z) last-full=2026-12-01T00:00:00.000Z build=1.60.1:aaaa',
-    '  npc page: candidates=3 never-fetched=1 failed transient=0 (next run) permanent=1 (1 next run)',
+    '  npc page: candidates=5 never-fetched=3 failed transient=0 (next run) permanent=1 (1 next run)',
     '  npc list: last-complete=2026-12-03T00:00:00.000Z failed-slices=0',
     '  consensus: failed transient=1 (next run) permanent=1 (after 2026-12-08T00:00:00.000Z)',
   ]);

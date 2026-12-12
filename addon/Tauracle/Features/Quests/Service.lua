@@ -8,13 +8,15 @@ local function ask(method, ...)
 end
 
 local Quests = {}
+local RACE_BITS = { [95] = 2 ^ 32, [96] = 2 ^ 33 }
 
 function Quests:Player()
   return {
     level = api.PlayerLevel() or 1,
-    raceBit = 2 ^ ((api.PlayerRaceId() or 1) - 1), classBit = 2 ^ ((api.PlayerClassId() or 1) - 1),
+    raceBit = RACE_BITS[api.PlayerRaceId() or 1] or 2 ^ ((api.PlayerRaceId() or 1) - 1), classBit = 2 ^ ((api.PlayerClassId() or 1) - 1),
     faction = api.PlayerFaction(), done = api.IsQuestCompleted, inLog = api.IsQuestInLog,
     skill = function(id) return api.SkillRank(id) end, knows = function(id) return api.KnowsSpell(id) end,
+    items = api.ItemCount and function(id) return api.ItemCount(id) end or nil,
     blacklist = ns.QuestiePolicy and ns.QuestiePolicy.blacklist or {},
   }
 end

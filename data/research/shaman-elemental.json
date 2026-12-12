@@ -1,17 +1,17 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-10",
   "class": "SHAMAN",
   "spec": "Elemental",
   "sources": [
-    {"id": "S1", "title": "Mobalytics - Shaman Leveling Guide (Level 1-60), WoW Forever (Enhancement, by Tiqqle); used for the talent tree's max ranks and class-wide facts", "url": "https://mobalytics.gg/wow-forever/classes/shaman-leveling-guide", "published": "2026-11-12 (updated)", "forever": true},
-    {"id": "S2", "title": "Icy Veins - WoW Forever Enhancement Shaman Leveling Guide", "url": "https://www.icy-veins.com/wow-forever/enhancement-shaman-leveling", "published": "2026-11-13 (updated)", "forever": true},
-    {"id": "S3", "title": "Icy Veins - WoW Forever Elemental Shaman Leveling Guide", "url": "https://www.icy-veins.com/wow-forever/elemental-shaman-leveling", "published": "2026-11-04 (updated)", "forever": true},
-    {"id": "S4", "title": "Icy Veins - WoW Forever Restoration Shaman Leveling Guide", "url": "https://www.icy-veins.com/wow-forever/restoration-shaman-leveling", "published": "2026-11-04 (updated)", "forever": true},
+    {"id": "S1", "title": "Mobalytics - Shaman Leveling Guide (Level 1-60), WoW Forever (Enhancement, by Tiqqle); used for the talent tree's max ranks and class-wide facts", "url": "https://mobalytics.gg/wow-forever/classes/shaman-leveling-guide", "published": "2026-12-04 (updated)", "forever": true},
+    {"id": "S2", "title": "Icy Veins - WoW Forever Enhancement Shaman Leveling Guide", "url": "https://www.icy-veins.com/wow-forever/enhancement-shaman-leveling", "published": "2026-12-07 (updated)", "forever": true},
+    {"id": "S3", "title": "Icy Veins - WoW Forever Elemental Shaman Leveling Guide", "url": "https://www.icy-veins.com/wow-forever/elemental-shaman-leveling", "published": "2026-11-20 (updated)", "forever": true},
+    {"id": "S4", "title": "Icy Veins - WoW Forever Restoration Shaman Leveling Guide", "url": "https://www.icy-veins.com/wow-forever/restoration-shaman-leveling", "published": "2026-11-16 (updated)", "forever": true},
     {"id": "S5", "title": "Kami Labs - Elemental Shaman Levelling Build (Level 10-60)", "url": "https://kami-labs.fr/en/wow-forever/build-chaman-elementaire-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
     {"id": "S6", "title": "Kami Labs - Enhancement Shaman Levelling Build (Level 10-60)", "url": "https://kami-labs.fr/en/wow-forever/build-chaman-amelioration-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
     {"id": "S7", "title": "Kami Labs - Restoration Shaman Levelling Build (Level 10-60)", "url": "https://kami-labs.fr/en/wow-forever/build-chaman-restauration-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
     {"id": "S8", "title": "Method - WoW Forever Shaman Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-shaman-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
-    {"id": "S9", "title": "Warcraft Tavern - Shaman Leveling Guide (builds written for the level-30 beta)", "url": "https://www.warcrafttavern.com/forever/guides/shaman-leveling/", "published": "not shown", "forever": true},
+    {"id": "S9", "title": "Warcraft Tavern - Shaman Leveling Guide (Elemental and Enhancement builds now reach level 60, Restoration only 35; the intro still calls them level-30 beta builds)", "url": "https://www.warcrafttavern.com/forever/guides/shaman-leveling/", "published": "not shown", "forever": true},
     {"id": "S10", "title": "Blizzard forums - WoW: Forever Hotfixes, November 10, 2026 entry (thread post #6 by Kaivax)", "url": "https://us.forums.blizzard.com/en/wow/t/2403040/6", "published": "2026-11-11", "forever": true}
   ],
   "talents": [
@@ -90,7 +90,7 @@
     "source": "S3"
   },
   "armor": ["Cloth", "Leather", "Mail", "Shields"],
-  "armorNote": {"text": "S3's crafted leveling pieces are Leatherworking leather (Stormrider's and Totemic Leather sets); S5's crafted selection mixes leather and cloth (Leatherworking and Tailoring). Mail from level 40 (stated in S1 for the class). Shields: Shaman can use a one-hander and shield (S8); no Elemental source names a leveling shield.", "source": "S3,S5,S1,S8"},
+  "armorNote": {"text": "S3's crafted leveling pieces are Leatherworking leather (Stormrider's, Totemic and Skycaller's Leather pieces) plus Skycaller's Mail Boots at 40+; S5's crafted selection mixes leather and cloth (Leatherworking and Tailoring). Mail from level 40 (stated in S1 for the class). Shields: Shaman can use a one-handed weapon and shield (S8); no Elemental source names a leveling shield.", "source": "S3,S5,S1,S8"},
   "weapons": [
     {"type": "Staves", "note": "Most of S3's named caster weapons: Crescent Staff, Wind Rider Staff, Staff of the Purifier, Apprentice's Spellstaff.", "source": "S3"},
     {"type": "Two-Handed Maces", "note": "S3: visit a weapon trainer in Orgrimmar or Ironforge early to unlock two-handed Maces and Axes, since many have strong caster stats in Forever. Trainers: Thunder Bluff and Ironforge.", "source": "S3,S1"},
@@ -109,13 +109,12 @@
     {"text": "The November 10 hotfix notes say the beta's Shock and Lightning Bolt changes were aimed at Elemental; the hotfix itself changed only Enhancement talents.", "source": "S10"}
   ],
   "disagreements": [
-    {"topic": "Stat priority", "sides": ["S3: Spell Damage > Crit > Hit > Intellect > MP5 > Spirit > Stamina.", "S9 (beta): Spell Damage / Intellect > Crit > Stamina / Spirit > Armor."]},
-    {"topic": "Lava Burst", "sides": ["S9 (level-30 beta): lists Lava Burst as a level-30 talent-tree ability and builds the mid-level rotation around it.", "S1's tree view and S5's order have no Lava Burst talent; Lightning Mastery sits in the 30-point slot."]}
+    {"topic": "Stat priority", "sides": ["S3: Spell Damage > Crit > Hit > Intellect > MP5 > Spirit > Stamina.", "S9: Spell Damage > Crit > Intellect > Spirit > Stamina > Armor."]}
   ],
   "gaps": [
-    {"text": "S3 and S4 were last updated 2026-11-04 and give gear advice only up to the beta cap of 30. No Elemental-specific gear past 30 was found.", "source": null},
+    {"text": "S3 (updated 2026-11-16 and 2026-11-20) now covers gear from 30 to 60 (weapon table and quest pickups to 54+); this file records weapon types only, not individual items.", "source": null},
     {"text": "S5's per-point order was decoded from its calculator link, not read as a printed list; the decoding matches S5's printed range lists and S3's key levels.", "source": null},
-    {"text": "Whether Lava Burst exists as a talent at launch was not settled by any post-launch source.", "source": null},
+    {"text": "No source now lists a Lava Burst talent: S9, which listed it at 30 for the beta, now ends its Elemental abilities with Lightning Mastery (talent) at 40, matching S1's tree view and S5's order.", "source": null},
     {"text": "No numeric stat weights for Elemental in any Forever source.", "source": null},
     {"text": "No post-launch Elemental talent change was found in Blizzard's Forever hotfix thread entries for November 9-17 (https://us.forums.blizzard.com/en/wow/t/2403040); its Elemental-related Shaman entries are bug fixes (Lightning Overload damage for Lightning Bolt corrected, Lightning Mastery visual).", "source": null}
   ]

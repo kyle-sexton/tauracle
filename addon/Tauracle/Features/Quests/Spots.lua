@@ -2,7 +2,7 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
-local Spots = { MERGE_YARDS = 60, CAP = 2000, PER_CAVE = 3, CAVES = 200 }
+local Spots = { MERGE_YARDS = 60, SEED_YARDS = 250, CAP = 2000, PER_CAVE = 3, CAVES = 200 }
 
 local CAVE_WORDS = { "cave", "cavern", "mine", "den", "grotto", "crypt", "burrow", "tunnel", "hollow", "lair", "pit",
   "catacomb", "barrow", "underground", "depths", "warren" }
@@ -108,11 +108,31 @@ local function seed(method, ...)
   return answer and answer.value
 end
 
+local agreed, agreedFrom = {}, nil
+local function agrees(spot, questId, index)
+  if agreedFrom ~= ns.Sources then agreed, agreedFrom = {}, ns.Sources end
+  local key = Spots.Key(questId, index)
+  if agreed[key] ~= nil then return agreed[key] end
+  local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", questId)
+  local o = answer and answer.value and answer.value.objectives and answer.value.objectives[index]
+  local places = o and ns.QuestObjectives and ns.QuestObjectives.Places(o) or {}
+  local ok = #places == 0
+  for _, p in ipairs(places) do
+    local x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y)
+    if x and near(spot, { x = x, y = y, inst = inst }, Spots.SEED_YARDS) then
+      ok = true
+      break
+    end
+  end
+  agreed[key] = ok
+  return ok
+end
+
 function Spots:Best(questId, index, unverified)
   local own = self:Own()[Spots.Key(questId, index)]
   if type(own) == "table" and own.x then return own, "own" end
   local shipped = seed("Spot", questId, index)
-  if shipped then return shipped, "seed" end
+  if shipped and agrees(shipped, questId, index) then return shipped, "seed" end
   local share = ns.QuestShare
   if share then
     local spot, senders = share:Spot(Spots.Key(questId, index))

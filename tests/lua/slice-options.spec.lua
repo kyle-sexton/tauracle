@@ -49,7 +49,7 @@ local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, surviv
 local PHASE25 = { deathArrow = true, routePins = true, flightTimers = true, levelingTracker = true }
 -- The step frame's lock and combat hiding, in the Route group, off by default; its stops on the way and grind fill, on.
 local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false, routeTurnIns = true, routeFlightPaths = true,
-  routeGrindFill = true }
+  routeGrindFill = true, routeGroupQuests = false }
 -- The automatic gear check, in the Gear group, on by default.
 local GEAR = { gearAutoCheck = true }
 -- The route's training stops, in the Training and Talents group, on by default.

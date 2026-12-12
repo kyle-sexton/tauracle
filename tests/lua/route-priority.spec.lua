@@ -157,6 +157,15 @@ describe("Training stops a hearth or flight away", function()
     expect(s.text).to_equal("Train Ferocious Bite: fly to Thunder Bluff")
   end)
 
+  it("flies to the trainer nearest the flight's landing, not the one a straight line from the player favors", function()
+    local landing = { x = 500, y = 20000, inst = 1 }
+    local hana = far(262560, "Mulgore", { flight = "Thunder Bluff, Mulgore", landing = landing })
+    hana.world = { x = 500, y = 19300, inst = 1 }
+    local turak = far(3033, "Thunder Bluff", { flight = "Thunder Bluff, Mulgore", landing = landing })
+    turak.world = { x = 500, y = 20100, inst = 1 }
+    expect(Port.Priority(input({ training = bite, trainers = { hana, turak } })).id).to_equal("tauracle:train:3033")
+  end)
+
   it("takes the hearth over a flight, to the trainer the hearth reaches", function()
     local s = Port.Priority(input({ training = bite, hearth = { ready = true, place = "Nighthaven" },
       trainers = { far(3033, "Thunder Bluff", { flight = true }), far(12042, "Moonglade", { places = { Nighthaven = true } }) } }))
@@ -495,5 +504,47 @@ describe("Turn-ins on the way", function()
     expect(Port.OnTheWay(walk, { { x = 1000, y = 500, inst = 1 } })).to_equal(0)
     expect(Port.OnTheWay(walk, { { x = 0, y = 0, inst = 2 } })).to_equal(math.huge)
     expect(Port.TURNIN_DETOUR).to_equal(400)
+  end)
+end)
+
+describe("Stops on a map neither the player nor the next step is on", function()
+  local from = { x = 0, y = 0, inst = 1 }
+  local next = { x = 9000, y = 0, inst = 1 }
+  local function work(map, x, zone)
+    return { questId = 1062, questName = "Goblin Invaders", place = "Venture Co. Logger", why = "nearby", zone = zone,
+      point = { uiMapId = map, x = 0.5, y = 0.5 }, world = { x = x, y = 10, inst = 1 } }
+  end
+  local function red(map, x)
+    return { questId = 1136, questName = "Frostmaw", zone = "Thunder Bluff", point = { uiMapId = map, x = 0.5, y = 0.5 }, world = { x = x, y = 10, inst = 1 } }
+  end
+  local function case(o)
+    return input({ stops = false, player = from, step = next, maps = { [1440] = true, [1441] = true }, turnIns = true, goal = "complete",
+      work = o.work, red = o.red, turnins = o.turnins })
+  end
+
+  it("leaves an open objective by the straight line of a long trip, far from both ends", function()
+    expect(Port.Priority(case({ work = { work(1442, 4500, "Stonetalon Mountains") } }))).to_be_nil()
+  end)
+
+  it("keeps one across a border near the player and names its zone", function()
+    local s = Port.Priority(case({ work = { work(1442, 300, "Stonetalon Mountains") } }))
+    expect(s.id).to_equal("tauracle:work:1062")
+    expect(s.reason).to_equal("Finish Goblin Invaders: Venture Co. Logger (in Stonetalon Mountains, on your way)")
+  end)
+
+  it("keeps one on the player's or the step's map as before", function()
+    expect(Port.Priority(case({ work = { work(1440, 4500, "Ashenvale") } })).reason).to_equal("Finish Goblin Invaders: Venture Co. Logger (on your way)")
+  end)
+
+  it("puts a far passed red quest on the Later: line, not on the way", function()
+    local s, _, later = Port.Priority(case({ red = { red(1456, 4500) } }))
+    expect(s).to_be_nil()
+    expect(later.text).to_equal("Later: pick up Frostmaw (Thunder Bluff)")
+    expect(Port.Priority(case({ red = { red(1456, 8700) } })).reason).to_equal("Pick up Frostmaw (passed when it was too high; in Thunder Bluff, on your way)")
+  end)
+
+  it("leaves a turn-in far from both ends", function()
+    local keg = { questId = 819, questName = "Chen's Empty Keg", point = { uiMapId = 1413, x = 0.5, y = 0.5 }, world = { x = 4500, y = 10, inst = 1 } }
+    expect(Port.Priority(case({ turnins = { keg } }))).to_be_nil()
   end)
 end)

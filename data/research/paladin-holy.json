@@ -1,15 +1,15 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-10",
   "class": "PALADIN",
   "spec": "Holy",
   "sources": [
     {"id": "S1", "title": "Icy Veins - WoW Forever Holy Paladin Leveling Guide", "url": "https://www.icy-veins.com/wow-forever/holy-paladin-leveling", "published": "2026-11-16 (updated)", "forever": true},
     {"id": "S2", "title": "Kami Labs - Holy Paladin Levelling Build (Level 10-60); talents and order taken from the Icy Veins leveling guide", "url": "https://kami-labs.fr/en/wow-forever/build-paladin-sacre-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
-    {"id": "S3", "title": "Mobalytics - WoW Forever Paladin Leveling Guide (talent calculator with all three trees and max ranks)", "url": "https://mobalytics.gg/wow-forever/classes/paladin-leveling-guide", "published": "2026-11-12 (updated)", "forever": true},
+    {"id": "S3", "title": "Mobalytics - WoW Forever Paladin Leveling Guide (talent calculator with all three trees and max ranks)", "url": "https://mobalytics.gg/wow-forever/classes/paladin-leveling-guide", "published": "2026-12-04 (updated)", "forever": true},
     {"id": "S4", "title": "Method - WoW Forever Paladin Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-paladin-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S5", "title": "Warcraft Tavern - Paladin Leveling Guide (builds written for the level-30 beta cap)", "url": "https://www.warcrafttavern.com/forever/guides/paladin-leveling/", "published": "not shown", "forever": true},
-    {"id": "S6", "title": "Zockify - WoW Forever Paladin Leveling Guide (Holy/Prot alternative build)", "url": "https://www.zockify.com/forever/paladin/leveling/", "published": "2026-11-12 (updated)", "forever": true},
-    {"id": "S7", "title": "Zockify - WoW Forever Paladin Talent Calculator and talent changes", "url": "https://www.zockify.com/forever/paladin/talents/", "published": "2026-11-03 (updated)", "forever": true}
+    {"id": "S6", "title": "Zockify - WoW Forever Paladin Leveling Guide (Holy/Prot alternative build)", "url": "https://www.zockify.com/forever/paladin/leveling/", "published": "2026-11-24 (updated)", "forever": true},
+    {"id": "S7", "title": "Zockify - WoW Forever Paladin Talent Calculator and talent changes", "url": "https://www.zockify.com/forever/paladin/talents/", "published": "2026-12-05 (updated)", "forever": true}
   ],
   "talents": [
     {"level": 10, "talent": "Benediction", "tree": "Retribution", "rank": 1, "source": "S2,S1"},
@@ -68,7 +68,7 @@
     {"text": "Per-level order decoded from S2's embedded calculator order string (one letter per point, levels 10-60), then checked against S2's own level-range summary and text: every range matches (10-19 Benediction 5, Conviction 3, Improved Judgement 2; 20-29 Spiritual Focus 5, Reverence 2, Healing Light 1, Pursuit of Justice 2; 30-39 Healing Light 2, Illumination 5, Oath of Light, Infusion of Light 2; 40-49 Holy Conduit 2, Holy Shock, Boundless Light 2, Divine Favor, Consecrated Ground, Holy Power 3; 50-60 Holy Power 2, Light's Vigil, Consecrated Ground, Improved Seals 2, Divine Intellect 5). S2 says the build is taken from S1. Totals 34 Holy / 12 Retribution / 5 Protection.", "source": "S2"},
     {"text": "Trees and max ranks from S3's calculator: Holy Spiritual Focus 5, Reverence 2, Healing Light 3, Illumination 5, Oath of Light 1, Infusion of Light 2, Holy Conduit 2, Holy Shock 1, Boundless Light 2, Divine Favor 1, Consecrated Ground 2, Holy Power 5, Light's Vigil 1, Improved Seals 5; Retribution Benediction 5, Conviction 3, Improved Judgement 2, Pursuit of Justice 2; Protection Divine Intellect 5. Holy Shock needs 20 Holy points and Light's Vigil 30 Holy points plus Holy Shock (S1 tooltips); the order meets both at 42 and 52.", "source": "S3,S1"},
     {"text": "S1's reasoning: early on you rarely need Holy healing, so spend the first points in Retribution (Benediction for mana, Conviction and Improved Judgement to reach Pursuit of Justice), then path through Holy as you start healing groups. Consecrated Ground and Improved Seals are taken for damage.", "source": "S1"},
-    {"text": "Forever moved Divine Intellect into Protection. Spiritual Focus went to 5 ranks and also covers Light's Vigil; Reverence is 2 ranks; Improved Seals is 5 ranks and raises all Seal and Judgement damage by 15%. Oath of Light replaces Blessing of Light (raises your healing on one sworn ally). Holy Power also gives Holy Strike its larger crit bonus.", "source": "S7,S1"},
+    {"text": "Forever moved Divine Intellect into Protection. Spiritual Focus went to 5 ranks and also covers Light's Vigil; Reverence is 2 ranks; Improved Seals is 5 ranks and raises all Seal and Judgement damage by 15%. Oath of Light replaces Blessing of Light (raises your healing on one sworn ally). Holy Power raises the critical-strike healing bonus of Holy spells; build 1.60.1.70707 replaced its earlier Holy Shock and Holy Strike crit chance.", "source": "S7,S1"},
     {"text": "S1's milestone table lists Holy Shock (talent) at 41, one level earlier than the S2 order; S1 was updated on 2026-11-16 after S2's capture (2026-11-12), so S1's current order may differ slightly.", "source": "S1,S2"}
   ],
   "statPriority": [
@@ -98,7 +98,7 @@
     {"text": "Holy does not come online properly until Holy Shock; after that it plays like Protection (Consecration on packs). Shockadin rotation: Seal of Righteousness, pull with Holy Shock, Judgement, Consecration in melee, Holy Strike, all on cooldown.", "source": "S5"},
     {"text": "Milestones: 10 Lay on Hands; 20 Verigan's Fist (Alliance, The Test of Righteousness) or Wolfsbane (Horde, Old Fire-Eye); 30 Cloak of the Divine Storm (Alliance); 34 Divine Shield; 40 mount class quest; 41 Holy Shock; 52 Light's Vigil; 60 epic mount quest.", "source": "S1"},
     {"text": "Professions: Blacksmithing with Mining is strongly recommended for a spell power build, since it gives access to far more Spell Power gear; Cooking for Well Fed XP food.", "source": "S5,S4"},
-    {"text": "Race note: Humans are slightly favored for Holy at endgame (The Human Spirit, +10% Spirit).", "source": "S3"}
+    {"text": "Race note: Humans are slightly favored for Holy at endgame (The Human Spirit increases mana regeneration).", "source": "S3"}
   ],
   "disagreements": [
     {"topic": "Whether to level as Holy at all", "sides": ["S5: leveling as a healer is not recommended; a Shockadin build is the exception.", "S1: Holy can become a fairly solid leveling spec through Spell Power scaling.", "S4 and S3: level as Retribution and use a second spec (Dual Specialization at 40, 50 gold) for healing; S4 suggests moving into Holy after Pursuit of Justice."]},
@@ -108,6 +108,6 @@
   "gaps": [
     {"text": "S1 shows its talents on a level slider; the capture showed only the level-10 point (Benediction 1), so the per-level order comes from S2's copy of S1's build, dated 2026-11-12, four days before S1's last update.", "source": null},
     {"text": "No Forever source gives numeric stat weights for Holy.", "source": null},
-    {"text": "S6's Holy/Prot point order loads from a script and was not read; only the levels its text names were used.", "source": null}
+    {"text": "S6 now shows its Holy/Prot point order on the page (Holy through Holy Shock at 30, then mostly Protection); this file follows S2's order, so only the levels S6's text names are used.", "source": null}
   ]
 }

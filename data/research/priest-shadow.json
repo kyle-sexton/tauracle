@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-10",
   "class": "PRIEST",
   "spec": "Shadow",
   "sources": [
@@ -7,7 +7,7 @@
       "id": "S1",
       "title": "Mobalytics - WoW Forever Priest Leveling Guide (Level 1-60), Shadow (by Twicks); its calculator also shows all three trees with max ranks",
       "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide",
-      "published": "2026-11-13 (updated; first published 2026-10-21)",
+      "published": "2026-12-04 (updated; first published 2026-10-21)",
       "forever": true
     },
     {
@@ -21,21 +21,21 @@
       "id": "S3",
       "title": "Icy Veins - WoW Forever Shadow Priest Leveling Guide",
       "url": "https://www.icy-veins.com/wow-forever/shadow-priest-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-17 (updated)",
       "forever": true
     },
     {
       "id": "S4",
       "title": "Method - WoW Forever Priest Leveling Guide & Talents (by Amaxagon)",
       "url": "https://www.method.gg/wow-forever/wow-forever-priest-leveling-guide-and-talents",
-      "published": "2026-11-14 (updated)",
+      "published": "2026-12-05 (updated)",
       "forever": true
     },
     {
       "id": "S5",
       "title": "Mobalytics - WoW Forever Priest Leveling Guide by Yumytv (Discipline 1-39, Shadow 40+)",
       "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide-yumytv",
-      "published": "2026-11-15 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     },
     {
@@ -563,10 +563,10 @@
     {
       "topic": "Leveling path",
       "sides": [
-        "S1, S2 and S3 (main build): Shadow from level 10, Shadowform at 42.",
+        "S1, S2 and S3's No Respec Path: Shadow from level 10, Shadowform at 42.",
         "S5: Discipline-heavy build 10-39 (23 Discipline / 0 Holy / 7 Shadow at 39), then respec at the trainer at 40 for a full Shadow tree.",
         "S4: its own build to 39 (not decoded), then respec to Shadow at 40.",
-        "S3 'Respec at 40 Route' option: 2 Wand Specialization, 5 Spirit Tap, 5 Twin Disciplines, 3 Mental Strength, 3 Meditation, then Shadow, and respec at 40 for Shadowform; more mana-efficient early but costs 1 gold, and each respec costs more."
+        "S3's recommendation, its Meditation Until 40 Path: 2 Wand Specialization, 5 Spirit Tap, 5 Twin Disciplines, 3 Mental Strength, 3 Meditation, then Shadow, and respec at 40 to its Respec at 40 Path for Shadowform; more mana-efficient early but costs 1 gold, and each respec costs more."
       ]
     },
     {

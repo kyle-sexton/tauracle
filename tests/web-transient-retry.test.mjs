@@ -251,3 +251,18 @@ for (const row of OLD) {
     }
   });
 }
+
+test('the Firecrawl balance is read once a minute while it is far above the floor, and before every credit near it', async (t) => {
+  const pages = (n, from) => Array.from({ length: n }, (_, i) => `https://www.wowhead.com/forever/npc=${from + i}`);
+  const far = sandbox(t, { plain: times(4, { status: 403, text: '' }), credits: times(4, 50000) });
+  for (const url of pages(3, 1)) await fetchPage(url, far.opts);
+  assert.equal(far.calls.credits, 1);
+  assert.equal(far.ledger().remaining, 49997);
+  far.advance(MINUTE);
+  await fetchPage(pages(1, 9)[0], far.opts);
+  assert.equal(far.calls.credits, 2);
+
+  const near = sandbox(t, { plain: times(3, { status: 403, text: '' }), credits: times(3, 1100) });
+  for (const url of pages(3, 1)) await fetchPage(url, near.opts);
+  assert.equal(near.calls.credits, 3);
+});

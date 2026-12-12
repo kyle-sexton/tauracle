@@ -108,7 +108,10 @@ end
 
 function ClientApi.ErrorCount() return errorCount end
 
-function ClientApi.HasBit(mask, bitValue) return bit.band(mask, bitValue) ~= 0 end
+function ClientApi.HasBit(mask, bitValue)
+  if bitValue >= 4294967296 then return math.floor(mask / bitValue) % 2 == 1 end
+  return bit.band(mask % 4294967296, bitValue) ~= 0
+end
 
 function ClientApi.IsEventKnown(event)
   if C_EventUtils and C_EventUtils.IsEventValid then return C_EventUtils.IsEventValid(event) == true end

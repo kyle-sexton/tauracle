@@ -66,7 +66,7 @@ ns.SourceAdapters.RestedXPWeights = {
   provides = { LevelingValue = LevelingValue },
   probe = function()
     local count = #(ns.RXPStatWeights or {})
-    if count == 0 then return false, "no RestedXP stat weights vendored" end
+    if count == 0 then return false, "no RestedXP stat weights in Tauracle_Data (node tools/data.mjs)" end
     return true, "sets=" .. count
   end,
 }
