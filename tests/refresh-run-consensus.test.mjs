@@ -36,6 +36,7 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
     gameRunning: () => game,
     findClaudePath: async () => 'C:/bin/claude.exe',
     claudeExtra: [],
+    workBranch: 'feat/wow-forever-addon',
     fetchOptions: () => ({}),
     prepareWorktree: () => {},
     research: async () => [],

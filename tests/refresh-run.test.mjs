@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { writePlan } from '../tools/plan.mjs';
 import { checkDue, readLedger } from '../tools/refresh.mjs';
-import { claudeArgs, failingTestNames, fillPrompt, findClaude, HOLD_CHANGE_MAX, runRefresh, scrubPaths, takeRunLock, writeLog } from '../tools/refresh-run.mjs';
+import { claudeArgs, failingTestNames, fillPrompt, findClaude, HOLD_CHANGE_MAX, runRefresh, scrubPaths, takeRunLock, workBranchOf, writeLog } from '../tools/refresh-run.mjs';
 
 const root = join(import.meta.dirname, '..');
 const feral = JSON.parse(readFileSync(join(root, 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -70,6 +70,7 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
     gameRunning: () => state.game,
     findClaudePath: async () => state.claude,
     claudeExtra: [],
+    workBranch: 'feat/wow-forever-addon',
     fetchOptions: () => ({}),
     promptTemplate: () => readFileSync(join(root, 'tools', 'refresh-research-prompt.md'), 'utf8'),
     prepareWorktree: (path, repo) => calls.push({ step: 'prepare', args: [path, repo] }),
@@ -586,6 +587,24 @@ for (const [name, onClaude, why] of [
     assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, PENDING_A);
   });
 }
+
+test('the run commits, merges and pushes on the work branch it is given', async (t) => {
+  const { deps, calls } = sandbox(t, { changed: [URL_A], out: { ...CHANGED_OVERRIDES, 'git symbolic-ref': 'feat/next\n' } });
+  assert.equal((await runRefresh({ ...deps, workBranch: 'feat/next' })).code, 0);
+  const ran = steps(calls);
+  for (const s of [/^git worktree add .* feat\/next$/, /^git merge --ff-only /, /^git commit .* -- data\/overrides$/, /^git push origin feat\/next$/]) assert.ok(ran.some((x) => s.test(x)), String(s));
+  assert.ok(!ran.some((s) => s.includes('feat/wow-forever-addon')));
+});
+
+test('refreshBranch names the work branch, the example config\'s value is the default, and main is refused', () => {
+  const example = JSON.parse(readFileSync(join(root, 'tauracle.config.example.json'), 'utf8'));
+  assert.equal(workBranchOf({}), 'feat/wow-forever-addon');
+  assert.equal(workBranchOf(example), workBranchOf({}));
+  assert.equal(workBranchOf({ refreshBranch: 'feat/next' }), 'feat/next');
+  for (const bad of ['main', 'master', 'refs/heads/main', '', '--mirror', '+feat/x', 'a:main', 3]) {
+    assert.throws(() => workBranchOf({ refreshBranch: bad }), /refreshBranch in tauracle\.config\.json/, String(bad));
+  }
+});
 
 test('a taken refresh branch name gets a suffix, and its worktree too', async (t) => {
   const { deps, calls, worktree } = sandbox(t, { changed: [URL_A], out: { 'git branch --list': `${BRANCH}\n${BRANCH}-data\n` } });
