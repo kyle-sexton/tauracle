@@ -32,6 +32,12 @@ export function localBuild({ wowRoot, product = PRODUCT }) {
   return { product, version: row.Version, buildKey: row['Build Key'] };
 }
 
+/** The TOC interface number of a client version. */
+export function interfaceOf(version) {
+  const [major, minor, patch] = version.split('.').map(Number);
+  return major * 10000 + minor * 100 + patch;
+}
+
 /**
  * The local build plus `wago`: { version, buildConfig, createdAt, latest } for wago's entry with the same build key,
  * or null when wago does not list it. `web` is tools/web.mjs fetchPage options; the build list is cached for

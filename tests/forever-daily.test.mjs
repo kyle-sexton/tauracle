@@ -71,6 +71,7 @@ test('day 1 reads everything; day 2 makes no tooltip request and spends one list
   const d1 = await w.day();
   assert.equal(d1.code, 0, d1.lines.join('\n'));
   assert.deepEqual({ tooltips: d1.tooltips, listCredits: d1.listCredits, pageCredits: d1.pageCredits }, { tooltips: 20, listCredits: 1, pageCredits: 20 });
+  assert.ok(!d1.lines.some((l) => l.includes('## Interface')), 'the addon TOC names this client');
   assert.deepEqual(d1.ran, ['db2', 'spell-supersede', 'foreverdb', 'consensus-all'], 'first day: the build-gated and weekly steps run; consensus-all covers consensus');
   assert.ok(d1.lines.some((l) => /^step tooltips gate=daily cost=free exit=0 requests=20 \(nether\.wowhead\.com:20\) credits=0 skipped=0 ms=\d+/.test(l)), d1.lines.join('\n'));
   assert.ok(d1.lines.includes('  npc tooltip: listed=20 never-fetched=0 failed transient=0 (next run) permanent=0 last-full=2026-12-04T05:00:00.000Z build=1.60.1.71091:aaaa'), d1.lines.join('\n'));
@@ -88,6 +89,7 @@ test('day 1 reads everything; day 2 makes no tooltip request and spends one list
   w.setBuild();
   const d3 = await w.day();
   assert.deepEqual({ tooltips: d3.tooltips, credits: d3.credits }, { tooltips: 20, credits: 1 }, 'conditional re-check of every tooltip; no page is bought again');
+  assert.ok(d3.lines.some((l) => /^step build .* client interface=16002 differs from "## Interface: 16001" in addon\/Tauracle\/Tauracle\.toc$/.test(l)), d3.lines.join('\n'));
   assert.deepEqual(d3.ran, ['db2', 'spell-supersede', 'foreverdb', 'consensus']);
 
   w.next();

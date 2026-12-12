@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadedFiles, scanActingCalls } from './addon-scan.mjs';
-import { loadConfig, repoRoot } from './config.mjs';
+import { loadConfig, repoRoot, tocInterface } from './config.mjs';
 
-const FOREVER_INTERFACE = 16001;
+const FOREVER_INTERFACE = tocInterface();
 
 const subdirs = (dir) => readdirSync(dir).filter((d) => statSync(join(dir, d)).isDirectory()).sort();
 
