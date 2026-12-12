@@ -186,6 +186,22 @@ describe("Quest log triage", function()
     log[#log], log[#log - 1] = nil, nil
   end)
 
+  it("judges a reward against the gear worn now, so one that became or stopped being an upgrade moves its quest", function()
+    setup()
+    local upgrade = false
+    ns.Facade.Gear = { EvaluateItem = function() return { isUpgrade = upgrade } end }
+    entry(602, { name = "Grey With Mail", level = 9 })
+    rewards[602] = { links = { "[Mail]" }, missing = 0, money = 0 }
+    local seen = {}
+    for i, now in ipairs({ false, true, false }) do
+      upgrade = now
+      seen[i] = sorted(Tauracle.Quests:Triage(), 602)
+    end
+    ns.Facade.Gear = nil
+    log[#log] = nil
+    expect(seen).to_equal({ "abandon: grey, off the route", "keep: reward [Mail] is an upgrade", "abandon: grey, off the route" })
+  end)
+
   it("keeps a quest it would abandon when its open objectives or turn-in are on the way, in Horde and Alliance zones", function()
     setup()
     MAPS[1440], MAPS[1436] = "Ashenvale", "Westfall"
