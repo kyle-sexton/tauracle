@@ -88,7 +88,7 @@ test('--compare prints one scored set when it matches the raw stats, and raw alo
 });
 
 test('--compare Pawn --character reads one character\'s save only', () => {
-  const r = run('--compare', 'Pawn', '--wtf', compareWtf, '--character', 'Sarkus');
+  const r = run('--compare', 'Pawn', '--wtf', compareWtf, '--character', 'Alicechar');
   assert.equal(r.stdout.trim(), 'addon=Pawn items=1 agree=1 disagree=0 skipped=0');
 });
 

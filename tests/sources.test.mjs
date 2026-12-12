@@ -16,14 +16,14 @@ function sandbox(t) {
   return wtf;
 }
 
-const turok = (wtf) => join(wtf, 'Account', '1', 'Realm', 'Turok-Earthwalker');
+const turok = (wtf) => join(wtf, 'Account', '1', 'Realm', 'Turok-Realm');
 
 test('check counts replaced originals still enabled, a missing entry counting as enabled', (t) => {
   const wtf = sandbox(t);
   const rows = checkSources(wtf, REPLACED);
   const byName = Object.fromEntries(rows.map((r) => [r.character, r]));
-  assert.deepEqual(byName['Turok-Earthwalker'].enabled, ['GatherLite', 'Pawn', 'Questie', 'RXPGuides']);
-  assert.deepEqual(byName['Sarkus-Moonshade'].enabled, []);
+  assert.deepEqual(byName['Turok-Realm'].enabled, ['GatherLite', 'Pawn', 'Questie', 'RXPGuides']);
+  assert.deepEqual(byName['Alicechar-Realm'].enabled, []);
 });
 
 test('disable turns off only the replaced originals and leaves every other line as it was', (t) => {
@@ -92,5 +92,5 @@ test('--check lists Questie, QuestieDB and QuestieTrace as replaced, so a re-ena
   for (const name of ['Questie', 'QuestieDB', 'QuestieTrace']) assert.ok(replaced.includes(name), name);
   const run = spawnSync(process.execPath, [tool, '--check', '--wtf', wtf], { encoding: 'utf8' });
   assert.equal(run.status, 0);
-  assert.match(run.stdout, /^character=Turok-Earthwalker duplicates=\d+ enabled=.*\bQuestie,QuestieDB\b/m);
+  assert.match(run.stdout, /^character=Turok-Realm duplicates=\d+ enabled=.*\bQuestie,QuestieDB\b/m);
 });

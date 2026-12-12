@@ -29,7 +29,7 @@ function wtfWith(t, source) {
   const dir = join(wtf, 'Account', '12345#1', 'SavedVariables');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'Tauracle.lua'), source);
-  mkdirSync(join(wtf, 'Account', '12345#1', 'Moonshade', 'Turok-Earthwalker', 'SavedVariables'), { recursive: true });
+  mkdirSync(join(wtf, 'Account', '12345#1', 'Realm', 'Turok-Realm', 'SavedVariables'), { recursive: true });
   return wtf;
 }
 
