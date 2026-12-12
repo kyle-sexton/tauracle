@@ -139,6 +139,16 @@ export function rehomeGuide(steps) {
   return steps;
 }
 
+/** Throws when a box of REFRAMED.forever or OVERLAPPING is not the client's (`frames`): a patch moved that map. */
+export function checkTypedFrames(frames) {
+  const boxes = [...Object.entries(REFRAMED).map(([id, r]) => [id, r.forever]), ...Object.entries(OVERLAPPING).map(([id, r]) => [id, [r.left, r.top, r.w, r.h]])];
+  for (const [id, [left, top, w, h]] of boxes) {
+    const [from, to] = [frames.toWorld(Number(id), 0, 0), frames.toWorld(Number(id), 1, 1)];
+    const client = from && to ? [from.x, from.y, from.x - to.x, from.y - to.y] : [];
+    if (![left, top, w, h].every((v, i) => Math.abs(v - client[i]) < 0.1)) throw new Error(`map ${id} is typed as ${[left, top, w, h]} in tools/route.mjs and the client has ${client.map(round4)}`);
+  }
+}
+
 export const RELABEL_YARDS = 40;
 const UNANIMOUS = 3;
 
@@ -903,6 +913,7 @@ export function compileInstalled(addons, maps, { frames = clientFrames(), store 
   const files = ['npc.jsonl', 'object.jsonl'].map((f) => join(store, f));
   const records = (f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
   const spawnsNear = frames && files.every((f) => existsSync(f)) ? spawnIndex(files.flatMap(records), frames) : undefined;
+  if (frames) checkTypedFrames(frames);
   const questStore = join(store, 'quest.jsonl');
   const sides = existsSync(questStore) ? new Map(records(questStore).map((r) => [r.id, r.fields?.faction])) : undefined;
   if (!spawnsNear) console.error('no client map frames or Forever store: guide points keep the maps RestedXP wrote');
