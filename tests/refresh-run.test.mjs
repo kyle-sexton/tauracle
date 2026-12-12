@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { writePlan } from '../tools/plan.mjs';
 import { checkDue, readLedger } from '../tools/refresh.mjs';
 import { claudeArgs, failingTestNames, fillPrompt, findClaude, HOLD_ADD_MAX, reportedBranch, runRefresh, takeRunLock, worktreeOf, writeLog } from '../tools/refresh-run.mjs';
 
@@ -23,8 +24,9 @@ const BUILT_FILES = ['addon/Tauracle_Data/Zones.lua', 'addon/Tauracle/Generated/
  *  Steps: a node script's file name, `npm test main|worktree`, `git <args after -C repo>`, or `claude`. `fail` and
  *  `out` map a step prefix (the longest that matches) to its exit code and stdout. `git switch` moves the branch
  *  `git symbolic-ref` reports; each call records the branch it ran on. `store` adds data/forever/store and a build whose
- *  data.mjs, plan.mjs and route.mjs write "new" over the "old" files. */
-function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0, changed = [], failStep, fail = {}, out = {}, claudeOut, store = false } = {}) {
+ *  data.mjs, plan.mjs and route.mjs write "new" over the "old" files. `onClaude` gets the ctx when claude runs;
+ *  `realPlan` runs the real writePlan for plan.mjs. */
+function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0, changed = [], failStep, fail = {}, out = {}, claudeOut, store = false, onClaude = () => {}, realPlan = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-run-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(join(root, 'tests', 'fixtures', 'addons'), join(dir, 'AddOns'), { recursive: true });
@@ -33,7 +35,7 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
   const worktree = join(dirname(dir), `${basename(dir)}-refresh-2026-12-04`).replaceAll('\\', '/');
   if (store) {
     write(join(dir, 'data', 'forever', 'store', 'zone.jsonl'), '');
-    for (const f of BUILT_FILES) write(join(dir, f), 'old');
+    for (const f of BUILT_FILES.filter((f) => !realPlan || basename(f) !== 'Plan.lua')) write(join(dir, f), 'old');
   }
   const calls = [];
   const state = {
@@ -76,9 +78,14 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
       const switched = step.match(/^git switch (?:-C )?(\S+)$/);
       if (switched) state.out['git symbolic-ref'] = `${switched[1]}\n`;
       if (store && step === 'data.mjs') { state.compiled = true; write(join(args[args.indexOf('--out') + 1], 'Tauracle_Data', 'Zones.lua'), 'new'); }
+      if (realPlan && step === 'plan.mjs') {
+        const { refused } = await writePlan({ specsPath: ctx.specsPath, repo: dir, liveDir: ctx.liveDir, now: ctx.now, dest: join(dir, 'addon', 'Tauracle', 'Generated', 'Plan.lua') });
+        return { code: refused.length ? 1 : 0, stdout: '', stderr: refused.join('\n') };
+      }
       if (state.compiled && step === 'plan.mjs') write(join(dir, 'addon', 'Tauracle', 'Generated', 'Plan.lua'), 'new');
       if (state.compiled && step === 'route.mjs') write(join(dir, 'addon', 'Tauracle_RouteHorde', args.includes('--aggregate') ? 'Aggregate.lua' : 'Route.lua'), 'new');
       if (file === 'git') assert.deepEqual(args.slice(0, 2), ['-C', dir], 'every git call names the main checkout');
+      if (step === 'claude') onClaude(ctx);
       if (step === 'claude') return { code: state.claudeCode, stdout: state.claudeOut, stderr: '' };
       const code = pick(state.fail, step) ?? 0;
       return { code, stdout: pick(state.out, step) ?? `${step} ok`, stderr: code ? 'boom' : '' };
@@ -187,10 +194,54 @@ test('failing tests in the refresh worktree leave the branch unmerged and the pa
   const { ctx, deps, calls } = sandbox(t, { changed: [URL_A], fail: { 'npm test worktree': 1 } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
-  assert.deepEqual(steps(calls), [...BUILD, 'claude', 'git worktree list --porcelain', 'prepare', 'npm test worktree', 'plan.mjs']);
+  assert.deepEqual(steps(calls), [...BUILD, 'claude', 'git worktree list --porcelain', 'prepare', 'npm test worktree']);
   assert.ok(lines.some((l) => / verify failed: refresh\/2026-12-04 stays unmerged; 1 page\(s\) stay pending/.test(l)));
   assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, PENDING_A);
   assert.equal(readLedger(ctx.ledgerPath).pendingMerge, undefined);
+});
+
+const REJECTED = { ...feral, asOf: '2026-12-04', talents: [{ ...feral.talents[0], talent: 'Rejected Talent' }] };
+const liveFeral = (ctx) => join(ctx.liveDir, 'druid-feral.json');
+const planOf = (dir) => readFileSync(join(dir, 'addon', 'Tauracle', 'Generated', 'Plan.lua'), 'utf8');
+
+for (const [name, opts] of [
+  ['tests failing in the refresh worktree', { fail: { 'npm test worktree': 1 } }],
+  ['tests failing after the merge', { fail: { 'npm test main': 1 } }],
+  ['a merge conflict', { fail: { 'git merge --ff-only': 128, 'git merge --no-edit': 1 } }],
+  ['a failed claude run', { claudeCode: 1 }],
+]) {
+  test(`${name}: the research claude wrote leaves the live copy and the game's Plan.lua`, async (t) => {
+    const { dir, ctx, deps } = sandbox(t, { changed: [URL_A], store: true, realPlan: true, onClaude: (c) => write(liveFeral(c), REJECTED), ...opts });
+    const before = `${JSON.stringify({ ...feral, asOf: '2026-12-01' })}\n`;
+    write(liveFeral(ctx), before);
+    assert.equal((await runRefresh(deps)).code, 1);
+    assert.ok(!planOf(dir).includes('Rejected Talent'));
+    assert.match(planOf(dir), /researchAsOf = "2026-12-01"/);
+    assert.equal(readFileSync(liveFeral(ctx), 'utf8'), before);
+    assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, PENDING_A);
+  });
+}
+
+test('a tested branch that waits a night and then fails takes its research out of the live copy and Plan.lua', async (t) => {
+  const { dir, ctx, deps, state } = sandbox(t, {
+    changed: [URL_A], realPlan: true, out: { 'git status': ' M tools/plan.mjs\n' }, onClaude: (c) => write(liveFeral(c), REJECTED),
+  });
+  await runRefresh(deps);
+  assert.ok(planOf(dir).includes('Rejected Talent'), 'research whose tests passed is used while its branch waits');
+  Object.assign(state, { claude: null, fail: { 'npm test main': 1 } });
+  state.out['git status'] = '';
+  assert.equal((await runRefresh(deps)).code, 1);
+  assert.ok(!planOf(dir).includes('Rejected Talent'));
+  assert.ok(!existsSync(liveFeral(ctx)));
+});
+
+test('a run that died while claude edited leaves no edit to the next run', async (t) => {
+  const { dir, ctx, deps, state } = sandbox(t, { changed: [URL_A], realPlan: true, onClaude: (c) => { write(liveFeral(c), '{ "asOf": '); throw new Error('power cut'); } });
+  await assert.rejects(runRefresh(deps), /power cut/);
+  state.claude = null;
+  assert.equal((await runRefresh(deps)).code, 0);
+  assert.ok(!existsSync(liveFeral(ctx)));
+  assert.match(planOf(dir), /researchAsOf = "2026-11-17"/);
 });
 
 for (const [name, opts, why] of [

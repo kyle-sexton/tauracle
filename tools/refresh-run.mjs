@@ -311,7 +311,6 @@ export async function runRefresh(deps = {}) {
   const git = (args) => run('git', ['-C', repo, ...args], { cwd: repo });
   const failTail = (r) => { for (const l of tail(`${r.stdout}\n${r.stderr}`)) lines.push(`  ${l}`); };
   let code = 0;
-  let planned = false;
   const failedSteps = new Set();
   const failingTests = new Set();
   const heldBranches = [];
@@ -325,6 +324,25 @@ export async function runRefresh(deps = {}) {
   };
   const day = () => now().toISOString().slice(0, 10);
   const headBranch = async () => (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout.trim();
+
+  const kept = join(dirname(ctx.liveDir), 'before-claude');
+  const planFile = join(repo, 'addon', 'Tauracle', 'Generated', 'Plan.lua');
+  /** Keeps the live research and Plan.lua while claude's edits are neither landed nor refused. */
+  const keepResearch = () => {
+    rmSync(kept, { recursive: true, force: true });
+    mkdirSync(ctx.liveDir, { recursive: true });
+    cpSync(ctx.liveDir, join(kept, 'research'), { recursive: true });
+    if (existsSync(planFile)) cpSync(planFile, join(kept, 'Plan.lua'));
+  };
+  /** Puts the kept live research back; `plan` also the kept Plan.lua, since plan.mjs refuses research older than the plan on disk. */
+  const restoreResearch = ({ plan = false } = {}) => {
+    if (!existsSync(kept)) return;
+    rmSync(ctx.liveDir, { recursive: true, force: true });
+    cpSync(join(kept, 'research'), ctx.liveDir, { recursive: true });
+    if (plan && existsSync(join(kept, 'Plan.lua'))) cpSync(join(kept, 'Plan.lua'), planFile);
+    rmSync(kept, { recursive: true, force: true });
+    log('research', "claude's edits are out; the live research before them is back");
+  };
 
   /** Merges a tested refresh branch into WORK_BRANCH here: 'waiting' (not now), 'merged', or 'failed' (left as is). */
   const merge = async ({ branch }) => {
@@ -344,12 +362,10 @@ export async function runRefresh(deps = {}) {
       return 'failed';
     }
     log('merge', `${branch} into ${WORK_BRANCH} (${how})`);
-    planned = true;
     if ((await node('plan', 'plan.mjs')) && (await npmTest('merge', repo))) return 'merged';
     const back = await git(['reset', '--keep', before]);
     log('merge', `failed: tests fail after the merge; reset --keep ${before} exit=${back.code}; ${branch} stays`);
     if (back.code) failTail(back);
-    await node('plan', 'plan.mjs');
     return 'failed';
   };
 
@@ -386,9 +402,12 @@ export async function runRefresh(deps = {}) {
       fail('merge');
       await updateLedger(ctx, (l) => ({ pendingMerge: undefined, pendingResearch: mergePages(l.pendingResearch ?? [], entry.pages) }));
       log('merge', `${entry.pages.length} page(s) back to pending for the next run`);
+      restoreResearch({ plan: true });
+      await node('plan', 'plan.mjs');
       return outcome;
     }
     await updateLedger(ctx, { pendingMerge: undefined });
+    rmSync(kept, { recursive: true, force: true });
     await push();
     const removed = await git(['worktree', 'remove', entry.worktree]);
     log('cleanup', `worktree remove ${entry.worktree} exit=${removed.code}`);
@@ -539,6 +558,7 @@ export async function runRefresh(deps = {}) {
 
   let check;
   try {
+    if (!readLedger(ctx.ledgerPath).pendingMerge) restoreResearch();
     check = checkDue(ctx);
   } catch (error) {
     log('check', `failed: ${error.message}`);
@@ -586,7 +606,9 @@ export async function runRefresh(deps = {}) {
     }
     const entry = { branch, worktree, pages };
     await updateLedger(ctx, { pendingResearch: [], pendingMerge: entry });
-    if ((await land(entry)) === 'waiting') log('merge', `${branch} waits for the next run`);
+    if ((await land(entry)) !== 'waiting') return;
+    log('merge', `${branch} waits for the next run`);
+    if (!gameRunning()) await node('plan', 'plan.mjs');
   };
 
   const earlier = readLedger(ctx.ledgerPath);
@@ -603,13 +625,14 @@ export async function runRefresh(deps = {}) {
     } else {
       const date = now().toISOString().slice(0, 10);
       writeFileSync(promptPath, fillPrompt(promptTemplate(), { repo, date, pages, cacheRoot: ctx.cacheRoot }));
+      keepResearch();
       log('claude', `start ${claude} pages=${pages.length}`);
       const r = await run(claude, claudeArgs(promptPath, claudeExtra), { cwd: repo, timeout: claudeTimeout, shell: /\.(cmd|bat)$/i.test(claude) });
       log('claude', `exit=${r.code}`);
       for (const l of tail(`${r.stdout}\n${r.stderr}`)) lines.push(`  ${l}`);
       if (r.code === 0) await verifyAndLand(reportedBranch(r.stdout), pages);
       else { log('claude', `failed: ${pages.length} page(s) stay pending for the next run`); fail('claude'); }
-      if (r.code === 0 && !planned && !gameRunning()) await node('plan', 'plan.mjs');
+      if (!readLedger(ctx.ledgerPath).pendingMerge) restoreResearch();
     }
   } else {
     log('claude', 'not needed: no guide text changed');
