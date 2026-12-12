@@ -158,11 +158,15 @@ export function failingTestNames(text) {
   return [...names];
 }
 
-/** `text` with the checkout's path made repo-relative and any other absolute path replaced by <path>. */
+/** `text` with the checkout's path made repo-relative, any other absolute path replaced by <path> (the game folder's too,
+ *  whose default has spaces), and no account or character folder. */
 export function scrubPaths(text, repo) {
   let out = text;
   for (const r of new Set([repo, repo.replaceAll('\\', '/'), repo.replaceAll('/', '\\')])) out = out.split(r).join('.');
-  return out.replace(/file:\/\/\/(?=\.)/g, '').replace(/\b[A-Za-z]:[\\/][^\s'"`)]*/g, '<path>');
+  return out.replace(/file:\/\/\/(?=\.)/g, '')
+    .replace(/WTF[\\/]+Account[\\/]+[^'"`\r\n]*/g, 'WTF/Account/<account>')
+    .replace(/\b[A-Za-z]:[\\/][^'"`\r\n]*?[\\/]_forever_[^\s'"`)]*/g, '<path>')
+    .replace(/\b[A-Za-z]:[\\/][^\s'"`)]*/g, '<path>');
 }
 
 /** The issue body of a failed or held run: repo-relative paths only. */

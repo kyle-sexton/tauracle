@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { writePlan } from '../tools/plan.mjs';
 import { checkDue, readLedger } from '../tools/refresh.mjs';
-import { claudeArgs, failingTestNames, fillPrompt, findClaude, HOLD_CHANGE_MAX, runRefresh, takeRunLock, writeLog } from '../tools/refresh-run.mjs';
+import { claudeArgs, failingTestNames, fillPrompt, findClaude, HOLD_CHANGE_MAX, runRefresh, scrubPaths, takeRunLock, writeLog } from '../tools/refresh-run.mjs';
 
 const root = join(import.meta.dirname, '..');
 const feral = JSON.parse(readFileSync(join(root, 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -374,6 +374,16 @@ test('tests failing on changed outputs commit them only on a held refresh/<date>
   assert.ok(body.includes('**Failing tests:**\n- `Desperate Prayer ends at High Priest Rohan`\n\n'), 'each failing test once, without its duration');
   assert.ok(body.includes('./tests/route-residual.test.mjs:139:107'), 'a checkout path is repo-relative');
   assert.ok(!body.includes(dir) && !/\b[A-Za-z]:[\\/]/.test(body), 'no machine path reaches the issue');
+});
+
+test('no account, character or game folder name reaches an issue, in a path with spaces and either slash', () => {
+  const save = 'C:/Program Files (x86)/World of Warcraft/_forever_/WTF/Account/12345678#1/91/Some-Char/SavedVariables/Tauracle.lua';
+  for (const path of [save, save.replaceAll('/', '\\'), save.replaceAll('/', '\\\\'), `D:/Own Games/WoW/${save.slice(save.indexOf('WTF'))}`]) {
+    const out = scrubPaths(`Error: no macros-cache.txt beside ${path}\n  path: '${path}' }\nnext line`, 'D:/r/tauracle');
+    for (const secret of ['12345678', 'Some-Char', 'Program', 'Warcraft', '_forever_']) assert.ok(!out.includes(secret), `${secret} in ${out}`);
+    assert.match(out, /^Error: no macros-cache\.txt beside .*\n {2}path: '.*' }\nnext line$/);
+  }
+  assert.equal(scrubPaths('missing C:\\Program Files (x86)\\World of Warcraft\\_forever_\\Interface\\AddOns\\Pawn', 'D:/r/tauracle'), 'missing <path>');
 });
 
 test('a clean run with changed outputs tests, commits them on the work branch, pushes, and closes the open issue', async (t) => {
