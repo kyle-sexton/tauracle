@@ -137,7 +137,7 @@ const FIELDS = [
  * itemSource = { [itemId] = sources }, start, end }, each the winner's value with its citation left in the JSON; counts
  * = overrides per kind. A field no rule settled ({ unresolved: true }) has no winner and is left out, as is a
  * low-confidence one (lowConfidence: its winner's points lie on a continent or world map only), and so is one `reject`
- * (questId, field, override) refuses (itemSourceForOthers). A field of no known kind throws.
+ * (questId, field, override) refuses (itemSourceForOthers, itemPlacesOnFriendly, itemSourceRareSpawn). A field of no known kind throws.
  */
 export function compileQuestOverrides(overrides, { reject = () => false } = {}) {
   const quests = {};
@@ -198,6 +198,34 @@ export function itemSourceForOthers(store) {
 }
 
 const BOSS = 3;
+
+const RARES = new Set([2, 4]);
+const RARE_DROP = 10;
+const SURE_OBJECT = 50;
+
+/**
+ * compileQuestOverrides' `reject` from the store: an itemSource winner that adds only rare-spawn mobs (classification
+ * RARES), each dropping the item less than RARE_DROP percent of the time, to objects one of which holds it at least
+ * SURE_OBJECT percent, so QuestieDB's sources stand. Rocket Car Parts (5798, quest 1110) lie in the Shimmering Flats'
+ * rubble; Vile Sting (5937), a rare elite of 35, drops one 2.5% of the time, and as a source it held the quest to 37. A
+ * mob of any other rank stays, since it may stand guard at the object: Klaven Mortwake at his journal (2359).
+ */
+export function itemSourceRareSpawn(store) {
+  const rows = (name) => {
+    const file = join(store, `${name}.jsonl`);
+    return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  };
+  const rank = new Map(rows('npc').map((r) => [r.id, r.fields?.extra?.classification]));
+  const sources = new Map(rows('item').map((r) => [r.id, r.fields?.sources ?? []]));
+  return (questId, field, override) => {
+    const item = Number(/^itemSource:(\d+)$/.exec(field)?.[1]);
+    const named = item && Array.isArray(override.value) ? override.value : [];
+    const chance = (kind, id) => sources.get(item)?.find((s) => s.kind === kind && s.id === id)?.chance;
+    const mobs = named.filter((v) => v.kind === 'npc');
+    return mobs.length > 0 && mobs.every((m) => RARES.has(rank.get(m.id)) && chance('drop', m.id) < RARE_DROP)
+      && named.some((v) => v.kind === 'object' && chance('object', v.id) >= SURE_OBJECT);
+  };
+}
 
 const anyOf = (...rules) => (...args) => rules.some((rule) => rule(...args));
 
@@ -321,7 +349,7 @@ export async function writePlan({
     const picked = pickResearch(s, { repo, liveDir });
     return { ...buildPlan(s, picked.research, shared, barRoles?.items), from: picked.from };
   });
-  const { quests, counts } = compileQuestOverrides(existsSync(overridesPath) ? readJson(overridesPath) : {}, { reject: anyOf(itemSourceForOthers(store), itemPlacesOnFriendly(store)) });
+  const { quests, counts } = compileQuestOverrides(existsSync(overridesPath) ? readJson(overridesPath) : {}, { reject: anyOf(itemSourceForOthers(store), itemPlacesOnFriendly(store), itemSourceRareSpawn(store)) });
   const questSummary = { count: Object.keys(quests).length, counts };
   const refused = olderThanDisk(await readPlanFile(dest), plans);
   if (refused.length) return { plans, refused, quests: questSummary };

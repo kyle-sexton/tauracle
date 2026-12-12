@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPlan, compileBestArmor, expandItems, itemPlacesOnFriendly, itemSourceForOthers, renderPlanLua } from '../tools/plan.mjs';
+import { buildPlan, compileBestArmor, expandItems, itemPlacesOnFriendly, itemSourceForOthers, itemSourceRareSpawn, renderPlanLua } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
@@ -238,6 +238,28 @@ test('an item location placed only on its droppers friendly to both factions is 
     assert.equal(reject('1', 'location:item:5', at([1451, 0.3, 0.3])), false, 'a boss the data marks friendly');
     assert.equal(reject('713', 'location:npc:15184', at([1451, 0.478, 0.396])), false, 'only item locations');
     assert.equal(reject('1', 'location:item:6', at([1454, 0.5, 0.5])), false, 'a friendly NPC the store names no dropper of the item');
+  } finally {
+    rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test('an item source that adds only a rare spawn\'s rare drop to an object that holds the item is refused; a common-rank mob, a likely drop or an unlikely object keeps it', () => {
+  const store = mkdtempSync(join(tmpdir(), 'taur-rare-'));
+  const jsonl = (name, rows) => writeFileSync(join(store, `${name}.jsonl`), rows.map((r) => JSON.stringify(r)).join('\n'));
+  try {
+    jsonl('npc', [[5937, 2], [7053, 1], [8, 4]].map(([id, classification]) => ({ id, fields: { extra: { classification } } })));
+    const drop = (id, chance) => ({ kind: 'drop', id, chance }), object = (id, chance) => ({ kind: 'object', id, chance });
+    jsonl('item', [[5798, [drop(5937, 2.5), object(1, 100)]], [2, [drop(7053, 2), object(1, 100)]], [3, [drop(8, 40), object(1, 100)]],
+      [4, [drop(8, 2), object(1, 5)]], [5, [drop(8, 2), drop(7053, 2), object(1, 100)]], [6, [object(1, 100)]]].map(([id, sources]) => ({ id, fields: { sources } })));
+    const reject = itemSourceRareSpawn(store);
+    const source = (item, ...npcs) => reject('1', `itemSource:${item}`, { value: [...npcs.map((id) => ({ kind: 'npc', id })), { kind: 'object', id: 1 }] });
+    assert.equal(source(5798, 5937), true, 'Vile Sting beside Rocket Car Rubble');
+    assert.equal(source(2, 7053), false, 'an elite that is always there');
+    assert.equal(source(3, 8), false, 'a rare spawn likely to drop it');
+    assert.equal(source(4, 8), false, 'an object that seldom holds it');
+    assert.equal(source(5, 8, 7053), false, 'a common-rank mob among the droppers');
+    assert.equal(source(6, 8), false, 'a drop chance the store does not name');
+    assert.equal(source(6), false, 'no mob to refuse');
   } finally {
     rmSync(store, { recursive: true, force: true });
   }
