@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-04",
+  "asOf": "2026-12-12",
   "class": "HUNTER",
   "spec": "Beast Mastery",
   "sources": [
@@ -14,7 +14,7 @@
       "id": "S1",
       "title": "Mobalytics - WoW Forever Hunter Leveling Guide (Level 1-60) (by Feor)",
       "url": "https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide",
-      "published": "2026-11-18 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     },
     {
@@ -42,21 +42,21 @@
       "id": "S5",
       "title": "Icy Veins - WoW Forever Beast Mastery Hunter Leveling Guide (by Impakt)",
       "url": "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-16 (updated)",
       "forever": true
     },
     {
       "id": "S6",
       "title": "Icy Veins - WoW Forever Marksmanship Hunter Leveling Guide (by Impakt)",
       "url": "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-16 (updated)",
       "forever": true
     },
     {
       "id": "S7",
       "title": "Icy Veins - WoW Forever Survival Hunter Leveling Guide (by Veramos)",
       "url": "https://www.icy-veins.com/wow-forever/survival-hunter-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-20 (updated)",
       "forever": true
     },
     {
@@ -84,7 +84,7 @@
       "id": "S11",
       "title": "mmonster - WoW Forever Macros: rules, commands, macros by class",
       "url": "https://mmonster.co/wow-forever/guides/macros",
-      "published": "2026-11-03 (updated)",
+      "published": "2026-11-18 (updated)",
       "forever": true
     },
     {
@@ -98,7 +98,7 @@
       "id": "S14",
       "title": "Mobalytics - WoW Forever Hunter Leveling Guide by Sanctum: keep pet Growl off and Bite on in a dungeon group (MEDIUM)",
       "url": "https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide-sanctum",
-      "published": "2026-11-12 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     }
   ],
