@@ -30,6 +30,16 @@
       "ids": [211875, 212763],
       "reason": "Season of Discovery rune creatures RXPGuides names only in its SoD class guides: the Decayed Elemental (211875) the shaman summons with the Rot Totem (Guides/SoD/Shaman.lua), which Wowhead also sights in Orgrimmar, and the Sadistic Fiend (212763) the warlock meets in the cave at Silverpine 56.6,46.4 (Guides/SoD/Warlock.lua). The store has no loot for either, and RXPGuides' Forever guides and dangerousMobs.lua never name them.",
       "check": "UNVERIFIED in game: target-scan the Dead Fields at Silverpine 43-45,20-22 and Grimson the Pale's spot at 58.4,44.8; a Decayed Elemental or Sadistic Fiend standing there with no totem used puts its id back."
+    },
+    {
+      "ids": [15467, 219177],
+      "reason": "Omen, the Lunar Festival's boss: the store's Forever quest Elune's Blessing (8868, zone Lunar Festival) has the player 'Summon Omen, defeat him', so he stands at his Moonglade points only while the festival runs and players summon him.",
+      "check": "UNVERIFIED in game: outside the Lunar Festival, target-scan Omen's points in Moonglade; an Omen standing there puts the ids back."
+    },
+    {
+      "ids": [9297, 9521, 9526, 9527],
+      "reason": "The flight masters' Enraged Wyvern, Felbat, Gryphon and Hippogryph (level 55): the store has no loot for any and sights them over many zones, 285 of their 329 points within 5 map percent of a flight master, and the one source of standing spawns places none. They read as the guards a flight master calls when attacked; the master, counted where he stands, keeps the spot's danger.",
+      "check": "UNVERIFIED in game: target-scan beside the other side's flight master (as the Horde Bera Stonehammer in Tanaris, as the Alliance Gringer in Stranglethorn Vale) before anyone attacks; an Enraged flight mount standing there puts its id back."
     }
   ]
 }
