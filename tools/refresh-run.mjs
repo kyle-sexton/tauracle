@@ -158,6 +158,15 @@ export function failingTestNames(text) {
   return [...names];
 }
 
+/** Tests that may skip on the built checkout: their data comes from a play session (the in-game dump, the journal) or no
+ *  longer exists (the vendored copies Tauracle_Data replaced). */
+const MAY_SKIP = /^(pin on real data: |the headless dump matches the in-game dump |bar replay: )/;
+
+/** "<name> (skipped: <reason>)" of each test node --test's spec reporter marks skipped, but for MAY_SKIP. */
+function skippedTests(text) {
+  return [...text.matchAll(/^\s*﹣ (.+?)(?: \([\d.]+m?s\))?(?: # (.*))?\s*$/gm)].filter((m) => !MAY_SKIP.test(m[1])).map((m) => `${m[1]} (skipped: ${m[2] ?? 'no reason given'})`);
+}
+
 /** `text` with the checkout's path made repo-relative, any other absolute path replaced by <path> (the game folder's too,
  *  whose default has spaces), and no account or character folder. */
 export function scrubPaths(text, repo) {
@@ -307,12 +316,16 @@ export async function runRefresh(deps = {}) {
   const failingTests = new Set();
   const heldBranches = [];
   const fail = (step) => { code = 1; failedSteps.add(step); };
+  /** npm test in `cwd`: true on a pass. In this checkout, which holds the game data, a test skipped for missing data fails it. */
   const npmTest = async (step, cwd) => {
     const r = await run('npm', ['test'], { cwd, timeout: testTimeout, shell: process.platform === 'win32' });
     log(step, `npm test exit=${r.code}`);
     if (r.code) failTail(r);
     for (const name of failingTestNames(`${r.stdout}\n${r.stderr}`)) failingTests.add(name);
-    return r.code === 0;
+    const skipped = cwd === repo ? skippedTests(r.stdout) : [];
+    if (skipped.length) log(step, `failed: ${skipped.length} test(s) skipped for missing data`);
+    for (const name of skipped) { lines.push(`  ${name}`); failingTests.add(name); }
+    return r.code === 0 && !skipped.length;
   };
   const day = () => now().toISOString().slice(0, 10);
   const headBranch = async () => (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout.trim();

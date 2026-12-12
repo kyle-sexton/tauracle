@@ -537,6 +537,29 @@ test('a failed route compile in the rebuild puts the last good build back and ru
   assert.ok(lines.some((l) => / data failed: the build chain stopped; the last good build is back$/.test(l)));
 });
 
+const SKIPPED = '  ﹣ route replay: Horde (0.2ms) # missing D:\\x\\Route.lua\nℹ skipped 1\n';
+
+test('a test skipped for missing data in the main checkout fails the run, names itself on the issue and keeps the last good build', async (t) => {
+  const { dir, deps, calls } = sandbox(t, { store: true, out: { 'npm test main': SKIPPED } });
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.ok(lines.some((l) => / test failed: 1 test\(s\) skipped for missing data$/.test(l)));
+  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
+  const create = ghCalls(calls).find((c) => c.args.slice(0, 2).join(' ') === 'issue create');
+  assert.match(ghArg(create, '--body'), /\*\*Failing tests:\*\*\n- `route replay: Horde \(skipped: missing <path>\)`/);
+});
+
+test('a skip in the refresh worktree, which has no game data, and one only a play session can lift fail nothing', async (t) => {
+  const main = [
+    'pin on real data: Tauracle_Data serves PawnScales as the vendored copy did (0.4ms) # no real data: x',
+    'the headless dump matches the in-game dump per map, row and field, each difference with a known cause (0.1ms) # the in-game dump has no adapter copy',
+    "bar replay: Turok's real bars and macros (0.8ms) # Turok's journal lacks a bars entry",
+  ].map((l) => `﹣ ${l}\n`).join('');
+  const { deps, calls } = sandbox(t, { changed: [URL_A], store: true, out: { 'npm test worktree': SKIPPED, 'npm test main': main } });
+  assert.equal((await runRefresh(deps)).code, 0);
+  assert.ok(steps(calls).includes(`git merge --ff-only ${BRANCH}`));
+});
+
 test('failingTestNames lists each failed test once, without its duration', () => {
   const out = '✔ fine (1ms)\n  ✖ a broken thing (3.2ms)\n  ⚠ no pickup (0.8ms) # 1: 17-22\n✖ failing tests:\n\n  ✖ a broken thing (3.2ms)\n  ✖ another (1s)\n';
   assert.deepEqual(failingTestNames(out), ['a broken thing', 'another']);
