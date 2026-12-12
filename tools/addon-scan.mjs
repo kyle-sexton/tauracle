@@ -15,6 +15,21 @@ const named = (api) => [
 ];
 const ACTING = ACTING_APIS.flatMap(named);
 const QUOTED = new Set(ACTING_APIS.flatMap((api) => [api, api.split('.').at(-1)]));
+const MEMBER = new RegExp(`[.:]\\s*(${[...new Set(ACTING_APIS.map((api) => api.split('.').at(-1)))].map(escape).join('|')})(?!\\w)`, 'g');
+
+/**
+ * Acting names read from any table but the ones ACTING covers, so a local alias of a game table cannot hide a call.
+ * A name the file binds to ns.ClientApi is our own wrapper table.
+ */
+function memberHits(code) {
+  const wrappers = new Set(['ns.ClientApi', ...[...code.matchAll(/(?<![\w.])(\w+)\s*=\s*ns\.ClientApi(?!\w|[ \t]*[.:([])/g)].map((m) => m[1])]);
+  return code.split('\n').flatMap((text, idx) => [...text.matchAll(MEMBER)].flatMap((m) => {
+    const table = (/(?:\w+\s*\.\s*)*\w+\s*$/.exec(text.slice(0, m.index))?.[0] ?? '').replace(/\s/g, '');
+    const full = `${table}.${m[1]}`;
+    if (wrappers.has(table) || (m[0][0] === '.' && ACTING_APIS.includes(full.replace(/^_G\./, '')))) return [];
+    return [{ line: idx + 1, match: full, name: m[1], shape: 'member' }];
+  }));
+}
 
 export const SETUP_APIS = [
   'CreateMacro', 'EditMacro', 'DeleteMacro', 'PickupMacro', 'PickupAction', 'PlaceAction', 'ClearCursor',
@@ -131,6 +146,7 @@ function scan(root, patterns, quoted) {
         }
       });
       if (!quoted) continue;
+      for (const hit of memberHits(code)) hits.push({ file: rel, ...hit });
       for (const s of strings) {
         if (quoted.has(s.text)) hits.push({ file: rel, line: s.line, match: `"${s.text}"`, name: s.text, shape: 'quoted' });
       }
@@ -139,7 +155,7 @@ function scan(root, patterns, quoted) {
   return hits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.match.localeCompare(b.match));
 }
 
-/** Calls or references to any game function that acts for the player, bare, through _G, or by quoted name. */
+/** Calls or references to any game function that acts for the player, bare, through _G or another table, or by quoted name. */
 export const scanActingCalls = (root) => scan(root, ACTING, QUOTED);
 
 /** The hits AC10 forbids: every acting hit except an allowed automation called bare from its own ClientApi file. */

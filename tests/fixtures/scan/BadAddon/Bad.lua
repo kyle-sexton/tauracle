@@ -19,3 +19,8 @@ _G["TakeTaxiNode"](1)
 local name = 'AcceptQuest'
 C_GossipInfo["SelectOption"](2)
 local deny = _G . RunMacroText
+local c = C_Container; c.UseContainerItem(0, 1)
+local f = _G["C_Container"]; f.UseContainerItem(0, 1)
+local g = _G; g.TargetUnit("x"); g.CastSpellByName("x")
+local api = C_QuestLog; api.AbandonQuest()
+local line = "reward " .. GetQuestReward(1)
