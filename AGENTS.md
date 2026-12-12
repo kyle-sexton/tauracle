@@ -6,7 +6,7 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 ## Layout
 
 - `addon/Tauracle/`: the in-game addon. `Core/`, `Kernel/`, `Adapters/<port>/`, `Display/`, `Features/<slice>/`, `Sources/<source>/`.
-- `addon/Tauracle_<Source>/`: copies of source addons that must stay their own folder (git-ignored).
+- `addon/Tauracle_Data/`, `addon/Tauracle_Route<Faction>/`: data addons `tools/data.mjs` and `tools/route.mjs` generate. `addon/Tauracle_QuestieDB/`: the quest database copy `tools/vendor.mjs` makes, a build input the game does not load. All are git-ignored; rerun the tool instead of editing one.
 - `tools/`: Node scripts (ESM, no build step). `tests/`: `node --test` suites; `tests/lua/*.spec.lua` run in wasmoon.
 
 ## Commands
@@ -15,7 +15,7 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 - `npm test`: every test, including the Lua specs, the Lua 5.1 lint and compile limits (`tools/lua51-limits.mjs`), and the acting-call scan. The pre-push hook runs it.
 - `node tools/link.mjs [--check]`: link each `addon/*` folder into the game's `Interface/AddOns`, except the build inputs `tools/link.mjs` names (an earlier link to one is removed).
 - `node tools/vendor.mjs`: copy the quest database, the map libraries and the gathering icons from the install.
-- `node tools/plan.mjs`: write `addon/Tauracle/Generated/Plan.lua` from `data/research/*.json` for each configured character.
+- `node tools/plan.mjs [--overrides <quests.json>]`: write `addon/Tauracle/Generated/Plan.lua` for every spec in `data/specs.json`, each from the newer of `data/research/` and the refresh job's `data/live/research/` (live wins a tie, so an edit to the tracked file alone can change nothing), plus the quest corrections in `data/overrides/quests.json`. It refuses to write research older than the plan on disk.
 - `node tools/forever.mjs --daily [--full]`: the cheap daily Forever data delta (build check, list pages, new or changed pages, gated tooltips, consensus, merged store, report); `--full` forces the full tooltip re-check. `--report` prints completeness and the stale list.
 - `node tools/forever/extract.mjs [--source <s>] [--out <dir>]`: read each source addon from the install into `data/forever/out/<source>/` for the merged store.
 - `node tools/data.mjs [--store <dir>] [--addons <Interface/AddOns>] [--extract <dir>] [--report <file>] [--measure]`: compile the vetted store (`data/forever/store`) into `addon/Tauracle_Data/` (zones, mobs, and the quests the QuestSource port reads, with the installed quest database as a build input), the training domain (store trainers and spells, the trainer source extracted into `--extract`, else beside the store, as a build input; `--report` writes its disagreements), plus the gear, gather, travel and survival domains read from the installed source addons (`--addons`, else `wowRoot`), printing each domain's size in bytes; `--measure` adds each file's Lua memory and load time. Run `node tools/link.mjs` once after the first run. `node tools/data/quests-parity.mjs` compares its quest answers with the quest database's.

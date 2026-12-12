@@ -46,5 +46,5 @@ Preconditions: Settings > Training and Talents "Spend talent points (hold Ctrl t
 
 ## Gotchas
 
-- At level 24 every point may already be spent: then no Spend button shows. That is a missing precondition, not a step to change.
+- Every point may already be spent: then no Spend button shows. That is a missing precondition, not a step to change.
 - Every Result here is read from source and unproven until a live drive.
