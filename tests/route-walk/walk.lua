@@ -162,13 +162,19 @@ function __walk(s)
       local status = Port.Element(x, ctx, st)
       if status == "open" or (status == "unfinished" and not x.skipIfIncomplete) then e = x break end
     end
+    local greyWork
+    if not e and cur.inserted and string.find(step.id, "^tauracle:work:") then
+      for _, x in ipairs(step.elements or {}) do
+        if x.kind == "complete" and select(2, Port.Element(x, ctx, st)) == "grey" then e, greyWork = x, true break end
+      end
+    end
     local view = route:View(step, ctx, st)
     local aim = route:Aim(step, ctx)
     local plan = route.plan
     local pin = route:Point(step)
     local q = e and e.questId
     local qi = q and info(q)
-    local row = { beforeMark = markAt ~= nil and chainAt[step.id] ~= nil and chainAt[step.id] < markAt or nil, id = step.id, guide = step.guide, variant = step.variant, inserted = cur.inserted == true,
+    local row = { beforeMark = markAt ~= nil and chainAt[step.id] ~= nil and chainAt[step.id] < markAt or nil, id = step.id, guide = step.guide, variant = step.variant, inserted = cur.inserted == true, greyWork = greyWork,
       guided = cur.guided and cur.guided.id or nil, level = log.level, xp = log.xp, text = view.text, where = view.where,
       kind = e and e.kind or nil, questId = q, questName = qi and qi.name or nil, questLevel = qi and tonumber(qi.level) or nil,
       requiredLevel = qi and qi.requiredLevel or nil, location = e and e.location or nil,

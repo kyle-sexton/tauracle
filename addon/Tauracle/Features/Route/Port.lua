@@ -2,7 +2,7 @@
 --   RouteSource: StepsFor(ctx) -> RouteStep[], the steps of the guides chained for the character, in order
 --   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival", state? }
 --   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
---     optional?, completewith? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step);
+--     optional?, completewith?, away?, near? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step); away, near (aggregate steps): a band not reached on another continent, a step on the player's;
 --     warnings = { text | { text, filter } } (a filtered one is for the characters its filter applies to)
 --   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, item?, count?, reward?, level?,
 --     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",
@@ -330,17 +330,75 @@ local function carried(step, state)
   return false
 end
 
+-- Basis: a round trip is two REALIGN_FAR legs, about 11.3k xp of grinding at 35 (Fill.MobXp over Fill.KillSeconds,
+-- https://github.com/kyle-sexton/tauracle/blob/feat/wow-forever-addon/addon/Tauracle/Features/Route/Fill.lua), 5 quests of 30-40.
+Port.AWAY_QUESTS = 5
+
+local function walked(step, ctx, state, level)
+  return (step.top == nil or step.top >= level or carried(step, state)) and not aside(step) and not Port.Skipped(step, ctx)
+    and Port.Applies(step, ctx, state)
+end
+
+local function heldHere(steps, ctx, state, level)
+  for _, step in ipairs(steps) do
+    if step.near and walked(step, ctx, state, level) then
+      for _, e in ipairs(step.elements) do
+        if select(2, Port.Element(e, ctx, state)) == "threat" then return true end
+      end
+    end
+  end
+  return false
+end
+
+local function handedIn(e, taken, ctx, state)
+  if taken[e.questId] then return not e.noCount and applies(e.filter, ctx) end
+  local status = Port.Element(e, ctx, state)
+  return status == "open" or (status == "unfinished" and not e.skipIfIncomplete)
+end
+
+local function awayPays(steps, ctx, state, level)
+  if not heldHere(steps, ctx, state, level) then return true end
+  local taken, counted, count = {}, {}, 0
+  for _, step in ipairs(steps) do
+    if step.away and walked(step, ctx, state, level) then
+      for _, e in ipairs(step.elements) do
+        local q = e.questId
+        if q and e.kind == "accept" and Port.Element(e, ctx, state) == "open" and not (state.Held and state:Held(q)) then taken[q] = true end
+        if q and e.kind == "turnin" and not counted[q] and handedIn(e, taken, ctx, state) then
+          counted[q] = true
+          count = count + 1
+          if count >= Port.AWAY_QUESTS then return true end
+        end
+      end
+    end
+  end
+  return false
+end
+
+local crossings = setmetatable({}, { __mode = "k" })
+
+function Port.Crossing(steps, ctx, state, level)
+  local round = Port.refresh
+  local memo = round ~= nil and crossings[steps]
+  if memo and memo.round == round and memo.state == state and memo.level == level then return memo.value end
+  local value = awayPays(steps, ctx, state, level)
+  if round ~= nil then crossings[steps] = { round = round, state = state, level = level, value = value } end
+  return value
+end
+
 -- Aggregate routes run to thousands of steps and keep no mark: their quests are done in any order (some through
 -- RestedXP), so one pass stops at the n-th open step, from the bands the player has not outlevelled.
 local function upcomingAggregate(steps, ctx, state, n, level)
-  local out = {}
+  local out, crossing = {}, nil
   for i, step in ipairs(steps) do
-    if (step.top == nil or step.top >= level or carried(step, state)) and not aside(step) and not Port.Skipped(step, ctx)
-      and Port.Applies(step, ctx, state) then
+    if not (step.away and crossing == false) and walked(step, ctx, state, level) then
       for _, element in ipairs(step.elements) do
         if Port.Element(element, ctx, state) == "open" then
-          out[#out + 1] = { step = step, position = i }
-          if #out >= n then return out end
+          if step.away and crossing == nil then crossing = Port.Crossing(steps, ctx, state, level) end
+          if not step.away or crossing then
+            out[#out + 1] = { step = step, position = i }
+            if #out >= n then return out end
+          end
           break
         end
       end

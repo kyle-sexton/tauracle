@@ -146,6 +146,51 @@ describe("Aggregate adapter", function()
     expect(order).to_equal({ "30-32 Barrens", "28-29 Hillsbrad", "30-32 Arathi", "33-34 Desolace" })
   end)
 
+  it("puts the guides of bands not reached on another continent after every band on the player's continent, marked away, and marks those on it near", function()
+    local saved = ns.GeneratedAggregate
+    local function guide(name, from, uiMapId) return { name = name, from = from, to = from + 2, uiMapId = uiMapId, steps = { { elements = {}, guards = {}, warnings = {} } } } end
+    ns.GeneratedAggregate = { factions = { Horde = {
+      guide("30-32 Arathi", 30, 1417), guide("30-32 Barrens", 30, 1413), guide("33-34 Hillsbrad", 33, 1424), guide("35-37 Desolace", 35, 1443),
+    } } }
+    continents[1424], continents[1443], continents[1417], continents[1446] = 1415, 1414, 1415, 1414
+    local order, away, near, seen = {}, {}, {}, {}
+    for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = 1446, level = 30 })) do
+      if step.guide ~= "Grind" and not seen[step.guide] then
+        order[#order + 1], seen[step.guide] = step.guide, true
+        if step.away then away[#away + 1] = step.guide end
+        if step.near then near[#near + 1] = step.guide end
+      end
+    end
+    continents[1446] = nil
+    ns.GeneratedAggregate = saved
+    expect(order).to_equal({ "30-32 Barrens", "30-32 Arathi", "35-37 Desolace", "33-34 Hillsbrad" })
+    expect(away).to_equal({ "33-34 Hillsbrad" })
+    expect(near).to_equal({ "30-32 Barrens", "35-37 Desolace" })
+  end)
+
+  it("marks only the player's own zone near where his continent is unknown (no map, or a map with no continent), so held work elsewhere never holds the walk back", function()
+    local saved = ns.GeneratedAggregate
+    local function guide(name, from, uiMapId) return { name = name, from = from, to = from + 2, uiMapId = uiMapId, steps = { { elements = {}, guards = {}, warnings = {} } } } end
+    ns.GeneratedAggregate = { factions = { Horde = { guide("30-32 Barrens", 30, 1413), guide("33-34 Riverglades", 33, 2548), guide("35-37 Desolace", 35, 1443) } } }
+    continents[1443] = 1414
+    local function marks(uiMapId)
+      local near, away = 0, {}
+      for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde", uiMapId = uiMapId, level = 30 })) do
+        if step.near then near = near + 1 end
+        if step.away then away[#away + 1] = step.guide end
+      end
+      return near, away
+    end
+    local inRiverglades, awayThere = marks(2548)
+    local nowhere, awayNowhere = marks(nil)
+    local _, awayFromBarrens = marks(1413)
+    ns.GeneratedAggregate = saved
+    expect({ inRiverglades, nowhere }).to_equal({ 1, 0 })
+    expect(awayThere).to_equal({ "35-37 Desolace" })
+    expect(awayNowhere).to_equal({ "33-34 Riverglades", "35-37 Desolace" })
+    expect(awayFromBarrens).to_equal({ "33-34 Riverglades" })
+  end)
+
   it("puts the zone the player stands in first inside a band, then zones on the player's continent", function()
     local saved = ns.GeneratedAggregate
     local function guide(name, uiMapId) return { name = name, from = 10, to = 16, uiMapId = uiMapId, steps = { { elements = {}, guards = {}, warnings = {} } } } end
@@ -457,6 +502,94 @@ describe("Aggregate walk rules", function()
     standing = 4
     expect(Port.Applies(below, ctx, walkState(35, s))).to_equal(true)
     expect(Port.Applies(step("accept", 5, 40, { friendly }), ctx, walkState(35, { done = {}, log = {}, complete = {} }))).to_equal(true)
+  end)
+
+  local function crossingWalk(quests, s, tweak)
+    local here = step("complete", 9, 40)
+    here.near = true
+    local steps = { here, { id = "Grind#36", variant = "aggregate", elements = { { kind = "xp", level = 36 } }, guards = {}, warnings = {} } }
+    for i = 1, quests do
+      local q = 30 + i
+      for _, kind in ipairs({ "accept", "turnin" }) do
+        local far = step(kind, q, 40)
+        far.away = true
+        table.insert(steps, #steps, far)
+      end
+    end
+    if tweak then tweak(steps) end
+    s.log[9] = true
+    local st = walkState(35, s)
+    st.Held = function(_, q)
+      if q == 9 then return s.heldHere end
+      return s.held and s.held[q]
+    end
+    st.Complete = function(_, q) return s.complete[q] == true end
+    st.Grey = s.grey
+    return Port.Current(steps, ctx, st).id
+  end
+
+  it("runs ahead to another continent while nothing on his own waits on the threat check", function()
+    expect(crossingWalk(1, { done = {}, log = {}, complete = {} })).to_equal("complete9")
+    expect(crossingWalk(1, { done = { [9] = true }, log = {}, complete = {} })).to_equal("accept31")
+  end)
+
+  it("leaves work the threat check holds on his continent only for enough quests to hand in there, else grinds where he is", function()
+    expect(crossingWalk(Port.AWAY_QUESTS - 1, { done = {}, log = {}, complete = {}, heldHere = 37 })).to_equal("Grind#36")
+    expect(crossingWalk(Port.AWAY_QUESTS, { done = {}, log = {}, complete = {}, heldHere = 37 })).to_equal("accept31")
+  end)
+
+  it("counts a quest in the log toward the crossing, and no quest whose objectives the threat check holds", function()
+    expect(crossingWalk(Port.AWAY_QUESTS, { done = {}, log = { [31] = true }, complete = {}, heldHere = 37 })).to_equal("accept32")
+    local held = { [31] = 37 }
+    expect(crossingWalk(Port.AWAY_QUESTS, { done = {}, log = {}, complete = {}, heldHere = 37, held = held })).to_equal("Grind#36")
+    expect(crossingWalk(Port.AWAY_QUESTS + 1, { done = {}, log = {}, complete = {}, heldHere = 37, held = held })).to_equal("accept31")
+  end)
+
+  it("weighs only held work on his own continent: a quest held over there keeps no one home", function()
+    expect(crossingWalk(2, { done = { [9] = true }, log = { [31] = true }, complete = {}, heldHere = nil, held = { [31] = 37 } })).to_equal("accept32")
+  end)
+
+  it("counts only turn-ins the walk can hand in there: not a filtered, uncounted or grey one", function()
+    local held = { done = {}, log = {}, complete = {}, heldHere = 37 }
+    local function turnin(q)
+      return function(steps)
+        for _, s in ipairs(steps) do
+          if s.elements[1].kind == "turnin" and s.elements[1].questId == q then return s.elements[1] end
+        end
+      end
+    end
+    local function with(change)
+      return function(steps) change(turnin(31)(steps)) end
+    end
+    expect(crossingWalk(Port.AWAY_QUESTS, held)).to_equal("accept31")
+    expect(crossingWalk(Port.AWAY_QUESTS, held, with(function(e) e.noCount = true end))).to_equal("Grind#36")
+    expect(crossingWalk(Port.AWAY_QUESTS, held, with(function(e) e.filter = "Warrior" end))).to_equal("Grind#36")
+    local grey = { done = {}, log = { [31] = true }, complete = {}, heldHere = 37, grey = function(_, q) return q == 31 end }
+    expect(crossingWalk(Port.AWAY_QUESTS, grey)).to_equal("Grind#36")
+    grey.complete[31] = true
+    expect(crossingWalk(Port.AWAY_QUESTS, grey)).to_equal("turnin31")
+  end)
+
+  it("decides the crossing once per route refresh, for the same steps, state and level", function()
+    local steps = { { id = "here", near = true, variant = "aggregate", top = 40, elements = { { kind = "complete", questId = 9 } }, guards = {}, warnings = {} },
+      { id = "away", away = true, variant = "aggregate", top = 40, elements = { { kind = "accept", questId = 31 } }, guards = {}, warnings = {} },
+      { id = "Grind#36", variant = "aggregate", elements = { { kind = "xp", level = 36 } }, guards = {}, warnings = {} } }
+    local s = { done = {}, log = { [9] = true }, complete = {} }
+    local st = walkState(35, s)
+    local held = 37
+    st.Held = function(_, q) return q == 9 and held or nil end
+    local saved = Port.refresh
+    Port.refresh = 1
+    expect(Port.Current(steps, ctx, st).id).to_equal("Grind#36")
+    held = nil
+    s.done[9] = true
+    expect(Port.Current(steps, ctx, st).id).to_equal("Grind#36")
+    Port.refresh = 2
+    expect(Port.Current(steps, ctx, st).id).to_equal("away")
+    Port.refresh = nil
+    held, s.done[9] = 37, nil
+    expect(Port.Current(steps, ctx, st).id).to_equal("Grind#36")
+    Port.refresh = saved
   end)
 
   it("shows a grind step to the next level once every guide step is done", function()

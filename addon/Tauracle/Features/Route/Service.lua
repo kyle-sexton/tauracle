@@ -1847,6 +1847,7 @@ local function heldAs(self, step)
 end
 
 function Route:Refresh()
+  ns.RoutePort.refresh = (ns.RoutePort.refresh or 0) + 1
   -- On a taxi the step the player took off with stays: the player's place in the air would bring other steps near.
   -- It is kept for the character (TauracleCharacter.heldStep), so a /reload in the air keeps it too.
   local onTaxi = api.OnTaxi and api.OnTaxi()

@@ -87,21 +87,24 @@ function RouteSource:StepsFor(ctx)
   local key = tostring(ctx.faction) .. "|" .. tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level)
     .. "|" .. begunAway(guides, ctx.uiMapId, ctx.level, st)
   if cached.data == d and cached.key == key then return cached.steps end
-  local outlevelled, hoisted, rest = {}, {}, {}
+  local outlevelled, hoisted, rest, ahead = {}, {}, {}, {}
   for _, guide in ipairs(ordered(guides, ctx.uiMapId, ctx.level)) do
     local reached = ctx.level ~= nil and guide.from <= ctx.level
     local lastLevel = guide.to + RouteSource.ABILITY_LEVELS_PAST_BAND
     local window = inWindow(guide, ctx.level)
     local near = rankOf(guide, ctx.uiMapId) <= 1
     local behind = reached and guide.uiMapId == ctx.uiMapId and guide.to < ctx.level
+    local away = ctx.level ~= nil and not reached and not near or nil
     for i, step in ipairs(guide.steps) do
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, "aggregate"
-      step.first, step.top = guide.from, guide.to
+      step.first, step.top, step.away, step.near = guide.from, guide.to, away, ctx.level ~= nil and near or nil
       if window and step.ability and (near or begun(step, st)) then
         step.top = lastLevel
         hoisted[#hoisted + 1] = step
       elseif behind then
         outlevelled[#outlevelled + 1] = step
+      elseif away then
+        ahead[#ahead + 1] = step
       else
         rest[#rest + 1] = step
       end
@@ -110,6 +113,7 @@ function RouteSource:StepsFor(ctx)
   local steps = outlevelled
   for _, step in ipairs(hoisted) do steps[#steps + 1] = step end
   for _, step in ipairs(rest) do steps[#steps + 1] = step end
+  for _, step in ipairs(ahead) do steps[#steps + 1] = step end
   for _, step in ipairs(grind) do steps[#steps + 1] = step end
   cached.data, cached.key, cached.steps = d, key, steps
   return steps

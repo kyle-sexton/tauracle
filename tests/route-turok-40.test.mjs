@@ -12,6 +12,8 @@ const ARROW_YARDS = 40;
 const STORE_MAP_SHARE = 0.02;
 const ZONE_LEVELS_ABOVE = 5;
 const MOVING_GIVER = { 5821: { kind: 'accept', why: 'Bodyguard for Hire: Cork Gizelton walks the Gizelton caravan path, and the arrow follows the path' } };
+const MEASURED_CROSSINGS = 7;
+const GREY_WORK = ['1221@34', '6981@34'];
 const UNPLACED_MAPS = { 2548: 'Riverglades, a Forever zone RXPGuides\' cata map table lacks' };
 
 function questData() {
@@ -109,7 +111,17 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
   });
 
   t.diagnostic(`threat-held accepts shown (the objectives wait): ${steps.filter((s) => s.kind === 'accept' && typeof s.held === 'number').map((s) => `${s.questId}@${s.level}->${s.held}`).join(' ')}`);
-  t.diagnostic(`continent crossings: ${steps.filter((s) => s.crossing).map((s) => `${s.id}@${s.level}`).join(' ')}`);
+  const crossings = steps.filter((s) => s.crossing && s.level >= 30);
+  t.diagnostic(`continent crossings from 30: ${crossings.map((s) => `${s.id}@${s.level}`).join(' ')}`);
+
+  await t.test(`from 30 to 40 he crosses between continents at most ${MEASURED_CROSSINGS} times (a pin at the count measured when the crossing gate landed, not a derived bound)`, () => {
+    assert.ok(crossings.length <= MEASURED_CROSSINGS, `${crossings.length} crossings, pinned at ${MEASURED_CROSSINGS}: lower the pin when the route crosses less; ${crossings.map((s) => `${s.id}@${s.level}`).join(' ')}`);
+  });
+
+  await t.test('the only steps the walk takes as done though Port.Element passes them grey are the on-the-way work of grey quests Port.Priority offers (D46: open objectives of quests in the log, grey ones too)', () => {
+    assert.deepEqual(steps.filter((s) => s.greyWork).map((s) => `${s.questId}@${s.level}`), GREY_WORK,
+      'Blueleaf Tubers and The Glowing Shard in Ratchet before the crossing back; a new one is a stop the walk cannot act on by Port.Element');
+  });
 });
 
 test('route: Turok\'s walk with no quest counted done by the route itself takes no done, abandoned, grey or waiting accept from his mark on', { skip }, async (t) => {
