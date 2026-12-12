@@ -4,14 +4,6 @@
 //   1. check (refresh.mjs checkDue).
 //   2. sources or route due: vendor.mjs, route.mjs, plan.mjs; skipped while Wow.exe runs (they rewrite addon files).
 //   3. research due: refreshResearch re-reads the due pages through web.mjs.
-//   4. a page's guide text really changed (or an earlier change is still pending): headless `claude -p` once, with
-//      tools/refresh-research-prompt.md; it updates data/live/research and commits to a refresh/<date> branch in a
-//      separate worktree, never pushing. The pages stay pending until claude exits 0. No claude on PATH: logged, skipped.
-//   5. the branch claude names: npm test in its worktree; on a pass this runner (not claude) merges it into
-//      feat/wow-forever-addon in this checkout (only on that branch, clean, game closed; else it waits for a later
-//      run), runs plan.mjs and npm test, moves the branch back on a failure, pushes, then removes the worktree and
-//      the merged branch. A failed test or conflict leaves the refresh branch and puts its pages back to pending.
-//   6. plan.mjs again after claude (game closed).
 //   7. consensus.mjs (plain Node, no claude; skipped without data/quests): quest-data overrides from the game record,
 //      Wowhead, QuestieDB and ForeverDB.
 //   8. forever.mjs --daily --no-consensus (plain Node, no claude): the Forever store's cheap daily delta
@@ -24,12 +16,13 @@
 // exits 0; the forever step inherits it. While data/refresh.pause exists (a phase is editing vendor.mjs or route.mjs)
 // a run logs that and does nothing.
 import { execFile } from 'node:child_process';
-import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { isGameRunning, repoRoot } from './config.mjs';
 import { checkDue, liveContext, localConfig, readLedger, record, refreshResearch } from './refresh.mjs';
 import { DATA_ADDON } from './data.mjs';
+import { pickResearch } from './plan.mjs';
 import { FACTIONS } from './route.mjs';
 import { liveOptions, slug, withLock } from './web.mjs';
 import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
@@ -38,7 +31,7 @@ const KEEP_RUNS = 30;
 const RUN_MARK = '== run ';
 const TAIL = 40;
 const WORK_BRANCH = 'feat/wow-forever-addon';
-const REFRESH_BRANCH = /^refresh\/\d{4}-\d{2}-\d{2}(-\d+)?$/;
+const RESEARCH_DIR = 'data/research/';
 /** The committed outputs the consensus and forever steps write. */
 export const COMMITTED = ['data/overrides', 'data/spell-supersede.json'];
 export const ALERT_REPO = 'kyle-sexton/tauracle';
@@ -126,18 +119,6 @@ async function updateLedger(ctx, change) {
 
 const setPending = (ctx, pages) => updateLedger(ctx, { pendingResearch: pages });
 
-/** The branch claude's final message names: 'none' for `branch=none`, null when no line names a refresh branch. */
-export function reportedBranch(text) {
-  const name = [...text.matchAll(/^\s*branch=(\S+)/gm)].at(-1)?.[1];
-  return name === 'none' || REFRESH_BRANCH.test(name ?? '') ? name : null;
-}
-
-/** The path of the worktree that has `branch` checked out, from `git worktree list --porcelain`; null when none. */
-export function worktreeOf(porcelain, branch) {
-  const block = porcelain.split(/\r?\n\r?\n/).find((b) => b.split(/\r?\n/).includes(`branch refs/heads/${branch}`));
-  return block?.match(/^worktree (.+)$/m)?.[1] ?? null;
-}
-
 /** A fresh sibling worktree has no node_modules (the Lua specs need wasmoon): copy the checkout's. */
 function copyModules(worktree, repo) {
   const from = join(repo, 'node_modules');
@@ -147,23 +128,24 @@ function copyModules(worktree, repo) {
 
 /** The prompt file's text with this run's values filled in. */
 export function fillPrompt(template, { repo, date, pages, cacheRoot }) {
-  const branch = `refresh/${date}`;
   const list = pages.map((p) => {
     const { host, name } = slug(p.url);
     return `- ${p.url}\n  cached: ${join(cacheRoot, host, name).replaceAll('\\', '/')}\n  research: ${p.files.map((f) => basename(f)).join(', ')}`;
   }).join('\n');
-  const worktree = join(dirname(repo), `${basename(repo)}-refresh-${date}`).replaceAll('\\', '/');
-  const values = { repo: repo.replaceAll('\\', '/'), date, pages: list, branch, worktree };
+  const values = { repo: repo.replaceAll('\\', '/'), date, pages: list };
   return template.replace(/\{\{(\w+)\}\}/g, (m, k) => values[k] ?? m);
 }
 
-/** The argument list claude gets: the filled prompt's path, edits allowed, git push refused. */
+/** The argument list claude gets: the filled prompt's path and the file tools, with edits in data/live/research alone. It
+ *  reads pages other people write, so it gets no shell, web or MCP tool, and not the config, which holds an API key. */
 export function claudeArgs(promptPath, extra = []) {
   return [
     '-p', `Read ${promptPath.replaceAll('\\', '/')} and follow its instructions exactly.`,
-    '--permission-mode', 'acceptEdits',
-    '--allowedTools', 'Read,Edit,Write,Glob,Grep,Bash(npm test),Bash(git -C:*),Bash(git worktree:*),Bash(node --test:*)',
-    '--disallowedTools', 'Bash(git push:*),Bash(git -C * push:*),WebFetch,WebSearch',
+    '--permission-mode', 'dontAsk',
+    '--tools', 'Read,Edit,Write,Glob,Grep',
+    '--strict-mcp-config',
+    '--allowedTools', 'Edit(/data/live/research/**)',
+    '--disallowedTools', 'Bash,PowerShell,WebFetch,WebSearch,mcp__*,Read(tauracle.config.json)',
     ...extra,
   ];
 }
@@ -269,6 +251,11 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
 }
 
 /** One refresh run; every dependency is injectable. Returns { lines, code }.
+ *  Steps 4 to 6, when a page's guide text really changed or an earlier change is pending: headless `claude -p` once, with
+ *  tools/refresh-research-prompt.md, edits data/live/research and nothing else. The runner commits those edits on a
+ *  refresh/<date> branch in a separate worktree, runs npm test there, and merges it into WORK_BRANCH in this checkout (only
+ *  on that branch, clean, game closed; else it waits for a later run), then plan.mjs and npm test, and pushes. Edits a step
+ *  refuses leave data/live/research and Plan.lua, and their pages stay pending.
  *  The end of a run: consensus and forever write their outputs; with data/forever/store and the game closed, data.mjs
  *  builds into a staging folder swapped in for Tauracle_Data, then plan.mjs, route.mjs and route.mjs --aggregate run,
  *  the build they replace kept in data/forever/last-good; one npm test runs when that built or the outputs changed.
@@ -351,6 +338,13 @@ export async function runRefresh(deps = {}) {
     const status = await git(['status', '--porcelain']);
     if (status.code || status.stdout.trim()) { log('merge', 'waits: this checkout has uncommitted changes'); failTail(status); return 'waiting'; }
     if (gameRunning()) { log('merge', 'waits: Wow.exe is running (the game loads this checkout)'); return 'waiting'; }
+    const diff = await git(['diff', '--name-only', `${WORK_BRANCH}...${branch}`]);
+    const outside = diff.stdout.split(/\r?\n/).filter((f) => f && !f.startsWith(RESEARCH_DIR));
+    if (diff.code || outside.length) {
+      if (diff.code) failTail(diff);
+      log('merge', `failed: ${branch} ${diff.code ? `not compared with ${WORK_BRANCH} (exit=${diff.code})` : `changes ${outside.join(', ')}, outside ${RESEARCH_DIR}`}; the branch stays`);
+      return 'failed';
+    }
     const before = (await git(['rev-parse', 'HEAD'])).stdout.trim();
     let how = 'fast-forward';
     let m = await git(['merge', '--ff-only', branch]);
@@ -589,21 +583,52 @@ export async function runRefresh(deps = {}) {
     log('research', `pages=${results.length} changed=${changed.length} errors=${results.filter((r) => r.error).length}`);
   }
 
-  /** After claude exits 0: test the branch it names in its worktree, then land it. */
-  const verifyAndLand = async (branch, pages) => {
-    if (branch === 'none') { log('verify', 'nothing to merge: claude reported branch=none'); await setPending(ctx, []); return; }
-    const worktree = branch && worktreeOf((await git(['worktree', 'list', '--porcelain'])).stdout, branch);
-    if (!worktree) {
-      log('verify', `failed: ${branch ? `no worktree has ${branch} checked out` : 'claude named no refresh/<date> branch'}; ${pages.length} page(s) stay pending for the next run`);
-      fail('verify');
+  /** The research files the pages name whose live copy plan.mjs uses and the tracked one lacks; throws when claude changed
+   *  any other file or left one that does not parse. */
+  const editedResearch = (pages) => {
+    const named = [...new Set(pages.flatMap((p) => p.files.map((f) => basename(f))))].sort();
+    const text = (dir, f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : null);
+    const strays = readdirSync(ctx.liveDir).filter((f) => !named.includes(f) && text(ctx.liveDir, f) !== text(join(kept, 'research'), f));
+    if (strays.length) throw new Error(`claude changed ${strays.join(', ')}, which its pages do not name`);
+    return named.filter((f) => {
+      const picked = pickResearch({ research: `${RESEARCH_DIR}${f}` }, ctx);
+      return picked.from === 'live' && text(ctx.liveDir, f) !== text(join(repo, RESEARCH_DIR), f);
+    });
+  };
+
+  /** Commits the live copies of `names` on a new refresh/<date> branch in a sibling worktree: { branch, worktree, code }. */
+  const commitResearch = async (names) => {
+    const taken = (await git(['branch', '--list', '--format=%(refname:short)', `refresh/${day()}*`])).stdout.split(/\r?\n/);
+    const beside = `${repo.replaceAll('\\', '/')}-refresh-`;
+    let name = day();
+    for (let n = 2; taken.includes(`refresh/${name}`) || existsSync(`${beside}${name}`); n += 1) name = `${day()}-${n}`;
+    const [branch, worktree] = [`refresh/${name}`, `${beside}${name}`];
+    let r = await git(['worktree', 'add', '-b', branch, worktree, WORK_BRANCH]);
+    if (!r.code) {
+      for (const f of names) cpSync(join(ctx.liveDir, f), join(worktree, RESEARCH_DIR, f));
+      const subject = `chore(research): refresh ${names.length > 3 ? `${names.length} files` : names.join(', ')} ${day()}`;
+      const trailers = `Co-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: headless tauracle-refresh ${day()}`;
+      r = await run('git', ['-C', worktree, 'commit', '-m', subject, '-m', trailers, '--', ...names.map((f) => `${RESEARCH_DIR}${f}`)], { cwd: worktree });
+    }
+    if (r.code) failTail(r);
+    return { branch, worktree, code: r.code };
+  };
+
+  /** After claude exits 0: commit its edits on a branch, test it in its worktree, then land it. */
+  const verifyAndLand = async (pages) => {
+    const refuse = (why) => { log('verify', `failed: ${why}; ${pages.length} page(s) stay pending for the next run`); fail('verify'); };
+    let names;
+    try {
+      names = editedResearch(pages);
+    } catch (error) {
+      refuse(error.message);
       return;
     }
+    if (!names.length) { log('verify', 'nothing to merge: no research file changed'); await setPending(ctx, []); return; }
+    const { branch, worktree, code: failed } = await commitResearch(names);
+    if (failed) { refuse(`${branch} not committed (exit=${failed})`); return; }
     prepareWorktree(worktree, repo);
-    if (!(await npmTest('verify', worktree))) {
-      log('verify', `failed: ${branch} stays unmerged; ${pages.length} page(s) stay pending for the next run`);
-      fail('verify');
-      return;
-    }
+    if (!(await npmTest('verify', worktree))) { refuse(`${branch} stays unmerged`); return; }
     const entry = { branch, worktree, pages };
     await updateLedger(ctx, { pendingResearch: [], pendingMerge: entry });
     if ((await land(entry)) !== 'waiting') return;
@@ -630,7 +655,7 @@ export async function runRefresh(deps = {}) {
       const r = await run(claude, claudeArgs(promptPath, claudeExtra), { cwd: repo, timeout: claudeTimeout, shell: /\.(cmd|bat)$/i.test(claude) });
       log('claude', `exit=${r.code}`);
       for (const l of tail(`${r.stdout}\n${r.stderr}`)) lines.push(`  ${l}`);
-      if (r.code === 0) await verifyAndLand(reportedBranch(r.stdout), pages);
+      if (r.code === 0) await verifyAndLand(pages);
       else { log('claude', `failed: ${pages.length} page(s) stay pending for the next run`); fail('claude'); }
       if (!readLedger(ctx.ledgerPath).pendingMerge) restoreResearch();
     }
