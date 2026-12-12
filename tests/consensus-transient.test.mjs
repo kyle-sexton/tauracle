@@ -38,7 +38,7 @@ for (const [code, nextDay, retried] of [['HTTP_503', 1, true], ['HTTP_429', 1, t
   test(`a quest page that failed with ${code} is ${retried ? '' : 'not '}tried again ${nextDay} day(s) later`, async () => {
     const first = harness({ day: 0, code });
     const a = await runConsensus(first.deps);
-    assert.equal(a.state[33].failed[QUEST].code, code, 'the record keeps the failure code its class comes from');
+    assert.equal(a.state[33].failed['quest=33'].code, code, 'the record keeps the failure code its class comes from');
     const next = harness({ day: nextDay, code, cache: new Set(['https://nether.wowhead.com/forever/tooltip/quest/33']) });
     const b = await runConsensus({ ...next.deps, state: a.state });
     assert.deepEqual(next.net, retried ? [QUEST] : []);
