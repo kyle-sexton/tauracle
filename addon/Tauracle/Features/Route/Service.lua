@@ -53,6 +53,10 @@ local state = {
     local level = info and tonumber(info.level)
     return level and level > 0 and level or nil
   end,
+  RequiredLevel = function(_, q)
+    local info = questInfo(q)
+    return info and tonumber(info.requiredLevel)
+  end,
   GreyAt = function(_, q, level)
     local info = questInfo(q)
     return ns.QuestRules ~= nil and ns.QuestRules.IsGrey(nil, info and tonumber(info.level), level)

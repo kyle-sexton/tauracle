@@ -88,6 +88,7 @@ local function run(spec)
     Level = function() return S.level end,
     Xp = function() return S.into, NEED[S.level] or 1 end,
     QuestLevel = function(_, q) return questLevel(q) end,
+    RequiredLevel = function(_, q) local i = E.info(q) return i and tonumber(i.requiredLevel) end,
     Grey = function(_, q) return Rules.IsGrey(nil, questLevel(q), S.level) end,
     GroupQuests = function() return spec.groups == true end,
   }
