@@ -483,6 +483,42 @@ local function openCount(step, ctx, state)
   return count
 end
 
+local function onlyHeldAccepts(step, ctx, state)
+  if not (state.Held and step.point) then return false end
+  for _, e in ipairs(step.elements) do
+    if blocks(e, ctx, state) and not (e.kind == "accept" and state:Held(e.questId)) then return false end
+  end
+  return true
+end
+
+local function only(kind, step, ctx, state)
+  for _, e in ipairs(step.elements) do
+    if blocks(e, ctx, state) and e.kind ~= kind then return false end
+  end
+  return true
+end
+
+local function onlyGrind(step, ctx, state) return only("xp", step, ctx, state) end
+
+local function onlyFlightPath(step, ctx, state) return step.point ~= nil and only("fp", step, ctx, state) end
+
+local function beside(steps, i, state)
+  local map = state.MapId and state:MapId()
+  if map == nil or map == steps[i].point.uiMapId then return true end
+  for j = i - 1, 1, -1 do
+    local before = steps[j]
+    if before.guide ~= steps[i].guide then return false end
+    if before.point and before.elements[1] then return before.point.uiMapId == map end
+  end
+  return false
+end
+
+local function noTripOfItsOwn(steps, i, ctx, state)
+  if onlyHeldAccepts(steps[i], ctx, state) then return "threat" end
+  if onlyFlightPath(steps[i], ctx, state) and not beside(steps, i, state) then return "far" end
+  return nil
+end
+
 -- Port.Left's choice when a step has more than one reason: the lower wins.
 local LEFT_RANK = { grey = 1, red = 2, abandoned = 3, threat = 4 }
 
@@ -577,7 +613,7 @@ end
 function Port.Upcoming(steps, ctx, state, n)
   if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
   local start, out = Port.Start(steps, ctx, state), {}
-  local skipped = {}
+  local skipped, waiting = {}, {}
   local section, greySection
   for i = start, #steps do
     if steps[i].guide ~= section then
@@ -588,7 +624,19 @@ function Port.Upcoming(steps, ctx, state, n)
       if not out[1] then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = "section" } end
       count = 0
     end
-    if (count or 0) > 0 then
+    local alone = (count or 0) > 0 and noTripOfItsOwn(steps, i, ctx, state)
+    if alone then
+      waiting[#waiting + 1] = { step = steps[i], position = i, why = alone }
+    elseif (count or 0) > 0 then
+      local point, grind = steps[i].point, onlyGrind(steps[i], ctx, state)
+      for _, w in ipairs(waiting) do
+        if not grind and (not point or w.step.point.uiMapId == point.uiMapId) then
+          out[#out + 1] = { step = w.step, position = w.position }
+        elseif not out[1] then
+          skipped[#skipped + 1] = { position = w.position, id = w.step.id, why = w.why }
+        end
+      end
+      waiting = {}
       out[#out + 1] = { step = steps[i], position = i }
       if #out >= n then break end
     elseif count and not out[1] then
@@ -596,6 +644,8 @@ function Port.Upcoming(steps, ctx, state, n)
       if why then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = why } end
     end
   end
+  for i = #out, n + 1, -1 do out[i] = nil end
+  table.sort(skipped, function(a, b) return a.position < b.position end)
   if out[1] then
     out[1].skipped, out[1].start = skipped, start
     local from = ctx.mark and Port.Find(steps, ctx.mark.from) or start
@@ -807,7 +857,13 @@ function Port.Passed(steps, from, to, ctx, state)
         if e.kind == "accept" and not e.noCount and applies(e.filter, ctx) and not state:Done(q) and not state:InLog(q)
           and not (state.Abandoned and state:Abandoned(q)) and not (state.Grey and state:Grey(q)) then
           local wait = state.Waits and state:Waits(q)
-          if tooHigh(q, state) then out[q] = true elseif wait and wait.needs then out[q] = "waits" end
+          if tooHigh(q, state) then
+            out[q] = true
+          elseif wait and wait.needs then
+            out[q] = "waits"
+          elseif state.Held and state:Held(q) then
+            out[q] = "held"
+          end
         end
       end
     end
@@ -1227,7 +1283,8 @@ function Port.Priority(input)
     if yards <= Port.WORK_DETOUR and off ~= "far" then
       offer(3, yards, "red:" .. r.questId, function()
         local where = (off and r.zone) and ("in " .. r.zone .. ", on your way") or "on your way"
-        local why = r.why == "waits" and "passed while another quest came first" or "passed when it was too high"
+        local why = r.why == "waits" and "passed while another quest came first" or r.why == "held" and "passed when it was too dangerous"
+          or "passed when it was too high"
         return inserted("tauracle:red:" .. r.questId, "On the way", nil, "Pick up " .. r.questName .. " (" .. why .. "; " .. where .. ")",
           r.point, { { kind = "accept", questId = r.questId } })
       end)
