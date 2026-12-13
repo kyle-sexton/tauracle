@@ -33,16 +33,14 @@
 // Error whose `code` callers branch on: FLOOR, DAILY_CAP, RESEARCH_BUDGET, CREDIT_CHECK (credit limits and a failed
 // credit check, never recorded as a page failure), CACHE_MISS (opts.cacheOnly), RECENTLY_FAILED (err.via 'recently-failed', err.failure the record),
 // FIRECRAWL, and for plain-only fetches WAF, HTTP_<status> or NETWORK.
-import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, closeSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 import { repoRoot } from './config.mjs';
 import { textHash } from './guide-text.mjs';
+import { runProcess } from './process.mjs';
 
-const run = promisify(execFile);
 export const LIMITS = {
   dailyCap: 8,
   researchBudget: 200,
@@ -366,8 +364,11 @@ export async function fetchPage(url, opts) {
 
 const FIRECRAWL = join(homedir(), '.local', 'bin', 'firecrawl.ps1');
 
-function firecrawlArgs(config, ...args) {
-  return ['-NoProfile', '-File', config.firecrawl ?? FIRECRAWL, ...args];
+/** What the firecrawl command printed; rejects when it fails or hangs, with `reached` false when it never ran. */
+async function firecrawlCli(config, ...args) {
+  const r = await runProcess('pwsh', ['-NoProfile', '-File', config.firecrawl ?? FIRECRAWL, ...args], { timeout: 5 * 60000 });
+  if (r.code) throw Object.assign(new Error(r.stderr || r.stdout || `firecrawl exit=${r.code}`), { reached: r.started });
+  return r.stdout;
 }
 
 export function liveOptions(config = {}) {
@@ -389,19 +390,13 @@ export function liveOptions(config = {}) {
       const shape = format === 'rawHtml' ? ['--format', 'rawHtml'] : ['--only-main-content'];
       const script = config.firecrawl ?? FIRECRAWL;
       if (!existsSync(script)) throw Object.assign(new Error(`firecrawl CLI not found at ${script}`), { reached: false });
-      try {
-        await run('pwsh', firecrawlArgs(config, 'scrape', url, ...shape, '-o', out), { maxBuffer: 1 << 26 });
-      } catch (error) {
-        // A string code (ENOENT, EACCES) is a spawn failure: pwsh never ran, so the scrape never reached firecrawl.
-        if (typeof error.code === 'string') error.reached = false;
-        throw error;
-      }
+      await firecrawlCli(config, 'scrape', url, ...shape, '-o', out);
       const text = readFileSync(out, 'utf8');
       rmSync(out, { force: true });
       return text;
     },
     remainingCredits: async () => {
-      const { stdout } = await run('pwsh', firecrawlArgs(config, 'credit-usage'));
+      const stdout = await firecrawlCli(config, 'credit-usage');
       const m = /Remaining Credits:\s*([\d,]+)/.exec(stdout);
       if (!m) throw new Error('firecrawl credit-usage printed no remaining credits');
       return Number(m[1].replace(/,/g, ''));
