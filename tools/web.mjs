@@ -103,7 +103,7 @@ function locate(url, { cacheRoot, rawCacheRoot, raw = false }) {
 }
 
 /** Writes through a temporary file renamed into place; retries the rename a renaming peer briefly blocks (Windows). */
-function writeAtomic(path, text) {
+export function writeAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   writeFileSync(tmp, text);
@@ -195,7 +195,7 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
     if (budget === 'research') web.researchUsed += 1;
     else web.creditsToday += 1;
     Object.assign(web, { dailyCap: limits.dailyCap, researchBudget: limits.researchBudget, floor: limits.floor, remaining: remaining - 1 });
-    writeFileSync(ledgerPath, `${JSON.stringify({ ...ledger, web }, null, 2)}\n`);
+    writeAtomic(ledgerPath, `${JSON.stringify({ ...ledger, web }, null, 2)}\n`);
     return web;
   });
 }
