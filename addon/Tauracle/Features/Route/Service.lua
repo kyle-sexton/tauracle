@@ -107,6 +107,7 @@ local state = {
     for _, id in ipairs(p.group) do
       if not self:Done(id) then return { needs = id } end
     end
+    if p.parent and not self:InLog(p.parent) then return self:Done(p.parent) and { took = p.parent } or { needs = p.parent } end
     if #p.single == 0 then return nil end
     local needs = p.single[1]
     for _, id in ipairs(p.single) do

@@ -404,6 +404,13 @@ function QuestSource:Quest(id)
   return applyOverrides(lib, q, ORDER)
 end
 
+local function parentOf(Q, id)
+  local parent = Q.Get(id, "parentQuest")
+  if not parent or parent <= 0 then return nil end
+  local classOnly = (Q.Get(parent, "requiredClasses") or 0) ~= 0 and (Q.Get(id, "requiredClasses") or 0) == 0
+  return not classOnly and parent or nil
+end
+
 function QuestSource:Rules(id)
   local rules = self.rules
   if rules[id] then return rules[id] end
@@ -414,7 +421,7 @@ function QuestSource:Rules(id)
   for _, npcId in ipairs((Q.Get(id, "startedBy") or {})[1] or {}) do factions[#factions + 1] = lib.Npc.Get(npcId, "friendlyToFaction") or false end
   local r = {
     maxLevel = Q.Get(id, "requiredMaxLevel"), skill = Q.Get(id, "requiredSkill"), exclusiveTo = Q.Get(id, "exclusiveTo"),
-    nextInChain = Q.Get(id, "nextQuestInChain"), parent = Q.Get(id, "parentQuest"), breadcrumbFor = Q.Get(id, "breadcrumbForQuestId"),
+    nextInChain = Q.Get(id, "nextQuestInChain"), parent = parentOf(Q, id), breadcrumbFor = Q.Get(id, "breadcrumbForQuestId"),
     breadcrumbs = Q.Get(id, "breadcrumbs"), flags = Q.Get(id, "questFlags"), special = Q.Get(id, "specialFlags"),
     children = Q.Get(id, "childQuests"), reputation = Q.Get(id, "reputationReward"), starterFactions = factions,
     spell = Q.Get(id, "requiredSpell"), disabledBy = Q.Get(id, "disabledByQuest"), untilDone = Q.Get(id, "availableUntilCompleted"),
@@ -428,7 +435,8 @@ function QuestSource:Prerequisites(id)
   local Q = lib and lib.Quest
   local name = Q and Q.Get(id, "name")
   if name == nil then return nil end
-  return { name = name, single = Q.Get(id, "preQuestSingle") or {}, group = Q.Get(id, "preQuestGroup") or {}, exclusive = Q.Get(id, "exclusiveTo") or {} }
+  return { name = name, single = Q.Get(id, "preQuestSingle") or {}, group = Q.Get(id, "preQuestGroup") or {}, exclusive = Q.Get(id, "exclusiveTo") or {},
+    parent = parentOf(Q, id) }
 end
 
 function QuestSource:Followers(id)

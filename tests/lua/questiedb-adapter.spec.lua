@@ -29,6 +29,9 @@ local quests = {
   [6] = { name = "Betrayal from Within", questLevel = 25, preQuestSingle = { 4, 5 }, preQuestGroup = { 3 }, exclusiveTo = { 7 },
     objectives = { nil, nil, { { 401, nil, 1 } } } },
   [7] = { name = "Found a Note", questLevel = 8, startedBy = { nil, nil, { 401 } } },
+  [8] = { name = "Everyone's Job", parentQuest = 9 },
+  [9] = { name = "A Rogue's Job", requiredClasses = 8 },
+  [10] = { name = "A Rogue's Errand", parentQuest = 9, requiredClasses = 8 },
 }
 local npcs = {
   [100] = { name = "Starter", spawns = { [141] = { { 50, 25 } } }, friendlyToFaction = "AH",
@@ -182,6 +185,12 @@ describe("QuestieDB adapter", function()
     expect(qs:Prerequisites(6)).to_equal({ name = "Betrayal from Within", single = { 4, 5 }, group = { 3 }, exclusive = { 7 } })
     expect(qs:Prerequisites(4)).to_equal({ name = "Elsewhere", single = {}, group = {}, exclusive = {} })
     expect(qs:Prerequisites(9999)).to_be_nil()
+  end)
+
+  it("names the quest that must be in the log, but never a class's own quest for a quest every class takes", function()
+    local qs = adapter.provides.QuestSource
+    expect({ qs:Prerequisites(5).parent, qs:Prerequisites(8).parent or "none", qs:Prerequisites(10).parent }).to_equal({ 7, "none", 9 })
+    expect({ qs:Rules(5).parent, qs:Rules(8).parent or "none", qs:Rules(10).parent }).to_equal({ 7, "none", 9 })
   end)
 
   it("lists the quests a quest opens: its next in chain and every quest that names it as a prerequisite", function()
