@@ -41,7 +41,7 @@ What `npm test` found wrong with your earlier edits, which are still in place:
    When all files are done, run `npm test` once and fix what your edits broke. A failure that names no research file and
    no fact you changed is not yours: leave it. Write each command alone and exactly as given here, with no pipe, no
    redirect and nothing chained to it; those two and read-only `git status`, `git diff` and `git log` are the only
-   commands you have.
+   commands you have. Inspect files with the Read, Grep and Glob tools.
 7. Repeat every `changed=`, `unchanged=` and `unread=` line in your final message.
 
 After you stop, `tools/refresh-run.mjs` tests the changed files on a branch. It lands the ones that pass and puts the
