@@ -211,6 +211,7 @@ function __run(s)
   for k, v in pairs(s.skipped or {}) do skipped[k] = v end
   local red = {}
   for _, q in ipairs(s.red or {}) do red[q] = true end
+  for _, q in ipairs(s.waits or {}) do red[q] = "waits" end
   TauracleCharacter = { mode = s.mode or "fast", safe = false, schema = 1, flights = __flights,
     route = { mark = { standard = { id = s.mark } }, abandoned = {}, red = red } }
   local before = {}

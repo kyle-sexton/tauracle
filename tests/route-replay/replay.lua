@@ -422,7 +422,7 @@ local function copy(items, n)
   local out = {}
   for i = 1, math.min(math.max(n, 1), #items) do -- as Upcoming: one item even for n < 1
     local item = items[i]
-    out[i] = { step = item.step, position = item.position, passed = item.passed }
+    out[i] = { step = item.step, position = item.position, passed = item.passed, start = item.start }
   end
   return out
 end

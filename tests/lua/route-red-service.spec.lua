@@ -76,7 +76,7 @@ ns.RouteLine.Show = function() end
 ns.Arrow.SetTarget = function() end
 reset()
 
-local LEVELS = { [747] = 1, [752] = 5, [753] = 3, [755] = 3 }
+local LEVELS = { [747] = 1, [752] = 5, [753] = 3, [755] = 3, [858] = 18, [863] = 16 }
 local REQUIRED = { [747] = 2 }
 local PRE = {}
 local registry = ns.SourceRegistry.New()
@@ -170,6 +170,46 @@ describe("Route service: red accepts (D51)", function()
       .. "Later: pick up Quest 753; Later: pick up Quest 755; none")
     expect(mark).to_equal("1-6 Mulgore#15")
     expect(Route:Mark("standard").id).to_equal(mark)
+  end)
+
+  it("brings back a follow-up the guide names only once the quest before it is done, as The Escape after Ignition", function()
+    local function on(kind) return { { kind = kind, questId = 858 } } end
+    local function accept(q) return { kind = "accept", questId = q } end
+    local turnin = { kind = "turnin", questId = 858 }
+    local steps = { { elements = { accept(747) } }, { elements = { accept(858) } }, { elements = { turnin, accept(863) }, guards = on("isQuestComplete") },
+      { elements = { accept(863) }, guards = on("isQuestTurnedIn") }, { elements = { accept(750) } } }
+    for i, s in ipairs(steps) do s.id, s.guide, s.index, s.variant, s.guards, s.warnings = "g#" .. i, "g", i, "standard", s.guards or {}, {} end
+    local guarded = ns.SourceRegistry.New()
+    guarded:Register({ id = "RestedXP", trust = "verified", probe = function() return true end, provides = {
+      RouteSource = { StepsFor = function() return steps end } } })
+    guarded:Register({ id = "Levels", trust = "verified", probe = function() return true end, provides = { QuestSource = {
+      Quest = function(_, id) return { id = id, name = "Quest " .. id, level = LEVELS[id] } end,
+      Prerequisites = function(_, id) return { name = "Quest " .. id, single = id == 863 and { 858 } or {}, group = {}, exclusive = {} } end,
+    } } })
+    guarded:Load()
+    ns.Sources = guarded
+    reset(14)
+    game.done[747] = true
+    TauracleCharacter.route = { mark = { standard = { id = "g#1" } } }
+    local function later()
+      Route:Refresh()
+      local line = Route:Current().later
+      return line and line.text or "none"
+    end
+    local passed, kept = later(), {}
+    for q, why in pairs(TauracleCharacter.route.red) do kept[q] = why end
+    game.level = 16
+    local first = later()
+    game.log[858] = true
+    local taken = later()
+    game.log[858], game.done[858] = nil, true
+    local second = later()
+    game.done[863] = true
+    local ended = later()
+    ns.Sources = registry
+    expect(kept).to_equal({ [858] = true, [863] = "waits" })
+    expect({ passed, first, taken, second, ended }).to_equal({ "none", "Later: pick up Quest 858", "none", "Later: pick up Quest 863", "none" })
+    expect(Route:Mark("standard").id).to_equal("g#5")
   end)
 
   it("never passes the accept of a red quest already in the log: its turn-in stays", function()

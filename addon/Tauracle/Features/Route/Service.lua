@@ -144,10 +144,10 @@ function Route:Current(ctx, st)
   if ctx.state == nil then ctx.state = st end
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     if ns.RoutePort.Serves(answer.value, ctx.level) then
-      local step, position, waiting, skipped = ns.RoutePort.Current(answer.value, ctx, st)
+      local step, position, waiting, skipped, start = ns.RoutePort.Current(answer.value, ctx, st)
       if step then
         return self:Prioritize({ value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting,
-          skipped = skipped }, ctx, st)
+          skipped = skipped, start = start }, ctx, st)
       end
     end
   end
@@ -174,7 +174,6 @@ local function guideLabel(steps, i)
   return step and ((step.guide or "?") .. " #" .. tostring(step.index or i)) or "the start"
 end
 
--- TauracleCharacter.route.red: the accepts the walk passed as red (D51) or waiting on another quest, { [questId] = true }.
 local function redPassed()
   local c = ns.Plan:Character()
   c.route = type(c.route) == "table" and c.route or {}
@@ -187,8 +186,8 @@ local SKIP_NAMED = 5
 
 -- Saves the route's mark at the guide step it shows now, journalling one `route-mark` line when it moves: from, to and
 -- why ("migrated": the first mark saved, where the route stood before; "passed": the walk went through done or
--- left-out steps; "resumed": the saved step is no longer in the route). The accepts passed on the way that may open later are kept in
--- TauracleCharacter.route.red = { [questId] = true } (RoutePort.PassedRed), to come back as stops (Route:Prioritize).
+-- left-out steps; "resumed": the saved step is no longer in the route). The accepts passed on the way that may open
+-- later are kept (redPassed), to come back as stops (Route:Prioritize).
 local function remember(current, ctx)
   local step = current and current.steps and current.steps[current.position]
   if not step or step.variant == "aggregate" or step.variant == "inserted" then return end
@@ -198,7 +197,8 @@ local function remember(current, ctx)
   local known = type(old) == "table" and old.id and ns.RoutePort.Find(current.steps, old.id)
   local why = type(old) ~= "table" and "migrated" or (known and "passed" or "resumed")
   saved[step.variant] = { id = step.id, from = known and old.id or nil, undo = type(old) == "table" and old.undo or nil }
-  for _, q in ipairs(ns.RoutePort.PassedRed(current.steps, current.skipped, ctx or Route:Context(), state, current.waiting)) do redPassed()[q] = true end
+  local red = redPassed()
+  for q, reason in pairs(ns.RoutePort.Passed(current.steps, current.start, current.position, ctx or Route:Context(), state)) do red[q] = red[q] or reason end
   ns.Journal:Append("route-mark", step.id, { from = type(old) == "table" and old.id or nil, to = step.id, why = why,
     level = state:Level() })
   -- The steps the walk left for speed on the way: how many for each reason, and the first few.
@@ -590,7 +590,8 @@ redBack = function(player)
     local info = questInfo(q)
     local point = info and info.starts and info.starts[1]
     local w = world(point)
-    out[#out + 1] = { questId = q, questName = (info and info.name) or questName(q), point = point, world = w, zone = (tripTo(point, w, player)) }
+    out[#out + 1] = { questId = q, questName = (info and info.name) or questName(q), point = point, world = w, zone = (tripTo(point, w, player)),
+      why = passed[q] }
   end
   return out
 end
