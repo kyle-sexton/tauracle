@@ -217,6 +217,33 @@ describe("Quest log triage", function()
     expect(sorted(t, 604)).to_equal("keep: reward [Now] is an upgrade")
   end)
 
+  it("keeps a low quest done in the same place, for the same finisher, as one it keeps", function()
+    setup()
+    local n, far = #log, { uiMapId = 1413, x = 9, y = 9 }
+    local function inside(id, name, level, sort, finisher)
+      entry(id, { name = name, level = level, sort = sort, finishers = { finisher }, objectives = { { points = { far } } }, ends = { far } })
+    end
+    inside(7101, "The Essence of Aku'Mai", 9, 719, 12736)
+    inside(7102, "Allegiance to the Old Gods", 22, 719, 12736)
+    inside(7103, "Same Place, Other Finisher", 9, 719, 4787)
+    inside(7104, "Same Finisher, Other Place", 9, 331, 12736)
+    inside(7105, "First Of Two Low Ones", 9, 17, 3430)
+    inside(7106, "Second Of Two Low Ones", 9, 17, 3430)
+    base[7102] = 2650
+    local t = Tauracle.Quests:Triage()
+    local got = {}
+    for id = 7101, 7106 do got[#got + 1] = sorted(t, id) end
+    for i = #log, n + 1, -1 do log[i] = nil end
+    expect(got).to_equal({
+      "keep: done with Allegiance to the Old Gods: same place and turn-in",
+      "keep: worth 2650 xp",
+      "abandon: grey, off the route",
+      "abandon: grey, off the route",
+      "abandon: grey, off the route",
+      "abandon: grey, off the route",
+    })
+  end)
+
   it("keeps a quest it would abandon when its open objectives or turn-in are on the way, in Horde and Alliance zones", function()
     setup()
     MAPS[1440], MAPS[1436] = "Ashenvale", "Westfall"

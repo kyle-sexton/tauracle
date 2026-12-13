@@ -271,5 +271,17 @@ function Rules.Triage(q, who)
   return "abandon", string.format("low xp (%d), off the route, its objectives far from it", q.xp) .. done
 end
 
+function Rules.DoneWith(q, judged)
+  if (q.place or 0) <= 0 then return nil end
+  for _, other in ipairs(judged) do
+    if other.bucket == "keep" and other.q.place == q.place then
+      for _, a in ipairs(other.q.finishers or {}) do
+        for _, b in ipairs(q.finishers or {}) do if a == b then return other.q end end
+      end
+    end
+  end
+  return nil
+end
+
 ns.QuestRules = Rules
 ns.Boot:Step("Features\\Quests\\Rules.lua")

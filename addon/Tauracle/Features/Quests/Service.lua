@@ -197,7 +197,7 @@ local function facts(self, id, used, path, who)
   local q = { id = id, name = info.name or ("quest " .. id), level = info.level, xp = self:Xp(id), complete = api.IsQuestComplete(id),
     kept = kept()[id] == true, class = (info.classes or 0) ~= 0,
     profession = (r.skill and r.skill[1]) ~= nil or info.sort == Quests.CAMPING, special = (info.sort or 0) < 0,
-    startItem = #(info.startItems or {}) > 0 }
+    startItem = #(info.startItems or {}) > 0, place = info.sort, finishers = info.finishers }
   if used then q.onRoute = used[id] == true end
   if q.complete then
     local ends = info.ends or {}
@@ -260,9 +260,16 @@ function Quests:Triage()
     local ctx = route:Context()
     who.worth = function(id) return (route:Worth(id, ctx, current)) end
   end
-  for _, id in ipairs(api.QuestLogIds()) do
+  local judged = {}
+  for i, id in ipairs(api.QuestLogIds()) do
     local q = facts(self, id, used, path, who)
     local bucket, reason = ns.QuestRules.Triage(q, who)
+    judged[i] = { q = q, bucket = bucket, reason = reason }
+  end
+  for _, j in ipairs(judged) do
+    local q, bucket, reason = j.q, j.bucket, j.reason
+    local id, with = q.id, bucket == "abandon" and ns.QuestRules.DoneWith(q, judged)
+    if with then bucket, reason = "keep", "done with " .. with.name .. ": same place and turn-in" end
     if q.reward and q.reward.unknown then out.waiting = true end
     local list, row = out[bucket], { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason,
       kept = q.kept and bucket == "keep" or nil, bucket = bucket, complete = q.complete or nil, done = q.done, of = q.of,
