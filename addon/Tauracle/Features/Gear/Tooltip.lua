@@ -16,7 +16,7 @@ local function uncounted(v)
   if v.wornEffect then add("the effect of %s is not counted", v.wrongHand and "what you hold" or v.versus or "?") end
   if v.dps then add("wand damage is not counted: %.1f a second, yours %.1f", v.dps, v.wornDps or 0) end
   if v.standing then add("requires %s", v.standing) end
-  if v.train then add("train %s first", v.train) end
+  if v.train and not v.notYet then add("train %s first", v.train) end
   return table.concat(parts)
 end
 
@@ -27,12 +27,12 @@ function GearTooltip.Line(v)
   local mark = v.provenance and v.provenance.trust == "unverified" and " (unverified)" or ""
   local scale = v.scale or "?"
   if v.trinket then
-    return string.format("Tauracle: %s get no verdict%s (%s)%s", v.relic and "relics" or "trinkets",
-      v.emptySlot and ", but a slot for it is empty" or "", scale, mark), GREY
+    return string.format("Tauracle: %s get no verdict%s (%s)%s%s", v.relic and "relics" or "trinkets",
+      v.emptySlot and ", but a slot for it is empty" or "", scale, mark, v.standing and "; requires " .. v.standing or ""), GREY
   end
   if v.wrongArmor then return "Tauracle: armor for your class from level " .. (v.armorFrom or "?"), GREY end
   if v.needs then return "Tauracle: not an upgrade: " .. v.needs, GREY end
-  if v.notYet then return string.format("Tauracle: train %s to use this (%s)%s", v.train, scale, mark), GREY end
+  if v.notYet then return string.format("Tauracle: train %s to use this (%s)%s%s", v.train, scale, mark, uncounted(v)), GREY end
   if v.wrongHand then
     local twoHand = v.equipLoc == "INVTYPE_2HWEAPON"
     return string.format("Tauracle: %s scores %.1f, %s %.1f; not compared (%s)%s%s", HAND[v.equipLoc] or "off-hand", v.score,

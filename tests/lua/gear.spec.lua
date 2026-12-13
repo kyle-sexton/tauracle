@@ -111,6 +111,12 @@ local items = {
   [81] = { name = "Green Goggles", loc = "INVTYPE_HEAD", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 9 }, lines = { { left = "Requires Engineering (150)" } } },
   [82] = { name = "Outrider's Ring", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 9 },
     lines = { { left = "Requires Warsong Outriders - Honored" } } },
+  [83] = { name = "Gnomish Charm", loc = "INVTYPE_TRINKET", class = A, sub = 0, stats = {}, lines = { { left = "Requires Engineering (150)" } } },
+  [84] = { name = "Wrench", loc = "INVTYPE_WEAPON", class = W, sub = 4, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 50 },
+    lines = { { left = "Requires Engineering (150)" } } },
+  [85] = { name = "Sprocket", loc = "INVTYPE_HOLDABLE", class = A, sub = 0, stats = {},
+    lines = { { left = "Requires Engineering (150)" }, { left = "Use: Throws a spark." } } },
+  [86] = { name = "Libram", loc = "INVTYPE_RELIC", class = A, sub = 7, stats = {}, lines = { { left = "Classes: Paladin" } } },
   [70] = { name = "Proc Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 1 },
     lines = { { left = "Equip: When struck in combat has a 5% chance to heal you." } } },
   [71] = { name = "Suffix Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = {}, lines = { { left = "<Random additional stats>" } } },
@@ -156,7 +162,8 @@ end
 TauracleJournal, TauracleCharacter = nil, nil
 ns.Journal:Init()
 ns.RXPStatWeights = { { class = "DRUID", kind = "Speedrun", min = 1, max = 60, title = "Druid Speedrun 1-60",
-  weights = { ITEM_MOD_STRENGTH_SHORT = 10 } } }
+  weights = { ITEM_MOD_STRENGTH_SHORT = 10 } },
+  { class = "ROGUE", kind = "Speedrun", min = 1, max = 60, title = "Rogue Speedrun 1-60", weights = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 1 } } }
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.Pawn)
 registry:Register(ns.SourceAdapters.RestedXPWeights)
@@ -368,6 +375,23 @@ describe("Gear service, armor and handedness", function()
     expect(G:EvaluateItem(link(65)).isUpgrade).to_equal(true)
   end)
 
+  it("leaves an off-hand weapon open until Dual Wield is trained, for a rogue as well, and never for a class that cannot train it", function()
+    dualWields = false
+    as(1, 12) wear({ [16] = 62 })
+    local warrior = G:EvaluateItem(link(65))
+    wear({ [16] = 63 })
+    local twoHanded = G:EvaluateItem(link(65))
+    as(4, 8) wear({ [16] = 68 })
+    local rogue = G:EvaluateItem(link(65))
+    as(7, 12) wear({ [16] = 62 })
+    local shaman = G:EvaluateItem(link(65))
+    dualWields = true
+    expect({ warrior.notYet, warrior.unsettled }).to_equal({ true, true })
+    expect({ twoHanded.wrongHand, twoHanded.train, twoHanded.unsettled }).to_equal({ true, "Dual Wield", nil })
+    expect({ rogue.usable, rogue.train, rogue.notYet, rogue.unsettled }).to_equal({ true, "Dual Wield", true, true })
+    expect({ shaman.usable, shaman.unsettled }).to_equal({ false, nil })
+  end)
+
   it("names the weapon skill a character has yet to train, and none while the client lists no weapon skill at all", function()
     as(11) wear({ [16] = 4 })
     skills = { [136] = 130 }
@@ -409,6 +433,45 @@ describe("Gear service, who may wear it", function()
     skills = { [202] = 150 }
     expect(G:EvaluateItem(link(81)).isUpgrade).to_equal(true)
     skills = {}
+  end)
+
+  it("names a missing profession rank on a trinket and on a weapon of the other handedness as well", function()
+    as(1) wear({ [16] = 60 })
+    local seen = {}
+    for i, id in ipairs({ 83, 84, 85 }) do
+      local v = G:EvaluateItem(link(id))
+      seen[i] = { v.needs, v.trinket or false, v.wrongHand or false, v.unsettled or false }
+    end
+    local needs = "it requires Engineering (150)"
+    expect(seen).to_equal({ { needs, false, false, false }, { needs, false, false, false }, { needs, false, false, false } })
+    skills = { [202] = 150 }
+    expect({ G:EvaluateItem(link(83)).trinket, G:EvaluateItem(link(84)).wrongHand, G:EvaluateItem(link(85)).needs })
+      .to_equal({ true, true, nil })
+    skills = {}
+  end)
+
+  it("leaves an item open while its profession is known at a lower rank, which can still rise", function()
+    as(11) wear({})
+    skills = { [202] = 149 }
+    local known = G:EvaluateItem(link(81))
+    skills = { [171] = 300 }
+    local other = G:EvaluateItem(link(81))
+    skills = {}
+    expect({ known.needs, known.unsettled }).to_equal({ "it requires Engineering (150)", true })
+    expect({ other.needs, other.unsettled }).to_equal({ "it requires Engineering (150)", nil })
+  end)
+
+  it("still calls a worn item equipped while the client has not said what rank its profession has", function()
+    as(11) wear({ [1] = 81 })
+    expect({ G:EvaluateItem(link(81)).equipped, G:EvaluateItem(link(81)).needs }).to_equal({ true, nil })
+  end)
+
+  it("marks no trinket or relic the class cannot use among the rewards", function()
+    as(11) wear({ [5] = 2 })
+    sellPrice = { [1] = 120 }
+    local advice = G:AdviseRewards(94, { link(1), link(86) })
+    sellPrice = {}
+    expect({ #advice.trinkets, advice.vendor }).to_equal({ 0, 1 })
   end)
 
   it("names the standing a vendor asks for", function()
@@ -520,6 +583,15 @@ describe("Gear service, leveling weights", function()
     expect(v.scale).to_equal("Druid Speedrun 1-60")
     expect(v.provenance.sourceId).to_equal("RestedXPWeights")
     ns.Features:Set("gearLevelingWeights", false)
+  end)
+
+  it("weighs a rogue's weapon against both hands on the leveling weights, whose one set covers the off hand too", function()
+    as(4) wear({ [16] = 61, [17] = 69 })
+    ns.Features:Set("gearLevelingWeights", true)
+    local blade, dagger = G:EvaluateItem(link(65)), G:EvaluateItem(link(68))
+    ns.Features:Set("gearLevelingWeights", false)
+    expect({ blade.usable, blade.isUpgrade, blade.score, blade.equippedScore, blade.versus }).to_equal({ true, true, 20, 6, "Left Blade" })
+    expect({ dagger.usable, dagger.isUpgrade, dagger.score, dagger.versus }).to_equal({ true, true, 8, "Left Blade" })
   end)
 end)
 

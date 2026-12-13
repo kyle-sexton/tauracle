@@ -95,10 +95,20 @@ local function forClass(marks)
   return not class or marks.classes:find(class, 1, true) ~= nil
 end
 
+local function wears(itemId, equipLoc)
+  for _, slot in ipairs(SLOTS[equipLoc]) do
+    local link = api.EquippedLink(slot)
+    local info = link and api.ItemInfo(link)
+    if info and info.itemId == itemId then return true end
+  end
+  return false
+end
+
 local function missingSkill(marks)
   local line = marks.skill and PROFESSION[marks.skill]
-  if not line or (api.SkillRank(line) or 0) >= marks.rank then return nil end
-  return string.format("it requires %s (%d)", marks.skill, marks.rank)
+  local rank = line and api.SkillRank(line)
+  if not line or (rank or 0) >= marks.rank then return nil end
+  return string.format("it requires %s (%d)", marks.skill, marks.rank), rank ~= nil or nil
 end
 
 local function wrongHandedness(equipLoc)
@@ -110,13 +120,13 @@ local function wrongHandedness(equipLoc)
   return equipLoc == "INVTYPE_2HWEAPON"
 end
 
-local function slotsFor(equipLoc)
-  if equipLoc == "INVTYPE_WEAPON" and (ask("CanDualWield") == false or not api.CanDualWield()) then return { MAIN_HAND } end
+local function slotsFor(equipLoc, eitherHand)
+  if equipLoc == "INVTYPE_WEAPON" and not (eitherHand and api.CanDualWield()) then return { MAIN_HAND } end
   return SLOTS[equipLoc]
 end
 
 local function offHandScore(item)
-  if item.classId ~= WEAPON or ns.Features:IsOn("gearLevelingWeights") or not api.CanDualWield() then return nil end
+  if item.classId ~= WEAPON then return nil end
   return ns.Sources:Ask("ItemValue", "OffHandScore", item)
 end
 
@@ -140,6 +150,7 @@ local function wandDps(item)
 end
 
 local function settled(v)
+  if v.notYet then return false end
   if not v.usable or v.isUpgrade or v.fromLevel or v.equipped or v.trinket or v.wrongArmor or v.needs then return true end
   if v.effect or v.random or (v.dps or 0) > (v.wornDps or 0) then return false end
   return not v.wrongHand or v.score <= v.equippedScore
@@ -175,20 +186,26 @@ local function evaluate(link)
     local label = ns.Sources:Ask("LevelingValue", "Label")
     verdict.scale = label and label.value or verdict.scale
   end
-  local off = MELEE[info.equipLoc] and info.equipLoc ~= "INVTYPE_2HWEAPON" and offHandScore(item)
-  verdict.usable = verdict.usable and forClass(item.marks) and (off ~= nil and off ~= false or ask("CanUse", item) ~= false)
   local marks = item.marks
+  local spare = MELEE[info.equipLoc] and info.equipLoc ~= "INVTYPE_2HWEAPON" and offHandScore(item) or nil
+  verdict.usable = verdict.usable and forClass(marks) and (spare ~= nil or ask("CanUse", item) ~= false)
   verdict.effect, verdict.random, verdict.standing = marks.effect, marks.random, marks.standing
+  if not verdict.usable then return verdict end
+  local armorFrom = bestArmorFrom(info)
+  if not armorFrom or armorFrom > (api.PlayerLevel() or 1) then verdict.wrongArmor, verdict.armorFrom = true, armorFrom return verdict end
+  if not wears(info.itemId, info.equipLoc) then verdict.needs, verdict.notYet = missingSkill(marks) end
+  if verdict.needs then return verdict end
   if info.equipLoc == "INVTYPE_TRINKET" or info.equipLoc == "INVTYPE_RELIC" then
     verdict.trinket, verdict.relic = true, info.equipLoc == "INVTYPE_RELIC" or nil
     for _, slot in ipairs(SLOTS[info.equipLoc]) do if not api.EquippedLink(slot) then verdict.emptySlot = true end end
     return verdict
   end
-  if not verdict.usable then return verdict end
-  local armorFrom = bestArmorFrom(info)
-  if not armorFrom or armorFrom > (api.PlayerLevel() or 1) then verdict.wrongArmor, verdict.armorFrom = true, armorFrom return verdict end
   verdict.train = untrained(info)
-  local slots = wrongHandedness(info.equipLoc) and { MAIN_HAND, OFF_HAND } or slotsFor(info.equipLoc)
+  local noDualWield = info.equipLoc == "INVTYPE_WEAPONOFFHAND" and not api.CanDualWield()
+  if noDualWield then verdict.train = "Dual Wield" end
+  local off = spare and not leveling and api.CanDualWield() and spare or nil
+  local slots = wrongHandedness(info.equipLoc) and { MAIN_HAND, OFF_HAND }
+    or slotsFor(info.equipLoc, ask("CanDualWield") ~= false or (leveling and spare ~= nil))
   local held = worn(slots, score)
   if not held then verdict.pending = true return verdict end
   if wrongHandedness(info.equipLoc) then
@@ -198,10 +215,7 @@ local function evaluate(link)
     end
     return verdict
   end
-  if info.equipLoc == "INVTYPE_WEAPONOFFHAND" and not api.CanDualWield() then
-    verdict.train, verdict.notYet = "Dual Wield", true
-    return verdict
-  end
+  if noDualWield then verdict.notYet = true return verdict end
   local heldOff = off and worn({ OFF_HAND }, offHandScore)
   if off and not heldOff then verdict.pending = true return verdict end
   for _, side in ipairs({ held, heldOff or {} }) do
@@ -209,7 +223,7 @@ local function evaluate(link)
       if h.item.link == item.link or (item.marks.unique and h.item.itemId == item.itemId) then verdict.equipped = true return verdict end
     end
   end
-  verdict.needs = neededElsewhere(info) or missingSkill(marks)
+  verdict.needs = neededElsewhere(info)
   if verdict.needs then return verdict end
   verdict.dps = wandDps(item)
   if not off then return weigh(verdict, answer.value, held, slots, required) end
