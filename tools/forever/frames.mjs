@@ -40,8 +40,12 @@ export function redrawnMaps(frames, places = []) {
 }
 
 /** redrawnMaps of the client tables tools/forever/db2.mjs last fetched and the sources' places under `root`. */
-export function installedRedrawn(root = join(repoRoot, 'data', 'forever'), { rawCacheRoot } = liveOptions()) {
-  const frames = loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
+const DATA = join(repoRoot, 'data', 'forever');
+
+export const installedFrames = (root = DATA, { rawCacheRoot } = liveOptions()) => loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
+
+export function installedRedrawn(root = DATA, options = undefined) {
+  const frames = installedFrames(root, options);
   return redrawnMaps(frames, frames ? placedBySources(join(root, 'out')).flatMap((r) => r.points) : []);
 }
 

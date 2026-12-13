@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GATHER_ICONS, readGatherNodes, readGatherObjects, readRXPDangers, readRXPEmergency, rxpTravel } from '../vendor.mjs';
 import { mobName } from '../forever/extract/rxp.mjs';
-import { dangersToForever, share, withoutEraCopies } from '../forever/frames.mjs';
+import { dangersToForever, installedFrames, share, withoutEraCopies } from '../forever/frames.mjs';
 import { readJsonl } from '../forever/lib/jsonl.mjs';
 import { repoRoot } from '../config.mjs';
 import { HEADER, luaLiteral } from './literal.mjs';
@@ -105,18 +105,59 @@ export function withStoreFlights(flights, masters, taxi) {
   return { flights: out, filled };
 }
 
-async function buildTravel({ addonsDir, storeDir }) {
+/** Each side's named flight masters at their taxi node: faction -> taxi name -> { x, y, inst (world yards), links: the taxi names flown to without a stop }. */
+export function taxiPlaces(masters, taxi) {
+  const nodes = new Map(taxi.filter((t) => t.fields?.extra?.position).map(({ id, fields }) => [id, fields.extra]));
+  const place = (extra, names) => ({ x: extra.position.y, y: extra.position.x, inst: extra.mapId, links: (extra.paths ?? []).map((p) => names[p.to]).filter(Boolean) });
+  return Object.fromEntries(Object.entries(masters).map(([faction, names]) => [faction,
+    Object.fromEntries(Object.entries(names).filter(([id]) => nodes.has(Number(id))).map(([id, name]) => [name, place(nodes.get(Number(id)), names)]))]));
+}
+
+/** Judgment, in yards: the two zones' marks of one road lie this near; marks at one spot are one mark copied to both. */
+const ROAD_YARDS = 600;
+const COPIED_YARDS = 1;
+
+/** The roads both zones of a pair mark (the store's travel records, `frames` the client's maps): [{ a, b, uiMapId, x, y }], map percent. */
+export function roads(records, frames) {
+  const marks = new Map(records.flatMap((r) => (r.fields.extra.exits ?? []).map((e) => [`${r.id}:${e.to}`, e])));
+  return [...marks].flatMap(([key, e]) => {
+    const [a, b] = key.split(':').map(Number);
+    const back = a < b && marks.get(`${b}:${a}`);
+    const from = back && frames?.toWorld(a, e.x / 100, e.y / 100), to = back && frames?.toWorld(b, back.x / 100, back.y / 100);
+    if (!from || !to || from.inst !== to.inst) return [];
+    const apart = Math.hypot(from.x - to.x, from.y - to.y);
+    return apart <= ROAD_YARDS && apart > COPIED_YARDS ? [{ a, b, uiMapId: a, x: e.x, y: e.y }] : [];
+  });
+}
+
+/** Boats a second source bears out, by their two maps: Shipping and Handling (95296), given on Powderfuse Port's docks, sends the player on "the next ship" to Steamwheedle Port. */
+const BOATS = [[1446, 2548]];
+
+/** The two ends of each of BOATS the store's travel records hold, named by area (`areaNames`): [{ kind, name, to, uiMapId, x, y }], map percent. */
+export function boats(records, areaNames) {
+  const byMap = new Map(records.map((r) => [r.id, r.fields.extra.transports ?? []]));
+  return BOATS.flatMap((pair) => {
+    const [out, back] = [pair, pair.toReversed()].map(([from, to]) => byMap.get(from)?.find((t) => t.to === to));
+    if (!out || !back) return [];
+    const [here, there] = [areaNames.get(back.toArea), areaNames.get(out.toArea)];
+    return [{ kind: out.kind, name: here, to: there, uiMapId: pair[0], x: out.x, y: out.y }, { kind: back.kind, name: there, to: here, uiMapId: pair[1], x: back.x, y: back.y }];
+  });
+}
+
+async function buildTravel({ addonsDir, storeDir, zoneRows = [] }) {
   const input = addonsDir && await readTravel(addonsDir);
   if (!input) return null;
   const path = join(storeDir, 'taxi.jsonl');
   const taxi = existsSync(path) ? await Array.fromAsync(readJsonl(path)) : [];
+  const ways = existsSync(join(storeDir, 'travel.jsonl')) ? await Array.fromAsync(readJsonl(join(storeDir, 'travel.jsonl'))) : [];
   const { flights, filled } = withStoreFlights(input.flights, input.masters, taxi);
-  return { ...compileTravel({ ...input, flights }), filled };
+  return { ...compileTravel({ ...input, flights, places: taxiPlaces(input.masters, taxi),
+    roads: ways.length ? roads(ways, installedFrames()) : [], boats: boats(ways, new Map(zoneRows.map((r) => [r[0], r[5]]))) }), filled };
 }
 
-export function compileTravel({ flights = {}, zones = {}, healers = {}, licences = [] }) {
+export function compileTravel({ flights = {}, zones = {}, healers = {}, places = {}, roads = [], boats = [], licences = [] }) {
   const rows = Object.entries(flights).flatMap(([faction, from]) => Object.keys(from).map((name) => `${faction}:${name}`));
-  return { rows, skipped: 0, travel: { flights, zones, healers }, licences };
+  return { rows, skipped: 0, travel: { flights, zones, healers, places, roads, boats }, licences };
 }
 
 export function renderTravelLua(rows, { travel }) {
@@ -124,7 +165,9 @@ export function renderTravelLua(rows, { travel }) {
     HEADER,
     '-- flights[faction][from][to] = seconds between two flight masters by taxi name; zones[faction][uiMapId] = the zone\'s',
     '-- flight master; healers[instance] = { { x, y, name } } spirit healers in world yards (RestedXP\'s Forever travel data;',
-    '-- a flight it does not time has the store\'s time, from one source alone).',
+    '-- a flight it does not time has the store\'s time, from one source alone); places[faction][taxi name] = { x, y, inst, links }, the',
+    '-- client\'s own taxi node in world yards; roads = { { a, b, uiMapId, x, y } } zone crossings and boats = { { kind, name, to,',
+    '-- uiMapId, x, y } } docks, in map percent.',
     `TauracleData.travel = ${luaLiteral(travel)}`,
     '',
   ].join('\n');

@@ -86,7 +86,7 @@ function __walk(s)
   if s.doneBeforeMark and markAt then
     for i = 1, markAt - 1 do
       for _, e in ipairs(inGap(chain[i]) and chain[i].elements or {}) do
-        if e.questId and not logged[e.questId] and not log.done[e.questId] then
+        if e.kind == "turnin" and e.questId and not logged[e.questId] and not log.done[e.questId] then
           log.done[e.questId] = true
           inferred[#inferred + 1] = e.questId
         end
@@ -148,11 +148,12 @@ function __walk(s)
     local list = log.objectives[q]
     if list and list[i] and list[i].done then return end
     if o then
-      local _, xp = Fill.Work(o, o.count or Fill.COUNT, { look = look, ctx = { level = log.level } })
+      local _, xp = Fill.Work(o, Fill.Amount(o), { look = look, ctx = { level = log.level } })
       gain(xp or 0)
     end
     log.objectives[q] = list or {}
-    log.objectives[q][i] = { have = o and o.count or 1, need = o and o.count or 1, done = true }
+    local need = o and Fill.Amount(o) or 1
+    log.objectives[q][i] = { have = need, need = need, done = true }
   end
   local function finish(q)
     for i = 1, math.max(#objectivesOf(q), #(log.objectives[q] or {})) do work(q, i) end
@@ -220,6 +221,10 @@ function __walk(s)
     elseif qi and e.kind == "turnin" then
       row.npcs = #(qi.finishers or {}) + #(qi.ends or {})
     end
+    if qi and e.kind == "complete" and e.objective then
+      local o = qi.objectives[e.objective]
+      row.need = o and Fill.Amount(o) or nil
+    end
     if q then
       row.grey = Rules.IsGrey(q, row.questLevel, log.level) or nil
       row.held = st.Held and st:Held(q) or nil
@@ -237,10 +242,15 @@ function __walk(s)
       skipped[Port.Key(step)] = true
     elseif e.kind == "accept" then
       log.inLog[q] = true
-      local list = {}
-      for i, o in ipairs(objectivesOf(q)) do list[i] = { have = 0, need = o.count or 1, done = false } end
+      local list, held, all = {}, (info(q) or {}).startItem, true
+      for i, o in ipairs(objectivesOf(q)) do
+        local need = Fill.Amount(o)
+        local has = held ~= nil and o.kind == "item" and o.id == held.id and need <= 1
+        list[i] = { have = has and need or 0, need = need, done = has }
+        all = all and has
+      end
       log.objectives[q] = list
-      if #list == 0 then log.complete[q] = true end
+      if all then log.complete[q] = true end
     elseif e.kind == "complete" then
       if e.objective then work(q, e.objective) else finish(q) end
       local all = true
@@ -260,11 +270,8 @@ function __walk(s)
         gain(Fill.MobXp(log.level, log.level, "normal") * 10)
       end
     elseif e.kind == "fp" then
-      s.flights.known[e.location] = true
-      local id = tonumber(string.match(step.id, "^tauracle:fp:(%d+)$") or "")
-      for _, m in ipairs(id and ns.Flights:Masters() or {}) do
-        if m.id == id then for _, name in ipairs(m.names) do s.flights.known[name] = true end end
-      end
+      local zone = ns.Sources:Ask("TravelSource", "FlightMasterIn", s.faction, player.map)
+      ns.Flights:Learned(ns.Flights:At(player) or (zone and zone.value), { e.location })
     end
   end
   return { steps = out, inferred = inferred }

@@ -224,6 +224,12 @@ describe("Flight masters and the flight to a far step", function()
       { "Stormwind, Elwynn" } })
   end)
 
+  it("settles each by the taxi node it stands at, in a zone with several and before any map was read", function()
+    local paired = F.Pair(npcs, names, {}, { ["Camp Taurajo, The Barrens"] = w(4, 3), ["Crossroads, The Barrens"] = w(0, 2010),
+      ["Ratchet, The Barrens"] = w(-2400, 300) })
+    expect({ paired[1].names, paired[2].names }).to_equal({ { "Camp Taurajo, The Barrens" }, { "Crossroads, The Barrens" } })
+  end)
+
   it("keeps the spot where the player opened a flight master's map", function()
     TauracleCharacter = {}
     F:Read({ { name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }, w(3, 4))
