@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildData, compileMobs, readAbsentMobs, readGroupedMobs, summonNames } from '../tools/data.mjs';
+import { buildData, compileMobs, defaultStoreDir, readAbsentMobs, readGroupedMobs, summonNames } from '../tools/data.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const ZONES = [
@@ -153,28 +153,29 @@ test('a patrolling or roaming NPC is placed at its spawns, not at every sighting
 /** How many points compileMobs gives a mob of `classification` sighted at `seen` points that the quest database spawns at `spawned`. */
 function pointsKept(classification, seen, spawned) {
   const points = (n) => Array.from({ length: n }, (_, i) => ({ uiMapId: 1443, x: i + 1, y: 50 }));
-  const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 30, minLevel: 30, extra: { classification, react: [-1, -1] }, spawns: points(seen) }),
+  const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 30, minLevel: 30, extra: { classification, firstseenpatch: 11302, react: [-1, -1] }, spawns: points(seen) }),
     conflicts: [{ field: 'spawns', values: { questie: points(spawned) } }] }]);
   return Object.values(maps[1443].cells).join('').length / 4;
 }
 
-test('a mob stands at as many points as it has creatures: a roaming elite at its spawns, a camp wherever it is seen', () => {
+test('a mob stands at as many points as it has creatures: at its spawns, and wherever it is seen out of their reach', () => {
   const CASES = [
     ['a rare spawned once, seen at 60 points', [4, 60, 1], 1],
     ['an elite spawned once, seen at 3 points', [1, 3, 1], 1],
     ['elites on 2 spawns, seen at 40 points along their walk', [1, 40, 2], 2],
-    ['an elite camp of 10 seen at 30 points', [1, 30, 10], 30],
-    ['a normal mob seen at 60 points, its one database point too old', [0, 60, 1], 60],
-    ['a normal camp of 4 seen at 40 points', [0, 40, 4], 40],
-    ['an elite the database spawns at more points than it was seen at', [1, 2, 5], 2],
+    ['an elite camp of 10 seen at 30 points, 17 of them past the last spawn', [1, 30, 10], 27],
+    ['a normal mob seen at 60 points, all but 4 far from its one spawn', [0, 60, 1], 57],
+    ['a normal camp of 4 seen at 40 points', [0, 40, 4], 37],
+    ['an elite camp of 5 seen at 2 points', [1, 2, 5], 5],
+    ['a camp with 3 of its 8 spawns far from every sighting', [0, 2, 8], 5],
   ];
   for (const [name, [classification, seen, spawned], kept] of CASES) assert.equal(pointsKept(classification, seen, spawned), kept, name);
 });
 
 /** Where compileMobs stands a mob of `classification`, as "map:x,y"; `walk` is its patrol on map 1443. */
-function stands(classification, seen, spawned, walk, grouped, crowded) {
-  const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 60, minLevel: 60, extra: { classification, react: [-1, -1] }, spawns: seen }),
-    conflicts: [{ field: 'spawns', values: { questie: spawned } }] }], { patrols: new Map(walk ? [[7, [{ uiMapId: 1443, points: walk }]]] : []), grouped, crowded });
+function stands(classification, seen, spawned, walk, grouped, firstseenpatch = 11302) {
+  const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 60, minLevel: 60, extra: { classification, firstseenpatch, react: [-1, -1] }, spawns: seen }),
+    conflicts: [{ field: 'spawns', values: { questie: spawned } }] }], { patrols: new Map(walk ? [[7, [{ uiMapId: 1443, points: walk }]]] : []), grouped });
   const digit = (c) => DIGITS.indexOf(c);
   return Object.entries(maps).flatMap(([map, m]) => Object.entries(m.cells).flatMap(([key, packed]) => packed.match(/..../g)
     .map((c) => `${map}:${Math.floor(key / 21) * 5 + digit(c[2]) / 10},${(key % 21) * 5 + digit(c[3]) / 10}`))).sort();
@@ -193,14 +194,16 @@ test('a spawn neither its map\'s sightings nor the mob\'s walk bear out gives wa
   for (const [name, seen, spawned, kept, walk] of CASES) assert.deepEqual(stands(1, seen, spawned, walk), kept, name);
 });
 
-test('an ordinary mob spawned once on a map stands there once when all its sightings lie near that spawn', () => {
+test('an ordinary mob stands at the spawns its sightings bear out, and at the sightings no spawn explains', () => {
   const at = (x, y, uiMapId = 1443) => ({ uiMapId, x, y });
   const corners = [at(43.4, 45.4), at(43.4, 45.6), at(43.6, 45.4), at(43.6, 45.6)];
   const CASES = [
     ['four sightings round one spawn', corners, [at(43.5, 45.5)], ['1443:43.5,45.5']],
     ['a short walk round one spawn', [at(43, 45), at(45.9, 45)], [at(43, 45)], ['1443:43,45']],
-    ['a camp seen further off than its one listed spawn', [...corners, at(47, 45.5)], [at(43.5, 45.5)], ['1443:43.4,45.4', '1443:43.4,45.6', '1443:43.6,45.4', '1443:43.6,45.6', '1443:47,45.5']],
-    ['two spawns there', [at(43, 45), at(43, 46), at(43, 47)], [at(43, 45), at(43, 47)], ['1443:43,45', '1443:43,46', '1443:43,47']],
+    ['a camp seen further off than its one listed spawn', [...corners, at(47, 45.5)], [at(43.5, 45.5)], ['1443:43.5,45.5', '1443:47,45.5']],
+    ['two spawns there', [at(43, 45), at(43, 46), at(43, 47)], [at(43, 45), at(43, 47)], ['1443:43,45', '1443:43,47']],
+    ['a keep seen at two of its four spawns', [at(10, 50), at(12, 50)], [at(10, 50), at(11, 50), at(12, 50), at(13, 50)], ['1443:10,50', '1443:11,50', '1443:12,50', '1443:13,50']],
+    ['a spawn nobody saw it near', [at(43, 45)], [at(43, 45), at(60, 45)], ['1443:43,45']],
     ['each map by its own spawns', [...corners, at(10, 10, 1441), at(11, 10, 1441)], [at(43.5, 45.5), at(10, 10, 1441), at(11, 10, 1441)], ['1441:10,10', '1441:11,10', '1443:43.5,45.5']],
     ['a spawn listed only on another map', [at(43, 45), at(43, 46)], [at(43, 45, 1441)], ['1443:43,45', '1443:43,46']],
   ];
@@ -273,9 +276,20 @@ test('a summoned ward of any rank ("Healing Ward IV") is no standing mob', { ski
   assert.deepEqual(compileMobs(ward, { summons }).rows, []);
 });
 
-test('a mob listed as crowded stands at all of the quest database\'s spawns, others where they were seen', () => {
-  const at = (x, y, uiMapId = 1443) => ({ uiMapId, x, y });
-  const [seen, spawned] = [[at(10, 50), at(12, 50)], [at(10, 50), at(11, 50), at(12, 50), at(13, 50)]];
-  assert.deepEqual(stands(0, seen, spawned, undefined, undefined, new Set([7])), ['1443:10,50', '1443:11,50', '1443:12,50', '1443:13,50']);
-  assert.deepEqual(stands(0, seen, spawned), ['1443:10,50', '1443:12,50']);
+test('a creature new in Forever stands where it was seen, for the quest database lists places players met it, not its spawns', () => {
+  const at = (x, y) => ({ uiMapId: 1443, x, y });
+  const walk = Array.from({ length: 9 }, (_, i) => at(10 + i / 2, 50));
+  assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], walk, undefined, undefined, 16001), ['1443:10,50', '1443:12,50']);
+  assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], [at(11, 50)], undefined, undefined, 16001), ['1443:11,50'], 'one place and every sighting near it is one creature');
+  assert.equal(stands(0, [at(10, 50), at(12, 50)], walk).length, 9, 'a creature of Classic stands at its spawns');
+});
+
+const npcStore = join(defaultStoreDir, 'npc.jsonl');
+
+test('the store\'s camps stand as full as they spawn, and its lone wanderers once', { skip: existsSync(npcStore) ? false : 'no vetted store' }, () => {
+  const records = readFileSync(npcStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => [3376, 3377, 3378, 216931, 13602, 276246].includes(r.id));
+  const { maps, rows } = compileMobs(records, { absent: readAbsentMobs() });
+  const standing = (id) => Object.values(maps[1413].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[1413].ids.indexOf(id) + 1]).length;
+  assert.deepEqual([3376, 3377, 3378].map(standing), [16, 17, 10], "Bael'dun Keep's soldiers (two of 17 share a tenth of a percent), riflemen and officers");
+  assert.deepEqual(rows.map((r) => r[0]), [3376, 3377, 3378], 'the Greench and the Mistmantle Prowler, each one creature listed at dozens of points, stand at none of them');
 });

@@ -60,6 +60,16 @@
       "ids": [9297, 9521, 9526, 9527],
       "reason": "The flight masters' Enraged Wyvern, Felbat, Gryphon and Hippogryph (level 55): the store has no loot for any and sights them over many zones, 285 of their 329 points within 5 map percent of a flight master, and the one source of standing spawns places none. They read as the guards a flight master calls when attacked; the master, counted where he stands, keeps the spot's danger.",
       "check": "UNVERIFIED in game: target-scan beside the other side's flight master (as the Horde Bera Stonehammer in Tanaris, as the Alliance Gringer in Stranglethorn Vale) before anyone attacks; an Enraged flight mount standing there puts its id back."
+    },
+    {
+      "ids": [13602, 216931],
+      "reason": "The Abominable Greench: one level 36 elite of the Winter Veil quests (6983, 7043), which wanders the snowfield of the Alterac Mountains while the event runs. The store lists him at 220 and 120 points, so a nearby pull such as Frostmaw's counted him up to nine times; player comments speak of a single creature that comes back somewhere else within minutes.",
+      "check": "UNVERIFIED in game: outside Winter Veil, target-scan the Alterac Mountains snowfield (28-44, 46-82) for the Greench; one standing there puts the ids back. During the event, look for him before the Growless Cave."
+    },
+    {
+      "ids": [276246],
+      "reason": "Mistmantle Prowler: one level 60 elite that wanders behind the manor in Duskwood and follows players as far as Darkshire. The store lists it at 43 points, so every pull near them counted it; player comments speak of one creature that leaves alone whoever leaves it alone.",
+      "check": "UNVERIFIED in game: in Duskwood at 80-87, 18-35, count the Mistmantle Prowlers; a second one puts the id back."
     }
   ],
   "grouped": [
@@ -77,13 +87,6 @@
       "ids": [11560],
       "reason": "Centaur Spectre: the quest database lists one spawn, but a player comment on the NPC's page says to be ready to fight 5 or 6 at once when the box of quest 6134 is placed.",
       "check": "UNVERIFIED in game: on quest 6134 in Desolace, place the box and count the spectres; a single one takes 11560 off this list."
-    }
-  ],
-  "crowded": [
-    {
-      "ids": [3376, 3377, 3378],
-      "reason": "Bael'dun Soldiers, Riflemen and Officers of Bael'dun Keep: players reported 8, 5 and 4 places, but the quest database spawns 17, 17 and 10. On the places seen, the strongbox of quest 857 looked like a two-mob pull.",
-      "check": "UNVERIFIED in game: in the Southern Barrens at 49.1,84.3, count the Bael'dun around the strongbox of quest 857; about two takes these off this list."
     }
   ]
 }

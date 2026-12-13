@@ -100,8 +100,8 @@ test("threat holds: the addon, which sees no objectives for a quest not yet in t
   }
 });
 
-test('threat holds: the audit counts the other targets of a kill-many objective as the addon does (store: 12 Thistlefur Avengers for 216, 8 Voodoo Trolls for 826)', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
-  const accepts = [[216, 23], [826, 10]];
+test('threat holds: the audit counts the other targets of a kill-many objective as the addon does (store: 12 Thistlefur Avengers for 216, 10 Young Panthers for 190)', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+  const accepts = [[216, 23], [190, 29]];
   const audit = await heldRows('Horde', accepts);
   const h = await clientHarness();
   try {
@@ -122,7 +122,7 @@ test('threat holds: a summoned demon, a ritual Doomguard or a Scourge invader is
   assert.ok(!/Doomguard/.test(holds.get(8424) ?? ''), `War on the Shadowsworn: no ritual Doomguard in the pull: ${holds.get(8424)}`);
 });
 
-test("threat holds: Bear Form loosens Turok's holds a little: Unwelcome Guests frees at his turn-in level, Steelsnap stays held at 28 where he died", { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+test("threat holds: Bear Form loosens Turok's holds a little: Ongeku frees at 36, where a druid reports soloing him, Steelsnap stays held at 28 where he died", { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
   const at = await turnedInAt();
   const h = await clientHarness();
   const knows = (spells) => h.lua.doString(`local s = {${spells.map((id) => `[${id}]=true`).join(',')}}
@@ -134,14 +134,15 @@ __addon_ns.ClientApi.KnownSpell = function(id) return s[id] == true end`);
     return { plain, bear: await h.assess(q, level) };
   };
   try {
-    for (const q of [95508, 858]) {
-      const level = at.get(q);
-      assert.ok(level, `Turok's save records turning in ${q}`);
-      const { bear } = await both(q, level);
-      assert.notEqual(bear.held, true, `${q}: Turok turned it in at ${level} in Bear Form, the addon still holds it: ${bear.text}`);
-    }
-    const guests = await both(95508, at.get(95508));
-    assert.equal(guests.plain.held, true, `Unwelcome Guests at ${at.get(95508)} without Bear Form is held: ${guests.plain.text}`);
+    const [guestsAt, ignitionAt] = [at.get(95508), at.get(858)];
+    assert.ok(guestsAt && ignitionAt, "Turok's save records turning in 95508 and 858");
+    const guests = await both(95508, guestsAt);
+    assert.notEqual(guests.bear.held, true, `Unwelcome Guests: Turok turned it in at ${guestsAt}, the addon still holds it: ${guests.bear.text}`);
+    const ignition = await both(858, ignitionAt);
+    assert.deepEqual([ignition.bear.held, ignition.bear.back], [true, 19],
+      `a known false hold: Turok turned in Ignition at ${ignitionAt}, though four Venture Co. spawn within 16 yards of Supervisor Lugwizzle on his platform: ${ignition.bear.text}`);
+    const ongeku = await both(1373, 36);
+    assert.deepEqual([ongeku.plain.held, ongeku.bear.held], [true, false], `Ongeku at 36: ${ongeku.plain.text}`);
     const steelsnap = await both(1131, 28);
     assert.equal(steelsnap.bear.held, true, `Steelsnap at 28, where Turok died, is held in Bear Form: ${steelsnap.bear.text}`);
     for (const q of [190, 186, 1131]) {

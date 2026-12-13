@@ -20,7 +20,7 @@ Threat.BASIS = {
   level = "judgment: each level up multiplies a mob's health and damage by 1.2, so one normal mob 3 up scores just under SOLO_MAX, the route's red-rule edge (RoutePort.REALIGN_RED)",
   rank = "judgment: health and damage multipliers against an even normal mob",
   solo = "judgment: two even-level normal mobs at once is the most a solo pull takes",
-  tank = "judgment (owner, kyle-sexton/tauracle#25): a class that knows a tanking form or stance its TANKS row lists (data: Forever spells, Bear Form 5487 and Dire Bear Form 9634) takes 1.2 times the solo limit, the smallest round step that frees Unwelcome Guests 95508, which Turok turned in at 17, while Steelsnap 1131 at 28, where he died, stays held; UNVERIFIED on Forever (time Bear Form pulls of 2 and 3 mobs 1-3 levels up and tune it from them)",
+  tank = "judgment (owner, kyle-sexton/tauracle#25): a class that knows a tanking form or stance its TANKS row lists (data: Forever spells, Bear Form 5487 and Dire Bear Form 9634) takes 1.2 times the solo limit, the smallest round step that frees Ongeku 1373 at 36, whom a druid of 36 reports soloing, while Steelsnap 1131 at 28, where Turok died, stays held; UNVERIFIED on Forever (time Bear Form pulls of 2 and 3 mobs 1-3 levels up and tune it from them)",
   warn = "judgment: a pull past three quarters of SOLO_MAX is named on the step frame",
   lookAhead = "judgment: a hold further than 10 levels says skip it or bring help",
   scaled = "judgment: an NPC whose data spans more than 5 levels (a totem, minion or scaled spawn: Imp Minion 10-58) takes the level of the mob it stands by, kept within its range; UNVERIFIED on Forever (target one by a known mob)",
@@ -28,7 +28,7 @@ Threat.BASIS = {
   rare = "judgment: a rare or rare elite is one creature over all its listed spawn points, so it is no add beside a target; UNVERIFIED on Forever (visit a rare's listed points: at most one holds it)",
   standing = "judgment: what stands on a spot is the pull of the heaviest mob that reaches it; one creature listed at several points (a rare, a rare elite, a boss, a mob whose level no source knows) is likely at another, so it is neither named nor counted in any pull; a step names it past SOLO_MAX times the tank share, whatever the goal: the fast goal takes a bigger pull and is still told of it",
   kill = "judgment: a mob a step sends the player to kill once is met on the step's spot when it is listed within 250 yards of it, the distance at which a place is the objective's (tools/route-audit.mjs OBJECTIVE_YARDS): Hogger's one spawn is 160 yards from where his quest's step points; one asked for itself is one creature, while a mob asked for its drop may have its kin beside it; UNVERIFIED on Forever (walk his camps)",
-  slot = "data: two NPCs Wowhead lists on one spawn point, to the tenth of a percent, share that slot (QuestieDB never lists them together); one stands there, and none where a unique target stands; UNVERIFIED on Forever (look at a shared point: one creature)",
+  slot = "data: two NPCs listed on one spawn point, to the tenth of a percent, share that slot (the quest database puts two or more of Classic's hostile mobs on 1156 exact points); one stands there, and none where a unique target stands; UNVERIFIED on Forever (look at a shared point: one creature)",
   easiest = "judgment: an objective any of several mobs fills is done on the one with the lightest typical pull",
 }
 
