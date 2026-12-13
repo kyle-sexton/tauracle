@@ -144,9 +144,12 @@ function copyInto(from, to) {
   return to;
 }
 
-/** Replaces the dump in the save file with an acknowledgement; the addon clears it at the next login. */
+/** Replaces the dump in the save file, and nothing else there, with an acknowledgement; the addon clears it at the next login. */
 export function acknowledgeDump(file) {
-  writeFileSync(`${file}.tmp`, 'TauracleDump = {\n\t["schema"] = 1,\n\t["ack"] = true,\n}\n');
+  const save = readFileSync(file, 'utf8');
+  const dump = /^TauracleDump = \{[^]*?^\}(?=\r?$)/m;
+  if (!dump.test(save)) throw new Error(`no TauracleDump table in ${file}`);
+  writeFileSync(`${file}.tmp`, save.replace(dump, 'TauracleDump = {\n\t["schema"] = 1,\n\t["ack"] = true,\n}'));
   renameSync(`${file}.tmp`, file);
 }
 

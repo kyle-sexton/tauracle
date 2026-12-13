@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readGlobals } from '../tools/lua.mjs';
 import { SOURCE_FILES, TAURACLE_FILES } from '../tools/questie.mjs';
 import { accountSavePath, acknowledgeDump, copyDumpInputs, readDump, writeQuestData } from '../tools/snapshot.mjs';
 import { tempDir } from './temp-dir.mjs';
@@ -63,6 +64,14 @@ test('the acknowledgement replaces the dump in the save file, and the addon clea
   const file = accountSavePath(wtfWith(t, DUMP));
   acknowledgeDump(file);
   assert.deepEqual(await readDump(file), { schema: 1, ack: true });
+});
+
+test('the acknowledgement keeps the account settings saved beside the dump, as the game writes them', async (t) => {
+  const save = ['', 'TauracleDump = {', '["quests"] = {', '[10] = {', '["id"] = 10,', '},', '},', '}', 'TauracleAccountSettings = {', '["goal"] = "fast",', '}', ''].join('\r\n');
+  const file = accountSavePath(wtfWith(t, save));
+  acknowledgeDump(file);
+  const saved = await readGlobals(readFileSync(file, 'utf8'), ['TauracleDump', 'TauracleAccountSettings']);
+  assert.deepEqual(saved, { TauracleDump: { schema: 1, ack: true }, TauracleAccountSettings: { goal: 'fast' } });
 });
 
 test('--all keeps beside the dump every adapter file the headless loader runs, as the game loaded it, and the QuestieDB version', (t) => {
