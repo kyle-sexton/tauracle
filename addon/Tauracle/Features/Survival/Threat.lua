@@ -24,6 +24,7 @@ Threat.BASIS = {
   scaled = "judgment: an NPC whose data spans more than 5 levels (a totem, minion or scaled spawn: Imp Minion 10-58) takes the level of the mob it stands by, kept within its range; UNVERIFIED on Forever (target one by a known mob)",
   friendly = "data: a kill-credit NPC the store marks friendly to the player's faction is spoken to or used, not fought",
   rare = "judgment: a rare or rare elite is one creature over all its listed spawn points, so it is no add beside a target; UNVERIFIED on Forever (visit a rare's listed points: at most one holds it)",
+  standing = "judgment: what stands on a spot is the pull of the heaviest mob that reaches it; one creature listed at several points (a rare, a rare elite, a boss) is likely at another",
   slot = "data: two NPCs Wowhead lists on one spawn point, to the tenth of a percent, share that slot (QuestieDB never lists them together); one stands there, and none where a unique target stands; UNVERIFIED on Forever (look at a shared point: one creature)",
   easiest = "judgment: an objective any of several mobs fills is done on the one with the lightest typical pull",
 }
@@ -144,6 +145,27 @@ function Threat.Pull(input)
   end
   table.sort(adds, function(a, b) return a.yards < b.yards end)
   return { target = target, adds = adds }
+end
+
+local ONE_CREATURE = { rare = true, rareelite = true, boss = true }
+
+function Threat.Standing(input)
+  local source, spot, w, h, level = input.source, input.spot, input.width, input.height, input.level
+  local npc, heaviest
+  local function consider(npcId, yards)
+    local mob = source:Mob(npcId)
+    local at = mob and Threat.Level(mob, level)
+    if not hostile(mob, input.faction) or yards > Threat.Aggro(at, level) then return end
+    local heavy = weight(mob, at)
+    if heaviest and heavy <= heaviest then return end
+    if ONE_CREATURE[mob.rank] and source.Spawns and #(source:Spawns(npcId) or {}) > 1 then return end
+    npc, heaviest = npcId, heavy
+  end
+  for _, s in ipairs(source:Near(spot.uiMapId, spot.x, spot.y, Threat.AGGRO_MAX / w, Threat.AGGRO_MAX / h) or {}) do
+    consider(s.npcId, math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2))
+  end
+  for _, p in ipairs(patrolsNear(input, {})) do consider(p.npcId, p.yards) end
+  return npc and Threat.Pull({ target = npc, spot = spot, width = w, height = h, level = level, faction = input.faction, source = source })
 end
 
 function Threat.PullScore(pull, level)

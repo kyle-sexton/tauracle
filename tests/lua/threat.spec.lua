@@ -357,3 +357,39 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
     expect({ q.pull.target.name, q.held }).to_equal({ "Galak Mauler", false })
   end)
 end)
+
+describe("What stands on a spot: the pull of the most dangerous mob that reaches it", function()
+  MOBS[30] = { id = 30, name = "Bloodfury Ripper", minLevel = 30, maxLevel = 30, rank = "elite", family = "Harpy", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[31] = { id = 31, name = "Windreaver", minLevel = 60, maxLevel = 60, rank = "rareelite", family = "Elemental", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[32] = { id = 32, name = "World Ender", minLevel = 63, maxLevel = 63, rank = "boss", family = "Demon", react = { Horde = "hostile", Alliance = "hostile" } }
+  local function on(spawns, o)
+    o = o or {}
+    local i = input(spawns, o.level or 28, o.faction)
+    i.target, i.unique = nil, nil
+    i.source = source(spawns, o.patrols)
+    function i.source:Spawns(id)
+      local out = {}
+      for _, s in ipairs(spawns) do if s[1] == id then out[#out + 1] = { x = s[2], y = s[3] } end end
+      return out
+    end
+    return i
+  end
+  local CASES = {
+    { "nothing within reach", on({ { 1, 0.6, 0.5 } }), nil },
+    { "only a friend", on({ { 4, 0.5, 0.5 } }), nil },
+    { "the same guard to the faction it is hostile to", on({ { 4, 0.5, 0.5 } }, { faction = "Alliance" }), { "Freewind Brave" } },
+    { "the elite 20 yards off, not the weaker mob 3 yards off, which joins it", on({ { 3, 0.503, 0.5 }, { 30, 0.52, 0.5 } }), { "Bloodfury Ripper", "Galak Mauler" } },
+    { "a rare elite with one spawn point is there", on({ { 31, 0.52, 0.5 } }), { "Windreaver" } },
+    { "one creature over several spawn points is likely at another: a rare elite", on({ { 31, 0.52, 0.5 }, { 31, 0.9, 0.9 }, { 3, 0.503, 0.5 } }), { "Galak Mauler" } },
+    { "and a boss", on({ { 32, 0.52, 0.5 }, { 32, 0.9, 0.9 } }), nil },
+    { "an elite whose walk passes", on({ { 30, 0.9, 0.9 } }, { patrols = { { 30, 0.4, 0.51, 0.6, 0.51 } } }), { "Bloodfury Ripper" } },
+  }
+  for _, c in ipairs(CASES) do
+    it(c[1], function()
+      local pull = T.Standing(c[2])
+      local got = pull and names(pull)
+      if pull then table.insert(got, 1, pull.target.name) end
+      expect(got).to_equal(c[3])
+    end)
+  end
+end)

@@ -23,7 +23,7 @@ Fill.BASIS = {
   count = "data first: the store's required amount (o.required, Sources/Quests/Port.lua); judgment: an objective the store "
     .. "names no amount for asks for about 8",
   guard = "judgment, UNVERIFIED on Forever: an object, or an item only objects hold, is looted after the pull standing over "
-    .. "it (Threat.Pull from the nearest hostile within its aggro, at up to Threat.MAX_SPOTS of its spots, the median "
+    .. "it (Threat.Standing, at up to Threat.MAX_SPOTS of its spots, the median "
     .. "spot's pull); a pull over Threat.SOLO_MAX leaves the quest out, as a threat hold does a kill, and a lighter pull "
     .. "is killed for each pickup. Check: stand at the object and count what aggroes",
   grind = "judgment: the mobs within 300 yards are the ones a player grinds without travelling",
@@ -174,20 +174,10 @@ local function guardSpots(o)
 end
 
 local function guardAt(p, input)
-  local T, look, level, faction = ns.Threat, input.look, input.ctx.level, input.ctx.faction
+  local T, look, level = ns.Threat, input.look, input.ctx.level
   local w, h = look.size(p.uiMapId)
   if not (w and h) then return nil end
-  local reach = T.AGGRO_MAX
-  local nearest, yards
-  for _, s in ipairs(look.source:Near(p.uiMapId, p.x, p.y, reach / w, reach / h) or {}) do
-    local m = look.source:Mob(s.npcId)
-    local d = math.sqrt(((s.x - p.x) * w) ^ 2 + ((s.y - p.y) * h) ^ 2)
-    if m and m.react and m.react[faction] == "hostile" and d <= T.Aggro(T.Level(m, level), level) and (not yards or d < yards) then
-      nearest, yards = s, d
-    end
-  end
-  if not nearest then return { score = 0, mobs = {} } end
-  local pull = T.Pull({ target = nearest.npcId, spot = p, width = w, height = h, level = level, faction = faction, source = look.source })
+  local pull = T.Standing({ spot = p, width = w, height = h, level = level, faction = input.ctx.faction, source = look.source })
   if not pull then return { score = 0, mobs = {} } end
   local mobs = { pull.target }
   for _, a in ipairs(pull.adds) do mobs[#mobs + 1] = a.mob end
