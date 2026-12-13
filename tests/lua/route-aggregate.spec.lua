@@ -5,6 +5,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Items.lua
 -- loads: addon/Tauracle/Core/ClientApi/Quests.lua
 -- loads: addon/Tauracle/Core/ClientApi/Spells.lua
+-- loads: addon/Tauracle/Core/ClientApi/Spellbook.lua
 -- loads: addon/Tauracle/Core/ClientApi/Settings.lua
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
@@ -630,6 +631,25 @@ describe("Aggregate adapter", function()
     local off = st:HoldLimit()
     ns.Settings:Set("threatHold", true)
     expect({ type(on), type(off), st:HoldLimit() == on }).to_equal({ "number", "nil", true })
+  end)
+
+  it("takes a guide's training step and profession step as known once a higher rank is in the spellbook, never from a lower one", function()
+    local saved = { api.KnownSpell, api.SpellName, api.SpellSubtext, api.BookSpells }
+    local book = { [3274] = { "First Aid", "Journeyman" }, [3029] = { "Claw", "Rank 2" } }
+    local all = { [3273] = { "First Aid", "Apprentice" }, [7924] = { "First Aid", "Expert" }, [1082] = { "Claw", "Rank 1" }, [5201] = { "Claw", "Rank 3" } }
+    local function row(id) return book[id] or all[id] or {} end
+    api.KnownSpell = function(id) return book[id] ~= nil end
+    api.SpellName = function(id) return row(id)[1] end
+    api.SpellSubtext = function(id) return row(id)[2] end
+    api.BookSpells = function()
+      local out = {}
+      for id, s in pairs(book) do out[#out + 1] = { id = id, name = s[1] } end
+      return out
+    end
+    local st, got = Route:Context().state, {}
+    for i, id in ipairs({ 3273, 3274, 7924, 1082, 3029, 5201 }) do got[i] = st:KnowsSpell(id) end
+    api.KnownSpell, api.SpellName, api.SpellSubtext, api.BookSpells = saved[1], saved[2], saved[3], saved[4]
+    expect(got).to_equal({ true, true, false, true, true, false })
   end)
 
   local function checking(st, player)

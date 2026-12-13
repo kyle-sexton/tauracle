@@ -87,7 +87,7 @@ local state = {
     if not line or not api.SkillRank then return nil end
     return api.SkillRank(line) or -1
   end,
-  KnowsSpell = function(_, spellId) return api.KnownSpell and api.KnownSpell(spellId) or false end,
+  KnowsSpell = function(_, spellId) return api.HasSpell ~= nil and api.HasSpell(spellId) end,
   GroupQuests = function() return ns.Features ~= nil and ns.Features:IsOn("routeGroupQuests") == true end,
   MapId = function() return api.PlayerMapId and api.PlayerMapId() or nil end,
   InArea = function(_, areaId, mapless)
