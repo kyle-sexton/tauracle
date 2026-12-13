@@ -116,6 +116,11 @@ local items = {
     lines = { { left = "Requires Engineering (150)" } } },
   [85] = { name = "Sprocket", loc = "INVTYPE_HOLDABLE", class = A, sub = 0, stats = {},
     lines = { { left = "Requires Engineering (150)" }, { left = "Use: Throws a spark." } } },
+  [87] = { name = "Maul", loc = "INVTYPE_2HWEAPON", class = W, sub = 5, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 30 } },
+  [88] = { name = "Left Blade +0.04", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = { ITEM_MOD_AGILITY_SHORT = 0.04 },
+    lines = { { left = "27 - 33 Damage", right = "Speed 3.00" } } },
+  [89] = { name = "Left Blade +0.06", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = { ITEM_MOD_AGILITY_SHORT = 0.06 },
+    lines = { { left = "27 - 33 Damage", right = "Speed 3.00" } } },
   [86] = { name = "Libram", loc = "INVTYPE_RELIC", class = A, sub = 7, stats = {}, lines = { { left = "Classes: Paladin" } } },
   [70] = { name = "Proc Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 1 },
     lines = { { left = "Equip: When struck in combat has a 5% chance to heal you." } } },
@@ -501,6 +506,13 @@ describe("Gear service, off hand and abilities", function()
     expect(v.isUpgrade).to_equal(false)
   end)
 
+  it("asks the same 0.5% of a worn weapon that scores below zero: -9.96 over -10 is no upgrade, -9.94 is", function()
+    as(4) wear({ [16] = 67, [17] = 67 })
+    local near, over = G:EvaluateItem(link(88)), G:EvaluateItem(link(89))
+    expect({ near.equippedScore, near.isUpgrade }).to_equal({ -10, false })
+    expect({ over.equippedScore, over.isUpgrade }).to_equal({ -10, true })
+  end)
+
   it("offers no weapon that a known ability cannot be used with: Auto Shot with a thrown weapon, Mutilate without daggers", function()
     as(3) wear({ [18] = 52 })
     knows = { [75] = true }
@@ -659,6 +671,24 @@ describe("Quest reward advice", function()
     expect(advice.vendor).to_equal(1)
     expect(advice.unsettled).to_equal({ 2, 3 })
     expect(G:AdviseRewards(91, { link(1) }).unsettled).to_equal({})
+  end)
+
+  it("flags a smaller upgrade whose effect or random stats its score leaves out, but not the pick for its own", function()
+    as(11) wear({ [2] = 10 })
+    local advice = G:AdviseRewards(95, { link(2), link(70), link(12) })
+    expect({ advice.best, #advice.upgrades, advice.unsettled }).to_equal({ 1, 3, { 2 } })
+    expect(G:AdviseRewards(96, { link(70) }).unsettled).to_equal({})
+  end)
+
+  it("says which weapon skill the pick still needs", function()
+    as(11) wear({ [16] = 4 })
+    skills = { [136] = 130 }
+    local untrained = G:AdviseRewards(97, { link(87), link(1) })
+    skills = { [136] = 130, [160] = 1 }
+    local trained = G:AdviseRewards(97, { link(87), link(1) })
+    skills = {}
+    expect({ untrained.best, untrained.bestTrain }).to_equal({ 1, "Two-Handed Maces" })
+    expect({ trained.best, trained.bestTrain }).to_equal({ 1, nil })
   end)
 
   it("marks trinkets and points at no sale when a choice is a trinket", function()

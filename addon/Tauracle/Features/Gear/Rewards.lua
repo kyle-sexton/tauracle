@@ -69,7 +69,8 @@ function Rewards:Advise(announce)
   end
   if advice.best then
     local from = advice.bestFrom and (", an upgrade from level " .. advice.bestFrom) or ""
-    ns.Notices:Say(string.format("Tauracle: take reward %d, %s%s%s", advice.best, api.ItemName(links[advice.best]) or "?", from,
+    local train = advice.bestTrain and ("; train " .. advice.bestTrain .. " first") or ""
+    ns.Notices:Say(string.format("Tauracle: take reward %d, %s%s%s%s", advice.best, api.ItemName(links[advice.best]) or "?", from, train,
       open ~= "" and "; " .. open or ""))
   elseif advice.vendor then
     local none = open == "" and "no reward is an upgrade" or "no reward scores as an upgrade, but " .. open

@@ -151,7 +151,7 @@ end
 
 local function settled(v)
   if v.notYet then return false end
-  if not v.usable or v.isUpgrade or v.fromLevel or v.equipped or v.trinket or v.wrongArmor or v.needs then return true end
+  if not v.usable or v.equipped or v.trinket or v.wrongArmor or v.needs then return true end
   if v.effect or v.random or (v.dps or 0) > (v.wornDps or 0) then return false end
   return not v.wrongHand or v.score <= v.equippedScore
 end
@@ -250,18 +250,21 @@ end
 
 function Gear:AdviseRewards(questId, links)
   local advice = { questId = questId, upgrades = {}, trinkets = {}, unsettled = {} }
-  local priciest, price = nil, 0
+  local priciest, price, open = nil, 0, {}
   for index, link in ipairs(links) do
     local v = self:EvaluateItem(link)
     if v and v.trinket then advice.trinkets[#advice.trinkets + 1] = index end
-    if v and v.unsettled then advice.unsettled[#advice.unsettled + 1] = index end
+    open[index] = v and v.unsettled or false
     if v and (v.isUpgrade or v.fromLevel) then
       local gain = v.score - v.equippedScore
       advice.upgrades[#advice.upgrades + 1] = { index = index, itemId = v.itemId, percent = v.percent, fromLevel = v.fromLevel }
-      if beats(v, gain, advice) then advice.best, advice.bestGain, advice.bestFrom = index, gain, v.fromLevel end
+      if beats(v, gain, advice) then advice.best, advice.bestGain, advice.bestFrom, advice.bestTrain = index, gain, v.fromLevel, v.train end
     end
     local sells = api.ItemSellPrice(link) or 0
     if sells > price then priciest, price = index, sells end
+  end
+  for index, unsettled in ipairs(open) do
+    if unsettled and index ~= advice.best then advice.unsettled[#advice.unsettled + 1] = index end
   end
   if #advice.upgrades == 0 and #advice.trinkets == 0 then advice.vendor = priciest end
   ns.Journal:Append("reward-pick", "quest:" .. tostring(questId), {

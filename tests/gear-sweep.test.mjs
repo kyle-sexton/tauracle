@@ -61,7 +61,7 @@ for (const [holding, who] of [
     const withEffect = (await judged(who, upTo(60))).filter(([id, v]) => isWeighed(v) && hasEffect(id));
     assert.ok(withEffect.some(([, { verdict: v }]) => v.wrongHand && v.score <= v.equippedScore));
     assert.deepEqual(withEffect.filter(([, v]) => !namesEffect(v)).map(([id]) => name(id)), []);
-    assert.deepEqual(withEffect.filter(([, v]) => !isUpgrade(v) && !v.verdict.unsettled).map(([id]) => name(id)), []);
+    assert.deepEqual(withEffect.filter(([, v]) => !v.verdict.unsettled).map(([id]) => name(id)), []);
   });
 }
 

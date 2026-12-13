@@ -237,6 +237,16 @@ describe("Reward highlight", function()
     expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather], an upgrade from level 35")
   end)
 
+  it("says which weapon skill to train before the reward it picks can be used", function()
+    buttons()
+    ns.Facade.Gear = { AdviseRewards = function()
+      return { upgrades = { { index = 2 } }, best = 2, bestFrom = 35, bestTrain = "Polearms", trinkets = {}, unsettled = { 1 } }
+    end }
+    ns.Rewards:OnQuestComplete()
+    expect(printed[#printed])
+      .to_equal("Tauracle: take reward 2, [Leather], an upgrade from level 35; train Polearms first; the score does not settle 1 (hover to see why)")
+  end)
+
   it("marks a reward that is an upgrade only from a later level apart from one to wear now, when offered and when completed", function()
     ns.Facade.Gear = { AdviseRewards = function()
       return { upgrades = { { index = 1 }, { index = 2, fromLevel = 35 } }, best = 1, trinkets = {} }
