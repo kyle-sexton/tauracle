@@ -173,7 +173,7 @@ local function guideLabel(steps, i)
   return step and ((step.guide or "?") .. " #" .. tostring(step.index or i)) or "the start"
 end
 
--- TauracleCharacter.route.red: the red accepts the walk passed (D51), { [questId] = true }.
+-- TauracleCharacter.route.red: the accepts the walk passed as red (D51) or waiting on another quest, { [questId] = true }.
 local function redPassed()
   local c = ns.Plan:Character()
   c.route = type(c.route) == "table" and c.route or {}
@@ -186,7 +186,7 @@ local SKIP_NAMED = 5
 
 -- Saves the route's mark at the guide step it shows now, journalling one `route-mark` line when it moves: from, to and
 -- why ("migrated": the first mark saved, where the route stood before; "passed": the walk went through done or
--- left-out steps; "resumed": the saved step is no longer in the route). The red accepts passed on the way are kept in
+-- left-out steps; "resumed": the saved step is no longer in the route). The accepts passed on the way that may open later are kept in
 -- TauracleCharacter.route.red = { [questId] = true } (RoutePort.PassedRed), to come back as stops (Route:Prioritize).
 local function remember(current, ctx)
   local step = current and current.steps and current.steps[current.position]
@@ -197,7 +197,7 @@ local function remember(current, ctx)
   local known = type(old) == "table" and old.id and ns.RoutePort.Find(current.steps, old.id)
   local why = type(old) ~= "table" and "migrated" or (known and "passed" or "resumed")
   saved[step.variant] = { id = step.id, from = known and old.id or nil, undo = type(old) == "table" and old.undo or nil }
-  for _, q in ipairs(ns.RoutePort.PassedRed(current.steps, current.skipped, ctx or Route:Context(), state)) do redPassed()[q] = true end
+  for _, q in ipairs(ns.RoutePort.PassedRed(current.steps, current.skipped, ctx or Route:Context(), state, current.waiting)) do redPassed()[q] = true end
   ns.Journal:Append("route-mark", step.id, { from = type(old) == "table" and old.id or nil, to = step.id, why = why,
     level = state:Level() })
   -- The steps the walk left for speed on the way: how many for each reason, and the first few.
@@ -577,7 +577,7 @@ end
 -- D47's watch over an absent giver and D46's open objectives on the way; defined with the NPC places below.
 local absence, openWork, redBack
 
--- D51: the red accepts passed earlier that the player can take now (RoutePort.RedBack), as RoutePort.Priority's
+-- D51: the accepts passed earlier that the player can take now (RoutePort.RedBack), as RoutePort.Priority's
 -- input.red, with where each starts; a quest done or taken since is let go.
 redBack = function(player)
   local passed = redPassed()

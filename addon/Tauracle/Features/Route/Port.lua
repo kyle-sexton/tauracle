@@ -770,8 +770,7 @@ function Port.Current(steps, ctx, state)
   return nil
 end
 
---- The red accepts a walk passed on its way to its first step (Port.Upcoming `skipped`, reason "red"): { questId }.
-function Port.PassedRed(steps, skipped, ctx, state)
+function Port.PassedRed(steps, skipped, ctx, state, waiting)
   local out = {}
   for _, s in ipairs(skipped or {}) do
     if s.why == "red" then
@@ -781,11 +780,15 @@ function Port.PassedRed(steps, skipped, ctx, state)
       end
     end
   end
+  for _, e in ipairs(waiting or {}) do
+    local wait = state:Waits(e.questId)
+    if wait and wait.needs then out[#out + 1] = e.questId end
+  end
   return out
 end
 
---- Of the red accepts passed earlier (`passed` = { [questId] = true }), those the player can take now: not done, not in
---- the log, no longer red (tooHigh); sorted by id. They come back as stops on the
+--- Of the accepts passed earlier (`passed` = { [questId] = true }, Port.PassedRed), those the player can take now: not done,
+--- not in the log, no longer red (tooHigh) and waiting on no quest; sorted by id. They come back as stops on the
 --- way or the Later: line (Port.Priority input.red), never by moving the mark back (D51).
 function Port.RedBack(passed, state)
   local out = {}
