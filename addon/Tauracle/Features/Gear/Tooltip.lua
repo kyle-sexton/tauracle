@@ -15,6 +15,7 @@ local function uncounted(v)
   if v.random then add("its random stats are not counted") end
   if v.wornEffect then add("the effect of %s is not counted", v.versus or "?") end
   if v.dps then add("wand damage is not counted: %.1f a second, yours %.1f", v.dps, v.wornDps or 0) end
+  if v.standing then add("requires %s", v.standing) end
   if v.train then add("train %s first", v.train) end
   return table.concat(parts)
 end

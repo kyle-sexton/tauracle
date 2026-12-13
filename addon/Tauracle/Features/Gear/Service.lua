@@ -29,6 +29,9 @@ local ABILITIES = {
   { spell = 1329, slots = MELEE, types = { 15 }, needs = "Mutilate needs daggers" },
 }
 
+local PROFESSION = { Alchemy = 171, Blacksmithing = 164, Cooking = 185, Enchanting = 333, Engineering = 202, ["First Aid"] = 129,
+  Fishing = 356, Herbalism = 182, Leatherworking = 165, Mining = 186, Skinning = 393, Tailoring = 197 }
+
 local function contains(list, value)
   for _, v in ipairs(list or {}) do if v == value then return true end end
   return false
@@ -87,6 +90,17 @@ local function neededElsewhere(info)
   return nil
 end
 
+local function forClass(marks)
+  local class = marks.classes and api.PlayerClassName()
+  return not class or marks.classes:find(class, 1, true) ~= nil
+end
+
+local function missingSkill(marks)
+  local line = marks.skill and PROFESSION[marks.skill]
+  if not line or (api.SkillRank(line) or 0) >= marks.rank then return nil end
+  return string.format("it requires %s (%d)", marks.skill, marks.rank)
+end
+
 local function wrongHandedness(equipLoc)
   if not (ONE_HAND[equipLoc] or equipLoc == "INVTYPE_2HWEAPON") then return false end
   local held = api.EquippedLink(MAIN_HAND) or api.EquippedLink(OFF_HAND)
@@ -140,7 +154,7 @@ local function weigh(verdict, value, held, slots, required)
   local weakest = held[1]
   for _, h in ipairs(held) do if h.value < weakest.value then weakest = h end end
   verdict.equippedScore, verdict.versus = weakest.value, api.ItemName(weakest.link)
-  verdict.wornEffect, verdict.wornDps = weakest.item.effect, wandDps(weakest.item)
+  verdict.wornEffect, verdict.wornDps = weakest.item.marks.effect, wandDps(weakest.item)
   if weakest.value > 0 then verdict.percent = (value - weakest.value) / weakest.value end
   return judge(verdict, value - weakest.value > math.abs(weakest.value) * THRESHOLD, required)
 end
@@ -162,8 +176,9 @@ local function evaluate(link)
     verdict.scale = label and label.value or verdict.scale
   end
   local off = MELEE[info.equipLoc] and info.equipLoc ~= "INVTYPE_2HWEAPON" and offHandScore(item)
-  verdict.usable = verdict.usable and (off ~= nil and off ~= false or ask("CanUse", item) ~= false)
-  verdict.effect, verdict.random = item.effect, item.random
+  verdict.usable = verdict.usable and forClass(item.marks) and (off ~= nil and off ~= false or ask("CanUse", item) ~= false)
+  local marks = item.marks
+  verdict.effect, verdict.random, verdict.standing = marks.effect, marks.random, marks.standing
   if info.equipLoc == "INVTYPE_TRINKET" or info.equipLoc == "INVTYPE_RELIC" then
     verdict.trinket, verdict.relic = true, info.equipLoc == "INVTYPE_RELIC" or nil
     for _, slot in ipairs(SLOTS[info.equipLoc]) do if not api.EquippedLink(slot) then verdict.emptySlot = true end end
@@ -189,10 +204,10 @@ local function evaluate(link)
   if off and not heldOff then verdict.pending = true return verdict end
   for _, side in ipairs({ held, heldOff or {} }) do
     for _, h in ipairs(side) do
-      if h.item.link == item.link or (item.unique and h.item.itemId == item.itemId) then verdict.equipped = true return verdict end
+      if h.item.link == item.link or (item.marks.unique and h.item.itemId == item.itemId) then verdict.equipped = true return verdict end
     end
   end
-  verdict.needs = neededElsewhere(info)
+  verdict.needs = neededElsewhere(info) or missingSkill(marks)
   if verdict.needs then return verdict end
   verdict.dps = wandDps(item)
   if not off then return weigh(verdict, answer.value, held, slots, required) end

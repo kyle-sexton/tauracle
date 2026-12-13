@@ -62,6 +62,7 @@ local CLASS = { [11] = "DRUID", [3] = "HUNTER", [1] = "WARRIOR", [7] = "SHAMAN",
 local classId, level = 11, 30
 api.PlayerClassId = function() return classId end
 api.PlayerClass = function() return CLASS[classId] end
+api.PlayerClassName = function() return (CLASS[classId]:lower():gsub("^%l", string.upper)) end
 api.PlayerLevel = function() return level end
 local dualWields, skills = true, {}
 api.CanDualWield = function() return dualWields end
@@ -106,6 +107,10 @@ local items = {
   [67] = { name = "Slow Sword", loc = "INVTYPE_WEAPON", class = W, sub = 7, stats = {}, lines = { { left = "27 - 33 Damage", right = "Speed 3.00" } } },
   [68] = { name = "Fast Dagger", loc = "INVTYPE_WEAPON", class = W, sub = 15, stats = {}, lines = { { left = "10 - 14 Damage", right = "Speed 1.50" } } },
   [69] = { name = "Left Blade", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = {}, lines = { { left = "8 - 10 Damage", right = "Speed 1.50" } } },
+  [80] = { name = "Hunter Cape", loc = "INVTYPE_CLOAK", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 9 }, lines = { { left = "Classes: Hunter, Rogue" } } },
+  [81] = { name = "Green Goggles", loc = "INVTYPE_HEAD", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 9 }, lines = { { left = "Requires Engineering (150)" } } },
+  [82] = { name = "Outrider's Ring", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 9 },
+    lines = { { left = "Requires Warsong Outriders - Honored" } } },
   [70] = { name = "Proc Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 1 },
     lines = { { left = "Equip: When struck in combat has a 5% chance to heal you." } } },
   [71] = { name = "Suffix Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = {}, lines = { { left = "<Random additional stats>" } } },
@@ -377,6 +382,32 @@ describe("Gear service, armor and handedness", function()
   it("scores a weapon from its tooltip damage range and speed when the stats carry no DPS", function()
     as(1) wear({})
     expect(G:EvaluateItem(link(64)).score).to_equal(60)
+  end)
+end)
+
+describe("Gear service, who may wear it", function()
+  it("offers an item limited to other classes to none of them", function()
+    as(11) wear({})
+    expect({ G:EvaluateItem(link(80)).usable, G:EvaluateItem(link(80)).isUpgrade }).to_equal({ false, false })
+    as(3) wear({})
+    expect(G:EvaluateItem(link(80)).isUpgrade).to_equal(true)
+  end)
+
+  it("offers an item behind a profession only from the rank it asks for", function()
+    as(11) wear({})
+    local without = G:EvaluateItem(link(81))
+    expect({ without.isUpgrade, without.needs }).to_equal({ false, "it requires Engineering (150)" })
+    skills = { [202] = 149 }
+    expect(G:EvaluateItem(link(81)).isUpgrade).to_equal(false)
+    skills = { [202] = 150 }
+    expect(G:EvaluateItem(link(81)).isUpgrade).to_equal(true)
+    skills = {}
+  end)
+
+  it("names the standing a vendor asks for", function()
+    as(11) wear({})
+    local v = G:EvaluateItem(link(82))
+    expect({ v.isUpgrade, v.standing }).to_equal({ true, "Warsong Outriders - Honored" })
   end)
 end)
 

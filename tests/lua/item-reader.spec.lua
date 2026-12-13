@@ -52,8 +52,8 @@ describe("Item reader", function()
 
   it("names the effects and random stats a score cannot count, and none of the lines it did count", function()
     local function uncounted(...)
-      local _, effect, random = R.FromLines(lines(...), {})
-      return { effect or false, random or false }
+      local _, marks = R.FromLines(lines(...), {})
+      return { marks.effect or false, marks.random or false }
     end
     expect(uncounted("Equip: +10 Attack Power.", "+5 Stamina", "Requires Level 20")).to_equal({ false, false })
     for _, text in ipairs({ "Chance on hit: Blasts a target for 42 Fire damage.", "Use: Increase Rage by 30. (5 Min Cooldown)",
@@ -61,6 +61,15 @@ describe("Item reader", function()
       expect(uncounted("Equip: +10 Attack Power.", text)).to_equal({ true, false })
     end
     expect(uncounted("<Random additional stats>")).to_equal({ false, true })
+  end)
+
+  it("reads who may wear an item: its classes, a profession's rank and a standing", function()
+    local _, marks = R.FromLines(lines("Classes: Hunter, Druid", "Requires Level 28", "Requires Engineering (150)", "Requires Warsong Outriders - Honored"), {})
+    expect(marks.classes).to_equal("Hunter, Druid")
+    expect({ marks.skill, marks.rank }).to_equal({ "Engineering", 150 })
+    expect(marks.standing).to_equal("Warsong Outriders - Honored")
+    local _, none = R.FromLines(lines("Requires Level 28"), {})
+    expect({ none.skill or false, none.standing or false, none.classes or false }).to_equal({ false, false, false })
   end)
 
   it("reads a weapon's damage range, school damage included, and its speed from the right-hand text", function()
