@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditFaction, defaultFrames, questieIndex, settle } from '../tools/route-audit.mjs';
-import { compileInstalled, readQuestData } from '../tools/route.mjs';
+import { compileInstalled, readQuestData, routeQuestIds } from '../tools/route.mjs';
 import { onMaps, questItemObjects, readEntrances } from '../tools/data/quests.mjs';
 import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
 
@@ -44,6 +44,12 @@ const questieNpc = (id) => {
 };
 const storeMaps = (kind, id) => [...new Set((storeRecord(kind, id)?.fields.spawns ?? []).map((s) => s.uiMapId))];
 const questieMaps = (id) => [...new Set((questieNpc(id)?.points ?? []).map((p) => p.uiMapId))];
+
+test('the route\'s quest ids are the same without the client map frames, which the consensus leaves out', { skip: noCompile }, () => {
+  const ids = routeQuestIds(guides());
+  assert.ok(ids.length > 1000);
+  assert.deepEqual(routeQuestIds(compileInstalled(wowAddons, readQuestData(questDir), { frames: null }).guides), ids);
+});
 
 test('a guide point written on a neighbor map compiles onto the map QuestieDB and the store put its NPC on', { skip: noCompile }, () => {
   const cases = [
