@@ -456,6 +456,11 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
       local q = judged(arrow(0.5, 0.9), POINTS, PACK)
       expect({ q.held, #q.pull.adds }).to_equal({ false, 0 })
     end)
+    it("an objective with no mob near the arrow still speaks with its typical pull", function()
+      local q = T.Quest({ { npcs = { 1 }, need = 8, points = { POINTS[1] }, arrows = arrow(0.1, 0.1) }, { npcs = { 1 }, need = 8, points = { POINTS[4] }, arrows = arrow(0.1, 0.1) } },
+        { level = 33, faction = "Horde", source = source(PACK), size = function() return MAP_YARDS, MAP_YARDS end })
+      expect({ q.held, #q.pull.adds }).to_equal({ false, 2 })
+    end)
     it("droppers near the arrow are met together, each weighed by its drop rate", function()
       local spawns = { { 2, 0.805, 0.8 }, { 2, 0.8, 0.805 } }
       local mobs = { { points = { { uiMapId = 9, x = 0.8, y = 0.8 } } }, { points = { { uiMapId = 9, x = 0.7, y = 0.8 } } } }

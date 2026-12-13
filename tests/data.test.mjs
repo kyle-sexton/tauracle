@@ -213,6 +213,8 @@ test('an ordinary mob stands at the spawns its sightings bear out, and at the si
   for (const [name, seen, spawned, kept] of CASES) assert.deepEqual(stands(0, seen, spawned), kept, name);
   assert.equal(stands(0, corners, [at(43.5, 45.5)], undefined, new Map([[7, true]])).length, 4, 'a mob listed as coming in groups keeps its sightings');
   assert.deepEqual([...readGroupedMobs()], [[6911, true], [12321, true], [11560, 6]]);
+  const { rows } = compileMobs([7, 8].map((id) => npc(id, { name: 'Ghost', level: 39, minLevel: 39, extra: { classification: 0, react: [0, 0] }, spawns: corners })), { grouped: new Map([[7, 6]]) });
+  assert.deepEqual(rows.map((r) => r.slice(7)), [[6], []], 'the size the game reads travels on the mob\'s row');
 });
 
 test('a mob seen at several points that no source spawns, nobody has looted and no quest asks for is no standing mob', () => {

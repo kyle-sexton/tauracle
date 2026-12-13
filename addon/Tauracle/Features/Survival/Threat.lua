@@ -36,7 +36,7 @@ Threat.BASIS = {
   farmed = "judgment: a drop several mobs carry is farmed on the easiest of them that together yield it, drop rate times how many stand, two thirds as well as the best one does (data: the quest database's rates), and judged on the hardest of those; a dropper more than 10 levels out of reach is no measure; the Silithid Searcher (0.48 of the Hive Drone for 1148) and the Mountain Yeti (0.57 of the Cave Yeti for 552) do not carry their quests alone",
   grouped = "data: a neutral mob listed as coming in groups (data/overrides/mobs.json) fights with its own kin; where the list gives a size, the whole group joins and is always told",
   cleared = "data: a quest Turok turned in himself is not held from that level on, though its pull is still named: 846 at 24, 858 at 17 (his guide addon's tracking); UNVERIFIED whether he had help (ask him)",
-  arrow = "judgment: a quest is also judged on its mobs' spawns within 250 yards of the places the route guides send the player for it, and on a mob more than 10 levels above him that stands in reach of the arrow itself (one that walks past is named, not held for); it holds when either that or the typical pull is over the limit, and the line tells the pull at the arrow unless only the typical one holds it; where any of several mobs counts, all of theirs near the arrow are judged together, weighed by drop rate",
+  arrow = "judgment: a quest is also judged on its mobs' spawns within 250 yards of the places the route guides send the player for it, and on a mob more than 10 levels above him that stands in reach of the arrow itself (one that walks past is named, not held for); it holds when either that or the typical pull is over the limit, and the line tells the pull at the arrow unless only the typical one holds it, and an objective with no mob near the arrow speaks with its typical pull; where any of several mobs counts, all of theirs near the arrow are judged together, weighed by drop rate",
   zoneDrops = "data: Forever players got the pages of The Green Hills of Stranglethorn (339 to 342) all over the vale (the store's quest pages: 1 to 6 places an item, from 24,9 to 49,4 and 27,83), so they are judged on the easiest listed, whatever the rates",
   patrol = "judgment: a patrol within 60 yards of the arrow, three times the even aggro reach, meets the player while he fights there",
 }
@@ -444,14 +444,15 @@ end
 function Threat.Quest(objectives, ctx)
   local max = ctx.max or Threat.SOLO_MAX
   local function over(c) return c ~= nil and c.score > max end
-  local function both(level) return worstAt(objectives, ctx, level, Threat.Objective), worstAt(objectives, ctx, level, atArrow) end
-  local typical, here = both(ctx.level)
+  local typical = worstAt(objectives, ctx, ctx.level, Threat.Objective)
+  local here = worstAt(objectives, ctx, ctx.level, function(o, at) return atArrow(o, at) or Threat.Objective(o, at) end)
   local told = (over(typical) and not over(here)) and typical or here or typical
   if not told then return nil end
   local back
   for level = ctx.level, ctx.level + Threat.LOOK_AHEAD do
-    local t, h = both(level)
-    if not (over(t) or over(h)) then
+    local now = level == ctx.level
+    local easy = not over(now and typical or worstAt(objectives, ctx, level, Threat.Objective))
+    if easy and not over(now and here or worstAt(objectives, ctx, level, atArrow)) then
       back = level
       break
     end
