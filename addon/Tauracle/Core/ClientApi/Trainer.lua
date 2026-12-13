@@ -10,6 +10,10 @@ function ClientApi.IsClassTrainer()
   return true
 end
 
+function ClientApi.TrainerShowsAvailable()
+  return GetTrainerServiceTypeFilter == nil or (plain(GetTrainerServiceTypeFilter("available")) or false) ~= false
+end
+
 function ClientApi.TrainerServices()
   local out = {}
   for index = 1, plain(GetNumTrainerServices()) or 0 do

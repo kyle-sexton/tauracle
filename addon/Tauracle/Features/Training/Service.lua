@@ -19,7 +19,7 @@ local function money(copper)
   return table.concat(parts, " ")
 end
 
-local function inBook(id) return api.KnownSpell(id) or api.SpellInBook(id) end
+local function inBook(id, levels) return api.KnownSpell(id) or api.SpellInBook(id) or api.HigherRank(id, levels) ~= nil end
 
 local function spellName(id) return api.SpellName(id) or tostring(id) end
 
@@ -55,7 +55,7 @@ local function replacedBy(id, index, seen)
 end
 
 -- Known, or replaced by a later spell of one of its groups that is (WhatsTraining Utils.lua isPreviouslyLearnedAbility).
-local function known(id, index) return inBook(id) or replacedBy(id, index) ~= nil end
+local function known(id, index, levels) return inBook(id, levels) or replacedBy(id, index) ~= nil end
 
 local function allKnown(ids, index)
   for _, id in ipairs(ids or {}) do if not known(id, index) then return false end end
@@ -118,19 +118,45 @@ function Training:SetIgnored(key, on)
   ns.Settings:Set(IGNORED, copy)
 end
 
+local function refused(level)
+  local saved = TauracleCharacter and TauracleCharacter.untaught
+  return saved and saved.level == level and saved.spells or {}
+end
+
+function Training:Heard(services)
+  local level = api.PlayerLevel() or 0
+  local offered, listed, names = {}, {}, {}
+  for _, s in ipairs(services) do
+    if s.spellId then
+      listed[s.spellId], names[s.name or ""] = true, true
+      if s.kind == "available" then offered[s.spellId] = true end
+    end
+  end
+  local spells, changed = refused(level), false
+  for _, s in ipairs((self:Due(level))) do
+    if not offered[s.spellId] and (listed[s.spellId] or names[api.SpellName(s.spellId) or false]) then
+      spells[s.spellId], changed = true, true
+      ns.Journal:Append("trainer-refused", tostring(s.spellId), { level = level })
+    end
+  end
+  if changed and TauracleCharacter then TauracleCharacter.untaught = { level = level, spells = spells } end
+  return changed
+end
+
 function Training:Rows(level, ahead)
   level = level or api.PlayerLevel() or 0
   local class = api.PlayerClass()
   local rows = ask("SpellsFor", class, api.PlayerFaction(), level + (ahead or 0), api.PlayerRaceId()) or {}
   local index, pets, listed = rankIndex(class), ask("PetAbilities", class) or {}, {}
   local curated, planned = ask("Curated", class), plannedSet(class)
-  for _, s in ipairs(rows) do listed[s.spellId] = true end
+  local levels, untaught = {}, refused(level)
+  for _, s in ipairs(rows) do listed[s.spellId], levels[s.spellId] = true, s.level end
   local function reachable(ids)
     for _, id in ipairs(ids or {}) do if not (listed[id] or known(id, index)) then return false end end
     return true
   end
   for _, s in ipairs(rows) do
-    s.status = known(s.spellId, index) and "known" or self:IsIgnored(s.spellId) and "ignored" or pets[s.spellId] and "pet"
+    s.status = known(s.spellId, index, levels) and "known" or untaught[s.spellId] and "untaught" or self:IsIgnored(s.spellId) and "ignored" or pets[s.spellId] and "pet"
       or (s.requiredTalentId and not known(s.requiredTalentId, index)) and "talent"
       or s.level > level and (reachable(s.requiredIds) and "upcoming" or "missing")
       or allKnown(s.requiredIds, index) and "due" or "missing"

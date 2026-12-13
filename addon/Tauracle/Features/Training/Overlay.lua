@@ -48,8 +48,16 @@ function Overlay:Refresh()
 end
 
 local function refresh() Overlay:Refresh() end
-ns.Events:On("TRAINER_SHOW", refresh)
-ns.Events:On("TRAINER_UPDATE", refresh)
+
+local function offered()
+  refresh()
+  if api.IsClassTrainer() and api.TrainerShowsAvailable() and ns.Facade.Training:Heard(api.TrainerServices()) then
+    local route = ns.Facade.Route
+    if route and route.Schedule then route:Schedule() end
+  end
+end
+ns.Events:On("TRAINER_SHOW", offered)
+ns.Events:On("TRAINER_UPDATE", offered)
 ns.Features:OnChange("trainerOverlay", refresh)
 ns.Features:OnChange("training.ignored", refresh)
 

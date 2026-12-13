@@ -74,6 +74,19 @@ test('a rank only the store lists needs its previous rank and the class talent o
   assert.ok(disagreements.some((d) => d.kind === 'store-only' && d.spellId === 24974));
 });
 
+test('a rank table that starts with another spell gets its own first rank, and no talent of another name is needed', () => {
+  const claw = (id, rank, level) => ({ id, type: 'spell', fields: { name: 'Claw', rank, level, classMask: 1024 } });
+  const spells = [claw(1082, 1, 20), claw(3029, 2, 28), claw(5201, 3, 38), { id: 16942, type: 'spell', fields: { name: 'Sharpened Claws', rank: '', level: 0, classMask: 1024 } }];
+  const trained = (id, level, needs) => ({ id, type: 'spell', fields: { extra: { trainer: { DRUID: { cost: 4500, level, requiredIds: [needs], requiredTalentId: 16942 } } } } });
+  const { rows, tables, disagreements } = compileTraining({ ...INPUTS, spells: [...INPUTS.spells, ...spells],
+    wtSpells: [...INPUTS.wtSpells, trained(3029, 28, 16942), trained(5201, 38, 3029)],
+    wtClasses: INPUTS.wtClasses.map((c) => (c.fields.name === 'DRUID' ? { ...c, fields: { ...c.fields, extra: { ...c.fields.extra, rankGroups: [[5487, 9634], [16942, 3029, 5201]] } } } : c)) });
+  assert.deepEqual(rowOf(rows, 'DRUID', 3029).slice(6), [[1082], undefined]);
+  assert.deepEqual(rowOf(rows, 'DRUID', 5201).slice(6), [[3029], undefined]);
+  assert.deepEqual(tables.groups.DRUID, [[5487, 9634], [1082, 3029, 5201]]);
+  assert.deepEqual(disagreements.filter((d) => d.kind === 'first-rank').map((d) => [d.spellId, d.store, d.whatstraining]), [[3029, 1082, 16942], [5201, 1082, 16942]]);
+});
+
 test('races stay WhatsTraining\'s where it lists the spell, as the store names no race above 8', () => {
   const { rows, disagreements } = compileTraining(INPUTS);
   assert.deepEqual(rowOf(rows, 'PRIEST', 19236), ['PRIEST', 19236, 10, 1500, 0, [3, 95], undefined, undefined]);

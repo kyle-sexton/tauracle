@@ -42,6 +42,17 @@ local function learnedTop()
   return learned
 end
 
+local function rankOf(spellId) return tonumber(string.match(ClientApi.SpellSubtext(spellId) or "", "%d+")) end
+
+function ClientApi.HigherRank(spellId, levels)
+  local name = ClientApi.SpellName(spellId)
+  local top = name and learnedTop()[name]
+  if not top or top == spellId then return nil end
+  local mine, best = rankOf(spellId), rankOf(top)
+  if not (mine and best) then mine, best = levels and levels[spellId], levels and levels[top] end
+  return mine and best and best > mine and top or nil
+end
+
 function ClientApi.KnowsSpell(spellId)
   if not spellId then return false end
   local name = ClientApi.SpellName(spellId)
