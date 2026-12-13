@@ -141,8 +141,8 @@ end
 
 local function settled(v)
   if not v.usable or v.isUpgrade or v.fromLevel or v.equipped or v.trinket or v.wrongArmor or v.needs then return true end
-  if v.wrongHand then return v.score <= v.equippedScore end
-  return not (v.effect or v.random or (v.dps or 0) > (v.wornDps or 0))
+  if v.effect or v.random or (v.dps or 0) > (v.wornDps or 0) then return false end
+  return not v.wrongHand or v.score <= v.equippedScore
 end
 
 local function weigh(verdict, value, held, slots, required)
@@ -193,7 +193,9 @@ local function evaluate(link)
   if not held then verdict.pending = true return verdict end
   if wrongHandedness(info.equipLoc) then
     verdict.wrongHand, verdict.equipLoc, verdict.equippedScore, verdict.versus = true, info.equipLoc, 0, api.ItemName(held[1].link)
-    for _, h in ipairs(held) do verdict.equippedScore = verdict.equippedScore + h.value end
+    for _, h in ipairs(held) do
+      verdict.equippedScore, verdict.wornEffect = verdict.equippedScore + h.value, verdict.wornEffect or h.item.marks.effect
+    end
     return verdict
   end
   if info.equipLoc == "INVTYPE_WEAPONOFFHAND" and not api.CanDualWield() then

@@ -118,6 +118,13 @@ local items = {
   [73] = { name = "Idol", loc = "INVTYPE_RELIC", class = A, sub = 8, stats = {}, lines = { { left = "Equip: Reduces the mana cost of your shapeshifts by 40" } } },
   [74] = { name = "Weak Wand", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 19, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 15.2, ITEM_MOD_INTELLECT_SHORT = 5 } },
   [75] = { name = "Strong Wand", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 19, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 31 } },
+  [76] = { name = "Orb", loc = "INVTYPE_HOLDABLE", class = A, sub = 0, stats = {}, lines = { { left = "Use: Increase your run speed by 60% for 10 sec." } } },
+  [77] = { name = "Proc Mace", loc = "INVTYPE_WEAPON", class = W, sub = 4, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 },
+    lines = { { left = "Chance on hit: Wounds the target for 30 damage." } } },
+  [78] = { name = "Suffix Blade", loc = "INVTYPE_WEAPONMAINHAND", class = W, sub = 7, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 },
+    lines = { { left = "<Random additional stats>" } } },
+  [79] = { name = "Proc Maul", loc = "INVTYPE_2HWEAPON", class = W, sub = 5, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 },
+    lines = { { left = "Chance on hit: Wounds the target for 30 damage." } } },
 }
 local function link(id, enchant, suffix) return "item:" .. id .. ":" .. (enchant or "") .. "::::" .. ":" .. (suffix or "") end
 local function rec(l) return items[tonumber(l:match("item:(%d+)"))] end
@@ -456,6 +463,23 @@ describe("Gear service, what a score cannot count", function()
     wear({ [5] = 1 })
     local v = G:EvaluateItem(link(70))
     expect({ v.effect, v.isUpgrade, v.wornEffect or false }).to_equal({ true, false, false })
+  end)
+
+  it("settles a weapon of the other handedness by its lower score only when that leaves out no effect or random stats", function()
+    local function unsettled(id) return G:EvaluateItem(link(id)).unsettled == true end
+    as(1) wear({ [16] = 60 })
+    expect({ unsettled(62), unsettled(76), unsettled(77), unsettled(78), unsettled(61) }).to_equal({ false, true, true, true, true })
+    wear({ [16] = 61, [17] = 66 })
+    expect({ unsettled(4), unsettled(79), unsettled(63) }).to_equal({ false, true, true })
+  end)
+
+  it("flags an effect on any weapon in hand when it gives both scores", function()
+    as(1) wear({ [16] = 79 })
+    expect(G:EvaluateItem(link(62)).wornEffect).to_equal(true)
+    wear({ [16] = 62, [17] = 77 })
+    expect(G:EvaluateItem(link(63)).wornEffect).to_equal(true)
+    wear({ [16] = 62, [17] = 66 })
+    expect(G:EvaluateItem(link(63)).wornEffect).to_be_nil()
   end)
 
   it("gives an idol no verdict, like a trinket, and says when a slot for either is empty", function()

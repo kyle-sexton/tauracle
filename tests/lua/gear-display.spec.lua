@@ -181,6 +181,19 @@ describe("Gear tooltip line", function()
       .to_equal("Tauracle: upgrade +50.0% vs Mace (X); train Polearms first")
   end)
 
+  it("says what either score left out of two it does not compare", function()
+    local function line(v)
+      v.usable, v.scale, v.provenance, v.wrongHand = true, "X", verified, true
+      return (ns.GearTooltip.Line(v))
+    end
+    expect(line({ equipLoc = "INVTYPE_HOLDABLE", score = 0.7, equippedScore = 114.2, versus = "Staff", effect = true }))
+      .to_equal("Tauracle: off-hand scores 0.7, your two-hand weapon 114.2; not compared (X); its effect is not counted")
+    expect(line({ equipLoc = "INVTYPE_WEAPON", score = 50, equippedScore = 114.2, versus = "Staff", random = true, train = "Daggers" }))
+      .to_equal("Tauracle: one-hand scores 50.0, your two-hand weapon 114.2; not compared (X); its random stats are not counted; train Daggers first")
+    expect(line({ equipLoc = "INVTYPE_2HWEAPON", score = 120, equippedScore = 22, versus = "Mace", wornEffect = true }))
+      .to_equal("Tauracle: two-hand scores 120.0, what you hold 22.0; not compared (X); the effect of what you hold is not counted")
+  end)
+
   it("marks a verdict from an untrusted source", function()
     local text = ns.GearTooltip.Line({ usable = true, score = 1, equippedScore = 2, isUpgrade = false, scale = "X", provenance = { trust = "unverified" } })
     expect(text).to_equal("Tauracle: not an upgrade (X) (unverified)")

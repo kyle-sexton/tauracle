@@ -13,7 +13,7 @@ local function uncounted(v)
   local function add(text, ...) parts[#parts + 1] = "; " .. string.format(text, ...) end
   if v.effect then add("its effect is not counted") end
   if v.random then add("its random stats are not counted") end
-  if v.wornEffect then add("the effect of %s is not counted", v.versus or "?") end
+  if v.wornEffect then add("the effect of %s is not counted", v.wrongHand and "what you hold" or v.versus or "?") end
   if v.dps then add("wand damage is not counted: %.1f a second, yours %.1f", v.dps, v.wornDps or 0) end
   if v.standing then add("requires %s", v.standing) end
   if v.train then add("train %s first", v.train) end
@@ -35,8 +35,8 @@ function GearTooltip.Line(v)
   if v.notYet then return string.format("Tauracle: train %s to use this (%s)%s", v.train, scale, mark), GREY end
   if v.wrongHand then
     local twoHand = v.equipLoc == "INVTYPE_2HWEAPON"
-    return string.format("Tauracle: %s scores %.1f, %s %.1f; not compared (%s)%s", HAND[v.equipLoc] or "off-hand", v.score,
-      twoHand and "what you hold" or "your two-hand weapon", v.equippedScore, scale, mark), GREY
+    return string.format("Tauracle: %s scores %.1f, %s %.1f; not compared (%s)%s%s", HAND[v.equipLoc] or "off-hand", v.score,
+      twoHand and "what you hold" or "your two-hand weapon", v.equippedScore, scale, mark, uncounted(v)), GREY
   end
   if v.equipped then return string.format("Tauracle: equipped (%s)%s", scale, mark), GREY end
   if v.isUpgrade or v.fromLevel then

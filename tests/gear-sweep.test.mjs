@@ -7,6 +7,10 @@ const items = skip ? new Map() : await readGearItems();
 const upTo = (level) => [...items].filter(([, r]) => (r.fields.minLevel ?? 0) <= level).map(([id]) => id);
 const name = (id) => items.get(id).fields.name;
 const isUpgrade = ({ verdict }) => verdict.isUpgrade || verdict.fromLevel !== undefined;
+const hasEffect = (id) => clientItem(items.get(id)).lines.some((l) => /^(Use|Chance on hit): /.test(l.left));
+/** Whether the verdict sets the item's own score beside the score of what is worn in its place. */
+const isWeighed = ({ verdict: v }) => v.usable && v.score !== undefined && !(v.trinket || v.wrongArmor || v.needs || v.equipped);
+const namesEffect = ({ line }) => /its effect is not counted/.test(line);
 
 const AUTO_SHOT = 75, STAVES = 136, THROWN = 16, MAIL = 3, WEAPON = 2, ARMOR = 4;
 const WHO = {
@@ -42,11 +46,23 @@ for (const [key, who] of Object.entries(WHO)) {
     test(`a level ${level} ${key} is offered nothing made for another class, and told of every effect on what is compared`, { skip }, async () => {
       const all = await judged({ ...who, level }, upTo(level + 10));
       assert.deepEqual(all.filter(([id, v]) => isUpgrade(v) && !forClass(items.get(id), who.classId)).map(([id]) => name(id)), []);
-      const silent = all.filter(([id, { line, verdict }]) => (verdict.isUpgrade || verdict.unsettled) && !/not counted|not compared/.test(line)
-        && clientItem(items.get(id)).lines.some((l) => /^(Use|Chance on hit): /.test(l.left)));
-      assert.deepEqual(silent.map(([id]) => name(id)), []);
+      assert.deepEqual(all.filter(([id, v]) => isWeighed(v) && hasEffect(id) && !namesEffect(v)).map(([id]) => name(id)), []);
     });
   }
+}
+
+const KHOOS_POINT = 13058, DUSTWALLOW_DIRK = 279474, HULKING_SHIELD = 15891;
+for (const [holding, who] of [
+  ['druid with a staff', LEVEL_28_TAUREN_AS_WORN],
+  ['warrior with a two-hand weapon', { ...WHO.warrior, spec: 1, level: 28, worn: { 16: KHOOS_POINT } }],
+  ['warrior with a one-hand weapon and a shield', { ...WHO.warrior, spec: 1, level: 28, worn: { 16: DUSTWALLOW_DIRK, 17: HULKING_SHIELD } }],
+]) {
+  test(`a ${holding} in hand hears of every effect on what is weighed, and no item with one counts as settled`, { skip }, async () => {
+    const withEffect = (await judged(who, upTo(60))).filter(([id, v]) => isWeighed(v) && hasEffect(id));
+    assert.ok(withEffect.some(([, { verdict: v }]) => v.wrongHand && v.score <= v.equippedScore));
+    assert.deepEqual(withEffect.filter(([, v]) => !namesEffect(v)).map(([id]) => name(id)), []);
+    assert.deepEqual(withEffect.filter(([, v]) => !isUpgrade(v) && !v.verdict.unsettled).map(([id]) => name(id)), []);
+  });
 }
 
 test('a hunter gets mail only from level 40, and never a thrown weapon in the place of the bow Auto Shot needs', { skip }, async () => {
