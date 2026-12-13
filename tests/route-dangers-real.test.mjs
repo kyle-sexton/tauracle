@@ -19,17 +19,14 @@ const innkeepers = () => readFileSync(storeNpcs, 'utf8').split('\n').filter((l) 
   .filter((f) => f.extra.npcFlags & INNKEEPER && f.spawns?.length && f.extra.react)
   .map((f) => ({ name: f.name, map: f.spawns[0].uiMapId, x: f.spawns[0].x / 100, y: f.spawns[0].y / 100, react: f.extra.react }));
 
-/** { [map]: { [npcId]: true } } for each mob the quest database spawns once on the map, with every sighting there within 3% of that spawn: one creature, unless listed as coming in groups. */
+/** { [map]: { [npcId]: true } } for each mob of Classic the quest database spawns once: one creature, unless listed as coming in groups. */
 function spawnedOnce() {
   const out = {}, grouped = readGroupedMobs();
   for (const line of readFileSync(storeNpcs, 'utf8').split('\n').filter((l) => l.includes('"questie"'))) {
     const { id, fields, conflicts = [] } = JSON.parse(line);
-    if (grouped.has(id)) continue;
+    if (grouped.has(id) || !(fields.extra?.firstseenpatch < 12000)) continue;
     const spawns = conflicts.find((c) => c.field === 'spawns')?.values.questie ?? [];
-    for (const [map, seen] of Object.entries(Object.groupBy(fields.spawns ?? [], (s) => s.uiMapId))) {
-      const here = spawns.filter((s) => s.uiMapId === Number(map));
-      if (here.length === 1 && seen.every((s) => Math.hypot(s.x - here[0].x, s.y - here[0].y) <= 3)) (out[map] ??= {})[id] = true;
-    }
+    if (spawns.length === 1 && fields.spawns?.some((s) => s.uiMapId === spawns[0].uiMapId)) (out[spawns[0].uiMapId] ??= {})[id] = true;
   }
   return out;
 }
@@ -154,4 +151,44 @@ test('Alliance: a mob that comes in groups keeps its warnings, though the quest 
   const water = rows.filter((r) => r.questId === 6122 && r.kind === 'complete');
   assert.ok(water.length > 1);
   assert.deepEqual(water.filter((r) => !/^Stormscale .* and \d+ more nearby$/.test(r.line ?? '')), []);
+});
+
+/** The step frame's danger line for a step on a quest whose arrow stands at __case, the player 200 yards west of it. */
+const FRAME = `
+local ns, api, log = __addon_ns, __addon_ns.ClientApi, __env.log
+log.level = __case.level
+local at = { uiMapId = __case.map, x = __case.x, y = __case.y }
+local width = api.MapSize(at.uiMapId)
+api.PlayerMapPosition = function() return at.uiMapId, at.x - 200 / width, at.y end
+api.YardsBetween = function(a, b)
+  local w, h = api.MapSize(a.uiMapId)
+  return a.uiMapId == b.uiMapId and math.sqrt(((a.x - b.x) * w) ^ 2 + ((a.y - b.y) * h) ^ 2) or nil
+end
+api.PlayerFaction = function() return "Horde" end
+api.IsQuestInLog = function(q) return q == __case.quest end
+api.AlertSound = function() end
+ns.Alert, ns.ThreatHolds = nil, __env.holds
+ns.Arrow = { target = at }
+ns.RouteLine = { step = { elements = { { kind = "complete", questId = __case.quest } } }, SetDanger = function() end }
+ns.Facade.Route = { Kills = function() return {} end }
+ns.DangerPins:Check()
+__line = ns.DangerPins.shown`;
+
+const lineAt = (c) => auditFaction('Horde', { frames, then: async (lua, load) => {
+  lua.global.set('__src', readFileSync(join(addonRoot, 'Tauracle_Data', 'Survival.lua'), 'utf8'));
+  await lua.doString('assert(load(__src))()');
+  for (const f of ['Sources/TauracleData/World.lua', 'Sources/RestedXP/Survival.lua', 'Features/Survival/Dangers.lua']) await load(join(addonRoot, 'Tauracle', f), `Tauracle/${f}`);
+  await lua.doString('__addon_ns.Sources:Register(__addon_ns.SourceAdapters.RestedXPSurvival); __addon_ns.Sources:Load()');
+  await lua.doString(`__case = ${toLua(c)}`);
+  await lua.doString(FRAME);
+  return lua.global.get('__line');
+} });
+
+test('the elites that patrol 30 yards from the Slitherblade naga of Other Fish to Fry (6143) are named, before the naga', { skip: missing('Horde') }, async () => {
+  assert.match(String(await lineAt({ quest: 6143, level: 34, map: 1443, x: 0.326, y: 0.23 })), /^Deepstrider Searcher and Deepstrider Giant \(elite patrols, lvl 38-40\) near\. Slitherblade/);
+  assert.match(String(await lineAt({ quest: 6143, level: 34, map: 1443, x: 0.354, y: 0.286 })), /^Deepstrider Searcher and Deepstrider Giant \(elite patrols, lvl 38-40\) near\. Slitherblade/);
+});
+
+test('the Abominable Greench is named near the snowfield he walks, though he counts in no pull', { skip: missing('Horde') }, async () => {
+  assert.match(String(await lineAt({ quest: 1136, level: 34, map: 1416, x: 0.36, y: 0.7 })), /^The Abominable Greench \(elite patrol, lvl 36\)/);
 });

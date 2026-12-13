@@ -60,6 +60,28 @@
       "ids": [9297, 9521, 9526, 9527],
       "reason": "The flight masters' Enraged Wyvern, Felbat, Gryphon and Hippogryph (level 55): the store has no loot for any and sights them over many zones, 285 of their 329 points within 5 map percent of a flight master, and the one source of standing spawns places none. They read as the guards a flight master calls when attacked; the master, counted where he stands, keeps the spot's danger.",
       "check": "UNVERIFIED in game: target-scan beside the other side's flight master (as the Horde Bera Stonehammer in Tanaris, as the Alliance Gringer in Stranglethorn Vale) before anyone attacks; an Enraged flight mount standing there puts its id back."
+    },
+    {
+      "ids": [13602, 216931],
+      "reason": "The Abominable Greench: one named level 36 elite of the Winter Veil quests (6983, 7043; the store files both under that event) on the snowfield of the Alterac Mountains. The store lists him at 220 and 120 points, so a nearby pull such as Frostmaw's counted him up to nine times. He is named near that ground instead (wanders).",
+      "check": "UNVERIFIED in game: outside Winter Veil, target-scan the Alterac Mountains snowfield (28-44, 46-82) for the Greench; one standing there puts the ids back. During the event, look for him before the Growless Cave."
+    }
+  ],
+  "alone": [
+    {
+      "ids": [276246],
+      "reason": "Mistmantle Prowler: one level 60 elite that walks a half circle behind the manor in Duskwood and, the top player comment says (September 2026, on Forever), at times picks a player anywhere in the zone and beelines for them. The store lists it at 43 points, so every pull near them counted it.",
+      "check": "UNVERIFIED in game: in Duskwood at 80-87, 18-35, count the Mistmantle Prowlers; a second one takes the id off this list."
+    }
+  ],
+  "wanders": [
+    {
+      "ids": [13602, 216931],
+      "uiMapId": 1416,
+      "row": { "name": "The Abominable Greench", "min": 36, "max": 36, "class": "Elite", "move": "Patrol", "notes": "Winter Veil only" },
+      "path": [[28.2, 56.6], [29.6, 47.6], [41.2, 49.6], [45.6, 59.8], [39.2, 61.4], [36, 70.6], [30.8, 65.2], [30.2, 74.4], [41, 80.8], [51.4, 65]],
+      "reason": "He counts in no pull (absent), but he does walk the snowfield during Winter Veil. The line runs within 100 yards of 317 of the 340 points the store lists him at; a step near it names him.",
+      "check": "UNVERIFIED in game: during Winter Veil, note where he walks."
     }
   ],
   "grouped": [
@@ -75,15 +97,9 @@
     },
     {
       "ids": [11560],
-      "reason": "Centaur Spectre: the quest database lists one spawn, but a player comment on the NPC's page says to be ready to fight 5 or 6 at once when the box of quest 6134 is placed.",
+      "size": 6,
+      "reason": "Centaur Spectre: the quest database lists one spawn, but a player comment on the NPC's page says to be ready to fight 5 or 6 at once when the box of quest 6134 is placed. That comment dates from 2004, so the size of 6 is a cautious choice, not Forever evidence; no Forever source counts them yet.",
       "check": "UNVERIFIED in game: on quest 6134 in Desolace, place the box and count the spectres; a single one takes 11560 off this list."
-    }
-  ],
-  "crowded": [
-    {
-      "ids": [3376, 3377, 3378],
-      "reason": "Bael'dun Soldiers, Riflemen and Officers of Bael'dun Keep: players reported 8, 5 and 4 places, but the quest database spawns 17, 17 and 10. On the places seen, the strongbox of quest 857 looked like a two-mob pull.",
-      "check": "UNVERIFIED in game: in the Southern Barrens at 49.1,84.3, count the Bael'dun around the strongbox of quest 857; about two takes these off this list."
     }
   ]
 }

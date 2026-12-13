@@ -236,6 +236,45 @@ describe("The death entry with the curated mobs loaded", function()
   end
 end)
 
+describe("A marked mob beside the step's kill pull", function()
+  local THREAT = "Murloc is level 35 (+1) with 1 Naga (35) close by: likely a 2-mob pull. Come back at 35."
+  local GIANT = { name = "Giant", min = 38, max = 39, class = "Elite", move = "Patrol", x = 0.30, y = 0.50 }
+  local WALKER = { id = 42, name = "Giant", minLevel = 38, maxLevel = 39, rank = "elite" }
+  local SEARCHER = { id = 43, name = "Searcher", minLevel = 39, maxLevel = 40, rank = "elite" }
+  local SCOUT = { id = 44, name = "Scout", minLevel = 39, maxLevel = 40, rank = "normal" }
+  local CASES_BOTH = {
+    { "a marked elite near comes first, the pull after it", { GIANT }, nil, true, "Giant (elite patrol, lvl 38-39) near. " .. THREAT },
+    { "a patrol near the arrow no list marks", {}, { WALKER, 37, {} }, true, "Giant (elite patrol, lvl 38-39) near. " .. THREAT },
+    { "two patrols there", {}, { WALKER, 37, { SEARCHER } }, true, "Giant and Searcher (elite patrols, lvl 38-40) near. " .. THREAT },
+    { "three patrols there", {}, { WALKER, 37, { SEARCHER, WALKER } }, true, "Giant (elite patrol, lvl 38-39) and 2 more near. " .. THREAT },
+    { "a patrol of another rank beside it", {}, { WALKER, 37, { SCOUT } }, true, "Giant (elite patrol, lvl 38-39) and 1 more near. " .. THREAT },
+    { "a patrol and no kill pull", {}, { WALKER, 37, {} }, false, "Giant (elite patrol, lvl 38-39) near" },
+    { "neither", {}, nil, true, THREAT },
+  }
+  for _, c in ipairs(CASES_BOTH) do
+    it(c[1], function()
+      clock = clock + 1000
+      local ask, near = ns.Sources, ns.Threat and ns.Threat.PatrolNear
+      ns.Sources = { Ask = function() return { value = c[2] } end }
+      ns.Threat = ns.Threat or {}
+      ns.Threat.PatrolNear = function() if c[3] then return c[3][1], c[3][2], c[3][3] end end
+      ns.Mobs, api.MapSize = {}, function() return 1000, 1000 end
+      ns.ThreatHolds = { Assess = function(_, q)
+        return c[4] and { questId = q, text = THREAT, score = 9, pull = { target = { name = "Murloc" }, adds = { {} } }, spot = { uiMapId = MAP, x = 0.9, y = 0.9 } } or nil
+      end }
+      api.IsQuestInLog = function() return true end
+      faction, level = "Horde", 34
+      api.PlayerMapPosition = function() return MAP, 0.30, 0.45 end
+      ns.Arrow = { target = { uiMapId = MAP, x = 0.30, y = 0.47 } }
+      ns.Facade.Route = { Kills = function() return {} end, Point = function() return nil end }
+      ns.RouteLine = { step = { elements = { { kind = "complete", questId = 1 } } }, SetDanger = function(_, d) shown = d and d.text or false end }
+      ns.DangerPins:Check()
+      ns.ThreatHolds, ns.Mobs, ns.Arrow, api.MapSize, ns.Sources, ns.Threat.PatrolNear = nil, nil, nil, nil, ask, near
+      expect(shown).to_equal(c[5])
+    end)
+  end
+end)
+
 describe("The step's kill pull named on the step frame (Survival Threat)", function()
   local TEXT = "Steelsnap is level 30 (+2) with 2 Pesterhide Snarler (29) close by: likely a 3-mob pull. Come back at 32, pull the Pesterhide Snarlers first, or bring help."
   local function assessed(q)

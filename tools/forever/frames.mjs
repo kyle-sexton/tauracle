@@ -45,6 +45,12 @@ export function installedRedrawn(root = join(repoRoot, 'data', 'forever'), { raw
   return redrawnMaps(frames, frames ? placedBySources(join(root, 'out')).flatMap((r) => r.points) : []);
 }
 
+/** The yards across a zone map ({ width, height }) by those client tables, or null. */
+export function installedSizes(root = join(repoRoot, 'data', 'forever'), { rawCacheRoot } = liveOptions()) {
+  const frames = loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
+  return (uiMapId) => frames?.size(uiMapId) ?? null;
+}
+
 const round2 = (v) => Math.round(v * 100) / 100;
 const toForever = ([sx, ox, sy, oy], p) => ({ uiMapId: p.uiMapId, x: round2(p.x * sx + ox), y: round2(p.y * sy + oy) });
 

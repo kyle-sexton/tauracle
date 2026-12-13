@@ -14,13 +14,16 @@ Threat.LOOK_AHEAD = 10
 Threat.SCALED_SPAN = 5
 Threat.UNKNOWN_LEVEL = 9999
 Threat.KILL_YARDS = 250
+Threat.FARM_SHARE = 2 / 3
+Threat.CLEARED = { [846] = 24, [858] = 17 }
+Threat.ZONE_DROPS = { [339] = true, [340] = true, [341] = true, [342] = true }
 Threat.BASIS = {
   aggro = "the brief: about 20 yards at even level, 1 more per level the mob is above, 45 at most; the 5-yard floor is judgment; UNVERIFIED on Forever (check a mob 3+ levels up)",
   social = "UNVERIFIED on Forever: a mob of the target's family within 10 yards joins the fight",
   level = "judgment: each level up multiplies a mob's health and damage by 1.2, so one normal mob 3 up scores just under SOLO_MAX, the route's red-rule edge (RoutePort.REALIGN_RED)",
   rank = "judgment: health and damage multipliers against an even normal mob",
   solo = "judgment: two even-level normal mobs at once is the most a solo pull takes",
-  tank = "judgment (owner, kyle-sexton/tauracle#25): a class that knows a tanking form or stance its TANKS row lists (data: Forever spells, Bear Form 5487 and Dire Bear Form 9634) takes 1.2 times the solo limit, the smallest round step that frees Unwelcome Guests 95508, which Turok turned in at 17, while Steelsnap 1131 at 28, where he died, stays held; UNVERIFIED on Forever (time Bear Form pulls of 2 and 3 mobs 1-3 levels up and tune it from them)",
+  tank = "judgment (owner, kyle-sexton/tauracle#25): a class that knows a tanking form or stance its TANKS row lists (data: Forever spells, Bear Form 5487 and Dire Bear Form 9634) takes 1.2 times the solo limit, a small round step: it frees a few two-mob pulls a level early (186 at 33, 1201 at 35), while Steelsnap 1131 at 28, where Turok died, stays held; UNVERIFIED on Forever (time Bear Form pulls of 2 and 3 mobs 1-3 levels up and tune it from them)",
   warn = "judgment: a pull past three quarters of SOLO_MAX is named on the step frame",
   lookAhead = "judgment: a hold further than 10 levels says skip it or bring help",
   scaled = "judgment: an NPC whose data spans more than 5 levels (a totem, minion or scaled spawn: Imp Minion 10-58) takes the level of the mob it stands by, kept within its range; UNVERIFIED on Forever (target one by a known mob)",
@@ -28,8 +31,14 @@ Threat.BASIS = {
   rare = "judgment: a rare or rare elite is one creature over all its listed spawn points, so it is no add beside a target; UNVERIFIED on Forever (visit a rare's listed points: at most one holds it)",
   standing = "judgment: what stands on a spot is the pull of the heaviest mob that reaches it; one creature listed at several points (a rare, a rare elite, a boss, a mob whose level no source knows) is likely at another, so it is neither named nor counted in any pull; a step names it past SOLO_MAX times the tank share, whatever the goal: the fast goal takes a bigger pull and is still told of it",
   kill = "judgment: a mob a step sends the player to kill once is met on the step's spot when it is listed within 250 yards of it, the distance at which a place is the objective's (tools/route-audit.mjs OBJECTIVE_YARDS): Hogger's one spawn is 160 yards from where his quest's step points; one asked for itself is one creature, while a mob asked for its drop may have its kin beside it; UNVERIFIED on Forever (walk his camps)",
-  slot = "data: two NPCs Wowhead lists on one spawn point, to the tenth of a percent, share that slot (QuestieDB never lists them together); one stands there, and none where a unique target stands; UNVERIFIED on Forever (look at a shared point: one creature)",
+  slot = "data: two NPCs listed on one spawn point, to the tenth of a percent, share that slot (the quest database puts two or more of Classic's hostile mobs on 1156 exact points); one stands there, and none where a unique target stands; UNVERIFIED on Forever (look at a shared point: one creature)",
   easiest = "judgment: an objective any of several mobs fills is done on the one with the lightest typical pull",
+  farmed = "judgment: a drop several mobs carry is farmed on the easiest of them that together yield it, drop rate times how many stand, two thirds as well as the best one does (data: the quest database's rates), and judged on the hardest of those; a dropper more than 10 levels out of reach is no measure; the Silithid Searcher (0.48 of the Hive Drone for 1148) and the Mountain Yeti (0.57 of the Cave Yeti for 552) do not carry their quests alone",
+  grouped = "data: a neutral mob listed as coming in groups (data/overrides/mobs.json) fights with its own kin; where the list gives a size, the whole group joins and is always told",
+  cleared = "data: a quest Turok turned in himself is not held from that level on, though its pull is still named: 846 at 24, 858 at 17 (his guide addon's tracking); UNVERIFIED whether he had help (ask him)",
+  arrow = "judgment: a quest is also judged on its mobs' spawns within 250 yards of the places the route guides send the player for it, and on a mob more than 10 levels above him that stands in reach of the arrow itself (one that walks past is named, not held for); it holds when either that or the typical pull is over the limit, and the line tells the pull at the arrow unless only the typical one holds it; where any of several mobs counts, all of theirs near the arrow are judged together, weighed by drop rate",
+  zoneDrops = "data: Forever players got the pages of The Green Hills of Stranglethorn (339 to 342) all over the vale (the store's quest pages: 1 to 6 places an item, from 24,9 to 49,4 and 27,83), so they are judged on the easiest listed, whatever the rates",
+  patrol = "judgment: a patrol within 60 yards of the arrow, three times the even aggro reach, meets the player while he fights there",
 }
 
 function Threat.TankShare(class, knows)
@@ -78,17 +87,21 @@ local function hostile(mob, faction) return mob and mob.react and mob.react[fact
 local RARE = { rare = true, rareelite = true }
 local RANKED_ALONE = { rare = true, rareelite = true, boss = true }
 
-local listedAlone = setmetatable({}, { __mode = "k" })
+local spawnCounts = setmetatable({}, { __mode = "k" })
+
+local function spawnCount(source, npcId)
+  local known = spawnCounts[source]
+  if not known then
+    known = {}
+    spawnCounts[source] = known
+  end
+  if known[npcId] == nil then known[npcId] = #(source:Spawns(npcId) or {}) end
+  return known[npcId]
+end
 
 local function roams(source, npcId, mob)
   if not (source.Spawns and (RANKED_ALONE[mob.rank] or mob.maxLevel == Threat.UNKNOWN_LEVEL)) then return false end
-  local known = listedAlone[source]
-  if not known then
-    known = {}
-    listedAlone[source] = known
-  end
-  if known[npcId] == nil then known[npcId] = #(source:Spawns(npcId) or {}) > 1 end
-  return known[npcId]
+  return spawnCount(source, npcId) > 1
 end
 
 local function slot(s) return math.floor(s.x * 1000 + 0.5) .. ":" .. math.floor(s.y * 1000 + 0.5) end
@@ -112,12 +125,18 @@ local function nearestOnPath(points, spot, w, h)
 end
 
 local function patrolsNear(input, present)
-  local spot, out = input.spot, {}
-  local patrols = input.source.Patrols and input.source:Patrols(spot.uiMapId) or {}
+  local spot, source, out, walks = input.spot, input.source, {}, {}
+  local patrols = source.Patrols and source:Patrols(spot.uiMapId) or {}
   for _, p in ipairs(patrols) do
     if not present[p.npcId] then
       local yards, x, y = nearestOnPath(p.points, spot, input.width, input.height)
-      if yards then out[#out + 1] = { npcId = p.npcId, x = x, y = y, yards = yards } end
+      local at = yards and { npcId = p.npcId, x = x, y = y, yards = yards }
+      local other = walks[p.npcId]
+      if at and not (other and source.Spawns and spawnCount(source, p.npcId) == 1) then
+        out[#out + 1], walks[p.npcId] = at, at
+      elseif at and yards < other.yards then
+        other.x, other.y, other.yards = x, y, yards
+      end
     end
   end
   return out
@@ -149,7 +168,8 @@ function Threat.Pull(input)
   for _, f in ipairs(found) do
     local s = f.spawn
     local mob = s.npcId == input.target and target or input.source:Mob(s.npcId)
-    local counted = s ~= itself and not (input.unique and s.npcId == input.target) and hostile(mob, input.faction)
+    local counted = s ~= itself and not (input.unique and s.npcId == input.target)
+      and (hostile(mob, input.faction) or (s.npcId == input.target and mob.grouped))
       and not RARE[mob.rank] and not roams(input.source, s.npcId, mob)
     if counted and (f.yards <= Threat.Aggro(Threat.Level(mob, target.maxLevel), input.level)
       or (f.yards <= Threat.SOCIAL_YARDS and mob.family == target.family)) then
@@ -164,6 +184,9 @@ function Threat.Pull(input)
       end
     end
   end
+  local kin = 1
+  for _, a in ipairs(adds) do if a.mob == target then kin = kin + 1 end end
+  for _ = kin + 1, tonumber(target.grouped) or 0 do adds[#adds + 1] = { mob = target, x = spot.x, y = spot.y, yards = 0 } end
   table.sort(adds, function(a, b) return a.yards < b.yards end)
   return { target = target, adds = adds }
 end
@@ -188,8 +211,24 @@ function Threat.Standing(input)
   for _, s in ipairs(source:Near(spot.uiMapId, spot.x, spot.y, Threat.AGGRO_MAX / w, Threat.AGGRO_MAX / h) or {}) do
     consider(s.npcId, math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2))
   end
-  for _, p in ipairs(patrolsNear(input, {})) do consider(p.npcId, p.yards) end
+  for _, p in ipairs(input.still and {} or patrolsNear(input, {})) do consider(p.npcId, p.yards) end
   return npc and Threat.Pull({ target = npc, at = stands, unique = asked and asked.alone, spot = spot, width = w, height = h, level = level, faction = input.faction, source = source }) or nil
+end
+
+function Threat.PatrolNear(input, reach)
+  local best, yards, heaviest, seen, others = nil, nil, nil, {}, {}
+  for _, p in ipairs(patrolsNear(input, {})) do
+    local mob = input.source:Mob(p.npcId)
+    local level = mob and Threat.Level(mob, input.level)
+    if hostile(mob, input.faction) and p.yards <= reach and level >= input.level - (mob.rank == "normal" and 1 or 3) then
+      if not seen[p.npcId] then seen[p.npcId] = mob end
+      local heavy = weight(mob, level)
+      if not best or heavy > heaviest or (best == mob and p.yards < yards) then best, yards, heaviest = mob, p.yards, heavy end
+    end
+  end
+  for _, mob in pairs(seen) do if mob ~= best then others[#others + 1] = mob end end
+  table.sort(others, function(a, b) return a.id < b.id end)
+  return best, yards, best and others or nil
 end
 
 function Threat.PullScore(pull, level)
@@ -219,8 +258,8 @@ function Threat.Warning(pull, level, back)
   if not pull then return nil end
   local score = Threat.PullScore(pull, level)
   local held = back == nil or back > level
-  if not held and score < Threat.SOLO_MAX * Threat.WARN_SHARE then return nil end
   local t = pull.target
+  if not held and score < Threat.SOLO_MAX * Threat.WARN_SHARE and not tonumber(t.grouped) then return nil end
   local text = string.format("%s%s is level %d (%+d)", t.name, t.rank ~= "normal" and (" (" .. t.rank .. ")") or "", t.maxLevel, t.maxLevel - level)
   local groups, order = {}, {}
   for _, a in ipairs(pull.adds) do
@@ -297,12 +336,50 @@ end
 
 Threat.MAX_SPOTS = 20
 
-function Threat.Objective(o, ctx)
-  local best
+local function pointsOf(o, i, ctx)
+  return (ctx.spawns and ctx.spawns(ctx, o.npcs[i])) or (o.mobs and o.mobs[i] and o.mobs[i].points) or (#o.npcs == 1 and o.points) or {}
+end
+
+local function farmed(found)
+  local most, yield = 0, 0
+  for _, c in ipairs(found) do
+    if c.score <= Threat.SOLO_MAX * Threat.LEVEL_FACTOR ^ (2 * Threat.LOOK_AHEAD) then most = math.max(most, c.yield) end
+  end
+  for _, c in ipairs(found) do
+    yield = yield + c.yield
+    if yield >= most * Threat.FARM_SHARE then return c end
+  end
+end
+
+local function nearArrow(points, arrows, ctx)
+  local out = {}
+  for _, p in ipairs(points) do
+    for _, a in ipairs(arrows) do
+      local w, h = ctx.size(a.uiMapId)
+      if a.uiMapId == p.uiMapId and w and h and math.sqrt(((p.x - a.x) * w) ^ 2 + ((p.y - a.y) * h) ^ 2) <= Threat.KILL_YARDS then
+        out[#out + 1] = p
+        break
+      end
+    end
+  end
+  return out
+end
+
+local function median(candidates)
+  table.sort(candidates, function(a, b) return a.score < b.score end)
+  local whole, passed = 0, 0
+  for _, c in ipairs(candidates) do whole = whole + c.weight end
+  for _, c in ipairs(candidates) do
+    passed = passed + c.weight
+    if passed >= whole / 2 then return c end
+  end
+end
+
+local function judge(o, ctx, arrows)
+  local found, met = {}, {}
   for i, npcId in ipairs(o.npcs or {}) do
-    local points = (ctx.spawns and ctx.spawns(ctx, npcId)) or (o.mobs and o.mobs[i] and o.mobs[i].points)
-      or (#o.npcs == 1 and o.points) or {}
-    local candidates = {}
+    local points, candidates = pointsOf(o, i, ctx), {}
+    if arrows then points = nearArrow(points, arrows, ctx) end
     for n, p in ipairs(points) do
       if n > Threat.MAX_SPOTS then break end
       local w, h = ctx.size(p.uiMapId)
@@ -310,43 +387,77 @@ function Threat.Objective(o, ctx)
         local input = { target = npcId, unique = o.need == 1 and #o.npcs == 1, spot = p, width = w, height = h,
           level = ctx.level, faction = ctx.faction, source = ctx.source }
         local pull = Threat.Pull(input)
-        if pull then candidates[#candidates + 1] = { input = input, pull = pull, score = Threat.PullScore(pull, ctx.level) } end
+        if pull then
+          local c = { input = input, pull = pull, score = Threat.PullScore(pull, ctx.level), weight = 1 }
+          candidates[#candidates + 1], met[#met + 1] = c, c
+        end
       end
     end
     if #candidates > 0 then
-      table.sort(candidates, function(a, b) return a.score < b.score end)
-      local typical = candidates[math.ceil(#candidates / 2)]
-      if not best or typical.score < best.score then best = typical end
+      local typical = median(candidates)
+      if arrows and o.rates then for _, c in ipairs(candidates) do c.weight = o.rates[i] or 0 end end
+      typical.yield = o.rates and (o.rates[i] or 0) * #points or 0
+      found[#found + 1] = typical
     end
   end
-  return best
+  if arrows then return median(met) end
+  table.sort(found, function(a, b) return a.score < b.score end)
+  return farmed(found)
 end
 
-local function worstAt(objectives, ctx, level)
+function Threat.Objective(o, ctx) return judge(o, ctx) end
+
+local function guardOf(o, ctx)
+  local worst
+  for _, a in ipairs(o.arrows) do
+    local w, h = ctx.size(a.uiMapId)
+    if w and h then
+      local input = { spot = a, width = w, height = h, level = ctx.level, faction = ctx.faction, source = ctx.source, still = true }
+      local pull = Threat.Standing(input)
+      local score = pull and Threat.PullScore(pull, ctx.level) or 0
+      if pull and pull.target.maxLevel > ctx.level + Threat.LOOK_AHEAD and pull.target.maxLevel < Threat.UNKNOWN_LEVEL and (not worst or score > worst.score) then
+        worst = { input = input, pull = pull, score = score }
+      end
+    end
+  end
+  return worst
+end
+
+local function atArrow(o, ctx)
+  if not (o.arrows and o.arrows[1]) then return nil end
+  local here = judge(o, ctx, o.arrows)
+  return here and guardOf(o, ctx) or here
+end
+
+local function worstAt(objectives, ctx, level, how)
   local at = {}
   for k, v in pairs(ctx) do at[k] = v end
   at.level = level
   local worst
   for _, o in ipairs(objectives) do
-    local c = Threat.Objective(o, at)
+    local c = how(o, at)
     if c and (not worst or c.score > worst.score) then worst = c end
   end
   return worst
 end
 
 function Threat.Quest(objectives, ctx)
-  local worst = worstAt(objectives, ctx, ctx.level)
-  if not worst then return nil end
-  local back, max = nil, ctx.max or Threat.SOLO_MAX
+  local max = ctx.max or Threat.SOLO_MAX
+  local function over(c) return c ~= nil and c.score > max end
+  local function both(level) return worstAt(objectives, ctx, level, Threat.Objective), worstAt(objectives, ctx, level, atArrow) end
+  local typical, here = both(ctx.level)
+  local told = (over(typical) and not over(here)) and typical or here or typical
+  if not told then return nil end
+  local back
   for level = ctx.level, ctx.level + Threat.LOOK_AHEAD do
-    local w = level == ctx.level and worst or worstAt(objectives, ctx, level)
-    if not w or w.score <= max then
+    local t, h = both(level)
+    if not (over(t) or over(h)) then
       back = level
       break
     end
   end
-  return { back = back, held = back == nil or back > ctx.level, pull = worst.pull, score = worst.score, spot = worst.input.spot,
-    text = Threat.Warning(worst.pull, ctx.level, back) }
+  return { back = back, held = back == nil or back > ctx.level, pull = told.pull, score = told.score, spot = told.input.spot,
+    text = Threat.Warning(told.pull, ctx.level, back) }
 end
 
 ns.Threat = Threat

@@ -1,9 +1,10 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GATHER_ICONS, readGatherNodes, readGatherObjects, readRXPDangers, readRXPEmergency, rxpTravel } from '../vendor.mjs';
 import { mobName } from '../forever/extract/rxp.mjs';
 import { dangersToForever, share, withoutEraCopies } from '../forever/frames.mjs';
 import { readJsonl } from '../forever/lib/jsonl.mjs';
+import { repoRoot } from '../config.mjs';
 import { HEADER, luaLiteral } from './literal.mjs';
 
 const rxpForever = (addonsDir) => join(addonsDir, 'RXPGuides', 'DB', 'forever');
@@ -193,9 +194,22 @@ async function buildGather({ addonsDir, storeDir, redrawn = new Map() }) {
   return compileGather({ ...input, nodes: nodesInForever(input.nodes, spawns, redrawn) });
 }
 
+/** The mobs data/overrides/mobs.json lists as walking about a ground (`wanders`), as danger rows on every faction's list. */
+function withWanderers(dangers, path = join(repoRoot, 'data', 'overrides', 'mobs.json')) {
+  const { wanders } = JSON.parse(readFileSync(path, 'utf8'));
+  return Object.fromEntries(Object.entries(dangers).map(([faction, byMap]) => {
+    const out = { ...byMap };
+    for (const { uiMapId, row, path: walk } of wanders) {
+      const points = walk.map(([x, y]) => [share(x), share(y)]);
+      out[uiMapId] = [...(out[uiMapId] ?? []), { ...row, x: points[0][0], y: points[0][1], patrol: true, path: points }];
+    }
+    return [faction, out];
+  }));
+}
+
 async function buildSurvival({ addonsDir, storeDir, redrawn = new Map() }) {
   const input = addonsDir && await readSurvival(addonsDir);
-  return input ? compileSurvival({ ...input, dangers: await dangersOnMaps(input.dangers, storeDir, redrawn) }) : null;
+  return input ? compileSurvival({ ...input, dangers: withWanderers(await dangersOnMaps(input.dangers, storeDir, redrawn)) }) : null;
 }
 
 export const gather = { name: 'gather', file: 'Gather.lua', build: buildGather, render: renderGatherLua };

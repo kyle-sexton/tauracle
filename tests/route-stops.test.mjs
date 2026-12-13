@@ -98,10 +98,10 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
     assert.notEqual((await h.run({ ...work, settings: off })).shown, 'tauracle:work:6442');
   });
 
-  test('an accept held past the level its quest turns grey is passed; one held for a while stays', async () => {
-    const folly = await h.element('accept', 423, 14);
-    assert.equal(folly.why, 'threat', 'Arugal\'s Folly (423) at 14: Son of Arugal (25, elite) walks by its Moonrage spot');
-    assert.equal(folly.grey, true, `held until ${folly.back}, when it is grey`);
+  test('an accept no level in reach frees is passed; one held for a while stays', async () => {
+    const prison = await h.element('accept', 544, 30);
+    assert.equal(prison.why, 'threat', 'Prison Break In (544) at 30: Ricter stands in the internment camp among its Dalaran guards');
+    assert.equal(prison.back, true, 'no level in reach frees it');
     const reaver = await h.element('accept', 1104, 30);
     assert.equal(reaver.status, 'open', 'Salt Flat Venom (1104) is no longer held past grey: Vile Sting, its pull\'s worst add, is a rare elite (store classification 2), one creature over its points');
     assert.ok(!(await h.assess(1104, 30)).adds.some((a) => a.name === 'Vile Sting'));
