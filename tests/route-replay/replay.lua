@@ -85,6 +85,11 @@ end
 local function transform(uiMapId)
   local f = fit[uiMapId]
   if f then return f end
+  local m = __clientMaps and __clientMaps[uiMapId]
+  if m then
+    fit[uiMapId] = { x0 = m[3], xs = -m[1], y0 = m[4], ys = -m[2], inst = m[5] }
+    return fit[uiMapId]
+  end
   stats.unfit[uiMapId] = true
   return { x0 = 0, xs = -1000, y0 = 0, ys = -1000, inst = 100000 + uiMapId, own = true }
 end
