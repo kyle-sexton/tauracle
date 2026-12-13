@@ -65,11 +65,23 @@
       "ids": [13602, 216931],
       "reason": "The Abominable Greench: one level 36 elite of the Winter Veil quests (6983, 7043), which wanders the snowfield of the Alterac Mountains while the event runs. The store lists him at 220 and 120 points, so a nearby pull such as Frostmaw's counted him up to nine times; player comments speak of a single creature that comes back somewhere else within minutes.",
       "check": "UNVERIFIED in game: outside Winter Veil, target-scan the Alterac Mountains snowfield (28-44, 46-82) for the Greench; one standing there puts the ids back. During the event, look for him before the Growless Cave."
-    },
+    }
+  ],
+  "alone": [
     {
       "ids": [276246],
-      "reason": "Mistmantle Prowler: one level 60 elite that wanders behind the manor in Duskwood and follows players as far as Darkshire. The store lists it at 43 points, so every pull near them counted it; player comments speak of one creature that leaves alone whoever leaves it alone.",
-      "check": "UNVERIFIED in game: in Duskwood at 80-87, 18-35, count the Mistmantle Prowlers; a second one puts the id back."
+      "reason": "Mistmantle Prowler: one level 60 elite that walks a half circle behind the manor in Duskwood and, the top player comment says, at times picks a player anywhere in the zone and beelines for them. The store lists it at 43 points, so every pull near them counted it.",
+      "check": "UNVERIFIED in game: in Duskwood at 80-87, 18-35, count the Mistmantle Prowlers; a second one takes the id off this list."
+    }
+  ],
+  "wanders": [
+    {
+      "ids": [13602, 216931],
+      "uiMapId": 1416,
+      "row": { "name": "The Abominable Greench", "min": 36, "max": 36, "class": "Elite", "move": "Patrol", "notes": "Winter Veil only" },
+      "path": [[28.2, 56.6], [29.6, 47.6], [41.2, 49.6], [45.6, 59.8], [39.2, 61.4], [36, 70.6], [30.8, 65.2], [30.2, 74.4], [41, 80.8], [51.4, 65]],
+      "reason": "He counts in no pull (absent), but he does walk the snowfield during Winter Veil. The line runs within 100 yards of 317 of the 340 points the store lists him at; a step near it names him.",
+      "check": "UNVERIFIED in game: during Winter Veil, note where he walks."
     }
   ],
   "grouped": [

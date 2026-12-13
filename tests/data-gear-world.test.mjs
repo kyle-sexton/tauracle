@@ -47,7 +47,7 @@ const get = async (lua, expr) => {
 test('each gear and world domain is compiled from the source addons, measured, and carries its source\'s licence', async (t) => {
   const { dir, report } = await build(t);
   assert.deepEqual(Object.fromEntries(['gear', 'gather', 'travel', 'survival'].map((d) => [d, report.domains[d].rows])),
-    { gear: 6, gather: 5, travel: 2, survival: 4 }, 'gear: 3 Pawn scales + 3 RestedXP sets; gather: 5 object ids; 2 Horde flight masters; 4 danger places');
+    { gear: 6, gather: 5, travel: 2, survival: 6 }, 'gear: 3 Pawn scales + 3 RestedXP sets; gather: 5 object ids; 2 Horde flight masters; 4 danger places and the wandering Greench on each faction list');
   for (const d of ['gear', 'gather', 'travel', 'survival']) assert.ok(report.domains[d].bytes > 0, d);
   assert.equal(readFileSync(join(dir, 'LICENSE-RXPGuides.txt'), 'utf8'), readFileSync(join(addonsDir, 'RXPGuides', 'LICENSE'), 'utf8'));
   assert.equal(readFileSync(join(dir, 'LICENSE-GatherLite.txt'), 'utf8'), readFileSync(join(addonsDir, 'GatherLite', 'LICENSE'), 'utf8'));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildData, compileMobs, defaultStoreDir, readAbsentMobs, readGroupedMobs, summonNames } from '../tools/data.mjs';
+import { buildData, compileMobs, defaultStoreDir, readAbsentMobs, readGroupedMobs, readLoneMobs, summonNames } from '../tools/data.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const ZONES = [
@@ -163,9 +163,9 @@ test('a mob stands at as many points as it has creatures: at its spawns, and whe
     ['a rare spawned once, seen at 60 points', [4, 60, 1], 1],
     ['an elite spawned once, seen at 3 points', [1, 3, 1], 1],
     ['elites on 2 spawns, seen at 40 points along their walk', [1, 40, 2], 2],
-    ['an elite camp of 10 seen at 30 points, 17 of them past the last spawn', [1, 30, 10], 27],
-    ['a normal mob seen at 60 points, all but 4 far from its one spawn', [0, 60, 1], 57],
-    ['a normal camp of 4 seen at 40 points', [0, 40, 4], 37],
+    ['an elite camp of 10 seen at 30 points, 20 of them 44 yards and more past the last spawn', [1, 30, 10], 30],
+    ['a normal mob spawned once, seen at 60 points', [0, 60, 1], 1],
+    ['a normal camp of 4 seen at 40 points', [0, 40, 4], 40],
     ['an elite camp of 5 seen at 2 points', [1, 2, 5], 5],
     ['a camp with 3 of its 8 spawns far from every sighting', [0, 2, 8], 5],
   ];
@@ -200,12 +200,15 @@ test('an ordinary mob stands at the spawns its sightings bear out, and at the si
   const CASES = [
     ['four sightings round one spawn', corners, [at(43.5, 45.5)], ['1443:43.5,45.5']],
     ['a short walk round one spawn', [at(43, 45), at(45.9, 45)], [at(43, 45)], ['1443:43,45']],
-    ['a camp seen further off than its one listed spawn', [...corners, at(47, 45.5)], [at(43.5, 45.5)], ['1443:43.5,45.5', '1443:47,45.5']],
+    ['one spawn, one creature, however far it was seen', [...corners, at(47, 45.5)], [at(43.5, 45.5)], ['1443:43.5,45.5']],
+    ['one spawn nobody saw it within 150 yards of: at the nearest sighting', [at(50, 45), at(52, 45)], [at(43, 45)], ['1443:50,45']],
+    ['a sighting 59 yards from the nearest of two spawns is another creature', [at(43, 45), at(43, 47)], [at(43, 45), at(43, 43)], ['1443:43,43', '1443:43,45', '1443:43,47']],
+    ['two sightings 18 yards apart that no spawn explains are one creature', [at(43, 45), at(43, 50), at(43.4, 50)], [at(43, 45), at(43, 46)], ['1443:43,45', '1443:43,46', '1443:43,50']],
     ['two spawns there', [at(43, 45), at(43, 46), at(43, 47)], [at(43, 45), at(43, 47)], ['1443:43,45', '1443:43,47']],
     ['a keep seen at two of its four spawns', [at(10, 50), at(12, 50)], [at(10, 50), at(11, 50), at(12, 50), at(13, 50)], ['1443:10,50', '1443:11,50', '1443:12,50', '1443:13,50']],
     ['a spawn nobody saw it near', [at(43, 45)], [at(43, 45), at(60, 45)], ['1443:43,45']],
     ['each map by its own spawns', [...corners, at(10, 10, 1441), at(11, 10, 1441)], [at(43.5, 45.5), at(10, 10, 1441), at(11, 10, 1441)], ['1441:10,10', '1441:11,10', '1443:43.5,45.5']],
-    ['a spawn listed only on another map', [at(43, 45), at(43, 46)], [at(43, 45, 1441)], ['1443:43,45', '1443:43,46']],
+    ['a spawn listed only on another map', [at(43, 45), at(43, 47)], [at(43, 45, 1441)], ['1443:43,45', '1443:43,47']],
   ];
   for (const [name, seen, spawned, kept] of CASES) assert.deepEqual(stands(0, seen, spawned), kept, name);
   assert.equal(stands(0, corners, [at(43.5, 45.5)], undefined, new Set([7])).length, 4, 'a mob listed as coming in groups keeps its sightings');
@@ -281,15 +284,17 @@ test('a creature new in Forever stands where it was seen, for the quest database
   const walk = Array.from({ length: 9 }, (_, i) => at(10 + i / 2, 50));
   assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], walk, undefined, undefined, 16001), ['1443:10,50', '1443:12,50']);
   assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], [at(11, 50)], undefined, undefined, 16001), ['1443:11,50'], 'one place and every sighting near it is one creature');
+  assert.deepEqual(stands(0, [at(10, 50), at(20, 50)], [at(11, 50)], undefined, undefined, 16001), ['1443:10,50', '1443:20,50'], 'one place and a sighting far from it are the sightings');
   assert.equal(stands(0, [at(10, 50), at(12, 50)], walk).length, 9, 'a creature of Classic stands at its spawns');
 });
 
 const npcStore = join(defaultStoreDir, 'npc.jsonl');
 
 test('the store\'s camps stand as full as they spawn, and its lone wanderers once', { skip: existsSync(npcStore) ? false : 'no vetted store' }, () => {
-  const records = readFileSync(npcStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => [3376, 3377, 3378, 216931, 13602, 276246].includes(r.id));
-  const { maps, rows } = compileMobs(records, { absent: readAbsentMobs() });
-  const standing = (id) => Object.values(maps[1413].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[1413].ids.indexOf(id) + 1]).length;
-  assert.deepEqual([3376, 3377, 3378].map(standing), [16, 17, 10], "Bael'dun Keep's soldiers (two of 17 share a tenth of a percent), riflemen and officers");
-  assert.deepEqual(rows.map((r) => r[0]), [3376, 3377, 3378], 'the Greench and the Mistmantle Prowler, each one creature listed at dozens of points, stand at none of them');
+  const records = readFileSync(npcStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => [3376, 3377, 3378, 216931, 13602, 276246, 1095, 5622].includes(r.id));
+  const { maps, rows } = compileMobs(records, { absent: readAbsentMobs(), alone: readLoneMobs() });
+  const standing = (id, map = 1413) => Object.values(maps[map].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[map].ids.indexOf(id) + 1]).length;
+  assert.deepEqual([3376, 3377, 3378].map((id) => standing(id)), [16, 17, 10], "Bael'dun Keep's soldiers (two of 17 share a tenth of a percent), riflemen and officers");
+  assert.deepEqual([standing(1095, 1434), standing(5622, 1435), standing(276246, 1431)], [1, 1, 1], 'a Venture Co. Workboss and Ongeku at their one spawn, the Mistmantle Prowler once');
+  assert.deepEqual(rows.map((r) => r[0]), [1095, 3376, 3377, 3378, 5622, 276246], 'the Greench, one creature that walks the snowfield during an event, stands nowhere');
 });

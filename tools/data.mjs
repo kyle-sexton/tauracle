@@ -6,7 +6,7 @@ import { readJsonl } from './forever/lib/jsonl.mjs';
 import { createEngine, globalAsJson } from './lua.mjs';
 import { FACTIONS, readQuestData } from './route.mjs';
 import { mobName } from './forever/extract/rxp.mjs';
-import { dangersToForever, installedRedrawn } from './forever/frames.mjs';
+import { dangersToForever, installedRedrawn, installedSizes } from './forever/frames.mjs';
 import { gear } from './data/gear.mjs';
 import { policy } from './data/policy.mjs';
 import { gather, survival, travel } from './data/world.mjs';
@@ -93,16 +93,31 @@ function oversighted(r, sightings) {
   return Boolean(spawned) && sightings.length > (spawned === 1 ? 1 : spawned * SPAWN_SIGHTINGS);
 }
 
-/** Judgment, in map percent: a spawn and a sighting, or a point of the mob's known walk, this near are the same creature's. */
-const SEEN_NEAR = 3;
+/**
+ * Yards. A spawn stands when the mob was seen this near it, or walks there (94% of Classic's spawns are), and a sighting this near a
+ * spawn, or another sighting, is the same creature. Basis: of the pairs tried, the one that best gives the creatures on screen at once
+ * within 20 and 30 yards of the player on his nameplates (221 of Classic's ordinary mobs in four zones): a camp's count there errs by 1.04
+ * and 1.27, against 1.22 and 1.53 for the sightings alone. The sample is small; UNVERIFIED outside those zones.
+ */
+const BORNE_OUT = 150;
+const SAME_CREATURE = 30;
+
+/** Yards across a zone the client's map tables do not size: Desolace's, near the median. */
+const ZONE_SIZE = { width: 4400, height: 2933 };
+
+/** Yards between two points of one map, `sizeOf(uiMapId)` giving its { width, height }. */
+const yardsApart = (sizeOf) => (a, b) => {
+  const { width, height } = sizeOf(a.uiMapId) ?? ZONE_SIZE;
+  return Math.hypot((a.x - b.x) / 100 * width, (a.y - b.y) / 100 * height);
+};
 
 /** The quest database's spawns of an NPC, each one neither its map's sightings nor its walk bear out moved to the nearest of them. */
-function witnessedSpawns(r, sightings, paths) {
+function witnessedSpawns(r, sightings, paths, yards) {
   const seen = [...sightings, ...paths.flatMap((walk) => walk.points.map(([x, y]) => ({ uiMapId: walk.uiMapId, x, y })))];
   return questiePoints(r).map((p) => {
-    const away = (s) => Math.hypot(s.x - p.x, s.y - p.y);
+    const away = (s) => yards(s, p);
     const nearest = seen.filter((s) => s.uiMapId === p.uiMapId).reduce((a, b) => (a && away(a) <= away(b) ? a : b), undefined);
-    return nearest && away(nearest) > SEEN_NEAR ? nearest : p;
+    return nearest && away(nearest) > BORNE_OUT ? nearest : p;
   });
 }
 
@@ -114,18 +129,23 @@ const CLASSIC_END = 12000;
 
 /**
  * Where an NPC's creatures stand: on each map the quest database's spawns a sighting bears out, and the sightings no spawn
- * there explains, for sightings alone miss creatures in a camp and repeat a wandering one. A creature new in Forever, and one
- * `grouped` lists, keeps its sightings; the new one gives way to a lone spawn all of them lie near.
+ * there explains, for sightings alone miss creatures in a camp and repeat a wandering one. A creature of Classic with one spawn is
+ * one creature: no quest asks for two of any such. A creature new in Forever keeps its sightings unless they all lie near a lone
+ * spawn, one `grouped` lists keeps them all, and one `alone` lists stands at the middlemost.
  */
-function standingPoints(r, sightings, grouped) {
+function standingPoints(r, sightings, { grouped, alone, yards }) {
   if (grouped.has(r.id)) return sightings;
-  const classic = field(r, 'extra.firstseenpatch') < CLASSIC_END;
+  const total = (p) => sightings.reduce((n, s) => n + (s.uiMapId === p.uiMapId ? yards(s, p) : Infinity), 0);
+  if (alone.has(r.id)) return sightings.length ? [sightings.reduce((a, b) => (total(b) < total(a) ? b : a))] : [];
+  const classic = field(r, 'extra.firstseenpatch') < CLASSIC_END, spawns = questiePoints(r) ?? [];
+  if (classic && spawns.length === 1 && sightings.some((s) => s.uiMapId === spawns[0].uiMapId)) return witnessedSpawns(r, sightings, [], yards);
   return Object.values(Object.groupBy(sightings, (s) => s.uiMapId)).flatMap((seen) => {
-    const spawned = (questiePoints(r) ?? []).filter((p) => p.uiMapId === seen[0].uiMapId);
-    const near = (p, list) => list.some((s) => Math.hypot(s.x - p.x, s.y - p.y) <= SEEN_NEAR);
-    const unexplained = seen.filter((s) => !near(s, spawned));
-    if (!classic && (spawned.length > 1 || unexplained.length)) return seen;
-    return [...spawned.filter((p) => near(p, seen)), ...unexplained];
+    const spawned = spawns.filter((p) => p.uiMapId === seen[0].uiMapId);
+    const near = (p, list, reach) => list.some((s) => yards(s, p) <= reach);
+    if (!classic) return spawned.length === 1 && seen.every((s) => near(s, spawned, BORNE_OUT)) ? spawned : seen;
+    const unexplained = [];
+    for (const s of seen) if (!near(s, spawned, SAME_CREATURE) && !near(s, unexplained, SAME_CREATURE)) unexplained.push(s);
+    return [...spawned.filter((p) => near(p, seen, BORNE_OUT)), ...unexplained];
   });
 }
 
@@ -222,14 +242,15 @@ export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {
 
 /**
  * NPC records -> the mobs the threat check reads: rows = [[npcId, minLevel, maxLevel, classification, react,
- * family, name]] for an NPC hostile to either faction, or neutral and friendly to neither (extra.react [alliance, horde], -1 hostile, 0 neutral), with a level and a
+ * family, name, 1 if `grouped`]] for an NPC hostile to either faction, or neutral and friendly to neither (extra.react [alliance, horde], -1 hostile, 0 neutral), with a level and a
  * spawn or a patrol; maps = { [uiMapId]: { ids, cells: { [cellKey]: packed }, paths: [packed] } }, `patrols` as
  * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs; `notStanding` lists
  * [npcId, rule] for each NPC with a spawn or patrol whose spawns are left out as summoned (`summoned-name`, `summon-spell`),
  * listed absent (`absent`) or `unwitnessed` (only with `quested`, the ids a quest asks for); `patrolPoints` lists the
  * patrolling and oversighted NPCs whose sightings along the walk give way to the quest database's spawns (witnessedSpawns).
  */
-export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set(), grouped = new Set(), quested } = {}) {
+export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set(), grouped = new Set(), alone = new Set(), quested, sizeOf = () => null } = {}) {
+  const yards = yardsApart(sizeOf);
   let skipped = 0;
   const rows = [];
   const notStanding = [];
@@ -254,12 +275,12 @@ export function compileMobs(records, { patrols = new Map(), summons = new Set(),
     const walked = standing && (oversighted(r, sightings)
       || (paths.length > 0 && Array.isArray(questiePoints(r)) && questiePoints(r).length < sightings.length));
     if (walked) patrolPoints.push(r.id);
-    const spawns = !standing ? [] : walked ? witnessedSpawns(r, sightings, paths) : standingPoints(r, sightings, grouped);
+    const spawns = !standing ? [] : walked && !alone.has(r.id) ? witnessedSpawns(r, sightings, paths, yards) : standingPoints(r, sightings, { grouped, alone, yards });
     if (rule && (sightings.length || patrols.get(r.id)?.length)) notStanding.push([r.id, rule]);
     if (typeof level !== 'number' || level <= 0 || (spawns.length === 0 && paths.length === 0)) continue;
     const cls = field(r, 'extra.classification');
     rows.push([r.id, min, level, CLASSIFICATIONS.has(cls) ? cls : 0,
-      reactCode(react[0]) * 4 + reactCode(react[1]), familyOf(r), field(r, 'name') ?? '']);
+      reactCode(react[0]) * 4 + reactCode(react[1]), familyOf(r), field(r, 'name') ?? '', ...(grouped.has(r.id) ? [1] : [])]);
     for (const s of spawns) {
       if (typeof s.uiMapId !== 'number' || typeof s.x !== 'number' || typeof s.y !== 'number') continue;
       if (!byMap.has(s.uiMapId)) byMap.set(s.uiMapId, new Map());
@@ -318,7 +339,7 @@ export function renderMobsLua(rows, { maps }) {
   return [
     HEADER,
     '-- npcs[npcId] = { minLevel, maxLevel, classification (0 normal, 1 elite, 2 rare elite, 3 boss, 4 rare), react',
-    '-- (alliance * 4 + horde: 0 unknown, 1 hostile, 2 neutral, 3 friendly), family (index in families), name }.',
+    '-- (alliance * 4 + horde: 0 unknown, 1 hostile, 2 neutral, 3 friendly), family (index in families), name, 1 for one that comes in groups }.',
     `-- maps[uiMapId] = { ids, cells }: cells[floor(x / ${CELL}) * ${CELLS_PER_SIDE} + floor(y / ${CELL})] packs each spawn (x, y in map percent)`,
     `-- as four digits (base ${DIGITS.length}, digits): the npc's 1-based index in ids (two), then x and y in tenths of a percent from the cell corner.`,
     '-- paths (optional) packs each patrol: the npc\'s index (two digits), then each point\'s x and y in tenths of a percent (two each).',
@@ -327,7 +348,7 @@ export function renderMobsLua(rows, { maps }) {
     `digits = ${luaString(DIGITS)},`,
     `families = {${families.map(luaString).join(',')}},`,
     'npcs = {',
-    ...rows.map(([id, min, max, cls, react, fam, name]) => `[${id}]={${min},${max},${cls},${react},${family.get(fam)},${luaString(name)}},`),
+    ...rows.map(([id, min, max, cls, react, fam, name, group]) => `[${id}]={${min},${max},${cls},${react},${family.get(fam)},${luaString(name)}${group ? ',1' : ''}},`),
     '},',
     'maps = {',
     ...Object.entries(maps).map(([uiMapId, m]) => `[${uiMapId}]={ids={${m.ids.join(',')}},cells={${Object.entries(m.cells)
@@ -397,6 +418,9 @@ export const readAbsentMobs = (path = MOB_OVERRIDES) => mobOverride('absent', pa
 /** The mobs that come several at a time though the quest database lists one spawn. */
 export const readGroupedMobs = (path = MOB_OVERRIDES) => mobOverride('grouped', path);
 
+/** The mobs that are one creature though every source lists many points. */
+export const readLoneMobs = (path = MOB_OVERRIDES) => mobOverride('alone', path);
+
 /** The mobs an objective of the quest rows (tools/route.mjs readQuestData) asks for. */
 const questMobs = (rows) => new Set(rows.flatMap((m) => m.quests).flatMap((q) => q.objectives ?? []).flatMap((o) => o.npcs ?? []));
 
@@ -443,7 +467,7 @@ export async function readPatrols(addonsDir, { zoneRows, records, redrawn = new 
  * QuestieDB under `addonsDir`; without it the last Quests.lua stays ({ kept: true, bytes }). `questRows` are data/quests
  * rows (readQuestData); without them no mob is left out as unwitnessed.
  */
-export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot, patrols, addonsDir, extractRoot, redrawn = installedRedrawn(), questRows = [] } = {}) {
+export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot, patrols, addonsDir, extractRoot, redrawn = installedRedrawn(), sizeOf = installedSizes(), questRows = [] } = {}) {
   if (!redrawn.size) log('no client map tables from tools/forever/db2.mjs: points on a zone\'s Classic map stand');
   const compiled = [];
   let zoneRows = [];
@@ -467,7 +491,7 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
       const found = patrols ?? (addonsDir ? await readPatrols(addonsDir, { zoneRows, records, redrawn }) : new Map());
       log(`patrols mobs=${found.size} paths=${[...found.values()].reduce((n, l) => n + l.length, 0)}`);
       const summons = existsSync(join(storeDir, 'spell.jsonl')) ? summonNames(await readType(storeDir, 'spell')) : new Set();
-      options = { patrols: found, summons, absent: readAbsentMobs(), grouped: readGroupedMobs(), quested: questRows.length ? questMobs(questRows) : undefined };
+      options = { patrols: found, summons, absent: readAbsentMobs(), grouped: readGroupedMobs(), alone: readLoneMobs(), sizeOf, quested: questRows.length ? questMobs(questRows) : undefined };
     }
     const result = d.compile(records, options);
     if (d.name === 'zones') zoneRows = result.rows;
