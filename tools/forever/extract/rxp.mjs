@@ -128,6 +128,8 @@ export async function npcIdsByName(addonsDir, names) {
 
 /** Percent of a map within which two guide steps name one place. */
 const SAME_PLACE = 1;
+/** A step's text that sends the player to a thing, not a person. */
+const ELSEWHERE = /^(Click|Go to|Use|Loot|Open)\b/;
 const ENDS = { accept: ['starts', 'startAt', 'startNames'], turnin: ['ends', 'endAt', 'endNames'] };
 
 /** The map percent place of a guide point, or null for world yards with no zone place beside them. */
@@ -136,17 +138,23 @@ const placeOf = (p) => (p?.uiMapId && p.zx !== undefined ? spotOf(p.uiMapId, p.z
 /**
  * Who gives and takes each quest, and where, as the guides say: a step that accepts or turns in, names one target and
  * has one place. extra.startAt and endAt: the places; starts and ends: { kind: 'npc', id } for a target whose name
- * `idsByName` gives one NPC; extra.startNames and endNames: the names it gives none or several. A guide id of 0 is dropped.
+ * `idsByName` gives one NPC; extra.startNames and endNames: the names it gives none or several. A step whose text names
+ * something else to click or walk to ("Click the Wanted Poster") says nothing of who. The survival guides are older:
+ * they speak only for an end no standard guide has. A guide id of 0 is dropped.
  */
 export function guideQuestRecords(guides, idsByName = new Map()) {
   const byId = new Map();
-  for (const step of guides.flatMap((g) => g.steps)) {
-    const targets = [...new Set(step.elements.filter((e) => e.kind === 'target').map((e) => e.name))];
-    const quests = step.elements.filter((e) => ENDS[e.kind] && e.questId > 0);
-    if (!quests.length || targets.length > 1 || step.points?.length) continue;
+  const standard = new Set();
+  const isOld = (g) => g.variant === 'survival';
+  for (const { old, step } of [...guides].sort((a, b) => isOld(a) - isOld(b)).flatMap((g) => g.steps.map((step) => ({ old: isOld(g), step })))) {
+    const ends = step.elements.filter((e) => ENDS[e.kind] && e.questId > 0 && !(old && standard.has(`${e.kind}:${e.questId}`)));
+    if (!old) for (const e of ends) standard.add(`${e.kind}:${e.questId}`);
+    const named = [...new Set(step.elements.filter((e) => e.kind === 'target').map((e) => e.name))];
+    if (!ends.length || named.length > 1 || step.points?.length) continue;
+    const targets = ELSEWHERE.test(step.text ?? '') && !step.text.includes(named[0]) ? [] : named;
     const place = placeOf(step.point);
     const ids = targets.length ? idsByName.get(targets[0]) ?? [] : [];
-    for (const { kind, questId } of quests) {
+    for (const { kind, questId } of ends) {
       const [who, at, names] = ENDS[kind];
       const f = byId.get(questId) ?? byId.set(questId, { extra: {} }).get(questId);
       if (place) {

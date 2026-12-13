@@ -84,7 +84,8 @@ test('a recorded session names who gave and took a quest, where the player stood
   const encoded = printable(deflateRawSync(cbor(SESSION)));
   const addonsDir = game(t, {
     'WTF/Account/ACC/SavedVariables/QuestieTrace.lua': `QuestieTraceDB = { { ["encoded"] = "${encoded}" } }`,
-    'WTF/Account/ACC/SavedVariables/SpokenContributions.lua': 'X = { { ["key"] = "q:790:accept:3287" }, { ["key"] = "gossip:1" } }',
+    'WTF/Account/ACC/SavedVariables/SpokenContributions.lua': `X = { ${[['790', 'accept', '3287 Hana', 'creature'], ['901', 'progress', '4141 Control Console', 'gameobject'], ['98424', 'accept', '281031 Plans', 'item'], ['5', 'accept', '9 Nobody', null]]
+      .map(([quest, event, npc, kind]) => `{ ["envelope"] = "!SPOKEN1 quests\\naddon=SpokenQuests/3.8.3\\nquest=${quest}\\nevent=${event}\\nnpc=${npc}${kind ? `\\nkind=${kind}` : ''}\\ntext=A \\"quoted\\" quest=1" }`).join(', ')}, { ["envelope"] = "!SPOKEN1 quests\\nnpc=9 Nobody\\nkind=creature" } }`,
     'WTF/Account/ACC/SavedVariables/Other.lua': 'X = { ["key"] = "q:1:accept:1" }',
   });
   const at = [{ uiMapId: 1411, x: 42.1, y: 68.4 }];
@@ -92,6 +93,8 @@ test('a recorded session names who gave and took a quest, where the player stood
     quest: [
       { id: 788, fields: { extra: { seen: { starts: [{ kind: 'npc', id: 3143 }], ends: [{ kind: 'object', id: 55 }], xp: [210] } } } },
       { id: 790, fields: { extra: { seen: { starts: [{ kind: 'npc', id: 3287 }] } } } },
+      { id: 901, fields: { extra: { seen: { ends: [{ kind: 'object', id: 4141 }] } } } },
+      { id: 98424, fields: { extra: { seen: { starts: [{ kind: 'item', id: 281031 }] } } } },
     ],
     npc: [{ id: 3098, fields: { extra: { seen: { levels: [3] } } } }, { id: 3143, fields: { extra: { seen: { at } } } }],
     object: [{ id: 55, fields: { extra: { seen: { at } } } }],
@@ -151,4 +154,21 @@ test('a guide step that takes a quest from one target at one place names its giv
 
 test('a guide step with two targets or several places says nothing about one giver', () => {
   assert.deepEqual(guideQuestRecords([{ steps: [step([accept(1), target('A'), target('B')], 0.4), step([accept(2), target('A')], 0.4, { points: [{}, {}] })] }], new Map([['A', [1]]])), []);
+});
+
+test('a step to click a poster names no giver, though it targets the man beside it', () => {
+  const names = new Map([['Deputy Rainer', [963]]]);
+  const poster = step([accept(176), target('Deputy Rainer')], 0.25, { text: 'Click the Wanted Poster' });
+  const man = step([accept(11), target('Deputy Rainer')], 0.24, { text: 'Talk to Deputy Rainer' });
+  const records = guideQuestRecords([{ steps: [poster, man] }], names);
+  assert.deepEqual(records.map((r) => [r.id, r.fields.starts]), [[176, undefined], [11, [{ kind: 'npc', id: 963 }]]]);
+});
+
+test('an older guide\'s giver counts only for a quest no standard guide hands out', () => {
+  const names = new Map([['Sentinel Arynia', [3519]], ['Fandral', [3516]]]);
+  const old = { variant: 'survival', steps: [step([turnin(937), accept(940), target('Sentinel Arynia')], 0.38)] };
+  const standard = { variant: 'standard', steps: [step([accept(940)], undefined, { text: 'Go to the Oracle Tree Bark' }), step([turnin(940), target('Fandral')], 0.35)] };
+  const of = (guides) => Object.fromEntries(guideQuestRecords(guides, names).map((r) => [r.id, [r.fields.starts?.[0].id, r.fields.ends?.[0].id]]));
+  assert.deepEqual(of([old, standard]), { 937: [undefined, 3519], 940: [undefined, 3516] });
+  assert.deepEqual(of([old]), { 937: [undefined, 3519], 940: [3519, undefined] });
 });

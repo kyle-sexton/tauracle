@@ -54,6 +54,9 @@ export const STEP_TABLE = Object.freeze([
   { name: 'report', cmd: 'node tools/forever.mjs --report', gate: 'daily', costClass: 'local' },
 ].map(Object.freeze));
 
+/** The source tags a step that fails leaves unread. */
+const STEP_SOURCES = Object.freeze({ db2: ['db2'], lists: ['wowhead-list'], tooltips: ['wowhead-tooltip'], pages: ['wowhead-page'], foreverdb: ['foreverdb'], eglink: ['eglink'] });
+
 const DAY_MS = 86400000;
 /** A week less an hour, so a weekly step whose daily start time drifts later still runs on the seventh day. */
 export const WEEK_MS = 7 * DAY_MS - 3600000;
@@ -95,13 +98,14 @@ function delta(before, after) {
 }
 
 /**
- * Runs STEP_TABLE (or `table`). steps: { <name>: async (ctx) -> { code, skipped?, credits?, requests?, note? } }; ctx:
- * { build, buildChanged, full, noConsensus, shared, now }. counts: the meter's counts. Returns { code, steps: { <name>:
- * { ran, reason?, code, requests, credits, skipped, ms } } }; code is 1 when a step failed.
+ * Runs STEP_TABLE (or `table`). steps: { <name>: async (ctx) -> { code, skipped?, credits?, requests?, note?, unread? } };
+ * ctx: { build, buildChanged, full, noConsensus, shared, unread, now }, unread { <source>: reason } what the steps so far
+ * could not read. counts: the meter's counts. Returns { code, steps: { <name>: { ran, reason?, code, requests, credits,
+ * skipped, ms } } }; code is 1 when a step failed.
  */
 export async function runDaily({ steps, table = STEP_TABLE, statePath, counts = { requests: {}, credits: 0 }, now = () => new Date(), clock = Date.now, log = console.log, full = false, noConsensus = false }) {
   const state = readJson(statePath, { steps: {} });
-  const ctx = { build: null, buildChanged: false, full, noConsensus, shared: {}, now };
+  const ctx = { build: null, buildChanged: false, full, noConsensus, shared: {}, unread: {}, now };
   const results = {};
   for (const step of table) {
     const last = state.steps[step.name];
@@ -127,6 +131,8 @@ export async function runDaily({ steps, table = STEP_TABLE, statePath, counts = 
       out = { code: 1, note: `error code=${error.code ?? 'ERROR'} message="${error.message}"` };
       log(`step ${step.name} stack ${JSON.stringify(error.stack ?? String(error))}`);
     }
+    if (out.code) for (const source of STEP_SOURCES[step.name] ?? []) ctx.unread[source] = out.note || `step ${step.name} failed`;
+    Object.assign(ctx.unread, out.unread);
     const d = delta(before, snapshot(counts));
     for (const [host, n] of Object.entries(out.requests ?? {})) d.requests[host] = (d.requests[host] ?? 0) + n;
     const r = { ran: true, code: out.code ?? 0, requests: d.requests, credits: d.credits + (out.credits ?? 0), skipped: out.skipped ?? 0, ms: clock() - started };
@@ -246,12 +252,13 @@ export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRo
     },
     eglink: async () => {
       const r = await collectEglink({ plain: web.plain, root, now: web.now, log });
-      return { code: r.failed.length ? 1 : 0, note: `build=${r.build} changed=${r.changed.length}` };
+      const failed = r.failed.map((f) => `${f.file} ${f.code}`).join(', ');
+      return { code: failed ? 1 : 0, note: `build=${r.build} changed=${r.changed.length}${failed ? ` failed=${failed}` : ''}` };
     },
     extract: async () => {
       if (!addonsDir || !existsSync(addonsDir)) return { code: 0, note: 'skipped: no AddOns folder' };
       const { failed } = await extractAll({ addonsDir, out: root, log });
-      return { code: failed ? 1 : 0 };
+      return { code: Object.keys(failed).length ? 1 : 0, unread: failed };
     },
     questie: async () => {
       if (!config.wowRoot || !existsSync(join(config.wowRoot, 'Interface', 'AddOns', 'QuestieDB'))) return { code: 0, note: 'skipped: QuestieDB not installed' };
@@ -266,10 +273,10 @@ export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRo
       const all = Object.values(r.types);
       return { code: 0, skipped: all.filter((t) => t.skipped).length, note: `types=${all.length}` };
     },
-    sources: async () => {
-      await runAccuracy({ root, now: web.now });
-      await runSources({ root, addonsDir, plain: web.plain, now: web.now });
-      return { code: 0 };
+    sources: async (ctx) => {
+      const measured = await runAccuracy({ root, now: web.now }).then(() => null, (error) => error);
+      await runSources({ root, addonsDir, plain: web.plain, failed: ctx.unread, now: web.now });
+      return measured ? { code: 1, note: `error accuracy="${measured.message}"` } : { code: 0 };
     },
     report: async (ctx) => {
       for (const line of sourceReport(root)) log(line);

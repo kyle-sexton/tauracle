@@ -2,7 +2,7 @@ import { existsSync, readdirSync, writeFileSync, mkdirSync, renameSync } from 'n
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
-import { readJsonl } from './lib/jsonl.mjs';
+import { badLines, readJsonl } from './lib/jsonl.mjs';
 import { loadAuthority, orderOf, ruleFor } from './vet.mjs';
 import { textKey } from './values.mjs';
 
@@ -66,6 +66,11 @@ export async function claimsOf(records) {
   return claims;
 }
 
+const PEOPLE = new Set(['quest.giver', 'quest.ender']);
+/** Whether a source of another group lists the claimed giver beside the seen one: players saw one of several. */
+const bothListed = (field, source, given, claim, seen) => Object.entries(given)
+  .some(([s, list]) => groupOf(s, field) !== groupOf(source, field) && anyOf(list, claim) && anyOf(list, seen));
+
 /** { tier, value } the sources other than `source`'s group give for one fact, or null when nothing settles it. */
 function truthFor(field, source, given, same) {
   const others = Object.keys(given).filter((s) => groupOf(s, field) !== groupOf(source, field));
@@ -100,6 +105,7 @@ export function measure(claims) {
         const bothPartial = sawOnlyPart && field === 'npc.level' && truth?.tier === 'game';
         if (!truth || bothPartial) continue;
         const right = sawOnlyPart ? same(truth.value, claim) : same(claim, truth.value);
+        if (!right && PEOPLE.has(field) && bothListed(field, source, given, claim, truth.value)) continue;
         const score = (row[truth.tier] ??= [0, 0]);
         score[0] += right ? 1 : 0;
         score[1] += 1;
@@ -147,19 +153,30 @@ export function againstRanking(duels, authority = loadAuthority()) {
   });
 }
 
-async function* recordsUnder(outDir) {
+/** Every source's records; `unread` ({ <source>: [text] }) gets what of a source could not be read. */
+async function* recordsUnder(outDir, unread) {
   for (const source of existsSync(outDir) ? readdirSync(outDir).sort() : []) {
     for (const type of ['quest', 'npc', 'object']) {
       const path = join(outDir, source, `${type}.jsonl`);
       if (!existsSync(path)) continue;
-      for await (const r of readJsonl(path)) yield { source, type, id: r.id, fields: r.fields };
+      const bad = [];
+      try {
+        for await (const r of readJsonl(path, { onBad: (line) => bad.push(line) })) {
+          if (r?.fields) yield { source, type, id: r.id, fields: r.fields };
+        }
+      } catch (error) {
+        (unread[source] ??= []).push(`${type}: ${error.code ?? error.message}`);
+      }
+      if (bad.length) (unread[source] ??= []).push(badLines(`${type}.jsonl`, bad));
     }
   }
 }
 
-/** Measures the sources under `root` and writes <root>/state/accuracy.json. */
+/** Measures the sources under `root` and writes <root>/state/accuracy.json; `unread` names what of a source was left out. */
 export async function runAccuracy({ root = join(repoRoot, 'data', 'forever'), now = () => new Date() } = {}) {
-  const result = { measuredAt: now().toISOString(), ...measure(await claimsOf(recordsUnder(join(root, 'out')))) };
+  const unread = {};
+  const measured = measure(await claimsOf(recordsUnder(join(root, 'out'), unread)));
+  const result = { measuredAt: now().toISOString(), ...measured, unread };
   const path = join(root, 'state', 'accuracy.json');
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.tmp`, `${JSON.stringify(result, null, 1)}\n`);
@@ -178,8 +195,8 @@ export function formatAgainst(duels, authority) {
 }
 
 /** The measurement as text lines. */
-export function formatAccuracy({ sources, duels }, authority) {
-  const lines = [];
+export function formatAccuracy({ sources, duels, unread = {} }, authority) {
+  const lines = Object.entries(unread).map(([source, what]) => `${source} could not be read in full: ${what.join('; ')}`);
   for (const [source, s] of Object.entries(sources).sort(([a], [b]) => (a < b ? -1 : 1))) {
     lines.push(`${source} facts=${s.facts}`);
     for (const [field, f] of Object.entries(s.fields)) {

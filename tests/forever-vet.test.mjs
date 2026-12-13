@@ -165,3 +165,18 @@ test('the unresolved section says none when every disagreement is settled, and n
   const old = formatReport(reportOf({ types: { npc: { collected: 1 } } }));
   assert.match(old, /^ {2}npc: not recorded/m);
 });
+
+const spawn = (x) => ({ spawns: [{ uiMapId: 1413, x, y: 50 }] });
+
+test('ore and herb places come from the gathering addon before the quest database', () => {
+  assert.equal(mergeEntity('object', 1731, { gatherlite: spawn(40), questie: spawn(60) }).record.sources.spawns, 'gatherlite');
+  assert.equal(mergeEntity('npc', 1731, { gatherlite: spawn(40), questie: spawn(60) }).record.sources.spawns, undefined, 'of equal rank for NPCs');
+});
+
+for (const type of ['npc', 'object']) {
+  test(`ForeverDB's ${type} places repeat the quest database's and break no tie between two pages`, () => {
+    const pages = { 'wowhead-tooltip': spawn(40), 'wowhead-list': spawn(60) };
+    assert.ok(mergeEntity(type, 1, { ...pages, foreverdb: { ...spawn(60), seenInForever: true } }).record.unresolved.spawns);
+    assert.equal(mergeEntity(type, 1, { ...pages, questie: spawn(60) }).record.sources.spawns, 'wowhead-list');
+  });
+}

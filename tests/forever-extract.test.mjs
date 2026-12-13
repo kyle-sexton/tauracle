@@ -10,6 +10,7 @@ import { classRecords as wtClasses, spellRecords as wtSpells } from '../tools/fo
 import { objectRecords } from '../tools/forever/extract/gatherlite.mjs';
 import { scaleRecords } from '../tools/forever/extract/pawn.mjs';
 import { areaIdsByName, questRecords, zoneRecords as nextStepZones } from '../tools/forever/extract/nextstep.mjs';
+import { extractAll } from '../tools/forever/extract.mjs';
 import { normalize } from '../tools/forever/normalize.mjs';
 
 const sandbox = (t) => {
@@ -195,4 +196,19 @@ test('an extracted questie source joins QuestieDB\'s quest dump under one source
   await normalize({ inRoot: root, outRoot: root, questsDir, log: () => {} });
   const [q31] = readFileSync(join(root, 'store', 'quest.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual([q31.fields.name, q31.fields.extra.hidden, q31.sources.name, q31.sources['extra.hidden']], ['Questie Only', 'map', 'questie', 'questie']);
+});
+
+test('an addon whose data cannot be read is named, and the ones after it are still extracted', async (t) => {
+  const dir = sandbox(t);
+  const addonsDir = join(dir, 'AddOns');
+  const put = (folder, file, body) => {
+    mkdirSync(join(addonsDir, folder, 'Data'), { recursive: true });
+    writeFileSync(join(addonsDir, folder, 'Data', file), body);
+  };
+  put('Spoken_Quests', 'Compendium.lua', 'SpokenQuestsCompendium = {}');
+  put('ForeverDungeonJournal', 'Dungeons.lua', 'local _, ns = ...\nns.DB = { { name = "A", quests = { { id = 5723, name = "Testing", level = 15 } } } }');
+  put('ForeverDungeonJournal', 'QuestMaps.lua', 'local _, ns = ...\nns.QUEST_START_MAPS = {}');
+  const { result, failed } = await extractAll({ addonsDir, out: dir, sources: ['spoken', 'dungeon-journal', 'saves'], log: () => {} });
+  assert.deepEqual(Object.keys(failed), ['spoken']);
+  assert.deepEqual(result, { 'dungeon-journal': { quest: 1 }, saves: null });
 });

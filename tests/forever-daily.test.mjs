@@ -35,6 +35,7 @@ function world(t) {
     const u = new URL(url);
     if (u.hostname === 'raw.githubusercontent.com') {
       const { level } = site.open;
+      if (site.open.down && !u.pathname.endsWith('/index.json')) return { status: 500, text: '' };
       if (u.pathname.endsWith('/index.json')) return { status: 200, text: JSON.stringify({ products: { wowf: { [site.version]: { 'quests.enUS': { records: 1, sources: level, lastCollectedOn: '2026-12-04' } } } } }) };
       return { status: 200, text: JSON.stringify({ quests: { 1: { title: 'Open', level, minLevel: 1 } } }) };
     }
@@ -150,4 +151,22 @@ test('every step names its gate and cost class', () => {
     assert.ok(['build', 'daily', 'weekly'].includes(s.gate), s.name);
     assert.ok(['free', 'credits', 'quota', 'local'].includes(s.costClass), s.name);
   }
+});
+
+test('an addon and an open data file that cannot be read fail their steps and say so; the rest of the day is told', async (t) => {
+  const w = world(t);
+  const data = join(w.addonsDir, 'Spoken_Quests', 'Data');
+  mkdirSync(data, { recursive: true });
+  writeFileSync(join(data, 'Compendium.lua'), 'SpokenQuestsCompendium = { quests = { [26] = { "Lessons Anew", ender = 7 } } }');
+  assert.equal((await w.day()).code, 0);
+
+  w.next();
+  writeFileSync(join(data, 'Compendium.lua'), 'SpokenQuestsCompendium = {}');
+  Object.assign(w.site.open, { down: true, level: 6 });
+  w.site.rows[5].name = 'NPC five';
+  const { code, lines } = await w.day();
+  assert.equal(code, 1);
+  for (const step of ['extract', 'eglink']) assert.ok(lines.some((l) => l.startsWith(`step ${step} `) && l.includes(' exit=1 ')), step);
+  for (const source of ['spoken', 'eglink']) assert.ok(lines.some((l) => new RegExp(`^ {2}${source} \\S+: could not be read \\(.+\\)`).test(l)), `${source}\n${lines.join('\n')}`);
+  assert.ok(lines.includes('  wowhead-list 2026-12-05: npc +0 -0 ~1 (5)'), lines.join('\n'));
 });

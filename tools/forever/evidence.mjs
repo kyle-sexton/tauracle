@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { foreverRoot } from './build.mjs';
+import { recordsIn } from './lib/jsonl.mjs';
 
 const keyOf = (kind, id) => `${kind}:${id}`;
 /** The sources whose NPC and object places are on the Forever client's maps. */
@@ -13,16 +14,13 @@ const ENDS = { start: 'startAt', end: 'endAt' };
  * placesOf(kind, id) every point of an NPC or object a source on the new maps gives, seenAt(kind, id) those players or
  * the player's own game stood at, guideAt(questId, 'start' | 'end') where the guide hands the quest over; and
  * sourcesOf(itemId) what an item's page says it comes from: [{ kind: vendor | drop | object | quest | craft | item, id,
- * chance? }], `item` the one it is found inside.
+ * chance? }], `item` the one it is found inside. A damaged line is left out and named through `log`.
  */
-export function loadEvidence(outDir = join(foreverRoot, 'out')) {
+export function loadEvidence(outDir = join(foreverRoot, 'out'), log = console.error) {
   const places = new Map();
   const seen = new Map();
   const guide = new Map();
-  const rows = (source, type) => {
-    const path = join(outDir, source, `${type}.jsonl`);
-    return existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter((l) => l.includes('"uiMapId"')).map((l) => JSON.parse(l)) : [];
-  };
+  const rows = (source, type) => recordsIn(join(outDir, source, `${type}.jsonl`), { wanted: (l) => l.includes('"uiMapId"'), log });
   const add = (map, key, points) => (map.get(key) ?? map.set(key, []).get(key)).push(...points);
   for (const source of PLACED) for (const kind of ['npc', 'object']) for (const { id, fields } of rows(source, kind)) {
     const points = [...(fields.spawns ?? []), ...(fields.extra?.seen?.at ?? [])];
@@ -31,9 +29,17 @@ export function loadEvidence(outDir = join(foreverRoot, 'out')) {
   }
   for (const { id, fields } of rows('rxp', 'quest')) for (const [end, field] of Object.entries(ENDS)) if (fields.extra?.[field]) guide.set(keyOf(end, id), fields.extra[field]);
   const pages = join(outDir, 'wowhead-page', 'item.jsonl');
+  const pageOf = (id) => {
+    try {
+      return lineOf.has(id) ? JSON.parse(lineOf.get(id)).fields : {};
+    } catch {
+      log(`could not be read: ${pages} id ${id}`);
+      return {};
+    }
+  };
   const lineOf = new Map(existsSync(pages) ? readFileSync(pages, 'utf8').split('\n').map((l) => [Number(/^\{"id":(\d+)/.exec(l)?.[1]), l]) : []);
   const sourcesOf = (id) => {
-    const fields = lineOf.has(id) ? JSON.parse(lineOf.get(id)).fields : {};
+    const fields = pageOf(id);
     return [...(fields.sources ?? []), ...(fields.extra?.otherSources ?? []).filter((s) => s.view === 'contained-in-item').map((s) => ({ kind: 'item', id: s.id, chance: s.chance }))];
   };
   return {

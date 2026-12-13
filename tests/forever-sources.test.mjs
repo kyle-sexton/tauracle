@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EXTRACTORS } from '../tools/forever/extract.mjs';
@@ -126,4 +126,31 @@ test('the report\'s table gives each source\'s version, records and how often th
 
 test('nothing measured yet: the report says how to', () => {
   assert.deepEqual(formatTable({ state: null, accuracy: null }), ['sources: none measured yet (node tools/forever/sources.mjs)']);
+});
+
+test('a damaged line in one source is named, and the others\' changes are told', async (t) => {
+  const root = sandbox(t);
+  for (const source of ['questie', 'rxp']) put(root, source, [quest(1, 5)], '1.0');
+  await runSources({ root });
+  for (const source of ['questie', 'rxp']) put(root, source, [quest(1, 6)], '1.1');
+  appendFileSync(join(root, 'out', 'questie', 'quest.jsonl'), '{"id":2,"fi\n');
+  const lines = await runSources({ root });
+  assert.equal(lineOf(lines, 'questie'), '  questie 1.1: could not be read (quest.jsonl line 2)');
+  assert.equal(lineOf(lines, 'rxp'), '  rxp 1.1: 1.0 -> 1.1: quest +0 -0 ~1 (1)');
+  put(root, 'questie', [quest(1, 6)], '1.1');
+  assert.equal(lineOf(await runSources({ root }), 'questie'), '  questie 1.1: quest +0 -0 ~1 (1)', 'the change waits for a whole file');
+});
+
+test('a source whose manifest or reading failed says so at its old version, and the rest are told', async (t) => {
+  const root = sandbox(t);
+  for (const source of ['questie', 'rxp', 'pawn']) put(root, source, [quest(1, 5)], '1.0');
+  await runSources({ root });
+  writeFileSync(join(root, 'out', 'questie', 'manifest.json'), '{');
+  put(root, 'pawn', [quest(1, 6)], '1.0');
+  const lines = await runSources({ root, failed: { rxp: 'no taxi nodes', spoken: 'holds no table' } });
+  assert.match(lineOf(lines, 'questie'), /^ {2}questie 1\.0: could not be read \(.+\)$/);
+  assert.equal(lineOf(lines, 'rxp'), '  rxp 1.0: could not be read (no taxi nodes)');
+  assert.equal(lines.find((l) => l.startsWith('  spoken')), '  spoken -: could not be read (holds no table)');
+  assert.equal(lineOf(lines, 'pawn'), '  pawn 1.0: quest +0 -0 ~1 (1)');
+  assert.ok(sourceReport(root).includes('  rxp 1.0: could not be read (no taxi nodes)'));
 });

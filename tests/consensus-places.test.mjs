@@ -111,6 +111,11 @@ test('the evidence reads where each source places a giver, who was seen there an
   const e = loadEvidence(root);
   const xs = (points) => points.map((p) => p.x);
   assert.deepEqual([xs(e.placesOf('npc', 7)), xs(e.seenAt('npc', 7)), xs(e.guideAt(7, 'end')), e.guideAt(7, 'start'), e.placesOf('object', 7)], [[1, 2, 3], [2, 3], [5], [], []]);
+  writeFileSync(join(root, 'questie', 'npc.jsonl'), '{"id":7,"uiMapId"\n');
+  const said = [];
+  const rest = loadEvidence(root, (line) => said.push(line));
+  assert.deepEqual(xs(rest.placesOf('npc', 7)), [2, 3], 'a damaged source leaves the others standing');
+  assert.match(said[0], /npc\.jsonl line 1$/);
 });
 
 const partsOf = (from, places) => ({ ...collected({ placesOf: (kind, id) => places[`${kind}:${id}`] ?? [] }), sourcesOf: (id) => from[id] ?? [] });

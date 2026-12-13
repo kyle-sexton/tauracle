@@ -29,10 +29,14 @@ export const EXTRACTORS = Object.freeze({
   'client-cache': clientCache, saves, questie, rxp, whatstraining, gatherlite, pawn, nextstep, spoken, 'dungeon-journal': dungeonJournal, leatrix, ellesmere,
 });
 
-/** Runs the named extractors (default all) against `addonsDir`, writing under `out`; resolves { <source>: counts | null }, null for a source with nothing installed. */
+/**
+ * Runs the named extractors (default all) against `addonsDir`, writing under `out`; one that throws leaves the others
+ * running. Resolves { result: { <source>: counts | null }, null for a source with nothing installed, failed: { <source>:
+ * reason } }.
+ */
 export async function extractAll({ addonsDir, out = join(repoRoot, 'data', 'forever'), sources = Object.keys(EXTRACTORS), log = console.log } = {}) {
   const result = {};
-  let failed = 0;
+  const failed = {};
   for (const name of sources) {
     const extractor = EXTRACTORS[name];
     if (!extractor) throw Object.assign(new Error(`unknown source ${name} (known: ${Object.keys(EXTRACTORS).join(', ')})`), { code: 'BAD_SOURCE' });
@@ -47,7 +51,7 @@ export async function extractAll({ addonsDir, out = join(repoRoot, 'data', 'fore
       result[name] = counts;
       log(`done source=${extractor.SOURCE} build=${build ?? '-'} ${Object.entries(counts).map(([t, n]) => `${t}=${n}`).join(' ')}`);
     } catch (error) {
-      failed += 1;
+      failed[extractor.SOURCE] = error.message;
       console.error(`failed source=${extractor.SOURCE} code=${error.code ?? 'ERROR'}`, error);
     }
   }
@@ -64,6 +68,6 @@ if (import.meta.main) {
     process.exitCode = 1;
   } else {
     const { failed } = await extractAll({ addonsDir, out: values.out ? resolve(values.out) : undefined, sources: values.source?.split(',') });
-    if (failed) process.exitCode = 1;
+    if (Object.keys(failed).length) process.exitCode = 1;
   }
 }

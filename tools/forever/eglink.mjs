@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
 import { liveOptions } from '../web.mjs';
 import { spotOf, writeSource } from './extract/lib.mjs';
+import { recordsIn } from './lib/jsonl.mjs';
 
 export const SOURCE = 'eglink';
 const couldBeEnglish = (name) => /^[\x20-\x7e]+$/.test(name);
@@ -154,13 +155,11 @@ export function recordsOf(files) {
  */
 export function objectivePlaces(outDir = join(repoRoot, 'data', 'forever', 'out', SOURCE)) {
   if (!existsSync(join(outDir, 'quest.jsonl'))) return null;
-  const rows = (type) => readFileSync(join(outDir, `${type}.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const rows = (type) => recordsIn(join(outDir, `${type}.jsonl`));
   const spawns = new Map(['npc', 'object'].flatMap((type) => rows(type).map((r) => [`${type}:${r.id}`, r.fields.spawns ?? []])));
-  const list = join(outDir, '..', 'wowhead-list', 'item.jsonl');
-  const questItems = new Set(existsSync(list) ? readFileSync(list, 'utf8').split('\n').filter((l) => l.includes(QUEST_CLASS)).map((l) => JSON.parse(l)).filter((r) => r.fields.class === 12).map((r) => r.id) : []);
-  const pages = join(outDir, '..', 'wowhead-page', 'item.jsonl');
-  const made = new Set(existsSync(pages) ? readFileSync(pages, 'utf8').split('\n').filter((l) => MADE.test(l)).map((l) => JSON.parse(l))
-    .filter(({ id, fields }) => questItems.has(id) && (fields.sources?.some((s) => s.kind === 'craft') || fields.extra?.otherSources?.some((s) => s.view === 'contained-in-item'))).map((r) => r.id) : []);
+  const questItems = new Set(recordsIn(join(outDir, '..', 'wowhead-list', 'item.jsonl'), { wanted: (l) => l.includes(QUEST_CLASS) }).filter((r) => r.fields.class === 12).map((r) => r.id));
+  const made = new Set(recordsIn(join(outDir, '..', 'wowhead-page', 'item.jsonl'), { wanted: (l) => MADE.test(l) })
+    .filter(({ id, fields }) => questItems.has(id) && (fields.sources?.some((s) => s.kind === 'craft') || fields.extra?.otherSources?.some((s) => s.view === 'contained-in-item'))).map((r) => r.id));
   const checkedAt = readJson(join(outDir, 'manifest.json'), {}).ranAt ?? null;
   const found = new Map();
   for (const { id, fields } of rows('quest')) {

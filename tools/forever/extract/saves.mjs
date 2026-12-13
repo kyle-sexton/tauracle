@@ -73,9 +73,21 @@ export function sightings(session) {
   return seen;
 }
 
-/** The quest ends SpokenContributions' line keys name ("q:<quest>:accept|progress|complete:<npc>"). */
-export const contributed = (lua) => [...lua.matchAll(/\["key"\] = "q:(\d+):(accept|progress|complete):(\d+)"/g)]
-  .map((m) => ({ quest: Number(m[1]), field: m[2] === 'accept' ? 'starts' : 'ends', who: { kind: 'npc', id: Number(m[3]) } }));
+const CONTRIBUTED_KINDS = { creature: 'npc', gameobject: 'object', item: 'item' };
+
+/**
+ * The quest ends SpokenContributions' envelopes name: lines "quest=<id>", "event=accept|progress|complete",
+ * "npc=<id> <name>" and "kind=creature|gameobject|item", whose ids overlap; one without a kind says nothing.
+ */
+export const contributed = (lua) => [...lua.matchAll(/\["envelope"\] = "((?:[^"\\]|\\.)*)"/g)].flatMap(([, text]) => {
+  const line = (name) => new RegExp(`(?:^|\\\\n)${name}=([^\\\\]*)`).exec(text)?.[1];
+  const quest = Number(line('quest'));
+  const id = parseInt(line('npc'), 10);
+  const kind = CONTRIBUTED_KINDS[line('kind')];
+  const event = line('event');
+  if (!(quest > 0 && id > 0 && kind) || !['accept', 'progress', 'complete'].includes(event)) return [];
+  return [{ quest, field: event === 'accept' ? 'starts' : 'ends', who: { kind, id } }];
+});
 
 /**
  * Sightings as records. One player saw one of a quest's givers, not every one, so nothing here is a field a store winner
