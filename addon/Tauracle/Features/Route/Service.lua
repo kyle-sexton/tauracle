@@ -198,7 +198,8 @@ local function remember(current, ctx)
   local saved = marks()
   local old = saved[step.variant]
   local at, shown = ns.RoutePort.MarkAt(current.steps, type(old) == "table" and old or nil, current.position, current.skipped)
-  local led = ns.RoutePort.FlightOnly(step, ctx or Route:Context(), state) and state:MapId() and step.id or nil
+  local before = type(old) == "table" and old.led == step.id
+  local led = ns.RoutePort.FlightOnly(step, ctx or Route:Context(), state) and (before or state:MapId()) and step.id or nil
   if not at then
     old.led = led
     return
