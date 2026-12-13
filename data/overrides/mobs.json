@@ -32,6 +32,21 @@
       "check": "UNVERIFIED in game: target-scan the Dead Fields at Silverpine 43-45,20-22 and Grimson the Pale's spot at 58.4,44.8; a Decayed Elemental or Sadistic Fiend standing there with no totem used puts its id back."
     },
     {
+      "ids": [211952, 211953, 211954, 211955, 212252],
+      "reason": "Harvest Golem V000-A (212252, level 60 elite) and its parts Omni Diffusion Armor (211952), Bulky Protective Ironweave (211953), Electrostatic Discharge Shielding (211954) and Auxiliary Anti-Tamper Mechanism (211955): a Season of Discovery warrior rune fight Sebastian Jurgens (227996, 228287) summons when a group talks to him, which the installed leveling guide names only in its SoD warrior guide. The store stands him at Tirisfal Glades 53.6,57.3 and Westfall 53.5,40.0, on the sightings' clusters; 72 of the parts' 81 sightings are within 3 map percent of the golem's. One of 211955's spawns, Tirisfal 61.33,53.18, is in Brill, where nobody sighted any of them.",
+      "check": "UNVERIFIED in game: target-scan Brill at Tirisfal Glades 61.3,53.2, then Sebastian Jurgens's spots with nobody talking to him; a Harvest Golem V000-A or one of its parts standing there puts its id back."
+    },
+    {
+      "ids": [223340, 223542, 223543, 223544, 221928, 221933, 221935],
+      "reason": "More Season of Discovery rune creatures the player summons: the Fel Interlopers (levels 18, 28, 38 and 48) a Scroll of Spatial Mending calls from a portal, and the Hippogryph, Moonkin and Treant Avatars of the druid's shrines. The installed leveling guide names them only in its SoD mage and druid guides; the store has no loot for any and no quest asks for one.",
+      "check": "UNVERIFIED in game: target-scan The Barrens and Silverpine Forest at the Fel Interloper's points; one standing there with no scroll used puts the ids back."
+    },
+    {
+      "ids": [210537],
+      "reason": "Undying Laborer (210537, level 14-15 elite), the Season of Discovery rune mob of the Gold Coast Quarry and the Jangolode Mine: the installed leveling guide names it only in its SoD paladin and priest guides, and its Forever guides never do; the store has no loot for it and sights it at 429 points as far as Stormwind and Northshire Abbey, no level 14 elite's ground.",
+      "check": "UNVERIFIED in game: target-scan the Jangolode Mine (Westfall 44,24) and Northshire Abbey (Elwynn Forest 48.0,42.8); an Undying Laborer standing there puts the id back."
+    },
+    {
       "ids": [15467, 219177],
       "reason": "Omen, the Lunar Festival's boss: the store's Forever quest Elune's Blessing (8868, zone Lunar Festival) has the player 'Summon Omen, defeat him', so he stands at his Moonglade points only while the festival runs and players summon him.",
       "check": "UNVERIFIED in game: outside the Lunar Festival, target-scan Omen's points in Moonglade; an Omen standing there puts the ids back."

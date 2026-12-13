@@ -92,6 +92,19 @@ function oversighted(r, sightings) {
   return Boolean(spawned) && sightings.length > (spawned === 1 ? 1 : spawned * SPAWN_SIGHTINGS);
 }
 
+/** Judgment, in map percent: a spawn the evidence bears out has a sighting or a point of the mob's known walk this near. */
+const SEEN_NEAR = 3;
+
+/** The quest database's spawns of an NPC, each one neither its map's sightings nor its walk bear out moved to the nearest of them. */
+function witnessedSpawns(r, sightings, paths) {
+  const seen = [...sightings, ...paths.flatMap((walk) => walk.points.map(([x, y]) => ({ uiMapId: walk.uiMapId, x, y })))];
+  return questiePoints(r).map((p) => {
+    const away = (s) => Math.hypot(s.x - p.x, s.y - p.y);
+    const nearest = seen.filter((s) => s.uiMapId === p.uiMapId).reduce((a, b) => (a && away(a) <= away(b) ? a : b), undefined);
+    return nearest && away(nearest) > SEEN_NEAR ? nearest : p;
+  });
+}
+
 /** Seen at several points, yet no source spawns it, nobody has looted it and no quest asks for it: an event's mob, a summon or a pet. */
 const unwitnessed = (r, quested) => Boolean(quested) && !quested.has(r.id) && field(r, 'spawns')?.length > 1
   && r.sources?.spawns !== 'questie' && !questiePoints(r)?.length && !field(r, 'loot')?.length;
@@ -190,7 +203,7 @@ export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {
  * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs; `notStanding` lists
  * [npcId, rule] for each NPC with a spawn or patrol whose spawns are left out as summoned (`summoned-name`, `summon-spell`),
  * listed absent (`absent`) or `unwitnessed` (only with `quested`, the ids a quest asks for); `patrolPoints` lists the
- * patrolling and oversighted NPCs whose sightings along the walk give way to the quest database's spawns.
+ * patrolling and oversighted NPCs whose sightings along the walk give way to the quest database's spawns (witnessedSpawns).
  */
 export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set(), quested } = {}) {
   let skipped = 0;
@@ -217,7 +230,7 @@ export function compileMobs(records, { patrols = new Map(), summons = new Set(),
     const walked = standing && (oversighted(r, sightings)
       || (paths.length > 0 && Array.isArray(questiePoints(r)) && questiePoints(r).length < sightings.length));
     if (walked) patrolPoints.push(r.id);
-    const spawns = !standing ? [] : walked ? questiePoints(r) : sightings;
+    const spawns = !standing ? [] : walked ? witnessedSpawns(r, sightings, paths) : sightings;
     if (rule && (sightings.length || patrols.get(r.id)?.length)) notStanding.push([r.id, rule]);
     if (typeof level !== 'number' || level <= 0 || (spawns.length === 0 && paths.length === 0)) continue;
     const cls = field(r, 'extra.classification');
