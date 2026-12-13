@@ -1771,7 +1771,9 @@ function tripCost(tasks, { frames, model, level }) {
  * ability chain its quest is in, which tell that source the player has begun it. The class quests of a chain only
  * one race can take, given and turned in within one zone, carry `sole` when no other routed quest teaches that race the
  * lesson (the Skyborne hunter's pet on Zephras Isle): that source walks them first from another continent too, as the
- * race's route may leave the zone before the chain opens. Other class quests, such as a weapon
+ * race's route may leave the zone before the chain opens. The accept of a class quest whose chain only leads to lessons
+ * another quest of the character's teaches too carries a `lesson` guard: `taught` lists, per lesson, the quests that
+ * teach it, and the step goes once each lesson has one turned in. Other class quests, such as a weapon
  * reward, are weighed like any quest. report[faction]
  * .unreachableAbility lists each of the faction's ability class quests left off the route, with the quests that block it
  * (excluded, of no routable chain, or absent from the quest data); report[faction].itemCycles the start-item loops
@@ -1870,6 +1872,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     for (const q of fits) if (isAbility(q) || facts.quests.get(q.id)?.mount) keep(q.id);
     const forAbility = new Set();
     const chainOf = new Map();
+    const opening = new Map();
     const markAbility = (id, chain) => {
       if (chain.has(id)) return;
       chain.add(id);
@@ -1880,6 +1883,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       if (!isAbility(q)) continue;
       const chain = new Set();
       markAbility(q.id, chain);
+      opening.set(q.id, chain);
       const classQuests = [...chain].filter((id) => byId.get(id)?.classes);
       for (const id of chain) chainOf.set(id, new Set([...(chainOf.get(id) ?? []), ...classQuests]));
     }
@@ -1894,6 +1898,16 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       const elsewhere = abilityQuests.some((o) => o.id !== q.id && teachesOf(o).some((t) => teachesOf(q).includes(t)) && audience(o).some((w) => who.has(w)));
       if (teachesOf(q).length && !elsewhere) for (const id of chainOf.get(q.id)) soleQuests.add(id);
     }
+    const teachers = outcomes.map((o) => o.quest).filter((q) => facts.quests.get(q.id)?.teaches && questFilter(q, faction) !== null && !otherSide(q));
+    const lessonsOf = (c) => {
+      const who = new Set(audience(c));
+      const shared = (q) => audience(q).some((w) => who.has(w));
+      const lists = abilityQuests.filter((q) => opening.get(q.id).has(c.id) && shared(q)).flatMap((q) => teachesOf(q).map((t) => {
+        const others = teachers.filter((o) => o.id !== q.id && facts.quests.get(o.id).teaches.includes(t) && shared(o));
+        return others.length ? [q.id, ...others.map((o) => o.id)].sort((a, b) => a - b) : [];
+      }));
+      return lists.length && lists.every((l) => l.length) ? [...new Map(lists.map((l) => [l.join(), l])).values()] : null;
+    };
     const insideOnly = new Map();
     const hard = (id) => {
       if (!insideOnly.has(id)) {
@@ -2044,6 +2058,9 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
         step.ability = true;
         step.chain = [...chainOf.get(questOf(step))].sort((a, b) => a - b);
         if (soleQuests.has(questOf(step)) && !group.has(questOf(step))) step.sole = true;
+        const c = byId.get(questOf(step));
+        const lists = step.elements[0].kind === 'accept' && c.classes ? lessonsOf(c) : null;
+        if (lists) step.guards.push({ kind: 'lesson', taught: lists });
       }
     }
     const faults = questOrderFaults(guides);

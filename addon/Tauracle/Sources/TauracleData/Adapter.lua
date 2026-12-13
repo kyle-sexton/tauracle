@@ -74,12 +74,16 @@ end
 
 local MobSource = {}
 
+local known, knownFrom = nil, nil
+
 function MobSource:Mob(npcId)
   local m = mobs()
+  if knownFrom ~= m then known, knownFrom = {}, m end
   local row = m and m.npcs[npcId]
   if not row then return nil end
-  return { id = npcId, minLevel = row[1], maxLevel = row[2], rank = RANKS[row[3]] or "normal", family = m.families[row[5]],
+  known[npcId] = known[npcId] or { id = npcId, minLevel = row[1], maxLevel = row[2], rank = RANKS[row[3]] or "normal", family = m.families[row[5]],
     react = { Alliance = REACTS[math.floor(row[4] / 4)], Horde = REACTS[row[4] % 4] }, name = row[6], grouped = row[7] }
+  return known[npcId]
 end
 
 function MobSource:Near(uiMapId, x, y, dx, dy)

@@ -115,6 +115,24 @@ test('a city quest whose item drops on both continents tells no zone of its own:
   for (const q of [101, 102, 103, 104, 105, 106]) assert.match(where(factions.Horde, 'accept', q) ?? '', / Desolace$/, `quest ${q} joins the Desolace guide of the quest its chain leads to`);
 });
 
+test('the accepts of a class quest chain go once another quest the character can take has taught each lesson the chain leads to', () => {
+  const HUNTER = 4, ROGUE = 8, ORC = 2, TAUREN = 32;
+  const lesson = (id, races, classes, extra = {}) => quest(id, 30, [at(1424)], [at(1424)], [], { races, classes, ...extra });
+  const quests = [
+    lesson(401, 0, HUNTER), lesson(402, 0, HUNTER, { preQuestSingle: [401] }),
+    lesson(403, ORC, HUNTER),
+    lesson(404, TAUREN, ROGUE), lesson(405, ORC, ROGUE), lesson(406, TAUREN, ROGUE),
+  ];
+  const teaches = { 402: ['spell:1', 'spell:2'], 403: ['spell:1', 'spell:2'], 404: ['spell:3'], 405: ['spell:3'], 406: ['spell:4'] };
+  const { factions } = buildAggregate({ maps: [{ uiMapId: 0, quests, npcs: [] }], leveling, zones, xp,
+    forever: { ...facts, quests: new Map(Object.entries(teaches).map(([id, list]) => [Number(id), { ability: true, teaches: list }])) } });
+  const steps = factions.Horde.flatMap((g) => g.steps);
+  const taught = (kind, q) => steps.find((s) => s.elements[0].kind === kind && s.elements[0].questId === q).guards.filter((g) => g.kind === 'lesson').map((g) => g.taught);
+  for (const q of [401, 402, 403]) assert.deepEqual(taught('accept', q), [[[402, 403]]], `quest ${q}`);
+  assert.deepEqual(taught('turnin', 402), [], 'a chain already taken is finished');
+  for (const q of [404, 405, 406]) assert.deepEqual(taught('accept', q), [], `no other quest teaches the same character ${q}'s lesson`);
+});
+
 test('a quest repeatable only so its start item can be had again is routed when the store says it hands that item', () => {
   const tome = [quest(201, 30, [at(1424)], [at(1424)], [], { special: 1 }), quest(202, 30, [at(1424)], [at(1424)], [], { preQuestSingle: [201] })];
   const run = (handsStartItem) => buildAggregate({ maps: [{ uiMapId: 0, quests: tome, npcs: [] }], leveling, zones, xp,

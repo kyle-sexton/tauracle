@@ -99,23 +99,25 @@ end
 
 local function placeOf(step, guide) return zoneOf(step.point and step.point.uiMapId or guide.uiMapId) end
 
-local questZones = {}
+local questZones = setmetatable({}, { __mode = "k" })
 local function zonesOf(guides, questId)
-  if questZones.guides ~= guides then
-    questZones = { guides = guides, zones = {} }
+  local zones = questZones[guides]
+  if not zones then
+    zones = {}
+    questZones[guides] = zones
     for _, guide in ipairs(guides) do
       for _, step in ipairs(guide.steps) do
         for _, e in ipairs(step.elements) do
           if e.questId then
-            local list = questZones.zones[e.questId] or {}
-            questZones.zones[e.questId] = list
+            local list = zones[e.questId] or {}
+            zones[e.questId] = list
             list[placeOf(step, guide)] = true
           end
         end
       end
     end
   end
-  return questZones.zones[questId]
+  return zones[questId]
 end
 
 local ABILITY, DUE, OTHER = 1, 2, 3
@@ -189,7 +191,7 @@ local function plan(guides, ctx, st, hoisted, current)
   local open, busy, waiting = openSteps(guides, ctx, st, hoisted)
   local list, byZone = {}, {}
   for _, o in ipairs(open) do
-    if waits(o, guides, busy) then
+    if o.step ~= current and waits(o, guides, busy) then
       waiting[o.step] = true
     else
       local z = byZone[o.zone]
@@ -248,20 +250,115 @@ local function byBand(guides, ctx, st)
   return { hoisted, outlevelled, rest, ahead, grind }
 end
 
+local function answering(st, unknown, asked)
+  local answers = {}
+  return setmetatable({ Held = function(_, q)
+    if answers[q] == nil then
+      if (asked and asked[q]) or st:HoldKnown(q) then answers[q] = st:Held(q) or false else answers[q] = unknown(q) end
+    end
+    return answers[q] or nil
+  end }, { __index = st })
+end
+
+local function leadFirst(missing, first)
+  local wanted, out = {}, {}
+  for _, q in ipairs(missing) do wanted[q] = true end
+  local function take(q)
+    if q and wanted[q] then out[#out + 1], wanted[q] = q, nil end
+  end
+  for _, step in ipairs(first or {}) do for _, e in ipairs(step.elements) do take(e.questId) end end
+  for _, q in ipairs(missing) do take(q) end
+  return out
+end
+
+local function checked(st, first, run)
+  if not st.HoldKnown then return run(st) end
+  local asked = {}
+  while true do
+    local missing = {}
+    local result = run(answering(st, function(q)
+      missing[#missing + 1] = q
+      return false
+    end, asked))
+    if #missing == 0 then return result end
+    for _, q in ipairs(missing) do asked[q] = true end
+    if not st:CheckHolds(leadFirst(missing, first)) then return nil end
+  end
+end
+
+local function meanwhile(first, lists, ctx, st)
+  local steps, known = {}, answering(st, function() return true end)
+  for _, step in ipairs(first) do
+    if ns.RoutePort.Open(step, ctx, known, ctx.level) then steps[#steps + 1] = step end
+  end
+  return joined(steps, { grind, lists[1], lists[2], lists[3], lists[4] }, {})
+end
+
+local function copied(guides)
+  local out = {}
+  for i, guide in ipairs(guides) do
+    local copy = {}
+    for k, v in pairs(guide) do copy[k] = v end
+    copy.steps = {}
+    for n, step in ipairs(guide.steps) do
+      local s = {}
+      for k, v in pairs(step) do s[k] = v end
+      copy.steps[n] = s
+    end
+    out[i] = copy
+  end
+  return out
+end
+
+local function trip(guides, ctx, st, hoisted, steps, waiting)
+  local tried = {}
+  for _, step in ipairs(steps) do
+    local e = ns.RoutePort.Open(step, ctx, st, ctx.level)
+    if e and not (step.away and held(step, e, st)) then return step.away and step or nil end
+    local there = e and step.point and step.point.uiMapId
+    local land = there and (continent(there) or there)
+    if e then waiting[step] = true end
+    if there and not tried[land] then
+      tried[land] = true
+      local landed = setmetatable({ uiMapId = there, x = step.point.zx, y = step.point.zy }, { __index = ctx })
+      local lead = plan(guides, landed, st, hoisted)[1]
+      if lead then return lead end
+    end
+  end
+end
+
+local function order(guides, ctx, st, lists, current)
+  local first, waiting = plan(guides, ctx, st, lists[1], current)
+  local lead = not first[1] and trip(guides, ctx, st, lists[1], joined(first, lists, waiting), waiting) or nil
+  return { first = first, steps = joined(lead and { lead } or first, lists, waiting), trip = lead }
+end
+
 function RouteSource:StepsFor(ctx)
   local d = data()
   local guides = d and d.factions and d.factions[ctx.faction]
   if not guides or #guides == 0 then return nil end
   local st = ctx.state or live
-  local key = tostring(ctx.faction) .. "|" .. tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level)
+  local planned = ctx.state and ctx.level and ctx.uiMapId
+  if ctx.preview then
+    guides = copied(guides)
+    local lists = byBand(guides, ctx, st)
+    return planned and order(guides, ctx, st, lists).steps or joined({}, lists, {})
+  end
+  local before = cached.data == d and cached.faction == ctx.faction and cached or {}
+  local closed = before.step and not ns.RoutePort.Open(before.step, ctx, st, ctx.level)
+  if before.planned and not ctx.uiMapId and before.level == ctx.level and not closed then return before.steps end
+  local key = tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level) .. "|" .. tostring(st.HoldLimit and st:HoldLimit())
     .. "|" .. begunAway(guides, ctx.uiMapId, ctx.level, st)
-  local before = cached.data == d and cached or {}
   local same = before.key == key
-  if same and not (before.step and not ns.RoutePort.Open(before.step, ctx, st, ctx.level)) then return before.steps end
+  if same and not closed then return before.steps end
   local lists = same and before.lists or byBand(guides, ctx, st)
-  local first, waiting = {}, {}
-  if ctx.state and ctx.level and ctx.uiMapId then first, waiting = plan(guides, ctx, st, lists[1], before.step) end
-  cached = { data = d, key = key, lists = lists, steps = joined(first, lists, waiting), step = first[1] }
+  local result = { first = {}, steps = joined({}, lists, {}) }
+  if planned then
+    result = checked(st, before.first, function(s) return order(guides, ctx, s, lists, before.step or before.trip) end)
+    if not result then return before.first and meanwhile(before.first, lists, ctx, st) or nil end
+  end
+  cached = { data = d, faction = ctx.faction, level = ctx.level, planned = planned, key = key, lists = lists, first = result.first,
+    steps = result.steps, step = result.first[1], trip = result.trip }
   return cached.steps
 end
 
