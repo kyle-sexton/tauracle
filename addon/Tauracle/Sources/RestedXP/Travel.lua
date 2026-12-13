@@ -11,6 +11,20 @@ end
 
 function TravelSource:FlightPlaces(faction) return ((ns.RXPTravel or {}).places or {})[faction] end
 
+local function onMap(p) return { uiMapId = p.uiMapId, x = p.x / 100, y = p.y / 100 } end
+
+function TravelSource:Roads()
+  local out = {}
+  for i, r in ipairs((ns.RXPTravel or {}).roads or {}) do out[i] = { a = r.a, b = r.b, point = onMap(r) } end
+  return out
+end
+
+function TravelSource:Boats()
+  local out = {}
+  for i, b in ipairs((ns.RXPTravel or {}).boats or {}) do out[i] = { kind = b.kind, name = b.name, to = { b.to }, point = onMap(b) } end
+  return out
+end
+
 function TravelSource:SpiritHealers(instance) return ((ns.RXPTravel or {}).healers or {})[instance] end
 
 ns.SourceAdapters = ns.SourceAdapters or {}
