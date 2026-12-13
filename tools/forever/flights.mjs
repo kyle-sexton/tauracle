@@ -4,7 +4,7 @@ export const TAXI_SPEED = 30.3;
 const SAME_SECONDS = 5;
 const SAME_SHARE = 0.03;
 
-const alike = (a, b) => Math.abs(a - b) <= Math.max(SAME_SECONDS, SAME_SHARE * Math.max(a, b));
+export const alike = (a, b) => Math.abs(a - b) <= Math.max(SAME_SECONDS, SAME_SHARE * Math.max(a, b));
 const put = (tree, side, to, seconds) => { (tree[side] ??= {})[to] = seconds; };
 
 /** The share of the flown length past which a direct hop's time is wrong. */

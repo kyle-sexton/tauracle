@@ -49,6 +49,33 @@ test('a flight keeps its usual route\'s time; a route through the other side\'s 
   assert.deepEqual(skipped, ['Booty Bay, Kargath']);
 });
 
+/** flightRoutes of [seconds, 'Stop, Stop'] rows, as { 'from>to': seconds }. */
+const timesOf = (list) => {
+  const stops = [...new Set(list.flatMap(([, names]) => names.split(', ')))];
+  const { rows } = flightRoutes(FLIGHTS(list.map(([seconds, names]) => `["${names.split(', ').map(() => '0.1:0.2').join(':')}"] = ${seconds}, -- ${names}`)), (_, name) => stops.indexOf(name));
+  return Object.fromEntries(rows.map((r) => [`${stops[r.from]}>${stops[r.to]}`, r.seconds]));
+};
+
+test('a first route slower than a flight that goes on past its end is a detour (Cenarion Hold to Tainted Foothills)', () => {
+  const south = 'Cenarion Hold, Gadgetzan, Theramore';
+  const listed = [
+    [1323, `${south}, Nijel's Point, Auberdine, Talonbranch Glade, Everlook, Tainted Foothills`],
+    [836, `${south}, Talrendis Point, Everlook, Tainted Foothills`],
+    [873, `${south}, Talrendis Point, Everlook, Tainted Foothills, Summit of Eternity`],
+  ];
+  assert.equal(timesOf(listed)['Cenarion Hold>Tainted Foothills'], 836);
+  assert.deepEqual(timesOf(listed.slice(0, 2)), {}, 'nothing settles it');
+});
+
+test('a slower first route stands where a flight goes on along it, and goes where none does (Thorium Point, Farholde Keep)', () => {
+  const stormwind = [[257, 'Thorium Point, Ironforge, Stormwind'], [321, 'Thorium Point, Ironforge, Stormwind, Sentinel Hill'],
+    [220, "Thorium Point, Morgan's Vigil, Stormwind"], [322, "Thorium Point, Morgan's Vigil, Stormwind, Darkshire"]];
+  assert.equal(timesOf(stormwind)['Thorium Point>Stormwind'], 257);
+  const chillwind = [[736, 'Farholde Keep, Lakeshire, Stormwind, Ironforge, Chillwind Camp'], [457, 'Farholde Keep, Thelsamar, Refuge Pointe, Aerie Peak, Chillwind Camp']];
+  assert.deepEqual(timesOf(chillwind), {});
+  assert.deepEqual(timesOf(chillwind.toReversed()), { 'Farholde Keep>Chillwind Camp': 457 }, 'a first that is the quicker stands');
+});
+
 test('both sides\' flight files become seconds by taxi node; unreadable files fail, absent ones add nothing', async (t) => {
   const out = withNodes(t);
   const addons = sandbox(t);
