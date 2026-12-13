@@ -433,7 +433,7 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
     if (!kept) write(d.file, d.render(rows, rest));
     for (const file of licences) copyFileSync(file, join(dir, `LICENSE-${basename(dirname(file))}.txt`));
     domains[d.name] = kept ? { kept, bytes: statSync(join(dir, d.file)).size } : { rows: rows.length, skipped, bytes: statSync(join(dir, d.file)).size,
-      ...(rest.disagreements ? { disagreements: rest.disagreements } : {}), ...(rest.notStanding ? { notStanding: rest.notStanding, patrolPoints: rest.patrolPoints } : {}) };
+      ...(rest.disagreements ? { disagreements: rest.disagreements } : {}), ...(rest.filled ? { filled: rest.filled } : {}), ...(rest.notStanding ? { notStanding: rest.notStanding, patrolPoints: rest.patrolPoints } : {}) };
   }
   write('End.lua', END_LUA);
   write(`${DATA_ADDON}.toc`, dataToc(['Begin.lua', ...compiled.map(({ d }) => d.file), 'End.lua']));

@@ -14,7 +14,9 @@ import { repoRoot } from '../config.mjs';
 import { writeSource } from './extract/lib.mjs';
 import * as clientCache from './extract/client-cache.mjs';
 import * as dungeonJournal from './extract/dungeon-journal.mjs';
+import * as ellesmere from './extract/ellesmere.mjs';
 import * as gatherlite from './extract/gatherlite.mjs';
+import * as leatrix from './extract/leatrix.mjs';
 import * as nextstep from './extract/nextstep.mjs';
 import * as pawn from './extract/pawn.mjs';
 import * as questie from './extract/questie.mjs';
@@ -24,7 +26,7 @@ import * as spoken from './extract/spoken.mjs';
 import * as whatstraining from './extract/whatstraining.mjs';
 
 export const EXTRACTORS = Object.freeze({
-  'client-cache': clientCache, saves, questie, rxp, whatstraining, gatherlite, pawn, nextstep, spoken, 'dungeon-journal': dungeonJournal,
+  'client-cache': clientCache, saves, questie, rxp, whatstraining, gatherlite, pawn, nextstep, spoken, 'dungeon-journal': dungeonJournal, leatrix, ellesmere,
 });
 
 /** Runs the named extractors (default all) against `addonsDir`, writing under `out`; resolves { <source>: counts | null }, null for a source with nothing installed. */
@@ -35,7 +37,7 @@ export async function extractAll({ addonsDir, out = join(repoRoot, 'data', 'fore
     const extractor = EXTRACTORS[name];
     if (!extractor) throw Object.assign(new Error(`unknown source ${name} (known: ${Object.keys(EXTRACTORS).join(', ')})`), { code: 'BAD_SOURCE' });
     try {
-      const { build, byType } = await extractor.extract(addonsDir);
+      const { build, byType } = await extractor.extract(addonsDir, { out });
       if (!Object.values(byType).some((records) => records.length)) {
         log(`skipped source=${extractor.SOURCE} reason="not installed under ${addonsDir}"`);
         result[name] = null;

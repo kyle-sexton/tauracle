@@ -24,13 +24,16 @@ export const SOURCES = Object.freeze({
   nextstep: { gives: 'quest spots and cave entrances', addon: 'NextStep' },
   spoken: { gives: 'quest sides, classes, chains', addon: 'Spoken_Quests' },
   'dungeon-journal': { gives: 'dungeon quests', addon: 'ForeverDungeonJournal' },
+  leatrix: { gives: 'flight times', addon: 'Leatrix_Plus' },
+  ellesmere: { gives: 'flown lengths, docks, zone exits, dungeon doors', addon: 'EllesmereUIForeverEssentials' },
 });
 
 /** Installed addons read for no facts, by folder name, with why. An addon in neither list is reported as new to look at. */
 export const NO_FACTS = Object.freeze([
   [/^Tauracle/, 'this addon'],
-  [/^(Auctionator|Baganator|Chattynator|Syndicator|DialogueUI|DialogKey_Numy|Leatrix_Plus|ForeverLootSparkles|ForeverAuras.*|Details.*)$/, 'interface only'],
-  [/^(EllesmereUI.*|EUIStandaloneForeverEssentials|EnhanceQoL.*)$/, 'interface, with copies of client tables read through db2'],
+  [/^(Auctionator|Baganator|Chattynator|Syndicator|DialogueUI|DialogKey_Numy|ForeverLootSparkles|ForeverAuras.*|Details.*)$/, 'interface only'],
+  [/^EUIStandaloneForeverEssentials$/, 'the same tables as EllesmereUIForeverEssentials'],
+  [/^(EllesmereUI(?!ForeverEssentials$).*|EnhanceQoL.*)$/, 'interface, with copies of client tables read through db2'],
   [/^(Questie|QuestieTrace)$/, 'interface over QuestieDB; its saved sessions are read through saves'],
   [/^(Spoken|SpokenContributions|Spoken_(Bosses|Places|Readables))$/, 'spoken text; its saved contributions are read through saves'],
   [/^SpokenQuestsAudio/, 'sound files with Classic lookups'],

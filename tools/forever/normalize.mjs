@@ -40,13 +40,14 @@ import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
 import { canonical, hashFile, hashJsonl, readJsonl, sha256, sortKeys } from './lib/jsonl.mjs';
 import { compareKeys } from './values.mjs';
+import { mergeFlights } from './flights.mjs';
 import { bySourceRank, decide, loadAuthority, orderOf, ruleFor } from './vet.mjs';
 import { installedRedrawn, withoutEraCopies } from './frames.mjs';
 import { loadUiMapTypes, WIDE_ONLY, zonePositions } from './maps.mjs';
 import { liveOptions } from '../web.mjs';
 import { FACTIONS, questDataDir } from '../route.mjs';
 
-export const VERSION = 6;
+export const VERSION = 7;
 export const MISSING_CAP = 1000;
 /** Example ids kept per unresolved field. */
 export const UNRESOLVED_EXAMPLES = 5;
@@ -105,7 +106,8 @@ function inForeverFrame(flat, redrawn) {
  * has no value in record.fields and no entry in record.sources; record.unresolved[field] holds each admitted source's
  * value. With `uiMaps` (./maps.mjs uiMapTypes) a field of map points drops each source's continent and world map points
  * for another source's zone points; a winner left with wide points only keeps them, and record.lowConfidence[field]
- * says why. `redrawn` (./frames.mjs redrawnMaps) puts spawns on a zone's old map on the new one.
+ * says why. `redrawn` (./frames.mjs redrawnMaps) puts spawns on a zone's old map on the new one. Flight times are
+ * merged flight by flight (./flights.mjs); record.singleSource names the flights one source alone times.
  */
 export function mergeEntity(type, id, bySource, authority = AUTHORITY, uiMaps = null, redrawn = null) {
   const flat = inForeverFrame(Object.fromEntries(Object.entries(bySeen(bySource)).map(([s, f]) => [s, flatFields(f)])), redrawn);
@@ -141,15 +143,24 @@ export function mergeEntity(type, id, bySource, authority = AUTHORITY, uiMaps = 
       conflicts.push({ field: name, values: Object.fromEntries(comparable.map((s) => [s, given[s]])) });
     } else if (new Set(comparable.map((s) => canonical(given[s]))).size > 1) formatOnly.push(name);
   }
+  const flights = mergeFlights(flat, bySourceRank(ruleFor(authority, type, 'flightSeconds')));
+  if (flights) {
+    extra.flightSeconds = flights.seconds;
+    sources['extra.flightSeconds'] = flights.from.join('+');
+    delete unresolved['extra.flightSeconds'];
+    const given = conflicts.findIndex((c) => c.field === 'extra.flightSeconds');
+    if (given >= 0) conflicts.splice(given, 1);
+    if (Object.keys(flights.differ).length) conflicts.push({ field: 'extra.flightSeconds', values: flights.differ });
+  }
   if (Object.keys(extra).length) fields.extra = extra;
   const unresolvedFields = Object.keys(unresolved);
   const lowConfidenceFields = Object.keys(lowConfidence);
-  const record = { id, type, fields, sources, conflicts, ...(unresolvedFields.length ? { unresolved } : {}), ...(lowConfidenceFields.length ? { lowConfidence } : {}) };
+  const record = { id, type, fields, sources, conflicts, ...(unresolvedFields.length ? { unresolved } : {}), ...(lowConfidenceFields.length ? { lowConfidence } : {}), ...(flights && Object.keys(flights.only).length ? { singleSource: { 'extra.flightSeconds': flights.only } } : {}) };
   return { record, conflictFields: conflicts.map((c) => c.field), formatOnlyFields: formatOnly, unresolvedFields, lowConfidenceFields };
 }
 
 /** A store line: id and type first, the rest with sorted keys. */
-const storeLine = (r) => JSON.stringify({ id: r.id, type: r.type, fields: sortKeys(r.fields), sources: sortKeys(r.sources), conflicts: sortKeys(r.conflicts), ...(r.unresolved ? { unresolved: sortKeys(r.unresolved) } : {}), ...(r.lowConfidence ? { lowConfidence: sortKeys(r.lowConfidence) } : {}) });
+const storeLine = (r) => JSON.stringify({ id: r.id, type: r.type, fields: sortKeys(r.fields), sources: sortKeys(r.sources), conflicts: sortKeys(r.conflicts), ...(r.unresolved ? { unresolved: sortKeys(r.unresolved) } : {}), ...(r.lowConfidence ? { lowConfidence: sortKeys(r.lowConfidence) } : {}), ...(r.singleSource ? { singleSource: sortKeys(r.singleSource) } : {}) });
 
 // ---- Quest sources outside data/forever/out.
 

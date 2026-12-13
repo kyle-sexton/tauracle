@@ -75,8 +75,42 @@ export function renderGatherLua(rows, { objects, ids, nodes }) {
 export async function readTravel(addonsDir) {
   const dir = rxpForever(addonsDir);
   if (!['flightData.lua', 'SpiritHealerDB.lua'].every((f) => existsSync(join(dir, f)))) return null;
-  const { flights, zones, healers } = await rxpTravel(dir);
-  return { flights, zones, healers, licences: [rxpLicence(addonsDir)] };
+  const { flights, zones, healers, masters } = await rxpTravel(dir);
+  return { flights, zones, healers, masters, licences: [rxpLicence(addonsDir)] };
+}
+
+const SIDES = { A: 'Alliance', H: 'Horde' };
+
+/**
+ * `flights` with the store's time for each flight between two masters the guide knows and does not time, from the taxi
+ * records' singleSource (tools/forever/flights.mjs): { flights, filled }.
+ */
+export function withStoreFlights(flights, masters, taxi) {
+  const out = structuredClone(flights);
+  let filled = 0;
+  for (const { id, fields, singleSource } of taxi) {
+    for (const bySide of Object.values(singleSource?.['extra.flightSeconds'] ?? {})) {
+      for (const [side, stops] of Object.entries(bySide)) {
+        const names = masters[SIDES[side]] ?? {};
+        for (const to of names[id] ? stops : []) {
+          const times = out[SIDES[side]][names[id]];
+          if (!names[to] || times[names[to]]) continue;
+          times[names[to]] = fields.extra.flightSeconds[side][to];
+          filled += 1;
+        }
+      }
+    }
+  }
+  return { flights: out, filled };
+}
+
+async function buildTravel({ addonsDir, storeDir }) {
+  const input = addonsDir && await readTravel(addonsDir);
+  if (!input) return null;
+  const path = join(storeDir, 'taxi.jsonl');
+  const taxi = existsSync(path) ? await Array.fromAsync(readJsonl(path)) : [];
+  const { flights, filled } = withStoreFlights(input.flights, input.masters, taxi);
+  return { ...compileTravel({ ...input, flights }), filled };
 }
 
 export function compileTravel({ flights = {}, zones = {}, healers = {}, licences = [] }) {
@@ -88,7 +122,8 @@ export function renderTravelLua(rows, { travel }) {
   return [
     HEADER,
     '-- flights[faction][from][to] = seconds between two flight masters by taxi name; zones[faction][uiMapId] = the zone\'s',
-    '-- flight master; healers[instance] = { { x, y, name } } spirit healers in world yards (RestedXP\'s Forever travel data).',
+    '-- flight master; healers[instance] = { { x, y, name } } spirit healers in world yards (RestedXP\'s Forever travel data;',
+    '-- a flight it does not time has the store\'s time, from one source alone).',
     `TauracleData.travel = ${luaLiteral(travel)}`,
     '',
   ].join('\n');
@@ -164,5 +199,5 @@ async function buildSurvival({ addonsDir, storeDir, redrawn = new Map() }) {
 }
 
 export const gather = { name: 'gather', file: 'Gather.lua', build: buildGather, render: renderGatherLua };
-export const travel = { name: 'travel', file: 'Travel.lua', build: async ({ addonsDir }) => { const input = addonsDir && await readTravel(addonsDir); return input ? compileTravel(input) : null; }, render: renderTravelLua };
+export const travel = { name: 'travel', file: 'Travel.lua', build: buildTravel, render: renderTravelLua };
 export const survival = { name: 'survival', file: 'Survival.lua', build: buildSurvival, render: renderSurvivalLua };
