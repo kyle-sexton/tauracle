@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditFaction, defaultFrames } from '../tools/route-audit.mjs';
-import { readGlobals } from '../tools/lua.mjs';
+import { globalAsJson, readGlobals } from '../tools/lua.mjs';
 import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
 import { savePath } from '../tools/journal.mjs';
 import { harness, missing as harnessMissing } from './route-stops/harness.mjs';
@@ -142,7 +142,7 @@ __addon_ns.ClientApi.KnownSpell = function(id) return s[id] == true end`);
     assert.deepEqual([tiger.plain.held, tiger.bear.held], [true, false], `Tiger Mastery (186) at 33: ${tiger.plain.text}`);
     assert.ok(!/Workboss/.test(tiger.plain.text), `no Venture Co. Workboss 900 yards from his spawn: ${tiger.plain.text}`);
     const ongeku = await both(1373, 36);
-    assert.deepEqual([ongeku.bear.held, ongeku.bear.adds.filter((a) => a.npcId === 5622).length], [true, 0], `Ongeku, counted once, still has four others close by at 36: ${ongeku.bear.text}`);
+    assert.deepEqual([ongeku.bear.held, ongeku.bear.adds.filter((a) => a.id === 5622).length], [true, 0], `Ongeku, counted once, still has four others close by at 36: ${ongeku.bear.text}`);
     const steelsnap = await both(1131, 28);
     assert.equal(steelsnap.bear.held, true, `Steelsnap at 28, where Turok died, is held in Bear Form: ${steelsnap.bear.text}`);
     for (const q of [190, 186, 1131]) {
@@ -167,15 +167,51 @@ test('threat holds: a drop quest is judged where its drop is farmed, and a group
     }
     const rod = await h.assess(552, 30);
     assert.match(rod.text, /^(Cave|Ferocious) Yeti/, `Helcular's Revenge (552): the cave's yetis drop the rod most: ${rod.text}`);
-    const ghosts = await h.assess(6134, 39);
-    assert.ok(ghosts.adds.length >= 3 && ghosts.held, `Ghost-o-plasm Round Up (6134): the other ghosts round the magnet fight too: ${ghosts.text}`);
-    const arnak = await h.assess(5147, 28);
-    assert.equal(arnak.held, false, `WANTED: Arnak Grimtotem (5147) at 28, soloed at 27 by a player's account: ${arnak.text}`);
-    assert.match(arnak.text, /4-mob pull/, 'a cleared quest still names its pull');
+    for (const level of [39, 41, 42]) {
+      const ghosts = await h.assess(6134, level);
+      assert.equal(ghosts.adds.filter((a) => a.id === 11560).length, 5, `Ghost-o-plasm Round Up (6134) at ${level}: six ghosts at once: ${ghosts.text}`);
+      assert.match(ghosts.text, /[6-9]-mob pull/, `6134 at ${level}`);
+    }
     const pages = await h.assess(339, 40);
-    assert.equal(pages.held, false, `The Green Hills of Stranglethorn (339): any mob of the vale drops the pages: ${pages.text}`);
-    const admiral = await h.assess(784, 9);
-    assert.equal(admiral.held, false, `Vanquish the Betrayers (784) at 9, soloed at 6 by a player's account: ${admiral.text}`);
+    assert.equal(pages.held, false, `The Green Hills of Stranglethorn (339): players got the pages all over the vale: ${pages.text}`);
+  } finally {
+    h.close();
+  }
+});
+
+test('threat holds: a quest is cleared only by Turok\'s own turn-in, from its level on', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+  const at = await turnedInAt();
+  const h = await clientHarness();
+  try {
+    for (const [q, level, pullBack] of [[846, 24, 27], [858, 17, 19]]) {
+      assert.equal(at.get(q), level, `Turok turned ${q} in at ${level}`);
+      const before = await h.assess(q, level - 1), then = await h.assess(q, level);
+      assert.deepEqual([before.held, then.held], [true, false], `${q}: held below ${level} (${before.text}), not from it on (${then.text})`);
+      assert.match(then.text, /-mob pull/, `${q} still names its pull`);
+      assert.equal(before.back, pullBack, `${q}: the pull alone holds it to ${pullBack}; his own turn-in at ${level} clears it earlier`);
+    }
+    for (const [q, level] of [[784, 9], [5147, 28], [5147, 29]]) assert.equal((await h.assess(q, level)).held, true, `${q} at ${level} rests on no Forever evidence`);
+    const own = [...at.keys()];
+    await h.lua.doString('__cleared = {} for q in pairs(__addon_ns.Threat.CLEARED) do __cleared[#__cleared + 1] = q end');
+    for (const q of await globalAsJson(h.lua, '__cleared')) assert.ok(own.includes(q), `${q} is cleared without a turn-in of his`);
+  } finally {
+    h.close();
+  }
+});
+
+test('threat holds: a quest is judged where its arrow sends him, not only on its typical spawn', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+  const h = await clientHarness();
+  try {
+    await h.lua.doString('__addon_ns.ClientApi.KnownSpell = function(id) return id == 5487 end');
+    const tokens = await h.assess(556, 33);
+    assert.equal(tokens.held, true, `Stone Tokens (556): the arrow stands 11 yards from a level 55 Kirin Tor Guard: ${tokens.text}`);
+    assert.match(tokens.text, /Kirin Tor/);
+    for (const level of [36, 37]) {
+      const kin = await h.assess(93429, level);
+      assert.ok(kin.held && kin.adds.length >= 2, `Blood of My Blood (93429) at ${level}: 3 and 4 mob pulls round the arrow: ${kin.text}`);
+    }
+    const shield = await h.assess(1322, 36);
+    assert.ok(shield.adds.length >= 2, `The Black Shield (1322) at 36: three spiders at the arrow: ${shield.text}`);
   } finally {
     h.close();
   }

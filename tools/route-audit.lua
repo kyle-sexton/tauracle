@@ -6,6 +6,7 @@ local LIMITS = __limits
 local FRAMES = __frames
 local holds = __threat and ns.ThreatHolds or nil
 ns.ThreatHolds = nil
+if holds then holds.Guides = function() return __arrows.route, __arrows.aggregate end end
 
 local function fake(kind)
   local object = { kind = kind, shown = false }

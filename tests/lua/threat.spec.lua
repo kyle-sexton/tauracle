@@ -413,6 +413,90 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
     expect(q.pull.target.name).to_equal("Galak Mauler")
   end)
 
+  it("the measure is rate times how many stand, two thirds of the best", function()
+    local function farmed(rates, stand)
+      local npcs, mobs, spawns = { 3, 1 }, { { points = {} }, { points = {} } }, { { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 } }
+      for i, n in ipairs(stand) do
+        for _ = 1, n do mobs[i].points[#mobs[i].points + 1] = { uiMapId = 9, x = i == 1 and 0.1 or 0.5, y = i == 1 and 0.1 or 0.5 } end
+      end
+      return T.Quest({ { npcs = npcs, need = 8, mobs = mobs, rates = rates } },
+        { level = 28, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end }).pull.target.name
+    end
+    expect(farmed({ 10, 5 }, { 1, 4 })).to_equal("Steelsnap")
+    expect(farmed({ 8, 10 }, { 1, 1 })).to_equal("Galak Mauler")
+  end)
+
+  describe("a quest is judged near its arrow too", function()
+    local POINTS = { { uiMapId = 9, x = 0.1, y = 0.1 }, { uiMapId = 9, x = 0.2, y = 0.1 }, { uiMapId = 9, x = 0.3, y = 0.1 }, { uiMapId = 9, x = 0.8, y = 0.8 } }
+    local PACK = { { 2, 0.805, 0.8 }, { 2, 0.8, 0.805 } }
+    local function judged(arrows, points, spawns, level)
+      return T.Quest({ { npcs = { 1 }, need = 8, points = points, arrows = arrows } },
+        { level = level or 28, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end })
+    end
+    local function arrow(x, y) return { { uiMapId = 9, x = x, y = y } } end
+
+    it("without an arrow the typical pull decides", function()
+      local q = judged(nil, POINTS, PACK)
+      expect({ q.held, #q.pull.adds }).to_equal({ false, 0 })
+    end)
+    it("a camp at the arrow holds an otherwise easy quest, and is the pull told", function()
+      local q = judged(arrow(0.8, 0.79), POINTS, PACK)
+      expect({ q.held, #q.pull.adds, q.spot.x }).to_equal({ true, 2, 0.8 })
+    end)
+    it("an easy arrow does not free a quest whose typical pull is over the limit", function()
+      local points = { POINTS[1], POINTS[4], POINTS[4], POINTS[4] }
+      local q = judged(arrow(0.1, 0.1), points, PACK)
+      expect({ q.held, #q.pull.adds }).to_equal({ true, 2 })
+    end)
+    it("when neither is over the limit, the pull at the arrow is the one told", function()
+      local q = judged(arrow(0.8, 0.79), POINTS, PACK, 33)
+      expect({ q.held, #q.pull.adds }).to_equal({ false, 2 })
+    end)
+    it("an arrow none of its mobs stand near changes nothing", function()
+      local q = judged(arrow(0.5, 0.9), POINTS, PACK)
+      expect({ q.held, #q.pull.adds }).to_equal({ false, 0 })
+    end)
+    it("droppers near the arrow are met together, each weighed by its drop rate", function()
+      local spawns = { { 2, 0.805, 0.8 }, { 2, 0.8, 0.805 } }
+      local mobs = { { points = { { uiMapId = 9, x = 0.8, y = 0.8 } } }, { points = { { uiMapId = 9, x = 0.7, y = 0.8 } } } }
+      local function told(rates)
+        return T.Quest({ { npcs = { 1, 3 }, need = 8, mobs = mobs, rates = rates, arrows = arrow(0.75, 0.8) } },
+          { level = 33, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end }).pull.target.name
+      end
+      expect({ told({ 10, 9 }), told({ 9, 10 }) }).to_equal({ "Steelsnap", "Galak Mauler" })
+    end)
+    it("an arrow within reach of a mob far out of the player's league holds the quest", function()
+      MOBS[21] = { id = 21, name = "Town Guard", minLevel = 55, maxLevel = 55, rank = "normal", family = "Humanoid", react = { Horde = "hostile" } }
+      local q = judged(arrow(0.1, 0.14), POINTS, { { 21, 0.1, 0.15 } }, 33)
+      MOBS[21] = nil
+      expect({ q.held, q.back == nil, q.pull.target.name }).to_equal({ true, true, "Town Guard" })
+    end)
+    it("a mob that only walks past the arrow, or whose level nobody knows, holds nothing there", function()
+      local function held(level, spawns, patrols)
+        MOBS[21] = { id = 21, name = "Passer-by", minLevel = level, maxLevel = level, rank = "normal", family = "Humanoid", react = { Horde = "hostile" } }
+        local q = T.Quest({ { npcs = { 1 }, need = 8, mobs = { { points = POINTS } }, arrows = arrow(0.1, 0.14) } },
+          { level = 33, faction = "Horde", source = source(spawns, patrols), size = function() return MAP_YARDS, MAP_YARDS end })
+        MOBS[21] = nil
+        return q.held
+      end
+      expect({ held(55, { { 21, 0.1, 0.15 } }), held(55, {}, { { 21, 0.1, 0.15, 0.2, 0.15 } }), held(T.UNKNOWN_LEVEL, { { 21, 0.1, 0.15 } }) }).to_equal({ true, false, false })
+    end)
+  end)
+
+  it("a grouped mob of a known size brings the whole group, and is always told", function()
+    MOBS[41] = { id = 41, name = "Ghost", minLevel = 28, maxLevel = 28, rank = "normal", family = "Undead", react = { Horde = "neutral" }, grouped = 6 }
+    local function ghost(spawns, level)
+      local i = input(spawns, level, "Horde", false)
+      i.target = 41
+      return T.Pull(i)
+    end
+    local alone, three = ghost({ { 41, 0.5, 0.5 } }, 28), ghost({ { 41, 0.5, 0.5 }, { 41, 0.505, 0.5 }, { 41, 0.5, 0.505 } }, 28)
+    local text = T.Warning(alone, 40, 40)
+    MOBS[41] = nil
+    expect({ #alone.adds, #three.adds }).to_equal({ 5, 5 })
+    expect(text).to_equal("Ghost is level 28 (-12) with 5 Ghost (28) close by: likely a 6-mob pull. Pull the Ghosts first.")
+  end)
+
   it("a mob spawned once walks one of its lines at a time", function()
     local input = { target = 3, spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28, faction = "Horde",
       source = source({ { 3, 0.5, 0.5 } }, { { 1, 0.51, 0.2, 0.51, 0.8 }, { 1, 0.505, 0.2, 0.505, 0.8 } }) }
@@ -433,12 +517,12 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
     expect({ at(40, 41), at(41, 40) }).to_equal({ { "Spectre" }, {} })
   end)
 
-  it("names the strongest hostile patrol within 60 yards of a place, and how many more walk there", function()
+  it("names the strongest hostile patrol within 60 yards of a place, and the others that walk there", function()
     MOBS[42] = { id = 42, name = "Giant", minLevel = 38, maxLevel = 39, rank = "elite", family = "Giant", react = { Horde = "hostile", Alliance = "hostile" } }
     local function at(x, patrols) return T.PatrolNear({ spot = { uiMapId = 9, x = x, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 30, faction = "Horde", source = source({}, patrols) }, 60) end
     local WALKS = { { 1, 0.5, 0.2, 0.5, 0.8 }, { 42, 0.5, 0.2, 0.5, 0.8 }, { 4, 0.5, 0.2, 0.5, 0.8 } }
     local mob, yards, more = at(0.55, WALKS)
-    expect({ mob.name, math.floor(yards + 0.5), more }).to_equal({ "Giant", 50, 1 })
+    expect({ mob.name, math.floor(yards + 0.5), #more, more[1].name }).to_equal({ "Giant", 50, 1, "Steelsnap" })
     expect(at(0.57, WALKS) == nil).to_equal(true)
   end)
 end)

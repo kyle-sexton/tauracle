@@ -27,6 +27,48 @@ local function dropRates(q, o)
   return rates
 end
 
+function Holds.Guides()
+  local aggregate = ns.GeneratedAggregate
+  return ns.GeneratedRoute and ns.GeneratedRoute.guides, aggregate and aggregate.factions and aggregate.factions[api.PlayerFaction()]
+end
+
+local arrows = {}
+
+local function arrowSteps(q)
+  local route, aggregate = Holds.Guides()
+  if arrows.route ~= route or arrows.aggregate ~= aggregate then
+    arrows = { route = route, aggregate = aggregate }
+    Holds.assessed = {}
+    for _, guides in pairs({ route = route, aggregate = aggregate }) do
+      for _, guide in ipairs(guides) do
+        for _, step in ipairs(guide.steps or {}) do
+          for _, e in ipairs(step.point and step.elements or {}) do
+            if e.kind == "complete" and e.questId then
+              arrows[e.questId] = arrows[e.questId] or {}
+              table.insert(arrows[e.questId], { point = step.point, objective = e.objective, item = e.item })
+            end
+          end
+        end
+      end
+    end
+  end
+  return arrows[q] or {}
+end
+
+local function arrowsFor(q, i, o)
+  local out, seen = {}, {}
+  for _, s in ipairs(arrowSteps(q)) do
+    local wanted = (s.item and o.kind == "item" and o.id == s.item) or (not s.item and (not s.objective or s.objective == i))
+    local p = wanted and ns.RoutePort and ns.RoutePort.MapPoint(s.point, api.MapPosFromWorld)
+    local key = p and string.format("%d:%.3f:%.3f", p.uiMapId, p.x, p.y)
+    if key and not seen[key] then
+      seen[key] = true
+      out[#out + 1] = { uiMapId = p.uiMapId, x = p.x, y = p.y }
+    end
+  end
+  return out
+end
+
 local function openKills(q)
   local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
   local info = answer and answer.value
@@ -35,7 +77,7 @@ local function openKills(q)
   if info and info.special and math.floor(info.special / NEEDS_EVENT) % 2 == 1 then return out, info, "" end
   for i, o in ipairs(info and info.objectives or {}) do
     if KILL[o.kind] and o.npcs and #o.npcs > 0 and not (log[i] and log[i].finished) then
-      out[#out + 1] = { npcs = o.npcs, need = (log[i] and log[i].required) or o.required or o.count, points = o.points, mobs = o.mobs, rates = dropRates(q, o) }
+      out[#out + 1] = { npcs = o.npcs, need = (log[i] and log[i].required) or o.required or o.count, points = o.points, mobs = o.mobs, rates = dropRates(q, o), arrows = arrowsFor(q, i, o) }
       open[#open + 1] = i
     end
   end

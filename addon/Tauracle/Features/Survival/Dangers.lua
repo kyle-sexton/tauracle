@@ -74,7 +74,12 @@ end
 function DangerPins.Marked(row) return kind(row) ~= nil end
 
 function DangerPins.Warning(row)
-  return string.format("%s (%s, lvl %s)%s near", row.name, kind(row), levels(row), (row.more or 0) > 0 and (" and " .. row.more .. " more") or "")
+  local other = row.others and #row.others == 1 and row.others[1]
+  if other and other.class == row.class then
+    return string.format("%s and %s (%ss, lvl %s) near", row.name, other.name, kind(row), levels({ min = math.min(row.min, other.min), max = math.max(row.max, other.max) }))
+  end
+  local more = row.others and #row.others or 0
+  return string.format("%s (%s, lvl %s)%s near", row.name, kind(row), levels(row), more > 0 and (" and " .. more .. " more") or "")
 end
 
 local function rowYards(row, uiMapId, place, yards)
@@ -205,9 +210,13 @@ local function patrolNear(aim, level)
   local T, w, h = ns.Threat, nil, nil
   if aim and api.MapSize then w, h = api.MapSize(aim.uiMapId) end
   if not (T and ns.Mobs and w and h) then return nil end
-  local mob, yards, more = T.PatrolNear({ spot = aim, width = w, height = h, level = level, faction = api.PlayerFaction(), source = ns.Mobs }, DangerPins.PATROL_YARDS)
+  local mob, yards, others = T.PatrolNear({ spot = aim, width = w, height = h, level = level, faction = api.PlayerFaction(), source = ns.Mobs }, DangerPins.PATROL_YARDS)
   if not mob then return nil end
-  return { name = mob.name, min = mob.minLevel, max = mob.maxLevel, class = RANK_CLASS[mob.rank], patrol = true, x = aim.x, y = aim.y, more = more }, yards
+  local function row(m) return { name = m.name, min = m.minLevel, max = m.maxLevel, class = RANK_CLASS[m.rank], patrol = true, x = aim.x, y = aim.y } end
+  local out = row(mob)
+  out.others = {}
+  for i, other in ipairs(others) do out.others[i] = row(other) end
+  return out, yards
 end
 
 -- The nearest marked mob near `where`: the row, its yards and its map, or nil.

@@ -240,11 +240,15 @@ describe("A marked mob beside the step's kill pull", function()
   local THREAT = "Murloc is level 35 (+1) with 1 Naga (35) close by: likely a 2-mob pull. Come back at 35."
   local GIANT = { name = "Giant", min = 38, max = 39, class = "Elite", move = "Patrol", x = 0.30, y = 0.50 }
   local WALKER = { id = 42, name = "Giant", minLevel = 38, maxLevel = 39, rank = "elite" }
+  local SEARCHER = { id = 43, name = "Searcher", minLevel = 39, maxLevel = 40, rank = "elite" }
+  local SCOUT = { id = 44, name = "Scout", minLevel = 39, maxLevel = 40, rank = "normal" }
   local CASES_BOTH = {
     { "a marked elite near comes first, the pull after it", { GIANT }, nil, true, "Giant (elite patrol, lvl 38-39) near. " .. THREAT },
-    { "a patrol near the arrow no list marks", {}, { WALKER, 37, 0 }, true, "Giant (elite patrol, lvl 38-39) near. " .. THREAT },
-    { "two patrols there", {}, { WALKER, 37, 1 }, true, "Giant (elite patrol, lvl 38-39) and 1 more near. " .. THREAT },
-    { "a patrol and no kill pull", {}, { WALKER, 37, 0 }, false, "Giant (elite patrol, lvl 38-39) near" },
+    { "a patrol near the arrow no list marks", {}, { WALKER, 37, {} }, true, "Giant (elite patrol, lvl 38-39) near. " .. THREAT },
+    { "two patrols there", {}, { WALKER, 37, { SEARCHER } }, true, "Giant and Searcher (elite patrols, lvl 38-40) near. " .. THREAT },
+    { "three patrols there", {}, { WALKER, 37, { SEARCHER, WALKER } }, true, "Giant (elite patrol, lvl 38-39) and 2 more near. " .. THREAT },
+    { "a patrol of another rank beside it", {}, { WALKER, 37, { SCOUT } }, true, "Giant (elite patrol, lvl 38-39) and 1 more near. " .. THREAT },
+    { "a patrol and no kill pull", {}, { WALKER, 37, {} }, false, "Giant (elite patrol, lvl 38-39) near" },
     { "neither", {}, nil, true, THREAT },
   }
   for _, c in ipairs(CASES_BOTH) do

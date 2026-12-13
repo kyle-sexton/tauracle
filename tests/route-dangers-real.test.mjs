@@ -185,8 +185,8 @@ const lineAt = (c) => auditFaction('Horde', { frames, then: async (lua, load) =>
 } });
 
 test('the elites that patrol 30 yards from the Slitherblade naga of Other Fish to Fry (6143) are named, before the naga', { skip: missing('Horde') }, async () => {
-  assert.match(String(await lineAt({ quest: 6143, level: 34, map: 1443, x: 0.326, y: 0.23 })), /^Deepstrider (Searcher|Giant) \(elite patrol, lvl (39-40|38-39)\) and 1 more near\. Slitherblade/);
-  assert.match(String(await lineAt({ quest: 6143, level: 34, map: 1443, x: 0.354, y: 0.286 })), /^Deepstrider (Searcher|Giant) \(elite patrol/);
+  assert.match(String(await lineAt({ quest: 6143, level: 34, map: 1443, x: 0.326, y: 0.23 })), /^Deepstrider Searcher and Deepstrider Giant \(elite patrols, lvl 38-40\) near\. Slitherblade/);
+  assert.match(String(await lineAt({ quest: 6143, level: 34, map: 1443, x: 0.354, y: 0.286 })), /^Deepstrider Searcher and Deepstrider Giant \(elite patrols, lvl 38-40\) near\. Slitherblade/);
 });
 
 test('the Abominable Greench is named near the snowfield he walks, though he counts in no pull', { skip: missing('Horde') }, async () => {

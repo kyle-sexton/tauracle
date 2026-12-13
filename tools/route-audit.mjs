@@ -180,7 +180,11 @@ export async function auditFaction(faction, { addons = addonRoot, frames = defau
     await lua.doString('__addon_ns = {}');
     for (const f of DATA_FILES) await load(lua, join(dataAddon, f), `Tauracle_Data/${f}`, '"Tauracle_Data", {}');
     for (const f of ADDON_FILES) await load(lua, join(addons, 'Tauracle', f), `Tauracle/${f}`, '"Tauracle", __addon_ns');
-    await lua.doString('__routes = {}; __scratch = {}');
+    await lua.doString('__routes = {}; __scratch = {}; __arrows = {}');
+    if (routes) {
+      for (const f of ['Route.lua', 'Aggregate.lua']) if (existsSync(join(routeDir, f))) await load(lua, join(routeDir, f), `Tauracle_Route${faction}/${f}`, '"x", __scratch');
+      await lua.doString(`__arrows = { route = __scratch.GeneratedRoute and __scratch.GeneratedRoute.guides, aggregate = __scratch.GeneratedAggregate and __scratch.GeneratedAggregate.factions[${JSON.stringify(faction)}] }`);
+    }
     if (routes) {
       await lua.doString(`__routes = ${routes}`);
     } else {
@@ -191,6 +195,7 @@ export async function auditFaction(faction, { addons = addonRoot, frames = defau
         await lua.doString(`__routes[#__routes + 1] = { source = "aggregate", guides = __scratch.GeneratedAggregate.factions[${JSON.stringify(faction)}] }`);
       }
     }
+    if (!routes) await lua.doString('for _, r in ipairs(__routes) do __arrows[r.source] = r.guides end');
     await lua.doString(`__frames = ${framesLua(frames)}; __faction = ${JSON.stringify(faction)}; __races = ${toLua(RACES.filter(([, , f]) => f === faction).map(([, , , token]) => token))}`);
     await lua.doString(`__limits = { npc = ${NPC_YARDS}, objective = ${OBJECTIVE_YARDS}, crossing = ${CROSSING_YARDS} }`);
     await lua.doString(`__fixture = ${fixture ? `function(ns) ${fixture}
