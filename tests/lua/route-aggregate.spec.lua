@@ -353,7 +353,7 @@ describe("Aggregate adapter", function()
     expect(after).to_equal({ 5, 6, 1, 2 })
   end)
 
-  local BARRENS, DUROTAR, ASHENVALE, DARKSHORE, SILVERPINE = 1413, 1411, 1440, 1439, 1421
+  local BARRENS, DUROTAR, ASHENVALE, DARKSHORE, SILVERPINE, STONETALON = 1413, 1411, 1440, 1439, 1421, 1442
   local ZONE_YARDS = 1000
   local ORIGIN = { [BARRENS] = { x = 0, instance = 1 }, [DUROTAR] = { x = 1000, instance = 1 }, [ASHENVALE] = { x = 3000, instance = 1 },
     [DARKSHORE] = { x = 9000, instance = 1 }, [SILVERPINE] = { x = 0, instance = 0 } }
@@ -372,12 +372,13 @@ describe("Aggregate adapter", function()
     local known = {}
     for id, c in pairs(ROUND) do known[id], continents[id] = continents[id] or false, c end
     ns.GeneratedAggregate = { factions = { Horde = guides } }
-    api.MapToWorld = function(uiMapId, x, y) local p = ORIGIN[uiMapId] return p.x + ZONE_YARDS * x, ZONE_YARDS * y, p.instance end
-    player.log, player.done, player.grey, player.complete = player.log or {}, player.done or {}, player.grey or {}, player.complete or {}
+    api.MapToWorld = function(uiMapId, x, y) local p = ORIGIN[uiMapId] if not p then return nil end return p.x + ZONE_YARDS * x, ZONE_YARDS * y, p.instance end
+    player.log, player.done, player.grey, player.complete, player.held = player.log or {}, player.done or {}, player.grey or {}, player.complete or {}, player.held or {}
     local st = routeState(player.done, player.log)
     st.Level = function() return player.level end
     st.Complete = function(_, q) return player.complete[q] == true end
     st.Objective = st.Complete
+    st.Held = function(_, q) return player.held[q] end
     st.GreyAt = function(_, q, level) return player.grey[q] ~= nil and level >= player.grey[q] end
     local function steps()
       local ctx = { faction = "Horde", uiMapId = player.uiMapId, x = player.x or 0.5, y = 0.5, level = player.level, state = st }
@@ -443,6 +444,70 @@ describe("Aggregate adapter", function()
     end)
     planned(guides({ ability = true, chain = { 2 } }), { level = 30, uiMapId = BARRENS, done = { [3] = true } }, function(open)
       expect(open(2)).to_equal({ "accept 2", "accept 1" })
+    end)
+  end)
+
+  it("leaves an accept the threat check holds until after the grind steps, makes no trip for it nor for a quest that needs its zone, and still walks an ability quest's", function()
+    local guides = function(ability)
+      local ashenvale = { at("turnin", 2, ASHENVALE, 0.5) }
+      for q = 10, 17 do ashenvale[#ashenvale + 1] = at("accept", q, ASHENVALE, 0.5, q == 17 and ability or nil) end
+      return { band(30, 32, ASHENVALE, ashenvale), band(30, 32, DUROTAR, { at("accept", 1, DUROTAR, 0.5), at("accept", 2, DUROTAR, 0.1) }) }
+    end
+    local held = {}
+    for q = 10, 17 do held[q] = 32 end
+    planned(guides(), { level = 30, uiMapId = BARRENS, held = held }, function(open)
+      local list = open(40)
+      expect({ list[1], list[2] }).to_equal({ "accept 1", "xp 31" })
+      local last = {}
+      for i = #list - 8, #list do last[#last + 1] = list[i] end
+      table.sort(last)
+      expect(last).to_equal({ "accept 10", "accept 11", "accept 12", "accept 13", "accept 14", "accept 15", "accept 16", "accept 17", "accept 2" })
+    end)
+    planned(guides(), { level = 30, uiMapId = BARRENS }, function(open)
+      expect(open(1)).to_equal({ "accept 10" })
+    end)
+    planned(guides({ ability = true, chain = { 17 } }), { level = 30, uiMapId = BARRENS, held = held }, function(open)
+      expect(open(1)).to_equal({ "accept 17" })
+    end)
+  end)
+
+  it("walks the objective of a quest in the log at once, whether or not the zone it is handed in has an open step", function()
+    planned({
+      band(30, 32, BARRENS, { at("complete", 1, BARRENS, 0.5) }),
+      band(30, 32, ASHENVALE, { at("turnin", 1, ASHENVALE, 0.5) }),
+    }, { level = 30, uiMapId = BARRENS, log = { [1] = true } }, function(open)
+      expect(open(2)).to_equal({ "complete 1", "xp 31" })
+    end)
+  end)
+
+  it("crosses for no band of the next 3 levels, only for one he has reached", function()
+    local guides = function(from)
+      local silverpine = {}
+      for q = 10, 14 do silverpine[#silverpine + 1] = at("accept", q, SILVERPINE, 0.5) end
+      return { band(30, 32, DARKSHORE, { at("accept", 1, DARKSHORE, 0.5) }), band(from, 35, SILVERPINE, silverpine) }
+    end
+    planned(guides(31), { level = 30, uiMapId = BARRENS }, function(open)
+      expect(open(1)).to_equal({ "accept 1" })
+    end)
+    planned(guides(30), { level = 30, uiMapId = BARRENS }, function(open)
+      expect(open(1)).to_equal({ "accept 10" })
+    end)
+  end)
+
+  it("takes his own zone before one with more open steps where the map gives no distance, but not before the step it leads with", function()
+    planned({
+      band(30, 32, ASHENVALE, { at("accept", 2, ASHENVALE, 0.5), at("accept", 3, ASHENVALE, 0.5) }),
+      band(30, 32, STONETALON, { at("accept", 1, STONETALON, 0.5) }),
+    }, { level = 30, uiMapId = STONETALON }, function(open)
+      expect(open(1)).to_equal({ "accept 1" })
+    end)
+    planned({
+      band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5, { guards = { { kind = "anyTurnedIn", questIds = { 7 } } } }) }),
+      band(30, 32, ASHENVALE, { at("accept", 2, ASHENVALE, 0.5) }),
+    }, { level = 30, uiMapId = DUROTAR }, function(open, player)
+      expect(open(1)).to_equal({ "accept 2" })
+      player.uiMapId, player.done[7] = BARRENS, true
+      expect(open(1)).to_equal({ "accept 2" })
     end)
   end)
 
