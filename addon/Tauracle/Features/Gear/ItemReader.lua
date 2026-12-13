@@ -31,6 +31,7 @@ local EQUIP = {
   { "^Equip: Your spells pierce " .. NUMBER .. " Magical Resistance%.$", { "ITEM_MOD_SPELL_PENETRATION_SHORT" } },
   { "^Equip: Decreases the magical resistances of your spell targets by " .. NUMBER .. "%.$", { "ITEM_MOD_SPELL_PENETRATION_SHORT" } },
   { "^Equip: Increases the [Bb]lock [Vv]alue of your shield by " .. NUMBER .. "%.$", { "ITEM_MOD_BLOCK_VALUE_SHORT" } },
+  { "^%+?" .. NUMBER .. " Block$", { "ITEM_MOD_BLOCK_VALUE_SHORT" } },
   { "^Equip: Increased Defense %+" .. NUMBER .. "%.$", { "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT" } },
   { "^Equip: Increases your chance to [Dd]odge an attack by " .. NUMBER .. "%%%.$", { "ITEM_MOD_DODGE_RATING_SHORT" } },
   { "^Equip: Increases your chance to parry an attack by " .. NUMBER .. "%%%.$", { "ITEM_MOD_PARRY_RATING_SHORT" } },
