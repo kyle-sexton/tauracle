@@ -696,6 +696,7 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, player
   const qs = questie ? { file: 'data/quests (QuestieDB)', checkedAt: null } : null;
   const fields = {};
   const placed = (points, refs, near = []) => onNewMaps(points, [...refs.flatMap((e) => (e?.id != null && TARGET_KINDS.has(e.kind) ? evidence.placesOf(e.kind, e.id) : [])), ...near.map(percent)], evidence.redrawn);
+  const holders = (itemId) => evidence.sourcesOf(itemId).filter((s) => PLACED_BY[s.kind]).map((s) => ({ kind: PLACED_BY[s.kind], id: s.id }));
   const onMaps = (e, near) => (e?.points?.length ? { ...e, points: placed(e.points, e.kind === 'item' ? e.from ?? [] : [e], near) } : e);
   fields.objectives = {
     game: g && { value: g.objectives, ...gm },
@@ -719,7 +720,7 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, player
     const made = o.kind === 'item' && q && wowhead && !ownPlaced && !sold && !sourced ? madeAt(o.id, q, evidence) : null;
     fields[`location:${key}`] = {
       game: g?.poi && keyed.size === 1 ? { value: g.poi, ...gm } : undefined,
-      wowhead: spot?.points?.length && !sold ? { value: placed(spot.points, [o, ...(wowhead.items?.[o.id]?.sources ?? [])], q?.locations[key]), url: spot.url, checkedAt: spot.checkedAt }
+      wowhead: spot?.points?.length && !sold ? { value: placed(spot.points, [o, ...(wowhead.items?.[o.id]?.sources ?? []), ...(o.kind === 'item' ? holders(o.id) : [])], q?.locations[key]), url: spot.url, checkedAt: spot.checkedAt }
         : made?.length ? { value: made, url: pageUrl('item', o.id), checkedAt: wowhead.checkedAt } : undefined,
       questie: q?.locations[key] && { value: q.locations[key], ...qs },
       players: !ownPlaced && !sold && !sourced && players?.spots[key] ? { value: players.spots[key], file: PLAYERS_FILE, checkedAt: players.checkedAt } : undefined,

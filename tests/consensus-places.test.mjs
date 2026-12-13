@@ -81,7 +81,7 @@ test('a page that puts the object on several maps places nothing: one stands per
 });
 
 const EPL = new Map([[1423, [0.8998, -1.6465, 0.9004, -3.779]]]);
-const collected = (rows) => ({ redrawn: EPL, placesOf: () => [], seenAt: () => [], guideAt: () => [], ...rows });
+const collected = (rows) => ({ redrawn: EPL, placesOf: () => [], sourcesOf: () => [], seenAt: () => [], guideAt: () => [], ...rows });
 const dosantos = { kind: 'npc', id: 16116, points: [at(1423, 0.814, 0.582), at(1423, 0.816, 0.582)] };
 const lightsHope = (evidence) => decideQuest({ questId: 9121, evidence,
   questie: { id: 9121, vendorItems: [], objectives: [], starts: [at(1423, 0.717, 0.4869)], starters: [16116], ends: [], finishers: [] },
@@ -98,6 +98,14 @@ test('a page objective place on the old map is written on the new one (item 4702
   const wowhead = { url: 'u', checkedAt: 't', objectives: [{ kind: 'item', id: 4702, name: 'Pick', count: 1 }], start: null, end: null, spots, items: { 4702: { sources: [{ kind: 'npc', id: 2989, name: 'Digger' }], url: 'i', checkedAt: 't' } }, spawnless: [] };
   const evidence = { ...collected({ placesOf: (kind, id) => (kind === 'npc' && id === 2989 ? [{ uiMapId: 1412, x: 32.9, y: 54.2 }] : []) }), redrawn: new Map([[1412, [0.8348, 7.0075, 0.8349, 13.1539]]]) };
   assert.deepEqual(decideQuest({ questId: 746, wowhead, evidence }).overrides['location:item:4702'].value, [at(1412, 0.3289, 0.5423)]);
+});
+
+test('an item place on the old map is found by who the item page says holds it (item 18792, Eastern Plaguelands)', () => {
+  const spots = { 'item:18792': { points: [at(1423, 0.814, 0.582)], url: 'u', checkedAt: 't' } };
+  const wowhead = { url: 'u', checkedAt: 't', objectives: [{ kind: 'item', id: 18792, name: 'Barding', count: 1 }], start: null, end: null, spots, items: {}, spawnless: [] };
+  const evidence = { ...collected({ placesOf: (kind, id) => (kind === 'npc' && id === 16133 ? [{ uiMapId: 1423, x: 71.58, y: 48.65 }] : []) }), sourcesOf: () => [{ kind: 'drop', id: 16133 }] };
+  const [p] = decideQuest({ questId: 7647, wowhead, evidence }).overrides['location:item:18792'].value;
+  assert.ok(Math.hypot(p.x - 0.7158, p.y - 0.4865) < 0.01, JSON.stringify(p));
 });
 
 test('the evidence reads where each source places a giver, who was seen there and where the guide goes', (t) => {
