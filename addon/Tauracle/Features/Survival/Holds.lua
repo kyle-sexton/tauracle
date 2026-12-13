@@ -34,18 +34,21 @@ local function spawnsOf(_, npcId)
   return Holds.spawns[npcId] or nil
 end
 
-local function holdMax()
-  local T, P = ns.Threat, ns.RoutePort
-  if not T then return nil end
-  local tank = T.TankShare(api.PlayerClass(), function(spellId) return api.KnownSpell and api.KnownSpell(spellId) end)
-  return T.SOLO_MAX * ((P and P.Goal(ns.Plan:Goal()).holdShare) or 1) * tank
+local function soloMax()
+  local T = ns.Threat
+  return T and T.SOLO_MAX * T.TankShare(api.PlayerClass(), function(spellId) return api.KnownSpell and api.KnownSpell(spellId) end)
+end
+
+function Holds:Max()
+  local P, solo = ns.RoutePort, soloMax()
+  return solo and solo * ((P and P.Goal(ns.Plan:Goal()).holdShare) or 1)
 end
 
 function Holds:Assess(q, level)
   level = level or api.PlayerLevel() or 1
   local faction = api.PlayerFaction()
   local kills, info, open = openKills(q)
-  local max = holdMax()
+  local max = self:Max()
   local key = q .. ":" .. level .. ":" .. tostring(faction) .. ":" .. open .. ":" .. tostring(max)
   if self.assessed[key] == nil then
     local a = #kills > 0 and ns.Threat and ns.Mobs and ns.Threat.Quest(kills, { level = level, faction = faction, source = ns.Mobs,
@@ -54,6 +57,22 @@ function Holds:Assess(q, level)
     self.assessed[key] = a or false
   end
   return self.assessed[key] or nil
+end
+
+function Holds:Nearby(point, level, faction, targets)
+  local T, source = ns.Threat, ns.Mobs
+  local w, h = api.MapSize(point.uiMapId)
+  if not (T and source and w and h) then return nil end
+  local max, asked = soloMax(), {}
+  for i, t in ipairs(targets or {}) do asked[i] = t.npcId .. (t.alone and "!" or "") end
+  local key = table.concat({ "near", point.uiMapId, point.x, point.y, level, tostring(faction), max, table.concat(asked, ",") }, ":")
+  if self.assessed[key] == nil then
+    local pull = T.Standing({ spot = point, width = w, height = h, level = level, faction = faction, source = source, targets = targets })
+    self.assessed[key] = pull and T.PullScore(pull, level) > max and pull or false
+  end
+  local pull = self.assessed[key]
+  if not pull then return nil end
+  return T.Nearby(pull), pull.target.name
 end
 
 function Holds:Held(q)

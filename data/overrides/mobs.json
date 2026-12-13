@@ -32,14 +32,51 @@
       "check": "UNVERIFIED in game: target-scan the Dead Fields at Silverpine 43-45,20-22 and Grimson the Pale's spot at 58.4,44.8; a Decayed Elemental or Sadistic Fiend standing there with no totem used puts its id back."
     },
     {
+      "ids": [211952, 211953, 211954, 211955, 212252],
+      "reason": "Harvest Golem V000-A (212252, level 60 elite) and its parts Omni Diffusion Armor (211952), Bulky Protective Ironweave (211953), Electrostatic Discharge Shielding (211954) and Auxiliary Anti-Tamper Mechanism (211955): a Season of Discovery warrior rune fight Sebastian Jurgens (227996, 228287) summons when a group talks to him, which the installed leveling guide names only in its SoD warrior guide. The store stands him at Tirisfal Glades 53.6,57.3 and Westfall 53.5,40.0, on the sightings' clusters; 72 of the parts' 81 sightings are within 3 map percent of the golem's. One of 211955's spawns, Tirisfal 61.33,53.18, is in Brill, where nobody sighted any of them.",
+      "check": "UNVERIFIED in game: target-scan Brill at Tirisfal Glades 61.3,53.2, then Sebastian Jurgens's spots with nobody talking to him; a Harvest Golem V000-A or one of its parts standing there puts its id back."
+    },
+    {
+      "ids": [223340, 223542, 223543, 223544, 221928, 221933, 221935],
+      "reason": "More Season of Discovery rune creatures the player summons: the Fel Interlopers (levels 18, 28, 38 and 48) a Scroll of Spatial Mending calls from a portal, and the Hippogryph, Moonkin and Treant Avatars of the druid's shrines. The installed leveling guide names them only in its SoD mage and druid guides; the store has no loot for any and no quest asks for one.",
+      "check": "UNVERIFIED in game: target-scan The Barrens and Silverpine Forest at the Fel Interloper's points; one standing there with no scroll used puts the ids back."
+    },
+    {
+      "ids": [210537],
+      "reason": "Undying Laborer (210537, level 14-15 elite), the Season of Discovery rune mob of the Gold Coast Quarry and the Jangolode Mine: the installed leveling guide names it only in its SoD paladin and priest guides, and its Forever guides never do; the store has no loot for it and sights it at 429 points as far as Stormwind and Northshire Abbey, no level 14 elite's ground.",
+      "check": "UNVERIFIED in game: target-scan the Jangolode Mine (Westfall 44,24) and Northshire Abbey (Elwynn Forest 48.0,42.8); an Undying Laborer standing there puts the id back."
+    },
+    {
       "ids": [15467, 219177],
       "reason": "Omen, the Lunar Festival's boss: the store's Forever quest Elune's Blessing (8868, zone Lunar Festival) has the player 'Summon Omen, defeat him', so he stands at his Moonglade points only while the festival runs and players summon him.",
       "check": "UNVERIFIED in game: outside the Lunar Festival, target-scan Omen's points in Moonglade; an Omen standing there puts the ids back."
     },
     {
+      "ids": [15466, 219199],
+      "reason": "Minion of Omen: the store has no loot for either id and sights them only in Moonglade, each of their 170 points within 4 map percent of one of Omen's, whose summoned festival fight they belong to; the quest database spawns 219199 at its 40 points too.",
+      "check": "UNVERIFIED in game: outside the Lunar Festival, target-scan Moonglade at 57-69, 40-71; a Minion of Omen standing there puts the ids back."
+    },
+    {
       "ids": [9297, 9521, 9526, 9527],
       "reason": "The flight masters' Enraged Wyvern, Felbat, Gryphon and Hippogryph (level 55): the store has no loot for any and sights them over many zones, 285 of their 329 points within 5 map percent of a flight master, and the one source of standing spawns places none. They read as the guards a flight master calls when attacked; the master, counted where he stands, keeps the spot's danger.",
       "check": "UNVERIFIED in game: target-scan beside the other side's flight master (as the Horde Bera Stonehammer in Tanaris, as the Alliance Gringer in Stranglethorn Vale) before anyone attacks; an Enraged flight mount standing there puts its id back."
+    }
+  ],
+  "grouped": [
+    {
+      "ids": [6911],
+      "reason": "Minion of Sethir: the quest database lists one spawn, but player comments on Sethir the Ancient's page (6909) say attacking him makes 4 to 6 minions spawn, and one on the minion's own page tells of about 6 or more attacking at once.",
+      "check": "UNVERIFIED in game: in Teldrassil at 37.5,23.7, attack Sethir the Ancient and count the minions; a single one takes 6911 off this list."
+    },
+    {
+      "ids": [12321],
+      "reason": "Stormscale Toxicologist: the quest database lists one spawn, but player comments on the NPC's page speak of several that spawn only during quest 6122, when the vial is filled at the cave entrance.",
+      "check": "UNVERIFIED in game: on quest 6122 in Darkshore, fill the vial and count the Toxicologists that come; a single one takes 12321 off this list."
+    },
+    {
+      "ids": [11560],
+      "reason": "Centaur Spectre: the quest database lists one spawn, but a player comment on the NPC's page says to be ready to fight 5 or 6 at once when the box of quest 6134 is placed.",
+      "check": "UNVERIFIED in game: on quest 6134 in Desolace, place the box and count the spectres; a single one takes 11560 off this list."
     }
   ]
 }

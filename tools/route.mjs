@@ -1024,8 +1024,6 @@ export function writeFactionData(root, faction, file, text) {
 const CLASSES = [[1, 'Warrior'], [2, 'Paladin'], [4, 'Hunter'], [8, 'Rogue'], [16, 'Priest'], [64, 'Shaman'], [128, 'Mage'], [256, 'Warlock'], [1024, 'Druid']];
 const FACTION_LETTER = { Horde: 'H', Alliance: 'A' };
 const QUEST_FLAG = { raid: 64, periodic: [4096, 32768, 65536] };
-const DANGER_RADIUS = 0.05;
-const DANGER_LEVELS = 3;
 const VERB = { creature: 'Kill', killcredit: 'Kill', object: 'Use', item: 'Collect', event: 'Go to', spell: 'Cast', reputation: 'Gain reputation with' };
 const CAPITAL_SIDE = { 1453: 'A', 1455: 'A', 1457: 'A', 1454: 'H', 1456: 'H', 1458: 'H' };
 const CAPITALS = new Set(Object.keys(CAPITAL_SIDE).map(Number));
@@ -1194,16 +1192,6 @@ function orderTasks(quests, start, home, continentOf) {
   return out;
 }
 
-function dangersNear(point, hostiles, band) {
-  const found = [];
-  for (const { name, level, elite, points } of hostiles) {
-    if (!elite && !(level >= band.from + DANGER_LEVELS)) continue;
-    const [p, d] = nearest(points ?? [], point);
-    if (p && d <= DANGER_RADIUS) found.push({ d, danger: { name, level, elite } });
-  }
-  return found.sort((a, b) => a.d - b.d || a.danger.name.localeCompare(b.danger.name)).slice(0, 3).map((f) => f.danger);
-}
-
 const ITEM_FROM = { object: 'in', quest: 'reward of' };
 
 /** "Starts from <item>", and where the first of its sources has it: "(drops from <NPC>)", "(in <object>)" or "(reward of <quest>)". */
@@ -1213,7 +1201,7 @@ function startItemText({ name, from }) {
   return `Starts from ${name ?? 'an item'}${where}`;
 }
 
-function toStep({ task, point }, filter, xp, hostiles, band, { factions = new Map(), reputation = new Map(), group = false } = {}) {
+function toStep({ task, point }, filter, xp, { factions = new Map(), reputation = new Map(), group = false } = {}) {
   const q = task.quest;
   const element = { kind: task.kind, questId: q.id, text: q.name };
   const step = { elements: [element], guards: group ? [{ kind: 'group' }] : [], warnings: [] };
@@ -1240,7 +1228,6 @@ function toStep({ task, point }, filter, xp, hostiles, band, { factions = new Ma
     step.text = 'Turn in';
   }
   if (filter) step.filter = filter;
-  step.dangers = point ? dangersNear(point, hostiles, band) : [];
   return step;
 }
 
@@ -1353,7 +1340,7 @@ function tally(report, { quest, out, placed, group }) {
 }
 
 /**
- * One faction's data/quests rows as { usable quests, npcs, outcomes: [{ quest, out (exclusion), text }], cycles }. A
+ * One faction's data/quests rows as { usable quests, outcomes: [{ quest, out (exclusion), text }], cycles }. A
  * quest started by an item only quests hand out (startItem.rewardOf), with no prerequisite of its own, is opened by one
  * of those quests (preQuestSingle, for the route's order) and accepted while the item is held (heldItem); `cycles` lists
  * each reward quest left out of that because it waits on the item's quest itself.
@@ -1406,7 +1393,7 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
     outcomes.push({ quest, out: unplaced, placed, group: kept?.group });
     if (kept) usable.push(kept);
   }
-  return { usable, npcs: [...npcs.values()], outcomes, cycles };
+  return { usable, outcomes, cycles };
 }
 
 function homesOf(quests, { bandOf, researched, routable, continentOf }) {
@@ -1723,9 +1710,8 @@ function tripCost(tasks, { frames, model, level }) {
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
  * placedObjectives count each quest id once, from the first faction whose rows hold it; report[faction] counts its own.
- * `mobs` (tools/data.mjs readMobs) are the mobs the threat check knows: a step's dangers are those hostile to the faction.
  */
-export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, overrides = {}, forever = NO_FACTS, mobs = new Map(), model = null, frames = null }) {
+export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, overrides = {}, forever = NO_FACTS, model = null, frames = null }) {
   const facts = { ...NO_FACTS, ...forever };
   const unresolved = new Set();
   const zoneNames = new Map();
@@ -1743,8 +1729,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
   const counted = new Set();
   const factions = {};
   for (const [faction, bands] of Object.entries(leveling.factions)) {
-    const { usable, npcs: allNpcs, outcomes, cycles } = routableQuests(Array.isArray(maps) ? maps : maps[faction] ?? [], { overrides, xp, routable, facts, areas, faction });
-    const hostiles = allNpcs.map((n) => ({ ...n, ...mobs.get(n.id) })).filter((n) => n.hostile?.includes(faction));
+    const { usable, outcomes, cycles } = routableQuests(Array.isArray(maps) ? maps : maps[faction] ?? [], { overrides, xp, routable, facts, areas, faction });
     const own = emptyTally();
     for (const o of outcomes) {
       tally(own, o);
@@ -1947,8 +1932,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
         const tasks = solo.length ? orderTasks(solo, startOf(solo, uiMapId), uiMapId, continentOf) : [];
         const last = tasks.findLast((t) => t.point)?.point;
         if (party.length) tasks.push(...orderTasks(party, last ?? startOf(party, uiMapId), uiMapId, continentOf));
-        const mapHostiles = hostiles.filter((n) => (n.points ?? []).some((p) => p.uiMapId === uiMapId));
-        const steps = tasks.map((t) => toStep(t, questFilter(t.task.quest, faction), xp, mapHostiles, band,
+        const steps = tasks.map((t) => toStep(t, questFilter(t.task.quest, faction), xp,
           { factions: facts.factions, reputation: facts.reputation[faction], group: group.has(t.task.quest.id) }));
         bandGuides.push({ name: '', faction, from: pendingFrom ?? band.from, to: band.to, zone, uiMapId, source: `Tauracle_Data;leveling-zones ${band.source ?? ''}`.trim(), steps });
       }
@@ -2036,11 +2020,6 @@ export function renderAggregateLua({ factions, asOf, sources }) {
   ].join('\n');
 }
 
-export async function readArrowMobs(dataAddon) {
-  const { readMobs } = await import('./data.mjs');
-  return readMobs(dataAddon);
-}
-
 export async function readArrowQuestData(dataAddon, faction, tauracleDir = join(dataAddon, '..', 'Tauracle')) {
   const { tauracleDataRows } = await import('./questie.mjs');
   return tauracleDataRows({ dataAddon, faction, tauracleDir });
@@ -2100,7 +2079,6 @@ export async function aggregateInputs({ dataAddon = join(addonRoot, 'Tauracle_Da
     areas: areaIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     xp: await readQuestXp(join(questie, 'QuestXP')),
     forever: await foreverWithReputation(store),
-    mobs: await readArrowMobs(dataAddon),
   };
 }
 

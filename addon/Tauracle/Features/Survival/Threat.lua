@@ -12,6 +12,8 @@ Threat.TANKS = { DRUID = { 5487, 9634 } }
 Threat.WARN_SHARE = 0.75
 Threat.LOOK_AHEAD = 10
 Threat.SCALED_SPAN = 5
+Threat.UNKNOWN_LEVEL = 9999
+Threat.KILL_YARDS = 250
 Threat.BASIS = {
   aggro = "the brief: about 20 yards at even level, 1 more per level the mob is above, 45 at most; the 5-yard floor is judgment; UNVERIFIED on Forever (check a mob 3+ levels up)",
   social = "UNVERIFIED on Forever: a mob of the target's family within 10 yards joins the fight",
@@ -24,6 +26,8 @@ Threat.BASIS = {
   scaled = "judgment: an NPC whose data spans more than 5 levels (a totem, minion or scaled spawn: Imp Minion 10-58) takes the level of the mob it stands by, kept within its range; UNVERIFIED on Forever (target one by a known mob)",
   friendly = "data: a kill-credit NPC the store marks friendly to the player's faction is spoken to or used, not fought",
   rare = "judgment: a rare or rare elite is one creature over all its listed spawn points, so it is no add beside a target; UNVERIFIED on Forever (visit a rare's listed points: at most one holds it)",
+  standing = "judgment: what stands on a spot is the pull of the heaviest mob that reaches it; one creature listed at several points (a rare, a rare elite, a boss, a mob whose level no source knows) is likely at another, so it is neither named nor counted in any pull; a step names it past SOLO_MAX times the tank share, whatever the goal: the fast goal takes a bigger pull and is still told of it",
+  kill = "judgment: a mob a step sends the player to kill once is met on the step's spot when it is listed within 250 yards of it, the distance at which a place is the objective's (tools/route-audit.mjs OBJECTIVE_YARDS): Hogger's one spawn is 160 yards from where his quest's step points; one asked for itself is one creature, while a mob asked for its drop may have its kin beside it; UNVERIFIED on Forever (walk his camps)",
   slot = "data: two NPCs Wowhead lists on one spawn point, to the tenth of a percent, share that slot (QuestieDB never lists them together); one stands there, and none where a unique target stands; UNVERIFIED on Forever (look at a shared point: one creature)",
   easiest = "judgment: an objective any of several mobs fills is done on the one with the lightest typical pull",
 }
@@ -52,6 +56,8 @@ local function strength(mob, playerLevel)
   return rank[1] * scale, rank[2] * scale
 end
 
+function Threat.Health(mob, playerLevel) return (strength(mob, playerLevel)) end
+
 function Threat.Score(mobs, playerLevel)
   local list = {}
   for i, m in ipairs(mobs) do
@@ -70,6 +76,20 @@ end
 local function hostile(mob, faction) return mob and mob.react and mob.react[faction] == "hostile" end
 
 local RARE = { rare = true, rareelite = true }
+local RANKED_ALONE = { rare = true, rareelite = true, boss = true }
+
+local listedAlone = setmetatable({}, { __mode = "k" })
+
+local function roams(source, npcId, mob)
+  if not (source.Spawns and (RANKED_ALONE[mob.rank] or mob.maxLevel == Threat.UNKNOWN_LEVEL)) then return false end
+  local known = listedAlone[source]
+  if not known then
+    known = {}
+    listedAlone[source] = known
+  end
+  if known[npcId] == nil then known[npcId] = #(source:Spawns(npcId) or {}) > 1 end
+  return known[npcId]
+end
 
 local function slot(s) return math.floor(s.x * 1000 + 0.5) .. ":" .. math.floor(s.y * 1000 + 0.5) end
 
@@ -106,6 +126,7 @@ end
 function Threat.Pull(input)
   local target = input.source:Mob(input.target)
   if not target or (target.react and target.react[input.faction] == "friendly") then return nil end
+  if input.at and input.at ~= target.maxLevel then target = setmetatable({ minLevel = input.at, maxLevel = input.at }, { __index = target }) end
   local spot, w, h = input.spot, input.width, input.height
   local reach = math.max(Threat.AGGRO_MAX, Threat.SOCIAL_YARDS)
   local spawns = input.source:Near(spot.uiMapId, spot.x, spot.y, reach / w, reach / h) or {}
@@ -128,7 +149,8 @@ function Threat.Pull(input)
   for _, f in ipairs(found) do
     local s = f.spawn
     local mob = s.npcId == input.target and target or input.source:Mob(s.npcId)
-    local counted = s ~= itself and not (input.unique and s.npcId == input.target) and hostile(mob, input.faction) and not RARE[mob.rank]
+    local counted = s ~= itself and not (input.unique and s.npcId == input.target) and hostile(mob, input.faction)
+      and not RARE[mob.rank] and not roams(input.source, s.npcId, mob)
     if counted and (f.yards <= Threat.Aggro(Threat.Level(mob, target.maxLevel), input.level)
       or (f.yards <= Threat.SOCIAL_YARDS and mob.family == target.family)) then
       local add = { mob = mob, x = s.x, y = s.y, yards = f.yards }
@@ -144,6 +166,30 @@ function Threat.Pull(input)
   end
   table.sort(adds, function(a, b) return a.yards < b.yards end)
   return { target = target, adds = adds }
+end
+
+function Threat.Standing(input)
+  local source, spot, w, h, level = input.source, input.spot, input.width, input.height, input.level
+  local npc, heaviest, stands, asked
+  local function consider(npcId, yards, target)
+    local mob = source:Mob(npcId)
+    local at = mob and Threat.Level(mob, level)
+    if not hostile(mob, input.faction) or yards > Threat.Aggro(at, level) then return end
+    local heavy = weight(mob, at)
+    if heaviest and heavy <= heaviest then return end
+    if not target and roams(source, npcId, mob) then return end
+    npc, heaviest, stands, asked = npcId, heavy, at, target
+  end
+  for _, t in ipairs(source.Spawns and input.targets or {}) do
+    for _, s in ipairs(source:Spawns(t.npcId) or {}) do
+      if s.uiMapId == spot.uiMapId and math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2) <= Threat.KILL_YARDS then consider(t.npcId, 0, t) end
+    end
+  end
+  for _, s in ipairs(source:Near(spot.uiMapId, spot.x, spot.y, Threat.AGGRO_MAX / w, Threat.AGGRO_MAX / h) or {}) do
+    consider(s.npcId, math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2))
+  end
+  for _, p in ipairs(patrolsNear(input, {})) do consider(p.npcId, p.yards) end
+  return npc and Threat.Pull({ target = npc, at = stands, unique = asked and asked.alone, spot = spot, width = w, height = h, level = level, faction = input.faction, source = source }) or nil
 end
 
 function Threat.PullScore(pull, level)
@@ -200,6 +246,14 @@ function Threat.Warning(pull, level, back)
   end
   if first then return text .. " P" .. string.sub(first, 2) .. "." end
   return text .. ": start it at full health."
+end
+
+local RANK_WORDS = { normal = "", rareelite = " rare elite" }
+
+function Threat.Nearby(pull)
+  local t = pull.target
+  return string.format("%s (level %s%s)%s nearby", t.name, t.maxLevel == Threat.UNKNOWN_LEVEL and "??" or tostring(t.maxLevel), RANK_WORDS[t.rank] or (" " .. t.rank),
+    #pull.adds > 0 and (" and " .. #pull.adds .. " more") or "")
 end
 
 function Threat.Around(input)

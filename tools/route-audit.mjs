@@ -20,7 +20,7 @@ import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { liveOptions } from './web.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
-import { aggregateModel, areaIds, buildAggregate, compileInstalled, questOrderFaults, foreverWithReputation, readForeverFacts, guidesFor, readArrowMobs, readArrowQuestData, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
+import { aggregateModel, areaIds, buildAggregate, compileInstalled, questOrderFaults, foreverWithReputation, readForeverFacts, guidesFor, readArrowQuestData, readQuestData, readQuestXp, renderAggregateLua, renderRouteLua, zoneIds } from './route.mjs';
 import { RACES, factionRaces } from './races.mjs';
 
 export const NPC_YARDS = 40;
@@ -134,7 +134,6 @@ export async function aggregateInputs(faction, { addons = addonRoot, store = joi
     areas: areaIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     xp: await readQuestXp(join(questie, 'QuestXP')),
     forever: reputation ? await foreverWithReputation(store) : await readForeverFacts(store),
-    mobs: await readArrowMobs(join(addons, 'Tauracle_Data')),
   };
 }
 

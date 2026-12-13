@@ -33,6 +33,10 @@ const toLua = (v) => {
   return v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
 };
 
+const TUROK = `
+__addon_ns.ClientApi.PlayerClass = function() return "DRUID" end
+__addon_ns.ClientApi.KnownSpell = function(id) return id == 5487 end`;
+
 const REPLAY = String.raw`
 local ns = __addon_ns
 ns.ClientApi.HasBit = function(mask, bitValue) return math.floor(mask / bitValue) % 2 == 1 end
@@ -78,7 +82,7 @@ local holds = {}
 local function held(q)
   if holds[q] == nil then
     local a = not complete[q] and T.Quest(objectives(q), { level = LEVEL, faction = "Horde", source = ns.Mobs, size = size,
-      spawns = function(_, npcId) return ns.Mobs:Spawns(npcId) end })
+      spawns = function(_, npcId) return ns.Mobs:Spawns(npcId) end, max = ns.ThreatHolds:Max() })
     holds[q] = a and a.held or false
   end
   return holds[q]
@@ -155,9 +159,15 @@ for _, sq in ipairs(save.quests) do
     if o and o.required then __out.amounts[#__out.amounts + 1] = { id = sq.id, index = i, need = ob.need, amount = F.Amount(o) } end
   end
 end
-local tear = F.Guard(quest(857).objectives[1], { look = look, ctx = ctx })
-__out.tear = { score = tear.score, max = T.SOLO_MAX, mobs = {} }
-for i, m in ipairs(tear.mobs) do __out.tear.mobs[i] = m.name .. " " .. m.maxLevel end
+__out.tear = {}
+for level = LEVEL, LEVEL + 2 do
+  local at = { look = look, player = world(pos), ctx = setmetatable({ level = level }, { __index = ctx }) }
+  local guard, mobs = F.Guard(quest(857).objectives[1], at), {}
+  for i, m in ipairs(guard.mobs) do mobs[i] = m.name .. " " .. m.maxLevel end
+  local c = F.Candidate(857, "accept", quest(857), at)
+  __out.tear[#__out.tear + 1] = { level = level, score = guard.score, max = ns.ThreatHolds:Max(), mobs = mobs,
+    warning = c and c.warning, perMinute = c and c.perMinute }
+end
 for i, c in ipairs(plan.better) do __out.better[i] = row(c) end
 __out.top = {}
 for i = 1, math.min(5, #plan.all) do __out.top[i] = row(plan.all[i]) end
@@ -194,14 +204,15 @@ test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests i
     for (const row of Object.values(zones)) {
       if (row[0] && row[4] && byName[row[4]] && !maps[row[0]]) { maps[row[0]] = byName[row[4]]; names[row[0]] = row[4]; }
     }
-    await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }');
+    await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end }, Plan = { Goal = function() return "fast" end } }');
     for (const f of ['Core/Boot.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Frames.lua', 'Sources/TauracleData/Adapter.lua',
       'Sources/Quests/Port.lua', 'Sources/TauracleData/Quests.lua',
-      'Features/Survival/Threat.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Fill.lua',
+      'Features/Survival/Threat.lua', 'Features/Survival/Holds.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Fill.lua',
       'Features/Quests/Rules.lua', 'Display/RouteLine.lua']) {
       lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
       await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
     }
+    await lua.doString(TUROK);
     for (const [file, name, global] of [['Route.lua', '__route', 'GeneratedRoute'], ['Aggregate.lua', '__aggregate', 'GeneratedAggregate']]) {
       lua.global.set('__src', readFileSync(join(routeDir, file), 'utf8'));
       await lua.doString(`local s = {}; assert(load(__src, "@${file}"))("R", s); ${name} = s.${global}; __src = nil`);
@@ -221,7 +232,9 @@ test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests i
   t.diagnostic(`grind: ${out.grind ? `${out.grind.need}, ${out.grind.toGo} to go` : 'none'}`);
   t.diagnostic(`grinding estimate: ${out.rate ?? 'none'} xp/min from ${out.counted ?? 0} of ${out.spawns} spawns within ${300} yd (Classic mob formula, UNVERIFIED on Forever)`);
   t.diagnostic(`weighed ${out.weighed} quests; ${out.better.length} beat grinding`);
-  t.diagnostic(`The Tear of the Moons (857) strongbox pull: ${out.tear.mobs.join(', ')}, score ${out.tear.score.toFixed(2)} of ${out.tear.max}`);
+  for (const a of out.tear) {
+    t.diagnostic(`The Tear of the Moons (857) strongbox pull at ${a.level}: ${a.mobs.join(', ')}, score ${a.score.toFixed(2)} of ${a.max.toFixed(1)}; ${a.perMinute ? `${Math.floor(a.perMinute)} xp/min, ${a.warning}` : 'left out'}`);
+  }
   for (const [i, c] of out.top.entries()) {
     t.diagnostic(`  ${i + 1}. ${c.name} [${c.id} ${c.kind}] ${c.xp} xp in ${c.minutes.toFixed(1)} min = ${c.perMinute} xp/min (${c.zone ?? '?'})`);
   }
@@ -231,10 +244,14 @@ test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests i
   const amounts = out.amounts.filter((a) => a.amount !== a.need);
   assert.ok(out.amounts.length >= 20, `the store names amounts for most of Turok's ${out.amounts.length} logged objectives`);
   assert.deepEqual(amounts, [], "an accept is priced on the amount the game asks (Turok's quest log), not a guess");
-  assert.ok(out.tear.mobs.includes('General Twinbraid 30') && out.tear.mobs.some((m) => m.startsWith("Bael'dun")),
-    `the Tear of the Moons strongbox stands among the Bael'dun and General Twinbraid (30): ${out.tear.mobs.join(', ')}`);
-  assert.ok(out.tear.score > out.tear.max, 'that pull is more than a solo player takes');
-  assert.ok(!out.ids.includes(857), 'so The Tear of the Moons (857) is not weighed at 28');
+  const [now] = out.tear;
+  assert.ok(now.mobs.includes('General Twinbraid 30') && now.mobs.some((m) => m.startsWith("Bael'dun")),
+    `the Tear of the Moons strongbox stands among the Bael'dun and General Twinbraid (30): ${now.mobs.join(', ')}`);
+  assert.ok(Math.abs(now.max - 5.4) < 1e-9, 'the limit is his own: the fast goal in Bear Form');
+  assert.ok(now.score > now.max && !out.ids.includes(857), 'that pull is more than he takes, so The Tear of the Moons (857) is not weighed at 28');
+  const taken = out.tear.filter((a) => a.perMinute);
+  assert.ok(taken.length > 0, 'within two levels he may take it');
+  for (const a of taken) assert.match(a.warning, /^General Twinbraid is level 30/, `at ${a.level} it carries the pull as its warning`);
   assert.equal(out.current, save.mark, 'the walk stands at the saved mark, RestedXP\'s grind step');
   assert.equal(out.text, 'Grind to 25000+/33900xp', 'RestedXP authors the step as a grind');
   assert.deepEqual(out.grind && { need: out.grind.need, toGo: out.grind.toGo }, { need: 'needs 25000 xp into 28', toGo: 25000 - save.xp });
