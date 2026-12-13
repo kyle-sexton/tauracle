@@ -169,8 +169,8 @@ local fixed, view, viewClass, barred = {}, nil, nil, {}
 function Flights:Masters()
   local faction = api.PlayerFaction()
   if not (masters and mastersFaction == faction) then
-    -- The first read walks every NPC; it waits until the login burst has passed (as Features/Quests/Townsfolk.lua).
-    if not Flights.ready then return {} end
+    -- The first read walks every NPC; it waits until the route has a step to plan for, or the login burst has passed.
+    if not (Flights.ready or ns.GeneratedRoute) then return {} end
     local function ask(method, ...)
       local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
       return answer and answer.value
