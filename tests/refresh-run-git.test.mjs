@@ -7,6 +7,9 @@ import { runProcess } from '../tools/process.mjs';
 import { readLedger } from '../tools/refresh.mjs';
 import { tempDir } from './temp-dir.mjs';
 
+/** A git hook that runs npm test names its own repository in these, and every git here would work on that one. */
+for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete process.env[key];
+
 const root = join(import.meta.dirname, '..');
 const W = 'feat/x';
 const KNOWN = 'tests/fixtures/route-audit/Horde.known.json';
