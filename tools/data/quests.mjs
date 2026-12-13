@@ -154,10 +154,15 @@ const storeSpawns = (record) => {
 const HOME_RADIUS = 3;
 const HOME_SOURCES = ['foreverdb', 'eglink'];
 
-/** A quest NPC's one database spawn (`byMap`) that a record of Forever bears out, undefined otherwise: the store's winner lists every place players saw an escort along his walk. */
+/**
+ * A quest NPC's one database spawn (`byMap`) that a record of Forever bears out, undefined otherwise: the store's winner
+ * lists every place players saw an escort along his walk. One who takes back a quest he gives may do so where his walk ends.
+ */
 export function homeSpawn(record, row, byMap) {
   const [[uiMapId, points] = [], ...more] = Object.entries(byMap);
-  if (more.length || points?.length !== 1 || !(list(row.questStarts).length || list(row.questEnds).length)) return undefined;
+  const gives = list(row.questStarts);
+  const takes = list(row.questEnds);
+  if (more.length || points?.length !== 1 || !(gives.length || takes.length) || gives.some((id) => takes.includes(id))) return undefined;
   const values = record?.conflicts?.find((c) => c.field === 'spawns')?.values ?? {};
   const [x, y] = points[0];
   const borneOut = HOME_SOURCES.some((s) => (values[s] ?? []).some((p) => p.uiMapId === Number(uiMapId) && Math.hypot(p.x - x, p.y - y) <= HOME_RADIUS));

@@ -85,6 +85,7 @@ test('homeSpawn: the one database spawn a Forever record bears out, for a quest 
   const seen = { foreverdb: [{ uiMapId: 1435, x: 65.4, y: 18.2 }] };
   assert.deepEqual(homeSpawn(record(seen), { questStarts: [1393] }, home), home);
   assert.equal(homeSpawn(record(seen), {}, home), undefined, 'a mob keeps every place it was seen at');
+  assert.equal(homeSpawn(record(seen), { questStarts: [92693], questEnds: [92693] }, home), undefined, 'who takes his own quest back may do so where his walk ends (92693)');
   assert.equal(homeSpawn(record({}), { questStarts: [1393] }, home), undefined, 'the database alone proves nothing');
   assert.equal(homeSpawn(record({ foreverdb: [{ uiMapId: 1435, x: 40, y: 18.2 }] }), { questStarts: [1393] }, home), undefined, 'he moved');
   assert.equal(homeSpawn(record(seen), { questStarts: [1393] }, { 1435: [[65.47, 18.16], [40, 40]] }), undefined, 'two spawns are two places');
