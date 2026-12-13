@@ -13,7 +13,7 @@ const STORE_MAP_SHARE = 0.02;
 const ZONE_LEVELS_ABOVE = 5;
 const MOVING_GIVER = { 5821: { kind: 'accept', why: 'Bodyguard for Hire: Cork Gizelton walks the Gizelton caravan path, and the arrow follows the path' } };
 const MEASURED_CROSSINGS = 7;
-const GREY_WORK = ['6981@34', '1221@34'];
+const GREY_WORK = ['6981@35', '1221@35'];
 const UNPLACED_MAPS = { 2548: 'Riverglades, a Forever zone RXPGuides\' cata map table lacks' };
 
 function questData() {

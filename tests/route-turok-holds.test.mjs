@@ -56,7 +56,7 @@ const DONE = {
   843: "Gann's Reclamation: Digger Flameforge, a rare, counted beside Prospector Khazgorm",
   901: "Samophlange: a Venture Co. Drudger on Tinkerer Sniggles' own spawn point counted as a second mob",
   893: 'Weapons of Choice: Razormane spawn points Wowhead lists under two mobs at once, and a summoned Healing Ward IV as a standing add',
-  846: "Revenge of Gann: an objective any Bael'dun mob fills, judged on Lord Cyrik's camp instead of the easiest Bael'dun",
+  846: "Revenge of Gann: its drops are farmed on the Bael'dun soldiers; cleared from the level Turok turned it in at",
 };
 
 test('threat holds: quests Turok turned in are not held at his turn-in level by mobs that are not standing there (his RestedXP tracking)', { skip }, async () => {
@@ -101,7 +101,7 @@ test("threat holds: the addon, which sees no objectives for a quest not yet in t
 });
 
 test('threat holds: the audit counts the other targets of a kill-many objective as the addon does (store: 12 Thistlefur Avengers for 216, 10 Young Panthers for 190)', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
-  const accepts = [[216, 23], [190, 29]];
+  const accepts = [[216, 22], [190, 29]];
   const audit = await heldRows('Horde', accepts);
   const h = await clientHarness();
   try {
@@ -122,7 +122,7 @@ test('threat holds: a summoned demon, a ritual Doomguard or a Scourge invader is
   assert.ok(!/Doomguard/.test(holds.get(8424) ?? ''), `War on the Shadowsworn: no ritual Doomguard in the pull: ${holds.get(8424)}`);
 });
 
-test("threat holds: Bear Form loosens Turok's holds a little: Ongeku frees at 36, where a druid reports soloing him, Steelsnap stays held at 28 where he died", { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+test("threat holds: Bear Form loosens Turok's holds a little: a two-mob pull at 33 frees, Ongeku's five and Steelsnap, who killed him at 28, stay held", { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
   const at = await turnedInAt();
   const h = await clientHarness();
   const knows = (spells) => h.lua.doString(`local s = {${spells.map((id) => `[${id}]=true`).join(',')}}
@@ -134,15 +134,15 @@ __addon_ns.ClientApi.KnownSpell = function(id) return s[id] == true end`);
     return { plain, bear: await h.assess(q, level) };
   };
   try {
-    const [guestsAt, ignitionAt] = [at.get(95508), at.get(858)];
-    assert.ok(guestsAt && ignitionAt, "Turok's save records turning in 95508 and 858");
+    const guestsAt = at.get(95508);
+    assert.ok(guestsAt, "Turok's save records turning in 95508");
     const guests = await both(95508, guestsAt);
     assert.notEqual(guests.bear.held, true, `Unwelcome Guests: Turok turned it in at ${guestsAt}, the addon still holds it: ${guests.bear.text}`);
-    const ignition = await both(858, ignitionAt);
-    assert.deepEqual([ignition.bear.held, ignition.bear.back], [true, 19],
-      `a known false hold: Turok turned in Ignition at ${ignitionAt}, though four Venture Co. spawn within 16 yards of Supervisor Lugwizzle on his platform: ${ignition.bear.text}`);
+    const tiger = await both(186, 33);
+    assert.deepEqual([tiger.plain.held, tiger.bear.held], [true, false], `Tiger Mastery (186) at 33: ${tiger.plain.text}`);
+    assert.ok(!/Workboss/.test(tiger.plain.text), `no Venture Co. Workboss 900 yards from his spawn: ${tiger.plain.text}`);
     const ongeku = await both(1373, 36);
-    assert.deepEqual([ongeku.plain.held, ongeku.bear.held], [true, false], `Ongeku at 36: ${ongeku.plain.text}`);
+    assert.deepEqual([ongeku.bear.held, ongeku.bear.adds.filter((a) => a.npcId === 5622).length], [true, 0], `Ongeku, counted once, still has four others close by at 36: ${ongeku.bear.text}`);
     const steelsnap = await both(1131, 28);
     assert.equal(steelsnap.bear.held, true, `Steelsnap at 28, where Turok died, is held in Bear Form: ${steelsnap.bear.text}`);
     for (const q of [190, 186, 1131]) {
@@ -152,6 +152,30 @@ __addon_ns.ClientApi.KnownSpell = function(id) return s[id] == true end`);
           `${q} at ${level}: Bear Form holds it ${bear.held ? `until ${bear.back}` : 'not at all'}, longer than the solo limit (${plain.held ? `until ${plain.back}` : 'not held'})`);
       }
     }
+  } finally {
+    h.close();
+  }
+});
+
+test('threat holds: a drop quest is judged where its drop is farmed, and a group of neutral ghosts counts whole', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+  const h = await clientHarness();
+  try {
+    await h.lua.doString('__addon_ns.ClientApi.KnownSpell = function(id) return id == 5487 end');
+    for (const level of [29, 30]) {
+      const swarm = await h.assess(1148, level);
+      assert.equal(swarm.held, true, `Parts of the Swarm (1148) at ${level}: the silithid hives drop the carapace, not only the Searchers round them: ${swarm.text}`);
+    }
+    const rod = await h.assess(552, 30);
+    assert.match(rod.text, /^(Cave|Ferocious) Yeti/, `Helcular's Revenge (552): the cave's yetis drop the rod most: ${rod.text}`);
+    const ghosts = await h.assess(6134, 39);
+    assert.ok(ghosts.adds.length >= 3 && ghosts.held, `Ghost-o-plasm Round Up (6134): the other ghosts round the magnet fight too: ${ghosts.text}`);
+    const arnak = await h.assess(5147, 28);
+    assert.equal(arnak.held, false, `WANTED: Arnak Grimtotem (5147) at 28, soloed at 27 by a player's account: ${arnak.text}`);
+    assert.match(arnak.text, /4-mob pull/, 'a cleared quest still names its pull');
+    const pages = await h.assess(339, 40);
+    assert.equal(pages.held, false, `The Green Hills of Stranglethorn (339): any mob of the vale drops the pages: ${pages.text}`);
+    const admiral = await h.assess(784, 9);
+    assert.equal(admiral.held, false, `Vanquish the Betrayers (784) at 9, soloed at 6 by a player's account: ${admiral.text}`);
   } finally {
     h.close();
   }

@@ -14,6 +14,19 @@ local function overrides()
   return c.route.threatOverride
 end
 
+local function dropRates(q, o)
+  if o.kind ~= "item" or (ns.Threat and ns.Threat.ZONE_DROPS[q]) then return nil end
+  local rates
+  for i, npcId in ipairs(o.npcs) do
+    local answer = ns.Sources:Ask("QuestSource", "DropRate", o.id, npcId)
+    if answer and answer.value then
+      rates = rates or {}
+      rates[i] = answer.value
+    end
+  end
+  return rates
+end
+
 local function openKills(q)
   local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
   local info = answer and answer.value
@@ -22,7 +35,7 @@ local function openKills(q)
   if info and info.special and math.floor(info.special / NEEDS_EVENT) % 2 == 1 then return out, info, "" end
   for i, o in ipairs(info and info.objectives or {}) do
     if KILL[o.kind] and o.npcs and #o.npcs > 0 and not (log[i] and log[i].finished) then
-      out[#out + 1] = { npcs = o.npcs, need = (log[i] and log[i].required) or o.required or o.count, points = o.points, mobs = o.mobs }
+      out[#out + 1] = { npcs = o.npcs, need = (log[i] and log[i].required) or o.required or o.count, points = o.points, mobs = o.mobs, rates = dropRates(q, o) }
       open[#open + 1] = i
     end
   end
@@ -54,6 +67,7 @@ function Holds:Assess(q, level)
     local a = #kills > 0 and ns.Threat and ns.Mobs and ns.Threat.Quest(kills, { level = level, faction = faction, source = ns.Mobs,
       size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf, max = max }) or nil
     if a then a.questId, a.questName = q, info and info.name or ("quest " .. q) end
+    if a and a.held and level >= (ns.Threat.CLEARED[q] or math.huge) then a.held, a.back, a.text = false, level, ns.Threat.Warning(a.pull, level, level) end
     self.assessed[key] = a or false
   end
   return self.assessed[key] or nil

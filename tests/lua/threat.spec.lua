@@ -372,6 +372,75 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
       { level = 28, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end })
     expect({ q.pull.target.name, q.held }).to_equal({ "Galak Mauler", false })
   end)
+
+  describe("a drop is judged on the easiest mobs that together yield it, drop rate times how many stand", function()
+    local CAMP = { { 1, 0.2, 0.2 }, { 2, 0.205, 0.2 }, { 2, 0.2, 0.205 }, { 1, 0.5, 0.5 }, { 2, 0.505, 0.5 }, { 2, 0.5, 0.505 }, { 3, 0.7, 0.7 }, { 3, 0.8, 0.8 } }
+    local POINTS = { { points = { { uiMapId = 9, x = 0.2, y = 0.2 }, { uiMapId = 9, x = 0.5, y = 0.5 } } },
+      { points = { { uiMapId = 9, x = 0.7, y = 0.7 }, { uiMapId = 9, x = 0.8, y = 0.8 } } } }
+    local CASES = {
+      { "the camp drops it 5 times as often", { 5, 1 }, "Steelsnap" },
+      { "the loner drops it 5 times as often", { 1, 5 }, "Galak Mauler" },
+      { "both yield it alike: the easiest", { 5, 4 }, "Galak Mauler" },
+      { "no source gives a rate: the easiest", nil, "Galak Mauler" },
+      { "a dropper without a rate is not the one farmed", { 5 }, "Steelsnap" },
+    }
+    for _, c in ipairs(CASES) do
+      it(c[1], function()
+        local q = T.Quest({ { npcs = { 1, 3 }, need = 1, mobs = POINTS, rates = c[2] } },
+          { level = 28, faction = "Horde", source = source(CAMP), size = function() return MAP_YARDS, MAP_YARDS end })
+        expect(q.pull.target.name).to_equal(c[3])
+      end)
+    end
+  end)
+
+  it("several light droppers stand in for the best one, and the hardest of them is the pull", function()
+    local spawns, npcs, mobs = { { 1, 0.2, 0.2 }, { 1, 0.205, 0.2 }, { 1, 0.2, 0.205 } }, { 1, 3, 6 }, {}
+    for i, at in ipairs({ { 0.2, 0.2 }, { 0.7, 0.7 }, { 0.9, 0.9 } }) do
+      mobs[i] = { points = { { uiMapId = 9, x = at[1], y = at[2] } } }
+      if i > 1 then spawns[#spawns + 1] = { npcs[i], at[1], at[2] } end
+    end
+    local q = T.Quest({ { npcs = npcs, need = 8, mobs = mobs, rates = { 10, 4, 4 } } },
+      { level = 28, faction = "Horde", source = source(spawns), size = function() return MAP_YARDS, MAP_YARDS end })
+    expect(q.pull.target.name).to_equal("Galak Mauler")
+  end)
+
+  it("a dropper far out of the player's reach sets no measure, however well it drops", function()
+    MOBS[20] = { id = 20, name = "Town Skunk", minLevel = 60, maxLevel = 60, rank = "normal", family = "Beast", react = { Horde = "hostile" } }
+    local at = function(x) return { points = { { uiMapId = 9, x = x, y = x } } } end
+    local q = T.Quest({ { npcs = { 3, 20 }, need = 8, mobs = { at(0.2), at(0.8) }, rates = { 5, 100 } } },
+      { level = 28, faction = "Horde", source = source({ { 3, 0.2, 0.2 }, { 20, 0.8, 0.8 } }), size = function() return MAP_YARDS, MAP_YARDS end })
+    MOBS[20] = nil
+    expect(q.pull.target.name).to_equal("Galak Mauler")
+  end)
+
+  it("a mob spawned once walks one of its lines at a time", function()
+    local input = { target = 3, spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28, faction = "Horde",
+      source = source({ { 3, 0.5, 0.5 } }, { { 1, 0.51, 0.2, 0.51, 0.8 }, { 1, 0.505, 0.2, 0.505, 0.8 } }) }
+    local count = 1
+    input.source.Spawns = function() local out = {} for i = 1, count do out[i] = { uiMapId = 9, x = 0.1, y = 0.1 } end return out end
+    local pull = T.Pull(input)
+    expect({ #pull.adds, math.floor(pull.adds[1].yards + 0.5) }).to_equal({ 1, 5 })
+    input.source, count = setmetatable({}, { __index = input.source }), 2
+    expect(#T.Pull(input).adds).to_equal(2)
+  end)
+
+  it("a neutral mob that comes in groups brings its own kin, one that does not comes alone", function()
+    local neutral = { Horde = "neutral", Alliance = "neutral" }
+    MOBS[40] = { id = 40, name = "Spectre", minLevel = 28, maxLevel = 28, rank = "normal", family = "Undead", react = neutral, grouped = true }
+    MOBS[41] = { id = 41, name = "Boar", minLevel = 28, maxLevel = 28, rank = "normal", family = "Boar", react = neutral }
+    local function at(id, other) return names(T.Pull({ target = id, spot = { uiMapId = 9, x = 0.5, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 28, faction = "Horde",
+      source = source({ { id, 0.5, 0.5 }, { id, 0.51, 0.5 }, { other, 0.5, 0.51 } }) })) end
+    expect({ at(40, 41), at(41, 40) }).to_equal({ { "Spectre" }, {} })
+  end)
+
+  it("names the strongest hostile patrol within 60 yards of a place, and how many more walk there", function()
+    MOBS[42] = { id = 42, name = "Giant", minLevel = 38, maxLevel = 39, rank = "elite", family = "Giant", react = { Horde = "hostile", Alliance = "hostile" } }
+    local function at(x, patrols) return T.PatrolNear({ spot = { uiMapId = 9, x = x, y = 0.5 }, width = MAP_YARDS, height = MAP_YARDS, level = 30, faction = "Horde", source = source({}, patrols) }, 60) end
+    local WALKS = { { 1, 0.5, 0.2, 0.5, 0.8 }, { 42, 0.5, 0.2, 0.5, 0.8 }, { 4, 0.5, 0.2, 0.5, 0.8 } }
+    local mob, yards, more = at(0.55, WALKS)
+    expect({ mob.name, math.floor(yards + 0.5), more }).to_equal({ "Giant", 50, 1 })
+    expect(at(0.57, WALKS) == nil).to_equal(true)
+  end)
 end)
 
 describe("What stands on a spot: the pull of the most dangerous mob that reaches it", function()

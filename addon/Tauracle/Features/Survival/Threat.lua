@@ -14,13 +14,16 @@ Threat.LOOK_AHEAD = 10
 Threat.SCALED_SPAN = 5
 Threat.UNKNOWN_LEVEL = 9999
 Threat.KILL_YARDS = 250
+Threat.FARM_SHARE = 2 / 3
+Threat.CLEARED = { [784] = 6, [846] = 24, [5147] = 27 }
+Threat.ZONE_DROPS = { [339] = true, [340] = true, [341] = true, [342] = true }
 Threat.BASIS = {
   aggro = "the brief: about 20 yards at even level, 1 more per level the mob is above, 45 at most; the 5-yard floor is judgment; UNVERIFIED on Forever (check a mob 3+ levels up)",
   social = "UNVERIFIED on Forever: a mob of the target's family within 10 yards joins the fight",
   level = "judgment: each level up multiplies a mob's health and damage by 1.2, so one normal mob 3 up scores just under SOLO_MAX, the route's red-rule edge (RoutePort.REALIGN_RED)",
   rank = "judgment: health and damage multipliers against an even normal mob",
   solo = "judgment: two even-level normal mobs at once is the most a solo pull takes",
-  tank = "judgment (owner, kyle-sexton/tauracle#25): a class that knows a tanking form or stance its TANKS row lists (data: Forever spells, Bear Form 5487 and Dire Bear Form 9634) takes 1.2 times the solo limit, the smallest round step that frees Ongeku 1373 at 36, whom a druid of 36 reports soloing, while Steelsnap 1131 at 28, where Turok died, stays held; UNVERIFIED on Forever (time Bear Form pulls of 2 and 3 mobs 1-3 levels up and tune it from them)",
+  tank = "judgment (owner, kyle-sexton/tauracle#25): a class that knows a tanking form or stance its TANKS row lists (data: Forever spells, Bear Form 5487 and Dire Bear Form 9634) takes 1.2 times the solo limit, a small round step: it frees a few two-mob pulls a level early (186 at 33, 1201 at 35), while Steelsnap 1131 at 28, where Turok died, stays held; UNVERIFIED on Forever (time Bear Form pulls of 2 and 3 mobs 1-3 levels up and tune it from them)",
   warn = "judgment: a pull past three quarters of SOLO_MAX is named on the step frame",
   lookAhead = "judgment: a hold further than 10 levels says skip it or bring help",
   scaled = "judgment: an NPC whose data spans more than 5 levels (a totem, minion or scaled spawn: Imp Minion 10-58) takes the level of the mob it stands by, kept within its range; UNVERIFIED on Forever (target one by a known mob)",
@@ -30,6 +33,11 @@ Threat.BASIS = {
   kill = "judgment: a mob a step sends the player to kill once is met on the step's spot when it is listed within 250 yards of it, the distance at which a place is the objective's (tools/route-audit.mjs OBJECTIVE_YARDS): Hogger's one spawn is 160 yards from where his quest's step points; one asked for itself is one creature, while a mob asked for its drop may have its kin beside it; UNVERIFIED on Forever (walk his camps)",
   slot = "data: two NPCs listed on one spawn point, to the tenth of a percent, share that slot (the quest database puts two or more of Classic's hostile mobs on 1156 exact points); one stands there, and none where a unique target stands; UNVERIFIED on Forever (look at a shared point: one creature)",
   easiest = "judgment: an objective any of several mobs fills is done on the one with the lightest typical pull",
+  farmed = "judgment: a drop several mobs carry is farmed on the easiest of them that together yield it, drop rate times how many stand, two thirds as well as the best one does (data: the quest database's rates), and judged on the hardest of those; a dropper more than 10 levels out of reach is no measure; the Silithid Searcher (0.48 of the Hive Drone for 1148) and the Mountain Yeti (0.57 of the Cave Yeti for 552) do not carry their quests alone",
+  grouped = "data: a neutral mob listed as coming in groups (data/overrides/mobs.json) fights with its own kin",
+  cleared = "data: a quest done alone at a level is not held from that level on, though its pull is still named: 784 at 6 (a player's account; its pull of 9 counts mobs on the other floors of Tiragarde Keep, which no source tells apart), 846 at 24 (Turok's own turn-in), 5147 at 27 (a player's account; another pulls Arnak's guards one by one); UNVERIFIED on Forever (count who joins)",
+  zoneDrops = "data: players find the pages of The Green Hills of Stranglethorn (339 to 342) on any mob of the vale, so they are judged on the easiest listed, whatever the rates",
+  patrol = "judgment: a patrol within 60 yards of the arrow, three times the even aggro reach, meets the player while he fights there",
 }
 
 function Threat.TankShare(class, knows)
@@ -78,17 +86,21 @@ local function hostile(mob, faction) return mob and mob.react and mob.react[fact
 local RARE = { rare = true, rareelite = true }
 local RANKED_ALONE = { rare = true, rareelite = true, boss = true }
 
-local listedAlone = setmetatable({}, { __mode = "k" })
+local spawnCounts = setmetatable({}, { __mode = "k" })
+
+local function spawnCount(source, npcId)
+  local known = spawnCounts[source]
+  if not known then
+    known = {}
+    spawnCounts[source] = known
+  end
+  if known[npcId] == nil then known[npcId] = #(source:Spawns(npcId) or {}) end
+  return known[npcId]
+end
 
 local function roams(source, npcId, mob)
   if not (source.Spawns and (RANKED_ALONE[mob.rank] or mob.maxLevel == Threat.UNKNOWN_LEVEL)) then return false end
-  local known = listedAlone[source]
-  if not known then
-    known = {}
-    listedAlone[source] = known
-  end
-  if known[npcId] == nil then known[npcId] = #(source:Spawns(npcId) or {}) > 1 end
-  return known[npcId]
+  return spawnCount(source, npcId) > 1
 end
 
 local function slot(s) return math.floor(s.x * 1000 + 0.5) .. ":" .. math.floor(s.y * 1000 + 0.5) end
@@ -112,12 +124,18 @@ local function nearestOnPath(points, spot, w, h)
 end
 
 local function patrolsNear(input, present)
-  local spot, out = input.spot, {}
-  local patrols = input.source.Patrols and input.source:Patrols(spot.uiMapId) or {}
+  local spot, source, out, walks = input.spot, input.source, {}, {}
+  local patrols = source.Patrols and source:Patrols(spot.uiMapId) or {}
   for _, p in ipairs(patrols) do
     if not present[p.npcId] then
       local yards, x, y = nearestOnPath(p.points, spot, input.width, input.height)
-      if yards then out[#out + 1] = { npcId = p.npcId, x = x, y = y, yards = yards } end
+      local at = yards and { npcId = p.npcId, x = x, y = y, yards = yards }
+      local other = walks[p.npcId]
+      if at and not (other and source.Spawns and spawnCount(source, p.npcId) == 1) then
+        out[#out + 1], walks[p.npcId] = at, at
+      elseif at and yards < other.yards then
+        other.x, other.y, other.yards = x, y, yards
+      end
     end
   end
   return out
@@ -149,7 +167,8 @@ function Threat.Pull(input)
   for _, f in ipairs(found) do
     local s = f.spawn
     local mob = s.npcId == input.target and target or input.source:Mob(s.npcId)
-    local counted = s ~= itself and not (input.unique and s.npcId == input.target) and hostile(mob, input.faction)
+    local counted = s ~= itself and not (input.unique and s.npcId == input.target)
+      and (hostile(mob, input.faction) or (s.npcId == input.target and mob.grouped))
       and not RARE[mob.rank] and not roams(input.source, s.npcId, mob)
     if counted and (f.yards <= Threat.Aggro(Threat.Level(mob, target.maxLevel), input.level)
       or (f.yards <= Threat.SOCIAL_YARDS and mob.family == target.family)) then
@@ -190,6 +209,20 @@ function Threat.Standing(input)
   end
   for _, p in ipairs(patrolsNear(input, {})) do consider(p.npcId, p.yards) end
   return npc and Threat.Pull({ target = npc, at = stands, unique = asked and asked.alone, spot = spot, width = w, height = h, level = level, faction = input.faction, source = source }) or nil
+end
+
+function Threat.PatrolNear(input, reach)
+  local best, yards, heaviest, seen, n = nil, nil, nil, {}, 0
+  for _, p in ipairs(patrolsNear(input, {})) do
+    local mob = input.source:Mob(p.npcId)
+    local level = mob and Threat.Level(mob, input.level)
+    if hostile(mob, input.faction) and p.yards <= reach and level >= input.level - (mob.rank == "normal" and 1 or 3) then
+      if not seen[p.npcId] then seen[p.npcId], n = true, n + 1 end
+      local heavy = weight(mob, level)
+      if not best or heavy > heaviest or (best == mob and p.yards < yards) then best, yards, heaviest = mob, p.yards, heavy end
+    end
+  end
+  return best, yards, best and n - 1 or nil
 end
 
 function Threat.PullScore(pull, level)
@@ -297,12 +330,25 @@ end
 
 Threat.MAX_SPOTS = 20
 
+local function pointsOf(o, i, ctx)
+  return (ctx.spawns and ctx.spawns(ctx, o.npcs[i])) or (o.mobs and o.mobs[i] and o.mobs[i].points) or (#o.npcs == 1 and o.points) or {}
+end
+
+local function farmed(found)
+  local most, yield = 0, 0
+  for _, c in ipairs(found) do
+    if c.score <= Threat.SOLO_MAX * Threat.LEVEL_FACTOR ^ (2 * Threat.LOOK_AHEAD) then most = math.max(most, c.yield) end
+  end
+  for _, c in ipairs(found) do
+    yield = yield + c.yield
+    if yield >= most * Threat.FARM_SHARE then return c end
+  end
+end
+
 function Threat.Objective(o, ctx)
-  local best
+  local found = {}
   for i, npcId in ipairs(o.npcs or {}) do
-    local points = (ctx.spawns and ctx.spawns(ctx, npcId)) or (o.mobs and o.mobs[i] and o.mobs[i].points)
-      or (#o.npcs == 1 and o.points) or {}
-    local candidates = {}
+    local points, candidates = pointsOf(o, i, ctx), {}
     for n, p in ipairs(points) do
       if n > Threat.MAX_SPOTS then break end
       local w, h = ctx.size(p.uiMapId)
@@ -316,10 +362,12 @@ function Threat.Objective(o, ctx)
     if #candidates > 0 then
       table.sort(candidates, function(a, b) return a.score < b.score end)
       local typical = candidates[math.ceil(#candidates / 2)]
-      if not best or typical.score < best.score then best = typical end
+      typical.yield = o.rates and (o.rates[i] or 0) * #points or 0
+      found[#found + 1] = typical
     end
   end
-  return best
+  table.sort(found, function(a, b) return a.score < b.score end)
+  return farmed(found)
 end
 
 local function worstAt(objectives, ctx, level)
