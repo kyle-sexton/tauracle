@@ -71850,6 +71850,114 @@
       ]
     }
   },
+  "2878": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:06.140Z",
+      "others": {
+        "questie": {
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1448,
+              "x": 0.404,
+              "y": 0.5671
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 174594,
+          "kind": "object",
+          "name": "Corrupted Songflower",
+          "points": [
+            {
+              "uiMapId": 1448,
+              "x": 0.632,
+              "y": 0.224
+            },
+            {
+              "uiMapId": 1448,
+              "x": 0.633,
+              "y": 0.226
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/2878",
+      "value": {
+        "id": 174594,
+        "kind": "object",
+        "name": "Corrupted Songflower",
+        "points": [
+          {
+            "uiMapId": 1448,
+            "x": 0.632,
+            "y": 0.224
+          },
+          {
+            "uiMapId": 1448,
+            "x": 0.633,
+            "y": 0.226
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:06.140Z",
+      "others": {
+        "questie": {
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1448,
+              "x": 0.404,
+              "y": 0.5671
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 174594,
+          "kind": "object",
+          "name": "Corrupted Songflower",
+          "points": [
+            {
+              "uiMapId": 1448,
+              "x": 0.632,
+              "y": 0.224
+            },
+            {
+              "uiMapId": 1448,
+              "x": 0.633,
+              "y": 0.226
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/2878",
+      "value": {
+        "id": 174594,
+        "kind": "object",
+        "name": "Corrupted Songflower",
+        "points": [
+          {
+            "uiMapId": 1448,
+            "x": 0.632,
+            "y": 0.224
+          },
+          {
+            "uiMapId": 1448,
+            "x": 0.633,
+            "y": 0.226
+          }
+        ]
+      }
+    }
+  },
   "2924": {
     "itemSource:9278": {
       "checkedAt": "2026-12-05T03:08:58.121Z",
@@ -88308,6 +88416,32 @@
     }
   },
   "3845": {
+    "location:item:11104": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 1449,
+          "x": 0.7095,
+          "y": 0.7643
+        }
+      ]
+    },
+    "location:item:11105": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 1449,
+          "x": 0.7095,
+          "y": 0.7643
+        }
+      ]
+    },
     "location:item:11106": {
       "checkedAt": "2026-12-05T03:53:02.857Z",
       "others": {},
@@ -93596,7 +93730,7 @@
   },
   "4118": {
     "end": {
-      "checkedAt": "2026-12-08T14:36:56.918Z",
+      "checkedAt": "2026-12-13T01:41:07.404Z",
       "others": {
         "questie": {
           "id": null,
@@ -93632,6 +93766,7 @@
           ]
         }
       },
+      "placedBy": "wowhead",
       "source": "foreverdb",
       "url": "https://api.foreverdb.net/api/v1/quests/4118",
       "value": {
@@ -93641,8 +93776,18 @@
         "points": [
           {
             "uiMapId": 1448,
-            "x": 0.506,
-            "y": 0.139
+            "x": 0.344,
+            "y": 0.522
+          },
+          {
+            "uiMapId": 1448,
+            "x": 0.344,
+            "y": 0.525
+          },
+          {
+            "uiMapId": 1448,
+            "x": 0.345,
+            "y": 0.522
           }
         ]
       }
@@ -97972,6 +98117,94 @@
           "name": "Cactus Apple"
         }
       ]
+    }
+  },
+  "4446": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:07.765Z",
+      "others": {
+        "questie": {
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1448,
+              "x": 0.5061,
+              "y": 0.1824
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 174607,
+          "kind": "object",
+          "name": "Corrupted Whipper Root",
+          "points": [
+            {
+              "uiMapId": 1448,
+              "x": 0.43,
+              "y": 0.469
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/4446",
+      "value": {
+        "id": 174607,
+        "kind": "object",
+        "name": "Corrupted Whipper Root",
+        "points": [
+          {
+            "uiMapId": 1448,
+            "x": 0.43,
+            "y": 0.469
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:07.765Z",
+      "others": {
+        "questie": {
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1448,
+              "x": 0.5061,
+              "y": 0.1824
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 174607,
+          "kind": "object",
+          "name": "Corrupted Whipper Root",
+          "points": [
+            {
+              "uiMapId": 1448,
+              "x": 0.43,
+              "y": 0.469
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/4446",
+      "value": {
+        "id": 174607,
+        "kind": "object",
+        "name": "Corrupted Whipper Root",
+        "points": [
+          {
+            "uiMapId": 1448,
+            "x": 0.43,
+            "y": 0.469
+          }
+        ]
+      }
     }
   },
   "4447": {
@@ -166416,6 +166649,62 @@
       ]
     }
   },
+  "6504": {
+    "location:item:16642": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 1440,
+          "x": 0.7769,
+          "y": 0.4643
+        },
+        {
+          "uiMapId": 1440,
+          "x": 0.8458,
+          "y": 0.6739
+        }
+      ]
+    },
+    "location:item:16643": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 1440,
+          "x": 0.3845,
+          "y": 0.3645
+        },
+        {
+          "uiMapId": 1440,
+          "x": 0.847,
+          "y": 0.6778
+        }
+      ]
+    },
+    "location:item:16644": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 1440,
+          "x": 0.7364,
+          "y": 0.6102
+        },
+        {
+          "uiMapId": 1440,
+          "x": 0.8496,
+          "y": 0.6796
+        }
+      ]
+    }
+  },
   "6545": {
     "location:item:16746": {
       "checkedAt": "2026-12-05T06:37:08.654Z",
@@ -175051,6 +175340,64 @@
           "name": "Wave Strider"
         }
       ]
+    }
+  },
+  "7023": {
+    "start": {
+      "checkedAt": "2026-12-13T01:41:10.506Z",
+      "others": {
+        "questie": {
+          "givers": [
+            13435
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6224,
+              "y": 0.7029
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 13435,
+          "kind": "npc",
+          "name": "Khole Jinglepocket",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.55,
+              "y": 0.592
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.55,
+              "y": 0.6
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/7023",
+      "value": {
+        "id": 13435,
+        "kind": "npc",
+        "name": "Khole Jinglepocket",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.55,
+            "y": 0.592
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.55,
+            "y": 0.6
+          }
+        ]
+      }
     }
   },
   "7026": {
@@ -183889,6 +184236,194 @@
           "name": "Kroshius' Infernal Core"
         }
       ]
+    }
+  },
+  "7621": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:10.945Z",
+      "others": {
+        "questie": {
+          "givers": [
+            14494
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.1721,
+              "y": 0.1279
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 14494,
+          "kind": "npc",
+          "name": "Eris Havenfire",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.208,
+              "y": 0.184
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/7621",
+      "value": {
+        "id": 14494,
+        "kind": "npc",
+        "name": "Eris Havenfire",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.208,
+            "y": 0.184
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:10.945Z",
+      "others": {
+        "questie": {
+          "givers": [
+            14494
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.1721,
+              "y": 0.1279
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 14494,
+          "kind": "npc",
+          "name": "Eris Havenfire",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.208,
+              "y": 0.184
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/7621",
+      "value": {
+        "id": 14494,
+        "kind": "npc",
+        "name": "Eris Havenfire",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.208,
+            "y": 0.184
+          }
+        ]
+      }
+    }
+  },
+  "7622": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:10.946Z",
+      "others": {
+        "questie": {
+          "givers": [
+            14494
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.1721,
+              "y": 0.1279
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 14494,
+          "kind": "npc",
+          "name": "Eris Havenfire",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.208,
+              "y": 0.184
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/7622",
+      "value": {
+        "id": 14494,
+        "kind": "npc",
+        "name": "Eris Havenfire",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.208,
+            "y": 0.184
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:10.946Z",
+      "others": {
+        "questie": {
+          "givers": [
+            14494
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.1721,
+              "y": 0.1279
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 14494,
+          "kind": "npc",
+          "name": "Eris Havenfire",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.208,
+              "y": 0.184
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/7622",
+      "value": {
+        "id": 14494,
+        "kind": "npc",
+        "name": "Eris Havenfire",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.208,
+            "y": 0.184
+          }
+        ]
+      }
     }
   },
   "7626": {
@@ -252644,6 +253179,72 @@
     }
   },
   "7848": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:11.669Z",
+      "others": {
+        "questie": {
+          "givers": [
+            14387
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1427,
+              "x": 0.3213,
+              "y": 0.947
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 14387,
+          "kind": "npc",
+          "name": "Lothos Riftwaker",
+          "points": [
+            {
+              "uiMapId": 1428,
+              "x": 0.264,
+              "y": 0.244
+            },
+            {
+              "uiMapId": 1428,
+              "x": 0.264,
+              "y": 0.246
+            },
+            {
+              "uiMapId": 1428,
+              "x": 0.266,
+              "y": 0.248
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/7848",
+      "value": {
+        "id": 14387,
+        "kind": "npc",
+        "name": "Lothos Riftwaker",
+        "points": [
+          {
+            "uiMapId": 1428,
+            "x": 0.264,
+            "y": 0.244
+          },
+          {
+            "uiMapId": 1428,
+            "x": 0.264,
+            "y": 0.246
+          },
+          {
+            "uiMapId": 1428,
+            "x": 0.266,
+            "y": 0.248
+          }
+        ]
+      }
+    },
     "itemSource:18412": {
       "checkedAt": "2026-12-05T07:33:42.221Z",
       "others": {},
@@ -252656,6 +253257,72 @@
           "name": "Core Fragment"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:11.669Z",
+      "others": {
+        "questie": {
+          "givers": [
+            14387
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1427,
+              "x": 0.3213,
+              "y": 0.947
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 14387,
+          "kind": "npc",
+          "name": "Lothos Riftwaker",
+          "points": [
+            {
+              "uiMapId": 1428,
+              "x": 0.264,
+              "y": 0.244
+            },
+            {
+              "uiMapId": 1428,
+              "x": 0.264,
+              "y": 0.246
+            },
+            {
+              "uiMapId": 1428,
+              "x": 0.266,
+              "y": 0.248
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/7848",
+      "value": {
+        "id": 14387,
+        "kind": "npc",
+        "name": "Lothos Riftwaker",
+        "points": [
+          {
+            "uiMapId": 1428,
+            "x": 0.264,
+            "y": 0.244
+          },
+          {
+            "uiMapId": 1428,
+            "x": 0.264,
+            "y": 0.246
+          },
+          {
+            "uiMapId": 1428,
+            "x": 0.266,
+            "y": 0.248
+          }
+        ]
+      }
     }
   },
   "7849": {
@@ -260578,6 +261245,160 @@
           "name": "Hive'Zora Hive Sister"
         }
       ]
+    }
+  },
+  "8311": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:12.567Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15310
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.5653,
+              "y": 0.5176
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15310,
+          "kind": "npc",
+          "name": "Jesper",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.474,
+              "y": 0.354
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.474,
+              "y": 0.356
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.476,
+              "y": 0.354
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.476,
+              "y": 0.356
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8311",
+      "value": {
+        "id": 15310,
+        "kind": "npc",
+        "name": "Jesper",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.474,
+            "y": 0.354
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.474,
+            "y": 0.356
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.476,
+            "y": 0.354
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.476,
+            "y": 0.356
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:12.567Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15310
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.5653,
+              "y": 0.5176
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15310,
+          "kind": "npc",
+          "name": "Jesper",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.474,
+              "y": 0.354
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.474,
+              "y": 0.356
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.476,
+              "y": 0.354
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.476,
+              "y": 0.356
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8311",
+      "value": {
+        "id": 15310,
+        "kind": "npc",
+        "name": "Jesper",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.474,
+            "y": 0.354
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.474,
+            "y": 0.356
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.476,
+            "y": 0.354
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.476,
+            "y": 0.356
+          }
+        ]
+      }
     }
   },
   "8318": {
@@ -299630,6 +300451,274 @@
       ]
     }
   },
+  "8646": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:13.945Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15562
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.3627,
+              "y": 0.6614
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15562,
+          "kind": "npc",
+          "name": "Elder Hammershout",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.208,
+              "y": 0.534
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.214,
+              "y": 0.538
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.216,
+              "y": 0.534
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.216,
+              "y": 0.54
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8646",
+      "value": {
+        "id": 15562,
+        "kind": "npc",
+        "name": "Elder Hammershout",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.208,
+            "y": 0.534
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.214,
+            "y": 0.538
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.216,
+            "y": 0.534
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.216,
+            "y": 0.54
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:13.945Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15562
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.3627,
+              "y": 0.6614
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15562,
+          "kind": "npc",
+          "name": "Elder Hammershout",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.208,
+              "y": 0.534
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.214,
+              "y": 0.538
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.216,
+              "y": 0.534
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.216,
+              "y": 0.54
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8646",
+      "value": {
+        "id": 15562,
+        "kind": "npc",
+        "name": "Elder Hammershout",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.208,
+            "y": 0.534
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.214,
+            "y": 0.538
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.216,
+            "y": 0.534
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.216,
+            "y": 0.54
+          }
+        ]
+      }
+    }
+  },
+  "8650": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:13.949Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15566
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7169,
+              "y": 0.5072
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15566,
+          "kind": "npc",
+          "name": "Elder Snowcrown",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.604
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.606
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8650",
+      "value": {
+        "id": 15566,
+        "kind": "npc",
+        "name": "Elder Snowcrown",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.604
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.606
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:13.949Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15566
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7169,
+              "y": 0.5072
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15566,
+          "kind": "npc",
+          "name": "Elder Snowcrown",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.604
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.606
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8650",
+      "value": {
+        "id": 15566,
+        "kind": "npc",
+        "name": "Elder Snowcrown",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.604
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.606
+          }
+        ]
+      }
+    }
+  },
   "8655": {
     "itemSource:20877": {
       "checkedAt": "2026-12-05T08:46:22.082Z",
@@ -310062,6 +311151,234 @@
           "name": "Bone Scarab"
         }
       ]
+    }
+  },
+  "8673": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:14.091Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15575
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1412,
+              "x": 0.4754,
+              "y": 0.5781
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15575,
+          "kind": "npc",
+          "name": "Elder Bloodhoof",
+          "points": [
+            {
+              "uiMapId": 1412,
+              "x": 0.484,
+              "y": 0.534
+            },
+            {
+              "uiMapId": 1412,
+              "x": 0.484,
+              "y": 0.536
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8673",
+      "value": {
+        "id": 15575,
+        "kind": "npc",
+        "name": "Elder Bloodhoof",
+        "points": [
+          {
+            "uiMapId": 1412,
+            "x": 0.484,
+            "y": 0.534
+          },
+          {
+            "uiMapId": 1412,
+            "x": 0.484,
+            "y": 0.536
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:14.091Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15575
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1412,
+              "x": 0.4754,
+              "y": 0.5781
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15575,
+          "kind": "npc",
+          "name": "Elder Bloodhoof",
+          "points": [
+            {
+              "uiMapId": 1412,
+              "x": 0.484,
+              "y": 0.534
+            },
+            {
+              "uiMapId": 1412,
+              "x": 0.484,
+              "y": 0.536
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8673",
+      "value": {
+        "id": 15575,
+        "kind": "npc",
+        "name": "Elder Bloodhoof",
+        "points": [
+          {
+            "uiMapId": 1412,
+            "x": 0.484,
+            "y": 0.534
+          },
+          {
+            "uiMapId": 1412,
+            "x": 0.484,
+            "y": 0.536
+          }
+        ]
+      }
+    }
+  },
+  "8688": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:14.105Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15592
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.3406,
+              "y": 0.641
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15592,
+          "kind": "npc",
+          "name": "Elder Windrun",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.394,
+              "y": 0.752
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.396,
+              "y": 0.754
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8688",
+      "value": {
+        "id": 15592,
+        "kind": "npc",
+        "name": "Elder Windrun",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.394,
+            "y": 0.752
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.396,
+            "y": 0.754
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:14.105Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15592
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.3406,
+              "y": 0.641
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15592,
+          "kind": "npc",
+          "name": "Elder Windrun",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.394,
+              "y": 0.752
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.396,
+              "y": 0.754
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8688",
+      "value": {
+        "id": 15592,
+        "kind": "npc",
+        "name": "Elder Windrun",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.394,
+            "y": 0.752
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.396,
+            "y": 0.754
+          }
+        ]
+      }
     }
   },
   "8689": {
@@ -331496,6 +332813,182 @@
       ]
     }
   },
+  "8796": {
+    "start": {
+      "checkedAt": "2026-12-13T01:41:14.643Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15708
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6151,
+              "y": 0.7061
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15708,
+          "kind": "npc",
+          "name": "Master Sergeant Maclure",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.542,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.542,
+              "y": 0.596
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.592
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.602
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8796",
+      "value": {
+        "id": 15708,
+        "kind": "npc",
+        "name": "Master Sergeant Maclure",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.542,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.542,
+            "y": 0.596
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.592
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.602
+          }
+        ]
+      }
+    }
+  },
+  "8797": {
+    "start": {
+      "checkedAt": "2026-12-13T01:41:14.644Z",
+      "others": {
+        "questie": {
+          "givers": [
+            15709
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1457,
+              "x": 0.391,
+              "y": 0.383
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 15709,
+          "kind": "npc",
+          "name": "Master Sergeant Moonshadow",
+          "points": [
+            {
+              "uiMapId": 1457,
+              "x": 0.414,
+              "y": 0.42
+            },
+            {
+              "uiMapId": 1457,
+              "x": 0.418,
+              "y": 0.402
+            },
+            {
+              "uiMapId": 1457,
+              "x": 0.418,
+              "y": 0.42
+            },
+            {
+              "uiMapId": 1457,
+              "x": 0.418,
+              "y": 0.428
+            },
+            {
+              "uiMapId": 1457,
+              "x": 0.42,
+              "y": 0.412
+            },
+            {
+              "uiMapId": 1457,
+              "x": 0.428,
+              "y": 0.418
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8797",
+      "value": {
+        "id": 15709,
+        "kind": "npc",
+        "name": "Master Sergeant Moonshadow",
+        "points": [
+          {
+            "uiMapId": 1457,
+            "x": 0.414,
+            "y": 0.42
+          },
+          {
+            "uiMapId": 1457,
+            "x": 0.418,
+            "y": 0.402
+          },
+          {
+            "uiMapId": 1457,
+            "x": 0.418,
+            "y": 0.42
+          },
+          {
+            "uiMapId": 1457,
+            "x": 0.418,
+            "y": 0.428
+          },
+          {
+            "uiMapId": 1457,
+            "x": 0.42,
+            "y": 0.412
+          },
+          {
+            "uiMapId": 1457,
+            "x": 0.428,
+            "y": 0.418
+          }
+        ]
+      }
+    }
+  },
   "8799": {
     "itemSource:8150": {
       "checkedAt": "2026-12-05T08:45:42.628Z",
@@ -334141,7 +335634,483 @@
       ]
     }
   },
+  "8897": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:14.942Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16002
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6171,
+              "y": 0.7548
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16002,
+          "kind": "npc",
+          "name": "Colara Dean",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.54,
+              "y": 0.65
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.542,
+              "y": 0.666
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.658
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.658
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.666
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8897",
+      "value": {
+        "id": 16002,
+        "kind": "npc",
+        "name": "Colara Dean",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.54,
+            "y": 0.65
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.542,
+            "y": 0.666
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.658
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.658
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.666
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:14.942Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16005
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6383,
+              "y": 0.7055
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16005,
+          "kind": "npc",
+          "name": "Lieutenant Jocryn Heldric",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.564,
+              "y": 0.602
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.568,
+              "y": 0.606
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.57,
+              "y": 0.598
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.572,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.576,
+              "y": 0.592
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.576,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8897",
+      "value": {
+        "id": 16005,
+        "kind": "npc",
+        "name": "Lieutenant Jocryn Heldric",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.564,
+            "y": 0.602
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.568,
+            "y": 0.606
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.57,
+            "y": 0.598
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.572,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.576,
+            "y": 0.592
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.576,
+            "y": 0.596
+          }
+        ]
+      }
+    }
+  },
+  "8898": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:14.943Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16002
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6171,
+              "y": 0.7548
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16002,
+          "kind": "npc",
+          "name": "Colara Dean",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.54,
+              "y": 0.65
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.542,
+              "y": 0.666
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.658
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.658
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.666
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8898",
+      "value": {
+        "id": 16002,
+        "kind": "npc",
+        "name": "Colara Dean",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.54,
+            "y": 0.65
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.542,
+            "y": 0.666
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.658
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.658
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.666
+          }
+        ]
+      }
+    }
+  },
+  "8899": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:14.944Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16002
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6171,
+              "y": 0.7548
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16002,
+          "kind": "npc",
+          "name": "Colara Dean",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.54,
+              "y": 0.65
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.542,
+              "y": 0.666
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.658
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.658
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.666
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8899",
+      "value": {
+        "id": 16002,
+        "kind": "npc",
+        "name": "Colara Dean",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.54,
+            "y": 0.65
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.542,
+            "y": 0.666
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.658
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.658
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.666
+          }
+        ]
+      }
+    }
+  },
   "8903": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:14.947Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16105
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6192,
+              "y": 0.7496
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16105,
+          "kind": "npc",
+          "name": "Aristan Mottar",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.656
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.656
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.548,
+              "y": 0.644
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8903",
+      "value": {
+        "id": 16105,
+        "kind": "npc",
+        "name": "Aristan Mottar",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.656
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.656
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.548,
+            "y": 0.644
+          }
+        ]
+      }
+    },
     "location:item:22143": {
       "checkedAt": "2026-12-05T09:17:00.051Z",
       "others": {},
@@ -334189,6 +336158,92 @@
           "y": 0.396
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:14.947Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16105
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6192,
+              "y": 0.7496
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16105,
+          "kind": "npc",
+          "name": "Aristan Mottar",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.656
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.656
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.548,
+              "y": 0.644
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/8903",
+      "value": {
+        "id": 16105,
+        "kind": "npc",
+        "name": "Aristan Mottar",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.656
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.656
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.548,
+            "y": 0.644
+          }
+        ]
+      }
     }
   },
   "8905": {
@@ -338118,6 +340173,480 @@
           "name": "Ras Frostwhisper"
         }
       ]
+    }
+  },
+  "9024": {
+    "start": {
+      "checkedAt": "2026-12-13T01:41:15.722Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16105
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6192,
+              "y": 0.7496
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16105,
+          "kind": "npc",
+          "name": "Aristan Mottar",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.656
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.656
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.548,
+              "y": 0.644
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9024",
+      "value": {
+        "id": 16105,
+        "kind": "npc",
+        "name": "Aristan Mottar",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.656
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.656
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.548,
+            "y": 0.644
+          }
+        ]
+      }
+    }
+  },
+  "9025": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:15.723Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16105
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6192,
+              "y": 0.7496
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16105,
+          "kind": "npc",
+          "name": "Aristan Mottar",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.656
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.656
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.548,
+              "y": 0.644
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9025",
+      "value": {
+        "id": 16105,
+        "kind": "npc",
+        "name": "Aristan Mottar",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.656
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.656
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.548,
+            "y": 0.644
+          }
+        ]
+      }
+    }
+  },
+  "9026": {
+    "start": {
+      "checkedAt": "2026-12-13T01:41:15.724Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16105
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6192,
+              "y": 0.7496
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16105,
+          "kind": "npc",
+          "name": "Aristan Mottar",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.544,
+              "y": 0.656
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.654
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.546,
+              "y": 0.656
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.548,
+              "y": 0.644
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9026",
+      "value": {
+        "id": 16105,
+        "kind": "npc",
+        "name": "Aristan Mottar",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.544,
+            "y": 0.656
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.654
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.546,
+            "y": 0.656
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.548,
+            "y": 0.644
+          }
+        ]
+      }
+    }
+  },
+  "9027": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:15.725Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16106
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.505,
+              "y": 0.6078
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16106,
+          "kind": "npc",
+          "name": "Evert Sorisam",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.398,
+              "y": 0.468
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9027",
+      "value": {
+        "id": 16106,
+        "kind": "npc",
+        "name": "Evert Sorisam",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.398,
+            "y": 0.468
+          }
+        ]
+      }
+    }
+  },
+  "9028": {
+    "start": {
+      "checkedAt": "2026-12-13T01:41:15.726Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16106
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.505,
+              "y": 0.6078
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16106,
+          "kind": "npc",
+          "name": "Evert Sorisam",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.398,
+              "y": 0.468
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9028",
+      "value": {
+        "id": 16106,
+        "kind": "npc",
+        "name": "Evert Sorisam",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.398,
+            "y": 0.468
+          }
+        ]
+      }
+    }
+  },
+  "9033": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:15.731Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16115
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7172,
+              "y": 0.4859
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16115,
+          "kind": "npc",
+          "name": "Commander Eligor Dawnbringer",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9033",
+      "value": {
+        "id": 16115,
+        "kind": "npc",
+        "name": "Commander Eligor Dawnbringer",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:15.731Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16115
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7172,
+              "y": 0.4859
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16115,
+          "kind": "npc",
+          "name": "Commander Eligor Dawnbringer",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9033",
+      "value": {
+        "id": 16115,
+        "kind": "npc",
+        "name": "Commander Eligor Dawnbringer",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
     }
   },
   "9034": {
@@ -351877,6 +354406,100 @@
       ]
     }
   },
+  "9085": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.167Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16361
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7115,
+              "y": 0.5061
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16361,
+          "kind": "npc",
+          "name": "Commander Thomas Helleran",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.808,
+              "y": 0.602
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9085",
+      "value": {
+        "id": 16361,
+        "kind": "npc",
+        "name": "Commander Thomas Helleran",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.808,
+            "y": 0.602
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.167Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16361
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7115,
+              "y": 0.5061
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16361,
+          "kind": "npc",
+          "name": "Commander Thomas Helleran",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.808,
+              "y": 0.602
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9085",
+      "value": {
+        "id": 16361,
+        "kind": "npc",
+        "name": "Commander Thomas Helleran",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.808,
+            "y": 0.602
+          }
+        ]
+      }
+    }
+  },
   "9086": {
     "itemSource:20725": {
       "checkedAt": "2026-12-05T09:43:46.808Z",
@@ -362898,7 +365521,121 @@
       ]
     }
   },
+  "9120": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.538Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16113
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7166,
+              "y": 0.4858
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16113,
+          "kind": "npc",
+          "name": "Father Inigo Montoy",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9120",
+      "value": {
+        "id": 16113,
+        "kind": "npc",
+        "name": "Father Inigo Montoy",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
+    }
+  },
   "9121": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.545Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16116
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.717,
+              "y": 0.4869
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16116,
+          "kind": "npc",
+          "name": "Archmage Angela Dosantos",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9121",
+      "value": {
+        "id": 16116,
+        "kind": "npc",
+        "name": "Archmage Angela Dosantos",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
+    },
     "itemSource:20725": {
       "checkedAt": "2026-12-05T09:43:46.808Z",
       "others": {},
@@ -362911,9 +365648,121 @@
           "name": "Razorgore the Untamed"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.545Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16116
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.717,
+              "y": 0.4869
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16116,
+          "kind": "npc",
+          "name": "Archmage Angela Dosantos",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9121",
+      "value": {
+        "id": 16116,
+        "kind": "npc",
+        "name": "Archmage Angela Dosantos",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
     }
   },
   "9122": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.549Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16116
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.717,
+              "y": 0.4869
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16116,
+          "kind": "npc",
+          "name": "Archmage Angela Dosantos",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9122",
+      "value": {
+        "id": 16116,
+        "kind": "npc",
+        "name": "Archmage Angela Dosantos",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
+    },
     "itemSource:20725": {
       "checkedAt": "2026-12-05T09:43:46.808Z",
       "others": {},
@@ -362926,9 +365775,235 @@
           "name": "Razorgore the Untamed"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.549Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16116
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.717,
+              "y": 0.4869
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16116,
+          "kind": "npc",
+          "name": "Archmage Angela Dosantos",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9122",
+      "value": {
+        "id": 16116,
+        "kind": "npc",
+        "name": "Archmage Angela Dosantos",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
+    }
+  },
+  "9123": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.551Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16116
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.717,
+              "y": 0.4869
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16116,
+          "kind": "npc",
+          "name": "Archmage Angela Dosantos",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9123",
+      "value": {
+        "id": 16116,
+        "kind": "npc",
+        "name": "Archmage Angela Dosantos",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.551Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16116
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.717,
+              "y": 0.4869
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16116,
+          "kind": "npc",
+          "name": "Archmage Angela Dosantos",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9123",
+      "value": {
+        "id": 16116,
+        "kind": "npc",
+        "name": "Archmage Angela Dosantos",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
     }
   },
   "9124": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.556Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16132
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7169,
+              "y": 0.4894
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16132,
+          "kind": "npc",
+          "name": "Huntsman Leopold",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.584
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.584
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9124",
+      "value": {
+        "id": 16132,
+        "kind": "npc",
+        "name": "Huntsman Leopold",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.584
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.584
+          }
+        ]
+      }
+    },
     "itemSource:22525": {
       "checkedAt": "2026-12-05T09:56:47.075Z",
       "others": {
@@ -363009,6 +366084,62 @@
           "name": "Nerubian Overseer"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.556Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16132
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7169,
+              "y": 0.4894
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16132,
+          "kind": "npc",
+          "name": "Huntsman Leopold",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.584
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.584
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9124",
+      "value": {
+        "id": 16132,
+        "kind": "npc",
+        "name": "Huntsman Leopold",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.584
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.584
+          }
+        ]
+      }
     }
   },
   "9125": {
@@ -363095,6 +366226,52 @@
     }
   },
   "9126": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.564Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16131
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7162,
+              "y": 0.4891
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16131,
+          "kind": "npc",
+          "name": "Rohan the Assassin",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.584
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9126",
+      "value": {
+        "id": 16131,
+        "kind": "npc",
+        "name": "Rohan the Assassin",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.584
+          }
+        ]
+      }
+    },
     "itemSource:22526": {
       "checkedAt": "2026-12-05T09:57:07.400Z",
       "others": {
@@ -363315,6 +366492,52 @@
           "name": "Lord Blackwood"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.564Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16131
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7162,
+              "y": 0.4891
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16131,
+          "kind": "npc",
+          "name": "Rohan the Assassin",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.584
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9126",
+      "value": {
+        "id": 16131,
+        "kind": "npc",
+        "name": "Rohan the Assassin",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.584
+          }
+        ]
+      }
     }
   },
   "9127": {
@@ -363541,6 +366764,62 @@
     }
   },
   "9128": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.572Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16116
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.717,
+              "y": 0.4869
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16116,
+          "kind": "npc",
+          "name": "Archmage Angela Dosantos",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9128",
+      "value": {
+        "id": 16116,
+        "kind": "npc",
+        "name": "Archmage Angela Dosantos",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
+    },
     "itemSource:22527": {
       "checkedAt": "2026-12-05T09:57:27.396Z",
       "others": {
@@ -365614,6 +368893,62 @@
           "y": 0.2574
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.572Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16116
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.717,
+              "y": 0.4869
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16116,
+          "kind": "npc",
+          "name": "Archmage Angela Dosantos",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.814,
+              "y": 0.582
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.582
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9128",
+      "value": {
+        "id": 16116,
+        "kind": "npc",
+        "name": "Archmage Angela Dosantos",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.814,
+            "y": 0.582
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.582
+          }
+        ]
+      }
     }
   },
   "9129": {
@@ -367693,6 +371028,52 @@
     }
   },
   "9131": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.581Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16112
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7195,
+              "y": 0.4852
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16112,
+          "kind": "npc",
+          "name": "Korfax, Champion of the Light",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.58
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9131",
+      "value": {
+        "id": 16112,
+        "kind": "npc",
+        "name": "Korfax, Champion of the Light",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.58
+          }
+        ]
+      }
+    },
     "itemSource:22528": {
       "checkedAt": "2026-12-05T09:57:53.732Z",
       "others": {
@@ -368795,6 +372176,52 @@
           "name": "Dark Iron Kidnapper"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.581Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16112
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7195,
+              "y": 0.4852
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16112,
+          "kind": "npc",
+          "name": "Korfax, Champion of the Light",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.58
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9131",
+      "value": {
+        "id": 16112,
+        "kind": "npc",
+        "name": "Korfax, Champion of the Light",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.58
+          }
+        ]
+      }
     }
   },
   "9132": {
@@ -369903,6 +373330,52 @@
     }
   },
   "9136": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.594Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16135
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7141,
+              "y": 0.4935
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16135,
+          "kind": "npc",
+          "name": "Rayne",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.812,
+              "y": 0.59
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9136",
+      "value": {
+        "id": 16135,
+        "kind": "npc",
+        "name": "Rayne",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.812,
+            "y": 0.59
+          }
+        ]
+      }
+    },
     "itemSource:22529": {
       "checkedAt": "2026-12-05T09:58:13.013Z",
       "others": {
@@ -370075,6 +373548,52 @@
           "name": "Petrified Guardian"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.594Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16135
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7141,
+              "y": 0.4935
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16135,
+          "kind": "npc",
+          "name": "Rayne",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.812,
+              "y": 0.59
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9136",
+      "value": {
+        "id": 16135,
+        "kind": "npc",
+        "name": "Rayne",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.812,
+            "y": 0.59
+          }
+        ]
+      }
     }
   },
   "9137": {
@@ -370252,6 +373771,262 @@
       ]
     }
   },
+  "9141": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.601Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16212
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7128,
+              "y": 0.4804
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16212,
+          "kind": "npc",
+          "name": "Dispatch Commander Metz",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.574
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.576
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9141",
+      "value": {
+        "id": 16212,
+        "kind": "npc",
+        "name": "Dispatch Commander Metz",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.574
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.576
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.601Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16212
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7128,
+              "y": 0.4804
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16212,
+          "kind": "npc",
+          "name": "Dispatch Commander Metz",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.574
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.576
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9141",
+      "value": {
+        "id": 16212,
+        "kind": "npc",
+        "name": "Dispatch Commander Metz",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.574
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.576
+          }
+        ]
+      }
+    }
+  },
+  "9153": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.607Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16361
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7115,
+              "y": 0.5061
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16361,
+          "kind": "npc",
+          "name": "Commander Thomas Helleran",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.808,
+              "y": 0.602
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9153",
+      "value": {
+        "id": 16361,
+        "kind": "npc",
+        "name": "Commander Thomas Helleran",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.808,
+            "y": 0.602
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.607Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16361
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7115,
+              "y": 0.5061
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16361,
+          "kind": "npc",
+          "name": "Commander Thomas Helleran",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.808,
+              "y": 0.602
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9153",
+      "value": {
+        "id": 16361,
+        "kind": "npc",
+        "name": "Commander Thomas Helleran",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.808,
+            "y": 0.602
+          }
+        ]
+      }
+    }
+  },
+  "9154": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.608Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16281
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7115,
+              "y": 0.5055
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16281,
+          "kind": "npc",
+          "name": "Keeper of the Rolls",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.808,
+              "y": 0.602
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9154",
+      "value": {
+        "id": 16281,
+        "kind": "npc",
+        "name": "Keeper of the Rolls",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.808,
+            "y": 0.602
+          }
+        ]
+      }
+    }
+  },
   "9165": {
     "location:npc:16254": {
       "checkedAt": "2026-12-05T09:59:02.697Z",
@@ -370275,7 +374050,147 @@
       ]
     }
   },
+  "9229": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.639Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16112
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7195,
+              "y": 0.4852
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16112,
+          "kind": "npc",
+          "name": "Korfax, Champion of the Light",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.58
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9229",
+      "value": {
+        "id": 16112,
+        "kind": "npc",
+        "name": "Korfax, Champion of the Light",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.58
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.639Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16112
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7195,
+              "y": 0.4852
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16112,
+          "kind": "npc",
+          "name": "Korfax, Champion of the Light",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.58
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9229",
+      "value": {
+        "id": 16112,
+        "kind": "npc",
+        "name": "Korfax, Champion of the Light",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.58
+          }
+        ]
+      }
+    }
+  },
   "9230": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.645Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16112
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7195,
+              "y": 0.4852
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16112,
+          "kind": "npc",
+          "name": "Korfax, Champion of the Light",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.58
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9230",
+      "value": {
+        "id": 16112,
+        "kind": "npc",
+        "name": "Korfax, Champion of the Light",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.58
+          }
+        ]
+      }
+    },
     "itemSource:22682": {
       "checkedAt": "2026-12-06T17:29:44.758Z",
       "others": {},
@@ -370308,9 +374223,111 @@
           "name": "Gothik the Harvester"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.645Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16112
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7195,
+              "y": 0.4852
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16112,
+          "kind": "npc",
+          "name": "Korfax, Champion of the Light",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.816,
+              "y": 0.58
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9230",
+      "value": {
+        "id": 16112,
+        "kind": "npc",
+        "name": "Korfax, Champion of the Light",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.816,
+            "y": 0.58
+          }
+        ]
+      }
     }
   },
   "9232": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.748Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9232",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
+    },
     "itemSource:22682": {
       "checkedAt": "2026-12-06T17:29:44.758Z",
       "others": {},
@@ -370457,9 +374474,179 @@
           "name": "Lord Skwol"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.748Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9232",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
+    }
+  },
+  "9233": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.751Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9233",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9234": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.759Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9234",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
+    },
     "itemSource:22682": {
       "checkedAt": "2026-12-06T17:29:44.758Z",
       "others": {},
@@ -370606,9 +374793,121 @@
           "name": "Lord Skwol"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.759Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9234",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9235": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.767Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9235",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
+    },
     "itemSource:22682": {
       "checkedAt": "2026-12-06T17:29:44.758Z",
       "others": {},
@@ -370755,9 +375054,121 @@
           "name": "Lord Skwol"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.767Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9235",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9236": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.775Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9236",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
+    },
     "itemSource:22682": {
       "checkedAt": "2026-12-06T17:29:44.758Z",
       "others": {},
@@ -370904,9 +375315,121 @@
           "name": "Lord Skwol"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.775Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9236",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9237": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.784Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9237",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
+    },
     "itemSource:14227": {
       "checkedAt": "2026-12-05T10:02:03.681Z",
       "others": {
@@ -371326,6 +375849,62 @@
           "y": 0.432
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.784Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9237",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9238": {
@@ -371748,6 +376327,62 @@
           "y": 0.432
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.794Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9238",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9239": {
@@ -372170,6 +376805,62 @@
           "y": 0.432
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.804Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9239",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9240": {
@@ -372592,9 +377283,121 @@
           "y": 0.432
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.815Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9240",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9241": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.823Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9241",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
+    },
     "itemSource:22682": {
       "checkedAt": "2026-12-06T17:29:44.758Z",
       "others": {},
@@ -372741,9 +377544,121 @@
           "name": "Lord Skwol"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.823Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9241",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9242": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.830Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9242",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
+    },
     "itemSource:22682": {
       "checkedAt": "2026-12-06T17:29:44.758Z",
       "others": {},
@@ -372890,6 +377805,62 @@
           "name": "Lord Skwol"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.830Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9242",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9243": {
@@ -373039,9 +378010,121 @@
           "name": "Lord Skwol"
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.843Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9243",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9244": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.851Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9244",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
+    },
     "itemSource:15408": {
       "checkedAt": "2026-12-06T17:30:05.343Z",
       "others": {},
@@ -374044,9 +379127,121 @@
           "y": 0
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.851Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9244",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9245": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.858Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9245",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
+    },
     "itemSource:15408": {
       "checkedAt": "2026-12-06T17:30:05.343Z",
       "others": {},
@@ -375049,6 +380244,62 @@
           "y": 0
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.858Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9245",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9246": {
@@ -376054,6 +381305,62 @@
           "y": 0
         }
       ]
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.866Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16376
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7124,
+              "y": 0.499
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16376,
+          "kind": "npc",
+          "name": "Craftsman Wilhelm",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.81,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9246",
+      "value": {
+        "id": 16376,
+        "kind": "npc",
+        "name": "Craftsman Wilhelm",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.81,
+            "y": 0.596
+          }
+        ]
+      }
     }
   },
   "9259": {
@@ -377269,6 +382576,254 @@
           "name": "Large Mithril Bound Chest"
         }
       ]
+    }
+  },
+  "9260": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.881Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16478
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6904,
+              "y": 0.8293
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16478,
+          "kind": "npc",
+          "name": "Lieutenant Orrin",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.634,
+              "y": 0.754
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.634,
+              "y": 0.756
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.638,
+              "y": 0.754
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.638,
+              "y": 0.756
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9260",
+      "value": {
+        "id": 16478,
+        "kind": "npc",
+        "name": "Lieutenant Orrin",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.634,
+            "y": 0.754
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.634,
+            "y": 0.756
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.638,
+            "y": 0.754
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.638,
+            "y": 0.756
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.881Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16478
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.6904,
+              "y": 0.8293
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16478,
+          "kind": "npc",
+          "name": "Lieutenant Orrin",
+          "points": [
+            {
+              "uiMapId": 1453,
+              "x": 0.634,
+              "y": 0.754
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.634,
+              "y": 0.756
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.638,
+              "y": 0.754
+            },
+            {
+              "uiMapId": 1453,
+              "x": 0.638,
+              "y": 0.756
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9260",
+      "value": {
+        "id": 16478,
+        "kind": "npc",
+        "name": "Lieutenant Orrin",
+        "points": [
+          {
+            "uiMapId": 1453,
+            "x": 0.634,
+            "y": 0.754
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.634,
+            "y": 0.756
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.638,
+            "y": 0.754
+          },
+          {
+            "uiMapId": 1453,
+            "x": 0.638,
+            "y": 0.756
+          }
+        ]
+      }
+    }
+  },
+  "9261": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:16.883Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16484
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1455,
+              "x": 0.53,
+              "y": 0.35
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16484,
+          "kind": "npc",
+          "name": "Lieutenant Nevell",
+          "points": [
+            {
+              "uiMapId": 1426,
+              "x": 0.53,
+              "y": 0.35
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9261",
+      "value": {
+        "id": 16484,
+        "kind": "npc",
+        "name": "Lieutenant Nevell",
+        "points": [
+          {
+            "uiMapId": 1426,
+            "x": 0.53,
+            "y": 0.35
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:16.883Z",
+      "others": {
+        "questie": {
+          "givers": [
+            16484
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1455,
+              "x": 0.53,
+              "y": 0.35
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 16484,
+          "kind": "npc",
+          "name": "Lieutenant Nevell",
+          "points": [
+            {
+              "uiMapId": 1426,
+              "x": 0.53,
+              "y": 0.35
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9261",
+      "value": {
+        "id": 16484,
+        "kind": "npc",
+        "name": "Lieutenant Nevell",
+        "points": [
+          {
+            "uiMapId": 1426,
+            "x": 0.53,
+            "y": 0.35
+          }
+        ]
+      }
     }
   },
   "9266": {
@@ -383093,6 +388648,234 @@
           "y": 0.242
         }
       ]
+    }
+  },
+  "9664": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:17.094Z",
+      "others": {
+        "questie": {
+          "givers": [
+            17069
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7151,
+              "y": 0.4966
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 17069,
+          "kind": "npc",
+          "name": "Emmisary Whitebeard",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.812,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.812,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9664",
+      "value": {
+        "id": 17069,
+        "kind": "npc",
+        "name": "Emmisary Whitebeard",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.812,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.812,
+            "y": 0.596
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:17.094Z",
+      "others": {
+        "questie": {
+          "givers": [
+            17069
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7151,
+              "y": 0.4966
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 17069,
+          "kind": "npc",
+          "name": "Emmisary Whitebeard",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.812,
+              "y": 0.594
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.812,
+              "y": 0.596
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9664",
+      "value": {
+        "id": 17069,
+        "kind": "npc",
+        "name": "Emmisary Whitebeard",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.812,
+            "y": 0.594
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.812,
+            "y": 0.596
+          }
+        ]
+      }
+    }
+  },
+  "9665": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:17.098Z",
+      "others": {
+        "questie": {
+          "givers": [
+            17072
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7037,
+              "y": 0.4794
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 17072,
+          "kind": "npc",
+          "name": "Emmisary Gormok",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.8,
+              "y": 0.574
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.8,
+              "y": 0.576
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9665",
+      "value": {
+        "id": 17072,
+        "kind": "npc",
+        "name": "Emmisary Gormok",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.8,
+            "y": 0.574
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.8,
+            "y": 0.576
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:17.098Z",
+      "others": {
+        "questie": {
+          "givers": [
+            17072
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.7037,
+              "y": 0.4794
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 17072,
+          "kind": "npc",
+          "name": "Emmisary Gormok",
+          "points": [
+            {
+              "uiMapId": 1423,
+              "x": 0.8,
+              "y": 0.574
+            },
+            {
+              "uiMapId": 1423,
+              "x": 0.8,
+              "y": 0.576
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/9665",
+      "value": {
+        "id": 17072,
+        "kind": "npc",
+        "name": "Emmisary Gormok",
+        "points": [
+          {
+            "uiMapId": 1423,
+            "x": 0.8,
+            "y": 0.574
+          },
+          {
+            "uiMapId": 1423,
+            "x": 0.8,
+            "y": 0.576
+          }
+        ]
+      }
     }
   },
   "65610": {
@@ -398516,6 +404299,45 @@
     }
   },
   "93747": {
+    "location:npc:262036": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 2482,
+          "x": 0.6644,
+          "y": 0.7875
+        }
+      ]
+    },
+    "location:npc:266886": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 2482,
+          "x": 0.6646,
+          "y": 0.8315
+        }
+      ]
+    },
+    "location:npc:266887": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 2482,
+          "x": 0.6287,
+          "y": 0.8263
+        }
+      ]
+    },
     "objectives": {
       "checkedAt": "2026-12-05T11:41:21.236Z",
       "others": {
@@ -407446,6 +413268,666 @@
       ]
     }
   },
+  "94817": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:20.062Z",
+      "others": {
+        "questie": {
+          "givers": [
+            258785
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1426,
+              "x": 0.5505,
+              "y": 0.2238
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.2459,
+              "y": 0.1
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 258785,
+          "kind": "npc",
+          "name": "High Priestess Mims",
+          "points": [
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.1
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.104
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/94817",
+      "value": {
+        "id": 258785,
+        "kind": "npc",
+        "name": "High Priestess Mims",
+        "points": [
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.1
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.104
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:20.062Z",
+      "others": {
+        "questie": {
+          "givers": [
+            258785
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1426,
+              "x": 0.5505,
+              "y": 0.2238
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.2459,
+              "y": 0.1
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 258785,
+          "kind": "npc",
+          "name": "High Priestess Mims",
+          "points": [
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.1
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.104
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/94817",
+      "value": {
+        "id": 258785,
+        "kind": "npc",
+        "name": "High Priestess Mims",
+        "points": [
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.1
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.104
+          }
+        ]
+      }
+    }
+  },
+  "94818": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:20.064Z",
+      "others": {
+        "questie": {
+          "givers": [
+            258785
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1426,
+              "x": 0.5505,
+              "y": 0.2238
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.2459,
+              "y": 0.1
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 258785,
+          "kind": "npc",
+          "name": "High Priestess Mims",
+          "points": [
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.1
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.104
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/94818",
+      "value": {
+        "id": 258785,
+        "kind": "npc",
+        "name": "High Priestess Mims",
+        "points": [
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.1
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.104
+          }
+        ]
+      }
+    },
+    "start": {
+      "checkedAt": "2026-12-13T01:41:20.064Z",
+      "others": {
+        "questie": {
+          "givers": [
+            258785
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1426,
+              "x": 0.5505,
+              "y": 0.2238
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.2459,
+              "y": 0.1
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 258785,
+          "kind": "npc",
+          "name": "High Priestess Mims",
+          "points": [
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.1
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.104
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/94818",
+      "value": {
+        "id": 258785,
+        "kind": "npc",
+        "name": "High Priestess Mims",
+        "points": [
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.1
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.104
+          }
+        ]
+      }
+    }
+  },
+  "94819": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:20.065Z",
+      "others": {
+        "questie": {
+          "givers": [
+            258785
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1426,
+              "x": 0.5505,
+              "y": 0.2238
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.2459,
+              "y": 0.1
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 258785,
+          "kind": "npc",
+          "name": "High Priestess Mims",
+          "points": [
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.1
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.104
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/94819",
+      "value": {
+        "id": 258785,
+        "kind": "npc",
+        "name": "High Priestess Mims",
+        "points": [
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.1
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.104
+          }
+        ]
+      }
+    }
+  },
+  "94821": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:20.068Z",
+      "others": {
+        "questie": {
+          "givers": [
+            258785
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1426,
+              "x": 0.5505,
+              "y": 0.2238
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.2459,
+              "y": 0.1
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 258785,
+          "kind": "npc",
+          "name": "High Priestess Mims",
+          "points": [
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.1
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.104
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/94821",
+      "value": {
+        "id": 258785,
+        "kind": "npc",
+        "name": "High Priestess Mims",
+        "points": [
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.1
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.104
+          }
+        ]
+      }
+    }
+  },
+  "94822": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:20.070Z",
+      "others": {
+        "questie": {
+          "givers": [
+            258785
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1426,
+              "x": 0.5505,
+              "y": 0.2238
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.2459,
+              "y": 0.1
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 258785,
+          "kind": "npc",
+          "name": "High Priestess Mims",
+          "points": [
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.1
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.104
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/94822",
+      "value": {
+        "id": 258785,
+        "kind": "npc",
+        "name": "High Priestess Mims",
+        "points": [
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.1
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.104
+          }
+        ]
+      }
+    }
+  },
+  "94824": {
+    "end": {
+      "checkedAt": "2026-12-13T01:41:20.072Z",
+      "others": {
+        "questie": {
+          "givers": [
+            258785
+          ],
+          "id": null,
+          "kind": null,
+          "points": [
+            {
+              "uiMapId": 1426,
+              "x": 0.5505,
+              "y": 0.2238
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.2459,
+              "y": 0.1
+            }
+          ]
+        },
+        "wowhead": {
+          "id": 258785,
+          "kind": "npc",
+          "name": "High Priestess Mims",
+          "points": [
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.248,
+              "y": 0.1
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.094
+            },
+            {
+              "uiMapId": 1455,
+              "x": 0.256,
+              "y": 0.104
+            }
+          ]
+        }
+      },
+      "placedBy": "wowhead",
+      "source": "foreverdb",
+      "url": "https://api.foreverdb.net/api/v1/quests/94824",
+      "value": {
+        "id": 258785,
+        "kind": "npc",
+        "name": "High Priestess Mims",
+        "points": [
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.248,
+            "y": 0.1
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.094
+          },
+          {
+            "uiMapId": 1455,
+            "x": 0.256,
+            "y": 0.104
+          }
+        ]
+      }
+    }
+  },
   "94829": {
     "itemSource:266148": {
       "checkedAt": "2026-12-05T11:58:42.044Z",
@@ -410852,6 +417334,56 @@
           "id": 645449,
           "kind": "object",
           "name": "Foreman's Crate"
+        }
+      ]
+    }
+  },
+  "95951": {
+    "location:item:271630": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 2548,
+          "x": 0.3983,
+          "y": 0.6314
+        },
+        {
+          "uiMapId": 2548,
+          "x": 0.3815,
+          "y": 0.621
+        },
+        {
+          "uiMapId": 2548,
+          "x": 0.4028,
+          "y": 0.6101
+        },
+        {
+          "uiMapId": 2548,
+          "x": 0.3874,
+          "y": 0.598
+        },
+        {
+          "uiMapId": 2548,
+          "x": 0.375,
+          "y": 0.5934
+        },
+        {
+          "uiMapId": 2548,
+          "x": 0.3993,
+          "y": 0.5911
+        },
+        {
+          "uiMapId": 2548,
+          "x": 0.3788,
+          "y": 0.5831
+        },
+        {
+          "uiMapId": 2548,
+          "x": 0.4039,
+          "y": 0.5785
         }
       ]
     }
@@ -431510,6 +438042,37 @@
     }
   },
   "97485": {
+    "location:item:278078": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 1456,
+          "x": 0.537,
+          "y": 0.767
+        },
+        {
+          "uiMapId": 1456,
+          "x": 0.4356,
+          "y": 0.4385
+        }
+      ]
+    },
+    "location:npc:269255": {
+      "checkedAt": "2026-12-13T01:15:47.316Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {},
+      "source": "players",
+      "value": [
+        {
+          "uiMapId": 1456,
+          "x": 0.5316,
+          "y": 0.8781
+        }
+      ]
+    },
     "objectives": {
       "checkedAt": "2026-12-05T13:10:40.765Z",
       "others": {
