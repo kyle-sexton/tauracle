@@ -36,7 +36,8 @@ function ClientApi.ItemTooltipLines(link)
 end
 
 function ClientApi.ItemTextFormats()
-  return { damage = DAMAGE_TEMPLATE, singleDamage = SINGLE_DAMAGE_TEMPLATE, schoolDamage = DAMAGE_TEMPLATE_WITH_SCHOOL, speed = SPEED }
+  return { damage = DAMAGE_TEMPLATE, singleDamage = SINGLE_DAMAGE_TEMPLATE, schoolDamage = DAMAGE_TEMPLATE_WITH_SCHOOL, speed = SPEED,
+    random = ITEM_RANDOM_ENCHANT }
 end
 
 function ClientApi.TooltipBorder(tooltip, r, g, b)

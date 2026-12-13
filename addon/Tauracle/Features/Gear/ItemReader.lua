@@ -27,23 +27,32 @@ local EQUIP = {
   { "^Equip: Improves your chance to get a critical strike with spells by " .. NUMBER .. "%%%.$", { "ITEM_MOD_CRIT_SPELL_RATING_SHORT" } },
   { "^Equip: Increases your attack speed and casting speed by " .. NUMBER .. "%%%.$", { "ITEM_MOD_HASTE_RATING_SHORT" } },
   { "^Equip: Reduces chance to be Dodged or Parried by " .. NUMBER .. "%%%.$", { "ITEM_MOD_EXPERTISE_RATING_SHORT" } },
+  { "^Equip: Increases your casting speed by " .. NUMBER .. "%%%.$", { "ITEM_MOD_HASTE_SPELL_RATING_SHORT" } },
   { "^Equip: Your spells pierce " .. NUMBER .. " Magical Resistance%.$", { "ITEM_MOD_SPELL_PENETRATION_SHORT" } },
   { "^Equip: Decreases the magical resistances of your spell targets by " .. NUMBER .. "%.$", { "ITEM_MOD_SPELL_PENETRATION_SHORT" } },
   { "^Equip: Increases the [Bb]lock [Vv]alue of your shield by " .. NUMBER .. "%.$", { "ITEM_MOD_BLOCK_VALUE_SHORT" } },
   { "^Equip: Increased Defense %+" .. NUMBER .. "%.$", { "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT" } },
-  { "^Equip: Increases your chance to dodge an attack by " .. NUMBER .. "%%%.$", { "ITEM_MOD_DODGE_RATING_SHORT" } },
+  { "^Equip: Increases your chance to [Dd]odge an attack by " .. NUMBER .. "%%%.$", { "ITEM_MOD_DODGE_RATING_SHORT" } },
   { "^Equip: Increases your chance to parry an attack by " .. NUMBER .. "%%%.$", { "ITEM_MOD_PARRY_RATING_SHORT" } },
-  { "^Equip: Increases your chance to block attacks with a shield by " .. NUMBER .. "%%%.$", { "ITEM_MOD_BLOCK_RATING_SHORT" } },
+  { "^Equip: Increases your chance to Parry an attack by " .. NUMBER .. "%%%.$", { "ITEM_MOD_PARRY_RATING_SHORT" } },
+  { "^Equip: Increases your chance to [Bb]lock attacks with a shield by " .. NUMBER .. "%%%.$", { "ITEM_MOD_BLOCK_RATING_SHORT" } },
   { "^Equip: Restores " .. NUMBER .. " mana per 5 sec%.$", { "ITEM_MOD_POWER_REGEN0_SHORT" } },
   { "^Equip: Restores " .. NUMBER .. " health per 5 sec%.$", { "ITEM_MOD_HEALTH_REGEN_SHORT" } },
+  { "^Equip: Restores " .. NUMBER .. " health every 5 sec%.$", { "ITEM_MOD_HEALTH_REGEN_SHORT" } },
   { "^Equip: %+" .. NUMBER .. " Attack Power%.$", { "ITEM_MOD_ATTACK_POWER_SHORT" } },
-  { "^Equip: %+" .. NUMBER .. " ranged Attack Power%.$", { "ITEM_MOD_RANGED_ATTACK_POWER_SHORT" } },
+  { "^Equip: %+" .. NUMBER .. " [Rr]anged Attack Power%.$", { "ITEM_MOD_RANGED_ATTACK_POWER_SHORT" } },
   { "^Equip: %+" .. NUMBER .. " Attack Power in Cat, Bear, Dire Bear, and Moonkin forms only%.$", { "ITEM_MOD_FERAL_ATTACK_POWER_SHORT" } },
+  { "^Equip: %+" .. NUMBER .. " Attack Power in Cat, Bear, and Dire Bear forms only%.$", { "ITEM_MOD_FERAL_ATTACK_POWER_SHORT" } },
   { "^%+" .. NUMBER .. " All Resistances$", RESISTS },
+  { "^%+" .. NUMBER .. " to All Resistances$", RESISTS },
 }
+local HEALING_AND_DAMAGE = "^Equip: Increases healing done by up to " .. NUMBER .. " and damage done by up to " .. NUMBER
+  .. " for all magical spells and effects%.$"
+local EFFECTS = { "^Equip: ", "^Use: ", "^Chance on hit: ", "^Set: ", "^%(%d+%) Set: " }
 local SCHOOL_DAMAGE = "^Equip: Increases damage done by (%a+) spells and effects by up to " .. NUMBER .. "%.$"
 
-local DEFAULT_FORMATS = { damage = "%s - %s Damage", singleDamage = "%s Damage", schoolDamage = "%s - %s %s Damage", speed = "Speed" }
+local DEFAULT_FORMATS = { damage = "%s - %s Damage", singleDamage = "%s Damage", schoolDamage = "%s - %s %s Damage", speed = "Speed",
+  random = "<Random additional stats>" }
 
 local function toPattern(format, captures)
   local marked = format:gsub("%%%d?%$?[sd]", "\1")
@@ -65,6 +74,7 @@ local function patternsFor(formats)
     damage = toPattern(f.damage, { "([%d%.,]+)", "([%d%.,]+)" }),
     schoolDamage = toPattern(f.schoolDamage, { "([%d%.,]+)", "([%d%.,]+)", "%a+" }),
     singleDamage = toPattern(f.singleDamage, { "([%d%.,]+)" }),
+    random = f.random,
     speed = "^" .. f.speed:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0") .. " ([%d%.,]+)$",
   }
 end
@@ -74,11 +84,17 @@ local function present(stats, key)
   return false
 end
 
+local function isEffect(text)
+  for _, pattern in ipairs(EFFECTS) do if text:match(pattern) then return true end end
+  return false
+end
+
 local ItemReader = {}
 
 function ItemReader.FromLines(lines, stats, formats)
   local p = patternsFor(formats)
-  local found, weapon = {}, {}
+  local found, weapon, effect, random = {}, {}, nil, nil
+  local function add(key, value) found[key] = (found[key] or 0) + number(value) end
   for _, line in ipairs(lines or {}) do
     local left, right = line.left or "", line.right or ""
     local lo, hi = left:match(p.damage)
@@ -87,21 +103,25 @@ function ItemReader.FromLines(lines, stats, formats)
     if lo and not weapon.min then weapon.min, weapon.max = number(lo), number(hi) end
     local speed = right:match(p.speed)
     if speed then weapon.speed = number(speed) end
+    local counted = false
     for _, row in ipairs(EQUIP) do
       local value = left:match(row[1])
       if value then
-        for _, key in ipairs(row[2]) do found[key] = (found[key] or 0) + number(value) end
+        for _, key in ipairs(row[2]) do add(key, value) end
+        counted = true
         break
       end
     end
     local school, amount = left:match(SCHOOL_DAMAGE)
-    if school and SCHOOL[school] then found[SCHOOL[school]] = (found[SCHOOL[school]] or 0) + number(amount) end
+    if school and SCHOOL[school] then add(SCHOOL[school], amount) counted = true end
+    local healing, damage = left:match(HEALING_AND_DAMAGE)
+    if healing then add(HEALING, healing) add(SPELL_DAMAGE, damage) counted = true end
+    if left == p.random then random = true elseif not counted and isEffect(left) then effect = true end
   end
   for key, value in pairs(found) do
     if not present(stats, key) then stats[key] = value end
   end
-  if weapon.min and weapon.speed then return weapon end
-  return nil
+  return weapon.min and weapon.speed and weapon or nil, effect, random
 end
 
 local cache = {}
@@ -113,7 +133,7 @@ function ItemReader.Read(link)
   local stats = api.ItemStats(link)
   if not stats then return nil end
   local item = { link = link, itemId = info.itemId, equipLoc = info.equipLoc, classId = info.classId, subclassId = info.subclassId, stats = stats }
-  item.weapon = ItemReader.FromLines(api.ItemTooltipLines(link), stats, api.ItemTextFormats())
+  item.weapon, item.effect, item.random = ItemReader.FromLines(api.ItemTooltipLines(link), stats, api.ItemTextFormats())
   cache[link] = item
   return item
 end
