@@ -609,18 +609,19 @@ describe("Aggregate walk rules", function()
   end)
 end)
 
-describe("Aggregate warnings", function()
-  local function stepFor(kind, questId)
-    for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde" })) do
-      if step.elements[1].kind == kind and step.elements[1].questId == questId then return step end
-    end
+local function stepFor(kind, questId)
+  for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde" })) do
+    if step.elements[1].kind == kind and step.elements[1].questId == questId then return step end
   end
+end
 
+describe("Aggregate warnings", function()
   local HOSTILE = { Horde = "hostile", Alliance = "hostile" }
   local STANDING = {
     { id = 900, name = "Kolkar Bloodcharger", level = 15, rank = "elite" },
     { id = 901, name = "Razormane Mystic", level = 16, rank = "normal" },
     { id = 902, name = "Old Windwalker", level = 60, rank = "rareelite" },
+    { id = 903, name = "Hogger", level = 13, rank = "elite" },
   }
   local function stand(...)
     local spawns = { ... }
@@ -691,6 +692,57 @@ describe("Aggregate warnings", function()
     expect(careful(step)).to_be_nil()
     stand(at(step, 902, 5))
     expect(careful(step)).to_equal({ "Old Windwalker (level 60 rare elite) nearby" })
+  end)
+
+  it("names the one creature the step sends the player to kill, listed at a spawn out of reach on its walk", function()
+    local HOGGER = { kind = "creature", name = "Hogger", npcs = { 903 }, required = 1 }
+    local CASES = {
+      { HOGGER, { "Hogger (level 13 elite) nearby" } },
+      { { kind = "creature", name = "Hogger", npcs = { 903 }, required = 8 }, "nothing" },
+      { { kind = "item", npcs = { 903, 901 }, required = 1 }, "nothing" },
+      { { kind = "object", npcs = { 903 }, required = 1 }, "nothing" },
+      { HOGGER, "nothing", done = true },
+    }
+    local step, sources = stepFor("complete", 101), ns.Sources
+    ns.Sources = { Ask = function(_, port, query, q)
+      return port == "QuestSource" and query == "Quest" and CASES[q - 9000] and { value = { objectives = { CASES[q - 9000][1] } } } or nil
+    end }
+    local got, expected = {}, {}
+    for i, c in ipairs(CASES) do
+      local hunt = setmetatable({ elements = { { kind = "complete", questId = 9000 + i, objective = 1 } } }, { __index = step })
+      reset(13)
+      game.log[9000 + i], game.objectives[(9000 + i) .. ":1"] = true, c.done
+      stand(at(step, 903, 160))
+      got[i], expected[i] = careful(hunt) or "nothing", c[2]
+    end
+    ns.Sources = sources
+    expect(got).to_equal(expected)
+  end)
+end)
+
+describe("A quest behind the route whose quest object is guarded", function()
+  it("is a risky side trip: the safe goal leaves it, the fast goal takes it while it pays", function()
+    local fill, quests, position, range = ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange
+    api.QuestGreenRange = function() return 5 end
+    local warning
+    ns.RouteFill = { TTL = 10, Grind = function() return nil end, GrindAt = function() return nil end, Candidate = function(q, kind) return { questId = q, kind = kind, perMinute = 400, warning = warning } end }
+    ns.Facade.Quests = { Xp = function() return 0 end, Player = function() return nil end, Tag = function() return nil end }
+    ns.Sources = setmetatable({ Ask = function(_, port, query) return port == "QuestSource" and query == "Quest" and { value = { objectives = {} } } or nil end }, { __index = registry })
+    local at = 0
+    api.PlayerWorldPosition = function() return at, 0, 1 end
+    local function worth(goal, said)
+      reset(13)
+      ns.Plan:SetGoal(goal)
+      at, warning = at + 1000, said
+      local current = { value = stepFor("complete", 101) }
+      local taken, why = Route:Worth(857, nil, current)
+      return { taken, why.risky or false }
+    end
+    local GUARDED = "General Twinbraid is level 30 (+1)"
+    local got = { worth("safe", GUARDED), worth("safe"), worth("fast", GUARDED) }
+    ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange, ns.Sources = fill, quests, position, range, registry
+    ns.Plan:SetGoal("fast")
+    expect(got).to_equal({ { false, true }, { true, false }, { true, true } })
   end)
 end)
 

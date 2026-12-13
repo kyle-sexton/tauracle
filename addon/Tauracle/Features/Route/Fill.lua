@@ -271,8 +271,9 @@ local function candidate(q, kind, info, input)
   local back = input.back and look.travel(here, input.back)
   local direct = back and look.travel(input.player, input.back)
   if direct then seconds = seconds - moved + math.max(0, moved + back - direct) end
+  local warning = worst and ns.Threat.Warning(worst.pull, input.ctx.level, input.ctx.level) or nil
   return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), seconds = seconds,
-    warning = worst and ns.Threat.Warning(worst.pull, input.ctx.level, input.ctx.level) or nil, perMinute = xp * 60 / seconds, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
+    perMinute = xp * 60 / seconds, warning = warning, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
 end
 
 Fill.Candidate = candidate

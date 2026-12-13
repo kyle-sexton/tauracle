@@ -59,14 +59,15 @@ function Holds:Assess(q, level)
   return self.assessed[key] or nil
 end
 
-function Holds:Nearby(point, level, faction)
+function Holds:Nearby(point, level, faction, targets)
   local T, source = ns.Threat, ns.Mobs
   local w, h = api.MapSize(point.uiMapId)
   if not (T and source and w and h) then return nil end
-  local max = soloMax()
-  local key = table.concat({ "near", point.uiMapId, point.x, point.y, level, tostring(faction), max }, ":")
+  local max, asked = soloMax(), {}
+  for i, t in ipairs(targets or {}) do asked[i] = t.npcId .. (t.alone and "!" or "") end
+  local key = table.concat({ "near", point.uiMapId, point.x, point.y, level, tostring(faction), max, table.concat(asked, ",") }, ":")
   if self.assessed[key] == nil then
-    local pull = T.Standing({ spot = point, width = w, height = h, level = level, faction = faction, source = source })
+    local pull = T.Standing({ spot = point, width = w, height = h, level = level, faction = faction, source = source, targets = targets })
     self.assessed[key] = pull and T.PullScore(pull, level) > max and pull or false
   end
   local pull = self.assessed[key]

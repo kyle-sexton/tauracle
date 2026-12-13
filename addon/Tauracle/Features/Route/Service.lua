@@ -710,7 +710,8 @@ local function sideWorth(q, ctx, player, w)
     local c = Fill and info and Fill.Candidate(q, api.IsQuestComplete(q) and "turnin" or "complete", info,
       { look = fillLook(ctx.level), player = player, ctx = ctx })
     local a = not api.IsQuestComplete(q) and holds and holds:Assess(q, ctx.level) or nil
-    w.worth[q] = { perMinute = c and c.perMinute or 0, risky = (a and T and a.score >= T.SOLO_MAX * T.WARN_SHARE) or (c and c.warning ~= nil) or nil }
+    local heavy, guarded = a and T and a.score >= T.SOLO_MAX * T.WARN_SHARE, c and c.warning ~= nil
+    w.worth[q] = { perMinute = c and c.perMinute or 0, risky = heavy or guarded or nil }
   end
   return w.worth[q]
 end
@@ -1414,11 +1415,9 @@ function Route:Death(current)
   return ns.RouteGuide.Death(input)
 end
 
---- The mobs a step asks the player to kill: { { name, points } } for each QuestieDB kill objective (creature or kill
---- credit), and each mob that drops a loot objective's item (an item from objects only asks for no kill), of the
---- step's open complete elements that the quest log does not show finished; {} for none.
-function Route:Kills(step, ctx)
-  ctx = ctx or self:Context()
+-- The quest data's objectives a step's open complete elements ask for and the quest log does not show finished, each
+-- once: { { objective, required } }, `required` the log's amount, else the data's.
+local function openObjectives(step, ctx)
   local out, seen = {}, {}
   for _, e in ipairs(step.elements) do
     local info = e.kind == "complete" and e.questId and ns.RoutePort.Element(e, ctx, state) == "open" and questInfo(e.questId)
@@ -1428,14 +1427,33 @@ function Route:Kills(step, ctx)
         local key = e.questId .. ":" .. i
         if not seen[key] and wants(e, i, o) and not (log[i] and log[i].finished) then
           seen[key] = true
-          if o.kind == "creature" or o.kind == "killcredit" then
-            out[#out + 1] = { name = o.name, points = o.points or {} }
-          elseif o.kind == "item" then
-            for _, mob in ipairs(o.mobs or {}) do out[#out + 1] = { name = mob.name or o.name, points = mob.points or {} } end
-          end
+          out[#out + 1] = { objective = o, required = log[i] and log[i].required or o.required or o.count }
         end
       end
     end
+  end
+  return out
+end
+
+function Route:Kills(step, ctx)
+  local out = {}
+  for _, row in ipairs(openObjectives(step, ctx or self:Context())) do
+    local o = row.objective
+    if o.kind == "creature" or o.kind == "killcredit" then
+      out[#out + 1] = { name = o.name, points = o.points or {} }
+    elseif o.kind == "item" then
+      for _, mob in ipairs(o.mobs or {}) do out[#out + 1] = { name = mob.name or o.name, points = mob.points or {} } end
+    end
+  end
+  return out
+end
+
+function Route:Targets(step, ctx)
+  local out = {}
+  for _, row in ipairs(openObjectives(step, ctx or self:Context())) do
+    local kind, npcs = row.objective.kind, row.objective.npcs or {}
+    local alone = kind == "creature" or kind == "killcredit" or nil
+    if (alone or kind == "item") and #npcs == 1 and row.required == 1 then out[#out + 1] = { npcId = npcs[1], alone = alone } end
   end
   return out
 end
@@ -1450,7 +1468,7 @@ local function careful(step, ctx, point)
     end
   end
   local near, mob
-  if point and ns.ThreatHolds then near, mob = ns.ThreatHolds:Nearby(point, ctx.level, ctx.faction) end
+  if point and ns.ThreatHolds then near, mob = ns.ThreatHolds:Nearby(point, ctx.level, ctx.faction, Route:Targets(step, ctx)) end
   if near and not string.find(table.concat(lines, "\n"), mob, 1, true) then lines[#lines + 1] = near end
   return #lines > 0 and lines or nil
 end
