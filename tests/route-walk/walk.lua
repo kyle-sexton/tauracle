@@ -242,10 +242,15 @@ function __walk(s)
       skipped[Port.Key(step)] = true
     elseif e.kind == "accept" then
       log.inLog[q] = true
-      local list = {}
-      for i, o in ipairs(objectivesOf(q)) do list[i] = { have = 0, need = Fill.Amount(o), done = false } end
+      local list, held, all = {}, (info(q) or {}).startItem, true
+      for i, o in ipairs(objectivesOf(q)) do
+        local need = Fill.Amount(o)
+        local has = held ~= nil and o.kind == "item" and o.id == held.id and need <= 1
+        list[i] = { have = has and need or 0, need = need, done = has }
+        all = all and has
+      end
       log.objectives[q] = list
-      if #list == 0 then log.complete[q] = true end
+      if all then log.complete[q] = true end
     elseif e.kind == "complete" then
       if e.objective then work(q, e.objective) else finish(q) end
       local all = true

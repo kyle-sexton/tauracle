@@ -24,6 +24,7 @@ const COMPLETE = {
   1273: 'Go with Ogron to speak with Reethe, then return to Krog in Brackenwall Village.',
   6132: 'Escort Melizza Brimbuzzle, then speak with Hornizz Brimbuzzle at the Kodo Graveyard in Desolace.',
   1201: 'Kill Theramore Infiltrator',
+  95534: 'Collect Singed Note | Discover the fiery mystery of Strahnbrad',
 };
 const ACCEPT = { 97328: 'Accept at Thoroughly Scavenged Supplies', 1268: 'Accept at Hoofprints', 1251: 'Accept at Black Shield' };
 
@@ -45,6 +46,15 @@ test('on real data, an accept at an object names the object', { skip }, async ()
   assert.deepEqual(Object.fromEntries(Object.keys(ACCEPT).map((id) => [id, texts(guides, Number(id), 'accept').join(' | ')])), ACCEPT);
 });
 
-test('on real data, the item that starts a quest is not asked for again once the quest is taken', { skip }, async () => {
-  assert.deepEqual(texts(await aggregateGuides('Horde'), 95384, 'complete'), []);
+test('on real data, a credit the client names as an order is not something to kill', { skip }, async () => {
+  const told = [];
+  for (const faction of ['Horde', 'Alliance']) {
+    for (const g of await aggregateGuides(faction)) for (const s of g.steps) if (/^Kill (Credit|Discover|Find|Light|Relieve|Rescue|Speak)\b/.test(s.text ?? '')) told.push(s.text);
+  }
+  assert.deepEqual(told, []);
+});
+
+test('on real data, a quest whose start item is its objective keeps the step that asks for it', { skip }, async () => {
+  const guides = await aggregateGuides('Horde');
+  assert.deepEqual(Object.fromEntries([95384, 95385, 93644, 93568].map((id) => [id, texts(guides, id, 'complete').length])), { 95384: 1, 95385: 1, 93644: 1, 93568: 1 });
 });

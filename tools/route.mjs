@@ -1163,9 +1163,6 @@ function nearest(points, from, home, continentOf = () => undefined) {
   return [best, bestDistance];
 }
 
-/** Whether an objective asks for the one item that starts its quest: had before the quest is. */
-const isStartItem = (o, startItem) => startItem?.id !== undefined && o.kind === 'item' && o.id === startItem.id && !(o.required > 1);
-
 /** Every quest's accept, objectives and turn-in, each after what it needs, nearest open point next. */
 function orderTasks(quests, start, home, continentOf) {
   const tasks = [];
@@ -1173,7 +1170,7 @@ function orderTasks(quests, start, home, continentOf) {
   for (const q of quests) {
     const pre = [...(q.preQuestGroup ?? []), ...(q.preQuestSingle ?? []).slice(0, 1)].filter((p) => inZone.has(p)).map((p) => `turnin:${p}`);
     tasks.push({ key: `accept:${q.id}`, kind: 'accept', quest: q, points: q.starts, after: pre });
-    const work = (q.objectives ?? []).map((o, i) => [o, i + 1]).filter(([o]) => !o.onAccept && !isStartItem(o, q.startItem));
+    const work = (q.objectives ?? []).map((o, i) => [o, i + 1]).filter(([o]) => !o.onAccept);
     for (const [o, index] of work) tasks.push({ key: `complete:${q.id}:${index}`, kind: 'complete', quest: q, objective: o, index, points: o.points, after: [`accept:${q.id}`] });
     tasks.push({ key: `turnin:${q.id}`, kind: 'turnin', quest: q, points: q.ends, after: [`accept:${q.id}`, ...work.map(([, index]) => `complete:${q.id}:${index}`)] });
   }
@@ -1207,6 +1204,9 @@ function startItemText({ name, from }) {
   return `Starts from ${name ?? 'an item'}${where}`;
 }
 
+/** The first word of a kill credit the client names as an order ("Rescue Serlina Starbright"), not as a mob. */
+const CREDIT_ORDER = /^(?:Kill Credit:\s*)?(?=(?:Discover|Find|Light|Place|Relieve|Rescue|Speak)\s)/;
+
 /** Judgment: the letters of the quest's own words that fit on the step frame. */
 const ASK_LETTERS = 240;
 const sameText = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -1233,8 +1233,8 @@ function workText(o, q, label, fact = {}, rewards = new Map()) {
   const told = o.kind === 'event' || (kill && needs.length > 0 && !needs.some((n) => sameText(n, o.name)))
     || (o.kind === 'item' && !o.via && !o.npcs?.length && !o.objects?.length);
   const ask = told ? askText(fact.ask) : '';
-  const plain = o.kind === 'event' ? label : `${o.via === 'vendor' ? 'Buy' : VERB[o.kind] ?? 'Complete'} ${label}`;
-  const text = !ask ? plain : q.objectives.length > 1 ? `${label.replace(/[.!]+$/, '')}. ${ask}` : ask;
+  const plain = o.kind === 'event' ? label : kill && CREDIT_ORDER.test(label) ? label.replace(CREDIT_ORDER, '') : `${o.via === 'vendor' ? 'Buy' : VERB[o.kind] ?? 'Complete'} ${label}`;
+  const text = !ask ? plain : q.objectives.length > 1 ? `${label.replace(CREDIT_ORDER, '').replace(/[.!]+$/, '')}. ${ask}` : ask;
   const holder = o.kind === 'item' && !ask ? o.objects?.find((x) => x.name && !sameText(x.name, o.name))?.name : undefined;
   const uses = (fact.uses ?? []).filter((name) => !text.includes(name) && !sameText(name, o.name));
   return `${text}${holder ? ` (in ${holder})` : ''}${uses.length ? ` (use ${uses.join(', ')})` : ''}`;
@@ -1330,6 +1330,20 @@ export function withOverrides(quest, fields, npcs = new Map()) {
 const walkPoints = (npc) => (npc?.paths ?? []).flatMap((p) => p.points.map(([x, y]) => ({ uiMapId: p.uiMapId, x, y })));
 const placesOf = (npc) => (npc.paths?.length ? walkPoints(npc) : npc.points ?? []);
 
+/** Port.REALIGN_RED: the levels above him at which a mob is no longer one to seek. */
+const LEVELS_ABOVE = 3;
+const spot = (p) => `${p.uiMapId}:${p.x.toFixed(4)}:${p.y.toFixed(4)}`;
+
+/** An item's points without those where only a hostile mob too high for the quest stands; all of them when no other is left. */
+function withinReach(points, droppers, level) {
+  if (!(level > 0)) return points;
+  const above = (n) => n.friendly === undefined && n.minLevel > level + LEVELS_ABOVE;
+  const held = new Set(droppers.filter((n) => !above(n)).flatMap((n) => n.points ?? []).map(spot));
+  const shut = new Set(droppers.filter(above).flatMap((n) => n.points ?? []).map(spot).filter((k) => !held.has(k)));
+  const open = points.filter((p) => !shut.has(spot(p)));
+  return open.length ? open : points;
+}
+
 /**
  * The quest with its starts and ends on its givers' spawns (those in `home` when any is), and a collect objective's
  * points on its one dropper's spawns when they share a zone with its own and no other dropper of the item the store
@@ -1356,7 +1370,7 @@ export function onGivers(quest, npcs, objects = new Map(), home = undefined, sto
       return places.some((p) => zones.has(p.uiMapId)) && !elsewhere ? { ...o, points: places } : o;
     }
     if (!(o.npcs ?? []).length && holders.length) return { ...o, points: holders.flatMap((x) => x.points ?? []) };
-    return o;
+    return droppers.length > 1 ? { ...o, points: withinReach(o.points, droppers, quest.level) } : o;
   });
   return { ...quest, starts: at(quest.starts, quest.starters), ends: at(quest.ends, quest.finishers), objectives };
 }

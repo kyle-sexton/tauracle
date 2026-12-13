@@ -163,6 +163,12 @@ test('--aggregate with no Tauracle_Data names the tools/data.mjs step, writes no
 test('a collect objective with one dropper moves to its spawns only where they share a zone with the objective\'s own points', () => {
   const objective = (npcs) => ({ objectives: [{ kind: 'item', id: 5026, npcs, points: [{ uiMapId: 1413, x: 0.5, y: 0.25 }] }] });
   const npcs = new Map([[1174, { id: 1174, points: [{ uiMapId: 1432, x: 0.35, y: 0.2 }] }], [3269, { id: 3269, points: [{ uiMapId: 1413, x: 0.54, y: 0.25 }] }]]);
+  const near = { uiMapId: 1434, x: 0.39, y: 0.52 };
+  const far = { uiMapId: 1434, x: 0.28, y: 0.18 };
+  const shards = (friendly) => onGivers({ id: 605, level: 35, objectives: [{ kind: 'item', id: 3918, npcs: [689, 1550], points: [near, far] }] },
+    new Map([[689, { id: 689, minLevel: 34, points: [far] }], [1550, { id: 1550, minLevel: 41, friendly, points: [near] }]])).objectives[0].points;
+  assert.deepEqual(shards(), [far], 'not at a mob more than three levels above the quest (605)');
+  assert.deepEqual(shards('AH'), [near, far], 'a vendor\'s level says nothing (555)');
   assert.deepEqual(onGivers(objective([1174]), npcs).objectives[0].points, [{ uiMapId: 1413, x: 0.5, y: 0.25 }], 'a Loch Modan dropper leaves the Barrens points');
   assert.deepEqual(onGivers(objective([3269]), npcs).objectives[0].points, [{ uiMapId: 1413, x: 0.54, y: 0.25 }], 'a Barrens dropper takes its own spawns');
 });

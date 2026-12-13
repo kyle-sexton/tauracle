@@ -1015,39 +1015,47 @@ end
 
 local WIDEN_REACH = 200
 
-local function fightable(o)
-  local top, able, over = (api.PlayerLevel() or 60) + ns.RoutePort.REALIGN_RED, {}, false
-  for _, id in ipairs(#(o.npcs or {}) > 1 and o.npcs or {}) do
+local function spotKey(p) return string.format("%d:%.4f:%.4f", p.uiMapId, p.x, p.y) end
+
+local function beyondHim(o)
+  if o.kind ~= "item" or not o.mobs then return nil end
+  local top, faction = (api.PlayerLevel() or 60) + ns.RoutePort.REALIGN_RED, api.PlayerFaction and api.PlayerFaction()
+  local over, able, shut = {}, {}, nil
+  for _, id in ipairs(o.npcs or {}) do
     local npc = npcInfo(id)
-    if npc and #npc.points > 0 then
-      if (npc.minLevel or 0) > top then over = true else able[#able + 1] = npc end
+    if npc and npc.name then
+      local friendly = npc.friendly == "AH" or (npc.friendly ~= nil and npc.friendly == LETTER[faction])
+      if friendly or (npc.minLevel or 0) <= top then able[npc.name] = true else over[npc.name] = true end
     end
   end
-  return over and #able > 0 and able or nil
+  for _, mob in ipairs(o.mobs) do
+    if over[mob.name] and not able[mob.name] then
+      shut = shut or {}
+      for _, p in ipairs(mob.points or {}) do shut[spotKey(p)] = true end
+    end
+  end
+  if not shut then return nil end
+  for _, mob in ipairs(o.mobs) do
+    if able[mob.name] then for _, p in ipairs(mob.points or {}) do shut[spotKey(p)] = nil end end
+  end
+  for _, p in ipairs(o.points or {}) do if not shut[spotKey(p)] then return shut end end
+  return nil
 end
 
 local function itemPlaces(o, src, guideZone, guideWorld)
   local rows = src and ((src.kind == "object" and src.objects) or (src.kind == "npc" and src.npcs))
-  local out, able = {}, fightable(o)
-  if able then
-    for _, list in ipairs({ able, o.objects or {} }) do
-      for _, row in ipairs(list) do
-        for _, p in ipairs(row.points or {}) do out[#out + 1] = place(p, row.name, o.kind == "item" and o.name or nil) end
-      end
-    end
-    return out, nil
-  end
+  local out, shut = {}, beyondHim(o)
   if rows then
     for _, row in ipairs(rows) do
       for _, p in ipairs(row.points or {}) do out[#out + 1] = place(p, row.name, o.name) end
     end
   else
-    for _, p in ipairs(o.points or {}) do out[#out + 1] = place(p, o.name) end
+    for _, p in ipairs(o.points or {}) do if not (shut and shut[spotKey(p)]) then out[#out + 1] = place(p, o.name) end end
   end
   if not guideZone or o.kind ~= "item" then return out, rows end
   for _, p in ipairs(out) do if p.zone == guideZone then return out, rows end end
   for _, mob in ipairs(o.mobs or {}) do
-    for _, p in ipairs(mob.points or {}) do out[#out + 1] = place(p, mob.name, o.name) end
+    for _, p in ipairs(mob.points or {}) do if not (shut and shut[spotKey(p)]) then out[#out + 1] = place(p, mob.name, o.name) end end
   end
   if rows then
     for _, p in ipairs(o.points or {}) do out[#out + 1] = place(p, o.name) end
