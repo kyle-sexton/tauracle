@@ -28,24 +28,45 @@ export function claudeArgs(promptPath, extra = []) {
     ['--settings', JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [hook] }] } }), ...extra]);
 }
 
-/** What no repair may change: the runner with its arguments and prompts, the lock it runs under, the checks of the test
- *  command, the hooks and workflows, the list of acting game calls, and what a claude session here is told. */
-export const PROTECTED = ['tools/refresh*', 'tests/refresh*', 'tools/schedule-refresh.ps1', 'tools/forever/lib/runlock.mjs', 'tools/acting-apis.json',
-  'package.json', 'package-lock.json', 'lefthook.yml', '.gitignore', '.gitattributes', 'AGENTS.md', 'CLAUDE.md', '.claude/**', '.github/**'];
+/** The folders a repair may change: not the root, whose files configure npm, git, the hooks and the workflows. */
+const REPAIRABLE = ['addon/', 'data/', 'tests/', 'tools/'];
+
+/** What no repair may change in them: the runner with its arguments and prompts, what starts its programs and fetches its
+ *  pages, the lock it runs under, the addon scan, the Lua limits and the spec harness with the list of acting game calls,
+ *  and the research, whose page text a repair never sees. */
+export const PROTECTED = ['tools/refresh*', 'tests/refresh*', 'tools/schedule-refresh.ps1', 'tools/process.mjs', 'tools/web.mjs', 'tools/forever/lib/runlock.mjs',
+  'tools/acting-apis.json', 'tools/addon-scan.mjs', 'tools/lua51-limits.mjs', 'tools/lua-spec.mjs', 'tools/lua.mjs', 'data/research/*'];
 
 /** The `files` (repo-relative, forward slashes) a repair may not change. */
-export const protectedFiles = (files) => files.filter((f) => PROTECTED.some((p) => (p.includes('*') ? f.startsWith(p.slice(0, p.indexOf('*'))) : f === p) || /(^|\/)(CLAUDE|AGENTS)\.md$/.test(f)));
+export const protectedFiles = (files) => files.filter((f) => !REPAIRABLE.some((d) => f.startsWith(d))
+  || PROTECTED.some((p) => (p.endsWith('*') ? f.startsWith(p.slice(0, -1)) : f === p)) || /(^|\/)(CLAUDE|AGENTS)\.md$/.test(f));
+
+const GUIDE_FACTS = new Set(['asOf', 'class', 'spec', 'id', 'url', 'talent', 'tree', 'stat', 'type', 'armor', 'name', 'key', 'role', 'body', 'source']);
+const FACT_LENGTH = 60;
+
+/** A research file's JSON text with only the facts the build reads. Titles, notes and quotes, which strangers wrote, are
+ *  empty, and so is a fact longer than any real one (a url and a macro body aside). */
+export function withoutPageText(json) {
+  const bare = (value, key) => {
+    if (Array.isArray(value)) return value.map((v) => bare(v, key));
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, bare(v, k)]));
+    if (typeof value !== 'string') return value;
+    return GUIDE_FACTS.has(key) && (value.length <= FACT_LENGTH || key === 'url' || key === 'body') ? value : '';
+  };
+  return `${JSON.stringify(bare(JSON.parse(json)), null, 2)}\n`;
+}
 
 const LOCAL_GIT = ['status', 'diff', 'log', 'show', 'blame', 'add', 'commit', 'restore', 'mv', 'rm'];
 
-/** The arguments of the repair session, which fixes the repository in a worktree of its own: every file there but
- *  PROTECTED, node, npm test and local git. Code it runs could get past these rules, so it is given no page text, no login
- *  and no key (claudeEnv), and the runner refuses a branch that touches PROTECTED. */
+/** The arguments of the repair session, which fixes the repository in a worktree of its own: the REPAIRABLE folders but
+ *  PROTECTED, node, npm test and local git. Code it runs could get past these rules, so it is given no page text
+ *  (withoutPageText), no login and no key (claudeEnv), and the runner refuses a branch that touches PROTECTED, commits
+ *  the change itself with the hooks on, and has another session review it. */
 export const repairArgs = (promptPath, extra = []) => session(promptPath, 'Read,Edit,Write,Glob,Grep,Bash',
-  ['Edit(/**)', 'Bash(node *)', 'Bash(npm test *)', ...LOCAL_GIT.map((c) => `Bash(git ${c} *)`)],
-  ['Bash(git push *)', 'Bash(gh *)', ...PROTECTED.map((p) => `Edit(/${p})`)], extra);
+  [...[...REPAIRABLE, '.work/'].map((d) => `Edit(/${d}**)`), 'Bash(node *)', 'Bash(npm test *)', ...LOCAL_GIT.map((c) => `Bash(git ${c} *)`)],
+  ['Bash(git push *)', 'Bash(gh *)', 'Bash(git commit *--no-verify*)', 'Bash(git commit -n *)', 'Bash(git commit * -n *)', 'Bash(git commit * -n)', ...PROTECTED.map((p) => `Edit(/${p})`)], extra);
 
-/** The arguments of the review session, which says from a repair's diff whether a test was weakened: it only reads. */
+/** The arguments of the review session, which says from a repair's diff whether it loosened a check or does more than repair: it only reads. */
 export const reviewArgs = (promptPath, extra = []) => session(promptPath, 'Read,Glob,Grep', [], ['Bash', 'Edit', 'Write'], extra);
 
 const SECRET = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_KEY/i;
