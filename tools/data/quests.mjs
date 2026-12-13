@@ -140,27 +140,11 @@ export function storeWinner(record, path) {
 
 const positive = (v) => (typeof v === 'number' && v > 0 ? v : undefined);
 const placed = (s) => typeof s?.uiMapId === 'number' && typeof s.x === 'number' && typeof s.y === 'number' && (s.x !== 0 || s.y !== 0);
-export const FRAME_RADIUS = 0.6;
-const near = (p, list) => list.some((q) => q.uiMapId === p.uiMapId && Math.hypot(q.x - p.x, q.y - p.y) <= FRAME_RADIUS);
-const toForever = ([sx, ox, sy, oy], p) => ({ uiMapId: p.uiMapId, x: p.x * sx + ox, y: p.y * sy + oy });
-const FEW_SPAWNS = 8;
-
-export function withoutEraCopies(spawns, others, frames) {
-  const own = (p) => spawns.filter((q) => q !== p && q.uiMapId === p.uiMapId);
-  return spawns.filter((p) => {
-    const frame = frames.get(p.uiMapId);
-    if (!frame || own(p).length + 1 > FEW_SPAWNS) return true;
-    return near(p, others) || !near(toForever(frame, p), [...others, ...own(p)]);
-  });
-}
-
-const storeSpawns = (record, frames = new Map()) => {
+const storeSpawns = (record) => {
   const spawns = storeWinner(record, 'spawns');
   if (!Array.isArray(spawns)) return undefined;
-  const conflict = record.conflicts?.find((c) => c.field === 'spawns')?.values ?? {};
-  const others = ['foreverdb', 'questie'].flatMap((s) => conflict[s] ?? []).filter(placed);
   const out = {};
-  for (const s of withoutEraCopies(spawns.filter(placed), others, frames)) (out[s.uiMapId] ??= []).push([s.x, s.y]);
+  for (const s of spawns.filter(placed)) (out[s.uiMapId] ??= []).push([s.x, s.y]);
   return Object.keys(out).length ? out : undefined;
 };
 
@@ -213,7 +197,7 @@ export function objectiveCounts(record, row, rows) {
 }
 
 /** One faction's QuestieDB rows as the rows Tauracle_Data ships, the store's winners laid over them; `stats` counts each store win. */
-function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [], places = true }) {
+function factionRows(q, { store, areaToMap, stats, entrances, cycles = [], places = true }) {
   const win = (kind, field, value) => {
     if (value === undefined) return undefined;
     stats[`${kind}.${field}`] = (stats[`${kind}.${field}`] ?? 0) + 1;
@@ -243,7 +227,7 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [
     r.name = win('npc', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
     r.minLevel = win('npc', 'minLevel', positive(storeWinner(s, 'minLevel'))) ?? r.minLevel;
     r.maxLevel = win('npc', 'maxLevel', positive(storeWinner(s, 'level'))) ?? r.maxLevel;
-    r.spawns = packedSpawns(win('npc', 'spawns', storeSpawns(s, frames)) ?? onMaps(r.spawns, areaToMap, entrances));
+    r.spawns = packedSpawns(win('npc', 'spawns', storeSpawns(s)) ?? onMaps(r.spawns, areaToMap, entrances));
     r.waypoints = packedPaths(r.waypoints, areaToMap);
     out.npc.set(id, r);
   }
@@ -252,7 +236,7 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [
     const s = store.object?.get(id);
     const r = { ...row };
     r.name = win('object', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
-    r.spawns = packedSpawns(win('object', 'spawns', storeSpawns(s, frames)) ?? onMaps(r.spawns, areaToMap, entrances));
+    r.spawns = packedSpawns(win('object', 'spawns', storeSpawns(s)) ?? onMaps(r.spawns, areaToMap, entrances));
     out.object.set(id, r);
   }
   for (const [key, row] of Object.entries(q.item ?? {})) {
@@ -420,11 +404,11 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
  * faction has (QuestieDB applies faction fixes); `places` false leaves out questMaps' startMaps and endMaps. `rows` lists the quest ids; `stats` counts store wins per field;
  * `cycles` the start items whose reward quest waits on their own quest (startItems).
  */
-export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], frames = new Map(), entrances = new Map(), places = true }) {
+export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], entrances = new Map(), places = true }) {
   const names = Object.keys(factions);
   const stats = {};
   const cycles = [];
-  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, frames, entrances, cycles: i === 0 ? cycles : [], places })]));
+  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, entrances, cycles: i === 0 ? cycles : [], places })]));
   const kept = names.map((f) => keptIds(perFaction[f], extraObjectIds));
   const base = {}, delta = Object.fromEntries(names.map((f) => [f, {}]));
   for (const kind of KINDS) {
@@ -539,13 +523,6 @@ async function storeRecords(storeDir, type) {
   return out;
 }
 
-export function eraFrames(lua) {
-  const byArea = new Map([...lua.matchAll(/\[(\d+)\]\s*=\s*\{\s*([-\d.e]+)\s*,\s*([-\d.e]+)\s*,\s*([-\d.e]+)\s*,\s*([-\d.e]+)\s*\}/g)]
-    .map((m) => [Number(m[1]), m.slice(2).map(Number)]));
-  const uiMaps = /uiMapToArea\s*=\s*\{([\s\S]*?)\n\}/.exec(lua)?.[1] ?? '';
-  return new Map([...uiMaps.matchAll(/\[(\d+)\]\s*=\s*(\d+)/g)].filter((m) => byArea.has(Number(m[2]))).map((m) => [Number(m[1]), byArea.get(Number(m[2]))]));
-}
-
 /**
  * The quests domain from QuestieDB under `addonsDir` and the store at `storeDir`: compileQuests' result, or null
  * without a QuestieDB that loads. `zoneRows` (compileZones) maps areas to uiMaps; `factions` the faction names to load.
@@ -566,10 +543,7 @@ export async function buildQuests({ storeDir, addonsDir, zoneRows, factionNames,
   const store = {};
   for (const kind of KINDS) store[kind] = await storeRecords(storeDir, kind);
   const areaToMap = new Map(zoneRows.filter((r) => r[1]).map((r) => [r[0], r[1]]));
-  const eraPath = join(addonsDir, 'QuestieDB', 'src', 'support', 'eraToForever.lua');
-  const frames = existsSync(eraPath) ? eraFrames(readFileSync(eraPath, 'utf8')) : new Map();
-  log(`era frames uiMaps=${[...frames.keys()].join(',') || 'none'}`);
-  const compiled = compileQuests({ factions, store, areaToMap, extraObjectIds, frames, entrances: readEntrances() });
+  const compiled = compileQuests({ factions, store, areaToMap, extraObjectIds, entrances: readEntrances() });
   for (const c of compiled.cycles) log(`start item ${c.item} of quest ${c.quest}: reward quest ${c.reward} waits on quest ${c.quest}, so it is not where the item is had`);
   return compiled;
 }

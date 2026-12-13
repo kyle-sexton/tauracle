@@ -24,7 +24,7 @@ export function decodePrint(text) {
   return Buffer.from(out);
 }
 
-/** The recording sessions of a QuestieTrace saved variables file. */
+/** The recording sessions of a quest trace's saved variables file. */
 export const sessionsOf = (lua) => [...lua.matchAll(/\["encoded"\] = "([^"]+)"/g)].map((m) => decodeCbor(inflateRawSync(decodePrint(m[1]))));
 
 /** The last value a recorded stream ([{ t, v }], by time) holds at time `t`. */

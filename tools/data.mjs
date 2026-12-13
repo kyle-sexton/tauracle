@@ -6,6 +6,7 @@ import { readJsonl } from './forever/lib/jsonl.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { FACTIONS } from './route.mjs';
 import { mobName } from './forever/extract/rxp.mjs';
+import { dangersToForever, installedRedrawn } from './forever/frames.mjs';
 import { gear } from './data/gear.mjs';
 import { policy } from './data/policy.mjs';
 import { gather, survival, travel } from './data/world.mjs';
@@ -358,9 +359,10 @@ async function readType(storeDir, type) {
 
 /**
  * The patrols of the installed QuestieDB (its npc waypoints, loaded headlessly for each faction) and RXPGuides' danger
- * list under `addonsDir`, as patrolsFrom returns them; `zoneRows` (compileZones) maps areas, `records` names mobs.
+ * list under `addonsDir`, as patrolsFrom returns them; `zoneRows` (compileZones) maps areas, `records` names mobs and
+ * `redrawn` (tools/forever/frames.mjs) the zones the danger list may still hold on their old map.
  */
-export async function readPatrols(addonsDir, { zoneRows, records }) {
+export async function readPatrols(addonsDir, { zoneRows, records, redrawn = new Map() }) {
   const { loadQuestieDB } = await import('./questie.mjs');
   const { readRXPDangers } = await import('./vendor.mjs');
   const waypoints = {};
@@ -377,7 +379,9 @@ export async function readPatrols(addonsDir, { zoneRows, records }) {
     }
   }
   const dangers = existsSync(join(addonsDir, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua')) ? (await readRXPDangers(addonsDir)).dangers : {};
-  return patrolsFrom({ waypoints, areaToMap: new Map(zoneRows.filter((r) => r[1]).map((r) => [r[0], r[1]])), dangers, records });
+  const spawns = new Map([...Map.groupBy(records, (r) => field(r, 'name'))].map(([name, list]) => [name, list.flatMap((r) => field(r, 'spawns') ?? [])]));
+  const placed = dangersToForever(dangers, (name) => spawns.get(mobName(name)), redrawn);
+  return patrolsFrom({ waypoints, areaToMap: new Map(zoneRows.filter((r) => r[1]).map((r) => [r[0], r[1]])), dangers: placed, records });
 }
 
 /**
@@ -387,12 +391,13 @@ export async function readPatrols(addonsDir, { zoneRows, records }) {
  * extractors' records (default the store's parent), and `addonsDir` to extract them from. The quests domain needs
  * QuestieDB under `addonsDir`; without it the last Quests.lua stays ({ kept: true, bytes }).
  */
-export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot, patrols, addonsDir, extractRoot } = {}) {
+export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot, patrols, addonsDir, extractRoot, redrawn = installedRedrawn() } = {}) {
+  if (!redrawn.size) log('no client map tables from tools/forever/db2.mjs: points on a zone\'s Classic map stand');
   const compiled = [];
   let zoneRows = [];
   for (const d of DOMAINS) {
     if (d.build) {
-      const result = await d.build({ storeDir, addonsDir, zoneRows });
+      const result = await d.build({ storeDir, addonsDir, zoneRows, redrawn });
       if (result) compiled.push({ d, ...result });
       else if (existsSync(join(outRoot, DATA_ADDON, d.file))) {
         compiled.push({ d, kept: true });
@@ -407,7 +412,7 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
     const records = d.read ? await d.read(storeDir, { extractRoot, addonsDir }) : await readType(storeDir, d.type);
     let options = {};
     if (d.name === 'mobs') {
-      const found = patrols ?? (addonsDir ? await readPatrols(addonsDir, { zoneRows, records }) : new Map());
+      const found = patrols ?? (addonsDir ? await readPatrols(addonsDir, { zoneRows, records, redrawn }) : new Map());
       log(`patrols mobs=${found.size} paths=${[...found.values()].reduce((n, l) => n + l.length, 0)}`);
       const summons = existsSync(join(storeDir, 'spell.jsonl')) ? summonNames(await readType(storeDir, 'spell')) : new Set();
       options = { patrols: found, summons, absent: readAbsentMobs() };

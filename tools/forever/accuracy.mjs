@@ -16,7 +16,7 @@ export const EVIDENCE = Object.freeze({ client: ['client-cache', 'db2'], game: [
 export const GROUPS = Object.freeze({
   'wowhead-list': 'wowhead', 'wowhead-tooltip': 'wowhead', 'wowhead-page': 'wowhead', spoken: 'eglink', 'dungeon-journal': 'wowhead', saves: 'game', 'client-cache': 'client', db2: 'client',
 });
-/** ForeverDB's places are the quest database's: where that one and Wowhead differ, it repeats the first. */
+/** ForeverDB's places are the quest database's: where that one and a page differ, it repeats the first. */
 const PLACE_GROUPS = Object.freeze({ foreverdb: 'questie' });
 const groupOf = (source, field) => (field.endsWith('.place') && PLACE_GROUPS[source]) || GROUPS[source] || source;
 const EXAMPLES = 5;

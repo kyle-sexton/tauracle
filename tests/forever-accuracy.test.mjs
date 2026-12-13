@@ -17,14 +17,14 @@ test('the client\'s value decides before the game\'s, and a wrong claim is count
   assert.deepEqual(totals(sources.questie), [1, 2]);
 });
 
-test('sources built from one another count once: two Wowhead readings agreeing settle nothing, two origins do', async () => {
+test('sources built from one another count once: two readings of one site agreeing settle nothing, two origins do', async () => {
   const one = await of([row('wowhead-list', 'quest', 1, { level: 5 }), row('wowhead-tooltip', 'quest', 1, { level: 5 }), row('foreverdb', 'quest', 1, { level: 6 })]);
   assert.equal(one.sources.foreverdb.fields['quest.level'].agreement, undefined);
   const two = await of([row('wowhead-list', 'quest', 1, { level: 5 }), row('questie', 'quest', 1, { level: 5 }), row('foreverdb', 'quest', 1, { level: 6 })]);
   assert.deepEqual(two.sources.foreverdb.fields['quest.level'].agreement, [0, 1]);
 });
 
-test('ForeverDB\'s places are the quest database\'s, so the two agreeing do not outvote Wowhead', async () => {
+test('ForeverDB\'s places are the quest database\'s, so the two agreeing do not outvote a page', async () => {
   const { sources } = await of([
     row('foreverdb', 'npc', 1, { spawns: at(1411, 10, 10) }), row('questie', 'npc', 1, { spawns: at(1411, 10, 10) }), row('wowhead-page', 'npc', 1, { spawns: at(1411, 60, 60) }),
   ]);

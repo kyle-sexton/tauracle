@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareEndpoint, compareObjectives, decideQuest, pageObjectives, parseMapperData, parseQuestPage } from '../tools/consensus.mjs';
-import { eraFrames, questLevelOf, withoutEraCopies } from '../tools/data/quests.mjs';
+import { questLevelOf } from '../tools/data/quests.mjs';
 import { rawBody } from '../tools/web.mjs';
 
 const cacheDir = join(import.meta.dirname, '..', 'data', 'web-cache', '.raw', 'www.wowhead.com');
@@ -66,18 +66,6 @@ test('a quest level is the Forever change Wowhead logs, else the majority of For
   assert.equal(questLevelOf(logged, 'minLevel'), 26);
   const voted = { fields: { level: 30 }, sources: { level: 'foreverdb' }, conflicts: [{ field: 'level', values: { foreverdb: 30, 'wowhead-list': 28, questie: 28 } }] };
   assert.equal(questLevelOf(voted, 'level'), 28);
-});
-
-test('a Classic-frame copy of a spawn is dropped where QuestieDB or ForeverDB place the npc in the Forever frame', () => {
-  const frames = eraFrames(`local transforms = {\n  [215] = { 0.8348, 7.0075, 0.8349, 13.1539 },\n}\nlocal uiMapToArea = {\n  [1412] = 215,\n}`);
-  const forever = { uiMapId: 1412, x: 47.4, y: 62.8 };
-  const era = { uiMapId: 1412, x: (47.4 - 7.0075) / 0.8348, y: (62.8 - 13.1539) / 0.8349 };
-  assert.deepEqual(withoutEraCopies([forever, era], [forever], frames), [forever]);
-  assert.deepEqual(withoutEraCopies([forever, era], [], frames), [forever]);
-  const fdbBeside = { uiMapId: 1412, x: forever.x + 0.61, y: forever.y };
-  assert.deepEqual(withoutEraCopies([forever, era], [fdbBeside], frames), [forever]);
-  const elsewhere = { uiMapId: 1413, x: 10, y: 10 };
-  assert.deepEqual(withoutEraCopies([elsewhere], [], frames), [elsewhere]);
 });
 
 const at = (uiMapId, x, y) => ({ uiMapId, x, y });

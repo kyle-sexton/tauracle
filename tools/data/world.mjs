@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { GATHER_ICONS, readGatherNodes, readGatherObjects, readRXPDangers, readRXPEmergency, rxpTravel } from '../vendor.mjs';
+import { mobName } from '../forever/extract/rxp.mjs';
+import { dangersToForever, share, withoutEraCopies } from '../forever/frames.mjs';
+import { readJsonl } from '../forever/lib/jsonl.mjs';
 import { HEADER, luaLiteral } from './literal.mjs';
 
 const rxpForever = (addonsDir) => join(addonsDir, 'RXPGuides', 'DB', 'forever');
@@ -11,6 +14,30 @@ export async function readGather(addonsDir) {
   if (!existsSync(join(src, 'scripts', 'nodes.lua'))) return null;
   const nodes = existsSync(join(src, 'plugins', 'database', 'data', 'forever.lua')) ? await readGatherNodes(src) : {};
   return { objects: await readGatherObjects(src), nodes, licences: [join(src, 'LICENSE')] };
+}
+
+/** The store's spawns of the `type` records `wanted` takes, by `keyOf` (id or name); empty without the store's file. */
+async function storeSpawns(storeDir, type, keyOf, wanted) {
+  const out = new Map();
+  const path = storeDir && join(storeDir, `${type}.jsonl`);
+  if (!path || !existsSync(path)) return out;
+  for await (const r of readJsonl(path)) {
+    const key = keyOf(r);
+    if (wanted.has(key) && r.fields?.spawns) (out.get(key) ?? out.set(key, []).get(key)).push(...r.fields.spawns);
+  }
+  return out;
+}
+
+const pairs = (flat) => Array.from({ length: flat.length / 2 }, (_, i) => [flat[2 * i], flat[2 * i + 1]]);
+
+/** Gather nodes without those on a zone's Classic Era map that the store's `spawns` (object id -> points) give on the new one. */
+export function nodesInForever(nodes, spawns, redrawn) {
+  const onMap = (id, uiMapId, flat) => {
+    if (!redrawn.has(uiMapId)) return flat;
+    const points = pairs(flat).map(([x, y]) => ({ uiMapId, x: x * 100, y: y * 100 }));
+    return withoutEraCopies(points, spawns.get(id) ?? [], redrawn).flatMap((p) => [share(p.x), share(p.y)]);
+  };
+  return Object.fromEntries(Object.entries(nodes).map(([id, byMap]) => [id, Object.fromEntries(Object.entries(byMap).map(([m, flat]) => [m, onMap(Number(id), Number(m), flat)]))]));
 }
 
 export function compileGather({ objects = {}, nodes = {}, licences = [] }) {
@@ -77,6 +104,13 @@ export async function readSurvival(addonsDir) {
   return { emergency, dangers, licences: [rxpLicence(addonsDir)] };
 }
 
+async function dangersOnMaps(dangers, storeDir, redrawn) {
+  const rows = Object.values(dangers).flatMap((byMap) => Object.entries(byMap).filter(([id]) => redrawn.has(Number(id))).flatMap(([, list]) => list));
+  if (!rows.length) return dangers;
+  const spawns = await storeSpawns(storeDir, 'npc', (r) => r.fields?.name, new Set(rows.map((r) => mobName(r.name))));
+  return dangersToForever(dangers, (name) => spawns.get(mobName(name)), redrawn);
+}
+
 const MOB_FIELDS = ['name', 'min', 'max', 'class', 'move', 'notes'];
 
 export function compileSurvival({ emergency = { items: {}, spells: {} }, dangers = {}, licences = [] }) {
@@ -117,6 +151,18 @@ export function renderSurvivalLua(rows, { emergency, mobs, places }) {
   ].join('\n');
 }
 
-export const gather = { name: 'gather', file: 'Gather.lua', build: async ({ addonsDir }) => { const input = addonsDir && await readGather(addonsDir); return input ? compileGather(input) : null; }, render: renderGatherLua };
+async function buildGather({ addonsDir, storeDir, redrawn = new Map() }) {
+  const input = addonsDir && await readGather(addonsDir);
+  if (!input) return null;
+  const spawns = redrawn.size ? await storeSpawns(storeDir, 'object', (r) => r.id, new Set(Object.keys(input.nodes).map(Number))) : new Map();
+  return compileGather({ ...input, nodes: nodesInForever(input.nodes, spawns, redrawn) });
+}
+
+async function buildSurvival({ addonsDir, storeDir, redrawn = new Map() }) {
+  const input = addonsDir && await readSurvival(addonsDir);
+  return input ? compileSurvival({ ...input, dangers: await dangersOnMaps(input.dangers, storeDir, redrawn) }) : null;
+}
+
+export const gather = { name: 'gather', file: 'Gather.lua', build: buildGather, render: renderGatherLua };
 export const travel = { name: 'travel', file: 'Travel.lua', build: async ({ addonsDir }) => { const input = addonsDir && await readTravel(addonsDir); return input ? compileTravel(input) : null; }, render: renderTravelLua };
-export const survival = { name: 'survival', file: 'Survival.lua', build: async ({ addonsDir }) => { const input = addonsDir && await readSurvival(addonsDir); return input ? compileSurvival(input) : null; }, render: renderSurvivalLua };
+export const survival = { name: 'survival', file: 'Survival.lua', build: buildSurvival, render: renderSurvivalLua };

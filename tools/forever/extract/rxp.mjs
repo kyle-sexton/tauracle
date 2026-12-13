@@ -114,7 +114,7 @@ export function dangerRecords(dangers, idsByName) {
   return { records: [...byId.values()], unresolved: [...unresolved].sort() };
 }
 
-/** name -> NPC ids for each of `names`, from QuestieDB loaded headlessly (LibQuestieDB.Npc.IdsByName; a faction's fixes change no name). */
+/** name -> NPC ids for each of `names`, from the quest database loaded headlessly (LibQuestieDB.Npc.IdsByName; a faction's fixes change no name). */
 export async function npcIdsByName(addonsDir, names) {
   const { lua } = await loadQuestieDB(addonsDir, { faction: 'Horde' });
   try {
