@@ -333,7 +333,7 @@ export function fromQuestie(row) {
   }
   const end = (list, givers) => (list?.length ? { kind: null, id: null, points: points(list), ...(givers?.length && { givers }) } : undefined);
   return { objectives, start: end(row.starts, row.starters), end: end(row.ends, row.finishers), locations, itemSources: sources, sourceItems: row.sourceItems ?? [],
-    vendorItems: row.vendorItems ?? [] };
+    vendorItems: row.vendorItems ?? [], given: row.given ?? null };
 }
 
 export async function questieSourceItems(addonsDir) {
@@ -347,9 +347,9 @@ export async function questieSourceItems(addonsDir) {
       for _, it in ipairs((Q.Get(id, "objectives") or {})[3] or {}) do
         local vendors = I.Get(it[1], "vendors") if vendors and #vendors > 0 then sold[#sold + 1] = it[1] end
       end
-      if #list > 0 or #sold > 0 then __s[tostring(id)] = { sourceItems = list, vendorItems = sold } end end`);
+      if #list > 0 or #sold > 0 then __s[tostring(id)] = { sourceItems = list, vendorItems = sold, given = one } end end`);
     const rows = Object.entries(await globalAsJson(lua, '__s') ?? {});
-    return new Map(rows.map(([id, r]) => [Number(id), { sourceItems: Object.values(r.sourceItems ?? {}), vendorItems: Object.values(r.vendorItems ?? {}) }]));
+    return new Map(rows.map(([id, r]) => [Number(id), { sourceItems: Object.values(r.sourceItems ?? {}), vendorItems: Object.values(r.vendorItems ?? {}), given: r.given || null }]));
   } finally {
     lua.global.close();
   }
@@ -486,8 +486,8 @@ const ENDPOINTS = new Set(['start', 'end']);
 /**
  * The source whose spots an endpoint takes instead of its winner's: who gives a quest and where that NPC or object stands
  * are two facts, so the best source naming the same one places it when it was seen (`seenAt`) within RADIUS of that
- * source's spots and never by the winner's, and those spots are on one map: spots on several do not say which is this
- * quest's. Null when the winner's own spots stand.
+ * source's spots and never by the winner's, the two stand apart, and those spots are on one map: spots on several do not
+ * say which is this quest's. Null when the winner's own spots stand.
  */
 function betterPlaced(value, winner, present, candidates, seenAt) {
   if (!TARGET_KINDS.has(value?.kind) || value.id == null) return null;
@@ -495,7 +495,7 @@ function betterPlaced(value, winner, present, candidates, seenAt) {
   if (comparePoints(seen, value.points) === false) return null;
   const oneMap = (points) => new Set((points ?? []).map((p) => p.uiMapId)).size === 1;
   return present.find((s) => s !== winner && oneMap(candidates[s].value.points) && candidates[s].value.id === value.id && candidates[s].value.kind === value.kind
-    && comparePoints(seen, candidates[s].value.points) === false) ?? null;
+    && comparePoints(candidates[s].value.points, value.points) === true && comparePoints(seen, candidates[s].value.points) === false) ?? null;
 }
 const POSITION_SHAPES = {
   start: { pointsOf: (v) => v.points, withPoints: (v, points) => ({ ...v, points }), identity: (v) => (v.id == null ? null : `${v.kind}:${v.id}`) },
@@ -643,7 +643,27 @@ const percent = (p) => ({ uiMapId: p.uiMapId, x: p.x * 100, y: p.y * 100 });
 const unit = (p) => ({ uiMapId: p.uiMapId, x: share(p.x), y: share(p.y) });
 
 /** Nothing collected: every place stands and no witness speaks. */
-const NO_EVIDENCE = { redrawn: new Map(), placesOf: () => [], seenAt: () => [], guideAt: () => [] };
+const NO_EVIDENCE = { redrawn: new Map(), placesOf: () => [], seenAt: () => [], guideAt: () => [], sourcesOf: () => [] };
+
+/** Percent of loots a part must turn up in for its source to be a place to go for it: one in twenty. */
+const PART_CHANCE = 5;
+const PLACED_BY = { vendor: 'npc', drop: 'npc', object: 'object' };
+
+/**
+ * Where a quest's item that nobody drops or sells is had, in map units, or null: what the quest's own item `q.given`
+ * holds, where the quest starts; what the player makes, where its parts come from (the quest's other source items), as
+ * long as each part has a place to go for it.
+ */
+export function madeAt(itemId, q, evidence) {
+  const from = evidence.sourcesOf(itemId);
+  if (q.given && from.some((s) => s.kind === 'item' && s.id === q.given)) return q.start?.points ?? null;
+  if (!from.length || from.some((s) => s.kind !== 'craft')) return null;
+  const parts = q.sourceItems.filter((id) => id !== q.given).map((id) => evidence.sourcesOf(id)
+    .filter((s) => PLACED_BY[s.kind] && (s.chance === undefined ? s.kind === 'vendor' : s.chance >= PART_CHANCE))
+    .flatMap((s) => evidence.placesOf(PLACED_BY[s.kind], s.id)));
+  if (!parts.length || parts.some((places) => !places.length)) return null;
+  return [...new Map(parts.flat().map(unit).map((p) => [`${p.uiMapId}:${p.x}:${p.y}`, p])).values()];
+}
 
 /** A page's `points` with those on a zone's Classic Era map put on the new one (tools/forever/frames.mjs), by the places (map percent) other sources give. */
 function onNewMaps(points, others, redrawn) {
@@ -696,9 +716,11 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, player
     const spot = wowhead?.spots?.[key];
     const sold = o.kind === 'item' && q?.vendorItems.includes(o.id);
     const sourced = o.kind === 'item' && (wowhead?.items?.[o.id]?.sources?.length > 0 || q?.itemSources[o.id]?.length > 0);
+    const made = o.kind === 'item' && q && wowhead && !ownPlaced && !sold && !sourced ? madeAt(o.id, q, evidence) : null;
     fields[`location:${key}`] = {
       game: g?.poi && keyed.size === 1 ? { value: g.poi, ...gm } : undefined,
-      wowhead: spot?.points?.length && !sold ? { value: placed(spot.points, [o, ...(wowhead.items?.[o.id]?.sources ?? [])], q?.locations[key]), url: spot.url, checkedAt: spot.checkedAt } : undefined,
+      wowhead: spot?.points?.length && !sold ? { value: placed(spot.points, [o, ...(wowhead.items?.[o.id]?.sources ?? [])], q?.locations[key]), url: spot.url, checkedAt: spot.checkedAt }
+        : made?.length ? { value: made, url: pageUrl('item', o.id), checkedAt: wowhead.checkedAt } : undefined,
       questie: q?.locations[key] && { value: q.locations[key], ...qs },
       players: !ownPlaced && !sold && !sourced && players?.spots[key] ? { value: players.spots[key], file: PLAYERS_FILE, checkedAt: players.checkedAt } : undefined,
     };

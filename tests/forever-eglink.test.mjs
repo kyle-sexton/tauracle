@@ -92,10 +92,19 @@ const wantsOf = (objectives, moved) => recordsOf([
   ...moved.map((m) => ({ dataset: 'objectives', data: { quests: { 1: m } } })),
 ]).quest[0].fields.extra.wants;
 
-test('a place an objective moved at joins the server\'s objective of its kind and count, and the players add up', () => {
+test('a place an objective moved at joins the server\'s objective of its kind and count, with the players each build proves there', () => {
   const objectives = [{ type: 'item', objectId: 5, amount: 1 }, { type: 'monster', objectId: 30, amount: 4 }];
   const wants = wantsOf(objectives, [{ 1: { type: 'monster', required: 4, sources: 1, positions: [pos(1411, 0.1, 0.2)] } }, { 1: { type: 'monster', required: 4, sources: 2, positions: [pos(1411, 0.1, 0.201), pos(1414, 0.4, 0.4)] } }]);
-  assert.deepEqual(wants, [{ kind: 'item', id: 5, count: 1 }, { kind: 'npc', id: 30, count: 4, at: [{ uiMapId: 1411, x: 10, y: 20 }], players: 3 }]);
+  assert.deepEqual(wants, [{ kind: 'item', id: 5, count: 1 }, { kind: 'npc', id: 30, count: 4, at: [{ uiMapId: 1411, x: 10, y: 20, players: 2 }] }]);
+});
+
+test('players are counted per place: one place of three is three, two places of one build are one each (quest 6504)', () => {
+  const item = [{ type: 'item', objectId: 16642, amount: 1 }];
+  const row = (sources, ...positions) => ({ 1: { type: 'item', required: 1, sources, positions } });
+  const at = (...builds) => wantsOf(item, builds)[0].at.map((p) => [p.x, p.players]);
+  assert.deepEqual(at(row(3, pos(1440, 0.7769, 0.4643))), [[77.69, 3]]);
+  assert.deepEqual(at(row(1, pos(1440, 0.7769, 0.4643)), row(1, pos(1440, 0.8458, 0.6739))), [[77.69, 1], [84.58, 1]]);
+  assert.deepEqual(at(row(2, pos(1456, 0.537, 0.767), pos(1456, 0.4356, 0.4385))), [[53.7, 1], [43.56, 1]]);
 });
 
 test('a place that fits two objectives alike joins neither', () => {
@@ -103,14 +112,15 @@ test('a place that fits two objectives alike joins neither', () => {
   assert.ok(wantsOf(objectives, [{ 1: { type: 'monster', required: 4, sources: 2, positions: [pos(1411, 0.1, 0.2)] } }]).every((w) => !w.at));
 });
 
-const AT = (uiMapId, x, y) => ({ uiMapId, x, y });
-const placesWith = (t, want, { fields = {}, questItems = [] } = {}) => {
+const AT = (uiMapId, x, y, players = 2) => ({ uiMapId, x, y, players });
+const placesWith = (t, want, { fields = {}, questItems = [], pages = [] } = {}) => {
   const root = sandbox(t);
   for (const [source, type, rows] of [
-    ['eglink', 'quest', [{ id: 1, fields: { starts: [{ kind: 'npc', id: 10 }], extra: { wants: [{ players: 2, ...want }] }, ...fields } }]],
+    ['eglink', 'quest', [{ id: 1, fields: { starts: [{ kind: 'npc', id: 10 }], extra: { wants: [want] }, ...fields } }]],
     ['eglink', 'npc', [{ id: 10, fields: { spawns: [AT(1411, 50, 50)] } }]],
     ['eglink', 'object', []],
     ['wowhead-list', 'item', questItems.map((id) => ({ id, fields: { class: 12 } }))],
+    ['wowhead-page', 'item', pages],
   ]) {
     mkdirSync(join(root, source), { recursive: true });
     writeFileSync(join(root, source, `${type}.jsonl`), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
@@ -121,9 +131,9 @@ const placesWith = (t, want, { fields = {}, questItems = [] } = {}) => {
   return got?.spots ?? null;
 };
 
-test('two players at a creature place it, in 0-1 map units; one is no evidence yet', (t) => {
+test('a place two players stood at counts, in 0-1 map units; one at each of two places is no evidence yet', (t) => {
   assert.deepEqual(placesWith(t, { kind: 'npc', id: 30, at: [AT(1411, 12.34, 20)] }), { 'npc:30': [{ uiMapId: 1411, x: 0.1234, y: 0.2 }] });
-  assert.equal(placesWith(t, { kind: 'npc', id: 30, players: 1, at: [AT(1411, 12.34, 20)] }), null);
+  assert.equal(placesWith(t, { kind: 'npc', id: 30, at: [AT(1411, 12.34, 20, 1), AT(1411, 40, 20, 1)] }), null);
 });
 
 test('a place beside the giver, or in a city the quest is not given in, is left out', (t) => {
@@ -135,6 +145,14 @@ test('only a quest item seen on one map is placed: anything else can be bought o
   assert.equal(placesWith(t, { kind: 'item', id: 5, at }), null);
   assert.deepEqual(placesWith(t, { kind: 'item', id: 5, at }, { questItems: [5] }), { 'item:5': [{ uiMapId: 1411, x: 0.1, y: 0.2 }] });
   assert.equal(placesWith(t, { kind: 'item', id: 5, at: [...at, AT(1413, 10, 20)] }, { questItems: [5] }), null);
+});
+
+test('a quest item the player makes or unpacks is not placed where he did (items 16642, 11104)', (t) => {
+  const at = [AT(1440, 77.69, 46.43)];
+  const page = (id, fields) => placesWith(t, { kind: 'item', id, at }, { questItems: [id], pages: [{ id, fields }] });
+  assert.equal(page(16642, { sources: [{ kind: 'craft', id: 20529 }] }), null);
+  assert.equal(page(11104, { sources: [{ kind: 'drop', id: 10583 }], extra: { otherSources: [{ view: 'contained-in-item', id: 11107, chance: 89.2 }] } }), null);
+  assert.ok(page(5, { sources: [{ kind: 'object', id: 9 }] }));
 });
 
 test('no collected data, no places', (t) => {

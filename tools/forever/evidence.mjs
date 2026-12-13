@@ -11,7 +11,9 @@ const ENDS = { start: 'startAt', end: 'endAt' };
 /**
  * Where the collected sources under `outDir` (<source>/<type>.jsonl) place things, in map percent:
  * placesOf(kind, id) every point of an NPC or object a source on the new maps gives, seenAt(kind, id) those players or
- * the player's own game stood at, guideAt(questId, 'start' | 'end') where the guide hands the quest over.
+ * the player's own game stood at, guideAt(questId, 'start' | 'end') where the guide hands the quest over; and
+ * sourcesOf(itemId) what an item's page says it comes from: [{ kind: vendor | drop | object | quest | craft | item, id,
+ * chance? }], `item` the one it is found inside.
  */
 export function loadEvidence(outDir = join(foreverRoot, 'out')) {
   const places = new Map();
@@ -28,7 +30,14 @@ export function loadEvidence(outDir = join(foreverRoot, 'out')) {
     if (SEEN.has(source)) add(seen, keyOf(kind, id), points);
   }
   for (const { id, fields } of rows('rxp', 'quest')) for (const [end, field] of Object.entries(ENDS)) if (fields.extra?.[field]) guide.set(keyOf(end, id), fields.extra[field]);
+  const pages = join(outDir, 'wowhead-page', 'item.jsonl');
+  const lineOf = new Map(existsSync(pages) ? readFileSync(pages, 'utf8').split('\n').map((l) => [Number(/^\{"id":(\d+)/.exec(l)?.[1]), l]) : []);
+  const sourcesOf = (id) => {
+    const fields = lineOf.has(id) ? JSON.parse(lineOf.get(id)).fields : {};
+    return [...(fields.sources ?? []), ...(fields.extra?.otherSources ?? []).filter((s) => s.view === 'contained-in-item').map((s) => ({ kind: 'item', id: s.id, chance: s.chance }))];
+  };
   return {
+    sourcesOf,
     placesOf: (kind, id) => places.get(keyOf(kind, id)) ?? [],
     seenAt: (kind, id) => seen.get(keyOf(kind, id)) ?? [],
     guideAt: (questId, end) => guide.get(keyOf(end, questId)) ?? [],

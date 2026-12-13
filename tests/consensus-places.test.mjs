@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { decide, decideQuest } from '../tools/consensus.mjs';
+import { decide, decideQuest, madeAt } from '../tools/consensus.mjs';
 import { loadEvidence } from '../tools/forever/evidence.mjs';
 
 const at = (uiMapId, x, y) => ({ uiMapId, x, y });
@@ -22,6 +22,11 @@ test('a page place no one saw moves nothing, nor does one when the winner\'s was
   const candidates = { foreverdb: from('foreverdb', plant(OURS), { seen: true }), wowhead: from('wowhead', plant(PAGE)) };
   for (const seen of [[], OURS, [...OURS, ...PAGE], [at(1448, 0.9, 0.9)]]) assert.equal(decideEnd(candidates, seen).override?.placedBy, undefined);
   assert.equal(decide('end', candidates).override?.placedBy, undefined);
+});
+
+test('a page that lists the winner\'s place too moves nothing (quest 1265, NPC 4967 walks between three)', () => {
+  const d = decideEnd({ foreverdb: from('foreverdb', plant(OURS), { seen: true }), wowhead: from('wowhead', plant([...PAGE, ...OURS])) });
+  assert.equal(d.override?.placedBy, undefined);
 });
 
 test('a source ranked below the winner places the end when it alone was seen right', () => {
@@ -106,4 +111,37 @@ test('the evidence reads where each source places a giver, who was seen there an
   const e = loadEvidence(root);
   const xs = (points) => points.map((p) => p.x);
   assert.deepEqual([xs(e.placesOf('npc', 7)), xs(e.seenAt('npc', 7)), xs(e.guideAt(7, 'end')), e.guideAt(7, 'start'), e.placesOf('object', 7)], [[1, 2, 3], [2, 3], [5], [], []]);
+});
+
+const partsOf = (from, places) => ({ ...collected({ placesOf: (kind, id) => places[`${kind}:${id}`] ?? [] }), sourcesOf: (id) => from[id] ?? [] });
+const spotAt = (uiMapId, x, y) => ({ uiMapId, x, y });
+const made = [{ kind: 'craft', id: 1 }];
+
+test('an item the player makes is placed where its parts come from (quests 97485, 95951)', () => {
+  const sellers = partsOf({ 278078: made, 278079: [{ kind: 'vendor', id: 3014 }], 278080: [{ kind: 'vendor', id: 3012 }] }, { 'npc:3014': [spotAt(1456, 49.2, 39.4)], 'npc:3012': [spotAt(1456, 45, 39)] });
+  assert.deepEqual(madeAt(278078, { sourceItems: [278079, 278080], given: null }, sellers), [at(1456, 0.492, 0.394), at(1456, 0.45, 0.39)]);
+  const piles = partsOf({ 271630: made, 271629: [{ kind: 'object', id: 645516, chance: 56.77 }] }, { 'object:645516': [spotAt(2548, 37.2, 63.5)] });
+  assert.deepEqual(madeAt(271630, { sourceItems: [271629], given: null }, piles), [at(2548, 0.372, 0.635)]);
+});
+
+test('an item with a part no place gives one time in twenty is placed nowhere (quest 6504)', () => {
+  const pages = partsOf({ 16642: made, 16645: [{ kind: 'drop', id: 3711, chance: 0.32 }] }, { 'npc:3711': [spotAt(1440, 10, 10)] });
+  assert.equal(madeAt(16642, { sourceItems: [16645], given: null }, pages), null);
+  assert.equal(madeAt(16642, { sourceItems: [16645, 2], given: null }, partsOf({ 16642: made, 16645: [{ kind: 'vendor', id: 5 }] }, { 'npc:5': [spotAt(1440, 1, 1)] })), null);
+});
+
+test('what the quest\'s own pack holds is had where the quest starts (quest 3845), anything else unplaced stays so', () => {
+  const pack = partsOf({ 11104: [{ kind: 'drop', id: 10583 }, { kind: 'item', id: 11107, chance: 89.2 }] }, {});
+  const q = { sourceItems: [11107], given: 11107, start: { points: [at(1449, 0.6311, 0.6906)] } };
+  assert.deepEqual(madeAt(11104, q, pack), [at(1449, 0.6311, 0.6906)]);
+  assert.equal(madeAt(11104, { ...q, given: null }, pack), null);
+  assert.equal(madeAt(9, q, pack), null);
+});
+
+test('the made item\'s places are the quest\'s own override, unless the quest database places every target', () => {
+  const evidence = partsOf({ 20: made, 21: [{ kind: 'vendor', id: 5 }] }, { 'npc:5': [spotAt(1411, 10, 10)] });
+  const wowhead = { url: 'u', checkedAt: 't', objectives: [{ kind: 'item', id: 20, name: 'Incense', count: 1 }], start: null, end: null, spots: {}, items: {}, spawnless: [] };
+  const of = (points) => decideQuest({ questId: 7, wowhead, evidence, questie: { id: 7, sourceItems: [21], vendorItems: [], objectives: [{ kind: 'item', id: 20, name: 'Incense', points }] } }).overrides['location:item:20'];
+  assert.deepEqual(of([]).value, [at(1411, 0.1, 0.1)]);
+  assert.equal(of([at(1411, 0.9, 0.9)]), undefined);
 });

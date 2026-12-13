@@ -13,13 +13,17 @@ const PRODUCT = 'wowf';
 const DATASETS = Object.freeze(['npcs', 'quests.enUS', 'creatures', 'objectives']);
 const LATEST = Object.freeze(['quest_prerequisites']);
 /** Changes to what recordsOf makes of the same files: the records are written again. */
-const VERSION = 1;
+const VERSION = 2;
 /** Continent and world maps: a client reads its place on one only where it has no zone map, such as in a cave. */
 const WIDE = new Set([947, 1414, 1415]);
 const CITIES = new Set([1453, 1454, 1455, 1456, 1457, 1458]);
 const BESIDE = 3;
+/** Map percent within which two positions are one place. */
+const SAME_PLACE = 1;
+const beside = (a, b, radius) => a.uiMapId === b.uiMapId && Math.hypot(a.x - b.x, a.y - b.y) <= radius;
 const MIN_PLAYERS = 2;
 const QUEST_CLASS = '"class":12';
+const MADE = /"craft"|"contained-in-item"/;
 
 const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback);
 function writeAtomic(path, text) {
@@ -49,8 +53,8 @@ const ids = (o) => Object.keys(o ?? {}).map(Number);
 /**
  * The store records of the kept files: [{ build, dataset, data }], oldest build first, so a newer build's facts replace
  * an older one's and what was seen adds up. quest: name, level, minLevel, starts and ends ({ kind, id }, everyone seen
- * giving or taking it), extra.wants ({ kind, id, count, at, players } per objective the server listed, `at` the places
- * a player stood when its count went up, `players` how many contributed them, counted per build), extra.doneBefore (quests every character seen accepting it had done, with how many
+ * giving or taking it), extra.wants ({ kind, id, count, at } per objective the server listed, `at` the places
+ * a player stood when its count went up, each with the `players` its files prove were there), extra.doneBefore (quests every character seen accepting it had done, with how many
  * characters). npc and object: name, spawns (where players stood at it, map percent), npc extra.levels ([lowest,
  * highest] seen).
  */
@@ -72,9 +76,20 @@ export function recordsOf(files) {
     for (const p of positions ?? []) {
       if (!(p.uiMap > 0) || WIDE.has(p.uiMap) || !Number.isFinite(p.mapX)) continue;
       const spot = spotOf(p.uiMap, p.mapX, p.mapY);
-      if (!list.some((s) => s.uiMapId === spot.uiMapId && Math.hypot(s.x - spot.x, s.y - spot.y) < 1)) list.push(spot);
+      if (!list.some((s) => beside(s, spot, SAME_PLACE))) list.push(spot);
     }
     return list;
+  };
+  /** Adds one build's row: a file says how many players its places have together, so each place proves one unless it is the only one. */
+  const gained = (list, { positions, sources = 0 }) => {
+    const spots = places([], positions);
+    const alone = spots.length === 1 && positions.every((p) => !WIDE.has(p.uiMap));
+    for (const spot of spots) {
+      const players = alone ? sources : Math.min(1, sources);
+      const was = list.find((s) => beside(s, spot, SAME_PLACE));
+      if (was) was.players += players;
+      else list.push({ ...spot, players });
+    }
   };
   for (const { dataset, data } of files) {
     if (dataset === 'quests.enUS') {
@@ -103,9 +118,9 @@ export function recordsOf(files) {
       for (const [id, rows] of Object.entries(data.quests ?? {})) {
         const of = moves.get(Number(id)) ?? moves.set(Number(id), {}).get(Number(id));
         for (const [n, row] of Object.entries(rows)) {
-          const was = (of[n] ??= { at: [], players: 0 });
-          Object.assign(was, { players: was.players + (row.sources ?? 0), kind: KINDS[row.type] ?? row.type, required: row.required ?? was.required });
-          places(was.at, row.positions);
+          const was = (of[n] ??= { at: [] });
+          Object.assign(was, { kind: KINDS[row.type] ?? row.type, required: row.required ?? was.required });
+          gained(was.at, { ...row, positions: row.positions ?? [] });
         }
       }
     } else if (dataset === 'quest_prerequisites') {
@@ -120,7 +135,7 @@ export function recordsOf(files) {
     for (const [n, move] of Object.entries(of)) {
       const fits = (w) => w && w.kind === move.kind && (move.required === undefined || w.count === move.required);
       const want = fits(wants[n - 1]) ? wants[n - 1] : wants.filter(fits).length === 1 ? wants.find(fits) : null;
-      if (want && move.at.length) Object.assign(want, { at: move.at, players: move.players });
+      if (want && move.at.length) want.at = move.at;
     }
   }
   const order = (a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.id - b.id);
@@ -133,8 +148,9 @@ export function recordsOf(files) {
  * questId -> { checkedAt, spots: { <kind>:<id>: [{ uiMapId, x, y }] in 0-1 map units } }: where players stood when an
  * objective's count went up, from the collector's output; null without one. A place beside the quest's giver or taker, and one in a city the quest is
  * not given or taken in, is where the player bought, fetched or handed over what he had, and is left out. An item counts
- * only when the Wowhead list calls it a quest item and every place is on one map: anything else can be bought or made. A
- * place fewer than MIN_PLAYERS players stood at is no evidence yet.
+ * only when the item list calls it a quest item, its page neither makes it nor finds it inside another item, and every
+ * place is on one map: where an item is bought, put together or unpacked says nothing of where it is found. A place
+ * fewer than MIN_PLAYERS players stood at is no evidence yet.
  */
 export function objectivePlaces(outDir = join(repoRoot, 'data', 'forever', 'out', SOURCE)) {
   if (!existsSync(join(outDir, 'quest.jsonl'))) return null;
@@ -142,6 +158,9 @@ export function objectivePlaces(outDir = join(repoRoot, 'data', 'forever', 'out'
   const spawns = new Map(['npc', 'object'].flatMap((type) => rows(type).map((r) => [`${type}:${r.id}`, r.fields.spawns ?? []])));
   const list = join(outDir, '..', 'wowhead-list', 'item.jsonl');
   const questItems = new Set(existsSync(list) ? readFileSync(list, 'utf8').split('\n').filter((l) => l.includes(QUEST_CLASS)).map((l) => JSON.parse(l)).filter((r) => r.fields.class === 12).map((r) => r.id) : []);
+  const pages = join(outDir, '..', 'wowhead-page', 'item.jsonl');
+  const made = new Set(existsSync(pages) ? readFileSync(pages, 'utf8').split('\n').filter((l) => MADE.test(l)).map((l) => JSON.parse(l))
+    .filter(({ id, fields }) => questItems.has(id) && (fields.sources?.some((s) => s.kind === 'craft') || fields.extra?.otherSources?.some((s) => s.view === 'contained-in-item'))).map((r) => r.id) : []);
   const checkedAt = readJson(join(outDir, 'manifest.json'), {}).ranAt ?? null;
   const found = new Map();
   for (const { id, fields } of rows('quest')) {
@@ -149,10 +168,9 @@ export function objectivePlaces(outDir = join(repoRoot, 'data', 'forever', 'out'
     if (!ends.length) continue;
     const places = {};
     for (const want of fields.extra?.wants ?? []) {
-      if (!(want.players >= MIN_PLAYERS)) continue;
-      const at = want.at.filter((p) => !ends.some((e) => e.uiMapId === p.uiMapId && Math.hypot(e.x - p.x, e.y - p.y) <= BESIDE)
+      const at = (want.at ?? []).filter((p) => p.players >= MIN_PLAYERS && !ends.some((e) => beside(e, p, BESIDE))
         && (!CITIES.has(p.uiMapId) || ends.some((e) => e.uiMapId === p.uiMapId)));
-      if (want.kind === 'item' && (!questItems.has(want.id) || new Set(at.map((p) => p.uiMapId)).size > 1)) continue;
+      if (want.kind === 'item' && (!questItems.has(want.id) || made.has(want.id) || new Set(want.at?.map((p) => p.uiMapId)).size > 1)) continue;
       if (at.length) places[`${want.kind}:${want.id}`] = at.map((p) => ({ uiMapId: p.uiMapId, x: Math.round(p.x * 100) / 1e4, y: Math.round(p.y * 100) / 1e4 }));
     }
     if (Object.keys(places).length) found.set(id, { checkedAt, spots: places });
