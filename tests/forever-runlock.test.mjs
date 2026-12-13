@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LOCK_ENV, RUNNER, blockedLine, scanRunners, takeSharedLock, withRunLock } from '../tools/forever/lib/runlock.mjs';
+import { LOCK_ENV, RUNNER, blockedLine, holderAlive, scanRunners, takeSharedLock, withRunLock } from '../tools/forever/lib/runlock.mjs';
 
 function sandbox(t) {
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-runlock-'));
@@ -39,14 +39,23 @@ test('a lock whose pid is gone is stale and taken over', (t) => {
   assert.equal(JSON.parse(readFileSync(path, 'utf8')).pid, 333);
 });
 
+test('a lock whose pid now belongs to another program or to a later node process is stale', () => {
+  const holder = { pid: process.pid, startedAt: '2026-12-04T03:00:00.000Z' };
+  const running = (since) => () => [{ pid: process.pid, since, cmd: 'node x.mjs' }];
+  assert.equal(holderAlive(process.pid, holder, running('2026-12-04T02:59:59.000Z')), true, 'the process that wrote it');
+  assert.equal(holderAlive(process.pid, holder, running('2026-12-05T09:00:00.000Z')), false, 'a node process started a day later');
+  assert.equal(holderAlive(process.pid, holder, () => []), false, 'the number is no node process');
+  assert.equal(holderAlive(process.pid, holder, () => { throw new Error('no powershell'); }), true, 'a list that fails never takes a lock over');
+});
+
 test('a child runner whose parent holds the lock inherits it and leaves the file in place', (t) => {
   const { path } = sandbox(t);
   const env = {};
-  takeSharedLock({ path, pid: 111, scan: none, env });
-  const child = takeSharedLock({ path, pid: 444, scan: () => { throw new Error('a child never scans'); }, env: { ...env }, alive: (p) => p === 111 });
+  takeSharedLock({ path, pid: process.pid, scan: none, env });
+  const child = takeSharedLock({ path, pid: 444, scan: () => { throw new Error('a child never scans'); }, env: { ...env } });
   assert.deepEqual([child.ok, child.inherited], [true, true]);
   child.release();
-  assert.equal(JSON.parse(readFileSync(path, 'utf8')).pid, 111, 'the child release leaves the parent lock');
+  assert.equal(JSON.parse(readFileSync(path, 'utf8')).pid, process.pid, 'the child release leaves the parent lock');
 });
 
 test('a running scrape process that never took the lock holds it too', (t) => {

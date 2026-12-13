@@ -8,7 +8,7 @@
 // Due: sources when an installed source's TOC version differs from the recorded one; route when the RXPGuides
 // version or guide hash differs; research when a spec's asOf is over 24 hours old and it was not attempted today.
 // It writes only git-ignored files (data/refresh.json); --promote writes data/research/ for an attended commit.
-import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from './config.mjs';
@@ -16,12 +16,21 @@ import { textHash } from './guide-text.mjs';
 import { pickResearch } from './plan.mjs';
 import { guideHash } from './route.mjs';
 import { installedVersions } from './vendor.mjs';
-import { LIMITS, fetchPage as webFetch, liveOptions, slug, webLimits, withLock } from './web.mjs';
+import { LIMITS, fetchPage as webFetch, liveOptions, retryBusy, slug, webLimits, withLock, writeAtomic } from './web.mjs';
 
 const DAY = 86400000;
 
+/** The ledger, {} when there is none; one that does not parse (a power cut) is set aside as <path>.unreadable. One that
+ *  cannot be read throws and stays where it is: it holds the pending pages and the credit count. */
 export function readLedger(path) {
-  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+  if (!existsSync(path)) return {};
+  const text = retryBusy(() => readFileSync(path, 'utf8'));
+  try {
+    return JSON.parse(text);
+  } catch {
+    renameSync(path, `${path}.unreadable`);
+    return {};
+  }
 }
 
 const today = (now) => now().toISOString().slice(0, 10);
@@ -77,7 +86,7 @@ export async function record(ctx, { installed = true } = {}) {
       rxp: guideHash(join(ctx.addonsDir, 'RXPGuides')),
     } : {};
     const next = { ...ledger, lastRun: ctx.now().toISOString(), ...seen, specs: states };
-    writeFileSync(ctx.ledgerPath, `${JSON.stringify(next, null, 2)}\n`);
+    writeAtomic(ctx.ledgerPath, `${JSON.stringify(next, null, 2)}\n`);
     return next;
   });
 }
@@ -151,9 +160,12 @@ export function researchTargets(ctx) {
   return { plain, rotation: firecrawl.slice(0, left), deferred: Math.max(0, firecrawl.length - left) };
 }
 
+/** The fetchPage error codes that say no further credit will be given today. */
+const NO_CREDIT = new Set(['FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHECK']);
+
 /** Fetches the targets (web.mjs, --max-age 1, daily budget) and reports per page { url, files, via, changed, error };
  *  changed means the page's guide text (guide-text.mjs textHash) differs, not its markup, ads or timestamps.
- *  The rotation stops at the first refused credit. A dry run lists the targets without fetching. */
+ *  A page that fails leaves the others to be read; only a refused credit stops the rotation. A dry run lists the targets without fetching. */
 export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions = {}, dryRun = false } = {}) {
   const { plain, rotation } = researchTargets(ctx);
   const results = [];
@@ -165,7 +177,7 @@ export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions 
         results.push({ url: t.url, files: t.files, via: page.via, changed: cacheEntry(ctx, t.url)?.textHash !== t.cache?.textHash });
       } catch (error) {
         results.push({ url: t.url, files: t.files, via: 'error', changed: null, error: error.message });
-        if (kind === 'firecrawl') break;
+        if (NO_CREDIT.has(error.code)) break;
       }
     }
   }

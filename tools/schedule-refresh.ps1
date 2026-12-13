@@ -4,8 +4,9 @@ Registers or removes the Windows scheduled task tauracle-refresh, which runs `no
 
 .DESCRIPTION
 The task runs for the current user (no elevation, no stored password: it runs while that user is logged on),
-daily at -At (default 5:00 AM local, when the owner is unlikely to play), as soon as possible after a missed start,
-only when a network is available, one instance at a time. Its working directory is this repository.
+daily at -At (default 5:00 AM local, when the owner is unlikely to play), waking a sleeping computer for it, as soon as
+possible after a missed start, only when a network is available, one instance at a time. The run keeps the computer
+awake until it ends. Its working directory is this repository.
 -WhatIf prints what would change and changes nothing.
 
 .EXAMPLE
@@ -53,7 +54,7 @@ $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 
 $action = New-ScheduledTaskAction -Execute $Node -Argument "`"$runner`"" -WorkingDirectory $repo
 $trigger = New-ScheduledTaskTrigger -Daily -At $time
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -MultipleInstances IgnoreNew `
+$settings = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -RunOnlyIfNetworkAvailable -MultipleInstances IgnoreNew `
     -ExecutionTimeLimit (New-TimeSpan -Hours 12) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 

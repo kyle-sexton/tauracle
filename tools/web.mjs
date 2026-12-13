@@ -33,16 +33,14 @@
 // Error whose `code` callers branch on: FLOOR, DAILY_CAP, RESEARCH_BUDGET, CREDIT_CHECK (credit limits and a failed
 // credit check, never recorded as a page failure), CACHE_MISS (opts.cacheOnly), RECENTLY_FAILED (err.via 'recently-failed', err.failure the record),
 // FIRECRAWL, and for plain-only fetches WAF, HTTP_<status> or NETWORK.
-import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, openSync, closeSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 import { repoRoot } from './config.mjs';
 import { textHash } from './guide-text.mjs';
+import { runProcess } from './process.mjs';
 
-const run = promisify(execFile);
 export const LIMITS = {
   dailyCap: 8,
   researchBudget: 200,
@@ -102,22 +100,31 @@ function locate(url, { cacheRoot, rawCacheRoot, raw = false }) {
   return { host, rel: `${host}/${name}`, path: join(root, host, name), recordPath: join(root, '.index', host, `${name}.json`) };
 }
 
-/** Writes through a temporary file renamed into place; retries the rename a renaming peer briefly blocks (Windows). */
-function writeAtomic(path, text) {
+/** The codes of a file another program holds. cpSync gives Windows' sharing violation as EPIPE and its refused access as EIO. */
+const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY', 'EPIPE', 'EIO']);
+
+/** What `action` returns, tried again for up to `ms` while another program (a peer, a virus scanner) holds its file (Windows). */
+export function retryBusy(action, ms = 200) {
+  for (const end = Date.now() + ms; ;) {
+    try {
+      return action();
+    } catch (error) {
+      if (!BUSY.has(error.code) || Date.now() >= end) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
+/** Writes through a temporary file renamed into place. */
+export function writeAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   writeFileSync(tmp, text);
-  for (let tries = 0; ; tries += 1) {
-    try {
-      renameSync(tmp, path);
-      return;
-    } catch (error) {
-      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || tries >= 20) {
-        rmSync(tmp, { force: true });
-        throw error;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-    }
+  try {
+    retryBusy(() => renameSync(tmp, path));
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    throw error;
   }
 }
 
@@ -195,7 +202,7 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
     if (budget === 'research') web.researchUsed += 1;
     else web.creditsToday += 1;
     Object.assign(web, { dailyCap: limits.dailyCap, researchBudget: limits.researchBudget, floor: limits.floor, remaining: remaining - 1 });
-    writeFileSync(ledgerPath, `${JSON.stringify({ ...ledger, web }, null, 2)}\n`);
+    writeAtomic(ledgerPath, `${JSON.stringify({ ...ledger, web }, null, 2)}\n`);
     return web;
   });
 }
@@ -366,8 +373,11 @@ export async function fetchPage(url, opts) {
 
 const FIRECRAWL = join(homedir(), '.local', 'bin', 'firecrawl.ps1');
 
-function firecrawlArgs(config, ...args) {
-  return ['-NoProfile', '-File', config.firecrawl ?? FIRECRAWL, ...args];
+/** What the firecrawl command printed; rejects when it fails or hangs, with `reached` false when it never ran. */
+async function firecrawlCli(config, ...args) {
+  const r = await runProcess('pwsh', ['-NoProfile', '-File', config.firecrawl ?? FIRECRAWL, ...args], { timeout: 5 * 60000 });
+  if (r.code) throw Object.assign(new Error(r.stderr || r.stdout || `firecrawl exit=${r.code}`), { reached: r.started });
+  return r.stdout;
 }
 
 export function liveOptions(config = {}) {
@@ -389,19 +399,13 @@ export function liveOptions(config = {}) {
       const shape = format === 'rawHtml' ? ['--format', 'rawHtml'] : ['--only-main-content'];
       const script = config.firecrawl ?? FIRECRAWL;
       if (!existsSync(script)) throw Object.assign(new Error(`firecrawl CLI not found at ${script}`), { reached: false });
-      try {
-        await run('pwsh', firecrawlArgs(config, 'scrape', url, ...shape, '-o', out), { maxBuffer: 1 << 26 });
-      } catch (error) {
-        // A string code (ENOENT, EACCES) is a spawn failure: pwsh never ran, so the scrape never reached firecrawl.
-        if (typeof error.code === 'string') error.reached = false;
-        throw error;
-      }
+      await firecrawlCli(config, 'scrape', url, ...shape, '-o', out);
       const text = readFileSync(out, 'utf8');
       rmSync(out, { force: true });
       return text;
     },
     remainingCredits: async () => {
-      const { stdout } = await run('pwsh', firecrawlArgs(config, 'credit-usage'));
+      const stdout = await firecrawlCli(config, 'credit-usage');
       const m = /Remaining Credits:\s*([\d,]+)/.exec(stdout);
       if (!m) throw new Error('firecrawl credit-usage printed no remaining credits');
       return Number(m[1].replace(/,/g, ''));

@@ -954,6 +954,10 @@ export async function runConsensus(deps) {
 /** QuestieDB's version from a TOC's `## Version:` line, or 'unknown'. */
 export const questieVersionOf = (toc) => /^## Version:\s*(\S+)/m.exec(toc)?.[1] ?? 'unknown';
 
+/** The quest ids of the installed guides. Compiled without the client's map frames: an id needs none, and with them a
+ *  client patch that moved a map stops the compile. */
+export const routeIds = (addons, maps, tally, compile = compileInstalled) => routeQuestIds(compile(addons, maps, { frames: null }).guides, tally);
+
 /** --all's quest ids: every QuestieDB quest, the route's and the game record's, once each, ascending. */
 export const allQuestIds = ({ questie, route, observed }) => [...new Set([...questie.keys(), ...route, ...Object.keys(observed).map(Number)])]
   .sort((a, b) => a - b);
@@ -1012,7 +1016,7 @@ async function consensusMain(cli) {
   else {
     if (!addons) throw new Error(`wowRoot missing in ${configPath}: the route's quest ids come from the installed RXPGuides`);
     const tally = {};
-    const route = routeQuestIds(compileInstalled(addons, maps).guides, tally);
+    const route = routeIds(addons, maps, tally);
     if (tally.negative) console.log(`route ids normalized kind=negative elements=${tally.negative} (skip-if-missing form, read as the positive id)`);
     if (tally.invalid) console.log(`route ids dropped kind=invalid elements=${tally.invalid} (no integer quest id)`);
     if (cli.all) {

@@ -18,12 +18,12 @@ export function loadConfig() {
   return config;
 }
 
-/** The client interface number of the addon's TOC, which every generated addon and headless load takes. */
-export function tocInterface() {
-  const path = join(addonRoot, 'Tauracle', 'Tauracle.toc');
-  const m = /^## Interface: (\d+)\r?$/m.exec(readFileSync(path, 'utf8'));
+/** The client interface number of the addon's TOC, the newest when it lists several, which every generated addon and
+ *  headless load takes. */
+export function tocInterface(path = join(addonRoot, 'Tauracle', 'Tauracle.toc')) {
+  const m = /^## Interface: (\d+(?:, *\d+)*)\r?$/m.exec(readFileSync(path, 'utf8'));
   if (!m) throw new Error(`no ## Interface line in ${path}`);
-  return Number(m[1]);
+  return Math.max(...m[1].split(',').map(Number));
 }
 
 /**

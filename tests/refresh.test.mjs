@@ -271,7 +271,7 @@ test('research refresh stops the rotation when web.mjs refuses a credit, and a d
   let fetched = 0;
   const fetchPage = async (url) => {
     fetched += 1;
-    if (!url.includes('method.gg')) throw new Error('daily cap of 8 credits is spent');
+    if (!url.includes('method.gg')) throw Object.assign(new Error('daily cap of 8 credits is spent'), { code: 'DAILY_CAP' });
     return { via: 'plain', path: 'p', text: '' };
   };
   const results = await refreshResearch(ctx, { fetchPage });
@@ -281,6 +281,35 @@ test('research refresh stops the rotation when web.mjs refuses a credit, and a d
   const dry = await refreshResearch(ctx, { fetchPage, dryRun: true });
   assert.equal(fetched, 0);
   assert.equal(dry.length, 4);
+});
+
+test('one site failing leaves the other sites\' pages fetched', async (t) => {
+  const { ctx } = researchSandbox(t, { day: '2026-11-19', creditsToday: 0, dailyCap: 8 });
+  const fetchPage = async (url) => {
+    if (url.includes('icy-veins')) throw Object.assign(new Error('firecrawl: HTTP 502 bad gateway'), { code: 'FIRECRAWL' });
+    if (url.includes('method.gg')) throw Object.assign(new Error('HTTP 503'), { code: 'HTTP_503' });
+    cached(ctx, url, 'firecrawl', '2026-11-19T12:00:00.000Z', 'new text');
+    return { via: 'firecrawl', path: 'p', text: '' };
+  };
+  const results = await refreshResearch(ctx, { fetchPage });
+  assert.equal(results.filter((r) => r.error).length, 3);
+  assert.deepEqual(results.filter((r) => r.changed).map((r) => r.url), ['https://mobalytics.gg/middle']);
+});
+
+test('a ledger a power cut left unreadable is set aside and the next run starts from an empty one', async (t) => {
+  const { ctx } = sandbox(t, { asOf: '2026-11-17' });
+  write(ctx.ledgerPath, '\0\0\0');
+  assert.deepEqual(checkDue(ctx).due, ['sources', 'route', 'research']);
+  assert.equal(readFileSync(`${ctx.ledgerPath}.unreadable`, 'utf8'), '\0\0\0');
+  await record(ctx);
+  assert.deepEqual(checkDue(ctx).due, []);
+});
+
+test('a ledger that cannot be read is not set aside: the read fails and the pending pages stay where they are', (t) => {
+  const { ctx } = sandbox(t);
+  write(join(ctx.ledgerPath, 'kept'), 'x');
+  assert.throws(() => readLedger(ctx.ledgerPath), { code: 'EISDIR' });
+  assert.ok(existsSync(join(ctx.ledgerPath, 'kept')) && !existsSync(`${ctx.ledgerPath}.unreadable`));
 });
 
 test('refresh.mjs --check against the fixture with a bumped TOC version prints due=sources', () => {

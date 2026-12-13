@@ -4,8 +4,7 @@ addon/*/Vendor/
 addon/*/Generated/
 addon/Tauracle_*/
 data/web-cache/
-data/refresh.json
-data/refresh.json.lock
+data/refresh.json*
 data/refresh-run.log
 data/refresh-run.lock
 data/refresh-prompt.md
