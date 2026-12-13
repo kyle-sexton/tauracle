@@ -34,7 +34,7 @@ local function spawnsOf(_, npcId)
   return Holds.spawns[npcId] or nil
 end
 
-function Holds:Max()
+local function holdMax()
   local T, P = ns.Threat, ns.RoutePort
   if not T then return nil end
   local tank = T.TankShare(api.PlayerClass(), function(spellId) return api.KnownSpell and api.KnownSpell(spellId) end)
@@ -45,7 +45,7 @@ function Holds:Assess(q, level)
   level = level or api.PlayerLevel() or 1
   local faction = api.PlayerFaction()
   local kills, info, open = openKills(q)
-  local max = self:Max()
+  local max = holdMax()
   local key = q .. ":" .. level .. ":" .. tostring(faction) .. ":" .. open .. ":" .. tostring(max)
   if self.assessed[key] == nil then
     local a = #kills > 0 and ns.Threat and ns.Mobs and ns.Threat.Quest(kills, { level = level, faction = faction, source = ns.Mobs,

@@ -24,8 +24,7 @@ Fill.BASIS = {
     .. "names no amount for asks for about 8",
   guard = "judgment, UNVERIFIED on Forever: an object, or an item only objects hold, is looted after the pull standing over "
     .. "it (Threat.Pull from the nearest hostile within its aggro, at up to Threat.MAX_SPOTS of its spots, the median "
-    .. "spot's pull); a pull over the threat hold's limit (ThreatHolds:Max, the goal's and class's) leaves the quest out, as "
-    .. "a hold does a kill, and a lighter pull "
+    .. "spot's pull); a pull over Threat.SOLO_MAX leaves the quest out, as a threat hold does a kill, and a lighter pull "
     .. "is killed for each pickup. Check: stand at the object and count what aggroes",
   grind = "judgment: the mobs within 300 yards are the ones a player grinds without travelling",
   list = "judgment: five quests fit the step frame's hover",
@@ -223,7 +222,7 @@ local function work(o, left, input)
   end
   if o.kind == "item" or o.kind == "object" then
     local guard = Fill.Guard(o, input)
-    if guard and guard.score > (ns.ThreatHolds and ns.ThreatHolds:Max() or ns.Threat.SOLO_MAX) then return nil end
+    if guard and guard.score > ns.Threat.SOLO_MAX then return nil end
     local seconds, xp = Fill.OBJECT_SECONDS, 0
     for _, g in ipairs(guard and guard.mobs or {}) do
       seconds = seconds + Fill.KillSeconds(mobLevel(g), input.ctx.level, input.killSeconds)

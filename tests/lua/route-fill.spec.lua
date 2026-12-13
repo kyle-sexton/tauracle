@@ -5,18 +5,14 @@
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Core/Events.lua
 -- loads: addon/Tauracle/Core/CombatQueue.lua
--- loads: addon/Tauracle/Kernel/Provenance.lua
 -- loads: addon/Tauracle/Kernel/Journal.lua
--- loads: addon/Tauracle/Kernel/Plan.lua
 -- loads: addon/Tauracle/Kernel/Settings.lua
 -- loads: addon/Tauracle/Kernel/Features.lua
 -- loads: addon/Tauracle/Adapters/Settings/Memory.lua
 -- loads: addon/Tauracle/Features/Route/Options.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
--- loads: addon/Tauracle/Features/Survival/Options.lua
 -- loads: addon/Tauracle/Features/Survival/Threat.lua
--- loads: addon/Tauracle/Features/Survival/Holds.lua
 -- loads: addon/Tauracle/Features/Route/Fill.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua
 -- loads: addon/Tauracle/Display/Arrow.lua
@@ -31,10 +27,6 @@ ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns
 
 local Fill, Port, RouteLine = ns.RouteFill, ns.RoutePort, ns.RouteLine
 local DOT = " \194\183 "
-local knownSpell
-api.PlayerClass = function() return "DRUID" end
-api.KnownSpell = function(id) return id == knownSpell end
-TauracleCharacter = nil
 
 describe("Mob experience at the player's level (Classic formula, worked by hand)", function()
   local CASES = {
@@ -223,7 +215,6 @@ describe("A quest object and the pull standing over it (map 1000 yards square, 3
     [103] = { name = "Friend", minLevel = 28, maxLevel = 28, rank = "normal", react = { Horde = "friendly" } },
     [105] = { name = "Three Up", minLevel = 31, maxLevel = 31, rank = "normal", react = { Horde = "hostile" } },
     [106] = { name = "Four Up", minLevel = 32, maxLevel = 32, rank = "normal", react = { Horde = "hostile" } },
-    [107] = { name = "Two Up", minLevel = 30, maxLevel = 30, rank = "normal", react = { Horde = "hostile" } },
   }
   local function guarded(spawns)
     local source = {}
@@ -249,33 +240,14 @@ describe("A quest object and the pull standing over it (map 1000 yards square, 3
     { "three even guards (score 1 + 2 + 3 = 6, over 3): left out", { by(100, 3), by(100, 6), by(100, 9) }, nil },
   }
   for _, c in ipairs(CASES) do
-    it(c[1] .. " (safe goal)", function()
-      ns.Plan:SetGoal("safe")
+    it(c[1], function()
       local seconds, xp = Fill.Work(box, 2, guarded(c[2]))
       expect(seconds and { seconds, xp }).to_equal(c[3])
     end)
   end
 
-  local BEAR_FORM = 5487
-  local FAST = {
-    { "one guard four up (1.2^8 = 4.3, under 3 * 1.5): kept, 185 * 1.2 = 222 xp a kill", { by(106, 3) }, nil, { 100, 444 } },
-    { "a guard two up and an even one (1 + 1.44 * 2.44 = 4.51, just over 4.5): left out", { by(107, 3), by(100, 5) }, nil, nil },
-    { "the same pull for a druid who knows Bear Form (limit 4.5 * 1.2 = 5.4): kept", { by(107, 3), by(100, 5) }, BEAR_FORM, { 160, 776 } },
-    { "three even guards (score 6): left out in Bear Form too", { by(100, 3), by(100, 6), by(100, 9) }, BEAR_FORM, nil },
-  }
-  for _, c in ipairs(FAST) do
-    it("takes the limit the threat hold takes: " .. c[1] .. " (fast goal)", function()
-      ns.Plan:SetGoal("fast")
-      knownSpell = c[3]
-      local seconds, xp = Fill.Work(box, 2, guarded(c[2]))
-      knownSpell = nil
-      expect(seconds and { seconds, xp }).to_equal(c[4])
-    end)
-  end
-
   it("leaves a quest whose object is held out of the plan", function()
     local held = { name = "Guarded Box", starts = { at(0.007, 0) }, ends = { at(0.007, 0) }, objectives = { box } }
-    ns.Plan:SetGoal("safe")
     expect(Fill.Candidate(1, "accept", held, guarded({ by(106, 3) }))).to_be_nil()
   end)
 end)
