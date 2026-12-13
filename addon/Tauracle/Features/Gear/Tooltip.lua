@@ -26,8 +26,14 @@ function GearTooltip.Line(v)
   return string.format("Tauracle: not an upgrade (%s)%s", scale, mark), GREY
 end
 
+local SUFFIX_FIELD, BONUS_COUNT_FIELD = 7, 13
+
 local function ident(link, itemId)
-  return itemId .. ":" .. (string.match(link, "item:%-?%d+:%-?%d*:%-?%d*:%-?%d*:%-?%d*:%-?%d*:(%-?%d*)") or "")
+  local fields = {}
+  for field in string.gmatch((string.match(link, "item:([%-%d:]+)") or "") .. ":", "([^:]*):") do fields[#fields + 1] = field end
+  local key = itemId .. ":" .. (fields[SUFFIX_FIELD] or "")
+  for i = 1, tonumber(fields[BONUS_COUNT_FIELD]) or 0 do key = key .. ":" .. (fields[BONUS_COUNT_FIELD + i] or "") end
+  return key
 end
 
 local function statsKey(link, v) return "item-stats|" .. ident(link, v.itemId) end
@@ -83,7 +89,7 @@ function GearTooltip.Annotate(tooltip, link)
   tooltip:AddLine((text:gsub("^Tauracle:", "|cff33ccffTauracle|r:")), color[1], color[2], color[3])
   if v.isUpgrade then api.TooltipBorder(tooltip, 0, 1, 0) else api.TooltipBorder(tooltip, 1, 1, 1) end
   if v.pending then return end
-  local verdictKey = "item-verdict|" .. ident(link, v.itemId) .. "|" .. scored(v)
+  local verdictKey = "item-verdict|" .. ident(link, v.itemId) .. "|" .. scored(v) .. "|" .. (v.isUpgrade and "now" or v.fromLevel or "")
   if GearTooltip.seen[verdictKey] then return end
   GearTooltip.seen[verdictKey] = true
   if not ns.Journal:Logged(statsKey(link, v)) then writeStats(v, link) end

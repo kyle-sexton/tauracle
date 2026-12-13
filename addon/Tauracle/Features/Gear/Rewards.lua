@@ -4,6 +4,7 @@ local api = ns.ClientApi
 
 local MARKS = {
   upgrade = { texture = "Interface\\Buttons\\CheckButtonHilight", blend = "ADD" },
+  later = { texture = "Interface\\Icons\\INV_Misc_PocketWatch_01", size = 16 },
   vendor = { texture = "Interface\\MoneyFrame\\UI-GoldIcon", size = 16 },
   trinket = { texture = "Interface\\Icons\\INV_Jewelry_Talisman_07", size = 16 },
   guide = { texture = "Interface\\RaidFrame\\ReadyCheck-Ready", size = 16, point = "TOPLEFT", x = 2 },
@@ -55,7 +56,7 @@ function Rewards:Advise(announce)
   local advice = ns.Facade.Gear:AdviseRewards(questId, links)
   local guide = Rewards.GuidePick(questId, #links)
   ns.CombatQueue:Run(function()
-    for _, u in ipairs(advice.upgrades) do self:Mark(u.index, "upgrade") end
+    for _, u in ipairs(advice.upgrades) do self:Mark(u.index, u.fromLevel and "later" or "upgrade") end
     for _, index in ipairs(advice.trinkets) do self:Mark(index, "trinket") end
     if advice.vendor then self:Mark(advice.vendor, "vendor") end
     if guide then self:Mark(guide, "guide") end

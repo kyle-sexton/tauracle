@@ -383,11 +383,13 @@ describe("Quest reward advice", function()
     sellPrice = { [11] = 300 }
     local advice = G:AdviseRewards(80, { link(11), link(6) })
     expect({ advice.best, advice.bestFrom }).to_equal({ 2, 35 })
+    expect(advice.upgrades[1].fromLevel).to_equal(35)
     expect(advice.vendor).to_be_nil()
     for _, order in ipairs({ { link(6), link(12) }, { link(12), link(6) } }) do
       advice = G:AdviseRewards(81, order)
       expect(order[advice.best]).to_equal(link(12))
       expect(advice.bestFrom).to_be_nil()
+      for _, u in ipairs(advice.upgrades) do expect(u.fromLevel).to_equal(order[u.index] == link(6) and 35 or nil) end
     end
     sellPrice = {}
   end)

@@ -132,7 +132,7 @@ function Gear:AdviseRewards(questId, links)
     if v and v.trinket then advice.trinkets[#advice.trinkets + 1] = index end
     if v and (v.isUpgrade or v.fromLevel) then
       local gain = v.percent or math.huge
-      advice.upgrades[#advice.upgrades + 1] = { index = index, itemId = v.itemId, percent = v.percent }
+      advice.upgrades[#advice.upgrades + 1] = { index = index, itemId = v.itemId, percent = v.percent, fromLevel = v.fromLevel }
       if beats(v, gain, advice) then advice.best, advice.bestGain, advice.bestFrom = index, gain, v.fromLevel end
     end
     local sells = api.ItemSellPrice(link) or 0

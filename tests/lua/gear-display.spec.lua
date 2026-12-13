@@ -96,10 +96,43 @@ describe("Gear tooltip line", function()
     expect(TauracleJournal.entries[before + 1].data.stats).to_equal({ ITEM_MOD_AGILITY_SHORT = 4 })
     expect(TauracleJournal.entries[before + 2].kind).to_equal("item-verdict")
     expect(TauracleJournal.entries[before + 2].data.percent).to_equal(1)
+    ns.GearTooltip.Handle(tip, "[Boots]")
+    expect(#TauracleJournal.entries).to_equal(before + 2)
     verdict.isUpgrade = false
     ns.GearTooltip.Handle(tip, "[Boots]")
     expect(border).to_equal({ 1, 1, 1 })
-    expect(#TauracleJournal.entries).to_equal(before + 2)
+  end)
+
+  it("journals an item again once its verdict changes: not wearable yet, then an upgrade now", function()
+    api.ItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 4 } end
+    local tip = { AddLine = function() end }
+    local verdict = { itemId = 12, usable = true, score = 6, isUpgrade = false, fromLevel = 35, scale = "X", provenance = verified }
+    ns.Facade.Gear = { EvaluateItem = function() return verdict end }
+    local function verdicts()
+      local out = {}
+      for _, e in ipairs(TauracleJournal.entries) do
+        if e.kind == "item-verdict" and e.subject == "item:12" then out[#out + 1] = e.data.isUpgrade and "now" or tostring(e.data.fromLevel) end
+      end
+      return out
+    end
+    ns.GearTooltip.Handle(tip, "item:12::::::")
+    ns.GearTooltip.Handle(tip, "item:12::::::")
+    expect(verdicts()).to_equal({ "35" })
+    verdict.isUpgrade, verdict.fromLevel = true, nil
+    ns.GearTooltip.Handle(tip, "item:12::::::")
+    expect(verdicts()).to_equal({ "35", "now" })
+  end)
+
+  it("journals the stats of each random suffix, which Forever's links carry as a bonus id", function()
+    api.ItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 4 } end
+    ns.Facade.Gear = { EvaluateItem = function() return { itemId = 15336, usable = true, score = 6, isUpgrade = false, scale = "X", provenance = verified } end }
+    local before = #TauracleJournal.entries
+    for _, bonus in ipairs({ "12722", "12728", "12722" }) do
+      ns.GearTooltip.Handle({ AddLine = function() end }, "item:15336::::::::28:1484::1:1:" .. bonus .. ":1:28:5237:::::")
+    end
+    local stats = 0
+    for i = before + 1, #TauracleJournal.entries do if TauracleJournal.entries[i].kind == "item-stats" then stats = stats + 1 end end
+    expect(stats).to_equal(2)
   end)
 
   it("journals nothing for an item whose data has not loaded, so its first loaded hover is the one recorded", function()
@@ -150,6 +183,19 @@ describe("Reward highlight", function()
     ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 2 } }, best = 2, bestFrom = 35, trinkets = {} } end }
     ns.Rewards:OnQuestComplete()
     expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather], an upgrade from level 35")
+  end)
+
+  it("marks a reward that is an upgrade only from a later level apart from one to wear now, when offered and when completed", function()
+    ns.Facade.Gear = { AdviseRewards = function()
+      return { upgrades = { { index = 1 }, { index = 2, fromLevel = 35 } }, best = 1, trinkets = {} }
+    end }
+    for _, event in ipairs({ "QUEST_DETAIL", "QUEST_COMPLETE" }) do
+      buttons()
+      ns.Events:Dispatch(event)
+      expect(shown[1]).to_equal("1:Interface\\Buttons\\CheckButtonHilight")
+      expect(shown[2]).to_equal("2:Interface\\Icons\\INV_Misc_PocketWatch_01")
+      expect(#shown).to_equal(2)
+    end
   end)
 
   it("puts a coin on the reward that sells for most when none is an upgrade, and flags trinkets", function()
