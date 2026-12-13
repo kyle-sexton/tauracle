@@ -9,6 +9,8 @@ function TravelSource:FlightMasterIn(faction, uiMapId)
   return zones and uiMapId and zones[uiMapId]
 end
 
+function TravelSource:FlightPlaces(faction) return ((ns.RXPTravel or {}).places or {})[faction] end
+
 function TravelSource:SpiritHealers(instance) return ((ns.RXPTravel or {}).healers or {})[instance] end
 
 ns.SourceAdapters = ns.SourceAdapters or {}

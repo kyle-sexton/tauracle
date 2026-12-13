@@ -25,6 +25,8 @@ export const FIELDS = {
 export const KINDS = Object.keys(FIELDS);
 const BUILT_FIELDS = { quest: new Set(['xp', 'objectiveCounts', 'startMaps', 'endMaps']), item: new Set(['rewardOf']) };
 const QUESTIE_FIELDS = Object.fromEntries(Object.entries(FIELDS).map(([kind, list]) => [kind, list.filter((f) => !BUILT_FIELDS[kind]?.has(f))]));
+const FLIGHT_MASTER = 8;
+const FLIGHT_MASTER_TITLE = /^(?:Wind Rider Master|Gryphon Master|Hippogryph Master|Bat Handler|Flight Master)$/;
 const LIBRARY = { quest: 'Quest', npc: 'Npc', object: 'Object', item: 'Item' };
 export const OBJECT_NAMES = ['Mailbox'];
 
@@ -229,6 +231,9 @@ function factionRows(q, { store, areaToMap, stats, entrances, cycles = [], place
     r.maxLevel = win('npc', 'maxLevel', positive(storeWinner(s, 'level'))) ?? r.maxLevel;
     r.spawns = packedSpawns(win('npc', 'spawns', storeSpawns(s)) ?? onMaps(r.spawns, areaToMap, entrances));
     r.waypoints = packedPaths(r.waypoints, areaToMap);
+    if (r.spawns && FLIGHT_MASTER_TITLE.test(r.subName ?? '') && !hasBit(r.npcFlags ?? 0, FLIGHT_MASTER)) {
+      r.npcFlags = win('npc', 'npcFlags', (r.npcFlags ?? 0) + FLIGHT_MASTER);
+    }
     out.npc.set(id, r);
   }
   for (const [key, row] of Object.entries(q.object ?? {})) {

@@ -265,11 +265,8 @@ function __walk(s)
         gain(Fill.MobXp(log.level, log.level, "normal") * 10)
       end
     elseif e.kind == "fp" then
-      s.flights.known[e.location] = true
-      local id = tonumber(string.match(step.id, "^tauracle:fp:(%d+)$") or "")
-      for _, m in ipairs(id and ns.Flights:Masters() or {}) do
-        if m.id == id then for _, name in ipairs(m.names) do s.flights.known[name] = true end end
-      end
+      local zone = ns.Sources:Ask("TravelSource", "FlightMasterIn", s.faction, player.map)
+      ns.Flights:Learned(ns.Flights:At(player) or (zone and zone.value), { e.location })
     end
   end
   return { steps = out, inferred = inferred }

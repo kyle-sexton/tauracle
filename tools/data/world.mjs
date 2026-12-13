@@ -104,18 +104,26 @@ export function withStoreFlights(flights, masters, taxi) {
   return { flights: out, filled };
 }
 
+/** Each side's named flight masters at their taxi node's place in world yards: faction -> taxi name -> { x, y, inst }. */
+export function taxiPlaces(masters, taxi) {
+  const places = new Map(taxi.filter((t) => t.fields?.extra?.position)
+    .map(({ id, fields: { extra } }) => [id, { x: extra.position.y, y: extra.position.x, inst: extra.mapId }]));
+  return Object.fromEntries(Object.entries(masters).map(([faction, names]) => [faction,
+    Object.fromEntries(Object.entries(names).filter(([id]) => places.has(Number(id))).map(([id, name]) => [name, places.get(Number(id))]))]));
+}
+
 async function buildTravel({ addonsDir, storeDir }) {
   const input = addonsDir && await readTravel(addonsDir);
   if (!input) return null;
   const path = join(storeDir, 'taxi.jsonl');
   const taxi = existsSync(path) ? await Array.fromAsync(readJsonl(path)) : [];
   const { flights, filled } = withStoreFlights(input.flights, input.masters, taxi);
-  return { ...compileTravel({ ...input, flights }), filled };
+  return { ...compileTravel({ ...input, flights, places: taxiPlaces(input.masters, taxi) }), filled };
 }
 
-export function compileTravel({ flights = {}, zones = {}, healers = {}, licences = [] }) {
+export function compileTravel({ flights = {}, zones = {}, healers = {}, places = {}, licences = [] }) {
   const rows = Object.entries(flights).flatMap(([faction, from]) => Object.keys(from).map((name) => `${faction}:${name}`));
-  return { rows, skipped: 0, travel: { flights, zones, healers }, licences };
+  return { rows, skipped: 0, travel: { flights, zones, healers, places }, licences };
 }
 
 export function renderTravelLua(rows, { travel }) {
@@ -123,7 +131,8 @@ export function renderTravelLua(rows, { travel }) {
     HEADER,
     '-- flights[faction][from][to] = seconds between two flight masters by taxi name; zones[faction][uiMapId] = the zone\'s',
     '-- flight master; healers[instance] = { { x, y, name } } spirit healers in world yards (RestedXP\'s Forever travel data;',
-    '-- a flight it does not time has the store\'s time, from one source alone).',
+    '-- a flight it does not time has the store\'s time, from one source alone); places[faction][taxi name] = { x, y, inst }, the',
+    '-- client\'s own taxi node in world yards.',
     `TauracleData.travel = ${luaLiteral(travel)}`,
     '',
   ].join('\n');

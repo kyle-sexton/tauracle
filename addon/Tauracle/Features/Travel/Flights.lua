@@ -65,6 +65,11 @@ local function times()
   return answer and answer.value
 end
 
+local function places()
+  local answer = ns.Sources and ns.Sources:Ask("TravelSource", "FlightPlaces", api.PlayerFaction())
+  return answer and answer.value
+end
+
 function Flights:Knows(location)
   local r = record()
   if not (r.seen and location) then return nil end
@@ -110,15 +115,18 @@ local function yards(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) e
 --- names = { taxi name }, learned = { [taxi name] = world } (Flights:Read's spots). A name matching the NPC's zone
 --- (Flights.Matches) is a candidate; a learned spot of a candidate beside the NPC settles it. Returns the npcs, each with
 --- `names` (one when settled, several when the data cannot tell them apart, as The Barrens' three); none dropped.
-function Flights.Pair(npcs, names, learned)
+function Flights.Pair(npcs, names, learned, nodes)
   local out = {}
+  local function beside(spot, npc)
+    return spot and npc.world and spot.inst == npc.world.inst and yards(spot, npc.world) <= Flights.LEARNED_REACH
+  end
   for _, npc in ipairs(npcs) do
     local candidates, settled = {}, nil
     for _, name in ipairs(names) do
-      if npc.zone and Flights.Matches(name, npc.zone) then
+      local stands = beside(nodes and nodes[name], npc)
+      if stands or (npc.zone and Flights.Matches(name, npc.zone)) then
         candidates[#candidates + 1] = name
-        local spot = learned and learned[name]
-        if spot and npc.world and spot.inst == npc.world.inst and yards(spot, npc.world) <= Flights.LEARNED_REACH then settled = name end
+        if stands or beside(learned and learned[name], npc) then settled = name end
       end
     end
     if #candidates > 0 then
@@ -185,7 +193,7 @@ function Flights:Masters()
     end
     for name in pairs(times() or {}) do names[#names + 1] = name end
     table.sort(names)
-    masters, mastersFaction = Flights.Pair(npcs, names, record().at), faction
+    masters, mastersFaction = Flights.Pair(npcs, names, record().at, places()), faction
   end
   if #fixed == 0 then return masters end
   local class = api.PlayerClass()
@@ -387,6 +395,13 @@ function Flights:From(player, to)
   return best, bestYards, weighed
 end
 
+function Flights:At(player)
+  for _, m in ipairs(player and self:Masters() or {}) do
+    if #m.names == 1 and m.world.inst == player.inst and yards(m.world, player) <= Flights.LEARNED_REACH then return m.names[1] end
+  end
+  return nil
+end
+
 --- Notes a path just learned: the flight master of the zone the player stands in (TravelSource FlightMasterIn), else,
 --- for a zone with no known flight master, the location each `.fp` of the route's current steps names (as RXPGuides
 --- functions.lua fp completes the step when FPbyZone does not know the zone). Returns the name kept, or nil.
@@ -458,8 +473,10 @@ end
 
 ns.Events:On("UI_INFO_MESSAGE", function(_, message)
   if not message or message ~= api.NewFlightPathText() then return end
+  local x, y, inst
+  if api.PlayerWorldPosition then x, y, inst = api.PlayerWorldPosition() end
   local answer = ns.Sources and ns.Sources:Ask("TravelSource", "FlightMasterIn", api.PlayerFaction(), api.PlayerMapId())
-  if Flights:Learned(answer and answer.value, routeFlightPaths()) and ns.Facade.Route then ns.Facade.Route:Schedule() end
+  if Flights:Learned(Flights:At(x and { x = x, y = y, inst = inst }) or (answer and answer.value), routeFlightPaths()) and ns.Facade.Route then ns.Facade.Route:Schedule() end
 end)
 
 local HOVER_TO_FLIGHT = 30
