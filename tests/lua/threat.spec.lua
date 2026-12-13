@@ -336,6 +336,22 @@ describe("Who stands in the pull: no fight with a friend, no rare in waiting, on
     expect(T.Pull(i).target.rank).to_equal("rare")
   end)
 
+  it("a boss, or a mob whose level no source knows, listed at several points is no add beside a kill target; at its one point it is", function()
+    MOBS[25] = { id = 25, name = "Thane", minLevel = 63, maxLevel = 63, rank = "boss", family = "Undead", react = { Horde = "hostile", Alliance = "hostile" } }
+    MOBS[26] = { id = 26, name = "Nightmare", minLevel = 9999, maxLevel = 9999, rank = "elite", family = "Turtle", react = { Horde = "hostile", Alliance = "hostile" } }
+    local function pull(points)
+      local spawns = { { 1, 0.5, 0.5 }, { 25, 0.51, 0.5 }, { 26, 0.5, 0.51 } }
+      local i = input(spawns, 28)
+      function i.source:Spawns(id)
+        local out = {}
+        for n = 1, id == 1 and 1 or points do out[n] = { uiMapId = 9, x = 0.5, y = 0.5 } end
+        return out
+      end
+      return names(T.Pull(i))
+    end
+    expect({ pull(2), pull(1) }).to_equal({ {}, { "Nightmare", "Thane" } })
+  end)
+
   it("a mob listed on the target's own spawn point is that slot's other occupant, not an add", function()
     expect(names(T.Pull(input({ { 1, 0.5, 0.5 }, { 23, 0.5, 0.5 } }, 28)))).to_equal({})
   end)
@@ -367,11 +383,11 @@ describe("What stands on a spot: the pull of the most dangerous mob that reaches
   local function on(spawns, o)
     o = o or {}
     local i = input(spawns, o.level or 28, o.faction)
-    i.target, i.unique = nil, nil
+    i.target, i.unique, i.targets = nil, nil, o.targets
     i.source = source(spawns, o.patrols)
     function i.source:Spawns(id)
       local out = {}
-      for _, s in ipairs(spawns) do if s[1] == id then out[#out + 1] = { x = s[2], y = s[3] } end end
+      for _, s in ipairs(spawns) do if s[1] == id then out[#out + 1] = { uiMapId = s[4] or 9, x = s[2], y = s[3] } end end
       return out
     end
     return i
@@ -385,6 +401,17 @@ describe("What stands on a spot: the pull of the most dangerous mob that reaches
     { "one creature over several spawn points is likely at another: a rare elite", on({ { 31, 0.52, 0.5 }, { 31, 0.9, 0.9 }, { 3, 0.503, 0.5 } }), { "Galak Mauler" } },
     { "and a boss", on({ { 32, 0.52, 0.5 }, { 32, 0.9, 0.9 } }), nil },
     { "nor is a mob whose level no source knows", on({ { 33, 0.52, 0.5 }, { 33, 0.9, 0.9 } }), nil },
+    { "nor does either count beside another mob: a boss", on({ { 3, 0.503, 0.5 }, { 32, 0.505, 0.5 }, { 32, 0.5, 0.505 }, { 32, 0.9, 0.9 } }), { "Galak Mauler" } },
+    { "a mob whose level no source knows", on({ { 3, 0.503, 0.5 }, { 33, 0.505, 0.5 }, { 33, 0.5, 0.505 }, { 33, 0.9, 0.9 } }), { "Galak Mauler" } },
+    { "one listed at a single point is there, with the weak mob beside it", on({ { 3, 0.503, 0.5 }, { 33, 0.505, 0.5 } }), { "Nightmare Keeper", "Galak Mauler" } },
+    { "a mob that scales stands at the player's level beside its kin too: 20 yards of reach at 28, not the 35 its top has", on({ { 34, 0.5, 0.5 }, { 34, 0.522, 0.5 } }), { "Scaled Panther" } },
+    { "the one creature the step asks for, listed 160 yards off, with what reaches the spot", on({ { 30, 0.66, 0.5 }, { 3, 0.503, 0.5 } }, { targets = { { npcId = 30, alone = true } } }), { "Bloodfury Ripper", "Galak Mauler" } },
+    { "without the step's word it is out of reach", on({ { 30, 0.66, 0.5 }, { 3, 0.503, 0.5 } }), { "Galak Mauler" } },
+    { "one the step asks for over 250 yards off is another place's", on({ { 30, 0.76, 0.5 } }, { targets = { { npcId = 30, alone = true } } }), nil },
+    { "or on another map", on({ { 30, 0.6, 0.5, 8 } }, { targets = { { npcId = 30, alone = true } } }), nil },
+    { "an elite seen at several points in reach is the one the step asks for, not more of them", on({ { 30, 0.51, 0.5 }, { 30, 0.515, 0.5 } }, { targets = { { npcId = 30, alone = true } } }), { "Bloodfury Ripper" } },
+    { "a camp's elite that drops the one thing the step asks for has its kin beside it", on({ { 30, 0.51, 0.5 }, { 30, 0.515, 0.5 } }, { targets = { { npcId = 30 } } }), { "Bloodfury Ripper", "Bloodfury Ripper" } },
+    { "a rare over several points is met where the step sends for it, once", on({ { 31, 0.52, 0.5 }, { 31, 0.51, 0.5 } }, { targets = { { npcId = 31, alone = true } } }), { "Windreaver" } },
     { "an elite whose walk passes", on({ { 30, 0.9, 0.9 } }, { patrols = { { 30, 0.4, 0.51, 0.6, 0.51 } } }), { "Bloodfury Ripper" } },
   }
   for _, c in ipairs(CASES) do
