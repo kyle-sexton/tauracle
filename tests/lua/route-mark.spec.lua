@@ -77,10 +77,11 @@ reset()
 
 -- Quest levels for Realign: at level 7 with a green range of 5, quests below level 2 are grey.
 local LEVELS = { [747] = 1, [752] = 1, [753] = 3, [755] = 4, [3094] = 2, [750] = 3 }
+local OBJECTIVES = { [755] = { { kind = "item", name = "Claw" } } }
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.RestedXP)
 registry:Register({ id = "Levels", trust = "verified", probe = function() return true end, provides = { QuestSource = {
-  Quest = function(_, id) return LEVELS[id] and { id = id, name = "Quest " .. id, level = LEVELS[id] } or nil end,
+  Quest = function(_, id) return LEVELS[id] and { id = id, name = "Quest " .. id, level = LEVELS[id], objectives = OBJECTIVES[id] } or nil end,
 } } })
 registry:Load()
 ns.Sources = registry
@@ -182,5 +183,98 @@ describe("Route realign", function()
     game.done[752], game.log[753] = true, true
     -- #7: 752 done, 753 taken; #8 completes 753 (level 3, full experience from 7 - 5 = 2), in the log.
     expect(Route:Realignment().id).to_equal("1-6 Mulgore#8")
+  end)
+end)
+
+describe("Route mark on a fresh login", function()
+  local later
+  local function login()
+    reset()
+    later = {}
+    api.After = function(seconds, fn) if seconds >= 1 then later[#later + 1] = fn end end
+    game.listed, game.complete = {}, {}
+    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#9" } }, aside = { 753 } }
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
+  end
+  local function loggedIds()
+    local out = {}
+    for q in pairs(game.log) do out[#out + 1] = q end
+    table.sort(out)
+    return out
+  end
+  local function withLog(fn)
+    local after, ids, count, complete, point, rows = api.After, api.QuestLogIds, api.QuestObjectiveCount, api.IsQuestComplete,
+      api.PlayerWorldPosition, api.QuestObjectives
+    api.QuestLogIds = loggedIds
+    api.QuestObjectiveCount = function(q) return game.log[q] and (game.listed[q] or 0) or nil end
+    api.QuestObjectives = function(q)
+      local out = {}
+      for i = 1, game.listed[q] or 0 do out[i] = { finished = false, fulfilled = 0, required = 1 } end
+      return out
+    end
+    api.IsQuestComplete = function(q) return game.complete[q] == true end
+    api.PlayerWorldPosition = function() return 500, 500, 1 end
+    local ok, err = pcall(fn)
+    for _, done in ipairs(later or {}) do done() end
+    api.After, api.QuestLogIds, api.QuestObjectiveCount, api.IsQuestComplete, api.PlayerWorldPosition, api.QuestObjectives = after, ids, count,
+      complete, point, rows
+    if not ok then error(err, 0) end
+  end
+
+  it("stays, with the side stops, until the quest log has been read", function()
+    withLog(function()
+      login()
+      Route:Refresh()
+      expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#9")
+      expect(TauracleCharacter.route.aside).to_equal({ 753 })
+      game.log, game.listed = { [747] = true, [753] = true }, { [747] = 1, [753] = 1 }
+      Route:Refresh()
+      expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#9")
+    end)
+  end)
+
+  it("is saved again for a log that is really empty once the wait is over", function()
+    withLog(function()
+      login()
+      Route:Refresh()
+      expect(#later).to_equal(1)
+      later[1]()
+      Route:Refresh()
+      expect(Route:Mark("standard").id == "1-6 Mulgore#9").to_equal(false)
+    end)
+  end)
+
+  it("is saved at once after a /reload", function()
+    withLog(function()
+      login()
+      later[1]()
+      TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#9" } } }
+      ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
+      Route:Refresh()
+      expect(Route:Mark("standard").id == "1-6 Mulgore#9").to_equal(false)
+    end)
+  end)
+
+  it("does not call a quest ready while its objectives are not listed yet", function()
+    withLog(function()
+      login()
+      game.log[755] = true
+      local ctx = Route:Context()
+      local turnin = { kind = "turnin", questId = 755 }
+      expect(ns.RoutePort.Element(turnin, ctx, ctx.state)).to_equal("unfinished")
+      Route:Refresh()
+      expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#9")
+      game.complete[755] = true
+      expect(ns.RoutePort.Element(turnin, ctx, ctx.state)).to_equal("open")
+    end)
+  end)
+
+  it("calls a quest with no objectives in the data ready at once", function()
+    withLog(function()
+      login()
+      game.log[3094] = true
+      local ctx = Route:Context()
+      expect(ns.RoutePort.Element({ kind = "turnin", questId = 3094 }, ctx, ctx.state)).to_equal("open")
+    end)
   end)
 end)

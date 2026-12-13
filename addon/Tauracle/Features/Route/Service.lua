@@ -37,6 +37,21 @@ end
 local SKILL_LINES = { firstaid = 129, blacksmithing = 164, leatherworking = 165, alchemy = 171, herbalism = 182, cooking = 185,
   mining = 186, tailoring = 197, engineering = 202, enchanting = 333, fishing = 356, skinning = 393, lockpicking = 633 }
 
+local loggingIn = false
+
+local function unlisted(q)
+  if not loggingIn or api.IsQuestComplete(q) or not api.QuestObjectiveCount or (api.QuestObjectiveCount(q) or 0) > 0 then return false end
+  local info = questInfo(q)
+  return info ~= nil and #(info.objectives or {}) > 0
+end
+
+local function logUnread()
+  if not loggingIn then return false end
+  local log = api.QuestLogIds()
+  for _, q in ipairs(log) do if unlisted(q) then return true end end
+  return #log == 0
+end
+
 local state = {
   -- Grey as the Quests slice judges it (Features/Quests/Rules.lua IsGrey: the game's difficulty when the client gives
   -- one, else the level rule); a quest of unknown level is never grey by level.
@@ -75,7 +90,10 @@ local state = {
   InLog = function(_, q) return not turnedIn[q] and api.IsQuestInLog(q) end,
   Complete = function(_, q) return api.IsQuestComplete(q) end,
   Objective = function(_, q, i) return api.QuestObjectiveDone(q, i) end,
-  Objectives = function(_, q) return api.QuestObjectiveCount and api.QuestObjectiveCount(q) or nil end,
+  Objectives = function(_, q)
+    if unlisted(q) then return nil end
+    return api.QuestObjectiveCount and api.QuestObjectiveCount(q) or nil
+  end,
   Fulfilled = function(_, q, i)
     local _, n = api.QuestObjectiveProgress(q, i)
     return n
@@ -673,7 +691,7 @@ end
 local function asideItems(player)
   local route = ns.Plan:Character().route
   local list = type(route) == "table" and route.aside
-  if type(list) ~= "table" then return {} end
+  if type(list) ~= "table" or logUnread() then return {} end
   local kept, out = {}, {}
   for _, q in ipairs(list) do
     if state:InLog(q) then
@@ -2023,7 +2041,7 @@ function Route:Refresh()
   local kept = onTaxi and type(character.heldStep) == "table" and character.heldStep.id and character.heldStep or nil
   local held = onTaxi and ns.Features:IsOn("routeLine") and (self.current or (kept and heldAs(self, kept))) or nil
   local current = held or (ns.Features:IsOn("routeLine") and self:Current()) or nil
-  if current and not held then remember(current) end
+  if current and not held and not logUnread() then remember(current) end
   self.current = current
   character.heldStep = onTaxi and current and current.value or nil
   local id = current and current.value.id or nil
@@ -2093,6 +2111,15 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE
   "QUEST_REMOVED", "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_CONTROL_GAINED" }) do
   ns.Events:On(event, schedule)
 end
+Route.LOGIN_SECONDS = 10
+ns.Events:On("PLAYER_ENTERING_WORLD", function(isLogin)
+  if not isLogin then return end
+  loggingIn = true
+  api.After(Route.LOGIN_SECONDS, function()
+    loggingIn = false
+    Route:Schedule()
+  end)
+end)
 ns.Events:On("QUEST_TURNED_IN", function(questId)
   if questId then turnedIn[questId] = true end
   schedule()
