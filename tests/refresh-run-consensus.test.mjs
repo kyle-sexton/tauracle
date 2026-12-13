@@ -25,7 +25,7 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
   write(join(dir, SPEC.research), { ...JSON.parse(readFileSync(join(root, SPEC.research), 'utf8')), asOf: '2026-11-17' });
   if (quests) write(join(dir, 'data', 'quests', '1450.json'), { uiMapId: 1450, quests: [] });
   const calls = [];
-  const outs = { ...out, 'git symbolic-ref': out['git symbolic-ref'] ?? 'feat/wow-forever-addon\n', 'git status': out['git status'] ?? '', 'gh issue list': out['gh issue list'] ?? '[]' };
+  const outs = { ...out, 'git rev-parse': 'abc1234\n', 'git symbolic-ref': out['git symbolic-ref'] ?? 'feat/wow-forever-addon\n', 'git status': out['git status'] ?? '', 'gh issue list': out['gh issue list'] ?? '[]' };
   const pick = (map, step) => Object.entries(map).find(([k]) => step.startsWith(k))?.[1];
   const deps = {
     ctx: {
@@ -78,6 +78,8 @@ test('changed overrides pass npm test, then the runner commits them on the work 
     'git symbolic-ref --short -q HEAD',
     'git add -- data/overrides',
     'git commit -m chore(consensus): quest overrides 2026-12-04 -- data/overrides',
+    'git rev-parse HEAD',
+    'git rev-parse -q --verify feat/wow-forever-addon',
     'git push origin feat/wow-forever-addon',
   ]);
   assert.ok(lines.some((l) => / consensus committed data\/overrides on feat\/wow-forever-addon$/.test(l)));
@@ -117,6 +119,8 @@ test('a changed spell supersede map is committed with the overrides, and nothing
     'git symbolic-ref --short -q HEAD',
     'git add -- data/overrides data/spell-supersede.json',
     'git commit -m chore(forever): overrides and spell-supersede.json 2026-12-04 -- data/overrides data/spell-supersede.json',
+    'git rev-parse HEAD',
+    'git rev-parse -q --verify feat/wow-forever-addon',
     'git push origin feat/wow-forever-addon',
   ]);
   assert.ok(lines.some((l) => / consensus committed data\/overrides and data\/spell-supersede\.json on feat\/wow-forever-addon$/.test(l)));

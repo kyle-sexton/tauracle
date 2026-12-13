@@ -9,9 +9,9 @@ import { checkDue, liveContext, localConfig, readLedger, record, refreshResearch
 import { DATA_ADDON } from './data.mjs';
 import { pickResearch } from './plan.mjs';
 import { FACTIONS } from './route.mjs';
-import { claudeArgs, claudeEnv, claudeText, fill, fillPrompt, protectedFiles, repairArgs, researchReport, reviewArgs, reviewVerdict } from './refresh-claude.mjs';
+import { claudeArgs, claudeEnv, claudeText, fill, fillPrompt, protectedFiles, repairArgs, researchReport, reviewArgs, reviewVerdict, withoutPageText } from './refresh-claude.mjs';
 import { runProcess } from './process.mjs';
-import { liveOptions, withLock, writeAtomic } from './web.mjs';
+import { liveOptions, retryBusy, withLock, writeAtomic } from './web.mjs';
 import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
 
 const KEEP_RUNS = 30;
@@ -47,6 +47,8 @@ export const RESEARCH_STARTS = 3;
 export const RESEARCH_TESTS_MAX = 12;
 export const REPAIRS_MAX = 2;
 const FAILURE_LINES = 200;
+/** How long a folder move or copy of the build waits for a program that holds a file in it. */
+const BUSY_MS = 5000;
 /** What follows data.mjs in a build, as [log step, script, ...arguments]. */
 const BUILD_CHAIN = [['plan', 'plan.mjs'], ['route', 'route.mjs'], ['aggregate', 'route.mjs', '--aggregate']];
 
@@ -135,9 +137,9 @@ function copyModules(worktree, repo) {
   if (existsSync(worktree) && existsSync(from) && !existsSync(to)) cpSync(from, to, { recursive: true });
 }
 
-/** What a build and its tests read that git does not carry. No web page is among it: a repair runs code, so it is shown
- *  no text a stranger wrote. */
-const BUILD_INPUTS = ['node_modules', 'addon/Tauracle/Vendor', 'addon/Tauracle/Generated', 'data/quests', 'data/live/research',
+/** What a build and its tests read that git does not carry. No web page is among it, nor Plan.lua, which quotes the guides'
+ *  titles: a repair runs code, so it is shown no text a stranger wrote (hideResearch empties the research). */
+const BUILD_INPUTS = ['node_modules', 'addon/Tauracle/Vendor', 'data/quests', 'data/live/research',
   'data/forever/store', 'data/forever/out', 'data/forever/state', 'data/web-cache/.raw/wago.tools', '.work/questie-dump-reference'];
 
 /** Copies the build, its data and, of tauracle.config.json, the game folder alone (no key) into a repair's worktree. */
@@ -148,17 +150,32 @@ export function copyBuildInputs(worktree, repo) {
   if (existsSync(config)) writeFileSync(join(worktree, 'tauracle.config.json'), JSON.stringify({ wowRoot: JSON.parse(readFileSync(config, 'utf8')).wowRoot }));
 }
 
+/** Replaces each spec's research in a repair's worktree, tracked and live, by its facts alone; git there takes the tracked
+ *  files for unchanged. */
+export async function hideResearch(worktree, git) {
+  const files = JSON.parse(readFileSync(join(worktree, 'data', 'specs.json'), 'utf8')).specs.map((s) => s.research);
+  const hidden = await git(['update-index', '--skip-worktree', '--', ...files]);
+  if (hidden.code) throw new Error(`git update-index exit=${hidden.code} ${hidden.stderr}`);
+  for (const f of files.flatMap((p) => [p, `data/live/research/${basename(p)}`])) {
+    const path = join(worktree, f);
+    if (existsSync(path)) writeFileSync(path, withoutPageText(readFileSync(path, 'utf8')));
+  }
+}
+
 const promptFile = (name) => readFileSync(join(import.meta.dirname, name), 'utf8');
 const textOf = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
+
+/** Removes a folder, waiting a little for a program that holds a file in it. */
+const remove = (path) => rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 /** Has `write(folder)` fill a folder beside `to`, then puts it there, so a folder at `to` is always a whole one. */
 function copyWhole(to, write) {
   const part = `${to}.part`;
-  rmSync(part, { recursive: true, force: true });
+  remove(part);
   mkdirSync(part, { recursive: true });
   write(part);
-  rmSync(to, { recursive: true, force: true });
-  renameSync(part, to);
+  remove(to);
+  retryBusy(() => renameSync(part, to), BUSY_MS);
 }
 
 /** The names node --test's spec reporter marks failed, once each. */
@@ -174,13 +191,17 @@ export function failureText(text) {
   return end < 0 ? tail(text, FAILURE_LINES).join('\n') : text.slice(end).split(/\r?\n/).slice(0, FAILURE_LINES).join('\n');
 }
 
+/** The repository files a failure's output names, with their lines: all of it that a repair is shown, since a test's message
+ *  can quote the research. */
+export const failurePlaces = (text) => [...new Set([...text.matchAll(/\b(?:tests|tools|addon)[\\/][\w.\\/-]+\.(?:mjs|lua)(?::\d+)?/g)].map((m) => m[0].replaceAll('\\', '/')))].slice(0, 40);
+
 /** Tests that may skip on the built checkout: their data comes from a play session (the in-game dump, the journal) or no
  *  longer exists (the vendored copies Tauracle_Data replaced). */
 const MAY_SKIP = /^(pin on real data: |the headless dump matches the in-game dump |bar replay: )/;
 
-/** "<name> (skipped: <reason>)" of each test node --test's spec reporter marks skipped, but for MAY_SKIP. */
+/** Each test node --test's spec reporter marks skipped: { name, why }, `why` "<name> (skipped: <reason>)". */
 function skippedTests(text) {
-  return [...text.matchAll(/^\s*﹣ (.+?)(?: \([\d.]+m?s\))?(?: # (.*))?\s*$/gm)].filter((m) => !MAY_SKIP.test(m[1])).map((m) => `${m[1]} (skipped: ${m[2] ?? 'no reason given'})`);
+  return [...text.matchAll(/^\s*﹣ (.+?)(?: \([\d.]+m?s\))?(?: # (.*))?\s*$/gm)].map((m) => ({ name: m[1], why: `${m[1]} (skipped: ${m[2] ?? 'no reason given'})` }));
 }
 
 /** `text` with the checkout's path made repo-relative, any other absolute path replaced by <path> (the game folder's too,
@@ -298,14 +319,17 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  the build they replace kept in data/forever/last-good; one npm test runs when that built or the outputs changed.
  *  A pass keeps the build and commits the changed outputs on workBranch and pushes (on another branch they wait
  *  uncommitted). A failure puts the last good build back and commits the outputs on a local refresh/<date>-data branch.
- *  A merge or build whose tests fail goes to `repair` below: a second claude fixes the repository on a branch of its own,
- *  and what the runner's npm test then passes is landed; else the held branches are named on the issue and the next run
- *  recomputes from scratch.
+ *  A build whose tests fail goes to `repair` below: a second claude, shown no page text, fixes the repository on a branch
+ *  of its own, and what the runner's npm test passes and a third claude judges sound is landed; else the held branches are
+ *  named on the issue and the next run recomputes from scratch. A research merge gets no repair: its pages go back to
+ *  pending, or the branch waits for the build's repair when the same tests fail without it.
  *  With the game running, whatever needs it closed waits until it is, as long as the run has time left.
  *  Record writes the installed versions only when vendor.mjs, route.mjs and plan.mjs ran clean.
+ *  Only a commit npm test passed on in this checkout is pushed (the ledger's `tested`).
  *  A push refused because someone else pushed takes their commits in, tests and pushes again. Any other refused push
  *  leaves pendingPush; the next run pushes once more, and if that is refused too it moves the unpushed commits to a local
  *  refresh/<date>-push branch and workBranch back to its upstream.
+ *  When git does not take a refused merge back, the run ends there and later ones do nothing until it is out (`refused`).
  *  Last, alert: a failed or held run opens (or comments on) the one open ALERT_LABEL issue with the failed steps, held
  *  branches, landed repairs, failing tests and log tail; the next clean run comments and closes it; a gh failure is only
  *  logged. */
@@ -352,8 +376,13 @@ export async function runRefresh(deps = {}) {
   const heldBranches = [];
   const notes = [];
   const fail = (step, tests = []) => { code = 1; failedSteps.add(step); for (const t of tests) failingTests.add(t); };
+  /** Why this checkout holds what no build, merge or push may use, or null. */
+  let stuck = null;
+  const halt = (why) => { stuck = why; log('stuck', `failed: ${why}`); fail('stuck'); notes.push(why); };
+  const WHEN_STUCK = ['record', 'mend'];
   /** Runs one part of the run; what it throws is logged and fails that part alone. */
   const part = async (step, body) => {
+    if (stuck && !WHEN_STUCK.includes(step)) { log(step, 'skipped: this checkout is stuck'); return undefined; }
     try {
       return await body();
     } catch (error) {
@@ -363,23 +392,26 @@ export async function runRefresh(deps = {}) {
       return undefined;
     }
   };
-  /** npm test in `cwd`: { ok, names, skipped, text }, `text` what a claude needs to fix a failure. In this checkout, which
-   *  holds the game data, a test skipped for missing data fails it. */
-  const npmTest = async (step, cwd) => {
+  /** npm test in `cwd`: { ok, names, text }, `text` what a claude needs to fix a failure. A skipped test fails it when it is
+   *  one of `mustRun` (tests that failed before a repair), or in this checkout, which holds the game data. */
+  const npmTest = async (step, cwd, mustRun = []) => {
     const r = await run('npm', ['test'], { cwd, timeout: within(TEST_MS), shell: process.platform === 'win32' });
     log(step, `npm test exit=${r.code}`);
     if (r.code) failTail(r);
-    const skipped = skippedTests(r.stdout);
-    const missing = cwd === repo ? skipped : [];
+    const failedBefore = (s) => mustRun.some((n) => n === s.name || n.startsWith(`${s.name} (skipped: `));
+    const missing = skippedTests(r.stdout).filter((s) => failedBefore(s) || (cwd === repo && !MAY_SKIP.test(s.name))).map((s) => s.why);
     if (missing.length) log(step, `failed: ${missing.length} test(s) skipped for missing data`);
     for (const name of missing) say(`  ${name}`);
     const out = `${r.stdout}\n${r.stderr}`;
-    return { ok: r.code === 0 && !missing.length, names: [...failingTestNames(out), ...missing], skipped, text: [...missing, failureText(out)].join('\n') };
+    return { ok: r.code === 0 && !missing.length, names: [...failingTestNames(out), ...missing], text: [...missing, failureText(out)].join('\n') };
   };
   const day = () => now().toISOString().slice(0, 10);
   const trailers = () => `Co-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: headless tauracle-refresh ${day()}`;
   const headBranch = async () => (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout.trim();
+  const commitOf = async (rev) => (await git(['rev-parse', '-q', '--verify', rev])).stdout.trim();
   const headCommit = async (cwd = repo) => (await gitIn(cwd, ['rev-parse', 'HEAD'])).stdout.trim();
+  /** Notes that npm test passed on this checkout as it is committed. */
+  const passed = async () => updateLedger(ctx, { tested: await headCommit() });
   /** One claude session: { code, text }. */
   const session = async (step, claude, args, { cwd, timeout }) => {
     log(step, `start ${claude}`);
@@ -446,16 +478,30 @@ export async function runRefresh(deps = {}) {
   /** Merges `branch` into the checked out branch: how, or null after a conflict, with the merge taken back. */
   const mergeBranch = async (branch) => {
     if (!(await git(['merge', '--ff-only', branch])).code) return 'fast-forward';
+    await updateLedger(ctx, { merging: await commitOf(branch) });
     const m = await git(['merge', '--no-edit', branch]);
-    if (!m.code) return 'merge commit';
-    failTail(m);
-    const abort = await git(['merge', '--abort']);
-    log('merge', `failed: ${branch} conflicts with ${workBranch}; merge --abort exit=${abort.code}`);
-    return null;
+    if (m.code) {
+      failTail(m);
+      const abort = await git(['merge', '--abort']);
+      log('merge', `failed: ${branch} conflicts with ${workBranch}; merge --abort exit=${abort.code}`);
+      if (abort.code) { failTail(abort); halt(`A merge of ${branch} in the main checkout is neither done nor taken back: \`git merge --abort\` there.`); return null; }
+    }
+    await updateLedger(ctx, { merging: undefined });
+    return m.code ? null : 'merge commit';
   };
+  /** Takes a merge the run refuses back out: workBranch here at `commit` again. The known lists a check of the build
+   *  rewrote go first, since git keeps a changed file by refusing the reset. When HEAD is not there after all, the run
+   *  stops, and `refused` in the ledger stops the next ones. */
   const backTo = async (commit) => {
+    await git(['restore', '--source=HEAD', '--staged', '--worktree', '--', KNOWN_DIR]);
+    await git(['update-index', '-q', '--refresh']);
     const back = await git(['reset', '--keep', commit]);
-    if (back.code) failTail(back);
+    const at = await headCommit();
+    if (back.code || at !== commit) {
+      failTail(back);
+      await updateLedger(ctx, { refused: { at, back: commit } });
+      halt(`${workBranch} in the main checkout still has a merge the run refused (${at.slice(0, 7)}); nothing is built, merged or pushed until it is out: \`git reset --keep ${commit.slice(0, 7)}\` there, or push it yourself to accept it.`);
+    }
     return `reset --keep ${commit} exit=${back.code}`;
   };
   /** Why this checkout can take no merge now, or null. Changed outputs this runner writes itself do not count. */
@@ -490,13 +536,28 @@ export async function runRefresh(deps = {}) {
       rmSync(gitLock, { force: true });
       log('recover', 'removed a .git/index.lock over an hour old');
     }
+    const { merging, refused } = readLedger(ctx.ledgerPath);
+    if (merging) {
+      if (await commitOf('MERGE_HEAD') === merging) {
+        const abort = await git(['merge', '--abort']);
+        log('recover', `a merge of ${merging.slice(0, 7)} was cut off; merge --abort exit=${abort.code}`);
+        if (abort.code) { failTail(abort); halt('A merge in the main checkout was cut off and cannot be taken back: `git merge --abort` there.'); return; }
+      }
+      await updateLedger(ctx, { merging: undefined });
+    }
+    if (refused) {
+      const isIn = async (branch) => !(await git(['merge-base', '--is-ancestor', refused.at, branch])).code;
+      if (await headBranch() === workBranch && await headCommit() === refused.at) log('recover', `a refused merge is still in; ${await backTo(refused.back)}`);
+      else if (await isIn(workBranch) && !(await isIn(`origin/${workBranch}`))) halt(`${workBranch} still has the refused merge ${refused.at.slice(0, 7)} under newer commits; take it out, or push it to accept it.`);
+      if (stuck) return;
+      await updateLedger(ctx, { refused: undefined });
+    }
     const head = await headBranch();
     if (head.startsWith('refresh/')) {
       const back = await git(['switch', workBranch]);
       log('recover', `this checkout was left on ${head}; switch ${workBranch} exit=${back.code}`);
       if (back.code) { failTail(back); fail('recover'); }
     }
-    if (!gameRunning()) mendBuild();
     await git(['worktree', 'prune']);
     const waiting = readLedger(ctx.ledgerPath).pendingMerge?.worktree;
     const beside = `${repo.replaceAll('\\', '/')}-refresh-`.toLowerCase();
@@ -512,7 +573,8 @@ export async function runRefresh(deps = {}) {
   };
 
   /** Merges a tested refresh branch into workBranch here: { outcome: 'waiting' (not now, `why`), 'merged' or 'failed'
-   *  (left as it was) }, with `tests`, the failing tests' names, when they fail after the merge and no repair helped. */
+   *  (left as it was) }, with `tests`, the failing tests' names, when they fail after the merge. No repair starts from it:
+   *  the research is text from strangers' pages, and a repair runs code. */
   const merge = async ({ branch }) => {
     const why = await mergeWaits();
     if (why) { log('merge', `waits: ${why}`); return { outcome: 'waiting', why }; }
@@ -528,12 +590,9 @@ export async function runRefresh(deps = {}) {
     if (!how) return { outcome: 'failed' };
     log('merge', `${branch} into ${workBranch} (${how})`);
     const tested = (await node('plan', 'plan.mjs')) ? await npmTest('merge', repo) : null;
-    if (tested?.ok) return { outcome: 'merged' };
-    const merged = await headCommit();
+    if (tested?.ok) { await passed(); return { outcome: 'merged' }; }
     log('merge', `failed: ${tested ? 'tests fail' : 'plan.mjs fails'} after the merge; ${await backTo(before)}; ${branch} stays`);
-    if (!tested) return { outcome: 'failed' };
-    if (await repair({ from: merged, what: `npm test after the merge of ${branch}`, ...tested })) return { outcome: 'merged' };
-    return { outcome: 'failed', tests: tested.names };
+    return { outcome: 'failed', tests: tested?.names };
   };
 
   /** Moves workBranch's unpushed commits to refresh/<date>-push and workBranch back to its upstream. */
@@ -549,21 +608,46 @@ export async function runRefresh(deps = {}) {
     log('hold', `${workBranch}'s unpushed commits are on ${branch}; ${workBranch} is back at ${upstream}`);
   };
 
-  /** Pushes workBranch. Refused with newer commits on origin, it takes them in, tests and pushes again; else the push
-   *  waits for one more try next run (`last` false) or is held (`last` true). */
-  const push = async ({ last = false } = {}) => {
+  const isTested = async () => {
+    const tip = await commitOf(workBranch);
+    return tip !== '' && tip === readLedger(ctx.ledgerPath).tested;
+  };
+  /** plan.mjs and npm test on this checkout's commits, as a push needs them. */
+  const testHead = async () => {
+    const tested = (await node('plan', 'plan.mjs')) ? await npmTest('push', repo) : { ok: false, names: [] };
+    if (tested.ok) await passed();
+    return tested;
+  };
+
+  let pushes = 0;
+  /** Pushes workBranch once npm test passed on its last commit. Refused with newer commits on origin, it takes them in,
+   *  tests and pushes again; else the push waits for one more try next run, which holds it when that is refused too. */
+  const push = async () => {
+    if (!(await isTested())) {
+      const wait = await mergeWaits();
+      const tested = wait ? null : await testHead();
+      if (!tested?.ok) {
+        log('push', wait ? `waits: ${workBranch} is not tested; ${wait}` : `failed: tests fail on ${workBranch}; its commits stay local`);
+        if (tested) fail('push', tested.names);
+        await updateLedger(ctx, { pendingPush: true });
+        return;
+      }
+    }
+    const last = readLedger(ctx.ledgerPath).pendingPush && !pushes;
+    pushes += 1;
     let r = await git(['push', 'origin', workBranch]);
     log('push', `${workBranch} exit=${r.code}`);
     if (r.code) {
       const before = await headCommit();
       if (await sync()) {
-        const tested = (await node('plan', 'plan.mjs')) ? await npmTest('push', repo) : { ok: false, names: [] };
+        const tested = await testHead();
         if (tested.ok) {
           r = await git(['push', 'origin', workBranch]);
           log('push', `${workBranch} with origin's new commits exit=${r.code}`);
         } else {
           log('push', `failed: tests fail with origin's new commits; ${await backTo(before)}`);
           fail('push', tested.names);
+          if (stuck) return;
         }
       }
     }
@@ -584,7 +668,7 @@ export async function runRefresh(deps = {}) {
       await updateLedger(ctx, (l) => ({ pendingMerge: undefined, pendingResearch: mergePages(l.pendingResearch ?? [], entry.pages) }));
       log('merge', `${entry.pages.length} page(s) back to pending for the next run`);
       restoreResearch({ plan: true });
-      await node('plan', 'plan.mjs');
+      if (!stuck) await node('plan', 'plan.mjs');
       return merged;
     }
     await updateLedger(ctx, { pendingMerge: undefined });
@@ -613,40 +697,60 @@ export async function runRefresh(deps = {}) {
   const lastGood = join(repo, 'data', 'forever', 'last-good');
   const hasStore = (cwd) => existsSync(join(cwd, 'data', 'forever', 'store'));
   const built = [DATA_ADDON, ...FACTIONS.map((f) => `Tauracle_Route${f}`), join('Tauracle', 'Generated')];
+  const copyFolder = (from, to) => retryBusy(() => cpSync(from, to, { recursive: true }), BUSY_MS);
+  /** Drops the last good build: moved away as a whole first, since a half removed one would be put back as the build. */
+  const dropLastGood = () => {
+    const gone = `${lastGood}.gone`;
+    remove(gone);
+    retryBusy(() => renameSync(lastGood, gone), BUSY_MS);
+    try { remove(gone); } catch (error) { log('data', `${basename(gone)} stays: ${error.message}`); }
+  };
+  /** Puts the last good build back. A file of the new one that cannot be removed is written over or left beside it, where no
+   *  .toc names it; when a copy fails, the last good build stays kept for the next try. */
   const restoreBuild = () => {
     for (const p of built) {
       const live = join(repo, 'addon', p);
-      rmSync(live, { recursive: true, force: true });
-      if (existsSync(join(lastGood, p))) cpSync(join(lastGood, p), live, { recursive: true });
+      try { remove(live); } catch (error) { log('data', `${p} is not removed: ${error.message}`); }
+      if (existsSync(join(lastGood, p))) copyFolder(join(lastGood, p), live);
     }
-    rmSync(lastGood, { recursive: true, force: true });
+    dropLastGood();
   };
-  /** A last good build still kept means the run that replaced it was cut off before its test: it goes back. */
+  /** A last good build still kept means the one that replaced it did not pass its test: it goes back. */
   const mendBuild = () => {
     if (!existsSync(lastGood)) return;
     restoreBuild();
-    log('data', 'a run was cut off before its build was tested; the last good build is back');
+    log('data', 'a build was left before its test was done; the last good build is back');
   };
   const broken = (what, r) => ({ what, names: [], text: tail(`${r.stdout}\n${r.stderr}`, FAILURE_LINES).join('\n') });
 
   /** data.mjs into a staging folder swapped in for addon/Tauracle_Data, then BUILD_CHAIN, the build they replace kept in
-   *  lastGood: { state: 'skipped' | 'built' }, or { state: 'failed', broke } with the last good build back. */
+   *  lastGood: { state: 'skipped' | 'built' }, or { state: 'failed' } with the last good build back and, when a script
+   *  failed, `broke` for a repair. */
   const rebuild = async () => {
     if (!hasStore(repo)) { log('data', 'skipped: no data/forever/store'); return { state: 'skipped' }; }
     if (gameRunning()) { waitsForGame('data', `${DATA_ADDON}, plan and routes wait for`); return { state: 'skipped' }; }
     mendBuild();
+    try {
+      return await makeBuild();
+    } catch (error) {
+      const swapped = existsSync(lastGood);
+      if (swapped) restoreBuild();
+      log('data', `failed: ${error.message}; the last good build ${swapped ? 'is back' : 'stays'}`);
+      return { state: 'failed' };
+    }
+  };
+  const makeBuild = async () => {
     const stage = join(repo, 'data', 'forever', 'release');
     const live = join(repo, 'addon', DATA_ADDON);
-    rmSync(stage, { recursive: true, force: true });
-    if (existsSync(live)) cpSync(live, join(stage, DATA_ADDON), { recursive: true });
+    remove(stage);
+    if (existsSync(live)) copyFolder(live, join(stage, DATA_ADDON));
     const r = await run(process.execPath, [join(repo, 'tools', 'data.mjs'), '--out', stage], { cwd: repo, timeout: within(HOUR) });
     log('data', `compile exit=${r.code}`);
     for (const l of tail(r.stderr, r.code ? TAIL : 12)) say(`  ${l}`);
     if (r.code || !existsSync(join(stage, DATA_ADDON))) { log('data', `failed: the last good ${DATA_ADDON} stays`); return { state: 'failed', broke: broken('node tools/data.mjs', r) }; }
-    copyWhole(lastGood, (to) => { for (const p of built) if (existsSync(join(repo, 'addon', p))) cpSync(join(repo, 'addon', p), join(to, p), { recursive: true }); });
-    rmSync(live, { recursive: true, force: true });
-    mkdirSync(dirname(live), { recursive: true });
-    renameSync(join(stage, DATA_ADDON), live);
+    copyWhole(lastGood, (to) => { for (const p of built) if (existsSync(join(repo, 'addon', p))) copyFolder(join(repo, 'addon', p), join(to, p)); });
+    remove(live);
+    copyFolder(join(stage, DATA_ADDON), live);
     for (const [step, ...command] of BUILD_CHAIN) {
       const made = await tool(repo, step, command[0], command.slice(1));
       if (!made.code) continue;
@@ -674,7 +778,11 @@ export async function runRefresh(deps = {}) {
   /** Commits failing outputs on refresh/<date>-data instead of workBranch, which gets its own back: that branch, or null. */
   const holdOutputs = async (paths) => {
     const head = await headBranch();
-    if (head !== workBranch) { log('hold', `skipped: this checkout is on ${head || 'a detached HEAD'}, not ${workBranch}; ${paths.join(' and ')} stays uncommitted`); return null; }
+    if (head !== workBranch) {
+      if (paths.includes(KNOWN_DIR)) await git(['restore', '--source=HEAD', '--staged', '--worktree', '--', KNOWN_DIR]);
+      log('hold', `skipped: this checkout is on ${head || 'a detached HEAD'}, not ${workBranch}; ${paths.filter((p) => p !== KNOWN_DIR).join(' and ') || 'nothing'} stays uncommitted`);
+      return null;
+    }
     const branch = `refresh/${day()}-data`;
     let committed = await git(['switch', '-C', branch]);
     if (!committed.code) {
@@ -707,9 +815,10 @@ export async function runRefresh(deps = {}) {
   };
 
   /** The whole build with `outputs` in place, the known lists' held accepts set to the new build's, then one npm test:
-   *  { ok, outputs, added }. A pass keeps the build. Else the last good one is back, `step` names what failed and `broke`
-   *  is what a repair needs; more than HOLD_CHANGE_MAX new or dropped holds have none, a person looks at those. */
-  const release = async (outputs) => {
+   *  { ok, outputs, added, committed }. A pass commits the outputs and keeps the build. `mustCommit`, for a repair just
+   *  merged, tests also without a new build and passes only when the commit went through; `mustRun` is npmTest's. Else the last good build is back, `step` names what failed and `broke` is
+   *  what a repair needs; more than HOLD_CHANGE_MAX new or dropped holds have none, a person looks at those. */
+  const release = async (outputs, { mustRun = [], mustCommit = false } = {}) => {
     const build = await rebuild();
     if (build.state === 'failed') return { ok: false, outputs, added: [], step: 'data', broke: build.broke };
     const holds = build.state === 'built' ? await knownHolds() : { added: [], removed: [] };
@@ -728,20 +837,24 @@ export async function runRefresh(deps = {}) {
       log('audit', `failed: ${jump[1].length} ${jump[0]} held accepts, more than ${HOLD_CHANGE_MAX}; the new build is not released`);
       return refuse('audit');
     }
-    if (build.state === 'built' || all.length) {
-      const tested = await npmTest('test', repo);
+    const testable = build.state === 'built' || all.length > 0 || mustCommit;
+    if (testable) {
+      const tested = await npmTest('test', repo, mustRun);
       if (!tested.ok) return refuse('test', { what: 'npm test on the new data', ...tested });
     }
-    if (build.state === 'built') { rmSync(lastGood, { recursive: true, force: true }); log('data', `released ${DATA_ADDON}, plan and routes`); }
-    return { ok: true, outputs: all, added: holds.added };
+    const committed = !all.length || await commitOutputs(all);
+    if (!committed && mustCommit) return refuse('commit');
+    if (testable && committed) await passed();
+    if (build.state === 'built') { dropLastGood(); log('data', `released ${DATA_ADDON}, plan and routes`); }
+    return { ok: true, outputs: all, added: holds.added, committed };
   };
 
   let repairs = 0;
   const triedTests = new Set();
   /** Has a claude fix what keeps `from` (a branch or commit) from passing, in a worktree of its own with a copy of the
-   *  build and its data. { added } when the runner's own npm test passed there, a changed test was judged sound, and the
-   *  fix is merged into workBranch here, built and tested, not yet pushed. Null leaves this checkout as it was and names
-   *  the branch on the issue. `names` and `text` are the failing tests and their output. */
+   *  build and its data but no page text. { added } when the runner's own npm test passed there, a second claude judged the
+   *  change sound, and the fix is merged into workBranch here, built, tested and committed, not yet pushed. Null leaves
+   *  this checkout as it was and names the branch on the issue. `names` and `text` are the failing tests and their output. */
   const repair = async ({ from, what, names, text }) => {
     const skip = (why) => { log('repair', `skipped: ${why}`); return null; };
     if (repairs >= REPAIRS_MAX) return skip(`${REPAIRS_MAX} repairs ran already`);
@@ -756,7 +869,6 @@ export async function runRefresh(deps = {}) {
     const { branch, worktree, code: failed } = await openLane('-repair', from);
     if (failed) return skip(`${branch} has no worktree (exit=${failed})`);
     const lane = (args) => gitIn(worktree, args);
-    await prepareRepair(worktree, repo);
     const base = await headCommit(worktree);
     const here = async () => `${await headCommit()}\n${(await git(['status', '--porcelain'])).stdout}`;
     const untouched = await here();
@@ -766,6 +878,12 @@ export async function runRefresh(deps = {}) {
       await dropWorktree(worktree);
       return null;
     };
+    try {
+      await prepareRepair(worktree, repo);
+      await hideResearch(worktree, lane);
+    } catch (error) {
+      return hold(`its worktree is not ready: ${error.message}`);
+    }
     const brief = (name, body) => {
       const path = join(worktree, '.work', name);
       mkdirSync(dirname(path), { recursive: true });
@@ -773,14 +891,14 @@ export async function runRefresh(deps = {}) {
       return path;
     };
     const tests = names.map((n) => `- ${n}`).join('\n') || '- none: the command itself fails';
-    brief('failures.txt', text);
     log('repair', `${branch} for ${what}, ${names.length} failing test(s)`);
-    const worked = await session('repair', claude, repairArgs(brief('repair-prompt.md', fill(promptFile('refresh-repair-prompt.md'), { what, tests })), claudeExtra), { cwd: worktree, timeout: within(REPAIR_MS, HOUR) });
-    if ((await lane(['status', '--porcelain'])).stdout.trim()) {
-      const added = await lane(['add', '--all']);
-      const committed = added.code ? added : await lane(['commit', '-m', `fix: repair ${what}`, '-m', trailers()]);
-      if (committed.code) { failTail(committed); return hold(`its last edits are not committed (exit=${committed.code})`); }
-    }
+    const worked = await session('repair', claude, repairArgs(brief('repair-prompt.md', fill(promptFile('refresh-repair-prompt.md'), { what, tests, places: failurePlaces(text).map((p) => `- ${p}`).join('\n') || '- none named' })), claudeExtra), { cwd: worktree, timeout: within(REPAIR_MS, HOUR) });
+    /** The runner makes the one commit, so the hooks check all of it whatever claude committed and how. */
+    const said = (await lane(['log', '--format=%B', `${base}..HEAD`])).stdout.trim().slice(0, 4000);
+    const opened = await lane(['reset', '--soft', base]);
+    const added = opened.code ? opened : await lane(['add', '--all']);
+    const committed = added.code || !(await lane(['status', '--porcelain'])).stdout.trim() ? added : await lane(['commit', '-m', `fix: repair ${what}`, '-m', said || 'No commit message was left.', '-m', trailers()]);
+    if (committed.code) { failTail(committed); return hold(`its change is not committed (exit=${committed.code}) and stays in ${worktree}`); }
     const diff = await lane(['diff', '--name-only', '--no-renames', base, 'HEAD']);
     if (diff.code) { failTail(diff); return hold(`its changes cannot be listed (exit=${diff.code})`); }
     const changed = diff.stdout.split(/\r?\n/).filter(Boolean);
@@ -798,29 +916,26 @@ export async function runRefresh(deps = {}) {
         if ((await tool(worktree, `repair-${step}`, command[0], command.slice(1))).code) return hold(`node tools/${command.join(' ')} fails on it`);
       }
     }
-    const tested = await npmTest('repair', worktree);
-    if (!tested.ok || tested.skipped.some((n) => names.includes(n))) return hold('npm test fails on it');
-    const changedTests = changed.filter((f) => f.startsWith('tests/'));
-    if (changedTests.length) {
-      const patch = await lane(['diff', base, 'HEAD']);
-      if (patch.code) return hold(`its changes cannot be shown (exit=${patch.code})`);
-      brief('repair.diff', patch.stdout);
-      const prompt = brief('review-prompt.md', fill(promptFile('refresh-review-prompt.md'), { what, tests, files: changedTests.map((f) => `- ${f}`).join('\n') }));
-      const judged = await session('review', claude, reviewArgs(prompt, claudeExtra), { cwd: worktree, timeout: within(REVIEW_MS, HOUR) });
-      const verdict = judged.code ? { sound: false, why: `the review ended with exit=${judged.code}` } : reviewVerdict(judged.text);
-      if (!verdict.sound) return hold(`it changes tests and is not judged sound: ${verdict.why}`);
-    }
+    if (!(await npmTest('repair', worktree, names)).ok) return hold('npm test fails on it');
+    const patch = await lane(['diff', base, 'HEAD']);
+    if (patch.code) return hold(`its changes cannot be shown (exit=${patch.code})`);
+    brief('repair.diff', patch.stdout);
+    const prompt = brief('review-prompt.md', fill(promptFile('refresh-review-prompt.md'), { what, tests, files: changed.map((f) => `- ${f}`).join('\n') }));
+    const judged = await session('review', claude, reviewArgs(prompt, claudeExtra), { cwd: worktree, timeout: within(REVIEW_MS, HOUR) });
+    const verdict = judged.code ? { sound: false, why: `the review ended with exit=${judged.code}` } : reviewVerdict(judged.text);
+    if (!verdict.sound) return hold(`it is not judged sound: ${verdict.why}`);
     const late = await mergeWaits();
     if (late) return hold(late);
     const before = await headCommit();
     if (!(await mergeBranch(branch))) return hold(`it does not merge into ${workBranch}`);
     log('repair', `${branch} into ${workBranch}`);
-    const released = hasStore(repo) || (await node('plan', 'plan.mjs')) ? await release([]) : { ok: false };
-    if (!released.ok || (released.outputs.length && !(await commitOutputs(released.outputs)))) {
+    const released = hasStore(repo) || (await node('plan', 'plan.mjs')) ? await release([], { mustRun: names, mustCommit: true }) : { ok: false };
+    if (!released.ok) {
       log('repair', await backTo(before));
       return hold('the build or its tests fail with it in this checkout');
     }
-    notes.push(`A repair of ${what} landed on ${workBranch}: ${changed.join(', ')}.${changedTests.length ? ` It changed tests, which a second claude judged sound; look at them: ${changedTests.join(', ')}.` : ''}`);
+    const changedTests = changed.filter((f) => f.startsWith('tests/'));
+    notes.push(`A repair of ${what} landed on ${workBranch}: ${changed.join(', ')}. A second claude judged it sound: ${verdict.why}${changedTests.length ? ` It changed tests; look at them: ${changedTests.join(', ')}.` : ''}`);
     await dropWorktree(worktree);
     await dropBranch(branch);
     return { added: released.added };
@@ -834,7 +949,7 @@ export async function runRefresh(deps = {}) {
     const tests = r.broke?.names ?? [];
     let { added } = r;
     if (r.ok) {
-      if (!r.outputs.length || !(await commitOutputs(r.outputs))) return { tests, fixed: true };
+      if (!r.outputs.length || !r.committed) return { tests, fixed: true };
     } else {
       const held = r.outputs.length ? await holdOutputs(r.outputs) : null;
       const fixed = r.broke && (held || !r.outputs.length) ? await repair({ from: held ?? workBranch, ...r.broke }) : null;
@@ -986,12 +1101,23 @@ export async function runRefresh(deps = {}) {
     return landed.tests && { entry, tests: landed.tests };
   };
 
+  const finish = async (installed) => {
+    await part('mend', mendBuild);
+    await part('record', async () => {
+      await record(ctx, { installed });
+      log('record', `installed=${installed}`);
+    });
+    await notify();
+  };
+
   if (existsSync(pausePath)) {
     log('paused', `${pausePath} exists (${readFileSync(pausePath, 'utf8').trim() || 'no reason given'}); delete it to resume`);
     return { lines, code: 0 };
   }
 
+  await part('mend', mendBuild);
   await part('recover', recover);
+  if (stuck) { await finish(false); log('done', `code=${code}`); return { lines, code }; }
   await part('sync', sync);
 
   const check = await part('check', () => {
@@ -1015,7 +1141,7 @@ export async function runRefresh(deps = {}) {
   }
 
   const earlier = readLedger(ctx.ledgerPath);
-  if (earlier.pendingPush) await part('push', () => push({ last: true }));
+  if (earlier.pendingPush && await isTested()) await part('push', push);
   /** The waiting branch of an earlier run; one that waits again is named on the issue. */
   const landWaiting = async () => {
     const entry = readLedger(ctx.ledgerPath).pendingMerge;
@@ -1028,6 +1154,7 @@ export async function runRefresh(deps = {}) {
   const pages = readLedger(ctx.ledgerPath).pendingResearch ?? [];
   const claude = pages.length && waited.outcome === 'merged' ? await part('claude', findClaudePath) : null;
   if (!pages.length) log('claude', 'not needed: no guide text changed');
+  else if (stuck) log('claude', `waits: this checkout is stuck; ${pages.length} page(s) stay pending`);
   else if (waited.outcome !== 'merged') log('claude', `waits: ${earlier.pendingMerge?.branch} did not merge this run; ${pages.length} page(s) stay pending`);
   else if (!claude) log('claude', `skipped: no claude executable (where.exe claude found none); ${pages.length} page(s) stay pending`);
   else {
@@ -1045,18 +1172,12 @@ export async function runRefresh(deps = {}) {
       if (settled.fixed) await land(entry);
     });
   }
+  if (earlier.pendingPush && !pushes && readLedger(ctx.ledgerPath).pendingPush) await part('push', push);
   if (earlier.pendingMerge && readLedger(ctx.ledgerPath).pendingMerge?.branch === earlier.pendingMerge.branch && !suspect) {
     notes.push(`\`${earlier.pendingMerge.branch}\`, tested by an earlier run, still waits: ${waited.why}.`);
   }
 
-  const finish = async () => {
-    await part('record', async () => {
-      await record(ctx, { installed });
-      log('record', `installed=${installed}`);
-    });
-    await notify();
-  };
-  await finish();
+  await finish(installed);
 
   if (gameWaits && await part('game', () => waitForGame(deadline - HOUR - REPAIR_MS))) {
     log('game', 'Wow.exe closed; what waited for it runs now');
@@ -1065,7 +1186,7 @@ export async function runRefresh(deps = {}) {
     if (!installed) installed = await part('build', install) === true;
     await part('merge', landWaiting);
     await part('settle', () => settle([]));
-    await finish();
+    await finish(installed);
   }
   log('done', `code=${code}`);
   return { lines, code };

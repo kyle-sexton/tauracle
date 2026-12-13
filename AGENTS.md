@@ -27,7 +27,7 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 - `node tools/ask.mjs --character <name>`: the latest gear and bag snapshot.
 - `node tools/deaths.mjs --character <name> [--last|--all]`: a retrospective per death (attackers, timeline, what you pressed, verdict) and counts by zone and cause.
 - `node tools/replay-bars.mjs [--character Turok] [--json]`: run the combat setup and bar layout preview in wasmoon on the character's real save, `macros-cache.txt` and `data/forever` spell list; prints what each form page key casts. `npm test` asserts Turok's Bear keys when those files exist.
-- `node tools/refresh-run.mjs`: the nightly run the scheduled task starts (`tools/schedule-refresh.ps1 -Register`): new guide pages, the daily data, the build, and a repair by a headless claude when their tests fail. It commits and pushes on the work branch and logs to `data/refresh-run.log`.
+- `node tools/refresh-run.mjs`: the nightly run the scheduled task starts (`tools/schedule-refresh.ps1 -Register`): new guide pages, the daily data, the build, and a repair by a headless claude, reviewed by a second one, when the build's tests fail. It commits and pushes on the work branch and logs to `data/refresh-run.log`.
 - `node tools/questie.mjs [--faction <faction>]`: load the installed quest database headlessly (wasmoon) once per faction (its faction fixes applied) and write its quests and NPCs to `data/quests/<faction>/*.json`, the quest-database input of `consensus.mjs` and the store; the daily run refreshes it.
 - `node tools/snapshot.mjs --character <name>`: turn `/taur dump quests` output into test fixtures.
 
