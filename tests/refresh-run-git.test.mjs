@@ -178,6 +178,76 @@ test('a refused merge under newer commits keeps the run stopped until a person p
   assert.equal(second.code, 0, second.log);
 });
 
+test('a repair whose check in the main checkout throws is taken back out', async (t) => {
+  const does = {
+    npm: (main) => { if (!main) return OK; if (read(`${c.repo}/tools/route.mjs`) === '// v1\n') throw new Error('EPIPE'); return failing('T one'); },
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+  };
+  const c = await checkout(t, does);
+  const before = await c.head();
+  const first = await c.night('2026-12-04');
+  assert.equal(await c.head(), before, first.log);
+  assert.deepEqual(c.build(), OLD);
+  assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined);
+  Object.assign(does, { npm: () => OK, repair: undefined });
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 0, second.log);
+  assert.equal(await c.onOrigin('tools/route.mjs'), '// v0');
+});
+
+test('a run cut off while it tests a repair in the main checkout leaves a note, and the next night takes it out', async (t) => {
+  let noted;
+  const does = {
+    npm: (main) => { if (main && read(`${c.repo}/tools/route.mjs`) === '// v1\n') { noted = read(c.ctx.ledgerPath); return OK; } return main ? failing('T one') : OK; },
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+  };
+  const c = await checkout(t, does);
+  const before = await c.head();
+  const first = await c.night('2026-12-04');
+  assert.equal(first.code, 0, first.log);
+  assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined, 'a repair that passed is no longer in doubt');
+  const { refused } = JSON.parse(noted);
+  assert.equal(refused.back, before);
+  await c.git('reset', '-q', '--hard', refused.at);
+  await c.git('push', '-q', '--force', 'origin', `${before}:${W}`);
+  await c.git('fetch', '-q', 'origin');
+  write(c.ctx.ledgerPath, noted);
+  does.npm = () => OK;
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 0, second.log);
+  assert.equal(read(`${c.repo}/tools/route.mjs`), '// v0\n');
+  assert.equal(await c.onOrigin('tools/route.mjs'), '// v0');
+});
+
+test('a run cut off while it tests merged research leaves the same note', async (t) => {
+  let noted;
+  const does = {
+    pages: [{ url: 'https://a.example/x', files: [RESEARCH], via: 'plain', changed: true }],
+    research: (live) => { write(join(live, basename(RESEARCH)), { ...GUIDE, asOf: '2026-12-04' }); return `changed=${basename(RESEARCH)}`; },
+    npm: (main) => { if (main) noted ??= readLedger(c.ctx.ledgerPath).refused; return OK; },
+  };
+  const c = await checkout(t, does);
+  const before = await c.head();
+  const { log } = await c.night('2026-12-04');
+  assert.equal(noted?.back, before, log);
+  assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined);
+});
+
+test('a refused merge a person pushed is accepted, also with an edit in the checkout that blocked its way out', async (t) => {
+  const c = await checkout(t, {});
+  const good = await c.head();
+  write(`${c.repo}/tools/route.mjs`, '// accepted\n');
+  await c.git('commit', '-qam', 'refused');
+  const at = await c.head();
+  write(c.ctx.ledgerPath, { refused: { at, back: good } });
+  await c.git('push', '-q', 'origin', W);
+  write(`${c.repo}/tools/route.mjs`, '// an edit of the owner\n');
+  const { issue } = await c.night('2026-12-04');
+  assert.doesNotMatch(issue, /still has a merge the run refused/);
+  assert.equal(await c.head(), at);
+  assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined);
+});
+
 test('research git does not take back out reaches neither the plan nor a push', async (t) => {
   const edited = { ...GUIDE, asOf: '2026-12-04' };
   const does = {

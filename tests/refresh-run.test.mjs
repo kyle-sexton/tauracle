@@ -188,7 +188,7 @@ test('a really changed page runs claude once with the filled prompt; the runner 
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
   assert.deepEqual(steps(calls), [
-    ...BUILD, 'claude', ...VERIFIED(worktree), ...MERGE, 'plan.mjs', 'npm test main', ...LANDED(worktree),
+    ...BUILD, 'claude', ...VERIFIED(worktree), ...MERGE, 'git rev-parse HEAD', 'plan.mjs', 'npm test main', ...LANDED(worktree),
   ]);
   assert.deepEqual(JSON.parse(readFileSync(join(worktree, SPEC.research), 'utf8')), EDITED, "claude's edit is what the worktree commits");
   assert.deepEqual(calls.find((c) => c.step === 'prepare').args, [worktree, dir]);
@@ -308,7 +308,7 @@ for (const [name, opts, why] of [
     calls.length = 0;
     const second = await runRefresh(deps);
     assert.equal(second.code, 0);
-    assert.deepEqual(steps(calls), [...MERGE_CHECKS, ...MERGE, 'plan.mjs', 'npm test main', ...LANDED(worktree)]);
+    assert.deepEqual(steps(calls), [...MERGE_CHECKS, ...MERGE, 'git rev-parse HEAD', 'plan.mjs', 'npm test main', ...LANDED(worktree)]);
     assert.equal(readLedger(ctx.ledgerPath).pendingMerge, undefined);
   });
 }
@@ -332,7 +332,7 @@ test('a branch that does not fast-forward gets a merge commit', async (t) => {
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
   assert.deepEqual(steps(calls).slice(BUILD.length + 1 + VERIFIED(worktree).length), [
-    ...MERGE, `git rev-parse -q --verify ${BRANCH}`, `git merge --no-edit ${BRANCH}`, 'plan.mjs', 'npm test main', ...LANDED(worktree),
+    ...MERGE, `git rev-parse -q --verify ${BRANCH}`, `git merge --no-edit ${BRANCH}`, 'git rev-parse HEAD', 'plan.mjs', 'npm test main', ...LANDED(worktree),
   ]);
   assert.ok(lines.some((l) => /\(merge commit\)$/.test(l)));
 });
@@ -355,7 +355,7 @@ test('failing tests after the merge move the branch back to the head before it, 
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assert.deepEqual(steps(calls).slice(BUILD.length + 1 + VERIFIED(worktree).length), [
-    ...MERGE, 'plan.mjs', 'npm test main', 'git restore --source=HEAD --staged --worktree -- tests/fixtures/route-audit', 'git update-index -q --refresh', 'git reset --keep abc1234', 'git rev-parse HEAD', 'plan.mjs',
+    ...MERGE, 'git rev-parse HEAD', 'plan.mjs', 'npm test main', 'git restore --source=HEAD --staged --worktree -- tests/fixtures/route-audit', 'git update-index -q --refresh', 'git reset --keep abc1234', 'git rev-parse HEAD', 'plan.mjs',
   ]);
   assert.ok(lines.some((l) => / merge failed: tests fail after the merge; reset --keep abc1234 exit=0; refresh\/2026-12-04 stays$/.test(l)));
   assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, PENDING_A);

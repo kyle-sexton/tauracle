@@ -411,7 +411,7 @@ export async function runRefresh(deps = {}) {
   const commitOf = async (rev) => (await git(['rev-parse', '-q', '--verify', rev])).stdout.trim();
   const headCommit = async (cwd = repo) => (await gitIn(cwd, ['rev-parse', 'HEAD'])).stdout.trim();
   /** Notes that npm test passed on this checkout as it is committed. */
-  const passed = async () => updateLedger(ctx, { tested: await headCommit() });
+  const passed = async () => updateLedger(ctx, { tested: await headCommit(), refused: undefined });
   /** One claude session: { code, text }. */
   const session = async (step, claude, args, { cwd, timeout }) => {
     log(step, `start ${claude}`);
@@ -489,6 +489,12 @@ export async function runRefresh(deps = {}) {
     await updateLedger(ctx, { merging: undefined });
     return m.code ? null : 'merge commit';
   };
+  /** Notes that the merge just made counts as refused until `passed`, so a run cut off while it tests takes it out. */
+  const doubt = async (back) => updateLedger(ctx, { refused: { at: await headCommit(), back } });
+  /** `step()`, or null when it throws, so a merge it was testing is still taken back. */
+  const attempt = async (name, step) => {
+    try { return await step(); } catch (error) { log(name, `failed: ${error.message}`); return null; }
+  };
   /** Takes a merge the run refuses back out: workBranch here at `commit` again. The known lists a check of the build
    *  rewrote go first, since git keeps a changed file by refusing the reset. When HEAD is not there after all, the run
    *  stops, and `refused` in the ledger stops the next ones. */
@@ -501,7 +507,7 @@ export async function runRefresh(deps = {}) {
       failTail(back);
       await updateLedger(ctx, { refused: { at, back: commit } });
       halt(`${workBranch} in the main checkout still has a merge the run refused (${at.slice(0, 7)}); nothing is built, merged or pushed until it is out: \`git reset --keep ${commit.slice(0, 7)}\` there, or push it yourself to accept it.`);
-    }
+    } else await updateLedger(ctx, { refused: undefined });
     return `reset --keep ${commit} exit=${back.code}`;
   };
   /** Why this checkout can take no merge now, or null. Changed outputs this runner writes itself do not count. */
@@ -547,8 +553,9 @@ export async function runRefresh(deps = {}) {
     }
     if (refused) {
       const isIn = async (branch) => !(await git(['merge-base', '--is-ancestor', refused.at, branch])).code;
-      if (await headBranch() === workBranch && await headCommit() === refused.at) log('recover', `a refused merge is still in; ${await backTo(refused.back)}`);
-      else if (await isIn(workBranch) && !(await isIn(`origin/${workBranch}`))) halt(`${workBranch} still has the refused merge ${refused.at.slice(0, 7)} under newer commits; take it out, or push it to accept it.`);
+      if (await isIn(`origin/${workBranch}`)) log('recover', `the refused merge ${refused.at.slice(0, 7)} is on origin now, so it is accepted`);
+      else if (await headBranch() === workBranch && await headCommit() === refused.at) log('recover', `a refused merge is still in; ${await backTo(refused.back)}`);
+      else if (await isIn(workBranch)) halt(`${workBranch} still has the refused merge ${refused.at.slice(0, 7)} under newer commits; take it out, or push it to accept it.`);
       if (stuck) return;
       await updateLedger(ctx, { refused: undefined });
     }
@@ -588,8 +595,9 @@ export async function runRefresh(deps = {}) {
     const before = await headCommit();
     const how = await mergeBranch(branch);
     if (!how) return { outcome: 'failed' };
+    await doubt(before);
     log('merge', `${branch} into ${workBranch} (${how})`);
-    const tested = (await node('plan', 'plan.mjs')) ? await npmTest('merge', repo) : null;
+    const tested = await attempt('merge', async () => ((await node('plan', 'plan.mjs')) ? npmTest('merge', repo) : null));
     if (tested?.ok) { await passed(); return { outcome: 'merged' }; }
     log('merge', `failed: ${tested ? 'tests fail' : 'plan.mjs fails'} after the merge; ${await backTo(before)}; ${branch} stays`);
     return { outcome: 'failed', tests: tested?.names };
@@ -928,9 +936,10 @@ export async function runRefresh(deps = {}) {
     if (late) return hold(late);
     const before = await headCommit();
     if (!(await mergeBranch(branch))) return hold(`it does not merge into ${workBranch}`);
+    await doubt(before);
     log('repair', `${branch} into ${workBranch}`);
-    const released = hasStore(repo) || (await node('plan', 'plan.mjs')) ? await release([], { mustRun: names, mustCommit: true }) : { ok: false };
-    if (!released.ok) {
+    const released = await attempt('repair', async () => (hasStore(repo) || (await node('plan', 'plan.mjs')) ? release([], { mustRun: names, mustCommit: true }) : null));
+    if (!released?.ok) {
       log('repair', await backTo(before));
       return hold('the build or its tests fail with it in this checkout');
     }
