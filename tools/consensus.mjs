@@ -668,8 +668,7 @@ export function madeAt(itemId, q, evidence) {
 /** A page's `points` with those on a zone's Classic Era map put on the new one (tools/forever/frames.mjs), by the places (map percent) other sources give. */
 function onNewMaps(points, others, redrawn) {
   if (!points?.some((p) => redrawn.has(p.uiMapId))) return points;
-  const kept = withoutEraCopies(points.map((p, i) => ({ ...percent(p), i })), others, redrawn);
-  return kept.map((p) => { const was = points[p.i]; const now = unit(p); return Math.hypot(now.x - was.x, now.y - was.y) < 1e-3 ? was : now; });
+  return withoutEraCopies(points.map((p, i) => ({ ...percent(p), i })), others, redrawn).map((p) => points[p.i] ?? unit(p));
 }
 
 const byMapOver = (points, baseline = []) => [...points, ...baseline.filter((p) => !points.some((w) => w.uiMapId === p.uiMapId))];
@@ -1041,7 +1040,7 @@ async function consensusMain(cli) {
     return fetchPage(url, { ...live, raw, maxAgeDays, budget });
   };
   const uiMaps = loadUiMapTypes({ db2Dir: join(foreverRoot, 'out', 'db2'), rawCacheRoot: live.rawCacheRoot });
-  const evidence = { ...loadEvidence(cli.players && dirname(cli.players)), redrawn: installedRedrawn() };
+  const evidence = { ...loadEvidence(cli.players && dirname(cli.players)), redrawn: installedRedrawn(cli.players && dirname(dirname(cli.players)), live) };
   if (!evidence.redrawn.size) console.log('skipped rule=old-maps reason="no UiMapAssignment table from tools/forever/db2.mjs; page points on a zone\'s Classic map stand"');
   const answers = questAnswers(cli.foreverdb);
   const foreverdb = answers && (async (id) => answers(id));

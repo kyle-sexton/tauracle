@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../config.mjs';
 import { liveOptions } from '../web.mjs';
+import { placedBySources } from './evidence.mjs';
 import { loadUiMapFrames } from './maps.mjs';
 
 const ERA = JSON.parse(readFileSync(join(repoRoot, 'data', 'era-maps.json'), 'utf8')).maps;
@@ -9,17 +10,22 @@ const ERA = JSON.parse(readFileSync(join(repoRoot, 'data', 'era-maps.json'), 'ut
 const SAME = 0.05;
 /** Map percent within which two sources' points are one place. */
 export const FRAME_RADIUS = 0.6;
-/** Map percent within which a shifted point meets another source's: sources round and players stand beside the NPC. */
+/** Map percent within which a shifted path meets a spawn of its mob. */
 const SHIFTED_RADIUS = 1.5;
 const FEW_SPAWNS = 8;
 /** Map percent beyond which a point is another camp than the places it is compared with. */
 const STRAY_RADIUS = 10;
+/** Map percent two notes of one spawn differ by when a page rounds to one decimal. */
+const ROUNDED = 0.15;
+/** How many times as many settled points on one map as on the other put all a thing's points on it. */
+const MOSTLY = 3;
 
 /**
  * The zone maps whose box in the client (`frames`, ./maps.mjs) is not their Classic Era one (data/era-maps.json):
- * uiMapId -> [scaleX, offsetX, scaleY, offsetY], an old map percent to the new. Empty without frames.
+ * uiMapId -> [scaleX, offsetX, scaleY, offsetY, spots], an old map percent to the new and the `places` ([{ uiMapId, x,
+ * y }]) that sources on the new map give anything there, as [x1, y1, x2, y2, ...]. Empty without frames.
  */
-export function redrawnMaps(frames) {
+export function redrawnMaps(frames, places = []) {
   const out = new Map();
   for (const [key, [inst, south, east, north, west]] of Object.entries(ERA)) {
     const id = Number(key);
@@ -27,52 +33,71 @@ export function redrawnMaps(frames) {
     const to = frames?.toMap(id, { x: east, y: south, inst });
     if (!from || !to) continue;
     const shift = [to.x - from.x, from.x * 100, to.y - from.y, from.y * 100];
-    if ([from.x, from.y, to.x - 1, to.y - 1].some((d) => Math.abs(d) * 100 > SAME)) out.set(id, shift);
+    if ([from.x, from.y, to.x - 1, to.y - 1].some((d) => Math.abs(d) * 100 > SAME)) out.set(id, [...shift, []]);
   }
+  for (const p of places) out.get(p.uiMapId)?.[4].push(p.x, p.y);
   return out;
 }
 
-/** redrawnMaps of the client tables tools/forever/db2.mjs last fetched under `root`. */
-export const installedRedrawn = (root = join(repoRoot, 'data', 'forever')) => redrawnMaps(loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot: liveOptions().rawCacheRoot }));
+/** redrawnMaps of the client tables tools/forever/db2.mjs last fetched and the sources' places under `root`. */
+export function installedRedrawn(root = join(repoRoot, 'data', 'forever'), { rawCacheRoot } = liveOptions()) {
+  const frames = loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
+  return redrawnMaps(frames, frames ? placedBySources(join(root, 'out')).flatMap((r) => r.points) : []);
+}
 
 const round2 = (v) => Math.round(v * 100) / 100;
-const toForever = ([sx, ox, sy, oy], p) => ({ ...p, x: round2(p.x * sx + ox), y: round2(p.y * sy + oy) });
+const toForever = ([sx, ox, sy, oy], p) => ({ uiMapId: p.uiMapId, x: round2(p.x * sx + ox), y: round2(p.y * sy + oy) });
 
 const distance = (p, points) => Math.min(Infinity, ...points.filter((q) => q.uiMapId === p.uiMapId).map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
 
-/**
- * One source's `points` (map percent) without those still on a zone's Classic Era map: shifted to the new map the point
- * meets a place `others` (points of sources on the new map) give, and as it stands it meets none. Of at most FEW_SPAWNS
- * points on a map, one that shifted meets another of its own goes too. A point nothing else backs either way stays, and
- * a map's points that would all go are shifted instead.
- */
-export function withoutEraCopies(points, others, maps) {
-  if (!points.some((p) => maps.has(p.uiMapId))) return points;
-  const current = (p) => {
-    const map = maps.get(p.uiMapId);
-    if (!map) return true;
-    const here = distance(p, others);
-    if (here <= FRAME_RADIUS) return true;
-    const shifted = toForever(map, p);
-    const there = distance(shifted, others);
-    if (there <= SHIFTED_RADIUS && there < here) return false;
-    const own = points.filter((q) => q.uiMapId === p.uiMapId && q !== p);
-    return own.length >= FEW_SPAWNS || distance(shifted, own) > FRAME_RADIUS;
-  };
-  const kept = new Set(points.filter(current));
-  const held = new Set([...kept].map((p) => p.uiMapId));
-  return points.filter((p) => kept.has(p) || !held.has(p.uiMapId)).map((p) => (kept.has(p) ? p : toForever(maps.get(p.uiMapId), p)));
-}
+/** The one of `clean` nearest any of `points`. */
+const nearest = (points, clean) => clean.reduce((a, b) => (distance(b, points) < distance(a, points) ? b : a));
+
+/** Whether a clean place of anything on the map lies at `p`, as near as a page's one decimal tells. */
+const meets = ([, , , , spots = []], p) => {
+  for (let i = 0; i < spots.length; i += 2) if (Math.hypot(spots[i] - p.x, spots[i + 1] - p.y) <= ROUNDED) return true;
+  return false;
+};
 
 /**
- * `points` without those on a redrawn map more than STRAY_RADIUS, as they stand and shifted, from every place `others`
- * give there, when they give FEW_SPAWNS or more: nothing tells on which map such a point was taken.
+ * The map `p` was taken on, 'new' or 'old', or null when nothing settles it. One of the thing's own `clean` places at
+ * the point settles it; else which reading lies clearly nearer them and which meets a spot of anything on the map,
+ * unless the two disagree. A point far from all of them on either map is not settled by another thing's spot.
  */
-export function withoutStrays(points, others, maps) {
-  return points.filter((p) => {
-    const map = maps.get(p.uiMapId);
-    const there = map ? others.filter((q) => q.uiMapId === p.uiMapId) : [];
-    return there.length < FEW_SPAWNS || distance(p, there) <= STRAY_RADIUS || distance(toForever(map, p), there) <= STRAY_RADIUS;
+function frameOf(p, shifted, map, clean) {
+  const here = distance(p, clean);
+  const there = distance(shifted, clean);
+  if (here <= FRAME_RADIUS) return 'new';
+  if (clean.length && Math.min(here, there) > STRAY_RADIUS) return null;
+  const met = meets(map, p);
+  const spot = met === meets(map, shifted) ? null : met ? 'new' : 'old';
+  const nearer = here <= STRAY_RADIUS && here * 2 < there ? 'new' : there <= STRAY_RADIUS && there * 2 < here ? 'old' : null;
+  return spot && nearer && spot !== nearer ? null : spot ?? nearer;
+}
+
+/** The one map all a thing's points were taken on: the one at least MOSTLY times as many settled points are on. */
+const mostly = (old, fresh) => (old >= MOSTLY * Math.max(1, fresh) ? 'old' : fresh >= MOSTLY * Math.max(1, old) ? 'new' : null);
+
+/**
+ * One source's `points` (map percent) with those still on a zone's Classic Era map put on the new one. `others` are the
+ * places sources on the new map give the same thing: where it has some on the map, a point that is old or that nothing
+ * settles (frameOf) gives way to the nearest of them. Where it has none, its points are read on the one map most of
+ * them fit, else each for itself, an old one shifted; of a few, one that shifted meets another is its copy and goes.
+ */
+export function withoutEraCopies(points, others, maps) {
+  return [...Map.groupBy(points, (p) => p.uiMapId)].flatMap(([uiMapId, own]) => {
+    const map = maps.get(uiMapId);
+    if (!map) return own;
+    const clean = others.filter((q) => q.uiMapId === uiMapId);
+    const read = own.map((p) => {
+      const shifted = toForever(map, p);
+      return { p, shifted, frame: frameOf(p, shifted, map, clean) };
+    });
+    if (clean.length) return [...new Set(read.map(({ p, shifted, frame }) => (frame === 'new' ? p : nearest(frame ? [shifted] : [p, shifted], clean))))];
+    const count = (frame) => read.filter((r) => r.frame === frame).length;
+    const whole = mostly(count('old'), count('new'));
+    const copied = ({ p, shifted }) => own.length <= FEW_SPAWNS && distance(shifted, own.filter((q) => q !== p)) <= FRAME_RADIUS;
+    return read.filter((r) => !copied(r)).map((r) => ((whole ?? r.frame) === 'old' ? r.shifted : r.p));
   });
 }
 

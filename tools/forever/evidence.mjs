@@ -7,7 +7,12 @@ const keyOf = (kind, id) => `${kind}:${id}`;
 /** The sources whose NPC and object places are on the Forever client's maps. */
 const PLACED = ['questie', 'foreverdb', 'eglink', 'saves'];
 const SEEN = new Set(['eglink', 'saves']);
+const placedLine = (line) => line.includes('"uiMapId"');
 const ENDS = { start: 'startAt', end: 'endAt' };
+
+/** [{ source, kind, id, points }]: where the sources on the new maps place each NPC and object under `outDir`, in map percent. */
+export const placedBySources = (outDir, log) => PLACED.flatMap((source) => ['npc', 'object'].flatMap((kind) => recordsIn(join(outDir, source, `${kind}.jsonl`), { wanted: placedLine, log })
+  .map(({ id, fields }) => ({ source, kind, id, points: [...(fields.spawns ?? []), ...(fields.extra?.seen?.at ?? [])] }))));
 
 /**
  * Where the collected sources under `outDir` (<source>/<type>.jsonl) place things, in map percent:
@@ -20,10 +25,9 @@ export function loadEvidence(outDir = join(foreverRoot, 'out'), log = console.er
   const places = new Map();
   const seen = new Map();
   const guide = new Map();
-  const rows = (source, type) => recordsIn(join(outDir, source, `${type}.jsonl`), { wanted: (l) => l.includes('"uiMapId"'), log });
+  const rows = (source, type) => recordsIn(join(outDir, source, `${type}.jsonl`), { wanted: placedLine, log });
   const add = (map, key, points) => (map.get(key) ?? map.set(key, []).get(key)).push(...points);
-  for (const source of PLACED) for (const kind of ['npc', 'object']) for (const { id, fields } of rows(source, kind)) {
-    const points = [...(fields.spawns ?? []), ...(fields.extra?.seen?.at ?? [])];
+  for (const { source, kind, id, points } of placedBySources(outDir, log)) {
     add(places, keyOf(kind, id), points);
     if (SEEN.has(source)) add(seen, keyOf(kind, id), points);
   }
