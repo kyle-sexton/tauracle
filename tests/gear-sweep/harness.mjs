@@ -28,7 +28,8 @@ const API_STAT = { Strength: 'ITEM_MOD_STRENGTH_SHORT', Agility: 'ITEM_MOD_AGILI
 const RANDOM = '<Random additional stats>';
 const CLASS_NAME = { 1: 'Warrior', 2: 'Paladin', 3: 'Hunter', 4: 'Rogue', 5: 'Priest', 7: 'Shaman', 8: 'Mage', 9: 'Warlock', 11: 'Druid' };
 const ALL_CLASSES = 0x7fff;
-const SKILL_NAME = { 164: 'Blacksmithing', 165: 'Leatherworking', 182: 'Herbalism', 186: 'Mining', 197: 'Tailoring', 202: 'Engineering', 356: 'Fishing' };
+const SKILL_NAME = { 129: 'First Aid', 164: 'Blacksmithing', 165: 'Leatherworking', 171: 'Alchemy', 182: 'Herbalism', 185: 'Cooking', 186: 'Mining',
+  197: 'Tailoring', 202: 'Engineering', 333: 'Enchanting', 356: 'Fishing', 393: 'Skinning', 2938: 'Blacksmithing', 2941: 'Engineering' };
 
 /** Whether the store's class mask lets a class wear the item. */
 export const forClass = (row, classId) => {
@@ -51,6 +52,8 @@ export function clientItem(row) {
   }
   if (e.atkpwr) stats.ITEM_MOD_ATTACK_POWER_SHORT = e.atkpwr;
   if (e.splpwr && !e.splheal) stats.ITEM_MOD_SPELL_POWER_SHORT = e.splpwr;
+  if (e.rgdatkpwr) stats.ITEM_MOD_RANGED_ATTACK_POWER_SHORT = e.rgdatkpwr;
+  if (e.blockamount) lines.push({ left: `${e.blockamount} Block` });
   if (e.unique) lines.push({ left: 'Unique' });
   if (!Object.keys(CLASS_NAME).every((id) => forClass(row, id))) {
     lines.push({ left: `Classes: ${Object.entries(CLASS_NAME).filter(([id]) => forClass(row, id)).map(([, name]) => name).join(', ')}` });

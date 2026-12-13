@@ -50,6 +50,15 @@ describe("Item reader", function()
     expect(read("Equip: Restores 4 health every 5 sec.")).to_equal({ ITEM_MOD_HEALTH_REGEN_SHORT = 4 })
   end)
 
+  it("adds the block value printed on a shield to the one its Equip line gives", function()
+    local stats = {}
+    local _, marks = R.FromLines(lines("511 Armor", "9 Block"), stats)
+    expect({ stats, marks }).to_equal({ { ITEM_MOD_BLOCK_VALUE_SHORT = 9 }, {} })
+    stats = {}
+    R.FromLines(lines("30 Block", "Equip: Increases the Block Value of your shield by 12."), stats)
+    expect(stats).to_equal({ ITEM_MOD_BLOCK_VALUE_SHORT = 42 })
+  end)
+
   it("names the effects and random stats a score cannot count, and none of the lines it did count", function()
     local function uncounted(...)
       local _, marks = R.FromLines(lines(...), {})
