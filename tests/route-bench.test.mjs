@@ -139,6 +139,10 @@ test('on real data, a walk that obeys the holds makes no pull over the hold limi
   assert.equal(totals(obeyed).overHold, 0, JSON.stringify(obeyed.risks));
   assert.ok(totals(obeyed).deaths < totals(free).deaths);
   assert.equal(obeyed.level, 40);
+  const first = new Map(), accepted = (r) => r.trace.filter((t) => t.kind === 'accept');
+  for (const t of accepted(free)) if (!first.has(t.questId)) first.set(t.questId, t.level);
+  const back = accepted(obeyed).filter((t) => t.level > first.get(t.questId) && obeyed.trace.some((d) => d.kind === 'turnin' && d.questId === t.questId));
+  assert.ok(totals(obeyed).overSolo > 0 && back.length > 0, 'a held quest comes back at its level and is done');
 });
 
 test('on real data, a full quest log takes no more quests and the walk goes on', { skip: noData }, async () => {
