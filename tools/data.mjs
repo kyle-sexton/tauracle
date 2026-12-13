@@ -242,14 +242,14 @@ export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {
 
 /**
  * NPC records -> the mobs the threat check reads: rows = [[npcId, minLevel, maxLevel, classification, react,
- * family, name, 1 if `grouped`]] for an NPC hostile to either faction, or neutral and friendly to neither (extra.react [alliance, horde], -1 hostile, 0 neutral), with a level and a
+ * family, name, its `grouped` size]] for an NPC hostile to either faction, or neutral and friendly to neither (extra.react [alliance, horde], -1 hostile, 0 neutral), with a level and a
  * spawn or a patrol; maps = { [uiMapId]: { ids, cells: { [cellKey]: packed }, paths: [packed] } }, `patrols` as
  * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs; `notStanding` lists
  * [npcId, rule] for each NPC with a spawn or patrol whose spawns are left out as summoned (`summoned-name`, `summon-spell`),
  * listed absent (`absent`) or `unwitnessed` (only with `quested`, the ids a quest asks for); `patrolPoints` lists the
  * patrolling and oversighted NPCs whose sightings along the walk give way to the quest database's spawns (witnessedSpawns).
  */
-export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set(), grouped = new Set(), alone = new Set(), quested, sizeOf = () => null } = {}) {
+export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set(), grouped = new Map(), alone = new Set(), quested, sizeOf = () => null } = {}) {
   const yards = yardsApart(sizeOf);
   let skipped = 0;
   const rows = [];
@@ -280,7 +280,7 @@ export function compileMobs(records, { patrols = new Map(), summons = new Set(),
     if (typeof level !== 'number' || level <= 0 || (spawns.length === 0 && paths.length === 0)) continue;
     const cls = field(r, 'extra.classification');
     rows.push([r.id, min, level, CLASSIFICATIONS.has(cls) ? cls : 0,
-      reactCode(react[0]) * 4 + reactCode(react[1]), familyOf(r), field(r, 'name') ?? '', ...(grouped.has(r.id) ? [1] : [])]);
+      reactCode(react[0]) * 4 + reactCode(react[1]), familyOf(r), field(r, 'name') ?? '', ...(grouped.has(r.id) ? [grouped.get(r.id)] : [])]);
     for (const s of spawns) {
       if (typeof s.uiMapId !== 'number' || typeof s.x !== 'number' || typeof s.y !== 'number') continue;
       if (!byMap.has(s.uiMapId)) byMap.set(s.uiMapId, new Map());
@@ -339,7 +339,7 @@ export function renderMobsLua(rows, { maps }) {
   return [
     HEADER,
     '-- npcs[npcId] = { minLevel, maxLevel, classification (0 normal, 1 elite, 2 rare elite, 3 boss, 4 rare), react',
-    '-- (alliance * 4 + horde: 0 unknown, 1 hostile, 2 neutral, 3 friendly), family (index in families), name, 1 for one that comes in groups }.',
+    '-- (alliance * 4 + horde: 0 unknown, 1 hostile, 2 neutral, 3 friendly), family (index in families), name, for one that comes in groups their number (true when unknown) }.',
     `-- maps[uiMapId] = { ids, cells }: cells[floor(x / ${CELL}) * ${CELLS_PER_SIDE} + floor(y / ${CELL})] packs each spawn (x, y in map percent)`,
     `-- as four digits (base ${DIGITS.length}, digits): the npc's 1-based index in ids (two), then x and y in tenths of a percent from the cell corner.`,
     '-- paths (optional) packs each patrol: the npc\'s index (two digits), then each point\'s x and y in tenths of a percent (two each).',
@@ -348,7 +348,7 @@ export function renderMobsLua(rows, { maps }) {
     `digits = ${luaString(DIGITS)},`,
     `families = {${families.map(luaString).join(',')}},`,
     'npcs = {',
-    ...rows.map(([id, min, max, cls, react, fam, name, group]) => `[${id}]={${min},${max},${cls},${react},${family.get(fam)},${luaString(name)}${group ? ',1' : ''}},`),
+    ...rows.map(([id, min, max, cls, react, fam, name, group]) => `[${id}]={${min},${max},${cls},${react},${family.get(fam)},${luaString(name)}${group ? `,${group}` : ''}},`),
     '},',
     'maps = {',
     ...Object.entries(maps).map(([uiMapId, m]) => `[${uiMapId}]={ids={${m.ids.join(',')}},cells={${Object.entries(m.cells)
@@ -415,8 +415,8 @@ const MOB_OVERRIDES = join(repoRoot, 'data', 'overrides', 'mobs.json');
 
 export const readAbsentMobs = (path = MOB_OVERRIDES) => mobOverride('absent', path);
 
-/** The mobs that come several at a time though the quest database lists one spawn. */
-export const readGroupedMobs = (path = MOB_OVERRIDES) => mobOverride('grouped', path);
+/** The mobs that come several at a time though the quest database lists one spawn: id -> how many, true when no source says. */
+export const readGroupedMobs = (path = MOB_OVERRIDES) => new Map(existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).grouped.flatMap(({ ids, size }) => ids.map((id) => [id, size ?? true])) : []);
 
 /** The mobs that are one creature though every source lists many points. */
 export const readLoneMobs = (path = MOB_OVERRIDES) => mobOverride('alone', path);

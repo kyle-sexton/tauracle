@@ -211,8 +211,8 @@ test('an ordinary mob stands at the spawns its sightings bear out, and at the si
     ['a spawn listed only on another map', [at(43, 45), at(43, 47)], [at(43, 45, 1441)], ['1443:43,45', '1443:43,47']],
   ];
   for (const [name, seen, spawned, kept] of CASES) assert.deepEqual(stands(0, seen, spawned), kept, name);
-  assert.equal(stands(0, corners, [at(43.5, 45.5)], undefined, new Set([7])).length, 4, 'a mob listed as coming in groups keeps its sightings');
-  assert.deepEqual([...readGroupedMobs()], [6911, 12321, 11560]);
+  assert.equal(stands(0, corners, [at(43.5, 45.5)], undefined, new Map([[7, true]])).length, 4, 'a mob listed as coming in groups keeps its sightings');
+  assert.deepEqual([...readGroupedMobs()], [[6911, true], [12321, true], [11560, 6]]);
 });
 
 test('a mob seen at several points that no source spawns, nobody has looted and no quest asks for is no standing mob', () => {
