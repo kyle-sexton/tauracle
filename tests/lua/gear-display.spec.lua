@@ -96,10 +96,43 @@ describe("Gear tooltip line", function()
     expect(TauracleJournal.entries[before + 1].data.stats).to_equal({ ITEM_MOD_AGILITY_SHORT = 4 })
     expect(TauracleJournal.entries[before + 2].kind).to_equal("item-verdict")
     expect(TauracleJournal.entries[before + 2].data.percent).to_equal(1)
+    ns.GearTooltip.Handle(tip, "[Boots]")
+    expect(#TauracleJournal.entries).to_equal(before + 2)
     verdict.isUpgrade = false
     ns.GearTooltip.Handle(tip, "[Boots]")
     expect(border).to_equal({ 1, 1, 1 })
-    expect(#TauracleJournal.entries).to_equal(before + 2)
+  end)
+
+  it("journals an item again once its verdict changes: not wearable yet, then an upgrade now", function()
+    api.ItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 4 } end
+    local tip = { AddLine = function() end }
+    local verdict = { itemId = 12, usable = true, score = 6, isUpgrade = false, fromLevel = 35, scale = "X", provenance = verified }
+    ns.Facade.Gear = { EvaluateItem = function() return verdict end }
+    local function verdicts()
+      local out = {}
+      for _, e in ipairs(TauracleJournal.entries) do
+        if e.kind == "item-verdict" and e.subject == "item:12" then out[#out + 1] = e.data.isUpgrade and "now" or tostring(e.data.fromLevel) end
+      end
+      return out
+    end
+    ns.GearTooltip.Handle(tip, "item:12::::::")
+    ns.GearTooltip.Handle(tip, "item:12::::::")
+    expect(verdicts()).to_equal({ "35" })
+    verdict.isUpgrade, verdict.fromLevel = true, nil
+    ns.GearTooltip.Handle(tip, "item:12::::::")
+    expect(verdicts()).to_equal({ "35", "now" })
+  end)
+
+  it("journals the stats of each random suffix, which Forever's links carry as a bonus id", function()
+    api.ItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 4 } end
+    ns.Facade.Gear = { EvaluateItem = function() return { itemId = 15336, usable = true, score = 6, isUpgrade = false, scale = "X", provenance = verified } end }
+    local before = #TauracleJournal.entries
+    for _, bonus in ipairs({ "12722", "12728", "12722" }) do
+      ns.GearTooltip.Handle({ AddLine = function() end }, "item:15336::::::::28:1484::1:1:" .. bonus .. ":1:28:5237:::::")
+    end
+    local stats = 0
+    for i = before + 1, #TauracleJournal.entries do if TauracleJournal.entries[i].kind == "item-stats" then stats = stats + 1 end end
+    expect(stats).to_equal(2)
   end)
 
   it("journals nothing for an item whose data has not loaded, so its first loaded hover is the one recorded", function()
@@ -109,8 +142,60 @@ describe("Gear tooltip line", function()
     expect(#TauracleJournal.entries).to_equal(before)
   end)
 
-  it("says when the class cannot use an item", function()
-    expect((ns.GearTooltip.Line({ usable = false }))).to_equal("Tauracle: you can't use this")
+  it("says when an item is not for the class or spec", function()
+    expect((ns.GearTooltip.Line({ usable = false }))).to_equal("Tauracle: not for your class or spec")
+  end)
+
+  it("says why an item was not compared instead of calling it no upgrade", function()
+    local function line(v)
+      v.usable, v.scale, v.provenance = true, "X", verified
+      return (ns.GearTooltip.Line(v))
+    end
+    expect(line({ wrongHand = true, equipLoc = "INVTYPE_WEAPON", score = 227.81, equippedScore = 114.27, versus = "Staff" }))
+      .to_equal("Tauracle: one-hand scores 227.8, your two-hand weapon 114.3; not compared (X)")
+    expect(line({ wrongHand = true, equipLoc = "INVTYPE_2HWEAPON", score = 120, equippedScore = 22, versus = "Mace" }))
+      .to_equal("Tauracle: two-hand scores 120.0, what you hold 22.0; not compared (X)")
+    expect(line({ wrongHand = true, equipLoc = "INVTYPE_HOLDABLE", score = 8, equippedScore = 22, versus = "Staff" }))
+      .to_equal("Tauracle: off-hand scores 8.0, your two-hand weapon 22.0; not compared (X)")
+    expect(line({ wrongArmor = true, armorFrom = 40, score = 10 })).to_equal("Tauracle: armor for your class from level 40")
+    expect(line({ trinket = true, relic = true, score = 0 })).to_equal("Tauracle: relics get no verdict (X)")
+    expect(line({ trinket = true, emptySlot = true, score = 0 })).to_equal("Tauracle: trinkets get no verdict, but a slot for it is empty (X)")
+    expect(line({ needs = "Auto Shot needs a bow, gun or crossbow", score = 9 })).to_equal("Tauracle: not an upgrade: Auto Shot needs a bow, gun or crossbow")
+    expect(line({ offHand = true, isUpgrade = true, percent = 0.5, versus = "Dirk", score = 9 })).to_equal("Tauracle: upgrade +50.0% vs Dirk in the off hand (X)")
+    expect(line({ train = "Dual Wield", notYet = true, score = 9 })).to_equal("Tauracle: train Dual Wield to use this (X)")
+    expect(line({ train = "Dual Wield", notYet = true, effect = true, score = 9 })).to_equal("Tauracle: train Dual Wield to use this (X); its effect is not counted")
+    expect(line({ needs = "it requires Engineering (150)", notYet = true, score = 9 })).to_equal("Tauracle: not an upgrade: it requires Engineering (150)")
+    expect(line({ trinket = true, effect = true, standing = "Warsong Outriders - Honored", score = 0 }))
+      .to_equal("Tauracle: trinkets get no verdict (X); requires Warsong Outriders - Honored")
+  end)
+
+  it("says what the score left out on either side", function()
+    local function line(v)
+      v.usable, v.scale, v.provenance = true, "X", verified
+      return (ns.GearTooltip.Line(v))
+    end
+    expect(line({ score = 1, effect = true })).to_equal("Tauracle: not an upgrade (X); its effect is not counted")
+    expect(line({ score = 1, random = true })).to_equal("Tauracle: not an upgrade (X); its random stats are not counted")
+    expect(line({ score = 9, isUpgrade = true, percent = 0.5, versus = "Chest", wornEffect = true }))
+      .to_equal("Tauracle: upgrade +50.0% vs Chest (X); the effect of Chest is not counted")
+    expect(line({ score = 9, isUpgrade = true, emptySlot = true, standing = "Warsong Outriders - Honored" }))
+      .to_equal("Tauracle: upgrade, fills an empty slot (X); requires Warsong Outriders - Honored")
+    expect(line({ score = 1, dps = 31, wornDps = 15.2 })).to_equal("Tauracle: not an upgrade (X); wand damage is not counted: 31.0 a second, yours 15.2")
+    expect(line({ score = 9, isUpgrade = true, percent = 0.5, versus = "Mace", train = "Polearms" }))
+      .to_equal("Tauracle: upgrade +50.0% vs Mace (X); train Polearms first")
+  end)
+
+  it("says what either score left out of two it does not compare", function()
+    local function line(v)
+      v.usable, v.scale, v.provenance, v.wrongHand = true, "X", verified, true
+      return (ns.GearTooltip.Line(v))
+    end
+    expect(line({ equipLoc = "INVTYPE_HOLDABLE", score = 0.7, equippedScore = 114.2, versus = "Staff", effect = true }))
+      .to_equal("Tauracle: off-hand scores 0.7, your two-hand weapon 114.2; not compared (X); its effect is not counted")
+    expect(line({ equipLoc = "INVTYPE_WEAPON", score = 50, equippedScore = 114.2, versus = "Staff", random = true, train = "Daggers" }))
+      .to_equal("Tauracle: one-hand scores 50.0, your two-hand weapon 114.2; not compared (X); its random stats are not counted; train Daggers first")
+    expect(line({ equipLoc = "INVTYPE_2HWEAPON", score = 120, equippedScore = 22, versus = "Mace", wornEffect = true }))
+      .to_equal("Tauracle: two-hand scores 120.0, what you hold 22.0; not compared (X); the effect of what you hold is not counted")
   end)
 
   it("marks a verdict from an untrusted source", function()
@@ -152,12 +237,49 @@ describe("Reward highlight", function()
     expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather], an upgrade from level 35")
   end)
 
+  it("says which weapon skill to train before the reward it picks can be used", function()
+    buttons()
+    ns.Facade.Gear = { AdviseRewards = function()
+      return { upgrades = { { index = 2 } }, best = 2, bestFrom = 35, bestTrain = "Polearms", trinkets = {}, unsettled = { 1 } }
+    end }
+    ns.Rewards:OnQuestComplete()
+    expect(printed[#printed])
+      .to_equal("Tauracle: take reward 2, [Leather], an upgrade from level 35; train Polearms first; the score does not settle 1 (hover to see why)")
+  end)
+
+  it("marks a reward that is an upgrade only from a later level apart from one to wear now, when offered and when completed", function()
+    ns.Facade.Gear = { AdviseRewards = function()
+      return { upgrades = { { index = 1 }, { index = 2, fromLevel = 35 } }, best = 1, trinkets = {} }
+    end }
+    for _, event in ipairs({ "QUEST_DETAIL", "QUEST_COMPLETE" }) do
+      buttons()
+      ns.Events:Dispatch(event)
+      expect(shown[1]).to_equal("1:Interface\\Buttons\\CheckButtonHilight")
+      expect(shown[2]).to_equal("2:Interface\\Icons\\INV_Misc_PocketWatch_01")
+      expect(#shown).to_equal(2)
+    end
+  end)
+
+  it("names the choices its pick was not weighed against", function()
+    buttons()
+    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 2 } }, best = 2, trinkets = {}, unsettled = { 1 } } end }
+    ns.Rewards:OnQuestComplete()
+    expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather]; the score does not settle 1 (hover to see why)")
+  end)
+
   it("puts a coin on the reward that sells for most when none is an upgrade, and flags trinkets", function()
     buttons()
     ns.Facade.Gear = { AdviseRewards = function() return { upgrades = {}, trinkets = { 3 }, vendor = 1 } end }
     ns.Rewards:OnQuestComplete()
     expect(shown).to_equal({ "3:Interface\\Icons\\INV_Jewelry_Talisman_07", "1:Interface\\MoneyFrame\\UI-GoldIcon" })
     expect(printed[#printed]).to_equal("Tauracle: no reward is an upgrade; reward 1, [Mail], sells for most")
+  end)
+
+  it("claims no more than the score knows when a choice was not compared or has an effect", function()
+    buttons()
+    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = {}, trinkets = {}, unsettled = { 2, 3 }, vendor = 1 } end }
+    ns.Rewards:OnQuestComplete()
+    expect(printed[#printed]).to_equal("Tauracle: no reward scores as an upgrade, but the score does not settle 2 and 3 (hover to see why); reward 1, [Mail], sells for most")
   end)
 
   it("marks the choices already when the quest is offered, and says nothing until it is completed", function()

@@ -217,6 +217,23 @@ describe("Quest log triage", function()
     expect(sorted(t, 604)).to_equal("keep: reward [Now] is an upgrade")
   end)
 
+  it("keeps a quest whose reward the score cannot settle: a trinket, an effect or a weapon of the other handedness", function()
+    setup()
+    local verdicts = { ["[Charm]"] = { isUpgrade = false, usable = true, trinket = true }, ["[Dirk]"] = { isUpgrade = false, usable = true, unsettled = true },
+      ["[Libram]"] = { isUpgrade = false, usable = false, trinket = true }, ["[Rag]"] = { isUpgrade = false, usable = true } }
+    ns.Facade.Gear = { EvaluateItem = function(_, link) return verdicts[link] end }
+    local seen = {}
+    for i, link in ipairs({ "[Charm]", "[Dirk]", "[Libram]", "[Rag]" }) do
+      entry(610 + i, { name = "Grey", level = 9 })
+      rewards[610 + i] = { links = { link }, missing = 0, money = 0 }
+      seen[i] = sorted(Tauracle.Quests:Triage(), 610 + i)
+      log[#log] = nil
+    end
+    ns.Facade.Gear = nil
+    expect(seen).to_equal({ "keep: reward [Charm] may be better than its score says", "keep: reward [Dirk] may be better than its score says",
+      "abandon: grey, off the route", "abandon: grey, off the route" })
+  end)
+
   it("keeps a quest it would abandon when its open objectives or turn-in are on the way, in Horde and Alliance zones", function()
     setup()
     MAPS[1440], MAPS[1436] = "Ashenvale", "Westfall"

@@ -27,6 +27,15 @@ test('the plan names the Pawn scale, usable gear, talent order and source priori
   }
 });
 
+test('a warrior of any spec may carry the ranged weapons the class trains, which a spec guide leaves out', () => {
+  for (const [specId, name] of [[1, 'arms'], [2, 'fury'], [3, 'protection']]) {
+    const spec = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', `warrior-${name}.json`), 'utf8'));
+    const { weapons } = buildPlan({ classId: 1, specId, scaleName: spec.spec }, spec).usable;
+    for (const [type, subclass] of Object.entries({ bow: 2, gun: 3, thrown: 16, crossbow: 18 })) assert.ok(weapons.includes(subclass), `${name} ${type}`);
+    assert.equal(new Set(weapons).size, weapons.length, name);
+  }
+});
+
 test('a citation naming several sources ("S1,S3") resolves each to its title and URL', () => {
   const plan = buildPlan(character, research);
   for (const line of plan.citations.scale.slice(1)) assert.match(line, / <https:\/\//, line);

@@ -4,6 +4,7 @@ local api = ns.ClientApi
 
 local MARKS = {
   upgrade = { texture = "Interface\\Buttons\\CheckButtonHilight", blend = "ADD" },
+  later = { texture = "Interface\\Icons\\INV_Misc_PocketWatch_01", size = 16 },
   vendor = { texture = "Interface\\MoneyFrame\\UI-GoldIcon", size = 16 },
   trinket = { texture = "Interface\\Icons\\INV_Jewelry_Talisman_07", size = 16 },
   guide = { texture = "Interface\\RaidFrame\\ReadyCheck-Ready", size = 16, point = "TOPLEFT", x = 2 },
@@ -55,20 +56,25 @@ function Rewards:Advise(announce)
   local advice = ns.Facade.Gear:AdviseRewards(questId, links)
   local guide = Rewards.GuidePick(questId, #links)
   ns.CombatQueue:Run(function()
-    for _, u in ipairs(advice.upgrades) do self:Mark(u.index, "upgrade") end
+    for _, u in ipairs(advice.upgrades) do self:Mark(u.index, u.fromLevel and "later" or "upgrade") end
     for _, index in ipairs(advice.trinkets) do self:Mark(index, "trinket") end
     if advice.vendor then self:Mark(advice.vendor, "vendor") end
     if guide then self:Mark(guide, "guide") end
   end)
   if not announce then return end
+  local open = table.concat(advice.unsettled or {}, " and ")
+  if open ~= "" then open = "the score does not settle " .. open .. " (hover to see why)" end
   if guide and guide ~= advice.best then
     ns.Notices:Say(string.format("Tauracle: the route's guide takes reward %d, %s", guide, api.ItemName(links[guide]) or "?"))
   end
   if advice.best then
     local from = advice.bestFrom and (", an upgrade from level " .. advice.bestFrom) or ""
-    ns.Notices:Say(string.format("Tauracle: take reward %d, %s%s", advice.best, api.ItemName(links[advice.best]) or "?", from))
+    local train = advice.bestTrain and ("; train " .. advice.bestTrain .. " first") or ""
+    ns.Notices:Say(string.format("Tauracle: take reward %d, %s%s%s%s", advice.best, api.ItemName(links[advice.best]) or "?", from, train,
+      open ~= "" and "; " .. open or ""))
   elseif advice.vendor then
-    ns.Notices:Say(string.format("Tauracle: no reward is an upgrade; reward %d, %s, sells for most", advice.vendor, api.ItemName(links[advice.vendor]) or "?"))
+    local none = open == "" and "no reward is an upgrade" or "no reward scores as an upgrade, but " .. open
+    ns.Notices:Say(string.format("Tauracle: %s; reward %d, %s, sells for most", none, advice.vendor, api.ItemName(links[advice.vendor]) or "?"))
   end
 end
 

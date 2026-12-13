@@ -244,6 +244,7 @@ function Rules.Triage(q, who)
     local from = reward.upgradeFrom and (" from level " .. reward.upgradeFrom) or ""
     return "keep", "reward " .. reward.upgrade .. " is an upgrade" .. from
   end
+  if reward.unsettled then return "keep", "reward " .. reward.unsettled .. " may be better than its score says" end
   if reward.rare then return "keep", "reward " .. reward.rare .. " is rare or better" end
   if (reward.value or 0) >= Rules.HIGH_VALUE * who.level then return "keep", "reward worth " .. money(reward.value) end
   for _, f in ipairs(q.followers or {}) do

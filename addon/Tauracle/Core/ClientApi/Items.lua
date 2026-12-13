@@ -36,8 +36,12 @@ function ClientApi.ItemTooltipLines(link)
 end
 
 function ClientApi.ItemTextFormats()
-  return { damage = DAMAGE_TEMPLATE, singleDamage = SINGLE_DAMAGE_TEMPLATE, schoolDamage = DAMAGE_TEMPLATE_WITH_SCHOOL, speed = WEAPON_SPEED }
+  return { damage = DAMAGE_TEMPLATE, singleDamage = SINGLE_DAMAGE_TEMPLATE, schoolDamage = DAMAGE_TEMPLATE_WITH_SCHOOL, speed = SPEED,
+    random = ITEM_RANDOM_ENCHANT, unique = ITEM_UNIQUE, uniqueEquipped = ITEM_UNIQUE_EQUIPPABLE,
+    classes = ITEM_CLASSES_ALLOWED, skill = ITEM_MIN_SKILL, standing = ITEM_REQ_REPUTATION }
 end
+
+function ClientApi.CanDualWield() return plain(CanDualWield()) == true end
 
 function ClientApi.TooltipBorder(tooltip, r, g, b)
   if tooltip.NineSlice and tooltip.NineSlice.SetBorderColor then tooltip.NineSlice:SetBorderColor(r, g, b, 1) end
