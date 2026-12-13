@@ -17,6 +17,7 @@ ns.Settings:Use(ns.SettingsAdapters.Memory.New({}), ns.Settings.CombatDeferred, 
 local clock = 1000
 api.Now = function() return clock end
 api.InCombat = function() return false end
+api.PlayerLevel = function() return 5 end
 api.PlayerMapId = function() return 1429 end
 api.QuestPoi = function() return nil end
 local errors = {}
@@ -134,7 +135,6 @@ describe("The live quest log saved for the character", function()
     clock = 1005
     rows = { header("Mulgore"), quest(747, "The Hunt Begins", 2), quest(750, "The Hunt Continues", 3) }
     ns.Events:Dispatch("QUEST_TURNED_IN", 752, 0, 0)
-    expect(#timers).to_equal(0)
     local ids = {}
     for i, q in ipairs(TauracleCharacter.questLog.quests) do ids[i] = q.id end
     expect(ids).to_equal({ 747, 750 })
@@ -149,6 +149,47 @@ describe("The live quest log saved for the character", function()
     ns.Events:Dispatch("QUEST_LOG_UPDATE")
     expect(TauracleCharacter.questLog.quests[1].objectives[1]).to_equal({ text = "Plainstrider Meat", done = true, have = 7, need = 7 })
     expect(#entries("quest-log")).to_equal(3)
+    expect(table.concat(errors, "; ")).to_equal("")
+  end)
+end)
+
+describe("the finished quests", function()
+  local finished
+  local function login()
+    runTimers()
+    TauracleCharacter = nil
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD")
+    runTimers()
+  end
+
+  it("are saved in order a few seconds after login", function()
+    finished = { 5151, 747, 750 }
+    C_QuestLog.GetAllCompletedQuestIDs = function() return finished end
+    clock = 5000
+    login()
+    expect(TauracleCharacter.questsDone).to_equal({ at = 5000, ids = { 747, 750, 5151 } })
+  end)
+
+  it("are saved again after a turn-in", function()
+    login()
+    finished = { 5151, 747, 750, 861 }
+    ns.Events:Dispatch("QUEST_TURNED_IN", 861, 100, 0)
+    runTimers()
+    expect(TauracleCharacter.questsDone.ids).to_equal({ 747, 750, 861, 5151 })
+  end)
+
+  it("keep the saved list when the game answers with none", function()
+    login()
+    finished = {}
+    ns.Events:Dispatch("QUEST_TURNED_IN", 861, 100, 0)
+    runTimers()
+    expect(#TauracleCharacter.questsDone.ids).to_equal(4)
+  end)
+
+  it("are left unsaved on a client without the call", function()
+    C_QuestLog.GetAllCompletedQuestIDs = nil
+    login()
+    expect(TauracleCharacter.questsDone).to_equal(nil)
     expect(table.concat(errors, "; ")).to_equal("")
   end)
 end)

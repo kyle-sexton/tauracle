@@ -68,7 +68,7 @@ ns.Events:On("QUEST_LOG_UPDATE", api.Protect("quest record", function() Observed
 -- TauracleCharacter.questLog at most once a second, the game writing it at /reload or logout. A change in which
 -- quests are in the log is journalled as `quest-log` (added and removed ids, comma-separated).
 -- questLog = { at, quests = { { id, title, level, complete, failed, objectives = { { text, done, have, need } } } } }
-local QuestLog = { WAIT = 1 }
+local QuestLog = { WAIT = 1, FINISHED_WAIT = 5 }
 
 function QuestLog.Snapshot()
   local quests = {}
@@ -126,6 +126,26 @@ end
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED",
   "QUEST_TURNED_IN" }) do
   ns.Events:On(event, function() QuestLog:Request() end)
+end
+
+function QuestLog:WriteFinished()
+  local ids = api.CompletedQuests()
+  if #ids == 0 then return end
+  if type(TauracleCharacter) ~= "table" then TauracleCharacter = {} end
+  TauracleCharacter.questsDone = { at = api.Now(), ids = ids }
+end
+
+function QuestLog:RequestFinished()
+  if self.finishedPending then return end
+  self.finishedPending = true
+  api.After(self.FINISHED_WAIT, api.Protect("finished quests", function()
+    QuestLog.finishedPending = false
+    QuestLog:WriteFinished()
+  end))
+end
+
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN" }) do
+  ns.Events:On(event, function() QuestLog:RequestFinished() end)
 end
 
 -- What each turn-in paid beside what Tauracle predicted (D44), journalled as `quest-xp` { id, level? (the quest's,
