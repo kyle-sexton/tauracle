@@ -159,7 +159,7 @@ local function yards(a, b)
 end
 local function round(v) return v and math.floor(v + 0.5) or nil end
 if __envOnly then
-  __env = { log = log, info = info, npcInfo = npcInfo, worldOf = worldOf, yards = yards, standAt = standAt, holds = holds,
+  __env = { log = log, info = info, npcInfo = npcInfo, worldOf = worldOf, yards = yards, standAt = standAt, holds = holds, prerequisites = realPre,
     setClass = function(class) currentClass = class end }
   return
 end
