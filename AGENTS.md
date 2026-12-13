@@ -6,7 +6,7 @@ tooling Claude runs outside the game. The addon advises; it never acts for the p
 ## Layout
 
 - `addon/Tauracle/`: the in-game addon. `Core/`, `Kernel/`, `Adapters/<port>/`, `Display/`, `Features/<slice>/`, `Sources/<source>/`.
-- `addon/Tauracle_Data/`, `addon/Tauracle_Route<Faction>/`: data addons `tools/data.mjs` and `tools/route.mjs` generate. `addon/Tauracle_QuestieDB/`: the quest database copy `tools/vendor.mjs` makes, a build input the game does not load. All are git-ignored; rerun the tool instead of editing one.
+- `addon/Tauracle_Data/`, `addon/Tauracle_Route<Faction>/`: data addons `tools/data.mjs` and `tools/route.mjs` generate. The quest database copy `tools/vendor.mjs` makes is a build input the game does not load (`BUILD_INPUTS` in `tools/link.mjs`). All are git-ignored; rerun the tool instead of editing one.
 - `tools/`: Node scripts (ESM, no build step). `tests/`: `node --test` suites; `tests/lua/*.spec.lua` run in wasmoon.
 
 ## Commands
