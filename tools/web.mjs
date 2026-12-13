@@ -100,22 +100,31 @@ function locate(url, { cacheRoot, rawCacheRoot, raw = false }) {
   return { host, rel: `${host}/${name}`, path: join(root, host, name), recordPath: join(root, '.index', host, `${name}.json`) };
 }
 
-/** Writes through a temporary file renamed into place; retries the rename a renaming peer briefly blocks (Windows). */
+/** The codes of a file another program holds. cpSync gives Windows' sharing violation as EPIPE and its refused access as EIO. */
+const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY', 'EPIPE', 'EIO']);
+
+/** What `action` returns, tried again for up to `ms` while another program (a peer, a virus scanner) holds its file (Windows). */
+export function retryBusy(action, ms = 200) {
+  for (const end = Date.now() + ms; ;) {
+    try {
+      return action();
+    } catch (error) {
+      if (!BUSY.has(error.code) || Date.now() >= end) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
+/** Writes through a temporary file renamed into place. */
 export function writeAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   writeFileSync(tmp, text);
-  for (let tries = 0; ; tries += 1) {
-    try {
-      renameSync(tmp, path);
-      return;
-    } catch (error) {
-      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || tries >= 20) {
-        rmSync(tmp, { force: true });
-        throw error;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-    }
+  try {
+    retryBusy(() => renameSync(tmp, path));
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    throw error;
   }
 }
 

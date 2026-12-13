@@ -16,15 +16,17 @@ import { textHash } from './guide-text.mjs';
 import { pickResearch } from './plan.mjs';
 import { guideHash } from './route.mjs';
 import { installedVersions } from './vendor.mjs';
-import { LIMITS, fetchPage as webFetch, liveOptions, slug, webLimits, withLock, writeAtomic } from './web.mjs';
+import { LIMITS, fetchPage as webFetch, liveOptions, retryBusy, slug, webLimits, withLock, writeAtomic } from './web.mjs';
 
 const DAY = 86400000;
 
-/** The ledger, {} when there is none; one that does not parse (a power cut) is set aside as <path>.unreadable. */
+/** The ledger, {} when there is none; one that does not parse (a power cut) is set aside as <path>.unreadable. One that
+ *  cannot be read throws and stays where it is: it holds the pending pages and the credit count. */
 export function readLedger(path) {
   if (!existsSync(path)) return {};
+  const text = retryBusy(() => readFileSync(path, 'utf8'));
   try {
-    return JSON.parse(readFileSync(path, 'utf8'));
+    return JSON.parse(text);
   } catch {
     renameSync(path, `${path}.unreadable`);
     return {};

@@ -305,6 +305,13 @@ test('a ledger a power cut left unreadable is set aside and the next run starts 
   assert.deepEqual(checkDue(ctx).due, []);
 });
 
+test('a ledger that cannot be read is not set aside: the read fails and the pending pages stay where they are', (t) => {
+  const { ctx } = sandbox(t);
+  write(join(ctx.ledgerPath, 'kept'), 'x');
+  assert.throws(() => readLedger(ctx.ledgerPath), { code: 'EISDIR' });
+  assert.ok(existsSync(join(ctx.ledgerPath, 'kept')) && !existsSync(`${ctx.ledgerPath}.unreadable`));
+});
+
 test('refresh.mjs --check against the fixture with a bumped TOC version prints due=sources', () => {
   const fixtures = join(root, 'tests', 'fixtures');
   const out = execFileSync(process.execPath, [join(root, 'tools', 'refresh.mjs'), '--check', '--addons', join(fixtures, 'addons'),
