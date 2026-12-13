@@ -79,6 +79,11 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
     assert.deepEqual(accepts.filter((s) => s.waits).map((s) => s.questId), [], 'every accept shown can be taken');
   });
 
+  await t.test('no accept of a quest his log or turn-ins show he has been past: 1150 in his log follows Test of Faith, 5064 turned in follows Pacify the Centaur', () => {
+    assert.ok(state.log.some((q) => q.id === 1150) && done.has(5064), 'his saves hold both later quests');
+    assert.deepEqual(steps.filter((s) => [1149, 4841].includes(s.questId)).map((s) => `${s.kind} ${s.questId}`), []);
+  });
+
   await t.test('no druid class quest teaching a spell he knows, or one a spell he knows replaces (Abolish Poison over Cure Poison)', async () => {
     const chains = abilityChains(questData(), await readForeverFacts(join(root, 'data/forever/store')));
     const known = new Set([...state.spells, ...state.superseded.filter(([, by]) => state.spells.includes(by)).map(([spell]) => spell)]);

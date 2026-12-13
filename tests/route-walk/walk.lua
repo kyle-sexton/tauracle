@@ -94,6 +94,20 @@ function __walk(s)
     end
   end
   table.sort(inferred)
+  local function past(q)
+    local answer = ns.Sources:Ask("QuestSource", "Prerequisites", q)
+    local p = answer and answer.value
+    local before = p and { table.unpack(p.group) } or {}
+    if p and #p.single == 1 then before[#before + 1] = p.single[1] end
+    for _, id in ipairs(before) do
+      if not log.done[id] then
+        log.done[id] = true
+        past(id)
+      end
+    end
+  end
+  for _, list in ipairs({ s.done, s.abandoned or {} }) do for _, q in ipairs(list) do past(q) end end
+  for _, q in ipairs(s.log) do past(q.id) end
   for _, q in ipairs(s.log) do
     log.inLog[q.id], log.done[q.id] = true, nil
     if q.complete then log.complete[q.id] = true end
