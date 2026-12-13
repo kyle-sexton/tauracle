@@ -60,10 +60,17 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function()
   ns.Facade.Training:Notify()
   ns.Facade.Talents:Notify()
 end)
+local levelPointUntold = false
+local function tellLevelPoint()
+  if levelPointUntold and ns.Facade.Talents:Notify() then levelPointUntold = false end
+end
 ns.Events:On("PLAYER_LEVEL_UP", function(level)
   ns.Facade.Training:Notify(level)
-  ns.Facade.Talents:Notify()
+  levelPointUntold = true
+  tellLevelPoint()
+  api.After(1, tellLevelPoint)
 end)
+ns.Events:On("TRAIT_TREE_CURRENCY_INFO_UPDATED", tellLevelPoint)
 ns.Events:On("LEARNED_SPELL_IN_SKILL_LINE", function() ns.Facade.Training:Notify() end)
 local trainingQueued = false
 local function queueTraining()
@@ -81,7 +88,7 @@ ns.Features:OnChange("talentPlan", function()
   if ns.Features:IsOn("talentPlan") then render() else panel:Hide() end
 end)
 ns.Events:On("CHARACTER_POINTS_CHANGED", function()
-  ns.Facade.Talents:Notify()
+  if ns.Facade.Talents:Notify() then levelPointUntold = false end
   if panel and panel:IsShown() then render() end
 end)
 ns.Boot:Step("Features\\Talents\\Panel.lua")
