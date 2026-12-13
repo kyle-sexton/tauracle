@@ -56,7 +56,6 @@ const DONE = {
   843: "Gann's Reclamation: Digger Flameforge, a rare, counted beside Prospector Khazgorm",
   901: "Samophlange: a Venture Co. Drudger on Tinkerer Sniggles' own spawn point counted as a second mob",
   893: 'Weapons of Choice: Razormane spawn points Wowhead lists under two mobs at once, and a summoned Healing Ward IV as a standing add',
-  846: "Revenge of Gann: its drops are farmed on the Bael'dun soldiers; cleared from the level Turok turned it in at",
 };
 
 test('threat holds: quests Turok turned in are not held at his turn-in level by mobs that are not standing there (his RestedXP tracking)', { skip }, async () => {
@@ -179,21 +178,17 @@ test('threat holds: a drop quest is judged where its drop is farmed, and a group
   }
 });
 
-test('threat holds: a quest is cleared only by Turok\'s own turn-in, from its level on', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+test('threat holds: a turn-in Turok may have had help with frees no quest from its pull', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
   const at = await turnedInAt();
   const h = await clientHarness();
   try {
-    for (const [q, level, pullBack] of [[846, 24, 27], [858, 17, 19]]) {
+    for (const [q, level, back] of [[846, 24, 27], [858, 17, 19]]) {
       assert.equal(at.get(q), level, `Turok turned ${q} in at ${level}`);
-      const before = await h.assess(q, level - 1), then = await h.assess(q, level);
-      assert.deepEqual([before.held, then.held], [true, false], `${q}: held below ${level} (${before.text}), not from it on (${then.text})`);
-      assert.match(then.text, /-mob pull/, `${q} still names its pull`);
-      assert.equal(before.back, pullBack, `${q}: the pull alone holds it to ${pullBack}; his own turn-in at ${level} clears it earlier`);
+      const then = await h.assess(q, level);
+      assert.deepEqual([then.held, then.back], [true, back], `${q} at ${level}: ${then.text}`);
+      assert.equal((await h.assess(q, back)).held, false, `${q} is free at ${back}`);
     }
     for (const [q, level] of [[784, 9], [5147, 28], [5147, 29]]) assert.equal((await h.assess(q, level)).held, true, `${q} at ${level} rests on no Forever evidence`);
-    const own = [...at.keys()];
-    await h.lua.doString('__cleared = {} for q in pairs(__addon_ns.Threat.CLEARED) do __cleared[#__cleared + 1] = q end');
-    for (const q of await globalAsJson(h.lua, '__cleared')) assert.ok(own.includes(q), `${q} is cleared without a turn-in of his`);
   } finally {
     h.close();
   }

@@ -1764,7 +1764,10 @@ function tripCost(tasks, { frames, model, level }) {
  * of its races and classes, such as the Tauren's and the Skyborne's Great Cat Spirit), is never left out: the bench cannot see the spell
  * or riding speed it pays; each step of such an ability quest's chain carries `ability`, which the Aggregate source walks
  * before the zone work of every band reached (Sources/Aggregate/Adapter.lua), and `chain`, the class quests of every
- * ability chain its quest is in, which tell that source the player has begun it. Other class quests, such as a weapon
+ * ability chain its quest is in, which tell that source the player has begun it. The class quests of a chain only
+ * one race can take, given and turned in within one zone, carry `sole` when no other routed quest teaches that race the
+ * lesson (the Skyborne hunter's pet on Zephras Isle): that source walks them first from another continent too, as the
+ * race's route may leave the zone before the chain opens. Other class quests, such as a weapon
  * reward, are weighed like any quest. report[faction]
  * .unreachableAbility lists each of the faction's ability class quests left off the route, with the quests that block it
  * (excluded, of no routable chain, or absent from the quest data); report[faction].itemCycles the start-item loops
@@ -1875,6 +1878,17 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       markAbility(q.id, chain);
       const classQuests = [...chain].filter((id) => byId.get(id)?.classes);
       for (const id of chain) chainOf.set(id, new Set([...(chainOf.get(id) ?? []), ...classQuests]));
+    }
+    const abilityQuests = fits.filter(isAbility);
+    const teachesOf = (q) => facts.quests.get(q.id).teaches ?? [];
+    const soleQuests = new Set();
+    for (const q of abilityQuests) {
+      const who = new Set(audience(q));
+      const chain = [...chainOf.get(q.id)].map((id) => byId.get(id));
+      if (new Set(chain.flatMap(audience).map((w) => w.split(':')[0])).size !== 1) continue;
+      if (new Set(chain.flatMap((c) => [...(c.starts ?? []), ...(c.ends ?? [])]).map((p) => p.uiMapId)).size !== 1) continue;
+      const elsewhere = abilityQuests.some((o) => o.id !== q.id && teachesOf(o).some((t) => teachesOf(q).includes(t)) && audience(o).some((w) => who.has(w)));
+      if (teachesOf(q).length && !elsewhere) for (const id of chainOf.get(q.id)) soleQuests.add(id);
     }
     const insideOnly = new Map();
     const hard = (id) => {
@@ -2025,6 +2039,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
         if (!forAbility.has(questOf(step))) continue;
         step.ability = true;
         step.chain = [...chainOf.get(questOf(step))].sort((a, b) => a - b);
+        if (soleQuests.has(questOf(step)) && !group.has(questOf(step))) step.sole = true;
       }
     }
     const faults = questOrderFaults(guides);

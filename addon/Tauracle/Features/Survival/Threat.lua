@@ -15,7 +15,6 @@ Threat.SCALED_SPAN = 5
 Threat.UNKNOWN_LEVEL = 9999
 Threat.KILL_YARDS = 250
 Threat.FARM_SHARE = 2 / 3
-Threat.CLEARED = { [846] = 24, [858] = 17 }
 Threat.ZONE_DROPS = { [339] = true, [340] = true, [341] = true, [342] = true }
 Threat.BASIS = {
   aggro = "the brief: about 20 yards at even level, 1 more per level the mob is above, 45 at most; the 5-yard floor is judgment; UNVERIFIED on Forever (check a mob 3+ levels up)",

@@ -109,7 +109,6 @@ function Holds:Assess(q, level)
     local a = #kills > 0 and ns.Threat and ns.Mobs and ns.Threat.Quest(kills, { level = level, faction = faction, source = ns.Mobs,
       size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf, max = max }) or nil
     if a then a.questId, a.questName = q, info and info.name or ("quest " .. q) end
-    if a and a.held and level >= (ns.Threat.CLEARED[q] or math.huge) then a.held, a.back, a.text = false, level, ns.Threat.Warning(a.pull, level, level) end
     self.assessed[key] = a or false
   end
   return self.assessed[key] or nil

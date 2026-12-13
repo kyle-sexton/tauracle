@@ -74,6 +74,14 @@ test('on real data, the Horde aggregate keeps the Tauren\'s and the Skyborne\'s 
   assert.ok(accepts.has(98738), 'Blessings of the Great Windborne Cat Spirit (98738, Skyborne only in QuestieDB) opens it for a Skyborne');
 });
 
+test('on real data, the Skyborne\'s own pet and Bear Form chains are sole; one that leaves its zone, is taught elsewhere or is open to more races is not', { skip: noData }, async () => {
+  const steps = (await aggregateGuides('Alliance')).flatMap((g) => g.steps);
+  const sole = (q) => steps.filter((s) => s.elements[0].questId === q).map((s) => s.sole === true);
+  for (const q of [94978, 94979, 94013, 94050, 94006, 94638]) assert.ok(sole(q).length > 0 && sole(q).every(Boolean), `${q}, Skyborne only, is the one way to its lesson`);
+  const others = { 94914: 'Moonglade, Skyborne only, leads out of its zone', 94003: 'another quest teaches the same Skyborne its lesson', 1688: 'Surena Caledon is open to more than one race' };
+  for (const [q, why] of Object.entries(others)) assert.ok(sole(Number(q)).length > 0 && !sole(Number(q)).some(Boolean), `${q}: ${why}`);
+});
+
 test('on real data, the paladin tome chains open: each tome is read where the quest that hands it is turned in, after that turn-in, and the chain\'s ability quests are routed', { skip: noData }, async () => {
   const facts = await readForeverFacts(STORE);
   const guides = await aggregateGuides('Alliance');

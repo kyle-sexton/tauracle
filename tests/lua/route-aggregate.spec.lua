@@ -330,6 +330,17 @@ describe("Aggregate adapter", function()
     expect((chainWalk(16))).to_equal({ 1, 2, 5, 6 })
   end)
 
+  it("walks an unbegun ability step on another continent first when no other quest teaches its lesson, until 5 levels past its band", function()
+    local route = chainRoute()
+    route.factions.Horde[2].steps[1].sole = true
+    local order, top = chainSteps(route, 12, routeState(nil, nil, 12))
+    expect(order).to_equal({ 5, 6, 1, 2 })
+    expect(top).to_equal(22)
+    order, top = chainSteps(route, 23, routeState(nil, nil, 23))
+    expect(order).to_equal({ 1, 2, 5, 6 })
+    expect(top).to_equal(17)
+  end)
+
   it("keeps a begun chain's step on another continent in its band, with its band's top, once the player is 5 levels past it", function()
     local order, top = chainWalk(23, { [7] = true })
     expect(order).to_equal({ 1, 2, 5, 6 })
