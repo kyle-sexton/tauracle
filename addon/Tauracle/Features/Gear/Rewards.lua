@@ -57,11 +57,23 @@ local function unscored(advice)
   return "the score does not settle " .. table.concat(open, " and ") .. " (hover to see why)"
 end
 
+local function allLoaded(links, count)
+  for i = 1, count do
+    if not (links[i] and api.ItemLoaded(links[i])) then return false end
+  end
+  return true
+end
+
 function Rewards:Advise(announce)
   self:Clear()
+  self.loading = nil
   if not ns.Features:IsOn("rewardHighlight") then return end
-  local links = api.QuestChoiceLinks()
-  if #links < 2 then return end
+  local links, count = api.QuestChoiceLinks(), api.QuestChoices()
+  if count < 2 then return end
+  if not allLoaded(links, count) then
+    self.loading = { announce = announce }
+    return
+  end
   local questId = api.QuestId()
   local advice = ns.Facade.Gear:AdviseRewards(questId, links)
   local guide = Rewards.GuidePick(questId, #links)
@@ -88,11 +100,20 @@ function Rewards:Advise(announce)
   end
 end
 
+function Rewards:Resume()
+  if self.loading then self:Advise(self.loading.announce) end
+end
+
 function Rewards:OnQuestComplete() self:Advise(true) end
 
 ns.Events:On("QUEST_DETAIL", function() Rewards:Advise(false) end)
 ns.Events:On("QUEST_COMPLETE", function() Rewards:OnQuestComplete() end)
-ns.Events:On("QUEST_FINISHED", function() Rewards:Clear() end)
+ns.Events:On("QUEST_FINISHED", function()
+  Rewards.loading = nil
+  Rewards:Clear()
+end)
+ns.Events:On("GET_ITEM_INFO_RECEIVED", function() Rewards:Resume() end)
+ns.Events:On("QUEST_ITEM_UPDATE", function() Rewards:Resume() end)
 ns.Features:OnChange("rewardHighlight", function() Rewards:Clear() end)
 
 ns.Rewards = Rewards
