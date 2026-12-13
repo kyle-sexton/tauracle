@@ -21,13 +21,17 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { repoRoot, tocInterface } from '../config.mjs';
+import { runAccuracy } from './accuracy.mjs';
 import { buildStatus, foreverRoot, interfaceOf, PRODUCT } from './build.mjs';
 import { runDb2 } from './db2.mjs';
+import { collect as collectEglink } from './eglink.mjs';
+import { extractAll } from './extract.mjs';
 import { collect as collectForeverDb } from './foreverdb.mjs';
 import { listRecord } from './lib/wowhead.mjs';
 import { TYPES as LIST_TYPES, listFetcher, runLists } from './lists.mjs';
 import { normalize } from './normalize.mjs';
 import { PAGE_TYPES, pageFetcher, runPages } from './pages.mjs';
+import { runSources, sourceReport } from './sources.mjs';
 import { formatStale, staleOf } from './stale.mjs';
 import { loadAreas, runTooltips } from './tooltips.mjs';
 import { TYPES as TOOLTIP_TYPES } from './lib/tooltip.mjs';
@@ -40,10 +44,13 @@ export const STEP_TABLE = Object.freeze([
   { name: 'tooltips', cmd: 'node tools/forever/tooltips.mjs', gate: 'daily', costClass: 'free' },
   { name: 'pages', cmd: 'node tools/forever/pages.mjs', gate: 'daily', costClass: 'credits' },
   { name: 'foreverdb', cmd: 'node tools/forever/foreverdb.mjs', gate: 'daily', costClass: 'quota' },
+  { name: 'eglink', cmd: 'node tools/forever/eglink.mjs', gate: 'daily', costClass: 'free' },
+  { name: 'extract', cmd: 'node tools/forever/extract.mjs', gate: 'daily', costClass: 'local' },
   { name: 'questie', cmd: 'node tools/questie.mjs', gate: 'daily', costClass: 'local' },
   { name: 'consensus-all', cmd: 'node tools/consensus.mjs --all', gate: 'weekly', costClass: 'credits' },
   { name: 'consensus', cmd: 'node tools/consensus.mjs', gate: 'daily', costClass: 'credits', coveredBy: 'consensus-all' },
   { name: 'normalize', cmd: 'node tools/forever/normalize.mjs', gate: 'daily', costClass: 'local' },
+  { name: 'sources', cmd: 'node tools/forever/sources.mjs --releases', gate: 'daily', costClass: 'free' },
   { name: 'report', cmd: 'node tools/forever.mjs --report', gate: 'daily', costClass: 'local' },
 ].map(Object.freeze));
 
@@ -160,6 +167,7 @@ export const consensusSpend = (stdout) => {
 export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRoot, overridesDir = join(repoRoot, 'data', 'overrides'), observedPath = join(repoRoot, 'data', 'observed', 'quests.json'), questsDir = join(repoRoot, 'data', 'quests'), types = {}, spawn = spawnTool, log = console.log }) {
   const product = config.foreverProduct ?? PRODUCT;
   const out = join(root, 'out');
+  const addonsDir = config.wowRoot ? join(config.wowRoot, 'Interface', 'AddOns') : null;
   const tail = (r) => { for (const l of `${r.stdout}\n${r.stderr}`.trim().split(/\r?\n/).filter(Boolean).slice(-5)) log(`  ${l}`); };
   const consensus = async (ctx, extra) => {
     if (!existsSync(questsDir)) return { code: 0, note: 'skipped: no data/quests' };
@@ -236,6 +244,15 @@ export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRo
       const r = await collectForeverDb({ config, transport: (url, init) => web.plain(url, init), root, now: web.now, log });
       return { code: 0, note: r.skipped ? `skipped=${r.skipped}` : `changes=${JSON.stringify(r.changes ?? {})}` };
     },
+    eglink: async () => {
+      const r = await collectEglink({ plain: web.plain, root, now: web.now, log });
+      return { code: r.failed.length ? 1 : 0, note: `build=${r.build} changed=${r.changed.length}` };
+    },
+    extract: async () => {
+      if (!addonsDir || !existsSync(addonsDir)) return { code: 0, note: 'skipped: no AddOns folder' };
+      const { failed } = await extractAll({ addonsDir, out: root, log });
+      return { code: failed ? 1 : 0 };
+    },
     questie: async () => {
       if (!config.wowRoot || !existsSync(join(config.wowRoot, 'Interface', 'AddOns', 'QuestieDB'))) return { code: 0, note: 'skipped: QuestieDB not installed' };
       const r = await spawn(['tools/questie.mjs', '--out', questsDir], { repo });
@@ -249,7 +266,13 @@ export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRo
       const all = Object.values(r.types);
       return { code: 0, skipped: all.filter((t) => t.skipped).length, note: `types=${all.length}` };
     },
+    sources: async () => {
+      await runAccuracy({ root, now: web.now });
+      await runSources({ root, addonsDir, plain: web.plain, now: web.now });
+      return { code: 0 };
+    },
     report: async (ctx) => {
+      for (const line of sourceReport(root)) log(line);
       for (const line of formatStale(staleOf({ root, overridesDir, lists: ctx.shared.lists, limits: web.limits }))) log(line);
       return { code: 0 };
     },
