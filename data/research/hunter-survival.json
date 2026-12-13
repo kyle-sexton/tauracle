@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-04",
+  "asOf": "2026-12-07",
   "class": "HUNTER",
   "spec": "Survival",
   "sources": [
@@ -42,7 +42,7 @@
       "id": "S7",
       "title": "Icy Veins - WoW Forever Survival Hunter Leveling Guide (by Veramos)",
       "url": "https://www.icy-veins.com/wow-forever/survival-hunter-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-20 (updated)",
       "forever": true
     },
     {
@@ -56,7 +56,7 @@
       "id": "S1",
       "title": "Mobalytics - WoW Forever Hunter Leveling Guide (Level 1-60) (by Feor)",
       "url": "https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide",
-      "published": "2026-11-18 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     },
     {
@@ -70,14 +70,14 @@
       "id": "S5",
       "title": "Icy Veins - WoW Forever Beast Mastery Hunter Leveling Guide (by Impakt)",
       "url": "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-16 (updated)",
       "forever": true
     },
     {
       "id": "S6",
       "title": "Icy Veins - WoW Forever Marksmanship Hunter Leveling Guide (by Impakt)",
       "url": "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-16 (updated)",
       "forever": true
     }
   ],
@@ -458,7 +458,7 @@
       "source": "S8"
     },
     {
-      "text": "S7 (Icy Veins) gives a prose order only: Lethal Attacks first (5% crit for the whole of leveling), then down the Survival tree to Strider Kick, then Expose Prey for more Mongoose Bite procs, then Lacerating Strikes or Marksmanship talents.",
+      "text": "S7 (Icy Veins) gives a prose order only: down the Survival tree first, rushing Strider Kick (with Resourcefulness and Expose Prey), then 7 Beast Mastery points for Deadly Aspects and Focused Fire, then 10 Marksmanship points for Lethal Attacks (5% crit) and Careful Aim, then back to Survival for Lightning Reflexes and Lacerating Strikes; the last 3 points are free (Survival Tactics suggested).",
       "source": "S7"
     },
     {
@@ -643,10 +643,10 @@
       ]
     },
     {
-      "topic": "Talent order 10-14",
+      "topic": "Talent order after Strider Kick",
       "sides": [
-        "S8: start in Survival with Improved Tracking 5.",
-        "S7: start with Lethal Attacks 5 in Marksmanship, then the Survival tree."
+        "S8: stay in Survival through Lacerating Strikes (42), then Marksmanship only (Lethal Attacks, Careful Aim, Efficiency, Mortal Shots 1, Trueshot Aura, Lone Wolf).",
+        "S7: leave Survival after Strider Kick for 7 Beast Mastery points (Deadly Aspects, Focused Fire) and 10 Marksmanship points (Lethal Attacks, Careful Aim), then return to Survival for Lightning Reflexes and Lacerating Strikes."
       ]
     },
     {
