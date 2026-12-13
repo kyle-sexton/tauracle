@@ -29,7 +29,7 @@ Preconditions: an empty button on Bar 2 to Bar 5; an item from the list in the b
 
 1. Check the screen: computer-use `screenshot` of Wow.exe. Result: the game world, not the login or character screen.
 2. Preview: `/taur combat preview`. Result: the "Bar layout preview" dialog with P1 rows.
-3. Close it: `key Escape`. Result: the dialog is gone.
+3. Close it: `left_click` on "Close". Result: the dialog is gone.
 4. Save the journal: `/reload`. Result: the UI reloads into the world.
 5. Read it back: `node .claude/skills/control-tauracle/cli/tauracle.mjs journal --kind bar-layout-preview --last`. Result: `slots=` lists the item slots step 2 showed.
 6. **Proof.** Result: provisional, from source until a live drive: every P1 row names an empty side-bar button. Captures: screenshot, logs
