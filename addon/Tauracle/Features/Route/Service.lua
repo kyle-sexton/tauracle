@@ -1667,6 +1667,15 @@ local function waitText(q, st)
   return name .. " needs " .. other(q, wait.needs) .. " first"
 end
 
+local function useText(step, ctx, st)
+  local open = false
+  for _, e in ipairs(step.elements) do open = open or (e.questId ~= nil and ns.RoutePort.Element(e, ctx, st) == "open") end
+  for _, e in ipairs(open and step.elements or {}) do
+    if e.kind == "use" and e.text and ns.RouteFilter.Applies(e.filter, ctx) then return e.text end
+  end
+  return nil
+end
+
 function Route:View(step, ctx, st, waiting, note)
   ctx, st = ctx or self:Context(), st or state
   local parts = {}
@@ -1706,7 +1715,8 @@ function Route:View(step, ctx, st, waiting, note)
       if finish and parts[#parts] ~= finish then parts[#parts + 1] = finish end
     end
   end
-  local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason }
+  local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason, how = useText(step, ctx, st) }
+  if view.how and not string.find(view.text, view.how, 1, true) then view.text = view.how .. " - " .. view.text end
   local point = self:Point(step)
   if point then
     -- The map's name once: left out of `where` when the step's text already says it ("fly to Thunder Bluff").

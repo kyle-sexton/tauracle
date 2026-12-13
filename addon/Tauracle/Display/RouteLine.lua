@@ -132,6 +132,7 @@ function RouteLine.Describe(step, view, look, waiting, note)
   -- A stop whose reason is all it says has the reason as its line already.
   if step.reason and step.reason ~= model.action then model.why[1] = step.reason end
   for _, line in ipairs(dangers) do model.why[#model.why + 1] = line end
+  model.why[#model.why + 1] = view.how
   for _, line in ipairs(step.notes or {}) do model.why[#model.why + 1] = line end
   model.reason = model.why[1]
   local seen = {}
