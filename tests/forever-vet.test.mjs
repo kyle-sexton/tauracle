@@ -26,8 +26,15 @@ const brief = (d) => d && { winner: d.winner, basis: d.basis, unresolved: d.unre
 test('the committed data/authority.json loads; a field falls back to its type\'s "*", then to the "*" type', () => {
   const authority = loadAuthority();
   assert.deepEqual(ruleFor(authority, 'quest', 'start').tiers, [['observed'], ['foreverdb'], ['wowhead-page'], ['questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen']]);
-  assert.equal(ruleFor(authority, 'quest', 'name'), authority.types.quest['*']);
-  assert.equal(ruleFor(authority, 'spell', 'name'), authority.types['*']['*']);
+  assert.equal(ruleFor(authority, 'quest', 'category2'), authority.types.quest['*']);
+  assert.equal(ruleFor(authority, 'item', 'name'), authority.types['*']['*']);
+});
+
+test('an uncounted source lends no support: the tie it would have broken stays unresolved, and it still wins alone', () => {
+  const rule = { order: [['a', 'b'], 'copy'] };
+  assert.equal(run(rule, { a: 1, b: 2, copy: 2 }).winner, 'b');
+  assert.deepEqual(brief(run({ ...rule, uncounted: ['copy'] }, { a: 1, b: 2, copy: 2 })), { winner: 'a', basis: 'preference', unresolved: true, disagree: ['b', 'copy'] });
+  assert.equal(run({ ...rule, uncounted: ['copy'] }, { copy: 2 }).winner, 'copy');
 });
 
 const BAD = [
@@ -41,6 +48,7 @@ const BAD = [
   ['an unknown rule key', (j) => { j.types.t.f = { order: ['a'], winner: 'a' }; }, 'types.t.f.winner'],
   ['agreement not a boolean', (j) => { j.types.t.f = { order: ['a'], agreement: 'yes' }; }, 'types.t.f.agreement'],
   ['an unknown unlisted policy', (j) => { j.types.t.f = { order: ['a'], unlisted: 'first' }; }, 'types.t.f.unlisted'],
+  ['an uncounted source outside the order', (j) => { j.types.t.f = { order: ['a'], uncounted: ['b'] }; }, 'types.t.f.uncounted'],
   ['a baseline outside the order', (j) => { j.types.t.f = { order: ['a'], baseline: 'q' }; }, 'types.t.f.baseline'],
   ['a tie-break of an unknown kind', (j) => { j.types.t.f = { order: ['a', 'b', 'c'], tiebreak: [{ kind: 'vote', witness: 'c', flag: 'seen', prefer: 'b', over: 'a' }] }; }, 'types.t.f.tiebreak[0].kind'],
   ['a tie-break witness outside the order', (j) => { j.types.t.f = { order: ['a', 'b'], tiebreak: [{ kind: 'witness', witness: 'c', flag: 'seen', prefer: 'b', over: 'a' }] }; }, 'types.t.f.tiebreak[0].witness'],

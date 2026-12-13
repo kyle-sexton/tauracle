@@ -51,8 +51,13 @@ function itemWorld(root) {
 }
 
 test('the precedence table (D73): client files, then the game record (first for quests), ForeverDB seen in Forever, Wowhead, then QuestieDB with unseen ForeverDB', () => {
-  assert.deepEqual(precedenceFor('item', 'name'), ['db2', 'observed', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen']);
-  assert.deepEqual(precedenceFor('quest', 'objectives'), ['observed', 'db2', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen']);
+  assert.deepEqual(precedenceFor('item', 'name'), ['db2', 'client-cache', 'observed', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen', 'eglink', 'spoken', 'dungeon-journal']);
+  assert.deepEqual(precedenceFor('quest', 'objectives'), ['observed', 'db2', 'client-cache', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen', 'eglink', 'spoken', 'dungeon-journal']);
+});
+
+test('what the server told players\' clients ranks above ForeverDB for a quest\'s name and levels, and only fills gaps in who gives it', () => {
+  for (const field of ['name', 'level', 'minLevel']) assert.deepEqual(precedenceFor('quest', field).slice(0, 5), ['observed', 'db2', 'client-cache', 'eglink', 'foreverdb'], field);
+  assert.ok(precedenceFor('quest', 'starts').indexOf('eglink') > precedenceFor('quest', 'starts').indexOf('questie'));
 });
 
 test('each field takes the first source in its precedence that has it; a field one source lacks comes from the next', async (t) => {
