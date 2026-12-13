@@ -22,8 +22,9 @@ Changed pages (url, cached copy, research files that cite it):
    that page's `sources` entry (`published` when the page shows a new update date), and keep every other field and
    item as it is. Keep the schema `tests/research.test.mjs` checks (cited source ids, talent trees, levels, ranks,
    macro rules). When the page changed nothing the file uses, leave the file alone.
-4. Run `npm test` in `{{repo}}`; it checks the live copies too. Fix your edits until it reports 0 failures. Never edit
-   a test, a tool, or any file outside `data/live/research/` in the main checkout.
+4. Run `npm test` in `{{repo}}`; it checks the live copies too. Fix your edits until it reports 0 failures. If a test
+   fails for another reason, name it in your final message and continue. Never edit a test, a tool, or any file outside
+   `data/live/research/` in the main checkout.
 5. When you changed at least one live file, commit the changes on a new branch in a separate worktree:
    - `git -C {{repo}} worktree add -b {{branch}} {{worktree}} feat/wow-forever-addon`; if the branch exists, add a
      suffix (`{{branch}}-2`, `-3`, ...) and a matching worktree path.
