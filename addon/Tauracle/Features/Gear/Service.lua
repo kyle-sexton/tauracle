@@ -93,10 +93,8 @@ function Gear:EvaluateItem(link)
   if info.equipLoc == "INVTYPE_TRINKET" then verdict.trinket = true return verdict end
   if not verdict.usable then return verdict end
   local armorFrom = bestArmorFrom(info)
-  if not armorFrom then verdict.wrongArmor = true return verdict end
-  if armorFrom > (api.PlayerLevel() or 1) then verdict.wrongArmor = true end
+  if not armorFrom or armorFrom > (api.PlayerLevel() or 1) then verdict.wrongArmor = true return verdict end
   if wrongHandedness(info.equipLoc) then verdict.wrongHand = true return verdict end
-  local from = math.max(required, armorFrom)
 
   local slots, held = slotsFor(info.equipLoc), {}
   for _, slot in ipairs(slots) do
@@ -111,13 +109,13 @@ function Gear:EvaluateItem(link)
   end
   if #held < #slots then
     verdict.emptySlot, verdict.equippedScore = true, 0
-    return judge(verdict, answer.value > 0, from)
+    return judge(verdict, answer.value > 0, required)
   end
   local weakest = held[1]
   for _, h in ipairs(held) do if h.value < weakest.value then weakest = h end end
   verdict.equippedScore, verdict.versus = weakest.value, api.ItemName(weakest.link)
   if weakest.value > 0 then verdict.percent = (answer.value - weakest.value) / weakest.value end
-  return judge(verdict, answer.value > weakest.value * THRESHOLD, from)
+  return judge(verdict, answer.value > weakest.value * THRESHOLD, required)
 end
 
 local function beats(v, gain, advice)

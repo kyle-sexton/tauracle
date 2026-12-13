@@ -51,7 +51,7 @@ describe("Pawn compare", function()
     Live:Compare("[A]", { itemId = 1, isUpgrade = false, fromLevel = 35, score = 30, provenance = pawnScored })
     expect(last().data.agree).to_equal(true)
     answers["[M]"] = { value = 30 }
-    Live:Compare("[M]", { itemId = 8, isUpgrade = false, wrongArmor = true, fromLevel = 40, score = 30, provenance = pawnScored })
+    Live:Compare("[M]", { itemId = 8, isUpgrade = false, wrongArmor = true, score = 30, provenance = pawnScored })
     expect(last().data.agree).to_equal(true)
   end)
 

@@ -105,8 +105,6 @@ describe("Gear service, each class's best armor by level", function()
       local wants = lvl < 40 and CASES[class].before or CASES[class].after
       local ok = {}
       for _, name in ipairs(wants) do ok[name] = true end
-      local later = {}
-      for _, name in ipairs(CASES[class].after) do if not ok[name] then later[name] = 40 end end
       for id, name in ipairs(NAMES) do
         it(string.format("%s at level %d: %s %s", class, lvl, name, ok[name] and "is a best type" or "is wrong armor"), function()
           classId, level = CLASS_ID[class], lvl
@@ -115,7 +113,7 @@ describe("Gear service, each class's best armor by level", function()
           expect(v.usable).to_equal(true)
           expect(v.score).to_equal(5)
           if ok[name] then expect(v.wrongArmor).to_be_nil() else expect(v.wrongArmor).to_equal(true) end
-          expect(v.fromLevel).to_equal(later[name])
+          expect(v.fromLevel).to_be_nil()
         end)
       end
     end
