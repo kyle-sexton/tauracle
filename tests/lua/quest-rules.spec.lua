@@ -252,6 +252,11 @@ describe("Quest log triage", function()
     expect(triage({ level = 18, xp = 400, near = true })).to_equal({ "keep", "its objectives are on your way" })
   end)
 
+  it("calls a low-xp quest on the way not worth the time, never far", function()
+    expect(triage({ level = 18, xp = 400, near = true, worth = false }))
+      .to_equal({ "abandon", "low xp (400), off the route, too little for the time" })
+  end)
+
   -- Owner rule: any quest the triage would abandon (grey, low xp, off the route) whose open objectives or turn-in lie
   -- on the way of the next route steps is kept, with that reason; partial progress shows in the reason.
   local splintertree = { level = 28, greenRange = 8, needed = 30000 }
