@@ -119,6 +119,9 @@ describe("A quest the threat check holds (Survival Threat.Quest)", function()
     expect(Port.MarkAt(steps, waiting, 2, left)).to_be_nil()
     expect({ Port.MarkAt(steps, waiting, 3, left) }).to_equal({ 3 })
     expect({ Port.MarkAt(steps, waiting, 4, { left[1], { position = 3, id = "g#3", why = "far" } }) }).to_equal({ 3, "g#4" })
+    local both = { left[1], { position = 2, id = "g#2", why = "threat" } }
+    expect({ Port.MarkAt(steps, waiting, 3, both) }).to_equal({ 1, "g#3" })
+    expect({ Port.MarkAt(steps, { id = "gone", shown = "g#2" }, 2, {}) }).to_equal({ 2 })
     expect({ Port.MarkAt(steps, nil, 2, { { position = 1, id = "g#1", why = "grey" } }) }).to_equal({ 2 })
   end)
 
@@ -131,7 +134,7 @@ end)
 
 describe("A guide step that only learns a flight path", function()
   local NEEDLES, FERALAS, BARRENS, BLUFF = 1441, 1444, 1413, 1456
-  local function lead(playerMap, nextMap, hint)
+  local function lead(playerMap, nextMap, hint, mark, guards)
     local steps = {
       { id = "g#1", guide = "g", point = { uiMapId = NEEDLES, x = 0.2, y = 0.3 }, elements = { el("turnin", HELD) }, guards = {}, warnings = {} },
       { id = "g#2", guide = "g", point = { uiMapId = FERALAS, x = 0.75, y = 0.44 }, elements = { { kind = "fp", location = "Mojache" } }, guards = {}, warnings = {} },
@@ -142,7 +145,10 @@ describe("A guide step that only learns a flight path", function()
     st.Done = function(_, q) return q == HELD end
     if hint then table.insert(steps, 2, { id = "g#h", guide = "g", point = { uiMapId = FERALAS, x = 0.7, y = 0.4 }, elements = { { kind = "note", noCount = true } }, guards = {}, warnings = {} }) end
     st.MapId = function() return playerMap end
-    return (Port.Current(steps, ctx, st)).id
+    steps[1].guards = guards or {}
+    local c = { mark = mark }
+    for k, v in pairs(ctx) do c[k] = v end
+    return (Port.Current(steps, c, st)).id
   end
 
   it("is left out when neither the player nor the next step is by it", function()
@@ -155,6 +161,15 @@ describe("A guide step that only learns a flight path", function()
 
   it("stays in the guide's zone before it when only a hint lies between", function()
     expect(lead(NEEDLES, BARRENS, true)).to_equal("g#2")
+  end)
+
+  it("stays from any zone once the route led there, until the path is learned", function()
+    expect(lead(BLUFF, NEEDLES, false, { id = "g#1", led = "g#2" })).to_equal("g#2")
+    expect(lead(BLUFF, NEEDLES, false, { id = "g#1", led = "g#1" })).to_equal("g#3")
+  end)
+
+  it("stays in the guide's zone before it when the step there is done and wanted its quest in the log", function()
+    expect(lead(NEEDLES, BARRENS, false, nil, { { kind = "isOnQuest", questId = HELD } })).to_equal("g#2")
   end)
 
   it("stays when the next open step is in its zone, or the player's zone is unknown", function()

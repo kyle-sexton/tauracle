@@ -473,8 +473,12 @@ function Port.Start(steps, ctx, state)
 end
 
 function Port.MarkAt(steps, mark, position, skipped)
-  local shown = mark and Port.Find(steps, mark.shown)
+  local at = mark and Port.Find(steps, mark.id)
+  local shown = at and Port.Find(steps, mark.shown)
   if shown and position <= shown then return nil end
+  for _, s in ipairs(skipped or {}) do
+    if shown and s.position == shown then return at, steps[position].id end
+  end
   for _, s in ipairs(skipped or {}) do
     if (s.why == "threat" or s.why == "far") and s.position > (shown or 0) then return s.position, steps[position].id end
   end
@@ -492,13 +496,25 @@ local function openCount(step, ctx, state)
   return count
 end
 
+local QUEST_FIRST = { isOnQuest = true, isQuestComplete = true, isQuestTurnedIn = true, anyTurnedIn = true }
+
+local function mayApply(step, ctx, state)
+  if not applies(step.filter, ctx) then return false end
+  for _, guard in ipairs(step.guards or {}) do
+    local check = not QUEST_FIRST[guard.kind] and GUARDS[guard.kind]
+    if check and applies(guard.filter, ctx) and not check(guard, state) then return false end
+  end
+  return true
+end
+
 local function beside(steps, i, ctx, state, map)
   if map == nil or map == steps[i].point.uiMapId then return true end
   for j = i - 1, 1, -1 do
     local before = steps[j]
-    if before.point and Port.Applies(before, ctx, state) then
+    if before.point and mayApply(before, ctx, state) then
       for _, e in ipairs(before.elements) do
-        if e.kind ~= "fp" and Port.Element(e, ctx, state) ~= nil then return before.point.uiMapId == map end
+        local status = Port.Element(e, ctx, state)
+        if status == "done" or (status ~= nil and e.kind ~= "fp") then return before.point.uiMapId == map end
       end
     end
   end
@@ -521,8 +537,19 @@ local function noTripOfItsOwn(steps, i, ctx, state)
     end
   end
   local map = state.MapId and state:MapId()
-  if flight and beside(steps, i, ctx, state, map) or held and map == step.point.uiMapId then return nil end
+  if flight and (ctx.mark and ctx.mark.led == step.id or beside(steps, i, ctx, state, map)) or held and map == step.point.uiMapId then return nil end
   return held and "threat" or "far", back
+end
+
+function Port.FlightOnly(step, ctx, state)
+  local flight = false
+  for _, e in ipairs(step.elements) do
+    if blocks(e, ctx, state) then
+      if e.kind ~= "fp" then return false end
+      flight = true
+    end
+  end
+  return flight
 end
 
 local function grindLevel(step, ctx, state)
@@ -863,17 +890,6 @@ function Port.Current(steps, ctx, state)
   local first = Port.Upcoming(steps, ctx, state, 1)[1]
   if first then return first.step, first.position, first.passed, first.skipped, first.start end
   return nil
-end
-
-local QUEST_FIRST = { isOnQuest = true, isQuestComplete = true, isQuestTurnedIn = true, anyTurnedIn = true }
-
-local function mayApply(step, ctx, state)
-  if not applies(step.filter, ctx) then return false end
-  for _, guard in ipairs(step.guards or {}) do
-    local check = not QUEST_FIRST[guard.kind] and GUARDS[guard.kind]
-    if check and applies(guard.filter, ctx) and not check(guard, state) then return false end
-  end
-  return true
 end
 
 function Port.Passed(steps, from, to, ctx, state)

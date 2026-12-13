@@ -198,10 +198,14 @@ local function remember(current, ctx)
   local saved = marks()
   local old = saved[step.variant]
   local at, shown = ns.RoutePort.MarkAt(current.steps, type(old) == "table" and old or nil, current.position, current.skipped)
-  if not at then return end
-  local mark = { id = current.steps[at].id, shown = shown }
+  local led = ns.RoutePort.FlightOnly(step, ctx or Route:Context(), state) and state:MapId() and step.id or nil
+  if not at then
+    old.led = led
+    return
+  end
+  local mark = { id = current.steps[at].id, shown = shown, led = led }
   if type(old) == "table" and old.id == mark.id then
-    old.shown = shown
+    old.shown, old.led = shown, led
     return
   end
   local known = type(old) == "table" and old.id and ns.RoutePort.Find(current.steps, old.id)
@@ -1805,6 +1809,7 @@ function Route:Realignment(ctx)
         from = ns.RoutePort.Start(steps, ctx, state)
       end
       look.from = from
+      local shown = saved and ns.RoutePort.Find(steps, saved.shown) or from
       -- D48: experience over travel; a quest behind the mark below the triage's low-xp line is no side stop.
       local quests = ns.Facade.Quests
       if quests and quests.Xp then
@@ -1830,9 +1835,9 @@ function Route:Realignment(ctx)
       end
       if not position and #aside == 0 then return nil end
       local line = position
-        and string.format("Realign: move from %s to %s — %s%s", guideLabel(steps, from), guideLabel(steps, position), stepWords(step),
+        and string.format("Realign: move from %s to %s — %s%s", guideLabel(steps, shown), guideLabel(steps, position), stepWords(step),
           why == "log" and " (a quest in your log)" or "")
-        or string.format("Realign: on the way, %s (in your log); the route stays at %s", table.concat(names, ", "), guideLabel(steps, from))
+        or string.format("Realign: on the way, %s (in your log); the route stays at %s", table.concat(names, ", "), guideLabel(steps, shown))
       return { variant = ctx.variant, id = step and step.id, steps = steps, position = position, step = step, from = from, why = why,
         aside = aside, line = line }
     end
@@ -1849,6 +1854,10 @@ function Route:Realign(trigger)
     local old = saved[plan.variant]
     local undo = type(old) == "table" and { id = old.id, from = old.from } or { none = true }
     saved[plan.variant] = { id = plan.id, undo = undo }
+    local red = redPassed()
+    for q, reason in pairs(ns.RoutePort.Passed(plan.steps, plan.from, plan.position, self:Context(), state)) do
+      if reason == "held" then red[q] = red[q] or reason end
+    end
     ns.Journal:Append("route-mark", plan.id, { from = undo.id, to = plan.id, why = "realign", target = plan.why, level = state:Level(),
       trigger = trigger })
   end
