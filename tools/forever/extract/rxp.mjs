@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGlobals } from '../../lua.mjs';
 import { loadQuestieDB } from '../../questie.mjs';
+import { compileRoutes, zoneIds } from '../../route.mjs';
 import { readRXPDangers, readRXPStatWeights, readRXPTrainerList, tableLiteral } from '../../vendor.mjs';
 import { luaList, spotOf } from './lib.mjs';
 
@@ -113,9 +114,9 @@ export function dangerRecords(dangers, idsByName) {
   return { records: [...byId.values()], unresolved: [...unresolved].sort() };
 }
 
-/** name -> NPC ids for each of `names`, from QuestieDB loaded headlessly (LibQuestieDB.Npc.IdsByName). */
+/** name -> NPC ids for each of `names`, from QuestieDB loaded headlessly (LibQuestieDB.Npc.IdsByName; a faction's fixes change no name). */
 export async function npcIdsByName(addonsDir, names) {
-  const { lua } = await loadQuestieDB(addonsDir);
+  const { lua } = await loadQuestieDB(addonsDir, { faction: 'Horde' });
   try {
     await lua.doString('__idsOf = function(name) return table.concat(LibQuestieDB.Npc.IdsByName(name) or {}, ",") end');
     const idsOf = lua.global.get('__idsOf');
@@ -124,6 +125,44 @@ export async function npcIdsByName(addonsDir, names) {
     lua.global.close();
   }
 }
+
+/** Percent of a map within which two guide steps name one place. */
+const SAME_PLACE = 1;
+const ENDS = { accept: ['starts', 'startAt', 'startNames'], turnin: ['ends', 'endAt', 'endNames'] };
+
+/** The map percent place of a guide point, or null for world yards with no zone place beside them. */
+const placeOf = (p) => (p?.uiMapId && p.zx !== undefined ? spotOf(p.uiMapId, p.zx, p.zy) : null);
+
+/**
+ * Who gives and takes each quest, and where, as the guides say: a step that accepts or turns in, names one target and
+ * has one place. extra.startAt and endAt: the places; starts and ends: { kind: 'npc', id } for a target whose name
+ * `idsByName` gives one NPC; extra.startNames and endNames: the names it gives none or several. A guide id of 0 is dropped.
+ */
+export function guideQuestRecords(guides, idsByName = new Map()) {
+  const byId = new Map();
+  for (const step of guides.flatMap((g) => g.steps)) {
+    const targets = [...new Set(step.elements.filter((e) => e.kind === 'target').map((e) => e.name))];
+    const quests = step.elements.filter((e) => ENDS[e.kind] && e.questId > 0);
+    if (!quests.length || targets.length > 1 || step.points?.length) continue;
+    const place = placeOf(step.point);
+    const ids = targets.length ? idsByName.get(targets[0]) ?? [] : [];
+    for (const { kind, questId } of quests) {
+      const [who, at, names] = ENDS[kind];
+      const f = byId.get(questId) ?? byId.set(questId, { extra: {} }).get(questId);
+      if (place) {
+        const places = (f.extra[at] ??= []);
+        if (!places.some((p) => p.uiMapId === place.uiMapId && Math.hypot(p.x - place.x, p.y - place.y) < SAME_PLACE)) places.push(place);
+      }
+      if (ids.length === 1) {
+        if (!(f[who] ??= []).some((e) => e.id === ids[0])) f[who].push({ kind: 'npc', id: ids[0] });
+      } else if (targets.length && !(f.extra[names] ??= []).includes(targets[0])) f.extra[names].push(targets[0]);
+    }
+  }
+  return [...byId].map(([id, fields]) => ({ id, fields }));
+}
+
+/** Every name a guide step targets. */
+const targetNames = (guides) => [...new Set(guides.flatMap((g) => g.steps).flatMap((s) => s.elements).filter((e) => e.kind === 'target').map((e) => e.name))].sort();
 
 const HEADER = /^local\s+\w+\s*,\s*addon\s*=\s*\.\.\.\s*$/m;
 
@@ -150,10 +189,14 @@ export async function extract(addonsDir) {
   byType.spell = spellRecords(await readRXPTrainerList(root), __spells);
   byType.item = itemRecords(__items);
   if (existsSync(join(dir, 'StatWeights.lua'))) byType.scale = weightRecords(await readRXPStatWeights(root));
-  if (existsSync(join(dir, 'dangerousMobs.lua')) && existsSync(join(addonsDir, 'QuestieDB'))) {
-    const { dangers } = await readRXPDangers(addonsDir);
-    const names = [...new Set(Object.values(dangers).flatMap((byMap) => Object.values(byMap).flat().map((r) => mobName(r.name))))].sort();
-    byType.npc = dangerRecords(dangers, await npcIdsByName(addonsDir, names)).records;
+  if (existsSync(join(addonsDir, 'QuestieDB'))) {
+    const dangers = existsSync(join(dir, 'dangerousMobs.lua')) ? (await readRXPDangers(addonsDir)).dangers : {};
+    const mobs = [...new Set(Object.values(dangers).flatMap((byMap) => Object.values(byMap).flat().map((r) => mobName(r.name))))].sort();
+    const zones = zoneIds(readFileSync(join(addonsDir, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
+    const guides = existsSync(join(root, 'Guides', 'GuideList-forever.xml')) ? compileRoutes(root, { zones }).guides : [];
+    const idsByName = await npcIdsByName(addonsDir, [...new Set([...mobs, ...targetNames(guides)])]);
+    if (mobs.length) byType.npc = dangerRecords(dangers, idsByName).records;
+    if (guides.length) byType.quest = guideQuestRecords(guides, idsByName);
   }
   return { build, byType };
 }
