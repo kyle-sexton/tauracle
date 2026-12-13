@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildAggregate, readForeverFacts } from '../tools/route.mjs';
+import { buildAggregate, foreverWithReputation, readForeverFacts } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { aggregateFile, missingWalk, storeDir, walkAggregate } from './route-aggregate-walk.mjs';
 
@@ -33,13 +33,14 @@ const QUESTS = [
   quest(11, 30, [at(1424)], [at(1413)], [[at(1424)]]),
   quest(12, 32, [at(1424), at(1454)], [at(1413)]),
   quest(13, 33, [at(1443)], [at(1443)], [[at(1443)]]),
+  quest(17, 30, [at(1424)], [at(1424)], [[at(1424)]]),
   quest(14, 30, [at(1453)], [at(1424)], [[at(1424)]]),
   quest(15, 33, [at(1443)], [at(1443)], [], { objectives: [{ kind: 'reputation', id: 93, elite: false, points: [] }] }),
   quest(16, 33, [at(1443)], [at(1443)], [], { objectives: [{ kind: 'reputation', id: 93, elite: false, points: [] }, { kind: 'creature', id: 160, name: 'Mob 16', elite: false, points: [at(1443, 0.6, 0.6)] }] }),
 ];
 
 const facts = {
-  quests: new Map([[2, { seasonal: true }], [4, { absent: true }], [5, { faction: 'A' }], [6, { sideline: true }], [13, { faction: 'AH' }]]),
+  quests: new Map([[2, { seasonal: true }], [4, { absent: true }], [5, { faction: 'A' }], [6, { sideline: true }], [13, { faction: 'AH' }], [17, { later: true }]]),
   battlegrounds: new Set([3277]),
   continents,
   factions: new Map([[93, 'Magram Clan Centaur']]),
@@ -53,10 +54,10 @@ const where = (guides, kind, questId) => guides.find((g) => g.steps.some((s) => 
 test('the store leaves out world-event, unwitnessed, sideline, battleground and other-faction quests', () => {
   const { factions, report } = build();
   const ids = placed(factions.Horde);
-  for (const q of [2, 3, 4, 5, 6]) assert.ok(!ids.has(q), `quest ${q} left out`);
+  for (const q of [2, 3, 4, 5, 6, 17]) assert.ok(!ids.has(q), `quest ${q} left out`);
   for (const q of [1, 13]) assert.ok(ids.has(q), `quest ${q} kept`);
-  assert.deepEqual({ event: report.excluded.event, absent: report.excluded.absent, sideline: report.excluded.sideline, pvp: report.excluded.pvp },
-    { event: 1, absent: 1, sideline: 1, pvp: 1 });
+  assert.deepEqual({ event: report.excluded.event, absent: report.excluded.absent, later: report.excluded.later, sideline: report.excluded.sideline, pvp: report.excluded.pvp },
+    { event: 1, absent: 1, later: 1, sideline: 1, pvp: 1 });
   assert.equal(report.Horde.otherFaction, 1);
   const without = placed(build({}).factions.Horde);
   for (const q of [2, 4, 5, 6]) assert.ok(without.has(q), `quest ${q} is only left out by the store`);
@@ -170,12 +171,12 @@ const realMissing = (faction) => missingWalk(faction).concat([join(storeDir, 'qu
 const skipReal = (faction) => (realMissing(faction).length ? `missing ${realMissing(faction).join(', ')}` : false);
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`real ${faction} aggregate: no accept of a world-event, unwitnessed, battleground or other-faction quest`, { skip: skipReal(faction) }, async () => {
-    const forever = await readForeverFacts(storeDir);
+  test(`real ${faction} aggregate: no accept of a world-event, unwitnessed, later-phase, battleground or other-faction quest`, { skip: skipReal(faction) }, async () => {
+    const forever = await foreverWithReputation(storeDir);
     const letter = faction === 'Horde' ? 'H' : 'A';
     const bad = accepts(await loadAggregate(faction)).filter(({ q }) => {
       const f = forever.quests.get(q) ?? {};
-      return f.seasonal || f.absent || (['A', 'H'].includes(f.faction) && f.faction !== letter);
+      return f.seasonal || f.absent || f.later || (['A', 'H'].includes(f.faction) && f.faction !== letter);
     });
     assert.deepEqual(bad.map(({ guide, q }) => `${guide}:${q}`), []);
     const pvp = [8368, 8427, 8428, 8436, 8437, 98887, 98889, 8372, 8374, 8393, 8399, 8400, 98895, 8260];

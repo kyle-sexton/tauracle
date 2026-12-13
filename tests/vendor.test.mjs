@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { questiePolicy, vendorAll, vendorFiles, vendorLibs } from '../tools/vendor.mjs';
+import { laterPhaseQuests } from '../tools/questie-phases.mjs';
 
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
 
@@ -93,4 +94,9 @@ test('Ace3\'s licence travels with the Ace copies, and a missing one is refused'
 test('a quest of a Forever content phase after the active one, or of an event that is off, is blacklisted', async () => {
   const { blacklist } = await questiePolicy(join(addonsDir, 'Questie'));
   assert.deepEqual(blacklist, { 1374: true, 6804: true, 7462: true, 9085: true, 78124: 'map', 78132: true });
+});
+
+test('the quests of the content phases after the active one are read from Questie, none where it has no phase list', async () => {
+  assert.deepEqual(await laterPhaseQuests(join(addonsDir, 'Questie')), [6804]);
+  assert.deepEqual(await laterPhaseQuests(join(addonsDir, 'QuestieDB')), []);
 });

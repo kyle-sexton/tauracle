@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { join } from 'node:path';
 import { addonRoot, loadConfig } from './config.mjs';
 import { readGlobals } from './lua.mjs';
+import { phaseLua } from './questie-phases.mjs';
 import { zoneIds } from './route.mjs';
 
 // Paths under RXPGuides' libs/, in the load order of its embeds_Mainline.xml (the file this client loads);
@@ -395,8 +396,7 @@ export async function questiePolicy(questieDir) {
   const read = (...parts) => readFileSync(join(questieDir, ...parts), 'utf8').replace(/^﻿/, '');
   const chunk = [
     QUESTIE_STUB,
-    read('Database', 'Corrections', 'ContentPhases', 'ContentPhases.lua'),
-    `do ${read('Database', 'Corrections', 'ContentPhases', 'Forever.lua')}\nend`,
+    phaseLua(questieDir),
     read('Database', 'Corrections', 'QuestieQuestBlacklist.lua'),
     read('Database', 'Corrections', 'questTagInfoCorrections.lua'),
     read('Modules', 'Auto', 'DisallowedIDs.lua'),

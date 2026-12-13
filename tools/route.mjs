@@ -18,6 +18,7 @@ import { readJsonl } from './forever/lib/jsonl.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
 import { MODEL } from './route-model.mjs';
+import { laterPhaseQuests } from './questie-phases.mjs';
 import { SIDE_FACTION, handedStartItem, raceSide } from './data/quests.mjs';
 import { RACES, hasBit } from './races.mjs';
 import { liveOptions } from './web.mjs';
@@ -1028,6 +1029,7 @@ const VERB = { creature: 'Kill', killcredit: 'Kill', object: 'Use', item: 'Colle
 const CAPITAL_SIDE = { 1453: 'A', 1455: 'A', 1457: 'A', 1454: 'H', 1456: 'H', 1458: 'H' };
 const CAPITALS = new Set(Object.keys(CAPITAL_SIDE).map(Number));
 const CONTINENT_MAPS = new Set([1414, 1415]);
+const OWN_CLIENT = new Set(['client-cache', 'saves']);
 const SIDELINE_GROUPS = new Set([5, 7]);
 const SIDELINE_SORTS = new Set([-22, -284, -641, -666]);
 const NO_FACTS = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, droppers: new Map(), spawnZones: new Map(), rewards: new Map() };
@@ -1078,6 +1080,7 @@ function exclusion(quest, xp, routable, facts, near = false) {
   if (fact?.seasonal) return { why: 'event' };
   if (fact?.sideline || SIDELINE_SORTS.has(quest.sort)) return { why: 'sideline' };
   if (fact?.absent) return { why: 'absent' };
+  if (fact?.later) return { why: 'later' };
   if (facts.battlegrounds.has(quest.sort)) return { why: 'pvp' };
   const ends = [onRoute(quest.starts, routable) ? null : 'start', onRoute(quest.ends, routable) ? null : 'end'].filter(Boolean);
   const placedAt = (points) => (points ?? []).some((p) => !instanceSpot(p));
@@ -1599,6 +1602,7 @@ export async function readForeverFacts(storeDir) {
       const listed = Object.values(r.sources ?? {}).some((s) => s.startsWith('wowhead'));
       const classicOnly = r.fields?.extra?.source === 'classic' && r.fields?.extra?.hidden === 'always' && !listed;
       if (classicOnly || !Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
+      if (Object.entries(r.sources ?? {}).some(([field, s]) => OWN_CLIENT.has(s) || (s === 'eglink' && (field === 'starts' || field === 'ends')))) fact.seen = true;
       if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? ''))) fact.mount = true;
       const asked = r.fields?.objectives ?? [];
       fact.name = r.fields?.name;
@@ -2150,6 +2154,9 @@ export async function foreverWithReputation(store) {
     return forever;
   }
   for (const faction of FACTIONS) forever.reputation[faction] = await readQuestieReputation(addons, faction);
+  for (const id of await laterPhaseQuests(join(addons, 'Questie'))) {
+    if (!forever.quests.get(id)?.seen) forever.quests.set(id, { ...forever.quests.get(id), later: true });
+  }
   return forever;
 }
 
