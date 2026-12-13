@@ -78,7 +78,7 @@ ns.Arrow.SetTarget = function() end
 reset()
 ns.Facade.Quests = { Xp = function(_, q) return q >= 900 and q ~= 901 and 400 or 0 end, Player = function() return {} end, Tag = function() return nil end }
 
-local FAR = 910
+local FAR, KILLS = 910, 920
 local function point(x, y) return { uiMapId = 1412, x = x, y = y } end
 local STEPS = {
   { elements = { { kind = "xp", level = 2, xp = 500, text = "Grind to 500" } }, guards = {}, warnings = {}, point = { uiMapId = 1412, zx = 0.5, zy = 0.5 } },
@@ -93,6 +93,10 @@ registry:Register({ id = "RestedXP", trust = "verified", probe = function() retu
   QuestSource = { Quest = function(_, id)
     if id == 900 then return { id = 900, name = "Quest Nine Hundred", level = 2, starts = { point(0.07, 0) }, ends = { point(0.07, 0) }, objectives = {} } end
     if id == FAR then return { id = id, name = "Far", level = 2, starts = { point(0.07, 0) }, ends = { point(0.9, 0) }, objectives = {} } end
+    if id == KILLS then
+      return { id = id, name = "Kills", level = 2, starts = { point(0.07, 0) }, ends = { point(0.07, 0) },
+        objectives = { { kind = "creature", npcs = { 1 }, required = 8, points = { point(0.07, 0) } } } }
+    end
     return nil
   end },
 } })
@@ -145,6 +149,19 @@ describe("Route service: a grind step filled with quests", function()
     local logged = journal("route-fill")
     return logged[#logged].data.perMinute
   end
+
+  it("weighs a kill quest by the seconds the character's own kills take", function()
+    local function logged(seconds)
+      return function()
+        for i = 1, 12 do
+          TauracleJournal.entries[i] = { time = now - 1200 + i * seconds, kind = "kill-xp", subject = "Plainstrider",
+            data = { mob = "Plainstrider", level = 2, mobLevel = 2, xp = 55 } }
+        end
+      end
+    end
+    local default, slow, quick = perMinute(KILLS), perMinute(KILLS, logged(70)), perMinute(KILLS, logged(17))
+    expect({ slow < default, default < quick }).to_equal({ true, true })
+  end)
 
   it("weighs a far quest by the speed of the character's form", function()
     local foot = perMinute(FAR)

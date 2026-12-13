@@ -677,10 +677,13 @@ local function fillLook(level)
   }
 end
 
+local function killSeconds() return ns.RoutePace and ns.RoutePace:Kill() or nil end
+
 local function grindRate(level, faction, spot)
   local uiMapId, x, y
   if spot then uiMapId, x, y = spot.uiMapId, spot.x, spot.y else uiMapId, x, y = api.PlayerMapPosition() end
-  return ns.RouteFill and ns.Mobs and ns.RouteFill.GrindAt({ source = ns.Mobs, size = api.MapSize, level = level, faction = faction, uiMapId = uiMapId, x = x, y = y })
+  return ns.RouteFill and ns.Mobs and ns.RouteFill.GrindAt({ source = ns.Mobs, size = api.MapSize, level = level, faction = faction, uiMapId = uiMapId, x = x, y = y,
+    killSeconds = killSeconds() })
 end
 
 local function grindSpot(step, ctx)
@@ -716,7 +719,7 @@ local function sideWorth(q, ctx, player, w)
     local info = questInfo(q)
     local Fill, T, holds = ns.RouteFill, ns.Threat, ns.ThreatHolds
     local c = Fill and info and Fill.Candidate(q, api.IsQuestComplete(q) and "turnin" or "complete", info,
-      { look = fillLook(ctx.level), player = player, ctx = ctx })
+      { look = fillLook(ctx.level), player = player, ctx = ctx, killSeconds = killSeconds() })
     local a = not api.IsQuestComplete(q) and holds and holds:Assess(q, ctx.level) or nil
     w.worth[q] = { perMinute = c and c.perMinute or 0, risky = (a and T and a.score >= T.SOLO_MAX * T.WARN_SHARE) or nil }
   end
@@ -745,7 +748,7 @@ local function fill(current, ctx)
   if not (filled and filled.key == key and now - filled.at < Fill.TTL) then
     local spot = Route:Point(current.value)
     local plan = Fill.Plan({ guides = guides, ctx = ctx, state = state, log = log, player = player, look = fillLook(ctx.level),
-      reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, back = world(spot) },
+      killSeconds = killSeconds(), reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, back = world(spot) },
       grindRate(ctx.level, ctx.faction, spot))
     filled = { key = key, at = now, plan = plan }
   end

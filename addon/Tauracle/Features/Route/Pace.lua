@@ -17,6 +17,7 @@ Pace.MOUNTS = {
 }
 
 Pace.HOP, Pace.INSIDE = 100, 300
+Pace.CHAIN, Pace.RECENT, Pace.LEAST, Pace.LOOK = 180, 50, 10, 300
 
 Pace.BASIS = {
   forms = "data: Forever client spells, percent over a run kept up outdoors: Travel Form 783, Ghost Wolf 2645, Aspect of the Cheetah 5118",
@@ -24,6 +25,8 @@ Pace.BASIS = {
   mounts = "data: Forever client mount capabilities, mount type = percent over a run, riding skill, race riding spell; type 241 is left out: it is ridden in Ahn'Qiraj only",
   hop = "judgment: a hop under 100 yards is not worth a form or a 3 second mount cast",
   inside = "judgment: about 300 yards lead out of a building or cave before the character can ride",
+  chain = "judgment: a fight starting within 3 minutes of the last kill counts from that kill to its own last one, shared by the mobs that died in it, each at its share of an even mob (Fill.KillSeconds); an elite or a mob never seen tells nothing",
+  least = "judgment: ten kills before the character's own pace is trusted, the latest fifty weighed",
 }
 
 function Pace.Speed(who, run)
@@ -61,6 +64,63 @@ function Pace:Live(run)
       faction = api.PlayerFaction(), swiftness = talents[SWIFTNESS] or 0 }, run) }
   end
   return live.speed
+end
+
+local ELITE = { elite = true, rareelite = true, worldboss = true }
+
+local function share(kill)
+  if not (kill.mobLevel and kill.level) or ELITE[kill.rank] then return nil end
+  return ns.RouteFill.KillSeconds(kill.mobLevel, kill.level, 1)
+end
+
+local function fights(kills)
+  local out, f = {}, nil
+  for _, e in ipairs(kills) do
+    local kill = e.data
+    if not (f and kill.fight and f.key == kill.fight and e.time - f.last <= Pace.CHAIN) then
+      f = { key = kill.fight, first = e.time, last = e.time, n = 0, share = 0, grouped = kill.size ~= nil }
+      out[#out + 1] = f
+    end
+    local part = share(kill)
+    f.last, f.n, f.share = e.time, f.n + 1, part and f.share and f.share + part or nil
+  end
+  return out
+end
+
+function Pace.KillSamples(kills, grouped)
+  local all, last = {}, nil
+  for _, f in ipairs(fights(kills)) do
+    if last and f.share and f.grouped == grouped and f.first - last <= Pace.CHAIN and f.last > last then
+      for _ = 1, f.n do all[#all + 1] = (f.last - last) / f.share end
+    end
+    last = f.last
+  end
+  local out = {}
+  for i = math.max(1, #all - Pace.RECENT + 1), #all do out[#out + 1] = all[i] end
+  return out
+end
+
+local function median(list)
+  if #list < Pace.LEAST then return nil end
+  table.sort(list)
+  return list[math.floor(#list / 2) + 1]
+end
+
+local killed = {}
+
+function Pace:Kill()
+  local now = api.Now()
+  if not (killed.at and now - killed.at < TTL) then
+    local entries, kills = ns.Journal.store and ns.Journal.store.entries or {}, {}
+    for i = #entries, 1, -1 do
+      if entries[i].kind == "kill-xp" then table.insert(kills, 1, entries[i]) end
+      if #kills >= Pace.LOOK then break end
+    end
+    local alone = median(Pace.KillSamples(kills, false))
+    killed = { at = now, alone = alone, grouped = median(Pace.KillSamples(kills, true)) or alone }
+  end
+  local group = api.GroupSnapshot and api.GroupSnapshot()
+  return group and group.grouped and killed.grouped or killed.alone
 end
 
 ns.RoutePace = Pace

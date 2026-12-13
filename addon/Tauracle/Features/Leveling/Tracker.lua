@@ -126,14 +126,25 @@ ns.Events:On("PLAYER_LEVEL_UP", schedule)
 ns.Events:On("QUEST_TURNED_IN", function(_, xpReward)
   if ns.Features:IsOn("levelingTracker") then Tracker.Credit(Tracker:Data(), "quest", tonumber(xpReward)) end
 end)
+
+local fight
+ns.Events:On("PLAYER_REGEN_DISABLED", function() fight = api.Now() end)
+
+local function setting(kill)
+  local seen = ns.DeathRecorder and ns.DeathRecorder:Named(kill.mob)
+  local group = api.GroupSnapshot and api.GroupSnapshot()
+  kill.level, kill.fight = api.PlayerLevel(), fight
+  kill.mobLevel = seen and seen.level and seen.level > 0 and seen.level or nil
+  kill.rank = seen and seen.classification ~= "normal" and seen.classification or nil
+  kill.size = group and group.grouped and group.size or nil
+  return kill
+end
+
 ns.Events:On("CHAT_MSG_COMBAT_XP_GAIN", function(message)
   if not ns.Features:IsOn("levelingTracker") then return end
   Tracker.Credit(Tracker:Data(), "kill", Tracker.KillXp(message))
   local kill = Tracker.Kill(message)
-  if kill then
-    kill.level = api.PlayerLevel()
-    ns.Journal:Append("kill-xp", kill.mob, kill)
-  end
+  if kill then ns.Journal:Append("kill-xp", kill.mob, setting(kill)) end
 end)
 ns.Events:On("PLAYER_DEAD", function()
   if ns.Features:IsOn("levelingTracker") then Tracker.Death(Tracker:Data(), api.PlayerLevel() or 1) end
