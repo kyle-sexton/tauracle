@@ -874,7 +874,7 @@ function Route:Prioritize(current, ctx, st)
     ns.Journal:AppendChanged("route-meanwhile", after and after.step.id or "none", { step = current.value.id, looked = #upcoming,
       why = not after and "far" or nil }, tostring(after and after.step.id) .. "|" .. current.value.id)
     if after then
-      local meanwhile = ns.RoutePort.Meanwhile(current.value, after.step, gone.name, gone.why, self:View(after.step, ctx, st).text)
+      local meanwhile = ns.RoutePort.Meanwhile(current.value, after.step, gone.name, gone.why, self:View(after.step, ctx, st).text, gone.verdict)
       current.guided, current.value, current.inserted = current.value, meanwhile, true
     end
   end
@@ -1151,18 +1151,27 @@ Route.sightings = {}
 local function sighted(npcId, via)
   if npcId then Route.sightings[npcId] = { at = api.Now(), via = via } end
 end
+
+local function notePlate(npcId)
+  if Route.friendlyPlates or not npcId then return end
+  local npc = npcInfo(npcId)
+  Route.friendlyPlates = npc ~= nil and npc.friendly ~= nil and npc.friendly == LETTER[api.PlayerFaction()] or nil
+end
 -- Route.watch: the watch over the shown step's giver, { stepId, questId, npcIds, name, why, since?, seen?, via?, taken?,
 -- absent? }.
 
 -- Says once per character what friendly nameplates are for and where to turn them on (D50); never sets the option.
+local FRIENDLY_NPC_PLATES = { "nameplateShowFriendlyNPCs", "nameplateShowFriends" }
+
 local function nameplateHint()
   local c = ns.Plan:Character()
-  if c.nameplateHint or not api.GetCVar then return end
-  local on = api.GetCVar("nameplateShowFriends")
+  if c.nameplateHint or Route.friendlyPlates or not api.GetCVar then return end
+  local on
+  for _, name in ipairs(FRIENDLY_NPC_PLATES) do on = on or api.GetCVar(name) end
   if on == nil or on == "1" then return end
   c.nameplateHint = api.Now()
-  ns.Notices:Say("Tauracle: turn on friendly nameplates so the route sees quest givers who walk off or respawn"
-    .. " (Options > Interface > Names > Friendly Nameplates, or the game's equivalent).")
+  ns.Notices:Say("Tauracle: turn on nameplates for friendly NPCs so the route can tell when a quest giver is away"
+    .. " (look for Nameplates in the game's options).")
   ns.Journal:Append("route-nameplates", "hint", { cvar = on })
 end
 
@@ -1201,6 +1210,7 @@ absence = function(step, ctx)
     if s and (not Route.watch.seen or s.at > Route.watch.seen) then Route.watch.seen, Route.watch.via = s.at, s.via end
   end
   for _, shown in ipairs(api.NameplateNpcIds and api.NameplateNpcIds() or {}) do
+    notePlate(shown)
     for _, id in ipairs(target.npcIds) do if shown == id then sighted(id, "nameplate") Route.watch.seen, Route.watch.via = now, "nameplate" end end
   end
   local sight = api.UnitInSight and target.name and api.UnitInSight(target.name)
@@ -1215,6 +1225,8 @@ absence = function(step, ctx)
   end
   Route.watch.since = near and (Route.watch.since or now) or nil
   local verdict = ns.RoutePort.Absent(Route.watch, now)
+  if verdict == "unseen" and not Route.friendlyPlates then verdict = nil end
+  Route.watch.verdict = verdict
   if verdict and not Route.watch.absent then
     Route.watch.absent = now
     ns.Journal:Append("route-absent", Route.watch.name or "?", { step = step.id, quest = Route.watch.questId, why = Route.watch.why, verdict = verdict,
@@ -2166,7 +2178,11 @@ for _, event in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYE
 end
 if ns.RouteData then ns.RouteData:OnLoaded(redraw) end
 -- D47 sightings (read only): nameplates, the mouseover, the target, and conversations with quest givers.
-ns.Events:On("NAME_PLATE_UNIT_ADDED", function(unit) sighted(unit and api.UnitNpcId(unit), "nameplate") end)
+ns.Events:On("NAME_PLATE_UNIT_ADDED", function(unit)
+  local npcId = unit and api.UnitNpcId(unit)
+  notePlate(npcId)
+  sighted(npcId, "nameplate")
+end)
 ns.Events:On("UPDATE_MOUSEOVER_UNIT", function() sighted(api.UnitNpcId("mouseover"), "mouseover") end)
 ns.Events:On("PLAYER_TARGET_CHANGED", function() sighted(api.UnitNpcId("target"), "target") end)
 for _, event in ipairs({ "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL" }) do

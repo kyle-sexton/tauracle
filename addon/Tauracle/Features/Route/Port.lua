@@ -1499,9 +1499,9 @@ local ABSENT_WHY = { escort = "escort under way or respawning", event = "event u
 --- The stop the route shows while the giver of `step` is absent: the walk's next step (`next`) as an inserted
 --- "Meanwhile" stop, whose reason reads "Muglash is not here (escort under way or respawning). Meanwhile: <next step>".
 --- The guide's step keeps the route's mark; it is shown again once the giver is seen.
-function Port.Meanwhile(step, next, name, why, nextText)
-  local reason = string.format("%s is not here (%s). Meanwhile: %s", name or "The quest giver", ABSENT_WHY[why] or ABSENT_WHY.respawn,
-    nextText or next.text or "the next step")
+function Port.Meanwhile(step, next, name, why, nextText, verdict)
+  local reason = string.format("%s %s (%s). Meanwhile: %s", name or "The quest giver",
+    verdict == "taken" and "does not offer the quest now" or "is not here", ABSENT_WHY[why] or ABSENT_WHY.respawn, nextText or next.text or "the next step")
   local s = inserted("tauracle:meanwhile:" .. tostring(next.id), "Meanwhile", next.text, reason, nil, next.elements)
   s.point, s.points, s.warnings, s.guards, s.absent = next.point, next.points, next.warnings or {}, next.guards or {}, step.id
   return s
