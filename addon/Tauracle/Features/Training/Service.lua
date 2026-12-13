@@ -127,12 +127,14 @@ function Training:Heard(services)
   local level = api.PlayerLevel() or 0
   local offered, listed, names = {}, {}, {}
   for _, s in ipairs(services) do
-    if s.spellId then
-      listed[s.spellId], names[s.name or ""] = true, true
-      if s.kind == "available" then offered[s.spellId] = true end
-    end
+    if not s.spellId then return false end
+    listed[s.spellId], names[s.name or ""] = true, true
+    if s.kind == "available" then offered[s.spellId] = true end
   end
   local spells, changed = refused(level), false
+  for id in pairs(offered) do
+    if spells[id] then spells[id], changed = nil, true end
+  end
   for _, s in ipairs((self:Due(level))) do
     if not offered[s.spellId] and (listed[s.spellId] or names[api.SpellName(s.spellId) or false]) then
       spells[s.spellId], changed = true, true

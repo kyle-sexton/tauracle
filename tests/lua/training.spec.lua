@@ -208,6 +208,21 @@ describe("Training service", function()
     TauracleCharacter = nil
   end)
 
+  it("waits for the whole trainer list, and takes back a refusal once the trainer offers the spell", function()
+    reset()
+    claws(function()
+      api.BookSpells, known[3029] = function() return {} end, nil
+      TauracleCharacter = {}
+      T:Heard({ { name = "Claw", rank = "Rank 2", kind = "available" }, { spellId = 5201, name = "Claw", rank = "Rank 3", kind = "unavailable" } })
+      expect(ids(T:Due())).to_equal({ 1082, 3029 })
+      T:Heard({ { spellId = 5201, name = "Claw", rank = "Rank 3", kind = "unavailable" } })
+      expect(ids(T:Due())).to_equal({})
+      T:Heard({ { spellId = 3029, name = "Claw", rank = "Rank 2", kind = "available" }, { spellId = 5201, name = "Claw", rank = "Rank 3", kind = "unavailable" } })
+      expect(ids(T:Due())).to_equal({ 3029 })
+    end)
+    TauracleCharacter = nil
+  end)
+
   it("counts a spell in the spellbook as known, as well as a known one", function()
     reset()
     book[5232] = true
