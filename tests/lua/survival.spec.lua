@@ -168,6 +168,21 @@ describe("Low-health alert while the game hides health", function()
     expect({ sounds, #entries("alert"), #ns.Notices:Recent() }).to_equal({ before, alerts, notices })
   end)
 
+  it("turns the glow off for the dead and the ghost, and back on after resurrection", function()
+    local dead = false
+    api.PlayerDead = function() return dead end
+    local function after(event, isDead, ...)
+      dead = isDead
+      ns.Events:Dispatch(event, ...)
+      return ns.Alert.glow.shown
+    end
+    expect({ after("UNIT_HEALTH", false, "player"), after("PLAYER_DEAD", true), after("UNIT_HEALTH", true, "player"),
+      after("PLAYER_ALIVE", true), after("PLAYER_UNGHOST", false) }).to_equal({ true, false, false, false, true })
+    after("PLAYER_DEAD", true)
+    expect(after("PLAYER_ALIVE", false)).to_equal(true)
+    api.PlayerDead = function() return false end
+  end)
+
   it("reports no path when this client lacks the curve calls", function()
     alphaPath = false
     expect(S:CheckHealth()).to_equal("none")
