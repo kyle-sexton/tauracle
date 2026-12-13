@@ -40,6 +40,10 @@ const LEGS = [
     { kind: 'dock', text: "Take the zeppelin at Grom'gol to Undercity" }],
   ['he walks from Thousand Needles to Desolace by Stonetalon, not through Feralas, at 29', { level: 29, from: at(1441, 21.6, 32.6), to: at(1443, 52, 28.8), known: [FREEWIND] },
     { kind: 'crossing', text: 'Walk into The Barrens, then Stonetalon Mountains, then Desolace' }],
+  ["beside Rog'mar's flight master he goes to the boat, not on a flight to where he stands", { level: 37, from: at(2548, 59.4, 45), to: at(1445, 36.6, 35.4), known: ["Rog'mar, Riverglades", 'Kargath, Badlands'] },
+    { kind: 'dock', text: 'Take the boat at Powderfuse Port to Steamwheedle Port' }],
+  ["beside Grom'gol's flight master he takes the zeppelin", { level: 32, from: at(1434, 32.6, 29.2), to: at(1443, 52, 28.8), known: [GROMGOL, ORG, 'Kargath, Badlands'] },
+    { kind: 'dock', text: "Take the zeppelin at Grom'gol to Orgrimmar" }],
   ['a stop beside him stays a plain arrow', { level: 30, from: at(1434, 35.6, 10.4), to: at(1434, 35.6, 10.8), known: [GROMGOL] }, { kind: 'step' }],
 ];
 

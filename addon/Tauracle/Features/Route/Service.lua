@@ -1451,7 +1451,7 @@ function Route:Voyage(point, seconds)
     seen[p.world.inst] = true
   end
   local trip = ns.RouteGuide.Voyage({ player = player, zone = player.zone, target = target, targetZone = zoneOf(point.uiMapId), ports = data.ports,
-    masters = masters, ride = Route.RIDE_SECONDS, fly = function(a, b) return F:Flies(a.m, b.m.names[1]) and F.Seconds(a.m, b.m) or math.huge end,
+    masters = masters, ride = Route.RIDE_SECONDS, fly = function(a, b) return a.m.names[1] ~= b.m.names[1] and F:Flies(a.m, b.m.names[1]) and F.Seconds(a.m, b.m) or math.huge end,
     walk = function(a, b) return walkSeconds(a.world, a.zone, b.world, b.zone, a.world.indoors) end })
   if not (trip and trip.dock) or (player.inst == target.inst and trip.seconds >= seconds) then return nil end
   local function leg(w, text) return { kind = trip.to and "flight" or "dock", arrow = { instance = w.inst, x = w.x, y = w.y }, text = text,
