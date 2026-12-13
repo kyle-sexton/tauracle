@@ -34,6 +34,7 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
     },
     repo: dir,
     gameRunning: () => game,
+    waitForGame: async () => false,
     findClaudePath: async () => 'C:/bin/claude.exe',
     claudeExtra: [],
     workBranch: 'feat/wow-forever-addon',
@@ -50,7 +51,8 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
   return { dir, deps, calls };
 }
 
-const steps = (calls) => calls.map((c) => c.step).filter((s) => !s.startsWith('gh '));
+/** From the build on; refresh-run.test.mjs covers what a run does before it. */
+const steps = (calls) => calls.slice(calls.findIndex((c) => c.step === 'vendor.mjs')).map((c) => c.step).filter((s) => !s.startsWith('gh '));
 const STATUS = 'git status --porcelain -- data/overrides data/spell-supersede.json';
 const CONSENSUS = ['consensus.mjs', 'forever.mjs', STATUS];
 
