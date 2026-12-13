@@ -28,4 +28,5 @@ Changed pages (url, cached copy, research files that cite it):
 4. Edit no other file; only `data/live/research/` accepts edits, and you have no shell. You cannot run the tests, so
    check your edits against `tests/research.test.mjs` by reading it. After you exit, `tools/refresh-run.mjs` commits the
    changed live files on a branch, runs `npm test` there, and merges it or puts the live files back as they were.
-5. Final message, one line per item: `changed=<live file> facts=<what changed>` or `unchanged=<live file>`.
+5. Final message, one line per item: `changed=<live file> facts=<what changed>` or `unchanged=<live file>`,
+   the second only for a file you compared with its page. When you changed no file, every listed one needs its `unchanged=` line, or the pages stay pending.

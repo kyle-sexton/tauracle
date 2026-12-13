@@ -643,7 +643,7 @@ export async function runRefresh(deps = {}) {
   };
 
   /** After claude exits 0: commit its edits on a branch, test it in its worktree, then land it. */
-  const verifyAndLand = async (pages) => {
+  const verifyAndLand = async (pages, report) => {
     const refuse = (why) => { log('verify', `failed: ${why}; ${pages.length} page(s) stay pending for the next run`); fail('verify'); };
     let names;
     try {
@@ -652,6 +652,9 @@ export async function runRefresh(deps = {}) {
       refuse(error.message);
       return;
     }
+    const unread = names.length ? [] : [...new Set(pages.flatMap((p) => p.files.map((f) => basename(f))))]
+      .filter((f) => !report.split(/\r?\n/).some((l) => l.includes('unchanged=') && l.includes(f)));
+    if (unread.length) { refuse(`claude changed nothing and did not report unchanged= for ${unread.join(', ')}`); return; }
     if (!names.length) { log('verify', 'nothing to merge: no research file changed'); await setPending(ctx, []); return; }
     const { branch, worktree, code: failed } = await commitResearch(names);
     if (failed) { refuse(`${branch} not committed (exit=${failed})`); return; }
@@ -683,7 +686,7 @@ export async function runRefresh(deps = {}) {
       const r = await run(claude, claudeArgs(promptPath, claudeExtra), { cwd: repo, timeout: claudeTimeout, shell: /\.(cmd|bat)$/i.test(claude) });
       log('claude', `exit=${r.code}`);
       for (const l of tail(`${r.stdout}\n${r.stderr}`)) lines.push(`  ${l}`);
-      if (r.code === 0) await verifyAndLand(pages);
+      if (r.code === 0) await verifyAndLand(pages, r.stdout);
       else { log('claude', `failed: ${pages.length} page(s) stay pending for the next run`); fail('claude'); }
       if (!readLedger(ctx.ledgerPath).pendingMerge) restoreResearch();
     }

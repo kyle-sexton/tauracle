@@ -29,7 +29,7 @@ const BUILT_FILES = ['addon/Tauracle_Data/Zones.lua', 'addon/Tauracle/Generated/
  *  `git symbolic-ref` reports; each call records the branch it ran on. `store` adds data/forever/store and a build whose
  *  data.mjs, plan.mjs and route.mjs write "new" over the "old" files. `onClaude` is what claude does, by
  *  default a new asOf in the live research; `realPlan` runs the real writePlan for plan.mjs. */
-function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0, changed = [], failStep, fail = {}, out = {}, store = false, onClaude = (c) => write(liveFeral(c), EDITED), realPlan = false } = {}) {
+function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0, claudeSays = 'changed=druid-feral.json facts=asOf\n', changed = [], failStep, fail = {}, out = {}, store = false, onClaude = (c) => write(liveFeral(c), EDITED), realPlan = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-run-'));
   const worktree = join(dirname(dir), `${basename(dir)}-refresh-2026-12-04`).replaceAll('\\', '/');
   t.after(() => { for (const d of [dir, worktree, `${worktree}-2`]) rmSync(d, { recursive: true, force: true }); });
@@ -42,7 +42,7 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
   }
   const calls = [];
   const state = {
-    game, claude, claudeCode, changed,
+    game, claude, claudeCode, claudeSays, changed,
     fail: { ...(failStep && { [failStep]: 2 }), ...fail },
     out: {
       'git symbolic-ref': 'feat/wow-forever-addon\n',
@@ -90,7 +90,7 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
       if (state.compiled && step === 'route.mjs') write(join(dir, 'addon', 'Tauracle_RouteHorde', args.includes('--aggregate') ? 'Aggregate.lua' : 'Route.lua'), 'new');
       if (file === 'git') assert.ok(args[0] === '-C' && [dir, worktree, `${worktree}-2`].includes(args[1]), 'every git call names its checkout');
       if (step === 'claude') onClaude(ctx);
-      if (step === 'claude') return { code: state.claudeCode, stdout: 'changed=druid-feral.json facts=asOf\n', stderr: '' };
+      if (step === 'claude') return { code: state.claudeCode, stdout: state.claudeSays, stderr: '' };
       const code = pick(state.fail, step) ?? 0;
       return { code, stdout: pick(state.out, step) ?? `${step} ok`, stderr: code ? 'boom' : '' };
     },
@@ -567,10 +567,16 @@ test('failingTestNames lists each failed test once, without its duration', () =>
 });
 
 test('claude leaving the live research as the tracked file has it clears the pages and commits nothing', async (t) => {
-  const { ctx, deps, calls } = sandbox(t, { changed: [URL_A], onClaude: () => {} });
+  const { ctx, deps, calls } = sandbox(t, { changed: [URL_A], onClaude: () => {}, claudeSays: 'unchanged=data/live/research/druid-feral.json\n' });
   assert.equal((await runRefresh(deps)).code, 0);
   assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, []);
   assert.ok(!steps(calls).some((s) => s.startsWith('git')));
+});
+
+test('claude stopping without comparing a file keeps its pages pending and fails the run', async (t) => {
+  const { ctx, deps } = sandbox(t, { changed: [URL_A], onClaude: () => {}, claudeSays: 'I could not read the cached page.\n' });
+  assert.equal((await runRefresh(deps)).code, 1);
+  assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, PENDING_A);
 });
 
 for (const [name, onClaude, why] of [
