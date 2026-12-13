@@ -188,6 +188,13 @@ test('on real data, a quest whose aggregated objective list no source places kee
   }
 });
 
+test('on real data, no aggregate step names a pet, a festival boss or a called guard as a danger, nor a level no mob has', { skip: noAggregate }, async () => {
+  const dangers = (await Promise.all(['Horde', 'Alliance'].map((f) => aggregateGuides(f)))).flat().flatMap((g) => g.steps.flatMap((s) => s.dangers ?? []));
+  assert.ok(dangers.some((d) => d.name === 'Hogger' && d.level === 11), 'a standing elite is still named');
+  const absent = new Set(['Imp', 'Imp Minion', 'Voidwalker', 'Succubus', 'Omen', 'Enraged Gryphon', 'Enraged Wyvern']);
+  assert.deepEqual([...new Set(dangers.filter((d) => absent.has(d.name) || d.level < 1 || d.level > 63).map((d) => `${d.name} ${d.level}`))], []);
+});
+
 const OTHER_SIDE_CAPITALS = { Horde: [1453, 1455, 1457], Alliance: [1454, 1456, 1458] };
 const CALL_OF_FIRE = 1525;
 const LOCH_MODAN = 1432;

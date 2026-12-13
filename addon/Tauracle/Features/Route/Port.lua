@@ -148,12 +148,19 @@ local function ready(q, state)
   return true
 end
 
+local function tooHigh(q, state)
+  local now = state:Level()
+  local level = state.QuestLevel and state:QuestLevel(q)
+  local required = state.RequiredLevel and state:RequiredLevel(q)
+  return (level ~= nil and level > now + Port.REALIGN_RED) or (required or 0) > now
+end
+
 --- "done", "open", "unavailable" (an accept the player cannot take yet, state:Waits), or nil when the element does not
 --- count (a hint, filtered out, or a turn-in of a quest never taken). A quest element the route leaves for speed is nil
 --- with why as the second return: "grey" (state:Grey, the game's grey rule: an accept, or the objectives and turn-in of
---- a quest in the log not finished yet; a finished one is still handed in), "red" (D51: an accept of a quest more than
---- Port.REALIGN_RED levels above the player, state:QuestLevel; a quest in the log is never red) or "abandoned" (an
---- accept of a quest the player abandoned and has not taken again, state:Abandoned).
+--- a quest in the log not finished yet; a finished one is still handed in), "red" (D51: an accept of a quest too high for
+--- the player, tooHigh; a quest in the log is never red) or "abandoned" (an accept of a quest the player abandoned and has
+--- not taken again, state:Abandoned).
 function Port.Element(element, ctx, state)
   if element.noCount or not applies(element.filter, ctx) then return nil end
   local kind, q = element.kind, element.questId
@@ -167,8 +174,7 @@ function Port.Element(element, ctx, state)
     if state:Done(q) or state:InLog(q) then return "done" end
     if state.Abandoned and state:Abandoned(q) then return nil, "abandoned" end
     if state.Grey and state:Grey(q) then return nil, "grey" end
-    local level = state.QuestLevel and state:QuestLevel(q)
-    if level and level > state:Level() + Port.REALIGN_RED then return nil, "red" end
+    if tooHigh(q, state) then return nil, "red" end
     local back = state.Held and state:Held(q)
     if back and (back == true or (state.GreyAt and state:GreyAt(q, back))) then return nil, "threat" end
     return (state.Waits and state:Waits(q)) and "unavailable" or "open"
@@ -779,13 +785,12 @@ function Port.PassedRed(steps, skipped, ctx, state)
 end
 
 --- Of the red accepts passed earlier (`passed` = { [questId] = true }), those the player can take now: not done, not in
---- the log, no longer red (within REALIGN_RED levels, state:QuestLevel); sorted by id. They come back as stops on the
+--- the log, no longer red (tooHigh); sorted by id. They come back as stops on the
 --- way or the Later: line (Port.Priority input.red), never by moving the mark back (D51).
 function Port.RedBack(passed, state)
   local out = {}
   for q in pairs(passed or {}) do
-    local level = state.QuestLevel and state:QuestLevel(q)
-    if not state:Done(q) and not state:InLog(q) and not (level and level > state:Level() + Port.REALIGN_RED)
+    if not state:Done(q) and not state:InLog(q) and not tooHigh(q, state)
       and not (state.Grey and state:Grey(q)) and not (state.Abandoned and state:Abandoned(q))
       and not (state.Waits and state:Waits(q)) then
       out[#out + 1] = q

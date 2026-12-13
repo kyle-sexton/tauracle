@@ -115,6 +115,31 @@ describe("Route red accepts (D51)", function()
     expect(Port.RedBack({ [35] = true, [36] = true }, st)).to_equal({})
   end)
 
+  describe("an accept below the level its giver asks for (quest level 10, required level 10)", function()
+    local function young(level)
+      local st = stateWith({ [6341] = 10, [23] = 5 }, {}, {}, level)
+      st.RequiredLevel = function(_, q) return q == 6341 and 10 or nil end
+      return st
+    end
+    local walk = { step("giver", { el("accept", 6341) }), step("next", { el("accept", 23) }) }
+
+    it("is red at 7 though within 3 levels, so the walk passes it and keeps it to come back to", function()
+      local st = young(7)
+      local status, why = Port.Element(el("accept", 6341), ctx, st)
+      expect(status).to_be_nil()
+      expect(why).to_equal("red")
+      local first = Port.Upcoming(walk, ctx, st, 1)[1]
+      expect(first.step.id).to_equal("next")
+      expect(Port.PassedRed(walk, first.skipped, ctx, st)).to_equal({ 6341 })
+    end)
+
+    it("stays passed at 9 and comes back at 10, when the giver offers it", function()
+      expect(Port.RedBack({ [6341] = true }, young(9))).to_equal({})
+      expect(Port.RedBack({ [6341] = true }, young(10))).to_equal({ 6341 })
+      expect(Port.Element(el("accept", 6341), ctx, young(10))).to_equal("open")
+    end)
+  end)
+
   -- Priority's detour is given here as yards from the player to the quest's place (world.d).
   local function detour(_, w) return w and w.d or math.huge end
   local function input(red, extra)

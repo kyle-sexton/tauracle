@@ -193,6 +193,22 @@ describe("An accept priced on its objective's amount", function()
   end)
 end)
 
+describe("A quest item's work: 4 items, 30 s an even kill, 30 * (26/28)^2 s and 151 xp a kill two below at 28", function()
+  local QUICK = 30 * (26 / 28) ^ 2
+  local CASES = {
+    { "the mob that drops it more often, listed last: 25% of 101, so 16 kills", { 104, 100, 101 }, { [104] = 0, [100] = 10, [101] = 25 }, { 16 * QUICK, 16 * 151 } },
+    { "the mob that drops it more often, listed first", { 101, 100, 104 }, { [104] = 0, [100] = 10, [101] = 25 }, { 16 * QUICK, 16 * 151 } },
+    { "no drop rate known: 2 kills an item of the first mob", { 100, 101 }, {}, { 8 * 30, 8 * 185 } },
+  }
+  for _, c in ipairs(CASES) do
+    it(c[1], function()
+      local rates = { dropRate = function(itemId, npcId) return itemId == 5051 and c[3][npcId] or nil end }
+      local seconds, xp = Fill.Work({ kind = "item", id = 5051, npcs = c[2] }, 4, { look = look(rates), ctx = ctx, killSeconds = 30 })
+      expect({ seconds, xp }).to_equal(c[4])
+    end)
+  end
+end)
+
 describe("A quest object and the pull standing over it (map 1000 yards square, 30 s a kill)", function()
   local GUARDS = {
     [100] = { name = "Even", minLevel = 28, maxLevel = 28, rank = "normal", react = { Horde = "hostile" } },

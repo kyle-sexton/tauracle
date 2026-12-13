@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
-import { createEngine, globalAsJson } from './lua.mjs';
+import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { FACTIONS } from './route.mjs';
 import { mobName } from './forever/extract/rxp.mjs';
 import { gear } from './data/gear.mjs';
@@ -275,6 +275,21 @@ export function renderMobsLua(rows, { maps }) {
     '}',
     '',
   ].join('\n');
+}
+
+/**
+ * The mobs the threat check knows, read back from the Mobs.lua (renderMobsLua) in `dataAddon`: Map<npcId, { level, elite,
+ * hostile }>, `hostile` the factions it attacks, `level` undefined where the store has only a placeholder.
+ */
+export async function readMobs(dataAddon) {
+  const file = join(dataAddon, 'Mobs.lua');
+  if (!existsSync(file)) throw Object.assign(new Error(`no Mobs.lua at ${dataAddon}: run node tools/data.mjs`), { code: 'NO_DATA' });
+  const { __npcs } = await readGlobals(`TauracleData = {}\n${readFileSync(file, 'utf8')}\n__npcs = {} for id, m in pairs(TauracleData.mobs.npcs) do __npcs[tostring(id)] = m end`, ['__npcs']);
+  return new Map(Object.entries(__npcs).map(([id, [, level, classification, react]]) => [Number(id), {
+    level: level < PLACEHOLDER_LEVEL ? level : undefined,
+    elite: classification >= 1 && classification <= 3,
+    hostile: ['Alliance', 'Horde'].filter((_, i) => (i ? react % 4 : Math.floor(react / 4)) === REACT_CODE[-1]),
+  }]));
 }
 
 const DOMAINS = [
