@@ -1,7 +1,7 @@
 /**
  * The QuestSource of Tauracle_Data (Sources/TauracleData/Quests.lua) against the QuestieDB one it replaces, on the
  * installed QuestieDB loaded headlessly as one faction. The quests domain is compiled from that same load with no store
- * and no placement rule (compileQuests `places`)
+ * and no placement rule (compileQuests `places`), the flight masters QuestieDB leaves unflagged set aside
  * (so the answers can only differ by how the data is shipped), then both ports answer every method for a sample.
  * Usage: node tools/data/quests-parity.mjs [--faction Horde|Alliance] [--every <n>] [--addons <AddOns>] [--quests <Quests.lua>]
  */
@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { addonRoot, loadConfig } from '../config.mjs';
 import { globalAsJson } from '../lua.mjs';
-import { compileQuests, renderQuestsLua } from './quests.mjs';
+import { compileQuests, FLIGHT_MASTER_TITLE, renderQuestsLua } from './quests.mjs';
 
 const DRIVER = String.raw`
 local ns = __tauracle
@@ -108,6 +108,9 @@ export async function questParity({ addonsDir, faction = 'Horde', every = 10, zo
     lua.global.set('__every', every);
     await lua.doString(DRIVER);
     const out = await globalAsJson(lua, '__out');
+    const { a: theirs, b: ours } = out.flags.NpcsWithFlags;
+    const flagged = new Set(theirs.FLIGHT_MASTER.map((n) => n.id));
+    ours.FLIGHT_MASTER = ours.FLIGHT_MASTER.filter((n) => flagged.has(n.id) || !FLIGHT_MASTER_TITLE.test(n.subName ?? ''));
     const differences = [];
     let compared = 0;
     for (const kind of ['quests', 'npcs', 'items', 'drops', 'flags']) {

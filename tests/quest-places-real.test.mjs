@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
-import { HOME_MAPS, raceSide } from '../tools/data/quests.mjs';
+import { HOME_MAPS, homeSpawn, raceSide } from '../tools/data/quests.mjs';
 import { readArrowQuestData } from '../tools/route.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
@@ -67,3 +67,25 @@ for (const faction of ['Horde', 'Alliance']) {
     assert.deepEqual(bad.map((q) => `${q.id} ${q.name}: starts ${maps(q.starts).join('/')} ends ${maps(q.ends).join('/')}`), []);
   });
 }
+
+test('on real data, an escort starts where the NPC stands and not along the walk players saw him on', { skip }, async () => {
+  const quests = await questsOf('Horde');
+  for (const [id, uiMapId, x, y, name] of [[1393, 1435, 65.4, 18.2, 'Galen Goodward'], [6132, 1443, 33.9, 53.5, 'Melizza Brimbuzzle'],
+    [5821, 1443, 66.5, 37.5, 'Cork Gizelton'], [5943, 1443, 45.4, 75.3, 'Rigger Gizelton'], [898, 1413, 62, 55, 'Gilthares Firebough']]) {
+    const starts = quests.get(id)?.starts ?? [];
+    assert.deepEqual(starts.filter((p) => p.uiMapId !== uiMapId || Math.hypot(p.x * 100 - x, p.y * 100 - y) > 1).map((p) => `${p.x},${p.y}`), [], `${id} ${name}`);
+    assert.ok(starts.length, `${id} ${name} has a place`);
+  }
+});
+
+test('homeSpawn: the one database spawn a Forever record bears out, for a quest NPC only', () => {
+  const trail = [{ uiMapId: 1435, x: 65.4, y: 18.2 }, { uiMapId: 1435, x: 53, y: 29.6 }];
+  const record = (values) => ({ fields: { spawns: trail }, conflicts: [{ field: 'spawns', values: { 'wowhead-page': trail, ...values } }] });
+  const home = { 1435: [[65.47, 18.16]] };
+  const seen = { foreverdb: [{ uiMapId: 1435, x: 65.4, y: 18.2 }] };
+  assert.deepEqual(homeSpawn(record(seen), { questStarts: [1393] }, home), home);
+  assert.equal(homeSpawn(record(seen), {}, home), undefined, 'a mob keeps every place it was seen at');
+  assert.equal(homeSpawn(record({}), { questStarts: [1393] }, home), undefined, 'the database alone proves nothing');
+  assert.equal(homeSpawn(record({ foreverdb: [{ uiMapId: 1435, x: 40, y: 18.2 }] }), { questStarts: [1393] }, home), undefined, 'he moved');
+  assert.equal(homeSpawn(record(seen), { questStarts: [1393] }, { 1435: [[65.47, 18.16], [40, 40]] }), undefined, 'two spawns are two places');
+});

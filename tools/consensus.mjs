@@ -563,7 +563,12 @@ const TARGET_KINDS = new Set(['npc', 'object']);
 const nameWords = (name) => new Set(norm(name ?? '').split(/[^a-z0-9']+/).filter((w) => w.length >= 4).map((w) => w.replace(/'s$/, '').replace(/s$/, '')));
 const sharesWord = (a, b) => { const words = nameWords(b); return [...nameWords(a)].some((w) => words.has(w)); };
 
-export function pageObjectives(rows, questie = [], { spawnless = [], tooltip = null, sourceItems = [] } = {}) {
+/**
+ * The page's objectives, each with no id, or an id that cannot be its target, matched to the quest database's. A page
+ * credits a kill the game scripts to the quest's own giver or taker (`givers`, { kind, id, name }): such a row, when it does
+ * not name him, takes the one target left that shares a word with it.
+ */
+export function pageObjectives(rows, questie = [], { spawnless = [], tooltip = null, sourceItems = [], givers = [] } = {}) {
   const used = new Set();
   const free = (test) => questie.findIndex((x, i) => !used.has(i) && test(x));
   const copy = (x, o) => ({ kind: x.kind, id: x.id, name: x.name, ...(Number.isFinite(o.count) && { count: o.count }) });
@@ -584,6 +589,12 @@ export function pageObjectives(rows, questie = [], { spawnless = [], tooltip = n
       if (i >= 0) used.add(i);
       filled.add(k);
     } else if (o.id != null && !questie.some((x) => x.id === o.id && x.kind === o.kind)) {
+      const credited = givers.some((g) => objectiveKey(g) === objectiveKey(o) && g.name && !sharesWord(g.name, o.name)) ? questie.map((_, i) => i).filter((i) => !used.has(i) && questie[i].id != null && TARGET_KINDS.has(questie[i].kind) && sharesWord(questie[i].name, o.name)) : [];
+      if (credited.length === 1) {
+        used.add(credited[0]);
+        out[k] = copy(questie[credited[0]], o);
+        return;
+      }
       const i = free((x) => x.id == null && sameName(x.name, o.name));
       if (i < 0 || listedRows(o.name) > 1) return;
       used.add(i);
@@ -688,7 +699,8 @@ const byMapOver = (points, baseline = []) => [...points, ...baseline.filter((p) 
 export function decideQuest({ questId, wowhead, game, questie, foreverdb, players = null, itemSpots = {}, uiMaps = null, tooltip = null, evidence = NO_EVIDENCE, observedFile = 'data/observed/quests.json' }) {
   const q = questie ? fromQuestie(questie) : null;
   const named = [...(wowhead?.objectives ?? []), ...(q?.objectives ?? [])];
-  const listed = wowhead ? pageObjectives(wowhead.objectives, q?.objectives, { spawnless: wowhead.spawnless, tooltip, sourceItems: q?.sourceItems }) : [];
+  const givers = [wowhead?.start, wowhead?.end].filter((e) => e?.id != null);
+  const listed = wowhead ? pageObjectives(wowhead.objectives, q?.objectives, { spawnless: wowhead.spawnless, tooltip, sourceItems: q?.sourceItems, givers }) : [];
   const g = game ? fromGame(game, named) : null;
   const wh = wowhead ? { url: wowhead.url, checkedAt: wowhead.checkedAt } : null;
   const gm = game ? { file: observedFile, checkedAt: seenDate(game.seenAt) } : null;

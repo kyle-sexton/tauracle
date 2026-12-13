@@ -26,7 +26,7 @@ export const KINDS = Object.keys(FIELDS);
 const BUILT_FIELDS = { quest: new Set(['xp', 'objectiveCounts', 'startMaps', 'endMaps']), item: new Set(['rewardOf']) };
 const QUESTIE_FIELDS = Object.fromEntries(Object.entries(FIELDS).map(([kind, list]) => [kind, list.filter((f) => !BUILT_FIELDS[kind]?.has(f))]));
 const FLIGHT_MASTER = 8;
-const FLIGHT_MASTER_TITLE = /^(?:Wind Rider Master|Gryphon Master|Hippogryph Master|Bat Handler|Flight Master)$/;
+export const FLIGHT_MASTER_TITLE = /^(?:Wind Rider Master|Gryphon Master|Hippogryph Master|Bat Handler|Flight Master)$/;
 const LIBRARY = { quest: 'Quest', npc: 'Npc', object: 'Object', item: 'Item' };
 export const OBJECT_NAMES = ['Mailbox'];
 
@@ -150,6 +150,20 @@ const storeSpawns = (record) => {
   return Object.keys(out).length ? out : undefined;
 };
 
+/** Judgment, map percent: two sources' points this near are one place. */
+const HOME_RADIUS = 3;
+const HOME_SOURCES = ['foreverdb', 'eglink'];
+
+/** A quest NPC's one database spawn (`byMap`) that a record of Forever bears out, undefined otherwise: the store's winner lists every place players saw an escort along his walk. */
+export function homeSpawn(record, row, byMap) {
+  const [[uiMapId, points] = [], ...more] = Object.entries(byMap);
+  if (more.length || points?.length !== 1 || !(list(row.questStarts).length || list(row.questEnds).length)) return undefined;
+  const values = record?.conflicts?.find((c) => c.field === 'spawns')?.values ?? {};
+  const [x, y] = points[0];
+  const borneOut = HOME_SOURCES.some((s) => (values[s] ?? []).some((p) => p.uiMapId === Number(uiMapId) && Math.hypot(p.x - x, p.y - y) <= HOME_RADIUS));
+  return borneOut ? byMap : undefined;
+}
+
 const CHANGE_LINES = { level: /^Level (\d+) instead of \d+$/, minLevel: /^Requires level (\d+) instead of \d+$/ };
 const WOWHEAD = ['wowhead-page', 'wowhead-list', 'wowhead-tooltip'];
 
@@ -181,14 +195,16 @@ export function requiredByName(record) {
 
 /**
  * A QuestieDB quest row's required amount per objective ({ 'creature:id' | 'object:id' | 'item:id' | 'killcredit:id':
- * count }), by the objective's own text or its NPC, object or item name in `rows`; undefined when the store names none.
+ * count }), by the objective's own text or its NPC, object or item name in `rows`, or by standing alone on both sides
+ * (a kill the log words its own way, "Rog'mar Trainee fed"); undefined when the store names none.
  */
 export function objectiveCounts(record, row, rows) {
   const required = requiredByName(record);
   if (!required.size) return undefined;
   const o = row.objectives, out = {};
+  const alone = required.size === 1 && [1, 2, 3, 4, 5, 6].flatMap((i) => list(at(o, i))).length === 1 ? [...required.values()][0] : undefined;
   const put = (kind, id, ...names) => {
-    const count = names.map(nameKey).filter(Boolean).map((n) => required.get(n)).find((c) => c !== undefined);
+    const count = names.map(nameKey).filter(Boolean).map((n) => required.get(n)).find((c) => c !== undefined) ?? alone;
     if (id != null && count !== undefined) out[`${kind}:${id}`] = count;
   };
   for (const x of list(at(o, 1))) put('creature', at(x, 1), at(x, 2), rows.npc.get(at(x, 1))?.name);
@@ -229,7 +245,8 @@ function factionRows(q, { store, areaToMap, stats, entrances, cycles = [], place
     r.name = win('npc', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
     r.minLevel = win('npc', 'minLevel', positive(storeWinner(s, 'minLevel'))) ?? r.minLevel;
     r.maxLevel = win('npc', 'maxLevel', positive(storeWinner(s, 'level'))) ?? r.maxLevel;
-    r.spawns = packedSpawns(win('npc', 'spawns', storeSpawns(s)) ?? onMaps(r.spawns, areaToMap, entrances));
+    const listed = onMaps(r.spawns, areaToMap, entrances);
+    r.spawns = packedSpawns(homeSpawn(s, r, listed) ?? win('npc', 'spawns', storeSpawns(s)) ?? listed);
     r.waypoints = packedPaths(r.waypoints, areaToMap);
     if (r.spawns && FLIGHT_MASTER_TITLE.test(r.subName ?? '') && !hasBit(r.npcFlags ?? 0, FLIGHT_MASTER)) {
       r.npcFlags = win('npc', 'npcFlags', (r.npcFlags ?? 0) + FLIGHT_MASTER);

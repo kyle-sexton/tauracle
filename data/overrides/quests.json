@@ -412671,28 +412671,6 @@
           "y": 0.452
         }
       ]
-    },
-    "objectives": {
-      "checkedAt": "2026-12-05T12:30:36.653Z",
-      "others": {
-        "questie": [
-          {
-            "id": 259046,
-            "kind": "npc",
-            "name": "Freshwater Crocolisk"
-          }
-        ]
-      },
-      "page": "quest=95955",
-      "source": "wowhead",
-      "value": [
-        {
-          "count": 10,
-          "id": 263190,
-          "kind": "npc",
-          "name": "Freshwater Crocolisk impaled"
-        }
-      ]
     }
   },
   "95975": {

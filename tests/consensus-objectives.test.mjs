@@ -39,6 +39,16 @@ test('a page entry and the QuestieDB event of the same name are one objective, u
   assert.equal(pageObjectives(rows, questie, { tooltip: twice }).filter((o) => o.name === 'Panacea administered').length, 1);
 });
 
+test('a kill credited to the quest\'s own giver is of the mob the other source names, unless the row names the giver', () => {
+  const rows = [{ kind: 'npc', id: 263190, name: 'Freshwater Crocolisk impaled', count: 10 }];
+  const questie = [{ kind: 'npc', id: 259046, name: 'Freshwater Crocolisk' }];
+  const tanjani = { kind: 'npc', id: 263190, name: "Tan'jani" };
+  assert.deepEqual(pageObjectives(rows, questie, { givers: [tanjani] }), [{ kind: 'npc', id: 259046, name: 'Freshwater Crocolisk', count: 10 }]);
+  assert.deepEqual(brief(pageObjectives(rows, questie)), ['npc:263190'], 'another NPC may be the credit');
+  const sully = { kind: 'npc', id: 260146, name: 'Sully' };
+  assert.deepEqual(brief(pageObjectives([{ kind: 'npc', id: 260146, name: 'Speak with Sully', count: 1 }], [{ kind: 'npc', id: 260271, name: 'Sully' }], { givers: [sully] })), ['npc:260146']);
+});
+
 test('a page event the quest log does not list, and an item QuestieDB provides, are no objective', () => {
   const rows = [
     { kind: 'event', id: null, name: 'Explore Zone', count: 1 },
