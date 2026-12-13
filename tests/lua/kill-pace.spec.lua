@@ -110,10 +110,32 @@ describe("The seconds a kill takes, from the character's own kills", function()
     expect(pace() > 18).to_equal(true)
   end)
 
-  it("leaves out the break after a chain and a kill of an elite or of a mob never seen", function()
+  it("leaves out each break between chains, however many", function()
+    reset()
+    for _ = 1, 12 do
+      kill("Galak Scout", 28, 900)
+      kill("Galak Scout", 28, 900)
+      kill("Galak Scout", 28, 20)
+    end
+    expect(pace()).to_equal(20)
+    for _ = 1, 24 do
+      now = now + 900
+      dies("Galak Scout", 185)
+    end
+    expect(pace()).to_equal(20)
+  end)
+
+  it("follows him as he gets quicker: only the last fifty kills count", function()
+    reset()
+    grind(80, 60)
+    expect(pace()).to_equal(60)
+    grind(50, 20)
+    expect(pace()).to_equal(20)
+  end)
+
+  it("leaves out a kill of an elite or of a mob never seen", function()
     reset()
     grind(12, 20)
-    kill("Galak Scout", 28, 900)
     for _ = 1, 12 do kill("Steelsnap", 30, 90, "elite") end
     target = nil
     for _ = 1, 12 do
