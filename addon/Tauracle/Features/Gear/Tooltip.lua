@@ -6,24 +6,47 @@ local GREEN, GREY, RED = { 0.2, 1, 0.2 }, { 0.6, 0.6, 0.6 }, { 1, 0.3, 0.3 }
 
 local GearTooltip = { seen = {} }
 
+local HAND = { INVTYPE_2HWEAPON = "two-hand", INVTYPE_WEAPON = "one-hand", INVTYPE_WEAPONMAINHAND = "main-hand" }
+
+local function uncounted(v)
+  local parts = {}
+  local function add(text, ...) parts[#parts + 1] = "; " .. string.format(text, ...) end
+  if v.effect then add("its effect is not counted") end
+  if v.random then add("its random stats are not counted") end
+  if v.wornEffect then add("the effect of %s is not counted", v.versus or "?") end
+  if v.dps then add("wand damage is not counted: %.1f a second, yours %.1f", v.dps, v.wornDps or 0) end
+  if v.train then add("train %s first", v.train) end
+  return table.concat(parts)
+end
+
 function GearTooltip.Line(v)
   if v.pending then return "Tauracle: reading item data, hover again", GREY end
-  if not v.usable then return "Tauracle: you can't use this", RED end
+  if not v.usable then return "Tauracle: not for your class or spec", RED end
   if not v.score then return "Tauracle: no scale in your plan yet", GREY end
   local mark = v.provenance and v.provenance.trust == "unverified" and " (unverified)" or ""
   local scale = v.scale or "?"
-  if v.trinket then return string.format("Tauracle: trinkets get no verdict (%s)%s", scale, mark), GREY end
+  if v.trinket then
+    return string.format("Tauracle: %s get no verdict%s (%s)%s", v.relic and "relics" or "trinkets",
+      v.emptySlot and ", but a slot for it is empty" or "", scale, mark), GREY
+  end
+  if v.wrongArmor then return "Tauracle: armor for your class from level " .. (v.armorFrom or "?"), GREY end
+  if v.notYet then return string.format("Tauracle: train %s to use this (%s)%s", v.train, scale, mark), GREY end
+  if v.wrongHand then
+    local twoHand = v.equipLoc == "INVTYPE_2HWEAPON"
+    return string.format("Tauracle: %s scores %.1f, %s %.1f; not compared (%s)%s", HAND[v.equipLoc] or "off-hand", v.score,
+      twoHand and "what you hold" or "your two-hand weapon", v.equippedScore, scale, mark), GREY
+  end
   if v.equipped then return string.format("Tauracle: equipped (%s)%s", scale, mark), GREY end
   if v.isUpgrade or v.fromLevel then
     local upgrade, color = "upgrade", GREEN
     if v.fromLevel then upgrade, color = "upgrade from level " .. v.fromLevel, GREY end
-    if v.emptySlot then return string.format("Tauracle: %s, fills an empty slot (%s)%s", upgrade, scale, mark), color end
+    if v.emptySlot then return string.format("Tauracle: %s, fills an empty slot (%s)%s%s", upgrade, scale, mark, uncounted(v)), color end
     if v.percent then
-      return string.format("Tauracle: %s +%.1f%% vs %s (%s)%s", upgrade, 100 * v.percent, v.versus or "?", scale, mark), color
+      return string.format("Tauracle: %s +%.1f%% vs %s (%s)%s%s", upgrade, 100 * v.percent, v.versus or "?", scale, mark, uncounted(v)), color
     end
-    return string.format("Tauracle: %s vs %s (%s)%s", upgrade, v.versus or "?", scale, mark), color
+    return string.format("Tauracle: %s vs %s (%s)%s%s", upgrade, v.versus or "?", scale, mark, uncounted(v)), color
   end
-  return string.format("Tauracle: not an upgrade (%s)%s", scale, mark), GREY
+  return string.format("Tauracle: not an upgrade (%s)%s%s", scale, mark, uncounted(v)), GREY
 end
 
 local SUFFIX_FIELD, BONUS_COUNT_FIELD = 7, 13

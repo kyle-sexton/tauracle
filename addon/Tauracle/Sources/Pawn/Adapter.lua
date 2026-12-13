@@ -101,6 +101,11 @@ function ItemValue:CanUse(item)
   return true
 end
 
+function ItemValue:CountsRangedDamage()
+  local w = weights()
+  return w and (w.RangedDps or w.Dps) ~= nil
+end
+
 function ItemValue:CanDualWield()
   local w = weights()
   if not w then return nil end

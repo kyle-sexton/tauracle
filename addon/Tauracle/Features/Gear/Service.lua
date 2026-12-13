@@ -13,6 +13,13 @@ local SLOTS = {
 local ONE_HAND = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
 local MAIN_HAND, OFF_HAND = 16, 17
 local ARMOR, WEAPON = 4, 2
+local WAND = 19
+local WEAPON_SKILL = {
+  [0] = { 44, "Axes" }, [1] = { 172, "Two-Handed Axes" }, [2] = { 45, "Bows" }, [3] = { 46, "Guns" }, [4] = { 54, "Maces" },
+  [5] = { 160, "Two-Handed Maces" }, [6] = { 229, "Polearms" }, [7] = { 43, "Swords" }, [8] = { 55, "Two-Handed Swords" },
+  [10] = { 136, "Staves" }, [13] = { 473, "Fist Weapons" }, [15] = { 173, "Daggers" }, [16] = { 176, "Thrown" },
+  [18] = { 226, "Crossbows" }, [WAND] = { 228, "Wands" },
+}
 local THRESHOLD = 1.005
 
 local function contains(list, value)
@@ -59,6 +66,13 @@ local function judge(verdict, better, from)
   return verdict
 end
 
+local function untrained(info)
+  local skill = info.classId == WEAPON and WEAPON_SKILL[info.subclassId]
+  if not skill or api.SkillRank(skill[1]) then return nil end
+  for _, other in pairs(WEAPON_SKILL) do if api.SkillRank(other[1]) then return skill[2] end end
+  return nil
+end
+
 local function wrongHandedness(equipLoc)
   if not (ONE_HAND[equipLoc] or equipLoc == "INVTYPE_2HWEAPON") then return false end
   local held = api.EquippedLink(MAIN_HAND) or api.EquippedLink(OFF_HAND)
@@ -69,13 +83,38 @@ local function wrongHandedness(equipLoc)
 end
 
 local function slotsFor(equipLoc)
-  if equipLoc == "INVTYPE_WEAPON" and ask("CanDualWield") == false then return { MAIN_HAND } end
+  if equipLoc == "INVTYPE_WEAPON" and (ask("CanDualWield") == false or not api.CanDualWield()) then return { MAIN_HAND } end
   return SLOTS[equipLoc]
+end
+
+local function worn(slots)
+  local held = {}
+  for _, slot in ipairs(slots) do
+    local link = api.EquippedLink(slot)
+    if link then
+      local item = ns.ItemReader.Read(unenchanted(link))
+      if not item then return nil end
+      local value = score(item)
+      held[#held + 1] = { value = value and value.value or 0, link = link, item = item }
+    end
+  end
+  return held
+end
+
+local function wandDps(item)
+  if item.classId ~= WEAPON or item.subclassId ~= WAND or ask("CountsRangedDamage") then return nil end
+  return ns.ItemReader.Scored(item).DPS or item.stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT
+end
+
+local function settled(v)
+  if not v.usable or v.isUpgrade or v.fromLevel or v.equipped or v.trinket or v.wrongArmor then return true end
+  if v.wrongHand then return v.score <= v.equippedScore end
+  return not (v.effect or v.random or (v.dps or 0) > (v.wornDps or 0))
 end
 
 local Gear = {}
 
-function Gear:EvaluateItem(link)
+local function evaluate(link)
   local info = api.ItemInfo(link)
   if not (info and SLOTS[info.equipLoc]) then return nil end
   local plan = ns.Plan:Get()
@@ -90,23 +129,32 @@ function Gear:EvaluateItem(link)
     verdict.scale = label and label.value or verdict.scale
   end
   verdict.usable = verdict.usable and ask("CanUse", item) ~= false
-  if info.equipLoc == "INVTYPE_TRINKET" then verdict.trinket = true return verdict end
+  verdict.effect, verdict.random = item.effect, item.random
+  if info.equipLoc == "INVTYPE_TRINKET" or info.equipLoc == "INVTYPE_RELIC" then
+    verdict.trinket, verdict.relic = true, info.equipLoc == "INVTYPE_RELIC" or nil
+    for _, slot in ipairs(SLOTS[info.equipLoc]) do if not api.EquippedLink(slot) then verdict.emptySlot = true end end
+    return verdict
+  end
   if not verdict.usable then return verdict end
   local armorFrom = bestArmorFrom(info)
-  if not armorFrom or armorFrom > (api.PlayerLevel() or 1) then verdict.wrongArmor = true return verdict end
-  if wrongHandedness(info.equipLoc) then verdict.wrongHand = true return verdict end
-
-  local slots, held = slotsFor(info.equipLoc), {}
-  for _, slot in ipairs(slots) do
-    local link2 = api.EquippedLink(slot)
-    if link2 then
-      local other = ns.ItemReader.Read(unenchanted(link2))
-      if not other then verdict.pending = true return verdict end
-      if other.link == item.link then verdict.equipped = true return verdict end
-      local value = score(other)
-      held[#held + 1] = { value = value and value.value or 0, link = link2 }
-    end
+  if not armorFrom or armorFrom > (api.PlayerLevel() or 1) then verdict.wrongArmor, verdict.armorFrom = true, armorFrom return verdict end
+  verdict.train = untrained(info)
+  local slots = wrongHandedness(info.equipLoc) and { MAIN_HAND, OFF_HAND } or slotsFor(info.equipLoc)
+  local held = worn(slots)
+  if not held then verdict.pending = true return verdict end
+  if wrongHandedness(info.equipLoc) then
+    verdict.wrongHand, verdict.equipLoc, verdict.equippedScore, verdict.versus = true, info.equipLoc, 0, api.ItemName(held[1].link)
+    for _, h in ipairs(held) do verdict.equippedScore = verdict.equippedScore + h.value end
+    return verdict
   end
+  if info.equipLoc == "INVTYPE_WEAPONOFFHAND" and not api.CanDualWield() then
+    verdict.train, verdict.notYet = "Dual Wield", true
+    return verdict
+  end
+  for _, h in ipairs(held) do
+    if h.item.link == item.link or (item.unique and h.item.itemId == item.itemId) then verdict.equipped = true return verdict end
+  end
+  verdict.dps = wandDps(item)
   if #held < #slots then
     verdict.emptySlot, verdict.equippedScore = true, 0
     return judge(verdict, answer.value > 0, required)
@@ -114,8 +162,15 @@ function Gear:EvaluateItem(link)
   local weakest = held[1]
   for _, h in ipairs(held) do if h.value < weakest.value then weakest = h end end
   verdict.equippedScore, verdict.versus = weakest.value, api.ItemName(weakest.link)
+  verdict.wornEffect, verdict.wornDps = weakest.item.effect, wandDps(weakest.item)
   if weakest.value > 0 then verdict.percent = (answer.value - weakest.value) / weakest.value end
   return judge(verdict, answer.value > weakest.value * THRESHOLD, required)
+end
+
+function Gear:EvaluateItem(link)
+  local verdict = evaluate(link)
+  if verdict and verdict.score and not verdict.pending then verdict.unsettled = not settled(verdict) or nil end
+  return verdict
 end
 
 local function beats(v, gain, advice)
@@ -125,13 +180,14 @@ local function beats(v, gain, advice)
 end
 
 function Gear:AdviseRewards(questId, links)
-  local advice = { questId = questId, upgrades = {}, trinkets = {} }
+  local advice = { questId = questId, upgrades = {}, trinkets = {}, unsettled = {} }
   local priciest, price = nil, 0
   for index, link in ipairs(links) do
     local v = self:EvaluateItem(link)
     if v and v.trinket then advice.trinkets[#advice.trinkets + 1] = index end
+    if v and v.unsettled then advice.unsettled[#advice.unsettled + 1] = index end
     if v and (v.isUpgrade or v.fromLevel) then
-      local gain = v.percent or math.huge
+      local gain = v.score - v.equippedScore
       advice.upgrades[#advice.upgrades + 1] = { index = index, itemId = v.itemId, percent = v.percent, fromLevel = v.fromLevel }
       if beats(v, gain, advice) then advice.best, advice.bestGain, advice.bestFrom = index, gain, v.fromLevel end
     end

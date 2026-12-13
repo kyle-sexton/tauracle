@@ -52,7 +52,7 @@ local EFFECTS = { "^Equip: ", "^Use: ", "^Chance on hit: ", "^Set: ", "^%(%d+%) 
 local SCHOOL_DAMAGE = "^Equip: Increases damage done by (%a+) spells and effects by up to " .. NUMBER .. "%.$"
 
 local DEFAULT_FORMATS = { damage = "%s - %s Damage", singleDamage = "%s Damage", schoolDamage = "%s - %s %s Damage", speed = "Speed",
-  random = "<Random additional stats>" }
+  random = "<Random additional stats>", unique = "Unique", uniqueEquipped = "Unique-Equipped" }
 
 local function toPattern(format, captures)
   local marked = format:gsub("%%%d?%$?[sd]", "\1")
@@ -74,7 +74,7 @@ local function patternsFor(formats)
     damage = toPattern(f.damage, { "([%d%.,]+)", "([%d%.,]+)" }),
     schoolDamage = toPattern(f.schoolDamage, { "([%d%.,]+)", "([%d%.,]+)", "%a+" }),
     singleDamage = toPattern(f.singleDamage, { "([%d%.,]+)" }),
-    random = f.random,
+    random = f.random, unique = { [f.unique] = true, [f.uniqueEquipped] = true },
     speed = "^" .. f.speed:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0") .. " ([%d%.,]+)$",
   }
 end
@@ -93,7 +93,7 @@ local ItemReader = {}
 
 function ItemReader.FromLines(lines, stats, formats)
   local p = patternsFor(formats)
-  local found, weapon, effect, random = {}, {}, nil, nil
+  local found, weapon, effect, random, unique = {}, {}, nil, nil, nil
   local function add(key, value) found[key] = (found[key] or 0) + number(value) end
   for _, line in ipairs(lines or {}) do
     local left, right = line.left or "", line.right or ""
@@ -116,12 +116,13 @@ function ItemReader.FromLines(lines, stats, formats)
     if school and SCHOOL[school] then add(SCHOOL[school], amount) counted = true end
     local healing, damage = left:match(HEALING_AND_DAMAGE)
     if healing then add(HEALING, healing) add(SPELL_DAMAGE, damage) counted = true end
+    if p.unique[left] then unique = true end
     if left == p.random then random = true elseif not counted and isEffect(left) then effect = true end
   end
   for key, value in pairs(found) do
     if not present(stats, key) then stats[key] = value end
   end
-  return weapon.min and weapon.speed and weapon or nil, effect, random
+  return weapon.min and weapon.speed and weapon or nil, effect, random, unique
 end
 
 local cache = {}
@@ -133,7 +134,7 @@ function ItemReader.Read(link)
   local stats = api.ItemStats(link)
   if not stats then return nil end
   local item = { link = link, itemId = info.itemId, equipLoc = info.equipLoc, classId = info.classId, subclassId = info.subclassId, stats = stats }
-  item.weapon, item.effect, item.random = ItemReader.FromLines(api.ItemTooltipLines(link), stats, api.ItemTextFormats())
+  item.weapon, item.effect, item.random, item.unique = ItemReader.FromLines(api.ItemTooltipLines(link), stats, api.ItemTextFormats())
   cache[link] = item
   return item
 end
