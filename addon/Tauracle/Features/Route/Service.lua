@@ -710,7 +710,7 @@ local function sideWorth(q, ctx, player, w)
     local c = Fill and info and Fill.Candidate(q, api.IsQuestComplete(q) and "turnin" or "complete", info,
       { look = fillLook(ctx.level), player = player, ctx = ctx })
     local a = not api.IsQuestComplete(q) and holds and holds:Assess(q, ctx.level) or nil
-    w.worth[q] = { perMinute = c and c.perMinute or 0, risky = (a and T and a.score >= T.SOLO_MAX * T.WARN_SHARE) or nil }
+    w.worth[q] = { perMinute = c and c.perMinute or 0, risky = (a and T and a.score >= T.SOLO_MAX * T.WARN_SHARE) or (c and c.warning ~= nil) or nil }
   end
   return w.worth[q]
 end
@@ -1449,7 +1449,9 @@ local function careful(step, ctx, point)
       lines[#lines + 1] = warning.text
     end
   end
-  lines[#lines + 1] = point and ns.ThreatHolds and ns.ThreatHolds:Nearby(point, ctx.level, ctx.faction) or nil
+  local near, mob
+  if point and ns.ThreatHolds then near, mob = ns.ThreatHolds:Nearby(point, ctx.level, ctx.faction) end
+  if near and not string.find(table.concat(lines, "\n"), mob, 1, true) then lines[#lines + 1] = near end
   return #lines > 0 and lines or nil
 end
 

@@ -53,6 +53,8 @@ local function strength(mob, playerLevel)
   return rank[1] * scale, rank[2] * scale
 end
 
+function Threat.Health(mob, playerLevel) return (strength(mob, playerLevel)) end
+
 function Threat.Score(mobs, playerLevel)
   local list = {}
   for i, m in ipairs(mobs) do
@@ -169,7 +171,7 @@ function Threat.Standing(input)
   end
   for _, p in ipairs(patrolsNear(input, {})) do consider(p.npcId, p.yards) end
   local pull = npc and Threat.Pull({ target = npc, spot = spot, width = w, height = h, level = level, faction = input.faction, source = source }) or nil
-  if pull and pull.target.maxLevel ~= stands then pull.target = setmetatable({ maxLevel = stands }, { __index = pull.target }) end
+  if pull and pull.target.maxLevel ~= stands then pull.target = setmetatable({ minLevel = stands, maxLevel = stands }, { __index = pull.target }) end
   return pull
 end
 

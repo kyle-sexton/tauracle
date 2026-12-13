@@ -664,6 +664,15 @@ describe("Aggregate warnings", function()
     expect(careful(step)).to_be_nil()
   end)
 
+  it("names it once when the step's own warning already does", function()
+    local step = stepFor("complete", 101)
+    local said = "Kolkar Bloodcharger (elite) is level 15 (+2): start it at full health."
+    local guarded = setmetatable({ warnings = { said } }, { __index = step })
+    stand(at(step, 900, 10))
+    reset(13)
+    expect(careful(guarded)).to_equal({ said })
+  end)
+
   it("names a normal mob by its pull, not by its level alone", function()
     local step = stepFor("complete", 101)
     reset(13)

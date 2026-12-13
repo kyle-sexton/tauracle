@@ -39,7 +39,7 @@ local function soloMax()
   return T and T.SOLO_MAX * T.TankShare(api.PlayerClass(), function(spellId) return api.KnownSpell and api.KnownSpell(spellId) end)
 end
 
-local function holdMax()
+function Holds:Max()
   local P, solo = ns.RoutePort, soloMax()
   return solo and solo * ((P and P.Goal(ns.Plan:Goal()).holdShare) or 1)
 end
@@ -48,7 +48,7 @@ function Holds:Assess(q, level)
   level = level or api.PlayerLevel() or 1
   local faction = api.PlayerFaction()
   local kills, info, open = openKills(q)
-  local max = holdMax()
+  local max = self:Max()
   local key = q .. ":" .. level .. ":" .. tostring(faction) .. ":" .. open .. ":" .. tostring(max)
   if self.assessed[key] == nil then
     local a = #kills > 0 and ns.Threat and ns.Mobs and ns.Threat.Quest(kills, { level = level, faction = faction, source = ns.Mobs,
@@ -67,9 +67,11 @@ function Holds:Nearby(point, level, faction)
   local key = table.concat({ "near", point.uiMapId, point.x, point.y, level, tostring(faction), max }, ":")
   if self.assessed[key] == nil then
     local pull = T.Standing({ spot = point, width = w, height = h, level = level, faction = faction, source = source })
-    self.assessed[key] = pull and T.PullScore(pull, level) > max and T.Nearby(pull) or false
+    self.assessed[key] = pull and T.PullScore(pull, level) > max and pull or false
   end
-  return self.assessed[key] or nil
+  local pull = self.assessed[key]
+  if not pull then return nil end
+  return T.Nearby(pull), pull.target.name
 end
 
 function Holds:Held(q)
