@@ -99,9 +99,11 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
   });
 
   test('an accept no level in reach frees is passed; one held for a while stays', async () => {
-    const prison = await h.element('accept', 544, 30);
-    assert.equal(prison.why, 'threat', 'Prison Break In (544) at 30: Ricter stands in the internment camp among its Dalaran guards');
-    assert.equal(prison.back, true, 'no level in reach frees it');
+    const guard = await h.element('accept', 556, 30);
+    assert.equal(guard.why, 'threat', 'quest 556 at 30: its arrow leads beside a level 55 Kirin Tor Guard');
+    assert.equal(guard.back, true, 'no level in reach frees it');
+    const prison = await h.assess(544, 30);
+    assert.equal(prison.held, true, `Prison Break In (544) at 30: Ricter stands in the internment camp among its Dalaran guards: ${prison.text}`);
     const reaver = await h.element('accept', 1104, 30);
     assert.equal(reaver.status, 'open', 'Salt Flat Venom (1104) is no longer held past grey: Vile Sting, its pull\'s worst add, is a rare elite (store classification 2), one creature over its points');
     assert.ok(!(await h.assess(1104, 30)).adds.some((a) => a.name === 'Vile Sting'));

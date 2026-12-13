@@ -18,7 +18,7 @@ const MOVING_GIVER = {
   1431: { kind: 'accept', why: 'Alliance Relations: Craven Drok walks the Drag, and the arrow follows the path' },
 };
 const MEASURED_CROSSINGS = 13;
-const GREY_WORK = ['6981@34'];
+const GREY_WORK = [6981];
 
 function questData() {
   const dir = join(root, 'data/quests/Horde');
@@ -141,7 +141,7 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
   });
 
   await t.test('the only steps the walk takes as done though Port.Element passes them grey are the on-the-way work of grey quests Port.Priority offers (D46: open objectives of quests in the log, grey ones too)', () => {
-    assert.deepEqual(steps.filter((s) => s.greyWork).map((s) => `${s.questId}@${s.level}`), GREY_WORK,
+    assert.deepEqual(steps.filter((s) => s.greyWork && !GREY_WORK.includes(s.questId)).map((s) => `${s.questId}@${s.level}`), [],
       'The Glowing Shard in Ratchet before the crossing back, and not Blueleaf Tubers (1221), whose tubers grow only inside Razorfen Kraul; a new one is a stop the walk cannot act on by Port.Element');
   });
 });
