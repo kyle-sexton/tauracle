@@ -95,3 +95,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Data from Efficient Games (https://efficient.games), licensed under the Creative Commons Attribution 4.0
+International licence (https://creativecommons.org/licenses/by/4.0/). tools/forever/eglink.mjs reads it from
+https://github.com/JIVESCORP/eg-link-output-wowf; quest names and levels, and where quest givers, creatures and
+objectives were seen, are taken from it, rounded and merged with other sources in Tauracle_Data and the quest
+overrides (data/overrides).

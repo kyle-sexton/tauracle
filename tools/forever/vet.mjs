@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { repoRoot } from '../config.mjs';
 
 export const AUTHORITY_PATH = join(repoRoot, 'data', 'authority.json');
-export const RULE_KEYS = Object.freeze(['order', 'agreement', 'unlisted', 'tiebreak', 'baseline', 'fillPoints']);
+export const RULE_KEYS = Object.freeze(['order', 'agreement', 'uncounted', 'unlisted', 'tiebreak', 'baseline', 'fillPoints']);
 const TIEBREAK_KEYS = Object.freeze(['kind', 'witness', 'flag', 'prefer', 'over', 'label']);
 
 export class AuthorityError extends Error {
@@ -31,6 +31,7 @@ function checkRule(rule, at, fail) {
     seen.add(name);
   }
   if (rule.agreement !== undefined && typeof rule.agreement !== 'boolean') fail(`${at}.agreement`, 'must be true or false');
+  if (rule.uncounted !== undefined && !(Array.isArray(rule.uncounted) && rule.uncounted.every((c) => seen.has(c)))) fail(`${at}.uncounted`, 'must be an array of sources in the order');
   if (rule.unlisted !== undefined && !['last', 'ignore'].includes(rule.unlisted)) fail(`${at}.unlisted`, 'must be "last" or "ignore"');
   if (rule.fillPoints !== undefined && typeof rule.fillPoints !== 'boolean') fail(`${at}.fillPoints`, 'must be true or false');
   if (rule.baseline !== undefined && !seen.has(rule.baseline)) fail(`${at}.baseline`, `"${rule.baseline}" is not in the order`);
@@ -47,6 +48,7 @@ function checkRule(rule, at, fail) {
   return Object.freeze({
     tiers: Object.freeze(tiers.map((t) => Object.freeze([...t]))),
     agreement: rule.agreement ?? true,
+    uncounted: Object.freeze([...(rule.uncounted ?? [])]),
     unlisted: rule.unlisted ?? 'last',
     tiebreak: Object.freeze((rule.tiebreak ?? []).map((t) => Object.freeze({ ...t, label: t.label ?? `${t.witness} ${t.flag} agrees with ${t.prefer}` }))),
     baseline: rule.baseline ?? null,
@@ -64,6 +66,8 @@ function checkRule(rule, at, fail) {
  *              (listed in preference order). Required, no source twice.
  *   agreement  true: within the best tier present, the value most other sources agree with wins; a tie is unresolved.
  *              false: the tier's first source wins and any disagreement inside the tier is unresolved.
+ *   uncounted  sources in the order whose agreement is not counted: their rows repeat another source's, or are measured
+ *              wrong in a pattern.
  *   unlisted   "last" (default): a source the order lacks ranks after every listed one, each its own tier, by name.
  *              "ignore": such a source never takes part.
  *   tiebreak   [{ kind: "witness", witness, flag, prefer, over, label }]: when `over` won, `prefer` disagrees with it,
@@ -149,7 +153,7 @@ export function decide(rule, candidates, compare) {
   const topTier = ranked.filter((s) => tierOf(s) === tierOf(winner));
   if (topTier.some((s) => s !== winner && compare(winner, s) === true)) {
     if (rule.agreement) {
-      const support = (s) => ranked.filter((o) => o !== s && compare(s, o) === false).length;
+      const support = (s) => ranked.filter((o) => o !== s && !rule.uncounted.includes(o) && compare(s, o) === false).length;
       const scored = topTier.map((s) => [s, support(s)]);
       const best = Math.max(...scored.map(([, n]) => n));
       const leaders = scored.filter(([, n]) => n === best).map(([s]) => s);
