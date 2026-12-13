@@ -47,6 +47,16 @@ function Rewards:Clear()
   end
 end
 
+local function unscored(advice)
+  local open = {}
+  for _, list in ipairs({ advice.unsettled or {}, advice.trinkets }) do
+    for _, index in ipairs(list) do open[#open + 1] = index end
+  end
+  table.sort(open)
+  if #open == 0 then return nil end
+  return "the score does not settle " .. table.concat(open, " and ") .. " (hover to see why)"
+end
+
 function Rewards:Advise(announce)
   self:Clear()
   if not ns.Features:IsOn("rewardHighlight") then return end
@@ -62,8 +72,7 @@ function Rewards:Advise(announce)
     if guide then self:Mark(guide, "guide") end
   end)
   if not announce then return end
-  local open = table.concat(advice.unsettled or {}, " and ")
-  if open ~= "" then open = "the score does not settle " .. open .. " (hover to see why)" end
+  local open = unscored(advice)
   if guide and guide ~= advice.best then
     ns.Notices:Say(string.format("Tauracle: the route's guide takes reward %d, %s", guide, api.ItemName(links[guide]) or "?"))
   end
@@ -71,10 +80,11 @@ function Rewards:Advise(announce)
     local from = advice.bestFrom and (", an upgrade from level " .. advice.bestFrom) or ""
     local train = advice.bestTrain and ("; train " .. advice.bestTrain .. " first") or ""
     ns.Notices:Say(string.format("Tauracle: take reward %d, %s%s%s%s", advice.best, api.ItemName(links[advice.best]) or "?", from, train,
-      open ~= "" and "; " .. open or ""))
-  elseif advice.vendor then
-    local none = open == "" and "no reward is an upgrade" or "no reward scores as an upgrade, but " .. open
-    ns.Notices:Say(string.format("Tauracle: %s; reward %d, %s, sells for most", none, advice.vendor, api.ItemName(links[advice.vendor]) or "?"))
+      open and "; " .. open or ""))
+  elseif advice.vendor or open then
+    local none = open and "no reward scores as an upgrade, but " .. open or "no reward is an upgrade"
+    local sale = advice.vendor and string.format("; reward %d, %s, sells for most", advice.vendor, api.ItemName(links[advice.vendor]) or "?")
+    ns.Notices:Say("Tauracle: " .. none .. (sale or ""))
   end
 end
 

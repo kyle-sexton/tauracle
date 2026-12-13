@@ -267,12 +267,24 @@ describe("Reward highlight", function()
     expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather]; the score does not settle 1 (hover to see why)")
   end)
 
-  it("puts a coin on the reward that sells for most when none is an upgrade, and flags trinkets", function()
+  it("puts a coin on the reward that sells for most when none is an upgrade", function()
     buttons()
-    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = {}, trinkets = { 3 }, vendor = 1 } end }
+    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = {}, trinkets = {}, vendor = 1 } end }
     ns.Rewards:OnQuestComplete()
-    expect(shown).to_equal({ "3:Interface\\Icons\\INV_Jewelry_Talisman_07", "1:Interface\\MoneyFrame\\UI-GoldIcon" })
+    expect(shown).to_equal({ "1:Interface\\MoneyFrame\\UI-GoldIcon" })
     expect(printed[#printed]).to_equal("Tauracle: no reward is an upgrade; reward 1, [Mail], sells for most")
+  end)
+
+  it("flags a trinket and names it among the choices the score does not settle, beside a pick or without one", function()
+    buttons()
+    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 2 } }, best = 2, trinkets = { 1 }, unsettled = { 3 } } end }
+    ns.Rewards:OnQuestComplete()
+    expect(shown).to_equal({ "2:Interface\\Buttons\\CheckButtonHilight", "1:Interface\\Icons\\INV_Jewelry_Talisman_07" })
+    expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather]; the score does not settle 1 and 3 (hover to see why)")
+    buttons()
+    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = {}, trinkets = { 3 }, unsettled = {} } end }
+    ns.Rewards:OnQuestComplete()
+    expect(printed[#printed]).to_equal("Tauracle: no reward scores as an upgrade, but the score does not settle 3 (hover to see why)")
   end)
 
   it("claims no more than the score knows when a choice was not compared or has an effect", function()

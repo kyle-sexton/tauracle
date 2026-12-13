@@ -268,7 +268,8 @@ function Gear:AdviseRewards(questId, links)
   end
   if #advice.upgrades == 0 and #advice.trinkets == 0 then advice.vendor = priciest end
   ns.Journal:Append("reward-pick", "quest:" .. tostring(questId), {
-    best = advice.best, bestFrom = advice.bestFrom, upgrades = #advice.upgrades, vendor = advice.vendor, trinkets = #advice.trinkets,
+    best = advice.best, bestFrom = advice.bestFrom, train = advice.bestTrain, upgrades = #advice.upgrades, vendor = advice.vendor,
+    trinkets = #advice.trinkets, unsettled = advice.unsettled,
   })
   return advice
 end

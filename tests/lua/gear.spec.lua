@@ -683,10 +683,13 @@ describe("Quest reward advice", function()
   it("says which weapon skill the pick still needs", function()
     as(11) wear({ [16] = 4 })
     skills = { [136] = 130 }
-    local untrained = G:AdviseRewards(97, { link(87), link(1) })
+    local untrained = G:AdviseRewards(97, { link(87), link(70) })
+    local last = TauracleJournal.entries[#TauracleJournal.entries].data
+    local noted = { last.train, last.unsettled }
     skills = { [136] = 130, [160] = 1 }
     local trained = G:AdviseRewards(97, { link(87), link(1) })
     skills = {}
+    expect(noted).to_equal({ "Two-Handed Maces", { 2 } })
     expect({ untrained.best, untrained.bestTrain }).to_equal({ 1, "Two-Handed Maces" })
     expect({ trained.best, trained.bestTrain }).to_equal({ 1, nil })
   end)
