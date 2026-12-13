@@ -121,4 +121,6 @@ test('fillPrompt fills the values it knows and keeps an unknown placeholder', ()
   const prompt = fillPrompt(readFileSync(join(root, 'tools', 'refresh-research-prompt.md'), 'utf8'), { ...given, failures: 'a test that fails' });
   assert.ok(prompt.includes('a test that fails') && prompt.includes('research: druid-feral.json'));
   for (const command of RESEARCH_COMMANDS) assert.ok(prompt.includes(`\`${command}\``), `the prompt gives ${command} as the rules have it`);
+  const tools = value(claudeArgs('p.md'), '--tools').split(',');
+  assert.ok(['Read', 'Grep', 'Glob'].every((tool) => tools.includes(tool)) && prompt.includes('the Read, Grep and Glob tools'), 'the prompt sends file reads to tools the session has');
 });
