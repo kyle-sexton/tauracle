@@ -186,6 +186,37 @@ describe("Quest log triage", function()
     log[#log], log[#log - 1] = nil, nil
   end)
 
+  it("judges a reward against the gear worn now, so one that became or stopped being an upgrade moves its quest", function()
+    setup()
+    local upgrade = false
+    ns.Facade.Gear = { EvaluateItem = function() return { isUpgrade = upgrade } end }
+    entry(602, { name = "Grey With Mail", level = 9 })
+    rewards[602] = { links = { "[Mail]" }, missing = 0, money = 0 }
+    local seen = {}
+    for i, now in ipairs({ false, true, false }) do
+      upgrade = now
+      seen[i] = sorted(Tauracle.Quests:Triage(), 602)
+    end
+    ns.Facade.Gear = nil
+    log[#log] = nil
+    expect(seen).to_equal({ "abandon: grey, off the route", "keep: reward [Mail] is an upgrade", "abandon: grey, off the route" })
+  end)
+
+  it("keeps a quest whose reward becomes an upgrade at a later level, naming the one that fits now when there is one", function()
+    setup()
+    local verdicts = { ["[Later]"] = { isUpgrade = false, fromLevel = 35 }, ["[Now]"] = { isUpgrade = true } }
+    ns.Facade.Gear = { EvaluateItem = function(_, link) return verdicts[link] end }
+    entry(603, { name = "Grey With A Later Chest", level = 9 })
+    entry(604, { name = "Grey With Both", level = 9 })
+    rewards[603] = { links = { "[Later]" }, missing = 0, money = 0 }
+    rewards[604] = { links = { "[Later]", "[Now]" }, missing = 0, money = 0 }
+    local t = Tauracle.Quests:Triage()
+    ns.Facade.Gear = nil
+    log[#log], log[#log - 1] = nil, nil
+    expect(sorted(t, 603)).to_equal("keep: reward [Later] is an upgrade from level 35")
+    expect(sorted(t, 604)).to_equal("keep: reward [Now] is an upgrade")
+  end)
+
   it("keeps a quest it would abandon when its open objectives or turn-in are on the way, in Horde and Alliance zones", function()
     setup()
     MAPS[1440], MAPS[1436] = "Ashenvale", "Westfall"

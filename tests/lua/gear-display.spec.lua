@@ -57,6 +57,17 @@ describe("Gear tooltip line", function()
       .to_equal("Tauracle: upgrade +0.6% vs Neck (X)")
   end)
 
+  it("names the level an item becomes an upgrade at, and not in the colour of an upgrade now", function()
+    local v = { usable = true, score = 6, percent = 0.5, versus = "Chest", isUpgrade = false, fromLevel = 35, scale = "X", provenance = verified }
+    local text, color = ns.GearTooltip.Line(v)
+    expect(text).to_equal("Tauracle: upgrade from level 35 +50.0% vs Chest (X)")
+    v.isUpgrade, v.fromLevel = true, nil
+    local _, now = ns.GearTooltip.Line(v)
+    expect(color == now).to_equal(false)
+    expect((ns.GearTooltip.Line({ usable = true, score = 6, emptySlot = true, isUpgrade = false, fromLevel = 35, scale = "X", provenance = verified })))
+      .to_equal("Tauracle: upgrade from level 35, fills an empty slot (X)")
+  end)
+
   it("names an empty slot, an equipped item, a trinket and an item still loading instead of a gain", function()
     local base = { usable = true, score = 5, scale = "X", provenance = verified }
     local function line(extra)
@@ -134,6 +145,13 @@ describe("Reward highlight", function()
     expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather]")
   end)
 
+  it("says from which level the reward it picks is an upgrade when that is not yet", function()
+    buttons()
+    ns.Facade.Gear = { AdviseRewards = function() return { upgrades = { { index = 2 } }, best = 2, bestFrom = 35, trinkets = {} } end }
+    ns.Rewards:OnQuestComplete()
+    expect(printed[#printed]).to_equal("Tauracle: take reward 2, [Leather], an upgrade from level 35")
+  end)
+
   it("puts a coin on the reward that sells for most when none is an upgrade, and flags trinkets", function()
     buttons()
     ns.Facade.Gear = { AdviseRewards = function() return { upgrades = {}, trinkets = { 3 }, vendor = 1 } end }
@@ -187,6 +205,9 @@ describe("Loot roll overlay", function()
     ns.LootRoll:Show(4)
     expect(text).to_equal("Upgrade +25.0%")
     expect(visible).to_equal(true)
+    verdict = { isUpgrade = false, fromLevel = 35, percent = 0.25 }
+    ns.LootRoll:Show(4)
+    expect(text).to_equal("Upgrade from level 35 +25.0%")
     verdict = { isUpgrade = false }
     ns.LootRoll:Show(4)
     expect(visible).to_equal(false)

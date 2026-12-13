@@ -24,7 +24,8 @@ function Live:Compare(link, v, quiet)
   local scaleName = self:ScaleName()
   if not scaleName then return end
   local pawn = api.PawnVerdict(link, scaleName)
-  local data = { scale = scaleName, tauracle = v.isUpgrade == true, tauracleScore = v.score, tauraclePercent = v.percent,
+  local upgradeAtAnyRequiredLevel = v.isUpgrade == true or v.fromLevel ~= nil
+  local data = { scale = scaleName, tauracle = upgradeAtAnyRequiredLevel, tauracleScore = v.score, tauraclePercent = v.percent,
     source = v.provenance and v.provenance.sourceId }
   local reason = skipReason(v, pawn)
   if reason then

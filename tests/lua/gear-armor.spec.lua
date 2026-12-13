@@ -68,6 +68,7 @@ api.ItemStats = function() return { ITEM_MOD_STAMINA_SHORT = 5 } end
 api.ItemTooltipLines = function() return {} end
 api.ItemTextFormats = function() return {} end
 api.ItemName = function(l) return NAMES[sub(l)] end
+api.ItemMinLevel = function() return 0 end
 api.ItemSellPrice = function() return 0 end
 api.EquippedLink = function() return nil end
 
@@ -112,6 +113,7 @@ describe("Gear service, each class's best armor by level", function()
           expect(v.usable).to_equal(true)
           expect(v.score).to_equal(5)
           if ok[name] then expect(v.wrongArmor).to_be_nil() else expect(v.wrongArmor).to_equal(true) end
+          expect(v.fromLevel).to_be_nil()
         end)
       end
     end

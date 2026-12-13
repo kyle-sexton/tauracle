@@ -14,12 +14,14 @@ function GearTooltip.Line(v)
   local scale = v.scale or "?"
   if v.trinket then return string.format("Tauracle: trinkets get no verdict (%s)%s", scale, mark), GREY end
   if v.equipped then return string.format("Tauracle: equipped (%s)%s", scale, mark), GREY end
-  if v.isUpgrade then
-    if v.emptySlot then return string.format("Tauracle: upgrade, fills an empty slot (%s)%s", scale, mark), GREEN end
+  if v.isUpgrade or v.fromLevel then
+    local upgrade, color = "upgrade", GREEN
+    if v.fromLevel then upgrade, color = "upgrade from level " .. v.fromLevel, GREY end
+    if v.emptySlot then return string.format("Tauracle: %s, fills an empty slot (%s)%s", upgrade, scale, mark), color end
     if v.percent then
-      return string.format("Tauracle: upgrade +%.1f%% vs %s (%s)%s", 100 * v.percent, v.versus or "?", scale, mark), GREEN
+      return string.format("Tauracle: %s +%.1f%% vs %s (%s)%s", upgrade, 100 * v.percent, v.versus or "?", scale, mark), color
     end
-    return string.format("Tauracle: upgrade vs %s (%s)%s", v.versus or "?", scale, mark), GREEN
+    return string.format("Tauracle: %s vs %s (%s)%s", upgrade, v.versus or "?", scale, mark), color
   end
   return string.format("Tauracle: not an upgrade (%s)%s", scale, mark), GREY
 end
@@ -87,7 +89,7 @@ function GearTooltip.Annotate(tooltip, link)
   if not ns.Journal:Logged(statsKey(link, v)) then writeStats(v, link) end
   if not ns.Journal:Logged(verdictKey) then
     ns.Journal:Append("item-verdict", "item:" .. v.itemId, {
-      scale = v.scale, score = v.score, equippedScore = v.equippedScore, isUpgrade = v.isUpgrade, usable = v.usable,
+      scale = v.scale, score = v.score, equippedScore = v.equippedScore, isUpgrade = v.isUpgrade, fromLevel = v.fromLevel, usable = v.usable,
       percent = v.percent, source = v.provenance and v.provenance.sourceId,
     })
     ns.Journal:MarkLogged(verdictKey)

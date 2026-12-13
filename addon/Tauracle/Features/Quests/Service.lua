@@ -131,22 +131,34 @@ end
 
 local rewardCache = {}
 
-local function rewardOf(id)
+local function offered(id)
   if rewardCache[id] then return rewardCache[id] end
   local read = api.QuestLogRewards(id)
   if not read then return nil end
-  local out, gear, priciest = { value = 0, unknown = read.missing > 0 or nil }, ns.Facade.Gear, 0
+  local out, priciest = { links = read.links, unknown = read.missing > 0 or nil }, 0
   for _, link in ipairs(read.links) do
     local quality, sells = api.ItemQuality(link), api.ItemSellPrice(link)
     if quality == nil then out.unknown = true end
-    local verdict = gear and gear:EvaluateItem(link)
-    if verdict and verdict.pending then out.unknown = true end
-    if verdict and verdict.isUpgrade and not out.upgrade then out.upgrade = api.ItemName(link) end
     if (quality or 0) >= 3 and not out.rare then out.rare = api.ItemName(link) end
     if (sells or 0) > priciest then priciest = sells end
   end
   out.value = priciest + (read.money or 0)
   if not out.unknown then rewardCache[id] = out end
+  return out
+end
+
+local function rewardOf(id)
+  local offer, gear = offered(id), ns.Facade.Gear
+  if not offer then return nil end
+  local out = { value = offer.value, rare = offer.rare, unknown = offer.unknown }
+  for _, link in ipairs(offer.links) do
+    local verdict = gear and gear:EvaluateItem(link)
+    if verdict and verdict.pending then out.unknown = true end
+    local from = verdict and verdict.fromLevel
+    if verdict and ((verdict.isUpgrade and (not out.upgrade or out.upgradeFrom)) or (from and not out.upgrade)) then
+      out.upgrade, out.upgradeFrom = api.ItemName(link), from
+    end
+  end
   return out
 end
 

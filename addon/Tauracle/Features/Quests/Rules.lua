@@ -240,7 +240,10 @@ function Rules.Triage(q, who)
   if q.startItem then return "keep", "an item started it: abandoning loses it" end
   local reward = q.reward
   if not reward or reward.unknown then return "keep", "reward not known yet" end
-  if reward.upgrade then return "keep", "reward " .. reward.upgrade .. " is an upgrade" end
+  if reward.upgrade then
+    local from = reward.upgradeFrom and (" from level " .. reward.upgradeFrom) or ""
+    return "keep", "reward " .. reward.upgrade .. " is an upgrade" .. from
+  end
   if reward.rare then return "keep", "reward " .. reward.rare .. " is rare or better" end
   if (reward.value or 0) >= Rules.HIGH_VALUE * who.level then return "keep", "reward worth " .. money(reward.value) end
   for _, f in ipairs(q.followers or {}) do

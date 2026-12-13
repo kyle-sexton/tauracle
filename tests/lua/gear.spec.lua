@@ -68,6 +68,7 @@ local items = {
   [3] = { name = "Mail Chest", loc = "INVTYPE_CHEST", class = A, sub = 3, stats = { ITEM_MOD_STRENGTH_SHORT = 50 } },
   [4] = { name = "Staff", loc = "INVTYPE_2HWEAPON", class = W, sub = 10, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10.5 } },
   [5] = { name = "Potion", loc = "", class = 0, sub = 1, stats = {} },
+  [6] = { name = "Later Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 6 }, min = 35 },
   [10] = { name = "Neck", loc = "INVTYPE_NECK", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 100 } },
   [11] = { name = "Neck +0.4%", loc = "INVTYPE_NECK", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 100.4 } },
   [12] = { name = "Neck +0.6%", loc = "INVTYPE_NECK", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 100.6 } },
@@ -109,6 +110,7 @@ end
 api.ItemTooltipLines = function(l) return rec(l).lines or {} end
 api.ItemTextFormats = function() return {} end
 api.ItemName = function(l) return rec(l).name end
+api.ItemMinLevel = function(l) return not rec(l).unloaded and (rec(l).min or 0) or nil end
 local sellPrice = {}
 api.ItemSellPrice = function(l) return sellPrice[tonumber(l:match("item:(%d+)"))] end
 local equipped = {}
@@ -203,6 +205,30 @@ describe("Gear service", function()
     expect(c.isUpgrade).to_equal(false)
   end)
 
+  it("calls an item above the character's level an upgrade from the level it can be worn, not now", function()
+    as(11, 34) wear({ [5] = 1 })
+    local v = G:EvaluateItem(link(6))
+    expect(v.isUpgrade).to_equal(false)
+    expect(v.fromLevel).to_equal(35)
+    expect(v.percent).to_equal(0.5)
+    as(11, 35)
+    v = G:EvaluateItem(link(6))
+    expect(v.isUpgrade).to_equal(true)
+    expect(v.fromLevel).to_be_nil()
+    as(11, 34) wear({ [5] = 2 })
+    expect(G:EvaluateItem(link(6)).fromLevel).to_be_nil()
+  end)
+
+  it("gives no verdict while the client has not said what level an item needs", function()
+    as(11) wear({ [5] = 1 })
+    local read = api.ItemMinLevel
+    api.ItemMinLevel = function() return nil end
+    local v = G:EvaluateItem(link(2))
+    api.ItemMinLevel = read
+    expect(v.pending).to_equal(true)
+    expect(v.isUpgrade).to_equal(false)
+  end)
+
   it("marks an item the scale gives a never-usable weight as one the class can't use", function()
     as(11) wear({})
     local v = G:EvaluateItem(link(45))
@@ -270,6 +296,7 @@ describe("Gear service, armor and handedness", function()
     as(3, 39) wear({ [5] = 1 })
     expect(G:EvaluateItem(link(55)).wrongArmor).to_equal(true)
     expect(G:EvaluateItem(link(55)).isUpgrade).to_equal(false)
+    expect(G:AdviseRewards(82, { link(55) }).best).to_be_nil()
     as(3, 40) wear({ [5] = 1 })
     expect(G:EvaluateItem(link(55)).isUpgrade).to_equal(true)
   end)
@@ -349,6 +376,20 @@ describe("Quest reward advice", function()
     expect(#advice.upgrades).to_equal(0)
     expect(advice.best).to_be_nil()
     expect(advice.vendor).to_equal(2)
+  end)
+
+  it("picks a reward that becomes an upgrade at a later level over selling one, but after an upgrade that fits now", function()
+    as(11, 34) wear({ [5] = 1, [2] = 10 })
+    sellPrice = { [11] = 300 }
+    local advice = G:AdviseRewards(80, { link(11), link(6) })
+    expect({ advice.best, advice.bestFrom }).to_equal({ 2, 35 })
+    expect(advice.vendor).to_be_nil()
+    for _, order in ipairs({ { link(6), link(12) }, { link(12), link(6) } }) do
+      advice = G:AdviseRewards(81, order)
+      expect(order[advice.best]).to_equal(link(12))
+      expect(advice.bestFrom).to_be_nil()
+    end
+    sellPrice = {}
   end)
 
   it("marks trinkets and points at no sale when a choice is a trinket", function()
