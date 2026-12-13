@@ -143,7 +143,7 @@ const BUILD_INPUTS = ['node_modules', 'addon/Tauracle/Vendor', 'addon/Tauracle/G
 /** Copies the build, its data and, of tauracle.config.json, the game folder alone (no key) into a repair's worktree. */
 export function copyBuildInputs(worktree, repo) {
   const addons = readdirSync(join(repo, 'addon')).filter((d) => d.startsWith('Tauracle_')).map((d) => `addon/${d}`);
-  for (const p of [...BUILD_INPUTS, ...addons]) if (existsSync(join(repo, p))) cpSync(join(repo, p), join(worktree, p), { recursive: true });
+  for (const p of [...BUILD_INPUTS, ...addons]) if (existsSync(join(repo, p))) cpSync(join(repo, p), join(worktree, p), { recursive: true, dereference: true });
   const config = join(repo, 'tauracle.config.json');
   if (existsSync(config)) writeFileSync(join(worktree, 'tauracle.config.json'), JSON.stringify({ wowRoot: JSON.parse(readFileSync(config, 'utf8')).wowRoot }));
 }

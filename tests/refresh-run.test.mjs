@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { writePlan } from '../tools/plan.mjs';
@@ -1113,6 +1113,18 @@ test('a repair gets the build, its data and the game folder, but no web page and
   for (const f of given) assert.ok(existsSync(join(to, f)), f);
   for (const f of withheld) assert.ok(!existsSync(join(to, f)), f);
   assert.deepEqual(JSON.parse(readFileSync(join(to, 'tauracle.config.json'), 'utf8')), { wowRoot: 'C:/wow' });
+});
+
+test('a repair gets a copy of a linked addon folder, so its edits stay in its worktree', (t) => {
+  const dir = tempDir(t, 'tauracle-linked-');
+  const [from, to, source] = [join(dir, 'main'), join(dir, 'lane'), join(dir, 'source')];
+  write(join(source, 'Zones.lua'), 'original');
+  mkdirSync(join(from, 'addon'), { recursive: true });
+  symlinkSync(source, join(from, 'addon', 'Tauracle_Data'), 'junction');
+  mkdirSync(to);
+  copyBuildInputs(to, from);
+  writeFileSync(join(to, 'addon', 'Tauracle_Data', 'Zones.lua'), 'edited');
+  assert.equal(readFileSync(join(source, 'Zones.lua'), 'utf8'), 'original');
 });
 
 test('failureText is the reporter\'s list of failures, or the end of an output without one', () => {
