@@ -112,3 +112,18 @@ describe("The step frame's class quest for later", function()
     end)
   end
 end)
+
+describe("A step that accepts a quest too dangerous for now", function()
+  it("says to take it and when to do it, only while the accept is open", function()
+    local s = { index = 1, elements = { { kind = "accept", questId = 5147, text = "Accept Arnak" }, { kind = "accept", questId = 4821, text = "Accept Alien Egg" } } }
+    local l = look({}, {})
+    l.name = function(q) return q == 5147 and "Arnak" or "Alien Egg" end
+    l.status = function() return "open" end
+    l.held = function(q) return q == 5147 and 30 or nil end
+    expect(ns.RouteLine.Describe(s, { text = "" }, l).why).to_equal({ "Take Arnak now, do it at level 30: too dangerous before" })
+    l.held = function(q) return q == 5147 and true or nil end
+    expect(ns.RouteLine.Describe(s, { text = "" }, l).why).to_equal({ "Take Arnak now, do it only with help" })
+    l.status = function() return "done" end
+    expect(ns.RouteLine.Describe(s, { text = "" }, l).why).to_equal({})
+  end)
+end)

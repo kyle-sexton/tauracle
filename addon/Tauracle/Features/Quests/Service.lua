@@ -103,17 +103,27 @@ end
 
 local function worlds(points, cap)
   local out = {}
-  for _, p in ipairs(points or {}) do
-    if #out >= (cap or POINTS) then break end
-    out[#out + 1] = worldOf(p)
-  end
+  for _, p in ipairs(ns.RoutePort.Sample(points, cap or POINTS)) do out[#out + 1] = worldOf(p) end
   return out
+end
+
+local function nearestPerMap(points, player)
+  local best, order = {}, {}
+  for _, p in ipairs(points or {}) do
+    local x, y, inst
+    if player then x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y) end
+    local d = x and inst == player.inst and (x - player.x) ^ 2 + (y - player.y) ^ 2 or math.huge
+    local b = best[p.uiMapId]
+    if not b then order[#order + 1] = p.uiMapId end
+    if not b or d < b.d then best[p.uiMapId] = { d = d, p = p } end
+  end
+  for i, map in ipairs(order) do order[i] = best[map].p end
+  return order
 end
 
 local function nearest(points, player)
   local yards, map
-  for i, p in ipairs(points or {}) do
-    if i > POINTS then break end
+  for _, p in ipairs(nearestPerMap(points, player)) do
     local w = player and worldOf(p)
     local d = w and ns.RouteGuide.Detour(player, w) or math.huge
     if d < math.huge and (not yards or d < yards) then yards, map = d, p.uiMapId end

@@ -401,6 +401,10 @@ describe("Training service", function()
     known[227] = true
     expect(#T:WeaponSkills()).to_equal(0)
     known[227] = nil
+    local rank = api.SkillRank
+    api.SkillRank = function(line) return line == 136 and 89 or nil end
+    expect(#T:WeaponSkills()).to_equal(0)
+    api.SkillRank = rank
   end)
 
   it("lists a Warlock's demon tomes for the demons it can summon", function()

@@ -357,11 +357,18 @@ local function nearest(masters)
   return best or (masters or {})[1], bestYards
 end
 
+local WEAPON_LINE = { [196] = 44, [197] = 172, [198] = 54, [199] = 160, [200] = 229, [201] = 43, [202] = 55, [227] = 136, [264] = 45,
+  [266] = 46, [1180] = 173, [2567] = 176, [5011] = 226, [15590] = 473 }
+
+local function hasWeapon(spellId)
+  return inBook(spellId) or WEAPON_LINE[spellId] ~= nil and api.SkillRank(WEAPON_LINE[spellId]) ~= nil
+end
+
 function Training:WeaponSkills(level)
   level = level or api.PlayerLevel() or 0
   local out = {}
   for _, w in ipairs(ask("WeaponSkills", api.PlayerClass(), api.PlayerFaction()) or {}) do
-    if (w.level or 1) <= level and not inBook(w.spellId) and not self:IsIgnored(w.spellId) then
+    if (w.level or 1) <= level and not hasWeapon(w.spellId) and not self:IsIgnored(w.spellId) then
       w.master, w.yards = nearest(w.masters)
       out[#out + 1] = w
     end

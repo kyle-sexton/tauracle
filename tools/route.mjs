@@ -253,11 +253,25 @@ const targetsName = (targets, name) => targets.some((t) => {
   return a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `);
 });
 
+function dropLostTargets(step, quests, npcs) {
+  const kept = step.elements.filter((e) => e.kind === 'accept' || e.kind === 'turnin').map((e) => ({ kind: e.kind, quest: quests.get(e.questId) }));
+  const names = kept.flatMap(({ kind, quest }) => (kind === 'accept' ? quest?.starters : quest?.finishers) ?? []).map((id) => npcs.get(id)?.name).filter(Boolean);
+  const gone = step.elements.filter((e) => e.lost && kept.every((k) => k.quest) && !targetsName([e.name], names.find((n) => targetsName([e.name], n)) ?? ''));
+  for (const e of step.elements) delete e.lost;
+  if (!gone.length) return;
+  step.elements = step.elements.filter((e) => !gone.includes(e));
+  const object = !step.elements.some((e) => e.kind === 'target') && kept.find((k) => k.kind === 'accept' && k.quest.startObject)?.quest.startObject;
+  for (const e of gone) step.text = step.text?.replace(`Talk to ${e.name}`, '').replace(/\s+/g, ' ').trim();
+  step.text = [step.text, object && `Accept at ${object}`].filter(Boolean).join('. ') || undefined;
+  if (step.text === undefined) delete step.text;
+}
+
 export function completeTargets(steps, quests, npcs, faction, frames) {
   const side = { Horde: 'H', Alliance: 'A' }[faction];
   const ours = (n) => n && (!side || !n.friendly || n.friendly.includes(side));
   const worldOf = (p) => (p.space === 'world' ? { x: p.x, y: p.y, inst: p.instance } : p.zx === undefined ? null : frames.toWorld(p.uiMapId, p.zx, p.zy));
   for (const step of steps) {
+    if (step.elements.some((e) => e.lost)) dropLostTargets(step, quests, npcs);
     const targets = step.elements.filter((e) => e.kind === 'target' && e.name).map((e) => e.name);
     if (!targets.length) continue;
     const at = [step.point, ...(step.points ?? [])].filter(Boolean).map(worldOf).filter(Boolean);
@@ -737,6 +751,10 @@ export function keepKnownQuests(guide, questIds) {
   guide.steps = keepSteps(guide.steps, (step) => {
     const quests = step.elements.filter((e) => QUEST_KINDS.has(e.kind));
     if (!quests.length) return true;
+    step.elements.forEach((e, i) => {
+      const next = e.kind === 'target' && step.elements.slice(i + 1).find((x) => x.kind === 'target' || QUEST_KINDS.has(x.kind));
+      if (next && (next.kind === 'accept' || next.kind === 'turnin') && !questIds.has(next.questId)) e.lost = true;
+    });
     step.elements = step.elements.filter((e) => !QUEST_KINDS.has(e.kind) || questIds.has(e.questId));
     return step.elements.some((e) => QUEST_KINDS.has(e.kind));
   });
@@ -826,6 +844,7 @@ export function compileRoutes(rxpDir, { zones, questIds, quests, sides, frames, 
       guide.steps.forEach((s, i) => {
         delete s.unresolvedZone;
         delete s.arrive;
+        for (const e of s.elements) delete e.lost;
         if (s.n === i + 1) delete s.n;
       });
       guides.push(guide);
