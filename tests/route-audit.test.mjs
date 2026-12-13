@@ -159,6 +159,21 @@ test('the audit runs the addon\'s own aim and travel plan and flags each way a s
   assert.match(crossing.plan, /^Walk into The Barrens/);
 });
 
+test('a route step of a quest only the other faction\'s races take is flagged, whole-side masks with the Skyborne bit included', { skip: noData }, async () => {
+  const HORDE = 2 + 16 + 32 + 128 + 2 ** 33, ALLIANCE = 1 + 4 + 8 + 64 + 2 ** 32;
+  const races = { 990021: HORDE, 990022: 2 ** 33, 990023: 32, 990024: ALLIANCE, 990025: 2 ** 32, 990026: HORDE + ALLIANCE, 990027: 0 };
+  const steps = Object.keys(races).map((id) => `{ elements = { { kind = "accept", questId = ${id} } }, guards = {}, warnings = {}, point = { uiMapId = 1411, zx = 0.5, zy = 0.5, space = "map" } }`);
+  const flagged = async (faction) => (await auditFaction(faction, { frames, routes: `{ { source = "route", guides = { { name = "10-11 Races", faction = "${faction}", steps = { ${steps} } } } } }`,
+    fixture: `
+      local races = { ${Object.entries(races).map(([id, mask]) => `[${id}] = ${mask}`)} }
+      local qs = ns.SourceAdapters.TauracleData.provides.QuestSource
+      local quest = qs.Quest
+      qs.Quest = function(self, id) return races[id] and { id = id, name = "Q" .. id, level = 10, races = races[id], objectives = {} } or quest(self, id) end` })).findings
+    .filter((r) => r.kind === 'quest-other-faction').map((r) => r.questId);
+  assert.deepEqual(await flagged('Alliance'), [990021, 990022, 990023]);
+  assert.deepEqual(await flagged('Horde'), [990024, 990025]);
+});
+
 test('an Aggregate.lua the compiler would no longer write is stale', { skip: noData || (existsSync(join(addonRoot, 'Tauracle_RouteHorde', 'Aggregate.lua')) ? false : 'no Aggregate.lua') }, async () => {
   const real = (f) => readFileSync(f, 'utf8');
   assert.deepEqual((await staleness('Horde', { wowAddons: null, shipped: (f) => real(f).replace('questId=788', 'questId=789') })).map((r) => `${r.source}:${r.kind}`), ['aggregate:stale']);

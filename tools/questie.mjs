@@ -15,7 +15,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { inflateRawSync, inflateSync } from 'node:zlib';
-import { addonRoot, loadConfig, repoRoot } from './config.mjs';
+import { addonRoot, loadConfig, repoRoot, tocInterface } from './config.mjs';
 import { tocMetadata } from './forever/extract/lib.mjs';
 import { createEngine, globalAsJson } from './lua.mjs';
 import { FACTIONS, questDataDir } from './route.mjs';
@@ -24,8 +24,8 @@ import { questRows, writeQuestData } from './snapshot.mjs';
 export const TOC = 'QuestieDB_Forever.toc';
 
 /**
- * The WoW API QuestieDB reads while it loads, as headless stand-ins. GetBuildInfo answers as the Forever client (1.60.1,
- * interface 16001); UnitFactionGroup and UnitClassBase as the chosen character (QuestieDB's correction files pick a
+ * The WoW API QuestieDB reads while it loads, as headless stand-ins. GetBuildInfo answers as the client of the
+ * addon's TOC; UnitFactionGroup and UnitClassBase as the chosen character (QuestieDB's correction files pick a
  * faction's fixes with them); GetLocale enUS; C_AddOns.GetAddOnMetadata reads the TOC; C_EncodingUtil is Base64,
  * CBOR (RFC 8949) and deflate. `bit`, `unpack` and `loadstring` are the Lua 5.1 names the game has and Lua 5.4 lacks.
  * Every other undefined global read lands in __missing.
@@ -39,7 +39,7 @@ bit = {
   bor = function(a, b) return int(a) | int(b) end,
   bxor = function(a, b) return int(a) ~ int(b) end,
 }
-GetBuildInfo = function() return "1.60.1", "0", "", 16001 end
+GetBuildInfo = function() return ("%d.%d.%d"):format(__interface // 10000, __interface // 100 % 100, __interface % 100), "0", "", __interface end
 UnitFactionGroup = function() return __faction, __faction end
 UnitClassBase = function() return __class end
 GetLocale = function() return "enUS" end
@@ -172,6 +172,7 @@ export async function stubEngine({ metadata = () => undefined, faction = FACTION
     try { raw = inflateSync(bytes); } catch { raw = inflateRawSync(bytes); }
     return raw.toString('hex');
   });
+  lua.global.set('__interface', tocInterface());
   lua.global.set('__faction', faction);
   lua.global.set('__class', className);
   await lua.doString(STUBS);

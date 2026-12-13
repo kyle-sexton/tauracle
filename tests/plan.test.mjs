@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CLASS_IDS } from '../tools/forever/extract/whatstraining.mjs';
 import { buildPlan, compileBestArmor, expandItems, itemPlacesOnFriendly, itemSourceForOthers, renderPlanLua, withoutRareSpawns } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
@@ -154,6 +155,19 @@ test('best-armor.json names every class in specs.json, each citing known sources
     const refs = c.source.split(',').map((x) => x.trim());
     assert.ok(refs.every((id) => ids.has(id)), `${cls} cites known sources`);
     assert.ok(Object.values(c.from).every((level) => Number.isInteger(level) && level >= 1), `${cls} levels`);
+  }
+});
+
+const spellStore = join(import.meta.dirname, '..', 'data', 'forever', 'store', 'spell.jsonl');
+test('best-armor.json rests on Forever sources and agrees with the store on who wears each armor and when a trainer teaches it', { skip: !existsSync(spellStore) && 'no Forever store' }, () => {
+  const data = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'best-armor.json'), 'utf8'));
+  assert.deepEqual(data.sources.filter((s) => !s.url || /classic/i.test(s.title)), []);
+  const spells = new Map(readFileSync(spellStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => [r.id, r.fields]));
+  for (const [type, id] of Object.entries({ Cloth: 9078, Leather: 9077, Mail: 8737, Plate: 750 })) {
+    const { classMask, extra } = spells.get(id);
+    const worn = Object.entries(CLASS_IDS).filter(([, c]) => classMask & (2 ** (c - 1))).map(([cls]) => [cls, extra.trainer?.[cls]?.level ?? 1]);
+    const listed = Object.entries(data.classes).filter(([, c]) => c.from[type]).map(([cls, c]) => [cls, c.from[type]]);
+    assert.deepEqual(listed.sort(), worn.sort(), type);
   }
 });
 

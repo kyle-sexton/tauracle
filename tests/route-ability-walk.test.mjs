@@ -4,14 +4,14 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { defaultFrames } from '../tools/route-audit.mjs';
-import { ALL_STARTS, benchFaction } from '../tools/route-bench.mjs';
+import { allStarts, benchFaction } from '../tools/route-bench.mjs';
 import { readArrowQuestData, readForeverFacts } from '../tools/route.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const DATA = join(addonRoot, 'Tauracle_Data');
 const frames = defaultFrames();
 const NEED = ['Tauracle_Data/Quests.lua', 'Tauracle/Generated/Plan.lua', 'Tauracle_RouteHorde/Aggregate.lua', 'Tauracle_RouteAlliance/Aggregate.lua']
-  .map((f) => join(addonRoot, f)).concat([join(STORE, 'quest.jsonl'), join(STORE, 'spell.jsonl')]).filter((f) => !existsSync(f));
+  .map((f) => join(addonRoot, f)).concat([join(STORE, 'quest.jsonl'), join(STORE, 'spell.jsonl'), join(repoRoot, 'data', 'quests')]).filter((f) => !existsSync(f));
 const noData = frames ? (NEED.length ? `missing ${NEED.join(', ')} (node tools/data.mjs, tools/plan.mjs, tools/route.mjs --aggregate)` : false) : 'missing the db2 UiMap tables (node tools/forever/db2.mjs)';
 
 const RACE_BIT = { Human: 1, Orc: 2, Dwarf: 4, NightElf: 8, Scourge: 16, Tauren: 32, Gnome: 64, Troll: 128 };
@@ -40,7 +40,7 @@ for (const faction of ['Horde', 'Alliance']) {
     assert.ok(taught.length > 40, `${faction} has ability class quests in its quest data (${taught.length})`);
     const missed = [], wrongPlace = [];
     for (const [from, to] of [[1, 30], [30, 60]]) {
-      for (const run of await benchFaction(faction, { frames, starts: ALL_STARTS[faction], sources: ['aggregate'], from, to })) {
+      for (const run of await benchFaction(faction, { frames, starts: allStarts(faction), sources: ['aggregate'], from, to })) {
         const race = run.race === 'Skyborne' ? SKYBORNE_BIT[faction] : RACE_BIT[run.race];
         const turnins = new Map(run.trace.filter((t) => t.kind === 'turnin').map((t) => [t.questId, t.zone]));
         const lessons = new Map();

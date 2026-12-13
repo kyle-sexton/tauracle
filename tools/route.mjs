@@ -13,12 +13,13 @@ import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, ren
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { addonRoot, loadConfig, repoRoot } from './config.mjs';
+import { addonRoot, loadConfig, repoRoot, tocInterface } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
 import { MODEL } from './route-model.mjs';
-import { handedStartItem } from './data/quests.mjs';
+import { SIDE_FACTION, handedStartItem, raceSide } from './data/quests.mjs';
+import { RACES, hasBit } from './races.mjs';
 import { liveOptions } from './web.mjs';
 
 const clientFrames = () => loadUiMapFrames({ db2Dir: join(repoRoot, 'data', 'forever', 'out', 'db2'), rawCacheRoot: liveOptions().rawCacheRoot });
@@ -136,6 +137,16 @@ export function rehomeGuide(steps) {
     p.uiMapId = best;
   }
   return steps;
+}
+
+/** Throws when a box of REFRAMED.forever or OVERLAPPING is not the client's (`frames`): a patch moved that map. */
+export function checkTypedFrames(frames) {
+  const boxes = [...Object.entries(REFRAMED).map(([id, r]) => [id, r.forever]), ...Object.entries(OVERLAPPING).map(([id, r]) => [id, [r.left, r.top, r.w, r.h]])];
+  for (const [id, [left, top, w, h]] of boxes) {
+    const [from, to] = [frames.toWorld(Number(id), 0, 0), frames.toWorld(Number(id), 1, 1)];
+    const client = from && to ? [from.x, from.y, from.x - to.x, from.y - to.y] : [];
+    if (![left, top, w, h].every((v, i) => Math.abs(v - client[i]) < 0.1)) throw new Error(`map ${id} is typed as ${[left, top, w, h]} in tools/route.mjs and the client has ${client.map(round4)}`);
+  }
 }
 
 export const RELABEL_YARDS = 40;
@@ -778,7 +789,7 @@ const rxpVersion = (rxpDir) => /^## Version:\s*(\S+)/m.exec(readFileSync(join(rx
  * A step kept after one of those drops carries `n`, its number before them, which Port.Chain builds its id from: a saved
  * mark or skip names the same step whatever the quest data and zone table held at compile time.
  */
-export function compileRoutes(rxpDir, { zones, questIds, quests, frames, spawnsNear, questieNear, npcs } = {}) {
+export function compileRoutes(rxpDir, { zones, questIds, quests, sides, frames, spawnsNear, questieNear, npcs } = {}) {
   const files = routeFiles(rxpDir);
   const report = { ...emptyReport(), listed: files.filter((f) => !f.extra).length, extra: 0, extraSkipped: 0, dropped: 0, notLeveling: {} };
   const guides = [];
@@ -807,6 +818,7 @@ export function compileRoutes(rxpDir, { zones, questIds, quests, frames, spawnsN
         mergeCounts(report, own);
       }
       if (quests) arrivalQuests(guide, quests);
+      if (quests && sides) sideQuests(guide, quests, sides);
       if (quests && frames && spawnsNear) relabelSteps(guide.steps, quests, frames, spawnsNear, questieNear);
       if (quests && npcs && frames) completeTargets(guide.steps, quests, npcs, guide.faction, frames);
       guide.steps = placeSticky(guide.steps);
@@ -835,6 +847,46 @@ export function arrivalQuests(guide, quests) {
   }
 }
 
+const toSide = (filter, side) => (filter ? `${SIDE_FACTION[side]} (${filter})` : SIDE_FACTION[side]);
+const namesSide = (filter, side) => Boolean(filter) && !filter.includes('/') && filter.split(/\s+/).includes(SIDE_FACTION[side]);
+
+/**
+ * Keeps one side's quests of a guide for both off the other side: a quest whose races and store side (`sides`, id -> A, H
+ * or AH) both name one side is filtered to it, and the other side gets its twin, the quest of the same name, givers and
+ * enders, where there is one. A guard on a quest without a twin stays, since the other side never passes it. A quest only
+ * one of the two names one-sided stays, for tools/route-audit.mjs to report.
+ */
+export function sideQuests(guide, quests, sides) {
+  const sideOf = (id) => {
+    const side = raceSide(quests.get(id)?.races);
+    return side && sides.get(id) === side ? side : null;
+  };
+  const used = new Set(guide.steps.flatMap((s) => s.elements.map((e) => e.questId)));
+  const same = (a, b) => a?.length > 0 && String(a) === String(b);
+  const twinOf = (id) => {
+    const own = quests.get(id);
+    return [...quests.values()].find((q) => q.name === own.name && sideOf(q.id) && sideOf(q.id) !== sideOf(id) && !used.has(q.id)
+      && same(q.starters, own.starters) && same(q.finishers, own.finishers))?.id;
+  };
+  for (const step of guide.steps) {
+    const sideFor = (e) => {
+      const side = e.questIds ? null : sideOf(e.questId);
+      return side && guide.faction !== SIDE_FACTION[side] && ![guide.filter, step.filter, e.filter].some((f) => namesSide(f, side)) ? side : null;
+    };
+    const both = (e) => {
+      const side = sideFor(e), twin = side && twinOf(e.questId);
+      return [side ? { ...e, filter: toSide(e.filter, side) } : e, ...(twin ? [{ ...e, questId: twin, filter: toSide(e.filter, sideOf(twin)) }] : [])];
+    };
+    const counted = step.elements.filter((e) => COUNTED.has(e.kind));
+    const side = counted.length ? sideFor(counted[0]) : null;
+    if (side && counted.every((e) => sideFor(e) === side && !twinOf(e.questId))) step.filter = toSide(step.filter, side);
+    else {
+      step.elements = step.elements.flatMap(both);
+      step.guards = step.guards.flatMap((g) => (sideFor(g) && twinOf(g.questId) ? both(g) : [g]));
+    }
+  }
+}
+
 const requiredLabels = (step) => (step.requires ?? '').split('<<')[0].split(';').map((s) => s.trim()).filter(Boolean);
 
 export function placeSticky(steps) {
@@ -859,11 +911,15 @@ export function compileInstalled(addons, maps, { frames = clientFrames(), store 
   if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (node tools/questie.mjs)');
   const quests = new Map(maps.flatMap((m) => (m.quests ?? []).map((q) => [q.id, q])));
   const files = ['npc.jsonl', 'object.jsonl'].map((f) => join(store, f));
-  const spawnsNear = frames && files.every((f) => existsSync(f)) ? spawnIndex(files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))), frames) : undefined;
+  const records = (f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const spawnsNear = frames && files.every((f) => existsSync(f)) ? spawnIndex(files.flatMap(records), frames) : undefined;
+  if (frames) checkTypedFrames(frames);
+  const questStore = join(store, 'quest.jsonl');
+  const sides = existsSync(questStore) ? new Map(records(questStore).map((r) => [r.id, r.fields?.faction])) : undefined;
   if (!spawnsNear) console.error('no client map frames or Forever store: guide points keep the maps RestedXP wrote');
   const npcs = new Map(maps.flatMap((m) => (m.npcs ?? []).map((n) => [n.id, n])));
   const questieNear = frames ? spawnIndex([...npcs.values()].map((n) => ({ fields: { spawns: (n.points ?? []).map((p) => ({ uiMapId: p.uiMapId, x: p.x * 100, y: p.y * 100 })) } })), frames) : undefined;
-  return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds, quests: quests.size ? quests : undefined, frames: frames ?? undefined, spawnsNear, questieNear, npcs: npcs.size ? npcs : undefined });
+  return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds, quests: quests.size ? quests : undefined, sides, frames: frames ?? undefined, spawnsNear, questieNear, npcs: npcs.size ? npcs : undefined });
 }
 
 /**
@@ -934,7 +990,7 @@ const EXPORT_LUA = [
 /** The TOC of a faction's data addon, loading `files` in order. */
 export function factionToc(faction, files) {
   return [
-    '## Interface: 16001',
+    `## Interface: ${tocInterface()}`,
     `## Title: Tauracle route data (${faction})`,
     `## Notes: The ${faction} leveling route, loaded by Tauracle after login. Generated by tools/route.mjs.`,
     '## LoadOnDemand: 1',
@@ -965,9 +1021,6 @@ export function writeFactionData(root, faction, file, text) {
   return files;
 }
 
-const RACES = [[1, 'Human', 'Alliance'], [2, 'Orc', 'Horde'], [4, 'Dwarf', 'Alliance'], [8, 'NightElf', 'Alliance'],
-  [16, 'Undead', 'Horde'], [32, 'Tauren', 'Horde'], [64, 'Gnome', 'Alliance'], [128, 'Troll', 'Horde'],
-  [2 ** 32, 'Skyborne', 'Alliance'], [2 ** 33, 'Skyborne', 'Horde']];
 const CLASSES = [[1, 'Warrior'], [2, 'Paladin'], [4, 'Hunter'], [8, 'Rogue'], [16, 'Priest'], [64, 'Shaman'], [128, 'Mage'], [256, 'Warlock'], [1024, 'Druid']];
 const FACTION_LETTER = { Horde: 'H', Alliance: 'A' };
 const QUEST_FLAG = { raid: 64, periodic: [4096, 32768, 65536] };
@@ -985,9 +1038,6 @@ const standingOf = ([factionId, value]) => {
   const [standing, floor] = STANDING_FLOOR.find(([, f]) => value >= f) ?? STANDING_FLOOR.at(-1);
   return { factionId, standing, ...(value > floor ? { value: value - floor } : {}) };
 };
-
-/** Bit test without 32-bit truncation: Forever's Skyborne race bits are 2^32 and 2^33. */
-const hasBit = (mask, bit) => Math.floor((mask ?? 0) / bit) % 2 === 1;
 
 /** The `<<` filter for a quest's race and class masks in one faction, '' for no filter, or null when it is not for the faction. */
 function questFilter(quest, faction) {

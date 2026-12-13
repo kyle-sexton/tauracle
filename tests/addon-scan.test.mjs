@@ -15,7 +15,7 @@ test('loadedFiles follows the TOC and the XML files it loads, and skips missing 
   assert.deepEqual(files.map((f) => f.split('/scan/')[1]), ['BadAddon/Bad.lua', 'BadAddon/Unloaded/Ignored.xml']);
 });
 
-test('the acting-call scan finds calls, references, _G reads and quoted names, never comments or prose strings', () => {
+test('the acting-call scan finds calls, references, _G reads, quoted names and calls through another table, never comments or prose strings', () => {
   assert.deepEqual(names(scanActingCalls(fixtures)), [
     'BadAddon/Bad.lua:4:C_Container.UseContainerItem',
     'BadAddon/Bad.lua:5:GetQuestReward',
@@ -29,6 +29,12 @@ test('the acting-call scan finds calls, references, _G reads and quoted names, n
     'BadAddon/Bad.lua:19:"AcceptQuest"',
     'BadAddon/Bad.lua:20:"SelectOption"',
     'BadAddon/Bad.lua:21:_G.RunMacroText',
+    'BadAddon/Bad.lua:22:c.UseContainerItem',
+    'BadAddon/Bad.lua:23:f.UseContainerItem',
+    'BadAddon/Bad.lua:24:g.CastSpellByName',
+    'BadAddon/Bad.lua:24:g.TargetUnit',
+    'BadAddon/Bad.lua:25:api.AbandonQuest',
+    'BadAddon/Bad.lua:26:.GetQuestReward',
   ]);
 });
 
@@ -50,12 +56,12 @@ test('each allowed automation call is an acting call mapped to a ClientApi file 
   for (const call of ['C_GossipInfo.SelectOptionByIndex', 'C_MerchantFrame.SellAllJunkItems']) assert.ok(ACTING_APIS.includes(call), call);
 });
 
-test('an allowed call is forbidden outside its file, and any _G or quoted shape is forbidden even inside it', () => {
+test('an allowed call is forbidden outside its file, and any _G, quoted or member shape is forbidden even inside it', () => {
   const own = AUTOMATION.AcceptQuest;
   const hit = (file, shape, name = 'AcceptQuest') => ({ file, line: 1, match: name, name, shape });
   assert.deepEqual(forbiddenActingCalls([hit(own, 'call')]), []);
   for (const bad of [hit('Tauracle/Core/ClientApi/Quests.lua', 'call'), hit('Tauracle/Features/Automation/Service.lua', 'call'),
-    hit(own, '_G'), hit(own, 'quoted'), hit(own, 'call', 'C_Container.UseContainerItem')]) {
+    hit(own, '_G'), hit(own, 'quoted'), hit(own, 'member'), hit(own, 'call', 'C_Container.UseContainerItem')]) {
     assert.deepEqual(forbiddenActingCalls([bad]), [bad]);
   }
 });

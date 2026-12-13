@@ -4,7 +4,9 @@ import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from './config.mjs';
 import { globalAsJson } from './lua.mjs';
 import { auditFaction, defaultFrames, toLua } from './route-audit.mjs';
+import { raceClasses } from './races.mjs';
 import { MODEL } from './route-model.mjs';
+import { readQuestData } from './route.mjs';
 
 export const XP_TO_LEVEL = [0, 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000, 17700,
   19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800, 54500, 58600, 62800, 67100, 71600,
@@ -20,14 +22,12 @@ export const STARTS = {
   Alliance: [['Human', 'WARRIOR'], ['Dwarf', 'WARRIOR'], ['Gnome', 'WARRIOR'], ['NightElf', 'WARRIOR'], ['Skyborne', 'WARRIOR']],
 };
 
-export const ALL_STARTS = {
-  Horde: [['Orc', ['WARRIOR', 'HUNTER', 'ROGUE', 'SHAMAN', 'WARLOCK']], ['Troll', ['WARRIOR', 'HUNTER', 'ROGUE', 'PRIEST', 'SHAMAN', 'MAGE']],
-    ['Tauren', ['WARRIOR', 'HUNTER', 'SHAMAN', 'DRUID']], ['Scourge', ['WARRIOR', 'ROGUE', 'PRIEST', 'MAGE', 'WARLOCK']], ['Skyborne', ['WARRIOR']]]
-    .flatMap(([race, classes]) => classes.map((c) => [race, c])),
-  Alliance: [['Human', ['WARRIOR', 'PALADIN', 'ROGUE', 'PRIEST', 'MAGE', 'WARLOCK']], ['Dwarf', ['WARRIOR', 'PALADIN', 'HUNTER', 'ROGUE', 'PRIEST']],
-    ['Gnome', ['WARRIOR', 'ROGUE', 'MAGE', 'WARLOCK']], ['NightElf', ['WARRIOR', 'HUNTER', 'ROGUE', 'PRIEST', 'DRUID']], ['Skyborne', ['WARRIOR']]]
-    .flatMap(([race, classes]) => classes.map((c) => [race, c])),
-};
+/** Every race and class pair of `faction` the Forever quest data proves playable. */
+export function allStarts(faction, dir = join(repoRoot, 'data', 'quests')) {
+  const starts = raceClasses(readQuestData(dir, faction).flatMap((m) => m.quests ?? []), faction);
+  if (!starts.length) throw new Error(`no quest data in ${dir}: run node tools/questie.mjs`);
+  return starts;
+}
 
 export function storeFacts(store = join(repoRoot, 'data', 'forever', 'store')) {
   const xp = {}, counts = {};
@@ -60,6 +60,7 @@ export async function benchFaction(faction, { addons = addonRoot, frames = defau
       await lua.doString(`__baseXp = ${toLua(facts.xp)}; __counts = ${toLua(facts.counts)}`);
       await load(join(repoRoot, 'tools', 'route-bench.lua'), 'tools/route-bench.lua');
       const results = await globalAsJson(lua, '__bench');
+      runs.forEach((r, i) => { if (!results[i].startMap) throw new Error(`no start point for ${faction} ${r.race} ${r.class}: no guide of the route starts it`); });
       return runs.map((r, i) => ({ ...r, ...results[i] }));
     },
   });
@@ -162,7 +163,7 @@ async function main() {
     const runs = await benchFaction(faction, {
       frames, facts, addons: values.addons ?? addonRoot, from: Number(values.from ?? 1), to: Number(values.to ?? 30),
       sources: (values.source ?? 'route,aggregate').split(','), startMap: values.map ? Number(values.map) : undefined,
-      starts: (values.all ? ALL_STARTS : STARTS)[faction], killSeconds: values['kill-seconds'], walkSpeed: values['walk-speed'], groups: values.groups,
+      starts: values.all ? allStarts(faction) : STARTS[faction], killSeconds: values['kill-seconds'], walkSpeed: values['walk-speed'], groups: values.groups,
     });
     writeFileSync(join(outDir, `${faction}.json`), JSON.stringify(runs, null, 1));
     if (!values.json) console.log(formatRuns(faction, runs));

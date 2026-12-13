@@ -20,8 +20,8 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { repoRoot } from '../config.mjs';
-import { buildStatus, foreverRoot, PRODUCT } from './build.mjs';
+import { repoRoot, tocInterface } from '../config.mjs';
+import { buildStatus, foreverRoot, interfaceOf, PRODUCT } from './build.mjs';
 import { runDb2 } from './db2.mjs';
 import { collect as collectForeverDb } from './foreverdb.mjs';
 import { listRecord } from './lib/wowhead.mjs';
@@ -182,7 +182,9 @@ export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRo
         const { current, changed } = await buildStatus({ wowRoot: config.wowRoot, product, web, statePath });
         ctx.build = `${current.version}:${current.buildKey}`;
         ctx.buildChanged = changed;
-        return { code: 0, note: `build=${ctx.build} changed=${changed}` };
+        const client = interfaceOf(current.version), toc = tocInterface();
+        const differs = client === toc ? '' : ` client interface=${client} differs from "## Interface: ${toc}" in addon/Tauracle/Tauracle.toc`;
+        return { code: 0, note: `build=${ctx.build} changed=${changed}${differs}` };
       } catch (error) {
         // An unreadable build keeps the last one seen, so the tooltip gate does not turn a failed check into a full re-check.
         const saved = readJson(statePath, null);

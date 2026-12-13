@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { globalAsJson } from '../lua.mjs';
 import { repoRoot } from '../config.mjs';
 import { readJsonl } from '../forever/lib/jsonl.mjs';
+import { RACES, factionRaces, hasBit } from '../races.mjs';
 
 export const FIELDS = {
   quest: ['name', 'questLevel', 'requiredLevel', 'requiredRaces', 'requiredClasses', 'preQuestSingle', 'preQuestGroup', 'startedBy',
@@ -276,22 +277,26 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [
 
 /** Each side's starting zones and capitals: Elwynn Forest, Dun Morogh, Teldrassil, Stormwind, Ironforge, Darnassus; Durotar, Mulgore, Tirisfal Glades, Orgrimmar, Thunder Bluff, Undercity. */
 export const HOME_MAPS = { A: new Set([1429, 1426, 1438, 1453, 1455, 1457]), H: new Set([1411, 1412, 1420, 1454, 1456, 1458]) };
-const SIDE_RACES = { A: [1, 4, 8, 64, 2 ** 32], H: [2, 16, 32, 128, 2 ** 33] };
-const hasRace = (mask, bit) => Math.floor(mask / bit) % 2 === 1;
-
-const SIDE_MASK = Object.fromEntries(Object.entries(SIDE_RACES).map(([side, bits]) => [side, bits.reduce((a, b) => a + b, 0)]));
+export const SIDE_FACTION = { A: 'Alliance', H: 'Horde' };
 
 /**
  * Every race of the side the store gives a quest (its `faction`, A or H) where QuestieDB's requiredRaces admit only the
  * other side's and every NPC that starts it is friendly to the store's side, such as A Donation of Runecloth (99199), given
- * in Mulgore by the Horde's Oura Stormspinner; undefined otherwise.
+ * in Mulgore by the Horde's Oura Stormspinner; no race limit (0) where the store gives the quest both sides and every NPC
+ * that starts or ends it is friendly to both; undefined otherwise.
  */
 export function storeSideRaces(record, row, rows) {
   const side = storeWinner(record, 'faction');
   const raced = raceSide(row.requiredRaces);
-  if (!['A', 'H'].includes(side) || !raced || raced === side) return undefined;
-  const starters = list(at(row.startedBy, 1)).map((id) => rows.npc.get(id));
-  return starters.length && starters.every((n) => n?.friendlyToFaction === side) ? SIDE_MASK[side] : undefined;
+  if (!raced || raced === side) return undefined;
+  const npcs = (by) => list(at(by, 1)).map((id) => rows.npc.get(id));
+  const starters = npcs(row.startedBy);
+  if (side === 'AH' && record.sources.faction !== 'foreverdb') {
+    const enders = npcs(row.finishedBy);
+    return starters.length && enders.length && [...starters, ...enders].every((n) => n?.friendlyToFaction === 'AH') ? 0 : undefined;
+  }
+  if (!['A', 'H'].includes(side)) return undefined;
+  return starters.length && starters.every((n) => n?.friendlyToFaction === side) ? factionRaces(SIDE_FACTION[side]) : undefined;
 }
 
 /**
@@ -310,7 +315,7 @@ export function foreverMaps(record, row) {
 /** 'A' or 'H' when a requiredRaces mask admits only that side's races, else null. */
 export function raceSide(races) {
   if (!positive(races)) return null;
-  const admits = (side) => SIDE_RACES[side].some((bit) => hasRace(races, bit));
+  const admits = (side) => RACES.some(([bit, , faction]) => faction === SIDE_FACTION[side] && hasBit(races, bit));
   return admits('A') && !admits('H') ? 'A' : admits('H') && !admits('A') ? 'H' : null;
 }
 

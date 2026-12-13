@@ -1,8 +1,8 @@
 # Tauracle_Data
 
 The generated data addon `addon/Tauracle_Data/` (git-ignored), written by `node tools/data.mjs` from the
-vetted Forever store and linked by `node tools/link.mjs`. It sets the `TauracleData` global (zones so far:
-area to uiMap, names, level bands); Tauracle reads it through `Sources/TauracleData/Adapter.lua`.
+vetted Forever store and linked by `node tools/link.mjs`. It sets the `TauracleData` global, one domain per data
+file `Tauracle_Data.toc` lists; Tauracle reads it through `Sources/TauracleData/Adapter.lua`.
 
 ## Parts
 

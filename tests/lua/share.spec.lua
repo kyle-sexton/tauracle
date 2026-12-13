@@ -26,8 +26,8 @@ api.InCombat = function() return false end
 api.After = function() end
 api.PlayerName = function() return "Me" end
 local gamePlayerRealm = api.PlayerRealm
-api.PlayerRealm = function() return "Moonshade" end
-local group, guild = { "Ann", "Bob", "Cid-Otherrealm" }, { "Ann-Moonshade", "Gus-Moonshade" }
+api.PlayerRealm = function() return "Homerealm" end
+local group, guild = { "Ann", "Bob", "Cid-Otherrealm" }, { "Ann-Homerealm", "Gus-Homerealm" }
 api.GroupNames = function() return group end
 api.GuildNames = function() return guild end
 api.GroupChannel = function() return "PARTY" end
@@ -66,22 +66,22 @@ describe("A shared spot", function()
 
   it("is refused from the player and from anyone not in the group, or not in the guild on the guild channel", function()
     reset()
-    expect(receive(spot(310, 310), "PARTY", "Me-Moonshade")).to_equal(0)
+    expect(receive(spot(310, 310), "PARTY", "Me-Homerealm")).to_equal(0)
     expect(receive(spot(310, 310), "PARTY", "Gus")).to_equal(0)
     expect(receive(spot(310, 310), "GUILD", "Bob")).to_equal(0)
-    expect(receive(spot(310, 310), "PARTY", "Ann-Moonshade")).to_equal(1)
+    expect(receive(spot(310, 310), "PARTY", "Ann-Homerealm")).to_equal(1)
     expect(receive(spot(310, 310), "PARTY", "Cid-Otherrealm")).to_equal(1)
-    expect(receive(spot(312, 310), "GUILD", "Gus-Moonshade")).to_equal(1)
+    expect(receive(spot(312, 310), "GUILD", "Gus-Homerealm")).to_equal(1)
   end)
 
   it("is refused from the player when the client writes the sender \"Name Realm\", and others' match their roster names", function()
     reset()
-    guild[#guild + 1] = "Me Moonshade"
-    expect(receive(spot(310, 310), "GUILD", "Me Moonshade")).to_equal(0)
+    guild[#guild + 1] = "Me Homerealm"
+    expect(receive(spot(310, 310), "GUILD", "Me Homerealm")).to_equal(0)
     expect(receive(spot(310, 310), "PARTY", "Me")).to_equal(0)
-    guild[#guild] = "Hal Moonshade"
-    expect(receive(spot(310, 310), "GUILD", "Hal Moonshade")).to_equal(1)
-    expect(receive(spot(312, 310), "PARTY", "Ann Moonshade")).to_equal(1)
+    guild[#guild] = "Hal Homerealm"
+    expect(receive(spot(310, 310), "GUILD", "Hal Homerealm")).to_equal(1)
+    expect(receive(spot(312, 310), "PARTY", "Ann Homerealm")).to_equal(1)
     expect(receive(spot(312, 310), "PARTY", "Cid Otherrealm")).to_equal(1)
     guild[#guild] = nil
     local senders = {}
@@ -93,10 +93,10 @@ describe("A shared spot", function()
   it("drops the player's own spots kept under \"Name Realm\" on login, and files the rest under one name each", function()
     reset()
     local store = Share:Store()
-    store["50:o1"] = { ["Me Moonshade"] = { x = 300, y = 300, inst = 1, t = clock }, ["Bob Moonshade"] = { x = 300, y = 300, inst = 1, t = clock - 5 },
+    store["50:o1"] = { ["Me Homerealm"] = { x = 300, y = 300, inst = 1, t = clock }, ["Bob Homerealm"] = { x = 300, y = 300, inst = 1, t = clock - 5 },
       Bob = { x = 310, y = 300, inst = 1, t = clock } }
-    store["50:o2"] = { ["Me-Moonshade"] = { x = 300, y = 300, inst = 1, t = clock } }
-    expect(Share.Tidy(store, "Me", "Moonshade")).to_equal(2)
+    store["50:o2"] = { ["Me-Homerealm"] = { x = 300, y = 300, inst = 1, t = clock } }
+    expect(Share.Tidy(store, "Me", "Homerealm")).to_equal(2)
     expect(store["50:o2"]).to_be_nil()
     local senders = {}
     for name in pairs(store["50:o1"]) do senders[#senders + 1] = name end
@@ -105,9 +105,9 @@ describe("A shared spot", function()
 
   it("reads the realm from GetRealmName when the normalized name is missing", function()
     local saved = { GetNormalizedRealmName, GetRealmName }
-    GetNormalizedRealmName, GetRealmName = function() return nil end, function() return "Earth Walker" end
-    expect(gamePlayerRealm()).to_equal("EarthWalker")
-    expect(Share.IsSelf("Turok Earth Walker", "Turok", gamePlayerRealm())).to_equal(true)
+    GetNormalizedRealmName, GetRealmName = function() return nil end, function() return "Home Realm" end
+    expect(gamePlayerRealm()).to_equal("HomeRealm")
+    expect(Share.IsSelf("Turok Home Realm", "Turok", gamePlayerRealm())).to_equal(true)
     expect(Share.IsSelf("Turok-Otherrealm", "Turok", gamePlayerRealm())).to_equal(false)
     GetNormalizedRealmName, GetRealmName = saved[1], saved[2]
   end)
@@ -194,7 +194,7 @@ describe("A shared spot", function()
     expect(ns.QuestSpots:Best(50, 1, true).x).to_equal(300)
     expect(receive("T1~D;50;1;1;310;300;", "PARTY", "Bob")).to_equal(1)
     expect(ns.QuestSpots:Best(50, 1, true).x).to_equal(300)
-    expect(receive("T1~D;50;1;1;300;300;", "GUILD", "Gus-Moonshade")).to_equal(1)
+    expect(receive("T1~D;50;1;1;300;300;", "GUILD", "Gus-Homerealm")).to_equal(1)
     expect(ns.QuestSpots:Best(50, 1, true)).to_be_nil()
     expect(receive(spot(305, 300), "PARTY", "Ann")).to_equal(0)
     expect(ns.QuestSpots:Best(50, 1, true)).to_be_nil()
@@ -207,7 +207,7 @@ describe("A shared spot", function()
     receive(spot(300, 300), "PARTY", "Ann")
     receive(spot(310, 300), "PARTY", "Bob")
     Share:Wrong(50, 1, "Me")
-    receive("T1~D;50;1;1;305;300;", "GUILD", "Gus-Moonshade")
+    receive("T1~D;50;1;1;305;300;", "GUILD", "Gus-Homerealm")
     for _, s in pairs(Share:Store()["50:o1"]) do expect({ s.hidden, s.dropped }).to_equal({ true, true }) end
   end)
 
@@ -246,7 +246,7 @@ describe("A shared spot", function()
     local cap = Share.CAP
     Share.CAP = 2
     local store = {}
-    local deps = { self = "Me", realm = "Moonshade", member = function() return true end, area = function() return true end }
+    local deps = { self = "Me", realm = "Homerealm", member = function() return true end, area = function() return true end }
     for i, name in ipairs({ "Ann", "Bob", "Cid" }) do
       Share.Receive(store, string.format("T1~S;%d;1;1;300;300;", 60 + i), { channel = "PARTY", sender = name, now = clock + i }, deps)
     end
