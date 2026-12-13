@@ -7,7 +7,7 @@ import { raceClasses } from '../tools/races.mjs';
 import { savePath } from '../tools/journal.mjs';
 import { globalAsJson, readGlobals } from '../tools/lua.mjs';
 import { aggregateGuides, auditFaction, defaultFrames } from '../tools/route-audit.mjs';
-import { allStarts, bandRows, benchFaction, dropped, MODEL, questChoice, storeFacts, summary } from '../tools/route-bench.mjs';
+import { allStarts, AS_PLAYED, bandRows, benchFaction, dropped, formatRules, MODEL, questChoice, RULES, spellLevels, storeFacts, summary } from '../tools/route-bench.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const frames = defaultFrames();
@@ -54,7 +54,10 @@ test('on real data, every start of --all holds the pairs only Forever has and it
 });
 
 test('every model parameter names its basis and how to check it; the ones only the game settles say UNVERIFIED', () => {
-  for (const [name, p] of Object.entries(MODEL)) assert.ok(p.basis && p.check, name);
+  for (const [name, p] of Object.entries(MODEL)) {
+    assert.ok(p.basis && p.check, name);
+    assert.ok(['measured', 'sourced', 'judged'].includes(p.label), name);
+  }
   for (const name of ['levelXp', 'mobXp', 'killSeconds', 'itemKills', 'objectSeconds', 'count', 'walkSpeed', 'crossingSeconds', 'talkSeconds', 'grind']) {
     assert.match(MODEL[name].basis, /UNVERIFIED/, name);
   }
@@ -124,6 +127,78 @@ test('on real data, the yardstick walks Turok\'s start (Tauren Druid) to 30 on b
     assert.ok(rows.every((b) => b.hours > 0 && b.turnins > 0), JSON.stringify(rows));
   }
   t.diagnostic(JSON.stringify(summary(runs)));
+});
+
+const druid = async (rules, { from = 28, to = 40, model, source = 'aggregate' } = {}) => (await benchFaction('Horde', { frames, starts: [['Tauren', 'DRUID']], sources: [source], from, to, rules, model }))[0];
+const totals = (r) => bandRows(r, [[r.from, r.to - 1]])[0];
+const kinds = (r, kind) => r.trace.filter((t) => t.kind === kind).map((t) => t.questId);
+
+test('on real data, a walk that obeys the holds makes no pull over the hold limit; one that does not makes some', { skip: noData }, async () => {
+  const free = await druid({}), obeyed = await druid({ holds: true });
+  assert.ok(totals(free).overHold > 0, 'the walk without the rule pulls past the limit');
+  assert.equal(totals(obeyed).overHold, 0, JSON.stringify(obeyed.risks));
+  assert.ok(totals(obeyed).deaths < totals(free).deaths);
+  assert.equal(obeyed.level, 40);
+  const first = new Map(), accepted = (r) => r.trace.filter((t) => t.kind === 'accept');
+  for (const t of accepted(free)) if (!first.has(t.questId)) first.set(t.questId, t.level);
+  const back = accepted(obeyed).filter((t) => t.level > first.get(t.questId) && obeyed.trace.some((d) => d.kind === 'turnin' && d.questId === t.questId));
+  assert.ok(totals(obeyed).overSolo > 0 && back.length > 0, 'a held quest comes back at its level and is done');
+});
+
+test('on real data, a full quest log takes no more quests and the walk goes on', { skip: noData }, async () => {
+  const free = await druid({}), capped = await druid({ logLimit: 5 });
+  assert.ok(free.fullest > 5, `${free.fullest} quests at once without a limit`);
+  assert.equal(capped.fullest, 5);
+  assert.equal(capped.level, 40);
+});
+
+test('on real data, the chain rule takes a chapter of the Green Hills (339-342) only while 338 is in the log', { skip: noData }, async () => {
+  const chapters = [339, 340, 341, 342];
+  const early = (r) => {
+    const log = new Set(), out = [];
+    for (const t of r.trace) {
+      if (t.kind === 'accept' && chapters.includes(t.questId) && !log.has(338)) out.push(t.questId);
+      if (t.kind === 'accept') log.add(t.questId);
+      if (t.kind === 'turnin') log.delete(t.questId);
+    }
+    return out;
+  };
+  assert.notDeepEqual(early(await druid({})), []);
+  assert.deepEqual(early(await druid({ chains: true })), []);
+});
+
+test('on real data, the pace rule moves a druid at his form\'s speed and everyone at a mount\'s from the mount level', { skip: noData }, async () => {
+  const warrior = async (rules, model) => totals((await benchFaction('Horde', { frames, starts: [['Orc', 'WARRIOR']], sources: ['aggregate'], from: 40, to: 42, rules, model }))[0]).hours;
+  const foot = await warrior({}), riding = await warrior({ pace: true });
+  assert.ok(riding < foot, `${riding} h riding, ${foot} h on foot`);
+  assert.equal(await warrior({ pace: true }, { mountLevel: 61 }), foot);
+  const form = { from: 30, to: 32 };
+  assert.ok(totals(await druid({ pace: true }, form)).hours < totals(await druid({}, form)).hours, 'Travel Form at 30');
+});
+
+test('on real data, a death costs its seconds and changes no step of the walk', { skip: noData }, async () => {
+  const free = await druid({}), paid = await druid({ deathSeconds: 3600 });
+  assert.ok(totals(free).deaths > 0);
+  assert.deepEqual(paid.trace.map((t) => [t.kind, t.questId, t.level]), free.trace.map((t) => [t.kind, t.questId, t.level]));
+  assert.ok(Math.abs(totals(paid).hours - totals(free).hours - totals(free).deaths) < 1e-6);
+  const twice = await druid({}, { model: { deathShare: 2 * MODEL.deathShare.value } });
+  assert.ok(Math.abs(totals(twice).deaths - 2 * totals(free).deaths) < 1e-6);
+});
+
+test('on real data, the ahead option sets how many levels above the character the route takes a quest', { skip: noData }, async () => {
+  const level = new Map(readFileSync(join(STORE, 'quest.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => [r.id, r.fields.level]));
+  const above = (r) => Math.max(...r.trace.filter((t) => t.kind === 'accept').map((t) => (level.get(t.questId) ?? 0) - t.level));
+  assert.ok(above(await druid({})) > 0);
+  assert.ok(above(await druid({ ahead: 0 })) <= 0);
+});
+
+test('the rules in use name their parameters, each with its label and check, and the store gives each form its level', { skip: noData }, () => {
+  assert.deepEqual(RULES.filter((k) => !(k in AS_PLAYED)), ['deathSeconds', 'ahead']);
+  const text = formatRules({ ...AS_PLAYED, logLimit: 40 }, { mountLevel: 61 });
+  assert.match(text, /^logLimit 40 \[measured\]: .*GetMaxNumQuestsCanAccept/m);
+  assert.match(text, /^mountLevel 61 \[sourced\]/m);
+  assert.doesNotMatch(text, /^deathSeconds/m);
+  assert.deepEqual(spellLevels([768, 783, 2645, 5487, 9634]), { SHAMAN: { 2645: 20 }, DRUID: { 768: 20, 783: 30, 5487: 10, 9634: 40 } });
 });
 
 const KIND_ORDER = { accept: 0, complete: 1, turnin: 2 };

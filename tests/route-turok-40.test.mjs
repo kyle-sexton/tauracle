@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readForeverFacts } from '../tools/route.mjs';
+import { clientMaps } from './client-maps.mjs';
 import { formatStep, lastTracked, missing, recordedDone, TUROK, walk } from './route-walk/run.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -14,9 +15,9 @@ const ZONE_LEVELS_ABOVE = 5;
 const MOVING_GIVER = {
   5821: { kind: 'accept', why: 'Bodyguard for Hire: Cork Gizelton walks the Gizelton caravan path, and the arrow follows the path' },
   5943: { kind: 'accept', why: 'Gizelton Caravan: Rigger Gizelton walks the same path' },
+  1431: { kind: 'accept', why: 'Alliance Relations: Craven Drok walks the Drag, and the arrow follows the path' },
 };
-const MEASURED_CROSSINGS = 7;
-const UNPLACED_MAPS = { 2548: 'Riverglades, a Forever zone RXPGuides\' cata map table lacks' };
+const MEASURED_CROSSINGS = 13;
 
 function questData() {
   const dir = join(root, 'data/quests/Horde');
@@ -72,6 +73,13 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
     assert.equal(steps.at(-1).level, 39, 'the last step is taken at 39, on the way to 40');
   });
 
+  await t.test('the walk stands on the client\'s own maps and works the amounts the quest log asks', () => {
+    assert.deepEqual(clientMaps().maps[1413].slice(0, 2).map(Math.round), [10133, 6756], 'The Barrens in yards');
+    assert.deepEqual(steps.filter((s) => s.aim && !s.placed).map((s) => `${s.id} @${s.aim.uiMapId}`), [], 'every arrow has a place in the world');
+    const needs = Object.fromEntries(steps.filter((s) => s.need).map((s) => [s.questId, s.need]));
+    assert.deepEqual([605, 185, 187].map((q) => needs[q]), [10, 10, 10], 'Singing Crystal Shards and the tigers of two Tiger Masteries');
+  });
+
   await t.test('no accept of a quest he turned in, abandoned, or outlevelled (grey)', () => {
     const accepts = steps.filter((s) => s.kind === 'accept');
     assert.ok(accepts.length > 50, `the walk accepts quests (${accepts.length})`);
@@ -79,6 +87,11 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
     assert.deepEqual(accepts.filter((s) => abandoned.has(s.questId) || s.abandoned).map((s) => s.questId), []);
     assert.deepEqual(accepts.filter((s) => s.grey).map((s) => `${s.questId} [${s.questLevel}] at ${s.level}`), []);
     assert.deepEqual(accepts.filter((s) => s.waits).map((s) => s.questId), [], 'every accept shown can be taken');
+  });
+
+  await t.test('no accept of a quest his log or turn-ins show he has been past: 1150 in his log follows Test of Faith, 5064 turned in follows Pacify the Centaur', () => {
+    assert.ok(state.log.some((q) => q.id === 1150) && done.has(5064), 'his saves hold both later quests');
+    assert.deepEqual(steps.filter((s) => [1149, 4841].includes(s.questId)).map((s) => `${s.kind} ${s.questId}`), []);
   });
 
   await t.test('no druid class quest teaching a spell he knows, or one a spell he knows replaces (Abolish Poison over Cure Poison)', async () => {
@@ -92,7 +105,7 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
   });
 
   await t.test('each accept and turn-in arrow lands within 40 yards of a spawn the quest port gives its giver or taker, and on a store spawn of that NPC', () => {
-    const measured = steps.filter((s) => (s.kind === 'accept' || s.kind === 'turnin') && !UNPLACED_MAPS[s.aim?.uiMapId ?? s.pin?.uiMapId]);
+    const measured = steps.filter((s) => s.kind === 'accept' || s.kind === 'turnin');
     assert.ok(measured.length > 100, `arrows measured (${measured.length})`);
     assert.deepEqual(measured.filter((s) => s.toNpc == null).map((s) => `${s.id} ${s.kind} ${s.questId}`), [], 'the data places the NPC');
     const moving = (s) => MOVING_GIVER[s.questId]?.kind === s.kind && s.toPath != null && s.toPath <= ARROW_YARDS;
@@ -102,8 +115,14 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
     const offStore = measured.filter((s) => s.aim && s.npcIds?.length && !moving(s) && !s.npcIds.some((id) => (spawns.get(id) ?? [])
       .some((p) => p.uiMapId === s.aim.uiMapId && Math.hypot(p.x / 100 - s.aim.x, p.y / 100 - s.aim.y) <= STORE_MAP_SHARE)));
     assert.deepEqual(offStore.map((s) => `${s.id} ${s.kind} ${s.questId} ${s.aim.name} @${s.aim.uiMapId}:${s.aim.x},${s.aim.y}`), [], 'the arrow stands on a store spawn of the NPC');
-    const unplaced = steps.filter((s) => UNPLACED_MAPS[s.aim?.uiMapId ?? s.pin?.uiMapId]).length;
-    t.diagnostic(`arrows left unmeasured on unplaced maps: ${unplaced} (${Object.values(UNPLACED_MAPS).join('; ')})`);
+  });
+
+  await t.test('Singing Blue Shards (605) are taken from the basilisks near his level, not from the ones of 41', () => {
+    const hunts = steps.filter((s) => s.questId === 605 && s.kind === 'complete');
+    const spawns = storeSpawns();
+    const near = (ids, aim) => ids.some((id) => (spawns.get(id) ?? []).some((p) => p.uiMapId === aim.uiMapId && Math.hypot(p.x / 100 - aim.x, p.y / 100 - aim.y) <= STORE_MAP_SHARE));
+    assert.ok(hunts.length > 0);
+    assert.deepEqual(hunts.filter((s) => !near([688, 689], s.aim)).map((s) => `${s.aim.name} ${s.aim.x},${s.aim.y} at ${s.level}`), [], 'Stone Maw (31-32) or Crystal Spine Basilisk (34-35)');
   });
 
   await t.test('no quest step in a zone that opens far above him, such as Silithus at 35', () => {
@@ -116,7 +135,7 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
   const crossings = steps.filter((s) => s.crossing && s.level >= 30);
   t.diagnostic(`continent crossings from 30: ${crossings.map((s) => `${s.id}@${s.level}`).join(' ')}`);
 
-  await t.test(`from 30 to 40 he crosses between continents at most ${MEASURED_CROSSINGS} times (a pin at the count measured when the crossing gate landed, not a derived bound)`, () => {
+  await t.test(`from 30 to 40 he crosses between continents at most ${MEASURED_CROSSINGS} times (a pin at the count measured on the client\'s maps with each quest\'s full amounts, not a derived bound)`, () => {
     assert.ok(crossings.length <= MEASURED_CROSSINGS, `${crossings.length} crossings, pinned at ${MEASURED_CROSSINGS}: lower the pin when the route crosses less; ${crossings.map((s) => `${s.id}@${s.level}`).join(' ')}`);
   });
 

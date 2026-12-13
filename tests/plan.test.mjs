@@ -27,6 +27,35 @@ test('the plan names the Pawn scale, usable gear, talent order and source priori
   }
 });
 
+test('a warrior of any spec may carry the ranged weapons the class trains, which a spec guide leaves out', () => {
+  for (const [specId, name] of [[1, 'arms'], [2, 'fury'], [3, 'protection']]) {
+    const spec = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', `warrior-${name}.json`), 'utf8'));
+    const { weapons } = buildPlan({ classId: 1, specId, scaleName: spec.spec }, spec).usable;
+    for (const [type, subclass] of Object.entries({ bow: 2, gun: 3, thrown: 16, crossbow: 18 })) assert.ok(weapons.includes(subclass), `${name} ${type}`);
+    assert.equal(new Set(weapons).size, weapons.length, name);
+  }
+});
+
+const usableBy = (file, classId, specId) => {
+  const spec = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', file), 'utf8'));
+  return buildPlan({ classId, specId, scaleName: spec.spec }, spec).usable;
+};
+
+test('a spec that swings one type of two-hand or one-hand weapon may take up every other its class trains', () => {
+  const twoHand = { axe: 1, mace: 5, polearm: 6, sword: 8, staff: 10 }, oneHand = { axe: 0, mace: 4, sword: 7, fist: 13, dagger: 15 };
+  for (const [file, specId] of [['warrior-arms.json', 1], ['warrior-fury.json', 2], ['warrior-protection.json', 3]]) {
+    const { weapons } = usableBy(file, 1, specId);
+    for (const [type, subclass] of Object.entries(twoHand)) assert.ok(weapons.includes(subclass), `${file} two-hand ${type}`);
+    for (const [type, subclass] of Object.entries(oneHand)) assert.ok(weapons.includes(subclass), `${file} one-hand ${type}`);
+  }
+  assert.deepEqual(usableBy('paladin-holy.json', 2, 1).weapons, [0, 1, 4, 5, 6, 7, 8]);
+  assert.deepEqual(usableBy('paladin-protection.json', 2, 2).weapons, [0, 4, 7], 'a spec whose research names no two-hand weapon gets none');
+});
+
+test('every class may wear cloth, which a shaman guide leaves out', () => {
+  assert.deepEqual(usableBy('shaman-enhancement.json', 7, 2).armor, [0, 1, 2, 3, 6, 9]);
+});
+
 test('a citation naming several sources ("S1,S3") resolves each to its title and URL', () => {
   const plan = buildPlan(character, research);
   for (const line of plan.citations.scale.slice(1)) assert.match(line, / <https:\/\//, line);
@@ -114,7 +143,7 @@ test('the rendered Lua lists each class\'s specs with name and talent tab, for t
 
 test('shields count as usable armor when the research lists them', () => {
   const plan = buildPlan({ ...character, classId: 1, specId: 3 }, { ...research, class: 'WARRIOR', armor: ['Mail', 'Plate', 'Shields'] });
-  assert.deepEqual(plan.usable.armor, [0, 3, 4, 6]);
+  assert.deepEqual(plan.usable.armor, [0, 1, 3, 4, 6]);
 });
 
 test('two leveling defaults for one class fail instead of picking one silently', () => {

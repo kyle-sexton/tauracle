@@ -69,6 +69,22 @@ describe("RestedXP leveling weights", function()
     ns.Plan:Use({ scale = { class = 11, spec = 2, name = "Feral (Damage)" } })
   end)
 
+  it("match a spec by whole words: a name that only begins another spec's name is not that spec", function()
+    local all, safe = ns.RXPStatWeights, ns.Plan:Get().scale
+    ns.RXPStatWeights = {
+      { class = "DRUID", spec = "Beast Mastery/Marksmanship", kind = "Speedrun", min = 10, max = 19, title = "T", weights = {} },
+      { class = "DRUID", spec = "Balanced Feral", kind = "Speedrun", min = 10, max = 19, title = "T", weights = {} },
+    }
+    local function label(name)
+      ns.Plan:Use({ scale = { class = 11, spec = 1, name = name } })
+      return V:Label()
+    end
+    expect({ label("Beast Mastery"), label("Marksmanship") }).to_equal({ "T Beast Mastery/Marksmanship", "T Beast Mastery/Marksmanship" })
+    for _, name in ipairs({ "Mark", "Beast Slaying", "Balance", "Feral (Damage)" }) do expect(label(name)).to_be_nil() end
+    ns.RXPStatWeights = all
+    ns.Plan:Use({ scale = safe })
+  end)
+
   it("read spell damage reported as spell power", function()
     ns.Plan:Use({ scale = { class = 11, spec = 1, name = "Balance" } })
     expect(V:Score({ equipLoc = "INVTYPE_HEAD", stats = { ITEM_MOD_SPELL_POWER_SHORT = 6 } })).to_equal(12)

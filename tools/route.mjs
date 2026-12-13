@@ -1024,15 +1024,16 @@ export function writeFactionData(root, faction, file, text) {
 const CLASSES = [[1, 'Warrior'], [2, 'Paladin'], [4, 'Hunter'], [8, 'Rogue'], [16, 'Priest'], [64, 'Shaman'], [128, 'Mage'], [256, 'Warlock'], [1024, 'Druid']];
 const FACTION_LETTER = { Horde: 'H', Alliance: 'A' };
 const QUEST_FLAG = { raid: 64, periodic: [4096, 32768, 65536] };
-const DANGER_RADIUS = 0.05;
-const DANGER_LEVELS = 3;
-const VERB = { creature: 'Kill', killcredit: 'Kill', object: 'Use', item: 'Collect', event: 'Go to', spell: 'Cast', reputation: 'Gain reputation with' };
+const VERB = { creature: 'Kill', killcredit: 'Kill', object: 'Use', item: 'Collect', spell: 'Cast', reputation: 'Gain reputation with' };
 const CAPITAL_SIDE = { 1453: 'A', 1455: 'A', 1457: 'A', 1454: 'H', 1456: 'H', 1458: 'H' };
 const CAPITALS = new Set(Object.keys(CAPITAL_SIDE).map(Number));
 const CONTINENT_MAPS = new Set([1414, 1415]);
 const SIDELINE_GROUPS = new Set([5, 7]);
 const SIDELINE_SORTS = new Set([-22, -284, -641, -666]);
-const NO_FACTS = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, droppers: new Map(), spawnZones: new Map() };
+const NO_FACTS = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, droppers: new Map(), spawnZones: new Map(), rewards: new Map() };
+const QUEST_ITEM_CLASS = 12;
+/** The store's `sourcemore` type of a quest. */
+const SOURCE_QUEST = 5;
 const STANDING_FLOOR = [[8, 42000], [7, 21000], [6, 9000], [5, 3000], [4, 0], [3, -3000], [2, -6000], [1, -42000]];
 const standingOf = ([factionId, value]) => {
   const [standing, floor] = STANDING_FLOOR.find(([, f]) => value >= f) ?? STANDING_FLOOR.at(-1);
@@ -1194,16 +1195,6 @@ function orderTasks(quests, start, home, continentOf) {
   return out;
 }
 
-function dangersNear(point, hostiles, band) {
-  const found = [];
-  for (const { name, level, elite, points } of hostiles) {
-    if (!elite && !(level >= band.from + DANGER_LEVELS)) continue;
-    const [p, d] = nearest(points ?? [], point);
-    if (p && d <= DANGER_RADIUS) found.push({ d, danger: { name, level, elite } });
-  }
-  return found.sort((a, b) => a.d - b.d || a.danger.name.localeCompare(b.danger.name)).slice(0, 3).map((f) => f.danger);
-}
-
 const ITEM_FROM = { object: 'in', quest: 'reward of' };
 
 /** "Starts from <item>", and where the first of its sources has it: "(drops from <NPC>)", "(in <object>)" or "(reward of <quest>)". */
@@ -1213,13 +1204,49 @@ function startItemText({ name, from }) {
   return `Starts from ${name ?? 'an item'}${where}`;
 }
 
-function toStep({ task, point }, filter, xp, hostiles, band, { factions = new Map(), reputation = new Map(), group = false } = {}) {
+/** The first word of a kill credit the client names as an order ("Rescue Serlina Starbright"), not as a mob. */
+const CREDIT_ORDER = /^(?:Kill Credit:\s*)?(?=(?:Discover|Find|Light|Place|Relieve|Rescue|Speak)\s)/;
+
+/** Judgment: the letters of the quest's own words that fit on the step frame. */
+const ASK_LETTERS = 240;
+const sameText = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The whole sentences of a quest's objective text that fit in ASK_LETTERS, '' when the first does not. */
+function askText(ask = '') {
+  let text = '';
+  for (const sentence of ask.replace(/\s+/g, ' ').trim().match(/[^.!?]+(?:[.!?]+|$)/g) ?? []) {
+    if (text.length + sentence.length > ASK_LETTERS) break;
+    text += sentence;
+  }
+  return text.trim();
+}
+
+/**
+ * What an objective's step asks. A kill the log names otherwise than its mob ("Rog'mar Trainee fed"), an event and an
+ * item nothing placed drops, holds or sells are told in the quest's own words (`fact.ask`): no verb fits them.
+ */
+function workText(o, q, label, fact = {}, rewards = new Map()) {
+  const needs = fact.needs ?? [];
+  const kill = o.kind === 'creature' || o.kind === 'killcredit';
+  const from = o.kind === 'item' ? rewards.get(o.id) : undefined;
+  if (from && from.questId !== q.id) return `Collect ${label}: the reward of ${from.name}${from.needs ? ` (${from.needs})` : ''}`;
+  const told = o.kind === 'event' || (kill && needs.length > 0 && !needs.some((n) => sameText(n, o.name)))
+    || (o.kind === 'item' && !o.via && !o.npcs?.length && !o.objects?.length);
+  const ask = told ? askText(fact.ask) : '';
+  const plain = o.kind === 'event' ? label : kill && CREDIT_ORDER.test(label) ? label.replace(CREDIT_ORDER, '') : `${o.via === 'vendor' ? 'Buy' : VERB[o.kind] ?? 'Complete'} ${label}`;
+  const text = !ask ? plain : q.objectives.length > 1 ? `${label.replace(CREDIT_ORDER, '').replace(/[.!]+$/, '')}. ${ask}` : ask;
+  const holder = o.kind === 'item' && !ask ? o.objects?.find((x) => x.name && !sameText(x.name, o.name))?.name : undefined;
+  const uses = (fact.uses ?? []).filter((name) => !text.includes(name) && !sameText(name, o.name));
+  return `${text}${holder ? ` (in ${holder})` : ''}${uses.length ? ` (use ${uses.join(', ')})` : ''}`;
+}
+
+function toStep({ task, point }, filter, xp, { factions = new Map(), reputation = new Map(), group = false, quests = new Map(), rewards = new Map() } = {}) {
   const q = task.quest;
   const element = { kind: task.kind, questId: q.id, text: q.name };
   const step = { elements: [element], guards: group ? [{ kind: 'group' }] : [], warnings: [] };
   if (point) step.point = { uiMapId: point.uiMapId, zx: point.x, zy: point.y, space: 'map' };
   if (task.kind === 'accept') {
-    step.text = q.startItem ? startItemText(q.startItem) : 'Accept';
+    step.text = q.startItem ? startItemText(q.startItem) : q.startObject ? `Accept at ${q.startObject}` : 'Accept';
     const reward = xp.get(q.id)?.[1];
     if (reward) element.text = `${q.name} (${reward} xp)`;
     if (q.requiredLevel) step.guards.push({ kind: 'minlevel', level: q.requiredLevel });
@@ -1235,12 +1262,11 @@ function toStep({ task, point }, filter, xp, hostiles, band, { factions = new Ma
     element.objective = task.index;
     // No amount: QuestieDB stores none (an objective's `count` in older quest data is its map icon).
     const named = o.kind === 'reputation' ? factions.get(o.id) : undefined;
-    step.text = `${o.via === 'vendor' ? 'Buy' : VERB[o.kind] ?? 'Complete'} ${named ?? o.text ?? o.name ?? q.name}`;
+    step.text = workText(o, q, named ?? o.text ?? o.name ?? q.name, quests.get(q.id), rewards);
   } else {
     step.text = 'Turn in';
   }
   if (filter) step.filter = filter;
-  step.dangers = point ? dangersNear(point, hostiles, band) : [];
   return step;
 }
 
@@ -1304,6 +1330,20 @@ export function withOverrides(quest, fields, npcs = new Map()) {
 const walkPoints = (npc) => (npc?.paths ?? []).flatMap((p) => p.points.map(([x, y]) => ({ uiMapId: p.uiMapId, x, y })));
 const placesOf = (npc) => (npc.paths?.length ? walkPoints(npc) : npc.points ?? []);
 
+/** Port.REALIGN_RED: the levels above him at which a mob is no longer one to seek. */
+const LEVELS_ABOVE = 3;
+const spot = (p) => `${p.uiMapId}:${p.x.toFixed(4)}:${p.y.toFixed(4)}`;
+
+/** An item's points without those where only a hostile mob too high for the quest stands; all of them when no other is left. */
+function withinReach(points, droppers, level) {
+  if (!(level > 0)) return points;
+  const above = (n) => n.friendly === undefined && n.minLevel > level + LEVELS_ABOVE;
+  const held = new Set(droppers.filter((n) => !above(n)).flatMap((n) => n.points ?? []).map(spot));
+  const shut = new Set(droppers.filter(above).flatMap((n) => n.points ?? []).map(spot).filter((k) => !held.has(k)));
+  const open = points.filter((p) => !shut.has(spot(p)));
+  return open.length ? open : points;
+}
+
 /**
  * The quest with its starts and ends on its givers' spawns (those in `home` when any is), and a collect objective's
  * points on its one dropper's spawns when they share a zone with its own and no other dropper of the item the store
@@ -1330,7 +1370,7 @@ export function onGivers(quest, npcs, objects = new Map(), home = undefined, sto
       return places.some((p) => zones.has(p.uiMapId)) && !elsewhere ? { ...o, points: places } : o;
     }
     if (!(o.npcs ?? []).length && holders.length) return { ...o, points: holders.flatMap((x) => x.points ?? []) };
-    return o;
+    return droppers.length > 1 ? { ...o, points: withinReach(o.points, droppers, quest.level) } : o;
   });
   return { ...quest, starts: at(quest.starts, quest.starters), ends: at(quest.ends, quest.finishers), objectives };
 }
@@ -1353,7 +1393,7 @@ function tally(report, { quest, out, placed, group }) {
 }
 
 /**
- * One faction's data/quests rows as { usable quests, npcs, outcomes: [{ quest, out (exclusion), text }], cycles }. A
+ * One faction's data/quests rows as { usable quests, outcomes: [{ quest, out (exclusion), text }], cycles }. A
  * quest started by an item only quests hand out (startItem.rewardOf), with no prerequisite of its own, is opened by one
  * of those quests (preQuestSingle, for the route's order) and accepted while the item is held (heldItem); `cycles` lists
  * each reward quest left out of that because it waits on the item's quest itself.
@@ -1406,7 +1446,7 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
     outcomes.push({ quest, out: unplaced, placed, group: kept?.group });
     if (kept) usable.push(kept);
   }
-  return { usable, npcs: [...npcs.values()], outcomes, cycles };
+  return { usable, outcomes, cycles };
 }
 
 function homesOf(quests, { bandOf, researched, routable, continentOf }) {
@@ -1545,7 +1585,7 @@ export function questOrderFaults(guides) {
  * continent; faction names.
  */
 export async function readForeverFacts(storeDir) {
-  const facts = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, droppers: new Map(), spawnZones: new Map() };
+  const facts = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, droppers: new Map(), spawnZones: new Map(), rewards: new Map() };
   const file = (name) => join(storeDir, `${name}.jsonl`);
   const rewardsOf = new Map();
   const taught = new Map();
@@ -1560,6 +1600,11 @@ export async function readForeverFacts(storeDir) {
       const classicOnly = r.fields?.extra?.source === 'classic' && r.fields?.extra?.hidden === 'always' && !listed;
       if (classicOnly || !Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
       if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? ''))) fact.mount = true;
+      const asked = r.fields?.objectives ?? [];
+      fact.name = r.fields?.name;
+      fact.ask = asked.find((o) => o.kind === 'text')?.text;
+      fact.needs = asked.filter((o) => o.kind === 'requirement').map((o) => o.text);
+      fact.amounts = asked.filter((o) => o.kind === 'requirement').map((o) => `${o.count ?? 1} ${o.text}`).join(', ');
       const rewards = (r.fields?.extra?.itemrewards ?? []).map(([id]) => id);
       if (rewards.length) rewardsOf.set(r.id, rewards);
       facts.quests.set(r.id, fact);
@@ -1583,12 +1628,25 @@ export async function readForeverFacts(storeDir) {
       for (const id of handedStartItem(r)?.rewards ?? []) handing.add(id);
       const drops = [...(r.fields?.extra?.npcDrops ?? []), ...(r.fields?.sources ?? []).filter((s) => s.kind === 'drop').map((s) => s.id)];
       if (drops.length) facts.droppers.set(r.id, new Set(drops));
+      const sources = r.fields?.sources ?? [];
+      if (sources.length && sources.every((s) => s.kind === 'quest')) facts.rewards.set(r.id, { questId: sources[0].id });
+      if (r.fields?.class === QUEST_ITEM_CLASS && (r.fields.extra?.effects ?? []).some((e) => e.startsWith('Use:'))) {
+        for (const s of r.fields.extra.sourcemore ?? []) {
+          const fact = s.t === SOURCE_QUEST ? facts.quests.get(s.ti) : undefined;
+          if (fact) fact.uses = [...(fact.uses ?? []), r.fields.name];
+        }
+      }
     }
   }
   for (const [id, fact] of facts.quests) {
     const teaches = [...new Set([...(taught.get(id) ?? []), ...(rewardsOf.get(id) ?? []).filter((item) => tools.has(item)).map((item) => `item:${item}`)])].sort();
     if (teaches.length) Object.assign(fact, { ability: true, teaches });
     if (handing.has(id)) fact.handsStartItem = true;
+  }
+  for (const [item, r] of facts.rewards) {
+    const fact = facts.quests.get(r.questId);
+    if (fact?.name) facts.rewards.set(item, { ...r, name: fact.name, needs: fact.amounts });
+    else facts.rewards.delete(item);
   }
   const dropping = new Set([...facts.droppers.values()].flatMap((ids) => [...ids]));
   if (dropping.size && existsSync(file('npc'))) {
@@ -1723,9 +1781,8 @@ function tripCost(tasks, { frames, model, level }) {
  * name -> uiMapId, `xp` = QuestXP id -> [level, xp], `overrides` = the aggregated quest data by quest id
  * (compileQuestOverrides' quests), laid over the rows (withOverrides). The report's excluded, unroutable and
  * placedObjectives count each quest id once, from the first faction whose rows hold it; report[faction] counts its own.
- * `mobs` (tools/data.mjs readMobs) are the mobs the threat check knows: a step's dangers are those hostile to the faction.
  */
-export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, overrides = {}, forever = NO_FACTS, mobs = new Map(), model = null, frames = null }) {
+export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, overrides = {}, forever = NO_FACTS, model = null, frames = null }) {
   const facts = { ...NO_FACTS, ...forever };
   const unresolved = new Set();
   const zoneNames = new Map();
@@ -1743,8 +1800,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
   const counted = new Set();
   const factions = {};
   for (const [faction, bands] of Object.entries(leveling.factions)) {
-    const { usable, npcs: allNpcs, outcomes, cycles } = routableQuests(Array.isArray(maps) ? maps : maps[faction] ?? [], { overrides, xp, routable, facts, areas, faction });
-    const hostiles = allNpcs.map((n) => ({ ...n, ...mobs.get(n.id) })).filter((n) => n.hostile?.includes(faction));
+    const { usable, outcomes, cycles } = routableQuests(Array.isArray(maps) ? maps : maps[faction] ?? [], { overrides, xp, routable, facts, areas, faction });
     const own = emptyTally();
     for (const o of outcomes) {
       tally(own, o);
@@ -1947,9 +2003,8 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
         const tasks = solo.length ? orderTasks(solo, startOf(solo, uiMapId), uiMapId, continentOf) : [];
         const last = tasks.findLast((t) => t.point)?.point;
         if (party.length) tasks.push(...orderTasks(party, last ?? startOf(party, uiMapId), uiMapId, continentOf));
-        const mapHostiles = hostiles.filter((n) => (n.points ?? []).some((p) => p.uiMapId === uiMapId));
-        const steps = tasks.map((t) => toStep(t, questFilter(t.task.quest, faction), xp, mapHostiles, band,
-          { factions: facts.factions, reputation: facts.reputation[faction], group: group.has(t.task.quest.id) }));
+        const steps = tasks.map((t) => toStep(t, questFilter(t.task.quest, faction), xp,
+          { factions: facts.factions, reputation: facts.reputation[faction], group: group.has(t.task.quest.id), quests: facts.quests, rewards: facts.rewards }));
         bandGuides.push({ name: '', faction, from: pendingFrom ?? band.from, to: band.to, zone, uiMapId, source: `Tauracle_Data;leveling-zones ${band.source ?? ''}`.trim(), steps });
       }
       if (bandGuides.length) {
@@ -2036,11 +2091,6 @@ export function renderAggregateLua({ factions, asOf, sources }) {
   ].join('\n');
 }
 
-export async function readArrowMobs(dataAddon) {
-  const { readMobs } = await import('./data.mjs');
-  return readMobs(dataAddon);
-}
-
 export async function readArrowQuestData(dataAddon, faction, tauracleDir = join(dataAddon, '..', 'Tauracle')) {
   const { tauracleDataRows } = await import('./questie.mjs');
   return tauracleDataRows({ dataAddon, faction, tauracleDir });
@@ -2100,7 +2150,6 @@ export async function aggregateInputs({ dataAddon = join(addonRoot, 'Tauracle_Da
     areas: areaIds(readFileSync(join(questie, 'Zones', 'areaIdToUiMapId.lua'), 'utf8')),
     xp: await readQuestXp(join(questie, 'QuestXP')),
     forever: await foreverWithReputation(store),
-    mobs: await readArrowMobs(dataAddon),
   };
 }
 

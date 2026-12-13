@@ -23,9 +23,11 @@ Fill.BASIS = {
   count = "data first: the store's required amount (o.required, Sources/Quests/Port.lua); judgment: an objective the store "
     .. "names no amount for asks for about 8",
   guard = "judgment, UNVERIFIED on Forever: an object, or an item only objects hold, is looted after the pull standing over "
-    .. "it (Threat.Pull from the nearest hostile within its aggro, at up to Threat.MAX_SPOTS of its spots, the median "
-    .. "spot's pull); a pull over Threat.SOLO_MAX leaves the quest out, as a threat hold does a kill, and a lighter pull "
-    .. "is killed for each pickup. Check: stand at the object and count what aggroes",
+    .. "it (Threat.Standing, at up to Threat.MAX_SPOTS of its spots, the median "
+    .. "spot's pull); a pull over the threat hold's limit (ThreatHolds:Max, the goal's and class's) leaves the quest out, "
+    .. "as a hold does a kill, and a lighter pull is killed for each pickup, each mob taking as much longer as Threat.Health "
+    .. "gives its rank and its levels above the player, with Threat.Warning on the stop. Check: stand at the object and "
+    .. "count what aggroes",
   grind = "judgment: the mobs within 300 yards are the ones a player grinds without travelling",
   list = "judgment: five quests fit the step frame's hover",
   margin = "judgment: both rates are estimates (mob experience and kill time UNVERIFIED on Forever), so a quest beats "
@@ -73,6 +75,12 @@ function Fill.KillSeconds(mobLevel, level, base)
   if not (mobLevel and level and mobLevel > 0 and mobLevel < level) then return base end
   return base * math.max(0.25, (mobLevel / level) ^ 2)
 end
+
+local function guardSeconds(m, level, base)
+  return Fill.KillSeconds(mobLevel(m), level, base) * ns.Threat.Health({ rank = m.rank, level = math.max(level, mobLevel(m)) }, level)
+end
+
+local function guardMax() return ns.ThreatHolds and ns.ThreatHolds:Max() or ns.Threat.SOLO_MAX end
 
 local function soloable(m, level)
   local T = ns.Threat
@@ -174,24 +182,14 @@ local function guardSpots(o)
 end
 
 local function guardAt(p, input)
-  local T, look, level, faction = ns.Threat, input.look, input.ctx.level, input.ctx.faction
+  local T, look, level = ns.Threat, input.look, input.ctx.level
   local w, h = look.size(p.uiMapId)
   if not (w and h) then return nil end
-  local reach = T.AGGRO_MAX
-  local nearest, yards
-  for _, s in ipairs(look.source:Near(p.uiMapId, p.x, p.y, reach / w, reach / h) or {}) do
-    local m = look.source:Mob(s.npcId)
-    local d = math.sqrt(((s.x - p.x) * w) ^ 2 + ((s.y - p.y) * h) ^ 2)
-    if m and m.react and m.react[faction] == "hostile" and d <= T.Aggro(T.Level(m, level), level) and (not yards or d < yards) then
-      nearest, yards = s, d
-    end
-  end
-  if not nearest then return { score = 0, mobs = {} } end
-  local pull = T.Pull({ target = nearest.npcId, spot = p, width = w, height = h, level = level, faction = faction, source = look.source })
+  local pull = T.Standing({ spot = p, width = w, height = h, level = level, faction = input.ctx.faction, source = look.source })
   if not pull then return { score = 0, mobs = {} } end
   local mobs = { pull.target }
   for _, a in ipairs(pull.adds) do mobs[#mobs + 1] = a.mob end
-  return { score = T.PullScore(pull, level), mobs = mobs }
+  return { score = T.PullScore(pull, level), mobs = mobs, pull = pull }
 end
 
 function Fill.Guard(o, input)
@@ -222,13 +220,13 @@ local function work(o, left, input)
   end
   if o.kind == "item" or o.kind == "object" then
     local guard = Fill.Guard(o, input)
-    if guard and guard.score > ns.Threat.SOLO_MAX then return nil end
+    if guard and guard.score > guardMax() then return nil end
     local seconds, xp = Fill.OBJECT_SECONDS, 0
     for _, g in ipairs(guard and guard.mobs or {}) do
-      seconds = seconds + Fill.KillSeconds(mobLevel(g), input.ctx.level, input.killSeconds)
+      seconds = seconds + guardSeconds(g, input.ctx.level, input.killSeconds)
       xp = xp + Fill.MobXp(mobLevel(g), input.ctx.level, g.rank)
     end
-    return left * seconds, left * xp
+    return left * seconds, left * xp, guard
   end
   return ns.RoutePort.REALIGN_WORK, 0
 end
@@ -238,6 +236,7 @@ function Fill.Amount(o) return o.required or o.count or Fill.COUNT end
 local function candidate(q, kind, info, input)
   local look, talk = input.look, ns.RoutePort.REALIGN_WORK
   local seconds, xp, first, here, moved = 0, look.xp(q) or 0, nil, input.player, 0
+  local worst
   if xp <= 0 then return nil end
   local function go(points)
     local p, w, s = nearest(points, here, look)
@@ -261,8 +260,9 @@ local function candidate(q, kind, info, input)
     end
     if #jobs > 0 and not go(places) then return nil end
     for _, j in ipairs(jobs) do
-      local s, kills = work(j.o, j.left, input)
+      local s, kills, guard = work(j.o, j.left, input)
       if not s then return nil end
+      if guard and guard.pull and (not worst or guard.score > worst.score) then worst = guard end
       seconds, xp = seconds + s, xp + kills
     end
   end
@@ -271,8 +271,9 @@ local function candidate(q, kind, info, input)
   local back = input.back and look.travel(here, input.back)
   local direct = back and look.travel(input.player, input.back)
   if direct then seconds = seconds - moved + math.max(0, moved + back - direct) end
+  local warning = worst and ns.Threat.Warning(worst.pull, input.ctx.level, input.ctx.level) or nil
   return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), seconds = seconds,
-    perMinute = xp * 60 / seconds, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
+    perMinute = xp * 60 / seconds, warning = warning, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
 end
 
 Fill.Candidate = candidate
@@ -341,7 +342,7 @@ function Fill.Stop(plan, grind)
   end
   local where = plan.spot and "Grinding at the guide's spot" or "Grinding here"
   notes[#notes + 1] = plan.rate and string.format("%s: about %d xp/min", where, plan.rate) or (where .. ": no estimate (no mob to grind nearby)")
-  stop.xp, stop.zone, stop.notes = best.xp, best.zone, notes
+  stop.xp, stop.zone, stop.notes, stop.warnings = best.xp, best.zone, notes, { best.warning }
   return stop
 end
 

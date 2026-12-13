@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mergeEntity, normalize, precedenceFor } from '../tools/forever/normalize.mjs';
 import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
+import { at, pts, putMapTables } from './redrawn-maps.mjs';
 
 const rec = (source, type, id, fields) => ({ id, type, source, fields, hash: `h-${source}-${id}` });
 
@@ -51,8 +52,13 @@ function itemWorld(root) {
 }
 
 test('the precedence table (D73): client files, then the game record (first for quests), ForeverDB seen in Forever, Wowhead, then QuestieDB with unseen ForeverDB', () => {
-  assert.deepEqual(precedenceFor('item', 'name'), ['db2', 'observed', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen']);
-  assert.deepEqual(precedenceFor('quest', 'objectives'), ['observed', 'db2', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen']);
+  assert.deepEqual(precedenceFor('item', 'name'), ['db2', 'client-cache', 'observed', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen', 'eglink', 'spoken', 'dungeon-journal']);
+  assert.deepEqual(precedenceFor('quest', 'objectives'), ['observed', 'db2', 'client-cache', 'foreverdb', 'wowhead-page', 'wowhead-tooltip', 'wowhead-list', 'questie', 'rxp', 'whatstraining', 'gatherlite', 'pawn', 'nextstep', 'foreverdb-unseen', 'eglink', 'spoken', 'dungeon-journal']);
+});
+
+test('what the server told players\' clients ranks above ForeverDB for a quest\'s name and levels, and only fills gaps in who gives it', () => {
+  for (const field of ['name', 'level', 'minLevel']) assert.deepEqual(precedenceFor('quest', field).slice(0, 5), ['observed', 'db2', 'client-cache', 'eglink', 'foreverdb'], field);
+  assert.ok(precedenceFor('quest', 'starts').indexOf('eglink') > precedenceFor('quest', 'starts').indexOf('questie'));
 });
 
 test('each field takes the first source in its precedence that has it; a field one source lacks comes from the next', async (t) => {
@@ -176,4 +182,23 @@ test('50k-line inputs from two sources merge into 50k store records in id order'
   const text = readFileSync(join(root, 'store', 'spell.jsonl'), 'utf8').trim().split('\n');
   assert.deepEqual([text.length, JSON.parse(text[0]).id, JSON.parse(text[49999]).id], [50000, 1, 50000]);
   assert.deepEqual(result.types.spell.bySource, { db2: 50000, 'wowhead-list': 25000 });
+});
+
+test('normalizing puts every source\'s old-map spawns on the maps the client\'s tables draw, again when another thing\'s place changes', async (t) => {
+  const root = sandbox(t);
+  const rawCacheRoot = join(root, 'raw');
+  putMapTables(root, rawCacheRoot);
+  const source = (name, type, id, fields) => writeSource(root, name, type, [rec(name, type, id, fields)]);
+  source('wowhead-tooltip', 'npc', 16116, { spawns: [at(81.4, 58.2)] });
+  source('saves', 'npc', 16116, { extra: { seen: { at: [at(71.7, 48.69)] } } });
+  const chest = pts('16.4,76.2 17,77.4 17,76.4');
+  source('wowhead-page', 'object', 5, { spawns: chest });
+  const spawns = async (type) => {
+    await normalize({ inRoot: root, rawCacheRoot, log: () => {} });
+    return JSON.parse(readFileSync(join(root, 'store', `${type}.jsonl`), 'utf8')).fields.spawns;
+  };
+  assert.deepEqual(await spawns('npc'), [at(71.7, 48.69)]);
+  assert.deepEqual(await spawns('object'), chest, 'nothing else is known there');
+  source('saves', 'npc', 16116, { extra: { seen: { at: [at(71.7, 48.69), ...pts('13.11,64.83 13.65,65.91 13.65,65.01')] } } });
+  assert.deepEqual(await spawns('object'), pts('13.11,64.83 13.65,65.91 13.65,65.01'));
 });

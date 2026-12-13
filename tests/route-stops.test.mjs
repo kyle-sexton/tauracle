@@ -10,6 +10,7 @@ const TURNED_IN_BEFORE_181 = [4904, 5064, 4767, 4966];
 const FREEWIND = { uiMapId: 1441, x: 0.46, y: 0.515 };
 const THUNDER_BLUFF = { uiMapId: 1456, x: 0.45, y: 0.55 };
 const FROSTMAW_GIVER = { uiMapId: 1456, x: 0.612, y: 0.806 };
+const FATE_GIVER = { uiMapId: 1456, x: 0.362, y: 0.598 };
 
 const fills = (r) => r.journal.filter((j) => j.kind === 'route-fill').map((j) => ({ quest: j.subject, ...j.data }));
 
@@ -64,26 +65,43 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
   });
 
   test('a passed red quest comes back while green and is let go once grey', async () => {
-    const green = await h.run({ level: 34, mark: grind.fixture.mark, at: FROSTMAW_GIVER, log: [], red: [1136] });
-    assert.equal(green.shown, 'tauracle:red:1136');
-    const grey = await h.run({ level: 55, mark: grind.fixture.mark, at: FROSTMAW_GIVER, log: [], red: [1136] });
-    assert.notEqual(grey.shown, 'tauracle:red:1136');
-    assert.deepEqual(grey.savedRed, [], 'Frostmaw (37) at 55 leaves the saved red set');
+    const green = await h.run({ level: 34, mark: grind.fixture.mark, at: FATE_GIVER, log: [], red: [1102] });
+    assert.equal(green.shown, 'tauracle:red:1102');
+    const grey = await h.run({ level: 55, mark: grind.fixture.mark, at: FATE_GIVER, log: [], red: [1102] });
+    assert.notEqual(grey.shown, 'tauracle:red:1102');
+    assert.deepEqual(grey.savedRed, [], 'A Vengeful Fate (34) at 55 leaves the saved red set');
+  });
+
+  test('a passed red quest the walk would leave out as too dangerous is not offered, and is kept for later', async () => {
+    assert.ok((await h.element('accept', 1136, 34)).back, 'Frostmaw (37) is held at 34');
+    const r = await h.run({ level: 34, mark: grind.fixture.mark, at: FROSTMAW_GIVER, log: [], red: [1136] });
+    assert.notEqual(r.shown, 'tauracle:red:1136');
+    assert.deepEqual(r.savedRed, [1136]);
+  });
+
+  test('a follow-up the guide names only behind the quest before it is kept when that quest is passed red: The Escape (863) after Ignition (858)', async () => {
+    const B = '12-17 The Barrens';
+    const sludge = { uiMapId: 1413, x: 0.56, y: 0.08 };
+    const passed = await h.run({ level: 14, mark: `${B}#194`, at: sludge, log: [], undone: [858, 863] });
+    assert.deepEqual(passed.savedRed, [858, 863], `shown ${passed.shown}`);
+    const back = await h.run({ level: 16, mark: `${B}#232`, at: sludge, log: [], undone: [863], waits: [863] });
+    assert.equal(back.shown, 'tauracle:red:863');
+    assert.equal(back.reason, 'Pick up The Escape (passed while another quest came first; on your way)');
   });
 
   test('turning off quest stops on the way leaves the open-work stops, not the passed red quests', async () => {
     const off = { routeTurnIns: false };
-    const red = await h.run({ level: 34, mark: grind.fixture.mark, at: FROSTMAW_GIVER, log: [], red: [1136], settings: off });
-    assert.equal(red.shown, 'tauracle:red:1136');
+    const red = await h.run({ level: 34, mark: grind.fixture.mark, at: FATE_GIVER, log: [], red: [1102], settings: off });
+    assert.equal(red.shown, 'tauracle:red:1102');
     const work = { level: 28, mark: `${G}#101`, at: ashenvale.fixture.position, log: ashenvale.log.filter((q) => !q.complete), worthAll: true };
     assert.equal((await h.run(work)).shown, 'tauracle:work:6442');
     assert.notEqual((await h.run({ ...work, settings: off })).shown, 'tauracle:work:6442');
   });
 
-  test('an accept held past the level its quest turns grey is passed; one held for a while stays', async () => {
-    const folly = await h.element('accept', 423, 14);
-    assert.equal(folly.why, 'threat', 'Arugal\'s Folly (423) at 14: Son of Arugal (25, elite) walks by its Moonrage spot');
-    assert.equal(folly.grey, true, `held until ${folly.back}, when it is grey`);
+  test('an accept no level in reach frees is passed; one held for a while stays', async () => {
+    const prison = await h.element('accept', 544, 30);
+    assert.equal(prison.why, 'threat', 'Prison Break In (544) at 30: Ricter stands in the internment camp among its Dalaran guards');
+    assert.equal(prison.back, true, 'no level in reach frees it');
     const reaver = await h.element('accept', 1104, 30);
     assert.equal(reaver.status, 'open', 'Salt Flat Venom (1104) is no longer held past grey: Vile Sting, its pull\'s worst add, is a rare elite (store classification 2), one creature over its points');
     assert.ok(!(await h.assess(1104, 30)).adds.some((a) => a.name === 'Vile Sting'));

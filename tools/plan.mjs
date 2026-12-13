@@ -19,6 +19,15 @@ const WEAPON_SUBCLASS = {
 const ARMOR_SUBCLASS = { Cloth: 1, Leather: 2, Mail: 3, Plate: 4, Shields: 6 };
 const MISC_ARMOR = 0;
 const RELIC = { DRUID: 8, PALADIN: 7, SHAMAN: 9 };
+const CLASS_RANGED = { WARRIOR: ['Bows', 'Guns', 'Crossbows'] };
+/** The melee weapons a class trains, by how it holds them (the classes in the Forever skill lines' masks), for the
+ *  classes whose spec guides name only some of them. */
+const CLASS_MELEE = {
+  WARRIOR: [['One-Handed Axes', 'One-Handed Maces', 'One-Handed Swords', 'Fist Weapons', 'Daggers'],
+    ['Two-Handed Axes', 'Two-Handed Maces', 'Two-Handed Swords', 'Polearms', 'Staves']],
+  PALADIN: [['One-Handed Axes', 'One-Handed Maces', 'One-Handed Swords'], ['Two-Handed Axes', 'Two-Handed Maces', 'Two-Handed Swords', 'Polearms']],
+};
+const heldAlike = (className, types) => (CLASS_MELEE[className] ?? []).filter((held) => held.some((type) => types.includes(type))).flat();
 
 const cite = (research, ids) => [...new Set(ids.flatMap((id) => String(id ?? '').split(',').map((x) => x.trim())))].filter(Boolean).map((id) => {
   const s = research.sources.find((x) => x.id === id);
@@ -70,14 +79,14 @@ export function buildPlan(character, research, shared, items) {
   const macros = [...(research.macros ?? []), ...common];
   const buffs = research.buffs ?? own.buffs;
   const buffsFrom = research.buffs ? research : shared;
-  const weapons = research.weapons
-    .filter((w) => !/^General/.test(w.type))
-    .map((w) => {
-      if (!(w.type in WEAPON_SUBCLASS)) throw new Error(`unknown weapon type: ${w.type}`);
-      return WEAPON_SUBCLASS[w.type];
+  const types = research.weapons.map((w) => w.type).filter((type) => !/^General/.test(type));
+  const weapons = [...new Set([...types, ...heldAlike(research.class, types), ...(CLASS_RANGED[research.class] ?? [])])]
+    .map((type) => {
+      if (!(type in WEAPON_SUBCLASS)) throw new Error(`unknown weapon type: ${type}`);
+      return WEAPON_SUBCLASS[type];
     })
     .sort((a, b) => a - b);
-  const armor = [MISC_ARMOR, ...research.armor.map((a) => ARMOR_SUBCLASS[a])];
+  const armor = [MISC_ARMOR, ...new Set(['Cloth', ...research.armor].map((a) => ARMOR_SUBCLASS[a]))];
   if (RELIC[research.class] !== undefined) armor.push(RELIC[research.class]);
   const plan = {
     leveling: character.leveling === true,

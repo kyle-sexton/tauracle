@@ -4,6 +4,8 @@ local E = __env
 local Port, Fill, Rules, Flights = ns.RoutePort, ns.RouteFill, ns.QuestRules, ns.Flights
 local M = __model
 local NEED, BASE = __need, __baseXp
+local OPT, KNOWN = __options or {}, __known or {}
+local Pace, Threat = ns.RoutePace, ns.Threat
 local WALK, FLY_FROM = ns.Facade.Route.WALK_SPEED, ns.Facade.Route.FLY_FROM
 Flights.ready = true
 bit = bit or { band = function(a, b) return math.tointeger(a) & math.tointeger(b) end }
@@ -72,6 +74,18 @@ local function flightMasters()
   return masters
 end
 
+if OPT.ahead then Port.REALIGN_RED = OPT.ahead end
+
+local own
+if OPT.holds or OPT.chains then
+  for _, read in ipairs({ "PlayerRaceFile", "PlayerGender", "Locale" }) do api[read] = function() return nil end end
+  if OPT.holds then ns.ThreatHolds = E.holds end
+  if OPT.chains then ns.SourceAdapters.TauracleData.provides.QuestSource.Prerequisites = E.prerequisites end
+  own = ns.Facade.Route:Context().state
+end
+
+local KILL, NEEDS_EVENT = { item = true, creature = true, killcredit = true }, 2
+
 local function run(spec)
   E.setClass(spec.class)
   local ctx = { class = spec.class, race = spec.race, faction = __faction, game = "FOREVER", gender = "MALE", locale = "enUS",
@@ -93,6 +107,23 @@ local function run(spec)
     GreyAt = function(_, q, level) return Rules.IsGrey(nil, questLevel(q), level) end,
     GroupQuests = function() return spec.groups == true end,
   }
+  local function knows(spellId)
+    local level = KNOWN[spec.class] and KNOWN[spec.class][spellId]
+    return level ~= nil and S.level >= level
+  end
+  local function logged()
+    local n = 0
+    for _ in pairs(S.inLog) do n = n + 1 end
+    return n
+  end
+  if OPT.holds or OPT.pace then api.KnownSpell = knows end
+  if OPT.holds then state.Held = own.Held end
+  if OPT.chains or OPT.logLimit then
+    state.Waits = function(self, q)
+      if OPT.logLimit and logged() >= OPT.logLimit then return { full = true } end
+      return OPT.chains and own.Waits(self, q) or nil
+    end
+  end
   ctx.state = state
   local steps, source
   local c = {}
@@ -123,7 +154,7 @@ local function run(spec)
     end
   end
 
-  local out = { levels = {}, quests = {}, trace = {}, ended = nil, iterations = 0, startMap = spec.startMap, skipped = {} }
+  local out = { levels = {}, quests = {}, trace = {}, ended = nil, iterations = 0, startMap = spec.startMap, skipped = {}, fullest = 0 }
   local turninTop = {}
   local function indexTurnin(step, top)
     for _, e in ipairs(step.elements) do
@@ -137,7 +168,8 @@ local function run(spec)
   end
   local function at(level)
     out.levels[level] = out.levels[level] or { seconds = 0, travel = 0, work = 0, quest = 0, kill = 0, grind = 0, grindSeconds = 0,
-      turnins = 0, stops = 0, zones = 0, crossings = 0, held = 0, flights = 0, accepts = 0 }
+      turnins = 0, stops = 0, zones = 0, crossings = 0, held = 0, flights = 0, accepts = 0,
+      overHold = 0, overSolo = 0, deaths = 0, death = 0 }
     return out.levels[level]
   end
   local function gain(n, field)
@@ -151,7 +183,7 @@ local function run(spec)
       if S.into >= NEED[S.level] then S.level, S.into = S.level + 1, 0 end
     end
   end
-  local spent = { travel = 0, work = 0, grindSeconds = 0 }
+  local spent = { travel = 0, work = 0, grindSeconds = 0, death = 0 }
   local function spend(seconds, field)
     local l = at(S.level)
     l.seconds = l.seconds + seconds
@@ -173,16 +205,26 @@ local function run(spec)
     end
     return best, d
   end
+  local function leg(y)
+    if not OPT.pace then return y / WALK end
+    local riding = S.level >= M.mountLevel
+    local swiftness = 0
+    for _, level in ipairs(M.swiftnessLevels) do if S.level >= level then swiftness = swiftness + 1 end end
+    local who = { knows = knows, riding = riding and M.riding or 0, mounts = riding and { { type = M.mountType } } or {}, faction = __faction, swiftness = swiftness }
+    return Pace.Seconds(y, Pace.Speed(who, WALK), WALK)
+  end
   local function travel(w)
     if not here then return 0, false, false end
     if here.inst ~= w.inst then return M.crossingSeconds, true, false end
     local d = yards(here, w)
-    local best, flew = d / WALK, false
-    if d >= FLY_FROM then
+    local best, flew = leg(d), false
+    local far = d >= FLY_FROM
+    if OPT.pace then far = best >= FLY_FROM / WALK end
+    if far then
       local from, a = nearestKnown(here)
       local to, b = nearestKnown(w)
       if from and to and from ~= to then
-        local s = (a + b) / WALK + Flights.Seconds(from, to)
+        local s = (OPT.pace and leg(a) + leg(b) or (a + b) / WALK) + Flights.Seconds(from, to)
         if s < best then best, flew = s, true end
       end
     end
@@ -225,12 +267,31 @@ local function run(spec)
     record[q] = record[q] or { questId = q, seconds = 0, xp = 0 }
     return record[q]
   end
+  local function risk(q, o, count, seconds)
+    local i = E.info(q)
+    if not (KILL[o.kind] and o.npcs and #o.npcs > 0) or math.floor((i.special or 0) / NEEDS_EVENT) % 2 == 1 then return end
+    local worst = Threat.Objective({ npcs = o.npcs, need = o.required or count, points = o.points, mobs = o.mobs }, { level = S.level, faction = __faction,
+      source = ns.Mobs, size = api.MapSize, spawns = function(_, npcId) return ns.Mobs:Spawns(npcId) end })
+    local solo = Threat.SOLO_MAX * Threat.TankShare(spec.class, knows)
+    if not worst or worst.score <= solo then return end
+    local kin = 1
+    for _, a in ipairs(worst.pull.adds) do if a.mob.id == worst.pull.target.id then kin = kin + 1 end end
+    local pulls = worst.input.unique and 1 or math.max(1, math.ceil(seconds / Fill.KillSeconds(worst.pull.target.maxLevel, S.level) / kin))
+    local l = at(S.level)
+    local deaths = pulls * M.deathShare * (1 - solo / worst.score)
+    l.overSolo, l.deaths = l.overSolo + pulls, l.deaths + deaths
+    if worst.score > solo * Port.Goal(ns.Plan:Goal()).holdShare then l.overHold = l.overHold + pulls end
+    out.risks = out.risks or {}
+    out.risks[#out.risks + 1] = { questId = q, level = S.level, score = worst.score, pulls = pulls, deaths = deaths }
+    if OPT.deathSeconds then spend(deaths * OPT.deathSeconds, "death") end
+  end
   local function doObjective(q, i, o, places)
     local r = questRow(q)
     r.seconds = r.seconds + moveTo(#places > 0 and places or objectivePlaces(o), q)
     local named = __counts[q] and o.name and __counts[q][string.lower(o.name)]
     local s, xp = Fill.Work(o, o.count or named or Fill.COUNT, { look = look, ctx = { level = S.level } })
     if s > M.objectiveCap then s, xp = M.objectiveCap, xp * M.objectiveCap / s end
+    risk(q, o, o.count or named or Fill.COUNT, s)
     spend(s, "work")
     r.seconds, r.xp = r.seconds + s, r.xp + xp
     gain(xp, "kill")
@@ -282,12 +343,17 @@ local function run(spec)
     out.iterations = out.iterations + 1
     ctx.level, ctx.uiMapId = S.level, zone or spec.startMap
     if here then ctx.x, ctx.y = api.WorldToMap(here.inst, here.x, here.y, zone) end
+    if OPT.holds then E.log.level = S.level end
     local list = steps or source:StepsFor(ctx)
     local step = Port.Current(list, ctx, state)
     if not step then
-      out.ended = S.level
-      grindTo({ level = spec.to })
-      break
+      out.ended = out.ended or S.level
+      if not own and not OPT.logLimit then
+        grindTo({ level = spec.to })
+        break
+      end
+      grindTo({ level = S.level + 1 })
+      goto continue
     end
     local e
     for _, x in ipairs(step.elements) do
@@ -314,6 +380,7 @@ local function run(spec)
       talk(q, places, info and (info.starts or npcPlaces(info.starters)) or {}, false)
       S.inLog[q] = true
       S.acceptedAt[q] = S.level
+      out.fullest = math.max(out.fullest, logged())
     elseif e.kind == "complete" then
       local list = objectives(q)
       if e.objective and list[e.objective] then
@@ -338,6 +405,7 @@ local function run(spec)
     out.trace[#out.trace + 1] = { step = step.id, kind = e.kind, questId = q, level = S.level, zone = zone,
       travel = math.floor(spent.travel), work = math.floor(spent.work + spent.grindSeconds) }
     spent.travel, spent.work, spent.grindSeconds = 0, 0, 0
+    ::continue::
   end
   out.level, out.into = S.level, S.into
   out.orphans = {}

@@ -1,9 +1,9 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-07",
   "class": "DRUID",
   "spec": "Feral (Tank)",
   "sources": [
-    {"id": "S1", "title": "Mobalytics - WoW Forever Feral Druid Guide (Bear Tank) (by <Progress> Visp), Leveling tab", "url": "https://mobalytics.gg/wow-forever/classes/feral-druid-tank-guide", "published": "2026-11-18 (updated)", "forever": true},
+    {"id": "S1", "title": "Mobalytics - WoW Forever Feral Druid Guide (Bear Tank) (by <Progress> Visp), Leveling tab", "url": "https://mobalytics.gg/wow-forever/classes/feral-druid-tank-guide", "published": "2026-12-06 (updated)", "forever": true},
     {"id": "S2", "title": "Method - WoW Forever Druid Leveling Guide & Talents (by Birra), Hybrid Build embed (tank-oriented); decoded with Method's ForeverTalentsData-1.60.1-2nov.json", "url": "https://www.method.gg/wow-forever/wow-forever-druid-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S3", "title": "Warcraft Tavern - Feral Druid Guide (endgame cat and bear)", "url": "https://www.warcrafttavern.com/forever/guides/feral-druid/", "published": "not shown", "forever": true},
     {"id": "S4", "title": "Icy Veins - Forever Feral Druid Stat Priority (as read for druid-feral.json)", "url": "https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-stat-priority", "published": "2026-11-04 (updated)", "forever": true},
@@ -100,7 +100,7 @@
   ],
   "notes": [
     {"text": "Leveling play: 1-4 Wrath then melee; 6-10 Wrath, Moonfire, melee, Thorns; 10-20 Bear Form with Maul plus caster spells (Entangling Roots); from 20 Cat Form and a mix of cat and bear, healing yourself as needed. Rip is often wasted while leveling; Ferocious Bite is usually better.", "source": "S1"},
-    {"text": "Threat (S1, beta-measured): bear base modifier 2.15x, Maul 1.75x, Primal Bite 3x, Swipe 1.75x, Faerie Fire 2 x level, Enrage 50 on use plus 15 per Rage tick. Lacerate's threat was not yet tested. S6: Bear and Dire Bear threat rose to 115%.", "source": "S1,S6,S7"},
+    {"text": "Threat (S1, beta-measured): bear base modifier 2.15x, Maul 1.75x, Primal Bite 3x, Swipe 1.75x, Faerie Fire 2 x level, Enrage 50 on use plus 15 per Rage tick. Lacerate's threat was not yet tested. S1's FAQ adds that a December 4 change lowered Primal Bite's and Maul's single-target threat modifiers (new values not given) and offset Lacerate's threat change with more damage; AoE threat was not touched. S6: Bear and Dire Bear threat rose to 115%.", "source": "S1,S6,S7"},
     {"text": "Rage: 11.25 per hit and 22.5 per crit (normalized); rage from damage taken is roughly double Vanilla's and no longer reduced by mitigation. Furor 5/5 keeps Cat Form Energy across shifts.", "source": "S1"},
     {"text": "Enrage gives 10 Rage plus 20 over 10 sec at an armor cost; cancelling the buff does not restore armor, but shapeshifting does. Wolfshead Helm only helps bears pre-combat with Enrage.", "source": "S1"},
     {"text": "Feral Combat is now its own weapon skill, shared by bear and cat and independent of the weapon equipped.", "source": "S1"},

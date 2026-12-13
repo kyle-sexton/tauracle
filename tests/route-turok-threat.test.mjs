@@ -3,27 +3,15 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { loadConfig } from '../tools/config.mjs';
+import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
 const questDir = join(root, 'data/quests/Horde');
 const dataDir = join(root, 'addon/Tauracle_Data');
-const wowRoot = (() => {
-  try { return loadConfig().wowRoot; } catch { return null; }
-})();
-const sizesFile = wowRoot && join(wowRoot, 'Interface/AddOns/RXPGuides/DB/cata/db.lua');
-const missing = [routeFile, questDir, join(dataDir, 'Mobs.lua'), sizesFile ?? 'wowRoot'].filter((f) => !existsSync(f));
+const missing = [routeFile, questDir, join(dataDir, 'Mobs.lua')].filter((f) => !existsSync(f)).concat(MISSING_MAPS);
 
 const STEELSNAP = 1131, NEEDLES = 1441;
-
-const zoneYards = (source) => {
-  const out = {};
-  for (const m of source.matchAll(/\{\s*([\d.]+), -- \[1\]\s*([\d.]+), -- \[2\][^}]*?\["name"\] = "([^"]+)",\s*\["instance"\] = [01],/g)) {
-    out[m[3]] ??= [Number(m[1]), Number(m[2])];
-  }
-  return out;
-};
 
 const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
@@ -130,16 +118,12 @@ test('threat: Turok (28) is held off Steelsnap and its pull, told why, and relea
     for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) Q[q.id] ??= q;
   }
   const log = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-28-questlog.json'), 'utf8')).quests;
-  const byName = zoneYards(readFileSync(sizesFile, 'utf8'));
+  const sizes = clientMaps().maps;
   const lua = await createEngine();
   let out;
   try {
     for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua']) await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
-    await lua.doString('__zones = TauracleData.zones');
-    const zones = await globalAsJson(lua, '__zones');
-    const sizes = {};
-    for (const row of Object.values(zones)) if (row[0] && row[4] && byName[row[4]] && !sizes[row[0]]) sizes[row[0]] = byName[row[4]];
-    assert.deepEqual(sizes[NEEDLES].map((v) => Math.round(v)), [4400, 2933], 'Thousand Needles is 4400 by 2933 yards');
+    assert.deepEqual(sizes[NEEDLES].slice(0, 2).map((v) => Math.round(v)), [4400, 2933], 'Thousand Needles is 4400 by 2933 yards');
     await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }');
     for (const f of ['Core/Boot.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Frames.lua', 'Sources/TauracleData/Adapter.lua',
       'Features/Survival/Threat.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {

@@ -43,6 +43,18 @@ function ZoneSource:Zone(areaId)
   return { uiMapId = known(row[1]), parentAreaId = known(row[2]), minLevel = known(row[3]), maxLevel = known(row[4]), name = row[5] }
 end
 
+local floors, floorsFrom
+function ZoneSource:Floor(uiMapId)
+  local rows = zones()
+  if floorsFrom ~= rows then
+    floors, floorsFrom = {}, rows
+    for _, row in pairs(rows or {}) do
+      if row[2] == 0 and row[3] > 0 and (not floors[row[1]] or row[3] < floors[row[1]]) then floors[row[1]] = row[3] end
+    end
+  end
+  return floors and floors[uiMapId]
+end
+
 local function mobs()
   local data = api.Global("TauracleData")
   return type(data) == "table" and type(data.mobs) == "table" and data.mobs or nil
@@ -67,7 +79,7 @@ function MobSource:Mob(npcId)
   local row = m and m.npcs[npcId]
   if not row then return nil end
   return { id = npcId, minLevel = row[1], maxLevel = row[2], rank = RANKS[row[3]] or "normal", family = m.families[row[5]],
-    react = { Alliance = REACTS[math.floor(row[4] / 4)], Horde = REACTS[row[4] % 4] }, name = row[6] }
+    react = { Alliance = REACTS[math.floor(row[4] / 4)], Horde = REACTS[row[4] % 4] }, name = row[6], grouped = row[7] }
 end
 
 function MobSource:Near(uiMapId, x, y, dx, dy)

@@ -61,7 +61,7 @@ test('localBuild throws BUILD_INFO_PRODUCT when the install has no row for the p
 test('a client version gives its interface number, and the tools take theirs from the addon TOC alone', () => {
   assert.equal(interfaceOf('1.60.1.71139'), 16001);
   assert.equal(interfaceOf('1.60.12.80000'), 16012);
-  const [, toc] = /^## Interface: (\d+)\r?$/m.exec(readFileSync(join(repoRoot, 'addon', 'Tauracle', 'Tauracle.toc'), 'utf8'));
+  const [, toc] = /^## Interface: (?:\d+, *)*(\d+)\r?$/m.exec(readFileSync(join(repoRoot, 'addon', 'Tauracle', 'Tauracle.toc'), 'utf8'));
   assert.equal(tocInterface(), Number(toc));
   const typed = readdirSync(join(repoRoot, 'tools'), { recursive: true }).filter((f) => f.endsWith('.mjs') && new RegExp(`\\b${toc}\\b`).test(readFileSync(join(repoRoot, 'tools', f), 'utf8')));
   assert.deepEqual(typed, []);

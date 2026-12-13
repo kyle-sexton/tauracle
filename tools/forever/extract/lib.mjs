@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync, inflateSync } from 'node:zlib';
 import { canonical, sha256 } from '../lib/jsonl.mjs';
@@ -50,6 +50,25 @@ export function writeSource(root, source, byType, { build = null, ranAt = new Da
   }
   writeAtomic(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   return counts;
+}
+
+const CONTINENT_INSTANCE = { 1414: 1, 1415: 0 };
+const SIDE_FLAG = { A: 1, H: 2 };
+
+/**
+ * Each side's (continent uiMapId, short name) -> taxi node id or null, from the client's TaxiNodes the db2 step wrote
+ * under <out>/out/db2: the nodes of the side's network, "Crossroads" for "Crossroads, The Barrens". Throws NO_TAXI
+ * without them.
+ */
+export function taxiNodes(out) {
+  const path = join(out, 'out', 'db2', 'taxi.jsonl');
+  if (!existsSync(path)) throw typed('NO_TAXI', `no taxi nodes at ${path}: run node tools/forever/db2.mjs first`);
+  const rows = readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.fields.extra?.paths?.length);
+  const key = (instance, name) => `${instance}:${name.split(',')[0].trim().toLowerCase()}`;
+  return Object.fromEntries(Object.entries(SIDE_FLAG).map(([side, flag]) => {
+    const byName = new Map(rows.filter((r) => r.fields.extra.flags & flag).map((r) => [key(r.fields.extra.mapId, r.fields.name), r.id]));
+    return [side, (uiMapId, name) => byName.get(key(CONTINENT_INSTANCE[uiMapId], name)) ?? null];
+  }));
 }
 
 /**

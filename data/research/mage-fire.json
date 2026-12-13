@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-09",
   "class": "MAGE",
   "spec": "Fire",
   "sources": [
@@ -7,7 +7,7 @@
       "id": "S1",
       "title": "Mobalytics - WoW Forever Mage Leveling Guide (Level 1-60) (by Asuna_qt); the page scrape holds only its Arcane Leveling 1-60 path and the full talent grid with max ranks",
       "url": "https://mobalytics.gg/wow-forever/classes/mage-leveling-guide",
-      "published": "2026-11-17 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     },
     {
@@ -49,7 +49,7 @@
       "id": "S7",
       "title": "Zockify - WoW Forever Mage (class page: changes from Classic)",
       "url": "https://www.zockify.com/forever/mage/",
-      "published": "2026-11-16 (updated)",
+      "published": "2026-12-08 (updated)",
       "forever": true
     },
     {
@@ -533,7 +533,7 @@
       "source": "S1,S2,S4,S5,S6"
     },
     {
-      "text": "Forever mage kit changes: Frostfire Bolt is new at level 40 (counts as Fire and Frost, uses the lower resistance); Frost Blast is new at level 24 (1.5 s cast, 40% slow for 9 s); Teleport: Dalaran is new at level 50; Cone of Cold slows 40% for 6 s, and its first four targets get an extra 10% for 3 s more; mana regenerates continuously, not in ticks; Mage Armor lets 50% of mana regeneration continue while casting (30% in Classic); each mage has a separate Ignite; Orcs and Skyborne can be mages.",
+      "text": "Forever mage kit changes: Frostfire Bolt is new at level 40 (counts as Fire and Frost, uses the lower resistance); Frost Blast is new at level 24 (1.5 s cast, 40% slow for 9 s); Teleport: Dalaran is new at level 50; Cone of Cold slows 40% for 6 s, and its first four targets get an extra 10% for 3 s more; mana regenerates continuously, not in ticks; Mage Armor lets 50% of mana regeneration continue while casting (30% in Classic); each mage has a separate Ignite; Orcs and Alliance-aligned Skyborne can be mages.",
       "source": "S7"
     },
     {

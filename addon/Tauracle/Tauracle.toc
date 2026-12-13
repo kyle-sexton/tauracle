@@ -140,6 +140,7 @@ Features\Route\Port.lua
 Features\Route\Fill.lua
 Features\Route\Data.lua
 Features\Route\Guide.lua
+Features\Route\Pace.lua
 Features\Route\Service.lua
 Features\Route\Choices.lua
 Features\Route\Pins.lua

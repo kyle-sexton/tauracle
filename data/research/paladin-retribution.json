@@ -1,15 +1,15 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-07",
   "class": "PALADIN",
   "spec": "Retribution",
   "sources": [
-    {"id": "S1", "title": "Mobalytics - WoW Forever Paladin Leveling Guide (Level 1-60), Retribution (by yumytv)", "url": "https://mobalytics.gg/wow-forever/classes/paladin-leveling-guide", "published": "2026-11-12 (updated)", "forever": true},
+    {"id": "S1", "title": "Mobalytics - WoW Forever Paladin Leveling Guide (Level 1-60), Retribution (by yumytv)", "url": "https://mobalytics.gg/wow-forever/classes/paladin-leveling-guide", "published": "2026-12-04 (updated)", "forever": true},
     {"id": "S2", "title": "Icy Veins - WoW Forever Retribution Paladin Leveling Guide (by Meyra)", "url": "https://www.icy-veins.com/wow-forever/retribution-paladin-leveling", "published": "2026-11-15 (updated)", "forever": true},
     {"id": "S3", "title": "Kami Labs - Retribution Paladin Levelling Build (Level 10-60); order taken from the Mobalytics guide", "url": "https://kami-labs.fr/en/wow-forever/build-paladin-vindicte-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
     {"id": "S4", "title": "Method - WoW Forever Paladin Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-paladin-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S5", "title": "Warcraft Tavern - Paladin Leveling Guide (builds written for the level-30 beta cap)", "url": "https://www.warcrafttavern.com/forever/guides/paladin-leveling/", "published": "not shown", "forever": true},
-    {"id": "S6", "title": "Zockify - WoW Forever Paladin Leveling Guide", "url": "https://www.zockify.com/forever/paladin/leveling/", "published": "2026-11-12 (updated)", "forever": true},
-    {"id": "S7", "title": "Zockify - WoW Forever Paladin Talent Calculator and talent changes", "url": "https://www.zockify.com/forever/paladin/talents/", "published": "2026-11-03 (updated)", "forever": true}
+    {"id": "S6", "title": "Zockify - WoW Forever Paladin Leveling Guide", "url": "https://www.zockify.com/forever/paladin/leveling/", "published": "2026-11-24 (updated)", "forever": true},
+    {"id": "S7", "title": "Zockify - WoW Forever Paladin Talent Calculator and talent changes", "url": "https://www.zockify.com/forever/paladin/talents/", "published": "2026-12-05 (updated)", "forever": true}
   ],
   "talents": [
     {"level": 10, "talent": "Deflection", "tree": "Retribution", "rank": 1, "source": "S1,S3"},
@@ -67,7 +67,7 @@
   "talentNotes": [
     {"text": "Order is S1's 51-point leveling path (levels 10-60, one point per level) and its level-range summary, which agree point for point. S3 republishes the same order and credits Mobalytics, so it is corroboration of the transcription, not an independent build. Trees and max ranks come from S1's calculator: Retribution Deflection 5, Benediction 5, Improved Judgement 2, Conviction 3, Sanctified Judgement 3, Seal of Command 1, Pursuit of Justice 2, Sacred Arbiter 1, Two-Handed Weapon Specialization 3, Repentance 1, Vengeance 3, Champion of the Light 5, Unsealed Wrath 1; Holy Divine Strength 5, Reverence 2, Improved Seals 5; Protection Divine Intellect 5, Precision 3. Totals 31 Retribution / 12 Holy / 8 Protection.", "source": "S1,S3"},
     {"text": "Forever moved Divine Intellect into Protection and Unyielding Faith into Retribution; Divine Strength sits in Holy. Consecration and Blessing of Kings no longer need talent points. Improved Seals raises damage of all Seals and Judgements by 15% at 5 ranks.", "source": "S7,S1"},
-    {"text": "Unsealed Wrath stores copies of your active Seal on melee hits (up to 3, 15 sec); switching Seal consumes them, so attack with Seal of Command, then swap to Seal of Righteousness. A later change added 20% lower Seal mana costs. Sacred Arbiter gives 20% more Holy Strike damage and refreshes Judgement effects.", "source": "S6,S7"},
+    {"text": "Unsealed Wrath stores copies of your active Seal on melee hits (up to 3, 15 sec); switching Seal consumes them, so attack with Seal of Command, then swap to Seal of Righteousness. Build 1.60.1.70707 replaced the earlier Echo version, which also cut Seal mana costs by 20%; the current talent has no mana cost reduction. Sacred Arbiter gives 20% more Holy Strike damage and refreshes Judgement effects.", "source": "S6,S7"},
     {"text": "Champion of the Light (5 points, 35-39) makes Intellect add spell power and makes Hammer of Wrath instant when learned at 44; this is why Intellect rises in the stat list after 40.", "source": "S1,S6"},
     {"text": "The Legacy system's Talented points can give talent points earlier, but the total stays capped at 51.", "source": "S6"}
   ],
@@ -105,7 +105,7 @@
     {"text": "Dual Specialization costs 50 gold at level 40; since the paladin mount is free, a tank or healer second spec is affordable. S1's author: Retribution can tank early dungeons; take a full tank build at 40 if tanking a lot.", "source": "S4,S1"}
   ],
   "disagreements": [
-    {"topic": "Opening talents (levels 10-21)", "sides": ["S1, S3 and S6: Deflection 5 first, then Conviction, Improved Judgement, Pursuit of Justice.", "S4: Benediction first for mana, then Sanctified Judgement, Improved Judgement, Pursuit of Justice as fast as possible, then Seal of Command, Conviction, Sacred Arbiter.", "S2: its build path offers Deflection instead of Benediction and Improved Judgement/Conviction instead of Sanctified Judgement as options (its level-10 point is Deflection)."]},
+    {"topic": "Opening talents (levels 10-21)", "sides": ["S1 and S3: Deflection 5 first, then Conviction, Improved Judgement, Pursuit of Justice.", "S6: Deflection 5 first, then Sanctified Judgement 3 (15-17), Conviction 2 (18-19), Pursuit of Justice (20-21), Seal of Command 22, Conviction 23, Improved Judgement 24 and 29.", "S4: Benediction first for mana, then Sanctified Judgement, Improved Judgement, Pursuit of Justice as fast as possible, then Seal of Command, Conviction, Sacred Arbiter.", "S2: its build path offers Deflection instead of Benediction and Improved Judgement/Conviction instead of Sanctified Judgement as options (its level-10 point is Deflection)."]},
     {"topic": "Levels 25-40 and the off-tree points", "sides": ["S1: Sacred Arbiter at 28, Repentance 33, Benediction 34, then Holy Divine Strength 5, Reverence 2, Improved Seals 5, then Protection Divine Intellect 5, Precision 3.", "S6: Sacred Arbiter by 25, Repentance 33, Turn Evil 34, Unsealed Wrath 40, then Divine Intellect before the Holy talents.", "S4: Holy Divine Strength, Improved Seals and Holy Conduit, finishing with Protection Precision; no Reverence or Divine Intellect named."]},
     {"topic": "Unsealed Wrath prerequisite", "sides": ["S4: put 1 point in Unyielding Faith to reach Unsealed Wrath.", "S1: reaches Unsealed Wrath at 40 with 0/2 Unyielding Faith (and 1 Repentance)."]},
     {"topic": "Stat priority", "sides": ["S1: Weapon Damage > Stamina/Spirit > Intellect (40+) > Strength/Spell Power > Healing/Agility.", "S2: Weapon DPS > Hit/Expertise > Spell Power > Intellect > Crit > Strength/AP > Agility.", "S5 (beta, level 30 cap): Strength/AP > Stamina > Spell Power > Intellect > Armor."]},
@@ -115,7 +115,7 @@
   "gaps": [
     {"text": "No Forever source gives numeric stat weights; only S1's rough 1% hit/crit = 8-10 Strength or Spell Power.", "source": null},
     {"text": "Icy Veins (S2) shows its talents through a level slider; the page capture showed only the level-10 point, so its full per-level order was not read.", "source": null},
-    {"text": "Zockify (S6) and Method (S4) load their talent orders from a script or an undocumented code; only the levels their text names were used.", "source": null},
+    {"text": "Method (S4) loads its talent order from an undocumented code; only the levels its text names were used. Zockify (S6) now shows its full per-level order on the page; it is used only for the disagreements above.", "source": null},
     {"text": "No post-launch (client 1.60.1) paladin hotfix notes were read; Blizzard patch notes were not fetched.", "source": null}
   ]
 }

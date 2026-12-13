@@ -3,30 +3,18 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { loadConfig } from '../tools/config.mjs';
+import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeDir = join(root, 'addon/Tauracle_RouteHorde');
 const questDir = join(root, 'data/quests/Horde');
 const dataDir = join(root, 'addon/Tauracle_Data');
 const xpFile = join(root, 'addon/Tauracle_QuestieDB/support/Forever/QuestXP/xpDB-classic.lua');
-const wowRoot = (() => {
-  try { return loadConfig().wowRoot; } catch { return null; }
-})();
-const mapFile = wowRoot && join(wowRoot, 'Interface/AddOns/RXPGuides/DB/cata/db.lua');
-const missing = [join(routeDir, 'Route.lua'), questDir, join(dataDir, 'Mobs.lua'), xpFile, mapFile ?? 'wowRoot'].filter((f) => !existsSync(f));
+const missing = [join(routeDir, 'Route.lua'), questDir, join(dataDir, 'Mobs.lua'), xpFile].filter((f) => !existsSync(f)).concat(MISSING_MAPS);
 
 const G = '26-30 Ashenvale / Thousand Needles';
 const STEELSNAP = 1131, TEST_OF_ENDURANCE = 1150, HYPERCAPACITOR_GIZMO = 5151;
 const HELD_BY_THREAT_IN_JOURNAL = [STEELSNAP, TEST_OF_ENDURANCE, HYPERCAPACITOR_GIZMO];
-
-const mapData = (source) => {
-  const out = {};
-  for (const m of source.matchAll(/\{\s*(-?[\d.]+), -- \[1\]\s*(-?[\d.]+), -- \[2\]\s*(-?[\d.]+), -- \[3\]\s*(-?[\d.]+), -- \[4\][^}]*?\["name"\] = "([^"]+)",\s*\["instance"\] = (\d+),/g)) {
-    out[m[5]] ??= [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[6])];
-  }
-  return out;
-};
 
 const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
@@ -233,17 +221,11 @@ test('route: Turok (28) replay of 2026-12-06 — Realign never moves the mark ba
   for (const m of readFileSync(xpFile, 'utf8').matchAll(/\[(\d+)\] = \{(\d+), (\d+)\}/g)) XP[m[1]] = [Number(m[2]), Number(m[3])];
   const save = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-28-grind.json'), 'utf8'));
   const ashenvale = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-28-ashenvale.json'), 'utf8'));
-  const byName = mapData(readFileSync(mapFile, 'utf8'));
+  const { maps, names } = clientMaps();
   const lua = await createEngine();
   let out;
   try {
     for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua']) await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
-    await lua.doString('__zones = TauracleData.zones');
-    const zones = await globalAsJson(lua, '__zones');
-    const maps = {}, names = {};
-    for (const row of Object.values(zones)) {
-      if (row[0] && row[4] && byName[row[4]] && !maps[row[0]]) { maps[row[0]] = byName[row[4]]; names[row[0]] = row[4]; }
-    }
     await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }');
     for (const f of ['Core/Boot.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Frames.lua', 'Sources/TauracleData/Adapter.lua',
       'Features/Survival/Threat.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Guide.lua', 'Features/Route/Fill.lua',

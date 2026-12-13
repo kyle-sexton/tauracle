@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-04",
+  "asOf": "2026-12-09",
   "class": "WARRIOR",
   "spec": "Fury",
   "sources": [
@@ -14,7 +14,7 @@
       "id": "S1",
       "title": "Mobalytics - WoW Forever Warrior Leveling Guide (Level 1-60) (by Ahlaundoh); scrape shows the Arms tab only",
       "url": "https://mobalytics.gg/wow-forever/classes/warrior-leveling-guide",
-      "published": "2026-11-17 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     },
     {
@@ -49,7 +49,7 @@
       "id": "S10",
       "title": "Mobalytics - WoW Forever 1-60 Fury Warrior Leveling Guide (by Kargoz); pre-launch, includes the removed Raging Blows talent",
       "url": "https://mobalytics.gg/wow-forever/classes/1-60-fury-warrior-leveling-guide",
-      "published": "2026-11-02 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     },
     {
@@ -63,7 +63,7 @@
       "id": "S13",
       "title": "Zockify - WoW Forever Warrior",
       "url": "https://www.zockify.com/forever/warrior/",
-      "published": "2026-11-16 (updated)",
+      "published": "2026-11-24 (updated)",
       "forever": true
     }
   ],
@@ -541,7 +541,7 @@
       "source": "S9"
     },
     {
-      "text": "Forever changes: Rage from auto attacks is normalized (based on weapon speed, not damage; crits give more). Rend and Thunder Clap scale with Attack Power; Rend can crit; Thunder Clap slows attack speed 20% and works in Defensive Stance. Battle Shout lasts 3 minutes. Deep Wounds is a rolling bleed. Demoralizing Shout has Improved Demoralizing Shout built in. Revenge base damage rose and scales with AP. Whirlwind hits with both weapons. Victory Rush (level 20) heals 10% of max health after a kill. Tactical Mastery is a trained ability (keep 10 Rage on stance change).",
+      "text": "Forever changes: Rage from auto attacks is normalized (based on weapon speed, not damage; crits give more), and armor and absorb shields no longer reduce the Rage gained from incoming attacks. Rend and Thunder Clap scale with Attack Power; Rend can crit; Thunder Clap slows attack speed 20% and works in Defensive Stance. Battle Shout lasts 3 minutes. Deep Wounds is a rolling bleed. Demoralizing Shout has Improved Demoralizing Shout built in. Revenge base damage rose and scales with AP. Whirlwind hits with both weapons. Victory Rush (level 20) is usable for 20 sec after killing a non-trivial enemy, heals 10% of max health, 30-sec cooldown. Tactical Mastery is a trained ability from level 14 (keep up to 10 Rage on stance change).",
       "source": "S1,S13"
     },
     {
@@ -584,7 +584,7 @@
       "sides": [
         "S3 (from Mobalytics): Cruelty 5, Unbridled Wrath 5, Enrage 2, Blood Craze 3, Reckless Swings 25, Dual Wield Specialization 26-29 and 33, Death Wish 30, Gore Drinker 31-32, Flurry 35-37, Improved Whirlwind 38-39, Bloodthirst 40, Enrage to 5, Furious Precision 43-45, Deflection 5, Improved Execute 2, Improved Berserker Rage 2, Improved Overpower 2, Improved Tactical Mastery 3, Anger Management.",
         "S6: Furious Precision first at 20-22, Dual Wield Specialization 25-29, Reckless Swings 34, Improved Whirlwind 35-36, Flurry 37-39, Arms filler Deflection/Improved Charge/Improved Tactical Mastery/Anger Management, Improved Bloodrage 2, Enrage last (56-60); no Improved Execute.",
-        "S10 (Nov 2, pre-launch): Lingering Rage 15-19 instead of Unbridled Wrath, takes Raging Blows (removed per S12) and lists Improved Tactical Mastery 5 and Flurry 5 though both have 3 ranks; outdated."
+        "S10 (pre-launch build, unchanged in its Dec 4 update): Lingering Rage 15-19 instead of Unbridled Wrath, takes Raging Blows (removed per S12) and lists Improved Tactical Mastery 5 and Flurry 5 though both have 3 ranks; outdated."
       ]
     },
     {

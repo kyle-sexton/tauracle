@@ -37,15 +37,18 @@ ns.PawnScales = {
   [3] = { [2] = { Agility = 1, MeleeDps = 2, RangedDps = 6 } },
   [1] = { [2] = { Strength = 2, MeleeDps = 4, MeleeMinDamage = 1, MeleeMaxDamage = 1 } },
   [7] = { [1] = { Strength = 1, MeleeDps = 3, IsOffHand = IGNORE } },
+  [8] = { [3] = { Intellect = 1 } },
+  [4] = { [2] = { Agility = 1, MeleeDps = 6, IsOffHand = IGNORE }, [0] = { Agility = 1, MeleeDps = 1, MeleeSpeed = -20, SpeedBaseline = 2, IsShield = IGNORE } },
 }
 local ANY_ARMOR, ANY_WEAPON = { 0, 1, 2, 3, 4, 6 }, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18, 19 }
 local function plan(class, spec, name, armor)
   return { scale = { class = class, spec = spec, name = name }, usable = { armor = armor or ANY_ARMOR, weapons = ANY_WEAPON },
     sourcePriority = { ItemValue = { Score = { "Pawn" } } } }
 end
-ns.GeneratedPlan = { defaults = { [11] = 2, [3] = 2, [1] = 2, [7] = 1 }, plans = {
-  [11] = { [2] = plan(11, 2, "Feral (Damage)", { 0, 1, 2 }), [3] = plan(11, 3, "Feral (Tank)", { 0, 1, 2 }) },
+ns.GeneratedPlan = { defaults = { [11] = 2, [3] = 2, [1] = 2, [7] = 1, [8] = 3, [4] = 2 }, plans = {
+  [11] = { [2] = plan(11, 2, "Feral (Damage)", { 0, 1, 2, 8 }), [3] = plan(11, 3, "Feral (Tank)", { 0, 1, 2 }) },
   [3] = { [2] = plan(3, 2, "Marksmanship") }, [1] = { [2] = plan(1, 2, "Fury") }, [7] = { [1] = plan(7, 1, "Enhancement", { 0, 2, 3, 6 }) },
+  [8] = { [3] = plan(8, 3, "Frost", { 0, 1 }) }, [4] = { [2] = plan(4, 2, "Combat", { 0, 1, 2 }) },
 } }
 -- The best-armor table as tools/plan.mjs compiles it: class -> armor subclass id -> level.
 ns.GeneratedPlan.bestArmor = {}
@@ -55,11 +58,17 @@ for class, c in pairs(__bestArmor.classes) do
     ns.GeneratedPlan.bestArmor[class][({ Cloth = 1, Leather = 2, Mail = 3, Plate = 4 })[name]] = from
   end
 end
-local CLASS = { [11] = "DRUID", [3] = "HUNTER", [1] = "WARRIOR", [7] = "SHAMAN" }
+local CLASS = { [11] = "DRUID", [3] = "HUNTER", [1] = "WARRIOR", [7] = "SHAMAN", [8] = "MAGE", [4] = "ROGUE" }
 local classId, level = 11, 30
 api.PlayerClassId = function() return classId end
 api.PlayerClass = function() return CLASS[classId] end
+api.PlayerClassName = function() return (CLASS[classId]:lower():gsub("^%l", string.upper)) end
 api.PlayerLevel = function() return level end
+local dualWields, skills = true, {}
+api.CanDualWield = function() return dualWields end
+api.SkillRank = function(line) return skills[line] end
+local knows = {}
+api.KnowsSpell = function(id) return knows[id] == true end
 
 local A, W = 4, 2
 local items = {
@@ -93,6 +102,40 @@ local items = {
   [63] = { name = "Poleaxe", loc = "INVTYPE_2HWEAPON", class = W, sub = 1, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 30 } },
   [64] = { name = "Ranged Sword", loc = "INVTYPE_WEAPON", class = W, sub = 7, stats = {},
     lines = { { left = "Ranged Sword" }, { left = "10 - 20 Damage", right = "Speed 2.00" } } },
+  [65] = { name = "Off-hand Blade", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20 } },
+  [66] = { name = "Shield", loc = "INVTYPE_SHIELD", class = A, sub = 6, stats = { ITEM_MOD_STRENGTH_SHORT = 1 } },
+  [67] = { name = "Slow Sword", loc = "INVTYPE_WEAPON", class = W, sub = 7, stats = {}, lines = { { left = "27 - 33 Damage", right = "Speed 3.00" } } },
+  [68] = { name = "Fast Dagger", loc = "INVTYPE_WEAPON", class = W, sub = 15, stats = {}, lines = { { left = "10 - 14 Damage", right = "Speed 1.50" } } },
+  [69] = { name = "Left Blade", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = {}, lines = { { left = "8 - 10 Damage", right = "Speed 1.50" } } },
+  [80] = { name = "Hunter Cape", loc = "INVTYPE_CLOAK", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 9 }, lines = { { left = "Classes: Hunter, Rogue" } } },
+  [81] = { name = "Green Goggles", loc = "INVTYPE_HEAD", class = A, sub = 1, stats = { ITEM_MOD_AGILITY_SHORT = 9 }, lines = { { left = "Requires Engineering (150)" } } },
+  [82] = { name = "Outrider's Ring", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 9 },
+    lines = { { left = "Requires Warsong Outriders - Honored" } } },
+  [83] = { name = "Gnomish Charm", loc = "INVTYPE_TRINKET", class = A, sub = 0, stats = {}, lines = { { left = "Requires Engineering (150)" } } },
+  [84] = { name = "Wrench", loc = "INVTYPE_WEAPON", class = W, sub = 4, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 50 },
+    lines = { { left = "Requires Engineering (150)" } } },
+  [85] = { name = "Sprocket", loc = "INVTYPE_HOLDABLE", class = A, sub = 0, stats = {},
+    lines = { { left = "Requires Engineering (150)" }, { left = "Use: Throws a spark." } } },
+  [87] = { name = "Maul", loc = "INVTYPE_2HWEAPON", class = W, sub = 5, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 30 } },
+  [88] = { name = "Left Blade +0.04", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = { ITEM_MOD_AGILITY_SHORT = 0.04 },
+    lines = { { left = "27 - 33 Damage", right = "Speed 3.00" } } },
+  [89] = { name = "Left Blade +0.06", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = { ITEM_MOD_AGILITY_SHORT = 0.06 },
+    lines = { { left = "27 - 33 Damage", right = "Speed 3.00" } } },
+  [86] = { name = "Libram", loc = "INVTYPE_RELIC", class = A, sub = 7, stats = {}, lines = { { left = "Classes: Paladin" } } },
+  [70] = { name = "Proc Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 1 },
+    lines = { { left = "Equip: When struck in combat has a 5% chance to heal you." } } },
+  [71] = { name = "Suffix Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = {}, lines = { { left = "<Random additional stats>" } } },
+  [72] = { name = "Unique Ring", loc = "INVTYPE_FINGER", class = A, sub = 0, stats = { ITEM_MOD_AGILITY_SHORT = 8 }, lines = { { left = "Unique" } } },
+  [73] = { name = "Idol", loc = "INVTYPE_RELIC", class = A, sub = 8, stats = {}, lines = { { left = "Equip: Reduces the mana cost of your shapeshifts by 40" } } },
+  [74] = { name = "Weak Wand", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 19, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 15.2, ITEM_MOD_INTELLECT_SHORT = 5 } },
+  [75] = { name = "Strong Wand", loc = "INVTYPE_RANGEDRIGHT", class = W, sub = 19, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 31 } },
+  [76] = { name = "Orb", loc = "INVTYPE_HOLDABLE", class = A, sub = 0, stats = {}, lines = { { left = "Use: Increase your run speed by 60% for 10 sec." } } },
+  [77] = { name = "Proc Mace", loc = "INVTYPE_WEAPON", class = W, sub = 4, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 },
+    lines = { { left = "Chance on hit: Wounds the target for 30 damage." } } },
+  [78] = { name = "Suffix Blade", loc = "INVTYPE_WEAPONMAINHAND", class = W, sub = 7, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 },
+    lines = { { left = "<Random additional stats>" } } },
+  [79] = { name = "Proc Maul", loc = "INVTYPE_2HWEAPON", class = W, sub = 5, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 5 },
+    lines = { { left = "Chance on hit: Wounds the target for 30 damage." } } },
 }
 local function link(id, enchant, suffix) return "item:" .. id .. ":" .. (enchant or "") .. "::::" .. ":" .. (suffix or "") end
 local function rec(l) return items[tonumber(l:match("item:(%d+)"))] end
@@ -124,7 +167,8 @@ end
 TauracleJournal, TauracleCharacter = nil, nil
 ns.Journal:Init()
 ns.RXPStatWeights = { { class = "DRUID", kind = "Speedrun", min = 1, max = 60, title = "Druid Speedrun 1-60",
-  weights = { ITEM_MOD_STRENGTH_SHORT = 10 } } }
+  weights = { ITEM_MOD_STRENGTH_SHORT = 10 } },
+  { class = "ROGUE", kind = "Speedrun", min = 1, max = 60, title = "Rogue Speedrun 1-60", weights = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 1 } } }
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.Pawn)
 registry:Register(ns.SourceAdapters.RestedXPWeights)
@@ -316,6 +360,53 @@ describe("Gear service, armor and handedness", function()
     expect(v.isUpgrade).to_equal(true)
   end)
 
+  it("gives both scores when it does not compare across handedness: the worn side is every weapon in hand", function()
+    as(1) wear({ [16] = 60 })
+    local v = G:EvaluateItem(link(61))
+    expect({ v.score, v.equippedScore, v.versus }).to_equal({ 80, 40, "Greatsword" })
+    wear({ [16] = 62, [17] = 66 })
+    v = G:EvaluateItem(link(63))
+    expect({ v.wrongHand, v.score, v.equippedScore }).to_equal({ true, 120, 22 })
+  end)
+
+  it("puts a second weapon in the off hand only for a character who can dual wield", function()
+    dualWields = false
+    as(1) wear({ [16] = 62 })
+    local second, blade = G:EvaluateItem(link(61)), G:EvaluateItem(link(65))
+    dualWields = true
+    expect(second.emptySlot).to_be_nil()
+    expect({ second.isUpgrade, second.versus }).to_equal({ true, "Mace" })
+    expect({ blade.isUpgrade, blade.train }).to_equal({ false, "Dual Wield" })
+    expect(G:EvaluateItem(link(65)).isUpgrade).to_equal(true)
+  end)
+
+  it("leaves an off-hand weapon open until Dual Wield is trained, for a rogue as well, and never for a class that cannot train it", function()
+    dualWields = false
+    as(1, 12) wear({ [16] = 62 })
+    local warrior = G:EvaluateItem(link(65))
+    wear({ [16] = 63 })
+    local twoHanded = G:EvaluateItem(link(65))
+    as(4, 8) wear({ [16] = 68 })
+    local rogue = G:EvaluateItem(link(65))
+    as(7, 12) wear({ [16] = 62 })
+    local shaman = G:EvaluateItem(link(65))
+    dualWields = true
+    expect({ warrior.notYet, warrior.unsettled }).to_equal({ true, true })
+    expect({ twoHanded.wrongHand, twoHanded.train, twoHanded.unsettled }).to_equal({ true, "Dual Wield", nil })
+    expect({ rogue.usable, rogue.train, rogue.notYet, rogue.unsettled }).to_equal({ true, "Dual Wield", true, true })
+    expect({ shaman.usable, shaman.unsettled }).to_equal({ false, nil })
+  end)
+
+  it("names the weapon skill a character has yet to train, and none while the client lists no weapon skill at all", function()
+    as(11) wear({ [16] = 4 })
+    skills = { [136] = 130 }
+    local trained, untrained = G:EvaluateItem(link(4)), G:EvaluateItem(link(62))
+    skills = {}
+    expect(trained.train).to_be_nil()
+    expect(untrained.train).to_equal("Maces")
+    expect(G:EvaluateItem(link(62)).train).to_be_nil()
+  end)
+
   it("compares a one-hander with the main hand only when the scale rules out the off hand", function()
     as(7) wear({ [16] = 62 })
     local v = G:EvaluateItem(link(61))
@@ -330,6 +421,169 @@ describe("Gear service, armor and handedness", function()
   end)
 end)
 
+describe("Gear service, who may wear it", function()
+  it("offers an item limited to other classes to none of them", function()
+    as(11) wear({})
+    expect({ G:EvaluateItem(link(80)).usable, G:EvaluateItem(link(80)).isUpgrade }).to_equal({ false, false })
+    as(3) wear({})
+    expect(G:EvaluateItem(link(80)).isUpgrade).to_equal(true)
+  end)
+
+  it("offers an item behind a profession only from the rank it asks for", function()
+    as(11) wear({})
+    local without = G:EvaluateItem(link(81))
+    expect({ without.isUpgrade, without.needs }).to_equal({ false, "it requires Engineering (150)" })
+    skills = { [202] = 149 }
+    expect(G:EvaluateItem(link(81)).isUpgrade).to_equal(false)
+    skills = { [202] = 150 }
+    expect(G:EvaluateItem(link(81)).isUpgrade).to_equal(true)
+    skills = {}
+  end)
+
+  it("names a missing profession rank on a trinket and on a weapon of the other handedness as well", function()
+    as(1) wear({ [16] = 60 })
+    local seen = {}
+    for i, id in ipairs({ 83, 84, 85 }) do
+      local v = G:EvaluateItem(link(id))
+      seen[i] = { v.needs, v.trinket or false, v.wrongHand or false, v.unsettled or false }
+    end
+    local needs = "it requires Engineering (150)"
+    expect(seen).to_equal({ { needs, false, false, false }, { needs, false, false, false }, { needs, false, false, false } })
+    skills = { [202] = 150 }
+    expect({ G:EvaluateItem(link(83)).trinket, G:EvaluateItem(link(84)).wrongHand, G:EvaluateItem(link(85)).needs })
+      .to_equal({ true, true, nil })
+    skills = {}
+  end)
+
+  it("leaves an item open while its profession is known at a lower rank, which can still rise", function()
+    as(11) wear({})
+    skills = { [202] = 149 }
+    local known = G:EvaluateItem(link(81))
+    skills = { [171] = 300 }
+    local other = G:EvaluateItem(link(81))
+    skills = {}
+    expect({ known.needs, known.unsettled }).to_equal({ "it requires Engineering (150)", true })
+    expect({ other.needs, other.unsettled }).to_equal({ "it requires Engineering (150)", nil })
+  end)
+
+  it("still calls a worn item equipped while the client has not said what rank its profession has", function()
+    as(11) wear({ [1] = 81 })
+    expect({ G:EvaluateItem(link(81)).equipped, G:EvaluateItem(link(81)).needs }).to_equal({ true, nil })
+  end)
+
+  it("marks no trinket or relic the class cannot use among the rewards", function()
+    as(11) wear({ [5] = 2 })
+    sellPrice = { [1] = 120 }
+    local advice = G:AdviseRewards(94, { link(1), link(86) })
+    sellPrice = {}
+    expect({ #advice.trinkets, advice.vendor }).to_equal({ 0, 1 })
+  end)
+
+  it("names the standing a vendor asks for", function()
+    as(11) wear({})
+    local v = G:EvaluateItem(link(82))
+    expect({ v.isUpgrade, v.standing }).to_equal({ true, "Warsong Outriders - Honored" })
+  end)
+end)
+
+describe("Gear service, off hand and abilities", function()
+  it("weighs a rogue's off hand on the scale made for it, where a fast weapon beats a harder-hitting slow one", function()
+    as(4) wear({ [16] = 67, [17] = 67 })
+    local v = G:EvaluateItem(link(68))
+    expect({ v.offHand, v.isUpgrade, v.score, v.equippedScore }).to_equal({ true, true, 18, -10 })
+    wear({ [16] = 68, [17] = 68 })
+    v = G:EvaluateItem(link(67))
+    expect({ v.offHand or false, v.isUpgrade, v.versus }).to_equal({ false, true, "Fast Dagger" })
+    expect(G:EvaluateItem(link(68)).equipped).to_equal(true)
+    wear({ [16] = 67, [17] = 68 })
+    expect(G:EvaluateItem(link(68)).equipped).to_equal(true)
+    wear({ [16] = 67 })
+    v = G:EvaluateItem(link(69))
+    expect({ v.usable, v.isUpgrade, v.emptySlot }).to_equal({ true, true, true })
+    dualWields = false
+    v = G:EvaluateItem(link(68))
+    dualWields = true
+    expect(v.isUpgrade).to_equal(false)
+  end)
+
+  it("asks the same 0.5% of a worn weapon that scores below zero: -9.96 over -10 is no upgrade, -9.94 is", function()
+    as(4) wear({ [16] = 67, [17] = 67 })
+    local near, over = G:EvaluateItem(link(88)), G:EvaluateItem(link(89))
+    expect({ near.equippedScore, near.isUpgrade }).to_equal({ -10, false })
+    expect({ over.equippedScore, over.isUpgrade }).to_equal({ -10, true })
+  end)
+
+  it("offers no weapon that a known ability cannot be used with: Auto Shot with a thrown weapon, Mutilate without daggers", function()
+    as(3) wear({ [18] = 52 })
+    knows = { [75] = true }
+    expect(G:EvaluateItem(link(52)).equipped).to_equal(true)
+    wear({})
+    expect({ G:EvaluateItem(link(52)).isUpgrade, G:EvaluateItem(link(52)).needs, G:EvaluateItem(link(51)).isUpgrade })
+      .to_equal({ false, "Auto Shot needs a bow, gun or crossbow", true })
+    as(4) wear({ [16] = 68 })
+    knows = { [1329] = true }
+    local sword = G:EvaluateItem(link(67))
+    knows = {}
+    expect({ sword.isUpgrade, sword.needs }).to_equal({ false, "Mutilate needs daggers" })
+    expect(G:EvaluateItem(link(67)).isUpgrade).to_equal(true)
+  end)
+end)
+
+describe("Gear service, what a score cannot count", function()
+  it("flags an effect or random stats on the item, and an effect on the one it would replace", function()
+    as(11) wear({ [5] = 70 })
+    expect(G:EvaluateItem(link(2)).wornEffect).to_equal(true)
+    expect(G:EvaluateItem(link(2)).effect).to_be_nil()
+    expect(G:EvaluateItem(link(71)).random).to_equal(true)
+    wear({ [5] = 1 })
+    local v = G:EvaluateItem(link(70))
+    expect({ v.effect, v.isUpgrade, v.wornEffect or false }).to_equal({ true, false, false })
+  end)
+
+  it("settles a weapon of the other handedness by its lower score only when that leaves out no effect or random stats", function()
+    local function unsettled(id) return G:EvaluateItem(link(id)).unsettled == true end
+    as(1) wear({ [16] = 60 })
+    expect({ unsettled(62), unsettled(76), unsettled(77), unsettled(78), unsettled(61) }).to_equal({ false, true, true, true, true })
+    wear({ [16] = 61, [17] = 66 })
+    expect({ unsettled(4), unsettled(79), unsettled(63) }).to_equal({ false, true, true })
+  end)
+
+  it("flags an effect on any weapon in hand when it gives both scores", function()
+    as(1) wear({ [16] = 79 })
+    expect(G:EvaluateItem(link(62)).wornEffect).to_equal(true)
+    wear({ [16] = 62, [17] = 77 })
+    expect(G:EvaluateItem(link(63)).wornEffect).to_equal(true)
+    wear({ [16] = 62, [17] = 66 })
+    expect(G:EvaluateItem(link(63)).wornEffect).to_be_nil()
+  end)
+
+  it("gives an idol no verdict, like a trinket, and says when a slot for either is empty", function()
+    as(11) wear({})
+    local idol, trinket = G:EvaluateItem(link(73)), G:EvaluateItem(link(30))
+    expect({ idol.relic, idol.isUpgrade, idol.emptySlot }).to_equal({ true, false, true })
+    expect({ trinket.trinket, trinket.emptySlot }).to_equal({ true, true })
+    wear({ [13] = 30, [14] = 30, [18] = 73 })
+    expect(G:EvaluateItem(link(30)).emptySlot).to_be_nil()
+    expect(G:EvaluateItem(link(73)).emptySlot).to_be_nil()
+  end)
+
+  it("gives a wand's damage beside the worn one's, which a caster's scale leaves out", function()
+    as(8) wear({ [18] = 74 })
+    local v = G:EvaluateItem(link(75))
+    expect({ v.isUpgrade, v.dps, v.wornDps }).to_equal({ false, 31, 15.2 })
+    as(3) wear({ [18] = 51 })
+    expect(G:EvaluateItem(link(50)).dps).to_be_nil()
+  end)
+
+  it("never offers a second copy of a unique item that is worn, whatever its link", function()
+    as(11) wear({ [11] = "item:72::::::::30:1484" })
+    local v = G:EvaluateItem("item:72::::::::30:1484::5")
+    expect({ v.equipped, v.isUpgrade }).to_equal({ true, false })
+    wear({ [11] = "item:23::::::::30:1484" })
+    expect(G:EvaluateItem("item:23::::::::30:1484::5").isUpgrade).to_equal(true)
+  end)
+end)
+
 describe("Gear service, leveling weights", function()
   it("scores with RestedXP's level band only once the player switches leveling weights on", function()
     as(11) wear({ [5] = 1 })
@@ -341,6 +595,15 @@ describe("Gear service, leveling weights", function()
     expect(v.scale).to_equal("Druid Speedrun 1-60")
     expect(v.provenance.sourceId).to_equal("RestedXPWeights")
     ns.Features:Set("gearLevelingWeights", false)
+  end)
+
+  it("weighs a rogue's weapon against both hands on the leveling weights, whose one set covers the off hand too", function()
+    as(4) wear({ [16] = 61, [17] = 69 })
+    ns.Features:Set("gearLevelingWeights", true)
+    local blade, dagger = G:EvaluateItem(link(65)), G:EvaluateItem(link(68))
+    ns.Features:Set("gearLevelingWeights", false)
+    expect({ blade.usable, blade.isUpgrade, blade.score, blade.equippedScore, blade.versus }).to_equal({ true, true, 20, 6, "Left Blade" })
+    expect({ dagger.usable, dagger.isUpgrade, dagger.score, dagger.versus }).to_equal({ true, true, 8, "Left Blade" })
   end)
 end)
 
@@ -369,6 +632,12 @@ describe("Quest reward advice", function()
     expect(last.data.upgrades).to_equal(2)
   end)
 
+  it("picks by the points a reward adds, not the percent over a weak item or the empty slot it fills", function()
+    as(11) wear({ [5] = 1, [2] = 10, [11] = 23, [12] = 23 })
+    expect(G:AdviseRewards(92, { link(20), link(2), link(42) }).best).to_equal(1)
+    expect(G:AdviseRewards(93, { link(42), link(2) }).best).to_equal(2)
+  end)
+
   it("points at the choice that sells for most when none is an upgrade", function()
     as(11) wear({ [5] = 2, [2] = 10 })
     sellPrice = { [1] = 120, [11] = 300 }
@@ -383,13 +652,46 @@ describe("Quest reward advice", function()
     sellPrice = { [11] = 300 }
     local advice = G:AdviseRewards(80, { link(11), link(6) })
     expect({ advice.best, advice.bestFrom }).to_equal({ 2, 35 })
+    expect(advice.upgrades[1].fromLevel).to_equal(35)
     expect(advice.vendor).to_be_nil()
     for _, order in ipairs({ { link(6), link(12) }, { link(12), link(6) } }) do
       advice = G:AdviseRewards(81, order)
       expect(order[advice.best]).to_equal(link(12))
       expect(advice.bestFrom).to_be_nil()
+      for _, u in ipairs(advice.upgrades) do expect(u.fromLevel).to_equal(order[u.index] == link(6) and 35 or nil) end
     end
     sellPrice = {}
+  end)
+
+  it("flags the choices its score does not settle: not compared, or with an effect or wand damage it does not count", function()
+    as(1) wear({ [16] = 60, [5] = 2 })
+    sellPrice = { [1] = 120 }
+    local advice = G:AdviseRewards(90, { link(1), link(61), link(70) })
+    sellPrice = {}
+    expect(advice.vendor).to_equal(1)
+    expect(advice.unsettled).to_equal({ 2, 3 })
+    expect(G:AdviseRewards(91, { link(1) }).unsettled).to_equal({})
+  end)
+
+  it("flags a smaller upgrade whose effect or random stats its score leaves out, but not the pick for its own", function()
+    as(11) wear({ [2] = 10 })
+    local advice = G:AdviseRewards(95, { link(2), link(70), link(12) })
+    expect({ advice.best, #advice.upgrades, advice.unsettled }).to_equal({ 1, 3, { 2 } })
+    expect(G:AdviseRewards(96, { link(70) }).unsettled).to_equal({})
+  end)
+
+  it("says which weapon skill the pick still needs", function()
+    as(11) wear({ [16] = 4 })
+    skills = { [136] = 130 }
+    local untrained = G:AdviseRewards(97, { link(87), link(70) })
+    local last = TauracleJournal.entries[#TauracleJournal.entries].data
+    local noted = { last.train, last.unsettled }
+    skills = { [136] = 130, [160] = 1 }
+    local trained = G:AdviseRewards(97, { link(87), link(1) })
+    skills = {}
+    expect(noted).to_equal({ "Two-Handed Maces", { 2 } })
+    expect({ untrained.best, untrained.bestTrain }).to_equal({ 1, "Two-Handed Maces" })
+    expect({ trained.best, trained.bestTrain }).to_equal({ 1, nil })
   end)
 
   it("marks trinkets and points at no sale when a choice is a trinket", function()

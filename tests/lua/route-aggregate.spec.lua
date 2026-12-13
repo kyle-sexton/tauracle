@@ -24,6 +24,9 @@
 -- loads: addon/Tauracle/Features/Route/Options.lua
 -- loads: addon/Tauracle/Features/Automation/Options.lua
 -- loads: addon/Tauracle/Features/Settings/Options.lua
+-- loads: addon/Tauracle/Features/Survival/Options.lua
+-- loads: addon/Tauracle/Features/Survival/Threat.lua
+-- loads: addon/Tauracle/Features/Survival/Holds.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
@@ -66,6 +69,10 @@ api.QuestObjectiveCount = function(q)
   return (game.counts or {})[q] or 0
 end
 api.MapPosFromWorld = function() return nil end
+api.MapSize = function() return 1000, 1000 end
+api.QuestObjectives = function() return {} end
+api.QuestLogIds = function() return {} end
+api.KnownSpell = function(id) return player.knows == id end
 api.MapName = function() return nil end
 api.PlayerMapPosition = function() return player.map, 0.5, 0.5 end
 local continents = { [1413] = 1414, [1442] = 1414, [1439] = 1414, [1411] = 1414, [1429] = 1415 }
@@ -737,19 +744,154 @@ describe("Aggregate walk rules", function()
   end)
 end)
 
-describe("Aggregate warnings", function()
-  local function stepFor(kind, questId)
-    for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde" })) do
-      if step.elements[1].kind == kind and step.elements[1].questId == questId then return step end
-    end
+local function stepFor(kind, questId)
+  for _, step in ipairs(ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor({ faction = "Horde" })) do
+    if step.elements[1].kind == kind and step.elements[1].questId == questId then return step end
   end
+end
 
-  it("names elites near the step and mobs 3+ levels above the player", function()
+describe("Aggregate warnings", function()
+  local HOSTILE = { Horde = "hostile", Alliance = "hostile" }
+  local STANDING = {
+    { id = 900, name = "Kolkar Bloodcharger", level = 15, rank = "elite" },
+    { id = 901, name = "Razormane Mystic", level = 16, rank = "normal" },
+    { id = 902, name = "Old Windwalker", level = 60, rank = "rareelite" },
+    { id = 903, name = "Hogger", level = 13, rank = "elite" },
+  }
+  local function stand(...)
+    local spawns = { ... }
+    ns.ThreatHolds:Forget()
+    ns.Mobs = {
+      Mob = function(_, id)
+        for _, m in ipairs(STANDING) do
+          if m.id == id then return { id = id, name = m.name, minLevel = m.level, maxLevel = m.level, rank = m.rank, react = HOSTILE } end
+        end
+      end,
+      Near = function(_, uiMapId, x, y, dx, dy)
+        local out = {}
+        for _, s in ipairs(spawns) do
+          if s.uiMapId == uiMapId and math.abs(s.x - x) <= dx and math.abs(s.y - y) <= dy then out[#out + 1] = s end
+        end
+        return out
+      end,
+      Spawns = function(_, id)
+        local out = {}
+        for _, s in ipairs(spawns) do if s.npcId == id then out[#out + 1] = s end end
+        return out
+      end,
+    }
+  end
+  local function at(step, npcId, yards)
+    local p = Route:Point(step)
+    return { npcId = npcId, uiMapId = p.uiMapId, x = p.x + yards / api.MapSize(p.uiMapId), y = p.y }
+  end
+  local function careful(step) return Route:View(step).careful end
+
+  it("names the mob at the step only while its pull is more than the player takes alone at his level", function()
+    local step = stepFor("complete", 101)
+    stand(at(step, 900, 10))
     reset(13)
-    expect(Route:View(stepFor("complete", 101)).careful).to_equal({ "Kolkar Bloodcharger (level 15 elite) nearby" })
-    expect(Route:View(stepFor("complete", 103)).careful).to_equal({ "Razormane Mystic (level 16) nearby" })
-    reset(14)
-    expect(Route:View(stepFor("complete", 103)).careful).to_be_nil()
+    expect(careful(step)).to_equal({ "Kolkar Bloodcharger (level 15 elite) nearby" })
+    reset(17)
+    expect(careful(step)).to_be_nil()
+    reset(16)
+    expect(careful(step)).to_equal({ "Kolkar Bloodcharger (level 15 elite) nearby" })
+    player.knows = 5487
+    expect(careful(step)).to_be_nil()
+  end)
+
+  it("names it once when the step's own warning already does", function()
+    local step = stepFor("complete", 101)
+    local said = "Kolkar Bloodcharger (elite) is level 15 (+2): start it at full health."
+    local guarded = setmetatable({ warnings = { said } }, { __index = step })
+    stand(at(step, 900, 10))
+    reset(13)
+    expect(careful(guarded)).to_equal({ said })
+  end)
+
+  it("names a normal mob by its pull, not by its level alone", function()
+    local step = stepFor("complete", 101)
+    reset(13)
+    stand(at(step, 901, 10))
+    expect(careful(step)).to_be_nil()
+    stand(at(step, 901, 10), at(step, 901, 12), at(step, 901, 14))
+    expect(careful(step)).to_equal({ "Razormane Mystic (level 16) and 2 more nearby" })
+  end)
+
+  it("says nothing of a mob out of reach, nor of one roaming creature the data lists at several points", function()
+    local step = stepFor("complete", 101)
+    reset(13)
+    stand(at(step, 900, 60))
+    expect(careful(step)).to_be_nil()
+    stand(at(step, 902, 5), at(step, 902, 500))
+    expect(careful(step)).to_be_nil()
+    stand(at(step, 902, 5))
+    expect(careful(step)).to_equal({ "Old Windwalker (level 60 rare elite) nearby" })
+  end)
+
+  it("names the one creature the step sends the player to kill, listed at a spawn out of reach on its walk", function()
+    local HOGGER = { kind = "creature", name = "Hogger", npcs = { 903 }, required = 1 }
+    local CASES = {
+      { HOGGER, { "Hogger (level 13 elite) nearby" } },
+      { { kind = "creature", name = "Hogger", npcs = { 903 }, required = 8 }, "nothing" },
+      { { kind = "item", npcs = { 903, 901 }, required = 1 }, "nothing" },
+      { { kind = "object", npcs = { 903 }, required = 1 }, "nothing" },
+      { HOGGER, "nothing", done = true },
+    }
+    local step, sources = stepFor("complete", 101), ns.Sources
+    ns.Sources = { Ask = function(_, port, query, q)
+      return port == "QuestSource" and query == "Quest" and CASES[q - 9000] and { value = { objectives = { CASES[q - 9000][1] } } } or nil
+    end }
+    local got, expected = {}, {}
+    for i, c in ipairs(CASES) do
+      local hunt = setmetatable({ elements = { { kind = "complete", questId = 9000 + i, objective = 1 } } }, { __index = step })
+      reset(13)
+      game.log[9000 + i], game.objectives[(9000 + i) .. ":1"] = true, c.done
+      stand(at(step, 903, 160))
+      got[i], expected[i] = careful(hunt) or "nothing", c[2]
+    end
+    ns.Sources = sources
+    expect(got).to_equal(expected)
+  end)
+
+  it("judges two steps at one point each by the creature it sends the player to kill", function()
+    local step, sources = stepFor("complete", 101), ns.Sources
+    ns.Sources = { Ask = function(_, port, query, q)
+      return port == "QuestSource" and query == "Quest" and q == 9000 and { value = { objectives = { { kind = "creature", npcs = { 903 }, required = 1 } } } } or nil
+    end }
+    local hunt = setmetatable({ elements = { { kind = "complete", questId = 9000, objective = 1 } } }, { __index = step })
+    reset(13)
+    game.log[9000] = true
+    stand(at(step, 903, 160))
+    local got = { careful(step) or "nothing", careful(hunt) or "nothing", careful(step) or "nothing" }
+    ns.Sources = sources
+    expect(got).to_equal({ "nothing", { "Hogger (level 13 elite) nearby" }, "nothing" })
+  end)
+end)
+
+describe("A quest behind the route whose quest object is guarded", function()
+  it("is a risky side trip: the safe goal leaves it, the fast goal takes it while it pays", function()
+    local fill, quests, position, range = ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange
+    api.QuestGreenRange = function() return 5 end
+    local warning
+    ns.RouteFill = { TTL = 10, Grind = function() return nil end, GrindAt = function() return nil end, Candidate = function(q, kind) return { questId = q, kind = kind, perMinute = 400, warning = warning } end }
+    ns.Facade.Quests = { Xp = function() return 0 end, Player = function() return nil end, Tag = function() return nil end }
+    ns.Sources = setmetatable({ Ask = function(_, port, query) return port == "QuestSource" and query == "Quest" and { value = { objectives = {} } } or nil end }, { __index = registry })
+    local at = 0
+    api.PlayerWorldPosition = function() return at, 0, 1 end
+    local function worth(goal, said)
+      reset(13)
+      ns.Plan:SetGoal(goal)
+      at, warning = at + 1000, said
+      local current = { value = stepFor("complete", 101) }
+      local taken, why = Route:Worth(857, nil, current)
+      return { taken, why.risky or false }
+    end
+    local GUARDED = "General Twinbraid is level 30 (+1)"
+    local got = { worth("safe", GUARDED), worth("safe"), worth("fast", GUARDED) }
+    ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange, ns.Sources = fill, quests, position, range, registry
+    ns.Plan:SetGoal("fast")
+    expect(got).to_equal({ { false, true }, { true, false }, { true, true } })
   end)
 end)
 

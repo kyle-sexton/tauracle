@@ -1,8 +1,8 @@
 -- Route slice port (RouteSource, implemented by Sources/*) and the route rules every route source shares.
 --   RouteSource: StepsFor(ctx) -> RouteStep[], the steps of the guides chained for the character, in order
 --   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival", state? }
---   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
---     optional?, completewith?, away?, near? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step); away, near (aggregate steps): a band not reached on another continent, a step on the player's;
+--   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, text?, point?, filter?,
+--     optional?, completewith?, away?, near? }; away, near (aggregate steps): a band not reached on another continent, a step on the player's;
 --     warnings = { text | { text, filter } } (a filtered one is for the characters its filter applies to)
 --   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, item?, count?, reward?, level?,
 --     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",
@@ -591,7 +591,7 @@ function Port.Upcoming(steps, ctx, state, n)
     end
   end
   if out[1] then
-    out[1].skipped = skipped
+    out[1].skipped, out[1].start = skipped, start
     local from = ctx.mark and Port.Find(steps, ctx.mark.from) or start
     if from > start then from = start end
     local passed = {}
@@ -772,39 +772,49 @@ function Port.Realign(steps, ctx, state, look)
   return nil, nil, nil, aside
 end
 
---- The step to do now, its position, the elements passed on the way and the steps left as grey or abandoned
---- (Port.Upcoming's first).
+--- The step to do now, its position, the elements passed on the way, the steps left as grey or abandoned and the
+--- position the walk started from (Port.Upcoming's first).
 function Port.Current(steps, ctx, state)
   local first = Port.Upcoming(steps, ctx, state, 1)[1]
-  if first then return first.step, first.position, first.passed, first.skipped end
+  if first then return first.step, first.position, first.passed, first.skipped, first.start end
   return nil
 end
 
---- The red accepts a walk passed on its way to its first step (Port.Upcoming `skipped`, reason "red"): { questId }.
-function Port.PassedRed(steps, skipped, ctx, state)
+local QUEST_FIRST = { isOnQuest = true, isQuestComplete = true, isQuestTurnedIn = true, anyTurnedIn = true }
+
+local function mayApply(step, ctx, state)
+  if not applies(step.filter, ctx) then return false end
+  for _, guard in ipairs(step.guards or {}) do
+    local check = not QUEST_FIRST[guard.kind] and GUARDS[guard.kind]
+    if check and applies(guard.filter, ctx) and not check(guard, state) then return false end
+  end
+  return true
+end
+
+function Port.Passed(steps, from, to, ctx, state)
   local out = {}
-  for _, s in ipairs(skipped or {}) do
-    if s.why == "red" then
-      for _, e in ipairs(steps[s.position].elements) do
-        local _, why = Port.Element(e, ctx, state)
-        if e.kind == "accept" and why == "red" then out[#out + 1] = e.questId end
+  for i = from, to - 1 do
+    local step = steps[i]
+    if not aside(step) and not Port.Skipped(step, ctx) and mayApply(step, ctx, state) then
+      for _, e in ipairs(step.elements) do
+        local q = e.questId
+        if e.kind == "accept" and not e.noCount and applies(e.filter, ctx) and not state:Done(q) and not state:InLog(q)
+          and not (state.Abandoned and state:Abandoned(q)) and not (state.Grey and state:Grey(q)) then
+          local wait = state.Waits and state:Waits(q)
+          if tooHigh(q, state) then out[q] = true elseif wait and wait.needs then out[q] = "waits" end
+        end
       end
     end
   end
   return out
 end
 
---- Of the red accepts passed earlier (`passed` = { [questId] = true }), those the player can take now: not done, not in
---- the log, no longer red (tooHigh); sorted by id. They come back as stops on the
---- way or the Later: line (Port.Priority input.red), never by moving the mark back (D51).
+--- Of the accepts passed earlier (`passed`, Port.Passed), those the walk would stop at now (Port.Element) and no threat holds; sorted by id.
+--- They come back as stops on the way or the Later: line (Port.Priority input.red), never by moving the mark back (D51).
 function Port.RedBack(passed, state)
   local out = {}
   for q in pairs(passed or {}) do
-    if not state:Done(q) and not state:InLog(q) and not tooHigh(q, state)
-      and not (state.Grey and state:Grey(q)) and not (state.Abandoned and state:Abandoned(q))
-      and not (state.Waits and state:Waits(q)) then
-      out[#out + 1] = q
-    end
+    if Port.Element({ kind = "accept", questId = q }, {}, state) == "open" and not (state.Held and state:Held(q)) then out[#out + 1] = q end
   end
   table.sort(out)
   return out
@@ -1126,8 +1136,8 @@ end
 --- one the guide does not name at tier 1, however far (past KEY_DETOUR a quick trip names the travel leg). On "way",
 --- a third return is the class quest left for later when one is open but not offered: { questId, key, yards,
 --- questName, zone?, point?, more = how many others wait, text = Port.Later's line }.
---- D51: input.red = { { questId, questName, world, point, zone? } } (Port.RedBack: red accepts passed earlier, now
---- within reach of the player's level) are offered at tier 3 within WORK_DETOUR as an accept stop; with no class quest
+--- D51: input.red = { { questId, questName, world, point, zone?, why } } (Port.RedBack: accepts passed earlier that the
+--- player can take now; why as Port.Passed gives it) are offered at tier 3 within WORK_DETOUR as an accept stop; with no class quest
 --- left for later, the nearest other one becomes the Later: line (title "Quest, later"). The guide's later steps name
 --- such a quest only for its turn-in, so `named` does not hold one back.
 function Port.Priority(input)
@@ -1211,7 +1221,8 @@ function Port.Priority(input)
     if yards <= Port.WORK_DETOUR and off ~= "far" then
       offer(3, yards, "red:" .. r.questId, function()
         local where = (off and r.zone) and ("in " .. r.zone .. ", on your way") or "on your way"
-        return inserted("tauracle:red:" .. r.questId, "On the way", nil, "Pick up " .. r.questName .. " (passed when it was too high; " .. where .. ")",
+        local why = r.why == "waits" and "passed while another quest came first" or "passed when it was too high"
+        return inserted("tauracle:red:" .. r.questId, "On the way", nil, "Pick up " .. r.questName .. " (" .. why .. "; " .. where .. ")",
           r.point, { { kind = "accept", questId = r.questId } })
       end)
     else

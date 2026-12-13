@@ -18,7 +18,7 @@ export const lastTracked = (state) => Math.max(0, ...Object.keys(state.turnedIn.
 
 /**
  * Walks from `state` to level `to`: { steps, inferred }. `steps` holds each shown step (walk.lua's row); `inferred` the
- * quests counted done only because RestedXP's chain names them before the saved mark (`doneBeforeMark`), from the guides
+ * quests counted done only because RestedXP's chain turns them in before the saved mark (`doneBeforeMark`), from the guides
  * whose levels fall in the gap between RestedXP's last tracked level and the Journal's first (`lastTracked`).
  */
 export async function walk(state, { to = 40, limit = 3000, doneBeforeMark = true, race = 'Tauren', cls = 'DRUID', faction = 'Horde' } = {}) {

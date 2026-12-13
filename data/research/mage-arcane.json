@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-11-19",
+  "asOf": "2026-12-09",
   "class": "MAGE",
   "spec": "Arcane",
   "sources": [
@@ -7,7 +7,7 @@
       "id": "S1",
       "title": "Mobalytics - WoW Forever Mage Leveling Guide (Level 1-60) (by Asuna_qt); the page scrape holds only its Arcane Leveling 1-60 path and the full talent grid with max ranks",
       "url": "https://mobalytics.gg/wow-forever/classes/mage-leveling-guide",
-      "published": "2026-11-17 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     },
     {
@@ -49,7 +49,7 @@
       "id": "S7",
       "title": "Zockify - WoW Forever Mage (class page: changes from Classic)",
       "url": "https://www.zockify.com/forever/mage/",
-      "published": "2026-11-16 (updated)",
+      "published": "2026-12-08 (updated)",
       "forever": true
     },
     {
@@ -533,7 +533,7 @@
       "source": "S1,S2,S4,S5,S6"
     },
     {
-      "text": "Forever mage kit changes: Frostfire Bolt is new at level 40 (counts as Fire and Frost, uses the lower resistance); Frost Blast is new at level 24 (1.5 s cast, 40% slow for 9 s); Teleport: Dalaran is new at level 50; Cone of Cold slows 40% for 6 s, and its first four targets get an extra 10% for 3 s more; mana regenerates continuously, not in ticks; Mage Armor lets 50% of mana regeneration continue while casting (30% in Classic); each mage has a separate Ignite; Orcs and Skyborne can be mages.",
+      "text": "Forever mage kit changes: Frostfire Bolt is new at level 40 (counts as Fire and Frost, uses the lower resistance); Frost Blast is new at level 24 (1.5 s cast, 40% slow for 9 s); Teleport: Dalaran is new at level 50; Cone of Cold slows 40% for 6 s, and its first four targets get an extra 10% for 3 s more; mana regenerates continuously, not in ticks; Mage Armor lets 50% of mana regeneration continue while casting (30% in Classic); each mage has a separate Ignite; Orcs and Alliance-aligned Skyborne can be mages.",
       "source": "S7"
     },
     {
@@ -569,10 +569,10 @@
     {
       "topic": "Arcane talent order",
       "sides": [
-        "S1 (updated 2026-11-17): 32 Arcane / 16 Fire / 3 Frost as listed; Precision at 41-43; Fire from 45 to Heating Up at 60.",
+        "S1 (updated 2026-12-04): 32 Arcane / 16 Fire / 3 Frost as listed; Precision at 41-43; Fire from 45 to Heating Up at 60.",
         "S8 (2026-11-12, says it copies Mobalytics, but differs from the current S1): 36 Arcane / 12 Fire / 3 Frost. Improved Channeling 5, Missile Barrage 2, Arcane Subtlety 2 by 18, Arcane Concentration 1 (19), Arcane Blast 20, Precision 3 at 21-23, Arcane Concentration to 5 by 27, Arcane Wrath 28, Arcane Meditation 3 at 29-31, Arcane Impact, Presence of Mind 33, Arcane Mind 5, Arcane Instability 3, Arcane Power 43, then Incineration 5, Accelerant 5, Improved Fire Blast 2, Arcane Geometry 2, Magic Absorption 2; no Ignite, Pyroblast or Heating Up.",
         "S4: 32 Arcane / 16 Fire / 3 Frost. Same first 22 points as S1, then Arcane Impact 2 (23-24), Arcane Wrath 25, Arcane Meditation 3 (26-28), Precision 3 (29-31), Arcane Impact 3rd, Presence of Mind 33, Arcane Mind 5, Arcane Instability 3, Arcane Subtlety 42 and 44 around Arcane Power at 43, then Incineration 5, Accelerant 5, Improved Fire Blast 1, Ignite 5 (no Pyroblast or Heating Up).",
-        "S6 (prose; its planner was not decoded): starts with Wand Specialization, takes Missile Barrage from level 17, and spends Frost points on Improved Frostbolt and Precision; says to skip Wand Specialization on any later respec and take Improved Channeling 5 and Arcane Impact 1 instead; Improved Counterspell is optional for PvP."
+        "S6 (printed leveling order): Wand Specialization 2 (10-11), Improved Channeling 3 (12-14), Arcane Subtlety 2 (15-16), Missile Barrage 2 (17-18), Arcane Concentration 19, Arcane Blast 20, Arcane Concentration to 5 (21-24), Arcane Wrath 25, Arcane Meditation 3 (26-28), Improved Channeling 4th (29), Arcane Mind 5 (30-34), Arcane Instability 3 (35-37), Precision 2 (38-39), Improved Frostbolt 3 (40-42), Frostbite 3 (43-45), Ice Shards 2 (46-47), Ice Lance 48, Ice Shards to 5 (49-51), Precision 3rd (52), Shatter 3 (53-55), Ice Block 56, Permafrost 57, Fingers of Frost 2 (58-59), Cold Snap 60; no Presence of Mind, Arcane Power or Fire points. Says to skip Wand Specialization on any later respec and take Improved Channeling 5 and Arcane Impact 1 instead; Improved Counterspell is optional for PvP."
       ]
     },
     {
@@ -596,7 +596,7 @@
       "source": null
     },
     {
-      "text": "S6's talent order sits in an encoded planner hash (data-hash) that was not decoded; only its prose was used.",
+      "text": "S6's planner hash (data-hash) was not decoded; its talent order comes from the leveling-order list the page now prints.",
       "source": null
     },
     {
