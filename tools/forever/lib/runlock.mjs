@@ -1,7 +1,7 @@
 // The one run lock every long Forever runner shares (refresh-run.mjs, forever.mjs --run/--daily, consensus.mjs --all,
 // forever/pages.mjs, forever/lists.mjs, forever/tooltips.mjs), so a daily refresh never runs over a manual or
 // scheduled scrape. The lock file (default data/forever/state/run.lock) holds { pid, startedAt, argv }; it is stale,
-// and taken over, once that pid is gone.
+// and taken over, once that pid is gone or is another process (holderAlive).
 //
 // A runner that takes the lock exports TAURACLE_RUN_LOCK=<its pid>, so the runners it starts (forever.mjs --daily's
 // steps, refresh-run's pipeline step) inherit it instead of refusing. A runner that takes the lock fresh also scans
@@ -43,6 +43,20 @@ export function listNodeProcesses() {
   return out.split('\n').map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter(Boolean).filter((m) => /\bnode\b/.test(m[2])).map((m) => ({ pid: Number(m[1]), since: null, cmd: m[2] }));
 }
 
+/** True while the process that wrote the lock lives: its pid runs, as a node process no younger than the lock. Windows
+ *  reuses a dead process's number, so after a crash the pid alone can be some other program. */
+export function holderAlive(pid, holder, list = listNodeProcesses) {
+  if (!pidAlive(pid)) return false;
+  let found;
+  try {
+    found = list().find((p) => p.pid === pid);
+  } catch {
+    return true;
+  }
+  if (!found) return false;
+  return !(found.since && holder?.startedAt && Date.parse(found.since) > Date.parse(holder.startedAt) + 5000);
+}
+
 /** The running runner processes other than `pid`, from list(). */
 export const scanRunners = ({ pid = process.pid, list = listNodeProcesses } = {}) => list().filter((p) => p.pid !== pid && RUNNER.test(p.cmd ?? ''));
 
@@ -58,19 +72,19 @@ const readHolder = (path) => {
 
 /**
  * Takes the run lock -> { ok: true, inherited, release() } or { ok: false, holder: { pid, since, cmd? } }. deps:
- * path, pid, now, alive(pid), scan() -> runner processes, env (TAURACLE_RUN_LOCK is set on success), argv, log.
+ * path, pid, now, alive(pid, holder), scan() -> runner processes, env (TAURACLE_RUN_LOCK is set on success), argv, log.
  */
-export function takeSharedLock({ path = LOCK_PATH, pid = process.pid, now = () => new Date(), alive = pidAlive, scan = () => scanRunners({ pid }), env = process.env, argv = process.argv.slice(1), log = () => {} } = {}) {
+export function takeSharedLock({ path = LOCK_PATH, pid = process.pid, now = () => new Date(), alive = holderAlive, scan = () => scanRunners({ pid }), env = process.env, argv = process.argv.slice(1), log = () => {} } = {}) {
   const inheritedFrom = Number(env[LOCK_ENV]);
   if (inheritedFrom) {
     const holder = existsSync(path) ? readHolder(path) : null;
-    if (holder?.pid === inheritedFrom && alive(inheritedFrom)) return { ok: true, inherited: true, holder, release: () => {} };
+    if (holder?.pid === inheritedFrom && pidAlive(inheritedFrom)) return { ok: true, inherited: true, holder, release: () => {} };
   }
   mkdirSync(dirname(path), { recursive: true });
   for (let i = 0; i < 2; i += 1) {
     if (existsSync(path)) {
       const holder = readHolder(path);
-      if (holder?.pid && holder.pid !== pid && alive(holder.pid)) return { ok: false, holder: { pid: holder.pid, since: holder.startedAt ?? null, cmd: holder.argv?.join(' ') } };
+      if (holder?.pid && holder.pid !== pid && alive(holder.pid, holder)) return { ok: false, holder: { pid: holder.pid, since: holder.startedAt ?? null, cmd: holder.argv?.join(' ') } };
       rmSync(path, { force: true });
     }
     let runners;
