@@ -82,6 +82,18 @@ test('on real data, the Skyborne\'s own pet and Bear Form chains are sole; one t
   for (const [q, why] of Object.entries(others)) assert.ok(sole(Number(q)).length > 0 && !sole(Number(q)).some(Boolean), `${q}: ${why}`);
 });
 
+test('on real data, a night elf hunter who tamed his beasts in Teldrassil is not sent to Elwynn Forest for the same lessons', { skip: noData }, async () => {
+  const accepts = (await aggregateGuides('Alliance')).flatMap((g) => g.steps).filter((s) => s.elements[0].kind === 'accept');
+  const closed = (q, done) => {
+    const { taught } = accepts.find((s) => s.elements[0].questId === q).guards.find((g) => g.kind === 'lesson') ?? {};
+    return taught !== undefined && taught.every((list) => list.some((id) => done.includes(id)));
+  };
+  for (const q of [94792, 94863, 94864, 94793]) {
+    assert.ok(closed(q, [6063, 6101, 6102, 6103]), `${q} teaches nothing Taming the Beast (6102) and Training the Beast (6103) did not`);
+    assert.ok(!closed(q, [6063, 6101, 6102]), `${q} still leads to Training the Beast`);
+  }
+});
+
 test('on real data, the paladin tome chains open: each tome is read where the quest that hands it is turned in, after that turn-in, and the chain\'s ability quests are routed', { skip: noData }, async () => {
   const facts = await readForeverFacts(STORE);
   const guides = await aggregateGuides('Alliance');

@@ -284,6 +284,12 @@ local GUARDS = {
     for _, q in ipairs(g.questIds) do if state:Done(q) or state:InLog(q) then return false end end
     return true
   end,
+  lesson = function(g, state)
+    for _, ids in ipairs(g.taught) do
+      if not anyQuest({ questIds = ids }, function(q) return state:Done(q) end) then return true end
+    end
+    return false
+  end,
   bindlocation = function(g, state)
     local bound = state.Bound and state:Bound(g.areaId)
     if bound == nil then return true end

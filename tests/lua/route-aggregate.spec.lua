@@ -391,6 +391,7 @@ describe("Aggregate adapter", function()
     st.Objective = st.Complete
     st.Held = function(_, q) return player.held[q] end
     st.GreyAt = function(_, q, level) return player.grey[q] ~= nil and level >= player.grey[q] end
+    st.HoldLimit = function() return player.limit end
     local function steps()
       local ctx = { faction = "Horde", uiMapId = player.uiMapId, x = player.x or 0.5, y = 0.5, level = player.level, state = st }
       return ns.SourceAdapters.Aggregate.provides.RouteSource:StepsFor(ctx), ctx
@@ -550,6 +551,103 @@ describe("Aggregate adapter", function()
         player.done[2] = true
         expect(open(2)).to_equal({ "accept 1", "accept 3" })
       end)
+  end)
+
+  it("keeps the step he crossed for in the lead once he lands, though its quest also needs a zone with no open step there", function()
+    local function guides(from, ahead)
+      return {
+        band(from, 50, SILVERPINE, { at("accept", 1, SILVERPINE, 0.5) }),
+        band(40, 42, DUROTAR, { at("turnin", 1, DUROTAR, 0.5) }),
+        band(51, 51, DUROTAR, ahead and { at("accept", 2, DUROTAR, 0.5) } or {}),
+      }
+    end
+    planned(guides(50), { level = 48, uiMapId = BARRENS }, function(open, player)
+      expect(open(1)).to_equal({ "accept 1" })
+      player.uiMapId = SILVERPINE
+      expect(open(1)).to_equal({ "accept 1" })
+    end)
+    planned(guides(48, true), { level = 48, uiMapId = BARRENS }, function(open, player)
+      open(1)
+      player.done[2] = true
+      local lead = open(1)
+      player.uiMapId = SILVERPINE
+      expect(open(1)).to_equal(lead)
+    end)
+  end)
+
+  it("crosses for no accept the threat check holds, the way he would not walk to one on his own continent", function()
+    planned({ band(50, 50, SILVERPINE, { at("accept", 1, SILVERPINE, 0.5), at("accept", 3, SILVERPINE, 0.5) }) },
+      { level = 48, uiMapId = BARRENS, held = { [1] = 52 } }, function(open)
+        expect(open(2)).to_equal({ "accept 3", "xp 49" })
+      end)
+    planned({ band(50, 50, SILVERPINE, { at("accept", 1, SILVERPINE, 0.5) }) },
+      { level = 48, uiMapId = BARRENS, held = { [1] = 52 } }, function(open)
+        expect(open(1)).to_equal({ "xp 49" })
+      end)
+  end)
+
+  it("plans again at each level, the step it leads with kept", function()
+    planned({
+      band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.9) }),
+      band(34, 35, BARRENS, { at("accept", 3, BARRENS, 0.6) }),
+    }, { level = 30, uiMapId = BARRENS, x = 0.5 }, function(open, player)
+      expect(open(2)).to_equal({ "accept 1", "accept 2" })
+      player.level = 31
+      expect(open(3)).to_equal({ "accept 1", "accept 3", "accept 2" })
+    end)
+  end)
+
+  it("keeps its order while the client gives no map (a loading screen, a dungeon, a boat), until he levels or the step it leads with closes", function()
+    planned({
+      band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.9), at("accept", 2, BARRENS, 0.5) }),
+    }, { level = 30, uiMapId = BARRENS, x = 0.5 }, function(_, player, steps)
+      local before = steps()
+      player.uiMapId = nil
+      expect(steps() == before).to_equal(true)
+      player.uiMapId = BARRENS
+      expect(steps() == before).to_equal(true)
+      player.uiMapId, player.level = nil, 31
+      expect(steps() == before).to_equal(false)
+      player.uiMapId, player.level = BARRENS, 30
+      before = steps()
+      player.uiMapId, player.done[2] = nil, true
+      expect(steps() == before).to_equal(false)
+    end)
+  end)
+
+  it("plans again when the threat hold is turned off or on, or what it holds for changes", function()
+    planned({ band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.6), at("accept", 3, BARRENS, 0.7) }) },
+      { level = 30, uiMapId = BARRENS, x = 0.5, held = { [2] = 32 }, limit = 3 }, function(open, player)
+        expect(open(2)).to_equal({ "accept 1", "accept 3" })
+        player.held, player.limit = {}, nil
+        expect(open(3)).to_equal({ "accept 1", "accept 2", "accept 3" })
+        player.held, player.limit = { [2] = 32 }, 3
+        expect(open(2)).to_equal({ "accept 1", "accept 3" })
+      end)
+    local st = Route:Context().state
+    local on = st:HoldLimit()
+    ns.Settings:Set("threatHold", false)
+    local off = st:HoldLimit()
+    ns.Settings:Set("threatHold", true)
+    expect({ type(on), type(off), st:HoldLimit() == on }).to_equal({ "number", "nil", true })
+  end)
+
+  it("leaves the live route, its order and its steps' levels, as they were when another level is previewed", function()
+    planned({
+      band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.9, { ability = true, chain = { 2 } }) }),
+      band(45, 47, SILVERPINE, { at("accept", 3, SILVERPINE, 0.5) }),
+    }, { level = 30, uiMapId = BARRENS, x = 0.5 }, function(_, _, steps)
+      local function marks(list)
+        local out = {}
+        for i, s in ipairs(list) do out[i] = table.concat({ s.id, tostring(s.top), tostring(s.away), tostring(s.near) }, " ") end
+        return out
+      end
+      local before = steps()
+      local was = marks(before)
+      Route:Preview(45)
+      expect(steps() == before).to_equal(true)
+      expect(marks(steps())).to_equal(was)
+    end)
   end)
 
   it("fails the probe when the aggregate route did not load", function()
@@ -720,6 +818,16 @@ describe("Aggregate walk rules", function()
     standing = 4
     expect(Port.Applies(below, ctx, walkState(35, s))).to_equal(true)
     expect(Port.Applies(step("accept", 5, 40, { friendly }), ctx, walkState(35, { done = {}, log = {}, complete = {} }))).to_equal(true)
+  end)
+
+  it("drops an accept once each lesson its chain leads to has been taught by one quest or another", function()
+    local steps = { step("accept", 5, 40, { { kind = "lesson", taught = { { 5, 20 }, { 5, 21 } } } }), step("accept", 6, 40) }
+    local s = { done = {}, log = { [20] = true }, complete = {} }
+    expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("accept5")
+    s.done[20] = true
+    expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("accept5")
+    s.done[21] = true
+    expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("accept6")
   end)
 
   local function crossingWalk(quests, s, tweak)

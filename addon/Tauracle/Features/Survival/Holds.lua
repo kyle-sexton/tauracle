@@ -2,7 +2,9 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
-local Holds = { assessed = {}, spawns = {}, journaled = {} }
+local Holds = { assessed = {}, easy = {}, kills = {}, unread = {}, spawns = {}, journaled = {}, queue = {} }
+
+Holds.FRAME_MS = 8
 
 local KILL = { item = true, creature = true, killcredit = true }
 local NEEDS_EVENT = 2
@@ -34,11 +36,11 @@ end
 
 local arrows = {}
 
-local function arrowSteps(q)
+local function readArrows()
   local route, aggregate = Holds.Guides()
   if arrows.route ~= route or arrows.aggregate ~= aggregate then
     arrows = { route = route, aggregate = aggregate }
-    Holds.assessed = {}
+    Holds:Forget()
     for _, guides in pairs({ route = route, aggregate = aggregate }) do
       for _, guide in ipairs(guides) do
         for _, step in ipairs(guide.steps or {}) do
@@ -52,12 +54,11 @@ local function arrowSteps(q)
       end
     end
   end
-  return arrows[q] or {}
 end
 
 local function arrowsFor(q, i, o)
   local out, seen = {}, {}
-  for _, s in ipairs(arrowSteps(q)) do
+  for _, s in ipairs(arrows[q] or {}) do
     local wanted = (s.item and o.kind == "item" and o.id == s.item) or (not s.item and (not s.objective or s.objective == i))
     local p = wanted and ns.RoutePort and ns.RoutePort.MapPoint(s.point, api.MapPosFromWorld)
     local key = p and string.format("%d:%.3f:%.3f", p.uiMapId, p.x, p.y)
@@ -69,19 +70,47 @@ local function arrowsFor(q, i, o)
   return out
 end
 
-local function openKills(q)
+local function questInfo(q)
   local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
-  local info = answer and answer.value
-  local log = api.QuestObjectives(q)
-  local out, open = {}, {}
-  if info and info.special and math.floor(info.special / NEEDS_EVENT) % 2 == 1 then return out, info, "" end
-  for i, o in ipairs(info and info.objectives or {}) do
-    if KILL[o.kind] and o.npcs and #o.npcs > 0 and not (log[i] and log[i].finished) then
-      out[#out + 1] = { npcs = o.npcs, need = (log[i] and log[i].required) or o.required or o.count, points = o.points, mobs = o.mobs, rates = dropRates(q, o), arrows = arrowsFor(q, i, o) }
-      open[#open + 1] = i
+  return answer and answer.value
+end
+
+local function killObjectives(self, q)
+  if self.kills[q] then return self.kills[q] end
+  local info = questInfo(q)
+  self.unread[q] = not info or nil
+  if not info then return {} end
+  local kills = {}
+  if math.floor((info.special or 0) / NEEDS_EVENT) % 2 == 0 then
+    for i, o in ipairs(info.objectives or {}) do
+      if KILL[o.kind] and o.npcs and #o.npcs > 0 then kills[#kills + 1] = { index = i, need = o.required or o.count } end
     end
   end
-  return out, info, table.concat(open, ",")
+  self.kills[q] = kills
+  return kills
+end
+
+local function openKills(self, q)
+  local kills, open, names = killObjectives(self, q), {}, {}
+  local log = kills[1] and api.QuestObjectives(q)
+  for _, k in ipairs(kills) do
+    local row = log[k.index]
+    if not (row and row.finished) then
+      local need = (row and row.required) or k.need
+      open[#open + 1] = { index = k.index, need = need }
+      names[#names + 1] = k.index .. (need == 1 and "!" or "")
+    end
+  end
+  return open, table.concat(names, ",")
+end
+
+local function killsOf(q, info, open)
+  local out = {}
+  for i, k in ipairs(open) do
+    local o = info.objectives[k.index]
+    out[i] = { npcs = o.npcs, need = k.need, points = o.points, mobs = o.mobs, rates = dropRates(q, o), arrows = arrowsFor(q, k.index, o) }
+  end
+  return out
 end
 
 local function spawnsOf(_, npcId)
@@ -99,16 +128,72 @@ function Holds:Max()
   return solo and solo * ((P and P.Goal(ns.Plan:Goal()).holdShare) or 1)
 end
 
+local function keyOf(self, q, level)
+  readArrows()
+  local open, names = openKills(self, q)
+  local faction, max = api.PlayerFaction(), self:Max()
+  local quest = q .. ":" .. tostring(faction) .. ":" .. names .. ":" .. tostring(max)
+  return quest .. ":" .. level, quest, open, faction, max
+end
+
+function Holds:Known(q)
+  if not ns.Features:IsOn("threatHold") or overrides()[q] then return true end
+  readArrows()
+  if not self.kills[q] and not self.unread[q] then return false end
+  return self.assessed[(keyOf(self, q, api.PlayerLevel() or 1))] ~= nil
+end
+
+local frameStart
+
+local function pause()
+  if api.Milliseconds() - frameStart >= Holds.FRAME_MS then coroutine.yield() end
+end
+
+local function work(self)
+  self.job = self.job or coroutine.create(function()
+    while self.queue[1] do self:Assess(table.remove(self.queue, 1)) end
+  end)
+  frameStart, self.seen, self.pause = api.Milliseconds(), self.seen or {}, pause
+  local ok, err = coroutine.resume(self.job)
+  self.pause = nil
+  if ok and coroutine.status(self.job) ~= "dead" then return false end
+  self.job, self.seen = nil, nil
+  if not ok then error(err, 0) end
+  return true
+end
+
+function Holds:Warm(quests)
+  self.queue = quests
+  for _, q in ipairs(api.QuestLogIds()) do
+    if not api.IsQuestComplete(q) and not self:Known(q) then quests[#quests + 1] = q end
+  end
+  if self.warming then return false end
+  if work(self) then return true end
+  local function tick()
+    self.warming = false
+    if work(self) then
+      local route = ns.Facade.Route
+      if route and route.Schedule then route:Schedule() end
+      return
+    end
+    self.warming = true
+    api.After(0, api.Protect("threat checks", tick))
+  end
+  self.warming = true
+  api.After(0, api.Protect("threat checks", tick))
+  return false
+end
+
 function Holds:Assess(q, level)
   level = level or api.PlayerLevel() or 1
-  local faction = api.PlayerFaction()
-  local kills, info, open = openKills(q)
-  local max = self:Max()
-  local key = q .. ":" .. level .. ":" .. tostring(faction) .. ":" .. open .. ":" .. tostring(max)
+  local key, quest, open, faction, max = keyOf(self, q, level)
   if self.assessed[key] == nil then
-    local a = #kills > 0 and ns.Threat and ns.Mobs and ns.Threat.Quest(kills, { level = level, faction = faction, source = ns.Mobs,
-      size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf, max = max }) or nil
-    if a then a.questId, a.questName = q, info and info.name or ("quest " .. q) end
+    self.easy[quest] = self.easy[quest] or {}
+    local info = #open > 0 and ns.Threat and ns.Mobs and questInfo(q)
+    local a = info and ns.Threat.Quest(killsOf(q, info, open), { level = level, faction = faction, source = ns.Mobs,
+      size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf, max = max, easy = self.easy[quest],
+      seen = self.pause and self.seen, pause = self.pause }) or nil
+    if a then a.questId, a.questName = q, info.name or ("quest " .. q) end
     self.assessed[key] = a or false
   end
   return self.assessed[key] or nil
@@ -146,7 +231,7 @@ end
 function Holds:Later()
   local best
   for _, q in ipairs(api.QuestLogIds()) do
-    if not api.IsQuestComplete(q) and self:Held(q) then
+    if not api.IsQuestComplete(q) and (not self.warming or self:Known(q)) and self:Held(q) then
       local a = self:Assess(q)
       if not best or (a.back or math.huge) < (best.back or math.huge) then best = a end
     end
@@ -169,11 +254,11 @@ function Holds:Override(q)
   if route and route.Refresh then route:Refresh() end
 end
 
-function Holds:Forget() self.assessed = {} end
+function Holds:Limit() return ns.Features:IsOn("threatHold") and self:Max() or nil end
 
-for _, event in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD" }) do
-  ns.Events:On(event, function() Holds:Forget() end)
-end
+function Holds:Forget() self.assessed, self.easy, self.kills, self.unread, self.seen = {}, {}, {}, {}, nil end
+
+ns.Events:On("PLAYER_LEVEL_UP", function() Holds.assessed = {} end)
 ns.Features:OnChange("threatHold", function()
   local route = ns.Facade.Route
   if route and route.Refresh then route:Refresh() end

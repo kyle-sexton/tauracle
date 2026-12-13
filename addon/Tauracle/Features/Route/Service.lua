@@ -63,6 +63,9 @@ local state = {
   end,
   Abandoned = function(_, q) return abandoned()[q] ~= nil end,
   Held = function(_, q) return ns.ThreatHolds and ns.ThreatHolds:Held(q) or nil end,
+  HoldKnown = function(_, q) return ns.ThreatHolds == nil or ns.ThreatHolds:Known(q) end,
+  CheckHolds = function(_, quests) return ns.ThreatHolds == nil or ns.ThreatHolds:Warm(quests) end,
+  HoldLimit = function() return ns.ThreatHolds and ns.ThreatHolds:Limit() or nil end,
   -- The experience a quest pays now (the Quests slice's Xp), for the walk's grey-section weighing; nil without it.
   Worth = function(self, q)
     local quests = ns.Facade.Quests
@@ -778,7 +781,7 @@ local MEANWHILE_LOOK = 6
 
 local function fill(current, ctx)
   local Fill = ns.RouteFill
-  if current.inserted or not Fill or not ns.Features:IsOn("routeGrindFill") then return current end
+  if current.inserted or not Fill or (ns.ThreatHolds and ns.ThreatHolds.warming) or not ns.Features:IsOn("routeGrindFill") then return current end
   local grind = Fill.Grind(current.value, ctx, state)
   local data = ns.GeneratedAggregate
   local guides = data and data.factions and data.factions[ctx.faction]
@@ -1695,7 +1698,7 @@ end
 
 function Route:Preview(level)
   local ctx = self:Context()
-  ctx.level = level
+  ctx.level, ctx.preview = level, true
   local st = setmetatable({ Level = function() return level end, Xp = function() return 0, 1 end }, { __index = state })
   local current = self:Current(ctx, st)
   local upcoming = current and ns.RoutePort.Upcoming(current.steps, ctx, st, 3) or {}
@@ -2100,7 +2103,9 @@ ns.Events:On("PLAYER_LEVEL_UP", function(level)
   schedule()
 end)
 
-function Route:Loading() return ns.RouteData ~= nil and ns.RouteData:Loading() end
+function Route:Loading()
+  return (ns.RouteData ~= nil and ns.RouteData:Loading()) or (self.current == nil and ns.ThreatHolds ~= nil and ns.ThreatHolds.warming == true)
+end
 
 local function redraw()
   Route.lastId = false

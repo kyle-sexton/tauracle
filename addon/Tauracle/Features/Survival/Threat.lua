@@ -141,32 +141,45 @@ local function patrolsNear(input, present)
   return out
 end
 
+local REACH = math.max(Threat.AGGRO_MAX, Threat.SOCIAL_YARDS)
+
+local function surroundings(input)
+  local known = input.seen and input.seen[input.spot]
+  if known then return known end
+  local spot, source, w, h = input.spot, input.source, input.width, input.height
+  known = { spawns = {}, patrols = {} }
+  for i, s in ipairs(source:Near(spot.uiMapId, spot.x, spot.y, REACH / w, REACH / h) or {}) do
+    known.spawns[i] = { spawn = s, yards = math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2), mob = source:Mob(s.npcId) }
+  end
+  for _, p in ipairs(patrolsNear(input, {})) do
+    if p.yards <= REACH then known.patrols[#known.patrols + 1] = { spawn = p, yards = p.yards, mob = source:Mob(p.npcId), patrol = true } end
+  end
+  if input.seen then input.seen[input.spot] = known end
+  return known
+end
+
 function Threat.Pull(input)
   local target = input.source:Mob(input.target)
   if not target or (target.react and target.react[input.faction] == "friendly") then return nil end
   if input.at and input.at ~= target.maxLevel then target = setmetatable({ minLevel = input.at, maxLevel = input.at }, { __index = target }) end
-  local spot, w, h = input.spot, input.width, input.height
-  local reach = math.max(Threat.AGGRO_MAX, Threat.SOCIAL_YARDS)
-  local spawns = input.source:Near(spot.uiMapId, spot.x, spot.y, reach / w, reach / h) or {}
+  local spot, near = input.spot, surroundings(input)
   local itself, itselfYards
   local found, present = {}, { [input.target] = true }
-  for _, s in ipairs(spawns) do
-    local yards = math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2)
-    if s.npcId == input.target and (not itselfYards or yards < itselfYards) then itself, itselfYards = s, yards end
-    found[#found + 1] = { spawn = s, yards = yards }
+  for i, f in ipairs(near.spawns) do
+    if f.spawn.npcId == input.target and (not itselfYards or f.yards < itselfYards) then itself, itselfYards = f.spawn, f.yards end
+    found[i] = f
+    if f.mob and f.yards <= Threat.Aggro(Threat.Level(f.mob, target.maxLevel), input.level) then present[f.spawn.npcId] = true end
   end
-  for _, f in ipairs(found) do
-    local mob = input.source:Mob(f.spawn.npcId)
-    if mob and f.yards <= Threat.Aggro(Threat.Level(mob, target.maxLevel), input.level) then present[f.spawn.npcId] = true end
+  for _, p in ipairs(near.patrols) do
+    if not present[p.spawn.npcId] then found[#found + 1] = p end
   end
-  for _, p in ipairs(patrolsNear(input, present)) do found[#found + 1] = { spawn = p, yards = p.yards, patrol = true } end
   local adds, slots = {}, { [itself and slot(itself) or ""] = false }
   for _, f in ipairs(found) do
     if input.unique and f.spawn.npcId == input.target and not f.patrol then slots[slot(f.spawn)] = false end
   end
   for _, f in ipairs(found) do
     local s = f.spawn
-    local mob = s.npcId == input.target and target or input.source:Mob(s.npcId)
+    local mob = s.npcId == input.target and target or f.mob
     local counted = s ~= itself and not (input.unique and s.npcId == input.target)
       and (hostile(mob, input.faction) or (s.npcId == input.target and mob.grouped))
       and not RARE[mob.rank] and not roams(input.source, s.npcId, mob)
@@ -377,14 +390,16 @@ end
 local function judge(o, ctx, arrows)
   local found, met = {}, {}
   for i, npcId in ipairs(o.npcs or {}) do
+    if ctx.pause then ctx.pause() end
     local points, candidates = pointsOf(o, i, ctx), {}
     if arrows then points = nearArrow(points, arrows, ctx) end
     for n, p in ipairs(points) do
       if n > Threat.MAX_SPOTS then break end
+      if ctx.pause then ctx.pause() end
       local w, h = ctx.size(p.uiMapId)
       if w and h then
         local input = { target = npcId, unique = o.need == 1 and #o.npcs == 1, spot = p, width = w, height = h,
-          level = ctx.level, faction = ctx.faction, source = ctx.source }
+          level = ctx.level, faction = ctx.faction, source = ctx.source, seen = ctx.seen }
         local pull = Threat.Pull(input)
         if pull then
           local c = { input = input, pull = pull, score = Threat.PullScore(pull, ctx.level), weight = 1 }
@@ -443,15 +458,24 @@ end
 function Threat.Quest(objectives, ctx)
   local max = ctx.max or Threat.SOLO_MAX
   local function over(c) return c ~= nil and c.score > max end
-  local typical = worstAt(objectives, ctx, ctx.level, Threat.Objective)
-  local here = worstAt(objectives, ctx, ctx.level, function(o, at) return atArrow(o, at) or Threat.Objective(o, at) end)
+  ctx.seen = ctx.seen or {}
+  local plain = {}
+  local typical = worstAt(objectives, ctx, ctx.level, function(o, at)
+    plain[o] = Threat.Objective(o, at)
+    return plain[o]
+  end)
+  local here = worstAt(objectives, ctx, ctx.level, function(o, at) return atArrow(o, at) or plain[o] end)
   local told = (over(typical) and not over(here)) and typical or here or typical
   if not told then return nil end
   local back
+  local easy = ctx.easy or {}
   for level = ctx.level, ctx.level + Threat.LOOK_AHEAD do
-    local now = level == ctx.level
-    local easy = not over(now and typical or worstAt(objectives, ctx, level, Threat.Objective))
-    if easy and not over(now and here or worstAt(objectives, ctx, level, atArrow)) then
+    if easy[level] == nil then
+      local now = level == ctx.level
+      easy[level] = not over(now and typical or worstAt(objectives, ctx, level, Threat.Objective))
+        and not over(now and here or worstAt(objectives, ctx, level, atArrow))
+    end
+    if easy[level] then
       back = level
       break
     end
