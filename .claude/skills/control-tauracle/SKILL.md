@@ -59,8 +59,11 @@ and the chat log `<wowRoot>/Logs/WoWChatLog.txt` (`node tools/watch.mjs`).
 
 ## Cleanup
 
-The run starts no process. Close what it opened: `key Escape` until no Tauracle window, dialog or
-game menu is open. Never close the game or log out.
+The run starts no process. Close what it opened. Escape does not close a Tauracle dialog: close each
+dialog the run opened with its own button ("Close" or "Not now"; the setup wizard as its feature README
+says). Leave an offer that appeared on its own for the owner and say so in the report, because "Not now"
+can save a decline. Then `key Escape` until no Tauracle window or game menu is open. Never close the game
+or log out.
 
 ## Mask
 
@@ -80,20 +83,22 @@ never publishable.
 - Focus can drop to the Windows desktop shell mid-run; `open_application` does not refocus the game,
   a `left_click` on the game window does (with a click grant for File Explorer). Start every batch by
   confirming Wow.exe is frontmost.
-- Movement keys on this account: `w` forward (`hold_key`), `a`/`d` strafe, `q` turn left, `e` turn
-  right; the arrow keys turn only weakly. `left_click_drag` turns the camera, not the character.
-  Mouse wheel up zooms the camera in, down zooms out. Read a binding with
-  `/dump GetBindingAction("<KEY>")`.
+- The owner does all character movement (issue #36). When a step needs Turok somewhere else, ask the
+  owner in chat to walk there and wait for the reply; do not press the movement or turn keys (`w`,
+  `a`/`d`, `q`/`e`, the arrow keys). `left_click_drag` turns the camera, not the character. Mouse wheel
+  up zooms the camera in, down zooms out. Read a binding with `/dump GetBindingAction("<KEY>")`.
 - INTERACTTARGET is unbound and the `autointeract` CVar is 0; interacting needs melee range. To talk
   to an NPC: `/run SetBinding("Y","INTERACTTARGET")` (no SaveBindings, so it reverts at logout),
-  `/tar <NPC>`, walk with `w` until the NPC is beside Turok, then key `y`. Right-clicking the model
+  `/tar <NPC>`, ask the owner to walk Turok beside the NPC, then key `y`. Right-clicking the model
   missed three times; this opened Devrak's flight on the first try.
 - A key or click is refused while Claude's own window has focus; click the game world first. Text
   typed before that stays in the chat box, so check the box before pressing Return again.
 - The computer-use key tool rejects `pause`, `f13` and system combos such as `alt+F12`.
 - `/tar <NPC name>` targets an NPC by name; town NPCs are crowded and a click often hits a player.
-- Tauracle's arrow at the top center reads `<step> · <n> yd`, `<step> · here` on arrival
-  (`addon/Tauracle/Display/Arrow.lua:15-20`): the best steering feedback.
+- Tauracle's arrow at the top center reads `<step> · <n> yd`, then `<step> · here` on arrival at the
+  step. On a travel leg it names the leg instead (`Flight master · <n> yd`) and never reads `here`
+  (`Arrow.Label` in `addon/Tauracle/Display/Arrow.lua`). It is the best feedback on how far Turok is
+  from the target.
 - A chat line typed without its leading `/` goes to the open chat channel: an unallowlisted send.
 - Talking to an NPC also fires quest automation (accept, hand in, reward) while "Accept and hand in
   quests" is on (`addon/Tauracle/Features/Automation/Service.lua`).
@@ -120,7 +125,7 @@ never publishable.
 - Quest item bar | features/quest-item-bar/README.md | entry points: 3 | sources: addon/Tauracle/Features/Automation/Helpers.lua, addon/Tauracle/Features/Automation/Options.lua
 - Side-bar items | features/side-bar-items/README.md | entry points: 2 | sources: addon/Tauracle/Features/BarLayout/*.lua, data/research/bar-roles.json
 - Nameplate suggestion | features/nameplate-suggestion/README.md | entry points: 2 | sources: addon/Tauracle/Features/Route/Service.lua, addon/Tauracle/Features/Quests/Nameplates.lua
-- Tauracle_Data | features/tauracle-data/README.md | entry points: 2 | sources: tools/data.mjs, addon/Tauracle/Sources/TauracleData/Adapter.lua, addon/Tauracle/Core/Boot.lua
+- Tauracle_Data | features/tauracle-data/README.md | entry points: 2 | sources: tools/data.mjs, addon/Tauracle/Sources/TauracleData/*.lua, addon/Tauracle/Core/Boot.lua
 - Automation | features/automation/README.md | entry points: 4 | sources: addon/Tauracle/Features/Automation/*.lua, addon/Tauracle/Core/ClientApi/Automation.lua
 - Leveling tracker | features/leveling/README.md | entry points: 2 | sources: addon/Tauracle/Features/Leveling/*.lua
 - Game settings | features/settings/README.md | entry points: 3 | sources: addon/Tauracle/Features/Settings/*.lua
