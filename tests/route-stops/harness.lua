@@ -16,6 +16,7 @@ end
 api.CreateFrame = function() return fake("Frame") end
 api.Global = function(name) if name == "TauracleData" then return TauracleData end return rawget(_G, name) or fake("UIParent") end
 api.InCombat = function() return false end
+api.InInstance = function() return false end
 api.PlayerFaction = function() return "Horde" end
 api.PlayerClass = function() return "DRUID" end
 api.PlayerRaceFile = function() return "Tauren" end

@@ -26,12 +26,13 @@ describe("ClientApi side-bar item reads", function()
       [10] = { "Hidden", 2, nil, false, true, 0, false, false, nil, true, true },
       [11] = { "Any Faction", 3, nil, false, true, 0, false, false, nil, false, true } }
     C_MountJournal = { GetMountIDs = function() return { 71, 6, 9, 10, 11 } end,
-      GetMountInfoByID = function(id) return (table.unpack or unpack)(rows[id], 1, 11) end }
+      GetMountInfoByID = function(id) return (table.unpack or unpack)(rows[id], 1, 11) end,
+      GetMountInfoExtraByID = function(id) return 1, "", "", false, id == 71 and 463 or nil end }
     local list = api.KnownMounts()
     C_MountJournal = nil
     local none = api.KnownMounts()
     C_MountJournal = saved
-    expect(list).to_equal({ { id = 71, name = "Gray Kodo", spell = 18990, usable = true, faction = "Horde" },
+    expect(list).to_equal({ { id = 71, name = "Gray Kodo", spell = 18990, usable = true, faction = "Horde", type = 463 },
       { id = 6, name = "Brown Horse", spell = 458, usable = false, faction = "Alliance" },
       { id = 11, name = "Any Faction", spell = 3, usable = true } })
     expect(none).to_equal({})

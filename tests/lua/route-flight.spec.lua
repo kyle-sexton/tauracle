@@ -24,6 +24,7 @@
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Guide.lua
 -- loads: addon/Tauracle/Features/Travel/Flights.lua
+-- loads: addon/Tauracle/Features/Route/Pace.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 
 -- Whether a far step is flown or walked, on real places: zone map rects as the classic WorldMapArea table gives them
@@ -103,6 +104,7 @@ api.SubZoneText = function() return "" end
 api.OnTaxi = function() return false end
 api.PlayerClass, api.PlayerRaceFile, api.PlayerFaction = function() return "WARRIOR" end, function() return "Orc" end, function() return "Horde" end
 api.PlayerGender, api.Locale, api.PlayerLevel = function() return "MALE" end, function() return "enUS" end, function() return 20 end
+api.Now, api.InInstance, api.KnownSpell = function() return 1 end, function() return false end, function() return false end
 api.PlayerMapPosition, api.MapPosFromWorld = function() return nil end, function() return nil end
 
 local function guide(uiMapId, x, y)
@@ -155,5 +157,49 @@ describe("A far step, flown or walked by the zones between", function()
     player, mapId = at(1436, 56.0, 49.0), 1436
     local p = guide(1433, 30.0, 44.0)
     expect({ p.kind, p.text, p.to }).to_equal({ "flight", "Fly to Lakeshire from Thor, Sentinel Hill", "Lakeshire, Redridge" })
+  end)
+
+  it("rides to Lakeshire once the character's mount beats the flight, and flies again from indoors or with no mount", function()
+    TauracleCharacter = { flights = { seen = true, known = { ["Sentinel Hill, Westfall"] = true, ["Lakeshire, Redridge"] = true,
+      ["Stormwind, Elwynn"] = true } } }
+    player, mapId = at(1436, 56.0, 49.0), 1436
+    times["Sentinel Hill, Westfall"] = { ["Lakeshire, Redridge"] = 400 }
+    local now, rank, owned, inside = 1000, 0, {}, false
+    local saved = { api.Now, api.SkillRank, api.KnownMounts, api.InInstance }
+    api.Now = function() return now end
+    api.SkillRank = function(line) return line == 762 and rank or nil end
+    api.KnownMounts = function() return owned end
+    api.InInstance = function() return inside end
+    local function kind() now = now + 60 return guide(1433, 30.0, 44.0).kind end
+    local foot = kind()
+    rank, owned = 150, { { type = 454 } }
+    local ridden = kind()
+    inside = true
+    local instanced = kind()
+    inside, rank = false, 0
+    local untrained = kind()
+    api.Now, api.SkillRank, api.KnownMounts, api.InInstance = saved[1], saved[2], saved[3], saved[4]
+    times["Sentinel Hill, Westfall"] = nil
+    expect({ foot, ridden, instanced, untrained }).to_equal({ "flight", "crossing", "flight", "flight" })
+  end)
+
+  it("looks for a flight past a longer walk when the character rides", function()
+    TauracleCharacter = { flights = { seen = true, known = { ["Crossroads, The Barrens"] = true, ["Ratchet, The Barrens"] = true } } }
+    local names = masters[1].names
+    masters[1].names = { "Crossroads, The Barrens" }
+    masters[#masters + 1] = master(1, "Beside", { "Ratchet, The Barrens" }, 1413, 60.9, 30.4)
+    times["Crossroads, The Barrens"] = { ["Ratchet, The Barrens"] = 10 }
+    player, mapId = at(1413, 51.6, 30.4), 1413
+    local now, owned = 5000, {}
+    local saved = { api.Now, api.SkillRank, api.KnownMounts }
+    api.Now = function() return now end
+    api.SkillRank = function() return 75 end
+    api.KnownMounts = function() return owned end
+    local foot = guide(1413, 60.9, 30.4).kind
+    now, owned = now + 60, { { type = 453 } }
+    local ridden = guide(1413, 60.9, 30.4).kind
+    api.Now, api.SkillRank, api.KnownMounts = saved[1], saved[2], saved[3]
+    masters[#masters], masters[1].names, times["Crossroads, The Barrens"] = nil, names, nil
+    expect({ foot, ridden }).to_equal({ "flight", "step" })
   end)
 end)

@@ -15,7 +15,8 @@ const FILES = [
   'Sources/TauracleData/Adapter.lua', 'Sources/TauracleData/World.lua', 'Sources/TauracleData/Quests.lua', 'Sources/Aggregate/Adapter.lua',
   'Features/Quests/Options.lua', 'Features/Quests/Rules.lua', 'Features/Quests/Spots.lua', 'Features/Route/Options.lua',
   'Features/Survival/Options.lua', 'Features/Survival/Threat.lua', 'Features/Survival/Holds.lua',
-  'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Guide.lua', 'Features/Route/Fill.lua', 'Features/Route/Service.lua',
+  'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Guide.lua', 'Features/Route/Fill.lua', 'Features/Route/Pace.lua',
+  'Features/Route/Service.lua',
   'Features/Travel/Flights.lua', 'Features/Automation/Options.lua',
 ].map((f) => `addon/Tauracle/${f}`);
 const DATA_FILES = ['Begin.lua', 'Zones.lua', 'Travel.lua', 'Quests.lua', 'Mobs.lua', 'End.lua'].map((f) => `addon/Tauracle_Data/${f}`);

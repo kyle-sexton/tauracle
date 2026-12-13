@@ -286,6 +286,14 @@ end
 
 local function zoneOf(uiMapId) return uiMapId and (api.MapZone(uiMapId) or uiMapId) end
 
+local function indoors() return api.Indoors and api.Indoors() or nil end
+
+local function legSeconds(yards, inside)
+  local P, run = ns.RoutePace, Route.WALK_SPEED
+  if not P then return yards / run end
+  return P.Seconds(yards, P:Live(run), run, inside)
+end
+
 --- Where the route plans a step from: the player's world point with `zone` and `sub` (the sub-zone), or on a taxi the
 --- flight master the flight lands at (Flights.flying), so the step frame shows the legs left after landing; nil on a
 --- taxi whose landing is not known, or with the player's position hidden.
@@ -298,7 +306,7 @@ local function origin()
   end
   local px, py, pinst = api.PlayerWorldPosition()
   if not px then return nil end
-  return { x = px, y = py, inst = pinst, zone = zoneOf(api.PlayerMapId()), sub = api.SubZoneText() }
+  return { x = px, y = py, inst = pinst, zone = zoneOf(api.PlayerMapId()), sub = api.SubZoneText(), indoors = indoors() }
 end
 
 -- Next Step's docks and crossings with their world points, built once.
@@ -513,7 +521,7 @@ end
 
 local function playerPoint()
   local px, py, pinst = api.PlayerWorldPosition()
-  return px and { x = px, y = py, inst = pinst } or nil
+  return px and { x = px, y = py, inst = pinst, indoors = indoors() } or nil
 end
 
 --- The stop at the trainer the player chose in the Training tab (Route:Train), kept in the character's saved state
@@ -589,8 +597,8 @@ end
 local function travelSeconds(a, b)
   if not (a and b) or a.inst ~= b.inst then return nil end
   local yards = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
-  local walk, F = yards / Route.WALK_SPEED, ns.Flights
-  if not F or yards < Route.FLY_FROM then return walk end
+  local walk, F = legSeconds(yards, a.indoors), ns.Flights
+  if not F or walk < Route.FLY_FROM / Route.WALK_SPEED then return walk end
   local landing, near
   for _, l in ipairs(F:Landings(a.inst)) do
     local d = math.sqrt((l.world.x - b.x) ^ 2 + (l.world.y - b.y) ^ 2)
@@ -599,7 +607,7 @@ local function travelSeconds(a, b)
   local from = landing and F:From(a, landing.names[1])
   if not from then return walk end
   local to = math.sqrt((from.world.x - a.x) ^ 2 + (from.world.y - a.y) ^ 2)
-  return math.min(walk, (to + near) / Route.WALK_SPEED + F.Seconds(from, landing))
+  return math.min(walk, legSeconds(to, a.indoors) + legSeconds(near) + F.Seconds(from, landing))
 end
 
 local function asideItems(player)
@@ -779,7 +787,7 @@ function Route:Prioritize(current, ctx, st)
       seconds = function(s)
         local w = world(self:Point(s))
         if not (here and w and w.inst == here.inst) then return nil end
-        return math.sqrt((w.x - here.x) ^ 2 + (w.y - here.y) ^ 2) / Route.WALK_SPEED
+        return legSeconds(math.sqrt((w.x - here.x) ^ 2 + (w.y - here.y) ^ 2), here.indoors)
       end })
     ns.Journal:AppendChanged("route-meanwhile", after and after.step.id or "none", { step = current.value.id, looked = #upcoming,
       why = not after and "far" or nil }, tostring(after and after.step.id) .. "|" .. current.value.id)
@@ -1274,8 +1282,8 @@ function Route:Aim(step, ctx)
   return aim
 end
 
--- Yards a second on foot, and the straight-line yards below which a step is walked without looking for a flight.
--- Basis: judgment (run speed is 7 yd/s; under 800 yards a flight master's detour rarely pays).
+-- Yards a second on foot, and the yards of a walk on foot below whose time a step is reached without looking for a
+-- flight. Basis: judgment (run speed is 7 yd/s; under 800 yards a flight master's detour rarely pays).
 Route.WALK_SPEED, Route.FLY_FROM = 7, 800
 
 local function masterZone(m) return zoneOf(m.point and m.point.uiMapId) end
@@ -1303,16 +1311,18 @@ end
 --- (Guide.WalkYards), so a landing beside the step across a border with no road counts the long way round. It lands at
 --- the stop's own flight master (RoutePort.Priority's `fly.to`), else at the known flight master that makes the trip
 --- shortest. nil when walking is faster (after landing or a hearth), the step is on another continent or within
---- FLY_FROM yards' walk (unless the stop is reached by flight), or no known flight path helps. Once it has weighed the
+--- the time of FLY_FROM yards on foot (unless the stop is reached by flight), or no known flight path helps. Once it has weighed the
 --- flight masters it leaves `flightChoice` = { step (id), masters (weighedLine) }, journaled by Route:Refresh.
 function Route:Flight(step, point)
   local player, target = origin(), world(point)
   if not (player and target and ns.Flights and ns.RouteGuide and target.inst == player.inst) then return nil end
   local pinst, here = player.inst, player.zone
   local crossings, there = travelData().crossings, zoneOf(point.uiMapId)
-  local function walk(from, fromZone, to, toZone) return ns.RouteGuide.WalkYards(crossings, from, fromZone, to, toZone) / Route.WALK_SPEED end
+  local function walk(from, fromZone, to, toZone)
+    return legSeconds(ns.RouteGuide.WalkYards(crossings, from, fromZone, to, toZone), from.indoors)
+  end
   local direct = walk(player, here, target, there)
-  if direct * Route.WALK_SPEED < Route.FLY_FROM and step.trip ~= "fly" then return nil end
+  if direct < Route.FLY_FROM / Route.WALK_SPEED and step.trip ~= "fly" then return nil end
   local F = ns.Flights
   local landings = step.fly and step.fly.to and { F:Master(step.fly.to) } or F:Landings(pinst)
   local m, dest, best = nil, nil, direct
@@ -1661,7 +1671,7 @@ function Route:Realignment(ctx)
         look.seconds = function(s)
           local w = world(self:Point(s))
           if not (player and w and w.inst == player.inst) then return nil end
-          return math.sqrt((w.x - player.x) ^ 2 + (w.y - player.y) ^ 2) / Route.WALK_SPEED
+          return legSeconds(math.sqrt((w.x - player.x) ^ 2 + (w.y - player.y) ^ 2), player.indoors)
         end
       end
       local position, step, why, behind = ns.RoutePort.Realign(steps, ctx, state, look)

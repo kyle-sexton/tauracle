@@ -26,6 +26,7 @@
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Fill.lua
+-- loads: addon/Tauracle/Features/Route/Pace.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
 
@@ -45,7 +46,11 @@ local function reset(into)
   ns.Settings:Set("trainingStops", false)
   ns.Facade.Route.lastId = false
 end
-api.Now = function() return 1 end
+local now = 1
+api.Now = function() return now end
+api.InInstance = function() return false end
+api.KnownSpell = function(id) return game.form == id end
+api.SkillRank, api.TalentRanks = nil, nil
 api.InCombat = function() return false end
 api.After = function(_, fn) fn() end
 api.PlayerClass = function() return "DRUID" end
@@ -71,8 +76,9 @@ ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight
 ns.RouteLine.Show = function() end
 ns.Arrow.SetTarget = function() end
 reset()
-ns.Facade.Quests = { Xp = function(_, q) return q == 900 and 400 or 0 end, Player = function() return {} end, Tag = function() return nil end }
+ns.Facade.Quests = { Xp = function(_, q) return q >= 900 and q ~= 901 and 400 or 0 end, Player = function() return {} end, Tag = function() return nil end }
 
+local FAR = 910
 local function point(x, y) return { uiMapId = 1412, x = x, y = y } end
 local STEPS = {
   { elements = { { kind = "xp", level = 2, xp = 500, text = "Grind to 500" } }, guards = {}, warnings = {}, point = { uiMapId = 1412, zx = 0.5, zy = 0.5 } },
@@ -86,6 +92,7 @@ registry:Register({ id = "RestedXP", trust = "verified", probe = function() retu
   end },
   QuestSource = { Quest = function(_, id)
     if id == 900 then return { id = 900, name = "Quest Nine Hundred", level = 2, starts = { point(0.07, 0) }, ends = { point(0.07, 0) }, objectives = {} } end
+    if id == FAR then return { id = id, name = "Far", level = 2, starts = { point(0.07, 0) }, ends = { point(0.9, 0) }, objectives = {} } end
     return nil
   end },
 } })
@@ -125,5 +132,23 @@ describe("Route service: a grind step filled with quests", function()
   it("goes on with the guide's order once the target is reached", function()
     reset(500)
     expect(Route:Current().value.id).to_equal("g#2")
+  end)
+
+  local function perMinute(quest, setup)
+    now = now + 60
+    reset(100)
+    if setup then setup() end
+    local accept = ns.GeneratedAggregate.factions.Horde[1].steps[1].elements[1]
+    accept.questId = quest
+    Route:Current()
+    accept.questId = 900
+    local logged = journal("route-fill")
+    return logged[#logged].data.perMinute
+  end
+
+  it("weighs a far quest by the speed of the character's form", function()
+    local foot = perMinute(FAR)
+    local form = perMinute(FAR, function() game.form = 783 end)
+    expect(form > foot).to_equal(true)
   end)
 end)
