@@ -394,6 +394,8 @@ function QuestSource:Quest(id)
   q.ends = {}
   local startedBy = lib.Quest.Get(id, "startedBy") or {}
   q.starters, q.finishers, q.startItems = startedBy[1] or {}, finishedBy[1] or {}, startedBy[3] or {}
+  local from = #q.starters == 0 and (startedBy[2] or {})[1]
+  q.startObject = from and lib.Object.Get(from, "name") or nil
   local maps = questMaps(lib, id, "endMaps")
   for _, npcId in ipairs(finishedBy[1] or {}) do addPoints(lib, q.ends, lib.Npc.Get(npcId, "spawns"), nil, maps) end
   for _, objectId in ipairs(finishedBy[2] or {}) do addPoints(lib, q.ends, lib.Object.Get(objectId, "spawns"), nil, maps) end
