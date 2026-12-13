@@ -12,6 +12,8 @@ export const FRAME_RADIUS = 0.6;
 /** Map percent within which a shifted point meets another source's: sources round and players stand beside the NPC. */
 const SHIFTED_RADIUS = 1.5;
 const FEW_SPAWNS = 8;
+/** Map percent beyond which a point is another camp than the places it is compared with. */
+const STRAY_RADIUS = 10;
 
 /**
  * The zone maps whose box in the client (`frames`, ./maps.mjs) is not their Classic Era one (data/era-maps.json):
@@ -60,6 +62,18 @@ export function withoutEraCopies(points, others, maps) {
   const kept = new Set(points.filter(current));
   const held = new Set([...kept].map((p) => p.uiMapId));
   return points.filter((p) => kept.has(p) || !held.has(p.uiMapId)).map((p) => (kept.has(p) ? p : toForever(maps.get(p.uiMapId), p)));
+}
+
+/**
+ * `points` without those on a redrawn map more than STRAY_RADIUS, as they stand and shifted, from every place `others`
+ * give there, when they give FEW_SPAWNS or more: nothing tells on which map such a point was taken.
+ */
+export function withoutStrays(points, others, maps) {
+  return points.filter((p) => {
+    const map = maps.get(p.uiMapId);
+    const there = map ? others.filter((q) => q.uiMapId === p.uiMapId) : [];
+    return there.length < FEW_SPAWNS || distance(p, there) <= STRAY_RADIUS || distance(toForever(map, p), there) <= STRAY_RADIUS;
+  });
 }
 
 /** A map percent of at most two decimals as a 0-1 share of the map. */

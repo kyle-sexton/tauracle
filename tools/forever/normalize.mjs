@@ -42,12 +42,12 @@ import { canonical, hashFile, hashJsonl, readJsonl, sha256, sortKeys } from './l
 import { compareKeys } from './values.mjs';
 import { mergeFlights } from './flights.mjs';
 import { bySourceRank, decide, loadAuthority, orderOf, ruleFor } from './vet.mjs';
-import { installedRedrawn, withoutEraCopies } from './frames.mjs';
+import { installedRedrawn, withoutEraCopies, withoutStrays } from './frames.mjs';
 import { loadUiMapTypes, WIDE_ONLY, zonePositions } from './maps.mjs';
 import { liveOptions } from '../web.mjs';
 import { FACTIONS, questDataDir } from '../route.mjs';
 
-export const VERSION = 7;
+export const VERSION = 8;
 export const MISSING_CAP = 1000;
 /** Example ids kept per unresolved field. */
 export const UNRESOLVED_EXAMPLES = 5;
@@ -88,14 +88,14 @@ function zonedValues(values, uiMaps) {
 /** The sources whose spawns still hold points on zone maps as Classic Era drew them. */
 const ERA_SOURCES = new Set(['wowhead-page', 'wowhead-tooltip', 'gatherlite']);
 
-/** The sources' fields with no spawn on the old map of a zone another source places it on (./frames.mjs withoutEraCopies). */
+/** The sources' fields with no spawn on the old map of a zone another source places it on, nor a stray there (./frames.mjs). */
 function inForeverFrame(flat, redrawn) {
   const lists = Object.entries(flat).filter(([, f]) => Array.isArray(f.spawns));
   if (!redrawn?.size || lists.length === 0) return flat;
   const others = lists.filter(([s]) => !ERA_SOURCES.has(s)).flatMap(([, f]) => f.spawns);
-  const seen = Object.values(flat).flatMap((f) => f['extra.seen']?.at ?? []);
+  const known = [...others, ...Object.values(flat).flatMap((f) => f['extra.seen']?.at ?? [])];
   const out = { ...flat };
-  for (const [s, f] of lists.filter(([s]) => ERA_SOURCES.has(s))) out[s] = { ...f, spawns: withoutEraCopies(f.spawns, [...others, ...seen], redrawn) };
+  for (const [s, f] of lists.filter(([s]) => ERA_SOURCES.has(s))) out[s] = { ...f, spawns: withoutStrays(withoutEraCopies(f.spawns, known, redrawn), known, redrawn) };
   return out;
 }
 

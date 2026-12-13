@@ -49,6 +49,18 @@ test('of many spawns only those whose shifted place meets another source are dro
   assert.deepEqual(withoutEraCopies([...herd, at(81.4, 58.2)], [at(71.7, 48.69)], maps), herd);
 });
 
+test('a page cluster far from all the places other sources give goes, where they give plenty (NPC 547, Redridge)', () => {
+  const clean = [[33.3, 73.29], [28.8, 71.26], [28.23, 65.78], [28.85, 61.07], [26.99, 71.09], [17.2, 49.1], [11.4, 48.2], [12.9, 46.1]].map(([x, y]) => at(x, y, 1433));
+  const page = [at(33.6, 73.3, 1433), at(22.7, 59.3, 1433), at(49.9, 43.2, 1433)];
+  const spawns = (known, uiMapId = 1433) => {
+    const on = (list) => list.map((p) => ({ ...p, uiMapId }));
+    return mergeEntity('npc', 547, { 'wowhead-page': { spawns: on(page) }, questie: { spawns: on(known) } }, undefined, null, maps).record.fields.spawns.length;
+  };
+  assert.equal(spawns(clean), 2);
+  assert.equal(spawns(clean.slice(1)), 3, 'few places say little of where else it stands');
+  assert.equal(spawns(clean, 1411), 3, 'a map nothing redrew');
+});
+
 test('the store holds the NPC on the new map when its page holds only the old one (NPC 16116)', () => {
   const npc = { 'wowhead-page': { spawns: [at(81.4, 58.2), at(81.6, 58.2)] }, foreverdb: { seenInForever: true, spawns: [at(71.7, 48.7)] }, questie: { spawns: [at(71.7, 48.69)] } };
   const { record } = mergeEntity('npc', 16116, npc, undefined, null, maps);
