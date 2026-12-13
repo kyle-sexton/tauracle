@@ -135,17 +135,57 @@ test('an NPC a spell summons for a fight, one named Summoned, or one listed as a
   assert.deepEqual(rows.map((r) => r[0]), [736, 4548]);
   assert.deepEqual(notStanding, [[3560, 'summon-spell'], [5677, 'summoned-name'], [15751, 'absent']], 'every NPC left out by a rule is reported with its rule');
   assert.ok(readAbsentMobs().has(15816), 'data/overrides/mobs.json lists the Shimmering Flats invasion elites');
+  assert.ok([15466, 219199].every((id) => readAbsentMobs().has(id)), 'and the Minions of Omen the festival fight calls');
 });
 
-test('a patrolling NPC is placed at the QuestieDB points, not at every Wowhead sighting along its walk; one with no patrol keeps them', () => {
+test('a patrolling or roaming NPC is placed at its spawns, not at every sighting along its walk', () => {
   const sightings = [10, 20, 30, 40, 50].map((x) => ({ uiMapId: 1443, x, y: 50 }));
   const walker = (id) => ({ ...npc(id, { name: `Walker ${id}`, level: 62, minLevel: 62, extra: { classification: 1, react: [-1, 1] }, spawns: sightings }),
     conflicts: [{ field: 'spawns', values: { 'wowhead-page': sightings, questie: [{ uiMapId: 1443, x: 30, y: 50 }] } }] });
   const patrols = new Map([[10182, [{ uiMapId: 1443, points: [[30, 50], [60, 50]] }]]]);
   const { maps, patrolPoints } = compileMobs([walker(10182), walker(10204)], { patrols });
   const packed = (id) => Object.values(maps[1443].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[1443].ids.indexOf(id) + 1]).length;
-  assert.deepEqual([packed(10182), packed(10204)], [1, 5], 'Rexxar at his one QuestieDB point and on his path; Misha, with no path, at all five');
-  assert.deepEqual(patrolPoints, [10182]);
+  assert.deepEqual([packed(10182), packed(10204)], [1, 1], 'Rexxar at his one spawn and on his path; Misha, one creature with no path, at hers');
+  assert.deepEqual(patrolPoints, [10182, 10204]);
+});
+
+/** How many points compileMobs gives a mob of `classification` sighted at `seen` points that the quest database spawns at `spawned`. */
+function pointsKept(classification, seen, spawned) {
+  const points = (n) => Array.from({ length: n }, (_, i) => ({ uiMapId: 1443, x: i + 1, y: 50 }));
+  const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 30, minLevel: 30, extra: { classification, react: [-1, -1] }, spawns: points(seen) }),
+    conflicts: [{ field: 'spawns', values: { questie: points(spawned) } }] }]);
+  return Object.values(maps[1443].cells).join('').length / 4;
+}
+
+test('a mob stands at as many points as it has creatures: a roaming elite at its spawns, a camp wherever it is seen', () => {
+  const CASES = [
+    ['a rare spawned once, seen at 60 points', [4, 60, 1], 1],
+    ['an elite spawned once, seen at 3 points', [1, 3, 1], 1],
+    ['elites on 2 spawns, seen at 40 points along their walk', [1, 40, 2], 2],
+    ['an elite camp of 10 seen at 30 points', [1, 30, 10], 30],
+    ['a normal mob seen at 60 points, its one database point too old', [0, 60, 1], 60],
+    ['a normal camp of 4 seen at 40 points', [0, 40, 4], 40],
+    ['an elite the database spawns at more points than it was seen at', [1, 2, 5], 2],
+  ];
+  for (const [name, [classification, seen, spawned], kept] of CASES) assert.equal(pointsKept(classification, seen, spawned), kept, name);
+});
+
+test('a mob seen at several points that no source spawns, nobody has looted and no quest asks for is no standing mob', () => {
+  const seen = [10, 20].map((x) => ({ uiMapId: 1443, x, y: 50 }));
+  const mob = (id, fields = {}, rest = {}) => ({ ...npc(id, { name: `Mob ${id}`, level: 60, minLevel: 60, extra: { classification: 1, react: [-1, -1] }, spawns: seen, ...fields }), ...rest });
+  const records = [mob(89), mob(1, { loot: [{ itemId: 1 }] }), mob(2, {}, { conflicts: [{ field: 'spawns', values: { questie: seen } }] }),
+    mob(3), mob(4, { spawns: [seen[0]] }), mob(5, {}, { sources: { spawns: 'questie' } }), mob(6)];
+  const patrols = new Map([[6, [{ uiMapId: 1443, points: [[30, 50], [60, 50]] }]]]);
+  const { rows, notStanding } = compileMobs(records, { quested: new Set([3]), patrols });
+  assert.deepEqual(notStanding, [[89, 'unwitnessed']]);
+  assert.deepEqual(rows.map((r) => r[0]), [1, 2, 3, 4, 5, 6], 'looted, spawned, asked for, one creature on one spot, or with a known walk');
+  assert.deepEqual(compileMobs(records, { patrols }).notStanding, [], 'without quest data the rule has no evidence and is off');
+});
+
+test('a quest NPC the quest data marks friendly to a side is not hostile to it', () => {
+  const giver = (id, extra) => npc(id, { name: `Giver ${id}`, level: 60, minLevel: 60, extra: { classification: 1, react: [-1, -1], ...extra }, spawns: [{ uiMapId: 1443, x: 10, y: 10 }] });
+  const { rows } = compileMobs([giver(15192, { friendlyTo: 'AH', questEnds: [1] }), giver(1, { friendlyTo: 'H', questStarts: [1] }), giver(2, { friendlyTo: 'H' })]);
+  assert.deepEqual(rows.map((r) => [r[0], r[4]]), [[1, 1 * 4 + 3], [2, 1 * 4 + 1]]);
 });
 
 test('mobs compile only hostile or neutral, levelled, resolved NPCs with spawns, each spawn packed once in its 5% cell', async (t) => {

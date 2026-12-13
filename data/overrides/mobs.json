@@ -37,6 +37,11 @@
       "check": "UNVERIFIED in game: outside the Lunar Festival, target-scan Omen's points in Moonglade; an Omen standing there puts the ids back."
     },
     {
+      "ids": [15466, 219199],
+      "reason": "Minion of Omen: the store has no loot for either id and sights them only in Moonglade, each of their 170 points within 4 map percent of one of Omen's, whose summoned festival fight they belong to; the quest database spawns 219199 at its 40 points too.",
+      "check": "UNVERIFIED in game: outside the Lunar Festival, target-scan Moonglade at 57-69, 40-71; a Minion of Omen standing there puts the ids back."
+    },
+    {
       "ids": [9297, 9521, 9526, 9527],
       "reason": "The flight masters' Enraged Wyvern, Felbat, Gryphon and Hippogryph (level 55): the store has no loot for any and sights them over many zones, 285 of their 329 points within 5 map percent of a flight master, and the one source of standing spawns places none. They read as the guards a flight master calls when attacked; the master, counted where he stands, keeps the spot's danger.",
       "check": "UNVERIFIED in game: target-scan beside the other side's flight master (as the Horde Bera Stonehammer in Tanaris, as the Alliance Gringer in Stranglethorn Vale) before anyone attacks; an Enraged flight mount standing there puts its id back."

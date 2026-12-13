@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, repoRoot, tocInterface } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
-import { FACTIONS } from './route.mjs';
+import { FACTIONS, readQuestData } from './route.mjs';
 import { mobName } from './forever/extract/rxp.mjs';
 import { gear } from './data/gear.mjs';
 import { policy } from './data/policy.mjs';
@@ -82,6 +82,27 @@ const reactCode = (v) => REACT_CODE[v] ?? 0;
 const PLACEHOLDER_LEVEL = 100;
 
 const questiePoints = (r) => (r.conflicts ?? []).find((c) => c.field === 'spawns')?.values?.questie;
+
+/** Judgment: standing camps are sighted one to four times a spawn, roaming elites six times and more (The Windreaver 176). */
+const SPAWN_SIGHTINGS = 5;
+
+/** Whether a ranked mob was seen at more points than it has creatures: one creature with one spawn, or a few seen all along their walk. */
+function oversighted(r, sightings) {
+  const spawned = field(r, 'extra.classification') > 0 && questiePoints(r)?.length;
+  return Boolean(spawned) && sightings.length > (spawned === 1 ? 1 : spawned * SPAWN_SIGHTINGS);
+}
+
+/** Seen at several points, yet no source spawns it, nobody has looted it and no quest asks for it: an event's mob, a summon or a pet. */
+const unwitnessed = (r, quested) => Boolean(quested) && !quested.has(r.id) && field(r, 'spawns')?.length > 1
+  && r.sources?.spawns !== 'questie' && !questiePoints(r)?.length && !field(r, 'loot')?.length;
+
+/** The factions' react [alliance, horde]; a quest NPC the quest data marks friendly to a side is not hostile to it. */
+function reactOf(r) {
+  const react = field(r, 'extra.react');
+  if (!Array.isArray(react) || !(field(r, 'extra.questStarts')?.length || field(r, 'extra.questEnds')?.length)) return react;
+  const friendly = field(r, 'extra.friendlyTo') ?? '';
+  return react.map((v, i) => (v === -1 && friendly.includes('AH'[i]) ? 1 : v));
+}
 
 const levelElsewhere = (r, path) => Math.max(0, ...Object.values((r.conflicts ?? []).find((c) => c.field === path)?.values ?? {})
   .filter((x) => typeof x === 'number' && x > 0 && x < PLACEHOLDER_LEVEL));
@@ -167,11 +188,11 @@ export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {
  * family, name]] for an NPC hostile to either faction, or neutral and friendly to neither (extra.react [alliance, horde], -1 hostile, 0 neutral), with a level and a
  * spawn or a patrol; maps = { [uiMapId]: { ids, cells: { [cellKey]: packed }, paths: [packed] } }, `patrols` as
  * patrolsFrom returns them. `skipped` counts NPCs left out for an unresolved field the check needs; `notStanding` lists
- * [npcId, rule] for each NPC with a spawn or patrol whose spawns are left out as summoned (`summoned-name`, `summon-spell`)
- * or listed absent (`absent`), and `patrolPoints` the ids of patrolling NPCs whose Wowhead points (sightings along the
- * walk) give way to QuestieDB's.
+ * [npcId, rule] for each NPC with a spawn or patrol whose spawns are left out as summoned (`summoned-name`, `summon-spell`),
+ * listed absent (`absent`) or `unwitnessed` (only with `quested`, the ids a quest asks for); `patrolPoints` lists the
+ * patrolling and oversighted NPCs whose sightings along the walk give way to the quest database's spawns.
  */
-export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set() } = {}) {
+export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set(), quested } = {}) {
   let skipped = 0;
   const rows = [];
   const notStanding = [];
@@ -183,18 +204,21 @@ export function compileMobs(records, { patrols = new Map(), summons = new Set(),
       skipped += 1;
       continue;
     }
-    const react = field(r, 'extra.react');
+    const react = reactOf(r);
     const [min, level] = mobLevels(r);
     const name = field(r, 'name') ?? '';
     const rule = absent.has(r.id) ? 'absent' : /^Summoned /.test(name) ? 'summoned-name'
-      : summons.has(name) || summons.has(name.replace(/ [IVX]+$/, '')) ? 'summon-spell' : null;
+      : summons.has(name) || summons.has(name.replace(/ [IVX]+$/, '')) ? 'summon-spell'
+      : unwitnessed(r, quested) && !patrols.get(r.id)?.length ? 'unwitnessed' : null;
     const standing = !rule;
     if (!Array.isArray(react) || !(react[0] === -1 || react[1] === -1 || (react.includes(0) && !react.includes(1)))) continue;
     const paths = standing ? patrols.get(r.id) ?? [] : [];
-    const walked = paths.length > 0 && Array.isArray(questiePoints(r)) && questiePoints(r).length < (field(r, 'spawns') ?? []).length;
+    const sightings = field(r, 'spawns') ?? [];
+    const walked = standing && (oversighted(r, sightings)
+      || (paths.length > 0 && Array.isArray(questiePoints(r)) && questiePoints(r).length < sightings.length));
     if (walked) patrolPoints.push(r.id);
-    const spawns = !standing ? [] : walked ? questiePoints(r) : field(r, 'spawns') ?? [];
-    if (rule && ((field(r, 'spawns') ?? []).length || patrols.get(r.id)?.length)) notStanding.push([r.id, rule]);
+    const spawns = !standing ? [] : walked ? questiePoints(r) : sightings;
+    if (rule && (sightings.length || patrols.get(r.id)?.length)) notStanding.push([r.id, rule]);
     if (typeof level !== 'number' || level <= 0 || (spawns.length === 0 && paths.length === 0)) continue;
     const cls = field(r, 'extra.classification');
     rows.push([r.id, min, level, CLASSIFICATIONS.has(cls) ? cls : 0,
@@ -348,6 +372,9 @@ export function readAbsentMobs(path = join(repoRoot, 'data', 'overrides', 'mobs.
   return new Set(JSON.parse(readFileSync(path, 'utf8')).absent.flatMap((group) => group.ids));
 }
 
+/** The mobs an objective of the quest rows (tools/route.mjs readQuestData) asks for. */
+const questMobs = (rows) => new Set(rows.flatMap((m) => m.quests).flatMap((q) => q.objectives ?? []).flatMap((o) => o.npcs ?? []));
+
 async function readType(storeDir, type) {
   const path = join(storeDir, `${type}.jsonl`);
   if (!existsSync(path)) throw new Error(`no ${type}.jsonl in ${storeDir}: run node tools/forever.mjs --daily first`);
@@ -385,9 +412,10 @@ export async function readPatrols(addonsDir, { zoneRows, records }) {
  * disagreements? } } }. Mob patrols come from `patrols` (patrolsFrom), else from the addons under `addonsDir`
  * (readPatrols), else none. A domain with its own `read` gets `extractRoot`, the folder whose out/<source> holds the
  * extractors' records (default the store's parent), and `addonsDir` to extract them from. The quests domain needs
- * QuestieDB under `addonsDir`; without it the last Quests.lua stays ({ kept: true, bytes }).
+ * QuestieDB under `addonsDir`; without it the last Quests.lua stays ({ kept: true, bytes }). `questRows` are data/quests
+ * rows (readQuestData); without them no mob is left out as unwitnessed.
  */
-export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot, patrols, addonsDir, extractRoot } = {}) {
+export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoot, patrols, addonsDir, extractRoot, questRows = [] } = {}) {
   const compiled = [];
   let zoneRows = [];
   for (const d of DOMAINS) {
@@ -410,7 +438,7 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
       const found = patrols ?? (addonsDir ? await readPatrols(addonsDir, { zoneRows, records }) : new Map());
       log(`patrols mobs=${found.size} paths=${[...found.values()].reduce((n, l) => n + l.length, 0)}`);
       const summons = existsSync(join(storeDir, 'spell.jsonl')) ? summonNames(await readType(storeDir, 'spell')) : new Set();
-      options = { patrols: found, summons, absent: readAbsentMobs() };
+      options = { patrols: found, summons, absent: readAbsentMobs(), quested: questRows.length ? questMobs(questRows) : undefined };
     }
     const result = d.compile(records, options);
     if (d.name === 'zones') zoneRows = result.rows;
@@ -466,7 +494,8 @@ if (import.meta.main) {
     if (!addonsDir) {
       try { addonsDir = join(loadConfig().wowRoot, 'Interface', 'AddOns'); } catch (error) { log(`patrols left out: ${error.message}`); }
     }
-    const { domains } = await buildData({ storeDir: values.store ?? defaultStoreDir, outRoot: values.out ?? addonRoot, addonsDir, extractRoot: values.extract });
+    const { domains } = await buildData({ storeDir: values.store ?? defaultStoreDir, outRoot: values.out ?? addonRoot, addonsDir, extractRoot: values.extract,
+      questRows: readQuestData(join(repoRoot, 'data', 'quests')) });
     for (const [name, d] of Object.entries(domains)) {
       log(`domain ${name} rows=${d.rows} skipped=${d.skipped} bytes=${d.bytes}`);
       const kinds = Object.entries(Object.groupBy(d.disagreements ?? [], (x) => x.kind)).map(([k, list]) => `${k}=${list.length}`);
