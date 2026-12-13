@@ -272,9 +272,8 @@ function Rules.Triage(q, who)
 end
 
 function Rules.DoneWith(q, judged)
-  if (q.place or 0) <= 0 then return nil end
   for _, other in ipairs(judged) do
-    if other.bucket == "keep" and other.q.place == q.place then
+    if other.bucket == "keep" and other.q.inside and other.q.place == q.place then
       for _, a in ipairs(other.q.finishers or {}) do
         for _, b in ipairs(q.finishers or {}) do if a == b then return other.q end end
       end

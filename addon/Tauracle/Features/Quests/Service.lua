@@ -216,9 +216,13 @@ local function facts(self, id, used, path, who)
   q.followers = followersOf(id, who, used)
   local points = {}
   local progress = api.QuestObjectives(id)
+  local home = ns.Zones and ns.Zones:UiMap(info.sort)
   for i, o in ipairs(info.objectives or {}) do
     if not (progress[i] and progress[i].finished) then
-      for _, p in ipairs(o.points or {}) do points[#points + 1] = p end
+      for _, p in ipairs(o.points or {}) do
+        points[#points + 1] = p
+        if p.x < 0 and p.uiMapId == home then q.inside = true end
+      end
     end
   end
   local done, of = 0, 0
@@ -269,7 +273,7 @@ function Quests:Triage()
   for _, j in ipairs(judged) do
     local q, bucket, reason = j.q, j.bucket, j.reason
     local id, with = q.id, bucket == "abandon" and ns.QuestRules.DoneWith(q, judged)
-    if with then bucket, reason = "keep", "done with " .. with.name .. ": same place and turn-in" end
+    if with then bucket, reason = "keep", "done with " .. with.name .. ": same dungeon and turn-in" end
     if q.reward and q.reward.unknown then out.waiting = true end
     local list, row = out[bucket], { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason,
       kept = q.kept and bucket == "keep" or nil, bucket = bucket, complete = q.complete or nil, done = q.done, of = q.of,

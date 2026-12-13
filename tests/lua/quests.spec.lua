@@ -217,31 +217,44 @@ describe("Quest log triage", function()
     expect(sorted(t, 604)).to_equal("keep: reward [Now] is an upgrade")
   end)
 
-  it("keeps a low quest done in the same place, for the same finisher, as one it keeps", function()
+  it("keeps a low quest of a dungeon, for the same finisher, as one it keeps inside, and none for sharing an outdoor zone", function()
     setup()
-    local n, far = #log, { uiMapId = 1413, x = 9, y = 9 }
-    local function inside(id, name, level, sort, finisher)
-      entry(id, { name = name, level = level, sort = sort, finishers = { finisher }, objectives = { { points = { far } } }, ends = { far } })
+    local n, zones = #log, ns.Zones
+    ns.Zones = { UiMap = function(_, area) return ({ [719] = 221, [405] = 1443, [718] = 279 })[area] end }
+    local far, inside, desolace = { uiMapId = 1413, x = 9, y = 9 }, { uiMapId = 221, x = -9, y = -9 }, { uiMapId = 1443, x = 0.394, y = 0.948 }
+    local function add(id, name, level, sort, finisher, at)
+      entry(id, { name = name, level = level, sort = sort, finishers = { finisher }, objectives = { { points = { at } } }, ends = { far } })
     end
-    inside(7101, "The Essence of Aku'Mai", 9, 719, 12736)
-    inside(7102, "Allegiance to the Old Gods", 22, 719, 12736)
-    inside(7103, "Same Place, Other Finisher", 9, 719, 4787)
-    inside(7104, "Same Finisher, Other Place", 9, 331, 12736)
-    inside(7105, "First Of Two Low Ones", 9, 17, 3430)
-    inside(7106, "Second Of Two Low Ones", 9, 17, 3430)
-    base[7102] = 2650
-    local t = Tauracle.Quests:Triage()
-    local got = {}
-    for id = 7101, 7106 do got[#got + 1] = sorted(t, id) end
+    add(7101, "The Essence of Aku'Mai", 9, 719, 12736, far)
+    add(7102, "Allegiance to the Old Gods", 22, 719, 12736, inside)
+    add(7103, "Same Dungeon, Other Finisher", 9, 719, 4787, inside)
+    add(7104, "Same Finisher, Other Place", 9, 331, 12736, far)
+    add(7105, "Khan Shaka", 22, 405, 5398, desolace)
+    add(7106, "Khan Hratha", 9, 405, 5398, { uiMapId = 1443, x = 0.292, y = 0.504 })
+    add(7107, "First Of Two Low Ones", 9, 718, 3430, { uiMapId = 279, x = -9, y = -9 })
+    add(7108, "Second Of Two Low Ones", 9, 718, 3430, { uiMapId = 279, x = -9, y = -9 })
+    base[7102], base[7105] = 2650, 2650
+    local function judge()
+      local t, got = Tauracle.Quests:Triage(), {}
+      for id = 7101, 7108 do got[#got + 1] = sorted(t, id) end
+      return got
+    end
+    local got = judge()
+    api.QuestObjectives = function(id) return id == 7102 and { { fulfilled = 1, required = 1, finished = true } } or {} end
+    local after = judge()[1]
+    ns.Zones = zones
     for i = #log, n + 1, -1 do log[i] = nil end
     expect(got).to_equal({
-      "keep: done with Allegiance to the Old Gods: same place and turn-in",
+      "keep: done with Allegiance to the Old Gods: same dungeon and turn-in",
+      "keep: worth 2650 xp",
+      "abandon: grey, off the route",
+      "abandon: grey, off the route",
       "keep: worth 2650 xp",
       "abandon: grey, off the route",
       "abandon: grey, off the route",
       "abandon: grey, off the route",
-      "abandon: grey, off the route",
     })
+    expect(after).to_equal("abandon: grey, off the route")
   end)
 
   it("keeps a quest it would abandon when its open objectives or turn-in are on the way, in Horde and Alliance zones", function()
