@@ -7,7 +7,7 @@ import { buildData } from '../tools/data.mjs';
 import { luaLiteral } from '../tools/data/literal.mjs';
 import { compileSurvival } from '../tools/data/world.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { at, redrawn } from './fixtures/redrawn-maps.mjs';
+import { at, redrawn } from './redrawn-maps.mjs';
 
 const root = join(import.meta.dirname, '..');
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');

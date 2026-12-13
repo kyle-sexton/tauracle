@@ -8,7 +8,7 @@ import { loadUiMapFrames } from '../tools/forever/maps.mjs';
 import { mergeEntity } from '../tools/forever/normalize.mjs';
 import { liveOptions } from '../tools/web.mjs';
 import { repoRoot } from '../tools/config.mjs';
-import { at, pts, redrawn } from './fixtures/redrawn-maps.mjs';
+import { at, pts, redrawn } from './redrawn-maps.mjs';
 
 const maps = redrawn();
 const off = (p, places) => Math.min(...places.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
@@ -72,6 +72,14 @@ test('a patrol\'s page points off its one clean place go to it (NPC 464, quests 
   const clean = [at(10.37, 71.26, 1433), at(10.4, 71.4, 1433), at(10.41, 71.37, 1433)];
   const spawns = withoutEraCopies(pts('10.4,71.4 10.4,71.6 10.6,71.4 15.2,71.4 15.2,71.6 15.6,71.4 17.2,69.4 17.2,69.6', 1433), clean, maps);
   assert.ok(Math.max(...spawns.map((p) => off(p, [at(10.4, 71.4, 1433)]))) < 0.3, JSON.stringify(spawns));
+});
+
+test('a giver\'s walk on the new map keeps the points nothing settles by itself (NPC 272203, quest 98430)', () => {
+  const clean = pts('33.12,65.92 33.1,65.9 33.12,65.96', 1412);
+  const page = pts('33,65.8 33.3,63.3 33.7,63.1 33.9,63.6 34.6,65 36,64.7', 1412);
+  const spots = pts('33.3,63.3 33.7,63.1 34.64,65.06', 1412);
+  assert.ok(withoutEraCopies(page, clean, redrawn(spots)).includes(page[5]));
+  assert.ok(!withoutEraCopies(page.slice(5), clean, redrawn(spots)).includes(page[5]), 'alone nothing settles it');
 });
 
 test('a giver whose page path crosses the zone stands by its clean place (NPC 228619, quest 84318)', () => {

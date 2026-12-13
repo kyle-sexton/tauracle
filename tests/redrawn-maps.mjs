@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { redrawnMaps } from '../../tools/forever/frames.mjs';
-import { uiMapFrames } from '../../tools/forever/maps.mjs';
-import { slug } from '../../tools/web.mjs';
+import { redrawnMaps } from '../tools/forever/frames.mjs';
+import { uiMapFrames } from '../tools/forever/maps.mjs';
+import { slug } from '../tools/web.mjs';
 
 /** The Forever client's rows of the four zones it redrew and of two it did not. */
 export const UI = 'ID,Name_lang,ParentUiMapID,Type\n1411,Durotar,1414,3\n1412,Mulgore,1414,3\n1423,Eastern Plaguelands,1415,3\n1433,Redridge Mountains,1415,3\n1453,Stormwind City,1415,3\n2548,Riverglades,1415,3\n';

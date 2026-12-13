@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mergeEntity, normalize, precedenceFor } from '../tools/forever/normalize.mjs';
 import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
-import { at, pts, putMapTables } from './fixtures/redrawn-maps.mjs';
+import { at, pts, putMapTables } from './redrawn-maps.mjs';
 
 const rec = (source, type, id, fields) => ({ id, type, source, fields, hash: `h-${source}-${id}` });
 

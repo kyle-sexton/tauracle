@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SOURCES as CONSENSUS_SOURCES, stableJson } from '../tools/consensus.mjs';
-import { put, putMapTables, putPage } from './fixtures/redrawn-maps.mjs';
+import { put, putMapTables, putPage } from './redrawn-maps.mjs';
 
 const root = join(import.meta.dirname, '..');
 const overridesPath = join(root, 'data', 'overrides', 'quests.json');

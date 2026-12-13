@@ -81,7 +81,7 @@ const mostly = (old, fresh) => (old >= MOSTLY * Math.max(1, fresh) ? 'old' : fre
 /**
  * One source's `points` (map percent) with those still on a zone's Classic Era map put on the new one. `others` are the
  * places sources on the new map give the same thing: where it has some on the map, a point that is old or that nothing
- * settles (frameOf) gives way to the nearest of them. Where it has none, its points are read on the one map most of
+ * settles (frameOf) gives way to the nearest of them, but one near them stands when most of the settled are on the new map. Where it has none, its points are read on the one map most of
  * them fit, else each for itself, an old one shifted; of a few, one that shifted meets another is its copy and goes.
  */
 export function withoutEraCopies(points, others, maps) {
@@ -93,9 +93,10 @@ export function withoutEraCopies(points, others, maps) {
       const shifted = toForever(map, p);
       return { p, shifted, frame: frameOf(p, shifted, map, clean) };
     });
-    if (clean.length) return [...new Set(read.map(({ p, shifted, frame }) => (frame === 'new' ? p : nearest(frame ? [shifted] : [p, shifted], clean))))];
     const count = (frame) => read.filter((r) => r.frame === frame).length;
     const whole = mostly(count('old'), count('new'));
+    const stands = ({ p, frame }) => frame === 'new' || (!frame && whole === 'new' && distance(p, clean) <= STRAY_RADIUS);
+    if (clean.length) return [...new Set(read.map((r) => (stands(r) ? r.p : nearest(r.frame ? [r.shifted] : [r.p, r.shifted], clean))))];
     const copied = ({ p, shifted }) => own.length <= FEW_SPAWNS && distance(shifted, own.filter((q) => q !== p)) <= FRAME_RADIUS;
     return read.filter((r) => !copied(r)).map((r) => ((whole ?? r.frame) === 'old' ? r.shifted : r.p));
   });

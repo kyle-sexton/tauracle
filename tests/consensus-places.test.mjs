@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decide, decideQuest, madeAt } from '../tools/consensus.mjs';
 import { loadEvidence } from '../tools/forever/evidence.mjs';
-import { pts, redrawn } from './fixtures/redrawn-maps.mjs';
+import { pts, redrawn } from './redrawn-maps.mjs';
 
 const at = (uiMapId, x, y) => ({ uiMapId, x, y });
 const from = (source, value, extra = {}) => ({ value, url: `https://src/${source}`, checkedAt: 't', ...extra });
