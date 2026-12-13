@@ -7,7 +7,7 @@ ns.Settings:Define({ key = "questAutomation", group = "Automation", label = "Acc
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
 ns.Settings:Define({ key = "routeFlight", group = "Automation", label = "Take the route's flight (hold Ctrl to skip)",
-  description = "At a flight master, flies to the stop the route step names.",
+  description = "Flies only where the guide itself says to fly. For a flight Tauracle plans, click the stop the step frame names.",
   default = true, recommended = ROUTE })
 
 ns.Settings:Define({ key = "routeHearth", group = "Automation", label = "Set your hearth where the route says (hold Ctrl to skip)",

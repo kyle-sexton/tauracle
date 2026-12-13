@@ -9,6 +9,12 @@ Helpers.ICON = "Ability_Hunter_SniperShot"
 Helpers.MACRO_LIMIT = 255
 local HEARTHSTONE = 6948
 
+local function hearthTakesPlayerThere(text)
+  local automation, bound = ns.Facade.Automation, api.BindLocation()
+  if not (automation and automation.NamesPlace(text, bound) and api.HearthReady()) then return false end
+  return not (automation.SamePlace(bound, api.ZoneText()) or automation.SamePlace(bound, api.SubZoneText()))
+end
+
 --- The current route step's item: the `.use` item in the bags, else the hearthstone on a hearth step; then the line's
 --- text and the step's quest, for the bar's tooltip.
 function Helpers.ButtonItem(window, ctx, count)
@@ -27,7 +33,7 @@ function Helpers.ButtonItem(window, ctx, count)
       end
     end
   end
-  if hearth and count(HEARTHSTONE) > 0 then return HEARTHSTONE, hearth.text end
+  if hearth and count(HEARTHSTONE) > 0 and hearthTakesPlayerThere(hearth.text) then return HEARTHSTONE, hearth.text end
   return nil
 end
 
@@ -131,6 +137,18 @@ function Helpers.TipLines(entry, todo)
   return lines
 end
 
+local function aimedFirst(names, window, aimOf)
+  for _, item in ipairs(window) do
+    local aim = item.part == 1 and aimOf(item.step) or nil
+    for i, name in ipairs(aim and aim.name and aim.mode ~= "loop" and names or {}) do
+      if name == aim.name then
+        table.insert(names, 1, table.remove(names, i))
+        return
+      end
+    end
+  end
+end
+
 function Helpers.MacroBody(window, ctx, aimOf)
   local names, seen = {}, {}
   for _, item in ipairs(window or {}) do
@@ -152,6 +170,7 @@ function Helpers.MacroBody(window, ctx, aimOf)
       end
     end
   end
+  if #names > 1 and aimOf then aimedFirst(names, window, aimOf) end
   local lines, size = {}, 0
   for _, name in ipairs(names) do
     local line = "/targetexact " .. name

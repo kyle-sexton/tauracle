@@ -89,6 +89,12 @@ api.PickGossipOption = function(o) did[#did + 1] = "option:" .. tostring(o.id) r
 api.TaxiNodes = function() return game.nodes end
 api.FlyToNode = function(i) did[#did + 1] = "fly:" .. i return true end
 api.ConfirmHearth = function() did[#did + 1] = "bind" return true end
+local place = { zone = "", subzone = "" }
+api.ZoneText = function() return place.zone end
+api.SubZoneText = function() return place.subzone end
+api.BindLocation = function() return place.bound end
+api.HearthReady = function() return place.ready end
+api.MapName = function(id) return ({ [1420] = "Tirisfal Glades", [1441] = "Thousand Needles" })[id] end
 api.ItemCount = function(id) return game.items[id] or 0 end
 api.ItemIcon = function() return 1 end
 api.BagItems = function()
@@ -276,6 +282,48 @@ describe("Gossip and hearth automation", function()
   end)
 end)
 
+describe("Binding the hearth only at the inn the step names", function()
+  local step
+  local function visit(text, uiMapId, zone, subzone, offered)
+    reset()
+    step = current()
+    local point = step.point
+    step.point = uiMapId and { uiMapId = uiMapId } or nil
+    table.insert(step.elements, { kind = "home", areaId = 1, text = text })
+    place.zone, place.subzone = zone, subzone
+    game.options = { { id = 9, order = 0, name = "Make this inn your home.", kind = "binder" } }
+    E:Dispatch("GOSSIP_SHOW")
+    E:Dispatch("CONFIRM_BINDER", offered)
+    table.remove(step.elements)
+    step.point, place.zone, place.subzone = point, "", ""
+    return did
+  end
+
+  it("leaves another town's inn alone, then binds at the named one", function()
+    local text = "Set your Hearthstone to Freewind Post"
+    expect(visit(text, 1441, "Thunder Bluff", "The Cat and the Shaman", "Thunder Bluff")).to_equal({})
+    expect(visit(text, 1441, "Thousand Needles", "Freewind Post", "Freewind Post")).to_equal({ "option:9", "bind" })
+  end)
+
+  it("takes the Crossroads for The Crossroads, and not Ratchet's inn for it", function()
+    local text = "Set your Hearthstone to Crossroads"
+    expect(visit(text, nil, "The Barrens", "The Crossroads")).to_equal({ "option:9", "bind" })
+    expect(visit(text, nil, "The Barrens", "Ratchet", "Ratchet")).to_equal({})
+  end)
+
+  it("binds in an inn with a name of its own when the game offers the named town", function()
+    expect(visit("Set your Hearthstone to Brill", 1420, "Tirisfal Glades", "Gallows' End Tavern", "Brill")).to_equal({ "option:9", "bind" })
+  end)
+
+  it("takes Stormwind for Stormwind City", function()
+    expect(visit("Set your Hearthstone to Stormwind", nil, "Stormwind City", "Old Town", "Stormwind City")).to_equal({ "option:9", "bind" })
+  end)
+
+  it("binds as before when the game names no place", function()
+    expect(visit("Set your Hearthstone to Freewind Post", 1441, "", "")).to_equal({ "option:9", "bind" })
+  end)
+end)
+
 describe("Ctrl and the switches on the route automations", function()
   it("skip the flight while Ctrl is held or routeFlight is off", function()
     reset()
@@ -425,10 +473,40 @@ end)
 describe("The item and target helpers as pure functions", function()
   local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 5, game = "FOREVER" }
   it("fall back to the hearthstone on a hearth step, and leave the button empty without one in the bags", function()
-    local window = { { part = 1, step = { elements = { { kind = "hs" }, { kind = "use", itemId = 5185 } } } } }
+    local window = { { part = 1, step = { elements = { { kind = "hs", text = "Hearth to Thunder Bluff" }, { kind = "use", itemId = 5185 } } } } }
+    place.bound, place.ready = "Thunder Bluff", true
     expect(Helpers.ButtonItem(window, ctx, function(id) return id == 6948 and 1 or 0 end)).to_equal(6948)
     expect(Helpers.ButtonItem(window, ctx, function(id) return id == 5185 and 1 or 0 end)).to_equal(5185)
     expect(Helpers.ButtonItem(window, ctx, function() return 0 end)).to_be_nil()
+  end)
+
+  it("offer the hearthstone only when it is ready and bound to the place the step names, away from that place", function()
+    local CASES = {
+      { "Hearth to Thunder Bluff", "Splintertree Post", true, "Thousand Needles", "Freewind Post", nil },
+      { "Hearth to Thunder Bluff", "Thunder Bluff", false, "Thousand Needles", "Freewind Post", nil },
+      { "Hearth to Thunder Bluff", "Thunder Bluff", nil, "Thousand Needles", "Freewind Post", nil },
+      { "Hearth to Thunder Bluff", "Thunder Bluff", true, "Thunder Bluff", "Lower Rise", nil },
+      { "Hearth to Thunder Bluff", nil, true, "Thousand Needles", "", nil },
+      { "Hearth to Thunder Bluff", "Thunder Bluff", true, "Thousand Needles", "Freewind Post", 6948 },
+      { "Hearth to Crossroads", "The Crossroads", true, "Ashenvale", "Splintertree Post", 6948 },
+      { "Hearth to The Crossroads", "The Crossroads", true, "The Barrens", "The Crossroads", nil },
+      { "Hearth to Splintertree Post", "Splintertree Post", true, "Ashenvale", "Splintertree Post", nil },
+    }
+    for _, c in ipairs(CASES) do
+      place.bound, place.ready, place.zone, place.subzone = c[2], c[3], c[4], c[5]
+      local window = { { part = 1, step = { elements = { { kind = "hs", text = c[1] } } } } }
+      expect({ c[1], c[2], c[4], (Helpers.ButtonItem(window, ctx, function() return 1 end)) }).to_equal({ c[1], c[2], c[4], c[6] })
+    end
+    place.zone, place.subzone = "", ""
+  end)
+
+  it("target first the one of several named NPCs the arrow leads to", function()
+    local elements = { { kind = "target", name = "Elu" }, { kind = "target", name = "Hagar Lightninghoof" } }
+    local window = { { part = 1, step = { elements = elements } } }
+    local function aim(name, mode) return function() return { mode = mode or "spawn", name = name } end end
+    expect(Helpers.MacroBody(window, ctx, aim("Hagar Lightninghoof"))).to_equal("/targetexact Elu\n/targetexact Hagar Lightninghoof")
+    expect(Helpers.MacroBody(window, ctx, aim("Elu"))).to_equal("/targetexact Hagar Lightninghoof\n/targetexact Elu")
+    expect(Helpers.MacroBody(window, ctx, aim("Someone Else"))).to_equal("/targetexact Hagar Lightninghoof\n/targetexact Elu")
   end)
 
   it("target the mob or NPC the arrow aims at when the step names no .target, and nobody for a guide waypoint", function()
