@@ -74,6 +74,13 @@ test('on real data, the Horde aggregate keeps the Tauren\'s and the Skyborne\'s 
   assert.ok(accepts.has(98738), 'Blessings of the Great Windborne Cat Spirit (98738, Skyborne only in QuestieDB) opens it for a Skyborne');
 });
 
+test('on real data, the Skyborne\'s own pet and Bear Form chains are sole, and a lesson other quests or races share is not', { skip: noData }, async () => {
+  const steps = (await aggregateGuides('Alliance')).flatMap((g) => g.steps);
+  const sole = (q) => steps.filter((s) => s.elements[0].questId === q).map((s) => s.sole === true);
+  for (const q of [94978, 94979, 94013, 94050, 94006, 94638]) assert.ok(sole(q).length > 0 && sole(q).every(Boolean), `${q}, Skyborne only, is the one way to its lesson`);
+  for (const q of [94792, 94863, 94793]) assert.ok(sole(q).length > 0 && !sole(q).some(Boolean), `${q}: a Dwarf and a Night Elf learn to tame elsewhere too`);
+});
+
 test('on real data, the paladin tome chains open: each tome is read where the quest that hands it is turned in, after that turn-in, and the chain\'s ability quests are routed', { skip: noData }, async () => {
   const facts = await readForeverFacts(STORE);
   const guides = await aggregateGuides('Alliance');

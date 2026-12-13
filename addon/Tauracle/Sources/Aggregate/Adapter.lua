@@ -98,7 +98,7 @@ function RouteSource:StepsFor(ctx)
     for i, step in ipairs(guide.steps) do
       step.id, step.guide, step.index, step.variant = guide.name .. "#" .. i, guide.name, i, "aggregate"
       step.first, step.top, step.away, step.near = guide.from, guide.to, away, ctx.level ~= nil and near or nil
-      if window and step.ability and (near or begun(step, st)) then
+      if window and step.ability and (near or step.sole or begun(step, st)) then
         step.top = lastLevel
         hoisted[#hoisted + 1] = step
       elseif behind then
