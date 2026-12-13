@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { buildPlan } from '../tools/plan.mjs';
+import { buildPlan, strayCommand } from '../tools/plan.mjs';
 
 const root = join(import.meta.dirname, '..');
 const { classes, specs } = JSON.parse(readFileSync(join(root, 'data', 'specs.json'), 'utf8'));
@@ -73,7 +73,6 @@ const barRoles = read('data/research/bar-roles.json');
 // an item only by {item:a|b} (the first the bags hold) or a bar-roles.json items list by @key ({?item:@camp}, which tools/plan.mjs writes out), {food:a|b} / {drink:a|b} (the best the bags hold, the ids telling food from drink when the item does not) or {hpotion:a|b} / {mpotion:a|b} (the strongest healing or mana potion the bags hold); {?...} drops its line when nothing resolves; a form index only
 // by {form:spellId}; {buff} is the next missing buff of the research buffs, "[@unit] Spell" (Features/CombatSetup/Service.lua Resolve). Lines that run code, step through a sequence or change settings stay out (research/macros.md).
 const SPELL_COMMANDS = /^\/(cast|use|castrandom)\b/;
-const BANNED = /^\/(run|script|console|castsequence|click)\b/i;
 const TOKEN = /^(\{\??(item:|food:|drink:|hpotion:|mpotion:)?\d+(\|\d+)*\}|\{\??(item|food|drink|hpotion|mpotion):@\w+(\.\w+)?\}|\{buff\})$/;
 
 const ITEM_NAME_ALLOWANCE = 24;
@@ -95,8 +94,8 @@ function checkMacro(m, ids) {
   assert.equal(typeof m.body, 'string');
   assert.ok(boundLength(m.body) <= 255, `${what} body fits 255 characters once its tokens resolve`);
   assert.equal(m.body, m.body.trim(), `${what} body has no leading or trailing blank`);
+  assert.equal(strayCommand(m.body), undefined, `${what} uses only the commands of tools/plan.mjs`);
   for (const line of m.body.split('\n')) {
-    assert.ok(!BANNED.test(line.trim()), `${what} line "${line}" is not allowed`);
     const words = line.trim().match(/^(#showtooltip|\/\w+)\s*(.*)$/);
     assert.ok(words, `${what} line "${line}" is a command`);
     const [, command, rest] = words;
@@ -238,6 +237,10 @@ test('the macro check rejects /run, spell names in plain text and long names', (
   checkMacro(ok, ids);
   checkMacro({ ...ok, body: '/cast [noform:{form:768}] !{768}\n/cast [form:{form:768}] {1850}' }, ids);
   assert.throws(() => checkMacro({ ...ok, body: '/run print(1)' }, ids));
+  for (const line of ['/dump SendChatMessage("hi","GUILD")', '/gquit', '/say hello', '/click Button', '/console x 1', '/RUN print(1)']) {
+    assert.throws(() => checkMacro({ ...ok, body: `/cast {1082}\n${line}` }, ids), undefined, line);
+    assert.throws(() => checkMacro({ ...ok, modes: { tank: { body: `/cast {1082}\n${line}` } } }, ids), undefined, `tank ${line}`);
+  }
   assert.throws(() => checkMacro({ ...ok, body: '/cast Claw' }, ids));
   assert.throws(() => checkMacro({ ...ok, body: '/castsequence {1}, {2}' }, ids));
   checkMacro({ ...ok, body: '/use [combat] {?item:929|858}\n/cast {1328618|1079}' }, ids);

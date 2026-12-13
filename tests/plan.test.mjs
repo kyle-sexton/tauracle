@@ -172,6 +172,19 @@ test('an item token naming a bar-roles.json items list by @key becomes the ids o
   assert.equal(body, '#showtooltip\n/use {?item:279974|279961|279981}');
 });
 
+test('no plan is built with a macro command off the list, in a spec\'s, a shared or a per-mode body', () => {
+  const macro = { name: 'TAUR_Camp', role: 'utility', learnedAt: 1, body: '/cast {1082}', source: 'S6' };
+  for (const line of ['/run print(1)', '/dump SendChatMessage("hi","GUILD")', '/gquit', '/say hello', 'hello']) {
+    for (const sep of ['\n', '\r']) {
+      const body = `/cast {1082}${sep}${line}`;
+      const bad = { name: 'Error', message: `macro TAUR_Camp: ${line.split(' ')[0]} is not a command a macro may use` };
+      assert.throws(() => buildPlan(character, { ...research, macros: [{ ...macro, body }] }), bad);
+      assert.throws(() => buildPlan(character, { ...research, macros: [{ ...macro, modes: { tank: { body } } }] }), bad);
+      assert.throws(() => buildPlan(character, research, { ...shared, macros: [{ ...macro, body }] }, items), bad);
+    }
+  }
+});
+
 test('a macro\'s per-profile body, pages and skip, a buff\'s profiles and the play modes reach Generated/Plan.lua', async () => {
   const withModes = { ...research, macros: [{ name: 'TAUR_Camp', role: 'utility', learnedAt: 1, bar: 1, pages: ['caster', 'bear'],
     body: '/use {?item:@camp}', source: 'S6', modes: { tank: { body: '/use {?item:@fishing.lures}', note: 'dropped' }, healer: 'skip' } }],

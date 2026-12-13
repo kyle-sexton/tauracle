@@ -29,4 +29,11 @@ jobs:
       - name: Install
         run: npm ci
       - name: Test
-        run: npm test
+        shell: bash
+        run: npm test | tee "$RUNNER_TEMP/npm-test.log"
+      - name: Report skipped tests
+        if: always()
+        run: |
+          skipped=$(sed -n 's/^ℹ skipped //p' "$RUNNER_TEMP/npm-test.log")
+          echo "::notice title=Skipped tests::${skipped:-unknown} tests skipped; those on real route and quest data run only on the built checkout"
+          echo "Skipped tests: ${skipped:-unknown}" >> "$GITHUB_STEP_SUMMARY"

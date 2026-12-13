@@ -4,14 +4,6 @@
 //   1. check (refresh.mjs checkDue).
 //   2. sources or route due: vendor.mjs, route.mjs, plan.mjs; skipped while Wow.exe runs (they rewrite addon files).
 //   3. research due: refreshResearch re-reads the due pages through web.mjs.
-//   4. a page's guide text really changed (or an earlier change is still pending): headless `claude -p` once, with
-//      tools/refresh-research-prompt.md; it updates data/live/research and commits to a refresh/<date> branch in a
-//      separate worktree, never pushing. The pages stay pending until claude exits 0. No claude on PATH: logged, skipped.
-//   5. the branch claude names: npm test in its worktree; on a pass this runner (not claude) merges it into
-//      feat/wow-forever-addon in this checkout (only on that branch, clean, game closed; else it waits for a later
-//      run), runs plan.mjs and npm test, moves the branch back on a failure, pushes, then removes the worktree and
-//      the merged branch. A failed test or conflict leaves the refresh branch and puts its pages back to pending.
-//   6. plan.mjs again after claude (game closed).
 //   7. consensus.mjs (plain Node, no claude; skipped without data/quests): quest-data overrides from the game record,
 //      Wowhead, QuestieDB and ForeverDB.
 //   8. forever.mjs --daily --no-consensus (plain Node, no claude): the Forever store's cheap daily delta
@@ -24,12 +16,13 @@
 // exits 0; the forever step inherits it. While data/refresh.pause exists (a phase is editing vendor.mjs or route.mjs)
 // a run logs that and does nothing.
 import { execFile } from 'node:child_process';
-import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { isGameRunning, repoRoot } from './config.mjs';
 import { checkDue, liveContext, localConfig, readLedger, record, refreshResearch } from './refresh.mjs';
 import { DATA_ADDON } from './data.mjs';
+import { pickResearch } from './plan.mjs';
 import { FACTIONS } from './route.mjs';
 import { liveOptions, slug, withLock } from './web.mjs';
 import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
@@ -37,8 +30,7 @@ import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
 const KEEP_RUNS = 30;
 const RUN_MARK = '== run ';
 const TAIL = 40;
-const WORK_BRANCH = 'feat/wow-forever-addon';
-const REFRESH_BRANCH = /^refresh\/\d{4}-\d{2}-\d{2}(-\d+)?$/;
+const RESEARCH_DIR = 'data/research/';
 /** The committed outputs the consensus and forever steps write. */
 export const COMMITTED = ['data/overrides', 'data/spell-supersede.json'];
 export const ALERT_REPO = 'kyle-sexton/tauracle';
@@ -49,8 +41,17 @@ const ALERT_TAIL = 25;
 export const KNOWN_DIR = 'tests/fixtures/route-audit';
 export const HOLD_LABEL = 'threat-hold-review';
 export const HOLD_TITLE = 'Review the threat holds new data added';
-/** More new held accepts than this in one run is taken for a threat model or data fault, not new sightings. */
-export const HOLD_ADD_MAX = 25;
+/** More new or more dropped held accepts than this in one run is taken for a threat model or data fault: a dropped hold
+ *  sends the player to a quest the threat check kept him off. */
+export const HOLD_CHANGE_MAX = 25;
+
+/** The branch the run commits on, merges into and pushes: tauracle.config.json's optional `refreshBranch`, never main. */
+export function workBranchOf({ refreshBranch = 'feat/wow-forever-addon' } = {}) {
+  if (typeof refreshBranch !== 'string' || !/^\w[\w./-]*$/.test(refreshBranch) || /(^|\/)(main|master)$/.test(refreshBranch)) {
+    throw new Error(`refreshBranch in tauracle.config.json must name a branch other than main, not ${JSON.stringify(refreshBranch)}`);
+  }
+  return refreshBranch;
+}
 
 /** { code, stdout, stderr } of a child process; never throws. */
 export function runProcess(file, args, { cwd = repoRoot, timeout = 0, shell = false } = {}) {
@@ -126,18 +127,6 @@ async function updateLedger(ctx, change) {
 
 const setPending = (ctx, pages) => updateLedger(ctx, { pendingResearch: pages });
 
-/** The branch claude's final message names: 'none' for `branch=none`, null when no line names a refresh branch. */
-export function reportedBranch(text) {
-  const name = [...text.matchAll(/^\s*branch=(\S+)/gm)].at(-1)?.[1];
-  return name === 'none' || REFRESH_BRANCH.test(name ?? '') ? name : null;
-}
-
-/** The path of the worktree that has `branch` checked out, from `git worktree list --porcelain`; null when none. */
-export function worktreeOf(porcelain, branch) {
-  const block = porcelain.split(/\r?\n\r?\n/).find((b) => b.split(/\r?\n/).includes(`branch refs/heads/${branch}`));
-  return block?.match(/^worktree (.+)$/m)?.[1] ?? null;
-}
-
 /** A fresh sibling worktree has no node_modules (the Lua specs need wasmoon): copy the checkout's. */
 function copyModules(worktree, repo) {
   const from = join(repo, 'node_modules');
@@ -147,23 +136,24 @@ function copyModules(worktree, repo) {
 
 /** The prompt file's text with this run's values filled in. */
 export function fillPrompt(template, { repo, date, pages, cacheRoot }) {
-  const branch = `refresh/${date}`;
   const list = pages.map((p) => {
     const { host, name } = slug(p.url);
     return `- ${p.url}\n  cached: ${join(cacheRoot, host, name).replaceAll('\\', '/')}\n  research: ${p.files.map((f) => basename(f)).join(', ')}`;
   }).join('\n');
-  const worktree = join(dirname(repo), `${basename(repo)}-refresh-${date}`).replaceAll('\\', '/');
-  const values = { repo: repo.replaceAll('\\', '/'), date, pages: list, branch, worktree };
+  const values = { repo: repo.replaceAll('\\', '/'), date, pages: list };
   return template.replace(/\{\{(\w+)\}\}/g, (m, k) => values[k] ?? m);
 }
 
-/** The argument list claude gets: the filled prompt's path, edits allowed, git push refused. */
+/** The argument list claude gets: the filled prompt's path and the file tools, with edits in data/live/research alone. It
+ *  reads pages other people write, so it gets no shell, web or MCP tool, and not the config, which holds an API key. */
 export function claudeArgs(promptPath, extra = []) {
   return [
     '-p', `Read ${promptPath.replaceAll('\\', '/')} and follow its instructions exactly.`,
-    '--permission-mode', 'acceptEdits',
-    '--allowedTools', 'Read,Edit,Write,Glob,Grep,Bash(npm test),Bash(git -C:*),Bash(git worktree:*),Bash(node --test:*)',
-    '--disallowedTools', 'Bash(git push:*),Bash(git -C * push:*),WebFetch,WebSearch',
+    '--permission-mode', 'dontAsk',
+    '--tools', 'Read,Edit,Write,Glob,Grep',
+    '--strict-mcp-config',
+    '--allowedTools', 'Edit(/data/live/research/**)',
+    '--disallowedTools', 'Bash,PowerShell,WebFetch,WebSearch,mcp__*,Read(tauracle.config.json)',
     ...extra,
   ];
 }
@@ -175,11 +165,24 @@ export function failingTestNames(text) {
   return [...names];
 }
 
-/** `text` with the checkout's path made repo-relative and any other absolute path replaced by <path>. */
+/** Tests that may skip on the built checkout: their data comes from a play session (the in-game dump, the journal) or no
+ *  longer exists (the vendored copies Tauracle_Data replaced). */
+const MAY_SKIP = /^(pin on real data: |the headless dump matches the in-game dump |bar replay: )/;
+
+/** "<name> (skipped: <reason>)" of each test node --test's spec reporter marks skipped, but for MAY_SKIP. */
+function skippedTests(text) {
+  return [...text.matchAll(/^\s*﹣ (.+?)(?: \([\d.]+m?s\))?(?: # (.*))?\s*$/gm)].filter((m) => !MAY_SKIP.test(m[1])).map((m) => `${m[1]} (skipped: ${m[2] ?? 'no reason given'})`);
+}
+
+/** `text` with the checkout's path made repo-relative, any other absolute path replaced by <path> (the game folder's too,
+ *  whose default has spaces), and no account or character folder. */
 export function scrubPaths(text, repo) {
   let out = text;
   for (const r of new Set([repo, repo.replaceAll('\\', '/'), repo.replaceAll('/', '\\')])) out = out.split(r).join('.');
-  return out.replace(/file:\/\/\/(?=\.)/g, '').replace(/\b[A-Za-z]:[\\/][^\s'"`)]*/g, '<path>');
+  return out.replace(/file:\/\/\/(?=\.)/g, '')
+    .replace(/WTF[\\/]+Account[\\/]+[^'"`\r\n]*/g, 'WTF/Account/<account>')
+    .replace(/\b[A-Za-z]:[\\/][^'"`\r\n]*?[\\/]_forever_[^\s'"`)]*/g, '<path>')
+    .replace(/\b[A-Za-z]:[\\/][^\s'"`)]*/g, '<path>');
 }
 
 /** The issue body of a failed or held run: repo-relative paths only. */
@@ -269,15 +272,20 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
 }
 
 /** One refresh run; every dependency is injectable. Returns { lines, code }.
+ *  Steps 4 to 6, when a page's guide text really changed or an earlier change is pending: headless `claude -p` once, with
+ *  tools/refresh-research-prompt.md, edits data/live/research and nothing else. The runner commits those edits on a
+ *  refresh/<date> branch in a separate worktree, runs npm test there, and merges it into workBranch in this checkout (only
+ *  on that branch, clean, game closed; else it waits for a later run), then plan.mjs and npm test, and pushes. Edits a step
+ *  refuses leave data/live/research and Plan.lua, and their pages stay pending.
  *  The end of a run: consensus and forever write their outputs; with data/forever/store and the game closed, data.mjs
  *  builds into a staging folder swapped in for Tauracle_Data, then plan.mjs, route.mjs and route.mjs --aggregate run,
  *  the build they replace kept in data/forever/last-good; one npm test runs when that built or the outputs changed.
- *  A pass keeps the build and commits the changed outputs on WORK_BRANCH and pushes (on another branch they wait
+ *  A pass keeps the build and commits the changed outputs on workBranch and pushes (on another branch they wait
  *  uncommitted). A failure puts the last good build back and commits the outputs on a local refresh/<date>-data branch
- *  instead, so WORK_BRANCH keeps its last tested outputs; the next run recomputes from scratch. Then record: the
+ *  instead, so workBranch keeps its last tested outputs; the next run recomputes from scratch. Then record: the
  *  installed versions only when step 2 ran clean.
  *  A refused push leaves pendingPush; the next run pushes once more, and if that is refused too it moves the unpushed
- *  commits to a local refresh/<date>-push branch and WORK_BRANCH back to its upstream.
+ *  commits to a local refresh/<date>-push branch and workBranch back to its upstream.
  *  Last, alert: a failed or held run opens (or comments on) the one open ALERT_LABEL issue with the failed steps, held
  *  branches, failing tests and log tail; the next clean run comments and closes it; a gh failure is only logged. */
 export async function runRefresh(deps = {}) {
@@ -293,6 +301,7 @@ export async function runRefresh(deps = {}) {
     promptPath = join(repo, 'data', 'refresh-prompt.md'),
     pausePath = join(repo, 'data', 'refresh.pause'),
     claudeExtra = localConfig().refreshClaudeArgs ?? [],
+    workBranch = workBranchOf(localConfig()),
     claudeTimeout = 3600000,
     testTimeout = 900000,
     foreverTimeout = 8 * 3600000,
@@ -311,28 +320,57 @@ export async function runRefresh(deps = {}) {
   const git = (args) => run('git', ['-C', repo, ...args], { cwd: repo });
   const failTail = (r) => { for (const l of tail(`${r.stdout}\n${r.stderr}`)) lines.push(`  ${l}`); };
   let code = 0;
-  let planned = false;
   const failedSteps = new Set();
   const failingTests = new Set();
   const heldBranches = [];
   const fail = (step) => { code = 1; failedSteps.add(step); };
+  /** npm test in `cwd`: true on a pass. In this checkout, which holds the game data, a test skipped for missing data fails it. */
   const npmTest = async (step, cwd) => {
     const r = await run('npm', ['test'], { cwd, timeout: testTimeout, shell: process.platform === 'win32' });
     log(step, `npm test exit=${r.code}`);
     if (r.code) failTail(r);
     for (const name of failingTestNames(`${r.stdout}\n${r.stderr}`)) failingTests.add(name);
-    return r.code === 0;
+    const skipped = cwd === repo ? skippedTests(r.stdout) : [];
+    if (skipped.length) log(step, `failed: ${skipped.length} test(s) skipped for missing data`);
+    for (const name of skipped) { lines.push(`  ${name}`); failingTests.add(name); }
+    return r.code === 0 && !skipped.length;
   };
   const day = () => now().toISOString().slice(0, 10);
   const headBranch = async () => (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout.trim();
 
-  /** Merges a tested refresh branch into WORK_BRANCH here: 'waiting' (not now), 'merged', or 'failed' (left as is). */
+  const kept = join(dirname(ctx.liveDir), 'before-claude');
+  const planFile = join(repo, 'addon', 'Tauracle', 'Generated', 'Plan.lua');
+  /** Keeps the live research and Plan.lua while claude's edits are neither landed nor refused. */
+  const keepResearch = () => {
+    rmSync(kept, { recursive: true, force: true });
+    mkdirSync(ctx.liveDir, { recursive: true });
+    cpSync(ctx.liveDir, join(kept, 'research'), { recursive: true });
+    if (existsSync(planFile)) cpSync(planFile, join(kept, 'Plan.lua'));
+  };
+  /** Puts the kept live research back; `plan` also the kept Plan.lua, since plan.mjs refuses research older than the plan on disk. */
+  const restoreResearch = ({ plan = false } = {}) => {
+    if (!existsSync(kept)) return;
+    rmSync(ctx.liveDir, { recursive: true, force: true });
+    cpSync(join(kept, 'research'), ctx.liveDir, { recursive: true });
+    if (plan && existsSync(join(kept, 'Plan.lua'))) cpSync(join(kept, 'Plan.lua'), planFile);
+    rmSync(kept, { recursive: true, force: true });
+    log('research', "claude's edits are out; the live research before them is back");
+  };
+
+  /** Merges a tested refresh branch into workBranch here: 'waiting' (not now), 'merged', or 'failed' (left as is). */
   const merge = async ({ branch }) => {
     const head = (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout.trim();
-    if (head !== WORK_BRANCH) { log('merge', `waits: this checkout is on ${head || 'a detached HEAD'}, not ${WORK_BRANCH}`); return 'waiting'; }
+    if (head !== workBranch) { log('merge', `waits: this checkout is on ${head || 'a detached HEAD'}, not ${workBranch}`); return 'waiting'; }
     const status = await git(['status', '--porcelain']);
     if (status.code || status.stdout.trim()) { log('merge', 'waits: this checkout has uncommitted changes'); failTail(status); return 'waiting'; }
     if (gameRunning()) { log('merge', 'waits: Wow.exe is running (the game loads this checkout)'); return 'waiting'; }
+    const diff = await git(['diff', '--name-only', `${workBranch}...${branch}`]);
+    const outside = diff.stdout.split(/\r?\n/).filter((f) => f && !f.startsWith(RESEARCH_DIR));
+    if (diff.code || outside.length) {
+      if (diff.code) failTail(diff);
+      log('merge', `failed: ${branch} ${diff.code ? `not compared with ${workBranch} (exit=${diff.code})` : `changes ${outside.join(', ')}, outside ${RESEARCH_DIR}`}; the branch stays`);
+      return 'failed';
+    }
     const before = (await git(['rev-parse', 'HEAD'])).stdout.trim();
     let how = 'fast-forward';
     let m = await git(['merge', '--ff-only', branch]);
@@ -340,36 +378,34 @@ export async function runRefresh(deps = {}) {
     if (m.code) {
       failTail(m);
       const abort = await git(['merge', '--abort']);
-      log('merge', `failed: ${branch} conflicts with ${WORK_BRANCH}; merge --abort exit=${abort.code}; the branch stays`);
+      log('merge', `failed: ${branch} conflicts with ${workBranch}; merge --abort exit=${abort.code}; the branch stays`);
       return 'failed';
     }
-    log('merge', `${branch} into ${WORK_BRANCH} (${how})`);
-    planned = true;
+    log('merge', `${branch} into ${workBranch} (${how})`);
     if ((await node('plan', 'plan.mjs')) && (await npmTest('merge', repo))) return 'merged';
     const back = await git(['reset', '--keep', before]);
     log('merge', `failed: tests fail after the merge; reset --keep ${before} exit=${back.code}; ${branch} stays`);
     if (back.code) failTail(back);
-    await node('plan', 'plan.mjs');
     return 'failed';
   };
 
-  /** Moves WORK_BRANCH's unpushed commits to refresh/<date>-push and WORK_BRANCH back to its upstream. */
+  /** Moves workBranch's unpushed commits to refresh/<date>-push and workBranch back to its upstream. */
   const holdPush = async () => {
     const branch = `refresh/${day()}-push`;
-    const upstream = `origin/${WORK_BRANCH}`;
+    const upstream = `origin/${workBranch}`;
     await updateLedger(ctx, { pendingPush: undefined });
-    const branched = await git(['branch', '-f', branch, WORK_BRANCH]);
-    if (branched.code) { failTail(branched); log('hold', `failed: branch ${branch} exit=${branched.code}; the unpushed commits stay on ${WORK_BRANCH}`); fail('hold'); return; }
-    const moved = (await headBranch()) === WORK_BRANCH ? await git(['reset', '--keep', upstream]) : await git(['branch', '-f', WORK_BRANCH, upstream]);
-    if (moved.code) { failTail(moved); log('hold', `failed: ${WORK_BRANCH} not moved back to ${upstream} (exit=${moved.code}); its unpushed commits are also on ${branch}`); fail('hold'); return; }
+    const branched = await git(['branch', '-f', branch, workBranch]);
+    if (branched.code) { failTail(branched); log('hold', `failed: branch ${branch} exit=${branched.code}; the unpushed commits stay on ${workBranch}`); fail('hold'); return; }
+    const moved = (await headBranch()) === workBranch ? await git(['reset', '--keep', upstream]) : await git(['branch', '-f', workBranch, upstream]);
+    if (moved.code) { failTail(moved); log('hold', `failed: ${workBranch} not moved back to ${upstream} (exit=${moved.code}); its unpushed commits are also on ${branch}`); fail('hold'); return; }
     heldBranches.push(branch);
-    log('hold', `${WORK_BRANCH}'s unpushed commits are on ${branch}; ${WORK_BRANCH} is back at ${upstream}`);
+    log('hold', `${workBranch}'s unpushed commits are on ${branch}; ${workBranch} is back at ${upstream}`);
   };
 
-  /** Pushes WORK_BRANCH; a refused push waits for one more try next run (`last` false) or is held (`last` true). */
+  /** Pushes workBranch; a refused push waits for one more try next run (`last` false) or is held (`last` true). */
   const push = async ({ last = false } = {}) => {
-    const r = await git(['push', 'origin', WORK_BRANCH]);
-    log('push', `${WORK_BRANCH} exit=${r.code}`);
+    const r = await git(['push', 'origin', workBranch]);
+    log('push', `${workBranch} exit=${r.code}`);
     if (!r.code) { await updateLedger(ctx, { pendingPush: undefined }); return true; }
     failTail(r);
     fail('push');
@@ -386,9 +422,12 @@ export async function runRefresh(deps = {}) {
       fail('merge');
       await updateLedger(ctx, (l) => ({ pendingMerge: undefined, pendingResearch: mergePages(l.pendingResearch ?? [], entry.pages) }));
       log('merge', `${entry.pages.length} page(s) back to pending for the next run`);
+      restoreResearch({ plan: true });
+      await node('plan', 'plan.mjs');
       return outcome;
     }
     await updateLedger(ctx, { pendingMerge: undefined });
+    rmSync(kept, { recursive: true, force: true });
     await push();
     const removed = await git(['worktree', 'remove', entry.worktree]);
     log('cleanup', `worktree remove ${entry.worktree} exit=${removed.code}`);
@@ -456,65 +495,67 @@ export async function runRefresh(deps = {}) {
 
   const commitOutputs = async (paths) => {
     const head = await headBranch();
-    if (head !== WORK_BRANCH) { log('consensus', `waits: this checkout is on ${head || 'a detached HEAD'}, not ${WORK_BRANCH}; ${paths.join(' and ')} stays uncommitted`); return false; }
+    if (head !== workBranch) { log('consensus', `waits: this checkout is on ${head || 'a detached HEAD'}, not ${workBranch}; ${paths.join(' and ')} stays uncommitted`); return false; }
     const added = await git(['add', '--', ...paths]);
     const committed = added.code ? added : await git(['commit', '-m', outputsMessage(paths), '--', ...paths]);
     if (committed.code) { log('consensus', `failed: commit exit=${committed.code}`); failTail(committed); fail('consensus'); return false; }
-    log('consensus', `committed ${paths.join(' and ')} on ${WORK_BRANCH}`);
+    log('consensus', `committed ${paths.join(' and ')} on ${workBranch}`);
     await push();
     return true;
   };
 
-  /** Commits failing outputs on refresh/<date>-data instead of WORK_BRANCH, which gets its own back. */
+  /** Commits failing outputs on refresh/<date>-data instead of workBranch, which gets its own back. */
   const holdOutputs = async (paths) => {
     const head = await headBranch();
-    if (head !== WORK_BRANCH) { log('hold', `skipped: this checkout is on ${head || 'a detached HEAD'}, not ${WORK_BRANCH}; ${paths.join(' and ')} stays uncommitted`); return; }
+    if (head !== workBranch) { log('hold', `skipped: this checkout is on ${head || 'a detached HEAD'}, not ${workBranch}; ${paths.join(' and ')} stays uncommitted`); return; }
     const branch = `refresh/${day()}-data`;
     let committed = await git(['switch', '-C', branch]);
     if (!committed.code) {
       const added = await git(['add', '--', ...paths]);
       committed = added.code ? added : await git(['commit', '-m', outputsMessage(paths), '--', ...paths]);
-      const back = await git(['switch', WORK_BRANCH]);
-      if (back.code) { failTail(back); log('hold', `failed: switch ${WORK_BRANCH} exit=${back.code}; this checkout stays on ${branch}`); fail('hold'); return; }
+      const back = await git(['switch', workBranch]);
+      if (back.code) { failTail(back); log('hold', `failed: switch ${workBranch} exit=${back.code}; this checkout stays on ${branch}`); fail('hold'); return; }
     }
     if (committed.code) {
       failTail(committed);
       const restored = await git(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...paths]);
-      log('hold', `failed: ${paths.join(' and ')} not committed on ${branch} (exit=${committed.code}); restore exit=${restored.code} puts back ${WORK_BRANCH}'s`);
+      log('hold', `failed: ${paths.join(' and ')} not committed on ${branch} (exit=${committed.code}); restore exit=${restored.code} puts back ${workBranch}'s`);
       fail('hold');
       return;
     }
     heldBranches.push(branch);
-    log('hold', `${paths.join(' and ')} committed on ${branch}; ${WORK_BRANCH} keeps its last tested outputs`);
+    log('hold', `${paths.join(' and ')} committed on ${branch}; ${workBranch} keeps its last tested outputs`);
   };
 
-  /** route-audit.mjs --known-holds on the new build: { added, changed } for the known lists' held accepts, null when it fails. */
+  /** route-audit.mjs --known-holds on the new build: the known lists' held accepts { added, removed }, null when it fails. */
   const knownHolds = async () => {
     const r = await run(process.execPath, [join(repo, 'tools', 'route-audit.mjs'), '--known-holds', '--json'], { cwd: repo, timeout: testTimeout });
     log('audit', `known-holds exit=${r.code}`);
     if (r.code) { failTail(r); return null; }
     const out = r.stdout.split(/\r?\n/).filter((l) => /^held-(added|removed) /.test(l));
     for (const l of out) lines.push(`  ${l}`);
-    return { added: out.filter((l) => l.startsWith('held-added ')).map((l) => l.slice('held-added '.length)), changed: out.length > 0 };
+    const keys = (kind) => out.filter((l) => l.startsWith(`held-${kind} `)).map((l) => l.slice(`held-${kind} `.length));
+    return { added: keys('added'), removed: keys('removed') };
   };
 
   /** Outputs, the whole build, the known lists' held accepts set to the new build's, then one npm test: a pass commits
-   *  the outputs on WORK_BRANCH, keeps the build and lists any added hold on a HOLD_LABEL issue; a failure, a failed
-   *  audit or more than HOLD_ADD_MAX new holds holds the outputs and puts the last good build back. */
+   *  the outputs on workBranch, keeps the build and lists any added hold on a HOLD_LABEL issue; a failure, a failed
+   *  audit or more than HOLD_CHANGE_MAX new or dropped holds holds the outputs and puts the last good build back. */
   const settle = async () => {
     const outputs = (await writeOutputs()) ?? [];
     const build = await rebuild();
-    const holds = build === 'built' ? await knownHolds() : { added: [], changed: false };
+    const holds = build === 'built' ? await knownHolds() : { added: [], removed: [] };
+    const jump = [['new', holds?.added], ['dropped', holds?.removed]].find(([, keys]) => keys?.length > HOLD_CHANGE_MAX);
     if (!holds) {
       const restored = await git(['restore', '--source=HEAD', '--staged', '--worktree', '--', KNOWN_DIR]);
       log('audit', `failed: the new build is not released; restore exit=${restored.code} puts back ${KNOWN_DIR}`);
       fail('audit');
-    } else if (holds.added.length > HOLD_ADD_MAX) {
-      log('audit', `failed: ${holds.added.length} new held accepts, more than ${HOLD_ADD_MAX}; the new build is not released`);
+    } else if (jump) {
+      log('audit', `failed: ${jump[1].length} ${jump[0]} held accepts, more than ${HOLD_CHANGE_MAX}; the new build is not released`);
       fail('audit');
     }
-    const audited = holds && holds.added.length <= HOLD_ADD_MAX;
-    if (holds?.changed) outputs.push(KNOWN_DIR);
+    const audited = holds && !jump;
+    if (holds?.added.length || holds?.removed.length) outputs.push(KNOWN_DIR);
     const heldAdded = holds?.added ?? [];
     const tested = audited && (build === 'built' || (build === 'skipped' && outputs.length));
     const passed = tested ? await npmTest('test', repo) : audited && build === 'skipped';
@@ -539,6 +580,7 @@ export async function runRefresh(deps = {}) {
 
   let check;
   try {
+    if (!readLedger(ctx.ledgerPath).pendingMerge) restoreResearch();
     check = checkDue(ctx);
   } catch (error) {
     log('check', `failed: ${error.message}`);
@@ -569,24 +611,60 @@ export async function runRefresh(deps = {}) {
     log('research', `pages=${results.length} changed=${changed.length} errors=${results.filter((r) => r.error).length}`);
   }
 
-  /** After claude exits 0: test the branch it names in its worktree, then land it. */
-  const verifyAndLand = async (branch, pages) => {
-    if (branch === 'none') { log('verify', 'nothing to merge: claude reported branch=none'); await setPending(ctx, []); return; }
-    const worktree = branch && worktreeOf((await git(['worktree', 'list', '--porcelain'])).stdout, branch);
-    if (!worktree) {
-      log('verify', `failed: ${branch ? `no worktree has ${branch} checked out` : 'claude named no refresh/<date> branch'}; ${pages.length} page(s) stay pending for the next run`);
-      fail('verify');
+  /** The research files the pages name whose live copy plan.mjs uses and the tracked one lacks; throws when claude changed
+   *  any other file or left one that does not parse. */
+  const editedResearch = (pages) => {
+    const named = [...new Set(pages.flatMap((p) => p.files.map((f) => basename(f))))].sort();
+    const text = (dir, f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : null);
+    const strays = readdirSync(ctx.liveDir).filter((f) => !named.includes(f) && text(ctx.liveDir, f) !== text(join(kept, 'research'), f));
+    if (strays.length) throw new Error(`claude changed ${strays.join(', ')}, which its pages do not name`);
+    return named.filter((f) => {
+      const picked = pickResearch({ research: `${RESEARCH_DIR}${f}` }, ctx);
+      return picked.from === 'live' && text(ctx.liveDir, f) !== text(join(repo, RESEARCH_DIR), f);
+    });
+  };
+
+  /** Commits the live copies of `names` on a new refresh/<date> branch in a sibling worktree: { branch, worktree, code }. */
+  const commitResearch = async (names) => {
+    const taken = (await git(['branch', '--list', '--format=%(refname:short)', `refresh/${day()}*`])).stdout.split(/\r?\n/);
+    const beside = `${repo.replaceAll('\\', '/')}-refresh-`;
+    let name = day();
+    for (let n = 2; taken.includes(`refresh/${name}`) || existsSync(`${beside}${name}`); n += 1) name = `${day()}-${n}`;
+    const [branch, worktree] = [`refresh/${name}`, `${beside}${name}`];
+    let r = await git(['worktree', 'add', '-b', branch, worktree, workBranch]);
+    if (!r.code) {
+      for (const f of names) cpSync(join(ctx.liveDir, f), join(worktree, RESEARCH_DIR, f));
+      const subject = `chore(research): refresh ${names.length > 3 ? `${names.length} files` : names.join(', ')} ${day()}`;
+      const trailers = `Co-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: headless tauracle-refresh ${day()}`;
+      r = await run('git', ['-C', worktree, 'commit', '-m', subject, '-m', trailers, '--', ...names.map((f) => `${RESEARCH_DIR}${f}`)], { cwd: worktree });
+    }
+    if (r.code) failTail(r);
+    return { branch, worktree, code: r.code };
+  };
+
+  /** After claude exits 0: commit its edits on a branch, test it in its worktree, then land it. */
+  const verifyAndLand = async (pages, report) => {
+    const refuse = (why) => { log('verify', `failed: ${why}; ${pages.length} page(s) stay pending for the next run`); fail('verify'); };
+    let names;
+    try {
+      names = editedResearch(pages);
+    } catch (error) {
+      refuse(error.message);
       return;
     }
+    const unread = names.length ? [] : [...new Set(pages.flatMap((p) => p.files.map((f) => basename(f))))]
+      .filter((f) => !report.split(/\r?\n/).some((l) => l.includes('unchanged=') && l.includes(f)));
+    if (unread.length) { refuse(`claude changed nothing and did not report unchanged= for ${unread.join(', ')}`); return; }
+    if (!names.length) { log('verify', 'nothing to merge: no research file changed'); await setPending(ctx, []); return; }
+    const { branch, worktree, code: failed } = await commitResearch(names);
+    if (failed) { refuse(`${branch} not committed (exit=${failed})`); return; }
     prepareWorktree(worktree, repo);
-    if (!(await npmTest('verify', worktree))) {
-      log('verify', `failed: ${branch} stays unmerged; ${pages.length} page(s) stay pending for the next run`);
-      fail('verify');
-      return;
-    }
+    if (!(await npmTest('verify', worktree))) { refuse(`${branch} stays unmerged`); return; }
     const entry = { branch, worktree, pages };
     await updateLedger(ctx, { pendingResearch: [], pendingMerge: entry });
-    if ((await land(entry)) === 'waiting') log('merge', `${branch} waits for the next run`);
+    if ((await land(entry)) !== 'waiting') return;
+    log('merge', `${branch} waits for the next run`);
+    if (!gameRunning()) await node('plan', 'plan.mjs');
   };
 
   const earlier = readLedger(ctx.ledgerPath);
@@ -603,13 +681,14 @@ export async function runRefresh(deps = {}) {
     } else {
       const date = now().toISOString().slice(0, 10);
       writeFileSync(promptPath, fillPrompt(promptTemplate(), { repo, date, pages, cacheRoot: ctx.cacheRoot }));
+      keepResearch();
       log('claude', `start ${claude} pages=${pages.length}`);
       const r = await run(claude, claudeArgs(promptPath, claudeExtra), { cwd: repo, timeout: claudeTimeout, shell: /\.(cmd|bat)$/i.test(claude) });
       log('claude', `exit=${r.code}`);
       for (const l of tail(`${r.stdout}\n${r.stderr}`)) lines.push(`  ${l}`);
-      if (r.code === 0) await verifyAndLand(reportedBranch(r.stdout), pages);
+      if (r.code === 0) await verifyAndLand(pages, r.stdout);
       else { log('claude', `failed: ${pages.length} page(s) stay pending for the next run`); fail('claude'); }
-      if (r.code === 0 && !planned && !gameRunning()) await node('plan', 'plan.mjs');
+      if (!readLedger(ctx.ledgerPath).pendingMerge) restoreResearch();
     }
   } else {
     log('claude', 'not needed: no guide text changed');
