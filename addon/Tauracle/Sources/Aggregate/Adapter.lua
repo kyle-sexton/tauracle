@@ -286,11 +286,15 @@ local function checked(st, first, run)
   end
 end
 
-local function meanwhile(first, lists, ctx, st)
+local function meanwhile(before, lists, ctx, st)
+  if not before.planned then return nil end
+  local first = before.trip and { before.trip } or before.first
   local steps, known = {}, answering(st, function() return true end)
-  for _, step in ipairs(first) do
-    if ns.RoutePort.Open(step, ctx, known, ctx.level) then steps[#steps + 1] = step end
+  for i, step in ipairs(first) do
+    local asked = i == 1 and answering(st, function() return false end) or known
+    if ns.RoutePort.Open(step, ctx, asked, ctx.level) then steps[#steps + 1] = step end
   end
+  if first[1] and not steps[1] then return nil end
   return joined(steps, { grind, lists[1], lists[2], lists[3], lists[4] }, {})
 end
 
@@ -355,7 +359,7 @@ function RouteSource:StepsFor(ctx)
   local result = { first = {}, steps = joined({}, lists, {}) }
   if planned then
     result = checked(st, before.first, function(s) return order(guides, ctx, s, lists, before.step or before.trip) end)
-    if not result then return before.first and meanwhile(before.first, lists, ctx, st) or nil end
+    if not result then return meanwhile(before, lists, ctx, st) end
   end
   cached = { data = d, faction = ctx.faction, level = ctx.level, planned = planned, key = key, lists = lists, first = result.first,
     steps = result.steps, step = result.first[1], trip = result.trip }

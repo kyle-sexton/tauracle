@@ -632,6 +632,41 @@ describe("Aggregate adapter", function()
     expect({ type(on), type(off), st:HoldLimit() == on }).to_equal({ "number", "nil", true })
   end)
 
+  local function checking(st, player)
+    player.known = {}
+    st.HoldKnown = function(_, q) return player.known == nil or player.known[q] == true end
+    st.CheckHolds = function() return player.known == nil end
+  end
+
+  it("keeps the step he is crossing for up while the threat checks of a new level run, never the grind", function()
+    planned({ band(50, 50, SILVERPINE, { at("accept", 1, SILVERPINE, 0.5) }) }, { level = 48, uiMapId = BARRENS }, function(open, player, steps)
+      expect(open(1)).to_equal({ "accept 1" })
+      local _, ctx = steps()
+      checking(ctx.state, player)
+      player.level = 49
+      expect(open(1)).to_equal({ "accept 1" })
+      player.known = nil
+      expect(open(1)).to_equal({ "accept 1" })
+    end)
+  end)
+
+  it("keeps the step he leads with up while its own check runs, and shows none, not the grind, once that step closed", function()
+    planned({ band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.9) }) },
+      { level = 30, uiMapId = BARRENS, x = 0.5 }, function(open, player, steps)
+        expect(open(1)).to_equal({ "accept 1" })
+        local _, ctx = steps()
+        checking(ctx.state, player)
+        player.level = 31
+        expect(open(1)).to_equal({ "accept 1" })
+        player.done[1] = true
+        expect(steps()).to_equal(nil)
+        player.known = { [2] = true }
+        expect(open(1)).to_equal({ "accept 2" })
+        player.known = nil
+        expect(open(1)).to_equal({ "accept 2" })
+      end)
+  end)
+
   it("leaves the live route, its order and its steps' levels, as they were when another level is previewed", function()
     planned({
       band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.9, { ability = true, chain = { 2 } }) }),
