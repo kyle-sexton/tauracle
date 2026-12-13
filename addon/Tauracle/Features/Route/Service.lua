@@ -197,13 +197,20 @@ local function remember(current, ctx)
   if not step or step.variant == "aggregate" or step.variant == "inserted" then return end
   local saved = marks()
   local old = saved[step.variant]
-  if type(old) == "table" and old.id == step.id then return end
+  local at, shown = ns.RoutePort.MarkAt(current.steps, type(old) == "table" and old or nil, current.position, current.skipped)
+  if not at then return end
+  local mark = { id = current.steps[at].id, shown = shown }
+  if type(old) == "table" and old.id == mark.id then
+    old.shown = shown
+    return
+  end
   local known = type(old) == "table" and old.id and ns.RoutePort.Find(current.steps, old.id)
   local why = type(old) ~= "table" and "migrated" or (known and "passed" or "resumed")
-  saved[step.variant] = { id = step.id, from = known and old.id or nil, undo = type(old) == "table" and old.undo or nil }
+  mark.from, mark.undo = known and old.id or nil, type(old) == "table" and old.undo or nil
+  saved[step.variant] = mark
   local red = redPassed()
-  for q, reason in pairs(ns.RoutePort.Passed(current.steps, current.start, current.position, ctx or Route:Context(), state)) do red[q] = red[q] or reason end
-  ns.Journal:Append("route-mark", step.id, { from = type(old) == "table" and old.id or nil, to = step.id, why = why,
+  for q, reason in pairs(ns.RoutePort.Passed(current.steps, current.start, at, ctx or Route:Context(), state)) do red[q] = red[q] or reason end
+  ns.Journal:Append("route-mark", step.id, { from = type(old) == "table" and old.id or nil, to = mark.id, why = why,
     level = state:Level() })
   -- The steps the walk left for speed on the way: how many for each reason, and the first few.
   local left = current.skipped or {}
@@ -1251,14 +1258,9 @@ openWork = function(player, current, ctx, w)
           if d < bestYards then best, bestYards = { point = point, world = w, name = name }, d end
         end
       end
-      local count = 0
       for i, o in ipairs(info and info.objectives or {}) do
         if not (log[i] and log[i].finished) then
-          for _, p in ipairs(o.points or {}) do
-            count = count + 1
-            if count > WORK_POINTS then break end
-            consider(p, o.name)
-          end
+          for _, p in ipairs(ns.RoutePort.Sample(o.points, WORK_POINTS)) do consider(p, o.name) end
         end
       end
       if shut then best = nil end

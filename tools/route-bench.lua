@@ -106,6 +106,7 @@ local function run(spec)
     Grey = function(_, q) return Rules.IsGrey(nil, questLevel(q), S.level) end,
     GreyAt = function(_, q, level) return Rules.IsGrey(nil, questLevel(q), level) end,
     GroupQuests = function() return spec.groups == true end,
+    MapId = function() return ctx.uiMapId end,
   }
   local function knows(spellId)
     local level = KNOWN[spec.class] and KNOWN[spec.class][spellId]

@@ -472,6 +472,15 @@ function Port.Start(steps, ctx, state)
   return Port.Find(steps, mark.id) or Port.LegacyMark(steps, ctx, state)
 end
 
+function Port.MarkAt(steps, mark, position, skipped)
+  local shown = mark and Port.Find(steps, mark.shown)
+  if shown and position <= shown then return nil end
+  for _, s in ipairs(skipped or {}) do
+    if (s.why == "threat" or s.why == "far") and s.position > (shown or 0) then return s.position, steps[position].id end
+  end
+  return position
+end
+
 -- How many counted elements of a step are open, or nil when the step is not one to do: it does not apply, the player
 -- set it aside, or it completes with another (or is optional with a condition the route cannot check).
 local function openCount(step, ctx, state)
@@ -483,40 +492,52 @@ local function openCount(step, ctx, state)
   return count
 end
 
-local function onlyHeldAccepts(step, ctx, state)
-  if not (state.Held and step.point) then return false end
-  for _, e in ipairs(step.elements) do
-    if blocks(e, ctx, state) and not (e.kind == "accept" and state:Held(e.questId)) then return false end
-  end
-  return true
-end
-
-local function only(kind, step, ctx, state)
-  for _, e in ipairs(step.elements) do
-    if blocks(e, ctx, state) and e.kind ~= kind then return false end
-  end
-  return true
-end
-
-local function onlyGrind(step, ctx, state) return only("xp", step, ctx, state) end
-
-local function onlyFlightPath(step, ctx, state) return step.point ~= nil and only("fp", step, ctx, state) end
-
-local function beside(steps, i, state)
-  local map = state.MapId and state:MapId()
+local function beside(steps, i, ctx, state, map)
   if map == nil or map == steps[i].point.uiMapId then return true end
   for j = i - 1, 1, -1 do
     local before = steps[j]
-    if before.guide ~= steps[i].guide then return false end
-    if before.point and before.elements[1] then return before.point.uiMapId == map end
+    if before.point and Port.Applies(before, ctx, state) then
+      for _, e in ipairs(before.elements) do
+        if e.kind ~= "fp" and Port.Element(e, ctx, state) ~= nil then return before.point.uiMapId == map end
+      end
+    end
   end
   return false
 end
 
 local function noTripOfItsOwn(steps, i, ctx, state)
-  if onlyHeldAccepts(steps[i], ctx, state) then return "threat" end
-  if onlyFlightPath(steps[i], ctx, state) and not beside(steps, i, state) then return "far" end
-  return nil
+  local step, held, flight, back = steps[i], false, false, 0
+  if not step.point then return nil end
+  for _, e in ipairs(step.elements) do
+    if blocks(e, ctx, state) then
+      if e.kind == "fp" then
+        flight = true
+      elseif e.kind == "accept" and state.Held and state:Held(e.questId) then
+        local level = state:Held(e.questId)
+        held, back = true, math.max(back, type(level) == "number" and level or math.huge)
+      else
+        return nil
+      end
+    end
+  end
+  local map = state.MapId and state:MapId()
+  if flight and beside(steps, i, ctx, state, map) or held and map == step.point.uiMapId then return nil end
+  return held and "threat" or "far", back
+end
+
+local function grindLevel(step, ctx, state)
+  local level = 0
+  for _, e in ipairs(step.elements) do
+    if e.kind == "xp" and blocks(e, ctx, state) then level = math.max(level, e.level or 0) end
+  end
+  return level
+end
+
+local function onlyGrind(step, ctx, state)
+  for _, e in ipairs(step.elements) do
+    if blocks(e, ctx, state) and e.kind ~= "xp" then return false end
+  end
+  return true
 end
 
 -- Port.Left's choice when a step has more than one reason: the lower wins.
@@ -624,13 +645,18 @@ function Port.Upcoming(steps, ctx, state, n)
       if not out[1] then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = "section" } end
       count = 0
     end
-    local alone = (count or 0) > 0 and noTripOfItsOwn(steps, i, ctx, state)
+    local alone, back
+    if (count or 0) > 0 then alone, back = noTripOfItsOwn(steps, i, ctx, state) end
     if alone then
-      waiting[#waiting + 1] = { step = steps[i], position = i, why = alone }
+      waiting[#waiting + 1] = { step = steps[i], position = i, why = alone, back = back }
+    elseif (count or 0) > 0 and waiting[1] and onlyGrind(steps[i], ctx, state) then
+      local level = grindLevel(steps[i], ctx, state)
+      for _, w in ipairs(waiting) do w.later = w.later or (w.why == "threat" and w.back <= level) end
+      waiting[#waiting + 1] = { step = steps[i], position = i }
     elseif (count or 0) > 0 then
-      local point, grind = steps[i].point, onlyGrind(steps[i], ctx, state)
+      local point = steps[i].point
       for _, w in ipairs(waiting) do
-        if not grind and (not point or w.step.point.uiMapId == point.uiMapId) then
+        if not w.why or not w.later and (not point or w.step.point.uiMapId == point.uiMapId) then
           out[#out + 1] = { step = w.step, position = w.position }
         elseif not out[1] then
           skipped[#skipped + 1] = { position = w.position, id = w.step.id, why = w.why }
@@ -643,6 +669,9 @@ function Port.Upcoming(steps, ctx, state, n)
       local why = Port.Left(steps[i], ctx, state)
       if why then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = why } end
     end
+  end
+  for _, w in ipairs(waiting) do
+    if not w.why then out[#out + 1] = w end
   end
   for i = #out, n + 1, -1 do out[i] = nil end
   table.sort(skipped, function(a, b) return a.position < b.position end)
@@ -1061,6 +1090,14 @@ function Port.OffMap(point, w, input)
     return p and w and p.inst == w.inst and math.sqrt((p.x - w.x) ^ 2 + (p.y - w.y) ^ 2) <= KEY_DETOUR
   end
   return (near(input.player) or near(input.step)) and "border" or "far"
+end
+
+function Port.Sample(points, n)
+  local size = #(points or {})
+  if size <= n then return points or {} end
+  local out = {}
+  for i = 1, n do out[i] = points[math.floor((i - 1) * size / n) + 1] end
+  return out
 end
 
 function Port.OnTheWay(points, ends)

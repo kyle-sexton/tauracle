@@ -84,10 +84,42 @@ describe("A quest the threat check holds (Survival Threat.Quest)", function()
     expect((Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).id).to_equal("g#1")
   end)
 
+  it("the walk takes a held accept in the zone the player is in, not one in another", function()
+    local function lead(map)
+      local st = stateWith({}, {}, HOLDS)
+      st.MapId = function() return map end
+      return (Port.Current(route(1413), ctx, st)).id
+    end
+    expect({ lead(1441), lead(1456) }).to_equal({ "g#1", "g#2" })
+  end)
+
   it("a grind step in the zone is no reason for the trip", function()
     local steps = route(1441)
     steps[2].elements = { { kind = "xp", level = 30 } }
     expect((Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).id).to_equal("g#2")
+  end)
+
+  it("a held accept before a grind step stays when the quest step after the grind is in its zone", function()
+    local steps = route(1441)
+    table.insert(steps, 2, { id = "g#x", guide = "g", point = { uiMapId = 1440, x = 0.5, y = 0.5 }, elements = { { kind = "xp", level = 30 } }, guards = {}, warnings = {} })
+    expect((Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).id).to_equal("g#1")
+    steps[2].elements[1].level = 32
+    expect((Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).id).to_equal("g#x")
+    steps[2].elements[1].level = 30
+    steps[3].point.uiMapId = 1413
+    expect((Port.Current(steps, ctx, stateWith({}, {}, HOLDS))).id).to_equal("g#x")
+  end)
+
+  it("the mark waits at a step left for its zone until the walk is past the step shown after it", function()
+    local steps = { { id = "g#1" }, { id = "g#2" }, { id = "g#3" }, { id = "g#4" } }
+    local left = { { position = 1, id = "g#1", why = "threat" } }
+    expect({ Port.MarkAt(steps, { id = "g#1" }, 2, left) }).to_equal({ 1, "g#2" })
+    local waiting = { id = "g#1", shown = "g#2" }
+    expect(Port.MarkAt(steps, waiting, 1, {})).to_be_nil()
+    expect(Port.MarkAt(steps, waiting, 2, left)).to_be_nil()
+    expect({ Port.MarkAt(steps, waiting, 3, left) }).to_equal({ 3 })
+    expect({ Port.MarkAt(steps, waiting, 4, { left[1], { position = 3, id = "g#3", why = "far" } }) }).to_equal({ 3, "g#4" })
+    expect({ Port.MarkAt(steps, nil, 2, { { position = 1, id = "g#1", why = "grey" } }) }).to_equal({ 2 })
   end)
 
   it("a guide with only held accepts left has no step", function()
@@ -99,7 +131,7 @@ end)
 
 describe("A guide step that only learns a flight path", function()
   local NEEDLES, FERALAS, BARRENS, BLUFF = 1441, 1444, 1413, 1456
-  local function lead(playerMap, nextMap)
+  local function lead(playerMap, nextMap, hint)
     local steps = {
       { id = "g#1", guide = "g", point = { uiMapId = NEEDLES, x = 0.2, y = 0.3 }, elements = { el("turnin", HELD) }, guards = {}, warnings = {} },
       { id = "g#2", guide = "g", point = { uiMapId = FERALAS, x = 0.75, y = 0.44 }, elements = { { kind = "fp", location = "Mojache" } }, guards = {}, warnings = {} },
@@ -107,6 +139,8 @@ describe("A guide step that only learns a flight path", function()
     }
     local st = stateWith({}, {}, {})
     st.KnowsFlight = function() return false end
+    st.Done = function(_, q) return q == HELD end
+    if hint then table.insert(steps, 2, { id = "g#h", guide = "g", point = { uiMapId = FERALAS, x = 0.7, y = 0.4 }, elements = { { kind = "note", noCount = true } }, guards = {}, warnings = {} }) end
     st.MapId = function() return playerMap end
     return (Port.Current(steps, ctx, st)).id
   end
@@ -119,7 +153,21 @@ describe("A guide step that only learns a flight path", function()
     expect({ lead(FERALAS, BARRENS), lead(NEEDLES, BARRENS) }).to_equal({ "g#2", "g#2" })
   end)
 
+  it("stays in the guide's zone before it when only a hint lies between", function()
+    expect(lead(NEEDLES, BARRENS, true)).to_equal("g#2")
+  end)
+
   it("stays when the next open step is in its zone, or the player's zone is unknown", function()
     expect({ lead(BLUFF, FERALAS), lead(nil, BARRENS) }).to_equal({ "g#2", "g#2" })
+  end)
+end)
+
+describe("Port.Sample", function()
+  it("spreads its picks over the whole list, and gives a short list as it is", function()
+    local points = {}
+    for i = 1, 100 do points[i] = i end
+    expect(Port.Sample(points, 4)).to_equal({ 1, 26, 51, 76 })
+    expect(#Port.Sample(points, 100)).to_equal(100)
+    expect(Port.Sample(nil, 4)).to_equal({})
   end)
 end)
