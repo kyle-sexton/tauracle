@@ -26,6 +26,7 @@
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
 -- loads: addon/Tauracle/Features/Route/Fill.lua
+-- loads: addon/Tauracle/Features/Route/Pace.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
 
@@ -45,7 +46,11 @@ local function reset(into)
   ns.Settings:Set("trainingStops", false)
   ns.Facade.Route.lastId = false
 end
-api.Now = function() return 1 end
+local now = 1
+api.Now = function() return now end
+api.InInstance = function() return false end
+api.KnownSpell = function(id) return game.form == id end
+api.SkillRank, api.TalentRanks = nil, nil
 api.InCombat = function() return false end
 api.After = function(_, fn) fn() end
 api.PlayerClass = function() return "DRUID" end
@@ -71,8 +76,9 @@ ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight
 ns.RouteLine.Show = function() end
 ns.Arrow.SetTarget = function() end
 reset()
-ns.Facade.Quests = { Xp = function(_, q) return q == 900 and 400 or 0 end, Player = function() return {} end, Tag = function() return nil end }
+ns.Facade.Quests = { Xp = function(_, q) return q >= 900 and q ~= 901 and 400 or 0 end, Player = function() return {} end, Tag = function() return nil end }
 
+local FAR, KILLS, OFF = 910, 920, 930
 local function point(x, y) return { uiMapId = 1412, x = x, y = y } end
 local STEPS = {
   { elements = { { kind = "xp", level = 2, xp = 500, text = "Grind to 500" } }, guards = {}, warnings = {}, point = { uiMapId = 1412, zx = 0.5, zy = 0.5 } },
@@ -86,6 +92,12 @@ registry:Register({ id = "RestedXP", trust = "verified", probe = function() retu
   end },
   QuestSource = { Quest = function(_, id)
     if id == 900 then return { id = 900, name = "Quest Nine Hundred", level = 2, starts = { point(0.07, 0) }, ends = { point(0.07, 0) }, objectives = {} } end
+    if id == FAR then return { id = id, name = "Far", level = 2, starts = { point(0.07, 0) }, ends = { point(0.9, 0) }, objectives = {} } end
+    if id == OFF then return { id = id, name = "Off", level = 2, starts = { point(0.28, 0) }, ends = { point(0.28, 0) }, objectives = {} } end
+    if id == KILLS then
+      return { id = id, name = "Kills", level = 2, starts = { point(0.07, 0) }, ends = { point(0.07, 0) },
+        objectives = { { kind = "creature", npcs = { 1 }, required = 8, points = { point(0.07, 0) } } } }
+    end
     return nil
   end },
 } })
@@ -125,5 +137,75 @@ describe("Route service: a grind step filled with quests", function()
   it("goes on with the guide's order once the target is reached", function()
     reset(500)
     expect(Route:Current().value.id).to_equal("g#2")
+  end)
+
+  local function fillLine(quest, setup)
+    now = now + 60
+    reset(100)
+    if setup then setup() end
+    local accept = ns.GeneratedAggregate.factions.Horde[1].steps[1].elements[1]
+    accept.questId = quest
+    Route:Current()
+    accept.questId = 900
+    local logged = journal("route-fill")
+    return logged[#logged].data
+  end
+  local function perMinute(quest, setup) return fillLine(quest, setup).perMinute end
+  local function logged(seconds)
+    return function()
+      for i = 1, 12 do
+        TauracleJournal.entries[i] = { time = now - 1200 + i * seconds, kind = "kill-xp", subject = "Plainstrider",
+          data = { mob = "Plainstrider", level = 2, mobLevel = 2, xp = 55 } }
+      end
+    end
+  end
+
+  it("weighs a kill quest by the seconds the character's own kills take", function()
+    local default, slow, quick = perMinute(KILLS), perMinute(KILLS, logged(70)), perMinute(KILLS, logged(17))
+    expect({ slow < default, default < quick }).to_equal({ true, true })
+  end)
+
+  it("weighs a far quest by the speed of the character's form", function()
+    local foot = perMinute(FAR)
+    local form = perMinute(FAR, function() game.form = 783 end)
+    expect(form > foot).to_equal(true)
+  end)
+
+  it("measures grinding by the character's own kills too, twice as quick for half the seconds", function()
+    local mobs, size = ns.Mobs, api.MapSize
+    ns.Mobs = { Near = function() return { { npcId = 1 } } end,
+      Mob = function() return { minLevel = 2, maxLevel = 2, rank = "normal", react = { Horde = "hostile" } } end }
+    api.MapSize = function() return 1000, 1000 end
+    local slow, quick = fillLine(KILLS, logged(60)).rate, fillLine(KILLS, logged(30)).rate
+    ns.Mobs, api.MapSize = mobs, size
+    expect({ slow, quick }).to_equal({ 55, 110 })
+  end)
+
+  describe("a quest in the log", function()
+    local function worth(quest, complete, setup)
+      now = now + 60
+      reset(100)
+      if setup then setup() end
+      local objectives, isComplete = api.QuestObjectives, api.IsQuestComplete
+      api.QuestObjectives = function() return { { fulfilled = 0, required = 8, finished = false } } end
+      api.IsQuestComplete = function() return complete end
+      local _, weighed = Route:Worth(quest)
+      api.QuestObjectives, api.IsQuestComplete = objectives, isComplete
+      return weighed.perMinute
+    end
+
+    it("is weighed by the character's own kills too", function()
+      local slow, quick = worth(KILLS, false, logged(70)), worth(KILLS, false, logged(17))
+      expect({ slow > 0, slow < quick }).to_equal({ true, true })
+    end)
+
+    it("is reached on foot out of a building before the form counts", function()
+      local function form() game.form = 783 end
+      local foot, outside = worth(OFF, true), worth(OFF, true, form)
+      api.Indoors = function() return true end
+      local inside = worth(OFF, true, form)
+      api.Indoors = nil
+      expect({ foot < outside, inside == foot }).to_equal({ true, true })
+    end)
   end)
 end)

@@ -6,7 +6,6 @@ import { savePath } from './journal.mjs';
 import { createEngine, readGlobals } from './lua.mjs';
 import { defaultFrames } from './route-audit.mjs';
 
-export const KILL_CHAIN_SECONDS = 180;
 export const MIN_YARDS = 150;
 export const MAX_PAIR_SECONDS = 600;
 
@@ -46,8 +45,8 @@ export function moves(entries, frames) {
   return out;
 }
 
-/** Kill lines: experience without the rested bonus against Fill.MobXp at the store's level range, and seconds between chained kills. */
-export function kills(entries, { mobXp, mobLevels }) {
+/** Kill lines: experience without the rested bonus against Fill.MobXp at the store's level range, and the seconds of each chained kill as the route reads them (Pace.KillSamples). */
+export function kills(entries, { mobXp, mobLevels, killSamples }) {
   const rows = entries.filter((e) => e.kind === 'kill-xp' && Number.isFinite(e.data?.xp));
   const ratios = [];
   for (const e of rows) {
@@ -55,12 +54,12 @@ export function kills(entries, { mobXp, mobLevels }) {
     const model = levels && e.data.level && levels.map((l) => mobXp(l, e.data.level)).filter((x) => x > 0);
     if (model?.length) ratios.push((e.data.xp - (e.data.rested ?? 0)) / (model.reduce((n, x) => n + x, 0) / model.length));
   }
-  const gaps = [];
-  for (let i = 1; i < rows.length; i++) {
-    const gap = rows[i].time - rows[i - 1].time;
-    if (gap > 0 && gap <= KILL_CHAIN_SECONDS) gaps.push(gap);
-  }
-  return { n: rows.length, xpRatio: { n: ratios.length, median: median(ratios) }, chainedSeconds: { n: gaps.length, median: median(gaps) } };
+  const levelled = rows.map((e) => {
+    const levels = e.data.mobLevel ? null : mobLevels(e.subject);
+    return levels?.length ? { ...e, data: { ...e.data, mobLevel: median(levels) } } : e;
+  });
+  const pace = (grouped) => { const s = killSamples(levelled, grouped); return { n: s.length, median: median(s) }; };
+  return { n: rows.length, xpRatio: { n: ratios.length, median: median(ratios) }, chainedSeconds: pace(false), groupSeconds: pace(true) };
 }
 
 export function mobLevelsByName(store = join(repoRoot, 'data', 'forever', 'store')) {
@@ -79,12 +78,22 @@ export function mobLevelsByName(store = join(repoRoot, 'data', 'forever', 'store
   return (name) => byName.get(name) ?? null;
 }
 
-export async function fillMobXp(addons = addonRoot) {
+export async function routeModel(addons = addonRoot) {
   const lua = await createEngine();
-  lua.global.set('__src', readFileSync(join(addons, 'Tauracle', 'Features', 'Route', 'Fill.lua'), 'utf8'));
-  await lua.doString('__ns = { Boot = { Step = function() end } }; assert(load(__src))("Tauracle", __ns)');
-  const fn = lua.global.get('__ns').RouteFill.MobXp;
-  return (mobLevel, level) => fn(mobLevel, level);
+  await lua.doString('__ns = { Boot = { Step = function() end } }');
+  for (const file of ['Fill.lua', 'Pace.lua']) {
+    lua.global.set('__src', readFileSync(join(addons, 'Tauracle', 'Features', 'Route', file), 'utf8'));
+    await lua.doString('assert(load(__src))("Tauracle", __ns)');
+  }
+  const mobXp = lua.global.get('__ns').RouteFill.MobXp;
+  const row = ({ time, data: d }) => `{ time = ${Number(time)}, data = { ${['level', 'mobLevel', 'fight', 'size'].filter((k) => Number.isFinite(d[k])).map((k) => `${k} = ${d[k]}`).join(', ')}${d.rank ? `, rank = ${JSON.stringify(String(d.rank))}` : ''} } }`;
+  return {
+    mobXp: (mobLevel, level) => mobXp(mobLevel, level),
+    killSamples: (entries, grouped) => {
+      const out = lua.doStringSync(`return table.concat(__ns.RoutePace.KillSamples({ ${entries.map(row).join(', ')} }, ${Boolean(grouped)}), ",")`);
+      return out ? out.split(',').map(Number) : [];
+    },
+  };
 }
 
 async function main() {
@@ -99,7 +108,7 @@ async function main() {
     character: values.character, entries: entries.length,
     flights: flights(entries), questXp: questXp(entries),
     moves: { n: walked.length, median: median(walked.map((m) => m.speed)), rows: walked },
-    kills: kills(entries, { mobXp: await fillMobXp(), mobLevels: mobLevelsByName() }),
+    kills: kills(entries, { ...await routeModel(), mobLevels: mobLevelsByName() }),
     levels: c?.leveling?.levels ?? {},
   };
   const outDir = values.out ?? join(repoRoot, '.work', 'calibrate');
@@ -109,7 +118,7 @@ async function main() {
   console.log(`flights n=${result.flights.n} mean |took-expected|=${f1(result.flights.meanError)} s`);
   console.log(`quest xp n=${result.questXp.n} exact=${result.questXp.exact}`);
   console.log(`moves n=${walked.length} straight-line yd/s median=${f1(result.moves.median)} (lower bound on run speed; an unlogged flight or mount reads faster)`);
-  console.log(`kills n=${result.kills.n} xp/Fill.MobXp n=${result.kills.xpRatio.n} median=${f1(result.kills.xpRatio.median)}; chained kill seconds n=${result.kills.chainedSeconds.n} median=${f1(result.kills.chainedSeconds.median)}`);
+  console.log(`kills n=${result.kills.n} xp/Fill.MobXp n=${result.kills.xpRatio.n} median=${f1(result.kills.xpRatio.median)}; seconds an even mob n=${result.kills.chainedSeconds.n} median=${f1(result.kills.chainedSeconds.median)}, in a group n=${result.kills.groupSeconds.n} median=${f1(result.kills.groupSeconds.median)}`);
 }
 
 if (import.meta.main) await main();

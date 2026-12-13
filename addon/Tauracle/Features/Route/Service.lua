@@ -107,6 +107,7 @@ local state = {
     for _, id in ipairs(p.group) do
       if not self:Done(id) then return { needs = id } end
     end
+    if p.parent and not self:InLog(p.parent) then return self:Done(p.parent) and { took = p.parent } or { needs = p.parent } end
     if #p.single == 0 then return nil end
     local needs = p.single[1]
     for _, id in ipairs(p.single) do
@@ -143,10 +144,10 @@ function Route:Current(ctx, st)
   if ctx.state == nil then ctx.state = st end
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     if ns.RoutePort.Serves(answer.value, ctx.level) then
-      local step, position, waiting, skipped = ns.RoutePort.Current(answer.value, ctx, st)
+      local step, position, waiting, skipped, start = ns.RoutePort.Current(answer.value, ctx, st)
       if step then
         return self:Prioritize({ value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting,
-          skipped = skipped }, ctx, st)
+          skipped = skipped, start = start }, ctx, st)
       end
     end
   end
@@ -173,7 +174,6 @@ local function guideLabel(steps, i)
   return step and ((step.guide or "?") .. " #" .. tostring(step.index or i)) or "the start"
 end
 
--- TauracleCharacter.route.red: the red accepts the walk passed (D51), { [questId] = true }.
 local function redPassed()
   local c = ns.Plan:Character()
   c.route = type(c.route) == "table" and c.route or {}
@@ -186,8 +186,8 @@ local SKIP_NAMED = 5
 
 -- Saves the route's mark at the guide step it shows now, journalling one `route-mark` line when it moves: from, to and
 -- why ("migrated": the first mark saved, where the route stood before; "passed": the walk went through done or
--- left-out steps; "resumed": the saved step is no longer in the route). The red accepts passed on the way are kept in
--- TauracleCharacter.route.red = { [questId] = true } (RoutePort.PassedRed), to come back as stops (Route:Prioritize).
+-- left-out steps; "resumed": the saved step is no longer in the route). The accepts passed on the way that may open
+-- later are kept (redPassed), to come back as stops (Route:Prioritize).
 local function remember(current, ctx)
   local step = current and current.steps and current.steps[current.position]
   if not step or step.variant == "aggregate" or step.variant == "inserted" then return end
@@ -197,7 +197,8 @@ local function remember(current, ctx)
   local known = type(old) == "table" and old.id and ns.RoutePort.Find(current.steps, old.id)
   local why = type(old) ~= "table" and "migrated" or (known and "passed" or "resumed")
   saved[step.variant] = { id = step.id, from = known and old.id or nil, undo = type(old) == "table" and old.undo or nil }
-  for _, q in ipairs(ns.RoutePort.PassedRed(current.steps, current.skipped, ctx or Route:Context(), state)) do redPassed()[q] = true end
+  local red = redPassed()
+  for q, reason in pairs(ns.RoutePort.Passed(current.steps, current.start, current.position, ctx or Route:Context(), state)) do red[q] = red[q] or reason end
   ns.Journal:Append("route-mark", step.id, { from = type(old) == "table" and old.id or nil, to = step.id, why = why,
     level = state:Level() })
   -- The steps the walk left for speed on the way: how many for each reason, and the first few.
@@ -286,6 +287,14 @@ end
 
 local function zoneOf(uiMapId) return uiMapId and (api.MapZone(uiMapId) or uiMapId) end
 
+local function indoors() return api.Indoors and api.Indoors() or nil end
+
+local function legSeconds(yards, inside)
+  local P, run = ns.RoutePace, Route.WALK_SPEED
+  if not P then return yards / run end
+  return P.Seconds(yards, P:Live(run), run, inside)
+end
+
 --- Where the route plans a step from: the player's world point with `zone` and `sub` (the sub-zone), or on a taxi the
 --- flight master the flight lands at (Flights.flying), so the step frame shows the legs left after landing; nil on a
 --- taxi whose landing is not known, or with the player's position hidden.
@@ -298,7 +307,7 @@ local function origin()
   end
   local px, py, pinst = api.PlayerWorldPosition()
   if not px then return nil end
-  return { x = px, y = py, inst = pinst, zone = zoneOf(api.PlayerMapId()), sub = api.SubZoneText() }
+  return { x = px, y = py, inst = pinst, zone = zoneOf(api.PlayerMapId()), sub = api.SubZoneText(), indoors = indoors() }
 end
 
 -- Next Step's docks and crossings with their world points, built once.
@@ -513,7 +522,7 @@ end
 
 local function playerPoint()
   local px, py, pinst = api.PlayerWorldPosition()
-  return px and { x = px, y = py, inst = pinst } or nil
+  return px and { x = px, y = py, inst = pinst, indoors = indoors() } or nil
 end
 
 --- The stop at the trainer the player chose in the Training tab (Route:Train), kept in the character's saved state
@@ -569,7 +578,7 @@ end
 -- D47's watch over an absent giver and D46's open objectives on the way; defined with the NPC places below.
 local absence, openWork, redBack
 
--- D51: the red accepts passed earlier that the player can take now (RoutePort.RedBack), as RoutePort.Priority's
+-- D51: the accepts passed earlier that the player can take now (RoutePort.RedBack), as RoutePort.Priority's
 -- input.red, with where each starts; a quest done or taken since is let go.
 redBack = function(player)
   local passed = redPassed()
@@ -581,7 +590,8 @@ redBack = function(player)
     local info = questInfo(q)
     local point = info and info.starts and info.starts[1]
     local w = world(point)
-    out[#out + 1] = { questId = q, questName = (info and info.name) or questName(q), point = point, world = w, zone = (tripTo(point, w, player)) }
+    out[#out + 1] = { questId = q, questName = (info and info.name) or questName(q), point = point, world = w, zone = (tripTo(point, w, player)),
+      why = passed[q] }
   end
   return out
 end
@@ -589,8 +599,8 @@ end
 local function travelSeconds(a, b)
   if not (a and b) or a.inst ~= b.inst then return nil end
   local yards = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
-  local walk, F = yards / Route.WALK_SPEED, ns.Flights
-  if not F or yards < Route.FLY_FROM then return walk end
+  local walk, F = legSeconds(yards, a.indoors), ns.Flights
+  if not F or walk < Route.FLY_FROM / Route.WALK_SPEED then return walk end
   local landing, near
   for _, l in ipairs(F:Landings(a.inst)) do
     local d = math.sqrt((l.world.x - b.x) ^ 2 + (l.world.y - b.y) ^ 2)
@@ -599,7 +609,7 @@ local function travelSeconds(a, b)
   local from = landing and F:From(a, landing.names[1])
   if not from then return walk end
   local to = math.sqrt((from.world.x - a.x) ^ 2 + (from.world.y - a.y) ^ 2)
-  return math.min(walk, (to + near) / Route.WALK_SPEED + F.Seconds(from, landing))
+  return math.min(walk, legSeconds(to, a.indoors) + legSeconds(near) + F.Seconds(from, landing))
 end
 
 local function asideItems(player)
@@ -669,10 +679,13 @@ local function fillLook(level)
   }
 end
 
+local function killSeconds() return ns.RoutePace and ns.RoutePace:Kill() or nil end
+
 local function grindRate(level, faction, spot)
   local uiMapId, x, y
   if spot then uiMapId, x, y = spot.uiMapId, spot.x, spot.y else uiMapId, x, y = api.PlayerMapPosition() end
-  return ns.RouteFill and ns.Mobs and ns.RouteFill.GrindAt({ source = ns.Mobs, size = api.MapSize, level = level, faction = faction, uiMapId = uiMapId, x = x, y = y })
+  return ns.RouteFill and ns.Mobs and ns.RouteFill.GrindAt({ source = ns.Mobs, size = api.MapSize, level = level, faction = faction, uiMapId = uiMapId, x = x, y = y,
+    killSeconds = killSeconds() })
 end
 
 local function grindSpot(step, ctx)
@@ -708,7 +721,7 @@ local function sideWorth(q, ctx, player, w)
     local info = questInfo(q)
     local Fill, T, holds = ns.RouteFill, ns.Threat, ns.ThreatHolds
     local c = Fill and info and Fill.Candidate(q, api.IsQuestComplete(q) and "turnin" or "complete", info,
-      { look = fillLook(ctx.level), player = player, ctx = ctx })
+      { look = fillLook(ctx.level), player = player, ctx = ctx, killSeconds = killSeconds() })
     local a = not api.IsQuestComplete(q) and holds and holds:Assess(q, ctx.level) or nil
     w.worth[q] = { perMinute = c and c.perMinute or 0, risky = (a and T and a.score >= T.SOLO_MAX * T.WARN_SHARE) or nil }
   end
@@ -737,7 +750,7 @@ local function fill(current, ctx)
   if not (filled and filled.key == key and now - filled.at < Fill.TTL) then
     local spot = Route:Point(current.value)
     local plan = Fill.Plan({ guides = guides, ctx = ctx, state = state, log = log, player = player, look = fillLook(ctx.level),
-      reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, back = world(spot) },
+      killSeconds = killSeconds(), reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, back = world(spot) },
       grindRate(ctx.level, ctx.faction, spot))
     filled = { key = key, at = now, plan = plan }
   end
@@ -779,7 +792,7 @@ function Route:Prioritize(current, ctx, st)
       seconds = function(s)
         local w = world(self:Point(s))
         if not (here and w and w.inst == here.inst) then return nil end
-        return math.sqrt((w.x - here.x) ^ 2 + (w.y - here.y) ^ 2) / Route.WALK_SPEED
+        return legSeconds(math.sqrt((w.x - here.x) ^ 2 + (w.y - here.y) ^ 2), here.indoors)
       end })
     ns.Journal:AppendChanged("route-meanwhile", after and after.step.id or "none", { step = current.value.id, looked = #upcoming,
       why = not after and "far" or nil }, tostring(after and after.step.id) .. "|" .. current.value.id)
@@ -1274,8 +1287,8 @@ function Route:Aim(step, ctx)
   return aim
 end
 
--- Yards a second on foot, and the straight-line yards below which a step is walked without looking for a flight.
--- Basis: judgment (run speed is 7 yd/s; under 800 yards a flight master's detour rarely pays).
+-- Yards a second on foot, and the yards of a walk on foot below whose time a step is reached without looking for a
+-- flight. Basis: judgment (run speed is 7 yd/s; under 800 yards a flight master's detour rarely pays).
 Route.WALK_SPEED, Route.FLY_FROM = 7, 800
 
 local function masterZone(m) return zoneOf(m.point and m.point.uiMapId) end
@@ -1303,16 +1316,18 @@ end
 --- (Guide.WalkYards), so a landing beside the step across a border with no road counts the long way round. It lands at
 --- the stop's own flight master (RoutePort.Priority's `fly.to`), else at the known flight master that makes the trip
 --- shortest. nil when walking is faster (after landing or a hearth), the step is on another continent or within
---- FLY_FROM yards' walk (unless the stop is reached by flight), or no known flight path helps. Once it has weighed the
+--- the time of FLY_FROM yards on foot (unless the stop is reached by flight), or no known flight path helps. Once it has weighed the
 --- flight masters it leaves `flightChoice` = { step (id), masters (weighedLine) }, journaled by Route:Refresh.
 function Route:Flight(step, point)
   local player, target = origin(), world(point)
   if not (player and target and ns.Flights and ns.RouteGuide and target.inst == player.inst) then return nil end
   local pinst, here = player.inst, player.zone
   local crossings, there = travelData().crossings, zoneOf(point.uiMapId)
-  local function walk(from, fromZone, to, toZone) return ns.RouteGuide.WalkYards(crossings, from, fromZone, to, toZone) / Route.WALK_SPEED end
+  local function walk(from, fromZone, to, toZone)
+    return legSeconds(ns.RouteGuide.WalkYards(crossings, from, fromZone, to, toZone), from.indoors)
+  end
   local direct = walk(player, here, target, there)
-  if direct * Route.WALK_SPEED < Route.FLY_FROM and step.trip ~= "fly" then return nil end
+  if direct < Route.FLY_FROM / Route.WALK_SPEED and step.trip ~= "fly" then return nil end
   local F = ns.Flights
   local landings = step.fly and step.fly.to and { F:Master(step.fly.to) } or F:Landings(pinst)
   local m, dest, best = nil, nil, direct
@@ -1661,7 +1676,7 @@ function Route:Realignment(ctx)
         look.seconds = function(s)
           local w = world(self:Point(s))
           if not (player and w and w.inst == player.inst) then return nil end
-          return math.sqrt((w.x - player.x) ^ 2 + (w.y - player.y) ^ 2) / Route.WALK_SPEED
+          return legSeconds(math.sqrt((w.x - player.x) ^ 2 + (w.y - player.y) ^ 2), player.indoors)
         end
       end
       local position, step, why, behind = ns.RoutePort.Realign(steps, ctx, state, look)

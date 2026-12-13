@@ -58,6 +58,8 @@ function ClientApi.OnTaxi() return plain(UnitOnTaxi("player")) == true end
 
 function ClientApi.NewFlightPathText() return ERR_NEWTAXIPATH end
 
+function ClientApi.Indoors() return IsIndoors ~= nil and plain(IsIndoors()) == true end
+
 function ClientApi.PlayerGhost() return plain(UnitIsGhost("player")) == true end
 
 function ClientApi.CorpsePoint()

@@ -340,6 +340,31 @@ describe("Route steps the player cannot do yet", function()
     end)
   end)
 
+  it("offers a quest given only while another is in the log just then, as Nesingwary's chapters are", function()
+    withPrerequisites(function()
+      reset()
+      local betrayal = before[752]
+      before[752] = { name = "Chapter I", single = {}, group = {}, exclusive = {}, parent = 9003 }
+      before[9003] = { name = "The Green Hills of Stranglethorn", single = {}, group = {}, exclusive = {} }
+      game.log[747] = true
+      local function seen()
+        local current = Route:Current()
+        return Route:View(current.value, nil, nil, current.waiting).text
+      end
+      local without = seen()
+      game.log[9003] = true
+      local with = Route:Current().value.text
+      game.log[9003], game.done[9003] = nil, true
+      local after = seen()
+      before[752], before[9003] = betrayal, nil
+      expect({ without, with, after }).to_equal({
+        "Talk to Greatmother Hawkwind - Accept 753 - Chapter I needs The Green Hills of Stranglethorn first",
+        "Talk to Chief Hawkwind",
+        "Talk to Greatmother Hawkwind - Accept 753 - Chapter I is closed: you took The Green Hills of Stranglethorn",
+      })
+    end)
+  end)
+
   it("comes back to the accept once its prerequisite is turned in this session", function()
     withPrerequisites(function()
       reset()

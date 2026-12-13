@@ -428,7 +428,9 @@ function QuestSource:Prerequisites(id)
   local Q = lib and lib.Quest
   local name = Q and Q.Get(id, "name")
   if name == nil then return nil end
-  return { name = name, single = Q.Get(id, "preQuestSingle") or {}, group = Q.Get(id, "preQuestGroup") or {}, exclusive = Q.Get(id, "exclusiveTo") or {} }
+  local parent = Q.Get(id, "parentQuest") or 0
+  return { name = name, single = Q.Get(id, "preQuestSingle") or {}, group = Q.Get(id, "preQuestGroup") or {}, exclusive = Q.Get(id, "exclusiveTo") or {},
+    parent = parent > 0 and parent or nil }
 end
 
 function QuestSource:Followers(id)

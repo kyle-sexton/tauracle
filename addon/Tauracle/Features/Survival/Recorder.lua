@@ -16,7 +16,7 @@ local function attacking(flags) return flag(flags, HOSTILE) or flag(flags, NEUTR
 
 function Recorder:Reset()
   self.ring, self.head, self.count, self.seen = {}, 0, 0, 0
-  self.units, self.unitCount = {}, 0
+  self.units, self.unitCount, self.named = {}, 0, {}
   self.fight = nil
   self.inCombat, self.leftCombat = false, false
 end
@@ -39,6 +39,7 @@ local function push(self, t, kind, who, what, amount, over)
 end
 
 local function remember(self, info)
+  if info and info.name then self.named[info.name] = info end
   if not (info and info.guid) or self.units[info.guid] then return end
   if self.unitCount >= self.MAX_UNITS then self.units, self.unitCount = {}, 0 end
   self.units[info.guid] = info
@@ -50,6 +51,13 @@ function Recorder:See(info) remember(self, info) end
 local function lookUp(self, guid)
   if self.units[guid] or not api.VisibleUnits then return end
   for _, info in ipairs(api.VisibleUnits()) do remember(self, info) end
+end
+
+function Recorder:Named(name)
+  if not self.named[name] and api.VisibleUnits then
+    for _, info in ipairs(api.VisibleUnits()) do remember(self, info) end
+  end
+  return self.named[name]
 end
 
 local function fightAt(self, t)
