@@ -121,9 +121,10 @@ local Route = {}
 
 function Route:Context()
   local safe, choices = ns.Plan:Safe(), ns.RouteChoices
+  local uiMapId, x, y = api.PlayerMapPosition()
   return {
     class = api.PlayerClass(), race = api.PlayerRaceFile(), faction = api.PlayerFaction(), level = state:Level(),
-    game = "FOREVER", gender = api.PlayerGender(), locale = api.Locale(), uiMapId = (api.PlayerMapPosition()),
+    game = "FOREVER", gender = api.PlayerGender(), locale = api.Locale(), uiMapId = uiMapId, x = x, y = y,
     mode = ns.Plan:Mode(), safe = safe, variant = safe and "survival" or "standard",
     skipped = choices and choices:Skipped(), excluded = choices and choices:Excluded(), state = state,
   }

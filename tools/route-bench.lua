@@ -90,6 +90,7 @@ local function run(spec)
     QuestLevel = function(_, q) return questLevel(q) end,
     RequiredLevel = function(_, q) local i = E.info(q) return i and tonumber(i.requiredLevel) end,
     Grey = function(_, q) return Rules.IsGrey(nil, questLevel(q), S.level) end,
+    GreyAt = function(_, q, level) return Rules.IsGrey(nil, questLevel(q), level) end,
     GroupQuests = function() return spec.groups == true end,
   }
   ctx.state = state
@@ -280,6 +281,7 @@ local function run(spec)
   while S.level < spec.to and out.iterations < 30000 do
     out.iterations = out.iterations + 1
     ctx.level, ctx.uiMapId = S.level, zone or spec.startMap
+    if here then ctx.x, ctx.y = api.WorldToMap(here.inst, here.x, here.y, zone) end
     local list = steps or source:StepsFor(ctx)
     local step = Port.Current(list, ctx, state)
     if not step then

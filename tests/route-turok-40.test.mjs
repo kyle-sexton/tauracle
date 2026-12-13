@@ -11,9 +11,11 @@ const state = JSON.parse(readFileSync(TUROK, 'utf8'));
 const ARROW_YARDS = 40;
 const STORE_MAP_SHARE = 0.02;
 const ZONE_LEVELS_ABOVE = 5;
-const MOVING_GIVER = { 5821: { kind: 'accept', why: 'Bodyguard for Hire: Cork Gizelton walks the Gizelton caravan path, and the arrow follows the path' } };
+const MOVING_GIVER = {
+  5821: { kind: 'accept', why: 'Bodyguard for Hire: Cork Gizelton walks the Gizelton caravan path, and the arrow follows the path' },
+  5943: { kind: 'accept', why: 'Gizelton Caravan: Rigger Gizelton walks the same path' },
+};
 const MEASURED_CROSSINGS = 7;
-const GREY_WORK = ['1221@34', '6981@34'];
 const UNPLACED_MAPS = { 2548: 'Riverglades, a Forever zone RXPGuides\' cata map table lacks' };
 
 function questData() {
@@ -118,9 +120,8 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
     assert.ok(crossings.length <= MEASURED_CROSSINGS, `${crossings.length} crossings, pinned at ${MEASURED_CROSSINGS}: lower the pin when the route crosses less; ${crossings.map((s) => `${s.id}@${s.level}`).join(' ')}`);
   });
 
-  await t.test('the only steps the walk takes as done though Port.Element passes them grey are the on-the-way work of grey quests Port.Priority offers (D46: open objectives of quests in the log, grey ones too)', () => {
-    assert.deepEqual(steps.filter((s) => s.greyWork).map((s) => `${s.questId}@${s.level}`), GREY_WORK,
-      'Blueleaf Tubers and The Glowing Shard in Ratchet before the crossing back; a new one is a stop the walk cannot act on by Port.Element');
+  await t.test('the walk leaves no quest in his log to go grey: no on-the-way stop Port.Priority offers (D46) is at grey work', () => {
+    assert.deepEqual(steps.filter((s) => s.greyWork).map((s) => `${s.questId}@${s.level}`), []);
   });
 });
 

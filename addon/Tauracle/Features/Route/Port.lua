@@ -345,6 +345,21 @@ local function walked(step, ctx, state, level)
     and Port.Applies(step, ctx, state)
 end
 
+local function overByQuestLog(step, state)
+  for _, e in ipairs(step.elements) do
+    if not e.questId or (not state:Done(e.questId) and (e.kind == "accept" or state:InLog(e.questId))) then return false end
+  end
+  return true
+end
+
+function Port.Open(step, ctx, state, level)
+  if overByQuestLog(step, state) or not walked(step, ctx, state, level) then return nil end
+  for _, element in ipairs(step.elements) do
+    if Port.Element(element, ctx, state) == "open" then return element end
+  end
+  return nil
+end
+
 local function heldHere(steps, ctx, state, level)
   for _, step in ipairs(steps) do
     if step.near and walked(step, ctx, state, level) then
@@ -397,16 +412,11 @@ end
 local function upcomingAggregate(steps, ctx, state, n, level)
   local out, crossing = {}, nil
   for i, step in ipairs(steps) do
-    if not (step.away and crossing == false) and walked(step, ctx, state, level) then
-      for _, element in ipairs(step.elements) do
-        if Port.Element(element, ctx, state) == "open" then
-          if step.away and crossing == nil then crossing = Port.Crossing(steps, ctx, state, level) end
-          if not step.away or crossing then
-            out[#out + 1] = { step = step, position = i }
-            if #out >= n then return out end
-          end
-          break
-        end
+    if not (step.away and crossing == false) and Port.Open(step, ctx, state, level) then
+      if step.away and crossing == nil then crossing = Port.Crossing(steps, ctx, state, level) end
+      if not step.away or crossing then
+        out[#out + 1] = { step = step, position = i }
+        if #out >= n then return out end
       end
     end
   end

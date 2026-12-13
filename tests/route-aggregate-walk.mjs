@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { defaultFrames } from '../tools/route-audit.mjs';
 import { readForeverFacts } from '../tools/route.mjs';
 import { XP_TO_LEVEL } from '../tools/route-bench.mjs';
 
@@ -43,8 +44,9 @@ local state = {
   Level = function() return S.level end,
   Xp = function() return S.into, NEED[S.level] or 1 end,
   QuestLevel = function(_, q) return QL[q] end,
-  Grey = function(_, q)
-    local l, L = QL[q], S.level
+  Grey = function(self, q) return self:GreyAt(q, S.level) end,
+  GreyAt = function(_, q, L)
+    local l = QL[q]
     if not l then return false end
     local range = L < 40 and (5 + math.floor(L / 10)) or (1 + math.floor(L / 5))
     return l < L - range
@@ -60,7 +62,7 @@ local ctx = { class = class, race = race, faction = faction, game = "FOREVER", g
 local guard = 0
 while S.level < stop and guard < 20000 do
   guard = guard + 1
-  ctx.level, ctx.uiMapId = S.level, S.map
+  ctx.level, ctx.uiMapId, ctx.x, ctx.y = S.level, S.map, S.x, S.y
   local step = Port.Current(source:StepsFor(ctx), ctx, state)
   if not step then
     out.empty = out.empty + 1
@@ -74,7 +76,7 @@ while S.level < stop and guard < 20000 do
         out.crossed = out.crossed or {}
         out.crossed[#out.crossed + 1] = S.level .. " " .. S.map .. ">" .. step.id .. " " .. step.elements[1].kind .. " " .. step.point.uiMapId
       end
-      S.map = step.point.uiMapId
+      S.map, S.x, S.y = step.point.uiMapId, step.point.zx, step.point.zy
     end
     for _, e in ipairs(step.elements) do
       local st = Port.Element(e, ctx, state)
@@ -127,7 +129,16 @@ export async function walkAggregate({ faction, race, cls, k = 2, start = 30, sto
     await lua.doString(`QL = {${Object.entries(levels).map(([id, l]) => `[${id}]=${l}`).join(',')}}`);
     await lua.doString(`__continent = {${[...continents].map(([id, c]) => `[${id}]=${c}`).join(',')}}`);
     await lua.doString(`__startMap = ${startMap}`);
-    await lua.doString('NS = { Boot = { Step = function() end }, ClientApi = { MapContinent = function(id) return __continent[id] end } }');
+    const frames = defaultFrames();
+    const rows = (frames?.ids() ?? []).map((id) => [id, frames.map(id).frame]).filter(([, f]) => f?.inst !== undefined);
+    await lua.doString(`__frame = {${rows.map(([id, f]) => `[${id}]={${f.minX},${f.maxX},${f.minY},${f.maxY},${f.inst}}`).join(',')}}`);
+    await lua.doString(`NS = { Boot = { Step = function() end }, ClientApi = {
+      MapContinent = function(id) return __continent[id] end, MapZone = function(id) return id end,
+      MapToWorld = function(id, x, y)
+        local f = __frame[id]
+        if not (f and x and y) then return nil end
+        return f[4] - x * (f[4] - f[3]), f[2] - y * (f[2] - f[1]), f[5]
+      end } }`);
     for (const rel of ['addon/Tauracle/Features/Route/Filter.lua', 'addon/Tauracle/Features/Route/Port.lua', 'addon/Tauracle/Sources/Aggregate/Adapter.lua']) {
       lua.global.set('__src', read(rel));
       await lua.doString(`assert(load(__src, "@${rel}"))("Tauracle", NS)`);
