@@ -20,7 +20,14 @@ local WEAPON_SKILL = {
   [10] = { 136, "Staves" }, [13] = { 473, "Fist Weapons" }, [15] = { 173, "Daggers" }, [16] = { 176, "Thrown" },
   [18] = { 226, "Crossbows" }, [WAND] = { 228, "Wands" },
 }
-local THRESHOLD = 1.005
+local THRESHOLD = 0.005
+
+local RANGED = { INVTYPE_RANGED = true, INVTYPE_RANGEDRIGHT = true, INVTYPE_THROWN = true }
+local MELEE = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_2HWEAPON = true }
+local ABILITIES = {
+  { spell = 75, slots = RANGED, types = { 2, 3, 18 }, needs = "Auto Shot needs a bow, gun or crossbow" },
+  { spell = 1329, slots = MELEE, types = { 15 }, needs = "Mutilate needs daggers" },
+}
 
 local function contains(list, value)
   for _, v in ipairs(list or {}) do if v == value then return true end end
@@ -73,6 +80,13 @@ local function untrained(info)
   return nil
 end
 
+local function neededElsewhere(info)
+  for _, a in ipairs(ABILITIES) do
+    if a.slots[info.equipLoc] and not contains(a.types, info.subclassId) and api.KnowsSpell(a.spell) then return a.needs end
+  end
+  return nil
+end
+
 local function wrongHandedness(equipLoc)
   if not (ONE_HAND[equipLoc] or equipLoc == "INVTYPE_2HWEAPON") then return false end
   local held = api.EquippedLink(MAIN_HAND) or api.EquippedLink(OFF_HAND)
@@ -87,14 +101,19 @@ local function slotsFor(equipLoc)
   return SLOTS[equipLoc]
 end
 
-local function worn(slots)
+local function offHandScore(item)
+  if item.classId ~= WEAPON or ns.Features:IsOn("gearLevelingWeights") or not api.CanDualWield() then return nil end
+  return ns.Sources:Ask("ItemValue", "OffHandScore", item)
+end
+
+local function worn(slots, scoreOf)
   local held = {}
   for _, slot in ipairs(slots) do
     local link = api.EquippedLink(slot)
     if link then
       local item = ns.ItemReader.Read(unenchanted(link))
       if not item then return nil end
-      local value = score(item)
+      local value = scoreOf(item)
       held[#held + 1] = { value = value and value.value or 0, link = link, item = item }
     end
   end
@@ -107,9 +126,23 @@ local function wandDps(item)
 end
 
 local function settled(v)
-  if not v.usable or v.isUpgrade or v.fromLevel or v.equipped or v.trinket or v.wrongArmor then return true end
+  if not v.usable or v.isUpgrade or v.fromLevel or v.equipped or v.trinket or v.wrongArmor or v.needs then return true end
   if v.wrongHand then return v.score <= v.equippedScore end
   return not (v.effect or v.random or (v.dps or 0) > (v.wornDps or 0))
+end
+
+local function weigh(verdict, value, held, slots, required)
+  verdict.score = value
+  if #held < #slots then
+    verdict.emptySlot, verdict.equippedScore = true, 0
+    return judge(verdict, value > 0, required)
+  end
+  local weakest = held[1]
+  for _, h in ipairs(held) do if h.value < weakest.value then weakest = h end end
+  verdict.equippedScore, verdict.versus = weakest.value, api.ItemName(weakest.link)
+  verdict.wornEffect, verdict.wornDps = weakest.item.effect, wandDps(weakest.item)
+  if weakest.value > 0 then verdict.percent = (value - weakest.value) / weakest.value end
+  return judge(verdict, value - weakest.value > math.abs(weakest.value) * THRESHOLD, required)
 end
 
 local Gear = {}
@@ -128,7 +161,8 @@ local function evaluate(link)
     local label = ns.Sources:Ask("LevelingValue", "Label")
     verdict.scale = label and label.value or verdict.scale
   end
-  verdict.usable = verdict.usable and ask("CanUse", item) ~= false
+  local off = MELEE[info.equipLoc] and info.equipLoc ~= "INVTYPE_2HWEAPON" and offHandScore(item)
+  verdict.usable = verdict.usable and (off ~= nil and off ~= false or ask("CanUse", item) ~= false)
   verdict.effect, verdict.random = item.effect, item.random
   if info.equipLoc == "INVTYPE_TRINKET" or info.equipLoc == "INVTYPE_RELIC" then
     verdict.trinket, verdict.relic = true, info.equipLoc == "INVTYPE_RELIC" or nil
@@ -140,7 +174,7 @@ local function evaluate(link)
   if not armorFrom or armorFrom > (api.PlayerLevel() or 1) then verdict.wrongArmor, verdict.armorFrom = true, armorFrom return verdict end
   verdict.train = untrained(info)
   local slots = wrongHandedness(info.equipLoc) and { MAIN_HAND, OFF_HAND } or slotsFor(info.equipLoc)
-  local held = worn(slots)
+  local held = worn(slots, score)
   if not held then verdict.pending = true return verdict end
   if wrongHandedness(info.equipLoc) then
     verdict.wrongHand, verdict.equipLoc, verdict.equippedScore, verdict.versus = true, info.equipLoc, 0, api.ItemName(held[1].link)
@@ -151,20 +185,24 @@ local function evaluate(link)
     verdict.train, verdict.notYet = "Dual Wield", true
     return verdict
   end
-  for _, h in ipairs(held) do
-    if h.item.link == item.link or (item.unique and h.item.itemId == item.itemId) then verdict.equipped = true return verdict end
+  local heldOff = off and worn({ OFF_HAND }, offHandScore)
+  if off and not heldOff then verdict.pending = true return verdict end
+  for _, side in ipairs({ held, heldOff or {} }) do
+    for _, h in ipairs(side) do
+      if h.item.link == item.link or (item.unique and h.item.itemId == item.itemId) then verdict.equipped = true return verdict end
+    end
   end
+  verdict.needs = neededElsewhere(info)
+  if verdict.needs then return verdict end
   verdict.dps = wandDps(item)
-  if #held < #slots then
-    verdict.emptySlot, verdict.equippedScore = true, 0
-    return judge(verdict, answer.value > 0, required)
+  if not off then return weigh(verdict, answer.value, held, slots, required) end
+  if info.equipLoc ~= "INVTYPE_WEAPONOFFHAND" then
+    weigh(verdict, answer.value, held, slots, required)
+    if verdict.isUpgrade or verdict.fromLevel or info.equipLoc == "INVTYPE_WEAPONMAINHAND" then return verdict end
+    verdict.versus, verdict.percent, verdict.emptySlot, verdict.wornEffect = nil, nil, nil, nil
   end
-  local weakest = held[1]
-  for _, h in ipairs(held) do if h.value < weakest.value then weakest = h end end
-  verdict.equippedScore, verdict.versus = weakest.value, api.ItemName(weakest.link)
-  verdict.wornEffect, verdict.wornDps = weakest.item.effect, wandDps(weakest.item)
-  if weakest.value > 0 then verdict.percent = (answer.value - weakest.value) / weakest.value end
-  return judge(verdict, answer.value > weakest.value * THRESHOLD, required)
+  verdict.offHand = true
+  return weigh(verdict, off.value, heldOff, { OFF_HAND }, required)
 end
 
 function Gear:EvaluateItem(link)

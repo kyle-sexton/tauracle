@@ -160,6 +160,8 @@ describe("Gear tooltip line", function()
     expect(line({ wrongArmor = true, armorFrom = 40, score = 10 })).to_equal("Tauracle: armor for your class from level 40")
     expect(line({ trinket = true, relic = true, score = 0 })).to_equal("Tauracle: relics get no verdict (X)")
     expect(line({ trinket = true, emptySlot = true, score = 0 })).to_equal("Tauracle: trinkets get no verdict, but a slot for it is empty (X)")
+    expect(line({ needs = "Auto Shot needs a bow, gun or crossbow", score = 9 })).to_equal("Tauracle: not an upgrade: Auto Shot needs a bow, gun or crossbow")
+    expect(line({ offHand = true, isUpgrade = true, percent = 0.5, versus = "Dirk", score = 9 })).to_equal("Tauracle: upgrade +50.0% vs Dirk in the off hand (X)")
     expect(line({ train = "Dual Wield", notYet = true, score = 9 })).to_equal("Tauracle: train Dual Wield to use this (X)")
   end)
 

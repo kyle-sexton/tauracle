@@ -38,16 +38,17 @@ ns.PawnScales = {
   [1] = { [2] = { Strength = 2, MeleeDps = 4, MeleeMinDamage = 1, MeleeMaxDamage = 1 } },
   [7] = { [1] = { Strength = 1, MeleeDps = 3, IsOffHand = IGNORE } },
   [8] = { [3] = { Intellect = 1 } },
+  [4] = { [2] = { Agility = 1, MeleeDps = 6, IsOffHand = IGNORE }, [0] = { Agility = 1, MeleeDps = 1, MeleeSpeed = -20, SpeedBaseline = 2, IsShield = IGNORE } },
 }
 local ANY_ARMOR, ANY_WEAPON = { 0, 1, 2, 3, 4, 6 }, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18, 19 }
 local function plan(class, spec, name, armor)
   return { scale = { class = class, spec = spec, name = name }, usable = { armor = armor or ANY_ARMOR, weapons = ANY_WEAPON },
     sourcePriority = { ItemValue = { Score = { "Pawn" } } } }
 end
-ns.GeneratedPlan = { defaults = { [11] = 2, [3] = 2, [1] = 2, [7] = 1, [8] = 3 }, plans = {
+ns.GeneratedPlan = { defaults = { [11] = 2, [3] = 2, [1] = 2, [7] = 1, [8] = 3, [4] = 2 }, plans = {
   [11] = { [2] = plan(11, 2, "Feral (Damage)", { 0, 1, 2, 8 }), [3] = plan(11, 3, "Feral (Tank)", { 0, 1, 2 }) },
   [3] = { [2] = plan(3, 2, "Marksmanship") }, [1] = { [2] = plan(1, 2, "Fury") }, [7] = { [1] = plan(7, 1, "Enhancement", { 0, 2, 3, 6 }) },
-  [8] = { [3] = plan(8, 3, "Frost", { 0, 1 }) },
+  [8] = { [3] = plan(8, 3, "Frost", { 0, 1 }) }, [4] = { [2] = plan(4, 2, "Combat", { 0, 1, 2 }) },
 } }
 -- The best-armor table as tools/plan.mjs compiles it: class -> armor subclass id -> level.
 ns.GeneratedPlan.bestArmor = {}
@@ -57,7 +58,7 @@ for class, c in pairs(__bestArmor.classes) do
     ns.GeneratedPlan.bestArmor[class][({ Cloth = 1, Leather = 2, Mail = 3, Plate = 4 })[name]] = from
   end
 end
-local CLASS = { [11] = "DRUID", [3] = "HUNTER", [1] = "WARRIOR", [7] = "SHAMAN", [8] = "MAGE" }
+local CLASS = { [11] = "DRUID", [3] = "HUNTER", [1] = "WARRIOR", [7] = "SHAMAN", [8] = "MAGE", [4] = "ROGUE" }
 local classId, level = 11, 30
 api.PlayerClassId = function() return classId end
 api.PlayerClass = function() return CLASS[classId] end
@@ -65,6 +66,8 @@ api.PlayerLevel = function() return level end
 local dualWields, skills = true, {}
 api.CanDualWield = function() return dualWields end
 api.SkillRank = function(line) return skills[line] end
+local knows = {}
+api.KnowsSpell = function(id) return knows[id] == true end
 
 local A, W = 4, 2
 local items = {
@@ -100,6 +103,9 @@ local items = {
     lines = { { left = "Ranged Sword" }, { left = "10 - 20 Damage", right = "Speed 2.00" } } },
   [65] = { name = "Off-hand Blade", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20 } },
   [66] = { name = "Shield", loc = "INVTYPE_SHIELD", class = A, sub = 6, stats = { ITEM_MOD_STRENGTH_SHORT = 1 } },
+  [67] = { name = "Slow Sword", loc = "INVTYPE_WEAPON", class = W, sub = 7, stats = {}, lines = { { left = "27 - 33 Damage", right = "Speed 3.00" } } },
+  [68] = { name = "Fast Dagger", loc = "INVTYPE_WEAPON", class = W, sub = 15, stats = {}, lines = { { left = "10 - 14 Damage", right = "Speed 1.50" } } },
+  [69] = { name = "Left Blade", loc = "INVTYPE_WEAPONOFFHAND", class = W, sub = 7, stats = {}, lines = { { left = "8 - 10 Damage", right = "Speed 1.50" } } },
   [70] = { name = "Proc Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = { ITEM_MOD_AGILITY_SHORT = 1 },
     lines = { { left = "Equip: When struck in combat has a 5% chance to heal you." } } },
   [71] = { name = "Suffix Chest", loc = "INVTYPE_CHEST", class = A, sub = 2, stats = {}, lines = { { left = "<Random additional stats>" } } },
@@ -371,6 +377,42 @@ describe("Gear service, armor and handedness", function()
   it("scores a weapon from its tooltip damage range and speed when the stats carry no DPS", function()
     as(1) wear({})
     expect(G:EvaluateItem(link(64)).score).to_equal(60)
+  end)
+end)
+
+describe("Gear service, off hand and abilities", function()
+  it("weighs a rogue's off hand on the scale made for it, where a fast weapon beats a harder-hitting slow one", function()
+    as(4) wear({ [16] = 67, [17] = 67 })
+    local v = G:EvaluateItem(link(68))
+    expect({ v.offHand, v.isUpgrade, v.score, v.equippedScore }).to_equal({ true, true, 18, -10 })
+    wear({ [16] = 68, [17] = 68 })
+    v = G:EvaluateItem(link(67))
+    expect({ v.offHand or false, v.isUpgrade, v.versus }).to_equal({ false, true, "Fast Dagger" })
+    expect(G:EvaluateItem(link(68)).equipped).to_equal(true)
+    wear({ [16] = 67, [17] = 68 })
+    expect(G:EvaluateItem(link(68)).equipped).to_equal(true)
+    wear({ [16] = 67 })
+    v = G:EvaluateItem(link(69))
+    expect({ v.usable, v.isUpgrade, v.emptySlot }).to_equal({ true, true, true })
+    dualWields = false
+    v = G:EvaluateItem(link(68))
+    dualWields = true
+    expect(v.isUpgrade).to_equal(false)
+  end)
+
+  it("offers no weapon that a known ability cannot be used with: Auto Shot with a thrown weapon, Mutilate without daggers", function()
+    as(3) wear({ [18] = 52 })
+    knows = { [75] = true }
+    expect(G:EvaluateItem(link(52)).equipped).to_equal(true)
+    wear({})
+    expect({ G:EvaluateItem(link(52)).isUpgrade, G:EvaluateItem(link(52)).needs, G:EvaluateItem(link(51)).isUpgrade })
+      .to_equal({ false, "Auto Shot needs a bow, gun or crossbow", true })
+    as(4) wear({ [16] = 68 })
+    knows = { [1329] = true }
+    local sword = G:EvaluateItem(link(67))
+    knows = {}
+    expect({ sword.isUpgrade, sword.needs }).to_equal({ false, "Mutilate needs daggers" })
+    expect(G:EvaluateItem(link(67)).isUpgrade).to_equal(true)
   end)
 end)
 

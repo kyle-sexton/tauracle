@@ -70,26 +70,41 @@ end
 
 local SPEEDS = { Speed = true, MeleeSpeed = true, MainHandSpeed = true, OffHandSpeed = true, OneHandSpeed = true, TwoHandSpeed = true, RangedSpeed = true }
 
-local function weights()
+local OFF_HAND_SPEC = 0
+
+local function weights(spec)
   local scale = ns.Plan:Get().scale
-  return scale and ns.PawnScales and ns.PawnScales[scale.class] and ns.PawnScales[scale.class][scale.spec]
+  return scale and ns.PawnScales and ns.PawnScales[scale.class] and ns.PawnScales[scale.class][spec or scale.spec]
+end
+
+
+local function total(item, w)
+  local sum = 0
+  for stat, amount in pairs(pawnStats(item)) do
+    local weight = w[stat]
+    if weight then
+      if weight <= IGNORE then return 0 end
+      if SPEEDS[stat] and w.SpeedBaseline then amount = amount - w.SpeedBaseline end
+      sum = sum + weight * amount
+    end
+  end
+  return sum
 end
 
 local ItemValue = {}
 
 function ItemValue:Score(item)
   local w = weights()
+  return w and total(item, w) or nil
+end
+
+function ItemValue:OffHandScore(item)
+  local w = weights(OFF_HAND_SPEC)
   if not w then return nil end
-  local total = 0
-  for stat, amount in pairs(pawnStats(item)) do
-    local weight = w[stat]
-    if weight then
-      if weight <= IGNORE then return 0 end
-      if SPEEDS[stat] and w.SpeedBaseline then amount = amount - w.SpeedBaseline end
-      total = total + weight * amount
-    end
+  for stat in pairs(pawnStats(item)) do
+    if w[stat] and w[stat] <= IGNORE then return nil end
   end
-  return total
+  return total(item, w)
 end
 
 function ItemValue:CanUse(item)
