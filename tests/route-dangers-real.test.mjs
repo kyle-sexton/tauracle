@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { addonRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { auditFaction, defaultFrames, toLua } from '../tools/route-audit.mjs';
-import { defaultStoreDir, readAbsentMobs } from '../tools/data.mjs';
+import { defaultStoreDir, readAbsentMobs, readGroupedMobs } from '../tools/data.mjs';
 
 const frames = defaultFrames();
 const storeNpcs = join(defaultStoreDir, 'npc.jsonl');
@@ -18,6 +18,21 @@ const INNKEEPER = 128;
 const innkeepers = () => readFileSync(storeNpcs, 'utf8').split('\n').filter((l) => l.includes('"npcFlags"')).map((l) => JSON.parse(l).fields)
   .filter((f) => f.extra.npcFlags & INNKEEPER && f.spawns?.length && f.extra.react)
   .map((f) => ({ name: f.name, map: f.spawns[0].uiMapId, x: f.spawns[0].x / 100, y: f.spawns[0].y / 100, react: f.extra.react }));
+
+/** { [map]: { [npcId]: true } } for each mob the quest database spawns once on the map, with every sighting there within 3% of that spawn: one creature, unless listed as coming in groups. */
+function spawnedOnce() {
+  const out = {}, grouped = readGroupedMobs();
+  for (const line of readFileSync(storeNpcs, 'utf8').split('\n').filter((l) => l.includes('"questie"'))) {
+    const { id, fields, conflicts = [] } = JSON.parse(line);
+    if (grouped.has(id)) continue;
+    const spawns = conflicts.find((c) => c.field === 'spawns')?.values.questie ?? [];
+    for (const [map, seen] of Object.entries(Object.groupBy(fields.spawns ?? [], (s) => s.uiMapId))) {
+      const here = spawns.filter((s) => s.uiMapId === Number(map));
+      if (here.length === 1 && seen.every((s) => Math.hypot(s.x - here[0].x, s.y - here[0].y) <= 3)) (out[map] ??= {})[id] = true;
+    }
+  }
+  return out;
+}
 
 /** Each step some character of the faction walks, with the line its point gives a warrior of the level the step opens at. */
 const LINES = `
@@ -57,7 +72,11 @@ for _, r in ipairs(__routes) do
         if line then
           local w, h = api.MapSize(p.uiMapId)
           local pull = ns.Threat.Standing({ spot = p, width = w, height = h, level = level, faction = __faction, source = ns.Mobs, targets = ns.Facade.Route:Targets(s, ctx) })
-          for _, add in ipairs(pull.adds) do if roaming(add.mob) then crowd = add.mob.name end end
+          local once, counted = __once[p.uiMapId] or {}, { [pull.target.id] = 1 }
+          for _, add in ipairs(pull.adds) do
+            counted[add.mob.id] = (counted[add.mob.id] or 0) + 1
+            if roaming(add.mob) or (once[add.mob.id] and counted[add.mob.id] > 1) then crowd = add.mob.name end
+          end
         end
         __rows[#__rows + 1] = { source = r.source, guide = g.name, step = i, questId = e.questId, kind = e.kind, level = level, line = line, name = name, crowd = crowd,
           map = p and p.uiMapId, x = p and p.x, y = p and p.y, starting = p and starting[p.uiMapId] or nil }
@@ -74,15 +93,18 @@ for _, t in ipairs(__inns) do
   end
 end
 __absent = {}
-for _, id in ipairs(__ids) do __absent[tostring(id)] = ns.Mobs:Spawns(id) and #ns.Mobs:Spawns(id) or 0 end`;
+for _, id in ipairs(__ids) do __absent[tostring(id)] = ns.Mobs:Spawns(id) and #ns.Mobs:Spawns(id) or 0 end
+__sethir = __env.holds:Assess(2242, 11) or {}`;
 
 const read = {};
 const linesOf = (faction) => (read[faction] ??= auditFaction(faction, { frames, then: async (lua) => {
   const side = faction === 'Horde' ? 1 : 0;
   await lua.doString(`__ids = {${[89, 217049, ...readAbsentMobs()].join(',')}}`);
   await lua.doString(`__inns = ${toLua(innkeepers().filter((i) => i.react[side] === 1))}`);
+  await lua.doString(`__once = ${toLua(spawnedOnce())}`);
   await lua.doString(LINES);
-  return { rows: await globalAsJson(lua, '__rows'), standing: await globalAsJson(lua, '__absent'), towns: await globalAsJson(lua, '__towns') };
+  return { rows: await globalAsJson(lua, '__rows'), standing: await globalAsJson(lua, '__absent'), towns: await globalAsJson(lua, '__towns'),
+    sethir: await globalAsJson(lua, '{ held = __sethir.held, text = __sethir.text }') };
 } }));
 
 for (const faction of ['Horde', 'Alliance']) {
@@ -96,7 +118,7 @@ for (const faction of ['Horde', 'Alliance']) {
       assert.deepEqual(named.filter((r) => /^(Infernal|Mirror Image|Minion of Omen|Omen|Anachronos)$/.test(r.name)), []);
       assert.ok(named.filter((r) => r.name === 'The Windreaver').length <= 5, 'one roaming rare elite is named only at its spawn');
       assert.deepEqual(named.filter((r) => /level (9999|-|0)/.test(r.line)), []);
-      assert.deepEqual(named.filter((r) => r.crowd), [], 'one creature listed at several points is no add');
+      assert.deepEqual(named.filter((r) => r.crowd), [], 'one creature, spawned once or listed at several points, is counted once');
     }
     assert.deepEqual(Object.entries(standing).filter(([, n]) => n), [], 'Infernal, Mirror Image and the absent list stand nowhere');
   });
@@ -124,4 +146,12 @@ test('Alliance: the step that sends the player to kill Hogger names him', { skip
   const hunt = rows.filter((r) => r.questId === 176 && r.kind === 'complete');
   assert.ok(hunt.length > 1);
   assert.deepEqual(hunt.filter((r) => r.name !== 'Hogger'), []);
+});
+
+test('Alliance: a mob that comes in groups keeps its warnings, though the quest database lists one spawn', { skip: missing('Alliance') }, async () => {
+  const { rows, sethir } = await linesOf('Alliance');
+  assert.ok(sethir.held && /with \d+ Minion of Sethir/.test(sethir.text), `quest 2242 at 11: ${sethir.text}`);
+  const water = rows.filter((r) => r.questId === 6122 && r.kind === 'complete');
+  assert.ok(water.length > 1);
+  assert.deepEqual(water.filter((r) => !/^Stormscale .* and \d+ more nearby$/.test(r.line ?? '')), []);
 });

@@ -61,5 +61,22 @@
       "reason": "The flight masters' Enraged Wyvern, Felbat, Gryphon and Hippogryph (level 55): the store has no loot for any and sights them over many zones, 285 of their 329 points within 5 map percent of a flight master, and the one source of standing spawns places none. They read as the guards a flight master calls when attacked; the master, counted where he stands, keeps the spot's danger.",
       "check": "UNVERIFIED in game: target-scan beside the other side's flight master (as the Horde Bera Stonehammer in Tanaris, as the Alliance Gringer in Stranglethorn Vale) before anyone attacks; an Enraged flight mount standing there puts its id back."
     }
+  ],
+  "grouped": [
+    {
+      "ids": [6911],
+      "reason": "Minion of Sethir: the quest database lists one spawn, but player comments on Sethir the Ancient's page (6909) say attacking him makes 4 to 6 minions spawn, and one on the minion's own page tells of about 6 or more attacking at once.",
+      "check": "UNVERIFIED in game: in Teldrassil at 37.5,23.7, attack Sethir the Ancient and count the minions; a single one takes 6911 off this list."
+    },
+    {
+      "ids": [12321],
+      "reason": "Stormscale Toxicologist: the quest database lists one spawn, but player comments on the NPC's page speak of several that spawn only during quest 6122, when the vial is filled at the cave entrance.",
+      "check": "UNVERIFIED in game: on quest 6122 in Darkshore, fill the vial and count the Toxicologists that come; a single one takes 12321 off this list."
+    },
+    {
+      "ids": [11560],
+      "reason": "Centaur Spectre: the quest database lists one spawn, but a player comment on the NPC's page says to be ready to fight 5 or 6 at once when the box of quest 6134 is placed.",
+      "check": "UNVERIFIED in game: on quest 6134 in Desolace, place the box and count the spectres; a single one takes 11560 off this list."
+    }
   ]
 }

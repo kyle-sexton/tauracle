@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildData, compileMobs, readAbsentMobs, summonNames } from '../tools/data.mjs';
+import { buildData, compileMobs, readAbsentMobs, readGroupedMobs, summonNames } from '../tools/data.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
 const ZONES = [
@@ -171,16 +171,18 @@ test('a mob stands at as many points as it has creatures: a roaming elite at its
   for (const [name, [classification, seen, spawned], kept] of CASES) assert.equal(pointsKept(classification, seen, spawned), kept, name);
 });
 
+/** Where compileMobs stands a mob of `classification`, as "map:x,y"; `walk` is its patrol on map 1443. */
+function stands(classification, seen, spawned, walk, grouped) {
+  const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 60, minLevel: 60, extra: { classification, react: [-1, -1] }, spawns: seen }),
+    conflicts: [{ field: 'spawns', values: { questie: spawned } }] }], { patrols: new Map(walk ? [[7, [{ uiMapId: 1443, points: walk }]]] : []), grouped });
+  const digit = (c) => DIGITS.indexOf(c);
+  return Object.entries(maps).flatMap(([map, m]) => Object.entries(m.cells).flatMap(([key, packed]) => packed.match(/..../g)
+    .map((c) => `${map}:${Math.floor(key / 21) * 5 + digit(c[2]) / 10},${(key % 21) * 5 + digit(c[3]) / 10}`))).sort();
+}
+
 test('a spawn neither its map\'s sightings nor the mob\'s walk bear out gives way to the nearest of them', () => {
   const at = (x, y, uiMapId = 1443) => ({ uiMapId, x, y });
   const camp = [at(10, 50), at(12, 50), at(14, 50), at(16, 50), at(18, 50), at(20, 50)];
-  const stands = (seen, spawned, walk) => {
-    const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 60, minLevel: 60, extra: { classification: 1, react: [-1, -1] }, spawns: seen }),
-      conflicts: [{ field: 'spawns', values: { questie: spawned } }] }], { patrols: new Map(walk ? [[7, [{ uiMapId: 1443, points: walk }]]] : []) });
-    const digit = (c) => DIGITS.indexOf(c);
-    return Object.entries(maps).flatMap(([map, m]) => Object.entries(m.cells).flatMap(([key, packed]) => packed.match(/..../g)
-      .map((c) => `${map}:${Math.floor(key / 21) * 5 + digit(c[2]) / 10},${(key % 21) * 5 + digit(c[3]) / 10}`))).sort();
-  };
   const CASES = [
     ['a spawn beside a sighting stays', camp, [at(19, 51)], ['1443:19,51']],
     ['a spawn in a town nobody saw it in moves to the camp', camp, [at(60, 53)], ['1443:20,50']],
@@ -188,7 +190,23 @@ test('a spawn neither its map\'s sightings nor the mob\'s walk bear out gives wa
     ['each spawn is judged alone', [...camp, ...camp.map((s) => at(s.x, 90))], [at(10, 50), at(60, 53)], ['1443:10,50', '1443:20,50']],
     ['a spawn on a map where it was never seen has nothing against it', camp, [at(47, 86, 1459)], ['1459:47,86']],
   ];
-  for (const [name, seen, spawned, kept, walk] of CASES) assert.deepEqual(stands(seen, spawned, walk), kept, name);
+  for (const [name, seen, spawned, kept, walk] of CASES) assert.deepEqual(stands(1, seen, spawned, walk), kept, name);
+});
+
+test('an ordinary mob spawned once on a map stands there once when all its sightings lie near that spawn', () => {
+  const at = (x, y, uiMapId = 1443) => ({ uiMapId, x, y });
+  const corners = [at(43.4, 45.4), at(43.4, 45.6), at(43.6, 45.4), at(43.6, 45.6)];
+  const CASES = [
+    ['four sightings round one spawn', corners, [at(43.5, 45.5)], ['1443:43.5,45.5']],
+    ['a short walk round one spawn', [at(43, 45), at(45.9, 45)], [at(43, 45)], ['1443:43,45']],
+    ['a camp seen further off than its one listed spawn', [...corners, at(47, 45.5)], [at(43.5, 45.5)], ['1443:43.4,45.4', '1443:43.4,45.6', '1443:43.6,45.4', '1443:43.6,45.6', '1443:47,45.5']],
+    ['two spawns there', [at(43, 45), at(43, 46), at(43, 47)], [at(43, 45), at(43, 47)], ['1443:43,45', '1443:43,46', '1443:43,47']],
+    ['each map by its own spawns', [...corners, at(10, 10, 1441), at(11, 10, 1441)], [at(43.5, 45.5), at(10, 10, 1441), at(11, 10, 1441)], ['1441:10,10', '1441:11,10', '1443:43.5,45.5']],
+    ['a spawn listed only on another map', [at(43, 45), at(43, 46)], [at(43, 45, 1441)], ['1443:43,45', '1443:43,46']],
+  ];
+  for (const [name, seen, spawned, kept] of CASES) assert.deepEqual(stands(0, seen, spawned), kept, name);
+  assert.equal(stands(0, corners, [at(43.5, 45.5)], undefined, new Set([7])).length, 4, 'a mob listed as coming in groups keeps its sightings');
+  assert.deepEqual([...readGroupedMobs()], [6911, 12321, 11560]);
 });
 
 test('a mob seen at several points that no source spawns, nobody has looted and no quest asks for is no standing mob', () => {
