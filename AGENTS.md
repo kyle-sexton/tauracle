@@ -39,7 +39,7 @@ Machine settings live in `tauracle.config.json` (git-ignored); start from `taura
 - Reference a function listed in `tools/acting-apis.json` `apis` only as a bare call to an approved `automation` entry, made from the one ClientApi file that entry maps to; that excludes storing or passing it, reading it through `_G`, and quoting its name. The scan in `npm test` fails on anything else.
 - The game runs Lua 5.1; the tests run Lua 5.4. Write 5.1 only; the lint rejects 5.2+ syntax.
 - Only `Core/ClientApi/<Area>.lua` calls game APIs (one area file per concern, all filling `ns.ClientApi`); slices read data through their port.
-- A spec names the addon files it needs with `-- loads: <path>` lines.
+- A spec names the addon files it needs with `-- loads: <path>` lines; the spec runner (`tests/run-lua-specs.test.mjs`) loads only the files listed there.
 - The comment lint runs only in the lefthook pre-commit hook; this private repo has no CI workflow for it (owner decision: a workflow would bill hosted Actions minutes).
 - Game facts (spells, forms, talents, XP, quests, items) come from Forever data (`data/forever/`, SavedVariables, Blizzard Forever notes) and verified consensus research; Classic 1.12 behavior is never evidence. Mark anything unsettled UNVERIFIED with its in-game check.
 - A bar, macro or layout change is ready only after it passes on the owner's real character data (SavedVariables, `macros-cache.txt`), not just fixture specs.
