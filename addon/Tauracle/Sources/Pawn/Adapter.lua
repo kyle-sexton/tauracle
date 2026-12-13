@@ -77,7 +77,6 @@ local function weights(spec)
   return scale and ns.PawnScales and ns.PawnScales[scale.class] and ns.PawnScales[scale.class][spec or scale.spec]
 end
 
-
 local function total(item, w)
   local sum = 0
   for stat, amount in pairs(pawnStats(item)) do
