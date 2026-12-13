@@ -1015,9 +1015,28 @@ end
 
 local WIDEN_REACH = 200
 
+local function fightable(o)
+  local top, able, over = (api.PlayerLevel() or 60) + ns.RoutePort.REALIGN_RED, {}, false
+  for _, id in ipairs(#(o.npcs or {}) > 1 and o.npcs or {}) do
+    local npc = npcInfo(id)
+    if npc and #npc.points > 0 then
+      if (npc.minLevel or 0) > top then over = true else able[#able + 1] = npc end
+    end
+  end
+  return over and #able > 0 and able or nil
+end
+
 local function itemPlaces(o, src, guideZone, guideWorld)
   local rows = src and ((src.kind == "object" and src.objects) or (src.kind == "npc" and src.npcs))
-  local out = {}
+  local out, able = {}, fightable(o)
+  if able then
+    for _, list in ipairs({ able, o.objects or {} }) do
+      for _, row in ipairs(list) do
+        for _, p in ipairs(row.points or {}) do out[#out + 1] = place(p, row.name, o.kind == "item" and o.name or nil) end
+      end
+    end
+    return out, nil
+  end
   if rows then
     for _, row in ipairs(rows) do
       for _, p in ipairs(row.points or {}) do out[#out + 1] = place(p, row.name, o.name) end
@@ -1188,6 +1207,19 @@ end
 local WORK_POINTS = 60
 local elsewhere = {}
 
+local function indoorsOnly(o)
+  for _, p in ipairs(o.points or {}) do if p.x >= 0 and p.y >= 0 then return false end end
+  return #(o.points or {}) > 0
+end
+
+local function needsDungeon(info, log)
+  if state:GroupQuests() then return false end
+  for i, o in ipairs(info and info.objectives or {}) do
+    if not (log[i] and log[i].finished) and indoorsOnly(o) then return true end
+  end
+  return false
+end
+
 openWork = function(player, current, ctx, w)
   local out = {}
   if not (player and ns.Facade.Quests) then return out end
@@ -1199,6 +1231,7 @@ openWork = function(player, current, ctx, w)
       local info = questInfo(id)
       local log = api.QuestObjectives(id)
       local best, bestYards, talk = nil, math.huge, false
+      local shut = needsDungeon(info, log)
       local function consider(point, name)
         local w = world(point)
         if w and w.inst == player.inst then
@@ -1216,7 +1249,8 @@ openWork = function(player, current, ctx, w)
           end
         end
       end
-      if not best and ns.GeneratedRoute then
+      if shut then best = nil end
+      if not best and not shut and ns.GeneratedRoute then
         local key = tostring(ctx.variant) .. ":" .. id
         elsewhere[key] = elsewhere[key] or ns.RoutePort.Elsewhere(ns.GeneratedRoute.guides, ctx, id)
         for _, s in ipairs(elsewhere[key]) do
@@ -1616,6 +1650,13 @@ function Route:View(step, ctx, st, waiting, note)
     if not within then said[#said + 1] = part end
   end
   parts = said
+  if #parts == 0 then
+    for _, e in ipairs(step.elements) do
+      local name = e.kind == "complete" and e.questId and ns.RoutePort.Element(e, ctx, st) == "open" and questName(e.questId)
+      local finish = name and "Finish " .. name
+      if finish and parts[#parts] ~= finish then parts[#parts + 1] = finish end
+    end
+  end
   local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason }
   local point = self:Point(step)
   if point then
