@@ -24,7 +24,7 @@ Threat.BASIS = {
   scaled = "judgment: an NPC whose data spans more than 5 levels (a totem, minion or scaled spawn: Imp Minion 10-58) takes the level of the mob it stands by, kept within its range; UNVERIFIED on Forever (target one by a known mob)",
   friendly = "data: a kill-credit NPC the store marks friendly to the player's faction is spoken to or used, not fought",
   rare = "judgment: a rare or rare elite is one creature over all its listed spawn points, so it is no add beside a target; UNVERIFIED on Forever (visit a rare's listed points: at most one holds it)",
-  standing = "judgment: what stands on a spot is the pull of the heaviest mob that reaches it; one creature listed at several points (a rare, a rare elite, a boss) is likely at another",
+  standing = "judgment: what stands on a spot is the pull of the heaviest mob that reaches it; one creature listed at several points (a rare, a rare elite, a boss, a mob whose level no source knows) is likely at another; a step names it past SOLO_MAX times the tank share, whatever the goal: the fast goal takes a bigger pull and is still told of it",
   slot = "data: two NPCs Wowhead lists on one spawn point, to the tenth of a percent, share that slot (QuestieDB never lists them together); one stands there, and none where a unique target stands; UNVERIFIED on Forever (look at a shared point: one creature)",
   easiest = "judgment: an objective any of several mobs fills is done on the one with the lightest typical pull",
 }
@@ -147,25 +147,30 @@ function Threat.Pull(input)
   return { target = target, adds = adds }
 end
 
-local ONE_CREATURE = { rare = true, rareelite = true, boss = true }
+Threat.UNKNOWN_LEVEL = 9999
+
+local RANKED_ALONE = { rare = true, rareelite = true, boss = true }
+local function oneCreature(mob) return RANKED_ALONE[mob.rank] or mob.maxLevel == Threat.UNKNOWN_LEVEL end
 
 function Threat.Standing(input)
   local source, spot, w, h, level = input.source, input.spot, input.width, input.height, input.level
-  local npc, heaviest
+  local npc, heaviest, stands
   local function consider(npcId, yards)
     local mob = source:Mob(npcId)
     local at = mob and Threat.Level(mob, level)
     if not hostile(mob, input.faction) or yards > Threat.Aggro(at, level) then return end
     local heavy = weight(mob, at)
     if heaviest and heavy <= heaviest then return end
-    if ONE_CREATURE[mob.rank] and source.Spawns and #(source:Spawns(npcId) or {}) > 1 then return end
-    npc, heaviest = npcId, heavy
+    if oneCreature(mob) and source.Spawns and #(source:Spawns(npcId) or {}) > 1 then return end
+    npc, heaviest, stands = npcId, heavy, at
   end
   for _, s in ipairs(source:Near(spot.uiMapId, spot.x, spot.y, Threat.AGGRO_MAX / w, Threat.AGGRO_MAX / h) or {}) do
     consider(s.npcId, math.sqrt(((s.x - spot.x) * w) ^ 2 + ((s.y - spot.y) * h) ^ 2))
   end
   for _, p in ipairs(patrolsNear(input, {})) do consider(p.npcId, p.yards) end
-  return npc and Threat.Pull({ target = npc, spot = spot, width = w, height = h, level = level, faction = input.faction, source = source })
+  local pull = npc and Threat.Pull({ target = npc, spot = spot, width = w, height = h, level = level, faction = input.faction, source = source }) or nil
+  if pull and pull.target.maxLevel ~= stands then pull.target = setmetatable({ maxLevel = stands }, { __index = pull.target }) end
+  return pull
 end
 
 function Threat.PullScore(pull, level)
@@ -222,6 +227,14 @@ function Threat.Warning(pull, level, back)
   end
   if first then return text .. " P" .. string.sub(first, 2) .. "." end
   return text .. ": start it at full health."
+end
+
+local RANK_WORDS = { normal = "", rareelite = " rare elite" }
+
+function Threat.Nearby(pull)
+  local t = pull.target
+  return string.format("%s (level %s%s)%s nearby", t.name, t.maxLevel == Threat.UNKNOWN_LEVEL and "??" or tostring(t.maxLevel), RANK_WORDS[t.rank] or (" " .. t.rank),
+    #pull.adds > 0 and (" and " .. #pull.adds .. " more") or "")
 end
 
 function Threat.Around(input)

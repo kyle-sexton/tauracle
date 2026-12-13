@@ -362,6 +362,8 @@ describe("What stands on a spot: the pull of the most dangerous mob that reaches
   MOBS[30] = { id = 30, name = "Bloodfury Ripper", minLevel = 30, maxLevel = 30, rank = "elite", family = "Harpy", react = { Horde = "hostile", Alliance = "hostile" } }
   MOBS[31] = { id = 31, name = "Windreaver", minLevel = 60, maxLevel = 60, rank = "rareelite", family = "Elemental", react = { Horde = "hostile", Alliance = "hostile" } }
   MOBS[32] = { id = 32, name = "World Ender", minLevel = 63, maxLevel = 63, rank = "boss", family = "Demon", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[33] = { id = 33, name = "Nightmare Keeper", minLevel = 9999, maxLevel = 9999, rank = "elite", family = "Humanoid", react = { Horde = "hostile", Alliance = "hostile" } }
+  MOBS[34] = { id = 34, name = "Scaled Panther", minLevel = 20, maxLevel = 43, rank = "normal", family = "Cat", react = { Horde = "hostile", Alliance = "hostile" } }
   local function on(spawns, o)
     o = o or {}
     local i = input(spawns, o.level or 28, o.faction)
@@ -382,6 +384,7 @@ describe("What stands on a spot: the pull of the most dangerous mob that reaches
     { "a rare elite with one spawn point is there", on({ { 31, 0.52, 0.5 } }), { "Windreaver" } },
     { "one creature over several spawn points is likely at another: a rare elite", on({ { 31, 0.52, 0.5 }, { 31, 0.9, 0.9 }, { 3, 0.503, 0.5 } }), { "Galak Mauler" } },
     { "and a boss", on({ { 32, 0.52, 0.5 }, { 32, 0.9, 0.9 } }), nil },
+    { "nor is a mob whose level no source knows", on({ { 33, 0.52, 0.5 }, { 33, 0.9, 0.9 } }), nil },
     { "an elite whose walk passes", on({ { 30, 0.9, 0.9 } }, { patrols = { { 30, 0.4, 0.51, 0.6, 0.51 } } }), { "Bloodfury Ripper" } },
   }
   for _, c in ipairs(CASES) do
@@ -392,4 +395,13 @@ describe("What stands on a spot: the pull of the most dangerous mob that reaches
       expect(got).to_equal(c[3])
     end)
   end
+
+  it("a mob that scales stands at the player's level, kept within its range", function()
+    local pull = T.Standing(on({ { 34, 0.5, 0.5 } }))
+    expect({ pull.target.maxLevel, T.PullScore(pull, 28), T.Nearby(pull) }).to_equal({ 28, 1, "Scaled Panther (level 28) nearby" })
+  end)
+
+  it("says ?? for a level no source knows", function()
+    expect(T.Nearby(T.Standing(on({ { 33, 0.5, 0.5 } })))).to_equal("Nightmare Keeper (level ?? elite) nearby")
+  end)
 end)

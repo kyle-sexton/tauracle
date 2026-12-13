@@ -1,8 +1,8 @@
 -- Route slice port (RouteSource, implemented by Sources/*) and the route rules every route source shares.
 --   RouteSource: StepsFor(ctx) -> RouteStep[], the steps of the guides chained for the character, in order
 --   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival", state? }
---   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
---     optional?, completewith?, away?, near? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step); away, near (aggregate steps): a band not reached on another continent, a step on the player's;
+--   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, text?, point?, filter?,
+--     optional?, completewith?, away?, near? }; away, near (aggregate steps): a band not reached on another continent, a step on the player's;
 --     warnings = { text | { text, filter } } (a filtered one is for the characters its filter applies to)
 --   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, item?, count?, reward?, level?,
 --     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",

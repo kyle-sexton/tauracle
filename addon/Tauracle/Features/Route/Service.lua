@@ -1440,12 +1440,8 @@ function Route:Kills(step, ctx)
   return out
 end
 
--- Mobs this many levels above the player count as a danger near a step.
-local DANGER_LEVELS = 3
-
--- The step's warnings for this character (one with a filter only where it applies) and the dangers near the step.
-local function careful(step, ctx)
-  local level, lines = ctx.level, {}
+local function careful(step, ctx, point)
+  local lines = {}
   for _, warning in ipairs(step.warnings) do
     if type(warning) == "string" then
       lines[#lines + 1] = warning
@@ -1453,11 +1449,7 @@ local function careful(step, ctx)
       lines[#lines + 1] = warning.text
     end
   end
-  for _, d in ipairs(step.dangers or {}) do
-    if d.elite or (d.level or 0) >= level + DANGER_LEVELS then
-      lines[#lines + 1] = string.format("%s (level %s%s) nearby", d.name or "?", tostring(d.level or "?"), d.elite and " elite" or "")
-    end
-  end
+  lines[#lines + 1] = point and ns.ThreatHolds and ns.ThreatHolds:Nearby(point, ctx.level, ctx.faction) or nil
   return #lines > 0 and lines or nil
 end
 
@@ -1524,7 +1516,7 @@ function Route:View(step, ctx, st, waiting, note)
     local map, at = api.MapName(point.uiMapId) or ("map " .. point.uiMapId), string.format("%.1f, %.1f", point.x * 100, point.y * 100)
     view.where = string.find(view.text, map, 1, true) and at or (map .. " " .. at)
   end
-  view.careful = careful(step, ctx)
+  view.careful = careful(step, ctx, point)
   return view
 end
 

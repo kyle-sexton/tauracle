@@ -24,6 +24,9 @@
 -- loads: addon/Tauracle/Features/Route/Options.lua
 -- loads: addon/Tauracle/Features/Automation/Options.lua
 -- loads: addon/Tauracle/Features/Settings/Options.lua
+-- loads: addon/Tauracle/Features/Survival/Options.lua
+-- loads: addon/Tauracle/Features/Survival/Threat.lua
+-- loads: addon/Tauracle/Features/Survival/Holds.lua
 -- loads: addon/Tauracle/Features/CombatSetup/Options.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
@@ -66,6 +69,10 @@ api.QuestObjectiveCount = function(q)
   return (game.counts or {})[q] or 0
 end
 api.MapPosFromWorld = function() return nil end
+api.MapSize = function() return 1000, 1000 end
+api.QuestObjectives = function() return {} end
+api.QuestLogIds = function() return {} end
+api.KnownSpell = function(id) return player.knows == id end
 api.MapName = function() return nil end
 api.PlayerMapPosition = function() return player.map, 0.5, 0.5 end
 local continents = { [1413] = 1414, [1442] = 1414, [1439] = 1414, [1411] = 1414, [1429] = 1415 }
@@ -609,12 +616,72 @@ describe("Aggregate warnings", function()
     end
   end
 
-  it("names elites near the step and mobs 3+ levels above the player", function()
+  local HOSTILE = { Horde = "hostile", Alliance = "hostile" }
+  local STANDING = {
+    { id = 900, name = "Kolkar Bloodcharger", level = 15, rank = "elite" },
+    { id = 901, name = "Razormane Mystic", level = 16, rank = "normal" },
+    { id = 902, name = "Old Windwalker", level = 60, rank = "rareelite" },
+  }
+  local function stand(...)
+    local spawns = { ... }
+    ns.ThreatHolds:Forget()
+    ns.Mobs = {
+      Mob = function(_, id)
+        for _, m in ipairs(STANDING) do
+          if m.id == id then return { id = id, name = m.name, minLevel = m.level, maxLevel = m.level, rank = m.rank, react = HOSTILE } end
+        end
+      end,
+      Near = function(_, uiMapId, x, y, dx, dy)
+        local out = {}
+        for _, s in ipairs(spawns) do
+          if s.uiMapId == uiMapId and math.abs(s.x - x) <= dx and math.abs(s.y - y) <= dy then out[#out + 1] = s end
+        end
+        return out
+      end,
+      Spawns = function(_, id)
+        local out = {}
+        for _, s in ipairs(spawns) do if s.npcId == id then out[#out + 1] = s end end
+        return out
+      end,
+    }
+  end
+  local function at(step, npcId, yards)
+    local p = Route:Point(step)
+    return { npcId = npcId, uiMapId = p.uiMapId, x = p.x + yards / api.MapSize(p.uiMapId), y = p.y }
+  end
+  local function careful(step) return Route:View(step).careful end
+
+  it("names the mob at the step only while its pull is more than the player takes alone at his level", function()
+    local step = stepFor("complete", 101)
+    stand(at(step, 900, 10))
     reset(13)
-    expect(Route:View(stepFor("complete", 101)).careful).to_equal({ "Kolkar Bloodcharger (level 15 elite) nearby" })
-    expect(Route:View(stepFor("complete", 103)).careful).to_equal({ "Razormane Mystic (level 16) nearby" })
-    reset(14)
-    expect(Route:View(stepFor("complete", 103)).careful).to_be_nil()
+    expect(careful(step)).to_equal({ "Kolkar Bloodcharger (level 15 elite) nearby" })
+    reset(17)
+    expect(careful(step)).to_be_nil()
+    reset(16)
+    expect(careful(step)).to_equal({ "Kolkar Bloodcharger (level 15 elite) nearby" })
+    player.knows = 5487
+    expect(careful(step)).to_be_nil()
+  end)
+
+  it("names a normal mob by its pull, not by its level alone", function()
+    local step = stepFor("complete", 101)
+    reset(13)
+    stand(at(step, 901, 10))
+    expect(careful(step)).to_be_nil()
+    stand(at(step, 901, 10), at(step, 901, 12), at(step, 901, 14))
+    expect(careful(step)).to_equal({ "Razormane Mystic (level 16) and 2 more nearby" })
+  end)
+
+  it("says nothing of a mob out of reach, nor of one roaming creature the data lists at several points", function()
+    local step = stepFor("complete", 101)
+    reset(13)
+    stand(at(step, 900, 60))
+    expect(careful(step)).to_be_nil()
+    stand(at(step, 902, 5), at(step, 902, 500))
+    expect(careful(step)).to_be_nil()
+    stand(at(step, 902, 5))
+    expect(careful(step)).to_equal({ "Old Windwalker (level 60 rare elite) nearby" })
   end)
 end)
 

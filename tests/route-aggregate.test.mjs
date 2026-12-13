@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { compileMobs, readMobs, renderMobsLua } from '../tools/data.mjs';
 import { buildAggregate, levelGaps, onGivers, readForeverFacts, readQuestData, readQuestXp, renderAggregateLua } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { tempDir } from './temp-dir.mjs';
@@ -19,20 +18,11 @@ const leveling = {
   },
 };
 
-const BOTH = ['Alliance', 'Horde'];
-const MOBS = [
-  [900, { level: 15, elite: true, hostile: BOTH }],
-  [901, { level: 12, elite: false, hostile: BOTH }],
-  [902, { level: 16, elite: false, hostile: BOTH }],
-  [903, { level: 55, elite: true, hostile: ['Alliance'] }],
-];
-
-const build = async ({ npcs = [], mobs = [] } = {}) => buildAggregate({
-  maps: [...readQuestData(join(fixtures, 'quests')), { uiMapId: 1413, quests: [], npcs }],
+const build = async () => buildAggregate({
+  maps: readQuestData(join(fixtures, 'quests')),
   leveling,
   zones,
   xp: await readQuestXp(join(fixtures, 'questxp')),
-  mobs: new Map([...MOBS, ...mobs]),
 });
 
 const steps = (guide) => guide.steps.map((s) => `${s.elements[0].kind}:${s.elements[0].questId}`);
@@ -145,46 +135,6 @@ test('steps say what to do, with quest xp; accept steps carry level and prerequi
   const turnin110 = guide.steps.find((s) => s.elements[0].kind === 'turnin' && s.elements[0].questId === 110);
   assert.equal(turnin110.text, 'Turn in');
   assert.deepEqual(turnin110.point, { uiMapId: 1413, zx: 0.3, zy: 0.3, space: 'map' });
-});
-
-test('dangers: hostile elites and NPCs 3+ levels above the band near a step; friendly guards and weak mobs are not', async () => {
-  const { factions } = await build();
-  const order = steps(factions.Horde[0]);
-  const near = (key) => factions.Horde[0].steps[at(order, key)].dangers;
-  assert.deepEqual(near('complete:101'), [{ name: 'Kolkar Bloodcharger', level: 15, elite: true }]);
-  assert.deepEqual(near('complete:103'), [{ name: 'Razormane Mystic', level: 16, elite: false }]);
-  assert.deepEqual(near('accept:110'), []);
-  assert.deepEqual(factions.Alliance[0].steps[1].dangers, [{ name: 'Crossroads Guard', level: 55, elite: true }]);
-});
-
-test('dangers: an NPC the threat check has no hostile mob for (a pet, a neutral mob) is none, and the level shown is the mob\'s, not a placeholder', async () => {
-  const points = [{ uiMapId: 1413, x: 0.56, y: 0.56 }];
-  const { factions } = await build({
-    npcs: [
-      { id: 904, name: 'Imp', minLevel: 60, maxLevel: 60, rank: 0, points },
-      { id: 905, name: 'Plains Wanderer', minLevel: 40, maxLevel: 40, rank: 1, points },
-      { id: 906, name: 'Emberstrife', minLevel: 0, maxLevel: 9999, rank: 1, points },
-      { id: 907, name: 'Nameless Horror', minLevel: 9999, maxLevel: 9999, rank: 0, points },
-    ],
-    mobs: [[905, { level: 40, elite: true, hostile: [] }], [906, { level: 61, elite: true, hostile: BOTH }], [907, { elite: false, hostile: BOTH }]],
-  });
-  const order = steps(factions.Horde[0]);
-  assert.deepEqual(factions.Horde[0].steps[at(order, 'complete:101')].dangers, [{ name: 'Emberstrife', level: 61, elite: true }, { name: 'Kolkar Bloodcharger', level: 15, elite: true }]);
-});
-
-test('the mobs read back from a compiled Mobs.lua: level, elite and the factions each is hostile to, with no level where the store has only a placeholder', async (t) => {
-  const npc = (id, level, classification, react) => ({ id, type: 'npc', fields: { name: `Mob ${id}`, level, extra: { classification, react }, spawns: [{ uiMapId: 1413, x: 50, y: 50 }] } });
-  const { rows, ...rest } = compileMobs([npc(1, 20, 1, [-1, -1]), npc(2, 55, 1, [-1, 1]), npc(3, 12, 0, [0, 0]), npc(4, 30, 4, [1, -1]), npc(5, 60, 0, [1, 1]), npc(6, 9999, 3, [-1, -1])]);
-  const dir = tempDir(t, 'taur-mobs-');
-  const body = renderMobsLua(rows, rest);
-  writeFileSync(join(dir, 'Mobs.lua'), ['TauracleData = {}', body].join('\n'));
-  assert.deepEqual(await readMobs(dir), new Map([
-    [1, { level: 20, elite: true, hostile: BOTH }],
-    [2, { level: 55, elite: true, hostile: ['Alliance'] }],
-    [3, { level: 12, elite: false, hostile: [] }],
-    [4, { level: 30, elite: false, hostile: ['Horde'] }],
-    [6, { level: undefined, elite: true, hostile: BOTH }],
-  ]));
 });
 
 test('the rendered aggregate loads in Lua and matches the fixture the Lua specs replay', async () => {

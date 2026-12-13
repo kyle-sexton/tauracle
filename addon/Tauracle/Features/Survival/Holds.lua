@@ -34,11 +34,14 @@ local function spawnsOf(_, npcId)
   return Holds.spawns[npcId] or nil
 end
 
+local function soloMax()
+  local T = ns.Threat
+  return T and T.SOLO_MAX * T.TankShare(api.PlayerClass(), function(spellId) return api.KnownSpell and api.KnownSpell(spellId) end)
+end
+
 local function holdMax()
-  local T, P = ns.Threat, ns.RoutePort
-  if not T then return nil end
-  local tank = T.TankShare(api.PlayerClass(), function(spellId) return api.KnownSpell and api.KnownSpell(spellId) end)
-  return T.SOLO_MAX * ((P and P.Goal(ns.Plan:Goal()).holdShare) or 1) * tank
+  local P, solo = ns.RoutePort, soloMax()
+  return solo and solo * ((P and P.Goal(ns.Plan:Goal()).holdShare) or 1)
 end
 
 function Holds:Assess(q, level)
@@ -52,6 +55,19 @@ function Holds:Assess(q, level)
       size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf, max = max }) or nil
     if a then a.questId, a.questName = q, info and info.name or ("quest " .. q) end
     self.assessed[key] = a or false
+  end
+  return self.assessed[key] or nil
+end
+
+function Holds:Nearby(point, level, faction)
+  local T, source = ns.Threat, ns.Mobs
+  local w, h = api.MapSize(point.uiMapId)
+  if not (T and source and w and h) then return nil end
+  local max = soloMax()
+  local key = table.concat({ "near", point.uiMapId, point.x, point.y, level, tostring(faction), max }, ":")
+  if self.assessed[key] == nil then
+    local pull = T.Standing({ spot = point, width = w, height = h, level = level, faction = faction, source = source })
+    self.assessed[key] = pull and T.PullScore(pull, level) > max and T.Nearby(pull) or false
   end
   return self.assessed[key] or nil
 end
