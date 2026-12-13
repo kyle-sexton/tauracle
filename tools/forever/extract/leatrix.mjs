@@ -45,7 +45,7 @@ export function taxiRecords(bySide) {
   return [...byId.values()];
 }
 
-/** { build, byType } for Leatrix_Plus's flight times under the AddOns folder; `out`: the collected sources, for the client's taxi nodes. */
+/** { build, byType } for the source addon's flight times under the AddOns folder; `out`: the collected sources, for the client's taxi nodes. */
 export async function extract(addonsDir, { out } = {}) {
   const root = join(addonsDir, 'Leatrix_Plus');
   const files = { H: join(root, 'Leatrix_Plus_Flight_Horde.lua'), A: join(root, 'Leatrix_Plus_Flight_Alliance.lua') };

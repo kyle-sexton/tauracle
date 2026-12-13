@@ -48,7 +48,7 @@ const NAMED = `local function named(byMap, keys)
 end`;
 const byNumber = (table) => Object.fromEntries(Object.entries(table).map(([id, v]) => [id.slice(1), v]));
 
-/** { build, byType } for EllesmereUIForeverEssentials' flown lengths, docks, zone exits and dungeon doors; a missing addon adds nothing. */
+/** { build, byType } for the source addon's flown lengths, docks, zone exits and dungeon doors; a missing addon adds nothing. */
 export async function extract(addonsDir) {
   const root = join(addonsDir, FOLDER);
   const files = ['FlightTimerData', 'MapTravelData'].map((n) => join(root, `${FOLDER}_${n}.lua`));
