@@ -5,7 +5,7 @@
 local Pace = __addon_ns.RoutePace
 local RUN = 7
 
-local KODO, GREAT_KODO, DREADSTEED, QIRAJI = 463, 464, 472, 241
+local KODO, GREAT_KODO, DREADSTEED, QIRAJI, VETERAN, TRANSLOCATION = 463, 464, 472, 241, 485, 475
 local function who(over)
   local w = { riding = 0, spells = {}, mounts = {}, faction = "Horde", swiftness = 0 }
   for k, v in pairs(over or {}) do w[k] = v end
@@ -35,6 +35,13 @@ describe("The speed of a long outdoor leg", function()
     expect(speed({ spells = ridden, mounts = { kodo }, riding = 150 })).to_equal(11.2)
     expect(speed({ spells = ridden, mounts = { kodo, { type = GREAT_KODO } }, riding = 75 })).to_equal(11.2)
     expect(speed({ spells = ridden, mounts = { kodo, { type = GREAT_KODO } }, riding = 150 })).to_equal(14)
+  end)
+
+  it("goes faster on a mount that has two speeds once his riding skill allows the second, and needs no skill for one that asks none", function()
+    expect(speed({ riding = 74, mounts = { { type = VETERAN } } })).to_equal(7)
+    expect(speed({ riding = 75, mounts = { { type = VETERAN } } })).to_equal(11.2)
+    expect(speed({ riding = 150, mounts = { { type = VETERAN } } })).to_equal(14)
+    expect(speed({ mounts = { { type = TRANSLOCATION } } })).to_equal(11.2)
   end)
 
   it("takes a mount the game says he can ride, never one of the other faction or one only Ahn'Qiraj lets him ride", function()

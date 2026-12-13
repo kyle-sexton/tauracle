@@ -13,7 +13,7 @@ Pace.MOUNTS = {
   [462] = { 100, 150, 10861 }, [463] = { 60, 75, 18995 }, [464] = { 100, 150, 18995 }, [465] = { 60, 75, 10907 },
   [466] = { 100, 150, 10907 }, [467] = { 60, 75, 10906 }, [468] = { 100, 150, 10906 }, [469] = { 60, 75, 824 },
   [470] = { 100, 150, 824 }, [471] = { 60, 0 }, [472] = { 100, 0 }, [473] = { 100, 150, 1285849 }, [474] = { 60, 75, 1285849 },
-  [476] = { 100, 150 }, [485] = { 60, 75 }, [487] = { 100, 150 }, [488] = { 100, 150 },
+  [475] = { 60, 0 }, [476] = { 100, 150 }, [485] = { 60, 75, swift = 150 }, [487] = { 100, 150 }, [488] = { 100, 150 },
 }
 
 Pace.HOP, Pace.INSIDE = 100, 300
@@ -21,8 +21,8 @@ Pace.CHAIN, Pace.RECENT, Pace.LEAST, Pace.LOOK = 180, 50, 10, 300
 
 Pace.BASIS = {
   forms = "data: Forever client spells, percent over a run kept up outdoors: Travel Form 783, Ghost Wolf 2645, Aspect of the Cheetah 5118",
-  swiftness = "data: Forever client spell 17002 speeds Cat Form by 30 percent at its last rank; UNVERIFIED: half of it at the first of its two (in Cat Form, running: /run print(GetUnitSpeed('player') / 7))",
-  mounts = "data: Forever client mount capabilities, mount type = percent over a run, riding skill, race riding spell; type 241 is left out: it is ridden in Ahn'Qiraj only",
+  swiftness = "data: Feral Swiftness (17002) speeds Cat Form by 15 percent at its first rank (ForeverDB) and 30 at its second (Forever client spell)",
+  mounts = "data: Forever client mount capabilities, mount type = percent over a run, riding skill, race riding spell (swift: the riding skill it goes 100 percent at); type 241 is left out: it is ridden in Ahn'Qiraj only",
   hop = "judgment: a hop under 100 yards is not worth a form or a 3 second mount cast",
   inside = "judgment: about 300 yards lead out of a building or cave before the character can ride",
   chain = "judgment: a fight starting within 3 minutes of the last kill counts from that kill to its own last one, shared by the mobs that died in it, each at its share of an even mob (Fill.KillSeconds); an elite or a mob never seen tells nothing",
@@ -37,9 +37,10 @@ function Pace.Speed(who, run)
   if who.swiftness > 0 and who.knows(Pace.CAT) then best = math.max(best, Pace.SWIFTNESS * math.min(2, who.swiftness)) end
   for _, m in ipairs(who.mounts) do
     local kind = Pace.MOUNTS[m.type]
-    if kind and kind[1] > best and (not m.faction or m.faction == who.faction)
+    local percent = kind and (kind.swift and who.riding >= kind.swift and 100 or kind[1]) or 0
+    if percent > best and (not m.faction or m.faction == who.faction)
       and (m.usable or (who.riding >= kind[2] and (not kind[3] or who.knows(kind[3])))) then
-      best = kind[1]
+      best = percent
     end
   end
   return run * (100 + best) / 100
