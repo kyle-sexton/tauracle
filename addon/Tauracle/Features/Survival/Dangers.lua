@@ -63,7 +63,7 @@ function DangerPins:Refresh(level)
   end)
 end
 
-DangerPins.NEAR_YARDS, DangerPins.SOUND_EVERY = 100, 300
+DangerPins.NEAR_YARDS, DangerPins.PATROL_YARDS, DangerPins.SOUND_EVERY = 100, 60, 300
 
 local function kind(row)
   local class = row.class and row.class ~= "Normal" and string.lower(row.class) or nil
@@ -73,7 +73,9 @@ end
 
 function DangerPins.Marked(row) return kind(row) ~= nil end
 
-function DangerPins.Warning(row) return string.format("%s (%s, lvl %s) near", row.name, kind(row), levels(row)) end
+function DangerPins.Warning(row)
+  return string.format("%s (%s, lvl %s)%s near", row.name, kind(row), levels(row), (row.more or 0) > 0 and (" and " .. row.more .. " more") or "")
+end
 
 local function rowYards(row, uiMapId, place, yards)
   local path = row.path
@@ -164,8 +166,9 @@ local function places()
   local aim = ns.Arrow and ns.Arrow.target
   local route, line = ns.Facade.Route, ns.RouteLine
   if not aim and route and line and line.step then aim = route:Point(line.step) end
-  if aim and aim.uiMapId then out[#out + 1] = aim end
-  return out
+  if not (aim and aim.uiMapId) then return out end
+  out[#out + 1] = aim
+  return out, aim
 end
 
 -- The mobs the step on the step frame asks the player to kill (Route:Kills).
@@ -196,6 +199,17 @@ local function due(self, key)
   return true
 end
 
+local RANK_CLASS = { normal = "Normal", elite = "Elite", rare = "Rare", rareelite = "Rare Elite", boss = "Boss" }
+
+local function patrolNear(aim, level)
+  local T, w, h = ns.Threat, nil, nil
+  if aim and api.MapSize then w, h = api.MapSize(aim.uiMapId) end
+  if not (T and ns.Mobs and w and h) then return nil end
+  local mob, yards, more = T.PatrolNear({ spot = aim, width = w, height = h, level = level, faction = api.PlayerFaction(), source = ns.Mobs }, DangerPins.PATROL_YARDS)
+  if not mob then return nil end
+  return { name = mob.name, min = mob.minLevel, max = mob.maxLevel, class = RANK_CLASS[mob.rank], patrol = true, x = aim.x, y = aim.y, more = more }, yards
+end
+
 -- The nearest marked mob near `where`: the row, its yards and its map, or nil.
 local function nearestMarked(self, where)
   local faction, level = api.PlayerFaction(), self.level or api.PlayerLevel() or 1
@@ -218,9 +232,14 @@ end
 function DangerPins:Check()
   local line = ns.RouteLine
   local warn, packs = ns.Features:IsOn("dangerWarning"), ns.Features:IsOn("dangerPackWarning")
-  local where = (warn or packs) and places() or {}
+  local where, aim = {}, nil
+  if warn or packs then where, aim = places() end
   local best, bestYards, bestMap, level
-  if warn then best, bestYards, bestMap, level = nearestMarked(self, where) end
+  if warn then
+    best, bestYards, bestMap, level = nearestMarked(self, where)
+    local patrol, patrolYards = patrolNear(aim, level)
+    if patrol and (not best or patrolYards <= bestYards) then best, bestYards, bestMap = patrol, patrolYards, aim.uiMapId end
+  end
   local key = best and string.format("%s:%s:%.3f:%.3f", best.name, tostring(bestMap), best.x, best.y) or nil
   if key ~= self.near then
     self.near = key
@@ -245,13 +264,14 @@ function DangerPins:Check()
         back = threat.back, level = api.PlayerLevel(), text = threat.text })
     end
   end
-  local shown = (threat and { name = threat.pull.target.name, text = threat.text })
+  local named = best and threat and not string.find(threat.text, best.name, 1, true)
+  local shown = (threat and { name = threat.pull.target.name, text = (named and (DangerPins.Warning(best) .. ". ") or "") .. threat.text })
     or (best and { name = best.name, text = DangerPins.Warning(best) })
     or (pack and { name = pack.name, text = DangerPins.PackWarning(pack) }) or nil
   self.shown = shown and shown.text or nil
   if line and line.SetDanger then line:SetDanger(shown) end
   local threatYards = threat and where[1] and api.YardsBetween(where[1], threat.spot)
-  if threatYards and threatYards <= DangerPins.NEAR_YARDS and ns.Alert and due(self, threatKey) then ns.Alert:Show(threat.text) end
+  if threatYards and threatYards <= DangerPins.NEAR_YARDS and ns.Alert and due(self, threatKey) then ns.Alert:Show(shown.text) end
   if best and ns.Features:IsOn("dangerWarningSound") and due(self, key) then api.AlertSound() end
   if pack and not best and not threat and ns.Alert and due(self, packKey) then ns.Alert:Show(DangerPins.PackWarning(pack)) end
 end
