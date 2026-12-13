@@ -3,29 +3,17 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
-import { loadConfig } from '../tools/config.mjs';
+import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeDir = join(root, 'addon/Tauracle_RouteHorde');
 const questDir = join(root, 'data/quests/Horde');
 const dataDir = join(root, 'addon/Tauracle_Data');
 const xpFile = join(root, 'addon/Tauracle_QuestieDB/support/Forever/QuestXP/xpDB-classic.lua');
-const wowRoot = (() => {
-  try { return loadConfig().wowRoot; } catch { return null; }
-})();
-const mapFile = wowRoot && join(wowRoot, 'Interface/AddOns/RXPGuides/DB/cata/db.lua');
-const missing = [join(routeDir, 'Route.lua'), join(routeDir, 'Aggregate.lua'), questDir, join(dataDir, 'Mobs.lua'), xpFile, mapFile ?? 'wowRoot']
-  .filter((f) => !existsSync(f));
+const missing = [join(routeDir, 'Route.lua'), join(routeDir, 'Aggregate.lua'), questDir, join(dataDir, 'Mobs.lua'), xpFile]
+  .filter((f) => !existsSync(f)).concat(MISSING_MAPS);
 
 const HELD = [1131, 1150, 5151];
-
-const mapData = (source) => {
-  const out = {};
-  for (const m of source.matchAll(/\{\s*(-?[\d.]+), -- \[1\]\s*(-?[\d.]+), -- \[2\]\s*(-?[\d.]+), -- \[3\]\s*(-?[\d.]+), -- \[4\][^}]*?\["name"\] = "([^"]+)",\s*\["instance"\] = (\d+),/g)) {
-    out[m[5]] ??= [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[6])];
-  }
-  return out;
-};
 
 const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
@@ -193,17 +181,11 @@ test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests i
   const XP = {};
   for (const m of readFileSync(xpFile, 'utf8').matchAll(/\[(\d+)\] = \{(\d+), (\d+)\}/g)) XP[m[1]] = [Number(m[2]), Number(m[3])];
   const save = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-28-grind.json'), 'utf8'));
-  const byName = mapData(readFileSync(mapFile, 'utf8'));
+  const { maps, names } = clientMaps();
   const lua = await createEngine();
   let out;
   try {
     for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'Quests.lua']) await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
-    await lua.doString('__zones = TauracleData.zones');
-    const zones = await globalAsJson(lua, '__zones');
-    const maps = {}, names = {};
-    for (const row of Object.values(zones)) {
-      if (row[0] && row[4] && byName[row[4]] && !maps[row[0]]) { maps[row[0]] = byName[row[4]]; names[row[0]] = row[4]; }
-    }
     await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end }, Plan = { Goal = function() return "fast" end } }');
     for (const f of ['Core/Boot.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Frames.lua', 'Sources/TauracleData/Adapter.lua',
       'Sources/Quests/Port.lua', 'Sources/TauracleData/Quests.lua',
@@ -249,7 +231,7 @@ test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests i
     `the Tear of the Moons strongbox stands among the Bael'dun and General Twinbraid (30): ${now.mobs.join(', ')}`);
   assert.ok(Math.abs(now.max - 5.4) < 1e-9, 'the limit is his own: the fast goal in Bear Form');
   assert.ok(now.score > now.max && !out.ids.includes(857), 'that pull is more than he takes, so The Tear of the Moons (857) is not weighed at 28');
-  assert.deepEqual(out.tear.filter((a) => a.perMinute), [], 'the keep is as full as the quest database spawns it, more than he takes at 30 too');
+  assert.deepEqual(out.tear.filter((a) => a.perMinute).map((a) => a.level), [29, 30], 'on the client\'s map of The Barrens the keep\'s four-mob pull falls within his limit from 29');
   assert.equal(out.current, save.mark, 'the walk stands at the saved mark, RestedXP\'s grind step');
   assert.equal(out.text, 'Grind to 25000+/33900xp', 'RestedXP authors the step as a grind');
   assert.deepEqual(out.grind && { need: out.grind.need, toGo: out.grind.toGo }, { need: 'needs 25000 xp into 28', toGo: 25000 - save.xp });

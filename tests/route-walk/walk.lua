@@ -86,7 +86,7 @@ function __walk(s)
   if s.doneBeforeMark and markAt then
     for i = 1, markAt - 1 do
       for _, e in ipairs(inGap(chain[i]) and chain[i].elements or {}) do
-        if e.questId and not logged[e.questId] and not log.done[e.questId] then
+        if e.kind == "turnin" and e.questId and not logged[e.questId] and not log.done[e.questId] then
           log.done[e.questId] = true
           inferred[#inferred + 1] = e.questId
         end
@@ -148,11 +148,12 @@ function __walk(s)
     local list = log.objectives[q]
     if list and list[i] and list[i].done then return end
     if o then
-      local _, xp = Fill.Work(o, o.count or Fill.COUNT, { look = look, ctx = { level = log.level } })
+      local _, xp = Fill.Work(o, Fill.Amount(o), { look = look, ctx = { level = log.level } })
       gain(xp or 0)
     end
     log.objectives[q] = list or {}
-    log.objectives[q][i] = { have = o and o.count or 1, need = o and o.count or 1, done = true }
+    local need = o and Fill.Amount(o) or 1
+    log.objectives[q][i] = { have = need, need = need, done = true }
   end
   local function finish(q)
     for i = 1, math.max(#objectivesOf(q), #(log.objectives[q] or {})) do work(q, i) end
@@ -220,6 +221,10 @@ function __walk(s)
     elseif qi and e.kind == "turnin" then
       row.npcs = #(qi.finishers or {}) + #(qi.ends or {})
     end
+    if qi and e.kind == "complete" and e.objective then
+      local o = qi.objectives[e.objective]
+      row.need = o and Fill.Amount(o) or nil
+    end
     if q then
       row.grey = Rules.IsGrey(q, row.questLevel, log.level) or nil
       row.held = st.Held and st:Held(q) or nil
@@ -238,7 +243,7 @@ function __walk(s)
     elseif e.kind == "accept" then
       log.inLog[q] = true
       local list = {}
-      for i, o in ipairs(objectivesOf(q)) do list[i] = { have = 0, need = o.count or 1, done = false } end
+      for i, o in ipairs(objectivesOf(q)) do list[i] = { have = 0, need = Fill.Amount(o), done = false } end
       log.objectives[q] = list
       if #list == 0 then log.complete[q] = true end
     elseif e.kind == "complete" then
