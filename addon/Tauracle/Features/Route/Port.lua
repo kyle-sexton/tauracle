@@ -799,12 +799,12 @@ function Port.Passed(steps, from, to, ctx, state)
   return out
 end
 
---- Of the accepts passed earlier (`passed`, Port.Passed), those the walk would stop at now (Port.Element); sorted by id.
+--- Of the accepts passed earlier (`passed`, Port.Passed), those the walk would stop at now (Port.Element) and no threat holds; sorted by id.
 --- They come back as stops on the way or the Later: line (Port.Priority input.red), never by moving the mark back (D51).
 function Port.RedBack(passed, state)
   local out = {}
   for q in pairs(passed or {}) do
-    if Port.Element({ kind = "accept", questId = q }, {}, state) == "open" then out[#out + 1] = q end
+    if Port.Element({ kind = "accept", questId = q }, {}, state) == "open" and not (state.Held and state:Held(q)) then out[#out + 1] = q end
   end
   table.sort(out)
   return out

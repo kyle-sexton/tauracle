@@ -78,5 +78,12 @@
       "reason": "Centaur Spectre: the quest database lists one spawn, but a player comment on the NPC's page says to be ready to fight 5 or 6 at once when the box of quest 6134 is placed.",
       "check": "UNVERIFIED in game: on quest 6134 in Desolace, place the box and count the spectres; a single one takes 11560 off this list."
     }
+  ],
+  "crowded": [
+    {
+      "ids": [3376, 3377, 3378],
+      "reason": "Bael'dun Soldiers, Riflemen and Officers of Bael'dun Keep: players reported 8, 5 and 4 places, but the quest database spawns 17, 17 and 10. On the places seen, the strongbox of quest 857 looked like a two-mob pull.",
+      "check": "UNVERIFIED in game: in the Southern Barrens at 49.1,84.3, count the Bael'dun around the strongbox of quest 857; about two takes these off this list."
+    }
   ]
 }

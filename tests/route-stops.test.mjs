@@ -73,7 +73,7 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
   });
 
   test('a passed red quest the walk would leave out as too dangerous is not offered, and is kept for later', async () => {
-    assert.equal((await h.element('accept', 1136, 34)).why, 'threat', 'Frostmaw (37) is held at 34');
+    assert.ok((await h.element('accept', 1136, 34)).back, 'Frostmaw (37) is held at 34');
     const r = await h.run({ level: 34, mark: grind.fixture.mark, at: FROSTMAW_GIVER, log: [], red: [1136] });
     assert.notEqual(r.shown, 'tauracle:red:1136');
     assert.deepEqual(r.savedRed, [1136]);

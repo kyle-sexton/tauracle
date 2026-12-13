@@ -172,9 +172,9 @@ test('a mob stands at as many points as it has creatures: a roaming elite at its
 });
 
 /** Where compileMobs stands a mob of `classification`, as "map:x,y"; `walk` is its patrol on map 1443. */
-function stands(classification, seen, spawned, walk, grouped) {
+function stands(classification, seen, spawned, walk, grouped, crowded) {
   const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 60, minLevel: 60, extra: { classification, react: [-1, -1] }, spawns: seen }),
-    conflicts: [{ field: 'spawns', values: { questie: spawned } }] }], { patrols: new Map(walk ? [[7, [{ uiMapId: 1443, points: walk }]]] : []), grouped });
+    conflicts: [{ field: 'spawns', values: { questie: spawned } }] }], { patrols: new Map(walk ? [[7, [{ uiMapId: 1443, points: walk }]]] : []), grouped, crowded });
   const digit = (c) => DIGITS.indexOf(c);
   return Object.entries(maps).flatMap(([map, m]) => Object.entries(m.cells).flatMap(([key, packed]) => packed.match(/..../g)
     .map((c) => `${map}:${Math.floor(key / 21) * 5 + digit(c[2]) / 10},${(key % 21) * 5 + digit(c[3]) / 10}`))).sort();
@@ -271,4 +271,11 @@ test('a summoned ward of any rank ("Healing Ward IV") is no standing mob', { ski
   const summons = summonNames(readFileSync(spells, 'utf8').split('\n').filter((l) => l.startsWith('{"id":6274,')).map((l) => JSON.parse(l)));
   assert.ok(summons.has('Healing Ward'), 'the store\'s spell 6274 summons a Healing Ward');
   assert.deepEqual(compileMobs(ward, { summons }).rows, []);
+});
+
+test('a mob listed as crowded stands at all of the quest database\'s spawns, others where they were seen', () => {
+  const at = (x, y, uiMapId = 1443) => ({ uiMapId, x, y });
+  const [seen, spawned] = [[at(10, 50), at(12, 50)], [at(10, 50), at(11, 50), at(12, 50), at(13, 50)]];
+  assert.deepEqual(stands(0, seen, spawned, undefined, undefined, new Set([7])), ['1443:10,50', '1443:11,50', '1443:12,50', '1443:13,50']);
+  assert.deepEqual(stands(0, seen, spawned), ['1443:10,50', '1443:12,50']);
 });

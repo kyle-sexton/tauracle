@@ -106,8 +106,10 @@ function witnessedSpawns(r, sightings, paths) {
   });
 }
 
-/** An NPC's sightings, each map's given way to the quest database's one spawn there when all of them lie near it: one creature, whatever its rank, unless `grouped` lists it. */
-function standingPoints(r, sightings, grouped) {
+/** An NPC's sightings, each map's given way to the quest database's one spawn there when all of them lie near it: one creature, whatever its rank, unless `grouped` lists it. One
+ *  `crowded` lists stands at all of the quest database's spawns. */
+function standingPoints(r, sightings, grouped, crowded) {
+  if (crowded.has(r.id)) return questiePoints(r) ?? sightings;
   if (grouped.has(r.id)) return sightings;
   return Object.values(Object.groupBy(sightings, (s) => s.uiMapId)).flatMap((seen) => {
     const spawned = (questiePoints(r) ?? []).filter((p) => p.uiMapId === seen[0].uiMapId);
@@ -216,7 +218,7 @@ export function patrolsFrom({ waypoints = {}, areaToMap = new Map(), dangers = {
  * listed absent (`absent`) or `unwitnessed` (only with `quested`, the ids a quest asks for); `patrolPoints` lists the
  * patrolling and oversighted NPCs whose sightings along the walk give way to the quest database's spawns (witnessedSpawns).
  */
-export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set(), grouped = new Set(), quested } = {}) {
+export function compileMobs(records, { patrols = new Map(), summons = new Set(), absent = new Set(), grouped = new Set(), crowded = new Set(), quested } = {}) {
   let skipped = 0;
   const rows = [];
   const notStanding = [];
@@ -241,7 +243,7 @@ export function compileMobs(records, { patrols = new Map(), summons = new Set(),
     const walked = standing && (oversighted(r, sightings)
       || (paths.length > 0 && Array.isArray(questiePoints(r)) && questiePoints(r).length < sightings.length));
     if (walked) patrolPoints.push(r.id);
-    const spawns = !standing ? [] : walked ? witnessedSpawns(r, sightings, paths) : standingPoints(r, sightings, grouped);
+    const spawns = !standing ? [] : walked ? witnessedSpawns(r, sightings, paths) : standingPoints(r, sightings, grouped, crowded);
     if (rule && (sightings.length || patrols.get(r.id)?.length)) notStanding.push([r.id, rule]);
     if (typeof level !== 'number' || level <= 0 || (spawns.length === 0 && paths.length === 0)) continue;
     const cls = field(r, 'extra.classification');
@@ -383,6 +385,7 @@ export const readAbsentMobs = (path = MOB_OVERRIDES) => mobOverride('absent', pa
 
 /** The mobs that come several at a time though the quest database lists one spawn. */
 export const readGroupedMobs = (path = MOB_OVERRIDES) => mobOverride('grouped', path);
+export const readCrowdedMobs = (path = MOB_OVERRIDES) => mobOverride('crowded', path);
 
 /** The mobs an objective of the quest rows (tools/route.mjs readQuestData) asks for. */
 const questMobs = (rows) => new Set(rows.flatMap((m) => m.quests).flatMap((q) => q.objectives ?? []).flatMap((o) => o.npcs ?? []));
@@ -454,7 +457,7 @@ export async function buildData({ storeDir = defaultStoreDir, outRoot = addonRoo
       const found = patrols ?? (addonsDir ? await readPatrols(addonsDir, { zoneRows, records, redrawn }) : new Map());
       log(`patrols mobs=${found.size} paths=${[...found.values()].reduce((n, l) => n + l.length, 0)}`);
       const summons = existsSync(join(storeDir, 'spell.jsonl')) ? summonNames(await readType(storeDir, 'spell')) : new Set();
-      options = { patrols: found, summons, absent: readAbsentMobs(), grouped: readGroupedMobs(), quested: questRows.length ? questMobs(questRows) : undefined };
+      options = { patrols: found, summons, absent: readAbsentMobs(), grouped: readGroupedMobs(), crowded: readCrowdedMobs(), quested: questRows.length ? questMobs(questRows) : undefined };
     }
     const result = d.compile(records, options);
     if (d.name === 'zones') zoneRows = result.rows;

@@ -249,9 +249,7 @@ test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests i
     `the Tear of the Moons strongbox stands among the Bael'dun and General Twinbraid (30): ${now.mobs.join(', ')}`);
   assert.ok(Math.abs(now.max - 5.4) < 1e-9, 'the limit is his own: the fast goal in Bear Form');
   assert.ok(now.score > now.max && !out.ids.includes(857), 'that pull is more than he takes, so The Tear of the Moons (857) is not weighed at 28');
-  const taken = out.tear.filter((a) => a.perMinute);
-  assert.ok(taken.length > 0, 'within two levels he may take it');
-  for (const a of taken) assert.match(a.warning, /^General Twinbraid is level 30/, `at ${a.level} it carries the pull as its warning`);
+  assert.deepEqual(out.tear.filter((a) => a.perMinute), [], 'the keep is as full as the quest database spawns it, more than he takes at 30 too');
   assert.equal(out.current, save.mark, 'the walk stands at the saved mark, RestedXP\'s grind step');
   assert.equal(out.text, 'Grind to 25000+/33900xp', 'RestedXP authors the step as a grind');
   assert.deepEqual(out.grind && { need: out.grind.need, toGo: out.grind.toGo }, { need: 'needs 25000 xp into 28', toGo: 25000 - save.xp });
