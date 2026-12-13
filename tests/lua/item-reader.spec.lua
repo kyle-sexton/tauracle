@@ -40,6 +40,13 @@ describe("Item reader", function()
     expect(R.FromLines(lines("41 - 77 Damage"), {})).to_be_nil()
   end)
 
+  it("reads a weapon's speed with the strings the client itself holds", function()
+    DAMAGE_TEMPLATE, SINGLE_DAMAGE_TEMPLATE, DAMAGE_TEMPLATE_WITH_SCHOOL = "%s - %s Damage", "%s Damage", "%s - %s %s Damage"
+    SPEED, WEAPON_SPEED = "Speed", "Attack Speed"
+    expect(R.FromLines(lines({ left = "19 - 37 Damage", right = "Speed 2.00" }), {}, __addon_ns.ClientApi.ItemTextFormats()))
+      .to_equal({ min = 19, max = 37, speed = 2 })
+  end)
+
   it("builds its weapon patterns from the client's own format strings", function()
     local formats = { damage = "%s - %s Schaden", speed = "Tempo" }
     expect(R.FromLines(lines({ left = "3 - 9 Schaden", right = "Tempo 1,80" }), {}, formats)).to_equal({ min = 3, max = 9, speed = 1.8 })
