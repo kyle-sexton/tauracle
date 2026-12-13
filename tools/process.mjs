@@ -5,10 +5,26 @@ import { repoRoot } from './config.mjs';
 const MINUTE = 60000;
 const QUIET = { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GH_PROMPT_DISABLED: '1' };
 
+function startedBy(pid) {
+  const { stdout } = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout: MINUTE });
+  const rows = (stdout ?? '').trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number));
+  const found = [pid];
+  for (const parent of found) found.push(...rows.filter(([, ppid]) => ppid === parent).map(([id]) => id));
+  return found.slice(1);
+}
+
+function kill(pid) {
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+}
+
 /** Ends a process and all it started: killing the process alone leaves the others running and holding its output open. */
 function endTree(child) {
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: MINUTE });
-  else child.kill('SIGKILL');
+  else for (const pid of [...startedBy(child.pid), child.pid]) kill(pid);
   child.stdout.destroy();
   child.stderr.destroy();
 }

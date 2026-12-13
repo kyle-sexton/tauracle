@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closeSync, constants, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { runRefresh } from '../tools/refresh-run.mjs';
 import { runProcess } from '../tools/process.mjs';
@@ -42,6 +42,7 @@ async function checkout(t, does) {
   await gitIn(base, 'init', '-q', '--bare', origin);
   await git('init', '-q', '-b', W);
   write(`${base}/hooks/pre-commit`, HOOK);
+  chmodSync(`${base}/hooks/pre-commit`, 0o755);
   const settings = [['user.name', 't'], ['user.email', 't@example.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']];
   for (const [k, v] of [...settings, ['core.hooksPath', `${base}/hooks`]]) await git('config', k, v);
   write(`${repo}/.gitignore`, 'data/forever/\naddon/Tauracle_*/\naddon/*/Generated/\ndata/refresh.json*\ndata/refresh-prompt.md\ndata/live/\n.work/\nAddOns/\n');
