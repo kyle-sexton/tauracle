@@ -718,6 +718,20 @@ describe("Aggregate warnings", function()
     ns.Sources = sources
     expect(got).to_equal(expected)
   end)
+
+  it("judges two steps at one point each by the creature it sends the player to kill", function()
+    local step, sources = stepFor("complete", 101), ns.Sources
+    ns.Sources = { Ask = function(_, port, query, q)
+      return port == "QuestSource" and query == "Quest" and q == 9000 and { value = { objectives = { { kind = "creature", npcs = { 903 }, required = 1 } } } } or nil
+    end }
+    local hunt = setmetatable({ elements = { { kind = "complete", questId = 9000, objective = 1 } } }, { __index = step })
+    reset(13)
+    game.log[9000] = true
+    stand(at(step, 903, 160))
+    local got = { careful(step) or "nothing", careful(hunt) or "nothing", careful(step) or "nothing" }
+    ns.Sources = sources
+    expect(got).to_equal({ "nothing", { "Hogger (level 13 elite) nearby" }, "nothing" })
+  end)
 end)
 
 describe("A quest behind the route whose quest object is guarded", function()
