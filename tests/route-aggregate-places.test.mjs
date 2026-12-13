@@ -182,7 +182,7 @@ test('on real data, a quest whose aggregated objective list no source places kee
     assert.ok(steps.length, `${faction} ${questId} has "${text}"`);
     for (const step of steps) assert.ok(spawnNear(await storeSpawns(type, ids), pointOf(step)), `${faction} ${questId} "${text}" at ${JSON.stringify(step.point)}, where the store places ${type} ${ids.join(', ')}`);
   }
-  for (const questId of [1435, 93196, 95006, 96786, 95125]) {
+  for (const questId of [1435, 95006, 96786, 95125]) {
     const steps = completes(guides.Horde, questId);
     assert.ok(steps.length && steps.every((s) => s.point), `Horde ${questId} is on the route with a place for every objective`);
   }

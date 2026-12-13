@@ -36,8 +36,10 @@ function vendorQuestieDB(addonsDir, outRoot) {
   const apiFile = join(dest, 'src', 'api.lua');
   const api = readFileSync(apiFile, 'utf8')
     .replace(/^(\s*)_G\[entityType\.name \.\. "DB"\] = entity$/m, '$1-- Tauracle copy: entity globals stay with the original QuestieDB')
-    .replace(/^_G\.LibQuestieDB = LibQuestieDB$/m, '_G.TauracleQuestieDB = LibQuestieDB');
-  if (!/^_G\.TauracleQuestieDB = LibQuestieDB$/m.test(api)) throw new Error('QuestieDB src/api.lua no longer sets _G.LibQuestieDB; update tools/vendor.mjs');
+    .replace(/^_G\.GetLibQuestieDB = .*\n/m, '')
+    .replace(/^(\s*)_G\.LibQuestieDB = .+$/gm, '$1local _ = LibQuestieDB')
+    .replace(/^return LibQuestieDB\s*$/m, '_G.TauracleQuestieDB = LibQuestieDB\n\nreturn LibQuestieDB\n');
+  if (!/^_G\.TauracleQuestieDB = LibQuestieDB$/m.test(api)) throw new Error('QuestieDB src/api.lua no longer returns LibQuestieDB; update tools/vendor.mjs');
   writeFileSync(apiFile, api);
   const contract = /^## X-Contract-Version: (\d+)/m.exec(text);
   return { source: 'QuestieDB', version: contract ? `contract-${contract[1]}` : 'unknown' };
@@ -290,6 +292,7 @@ function copyLicence(src, dest, source) {
 const WT_STUB = [
   '__wt = { ClassData = {}, gameVersion = "forever", locale = "enUS", L = { OR = " or " } }',
   'tinsert = table.insert',
+  'function __wt.isEra() return false end function __wt.isTBC() return false end function __wt.isForever() return true end',
   'function __wt.forClass(token) __wt.ClassData[token] = __wt.ClassData[token] or {} return __wt.ClassData[token] end',
 ].join('\n');
 const wtBody = (path) => readFileSync(path, 'utf8').replace(/^﻿/, '').replace(/^local _, wt = \.\.\.$/m, 'local _, wt = nil, __wt');
@@ -392,6 +395,8 @@ export async function questiePolicy(questieDir) {
   const read = (...parts) => readFileSync(join(questieDir, ...parts), 'utf8').replace(/^﻿/, '');
   const chunk = [
     QUESTIE_STUB,
+    read('Database', 'Corrections', 'ContentPhases', 'ContentPhases.lua'),
+    `do ${read('Database', 'Corrections', 'ContentPhases', 'Forever.lua')}\nend`,
     read('Database', 'Corrections', 'QuestieQuestBlacklist.lua'),
     read('Database', 'Corrections', 'questTagInfoCorrections.lua'),
     read('Modules', 'Auto', 'DisallowedIDs.lua'),

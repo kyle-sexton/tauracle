@@ -1,6 +1,6 @@
 -- licence: MIT WhatsTraining (Sveng), cut down to the shape tools/vendor.mjs reads
 local _, wt = ...
-local version = wt.gameVersion == "forever" and "era" or wt.gameVersion
+local version = wt.isForever() and "era" or wt.gameVersion
 
 local THUNDER_BLUFF = 1638
 local STAVES = 227

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { vendorAll, vendorFiles, vendorLibs } from '../tools/vendor.mjs';
+import { questiePolicy, vendorAll, vendorFiles, vendorLibs } from '../tools/vendor.mjs';
 
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
 
@@ -35,7 +35,7 @@ test('the QuestieDB copy publishes its own global and leaves LibQuestieDB and Qu
   const { out } = run(t);
   const api = readFileSync(join(out, 'Tauracle_QuestieDB', 'src', 'api.lua'), 'utf8');
   assert.match(api, /^_G\.TauracleQuestieDB = LibQuestieDB$/m);
-  assert.doesNotMatch(api, /^\s*_G\.LibQuestieDB\s*=/m);
+  assert.doesNotMatch(api, /^\s*_G\.(Get)?LibQuestieDB\s*=/m);
   assert.doesNotMatch(api, /^\s*_G\[entityType\.name/m);
 });
 
@@ -89,3 +89,8 @@ test('Ace3\'s licence travels with the Ace copies, and a missing one is refused'
 });
 
 
+
+test('a quest of a Forever content phase after the active one, or of an event that is off, is blacklisted', async () => {
+  const { blacklist } = await questiePolicy(join(addonsDir, 'Questie'));
+  assert.deepEqual(blacklist, { 1374: true, 6804: true, 7462: true, 9085: true, 78124: 'map', 78132: true });
+});

@@ -3,4 +3,12 @@ local ADDON_NAME, LibQuestieDB = ...
 for _, entityType in ipairs({ { name = "Quest" } }) do
     _G[entityType.name .. "DB"] = entity
 end
-_G.LibQuestieDB = LibQuestieDB
+_G.GetLibQuestieDB = getLibQuestieDB
+local globalView = deprecation.ViewFor(5)
+if config.deprecateLibQuestieDBGlobal and type(CreateFrame) == "function" then
+  _G.LibQuestieDB = setmetatable({}, proxyMeta)
+else
+  _G.LibQuestieDB = globalView
+end
+
+return LibQuestieDB

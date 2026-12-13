@@ -116,9 +116,9 @@ test('a guard line filtered to Tauren Shamans leaves Sergra (turn in 844, accept
 });
 
 test('isQuestAvailable keeps a step while its quest is not turned in, in the log or not', alliance, async () => {
-  const human = await walk({ faction: 'Alliance', class: 'WARRIOR', race: 'Human', level: 14, mark: '13-15 Westfall#47',
+  const human = await walk({ faction: 'Alliance', class: 'WARRIOR', race: 'Human', level: 14, mark: '13-15 Westfall#48',
     inLog: [9, 38, 103] });
-  assert.equal(human.upcoming[0], '13-15 Westfall#47');
+  assert.equal(human.upcoming[0], '13-15 Westfall#48');
 });
 
 test('isQuestAvailable keeps the Coarse Thread step while The Chill of Death is in the log', horde, async () => {
@@ -183,8 +183,8 @@ test('a #season 0,1 step is on the season-0 route: Northshire offers Brotherhood
 
 test('reward splits name every class: a Skyborne Paladin turns in 92528 and an Alliance Skyborne Shaman 92880', alliance, async () => {
   const paladin = await walk({ faction: 'Alliance', class: 'PALADIN', race: 'Skyborne', level: 8, inLog: [92528], complete: [92528],
-    probe: ['1-9 Zephras Isle V2#225'] });
-  assert.ok(paladin.elements['1-9 Zephras Isle V2#225'].includes('turnin:92528=open'), JSON.stringify(paladin.elements));
+    probe: ['1-9 Zephras Isle V2#229'] });
+  assert.ok(paladin.elements['1-9 Zephras Isle V2#229'].includes('turnin:92528=open'), JSON.stringify(paladin.elements));
   const shaman = await walk({ faction: 'Alliance', class: 'SHAMAN', race: 'Skyborne', level: 12, inLog: [92880], complete: [92880],
     probe: ['9-13 Zephras Isle V2#225'] });
   assert.ok(shaman.elements['9-13 Zephras Isle V2#225'].includes('turnin:92880=open'), JSON.stringify(shaman.elements));
@@ -200,7 +200,7 @@ test('.zoneskip passes a step while the player is in the zone it names, or with 
 });
 
 test("a .subzoneskip 16624,1 turn-in is passed once the player is outside Shen'dar Village", horde, async () => {
-  const at = '1-9 Zephras Isle V2#165';
+  const at = '1-9 Zephras Isle V2#169';
   const base = { faction: 'Horde', class: 'WARRIOR', race: 'Skyborne', level: 6, mark: at, inLog: [92553, 92517], complete: [92553] };
   assert.equal((await walk({ ...base, area: 16624 })).upcoming[0], at, 'in the village');
   assert.notEqual((await walk({ ...base, area: 16626 })).upcoming[0], at, 'out in the Gustberry Lowlands');

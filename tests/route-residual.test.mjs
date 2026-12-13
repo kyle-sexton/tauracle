@@ -27,6 +27,9 @@ const stepOf = (name, variant, n) => {
   return g.steps.find((s, i) => (s.n ?? i + 1) === n);
 };
 
+const stepsNaming = (name, variant, npc) => guides().find((x) => x.name === name && x.variant === variant)
+  .steps.filter((s) => s.elements.some((e) => e.kind === 'target' && e.name === npc));
+
 const storeRecord = (kind, id) => {
   for (const line of readFileSync(join(store, `${kind}.jsonl`), 'utf8').split('\n')) {
     if (line.startsWith(`{"id":${id},`)) return JSON.parse(line);
@@ -53,15 +56,17 @@ test('the route\'s quest ids are the same without the client map frames, which t
 
 test('a guide point written on a neighbor map compiles onto the map QuestieDB and the store put its NPC on', { skip: noCompile }, () => {
   const cases = [
-    ['15-18 Darkshore', 'survival', 115, 3661, 'Balthule Shadowstrike, written on Winterspring'],
-    ['15-18 Darkshore', 'survival', 120, 6667, 'Gelkak Gyromast, written on Winterspring'],
-    ['16-19 Darkshore', 'standard', 66, 2912, 'Chief Archaeologist Greywhisker, written on Teldrassil'],
-    ['26-30 Ashenvale / Thousand Needles', 'standard', 97, 12576, 'Grish Longrunner, written on The Barrens'],
+    ['15-18 Darkshore', 'survival', 3661, 'Balthule Shadowstrike, written on Winterspring'],
+    ['15-18 Darkshore', 'survival', 6667, 'Gelkak Gyromast, written on Winterspring'],
+    ['16-19 Darkshore', 'standard', 2912, 'Chief Archaeologist Greywhisker, written on Teldrassil'],
+    ['26-30 Ashenvale / Thousand Needles', 'standard', 12576, 'Grish Longrunner, written on The Barrens'],
   ];
-  for (const [guide, variant, n, npcId, what] of cases) {
+  for (const [guide, variant, npcId, what] of cases) {
     const both = questieMaps(npcId).filter((m) => storeMaps('npc', npcId).includes(m));
     assert.equal(both.length, 1, `${what}: QuestieDB ${questieMaps(npcId)} and the store ${storeMaps('npc', npcId)} agree on one map`);
-    assert.equal(stepOf(guide, variant, n).point.uiMapId, both[0], what);
+    const steps = stepsNaming(guide, variant, questieNpc(npcId).name).filter((s) => s.point);
+    assert.ok(steps.length > 0, `${what}: ${guide} has a step with a place for it`);
+    assert.deepEqual([...new Set(steps.map((s) => s.point.uiMapId))], both, what);
   }
 });
 
