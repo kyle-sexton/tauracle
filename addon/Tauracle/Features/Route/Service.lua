@@ -1773,7 +1773,7 @@ function Route:View(step, ctx, st, waiting, note, now)
   local parts = {}
   parts[1] = stepText(step, ctx, st, now)
   if step.reason then parts[#parts + 1] = step.reason end
-  local quests, unavailable, finish = {}, {}, nil
+  local quests, unavailable, finish, listed = {}, {}, nil, {}
   for _, element in ipairs(step.elements) do
     local status = element.text and ns.RoutePort.Element(element, ctx, st)
     if status == "open" or (status == "unfinished" and element.kind == "turnin") then
@@ -1781,8 +1781,9 @@ function Route:View(step, ctx, st, waiting, note, now)
       if now and toFinish(element, ctx, st) then
         finish = finish or {}
         finish[element.questId], text = true, ns.RoutePort.FinishText(text)
+        text, listed[text] = not listed[text] and text, true
       end
-      quests[#quests + 1] = text
+      if text then quests[#quests + 1] = text end
     end
     if status == "unavailable" then unavailable[#unavailable + 1] = element end
   end

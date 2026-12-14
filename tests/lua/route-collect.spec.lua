@@ -187,6 +187,14 @@ describe("A turn-in whose quest is not finished", function()
     end)
   end)
 
+  it("names two unfinished quests of one name once", function()
+    with(function()
+      local s = turnin()
+      s.elements[2] = { kind = "turnin", questId = 786, text = "Turn in Kolkar Leaders" }
+      expect(route:View(s, ctx, nil, nil, nil, true).text).to_equal("Talk to Trayexir. Buy a [Walking Stick] from him - Finish Kolkar Leaders")
+    end)
+  end)
+
   it("keeps a turn-in the guide leaves when the quest is not finished, and one with nothing left to do, as a turn-in", function()
     with(function()
       expect(route:Aim(turnin({ skipIfIncomplete = true }), ctx)).to_be_nil()
