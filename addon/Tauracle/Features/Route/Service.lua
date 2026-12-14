@@ -2007,15 +2007,19 @@ local function roadGroups(from, to, yards, uiMapId, level, faction)
     local x, y = api.WorldToMap(from.inst, from.x + (to.x - from.x) * at / yards, from.y + (to.y - from.y) * at / yards, uiMapId)
     for _, s in ipairs(x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 and ns.Mobs:Near(uiMapId, x, y, ROAD.near / w, ROAD.near / h) or {}) do
       local m = ns.Mobs:Mob(s.npcId)
-      local strong = m and not RARE[m.rank] and (m.maxLevel >= level + ROAD.above or (m.rank ~= "normal" and m.maxLevel >= level))
+      local strong = m and not RARE[m.rank] and m.maxLevel < ns.Threat.UNKNOWN_LEVEL and (m.minLevel >= level + ROAD.above or (m.rank ~= "normal" and m.minLevel >= level))
       if strong and m.react and m.react[faction] == "hostile" then
         local g = groups[m.name] or { mob = m, n = 0, seen = {} }
         local spot = s.x .. ":" .. s.y
         groups[m.name] = g
         if not g.seen[spot] then g.seen[spot], g.n = true, g.n + 1 end
-        if not best or m.maxLevel > best.mob.maxLevel or (m.maxLevel == best.mob.maxLevel and g.n > best.n) then best = g end
       end
     end
+  end
+  for _, g in pairs(groups) do
+    local m = g.mob
+    if (g.n > 1 or m.rank ~= "normal") and (not best or m.maxLevel > best.mob.maxLevel
+      or (m.maxLevel == best.mob.maxLevel and (g.n > best.n or (g.n == best.n and m.name < best.mob.name)))) then best = g end
   end
   return best
 end
@@ -2033,7 +2037,7 @@ function Route:RoadDanger(plan)
   local key = table.concat({ uiMapId, level, math.floor(from.x / 100), math.floor(from.y / 100), math.floor(to.x / 100), math.floor(to.y / 100) }, ":")
   if road.key ~= key then
     local g = roadGroups(from, to, yards, uiMapId, level, faction)
-    road = { key = key, text = g and string.format("%s%s (level %d%s) on the line to the arrow: go round", g.n > 1 and (g.n .. " x ") or "", g.mob.name,
+    road = { key = key, text = g and string.format("go round %s%s (level %d%s) on the line to the arrow", g.n > 1 and (g.n .. " x ") or "", g.mob.name,
       g.mob.maxLevel, g.mob.rank ~= "normal" and " elite" or "") or nil }
   end
   return road.text
