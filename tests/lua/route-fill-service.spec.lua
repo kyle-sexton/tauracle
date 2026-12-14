@@ -117,6 +117,45 @@ local function journal(kind)
 end
 
 describe("Route service: a grind step filled with quests", function()
+  local function withMobs(spawns, body)
+    ns.Mobs = { Near = function() return spawns end,
+      Mob = function() return { id = 1, name = "Plainstrider", minLevel = 2, maxLevel = 2, rank = "normal", react = { Horde = "hostile" } } end }
+    local size = api.MapSize
+    api.MapSize = function() return 1000, 1000 end
+    local ok, err = pcall(body)
+    ns.Mobs, api.MapSize = nil, size
+    assert(ok, err)
+  end
+
+  it("weighs a quest against even mobs where none live, as in a city, instead of taking any", function()
+    local xp = ns.Facade.Quests.Xp
+    withMobs({}, function()
+      reset(100)
+      ns.Facade.Quests.Xp = function() return 5 end
+      local poor = Route:Current().value.id
+      reset(100)
+      now = now + 1000
+      ns.Facade.Quests.Xp = xp
+      expect({ poor, Route:Current().value.id }).to_equal({ "g#1", "tauracle:fill:900" })
+    end)
+    ns.Facade.Quests.Xp = xp
+  end)
+
+  it("names the camp's mob only where the arrow goes to the camp, not to the guide's own point", function()
+    local camp = {}
+    for i = 1, 10 do camp[i] = { npcId = 1, x = 0.3 + i / 1000, y = 0.3 } end
+    withMobs(camp, function()
+      reset(100)
+      local own = { id = "own", elements = STEPS[1].elements, guards = {}, warnings = {}, point = STEPS[1].point }
+      local none = { id = "none", elements = STEPS[1].elements, guards = {}, warnings = {} }
+      api.MapPosFromWorld = function() return nil end
+      expect(string.match(Route:View(own).text, "^400 xp to go") ~= nil).to_equal(true)
+      expect(string.match(Route:View(none).text, "^Plainstrider %(level 2%) at the arrow, about %d+ kills") ~= nil).to_equal(true)
+      expect(Route:Point(none).x < 0.32).to_equal(true)
+      expect(Route:Point(own).x).to_equal(0.5)
+    end)
+  end)
+
   it("shows the reachable quest instead of the grind step and keeps the grind step as the guide's", function()
     reset(100)
     local current = Route:Current()

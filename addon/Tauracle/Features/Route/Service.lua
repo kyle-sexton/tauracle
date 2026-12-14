@@ -929,7 +929,7 @@ local function fill(current, ctx)
     local spot = Route:Point(current.value)
     local plan = Fill.Plan({ guides = guides, ctx = ctx, state = state, log = log, player = player, look = fillLook(ctx.level),
       killSeconds = killSeconds(), rested = restedXp(), reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, back = world(spot),
-      toGo = grind.toGo }, grindRate(ctx.level, ctx.faction, spot))
+      toGo = grind.toGo }, grindRate(ctx.level, ctx.faction, spot) or (ns.Mobs and Fill.EvenRate(ctx.level, killSeconds())) or nil)
     filled = { key = key, at = now, plan = plan }
   end
   local plan = filled.plan
@@ -1578,7 +1578,7 @@ function Route:Aim(step, ctx)
   local aim = ns.RouteGuide.Aim(input)
   if not aim then return nil end
   aim.path, aim.finishing = path, finishing
-  if waitFor then aim.brief, aim.text = "Wait here for " .. waitFor, waitFor .. " walks a long way and gives the quest here: wait at the arrow" end
+  if waitFor then aim.brief, aim.text = waitFor .. " gives it here", waitFor .. " gives the quest at the arrow: if nobody is there, wait" end
   if aim.mode == "loop" then
     loopAt[step.id] = aim.at
     aim.text = string.format("Arrow: guide waypoint %d of %d", aim.at, aim.count)

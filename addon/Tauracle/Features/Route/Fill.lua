@@ -112,6 +112,10 @@ local function soloable(m, level)
   return not T or T.Score({ { level = mobLevel(m), rank = m.rank } }, level) <= T.SOLO_MAX
 end
 
+function Fill.EvenRate(level, base)
+  return Fill.MobXp(level, level, "normal") * 60 / Fill.KillSeconds(level, level, base)
+end
+
 function Fill.GrindRate(spawns, input)
   local total, seconds, count = 0, 0, 0
   for _, s in ipairs(spawns or {}) do
