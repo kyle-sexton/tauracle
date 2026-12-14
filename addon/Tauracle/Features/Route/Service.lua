@@ -840,8 +840,10 @@ local function grindRate(level, faction, spot)
     killSeconds = killSeconds() })
 end
 
-local function grindOr(level, faction, spot)
-  return grindRate(level, faction, spot) or (ns.Mobs and ns.RouteFill and ns.RouteFill.EvenRate(level, killSeconds())) or nil
+local QUESTS_FIRST = 0.8
+
+local function grindOr(level, faction, spot, share)
+  return grindRate(level, faction, spot) or (ns.Mobs and ns.RouteFill and ns.RouteFill.EvenRate(level, killSeconds()) * (share or 1)) or nil
 end
 
 local function campOn(uiMapId, x, y, level, faction)
@@ -957,7 +959,7 @@ local function weighing(current, ctx, player)
     end
     local here = xp > 0 and (travelSeconds(player, world(Route:Point(step))) or ns.RoutePort.REALIGN_FAR) or nil
     bar = here and xp * 60 / (here + ns.RoutePort.REALIGN_WORK) or 0
-    grind = grindOr(ctx.level, ctx.faction, grindSpot(step, ctx)) or 0
+    grind = grindOr(ctx.level, ctx.faction, grindSpot(step, ctx), QUESTS_FIRST) or 0
   end
   weighed = { key = key, at = now, bar = bar, grind = grind, worth = {} }
   return weighed

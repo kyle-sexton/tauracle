@@ -1302,7 +1302,7 @@ describe("Aggregate warnings", function()
 end)
 
 describe("A quest behind the route whose quest object is guarded", function()
-  it("is a risky side trip: the safe goal leaves it, the fast goal takes it while it pays more than even mobs", function()
+  it("is a risky side trip: the safe goal leaves it, the fast goal takes it unless even mobs pay a quarter more", function()
     local fill, quests, position, range = ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange
     api.QuestGreenRange = function() return 5 end
     local warning
@@ -1323,12 +1323,14 @@ describe("A quest behind the route whose quest object is guarded", function()
     end
     local GUARDED = "General Twinbraid is level 30 (+1)"
     local got = { worth("safe", GUARDED), worth("safe"), worth("fast", GUARDED) }
-    even = 500
+    even = 490
     got[4] = worth("fast")
+    even = 510
+    got[5] = worth("fast")
     ns.Mobs = mobs
     ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange, ns.Sources = fill, quests, position, range, registry
     ns.Plan:SetGoal("fast")
-    expect(got).to_equal({ { false, true }, { true, false }, { true, true }, { false, false } })
+    expect(got).to_equal({ { false, true }, { true, false }, { true, true }, { true, false }, { false, false } })
   end)
 end)
 
