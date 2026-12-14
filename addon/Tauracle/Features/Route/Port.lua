@@ -312,11 +312,24 @@ local GUARDS = {
   end,
 }
 
+local function followsUp(step, guard, ctx, state)
+  if guard.kind ~= "isOnQuest" then return false end
+  local handed, open = false, false
+  for _, e in ipairs(step.elements or {}) do
+    if e.kind == "turnin" and e.questId and state:Done(e.questId) then
+      handed = handed or anyQuest(guard, function(q) return q == e.questId end)
+    elseif e.kind == "accept" and Port.Element(e, ctx, state) == "open" then
+      open = true
+    end
+  end
+  return handed and open
+end
+
 function Port.Applies(step, ctx, state)
   if not applies(step.filter, ctx) then return false end
   for _, guard in ipairs(step.guards or {}) do
     local check = GUARDS[guard.kind]
-    if check and applies(guard.filter, ctx) and not check(guard, state) then return false end
+    if check and applies(guard.filter, ctx) and not check(guard, state) and not followsUp(step, guard, ctx, state) then return false end
   end
   return true
 end
@@ -536,6 +549,12 @@ local function beside(steps, i, ctx, state, map)
   return false
 end
 
+local function tooEarly(step, state, map)
+  local there = step.point.uiMapId
+  local from = map ~= there and state.ZoneFrom and state:ZoneFrom(there)
+  return from ~= nil and from ~= false and from > state:Level() + Port.REALIGN_RED
+end
+
 local function noTripOfItsOwn(steps, i, ctx, state)
   local step, held, flight, back = steps[i], false, false, 0
   if not step.point then return nil end
@@ -552,7 +571,7 @@ local function noTripOfItsOwn(steps, i, ctx, state)
     end
   end
   local map = state.MapId and state:MapId()
-  if flight and (ctx.mark and ctx.mark.led == step.id or beside(steps, i, ctx, state, map)) or held and map == step.point.uiMapId then return nil end
+  if flight and (ctx.mark and ctx.mark.led == step.id or beside(steps, i, ctx, state, map) and not tooEarly(step, state, map)) or held and map == step.point.uiMapId then return nil end
   return held and "threat" or "far", back
 end
 

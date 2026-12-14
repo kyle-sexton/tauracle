@@ -52,6 +52,22 @@ local function logUnread()
   return #log == 0
 end
 
+local zoneStarts = setmetatable({}, { __mode = "k" })
+local function zoneFrom(uiMapId)
+  local data = ns.GeneratedAggregate
+  local guides = data and data.factions and data.factions[api.PlayerFaction()]
+  if not guides then return nil end
+  local starts = zoneStarts[guides]
+  if not starts then
+    starts = {}
+    zoneStarts[guides] = starts
+    for _, g in ipairs(guides) do
+      if g.uiMapId and g.from and (not starts[g.uiMapId] or g.from < starts[g.uiMapId]) then starts[g.uiMapId] = g.from end
+    end
+  end
+  return starts[uiMapId]
+end
+
 local state = {
   -- Grey as the Quests slice judges it (Features/Quests/Rules.lua IsGrey: the game's difficulty when the client gives
   -- one, else the level rule); a quest of unknown level is never grey by level.
@@ -118,6 +134,7 @@ local state = {
   Xp = function() return api.PlayerXP() end,
   Bound = function(_, areaId) return api.BoundAt(areaId) end,
   Standing = function(_, factionId) return api.FactionStanding and (api.FactionStanding(factionId)) or nil end,
+  ZoneFrom = function(_, uiMapId) return zoneFrom(uiMapId) end,
   KnowsFlight = function(_, location) return ns.Flights and ns.Flights:Knows(location) end,
   Waits = function(self, q)
     local p = prerequisites(q)

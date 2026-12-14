@@ -1100,8 +1100,14 @@ function questFilter(quest, faction) {
 
 const onRoute = (points, routable) => (points ?? []).some((p) => routable.has(p.uiMapId));
 
+const DUNGEON_QUEST = 81;
+
 /** 'raid' for a quest QuestieDB flags a raid quest, 'elite' for one with an elite objective, else null. */
-const groupKind = (quest) => (hasBit(quest.flags, QUEST_FLAG.raid) ? 'raid' : (quest.objectives ?? []).some((o) => o.elite) ? 'elite' : null);
+const groupKind = (quest) => (hasBit(quest.flags, QUEST_FLAG.raid) ? 'raid' : quest.dungeon ? 'dungeon' : (quest.objectives ?? []).some((o) => o.elite) ? 'elite' : null);
+
+/** Whether a quest the store types as a dungeon quest names another creature as its target than the one the quest data places. */
+const targetInside = (quest, fact) => fact?.dungeonTargets !== undefined
+  && (quest.objectives ?? []).some((o) => o.kind === 'creature' && o.npcs?.length && !o.npcs.some((id) => fact.dungeonTargets.includes(id)));
 
 /**
  * Why a quest cannot be on the leveling route, or null; `unroutable` also says which end is off the route
@@ -1451,6 +1457,9 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
     for (const o of map.objects ?? []) objects.set(o.id, { ...o, points: [...(objects.get(o.id)?.points ?? []), ...(o.points ?? [])] });
   }
   for (const [id, q] of quests) quests.set(id, bought(onGivers(withOverrides(q, overrides[id], npcs), npcs, objects, areas.get(q.sort), facts)));
+  for (const [id, q] of quests) {
+    if (targetInside(q, facts.quests.get(id))) quests.set(id, { ...q, dungeon: true, objectives: q.objectives.map((o) => (o.kind === 'creature' ? { ...o, points: [] } : o)) });
+  }
   const cycles = [];
   for (const [id, q] of quests) {
     const rewards = q.startItem?.rewardOf ?? [];
@@ -1644,6 +1653,8 @@ export async function readForeverFacts(storeDir) {
       if (classicOnly || !Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
       if (Object.entries(r.sources ?? {}).some(([field, s]) => OWN_CLIENT.has(s) || (s === 'eglink' && (field === 'starts' || field === 'ends')))) fact.seen = true;
       if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? ''))) fact.mount = true;
+      const targets = (r.fields?.extra?.wants ?? []).filter((w) => w.kind === 'npc').map((w) => w.id);
+      if (r.fields?.extra?.type === DUNGEON_QUEST && targets.length) fact.dungeonTargets = targets;
       const asked = r.fields?.objectives ?? [];
       fact.name = r.fields?.name;
       fact.ask = asked.find((o) => o.kind === 'text')?.text;
