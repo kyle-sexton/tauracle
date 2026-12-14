@@ -1279,7 +1279,11 @@ function workText(o, q, label, fact = {}, rewards = new Map()) {
   const needs = fact.needs ?? [];
   const kill = o.kind === 'creature' || o.kind === 'killcredit';
   const from = o.kind === 'item' ? rewards.get(o.id) : undefined;
-  if (from && from.questId !== q.id) return `Collect ${label}: the reward of ${from.name}${from.needs ? ` (${from.needs})` : ''}`;
+  if (from && from.questId !== q.id) {
+    const times = fact.asks?.find((a) => sameText(a.text, o.name))?.count ?? 1;
+    const brings = (from.asks ?? []).map((a) => `${a.count * times} ${a.text}`).join(', ');
+    return `Collect ${label}: the reward of ${from.name}${brings ? ` (bring ${brings}${from.holder ? `, in ${from.holder}` : ''})` : ''}`;
+  }
   const told = o.kind === 'event' || (kill && needs.length > 0 && !needs.some((n) => sameText(n, o.name)))
     || (o.kind === 'item' && !o.via && !o.npcs?.length && !o.objects?.length);
   const ask = told ? askText(fact.ask) : '';
@@ -1287,7 +1291,8 @@ function workText(o, q, label, fact = {}, rewards = new Map()) {
   const text = !ask ? plain : q.objectives.length > 1 ? `${label.replace(CREDIT_ORDER, '').replace(/[.!]+$/, '')}. ${ask}` : ask;
   const holder = o.kind === 'item' && !ask ? o.objects?.find((x) => x.name && !sameText(x.name, o.name))?.name : undefined;
   const uses = (fact.uses ?? []).filter((name) => !text.includes(name) && !sameText(name, o.name));
-  return `${text}${holder ? ` (in ${holder})` : ''}${uses.length ? ` (use ${uses.join(', ')})` : ''}`;
+  const story = holder && uses.length ? askText(fact.ask) : '';
+  return `${text}${holder ? ` (in ${holder})` : ''}${uses.length ? ` (use ${uses.join(', ')})` : ''}${story ? `. ${story}` : ''}`;
 }
 
 function toStep({ task, point }, filter, xp, { factions = new Map(), reputation = new Map(), group = false, quests = new Map(), rewards = new Map() } = {}) {
@@ -1461,6 +1466,7 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
   for (const [id, q] of quests) {
     if (targetInside(q, facts.quests.get(id))) quests.set(id, { ...q, dungeon: true, objectives: q.objectives.map((o) => (o.kind === 'creature' ? { ...o, points: [] } : o)) });
   }
+  for (const r of facts.rewards.values()) r.holder ??= quests.get(r.questId)?.objectives?.flatMap((o) => o.objects ?? []).find((o) => o.name)?.name;
   for (const [id, q] of quests) if (facts.quests.get(id)?.elite && q.objectives?.length) quests.set(id, { ...q, elite: true });
   const cycles = [];
   for (const [id, q] of quests) {
@@ -1662,7 +1668,7 @@ export async function readForeverFacts(storeDir) {
       fact.name = r.fields?.name;
       fact.ask = asked.find((o) => o.kind === 'text')?.text;
       fact.needs = asked.filter((o) => o.kind === 'requirement').map((o) => o.text);
-      fact.amounts = asked.filter((o) => o.kind === 'requirement').map((o) => `${o.count ?? 1} ${o.text}`).join(', ');
+      fact.asks = asked.filter((o) => o.kind === 'requirement').map((o) => ({ text: o.text, count: o.count ?? 1 }));
       const rewards = (r.fields?.extra?.itemrewards ?? []).map(([id]) => id);
       if (rewards.length) rewardsOf.set(r.id, rewards);
       facts.quests.set(r.id, fact);
@@ -1703,7 +1709,7 @@ export async function readForeverFacts(storeDir) {
   }
   for (const [item, r] of facts.rewards) {
     const fact = facts.quests.get(r.questId);
-    if (fact?.name) facts.rewards.set(item, { ...r, name: fact.name, needs: fact.amounts });
+    if (fact?.name) facts.rewards.set(item, { ...r, name: fact.name, asks: fact.asks });
     else facts.rewards.delete(item);
   }
   const dropping = new Set([...facts.droppers.values()].flatMap((ids) => [...ids]));

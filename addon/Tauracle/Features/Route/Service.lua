@@ -307,7 +307,12 @@ function Route:GuideReward(questId, ctx)
   return nil
 end
 
-function Route:Point(step) return (ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld)) end
+local grindCamp
+function Route:Point(step)
+  local point = ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld)
+  local camp = not point and grindCamp(step)
+  return point or (camp and camp.point) or nil
+end
 
 local function wants(e, i, o)
   if e.item then return o ~= nil and o.kind == "item" and o.id == e.item end
@@ -788,6 +793,63 @@ local function grindRate(level, faction, spot)
   if spot then uiMapId, x, y = spot.uiMapId, spot.x, spot.y else uiMapId, x, y = api.PlayerMapPosition() end
   return ns.RouteFill and ns.Mobs and ns.RouteFill.GrindAt({ source = ns.Mobs, size = api.MapSize, level = level, faction = faction, uiMapId = uiMapId, x = x, y = y,
     killSeconds = killSeconds() })
+end
+
+local camps = {}
+grindCamp = function(step)
+  local e = step.elements and step.elements[1]
+  if not (e and e.kind == "xp" and #step.elements == 1 and ns.RouteFill and ns.Mobs) then return nil end
+  local uiMapId, x, y = api.PlayerMapPosition()
+  if not (uiMapId and x and y) then return nil end
+  local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
+  local key = table.concat({ uiMapId, level, tostring(faction) }, ":")
+  if camps.key ~= key then
+    local into, needed = state:Xp()
+    camps = { key = key, camp = ns.RouteFill.GrindCamp({ source = ns.Mobs, size = api.MapSize, uiMapId = uiMapId, x = x, y = y, level = level, faction = faction,
+      killSeconds = killSeconds(), toGo = math.max(1, (needed or 1) - (into or 0)),
+      risky = function(p) return ns.ThreatHolds ~= nil and ns.ThreatHolds:Nearby(p, level, faction) ~= nil end }) }
+  end
+  return camps.camp
+end
+
+local function grindText(step, ctx)
+  local grind = ns.RouteFill and ns.RouteFill.Grind(step, ctx, state)
+  local camp = grind and grindCamp(step)
+  if not grind then return nil end
+  if not camp then return string.format("%d xp to go", grind.toGo) end
+  return string.format("%s (level %s) at the arrow, about %d kills", camp.name, camp.min == camp.max and camp.min or (camp.min .. "-" .. camp.max),
+    ns.RouteFill.KillsLeft(grind.toGo, camp.each, restedXp()))
+end
+
+local RARE_PERCENT = 10
+
+local function rareDrop(o)
+  local best = 0
+  for _, id in ipairs(o.npcs or {}) do
+    local answer = ns.Sources:Ask("QuestSource", "DropRate", o.id, id)
+    best = math.max(best, answer and answer.value or 0)
+  end
+  if best <= 0 or best >= RARE_PERCENT then return nil end
+  return string.format("%s drops from about 1 in %d", o.name or "It", math.floor(100 / best + 0.5))
+end
+
+local function rareText(step, ctx, st)
+  for _, e in ipairs(step.elements) do
+    local info = e.questId and (e.kind == "complete" or e.kind == "accept") and ns.RoutePort.Element(e, ctx, st) == "open" and questInfo(e.questId)
+    local starts = info and e.kind == "accept" and info.startItem
+    if starts and starts.id then
+      local npcs = {}
+      for _, f in ipairs(starts.from or {}) do if f.kind == "npc" then npcs[#npcs + 1] = f.id end end
+      local text = rareDrop({ id = starts.id, name = starts.name, npcs = npcs })
+      if text and api.ItemCount(starts.id) == 0 then return text end
+    end
+    for i, o in ipairs(info and e.kind == "complete" and info.objectives or {}) do
+      local text = o.kind == "item" and wants(e, i, o) and #(o.objects or {}) == 0 and rareDrop(o)
+      local log = text and st:InLog(e.questId) and api.QuestObjectives(e.questId) or {}
+      if text and not (log[i] and log[i].finished) then return text end
+    end
+  end
+  return nil
 end
 
 local function grindSpot(step, ctx)
@@ -1450,7 +1512,7 @@ function Route:Aim(step, ctx)
   local kind, places, path, lines, seen, area, need = nil, {}, nil, nil, {}, false, { count = 0 }
   local guidePoint = step.point and ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld)
   local guideZone = guidePoint and zoneOf(guidePoint.uiMapId)
-  local anyOpen, finishing = false, nil
+  local anyOpen, finishing, waitFor = false, nil, nil
   for _, e in ipairs(step.elements) do
     if e.questId and ns.RoutePort.Element(e, ctx, state) == "open" then
       anyOpen = true
@@ -1463,6 +1525,10 @@ function Route:Aim(step, ctx)
         end
       elseif (e.kind == "accept" or e.kind == "turnin") and not kind and info then
         places, path, lines = npcPlaces(step, e, info)
+        local stand = e.kind == "accept" and lines and math.floor((info.special or 0) / 2) % 2 == 1 and info.starts and info.starts[1]
+        if stand then
+          places, path, lines, waitFor = { place(stand, places[1] and places[1].name) }, nil, nil, places[1] and places[1].name or "the quest giver"
+        end
         local ids = (e.kind == "accept" and info.starters or info.finishers) or {}
         if #places == 0 and #ids == 0 and not guidePoint and not (e.kind == "accept" and info.startItem) then
           for _, p in ipairs((e.kind == "accept" and info.starts or info.ends) or {}) do places[#places + 1] = place(p) end
@@ -1505,6 +1571,7 @@ function Route:Aim(step, ctx)
   local aim = ns.RouteGuide.Aim(input)
   if not aim then return nil end
   aim.path, aim.finishing = path, finishing
+  if waitFor then aim.brief, aim.text = "Wait here for " .. waitFor, waitFor .. " walks a long way and gives the quest here: wait at the arrow" end
   if aim.mode == "loop" then
     loopAt[step.id] = aim.at
     aim.text = string.format("Arrow: guide waypoint %d of %d", aim.at, aim.count)
@@ -1916,7 +1983,7 @@ function Route:View(step, ctx, st, waiting, note, now)
     end
   end
   local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason,
-    how = failedText(step) or useText(step, ctx, st), finish = finish }
+    how = failedText(step) or useText(step, ctx, st) or rareText(step, ctx, st) or grindText(step, ctx), finish = finish }
   if view.how and not string.find(view.text, view.how, 1, true) then view.text = view.how .. " - " .. view.text end
   local point = self:Point(step)
   local aim = finish and self:Aim(step, ctx)
@@ -1927,6 +1994,56 @@ function Route:View(step, ctx, st, waiting, note, now)
   end
   view.careful = careful(step, ctx, point)
   return view
+end
+
+local RARE = { rare = true, rareelite = true }
+local ROAD = { from = 150, look = 1500, step = 50, near = 45, above = 5 }
+local road = {}
+
+local function roadGroups(from, to, yards, uiMapId, level, faction)
+  local w, h = api.MapSize(uiMapId)
+  local groups, best = {}, nil
+  for at = 0, w and h and math.min(yards, ROAD.look) or -1, ROAD.step do
+    local x, y = api.WorldToMap(from.inst, from.x + (to.x - from.x) * at / yards, from.y + (to.y - from.y) * at / yards, uiMapId)
+    for _, s in ipairs(x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 and ns.Mobs:Near(uiMapId, x, y, ROAD.near / w, ROAD.near / h) or {}) do
+      local m = ns.Mobs:Mob(s.npcId)
+      local strong = m and not RARE[m.rank] and (m.maxLevel >= level + ROAD.above or (m.rank ~= "normal" and m.maxLevel >= level))
+      if strong and m.react and m.react[faction] == "hostile" then
+        local g = groups[m.name] or { mob = m, n = 0, seen = {} }
+        local spot = s.x .. ":" .. s.y
+        groups[m.name] = g
+        if not g.seen[spot] then g.seen[spot], g.n = true, g.n + 1 end
+        if not best or m.maxLevel > best.mob.maxLevel or (m.maxLevel == best.mob.maxLevel and g.n > best.n) then best = g end
+      end
+    end
+  end
+  return best
+end
+
+function Route:RoadDanger(plan)
+  local arrow = plan and not plan.death and plan.arrow
+  if not (arrow and ns.Mobs and ns.ThreatHolds and ns.Features:IsOn("dangerWarning")) then return nil end
+  local from, uiMapId = origin(), (api.PlayerMapPosition())
+  if not (from and uiMapId) then return nil end
+  local to = arrow.instance and { inst = arrow.instance, x = arrow.x, y = arrow.y } or world(arrow)
+  if not to or to.inst ~= from.inst then return nil end
+  local yards = math.sqrt((to.x - from.x) ^ 2 + (to.y - from.y) ^ 2)
+  if yards < ROAD.from then return nil end
+  local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
+  local key = table.concat({ uiMapId, level, math.floor(from.x / 100), math.floor(from.y / 100), math.floor(to.x / 100), math.floor(to.y / 100) }, ":")
+  if road.key ~= key then
+    local g = roadGroups(from, to, yards, uiMapId, level, faction)
+    road = { key = key, text = g and string.format("%s%s (level %d%s) on the line to the arrow: go round", g.n > 1 and (g.n .. " x ") or "", g.mob.name,
+      g.mob.maxLevel, g.mob.rank ~= "normal" and " elite" or "") or nil }
+  end
+  return road.text
+end
+
+local function roadFirst(careful, danger)
+  if not danger then return careful end
+  local out = { danger }
+  for _, line in ipairs(careful or {}) do out[#out + 1] = line end
+  return out
 end
 
 function Route:Ahead(count)
@@ -1941,7 +2058,10 @@ function Route:Ahead(count)
     views[#views + 1] = view
   end
   local plan = views[1] and self:Guide(current.value)
-  if plan then views[1].travel, views[1].aim, views[1].aimBrief = plan.text, plan.aim, plan.aimBrief end
+  if plan then
+    views[1].travel, views[1].aim, views[1].aimBrief = plan.text, plan.aim, plan.aimBrief
+    views[1].careful = roadFirst(views[1].careful, self:RoadDanger(plan))
+  end
   return views
 end
 
@@ -2174,7 +2294,10 @@ function Route:Draw(current, plan)
   self.guideKey, self.plan = plan and plan.key or nil, plan
   local view = viewNow(self, current)
   self.drawnText = view and view.text
-  if view and plan then view.travel, view.leg, view.aim, view.aimBrief = plan.text, plan.kind, plan.aim, plan.aimBrief end
+  if view and plan then
+    view.travel, view.leg, view.aim, view.aimBrief = plan.text, plan.kind, plan.aim, plan.aimBrief
+    view.careful = roadFirst(view.careful, self:RoadDanger(plan))
+  end
   ns.RouteLine:Show(view)
   local target = plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil
   -- A travel leg's target names the leg, so arriving there never reads as at the step.

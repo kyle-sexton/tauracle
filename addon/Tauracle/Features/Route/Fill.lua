@@ -137,6 +137,69 @@ function Fill.GrindAt(input)
     mob = function(npcId) return source:Mob(npcId) end })
 end
 
+Fill.RESPAWN_SECONDS, Fill.CAMP_SPAWNS, Fill.CAMPS_TRIED, Fill.WALK_SPEED = 300, 8, 12, 7
+
+function Fill.GrindCamp(input)
+  local source, uiMapId, level = input.source, input.uiMapId, input.level
+  local w, h = input.size(uiMapId)
+  local camps, list = {}, {}
+  for _, s in ipairs(w and h and source:Near(uiMapId, 0.5, 0.5, 0.5, 0.5) or {}) do
+    local m = source:Mob(s.npcId)
+    if m and m.react and m.react[input.faction] == "hostile" then
+      local key = math.floor(s.x * w / Fill.GRIND_YARDS) .. ":" .. math.floor(s.y * h / Fill.GRIND_YARDS)
+      local c = camps[key]
+      if not c then
+        c = { xp = 0, seconds = 0, spots = {}, names = {} }
+        camps[key], list[#list + 1] = c, c
+      end
+      local xp = soloable(m, level) and Fill.MobXp(mobLevel(m), level, m.rank) or 0
+      if xp > 0 then
+        c.xp, c.seconds = c.xp + xp, c.seconds + Fill.KillSeconds(mobLevel(m), level, input.killSeconds)
+        c.spots[#c.spots + 1] = s
+        local n = c.names[m.name] or { name = m.name, n = 0, min = m.minLevel, max = m.maxLevel }
+        c.names[m.name], n.n = n, n.n + 1
+      elseif not soloable(m, level) then
+        c.deadly = true
+      end
+    end
+  end
+  local open = {}
+  for _, c in ipairs(list) do
+    if #c.spots >= Fill.CAMP_SPAWNS and not c.deadly then
+      local x, y = 0, 0
+      for _, s in ipairs(c.spots) do x, y = x + s.x / #c.spots, y + s.y / #c.spots end
+      local least
+      for _, s in ipairs(c.spots) do
+        local d = ((s.x - x) * w) ^ 2 + ((s.y - y) * h) ^ 2
+        if not least or d < least then least, c.x, c.y = d, s.x, s.y end
+      end
+      c.rate = math.min(c.xp * 60 / c.seconds, c.xp * 60 / Fill.RESPAWN_SECONDS)
+      local away = math.sqrt(((c.x - input.x) * w) ^ 2 + ((c.y - input.y) * h) ^ 2)
+      c.minutes = away / Fill.WALK_SPEED / 60 + input.toGo / c.rate
+      open[#open + 1] = c
+    end
+  end
+  table.sort(open, function(a, b)
+    if a.minutes ~= b.minutes then return a.minutes < b.minutes end
+    return a.x < b.x
+  end)
+  for i = 1, math.min(Fill.CAMPS_TRIED, #open) do
+    local c = open[i]
+    local point = { uiMapId = uiMapId, x = c.x, y = c.y }
+    if not input.risky(point) then
+      local top
+      for _, n in pairs(c.names) do if not top or n.n > top.n or (n.n == top.n and n.name < top.name) then top = n end end
+      return { point = point, name = top.name, min = top.min, max = top.max, each = c.xp / #c.spots }
+    end
+  end
+  return nil
+end
+
+function Fill.KillsLeft(toGo, each, pool)
+  local doubled = math.min(toGo, pool or 0)
+  return math.ceil((toGo - doubled / 2) / each)
+end
+
 function Fill.Grind(step, ctx, state)
   local target
   for _, e in ipairs(step.elements or {}) do

@@ -190,7 +190,8 @@ local function stepThreat()
   if not (holds and step) then return nil end
   local worst
   for _, e in ipairs(step.elements or {}) do
-    local a = e.kind == "complete" and e.questId and api.IsQuestInLog(e.questId) and holds:Assess(e.questId)
+    local fights = e.questId and (e.kind == "complete" or (e.kind == "turnin" and not api.IsQuestComplete(e.questId)))
+    local a = fights and api.IsQuestInLog(e.questId) and holds:Assess(e.questId)
     if a and a.text and (not worst or a.score > worst.score) then worst = a end
   end
   return worst
