@@ -158,7 +158,7 @@ function Fill.GrindCamp(input)
       end
       local xp = soloable(m, level) and Fill.MobXp(mobLevel(m), level, m.rank) or 0
       if xp > 0 then
-        c.xp, c.seconds = c.xp + xp, c.seconds + Fill.KillSeconds(mobLevel(m), level, input.killSeconds)
+        c.xp, c.seconds = c.xp + xp, c.seconds + guardSeconds(m, level, input.killSeconds)
         c.spots[#c.spots + 1] = s
         local n = c.names[m.name] or { name = m.name, n = 0, min = m.minLevel, max = m.maxLevel }
         c.names[m.name], n.n = n, n.n + 1

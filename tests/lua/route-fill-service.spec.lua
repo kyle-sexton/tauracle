@@ -19,6 +19,7 @@
 -- loads: addon/Tauracle/Features/Quests/Options.lua
 -- loads: addon/Tauracle/Features/Training/Options.lua
 -- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Survival/Threat.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua

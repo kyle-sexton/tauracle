@@ -1669,7 +1669,7 @@ function Route:Flight(step, point)
     key = string.format("flight:%s:%s:%.1f:%.1f", tostring(m.id), to, m.world.x, m.world.y) }, best
 end
 
-local function townOf(m) return string.match(m.names[1], "^%s*([^,]-)%s*,") or m.names[1] end
+local function townOf(m) return m.names[1] and (string.match(m.names[1], "^%s*([^,]-)%s*,") or m.names[1]) or m.zone end
 
 local function tripOver(point, lacking)
   local player, target = origin(), world(point)
@@ -1678,11 +1678,18 @@ local function tripOver(point, lacking)
     for _, m in ipairs(seen[p.world.inst] and {} or F:Landings(p.world.inst)) do
       if not m.to then masters[#masters + 1] = { m = m, world = m.world, zone = masterZone(m) } end
     end
+    for _, m in ipairs(seen[p.world.inst] and {} or F:Masters()) do
+      if m.to and m.world.inst == p.world.inst then masters[#masters + 1] = { m = m, world = m.world, zone = masterZone(m) } end
+    end
     seen[p.world.inst] = true
   end
   for _, m in ipairs(lacking or {}) do masters[#masters + 1] = { m = m, world = m.world, zone = masterZone(m), lacking = true } end
   return ns.RouteGuide.Voyage({ player = player, zone = player.zone, target = target, targetZone = zoneOf(point.uiMapId), ports = data.ports,
-    masters = masters, ride = Route.RIDE_SECONDS, fly = function(a, b) return not b.lacking and a.m.names[1] ~= b.m.names[1] and F:Flies(a.m, b.m.names[1]) and F.Seconds(a.m, b.m) or math.huge end,
+    masters = masters, ride = Route.RIDE_SECONDS, fly = function(a, b)
+      local to = b.m.names[1]
+      local flies = to and not b.lacking and (a.m.to == to or not a.m.to and a.m.names[1] ~= to and F:Flies(a.m, to))
+      return flies and F.Seconds(a.m, b.m) or math.huge
+    end,
     walk = function(a, b) return walkSeconds(a.world, a.zone, b.world, b.zone, a.world.indoors) end })
 end
 
@@ -1715,7 +1722,8 @@ function Route:Voyage(point, seconds)
     key = string.format("voyage:%s:%s:%.1f:%.1f", trip.dock.name, trip.landing.name, w.x, w.y) } end
   local ship = trip.dock.kind or "boat"
   if trip.to then
-    local m, to = trip.master.m, trip.to.m
+    local m = trip.master.m
+    local to = m.to and F:Master(m.to) or trip.to.m
     local plan = leg(m.world, string.format("Fly to %s from %s, %s, then take the %s to %s", townOf(to), m.name, townOf(m), ship, trip.landing.name), masterZone(m))
     plan.to = to.names[1]
     return plan

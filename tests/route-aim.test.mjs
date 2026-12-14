@@ -157,3 +157,20 @@ test('a Darkshore step RestedXP wrote on the Felwood map plans no walk out throu
     assert.equal(r.plan?.kind, 'step', `${id}: ${r.plan?.text}`);
   }
 });
+
+test('a druid in Moonglade is sent to the free flight out, named by where it lands', { skip: skipAlliance }, async () => {
+  const text = await alliance.run(`
+H.class, H.race, H.level = "DRUID", "NightElf", 20
+__ns.ClientApi.PlayerClass = function() return "DRUID" end
+__ns.Flights.ready = true
+H.stand(1450, 0.48, 0.67)
+local known = {}
+TauracleCharacter.flights = { seen = true, known = known, at = {} }
+for _, m in ipairs(__ns.Flights:Masters()) do
+  local n = m.names[1]
+  if n and (n:find("Auberdine") or n:find("Rut'theran")) then known[n] = true end
+end
+local trip = __ns.Facade.Route:Voyage({ uiMapId = 1455, x = 0.68, y = 0.42 }, 99999)
+__out = { text = trip and trip.text }`);
+  assert.match(text.text ?? '', /^Fly to Rut'theran Village from Silva Fil'naveth, Moonglade, then take the boat/);
+});
