@@ -234,6 +234,13 @@ export function alertBody({ ok = false, date, steps, tests, held, notes = [], lo
   ].join('\n'), repo);
 }
 
+/** When the last run in `logText` started, if it never reached an end (a closed window, a crash, a power cut), else null. */
+export function cutOffRun(logText) {
+  const last = logText.split(new RegExp(`(?=^${RUN_MARK})`, 'm')).filter((r) => r.startsWith(RUN_MARK)).at(-1);
+  if (!last || /^\S+ (done code=|paused |lock |crashed:)/m.test(last)) return null;
+  return last.slice(RUN_MARK.length).split(' ')[0];
+}
+
 /** Opens, or comments on, the one open ALERT_LABEL issue after a run that failed (`ok` false) or has `notes`; comments on
  *  and closes it after a clean one. A gh failure is logged and never fails the run. */
 export async function alert({ run, repo, issueRepo = ALERT_REPO, log, ok, date, steps = [], tests = [], held = [], notes = [], logTail = [] }) {
@@ -374,7 +381,7 @@ export async function runRefresh(deps = {}) {
   const failedSteps = new Set();
   const failingTests = new Set();
   const heldBranches = [];
-  const notes = [];
+  const notes = deps.cutOff ? [`The run before this one, started ${deps.cutOff}, stopped before its end, so its remaining steps never ran.`] : [];
   const fail = (step, tests = []) => { code = 1; failedSteps.add(step); for (const t of tests) failingTests.add(t); };
   /** Why this checkout holds what no build, merge or push may use, or null. */
   let stuck = null;
@@ -1206,6 +1213,7 @@ if (import.meta.main) {
   const emit = (line) => { console.log(line); appendFileSync(logPath, `${line}\n`); };
   const log = (step, detail) => emit(`${new Date().toISOString()} ${step} ${detail}`);
   const deadline = Date.now() + RUN_MS;
+  const cutOff = existsSync(logPath) ? cutOffRun(readFileSync(logPath, 'utf8')) : null;
   const alarm = (step) => alert({ run: runProcess, repo: repoRoot, log, ok: false, date: new Date().toISOString().slice(0, 10), steps: [step], logTail: tail(readFileSync(logPath, 'utf8'), ALERT_TAIL) });
   const sleepAgain = stayAwake();
   const lock = await waitForLock((holder) => { emit(`${RUN_MARK}${new Date().toISOString()} pid=${process.pid}`); log('lock', `waits: pid ${holder.pid ?? 'unknown'} holds it since ${holder.since ?? 'unknown'}`); });
@@ -1214,7 +1222,7 @@ if (import.meta.main) {
       log('lock', blockedLine(lock.holder));
       await alarm('lock');
       process.exitCode = 1;
-    } else process.exitCode = (await runRefresh({ emit, deadline })).code;
+    } else process.exitCode = (await runRefresh({ emit, deadline, cutOff })).code;
   } catch (error) {
     log('crashed:', error.stack);
     await alarm('crash');
