@@ -26,6 +26,14 @@ describe("Journal kept kinds", function()
     expect(TauracleJournal.entries[3].subject).to_equal("11")
   end)
 
+  it("keeps the bar, layout preview and macro branch entries the bar replay reads", function()
+    TauracleJournal = nil
+    ns.Journal:Init()
+    for _, kind in ipairs({ "bars", "bar-layout-preview", "macro-branch" }) do ns.Journal:Append(kind, "x", {}) end
+    for i = 1, ns.Journal.cap + 10 do ns.Journal:Append("tick", tostring(i), {}) end
+    expect({ count("bars"), count("bar-layout-preview"), count("macro-branch") }).to_equal({ 1, 1, 1 })
+  end)
+
   it("caps a kept kind at its own count, dropping its oldest", function()
     TauracleJournal = nil
     ns.Journal:Init()
