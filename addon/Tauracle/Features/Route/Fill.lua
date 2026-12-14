@@ -111,10 +111,18 @@ end
 
 local function guardMax() return ns.ThreatHolds and ns.ThreatHolds:Max() or ns.Threat.SOLO_MAX end
 
+Fill.LEVEL_SPAN = 5
+
 local function soloable(m, level)
   local T = ns.Threat
-  return not T or T.Score({ { level = mobLevel(m), rank = m.rank } }, level) <= T.SOLO_MAX
+  local low, high = m.minLevel or m.maxLevel or 0, m.maxLevel or m.minLevel or 0
+  return not T or T.Score({ { level = high - low <= Fill.LEVEL_SPAN and high or mobLevel(m), rank = m.rank } }, level) <= T.SOLO_MAX
 end
+
+local OTHER_SIDE = { Horde = "Alliance", Alliance = "Horde" }
+local function hostile(m, faction) return m ~= nil and m.react ~= nil and m.react[faction] == "hostile" end
+local function townsfolk(m, faction) return m.react[OTHER_SIDE[faction]] == "friendly" end
+local function grindable(m, faction, level) return not townsfolk(m, faction) and (m.rank or "normal") == "normal" and soloable(m, level) end
 
 function Fill.EvenRate(level, base)
   return Fill.MobXp(level, level, "normal") * 60 / Fill.KillSeconds(level, level, base)
@@ -124,11 +132,11 @@ function Fill.GrindRate(spawns, input)
   local total, seconds, count = 0, 0, 0
   for _, s in ipairs(spawns or {}) do
     local m = input.mob(s.npcId)
-    local xp = m and m.react and m.react[input.faction] == "hostile" and soloable(m, input.level)
+    local xp = hostile(m, input.faction) and grindable(m, input.faction, input.level)
       and Fill.MobXp(mobLevel(m), input.level, m.rank) or 0
     if xp > 0 then
       total, count = total + xp, count + 1
-      seconds = seconds + Fill.KillSeconds(mobLevel(m), input.level, input.killSeconds)
+      seconds = seconds + guardSeconds(m, input.level, input.killSeconds)
     end
   end
   if count == 0 then return nil end
@@ -153,20 +161,21 @@ function Fill.GrindCamp(input)
   local camps, list = {}, {}
   for _, s in ipairs(w and h and source:Near(uiMapId, 0.5, 0.5, 0.5, 0.5) or {}) do
     local m = source:Mob(s.npcId)
-    if m and m.react and m.react[input.faction] == "hostile" then
+    if hostile(m, input.faction) then
       local key = math.floor(s.x * w / Fill.GRIND_YARDS) .. ":" .. math.floor(s.y * h / Fill.GRIND_YARDS)
       local c = camps[key]
       if not c then
         c = { xp = 0, seconds = 0, spots = {}, names = {} }
         camps[key], list[#list + 1] = c, c
       end
-      local xp = soloable(m, level) and Fill.MobXp(mobLevel(m), level, m.rank) or 0
+      local worth = Fill.MobXp(mobLevel(m), level, m.rank)
+      local xp = grindable(m, input.faction, level) and worth or 0
       if xp > 0 then
         c.xp, c.seconds = c.xp + xp, c.seconds + guardSeconds(m, level, input.killSeconds)
         c.spots[#c.spots + 1] = s
-        local n = c.names[m.name] or { name = m.name, n = 0, min = m.minLevel, max = m.maxLevel }
-        c.names[m.name], n.n = n, n.n + 1
-      elseif not soloable(m, level) then
+        local n = c.names[m.name] or { name = m.name, n = 0, min = m.minLevel, max = m.maxLevel, spots = {} }
+        c.names[m.name], n.n, n.spots[#n.spots + 1] = n, n.n + 1, s
+      elseif not soloable(m, level) or (worth > 0 and townsfolk(m, input.faction)) then
         c.deadly = true
       end
     end
@@ -176,8 +185,11 @@ function Fill.GrindCamp(input)
     if #c.spots >= Fill.CAMP_SPAWNS and not c.deadly then
       local x, y = 0, 0
       for _, s in ipairs(c.spots) do x, y = x + s.x / #c.spots, y + s.y / #c.spots end
+      c.top = {}
+      for _, n in pairs(c.names) do c.top[#c.top + 1] = n end
+      table.sort(c.top, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
       local least
-      for _, s in ipairs(c.spots) do
+      for _, s in ipairs(c.top[1].spots) do
         local d = ((s.x - x) * w) ^ 2 + ((s.y - y) * h) ^ 2
         if not least or d < least then least, c.x, c.y = d, s.x, s.y end
       end
@@ -195,9 +207,10 @@ function Fill.GrindCamp(input)
     local c = open[i]
     local point = { uiMapId = uiMapId, x = c.x, y = c.y }
     if not input.risky(point) then
-      local top
-      for _, n in pairs(c.names) do if not top or n.n > top.n or (n.n == top.n and n.name < top.name) then top = n end end
-      return { point = point, name = top.name, min = top.min, max = top.max, each = c.xp / #c.spots }
+      local top, second = c.top[1], c.top[2]
+      if not second or top.n * 2 > #c.spots then return { point = point, name = top.name, min = top.min, max = top.max, each = c.xp / #c.spots } end
+      return { point = point, name = top.name .. " and " .. second.name, min = math.min(top.min or second.min, second.min or top.min),
+        max = math.max(top.max or second.max, second.max or top.max), each = c.xp / #c.spots }
     end
   end
   return nil

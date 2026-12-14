@@ -1737,7 +1737,7 @@ function Route:Flight(step, point)
     key = string.format("flight:%s:%s:%.1f:%.1f", tostring(m.id), to, m.world.x, m.world.y) }, best
 end
 
-local function townOf(m) return m.names[1] and (string.match(m.names[1], "^%s*([^,]-)%s*,") or m.names[1]) or m.zone end
+local function townOf(m) return m.names[1] and (string.match(m.names[1], "^%s*([^,]-)%s*,") or m.names[1]) or m.zone or "?" end
 
 local function tripOver(point, lacking)
   local player, target = origin(), world(point)
@@ -1792,7 +1792,8 @@ function Route:Voyage(point, seconds)
   if trip.to then
     local m = trip.master.m
     local to = m.to and F:Master(m.to) or trip.to.m
-    local plan = leg(m.world, string.format("Fly to %s from %s, %s, then take the %s to %s", townOf(to), m.name, townOf(m), ship, trip.landing.name), masterZone(m))
+    local dock = townOf(to) ~= trip.dock.name and " at " .. trip.dock.name or ""
+    local plan = leg(m.world, string.format("Fly to %s from %s, %s, then take the %s%s to %s", townOf(to), m.name, townOf(m), ship, dock, trip.landing.name), masterZone(m))
     plan.to = to.names[1]
     return plan
   end

@@ -14,11 +14,10 @@
  * Quest tooltips are read again after --tooltip-max-age days (default 1); the ids --tooltip-fresh names are read again
  * now. tools/forever.mjs --daily passes 7 and the quests its tooltip step fetched on a day the build gate held.
  * --all checks every QuestieDB quest in data/quests as well as the route and the game record, merges into the existing
- * overrides, prints `progress done=<n>/<total> pages=<p> credits=<c>` every PROGRESS_EVERY quests and writes
+ * overrides. Every run prints `progress done=<n>/<total> pages=<p> credits=<c>` every PROGRESS_EVERY quests and writes
  * quests.json and checked.json at each of those lines, so a killed run resumes from what it wrote and the page cache.
  * Wowhead pages (Firecrawl raw HTML through tools/web.mjs, one credit each) are read only when a quest is new to the
- * raw cache, its tooltip hash changed, or QuestieDB's version changed (data/overrides/checked.json); otherwise the
- * cached page is used. A page whose fetch failed is recorded in checked.json (`failed`: page -> { at, reason, code,
+ * raw cache or its tooltip hash changed (data/overrides/checked.json); otherwise the cached page is used. A page whose fetch failed is recorded in checked.json (`failed`: page -> { at, reason, code,
  * tooltipHash, questieVersion }); tools/web.mjs failureClass sorts it: a transient failure (5xx, 429, network,
  * challenge page) is tried again on the next run, a permanent one only after RETRY_DAYS or when the quest's inputs
  * change. --all takes the shared run lock (tools/forever/lib/runlock.mjs); a blocked run logs that and exits 0. A quest with
@@ -888,8 +887,9 @@ export async function runConsensus(deps) {
       }
       const prior = state[questId];
       const isNew = !cached(questUrl(questId), true);
-      const changed = !isNew && tip && prior && (prior.tooltipHash !== tip.hash || prior.questieVersion !== questieVersion);
-      const force = isNew || Boolean(changed);
+      const redone = !isNew && tip && prior && prior.tooltipHash !== tip.hash;
+      const changed = redone || (!isNew && tip && prior && prior.questieVersion !== questieVersion);
+      const force = isNew || Boolean(redone);
       const why = isNew ? 'new' : changed ? (prior?.tooltipHash !== tip.hash ? 'tooltip-changed' : 'questie-changed') : 'cached';
       const quest = { questId, prior, changed: Boolean(changed), inputs: { tooltipHash: tip?.hash ?? null, questieVersion }, failed: {}, unread: false };
       let wowhead = null;
@@ -1070,7 +1070,7 @@ async function consensusMain(cli) {
   const result = await runConsensus({
     questIds, questie, observed, questieVersion, areas, read, cached, foreverdb, uiMaps, evidence, players: objectivePlaces(cli.players),
     state: readJson(statePath, {}), existing: readJson(overridesPath, {}), merge: true,
-    progress: (line) => console.log(line), checkpoint: cli.all && !dryRun ? write : null,
+    progress: (line) => console.log(line), checkpoint: dryRun ? null : write,
     maxPages: cli['max-pages'] === undefined ? Infinity : Number(cli['max-pages']), now: () => new Date().toISOString(),
     tooltipMaxAgeDays: cli['tooltip-max-age'] === undefined ? 1 : Number(cli['tooltip-max-age']),
     tooltipFresh: cli['tooltip-fresh'] ? new Set(readJson(cli['tooltip-fresh'], [])) : null,

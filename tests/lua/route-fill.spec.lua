@@ -388,14 +388,46 @@ describe("The step frame on a filled grind step", function()
     expect(Fill.Stop(Fill.Plan(input(), 500), grind)).to_be_nil()
   end)
 
+  local function campOf(mobs, rows, level)
+    local spawns = {}
+    for id, row in ipairs(rows) do
+      for i = 1, row.n do spawns[#spawns + 1] = { npcId = id, x = row.x + i / 10000, y = row.y } end
+      mobs[id].react = mobs[id].react or { Horde = "hostile" }
+      mobs[id].rank = mobs[id].rank or "normal"
+    end
+    return Fill.GrindCamp({ source = { Near = function() return spawns end, Mob = function(_, id) return mobs[id] end },
+      size = function() return 4000, 3000 end, uiMapId = 1, x = 0.2, y = 0.3, level = level, faction = "Horde", killSeconds = 30, toGo = 50000,
+      risky = function() return false end })
+  end
+
+  it("grinds on neither elites, the other side's people nor the mobs beside them", function()
+    local camp = campOf({ { name = "Elite", minLevel = 25, maxLevel = 25, rank = "elite" },
+      { name = "Guard", minLevel = 29, maxLevel = 29, react = { Horde = "hostile", Alliance = "friendly" } },
+      { name = "Beside", minLevel = 29, maxLevel = 29 }, { name = "Beast", minLevel = 27, maxLevel = 27 } },
+      { { n = 40, x = 0.2, y = 0.2 }, { n = 40, x = 0.4, y = 0.2 }, { n = 40, x = 0.4, y = 0.2 }, { n = 20, x = 0.8, y = 0.8 } }, 30)
+    expect(camp.name).to_equal("Beast")
+  end)
+
+  it("names both mobs of a mixed camp, their levels, and leads to one of the first", function()
+    local camp = campOf({ { name = "Bear", minLevel = 25, maxLevel = 26 }, { name = "Strider", minLevel = 30, maxLevel = 31 }, { name = "Wolf", minLevel = 28, maxLevel = 28 } },
+      { { n = 10, x = 0.21, y = 0.2 }, { n = 9, x = 0.22, y = 0.2 }, { n = 8, x = 0.215, y = 0.2 } }, 30)
+    expect({ camp.name, camp.min, camp.max, camp.point.x < 0.212 }).to_equal({ "Bear and Strider", 25, 31, true })
+  end)
+
+  it("takes a mob by its highest level", function()
+    local camp = campOf({ { name = "Wide", minLevel = 36, maxLevel = 37 }, { name = "Even", minLevel = 33, maxLevel = 33 } },
+      { { n = 40, x = 0.2, y = 0.3 }, { n = 10, x = 0.8, y = 0.8 } }, 33)
+    expect(camp.name).to_equal("Even")
+  end)
+
   it("grinds on mobs near the player's level before mobs three levels higher that pay a little more each", function()
     local spawns = {}
     for i = 1, 40 do
       spawns[#spawns + 1] = { npcId = 1, x = 0.2 + i / 10000, y = 0.2 }
       spawns[#spawns + 1] = { npcId = 2, x = 0.2 + i / 10000, y = 0.4 }
     end
-    local mobs = { { name = "Even", minLevel = 33, maxLevel = 33, rank = 0, react = { Horde = "hostile" } },
-      { name = "Higher", minLevel = 36, maxLevel = 36, rank = 0, react = { Horde = "hostile" } } }
+    local mobs = { { name = "Even", minLevel = 33, maxLevel = 33, rank = "normal", react = { Horde = "hostile" } },
+      { name = "Higher", minLevel = 36, maxLevel = 36, rank = "normal", react = { Horde = "hostile" } } }
     local camp = Fill.GrindCamp({ source = { Near = function() return spawns end, Mob = function(_, id) return mobs[id] end },
       size = function() return 4000, 3000 end, uiMapId = 1, x = 0.2, y = 0.3, level = 33, faction = "Horde", killSeconds = 30, toGo = 50000,
       risky = function() return false end })

@@ -172,5 +172,5 @@ for _, m in ipairs(__ns.Flights:Masters()) do
 end
 local trip = __ns.Facade.Route:Voyage({ uiMapId = 1455, x = 0.68, y = 0.42 }, 99999)
 __out = { text = trip and trip.text }`);
-  assert.match(text.text ?? '', /^Fly to Rut'theran Village from Silva Fil'naveth, Moonglade, then take the boat/);
+  assert.match(text.text ?? '', /^Fly to Rut'theran Village from Silva Fil'naveth, Moonglade, then take the boat at /);
 });

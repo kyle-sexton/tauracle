@@ -264,7 +264,6 @@ test('page reads: a quest new to the cache is read, a cached one with the same t
 
 const STALE = [
   ['the tooltip hash changed', (s) => ({ ...s, tooltipHash: '0000000000000000' }), '1.1.10', 'tooltip-changed'],
-  ['QuestieDB\'s version changed', (s) => s, '1.1.11', 'questie-changed'],
 ];
 for (const [name, edit, version, why] of STALE) {
   test(`page reads: the cached quest page is read again when ${name}`, async () => {
@@ -275,6 +274,15 @@ for (const [name, edit, version, why] of STALE) {
     assert.ok(r.lines.some((l) => l.startsWith(`quest=33 page=${why} `)));
   });
 }
+
+test('page reads: a new QuestieDB version decides the quest again from the cached page', async () => {
+  const first = await runConsensus(harness().deps);
+  const h = harness({ questieVersion: '1.1.11' });
+  const r = await runConsensus({ ...h.deps, questIds: [33], state: { 33: first.state[33] } });
+  assert.ok(!h.reads.includes(`${WH}/quest=33 0`));
+  assert.ok(r.lines.some((l) => l.startsWith('quest=33 page=questie-changed ')));
+  assert.equal(r.state[33].questieVersion, '1.1.11');
+});
 
 test('the page budget stops page reads with a logged reason, never silently', async () => {
   const h = harness({ cachedUrls: [], maxPages: 1 });
