@@ -1048,6 +1048,24 @@ describe("Aggregate warnings", function()
     expect(careful(guarded)).to_equal({ said })
   end)
 
+  it("names the first mob too strong for him along the walk to a flight path he does not know", function()
+    local step = { id = "x#1", variant = "standard", elements = { { kind = "fp", location = "Mojache", text = "Get the Camp Mojache flight path" } },
+      guards = {}, warnings = {}, point = { uiMapId = 1413, zx = 0.5, zy = 0.2, space = "map" }, points = { { uiMapId = 1413, zx = 0.5, zy = 0.5, space = "map" } } }
+    local between = { npcId = 900, uiMapId = 1413, x = 0.5, y = 0.35 }
+    local flights, known = ns.Flights, false
+    ns.Flights = { Knows = function() return known end }
+    reset(13)
+    stand(between)
+    expect(careful(step)).to_equal({ "Kolkar Bloodcharger (level 15 elite) on the way" })
+    known = true
+    expect(careful(step)).to_be_nil()
+    known = false
+    expect(careful(setmetatable({ elements = { { kind = "note", text = "Run south" } } }, { __index = step }))).to_be_nil()
+    reset(17)
+    expect(careful(step)).to_be_nil()
+    ns.Flights = flights
+  end)
+
   it("names a normal mob by its pull, not by its level alone", function()
     local step = stepFor("complete", 101)
     reset(13)

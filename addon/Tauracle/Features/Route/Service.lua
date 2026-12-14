@@ -1683,6 +1683,27 @@ function Route:Targets(step, ctx)
   return out
 end
 
+local WALK_CHECKS = 10
+
+local function dangerOnWalk(step, ctx)
+  local learns = false
+  for _, e in ipairs(step.elements) do learns = learns or (e.kind == "fp" and ns.RoutePort.Element(e, ctx, state) == "open") end
+  if not (learns and step.points and ns.ThreatHolds) then return nil end
+  local from = ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld)
+  for _, raw in ipairs(step.points) do
+    local to = ns.RoutePort.MapPoint(raw, api.MapPosFromWorld)
+    if from and to and from.uiMapId == to.uiMapId then
+      for i = 0, WALK_CHECKS do
+        local share = i / WALK_CHECKS
+        local near, mob = ns.ThreatHolds:Nearby({ uiMapId = to.uiMapId, x = from.x + (to.x - from.x) * share, y = from.y + (to.y - from.y) * share }, ctx.level, ctx.faction)
+        if near then return (string.gsub(near, "nearby$", "on the way")), mob end
+      end
+    end
+    from = to
+  end
+  return nil
+end
+
 local function careful(step, ctx, point)
   local lines = {}
   for _, warning in ipairs(step.warnings) do
@@ -1695,6 +1716,8 @@ local function careful(step, ctx, point)
   local near, mob
   if point and ns.ThreatHolds then near, mob = ns.ThreatHolds:Nearby(point, ctx.level, ctx.faction, Route:Targets(step, ctx)) end
   if near and not string.find(table.concat(lines, "\n"), mob, 1, true) then lines[#lines + 1] = near end
+  local walk, walker = dangerOnWalk(step, ctx)
+  if walk and not string.find(table.concat(lines, "\n"), walker, 1, true) then lines[#lines + 1] = walk end
   return #lines > 0 and lines or nil
 end
 
