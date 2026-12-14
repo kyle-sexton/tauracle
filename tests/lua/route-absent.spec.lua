@@ -214,6 +214,32 @@ describe("D47: an absent escort giver", function()
     ns.Facade.Quests, api.QuestLogIds = nil, nil
   end)
 
+  it("names a target on a border by the player's own map, and a place that is only on the next map by that map", function()
+    reset()
+    ns.Features:Set("routeTurnIns", true)
+    ns.Facade.Quests = { Finished = function() return {} end, Xp = function() return 0 end }
+    local wanted, points = 9001, nil
+    api.QuestLogIds = function() return { wanted } end
+    api.QuestObjectives = function() return { { finished = false } } end
+    local quest = registry.byId.Quests.provides.QuestSource.Quest
+    registry.byId.Quests.provides.QuestSource.Quest = function(self, id)
+      if id == wanted then return { id = id, name = "Wanted", level = 23, objectives = { { name = "Arnak", points = points } } } end
+      return quest(self, id)
+    end
+    local function shownMap(places)
+      wanted, points = wanted + 1, places
+      local step = Route:Current().value
+      expect(step.id).to_equal("tauracle:work:" .. wanted)
+      return step.point.uiMapId
+    end
+    local beyond = { uiMapId = 1413, x = 0.4492, y = 0.8012 }
+    expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4532, y = 0.8052 } })).to_equal(1412)
+    expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4892, y = 0.8012 } })).to_equal(1413)
+    expect(shownMap({ beyond })).to_equal(1413)
+    registry.byId.Quests.provides.QuestSource.Quest = quest
+    ns.Facade.Quests, api.QuestLogIds = nil, nil
+  end)
+
   it("says once what friendly nameplates are for, and nothing while they are on", function()
     reset()
     Route:Current()

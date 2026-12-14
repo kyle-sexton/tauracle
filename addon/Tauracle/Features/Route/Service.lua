@@ -1260,6 +1260,8 @@ local function talked()
   Route.watch.taken = not offered and api.Now() or nil
 end
 
+local SAME_SPOT_YARDS = 20
+
 -- Points per quest weighed for the on-the-way objective stops. Basis: the Quests triage's POINTS (Features/Quests/Service.lua).
 local WORK_POINTS = 60
 local elsewhere = {}
@@ -1288,12 +1290,15 @@ openWork = function(player, current, ctx, w)
       local info = questInfo(id)
       local log = api.QuestObjectives(id)
       local best, bestYards, talk = nil, math.huge, false
+      local onMap, onMapYards = nil, math.huge
       local shut = needsDungeon(info, log)
       local function consider(point, name)
         local w = world(point)
         if w and w.inst == player.inst then
           local d = (w.x - player.x) ^ 2 + (w.y - player.y) ^ 2
-          if d < bestYards then best, bestYards = { point = point, world = w, name = name }, d end
+          local spot = { point = point, world = w, name = name }
+          if d < bestYards then best, bestYards = spot, d end
+          if d < onMapYards and point.uiMapId == ctx.uiMapId then onMap, onMapYards = spot, d end
         end
       end
       for i, o in ipairs(info and info.objectives or {}) do
@@ -1315,6 +1320,8 @@ openWork = function(player, current, ctx, w)
           end
         end
       end
+      if best and onMap and onMap.name == best.name
+        and (onMap.world.x - best.world.x) ^ 2 + (onMap.world.y - best.world.y) ^ 2 <= SAME_SPOT_YARDS ^ 2 then best = onMap end
       if best then
         local weighed = w and sideWorth(id, ctx, player, w) or {}
         out[#out + 1] = { questId = id, questName = (info and info.name) or questName(id), world = best.world, point = best.point,
