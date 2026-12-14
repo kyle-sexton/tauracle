@@ -57,7 +57,7 @@ function Automation.NamesPlace(text, place)
   place = withoutArticle(place)
   if not text or place == "" then return false end
   if string.find(text, place, 1, true) then return true end
-  local destination = withoutArticle(string.match(text, " to (.+)$"))
+  local destination = withoutArticle(string.match(text, " to (.+)$") or string.match(text, " in (.+)$"))
   return destination ~= "" and string.sub(place, 1, #destination) == destination
 end
 

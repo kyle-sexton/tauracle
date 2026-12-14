@@ -317,6 +317,8 @@ describe("Binding the hearth only at the inn the step names", function()
 
   it("takes Stormwind for Stormwind City", function()
     expect(visit("Set your Hearthstone to Stormwind", nil, "Stormwind City", "Old Town", "Stormwind City")).to_equal({ "option:9", "bind" })
+    expect(visit("Set your hearthstone in Stormwind", 1453, "Stormwind City", "Old Town", "Stormwind City")).to_equal({ "option:9", "bind" })
+    expect(visit("Set your hearthstone in Stormwind", 1453, "Ironforge", "The Commons", "Ironforge")).to_equal({})
   end)
 
   it("binds as before when the game names no place", function()
@@ -447,6 +449,26 @@ describe("Route helpers", function()
     Helpers.MacroBody = body
     expect(did).to_equal({})
     expect(game.macros[1].body).to_equal("/targetexact Bragok")
+  end)
+
+  it("hide the hearthstone on arriving in the bound place and show it again on leaving, within one zone", function()
+    reset()
+    local after, elements = api.After, current().elements
+    api.After = function(_, run) run() end
+    Helpers.scheduled = false
+    table.insert(elements, { kind = "hs", text = "Hearth to Splintertree Post" })
+    game.items = { [6948] = 1 }
+    place.bound, place.ready, place.zone = "Splintertree Post", true, "Ashenvale"
+    local shown = {}
+    for i, visit in ipairs({ { "ZONE_CHANGED", "Satyrnaar" }, { "ZONE_CHANGED", "Splintertree Post" },
+      { "ZONE_CHANGED", "Satyrnaar" }, { "ZONE_CHANGED_INDOORS", "Splintertree Post" } }) do
+      place.subzone = visit[2]
+      E:Dispatch(visit[1])
+      shown[i] = Helpers.buttons[1].shown
+    end
+    table.remove(elements)
+    api.After, place.zone, place.subzone = after, "", ""
+    expect(shown).to_equal({ true, false, true, false })
   end)
 
   it("stay off when their switches are off", function()
