@@ -240,7 +240,11 @@ function Rules.Triage(q, who)
   if q.startItem then return "keep", "an item started it: abandoning loses it" end
   local reward = q.reward
   if not reward or reward.unknown then return "keep", "reward not known yet" end
-  if reward.upgrade then return "keep", "reward " .. reward.upgrade .. " is an upgrade" end
+  if reward.upgrade then
+    local from = reward.upgradeFrom and (" from level " .. reward.upgradeFrom) or ""
+    return "keep", "reward " .. reward.upgrade .. " is an upgrade" .. from
+  end
+  if reward.unsettled then return "keep", "reward " .. reward.unsettled .. " may be better than its score says" end
   if reward.rare then return "keep", "reward " .. reward.rare .. " is rare or better" end
   if (reward.value or 0) >= Rules.HIGH_VALUE * who.level then return "keep", "reward worth " .. money(reward.value) end
   for _, f in ipairs(q.followers or {}) do
@@ -265,7 +269,19 @@ function Rules.Triage(q, who)
   local done = progressed(q)
   done = done and (", " .. done) or ""
   if isGrey then return "abandon", "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" .. done end
-  return "abandon", string.format("low xp (%d), off the route, its objectives far from it", q.xp) .. done
+  local why = q.near and "too little for the time" or "its objectives far from it"
+  return "abandon", string.format("low xp (%d), off the route, %s", q.xp, why) .. done
+end
+
+function Rules.DoneWith(q, judged)
+  for _, other in ipairs(judged) do
+    if other.bucket == "keep" and other.q.inside and other.q.place == q.place then
+      for _, a in ipairs(other.q.finishers or {}) do
+        for _, b in ipairs(q.finishers or {}) do if a == b then return other.q end end
+      end
+    end
+  end
+  return nil
 end
 
 ns.QuestRules = Rules

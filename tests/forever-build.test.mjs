@@ -2,10 +2,11 @@
 // /api/builds, and whether it changed since data/forever/state/build.json.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildChanged, buildStatus, currentBuild, localBuild, parseBuildInfo } from '../tools/forever/build.mjs';
+import { repoRoot, tocInterface } from '../tools/config.mjs';
+import { buildChanged, buildStatus, currentBuild, interfaceOf, localBuild, parseBuildInfo } from '../tools/forever/build.mjs';
 
 // Same layout the launcher writes (header `Name!TYPE:size`, '|' separated); one inactive retail row before Forever's.
 const BUILD_INFO = [
@@ -55,6 +56,15 @@ test('localBuild reads the active wowf row from the .build.info beside the flavo
 test('localBuild throws BUILD_INFO_PRODUCT when the install has no row for the product', (t) => {
   const { wowRoot } = sandbox(t, { buildInfo: BUILD_INFO.split('\r\n').slice(0, 2).join('\n') });
   assert.throws(() => localBuild({ wowRoot }), (e) => e.code === 'BUILD_INFO_PRODUCT');
+});
+
+test('a client version gives its interface number, and the tools take theirs from the addon TOC alone', () => {
+  assert.equal(interfaceOf('1.60.1.71139'), 16001);
+  assert.equal(interfaceOf('1.60.12.80000'), 16012);
+  const [, toc] = /^## Interface: (?:\d+, *)*(\d+)\r?$/m.exec(readFileSync(join(repoRoot, 'addon', 'Tauracle', 'Tauracle.toc'), 'utf8'));
+  assert.equal(tocInterface(), Number(toc));
+  const typed = readdirSync(join(repoRoot, 'tools'), { recursive: true }).filter((f) => f.endsWith('.mjs') && new RegExp(`\\b${toc}\\b`).test(readFileSync(join(repoRoot, 'tools', f), 'utf8')));
+  assert.deepEqual(typed, []);
 });
 
 test('currentBuild finds the local build key on wago and says whether it is wago\'s newest wowf build', async (t) => {

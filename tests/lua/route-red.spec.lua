@@ -86,13 +86,45 @@ describe("Route red accepts (D51)", function()
     expect(upcoming[1].skipped[1].why).to_equal("red")
   end)
 
-  it("names the red accepts a walk passed, from its skipped steps", function()
+  local function passed(list, st, c)
+    local first = Port.Upcoming(list, c or ctx, st, 1)[1]
+    return Port.Passed(list, first.start, first.position, c or ctx, st)
+  end
+
+  it("names the red accepts a walk passed", function()
     local st = stateWith(levels, {}, {})
     st.Done = function(_, q) return q == 23 end
-    local first = Port.Upcoming(steps, ctx, st, 1)[1]
-    expect(Port.PassedRed(steps, first.skipped, ctx, st)).to_equal({ 35 })
+    expect(passed(steps, st)).to_equal({ [35] = true })
     st.Done = function(_, q) return q == 23 or q == 35 end
-    expect(Port.PassedRed(steps, Port.Upcoming(steps, ctx, st, 1)[1].skipped, ctx, st)).to_equal({})
+    expect(passed(steps, st)).to_equal({})
+  end)
+
+  it("names a follow-up too, whichever guard on the quest before it hides its step, but none another guard or its filter leaves out", function()
+    local function guarded(id, q, guards, filter)
+      local s = step(id, { el("accept", q) })
+      s.guards, s.filter = guards, filter
+      return s
+    end
+    local walk = {
+      step("red", { el("accept", 35) }),
+      guarded("complete", 101, { { kind = "isQuestComplete", questId = 35 } }),
+      guarded("on", 102, { { kind = "isOnQuest", questIds = { 35 } } }),
+      guarded("done", 103, { { kind = "isQuestTurnedIn", questId = 35 } }),
+      guarded("any", 104, { { kind = "anyTurnedIn", questIds = { 35, 36 } } }),
+      step("open", { el("accept", 105) }),
+      guarded("level", 106, { { kind = "isOnQuest", questId = 35 }, { kind = "minlevel", level = 40 } }),
+      guarded("orc", 107, { { kind = "isOnQuest", questId = 35 } }, "Orc"),
+      guarded("free", 108, { { kind = "isOnQuest", questId = 35 } }),
+      guarded("other", 109, {}),
+      step("here", { el("accept", 22) }),
+      step("after", { el("accept", 110) }),
+    }
+    local st = stateWith({ [35] = 35, [22] = 22 }, {}, {})
+    st.Waits = function(_, q)
+      if q == 109 then return { took = 35 } end
+      return q > 100 and q ~= 108 and { needs = 35 } or nil
+    end
+    expect(passed(walk, st)).to_equal({ [35] = true, [101] = "waits", [102] = "waits", [103] = "waits", [104] = "waits", [105] = "waits" })
   end)
 
   it("gives a passed red accept back at the quest's level - 3, unless it was taken or done since", function()
@@ -113,6 +145,37 @@ describe("Route red accepts (D51)", function()
     expect(Port.RedBack({ [35] = true, [36] = true }, st)).to_equal({ 35 })
     st.Abandoned = function(_, q) return q == 35 end
     expect(Port.RedBack({ [35] = true, [36] = true }, st)).to_equal({})
+  end)
+
+  it("gives no passed accept back while the game's pull there is too dangerous for the player", function()
+    local st = stateWith({ [35] = 35 }, {}, {}, 33)
+    st.Held = function(_, q) return q == 35 end
+    expect(Port.RedBack({ [35] = true }, st)).to_equal({})
+  end)
+
+  describe("an accept below the level its giver asks for (quest level 10, required level 10)", function()
+    local function young(level)
+      local st = stateWith({ [6341] = 10, [23] = 5 }, {}, {}, level)
+      st.RequiredLevel = function(_, q) return q == 6341 and 10 or nil end
+      return st
+    end
+    local walk = { step("giver", { el("accept", 6341) }), step("next", { el("accept", 23) }) }
+
+    it("is red at 7 though within 3 levels, so the walk passes it and keeps it to come back to", function()
+      local st = young(7)
+      local status, why = Port.Element(el("accept", 6341), ctx, st)
+      expect(status).to_be_nil()
+      expect(why).to_equal("red")
+      local first = Port.Upcoming(walk, ctx, st, 1)[1]
+      expect(first.step.id).to_equal("next")
+      expect(passed(walk, st)).to_equal({ [6341] = true })
+    end)
+
+    it("stays passed at 9 and comes back at 10, when the giver offers it", function()
+      expect(Port.RedBack({ [6341] = true }, young(9))).to_equal({})
+      expect(Port.RedBack({ [6341] = true }, young(10))).to_equal({ 6341 })
+      expect(Port.Element(el("accept", 6341), ctx, young(10))).to_equal("open")
+    end)
   end)
 
   -- Priority's detour is given here as yards from the player to the quest's place (world.d).

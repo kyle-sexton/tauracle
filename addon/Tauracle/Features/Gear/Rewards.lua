@@ -4,6 +4,7 @@ local api = ns.ClientApi
 
 local MARKS = {
   upgrade = { texture = "Interface\\Buttons\\CheckButtonHilight", blend = "ADD" },
+  later = { texture = "Interface\\Icons\\INV_Misc_PocketWatch_01", size = 16 },
   vendor = { texture = "Interface\\MoneyFrame\\UI-GoldIcon", size = 16 },
   trinket = { texture = "Interface\\Icons\\INV_Jewelry_Talisman_07", size = 16 },
   guide = { texture = "Interface\\RaidFrame\\ReadyCheck-Ready", size = 16, point = "TOPLEFT", x = 2 },
@@ -46,36 +47,73 @@ function Rewards:Clear()
   end
 end
 
+local function unscored(advice)
+  local open = {}
+  for _, list in ipairs({ advice.unsettled or {}, advice.trinkets }) do
+    for _, index in ipairs(list) do open[#open + 1] = index end
+  end
+  table.sort(open)
+  if #open == 0 then return nil end
+  return "the score does not settle " .. table.concat(open, " and ") .. " (hover to see why)"
+end
+
+local function allLoaded(links, count)
+  for i = 1, count do
+    if not (links[i] and api.ItemLoaded(links[i])) then return false end
+  end
+  return true
+end
+
 function Rewards:Advise(announce)
   self:Clear()
+  self.loading = nil
   if not ns.Features:IsOn("rewardHighlight") then return end
-  local links = api.QuestChoiceLinks()
-  if #links < 2 then return end
+  local links, count = api.QuestChoiceLinks(), api.QuestChoices()
+  if count < 2 then return end
+  if not allLoaded(links, count) then
+    self.loading = { announce = announce }
+    return
+  end
   local questId = api.QuestId()
   local advice = ns.Facade.Gear:AdviseRewards(questId, links)
   local guide = Rewards.GuidePick(questId, #links)
   ns.CombatQueue:Run(function()
-    for _, u in ipairs(advice.upgrades) do self:Mark(u.index, "upgrade") end
+    for _, u in ipairs(advice.upgrades) do self:Mark(u.index, u.fromLevel and "later" or "upgrade") end
     for _, index in ipairs(advice.trinkets) do self:Mark(index, "trinket") end
     if advice.vendor then self:Mark(advice.vendor, "vendor") end
     if guide then self:Mark(guide, "guide") end
   end)
   if not announce then return end
+  local open = unscored(advice)
   if guide and guide ~= advice.best then
     ns.Notices:Say(string.format("Tauracle: the route's guide takes reward %d, %s", guide, api.ItemName(links[guide]) or "?"))
   end
   if advice.best then
-    ns.Notices:Say(string.format("Tauracle: take reward %d, %s", advice.best, api.ItemName(links[advice.best]) or "?"))
-  elseif advice.vendor then
-    ns.Notices:Say(string.format("Tauracle: no reward is an upgrade; reward %d, %s, sells for most", advice.vendor, api.ItemName(links[advice.vendor]) or "?"))
+    local from = advice.bestFrom and (", an upgrade from level " .. advice.bestFrom) or ""
+    local train = advice.bestTrain and ("; train " .. advice.bestTrain .. " first") or ""
+    ns.Notices:Say(string.format("Tauracle: take reward %d, %s%s%s%s", advice.best, api.ItemName(links[advice.best]) or "?", from, train,
+      open and "; " .. open or ""))
+  elseif advice.vendor or open then
+    local none = open and "no reward scores as an upgrade, but " .. open or "no reward is an upgrade"
+    local sale = advice.vendor and string.format("; reward %d, %s, sells for most", advice.vendor, api.ItemName(links[advice.vendor]) or "?")
+    ns.Notices:Say("Tauracle: " .. none .. (sale or ""))
   end
+end
+
+function Rewards:Resume()
+  if self.loading then self:Advise(self.loading.announce) end
 end
 
 function Rewards:OnQuestComplete() self:Advise(true) end
 
 ns.Events:On("QUEST_DETAIL", function() Rewards:Advise(false) end)
 ns.Events:On("QUEST_COMPLETE", function() Rewards:OnQuestComplete() end)
-ns.Events:On("QUEST_FINISHED", function() Rewards:Clear() end)
+ns.Events:On("QUEST_FINISHED", function()
+  Rewards.loading = nil
+  Rewards:Clear()
+end)
+ns.Events:On("GET_ITEM_INFO_RECEIVED", function() Rewards:Resume() end)
+ns.Events:On("QUEST_ITEM_UPDATE", function() Rewards:Resume() end)
 ns.Features:OnChange("rewardHighlight", function() Rewards:Clear() end)
 
 ns.Rewards = Rewards

@@ -5,9 +5,9 @@ description: Control skill for Tauracle, the World of Warcraft (Forever, client 
 
 # control-tauracle
 
-App: Tauracle, the in-game addon built from `addon/Tauracle/` (plus the source addons in
-`addon/Tauracle_*`), junction-linked into `<wowRoot>/Interface/AddOns` by `node tools/link.mjs`, `<wowRoot>`
-being the game folder `wowRoot` names in `tauracle.config.json`. Character: Turok, a level 24 Tauren Druid, Horde, on a live shared realm.
+App: Tauracle, the in-game addon built from `addon/Tauracle/` (plus the generated data addons
+`addon/Tauracle_Data` and `addon/Tauracle_Route<Faction>`), junction-linked into `<wowRoot>/Interface/AddOns` by `node tools/link.mjs`, `<wowRoot>`
+being the game folder `wowRoot` names in `tauracle.config.json`. Character: Turok, a Tauren Druid, Horde, on a live shared realm.
 
 Driving tool: computer use (`mcp__computer-use__*`: screenshot, zoom, key, type, hold_key,
 left_click, right_click, left_click_drag, scroll) on the app `Wow.exe` (request_access name

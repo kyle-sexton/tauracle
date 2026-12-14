@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CLASS_IDS } from '../tools/forever/extract/whatstraining.mjs';
 import { buildPlan, compileBestArmor, expandItems, itemPlacesOnFriendly, itemSourceForOthers, renderPlanLua, withoutRareSpawns } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 
@@ -24,6 +25,35 @@ test('the plan names the Pawn scale, usable gear, talent order and source priori
   for (const field of ['scale', 'usable', 'talentBuild', 'sourcePriority']) {
     assert.ok(plan.citations[field]?.length, `${field} has a citation`);
   }
+});
+
+test('a warrior of any spec may carry the ranged weapons the class trains, which a spec guide leaves out', () => {
+  for (const [specId, name] of [[1, 'arms'], [2, 'fury'], [3, 'protection']]) {
+    const spec = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', `warrior-${name}.json`), 'utf8'));
+    const { weapons } = buildPlan({ classId: 1, specId, scaleName: spec.spec }, spec).usable;
+    for (const [type, subclass] of Object.entries({ bow: 2, gun: 3, thrown: 16, crossbow: 18 })) assert.ok(weapons.includes(subclass), `${name} ${type}`);
+    assert.equal(new Set(weapons).size, weapons.length, name);
+  }
+});
+
+const usableBy = (file, classId, specId) => {
+  const spec = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', file), 'utf8'));
+  return buildPlan({ classId, specId, scaleName: spec.spec }, spec).usable;
+};
+
+test('a spec that swings one type of two-hand or one-hand weapon may take up every other its class trains', () => {
+  const twoHand = { axe: 1, mace: 5, polearm: 6, sword: 8, staff: 10 }, oneHand = { axe: 0, mace: 4, sword: 7, fist: 13, dagger: 15 };
+  for (const [file, specId] of [['warrior-arms.json', 1], ['warrior-fury.json', 2], ['warrior-protection.json', 3]]) {
+    const { weapons } = usableBy(file, 1, specId);
+    for (const [type, subclass] of Object.entries(twoHand)) assert.ok(weapons.includes(subclass), `${file} two-hand ${type}`);
+    for (const [type, subclass] of Object.entries(oneHand)) assert.ok(weapons.includes(subclass), `${file} one-hand ${type}`);
+  }
+  assert.deepEqual(usableBy('paladin-holy.json', 2, 1).weapons, [0, 1, 4, 5, 6, 7, 8]);
+  assert.deepEqual(usableBy('paladin-protection.json', 2, 2).weapons, [0, 4, 7], 'a spec whose research names no two-hand weapon gets none');
+});
+
+test('every class may wear cloth, which a shaman guide leaves out', () => {
+  assert.deepEqual(usableBy('shaman-enhancement.json', 7, 2).armor, [0, 1, 2, 3, 6, 9]);
 });
 
 test('a citation naming several sources ("S1,S3") resolves each to its title and URL', () => {
@@ -113,7 +143,7 @@ test('the rendered Lua lists each class\'s specs with name and talent tab, for t
 
 test('shields count as usable armor when the research lists them', () => {
   const plan = buildPlan({ ...character, classId: 1, specId: 3 }, { ...research, class: 'WARRIOR', armor: ['Mail', 'Plate', 'Shields'] });
-  assert.deepEqual(plan.usable.armor, [0, 3, 4, 6]);
+  assert.deepEqual(plan.usable.armor, [0, 1, 3, 4, 6]);
 });
 
 test('two leveling defaults for one class fail instead of picking one silently', () => {
@@ -157,6 +187,19 @@ test('best-armor.json names every class in specs.json, each citing known sources
   }
 });
 
+const spellStore = join(import.meta.dirname, '..', 'data', 'forever', 'store', 'spell.jsonl');
+test('best-armor.json rests on Forever sources and agrees with the store on who wears each armor and when a trainer teaches it', { skip: !existsSync(spellStore) && 'no Forever store' }, () => {
+  const data = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'best-armor.json'), 'utf8'));
+  assert.deepEqual(data.sources.filter((s) => !s.url || /classic/i.test(s.title)), []);
+  const spells = new Map(readFileSync(spellStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => [r.id, r.fields]));
+  for (const [type, id] of Object.entries({ Cloth: 9078, Leather: 9077, Mail: 8737, Plate: 750 })) {
+    const { classMask, extra } = spells.get(id);
+    const worn = Object.entries(CLASS_IDS).filter(([, c]) => classMask & (2 ** (c - 1))).map(([cls]) => [cls, extra.trainer?.[cls]?.level ?? 1]);
+    const listed = Object.entries(data.classes).filter(([, c]) => c.from[type]).map(([cls, c]) => [cls, c.from[type]]);
+    assert.deepEqual(listed.sort(), worn.sort(), type);
+  }
+});
+
 test('an item token naming a bar-roles.json items list by @key becomes the ids of that list, in its order, its kind kept', async () => {
   const items = { camp: { ids: [279974, 279961, 279981] }, fishing: { ids: [6256], lures: [291005] } };
   assert.equal(expandItems('#showtooltip\n/use {?item:@camp}', items), '#showtooltip\n/use {?item:279974|279961|279981}');
@@ -170,6 +213,19 @@ test('an item token naming a bar-roles.json items list by @key becomes the ids o
   assert.equal(plan.macros[0].body, '#showtooltip\n/use {?item:279974|279961|279981}');
   const { body } = await readGlobals(`ns = {}\nassert(load([==[${renderPlanLua([plan])}]==]))("Tauracle", ns)\nbody = ns.GeneratedPlan.plans[11][2].macros[1].body`, ['body']);
   assert.equal(body, '#showtooltip\n/use {?item:279974|279961|279981}');
+});
+
+test('no plan is built with a macro command off the list, in a spec\'s, a shared or a per-mode body', () => {
+  const macro = { name: 'TAUR_Camp', role: 'utility', learnedAt: 1, body: '/cast {1082}', source: 'S6' };
+  for (const line of ['/run print(1)', '/dump SendChatMessage("hi","GUILD")', '/gquit', '/say hello', 'hello']) {
+    for (const sep of ['\n', '\r']) {
+      const body = `/cast {1082}${sep}${line}`;
+      const bad = { name: 'Error', message: `macro TAUR_Camp: ${line.split(' ')[0]} is not a command a macro may use` };
+      assert.throws(() => buildPlan(character, { ...research, macros: [{ ...macro, body }] }), bad);
+      assert.throws(() => buildPlan(character, { ...research, macros: [{ ...macro, modes: { tank: { body } } }] }), bad);
+      assert.throws(() => buildPlan(character, research, { ...shared, macros: [{ ...macro, body }] }, items), bad);
+    }
+  }
 });
 
 test('a macro\'s per-profile body, pages and skip, a buff\'s profiles and the play modes reach Generated/Plan.lua', async () => {

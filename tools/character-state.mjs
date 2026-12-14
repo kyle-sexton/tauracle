@@ -86,7 +86,7 @@ export async function readCharacterState(wtfDir, character) {
     log: list(c?.questLog?.quests).map((q) => ({ id: q.id, title: q.title, level: q.level, complete: q.complete === true,
       objectives: list(q.objectives).map((o) => ({ have: o.have ?? 0, need: o.need ?? 1, done: o.done === true })) }))
       .sort((a, b) => a.id - b.id),
-    turnedIn: { rxp: rxpTurnIns(tracking), journal: journalTurnIns(entries) },
+    turnedIn: { rxp: rxpTurnIns(tracking), journal: journalTurnIns(entries), client: c?.questsDone ? list(c.questsDone.ids) : null },
     journalFromLevel: levelUps[0]?.data?.level ?? null,
     abandoned: Object.keys(route.abandoned ?? {}).map(Number).sort((a, b) => a - b),
     red: Object.keys(route.red ?? {}).map(Number).sort((a, b) => a - b),

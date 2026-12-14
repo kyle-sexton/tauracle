@@ -5,7 +5,7 @@ local _, ns = ...
 -- every other kind shares `cap`. Basis: judgment (a level-60 run's route steps and turn-ins).
 local Journal = { version = 1, cap = 500, loggedCap = 2000, kept = { ["route-step"] = 3000, ["route-mark"] = 3000,
   ["route-skip"] = 1000, ["level-up"] = 100, ["quest-log"] = 3000, ["quest-xp"] = 3000, ["auto"] = 3000, ["death"] = 50, ["blocked-action"] = 50,
-  ["kill-xp"] = 3000, ["flight"] = 300 } }
+  ["kill-xp"] = 3000, ["flight"] = 300, ["bars"] = 5, ["bar-layout-preview"] = 5, ["macro-branch"] = 5 } }
 
 function Journal:Init()
   if type(TauracleJournal) ~= "table" or TauracleJournal.version ~= self.version then

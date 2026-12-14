@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { join } from 'node:path';
 import { addonRoot, loadConfig } from './config.mjs';
 import { readGlobals } from './lua.mjs';
+import { phaseLua } from './questie-phases.mjs';
 import { zoneIds } from './route.mjs';
 
 // Paths under RXPGuides' libs/, in the load order of its embeds_Mainline.xml (the file this client loads);
@@ -36,8 +37,10 @@ function vendorQuestieDB(addonsDir, outRoot) {
   const apiFile = join(dest, 'src', 'api.lua');
   const api = readFileSync(apiFile, 'utf8')
     .replace(/^(\s*)_G\[entityType\.name \.\. "DB"\] = entity$/m, '$1-- Tauracle copy: entity globals stay with the original QuestieDB')
-    .replace(/^_G\.LibQuestieDB = LibQuestieDB$/m, '_G.TauracleQuestieDB = LibQuestieDB');
-  if (!/^_G\.TauracleQuestieDB = LibQuestieDB$/m.test(api)) throw new Error('QuestieDB src/api.lua no longer sets _G.LibQuestieDB; update tools/vendor.mjs');
+    .replace(/^_G\.GetLibQuestieDB = .*\n/m, '')
+    .replace(/^(\s*)_G\.LibQuestieDB = .+$/gm, '$1local _ = LibQuestieDB')
+    .replace(/^return LibQuestieDB\s*$/m, '_G.TauracleQuestieDB = LibQuestieDB\n\nreturn LibQuestieDB\n');
+  if (!/^_G\.TauracleQuestieDB = LibQuestieDB$/m.test(api)) throw new Error('QuestieDB src/api.lua no longer returns LibQuestieDB; update tools/vendor.mjs');
   writeFileSync(apiFile, api);
   const contract = /^## X-Contract-Version: (\d+)/m.exec(text);
   return { source: 'QuestieDB', version: contract ? `contract-${contract[1]}` : 'unknown' };
@@ -245,7 +248,7 @@ const entries = (t) => (Array.isArray(t) ? t.map((v, i) => [String(i + 1), v]) :
  * `zones[faction][uiMapId]` = the name of the
  * zone's flight master (db.lua FPbyZone), and `healers[instance]` = { { x, y, name } } spirit healers in world yards as
  * HereBeDragons reads them (SpiritHealerDB.lua keeps x and y the other way round; RXPGuides map.lua:1079-1082 swaps
- * them). Run in wasmoon as the Forever client; CC BY-NC-SA, git-ignored, its LICENSE beside it.
+ * them), and `masters[faction][nodeId]` = each flight master's name. Run in wasmoon as the Forever client; CC BY-NC-SA, git-ignored, its LICENSE beside it.
  */
 export async function rxpTravel(dir) {
   const chunk = (file) => {
@@ -258,10 +261,11 @@ export async function rxpTravel(dir) {
     '__rxp = { game = "FOREVER" }', chunk('flightData.lua'), chunk('SpiritHealerDB.lua'),
     '__fp = __rxp.FPDB', '__healers = __rxp.SpiritHealerWorld', `__zones = ${zonesLiteral ?? '{}'}`,
   ].join('\n'), ['__fp', '__healers', '__zones']);
-  const flights = {}, zones = {}, healers = {};
+  const flights = {}, zones = {}, healers = {}, masters = {};
   let timed = 0;
   for (const [faction, nodes] of entries(__fp)) {
     const names = Object.fromEntries(entries(nodes).filter(([, n]) => n?.name).map(([id, n]) => [id, n.name]));
+    masters[faction] = names;
     const times = (flights[faction] = Object.fromEntries(Object.values(names).map((name) => [name, {}])));
     for (const [id, node] of entries(nodes)) {
       for (const [to, seconds] of entries(node)) {
@@ -275,7 +279,7 @@ export async function rxpTravel(dir) {
   for (const [instance, list] of Object.entries(__healers ?? {})) {
     healers[instance] = entries(list).map(([, h]) => ({ x: h.wy, y: h.wx, name: h.name }));
   }
-  return { flights, zones, healers, timed };
+  return { flights, zones, healers, timed, masters };
 }
 
 // MIT asks that its notice travel with every copy: the source's LICENSE goes beside the vendored files.
@@ -289,6 +293,7 @@ function copyLicence(src, dest, source) {
 const WT_STUB = [
   '__wt = { ClassData = {}, gameVersion = "forever", locale = "enUS", L = { OR = " or " } }',
   'tinsert = table.insert',
+  'function __wt.isEra() return false end function __wt.isTBC() return false end function __wt.isForever() return true end',
   'function __wt.forClass(token) __wt.ClassData[token] = __wt.ClassData[token] or {} return __wt.ClassData[token] end',
 ].join('\n');
 const wtBody = (path) => readFileSync(path, 'utf8').replace(/^﻿/, '').replace(/^local _, wt = \.\.\.$/m, 'local _, wt = nil, __wt');
@@ -391,6 +396,7 @@ export async function questiePolicy(questieDir) {
   const read = (...parts) => readFileSync(join(questieDir, ...parts), 'utf8').replace(/^﻿/, '');
   const chunk = [
     QUESTIE_STUB,
+    phaseLua(questieDir),
     read('Database', 'Corrections', 'QuestieQuestBlacklist.lua'),
     read('Database', 'Corrections', 'questTagInfoCorrections.lua'),
     read('Modules', 'Auto', 'DisallowedIDs.lua'),

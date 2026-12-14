@@ -13,12 +13,14 @@ import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, ren
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { addonRoot, loadConfig, repoRoot } from './config.mjs';
+import { addonRoot, loadConfig, repoRoot, tocInterface } from './config.mjs';
 import { readJsonl } from './forever/lib/jsonl.mjs';
 import { createEngine, globalAsJson, readGlobals } from './lua.mjs';
 import { loadUiMapFrames } from './forever/maps.mjs';
 import { MODEL } from './route-model.mjs';
-import { handedStartItem } from './data/quests.mjs';
+import { laterPhaseQuests } from './questie-phases.mjs';
+import { SIDE_FACTION, handedStartItem, raceSide } from './data/quests.mjs';
+import { RACES, hasBit } from './races.mjs';
 import { liveOptions } from './web.mjs';
 
 const clientFrames = () => loadUiMapFrames({ db2Dir: join(repoRoot, 'data', 'forever', 'out', 'db2'), rawCacheRoot: liveOptions().rawCacheRoot });
@@ -138,6 +140,16 @@ export function rehomeGuide(steps) {
   return steps;
 }
 
+/** Throws when a box of REFRAMED.forever or OVERLAPPING is not the client's (`frames`): a patch moved that map. */
+export function checkTypedFrames(frames) {
+  const boxes = [...Object.entries(REFRAMED).map(([id, r]) => [id, r.forever]), ...Object.entries(OVERLAPPING).map(([id, r]) => [id, [r.left, r.top, r.w, r.h]])];
+  for (const [id, [left, top, w, h]] of boxes) {
+    const [from, to] = [frames.toWorld(Number(id), 0, 0), frames.toWorld(Number(id), 1, 1)];
+    const client = from && to ? [from.x, from.y, from.x - to.x, from.y - to.y] : [];
+    if (![left, top, w, h].every((v, i) => Math.abs(v - client[i]) < 0.1)) throw new Error(`map ${id} is typed as ${[left, top, w, h]} in tools/route.mjs and the client has ${client.map(round4)}`);
+  }
+}
+
 export const RELABEL_YARDS = 40;
 const UNANIMOUS = 3;
 
@@ -241,11 +253,45 @@ const targetsName = (targets, name) => targets.some((t) => {
   return a === b || b.startsWith(`${a} `) || a.startsWith(`${b} `);
 });
 
+function dropLostTargets(step, quests, npcs) {
+  const kept = step.elements.filter((e) => e.kind === 'accept' || e.kind === 'turnin').map((e) => ({ kind: e.kind, quest: quests.get(e.questId) }));
+  const names = kept.flatMap(({ kind, quest }) => (kind === 'accept' ? quest?.starters : quest?.finishers) ?? []).map((id) => npcs.get(id)?.name).filter(Boolean);
+  const gone = step.elements.filter((e) => e.lost && kept.every((k) => k.quest) && !targetsName([e.name], names.find((n) => targetsName([e.name], n)) ?? ''));
+  for (const e of step.elements) delete e.lost;
+  if (!gone.length) return;
+  step.elements = step.elements.filter((e) => !gone.includes(e));
+  const object = !step.elements.some((e) => e.kind === 'target') && kept.find((k) => k.kind === 'accept' && k.quest.startObject)?.quest.startObject;
+  for (const e of gone) step.text = step.text?.replace(`Talk to ${e.name}`, '').replace(/\s+/g, ' ').trim();
+  step.text = [step.text, object && `Accept at ${object}`].filter(Boolean).join('. ') || undefined;
+  if (step.text === undefined) delete step.text;
+}
+
+const singular = (word) => word.toLowerCase().replace(/s$/, '');
+
+export function adviceForOtherQuests(steps, quests) {
+  const inGuide = new Set(steps.flatMap((s) => s.elements.map((e) => e.questId)).filter(Boolean));
+  const collects = (id, noun) => (quests.get(id)?.objectives ?? []).some((o) => o.kind === 'item' && singular(o.name?.split(' ').at(-1) ?? '') === noun);
+  for (const step of steps) {
+    if (!step.text || step.textIf) continue;
+    const own = new Set(step.elements.map((e) => e.questId));
+    const kept = [];
+    for (const sentence of step.text.split(/(?<=[.!?])\s+/)) {
+      const noun = /\bhave \d+(?:-\d+)? ([a-z]+)\b/i.exec(sentence)?.[1];
+      const questIds = noun ? [...inGuide].filter((id) => collects(id, singular(noun))) : [];
+      if (questIds.length && !questIds.some((id) => own.has(id))) (step.advice ??= []).push({ text: sentence, questIds });
+      else kept.push(sentence);
+    }
+    if (step.advice) step.text = kept.join(' ') || undefined;
+  }
+  return steps;
+}
+
 export function completeTargets(steps, quests, npcs, faction, frames) {
   const side = { Horde: 'H', Alliance: 'A' }[faction];
   const ours = (n) => n && (!side || !n.friendly || n.friendly.includes(side));
   const worldOf = (p) => (p.space === 'world' ? { x: p.x, y: p.y, inst: p.instance } : p.zx === undefined ? null : frames.toWorld(p.uiMapId, p.zx, p.zy));
   for (const step of steps) {
+    if (step.elements.some((e) => e.lost)) dropLostTargets(step, quests, npcs);
     const targets = step.elements.filter((e) => e.kind === 'target' && e.name).map((e) => e.name);
     if (!targets.length) continue;
     const at = [step.point, ...(step.points ?? [])].filter(Boolean).map(worldOf).filter(Boolean);
@@ -725,6 +771,10 @@ export function keepKnownQuests(guide, questIds) {
   guide.steps = keepSteps(guide.steps, (step) => {
     const quests = step.elements.filter((e) => QUEST_KINDS.has(e.kind));
     if (!quests.length) return true;
+    step.elements.forEach((e, i) => {
+      const next = e.kind === 'target' && step.elements.slice(i + 1).find((x) => x.kind === 'target' || QUEST_KINDS.has(x.kind));
+      if (next && (next.kind === 'accept' || next.kind === 'turnin') && !questIds.has(next.questId)) e.lost = true;
+    });
     step.elements = step.elements.filter((e) => !QUEST_KINDS.has(e.kind) || questIds.has(e.questId));
     return step.elements.some((e) => QUEST_KINDS.has(e.kind));
   });
@@ -778,7 +828,7 @@ const rxpVersion = (rxpDir) => /^## Version:\s*(\S+)/m.exec(readFileSync(join(rx
  * A step kept after one of those drops carries `n`, its number before them, which Port.Chain builds its id from: a saved
  * mark or skip names the same step whatever the quest data and zone table held at compile time.
  */
-export function compileRoutes(rxpDir, { zones, questIds, quests, frames, spawnsNear, questieNear, npcs } = {}) {
+export function compileRoutes(rxpDir, { zones, questIds, quests, sides, frames, spawnsNear, questieNear, npcs } = {}) {
   const files = routeFiles(rxpDir);
   const report = { ...emptyReport(), listed: files.filter((f) => !f.extra).length, extra: 0, extraSkipped: 0, dropped: 0, notLeveling: {} };
   const guides = [];
@@ -807,12 +857,15 @@ export function compileRoutes(rxpDir, { zones, questIds, quests, frames, spawnsN
         mergeCounts(report, own);
       }
       if (quests) arrivalQuests(guide, quests);
+      if (quests && sides) sideQuests(guide, quests, sides);
       if (quests && frames && spawnsNear) relabelSteps(guide.steps, quests, frames, spawnsNear, questieNear);
       if (quests && npcs && frames) completeTargets(guide.steps, quests, npcs, guide.faction, frames);
+      if (quests) adviceForOtherQuests(guide.steps, quests);
       guide.steps = placeSticky(guide.steps);
       guide.steps.forEach((s, i) => {
         delete s.unresolvedZone;
         delete s.arrive;
+        for (const e of s.elements) delete e.lost;
         if (s.n === i + 1) delete s.n;
       });
       guides.push(guide);
@@ -832,6 +885,46 @@ export function arrivalQuests(guide, quests) {
     if (!s.arrive || onQuest.length !== 1 || s.elements.some((e) => COUNTED.has(e.kind))) continue;
     const q = onQuest[0].questId, info = quests.get(q);
     if (info && !completes.has(q) && (info.special & 2) === 2 && !info.objectives?.length) s.elements.push({ kind: 'complete', questId: q, objective: 1 });
+  }
+}
+
+const toSide = (filter, side) => (filter ? `${SIDE_FACTION[side]} (${filter})` : SIDE_FACTION[side]);
+const namesSide = (filter, side) => Boolean(filter) && !filter.includes('/') && filter.split(/\s+/).includes(SIDE_FACTION[side]);
+
+/**
+ * Keeps one side's quests of a guide for both off the other side: a quest whose races and store side (`sides`, id -> A, H
+ * or AH) both name one side is filtered to it, and the other side gets its twin, the quest of the same name, givers and
+ * enders, where there is one. A guard on a quest without a twin stays, since the other side never passes it. A quest only
+ * one of the two names one-sided stays, for tools/route-audit.mjs to report.
+ */
+export function sideQuests(guide, quests, sides) {
+  const sideOf = (id) => {
+    const side = raceSide(quests.get(id)?.races);
+    return side && sides.get(id) === side ? side : null;
+  };
+  const used = new Set(guide.steps.flatMap((s) => s.elements.map((e) => e.questId)));
+  const same = (a, b) => a?.length > 0 && String(a) === String(b);
+  const twinOf = (id) => {
+    const own = quests.get(id);
+    return [...quests.values()].find((q) => q.name === own.name && sideOf(q.id) && sideOf(q.id) !== sideOf(id) && !used.has(q.id)
+      && same(q.starters, own.starters) && same(q.finishers, own.finishers))?.id;
+  };
+  for (const step of guide.steps) {
+    const sideFor = (e) => {
+      const side = e.questIds ? null : sideOf(e.questId);
+      return side && guide.faction !== SIDE_FACTION[side] && ![guide.filter, step.filter, e.filter].some((f) => namesSide(f, side)) ? side : null;
+    };
+    const both = (e) => {
+      const side = sideFor(e), twin = side && twinOf(e.questId);
+      return [side ? { ...e, filter: toSide(e.filter, side) } : e, ...(twin ? [{ ...e, questId: twin, filter: toSide(e.filter, sideOf(twin)) }] : [])];
+    };
+    const counted = step.elements.filter((e) => COUNTED.has(e.kind));
+    const side = counted.length ? sideFor(counted[0]) : null;
+    if (side && counted.every((e) => sideFor(e) === side && !twinOf(e.questId))) step.filter = toSide(step.filter, side);
+    else {
+      step.elements = step.elements.flatMap(both);
+      step.guards = step.guards.flatMap((g) => (sideFor(g) && twinOf(g.questId) ? both(g) : [g]));
+    }
   }
 }
 
@@ -859,11 +952,15 @@ export function compileInstalled(addons, maps, { frames = clientFrames(), store 
   if (!questIds) console.error('no quest data in data/quests: the 20-30 guides are skipped (node tools/questie.mjs)');
   const quests = new Map(maps.flatMap((m) => (m.quests ?? []).map((q) => [q.id, q])));
   const files = ['npc.jsonl', 'object.jsonl'].map((f) => join(store, f));
-  const spawnsNear = frames && files.every((f) => existsSync(f)) ? spawnIndex(files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))), frames) : undefined;
+  const records = (f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const spawnsNear = frames && files.every((f) => existsSync(f)) ? spawnIndex(files.flatMap(records), frames) : undefined;
+  if (frames) checkTypedFrames(frames);
+  const questStore = join(store, 'quest.jsonl');
+  const sides = existsSync(questStore) ? new Map(records(questStore).map((r) => [r.id, r.fields?.faction])) : undefined;
   if (!spawnsNear) console.error('no client map frames or Forever store: guide points keep the maps RestedXP wrote');
   const npcs = new Map(maps.flatMap((m) => (m.npcs ?? []).map((n) => [n.id, n])));
   const questieNear = frames ? spawnIndex([...npcs.values()].map((n) => ({ fields: { spawns: (n.points ?? []).map((p) => ({ uiMapId: p.uiMapId, x: p.x * 100, y: p.y * 100 })) } })), frames) : undefined;
-  return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds, quests: quests.size ? quests : undefined, frames: frames ?? undefined, spawnsNear, questieNear, npcs: npcs.size ? npcs : undefined });
+  return compileRoutes(join(addons, 'RXPGuides'), { zones, questIds, quests: quests.size ? quests : undefined, sides, frames: frames ?? undefined, spawnsNear, questieNear, npcs: npcs.size ? npcs : undefined });
 }
 
 /**
@@ -934,7 +1031,7 @@ const EXPORT_LUA = [
 /** The TOC of a faction's data addon, loading `files` in order. */
 export function factionToc(faction, files) {
   return [
-    '## Interface: 16001',
+    `## Interface: ${tocInterface()}`,
     `## Title: Tauracle route data (${faction})`,
     `## Notes: The ${faction} leveling route, loaded by Tauracle after login. Generated by tools/route.mjs.`,
     '## LoadOnDemand: 1',
@@ -965,29 +1062,25 @@ export function writeFactionData(root, faction, file, text) {
   return files;
 }
 
-const RACES = [[1, 'Human', 'Alliance'], [2, 'Orc', 'Horde'], [4, 'Dwarf', 'Alliance'], [8, 'NightElf', 'Alliance'],
-  [16, 'Undead', 'Horde'], [32, 'Tauren', 'Horde'], [64, 'Gnome', 'Alliance'], [128, 'Troll', 'Horde'],
-  [2 ** 32, 'Skyborne', 'Alliance'], [2 ** 33, 'Skyborne', 'Horde']];
 const CLASSES = [[1, 'Warrior'], [2, 'Paladin'], [4, 'Hunter'], [8, 'Rogue'], [16, 'Priest'], [64, 'Shaman'], [128, 'Mage'], [256, 'Warlock'], [1024, 'Druid']];
 const FACTION_LETTER = { Horde: 'H', Alliance: 'A' };
 const QUEST_FLAG = { raid: 64, periodic: [4096, 32768, 65536] };
-const DANGER_RADIUS = 0.05;
-const DANGER_LEVELS = 3;
-const VERB = { creature: 'Kill', killcredit: 'Kill', object: 'Use', item: 'Collect', event: 'Go to', spell: 'Cast', reputation: 'Gain reputation with' };
+const VERB = { creature: 'Kill', killcredit: 'Kill', object: 'Use', item: 'Collect', spell: 'Cast', reputation: 'Gain reputation with' };
 const CAPITAL_SIDE = { 1453: 'A', 1455: 'A', 1457: 'A', 1454: 'H', 1456: 'H', 1458: 'H' };
 const CAPITALS = new Set(Object.keys(CAPITAL_SIDE).map(Number));
 const CONTINENT_MAPS = new Set([1414, 1415]);
+const OWN_CLIENT = new Set(['client-cache', 'saves']);
 const SIDELINE_GROUPS = new Set([5, 7]);
 const SIDELINE_SORTS = new Set([-22, -284, -641, -666]);
-const NO_FACTS = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, droppers: new Map(), spawnZones: new Map() };
+const NO_FACTS = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, droppers: new Map(), spawnZones: new Map(), rewards: new Map() };
+const QUEST_ITEM_CLASS = 12;
+/** The store's `sourcemore` type of a quest. */
+const SOURCE_QUEST = 5;
 const STANDING_FLOOR = [[8, 42000], [7, 21000], [6, 9000], [5, 3000], [4, 0], [3, -3000], [2, -6000], [1, -42000]];
 const standingOf = ([factionId, value]) => {
   const [standing, floor] = STANDING_FLOOR.find(([, f]) => value >= f) ?? STANDING_FLOOR.at(-1);
   return { factionId, standing, ...(value > floor ? { value: value - floor } : {}) };
 };
-
-/** Bit test without 32-bit truncation: Forever's Skyborne race bits are 2^32 and 2^33. */
-const hasBit = (mask, bit) => Math.floor((mask ?? 0) / bit) % 2 === 1;
 
 /** The `<<` filter for a quest's race and class masks in one faction, '' for no filter, or null when it is not for the faction. */
 function questFilter(quest, faction) {
@@ -1027,6 +1120,7 @@ function exclusion(quest, xp, routable, facts, near = false) {
   if (fact?.seasonal) return { why: 'event' };
   if (fact?.sideline || SIDELINE_SORTS.has(quest.sort)) return { why: 'sideline' };
   if (fact?.absent) return { why: 'absent' };
+  if (fact?.later) return { why: 'later' };
   if (facts.battlegrounds.has(quest.sort)) return { why: 'pvp' };
   const ends = [onRoute(quest.starts, routable) ? null : 'start', onRoute(quest.ends, routable) ? null : 'end'].filter(Boolean);
   const placedAt = (points) => (points ?? []).some((p) => !instanceSpot(p));
@@ -1144,19 +1238,6 @@ function orderTasks(quests, start, home, continentOf) {
   return out;
 }
 
-function dangersNear(point, npcs, faction, band) {
-  const letter = FACTION_LETTER[faction];
-  const found = [];
-  for (const npc of npcs) {
-    if ((npc.friendly ?? '').includes(letter)) continue;
-    const elite = npc.rank >= 1 && npc.rank <= 3;
-    if (!elite && !((npc.maxLevel ?? 0) >= band.from + DANGER_LEVELS)) continue;
-    const [p, d] = nearest(npc.points ?? [], point);
-    if (p && d <= DANGER_RADIUS) found.push({ d, danger: { name: npc.name, level: npc.maxLevel, elite } });
-  }
-  return found.sort((a, b) => a.d - b.d || a.danger.name.localeCompare(b.danger.name)).slice(0, 3).map((f) => f.danger);
-}
-
 const ITEM_FROM = { object: 'in', quest: 'reward of' };
 
 /** "Starts from <item>", and where the first of its sources has it: "(drops from <NPC>)", "(in <object>)" or "(reward of <quest>)". */
@@ -1166,13 +1247,49 @@ function startItemText({ name, from }) {
   return `Starts from ${name ?? 'an item'}${where}`;
 }
 
-function toStep({ task, point }, filter, xp, npcs, faction, band, { factions = new Map(), reputation = new Map(), group = false } = {}) {
+/** The first word of a kill credit the client names as an order ("Rescue Serlina Starbright"), not as a mob. */
+const CREDIT_ORDER = /^(?:Kill Credit:\s*)?(?=(?:Discover|Find|Light|Place|Relieve|Rescue|Speak)\s)/;
+
+/** Judgment: the letters of the quest's own words that fit on the step frame. */
+const ASK_LETTERS = 240;
+const sameText = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The whole sentences of a quest's objective text that fit in ASK_LETTERS, '' when the first does not. */
+function askText(ask = '') {
+  let text = '';
+  for (const sentence of ask.replace(/\s+/g, ' ').trim().match(/[^.!?]+(?:[.!?]+|$)/g) ?? []) {
+    if (text.length + sentence.length > ASK_LETTERS) break;
+    text += sentence;
+  }
+  return text.trim();
+}
+
+/**
+ * What an objective's step asks. A kill the log names otherwise than its mob ("Rog'mar Trainee fed"), an event and an
+ * item nothing placed drops, holds or sells are told in the quest's own words (`fact.ask`): no verb fits them.
+ */
+function workText(o, q, label, fact = {}, rewards = new Map()) {
+  const needs = fact.needs ?? [];
+  const kill = o.kind === 'creature' || o.kind === 'killcredit';
+  const from = o.kind === 'item' ? rewards.get(o.id) : undefined;
+  if (from && from.questId !== q.id) return `Collect ${label}: the reward of ${from.name}${from.needs ? ` (${from.needs})` : ''}`;
+  const told = o.kind === 'event' || (kill && needs.length > 0 && !needs.some((n) => sameText(n, o.name)))
+    || (o.kind === 'item' && !o.via && !o.npcs?.length && !o.objects?.length);
+  const ask = told ? askText(fact.ask) : '';
+  const plain = o.kind === 'event' ? label : kill && CREDIT_ORDER.test(label) ? label.replace(CREDIT_ORDER, '') : `${o.via === 'vendor' ? 'Buy' : VERB[o.kind] ?? 'Complete'} ${label}`;
+  const text = !ask ? plain : q.objectives.length > 1 ? `${label.replace(CREDIT_ORDER, '').replace(/[.!]+$/, '')}. ${ask}` : ask;
+  const holder = o.kind === 'item' && !ask ? o.objects?.find((x) => x.name && !sameText(x.name, o.name))?.name : undefined;
+  const uses = (fact.uses ?? []).filter((name) => !text.includes(name) && !sameText(name, o.name));
+  return `${text}${holder ? ` (in ${holder})` : ''}${uses.length ? ` (use ${uses.join(', ')})` : ''}`;
+}
+
+function toStep({ task, point }, filter, xp, { factions = new Map(), reputation = new Map(), group = false, quests = new Map(), rewards = new Map() } = {}) {
   const q = task.quest;
   const element = { kind: task.kind, questId: q.id, text: q.name };
   const step = { elements: [element], guards: group ? [{ kind: 'group' }] : [], warnings: [] };
   if (point) step.point = { uiMapId: point.uiMapId, zx: point.x, zy: point.y, space: 'map' };
   if (task.kind === 'accept') {
-    step.text = q.startItem ? startItemText(q.startItem) : 'Accept';
+    step.text = q.startItem ? startItemText(q.startItem) : q.startObject ? `Accept at ${q.startObject}` : 'Accept';
     const reward = xp.get(q.id)?.[1];
     if (reward) element.text = `${q.name} (${reward} xp)`;
     if (q.requiredLevel) step.guards.push({ kind: 'minlevel', level: q.requiredLevel });
@@ -1188,12 +1305,11 @@ function toStep({ task, point }, filter, xp, npcs, faction, band, { factions = n
     element.objective = task.index;
     // No amount: QuestieDB stores none (an objective's `count` in older quest data is its map icon).
     const named = o.kind === 'reputation' ? factions.get(o.id) : undefined;
-    step.text = `${o.via === 'vendor' ? 'Buy' : VERB[o.kind] ?? 'Complete'} ${named ?? o.text ?? o.name ?? q.name}`;
+    step.text = workText(o, q, named ?? o.text ?? o.name ?? q.name, quests.get(q.id), rewards);
   } else {
     step.text = 'Turn in';
   }
   if (filter) step.filter = filter;
-  step.dangers = point ? dangersNear(point, npcs, faction, band) : [];
   return step;
 }
 
@@ -1257,6 +1373,20 @@ export function withOverrides(quest, fields, npcs = new Map()) {
 const walkPoints = (npc) => (npc?.paths ?? []).flatMap((p) => p.points.map(([x, y]) => ({ uiMapId: p.uiMapId, x, y })));
 const placesOf = (npc) => (npc.paths?.length ? walkPoints(npc) : npc.points ?? []);
 
+/** Port.REALIGN_RED: the levels above him at which a mob is no longer one to seek. */
+const LEVELS_ABOVE = 3;
+const spot = (p) => `${p.uiMapId}:${p.x.toFixed(4)}:${p.y.toFixed(4)}`;
+
+/** An item's points without those where only a hostile mob too high for the quest stands; all of them when no other is left. */
+function withinReach(points, droppers, level) {
+  if (!(level > 0)) return points;
+  const above = (n) => n.friendly === undefined && n.minLevel > level + LEVELS_ABOVE;
+  const held = new Set(droppers.filter((n) => !above(n)).flatMap((n) => n.points ?? []).map(spot));
+  const shut = new Set(droppers.filter(above).flatMap((n) => n.points ?? []).map(spot).filter((k) => !held.has(k)));
+  const open = points.filter((p) => !shut.has(spot(p)));
+  return open.length ? open : points;
+}
+
 /**
  * The quest with its starts and ends on its givers' spawns (those in `home` when any is), and a collect objective's
  * points on its one dropper's spawns when they share a zone with its own and no other dropper of the item the store
@@ -1283,7 +1413,7 @@ export function onGivers(quest, npcs, objects = new Map(), home = undefined, sto
       return places.some((p) => zones.has(p.uiMapId)) && !elsewhere ? { ...o, points: places } : o;
     }
     if (!(o.npcs ?? []).length && holders.length) return { ...o, points: holders.flatMap((x) => x.points ?? []) };
-    return o;
+    return droppers.length > 1 ? { ...o, points: withinReach(o.points, droppers, quest.level) } : o;
   });
   return { ...quest, starts: at(quest.starts, quest.starters), ends: at(quest.ends, quest.finishers), objectives };
 }
@@ -1306,7 +1436,7 @@ function tally(report, { quest, out, placed, group }) {
 }
 
 /**
- * One faction's data/quests rows as { usable quests, npcs, outcomes: [{ quest, out (exclusion), text }], cycles }. A
+ * One faction's data/quests rows as { usable quests, outcomes: [{ quest, out (exclusion), text }], cycles }. A
  * quest started by an item only quests hand out (startItem.rewardOf), with no prerequisite of its own, is opened by one
  * of those quests (preQuestSingle, for the route's order) and accepted while the item is held (heldItem); `cycles` lists
  * each reward quest left out of that because it waits on the item's quest itself.
@@ -1359,7 +1489,7 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
     outcomes.push({ quest, out: unplaced, placed, group: kept?.group });
     if (kept) usable.push(kept);
   }
-  return { usable, npcs: [...npcs.values()], outcomes, cycles };
+  return { usable, outcomes, cycles };
 }
 
 function homesOf(quests, { bandOf, researched, routable, continentOf }) {
@@ -1498,7 +1628,7 @@ export function questOrderFaults(guides) {
  * continent; faction names.
  */
 export async function readForeverFacts(storeDir) {
-  const facts = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, droppers: new Map(), spawnZones: new Map() };
+  const facts = { quests: new Map(), battlegrounds: new Set(), continents: new Map(), factions: new Map(), reputation: {}, droppers: new Map(), spawnZones: new Map(), rewards: new Map() };
   const file = (name) => join(storeDir, `${name}.jsonl`);
   const rewardsOf = new Map();
   const taught = new Map();
@@ -1512,7 +1642,13 @@ export async function readForeverFacts(storeDir) {
       const listed = Object.values(r.sources ?? {}).some((s) => s.startsWith('wowhead'));
       const classicOnly = r.fields?.extra?.source === 'classic' && r.fields?.extra?.hidden === 'always' && !listed;
       if (classicOnly || !Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
+      if (Object.entries(r.sources ?? {}).some(([field, s]) => OWN_CLIENT.has(s) || (s === 'eglink' && (field === 'starts' || field === 'ends')))) fact.seen = true;
       if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? ''))) fact.mount = true;
+      const asked = r.fields?.objectives ?? [];
+      fact.name = r.fields?.name;
+      fact.ask = asked.find((o) => o.kind === 'text')?.text;
+      fact.needs = asked.filter((o) => o.kind === 'requirement').map((o) => o.text);
+      fact.amounts = asked.filter((o) => o.kind === 'requirement').map((o) => `${o.count ?? 1} ${o.text}`).join(', ');
       const rewards = (r.fields?.extra?.itemrewards ?? []).map(([id]) => id);
       if (rewards.length) rewardsOf.set(r.id, rewards);
       facts.quests.set(r.id, fact);
@@ -1536,12 +1672,25 @@ export async function readForeverFacts(storeDir) {
       for (const id of handedStartItem(r)?.rewards ?? []) handing.add(id);
       const drops = [...(r.fields?.extra?.npcDrops ?? []), ...(r.fields?.sources ?? []).filter((s) => s.kind === 'drop').map((s) => s.id)];
       if (drops.length) facts.droppers.set(r.id, new Set(drops));
+      const sources = r.fields?.sources ?? [];
+      if (sources.length && sources.every((s) => s.kind === 'quest')) facts.rewards.set(r.id, { questId: sources[0].id });
+      if (r.fields?.class === QUEST_ITEM_CLASS && (r.fields.extra?.effects ?? []).some((e) => e.startsWith('Use:'))) {
+        for (const s of r.fields.extra.sourcemore ?? []) {
+          const fact = s.t === SOURCE_QUEST ? facts.quests.get(s.ti) : undefined;
+          if (fact) fact.uses = [...(fact.uses ?? []), r.fields.name];
+        }
+      }
     }
   }
   for (const [id, fact] of facts.quests) {
     const teaches = [...new Set([...(taught.get(id) ?? []), ...(rewardsOf.get(id) ?? []).filter((item) => tools.has(item)).map((item) => `item:${item}`)])].sort();
     if (teaches.length) Object.assign(fact, { ability: true, teaches });
     if (handing.has(id)) fact.handsStartItem = true;
+  }
+  for (const [item, r] of facts.rewards) {
+    const fact = facts.quests.get(r.questId);
+    if (fact?.name) facts.rewards.set(item, { ...r, name: fact.name, needs: fact.amounts });
+    else facts.rewards.delete(item);
   }
   const dropping = new Set([...facts.droppers.values()].flatMap((ids) => [...ids]));
   if (dropping.size && existsSync(file('npc'))) {
@@ -1659,7 +1808,12 @@ function tripCost(tasks, { frames, model, level }) {
  * of its races and classes, such as the Tauren's and the Skyborne's Great Cat Spirit), is never left out: the bench cannot see the spell
  * or riding speed it pays; each step of such an ability quest's chain carries `ability`, which the Aggregate source walks
  * before the zone work of every band reached (Sources/Aggregate/Adapter.lua), and `chain`, the class quests of every
- * ability chain its quest is in, which tell that source the player has begun it. Other class quests, such as a weapon
+ * ability chain its quest is in, which tell that source the player has begun it. The class quests of a chain only
+ * one race can take, given and turned in within one zone, carry `sole` when no other routed quest teaches that race the
+ * lesson (the Skyborne hunter's pet on Zephras Isle): that source walks them first from another continent too, as the
+ * race's route may leave the zone before the chain opens. The accept of a class quest whose chain only leads to lessons
+ * another quest of the character's teaches too carries a `lesson` guard: `taught` lists, per lesson, the quests that
+ * teach it, and the step goes once each lesson has one turned in. Other class quests, such as a weapon
  * reward, are weighed like any quest. report[faction]
  * .unreachableAbility lists each of the faction's ability class quests left off the route, with the quests that block it
  * (excluded, of no routable chain, or absent from the quest data); report[faction].itemCycles the start-item loops
@@ -1695,7 +1849,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
   const counted = new Set();
   const factions = {};
   for (const [faction, bands] of Object.entries(leveling.factions)) {
-    const { usable, npcs: allNpcs, outcomes, cycles } = routableQuests(Array.isArray(maps) ? maps : maps[faction] ?? [], { overrides, xp, routable, facts, areas, faction });
+    const { usable, outcomes, cycles } = routableQuests(Array.isArray(maps) ? maps : maps[faction] ?? [], { overrides, xp, routable, facts, areas, faction });
     const own = emptyTally();
     for (const o of outcomes) {
       tally(own, o);
@@ -1758,6 +1912,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     for (const q of fits) if (isAbility(q) || facts.quests.get(q.id)?.mount) keep(q.id);
     const forAbility = new Set();
     const chainOf = new Map();
+    const opening = new Map();
     const markAbility = (id, chain) => {
       if (chain.has(id)) return;
       chain.add(id);
@@ -1768,9 +1923,31 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
       if (!isAbility(q)) continue;
       const chain = new Set();
       markAbility(q.id, chain);
+      opening.set(q.id, chain);
       const classQuests = [...chain].filter((id) => byId.get(id)?.classes);
       for (const id of chain) chainOf.set(id, new Set([...(chainOf.get(id) ?? []), ...classQuests]));
     }
+    const abilityQuests = fits.filter(isAbility);
+    const teachesOf = (q) => facts.quests.get(q.id).teaches ?? [];
+    const soleQuests = new Set();
+    for (const q of abilityQuests) {
+      const who = new Set(audience(q));
+      const chain = [...chainOf.get(q.id)].map((id) => byId.get(id));
+      if (new Set(chain.flatMap(audience).map((w) => w.split(':')[0])).size !== 1) continue;
+      if (new Set(chain.flatMap((c) => [...(c.starts ?? []), ...(c.ends ?? [])]).map((p) => p.uiMapId)).size !== 1) continue;
+      const elsewhere = abilityQuests.some((o) => o.id !== q.id && teachesOf(o).some((t) => teachesOf(q).includes(t)) && audience(o).some((w) => who.has(w)));
+      if (teachesOf(q).length && !elsewhere) for (const id of chainOf.get(q.id)) soleQuests.add(id);
+    }
+    const teachers = outcomes.map((o) => o.quest).filter((q) => facts.quests.get(q.id)?.teaches && questFilter(q, faction) !== null && !otherSide(q));
+    const lessonsOf = (c) => {
+      const who = new Set(audience(c));
+      const shared = (q) => audience(q).some((w) => who.has(w));
+      const lists = abilityQuests.filter((q) => opening.get(q.id).has(c.id) && shared(q)).flatMap((q) => teachesOf(q).map((t) => {
+        const others = teachers.filter((o) => o.id !== q.id && facts.quests.get(o.id).teaches.includes(t) && shared(o));
+        return others.length ? [q.id, ...others.map((o) => o.id)].sort((a, b) => a - b) : [];
+      }));
+      return lists.length && lists.every((l) => l.length) ? [...new Map(lists.map((l) => [l.join(), l])).values()] : null;
+    };
     const insideOnly = new Map();
     const hard = (id) => {
       if (!insideOnly.has(id)) {
@@ -1898,9 +2075,8 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
         const tasks = solo.length ? orderTasks(solo, startOf(solo, uiMapId), uiMapId, continentOf) : [];
         const last = tasks.findLast((t) => t.point)?.point;
         if (party.length) tasks.push(...orderTasks(party, last ?? startOf(party, uiMapId), uiMapId, continentOf));
-        const mapNpcs = allNpcs.filter((n) => (n.points ?? []).some((p) => p.uiMapId === uiMapId));
-        const steps = tasks.map((t) => toStep(t, questFilter(t.task.quest, faction), xp, mapNpcs, faction, band,
-          { factions: facts.factions, reputation: facts.reputation[faction], group: group.has(t.task.quest.id) }));
+        const steps = tasks.map((t) => toStep(t, questFilter(t.task.quest, faction), xp,
+          { factions: facts.factions, reputation: facts.reputation[faction], group: group.has(t.task.quest.id), quests: facts.quests, rewards: facts.rewards }));
         bandGuides.push({ name: '', faction, from: pendingFrom ?? band.from, to: band.to, zone, uiMapId, source: `Tauracle_Data;leveling-zones ${band.source ?? ''}`.trim(), steps });
       }
       if (bandGuides.length) {
@@ -1921,6 +2097,10 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
         if (!forAbility.has(questOf(step))) continue;
         step.ability = true;
         step.chain = [...chainOf.get(questOf(step))].sort((a, b) => a - b);
+        if (soleQuests.has(questOf(step)) && !group.has(questOf(step))) step.sole = true;
+        const c = byId.get(questOf(step));
+        const lists = step.elements[0].kind === 'accept' && c.classes ? lessonsOf(c) : null;
+        if (lists) step.guards.push({ kind: 'lesson', taught: lists });
       }
     }
     const faults = questOrderFaults(guides);
@@ -2031,6 +2211,9 @@ export async function foreverWithReputation(store) {
     return forever;
   }
   for (const faction of FACTIONS) forever.reputation[faction] = await readQuestieReputation(addons, faction);
+  for (const id of await laterPhaseQuests(join(addons, 'Questie'))) {
+    if (!forever.quests.get(id)?.seen) forever.quests.set(id, { ...forever.quests.get(id), later: true });
+  }
   return forever;
 }
 

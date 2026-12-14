@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-04",
+  "asOf": "2026-12-07",
   "class": "HUNTER",
   "spec": "Marksmanship",
   "sources": [
@@ -42,7 +42,7 @@
       "id": "S6",
       "title": "Icy Veins - WoW Forever Marksmanship Hunter Leveling Guide (by Impakt)",
       "url": "https://www.icy-veins.com/wow-forever/marksmanship-hunter-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-16 (updated)",
       "forever": true
     },
     {
@@ -56,7 +56,7 @@
       "id": "S1",
       "title": "Mobalytics - WoW Forever Hunter Leveling Guide (Level 1-60) (by Feor)",
       "url": "https://mobalytics.gg/wow-forever/classes/hunter-leveling-guide",
-      "published": "2026-11-18 (updated)",
+      "published": "2026-12-04 (updated)",
       "forever": true
     },
     {
@@ -70,14 +70,14 @@
       "id": "S5",
       "title": "Icy Veins - WoW Forever Beast Mastery Hunter Leveling Guide (by Impakt)",
       "url": "https://www.icy-veins.com/wow-forever/beast-mastery-hunter-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-16 (updated)",
       "forever": true
     },
     {
       "id": "S7",
       "title": "Icy Veins - WoW Forever Survival Hunter Leveling Guide (by Veramos)",
       "url": "https://www.icy-veins.com/wow-forever/survival-hunter-leveling",
-      "published": "2026-11-04 (updated)",
+      "published": "2026-11-20 (updated)",
       "forever": true
     }
   ],

@@ -186,6 +186,94 @@ describe("Quest log triage", function()
     log[#log], log[#log - 1] = nil, nil
   end)
 
+  it("judges a reward against the gear worn now, so one that became or stopped being an upgrade moves its quest", function()
+    setup()
+    local upgrade = false
+    ns.Facade.Gear = { EvaluateItem = function() return { isUpgrade = upgrade } end }
+    entry(602, { name = "Grey With Mail", level = 9 })
+    rewards[602] = { links = { "[Mail]" }, missing = 0, money = 0 }
+    local seen = {}
+    for i, now in ipairs({ false, true, false }) do
+      upgrade = now
+      seen[i] = sorted(Tauracle.Quests:Triage(), 602)
+    end
+    ns.Facade.Gear = nil
+    log[#log] = nil
+    expect(seen).to_equal({ "abandon: grey, off the route", "keep: reward [Mail] is an upgrade", "abandon: grey, off the route" })
+  end)
+
+  it("keeps a quest whose reward becomes an upgrade at a later level, naming the one that fits now when there is one", function()
+    setup()
+    local verdicts = { ["[Later]"] = { isUpgrade = false, fromLevel = 35 }, ["[Now]"] = { isUpgrade = true } }
+    ns.Facade.Gear = { EvaluateItem = function(_, link) return verdicts[link] end }
+    entry(603, { name = "Grey With A Later Chest", level = 9 })
+    entry(604, { name = "Grey With Both", level = 9 })
+    rewards[603] = { links = { "[Later]" }, missing = 0, money = 0 }
+    rewards[604] = { links = { "[Later]", "[Now]" }, missing = 0, money = 0 }
+    local t = Tauracle.Quests:Triage()
+    ns.Facade.Gear = nil
+    log[#log], log[#log - 1] = nil, nil
+    expect(sorted(t, 603)).to_equal("keep: reward [Later] is an upgrade from level 35")
+    expect(sorted(t, 604)).to_equal("keep: reward [Now] is an upgrade")
+  end)
+
+  it("keeps a quest whose reward the score cannot settle: a trinket, an effect or a weapon of the other handedness", function()
+    setup()
+    local verdicts = { ["[Charm]"] = { isUpgrade = false, usable = true, trinket = true }, ["[Dirk]"] = { isUpgrade = false, usable = true, unsettled = true },
+      ["[Libram]"] = { isUpgrade = false, usable = false, trinket = true }, ["[Rag]"] = { isUpgrade = false, usable = true } }
+    ns.Facade.Gear = { EvaluateItem = function(_, link) return verdicts[link] end }
+    local seen = {}
+    for i, link in ipairs({ "[Charm]", "[Dirk]", "[Libram]", "[Rag]" }) do
+      entry(610 + i, { name = "Grey", level = 9 })
+      rewards[610 + i] = { links = { link }, missing = 0, money = 0 }
+      seen[i] = sorted(Tauracle.Quests:Triage(), 610 + i)
+      log[#log] = nil
+    end
+    ns.Facade.Gear = nil
+    expect(seen).to_equal({ "keep: reward [Charm] may be better than its score says", "keep: reward [Dirk] may be better than its score says",
+      "abandon: grey, off the route", "abandon: grey, off the route" })
+  end)
+
+  it("keeps a low quest of a dungeon, for the same finisher, as one it keeps inside, and none for sharing an outdoor zone", function()
+    setup()
+    local n, zones = #log, ns.Zones
+    ns.Zones = { UiMap = function(_, area) return ({ [719] = 221, [405] = 1443, [718] = 279 })[area] end }
+    local far, inside, desolace = { uiMapId = 1413, x = 9, y = 9 }, { uiMapId = 221, x = -9, y = -9 }, { uiMapId = 1443, x = 0.394, y = 0.948 }
+    local function add(id, name, level, sort, finisher, at)
+      entry(id, { name = name, level = level, sort = sort, finishers = { finisher }, objectives = { { points = { at } } }, ends = { far } })
+    end
+    add(7101, "The Essence of Aku'Mai", 9, 719, 12736, far)
+    add(7102, "Allegiance to the Old Gods", 22, 719, 12736, inside)
+    add(7103, "Same Dungeon, Other Finisher", 9, 719, 4787, inside)
+    add(7104, "Same Finisher, Other Place", 9, 331, 12736, far)
+    add(7105, "Khan Shaka", 22, 405, 5398, desolace)
+    add(7106, "Khan Hratha", 9, 405, 5398, { uiMapId = 1443, x = 0.292, y = 0.504 })
+    add(7107, "First Of Two Low Ones", 9, 718, 3430, { uiMapId = 279, x = -9, y = -9 })
+    add(7108, "Second Of Two Low Ones", 9, 718, 3430, { uiMapId = 279, x = -9, y = -9 })
+    base[7102], base[7105] = 2650, 2650
+    local function judge()
+      local t, got = Tauracle.Quests:Triage(), {}
+      for id = 7101, 7108 do got[#got + 1] = sorted(t, id) end
+      return got
+    end
+    local got = judge()
+    api.QuestObjectives = function(id) return id == 7102 and { { fulfilled = 1, required = 1, finished = true } } or {} end
+    local after = judge()[1]
+    ns.Zones = zones
+    for i = #log, n + 1, -1 do log[i] = nil end
+    expect(got).to_equal({
+      "keep: done with Allegiance to the Old Gods: same dungeon and turn-in",
+      "keep: worth 2650 xp",
+      "abandon: grey, off the route",
+      "abandon: grey, off the route",
+      "keep: worth 2650 xp",
+      "abandon: grey, off the route",
+      "abandon: grey, off the route",
+      "abandon: grey, off the route",
+    })
+    expect(after).to_equal("abandon: grey, off the route")
+  end)
+
   it("keeps a quest it would abandon when its open objectives or turn-in are on the way, in Horde and Alliance zones", function()
     setup()
     MAPS[1440], MAPS[1436] = "Ashenvale", "Westfall"
@@ -451,10 +539,13 @@ describe("Quest log triage", function()
     local view = Tauracle.Quests:LogView(t)
     local open = {}
     for _, g in ipairs(view.groups) do open[g.key] = g.open end
-    expect({ TauracleCharacter.questLog.view, view.view, view.changed, open["The Barrens"], open["Durotar"] })
+    expect({ TauracleCharacter.questView.view, view.view, view.changed, open["The Barrens"], open["Durotar"] })
       .to_equal({ "zone", "zone", true, false, true })
+    TauracleCharacter.questLog = { quests = { { id = 1 } } }
+    expect(Tauracle.Quests:LogView(t).view).to_equal("zone")
     Tauracle.Quests:ResetView()
-    expect({ TauracleCharacter.questLog, Tauracle.Quests:LogView(t).view, Tauracle.Quests:LogView(t).changed }).to_equal({ nil, "next", false })
+    expect(#TauracleCharacter.questLog.quests).to_equal(1)
+    expect({ TauracleCharacter.questView, Tauracle.Quests:LogView(t).view, Tauracle.Quests:LogView(t).changed }).to_equal({ nil, "next", false })
     Tauracle.Quests:SetView("byLatest")
     expect(Tauracle.Quests:LogView(t).view).to_equal("next")
     TauracleCharacter = {}

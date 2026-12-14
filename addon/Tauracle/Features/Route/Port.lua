@@ -1,8 +1,8 @@
 -- Route slice port (RouteSource, implemented by Sources/*) and the route rules every route source shares.
 --   RouteSource: StepsFor(ctx) -> RouteStep[], the steps of the guides chained for the character, in order
 --   ctx = { class, race, faction, level, game, gender, locale, variant = "standard" | "survival", state? }
---   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, dangers?, text?, point?, filter?,
---     optional?, completewith?, away?, near? }; dangers = { { name, level, elite } } (aggregate steps: hostile NPCs near the step); away, near (aggregate steps): a band not reached on another continent, a step on the player's;
+--   RouteStep = { id, guide, index, first, top, variant, elements, guards, warnings, text?, point?, filter?,
+--     optional?, completewith?, away?, near? }; away, near (aggregate steps): a band not reached on another continent, a step on the player's;
 --     warnings = { text | { text, filter } } (a filtered one is for the characters its filter applies to)
 --   RouteElement = { kind = "accept" | "complete" | "turnin" | "xp" | "fp" | "text", questId?, objective?, item?, count?, reward?, level?,
 --     xp?, location?, text?, filter? } or a hint for the automations and helpers: "fly" (location), "home" (areaId?), "hs",
@@ -148,12 +148,19 @@ local function ready(q, state)
   return true
 end
 
+local function tooHigh(q, state)
+  local now = state:Level()
+  local level = state.QuestLevel and state:QuestLevel(q)
+  local required = state.RequiredLevel and state:RequiredLevel(q)
+  return (level ~= nil and level > now + Port.REALIGN_RED) or (required or 0) > now
+end
+
 --- "done", "open", "unavailable" (an accept the player cannot take yet, state:Waits), or nil when the element does not
 --- count (a hint, filtered out, or a turn-in of a quest never taken). A quest element the route leaves for speed is nil
 --- with why as the second return: "grey" (state:Grey, the game's grey rule: an accept, or the objectives and turn-in of
---- a quest in the log not finished yet; a finished one is still handed in), "red" (D51: an accept of a quest more than
---- Port.REALIGN_RED levels above the player, state:QuestLevel; a quest in the log is never red) or "abandoned" (an
---- accept of a quest the player abandoned and has not taken again, state:Abandoned).
+--- a quest in the log not finished yet; a finished one is still handed in), "red" (D51: an accept of a quest too high for
+--- the player, tooHigh; a quest in the log is never red) or "abandoned" (an accept of a quest the player abandoned and has
+--- not taken again, state:Abandoned).
 function Port.Element(element, ctx, state)
   if element.noCount or not applies(element.filter, ctx) then return nil end
   local kind, q = element.kind, element.questId
@@ -167,8 +174,7 @@ function Port.Element(element, ctx, state)
     if state:Done(q) or state:InLog(q) then return "done" end
     if state.Abandoned and state:Abandoned(q) then return nil, "abandoned" end
     if state.Grey and state:Grey(q) then return nil, "grey" end
-    local level = state.QuestLevel and state:QuestLevel(q)
-    if level and level > state:Level() + Port.REALIGN_RED then return nil, "red" end
+    if tooHigh(q, state) then return nil, "red" end
     local back = state.Held and state:Held(q)
     if back and (back == true or (state.GreyAt and state:GreyAt(q, back))) then return nil, "threat" end
     return (state.Waits and state:Waits(q)) and "unavailable" or "open"
@@ -185,6 +191,8 @@ function Port.Element(element, ctx, state)
   if kind == "turnin" and not ready(q, state) then return "unfinished" end
   return "open"
 end
+
+function Port.FinishText(turnInText) return "Finish " .. string.gsub(turnInText, "^Turn in ", "") end
 
 local function blocks(element, ctx, state)
   local status = Port.Element(element, ctx, state)
@@ -278,6 +286,12 @@ local GUARDS = {
     for _, q in ipairs(g.questIds) do if state:Done(q) or state:InLog(q) then return false end end
     return true
   end,
+  lesson = function(g, state)
+    for _, ids in ipairs(g.taught) do
+      if not anyQuest({ questIds = ids }, function(q) return state:Done(q) end) then return true end
+    end
+    return false
+  end,
   bindlocation = function(g, state)
     local bound = state.Bound and state:Bound(g.areaId)
     if bound == nil then return true end
@@ -339,6 +353,21 @@ local function walked(step, ctx, state, level)
     and Port.Applies(step, ctx, state)
 end
 
+local function overByQuestLog(step, state)
+  for _, e in ipairs(step.elements) do
+    if not e.questId or (not state:Done(e.questId) and (e.kind == "accept" or state:InLog(e.questId))) then return false end
+  end
+  return true
+end
+
+function Port.Open(step, ctx, state, level)
+  if overByQuestLog(step, state) or not walked(step, ctx, state, level) then return nil end
+  for _, element in ipairs(step.elements) do
+    if Port.Element(element, ctx, state) == "open" then return element end
+  end
+  return nil
+end
+
 local function heldHere(steps, ctx, state, level)
   for _, step in ipairs(steps) do
     if step.near and walked(step, ctx, state, level) then
@@ -391,16 +420,11 @@ end
 local function upcomingAggregate(steps, ctx, state, n, level)
   local out, crossing = {}, nil
   for i, step in ipairs(steps) do
-    if not (step.away and crossing == false) and walked(step, ctx, state, level) then
-      for _, element in ipairs(step.elements) do
-        if Port.Element(element, ctx, state) == "open" then
-          if step.away and crossing == nil then crossing = Port.Crossing(steps, ctx, state, level) end
-          if not step.away or crossing then
-            out[#out + 1] = { step = step, position = i }
-            if #out >= n then return out end
-          end
-          break
-        end
+    if not (step.away and crossing == false) and Port.Open(step, ctx, state, level) then
+      if step.away and crossing == nil then crossing = Port.Crossing(steps, ctx, state, level) end
+      if not step.away or crossing then
+        out[#out + 1] = { step = step, position = i }
+        if #out >= n then return out end
       end
     end
   end
@@ -450,6 +474,19 @@ function Port.Start(steps, ctx, state)
   return Port.Find(steps, mark.id) or Port.LegacyMark(steps, ctx, state)
 end
 
+function Port.MarkAt(steps, mark, position, skipped)
+  local at = mark and Port.Find(steps, mark.id)
+  local shown = at and Port.Find(steps, mark.shown)
+  if shown and position <= shown then return nil end
+  for _, s in ipairs(skipped or {}) do
+    if shown and s.position == shown then return at, steps[position].id end
+  end
+  for _, s in ipairs(skipped or {}) do
+    if (s.why == "threat" or s.why == "far") and s.position > (shown or 0) then return s.position, steps[position].id end
+  end
+  return position
+end
+
 -- How many counted elements of a step are open, or nil when the step is not one to do: it does not apply, the player
 -- set it aside, or it completes with another (or is optional with a condition the route cannot check).
 local function openCount(step, ctx, state)
@@ -459,6 +496,77 @@ local function openCount(step, ctx, state)
     if blocks(element, ctx, state) then count = count + 1 end
   end
   return count
+end
+
+local QUEST_FIRST = { isOnQuest = true, isQuestComplete = true, isQuestTurnedIn = true, anyTurnedIn = true }
+
+local function mayApply(step, ctx, state)
+  if not applies(step.filter, ctx) then return false end
+  for _, guard in ipairs(step.guards or {}) do
+    local check = not QUEST_FIRST[guard.kind] and GUARDS[guard.kind]
+    if check and applies(guard.filter, ctx) and not check(guard, state) then return false end
+  end
+  return true
+end
+
+local function beside(steps, i, ctx, state, map)
+  if map == nil or map == steps[i].point.uiMapId then return true end
+  for j = i - 1, 1, -1 do
+    local before = steps[j]
+    if before.point and mayApply(before, ctx, state) then
+      for _, e in ipairs(before.elements) do
+        local status = Port.Element(e, ctx, state)
+        if status == "done" or (status ~= nil and e.kind ~= "fp") then return before.point.uiMapId == map end
+      end
+    end
+  end
+  return false
+end
+
+local function noTripOfItsOwn(steps, i, ctx, state)
+  local step, held, flight, back = steps[i], false, false, 0
+  if not step.point then return nil end
+  for _, e in ipairs(step.elements) do
+    if blocks(e, ctx, state) then
+      if e.kind == "fp" then
+        flight = true
+      elseif e.kind == "accept" and state.Held and state:Held(e.questId) then
+        local level = state:Held(e.questId)
+        held, back = true, math.max(back, type(level) == "number" and level or math.huge)
+      else
+        return nil
+      end
+    end
+  end
+  local map = state.MapId and state:MapId()
+  if flight and (ctx.mark and ctx.mark.led == step.id or beside(steps, i, ctx, state, map)) or held and map == step.point.uiMapId then return nil end
+  return held and "threat" or "far", back
+end
+
+function Port.FlightOnly(step, ctx, state)
+  local flight = false
+  for _, e in ipairs(step.elements) do
+    if blocks(e, ctx, state) then
+      if e.kind ~= "fp" then return false end
+      flight = true
+    end
+  end
+  return flight
+end
+
+local function grindLevel(step, ctx, state)
+  local level = 0
+  for _, e in ipairs(step.elements) do
+    if e.kind == "xp" and blocks(e, ctx, state) then level = math.max(level, e.level or 0) end
+  end
+  return level
+end
+
+local function onlyGrind(step, ctx, state)
+  for _, e in ipairs(step.elements) do
+    if blocks(e, ctx, state) and e.kind ~= "xp" then return false end
+  end
+  return true
 end
 
 -- Port.Left's choice when a step has more than one reason: the lower wins.
@@ -555,7 +663,7 @@ end
 function Port.Upcoming(steps, ctx, state, n)
   if steps[1] and steps[1].variant == "aggregate" then return upcomingAggregate(steps, ctx, state, n, state:Level()) end
   local start, out = Port.Start(steps, ctx, state), {}
-  local skipped = {}
+  local skipped, waiting = {}, {}
   local section, greySection
   for i = start, #steps do
     if steps[i].guide ~= section then
@@ -566,7 +674,24 @@ function Port.Upcoming(steps, ctx, state, n)
       if not out[1] then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = "section" } end
       count = 0
     end
-    if (count or 0) > 0 then
+    local alone, back
+    if (count or 0) > 0 then alone, back = noTripOfItsOwn(steps, i, ctx, state) end
+    if alone then
+      waiting[#waiting + 1] = { step = steps[i], position = i, why = alone, back = back }
+    elseif (count or 0) > 0 and waiting[1] and onlyGrind(steps[i], ctx, state) then
+      local level = grindLevel(steps[i], ctx, state)
+      for _, w in ipairs(waiting) do w.later = w.later or (w.why == "threat" and w.back <= level) end
+      waiting[#waiting + 1] = { step = steps[i], position = i }
+    elseif (count or 0) > 0 then
+      local point = steps[i].point
+      for _, w in ipairs(waiting) do
+        if not w.why or not w.later and (not point or w.step.point.uiMapId == point.uiMapId) then
+          out[#out + 1] = { step = w.step, position = w.position }
+        elseif not out[1] then
+          skipped[#skipped + 1] = { position = w.position, id = w.step.id, why = w.why }
+        end
+      end
+      waiting = {}
       out[#out + 1] = { step = steps[i], position = i }
       if #out >= n then break end
     elseif count and not out[1] then
@@ -574,8 +699,13 @@ function Port.Upcoming(steps, ctx, state, n)
       if why then skipped[#skipped + 1] = { position = i, id = steps[i].id, why = why } end
     end
   end
+  for _, w in ipairs(waiting) do
+    if not w.why then out[#out + 1] = w end
+  end
+  for i = #out, n + 1, -1 do out[i] = nil end
+  table.sort(skipped, function(a, b) return a.position < b.position end)
   if out[1] then
-    out[1].skipped = skipped
+    out[1].skipped, out[1].start = skipped, start
     local from = ctx.mark and Port.Find(steps, ctx.mark.from) or start
     if from > start then from = start end
     local passed = {}
@@ -756,40 +886,44 @@ function Port.Realign(steps, ctx, state, look)
   return nil, nil, nil, aside
 end
 
---- The step to do now, its position, the elements passed on the way and the steps left as grey or abandoned
---- (Port.Upcoming's first).
+--- The step to do now, its position, the elements passed on the way, the steps left as grey or abandoned and the
+--- position the walk started from (Port.Upcoming's first).
 function Port.Current(steps, ctx, state)
   local first = Port.Upcoming(steps, ctx, state, 1)[1]
-  if first then return first.step, first.position, first.passed, first.skipped end
+  if first then return first.step, first.position, first.passed, first.skipped, first.start end
   return nil
 end
 
---- The red accepts a walk passed on its way to its first step (Port.Upcoming `skipped`, reason "red"): { questId }.
-function Port.PassedRed(steps, skipped, ctx, state)
+function Port.Passed(steps, from, to, ctx, state)
   local out = {}
-  for _, s in ipairs(skipped or {}) do
-    if s.why == "red" then
-      for _, e in ipairs(steps[s.position].elements) do
-        local _, why = Port.Element(e, ctx, state)
-        if e.kind == "accept" and why == "red" then out[#out + 1] = e.questId end
+  for i = from, to - 1 do
+    local step = steps[i]
+    if not aside(step) and not Port.Skipped(step, ctx) and mayApply(step, ctx, state) then
+      for _, e in ipairs(step.elements) do
+        local q = e.questId
+        if e.kind == "accept" and not e.noCount and applies(e.filter, ctx) and not state:Done(q) and not state:InLog(q)
+          and not (state.Abandoned and state:Abandoned(q)) and not (state.Grey and state:Grey(q)) then
+          local wait = state.Waits and state:Waits(q)
+          if tooHigh(q, state) then
+            out[q] = true
+          elseif wait and wait.needs then
+            out[q] = "waits"
+          elseif state.Held and state:Held(q) then
+            out[q] = "held"
+          end
+        end
       end
     end
   end
   return out
 end
 
---- Of the red accepts passed earlier (`passed` = { [questId] = true }), those the player can take now: not done, not in
---- the log, no longer red (within REALIGN_RED levels, state:QuestLevel); sorted by id. They come back as stops on the
---- way or the Later: line (Port.Priority input.red), never by moving the mark back (D51).
+--- Of the accepts passed earlier (`passed`, Port.Passed), those the walk would stop at now (Port.Element) and no threat holds; sorted by id.
+--- They come back as stops on the way or the Later: line (Port.Priority input.red), never by moving the mark back (D51).
 function Port.RedBack(passed, state)
   local out = {}
   for q in pairs(passed or {}) do
-    local level = state.QuestLevel and state:QuestLevel(q)
-    if not state:Done(q) and not state:InLog(q) and not (level and level > state:Level() + Port.REALIGN_RED)
-      and not (state.Grey and state:Grey(q)) and not (state.Abandoned and state:Abandoned(q))
-      and not (state.Waits and state:Waits(q)) then
-      out[#out + 1] = q
-    end
+    if Port.Element({ kind = "accept", questId = q }, {}, state) == "open" and not (state.Held and state:Held(q)) then out[#out + 1] = q end
   end
   table.sort(out)
   return out
@@ -976,6 +1110,14 @@ function Port.OffMap(point, w, input)
   return (near(input.player) or near(input.step)) and "border" or "far"
 end
 
+function Port.Sample(points, n)
+  local size = #(points or {})
+  if size <= n then return points or {} end
+  local out = {}
+  for i = 1, n do out[i] = points[math.floor((i - 1) * size / n) + 1] end
+  return out
+end
+
 function Port.OnTheWay(points, ends)
   local best = math.huge
   for _, e in ipairs(ends or {}) do
@@ -1111,8 +1253,8 @@ end
 --- one the guide does not name at tier 1, however far (past KEY_DETOUR a quick trip names the travel leg). On "way",
 --- a third return is the class quest left for later when one is open but not offered: { questId, key, yards,
 --- questName, zone?, point?, more = how many others wait, text = Port.Later's line }.
---- D51: input.red = { { questId, questName, world, point, zone? } } (Port.RedBack: red accepts passed earlier, now
---- within reach of the player's level) are offered at tier 3 within WORK_DETOUR as an accept stop; with no class quest
+--- D51: input.red = { { questId, questName, world, point, zone?, why } } (Port.RedBack: accepts passed earlier that the
+--- player can take now; why as Port.Passed gives it) are offered at tier 3 within WORK_DETOUR as an accept stop; with no class quest
 --- left for later, the nearest other one becomes the Later: line (title "Quest, later"). The guide's later steps name
 --- such a quest only for its turn-in, so `named` does not hold one back.
 function Port.Priority(input)
@@ -1196,7 +1338,10 @@ function Port.Priority(input)
     if yards <= Port.WORK_DETOUR and off ~= "far" then
       offer(3, yards, "red:" .. r.questId, function()
         local where = (off and r.zone) and ("in " .. r.zone .. ", on your way") or "on your way"
-        return inserted("tauracle:red:" .. r.questId, "On the way", nil, "Pick up " .. r.questName .. " (passed when it was too high; " .. where .. ")",
+        local why = r.why == "waits" and "passed while another quest came first" or r.why == "held" and "passed when it was too dangerous"
+          or r.why == "failed" and "you failed it"
+          or "passed when it was too high"
+        return inserted("tauracle:red:" .. r.questId, "On the way", nil, "Pick up " .. r.questName .. " (" .. why .. "; " .. where .. ")",
           r.point, { { kind = "accept", questId = r.questId } })
       end)
     else
@@ -1357,9 +1502,9 @@ local ABSENT_WHY = { escort = "escort under way or respawning", event = "event u
 --- The stop the route shows while the giver of `step` is absent: the walk's next step (`next`) as an inserted
 --- "Meanwhile" stop, whose reason reads "Muglash is not here (escort under way or respawning). Meanwhile: <next step>".
 --- The guide's step keeps the route's mark; it is shown again once the giver is seen.
-function Port.Meanwhile(step, next, name, why, nextText)
-  local reason = string.format("%s is not here (%s). Meanwhile: %s", name or "The quest giver", ABSENT_WHY[why] or ABSENT_WHY.respawn,
-    nextText or next.text or "the next step")
+function Port.Meanwhile(step, next, name, why, nextText, verdict)
+  local reason = string.format("%s %s (%s). Meanwhile: %s", name or "The quest giver",
+    verdict == "taken" and "does not offer the quest now" or "is not here", ABSENT_WHY[why] or ABSENT_WHY.respawn, nextText or next.text or "the next step")
   local s = inserted("tauracle:meanwhile:" .. tostring(next.id), "Meanwhile", next.text, reason, nil, next.elements)
   s.point, s.points, s.warnings, s.guards, s.absent = next.point, next.points, next.warnings or {}, next.guards or {}, step.id
   return s

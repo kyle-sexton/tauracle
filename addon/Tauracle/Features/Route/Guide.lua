@@ -39,7 +39,7 @@ function Guide.Ferry(player, target, ports)
   return best
 end
 
-function Guide.Path(crossings, from, to)
+function Guide.Path(crossings, from, to, shut)
   if not (from and to) or from == to then return nil end
   local via, queue, head = { [from] = false }, { from }, 1
   while queue[head] do
@@ -47,7 +47,7 @@ function Guide.Path(crossings, from, to)
     head = head + 1
     for _, c in ipairs(crossings or {}) do
       local other = (c.a == zone and c.b) or (c.b == zone and c.a) or nil
-      if other and via[other] == nil then
+      if other and via[other] == nil and (other == to or not (shut and shut(other))) then
         via[other] = { crossing = c, from = zone }
         if other == to then
           local path, at = {}, to
@@ -61,17 +61,62 @@ function Guide.Path(crossings, from, to)
       end
     end
   end
+  if shut then return Guide.Path(crossings, from, to), true end
   return nil
 end
 
 --- Yards walked from world point `from` in zone `fromZone` to `to` in `toZone`: through each crossing of Guide.Path in
 --- turn, the straight line when no crossing joins the zones.
-function Guide.WalkYards(crossings, from, fromZone, to, toZone)
+function Guide.WalkYards(crossings, from, fromZone, to, toZone, path)
   local total, at = 0, from
-  for _, leg in ipairs(Guide.Path(crossings, fromZone, toZone) or {}) do
+  for _, leg in ipairs(path or Guide.Path(crossings, fromZone, toZone) or {}) do
     total, at = total + distance(at, leg.crossing.world), leg.crossing.world
   end
   return total + distance(at, to)
+end
+
+function Guide.Voyage(input)
+  local byName, nodes = {}, { { world = input.player, zone = input.zone, cost = 0 }, { world = input.target, zone = input.targetZone, target = true } }
+  for _, p in ipairs(input.ports) do
+    local node = { world = p.world, zone = p.zone, port = p }
+    byName[p.name], nodes[#nodes + 1] = node, node
+  end
+  for _, m in ipairs(input.masters) do nodes[#nodes + 1] = { world = m.world, zone = m.zone, master = m } end
+  local function reach(node, other, seconds, by)
+    if not other.done and (not other.cost or node.cost + seconds < other.cost) then
+      other.cost, other.from, other.by = node.cost + seconds, node, by
+    end
+  end
+  while true do
+    local node
+    for _, n in ipairs(nodes) do if n.cost and not n.done and (not node or n.cost < node.cost) then node = n end end
+    if not node then return nil end
+    node.done = true
+    if node.target then break end
+    for _, name in ipairs(node.port and node.port.to or {}) do
+      if byName[name] then reach(node, byName[name], input.ride, "ride") end
+    end
+    for _, n in ipairs(nodes) do
+      if n ~= node and n.world.inst == node.world.inst then
+        if node.master and n.master then reach(node, n, input.fly(node.master, n.master), "fly") end
+        if node.by ~= "walk" and not n.done then reach(node, n, input.walk(node, n), "walk") end
+      end
+    end
+  end
+  local legs, at = {}, nodes[2]
+  while at.from do
+    table.insert(legs, 1, at)
+    at = at.from
+  end
+  local out = { seconds = nodes[2].cost }
+  for i, leg in ipairs(legs) do
+    if leg.by == "ride" then
+      out.dock, out.landing = out.dock or leg.from.port, out.landing or leg.port
+    elseif leg.by == "fly" and not out.dock and (not out.to or legs[i - 1].by == "fly") then
+      out.master, out.to = out.master or leg.from.master, leg.master
+    end
+  end
+  return out
 end
 
 --- The yards the walk from `player` to `step` grows by going through `via` (world points); with no step (or one on
@@ -117,7 +162,7 @@ function Guide.Plan(input)
     end
   end
   if target and player and target.inst == player.inst then
-    local path = Guide.Path(input.crossings, input.zone, input.targetZone)
+    local path = Guide.Path(input.crossings, input.zone, input.targetZone, input.shut)
     while path and path[1] and distance(player, path[1].crossing.world) <= Guide.CROSSED do table.remove(path, 1) end
     if path and path[1] then
       local p = plan("crossing", worldArrow(path[1].crossing.world), Guide.Walk(path, input.zoneName))

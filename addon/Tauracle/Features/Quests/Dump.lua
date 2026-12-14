@@ -97,7 +97,8 @@ function Dump:Start()
 end
 
 ns.Events:On("ADDON_LOADED", function(name)
-  if name == addonName and type(TauracleDump) == "table" and TauracleDump.ack then TauracleDump = nil end
+  if name ~= addonName or type(TauracleDump) ~= "table" then return end
+  if TauracleDump.ack or TauracleDump.kept then TauracleDump = nil else TauracleDump.kept = true end
 end)
 
 ns.QuestDump = Dump

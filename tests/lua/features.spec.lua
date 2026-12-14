@@ -5,6 +5,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Items.lua
 -- loads: addon/Tauracle/Core/ClientApi/Quests.lua
 -- loads: addon/Tauracle/Core/ClientApi/Spells.lua
+-- loads: addon/Tauracle/Core/ClientApi/Spellbook.lua
 -- loads: addon/Tauracle/Core/ClientApi/Settings.lua
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
@@ -129,6 +130,7 @@ describe("A switch off", function()
         Show = function() marked = true end, Hide = function() end }
     end } end
     api.QuestChoiceLinks = function() return { "[A]", "[B]" } end
+    api.QuestChoices, api.ItemLoaded = function() return 2 end, function() return true end
     api.QuestId = function() return 1 end
     F:Set("rewardHighlight", false)
     printed = {}

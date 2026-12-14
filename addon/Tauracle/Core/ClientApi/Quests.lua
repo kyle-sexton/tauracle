@@ -6,6 +6,14 @@ function ClientApi.IsQuestCompleted(questId)
   return plain(C_QuestLog.IsQuestFlaggedCompleted(questId)) == true
 end
 
+function ClientApi.CompletedQuests()
+  local ids = {}
+  if not C_QuestLog.GetAllCompletedQuestIDs then return ids end
+  for _, id in ipairs(C_QuestLog.GetAllCompletedQuestIDs() or {}) do ids[#ids + 1] = plain(id) end
+  table.sort(ids)
+  return ids
+end
+
 function ClientApi.IsQuestInLog(questId)
   return plain(C_QuestLog.GetLogIndexForQuestID(questId)) ~= nil
 end

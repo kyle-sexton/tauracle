@@ -191,6 +191,18 @@ describe("The Tools tab's Deaths section", function()
       "t4 The Barrens: 1 mob: Ogre Brute (22, +2, elite)", "t1 Red Rocks: Fell: 312 falling damage" } } })
   end)
 
+  it("lists a death saved without a record by its time and the danger near it", function()
+    local entries = { { time = 5, kind = "death", data = { danger = "none" } }, { time = 6, kind = "death", data = { danger = "3 centaurs (30)" } } }
+    expect(Recorder:Sections(entries, clock)).to_equal({ { title = "Deaths", lines = {
+      "t6: no fight details saved; nearby: 3 centaurs (30)", "t5: no fight details saved" } } })
+  end)
+
+  it("says the client hides the combat log when the recorder saw none of it", function()
+    Recorder:Reset()
+    expect(Recorder:Close().verdict).to_equal("This client hides the combat log, so the attackers are not known")
+    expect(Recorder.Verdict({ log = 4 })).to_equal("No attacker seen")
+  end)
+
   it("says no deaths are recorded when none are", function()
     expect(Recorder:Sections({}, clock)).to_equal({ { title = "Deaths", lines = { "No deaths recorded yet." } } })
   end)

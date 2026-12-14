@@ -42,13 +42,18 @@ ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns
 local api = ns.ClientApi
 
 local now, plates, inSight, cvar, said
+local BRAVE = 3217
+local function showFriendlyPlate()
+  api.UnitNpcId = function() return BRAVE end
+  ns.Events:Dispatch("NAME_PLATE_UNIT_ADDED", "nameplate1")
+end
 local function reset()
   now, plates, inSight, cvar, said = 1000, {}, nil, "0", {}
   TauracleCharacter = { mode = "fast" }
   TauracleJournal = nil
   ns.Journal:Init()
   ns.Facade.Route.lastId = false
-  ns.Facade.Route.watch, ns.Facade.Route.sightings = nil, {}
+  ns.Facade.Route.watch, ns.Facade.Route.sightings, ns.Facade.Route.friendlyPlates = nil, {}, nil
 end
 api.Now = function() return now end
 api.InCombat = function() return false end
@@ -93,6 +98,8 @@ registry:Register({ id = "Quests", trust = "verified", probe = function() return
     return { id = id, name = "Quest " .. id, level = 1 }
   end,
   Npc = function(_, id)
+    if id == BRAVE then return { id = BRAVE, name = "Brave Wildrunner", friendly = "H", points = {} } end
+    if id == 3035 then return { id = 3035, name = "Flatland Cougar", points = {} } end
     return id == GRULL and { id = GRULL, name = "Grull Hawkwind", points = { { uiMapId = 1412, x = 0.4492, y = 0.7712 } } } or nil
   end,
 } } })
@@ -119,6 +126,7 @@ describe("D47: an absent escort giver", function()
 
   it("then shows the walk's next step meanwhile, worded as the owner set it, and keeps the mark on his step", function()
     reset()
+    showFriendlyPlate()
     Route:Refresh()
     now = now + 15
     Route:Refresh()
@@ -132,6 +140,7 @@ describe("D47: an absent escort giver", function()
 
   it("stays absent when the player walks off, and brings his step back once his nameplate shows", function()
     reset()
+    showFriendlyPlate()
     Route:Current()
     now = now + 15
     Route:Current()
@@ -147,6 +156,7 @@ describe("D47: an absent escort giver", function()
 
   it("is never absent while his name is in sight", function()
     reset()
+    showFriendlyPlate()
     inSight = "nameplate"
     Route:Current()
     now = now + 30
@@ -163,6 +173,22 @@ describe("D47: an absent escort giver", function()
     ns.Events:Dispatch("GOSSIP_SHOW")
     expect(Route:Current().value.label).to_equal("Meanwhile")
     expect(absentLines()[1][2]).to_equal("taken")
+    expect(string.find(Route:Current().value.reason, "Grull Hawkwind does not offer the quest now (escort under way or respawning)", 1, true)).to_equal(1)
+  end)
+
+  it("never calls him away while no friendly NPC has shown a nameplate", function()
+    reset()
+    Route:Current()
+    now = now + 60
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+    api.UnitNpcId = function() return 3035 end
+    ns.Events:Dispatch("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    plates = { 3035 }
+    now = now + 60
+    expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
+    expect(absentLines()).to_equal({})
+    plates = { BRAVE }
+    expect(Route:Current().value.label).to_equal("Meanwhile")
   end)
 
   it("offers an open objective of a quest the route never names when it lies on the way, and journals why", function()
@@ -188,17 +214,48 @@ describe("D47: an absent escort giver", function()
     ns.Facade.Quests, api.QuestLogIds = nil, nil
   end)
 
+  it("names a target on a border by the player's own map, and a place that is only on the next map by that map", function()
+    reset()
+    ns.Features:Set("routeTurnIns", true)
+    ns.Facade.Quests = { Finished = function() return {} end, Xp = function() return 0 end }
+    local wanted, points = 9001, nil
+    api.QuestLogIds = function() return { wanted } end
+    api.QuestObjectives = function() return { { finished = false } } end
+    local quest = registry.byId.Quests.provides.QuestSource.Quest
+    registry.byId.Quests.provides.QuestSource.Quest = function(self, id)
+      if id == wanted then return { id = id, name = "Wanted", level = 23, objectives = { { name = "Arnak", points = points } } } end
+      return quest(self, id)
+    end
+    local function shownMap(places)
+      wanted, points = wanted + 1, places
+      local step = Route:Current().value
+      expect(step.id).to_equal("tauracle:work:" .. wanted)
+      return step.point.uiMapId
+    end
+    local beyond = { uiMapId = 1413, x = 0.4492, y = 0.8012 }
+    expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4532, y = 0.8052 } })).to_equal(1412)
+    expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4892, y = 0.8012 } })).to_equal(1413)
+    expect(shownMap({ beyond })).to_equal(1413)
+    registry.byId.Quests.provides.QuestSource.Quest = quest
+    ns.Facade.Quests, api.QuestLogIds = nil, nil
+  end)
+
   it("says once what friendly nameplates are for, and nothing while they are on", function()
     reset()
     Route:Current()
     Route.lastId = false
     Route:Current()
     expect(#said).to_equal(1)
-    expect(string.find(said[1], "Friendly Nameplates", 1, true) ~= nil).to_equal(true)
+    expect(string.find(said[1], "nameplates for friendly NPCs", 1, true) ~= nil).to_equal(true)
     reset()
     cvar = "1"
     Route:Current()
     expect(#said).to_equal(0)
+    reset()
+    api.GetCVar = function(name) return name == "nameplateShowFriendlyNPCs" and "0" or nil end
+    Route:Current()
+    expect(#said).to_equal(1)
+    api.GetCVar = function() return cvar end
   end)
 end)
 
@@ -207,6 +264,7 @@ describe("The step text says each thing once", function()
   local function plainStep(text, elements) return { id = "x", guide = "g", index = 1, text = text, elements = elements, guards = {}, warnings = {} } end
   local cases = {
     { "an absent giver's meanwhile stop quotes the next step once", function()
+      showFriendlyPlate()
       Route:Current()
       now = now + 15
       return Route:Current().value

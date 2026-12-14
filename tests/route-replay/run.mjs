@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../../tools/lua.mjs';
+import { clientMaps } from '../client-maps.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
 
@@ -100,6 +101,7 @@ async function replay(faction, routeSource, extra) {
     }
     await lua.doString(`__faction = ${JSON.stringify(faction)}`);
     await lua.doString(`__zones = ${toLua(extra.zones)}`);
+    await lua.doString(`__clientMaps = ${toLua(clientMaps()?.maps ?? {})}`);
     if (extra.questie) {
       await lua.doString(`__quests = ${toLua(extra.questie.quests)}`);
       await lua.doString(`__npcs = ${toLua(extra.questie.npcs)}`);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditFaction, defaultFrames } from '../tools/route-audit.mjs';
-import { readGlobals } from '../tools/lua.mjs';
+import { globalAsJson, readGlobals } from '../tools/lua.mjs';
 import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
 import { savePath } from '../tools/journal.mjs';
 import { harness, missing as harnessMissing } from './route-stops/harness.mjs';
@@ -56,7 +56,6 @@ const DONE = {
   843: "Gann's Reclamation: Digger Flameforge, a rare, counted beside Prospector Khazgorm",
   901: "Samophlange: a Venture Co. Drudger on Tinkerer Sniggles' own spawn point counted as a second mob",
   893: 'Weapons of Choice: Razormane spawn points Wowhead lists under two mobs at once, and a summoned Healing Ward IV as a standing add',
-  846: "Revenge of Gann: an objective any Bael'dun mob fills, judged on Lord Cyrik's camp instead of the easiest Bael'dun",
 };
 
 test('threat holds: quests Turok turned in are not held at his turn-in level by mobs that are not standing there (his RestedXP tracking)', { skip }, async () => {
@@ -100,8 +99,8 @@ test("threat holds: the addon, which sees no objectives for a quest not yet in t
   }
 });
 
-test('threat holds: the audit counts the other targets of a kill-many objective as the addon does (store: 12 Thistlefur Avengers for 216, 8 Voodoo Trolls for 826)', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
-  const accepts = [[216, 23], [826, 10]];
+test('threat holds: the audit counts the other targets of a kill-many objective as the addon does (store: 12 Thistlefur Avengers for 216, 10 Young Panthers for 190)', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+  const accepts = [[216, 22], [190, 29]];
   const audit = await heldRows('Horde', accepts);
   const h = await clientHarness();
   try {
@@ -122,7 +121,7 @@ test('threat holds: a summoned demon, a ritual Doomguard or a Scourge invader is
   assert.ok(!/Doomguard/.test(holds.get(8424) ?? ''), `War on the Shadowsworn: no ritual Doomguard in the pull: ${holds.get(8424)}`);
 });
 
-test("threat holds: Bear Form loosens Turok's holds a little: Unwelcome Guests frees at his turn-in level, Steelsnap stays held at 28 where he died", { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+test("threat holds: Bear Form loosens Turok's holds a little: a two-mob pull at 33 frees, Ongeku's five and Steelsnap, who killed him at 28, stay held", { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
   const at = await turnedInAt();
   const h = await clientHarness();
   const knows = (spells) => h.lua.doString(`local s = {${spells.map((id) => `[${id}]=true`).join(',')}}
@@ -134,14 +133,15 @@ __addon_ns.ClientApi.KnownSpell = function(id) return s[id] == true end`);
     return { plain, bear: await h.assess(q, level) };
   };
   try {
-    for (const q of [95508, 858]) {
-      const level = at.get(q);
-      assert.ok(level, `Turok's save records turning in ${q}`);
-      const { bear } = await both(q, level);
-      assert.notEqual(bear.held, true, `${q}: Turok turned it in at ${level} in Bear Form, the addon still holds it: ${bear.text}`);
-    }
-    const guests = await both(95508, at.get(95508));
-    assert.equal(guests.plain.held, true, `Unwelcome Guests at ${at.get(95508)} without Bear Form is held: ${guests.plain.text}`);
+    const guestsAt = at.get(95508);
+    assert.ok(guestsAt, "Turok's save records turning in 95508");
+    const guests = await both(95508, guestsAt);
+    assert.notEqual(guests.bear.held, true, `Unwelcome Guests: Turok turned it in at ${guestsAt}, the addon still holds it: ${guests.bear.text}`);
+    const tiger = await both(186, 33);
+    assert.deepEqual([tiger.plain.held, tiger.bear.held], [true, false], `Tiger Mastery (186) at 33: ${tiger.plain.text}`);
+    assert.ok(!/Workboss/.test(tiger.plain.text), `no Venture Co. Workboss 900 yards from his spawn: ${tiger.plain.text}`);
+    const ongeku = await both(1373, 36);
+    assert.deepEqual([ongeku.bear.held, ongeku.bear.adds.filter((a) => a.id === 5622).length], [true, 0], `Ongeku, counted once, still has four others close by at 36: ${ongeku.bear.text}`);
     const steelsnap = await both(1131, 28);
     assert.equal(steelsnap.bear.held, true, `Steelsnap at 28, where Turok died, is held in Bear Form: ${steelsnap.bear.text}`);
     for (const q of [190, 186, 1131]) {
@@ -151,6 +151,62 @@ __addon_ns.ClientApi.KnownSpell = function(id) return s[id] == true end`);
           `${q} at ${level}: Bear Form holds it ${bear.held ? `until ${bear.back}` : 'not at all'}, longer than the solo limit (${plain.held ? `until ${plain.back}` : 'not held'})`);
       }
     }
+  } finally {
+    h.close();
+  }
+});
+
+test('threat holds: a drop quest is judged where its drop is farmed, and a group of neutral ghosts counts whole', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+  const h = await clientHarness();
+  try {
+    await h.lua.doString('__addon_ns.ClientApi.KnownSpell = function(id) return id == 5487 end');
+    for (const level of [29, 30]) {
+      const swarm = await h.assess(1148, level);
+      assert.equal(swarm.held, true, `Parts of the Swarm (1148) at ${level}: the silithid hives drop the carapace, not only the Searchers round them: ${swarm.text}`);
+    }
+    const rod = await h.assess(552, 30);
+    assert.match(rod.text, /^(Cave|Ferocious) Yeti/, `Helcular's Revenge (552): the cave's yetis drop the rod most: ${rod.text}`);
+    for (const level of [39, 41, 42]) {
+      const ghosts = await h.assess(6134, level);
+      assert.equal(ghosts.adds.filter((a) => a.id === 11560).length, 5, `Ghost-o-plasm Round Up (6134) at ${level}: six ghosts at once: ${ghosts.text}`);
+      assert.match(ghosts.text, /[6-9]-mob pull/, `6134 at ${level}`);
+    }
+    const pages = await h.assess(339, 40);
+    assert.equal(pages.held, false, `The Green Hills of Stranglethorn (339): players got the pages all over the vale: ${pages.text}`);
+  } finally {
+    h.close();
+  }
+});
+
+test('threat holds: a turn-in Turok may have had help with frees no quest from its pull', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+  const at = await turnedInAt();
+  const h = await clientHarness();
+  try {
+    for (const [q, level, back] of [[846, 24, 27], [858, 17, 19]]) {
+      assert.equal(at.get(q), level, `Turok turned ${q} in at ${level}`);
+      const then = await h.assess(q, level);
+      assert.deepEqual([then.held, then.back], [true, back], `${q} at ${level}: ${then.text}`);
+      assert.equal((await h.assess(q, back)).held, false, `${q} is free at ${back}`);
+    }
+    for (const [q, level] of [[784, 9], [5147, 28], [5147, 29]]) assert.equal((await h.assess(q, level)).held, true, `${q} at ${level} rests on no Forever evidence`);
+  } finally {
+    h.close();
+  }
+});
+
+test('threat holds: a quest is judged where its arrow sends him, not only on its typical spawn', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+  const h = await clientHarness();
+  try {
+    await h.lua.doString('__addon_ns.ClientApi.KnownSpell = function(id) return id == 5487 end');
+    const tokens = await h.assess(556, 33);
+    assert.equal(tokens.held, true, `Stone Tokens (556): the arrow stands 11 yards from a level 55 Kirin Tor Guard: ${tokens.text}`);
+    assert.match(tokens.text, /Kirin Tor/);
+    for (const level of [36, 37]) {
+      const kin = await h.assess(93429, level);
+      assert.ok(kin.held && kin.adds.length >= 2, `Blood of My Blood (93429) at ${level}: 3 and 4 mob pulls round the arrow: ${kin.text}`);
+    }
+    const shield = await h.assess(1322, 36);
+    assert.ok(shield.adds.length >= 2, `The Black Shield (1322) at 36: three spiders at the arrow: ${shield.text}`);
   } finally {
     h.close();
   }

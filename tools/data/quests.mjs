@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { globalAsJson } from '../lua.mjs';
 import { repoRoot } from '../config.mjs';
 import { readJsonl } from '../forever/lib/jsonl.mjs';
+import { RACES, factionRaces, hasBit } from '../races.mjs';
 
 export const FIELDS = {
   quest: ['name', 'questLevel', 'requiredLevel', 'requiredRaces', 'requiredClasses', 'preQuestSingle', 'preQuestGroup', 'startedBy',
@@ -24,6 +25,8 @@ export const FIELDS = {
 export const KINDS = Object.keys(FIELDS);
 const BUILT_FIELDS = { quest: new Set(['xp', 'objectiveCounts', 'startMaps', 'endMaps']), item: new Set(['rewardOf']) };
 const QUESTIE_FIELDS = Object.fromEntries(Object.entries(FIELDS).map(([kind, list]) => [kind, list.filter((f) => !BUILT_FIELDS[kind]?.has(f))]));
+const FLIGHT_MASTER = 8;
+export const FLIGHT_MASTER_TITLE = /^(?:Wind Rider Master|Gryphon Master|Hippogryph Master|Bat Handler|Flight Master)$/;
 const LIBRARY = { quest: 'Quest', npc: 'Npc', object: 'Object', item: 'Item' };
 export const OBJECT_NAMES = ['Mailbox'];
 
@@ -139,29 +142,32 @@ export function storeWinner(record, path) {
 
 const positive = (v) => (typeof v === 'number' && v > 0 ? v : undefined);
 const placed = (s) => typeof s?.uiMapId === 'number' && typeof s.x === 'number' && typeof s.y === 'number' && (s.x !== 0 || s.y !== 0);
-export const FRAME_RADIUS = 0.6;
-const near = (p, list) => list.some((q) => q.uiMapId === p.uiMapId && Math.hypot(q.x - p.x, q.y - p.y) <= FRAME_RADIUS);
-const toForever = ([sx, ox, sy, oy], p) => ({ uiMapId: p.uiMapId, x: p.x * sx + ox, y: p.y * sy + oy });
-const FEW_SPAWNS = 8;
-
-export function withoutEraCopies(spawns, others, frames) {
-  const own = (p) => spawns.filter((q) => q !== p && q.uiMapId === p.uiMapId);
-  return spawns.filter((p) => {
-    const frame = frames.get(p.uiMapId);
-    if (!frame || own(p).length + 1 > FEW_SPAWNS) return true;
-    return near(p, others) || !near(toForever(frame, p), [...others, ...own(p)]);
-  });
-}
-
-const storeSpawns = (record, frames = new Map()) => {
+const storeSpawns = (record) => {
   const spawns = storeWinner(record, 'spawns');
   if (!Array.isArray(spawns)) return undefined;
-  const conflict = record.conflicts?.find((c) => c.field === 'spawns')?.values ?? {};
-  const others = ['foreverdb', 'questie'].flatMap((s) => conflict[s] ?? []).filter(placed);
   const out = {};
-  for (const s of withoutEraCopies(spawns.filter(placed), others, frames)) (out[s.uiMapId] ??= []).push([s.x, s.y]);
+  for (const s of spawns.filter(placed)) (out[s.uiMapId] ??= []).push([s.x, s.y]);
   return Object.keys(out).length ? out : undefined;
 };
+
+/** Judgment, map percent: two sources' points this near are one place. */
+const HOME_RADIUS = 3;
+const HOME_SOURCES = ['foreverdb', 'eglink'];
+
+/**
+ * A quest NPC's one database spawn (`byMap`) that a record of Forever bears out, undefined otherwise: the store's winner
+ * lists every place players saw an escort along his walk. One who takes back a quest he gives may do so where his walk ends.
+ */
+export function homeSpawn(record, row, byMap) {
+  const [[uiMapId, points] = [], ...more] = Object.entries(byMap);
+  const gives = list(row.questStarts);
+  const takes = list(row.questEnds);
+  if (more.length || points?.length !== 1 || !(gives.length || takes.length) || gives.some((id) => takes.includes(id))) return undefined;
+  const values = record?.conflicts?.find((c) => c.field === 'spawns')?.values ?? {};
+  const [x, y] = points[0];
+  const borneOut = HOME_SOURCES.some((s) => (values[s] ?? []).some((p) => p.uiMapId === Number(uiMapId) && Math.hypot(p.x - x, p.y - y) <= HOME_RADIUS));
+  return borneOut ? byMap : undefined;
+}
 
 const CHANGE_LINES = { level: /^Level (\d+) instead of \d+$/, minLevel: /^Requires level (\d+) instead of \d+$/ };
 const WOWHEAD = ['wowhead-page', 'wowhead-list', 'wowhead-tooltip'];
@@ -194,14 +200,16 @@ export function requiredByName(record) {
 
 /**
  * A QuestieDB quest row's required amount per objective ({ 'creature:id' | 'object:id' | 'item:id' | 'killcredit:id':
- * count }), by the objective's own text or its NPC, object or item name in `rows`; undefined when the store names none.
+ * count }), by the objective's own text or its NPC, object or item name in `rows`, or by standing alone on both sides
+ * (a kill the log words its own way, "Rog'mar Trainee fed"); undefined when the store names none.
  */
 export function objectiveCounts(record, row, rows) {
   const required = requiredByName(record);
   if (!required.size) return undefined;
   const o = row.objectives, out = {};
+  const alone = required.size === 1 && [1, 2, 3, 4, 5, 6].flatMap((i) => list(at(o, i))).length === 1 ? [...required.values()][0] : undefined;
   const put = (kind, id, ...names) => {
-    const count = names.map(nameKey).filter(Boolean).map((n) => required.get(n)).find((c) => c !== undefined);
+    const count = names.map(nameKey).filter(Boolean).map((n) => required.get(n)).find((c) => c !== undefined) ?? alone;
     if (id != null && count !== undefined) out[`${kind}:${id}`] = count;
   };
   for (const x of list(at(o, 1))) put('creature', at(x, 1), at(x, 2), rows.npc.get(at(x, 1))?.name);
@@ -212,7 +220,7 @@ export function objectiveCounts(record, row, rows) {
 }
 
 /** One faction's QuestieDB rows as the rows Tauracle_Data ships, the store's winners laid over them; `stats` counts each store win. */
-function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [], places = true }) {
+function factionRows(q, { store, areaToMap, stats, entrances, cycles = [], places = true }) {
   const win = (kind, field, value) => {
     if (value === undefined) return undefined;
     stats[`${kind}.${field}`] = (stats[`${kind}.${field}`] ?? 0) + 1;
@@ -242,8 +250,12 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [
     r.name = win('npc', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
     r.minLevel = win('npc', 'minLevel', positive(storeWinner(s, 'minLevel'))) ?? r.minLevel;
     r.maxLevel = win('npc', 'maxLevel', positive(storeWinner(s, 'level'))) ?? r.maxLevel;
-    r.spawns = packedSpawns(win('npc', 'spawns', storeSpawns(s, frames)) ?? onMaps(r.spawns, areaToMap, entrances));
+    const listed = onMaps(r.spawns, areaToMap, entrances);
+    r.spawns = packedSpawns(homeSpawn(s, r, listed) ?? win('npc', 'spawns', storeSpawns(s)) ?? listed);
     r.waypoints = packedPaths(r.waypoints, areaToMap);
+    if (r.spawns && FLIGHT_MASTER_TITLE.test(r.subName ?? '') && !hasBit(r.npcFlags ?? 0, FLIGHT_MASTER)) {
+      r.npcFlags = win('npc', 'npcFlags', (r.npcFlags ?? 0) + FLIGHT_MASTER);
+    }
     out.npc.set(id, r);
   }
   for (const [key, row] of Object.entries(q.object ?? {})) {
@@ -251,7 +263,7 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [
     const s = store.object?.get(id);
     const r = { ...row };
     r.name = win('object', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
-    r.spawns = packedSpawns(win('object', 'spawns', storeSpawns(s, frames)) ?? onMaps(r.spawns, areaToMap, entrances));
+    r.spawns = packedSpawns(win('object', 'spawns', storeSpawns(s)) ?? onMaps(r.spawns, areaToMap, entrances));
     out.object.set(id, r);
   }
   for (const [key, row] of Object.entries(q.item ?? {})) {
@@ -276,22 +288,26 @@ function factionRows(q, { store, areaToMap, stats, frames, entrances, cycles = [
 
 /** Each side's starting zones and capitals: Elwynn Forest, Dun Morogh, Teldrassil, Stormwind, Ironforge, Darnassus; Durotar, Mulgore, Tirisfal Glades, Orgrimmar, Thunder Bluff, Undercity. */
 export const HOME_MAPS = { A: new Set([1429, 1426, 1438, 1453, 1455, 1457]), H: new Set([1411, 1412, 1420, 1454, 1456, 1458]) };
-const SIDE_RACES = { A: [1, 4, 8, 64, 2 ** 32], H: [2, 16, 32, 128, 2 ** 33] };
-const hasRace = (mask, bit) => Math.floor(mask / bit) % 2 === 1;
-
-const SIDE_MASK = Object.fromEntries(Object.entries(SIDE_RACES).map(([side, bits]) => [side, bits.reduce((a, b) => a + b, 0)]));
+export const SIDE_FACTION = { A: 'Alliance', H: 'Horde' };
 
 /**
  * Every race of the side the store gives a quest (its `faction`, A or H) where QuestieDB's requiredRaces admit only the
  * other side's and every NPC that starts it is friendly to the store's side, such as A Donation of Runecloth (99199), given
- * in Mulgore by the Horde's Oura Stormspinner; undefined otherwise.
+ * in Mulgore by the Horde's Oura Stormspinner; no race limit (0) where the store gives the quest both sides and every NPC
+ * that starts or ends it is friendly to both; undefined otherwise.
  */
 export function storeSideRaces(record, row, rows) {
   const side = storeWinner(record, 'faction');
   const raced = raceSide(row.requiredRaces);
-  if (!['A', 'H'].includes(side) || !raced || raced === side) return undefined;
-  const starters = list(at(row.startedBy, 1)).map((id) => rows.npc.get(id));
-  return starters.length && starters.every((n) => n?.friendlyToFaction === side) ? SIDE_MASK[side] : undefined;
+  if (!raced || raced === side) return undefined;
+  const npcs = (by) => list(at(by, 1)).map((id) => rows.npc.get(id));
+  const starters = npcs(row.startedBy);
+  if (side === 'AH' && record.sources.faction !== 'foreverdb') {
+    const enders = npcs(row.finishedBy);
+    return starters.length && enders.length && [...starters, ...enders].every((n) => n?.friendlyToFaction === 'AH') ? 0 : undefined;
+  }
+  if (!['A', 'H'].includes(side)) return undefined;
+  return starters.length && starters.every((n) => n?.friendlyToFaction === side) ? factionRaces(SIDE_FACTION[side]) : undefined;
 }
 
 /**
@@ -310,7 +326,7 @@ export function foreverMaps(record, row) {
 /** 'A' or 'H' when a requiredRaces mask admits only that side's races, else null. */
 export function raceSide(races) {
   if (!positive(races)) return null;
-  const admits = (side) => SIDE_RACES[side].some((bit) => hasRace(races, bit));
+  const admits = (side) => RACES.some(([bit, , faction]) => faction === SIDE_FACTION[side] && hasBit(races, bit));
   return admits('A') && !admits('H') ? 'A' : admits('H') && !admits('A') ? 'H' : null;
 }
 
@@ -415,11 +431,11 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
  * faction has (QuestieDB applies faction fixes); `places` false leaves out questMaps' startMaps and endMaps. `rows` lists the quest ids; `stats` counts store wins per field;
  * `cycles` the start items whose reward quest waits on their own quest (startItems).
  */
-export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], frames = new Map(), entrances = new Map(), places = true }) {
+export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], entrances = new Map(), places = true }) {
   const names = Object.keys(factions);
   const stats = {};
   const cycles = [];
-  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, frames, entrances, cycles: i === 0 ? cycles : [], places })]));
+  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, entrances, cycles: i === 0 ? cycles : [], places })]));
   const kept = names.map((f) => keptIds(perFaction[f], extraObjectIds));
   const base = {}, delta = Object.fromEntries(names.map((f) => [f, {}]));
   for (const kind of KINDS) {
@@ -534,13 +550,6 @@ async function storeRecords(storeDir, type) {
   return out;
 }
 
-export function eraFrames(lua) {
-  const byArea = new Map([...lua.matchAll(/\[(\d+)\]\s*=\s*\{\s*([-\d.e]+)\s*,\s*([-\d.e]+)\s*,\s*([-\d.e]+)\s*,\s*([-\d.e]+)\s*\}/g)]
-    .map((m) => [Number(m[1]), m.slice(2).map(Number)]));
-  const uiMaps = /uiMapToArea\s*=\s*\{([\s\S]*?)\n\}/.exec(lua)?.[1] ?? '';
-  return new Map([...uiMaps.matchAll(/\[(\d+)\]\s*=\s*(\d+)/g)].filter((m) => byArea.has(Number(m[2]))).map((m) => [Number(m[1]), byArea.get(Number(m[2]))]));
-}
-
 /**
  * The quests domain from QuestieDB under `addonsDir` and the store at `storeDir`: compileQuests' result, or null
  * without a QuestieDB that loads. `zoneRows` (compileZones) maps areas to uiMaps; `factions` the faction names to load.
@@ -561,10 +570,7 @@ export async function buildQuests({ storeDir, addonsDir, zoneRows, factionNames,
   const store = {};
   for (const kind of KINDS) store[kind] = await storeRecords(storeDir, kind);
   const areaToMap = new Map(zoneRows.filter((r) => r[1]).map((r) => [r[0], r[1]]));
-  const eraPath = join(addonsDir, 'QuestieDB', 'src', 'support', 'eraToForever.lua');
-  const frames = existsSync(eraPath) ? eraFrames(readFileSync(eraPath, 'utf8')) : new Map();
-  log(`era frames uiMaps=${[...frames.keys()].join(',') || 'none'}`);
-  const compiled = compileQuests({ factions, store, areaToMap, extraObjectIds, frames, entrances: readEntrances() });
+  const compiled = compileQuests({ factions, store, areaToMap, extraObjectIds, entrances: readEntrances() });
   for (const c of compiled.cycles) log(`start item ${c.item} of quest ${c.quest}: reward quest ${c.reward} waits on quest ${c.quest}, so it is not where the item is had`);
   return compiled;
 }

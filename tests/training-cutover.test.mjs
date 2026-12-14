@@ -79,6 +79,7 @@ test('the Tauracle_Data TrainerSource gives WhatsTraining\'s answers but for the
           if (a.level !== b.level && !reported(token, id, 'level')) unexplained.push(`${call} ${id} level ${a.level} was ${b.level}`);
           if (a.cost !== b.cost && !reported(token, id, 'cost')) unexplained.push(`${call} ${id} cost ${a.cost} was ${b.cost}`);
           if (JSON.stringify(sorted(a.requiredIds)) !== JSON.stringify(sorted(b.requiredIds)) || a.requiredTalentId !== b.requiredTalentId) {
+            if (reported(token, id, 'first-rank')) continue;
             unexplained.push(`${call} ${id} requires ${a.requiredIds}/${a.requiredTalentId} was ${b.requiredIds}/${b.requiredTalentId}`);
           }
         }
@@ -87,7 +88,9 @@ test('the Tauracle_Data TrainerSource gives WhatsTraining\'s answers but for the
       const quests = async (adapter) => (await ask(adapter, `QuestSpells("${token}", ${races[faction === 'Alliance' ? 0 : 1]})`)).sort((x, y) => x.spellId - y.spellId);
       assert.deepEqual(await quests('TauracleDataTrainer'), await quests('WhatsTraining'), `${token} quest spells`);
     }
-    assert.deepEqual(await ask('TauracleDataTrainer', `RankGroups("${token}")`), await ask('WhatsTraining', `RankGroups("${token}")`), `${token} rank groups`);
+    const first = (group) => kinds.get(`${token}:${group[1]}:first-rank`)?.store ?? group[0];
+    assert.deepEqual(await ask('TauracleDataTrainer', `RankGroups("${token}")`),
+      (await ask('WhatsTraining', `RankGroups("${token}")`)).map((group) => [first(group), ...group.slice(1)]), `${token} rank groups`);
   }
   assert.deepEqual(unexplained, [], 'every spell list difference is a reported disagreement');
 

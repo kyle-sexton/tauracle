@@ -543,6 +543,12 @@ describe("Stops on a map neither the player nor the next step is on", function()
     expect(Port.Priority(case({ red = { red(1456, 8700) } })).reason).to_equal("Pick up Frostmaw (passed when it was too high; in Thunder Bluff, on your way)")
   end)
 
+  it("says a passed follow-up came after another quest, not that it was too high", function()
+    local follow = red(1441, 300)
+    follow.why = "waits"
+    expect(Port.Priority(case({ red = { follow } })).reason).to_equal("Pick up Frostmaw (passed while another quest came first; on your way)")
+  end)
+
   it("leaves a turn-in far from both ends", function()
     local keg = { questId = 819, questName = "Chen's Empty Keg", point = { uiMapId = 1413, x = 0.5, y = 0.5 }, world = { x = 4500, y = 10, inst = 1 } }
     expect(Port.Priority(case({ turnins = { keg } }))).to_be_nil()

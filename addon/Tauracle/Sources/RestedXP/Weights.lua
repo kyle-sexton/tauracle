@@ -14,21 +14,30 @@ local SPEED_KEY = { INVTYPE_2HWEAPON = "ITEM_MOD_CR_SPEED_SHORT_2H", INVTYPE_WEA
   INVTYPE_WEAPONMAINHAND = "ITEM_MOD_CR_SPEED_SHORT_MH", INVTYPE_WEAPONOFFHAND = "ITEM_MOD_CR_SPEED_SHORT_OH",
   INVTYPE_RANGED = "ITEM_MOD_CR_SPEED_SHORT_RANGED", INVTYPE_RANGEDRIGHT = "ITEM_MOD_CR_SPEED_SHORT_RANGED", INVTYPE_THROWN = "ITEM_MOD_CR_SPEED_SHORT_RANGED" }
 
-local function currentSet()
+local function names(specs, name)
+  for spec in specs:gmatch("[^/]+") do
+    if spec == name or spec:sub(1, #name + 1) == name .. " " then return true end
+  end
+  return false
+end
+
+local function setOf(kind)
   local class, level = api.PlayerClass(), api.PlayerLevel()
   if not (class and level) then return nil end
-  local kind = ns.Plan:Safe() and "Hardcore" or "Speedrun"
   local scale = ns.Plan:Get().scale
-  local word = scale and scale.name and scale.name:match("^(%a+)")
-  local classWide, named, first
+  local name = scale and scale.name and scale.name:match("^[%a ]*%a")
+  local classWide, named
   for _, set in ipairs(ns.RXPStatWeights or {}) do
     if set.class == class and set.kind == kind and level >= set.min and level <= set.max then
       if not set.spec then classWide = set end
-      if set.spec and word and set.spec:match("^(%a+)") == word then named = set end
-      if set.spec and (not first or set.spec < first.spec) then first = set end
+      if set.spec and name and names(set.spec, name) then named = set end
     end
   end
-  return classWide or named or first
+  return classWide or named
+end
+
+local function currentSet()
+  return ns.Plan:Safe() and setOf("Hardcore") or setOf("Speedrun")
 end
 
 local function amount(item, key)

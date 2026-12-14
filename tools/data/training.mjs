@@ -81,6 +81,14 @@ export function compileTraining({ spells = [], npcs = [], talents = [], wtSpells
     if (first) talentFirst.set(`${field(t, 'classes')}:${field(t, 'name')}`, first);
   }
 
+  const named = (id) => (store.has(id) ? field(store.get(id), 'name') : undefined);
+  const firstRank = (id, first) => {
+    const s = store.get(id);
+    const name = s && field(s, 'name');
+    if (!name || !named(first) || named(first) === name || !Number.isInteger(field(s, 'rank'))) return undefined;
+    return byNameRank.get(`${field(s, 'classMask')}:${name}:1`);
+  };
+
   const rows = [];
   for (const [token, classId] of Object.entries(CLASS_IDS)) {
     const bit = 2 ** (classId - 1);
@@ -122,6 +130,12 @@ export function compileTraining({ spells = [], npcs = [], talents = [], wtSpells
       }
       let requiredIds = w?.requiredIds;
       let requiredTalentId = w?.requiredTalentId;
+      const own = w?.requiredTalentId ? firstRank(id, w.requiredTalentId) : undefined;
+      if (own) {
+        disagree({ kind: 'first-rank', class: token, spellId: id, store: own, whatstraining: w.requiredTalentId });
+        requiredIds = requiredIds?.map((r) => (r === w.requiredTalentId ? own : r));
+        requiredTalentId = undefined;
+      }
       if (!w && s) {
         const rank = field(s, 'rank');
         const previous = Number.isInteger(rank) && rank > 1 ? byNameRank.get(`${field(s, 'classMask')}:${field(s, 'name')}:${rank - 1}`) : undefined;
@@ -137,7 +151,7 @@ export function compileTraining({ spells = [], npcs = [], talents = [], wtSpells
   for (const r of wtClasses) {
     const token = r.fields?.name;
     const extra = r.fields?.extra ?? {};
-    if (extra.rankGroups?.length) tables.groups[token] = extra.rankGroups;
+    if (extra.rankGroups?.length) tables.groups[token] = extra.rankGroups.map(([first, ...later]) => [(later.length > 1 && named(later[0]) === named(later[1]) && firstRank(later[0], first)) || first, ...later]);
     if (extra.trainerFactions) tables.factions[token] = extra.trainerFactions;
     if (extra.tomes?.length) tables.tomes = extra.tomes;
   }
@@ -194,7 +208,7 @@ export async function readTraining(storeDir, { extractRoot = join(storeDir, '..'
   if (addonsDir && existsSync(join(addonsDir, 'WhatsTraining'))) {
     const { extractAll } = await import('../forever/extract.mjs');
     const { failed } = await extractAll({ addonsDir, out: extractRoot, sources: [WT], log: (line) => console.error(`[data] ${line}`) });
-    if (failed) throw Object.assign(new Error(`WhatsTraining under ${addonsDir} could not be read`), { code: 'NO_WHATSTRAINING' });
+    if (failed[WT]) throw Object.assign(new Error(`WhatsTraining under ${addonsDir} could not be read: ${failed[WT]}`), { code: 'NO_WHATSTRAINING' });
   }
   if (!['spell', 'class'].every((type) => existsSync(join(wtDir, `${type}.jsonl`)))) {
     throw Object.assign(new Error(`no WhatsTraining records in ${wtDir}: run node tools/forever/extract.mjs --source whatstraining${extractRoot === join(storeDir, '..') ? '' : ` --out ${extractRoot}`}`), { code: 'NO_WHATSTRAINING' });

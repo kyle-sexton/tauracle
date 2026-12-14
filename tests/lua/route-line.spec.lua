@@ -232,6 +232,30 @@ describe("Route step frame", function()
     route:Refresh()
   end)
 
+  it("says how the guide does the step's open quest, in the frame and the hover, and nothing once it is done", function()
+    local route = ns.Facade.Route
+    local real = route.Current
+    local clear = "Clear the mobs around the bonfire, then light it, then kill Arikara. Loot her"
+    local step = { id = "x#9", index = 9, warnings = {}, guards = {}, elements = {
+      { kind = "use", itemId = 1, text = "For mages only", filter = "Mage" }, { kind = "use", itemId = 12785, text = clear },
+      { kind = "complete", questId = 747, objective = 1, text = "Arikara" } } }
+    route.Current = function() return { value = step, steps = { step }, position = 1 } end
+    api.IsQuestInLog = function(q) return q == 747 end
+    api.QuestObjectiveProgress = function() return "", 0, 1 end
+    ns.RouteLine:Show(route:View(step))
+    expect(ns.RouteLine.frame.text.text).to_equal("|cffffd1009|r" .. DOT .. "Arikara" .. DOT .. "0/1\n|cff9d9d9dClear the mobs around the bonfire, then light it, then kill Arikara...|r")
+    ns.RouteLine:Expand(true)
+    expect(string.find(ns.RouteLine.detail.text.text, clear .. " - Arikara", 1, true)).to_equal(1)
+    ns.RouteLine:Expand(false)
+    api.IsQuestComplete = function() return true end
+    expect(route:View(step).how).to_be_nil()
+    api.IsQuestComplete = function() return false end
+    route.Current = real
+    api.IsQuestInLog = function() return false end
+    route.lastId = false
+    route:Refresh()
+  end)
+
   it("hides when there is no step, and the route is off in complete mode", function()
     TauracleCharacter = { mode = "complete" }
     ns.Facade.Route:Refresh()

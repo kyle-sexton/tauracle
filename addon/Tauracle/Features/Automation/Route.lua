@@ -13,23 +13,34 @@ local performed = {}
 local cycle = {}
 
 local function elements(kind)
-  local out = {}
-  if not ns.Facade.Route then return out end
+  local out, steps = {}, {}
+  if not ns.Facade.Route then return out, steps end
   local window, ctx = ns.Facade.Route:Window()
-  if not window then return out end
+  if not window then return out, steps end
   for _, item in ipairs(window) do
     if item.part == 1 then
       for _, element in ipairs(item.step.elements) do
-        if element.kind == kind and ns.RouteFilter.Applies(element.filter, ctx) then out[#out + 1] = element end
+        if element.kind == kind and ns.RouteFilter.Applies(element.filter, ctx) then out[#out + 1], steps[#out + 1] = element, item.step end
       end
     end
   end
-  return out
+  return out, steps
 end
 
-local function first(kind)
-  for _, element in ipairs(elements(kind)) do
-    if not performed[element] then return element end
+local function atNamedInn(element, step, offered)
+  local zone, subzone = api.ZoneText(), api.SubZoneText()
+  if not element.text or (zone == "" and subzone == "") then return true end
+  for _, place in ipairs({ offered or "", zone, subzone }) do
+    if Automation.NamesPlace(element.text, place) then return true end
+  end
+  return not offered and step.point ~= nil and Automation.SamePlace(api.MapName(step.point.uiMapId), zone)
+end
+
+local function bindHere(offered)
+  if offered == "" then offered = nil end
+  local found, steps = elements("home")
+  for i, element in ipairs(found) do
+    if not performed[element] and atNamedInn(element, steps[i], offered) then return element end
   end
 end
 
@@ -94,7 +105,7 @@ function Automation:RouteGossip()
     self:Done("taxi")
     return
   end
-  if first("home") and self:On("hearth") and pickKind(options, "binder") then
+  if bindHere() and self:On("hearth") and pickKind(options, "binder") then
     self:Done("binder")
     return
   end
@@ -146,8 +157,8 @@ ns.Events:On("TAXIMAP_OPENED", function()
   end
 end)
 
-ns.Events:On("CONFIRM_BINDER", function()
-  local element = first("home")
+ns.Events:On("CONFIRM_BINDER", function(place)
+  local element = bindHere(place)
   if not element or not Automation:On("hearth") then return end
   if api.ConfirmHearth() then
     performed[element] = true

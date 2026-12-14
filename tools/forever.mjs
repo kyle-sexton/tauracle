@@ -31,6 +31,7 @@ import { repoRoot } from './config.mjs';
 import { NORMALIZE_ARGS, normalize, normalizeOptions } from './forever/normalize.mjs';
 import { dailySteps, meter, runDaily } from './forever/daily.mjs';
 import { withRunLock } from './forever/lib/runlock.mjs';
+import { sourceReport } from './forever/sources.mjs';
 import { formatStale, staleOf } from './forever/stale.mjs';
 import { liveOptions } from './web.mjs';
 
@@ -151,7 +152,7 @@ export function fullReport({ outRoot, overridesDir = join(repoRoot, 'data', 'ove
   const stale = staleOf({ root: outRoot, overridesDir, lists });
   if (json) return `${JSON.stringify({ ...(report ?? { types: [] }), stale }, null, 2)}\n`;
   const head = report ? formatReport(report) : `no store manifest under ${join(outRoot, 'store')}; run node tools/forever/normalize.mjs\n`;
-  return `${head}${formatStale(stale).join('\n')}\n`;
+  return `${head}${[...formatStale(stale), ...sourceReport(outRoot)].join('\n')}\n`;
 }
 
 const readConfigFile = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {});

@@ -10,18 +10,18 @@ export { missing };
 const root = join(import.meta.dirname, '..', '..');
 export const TUROK = join(root, 'tests/fixtures/route/turok-28-state.json');
 
-/** The quests the state records turned in: RestedXP's tracking and the Journal. */
-export const recordedDone = (state) => [...new Set([...Object.values(state.turnedIn.rxp).flat(), ...state.turnedIn.journal])].sort((a, b) => a - b);
+/** The quests the state records turned in: the game's own list where the save holds it, else RestedXP's tracking and the Journal. */
+export const recordedDone = (state) => [...new Set(state.turnedIn.client ?? [...Object.values(state.turnedIn.rxp).flat(), ...state.turnedIn.journal])].sort((a, b) => a - b);
 
 /** The highest level RestedXP's tracking records a turn-in at. */
 export const lastTracked = (state) => Math.max(0, ...Object.keys(state.turnedIn.rxp).map(Number));
 
 /**
  * Walks from `state` to level `to`: { steps, inferred }. `steps` holds each shown step (walk.lua's row); `inferred` the
- * quests counted done only because RestedXP's chain names them before the saved mark (`doneBeforeMark`), from the guides
+ * quests counted done only because RestedXP's chain turns them in before the saved mark (`doneBeforeMark`), from the guides
  * whose levels fall in the gap between RestedXP's last tracked level and the Journal's first (`lastTracked`).
  */
-export async function walk(state, { to = 40, limit = 3000, doneBeforeMark = true, race = 'Tauren', cls = 'DRUID', faction = 'Horde' } = {}) {
+export async function walk(state, { to = 40, limit = 3000, doneBeforeMark = !state.turnedIn.client, race = 'Tauren', cls = 'DRUID', faction = 'Horde' } = {}) {
   const h = await harness();
   try {
     h.lua.global.set('__src', readFileSync(join(import.meta.dirname, 'walk.lua'), 'utf8'));

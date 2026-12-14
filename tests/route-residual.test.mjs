@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditFaction, defaultFrames, questieIndex, settle } from '../tools/route-audit.mjs';
-import { compileInstalled, readQuestData } from '../tools/route.mjs';
+import { compileInstalled, readQuestData, routeQuestIds } from '../tools/route.mjs';
 import { onMaps, questItemObjects, readEntrances } from '../tools/data/quests.mjs';
 import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
 
@@ -27,6 +27,9 @@ const stepOf = (name, variant, n) => {
   return g.steps.find((s, i) => (s.n ?? i + 1) === n);
 };
 
+const stepsNaming = (name, variant, npc) => guides().find((x) => x.name === name && x.variant === variant)
+  .steps.filter((s) => s.elements.some((e) => e.kind === 'target' && e.name === npc));
+
 const storeRecord = (kind, id) => {
   for (const line of readFileSync(join(store, `${kind}.jsonl`), 'utf8').split('\n')) {
     if (line.startsWith(`{"id":${id},`)) return JSON.parse(line);
@@ -45,17 +48,25 @@ const questieNpc = (id) => {
 const storeMaps = (kind, id) => [...new Set((storeRecord(kind, id)?.fields.spawns ?? []).map((s) => s.uiMapId))];
 const questieMaps = (id) => [...new Set((questieNpc(id)?.points ?? []).map((p) => p.uiMapId))];
 
+test('the route\'s quest ids are the same without the client map frames, which the consensus leaves out', { skip: noCompile }, () => {
+  const ids = routeQuestIds(guides());
+  assert.ok(ids.length > 1000);
+  assert.deepEqual(routeQuestIds(compileInstalled(wowAddons, readQuestData(questDir), { frames: null }).guides), ids);
+});
+
 test('a guide point written on a neighbor map compiles onto the map QuestieDB and the store put its NPC on', { skip: noCompile }, () => {
   const cases = [
-    ['15-18 Darkshore', 'survival', 115, 3661, 'Balthule Shadowstrike, written on Winterspring'],
-    ['15-18 Darkshore', 'survival', 120, 6667, 'Gelkak Gyromast, written on Winterspring'],
-    ['16-19 Darkshore', 'standard', 66, 2912, 'Chief Archaeologist Greywhisker, written on Teldrassil'],
-    ['26-30 Ashenvale / Thousand Needles', 'standard', 97, 12576, 'Grish Longrunner, written on The Barrens'],
+    ['15-18 Darkshore', 'survival', 3661, 'Balthule Shadowstrike, written on Winterspring'],
+    ['15-18 Darkshore', 'survival', 6667, 'Gelkak Gyromast, written on Winterspring'],
+    ['16-19 Darkshore', 'standard', 2912, 'Chief Archaeologist Greywhisker, written on Teldrassil'],
+    ['26-30 Ashenvale / Thousand Needles', 'standard', 12576, 'Grish Longrunner, written on The Barrens'],
   ];
-  for (const [guide, variant, n, npcId, what] of cases) {
+  for (const [guide, variant, npcId, what] of cases) {
     const both = questieMaps(npcId).filter((m) => storeMaps('npc', npcId).includes(m));
     assert.equal(both.length, 1, `${what}: QuestieDB ${questieMaps(npcId)} and the store ${storeMaps('npc', npcId)} agree on one map`);
-    assert.equal(stepOf(guide, variant, n).point.uiMapId, both[0], what);
+    const steps = stepsNaming(guide, variant, questieNpc(npcId).name).filter((s) => s.point);
+    assert.ok(steps.length > 0, `${what}: ${guide} has a step with a place for it`);
+    assert.deepEqual([...new Set(steps.map((s) => s.point.uiMapId))], both, what);
   }
 });
 
@@ -131,9 +142,10 @@ test('an accept the guide gives the other faction is no misdirection of this one
 
 const kinds = (findings) => findings.map((f) => `${f.kind} #${f.step} ${f.element} ${f.questId}`);
 
-test('Desperate Prayer ends at High Priest Rohan, as Wowhead logs the Forever change, and the step names no far giver', { skip: noData || noCompile }, async () => {
+const ROHAN_PAGE = join(repoRoot, 'data', 'web-cache', '.raw', 'www.wowhead.com', 'forever_quest=5639.html');
+test('Desperate Prayer ends at High Priest Rohan, as Wowhead logs the Forever change, and the step names no far giver', { skip: noData || noCompile || (!existsSync(ROHAN_PAGE) && `missing ${ROHAN_PAGE}`) }, async () => {
   assert.ok(storeRecord('quest', 5639).fields.extra.envChangeLines.includes('Quest givers: adds Ends at High Priest Rohan'));
-  const page = readFileSync(join(repoRoot, 'data', 'web-cache', '.raw', 'www.wowhead.com', 'forever_quest=5639.html'), 'utf8');
+  const page = readFileSync(ROHAN_PAGE, 'utf8');
   const ends = [...page.matchAll(/"point":"end","name":"([^"]+)"[^}]*"id":(\d+)/g)].map((m) => [m[1], Number(m[2])]);
   assert.deepEqual(ends.find(([name]) => name === 'High Priest Rohan'), ['High Priest Rohan', 11406]);
   const end = JSON.parse(readFileSync(join(repoRoot, 'data', 'overrides', 'quests.json'), 'utf8'))['5639'].end.value;

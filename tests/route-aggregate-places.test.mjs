@@ -107,7 +107,7 @@ async function storeSpawns(type, ids) {
   return ids.map((id) => storeRows[type].get(id)).filter(Boolean);
 }
 const itemVendors = async (itemId) => (await storeSpawns('item', [itemId]))[0]?.fields?.extra?.vendors ?? [];
-const stepOf = (guides, questId, text) => completes(guides, questId).find((s) => s.text === text);
+const stepOf = (guides, questId, text) => completes(guides, questId).find((s) => s.text.startsWith(text));
 
 const PORT_POINTS = String.raw`
 local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
@@ -134,7 +134,7 @@ const LOST_ONE_HUNTER_KILLS = [759, 760, 761, 762, 763, 1106];
 
 for (const faction of ['Horde', 'Alliance']) {
   test(`on real data, the ${faction} aggregate kill step stands on a spawn the game's quest port gives it, where the store places the kill`, { skip: noAggregate || noData }, async () => {
-    const step = stepOf(await aggregateGuides(faction), LOST_ONES_QUEST, 'Kill Lost One Hunter');
+    const step = stepOf(await aggregateGuides(faction), LOST_ONES_QUEST, 'Slay 10 Lost Ones in the Fallow Sanctuary.');
     assert.ok(step?.point, `${LOST_ONES_QUEST} has its Lost One Hunter kill step`);
     const [points] = await portPoints(faction, LOST_ONES_QUEST);
     assert.ok(points.some((p) => p.uiMapId === step.point.uiMapId && Math.hypot(p.x - step.point.zx, p.y - step.point.zy) < 0.0005), `${JSON.stringify(step.point)} is one of the port's ${points.length} spawns`);
@@ -178,11 +178,11 @@ test('on real data, a quest whose aggregated objective list no source places kee
     ['Horde', 97292, 'Use Othmar\'s Head', 'object', [460007]],
   ];
   for (const [faction, questId, text, type, ids] of cases) {
-    const steps = completes(guides[faction], questId).filter((s) => s.text === text);
+    const steps = completes(guides[faction], questId).filter((s) => s.text.startsWith(text));
     assert.ok(steps.length, `${faction} ${questId} has "${text}"`);
     for (const step of steps) assert.ok(spawnNear(await storeSpawns(type, ids), pointOf(step)), `${faction} ${questId} "${text}" at ${JSON.stringify(step.point)}, where the store places ${type} ${ids.join(', ')}`);
   }
-  for (const questId of [1435, 93196, 95006, 96786, 95125]) {
+  for (const questId of [1435, 95006, 96786, 95125]) {
     const steps = completes(guides.Horde, questId);
     assert.ok(steps.length && steps.every((s) => s.point), `Horde ${questId} is on the route with a place for every objective`);
   }

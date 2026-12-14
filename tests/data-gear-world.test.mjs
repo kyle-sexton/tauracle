@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildData } from '../tools/data.mjs';
 import { luaLiteral } from '../tools/data/literal.mjs';
 import { compileSurvival } from '../tools/data/world.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { at, redrawn } from './redrawn-maps.mjs';
 
 const root = join(import.meta.dirname, '..');
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
@@ -46,7 +47,7 @@ const get = async (lua, expr) => {
 test('each gear and world domain is compiled from the source addons, measured, and carries its source\'s licence', async (t) => {
   const { dir, report } = await build(t);
   assert.deepEqual(Object.fromEntries(['gear', 'gather', 'travel', 'survival'].map((d) => [d, report.domains[d].rows])),
-    { gear: 6, gather: 5, travel: 2, survival: 4 }, 'gear: 3 Pawn scales + 3 RestedXP sets; gather: 5 object ids; 2 Horde flight masters; 4 danger places');
+    { gear: 6, gather: 5, travel: 2, survival: 6 }, 'gear: 3 Pawn scales + 3 RestedXP sets; gather: 5 object ids; 2 Horde flight masters; 4 danger places and the wandering Greench on each faction list');
   for (const d of ['gear', 'gather', 'travel', 'survival']) assert.ok(report.domains[d].bytes > 0, d);
   assert.equal(readFileSync(join(dir, 'LICENSE-RXPGuides.txt'), 'utf8'), readFileSync(join(addonsDir, 'RXPGuides', 'LICENSE'), 'utf8'));
   assert.equal(readFileSync(join(dir, 'LICENSE-GatherLite.txt'), 'utf8'), readFileSync(join(addonsDir, 'GatherLite', 'LICENSE'), 'utf8'));
@@ -116,6 +117,50 @@ test('a mob seen at many places is written once and each place points at it', ()
   const { mobs, places } = compileSurvival({ dangers: { Alliance: { 1429: [{ ...row, x: 0.1, y: 0.2 }, { ...row, x: 0.3, y: 0.4 }] } } });
   assert.deepEqual(mobs, [['Ogre', 11, 12, 'Elite', 'Idle', false]]);
   assert.deepEqual(places, { Alliance: { 1429: [[1, 0.1, 0.2], [1, 0.3, 0.4]] } });
+});
+
+/** A store and source addons holding NPC 11896's patrol and a node of object 176584 on the old Eastern Plaguelands map, and their clean places. */
+function oldMapInputs(t) {
+  const out = mkdtempSync(join(tmpdir(), 'tauracle-oldmap-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const store = join(out, 'store');
+  const addons = join(out, 'AddOns');
+  cpSync(addonsDir, addons, { recursive: true });
+  const zones = join(addons, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua');
+  writeFileSync(zones, readFileSync(zones, 'utf8').replace('[1] = 1426, -- Dun Morogh', '[1] = 1426, -- Dun Morogh\n    [139] = 1423, -- Eastern Plaguelands'));
+  const guide = join(addons, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua');
+  writeFileSync(guide, readFileSync(guide, 'utf8').replace('["Horde"] = {', '["Horde"] = { ["Eastern Plaguelands"] = { ["Borelgore"] = { { MinLevel = 61, MaxLevel = 61, Classification = "Elite", Movement = "Slow Patrol", Location = ".line Eastern Plaguelands,54.48,31.82,55.13,31.80;.mob Borelgore" } } },'));
+  appendFileSync(join(addons, 'QuestieDB', 'src', 'config.lua'), '\n_G.LibQuestieDB = { Npc = { GetAllIds = function() return {} end } }\n');
+  appendFileSync(join(addons, 'GatherLite', 'plugins', 'database', 'data', 'forever.lua'), '\naddon.predefined[176584] = { [1423] = { 0.814, 0.594 } }\n');
+  mkdirSync(store);
+  const row = (id, type, fields) => `${JSON.stringify({ id, type, fields, sources: {}, conflicts: [] })}\n`;
+  writeFileSync(join(store, 'zone.jsonl'), '');
+  writeFileSync(join(store, 'npc.jsonl'), row(11896, 'npc', { name: 'Borelgore', level: 61, minLevel: 61, spawns: [at(47.69, 24.87)], extra: { react: [-1, -1] } }));
+  writeFileSync(join(store, 'object.jsonl'), row(176584, 'object', { name: 'Dreamfoil', spawns: [at(71.6, 49.8)] }));
+  return { storeDir: store, outRoot: out, addonsDir: addons };
+}
+
+test('the data build puts old-map dangers, patrols and gather nodes on the new map', async (t) => {
+  const inputs = oldMapInputs(t);
+  await buildData({ ...inputs, redrawn: redrawn() });
+  const lua = await createEngine();
+  t.after(() => lua.global.close());
+  for (const f of ['Begin.lua', 'Mobs.lua', 'Gather.lua', 'Survival.lua']) await lua.doString(readFileSync(join(inputs.outRoot, 'Tauracle_Data', f), 'utf8'));
+  assert.deepEqual((await get(lua, 'TauracleData.survival.dangers.Horde[1423][1]')).slice(1), [0.4737, 0.2487, 1, [[0.4737, 0.2487], [0.4796, 0.2485]]]);
+  assert.deepEqual(await get(lua, 'TauracleData.gather.nodes[176584]'), { 1423: [0.716, 0.498] });
+  await lua.doString('__addon_ns = {}');
+  for (const f of ['Core/Boot.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Frames.lua', 'Sources/TauracleData/Adapter.lua']) {
+    lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
+    await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+  }
+  const [patrol] = await get(lua, '__addon_ns.Mobs:Patrols(1423)');
+  assert.deepEqual(patrol.points.map((p) => [Math.round(p.x * 1000), Math.round(p.y * 1000)]), [[474, 249], [480, 249]]);
+});
+
+test('the data build reads the installed client\'s maps by itself', { skip: !existsSync(join(root, 'data', 'forever', 'out', 'db2', 'manifest.json')) }, async (t) => {
+  const inputs = oldMapInputs(t);
+  await buildData(inputs);
+  assert.match(readFileSync(join(inputs.outRoot, 'Tauracle_Data', 'Gather.lua'), 'utf8'), /^\[176584\]=\{\[1423\]=\{0\.716,0\.498\}\},$/m);
 });
 
 test('Lua literals key integers by number and quote words Lua reserves', () => {

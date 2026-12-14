@@ -117,6 +117,19 @@ describe("Quest log rewards and abandoning", function()
   end)
 end)
 
+describe("ClientApi.ItemMinLevel", function()
+  it("reads the level an item requires, and nothing for an item the client has not cached", function()
+    local saved = C_Item
+    C_Item = { GetItemInfo = function(link)
+      if link == "[Chest]" then return "Chest", link, 2, 40, 35 end
+    end }
+    local known, unknown = api.ItemMinLevel("[Chest]"), api.ItemMinLevel("[Ghost]")
+    C_Item = saved
+    expect(known).to_equal(35)
+    expect(unknown).to_be_nil()
+  end)
+end)
+
 describe("ClientApi.BagConsumables", function()
   it("lists each consumable once, food filed under any subclass, with its use spell and tooltip text", function()
     local saved = { C_Container, C_Item, C_TooltipInfo }

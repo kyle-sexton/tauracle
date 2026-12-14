@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { compileGuideText, zoneIds } from '../tools/route.mjs';
+import { defaultFrames } from '../tools/route-audit.mjs';
+import { checkTypedFrames, compileGuideText, zoneIds } from '../tools/route.mjs';
 
 const FOREVER = {
   1412: [2479.167, 266.666, 6154.167, 4102.083],
@@ -42,6 +43,16 @@ test('a map point RestedXP writes in the Classic frame on Mulgore, Redridge or S
   assert.ok(yards(1412, [world.zx, world.zy], onMap(1412, world.x, world.y)) < 1, 'a world point keeps its comment fallback in the Forever frame');
   assert.ok(yards(1412, guide.steps[8].lines[0].points[0], onMap(1412, -259.85, -2914.28)) < 1, '.line');
   assert.ok(yards(1433, [guide.steps[8].pins[0].x, guide.steps[8].pins[0].y], onMap(1433, -2152.62, -9223.67)) < 1, '.pin');
+});
+
+const frames = defaultFrames();
+test('the map boxes typed for the guides are the client\'s, and a box the client moved stops the compile', { skip: !frames && 'no client map tables (node tools/forever/db2.mjs)' }, () => {
+  checkTypedFrames(frames);
+  for (const moved of [1412, 1433, 1453, 1439, 1448]) {
+    const patched = { toWorld: (id, x, y) => { const w = frames.toWorld(id, x, y); return id === moved ? { ...w, x: w.x + 5 } : w; } };
+    assert.throws(() => checkTypedFrames(patched), new RegExp(`map ${moved} .*tools/route\\.mjs`), String(moved));
+  }
+  assert.throws(() => checkTypedFrames({ toWorld: (id, x, y) => (id === 1448 ? null : frames.toWorld(id, x, y)) }), /map 1448 /);
 });
 
 const rxp = 'C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/RXPGuides';

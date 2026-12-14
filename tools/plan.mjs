@@ -19,6 +19,15 @@ const WEAPON_SUBCLASS = {
 const ARMOR_SUBCLASS = { Cloth: 1, Leather: 2, Mail: 3, Plate: 4, Shields: 6 };
 const MISC_ARMOR = 0;
 const RELIC = { DRUID: 8, PALADIN: 7, SHAMAN: 9 };
+const CLASS_RANGED = { WARRIOR: ['Bows', 'Guns', 'Crossbows'] };
+/** The melee weapons a class trains, by how it holds them (the classes in the Forever skill lines' masks), for the
+ *  classes whose spec guides name only some of them. */
+const CLASS_MELEE = {
+  WARRIOR: [['One-Handed Axes', 'One-Handed Maces', 'One-Handed Swords', 'Fist Weapons', 'Daggers'],
+    ['Two-Handed Axes', 'Two-Handed Maces', 'Two-Handed Swords', 'Polearms', 'Staves']],
+  PALADIN: [['One-Handed Axes', 'One-Handed Maces', 'One-Handed Swords'], ['Two-Handed Axes', 'Two-Handed Maces', 'Two-Handed Swords', 'Polearms']],
+};
+const heldAlike = (className, types) => (CLASS_MELEE[className] ?? []).filter((held) => held.some((type) => types.includes(type))).flat();
 
 const cite = (research, ids) => [...new Set(ids.flatMap((id) => String(id ?? '').split(',').map((x) => x.trim())))].filter(Boolean).map((id) => {
   const s = research.sources.find((x) => x.id === id);
@@ -38,12 +47,26 @@ export function expandItems(body, items) {
   });
 }
 
+/** The only commands a macro body may hold. Bodies come from research read off web pages, and other commands run code,
+ *  speak or leave the guild. */
+const MACRO_COMMANDS = ['#showtooltip', '/cast', '/use', '/equip', '/cancelform', '/startattack', '/stopcasting',
+  '/petattack', '/petfollow', '/petpassive', '/petstopattack', '/petautocaston', '/petautocastoff'];
+
+/** The first line of a macro body whose command is none of MACRO_COMMANDS, as its first word; undefined when all are. */
+export const strayCommand = (body) => body.split(/[\r\n]/).map((line) => line.trim().split(/\s/)[0]).find((word) => !MACRO_COMMANDS.includes(word));
+
+const bodyOf = (name, body, items) => {
+  const stray = strayCommand(body);
+  if (stray !== undefined) throw new Error(`macro ${name}: ${stray} is not a command a macro may use`);
+  return expandItems(body, items);
+};
+
 /** A macro row's per-mode fields as the addon reads them (Kernel/Plan.lua ForMode): "skip", or body, pages, bar and
  *  learnedAt, the body's item tokens written out. */
-const modeOf = (items) => (over) => (over === 'skip' ? over : Object.fromEntries(Object.entries(over)
-  .filter(([k]) => ['body', 'pages', 'bar', 'learnedAt'].includes(k)).map(([k, v]) => [k, k === 'body' ? expandItems(v, items) : v])));
+const modeOf = (name, items) => (over) => (over === 'skip' ? over : Object.fromEntries(Object.entries(over)
+  .filter(([k]) => ['body', 'pages', 'bar', 'learnedAt'].includes(k)).map(([k, v]) => [k, k === 'body' ? bodyOf(name, v, items) : v])));
 
-const macroOf = (items) => ({ name, was, role, learnedAt, body, bar, pages, modes, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body: expandItems(body, items), ...(bar !== undefined ? { bar } : {}), ...(pages ? { pages } : {}), ...(modes ? { modes: Object.fromEntries(Object.entries(modes).map(([k, v]) => [k, modeOf(items)(v)])) } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
+const macroOf = (items) => ({ name, was, role, learnedAt, body, bar, pages, modes, key, icon, doneIcon }) => ({ name, ...(was ? { was } : {}), role, learnedAt, body: bodyOf(name, body, items), ...(bar !== undefined ? { bar } : {}), ...(pages ? { pages } : {}), ...(modes ? { modes: Object.fromEntries(Object.entries(modes).map(([k, v]) => [k, modeOf(name, items)(v)])) } : {}), ...(key ? { key } : {}), ...(icon ? { icon } : {}), ...(doneIcon ? { doneIcon } : {}) });
 
 /** The plan for one character from its research file (data/research/*.json) and the macros every class shares
  *  (data/research/shared-macros.json): the spec's macros, then the shared ones, then its class's (TAUR_Heal,
@@ -56,14 +79,14 @@ export function buildPlan(character, research, shared, items) {
   const macros = [...(research.macros ?? []), ...common];
   const buffs = research.buffs ?? own.buffs;
   const buffsFrom = research.buffs ? research : shared;
-  const weapons = research.weapons
-    .filter((w) => !/^General/.test(w.type))
-    .map((w) => {
-      if (!(w.type in WEAPON_SUBCLASS)) throw new Error(`unknown weapon type: ${w.type}`);
-      return WEAPON_SUBCLASS[w.type];
+  const types = research.weapons.map((w) => w.type).filter((type) => !/^General/.test(type));
+  const weapons = [...new Set([...types, ...heldAlike(research.class, types), ...(CLASS_RANGED[research.class] ?? [])])]
+    .map((type) => {
+      if (!(type in WEAPON_SUBCLASS)) throw new Error(`unknown weapon type: ${type}`);
+      return WEAPON_SUBCLASS[type];
     })
     .sort((a, b) => a - b);
-  const armor = [MISC_ARMOR, ...research.armor.map((a) => ARMOR_SUBCLASS[a])];
+  const armor = [MISC_ARMOR, ...new Set(['Cloth', ...research.armor].map((a) => ARMOR_SUBCLASS[a]))];
   if (RELIC[research.class] !== undefined) armor.push(RELIC[research.class]);
   const plan = {
     leveling: character.leveling === true,

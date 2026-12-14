@@ -16,6 +16,7 @@ end
 api.CreateFrame = function() return fake("Frame") end
 api.Global = function(name) if name == "TauracleData" then return TauracleData end return rawget(_G, name) or fake("UIParent") end
 api.InCombat = function() return false end
+api.InInstance = function() return false end
 api.PlayerFaction = function() return "Horde" end
 api.PlayerClass = function() return "DRUID" end
 api.PlayerRaceFile = function() return "Tauren" end
@@ -210,6 +211,7 @@ function __run(s)
   for k, v in pairs(s.skipped or {}) do skipped[k] = v end
   local red = {}
   for _, q in ipairs(s.red or {}) do red[q] = true end
+  for _, q in ipairs(s.waits or {}) do red[q] = "waits" end
   TauracleCharacter = { mode = s.mode or "fast", safe = false, schema = 1, flights = __flights,
     route = { mark = { standard = { id = s.mark } }, abandoned = {}, red = red } }
   local before = {}

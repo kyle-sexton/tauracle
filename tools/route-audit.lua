@@ -6,6 +6,7 @@ local LIMITS = __limits
 local FRAMES = __frames
 local holds = __threat and ns.ThreatHolds or nil
 ns.ThreatHolds = nil
+if holds then holds.Guides = function() return __arrows.route, __arrows.aggregate end end
 
 local function fake(kind)
   local object = { kind = kind, shown = false }
@@ -159,7 +160,7 @@ local function yards(a, b)
 end
 local function round(v) return v and math.floor(v + 0.5) or nil end
 if __envOnly then
-  __env = { log = log, info = info, npcInfo = npcInfo, worldOf = worldOf, yards = yards, standAt = standAt, holds = holds,
+  __env = { log = log, info = info, npcInfo = npcInfo, worldOf = worldOf, yards = yards, standAt = standAt, holds = holds, prerequisites = realPre,
     setClass = function(class) currentClass = class end }
   return
 end

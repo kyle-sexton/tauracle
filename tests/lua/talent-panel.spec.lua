@@ -163,6 +163,35 @@ describe("An addon's talent window, built the first time it opens", function()
   end)
 end)
 
+describe("The talent notice at a level-up", function()
+  local said, later = {}, {}
+  local say, after = ns.Notices.Say, api.After
+  local function levelUp(arrives)
+    said, later, unspent = {}, {}, 0
+    ranks = { Ferocity = 1 }
+    ns.Events:Dispatch("PLAYER_LEVEL_UP", 11)
+    arrives()
+    ns.Events:Dispatch("TRAIT_TREE_CURRENCY_INFO_UPDATED", 1)
+    for _, fn in ipairs(later) do fn() end
+    ns.Events:Dispatch("TRAIT_TREE_CURRENCY_INFO_UPDATED", 1)
+    return #said
+  end
+
+  it("names the next talent once, however late after the level-up the point arrives", function()
+    ns.Notices.Say = function(_, text) said[#said + 1] = text end
+    api.After = function(_, fn) later[#later + 1] = fn end
+    expect(levelUp(function() unspent = 1 end)).to_equal(1)
+    expect(string.match(said[1], "^Tauracle: next talent point: Ferocity 2 %(Feral Combat%)") ~= nil).to_equal(true)
+    expect(levelUp(function() later[#later + 1] = function() unspent = 1 end end)).to_equal(1)
+    expect(levelUp(function() end)).to_equal(0)
+    unspent = 1
+    ns.Events:Dispatch("CHARACTER_POINTS_CHANGED")
+    ns.Events:Dispatch("TRAIT_TREE_CURRENCY_INFO_UPDATED", 1)
+    expect(#said).to_equal(1)
+    ns.Notices.Say, api.After, unspent = say, after, 0
+  end)
+end)
+
 describe("The Spend button in the Tauracle window", function()
   it("is in the Training tab's talent plan and in the Now tab while One click has points to spend", function()
     ranks, unspent, committed = { Ferocity = 1 }, 1, {}

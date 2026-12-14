@@ -16,6 +16,9 @@ function QuestieQuestBlacklist:Load()
     }
     if Questie.IsSoD then
         questsToBlacklist = ContentPhases.BlacklistSoDQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.SoD)
+    elseif Questie.IsForever then
+        questsToBlacklist = ContentPhases.BlacklistForeverQuestsByPhase(questsToBlacklist, ContentPhases.activePhases.Forever)
     end
+    if not ContentPhases.IsInvasionActiveForCurrentFlavor() then questsToBlacklist[9085] = true end
     return questsToBlacklist
 end

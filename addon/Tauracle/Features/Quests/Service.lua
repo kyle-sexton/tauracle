@@ -103,17 +103,27 @@ end
 
 local function worlds(points, cap)
   local out = {}
-  for _, p in ipairs(points or {}) do
-    if #out >= (cap or POINTS) then break end
-    out[#out + 1] = worldOf(p)
-  end
+  for _, p in ipairs(ns.RoutePort.Sample(points, cap or POINTS)) do out[#out + 1] = worldOf(p) end
   return out
+end
+
+local function nearestPerMap(points, player)
+  local best, order = {}, {}
+  for _, p in ipairs(points or {}) do
+    local x, y, inst
+    if player then x, y, inst = api.MapToWorld(p.uiMapId, p.x, p.y) end
+    local d = x and inst == player.inst and (x - player.x) ^ 2 + (y - player.y) ^ 2 or math.huge
+    local b = best[p.uiMapId]
+    if not b then order[#order + 1] = p.uiMapId end
+    if not b or d < b.d then best[p.uiMapId] = { d = d, p = p } end
+  end
+  for i, map in ipairs(order) do order[i] = best[map].p end
+  return order
 end
 
 local function nearest(points, player)
   local yards, map
-  for i, p in ipairs(points or {}) do
-    if i > POINTS then break end
+  for _, p in ipairs(nearestPerMap(points, player)) do
     local w = player and worldOf(p)
     local d = w and ns.RouteGuide.Detour(player, w) or math.huge
     if d < math.huge and (not yards or d < yards) then yards, map = d, p.uiMapId end
@@ -131,22 +141,35 @@ end
 
 local rewardCache = {}
 
-local function rewardOf(id)
+local function offered(id)
   if rewardCache[id] then return rewardCache[id] end
   local read = api.QuestLogRewards(id)
   if not read then return nil end
-  local out, gear, priciest = { value = 0, unknown = read.missing > 0 or nil }, ns.Facade.Gear, 0
+  local out, priciest = { links = read.links, unknown = read.missing > 0 or nil }, 0
   for _, link in ipairs(read.links) do
     local quality, sells = api.ItemQuality(link), api.ItemSellPrice(link)
     if quality == nil then out.unknown = true end
-    local verdict = gear and gear:EvaluateItem(link)
-    if verdict and verdict.pending then out.unknown = true end
-    if verdict and verdict.isUpgrade and not out.upgrade then out.upgrade = api.ItemName(link) end
     if (quality or 0) >= 3 and not out.rare then out.rare = api.ItemName(link) end
     if (sells or 0) > priciest then priciest = sells end
   end
   out.value = priciest + (read.money or 0)
   if not out.unknown then rewardCache[id] = out end
+  return out
+end
+
+local function rewardOf(id)
+  local offer, gear = offered(id), ns.Facade.Gear
+  if not offer then return nil end
+  local out = { value = offer.value, rare = offer.rare, unknown = offer.unknown }
+  for _, link in ipairs(offer.links) do
+    local verdict = gear and gear:EvaluateItem(link)
+    if verdict and verdict.pending then out.unknown = true end
+    if verdict and verdict.usable and (verdict.trinket or verdict.unsettled) then out.unsettled = out.unsettled or api.ItemName(link) end
+    local from = verdict and verdict.fromLevel
+    if verdict and ((verdict.isUpgrade and (not out.upgrade or out.upgradeFrom)) or (from and not out.upgrade)) then
+      out.upgrade, out.upgradeFrom = api.ItemName(link), from
+    end
+  end
   return out
 end
 
@@ -185,7 +208,7 @@ local function facts(self, id, used, path, who)
   local q = { id = id, name = info.name or ("quest " .. id), level = info.level, xp = self:Xp(id), complete = api.IsQuestComplete(id),
     kept = kept()[id] == true, class = (info.classes or 0) ~= 0,
     profession = (r.skill and r.skill[1]) ~= nil or info.sort == Quests.CAMPING, special = (info.sort or 0) < 0,
-    startItem = #(info.startItems or {}) > 0 }
+    startItem = #(info.startItems or {}) > 0, place = info.sort, finishers = info.finishers }
   if used then q.onRoute = used[id] == true end
   if q.complete then
     local ends = info.ends or {}
@@ -204,9 +227,13 @@ local function facts(self, id, used, path, who)
   q.followers = followersOf(id, who, used)
   local points = {}
   local progress = api.QuestObjectives(id)
+  local home = ns.Zones and ns.Zones:UiMap(info.sort)
   for i, o in ipairs(info.objectives or {}) do
     if not (progress[i] and progress[i].finished) then
-      for _, p in ipairs(o.points or {}) do points[#points + 1] = p end
+      for _, p in ipairs(o.points or {}) do
+        points[#points + 1] = p
+        if p.x < 0 and p.uiMapId == home then q.inside = true end
+      end
     end
   end
   local done, of = 0, 0
@@ -248,9 +275,16 @@ function Quests:Triage()
     local ctx = route:Context()
     who.worth = function(id) return (route:Worth(id, ctx, current)) end
   end
-  for _, id in ipairs(api.QuestLogIds()) do
+  local judged = {}
+  for i, id in ipairs(api.QuestLogIds()) do
     local q = facts(self, id, used, path, who)
     local bucket, reason = ns.QuestRules.Triage(q, who)
+    judged[i] = { q = q, bucket = bucket, reason = reason }
+  end
+  for _, j in ipairs(judged) do
+    local q, bucket, reason = j.q, j.bucket, j.reason
+    local id, with = q.id, bucket == "abandon" and ns.QuestRules.DoneWith(q, judged)
+    if with then bucket, reason = "keep", "done with " .. with.name .. ": same dungeon and turn-in" end
     if q.reward and q.reward.unknown then out.waiting = true end
     local list, row = out[bucket], { id = id, name = q.name, level = q.level, xp = q.xp, reason = reason,
       kept = q.kept and bucket == "keep" or nil, bucket = bucket, complete = q.complete or nil, done = q.done, of = q.of,
@@ -360,9 +394,9 @@ end
 
 local function viewState()
   local c = ns.Plan:Character()
-  local s = type(c.questLog) == "table" and c.questLog or {}
+  local s = type(c.questView) == "table" and c.questView or {}
   s.collapsed = type(s.collapsed) == "table" and s.collapsed or {}
-  c.questLog = s
+  c.questView = s
   return s
 end
 
@@ -393,7 +427,7 @@ function Quests:ToggleGroup(view, key)
 end
 
 function Quests:ResetView()
-  ns.Plan:Character().questLog = nil
+  ns.Plan:Character().questView = nil
   ns.Journal:Append("quest-view", "reset", { view = ns.QuestLogView.DEFAULT })
 end
 

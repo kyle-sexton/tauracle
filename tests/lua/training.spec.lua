@@ -5,6 +5,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Items.lua
 -- loads: addon/Tauracle/Core/ClientApi/Quests.lua
 -- loads: addon/Tauracle/Core/ClientApi/Spells.lua
+-- loads: addon/Tauracle/Core/ClientApi/Spellbook.lua
 -- loads: addon/Tauracle/Core/ClientApi/Trainer.lua
 -- loads: addon/Tauracle/Core/ClientApi/Settings.lua
 -- loads: addon/Tauracle/Core/ClientApi/Automation.lua
@@ -156,6 +157,95 @@ describe("Training service", function()
     for _, s in ipairs(T:Due()) do if s.spellId == 3029 then found = true end end
     expect(found).to_equal(true)
     known[16942] = nil
+  end)
+
+  local function claws(run)
+    local names, ranks, learned = api.SpellName, api.SpellSubtext, api.BookSpells
+    local titles = { [1082] = "Claw", [3029] = "Claw", [5201] = "Claw", [16942] = "Sharpened Claws" }
+    local numbers = { [1082] = "Rank 1", [3029] = "Rank 2", [5201] = "Rank 3" }
+    api.SpellName = function(id) return titles[id] or names(id) end
+    api.SpellSubtext = function(id) return numbers[id] end
+    api.BookSpells = function() return { { id = 3029, name = "Claw" } } end
+    local data, saved = ns.TrainerData, ns.TrainerSpells.DRUID
+    ns.TrainerData = setmetatable({ overridden = { DRUID = { { 16942, 3029, 5201 } } } }, { __index = baseData })
+    ns.TrainerSpells.DRUID = { [20] = { { id = 1082, cost = 2000 } }, [28] = { { id = 3029, cost = 4500 } }, [38] = { { id = 5201, cost = 8100 } } }
+    level, known[3029] = 28, true
+    run(numbers)
+    api.SpellName, api.SpellSubtext, api.BookSpells = names, ranks, learned
+    ns.TrainerData, ns.TrainerSpells.DRUID, known[3029] = data, saved, nil
+  end
+
+  it("never offers a lower rank than the spellbook holds, whatever the rank groups say", function()
+    reset()
+    claws(function(numbers)
+      expect(ids(T:Due())).to_equal({})
+      numbers[1082], numbers[3029] = nil, nil
+      expect(ids(T:Due())).to_equal({})
+      level, numbers[1082], numbers[3029], numbers[5201] = 38, "Rank 1", "Rank 2", "Rank 3"
+      expect(ids(T:Due())).to_equal({ 5201 })
+    end)
+  end)
+
+  it("takes the trainer's word: what the trainer does not offer at this level is no longer due", function()
+    reset()
+    TauracleCharacter = {}
+    expect(ids(T:Due())).to_equal({ 99, 5232 })
+    T:Heard({ { spellId = 99, name = "spell99", kind = "unavailable" }, { spellId = 5232, name = "spell5232", kind = "available" } })
+    expect(ids(T:Due())).to_equal({ 5232 })
+    level = 11
+    expect(ids(T:Due())).to_equal({ 99, 5232 })
+    level = 10
+    TauracleCharacter = {}
+    T:Heard({ { spellId = 7, name = "Cooking", kind = "available" } })
+    expect(ids(T:Due())).to_equal({ 99, 5232 })
+    claws(function()
+      api.BookSpells, known[3029] = function() return {} end, nil
+      TauracleCharacter = {}
+      expect(ids(T:Due())).to_equal({ 1082, 3029 })
+      T:Heard({ { spellId = 5201, name = "Claw", rank = "Rank 3", kind = "unavailable" } })
+      expect(ids(T:Due())).to_equal({})
+    end)
+    TauracleCharacter = nil
+  end)
+
+  it("waits for the whole trainer list, and takes back a refusal once the trainer offers the spell", function()
+    reset()
+    claws(function()
+      api.BookSpells, known[3029] = function() return {} end, nil
+      TauracleCharacter = {}
+      T:Heard({ { name = "Claw", rank = "Rank 2", kind = "available" }, { spellId = 5201, name = "Claw", rank = "Rank 3", kind = "unavailable" } })
+      expect(ids(T:Due())).to_equal({ 1082, 3029 })
+      T:Heard({ { spellId = 5201, name = "Claw", rank = "Rank 3", kind = "unavailable" } })
+      expect(ids(T:Due())).to_equal({})
+      T:Heard({ { spellId = 3029, name = "Claw", rank = "Rank 2", kind = "available" }, { spellId = 5201, name = "Claw", rank = "Rank 3", kind = "unavailable" } })
+      expect(ids(T:Due())).to_equal({ 3029 })
+    end)
+    TauracleCharacter = nil
+  end)
+
+  it("advises nothing while the game has not read the spellbook, and advises once it has", function()
+    reset()
+    local slots = {}
+    local savedBook, savedEnum, data = C_SpellBook, Enum, ns.TrainerData
+    Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } }
+    C_SpellBook = {
+      GetNumSpellBookSkillLines = function() return 1 end,
+      GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #slots } end,
+      GetSpellBookItemType = function(slot) return 1, slots[slot], slots[slot] end,
+      GetSpellBookItemName = function(slot) return "spell" .. slots[slot] end,
+      IsSpellBookItemPassive = function() return false end,
+    }
+    ns.TrainerData = setmetatable({ weapons = { [227] = { classes = { DRUID = true } } } }, { __index = baseData })
+    known, skills = {}, { [356] = 100 }
+    T:Notify()
+    local priorities = T:Priorities()
+    expect({ #T:Due(), #T:Upcoming(), #T:QuestTaught(), #T:RankUps(), #T:WeaponSkills(), #priorities.key, #priorities.minor, #printed })
+      .to_equal({ 0, 0, 0, 0, 0, 0, 0, 0 })
+    slots = { 1126 }
+    known = { [1126] = true, [8921] = true, [774] = true, [5487] = true }
+    T:Notify()
+    expect({ ids(T:Due()), #printed }).to_equal({ { 99, 5232 }, 1 })
+    C_SpellBook, Enum, ns.TrainerData = savedBook, savedEnum, data
   end)
 
   it("counts a spell in the spellbook as known, as well as a known one", function()
@@ -336,6 +426,10 @@ describe("Training service", function()
     known[227] = true
     expect(#T:WeaponSkills()).to_equal(0)
     known[227] = nil
+    local rank = api.SkillRank
+    api.SkillRank = function(line) return line == 136 and 89 or nil end
+    expect(#T:WeaponSkills()).to_equal(0)
+    api.SkillRank = rank
   end)
 
   it("lists a Warlock's demon tomes for the demons it can summon", function()

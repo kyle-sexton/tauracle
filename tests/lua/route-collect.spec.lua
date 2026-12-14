@@ -107,3 +107,128 @@ describe("A route step that collects an item", function()
     bags[2495] = nil
   end)
 end)
+
+describe("Step text for quests already finished", function()
+  local NPCS = { [3139] = { id = 3139, name = "Gar'Thok", points = {} }, [3140] = { id = 3140, name = "Lar Prowltusk", points = {} } }
+  local done = {}
+  local function text(words, elements, extra)
+    local s = { id = "x#1", guide = "x", index = 1, elements = elements, guards = {}, warnings = {}, text = words }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    return route:View(s, ctx, nil, nil, nil, true).text
+  end
+  local function with(fn)
+    local completed, ask, q786, q850 = api.IsQuestCompleted, ns.Sources.Ask, QUESTS[786], QUESTS[850]
+    QUESTS[786].finishers, QUESTS[850].finishers = { 3140 }, { 3139 }
+    api.IsQuestCompleted = function(q) return done[q] == true end
+    api.IsQuestComplete = function() return true end
+    ns.Sources.Ask = function(self, port, method, id)
+      if method == "Npc" then return NPCS[id] and { value = NPCS[id] } or nil end
+      return ask(self, port, method, id)
+    end
+    fn()
+    api.IsQuestCompleted, ns.Sources.Ask, q786.finishers, q850.finishers = completed, ask, nil, nil
+    api.IsQuestComplete = function() return false end
+  end
+  local BOTH = { { kind = "target", name = "Lar Prowltusk" }, { kind = "turnin", questId = 786, text = "Turn in Thwarting Kolkar Aggression" },
+    { kind = "target", name = "Gar'Thok" }, { kind = "turnin", questId = 850, text = "Turn in Kolkar Leaders" } }
+
+  it("sends the player to no NPC whose quests on the step are done", function()
+    with(function()
+      expect(string.find(text("Talk to Lar Prowltusk Talk to Gar'Thok", BOTH), "Talk to Lar Prowltusk Talk to Gar'Thok", 1, true)).to_equal(1)
+      done[786] = true
+      local shown = text("Talk to Lar Prowltusk Talk to Gar'Thok", BOTH)
+      expect(string.find(shown, "Lar Prowltusk", 1, true)).to_be_nil()
+      expect(string.find(shown, "Talk to Gar'Thok", 1, true)).to_equal(1)
+      expect(string.find(text("Talk to Lar Prowltusk on the beach", BOTH), "Talk to Lar Prowltusk on the beach", 1, true)).to_equal(1)
+      done[786] = nil
+    end)
+  end)
+
+  it("keeps the guide's advice for another quest only while that quest is in the log and unfinished", function()
+    local advice = { advice = { { text = "Try to have 5-6 eggs before starting.", questIds = { 786 } } } }
+    local collect = { { kind = "complete", questId = 850, objective = 1, text = "Barak's Head" } }
+    expect(string.find(text("Start it when ready.", collect, advice), "Try to have 5-6 eggs", 1, true) ~= nil).to_equal(true)
+    with(function()
+      expect(string.find(text("Start it when ready.", collect, advice), "eggs", 1, true)).to_be_nil()
+    end)
+  end)
+end)
+
+describe("A turn-in whose quest is not finished", function()
+  local log = { { fulfilled = 0, required = 1, finished = false } }
+  local before = api.QuestObjectives
+  local function with(fn)
+    local count = api.QuestObjectiveCount
+    api.QuestObjectives = function() return log end
+    api.QuestObjectiveCount = function() return #log end
+    fn()
+    api.QuestObjectives, api.QuestObjectiveCount = before, count
+  end
+  local function turnin(extra)
+    local e = { kind = "turnin", questId = 850, text = "Turn in Kolkar Leaders" }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return step(e)
+  end
+  local open = { kind = "turnin", questId = 786, text = "Turn in Thwarting Kolkar Aggression" }
+
+  it("leads to the kill and reads Finish on the step shown", function()
+    with(function()
+      local s = turnin()
+      local aim = route:Aim(s, ctx)
+      expect({ aim.point.x, aim.point.y, aim.name }).to_equal({ HOOF.x, HOOF.y, "Barak's Head" })
+      local view = route:View(s, ctx, nil, nil, nil, true)
+      expect(view.text).to_equal("Talk to Trayexir. Buy a [Walking Stick] from him - Finish Kolkar Leaders")
+      local look = { status = function() return "unfinished" end, xp = function() end, name = function() end, waits = function() end,
+        inLog = function() return true end, objectives = function() return 1 end, progress = function() return "", 0, 1 end }
+      expect(ns.RouteLine.Describe(s, view, look).action).to_equal("Finish Kolkar Leaders")
+      view = route:View(s, ctx)
+      expect(view.text).to_equal("Talk to Trayexir. Buy a [Walking Stick] from him - Turn in Kolkar Leaders")
+      expect(ns.RouteLine.Describe(s, view, look).action).to_equal("Turn in Kolkar Leaders")
+    end)
+  end)
+
+  it("names two unfinished quests of one name once", function()
+    with(function()
+      local s = turnin()
+      s.elements[2] = { kind = "turnin", questId = 786, text = "Turn in Kolkar Leaders" }
+      expect(route:View(s, ctx, nil, nil, nil, true).text).to_equal("Talk to Trayexir. Buy a [Walking Stick] from him - Finish Kolkar Leaders")
+    end)
+  end)
+
+  it("keeps a turn-in the guide leaves when the quest is not finished, and one with nothing left to do, as a turn-in", function()
+    with(function()
+      expect(route:Aim(turnin({ skipIfIncomplete = true }), ctx)).to_be_nil()
+      log[1].finished = true
+      expect(route:View(turnin(), ctx, nil, nil, nil, true).text).to_equal("Talk to Trayexir. Buy a [Walking Stick] from him - Turn in Kolkar Leaders")
+      log[1].finished = false
+    end)
+  end)
+
+  it("leaves out the place of the NPC who takes it while the arrow leads to the kill", function()
+    with(function()
+      expect(route:View(turnin(), ctx, nil, nil, nil, true).where).to_be_nil()
+      expect(route:View(turnin(), ctx).where).to_equal("Durotar 56.5, 73.1")
+      local points = QUESTS[850].objectives[1].points
+      QUESTS[850].objectives[1].points = {}
+      expect(route:View(turnin(), ctx, nil, nil, nil, true).where).to_equal("Durotar 56.5, 73.1")
+      QUESTS[850].objectives[1].points = points
+      local done = api.IsQuestComplete
+      api.IsQuestComplete = function(q) return q == 786 end
+      local s = turnin()
+      s.elements[2] = open
+      expect(route:View(s, ctx, nil, nil, nil, true).where).to_equal("Durotar 56.5, 73.1")
+      api.IsQuestComplete = done
+    end)
+  end)
+
+  it("leaves the arrow to what the step can do now", function()
+    with(function()
+      local done = api.IsQuestComplete
+      api.IsQuestComplete = function(q) return q == 786 end
+      local s = turnin()
+      s.elements[2] = open
+      expect(route:Aim(s, ctx)).to_be_nil()
+      api.IsQuestComplete = done
+    end)
+  end)
+end)

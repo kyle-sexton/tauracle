@@ -77,7 +77,7 @@ end
 function RouteLine.Describe(step, view, look, waiting, note)
   local model = { number = step.variant ~= "inserted" and step.index or nil, label = step.label, careful = view.careful or {}, travel = view.travel, leg = view.leg, aim = view.aim,
     aimBrief = view.aimBrief, full = view.text, where = view.where, progress = {}, brief = {}, why = {}, more = 0, sources = {} }
-  local blocked, seenObjective, objectiveQuest, briefs, open, xpQuests = {}, {}, nil, {}, false, {}
+  local blocked, seenObjective, objectiveQuest, briefs, open, xpQuests, dangers = {}, {}, nil, {}, false, {}, {}
   for _, e in ipairs(step.elements or {}) do
     local status = look.status(e)
     local held = status == "unfinished" and e.kind == "turnin"
@@ -87,6 +87,12 @@ function RouteLine.Describe(step, view, look, waiting, note)
         model.more = model.more + 1
       else
         model.action = string.gsub(e.text, " %(%d+ xp%)$", "")
+        if held and view.finish and view.finish[e.questId] then model.action = ns.RoutePort.FinishText(model.action) end
+      end
+      local back = e.kind == "accept" and e.questId and look.held and look.held(e.questId)
+      if back then
+        dangers[#dangers + 1] = string.format("Take %s now, do it %s", look.name(e.questId) or "it",
+          type(back) == "number" and ("at level " .. back .. ": too dangerous before") or "only with help")
       end
       -- The step's experience is every open quest's, each quest once.
       local key = e.questId or e
@@ -126,6 +132,8 @@ function RouteLine.Describe(step, view, look, waiting, note)
   end
   -- A stop whose reason is all it says has the reason as its line already.
   if step.reason and step.reason ~= model.action then model.why[1] = step.reason end
+  for _, line in ipairs(dangers) do model.why[#model.why + 1] = line end
+  model.why[#model.why + 1] = view.how
   for _, line in ipairs(step.notes or {}) do model.why[#model.why + 1] = line end
   model.reason = model.why[1]
   local seen = {}
@@ -264,6 +272,7 @@ local function lookFor(ctx, st)
       return answer and answer.value and answer.value.name
     end,
     waits = function(q) return st.Waits and st:Waits(q) end,
+    held = function(q) return st.Held and st:Held(q) end,
     inLog = function(q) return st:InLog(q) end,
     objectives = function(q) return #api.QuestObjectives(q) end,
     progress = function(q, i) return api.QuestObjectiveProgress(q, i) end,
@@ -524,7 +533,7 @@ function RouteLine:Render()
     _, ctx, st = route:Window()
   end
   local current = ctx and route:Current(ctx, st)
-  if current and route:View(current.value, ctx, st, current.waiting, current.note).text ~= view.text then current = nil end
+  if current and route:View(current.value, ctx, st, current.waiting, current.note, true).text ~= view.text then current = nil end
   self.ctx, self.st, self.look = ctx, st, ctx and lookFor(ctx, st)
   self.step, self.steps, self.waiting = current and current.value, current and current.steps, current and current.waiting
   self.note, self.inserted = current and current.note, current and current.inserted

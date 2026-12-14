@@ -60,6 +60,19 @@ describe("Flight paths the character lacks", function()
   end)
 end)
 
+describe("The first read of the flight masters", function()
+  it("comes with the route's data, not seconds after the route shows its first step", function()
+    api.PlayerFaction = function() return "Alliance" end
+    F:Masters()
+    api.PlayerFaction = function() return "Horde" end
+    F.ready = nil
+    expect(#F:Masters()).to_equal(0)
+    ns.GeneratedRoute = { guides = {} }
+    expect(#F:Masters()).to_equal(2)
+    ns.GeneratedRoute, F.ready = nil, true
+  end)
+end)
+
 describe("A flight through a /reload", function()
   local shown
   ns.FlightTimer = { Start = function(_, flight) shown = flight end, Stop = function() shown = nil end }

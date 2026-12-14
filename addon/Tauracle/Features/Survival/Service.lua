@@ -80,6 +80,10 @@ function Survival:CheckHealth()
     return nil
   end
   local health, maximum, secret = api.PlayerHealth()
+  if secret and api.PlayerDead() then
+    ns.Alert:Unbind()
+    return "secret"
+  end
   if secret then return usePath(self, ns.Alert:BindHealth(self:Threshold() / 100) and "secret" or "none") end
   ns.Alert:Unbind()
   usePath(self, "compare")
@@ -138,7 +142,8 @@ end
 local function check() Survival:CheckHealth() end
 ns.Events:On("UNIT_HEALTH", function(unit) if unit == "player" then check() end end)
 ns.Events:On("UNIT_MAXHEALTH", function(unit) if unit == "player" then check() end end)
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do ns.Events:On(event, check) end
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+  "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do ns.Events:On(event, check) end
 ns.Events:On("MIRROR_TIMER_START", function(...) Survival:MirrorStart(...) end)
 ns.Events:On("MIRROR_TIMER_STOP", function(timer) if timer == "BREATH" then Survival:Surfaced() end end)
 ns.Features:OnChange("survivalLowHealth", check)

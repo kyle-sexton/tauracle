@@ -100,12 +100,16 @@ describe("Quest dump", function()
     runFrames()
   end)
 
-  it("clears an acknowledged dump at the next login, and keeps one not yet acknowledged", function()
+  it("clears an acknowledged dump at the next login, and any other at the second", function()
     TauracleDump = { schema = 1, ack = true }
     ns.Events:Dispatch("ADDON_LOADED", "Tauracle")
     expect(TauracleDump).to_be_nil()
     TauracleDump = { schema = 1, state = "done" }
     ns.Events:Dispatch("ADDON_LOADED", "Tauracle")
     expect(TauracleDump.state).to_equal("done")
+    ns.Events:Dispatch("ADDON_LOADED", "AnotherAddon")
+    expect(TauracleDump.state).to_equal("done")
+    ns.Events:Dispatch("ADDON_LOADED", "Tauracle")
+    expect(TauracleDump).to_be_nil()
   end)
 end)

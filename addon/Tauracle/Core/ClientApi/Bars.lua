@@ -55,6 +55,11 @@ end
 
 local FACTION = { [0] = "Horde", [1] = "Alliance" }
 
+local function mountType(journal, mountId)
+  if not journal.GetMountInfoExtraByID then return nil end
+  return plain((select(5, journal.GetMountInfoExtraByID(mountId))))
+end
+
 function ClientApi.KnownMounts()
   local journal, out = C_MountJournal, {}
   if not (journal and journal.GetMountIDs and journal.GetMountInfoByID) then return out end
@@ -62,7 +67,7 @@ function ClientApi.KnownMounts()
     local name, spellId, _, _, usable, _, _, factionOnly, faction, hidden, collected = journal.GetMountInfoByID(mountId)
     if plain(collected) and not plain(hidden) and plain(name) then
       out[#out + 1] = { id = plain(mountId), name = plain(name), spell = plain(spellId), usable = plain(usable) == true,
-        faction = plain(factionOnly) and FACTION[plain(faction)] or nil }
+        faction = plain(factionOnly) and FACTION[plain(faction)] or nil, type = mountType(journal, mountId) }
     end
   end
   return out

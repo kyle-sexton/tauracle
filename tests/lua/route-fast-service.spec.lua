@@ -106,6 +106,52 @@ describe("Fast route service: abandoned quests", function()
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#3")
   end)
 
+  it("says a quest in the log failed, and offers it again once the player drops it", function()
+    reset(1)
+    local entries = api.QuestLogEntries
+    local fails = true
+    api.QuestLogEntries = function() return game.log[747] and { { id = 747, failed = fails } } or {} end
+    api.QuestObjectives = function() return {} end
+    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    game.log[747] = true
+    Route.guideKey = "step"
+    ns.Events:Dispatch("QUEST_LOG_UPDATE")
+    expect(Route.guideKey).to_be_nil()
+    local escort = { id = "x", elements = { { kind = "complete", questId = 747 }, { kind = "use", text = "Use the flare" } }, guards = {}, warnings = {} }
+    expect(Route:View(escort).how).to_equal("You failed Quest 747: abandon it, then take it again")
+    expect(Route:Mark("standard").id).to_equal("1-6 Mulgore#3")
+    game.log[747] = nil
+    ns.Events:Dispatch("QUEST_REMOVED", 747)
+    expect(TauracleCharacter.route.abandoned or {}).to_equal({})
+    expect(Route:Current().later.text).to_equal("Later: pick up Quest 747")
+    game.log[747], fails = true, false
+    ns.Events:Dispatch("QUEST_LOG_UPDATE")
+    expect(Route:View(escort).how).to_equal("Use the flare")
+    game.log[747] = nil
+    ns.Events:Dispatch("QUEST_REMOVED", 747)
+    expect(TauracleCharacter.route.abandoned).to_equal({ [747] = 1 })
+    api.QuestLogEntries = entries
+  end)
+
+  it("draws the same step again only when what it says changes", function()
+    reset(1)
+    local current, show, objectives, shown = Route.Current, ns.RouteLine.Show, api.QuestObjectives, {}
+    api.QuestObjectives = function() return { { finished = false } } end
+    local step = { id = "two", index = 1, variant = "standard", guards = {}, warnings = {}, elements = {
+      { kind = "accept", questId = 753, text = "Accept Quest 753" }, { kind = "turnin", questId = 752, text = "Turn in Quest 752" } } }
+    Route.Current = function() return { value = step, steps = { step }, position = 1, start = 1, provenance = { sourceId = "test" } } end
+    ns.RouteLine.Show = function(_, view) shown[#shown + 1] = view.text end
+    game.log[752] = true
+    Route:Refresh()
+    Route:Refresh()
+    expect(shown).to_equal({ "Accept Quest 753, Finish Quest 752" })
+    game.log[752] = nil
+    Route:Refresh()
+    Route:Refresh()
+    expect(shown).to_equal({ "Accept Quest 753, Finish Quest 752", "Accept Quest 753" })
+    Route.Current, ns.RouteLine.Show, api.QuestObjectives = current, show, objectives
+  end)
+
   it("never counts a quest turned in, or still in the log, as abandoned", function()
     reset(1)
     -- Quests off the route, so the turn-in kept for the session changes no other case.

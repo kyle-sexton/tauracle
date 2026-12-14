@@ -13,7 +13,7 @@ ns.Settings:Define({ key = "gearAutoCheck", group = "Gear", label = "Check gear 
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
 ns.Settings:Define({ key = "gearLevelingWeights", group = "Gear", label = "Leveling stat weights",
-  description = "Scores gear with RestedXP's weights for your level band instead of Pawn's scales.",
+  description = "Scores gear with RestedXP's weights for your level band instead of Pawn's scales. A spec without such weights keeps its Pawn scale.",
   default = false, recommended = { fast = false, safe = false, complete = false } })
 
 ns.Boot:Step("Features\\Gear\\Options.lua")

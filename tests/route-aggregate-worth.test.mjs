@@ -44,8 +44,8 @@ test('on real data, the Horde aggregate leaves out 22-27 Tirisfal Glades, a zone
 });
 
 const UNOPENED_BEFORE = {
-  Horde: [521, 592, 645, 864, 1388, 1792, 1952, 1957, 2338, 2340, 2440, 2479, 3442, 3454, 3908, 3913, 4002, 4148, 4781, 4786, 4787, 4964, 4975, 4976, 7633, 7847, 8316, 8377, 8378, 8379, 8380, 8381, 8382, 78307, 78699, 79364, 79442, 91316, 91317, 93072, 93122, 93196, 93394, 93546, 93601, 95278],
-  Alliance: [1643, 1647, 1650, 1782, 1792, 1952, 1957, 2361, 2439, 2943, 2992, 3442, 3454, 3843, 3908, 3913, 4144, 4183, 4781, 4786, 4787, 4964, 4975, 4976, 7633, 7646, 7648, 8316, 8377, 8378, 8379, 8381, 8382, 78699, 79358, 93072, 93394, 93546, 93601, 94891, 94997, 95264, 96016],
+  Horde: [521, 592, 645, 864, 1388, 1792, 1952, 1957, 2338, 2340, 2440, 2479, 3442, 3454, 3908, 3913, 4002, 4148, 4781, 4786, 4787, 4964, 4975, 4976, 7633, 7847, 8316, 8377, 8378, 8379, 8380, 8381, 8382, 78307, 78699, 79364, 79442, 80453, 91316, 91317, 93072, 93122, 93196, 93394, 93546, 93601, 95278, 95483],
+  Alliance: [1643, 1647, 1650, 1782, 1792, 1952, 1957, 2361, 2439, 2943, 2992, 3442, 3454, 3843, 3908, 3913, 4144, 4183, 4781, 4786, 4787, 4964, 4975, 4976, 7633, 7646, 7648, 8316, 8377, 8378, 8379, 8381, 8382, 78699, 79358, 80453, 81762, 93072, 93394, 93546, 93601, 94891, 94997, 95264, 96016],
 };
 
 for (const faction of ['Horde', 'Alliance']) {
@@ -72,6 +72,28 @@ test('on real data, the Horde aggregate keeps the Tauren\'s and the Skyborne\'s 
   assert.ok(accepts.has(98362), 'To Thunder Bluff (98362) teaches Cat Form');
   assert.ok(accepts.has(98739), 'Blessings of the Great Cat Spirit (98739, Tauren only in QuestieDB) opens it for a Tauren');
   assert.ok(accepts.has(98738), 'Blessings of the Great Windborne Cat Spirit (98738, Skyborne only in QuestieDB) opens it for a Skyborne');
+});
+
+test('on real data, the Skyborne\'s own pet and Bear Form chains are sole; one that leaves its zone, is taught elsewhere or is open to more races is not', { skip: noData }, async () => {
+  const bySide = { Alliance: (await aggregateGuides('Alliance')).flatMap((g) => g.steps), Horde: (await aggregateGuides('Horde')).flatMap((g) => g.steps) };
+  const sole = (q, side = 'Alliance') => bySide[side].filter((s) => s.elements[0].questId === q).map((s) => s.sole === true);
+  for (const [side, quests] of [['Horde', [94978, 94979, 94013, 94050, 94006, 94638]], ['Alliance', [94006, 94638]]]) {
+    for (const q of quests) assert.ok(sole(q, side).length > 0 && sole(q, side).every(Boolean), `${side} ${q}, Skyborne only, is the one way to its lesson`);
+  }
+  const others = { 94914: 'Moonglade, Skyborne only, leads out of its zone', 94003: 'another quest teaches the same Skyborne its lesson', 94013: 'Elwynn\'s Taming the Beast (94864) is open to every Alliance race', 1688: 'Surena Caledon is open to more than one race' };
+  for (const [q, why] of Object.entries(others)) assert.ok(sole(Number(q)).length > 0 && !sole(Number(q)).some(Boolean), `${q}: ${why}`);
+});
+
+test('on real data, a night elf hunter who tamed his beasts in Teldrassil is not sent to Elwynn Forest for the same lessons', { skip: noData }, async () => {
+  const accepts = (await aggregateGuides('Alliance')).flatMap((g) => g.steps).filter((s) => s.elements[0].kind === 'accept');
+  const closed = (q, done) => {
+    const { taught } = accepts.find((s) => s.elements[0].questId === q).guards.find((g) => g.kind === 'lesson') ?? {};
+    return taught !== undefined && taught.every((list) => list.some((id) => done.includes(id)));
+  };
+  for (const q of [94792, 94863, 94864, 94793]) {
+    assert.ok(closed(q, [6063, 6101, 6102, 6103]), `${q} teaches nothing Taming the Beast (6102) and Training the Beast (6103) did not`);
+    assert.ok(!closed(q, [6063, 6101, 6102]), `${q} still leads to Training the Beast`);
+  }
 });
 
 test('on real data, the paladin tome chains open: each tome is read where the quest that hands it is turned in, after that turn-in, and the chain\'s ability quests are routed', { skip: noData }, async () => {

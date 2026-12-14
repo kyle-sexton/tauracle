@@ -19,7 +19,7 @@ local function money(copper)
   return table.concat(parts, " ")
 end
 
-local function inBook(id) return api.KnownSpell(id) or api.SpellInBook(id) end
+local function inBook(id, levels) return api.KnownSpell(id) or api.SpellInBook(id) or api.HigherRank(id, levels) ~= nil end
 
 local function spellName(id) return api.SpellName(id) or tostring(id) end
 
@@ -55,7 +55,7 @@ local function replacedBy(id, index, seen)
 end
 
 -- Known, or replaced by a later spell of one of its groups that is (WhatsTraining Utils.lua isPreviouslyLearnedAbility).
-local function known(id, index) return inBook(id) or replacedBy(id, index) ~= nil end
+local function known(id, index, levels) return inBook(id, levels) or replacedBy(id, index) ~= nil end
 
 local function allKnown(ids, index)
   for _, id in ipairs(ids or {}) do if not known(id, index) then return false end end
@@ -118,19 +118,48 @@ function Training:SetIgnored(key, on)
   ns.Settings:Set(IGNORED, copy)
 end
 
+local function refused(level)
+  local saved = TauracleCharacter and TauracleCharacter.untaught
+  return saved and saved.level == level and saved.spells or {}
+end
+
+function Training:Heard(services)
+  local level = api.PlayerLevel() or 0
+  local offered, listed, names = {}, {}, {}
+  for _, s in ipairs(services) do
+    if not s.spellId then return false end
+    listed[s.spellId], names[s.name or ""] = true, true
+    if s.kind == "available" then offered[s.spellId] = true end
+  end
+  local spells, changed = refused(level), false
+  for id in pairs(offered) do
+    if spells[id] then spells[id], changed = nil, true end
+  end
+  for _, s in ipairs((self:Due(level))) do
+    if not offered[s.spellId] and (listed[s.spellId] or names[api.SpellName(s.spellId) or false]) then
+      spells[s.spellId], changed = true, true
+      ns.Journal:Append("trainer-refused", tostring(s.spellId), { level = level })
+    end
+  end
+  if changed and TauracleCharacter then TauracleCharacter.untaught = { level = level, spells = spells } end
+  return changed
+end
+
 function Training:Rows(level, ahead)
   level = level or api.PlayerLevel() or 0
+  if api.SpellBookUnread() then return {}, level end
   local class = api.PlayerClass()
   local rows = ask("SpellsFor", class, api.PlayerFaction(), level + (ahead or 0), api.PlayerRaceId()) or {}
   local index, pets, listed = rankIndex(class), ask("PetAbilities", class) or {}, {}
   local curated, planned = ask("Curated", class), plannedSet(class)
-  for _, s in ipairs(rows) do listed[s.spellId] = true end
+  local levels, untaught = {}, refused(level)
+  for _, s in ipairs(rows) do listed[s.spellId], levels[s.spellId] = true, s.level end
   local function reachable(ids)
     for _, id in ipairs(ids or {}) do if not (listed[id] or known(id, index)) then return false end end
     return true
   end
   for _, s in ipairs(rows) do
-    s.status = known(s.spellId, index) and "known" or self:IsIgnored(s.spellId) and "ignored" or pets[s.spellId] and "pet"
+    s.status = known(s.spellId, index, levels) and "known" or untaught[s.spellId] and "untaught" or self:IsIgnored(s.spellId) and "ignored" or pets[s.spellId] and "pet"
       or (s.requiredTalentId and not known(s.requiredTalentId, index)) and "talent"
       or s.level > level and (reachable(s.requiredIds) and "upcoming" or "missing")
       or allKnown(s.requiredIds, index) and "due" or "missing"
@@ -195,6 +224,7 @@ end
 --- Journal entry `trainer-skip` (why "superseded", spells "<id>><better id>; ...") says so each time that set changes.
 function Training:QuestTaught(level)
   level = level or api.PlayerLevel() or 0
+  if api.SpellBookUnread() then return {} end
   local class = api.PlayerClass()
   local index, out, superseded = rankIndex(class), {}, {}
   local rows
@@ -299,6 +329,7 @@ end
 function Training:RankUps(level)
   level = level or api.PlayerLevel() or 0
   local faction, out = api.PlayerFaction(), {}
+  if api.SpellBookUnread() then return out end
   for line, ranks in pairs(ask("RankUps") or {}) do
     local skill = api.SkillRank(line)
     if skill then
@@ -329,11 +360,19 @@ local function nearest(masters)
   return best or (masters or {})[1], bestYards
 end
 
+local WEAPON_LINE = { [196] = 44, [197] = 172, [198] = 54, [199] = 160, [200] = 229, [201] = 43, [202] = 55, [227] = 136, [264] = 45,
+  [266] = 46, [1180] = 173, [2567] = 176, [5011] = 226, [15590] = 473 }
+
+local function hasWeapon(spellId)
+  return inBook(spellId) or WEAPON_LINE[spellId] ~= nil and api.SkillRank(WEAPON_LINE[spellId]) ~= nil
+end
+
 function Training:WeaponSkills(level)
   level = level or api.PlayerLevel() or 0
   local out = {}
+  if api.SpellBookUnread() then return out end
   for _, w in ipairs(ask("WeaponSkills", api.PlayerClass(), api.PlayerFaction()) or {}) do
-    if (w.level or 1) <= level and not inBook(w.spellId) and not self:IsIgnored(w.spellId) then
+    if (w.level or 1) <= level and not hasWeapon(w.spellId) and not self:IsIgnored(w.spellId) then
       w.master, w.yards = nearest(w.masters)
       out[#out + 1] = w
     end

@@ -13,7 +13,7 @@ const toLua = (v) => (v && typeof v === 'object'
   : JSON.stringify(v ?? null).replace('null', 'nil'));
 
 const gameStubs = (name) => String.raw`
-GetRealmName = function() return "Earthwalker" end
+GetRealmName = function() return "Homerealm" end
 UnitFactionGroup = function() return "Horde" end
 GetLocale = function() return "enUS" end
 UnitClass = function() return "Druid", "DRUID" end
@@ -65,19 +65,19 @@ test('two characters on one saved table share the account values and keep separa
     '__store:Write("questPins", false, "account") __store:Write("sellJunk", true, "account")');
   assert.deepEqual(turok.seen, { questPins: false, sellJunk: true }, 'Turok reads the account values he wrote');
 
-  const sarkus = await asCharacter('Sarkus', turok.saved, '__store:Write("sellJunk", false, "character")');
-  assert.deepEqual(sarkus.seen, { questPins: false, sellJunk: false },
-    'Sarkus reads Turok\'s account value for questPins and his own override for sellJunk');
+  const alice = await asCharacter('Alicechar', turok.saved, '__store:Write("sellJunk", false, "character")');
+  assert.deepEqual(alice.seen, { questPins: false, sellJunk: false },
+    'Alicechar reads Turok\'s account value for questPins and his own override for sellJunk');
 
-  const turokAgain = await asCharacter('Turok', sarkus.saved, '__store:Write("questPins", true, "character")');
-  assert.deepEqual(turokAgain.seen, { questPins: true, sellJunk: true }, 'Sarkus\'s override does not reach Turok');
+  const turokAgain = await asCharacter('Turok', alice.saved, '__store:Write("questPins", true, "character")');
+  assert.deepEqual(turokAgain.seen, { questPins: true, sellJunk: true }, 'Alicechar\'s override does not reach Turok');
 
-  const sarkusAgain = await asCharacter('Sarkus', turokAgain.saved, '');
-  assert.deepEqual(sarkusAgain.seen, { questPins: false, sellJunk: false },
-    'after two logouts Sarkus keeps his override, including one equal to the option\'s default (sellJunk off)');
+  const aliceAgain = await asCharacter('Alicechar', turokAgain.saved, '');
+  assert.deepEqual(aliceAgain.seen, { questPins: false, sellJunk: false },
+    'after two logouts Alicechar keeps his override, including one equal to the option\'s default (sellJunk off)');
 
-  assert.deepEqual(sarkusAgain.saved.global, { questPins: false, sellJunk: true });
-  assert.deepEqual(sarkusAgain.saved.char, { 'Turok - PvE': { questPins: true }, 'Sarkus - PvE': { sellJunk: false } });
+  assert.deepEqual(aliceAgain.saved.global, { questPins: false, sellJunk: true });
+  assert.deepEqual(aliceAgain.saved.char, { 'Turok - PvE': { questPins: true }, 'Alicechar - PvE': { sellJunk: false } });
 });
 
 test('a cleared override is gone from the saved table after logout', { skip }, async () => {

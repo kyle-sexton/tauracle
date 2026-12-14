@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildAggregate, readForeverFacts } from '../tools/route.mjs';
+import { buildAggregate, foreverWithReputation, readForeverFacts } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { aggregateFile, missingWalk, storeDir, walkAggregate } from './route-aggregate-walk.mjs';
 
@@ -33,13 +33,14 @@ const QUESTS = [
   quest(11, 30, [at(1424)], [at(1413)], [[at(1424)]]),
   quest(12, 32, [at(1424), at(1454)], [at(1413)]),
   quest(13, 33, [at(1443)], [at(1443)], [[at(1443)]]),
+  quest(17, 30, [at(1424)], [at(1424)], [[at(1424)]]),
   quest(14, 30, [at(1453)], [at(1424)], [[at(1424)]]),
   quest(15, 33, [at(1443)], [at(1443)], [], { objectives: [{ kind: 'reputation', id: 93, elite: false, points: [] }] }),
   quest(16, 33, [at(1443)], [at(1443)], [], { objectives: [{ kind: 'reputation', id: 93, elite: false, points: [] }, { kind: 'creature', id: 160, name: 'Mob 16', elite: false, points: [at(1443, 0.6, 0.6)] }] }),
 ];
 
 const facts = {
-  quests: new Map([[2, { seasonal: true }], [4, { absent: true }], [5, { faction: 'A' }], [6, { sideline: true }], [13, { faction: 'AH' }]]),
+  quests: new Map([[2, { seasonal: true }], [4, { absent: true }], [5, { faction: 'A' }], [6, { sideline: true }], [13, { faction: 'AH' }], [17, { later: true }]]),
   battlegrounds: new Set([3277]),
   continents,
   factions: new Map([[93, 'Magram Clan Centaur']]),
@@ -53,10 +54,10 @@ const where = (guides, kind, questId) => guides.find((g) => g.steps.some((s) => 
 test('the store leaves out world-event, unwitnessed, sideline, battleground and other-faction quests', () => {
   const { factions, report } = build();
   const ids = placed(factions.Horde);
-  for (const q of [2, 3, 4, 5, 6]) assert.ok(!ids.has(q), `quest ${q} left out`);
+  for (const q of [2, 3, 4, 5, 6, 17]) assert.ok(!ids.has(q), `quest ${q} left out`);
   for (const q of [1, 13]) assert.ok(ids.has(q), `quest ${q} kept`);
-  assert.deepEqual({ event: report.excluded.event, absent: report.excluded.absent, sideline: report.excluded.sideline, pvp: report.excluded.pvp },
-    { event: 1, absent: 1, sideline: 1, pvp: 1 });
+  assert.deepEqual({ event: report.excluded.event, absent: report.excluded.absent, later: report.excluded.later, sideline: report.excluded.sideline, pvp: report.excluded.pvp },
+    { event: 1, absent: 1, later: 1, sideline: 1, pvp: 1 });
   assert.equal(report.Horde.otherFaction, 1);
   const without = placed(build({}).factions.Horde);
   for (const q of [2, 4, 5, 6]) assert.ok(without.has(q), `quest ${q} is only left out by the store`);
@@ -112,6 +113,24 @@ test('a city quest whose item drops on both continents tells no zone of its own:
   ];
   const { factions } = buildAggregate({ maps: [{ uiMapId: 0, quests: chain, npcs: [] }], leveling, zones, xp, forever: facts });
   for (const q of [101, 102, 103, 104, 105, 106]) assert.match(where(factions.Horde, 'accept', q) ?? '', / Desolace$/, `quest ${q} joins the Desolace guide of the quest its chain leads to`);
+});
+
+test('the accepts of a class quest chain go once another quest the character can take has taught each lesson the chain leads to', () => {
+  const HUNTER = 4, ROGUE = 8, ORC = 2, TAUREN = 32;
+  const lesson = (id, races, classes, extra = {}) => quest(id, 30, [at(1424)], [at(1424)], [], { races, classes, ...extra });
+  const quests = [
+    lesson(401, 0, HUNTER), lesson(402, 0, HUNTER, { preQuestSingle: [401] }),
+    lesson(403, ORC, HUNTER),
+    lesson(404, TAUREN, ROGUE), lesson(405, ORC, ROGUE), lesson(406, TAUREN, ROGUE),
+  ];
+  const teaches = { 402: ['spell:1', 'spell:2'], 403: ['spell:1', 'spell:2'], 404: ['spell:3'], 405: ['spell:3'], 406: ['spell:4'] };
+  const { factions } = buildAggregate({ maps: [{ uiMapId: 0, quests, npcs: [] }], leveling, zones, xp,
+    forever: { ...facts, quests: new Map(Object.entries(teaches).map(([id, list]) => [Number(id), { ability: true, teaches: list }])) } });
+  const steps = factions.Horde.flatMap((g) => g.steps);
+  const taught = (kind, q) => steps.find((s) => s.elements[0].kind === kind && s.elements[0].questId === q).guards.filter((g) => g.kind === 'lesson').map((g) => g.taught);
+  for (const q of [401, 402, 403]) assert.deepEqual(taught('accept', q), [[[402, 403]]], `quest ${q}`);
+  assert.deepEqual(taught('turnin', 402), [], 'a chain already taken is finished');
+  for (const q of [404, 405, 406]) assert.deepEqual(taught('accept', q), [], `no other quest teaches the same character ${q}'s lesson`);
 });
 
 test('a quest repeatable only so its start item can be had again is routed when the store says it hands that item', () => {
@@ -170,12 +189,12 @@ const realMissing = (faction) => missingWalk(faction).concat([join(storeDir, 'qu
 const skipReal = (faction) => (realMissing(faction).length ? `missing ${realMissing(faction).join(', ')}` : false);
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`real ${faction} aggregate: no accept of a world-event, unwitnessed, battleground or other-faction quest`, { skip: skipReal(faction) }, async () => {
-    const forever = await readForeverFacts(storeDir);
+  test(`real ${faction} aggregate: no accept of a world-event, unwitnessed, later-phase, battleground or other-faction quest`, { skip: skipReal(faction) }, async () => {
+    const forever = await foreverWithReputation(storeDir);
     const letter = faction === 'Horde' ? 'H' : 'A';
     const bad = accepts(await loadAggregate(faction)).filter(({ q }) => {
       const f = forever.quests.get(q) ?? {};
-      return f.seasonal || f.absent || (['A', 'H'].includes(f.faction) && f.faction !== letter);
+      return f.seasonal || f.absent || f.later || (['A', 'H'].includes(f.faction) && f.faction !== letter);
     });
     assert.deepEqual(bad.map(({ guide, q }) => `${guide}:${q}`), []);
     const pvp = [8368, 8427, 8428, 8436, 8437, 98887, 98889, 8372, 8374, 8393, 8399, 8400, 98895, 8260];

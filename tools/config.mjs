@@ -18,6 +18,14 @@ export function loadConfig() {
   return config;
 }
 
+/** The client interface number of the addon's TOC, the newest when it lists several, which every generated addon and
+ *  headless load takes. */
+export function tocInterface(path = join(addonRoot, 'Tauracle', 'Tauracle.toc')) {
+  const m = /^## Interface: (\d+(?:, *\d+)*)\r?$/m.exec(readFileSync(path, 'utf8'));
+  if (!m) throw new Error(`no ## Interface line in ${path}`);
+  return Math.max(...m[1].split(',').map(Number));
+}
+
 /**
  * Checks the tauracle.config.json section `name` against its tool's defaults: each key is a default's name, with the
  * default's type (a number finite and not negative), or one of `extra` (key -> typeof, null allowed). Throws naming the

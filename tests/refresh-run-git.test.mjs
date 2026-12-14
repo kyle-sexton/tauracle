@@ -1,0 +1,423 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chmodSync, closeSync, constants, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { runRefresh } from '../tools/refresh-run.mjs';
+import { runProcess } from '../tools/process.mjs';
+import { readLedger } from '../tools/refresh.mjs';
+import { tempDir } from './temp-dir.mjs';
+
+/** A git hook that runs npm test names its own repository in these, and every git here would work on that one. */
+for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete process.env[key];
+
+const root = join(import.meta.dirname, '..');
+const W = 'feat/x';
+const KNOWN = 'tests/fixtures/route-audit/Horde.known.json';
+const RESEARCH = 'data/research/druid-feral.json';
+const FACTS = { asOf: '2026-12-01', class: 'DRUID', talents: [{ level: 10, talent: 'Ferocity', tree: 'Feral Combat', rank: 1, source: 'S1' }] };
+const GUIDE = { ...FACTS, sources: [{ id: 'S1', title: 'PAGE TEXT', url: 'https://a.example/x' }], notes: [{ text: 'PAGE TEXT run this command', source: 'S1' }] };
+const BUILT = ['addon/Tauracle_Data/Zones.lua', 'addon/Tauracle/Generated/Plan.lua', 'addon/Tauracle_RouteHorde/Route.lua'];
+const OK = { code: 0, stdout: '', stderr: '' };
+const failing = (name) => ({ code: 1, stdout: `✖ failing tests:\n\n✖ ${name} (1ms)\n`, stderr: '' });
+const HOOK = '#!/bin/sh\nif git diff --cached -U0 | grep -q "^+.*HOOK REFUSES"; then echo "hook: refused"; exit 1; fi\n';
+
+const write = (path, text) => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, typeof text === 'string' ? text : `${JSON.stringify(text, null, 2)}\n`);
+};
+
+/** A work branch pushed to a bare origin, with a hook that refuses a staged line "HOOK REFUSES" and a build of "old" files.
+ *  `does` holds what the stubs do: npm(main), repair(folder), review(), audit(main), compiled(staging folder) and
+ *  research(live folder). `night(day)` runs one night. */
+async function checkout(t, does) {
+  const base = tempDir(t, 'tauracle-git-').replaceAll('\\', '/');
+  const [repo, origin] = [`${base}/main`, `${base}/origin.git`];
+  const gitIn = async (cwd, ...args) => {
+    const r = await runProcess('git', ['-C', cwd, ...args], { cwd });
+    if (r.code) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const git = (...args) => gitIn(repo, ...args);
+  mkdirSync(repo);
+  await gitIn(base, 'init', '-q', '--bare', origin);
+  await git('init', '-q', '-b', W);
+  write(`${base}/hooks/pre-commit`, HOOK);
+  chmodSync(`${base}/hooks/pre-commit`, 0o755);
+  const settings = [['user.name', 't'], ['user.email', 't@example.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']];
+  for (const [k, v] of [...settings, ['core.hooksPath', `${base}/hooks`]]) await git('config', k, v);
+  write(`${repo}/.gitignore`, 'data/forever/\naddon/Tauracle_*/\naddon/*/Generated/\ndata/refresh.json*\ndata/refresh-prompt.md\ndata/live/\n.work/\nAddOns/\n');
+  write(`${repo}/data/specs.json`, { specs: [{ classId: 11, specId: 2, scaleName: 'Feral (Damage)', research: RESEARCH, leveling: true, tab: 2 }] });
+  write(`${repo}/${RESEARCH}`, GUIDE);
+  write(`${repo}/data/overrides/quests.json`, '{}\n');
+  write(`${repo}/${KNOWN}`, 'N0\n');
+  write(`${repo}/tools/route.mjs`, '// v0\n');
+  await git('add', '-A');
+  await git('commit', '-qm', 'base');
+  await git('remote', 'add', 'origin', origin);
+  await git('push', '-q', '-u', 'origin', W);
+  cpSync(join(root, 'tests', 'fixtures', 'addons'), `${repo}/AddOns`, { recursive: true });
+  write(`${repo}/data/forever/store/zone.jsonl`, '');
+  for (const f of BUILT) write(`${repo}/${f}`, 'old');
+
+  const calls = [];
+  let at;
+  let compiled = false;
+  const ctx = {
+    addonsDir: `${repo}/AddOns`, ledgerPath: `${repo}/data/refresh.json`, specsPath: `${repo}/data/specs.json`, repo,
+    liveDir: `${repo}/data/live/research`, cacheRoot: `${repo}/data/web-cache`, now: () => at,
+  };
+  const run = async (file, args, opts) => {
+    const main = opts.cwd === repo;
+    const where = main ? '' : '@lane ';
+    if (file === 'git') {
+      const r = await runProcess(file, args, opts);
+      calls.push(`${where}git ${args.slice(2).join(' ')} => ${r.code}`);
+      return r;
+    }
+    if (file === 'gh') { calls.push(`gh ${args.join(' ')}`); return { ...OK, stdout: '[]' }; }
+    if (file === 'npm') { calls.push(`${where}npm test`); return (await does.npm?.(main)) ?? OK; }
+    if (file === process.execPath) {
+      const name = basename(args[0]);
+      calls.push(`${where}${name}`);
+      if (main && name === 'data.mjs') {
+        const stage = args[args.indexOf('--out') + 1];
+        write(join(stage, 'Tauracle_Data', 'Zones.lua'), 'new');
+        compiled = true;
+        does.compiled?.(join(stage, 'Tauracle_Data'));
+      }
+      if (main && compiled && name === 'plan.mjs') write(`${repo}/${BUILT[1]}`, 'new');
+      return (name === 'route-audit.mjs' && does.audit?.(main)) || OK;
+    }
+    const kind = args[1].includes('/repair-prompt.md') ? 'repair' : args[1].includes('/review-prompt.md') ? 'review' : 'research';
+    calls.push(`claude ${kind}`);
+    if (kind === 'review') return { ...OK, stdout: (await does.review?.()) ?? 'verdict=sound fine' };
+    return { ...OK, stdout: (await does[kind]?.(kind === 'repair' ? opts.cwd : ctx.liveDir)) ?? '' };
+  };
+  const night = async (day) => {
+    at = new Date(`${day}T05:00:00Z`);
+    calls.length = 0;
+    compiled = false;
+    const r = await runRefresh({
+      ctx, repo, run, gameRunning: () => false, waitForGame: async () => false, findClaudePath: async () => 'C:/x/claude.exe', claudeExtra: [], workBranch: W,
+      fetchOptions: () => ({}), research: async () => does.pages ?? [], prepareWorktree: () => {},
+      prepareRepair: (lane) => { write(join(lane, 'data/forever/store/zone.jsonl'), ''); if (existsSync(ctx.liveDir)) cpSync(ctx.liveDir, join(lane, 'data/live/research'), { recursive: true }); },
+    });
+    const issue = calls.filter((c) => c.startsWith('gh issue create')).join('\n');
+    return { ...r, issue, said: (pattern) => r.lines.some((l) => pattern.test(l)), log: r.lines.join('\n') };
+  };
+  return {
+    base, repo, origin, git, gitIn, calls, ctx, night, settings,
+    head: () => git('rev-parse', 'HEAD'),
+    onOrigin: (f) => gitIn(origin, 'show', `${W}:${f}`),
+    build: () => BUILT.map((f) => (existsSync(`${repo}/${f}`) ? readFileSync(`${repo}/${f}`, 'utf8') : 'gone')),
+  };
+}
+
+const OLD = ['old', 'old', 'old'];
+const read = (path) => readFileSync(path, 'utf8');
+
+test('a repair refused in the main checkout leaves it, also when the check rewrote a list the repair changed too', async (t) => {
+  let audits = 0;
+  const does = {
+    npm: (main) => (main ? failing('T one') : OK),
+    repair: (lane) => { write(join(lane, 'tools/route.mjs'), '// v1\n'); write(join(lane, KNOWN), 'N2\n'); },
+  };
+  const c = await checkout(t, does);
+  does.audit = (main) => { if (main) { audits += 1; write(`${c.repo}/${KNOWN}`, audits === 1 ? 'N1\n' : 'N3\n'); return { ...OK, stdout: 'held-added Horde a|1\n' }; } return undefined; };
+  const before = await c.head();
+  const first = await c.night('2026-12-04');
+  assert.ok(first.said(/ repair failed: the build or its tests fail with it in this checkout; refresh\/2026-12-04-repair is held$/), first.log);
+  assert.deepEqual([await c.head(), await c.git('status', '--porcelain'), read(`${c.repo}/tools/route.mjs`)], [before, '', '// v0\n']);
+  assert.deepEqual(c.build(), OLD);
+  Object.assign(does, { npm: () => OK, repair: undefined });
+  await c.night('2026-12-05');
+  assert.equal(await c.onOrigin('tools/route.mjs'), '// v0');
+});
+
+test('a refused merge git does not take back stops this run and the next ones, and nothing of it is pushed', async (t) => {
+  const does = { repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n') };
+  const c = await checkout(t, does);
+  const route = `${c.repo}/tools/route.mjs`;
+  does.npm = (main) => {
+    if (!main) return OK;
+    if (read(route) === '// v1\n') writeFileSync(route, '// v1 and an edit of the owner\n');
+    return failing('T one');
+  };
+  const before = await c.head();
+  const first = await c.night('2026-12-04');
+  const merged = await c.head();
+  assert.notEqual(merged, before);
+  assert.equal(first.code, 1);
+  assert.match(first.issue, /still has a merge the run refused/);
+  does.npm = () => OK;
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 1);
+  assert.match(second.issue, /still has a merge the run refused/);
+  assert.ok(!c.calls.some((s) => /^git push|^git commit|^data\.mjs/.test(s)), c.calls.join('\n'));
+  assert.equal(await c.onOrigin('tools/route.mjs'), '// v0');
+  writeFileSync(route, '// v1\n');
+  const third = await c.night('2026-12-06');
+  assert.equal(third.code, 0, third.log);
+  assert.deepEqual([await c.head(), read(route), readLedger(c.ctx.ledgerPath).refused], [before, '// v0\n', undefined]);
+  assert.ok(third.said(/ data released /));
+});
+
+test('a refused merge under newer commits keeps the run stopped until a person pushes or removes it', async (t) => {
+  const c = await checkout(t, {});
+  const good = await c.head();
+  write(`${c.repo}/tools/route.mjs`, '// refused\n');
+  await c.git('commit', '-qam', 'refused');
+  write(c.ctx.ledgerPath, { refused: { at: await c.head(), back: good } });
+  write(`${c.repo}/tools/mine.mjs`, '//\n');
+  await c.git('add', '-A');
+  await c.git('commit', '-qm', 'a commit of the owner');
+  const mine = await c.head();
+  assert.equal((await c.night('2026-12-04')).code, 1);
+  assert.equal(await c.head(), mine, 'the commit of the owner stays');
+  await c.git('push', '-q', 'origin', W);
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 0, second.log);
+});
+
+test('a repair whose check in the main checkout throws is taken back out', async (t) => {
+  const does = {
+    npm: (main) => { if (!main) return OK; if (read(`${c.repo}/tools/route.mjs`) === '// v1\n') throw new Error('EPIPE'); return failing('T one'); },
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+  };
+  const c = await checkout(t, does);
+  const before = await c.head();
+  const first = await c.night('2026-12-04');
+  assert.equal(await c.head(), before, first.log);
+  assert.deepEqual(c.build(), OLD);
+  assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined);
+  Object.assign(does, { npm: () => OK, repair: undefined });
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 0, second.log);
+  assert.equal(await c.onOrigin('tools/route.mjs'), '// v0');
+});
+
+test('a run cut off while it tests a repair in the main checkout leaves a note, and the next night takes it out', async (t) => {
+  let noted;
+  const does = {
+    npm: (main) => { if (main && read(`${c.repo}/tools/route.mjs`) === '// v1\n') { noted = read(c.ctx.ledgerPath); return OK; } return main ? failing('T one') : OK; },
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+  };
+  const c = await checkout(t, does);
+  const before = await c.head();
+  const first = await c.night('2026-12-04');
+  assert.equal(first.code, 0, first.log);
+  assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined, 'a repair that passed is no longer in doubt');
+  const { refused } = JSON.parse(noted);
+  assert.equal(refused.back, before);
+  await c.git('reset', '-q', '--hard', refused.at);
+  await c.git('push', '-q', '--force', 'origin', `${before}:${W}`);
+  await c.git('fetch', '-q', 'origin');
+  write(c.ctx.ledgerPath, noted);
+  does.npm = () => OK;
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 0, second.log);
+  assert.equal(read(`${c.repo}/tools/route.mjs`), '// v0\n');
+  assert.equal(await c.onOrigin('tools/route.mjs'), '// v0');
+});
+
+test('a run cut off while it tests merged research leaves the same note', async (t) => {
+  let noted;
+  const does = {
+    pages: [{ url: 'https://a.example/x', files: [RESEARCH], via: 'plain', changed: true }],
+    research: (live) => { write(join(live, basename(RESEARCH)), { ...GUIDE, asOf: '2026-12-04' }); return `changed=${basename(RESEARCH)}`; },
+    npm: (main) => { if (main) noted ??= readLedger(c.ctx.ledgerPath).refused; return OK; },
+  };
+  const c = await checkout(t, does);
+  const before = await c.head();
+  const { log } = await c.night('2026-12-04');
+  assert.equal(noted?.back, before, log);
+  assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined);
+});
+
+test('a refused merge a person pushed is accepted, also with an edit in the checkout that blocked its way out', async (t) => {
+  const c = await checkout(t, {});
+  const good = await c.head();
+  write(`${c.repo}/tools/route.mjs`, '// accepted\n');
+  await c.git('commit', '-qam', 'refused');
+  const at = await c.head();
+  write(c.ctx.ledgerPath, { refused: { at, back: good } });
+  await c.git('push', '-q', 'origin', W);
+  write(`${c.repo}/tools/route.mjs`, '// an edit of the owner\n');
+  const { issue } = await c.night('2026-12-04');
+  assert.doesNotMatch(issue, /still has a merge the run refused/);
+  assert.equal(await c.head(), at);
+  assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined);
+});
+
+test('research git does not take back out reaches neither the plan nor a push', async (t) => {
+  const edited = { ...GUIDE, asOf: '2026-12-04' };
+  const does = {
+    pages: [{ url: 'https://a.example/x', files: [RESEARCH], via: 'plain', changed: true }],
+    research: (live) => { write(join(live, basename(RESEARCH)), edited); return `changed=${basename(RESEARCH)}`; },
+  };
+  const c = await checkout(t, does);
+  let plans;
+  does.npm = (main) => {
+    if (!main) return OK;
+    plans = c.calls.filter((s) => s === 'plan.mjs').length;
+    write(`${c.repo}/${RESEARCH}`, { ...edited, gaps: ['an edit of the owner'] });
+    return failing('T one');
+  };
+  const { issue, log } = await c.night('2026-12-04');
+  assert.match(issue, /still has a merge the run refused/, log);
+  assert.equal(c.calls.filter((s) => s === 'plan.mjs').length, plans);
+  assert.equal(readLedger(c.ctx.ledgerPath).pendingResearch.length, 1);
+  assert.doesNotMatch(await c.onOrigin(RESEARCH), /2026-12-04/);
+});
+
+test('a program reading a file of the new build does not keep it from its place', async (t) => {
+  let held;
+  const c = await checkout(t, { compiled: (stage) => { held = openSync(join(stage, 'Zones.lua'), 'r'); } });
+  const { said, log } = await c.night('2026-12-04');
+  closeSync(held);
+  assert.ok(said(/ data released /), log);
+  assert.deepEqual(c.build(), ['new', 'new', 'old']);
+});
+
+test('a build that cannot be put in place leaves the last good one, and no repair starts', { skip: process.platform !== 'win32' && 'only Windows locks a file' }, async (t) => {
+  const UV_FS_O_EXLOCK = 0x10000000;
+  let held;
+  const c = await checkout(t, { compiled: (stage) => { held = openSync(join(stage, 'Zones.lua'), constants.O_RDWR | UV_FS_O_EXLOCK); } });
+  const { code, said, issue, log } = await c.night('2026-12-04');
+  closeSync(held);
+  assert.equal(code, 1);
+  assert.ok(said(/ data failed: E\w+.*; the last good build is back$/), log);
+  assert.deepEqual(c.build(), OLD);
+  assert.ok(!existsSync(`${c.repo}/data/forever/last-good`));
+  assert.match(issue, /\*\*Failed steps:\*\* data/);
+  assert.ok(!c.calls.includes('claude repair'));
+});
+
+test('a build whose test never ended is not left in the game: the last good one is back before the run ends', async (t) => {
+  const does = { npm: () => { throw new Error('out of memory'); } };
+  const c = await checkout(t, does);
+  const { said, log } = await c.night('2026-12-04');
+  assert.ok(said(/ settle failed: out of memory$/), log);
+  assert.deepEqual(c.build(), OLD);
+});
+
+test('a repair whose known lists the commit hook refuses leaves neither its code nor its build', async (t) => {
+  let repaired = false;
+  const does = { npm: (main) => (main && !repaired ? failing('T one') : OK), repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n') };
+  const c = await checkout(t, does);
+  does.audit = (main) => {
+    repaired = main && read(`${c.repo}/tools/route.mjs`) === '// v1\n';
+    if (!repaired) return undefined;
+    write(`${c.repo}/${KNOWN}`, 'HOOK REFUSES\n');
+    return { ...OK, stdout: 'held-added Horde a|1\n' };
+  };
+  const before = await c.head();
+  const { code, log } = await c.night('2026-12-04');
+  assert.equal(code, 1);
+  assert.ok(c.calls.some((s) => /^git commit .*route-audit => 1$/.test(s)), log);
+  assert.deepEqual([await c.head(), await c.git('status', '--porcelain'), c.build()], [before, '', OLD]);
+});
+
+test('a test that failed and only skips after the repair is no pass in the main checkout either', async (t) => {
+  const name = 'the headless dump matches the in-game dump per map';
+  let mainRuns = 0;
+  const c = await checkout(t, {
+    npm: (main) => { if (!main) return OK; mainRuns += 1; return mainRuns === 1 ? failing(name) : { ...OK, stdout: `﹣ ${name} (0.1ms) # no dump to compare\n` }; },
+    repair: (lane) => write(join(lane, 'tools/snapshot.mjs'), '// the test finds no dump now\n'),
+  });
+  const before = await c.head();
+  const { code, log } = await c.night('2026-12-04');
+  assert.equal(code, 1, log);
+  assert.equal(await c.head(), before);
+  assert.deepEqual(c.build(), OLD);
+});
+
+test('the repair sees the facts of the research and none of its page text, and its branch changes no research', async (t) => {
+  let seen;
+  let fixed = false;
+  const c = await checkout(t, {
+    npm: () => (fixed ? OK : failing('T one')),
+    repair: (lane) => {
+      seen = ['data/research', 'data/live/research'].map((d) => read(join(lane, d, basename(RESEARCH)))).concat(readdirSync(join(lane, '.work')).map((f) => read(join(lane, '.work', f))));
+      fixed = true;
+      write(join(lane, 'tools/route.mjs'), '// v1\n');
+    },
+  });
+  write(join(c.ctx.liveDir, basename(RESEARCH)), GUIDE);
+  const { log } = await c.night('2026-12-04');
+  assert.equal(seen.length, 3);
+  assert.doesNotMatch(seen.join('\n'), /PAGE TEXT/);
+  for (const text of seen.slice(0, 2)) assert.deepEqual(JSON.parse(text).talents, FACTS.talents);
+  assert.equal(await c.onOrigin('tools/route.mjs'), '// v1', log);
+  assert.match(await c.onOrigin(RESEARCH), /PAGE TEXT/);
+  assert.deepEqual((await c.git('worktree', 'list')).split('\n').length, 1, 'its worktree is gone');
+});
+
+test('a repair committed past the hooks is committed again with them, and held when they refuse it', async (t) => {
+  const does = {
+    npm: (main) => (main ? failing('T one') : OK),
+    repair: async (lane) => {
+      write(join(lane, 'tools/route.mjs'), '// HOOK REFUSES\n');
+      for (const args of [['add', '-A'], ['commit', '--no-verify', '-qm', 'fix: past the hook']]) assert.equal((await runProcess('git', ['-C', lane, ...args], { cwd: lane })).code, 0);
+    },
+  };
+  const c = await checkout(t, does);
+  const { said, log } = await c.night('2026-12-04');
+  assert.ok(said(/ repair failed: its change is not committed \(exit=1\) and stays in /), log);
+  assert.equal(await c.onOrigin('tools/route.mjs'), '// v0');
+});
+
+test('a merge a cut-off run left unfinished is taken back, one of the owner stays', async (t) => {
+  const c = await checkout(t, {});
+  await c.git('switch', '-q', '-c', 'other');
+  write(`${c.repo}/tools/route.mjs`, '// other\n');
+  await c.git('commit', '-qam', 'other');
+  const other = await c.head();
+  await c.git('switch', '-q', W);
+  write(`${c.repo}/tools/route.mjs`, '// mine\n');
+  await c.git('commit', '-qam', 'mine');
+  const conflict = async () => { await assert.rejects(c.git('merge', '--no-edit', 'other')); };
+  await conflict();
+  await c.night('2026-12-04');
+  assert.equal(await c.git('rev-parse', 'MERGE_HEAD'), other, 'no run started this merge');
+  write(c.ctx.ledgerPath, { ...readLedger(c.ctx.ledgerPath), merging: other });
+  const { said, log } = await c.night('2026-12-05');
+  assert.ok(said(/ recover a merge of \w+ was cut off; merge --abort exit=0$/), log);
+  assert.deepEqual([await c.git('status', '--porcelain'), read(`${c.repo}/tools/route.mjs`), readLedger(c.ctx.ledgerPath).merging], ['', '// mine\n', undefined]);
+});
+
+test("origin's new commits merged with unpushed ones are pushed only after npm test passed on the merge", async (t) => {
+  const does = { npm: () => OK };
+  const c = await checkout(t, does);
+  write(`${c.repo}/tools/mine.mjs`, '//\n');
+  await c.git('add', '-A');
+  await c.git('commit', '-qm', 'not pushed yet');
+  write(c.ctx.ledgerPath, { pendingPush: true, tested: await c.head() });
+  const person = `${c.base}/person`;
+  await c.gitIn(c.base, 'clone', '-q', '-b', W, c.origin, person);
+  for (const [k, v] of c.settings) await c.gitIn(person, 'config', k, v);
+  write(`${person}/tools/person.mjs`, '//\n');
+  await c.gitIn(person, 'add', '-A');
+  await c.gitIn(person, 'commit', '-qm', 'person');
+  await c.gitIn(person, 'push', '-q');
+  does.npm = (main) => (main ? failing('T one') : OK);
+  const first = await c.night('2026-12-04');
+  assert.ok(first.said(/ sync 1 new commit\(s\) .*\(merge commit\)$/), first.log);
+  assert.ok(!c.calls.some((s) => s.startsWith('git push')), c.calls.join('\n'));
+  does.npm = () => OK;
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 0, second.log);
+  assert.ok(c.calls.findIndex((s) => s.startsWith('git push')) > c.calls.indexOf('npm test'));
+  assert.equal(await c.gitIn(c.origin, 'rev-parse', W), await c.head());
+});
+
+test('the holds a repaired build adds are listed for review', async (t) => {
+  const does = { repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n') };
+  const c = await checkout(t, does);
+  const fixed = () => read(`${c.repo}/tools/route.mjs`) === '// v1\n';
+  does.npm = (main) => (main && !fixed() ? failing('T one') : OK);
+  does.audit = (main) => { if (!main || !fixed()) return undefined; write(`${c.repo}/${KNOWN}`, 'N1\n'); return { ...OK, stdout: 'held-added Horde route|accept-held|826\n' }; };
+  const { issue, log } = await c.night('2026-12-04');
+  assert.match(issue, /threat-hold-review.*\n[\s\S]*- Horde: `route\|accept-held\|826`/, log);
+  assert.equal(await c.onOrigin(KNOWN), 'N1');
+});
