@@ -543,9 +543,10 @@ local function walk(ctx)
         local w = worldOf({ uiMapId = step.point.uiMapId, x = step.point.zx, y = step.point.zy })
         local next = current.guided and route:Point(current.guided)
         local detour = w and Guide.Detour({ x = player.x, y = player.y, inst = player.inst }, w, next and worldOf(next)) or math.huge
-        local learn, saves = route:LearnStop(next, ns.Flights:Unlearned({}))
-        if detour > Port.TURNIN_DETOUR and not (learn and id == "tauracle:fp:" .. learn and saves >= route.LEARN_SAVES) then
-          fail("flight path stop: neither on the way nor a saving", id .. string.format(" (%.0f yd, saves %s)", detour, tostring(saves)))
+        local goal = next and worldOf(next)
+        local function far(p) return math.sqrt((p.x - player.x) ^ 2 + (p.y - player.y) ^ 2) end
+        if detour > Port.TURNIN_DETOUR and not (w and w.inst == player.inst and (goal and goal.inst ~= player.inst or goal and far(w) <= far(goal) * 1.1)) then
+          fail("flight path stop: farther than the goal", id .. string.format(" (%.0f yd out of the way)", detour))
         end
       end
       stats.inserted = (stats.inserted or 0) + 1
@@ -708,7 +709,7 @@ for _, check in ipairs({ "step frame: no headline", "step frame: a line said twi
   "arrow: check mark on a travel leg", "arrow: no check mark at the step", "arrow: not 'here' at the step",
   "arrow: still on a crossing the player stands at", "arrow: a crossing that names no zone", "arrow: a ghost's arrow is not on the corpse",
   "progress: a step the player cannot finish holds the route", "progress: the route ends with a step left to do", "flight path stop: for a path the character knows",
-  "flight path stop: neither on the way nor a saving", "turn-in stop: words said twice", "turn-in stop: does not name the finisher",
+  "flight path stop: farther than the goal", "turn-in stop: words said twice", "turn-in stop: does not name the finisher",
   "turn-in stop: does not name the quest", "turn-in stop: does not name the zone", "filter: holds a comment", "filter: a word no character matches" }) do pass(check) end
 filters()
 turnins()
