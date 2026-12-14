@@ -175,7 +175,8 @@ function __walk(s)
     local e
     for _, x in ipairs(step.elements or {}) do
       local status = Port.Element(x, ctx, st)
-      if status == "open" or (status == "unfinished" and not x.skipIfIncomplete) then e = x break end
+      if status == "open" then e = x break end
+      if status == "unfinished" and not x.skipIfIncomplete then e = { kind = "complete", questId = x.questId } break end
     end
     local greyWork
     if not e and cur.inserted and string.find(step.id, "^tauracle:work:") then

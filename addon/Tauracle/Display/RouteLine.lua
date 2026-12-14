@@ -87,6 +87,7 @@ function RouteLine.Describe(step, view, look, waiting, note)
         model.more = model.more + 1
       else
         model.action = string.gsub(e.text, " %(%d+ xp%)$", "")
+        if held and view.finish and view.finish[e.questId] then model.action = ns.RoutePort.FinishText(model.action) end
       end
       local back = e.kind == "accept" and e.questId and look.held and look.held(e.questId)
       if back then
@@ -532,7 +533,7 @@ function RouteLine:Render()
     _, ctx, st = route:Window()
   end
   local current = ctx and route:Current(ctx, st)
-  if current and route:View(current.value, ctx, st, current.waiting, current.note).text ~= view.text then current = nil end
+  if current and route:View(current.value, ctx, st, current.waiting, current.note, true).text ~= view.text then current = nil end
   self.ctx, self.st, self.look = ctx, st, ctx and lookFor(ctx, st)
   self.step, self.steps, self.waiting = current and current.value, current and current.steps, current and current.waiting
   self.note, self.inserted = current and current.note, current and current.inserted

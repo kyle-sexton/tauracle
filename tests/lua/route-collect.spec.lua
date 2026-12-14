@@ -107,3 +107,57 @@ describe("A route step that collects an item", function()
     bags[2495] = nil
   end)
 end)
+
+describe("A turn-in whose quest is not finished", function()
+  local log = { { fulfilled = 0, required = 1, finished = false } }
+  local before = api.QuestObjectives
+  local function with(fn)
+    local count = api.QuestObjectiveCount
+    api.QuestObjectives = function() return log end
+    api.QuestObjectiveCount = function() return #log end
+    fn()
+    api.QuestObjectives, api.QuestObjectiveCount = before, count
+  end
+  local function turnin(extra)
+    local e = { kind = "turnin", questId = 850, text = "Turn in Kolkar Leaders" }
+    for k, v in pairs(extra or {}) do e[k] = v end
+    return step(e)
+  end
+  local open = { kind = "turnin", questId = 786, text = "Turn in Thwarting Kolkar Aggression" }
+
+  it("leads to the kill and reads Finish on the step shown", function()
+    with(function()
+      local s = turnin()
+      local aim = route:Aim(s, ctx)
+      expect({ aim.point.x, aim.point.y, aim.name }).to_equal({ HOOF.x, HOOF.y, "Barak's Head" })
+      local view = route:View(s, ctx, nil, nil, nil, true)
+      expect(view.text).to_equal("Talk to Trayexir. Buy a [Walking Stick] from him - Finish Kolkar Leaders")
+      local look = { status = function() return "unfinished" end, xp = function() end, name = function() end, waits = function() end,
+        inLog = function() return true end, objectives = function() return 1 end, progress = function() return "", 0, 1 end }
+      expect(ns.RouteLine.Describe(s, view, look).action).to_equal("Finish Kolkar Leaders")
+      view = route:View(s, ctx)
+      expect(view.text).to_equal("Talk to Trayexir. Buy a [Walking Stick] from him - Turn in Kolkar Leaders")
+      expect(ns.RouteLine.Describe(s, view, look).action).to_equal("Turn in Kolkar Leaders")
+    end)
+  end)
+
+  it("keeps a turn-in the guide leaves when the quest is not finished, and one with nothing left to do, as a turn-in", function()
+    with(function()
+      expect(route:Aim(turnin({ skipIfIncomplete = true }), ctx)).to_be_nil()
+      log[1].finished = true
+      expect(route:View(turnin(), ctx, nil, nil, nil, true).text).to_equal("Talk to Trayexir. Buy a [Walking Stick] from him - Turn in Kolkar Leaders")
+      log[1].finished = false
+    end)
+  end)
+
+  it("leaves the arrow to what the step can do now", function()
+    with(function()
+      local done = api.IsQuestComplete
+      api.IsQuestComplete = function(q) return q == 786 end
+      local s = turnin()
+      s.elements[2] = open
+      expect(route:Aim(s, ctx)).to_be_nil()
+      api.IsQuestComplete = done
+    end)
+  end)
+end)

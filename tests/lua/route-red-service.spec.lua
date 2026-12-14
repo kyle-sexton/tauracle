@@ -66,6 +66,7 @@ api.IsQuestCompleted = function(q) return game.done[q] == true end
 api.IsQuestInLog = function(q) return game.log[q] == true end
 api.IsQuestComplete = function() return false end
 api.QuestObjectiveDone = function() return false end
+api.QuestObjectives = function() return {} end
 api.MapPosFromWorld = function() return nil end
 api.HearthReady = function() return false end
 api.MapName = function() return nil end

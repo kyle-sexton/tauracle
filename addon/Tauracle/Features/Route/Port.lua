@@ -192,6 +192,8 @@ function Port.Element(element, ctx, state)
   return "open"
 end
 
+function Port.FinishText(turnInText) return "Finish " .. string.gsub(turnInText, "^Turn in ", "") end
+
 local function blocks(element, ctx, state)
   local status = Port.Element(element, ctx, state)
   return status == "open" or (status == "unfinished" and not element.skipIfIncomplete)

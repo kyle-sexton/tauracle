@@ -874,7 +874,7 @@ function Route:Prioritize(current, ctx, st)
     ns.Journal:AppendChanged("route-meanwhile", after and after.step.id or "none", { step = current.value.id, looked = #upcoming,
       why = not after and "far" or nil }, tostring(after and after.step.id) .. "|" .. current.value.id)
     if after then
-      local meanwhile = ns.RoutePort.Meanwhile(current.value, after.step, gone.name, gone.why, self:View(after.step, ctx, st).text, gone.verdict)
+      local meanwhile = ns.RoutePort.Meanwhile(current.value, after.step, gone.name, gone.why, self:View(after.step, ctx, st, nil, nil, true).text, gone.verdict)
       current.guided, current.value, current.inserted = current.value, meanwhile, true
     end
   end
@@ -1351,14 +1351,22 @@ local function patrolTexts(aim, sight)
   return brief, name .. " walks a path: the arrow points at its nearest point until you reach it, then leads along its walk; the line on the map shows the rest"
 end
 
+local function toFinish(e, ctx, st)
+  if e.kind ~= "turnin" or e.skipIfIncomplete or ns.RoutePort.Element(e, ctx, st) ~= "unfinished" then return false end
+  for _, o in ipairs(api.QuestObjectives(e.questId)) do if not o.finished then return true end end
+  return false
+end
+
 function Route:Aim(step, ctx)
   if not ns.RouteGuide then return nil end
   ctx = ctx or self:Context()
   local kind, places, path, lines, seen, area, need = nil, {}, nil, nil, {}, false, { count = 0 }
   local guidePoint = step.point and ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld)
   local guideZone = guidePoint and zoneOf(guidePoint.uiMapId)
+  local anyOpen = false
   for _, e in ipairs(step.elements) do
     if e.questId and ns.RoutePort.Element(e, ctx, state) == "open" then
+      anyOpen = true
       local info = questInfo(e.questId)
       if e.kind == "complete" and not (info and not aimsAtObjective(step, e, info)) then
         area = true
@@ -1374,6 +1382,13 @@ function Route:Aim(step, ctx)
         end
         kind = #places > 0 and "npc" or nil
       end
+    end
+  end
+  for _, e in ipairs(anyOpen and {} or step.elements) do
+    local info = toFinish(e, ctx, state) and questInfo(e.questId)
+    if info then
+      objectivePlaces({ questId = e.questId }, info, places, seen, need)
+      if #places > 0 then kind, area = "area", true end
     end
   end
   if kind == "area" and need.count == 1 and need.npc and need.npc.paths then
@@ -1590,7 +1605,7 @@ end
 local function openObjectives(step, ctx)
   local out, seen = {}, {}
   for _, e in ipairs(step.elements) do
-    local info = e.kind == "complete" and e.questId and ns.RoutePort.Element(e, ctx, state) == "open" and questInfo(e.questId)
+    local info = e.questId and (e.kind == "complete" and ns.RoutePort.Element(e, ctx, state) == "open" or toFinish(e, ctx, state)) and questInfo(e.questId)
     if info then
       local log = api.QuestObjectives(e.questId)
       for i, o in ipairs(info.objectives or {}) do
@@ -1676,15 +1691,22 @@ local function useText(step, ctx, st)
   return nil
 end
 
-function Route:View(step, ctx, st, waiting, note)
+function Route:View(step, ctx, st, waiting, note, now)
   ctx, st = ctx or self:Context(), st or state
   local parts = {}
   if step.text then parts[1] = step.text end
   if step.reason then parts[#parts + 1] = step.reason end
-  local quests, unavailable = {}, {}
+  local quests, unavailable, finish = {}, {}, nil
   for _, element in ipairs(step.elements) do
     local status = element.text and ns.RoutePort.Element(element, ctx, st)
-    if status == "open" or (status == "unfinished" and element.kind == "turnin") then quests[#quests + 1] = questText(element, ctx.level) end
+    if status == "open" or (status == "unfinished" and element.kind == "turnin") then
+      local text = questText(element, ctx.level)
+      if now and toFinish(element, ctx, st) then
+        finish = finish or {}
+        finish[element.questId], text = true, ns.RoutePort.FinishText(text)
+      end
+      quests[#quests + 1] = text
+    end
     if status == "unavailable" then unavailable[#unavailable + 1] = element end
   end
   if #quests > 0 then parts[#parts + 1] = table.concat(quests, ", ") end
@@ -1715,7 +1737,7 @@ function Route:View(step, ctx, st, waiting, note)
       if finish and parts[#parts] ~= finish then parts[#parts + 1] = finish end
     end
   end
-  local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason, how = useText(step, ctx, st) }
+  local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason, how = useText(step, ctx, st), finish = finish }
   if view.how and not string.find(view.text, view.how, 1, true) then view.text = view.how .. " - " .. view.text end
   local point = self:Point(step)
   if point then
@@ -1732,9 +1754,9 @@ function Route:Ahead(count)
   local current = self:Current(ctx, state)
   if not current then return {} end
   local views, choices = {}, ns.RouteChoices
-  if current.inserted then views[1] = self:View(current.value, ctx, state, nil, current.note) end
+  if current.inserted then views[1] = self:View(current.value, ctx, state, nil, current.note, true) end
   for _, item in ipairs(ns.RoutePort.Upcoming(current.steps, ctx, state, count + 1 - #views)) do
-    local view = self:View(item.step, ctx, state, item.passed, #views == 0 and current.note or nil)
+    local view = self:View(item.step, ctx, state, item.passed, #views == 0 and current.note or nil, #views == 0)
     view.note = choices and choices:Note(item.step) or nil
     views[#views + 1] = view
   end
@@ -1966,7 +1988,7 @@ local stepListeners = {}
 
 function Route:Draw(current, plan)
   self.guideKey, self.plan = plan and plan.key or nil, plan
-  local view = current and self:View(current.value, nil, nil, current.waiting, current.note) or nil
+  local view = current and self:View(current.value, nil, nil, current.waiting, current.note, true) or nil
   if view and plan then view.travel, view.leg, view.aim, view.aimBrief = plan.text, plan.kind, plan.aim, plan.aimBrief end
   ns.RouteLine:Show(view)
   local target = plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil
