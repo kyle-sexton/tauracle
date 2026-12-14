@@ -192,9 +192,13 @@ function Port.Element(element, ctx, state)
   return "open"
 end
 
-function Port.StartText(item, held)
+function Port.StartText(item, held, step, questId)
   local name, from = item.name or "the item", item.from and item.from[1]
-  if held or not (from and from.name) or from.kind == "quest" then return "Use " .. name end
+  if held then return "Use " .. name end
+  if not (from and from.name) or from.kind == "quest" then return nil end
+  for _, e in ipairs(step and step.elements or {}) do
+    if e.kind == "turnin" and e.questId == questId then return nil end
+  end
   if from.kind == "object" and from.name == name then return "Loot and use " .. name end
   local second = item.from[2] and item.from[2].name
   local who = from.name .. (#item.from > 2 and " or others" or second and (" or " .. second) or "")

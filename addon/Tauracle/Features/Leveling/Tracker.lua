@@ -171,7 +171,7 @@ ns.Events:On("PLAYER_LOGIN", function()
     local data = Tracker:Data()
     tick(data)
     local lines, rested = Tracker.Lines(data, api.PlayerLevel() or 1), api.RestedXP()
-    if rested > 0 then table.insert(lines, 2, string.format("Rested: the next %d experience from kills is doubled", rested)) end
+    if rested > 0 then table.insert(lines, 2, string.format("Rested: the next %d experience from kills comes at double rate", rested)) end
     return { { title = "Leveling", lines = lines } }
   end)
 end)

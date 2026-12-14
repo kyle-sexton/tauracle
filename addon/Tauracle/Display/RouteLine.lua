@@ -86,7 +86,8 @@ function RouteLine.Describe(step, view, look, waiting, note)
       if model.action then
         model.more = model.more + 1
       else
-        model.action = (e.kind == "accept" and look.start and look.start(e.questId)) or string.gsub(e.text, " %(%d+ xp%)$", "")
+        model.start = e.kind == "accept" and look.start and look.start(e.questId, step) or nil
+        model.action = model.start or string.gsub(e.text, " %(%d+ xp%)$", "")
         if held and view.finish and view.finish[e.questId] then model.action = ns.RoutePort.FinishText(model.action) end
       end
       local back = e.kind == "accept" and e.questId and look.held and look.held(e.questId)
@@ -178,7 +179,7 @@ local function tag(model)
 end
 
 function RouteLine.Headline(model, plain)
-  local parts = { RouteLine.Short(model.action, 56) }
+  local parts = { RouteLine.Short(model.action, model.start and 80 or 56) }
   local lead = tag(model)
   if lead then parts[1] = (plain and lead or (GOLD .. lead .. "|r")) .. DOT .. parts[1] end
   if model.xp then parts[#parts + 1] = model.xp .. " xp" end
@@ -271,10 +272,10 @@ local function lookFor(ctx, st)
       local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
       return answer and answer.value and answer.value.name
     end,
-    start = function(q)
+    start = function(q, step)
       local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Quest", q)
       local item = answer and answer.value and answer.value.startItem
-      return item and ns.RoutePort.StartText(item, item.id and api.ItemCount(item.id) > 0)
+      return item and ns.RoutePort.StartText(item, item.id and api.ItemCount(item.id) > 0, step, q)
     end,
     waits = function(q) return st.Waits and st:Waits(q) end,
     held = function(q) return st.Held and st:Held(q) end,

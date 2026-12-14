@@ -16,8 +16,8 @@ local CASES = {
   { "any of many mobs", item("Carapace", { "npc", "Searcher" }, { "npc", "Hive Drone" }, { "npc", "Creeper" }), false, "Kill Searcher or others, loot and use Carapace" },
   { "a chest", item("Aged Envelope", { "object", "Benedict's Chest" }), false, "Open Benedict's Chest, loot and use Aged Envelope" },
   { "the item itself on the ground", item("Dirt-stained Map", { "object", "Dirt-stained Map" }), false, "Loot and use Dirt-stained Map" },
-  { "another quest's reward", item("Tome of Valor", { "quest", "The Tome of Valor" }), false, "Use Tome of Valor" },
-  { "no known source", item("Odd Note"), false, "Use Odd Note" },
+  { "another quest's reward", item("Tome of Valor", { "quest", "The Tome of Valor" }), false, nil },
+  { "no known source", item("Odd Note"), false, nil },
   { "a mob, with the item in the bags", item("Assassination Note", { "npc", "Galak Messenger" }), true, "Use Assassination Note" },
 }
 
@@ -25,4 +25,10 @@ describe("How to get an item that starts a quest", function()
   for _, case in ipairs(CASES) do
     it("from " .. case[1], function() expect(ns.RoutePort.StartText(case[2], case[3])).to_equal(case[4]) end)
   end
+  it("says nothing of a mob on a step that also takes the turn-in, unless the item is in the bags", function()
+    local book = item("An Old History Book", { "npc", "Lord Malathrom" })
+    local step = { elements = { { kind = "accept", questId = 337 }, { kind = "turnin", questId = 337 } } }
+    expect(ns.RoutePort.StartText(book, false, step, 337)).to_be_nil()
+    expect(ns.RoutePort.StartText(book, true, step, 337)).to_equal("Use An Old History Book")
+  end)
 end)

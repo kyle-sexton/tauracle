@@ -12,7 +12,7 @@ Fill.TTL = 10
 Fill.MARGIN = 1.1
 Fill.BASIS = {
   mobXp = "measured: 5 * level + 45, +5% a level above; below, (5 * mob + 45) * (1 - levels below / zero difference); to the nearest, "
-    .. "halves to the even number (Turok's chat log, 2026-11-19 to 2026-12-13: 16 mob and player level pairs at 24-28, mobs 5 below "
+    .. "halves to the even number (Turok's chat log, 2026-11-19 to 2026-12-13: 17 mob and player level pairs at 24-28, mobs 5 below "
     .. "to 2 above). UNVERIFIED: the zero differences and grey levels outside 20-29, the stop at 4 above, and the elite double; "
     .. "check: node tools/calibrate.mjs at other levels",
   rested = "measured: every solo kill paid twice Fill.MobXp until the client said You are no longer rested (Turok, 2026-11-19 and "
@@ -77,10 +77,20 @@ end
 
 function Fill.Rested(kills, pool) return kills + math.min(kills, (pool or 0) / 2) end
 
-local function restedRate(rate, pool, toGo)
-  local doubled = math.min(pool or 0, toGo or 0)
-  if doubled <= 0 then return rate end
-  return toGo / (doubled / (2 * rate) + (toGo - doubled) / rate)
+local function grindMinutes(rate, pool, toGo)
+  return (toGo - math.min(pool, toGo) / 2) / rate
+end
+
+function Fill.RestedRate(rate, pool, toGo)
+  if not toGo or toGo <= 0 then return rate end
+  return toGo / grindMinutes(rate, pool or 0, toGo)
+end
+
+function Fill.Bar(rate, pool, toGo, c)
+  pool = pool or 0
+  local total = math.max(toGo or 0, c.xp)
+  local left = pool - 2 * math.min(c.fought, pool / 2)
+  return c.xp / (grindMinutes(rate, pool, total) - grindMinutes(rate, left, total - c.xp))
 end
 
 local function mobLevel(m) return math.floor(((m.minLevel or m.maxLevel or 0) + (m.maxLevel or m.minLevel or 0)) / 2) end
@@ -114,7 +124,7 @@ function Fill.GrindRate(spawns, input)
     end
   end
   if count == 0 then return nil end
-  return math.floor(restedRate(total * 60 / seconds, input.rested, input.toGo)), count
+  return math.floor(total * 60 / seconds), count
 end
 
 function Fill.GrindAt(input)
@@ -123,7 +133,7 @@ function Fill.GrindAt(input)
   local w, h = input.size(uiMapId)
   if not (w and h) then return nil end
   local spawns = source:Near(uiMapId, x, y, Fill.GRIND_YARDS / w, Fill.GRIND_YARDS / h)
-  return Fill.GrindRate(spawns, { level = input.level, faction = input.faction, killSeconds = input.killSeconds, rested = input.rested, toGo = input.toGo,
+  return Fill.GrindRate(spawns, { level = input.level, faction = input.faction, killSeconds = input.killSeconds,
     mob = function(npcId) return source:Mob(npcId) end })
 end
 
@@ -282,12 +292,13 @@ local function candidate(q, kind, info, input)
     end
   end
   if not go(info.ends) then return nil end
+  local plain = xp
   seconds, xp = seconds + talk, xp + Fill.Rested(fought, input.rested)
   local back = input.back and look.travel(here, input.back)
   local direct = back and look.travel(input.player, input.back)
   if direct then seconds = seconds - moved + math.max(0, moved + back - direct) end
   local warning = worst and ns.Threat.Warning(worst.pull, input.ctx.level, input.ctx.level) or nil
-  return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), seconds = seconds,
+  return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), plain = plain, fought = fought, seconds = seconds,
     perMinute = xp * 60 / seconds, warning = warning, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
 end
 
@@ -334,14 +345,15 @@ function Fill.Plan(input, rate)
     if a.perMinute ~= b.perMinute then return a.perMinute > b.perMinute end
     return a.questId < b.questId
   end)
-  local better, cover = {}, 0
+  local better, plain, fought = {}, 0, 0
   for _, c in ipairs(all) do
-    if not rate or c.perMinute > rate * Fill.MARGIN then
+    if not rate or c.perMinute > Fill.Bar(rate, input.rested, input.toGo, c) * Fill.MARGIN then
       better[#better + 1] = c
-      cover = cover + c.xp
+      plain, fought = plain + c.plain, fought + c.fought
     end
   end
-  return { all = all, better = better, best = better[1], rate = rate, cover = cover, spot = input.back ~= nil }
+  return { all = all, better = better, best = better[1], rate = rate and math.floor(Fill.RestedRate(rate, input.rested, input.toGo)),
+    cover = math.floor(plain + Fill.Rested(fought, input.rested)), spot = input.back ~= nil }
 end
 
 function Fill.Stop(plan, grind)

@@ -126,7 +126,7 @@ describe("Grinding experience per minute near the player", function()
     expect({ rate, count }).to_equal({ 358, 3 })
   end)
   it("doubles while the rested pool lasts: all of it, half of it, none", function()
-    local function rate(rested) return (Fill.GrindRate({ { npcId = 100 } }, { level = 28, faction = "Horde", mob = mob, killSeconds = 30, rested = rested, toGo = 3700 })) end
+    local function rate(rested) return math.floor(Fill.RestedRate(370, rested, 3700)) end
     expect({ rate(nil), rate(0), rate(5000), rate(1850) }).to_equal({ 370, 370, 740, 493 })
   end)
   it("has no rate with no mob worth killing", function()
@@ -229,6 +229,22 @@ describe("An accept priced on its objective's amount", function()
   it("kills the 2 the store requires, not a guessed 8: 1 s, 60 at the giver, 1, 2 * 30 s, 1, 60 at the giver", function()
     local c = Fill.Candidate(1, "accept", quest, { look = look(), player = { x = 0, y = 0, inst = 1 }, ctx = ctx, killSeconds = 30 })
     expect({ c.seconds, c.xp }).to_equal({ 183, 1000 + 2 * 185 })
+  end)
+end)
+
+describe("Quests against grinding while rested", function()
+  it("a small pool, which grinding would use too, raises no quest above grinding and hides no turn-in", function()
+    local function plan(rested) return Fill.Plan(input({ rested = rested, toGo = 20000 }), 360) end
+    expect(#plan(0).better).to_equal(1)
+    expect(plan(740).better[1].questId).to_equal(2)
+    expect(#plan(740).better).to_equal(1)
+    expect(plan(740).rate).to_equal(366)
+  end)
+  it("counts the pool once over the quests it lists", function()
+    local ranked = Fill.Plan(input({ rested = 1480 }), nil)
+    local fought, plain = 0, 0
+    for _, c in ipairs(ranked.better) do fought, plain = fought + c.fought, plain + c.plain end
+    expect(ranked.cover).to_equal(plain + fought + math.min(fought, 740))
   end)
 end)
 

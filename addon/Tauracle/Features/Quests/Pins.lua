@@ -57,16 +57,21 @@ local function lines(q, r, xp, tag, extra)
   end
 end
 
+local middles = {}
+
 local function startsOn(q, uiMapId)
   local here = {}
   for _, p in ipairs(q.starts) do if p.uiMapId == uiMapId then here[#here + 1] = p end end
   if not q.startItem or #here < 2 then return here end
+  local key = q.id .. ":" .. uiMapId .. ":" .. #here
+  if middles[key] then return { middles[key] }, #here end
   local middle, least
   for _, a in ipairs(here) do
     local sum = 0
     for _, b in ipairs(here) do sum = sum + math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
     if not least or sum < least then middle, least = a, sum end
   end
+  middles[key] = middle
   return { middle }, #here
 end
 
