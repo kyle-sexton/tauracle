@@ -134,7 +134,7 @@ end)
 
 describe("A guide step that only learns a flight path", function()
   local NEEDLES, FERALAS, BARRENS, BLUFF = 1441, 1444, 1413, 1456
-  local function lead(playerMap, nextMap, hint, mark, guards)
+  local function lead(playerMap, nextMap, hint, mark, guards, later)
     local steps = {
       { id = "g#1", guide = "g", point = { uiMapId = NEEDLES, x = 0.2, y = 0.3 }, elements = { el("turnin", HELD) }, guards = {}, warnings = {} },
       { id = "g#2", guide = "g", point = { uiMapId = FERALAS, x = 0.75, y = 0.44 }, elements = { { kind = "fp", location = "Mojache" } }, guards = {}, warnings = {} },
@@ -142,6 +142,7 @@ describe("A guide step that only learns a flight path", function()
     }
     local st = stateWith({}, {}, {})
     st.KnowsFlight = function() return false end
+    if later then st.ZoneFrom = function() return st:Level() + later end end
     st.Done = function(_, q) return q == HELD end
     if hint then table.insert(steps, 2, { id = "g#h", guide = "g", point = { uiMapId = FERALAS, x = 0.7, y = 0.4 }, elements = { { kind = "note", noCount = true } }, guards = {}, warnings = {} }) end
     st.MapId = function() return playerMap end
@@ -157,6 +158,11 @@ describe("A guide step that only learns a flight path", function()
 
   it("stays when the player is in its zone or the guide's zone before it", function()
     expect({ lead(FERALAS, BARRENS), lead(NEEDLES, BARRENS) }).to_equal({ "g#2", "g#2" })
+  end)
+
+  it("is left out when the route first goes to its zone more than three levels later", function()
+    expect({ lead(NEEDLES, BARRENS, false, nil, nil, 13), lead(NEEDLES, BARRENS, false, nil, nil, 2), lead(FERALAS, BARRENS, false, nil, nil, 13) })
+      .to_equal({ "g#3", "g#2", "g#2" })
   end)
 
   it("stays in the guide's zone before it when only a hint lies between", function()

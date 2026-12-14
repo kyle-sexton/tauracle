@@ -21,6 +21,20 @@ test("an escort giver's arrow goes to where he stands at the guide point, not to
   }
 });
 
+const ESCORTS = `table.insert(__ns.GeneratedAggregate.factions.Horde, { name = "Escorts", faction = "Horde", from = 33, to = 34, zone = "Desolace", uiMapId = 1443, steps = {
+  { elements = { { kind = "accept", questId = 5821, text = "Bodyguard for Hire" } }, guards = {}, warnings = {}, point = { space = "map", uiMapId = 1443, zx = 0.665, zy = 0.375 }, text = "Accept" },
+  { elements = { { kind = "accept", questId = 7481, text = "Elven Legends" } }, guards = {}, warnings = {}, point = { space = "map", uiMapId = 1444, zx = 0.75, zy = 0.438 }, text = "Accept" },
+} })`;
+
+test('the arrow waits where a caravan stops, and follows a giver on a short walk', { skip: skipHorde }, async () => {
+  await horde.run(ESCORTS);
+  const cork = await horde.probe('Escorts#1', { level: 36, from: { uiMapId: 1443, x: 0.581, y: 0.636 } });
+  assert.deepEqual([cork.plan?.aim, cork.aim?.point.x, cork.aim?.point.y], ['Cork Gizelton gives the quest at the arrow: if nobody is there, wait', 0.665, 0.375]);
+  const sage = await horde.probe('Escorts#2', { level: 58, atGuide: true });
+  assert.equal(sage.aim?.name, 'Sage Korolusk');
+  assert.ok(!/if nobody is there/.test(sage.plan?.aim ?? ''), sage.plan?.aim);
+});
+
 const EYES_ON_THE_SKY = `table.insert(__ns.GeneratedAggregate.factions.Horde, { name = "Eyes on the Sky", faction = "Horde", from = 33, to = 34, zone = "Thousand Needles", uiMapId = 1441, steps = {
   { elements = { { kind = "accept", questId = 79364, text = "Eyes on the Sky" } }, filter = "Shaman", guards = { { kind = "minlevel", level = 30 }, { kind = "anyTurnedIn", questIds = { 79360 } } }, warnings = {}, point = { space = "map", uiMapId = 1441, zx = 0.46, zy = 0.514 }, text = "Accept" },
   { elements = { { kind = "turnin", questId = 79364, text = "Eyes on the Sky" } }, filter = "Shaman", guards = {}, warnings = {}, point = { space = "map", uiMapId = 1441, zx = 0.536, zy = 0.428 }, text = "Turn in" },
@@ -142,4 +156,21 @@ test('a Darkshore step RestedXP wrote on the Felwood map plans no walk out throu
     assert.equal(r.guide?.uiMapId, 1439, id);
     assert.equal(r.plan?.kind, 'step', `${id}: ${r.plan?.text}`);
   }
+});
+
+test('a druid in Moonglade is sent to the free flight out, named by where it lands', { skip: skipAlliance }, async () => {
+  const text = await alliance.run(`
+H.class, H.race, H.level = "DRUID", "NightElf", 20
+__ns.ClientApi.PlayerClass = function() return "DRUID" end
+__ns.Flights.ready = true
+H.stand(1450, 0.48, 0.67)
+local known = {}
+TauracleCharacter.flights = { seen = true, known = known, at = {} }
+for _, m in ipairs(__ns.Flights:Masters()) do
+  local n = m.names[1]
+  if n and (n:find("Auberdine") or n:find("Rut'theran")) then known[n] = true end
+end
+local trip = __ns.Facade.Route:Voyage({ uiMapId = 1455, x = 0.68, y = 0.42 }, 99999)
+__out = { text = trip and trip.text }`);
+  assert.match(text.text ?? '', /^Fly to Rut'theran Village from Silva Fil'naveth, Moonglade, then take the boat at /);
 });

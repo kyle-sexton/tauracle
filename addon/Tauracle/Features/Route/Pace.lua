@@ -17,7 +17,7 @@ Pace.MOUNTS = {
 }
 
 Pace.HOP, Pace.INSIDE = 100, 300
-Pace.CHAIN, Pace.RECENT, Pace.LEAST, Pace.LOOK = 180, 50, 10, 300
+Pace.CHAIN, Pace.RECENT, Pace.LEAST, Pace.LOOK = 180, 50, 5, 300
 
 Pace.BASIS = {
   forms = "data: Forever client spells, percent over a run kept up outdoors: Travel Form 783, Ghost Wolf 2645, Aspect of the Cheetah 5118",

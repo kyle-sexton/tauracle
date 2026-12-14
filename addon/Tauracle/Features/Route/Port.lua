@@ -150,7 +150,7 @@ end
 
 local function tooHigh(q, state)
   local now = state:Level()
-  local level = state.QuestLevel and state:QuestLevel(q)
+  local level = state.QuestLevel and not (state.Errand and state:Errand(q)) and state:QuestLevel(q) or nil
   local required = state.RequiredLevel and state:RequiredLevel(q)
   return (level ~= nil and level > now + Port.REALIGN_RED) or (required or 0) > now
 end
@@ -190,6 +190,19 @@ function Port.Element(element, ctx, state)
   if state.Held and not ready(q, state) and state:Held(q) then return nil, "threat" end
   if kind == "turnin" and not ready(q, state) then return "unfinished" end
   return "open"
+end
+
+function Port.StartText(item, held, step, questId)
+  local name, from = item.name or "the item", item.from and item.from[1]
+  if held then return "Use " .. name end
+  if not (from and from.name) or from.kind == "quest" then return nil end
+  for _, e in ipairs(step and step.elements or {}) do
+    if e.kind == "turnin" and e.questId == questId then return nil end
+  end
+  if from.kind == "object" and from.name == name then return "Loot and use " .. name end
+  local second = item.from[2] and item.from[2].name
+  local who = from.name .. (#item.from > 2 and " or others" or second and (" or " .. second) or "")
+  return string.format("%s %s, loot and use %s", from.kind == "object" and "Open" or "Kill", who, name)
 end
 
 function Port.FinishText(turnInText) return "Finish " .. string.gsub(turnInText, "^Turn in ", "") end
@@ -299,11 +312,24 @@ local GUARDS = {
   end,
 }
 
+local function followsUp(step, guard, ctx, state)
+  if guard.kind ~= "isOnQuest" then return false end
+  local handed, open = false, false
+  for _, e in ipairs(step.elements or {}) do
+    if e.kind == "turnin" and e.questId and state:Done(e.questId) then
+      handed = handed or anyQuest(guard, function(q) return q == e.questId end)
+    elseif e.kind == "accept" and Port.Element(e, ctx, state) == "open" then
+      open = true
+    end
+  end
+  return handed and open
+end
+
 function Port.Applies(step, ctx, state)
   if not applies(step.filter, ctx) then return false end
   for _, guard in ipairs(step.guards or {}) do
     local check = GUARDS[guard.kind]
-    if check and applies(guard.filter, ctx) and not check(guard, state) then return false end
+    if check and applies(guard.filter, ctx) and not check(guard, state) and not followsUp(step, guard, ctx, state) then return false end
   end
   return true
 end
@@ -348,8 +374,13 @@ end
 -- https://github.com/kyle-sexton/tauracle/blob/feat/wow-forever-addon/addon/Tauracle/Features/Route/Fill.lua), 5 quests of 30-40.
 Port.AWAY_QUESTS = 5
 
+local function takesQuest(step)
+  local first = step.elements[1]
+  return step.variant == "aggregate" and first ~= nil and first.kind == "accept"
+end
+
 local function walked(step, ctx, state, level)
-  return (step.top == nil or step.top >= level or carried(step, state)) and not aside(step) and not Port.Skipped(step, ctx)
+  return (step.top == nil or step.top >= level or carried(step, state) or takesQuest(step)) and not aside(step) and not Port.Skipped(step, ctx)
     and Port.Applies(step, ctx, state)
 end
 
@@ -523,6 +554,12 @@ local function beside(steps, i, ctx, state, map)
   return false
 end
 
+local function tooEarly(step, state, map)
+  local there = step.point.uiMapId
+  local from = map ~= there and state.ZoneFrom and state:ZoneFrom(there)
+  return from ~= nil and from ~= false and from > state:Level() + Port.REALIGN_RED
+end
+
 local function noTripOfItsOwn(steps, i, ctx, state)
   local step, held, flight, back = steps[i], false, false, 0
   if not step.point then return nil end
@@ -539,7 +576,7 @@ local function noTripOfItsOwn(steps, i, ctx, state)
     end
   end
   local map = state.MapId and state:MapId()
-  if flight and (ctx.mark and ctx.mark.led == step.id or beside(steps, i, ctx, state, map)) or held and map == step.point.uiMapId then return nil end
+  if flight and (ctx.mark and ctx.mark.led == step.id or beside(steps, i, ctx, state, map) and not tooEarly(step, state, map)) or held and map == step.point.uiMapId then return nil end
   return held and "threat" or "far", back
 end
 
@@ -1392,9 +1429,10 @@ function Port.Priority(input)
   end
   for _, f in ipairs(input.flightPaths and input.unlearned or {}) do
     local yards = detour(input.player, f.world, input.step)
-    local far = yards <= Port.TURNIN_DETOUR and Port.FarFlight(f, input)
+    local learn = input.learn == f.id
+    local far = not learn and yards <= Port.TURNIN_DETOUR and Port.FarFlight(f, input)
     if far and input.farFlights then input.farFlights[#input.farFlights + 1] = { id = f.id, name = f.name, why = far } end
-    if yards <= Port.TURNIN_DETOUR and not far then
+    if learn or (yards <= Port.TURNIN_DETOUR and not far) then
       offer(3, yards, "fp:" .. f.id, function()
         return inserted("tauracle:fp:" .. f.id, "Flight path", nil, Port.FlightPathText(f.town, f.name),
           f.point, { { kind = "fp", location = f.location } })
@@ -1573,6 +1611,11 @@ function Port.GroupLater(steps, ctx, state)
   return { questId = first.element.questId, key = false, group = true, title = "Group quest, later", questName = name,
     point = first.step.point, more = more,
     text = "Later: group quest " .. name .. " (Group quests on the route is off)" .. (more > 0 and (" (+" .. more .. ")") or "") }
+end
+
+function Port.LeadKey(step)
+  local e = step.elements and step.elements[1]
+  return e and e.questId and table.concat({ tostring(step.id), tostring(e.kind), tostring(e.questId) }, "|") or nil
 end
 
 ns.RoutePort = Port

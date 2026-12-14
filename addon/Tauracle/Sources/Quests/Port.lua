@@ -58,7 +58,7 @@ local function itemDrops(lib, itemId)
   local function add(kind, entity, id)
     if #from >= ITEM_SOURCES then return end
     addPoints(lib, points, entity.Get(id, "spawns"), CELL)
-    from[#from + 1] = { kind = kind, name = entity.Get(id, "name") }
+    from[#from + 1] = { kind = kind, id = id, name = entity.Get(id, "name") }
   end
   for _, npcId in ipairs(lib.Item.Get(itemId, "npcDrops") or {}) do add("npc", lib.Npc, npcId) end
   for _, objectId in ipairs(lib.Item.Get(itemId, "objectDrops") or {}) do add("object", lib.Object, objectId) end
@@ -192,12 +192,12 @@ local function copyPoints(list)
 end
 
 -- A start or end: its own spots, else where QuestieDB spawns its NPC or object (none for one QuestieDB lacks), or where
--- QuestieDB has its item come from; the NPC ids that stand there; and for an item, { id, name, from = { { kind, name } } }.
+-- QuestieDB has its item come from; the NPC ids that stand there; and for an item, { id, name, from = { { kind, id, name } } }.
 local function endpoint(lib, e)
   local points = copyPoints(e.points)
   if e.kind == "item" then
     local from, rewardOf = {}, nil
-    for i, s in ipairs(e.from or {}) do from[i] = { kind = s.kind, name = s.name } end
+    for i, s in ipairs(e.from or {}) do from[i] = { kind = s.kind, id = s.id, name = s.name } end
     if #points == 0 and e.id then points, from, rewardOf = itemDrops(lib, e.id) end
     return points, {}, { id = e.id, name = e.name or lib.Item.Get(e.id, "name"), from = from, rewardOf = rewardOf }
   end

@@ -49,6 +49,16 @@ describe("Route guards as RestedXP reads them", function()
     expect(applies({ kind = "isQuestAvailable", questId = 872, questIds = ids }, all)).to_equal(false)
   end)
 
+  it("keeps a step for the quest that follows once the one it hands in is done, and only for that", function()
+    local function step(kind) return { id = "s", warnings = {}, guards = { { kind = "isOnQuest", questId = 1145 } },
+      elements = { { kind = kind, questId = 1145 }, { kind = "accept", questId = 1432 } } } end
+    local function on(s, opts) return Port.Applies(s, orc, state(opts)) end
+    expect(on(step("turnin"), { done = { [1145] = true } })).to_equal(true)
+    expect(on(step("turnin"), { done = { [1145] = true }, log = { [1432] = true } })).to_equal(false)
+    expect(on(step("turnin"), {})).to_equal(false)
+    expect(on(step("target"), { done = { [1145] = true } })).to_equal(false)
+  end)
+
   it("keeps an isQuestAvailable step while its quest is in the log", function()
     expect(applies({ kind = "isQuestAvailable", questId = 38 }, state({ log = { [38] = true } }))).to_equal(true)
     expect(applies({ kind = "isQuestAvailable", questId = 38 }, state({ done = { [38] = true } }))).to_equal(false)

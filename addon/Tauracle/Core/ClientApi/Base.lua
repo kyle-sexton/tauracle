@@ -68,6 +68,8 @@ end
 
 function ClientApi.PlayerXP() return plain(UnitXP("player")) or 0, plain(UnitXPMax("player")) or 1 end
 
+function ClientApi.RestedXP() return GetXPExhaustion and plain(GetXPExhaustion()) or 0 end
+
 function ClientApi.Milliseconds() return debugprofilestop and debugprofilestop() or 0 end
 
 function ClientApi.After(seconds, fn) C_Timer.After(seconds, fn) end

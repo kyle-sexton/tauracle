@@ -163,8 +163,9 @@ test('on real data, the chain rule takes a chapter of the Green Hills (339-342) 
     }
     return out;
   };
-  assert.notDeepEqual(early(await druid({})), []);
-  assert.deepEqual(early(await druid({ chains: true })), []);
+  const levels = { from: 30, to: 50 };
+  assert.notDeepEqual(early(await druid({}, levels)), []);
+  assert.deepEqual(early(await druid({ chains: true }, levels)), []);
 });
 
 test('on real data, the pace rule moves a druid at his form\'s speed and everyone at a mount\'s from the mount level', { skip: noData }, async () => {

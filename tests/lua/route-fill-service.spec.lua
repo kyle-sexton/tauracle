@@ -19,6 +19,7 @@
 -- loads: addon/Tauracle/Features/Quests/Options.lua
 -- loads: addon/Tauracle/Features/Training/Options.lua
 -- loads: addon/Tauracle/Features/Route/Options.lua
+-- loads: addon/Tauracle/Features/Survival/Threat.lua
 -- loads: addon/Tauracle/Kernel/SourceRegistry.lua
 -- loads: addon/Tauracle/Display/MapPins.lua
 -- loads: addon/Tauracle/Display/RouteLine.lua
@@ -117,6 +118,45 @@ local function journal(kind)
 end
 
 describe("Route service: a grind step filled with quests", function()
+  local function withMobs(spawns, body)
+    ns.Mobs = { Near = function() return spawns end,
+      Mob = function() return { id = 1, name = "Plainstrider", minLevel = 2, maxLevel = 2, rank = "normal", react = { Horde = "hostile" } } end }
+    local size = api.MapSize
+    api.MapSize = function() return 1000, 1000 end
+    local ok, err = pcall(body)
+    ns.Mobs, api.MapSize = nil, size
+    assert(ok, err)
+  end
+
+  it("weighs a quest against even mobs where none live, as in a city, instead of taking any", function()
+    local xp = ns.Facade.Quests.Xp
+    withMobs({}, function()
+      reset(100)
+      ns.Facade.Quests.Xp = function() return 5 end
+      local poor = Route:Current().value.id
+      reset(100)
+      now = now + 1000
+      ns.Facade.Quests.Xp = xp
+      expect({ poor, Route:Current().value.id }).to_equal({ "g#1", "tauracle:fill:900" })
+    end)
+    ns.Facade.Quests.Xp = xp
+  end)
+
+  it("names the camp's mob only where the arrow goes to the camp, not to the guide's own point", function()
+    local camp = {}
+    for i = 1, 10 do camp[i] = { npcId = 1, x = 0.3 + i / 1000, y = 0.3 } end
+    withMobs(camp, function()
+      reset(100)
+      local own = { id = "own", elements = STEPS[1].elements, guards = {}, warnings = {}, point = STEPS[1].point }
+      local none = { id = "none", elements = STEPS[1].elements, guards = {}, warnings = {} }
+      api.MapPosFromWorld = function() return nil end
+      expect(string.match(Route:View(own).text, "^400 xp to go") ~= nil).to_equal(true)
+      expect(string.match(Route:View(none).text, "^Plainstrider %(level 2%) at the arrow, about %d+ kills") ~= nil).to_equal(true)
+      expect(Route:Point(none).x < 0.32).to_equal(true)
+      expect(Route:Point(own).x).to_equal(0.5)
+    end)
+  end)
+
   it("shows the reachable quest instead of the grind step and keeps the grind step as the guide's", function()
     reset(100)
     local current = Route:Current()
@@ -126,6 +166,78 @@ describe("Route service: a grind step filled with quests", function()
     expect(current.value.reason).to_equal("needs 500 xp into 2 (400 to go); quests cover 400 xp")
     local logged = journal("route-fill")
     expect({ #logged, logged[1].subject, logged[1].data.step, logged[1].data.offered }).to_equal({ 1, 900, "g#1", 1 })
+  end)
+
+  it("quests from the next source instead of the guide's last grind when it takes over 40 kills, and until the next level", function()
+    local sources, xp, level = ns.Sources, api.PlayerXP, api.PlayerLevel
+    local function step(id, variant, top, element)
+      return { id = id, guide = id, index = 1, variant = variant, first = 1, top = top, elements = { element }, guards = {}, warnings = {} }
+    end
+    local function lists(top)
+      return { { value = { step("grind", "standard", top, { kind = "xp", level = 3, text = "Grind to 3" }) }, provenance = { sourceId = "RestedXP" } },
+        { value = { step("quest", "aggregate", 9, { kind = "accept", questId = 905, text = "Accept" }) }, provenance = { sourceId = "Aggregate" } } }
+    end
+    local into, answers = 0, lists(3)
+    ns.Sources = setmetatable({ Answers = function() return answers end }, { __index = sources })
+    api.PlayerXP = function() return into, 10000 end
+    ns.Settings:Set("routeGrindFill", false)
+    ns.Plan:Character().route = nil
+    local function shown(at, list)
+      into, answers = at, list or answers
+      return Route:Current().value.id
+    end
+    local short, long, kept = shown(9000), shown(0), shown(9000)
+    ns.Plan:Character().route = nil
+    local goesOn = shown(0, lists(4))
+    ns.Sources, api.PlayerXP, api.PlayerLevel = sources, xp, level
+    reset(100)
+    expect({ short, long, kept, goesOn }).to_equal({ "grind", "quest", "quest", "grind" })
+  end)
+
+  it("finishes the zone it quests in when the level comes partway, then goes back to the guide", function()
+    local sources, mapZone = ns.Sources, api.MapZone
+    api.MapZone = function(uiMapId) return uiMapId end
+    local function step(id, variant, uiMapId, element)
+      return { id = id, guide = id, index = 1, variant = variant, first = 1, top = 9, elements = { element }, guards = {}, warnings = {},
+        point = uiMapId and { uiMapId = uiMapId, x = 0.5, y = 0.5 } or nil }
+    end
+    local here = 1411
+    local function lists(uiMapId)
+      return { { value = { step("guide", "standard", nil, { kind = "accept", questId = 904, text = "Accept" }) }, provenance = { sourceId = "RestedXP" } },
+        { value = { step("own", "aggregate", uiMapId, { kind = "accept", questId = 905, text = "Accept" }) }, provenance = { sourceId = "Aggregate" } } }
+    end
+    local answers, led = lists(here), {}
+    ns.Sources = setmetatable({ Answers = function(_, _, _, ctx) led[#led + 1] = ctx.led return answers end }, { __index = sources })
+    local out = {}
+    local ok, err = pcall(function()
+      ns.Settings:Set("routeGrindFill", false)
+      ns.Plan:Character().route = { questsFrom = (api.PlayerLevel() or 1) - 1, questsZone = 1411 }
+      out[1] = Route:Current().value.id .. " " .. tostring(ns.Plan:Character().route.lead)
+      out[2] = Route:Realignment() == nil
+      answers = lists(here + 1000)
+      out[3] = Route:Current().value.id
+      answers = lists(here)
+      out[4] = Route:Current().value.id
+      out[5] = led[#led]
+      out[6] = ns.Plan:Character().route.questsFrom == nil
+      out[7] = ns.Plan:Character().route.lead == nil
+    end)
+    local holds = ns.ThreatHolds
+    ns.ThreatHolds, ns.Plan:Character().route = { warming = true, Held = function() end, HoldKnown = function() return false end }, { questsFrom = (api.PlayerLevel() or 1) - 1, questsZone = 1411, lead = "kept" }
+    answers = { answers[1] }
+    out[8] = Route:Current() == nil and ns.Plan:Character().route.lead
+    local taxi, shown = api.OnTaxi, Route.current
+    api.OnTaxi, Route.current, ns.Plan:Character().heldStep = function() return true end, nil, { id = "flown to", elements = {} }
+    local flew, why = pcall(Route.Refresh, Route)
+    out[9] = (ns.Plan:Character().heldStep or {}).id
+    api.OnTaxi, Route.current, ns.Plan:Character().heldStep = taxi, shown, nil
+    ns.ThreatHolds = holds
+    ns.Sources, api.MapZone = sources, mapZone
+    ns.Plan:Character().route = nil
+    reset(100)
+    assert(ok, err)
+    assert(flew, why)
+    expect(out).to_equal({ "own own|accept|905", true, "guide", "guide", "RestedXP", true, true, "kept", "flown to" })
   end)
 
   it("shows the grind step when the setting is off", function()

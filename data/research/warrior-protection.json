@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-09",
+  "asOf": "2026-12-14",
   "class": "WARRIOR",
   "spec": "Protection",
   "sources": [
@@ -63,7 +63,7 @@
       "id": "S13",
       "title": "Zockify - WoW Forever Warrior",
       "url": "https://www.zockify.com/forever/warrior/",
-      "published": "2026-11-24 (updated)",
+      "published": "2026-12-13 (updated)",
       "forever": true
     }
   ],

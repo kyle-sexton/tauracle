@@ -7,7 +7,7 @@ import { writePlan } from '../tools/plan.mjs';
 import { checkDue, readLedger } from '../tools/refresh.mjs';
 import { tempDir } from './temp-dir.mjs';
 import {
-  copyBuildInputs, failingTestNames, failurePlaces, failureText, findClaude, gameCloses, HOLD_CHANGE_MAX, LOCK_WAIT_MS, RESEARCH_TESTS_MAX, runRefresh, scrubPaths, trimLog, waitForLock, workBranchOf,
+  copyBuildInputs, cutOffRun, failingTestNames, failurePlaces, failureText, findClaude, gameCloses, HOLD_CHANGE_MAX, LOCK_WAIT_MS, RESEARCH_TESTS_MAX, runRefresh, scrubPaths, trimLog, waitForLock, workBranchOf,
 } from '../tools/refresh-run.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -437,6 +437,24 @@ test('a clean run with changed outputs tests, commits them on the work branch, p
   assert.deepEqual(gh.map((c) => c.args.slice(0, 3).join(' ')), ['issue list --label', 'issue close 41']);
   assert.match(ghArg(gh[1], '--comment'), /2026-12-04 ran clean/);
   assert.ok(lines.some((l) => / alert closed #41$/.test(l)));
+});
+
+test('a run that stopped before its end is found in the log and named on the issue by the next run', async (t) => {
+  const ended = '== run 2026-12-13T10:00:00.000Z pid=1\n2026-12-13T10:05:00.000Z done code=1\n';
+  const cut = '== run 2026-12-14T10:00:00.000Z pid=2\n2026-12-14T11:30:38.112Z consensus exit=1\n  stopped after its time limit of 60 min\n';
+  assert.equal(cutOffRun(''), null);
+  assert.equal(cutOffRun(cut + ended), null);
+  assert.equal(cutOffRun(ended + cut), '2026-12-14T10:00:00.000Z');
+  const block = (time, line) => `== run 2026-12-14T${time}.000Z pid=9\n2026-12-14T${time}.500Z ${line}\n`;
+  assert.equal(cutOffRun(cut + block('11:00:00', 'paused until 2026-12-15')), '2026-12-14T10:00:00.000Z');
+  const waits = block('11:00:00', 'lock waits: pid 1 holds it');
+  assert.equal(cutOffRun(`${cut}${waits}2026-12-14T11:30:00.000Z done code=0\n`, 9), null);
+  assert.equal(cutOffRun(ended + waits, 10), '2026-12-14T11:00:00.000Z');
+  assert.equal(cutOffRun(ended + waits, 9), null);
+  const { calls, deps } = sandbox(t);
+  await runRefresh({ ...deps, cutOff: cutOffRun(ended + cut) });
+  const created = ghCalls(calls).find((c) => c.args.slice(0, 2).join(' ') === 'issue create');
+  assert.match(ghArg(created, '--body'), /started 2026-12-14T10:00:00.000Z, stopped before its end/);
 });
 
 test('a clean run with no open issue makes no issue', async (t) => {

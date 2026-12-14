@@ -247,7 +247,6 @@ function __run(s)
   end
   if captured then
     local input = captured.input
-    out.bar = input.bar
     out.maps = {}
     for m in pairs(input.maps or {}) do out.maps[#out.maps + 1] = m end
     out.work, out.turnins, out.red = {}, {}, {}

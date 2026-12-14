@@ -249,7 +249,7 @@ function Models.Gathering(skills, counts, mapName)
   add(sections, "Professions", lines)
   local nodes = {}
   for _, p in ipairs(PROFESSIONS) do
-    if (skills[p[1]] or 0) > 0 then nodes[#nodes + 1] = string.format("%s nodes: %d", p[2], counts[p[3]] or 0) end
+    if (skills[p[1]] or 0) > 0 then nodes[#nodes + 1] = string.format("%s nodes you can use: %d", p[2], counts[p[3]] or 0) end
   end
   nodes[#nodes + 1] = string.format("Chests: %d", counts.container or 0)
   add(sections, "On " .. (mapName or "this map"), nodes)

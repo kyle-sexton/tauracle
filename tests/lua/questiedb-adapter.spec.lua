@@ -206,7 +206,7 @@ describe("QuestieDB adapter", function()
   it("places a quest an item starts where the item comes from, naming the item and its source", function()
     local q = adapter.provides.QuestSource:Quest(7)
     expect(q.starts).to_equal({ { uiMapId = 1438, x = 0.2, y = 0.8 }, { uiMapId = 1438, x = 0.21, y = 0.81 } })
-    expect(q.startItem).to_equal({ id = 401, name = "Journal", from = { { kind = "object", name = "Chest" } } })
+    expect(q.startItem).to_equal({ id = 401, name = "Journal", from = { { kind = "object", id = 200, name = "Chest" } } })
     expect(adapter.provides.QuestSource:Quest(2).startItem).to_be_nil()
   end)
 

@@ -73,13 +73,14 @@ end
 
 function DangerPins.Marked(row) return kind(row) ~= nil end
 
-function DangerPins.Warning(row)
+function DangerPins.Warning(row, atStep)
+  local where = atStep and "at the step" or "near"
   local other = row.others and #row.others == 1 and row.others[1]
   if other and other.class == row.class then
-    return string.format("%s and %s (%ss, lvl %s) near", row.name, other.name, kind(row), levels({ min = math.min(row.min, other.min), max = math.max(row.max, other.max) }))
+    return string.format("%s and %s (%ss, lvl %s) %s", row.name, other.name, kind(row), levels({ min = math.min(row.min, other.min), max = math.max(row.max, other.max) }), where)
   end
   local more = row.others and #row.others or 0
-  return string.format("%s (%s, lvl %s)%s near", row.name, kind(row), levels(row), more > 0 and (" and " .. more .. " more") or "")
+  return string.format("%s (%s, lvl %s)%s %s", row.name, kind(row), levels(row), more > 0 and (" and " .. more .. " more") or "", where)
 end
 
 local function rowYards(row, uiMapId, place, yards)
@@ -98,16 +99,16 @@ local function rowYards(row, uiMapId, place, yards)
 end
 
 function DangerPins.Nearest(rows, uiMapId, level, places, yards)
-  local best, bestYards
+  local best, bestYards, bestAt
   for _, row in ipairs(rows or {}) do
     if DangerPins.Marked(row) and DangerPins.Threat(row, level) then
-      for _, place in ipairs(places) do
+      for i, place in ipairs(places) do
         local d = rowYards(row, uiMapId, place, yards)
-        if d and d <= DangerPins.NEAR_YARDS and (not bestYards or d < bestYards) then best, bestYards = row, d end
+        if d and d <= DangerPins.NEAR_YARDS and (not bestYards or d < bestYards) then best, bestYards, bestAt = row, d, i end
       end
     end
   end
-  return best, bestYards
+  return best, bestYards, bestAt
 end
 
 -- How many spawns of the step's kill mobs one spot holds to count as a pack. Basis: judgment (four or more spawns in
@@ -189,7 +190,8 @@ local function stepThreat()
   if not (holds and step) then return nil end
   local worst
   for _, e in ipairs(step.elements or {}) do
-    local a = e.kind == "complete" and e.questId and api.IsQuestInLog(e.questId) and holds:Assess(e.questId)
+    local fights = e.questId and (e.kind == "complete" or (e.kind == "turnin" and not api.IsQuestComplete(e.questId)))
+    local a = fights and api.IsQuestInLog(e.questId) and holds:Assess(e.questId)
     if a and a.text and (not worst or a.score > worst.score) then worst = a end
   end
   return worst
@@ -222,16 +224,16 @@ end
 -- The nearest marked mob near `where`: the row, its yards and its map, or nil.
 local function nearestMarked(self, where)
   local faction, level = api.PlayerFaction(), self.level or api.PlayerLevel() or 1
-  local maps, best, bestYards, bestMap = {}, nil, nil, nil
+  local maps, best, bestYards, bestMap, bestAt = {}, nil, nil, nil, nil
   for _, p in ipairs(where) do
     if not maps[p.uiMapId] then
       maps[p.uiMapId] = true
       local answer = rowsOn(p.uiMapId, faction)
-      local row, d = DangerPins.Nearest(answer and answer.value, p.uiMapId, level, where, api.YardsBetween)
-      if row and (not bestYards or d < bestYards) then best, bestYards, bestMap = row, d, p.uiMapId end
+      local row, d, at = DangerPins.Nearest(answer and answer.value, p.uiMapId, level, where, api.YardsBetween)
+      if row and (not bestYards or d < bestYards) then best, bestYards, bestMap, bestAt = row, d, p.uiMapId, where[at] end
     end
   end
-  return best, bestYards, bestMap, level
+  return best, bestYards, bestMap, level, bestAt
 end
 
 --- Names on the step frame the nearest marked mob (dangerWarning), else the nearest pack of the step's kill mobs
@@ -243,12 +245,13 @@ function DangerPins:Check()
   local warn, packs = ns.Features:IsOn("dangerWarning"), ns.Features:IsOn("dangerPackWarning")
   local where, aim = {}, nil
   if warn or packs then where, aim = places() end
-  local best, bestYards, bestMap, level
+  local best, bestYards, bestMap, level, bestAt
   if warn then
-    best, bestYards, bestMap, level = nearestMarked(self, where)
+    best, bestYards, bestMap, level, bestAt = nearestMarked(self, where)
     local patrol, patrolYards = patrolNear(aim, level)
-    if patrol and (not best or patrolYards <= bestYards) then best, bestYards, bestMap = patrol, patrolYards, aim.uiMapId end
+    if patrol and (not best or patrolYards <= bestYards) then best, bestYards, bestMap, bestAt = patrol, patrolYards, aim.uiMapId, aim end
   end
+  local atStep = aim ~= nil and bestAt == aim and where[1] ~= aim and (api.YardsBetween(where[1], aim) or math.huge) > DangerPins.NEAR_YARDS
   local key = best and string.format("%s:%s:%.3f:%.3f", best.name, tostring(bestMap), best.x, best.y) or nil
   if key ~= self.near then
     self.near = key
@@ -274,8 +277,8 @@ function DangerPins:Check()
     end
   end
   local named = best and threat and not string.find(threat.text, best.name, 1, true)
-  local shown = (threat and { name = threat.pull.target.name, text = (named and (DangerPins.Warning(best) .. ". ") or "") .. threat.text })
-    or (best and { name = best.name, text = DangerPins.Warning(best) })
+  local shown = (threat and { name = threat.pull.target.name, text = (named and (DangerPins.Warning(best, atStep) .. ". ") or "") .. threat.text })
+    or (best and { name = best.name, text = DangerPins.Warning(best, atStep) })
     or (pack and { name = pack.name, text = DangerPins.PackWarning(pack) }) or nil
   self.shown = shown and shown.text or nil
   if line and line.SetDanger then line:SetDanger(shown) end

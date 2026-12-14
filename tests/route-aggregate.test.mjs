@@ -173,6 +173,16 @@ test('a collect objective with one dropper moves to its spawns only where they s
   assert.deepEqual(onGivers(objective([3269]), npcs).objectives[0].points, [{ uiMapId: 1413, x: 0.54, y: 0.25 }], 'a Barrens dropper takes its own spawns');
 });
 
+test('a scripted quest of a giver that walks far is taken where it stops; any other giver on its walk', () => {
+  const stop = { uiMapId: 1443, x: 0.665, y: 0.375 };
+  const giver = (points) => new Map([[11625, { id: 11625, points: [stop], paths: [{ uiMapId: 1443, points }] }]]);
+  const starts = (special, points) => onGivers({ id: 5821, special, starts: [stop], starters: [11625] }, giver(points)).starts;
+  const far = [[0.665, 0.375], [0.581, 0.636]], loop = [[0.665, 0.375], [0.68, 0.38]];
+  assert.deepEqual(starts(2, far), [stop]);
+  assert.deepEqual(starts(0, far).map((p) => p.y), [0.375, 0.636]);
+  assert.deepEqual(starts(2, loop).map((p) => p.y), [0.375, 0.38]);
+});
+
 test('the store facts name the droppers of each item, from its npcDrops and drop sources, and where those droppers spawn', async (t) => {
   const store = tempDir(t, 'taur-drops-');
   const rows = (list) => `${list.map((r) => JSON.stringify(r)).join('\n')}\n`;

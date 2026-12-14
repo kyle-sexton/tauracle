@@ -59,6 +59,13 @@ test('on real data, a quest whose objective is only inside a dungeon is on the a
   }
 });
 
+test('on real data, a dungeon quest whose quest-data target is another creature than the one it asks for is a group quest with no place for its target', { skip: noAggregate }, async () => {
+  const steps = (await aggregateGuides('Horde')).flatMap((g) => g.steps.filter((s) => s.elements[0].questId === 96986));
+  assert.ok(steps.length > 0, 'Horde: The Grave Knight (96986) is routed for a group');
+  assert.ok(steps.every((s) => (s.guards ?? []).some((x) => x.kind === 'group')));
+  assert.ok(steps.filter((s) => s.elements[0].kind === 'complete').every((s) => !s.point), 'Image of Archmage Modera is not its target');
+});
+
 const ASK = String.raw`
 local s = __tauracle.SourceAdapters.TauracleData.provides.QuestSource
 local function objective(questId, itemId)

@@ -1100,8 +1100,15 @@ function questFilter(quest, faction) {
 
 const onRoute = (points, routable) => (points ?? []).some((p) => routable.has(p.uiMapId));
 
-/** 'raid' for a quest QuestieDB flags a raid quest, 'elite' for one with an elite objective, else null. */
-const groupKind = (quest) => (hasBit(quest.flags, QUEST_FLAG.raid) ? 'raid' : (quest.objectives ?? []).some((o) => o.elite) ? 'elite' : null);
+const ELITE_QUEST = 1;
+const DUNGEON_QUEST = 81;
+
+/** 'raid' for a quest QuestieDB flags a raid quest, 'elite' for one with an elite objective or that the sources type as an elite quest and that has work to do, else null. */
+const groupKind = (quest) => (hasBit(quest.flags, QUEST_FLAG.raid) ? 'raid' : quest.dungeon ? 'dungeon' : quest.elite || (quest.objectives ?? []).some((o) => o.elite) ? 'elite' : null);
+
+/** Whether a quest the store types as a dungeon quest names another creature as its target than the one the quest data places. */
+const targetInside = (quest, fact) => fact?.dungeonTargets !== undefined
+  && (quest.objectives ?? []).some((o) => o.kind === 'creature' && o.npcs?.length && !o.npcs.some((id) => fact.dungeonTargets.includes(id)));
 
 /**
  * Why a quest cannot be on the leveling route, or null; `unroutable` also says which end is off the route
@@ -1272,7 +1279,11 @@ function workText(o, q, label, fact = {}, rewards = new Map()) {
   const needs = fact.needs ?? [];
   const kill = o.kind === 'creature' || o.kind === 'killcredit';
   const from = o.kind === 'item' ? rewards.get(o.id) : undefined;
-  if (from && from.questId !== q.id) return `Collect ${label}: the reward of ${from.name}${from.needs ? ` (${from.needs})` : ''}`;
+  if (from && from.questId !== q.id) {
+    const times = fact.asks?.find((a) => sameText(a.text, o.name))?.count ?? 1;
+    const brings = (from.asks ?? []).map((a) => `${a.count * times} ${a.text}`).join(', ');
+    return `Collect ${label}: the reward of ${from.name}${brings ? ` (bring ${brings}${from.holder ? `, in ${from.holder}` : ''})` : ''}`;
+  }
   const told = o.kind === 'event' || (kill && needs.length > 0 && !needs.some((n) => sameText(n, o.name)))
     || (o.kind === 'item' && !o.via && !o.npcs?.length && !o.objects?.length);
   const ask = told ? askText(fact.ask) : '';
@@ -1280,7 +1291,8 @@ function workText(o, q, label, fact = {}, rewards = new Map()) {
   const text = !ask ? plain : q.objectives.length > 1 ? `${label.replace(CREDIT_ORDER, '').replace(/[.!]+$/, '')}. ${ask}` : ask;
   const holder = o.kind === 'item' && !ask ? o.objects?.find((x) => x.name && !sameText(x.name, o.name))?.name : undefined;
   const uses = (fact.uses ?? []).filter((name) => !text.includes(name) && !sameText(name, o.name));
-  return `${text}${holder ? ` (in ${holder})` : ''}${uses.length ? ` (use ${uses.join(', ')})` : ''}`;
+  const story = holder && uses.length ? askText(fact.ask) : '';
+  return `${text}${holder ? ` (in ${holder})` : ''}${uses.length ? ` (use ${uses.join(', ')})` : ''}${story ? `. ${story}` : ''}`;
 }
 
 function toStep({ task, point }, filter, xp, { factions = new Map(), reputation = new Map(), group = false, quests = new Map(), rewards = new Map() } = {}) {
@@ -1373,6 +1385,18 @@ export function withOverrides(quest, fields, npcs = new Map()) {
 const walkPoints = (npc) => (npc?.paths ?? []).flatMap((p) => p.points.map(([x, y]) => ({ uiMapId: p.uiMapId, x, y })));
 const placesOf = (npc) => (npc.paths?.length ? walkPoints(npc) : npc.points ?? []);
 
+/** Route.CARAVAN: the share of its map a giver walks away from where its scripted quest is taken. */
+const CARAVAN = 0.1;
+const SCRIPTED = 2;
+
+/** Where a scripted quest of a giver that walks far is taken: the place it stops at; else null. */
+function caravanStop(quest, npcs) {
+  const stop = quest.starts?.[0];
+  if (!stop || !hasBit(quest.special, SCRIPTED)) return null;
+  const path = (quest.starters ?? []).flatMap((id) => walkPoints(npcs.get(id)));
+  return path.some((p) => p.uiMapId === stop.uiMapId && Math.hypot(p.x - stop.x, p.y - stop.y) > CARAVAN) ? [stop] : null;
+}
+
 /** Port.REALIGN_RED: the levels above him at which a mob is no longer one to seek. */
 const LEVELS_ABOVE = 3;
 const spot = (p) => `${p.uiMapId}:${p.x.toFixed(4)}:${p.y.toFixed(4)}`;
@@ -1415,7 +1439,7 @@ export function onGivers(quest, npcs, objects = new Map(), home = undefined, sto
     if (!(o.npcs ?? []).length && holders.length) return { ...o, points: holders.flatMap((x) => x.points ?? []) };
     return droppers.length > 1 ? { ...o, points: withinReach(o.points, droppers, quest.level) } : o;
   });
-  return { ...quest, starts: at(quest.starts, quest.starters), ends: at(quest.ends, quest.finishers), objectives };
+  return { ...quest, starts: caravanStop(quest, npcs) ?? at(quest.starts, quest.starters), ends: at(quest.ends, quest.finishers), objectives };
 }
 
 const bought = (quest) => (quest.objectives?.some((o) => o.vendors) ? { ...quest, objectives: quest.objectives.map(({ vendors, ...o }) => (vendors ? { ...o, via: 'vendor' } : o)) } : quest);
@@ -1451,6 +1475,11 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
     for (const o of map.objects ?? []) objects.set(o.id, { ...o, points: [...(objects.get(o.id)?.points ?? []), ...(o.points ?? [])] });
   }
   for (const [id, q] of quests) quests.set(id, bought(onGivers(withOverrides(q, overrides[id], npcs), npcs, objects, areas.get(q.sort), facts)));
+  for (const [id, q] of quests) {
+    if (targetInside(q, facts.quests.get(id))) quests.set(id, { ...q, dungeon: true, objectives: q.objectives.map((o) => (o.kind === 'creature' ? { ...o, points: [] } : o)) });
+  }
+  for (const r of facts.rewards.values()) r.holder ??= quests.get(r.questId)?.objectives?.flatMap((o) => o.objects ?? []).find((o) => o.name)?.name;
+  for (const [id, q] of quests) if (facts.quests.get(id)?.elite && q.objectives?.length) quests.set(id, { ...q, elite: true });
   const cycles = [];
   for (const [id, q] of quests) {
     const rewards = q.startItem?.rewardOf ?? [];
@@ -1644,11 +1673,14 @@ export async function readForeverFacts(storeDir) {
       if (classicOnly || !Object.values(r.sources ?? {}).some((s) => s !== 'questie' && s !== 'db2')) fact.absent = true;
       if (Object.entries(r.sources ?? {}).some(([field, s]) => OWN_CLIENT.has(s) || (s === 'eglink' && (field === 'starts' || field === 'ends')))) fact.seen = true;
       if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? ''))) fact.mount = true;
+      const targets = (r.fields?.extra?.wants ?? []).filter((w) => w.kind === 'npc').map((w) => w.id);
+      if (r.fields?.extra?.type === DUNGEON_QUEST && targets.length) fact.dungeonTargets = targets;
+      if (r.fields?.extra?.type === ELITE_QUEST && r.fields.extra.questTag === ELITE_QUEST) fact.elite = true;
       const asked = r.fields?.objectives ?? [];
       fact.name = r.fields?.name;
       fact.ask = asked.find((o) => o.kind === 'text')?.text;
       fact.needs = asked.filter((o) => o.kind === 'requirement').map((o) => o.text);
-      fact.amounts = asked.filter((o) => o.kind === 'requirement').map((o) => `${o.count ?? 1} ${o.text}`).join(', ');
+      fact.asks = asked.filter((o) => o.kind === 'requirement').map((o) => ({ text: o.text, count: o.count ?? 1 }));
       const rewards = (r.fields?.extra?.itemrewards ?? []).map(([id]) => id);
       if (rewards.length) rewardsOf.set(r.id, rewards);
       facts.quests.set(r.id, fact);
@@ -1689,7 +1721,7 @@ export async function readForeverFacts(storeDir) {
   }
   for (const [item, r] of facts.rewards) {
     const fact = facts.quests.get(r.questId);
-    if (fact?.name) facts.rewards.set(item, { ...r, name: fact.name, needs: fact.amounts });
+    if (fact?.name) facts.rewards.set(item, { ...r, name: fact.name, asks: fact.asks });
     else facts.rewards.delete(item);
   }
   const dropping = new Set([...facts.droppers.values()].flatMap((ids) => [...ids]));
@@ -2045,11 +2077,12 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
         const researched = new Set(bandZones(band).map(([, id]) => id));
         for (const [, uiMapId, all] of zonesOf(band)) {
           const quests = all.filter((q) => !left.has(q.id) && !group.has(q.id));
-          if (!quests.length || researched.has(uiMapId)) continue;
-          const tasks = orderTasks(quests, startOf(quests, uiMapId), uiMapId, continentOf);
+          const shared = quests.filter((q) => !(kept.has(q.id) && q.classes));
+          if (!shared.length || researched.has(uiMapId)) continue;
+          const tasks = orderTasks(shared, startOf(shared, uiMapId), uiMapId, continentOf);
           const here = new Set(quests.map((q) => q.id));
           const opened = quests.flatMap((q) => (opens.get(q.id) ?? []).filter((f) => !here.has(f) && !left.has(f) && !kept.has(f)));
-          const pays = quests.filter((q) => !(kept.has(q.id) && q.classes)).reduce((n, q) => n + experience(q.id), 0) + opened.reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
+          const pays = shared.reduce((n, q) => n + experience(q.id), 0) + opened.reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
           const foreign = theirs.has(uiMapId) && !quests.some((q) => sideOf(q) === letter);
           if (!foreign && pays >= tripCost(tasks, { frames, model, level: band.from })) continue;
           quests.filter((q) => !kept.has(q.id)).forEach((q) => { left.add(q.id); far.add(q.id); });
@@ -2094,6 +2127,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     const carried = carryAcross(guides, continentOf, rank, (step) => Boolean(byId.get(questOf(step))?.group));
     for (const g of guides) {
       for (const step of g.steps) {
+        if (facts.quests.get(questOf(step))?.mount) step.mount = true;
         if (!forAbility.has(questOf(step))) continue;
         step.ability = true;
         step.chain = [...chainOf.get(questOf(step))].sort((a, b) => a - b);

@@ -119,6 +119,7 @@ end
 
 ns.Events:On("PLAYER_ENTERING_WORLD", function()
   if not session then session = api.Now() end
+  if ns.Features:IsOn("levelingTracker") then ns.Journal:Append("rested", "pool", { xp = api.RestedXP() }) end
   if ns.Features:IsOn("levelingTracker") and not Tracker:Data().snap then Tracker:Update() end
 end)
 ns.Events:On("PLAYER_XP_UPDATE", schedule)
@@ -128,7 +129,8 @@ ns.Events:On("QUEST_TURNED_IN", function(_, xpReward)
 end)
 
 local fight
-ns.Events:On("PLAYER_REGEN_DISABLED", function() fight = api.Now() end)
+local pool = 0
+ns.Events:On("PLAYER_REGEN_DISABLED", function() fight, pool = api.Now(), api.RestedXP() end)
 
 local function setting(kill)
   local seen = ns.DeathRecorder and ns.DeathRecorder:Named(kill.mob)
@@ -137,6 +139,9 @@ local function setting(kill)
   kill.mobLevel = seen and seen.level and seen.level > 0 and seen.level or nil
   kill.rank = seen and seen.classification ~= "normal" and seen.classification or nil
   kill.size = group and group.grouped and group.size or nil
+  if kill.rested == 0 then kill.rested = math.floor(math.min(kill.xp, pool) / 2) end
+  pool = api.RestedXP()
+  kill.pool = pool > 0 and pool or nil
   return kill
 end
 
@@ -165,7 +170,9 @@ ns.Events:On("PLAYER_LOGIN", function()
     if not ns.Features:IsOn("levelingTracker") then return {} end
     local data = Tracker:Data()
     tick(data)
-    return { { title = "Leveling", lines = Tracker.Lines(data, api.PlayerLevel() or 1) } }
+    local lines, rested = Tracker.Lines(data, api.PlayerLevel() or 1), api.RestedXP()
+    if rested > 0 then table.insert(lines, 2, string.format("Rested: the next %d experience from kills comes at double rate", rested)) end
+    return { { title = "Leveling", lines = lines } }
   end)
 end)
 

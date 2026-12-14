@@ -417,7 +417,7 @@ ns.Events:On("PLAYER_LOGIN", function()
   if window then
     window:Extend("tools", function()
       local store = ns.Journal.store
-      return Recorder:Sections(store and store.entries or {}, api.Clock)
+      return Recorder:Sections(store and store.entries or {}, function(t) return api.Day(t) == api.Day() and api.Clock(t) or api.Day(t) .. " " .. api.Clock(t) end)
     end)
   end
 end)

@@ -1,9 +1,9 @@
 {
-  "asOf": "2026-12-13",
+  "asOf": "2026-12-14",
   "class": "WARLOCK",
   "spec": "Demonology",
   "sources": [
-    {"id": "S1", "title": "Mobalytics - WoW Forever Warlock Leveling Guide (Level 1-60) (by Crix)", "url": "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide", "published": "2026-12-08 (updated)", "forever": true},
+    {"id": "S1", "title": "Mobalytics - WoW Forever Warlock Leveling Guide (Level 1-60) (by Crix)", "url": "https://mobalytics.gg/wow-forever/classes/warlock-leveling-guide", "published": "2026-12-13 (updated)", "forever": true},
     {"id": "S2", "title": "Method - WoW Forever Warlock Leveling Guide & Talents (by Roguery)", "url": "https://www.method.gg/wow-forever/wow-forever-warlock-leveling-guide-and-talents", "published": "2026-12-10 (updated)", "forever": true},
     {"id": "S3", "title": "Method - Forever talent tree data file used by its talent embeds (client data 1.60.1-2nov): node positions, max ranks", "url": "https://www.method.gg/dfc/ForeverTalentsData-1.60.1-2nov.json", "published": "not shown (data version 1.60.1-2nov)", "forever": true},
     {"id": "S4", "title": "Warcraft Tavern - Warlock Leveling Guide (WoW Forever) (by Zephan)", "url": "https://www.warcrafttavern.com/forever/guides/warlock-leveling/", "published": "not shown (build images uploaded 2026-10)", "forever": true},

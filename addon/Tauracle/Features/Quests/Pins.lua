@@ -57,6 +57,24 @@ local function lines(q, r, xp, tag, extra)
   end
 end
 
+local middles = {}
+
+local function startsOn(q, uiMapId)
+  local here = {}
+  for _, p in ipairs(q.starts) do if p.uiMapId == uiMapId then here[#here + 1] = p end end
+  if not q.startItem or #here < 2 then return here end
+  local key = q.id .. ":" .. uiMapId .. ":" .. #here
+  if middles[key] then return { middles[key] }, #here end
+  local middle, least
+  for _, a in ipairs(here) do
+    local sum = 0
+    for _, b in ipairs(here) do sum = sum + math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+    if not least or sum < least then middle, least = a, sum end
+  end
+  middles[key] = middle
+  return { middle }, #here
+end
+
 function QuestPins:PinsFor(uiMapId)
   local pins, sample = {}, nil
   local level = api.PlayerLevel() or 1
@@ -68,15 +86,14 @@ function QuestPins:PinsFor(uiMapId)
     local spell = teaches[q.id] and (api.SpellName(teaches[q.id]) or "a class spell")
     local tag, xp = quests():Tag(q.id), xpOf(q.id, level)
     local label = tostring(q.level or "?") .. suffix(tag) .. (xp > 0 and (" " .. xp .. "xp") or "")
-    local tip = lines(q, sourced.rules, xp, tag, spell and ("Teaches " .. spell))
-    for _, p in ipairs(q.starts) do
-      if p.uiMapId == uiMapId then
-        pins[#pins + 1] = {
-          key = string.format("quest:%d:%d:%.3f:%.3f", q.id, uiMapId, p.x, p.y),
-          point = p, label = label, title = spell and string.format("%s (teaches %s)", nameOf(q), spell) or nameOf(q),
-          lines = tip, provenance = sourced.provenance, noSource = true,
-        }
-      end
+    local starts, places = startsOn(q, uiMapId)
+    local tip = lines(q, sourced.rules, xp, tag, spell and ("Teaches " .. spell) or places and ("The middle of " .. places .. " places it is seen"))
+    for _, p in ipairs(starts) do
+      pins[#pins + 1] = {
+        key = string.format("quest:%d:%d:%.3f:%.3f", q.id, uiMapId, p.x, p.y),
+        point = p, label = label, title = spell and string.format("%s (teaches %s)", nameOf(q), spell) or nameOf(q),
+        lines = tip, provenance = sourced.provenance, noSource = true,
+      }
     end
   end
   return pins, sample

@@ -11,9 +11,13 @@ Fill.LIST = 5
 Fill.TTL = 10
 Fill.MARGIN = 1.1
 Fill.BASIS = {
-  mobXp = "UNVERIFIED on Forever: the Classic mob experience formula (5 * level + 45; +5% a level above, up to 4; below, "
-    .. "minus (level - mob) / zero difference; nothing at or under the grey level; elites double), from memory with no "
-    .. "source read; check a few kills' experience in the combat log at known mob levels",
+  mobXp = "measured: 5 * level + 45, +5% a level above; below, (5 * mob + 45) * (1 - levels below / zero difference); to the nearest, "
+    .. "halves to the even number (Turok's chat log, 2026-11-19 to 2026-12-13: 17 mob and player level pairs at 24-28, mobs 5 below "
+    .. "to 2 above). UNVERIFIED: the zero differences and grey levels outside 20-29, the stop at 4 above, and the elite double; "
+    .. "check: node tools/calibrate.mjs at other levels",
+  rested = "measured: every solo kill paid twice Fill.MobXp until the client said You are no longer rested (Turok, 2026-11-19 and "
+    .. "2026-12-03), then exactly Fill.MobXp; the kill line names no bonus. UNVERIFIED: that the client's pool counts the "
+    .. "doubled experience, bonus included; check: pool in two kill-xp entries that follow each other",
   kill = "judgment: about 20 seconds to kill an even normal mob and 15 to recover and reach the next; tune from the leveling tracker",
   killLevel = "judgment, UNVERIFIED on Forever: a mob below the player dies faster and needs less recovery, both by its "
     .. "level over the player's squared (health and damage both grow with level), never under a quarter; owner 2026-12-06: "
@@ -58,14 +62,39 @@ end
 
 function Fill.MobXp(mobLevel, level, rank)
   if not mobLevel or mobLevel <= greyLevel(level) then return 0 end
-  local base, xp = 5 * level + 45, nil
+  local xp
   if mobLevel >= level then
-    xp = base * (1 + 0.05 * math.min(mobLevel - level, 4))
+    xp = (5 * level + 45) * (20 + math.min(mobLevel - level, 4)) / 20
   else
-    xp = base * (1 - (level - mobLevel) / zeroDifference(level))
+    local zero = zeroDifference(level)
+    xp = math.max(0, (5 * mobLevel + 45) * (zero - level + mobLevel) / zero)
   end
   if ELITE[rank] then xp = xp * 2 end
-  return math.floor(xp)
+  local whole = math.floor(xp)
+  if xp - whole > 0.5 or (xp - whole == 0.5 and whole % 2 == 1) then whole = whole + 1 end
+  return whole
+end
+
+Fill.LONG_KILLS = 40
+
+function Fill.LongGrind(toGo, level) return toGo > Fill.LONG_KILLS * Fill.MobXp(level, level, "normal") end
+
+function Fill.Rested(kills, pool) return kills + math.min(kills, (pool or 0) / 2) end
+
+local function grindMinutes(rate, pool, toGo)
+  return (toGo - math.min(pool, toGo) / 2) / rate
+end
+
+function Fill.RestedRate(rate, pool, toGo)
+  if not toGo or toGo <= 0 then return rate end
+  return toGo / grindMinutes(rate, pool or 0, toGo)
+end
+
+function Fill.Bar(rate, pool, toGo, c)
+  pool = pool or 0
+  local total = math.max(toGo or 0, c.xp)
+  local left = pool - 2 * math.min(c.fought, pool / 2)
+  return c.xp / (grindMinutes(rate, pool, total) - grindMinutes(rate, left, total - c.xp))
 end
 
 local function mobLevel(m) return math.floor(((m.minLevel or m.maxLevel or 0) + (m.maxLevel or m.minLevel or 0)) / 2) end
@@ -82,20 +111,32 @@ end
 
 local function guardMax() return ns.ThreatHolds and ns.ThreatHolds:Max() or ns.Threat.SOLO_MAX end
 
+Fill.LEVEL_SPAN = 5
+
 local function soloable(m, level)
   local T = ns.Threat
-  return not T or T.Score({ { level = mobLevel(m), rank = m.rank } }, level) <= T.SOLO_MAX
+  local low, high = m.minLevel or m.maxLevel or 0, m.maxLevel or m.minLevel or 0
+  return not T or T.Score({ { level = high - low <= Fill.LEVEL_SPAN and high or mobLevel(m), rank = m.rank } }, level) <= T.SOLO_MAX
+end
+
+local OTHER_SIDE = { Horde = "Alliance", Alliance = "Horde" }
+local function hostile(m, faction) return m ~= nil and m.react ~= nil and m.react[faction] == "hostile" end
+local function townsfolk(m, faction) return m.react[OTHER_SIDE[faction]] == "friendly" end
+local function grindable(m, faction, level) return not townsfolk(m, faction) and (m.rank or "normal") == "normal" and soloable(m, level) end
+
+function Fill.EvenRate(level, base)
+  return Fill.MobXp(level, level, "normal") * 60 / Fill.KillSeconds(level, level, base)
 end
 
 function Fill.GrindRate(spawns, input)
   local total, seconds, count = 0, 0, 0
   for _, s in ipairs(spawns or {}) do
     local m = input.mob(s.npcId)
-    local xp = m and m.react and m.react[input.faction] == "hostile" and soloable(m, input.level)
+    local xp = hostile(m, input.faction) and grindable(m, input.faction, input.level)
       and Fill.MobXp(mobLevel(m), input.level, m.rank) or 0
     if xp > 0 then
       total, count = total + xp, count + 1
-      seconds = seconds + Fill.KillSeconds(mobLevel(m), input.level, input.killSeconds)
+      seconds = seconds + guardSeconds(m, input.level, input.killSeconds)
     end
   end
   if count == 0 then return nil end
@@ -110,6 +151,74 @@ function Fill.GrindAt(input)
   local spawns = source:Near(uiMapId, x, y, Fill.GRIND_YARDS / w, Fill.GRIND_YARDS / h)
   return Fill.GrindRate(spawns, { level = input.level, faction = input.faction, killSeconds = input.killSeconds,
     mob = function(npcId) return source:Mob(npcId) end })
+end
+
+Fill.RESPAWN_SECONDS, Fill.CAMP_SPAWNS, Fill.CAMPS_TRIED, Fill.WALK_SPEED = 300, 8, 12, 7
+
+function Fill.GrindCamp(input)
+  local source, uiMapId, level = input.source, input.uiMapId, input.level
+  local w, h = input.size(uiMapId)
+  local camps, list = {}, {}
+  for _, s in ipairs(w and h and source:Near(uiMapId, 0.5, 0.5, 0.5, 0.5) or {}) do
+    local m = source:Mob(s.npcId)
+    if hostile(m, input.faction) then
+      local key = math.floor(s.x * w / Fill.GRIND_YARDS) .. ":" .. math.floor(s.y * h / Fill.GRIND_YARDS)
+      local c = camps[key]
+      if not c then
+        c = { xp = 0, seconds = 0, spots = {}, names = {} }
+        camps[key], list[#list + 1] = c, c
+      end
+      local worth = Fill.MobXp(mobLevel(m), level, m.rank)
+      local xp = grindable(m, input.faction, level) and worth or 0
+      if xp > 0 then
+        c.xp, c.seconds = c.xp + xp, c.seconds + guardSeconds(m, level, input.killSeconds)
+        c.spots[#c.spots + 1] = s
+        local n = c.names[m.name] or { name = m.name, n = 0, min = m.minLevel, max = m.maxLevel, spots = {} }
+        c.names[m.name], n.n, n.spots[#n.spots + 1] = n, n.n + 1, s
+      elseif not soloable(m, level) or (worth > 0 and (townsfolk(m, input.faction) or ELITE[m.rank])) then
+        c.deadly = true
+      end
+    end
+  end
+  local open = {}
+  for _, c in ipairs(list) do
+    if #c.spots >= Fill.CAMP_SPAWNS and not c.deadly then
+      local x, y = 0, 0
+      for _, s in ipairs(c.spots) do x, y = x + s.x / #c.spots, y + s.y / #c.spots end
+      c.top = {}
+      for _, n in pairs(c.names) do c.top[#c.top + 1] = n end
+      table.sort(c.top, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
+      local least
+      for _, s in ipairs(c.top[1].spots) do
+        local d = ((s.x - x) * w) ^ 2 + ((s.y - y) * h) ^ 2
+        if not least or d < least then least, c.x, c.y = d, s.x, s.y end
+      end
+      c.rate = math.min(c.xp * 60 / c.seconds, c.xp * 60 / Fill.RESPAWN_SECONDS)
+      local away = math.sqrt(((c.x - input.x) * w) ^ 2 + ((c.y - input.y) * h) ^ 2)
+      c.minutes = away / Fill.WALK_SPEED / 60 + input.toGo / c.rate
+      open[#open + 1] = c
+    end
+  end
+  table.sort(open, function(a, b)
+    if a.minutes ~= b.minutes then return a.minutes < b.minutes end
+    return a.x < b.x
+  end)
+  for i = 1, math.min(Fill.CAMPS_TRIED, #open) do
+    local c = open[i]
+    local point = { uiMapId = uiMapId, x = c.x, y = c.y }
+    if not input.risky(point) then
+      local top, second = c.top[1], c.top[2]
+      if not second or top.n * 2 > #c.spots then return { point = point, name = top.name, min = top.min, max = top.max, each = c.xp / #c.spots } end
+      return { point = point, name = top.name .. " and " .. second.name, min = math.min(top.min or second.min, second.min or top.min),
+        max = math.max(top.max or second.max, second.max or top.max), each = c.xp / #c.spots }
+    end
+  end
+  return nil
+end
+
+function Fill.KillsLeft(toGo, each, pool)
+  local doubled = math.min(toGo, pool or 0)
+  return math.ceil((toGo - doubled / 2) / each)
 end
 
 function Fill.Grind(step, ctx, state)
@@ -235,7 +344,7 @@ function Fill.Amount(o) return o.required or o.count or Fill.COUNT end
 
 local function candidate(q, kind, info, input)
   local look, talk = input.look, ns.RoutePort.REALIGN_WORK
-  local seconds, xp, first, here, moved = 0, look.xp(q) or 0, nil, input.player, 0
+  local seconds, xp, first, here, moved, fought = 0, look.xp(q) or 0, nil, input.player, 0, 0
   local worst
   if xp <= 0 or (kind == "accept" and info.startItem) then return nil end
   local function go(points)
@@ -263,16 +372,17 @@ local function candidate(q, kind, info, input)
       local s, kills, guard = work(j.o, j.left, input)
       if not s then return nil end
       if guard and guard.pull and (not worst or guard.score > worst.score) then worst = guard end
-      seconds, xp = seconds + s, xp + kills
+      seconds, fought = seconds + s, fought + kills
     end
   end
   if not go(info.ends) then return nil end
-  seconds = seconds + talk
+  local plain = xp
+  seconds, xp = seconds + talk, xp + Fill.Rested(fought, input.rested)
   local back = input.back and look.travel(here, input.back)
   local direct = back and look.travel(input.player, input.back)
   if direct then seconds = seconds - moved + math.max(0, moved + back - direct) end
   local warning = worst and ns.Threat.Warning(worst.pull, input.ctx.level, input.ctx.level) or nil
-  return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), seconds = seconds,
+  return { questId = q, kind = kind, name = info.name or ("quest " .. q), xp = math.floor(xp), plain = plain, fought = fought, seconds = seconds,
     perMinute = xp * 60 / seconds, warning = warning, point = first, zone = first and look.zone and look.zone(first.uiMapId) or nil }
 end
 
@@ -319,14 +429,15 @@ function Fill.Plan(input, rate)
     if a.perMinute ~= b.perMinute then return a.perMinute > b.perMinute end
     return a.questId < b.questId
   end)
-  local better, cover = {}, 0
+  local better, plain, fought = {}, 0, 0
   for _, c in ipairs(all) do
-    if not rate or c.perMinute > rate * Fill.MARGIN then
+    if not rate or c.perMinute > Fill.Bar(rate, input.rested, input.toGo, c) * Fill.MARGIN then
       better[#better + 1] = c
-      cover = cover + c.xp
+      plain, fought = plain + c.plain, fought + c.fought
     end
   end
-  return { all = all, better = better, best = better[1], rate = rate, cover = cover, spot = input.back ~= nil }
+  return { all = all, better = better, best = better[1], rate = rate and math.floor(Fill.RestedRate(rate, input.rested, input.toGo)),
+    cover = math.floor(plain + Fill.Rested(fought, input.rested)), spot = input.back ~= nil }
 end
 
 function Fill.Stop(plan, grind)
