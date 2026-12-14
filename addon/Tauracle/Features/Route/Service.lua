@@ -193,7 +193,7 @@ local function stepZone(step) return step.point and zoneOf(step.point.uiMapId) o
 local function finishes(step, ctx, st)
   local route = questing()
   if not ns.RouteFill.Grind(step, ctx, st) and stepZone(step) and stepZone(step) == route.questsZone then return true end
-  route.questsFrom, route.questsZone = nil, nil
+  if ctx.uiMapId then route.questsFrom, route.questsZone = nil, nil end
   return false
 end
 
@@ -212,9 +212,10 @@ function Route:Current(ctx, st)
   if ctx.mode == "complete" or not ns.Sources then return nil end
   if ctx.mark == nil then ctx.mark = self:Mark(ctx.variant) or {} end
   if ctx.state == nil then ctx.state = st end
-  if st == state then ctx.led = self.ledBy or "none" end
+  if st == state then ctx.led, ctx.lead = self.ledBy or "none", questing().lead end
   local function leads(current)
     if st == state then self.ledBy = current.provenance and current.provenance.sourceId end
+    if st == state and ctx.uiMapId then questing().lead = current.value.variant == "aggregate" and ns.RoutePort.LeadKey(current.value) or nil end
     return self:Prioritize(current, ctx, st)
   end
   local guided, finishing

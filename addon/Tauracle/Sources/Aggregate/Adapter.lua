@@ -447,6 +447,12 @@ local function order(guides, ctx, st, lists, current)
   return { first = first, steps = joined(lead and { lead } or first, lists, waiting), trip = lead }
 end
 
+local function savedLead(lists, key)
+  for _, list in ipairs(key and lists or {}) do
+    for _, step in ipairs(list) do if ns.RoutePort.LeadKey(step) == key then return step end end
+  end
+end
+
 function RouteSource:StepsFor(ctx)
   local d = data()
   local guides = d and d.factions and d.factions[ctx.faction]
@@ -471,7 +477,8 @@ function RouteSource:StepsFor(ctx)
   local lists = same and before.lists or byBand(guides, ctx, st)
   local result = { first = {}, steps = joined({}, lists, {}) }
   if planned then
-    result = checked(st, before.first, function(s) return order(guides, ctx, s, lists, (ctx.led == nil or ctx.led == "Aggregate") and (before.step or before.trip) or nil) end)
+    local lead = not before.planned and savedLead(lists, ctx.lead) or (ctx.led == nil or ctx.led == "Aggregate") and (before.step or before.trip) or nil
+    result = checked(st, before.first, function(s) return order(guides, ctx, s, lists, lead) end)
     if not result then return meanwhile(before, lists, ctx, st) end
   end
   cached = { data = d, faction = ctx.faction, level = ctx.level, planned = planned, key = key, lists = lists, first = result.first,

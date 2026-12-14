@@ -212,7 +212,7 @@ describe("Route service: a grind step filled with quests", function()
     local ok, err = pcall(function()
       ns.Settings:Set("routeGrindFill", false)
       ns.Plan:Character().route = { questsFrom = (api.PlayerLevel() or 1) - 1, questsZone = 1411 }
-      out[1] = Route:Current().value.id
+      out[1] = Route:Current().value.id .. " " .. tostring(ns.Plan:Character().route.lead)
       out[2] = Route:Realignment() == nil
       answers = lists(here + 1000)
       out[3] = Route:Current().value.id
@@ -220,12 +220,13 @@ describe("Route service: a grind step filled with quests", function()
       out[4] = Route:Current().value.id
       out[5] = led[#led]
       out[6] = ns.Plan:Character().route.questsFrom == nil
+      out[7] = ns.Plan:Character().route.lead == nil
     end)
     ns.Sources, api.MapZone = sources, mapZone
     ns.Plan:Character().route = nil
     reset(100)
     assert(ok, err)
-    expect(out).to_equal({ "own", true, "guide", "guide", "RestedXP", true })
+    expect(out).to_equal({ "own own|accept|905", true, "guide", "guide", "RestedXP", true, true })
   end)
 
   it("shows the grind step when the setting is off", function()

@@ -682,6 +682,21 @@ describe("Aggregate adapter", function()
       end)
   end)
 
+  it("goes on to the stop saved before a reload", function()
+    planned({ band(28, 32, ASHENVALE, { at("accept", 1, ASHENVALE, 0.5) }), band(28, 32, BARRENS, { at("accept", 2, BARRENS, 0.5) }) },
+      { level = 30, uiMapId = ASHENVALE }, function(_, player, steps)
+        local source = ns.SourceAdapters.Aggregate.provides.RouteSource
+        local ctx = select(2, steps())
+        local function lead(uiMapId, saved)
+          ctx.uiMapId, ctx.led, ctx.lead = uiMapId, "none", saved
+          ns.GeneratedAggregate = { factions = ns.GeneratedAggregate.factions }
+          return ns.RoutePort.Current(source:StepsFor(ctx), ctx, ctx.state)
+        end
+        local first = ns.RoutePort.LeadKey(lead(ASHENVALE))
+        expect({ lead(BARRENS).elements[1].questId, lead(BARRENS, first).elements[1].questId, lead(BARRENS, "gone").elements[1].questId }).to_equal({ 2, 1, 2 })
+      end)
+  end)
+
   it("takes no quest that pays nothing, nor one that needs another zone and pays less than its trip or turns grey before he is back", function()
     local guides = {
       band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.6), at("accept", 3, BARRENS, 0.7), at("accept", 5, BARRENS, 0.8) }),

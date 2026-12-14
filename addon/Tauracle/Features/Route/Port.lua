@@ -1613,5 +1613,10 @@ function Port.GroupLater(steps, ctx, state)
     text = "Later: group quest " .. name .. " (Group quests on the route is off)" .. (more > 0 and (" (+" .. more .. ")") or "") }
 end
 
+function Port.LeadKey(step)
+  local e = step.elements and step.elements[1]
+  return e and e.questId and table.concat({ tostring(step.id), tostring(e.kind), tostring(e.questId) }, "|") or nil
+end
+
 ns.RoutePort = Port
 ns.Boot:Step("Features\\Route\\Port.lua")

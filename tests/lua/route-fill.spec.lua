@@ -403,8 +403,8 @@ describe("The step frame on a filled grind step", function()
   it("grinds on neither elites, the other side's people nor the mobs beside them", function()
     local camp = campOf({ { name = "Elite", minLevel = 25, maxLevel = 25, rank = "elite" },
       { name = "Guard", minLevel = 29, maxLevel = 29, react = { Horde = "hostile", Alliance = "friendly" } },
-      { name = "Beside", minLevel = 29, maxLevel = 29 }, { name = "Beast", minLevel = 27, maxLevel = 27 } },
-      { { n = 40, x = 0.2, y = 0.2 }, { n = 40, x = 0.4, y = 0.2 }, { n = 40, x = 0.4, y = 0.2 }, { n = 20, x = 0.8, y = 0.8 } }, 30)
+      { name = "Beside", minLevel = 29, maxLevel = 29 }, { name = "Beast", minLevel = 27, maxLevel = 27 }, { name = "By the elite", minLevel = 29, maxLevel = 29 } },
+      { { n = 40, x = 0.2, y = 0.2 }, { n = 40, x = 0.4, y = 0.2 }, { n = 40, x = 0.4, y = 0.2 }, { n = 20, x = 0.8, y = 0.8 }, { n = 40, x = 0.2, y = 0.2 } }, 30)
     expect(camp.name).to_equal("Beast")
   end)
 

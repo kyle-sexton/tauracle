@@ -175,7 +175,7 @@ function Fill.GrindCamp(input)
         c.spots[#c.spots + 1] = s
         local n = c.names[m.name] or { name = m.name, n = 0, min = m.minLevel, max = m.maxLevel, spots = {} }
         c.names[m.name], n.n, n.spots[#n.spots + 1] = n, n.n + 1, s
-      elseif not soloable(m, level) or (worth > 0 and townsfolk(m, input.faction)) then
+      elseif not soloable(m, level) or (worth > 0 and (townsfolk(m, input.faction) or ELITE[m.rank])) then
         c.deadly = true
       end
     end
