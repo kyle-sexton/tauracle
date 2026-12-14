@@ -130,10 +130,10 @@ local function held(step, e, st, ctx, zone)
   return back
 end
 
-local function openSteps(guides, ctx, st, hoisted, far)
+local function openSteps(guides, ctx, st, hoisted, far, current)
   local open, busy, waiting = {}, {}, {}
   for _, guide in ipairs(guides) do
-    if guide.from <= ctx.level or (guide.from <= ctx.level + ns.RoutePort.REALIGN_RED and (far or rankOf(guide, ctx.uiMapId) <= 1)) then
+    if guide.from <= ctx.level or (guide.from <= ctx.level + ns.RoutePort.REALIGN_RED and (far or (current and current.guide == guide.name) or rankOf(guide, ctx.uiMapId) <= 1)) then
       for _, step in ipairs(guide.steps) do
         local e = ns.RoutePort.Open(step, ctx, st, ctx.level)
         if e and held(step, e, st, ctx, placeOf(step, guide)) then
@@ -240,6 +240,10 @@ local function longGrind(level, st)
   return ns.RouteFill.LongGrind((needed or 0) - (into or 0), level)
 end
 
+local function nearlyThere(level, st)
+  return st.Xp ~= nil and st.CampNear ~= nil and not longGrind(level, st) and st:CampNear()
+end
+
 local function nextZone(list, here, ctx, st, far, opens)
   for _, z in ipairs(list) do if z.current then return z end end
   for _, z in ipairs(list) do if z.begun then return z end end
@@ -249,7 +253,7 @@ local function nextZone(list, here, ctx, st, far, opens)
   local rate, at = grindRate(ctx.level), world(ctx.uiMapId, ctx.x, ctx.y)
   local due = false
   for _, z in ipairs(list) do due = due or z.rank == DUE end
-  local best, most = nil, (due or (st.CampHere and not st:CampHere())) and -math.huge or 0
+  local best, most = nil, (due or (st.CampHere and not st:CampHere() and not nearlyThere(ctx.level, st))) and -math.huge or 0
   local function pick(least)
     for _, z in ipairs(list) do
       local worth, quests = zoneWorth(z, at, ctx.level, rate)
@@ -284,7 +288,7 @@ local function inOrder(list, from)
 end
 
 local function plan(guides, ctx, st, hoisted, current, far)
-  local open, busy, waiting = openSteps(guides, ctx, st, hoisted, far)
+  local open, busy, waiting = openSteps(guides, ctx, st, hoisted, far, current)
   local list, byZone, here = {}, {}, zoneOf(ctx.uiMapId)
   for _, o in ipairs(open) do
     if o.step ~= current and waits(o, guides, busy, st, here, ctx.level) then
@@ -304,8 +308,12 @@ local function plan(guides, ctx, st, hoisted, current, far)
     end
   end
   local z = nextZone(list, here, ctx, st, far, function() followUps(guides, ctx, st, byZone, busy, waiting) end)
-  if not z and not far and (longGrind(ctx.level, st) or (st.CampHere and not st:CampHere())) then return plan(guides, ctx, st, hoisted, current, true) end
-  return z and inOrder(z, world(ctx.uiMapId, ctx.x, ctx.y)) or {}, waiting, not z and #list > 0
+  local short = not z and nearlyThere(ctx.level, st)
+  if not z and not far and not short and (longGrind(ctx.level, st) or (st.CampHere and not st:CampHere())) then
+    local steps, later = plan(guides, ctx, st, hoisted, current, true)
+    return steps, later, not steps[1] and #list > 0
+  end
+  return z and inOrder(z, world(ctx.uiMapId, ctx.x, ctx.y)) or {}, waiting, not z and (short or #list > 0)
 end
 
 local function joined(first, lists, waiting)
@@ -463,7 +471,7 @@ function RouteSource:StepsFor(ctx)
   local lists = same and before.lists or byBand(guides, ctx, st)
   local result = { first = {}, steps = joined({}, lists, {}) }
   if planned then
-    result = checked(st, before.first, function(s) return order(guides, ctx, s, lists, before.step or before.trip) end)
+    result = checked(st, before.first, function(s) return order(guides, ctx, s, lists, (ctx.led == nil or ctx.led == "Aggregate") and (before.step or before.trip) or nil) end)
     if not result then return meanwhile(before, lists, ctx, st) end
   end
   cached = { data = d, faction = ctx.faction, level = ctx.level, planned = planned, key = key, lists = lists, first = result.first,

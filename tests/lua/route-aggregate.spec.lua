@@ -454,7 +454,7 @@ describe("Aggregate adapter", function()
       for q = 1, 3 do pays[q] = 900 end
       player.level = 31
       player.done[1] = true
-      expect(open(1)).to_equal({ "xp 32" })
+      expect(tostring(camp) .. open(1)[1]).to_equal(tostring(camp) .. "xp 32")
     end)
     for q = 1, 6 do pays[q] = nil end
   end)
@@ -605,7 +605,7 @@ describe("Aggregate adapter", function()
         local _, ctx = steps()
         ctx.state.CampHere = function() return player.camp end
         player.camp, player.level = true, 31
-        expect(open(1)).to_equal({ "xp 32" })
+        expect(tostring(camp) .. open(1)[1]).to_equal(tostring(camp) .. "xp 32")
         player.done[7], logIds = true, { 9 }
         expect(open(1)).to_equal({ "accept 2" })
         player.done[2], player.level = true, 30
@@ -632,6 +632,54 @@ describe("Aggregate adapter", function()
       return out
     end
     expect({ first(chain, 0), first(chain, 54000), first({ chain[1] }, 0) }).to_equal({ "accept 1", "xp 32", "xp 32" })
+  end)
+
+  local function farZone(uiMapId, count, player, body)
+    local list = {}
+    for q = 1, count do list[q], pays[q] = at("accept", q, uiMapId, 0.4 + q / 10), 100 end
+    pays[9] = 100
+    local ok, err = pcall(planned, { band(33, 36, uiMapId, list), band(30, 32, ASHENVALE, { at("accept", 9, ASHENVALE, 0.5) }) }, player, function(open, p, run)
+      local st = select(2, run()).state
+      st.CampHere, st.CampNear = function() return p.camp ~= false end, function() return true end
+      st.Xp = function() return p.into or 0, 55100 end
+      p.level = 31
+      body(open, p, run)
+    end)
+    pays[9] = nil
+    for q = 1, count do pays[q] = nil end
+    assert(ok, err)
+  end
+
+  it("keeps on to a zone on the other continent through zones on the way and as the grind gets short", function()
+    farZone(SILVERPINE, 3, { uiMapId = BARRENS }, function(open, p)
+      local out = { open(1)[1] }
+      p.uiMapId = ASHENVALE
+      out[2] = open(1)[1]
+      p.into, p.uiMapId = 54000, STONETALON
+      out[3] = open(1)[1]
+      expect(table.concat(out, ",")).to_equal("accept 1,accept 1,accept 1")
+    end)
+  end)
+
+  it("grinds out a level that is 40 kills or fewer away rather than cross the sea, camp on the map or near it", function()
+    for _, camp in ipairs({ true, false }) do
+      farZone(SILVERPINE, 2, { uiMapId = BARRENS, into = 54000, camp = camp, done = { [9] = true } }, function(open)
+        expect(tostring(camp) .. open(1)[1]).to_equal(tostring(camp) .. "xp 32")
+      end)
+    end
+  end)
+
+  it("drops a lead it chose while another source led", function()
+    planned({ band(28, 32, ASHENVALE, { at("accept", 1, ASHENVALE, 0.5) }), band(28, 32, BARRENS, { at("accept", 2, BARRENS, 0.5) }) },
+      { level = 30, uiMapId = ASHENVALE }, function(_, player, steps)
+        local source = ns.SourceAdapters.Aggregate.provides.RouteSource
+        local ctx = select(2, steps())
+        local function lead(uiMapId, led)
+          ctx.uiMapId, ctx.led = uiMapId, led
+          return ns.RoutePort.Current(source:StepsFor(ctx), ctx, ctx.state).elements[1].questId
+        end
+        expect({ lead(ASHENVALE, "RestedXP"), lead(BARRENS, "RestedXP"), lead(ASHENVALE, "Aggregate") }).to_equal({ 1, 2, 2 })
+      end)
   end)
 
   it("takes no quest that pays nothing, nor one that needs another zone and pays less than its trip or turns grey before he is back", function()

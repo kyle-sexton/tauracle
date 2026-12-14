@@ -180,6 +180,18 @@ end
 --- Sources are asked in plan order (RestedXP, then Aggregate); the first with a guide for the level and a step
 --- left wins, so the aggregate fills every level RestedXP has no guide for. `ctx` and `st` default to the player. The
 --- walk starts from ctx.mark, else the character's saved mark (Route:Mark; Route:Refresh saves where it stands).
+local function zoneOf(uiMapId) return uiMapId and (api.MapZone(uiMapId) or uiMapId) end
+
+local function finishes(step, ctx)
+  local c = ns.Plan:Character()
+  local route = type(c.route) == "table" and c.route or {}
+  if not route.questsFrom or route.questsFrom >= ctx.level then return false end
+  local p = step and step.variant == "aggregate" and step.point
+  if p and zoneOf(p.uiMapId) == zoneOf(ctx.uiMapId) then return true end
+  if step and ctx.uiMapId then route.questsFrom = nil end
+  return false
+end
+
 local function handsOver(steps, step, ctx, st)
   local Fill = ns.RouteFill
   local grind = Fill and step.variant ~= "aggregate" and Fill.Grind(step, ctx, st)
@@ -196,19 +208,28 @@ function Route:Current(ctx, st)
   if ctx.mode == "complete" or not ns.Sources then return nil end
   if ctx.mark == nil then ctx.mark = self:Mark(ctx.variant) or {} end
   if ctx.state == nil then ctx.state = st end
-  local grind
+  if st == state then ctx.led = self.ledBy or "none" end
+  local function leads(current)
+    if st == state then self.ledBy = current.provenance and current.provenance.sourceId end
+    return self:Prioritize(current, ctx, st)
+  end
+  local guided, finishing
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     if ns.RoutePort.Serves(answer.value, ctx.level) then
       local step, position, waiting, skipped, start = ns.RoutePort.Current(answer.value, ctx, st)
-      if step and not (grind and ns.RouteFill.Grind(step, ctx, st)) then
-        local current = { value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting,
-          skipped = skipped, start = start }
-        if grind or not handsOver(answer.value, step, ctx, st) then return self:Prioritize(current, ctx, st) end
-        grind = current
+      local current = step and { value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting,
+        skipped = skipped, start = start }
+      if current and not guided then
+        local own = step.variant == "aggregate"
+        finishing = not own and st == state and ns.Plan:Character().route and ns.Plan:Character().route.questsFrom and ns.Plan:Character().route.questsFrom < ctx.level
+        if own or not (finishing or handsOver(answer.value, step, ctx, st)) then return leads(current) end
+        guided = current
+      elseif current and not ns.RouteFill.Grind(step, ctx, st) and (not finishing or finishes(step, ctx)) then
+        return leads(current)
       end
     end
   end
-  return grind and self:Prioritize(grind, ctx, st)
+  return guided and leads(guided)
 end
 
 -- The saved route marks: TauracleCharacter.route.mark = { [variant] = { id = the step the route showed last, from = the
@@ -358,8 +379,6 @@ local function world(point)
   local x, y, inst = api.MapToWorld(point.uiMapId, point.x, point.y)
   return x and { x = x, y = y, inst = inst } or nil
 end
-
-local function zoneOf(uiMapId) return uiMapId and (api.MapZone(uiMapId) or uiMapId) end
 
 local function indoors() return api.Indoors and api.Indoors() or nil end
 
@@ -829,7 +848,7 @@ end
 
 local function campNear()
   local here = campHere()
-  if here or not camps.key then return here end
+  if here or not camps.key or not api.PlayerMapPosition() then return here end
   if camps.near == nil then
     local level, faction, player = api.PlayerLevel() or 1, api.PlayerFaction(), playerPoint()
     local data, zones, seen = ns.GeneratedAggregate, {}, {}
@@ -841,7 +860,7 @@ local function campNear()
       end
     end
     table.sort(zones, function(a, b) return a.d < b.d end)
-    camps.near = false
+    if zones[1] then camps.near = false end
     for _, z in ipairs(zones) do
       camps.near = campOn(z.uiMapId, 0.5, 0.5, level, faction) or false
       if camps.near then break end
@@ -851,6 +870,7 @@ local function campNear()
 end
 
 function state:CampHere() return campHere() ~= nil end
+function state:CampNear() return campNear() ~= nil end
 
 grindCamp = function(step)
   local e = step.elements and step.elements[1]
@@ -2226,7 +2246,7 @@ end
 
 function Route:Realignment(ctx)
   ctx = ctx or self:Context()
-  if ctx.mode == "complete" or not ns.Sources then return nil end
+  if ctx.mode == "complete" or not ns.Sources or self.ledBy == "Aggregate" then return nil end
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     local steps = answer.value
     if ns.RoutePort.Serves(steps, ctx.level) and not (steps[1] and steps[1].variant == "aggregate") then

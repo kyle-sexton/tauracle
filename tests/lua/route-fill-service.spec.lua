@@ -194,6 +194,39 @@ describe("Route service: a grind step filled with quests", function()
     expect({ short, long, kept, goesOn }).to_equal({ "grind", "quest", "quest", "grind" })
   end)
 
+  it("finishes the zone it quests in when the level comes partway, then goes back to the guide", function()
+    local sources, mapZone = ns.Sources, api.MapZone
+    api.MapZone = function(uiMapId) return uiMapId end
+    local function step(id, variant, uiMapId, element)
+      return { id = id, guide = id, index = 1, variant = variant, first = 1, top = 9, elements = { element }, guards = {}, warnings = {},
+        point = uiMapId and { uiMapId = uiMapId, x = 0.5, y = 0.5 } or nil }
+    end
+    local here = api.PlayerMapPosition()
+    local function lists(uiMapId)
+      return { { value = { step("guide", "standard", nil, { kind = "accept", questId = 904, text = "Accept" }) }, provenance = { sourceId = "RestedXP" } },
+        { value = { step("own", "aggregate", uiMapId, { kind = "accept", questId = 905, text = "Accept" }) }, provenance = { sourceId = "Aggregate" } } }
+    end
+    local answers, led = lists(here), {}
+    ns.Sources = setmetatable({ Answers = function(_, _, _, ctx) led[#led + 1] = ctx.led return answers end }, { __index = sources })
+    local out = {}
+    local ok, err = pcall(function()
+      ns.Settings:Set("routeGrindFill", false)
+      ns.Plan:Character().route = { questsFrom = (api.PlayerLevel() or 1) - 1 }
+      out[1] = Route:Current().value.id
+      out[2] = Route:Realignment() == nil
+      answers = lists(here + 1000)
+      out[3] = Route:Current().value.id
+      answers = lists(here)
+      out[4] = Route:Current().value.id
+      out[5] = led[#led]
+    end)
+    ns.Sources, api.MapZone = sources, mapZone
+    ns.Plan:Character().route = nil
+    reset(100)
+    assert(ok, err)
+    expect(out).to_equal({ "own", true, "guide", "guide", "RestedXP" })
+  end)
+
   it("shows the grind step when the setting is off", function()
     reset(100)
     ns.Settings:Set("routeGrindFill", false)
