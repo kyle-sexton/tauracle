@@ -77,6 +77,15 @@ describe("An authored grind step", function()
       expect(g and { g.toGo, g.need }).to_equal(c[6])
     end)
   end
+
+  it("names the next level when the target is more than one above, as the experience past it is not known", function()
+    local function reason(now)
+      local g = Fill.Grind({ elements = { { kind = "xp", level = 30 } } }, ctx, stateAt(now, 31027, 41400))
+      return Fill.Stop({ better = {}, best = { questId = 1, kind = "accept", name = "A" }, cover = 100 }, g).reason
+    end
+    expect(reason(28)).to_equal("needs level 30 (10373 to level 29); quests cover 100 xp")
+    expect(reason(29)).to_equal("needs level 30 (10373 to go); quests cover 100 xp")
+  end)
 end)
 
 local MOBS = {

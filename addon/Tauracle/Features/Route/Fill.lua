@@ -136,7 +136,7 @@ function Fill.Grind(step, ctx, state)
     toGo = now >= level and amount - (into or 0) or rest + amount
     need = (xp < 1) and string.format("needs %d%% into %d", math.floor(xp * 100), level) or string.format("needs %d xp into %d", xp, level)
   end
-  return { level = level, xp = xp, toGo = math.max(0, toGo), need = need }
+  return { level = level, xp = xp, toGo = math.max(0, toGo), need = need, firstTo = level > now + 1 and string.format("%d to level %d", rest, now + 1) or nil }
 end
 
 local function nearest(points, from, look)
@@ -332,7 +332,7 @@ end
 function Fill.Stop(plan, grind)
   local best = plan.best
   if not best then return nil end
-  local reason = string.format("%s (%d to go); quests cover %d xp", grind.need, grind.toGo, plan.cover)
+  local reason = string.format("%s (%s); quests cover %d xp", grind.need, grind.firstTo or string.format("%d to go", grind.toGo), plan.cover)
   local element = { kind = best.kind, questId = best.questId, text = "Instead of grinding: " .. best.name }
   local stop = ns.RoutePort.Inserted("tauracle:fill:" .. best.questId, "Instead of grinding", nil, reason, best.point, { element })
   local notes = {}
