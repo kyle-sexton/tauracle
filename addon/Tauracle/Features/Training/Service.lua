@@ -147,6 +147,7 @@ end
 
 function Training:Rows(level, ahead)
   level = level or api.PlayerLevel() or 0
+  if api.SpellBookUnread() then return {}, level end
   local class = api.PlayerClass()
   local rows = ask("SpellsFor", class, api.PlayerFaction(), level + (ahead or 0), api.PlayerRaceId()) or {}
   local index, pets, listed = rankIndex(class), ask("PetAbilities", class) or {}, {}
@@ -223,6 +224,7 @@ end
 --- Journal entry `trainer-skip` (why "superseded", spells "<id>><better id>; ...") says so each time that set changes.
 function Training:QuestTaught(level)
   level = level or api.PlayerLevel() or 0
+  if api.SpellBookUnread() then return {} end
   local class = api.PlayerClass()
   local index, out, superseded = rankIndex(class), {}, {}
   local rows
@@ -327,6 +329,7 @@ end
 function Training:RankUps(level)
   level = level or api.PlayerLevel() or 0
   local faction, out = api.PlayerFaction(), {}
+  if api.SpellBookUnread() then return out end
   for line, ranks in pairs(ask("RankUps") or {}) do
     local skill = api.SkillRank(line)
     if skill then
@@ -367,6 +370,7 @@ end
 function Training:WeaponSkills(level)
   level = level or api.PlayerLevel() or 0
   local out = {}
+  if api.SpellBookUnread() then return out end
   for _, w in ipairs(ask("WeaponSkills", api.PlayerClass(), api.PlayerFaction()) or {}) do
     if (w.level or 1) <= level and not hasWeapon(w.spellId) and not self:IsIgnored(w.spellId) then
       w.master, w.yards = nearest(w.masters)

@@ -42,6 +42,11 @@ local function learnedTop()
   return learned
 end
 
+function ClientApi.SpellBookUnread()
+  local book = C_SpellBook
+  return book ~= nil and book.GetNumSpellBookSkillLines ~= nil and next(learnedTop()) == nil
+end
+
 local TITLES = { Apprentice = 1, Journeyman = 2, Expert = 3, Artisan = 4 }
 
 local function rankOf(spellId)
