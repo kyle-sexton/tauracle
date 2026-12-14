@@ -1360,6 +1360,43 @@ local function toFinish(e, ctx, st)
   return false
 end
 
+local TALK = "Talk to "
+
+local function withoutTalk(text, name)
+  local from, to = string.find(text, TALK .. name, 1, true)
+  if not from then return text end
+  local rest = string.sub(text, to + 1)
+  if rest ~= "" and not string.find(rest, "^%.") and string.sub(rest, 1, #TALK + 1) ~= " " .. TALK then return text end
+  return (string.gsub(string.sub(text, 1, from - 1) .. string.gsub(rest, "^%.?%s*", ""), "%s+$", ""))
+end
+
+local function dealsNow(e, ctx, st, now)
+  local status = ns.RoutePort.Element(e, ctx, st)
+  return status == "open" or (status == "unfinished" and not (now and toFinish(e, ctx, st)))
+end
+
+local function stepText(step, ctx, st, now)
+  local text = step.text
+  for _, t in ipairs(text and step.elements or {}) do
+    local known, needed = false, false
+    for _, e in ipairs(t.kind == "target" and t.name and step.elements or {}) do
+      local info = (e.kind == "accept" or e.kind == "turnin") and questInfo(e.questId)
+      for _, id in ipairs(info and (e.kind == "accept" and info.starters or info.finishers) or {}) do
+        local npc = npcInfo(id)
+        if npc and npc.name == t.name then known, needed = true, needed or dealsNow(e, ctx, st, now) end
+      end
+    end
+    if known and not needed then text = withoutTalk(text, t.name) end
+  end
+  local parts = { text ~= "" and text or nil }
+  for _, advice in ipairs(step.advice or {}) do
+    local wanted = false
+    for _, q in ipairs(advice.questIds) do wanted = wanted or (st:InLog(q) and not st:Complete(q)) end
+    if wanted then parts[#parts + 1] = advice.text end
+  end
+  return #parts > 0 and table.concat(parts, " ") or nil
+end
+
 function Route:Aim(step, ctx)
   if not ns.RouteGuide then return nil end
   ctx = ctx or self:Context()
@@ -1711,7 +1748,7 @@ end
 function Route:View(step, ctx, st, waiting, note, now)
   ctx, st = ctx or self:Context(), st or state
   local parts = {}
-  if step.text then parts[1] = step.text end
+  parts[1] = stepText(step, ctx, st, now)
   if step.reason then parts[#parts + 1] = step.reason end
   local quests, unavailable, finish = {}, {}, nil
   for _, element in ipairs(step.elements) do

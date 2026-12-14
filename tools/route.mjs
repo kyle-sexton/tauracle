@@ -266,6 +266,26 @@ function dropLostTargets(step, quests, npcs) {
   if (step.text === undefined) delete step.text;
 }
 
+const singular = (word) => word.toLowerCase().replace(/s$/, '');
+
+export function adviceForOtherQuests(steps, quests) {
+  const inGuide = new Set(steps.flatMap((s) => s.elements.map((e) => e.questId)).filter(Boolean));
+  const collects = (id, noun) => (quests.get(id)?.objectives ?? []).some((o) => o.kind === 'item' && singular(o.name?.split(' ').at(-1) ?? '') === noun);
+  for (const step of steps) {
+    if (!step.text || step.textIf) continue;
+    const own = new Set(step.elements.map((e) => e.questId));
+    const kept = [];
+    for (const sentence of step.text.split(/(?<=[.!?])\s+/)) {
+      const noun = /\bhave \d+(?:-\d+)? ([a-z]+)\b/i.exec(sentence)?.[1];
+      const questIds = noun ? [...inGuide].filter((id) => collects(id, singular(noun))) : [];
+      if (questIds.length && !questIds.some((id) => own.has(id))) (step.advice ??= []).push({ text: sentence, questIds });
+      else kept.push(sentence);
+    }
+    if (step.advice) step.text = kept.join(' ') || undefined;
+  }
+  return steps;
+}
+
 export function completeTargets(steps, quests, npcs, faction, frames) {
   const side = { Horde: 'H', Alliance: 'A' }[faction];
   const ours = (n) => n && (!side || !n.friendly || n.friendly.includes(side));
@@ -840,6 +860,7 @@ export function compileRoutes(rxpDir, { zones, questIds, quests, sides, frames, 
       if (quests && sides) sideQuests(guide, quests, sides);
       if (quests && frames && spawnsNear) relabelSteps(guide.steps, quests, frames, spawnsNear, questieNear);
       if (quests && npcs && frames) completeTargets(guide.steps, quests, npcs, guide.faction, frames);
+      if (quests) adviceForOtherQuests(guide.steps, quests);
       guide.steps = placeSticky(guide.steps);
       guide.steps.forEach((s, i) => {
         delete s.unresolvedZone;

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { compileGuideText, completeTargets, keepKnownQuests } from '../tools/route.mjs';
+import { adviceForOtherQuests, compileGuideText, completeTargets, keepKnownQuests } from '../tools/route.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
 
 const root = join(import.meta.dirname, '..');
@@ -47,6 +47,21 @@ test('a giver named only for a dropped quest leaves the step with it, one who gi
   completeTargets(guide.steps, quests, new Map([[10, { id: 10, name: 'Rau', points: [] }]]), 'Horde', { toWorld: () => null });
   assert.deepEqual(guide.steps.map((s) => [s.text, ...s.elements.filter((e) => e.kind === 'target')]),
     [['Accept quests. Accept at Wanted Poster'], ['Talk to Rau', { kind: 'target', name: 'Rau' }]]);
+});
+
+test('a sentence about the items of another quest of the guide is kept apart from the step text, with that quest', () => {
+  const eggs = new Map([[1, { id: 1, objectives: [{ kind: 'item', name: 'Highperch Wyvern Egg' }] }], [2, { id: 2, objectives: [] }]]);
+  const guide = guideOf([
+    ['>>Start it when ready. Try to have 5-6 eggs before starting. Talk to Rau', '.accept 2 >> Accept B'],
+    ['>>Make sure you have 10 eggs.', '.complete 1,1'],
+    ['>>You have 45 minutes to finish.', '.accept 2'],
+  ]);
+  adviceForOtherQuests(guide.steps, eggs);
+  assert.deepEqual(guide.steps.map((s) => [s.text, s.advice]), [
+    ['Start it when ready. Talk to Rau', [{ text: 'Try to have 5-6 eggs before starting.', questIds: [1] }]],
+    ['Make sure you have 10 eggs.', undefined],
+    ['You have 45 minutes to finish.', undefined],
+  ]);
 });
 
 test('dropped steps keep their labels: a step the compiler leaves out for its variant (#hardcore on a standard route) gives its label on too', () => {

@@ -108,6 +108,52 @@ describe("A route step that collects an item", function()
   end)
 end)
 
+describe("Step text for quests already finished", function()
+  local NPCS = { [3139] = { id = 3139, name = "Gar'Thok", points = {} }, [3140] = { id = 3140, name = "Lar Prowltusk", points = {} } }
+  local done = {}
+  local function text(words, elements, extra)
+    local s = { id = "x#1", guide = "x", index = 1, elements = elements, guards = {}, warnings = {}, text = words }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    return route:View(s, ctx, nil, nil, nil, true).text
+  end
+  local function with(fn)
+    local completed, ask, q786, q850 = api.IsQuestCompleted, ns.Sources.Ask, QUESTS[786], QUESTS[850]
+    QUESTS[786].finishers, QUESTS[850].finishers = { 3140 }, { 3139 }
+    api.IsQuestCompleted = function(q) return done[q] == true end
+    api.IsQuestComplete = function() return true end
+    ns.Sources.Ask = function(self, port, method, id)
+      if method == "Npc" then return NPCS[id] and { value = NPCS[id] } or nil end
+      return ask(self, port, method, id)
+    end
+    fn()
+    api.IsQuestCompleted, ns.Sources.Ask, q786.finishers, q850.finishers = completed, ask, nil, nil
+    api.IsQuestComplete = function() return false end
+  end
+  local BOTH = { { kind = "target", name = "Lar Prowltusk" }, { kind = "turnin", questId = 786, text = "Turn in Thwarting Kolkar Aggression" },
+    { kind = "target", name = "Gar'Thok" }, { kind = "turnin", questId = 850, text = "Turn in Kolkar Leaders" } }
+
+  it("sends the player to no NPC whose quests on the step are done", function()
+    with(function()
+      expect(string.find(text("Talk to Lar Prowltusk Talk to Gar'Thok", BOTH), "Talk to Lar Prowltusk Talk to Gar'Thok", 1, true)).to_equal(1)
+      done[786] = true
+      local shown = text("Talk to Lar Prowltusk Talk to Gar'Thok", BOTH)
+      expect(string.find(shown, "Lar Prowltusk", 1, true)).to_be_nil()
+      expect(string.find(shown, "Talk to Gar'Thok", 1, true)).to_equal(1)
+      expect(string.find(text("Talk to Lar Prowltusk on the beach", BOTH), "Talk to Lar Prowltusk on the beach", 1, true)).to_equal(1)
+      done[786] = nil
+    end)
+  end)
+
+  it("keeps the guide's advice for another quest only while that quest is in the log and unfinished", function()
+    local advice = { advice = { { text = "Try to have 5-6 eggs before starting.", questIds = { 786 } } } }
+    local collect = { { kind = "complete", questId = 850, objective = 1, text = "Barak's Head" } }
+    expect(string.find(text("Start it when ready.", collect, advice), "Try to have 5-6 eggs", 1, true) ~= nil).to_equal(true)
+    with(function()
+      expect(string.find(text("Start it when ready.", collect, advice), "eggs", 1, true)).to_be_nil()
+    end)
+  end)
+end)
+
 describe("A turn-in whose quest is not finished", function()
   local log = { { fulfilled = 0, required = 1, finished = false } }
   local before = api.QuestObjectives
