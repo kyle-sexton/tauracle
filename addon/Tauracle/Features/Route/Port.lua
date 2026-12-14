@@ -195,7 +195,10 @@ end
 function Port.StartText(item, held)
   local name, from = item.name or "the item", item.from and item.from[1]
   if held or not (from and from.name) or from.kind == "quest" then return "Use " .. name end
-  return string.format("%s %s, loot and use %s", from.kind == "object" and "Open" or "Kill", from.name, name)
+  if from.kind == "object" and from.name == name then return "Loot and use " .. name end
+  local second = item.from[2] and item.from[2].name
+  local who = from.name .. (#item.from > 2 and " or others" or second and (" or " .. second) or "")
+  return string.format("%s %s, loot and use %s", from.kind == "object" and "Open" or "Kill", who, name)
 end
 
 function Port.FinishText(turnInText) return "Finish " .. string.gsub(turnInText, "^Turn in ", "") end
