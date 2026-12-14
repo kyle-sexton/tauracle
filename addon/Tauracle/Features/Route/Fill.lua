@@ -237,7 +237,7 @@ local function candidate(q, kind, info, input)
   local look, talk = input.look, ns.RoutePort.REALIGN_WORK
   local seconds, xp, first, here, moved = 0, look.xp(q) or 0, nil, input.player, 0
   local worst
-  if xp <= 0 then return nil end
+  if xp <= 0 or (kind == "accept" and info.startItem) then return nil end
   local function go(points)
     local p, w, s = nearest(points, here, look)
     if not p or (not first and input.reach and s > input.reach) then return false end

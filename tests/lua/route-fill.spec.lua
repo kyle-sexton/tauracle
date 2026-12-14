@@ -183,6 +183,15 @@ describe("Quests that fill a grind step, by experience per minute (7 yd/s on foo
     end)
   end
 
+  it("weighs no quest that only an item starts, unless it is in the log", function()
+    local quest = { id = 1, name = "The Harvester", starts = { at(1, 0) }, ends = { at(2, 0) }, objectives = {} }
+    local drop = { id = 1, name = "The Harvester", starts = { at(1, 0) }, ends = { at(2, 0) }, objectives = {}, startItem = { id = 5138, name = "Harvester's Head" } }
+    local where = { look = look(), player = { x = 0, y = 0, inst = 1 }, ctx = ctx, killSeconds = 30 }
+    expect(Fill.Candidate(1, "accept", quest, where) ~= nil).to_equal(true)
+    expect(Fill.Candidate(1, "accept", drop, where)).to_be_nil()
+    expect(Fill.Candidate(1, "complete", drop, where) ~= nil).to_equal(true)
+  end)
+
   it("weighs held, grey, other-continent, not-doable and out-of-band quests not at all", function()
     local seen = {}
     for _, c in ipairs(Fill.Plan(input(), nil).all) do seen[#seen + 1] = c.questId end
