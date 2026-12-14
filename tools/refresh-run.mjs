@@ -235,9 +235,10 @@ export function alertBody({ ok = false, date, steps, tests, held, notes = [], lo
 }
 
 /** When the last run in `logText` started, if it never reached an end (a closed window, a crash, a power cut), else null. */
-export function cutOffRun(logText) {
+export function cutOffRun(logText, pid = null) {
   const runs = logText.split(new RegExp(`(?=^${RUN_MARK})`, 'm')).filter((r) => r.startsWith(RUN_MARK));
-  const at = runs.findLastIndex((r) => !/^\S+ (paused|lock) /m.test(r));
+  const own = (r) => pid !== null && /^\S+ lock waits/m.test(r) && r.split('\n')[0].trimEnd().endsWith(` pid=${pid}`);
+  const at = runs.findLastIndex((r) => !own(r) && !/^\S+ (paused|lock (?!waits)) ?/m.test(r));
   if (at < 0 || /^\S+ (done code=|crashed:)/m.test(runs.slice(at).join(''))) return null;
   return runs[at].slice(RUN_MARK.length).split(' ')[0];
 }
@@ -1223,7 +1224,7 @@ if (import.meta.main) {
       await alarm('lock');
       process.exitCode = 1;
     } else {
-      const cutOff = existsSync(logPath) ? cutOffRun(readFileSync(logPath, 'utf8')) : null;
+      const cutOff = existsSync(logPath) ? cutOffRun(readFileSync(logPath, 'utf8'), process.pid) : null;
       process.exitCode = (await runRefresh({ emit, deadline, cutOff })).code;
     }
   } catch (error) {

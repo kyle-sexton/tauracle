@@ -182,13 +182,18 @@ end
 --- walk starts from ctx.mark, else the character's saved mark (Route:Mark; Route:Refresh saves where it stands).
 local function zoneOf(uiMapId) return uiMapId and (api.MapZone(uiMapId) or uiMapId) end
 
-local function finishes(step, ctx)
+local function questing()
   local c = ns.Plan:Character()
-  local route = type(c.route) == "table" and c.route or {}
-  if not route.questsFrom or route.questsFrom >= ctx.level then return false end
-  local p = step and step.variant == "aggregate" and step.point
-  if p and zoneOf(p.uiMapId) == zoneOf(ctx.uiMapId) then return true end
-  if step and ctx.uiMapId then route.questsFrom = nil end
+  c.route = type(c.route) == "table" and c.route or {}
+  return c.route
+end
+
+local function stepZone(step) return step.point and zoneOf(step.point.uiMapId) or nil end
+
+local function finishes(step, ctx, st)
+  local route = questing()
+  if not ns.RouteFill.Grind(step, ctx, st) and stepZone(step) and stepZone(step) == route.questsZone then return true end
+  route.questsFrom, route.questsZone = nil, nil
   return false
 end
 
@@ -197,10 +202,9 @@ local function handsOver(steps, step, ctx, st)
   local grind = Fill and step.variant ~= "aggregate" and Fill.Grind(step, ctx, st)
   if not grind or ns.RoutePort.Serves(steps, grind.level + 1) then return false end
   if st ~= state then return Fill.LongGrind(grind.toGo, ctx.level) end
-  local c = ns.Plan:Character()
-  c.route = type(c.route) == "table" and c.route or {}
-  if Fill.LongGrind(grind.toGo, ctx.level) then c.route.questsFrom = ctx.level end
-  return c.route.questsFrom == ctx.level
+  local route = questing()
+  if Fill.LongGrind(grind.toGo, ctx.level) then route.questsFrom = ctx.level end
+  return route.questsFrom == ctx.level
 end
 
 function Route:Current(ctx, st)
@@ -221,10 +225,15 @@ function Route:Current(ctx, st)
         skipped = skipped, start = start }
       if current and not guided then
         local own = step.variant == "aggregate"
-        finishing = not own and st == state and ns.Plan:Character().route and ns.Plan:Character().route.questsFrom and ns.Plan:Character().route.questsFrom < ctx.level
-        if own or not (finishing or handsOver(answer.value, step, ctx, st)) then return leads(current) end
+        local over = not own and handsOver(answer.value, step, ctx, st)
+        local from = not own and st == state and questing().questsFrom
+        finishing = not over and from and from < ctx.level
+        if not (over or finishing) then return leads(current) end
         guided = current
-      elseif current and not ns.RouteFill.Grind(step, ctx, st) and (not finishing or finishes(step, ctx)) then
+      elseif current and finishing then
+        if finishes(step, ctx, st) then return leads(current) end
+      elseif current and not ns.RouteFill.Grind(step, ctx, st) then
+        if st == state then questing().questsZone = stepZone(step) end
         return leads(current)
       end
     end

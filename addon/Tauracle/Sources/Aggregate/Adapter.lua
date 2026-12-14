@@ -462,7 +462,7 @@ function RouteSource:StepsFor(ctx)
   local closed = before.step and not ns.RoutePort.Open(before.step, ctx, st, ctx.level)
   if before.planned and not ctx.uiMapId and before.level == ctx.level and not closed then return before.steps end
   local key = tostring(ctx.uiMapId) .. "|" .. tostring(ctx.level) .. "|" .. tostring(st.HoldLimit and st:HoldLimit())
-    .. "|" .. begunAway(guides, ctx.uiMapId, ctx.level, st)
+    .. "|" .. begunAway(guides, ctx.uiMapId, ctx.level, st) .. "|" .. tostring(ctx.level ~= nil and longGrind(ctx.level, st))
   local log = api.QuestLogIds()
   table.sort(log)
   log = table.concat(log, ",")

@@ -447,7 +447,10 @@ test('a run that stopped before its end is found in the log and named on the iss
   assert.equal(cutOffRun(ended + cut), '2026-12-14T10:00:00.000Z');
   const block = (time, line) => `== run 2026-12-14T${time}.000Z pid=9\n2026-12-14T${time}.500Z ${line}\n`;
   assert.equal(cutOffRun(cut + block('11:00:00', 'paused until 2026-12-15')), '2026-12-14T10:00:00.000Z');
-  assert.equal(cutOffRun(cut + block('11:00:00', 'lock waits: pid 1 holds it') + '2026-12-14T11:30:00.000Z done code=0\n'), null);
+  const waits = block('11:00:00', 'lock waits: pid 1 holds it');
+  assert.equal(cutOffRun(`${cut}${waits}2026-12-14T11:30:00.000Z done code=0\n`, 9), null);
+  assert.equal(cutOffRun(ended + waits, 10), '2026-12-14T11:00:00.000Z');
+  assert.equal(cutOffRun(ended + waits, 9), null);
   const { calls, deps } = sandbox(t);
   await runRefresh({ ...deps, cutOff: cutOffRun(ended + cut) });
   const created = ghCalls(calls).find((c) => c.args.slice(0, 2).join(' ') === 'issue create');

@@ -454,7 +454,7 @@ describe("Aggregate adapter", function()
       for q = 1, 3 do pays[q] = 900 end
       player.level = 31
       player.done[1] = true
-      expect(tostring(camp) .. open(1)[1]).to_equal(tostring(camp) .. "xp 32")
+      expect(open(1)).to_equal({ "xp 32" })
     end)
     for q = 1, 6 do pays[q] = nil end
   end)
@@ -605,7 +605,7 @@ describe("Aggregate adapter", function()
         local _, ctx = steps()
         ctx.state.CampHere = function() return player.camp end
         player.camp, player.level = true, 31
-        expect(tostring(camp) .. open(1)[1]).to_equal(tostring(camp) .. "xp 32")
+        expect(open(1)).to_equal({ "xp 32" })
         player.done[7], logIds = true, { 9 }
         expect(open(1)).to_equal({ "accept 2" })
         player.done[2], player.level = true, 30

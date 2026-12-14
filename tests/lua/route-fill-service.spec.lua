@@ -201,7 +201,7 @@ describe("Route service: a grind step filled with quests", function()
       return { id = id, guide = id, index = 1, variant = variant, first = 1, top = 9, elements = { element }, guards = {}, warnings = {},
         point = uiMapId and { uiMapId = uiMapId, x = 0.5, y = 0.5 } or nil }
     end
-    local here = api.PlayerMapPosition()
+    local here = 1411
     local function lists(uiMapId)
       return { { value = { step("guide", "standard", nil, { kind = "accept", questId = 904, text = "Accept" }) }, provenance = { sourceId = "RestedXP" } },
         { value = { step("own", "aggregate", uiMapId, { kind = "accept", questId = 905, text = "Accept" }) }, provenance = { sourceId = "Aggregate" } } }
@@ -211,7 +211,7 @@ describe("Route service: a grind step filled with quests", function()
     local out = {}
     local ok, err = pcall(function()
       ns.Settings:Set("routeGrindFill", false)
-      ns.Plan:Character().route = { questsFrom = (api.PlayerLevel() or 1) - 1 }
+      ns.Plan:Character().route = { questsFrom = (api.PlayerLevel() or 1) - 1, questsZone = 1411 }
       out[1] = Route:Current().value.id
       out[2] = Route:Realignment() == nil
       answers = lists(here + 1000)
@@ -219,12 +219,13 @@ describe("Route service: a grind step filled with quests", function()
       answers = lists(here)
       out[4] = Route:Current().value.id
       out[5] = led[#led]
+      out[6] = ns.Plan:Character().route.questsFrom == nil
     end)
     ns.Sources, api.MapZone = sources, mapZone
     ns.Plan:Character().route = nil
     reset(100)
     assert(ok, err)
-    expect(out).to_equal({ "own", true, "guide", "guide", "RestedXP" })
+    expect(out).to_equal({ "own", true, "guide", "guide", "RestedXP", true })
   end)
 
   it("shows the grind step when the setting is off", function()
