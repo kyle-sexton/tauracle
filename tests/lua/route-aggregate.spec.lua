@@ -96,7 +96,7 @@ registry:Register(ns.SourceAdapters.Aggregate)
 registry:Register(ns.SourceAdapters.RestedXP)
 local pays = {}
 registry:Register({ id = "Pay", trust = "verified", probe = function() return true end,
-  provides = { QuestSource = { Xp = function(_, q) return { xp = pays[q] or 20000, level = 60 } end } } })
+  provides = { QuestSource = { Xp = function(_, q) return pays[q] ~= false and { xp = pays[q] or 20000, level = 60 } or nil end } } })
 registry:Load()
 ns.Sources = registry
 
@@ -564,6 +564,46 @@ describe("Aggregate adapter", function()
       pays[3] = nil
       expect(first).to_equal({ "accept 4" })
     end)
+  end)
+
+  it("takes a quest whose pay the data does not know where he stands", function()
+    pays[1] = false
+    planned({ band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5) }) }, { level = 30, uiMapId = BARRENS }, function(open)
+      local first = open(1)
+      pays[1] = nil
+      expect(first).to_equal({ "accept 1" })
+    end)
+  end)
+
+  it("goes to a mount quest before any other zone, whatever it pays, and not back for its unfinished work", function()
+    local guides = {
+      band(30, 32, DUROTAR, { at("accept", 1, DUROTAR, 0.5) }),
+      band(30, 32, SILVERPINE, { at("accept", 2, SILVERPINE, 0.5, { mount = true }), at("complete", 2, SILVERPINE, 0.5, { mount = true }) }),
+    }
+    pays[2] = 0
+    planned(guides, { level = 30, uiMapId = BARRENS }, function(open) expect(open(1)).to_equal({ "accept 2" }) end)
+    planned(guides, { level = 30, uiMapId = BARRENS, log = { [2] = true } }, function(open) expect(open(1)).to_equal({ "accept 1" }) end)
+    pays[2] = nil
+  end)
+
+  it("stays to grind only where there is a camp, and plans again when the quest log changes", function()
+    local logIds, saved = {}, api.QuestLogIds
+    api.QuestLogIds = function() return logIds end
+    pays[1] = 100
+    planned({ band(30, 32, DUROTAR, { at("accept", 1, DUROTAR, 0.5), at("accept", 2, DUROTAR, 0.2, { guards = { { kind = "anyTurnedIn", questIds = { 7 } } } }) }) },
+      { level = 30, uiMapId = BARRENS }, function(open, player, steps)
+        local _, ctx = steps()
+        ctx.state.CampHere = function() return player.camp end
+        player.camp, player.level = true, 31
+        expect(open(1)).to_equal({ "xp 32" })
+        player.done[7], logIds = true, { 9 }
+        expect(open(1)).to_equal({ "accept 2" })
+        player.done[2], player.level = true, 30
+        expect(open(1)).to_equal({ "xp 31" })
+        player.camp, player.level = false, 31
+        expect(open(1)).to_equal({ "accept 1" })
+      end)
+    pays[1], api.QuestLogIds = nil, saved
   end)
 
   it("takes no quest that pays nothing, nor one that needs another zone and pays less than its trip or turns grey before he is back", function()

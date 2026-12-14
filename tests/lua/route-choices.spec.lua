@@ -39,7 +39,7 @@ TauracleCharacter = {}
 ns.Journal:Init()
 ns.Settings:Use(ns.SettingsAdapters.Memory.New())
 ns.Sources = ns.SourceRegistry.New()
-ns.Sources:Register({ id = "Seed", trust = "unverified", probe = function() return true end, provides = { SpotSource = {
+ns.Sources:Register({ id = "Seed", trust = "unverified", probe = function() return true end, provides = { QuestSource = { Quest = function(_, q) return { name = "Quest " .. q } end }, SpotSource = {
   Hints = function(_, q) if q == 747 then return { "The boars are behind the hut" } end end,
 } } })
 ns.Sources:Load()
@@ -122,7 +122,7 @@ describe("Skipping and leaving out", function()
     expect(TauracleCharacter.route.skipped).to_equal({ ["747:a"] = true })
     expect(refreshed).to_equal(before + 1)
     local s = section("Set aside on the route")
-    expect(s.lines).to_equal({ "1 step skipped." })
+    expect(s.lines).to_equal({ "1 step skipped: Quest 747." })
     W:Run(action(s, "Unskip all"))
     expect(TauracleCharacter.route.skipped).to_equal({})
     expect(section("Set aside on the route")).to_be_nil()

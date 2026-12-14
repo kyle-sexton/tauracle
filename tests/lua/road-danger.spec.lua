@@ -107,6 +107,32 @@ describe("The warning for mobs on the line to the arrow", function()
     end)
   end
 
+  it("leaves out what stands at the arrow: the step's own target", function()
+    expect(told(at(4, 0.8), 800)).to_be_nil()
+  end)
+
+  it("is drawn again when he walks up to it and when he has passed it, the arrow unmoved", function()
+    local Route, drawn = ns.Facade.Route, 0
+    told(at(1, 2.4, 2.41), 3000)
+    local x, plan = 0, { key = "step", arrow = { instance = 1, x = 3000, y = 0 } }
+    api.PlayerWorldPosition = function() return x, 0, 1 end
+    api.MapSize = function() return 1000, 1000 end
+    local toMap, guide, death, nearby, draw = api.WorldToMap, Route.Guide, Route.Death, Route.NearbyFlight, Route.Draw
+    api.WorldToMap = function(_, wx) return wx / 4000, 0 end
+    ns.Mobs.Near = function(_, _, mx) return math.abs(mx * 4000 - 2400) < 40 and at(1, 0.4, 0.41) or {} end
+    Route.Guide, Route.Death, Route.NearbyFlight = function() return plan end, function() end, function() return false end
+    Route.Draw = function(self, _, p) drawn, self.guideKey, self.drawnRoad = drawn + 1, p.key, self:RoadDanger(p) end
+    Route.current = { value = {} }
+    local counts = {}
+    for i, at in ipairs({ 0, 500, 1200, 1300, 2600 }) do
+      x = at
+      Route:Follow()
+      counts[i] = drawn
+    end
+    Route.Guide, Route.Death, Route.NearbyFlight, Route.Draw, Route.current, api.WorldToMap = guide, death, nearby, draw, nil, toMap
+    expect(counts).to_equal({ 1, 1, 2, 2, 3 })
+  end)
+
   it("says nothing on a walk shorter than 150 yards", function()
     expect(told(at(1, 0.05, 0.06), 140)).to_be_nil()
   end)

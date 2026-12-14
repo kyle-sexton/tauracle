@@ -796,9 +796,8 @@ local function grindRate(level, faction, spot)
 end
 
 local camps = {}
-grindCamp = function(step)
-  local e = step.elements and step.elements[1]
-  if not (e and e.kind == "xp" and #step.elements == 1 and ns.RouteFill and ns.Mobs) then return nil end
+local function campHere()
+  if not (ns.RouteFill and ns.Mobs) then return nil end
   local uiMapId, x, y = api.PlayerMapPosition()
   if not (uiMapId and x and y) then return nil end
   local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
@@ -810,6 +809,14 @@ grindCamp = function(step)
       risky = function(p) return ns.ThreatHolds ~= nil and ns.ThreatHolds:Nearby(p, level, faction) ~= nil end }) }
   end
   return camps.camp
+end
+
+function state:CampHere() return campHere() ~= nil end
+
+grindCamp = function(step)
+  local e = step.elements and step.elements[1]
+  if not (e and e.kind == "xp" and #step.elements == 1) or ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld) then return nil end
+  return campHere()
 end
 
 local function grindText(step, ctx)
@@ -2003,7 +2010,7 @@ local road = {}
 local function roadGroups(from, to, yards, uiMapId, level, faction)
   local w, h = api.MapSize(uiMapId)
   local groups, best = {}, nil
-  for at = 0, w and h and math.min(yards, ROAD.look) or -1, ROAD.step do
+  for at = 0, w and h and math.min(yards - ROAD.near, ROAD.look) or -1, ROAD.step do
     local x, y = api.WorldToMap(from.inst, from.x + (to.x - from.x) * at / yards, from.y + (to.y - from.y) * at / yards, uiMapId)
     for _, s in ipairs(x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 and ns.Mobs:Near(uiMapId, x, y, ROAD.near / w, ROAD.near / h) or {}) do
       local m = ns.Mobs:Mob(s.npcId)
@@ -2295,12 +2302,13 @@ local function viewNow(self, current)
 end
 
 function Route:Draw(current, plan)
-  self.guideKey, self.plan = plan and plan.key or nil, plan
+  self.guideKey, self.plan, self.drawnRoad = plan and plan.key or nil, plan, nil
   local view = viewNow(self, current)
   self.drawnText = view and view.text
   if view and plan then
     view.travel, view.leg, view.aim, view.aimBrief = plan.text, plan.kind, plan.aim, plan.aimBrief
-    view.careful = roadFirst(view.careful, self:RoadDanger(plan))
+    self.drawnRoad = self:RoadDanger(plan)
+    view.careful = roadFirst(view.careful, self.drawnRoad)
   end
   ns.RouteLine:Show(view)
   local target = plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil
@@ -2336,7 +2344,7 @@ function Route:Follow()
   end
   local plan = self:Death(current) or self:Guide(current.value)
   local nearMoved = self:NearbyFlight(current)
-  if nearMoved or (plan and plan.key or nil) ~= self.guideKey then self:Draw(current, plan) end
+  if nearMoved or (plan and plan.key or nil) ~= self.guideKey or (plan and self:RoadDanger(plan) ~= self.drawnRoad) then self:Draw(current, plan) end
 end
 
 --- The flight master near the player whose path the character lacks (Flights:Nearby, under `routeFlightPaths`), on the

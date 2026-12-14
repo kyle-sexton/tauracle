@@ -2115,6 +2115,7 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
     const carried = carryAcross(guides, continentOf, rank, (step) => Boolean(byId.get(questOf(step))?.group));
     for (const g of guides) {
       for (const step of g.steps) {
+        if (facts.quests.get(questOf(step))?.mount) step.mount = true;
         if (!forAbility.has(questOf(step))) continue;
         step.ability = true;
         step.chain = [...chainOf.get(questOf(step))].sort((a, b) => a - b);

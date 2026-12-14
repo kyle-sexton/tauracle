@@ -146,8 +146,8 @@ function Choices:Sections(step, hints, zoneName, realign)
   for k in pairs(self:Skipped()) do
     skipped = skipped + 1
     local id = tonumber(string.match(k, "^(%d+):"))
-    local info = id and ns.Quests and ns.Quests:Info(id)
-    if info and info.name then named[#named + 1] = info.name end
+    local answer = id and ns.Sources:Ask("QuestSource", "Quest", id)
+    if answer and answer.value and answer.value.name then named[#named + 1] = answer.value.name end
   end
   table.sort(named)
   if skipped > 0 then
