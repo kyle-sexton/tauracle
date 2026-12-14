@@ -226,7 +226,7 @@ describe("Gathering tab", function()
   it("shows each skill, and node counts only for trained professions, plus chests", function()
     local sections = M.Gathering({ mining = 75, herbalism = 0, fishing = 0 }, { ore = 12, herb = 30, container = 3 }, "The Barrens")
     expect(sections[1].lines).to_equal({ "Mining 75", "Herbalism: not trained", "Fishing: not trained" })
-    expect(sections[2]).to_equal({ title = "On The Barrens", lines = { "Mining nodes: 12", "Chests: 3" } })
+    expect(sections[2]).to_equal({ title = "On The Barrens", lines = { "Mining nodes you can use: 12", "Chests: 3" } })
   end)
 end)
 

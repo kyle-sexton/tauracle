@@ -276,6 +276,12 @@ local function keySet(class, rows, quests)
   for _, q in ipairs(quests) do
     for _, s in ipairs(q.gates or {}) do if key[s.spellId] then key[q.spellId] = true end end
   end
+  local build = ns.Plan:Get().talentBuild or {}
+  local takes = {}
+  for _, step in ipairs(build) do takes[step.talent] = true end
+  for _, s in ipairs(rows) do
+    if #build > 0 and s.requiredTalentId and not takes[api.SpellName(s.requiredTalentId)] then key[s.spellId] = nil end
+  end
   return key
 end
 
@@ -576,7 +582,8 @@ local function waitNotes(s, index)
   if s.status == "talent" then return { "needs the talent " .. spellName(s.requiredTalentId) } end
   local out = {}
   for _, id in ipairs(s.requiredIds or {}) do
-    if not known(id, index) then out[#out + 1] = "needs " .. spellName(id) end
+    local rank = api.SpellSubtext(id)
+    if not known(id, index) then out[#out + 1] = "needs " .. spellName(id) .. (rank and string.find(rank, "^Rank %d") and " (" .. rank .. ")" or "") end
   end
   return out
 end

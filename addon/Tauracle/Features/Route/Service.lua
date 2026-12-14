@@ -936,12 +936,13 @@ function Route:Prioritize(current, ctx, st)
   local maps, at = {}, current.value.point
   if ctx.uiMapId then maps[ctx.uiMapId] = true end
   if at and at.uiMapId then maps[at.uiMapId] = true end
+  local unlearned = flightPaths and ns.Flights:Unlearned(fpAhead(current.steps, current.position)) or {}
   local input = { stops = stops, classQuests = classQuests, turnIns = turnIns, training = p, player = player,
     step = world(self:Point(current.value)), named = namedFrom(current.steps, current.position), trainers = {}, quests = {},
     turnins = turnIns and finished(player, ctx.skipped) or {}, work = turnIns and openWork(player, current, ctx, w) or {}, goal = ns.Plan:Goal(),
     red = red,
     flightPaths = flightPaths,
-    unlearned = flightPaths and ns.Flights:Unlearned(fpAhead(current.steps, current.position)) or {},
+    unlearned = unlearned, learn = flightPaths and self:LearnStop(self:Point(current.value), unlearned) or nil,
     shown = self.current and self.current.inserted and self.current.value.id or nil,
     maps = maps, level = ctx.level, mapLevel = mapLevelOf(current.steps), farFlights = {} }
   if stops or classQuests then input.hearth = { ready = api.HearthReady() == true, place = api.BindLocation() } end
@@ -1570,17 +1571,15 @@ function Route:Flight(step, point)
   if not m then return nil, best end
   local place = #m.names == 1 and string.match(m.names[1], "^%s*([^,]-)%s*,") or m.zone or "?"
   local to = dest.names[1]
-  return { kind = "flight", to = to, arrow = { instance = m.world.inst, x = m.world.x, y = m.world.y },
+  return { kind = "flight", to = to, zone = masterZone(m), arrow = { instance = m.world.inst, x = m.world.x, y = m.world.y },
     text = string.format("Fly to %s from %s, %s", (step.fly and step.fly.town) or string.match(to, "^%s*([^,]-)%s*,") or to, m.name, place),
     key = string.format("flight:%s:%s:%.1f:%.1f", tostring(m.id), to, m.world.x, m.world.y) }, best
 end
 
 local function townOf(m) return string.match(m.names[1], "^%s*([^,]-)%s*,") or m.names[1] end
 
-function Route:Voyage(point, seconds)
+local function tripOver(point, lacking)
   local player, target = origin(), world(point)
-  if not (player and target and ns.RouteGuide) then return nil end
-  if player.inst == target.inst and (seconds or 0) <= Route.RIDE_SECONDS then return nil end
   local F, data, masters, seen = ns.Flights, travelData(), {}, {}
   for _, p in ipairs(F and data.ports or {}) do
     for _, m in ipairs(seen[p.world.inst] and {} or F:Landings(p.world.inst)) do
@@ -1588,20 +1587,61 @@ function Route:Voyage(point, seconds)
     end
     seen[p.world.inst] = true
   end
-  local trip = ns.RouteGuide.Voyage({ player = player, zone = player.zone, target = target, targetZone = zoneOf(point.uiMapId), ports = data.ports,
-    masters = masters, ride = Route.RIDE_SECONDS, fly = function(a, b) return a.m.names[1] ~= b.m.names[1] and F:Flies(a.m, b.m.names[1]) and F.Seconds(a.m, b.m) or math.huge end,
+  for _, m in ipairs(lacking or {}) do masters[#masters + 1] = { m = m, world = m.world, zone = masterZone(m), lacking = true } end
+  return ns.RouteGuide.Voyage({ player = player, zone = player.zone, target = target, targetZone = zoneOf(point.uiMapId), ports = data.ports,
+    masters = masters, ride = Route.RIDE_SECONDS, fly = function(a, b) return not b.lacking and a.m.names[1] ~= b.m.names[1] and F:Flies(a.m, b.m.names[1]) and F.Seconds(a.m, b.m) or math.huge end,
     walk = function(a, b) return walkSeconds(a.world, a.zone, b.world, b.zone, a.world.indoors) end })
+end
+
+Route.LEARN_SAVES = 120
+
+function Route:LearnStop(point, lacking)
+  local player = origin()
+  local F = ns.Flights
+  local settled = {}
+  for _, f in ipairs(lacking or {}) do
+    local m = f.world and player and f.world.inst == player.inst and #(f.names or {}) == 1 and F:Master(f.names[1])
+    if m then settled[#settled + 1] = m end
+  end
+  if not (point and settled[1] and world(point) and ns.RouteGuide) then return nil end
+  local now = tripOver(point)
+  if not now or now.seconds <= Route.RIDE_SECONDS then return nil end
+  local with = tripOver(point, settled)
+  local first = with and with.first
+  if not (first and first.lacking) or now.seconds - with.seconds < Route.LEARN_SAVES then return nil end
+  return first.m.id, now.seconds - with.seconds
+end
+
+function Route:Voyage(point, seconds)
+  local player, target = origin(), world(point)
+  if not (player and target and ns.RouteGuide) then return nil end
+  if player.inst == target.inst and (seconds or 0) <= Route.RIDE_SECONDS then return nil end
+  local F, trip = ns.Flights, tripOver(point)
   if not (trip and trip.dock) or (player.inst == target.inst and trip.seconds >= seconds) then return nil end
-  local function leg(w, text) return { kind = trip.to and "flight" or "dock", arrow = { instance = w.inst, x = w.x, y = w.y }, text = text,
+  local function leg(w, text, zone) return { kind = trip.to and "flight" or "dock", zone = zone, arrow = { instance = w.inst, x = w.x, y = w.y }, text = text,
     key = string.format("voyage:%s:%s:%.1f:%.1f", trip.dock.name, trip.landing.name, w.x, w.y) } end
   local ship = trip.dock.kind or "boat"
   if trip.to then
     local m, to = trip.master.m, trip.to.m
-    local plan = leg(m.world, string.format("Fly to %s from %s, %s, then take the %s to %s", townOf(to), m.name, townOf(m), ship, trip.landing.name))
+    local plan = leg(m.world, string.format("Fly to %s from %s, %s, then take the %s to %s", townOf(to), m.name, townOf(m), ship, trip.landing.name), masterZone(m))
     plan.to = to.names[1]
     return plan
   end
-  return leg(trip.dock.world, string.format("Take the %s at %s to %s", ship, trip.dock.name, trip.landing.name))
+  return leg(trip.dock.world, string.format("Take the %s at %s to %s", ship, trip.dock.name, trip.landing.name), trip.dock.zone)
+end
+
+function Route:WalkFirst(planned)
+  local player, zone = origin(), planned.zone
+  if not (player and zone and player.zone and player.zone ~= zone) then return end
+  local path = {}
+  for _, leg in ipairs(roadTo(player.zone, zone).path or {}) do path[#path + 1] = leg end
+  local function gap(w) return math.sqrt((w.x - player.x) ^ 2 + (w.y - player.y) ^ 2) end
+  while path[1] and gap(path[1].crossing.world) <= ns.RouteGuide.CROSSED do table.remove(path, 1) end
+  local first = path[1] and path[1].crossing.world
+  if not first then return end
+  planned.arrow = { instance = first.inst, x = first.x, y = first.y }
+  planned.text = ns.RouteGuide.Walk(path, api.MapName) .. ", then " .. string.lower(string.sub(planned.text, 1, 1)) .. string.sub(planned.text, 2)
+  planned.key = string.format("%s:walk:%.1f:%.1f", planned.key, first.x, first.y)
 end
 
 --- Where the arrow points for a step and the travel leg on the way (Features/Route/Guide.lua): { kind, arrow, text?,
@@ -1619,6 +1659,7 @@ function Route:Guide(step)
   local planned, seconds
   if step.trip ~= "hearth" then planned, seconds = self:Flight(step, point) end
   if step.trip ~= "hearth" and not (planned and step.trip == "fly") then planned = self:Voyage(point, seconds) or planned end
+  if planned then self:WalkFirst(planned) end
   planned = planned or self:Plan(point, spot)
   local crossing = planned and (planned.kind == "crossing" or planned.kind == "dock")
   -- A training stop reached by hearth (RoutePort.Priority's `travel`) names that leg instead of the walk; an inserted
@@ -1822,9 +1863,10 @@ function Route:View(step, ctx, st, waiting, note, now)
   local parts = {}
   parts[1] = stepText(step, ctx, st, now)
   if step.reason then parts[#parts + 1] = step.reason end
-  local quests, unavailable, finish, listed = {}, {}, nil, {}
+  local quests, unavailable, finish, listed, working = {}, {}, nil, {}, false
   for _, element in ipairs(step.elements) do
     local status = element.text and ns.RoutePort.Element(element, ctx, st)
+    working = working or (status == "open" and element.kind == "complete")
     if status == "open" or (status == "unfinished" and element.kind == "turnin") then
       local text, start = questText(element, ctx.level), startText(element, step)
       if start then text = start .. ": " .. string.gsub(text, "^Accept ", "") end
@@ -1839,7 +1881,7 @@ function Route:View(step, ctx, st, waiting, note, now)
   end
   if #quests > 0 then parts[#parts + 1] = table.concat(quests, ", ") end
   local reasons, seen = {}, {}
-  for _, list in ipairs({ unavailable, waiting or {} }) do
+  for _, list in ipairs({ unavailable, not working and waiting or {} }) do
     for _, element in ipairs(list) do
       -- Each reason once: quests of one name ("Beached Sea Creature") wait on the same quest.
       local reason = not seen[element.questId] and waitText(element.questId, st)
@@ -2017,7 +2059,7 @@ function Route:Realignment(ctx)
         end
       end
       local position, step, why, behind = ns.RoutePort.Realign(steps, ctx, state, look)
-      if position == from then position, step, why = nil, nil, nil end
+      if position == from or position == shown then position, step, why = nil, nil, nil end
       local aside, names, seen = {}, {}, {}
       for _, b in ipairs(behind or {}) do
         for _, q in ipairs(b.quests) do
@@ -2049,7 +2091,7 @@ function Route:Realign(trigger)
     saved[plan.variant] = { id = plan.id, undo = undo }
     local red = redPassed()
     for q, reason in pairs(ns.RoutePort.Passed(plan.steps, plan.from, plan.position, self:Context(), state)) do
-      if reason == "held" then red[q] = red[q] or reason end
+      if reason == "held" or reason == "waits" then red[q] = red[q] or reason end
     end
     ns.Journal:Append("route-mark", plan.id, { from = undo.id, to = plan.id, why = "realign", target = plan.why, level = state:Level(),
       trigger = trigger })

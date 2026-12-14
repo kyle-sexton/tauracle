@@ -133,10 +133,11 @@ local function nearest(points, player)
 end
 
 local function zoneOf(info, map)
-  local uiMapId = (info.sort or 0) > 0 and ns.Zones and ns.Zones:UiMap(info.sort)
-  if uiMapId and uiMapId ~= 0 then return api.MapName(uiMapId) end
   local zone = map and api.MapZone(map)
-  return zone and api.MapName(zone) or nil
+  local name = zone and api.MapName(zone)
+  if name then return name end
+  local uiMapId = (info.sort or 0) > 0 and ns.Zones and ns.Zones:UiMap(info.sort)
+  return uiMapId and uiMapId ~= 0 and api.MapName(uiMapId) or nil
 end
 
 local rewardCache = {}

@@ -1424,9 +1424,10 @@ function Port.Priority(input)
   end
   for _, f in ipairs(input.flightPaths and input.unlearned or {}) do
     local yards = detour(input.player, f.world, input.step)
-    local far = yards <= Port.TURNIN_DETOUR and Port.FarFlight(f, input)
+    local learn = input.learn == f.id
+    local far = not learn and yards <= Port.TURNIN_DETOUR and Port.FarFlight(f, input)
     if far and input.farFlights then input.farFlights[#input.farFlights + 1] = { id = f.id, name = f.name, why = far } end
-    if yards <= Port.TURNIN_DETOUR and not far then
+    if learn or (yards <= Port.TURNIN_DETOUR and not far) then
       offer(3, yards, "fp:" .. f.id, function()
         return inserted("tauracle:fp:" .. f.id, "Flight path", nil, Port.FlightPathText(f.town, f.name),
           f.point, { { kind = "fp", location = f.location } })

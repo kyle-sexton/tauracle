@@ -142,10 +142,16 @@ function Choices:Sections(step, hints, zoneName, realign)
     if map then actions[#actions + 1] = { label = "Leave out " .. (zoneName(map) or "this zone"), command = "route", args = { "exclude" } } end
     sections[#sections + 1] = { title = "This step", lines = lines, actions = actions }
   end
-  local skipped, lines, actions = 0, {}, {}
-  for _ in pairs(self:Skipped()) do skipped = skipped + 1 end
+  local skipped, named, lines, actions = 0, {}, {}, {}
+  for k in pairs(self:Skipped()) do
+    skipped = skipped + 1
+    local id = tonumber(string.match(k, "^(%d+):"))
+    local info = id and ns.Quests and ns.Quests:Info(id)
+    if info and info.name then named[#named + 1] = info.name end
+  end
+  table.sort(named)
   if skipped > 0 then
-    lines[#lines + 1] = skipped .. (skipped == 1 and " step skipped." or " steps skipped.")
+    lines[#lines + 1] = skipped .. (skipped == 1 and " step skipped" or " steps skipped") .. (#named > 0 and ": " .. table.concat(named, ", ") or "") .. "."
     actions[#actions + 1] = { label = "Unskip all", command = "route", args = { "unskip" } }
   end
   local ids = {}

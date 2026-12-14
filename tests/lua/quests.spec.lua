@@ -461,13 +461,13 @@ describe("Quest log triage", function()
     expect(#Tauracle.Quests:Triage().rows).to_equal(#log)
   end)
 
-  it("lists a quest under the zone QuestieDB files it in, before the zone of its nearest point", function()
+  it("names the zone its distance leads to, not the one the quest data files it in", function()
     setup()
     TauracleData = { zones = { [14] = { 1440 } } }
     MAPS[1440] = "Ashenvale"
     local rows = {}
     for _, r in ipairs(Tauracle.Quests:Triage().rows) do rows[r.id] = r end
-    expect({ rows[865].zone, rows[6128].zone }).to_equal({ "Ashenvale", nil })
+    expect({ rows[865].zone, rows[6128].zone }).to_equal({ "The Barrens", nil })
     TauracleData = nil
   end)
 

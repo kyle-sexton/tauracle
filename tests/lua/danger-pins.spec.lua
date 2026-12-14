@@ -161,7 +161,7 @@ describe("Dangerous mob near the step", function()
     ns.RouteLine = { SetDanger = function(_, d) shown = d and d.text or false end }
     ns.Arrow = { target = at(0.2, 0.22) }
     ns.DangerPins:Check()
-    expect(shown).to_equal("Even Murloc (patrol, lvl 9) near")
+    expect(shown).to_equal("Even Murloc (patrol, lvl 9) at the step")
     ns.Arrow = nil
   end)
 

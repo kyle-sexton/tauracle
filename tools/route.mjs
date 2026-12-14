@@ -1100,10 +1100,11 @@ function questFilter(quest, faction) {
 
 const onRoute = (points, routable) => (points ?? []).some((p) => routable.has(p.uiMapId));
 
+const ELITE_QUEST = 1;
 const DUNGEON_QUEST = 81;
 
-/** 'raid' for a quest QuestieDB flags a raid quest, 'elite' for one with an elite objective, else null. */
-const groupKind = (quest) => (hasBit(quest.flags, QUEST_FLAG.raid) ? 'raid' : quest.dungeon ? 'dungeon' : (quest.objectives ?? []).some((o) => o.elite) ? 'elite' : null);
+/** 'raid' for a quest QuestieDB flags a raid quest, 'elite' for one with an elite objective or that the sources type as an elite quest and that has work to do, else null. */
+const groupKind = (quest) => (hasBit(quest.flags, QUEST_FLAG.raid) ? 'raid' : quest.dungeon ? 'dungeon' : quest.elite || (quest.objectives ?? []).some((o) => o.elite) ? 'elite' : null);
 
 /** Whether a quest the store types as a dungeon quest names another creature as its target than the one the quest data places. */
 const targetInside = (quest, fact) => fact?.dungeonTargets !== undefined
@@ -1460,6 +1461,7 @@ function routableQuests(maps, { overrides, xp, routable, facts, areas, faction }
   for (const [id, q] of quests) {
     if (targetInside(q, facts.quests.get(id))) quests.set(id, { ...q, dungeon: true, objectives: q.objectives.map((o) => (o.kind === 'creature' ? { ...o, points: [] } : o)) });
   }
+  for (const [id, q] of quests) if (facts.quests.get(id)?.elite && q.objectives?.length) quests.set(id, { ...q, elite: true });
   const cycles = [];
   for (const [id, q] of quests) {
     const rewards = q.startItem?.rewardOf ?? [];
@@ -1655,6 +1657,7 @@ export async function readForeverFacts(storeDir) {
       if ((r.fields?.objectives ?? []).some((o) => MOUNT_OBJECTIVE.test(o.text ?? ''))) fact.mount = true;
       const targets = (r.fields?.extra?.wants ?? []).filter((w) => w.kind === 'npc').map((w) => w.id);
       if (r.fields?.extra?.type === DUNGEON_QUEST && targets.length) fact.dungeonTargets = targets;
+      if (r.fields?.extra?.type === ELITE_QUEST && r.fields.extra.questTag === ELITE_QUEST) fact.elite = true;
       const asked = r.fields?.objectives ?? [];
       fact.name = r.fields?.name;
       fact.ask = asked.find((o) => o.kind === 'text')?.text;

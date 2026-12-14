@@ -104,6 +104,7 @@ end
 
 --- The time of day of a time() value, "20:31:05".
 function ClientApi.Clock(t) return date("%H:%M:%S", t) end
+function ClientApi.Day(t) return date("%Y-%m-%d", t) end
 
 function ClientApi.CursorOnMinimap()
   local scale = Minimap:GetEffectiveScale()

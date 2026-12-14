@@ -112,7 +112,8 @@ function Guide.Voyage(input)
   for i, leg in ipairs(legs) do
     if leg.by == "ride" then
       out.dock, out.landing = out.dock or leg.from.port, out.landing or leg.port
-    elseif leg.by == "fly" and not out.dock and (not out.to or legs[i - 1].by == "fly") then
+    elseif leg.by == "fly" then out.first = out.first or leg.from.master end
+    if leg.by == "fly" and not out.dock and (not out.to or legs[i - 1].by == "fly") then
       out.master, out.to = out.master or leg.from.master, leg.master
     end
   end
