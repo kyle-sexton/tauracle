@@ -2065,11 +2065,12 @@ export function buildAggregate({ maps, leveling, zones, areas = new Map(), xp, o
         const researched = new Set(bandZones(band).map(([, id]) => id));
         for (const [, uiMapId, all] of zonesOf(band)) {
           const quests = all.filter((q) => !left.has(q.id) && !group.has(q.id));
-          if (!quests.length || researched.has(uiMapId)) continue;
-          const tasks = orderTasks(quests, startOf(quests, uiMapId), uiMapId, continentOf);
+          const shared = quests.filter((q) => !(kept.has(q.id) && q.classes));
+          if (!shared.length || researched.has(uiMapId)) continue;
+          const tasks = orderTasks(shared, startOf(shared, uiMapId), uiMapId, continentOf);
           const here = new Set(quests.map((q) => q.id));
           const opened = quests.flatMap((q) => (opens.get(q.id) ?? []).filter((f) => !here.has(f) && !left.has(f) && !kept.has(f)));
-          const pays = quests.filter((q) => !(kept.has(q.id) && q.classes)).reduce((n, q) => n + experience(q.id), 0) + opened.reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
+          const pays = shared.reduce((n, q) => n + experience(q.id), 0) + opened.reduce((n, f) => n + Math.max(0, worthOf(f)), 0);
           const foreign = theirs.has(uiMapId) && !quests.some((q) => sideOf(q) === letter);
           if (!foreign && pays >= tripCost(tasks, { frames, model, level: band.from })) continue;
           quests.filter((q) => !kept.has(q.id)).forEach((q) => { left.add(q.id); far.add(q.id); });

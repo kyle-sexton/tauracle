@@ -66,7 +66,8 @@ local RouteSource = {}
 
 RouteSource.ABILITY_LEVELS_PAST_BAND = 5
 RouteSource.CROSSING_YARDS = 10000
-RouteSource.GREY_SOON = 2
+RouteSource.GREY_SOON = 3
+RouteSource.CARRIED = 2
 
 local function inWindow(guide, level)
   return level ~= nil and guide.from <= level and level <= guide.to + RouteSource.ABILITY_LEVELS_PAST_BAND
@@ -140,7 +141,7 @@ local function openSteps(guides, ctx, st, hoisted)
           local zone = placeOf(step, guide)
           local due = e.kind ~= "accept" and st.GreyAt and st:GreyAt(e.questId, ctx.level + RouteSource.GREY_SOON)
           open[#open + 1] = { step = step, element = e, zone = zone, rank = hoisted[step] and ABILITY or due and DUE or OTHER }
-          busy[zone] = true
+          busy[zone] = (busy[zone] or 0) + (e.kind == "accept" and 1 or 0)
         end
       end
     end
@@ -148,25 +149,63 @@ local function openSteps(guides, ctx, st, hoisted)
   return open, busy, waiting
 end
 
-local function waits(o, guides, busy, st, here)
+local function questPays(q, level)
+  local answer = ns.Sources and ns.Sources:Ask("QuestSource", "Xp", q)
+  local x = answer and answer.value
+  return x and ns.QuestRules.Xp(x.xp, x.level, level, 60) or 0
+end
+
+local function grindRate(level)
+  local F = ns.RouteFill
+  return F.MobXp(level, level, "normal") / F.KillSeconds(level, level, ns.RoutePace and ns.RoutePace:Kill())
+end
+
+local function paysTrip(o, zone, quests, level)
+  local P, from, to = ns.RoutePort, world(o.zone, 0.5, 0.5), world(zone, 0.5, 0.5)
+  local away = yards(from, to)
+  local trip = away and math.min(away / ns.RouteFill.WALK_SPEED, P.REALIGN_FAR) or P.REALIGN_FAR
+  return questPays(o.element.questId, level) >= grindRate(level) * (trip / (quests + 1) + 2 * P.REALIGN_WORK)
+end
+
+local function waits(o, guides, busy, st, here, level)
   if o.element.kind ~= "accept" or o.step.ability then return false end
   if o.zone == here and st.Errand and st:Errand(o.element.questId) then return false end
+  if questPays(o.element.questId, level) <= 0 then return true end
+  local fading = st.GreyAt and st:GreyAt(o.element.questId, level + RouteSource.GREY_SOON)
   for zone in pairs(zonesOf(guides, o.element.questId)) do
-    if zone ~= o.zone and not busy[zone] then return true end
+    if zone ~= o.zone and (fading or not busy[zone] or not paysTrip(o, zone, busy[zone], level)) then return true end
   end
   return false
 end
 
-local function nextZone(list, here)
-  local rank = OTHER
-  for _, z in ipairs(list) do rank = math.min(rank, z.rank) end
-  local best, most
-  for _, z in ipairs(list) do
-    if z.rank == rank then
-      local trip = yards(world(here, 0.5, 0.5), world(z.zone, 0.5, 0.5)) or RouteSource.CROSSING_YARDS
-      local worth = z.current and math.huge or z.zone == here and 1e9 or #z / trip
-      if not best or worth > most then best, most = z, worth end
+local function zoneWorth(z, at, level, rate)
+  local P = ns.RoutePort
+  local xp, quests, seen, far = 0, 0, {}, P.REALIGN_FAR
+  for _, o in ipairs(z) do
+    local q, p = o.element.questId, o.step.point
+    if q and not seen[q] then
+      local weight = o.element.kind ~= "accept" and RouteSource.CARRIED or 1
+      seen[q], xp, quests = true, xp + questPays(q, level) * weight, quests + 1
     end
+    local d = p and yards(at, world(p.uiMapId, p.zx, p.zy))
+    if d then far = math.min(far, d / ns.RouteFill.WALK_SPEED) end
+  end
+  local seconds = far + P.REALIGN_WORK * quests
+  return (xp - rate * seconds) / seconds
+end
+
+local function nextZone(list, here, ctx)
+  for _, z in ipairs(list) do if z.current then return z end end
+  for _, z in ipairs(list) do if z.begun then return z end end
+  for _, z in ipairs(list) do if z.zone == here then return z end end
+  for _, z in ipairs(list) do if z.rank == ABILITY then return z end end
+  local rate, at = grindRate(ctx.level), world(ctx.uiMapId, ctx.x, ctx.y)
+  local due = false
+  for _, z in ipairs(list) do due = due or z.rank == DUE end
+  local best, most = nil, due and -math.huge or 0
+  for _, z in ipairs(list) do
+    local worth = (not due or z.rank == DUE) and zoneWorth(z, at, ctx.level, rate)
+    if worth and worth > most then best, most = z, worth end
   end
   return best
 end
@@ -194,7 +233,7 @@ local function plan(guides, ctx, st, hoisted, current)
   local open, busy, waiting = openSteps(guides, ctx, st, hoisted)
   local list, byZone, here = {}, {}, zoneOf(ctx.uiMapId)
   for _, o in ipairs(open) do
-    if o.step ~= current and waits(o, guides, busy, st, here) then
+    if o.step ~= current and waits(o, guides, busy, st, here, ctx.level) then
       waiting[o.step] = true
     else
       local z = byZone[o.zone]
@@ -204,10 +243,11 @@ local function plan(guides, ctx, st, hoisted, current)
       end
       z[#z + 1], z.rank = o, math.min(z.rank, o.rank)
       if o.step == current then z.current = o end
+      if o.step.ability and o.element.kind ~= "accept" then z.begun = true end
     end
   end
-  local z = nextZone(list, zoneOf(ctx.uiMapId))
-  return z and inOrder(z, world(ctx.uiMapId, ctx.x, ctx.y)) or {}, waiting
+  local z = nextZone(list, here, ctx)
+  return z and inOrder(z, world(ctx.uiMapId, ctx.x, ctx.y)) or {}, waiting, not z and #list > 0
 end
 
 local function joined(first, lists, waiting)
@@ -335,7 +375,8 @@ local function trip(guides, ctx, st, hoisted, steps, waiting)
 end
 
 local function order(guides, ctx, st, lists, current)
-  local first, waiting = plan(guides, ctx, st, lists[1], current)
+  local first, waiting, stay = plan(guides, ctx, st, lists[1], current)
+  if stay then return { first = {}, steps = joined({}, { grind, lists[1], lists[2], lists[3], lists[4] }, {}) } end
   local lead = not first[1] and trip(guides, ctx, st, lists[1], joined(first, lists, waiting), waiting) or nil
   return { first = first, steps = joined(lead and { lead } or first, lists, waiting), trip = lead }
 end

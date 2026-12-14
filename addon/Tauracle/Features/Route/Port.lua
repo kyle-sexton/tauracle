@@ -374,8 +374,13 @@ end
 -- https://github.com/kyle-sexton/tauracle/blob/feat/wow-forever-addon/addon/Tauracle/Features/Route/Fill.lua), 5 quests of 30-40.
 Port.AWAY_QUESTS = 5
 
+local function takesQuest(step)
+  local first = step.elements[1]
+  return step.variant == "aggregate" and first ~= nil and first.kind == "accept"
+end
+
 local function walked(step, ctx, state, level)
-  return (step.top == nil or step.top >= level or carried(step, state)) and not aside(step) and not Port.Skipped(step, ctx)
+  return (step.top == nil or step.top >= level or carried(step, state) or takesQuest(step)) and not aside(step) and not Port.Skipped(step, ctx)
     and Port.Applies(step, ctx, state)
 end
 

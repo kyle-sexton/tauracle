@@ -170,6 +170,18 @@ describe("Route realign", function()
     expect(triggers).to_equal({ "button" })
   end)
 
+  it("keeps a quest it passes that waits on an earlier one, as walking past it does", function()
+    reset()
+    game.log[753] = true
+    TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
+    local passed = ns.RoutePort.Passed
+    ns.RoutePort.Passed = function() return { [1151] = "waits", [1152] = "held", [1153] = "open" } end
+    Route:Realign("button")
+    ns.RoutePort.Passed = passed
+    local red = TauracleCharacter.route.red
+    expect({ red[1151], red[1152], red[1153] }).to_equal({ "waits", "held", nil })
+  end)
+
   it("never moves the mark back to a step before it (D43): from #12, #7's quest work is behind", function()
     reset(7)
     TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#12" } } }

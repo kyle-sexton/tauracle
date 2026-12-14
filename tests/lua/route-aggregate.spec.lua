@@ -39,6 +39,8 @@
 -- loads: addon/Tauracle/Sources/Aggregate/Adapter.lua
 -- loads: addon/Tauracle/Features/Route/Filter.lua
 -- loads: addon/Tauracle/Features/Route/Port.lua
+-- loads: addon/Tauracle/Features/Route/Fill.lua
+-- loads: addon/Tauracle/Features/Quests/Rules.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 
 local ns = __addon_ns
@@ -92,6 +94,9 @@ ns.Journal:Init()
 local registry = ns.SourceRegistry.New()
 registry:Register(ns.SourceAdapters.Aggregate)
 registry:Register(ns.SourceAdapters.RestedXP)
+local pays = {}
+registry:Register({ id = "Pay", trust = "verified", probe = function() return true end,
+  provides = { QuestSource = { Xp = function(_, q) return { xp = pays[q] or 20000, level = 60 } end } } })
 registry:Load()
 ns.Sources = registry
 
@@ -275,6 +280,7 @@ describe("Aggregate adapter", function()
     return { factions = { Horde = {
       { name = "10-17 The Barrens", from = 10, to = 17, uiMapId = 1413, steps = { at(1), at(2) } },
       { name = "10-17 Silverpine Forest", from = 10, to = 17, uiMapId = 1421, steps = { at(5, { 5, 7 }), at(6) } },
+      { name = "10-17 Durotar", from = 10, to = 17, uiMapId = 1411, steps = { at(3) } },
     } } }
   end
 
@@ -308,43 +314,43 @@ describe("Aggregate adapter", function()
 
   local function chainWalk(level, done, log) return chainSteps(chainRoute(), level, routeState(done, log, level)) end
 
-  it("walks an ability step on another continent first, its top 5 levels past its band, once an earlier quest of its chain is turned in", function()
-    local order, top = chainWalk(12, { [7] = true })
-    expect(order).to_equal({ 5, 6, 1, 2 })
-    expect(top).to_equal(22)
+  it("walks an ability step on another continent before a nearer zone, its top 5 levels past its band, once an earlier quest of its chain is turned in and his own zone has no work", function()
+    local order, top = chainWalk(12, { [7] = true, [1] = true, [2] = true })
+    expect({ order[1], top }).to_equal({ 5, 22 })
+    expect(chainWalk(12, { [7] = true })[1]).to_equal(1)
   end)
 
-  it("walks an ability step on another continent first while a quest of its chain is in the log", function()
-    expect((chainWalk(12, nil, { [7] = true }))).to_equal({ 5, 6, 1, 2 })
+  it("walks an ability step on another continent before a nearer zone while a quest of its chain is in the log", function()
+    expect(chainWalk(12, { [1] = true, [2] = true }, { [7] = true })[1]).to_equal(5)
   end)
 
   it("keeps an ability step on another continent in its band while its chain is unbegun", function()
     local order, top = chainWalk(12)
-    expect(order).to_equal({ 1, 2, 5, 6 })
+    expect(order).to_equal({ 1, 2, 3, 5, 6 })
     expect(top).to_equal(17)
   end)
 
-  it("walks an ability step on another continent first, its chain unbegun, from its band's last level on, so a continent with work enough never outlevels it", function()
-    local order, top = chainWalk(17)
-    expect(order).to_equal({ 5, 6, 1, 2 })
-    expect(top).to_equal(22)
-    expect((chainWalk(16))).to_equal({ 1, 2, 5, 6 })
+  it("walks an ability step on another continent before a nearer zone, its chain unbegun, from its band's last level on, so a continent with work enough never outlevels it", function()
+    local order, top = chainWalk(17, { [1] = true, [2] = true })
+    expect({ order[1], top }).to_equal({ 5, 22 })
+    expect((chainWalk(16))).to_equal({ 1, 2, 3, 5, 6 })
   end)
 
-  it("walks an unbegun ability step on another continent first when no other quest teaches its lesson, until 5 levels past its band", function()
+  it("walks an unbegun ability step on another continent before a nearer zone when no other quest teaches its lesson, until 5 levels past its band", function()
     local route = chainRoute()
     route.factions.Horde[2].steps[1].sole = true
-    local order, top = chainSteps(route, 12, routeState(nil, nil, 12))
-    expect(order).to_equal({ 5, 6, 1, 2 })
-    expect(top).to_equal(22)
+    local order, top = chainSteps(route, 12, routeState({ [1] = true, [2] = true }, nil, 12))
+    expect({ order[1], top }).to_equal({ 5, 22 })
+    route = chainRoute()
+    route.factions.Horde[2].steps[1].sole = true
     order, top = chainSteps(route, 23, routeState(nil, nil, 23))
-    expect(order).to_equal({ 1, 2, 5, 6 })
+    expect(order).to_equal({ 1, 2, 3, 5, 6 })
     expect(top).to_equal(17)
   end)
 
   it("keeps a begun chain's step on another continent in its band, with its band's top, once the player is 5 levels past it", function()
     local order, top = chainWalk(23, { [7] = true })
-    expect(order).to_equal({ 1, 2, 5, 6 })
+    expect(order).to_equal({ 1, 2, 3, 5, 6 })
     expect(top).to_equal(17)
   end)
 
@@ -353,16 +359,23 @@ describe("Aggregate adapter", function()
     game.done = { [7] = true }
     local order = chainSteps(chainRoute(), 12, nil)
     reset()
-    expect(order).to_equal({ 5, 1, 2, 6 })
+    expect(order).to_equal({ 5, 1, 2, 3, 6 })
   end)
 
-  it("walks a chain step first as soon as its chain begins, on the same route data and level", function()
-    local route, log = chainRoute(), {}
-    local before = chainSteps(route, 12, routeState(nil, log, 12))
-    log[7] = true
-    local after = chainSteps(route, 12, routeState(nil, log, 12))
-    expect(before).to_equal({ 1, 2, 5, 6 })
-    expect(after).to_equal({ 5, 6, 1, 2 })
+  it("walks a chain step once its chain begins and the step it leads with closes, before the rest of that zone, on the same route data and level", function()
+    local function after(begins)
+      local route, done, log = chainRoute(), { [1] = true, [2] = true }, {}
+      local more = route.factions.Horde[3].steps
+      for q = 8, 10 do more[#more + 1] = { elements = { { kind = "accept", questId = q } }, guards = {}, warnings = {} } end
+      local state = routeState(done, log, 12)
+      local first = chainSteps(route, 12, state)[1]
+      log[7] = begins
+      local kept = chainSteps(route, 12, state)[1]
+      done[3] = true
+      return { first, kept, chainSteps(route, 12, state)[1] }
+    end
+    expect(after(true)).to_equal({ 3, 3, 5 })
+    expect(after(nil)).to_equal({ 3, 3, 8 })
   end)
 
   local BARRENS, DUROTAR, ASHENVALE, DARKSHORE, SILVERPINE, STONETALON = 1413, 1411, 1440, 1439, 1421, 1442
@@ -423,8 +436,9 @@ describe("Aggregate adapter", function()
     end)
   end)
 
-  it("goes next to the zone with the most open steps a yard of trip, a crossing costing 10000 yards, and passes a zone with steps of its own on the way", function()
+  it("goes next to the zone whose quests pay most over grinding for the time they take, the trip counted to 15 minutes, and stays to grind when none does", function()
     local silverpine = {}
+    for q = 1, 6 do pays[q] = 5000 end
     for q = 10, 14 do silverpine[#silverpine + 1] = at("accept", q, SILVERPINE, 0.5) end
     planned({
       band(30, 32, DARKSHORE, { at("accept", 1, DARKSHORE, 0.5), at("accept", 2, DARKSHORE, 0.5), at("accept", 3, DARKSHORE, 0.5) }),
@@ -432,14 +446,17 @@ describe("Aggregate adapter", function()
       band(30, 32, SILVERPINE, silverpine),
       band(30, 32, DUROTAR, { at("accept", 6, DUROTAR, 0.5, { guards = { { kind = "anyTurnedIn", questIds = { 7 } } } }) }),
     }, { level = 30, uiMapId = BARRENS }, function(open, player)
+      expect(open(1)).to_equal({ "accept 10" })
+      for q = 10, 14 do player.done[q] = true end
       expect(open(1)).to_equal({ "accept 4" })
       player.done[4], player.done[5] = true, true
-      expect(open(1)).to_equal({ "accept 10" })
-      player.uiMapId, player.done[7] = DUROTAR, true
-      expect(open(1)).to_equal({ "accept 10" })
-      player.done[10] = true
-      expect(open(1)).to_equal({ "accept 6" })
+      expect(open(1)).to_equal({ "accept 1" })
+      for q = 1, 3 do pays[q] = 900 end
+      player.level = 31
+      player.done[1] = true
+      expect(open(1)).to_equal({ "xp 32" })
     end)
+    for q = 1, 6 do pays[q] = nil end
   end)
 
   it("leaves an accept whose quest also needs a zone with no open step until after the grind steps, unless it is an ability quest's", function()
@@ -468,6 +485,7 @@ describe("Aggregate adapter", function()
     end
     local held = {}
     for q = 10, 17 do held[q] = 32 end
+    pays[1], pays[2] = 4000, 4000
     planned(guides(), { level = 30, uiMapId = BARRENS, held = held }, function(open)
       local list = open(40)
       expect({ list[1], list[2] }).to_equal({ "accept 1", "xp 31" })
@@ -482,6 +500,7 @@ describe("Aggregate adapter", function()
     planned(guides({ ability = true, chain = { 17 } }), { level = 30, uiMapId = BARRENS, held = held }, function(open)
       expect(open(1)).to_equal({ "accept 17" })
     end)
+    pays[1], pays[2] = nil, nil
   end)
 
   it("walks the objective of a quest in the log at once, whether or not the zone it is handed in has an open step", function()
@@ -524,19 +543,39 @@ describe("Aggregate adapter", function()
     end)
   end)
 
-  it("goes first to the work of a quest in the log that turns grey within 2 levels, in the player's zone or another", function()
+  it("does the work of a quest in the log that turns grey within 3 levels first in his zone, then in another before any new quest", function()
     local guides = {
       band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("complete", 2, BARRENS, 0.9) }),
       band(24, 26, ASHENVALE, { at("complete", 3, ASHENVALE, 0.5) }),
+      band(30, 32, DUROTAR, { at("accept", 4, DUROTAR, 0.5) }),
     }
-    planned(guides, { level = 30, uiMapId = BARRENS, log = { [2] = true, [3] = true }, grey = { [2] = 33, [3] = 33 } }, function(open)
-      expect(open(3)).to_equal({ "accept 1", "complete 2", "complete 3" })
+    planned(guides, { level = 29, uiMapId = BARRENS, log = { [2] = true, [3] = true }, grey = { [2] = 33, [3] = 33 } }, function(open)
+      expect(open(2)).to_equal({ "accept 1", "complete 2" })
     end)
-    planned(guides, { level = 31, uiMapId = BARRENS, log = { [2] = true, [3] = true }, grey = { [2] = 33, [3] = 34 } }, function(open)
+    planned(guides, { level = 30, uiMapId = BARRENS, log = { [2] = true, [3] = true }, grey = { [2] = 33, [3] = 34 } }, function(open)
       expect(open(2)).to_equal({ "complete 2", "accept 1" })
     end)
-    planned(guides, { level = 31, uiMapId = BARRENS, log = { [2] = true, [3] = true }, grey = { [2] = 34, [3] = 33 } }, function(open)
+    planned(guides, { level = 30, uiMapId = BARRENS, done = { [1] = true, [2] = true }, log = { [3] = true }, grey = { [3] = 33 } }, function(open)
       expect(open(1)).to_equal({ "complete 3" })
+    end)
+    planned(guides, { level = 30, uiMapId = BARRENS, done = { [1] = true, [2] = true }, log = { [3] = true }, grey = { [3] = 34 } }, function(open)
+      pays[3] = 100
+      local first = open(1)
+      pays[3] = nil
+      expect(first).to_equal({ "accept 4" })
+    end)
+  end)
+
+  it("takes no quest that pays nothing, nor one that needs another zone and pays less than its trip or turns grey before he is back", function()
+    local guides = {
+      band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.6), at("accept", 3, BARRENS, 0.7), at("accept", 5, BARRENS, 0.8) }),
+      band(30, 32, SILVERPINE, { at("turnin", 2, SILVERPINE, 0.5), at("turnin", 3, SILVERPINE, 0.5), at("accept", 4, SILVERPINE, 0.5) }),
+    }
+    pays[2], pays[5] = 500, 0
+    planned(guides, { level = 30, uiMapId = BARRENS, grey = { [3] = 33 } }, function(open)
+      local list = open(3)
+      pays[2], pays[5] = nil, nil
+      expect(list).to_equal({ "accept 1", "accept 4", "xp 31" })
     end)
   end)
 
@@ -843,13 +882,18 @@ describe("Aggregate walk rules", function()
   local ctx = { class = "DRUID", race = "Tauren", faction = "Horde", level = 35 }
 
   it("keeps the objective and turn-in of a quest in the log after the player outlevels its band", function()
-    local steps = { step("accept", 1, 34), step("complete", 2, 34), step("turnin", 2, 34) }
+    local steps = { step("complete", 2, 34), step("turnin", 2, 34) }
     local s = { done = {}, log = { [2] = true }, complete = {} }
     expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("complete2")
     s.complete[2] = true
     expect(Port.Current(steps, ctx, walkState(35, s)).id).to_equal("turnin2")
     s.log[2], s.done[2] = nil, true
     expect(Port.Current(steps, ctx, walkState(35, s))).to_be_nil()
+  end)
+
+  it("keeps a quest he has not taken open past its band", function()
+    local s = { done = {}, log = {}, complete = {} }
+    expect(Port.Current({ step("accept", 1, 34) }, ctx, walkState(35, s)).id).to_equal("accept1")
   end)
 
   it("passes a turn-in whose quest is not finished, so work elsewhere comes first", function()
@@ -979,7 +1023,7 @@ describe("Aggregate walk rules", function()
     local current = Route:Current()
     expect(current.provenance.sourceId).to_equal("Aggregate")
     expect(current.value.id).to_equal("Grind#20")
-    expect(Route:View(current.value).text).to_equal("Grind to level 20")
+    expect(Route:View(current.value).text).to_equal("1000 xp to go - Grind to level 20")
   end)
 end)
 
