@@ -49,6 +49,18 @@ function Automation:Done(action, subject)
   ns.Journal:Append("auto", tostring(subject or action), { action = action })
 end
 
+local function withoutArticle(name) return (string.gsub(name or "", "^[Tt]he ", "")) end
+
+function Automation.SamePlace(a, b) return withoutArticle(a) == withoutArticle(b) end
+
+function Automation.NamesPlace(text, place)
+  place = withoutArticle(place)
+  if not text or place == "" then return false end
+  if string.find(text, place, 1, true) then return true end
+  local destination = withoutArticle(string.match(text, " to (.+)$") or string.match(text, " in (.+)$"))
+  return destination ~= "" and string.sub(place, 1, #destination) == destination
+end
+
 local function policy()
   local deny = ns.QuestiePolicy and ns.QuestiePolicy.autoDeny
   return deny or {}

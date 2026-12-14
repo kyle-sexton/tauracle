@@ -112,6 +112,7 @@ function Talents:Notify()
   ns.Notices:Say(string.format("Tauracle: next talent point: %s %d (%s)%s", step.talent, step.rank, step.tree, click))
   ns.Journal:AppendChanged("talent-next", step.talent, { talent = step.talent, rank = step.rank, tree = step.tree, index = step.index },
     string.format("%s|%s|%s|%s", tostring(step.talent), tostring(step.rank), tostring(step.tree), tostring(step.index)))
+  return true
 end
 
 function Talents:PlanLines(count)

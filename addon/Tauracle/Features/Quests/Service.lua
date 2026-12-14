@@ -394,9 +394,9 @@ end
 
 local function viewState()
   local c = ns.Plan:Character()
-  local s = type(c.questLog) == "table" and c.questLog or {}
+  local s = type(c.questView) == "table" and c.questView or {}
   s.collapsed = type(s.collapsed) == "table" and s.collapsed or {}
-  c.questLog = s
+  c.questView = s
   return s
 end
 
@@ -427,7 +427,7 @@ function Quests:ToggleGroup(view, key)
 end
 
 function Quests:ResetView()
-  ns.Plan:Character().questLog = nil
+  ns.Plan:Character().questView = nil
   ns.Journal:Append("quest-view", "reset", { view = ns.QuestLogView.DEFAULT })
 end
 

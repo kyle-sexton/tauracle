@@ -223,6 +223,31 @@ describe("Training service", function()
     TauracleCharacter = nil
   end)
 
+  it("advises nothing while the game has not read the spellbook, and advises once it has", function()
+    reset()
+    local slots = {}
+    local savedBook, savedEnum, data = C_SpellBook, Enum, ns.TrainerData
+    Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } }
+    C_SpellBook = {
+      GetNumSpellBookSkillLines = function() return 1 end,
+      GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #slots } end,
+      GetSpellBookItemType = function(slot) return 1, slots[slot], slots[slot] end,
+      GetSpellBookItemName = function(slot) return "spell" .. slots[slot] end,
+      IsSpellBookItemPassive = function() return false end,
+    }
+    ns.TrainerData = setmetatable({ weapons = { [227] = { classes = { DRUID = true } } } }, { __index = baseData })
+    known, skills = {}, { [356] = 100 }
+    T:Notify()
+    local priorities = T:Priorities()
+    expect({ #T:Due(), #T:Upcoming(), #T:QuestTaught(), #T:RankUps(), #T:WeaponSkills(), #priorities.key, #priorities.minor, #printed })
+      .to_equal({ 0, 0, 0, 0, 0, 0, 0, 0 })
+    slots = { 1126 }
+    known = { [1126] = true, [8921] = true, [774] = true, [5487] = true }
+    T:Notify()
+    expect({ ids(T:Due()), #printed }).to_equal({ { 99, 5232 }, 1 })
+    C_SpellBook, Enum, ns.TrainerData = savedBook, savedEnum, data
+  end)
+
   it("counts a spell in the spellbook as known, as well as a known one", function()
     reset()
     book[5232] = true

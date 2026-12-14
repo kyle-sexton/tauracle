@@ -225,7 +225,9 @@ function Recorder.Verdict(r)
   local parts = {}
   if head then parts[#parts + 1] = head end
   if mobs then parts[#parts + 1] = mobs end
-  if #parts == 0 then parts[1] = "No attacker seen" end
+  if #parts == 0 then
+    parts[1] = r.log == 0 and "This client hides the combat log, so the attackers are not known" or "No attacker seen"
+  end
   local text = table.concat(parts, "; ")
   if r.seconds and r.seconds >= 1 then text = text .. string.format("; %d s fight", round(r.seconds)) end
   local pressed = r.pressed or {}
@@ -376,16 +378,23 @@ function Recorder:Close()
   return r
 end
 
+local function unrecorded(danger)
+  return danger == "none" and "no fight details saved" or ("no fight details saved; nearby: " .. danger)
+end
+
 function Recorder:Sections(entries, clock)
   local lines = {}
   for i = #entries, 1, -1 do
     local e = entries[i]
     local r = e.kind == "death" and e.data and e.data.record
+    local danger = e.kind == "death" and not r and e.data and e.data.danger
     if r then
       local where = (r.subzone and r.subzone ~= "" and r.subzone) or r.zone or "?"
       lines[#lines + 1] = string.format("%s %s: %s", clock(e.time), where, r.verdict or "")
-      if #lines >= self.SHOWN then break end
+    elseif danger then
+      lines[#lines + 1] = string.format("%s: %s", clock(e.time), unrecorded(danger))
     end
+    if #lines >= self.SHOWN then break end
   end
   if #lines == 0 then lines[1] = "No deaths recorded yet." end
   return { { title = "Deaths", lines = lines } }

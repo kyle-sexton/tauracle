@@ -130,6 +130,7 @@ describe("A switch off", function()
         Show = function() marked = true end, Hide = function() end }
     end } end
     api.QuestChoiceLinks = function() return { "[A]", "[B]" } end
+    api.QuestChoices, api.ItemLoaded = function() return 2 end, function() return true end
     api.QuestId = function() return 1 end
     F:Set("rewardHighlight", false)
     printed = {}

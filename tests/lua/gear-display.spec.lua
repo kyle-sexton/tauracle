@@ -220,6 +220,9 @@ describe("Reward highlight", function()
     end
   end
   api.QuestChoiceLinks = function() return { "[Mail]", "[Leather]", "[Charm]" } end
+  api.QuestChoices = function() return 3 end
+  local unloaded = {}
+  api.ItemLoaded = function(link) return not unloaded[link] end
   api.QuestId = function() return 77 end
 
   it("marks every upgrade and says which reward to take, without selecting it", function()
@@ -301,6 +304,42 @@ describe("Reward highlight", function()
     ns.Events:Dispatch("QUEST_DETAIL")
     expect(shown).to_equal({ "3:Interface\\Buttons\\CheckButtonHilight" })
     expect(#printed).to_equal(said)
+  end)
+
+  it("claims nothing while the game has not loaded a reward, and advises once when the last one arrives", function()
+    buttons()
+    local asked, said = 0, #printed
+    ns.Facade.Gear = { AdviseRewards = function()
+      asked = asked + 1
+      return { upgrades = { { index = 3 } }, best = 3, trinkets = {} }
+    end }
+    unloaded = { ["[Leather]"] = true, ["[Charm]"] = true }
+    ns.Events:Dispatch("QUEST_COMPLETE")
+    unloaded = { ["[Charm]"] = true }
+    ns.Events:Dispatch("GET_ITEM_INFO_RECEIVED", 2, true)
+    expect({ asked, #shown, #printed - said }).to_equal({ 0, 0, 0 })
+    unloaded = {}
+    ns.Events:Dispatch("GET_ITEM_INFO_RECEIVED", 3, true)
+    ns.Events:Dispatch("GET_ITEM_INFO_RECEIVED", 99, true)
+    expect({ asked, #shown, #printed - said, printed[#printed] }).to_equal({ 1, 1, 1, "Tauracle: take reward 3, [Charm]" })
+  end)
+
+  it("waits for a reward the game cannot link yet, and stops waiting when the quest frame closes", function()
+    buttons()
+    local links, said = api.QuestChoiceLinks, #printed
+    api.QuestChoiceLinks = function() return { "[Mail]" } end
+    ns.Events:Dispatch("QUEST_COMPLETE")
+    api.QuestChoiceLinks = links
+    ns.Events:Dispatch("QUEST_ITEM_UPDATE")
+    expect(#printed - said).to_equal(1)
+    unloaded = { ["[Mail]"] = true }
+    ns.Events:Dispatch("QUEST_COMPLETE")
+    ns.Events:Dispatch("QUEST_FINISHED")
+    unloaded = {}
+    ns.Events:Dispatch("GET_ITEM_INFO_RECEIVED", 1, true)
+    expect(#printed - said).to_equal(1)
+    buttons()
+    ns.Events:Dispatch("QUEST_DETAIL")
   end)
 
   it("takes its marks down when the quest frame closes, so the quest log never shows another quest's", function()

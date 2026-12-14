@@ -269,7 +269,8 @@ function Rules.Triage(q, who)
   local done = progressed(q)
   done = done and (", " .. done) or ""
   if isGrey then return "abandon", "grey" .. (q.xp > 0 and (", " .. q.xp .. " xp") or "") .. ", off the route" .. done end
-  return "abandon", string.format("low xp (%d), off the route, its objectives far from it", q.xp) .. done
+  local why = q.near and "too little for the time" or "its objectives far from it"
+  return "abandon", string.format("low xp (%d), off the route, %s", q.xp, why) .. done
 end
 
 function Rules.DoneWith(q, judged)

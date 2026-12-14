@@ -539,10 +539,13 @@ describe("Quest log triage", function()
     local view = Tauracle.Quests:LogView(t)
     local open = {}
     for _, g in ipairs(view.groups) do open[g.key] = g.open end
-    expect({ TauracleCharacter.questLog.view, view.view, view.changed, open["The Barrens"], open["Durotar"] })
+    expect({ TauracleCharacter.questView.view, view.view, view.changed, open["The Barrens"], open["Durotar"] })
       .to_equal({ "zone", "zone", true, false, true })
+    TauracleCharacter.questLog = { quests = { { id = 1 } } }
+    expect(Tauracle.Quests:LogView(t).view).to_equal("zone")
     Tauracle.Quests:ResetView()
-    expect({ TauracleCharacter.questLog, Tauracle.Quests:LogView(t).view, Tauracle.Quests:LogView(t).changed }).to_equal({ nil, "next", false })
+    expect(#TauracleCharacter.questLog.quests).to_equal(1)
+    expect({ TauracleCharacter.questView, Tauracle.Quests:LogView(t).view, Tauracle.Quests:LogView(t).changed }).to_equal({ nil, "next", false })
     Tauracle.Quests:SetView("byLatest")
     expect(Tauracle.Quests:LogView(t).view).to_equal("next")
     TauracleCharacter = {}
