@@ -75,6 +75,16 @@ local function questInfo(q)
   return answer and answer.value
 end
 
+function Holds.Places(o)
+  if o.kind == "object" then return o.points or {} end
+  local out = {}
+  if o.kind ~= "item" or (o.npcs and #o.npcs > 0) then return out end
+  for _, row in ipairs(o.objects or {}) do
+    for _, p in ipairs(row.points or {}) do out[#out + 1] = p end
+  end
+  return out
+end
+
 local function killObjectives(self, q)
   if self.kills[q] then return self.kills[q] end
   local info = questInfo(q)
@@ -83,7 +93,8 @@ local function killObjectives(self, q)
   local kills = {}
   if math.floor((info.special or 0) / NEEDS_EVENT) % 2 == 0 then
     for i, o in ipairs(info.objectives or {}) do
-      if KILL[o.kind] and o.npcs and #o.npcs > 0 then kills[#kills + 1] = { index = i, need = o.required or o.count } end
+      if KILL[o.kind] and o.npcs and #o.npcs > 0 then kills[#kills + 1] = { index = i, need = o.required or o.count }
+      elseif #Holds.Places(o) > 0 then kills[#kills + 1] = { index = i, need = o.required or o.count, places = true } end
     end
   end
   self.kills[q] = kills
@@ -97,7 +108,7 @@ local function openKills(self, q)
     local row = log[k.index]
     if not (row and row.finished) then
       local need = (row and row.required) or k.need
-      open[#open + 1] = { index = k.index, need = need }
+      open[#open + 1] = { index = k.index, need = need, places = k.places }
       names[#names + 1] = k.index .. (need == 1 and "!" or "")
     end
   end
@@ -108,7 +119,7 @@ local function killsOf(q, info, open)
   local out = {}
   for i, k in ipairs(open) do
     local o = info.objectives[k.index]
-    out[i] = { npcs = o.npcs, need = k.need, points = o.points, mobs = o.mobs, rates = dropRates(q, o), arrows = arrowsFor(q, k.index, o) }
+    out[i] = k.places and { places = Holds.Places(o), need = k.need } or { npcs = o.npcs, need = k.need, points = o.points, mobs = o.mobs, rates = dropRates(q, o), arrows = arrowsFor(q, k.index, o) }
   end
   return out
 end

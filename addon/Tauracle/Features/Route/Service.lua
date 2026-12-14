@@ -134,6 +134,10 @@ local state = {
   Xp = function() return api.PlayerXP() end,
   Bound = function(_, areaId) return api.BoundAt(areaId) end,
   Standing = function(_, factionId) return api.FactionStanding and (api.FactionStanding(factionId)) or nil end,
+  Errand = function(_, q)
+    local info = questInfo(q)
+    return info ~= nil and info.objectives ~= nil and #info.objectives == 0 and not info.startItem and math.floor((info.special or 0) / 2) % 2 == 0
+  end,
   ZoneFrom = function(_, uiMapId) return zoneFrom(uiMapId) end,
   KnowsFlight = function(_, location) return ns.Flights and ns.Flights:Knows(location) end,
   Waits = function(self, q)
@@ -1480,6 +1484,10 @@ function Route:Aim(step, ctx)
   end
   local input = { kind = kind, places = places, path = path ~= nil, player = origin(), zone = guideZone,
     hostile = kind == "area" and api.HostileTarget and api.HostileTarget() or false, stay = need.count > 0 and need.sold == need.count }
+  if kind == "area" and ns.ThreatHolds and ns.Features:IsOn("threatHold") then
+    local level, faction = ctx.level or api.PlayerLevel() or 1, api.PlayerFaction()
+    input.risky = function(p) return p.point ~= nil and ns.ThreatHolds:Nearby(p.point, level, faction) ~= nil end
+  end
   local sight
   if kind == "npc" and lines then
     sight = api.UnitInSight and api.UnitInSight(places[1].name) or nil

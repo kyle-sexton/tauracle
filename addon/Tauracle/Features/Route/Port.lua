@@ -150,7 +150,7 @@ end
 
 local function tooHigh(q, state)
   local now = state:Level()
-  local level = state.QuestLevel and state:QuestLevel(q)
+  local level = state.QuestLevel and not (state.Errand and state:Errand(q)) and state:QuestLevel(q) or nil
   local required = state.RequiredLevel and state:RequiredLevel(q)
   return (level ~= nil and level > now + Port.REALIGN_RED) or (required or 0) > now
 end

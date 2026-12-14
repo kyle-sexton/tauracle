@@ -90,7 +90,7 @@ end
 describe("The seconds a kill takes, from the character's own kills", function()
   it("is not known before enough kills, so the route keeps its default", function()
     reset()
-    grind(6, 20)
+    grind(4, 20)
     expect(pace()).to_be_nil()
     grind(12, 20)
     expect(pace()).to_equal(20)

@@ -231,6 +231,8 @@ function Guide.Patrol(input)
   return result("trail", state.line, state.at, state)
 end
 
+Guide.SAFER = 300
+
 function Guide.Aim(input)
   if input.lines then return Guide.Patrol(input) end
   local player, places = input.player, input.places or {}
@@ -249,19 +251,25 @@ function Guide.Aim(input)
     end
     return near
   end
-  if #places > 0 then
-    local best, bestD = places[1], math.huge
+  local function nearest(from)
+    local best, bestD, least = nil, math.huge, math.huge
     for _, p in ipairs(places) do
       local d = yards(p.world)
-      if d < bestD then best, bestD = p, d end
-    end
-    best = home(best)
-    local inside, beyond, beyondD = bestD < Guide.AREA, nil, math.huge
-    if inside and input.kind == "area" and not input.hostile and not input.stay then
-      for _, p in ipairs(places) do
-        local d = yards(p.world)
-        if d >= Guide.AREA and d < beyondD and p.zone == best.zone then beyond, beyondD = p, d end
+      if d >= (from or 0) and d < least and (not from or p.zone == places.zone) then
+        local cost = d + (input.risky and input.risky(p) and Guide.SAFER or 0)
+        if cost < least then best, bestD, least = p, d, cost end
       end
+    end
+    return best, bestD
+  end
+  if #places > 0 then
+    local best, bestD = nearest()
+    best = best or places[1]
+    best = home(best)
+    local inside, beyond = bestD < Guide.AREA, nil
+    if inside and input.kind == "area" and not input.hostile and not input.stay then
+      places.zone = best.zone
+      beyond = nearest(Guide.AREA)
     end
     if input.kind == "area" then
       local pick = beyond and home(beyond) or best

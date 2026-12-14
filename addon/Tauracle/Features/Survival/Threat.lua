@@ -419,7 +419,28 @@ local function judge(o, ctx, arrows)
   return farmed(found)
 end
 
-function Threat.Objective(o, ctx) return judge(o, ctx) end
+local function judgePlaces(o, ctx)
+  local points, met = o.places, {}
+  local stride = math.max(1, math.ceil(#points / Threat.MAX_SPOTS))
+  for n = 1, #points, stride do
+    if ctx.pause then ctx.pause() end
+    local p = points[n]
+    local w, h = ctx.size(p.uiMapId)
+    if w and h then
+      local input = { spot = p, width = w, height = h, level = ctx.level, faction = ctx.faction, source = ctx.source, still = true }
+      local pull = Threat.Standing(input)
+      met[#met + 1] = { input = input, pull = pull, score = pull and Threat.PullScore(pull, ctx.level) or 0 }
+    end
+  end
+  table.sort(met, function(a, b) return a.score < b.score end)
+  local c = met[math.max(1, math.min(math.ceil((o.need or 1) / stride), math.ceil(#met / 2)))]
+  return c and c.pull and c or nil
+end
+
+function Threat.Objective(o, ctx)
+  if o.places then return judgePlaces(o, ctx) end
+  return judge(o, ctx)
+end
 
 local function guardOf(o, ctx)
   local worst

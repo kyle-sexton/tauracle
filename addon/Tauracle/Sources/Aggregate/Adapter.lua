@@ -122,8 +122,10 @@ end
 
 local ABILITY, DUE, OTHER = 1, 2, 3
 
-local function held(step, e, st)
-  return e.kind == "accept" and not step.ability and st.Held and st:Held(e.questId)
+local function held(step, e, st, ctx, zone)
+  local back = e.kind == "accept" and not step.ability and st.Held and st:Held(e.questId)
+  if zone and type(back) == "number" and back <= ctx.level + 1 and zone == zoneOf(ctx.uiMapId) then return false end
+  return back
 end
 
 local function openSteps(guides, ctx, st, hoisted)
@@ -132,7 +134,7 @@ local function openSteps(guides, ctx, st, hoisted)
     if guide.from <= ctx.level or (guide.from <= ctx.level + ns.RoutePort.REALIGN_RED and rankOf(guide, ctx.uiMapId) <= 1) then
       for _, step in ipairs(guide.steps) do
         local e = ns.RoutePort.Open(step, ctx, st, ctx.level)
-        if e and held(step, e, st) then
+        if e and held(step, e, st, ctx, placeOf(step, guide)) then
           waiting[step] = true
         elseif e then
           local zone = placeOf(step, guide)
@@ -146,8 +148,9 @@ local function openSteps(guides, ctx, st, hoisted)
   return open, busy, waiting
 end
 
-local function waits(o, guides, busy)
+local function waits(o, guides, busy, st, here)
   if o.element.kind ~= "accept" or o.step.ability then return false end
+  if o.zone == here and st.Errand and st:Errand(o.element.questId) then return false end
   for zone in pairs(zonesOf(guides, o.element.questId)) do
     if zone ~= o.zone and not busy[zone] then return true end
   end
@@ -189,9 +192,9 @@ end
 
 local function plan(guides, ctx, st, hoisted, current)
   local open, busy, waiting = openSteps(guides, ctx, st, hoisted)
-  local list, byZone = {}, {}
+  local list, byZone, here = {}, {}, zoneOf(ctx.uiMapId)
   for _, o in ipairs(open) do
-    if o.step ~= current and waits(o, guides, busy) then
+    if o.step ~= current and waits(o, guides, busy, st, here) then
       waiting[o.step] = true
     else
       local z = byZone[o.zone]
