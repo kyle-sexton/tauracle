@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-08",
+  "asOf": "2026-12-14",
   "class": "ROGUE",
   "spec": "Subtlety",
   "sources": [
@@ -10,7 +10,7 @@
     {"id": "S4", "title": "Method - Forever talent tree data file used by its talent embeds (client data 1.60.1-2nov): node positions, max ranks, row requirements, spell IDs", "url": "https://www.method.gg/dfc/ForeverTalentsData-1.60.1-2nov.json", "published": "not shown (data version 1.60.1-2nov)", "forever": true},
     {"id": "S5", "title": "Warcraft Tavern - Rogue Leveling Guide (WoW Forever)", "url": "https://www.warcrafttavern.com/forever/guides/rogue-leveling/", "published": "not shown (build images uploaded 2026-10)", "forever": true},
     {"id": "S6", "title": "Warcraft Tavern - Rogue Guide: Talents & Builds, Stat Priority & Best Professions (WoW Forever)", "url": "https://www.warcrafttavern.com/forever/guides/rogue/", "published": "not shown", "forever": true},
-    {"id": "S7", "title": "Zockify - WoW Forever Rogue Guide: Builds & Changes", "url": "https://www.zockify.com/forever/rogue/", "published": "2026-12-08 (updated)", "forever": true}
+    {"id": "S7", "title": "Zockify - WoW Forever Rogue Guide: Builds & Changes", "url": "https://www.zockify.com/forever/rogue/", "published": "2026-12-13 (updated)", "forever": true}
   ],
   "talents": [
     {"level": 10, "talent": "Remorseless Attacks", "tree": "Assassination", "rank": 1, "source": "S5,S4"},
