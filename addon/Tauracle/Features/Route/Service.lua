@@ -2073,9 +2073,14 @@ end
 
 local stepListeners = {}
 
+local function viewNow(self, current)
+  return current and self:View(current.value, nil, nil, current.waiting, current.note, true) or nil
+end
+
 function Route:Draw(current, plan)
   self.guideKey, self.plan = plan and plan.key or nil, plan
-  local view = current and self:View(current.value, nil, nil, current.waiting, current.note, true) or nil
+  local view = viewNow(self, current)
+  self.drawnText = view and view.text
   if view and plan then view.travel, view.leg, view.aim, view.aimBrief = plan.text, plan.kind, plan.aim, plan.aimBrief end
   ns.RouteLine:Show(view)
   local target = plan and (plan.death or ns.Features:IsOn("routeArrow")) and plan.arrow or nil
@@ -2194,7 +2199,7 @@ function Route:Refresh()
     if laterMoved then
       for _, fn in ipairs(stepListeners) do fn() end
       self:Draw(current, plan)
-    elseif nearMoved or key ~= self.guideKey then
+    elseif nearMoved or key ~= self.guideKey or (current and viewNow(self, current).text ~= self.drawnText) then
       self:Draw(current, plan)
     end
     return current

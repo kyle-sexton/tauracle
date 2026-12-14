@@ -133,6 +133,25 @@ describe("Fast route service: abandoned quests", function()
     api.QuestLogEntries = entries
   end)
 
+  it("draws the same step again only when what it says changes", function()
+    reset(1)
+    local current, show, objectives, shown = Route.Current, ns.RouteLine.Show, api.QuestObjectives, {}
+    api.QuestObjectives = function() return { { finished = false } } end
+    local step = { id = "two", index = 1, variant = "standard", guards = {}, warnings = {}, elements = {
+      { kind = "accept", questId = 753, text = "Accept Quest 753" }, { kind = "turnin", questId = 752, text = "Turn in Quest 752" } } }
+    Route.Current = function() return { value = step, steps = { step }, position = 1, start = 1, provenance = { sourceId = "test" } } end
+    ns.RouteLine.Show = function(_, view) shown[#shown + 1] = view.text end
+    game.log[752] = true
+    Route:Refresh()
+    Route:Refresh()
+    expect(shown).to_equal({ "Accept Quest 753, Finish Quest 752" })
+    game.log[752] = nil
+    Route:Refresh()
+    Route:Refresh()
+    expect(shown).to_equal({ "Accept Quest 753, Finish Quest 752", "Accept Quest 753" })
+    Route.Current, ns.RouteLine.Show, api.QuestObjectives = current, show, objectives
+  end)
+
   it("never counts a quest turned in, or still in the log, as abandoned", function()
     reset(1)
     -- Quests off the route, so the turn-in kept for the session changes no other case.
