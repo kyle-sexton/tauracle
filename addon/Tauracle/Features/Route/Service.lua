@@ -1410,7 +1410,7 @@ function Route:Aim(step, ctx)
   local kind, places, path, lines, seen, area, need = nil, {}, nil, nil, {}, false, { count = 0 }
   local guidePoint = step.point and ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld)
   local guideZone = guidePoint and zoneOf(guidePoint.uiMapId)
-  local anyOpen = false
+  local anyOpen, finishing = false, nil
   for _, e in ipairs(step.elements) do
     if e.questId and ns.RoutePort.Element(e, ctx, state) == "open" then
       anyOpen = true
@@ -1435,7 +1435,7 @@ function Route:Aim(step, ctx)
     local info = toFinish(e, ctx, state) and questInfo(e.questId)
     if info then
       objectivePlaces({ questId = e.questId }, info, places, seen, need)
-      if #places > 0 then kind, area = "area", true end
+      if #places > 0 then kind, area, finishing = "area", true, true end
     end
   end
   if kind == "area" and need.count == 1 and need.npc and need.npc.paths then
@@ -1460,7 +1460,7 @@ function Route:Aim(step, ctx)
   end
   local aim = ns.RouteGuide.Aim(input)
   if not aim then return nil end
-  aim.path = path
+  aim.path, aim.finishing = path, finishing
   if aim.mode == "loop" then
     loopAt[step.id] = aim.at
     aim.text = string.format("Arrow: guide waypoint %d of %d", aim.at, aim.count)
@@ -1826,7 +1826,8 @@ function Route:View(step, ctx, st, waiting, note, now)
     how = failedText(step) or useText(step, ctx, st), finish = finish }
   if view.how and not string.find(view.text, view.how, 1, true) then view.text = view.how .. " - " .. view.text end
   local point = self:Point(step)
-  if point then
+  local aim = finish and self:Aim(step, ctx)
+  if point and not (aim and aim.finishing) then
     -- The map's name once: left out of `where` when the step's text already says it ("fly to Thunder Bluff").
     local map, at = api.MapName(point.uiMapId) or ("map " .. point.uiMapId), string.format("%.1f, %.1f", point.x * 100, point.y * 100)
     view.where = string.find(view.text, map, 1, true) and at or (map .. " " .. at)

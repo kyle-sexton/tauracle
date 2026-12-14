@@ -204,6 +204,23 @@ describe("A turn-in whose quest is not finished", function()
     end)
   end)
 
+  it("leaves out the place of the NPC who takes it while the arrow leads to the kill", function()
+    with(function()
+      expect(route:View(turnin(), ctx, nil, nil, nil, true).where).to_be_nil()
+      expect(route:View(turnin(), ctx).where).to_equal("Durotar 56.5, 73.1")
+      local points = QUESTS[850].objectives[1].points
+      QUESTS[850].objectives[1].points = {}
+      expect(route:View(turnin(), ctx, nil, nil, nil, true).where).to_equal("Durotar 56.5, 73.1")
+      QUESTS[850].objectives[1].points = points
+      local done = api.IsQuestComplete
+      api.IsQuestComplete = function(q) return q == 786 end
+      local s = turnin()
+      s.elements[2] = open
+      expect(route:View(s, ctx, nil, nil, nil, true).where).to_equal("Durotar 56.5, 73.1")
+      api.IsQuestComplete = done
+    end)
+  end)
+
   it("leaves the arrow to what the step can do now", function()
     with(function()
       local done = api.IsQuestComplete
