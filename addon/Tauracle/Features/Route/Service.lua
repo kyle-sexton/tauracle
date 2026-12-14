@@ -193,7 +193,7 @@ local function stepZone(step) return step.point and zoneOf(step.point.uiMapId) o
 local function finishes(step, ctx, st)
   local route = questing()
   if not ns.RouteFill.Grind(step, ctx, st) and stepZone(step) and stepZone(step) == route.questsZone then return true end
-  if ctx.uiMapId then route.questsFrom, route.questsZone = nil, nil end
+  if ctx.uiMapId and not logUnread() then route.questsFrom, route.questsZone = nil, nil end
   return false
 end
 
@@ -212,14 +212,15 @@ function Route:Current(ctx, st)
   if ctx.mode == "complete" or not ns.Sources then return nil end
   if ctx.mark == nil then ctx.mark = self:Mark(ctx.variant) or {} end
   if ctx.state == nil then ctx.state = st end
-  if st == state then ctx.led, ctx.lead = self.ledBy or "none", questing().lead end
+  if st == state then ctx.led, ctx.lead, ctx.unread = self.ledBy or "none", questing().lead, logUnread() end
   local function leads(current)
     if st == state then self.ledBy = current.provenance and current.provenance.sourceId end
-    if st == state and ctx.uiMapId then questing().lead = current.value.variant == "aggregate" and ns.RoutePort.LeadKey(current.value) or nil end
+    if st == state and ctx.uiMapId and not ctx.unread then questing().lead = current.value.variant == "aggregate" and ns.RoutePort.LeadKey(current.value) or nil end
     return self:Prioritize(current, ctx, st)
   end
-  local guided, finishing
+  local guided, finishing, answered
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
+    answered = answered or (answer.value[1] and answer.value[1].variant == "aggregate")
     if ns.RoutePort.Serves(answer.value, ctx.level) then
       local step, position, waiting, skipped, start = ns.RoutePort.Current(answer.value, ctx, st)
       local current = step and { value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting,
@@ -239,6 +240,7 @@ function Route:Current(ctx, st)
       end
     end
   end
+  if guided and not answered and st == state and ns.ThreatHolds and ns.ThreatHolds.warming then return nil end
   return guided and leads(guided)
 end
 

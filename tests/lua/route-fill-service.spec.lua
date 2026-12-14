@@ -222,11 +222,16 @@ describe("Route service: a grind step filled with quests", function()
       out[6] = ns.Plan:Character().route.questsFrom == nil
       out[7] = ns.Plan:Character().route.lead == nil
     end)
+    local holds = ns.ThreatHolds
+    ns.ThreatHolds, ns.Plan:Character().route = { warming = true, Held = function() end, HoldKnown = function() return false end }, { questsFrom = (api.PlayerLevel() or 1) - 1, questsZone = 1411, lead = "kept" }
+    answers = { answers[1] }
+    out[8] = Route:Current() == nil and ns.Plan:Character().route.lead
+    ns.ThreatHolds = holds
     ns.Sources, api.MapZone = sources, mapZone
     ns.Plan:Character().route = nil
     reset(100)
     assert(ok, err)
-    expect(out).to_equal({ "own own|accept|905", true, "guide", "guide", "RestedXP", true, true })
+    expect(out).to_equal({ "own own|accept|905", true, "guide", "guide", "RestedXP", true, true, "kept" })
   end)
 
   it("shows the grind step when the setting is off", function()

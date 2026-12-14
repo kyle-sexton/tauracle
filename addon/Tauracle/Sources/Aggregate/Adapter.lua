@@ -481,7 +481,7 @@ function RouteSource:StepsFor(ctx)
     result = checked(st, before.first, function(s) return order(guides, ctx, s, lists, lead) end)
     if not result then return meanwhile(before, lists, ctx, st) end
   end
-  cached = { data = d, faction = ctx.faction, level = ctx.level, planned = planned, key = key, lists = lists, first = result.first,
+  cached = { data = d, faction = ctx.faction, level = ctx.level, planned = planned and not ctx.unread, key = not ctx.unread and key, lists = lists, first = result.first,
     steps = result.steps, step = result.first[1], trip = result.trip, stay = result.stay, log = log }
   return cached.steps
 end
