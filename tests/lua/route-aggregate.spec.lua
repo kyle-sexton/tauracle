@@ -586,6 +586,16 @@ describe("Aggregate adapter", function()
     pays[2] = nil
   end)
 
+  it("leaves the zone he is in for an ability quest once its band is over or it is about to turn grey, not before", function()
+    local guides = {
+      band(10, 17, SILVERPINE, { at("accept", 1, SILVERPINE, 0.5, { ability = true, sole = true }) }),
+      band(10, 30, BARRENS, { at("accept", 2, BARRENS, 0.5) }),
+    }
+    planned(guides, { level = 16, uiMapId = BARRENS }, function(open) expect(open(1)).to_equal({ "accept 2" }) end)
+    planned(guides, { level = 17, uiMapId = BARRENS }, function(open) expect(open(1)).to_equal({ "accept 1" }) end)
+    planned(guides, { level = 14, uiMapId = BARRENS, grey = { [1] = 17 } }, function(open) expect(open(1)).to_equal({ "accept 1" }) end)
+  end)
+
   it("stays to grind only where there is a camp, and plans again when the quest log changes", function()
     local logIds, saved = {}, api.QuestLogIds
     api.QuestLogIds = function() return logIds end

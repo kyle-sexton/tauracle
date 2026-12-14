@@ -1083,6 +1083,17 @@ local function walks(list)
   return places, path, lines
 end
 
+Route.CARAVAN = 0.1
+
+local function caravanStop(stop, lines)
+  for _, walk in ipairs(stop and lines or {}) do
+    for _, p in ipairs(walk) do
+      if p.point.uiMapId == stop.uiMapId and math.sqrt((p.point.x - stop.x) ^ 2 + (p.point.y - stop.y) ^ 2) > Route.CARAVAN then return stop end
+    end
+  end
+  return nil
+end
+
 local function yardsBetween(a, b)
   if not (a and b and a.inst == b.inst) then return math.huge end
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
@@ -1532,7 +1543,7 @@ function Route:Aim(step, ctx)
         end
       elseif (e.kind == "accept" or e.kind == "turnin") and not kind and info then
         places, path, lines = npcPlaces(step, e, info)
-        local stand = e.kind == "accept" and lines and math.floor((info.special or 0) / 2) % 2 == 1 and info.starts and info.starts[1]
+        local stand = e.kind == "accept" and math.floor((info.special or 0) / 2) % 2 == 1 and info.starts and caravanStop(info.starts[1], lines)
         if stand then
           places, path, lines, waitFor = { place(stand, places[1] and places[1].name) }, nil, nil, places[1] and places[1].name or "the quest giver"
         end

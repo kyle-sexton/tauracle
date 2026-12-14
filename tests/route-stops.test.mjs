@@ -29,7 +29,9 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
     assert.equal(r.guided, `${G}#134`);
     assert.ok(fill.rate >= 250 && fill.rate <= 400, `the grind rate at Thousand Needles #134 is measured (${fill.rate})`);
     assert.ok(fill.offered < fill.weighed, `${fill.offered} of ${fill.weighed} quests beat grinding, not all`);
-    assert.ok(r.bar >= fill.rate, `the side-work bar is at least the grind rate (${r.bar})`);
+    const low = r.work.filter((w) => !(w.bar >= fill.rate - 0.001));
+    assert.ok(r.work.length > 0);
+    assert.deepEqual(low, [], 'every side-work bar is at least the grind rate');
     assert.ok(r.notes.some((n) => n.startsWith('Grinding at the guide\'s spot: about ')), 'the hover gives the estimate');
   });
 
@@ -37,7 +39,7 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
     const spot = fills(await atGrind()).at(-1).rate;
     const r = await atGrind({ at: THUNDER_BLUFF });
     assert.equal(fills(r).at(-1).rate, spot, 'Thunder Bluff has no mob to grind; the rate is the step\'s');
-    assert.equal(r.bar, spot);
+    assert.deepEqual([...new Set(r.work.map((w) => Math.round(w.bar)))], [spot]);
     assert.equal(r.shownMap, 1441, `the stop shown (${r.shown}) is in Thousand Needles, where the grind is`);
     assert.ok(!r.work.some((w) => r.shown === `tauracle:work:${w.questId}`), 'no side work passes a zero bar');
   });

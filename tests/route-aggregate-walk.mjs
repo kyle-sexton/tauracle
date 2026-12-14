@@ -35,6 +35,12 @@ for _, g in ipairs(NS.GeneratedAggregate.factions[faction]) do
 end
 local S = { done = {}, inlog = {}, complete = {}, level = start, into = 0, map = __startMap }
 for q, l in pairs(QL) do if l < start then S.done[q] = true end end
+NS.ClientApi.QuestLogIds = function()
+  local ids = {}
+  for q in pairs(S.inlog) do ids[#ids + 1] = q end
+  return ids
+end
+NS.Sources = { Ask = function(_, _, _, q) return base[q] and { value = { xp = base[q], level = QL[q] } } or nil end }
 local state = {
   Done = function(_, q) return S.done[q] == true end,
   InLog = function(_, q) return S.inlog[q] == true end,
@@ -133,13 +139,13 @@ export async function walkAggregate({ faction, race, cls, k = 2, start = 30, sto
     const rows = (frames?.ids() ?? []).map((id) => [id, frames.map(id).frame]).filter(([, f]) => f?.inst !== undefined);
     await lua.doString(`__frame = {${rows.map(([id, f]) => `[${id}]={${f.minX},${f.maxX},${f.minY},${f.maxY},${f.inst}}`).join(',')}}`);
     await lua.doString(`NS = { Boot = { Step = function() end }, ClientApi = {
-      MapContinent = function(id) return __continent[id] end, MapZone = function(id) return id end,
+      QuestLogIds = function() return {} end, MapContinent = function(id) return __continent[id] end, MapZone = function(id) return id end,
       MapToWorld = function(id, x, y)
         local f = __frame[id]
         if not (f and x and y) then return nil end
         return f[4] - x * (f[4] - f[3]), f[2] - y * (f[2] - f[1]), f[5]
       end } }`);
-    for (const rel of ['addon/Tauracle/Features/Route/Filter.lua', 'addon/Tauracle/Features/Route/Port.lua', 'addon/Tauracle/Sources/Aggregate/Adapter.lua']) {
+    for (const rel of ['addon/Tauracle/Features/Route/Filter.lua', 'addon/Tauracle/Features/Route/Port.lua', 'addon/Tauracle/Features/Quests/Rules.lua', 'addon/Tauracle/Features/Route/Fill.lua', 'addon/Tauracle/Sources/Aggregate/Adapter.lua']) {
       lua.global.set('__src', read(rel));
       await lua.doString(`assert(load(__src, "@${rel}"))("Tauracle", NS)`);
     }

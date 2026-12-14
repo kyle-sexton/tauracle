@@ -1385,6 +1385,18 @@ export function withOverrides(quest, fields, npcs = new Map()) {
 const walkPoints = (npc) => (npc?.paths ?? []).flatMap((p) => p.points.map(([x, y]) => ({ uiMapId: p.uiMapId, x, y })));
 const placesOf = (npc) => (npc.paths?.length ? walkPoints(npc) : npc.points ?? []);
 
+/** Route.CARAVAN: the share of its map a giver walks away from where its scripted quest is taken. */
+const CARAVAN = 0.1;
+const SCRIPTED = 2;
+
+/** Where a scripted quest of a giver that walks far is taken: the place it stops at; else null. */
+function caravanStop(quest, npcs) {
+  const stop = quest.starts?.[0];
+  if (!stop || !hasBit(quest.special, SCRIPTED)) return null;
+  const path = (quest.starters ?? []).flatMap((id) => walkPoints(npcs.get(id)));
+  return path.some((p) => p.uiMapId === stop.uiMapId && Math.hypot(p.x - stop.x, p.y - stop.y) > CARAVAN) ? [stop] : null;
+}
+
 /** Port.REALIGN_RED: the levels above him at which a mob is no longer one to seek. */
 const LEVELS_ABOVE = 3;
 const spot = (p) => `${p.uiMapId}:${p.x.toFixed(4)}:${p.y.toFixed(4)}`;
@@ -1427,7 +1439,7 @@ export function onGivers(quest, npcs, objects = new Map(), home = undefined, sto
     if (!(o.npcs ?? []).length && holders.length) return { ...o, points: holders.flatMap((x) => x.points ?? []) };
     return droppers.length > 1 ? { ...o, points: withinReach(o.points, droppers, quest.level) } : o;
   });
-  return { ...quest, starts: at(quest.starts, quest.starters), ends: at(quest.ends, quest.finishers), objectives };
+  return { ...quest, starts: caravanStop(quest, npcs) ?? at(quest.starts, quest.starters), ends: at(quest.ends, quest.finishers), objectives };
 }
 
 const bought = (quest) => (quest.objectives?.some((o) => o.vendors) ? { ...quest, objectives: quest.objectives.map(({ vendors, ...o }) => (vendors ? { ...o, via: 'vendor' } : o)) } : quest);

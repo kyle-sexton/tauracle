@@ -198,6 +198,7 @@ end
 local function nextZone(list, here, ctx, st)
   for _, z in ipairs(list) do if z.current then return z end end
   for _, z in ipairs(list) do if z.begun then return z end end
+  for _, z in ipairs(list) do if z.late then return z end end
   for _, z in ipairs(list) do if z.zone == here then return z end end
   for _, z in ipairs(list) do if z.rank == ABILITY or z.mount then return z end end
   local rate, at = grindRate(ctx.level), world(ctx.uiMapId, ctx.x, ctx.y)
@@ -245,6 +246,8 @@ local function plan(guides, ctx, st, hoisted, current)
       z[#z + 1], z.rank = o, math.min(z.rank, o.rank)
       if o.step == current then z.current = o end
       if o.step.ability and o.element.kind ~= "accept" then z.begun = true end
+      if o.rank == ABILITY and (ctx.level >= o.step.top - RouteSource.ABILITY_LEVELS_PAST_BAND
+        or (st.GreyAt and st:GreyAt(o.element.questId, ctx.level + RouteSource.GREY_SOON))) then z.late = true end
       if o.step.mount and o.element.kind == "accept" then z.mount = true end
     end
   end
