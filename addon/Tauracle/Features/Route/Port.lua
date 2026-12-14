@@ -192,6 +192,12 @@ function Port.Element(element, ctx, state)
   return "open"
 end
 
+function Port.StartText(item, held)
+  local name, from = item.name or "the item", item.from and item.from[1]
+  if held or not (from and from.name) or from.kind == "quest" then return "Use " .. name end
+  return string.format("%s %s, loot and use %s", from.kind == "object" and "Open" or "Kill", from.name, name)
+end
+
 function Port.FinishText(turnInText) return "Finish " .. string.gsub(turnInText, "^Turn in ", "") end
 
 local function blocks(element, ctx, state)

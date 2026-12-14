@@ -11,9 +11,13 @@ Fill.LIST = 5
 Fill.TTL = 10
 Fill.MARGIN = 1.1
 Fill.BASIS = {
-  mobXp = "UNVERIFIED on Forever: the Classic mob experience formula (5 * level + 45; +5% a level above, up to 4; below, "
-    .. "minus (level - mob) / zero difference; nothing at or under the grey level; elites double), from memory with no "
-    .. "source read; check a few kills' experience in the combat log at known mob levels",
+  mobXp = "measured: 5 * level + 45, +5% a level above; below, (5 * mob + 45) * (1 - levels below / zero difference); to the nearest, "
+    .. "halves to the even number (Turok's chat log, 2026-11-19 to 2026-12-13: 16 mob and player level pairs at 24-28, mobs 5 below "
+    .. "to 2 above). UNVERIFIED: the zero differences and grey levels outside 20-29, the stop at 4 above, and the elite double; "
+    .. "check: node tools/calibrate.mjs at other levels",
+  rested = "measured: every solo kill paid twice Fill.MobXp until the client said You are no longer rested (Turok, 2026-11-19 and "
+    .. "2026-12-03), then exactly Fill.MobXp; the kill line names no bonus. UNVERIFIED: that the client's pool counts the "
+    .. "doubled experience, bonus included; check: pool in two kill-xp entries that follow each other",
   kill = "judgment: about 20 seconds to kill an even normal mob and 15 to recover and reach the next; tune from the leveling tracker",
   killLevel = "judgment, UNVERIFIED on Forever: a mob below the player dies faster and needs less recovery, both by its "
     .. "level over the player's squared (health and damage both grow with level), never under a quarter; owner 2026-12-06: "
@@ -58,14 +62,25 @@ end
 
 function Fill.MobXp(mobLevel, level, rank)
   if not mobLevel or mobLevel <= greyLevel(level) then return 0 end
-  local base, xp = 5 * level + 45, nil
+  local xp
   if mobLevel >= level then
-    xp = base * (1 + 0.05 * math.min(mobLevel - level, 4))
+    xp = (5 * level + 45) * (20 + math.min(mobLevel - level, 4)) / 20
   else
-    xp = base * (1 - (level - mobLevel) / zeroDifference(level))
+    local zero = zeroDifference(level)
+    xp = math.max(0, (5 * mobLevel + 45) * (zero - level + mobLevel) / zero)
   end
   if ELITE[rank] then xp = xp * 2 end
-  return math.floor(xp)
+  local whole = math.floor(xp)
+  if xp - whole > 0.5 or (xp - whole == 0.5 and whole % 2 == 1) then whole = whole + 1 end
+  return whole
+end
+
+function Fill.Rested(kills, pool) return kills + math.min(kills, (pool or 0) / 2) end
+
+local function restedRate(rate, pool, toGo)
+  local doubled = math.min(pool or 0, toGo or 0)
+  if doubled <= 0 then return rate end
+  return toGo / (doubled / (2 * rate) + (toGo - doubled) / rate)
 end
 
 local function mobLevel(m) return math.floor(((m.minLevel or m.maxLevel or 0) + (m.maxLevel or m.minLevel or 0)) / 2) end
@@ -99,7 +114,7 @@ function Fill.GrindRate(spawns, input)
     end
   end
   if count == 0 then return nil end
-  return math.floor(total * 60 / seconds), count
+  return math.floor(restedRate(total * 60 / seconds, input.rested, input.toGo)), count
 end
 
 function Fill.GrindAt(input)
@@ -108,7 +123,7 @@ function Fill.GrindAt(input)
   local w, h = input.size(uiMapId)
   if not (w and h) then return nil end
   local spawns = source:Near(uiMapId, x, y, Fill.GRIND_YARDS / w, Fill.GRIND_YARDS / h)
-  return Fill.GrindRate(spawns, { level = input.level, faction = input.faction, killSeconds = input.killSeconds,
+  return Fill.GrindRate(spawns, { level = input.level, faction = input.faction, killSeconds = input.killSeconds, rested = input.rested, toGo = input.toGo,
     mob = function(npcId) return source:Mob(npcId) end })
 end
 
@@ -235,7 +250,7 @@ function Fill.Amount(o) return o.required or o.count or Fill.COUNT end
 
 local function candidate(q, kind, info, input)
   local look, talk = input.look, ns.RoutePort.REALIGN_WORK
-  local seconds, xp, first, here, moved = 0, look.xp(q) or 0, nil, input.player, 0
+  local seconds, xp, first, here, moved, fought = 0, look.xp(q) or 0, nil, input.player, 0, 0
   local worst
   if xp <= 0 or (kind == "accept" and info.startItem) then return nil end
   local function go(points)
@@ -263,11 +278,11 @@ local function candidate(q, kind, info, input)
       local s, kills, guard = work(j.o, j.left, input)
       if not s then return nil end
       if guard and guard.pull and (not worst or guard.score > worst.score) then worst = guard end
-      seconds, xp = seconds + s, xp + kills
+      seconds, fought = seconds + s, fought + kills
     end
   end
   if not go(info.ends) then return nil end
-  seconds = seconds + talk
+  seconds, xp = seconds + talk, xp + Fill.Rested(fought, input.rested)
   local back = input.back and look.travel(here, input.back)
   local direct = back and look.travel(input.player, input.back)
   if direct then seconds = seconds - moved + math.max(0, moved + back - direct) end

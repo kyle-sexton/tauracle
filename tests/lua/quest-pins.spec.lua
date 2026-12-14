@@ -100,6 +100,21 @@ describe("Quest pins", function()
     expect(drawn[1].title).to_equal("Sharptalon's Claw")
   end)
 
+  it("draws one pin, in the middle, for a quest whose item drops from a mob seen in many places", function()
+    local real = ns.Facade.Quests.AvailableOn
+    local function at(x, y, map) return { uiMapId = map or 1438, x = x, y = y } end
+    local q = { id = 4881, name = "Assassination Plot", level = 28, startItem = { id = 12564, name = "Assassination Note" },
+      starts = { at(0.1, 0.2), at(0.3, 0.3), at(0.2, 0.25), at(0.21, 0.25, 1439) } }
+    ns.Facade.Quests.AvailableOn = function() return { { value = q, rules = {} } } end
+    local pins = ns.QuestPins:PinsFor(1438)
+    local tip = pins[1].lines()
+    q.startItem = nil
+    local every = ns.QuestPins:PinsFor(1438)
+    ns.Facade.Quests.AvailableOn = real
+    expect({ #pins, pins[1].point.x, #every }).to_equal({ 1, 0.2, 3 })
+    expect(tip[3][1]).to_equal("The middle of 3 places it is seen")
+  end)
+
   it("draws a turn-in pin on this map for each quest in the log that is ready to turn in", function()
     ns.QuestPins:RefreshTurnIns()
     expect(#turnins).to_equal(1)

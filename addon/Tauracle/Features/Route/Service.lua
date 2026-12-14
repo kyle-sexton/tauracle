@@ -760,11 +760,14 @@ end
 
 local function killSeconds() return ns.RoutePace and ns.RoutePace:Kill() or nil end
 
-local function grindRate(level, faction, spot)
+local function restedXp() return api.RestedXP and api.RestedXP() or 0 end
+
+local function grindRate(level, faction, spot, toGo)
   local uiMapId, x, y
   if spot then uiMapId, x, y = spot.uiMapId, spot.x, spot.y else uiMapId, x, y = api.PlayerMapPosition() end
+  local xp, max = api.PlayerXP()
   return ns.RouteFill and ns.Mobs and ns.RouteFill.GrindAt({ source = ns.Mobs, size = api.MapSize, level = level, faction = faction, uiMapId = uiMapId, x = x, y = y,
-    killSeconds = killSeconds() })
+    killSeconds = killSeconds(), rested = restedXp(), toGo = toGo or max - xp })
 end
 
 local function grindSpot(step, ctx)
@@ -800,7 +803,7 @@ local function sideWorth(q, ctx, player, w)
     local info = questInfo(q)
     local Fill, T, holds = ns.RouteFill, ns.Threat, ns.ThreatHolds
     local c = Fill and info and Fill.Candidate(q, api.IsQuestComplete(q) and "turnin" or "complete", info,
-      { look = fillLook(ctx.level), player = player, ctx = ctx, killSeconds = killSeconds() })
+      { look = fillLook(ctx.level), player = player, ctx = ctx, killSeconds = killSeconds(), rested = restedXp() })
     local a = not api.IsQuestComplete(q) and holds and holds:Assess(q, ctx.level) or nil
     local heavy, guarded = a and T and a.score >= T.SOLO_MAX * T.WARN_SHARE, c and c.warning ~= nil
     w.worth[q] = { perMinute = c and c.perMinute or 0, risky = heavy or guarded or nil }
@@ -830,8 +833,8 @@ local function fill(current, ctx)
   if not (filled and filled.key == key and now - filled.at < Fill.TTL) then
     local spot = Route:Point(current.value)
     local plan = Fill.Plan({ guides = guides, ctx = ctx, state = state, log = log, player = player, look = fillLook(ctx.level),
-      killSeconds = killSeconds(), reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, back = world(spot) },
-      grindRate(ctx.level, ctx.faction, spot))
+      killSeconds = killSeconds(), rested = restedXp(), reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, back = world(spot) },
+      grindRate(ctx.level, ctx.faction, spot, grind.toGo))
     filled = { key = key, at = now, plan = plan }
   end
   local plan = filled.plan
@@ -1728,6 +1731,13 @@ local function careful(step, ctx, point)
   return #lines > 0 and lines or nil
 end
 
+local function startText(element, stepText)
+  local info = element.kind == "accept" and questInfo(element.questId)
+  local item = info and info.startItem
+  if not item or (item.name and string.find(stepText or "", item.name, 1, true)) then return nil end
+  return ns.RoutePort.StartText(item, item.id and api.ItemCount(item.id) > 0)
+end
+
 local function questText(element, level)
   local text, quests = element.text, ns.Facade.Quests
   if not (quests and element.questId and (element.kind == "accept" or element.kind == "turnin") and ns.Features:IsOn("questXp")) then return text end
@@ -1784,7 +1794,8 @@ function Route:View(step, ctx, st, waiting, note, now)
   for _, element in ipairs(step.elements) do
     local status = element.text and ns.RoutePort.Element(element, ctx, st)
     if status == "open" or (status == "unfinished" and element.kind == "turnin") then
-      local text = questText(element, ctx.level)
+      local text, start = questText(element, ctx.level), startText(element, step.text)
+      if start then text = start .. ": " .. string.gsub(text, "^Accept ", "") end
       if now and toFinish(element, ctx, st) then
         finish = finish or {}
         finish[element.questId], text = true, ns.RoutePort.FinishText(text)

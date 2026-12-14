@@ -116,6 +116,9 @@ describe("The leveling tracker in play", function()
       "Level 11 so far: 1m, 0 deaths; experience from quests 0, kills 35, other 0",
       "Level 10: 7m, 1 death; experience from quests 875, kills 25, other 0",
     } } })
+    GetXPExhaustion = function() return 39000 end
+    expect(extend.fn()[1].lines[2]).to_equal("Rested: the next 39000 experience from kills is doubled")
+    GetXPExhaustion = nil
     ns.Settings:Set("levelingTracker", false)
     expect(extend.fn()).to_equal({})
   end)

@@ -117,6 +117,14 @@ describe("The step frame's model of a step", function()
     expect(string.find(RouteLine.Detail(m), "\n|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r\n|cffff8040Careful:|r Stay away", 1, true) ~= nil).to_equal(true)
     m.careful = { "Sunscale Scytheclaw (level 18 elite) nearby" }
     expect(select(2, string.match(RouteLine.Compact(m), "^(.*)\n(.-)$"))).to_equal("|cffff8040Careful:|r |cff9d9d9dSunscale Scytheclaw (elite, lvl 18) near|r")
+    expect(select(2, string.gsub(RouteLine.Detail(m), "Scytheclaw", ""))).to_equal(1)
+  end)
+
+  it("says how to get an item that starts the quest, not to accept it from someone", function()
+    local accept = { index = 137, elements = { { kind = "accept", questId = 4881, text = "Accept Assassination Plot (2300 xp)" } } }
+    local l = look()
+    l.status, l.start = function() return "open" end, function(q) return q == 4881 and "Kill Galak Messenger, loot and use Assassination Note" end
+    expect(RouteLine.Describe(accept, { text = "Search" }, l).action).to_equal("Kill Galak Messenger, loot and use Assassination Note")
   end)
 
   it("repaints when the dangerous mob near changes, and only then", function()

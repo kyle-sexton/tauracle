@@ -18,7 +18,8 @@ local FILES = { "Core/Boot", "Core/Facade", "Core/ClientApi/Base", "Core/Events"
   "Kernel/Settings", "Kernel/Features", "Adapters/Settings/Memory", "Features/Route/Options", "Features/Route/Fill",
   "Features/Route/Pace", "Features/Survival/Recorder", "Features/Leveling/Tracker" }
 
-local now, level, size, target, plates = 100000, 28, 1, nil, {}
+local now, level, size, target, plates, pool = 100000, 28, 1, nil, {}, nil
+function GetXPExhaustion() return pool end
 local ns
 
 local function login()
@@ -45,7 +46,7 @@ end
 
 local function reset()
   TauracleCharacter, TauracleJournal = {}, nil
-  size, target, plates = 1, nil, {}
+  size, target, plates, pool = 1, nil, {}, nil
   login()
 end
 
@@ -100,6 +101,18 @@ describe("The seconds a kill takes, from the character's own kills", function()
     kill("Galak Scout", 26, 30)
     expect(kills()[1]).to_equal({ time = now, kind = "kill-xp", subject = "Galak Scout",
       data = { mob = "Galak Scout", xp = 185, rested = 0, group = 0, level = 28, mobLevel = 26, fight = now - 10 } })
+  end)
+
+  it("logs the half a rested kill owes to the pool, which the kill line does not name", function()
+    reset()
+    pool = 1000
+    kill("Galak Scout", 28, 30)
+    expect({ kills()[1].data.rested, kills()[1].data.pool }).to_equal({ 92, 1000 })
+    pool = 60
+    kill("Galak Scout", 28, 30)
+    pool = nil
+    kill("Galak Scout", 28, 30)
+    expect({ kills()[2].data.rested, kills()[3].data.rested, kills()[3].data.pool }).to_equal({ 30, 0, nil })
   end)
 
   it("says what an even mob would take: a mob four levels down counts for what it saved", function()
