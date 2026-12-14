@@ -1339,6 +1339,7 @@ function Port.Priority(input)
       offer(3, yards, "red:" .. r.questId, function()
         local where = (off and r.zone) and ("in " .. r.zone .. ", on your way") or "on your way"
         local why = r.why == "waits" and "passed while another quest came first" or r.why == "held" and "passed when it was too dangerous"
+          or r.why == "failed" and "you failed it"
           or "passed when it was too high"
         return inserted("tauracle:red:" .. r.questId, "On the way", nil, "Pick up " .. r.questName .. " (" .. why .. "; " .. where .. ")",
           r.point, { { kind = "accept", questId = r.questId } })

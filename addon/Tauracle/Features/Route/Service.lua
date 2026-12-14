@@ -656,18 +656,21 @@ local absence, openWork, redBack
 
 -- D51: the accepts passed earlier that the player can take now (RoutePort.RedBack), as RoutePort.Priority's
 -- input.red, with where each starts; a quest done or taken since is let go.
-redBack = function(player)
-  local passed = redPassed()
+redBack = function(player, shown)
+  local passed, here = redPassed(), {}
+  for _, e in ipairs(shown.elements or {}) do if e.kind == "accept" then here[e.questId] = true end end
   for q in pairs(passed) do
     if state:Done(q) or state:InLog(q) or state:Grey(q) then passed[q] = nil end
   end
   local out = {}
   for _, q in ipairs(ns.RoutePort.RedBack(passed, state)) do
-    local info = questInfo(q)
-    local point = info and info.starts and info.starts[1]
-    local w = world(point)
-    out[#out + 1] = { questId = q, questName = (info and info.name) or questName(q), point = point, world = w, zone = (tripTo(point, w, player)),
-      why = passed[q] }
+    if not here[q] then
+      local info = questInfo(q)
+      local point = info and info.starts and info.starts[1]
+      local w = world(point)
+      out[#out + 1] = { questId = q, questName = (info and info.name) or questName(q), point = point, world = w, zone = (tripTo(point, w, player)),
+        why = passed[q] }
+    end
   end
   return out
 end
@@ -898,7 +901,7 @@ function Route:Prioritize(current, ctx, st)
     side = ns.RoutePort.SideStop(worth)
   end
   if side and ns.RoutePort.Skipped(side, ctx) then side = nil end
-  local red = redBack(player)
+  local red = redBack(player, current.value)
   if not (stops or classQuests or turnIns or flightPaths or #red > 0) then
     if side then current.guided, current.value, current.inserted = current.value, side, true end
     return fill(current, ctx)
@@ -1682,6 +1685,20 @@ local function waitText(q, st)
   return name .. " needs " .. other(q, wait.needs) .. " first"
 end
 
+local failed = {}
+
+local function failedText(step)
+  for _, e in ipairs(step.elements) do
+    if (e.kind == "complete" or e.kind == "turnin") and failed[e.questId] and state:InLog(e.questId) then
+      local info = questInfo(e.questId)
+      local giver = info and info.starters and info.starters[1] and npcInfo(info.starters[1])
+      return "You failed " .. ((info and info.name) or questName(e.questId)) .. ": abandon it, then take it again"
+        .. (giver and giver.name and (" from " .. giver.name) or "")
+    end
+  end
+  return nil
+end
+
 local function useText(step, ctx, st)
   local open = false
   for _, e in ipairs(step.elements) do open = open or (e.questId ~= nil and ns.RoutePort.Element(e, ctx, st) == "open") end
@@ -1737,7 +1754,8 @@ function Route:View(step, ctx, st, waiting, note, now)
       if finish and parts[#parts] ~= finish then parts[#parts + 1] = finish end
     end
   end
-  local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason, how = useText(step, ctx, st), finish = finish }
+  local view = { text = #parts > 0 and table.concat(parts, " - ") or "Next route step", reason = step.reason,
+    how = failedText(step) or useText(step, ctx, st), finish = finish }
   if view.how and not string.find(view.text, view.how, 1, true) then view.text = view.how .. " - " .. view.text end
   local point = self:Point(step)
   if point then
@@ -2175,11 +2193,23 @@ function Route:Removed(questId)
   if type(questId) ~= "number" then return end
   api.After(Route.ABANDON_WAIT, function()
     if turnedIn[questId] or api.IsQuestCompleted(questId) or api.IsQuestInLog(questId) then return end
+    if failed[questId] then
+      failed[questId], redPassed()[questId] = nil, "failed"
+      return Route:Schedule()
+    end
     abandoned()[questId] = api.Now()
     ns.Journal:Append("route-abandon", tostring(questId), { name = questName(questId), level = state:Level() })
     Route:Schedule()
   end)
 end
+ns.Events:On("QUEST_LOG_UPDATE", function()
+  for _, entry in ipairs(api.QuestLogEntries()) do
+    if (failed[entry.id] or false) ~= entry.failed then
+      failed[entry.id] = entry.failed or nil
+      Route.guideKey = nil
+    end
+  end
+end)
 ns.Events:On("QUEST_REMOVED", function(questId) Route:Removed(questId) end)
 ns.Events:On("PLAYER_LEVEL_UP", function(level)
   levelUp = tonumber(level)
