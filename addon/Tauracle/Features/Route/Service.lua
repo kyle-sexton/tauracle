@@ -2502,7 +2502,7 @@ function Route:Refresh()
   local current = held or (ns.Features:IsOn("routeLine") and self:Current()) or nil
   if current and not held and not logUnread() then remember(current) end
   self.current = current
-  character.heldStep = onTaxi and current and current.value or nil
+  character.heldStep = onTaxi and (current and current.value or self:Loading() and kept) or nil
   local id = current and current.value.id or nil
   local moved = id ~= self.lastId
   -- The class quest left for later (the step frame's dim line and its pin) changing on the same step redraws both.

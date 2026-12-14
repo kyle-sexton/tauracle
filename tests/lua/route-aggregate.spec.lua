@@ -1302,11 +1302,13 @@ describe("Aggregate warnings", function()
 end)
 
 describe("A quest behind the route whose quest object is guarded", function()
-  it("is a risky side trip: the safe goal leaves it, the fast goal takes it while it pays", function()
+  it("is a risky side trip: the safe goal leaves it, the fast goal takes it while it pays more than even mobs", function()
     local fill, quests, position, range = ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange
     api.QuestGreenRange = function() return 5 end
     local warning
-    ns.RouteFill = { TTL = 10, EvenRate = function() return 100 end, Bar = function(rate) return rate end, Grind = function() return nil end, GrindAt = function() return nil end, Candidate = function(q, kind) return { questId = q, kind = kind, perMinute = 400, warning = warning } end }
+    local even, mobs = 100, ns.Mobs
+    ns.Mobs = mobs or {}
+    ns.RouteFill = { TTL = 10, EvenRate = function() return even end, Bar = function(rate) return rate end, Grind = function() return nil end, GrindAt = function() return nil end, Candidate = function(q, kind) return { questId = q, kind = kind, perMinute = 400, warning = warning } end }
     ns.Facade.Quests = { Xp = function() return 0 end, Player = function() return nil end, Tag = function() return nil end }
     ns.Sources = setmetatable({ Ask = function(_, port, query) return port == "QuestSource" and query == "Quest" and { value = { objectives = {} } } or nil end }, { __index = registry })
     local at = 0
@@ -1321,9 +1323,12 @@ describe("A quest behind the route whose quest object is guarded", function()
     end
     local GUARDED = "General Twinbraid is level 30 (+1)"
     local got = { worth("safe", GUARDED), worth("safe"), worth("fast", GUARDED) }
+    even = 500
+    got[4] = worth("fast")
+    ns.Mobs = mobs
     ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange, ns.Sources = fill, quests, position, range, registry
     ns.Plan:SetGoal("fast")
-    expect(got).to_equal({ { false, true }, { true, false }, { true, true } })
+    expect(got).to_equal({ { false, true }, { true, false }, { true, true }, { false, false } })
   end)
 end)
 
