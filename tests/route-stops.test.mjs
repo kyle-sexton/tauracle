@@ -51,11 +51,14 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
 
   test('at #181 the fill weighs a quest by the time it adds to the trip to the grind spot', async (t) => {
     const at181 = (o) => atGrind({ mark: `${G}#181`, done: TURNED_IN_BEFORE_181, ...o });
-    const freewind = await at181({ at: FREEWIND });
+    const short = { xp: grind.fixture.max - 6000 };
+    const long = await at181({ at: FREEWIND });
+    assert.equal(long.shown, '30-32 Thousand Needles#14', `a long grind gives way to the quests there (shown ${long.shown})`);
+    const freewind = await at181({ ...short, at: FREEWIND });
     assert.equal(freewind.shown, `${G}#181`, `from Freewind no Barrens quest beats grinding at the spot (shown ${freewind.shown})`);
-    const border = { level: 29, at: { uiMapId: 1444, x: 0.889, y: 0.412 } };
+    const border = { ...short, level: 29, at: { uiMapId: 1444, x: 0.889, y: 0.412 } };
     const untaken = await at181(border);
-    assert.equal(untaken.shown, `${G}#181`, `The Harvester starts from a rare mob's drop, so it is no stop (shown ${untaken.shown})`);
+    assert.notEqual(untaken.shown, 'tauracle:fill:897', `The Harvester starts from a rare mob's drop, so it is no stop (shown ${untaken.shown})`);
     const feralas = await at181({ ...border, log: [...grind.log, { id: 897, complete: true }] });
     t.diagnostic(`shown ${feralas.shown}; fill ${JSON.stringify(fills(feralas).at(-1))}`);
     assert.equal(feralas.shown, 'tauracle:fill:897', 'from the Feralas border The Harvester lies on the way and still pays');

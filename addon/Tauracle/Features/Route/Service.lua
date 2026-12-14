@@ -840,6 +840,10 @@ local function grindRate(level, faction, spot)
     killSeconds = killSeconds() })
 end
 
+local function grindOr(level, faction, spot)
+  return grindRate(level, faction, spot) or (ns.Mobs and ns.RouteFill and ns.RouteFill.EvenRate(level, killSeconds())) or nil
+end
+
 local function campOn(uiMapId, x, y, level, faction)
   local into, needed = state:Xp()
   return ns.RouteFill.GrindCamp({ source = ns.Mobs, size = api.MapSize, uiMapId = uiMapId, x = x, y = y, level = level, faction = faction,
@@ -953,7 +957,7 @@ local function weighing(current, ctx, player)
     end
     local here = xp > 0 and (travelSeconds(player, world(Route:Point(step))) or ns.RoutePort.REALIGN_FAR) or nil
     bar = here and xp * 60 / (here + ns.RoutePort.REALIGN_WORK) or 0
-    grind = grindRate(ctx.level, ctx.faction, grindSpot(step, ctx)) or 0
+    grind = grindOr(ctx.level, ctx.faction, grindSpot(step, ctx)) or 0
   end
   weighed = { key = key, at = now, bar = bar, grind = grind, worth = {} }
   return weighed
@@ -1000,7 +1004,7 @@ local function fill(current, ctx)
     local spot = Route:Point(current.value)
     local plan = Fill.Plan({ guides = guides, ctx = ctx, state = state, log = log, player = player, look = fillLook(ctx.level),
       killSeconds = killSeconds(), rested = restedXp(), reach = ns.RoutePort.REALIGN_FAR, greenRange = api.QuestGreenRange and api.QuestGreenRange() or 5, back = world(spot),
-      toGo = grind.toGo }, grindRate(ctx.level, ctx.faction, spot) or (ns.Mobs and Fill.EvenRate(ctx.level, killSeconds())) or nil)
+      toGo = grind.toGo }, grindOr(ctx.level, ctx.faction, spot))
     filled = { key = key, at = now, plan = plan }
   end
   local plan = filled.plan

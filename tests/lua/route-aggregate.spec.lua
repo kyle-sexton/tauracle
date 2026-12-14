@@ -1306,7 +1306,7 @@ describe("A quest behind the route whose quest object is guarded", function()
     local fill, quests, position, range = ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange
     api.QuestGreenRange = function() return 5 end
     local warning
-    ns.RouteFill = { TTL = 10, Grind = function() return nil end, GrindAt = function() return nil end, Candidate = function(q, kind) return { questId = q, kind = kind, perMinute = 400, warning = warning } end }
+    ns.RouteFill = { TTL = 10, EvenRate = function() return 100 end, Bar = function(rate) return rate end, Grind = function() return nil end, GrindAt = function() return nil end, Candidate = function(q, kind) return { questId = q, kind = kind, perMinute = 400, warning = warning } end }
     ns.Facade.Quests = { Xp = function() return 0 end, Player = function() return nil end, Tag = function() return nil end }
     ns.Sources = setmetatable({ Ask = function(_, port, query) return port == "QuestSource" and query == "Quest" and { value = { objectives = {} } } or nil end }, { __index = registry })
     local at = 0
