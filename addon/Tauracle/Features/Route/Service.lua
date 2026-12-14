@@ -180,21 +180,35 @@ end
 --- Sources are asked in plan order (RestedXP, then Aggregate); the first with a guide for the level and a step
 --- left wins, so the aggregate fills every level RestedXP has no guide for. `ctx` and `st` default to the player. The
 --- walk starts from ctx.mark, else the character's saved mark (Route:Mark; Route:Refresh saves where it stands).
+local function handsOver(steps, step, ctx, st)
+  local Fill = ns.RouteFill
+  local grind = Fill and step.variant ~= "aggregate" and Fill.Grind(step, ctx, st)
+  if not grind or ns.RoutePort.Serves(steps, grind.level + 1) then return false end
+  if st ~= state then return Fill.LongGrind(grind.toGo, ctx.level) end
+  local c = ns.Plan:Character()
+  c.route = type(c.route) == "table" and c.route or {}
+  if Fill.LongGrind(grind.toGo, ctx.level) then c.route.questsFrom = ctx.level end
+  return c.route.questsFrom == ctx.level
+end
+
 function Route:Current(ctx, st)
   ctx, st = ctx or self:Context(), st or state
   if ctx.mode == "complete" or not ns.Sources then return nil end
   if ctx.mark == nil then ctx.mark = self:Mark(ctx.variant) or {} end
   if ctx.state == nil then ctx.state = st end
+  local grind
   for _, answer in ipairs(ns.Sources:Answers("RouteSource", "StepsFor", ctx)) do
     if ns.RoutePort.Serves(answer.value, ctx.level) then
       local step, position, waiting, skipped, start = ns.RoutePort.Current(answer.value, ctx, st)
-      if step then
-        return self:Prioritize({ value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting,
-          skipped = skipped, start = start }, ctx, st)
+      if step and not (grind and ns.RouteFill.Grind(step, ctx, st)) then
+        local current = { value = step, position = position, provenance = answer.provenance, steps = answer.value, waiting = waiting,
+          skipped = skipped, start = start }
+        if grind or not handsOver(answer.value, step, ctx, st) then return self:Prioritize(current, ctx, st) end
+        grind = current
       end
     end
   end
-  return nil
+  return grind and self:Prioritize(grind, ctx, st)
 end
 
 -- The saved route marks: TauracleCharacter.route.mark = { [variant] = { id = the step the route showed last, from = the
@@ -795,6 +809,13 @@ local function grindRate(level, faction, spot)
     killSeconds = killSeconds() })
 end
 
+local function campOn(uiMapId, x, y, level, faction)
+  local into, needed = state:Xp()
+  return ns.RouteFill.GrindCamp({ source = ns.Mobs, size = api.MapSize, uiMapId = uiMapId, x = x, y = y, level = level, faction = faction,
+    killSeconds = killSeconds(), toGo = math.max(1, (needed or 1) - (into or 0)),
+    risky = function(p) return ns.ThreatHolds ~= nil and ns.ThreatHolds:Nearby(p, level, faction) ~= nil end })
+end
+
 local camps = {}
 local function campHere()
   if not (ns.RouteFill and ns.Mobs) then return nil end
@@ -802,13 +823,31 @@ local function campHere()
   if not (uiMapId and x and y) then return nil end
   local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
   local key = table.concat({ uiMapId, level, tostring(faction) }, ":")
-  if camps.key ~= key then
-    local into, needed = state:Xp()
-    camps = { key = key, camp = ns.RouteFill.GrindCamp({ source = ns.Mobs, size = api.MapSize, uiMapId = uiMapId, x = x, y = y, level = level, faction = faction,
-      killSeconds = killSeconds(), toGo = math.max(1, (needed or 1) - (into or 0)),
-      risky = function(p) return ns.ThreatHolds ~= nil and ns.ThreatHolds:Nearby(p, level, faction) ~= nil end }) }
-  end
+  if camps.key ~= key then camps = { key = key, camp = campOn(uiMapId, x, y, level, faction) } end
   return camps.camp
+end
+
+local function campNear()
+  local here = campHere()
+  if here or not camps.key then return here end
+  if camps.near == nil then
+    local level, faction, player = api.PlayerLevel() or 1, api.PlayerFaction(), playerPoint()
+    local data, zones, seen = ns.GeneratedAggregate, {}, {}
+    for _, guide in ipairs(player and data and data.factions and data.factions[faction] or {}) do
+      local w = not seen[guide.uiMapId] and guide.from <= level and level <= guide.to and world({ uiMapId = guide.uiMapId, x = 0.5, y = 0.5 })
+      if w and w.inst == player.inst then
+        seen[guide.uiMapId] = true
+        zones[#zones + 1] = { uiMapId = guide.uiMapId, d = (w.x - player.x) ^ 2 + (w.y - player.y) ^ 2 }
+      end
+    end
+    table.sort(zones, function(a, b) return a.d < b.d end)
+    camps.near = false
+    for _, z in ipairs(zones) do
+      camps.near = campOn(z.uiMapId, 0.5, 0.5, level, faction) or false
+      if camps.near then break end
+    end
+  end
+  return camps.near or nil
 end
 
 function state:CampHere() return campHere() ~= nil end
@@ -816,7 +855,7 @@ function state:CampHere() return campHere() ~= nil end
 grindCamp = function(step)
   local e = step.elements and step.elements[1]
   if not (e and e.kind == "xp" and #step.elements == 1) or ns.RoutePort.MapPoint(step.point, api.MapPosFromWorld) then return nil end
-  return campHere()
+  return campNear()
 end
 
 local function grindText(step, ctx)

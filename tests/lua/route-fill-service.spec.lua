@@ -168,6 +168,32 @@ describe("Route service: a grind step filled with quests", function()
     expect({ #logged, logged[1].subject, logged[1].data.step, logged[1].data.offered }).to_equal({ 1, 900, "g#1", 1 })
   end)
 
+  it("quests from the next source instead of the guide's last grind when it takes over 40 kills, and until the next level", function()
+    local sources, xp, level = ns.Sources, api.PlayerXP, api.PlayerLevel
+    local function step(id, variant, top, element)
+      return { id = id, guide = id, index = 1, variant = variant, first = 1, top = top, elements = { element }, guards = {}, warnings = {} }
+    end
+    local function lists(top)
+      return { { value = { step("grind", "standard", top, { kind = "xp", level = 3, text = "Grind to 3" }) }, provenance = { sourceId = "RestedXP" } },
+        { value = { step("quest", "aggregate", 9, { kind = "accept", questId = 905, text = "Accept" }) }, provenance = { sourceId = "Aggregate" } } }
+    end
+    local into, answers = 0, lists(3)
+    ns.Sources = setmetatable({ Answers = function() return answers end }, { __index = sources })
+    api.PlayerXP = function() return into, 10000 end
+    ns.Settings:Set("routeGrindFill", false)
+    ns.Plan:Character().route = nil
+    local function shown(at, list)
+      into, answers = at, list or answers
+      return Route:Current().value.id
+    end
+    local short, long, kept = shown(9000), shown(0), shown(9000)
+    ns.Plan:Character().route = nil
+    local goesOn = shown(0, lists(4))
+    ns.Sources, api.PlayerXP, api.PlayerLevel = sources, xp, level
+    reset(100)
+    expect({ short, long, kept, goesOn }).to_equal({ "grind", "quest", "quest", "grind" })
+  end)
+
   it("shows the grind step when the setting is off", function()
     reset(100)
     ns.Settings:Set("routeGrindFill", false)

@@ -75,6 +75,10 @@ function Fill.MobXp(mobLevel, level, rank)
   return whole
 end
 
+Fill.LONG_KILLS = 40
+
+function Fill.LongGrind(toGo, level) return toGo > Fill.LONG_KILLS * Fill.MobXp(level, level, "normal") end
+
 function Fill.Rested(kills, pool) return kills + math.min(kills, (pool or 0) / 2) end
 
 local function grindMinutes(rate, pool, toGo)

@@ -616,6 +616,24 @@ describe("Aggregate adapter", function()
     pays[1], api.QuestLogIds = nil, saved
   end)
 
+  it("goes to a zone with three quests or more, follow-ups counted, instead of a grind of more than 40 kills", function()
+    local chain = { at("accept", 1, DUROTAR, 0.5) }
+    for q = 2, 3 do chain[q] = at("accept", q, DUROTAR, 0.5, { guards = { { kind = "anyTurnedIn", questIds = { 1 } } } }) end
+    local function first(steps, into)
+      for q = 1, 3 do pays[q] = 100 end
+      local out
+      planned({ band(30, 32, DUROTAR, steps) }, { level = 30, uiMapId = BARRENS }, function(open, player, run)
+        local st = select(2, run()).state
+        st.CampHere, st.Xp = function() return true end, function() return into, 55100 end
+        player.level = 31
+        out = open(1)[1]
+      end)
+      for q = 1, 3 do pays[q] = nil end
+      return out
+    end
+    expect({ first(chain, 0), first(chain, 54000), first({ chain[1] }, 0) }).to_equal({ "accept 1", "xp 32", "xp 32" })
+  end)
+
   it("takes no quest that pays nothing, nor one that needs another zone and pays less than its trip or turns grey before he is back", function()
     local guides = {
       band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.6), at("accept", 3, BARRENS, 0.7), at("accept", 5, BARRENS, 0.8) }),
