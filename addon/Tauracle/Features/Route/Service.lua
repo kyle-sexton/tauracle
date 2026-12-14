@@ -1125,11 +1125,21 @@ local function cityCopies(found, guideZone)
   return out
 end
 
-local function objectivePlaces(e, info, places, seen, need, guideZone, guideWorld)
+local function usesItem(step)
+  for _, e in ipairs(step.elements) do if e.kind == "use" and e.itemId then return true end end
+  return false
+end
+
+local function objectivePlaces(e, info, places, seen, need, guideZone, guideWorld, used)
   local log = api.QuestObjectives(e.questId)
+  local objectFirst = false
+  for i, o in ipairs(used and info.objectives or {}) do
+    objectFirst = objectFirst or (o.kind == "object" and #(o.points or {}) > 0 and not (log[i] and log[i].finished))
+  end
   local function needed(i)
     local key = e.questId .. ":" .. tostring(i)
     if seen[key] or not wants(e, i, info.objectives[i]) or (log[i] and log[i].finished) then return false end
+    if objectFirst and info.objectives[i].kind ~= "object" then return false end
     seen[key] = true
     return true
   end
@@ -1422,7 +1432,7 @@ function Route:Aim(step, ctx)
         area = true
         if info and kind ~= "npc" then
           kind = "area"
-          objectivePlaces(e, info, places, seen, need, guideZone, guidePoint and world(guidePoint))
+          objectivePlaces(e, info, places, seen, need, guideZone, guidePoint and world(guidePoint), usesItem(step))
         end
       elseif (e.kind == "accept" or e.kind == "turnin") and not kind and info then
         places, path, lines = npcPlaces(step, e, info)
