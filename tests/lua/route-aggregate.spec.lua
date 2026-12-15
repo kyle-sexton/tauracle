@@ -697,6 +697,28 @@ describe("Aggregate adapter", function()
       end)
   end)
 
+  it("keeps the stop saved before a login while the quest log is unread, and goes on to it once the log arrives", function()
+    reset(10)
+    local after, ids, timers = api.After, api.QuestLogIds, {}
+    local saved = "10-17 The Barrens#5|complete|107"
+    ns.Plan:Character().route = { lead = saved }
+    api.After = function(_, fn) timers[#timers + 1] = fn end
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
+    local ok, out = pcall(function()
+      local unread = Route:Current().value.id
+      local kept = ns.Plan:Character().route.lead
+      game.log[107] = true
+      api.QuestLogIds = function() return { 107 } end
+      return { unread, kept, Route:Current().value.id }
+    end)
+    api.After, api.QuestLogIds = after, ids
+    for _, fn in ipairs(timers) do fn() end
+    ns.Plan:Character().route = nil
+    reset()
+    assert(ok, out)
+    expect(out).to_equal({ "10-17 The Barrens#1", saved, "10-17 The Barrens#5" })
+  end)
+
   it("takes no quest that pays nothing, nor one that needs another zone and pays less than its trip or turns grey before he is back", function()
     local guides = {
       band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.6), at("accept", 3, BARRENS, 0.7), at("accept", 5, BARRENS, 0.8) }),

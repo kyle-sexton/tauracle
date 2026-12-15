@@ -240,6 +240,37 @@ describe("Route service: a grind step filled with quests", function()
     expect(out).to_equal({ "own own|accept|905", true, "guide", "guide", "RestedXP", true, true, "kept", "flown to" })
   end)
 
+  it("keeps the zone it quests in while the quest log is unread after a login, and lets it go once the log arrives", function()
+    local sources, mapZone, after, ids = ns.Sources, api.MapZone, api.After, api.QuestLogIds
+    api.MapZone = function(uiMapId) return uiMapId end
+    local function step(id, variant, uiMapId, element)
+      return { id = id, guide = id, index = 1, variant = variant, first = 1, top = 9, elements = { element }, guards = {}, warnings = {},
+        point = uiMapId and { uiMapId = uiMapId, x = 0.5, y = 0.5 } or nil }
+    end
+    local answers = { { value = { step("guide", "standard", nil, { kind = "accept", questId = 904, text = "Accept" }) }, provenance = { sourceId = "RestedXP" } },
+      { value = { step("own", "aggregate", 2411, { kind = "accept", questId = 905, text = "Accept" }) }, provenance = { sourceId = "Aggregate" } } }
+    ns.Sources = setmetatable({ Answers = function() return answers end }, { __index = sources })
+    local timers = {}
+    api.After = function(_, fn) timers[#timers + 1] = fn end
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
+    local ok, out = pcall(function()
+      ns.Settings:Set("routeGrindFill", false)
+      ns.Plan:Character().route = { questsFrom = (api.PlayerLevel() or 1) - 1, questsZone = 1411 }
+      local seen = { Route:Current().value.id, ns.Plan:Character().route.questsZone }
+      api.QuestLogIds = function() return { 904 } end
+      seen[3] = Route:Current().value.id
+      seen[4] = ns.Plan:Character().route.questsZone or "none"
+      return seen
+    end)
+    api.After, api.QuestLogIds = after, ids
+    for _, fn in ipairs(timers) do fn() end
+    ns.Sources, api.MapZone = sources, mapZone
+    ns.Plan:Character().route = nil
+    reset(100)
+    assert(ok, out)
+    expect(out).to_equal({ "guide", 1411, "guide", "none" })
+  end)
+
   it("shows the grind step when the setting is off", function()
     reset(100)
     ns.Settings:Set("routeGrindFill", false)
