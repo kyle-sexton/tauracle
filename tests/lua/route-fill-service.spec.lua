@@ -295,6 +295,27 @@ describe("Route service: a grind step filled with quests", function()
     assert(ok, err)
   end)
 
+  it("looks for no camp from the zone under the plane when the landing is not known", function()
+    local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
+    local taxi, where, level = api.OnTaxi, api.PlayerWorldPosition, api.PlayerLevel
+    local ok, err = pcall(camps, { at = 1480, mobs = { beast("Hatchling", 1), beast("Plainstrider", 2) },
+      spawns = { [1480] = {}, [1481] = row(1, 40, 0.3), [1484] = row(2, 40, 0.3) } }, function()
+      reset(100)
+      api.PlayerLevel = function() return 3 end
+      local _, _, st = Route:Window()
+      local ground = (st or Route:Context().state):CampHere()
+      local map, spot = api.PlayerMapPosition, api.PlayerWorldPosition
+      api.OnTaxi = function() return true end
+      api.PlayerMapPosition = function() return 1484, 0.3, 0.3 end
+      api.PlayerWorldPosition = function() return 4300, 300, 1 end
+      local air = (Route:Point(grind) or {}).uiMapId
+      api.OnTaxi, api.PlayerMapPosition, api.PlayerWorldPosition = function() return false end, map, spot
+      expect({ ground, air ~= 1484 and air ~= 1481, Route:Point(grind).uiMapId }).to_equal({ false, true, 1481 })
+    end)
+    api.OnTaxi, api.PlayerWorldPosition, api.PlayerLevel = taxi, where, level
+    assert(ok, err)
+  end)
+
   it("names no camp chosen earlier while the position is hidden on the ground", function()
     local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
     camps({ at = 1470, mobs = { beast("Hatchling", 1) }, spawns = { [1470] = {}, [1471] = row(1, 40, 0.3) } }, function()
