@@ -2,7 +2,7 @@ local _, ns = ...
 
 local api = ns.ClientApi
 
-local Holds = { assessed = {}, easy = {}, kills = {}, unread = {}, spawns = {}, journaled = {}, queue = {} }
+local Holds = { assessed = {}, easy = {}, kills = {}, unread = {}, spawns = {}, journaled = {}, queue = {}, broken = {} }
 
 Holds.FRAME_MS = 8
 
@@ -147,11 +147,23 @@ local function keyOf(self, q, level)
   return quest .. ":" .. level, quest, open, faction, max
 end
 
+local function broke(self, q, err)
+  self.broken[q] = true
+  ns.Journal:Append("threat-error", q, { level = api.PlayerLevel(), text = tostring(err) })
+end
+
+local function safeKey(self, q, level)
+  local ok, key, quest, open, faction, max = pcall(keyOf, self, q, level)
+  if ok then return key, quest, open, faction, max end
+  broke(self, q, key)
+end
+
 function Holds:Known(q)
-  if not ns.Features:IsOn("threatHold") or overrides()[q] then return true end
+  if not ns.Features:IsOn("threatHold") or overrides()[q] or self.broken[q] then return true end
   readArrows()
   if not self.kills[q] and not self.unread[q] then return false end
-  return self.assessed[(keyOf(self, q, api.PlayerLevel() or 1))] ~= nil
+  local key = safeKey(self, q, api.PlayerLevel() or 1)
+  return key == nil or self.assessed[key] ~= nil
 end
 
 local frameStart
@@ -161,15 +173,25 @@ local function pause()
 end
 
 local function work(self)
-  self.job = self.job or coroutine.create(function()
-    while self.queue[1] do self:Assess(table.remove(self.queue, 1)) end
-  end)
   frameStart, self.seen, self.pause = api.Milliseconds(), self.seen or {}, pause
-  local ok, err = coroutine.resume(self.job)
-  self.pause = nil
-  if ok and coroutine.status(self.job) ~= "dead" then return false end
-  self.job, self.seen = nil, nil
-  if not ok then error(err, 0) end
+  while true do
+    self.job = self.job or coroutine.create(function()
+      while self.queue[1] do
+        self.checking = table.remove(self.queue, 1)
+        self:Assess(self.checking)
+      end
+    end)
+    local ok, err = coroutine.resume(self.job)
+    if ok and coroutine.status(self.job) ~= "dead" then
+      self.pause = nil
+      return false
+    end
+    self.job = nil
+    if ok then break end
+    broke(self, self.checking, err)
+    self.seen = {}
+  end
+  self.pause, self.seen, self.checking = nil, nil, nil
   return true
 end
 
@@ -195,17 +217,32 @@ function Holds:Warm(quests)
   return false
 end
 
+local function check(self, q, level, quest, open, faction, max)
+  self.easy[quest] = self.easy[quest] or {}
+  local info = #open > 0 and ns.Threat and ns.Mobs and questInfo(q)
+  local a = info and ns.Threat.Quest(killsOf(q, info, open), { level = level, faction = faction, source = ns.Mobs,
+    size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf, max = max, easy = self.easy[quest],
+    seen = self.pause and self.seen, pause = self.pause }) or nil
+  if a then a.questId, a.questName = q, info.name or ("quest " .. q) end
+  return a or false
+end
+
 function Holds:Assess(q, level)
+  if self.broken[q] then return nil end
   level = level or api.PlayerLevel() or 1
-  local key, quest, open, faction, max = keyOf(self, q, level)
+  local key, quest, open, faction, max = safeKey(self, q, level)
+  if key == nil then return nil end
   if self.assessed[key] == nil then
-    self.easy[quest] = self.easy[quest] or {}
-    local info = #open > 0 and ns.Threat and ns.Mobs and questInfo(q)
-    local a = info and ns.Threat.Quest(killsOf(q, info, open), { level = level, faction = faction, source = ns.Mobs,
-      size = function(uiMapId) return api.MapSize(uiMapId) end, spawns = spawnsOf, max = max, easy = self.easy[quest],
-      seen = self.pause and self.seen, pause = self.pause }) or nil
-    if a then a.questId, a.questName = q, info.name or ("quest " .. q) end
-    self.assessed[key] = a or false
+    if self.pause then
+      self.assessed[key] = check(self, q, level, quest, open, faction, max)
+    else
+      local ok, a = pcall(check, self, q, level, quest, open, faction, max)
+      if not ok then
+        broke(self, q, a)
+        return nil
+      end
+      self.assessed[key] = a
+    end
   end
   return self.assessed[key] or nil
 end
@@ -267,9 +304,9 @@ end
 
 function Holds:Limit() return ns.Features:IsOn("threatHold") and self:Max() or nil end
 
-function Holds:Forget() self.assessed, self.easy, self.kills, self.unread, self.seen = {}, {}, {}, {}, nil end
+function Holds:Forget() self.assessed, self.easy, self.kills, self.unread, self.seen, self.broken = {}, {}, {}, {}, nil, {} end
 
-ns.Events:On("PLAYER_LEVEL_UP", function() Holds.assessed = {} end)
+ns.Events:On("PLAYER_LEVEL_UP", function() Holds.assessed, Holds.broken = {}, {} end)
 ns.Features:OnChange("threatHold", function()
   local route = ns.Facade.Route
   if route and route.Refresh then route:Refresh() end

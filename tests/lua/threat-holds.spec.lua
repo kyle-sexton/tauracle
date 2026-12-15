@@ -169,6 +169,35 @@ describe("Threat checks and the frame rate", function()
       assert(ok, err)
     end)
   end)
+
+  it("leaves a quest whose check errors without a hold, journals it, checks the rest and refreshes the route when done", function()
+    counted(function()
+      local clock, frames, refreshed = 0, {}, 0
+      local after, milliseconds, facade = api.After, api.Milliseconds, ns.Facade.Route
+      api.Milliseconds = function() clock = clock + H.FRAME_MS return clock end
+      api.After = function(_, fn) frames[#frames + 1] = fn end
+      ns.Facade.Route = { Schedule = function() refreshed = refreshed + 1 end }
+      local guarded = ns.Threat.Quest
+      ns.Threat.Quest = function(kills, ...)
+        if kills[1].npcs and kills[1].npcs[1] == 1 then error("bad spawn row") end
+        return guarded(kills, ...)
+      end
+      local ok, err = pcall(function()
+        expect(H:Warm({ STEELSNAP, GALAK })).to_equal(false)
+        while frames[1] do table.remove(frames, 1)() end
+        local e = TauracleJournal.entries[#TauracleJournal.entries]
+        expect({ H.warming, refreshed, H:Known(STEELSNAP), H:Known(GALAK), H:Held(STEELSNAP) or "none", H:Later() or "none" })
+          .to_equal({ false, 1, true, true, "none", "none" })
+        expect({ e.kind, e.subject, string.find(e.data.text, "bad spawn row", 1, true) ~= nil }).to_equal({ "threat-error", STEELSNAP, true })
+        expect(H:Warm({})).to_equal(true)
+        H:Forget()
+        expect({ H:Held(STEELSNAP) or "none", H:Known(STEELSNAP), TauracleJournal.entries[#TauracleJournal.entries].kind })
+          .to_equal({ "none", true, "threat-error" })
+      end)
+      api.After, api.Milliseconds, ns.Facade.Route = after, milliseconds, facade
+      assert(ok, err)
+    end)
+  end)
 end)
 
 describe("Threat holds for a class that can tank", function()

@@ -58,7 +58,8 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
     assert.equal(freewind.shown, `${G}#181`, `from Freewind no Barrens quest beats grinding at the spot (shown ${freewind.shown})`);
     const border = { ...short, level: 29, at: { uiMapId: 1444, x: 0.889, y: 0.412 } };
     const untaken = await at181(border);
-    assert.equal(untaken.shown, 'tauracle:fill:97250', `The Harvester starts from a rare mob's drop, so it is no stop (shown ${untaken.shown})`);
+    const harvester = fills(untaken).filter((f) => String(f.quest) === '897');
+    assert.ok(untaken.shown !== 'tauracle:fill:897' && harvester.length === 0, `The Harvester starts from a rare mob's drop, so it is no stop (shown ${untaken.shown})`);
     const feralas = await at181({ ...border, log: [...grind.log, { id: 897, complete: true }] });
     t.diagnostic(`shown ${feralas.shown}; fill ${JSON.stringify(fills(feralas).at(-1))}`);
     assert.equal(feralas.shown, 'tauracle:fill:897', 'from the Feralas border The Harvester lies on the way and still pays');
