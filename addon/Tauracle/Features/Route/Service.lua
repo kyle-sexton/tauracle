@@ -840,7 +840,7 @@ local function grindRate(level, faction, spot)
     killSeconds = killSeconds() })
 end
 
-local QUESTS_FIRST = 0.8
+local QUESTS_FIRST = 0.9
 
 local function grindOr(level, faction, spot, share)
   return grindRate(level, faction, spot) or (ns.Mobs and ns.RouteFill and ns.RouteFill.EvenRate(level, killSeconds()) * (share or 1)) or nil

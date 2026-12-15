@@ -19,9 +19,10 @@ export const lastTracked = (state) => Math.max(0, ...Object.keys(state.turnedIn.
 /**
  * Walks from `state` to level `to`: { steps, inferred }. `steps` holds each shown step (walk.lua's row); `inferred` the
  * quests counted done only because RestedXP's chain turns them in before the saved mark (`doneBeforeMark`), from the guides
- * whose levels fall in the gap between RestedXP's last tracked level and the Journal's first (`lastTracked`).
+ * whose levels fall in the gap between RestedXP's last tracked level and the Journal's first (`lastTracked`). `after`, Lua run once
+ * the walk ends, returns `after` from its global `__after`.
  */
-export async function walk(state, { to = 40, limit = 3000, doneBeforeMark = !state.turnedIn.client, race = 'Tauren', cls = 'DRUID', faction = 'Horde' } = {}) {
+export async function walk(state, { to = 40, limit = 3000, doneBeforeMark = !state.turnedIn.client, race = 'Tauren', cls = 'DRUID', faction = 'Horde', after } = {}) {
   const h = await harness();
   try {
     h.lua.global.set('__src', readFileSync(join(import.meta.dirname, 'walk.lua'), 'utf8'));
@@ -36,7 +37,8 @@ export async function walk(state, { to = 40, limit = 3000, doneBeforeMark = !sta
     await h.lua.doString(`__walked = __walk(${toLua(spec)})`);
     const out = await globalAsJson(h.lua, '__walked');
     const list = (v) => (Array.isArray(v) ? v : Object.values(v ?? {}));
-    return { steps: list(out.steps), inferred: list(out.inferred) };
+    if (after) await h.lua.doString(after);
+    return { steps: list(out.steps), inferred: list(out.inferred), after: after ? await globalAsJson(h.lua, '__after') : undefined };
   } finally {
     h.close();
   }
