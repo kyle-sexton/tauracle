@@ -164,7 +164,8 @@ export function objectivePlaces(outDir = join(repoRoot, 'data', 'forever', 'out'
   const found = new Map();
   for (const { id, fields } of rows('quest')) {
     const ends = [...(fields.starts ?? []), ...(fields.ends ?? [])].flatMap((e) => spawns.get(`${e.kind}:${e.id}`) ?? []);
-    const wants = (fields.extra?.wants ?? []).filter((w) => w.kind === 'item').map((w) => w.id);
+    const order = (fields.extra?.wants ?? []).map((w) => (/^areaTrigger/.test(w.kind) ? 'event' : `${w.kind}:${w.id}`));
+    const wants = order.filter((k) => k.startsWith('item:')).map((k) => Number(k.slice(5)));
     const places = {};
     for (const want of ends.length ? fields.extra?.wants ?? [] : []) {
       const at = (want.at ?? []).filter((p) => p.players >= MIN_PLAYERS && !ends.some((e) => beside(e, p, BESIDE))
@@ -172,7 +173,7 @@ export function objectivePlaces(outDir = join(repoRoot, 'data', 'forever', 'out'
       if (want.kind === 'item' && (!questItems.has(want.id) || made.has(want.id) || new Set(want.at?.map((p) => p.uiMapId)).size > 1)) continue;
       if (at.length) places[`${want.kind}:${want.id}`] = at.map((p) => ({ uiMapId: p.uiMapId, x: Math.round(p.x * 100) / 1e4, y: Math.round(p.y * 100) / 1e4 }));
     }
-    if (wants.length || Object.keys(places).length) found.set(id, { checkedAt, spots: places, ...(wants.length && { wants }) });
+    if (order.length || Object.keys(places).length) found.set(id, { checkedAt, spots: places, ...(wants.length && { wants }), ...(order.length && { order }) });
   }
   return found;
 }

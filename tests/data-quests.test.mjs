@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileQuests, foreverMaps, objectiveCounts, packPoints, questMaps, raceSide, renderQuestsLua, shownName, storeSideRaces, storeWinner } from '../tools/data/quests.mjs';
+import { compileQuests, foreverMaps, objectiveCounts, packPoints, questMaps, raceSide, renderQuestsLua, shownName, storeRecords, storeSideRaces, storeWinner } from '../tools/data/quests.mjs';
 import { overrideObjectIds } from '../tools/data.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
@@ -324,4 +324,13 @@ test('a creature is named without the developers\' marks, and not at all when no
 test('the compiled creature carries the cleaned name', () => {
   const { base } = compiled();
   assert.deepEqual([base.npc.get(201).name, base.npc.get(200).name], ['Dropper', 'Boar']);
+});
+
+test('the store is read with the amounts the players\' clients recorded', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-store-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const wants = [{ kind: 'npc', id: 221928, count: 1 }];
+  writeFileSync(join(dir, 'quest.jsonl'), `${JSON.stringify({ id: 81924, fields: { name: 'Wisdom', extra: { wants, flags: 0 } }, sources: { name: 'questie' } })}\n`);
+  const r = (await storeRecords(dir, 'quest')).get(81924);
+  assert.deepEqual([r.fields.extra, objectiveCounts(r, { objectives: [[[221928]]] }, { npc: new Map(), object: new Map(), item: new Map() })], [{ wants }, { 'creature:221928': 1 }]);
 });

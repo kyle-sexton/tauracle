@@ -115,3 +115,10 @@ test('an item the quest database calls a source is an objective when the players
   const ids = (players, given) => decideQuest({ questId: 94829, wowhead, game: null, questie: { ...questie, given }, foreverdb: null, players }).overrides.objectives?.value.map((o) => o.id) ?? null;
   assert.deepEqual([ids({ spots: {}, wants: [5] }), ids({ spots: {}, wants: [7] }), ids(null), ids({ spots: {}, wants: [5] }, 5)], [[5, 6], null, null, null]);
 });
+
+test('objectives follow the order the players\' clients recorded, an event in its trigger\'s place (96476)', () => {
+  const questie = { id: 96476, objectives: [{ kind: 'creature', id: 221832, name: 'Signs' }, { kind: 'creature', id: 221587, name: 'Aeonas' }, { kind: 'event', text: 'Trail' }] };
+  const names = (order) => decideQuest({ questId: 96476, wowhead: null, game: null, questie, foreverdb: null, players: { spots: {}, order } }).overrides.objectives?.value.map((o) => o.name) ?? null;
+  assert.deepEqual(names(['npc:221832', 'event', 'npc:221587']), ['Signs', 'Trail', 'Aeonas']);
+  assert.deepEqual([names(['npc:221832', 'npc:221587', 'event']), names(['npc:221832', 'event']), names(['event', 'event', 'npc:221587']), names(undefined)], [null, null, null, null], 'the same order or other objectives change nothing');
+});

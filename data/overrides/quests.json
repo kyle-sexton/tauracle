@@ -604075,6 +604075,39 @@
       ]
     }
   },
+  "96301": {
+    "objectives": {
+      "checkedAt": "2026-12-15T12:42:33.609Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {
+        "questie": [
+          {
+            "id": 274163,
+            "kind": "item",
+            "name": "Vacant Heart"
+          },
+          {
+            "id": null,
+            "kind": "event",
+            "name": "Well of Eternity entered with the chimaera heart"
+          }
+        ]
+      },
+      "source": "players",
+      "value": [
+        {
+          "id": null,
+          "kind": "event",
+          "name": "Well of Eternity entered with the chimaera heart"
+        },
+        {
+          "id": 274163,
+          "kind": "item",
+          "name": "Vacant Heart"
+        }
+      ]
+    }
+  },
   "96303": {
     "objectives": {
       "checkedAt": "2026-12-05T12:40:51.363Z",
@@ -604244,6 +604277,49 @@
           "kind": "object",
           "name": "Warlock Bones Thrown on Slime Altar",
           "wowhead": "npc:266513"
+        }
+      ]
+    }
+  },
+  "96476": {
+    "objectives": {
+      "checkedAt": "2026-12-15T12:42:33.609Z",
+      "file": "data/forever/out/eglink/quest.jsonl",
+      "others": {
+        "questie": [
+          {
+            "id": 221832,
+            "kind": "npc",
+            "name": "Silver Hand Charger"
+          },
+          {
+            "id": 221587,
+            "kind": "npc",
+            "name": "Aeonas the Vindicated"
+          },
+          {
+            "id": null,
+            "kind": "event",
+            "name": "Follow Aeonas's trail in Felwood"
+          }
+        ]
+      },
+      "source": "players",
+      "value": [
+        {
+          "id": 221832,
+          "kind": "npc",
+          "name": "Silver Hand Charger"
+        },
+        {
+          "id": null,
+          "kind": "event",
+          "name": "Follow Aeonas's trail in Felwood"
+        },
+        {
+          "id": 221587,
+          "kind": "npc",
+          "name": "Aeonas the Vindicated"
         }
       ]
     }

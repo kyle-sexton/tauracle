@@ -691,6 +691,17 @@ export function spotsOnce(value) {
   return value;
 }
 
+/**
+ * The quest database's objectives in the order the players' clients recorded (`order`, an area trigger as 'event'), the
+ * quest log's own: the database lists its events last (96476, 96301). Null when they hold different objectives or agree.
+ */
+export function inClientOrder(objectives = [], order = []) {
+  const key = (o) => (o.id == null ? 'event' : objectiveKey(o));
+  const left = [...objectives];
+  const out = order.map((k) => { const i = left.findIndex((o) => key(o) === k); return i < 0 ? null : left.splice(i, 1)[0]; });
+  return left.length || out.includes(null) || out.every((o, i) => o === objectives[i]) ? null : out;
+}
+
 const byMapOver = (points, baseline = []) => [...points, ...baseline.filter((p) => !points.some((w) => w.uiMapId === p.uiMapId))];
 
 /**
@@ -772,6 +783,8 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, player
       overrides[field] = { ...d.override, value: byMapOver(d.override.value, candidates.questie?.value) };
     } else if (d.override) overrides[field] = d.override;
   }
+  const ordered = overrides.objectives ? null : inClientOrder(q?.objectives, players?.order);
+  if (ordered) overrides.objectives = { value: ordered, source: 'players', file: PLAYERS_FILE, checkedAt: players.checkedAt, others: { questie: q.objectives } };
   return { lines, overrides: spotsOnce(overrides) };
 }
 

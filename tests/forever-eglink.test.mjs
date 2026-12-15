@@ -161,7 +161,7 @@ test('the items the players\' clients say a quest wants are kept, placed or not,
   const rows = { quest: [{ id: 94829, fields: { extra: { wants: [{ kind: 'item', id: 266148, count: 5 }, { kind: 'object', id: 621813, count: 5 }] } } }, { id: 2, fields: {} }], npc: [], object: [] };
   for (const [type, list] of Object.entries(rows)) writeFileSync(join(root, 'eglink', `${type}.jsonl`), list.map((r) => `${JSON.stringify(r)}\n`).join(''));
   const got = objectivePlaces(join(root, 'eglink'));
-  assert.deepEqual([got.get(94829).wants, got.get(94829).spots, got.has(2)], [[266148], {}, false]);
+  assert.deepEqual([got.get(94829).wants, got.get(94829).order, got.get(94829).spots, got.has(2)], [[266148], ['item:266148', 'object:621813'], {}, false]);
 });
 
 test('no collected data, no places', (t) => {
