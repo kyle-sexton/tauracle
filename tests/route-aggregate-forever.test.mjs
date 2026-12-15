@@ -115,6 +115,14 @@ test('a city quest whose item drops on both continents tells no zone of its own:
   for (const q of [101, 102, 103, 104, 105, 106]) assert.match(where(factions.Horde, 'accept', q) ?? '', / Desolace$/, `quest ${q} joins the Desolace guide of the quest its chain leads to`);
 });
 
+test('an object comes after the items its quest lists before it, however near it stands: the key opens the cage (2994)', () => {
+  const part = (kind, id, x) => ({ kind, id, name: `${kind} ${id}`, elite: false, points: [at(1443, x)] });
+  const order = (...objectives) => buildAggregate({ maps: [{ uiMapId: 0, quests: [quest(1, 33, [at(1443)], [at(1443)], [], { objectives })], npcs: [] }], leveling, zones, xp, forever: facts })
+    .factions.Horde.flatMap((g) => g.steps).filter((s) => s.elements[0].kind === 'complete').map((s) => s.elements[0].objective);
+  assert.deepEqual(order(part('item', 5, 0.9), part('object', 6, 0.51)), [1, 2]);
+  assert.deepEqual(order(part('object', 6, 0.9), part('item', 5, 0.51)), [2, 1], 'an object listed first waits for nothing');
+});
+
 test('the accepts of a class quest chain go once another quest the character can take has taught each lesson the chain leads to', () => {
   const HUNTER = 4, ROGUE = 8, ORC = 2, TAUREN = 32;
   const lesson = (id, races, classes, extra = {}) => quest(id, 30, [at(1424)], [at(1424)], [], { races, classes, ...extra });

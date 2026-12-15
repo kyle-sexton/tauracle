@@ -1213,7 +1213,7 @@ function nearest(points, from, home, continentOf = () => undefined) {
   return [best, bestDistance];
 }
 
-/** Every quest's accept, objectives and turn-in, each after what it needs, nearest open point next. */
+/** Every quest's accept, objectives and turn-in, each after what it needs (an object after the items its quest lists before it, such as a cage's key), nearest open point next. */
 function orderTasks(quests, start, home, continentOf) {
   const tasks = [];
   const inZone = new Set(quests.map((q) => q.id));
@@ -1221,7 +1221,8 @@ function orderTasks(quests, start, home, continentOf) {
     const pre = [...(q.preQuestGroup ?? []), ...(q.preQuestSingle ?? []).slice(0, 1)].filter((p) => inZone.has(p)).map((p) => `turnin:${p}`);
     tasks.push({ key: `accept:${q.id}`, kind: 'accept', quest: q, points: q.starts, after: pre });
     const work = (q.objectives ?? []).map((o, i) => [o, i + 1]).filter(([o]) => !o.onAccept);
-    for (const [o, index] of work) tasks.push({ key: `complete:${q.id}:${index}`, kind: 'complete', quest: q, objective: o, index, points: o.points, after: [`accept:${q.id}`] });
+    const items = (o, index) => (o.kind === 'object' ? work.filter(([w, i]) => w.kind === 'item' && i < index).map(([, i]) => `complete:${q.id}:${i}`) : []);
+    for (const [o, index] of work) tasks.push({ key: `complete:${q.id}:${index}`, kind: 'complete', quest: q, objective: o, index, points: o.points, after: [`accept:${q.id}`, ...items(o, index)] });
     tasks.push({ key: `turnin:${q.id}`, kind: 'turnin', quest: q, points: q.ends, after: [`accept:${q.id}`, ...work.map(([, index]) => `complete:${q.id}:${index}`)] });
   }
   const done = new Set();
