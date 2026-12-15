@@ -234,6 +234,26 @@ describe("Route service: a grind step filled with quests", function()
     assert(ok, err)
   end)
 
+  it("judges the camp from the flight's landing after a reload in the air, and again when the level changes on the way", function()
+    local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
+    local taxi, where, flights, level = api.OnTaxi, api.PlayerWorldPosition, ns.Flights, api.PlayerLevel
+    local landing = { point = { uiMapId = 1442, x = 0.3, y = 0.3 }, world = { x = 2300, y = 300, inst = 1 } }
+    local ok, err = pcall(camps, { at = 1440, mobs = { beast("Hatchling", 1), beast("Plainstrider", 2) },
+      spawns = { [1440] = row(2, 40, 0.3), [1441] = row(2, 40, 0.3), [1442] = row(1, 40, 0.3) } }, function()
+      reset(100)
+      api.PlayerLevel = function() return 3 end
+      api.OnTaxi = function() return true end
+      api.PlayerMapPosition = function() return 1441, 0.3, 0.3 end
+      api.PlayerWorldPosition = function() return 1300, 300, 1 end
+      ns.Flights = setmetatable({ flying = { to = "Landing" }, Master = function(_, to) return to == "Landing" and landing or nil end }, { __index = function() return function() return {} end end })
+      local reloaded = Route:Point(grind).uiMapId
+      api.PlayerLevel = function() return 40 end
+      expect({ reloaded, (Route:Point(grind) or {}).uiMapId ~= 1442 }).to_equal({ 1442, true })
+    end)
+    api.OnTaxi, api.PlayerWorldPosition, ns.Flights, api.PlayerLevel = taxi, where, flights, level
+    assert(ok, err)
+  end)
+
   it("names the two nearest rares beside the camp and counts the rest", function()
     local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
     local spawns = row(1, 10, 0.3)

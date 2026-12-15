@@ -854,16 +854,26 @@ local function campOn(uiMapId, x, y, level, faction)
 end
 
 local camps = {}
+local function grindFrom()
+  local taxi = api.OnTaxi and api.OnTaxi()
+  local F = taxi and ns.Flights
+  local m = F and F.flying and F.flying.to and F:Master(F.flying.to)
+  if m and m.point and m.world then return m.point.uiMapId, m.point.x, m.point.y, m.world, true end
+  local uiMapId, x, y = api.PlayerMapPosition()
+  return uiMapId, x, y, playerPoint(), taxi
+end
+
 local function campHere()
   if not (ns.RouteFill and ns.Mobs) then return nil end
-  if camps.key and api.OnTaxi and api.OnTaxi() then return camps.camp end
-  local uiMapId, x, y = api.PlayerMapPosition()
+  local uiMapId, x, y, _, taxi = grindFrom()
   if not (uiMapId and x and y) then return nil end
   local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
   local into, needed = state:Xp()
   local toGo = math.max(1, (needed or 1) - (into or 0))
-  local key = table.concat({ uiMapId, level, tostring(faction), math.floor(4 * math.min(restedXp(), toGo) / toGo) }, ":")
-  if camps.key ~= key then camps = { key = key, camp = campOn(uiMapId, x, y, level, faction) } end
+  local base = table.concat({ level, tostring(faction), math.floor(4 * math.min(restedXp(), toGo) / toGo) }, ":")
+  if taxi and camps.base == base then return camps.camp end
+  local key = uiMapId .. ":" .. base
+  if camps.key ~= key then camps = { key = key, base = base, camp = campOn(uiMapId, x, y, level, faction) } end
   return camps.camp
 end
 
@@ -874,10 +884,10 @@ end
 
 local function campNear()
   local here = campHere()
-  if not camps.key or not api.PlayerMapPosition() then return here end
+  local current, _, _, player = grindFrom()
+  if not camps.key or not current then return here end
   if camps.near == nil then
-    local level, faction, player = api.PlayerLevel() or 1, api.PlayerFaction(), playerPoint()
-    local current = api.PlayerMapPosition()
+    local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
     local data, seen = ns.GeneratedAggregate, { [current] = true }
     local best, least = here, here and player and campMinutes(here, player)
     for _, guide in ipairs(player and data and data.factions and data.factions[faction] or {}) do
