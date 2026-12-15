@@ -907,9 +907,15 @@ local function grindText(step, ctx)
   if not camp then return string.format("%d xp to go", grind.toGo) end
   local text = string.format("%s (level %s) at the arrow, about %d kills", camp.name, camp.min == camp.max and camp.min or (camp.min .. "-" .. camp.max),
     ns.RouteFill.KillsLeft(grind.toGo, camp.each, restedXp()))
-  local rares = {}
-  for i, r in ipairs(camp.rares or {}) do rares[i] = string.format("%s (level %d %s)", r.name, r.level, r.rank == "rareelite" and "rare elite" or "rare") end
-  if #rares > 0 then text = text .. "; " .. table.concat(rares, ", ") .. " nearby" end
+  local rares, all = {}, camp.rares or {}
+  for i = 1, math.min(#all, ns.RouteFill.RARES_NAMED) do
+    local r = all[i]
+    rares[i] = string.format("%s (level %d %s)", r.name, r.level, r.rank == "rareelite" and "rare elite" or "rare")
+  end
+  if #rares > 0 then
+    local more = #all - #rares
+    text = text .. "; " .. table.concat(rares, ", ") .. (more > 0 and string.format(" and %d more rare%s", more, more == 1 and "" or "s") or "") .. " nearby"
+  end
   return text
 end
 

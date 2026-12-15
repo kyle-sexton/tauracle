@@ -37,7 +37,8 @@ Fill.BASIS = {
     .. "player's zone or a zone whose guide spans his level on his continent; one creature the store lists at several points "
     .. "(data/overrides/mobs.json alone) stands at one",
   rares = "judgment: a rare or rare elite that still gives experience, listed within 300 yards of the camp's point, is named "
-    .. "with the camp: it is one creature, so it is no part of the grind, but it may be up when the player arrives",
+    .. "with the camp: it is one creature, so it is no part of the grind, but it may be up when the player arrives; the two "
+    .. "nearest are named and the rest counted, so the step line stays one camp and two names long",
   list = "judgment: five quests fit the step frame's hover",
   margin = "judgment: both rates are estimates (mob experience and kill time UNVERIFIED on Forever), so a quest beats "
     .. "grinding only by a tenth or more; a quest within the estimates' noise is no reason to leave the grind",
@@ -158,7 +159,7 @@ function Fill.GrindAt(input)
     mob = function(npcId) return source:Mob(npcId) end })
 end
 
-Fill.RESPAWN_SECONDS, Fill.CAMP_SPAWNS, Fill.CAMPS_TRIED, Fill.WALK_SPEED = 300, 8, 12, 7
+Fill.RESPAWN_SECONDS, Fill.CAMP_SPAWNS, Fill.CAMPS_TRIED, Fill.WALK_SPEED, Fill.RARES_NAMED = 300, 8, 12, 7, 2
 
 local RARE = { rare = true, rareelite = true }
 
@@ -166,14 +167,20 @@ local function raresBeside(input, point, w, h)
   local reach, out, seen = Fill.GRIND_YARDS, {}, {}
   for _, s in ipairs(input.source:Near(point.uiMapId, point.x, point.y, reach / w, reach / h) or {}) do
     local m = input.source:Mob(s.npcId)
-    if not seen[s.npcId] and hostile(m, input.faction) and RARE[m.rank] and (not ns.Threat or m.maxLevel < ns.Threat.UNKNOWN_LEVEL)
-      and Fill.MobXp(mobLevel(m), input.level, m.rank) > 0
-      and ((s.x - point.x) * w) ^ 2 + ((s.y - point.y) * h) ^ 2 <= reach ^ 2 then
-      seen[s.npcId] = true
-      out[#out + 1] = { name = m.name, level = m.maxLevel, rank = m.rank }
+    local d = ((s.x - point.x) * w) ^ 2 + ((s.y - point.y) * h) ^ 2
+    if d <= reach ^ 2 and hostile(m, input.faction) and RARE[m.rank] and (not ns.Threat or m.maxLevel < ns.Threat.UNKNOWN_LEVEL)
+      and Fill.MobXp(mobLevel(m), input.level, m.rank) > 0 then
+      local r = seen[s.npcId]
+      if not r then
+        r = { name = m.name, level = m.maxLevel, rank = m.rank, d = d }
+        seen[s.npcId], out[#out + 1] = r, r
+      elseif d < r.d then
+        r.d = d
+      end
     end
   end
-  table.sort(out, function(a, b) return a.name < b.name end)
+  table.sort(out, function(a, b) if a.d ~= b.d then return a.d < b.d end return a.name < b.name end)
+  for _, r in ipairs(out) do r.d = nil end
   return out
 end
 

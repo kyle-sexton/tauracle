@@ -65,6 +65,11 @@
       "ids": [13602, 216931],
       "reason": "The Abominable Greench: one named level 36 elite of the Winter Veil quests (6983, 7043; the store files both under that event) on the snowfield of the Alterac Mountains. The store lists him at 220 and 120 points, so a nearby pull such as Frostmaw's counted him up to nine times. He is named near that ground instead (wanders).",
       "check": "UNVERIFIED in game: outside Winter Veil, target-scan the Alterac Mountains snowfield (28-44, 46-82) for the Greench; one standing there puts the ids back. During the event, look for him before the Growless Cave."
+    },
+    {
+      "ids": [211200],
+      "reason": "Agon (level 25, new in Forever): a spirit beast of the druids' owl trial, whose drop, the Symbol of the Second Owl (store item 210043, druids only), reads 'Agon's soul is finally at peace'. Only a player under Eyes of the Owl sees him: the store's spell 424310 grants it as 'Can see spirit beasts in Duskwood', and player comments on his Wowhead Classic page (npc=211200) and the Owl Statue's (object=410089, Duskwood 49.5,33.8) say the buff is needed to see him. The store lists him at 86 points at Duskwood 60-71, 21-38, so a grind camp or a pull there counted a creature the player does not meet.",
+      "check": "UNVERIFIED in game: in Duskwood at 60-71, 21-38 without Eyes of the Owl, target-scan for Agon; one seen or attacking there puts 211200 back, on the alone list (one creature)."
     }
   ],
   "alone": [
@@ -74,14 +79,29 @@
       "check": "UNVERIFIED in game: in Duskwood at 80-87, 18-35, count the Mistmantle Prowlers; a second one takes the id off this list."
     },
     {
-      "ids": [211200],
-      "reason": "Agon: one level 25 NPC new in Forever that walks Duskwood at 60-71, 21-38, seen only with the Eyes of the Owl buff from the shrine in the Twilight Grove (player comment on his Wowhead Classic page, npc=211200: one found at 68.3,30.7). The store lists him at 86 points, as many as players saw him at, so a grind camp or a pull there counted each point as one more creature.",
-      "check": "UNVERIFIED in game: with Eyes of the Owl, in Duskwood at 60-71, 21-38, count the Agons; a second one takes the id off this list."
-    },
-    {
       "ids": [3472],
       "reason": "Washte Pawne: one level 25 wind serpent in the southern Barrens that drops the feather that starts his quest (885); player comments on his WoW Forever Wowhead page (npc=3472) tell of him up again about 5 minutes after a kill, at one of the Greater Thunderhawks' places at 43-48, 74-81. The store lists him at 9 points, so a grind camp or a pull there counted each point as one more creature.",
       "check": "UNVERIFIED in game: in the Barrens at 43-48, 74-81, count the Washte Pawnes; a second one takes the id off this list."
+    },
+    {
+      "ids": [260235],
+      "reason": "Trapclaw: one level 42 crab new in Forever, the 'big one crawling around under the docks' of the store's quest WANTED: Trapclaw (95254), which asks for one Trapclaw's Pincer. Player comments on the quest's WoW Forever Wowhead page (quest=95254, November 2026) tell of him spawning on the sea floor near Riverglades 87,50, walking south-west to the docks, and up again 3 to 5 minutes after a kill. The store lists him at 18 points there, so he made up 16 of a grind camp's 37 spawns at Riverglades 82,51.",
+      "check": "UNVERIFIED in game: in Riverglades at 79-87, 46-57, count the Trapclaws; a second one takes the id off this list."
+    },
+    {
+      "ids": [262119],
+      "reason": "Corporal Adamore: one level 17-18 Kul Tiras officer new in Forever who drops Benedict's Orders for the store's Horde quest Trouble in the Valley (95621); player comments on his WoW Forever Wowhead page (npc=262119) place him at the Barrens 42,15 with the Kul Tiras Marines, who pull with him. The store lists him at 9 points there, 8 of them in one 300-yard square.",
+      "check": "UNVERIFIED in game: in the Barrens at 41-44, 13-17, count the Corporal Adamores; a second one takes the id off this list."
+    },
+    {
+      "ids": [248755, 254040, 255597, 258048, 258963, 259057, 266508],
+      "reason": "Escorted NPCs new in Forever, each one creature the store lists along the walk players saw it take: Lumina Windsinger (The Windshaper's Wrath, 96204, Silverpine Forest, 10 points), Rokren (Going Home, 93125, out of the Outcast Hideaway on the Shen'dralas map, 17), Father Tuttle (This Light of Mine, 93585, Swamp of Sorrows, 13), Jom-jom (Jom-jom's Escape, 94556, Riverglades, 16), Hurley (Helping Hands, 94861, Riverglades, 5), Dunston Willis (Dunston Checks Out, 94927, Riverglades, 19) and Sergeant Danneth (Escaping the Shadows, 96811, Blasted Lands, 13). Each is hostile to one side, so a camp or a pull of that side counted each point as one more creature.",
+      "check": "UNVERIFIED in game: before taking each escort, target-scan its start; two of one name there take that id off this list."
+    },
+    {
+      "ids": [253177],
+      "reason": "Nerlokh: one level 45 centaur new in Forever who starts and ends seven of the store's Gelkis quests in Desolace (Valley of Bones, 93034, asks the player to locate him near the Valley of Bones). The store lists him at 4 points within a few yards of Desolace 58.5,88.5 and 2 on the Shen'dralas map (21,22, where the quest database spawns him), so an Alliance pull near him counted each point as one more creature.",
+      "check": "UNVERIFIED in game: at the Valley of Bones in Desolace, count the Nerlokhs; a second one takes the id off this list."
     }
   ],
   "wanders": [

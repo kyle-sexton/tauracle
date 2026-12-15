@@ -190,6 +190,30 @@ describe("Route service: a grind step filled with quests", function()
     end)
   end)
 
+  it("weighs the player's own zone's camp like another zone's: it loses to a quicker one and wins when it is the quickest", function()
+    local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
+    local mobs = { beast("Hatchling", 1), beast("Plainstrider", 2) }
+    camps({ at = 1300, mobs = mobs, spawns = { [1300] = row(1, 8, 0.3), [1301] = row(2, 40, 0.3) } }, function()
+      reset(100)
+      expect({ Route:Point(grind).uiMapId, string.match(Route:View(grind).text, "^%a+") }).to_equal({ 1301, "Plainstrider" })
+    end)
+    camps({ at = 1310, mobs = mobs, spawns = { [1310] = row(2, 40, 0.3), [1311] = row(1, 8, 0.3) } }, function()
+      reset(100)
+      expect({ Route:Point(grind).uiMapId, string.match(Route:View(grind).text, "^%a+") }).to_equal({ 1310, "Plainstrider" })
+    end)
+  end)
+
+  it("names the two nearest rares beside the camp and counts the rest", function()
+    local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
+    local spawns = row(1, 10, 0.3)
+    for i, x in ipairs({ 0.34, 0.305, 0.32, 0.33 }) do spawns[#spawns + 1] = { npcId = i + 1, x = x, y = 0.3 } end
+    camps({ at = 1380, mobs = { beast("Plainstrider", 2), beast("Far", 2, "rare"), beast("Near", 2, "rare"), beast("Next", 2, "rare"), beast("Then", 2, "rare") },
+      spawns = { [1380] = spawns } }, function()
+      reset(100)
+      expect(string.match(Route:View(grind).text, "kills; (.- nearby)")).to_equal("Near (level 2 rare), Next (level 2 rare) and 2 more rares nearby")
+    end)
+  end)
+
   it("names a rare that stands beside the camp with it", function()
     local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
     local spawns = row(1, 10, 0.3)

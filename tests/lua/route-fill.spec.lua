@@ -422,6 +422,15 @@ describe("The step frame on a filled grind step", function()
     expect({ camp.name, camp.rares }).to_equal({ "Coastrunner", { { name = "Scargil", level = 30, rank = "rare" } } })
   end)
 
+  it("lists the rares beside the camp nearest first", function()
+    local camp = campOf({ { name = "Coastrunner", minLevel = 30, maxLevel = 31 }, { name = "Alpha", minLevel = 30, maxLevel = 30, rank = "rare" },
+      { name = "Zed", minLevel = 30, maxLevel = 30, rank = "rare" } },
+      { { n = 10, x = 0.2, y = 0.2 }, { n = 1, x = 0.23, y = 0.2 }, { n = 1, x = 0.205, y = 0.2 } }, 30)
+    local names = {}
+    for i, r in ipairs(camp.rares) do names[i] = r.name end
+    expect(names).to_equal({ "Zed", "Alpha" })
+  end)
+
   it("takes a mob by its highest level", function()
     local camp = campOf({ { name = "Wide", minLevel = 36, maxLevel = 37 }, { name = "Even", minLevel = 33, maxLevel = 33 } },
       { { n = 40, x = 0.2, y = 0.3 }, { n = 10, x = 0.8, y = 0.8 } }, 33)
