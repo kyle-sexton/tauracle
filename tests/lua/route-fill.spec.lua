@@ -388,7 +388,7 @@ describe("The step frame on a filled grind step", function()
     expect(Fill.Stop(Fill.Plan(input(), 500), grind)).to_be_nil()
   end)
 
-  local function campOf(mobs, rows, level)
+  local function campOf(mobs, rows, level, rested)
     local spawns = {}
     for id, row in ipairs(rows) do
       for i = 1, row.n do spawns[#spawns + 1] = { npcId = id, x = row.x + i / 10000, y = row.y } end
@@ -396,9 +396,17 @@ describe("The step frame on a filled grind step", function()
       mobs[id].rank = mobs[id].rank or "normal"
     end
     return Fill.GrindCamp({ source = { Near = function() return spawns end, Mob = function(_, id) return mobs[id] end },
-      size = function() return 4000, 3000 end, uiMapId = 1, x = 0.2, y = 0.3, level = level, faction = "Horde", killSeconds = 30, toGo = 50000,
+      size = function() return 4000, 3000 end, uiMapId = 1, x = 0.2, y = 0.3, level = level, faction = "Horde", killSeconds = 30, toGo = 50000, rested = rested,
       risky = function() return false end })
   end
+
+  it("halves a camp's grind minutes over the rested pool, as the trip between camps does", function()
+    local function pick(rested)
+      local mobs = { { name = "Near", minLevel = 28, maxLevel = 28 }, { name = "Far", minLevel = 30, maxLevel = 30 } }
+      return campOf(mobs, { { n = 40, x = 0.2, y = 0.31 }, { n = 40, x = 0.95, y = 0.95 } }, 30, rested).name
+    end
+    expect({ pick(nil), pick(1000000) }).to_equal({ "Far", "Near" })
+  end)
 
   it("grinds on neither elites, the other side's people nor the mobs beside them", function()
     local camp = campOf({ { name = "Elite", minLevel = 25, maxLevel = 25, rank = "elite" },

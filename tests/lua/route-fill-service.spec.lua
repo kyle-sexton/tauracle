@@ -190,14 +190,16 @@ describe("Route service: a grind step filled with quests", function()
     end)
   end)
 
-  it("counts rested experience in a camp's grind, so a short trip weighs more while rested", function()
+  it("counts rested experience in a camp's grind, so a short trip weighs more while rested, and again when the pool changes", function()
     local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
-    local rested = api.RestedXP
-    api.RestedXP = function() return 100000 end
+    local rested, pool = api.RestedXP, 0
+    api.RestedXP = function() return pool end
     local ok, err = pcall(camps, { at = 1420, mobs = { beast("Hatchling", 1), beast("Plainstrider", 2) },
       spawns = { [1421] = row(1, 8, 0.3), [1422] = row(2, 40, 0.3) } }, function()
       reset(100)
-      expect(Route:Point(grind).uiMapId).to_equal(1421)
+      local before = Route:Point(grind).uiMapId
+      pool = 100000
+      expect({ before, Route:Point(grind).uiMapId }).to_equal({ 1422, 1421 })
     end)
     api.RestedXP = rested
     assert(ok, err)

@@ -226,7 +226,7 @@ function Fill.GrindCamp(input)
       end
       c.rate = math.min(c.xp * 60 / c.seconds, c.xp * 60 / Fill.RESPAWN_SECONDS)
       local away = math.sqrt(((c.x - input.x) * w) ^ 2 + ((c.y - input.y) * h) ^ 2)
-      c.minutes = away / Fill.WALK_SPEED / 60 + input.toGo / c.rate
+      c.minutes = away / Fill.WALK_SPEED / 60 + grindMinutes(c.rate, input.rested or 0, input.toGo)
       open[#open + 1] = c
     end
   end

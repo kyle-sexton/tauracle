@@ -849,7 +849,7 @@ end
 local function campOn(uiMapId, x, y, level, faction)
   local into, needed = state:Xp()
   return ns.RouteFill.GrindCamp({ source = ns.Mobs, size = api.MapSize, uiMapId = uiMapId, x = x, y = y, level = level, faction = faction,
-    killSeconds = killSeconds(), toGo = math.max(1, (needed or 1) - (into or 0)),
+    killSeconds = killSeconds(), toGo = math.max(1, (needed or 1) - (into or 0)), rested = restedXp(),
     risky = function(p) return ns.ThreatHolds ~= nil and ns.ThreatHolds:Nearby(p, level, faction) ~= nil end })
 end
 
@@ -859,7 +859,9 @@ local function campHere()
   local uiMapId, x, y = api.PlayerMapPosition()
   if not (uiMapId and x and y) then return nil end
   local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
-  local key = table.concat({ uiMapId, level, tostring(faction) }, ":")
+  local into, needed = state:Xp()
+  local toGo = math.max(1, (needed or 1) - (into or 0))
+  local key = table.concat({ uiMapId, level, tostring(faction), math.floor(4 * math.min(restedXp(), toGo) / toGo) }, ":")
   if camps.key ~= key then camps = { key = key, camp = campOn(uiMapId, x, y, level, faction) } end
   return camps.camp
 end
@@ -2511,7 +2513,7 @@ local function settled(step, ctx)
   if ns.RoutePort.Skipped(step, ctx) then return true end
   local done = false
   for _, e in ipairs(step.elements or {}) do
-    if e.kind == "fly" then return false end
+    if e.kind == "fly" and ns.RouteFilter.Applies(e.filter, ctx) then return false end
     local status = ns.RoutePort.Element(e, ctx, state)
     if status ~= nil and status ~= "done" then return false end
     done = done or status == "done"
