@@ -1,5 +1,5 @@
 {
-  "build": "1.60.1.71346",
+  "build": "1.60.1.71427",
   "rule": "tools/spell-supersede.mjs header",
   "rows": [
     {
