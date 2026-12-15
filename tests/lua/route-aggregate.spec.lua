@@ -697,6 +697,28 @@ describe("Aggregate adapter", function()
       end)
   end)
 
+  it("keeps the stop saved before a login while the quest log is unread, and goes on to it once the log arrives", function()
+    reset(10)
+    local after, ids, timers = api.After, api.QuestLogIds, {}
+    local saved = "10-17 The Barrens#5|complete|107"
+    ns.Plan:Character().route = { lead = saved }
+    api.After = function(_, fn) timers[#timers + 1] = fn end
+    ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
+    local ok, out = pcall(function()
+      local unread = Route:Current().value.id
+      local kept = ns.Plan:Character().route.lead
+      game.log[107] = true
+      api.QuestLogIds = function() return { 107 } end
+      return { unread, kept, Route:Current().value.id }
+    end)
+    api.After, api.QuestLogIds = after, ids
+    for _, fn in ipairs(timers) do fn() end
+    ns.Plan:Character().route = nil
+    reset()
+    assert(ok, out)
+    expect(out).to_equal({ "10-17 The Barrens#1", saved, "10-17 The Barrens#5" })
+  end)
+
   it("takes no quest that pays nothing, nor one that needs another zone and pays less than its trip or turns grey before he is back", function()
     local guides = {
       band(30, 32, BARRENS, { at("accept", 1, BARRENS, 0.5), at("accept", 2, BARRENS, 0.6), at("accept", 3, BARRENS, 0.7), at("accept", 5, BARRENS, 0.8) }),
@@ -1302,7 +1324,7 @@ describe("Aggregate warnings", function()
 end)
 
 describe("A quest behind the route whose quest object is guarded", function()
-  it("is a risky side trip: the safe goal leaves it, the fast goal takes it unless even mobs pay a quarter more", function()
+  it("is a risky side trip: the safe goal leaves it, the fast goal takes it unless grinding even mobs, counted at nine tenths of their rate, pays more", function()
     local fill, quests, position, range = ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange
     api.QuestGreenRange = function() return 5 end
     local warning
@@ -1323,9 +1345,9 @@ describe("A quest behind the route whose quest object is guarded", function()
     end
     local GUARDED = "General Twinbraid is level 30 (+1)"
     local got = { worth("safe", GUARDED), worth("safe"), worth("fast", GUARDED) }
-    even = 490
+    even = 440
     got[4] = worth("fast")
-    even = 510
+    even = 450
     got[5] = worth("fast")
     ns.Mobs = mobs
     ns.RouteFill, ns.Facade.Quests, api.PlayerWorldPosition, api.QuestGreenRange, ns.Sources = fill, quests, position, range, registry

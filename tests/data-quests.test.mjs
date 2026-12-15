@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileQuests, foreverMaps, objectiveCounts, packPoints, questMaps, raceSide, renderQuestsLua, storeSideRaces, storeWinner } from '../tools/data/quests.mjs';
+import { compileQuests, foreverMaps, objectiveCounts, packPoints, questMaps, raceSide, renderQuestsLua, shownName, storeRecords, storeSideRaces, storeWinner } from '../tools/data/quests.mjs';
 import { overrideObjectIds } from '../tools/data.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
@@ -24,7 +24,7 @@ const questie = (faction) => ({
     100: { name: 'Giver', spawns: { 12: [[45.67, 30]] }, friendlyToFaction: faction === 'Horde' ? 'H' : 'A', npcFlags: 2 },
     101: { name: 'Ender', spawns: { 9999: [[1, 1]], 12: [[-1, -1]] } },
     200: { name: 'Boar', minLevel: 2, maxLevel: 3, rank: 0, spawns: { 12: [[10, 10]] } },
-    201: { name: 'Dropper', rank: 1, spawns: { 12: [[20, 20]] } },
+    201: { name: '[DNT] Kill Credit: Dropper', rank: 1, spawns: { 12: [[20, 20]] } },
   },
   object: { 500: { name: 'Mailbox', spawns: { 12: [[50, 50]] } }, 501: { name: 'Rock', spawns: { 12: [[1, 1]] } } },
   item: {
@@ -311,4 +311,26 @@ test("each objective carries the amount the store records for it: the game's own
   assert.deepEqual(objectiveCounts(herak, { objectives: [[[2967], [2968]], null, [[286075]]] }, rows),
     { 'creature:2967': 6, 'creature:2968': 4, 'item:286075': 1 });
   assert.deepEqual(objectiveCounts(rib, { objectives: [null, null, [[5837]]] }, rows), { 'item:5837': 1 });
+  const wants = { fields: { extra: { wants: [{ kind: 'npc', id: 221928, count: 1 }, { kind: 'item', id: 5837, count: 9 }, { kind: 'areaTrigger', id: 7, count: 0 }] } } };
+  assert.deepEqual(objectiveCounts(wants, { objectives: [[[221928]]] }, rows), { 'creature:221928': 1 }, 'an amount only the clients recorded (81924)');
+  assert.deepEqual(objectiveCounts({ ...rib, fields: { ...rib.fields, ...wants.fields } }, { objectives: [null, null, [[5837]]] }, rows), { 'item:5837': 1 }, 'the store names it first');
+});
+
+test('a creature is named without the developers\' marks, and not at all when nothing else names it', () => {
+  const names = ['[DNT] Kill Credit: Place Explosives', 'DNT KILL CREDIT', '[DNT] Kill Credit', '[DNT] Kill Credit - Priest - Sharing', 'SoD Test Dummy 40 DNT', 'Theldren Kill Credit', '(DNT) Medivh', '[DNT] Quest Kill Credit - Cured Stag', 'Sergra Darkthorn', 'Skill Creditor', null];
+  assert.deepEqual(names.map(shownName), ['Place Explosives', undefined, undefined, 'Priest - Sharing', 'SoD Test Dummy 40', 'Theldren', 'Medivh', 'Cured Stag', 'Sergra Darkthorn', 'Skill Creditor', null]);
+});
+
+test('the compiled creature carries the cleaned name', () => {
+  const { base } = compiled();
+  assert.deepEqual([base.npc.get(201).name, base.npc.get(200).name], ['Dropper', 'Boar']);
+});
+
+test('the store is read with the amounts the players\' clients recorded', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-store-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const wants = [{ kind: 'npc', id: 221928, count: 1 }];
+  writeFileSync(join(dir, 'quest.jsonl'), `${JSON.stringify({ id: 81924, fields: { name: 'Wisdom', extra: { wants, flags: 0 } }, sources: { name: 'questie' } })}\n`);
+  const r = (await storeRecords(dir, 'quest')).get(81924);
+  assert.deepEqual([r.fields.extra, objectiveCounts(r, { objectives: [[[221928]]] }, { npc: new Map(), object: new Map(), item: new Map() })], [{ wants }, { 'creature:221928': 1 }]);
 });

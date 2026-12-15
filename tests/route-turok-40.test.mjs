@@ -157,3 +157,26 @@ test('route: Turok\'s walk with no quest counted done by the route itself takes 
   assert.deepEqual(accepts.filter((s) => done.has(s.questId) || abandoned.has(s.questId) || s.abandoned || s.grey || s.waits)
     .map((s) => `${s.id} ${s.questId} at ${s.level}`), []);
 });
+
+const WORTH_HERE = `
+local ns = __addon_ns
+local route = ns.Facade.Route
+route.lastId, route.current = false, nil
+local cur = route:Refresh()
+local ctx = route:Context()
+__after = { shown = cur and cur.value.id, worth = {} }
+for _, q in ipairs(ns.ClientApi.QuestLogIds()) do
+  local w, why = route:Worth(q, ctx, cur)
+  __after.worth[tostring(q)] = { w = w == true, pay = why and why.perMinute, bar = why and why.bar }
+end`;
+
+const ZORAMGAR = { uiMapId: 1440, x: 0.118, y: 0.346 };
+
+test('route: on Turok\'s save at 29 at Zoram\'gar Outpost, where no mobs live, grinding counts at QUESTS_FIRST of the even-mob rate: The Glowing Shard (6981) is on his way and Hypercapacitor Gizmo (5151) is not', { skip }, async (t) => {
+  const at29 = { ...JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-29-state.json'), 'utf8')), at: ZORAMGAR };
+  const { after } = await walk(at29, { to: 30, limit: 0, after: WORTH_HERE });
+  const { 6981: shard, 5151: gizmo } = after.worth;
+  t.diagnostic(`shown ${after.shown}; 6981 ${JSON.stringify(shard)}; 5151 ${JSON.stringify(gizmo)}`);
+  assert.equal(shard.w, true, `6981 pays ${shard.pay} a minute against ${shard.bar}`);
+  assert.equal(gizmo.w, false, `5151 pays ${gizmo.pay} a minute against ${gizmo.bar}`);
+});

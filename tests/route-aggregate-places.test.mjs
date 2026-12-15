@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
 import { aggregateGuides } from '../tools/route-audit.mjs';
 import { aggregateInputs, buildAggregate, readArrowQuestData } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
@@ -59,11 +60,23 @@ test('on real data, a quest whose objective is only inside a dungeon is on the a
   }
 });
 
-test('on real data, a dungeon quest whose quest-data target is another creature than the one it asks for is a group quest with no place for its target', { skip: noAggregate }, async () => {
+test('on real data, no step shows a developers\' mark (The Turncoat 92643, Destruction in Deadmines 92753)', { skip: noAggregate }, async () => {
+  for (const faction of ['Horde', 'Alliance']) {
+    const texts = (await aggregateGuides(faction)).flatMap((g) => g.steps.map((s) => s.text ?? ''));
+    assert.deepEqual(texts.filter((t) => /\bDNT\b|kill credit/i.test(t)), [], faction);
+  }
+});
+
+test('on real data, a dungeon quest whose quest-data target is another creature than the one it asks for is a group quest that never points at the wrong creature', { skip: noAggregate || MISSING_MAPS[0] || false }, async () => {
   const steps = (await aggregateGuides('Horde')).flatMap((g) => g.steps.filter((s) => s.elements[0].questId === 96986));
   assert.ok(steps.length > 0, 'Horde: The Grave Knight (96986) is routed for a group');
   assert.ok(steps.every((s) => (s.guards ?? []).some((x) => x.kind === 'group')));
-  assert.ok(steps.filter((s) => s.elements[0].kind === 'complete').every((s) => !s.point), 'Image of Archmage Modera is not its target');
+  const kills = steps.filter((s) => s.elements[0].kind === 'complete');
+  assert.ok(kills.every((s) => !/Modera/.test(s.text ?? '')), 'Image of Archmage Modera is not its target');
+  const { maps } = clientMaps();
+  const world = ({ uiMapId, zx, zy }) => { const [w, h, left, top] = maps[uiMapId]; return [left - zx * w, top - zy * h]; };
+  const dalaran = world({ uiMapId: 1416, zx: 0.16, zy: 0.69 });
+  assert.deepEqual(kills.filter((s) => s.point && Math.hypot(...world(s.point).map((v, i) => v - dalaran[i])) > 100).map((s) => s.point), [], 'a place it has is the City of Dalaran, not where Image of Archmage Modera stands');
 });
 
 const ASK = String.raw`

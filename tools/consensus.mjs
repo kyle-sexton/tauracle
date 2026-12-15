@@ -681,6 +681,27 @@ function onNewMaps(points, others, redrawn) {
   return withoutEraCopies(points.map((p, i) => ({ ...percent(p), i })), others, redrawn).map((p) => points[p.i] ?? unit(p));
 }
 
+/** `value` with each list of map points naming a spot once: several sources of one item often stand at the same one. */
+export function spotsOnce(value) {
+  if (Array.isArray(value)) {
+    if (!value.length || !value.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))) return value.map(spotsOnce);
+    return [...new Map(value.map((p) => [`${p.uiMapId}:${p.x}:${p.y}`, p])).values()];
+  }
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, spotsOnce(v)]));
+  return value;
+}
+
+/**
+ * The quest database's objectives in the order the players' clients recorded (`order`, an area trigger as 'event'), the
+ * quest log's own: the database lists its events last (96476, 96301). Null when they hold different objectives or agree.
+ */
+export function inClientOrder(objectives = [], order = []) {
+  const key = (o) => (o.id == null ? 'event' : objectiveKey(o));
+  const left = [...objectives];
+  const out = order.map((k) => { const i = left.findIndex((o) => key(o) === k); return i < 0 ? null : left.splice(i, 1)[0]; });
+  return left.length || out.includes(null) || out.every((o, i) => o === objectives[i]) ? null : out;
+}
+
 const byMapOver = (points, baseline = []) => [...points, ...baseline.filter((p) => !points.some((w) => w.uiMapId === p.uiMapId))];
 
 /**
@@ -699,7 +720,7 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, player
   const q = questie ? fromQuestie(questie) : null;
   const named = [...(wowhead?.objectives ?? []), ...(q?.objectives ?? [])];
   const givers = [wowhead?.start, wowhead?.end].filter((e) => e?.id != null);
-  const listed = wowhead ? pageObjectives(wowhead.objectives, q?.objectives, { spawnless: wowhead.spawnless, tooltip, sourceItems: q?.sourceItems, givers }) : [];
+  const listed = wowhead ? pageObjectives(wowhead.objectives, q?.objectives, { spawnless: wowhead.spawnless, tooltip, sourceItems: q?.sourceItems.filter((id) => id === q.given || !players?.wants?.includes(id)), givers }) : [];
   const g = game ? fromGame(game, named) : null;
   const wh = wowhead ? { url: wowhead.url, checkedAt: wowhead.checkedAt } : null;
   const gm = game ? { file: observedFile, checkedAt: seenDate(game.seenAt) } : null;
@@ -762,7 +783,9 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, player
       overrides[field] = { ...d.override, value: byMapOver(d.override.value, candidates.questie?.value) };
     } else if (d.override) overrides[field] = d.override;
   }
-  return { lines, overrides };
+  const ordered = overrides.objectives ? null : inClientOrder(q?.objectives, players?.order);
+  if (ordered) overrides.objectives = { value: ordered, source: 'players', file: PLAYERS_FILE, checkedAt: players.checkedAt, others: { questie: q.objectives } };
+  return { lines, overrides: spotsOnce(overrides) };
 }
 
 // ---- Deterministic output.

@@ -93,4 +93,8 @@ describe("QuestieDB objective amounts", function()
     local stale = { kind = "creature", id = 300, name = "Sunscale Raptor", count = 3 }
     expect(ns.QuestObjectives.Text(stale)).to_equal("Kill Sunscale Raptor")
   end)
+
+  it("asks for no nameless target", function()
+    expect(ns.QuestObjectives.Text({ kind = "creature", id = 255013 })).to_equal("Quest objective")
+  end)
 end)

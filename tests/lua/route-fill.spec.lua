@@ -388,7 +388,7 @@ describe("The step frame on a filled grind step", function()
     expect(Fill.Stop(Fill.Plan(input(), 500), grind)).to_be_nil()
   end)
 
-  local function campOf(mobs, rows, level)
+  local function campOf(mobs, rows, level, rested)
     local spawns = {}
     for id, row in ipairs(rows) do
       for i = 1, row.n do spawns[#spawns + 1] = { npcId = id, x = row.x + i / 10000, y = row.y } end
@@ -396,9 +396,17 @@ describe("The step frame on a filled grind step", function()
       mobs[id].rank = mobs[id].rank or "normal"
     end
     return Fill.GrindCamp({ source = { Near = function() return spawns end, Mob = function(_, id) return mobs[id] end },
-      size = function() return 4000, 3000 end, uiMapId = 1, x = 0.2, y = 0.3, level = level, faction = "Horde", killSeconds = 30, toGo = 50000,
+      size = function() return 4000, 3000 end, uiMapId = 1, x = 0.2, y = 0.3, level = level, faction = "Horde", killSeconds = 30, toGo = 50000, rested = rested,
       risky = function() return false end })
   end
+
+  it("halves a camp's grind minutes over the rested pool, as the trip between camps does", function()
+    local function pick(rested)
+      local mobs = { { name = "Near", minLevel = 28, maxLevel = 28 }, { name = "Far", minLevel = 30, maxLevel = 30 } }
+      return campOf(mobs, { { n = 40, x = 0.2, y = 0.31 }, { n = 40, x = 0.95, y = 0.95 } }, 30, rested).name
+    end
+    expect({ pick(nil), pick(1000000) }).to_equal({ "Far", "Near" })
+  end)
 
   it("grinds on neither elites, the other side's people nor the mobs beside them", function()
     local camp = campOf({ { name = "Elite", minLevel = 25, maxLevel = 25, rank = "elite" },
@@ -412,6 +420,23 @@ describe("The step frame on a filled grind step", function()
     local camp = campOf({ { name = "Bear", minLevel = 25, maxLevel = 26 }, { name = "Strider", minLevel = 30, maxLevel = 31 }, { name = "Wolf", minLevel = 28, maxLevel = 28 } },
       { { n = 10, x = 0.21, y = 0.2 }, { n = 9, x = 0.22, y = 0.2 }, { n = 8, x = 0.215, y = 0.2 } }, 30)
     expect({ camp.name, camp.min, camp.max, camp.point.x < 0.212 }).to_equal({ "Bear and Strider", 25, 31, true })
+  end)
+
+  it("names a rare that stands beside the camp, but neither a grey one, one far off nor one of no known level", function()
+    local camp = campOf({ { name = "Coastrunner", minLevel = 30, maxLevel = 31 }, { name = "Scargil", minLevel = 30, maxLevel = 30, rank = "rare" },
+      { name = "Grey Rare", minLevel = 20, maxLevel = 20, rank = "rare" }, { name = "Far Rare", minLevel = 30, maxLevel = 30, rank = "rareelite" },
+      { name = "Unknown Rare", minLevel = 9999, maxLevel = 9999, rank = "rare" } },
+      { { n = 10, x = 0.2, y = 0.2 }, { n = 1, x = 0.205, y = 0.2 }, { n = 1, x = 0.2, y = 0.21 }, { n = 1, x = 0.8, y = 0.8 }, { n = 1, x = 0.23, y = 0.2 } }, 30)
+    expect({ camp.name, camp.rares }).to_equal({ "Coastrunner", { { name = "Scargil", level = 30, rank = "rare" } } })
+  end)
+
+  it("lists the rares beside the camp nearest first", function()
+    local camp = campOf({ { name = "Coastrunner", minLevel = 30, maxLevel = 31 }, { name = "Alpha", minLevel = 30, maxLevel = 30, rank = "rare" },
+      { name = "Zed", minLevel = 30, maxLevel = 30, rank = "rare" } },
+      { { n = 10, x = 0.2, y = 0.2 }, { n = 1, x = 0.23, y = 0.2 }, { n = 1, x = 0.205, y = 0.2 } }, 30)
+    local names = {}
+    for i, r in ipairs(camp.rares) do names[i] = r.name end
+    expect(names).to_equal({ "Zed", "Alpha" })
   end)
 
   it("takes a mob by its highest level", function()

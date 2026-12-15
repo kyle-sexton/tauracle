@@ -840,7 +840,7 @@ local function grindRate(level, faction, spot)
     killSeconds = killSeconds() })
 end
 
-local QUESTS_FIRST = 0.8
+local QUESTS_FIRST = 0.9
 
 local function grindOr(level, faction, spot, share)
   return grindRate(level, faction, spot) or (ns.Mobs and ns.RouteFill and ns.RouteFill.EvenRate(level, killSeconds()) * (share or 1)) or nil
@@ -849,40 +849,63 @@ end
 local function campOn(uiMapId, x, y, level, faction)
   local into, needed = state:Xp()
   return ns.RouteFill.GrindCamp({ source = ns.Mobs, size = api.MapSize, uiMapId = uiMapId, x = x, y = y, level = level, faction = faction,
-    killSeconds = killSeconds(), toGo = math.max(1, (needed or 1) - (into or 0)),
+    killSeconds = killSeconds(), toGo = math.max(1, (needed or 1) - (into or 0)), rested = restedXp(),
     risky = function(p) return ns.ThreatHolds ~= nil and ns.ThreatHolds:Nearby(p, level, faction) ~= nil end })
 end
 
 local camps = {}
+local function grindFrom()
+  local taxi = api.OnTaxi and api.OnTaxi()
+  local F = taxi and ns.Flights
+  local m = F and F.flying and F.flying.to and F:Master(F.flying.to)
+  if m and m.point and m.world then return m.point.uiMapId, m.point.x, m.point.y, m.world, true end
+  if taxi then return nil, nil, nil, nil, true end
+  local uiMapId, x, y = api.PlayerMapPosition()
+  return x and y and uiMapId or nil, x, y, playerPoint(), false
+end
+
 local function campHere()
   if not (ns.RouteFill and ns.Mobs) then return nil end
-  local uiMapId, x, y = api.PlayerMapPosition()
-  if not (uiMapId and x and y) then return nil end
+  local uiMapId, x, y, _, taxi = grindFrom()
   local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
-  local key = table.concat({ uiMapId, level, tostring(faction) }, ":")
-  if camps.key ~= key then camps = { key = key, camp = campOn(uiMapId, x, y, level, faction) } end
+  local into, needed = state:Xp()
+  local toGo = math.max(1, (needed or 1) - (into or 0))
+  local base = table.concat({ level, tostring(faction), math.floor(4 * math.min(restedXp(), toGo) / toGo) }, ":")
+  if taxi and camps.base == base then return camps.camp end
+  if not (uiMapId and x and y) then return nil end
+  local key = uiMapId .. ":" .. base
+  if camps.key ~= key then camps = { key = key, base = base, camp = campOn(uiMapId, x, y, level, faction) } end
   return camps.camp
+end
+
+local function campMinutes(camp, player)
+  local seconds = travelSeconds(player, world(camp.point))
+  return seconds and seconds / 60 + ns.RouteFill.RestedMinutes(camp.rate, restedXp(), camp.grind * camp.rate) or nil
 end
 
 local function campNear()
   local here = campHere()
-  if here or not camps.key or not api.PlayerMapPosition() then return here end
+  local current, _, _, player, taxi = grindFrom()
+  if not camps.key then return here end
+  if not current then
+    if not taxi or camps.near == nil then return here end
+    return camps.near or nil
+  end
   if camps.near == nil then
-    local level, faction, player = api.PlayerLevel() or 1, api.PlayerFaction(), playerPoint()
-    local data, zones, seen = ns.GeneratedAggregate, {}, {}
+    local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
+    local data, seen = ns.GeneratedAggregate, {}
+    if here then seen[here.point.uiMapId] = true elseif not taxi then seen[current] = true end
+    local best, least = here, here and player and campMinutes(here, player)
     for _, guide in ipairs(player and data and data.factions and data.factions[faction] or {}) do
       local w = not seen[guide.uiMapId] and guide.from <= level and level <= guide.to and world({ uiMapId = guide.uiMapId, x = 0.5, y = 0.5 })
       if w and w.inst == player.inst then
         seen[guide.uiMapId] = true
-        zones[#zones + 1] = { uiMapId = guide.uiMapId, d = (w.x - player.x) ^ 2 + (w.y - player.y) ^ 2 }
+        local camp = campOn(guide.uiMapId, 0.5, 0.5, level, faction)
+        local minutes = camp and campMinutes(camp, player)
+        if minutes and (not best or (least and minutes < least)) then best, least = camp, minutes end
       end
     end
-    table.sort(zones, function(a, b) return a.d < b.d end)
-    if zones[1] then camps.near = false end
-    for _, z in ipairs(zones) do
-      camps.near = campOn(z.uiMapId, 0.5, 0.5, level, faction) or false
-      if camps.near then break end
-    end
+    camps.near = best or false
   end
   return camps.near or nil
 end
@@ -901,8 +924,18 @@ local function grindText(step, ctx)
   local camp = grind and grindCamp(step)
   if not grind then return nil end
   if not camp then return string.format("%d xp to go", grind.toGo) end
-  return string.format("%s (level %s) at the arrow, about %d kills", camp.name, camp.min == camp.max and camp.min or (camp.min .. "-" .. camp.max),
+  local text = string.format("%s (level %s) at the arrow, about %d kills", camp.name, camp.min == camp.max and camp.min or (camp.min .. "-" .. camp.max),
     ns.RouteFill.KillsLeft(grind.toGo, camp.each, restedXp()))
+  local rares, all = {}, camp.rares or {}
+  for i = 1, math.min(#all, ns.RouteFill.RARES_NAMED) do
+    local r = all[i]
+    rares[i] = string.format("%s (level %d %s)", r.name, r.level, r.rank == "rareelite" and "rare elite" or "rare")
+  end
+  if #rares > 0 then
+    local more = #all - #rares
+    text = text .. "; " .. table.concat(rares, ", ") .. (more > 0 and string.format(" and %d more rare%s", more, more == 1 and "" or "s") or "") .. " nearby"
+  end
+  return text
 end
 
 local RARE_PERCENT = 10
@@ -2493,14 +2526,29 @@ local function heldAs(self, step)
   return current
 end
 
+local function settled(step, ctx)
+  if ns.RoutePort.Skipped(step, ctx) then return true end
+  local done = false
+  for _, e in ipairs(step.elements or {}) do
+    if e.kind == "fly" and ns.RouteFilter.Applies(e.filter, ctx) then return false end
+    local status = ns.RoutePort.Element(e, ctx, state)
+    if status ~= nil and status ~= "done" then return false end
+    done = done or status == "done"
+  end
+  return done
+end
+
 function Route:Refresh()
   ns.RoutePort.refresh = (ns.RoutePort.refresh or 0) + 1
   -- On a taxi the step the player took off with stays: the player's place in the air would bring other steps near.
   -- It is kept for the character (TauracleCharacter.heldStep), so a /reload in the air keeps it too.
   local onTaxi = api.OnTaxi and api.OnTaxi()
   local character = ns.Plan:Character()
-  local kept = onTaxi and type(character.heldStep) == "table" and character.heldStep.id and character.heldStep or nil
-  local held = onTaxi and ns.Features:IsOn("routeLine") and (self.current or (kept and heldAs(self, kept))) or nil
+  local ctx = onTaxi and self:Context()
+  local shown = onTaxi and self.current and not settled(self.current.value, ctx) and self.current or nil
+  local kept = onTaxi and type(character.heldStep) == "table" and character.heldStep.id and not settled(character.heldStep, ctx)
+    and character.heldStep or nil
+  local held = onTaxi and ns.Features:IsOn("routeLine") and (shown or (not self.current and kept and heldAs(self, kept))) or nil
   local current = held or (ns.Features:IsOn("routeLine") and self:Current()) or nil
   if current and not held and not logUnread() then remember(current) end
   self.current = current

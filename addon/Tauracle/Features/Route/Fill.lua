@@ -33,6 +33,12 @@ Fill.BASIS = {
     .. "gives its rank and its levels above the player, with Threat.Warning on the stop. Check: stand at the object and "
     .. "count what aggroes",
   grind = "judgment: the mobs within 300 yards are the ones a player grinds without travelling",
+  camp = "judgment: away from a guide's spot the camp is the one whose trip and grind to the target take the fewest minutes, in the "
+    .. "player's zone or a zone whose guide spans his level on his continent; one creature the store lists at several points "
+    .. "(data/overrides/mobs.json alone) stands at one",
+  rares = "judgment: a rare or rare elite that still gives experience, listed within 300 yards of the camp's point, is named "
+    .. "with the camp: it is one creature, so it is no part of the grind, but it may be up when the player arrives; the two "
+    .. "nearest are named and the rest counted, so the step line stays one camp and two names long",
   list = "judgment: five quests fit the step frame's hover",
   margin = "judgment: both rates are estimates (mob experience and kill time UNVERIFIED on Forever), so a quest beats "
     .. "grinding only by a tenth or more; a quest within the estimates' noise is no reason to leave the grind",
@@ -84,6 +90,8 @@ function Fill.Rested(kills, pool) return kills + math.min(kills, (pool or 0) / 2
 local function grindMinutes(rate, pool, toGo)
   return (toGo - math.min(pool, toGo) / 2) / rate
 end
+
+function Fill.RestedMinutes(rate, pool, toGo) return grindMinutes(rate, pool or 0, toGo) end
 
 function Fill.RestedRate(rate, pool, toGo)
   if not toGo or toGo <= 0 then return rate end
@@ -153,7 +161,30 @@ function Fill.GrindAt(input)
     mob = function(npcId) return source:Mob(npcId) end })
 end
 
-Fill.RESPAWN_SECONDS, Fill.CAMP_SPAWNS, Fill.CAMPS_TRIED, Fill.WALK_SPEED = 300, 8, 12, 7
+Fill.RESPAWN_SECONDS, Fill.CAMP_SPAWNS, Fill.CAMPS_TRIED, Fill.WALK_SPEED, Fill.RARES_NAMED = 300, 8, 12, 7, 2
+
+local RARE = { rare = true, rareelite = true }
+
+local function raresBeside(input, point, w, h)
+  local reach, out, seen = Fill.GRIND_YARDS, {}, {}
+  for _, s in ipairs(input.source:Near(point.uiMapId, point.x, point.y, reach / w, reach / h) or {}) do
+    local m = input.source:Mob(s.npcId)
+    local d = ((s.x - point.x) * w) ^ 2 + ((s.y - point.y) * h) ^ 2
+    if d <= reach ^ 2 and hostile(m, input.faction) and RARE[m.rank] and (not ns.Threat or m.maxLevel < ns.Threat.UNKNOWN_LEVEL)
+      and Fill.MobXp(mobLevel(m), input.level, m.rank) > 0 then
+      local r = seen[s.npcId]
+      if not r then
+        r = { name = m.name, level = m.maxLevel, rank = m.rank, d = d }
+        seen[s.npcId], out[#out + 1] = r, r
+      elseif d < r.d then
+        r.d = d
+      end
+    end
+  end
+  table.sort(out, function(a, b) if a.d ~= b.d then return a.d < b.d end return a.name < b.name end)
+  for _, r in ipairs(out) do r.d = nil end
+  return out
+end
 
 function Fill.GrindCamp(input)
   local source, uiMapId, level = input.source, input.uiMapId, input.level
@@ -195,7 +226,7 @@ function Fill.GrindCamp(input)
       end
       c.rate = math.min(c.xp * 60 / c.seconds, c.xp * 60 / Fill.RESPAWN_SECONDS)
       local away = math.sqrt(((c.x - input.x) * w) ^ 2 + ((c.y - input.y) * h) ^ 2)
-      c.minutes = away / Fill.WALK_SPEED / 60 + input.toGo / c.rate
+      c.minutes = away / Fill.WALK_SPEED / 60 + grindMinutes(c.rate, input.rested or 0, input.toGo)
       open[#open + 1] = c
     end
   end
@@ -208,9 +239,13 @@ function Fill.GrindCamp(input)
     local point = { uiMapId = uiMapId, x = c.x, y = c.y }
     if not input.risky(point) then
       local top, second = c.top[1], c.top[2]
-      if not second or top.n * 2 > #c.spots then return { point = point, name = top.name, min = top.min, max = top.max, each = c.xp / #c.spots } end
-      return { point = point, name = top.name .. " and " .. second.name, min = math.min(top.min or second.min, second.min or top.min),
-        max = math.max(top.max or second.max, second.max or top.max), each = c.xp / #c.spots }
+      local camp = { point = point, name = top.name, min = top.min, max = top.max, each = c.xp / #c.spots, rate = c.rate,
+        grind = input.toGo / c.rate, rares = raresBeside(input, point, w, h) }
+      if second and top.n * 2 <= #c.spots then
+        camp.name = top.name .. " and " .. second.name
+        camp.min, camp.max = math.min(top.min or second.min, second.min or top.min), math.max(top.max or second.max, second.max or top.max)
+      end
+      return camp
     end
   end
   return nil

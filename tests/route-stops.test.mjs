@@ -58,7 +58,8 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
     assert.equal(freewind.shown, `${G}#181`, `from Freewind no Barrens quest beats grinding at the spot (shown ${freewind.shown})`);
     const border = { ...short, level: 29, at: { uiMapId: 1444, x: 0.889, y: 0.412 } };
     const untaken = await at181(border);
-    assert.equal(untaken.shown, 'tauracle:fill:97250', `The Harvester starts from a rare mob's drop, so it is no stop (shown ${untaken.shown})`);
+    const harvester = fills(untaken).filter((f) => String(f.quest) === '897');
+    assert.ok(untaken.shown !== 'tauracle:fill:897' && harvester.length === 0, `The Harvester starts from a rare mob's drop, so it is no stop (shown ${untaken.shown})`);
     const feralas = await at181({ ...border, log: [...grind.log, { id: 897, complete: true }] });
     t.diagnostic(`shown ${feralas.shown}; fill ${JSON.stringify(fills(feralas).at(-1))}`);
     assert.equal(feralas.shown, 'tauracle:fill:897', 'from the Feralas border The Harvester lies on the way and still pays');
@@ -136,5 +137,14 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
     assert.equal(kanati.held ?? false, false, kanati.text);
     const accept = await h.element('accept', 4966, 28);
     assert.equal(accept.back ?? null, null);
+  });
+  test('the Hillsbrad grind camp of Torn Fin Coastrunners at 30 names Scargil, the level 30 rare listed beside it', () => {
+    const named = h.lua.doStringSync(`local ns, api = __addon_ns, __addon_ns.ClientApi
+      local camp = ns.RouteFill.GrindCamp({ source = ns.Mobs, size = api.MapSize, uiMapId = 1424, x = 0.3, y = 0.7, level = 30, faction = "Horde",
+        toGo = 40000, risky = function() return false end })
+      local rares = {}
+      for i, r in ipairs(camp and camp.rares or {}) do rares[i] = r.name .. " " .. r.level .. " " .. r.rank end
+      return camp and (camp.name .. ": " .. table.concat(rares, ", ")) or "no camp"`);
+    assert.equal(named, 'Torn Fin Coastrunner: Scargil 30 rare');
   });
 });

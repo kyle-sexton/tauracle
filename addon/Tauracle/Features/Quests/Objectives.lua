@@ -20,7 +20,7 @@ function Objectives.Color(questId) return PALETTE[(questId or 0) % #PALETTE + 1]
 --- none, and the game's own progress ("2/6") is added by the tooltips from the quest log.
 function Objectives.Text(o)
   if o.text and o.text ~= "" then return o.text end
-  return string.format("%s %s", VERB[o.kind] or "Do", o.name or "?")
+  return o.name and string.format("%s %s", VERB[o.kind] or "Do", o.name) or "Quest objective"
 end
 
 local function ask(method, ...)

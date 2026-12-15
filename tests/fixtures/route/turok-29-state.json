@@ -1,0 +1,868 @@
+{
+ "licence": "game-observation TauracleCharacter, TauracleJournal and RXPCTrackingData of Turok in his SavedVariables, read by tools/character-state.mjs",
+ "character": "Turok",
+ "level": 29,
+ "xp": 1817,
+ "max": 44300,
+ "mode": "fast",
+ "log": [
+  {
+   "id": 822,
+   "title": "Chen's Empty Keg",
+   "level": 24,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 5,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 868,
+   "title": "Egg Hunt",
+   "level": 22,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 878,
+   "title": "Tribes at War",
+   "level": 21,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 6,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 12,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 899,
+   "title": "Consumed by Hatred",
+   "level": 20,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 60,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1062,
+   "title": "Goblin Invaders",
+   "level": 19,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 15,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1131,
+   "title": "Steelsnap",
+   "level": 30,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1150,
+   "title": "Test of Endurance",
+   "level": 30,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 1221,
+   "title": "Blueleaf Tubers",
+   "level": 26,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 6,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 4881,
+   "title": "Assassination Plot",
+   "level": 28,
+   "complete": true,
+   "objectives": []
+  },
+  {
+   "id": 5088,
+   "title": "Arikara",
+   "level": 28,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 5147,
+   "title": "WANTED: Arnak Grimtotem",
+   "level": 29,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 5151,
+   "title": "Hypercapacitor Gizmo",
+   "level": 30,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6128,
+   "title": "Gathering the Cure",
+   "level": 14,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 5,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 5,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6563,
+   "title": "The Essence of Aku'Mai",
+   "level": 22,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 15,
+     "need": 20,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6565,
+   "title": "Allegiance to the Old Gods",
+   "level": 26,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6621,
+   "title": "King of the Foulweald",
+   "level": 26,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 6981,
+   "title": "The Glowing Shard",
+   "level": 26,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 94217,
+   "title": "Craftsman's Writ: Lesser Troll's Blood Elixir",
+   "level": 60,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 1,
+     "need": 1,
+     "done": true
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 94231,
+   "title": "Craftsman's Writ: Moonsight Rifle",
+   "level": 60,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 1,
+     "need": 1,
+     "done": true
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 95774,
+   "title": "Her Name Is Olgra",
+   "level": 20,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 4,
+     "done": false
+    }
+   ]
+  },
+  {
+   "id": 97250,
+   "title": "Wrongly Blamed, Justly Corrected",
+   "level": 23,
+   "complete": false,
+   "objectives": [
+    {
+     "have": 0,
+     "need": 2,
+     "done": false
+    },
+    {
+     "have": 0,
+     "need": 1,
+     "done": false
+    }
+   ]
+  }
+ ],
+ "turnedIn": {
+  "rxp": {
+   "12": [
+    746,
+    759,
+    776,
+    76160,
+    97933,
+    98424,
+    99080,
+    99082
+   ],
+   "13": [
+    744,
+    760,
+    844,
+    861,
+    871,
+    6364,
+    76240
+   ],
+   "14": [
+    832,
+    5722,
+    5726,
+    5727,
+    5728,
+    5761,
+    98435
+   ],
+   "15": [
+    5041,
+    5723,
+    5724,
+    5725,
+    5729,
+    5730,
+    6126
+   ],
+   "16": [
+    819,
+    845,
+    850,
+    872,
+    887,
+    890,
+    892,
+    895,
+    1492,
+    97253
+   ],
+   "17": [
+    858,
+    869,
+    894,
+    900,
+    901,
+    95494,
+    95495,
+    95507,
+    95508,
+    95621
+   ],
+   "18": [
+    848,
+    851,
+    863,
+    867,
+    870,
+    877,
+    881,
+    896,
+    902,
+    903,
+    905,
+    3281,
+    4921,
+    6127
+   ],
+   "19": [
+    356,
+    447,
+    450,
+    451,
+    852,
+    855,
+    3261,
+    4021,
+    99156
+   ],
+   "20": [
+    92422,
+    95216,
+    97288,
+    97289
+   ],
+   "21": [
+    79097,
+    92401,
+    92421,
+    95204,
+    97290
+   ],
+   "22": [
+    27,
+    28,
+    962,
+    1061,
+    1487,
+    6548,
+    98340,
+    98342,
+    98362,
+    98405,
+    98739
+   ],
+   "23": [
+    1013,
+    1014,
+    1098
+   ],
+   "24": [
+    843,
+    846,
+    849,
+    893
+   ]
+  },
+  "journal": [
+   216,
+   824,
+   4767,
+   4770,
+   4821,
+   4865,
+   4904,
+   5062,
+   5064,
+   6442,
+   6462,
+   6561,
+   6564,
+   6921,
+   6922
+  ],
+  "client": [
+   25,
+   27,
+   28,
+   30,
+   31,
+   216,
+   356,
+   447,
+   450,
+   451,
+   743,
+   744,
+   745,
+   746,
+   747,
+   748,
+   749,
+   750,
+   751,
+   752,
+   753,
+   754,
+   755,
+   756,
+   757,
+   758,
+   759,
+   760,
+   761,
+   763,
+   764,
+   765,
+   766,
+   767,
+   771,
+   772,
+   773,
+   775,
+   776,
+   780,
+   781,
+   819,
+   821,
+   824,
+   832,
+   833,
+   834,
+   843,
+   844,
+   845,
+   846,
+   848,
+   849,
+   850,
+   851,
+   852,
+   854,
+   855,
+   858,
+   861,
+   863,
+   865,
+   867,
+   869,
+   870,
+   871,
+   872,
+   875,
+   877,
+   881,
+   886,
+   887,
+   888,
+   890,
+   892,
+   893,
+   894,
+   895,
+   896,
+   900,
+   901,
+   902,
+   903,
+   905,
+   908,
+   909,
+   959,
+   962,
+   1013,
+   1014,
+   1061,
+   1069,
+   1098,
+   1149,
+   1483,
+   1487,
+   1492,
+   1656,
+   1918,
+   3094,
+   3261,
+   3281,
+   3376,
+   4021,
+   4542,
+   4767,
+   4770,
+   4821,
+   4841,
+   4865,
+   4904,
+   4921,
+   5041,
+   5062,
+   5064,
+   5722,
+   5723,
+   5724,
+   5725,
+   5726,
+   5727,
+   5728,
+   5729,
+   5730,
+   5761,
+   5881,
+   5922,
+   5926,
+   5927,
+   5928,
+   5930,
+   5932,
+   6002,
+   6126,
+   6127,
+   6282,
+   6283,
+   6301,
+   6361,
+   6362,
+   6363,
+   6364,
+   6381,
+   6401,
+   6441,
+   6442,
+   6462,
+   6503,
+   6523,
+   6541,
+   6544,
+   6548,
+   6561,
+   6562,
+   6564,
+   6629,
+   6921,
+   6922,
+   55296,
+   76156,
+   76160,
+   76240,
+   79097,
+   86576,
+   92401,
+   92421,
+   92422,
+   95189,
+   95204,
+   95216,
+   95494,
+   95495,
+   95507,
+   95508,
+   95621,
+   95805,
+   95998,
+   96047,
+   96055,
+   96101,
+   96130,
+   96604,
+   96605,
+   96606,
+   96607,
+   96608,
+   96626,
+   96627,
+   96628,
+   96629,
+   96630,
+   96634,
+   96638,
+   96646,
+   96652,
+   96655,
+   96656,
+   96658,
+   96659,
+   96661,
+   97246,
+   97249,
+   97253,
+   97288,
+   97289,
+   97290,
+   97326,
+   97903,
+   97905,
+   97919,
+   97921,
+   97931,
+   97933,
+   97942,
+   97944,
+   97955,
+   97957,
+   97965,
+   97968,
+   98289,
+   98340,
+   98341,
+   98342,
+   98362,
+   98393,
+   98394,
+   98396,
+   98397,
+   98404,
+   98405,
+   98424,
+   98430,
+   98435,
+   98731,
+   98738,
+   98739,
+   99079,
+   99080,
+   99081,
+   99082,
+   99101,
+   99108,
+   99156,
+   99411,
+   99582
+  ]
+ },
+ "journalFromLevel": 26,
+ "abandoned": [
+  876,
+  92706,
+  97291
+ ],
+ "red": [
+  1136,
+  1197
+ ],
+ "skipped": {
+  "868:o": true
+ },
+ "mark": {
+  "from": "26-30 Ashenvale / Thousand Needles#150",
+  "id": "26-30 Ashenvale / Thousand Needles#159",
+  "shown": "26-30 Ashenvale / Thousand Needles#165"
+ },
+ "flights": {
+  "seen": true,
+  "known": {
+   "Camp Taurajo, The Barrens": true,
+   "Crossroads, The Barrens": true,
+   "Freewind Post, Thousand Needles": true,
+   "Orgrimmar, Durotar": true,
+   "Ratchet, The Barrens": true,
+   "Splintertree Post, Ashenvale": true,
+   "Splintertree": true,
+   "Sun Rock Retreat, Stonetalon Mountains": true,
+   "Thunder Bluff, Mulgore": true,
+   "Zoram'gar Outpost, Ashenvale": true
+  },
+  "at": {
+   "Camp Taurajo, The Barrens": {
+    "inst": 1,
+    "x": -1882.700073242188,
+    "y": -2380.699951171875
+   },
+   "Crossroads, The Barrens": {
+    "inst": 1,
+    "x": -2599.699951171875,
+    "y": -436.7000122070313
+   },
+   "Freewind Post, Thousand Needles": {
+    "inst": 1,
+    "x": -2419.900146484375,
+    "y": -5406.2001953125
+   },
+   "Orgrimmar, Durotar": {
+    "inst": 1,
+    "x": -4316.30029296875,
+    "y": 1676.5
+   },
+   "Ratchet, The Barrens": {
+    "inst": 1,
+    "x": -3771.400146484375,
+    "y": -900.9000244140625
+   },
+   "Splintertree Post, Ashenvale": {
+    "inst": 1,
+    "x": -2523.199951171875,
+    "y": 2308.60009765625
+   },
+   "Sun Rock Retreat, Stonetalon Mountains": {
+    "inst": 1,
+    "x": 1040.200073242188,
+    "y": 967.5
+   },
+   "Thunder Bluff, Mulgore": {
+    "inst": 1,
+    "x": 26.20000076293945,
+    "y": -1199.099975585938
+   },
+   "Zoram'gar Outpost, Ashenvale": {
+    "inst": 1,
+    "x": 995.1000366210938,
+    "y": 3371.5
+   }
+  }
+ },
+ "spells": [
+  768,
+  770,
+  780,
+  1066,
+  1075,
+  1735,
+  1822,
+  1850,
+  2091,
+  2259,
+  2383,
+  2550,
+  2637,
+  2782,
+  2893,
+  2908,
+  3029,
+  3274,
+  5179,
+  5189,
+  5195,
+  5211,
+  5215,
+  5221,
+  5229,
+  5487,
+  6603,
+  6756,
+  6795,
+  6809,
+  7620,
+  8927,
+  8939,
+  8949,
+  8998,
+  9492,
+  16811,
+  18960,
+  20484,
+  20549,
+  20552,
+  1237948,
+  1278062,
+  1278067,
+  1328618
+ ],
+ "superseded": [
+  [
+   8946,
+   2893
+  ]
+ ],
+ "at": {
+  "uiMapId": 1456,
+  "x": 0.705,
+  "y": 0.325
+ }
+}

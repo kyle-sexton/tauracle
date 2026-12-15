@@ -185,6 +185,10 @@ export function questLevelOf(record, field) {
 }
 
 const COUNT_SOURCES = ['observed', 'wowhead-tooltip'];
+/** A creature's name without the developers' marks ("[DNT] Kill Credit: Place Explosives"), undefined when nothing else names it. */
+export const shownName = (name) => (typeof name === 'string' && /\bDNT\b|\bkill credit\b/i.test(name)
+  ? name.replace(/[[(]?\bDNT\b[\])]?/g, ' ').replace(/\b(?:quest )?kill credit\b\s*[:-]?/i, ' ').replace(/\s+/g, ' ').replace(/^[\s:-]+|[\s:-]+$/g, '') || undefined : name);
+
 const nameKey = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 
 /** The store record's required amount per objective name ({ name: count }), the game's own record before Wowhead's tooltip, which lists an amount of one with no number. */
@@ -201,15 +205,17 @@ export function requiredByName(record) {
 /**
  * A QuestieDB quest row's required amount per objective ({ 'creature:id' | 'object:id' | 'item:id' | 'killcredit:id':
  * count }), by the objective's own text or its NPC, object or item name in `rows`, or by standing alone on both sides
- * (a kill the log words its own way, "Rog'mar Trainee fed"); undefined when the store names none.
+ * (a kill the log words its own way, "Rog'mar Trainee fed"), else by the id players' clients recorded; undefined when the
+ * store names none.
  */
 export function objectiveCounts(record, row, rows) {
   const required = requiredByName(record);
-  if (!required.size) return undefined;
+  const wanted = new Map((record?.fields?.extra?.wants ?? []).map((w) => [`${w.kind}:${w.id}`, positive(w.count)]));
+  if (!required.size && !wanted.size) return undefined;
   const o = row.objectives, out = {};
   const alone = required.size === 1 && [1, 2, 3, 4, 5, 6].flatMap((i) => list(at(o, i))).length === 1 ? [...required.values()][0] : undefined;
   const put = (kind, id, ...names) => {
-    const count = names.map(nameKey).filter(Boolean).map((n) => required.get(n)).find((c) => c !== undefined) ?? alone;
+    const count = names.map(nameKey).filter(Boolean).map((n) => required.get(n)).find((c) => c !== undefined) ?? alone ?? wanted.get(`${kind === 'creature' || kind === 'killcredit' ? 'npc' : kind}:${id}`);
     if (id != null && count !== undefined) out[`${kind}:${id}`] = count;
   };
   for (const x of list(at(o, 1))) put('creature', at(x, 1), at(x, 2), rows.npc.get(at(x, 1))?.name);
@@ -220,7 +226,7 @@ export function objectiveCounts(record, row, rows) {
 }
 
 /** One faction's QuestieDB rows as the rows Tauracle_Data ships, the store's winners laid over them; `stats` counts each store win. */
-function factionRows(q, { store, areaToMap, stats, entrances, cycles = [], places = true }) {
+function factionRows(q, { store, areaToMap, stats, entrances, cycles = [], places = true, cleanNames = true }) {
   const win = (kind, field, value) => {
     if (value === undefined) return undefined;
     stats[`${kind}.${field}`] = (stats[`${kind}.${field}`] ?? 0) + 1;
@@ -247,7 +253,8 @@ function factionRows(q, { store, areaToMap, stats, entrances, cycles = [], place
     const id = Number(key);
     const s = store.npc?.get(id);
     const r = { ...row };
-    r.name = win('npc', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
+    const name = win('npc', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
+    r.name = cleanNames ? shownName(name) : name;
     r.minLevel = win('npc', 'minLevel', positive(storeWinner(s, 'minLevel'))) ?? r.minLevel;
     r.maxLevel = win('npc', 'maxLevel', positive(storeWinner(s, 'level'))) ?? r.maxLevel;
     const listed = onMaps(r.spawns, areaToMap, entrances);
@@ -431,11 +438,11 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
  * faction has (QuestieDB applies faction fixes); `places` false leaves out questMaps' startMaps and endMaps. `rows` lists the quest ids; `stats` counts store wins per field;
  * `cycles` the start items whose reward quest waits on their own quest (startItems).
  */
-export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], entrances = new Map(), places = true }) {
+export function compileQuests({ factions, store = {}, areaToMap = new Map(), extraObjectIds = [], entrances = new Map(), places = true, cleanNames = true }) {
   const names = Object.keys(factions);
   const stats = {};
   const cycles = [];
-  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, entrances, cycles: i === 0 ? cycles : [], places })]));
+  const perFaction = Object.fromEntries(names.map((f, i) => [f, factionRows(factions[f], { store, areaToMap, stats: i === 0 ? stats : {}, entrances, cycles: i === 0 ? cycles : [], places, cleanNames })]));
   const kept = names.map((f) => keptIds(perFaction[f], extraObjectIds));
   const base = {}, delta = Object.fromEntries(names.map((f) => [f, {}]));
   for (const kind of KINDS) {
@@ -528,11 +535,11 @@ export function renderQuestsLua(rows, { base, factions, first, npcFlags, drops }
 }
 
 const QUEST_ITEM_CLASS = 12;
-const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'objectives', 'extra.xp', 'extra.envChangeLines', 'extra.startQuestId', 'extra.zone', 'faction'];
+const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'objectives', 'extra.xp', 'extra.envChangeLines', 'extra.startQuestId', 'extra.wants', 'extra.zone', 'faction'];
 const CONFLICT_PATHS = new Set(['level', 'minLevel', 'spawns', 'objectives']);
 
 /** The store's records of `type` as Map<id, record>, each cut to the STORE_PATHS fields; empty without the file. */
-async function storeRecords(storeDir, type) {
+export async function storeRecords(storeDir, type) {
   const path = join(storeDir, `${type}.jsonl`);
   const out = new Map();
   if (!existsSync(path)) return out;

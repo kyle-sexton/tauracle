@@ -84,7 +84,7 @@ const itemPage = (spots, sources) => ({ objectives: [{ kind: 'item', id: 20, nam
   spots: { 'item:20': { points: spots, url: 'u', checkedAt: null } }, items: { 20: { sources, url: 'i', checkedAt: null } } });
 
 test('a Wowhead objective location replaces QuestieDB only on the maps it names', () => {
-  const r = decideQuest({ questId: 7, questie: itemQuest({ points: [at(1420, 0.4, 0.4), at(1458, 0.5, 0.5)] }), wowhead: itemPage([at(1458, 0.2, 0.2)], []) });
+  const r = decideQuest({ questId: 7, questie: itemQuest({ points: [at(1420, 0.4, 0.4), at(1458, 0.5, 0.5)] }), wowhead: itemPage([at(1458, 0.2, 0.2), at(1458, 0.2, 0.2)], []) });
   assert.deepEqual(r.overrides['location:item:20'].value, [at(1458, 0.2, 0.2), at(1420, 0.4, 0.4)]);
 });
 
@@ -106,4 +106,19 @@ test('an end Forever adds outranks ForeverDB\'s Classic finisher, so the overrid
   const questie = { id: 5639, objectives: [], finishedBy: [376], finishers: [{ uiMapId: 1453, x: 0.495, y: 0.446 }] };
   const { overrides } = decideQuest({ questId: 5639, wowhead, game: null, questie, foreverdb });
   assert.equal(overrides.end?.value.id, 11406);
+});
+
+test('an item the quest database calls a source is an objective when the players\' clients say the quest wants it, unless the quest gives it (94829, 93606)', () => {
+  const wowhead = { url: 'u', checkedAt: null, spots: {}, items: {}, spawnless: [], start: null, end: null,
+    objectives: [{ kind: 'item', id: 5, name: 'Mementos', count: 5 }, { kind: 'object', id: 6, name: 'Buried', count: 5 }] };
+  const questie = { id: 94829, objectives: [{ kind: 'object', id: 6, name: 'Loose Soil' }], sourceItems: [5] };
+  const ids = (players, given) => decideQuest({ questId: 94829, wowhead, game: null, questie: { ...questie, given }, foreverdb: null, players }).overrides.objectives?.value.map((o) => o.id) ?? null;
+  assert.deepEqual([ids({ spots: {}, wants: [5] }), ids({ spots: {}, wants: [7] }), ids(null), ids({ spots: {}, wants: [5] }, 5)], [[5, 6], null, null, null]);
+});
+
+test('objectives follow the order the players\' clients recorded, an event in its trigger\'s place (96476)', () => {
+  const questie = { id: 96476, objectives: [{ kind: 'creature', id: 221832, name: 'Signs' }, { kind: 'creature', id: 221587, name: 'Aeonas' }, { kind: 'event', text: 'Trail' }] };
+  const names = (order) => decideQuest({ questId: 96476, wowhead: null, game: null, questie, foreverdb: null, players: { spots: {}, order } }).overrides.objectives?.value.map((o) => o.name) ?? null;
+  assert.deepEqual(names(['npc:221832', 'event', 'npc:221587']), ['Signs', 'Trail', 'Aeonas']);
+  assert.deepEqual([names(['npc:221832', 'npc:221587', 'event']), names(['npc:221832', 'event']), names(['event', 'event', 'npc:221587']), names(undefined)], [null, null, null, null], 'the same order or other objectives change nothing');
 });

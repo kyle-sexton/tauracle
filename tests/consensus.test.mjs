@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { areaMap, compareEndpoint, compareObjectives, comparePoints, compareSources, decide, decideQuest, runConsensus, stableJson } from '../tools/consensus.mjs';
+import { areaMap, compareEndpoint, compareObjectives, comparePoints, compareSources, decide, decideQuest, runConsensus, spotsOnce, stableJson } from '../tools/consensus.mjs';
 
 const dir = join(import.meta.dirname, 'fixtures', 'consensus');
 const fixture = (name) => readFileSync(join(dir, name), 'utf8').replace(/^--[^\n]*\n/, '');
@@ -445,4 +445,11 @@ test('a quest page objective whose NPC page has no g_mapperData is spawnless: th
   const r = await runConsensus({ ...harness({ pages, cachedUrls: Object.keys(pages), rows }).deps, questIds: [974] });
   assert.deepEqual(r.overrides[974].objectives.value.map((o) => `${o.kind}:${o.id}`), ['object:148503']);
   assert.ok(r.lines.includes('quest=974 field=objectives target npc:10541->object:148503 reason="no Wowhead spawns; QuestieDB\'s target has 1"'));
+});
+
+test('a spot several sources give is written once, with every other field and spot kept', () => {
+  const herb = [P(1, 0.1, 0.1), P(1, 0.2, 0.1), P(1, 0.1, 0.1), P(2, 0.1, 0.1), P(1, -0.01, -0.01), P(1, -0.01, -0.01)];
+  const once = [P(1, 0.1, 0.1), P(1, 0.2, 0.1), P(2, 0.1, 0.1), P(1, -0.01, -0.01)];
+  assert.deepEqual(spotsOnce({ 'location:item:5': { source: 'wowhead', value: herb, others: { questie: herb } }, start: { value: { id: 7, points: herb } }, objectives: { value: [{ id: 1, count: 2 }, { id: 1, count: 2 }] } }),
+    { 'location:item:5': { source: 'wowhead', value: once, others: { questie: once } }, start: { value: { id: 7, points: once } }, objectives: { value: [{ id: 1, count: 2 }, { id: 1, count: 2 }] } });
 });
