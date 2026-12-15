@@ -2493,14 +2493,28 @@ local function heldAs(self, step)
   return current
 end
 
+local function settled(step, ctx)
+  if ns.RoutePort.Skipped(step, ctx) then return true end
+  local done = false
+  for _, e in ipairs(step.elements or {}) do
+    local status = ns.RoutePort.Element(e, ctx, state)
+    if status ~= nil and status ~= "done" then return false end
+    done = done or status == "done"
+  end
+  return done
+end
+
 function Route:Refresh()
   ns.RoutePort.refresh = (ns.RoutePort.refresh or 0) + 1
   -- On a taxi the step the player took off with stays: the player's place in the air would bring other steps near.
   -- It is kept for the character (TauracleCharacter.heldStep), so a /reload in the air keeps it too.
   local onTaxi = api.OnTaxi and api.OnTaxi()
   local character = ns.Plan:Character()
-  local kept = onTaxi and type(character.heldStep) == "table" and character.heldStep.id and character.heldStep or nil
-  local held = onTaxi and ns.Features:IsOn("routeLine") and (self.current or (kept and heldAs(self, kept))) or nil
+  local ctx = onTaxi and self:Context()
+  local shown = onTaxi and self.current and not settled(self.current.value, ctx) and self.current or nil
+  local kept = onTaxi and type(character.heldStep) == "table" and character.heldStep.id and not settled(character.heldStep, ctx)
+    and character.heldStep or nil
+  local held = onTaxi and ns.Features:IsOn("routeLine") and (shown or (not self.current and kept and heldAs(self, kept))) or nil
   local current = held or (ns.Features:IsOn("routeLine") and self:Current()) or nil
   if current and not held and not logUnread() then remember(current) end
   self.current = current
