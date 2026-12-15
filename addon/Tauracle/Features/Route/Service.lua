@@ -866,7 +866,7 @@ end
 
 local function campMinutes(camp, player)
   local seconds = travelSeconds(player, world(camp.point))
-  return seconds and seconds / 60 + camp.grind or nil
+  return seconds and seconds / 60 + ns.RouteFill.RestedMinutes(camp.rate, restedXp(), camp.grind * camp.rate) or nil
 end
 
 local function campNear()
@@ -2511,6 +2511,7 @@ local function settled(step, ctx)
   if ns.RoutePort.Skipped(step, ctx) then return true end
   local done = false
   for _, e in ipairs(step.elements or {}) do
+    if e.kind == "fly" then return false end
     local status = ns.RoutePort.Element(e, ctx, state)
     if status ~= nil and status ~= "done" then return false end
     done = done or status == "done"

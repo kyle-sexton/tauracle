@@ -305,7 +305,7 @@ describe("The route line and arrow", function()
     expect({ ok, aloft, ok2, landed }).to_equal({ true, took.value.id, true, "tauracle:turnin:6523" })
   end)
 
-  it("let go of the step the player took off with, on the taxi, once he skips it or does it, and through a /reload too", function()
+  it("let go of the step the player took off with, on the taxi, once he skips it or does it, and through a /reload too, but not of the flight itself", function()
     local route, real, taxi, inLog, choices = ns.Facade.Route, ns.Facade.Route.Current, api.OnTaxi, api.IsQuestInLog, ns.RouteChoices
     local took = route:Refresh()
     local function other()
@@ -336,13 +336,20 @@ describe("The route line and arrow", function()
       ns.Plan:Character().heldStep, route.current, route.lastId = took.value, nil, nil
       skipped[ns.RoutePort.Key(took.value)] = true
       seen[6] = route:Refresh().value.id
+      skipped = {}
+      local flight = { id = "flown", elements = { { kind = "fp", location = "Camp Taurajo" }, { kind = "fly", location = "Thunder Bluff" } }, warnings = {}, text = "Fly to Thunder Bluff" }
+      local knows = ns.Flights
+      ns.Flights = setmetatable({ Knows = function() return true end }, { __index = knows })
+      ns.Plan:Character().heldStep, route.current, route.lastId = flight, nil, nil
+      seen[7] = route:Refresh().value.id
+      ns.Flights = knows
       return seen
     end)
     route.Current, api.OnTaxi, api.IsQuestInLog, ns.RouteChoices = real, taxi, inLog, choices
     ns.Plan:Character().heldStep = nil
     route:Refresh()
     assert(ok, out)
-    expect(out).to_equal({ took.value.id, "tauracle:turnin:6523", took.value.id, "tauracle:turnin:6523", took.value.id, "tauracle:turnin:6523" })
+    expect(out).to_equal({ took.value.id, "tauracle:turnin:6523", took.value.id, "tauracle:turnin:6523", took.value.id, "tauracle:turnin:6523", "flown" })
   end)
 
   it("keep the step the player took off with through a /reload on the taxi, and pick the step again once landed", function()

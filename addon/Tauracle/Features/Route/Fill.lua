@@ -91,6 +91,8 @@ local function grindMinutes(rate, pool, toGo)
   return (toGo - math.min(pool, toGo) / 2) / rate
 end
 
+function Fill.RestedMinutes(rate, pool, toGo) return grindMinutes(rate, pool or 0, toGo) end
+
 function Fill.RestedRate(rate, pool, toGo)
   if not toGo or toGo <= 0 then return rate end
   return toGo / grindMinutes(rate, pool or 0, toGo)
