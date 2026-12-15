@@ -236,9 +236,9 @@ export function alertBody({ ok = false, date, steps, tests, held, notes = [], lo
 
 /** When each run in `logText` started that never reached an end (a closed window, a crash, a power cut) and that no
  *  later run reported, oldest first. A waiting run logs no line while the run holding the lock writes, so an end line
- *  without a pid is the holder's, and a waiting run still inside its wait at `now` may yet take the lock. `pid` is this
- *  run's, which may have waited. */
-export function cutOffRun(logText, pid = null, now = Date.now()) {
+ *  without a pid is the holder's, and a waiting run still inside its wait at `now` may yet take the lock. Pids are
+ *  reused, so a later header with a waiting run's pid is that run taking the lock only while it could still be waiting. */
+export function cutOffRun(logText, now = Date.now()) {
   const runs = [];
   const latest = new Map();
   let holder = null;
@@ -249,7 +249,7 @@ export function cutOffRun(logText, pid = null, now = Date.now()) {
     const id = / pid=(\d+)\s*$/.exec(head)?.[1] ?? null;
     const waits = lines.some((l) => /^\S+ lock waits/.test(l));
     let run = id === null ? null : latest.get(id);
-    if (waits || !run?.waits || run.ended) {
+    if (waits || !run?.waits || run.ended || !mayWait(run, Date.parse(start))) {
       run = { start, waits, ended: false, reported: false, saw: [] };
       runs.push(run);
       if (id !== null) latest.set(id, run);
@@ -266,8 +266,7 @@ export function cutOffRun(logText, pid = null, now = Date.now()) {
       if (end[1] === 'done code=') for (const r of by.saw) r.reported = true;
     }
   }
-  const own = pid === null ? null : latest.get(String(pid));
-  return runs.filter((r) => !r.ended && !r.reported && !(r === own && r.waits) && !mayWait(r, now)).map((r) => r.start);
+  return runs.filter((r) => !r.ended && !r.reported && !mayWait(r, now)).map((r) => r.start);
 }
 
 /** Opens, or comments on, the one open ALERT_LABEL issue after a run that failed (`ok` false) or has `notes`; comments on
@@ -1253,7 +1252,7 @@ if (import.meta.main) {
       await alarm('lock');
       process.exitCode = 1;
     } else {
-      const cutOff = existsSync(logPath) ? cutOffRun(readFileSync(logPath, 'utf8'), process.pid) : [];
+      const cutOff = existsSync(logPath) ? cutOffRun(readFileSync(logPath, 'utf8')) : [];
       process.exitCode = (await runRefresh({ emit, deadline, cutOff })).code;
     }
   } catch (error) {
