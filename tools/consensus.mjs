@@ -709,7 +709,7 @@ export function decideQuest({ questId, wowhead, game, questie, foreverdb, player
   const q = questie ? fromQuestie(questie) : null;
   const named = [...(wowhead?.objectives ?? []), ...(q?.objectives ?? [])];
   const givers = [wowhead?.start, wowhead?.end].filter((e) => e?.id != null);
-  const listed = wowhead ? pageObjectives(wowhead.objectives, q?.objectives, { spawnless: wowhead.spawnless, tooltip, sourceItems: q?.sourceItems, givers }) : [];
+  const listed = wowhead ? pageObjectives(wowhead.objectives, q?.objectives, { spawnless: wowhead.spawnless, tooltip, sourceItems: q?.sourceItems.filter((id) => id === q.given || !players?.wants?.includes(id)), givers }) : [];
   const g = game ? fromGame(game, named) : null;
   const wh = wowhead ? { url: wowhead.url, checkedAt: wowhead.checkedAt } : null;
   const gm = game ? { file: observedFile, checkedAt: seenDate(game.seenAt) } : null;

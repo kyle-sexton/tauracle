@@ -104372,6 +104372,34 @@
           "y": 0.78
         }
       ]
+    },
+    "objectives": {
+      "checkedAt": "2026-12-14T14:42:33.299Z",
+      "others": {
+        "questie": [
+          {
+            "id": 144070,
+            "kind": "object",
+            "name": "Sharpbeak's Cage"
+          }
+        ]
+      },
+      "page": "quest=2994",
+      "source": "wowhead",
+      "value": [
+        {
+          "count": 1,
+          "id": 9472,
+          "kind": "item",
+          "name": "Hexx's Key"
+        },
+        {
+          "count": 1,
+          "id": 144070,
+          "kind": "object",
+          "name": "Open Sharpbeak's Cage"
+        }
+      ]
     }
   },
   "3042": {
@@ -404260,6 +404288,34 @@
           "y": 0.715
         }
       ]
+    },
+    "objectives": {
+      "checkedAt": "2026-12-05T10:20:08.052Z",
+      "others": {
+        "questie": [
+          {
+            "id": 215655,
+            "kind": "npc",
+            "name": "Illari Duskfeather"
+          }
+        ]
+      },
+      "page": "quest=79242",
+      "source": "wowhead",
+      "value": [
+        {
+          "count": 1,
+          "id": 215655,
+          "kind": "npc",
+          "name": "Found Illari Duskfeather"
+        },
+        {
+          "count": 1,
+          "id": 212347,
+          "kind": "item",
+          "name": "Illari's Key"
+        }
+      ]
     }
   },
   "79358": {
@@ -438028,6 +438084,34 @@
           "uiMapId": 2548,
           "x": 0.535,
           "y": 0.449
+        }
+      ]
+    },
+    "objectives": {
+      "checkedAt": "2026-12-05T11:58:36.702Z",
+      "others": {
+        "questie": [
+          {
+            "id": 621813,
+            "kind": "object",
+            "name": "Loose Soil"
+          }
+        ]
+      },
+      "page": "quest=94829",
+      "source": "wowhead",
+      "value": [
+        {
+          "count": 5,
+          "id": 266148,
+          "kind": "item",
+          "name": "Farmers' Mementos"
+        },
+        {
+          "count": 5,
+          "id": 621813,
+          "kind": "object",
+          "name": "Mementos buried"
         }
       ]
     }

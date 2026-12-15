@@ -128,7 +128,7 @@ const placesWith = (t, want, { fields = {}, questItems = [], pages = [] } = {}) 
   writeFileSync(join(root, 'eglink', 'manifest.json'), JSON.stringify({ ranAt: '2026-12-12' }));
   const got = objectivePlaces(join(root, 'eglink')).get(1);
   assert.equal(got?.checkedAt ?? '2026-12-12', '2026-12-12');
-  return got?.spots ?? null;
+  return Object.keys(got?.spots ?? {}).length ? got.spots : null;
 };
 
 test('a place two players stood at counts, in 0-1 map units; one at each of two places is no evidence yet', (t) => {
@@ -153,6 +153,15 @@ test('a quest item the player makes or unpacks is not placed where he did (items
   assert.equal(page(16642, { sources: [{ kind: 'craft', id: 20529 }] }), null);
   assert.equal(page(11104, { sources: [{ kind: 'drop', id: 10583 }], extra: { otherSources: [{ view: 'contained-in-item', id: 11107, chance: 89.2 }] } }), null);
   assert.ok(page(5, { sources: [{ kind: 'object', id: 9 }] }));
+});
+
+test('the items the players\' clients say a quest wants are kept, placed or not, and with no giver seen', (t) => {
+  const root = sandbox(t);
+  mkdirSync(join(root, 'eglink'), { recursive: true });
+  const rows = { quest: [{ id: 94829, fields: { extra: { wants: [{ kind: 'item', id: 266148, count: 5 }, { kind: 'object', id: 621813, count: 5 }] } } }, { id: 2, fields: {} }], npc: [], object: [] };
+  for (const [type, list] of Object.entries(rows)) writeFileSync(join(root, 'eglink', `${type}.jsonl`), list.map((r) => `${JSON.stringify(r)}\n`).join(''));
+  const got = objectivePlaces(join(root, 'eglink'));
+  assert.deepEqual([got.get(94829).wants, got.get(94829).spots, got.has(2)], [[266148], {}, false]);
 });
 
 test('no collected data, no places', (t) => {

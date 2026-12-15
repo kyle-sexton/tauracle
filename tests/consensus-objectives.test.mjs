@@ -107,3 +107,11 @@ test('an end Forever adds outranks ForeverDB\'s Classic finisher, so the overrid
   const { overrides } = decideQuest({ questId: 5639, wowhead, game: null, questie, foreverdb });
   assert.equal(overrides.end?.value.id, 11406);
 });
+
+test('an item the quest database calls a source is an objective when the players\' clients say the quest wants it, unless the quest gives it (94829, 93606)', () => {
+  const wowhead = { url: 'u', checkedAt: null, spots: {}, items: {}, spawnless: [], start: null, end: null,
+    objectives: [{ kind: 'item', id: 5, name: 'Mementos', count: 5 }, { kind: 'object', id: 6, name: 'Buried', count: 5 }] };
+  const questie = { id: 94829, objectives: [{ kind: 'object', id: 6, name: 'Loose Soil' }], sourceItems: [5] };
+  const ids = (players, given) => decideQuest({ questId: 94829, wowhead, game: null, questie: { ...questie, given }, foreverdb: null, players }).overrides.objectives?.value.map((o) => o.id) ?? null;
+  assert.deepEqual([ids({ spots: {}, wants: [5] }), ids({ spots: {}, wants: [7] }), ids(null), ids({ spots: {}, wants: [5] }, 5)], [[5, 6], null, null, null]);
+});
