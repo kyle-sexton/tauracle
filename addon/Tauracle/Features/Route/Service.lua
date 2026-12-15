@@ -884,15 +884,16 @@ end
 
 local function campNear()
   local here = campHere()
-  local current, _, _, player = grindFrom()
+  local current, _, _, player, taxi = grindFrom()
   if not camps.key then return here end
   if not current then
-    if camps.near == nil then return here end
+    if not taxi or camps.near == nil then return here end
     return camps.near or nil
   end
   if camps.near == nil then
     local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
-    local data, seen = ns.GeneratedAggregate, { [here and here.point.uiMapId or current] = true }
+    local data, seen = ns.GeneratedAggregate, {}
+    if here then seen[here.point.uiMapId] = true elseif not taxi then seen[current] = true end
     local best, least = here, here and player and campMinutes(here, player)
     for _, guide in ipairs(player and data and data.factions and data.factions[faction] or {}) do
       local w = not seen[guide.uiMapId] and guide.from <= level and level <= guide.to and world({ uiMapId = guide.uiMapId, x = 0.5, y = 0.5 })

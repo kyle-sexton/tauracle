@@ -277,6 +277,34 @@ describe("Route service: a grind step filled with quests", function()
     assert(ok, err)
   end)
 
+  it("weighs the landing zone's camp when the zone he took off from has none", function()
+    local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
+    local taxi, where, flights, level = api.OnTaxi, api.PlayerWorldPosition, ns.Flights, api.PlayerLevel
+    local landing = { point = { uiMapId = 1461, x = 0.3, y = 0.3 }, world = { x = 1300, y = 300, inst = 1 } }
+    local ok, err = pcall(camps, { at = 1460, mobs = { beast("Hatchling", 1) },
+      spawns = { [1460] = {}, [1461] = row(1, 40, 0.3), [1462] = row(1, 40, 0.3) } }, function()
+      reset(100)
+      api.PlayerLevel = function() return 3 end
+      local _, _, st = Route:Window()
+      local ground = (st or Route:Context().state):CampHere()
+      api.OnTaxi = function() return true end
+      ns.Flights = setmetatable({ flying = { to = "Landing" }, Master = function(_, to) return to == "Landing" and landing or nil end }, { __index = function() return function() return {} end end })
+      expect({ ground, Route:Point(grind).uiMapId }).to_equal({ false, 1461 })
+    end)
+    api.OnTaxi, api.PlayerWorldPosition, ns.Flights, api.PlayerLevel = taxi, where, flights, level
+    assert(ok, err)
+  end)
+
+  it("names no camp chosen earlier while the position is hidden on the ground", function()
+    local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
+    camps({ at = 1470, mobs = { beast("Hatchling", 1) }, spawns = { [1470] = {}, [1471] = row(1, 40, 0.3) } }, function()
+      reset(100)
+      local before = Route:Point(grind).uiMapId
+      api.PlayerMapPosition = function() return nil end
+      expect({ before, (Route:Point(grind) or {}).uiMapId ~= 1471 }).to_equal({ 1471, true })
+    end)
+  end)
+
   it("names the two nearest rares beside the camp and counts the rest", function()
     local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
     local spawns = row(1, 10, 0.3)
