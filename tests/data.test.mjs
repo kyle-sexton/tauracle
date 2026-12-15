@@ -300,3 +300,18 @@ test('the store\'s camps stand as full as they spawn, and its lone wanderers onc
   assert.deepEqual([standing(1095, 1434), standing(5622, 1435), standing(276246, 1431)], [1, 1, 1], 'a Venture Co. Workboss and Ongeku at their one spawn, the Mistmantle Prowler once');
   assert.deepEqual(rows.map((r) => r[0]), [1095, 3376, 3377, 3378, 5622, 276246], 'the Greench, one creature that walks the snowfield during an event, stands nowhere');
 });
+
+const ONE_CREATURE = { 3472: 1413, 248755: 1421, 253177: 1443, 254040: 2652, 255597: 1435, 258048: 2548, 258963: 2548, 259057: 2548, 260235: 2548, 262119: 1413, 266508: 1419 };
+const YARDS = { 1413: [10133, 6756], 1419: [3350, 2233], 1421: [4200, 2800], 1431: [2700, 1800], 1435: [2294, 1529], 1443: [4496, 2998], 2548: [4850, 3233], 2652: [2050, 1367] };
+
+test('one ordinary creature the store lists at many points stands once, so no camp counts it twice', { skip: existsSync(npcStore) ? false : 'no vetted store' }, () => {
+  const ids = [...Object.keys(ONE_CREATURE).map(Number), 211200];
+  const records = readFileSync(npcStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => ids.includes(r.id));
+  const sizeOf = (uiMapId) => YARDS[uiMapId] && { width: YARDS[uiMapId][0], height: YARDS[uiMapId][1] };
+  const { maps, rows } = compileMobs(records, { absent: readAbsentMobs(), alone: readLoneMobs(), sizeOf });
+  const standing = (id, map) => Object.values(maps[map].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[map].ids.indexOf(id) + 1]).length;
+  assert.deepEqual(records.filter((r) => r.fields.spawns.length < 5).map((r) => r.id), [], 'each is listed at 5 or more points');
+  assert.deepEqual(Object.fromEntries(Object.entries(ONE_CREATURE).map(([id, map]) => [id, standing(Number(id), map)])),
+    Object.fromEntries(Object.keys(ONE_CREATURE).map((id) => [id, 1])), 'Washte Pawne, Trapclaw, Corporal Adamore and the escorted and quest-giving NPCs');
+  assert.equal(rows.some((r) => r[0] === 211200), false, 'Agon, whom only a player under Eyes of the Owl sees, stands nowhere');
+});

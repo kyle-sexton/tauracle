@@ -864,25 +864,29 @@ local function campHere()
   return camps.camp
 end
 
+local function campMinutes(camp, player)
+  local seconds = travelSeconds(player, world(camp.point))
+  return seconds and seconds / 60 + camp.grind or nil
+end
+
 local function campNear()
   local here = campHere()
-  if here or not camps.key or not api.PlayerMapPosition() then return here end
+  if not camps.key or not api.PlayerMapPosition() then return here end
   if camps.near == nil then
     local level, faction, player = api.PlayerLevel() or 1, api.PlayerFaction(), playerPoint()
-    local data, zones, seen = ns.GeneratedAggregate, {}, {}
+    local current = api.PlayerMapPosition()
+    local data, seen = ns.GeneratedAggregate, { [current] = true }
+    local best, least = here, here and player and campMinutes(here, player)
     for _, guide in ipairs(player and data and data.factions and data.factions[faction] or {}) do
       local w = not seen[guide.uiMapId] and guide.from <= level and level <= guide.to and world({ uiMapId = guide.uiMapId, x = 0.5, y = 0.5 })
       if w and w.inst == player.inst then
         seen[guide.uiMapId] = true
-        zones[#zones + 1] = { uiMapId = guide.uiMapId, d = (w.x - player.x) ^ 2 + (w.y - player.y) ^ 2 }
+        local camp = campOn(guide.uiMapId, 0.5, 0.5, level, faction)
+        local minutes = camp and campMinutes(camp, player)
+        if minutes and (not best or (least and minutes < least)) then best, least = camp, minutes end
       end
     end
-    table.sort(zones, function(a, b) return a.d < b.d end)
-    if zones[1] then camps.near = false end
-    for _, z in ipairs(zones) do
-      camps.near = campOn(z.uiMapId, 0.5, 0.5, level, faction) or false
-      if camps.near then break end
-    end
+    camps.near = best or false
   end
   return camps.near or nil
 end
@@ -901,8 +905,18 @@ local function grindText(step, ctx)
   local camp = grind and grindCamp(step)
   if not grind then return nil end
   if not camp then return string.format("%d xp to go", grind.toGo) end
-  return string.format("%s (level %s) at the arrow, about %d kills", camp.name, camp.min == camp.max and camp.min or (camp.min .. "-" .. camp.max),
+  local text = string.format("%s (level %s) at the arrow, about %d kills", camp.name, camp.min == camp.max and camp.min or (camp.min .. "-" .. camp.max),
     ns.RouteFill.KillsLeft(grind.toGo, camp.each, restedXp()))
+  local rares, all = {}, camp.rares or {}
+  for i = 1, math.min(#all, ns.RouteFill.RARES_NAMED) do
+    local r = all[i]
+    rares[i] = string.format("%s (level %d %s)", r.name, r.level, r.rank == "rareelite" and "rare elite" or "rare")
+  end
+  if #rares > 0 then
+    local more = #all - #rares
+    text = text .. "; " .. table.concat(rares, ", ") .. (more > 0 and string.format(" and %d more rare%s", more, more == 1 and "" or "s") or "") .. " nearby"
+  end
+  return text
 end
 
 local RARE_PERCENT = 10

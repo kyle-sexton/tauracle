@@ -138,4 +138,13 @@ describe('the real route service on Turok\'s saved state', { skip }, () => {
     const accept = await h.element('accept', 4966, 28);
     assert.equal(accept.back ?? null, null);
   });
+  test('the Hillsbrad grind camp of Torn Fin Coastrunners at 30 names Scargil, the level 30 rare listed beside it', () => {
+    const named = h.lua.doStringSync(`local ns, api = __addon_ns, __addon_ns.ClientApi
+      local camp = ns.RouteFill.GrindCamp({ source = ns.Mobs, size = api.MapSize, uiMapId = 1424, x = 0.3, y = 0.7, level = 30, faction = "Horde",
+        toGo = 40000, risky = function() return false end })
+      local rares = {}
+      for i, r in ipairs(camp and camp.rares or {}) do rares[i] = r.name .. " " .. r.level .. " " .. r.rank end
+      return camp and (camp.name .. ": " .. table.concat(rares, ", ")) or "no camp"`);
+    assert.equal(named, 'Torn Fin Coastrunner: Scargil 30 rare');
+  });
 });
