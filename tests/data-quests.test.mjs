@@ -24,7 +24,7 @@ const questie = (faction) => ({
     100: { name: 'Giver', spawns: { 12: [[45.67, 30]] }, friendlyToFaction: faction === 'Horde' ? 'H' : 'A', npcFlags: 2 },
     101: { name: 'Ender', spawns: { 9999: [[1, 1]], 12: [[-1, -1]] } },
     200: { name: 'Boar', minLevel: 2, maxLevel: 3, rank: 0, spawns: { 12: [[10, 10]] } },
-    201: { name: 'Dropper', rank: 1, spawns: { 12: [[20, 20]] } },
+    201: { name: '[DNT] Kill Credit: Dropper', rank: 1, spawns: { 12: [[20, 20]] } },
   },
   object: { 500: { name: 'Mailbox', spawns: { 12: [[50, 50]] } }, 501: { name: 'Rock', spawns: { 12: [[1, 1]] } } },
   item: {
@@ -311,9 +311,17 @@ test("each objective carries the amount the store records for it: the game's own
   assert.deepEqual(objectiveCounts(herak, { objectives: [[[2967], [2968]], null, [[286075]]] }, rows),
     { 'creature:2967': 6, 'creature:2968': 4, 'item:286075': 1 });
   assert.deepEqual(objectiveCounts(rib, { objectives: [null, null, [[5837]]] }, rows), { 'item:5837': 1 });
+  const wants = { fields: { extra: { wants: [{ kind: 'npc', id: 221928, count: 1 }, { kind: 'item', id: 5837, count: 9 }, { kind: 'areaTrigger', id: 7, count: 0 }] } } };
+  assert.deepEqual(objectiveCounts(wants, { objectives: [[[221928]]] }, rows), { 'creature:221928': 1 }, 'an amount only the clients recorded (81924)');
+  assert.deepEqual(objectiveCounts({ ...rib, fields: { ...rib.fields, ...wants.fields } }, { objectives: [null, null, [[5837]]] }, rows), { 'item:5837': 1 }, 'the store names it first');
 });
 
 test('a creature is named without the developers\' marks, and not at all when nothing else names it', () => {
-  const names = ['[DNT] Kill Credit: Place Explosives', 'DNT KILL CREDIT', '[DNT] Kill Credit', '[DNT] Kill Credit - Priest - Sharing', 'SoD Test Dummy 40 DNT', 'Theldren Kill Credit', 'Sergra Darkthorn', 'Skill Creditor', null];
-  assert.deepEqual(names.map(shownName), ['Place Explosives', undefined, undefined, 'Priest - Sharing', 'SoD Test Dummy 40', 'Theldren', 'Sergra Darkthorn', 'Skill Creditor', null]);
+  const names = ['[DNT] Kill Credit: Place Explosives', 'DNT KILL CREDIT', '[DNT] Kill Credit', '[DNT] Kill Credit - Priest - Sharing', 'SoD Test Dummy 40 DNT', 'Theldren Kill Credit', '(DNT) Medivh', '[DNT] Quest Kill Credit - Cured Stag', 'Sergra Darkthorn', 'Skill Creditor', null];
+  assert.deepEqual(names.map(shownName), ['Place Explosives', undefined, undefined, 'Priest - Sharing', 'SoD Test Dummy 40', 'Theldren', 'Medivh', 'Cured Stag', 'Sergra Darkthorn', 'Skill Creditor', null]);
+});
+
+test('the compiled creature carries the cleaned name', () => {
+  const { base } = compiled();
+  assert.deepEqual([base.npc.get(201).name, base.npc.get(200).name], ['Dropper', 'Boar']);
 });

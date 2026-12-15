@@ -187,7 +187,7 @@ export function questLevelOf(record, field) {
 const COUNT_SOURCES = ['observed', 'wowhead-tooltip'];
 /** A creature's name without the developers' marks ("[DNT] Kill Credit: Place Explosives"), undefined when nothing else names it. */
 export const shownName = (name) => (typeof name === 'string' && /\bDNT\b|\bkill credit\b/i.test(name)
-  ? name.replace(/\[?\bDNT\b\]?/g, ' ').replace(/\bkill credit\b\s*[:-]?/i, ' ').replace(/\s+/g, ' ').replace(/^[\s:-]+|[\s:-]+$/g, '') || undefined : name);
+  ? name.replace(/[[(]?\bDNT\b[\])]?/g, ' ').replace(/\b(?:quest )?kill credit\b\s*[:-]?/i, ' ').replace(/\s+/g, ' ').replace(/^[\s:-]+|[\s:-]+$/g, '') || undefined : name);
 
 const nameKey = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 
@@ -205,15 +205,17 @@ export function requiredByName(record) {
 /**
  * A QuestieDB quest row's required amount per objective ({ 'creature:id' | 'object:id' | 'item:id' | 'killcredit:id':
  * count }), by the objective's own text or its NPC, object or item name in `rows`, or by standing alone on both sides
- * (a kill the log words its own way, "Rog'mar Trainee fed"); undefined when the store names none.
+ * (a kill the log words its own way, "Rog'mar Trainee fed"), else by the id players' clients recorded; undefined when the
+ * store names none.
  */
 export function objectiveCounts(record, row, rows) {
   const required = requiredByName(record);
-  if (!required.size) return undefined;
+  const wanted = new Map((record?.fields?.extra?.wants ?? []).map((w) => [`${w.kind}:${w.id}`, positive(w.count)]));
+  if (!required.size && !wanted.size) return undefined;
   const o = row.objectives, out = {};
   const alone = required.size === 1 && [1, 2, 3, 4, 5, 6].flatMap((i) => list(at(o, i))).length === 1 ? [...required.values()][0] : undefined;
   const put = (kind, id, ...names) => {
-    const count = names.map(nameKey).filter(Boolean).map((n) => required.get(n)).find((c) => c !== undefined) ?? alone;
+    const count = names.map(nameKey).filter(Boolean).map((n) => required.get(n)).find((c) => c !== undefined) ?? alone ?? wanted.get(`${kind === 'creature' || kind === 'killcredit' ? 'npc' : kind}:${id}`);
     if (id != null && count !== undefined) out[`${kind}:${id}`] = count;
   };
   for (const x of list(at(o, 1))) put('creature', at(x, 1), at(x, 2), rows.npc.get(at(x, 1))?.name);
@@ -532,7 +534,7 @@ export function renderQuestsLua(rows, { base, factions, first, npcFlags, drops }
 }
 
 const QUEST_ITEM_CLASS = 12;
-const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'objectives', 'extra.xp', 'extra.envChangeLines', 'extra.startQuestId', 'extra.zone', 'faction'];
+const STORE_PATHS = ['name', 'level', 'minLevel', 'class', 'spawns', 'loot', 'sources', 'objectives', 'extra.xp', 'extra.envChangeLines', 'extra.startQuestId', 'extra.wants', 'extra.zone', 'faction'];
 const CONFLICT_PATHS = new Set(['level', 'minLevel', 'spawns', 'objectives']);
 
 /** The store's records of `type` as Map<id, record>, each cut to the STORE_PATHS fields; empty without the file. */
