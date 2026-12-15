@@ -157,3 +157,10 @@ test('route: Turok\'s walk with no quest counted done by the route itself takes 
   assert.deepEqual(accepts.filter((s) => done.has(s.questId) || abandoned.has(s.questId) || s.abandoned || s.grey || s.waits)
     .map((s) => `${s.id} ${s.questId} at ${s.level}`), []);
 });
+
+test('route: from Turok\'s save at 29 the walk finishes King of the Foulweald (6621) on the way, where no mobs live and grinding counts at QUESTS_FIRST of the even-mob rate', { skip }, async () => {
+  const at29 = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-29-state.json'), 'utf8'));
+  const { steps } = await walk(at29, { to: 30 });
+  const work = steps.filter((s) => String(s.id).startsWith('tauracle:work:')).map((s) => s.id);
+  assert.ok(work.includes('tauracle:work:6621'), `on-the-way stops ${work.join(', ') || 'none'}`);
+});
