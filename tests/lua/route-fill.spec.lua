@@ -414,6 +414,14 @@ describe("The step frame on a filled grind step", function()
     expect({ camp.name, camp.min, camp.max, camp.point.x < 0.212 }).to_equal({ "Bear and Strider", 25, 31, true })
   end)
 
+  it("names a rare that stands beside the camp, but neither a grey one, one far off nor one of no known level", function()
+    local camp = campOf({ { name = "Coastrunner", minLevel = 30, maxLevel = 31 }, { name = "Scargil", minLevel = 30, maxLevel = 30, rank = "rare" },
+      { name = "Grey Rare", minLevel = 20, maxLevel = 20, rank = "rare" }, { name = "Far Rare", minLevel = 30, maxLevel = 30, rank = "rareelite" },
+      { name = "Unknown Rare", minLevel = 9999, maxLevel = 9999, rank = "rare" } },
+      { { n = 10, x = 0.2, y = 0.2 }, { n = 1, x = 0.205, y = 0.2 }, { n = 1, x = 0.2, y = 0.21 }, { n = 1, x = 0.8, y = 0.8 }, { n = 1, x = 0.23, y = 0.2 } }, 30)
+    expect({ camp.name, camp.rares }).to_equal({ "Coastrunner", { { name = "Scargil", level = 30, rank = "rare" } } })
+  end)
+
   it("takes a mob by its highest level", function()
     local camp = campOf({ { name = "Wide", minLevel = 36, maxLevel = 37 }, { name = "Even", minLevel = 33, maxLevel = 33 } },
       { { n = 40, x = 0.2, y = 0.3 }, { n = 10, x = 0.8, y = 0.8 } }, 33)

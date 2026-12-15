@@ -72,6 +72,16 @@
       "ids": [276246],
       "reason": "Mistmantle Prowler: one level 60 elite that walks a half circle behind the manor in Duskwood and, the top player comment says (September 2026, on Forever), at times picks a player anywhere in the zone and beelines for them. The store lists it at 43 points, so every pull near them counted it.",
       "check": "UNVERIFIED in game: in Duskwood at 80-87, 18-35, count the Mistmantle Prowlers; a second one takes the id off this list."
+    },
+    {
+      "ids": [211200],
+      "reason": "Agon: one level 25 NPC new in Forever that walks Duskwood at 60-71, 21-38, seen only with the Eyes of the Owl buff from the shrine in the Twilight Grove (player comment on his Wowhead Classic page, npc=211200: one found at 68.3,30.7). The store lists him at 86 points, as many as players saw him at, so a grind camp or a pull there counted each point as one more creature.",
+      "check": "UNVERIFIED in game: with Eyes of the Owl, in Duskwood at 60-71, 21-38, count the Agons; a second one takes the id off this list."
+    },
+    {
+      "ids": [3472],
+      "reason": "Washte Pawne: one level 25 wind serpent in the southern Barrens that drops the feather that starts his quest (885); player comments on his WoW Forever Wowhead page (npc=3472) tell of him up again about 5 minutes after a kill, at one of the Greater Thunderhawks' places at 43-48, 74-81. The store lists him at 9 points, so a grind camp or a pull there counted each point as one more creature.",
+      "check": "UNVERIFIED in game: in the Barrens at 43-48, 74-81, count the Washte Pawnes; a second one takes the id off this list."
     }
   ],
   "wanders": [

@@ -157,6 +157,50 @@ describe("Route service: a grind step filled with quests", function()
     end)
   end)
 
+  local function camps(zones, body)
+    local mobs, size, toWorld, position, aggregate = ns.Mobs, api.MapSize, api.MapToWorld, api.PlayerMapPosition, ns.GeneratedAggregate
+    local guides = {}
+    for uiMapId in pairs(zones.spawns) do guides[#guides + 1] = { name = "zone " .. uiMapId, from = 1, to = 3, uiMapId = uiMapId, steps = {} } end
+    table.sort(guides, function(a, b) return a.uiMapId < b.uiMapId end)
+    ns.Mobs = { Near = function(_, uiMapId) return zones.spawns[uiMapId] or {} end, Mob = function(_, id) return zones.mobs[id] end }
+    api.MapSize = function() return 1000, 1000 end
+    api.MapToWorld = function(uiMapId, x, y) return (uiMapId - zones.at) * 1000 + x * 1000, y * 1000, 1 end
+    api.PlayerMapPosition = function() return zones.at, 0, 0 end
+    ns.GeneratedAggregate = { factions = { Horde = guides } }
+    local ok, err = pcall(body)
+    ns.Mobs, api.MapSize, api.MapToWorld, api.PlayerMapPosition, ns.GeneratedAggregate = mobs, size, toWorld, position, aggregate
+    assert(ok, err)
+  end
+  local function row(npcId, n, x)
+    local out = {}
+    for i = 1, n do out[i] = { npcId = npcId, x = x + i / 1000, y = 0.3 } end
+    return out
+  end
+  local function beast(name, level, rank)
+    return { name = name, minLevel = level, maxLevel = level, rank = rank or "normal", react = { Horde = "hostile" } }
+  end
+
+  it("takes the camp whose trip and grind take the fewest minutes, not the nearest zone's", function()
+    local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
+    camps({ at = 1400, mobs = { beast("Hatchling", 1), beast("Plainstrider", 2) },
+      spawns = { [1401] = row(1, 8, 0.3), [1402] = row(2, 40, 0.3) } }, function()
+      reset(100)
+      expect(string.match(Route:View(grind).text, "^Plainstrider %(level 2%) at the arrow") ~= nil).to_equal(true)
+      expect(Route:Point(grind).uiMapId).to_equal(1402)
+    end)
+  end)
+
+  it("names a rare that stands beside the camp with it", function()
+    local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
+    local spawns = row(1, 10, 0.3)
+    spawns[#spawns + 1] = { npcId = 2, x = 0.305, y = 0.3 }
+    camps({ at = 1390, mobs = { beast("Plainstrider", 2), beast("Mazzranache", 2, "rare") }, spawns = { [1390] = spawns } }, function()
+      reset(100)
+      expect(string.match(Route:View(grind).text, "^Plainstrider %(level 2%) at the arrow, about %d+ kills; Mazzranache %(level 2 rare%) nearby") ~= nil)
+        .to_equal(true)
+    end)
+  end)
+
   it("shows the reachable quest instead of the grind step and keeps the grind step as the guide's", function()
     reset(100)
     local current = Route:Current()

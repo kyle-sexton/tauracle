@@ -300,3 +300,11 @@ test('the store\'s camps stand as full as they spawn, and its lone wanderers onc
   assert.deepEqual([standing(1095, 1434), standing(5622, 1435), standing(276246, 1431)], [1, 1, 1], 'a Venture Co. Workboss and Ongeku at their one spawn, the Mistmantle Prowler once');
   assert.deepEqual(rows.map((r) => r[0]), [1095, 3376, 3377, 3378, 5622, 276246], 'the Greench, one creature that walks the snowfield during an event, stands nowhere');
 });
+
+test('one ordinary creature the store lists at many points stands once, so no camp counts it twice', { skip: existsSync(npcStore) ? false : 'no vetted store' }, () => {
+  const records = readFileSync(npcStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => [211200, 3472].includes(r.id));
+  const { maps } = compileMobs(records, { absent: readAbsentMobs(), alone: readLoneMobs() });
+  const standing = (id, map) => Object.values(maps[map].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[map].ids.indexOf(id) + 1]).length;
+  assert.deepEqual(records.map((r) => r.fields.spawns.length > 1), [true, true]);
+  assert.deepEqual([standing(211200, 1431), standing(3472, 1413)], [1, 1], 'Agon in Duskwood and Washte Pawne in the Barrens');
+});
