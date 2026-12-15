@@ -866,12 +866,12 @@ end
 local function campHere()
   if not (ns.RouteFill and ns.Mobs) then return nil end
   local uiMapId, x, y, _, taxi = grindFrom()
-  if not (uiMapId and x and y) then return nil end
   local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
   local into, needed = state:Xp()
   local toGo = math.max(1, (needed or 1) - (into or 0))
   local base = table.concat({ level, tostring(faction), math.floor(4 * math.min(restedXp(), toGo) / toGo) }, ":")
   if taxi and camps.base == base then return camps.camp end
+  if not (uiMapId and x and y) then return nil end
   local key = uiMapId .. ":" .. base
   if camps.key ~= key then camps = { key = key, base = base, camp = campOn(uiMapId, x, y, level, faction) } end
   return camps.camp
@@ -885,10 +885,14 @@ end
 local function campNear()
   local here = campHere()
   local current, _, _, player = grindFrom()
-  if not camps.key or not current then return here end
+  if not camps.key then return here end
+  if not current then
+    if camps.near == nil then return here end
+    return camps.near or nil
+  end
   if camps.near == nil then
     local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()
-    local data, seen = ns.GeneratedAggregate, { [current] = true }
+    local data, seen = ns.GeneratedAggregate, { [here and here.point.uiMapId or current] = true }
     local best, least = here, here and player and campMinutes(here, player)
     for _, guide in ipairs(player and data and data.factions and data.factions[faction] or {}) do
       local w = not seen[guide.uiMapId] and guide.from <= level and level <= guide.to and world({ uiMapId = guide.uiMapId, x = 0.5, y = 0.5 })

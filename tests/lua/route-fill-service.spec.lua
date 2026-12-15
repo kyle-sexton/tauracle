@@ -228,7 +228,9 @@ describe("Route service: a grind step filled with quests", function()
       api.OnTaxi = function() return true end
       api.PlayerMapPosition = function() return 1432, 0.3, 0.3 end
       api.PlayerWorldPosition = function() return 2300, 300, 1 end
-      expect({ before, Route:Point(grind).uiMapId }).to_equal({ 1431, 1431 })
+      local air = Route:Point(grind).uiMapId
+      api.PlayerMapPosition = function() return nil end
+      expect({ before, air, Route:Point(grind).uiMapId }).to_equal({ 1431, 1431, 1431 })
     end)
     api.OnTaxi, api.PlayerWorldPosition = taxi, where
     assert(ok, err)
@@ -249,6 +251,27 @@ describe("Route service: a grind step filled with quests", function()
       local reloaded = Route:Point(grind).uiMapId
       api.PlayerLevel = function() return 40 end
       expect({ reloaded, (Route:Point(grind) or {}).uiMapId ~= 1442 }).to_equal({ 1442, true })
+    end)
+    api.OnTaxi, api.PlayerWorldPosition, ns.Flights, api.PlayerLevel = taxi, where, flights, level
+    assert(ok, err)
+  end)
+
+  it("weighs the landing zone's camp when only the camp here was asked for before takeoff", function()
+    local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
+    local taxi, where, flights, level = api.OnTaxi, api.PlayerWorldPosition, ns.Flights, api.PlayerLevel
+    local landing = { point = { uiMapId = 1451, x = 0.3, y = 0.3 }, world = { x = 1300, y = 300, inst = 1 } }
+    local ok, err = pcall(camps, { at = 1450, mobs = { beast("Hatchling", 1), beast("Plainstrider", 2) },
+      spawns = { [1450] = row(2, 40, 0.3), [1451] = row(1, 40, 0.3) } }, function()
+      reset(100)
+      api.PlayerLevel = function() return 3 end
+      local _, _, st = Route:Window()
+      st = st or Route:Context().state
+      local ground = st:CampHere()
+      api.OnTaxi = function() return true end
+      api.PlayerMapPosition = function() return 1452, 0.3, 0.3 end
+      api.PlayerWorldPosition = function() return 2300, 300, 1 end
+      ns.Flights = setmetatable({ flying = { to = "Landing" }, Master = function(_, to) return to == "Landing" and landing or nil end }, { __index = function() return function() return {} end end })
+      expect({ ground, Route:Point(grind).uiMapId }).to_equal({ true, 1451 })
     end)
     api.OnTaxi, api.PlayerWorldPosition, ns.Flights, api.PlayerLevel = taxi, where, flights, level
     assert(ok, err)
