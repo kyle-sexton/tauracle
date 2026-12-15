@@ -17,7 +17,7 @@ Pace.MOUNTS = {
 }
 
 Pace.HOP, Pace.INSIDE = 100, 300
-Pace.CHAIN, Pace.RECENT, Pace.LEAST, Pace.LOOK = 180, 50, 5, 300
+Pace.CHAIN, Pace.RECENT, Pace.LEAST, Pace.LOOK = 180, 50, 10, 300
 
 Pace.BASIS = {
   forms = "data: Forever client spells, percent over a run kept up outdoors: Travel Form 783, Ghost Wolf 2645, Aspect of the Cheetah 5118",
@@ -26,7 +26,7 @@ Pace.BASIS = {
   hop = "judgment: a hop under 100 yards is not worth a form or a 3 second mount cast",
   inside = "judgment: about 300 yards lead out of a building or cave before the character can ride",
   chain = "judgment: a fight starting within 3 minutes of the last kill counts from that kill to its own last one, shared by the mobs that died in it, each at its share of an even mob (Fill.KillSeconds); an elite or a mob never seen tells nothing",
-  least = "judgment: ten kills before the character's own pace is trusted, the latest fifty weighed",
+  least = "judgment: ten chained kills before the character's own pace is trusted, the latest fifty weighed",
 }
 
 function Pace.Speed(who, run)
