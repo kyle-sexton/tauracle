@@ -856,6 +856,7 @@ end
 local camps = {}
 local function campHere()
   if not (ns.RouteFill and ns.Mobs) then return nil end
+  if camps.key and api.OnTaxi and api.OnTaxi() then return camps.camp end
   local uiMapId, x, y = api.PlayerMapPosition()
   if not (uiMapId and x and y) then return nil end
   local level, faction = api.PlayerLevel() or 1, api.PlayerFaction()

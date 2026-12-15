@@ -218,6 +218,22 @@ describe("Route service: a grind step filled with quests", function()
     end)
   end)
 
+  it("keeps the camp chosen before a flight while the player flies over other zones", function()
+    local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
+    local taxi, where = api.OnTaxi, api.PlayerWorldPosition
+    local ok, err = pcall(camps, { at = 1430, mobs = { beast("Hatchling", 1), beast("Plainstrider", 2) },
+      spawns = { [1430] = row(2, 40, 0.3), [1431] = row(1, 40, 0.3), [1432] = row(1, 40, 0.3) } }, function()
+      reset(100)
+      local before = Route:Point(grind).uiMapId
+      api.OnTaxi = function() return true end
+      api.PlayerMapPosition = function() return 1432, 0.3, 0.3 end
+      api.PlayerWorldPosition = function() return 2300, 300, 1 end
+      expect({ before, Route:Point(grind).uiMapId }).to_equal({ 1431, 1431 })
+    end)
+    api.OnTaxi, api.PlayerWorldPosition = taxi, where
+    assert(ok, err)
+  end)
+
   it("names the two nearest rares beside the camp and counts the rest", function()
     local grind = { id = "camp", elements = STEPS[1].elements, guards = {}, warnings = {} }
     local spawns = row(1, 10, 0.3)
