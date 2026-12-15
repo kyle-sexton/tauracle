@@ -60,6 +60,13 @@ test('on real data, a quest whose objective is only inside a dungeon is on the a
   }
 });
 
+test('on real data, no step shows a developers\' mark (The Turncoat 92643, Destruction in Deadmines 92753)', { skip: noAggregate }, async () => {
+  for (const faction of ['Horde', 'Alliance']) {
+    const texts = (await aggregateGuides(faction)).flatMap((g) => g.steps.map((s) => s.text ?? ''));
+    assert.deepEqual(texts.filter((t) => /\bDNT\b|kill credit/i.test(t)), [], faction);
+  }
+});
+
 test('on real data, a dungeon quest whose quest-data target is another creature than the one it asks for is a group quest that never points at the wrong creature', { skip: noAggregate || MISSING_MAPS[0] || false }, async () => {
   const steps = (await aggregateGuides('Horde')).flatMap((g) => g.steps.filter((s) => s.elements[0].questId === 96986));
   assert.ok(steps.length > 0, 'Horde: The Grave Knight (96986) is routed for a group');

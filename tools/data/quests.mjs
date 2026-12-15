@@ -185,6 +185,10 @@ export function questLevelOf(record, field) {
 }
 
 const COUNT_SOURCES = ['observed', 'wowhead-tooltip'];
+/** A creature's name without the developers' marks ("[DNT] Kill Credit: Place Explosives"), undefined when nothing else names it. */
+export const shownName = (name) => (typeof name === 'string' && /\bDNT\b|\bkill credit\b/i.test(name)
+  ? name.replace(/\[?\bDNT\b\]?/g, ' ').replace(/\bkill credit\b\s*[:-]?/i, ' ').replace(/\s+/g, ' ').replace(/^[\s:-]+|[\s:-]+$/g, '') || undefined : name);
+
 const nameKey = (s) => (typeof s === 'string' ? s.trim().toLowerCase() : '');
 
 /** The store record's required amount per objective name ({ name: count }), the game's own record before Wowhead's tooltip, which lists an amount of one with no number. */
@@ -247,7 +251,7 @@ function factionRows(q, { store, areaToMap, stats, entrances, cycles = [], place
     const id = Number(key);
     const s = store.npc?.get(id);
     const r = { ...row };
-    r.name = win('npc', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name;
+    r.name = shownName(win('npc', 'name', typeof storeWinner(s, 'name') === 'string' ? storeWinner(s, 'name') : undefined) ?? r.name);
     r.minLevel = win('npc', 'minLevel', positive(storeWinner(s, 'minLevel'))) ?? r.minLevel;
     r.maxLevel = win('npc', 'maxLevel', positive(storeWinner(s, 'level'))) ?? r.maxLevel;
     const listed = onMaps(r.spawns, areaToMap, entrances);

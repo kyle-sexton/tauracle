@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileQuests, foreverMaps, objectiveCounts, packPoints, questMaps, raceSide, renderQuestsLua, storeSideRaces, storeWinner } from '../tools/data/quests.mjs';
+import { compileQuests, foreverMaps, objectiveCounts, packPoints, questMaps, raceSide, renderQuestsLua, shownName, storeSideRaces, storeWinner } from '../tools/data/quests.mjs';
 import { overrideObjectIds } from '../tools/data.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
@@ -311,4 +311,9 @@ test("each objective carries the amount the store records for it: the game's own
   assert.deepEqual(objectiveCounts(herak, { objectives: [[[2967], [2968]], null, [[286075]]] }, rows),
     { 'creature:2967': 6, 'creature:2968': 4, 'item:286075': 1 });
   assert.deepEqual(objectiveCounts(rib, { objectives: [null, null, [[5837]]] }, rows), { 'item:5837': 1 });
+});
+
+test('a creature is named without the developers\' marks, and not at all when nothing else names it', () => {
+  const names = ['[DNT] Kill Credit: Place Explosives', 'DNT KILL CREDIT', '[DNT] Kill Credit', '[DNT] Kill Credit - Priest - Sharing', 'SoD Test Dummy 40 DNT', 'Theldren Kill Credit', 'Sergra Darkthorn', 'Skill Creditor', null];
+  assert.deepEqual(names.map(shownName), ['Place Explosives', undefined, undefined, 'Priest - Sharing', 'SoD Test Dummy 40', 'Theldren', 'Sergra Darkthorn', 'Skill Creditor', null]);
 });
