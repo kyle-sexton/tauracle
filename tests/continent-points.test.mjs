@@ -227,3 +227,9 @@ test('normalize: a store npc whose only spawn is on a continent keeps it, marked
   assert.deepEqual(store.map((r) => [r.id, r.fields.spawns[0].uiMapId, r.lowConfidence ?? null]), [[5767, 1414, { spawns: WIDE_ONLY }], [5768, 1413, null]]);
   assert.deepEqual(result.types.npc.lowConfidence, { spawns: 1 });
 });
+
+test('a spot whose map no source names never reaches the plan: the game looks every spot up by its map', () => {
+  const value = [{ x: 0.26, y: 0.24 }, { uiMapId: 1434, x: 0.47, y: 0.38 }];
+  const { quests } = compileQuestOverrides({ 95818: { 'location:item:3821': { source: 'wowhead', value }, start: { source: 'wowhead', value: { kind: 'npc', id: 5, points: value } } } });
+  assert.deepEqual([quests[95818].location['item:3821'], quests[95818].start.points], [[value[1]], [value[1]]]);
+});

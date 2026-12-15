@@ -860,7 +860,7 @@ local function grindFrom()
   local m = F and F.flying and F.flying.to and F:Master(F.flying.to)
   if m and m.point and m.world then return m.point.uiMapId, m.point.x, m.point.y, m.world, true end
   local uiMapId, x, y = api.PlayerMapPosition()
-  return uiMapId, x, y, playerPoint(), taxi
+  return x and y and uiMapId or nil, x, y, playerPoint(), taxi
 end
 
 local function campHere()

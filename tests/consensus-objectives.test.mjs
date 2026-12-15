@@ -84,7 +84,7 @@ const itemPage = (spots, sources) => ({ objectives: [{ kind: 'item', id: 20, nam
   spots: { 'item:20': { points: spots, url: 'u', checkedAt: null } }, items: { 20: { sources, url: 'i', checkedAt: null } } });
 
 test('a Wowhead objective location replaces QuestieDB only on the maps it names', () => {
-  const r = decideQuest({ questId: 7, questie: itemQuest({ points: [at(1420, 0.4, 0.4), at(1458, 0.5, 0.5)] }), wowhead: itemPage([at(1458, 0.2, 0.2)], []) });
+  const r = decideQuest({ questId: 7, questie: itemQuest({ points: [at(1420, 0.4, 0.4), at(1458, 0.5, 0.5)] }), wowhead: itemPage([at(1458, 0.2, 0.2), at(1458, 0.2, 0.2)], []) });
   assert.deepEqual(r.overrides['location:item:20'].value, [at(1458, 0.2, 0.2), at(1420, 0.4, 0.4)]);
 });
 

@@ -301,7 +301,9 @@ describe("Route service: a grind step filled with quests", function()
       reset(100)
       local before = Route:Point(grind).uiMapId
       api.PlayerMapPosition = function() return nil end
-      expect({ before, (Route:Point(grind) or {}).uiMapId ~= 1471 }).to_equal({ 1471, true })
+      local none = (Route:Point(grind) or {}).uiMapId ~= 1471
+      api.PlayerMapPosition = function() return 1470, nil, nil end
+      expect({ before, none, (Route:Point(grind) or {}).uiMapId ~= 1471 }).to_equal({ 1471, true, true })
     end)
   end)
 
