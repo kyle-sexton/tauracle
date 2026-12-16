@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-10",
+  "asOf": "2026-12-16",
   "class": "PRIEST",
   "spec": "Discipline",
   "sources": [
@@ -40,7 +40,7 @@
     },
     {
       "id": "S6",
-      "title": "Warcraft Tavern - Priest Leveling Guide (builds written for the level-30 beta cap)",
+      "title": "Warcraft Tavern - Priest Leveling Guide (level 10-60 builds now, talents shown as images only; the intro still calls them level-30 beta builds)",
       "url": "https://www.warcrafttavern.com/forever/guides/priest-leveling/",
       "published": "not shown",
       "forever": true
@@ -511,7 +511,7 @@
   ],
   "notes": [
     {
-      "text": "S2's single-target rotation: Power Word: Fortitude and Inner Fire before combat; Power Word: Shield; Holy Fire on the furthest or priority target (for Power in Light); Smite as it approaches; Penance on the Holy Fire target; Mind Blast; Shadow Word: Pain; wand until it dies. S6's level-30 Discipline rotation: Shield, Smite on pull, Shadow Word: Pain, Penance after 30, then wand.",
+      "text": "S2's single-target rotation: Power Word: Fortitude and Inner Fire before combat; Power Word: Shield; Holy Fire on the furthest or priority target (for Power in Light); Smite as it approaches; Penance on the Holy Fire target; Mind Blast; Shadow Word: Pain; wand until it dies. S6's level 10-60 Discipline rotation: Shield, Smite on pull, Shadow Word: Pain, Penance after 30, then wand.",
       "source": "S2,S6"
     },
     {
@@ -564,7 +564,7 @@
       "sides": [
         "S2: Healing Power > MP5 > Intellect > Spirit > Crit (its Crit note still mentions the Beta).",
         "S4: Wand damage > Spirit > Spell Damage > Stamina and Healing Power.",
-        "S6 (level-30 beta build): Intellect/Spell Damage > Stamina/Spirit > Armor."
+        "S6 (level 10-60 build): Intellect/Spell Damage > Stamina/Spirit > Armor."
       ]
     }
   ],
@@ -582,7 +582,7 @@
       "source": null
     },
     {
-      "text": "S6 builds target the level-30 beta cap and their talent lists were empty in the capture.",
+      "text": "S6 now shows level-60 builds, but only as images, so its talent order was not read.",
       "source": null
     }
   ]

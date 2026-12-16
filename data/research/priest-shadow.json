@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-10",
+  "asOf": "2026-12-16",
   "class": "PRIEST",
   "spec": "Shadow",
   "sources": [
@@ -40,7 +40,7 @@
     },
     {
       "id": "S6",
-      "title": "Warcraft Tavern - Priest Leveling Guide (builds written for the level-30 beta cap)",
+      "title": "Warcraft Tavern - Priest Leveling Guide (level 10-60 builds now, talents shown as images only; the intro still calls them level-30 beta builds)",
       "url": "https://www.warcrafttavern.com/forever/guides/priest-leveling/",
       "published": "not shown",
       "forever": true
@@ -582,7 +582,7 @@
         "S1: Spell Power > Spirit > Intellect > Stamina > Crit > Hit > Haste > MP5.",
         "S3: Spell Power > Crit > Hit > Intellect > Spirit > Stamina > MP5.",
         "S5: Wand damage > Spirit > Spell Damage (after 40) > Stamina and Healing Power.",
-        "S6 (level-30 beta Shadow build): Intellect/Spell Damage/Shadow Power > Stamina/Spirit > Armor."
+        "S6 (level 10-60 Shadow build): Intellect/Spell Damage/Shadow Power > Stamina/Spirit > Armor."
       ]
     },
     {
@@ -607,7 +607,7 @@
       "source": null
     },
     {
-      "text": "S6 builds were written for the level-30 beta cap; the talent lists themselves were empty in the capture.",
+      "text": "S6 now shows level-60 builds, but only as images, so its talent order was not read.",
       "source": null
     },
     {

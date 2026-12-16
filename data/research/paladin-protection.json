@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-07",
+  "asOf": "2026-12-16",
   "class": "PALADIN",
   "spec": "Protection",
   "sources": [
@@ -9,7 +9,7 @@
     {"id": "S4", "title": "Method - WoW Forever Paladin Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-paladin-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S5", "title": "Warcraft Tavern - Paladin Leveling Guide (builds written for the level-30 beta cap)", "url": "https://www.warcrafttavern.com/forever/guides/paladin-leveling/", "published": "not shown", "forever": true},
     {"id": "S6", "title": "Zockify - WoW Forever Paladin Leveling Guide", "url": "https://www.zockify.com/forever/paladin/leveling/", "published": "2026-11-24 (updated)", "forever": true},
-    {"id": "S7", "title": "Zockify - WoW Forever Paladin Talent Calculator and talent changes", "url": "https://www.zockify.com/forever/paladin/talents/", "published": "2026-12-05 (updated)", "forever": true}
+    {"id": "S7", "title": "Zockify - WoW Forever Paladin Talent Calculator and talent changes", "url": "https://www.zockify.com/forever/paladin/talents/", "published": "2026-12-16 (updated)", "forever": true}
   ],
   "talents": [
     {"level": 10, "talent": "Benediction", "tree": "Retribution", "rank": 1, "source": "S2,S1"},
@@ -68,7 +68,7 @@
     {"text": "Per-level order decoded from S2's embedded calculator order string (one letter per point, levels 10-60), then checked against S2's own level-range summary and text: every range matches (10-19 Benediction 5, Conviction 3, Improved Judgement 2; 20-29 Redoubt 5, Precision 3, Pursuit of Justice 2; 30-39 Sacred Duty 2, Shield Specialization 2, Templar's Bulwark, Toughness 2, Swift Judgement, Improved Righteous Fury 2; 40-49 Improved Righteous Fury, Anticipation, Holy Shield (42), Reckoning 5 (to 47), Iron Creed 2; 50-60 Iron Creed, Anticipation 4, Shieldsworn, Toughness, Sanctified Judgement 3, Sacred Arbiter). S2 says the build is taken from S1. Totals 35 Protection / 16 Retribution.", "source": "S2"},
     {"text": "Trees and max ranks from S3's calculator: Protection Redoubt 5, Precision 3, Sacred Duty 2, Shield Specialization 2, Templar's Bulwark 1, Toughness 5, Swift Judgement 1, Improved Righteous Fury 3, Anticipation 5, Holy Shield 1, Reckoning 5, Iron Creed 3, Shieldsworn 1; Retribution Benediction 5, Conviction 3, Improved Judgement 2, Pursuit of Justice 2, Sanctified Judgement 3, Sacred Arbiter 1. Toughness ends at 3 of 5.", "source": "S3"},
     {"text": "S1's reasoning: path through Retribution first for Pursuit of Justice, then Protection talents for survivability and mana sustain; little room for alternatives in Protection. The early Retribution choice between Benediction (easier Consecration upkeep) and Deflection (more value later when actively tanking) is personal preference.", "source": "S1"},
-    {"text": "Forever moved Holy Shield higher in the tree and added Shieldsworn as the Protection final-row talent: it shortens Holy Strike's cooldown and makes it strike with your shield, triggering Holy Shield and Shield Specialization without spending their charges. Divine Intellect moved into Protection. Several Protection bonuses need a shield equipped.", "source": "S7,S4"},
+    {"text": "Forever moved Holy Shield higher in the tree and added Shieldsworn as the Protection final-row talent: it shortens Holy Strike's cooldown and makes it strike with your shield, triggering Holy Shield and Shield Specialization without spending their charges. Divine Intellect moved into Protection. Several Protection bonuses need a shield equipped. Build 1.60.1.71309 raised Improved Righteous Fury to 12% less damage taken (was 9%) and lowered Holy Shield's damage per block.", "source": "S7,S4"},
     {"text": "Templar's Bulwark gives an 8-sec absorb equal to your maximum health and applies Forbearance; Swift Judgement adds a second Judgement on its own cooldown.", "source": "S6"}
   ],
   "statPriority": [

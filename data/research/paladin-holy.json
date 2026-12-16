@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-10",
+  "asOf": "2026-12-16",
   "class": "PALADIN",
   "spec": "Holy",
   "sources": [
@@ -9,7 +9,7 @@
     {"id": "S4", "title": "Method - WoW Forever Paladin Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-paladin-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S5", "title": "Warcraft Tavern - Paladin Leveling Guide (builds written for the level-30 beta cap)", "url": "https://www.warcrafttavern.com/forever/guides/paladin-leveling/", "published": "not shown", "forever": true},
     {"id": "S6", "title": "Zockify - WoW Forever Paladin Leveling Guide (Holy/Prot alternative build)", "url": "https://www.zockify.com/forever/paladin/leveling/", "published": "2026-11-24 (updated)", "forever": true},
-    {"id": "S7", "title": "Zockify - WoW Forever Paladin Talent Calculator and talent changes", "url": "https://www.zockify.com/forever/paladin/talents/", "published": "2026-12-05 (updated)", "forever": true}
+    {"id": "S7", "title": "Zockify - WoW Forever Paladin Talent Calculator and talent changes", "url": "https://www.zockify.com/forever/paladin/talents/", "published": "2026-12-16 (updated)", "forever": true}
   ],
   "talents": [
     {"level": 10, "talent": "Benediction", "tree": "Retribution", "rank": 1, "source": "S2,S1"},
@@ -68,7 +68,7 @@
     {"text": "Per-level order decoded from S2's embedded calculator order string (one letter per point, levels 10-60), then checked against S2's own level-range summary and text: every range matches (10-19 Benediction 5, Conviction 3, Improved Judgement 2; 20-29 Spiritual Focus 5, Reverence 2, Healing Light 1, Pursuit of Justice 2; 30-39 Healing Light 2, Illumination 5, Oath of Light, Infusion of Light 2; 40-49 Holy Conduit 2, Holy Shock, Boundless Light 2, Divine Favor, Consecrated Ground, Holy Power 3; 50-60 Holy Power 2, Light's Vigil, Consecrated Ground, Improved Seals 2, Divine Intellect 5). S2 says the build is taken from S1. Totals 34 Holy / 12 Retribution / 5 Protection.", "source": "S2"},
     {"text": "Trees and max ranks from S3's calculator: Holy Spiritual Focus 5, Reverence 2, Healing Light 3, Illumination 5, Oath of Light 1, Infusion of Light 2, Holy Conduit 2, Holy Shock 1, Boundless Light 2, Divine Favor 1, Consecrated Ground 2, Holy Power 5, Light's Vigil 1, Improved Seals 5; Retribution Benediction 5, Conviction 3, Improved Judgement 2, Pursuit of Justice 2; Protection Divine Intellect 5. Holy Shock needs 20 Holy points and Light's Vigil 30 Holy points plus Holy Shock (S1 tooltips); the order meets both at 42 and 52.", "source": "S3,S1"},
     {"text": "S1's reasoning: early on you rarely need Holy healing, so spend the first points in Retribution (Benediction for mana, Conviction and Improved Judgement to reach Pursuit of Justice), then path through Holy as you start healing groups. Consecrated Ground and Improved Seals are taken for damage.", "source": "S1"},
-    {"text": "Forever moved Divine Intellect into Protection. Spiritual Focus went to 5 ranks and also covers Light's Vigil; Reverence is 2 ranks; Improved Seals is 5 ranks and raises all Seal and Judgement damage by 15%. Oath of Light replaces Blessing of Light (raises your healing on one sworn ally). Holy Power raises the critical-strike healing bonus of Holy spells; build 1.60.1.70707 replaced its earlier Holy Shock and Holy Strike crit chance.", "source": "S7,S1"},
+    {"text": "Forever moved Divine Intellect into Protection. Spiritual Focus went to 5 ranks and also covers Light's Vigil; Reverence is 2 ranks; Improved Seals is 5 ranks and raises all Seal and Judgement damage by 15%. Oath of Light replaces Blessing of Light (raises your healing on one sworn ally). Holy Power raises the critical-strike healing bonus of Holy spells; build 1.60.1.70707 replaced its earlier Holy Shock and Holy Strike crit chance. Build 1.60.1.71427 raised Holy healing: Holy Shock heals more, Illumination returns 70% of the spell's base mana cost (was 50%), Infusion of Light speeds up every Holy Light for 15 sec (was only the next one), Oath of Light costs no mana and adds more healing to Flash of Light and Holy Shock, and Light's Vigil costs less mana. Oath of Light has lasted 1 hour since build 1.60.1.71091.", "source": "S7,S1"},
     {"text": "S1's milestone table lists Holy Shock (talent) at 41, one level earlier than the S2 order; S1 was updated on 2026-11-16 after S2's capture (2026-11-12), so S1's current order may differ slightly.", "source": "S1,S2"}
   ],
   "statPriority": [

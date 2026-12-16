@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-10",
+  "asOf": "2026-12-16",
   "class": "SHAMAN",
   "spec": "Restoration",
   "sources": [
@@ -11,7 +11,7 @@
     {"id": "S6", "title": "Kami Labs - Enhancement Shaman Levelling Build (Level 10-60)", "url": "https://kami-labs.fr/en/wow-forever/build-chaman-amelioration-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
     {"id": "S7", "title": "Kami Labs - Restoration Shaman Levelling Build (Level 10-60)", "url": "https://kami-labs.fr/en/wow-forever/build-chaman-restauration-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
     {"id": "S8", "title": "Method - WoW Forever Shaman Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-shaman-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
-    {"id": "S9", "title": "Warcraft Tavern - Shaman Leveling Guide (Elemental and Enhancement builds now reach level 60, Restoration only 35; the intro still calls them level-30 beta builds)", "url": "https://www.warcrafttavern.com/forever/guides/shaman-leveling/", "published": "not shown", "forever": true},
+    {"id": "S9", "title": "Warcraft Tavern - Shaman Leveling Guide (all three build links now hold 51 points, level 60, though the Restoration text still says 35; the intro still calls them level-30 beta builds)", "url": "https://www.warcrafttavern.com/forever/guides/shaman-leveling/", "published": "not shown", "forever": true},
     {"id": "S10", "title": "Blizzard forums - WoW: Forever Hotfixes, November 10, 2026 entry (thread post #6 by Kaivax)", "url": "https://us.forums.blizzard.com/en/wow/t/2403040/6", "published": "2026-11-11", "forever": true}
   ],
   "talents": [
@@ -102,7 +102,7 @@
   "notes": [
     {"text": "Restoration is not the class's leveling spec. S4: solo leveling as Restoration is not recommended; it suits a group or a dungeon off-spec. S9: sub-optimal for leveling, especially solo; dual specialization at 40 lets you keep a healing spec on standby. Method, Mobalytics and Warcraft Tavern name Enhancement as the leveling spec.", "source": "S4,S9,S8,S1"},
     {"text": "S9: you do not need Restoration talents to heal low dungeons competently; problems start near endgame.", "source": "S9"},
-    {"text": "Healing rotation (S9, beta): keep Water Shield up; Healing Stream Totem or Mana Spring Totem; Healing Wave as the standard heal, Lesser Healing Wave for fast burst. Solo damage: Water Shield, Searing Totem and Flame Shock, Lightning Bolt to pull and as filler.", "source": "S9"},
+    {"text": "Healing rotation (S9): keep Water Shield up; Healing Stream Totem or Mana Spring Totem; Riptide's heal over time on your main target; Chain Heal with 3 or more allies grouped, aimed first at the Riptide target (25% more healing); Healing Wave as the standard heal, Lesser Healing Wave for fast burst. Solo damage: Water Shield, Searing Totem and Flame Shock, Lightning Bolt to pull and as filler.", "source": "S9"},
     {"text": "Spells by level: 20 Lesser Healing Wave, Healing Stream Totem (Water totem quest), Ghost Wolf; 22 Cure Disease, Poison Cleansing Totem; 26 Mana Spring Totem; 30 Reincarnation; 32 Windfury Totem; 40 dual specialization.", "source": "S9"},
     {"text": "Totem quests: Earth at 4, Fire at 10, Water at 20, Air at 30. Every totem spell needs its element's totem item. Most totems now last 5 min and reach 30 yd.", "source": "S4,S1"},
     {"text": "Professions: S7 picks Leatherworking with Skinning, or Tailoring with Herbalism. S4 recommends Leatherworking with Skinning, Enchanting (Polished Driftwood Icon after 20) and Alchemy.", "source": "S7,S4"}

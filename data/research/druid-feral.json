@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-14",
+  "asOf": "2026-12-16",
   "class": "DRUID",
   "spec": "Feral (Damage)",
   "sources": [
@@ -11,7 +11,7 @@
     {"id": "S6", "title": "Method - WoW Forever Druid Leveling Guide & Talents (by Birra)", "url": "https://www.method.gg/wow-forever/wow-forever-druid-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S7", "title": "Warcraft Tavern - Druid Leveling Guide (by Luxrah)", "url": "https://www.warcrafttavern.com/forever/guides/druid-leveling/", "published": "not shown (copyright 2026)", "forever": true},
     {"id": "S8", "title": "Warcraft Tavern - Druid Guide: Talent Builds, Races, Forms & Changes", "url": "https://www.warcrafttavern.com/forever/guides/druid/", "published": "not shown (page sidebar dated 2026-11-17)", "forever": true},
-    {"id": "S9", "title": "Zockify - WoW Forever Druid", "url": "https://www.zockify.com/forever/druid/", "published": "2026-11-16 (updated)", "forever": true},
+    {"id": "S9", "title": "Zockify - WoW Forever Druid", "url": "https://www.zockify.com/forever/druid/", "published": "2026-12-15 (updated)", "forever": true},
     {"id": "S10", "title": "Blizzard forums - WoW Forever Beta Development Notes, updated November 2", "url": "https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes/2360696/9", "published": "2026-11-02", "forever": true},
     {"id": "S11", "title": "Warcraft Tavern - WoW Forever Pre-Launch Class Changes & Bug Fixes", "url": "https://www.warcrafttavern.com/forever/news/wow-forever-pre-launch-class-changes-bug-fixes/", "published": "2026-11-04", "forever": true},
     {"id": "S12", "title": "GAMES.GG - WoW Forever Druid Leveling Guide (by Larc); posted 2026-09-17 in the beta era and updated 2026-12-12, used only to record disagreements", "url": "https://games.gg/world-of-warcraft/guides/wow-forever-druid-leveling-guide/", "published": "2026-12-12 (updated)", "forever": true},
