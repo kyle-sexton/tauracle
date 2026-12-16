@@ -76,10 +76,13 @@ end
 
 if OPT.ahead then Port.REALIGN_RED = OPT.ahead end
 
-for _, read in ipairs({ "PlayerRaceFile", "PlayerGender", "Locale" }) do api[read] = function() return nil end end
-if OPT.holds then ns.ThreatHolds = E.holds end
-if OPT.chains then ns.SourceAdapters.TauracleData.provides.QuestSource.Prerequisites = E.prerequisites end
-local own = ns.Facade.Route:Context().state
+local own
+if OPT.holds or OPT.chains then
+  for _, read in ipairs({ "PlayerRaceFile", "PlayerGender", "Locale" }) do api[read] = function() return nil end end
+  if OPT.holds then ns.ThreatHolds = E.holds end
+  if OPT.chains then ns.SourceAdapters.TauracleData.provides.QuestSource.Prerequisites = E.prerequisites end
+  own = ns.Facade.Route:Context().state
+end
 
 local KILL, NEEDS_EVENT = { item = true, creature = true, killcredit = true }, 2
 
@@ -100,9 +103,8 @@ local function run(spec)
     Xp = function() return S.into, NEED[S.level] or 1 end,
     QuestLevel = function(_, q) return questLevel(q) end,
     RequiredLevel = function(_, q) local i = E.info(q) return i and tonumber(i.requiredLevel) end,
-    Grey = function(self, q) return own.GreyAt(self, q, S.level) end,
-    GreyAt = own.GreyAt,
-    Errand = own.Errand,
+    Grey = function(_, q) return Rules.IsGrey(nil, questLevel(q), S.level) end,
+    GreyAt = function(_, q, level) return Rules.IsGrey(nil, questLevel(q), level) end,
     GroupQuests = function() return spec.groups == true end,
     MapId = function() return ctx.uiMapId end,
   }
@@ -347,7 +349,7 @@ local function run(spec)
     local step = Port.Current(list, ctx, state)
     if not step then
       out.ended = out.ended or S.level
-      if not (OPT.holds or OPT.chains or OPT.logLimit) then
+      if not own and not OPT.logLimit then
         grindTo({ level = spec.to })
         break
       end
