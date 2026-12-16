@@ -212,7 +212,7 @@ local function run(spec)
     local swiftness = 0
     for _, level in ipairs(M.swiftnessLevels) do if S.level >= level then swiftness = swiftness + 1 end end
     local who = { knows = knows, riding = riding and M.riding or 0, mounts = riding and { { type = M.mountType } } or {}, faction = __faction, swiftness = swiftness }
-    return Pace.Seconds(y, Pace.Speed(who, WALK), WALK)
+    return Pace.Seconds(y, Pace.Speed(who, WALK), WALK, nil, Pace.BUILDS[spec.race])
   end
   local function travel(w)
     if not here then return 0, false, false end

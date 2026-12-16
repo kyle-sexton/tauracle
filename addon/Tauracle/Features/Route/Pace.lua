@@ -17,12 +17,14 @@ Pace.MOUNTS = {
 }
 
 Pace.HOP, Pace.INSIDE = 100, 300
+Pace.BUILDS = { Tauren = { gain = 2, every = 5, most = 60 } }
 Pace.CHAIN, Pace.RECENT, Pace.LEAST, Pace.LOOK = 180, 50, 10, 300
 
 Pace.BASIS = {
   forms = "data: Forever client spells, percent over a run kept up outdoors: Travel Form 783, Ghost Wolf 2645, Aspect of the Cheetah 5118",
   swiftness = "data: Feral Swiftness (17002) speeds Cat Form by 15 percent at its first rank (ForeverDB) and 30 at its second (Forever client spell)",
   mounts = "data: Forever client mount capabilities, mount type = percent over a run, riding skill, race riding spell (swift: the riding skill it goes 100 percent at); type 241 is left out: it is ridden in Ahn'Qiraj only",
+  builds = "data: Plainsrunning (1259918), client effect rows: 2 percent for every 5 seconds of movement, up to 60; Blizzard's notes of 2026-10-26: not while mounted. Of two speed boosts only the higher counts (players' reports, https://www.wowhead.com/forever/news=383597; UNVERIFIED in the game: /run print(GetUnitSpeed('player')) after three minutes of running, on foot and in a form)",
   hop = "judgment: a hop under 100 yards is not worth a form or a 3 second mount cast",
   inside = "judgment: about 300 yards lead out of a building or cave before the character can ride",
   chain = "judgment: a fight starting within 3 minutes of the last kill counts from that kill to its own last one, shared by the mobs that died in it, each at its share of an even mob (Fill.KillSeconds); an elite or a mob never seen tells nothing",
@@ -46,9 +48,20 @@ function Pace.Speed(who, run)
   return run * (100 + best) / 100
 end
 
-function Pace.Seconds(yards, speed, run, indoors)
+function Pace.Seconds(yards, speed, run, indoors, builds)
   local afoot = math.min(yards, indoors and Pace.INSIDE or Pace.HOP)
-  return afoot / run + (yards - afoot) / speed
+  if not builds then return afoot / run + (yards - afoot) / speed end
+  local seconds, gone, percent = 0, 0, 0
+  while gone < yards do
+    local built = run * (100 + percent) / 100
+    local ends, now = yards, math.max(speed, built)
+    if gone < afoot then ends, now = afoot, built end
+    local left = percent < builds.most and builds.every - seconds % builds.every or math.huge
+    local spent = math.min((ends - gone) / now, left)
+    seconds, gone = seconds + spent, spent < left and ends or gone + spent * now
+    if spent == left then percent = math.min(builds.most, percent + builds.gain) end
+  end
+  return seconds
 end
 
 local SWIFTNESS = "Feral Swiftness"

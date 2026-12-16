@@ -179,11 +179,11 @@ end`;
 
 const ZORAMGAR = { uiMapId: 1440, x: 0.118, y: 0.346 };
 
-test('route: on Turok\'s save at 29 at Zoram\'gar Outpost, where no mobs live, grinding counts at QUESTS_FIRST of the even-mob rate: The Glowing Shard (6981) is on his way and Hypercapacitor Gizmo (5151) is not', { skip }, async (t) => {
+test('route: on Turok\'s save at 29 at Zoram\'gar Outpost, where no mobs live, grinding counts at QUESTS_FIRST of the even-mob rate: The Glowing Shard (6981) is on his way and King of the Foulweald (6621) is not', { skip }, async (t) => {
   const at29 = { ...JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-29-state.json'), 'utf8')), at: ZORAMGAR };
   const { after } = await walk(at29, { to: 30, limit: 0, after: WORTH_HERE });
-  const { 6981: shard, 5151: gizmo } = after.worth;
-  t.diagnostic(`shown ${after.shown}; 6981 ${JSON.stringify(shard)}; 5151 ${JSON.stringify(gizmo)}`);
+  const { 6981: shard, 6621: king } = after.worth;
+  t.diagnostic(`shown ${after.shown}; 6981 ${JSON.stringify(shard)}; 6621 ${JSON.stringify(king)}`);
   assert.equal(shard.w, true, `6981 pays ${shard.pay} a minute against ${shard.bar}`);
-  assert.equal(gizmo.w, false, `5151 pays ${gizmo.pay} a minute against ${gizmo.bar}`);
+  assert.equal(king.w, false, `6621 pays ${king.pay} a minute against ${king.bar}`);
 });

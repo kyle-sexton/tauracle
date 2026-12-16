@@ -67,6 +67,26 @@ describe("The seconds of a leg", function()
     end
   end)
 
+  it("builds up a Tauren's run by 2 percent every 5 seconds to 60, and takes the faster of it and his form", function()
+    local plains = Pace.BUILDS.Tauren
+    local function seconds(yards, speed) return math.floor(Pace.Seconds(yards, speed, RUN, nil, plains) * 1000 + 0.5) / 1000 end
+    expect(seconds(0, 7)).to_equal(0)
+    expect(seconds(35, 7)).to_equal(5)
+    expect(seconds(70.7, 7)).to_equal(10)
+    expect(seconds(833, 7)).to_equal(100)
+    expect(seconds(1354.5, 7)).to_equal(150)
+    expect(seconds(1354.5 + 1120, 7)).to_equal(250)
+    expect(seconds(100000, 11.2) < Pace.Seconds(100000, 11.2, RUN)).to_equal(true)
+    local last = 0
+    for yards = 0, 3000, 10 do
+      local s, form = seconds(yards, 7), seconds(yards, 9.8)
+      expect(s >= last and form <= s).to_equal(true)
+      expect(form <= Pace.Seconds(yards, 9.8, RUN) + 0.001).to_equal(true)
+      last = s
+    end
+    expect(Pace.BUILDS.Orc).to_equal(nil)
+  end)
+
   it("walks out from inside a building or cave before it rides", function()
     expect(Pace.Seconds(Pace.INSIDE, 14, RUN, true)).to_equal(Pace.INSIDE / 7)
     expect(Pace.Seconds(Pace.INSIDE + 1400, 14, RUN, true)).to_equal(Pace.INSIDE / 7 + 100)
