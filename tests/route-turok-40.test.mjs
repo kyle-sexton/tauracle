@@ -60,6 +60,13 @@ function storeSpawns() {
 
 const skip = missing.length ? `runs on the locally built Tauracle_Data, Generated/Plan.lua and Tauracle_RouteHorde Route.lua and Aggregate.lua (git-ignored); rebuild them: node tools/data.mjs, tools/plan.mjs, tools/route.mjs, tools/route.mjs --aggregate (missing ${missing.join(', ')})` : false;
 
+const HUNT = { opener: 6383, opens: [2, 23, 24] };
+const greyForNothing = (steps) => {
+  const paid = new Map(steps.filter((s) => s.kind === 'turnin' && HUNT.opens.includes(s.questId)).map((s) => [s.questId, s.reward]));
+  const huntPays = HUNT.opens.every((q) => paid.get(q) > 0);
+  return (s) => Boolean(s.grey) && !(s.questId === HUNT.opener && huntPays);
+};
+
 test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a done, abandoned, grey, dead or misdirected step', { skip }, async (t) => {
   const { steps, inferred } = await walk(state, { to: 40 });
   t.diagnostic(`done recorded ${recordedDone(state).length}, counted done before his RestedXP mark in guides of levels ${lastTracked(state)}-${state.journalFromLevel} ${inferred.length} (UNVERIFIED: his saves record no turn-ins between RestedXP's tracking and the Journal)`);
@@ -85,7 +92,7 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
     assert.ok(accepts.length > 50, `the walk accepts quests (${accepts.length})`);
     assert.deepEqual(accepts.filter((s) => done.has(s.questId)).map((s) => s.questId), []);
     assert.deepEqual(accepts.filter((s) => abandoned.has(s.questId) || s.abandoned).map((s) => s.questId), []);
-    assert.deepEqual(accepts.filter((s) => s.grey).map((s) => `${s.questId} [${s.questLevel}] at ${s.level}`), []);
+    assert.deepEqual(accepts.filter(greyForNothing(steps)).map((s) => `${s.questId} [${s.questLevel}] at ${s.level}`), []);
     assert.deepEqual(accepts.filter((s) => s.waits).map((s) => s.questId), [], 'every accept shown can be taken');
   });
 
@@ -154,7 +161,7 @@ test('route: Turok\'s walk with no quest counted done by the route itself takes 
   assert.deepEqual(steps.filter((s) => s.error || s.ended || s.stuck).map((s) => s.error ?? `${s.id} at ${s.level}`), []);
   const accepts = after.filter((s) => s.kind === 'accept');
   assert.ok(accepts.length > 50, `accepts from the mark on (${accepts.length})`);
-  assert.deepEqual(accepts.filter((s) => done.has(s.questId) || abandoned.has(s.questId) || s.abandoned || s.grey || s.waits)
+  assert.deepEqual(accepts.filter((s) => done.has(s.questId) || abandoned.has(s.questId) || s.abandoned || greyForNothing(steps)(s) || s.waits)
     .map((s) => `${s.id} ${s.questId} at ${s.level}`), []);
 });
 

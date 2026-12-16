@@ -8,12 +8,12 @@ local function ask(method, ...)
 end
 
 local Quests = {}
-local RACE_BITS = { [95] = 2 ^ 32, [96] = 2 ^ 33 }
 
 function Quests:Player()
+  local raceBit, classBit = ns.QuestRules.PlayerBits()
   return {
     level = api.PlayerLevel() or 1,
-    raceBit = RACE_BITS[api.PlayerRaceId() or 1] or 2 ^ ((api.PlayerRaceId() or 1) - 1), classBit = 2 ^ ((api.PlayerClassId() or 1) - 1),
+    raceBit = raceBit or 1, classBit = classBit or 1,
     faction = api.PlayerFaction(), done = api.IsQuestCompleted, inLog = api.IsQuestInLog,
     skill = function(id) return api.SkillRank(id) end, knows = function(id) return api.KnowsSpell(id) end,
     items = api.ItemCount and function(id) return api.ItemCount(id) end or nil,
@@ -174,10 +174,6 @@ local function rewardOf(id)
   return out
 end
 
-local function allowedFor(info, who)
-  return ((info.races or 0) == 0 or api.HasBit(info.races, who.raceBit)) and ((info.classes or 0) == 0 or api.HasBit(info.classes, who.classBit))
-end
-
 local function followersOf(id, who, used)
   local out, seen, frontier = {}, { [id] = true }, { id }
   for _ = 1, DEPTH do
@@ -186,7 +182,7 @@ local function followersOf(id, who, used)
       for _, f in ipairs(ask("Followers", from) or {}) do
         local info = not seen[f] and cached(f)
         seen[f] = true
-        if info and allowedFor(info, who) and not who.done(f) then
+        if info and ns.QuestRules.AllowedFor(info) and not who.done(f) then
           out[#out + 1] = { id = f, name = info.name or ("quest " .. f), level = info.level, onRoute = used ~= nil and used[f] == true }
           nextFrontier[#nextFrontier + 1] = f
         end
