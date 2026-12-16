@@ -2022,6 +2022,21 @@ local function dangerOnWalk(step, ctx)
   return nil
 end
 
+local function dangerWhereItRoams(step, ctx)
+  if not ns.ThreatHolds then return nil end
+  for _, e in ipairs(step.elements) do
+    local info = e.kind == "accept" and ns.RoutePort.Element(e, ctx, state) == "open" and questInfo(e.questId)
+    local item = info and info.startItem
+    local from = item and item.from or {}
+    local beast = #from == 1 and from[1].kind == "npc" and not (item.id and api.ItemCount(item.id) > 0) and npcInfo(from[1].id)
+    for _, p in ipairs(beast and beast.points or {}) do
+      local near, mob = ns.ThreatHolds:Nearby(p, ctx.level, ctx.faction, { { npcId = from[1].id } })
+      if near and mob ~= beast.name then return (string.gsub(near, "nearby$", "where " .. beast.name .. " roams")), mob end
+    end
+  end
+  return nil
+end
+
 local function careful(step, ctx, point)
   local lines = {}
   for _, warning in ipairs(step.warnings) do
@@ -2034,6 +2049,8 @@ local function careful(step, ctx, point)
   local near, mob
   if point and ns.ThreatHolds then near, mob = ns.ThreatHolds:Nearby(point, ctx.level, ctx.faction, Route:Targets(step, ctx)) end
   if near and not string.find(table.concat(lines, "\n"), mob, 1, true) then lines[#lines + 1] = near end
+  local roam, roamer = dangerWhereItRoams(step, ctx)
+  if roam and not string.find(table.concat(lines, "\n"), roamer, 1, true) then lines[#lines + 1] = roam end
   local walk, walker = dangerOnWalk(step, ctx)
   if walk and not string.find(table.concat(lines, "\n"), walker, 1, true) then lines[#lines + 1] = walk end
   return #lines > 0 and lines or nil

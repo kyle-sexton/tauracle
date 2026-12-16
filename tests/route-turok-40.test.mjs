@@ -60,12 +60,7 @@ function storeSpawns() {
 
 const skip = missing.length ? `runs on the locally built Tauracle_Data, Generated/Plan.lua and Tauracle_RouteHorde Route.lua and Aggregate.lua (git-ignored); rebuild them: node tools/data.mjs, tools/plan.mjs, tools/route.mjs, tools/route.mjs --aggregate (missing ${missing.join(', ')})` : false;
 
-const HUNT = { opener: 6383, opens: [2, 23, 24] };
-const greyForNothing = (steps) => {
-  const paid = new Map(steps.filter((s) => s.kind === 'turnin' && HUNT.opens.includes(s.questId)).map((s) => [s.questId, s.reward]));
-  const huntPays = HUNT.opens.every((q) => paid.get(q) > 0);
-  return (s) => Boolean(s.grey) && !(s.questId === HUNT.opener && huntPays);
-};
+const HUNT = { opener: 6383, opens: [2, 23, 24, 247] };
 
 test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a done, abandoned, grey, dead or misdirected step', { skip }, async (t) => {
   const { steps, inferred } = await walk(state, { to: 40 });
@@ -92,7 +87,7 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
     assert.ok(accepts.length > 50, `the walk accepts quests (${accepts.length})`);
     assert.deepEqual(accepts.filter((s) => done.has(s.questId)).map((s) => s.questId), []);
     assert.deepEqual(accepts.filter((s) => abandoned.has(s.questId) || s.abandoned).map((s) => s.questId), []);
-    assert.deepEqual(accepts.filter(greyForNothing(steps)).map((s) => `${s.questId} [${s.questLevel}] at ${s.level}`), []);
+    assert.deepEqual(accepts.filter((s) => s.grey).map((s) => `${s.questId} [${s.questLevel}] at ${s.level}`), []);
     assert.deepEqual(accepts.filter((s) => s.waits).map((s) => s.questId), [], 'every accept shown can be taken');
   });
 
@@ -161,8 +156,13 @@ test('route: Turok\'s walk with no quest counted done by the route itself takes 
   assert.deepEqual(steps.filter((s) => s.error || s.ended || s.stuck).map((s) => s.error ?? `${s.id} at ${s.level}`), []);
   const accepts = after.filter((s) => s.kind === 'accept');
   assert.ok(accepts.length > 50, `accepts from the mark on (${accepts.length})`);
-  assert.deepEqual(accepts.filter((s) => done.has(s.questId) || abandoned.has(s.questId) || s.abandoned || greyForNothing(steps)(s) || s.waits)
+  assert.deepEqual(accepts.filter((s) => done.has(s.questId) || abandoned.has(s.questId) || s.abandoned || (s.grey && s.questId !== HUNT.opener) || s.waits)
     .map((s) => `${s.id} ${s.questId} at ${s.level}`), []);
+  assert.deepEqual(accepts.filter((s) => s.questId === HUNT.opener).map((s) => s.grey), [true], 'The Ashenvale Hunt is taken once, though grey');
+  const paid = new Map(after.filter((s) => s.kind === 'turnin').map((s) => [s.questId, s.reward]));
+  assert.deepEqual(HUNT.opens.filter((q) => !(paid.get(q) > 0)), [], 'every quest the Hunt opens is handed in for experience');
+  const bear = accepts.find((s) => s.questId === 23);
+  assert.match(bear.careful ?? '', /Wandering Protector \(level 35 elite\).* where Ursangous roams/, 'the elite where Ursangous roams is named');
 });
 
 const WORTH_HERE = `

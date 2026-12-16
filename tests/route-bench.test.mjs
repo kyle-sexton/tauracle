@@ -145,6 +145,12 @@ test('on real data, a walk that obeys the holds makes no pull over the hold limi
   assert.ok(totals(obeyed).overSolo > 0 && back.length > 0, 'a held quest comes back at its level and is done');
 });
 
+test('on real data, a plain walk whose route runs out of steps grinds to the end and takes no later step', { skip: noData }, async () => {
+  const [r] = await benchFaction('Horde', { frames, starts: [['Orc', 'WARRIOR']], sources: ['route'], from: 30, to: 35 });
+  assert.equal(r.ended, 30, 'the guide has no step left for an Orc at 30');
+  assert.deepEqual(r.quests.filter((q) => q.level > r.ended).map((q) => `${q.questId} at ${q.level}`), []);
+});
+
 test('on real data, a full quest log takes no more quests and the walk goes on', { skip: noData }, async () => {
   const free = await druid({}), capped = await druid({ logLimit: 5 });
   assert.ok(free.fullest > 5, `${free.fullest} quests at once without a limit`);

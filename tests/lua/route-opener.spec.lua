@@ -105,7 +105,7 @@ describe("Route service: a grey talk-only quest that opens paying work", functio
   end)
 
   it("is grey when the quest it opens is grey, too high to take or for another class", function()
-    for _, follower in ipairs({ { level = 21 }, { requiredLevel = 30 }, { classes = 1 } }) do
+    for _, follower in ipairs({ { level = 21 }, { level = 0 }, { requiredLevel = 30 }, { classes = 1 }, { races = 1 } }) do
       hunt(nil, follower)
       expect(st:Grey(HUNT)).to_equal(true)
     end
@@ -119,7 +119,18 @@ describe("Route service: a grey talk-only quest that opens paying work", functio
   end)
 
   it("is grey when it asks for more than talk", function()
-    hunt({ objectives = { { kind = "creature" } } })
+    for _, opener in ipairs({ { objectives = { { kind = "creature" } } }, { startItem = { id = 1 } }, { special = 2 } }) do
+      hunt(opener)
+      expect(st:Grey(HUNT)).to_equal(true)
+    end
+  end)
+
+  it("reads the Skyborne race by its own bit", function()
+    api.PlayerRaceId = function() return 96 end
+    hunt(nil, { races = 2 ^ 33 })
+    expect(st:Grey(HUNT)).to_equal(false)
+    hunt(nil, { races = 2 ^ 32 })
     expect(st:Grey(HUNT)).to_equal(true)
+    api.PlayerRaceId = function() return 6 end
   end)
 end)

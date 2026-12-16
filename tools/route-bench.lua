@@ -347,7 +347,7 @@ local function run(spec)
     local step = Port.Current(list, ctx, state)
     if not step then
       out.ended = out.ended or S.level
-      if not own and not OPT.logLimit then
+      if not (OPT.holds or OPT.chains or OPT.logLimit) then
         grindTo({ level = spec.to })
         break
       end
