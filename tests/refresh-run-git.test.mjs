@@ -620,7 +620,7 @@ for (const [what, files] of Object.entries(DIFFERS)) {
       edited(c, text);
       const { code, issue, log } = await c.night(day);
       assert.deepEqual([code, await mainHead(c)], [1, theirs], log);
-      assert.match(issue, /No nightly data goes to main until this is settled: main has changes feat\/x lacks/);
+      assert.match(issue, /No nightly data goes to main until this is settled: main has a change of its own: \w{7,} person/);
       assert.equal(await c.git('status', '--porcelain'), '');
     }
     await c.git('fetch', '-q', 'origin', 'main');
@@ -636,6 +636,58 @@ for (const [what, files] of Object.entries(DIFFERS)) {
     }
   });
 }
+
+/** A squash merge of the work branch on origin, which is not merged back. */
+const squashOnly = async (c) => {
+  const squash = await c.gitIn(c.origin, 'commit-tree', `${W}^{tree}`, '-p', 'main', '-m', 'squash of the work branch');
+  await c.gitIn(c.origin, 'update-ref', 'refs/heads/main', squash);
+};
+const ROWS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'];
+const table = (over = {}) => `${JSON.stringify(Object.fromEntries(ROWS.map((r) => [r, over[r] ?? 0])), null, 2)}\n`;
+const commitAll = async (c, text, message) => { edited(c, text); await c.git('commit', '-qam', message); await c.git('push', '-q', 'origin', W); };
+
+test('one row a person takes back on main out of a squash merge stays out, though git could merge the two', async (t) => {
+  const c = await checkout(t, {});
+  await commitAll(c, table(), 'rows');
+  await squashOnly(c);
+  await commitAll(c, table({ b: 1, k: 1 }), 'a good row and a bad one');
+  await squashOnly(c);
+  await person(c, 'main', { [QUESTS]: table({ b: 1 }) });
+  for (const [day, text] of [['2026-12-04', table({ b: 1, k: 1 })], ['2026-12-05', table({ b: 2, k: 1 })]]) {
+    edited(c, text);
+    const { code, issue, log } = await c.night(day);
+    assert.equal(code, 1, log);
+    assert.equal(await c.onMain(QUESTS), table({ b: 1 }).trim());
+    assert.match(issue, /main has a change of its own: \w{7,} person/);
+  }
+});
+
+test('ordinary squash merges never stop the data, also two in a row and with newer data on the same rows', async (t) => {
+  const c = await checkout(t, {});
+  await commitAll(c, table({ a: 1 }), 'one');
+  await squashOnly(c);
+  await commitAll(c, table({ a: 2 }), 'two');
+  await commitAll(c, table({ a: 1 }), 'back to one');
+  await squashOnly(c);
+  edited(c, table({ a: 3 }));
+  const first = await c.night('2026-12-04');
+  assert.equal(first.code, 0, first.log);
+  assert.equal(await c.onMain(QUESTS), table({ a: 3 }).trim());
+  await c.gitIn(c.origin, 'merge-base', '--is-ancestor', 'main', W);
+});
+
+test('a work branch whose last commit is not tested yet sends nothing and raises no alarm', async (t) => {
+  const c = await checkout(t, {});
+  edited(c, '{"1":{}}\n');
+  assert.equal((await c.night('2026-12-04')).code, 0);
+  await person(c, 'main', { 'tools/other.mjs': '//\n' });
+  await c.git('fetch', '-q', 'origin', 'main');
+  await c.git('merge', '-q', '--no-edit', 'origin/main');
+  await c.git('push', '-q', 'origin', W);
+  const before = await mainHead(c);
+  const { code, log } = await c.night('2026-12-05');
+  assert.deepEqual([code, await mainHead(c)], [0, before], log);
+});
 
 test('data a person takes back on main in the moment after it landed stays out', async (t) => {
   const does = {};

@@ -10,7 +10,7 @@ import { DATA_ADDON } from './data.mjs';
 import { pickResearch } from './plan.mjs';
 import { FACTIONS } from './route.mjs';
 import { claudeArgs, claudeEnv, claudeText, fill, fillPrompt, protectedFiles, repairArgs, researchReport, reviewArgs, reviewVerdict, withoutPageText } from './refresh-claude.mjs';
-import { landData } from './refresh-main.mjs';
+import { landData, ownCommit } from './refresh-main.mjs';
 import { runProcess } from './process.mjs';
 import { liveOptions, retryBusy, withLock, writeAtomic } from './web.mjs';
 import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
@@ -1152,22 +1152,18 @@ export async function runRefresh(deps = {}) {
     return landed.tests && { entry, tests: landed.tests };
   };
 
-  /** Makes main part of workBranch's history and pushes that, or tells why not: { why, own } with `own` when main has changes
-   *  of its own, a file it changed and took back among them, which a merge would not show. The merge commit has the very files of the tested commit under it, so it counts as tested, and it is made
-   *  without touching a file, also while the game runs. */
+  /** Makes main part of workBranch's history and pushes that, or tells why not: { why, own } with `own` when main has a change
+   *  of its own (ownCommit). The merge commit has the very files of the tested commit under it, so it counts as tested, and
+   *  it is made without touching a file, also while the game runs. */
   const takeMain = async () => {
     const fetched = await git(['fetch', 'origin', 'main']);
     if (fetched.code) return { why: `main is not fetched (exit=${fetched.code})` };
     if (!(await git(['merge-base', '--is-ancestor', 'origin/main', workBranch])).code) return null;
-    if (await headBranch() !== workBranch || !(await isTested())) return { why: `${workBranch} is not checked out here with its last commit tested` };
-    const files = (await git(['rev-parse', 'HEAD^{tree}'])).stdout.trim();
-    const together = await git(['merge-tree', '--write-tree', 'HEAD', 'origin/main']);
-    const met = (await git(['merge-base', 'HEAD', 'origin/main'])).stdout.trim();
-    const names = (r) => new Set(r.stdout.split('\0').filter(Boolean));
-    const changed = names(await git(['diff', '-z', '--name-only', '--no-renames', met, 'origin/main']));
-    const wentBack = [...names(await git(['log', '--first-parent', '-m', '-z', '--format=', '--name-only', '--no-renames', `${met}..origin/main`]))].some((f) => !changed.has(f));
-    if (together.code || together.stdout.trim() !== files || wentBack) return { why: `main has changes ${workBranch} lacks`, own: true };
-    const made = await git(['commit-tree', files, '-p', 'HEAD', '-p', 'origin/main', '-m', `chore: merge main into ${workBranch}`]);
+    const tip = await headCommit();
+    if (await headBranch() !== workBranch || !tip || tip !== readLedger(ctx.ledgerPath).tested) return { why: `${workBranch} is not checked out here with its last commit tested` };
+    const own = await ownCommit({ git, work: tip });
+    if (own) return { why: `main has a change of its own: ${(await git(['log', '-1', '--format=%h %s', own])).stdout.trim()}`, own: true };
+    const made = await git(['commit-tree', `${tip}^{tree}`, '-p', tip, '-p', 'origin/main', '-m', `chore: merge main into ${workBranch}`]);
     const taken = made.code ? made : await git(['merge', '--ff-only', made.stdout.trim()]);
     if (taken.code) { failTail(taken); return { why: `main is not merged into ${workBranch} (exit=${taken.code})` }; }
     await passed();
@@ -1195,7 +1191,7 @@ export async function runRefresh(deps = {}) {
     });
     if (landed.outcome !== 'held') return;
     fail('main');
-    notes.push(landed.own ? `No nightly data goes to main until this is settled: ${landed.why}. Merge main into ${workBranch}: to keep main's version take its files there, to replace it keep ${workBranch}'s.`
+    notes.push(landed.own ? `No nightly data goes to main until this is settled: ${landed.why}. Merge main into ${workBranch} and look at the files that commit changed: put main's version there to keep it, or ${workBranch}'s to replace it.`
       : `Tonight's data is not on main: ${landed.why}${landed.url ? ` (${landed.url})` : ''}. The next run tries again with all that main lacks.`);
   };
 

@@ -45,7 +45,10 @@ export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLan
   }
   const compared = await git(['diff', '--raw', '-z', '--no-abbrev', '--no-renames', 'origin/main', source]);
   if (compared.code) return held(`the tested commit is not compared with main (exit=${compared.code})`);
-  if ((await git(['merge-base', '--is-ancestor', 'origin/main', source])).code) return held('main has changes the tested commit lacks');
+  if ((await git(['merge-base', '--is-ancestor', 'origin/main', source])).code) {
+    log('main', 'waits: the last tested commit does not hold all of main yet');
+    return { outcome: 'skipped' };
+  }
   const changed = parseRaw(compared.stdout);
   const codeWaits = changed.some((c) => !isData(c.file));
   const withCode = codeWaits ? await changedWithCode({ git, source, isData }) : new Set();
@@ -103,6 +106,29 @@ export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLan
   const after = await takeMain();
   if (after) log('main', `waits: ${after.why}`);
   return { outcome: 'merged', url };
+}
+
+/** The oldest commit main got since it last met `work` that did not come from `work`, or null. One that did is a squash
+ *  merge, with the very tree of a commit of `work` newer than the one merged before it (the oldest such, so that later
+ *  merges still find theirs), or a landing of data, with every file it changed as `work` has it now. */
+export async function ownCommit({ git, work }) {
+  const met = (await git(['merge-base', work, 'origin/main'])).stdout.trim();
+  const theirs = lines(await git(['log', '--first-parent', '--reverse', '--format=%H %T', `${met}..origin/main`])).map((l) => l.split(' '));
+  const ours = lines(await git(['log', '--reverse', '--topo-order', '--format=%H %T', `${met}..${work}`])).map((l) => l.split(' '));
+  let last = null;
+  const isNewer = async (commit) => !last || (commit !== last && (await git(['merge-base', '--is-ancestor', last, commit])).code === 0);
+  const squashOf = async (tree) => {
+    for (const [commit, its] of ours) if (its === tree && await isNewer(commit)) return commit;
+    return null;
+  };
+  for (const [commit, tree] of theirs) {
+    const merged = await squashOf(tree);
+    if (merged) { last = merged; continue; }
+    const { stdout } = await git(['diff', '-z', '--name-only', '--no-renames', `${commit}^1`, commit]);
+    const files = stdout.split('\0').filter(Boolean);
+    if (files.length && (await git(['diff', '--quiet', commit, work, '--', ...files])).code) return commit;
+  }
+  return null;
 }
 
 /** The commits of `source` that main holds under another id: a squash merge leaves main a commit with the very tree of the
