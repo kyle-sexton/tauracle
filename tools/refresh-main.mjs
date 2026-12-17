@@ -28,7 +28,7 @@ export function parseRaw(text) {
 
 /** Puts the data of `source`, the pushed commit this run tested, that origin/main lacks onto main: a branch from main
  *  holding only those files, a pull request, the online tests, then a squash merge. Left out are
- *  - files whose version on main `source` never had: main got them another way (`foreign`, for a person to settle);
+ *  - files main changed by itself since the two last met, a revert too (`foreign`, for a person to settle);
  *  - files an unmerged commit changed together with code, and the route audit's known holds (`holdsDir`) while any code is
  *    unmerged, since they belong to that code.
  *  Returns { outcome: 'skipped' | 'current' | 'merged' | 'held', why?, url?, foreign }; nothing merges unless the tests ran on the very
@@ -48,7 +48,7 @@ export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLan
   if (compared.code || !base) return held(`the tested commit is not compared with main (exit=${compared.code})`);
   const changed = parseRaw(compared.stdout);
   const codeWaits = changed.some((c) => !isData(c.file));
-  const withCode = codeWaits ? await changedWithCode({ git, range: `${base}..${source}`, isData }) : new Set();
+  const withCode = codeWaits ? await changedWithCode({ git, source, isData }) : new Set();
   const wanted = changed.filter((c) => under(codeWaits ? DATA_PATHS : [...DATA_PATHS, holdsDir])(c.file) && !withCode.has(c.file));
   for (const file of withCode) log('main', `${file} waits for the code it changed with`);
   const odd = wanted.filter((c) => !c.file.endsWith('.json') || ![PLAIN_FILE, ABSENT].includes(c.mode));
@@ -61,8 +61,9 @@ export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLan
   if (older.code) return held(`the open data pull requests are not listed (exit=${older.code})`);
   const closeOlder = async (why) => { for (const number of lines(older)) await gh(['pr', 'close', number, '--delete-branch', '--comment', why]); };
   if (!files.length) {
-    await closeOlder('Main has this data by now.');
-    log('main', 'has the newest data');
+    const complete = !withCode.size && !foreign.length;
+    if (complete) await closeOlder('Main has this data by now.');
+    log('main', complete ? 'has the newest data' : 'gets nothing this run: what it lacks is named above');
     return { outcome: 'current', foreign };
   }
 
@@ -105,9 +106,16 @@ export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLan
   return { outcome: 'merged', url, foreign };
 }
 
-/** The data files the commits of `range` changed together with code. */
-async function changedWithCode({ git, range, isData }) {
-  const commits = lines(await git(['rev-list', '--no-merges', range]));
+/** The commits of `source` that main holds under another id: a squash merge leaves main a commit with the very tree of the
+ *  commit it merged, and with it all that commit's history. */
+async function squashed({ git, source }) {
+  const onMain = new Set(lines(await git(['log', '--first-parent', '--format=%T', 'origin/main'])));
+  return lines(await git(['log', '--format=%H %T', source, '--not', 'origin/main'])).map((l) => l.split(' ')).filter(([, tree]) => onMain.has(tree)).map(([commit]) => commit);
+}
+
+/** The data files that commits main lacks changed together with code. */
+async function changedWithCode({ git, source, isData }) {
+  const commits = lines(await git(['rev-list', '--no-merges', source, '--not', 'origin/main', ...await squashed({ git, source })]));
   const found = new Set();
   for (const commit of commits) {
     const { stdout } = await git(['diff-tree', '-r', '-z', '--no-commit-id', '--name-only', '--no-renames', '--root', commit]);
@@ -117,11 +125,14 @@ async function changedWithCode({ git, range, isData }) {
   return found;
 }
 
-/** Whether main's version of a file, or its absence, is one the tested commit's history had. */
+/** Whether main has a file as it was at `base`, where the two last met, untouched since, or as `source` wrote it since. A
+ *  version that was only replaced since does not count: main went back to it on purpose. */
 async function wasOnSource({ git, source, base, file, mainMode, mainBlob }) {
   if (mainMode === ABSENT) return (await git(['cat-file', '-e', `${base}:${file}`])).code !== 0;
-  const { stdout } = await git(['log', '-m', '--format=', '--raw', '--no-abbrev', '--no-renames', source, '--', file]);
-  return stdout.split(/\r?\n/).some((l) => l.split(' ').slice(2, 4).includes(mainBlob));
+  const touched = await git(['rev-list', `${base}..origin/main`, '--', file]);
+  if (!touched.code && !lines(touched).length) return true;
+  const { stdout } = await git(['log', '-m', '--ancestry-path', '--format=', '--raw', '--no-abbrev', '--no-renames', `${base}..${source}`, '--', file]);
+  return stdout.split(/\r?\n/).some((l) => l.split(' ')[3] === mainBlob);
 }
 
 async function testRun({ gh, sleep, branch, sha }) {

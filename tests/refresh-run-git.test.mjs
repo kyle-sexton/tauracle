@@ -130,12 +130,12 @@ async function checkout(t, does) {
     if (kind === 'review') return { ...OK, stdout: (await does.review?.()) ?? 'verdict=sound fine' };
     return { ...OK, stdout: (await does[kind]?.(kind === 'repair' ? opts.cwd : ctx.liveDir)) ?? '' };
   };
-  const night = async (day, time = '05:00') => {
+  const night = async (day, time = '05:00', { game = () => false } = {}) => {
     at = new Date(`${day}T${time}:00Z`);
     calls.length = 0;
     compiled = false;
     const r = await runRefresh({
-      ctx, repo, run, gameRunning: () => false, waitForGame: async () => false, findClaudePath: async () => 'C:/x/claude.exe', claudeExtra: [], workBranch: W, sleep: async () => {},
+      ctx, repo, run, gameRunning: game, waitForGame: async () => false, findClaudePath: async () => 'C:/x/claude.exe', claudeExtra: [], workBranch: W, sleep: async () => {},
       fetchOptions: () => ({}), research: async () => does.pages ?? [], prepareWorktree: () => {},
       prepareRepair: (lane) => { write(join(lane, 'data/forever/store/zone.jsonl'), ''); if (existsSync(ctx.liveDir)) cpSync(ctx.liveDir, join(lane, 'data/live/research'), { recursive: true }); },
     });
@@ -582,6 +582,71 @@ test('commits a person pushed that this checkout could not take in and test stay
   const { log } = await c.night('2026-12-05');
   assert.match(log, /sync waits: 1 new commit/);
   assert.deepEqual([await c.onOrigin(QUESTS), await c.onMain(QUESTS)], ['{"untested":{}}', '{"1":{}}']);
+});
+
+/** GitHub's squash merge of the whole work branch into main, then main merged back. */
+async function squashWork(c) {
+  const squash = await c.gitIn(c.origin, 'commit-tree', `${W}^{tree}`, '-p', 'main', '-m', 'squash of the work branch');
+  await c.gitIn(c.origin, 'update-ref', 'refs/heads/main', squash);
+  await c.git('fetch', '-q', 'origin', 'main');
+  await c.git('merge', '-q', '--no-edit', 'origin/main');
+}
+
+test('data that once came with code waits no longer once that code was squash-merged, whatever code came since', async (t) => {
+  const c = await checkout(t, {});
+  write(`${c.repo}/tools/route.mjs`, '// reads a new field\n');
+  edited(c, '{"new":"field"}\n');
+  await c.git('commit', '-qam', 'code and data');
+  await c.git('push', '-q', 'origin', W);
+  await squashWork(c);
+  write(`${c.repo}/tools/route.mjs`, '// newer unmerged code\n');
+  await c.git('commit', '-qam', 'newer code');
+  await c.git('push', '-q', 'origin', W);
+  edited(c, '{"new":"night"}\n');
+  const { code, log } = await c.night('2026-12-04');
+  assert.equal(code, 0, log);
+  assert.deepEqual([await c.onMain(QUESTS), await c.onMain('tools/route.mjs')], ['{"new":"night"}', '// reads a new field']);
+});
+
+test('data a person reverted on main stays reverted and is named on the issue', async (t) => {
+  const c = await checkout(t, {});
+  edited(c, '{"bad":{}}\n');
+  await c.night('2026-12-04');
+  assert.equal(await c.onMain(QUESTS), '{"bad":{}}');
+  await person(c, 'main', { [QUESTS]: '{}\n' });
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 1, second.log);
+  assert.equal(await c.onMain(QUESTS), '{}');
+  assert.match(second.issue, /Main has its own version of .*quests\.json/);
+});
+
+test('a revert on main counts also while main was not merged back yet', async (t) => {
+  const c = await checkout(t, {});
+  edited(c, '{"bad":{}}\n');
+  await c.git('commit', '-qam', 'data');
+  await c.git('push', '-q', 'origin', W);
+  write(c.ctx.ledgerPath, { tested: await c.head() });
+  await c.night('2026-12-04', '05:00', { game: () => true });
+  assert.equal(await c.onMain(QUESTS), '{"bad":{}}');
+  await person(c, 'main', { [QUESTS]: '{}\n' });
+  const second = await c.night('2026-12-05', '05:00', { game: () => true });
+  assert.equal(await c.onMain(QUESTS), '{}', second.log);
+});
+
+test('main comes back into the work branch once the game that was running when its data landed has closed', async (t) => {
+  const c = await checkout(t, {});
+  edited(c, '{"1":{}}\n');
+  await c.git('commit', '-qam', 'data');
+  await c.git('push', '-q', 'origin', W);
+  write(c.ctx.ledgerPath, { tested: await c.head() });
+  let running = true;
+  const game = () => running;
+  const landed = c.night('2026-12-04', '05:00', { game });
+  const { log } = await landed;
+  assert.equal(await c.onMain(QUESTS), '{"1":{}}', log);
+  running = false;
+  await c.night('2026-12-05');
+  await c.gitIn(c.origin, 'merge-base', '--is-ancestor', 'main', W);
 });
 
 test('a second run on one day lands what the first could not', async (t) => {

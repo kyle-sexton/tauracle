@@ -35,7 +35,7 @@ function sandbox(t, { store = true, game = false, compileFails = false, testFail
     claudeExtra: [],
     workBranch: 'feat/wow-forever-addon',
     fetchOptions: () => ({}),
-    landOnMain: async () => ({ outcome: 'current' }), prepareWorktree: () => {},
+    landOnMain: async () => ({ outcome: 'skipped' }), prepareWorktree: () => {},
     research: async () => [],
     run: async (file, args, opts = {}) => {
       const step = file === process.execPath ? basename(args[0]) : file === 'git' ? `git ${args.slice(2).join(' ')}` : file === 'npm' ? 'npm test' : file === 'gh' ? `gh ${args.join(' ')}` : 'other';

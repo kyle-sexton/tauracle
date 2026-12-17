@@ -87,7 +87,7 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
     workBranch: 'feat/wow-forever-addon',
     fetchOptions: () => ({}),
     waitForGame: async () => { if (gameEnds) state.game = false; return gameEnds; },
-    landOnMain: async () => ({ outcome: 'current' }), prepareWorktree: (path, repo) => calls.push({ step: 'prepare', args: [path, repo] }),
+    landOnMain: async () => ({ outcome: 'skipped' }), prepareWorktree: (path, repo) => calls.push({ step: 'prepare', args: [path, repo] }),
     prepareRepair: (path, repo) => {
       calls.push({ step: 'prepare repair', args: [path, repo] });
       if (store) write(join(path, 'data', 'forever', 'store', 'zone.jsonl'), '');

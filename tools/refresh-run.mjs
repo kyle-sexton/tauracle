@@ -1186,9 +1186,10 @@ export async function runRefresh(deps = {}) {
       prepare: (worktree) => prepareWorktree(worktree, repo),
     });
     if (landed.outcome === 'held') notes.push(`Tonight's data is not on main: ${landed.why}${landed.url ? ` (${landed.url})` : ''}. The next run tries again with all that main lacks.`);
-    if (landed.foreign?.length) notes.push(`Main has its own version of ${landed.foreign.map((f) => `\`${f}\``).join(', ')}, which ${workBranch} never had; the run leaves it alone. Merge main into ${workBranch} to settle it.`);
+    if (landed.foreign?.length) notes.push(`Main has its own version of ${landed.foreign.map((f) => `\`${f}\``).join(', ')}, changed there since ${workBranch} last took main in; the run leaves it alone. Merge main into ${workBranch} to settle it.`);
     if (landed.outcome === 'held' || landed.foreign?.length) fail('main');
-    if (landed.outcome === 'merged') await takeMain();
+    const isBehind = landed.outcome === 'current' && (await git(['merge-base', '--is-ancestor', 'origin/main', workBranch])).code !== 0;
+    if (landed.outcome === 'merged' || isBehind) await takeMain();
   };
 
   const finish = async (installed) => {
