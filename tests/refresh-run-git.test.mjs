@@ -633,6 +633,42 @@ test('a revert on main counts also while main was not merged back yet', async (t
   assert.equal(await c.onMain(QUESTS), '{}', second.log);
 });
 
+test('a rollback on main to the first of two landed versions stays', async (t) => {
+  const c = await checkout(t, {});
+  const open = { game: () => true };
+  for (const [day, text] of [['2026-12-04', '{"b":{}}\n'], ['2026-12-05', '{"c":{}}\n']]) {
+    edited(c, text);
+    await c.git('commit', '-qam', day);
+    await c.git('push', '-q', 'origin', W);
+    write(c.ctx.ledgerPath, { tested: await c.head() });
+    await c.night(day, '05:00', open);
+    assert.equal(await c.onMain(QUESTS), text.trim());
+  }
+  await person(c, 'main', { [QUESTS]: '{"b":{}}\n' });
+  const { issue, log } = await c.night('2026-12-06', '05:00', open);
+  assert.equal(await c.onMain(QUESTS), '{"b":{}}', log);
+  assert.match(issue, /Main has its own version of .*quests\.json/);
+});
+
+test('data a merge changed while two lines of code met waits for that code', async (t) => {
+  const c = await checkout(t, {});
+  await c.git('switch', '-q', '-c', 'side');
+  write(`${c.repo}/tools/side.mjs`, '//\n');
+  await c.git('add', '-A');
+  await c.git('commit', '-qm', 'side code');
+  await c.git('switch', '-q', W);
+  write(`${c.repo}/tools/route.mjs`, '// unmerged code\n');
+  await c.git('commit', '-qam', 'code');
+  await c.git('merge', '-q', '--no-commit', '--no-ff', 'side');
+  edited(c, '{"merged":"field"}\n');
+  await c.git('commit', '-qam', 'merge side');
+  await c.git('push', '-q', 'origin', W);
+  write(c.ctx.ledgerPath, { tested: await c.head() });
+  const { log } = await c.night('2026-12-04');
+  assert.equal(await c.onMain(QUESTS), '{}', log);
+  assert.match(log, /quests\.json waits for the code it changed with/);
+});
+
 test('main comes back into the work branch once the game that was running when its data landed has closed', async (t) => {
   const c = await checkout(t, {});
   edited(c, '{"1":{}}\n');

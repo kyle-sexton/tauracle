@@ -122,10 +122,16 @@ async function squashed({ git, source }) {
   return found;
 }
 
-/** The data files that commits main lacks changed together with code. */
+/** The data files that commits main lacks changed together with code. What a merge itself changed, unlike every parent,
+ *  counts as changed with the code that met there. */
 async function changedWithCode({ git, source, isData }) {
-  const commits = lines(await git(['rev-list', '--no-merges', source, '--not', 'origin/main', ...await squashed({ git, source })]));
+  const range = [source, '--not', 'origin/main', ...await squashed({ git, source })];
+  const commits = lines(await git(['rev-list', '--no-merges', ...range]));
   const found = new Set();
+  for (const merge of lines(await git(['rev-list', '--merges', ...range]))) {
+    const { stdout } = await git(['diff-tree', '-r', '-c', '-z', '--no-commit-id', '--name-only', merge]);
+    for (const f of stdout.split('\0').filter(isData)) found.add(f);
+  }
   for (const commit of commits) {
     const { stdout } = await git(['diff-tree', '-r', '-z', '--no-commit-id', '--name-only', '--no-renames', '--root', commit]);
     const files = stdout.split('\0').filter(Boolean);
@@ -135,11 +141,14 @@ async function changedWithCode({ git, source, isData }) {
 }
 
 /** Whether main has a file as it was at `base`, where the two last met, untouched since, or as `source` wrote it since. A
- *  version that was only replaced since does not count: main went back to it on purpose. */
+ *  version main had before and came back to does not count: that is a rollback. */
 async function wasOnSource({ git, source, base, file, mainMode, mainBlob }) {
   if (mainMode === ABSENT) return (await git(['cat-file', '-e', `${base}:${file}`])).code !== 0;
-  const touched = await git(['rev-list', `${base}..origin/main`, '--', file]);
-  if (!touched.code && !lines(touched).length) return true;
+  const touched = lines(await git(['rev-list', '--first-parent', `${base}..origin/main`, '--', file]));
+  if (!touched.length) return true;
+  for (const commit of touched) {
+    if ((await git(['rev-parse', '-q', '--verify', `${commit}^1:${file}`])).stdout.trim() === mainBlob) return false;
+  }
   const { stdout } = await git(['log', '-m', '--ancestry-path', '--format=', '--raw', '--no-abbrev', '--no-renames', `${base}..${source}`, '--', file]);
   return stdout.split(/\r?\n/).some((l) => l.split(' ')[3] === mainBlob);
 }
