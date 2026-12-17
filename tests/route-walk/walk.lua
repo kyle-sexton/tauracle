@@ -204,6 +204,7 @@ function __walk(s)
     local tw = world(target)
     row.yards = tw and yards({ x = player.x, y = player.y, inst = player.inst }, tw) or nil
     row.crossing = tw ~= nil and player.inst ~= -1 and tw.inst ~= player.inst or nil
+    row.careful = view.careful and table.concat(view.careful, "\n") or nil
     if qi and tw and (e.kind == "accept" or e.kind == "turnin") then
       row.toNpc = nearestOf(tw, e.kind == "accept" and qi.starters or qi.finishers, e.kind == "accept" and qi.starts or qi.ends)
       row.npcs = #((e.kind == "accept" and qi.starters or qi.finishers) or {}) + #((e.kind == "accept" and qi.starts or qi.ends) or {})

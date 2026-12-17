@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-07",
+  "asOf": "2026-12-16",
   "class": "PRIEST",
   "spec": "Holy",
   "sources": [
@@ -26,7 +26,7 @@
     },
     {
       "id": "S4",
-      "title": "Warcraft Tavern - Priest Leveling Guide (builds written for the level-30 beta cap)",
+      "title": "Warcraft Tavern - Priest Leveling Guide (level 10-60 builds now, talents shown as images only; the intro still calls them level-30 beta builds)",
       "url": "https://www.warcrafttavern.com/forever/guides/priest-leveling/",
       "published": "not shown",
       "forever": true
@@ -495,11 +495,11 @@
   ],
   "notes": [
     {
-      "text": "S2's single-target rotation: Power Word: Fortitude and Inner Fire; Power Word: Shield before pulling; Holy Fire on the furthest target; Smite as it approaches; Mind Blast; Shadow Word: Pain; wand until it dies. In groups, wand only if mana runs short. S4's level-30 Holy rotation: Shield, Smite on pull, Shadow Word: Pain, wand.",
+      "text": "S2's single-target rotation: Power Word: Fortitude and Inner Fire; Power Word: Shield before pulling; Holy Fire on the furthest target; Smite as it approaches; Mind Blast; Shadow Word: Pain; wand until it dies. In groups, wand only if mana runs short. S4's level 10-60 Holy rotation: Shield, Smite on pull, Shadow Word: Pain, wand.",
       "source": "S2,S4"
     },
     {
-      "text": "S4: the level-30 Holy build is for spending much of leveling in dungeons; leveling mainly as a healer is not recommended because of slow kill times.",
+      "text": "S4: the level 10-60 Holy build is for spending much of leveling in dungeons; leveling mainly as a healer is not recommended because of slow kill times.",
       "source": "S4"
     },
     {
@@ -524,7 +524,7 @@
       "topic": "Stat priority",
       "sides": [
         "S2: Healing Power > MP5 > Spirit > Intellect > Crit.",
-        "S4 (level-30 beta build): Intellect/Spell Damage > Stamina/Spirit > Armor.",
+        "S4 (level 10-60 build): Intellect/Spell Damage > Stamina/Spirit > Armor.",
         "S6: Wand damage > Spirit > Spell Damage > Stamina and Healing Power."
       ]
     }
@@ -539,7 +539,7 @@
       "source": null
     },
     {
-      "text": "S4 builds target the level-30 beta cap and their talent lists were empty in the capture. The Mobalytics Holy guide and S5's encoded builds were not read.",
+      "text": "S4 now shows level-60 builds, but only as images, so its talent order was not read. The Mobalytics Holy guide and S5's encoded builds were not read.",
       "source": null
     }
   ]

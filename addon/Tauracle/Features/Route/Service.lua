@@ -68,13 +68,37 @@ local function zoneFrom(uiMapId)
   return starts[uiMapId]
 end
 
+local function errand(info)
+  return info ~= nil and info.objectives ~= nil and #info.objectives == 0 and not info.startItem and math.floor((info.special or 0) / 2) % 2 == 0
+end
+
+local function handedInAtGiver(info)
+  for _, giver in ipairs(info.starters or {}) do
+    for _, finisher in ipairs(info.finishers or {}) do if giver == finisher then return true end end
+  end
+  return false
+end
+
+local function opensWork(self, q, level)
+  local opener = questInfo(q)
+  if not errand(opener) or not handedInAtGiver(opener) then return false end
+  local answer = ns.Sources:Ask("QuestSource", "Followers", q)
+  for _, f in ipairs(answer and answer.value or {}) do
+    local info = questInfo(f)
+    local top = info and tonumber(info.level)
+    if top and top > 0 and (info.requiredLevel or 0) <= level and ns.QuestRules.AllowedFor(info) and not self:Done(f) and not self:InLog(f)
+      and not ns.QuestRules.IsGrey(nil, top, level) then return true end
+  end
+  return false
+end
+
 local state = {
   -- Grey as the Quests slice judges it (Features/Quests/Rules.lua IsGrey: the game's difficulty when the client gives
   -- one, else the level rule); a quest of unknown level is never grey by level.
   Grey = function(self, q)
     local info = questInfo(q)
     local level = info and tonumber(info.level)
-    if ns.QuestRules and ns.QuestRules.IsGrey then return ns.QuestRules.IsGrey(q, level, self:Level()) end
+    if ns.QuestRules and ns.QuestRules.IsGrey then return ns.QuestRules.IsGrey(q, level, self:Level()) and not opensWork(self, q, self:Level()) end
     if not level or level <= 0 then return false end
     return level < self:Level() - ((api.QuestGreenRange and api.QuestGreenRange()) or 5)
   end,
@@ -88,9 +112,9 @@ local state = {
     local info = questInfo(q)
     return info and tonumber(info.requiredLevel)
   end,
-  GreyAt = function(_, q, level)
+  GreyAt = function(self, q, level)
     local info = questInfo(q)
-    return ns.QuestRules ~= nil and ns.QuestRules.IsGrey(nil, info and tonumber(info.level), level)
+    return ns.QuestRules ~= nil and ns.QuestRules.IsGrey(nil, info and tonumber(info.level), level) and not opensWork(self, q, level)
   end,
   Abandoned = function(_, q) return abandoned()[q] ~= nil end,
   Held = function(_, q) return ns.ThreatHolds and ns.ThreatHolds:Held(q) or nil end,
@@ -135,8 +159,7 @@ local state = {
   Bound = function(_, areaId) return api.BoundAt(areaId) end,
   Standing = function(_, factionId) return api.FactionStanding and (api.FactionStanding(factionId)) or nil end,
   Errand = function(_, q)
-    local info = questInfo(q)
-    return info ~= nil and info.objectives ~= nil and #info.objectives == 0 and not info.startItem and math.floor((info.special or 0) / 2) % 2 == 0
+    return errand(questInfo(q))
   end,
   ZoneFrom = function(_, uiMapId) return zoneFrom(uiMapId) end,
   KnowsFlight = function(_, location) return ns.Flights and ns.Flights:Knows(location) end,
@@ -1999,6 +2022,21 @@ local function dangerOnWalk(step, ctx)
   return nil
 end
 
+local function dangerWhereItRoams(step, ctx)
+  if not ns.ThreatHolds then return nil end
+  for _, e in ipairs(step.elements) do
+    local info = e.kind == "accept" and ns.RoutePort.Element(e, ctx, state) == "open" and questInfo(e.questId)
+    local item = info and info.startItem
+    local from = item and item.from or {}
+    local beast = #from == 1 and from[1].kind == "npc" and not (item.id and api.ItemCount(item.id) > 0) and npcInfo(from[1].id)
+    for _, p in ipairs(beast and beast.points or {}) do
+      local near, mob = ns.ThreatHolds:Nearby(p, ctx.level, ctx.faction, { { npcId = from[1].id } })
+      if near and mob ~= beast.name then return (string.gsub(near, "nearby$", "where " .. beast.name .. " roams")), mob end
+    end
+  end
+  return nil
+end
+
 local function careful(step, ctx, point)
   local lines = {}
   for _, warning in ipairs(step.warnings) do
@@ -2011,6 +2049,8 @@ local function careful(step, ctx, point)
   local near, mob
   if point and ns.ThreatHolds then near, mob = ns.ThreatHolds:Nearby(point, ctx.level, ctx.faction, Route:Targets(step, ctx)) end
   if near and not string.find(table.concat(lines, "\n"), mob, 1, true) then lines[#lines + 1] = near end
+  local roam, roamer = dangerWhereItRoams(step, ctx)
+  if roam and not string.find(table.concat(lines, "\n"), roamer, 1, true) then lines[#lines + 1] = roam end
   local walk, walker = dangerOnWalk(step, ctx)
   if walk and not string.find(table.concat(lines, "\n"), walker, 1, true) then lines[#lines + 1] = walk end
   return #lines > 0 and lines or nil

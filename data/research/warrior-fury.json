@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-14",
+  "asOf": "2026-12-16",
   "class": "WARRIOR",
   "spec": "Fury",
   "sources": [
@@ -40,7 +40,7 @@
     },
     {
       "id": "S9",
-      "title": "Warcraft Tavern - Warrior Leveling Guide; builds written for the level-30 beta",
+      "title": "Warcraft Tavern - Warrior Leveling Guide; level-60 builds now (Arms 32/19/0, Fury 11/40/0, Protection 1/15/35), shown as images only",
       "url": "https://www.warcrafttavern.com/forever/guides/warrior-leveling/",
       "published": "not shown",
       "forever": true
@@ -549,8 +549,8 @@
       "source": "S13"
     },
     {
-      "text": "The Legacy system Talented points can unlock talents up to 5 levels earlier.",
-      "source": "S9"
+      "text": "Legacy perks: Thrill of Adventure helps leveling most; Talented is very strong but needs 5 points in Well Rested first, so S1 advises it only with about 7 Legacy points to spend.",
+      "source": "S1"
     },
     {
       "text": "First Aid is the one profession S1 calls mandatory for Warrior. Cooking (Well Fed gives +5% kill XP; Basic Campfire Kit) should always be taken. Leatherworking camp tent is best for pure XP; Blacksmithing (sharpening stones, Sharpening Wheel Strength buff) or Skinning (Camp Chair +2% crit) are strong for Warriors.",
@@ -584,7 +584,8 @@
       "sides": [
         "S3 (from Mobalytics): Cruelty 5, Unbridled Wrath 5, Enrage 2, Blood Craze 3, Reckless Swings 25, Dual Wield Specialization 26-29 and 33, Death Wish 30, Gore Drinker 31-32, Flurry 35-37, Improved Whirlwind 38-39, Bloodthirst 40, Enrage to 5, Furious Precision 43-45, Deflection 5, Improved Execute 2, Improved Berserker Rage 2, Improved Overpower 2, Improved Tactical Mastery 3, Anger Management.",
         "S6: Furious Precision first at 20-22, Dual Wield Specialization 25-29, Reckless Swings 34, Improved Whirlwind 35-36, Flurry 37-39, Arms filler Deflection/Improved Charge/Improved Tactical Mastery/Anger Management, Improved Bloodrage 2, Enrage last (56-60); no Improved Execute.",
-        "S10 (pre-launch build, unchanged in its Dec 4 update): Lingering Rage 15-19 instead of Unbridled Wrath, takes Raging Blows (removed per S12) and lists Improved Tactical Mastery 5 and Flurry 5 though both have 3 ranks; outdated."
+        "S10 (pre-launch build, unchanged in its Dec 4 update): Lingering Rage 15-19 instead of Unbridled Wrath, takes Raging Blows (removed per S12) and lists Improved Tactical Mastery 5 and Flurry 5 though both have 3 ranks; outdated.",
+        "S9 (11/40/0 at level 60, order not given): Piercing Howl is an option for one Enrage point."
       ]
     },
     {
@@ -592,7 +593,7 @@
       "sides": [
         "S6: Weapon Damage > Hit/Expertise > Strength/AP > Agility/Crit.",
         "S10: Weapon DPS > Strength/AP > Agility > Stamina.",
-        "S9 (beta): Weapon DPS > Strength/AP > Stamina > Agility > Armor.",
+        "S9: Weapon DPS > Strength/AP > Stamina > Agility > Armor.",
         "S1 (class-wide): Spirit > Strength > Agility > Stamina > Intellect."
       ]
     }

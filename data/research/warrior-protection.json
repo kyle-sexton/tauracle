@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-14",
+  "asOf": "2026-12-16",
   "class": "WARRIOR",
   "spec": "Protection",
   "sources": [
@@ -47,7 +47,7 @@
     },
     {
       "id": "S9",
-      "title": "Warcraft Tavern - Warrior Leveling Guide; builds written for the level-30 beta",
+      "title": "Warcraft Tavern - Warrior Leveling Guide; level-60 builds now (Arms 32/19/0, Fury 11/40/0, Protection 1/15/35), shown as images only",
       "url": "https://www.warcrafttavern.com/forever/guides/warrior-leveling/",
       "published": "not shown",
       "forever": true
@@ -564,8 +564,8 @@
       "source": "S13"
     },
     {
-      "text": "The Legacy system Talented points can unlock talents up to 5 levels earlier.",
-      "source": "S9"
+      "text": "Legacy perks: Thrill of Adventure helps leveling most; Talented is very strong but needs 5 points in Well Rested first, so S1 advises it only with about 7 Legacy points to spend.",
+      "source": "S1"
     },
     {
       "text": "First Aid is the one profession S1 calls mandatory for Warrior. Cooking (Well Fed gives +5% kill XP; Basic Campfire Kit) should always be taken. Leatherworking camp tent is best for pure XP; Blacksmithing (sharpening stones, Sharpening Wheel Strength buff) or Skinning (Camp Chair +2% crit) are strong for Warriors.",
@@ -600,14 +600,15 @@
         "S11: order used here; ends Piercing Howl 56, Improved Shield Wall 2 at 57, Improved Rend 58-60.",
         "S4 (from Mobalytics): same through 55, then Improved Rend 56-58, Deflection 59-60.",
         "S7: Last Stand at 23, Defiance 24, 29 and 34, Vanguard 25, Focused Rage 30-32, Concussion Blow 33, Shield Slam 40, Reckless Swings 59; S7's prose does not give every level.",
-        "S8: Shield Specialization first, then Improved Thunder Clap and Improved Bloodrage, Master of Defense and Improved Revenge from 20, Vanguard, then Bastion and Focused Rage; no levels given."
+        "S8: Shield Specialization first, then Improved Thunder Clap and Improved Bloodrage, Master of Defense and Improved Revenge from 20, Vanguard, then Bastion and Focused Rage; no levels given.",
+        "S9 (1/15/35 at level 60, order not given): prefers Improved Bloodrage and Anticipation over Improved Shield Wall."
       ]
     },
     {
       "topic": "Stat priority",
       "sides": [
         "S7: Weapon Damage > Hit/Expertise > Strength/AP > Agility/Crit > Armor/Stamina > Defense/avoidance.",
-        "S9 (beta): Weapon DPS > Strength/AP > Stamina > Agility > Armor.",
+        "S9: Weapon DPS > Strength/AP > Stamina > Agility > Armor.",
         "S1 (class-wide): Spirit > Strength > Agility > Stamina > Intellect."
       ]
     }

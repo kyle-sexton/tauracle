@@ -8,6 +8,18 @@ local function allowedBy(mask, playerBit)
   return mask == nil or mask == 0 or api.HasBit(mask, playerBit)
 end
 
+local RACE_BITS = { [95] = 2 ^ 32, [96] = 2 ^ 33 }
+
+function Rules.PlayerBits()
+  local race, class = api.PlayerRaceId(), api.PlayerClassId()
+  return race and (RACE_BITS[race] or 2 ^ (race - 1)), class and 2 ^ (class - 1)
+end
+
+function Rules.AllowedFor(info)
+  local race, class = Rules.PlayerBits()
+  return (race == nil or allowedBy(info.races, race)) and (class == nil or allowedBy(info.classes, class))
+end
+
 local function firstTaken(ids, who)
   for _, id in ipairs(ids or {}) do
     if who.done(id) or who.inLog(id) then return id end

@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-10",
+  "asOf": "2026-12-16",
   "class": "SHAMAN",
   "spec": "Enhancement",
   "sources": [
@@ -11,7 +11,7 @@
     {"id": "S6", "title": "Kami Labs - Enhancement Shaman Levelling Build (Level 10-60)", "url": "https://kami-labs.fr/en/wow-forever/build-chaman-amelioration-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
     {"id": "S7", "title": "Kami Labs - Restoration Shaman Levelling Build (Level 10-60)", "url": "https://kami-labs.fr/en/wow-forever/build-chaman-restauration-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
     {"id": "S8", "title": "Method - WoW Forever Shaman Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-shaman-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
-    {"id": "S9", "title": "Warcraft Tavern - Shaman Leveling Guide (Elemental and Enhancement builds now reach level 60, Restoration only 35; the intro still calls them level-30 beta builds)", "url": "https://www.warcrafttavern.com/forever/guides/shaman-leveling/", "published": "not shown", "forever": true},
+    {"id": "S9", "title": "Warcraft Tavern - Shaman Leveling Guide (all three build links now hold 51 points, level 60, though the Restoration text still says 35; the intro still calls them level-30 beta builds)", "url": "https://www.warcrafttavern.com/forever/guides/shaman-leveling/", "published": "not shown", "forever": true},
     {"id": "S10", "title": "Blizzard forums - WoW: Forever Hotfixes, November 10, 2026 entry (thread post #6 by Kaivax)", "url": "https://us.forums.blizzard.com/en/wow/t/2403040/6", "published": "2026-11-11", "forever": true}
   ],
   "talents": [

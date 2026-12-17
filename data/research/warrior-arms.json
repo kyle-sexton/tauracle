@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-14",
+  "asOf": "2026-12-16",
   "class": "WARRIOR",
   "spec": "Arms",
   "sources": [
@@ -47,7 +47,7 @@
     },
     {
       "id": "S9",
-      "title": "Warcraft Tavern - Warrior Leveling Guide; builds written for the level-30 beta",
+      "title": "Warcraft Tavern - Warrior Leveling Guide; level-60 builds now (Arms 32/19/0, Fury 11/40/0, Protection 1/15/35), shown as images only",
       "url": "https://www.warcrafttavern.com/forever/guides/warrior-leveling/",
       "published": "not shown",
       "forever": true
@@ -546,8 +546,8 @@
       "source": "S13"
     },
     {
-      "text": "The Legacy system Talented points can unlock talents up to 5 levels earlier.",
-      "source": "S9"
+      "text": "Legacy perks: Thrill of Adventure helps leveling most; Talented is very strong but needs 5 points in Well Rested first, so S1 advises it only with about 7 Legacy points to spend.",
+      "source": "S1"
     },
     {
       "text": "First Aid is the one profession S1 calls mandatory for Warrior. Cooking (Well Fed gives +5% kill XP; Basic Campfire Kit) should always be taken. Leatherworking camp tent is best for pure XP; Blacksmithing (sharpening stones, Sharpening Wheel Strength buff) or Skinning (Camp Chair +2% crit) are strong for Warriors.",
@@ -581,7 +581,7 @@
       "sides": [
         "S1 and S2: order used here (Improved Charge 17-18, no Anger Management, Fury filler Cruelty/Unbridled Wrath/Enrage/Piercing Howl/Reckless Swings/Lingering Rage 2).",
         "S5: Improved Rend 10-12, Improved Overpower 15-16, Improved Charge done by 18, Anger Management at 22 (needs Improved Tactical Mastery 3), Spearing Strike 25, Sweeping Strikes 30, Bloodthrill 31-32, Weaponmaster 33-34 then 37-39, Improved Slam 35-36, Mortal Strike 40, Lingering Rage 46-50, Reckless Swings 56, Improved Bloodrage 2 by 58. S5 prose does not give every level.",
-        "S9 (level-30 beta): prefers Bloodthrill before Weaponmaster; Improved Tactical Mastery is an option instead of Deflection."
+        "S9 (32/19/0 at level 60, order not given): calls Bloodthrill the talent that truly enables Arms; Improved Tactical Mastery is an option instead of Deflection, and skipping Spearing Strike maxes Two-Handed Weapon Specialization earlier."
       ]
     },
     {
