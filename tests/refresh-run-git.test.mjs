@@ -724,13 +724,14 @@ test('a work branch whose last commit is not tested yet sends nothing and raises
   const c = await checkout(t, {});
   edited(c, '{"1":{}}\n');
   assert.equal((await c.night('2026-12-04')).code, 0);
-  await person(c, 'main', { 'tools/other.mjs': '//\n' });
+  await person(c, 'main', { 'data/overrides/mobs.json': '{"by":"a person"}\n' });
   await c.git('fetch', '-q', 'origin', 'main');
   await c.git('merge', '-q', '--no-edit', 'origin/main');
   await c.git('push', '-q', 'origin', W);
   const before = await mainHead(c);
-  const { code, log } = await c.night('2026-12-05');
+  const { code, log } = await c.night('2026-12-05', '05:00', { game: () => true });
   assert.deepEqual([code, await mainHead(c)], [0, before], log);
+  assert.match(log, /main waits: the last tested commit does not hold all of main yet/);
 });
 
 test('data a person takes back on main in the moment after it landed stays out', async (t) => {
@@ -738,7 +739,9 @@ test('data a person takes back on main in the moment after it landed stays out',
   const c = await checkout(t, does);
   edited(c, '{"bad":{}}\n');
   does.onMerged = async () => { does.onMerged = undefined; await person(c, 'main', { [QUESTS]: '{}\n' }); };
-  await c.night('2026-12-04');
+  const first = await c.night('2026-12-04');
+  assert.equal(first.code, 1);
+  assert.match(first.issue, /main is not merged back into feat\/x: main is not at the commit the data landed as/);
   for (const day of ['2026-12-05', '2026-12-06']) {
     const { code, issue, log } = await c.night(day);
     assert.deepEqual([code, await c.onMain(QUESTS)], [1, '{}'], log);
@@ -773,6 +776,22 @@ test('GitHub naming the merge commit late changes nothing, and never naming it i
   const { code, issue } = await c.night('2026-12-05');
   assert.deepEqual([code, await c.onMain(QUESTS)], [1, '{"2":{}}']);
   assert.match(issue, /main is not merged back into feat\/x/);
+});
+
+test('a commit made in this checkout while the data landed is kept, and main is not merged over it', async (t) => {
+  const does = {};
+  const c = await checkout(t, does);
+  edited(c, '{"1":{}}\n');
+  let mine;
+  does.onWatch = async () => {
+    does.onWatch = undefined;
+    write(`${c.repo}/tools/route.mjs`, '// mine\n');
+    await c.git('commit', '-qam', 'mine');
+    mine = await c.head();
+  };
+  const { code, issue } = await c.night('2026-12-04');
+  assert.deepEqual([code, await c.head(), await c.onOrigin('tools/route.mjs')], [1, mine, '// v0']);
+  assert.match(issue, /main is not merged back into feat\/x: feat\/x is not at the tested commit here/);
 });
 
 test('data lands and main comes back into the work branch also while the game runs', async (t) => {
