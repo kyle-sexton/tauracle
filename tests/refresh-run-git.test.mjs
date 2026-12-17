@@ -684,6 +684,25 @@ test('landed data a person reverts stays out, also when main then looks as it di
   }
 });
 
+for (const [how, deliver] of [
+  ['two nights landed', async (c, text, day) => { edited(c, text); assert.equal((await c.night(day)).code, 0); }],
+  ['two squash merges brought, not merged back', async (c, text, day) => { await commitAll(c, text, day); await squashOnly(c); }],
+]) {
+  test(`a rollback on main to the first of two versions ${how} stays`, async (t) => {
+    const c = await checkout(t, {});
+    await deliver(c, table({ b: 1 }), '2026-12-04');
+    await deliver(c, table({ b: 1, k: 1 }), '2026-12-05');
+    assert.equal(await c.onMain(QUESTS), table({ b: 1, k: 1 }).trim());
+    await person(c, 'main', { [QUESTS]: table({ b: 1 }) });
+    for (const [day, text] of [['2026-12-06', table({ b: 1, k: 1 })], ['2026-12-07', table({ b: 2, k: 1 })]]) {
+      edited(c, text);
+      const { code, issue, log } = await c.night(day);
+      assert.deepEqual([code, await c.onMain(QUESTS)], [1, table({ b: 1 }).trim()], log);
+      assert.match(issue, /`\w{7,} person`/);
+    }
+  });
+}
+
 test('a squash merge of the work branch holds the data until main is merged back, then all of it lands', async (t) => {
   const c = await checkout(t, {});
   await commitAll(c, table({ a: 1 }), 'one');
