@@ -31,8 +31,9 @@ export function parseRaw(text) {
  *  always newer on `source`, and nothing a person did on main is undone. Left out are the files an unmerged commit changed
  *  together with code, and the route audit's known holds (`holdsDir`) while any code is unmerged, since they belong to
  *  that code.
- *  Returns { outcome: 'skipped' | 'current' | 'merged' | 'held', why?, url?, apart? }; `apart` lists the commits main has
- *  and workBranch lacks. Nothing merges unless the tests ran on the very commit and passed. */
+ *  Returns { outcome: 'skipped' | 'current' | 'merged' | 'held', why?, url?, apart? }. `why` with 'merged' tells why the join
+ *  failed; `apart` lists the commits main has and workBranch lacks. Nothing merges unless the tests ran on the very commit
+ *  and passed. */
 export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLane, dropRemote, sleep, join, workBranch, source, holdsDir, date, trailers }) {
   const held = (why, url) => { log('main', `failed: ${why}${url ? `; ${url} stays open` : ''}`); return { outcome: 'held', why, url }; };
   const isData = under([...DATA_PATHS, holdsDir]);
@@ -107,10 +108,9 @@ export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLan
   const merged = await gh(['pr', 'merge', url, '--squash', '--delete-branch', '--match-head-commit', sha]);
   if (merged.code) return held(`the merge was refused (exit=${merged.code}) ${lastLine(merged)}`, url);
   log('main', `merged ${url}`);
-  const commit = (await gh(['pr', 'view', url, '--json', 'mergeCommit', '--jq', '.mergeCommit.oid'])).stdout.trim();
-  const apart = await join(commit);
-  if (apart) log('main', `is not part of ${workBranch} yet: ${apart}`);
-  return { outcome: 'merged', url };
+  const apart = await join(await mergeCommit({ gh, sleep, url }));
+  if (apart) log('main', `failed: main is not merged back into ${workBranch}: ${apart}`);
+  return { outcome: 'merged', url, why: apart ?? undefined };
 }
 
 /** The commits of `source` that main holds under another id: a squash merge leaves main a commit with the very tree of the
@@ -145,6 +145,16 @@ async function changedWithCode({ git, source, isData }) {
     if (!files.every(isData)) for (const f of files.filter(isData)) found.add(f);
   }
   return found;
+}
+
+/** The commit a merged pull request left on main, or '' when GitHub does not name it after some tries. */
+async function mergeCommit({ gh, sleep, url }) {
+  for (let n = 0; n < RUN_LOOKUPS; n += 1) {
+    const r = await gh(['pr', 'view', url, '--json', 'mergeCommit', '--jq', '.mergeCommit.oid']);
+    if (!r.code && r.stdout.trim()) return r.stdout.trim();
+    await sleep(RUN_LOOKUP_MS);
+  }
+  return '';
 }
 
 async function testRun({ gh, sleep, branch, sha }) {
