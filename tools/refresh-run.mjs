@@ -1152,17 +1152,43 @@ export async function runRefresh(deps = {}) {
     return landed.tests && { entry, tests: landed.tests };
   };
 
-  /** Puts the pushed data on main (refresh-main.mjs); what keeps it off fails the run and is named on the issue. */
+  /** Merges main back into workBranch here and pushes it, so that workBranch's own pull request does not conflict with the
+   *  data main just got. Only a merge that leaves every file as the tested commit has it counts as tested. */
+  const takeMain = async () => {
+    const wait = await mergeWaits();
+    if (wait) { log('main', `waits to come back into ${workBranch}: ${wait}`); return; }
+    const fetched = await git(['fetch', 'origin', 'main']);
+    if (fetched.code || !(await isTested())) { log('main', `is not merged back into ${workBranch}: ${fetched.code ? `fetch exit=${fetched.code}` : 'its last commit is not tested'}`); return; }
+    const before = await headCommit();
+    const how = await mergeBranch('origin/main');
+    if (!how) { log('main', `is not merged back into ${workBranch}`); return; }
+    if ((await git(['diff', '--quiet', before, 'HEAD'])).code) { log('main', `has more than ${workBranch}; ${await backTo(before)}`); return; }
+    await passed();
+    log('main', `merged back into ${workBranch} (${how})`);
+    await push();
+  };
+  /** Puts the tested and pushed data on main (refresh-main.mjs); what keeps it off fails the run and is named on the issue. */
   const landMain = async () => {
     const gh = (args, { timeout = HOUR } = {}) => run('gh', [...args, '--repo', issueRepo], { cwd: repo, timeout: within(timeout) });
-    const dropLane = async ({ branch, worktree }) => { await dropWorktree(worktree); await dropBranch(branch); };
+    const dropLane = async ({ branch, worktree }) => {
+      const removed = await git(['worktree', 'remove', '--force', worktree]);
+      const deleted = await git(['branch', '-D', branch]);
+      log('cleanup', `${branch} worktree remove exit=${removed.code}, branch exit=${deleted.code}`);
+    };
+    const dropRemote = async (branch) => {
+      const r = await run('gh', ['api', '--method', 'DELETE', `repos/${issueRepo}/git/refs/heads/${branch}`], { cwd: repo, timeout: within(HOUR) });
+      log('cleanup', `${branch} on origin exit=${r.code}`);
+    };
+    const time = now().toISOString().slice(11, 16).replace(':', '');
     const landed = await landOnMain({
-      git, gitIn, gh, log, openLane, dropLane, sleep, workBranch, holdsDir: KNOWN_DIR, date: day(), trailers: trailers(),
+      git, gitIn, gh, log, dropLane, dropRemote, sleep, workBranch, source: readLedger(ctx.ledgerPath).tested, holdsDir: KNOWN_DIR, date: day(), trailers: trailers(),
+      openLane: () => openLane(`-main-${time}`, 'origin/main'),
       prepare: (worktree) => prepareWorktree(worktree, repo),
     });
-    if (landed.outcome !== 'held') return;
-    fail('main');
-    notes.push(`Tonight's data is not on main: ${landed.why}${landed.url ? ` (${landed.url})` : ''}. The next run tries again with all that main lacks.`);
+    if (landed.outcome === 'held') notes.push(`Tonight's data is not on main: ${landed.why}${landed.url ? ` (${landed.url})` : ''}. The next run tries again with all that main lacks.`);
+    if (landed.foreign?.length) notes.push(`Main has its own version of ${landed.foreign.map((f) => `\`${f}\``).join(', ')}, which ${workBranch} never had; the run leaves it alone. Merge main into ${workBranch} to settle it.`);
+    if (landed.outcome === 'held' || landed.foreign?.length) fail('main');
+    if (landed.outcome === 'merged') await takeMain();
   };
 
   const finish = async (installed) => {
@@ -1171,6 +1197,7 @@ export async function runRefresh(deps = {}) {
       await record(ctx, { installed });
       log('record', `installed=${installed}`);
     });
+    await part('main', landMain);
     await notify();
   };
 
@@ -1241,7 +1268,6 @@ export async function runRefresh(deps = {}) {
     notes.push(`\`${earlier.pendingMerge.branch}\`, tested by an earlier run, still waits: ${waited.why}.`);
   }
 
-  await part('main', landMain);
   await finish(installed);
 
   if (gameWaits && await part('game', () => waitForGame(deadline - HOUR - REPAIR_MS))) {
@@ -1251,7 +1277,6 @@ export async function runRefresh(deps = {}) {
     if (!installed) installed = await part('build', install) === true;
     await part('merge', landWaiting);
     await part('settle', () => settle([]));
-    await part('main', landMain);
     await finish(installed);
   }
   log('done', `code=${code}`);
