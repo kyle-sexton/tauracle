@@ -116,7 +116,7 @@ async function squashed({ git, source }) {
   const found = [];
   for (const [commit, tree] of await pairs(source, '--not', 'origin/main')) {
     for (const squash of onMain.get(tree) ?? []) {
-      if ((await git(['merge-base', '--is-ancestor', squash, commit])).code) { found.push(commit); break; }
+      if ((await git(['merge-base', '--is-ancestor', squash, commit])).code === 1) { found.push(commit); break; }
     }
   }
   return found;
