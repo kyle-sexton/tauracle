@@ -649,6 +649,24 @@ test('main comes back into the work branch once the game that was running when i
   await c.gitIn(c.origin, 'merge-base', '--is-ancestor', 'main', W);
 });
 
+test('taking code and data back out together does not put the old data on main while the code stays there', async (t) => {
+  const c = await checkout(t, {});
+  write(`${c.repo}/tools/route.mjs`, '// reads a new field\n');
+  edited(c, '{"new":"field"}\n');
+  await c.git('commit', '-qam', 'code and data');
+  await c.git('push', '-q', 'origin', W);
+  await squashWork(c);
+  write(`${c.repo}/tools/route.mjs`, '// v0\n');
+  edited(c, '{}\n');
+  await c.git('commit', '-qam', 'both taken back out');
+  await c.git('push', '-q', 'origin', W);
+  write(c.ctx.ledgerPath, { tested: await c.head() });
+  const { code, log } = await c.night('2026-12-04');
+  assert.equal(code, 0, log);
+  assert.deepEqual([await c.onMain(QUESTS), await c.onMain('tools/route.mjs')], ['{"new":"field"}', '// reads a new field'], log);
+  assert.match(log, /quests\.json waits for the code it changed with/);
+});
+
 test('a second run on one day lands what the first could not', async (t) => {
   const does = { checks: () => 'failure' };
   const c = await checkout(t, does);

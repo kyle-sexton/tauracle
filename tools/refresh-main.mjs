@@ -107,10 +107,19 @@ export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLan
 }
 
 /** The commits of `source` that main holds under another id: a squash merge leaves main a commit with the very tree of the
- *  commit it merged, and with it all that commit's history. */
+ *  commit it merged, and with it all that commit's history. A commit made on top of that main commit only went back to its
+ *  state, so it is none of them. */
 async function squashed({ git, source }) {
-  const onMain = new Set(lines(await git(['log', '--first-parent', '--format=%T', 'origin/main'])));
-  return lines(await git(['log', '--format=%H %T', source, '--not', 'origin/main'])).map((l) => l.split(' ')).filter(([, tree]) => onMain.has(tree)).map(([commit]) => commit);
+  const pairs = async (...range) => lines(await git(['log', '--format=%H %T', ...range])).map((l) => l.split(' '));
+  const onMain = new Map();
+  for (const [commit, tree] of await pairs('--first-parent', 'origin/main')) onMain.set(tree, [...(onMain.get(tree) ?? []), commit]);
+  const found = [];
+  for (const [commit, tree] of await pairs(source, '--not', 'origin/main')) {
+    for (const squash of onMain.get(tree) ?? []) {
+      if ((await git(['merge-base', '--is-ancestor', squash, commit])).code) { found.push(commit); break; }
+    }
+  }
+  return found;
 }
 
 /** The data files that commits main lacks changed together with code. */
