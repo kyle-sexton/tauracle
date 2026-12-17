@@ -86,6 +86,7 @@ async function checkout(t, does) {
       Object.assign(pull, { branch: after('--head'), body: after('--body') });
       return ok(`${URL}\n`);
     }
+    if (what === 'pr' && verb === 'view') return ok(pull.mergeCommit);
     if (what === 'run') {
       const sha = await gitIn(origin, 'rev-parse', pull.branch);
       const conclusion = does.checks ? does.checks(sha) : 'success';
@@ -98,6 +99,7 @@ async function checkout(t, does) {
       if (does.mergeRefused || after('--match-head-commit') !== sha) return { ...OK, code: 1, stderr: 'merge refused' };
       const squashed = await gitIn(origin, 'commit-tree', `${sha}^{tree}`, '-p', 'main', '-m', 'squash');
       await gitIn(origin, 'update-ref', 'refs/heads/main', squashed);
+      pull.mergeCommit = squashed;
       await gitIn(origin, 'update-ref', '-d', `refs/heads/${pull.branch}`);
       await does.onMerged?.();
       return ok();
@@ -620,7 +622,7 @@ for (const [what, files] of Object.entries(DIFFERS)) {
       edited(c, text);
       const { code, issue, log } = await c.night(day);
       assert.deepEqual([code, await mainHead(c)], [1, theirs], log);
-      assert.match(issue, /No nightly data goes to main until this is settled: main has a change of its own: \w{7,} person/);
+      assert.match(issue, /No nightly data goes to main until main is merged into feat\/x, .*`\w{7,} person`/);
       assert.equal(await c.git('status', '--porcelain'), '');
     }
     await c.git('fetch', '-q', 'origin', 'main');
@@ -658,21 +660,40 @@ test('one row a person takes back on main out of a squash merge stays out, thoug
     const { code, issue, log } = await c.night(day);
     assert.equal(code, 1, log);
     assert.equal(await c.onMain(QUESTS), table({ b: 1 }).trim());
-    assert.match(issue, /main has a change of its own: \w{7,} person/);
+    assert.match(issue, /`\w{7,} person`, `\w{7,} squash of the work branch`/);
   }
 });
 
-test('ordinary squash merges never stop the data, also two in a row and with newer data on the same rows', async (t) => {
+test('landed data a person reverts stays out, also when main then looks as it did after an earlier squash merge', async (t) => {
+  const c = await checkout(t, {});
+  await commitAll(c, table({ a: 1 }), 'one');
+  await squashWork(c);
+  await c.git('push', '-q', 'origin', W);
+  edited(c, table({ a: 1, k: 1 }));
+  assert.equal((await c.night('2026-12-04')).code, 0);
+  assert.equal(await c.onMain(QUESTS), table({ a: 1, k: 1 }).trim());
+  await person(c, 'main', { [QUESTS]: table({ a: 1 }) });
+  for (const [day, text] of [['2026-12-05', table({ a: 1, k: 1 })], ['2026-12-06', table({ a: 2, k: 1 })]]) {
+    edited(c, text);
+    const { code, log } = await c.night(day);
+    assert.deepEqual([code, await c.onMain(QUESTS)], [1, table({ a: 1 }).trim()], log);
+  }
+});
+
+test('a squash merge of the work branch holds the data until main is merged back, then all of it lands', async (t) => {
   const c = await checkout(t, {});
   await commitAll(c, table({ a: 1 }), 'one');
   await squashOnly(c);
-  await commitAll(c, table({ a: 2 }), 'two');
-  await commitAll(c, table({ a: 1 }), 'back to one');
-  await squashOnly(c);
+  edited(c, table({ a: 2 }));
+  const held = await c.night('2026-12-04');
+  assert.equal(held.code, 1);
+  assert.match(held.issue, /`\w{7,} squash of the work branch`/);
+  await c.git('fetch', '-q', 'origin', 'main');
+  await c.git('merge', '-q', '--no-edit', '-X', 'ours', 'origin/main');
+  await c.git('push', '-q', 'origin', W);
   edited(c, table({ a: 3 }));
-  const first = await c.night('2026-12-04');
-  assert.equal(first.code, 0, first.log);
-  assert.equal(await c.onMain(QUESTS), table({ a: 3 }).trim());
+  const { code, log } = await c.night('2026-12-05');
+  assert.deepEqual([code, await c.onMain(QUESTS)], [0, table({ a: 3 }).trim()], log);
   await c.gitIn(c.origin, 'merge-base', '--is-ancestor', 'main', W);
 });
 
@@ -698,7 +719,7 @@ test('data a person takes back on main in the moment after it landed stays out',
   for (const day of ['2026-12-05', '2026-12-06']) {
     const { code, issue, log } = await c.night(day);
     assert.deepEqual([code, await c.onMain(QUESTS)], [1, '{}'], log);
-    assert.match(issue, /No nightly data goes to main until this is settled/);
+    assert.match(issue, /No nightly data goes to main until main is merged into feat\/x/);
   }
 });
 

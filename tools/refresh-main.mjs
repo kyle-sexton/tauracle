@@ -25,27 +25,31 @@ export function parseRaw(text) {
   return out;
 }
 
-/** Puts the data of the pushed commit this run tested (`tested()`) that origin/main lacks onto main: a branch from main
- *  holding only those files, a pull request, the online tests, then a squash merge. Main has to be part of that
- *  commit's history first (`takeMain`), so that whatever differs is newer there and nothing main got another way is
- *  undone. Left out are the files an unmerged commit changed together with code, and the route audit's known holds
- *  (`holdsDir`) while any code is unmerged, since they belong to that code.
- *  Returns { outcome: 'skipped' | 'current' | 'merged' | 'held', why?, url?, own? }; nothing merges unless the tests ran on the
- *  very commit and passed. */
-export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLane, dropRemote, sleep, takeMain, workBranch, tested, holdsDir, date, trailers }) {
+/** Puts the data of `source`, the pushed commit this run tested, that origin/main lacks onto main: a branch from main
+ *  holding only those files, a pull request, the online tests, then a squash merge, which `join(commit)` makes part of
+ *  workBranch at once. Nothing is sent while main has a commit workBranch lacks, whoever made it: what differs is then
+ *  always newer on `source`, and nothing a person did on main is undone. Left out are the files an unmerged commit changed
+ *  together with code, and the route audit's known holds (`holdsDir`) while any code is unmerged, since they belong to
+ *  that code.
+ *  Returns { outcome: 'skipped' | 'current' | 'merged' | 'held', why?, url?, apart? }; `apart` lists the commits main has
+ *  and workBranch lacks. Nothing merges unless the tests ran on the very commit and passed. */
+export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLane, dropRemote, sleep, join, workBranch, source, holdsDir, date, trailers }) {
   const held = (why, url) => { log('main', `failed: ${why}${url ? `; ${url} stays open` : ''}`); return { outcome: 'held', why, url }; };
   const isData = under([...DATA_PATHS, holdsDir]);
-  const apart = await takeMain();
-  if (apart?.own) return { ...held(apart.why), own: true };
-  if (apart) { log('main', `waits: ${apart.why}`); return { outcome: 'skipped' }; }
-  const source = tested();
-  if (!source || (await git(['merge-base', '--is-ancestor', source, `origin/${workBranch}`])).code) {
+  const isPartOf = async (a, b) => (await git(['merge-base', '--is-ancestor', a, b])).code === 0;
+  const fetched = await git(['fetch', 'origin', 'main']);
+  if (fetched.code) return held(`main is not fetched (exit=${fetched.code})`);
+  if (!(await isPartOf('origin/main', `origin/${workBranch}`))) {
+    const apart = lines(await git(['log', '--first-parent', '--format=%h %s', `origin/${workBranch}..origin/main`]));
+    return { ...held(`main has ${apart.length} commit(s) ${workBranch} lacks`), apart };
+  }
+  if (!source || !(await isPartOf(source, `origin/${workBranch}`))) {
     log('main', `skipped: no tested commit is on origin/${workBranch}`);
     return { outcome: 'skipped' };
   }
   const compared = await git(['diff', '--raw', '-z', '--no-abbrev', '--no-renames', 'origin/main', source]);
   if (compared.code) return held(`the tested commit is not compared with main (exit=${compared.code})`);
-  if ((await git(['merge-base', '--is-ancestor', 'origin/main', source])).code) {
+  if (!(await isPartOf('origin/main', source))) {
     log('main', 'waits: the last tested commit does not hold all of main yet');
     return { outcome: 'skipped' };
   }
@@ -103,32 +107,10 @@ export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLan
   const merged = await gh(['pr', 'merge', url, '--squash', '--delete-branch', '--match-head-commit', sha]);
   if (merged.code) return held(`the merge was refused (exit=${merged.code}) ${lastLine(merged)}`, url);
   log('main', `merged ${url}`);
-  const after = await takeMain();
-  if (after) log('main', `waits: ${after.why}`);
+  const commit = (await gh(['pr', 'view', url, '--json', 'mergeCommit', '--jq', '.mergeCommit.oid'])).stdout.trim();
+  const apart = await join(commit);
+  if (apart) log('main', `is not part of ${workBranch} yet: ${apart}`);
   return { outcome: 'merged', url };
-}
-
-/** The oldest commit main got since it last met `work` that did not come from `work`, or null. One that did is a squash
- *  merge, with the very tree of a commit of `work` newer than the one merged before it (the oldest such, so that later
- *  merges still find theirs), or a landing of data, with every file it changed as `work` has it now. */
-export async function ownCommit({ git, work }) {
-  const met = (await git(['merge-base', work, 'origin/main'])).stdout.trim();
-  const theirs = lines(await git(['log', '--first-parent', '--reverse', '--format=%H %T', `${met}..origin/main`])).map((l) => l.split(' '));
-  const ours = lines(await git(['log', '--reverse', '--topo-order', '--format=%H %T', `${met}..${work}`])).map((l) => l.split(' '));
-  let last = null;
-  const isNewer = async (commit) => !last || (commit !== last && (await git(['merge-base', '--is-ancestor', last, commit])).code === 0);
-  const squashOf = async (tree) => {
-    for (const [commit, its] of ours) if (its === tree && await isNewer(commit)) return commit;
-    return null;
-  };
-  for (const [commit, tree] of theirs) {
-    const merged = await squashOf(tree);
-    if (merged) { last = merged; continue; }
-    const { stdout } = await git(['diff', '-z', '--name-only', '--no-renames', `${commit}^1`, commit]);
-    const files = stdout.split('\0').filter(Boolean);
-    if (files.length && (await git(['diff', '--quiet', commit, work, '--', ...files])).code) return commit;
-  }
-  return null;
 }
 
 /** The commits of `source` that main holds under another id: a squash merge leaves main a commit with the very tree of the

@@ -10,7 +10,7 @@ import { DATA_ADDON } from './data.mjs';
 import { pickResearch } from './plan.mjs';
 import { FACTIONS } from './route.mjs';
 import { claudeArgs, claudeEnv, claudeText, fill, fillPrompt, protectedFiles, repairArgs, researchReport, reviewArgs, reviewVerdict, withoutPageText } from './refresh-claude.mjs';
-import { landData, ownCommit } from './refresh-main.mjs';
+import { landData } from './refresh-main.mjs';
 import { runProcess } from './process.mjs';
 import { liveOptions, retryBusy, withLock, writeAtomic } from './web.mjs';
 import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
@@ -1152,20 +1152,17 @@ export async function runRefresh(deps = {}) {
     return landed.tests && { entry, tests: landed.tests };
   };
 
-  /** Makes main part of workBranch's history and pushes that, or tells why not: { why, own } with `own` when main has a change
-   *  of its own (ownCommit). The merge commit has the very files of the tested commit under it, so it counts as tested, and
-   *  it is made without touching a file, also while the game runs. */
-  const takeMain = async () => {
+  /** Makes `landed`, the commit main just got from this run's data, part of workBranch and pushes that, or tells why not. Only
+   *  while main is that very commit and workBranch here is the commit the data came from: the merge then has the files of
+   *  that tested commit, and it is made without touching one, also while the game runs. */
+  const joinMain = async (landed) => {
+    const { tested } = readLedger(ctx.ledgerPath);
     const fetched = await git(['fetch', 'origin', 'main']);
-    if (fetched.code) return { why: `main is not fetched (exit=${fetched.code})` };
-    if (!(await git(['merge-base', '--is-ancestor', 'origin/main', workBranch])).code) return null;
-    const tip = await headCommit();
-    if (await headBranch() !== workBranch || !tip || tip !== readLedger(ctx.ledgerPath).tested) return { why: `${workBranch} is not checked out here with its last commit tested` };
-    const own = await ownCommit({ git, work: tip });
-    if (own) return { why: `main has a change of its own: ${(await git(['log', '-1', '--format=%h %s', own])).stdout.trim()}`, own: true };
-    const made = await git(['commit-tree', `${tip}^{tree}`, '-p', tip, '-p', 'origin/main', '-m', `chore: merge main into ${workBranch}`]);
+    if (fetched.code || !landed || await commitOf('origin/main') !== landed) return 'main is not at the commit the data landed as';
+    if (await headBranch() !== workBranch || await headCommit() !== tested) return `${workBranch} is not at the tested commit here`;
+    const made = await git(['commit-tree', `${tested}^{tree}`, '-p', tested, '-p', landed, '-m', `chore: merge main into ${workBranch}`]);
     const taken = made.code ? made : await git(['merge', '--ff-only', made.stdout.trim()]);
-    if (taken.code) { failTail(taken); return { why: `main is not merged into ${workBranch} (exit=${taken.code})` }; }
+    if (taken.code) { failTail(taken); return `the merge failed (exit=${taken.code})`; }
     await passed();
     log('main', `is part of ${workBranch} again`);
     await push();
@@ -1185,13 +1182,13 @@ export async function runRefresh(deps = {}) {
     };
     const time = now().toISOString().slice(11, 16).replace(':', '');
     const landed = await landOnMain({
-      git, gitIn, gh, log, dropLane, dropRemote, sleep, takeMain, workBranch, tested: () => readLedger(ctx.ledgerPath).tested, holdsDir: KNOWN_DIR, date: day(), trailers: trailers(),
+      git, gitIn, gh, log, dropLane, dropRemote, sleep, join: joinMain, workBranch, source: readLedger(ctx.ledgerPath).tested, holdsDir: KNOWN_DIR, date: day(), trailers: trailers(),
       openLane: () => openLane(`-main-${time}`, 'origin/main'),
       prepare: (worktree) => prepareWorktree(worktree, repo),
     });
     if (landed.outcome !== 'held') return;
     fail('main');
-    notes.push(landed.own ? `No nightly data goes to main until this is settled: ${landed.why}. Merge main into ${workBranch} and look at the files that commit changed: put main's version there to keep it, or ${workBranch}'s to replace it.`
+    notes.push(landed.apart ? `No nightly data goes to main until main is merged into ${workBranch}, where these commits of main are missing: ${landed.apart.map((c) => `\`${c}\``).join(', ')}. A merge may keep ${workBranch}'s version of a file that was taken back on main: put main's version there to keep it, and fix its source too, or a later run writes the same data again.`
       : `Tonight's data is not on main: ${landed.why}${landed.url ? ` (${landed.url})` : ''}. The next run tries again with all that main lacks.`);
   };
 
