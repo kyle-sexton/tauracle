@@ -10,6 +10,7 @@ import { DATA_ADDON } from './data.mjs';
 import { pickResearch } from './plan.mjs';
 import { FACTIONS } from './route.mjs';
 import { claudeArgs, claudeEnv, claudeText, fill, fillPrompt, protectedFiles, repairArgs, researchReport, reviewArgs, reviewVerdict, withoutPageText } from './refresh-claude.mjs';
+import { landData } from './refresh-main.mjs';
 import { runProcess } from './process.mjs';
 import { liveOptions, retryBusy, withLock, writeAtomic } from './web.mjs';
 import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
@@ -361,6 +362,8 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  With the game running, whatever needs it closed waits until it is, as long as the run has time left.
  *  Record writes the installed versions only when vendor.mjs, route.mjs and plan.mjs ran clean.
  *  Only a commit npm test passed on in this checkout is pushed (the ledger's `tested`).
+ *  Last, the pushed data main lacks goes there by a pull request of its own, merged once the online tests pass; no code
+ *  does (refresh-main.mjs).
  *  A push refused because someone else pushed takes their commits in, tests and pushes again. Any other refused push
  *  leaves pendingPush; the next run pushes once more, and if that is refused too it moves the unpushed commits to a local
  *  refresh/<date>-push branch and workBranch back to its upstream.
@@ -386,6 +389,8 @@ export async function runRefresh(deps = {}) {
     prepareWorktree = copyModules,
     prepareRepair = copyBuildInputs,
     issueRepo = ALERT_REPO,
+    sleep = pause,
+    landOnMain = landData,
     emit = () => {},
   } = deps;
   const now = ctx.now;
@@ -1147,6 +1152,19 @@ export async function runRefresh(deps = {}) {
     return landed.tests && { entry, tests: landed.tests };
   };
 
+  /** Puts the pushed data on main (refresh-main.mjs); what keeps it off fails the run and is named on the issue. */
+  const landMain = async () => {
+    const gh = (args, { timeout = HOUR } = {}) => run('gh', [...args, '--repo', issueRepo], { cwd: repo, timeout: within(timeout) });
+    const dropLane = async ({ branch, worktree }) => { await dropWorktree(worktree); await dropBranch(branch); };
+    const landed = await landOnMain({
+      git, gitIn, gh, log, openLane, dropLane, sleep, workBranch, holdsDir: KNOWN_DIR, date: day(), trailers: trailers(),
+      prepare: (worktree) => prepareWorktree(worktree, repo),
+    });
+    if (landed.outcome !== 'held') return;
+    fail('main');
+    notes.push(`Tonight's data is not on main: ${landed.why}${landed.url ? ` (${landed.url})` : ''}. The next run tries again with all that main lacks.`);
+  };
+
   const finish = async (installed) => {
     await part('mend', mendBuild);
     await part('record', async () => {
@@ -1223,6 +1241,7 @@ export async function runRefresh(deps = {}) {
     notes.push(`\`${earlier.pendingMerge.branch}\`, tested by an earlier run, still waits: ${waited.why}.`);
   }
 
+  await part('main', landMain);
   await finish(installed);
 
   if (gameWaits && await part('game', () => waitForGame(deadline - HOUR - REPAIR_MS))) {
@@ -1232,6 +1251,7 @@ export async function runRefresh(deps = {}) {
     if (!installed) installed = await part('build', install) === true;
     await part('merge', landWaiting);
     await part('settle', () => settle([]));
+    await part('main', landMain);
     await finish(installed);
   }
   log('done', `code=${code}`);

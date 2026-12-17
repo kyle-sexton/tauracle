@@ -39,7 +39,7 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
     claudeExtra: [],
     workBranch: 'feat/wow-forever-addon',
     fetchOptions: () => ({}),
-    prepareWorktree: () => {},
+    landOnMain: async () => ({ outcome: 'current' }), prepareWorktree: () => {},
     research: async () => [],
     run: async (file, args, opts = {}) => {
       const step = file === process.execPath ? basename(args[0]) : file === 'git' ? `git ${args.slice(2).join(' ')}` : file === 'npm' ? 'npm test' : file === 'gh' ? `gh ${args.join(' ')}` : 'claude';
