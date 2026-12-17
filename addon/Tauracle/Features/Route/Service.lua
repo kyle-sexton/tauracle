@@ -420,7 +420,7 @@ local function indoors() return api.Indoors and api.Indoors() or nil end
 local function legSeconds(yards, inside)
   local P, run = ns.RoutePace, Route.WALK_SPEED
   if not P then return yards / run end
-  return P.Seconds(yards, P:Live(run), run, inside)
+  return P.Seconds(yards, P:Live(run), run, inside, P.BUILDS[api.PlayerRaceFile and api.PlayerRaceFile()])
 end
 
 --- Where the route plans a step from: the player's world point with `zone` and `sub` (the sub-zone), or on a taxi the
