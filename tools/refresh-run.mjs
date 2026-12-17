@@ -1152,20 +1152,28 @@ export async function runRefresh(deps = {}) {
     return landed.tests && { entry, tests: landed.tests };
   };
 
-  /** Merges main back into workBranch here and pushes it, so that workBranch's own pull request does not conflict with the
-   *  data main just got. Only a merge that leaves every file as the tested commit has it counts as tested. */
+  /** Makes main part of workBranch's history and pushes that, or tells why not: { why, own } with `own` when main has changes
+   *  of its own, a file it changed and took back among them, which a merge would not show. The merge commit has the very files of the tested commit under it, so it counts as tested, and it is made
+   *  without touching a file, also while the game runs. */
   const takeMain = async () => {
-    const wait = await mergeWaits();
-    if (wait) { log('main', `waits to come back into ${workBranch}: ${wait}`); return; }
     const fetched = await git(['fetch', 'origin', 'main']);
-    if (fetched.code || !(await isTested())) { log('main', `is not merged back into ${workBranch}: ${fetched.code ? `fetch exit=${fetched.code}` : 'its last commit is not tested'}`); return; }
-    const before = await headCommit();
-    const how = await mergeBranch('origin/main');
-    if (!how) { log('main', `is not merged back into ${workBranch}`); return; }
-    if ((await git(['diff', '--quiet', before, 'HEAD'])).code) { log('main', `has more than ${workBranch}; ${await backTo(before)}`); return; }
+    if (fetched.code) return { why: `main is not fetched (exit=${fetched.code})` };
+    if (!(await git(['merge-base', '--is-ancestor', 'origin/main', workBranch])).code) return null;
+    if (await headBranch() !== workBranch || !(await isTested())) return { why: `${workBranch} is not checked out here with its last commit tested` };
+    const files = (await git(['rev-parse', 'HEAD^{tree}'])).stdout.trim();
+    const together = await git(['merge-tree', '--write-tree', 'HEAD', 'origin/main']);
+    const met = (await git(['merge-base', 'HEAD', 'origin/main'])).stdout.trim();
+    const names = (r) => new Set(r.stdout.split('\0').filter(Boolean));
+    const changed = names(await git(['diff', '-z', '--name-only', '--no-renames', met, 'origin/main']));
+    const wentBack = [...names(await git(['log', '--first-parent', '-m', '-z', '--format=', '--name-only', '--no-renames', `${met}..origin/main`]))].some((f) => !changed.has(f));
+    if (together.code || together.stdout.trim() !== files || wentBack) return { why: `main has changes ${workBranch} lacks`, own: true };
+    const made = await git(['commit-tree', files, '-p', 'HEAD', '-p', 'origin/main', '-m', `chore: merge main into ${workBranch}`]);
+    const taken = made.code ? made : await git(['merge', '--ff-only', made.stdout.trim()]);
+    if (taken.code) { failTail(taken); return { why: `main is not merged into ${workBranch} (exit=${taken.code})` }; }
     await passed();
-    log('main', `merged back into ${workBranch} (${how})`);
+    log('main', `is part of ${workBranch} again`);
     await push();
+    return null;
   };
   /** Puts the tested and pushed data on main (refresh-main.mjs); what keeps it off fails the run and is named on the issue. */
   const landMain = async () => {
@@ -1181,15 +1189,14 @@ export async function runRefresh(deps = {}) {
     };
     const time = now().toISOString().slice(11, 16).replace(':', '');
     const landed = await landOnMain({
-      git, gitIn, gh, log, dropLane, dropRemote, sleep, workBranch, source: readLedger(ctx.ledgerPath).tested, holdsDir: KNOWN_DIR, date: day(), trailers: trailers(),
+      git, gitIn, gh, log, dropLane, dropRemote, sleep, takeMain, workBranch, tested: () => readLedger(ctx.ledgerPath).tested, holdsDir: KNOWN_DIR, date: day(), trailers: trailers(),
       openLane: () => openLane(`-main-${time}`, 'origin/main'),
       prepare: (worktree) => prepareWorktree(worktree, repo),
     });
-    if (landed.outcome === 'held') notes.push(`Tonight's data is not on main: ${landed.why}${landed.url ? ` (${landed.url})` : ''}. The next run tries again with all that main lacks.`);
-    if (landed.foreign?.length) notes.push(`Main has its own version of ${landed.foreign.map((f) => `\`${f}\``).join(', ')}, changed there since ${workBranch} last took main in; the run leaves it alone. Merge main into ${workBranch} to settle it.`);
-    if (landed.outcome === 'held' || landed.foreign?.length) fail('main');
-    const isBehind = landed.outcome === 'current' && (await git(['merge-base', '--is-ancestor', 'origin/main', workBranch])).code !== 0;
-    if (landed.outcome === 'merged' || isBehind) await takeMain();
+    if (landed.outcome !== 'held') return;
+    fail('main');
+    notes.push(landed.own ? `No nightly data goes to main until this is settled: ${landed.why}. Merge main into ${workBranch}: to keep main's version take its files there, to replace it keep ${workBranch}'s.`
+      : `Tonight's data is not on main: ${landed.why}${landed.url ? ` (${landed.url})` : ''}. The next run tries again with all that main lacks.`);
   };
 
   const finish = async (installed) => {

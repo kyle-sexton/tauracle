@@ -15,37 +15,37 @@ const lastLine = (r) => `${r.stderr || r.stdout}`.trim().split(/\r?\n/).at(-1) ?
 const lines = (r) => r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 const under = (paths) => (file) => paths.some((p) => file === p || file.startsWith(`${p}/`));
 
-/** The files `git diff --raw -z` lists: { file, mainMode, mode, mainBlob }. */
+/** The files `git diff --raw -z` lists, each with the `mode` it has on the newer side. */
 export function parseRaw(text) {
   const fields = text.split('\0');
   const out = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
-    const [mainMode, mode, mainBlob] = fields[i].replace(/^:/, '').split(' ');
-    out.push({ file: fields[i + 1], mainMode, mode, mainBlob });
+    out.push({ file: fields[i + 1], mode: fields[i].split(' ')[1] });
   }
   return out;
 }
 
-/** Puts the data of `source`, the pushed commit this run tested, that origin/main lacks onto main: a branch from main
- *  holding only those files, a pull request, the online tests, then a squash merge. Left out are
- *  - files main changed by itself since the two last met, a revert too (`foreign`, for a person to settle);
- *  - files an unmerged commit changed together with code, and the route audit's known holds (`holdsDir`) while any code is
- *    unmerged, since they belong to that code.
- *  Returns { outcome: 'skipped' | 'current' | 'merged' | 'held', why?, url?, foreign }; nothing merges unless the tests ran on the very
- *  commit and passed. */
-export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLane, dropRemote, sleep, workBranch, source, holdsDir, date, trailers }) {
-  let foreign = [];
-  const held = (why, url) => { log('main', `failed: ${why}${url ? `; ${url} stays open` : ''}`); return { outcome: 'held', why, url, foreign }; };
+/** Puts the data of the pushed commit this run tested (`tested()`) that origin/main lacks onto main: a branch from main
+ *  holding only those files, a pull request, the online tests, then a squash merge. Main has to be part of that
+ *  commit's history first (`takeMain`), so that whatever differs is newer there and nothing main got another way is
+ *  undone. Left out are the files an unmerged commit changed together with code, and the route audit's known holds
+ *  (`holdsDir`) while any code is unmerged, since they belong to that code.
+ *  Returns { outcome: 'skipped' | 'current' | 'merged' | 'held', why?, url?, own? }; nothing merges unless the tests ran on the
+ *  very commit and passed. */
+export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLane, dropRemote, sleep, takeMain, workBranch, tested, holdsDir, date, trailers }) {
+  const held = (why, url) => { log('main', `failed: ${why}${url ? `; ${url} stays open` : ''}`); return { outcome: 'held', why, url }; };
   const isData = under([...DATA_PATHS, holdsDir]);
+  const apart = await takeMain();
+  if (apart?.own) return { ...held(apart.why), own: true };
+  if (apart) { log('main', `waits: ${apart.why}`); return { outcome: 'skipped' }; }
+  const source = tested();
   if (!source || (await git(['merge-base', '--is-ancestor', source, `origin/${workBranch}`])).code) {
     log('main', `skipped: no tested commit is on origin/${workBranch}`);
-    return { outcome: 'skipped', foreign };
+    return { outcome: 'skipped' };
   }
-  const fetched = await git(['fetch', 'origin', 'main']);
-  if (fetched.code) return held(`main is not fetched (exit=${fetched.code})`);
   const compared = await git(['diff', '--raw', '-z', '--no-abbrev', '--no-renames', 'origin/main', source]);
-  const base = (await git(['merge-base', 'origin/main', source])).stdout.trim();
-  if (compared.code || !base) return held(`the tested commit is not compared with main (exit=${compared.code})`);
+  if (compared.code) return held(`the tested commit is not compared with main (exit=${compared.code})`);
+  if ((await git(['merge-base', '--is-ancestor', 'origin/main', source])).code) return held('main has changes the tested commit lacks');
   const changed = parseRaw(compared.stdout);
   const codeWaits = changed.some((c) => !isData(c.file));
   const withCode = codeWaits ? await changedWithCode({ git, source, isData }) : new Set();
@@ -53,18 +53,15 @@ export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLan
   for (const file of withCode) log('main', `${file} waits for the code it changed with`);
   const odd = wanted.filter((c) => !c.file.endsWith('.json') || ![PLAIN_FILE, ABSENT].includes(c.mode));
   if (odd.length) return held(`${odd.map((c) => c.file).join(', ')} is no plain data file`);
-  for (const c of wanted) if (!(await wasOnSource({ git, source, base, ...c }))) foreign.push(c.file);
-  if (foreign.length) log('main', `failed: main has its own ${foreign.join(', ')}; kept as it is`);
-  const files = wanted.map((c) => c.file).filter((f) => !foreign.includes(f));
+  const files = wanted.map((c) => c.file);
 
   const older = await gh(['pr', 'list', '--label', DATA_LABEL, '--state', 'open', '--base', 'main', '--json', 'number,isCrossRepository', '--jq', '.[] | select(.isCrossRepository | not) | .number']);
   if (older.code) return held(`the open data pull requests are not listed (exit=${older.code})`);
   const closeOlder = async (why) => { for (const number of lines(older)) await gh(['pr', 'close', number, '--delete-branch', '--comment', why]); };
   if (!files.length) {
-    const complete = !withCode.size && !foreign.length;
-    if (complete) await closeOlder('Main has this data by now.');
-    log('main', complete ? 'has the newest data' : 'gets nothing this run: what it lacks is named above');
-    return { outcome: 'current', foreign };
+    if (!withCode.size) await closeOlder('Main has this data by now.');
+    log('main', withCode.size ? 'gets nothing this run: what it lacks is named above' : 'has the newest data');
+    return { outcome: 'current' };
   }
 
   const lane = await openLane();
@@ -103,7 +100,9 @@ export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLan
   const merged = await gh(['pr', 'merge', url, '--squash', '--delete-branch', '--match-head-commit', sha]);
   if (merged.code) return held(`the merge was refused (exit=${merged.code}) ${lastLine(merged)}`, url);
   log('main', `merged ${url}`);
-  return { outcome: 'merged', url, foreign };
+  const after = await takeMain();
+  if (after) log('main', `waits: ${after.why}`);
+  return { outcome: 'merged', url };
 }
 
 /** The commits of `source` that main holds under another id: a squash merge leaves main a commit with the very tree of the
@@ -138,19 +137,6 @@ async function changedWithCode({ git, source, isData }) {
     if (!files.every(isData)) for (const f of files.filter(isData)) found.add(f);
   }
   return found;
-}
-
-/** Whether main has a file as it was at `base`, where the two last met, untouched since, or as `source` wrote it since. A
- *  version main had before and came back to does not count: that is a rollback. */
-async function wasOnSource({ git, source, base, file, mainMode, mainBlob }) {
-  if (mainMode === ABSENT) return (await git(['cat-file', '-e', `${base}:${file}`])).code !== 0;
-  const touched = lines(await git(['rev-list', '--first-parent', `${base}..origin/main`, '--', file]));
-  if (!touched.length) return true;
-  for (const commit of touched) {
-    if ((await git(['rev-parse', '-q', '--verify', `${commit}^1:${file}`])).stdout.trim() === mainBlob) return false;
-  }
-  const { stdout } = await git(['log', '-m', '--ancestry-path', '--format=', '--raw', '--no-abbrev', '--no-renames', `${base}..${source}`, '--', file]);
-  return stdout.split(/\r?\n/).some((l) => l.split(' ')[3] === mainBlob);
 }
 
 async function testRun({ gh, sleep, branch, sha }) {
