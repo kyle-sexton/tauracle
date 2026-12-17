@@ -10,6 +10,7 @@ import { DATA_ADDON } from './data.mjs';
 import { pickResearch } from './plan.mjs';
 import { FACTIONS } from './route.mjs';
 import { claudeArgs, claudeEnv, claudeText, fill, fillPrompt, protectedFiles, repairArgs, researchReport, reviewArgs, reviewVerdict, withoutPageText } from './refresh-claude.mjs';
+import { landData } from './refresh-main.mjs';
 import { runProcess } from './process.mjs';
 import { liveOptions, retryBusy, withLock, writeAtomic } from './web.mjs';
 import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
@@ -361,6 +362,8 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  With the game running, whatever needs it closed waits until it is, as long as the run has time left.
  *  Record writes the installed versions only when vendor.mjs, route.mjs and plan.mjs ran clean.
  *  Only a commit npm test passed on in this checkout is pushed (the ledger's `tested`).
+ *  Last, the pushed data main lacks goes there by a pull request of its own, merged once the online tests pass; no code
+ *  does (refresh-main.mjs).
  *  A push refused because someone else pushed takes their commits in, tests and pushes again. Any other refused push
  *  leaves pendingPush; the next run pushes once more, and if that is refused too it moves the unpushed commits to a local
  *  refresh/<date>-push branch and workBranch back to its upstream.
@@ -386,6 +389,8 @@ export async function runRefresh(deps = {}) {
     prepareWorktree = copyModules,
     prepareRepair = copyBuildInputs,
     issueRepo = ALERT_REPO,
+    sleep = pause,
+    landOnMain = landData,
     emit = () => {},
   } = deps;
   const now = ctx.now;
@@ -1147,12 +1152,58 @@ export async function runRefresh(deps = {}) {
     return landed.tests && { entry, tests: landed.tests };
   };
 
+  /** Makes `landed`, the commit main just got from this run's data, part of workBranch and pushes that, or tells why not. Only
+   *  while main is that very commit, on top of nothing workBranch lacks, and workBranch here is the commit the data came from: the merge then has the files of
+   *  that tested commit, and it is made without touching one, also while the game runs. */
+  const joinMain = async (landed) => {
+    const { tested } = readLedger(ctx.ledgerPath);
+    const fetched = await git(['fetch', 'origin', 'main']);
+    if (fetched.code || !landed || await commitOf('origin/main') !== landed) return 'main is not at the commit the data landed as';
+    if ((await git(['merge-base', '--is-ancestor', `${landed}^1`, tested])).code) return 'main got another commit while the data landed';
+    if (await headBranch() !== workBranch || await headCommit() !== tested) return `${workBranch} is not at the tested commit here`;
+    const made = await git(['commit-tree', `${tested}^{tree}`, '-p', tested, '-p', landed, '-m', `chore: merge main into ${workBranch}`]);
+    const taken = made.code ? made : await git(['merge', '--ff-only', made.stdout.trim()]);
+    if (taken.code) { failTail(taken); return `the merge failed (exit=${taken.code})`; }
+    await passed();
+    log('main', `is part of ${workBranch} again`);
+    await push();
+    return null;
+  };
+  /** Puts the tested and pushed data on main (refresh-main.mjs); what keeps it off fails the run and is named on the issue. */
+  const landMain = async () => {
+    const gh = (args, { timeout = HOUR } = {}) => run('gh', [...args, '--repo', issueRepo], { cwd: repo, timeout: within(timeout) });
+    const dropLane = async ({ branch, worktree }) => {
+      const removed = await git(['worktree', 'remove', '--force', worktree]);
+      const deleted = await git(['branch', '-D', branch]);
+      log('cleanup', `${branch} worktree remove exit=${removed.code}, branch exit=${deleted.code}`);
+    };
+    const dropRemote = async (branch) => {
+      const r = await run('gh', ['api', '--method', 'DELETE', `repos/${issueRepo}/git/refs/heads/${branch}`], { cwd: repo, timeout: within(HOUR) });
+      log('cleanup', `${branch} on origin exit=${r.code}`);
+    };
+    const time = now().toISOString().slice(11, 16).replace(':', '');
+    const landed = await landOnMain({
+      git, gitIn, gh, log, dropLane, dropRemote, sleep, join: joinMain, workBranch, source: readLedger(ctx.ledgerPath).tested, holdsDir: KNOWN_DIR, date: day(), trailers: trailers(),
+      openLane: () => openLane(`-main-${time}`, 'origin/main'),
+      prepare: (worktree) => prepareWorktree(worktree, repo),
+    });
+    if (!landed.why) return;
+    fail('main');
+    if (landed.outcome === 'merged') {
+      notes.push(`Tonight's data is on main (${landed.url}), but main is not merged back into ${workBranch}: ${landed.why}. No more data goes there until it is.`);
+      return;
+    }
+    notes.push(landed.apart ? `No nightly data goes to main until main is merged into ${workBranch}, where these commits of main are missing: ${landed.apart.map((c) => `\`${c}\``).join(', ')}. A merge may keep ${workBranch}'s version of a file that was taken back on main: put main's version there to keep it, and fix its source too, or a later run writes the same data again.`
+      : `Tonight's data is not on main: ${landed.why}${landed.url ? ` (${landed.url})` : ''}. The next run tries again with all that main lacks.`);
+  };
+
   const finish = async (installed) => {
     await part('mend', mendBuild);
     await part('record', async () => {
       await record(ctx, { installed });
       log('record', `installed=${installed}`);
     });
+    await part('main', landMain);
     await notify();
   };
 
