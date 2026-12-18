@@ -542,7 +542,7 @@ test('commits made on a published one while main here could not join origin join
 for (const [name, make, why] of [
   ['a file outside the data paths', (c) => write(`${c.repo}/tools/x.mjs`, '// code\n'), /tools\/x\.mjs is no plain data file/],
   ['a data file that is no plain json file', (c) => write(`${c.repo}/data/overrides/run.sh`, 'echo\n'), /data\/overrides\/run\.sh is no plain data file/],
-  ['an executable json file', async (c) => { write(`${c.repo}/data/overrides/x.json`, '{}\n'); await c.git('add', '-A'); await c.git('update-index', '--chmod=+x', 'data/overrides/x.json'); }, /data\/overrides\/x\.json is no plain data file/],
+  ['an executable json file', async (c) => { write(`${c.repo}/data/overrides/x.json`, '{}\n'); chmodSync(`${c.repo}/data/overrides/x.json`, 0o755); await c.git('add', '-A'); await c.git('update-index', '--chmod=+x', 'data/overrides/x.json'); }, /data\/overrides\/x\.json is no plain data file/],
 ]) {
   test(`${name} keeps the data off main: no branch, no pull request`, async (t) => {
     const c = await checkout(t, {});
