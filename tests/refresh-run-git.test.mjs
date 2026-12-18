@@ -527,8 +527,9 @@ test('commits made on a published one while main here could not join origin join
   assert.equal((await c.night('2026-12-04', '05:00', game)).code, 0);
   edited(c, '{"2":{}}\n');
   const second = await c.night('2026-12-05', '05:00', game);
-  assert.equal(second.code, 0, second.log);
+  assert.equal(second.code, 1, second.log);
   assert.ok(second.said(/ push waits: main here has not joined origin\/main /), second.log);
+  assert.match(second.issue, /main in the main checkout has still not caught up with origin\/main since [0-9a-f]{7}, published by an earlier run: Wow\.exe is running/);
   assert.equal(await c.onMain(QUESTS), '{"1":{}}', 'nothing is published while main here has not joined');
   assert.equal(c.pulls.length, 1);
   const third = await c.night('2026-12-06');
@@ -637,6 +638,45 @@ test('commits made on a published one that conflict with origin\'s main are held
   const third = await c.night('2026-12-06');
   assert.equal(third.code, 0, third.log);
   assert.deepEqual([await c.onMain(QUESTS), await c.head()], ['{"3":{}}', await mainHead(c)]);
+});
+
+test('a join that waits on an untracked file fails the run and says what to do with it', async (t) => {
+  const does = {};
+  const c = await checkout(t, does);
+  edited(c, '{"1":{}}\n');
+  does.onWatch = async () => { does.onWatch = undefined; await person(c, { 'tools/other.mjs': '// theirs\n' }); write(`${c.repo}/stray.txt`, 'mine\n'); };
+  const { code, issue, log } = await c.night('2026-12-04');
+  assert.equal(code, 1, log);
+  assert.match(issue, /main in the main checkout has not caught up with origin\/main since [0-9a-f]{7} was published, so nothing more is published: this checkout has uncommitted changes \(stray\.txt\); commit, remove or ignore them there\./, log);
+});
+
+test('commits held twice on one day keep both branches', async (t) => {
+  const does = { checks: () => 'failure' };
+  const c = await checkout(t, does);
+  edited(c, '{"1":{}}\n');
+  await c.night('2026-12-04', '05:00');
+  await c.night('2026-12-04', '06:00');
+  edited(c, '{"2":{}}\n');
+  await c.night('2026-12-04', '07:00');
+  await c.night('2026-12-04', '08:00');
+  assert.deepEqual((await c.git('branch', '--list', '--format=%(refname:short)', 'refresh/*')).split('\n').sort(), ['refresh/2026-12-04-push', 'refresh/2026-12-04-push-2']);
+  assert.equal(await c.git('show', 'refresh/2026-12-04-push-2:data/overrides/quests.json'), '{"2":{}}');
+});
+
+test('a night whose publish only waited for the game is no refused publish: the next night\'s single failure is tried again first', async (t) => {
+  const does = {};
+  const c = await checkout(t, does);
+  const game = { game: () => true };
+  edited(c, '{"1":{}}\n');
+  does.onWatch = async () => { does.onWatch = undefined; await person(c, { 'tools/other.mjs': '// theirs\n' }); };
+  await c.night('2026-12-04', '05:00', game);
+  edited(c, '{"2":{}}\n');
+  await c.night('2026-12-05', '05:00', game);
+  assert.equal(readLedger(c.ctx.ledgerPath).pendingPush, true);
+  does.checks = () => 'failure';
+  const third = await c.night('2026-12-06');
+  assert.equal(third.code, 1);
+  assert.deepEqual([await c.git('branch', '--list', 'refresh/*'), readLedger(c.ctx.ledgerPath).heldPublish], ['', true], third.log);
 });
 
 test('a commit here a person squash-merged into origin\'s main counts as published, and main here takes origin\'s', async (t) => {

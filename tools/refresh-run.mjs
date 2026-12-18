@@ -371,12 +371,16 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  are closed. After a merge workBranch here joins origin's (the ledger's `published`, also found by sync when origin
  *  holds a commit of this checkout's files under another id): at once when the files are the same, else by a reset
  *  --keep when a merge could run, else at a later sync; commits made on it meanwhile are joined from it, and nothing is
- *  published until then. A join that conflicts holds those commits aside as below.
+ *  published until then. A join that conflicts holds those commits aside as below. A join that waits on files a person
+ *  left in the checkout fails the run and names them; one still not done from an earlier run fails it too, also when only
+ *  the game kept it waiting.
  *  A checkout on another branch than workBranch fails the run, which names `git switch` on the issue.
  *  A publish held while origin's workBranch got new commits takes them in, tests and publishes again. Any other held
  *  publish leaves pendingPush and its pull request open; the next run publishes once more, and if that is held too it
- *  moves the unpublished commits to a local refresh/<date>-push branch, workBranch back to its upstream (only when a
- *  merge could run; else they wait), and closes their pull requests.
+ *  moves the unpublished commits to a free local refresh/<date>-push[-N] branch, workBranch back to its upstream (only
+ *  when a merge could run; else they wait), and closes their pull requests. Only a held publish (`heldPublish`) counts
+ *  as that first try, not a night that only waited to join. Local held branches still here are named on the issue.
+ *  A refused merge is never taken out, nor a refresh branch left, while the game runs; a later run does it.
  *  When git does not take a refused merge back, the run ends there and later ones do nothing until it is out (`refused`).
  *  Last, alert: a failed or held run opens (or comments on) the one open ALERT_LABEL issue with the failed steps, held
  *  branches, repairs waiting for review, failing tests and log tail; the next clean run comments and closes it; a gh failure is only
@@ -427,6 +431,7 @@ export async function runRefresh(deps = {}) {
   const notes = cutOff.length === 1 ? [`An earlier run, started ${cutOff[0]}, stopped before its end, so its remaining steps never ran.`]
     : cutOff.length ? [`Earlier runs, started ${cutOff.slice(0, -1).join(', ')} and ${cutOff.at(-1)}, stopped before their end, so their remaining steps never ran.`] : [];
   const fail = (step, tests = []) => { code = 1; failedSteps.add(step); for (const t of tests) failingTests.add(t); };
+  const noteOnce = (text) => { if (!notes.includes(text)) notes.push(text); };
   /** Why this checkout holds what no build, merge or push may use, or null. */
   let stuck = null;
   const halt = (why) => { stuck = why; log('stuck', `failed: ${why}`); fail('stuck'); notes.push(why); };
@@ -550,6 +555,13 @@ export async function runRefresh(deps = {}) {
    *  rewrote go first, since git keeps a changed file by refusing the reset. When HEAD is not there after all, the run
    *  stops, and `refused` in the ledger stops the next ones. */
   const backTo = async (commit) => {
+    if (gameRunning()) {
+      gameWaits = true;
+      const at = await headCommit();
+      await updateLedger(ctx, { refused: { at, back: commit } });
+      halt(`${workBranch} in the main checkout has a merge the run refused (${at.slice(0, 7)}); Wow.exe is running, so it stays until a run with the game closed takes it out.`);
+      return `reset --keep ${commit} waits for the game to close`;
+    }
     await git(['restore', '--source=HEAD', '--staged', '--worktree', '--', KNOWN_DIR]);
     await git(['update-index', '-q', '--refresh']);
     const back = await git(['reset', '--keep', commit]);
@@ -573,14 +585,27 @@ export async function runRefresh(deps = {}) {
     }
     return `this checkout is on ${on}, not ${workBranch}`;
   };
+  const DIRTY = 'this checkout has uncommitted changes';
+  const GAME_WAIT = 'Wow.exe is running (the game loads this checkout)';
+  /** Why workBranch here last did not join origin's after a publish. */
+  let joinWhy = null;
+  /** A join that waits on something a person has to clear fails the run and says what to do; the game closing clears itself. */
+  const joinWaits = (published, why) => {
+    joinWhy = why;
+    if (why === GAME_WAIT) return;
+    fail('publish');
+    noteOnce(`${workBranch} in the main checkout has not caught up with origin/${workBranch} since ${published.slice(0, 7)} was published, so nothing more is published: ${why}${why.startsWith(DIRTY) ? '; commit, remove or ignore them there' : ''}.`);
+  };
   /** Why this checkout can take no merge now, or null. Changed outputs this runner writes itself do not count. */
   const mergeWaits = async () => {
     const head = await headBranch();
     if (head !== workBranch) return offWork(head);
     const status = await git(['status', '--porcelain']);
     const mine = (l) => [...COMMITTED, KNOWN_DIR].some((p) => l.slice(3).replace(/^"/, '').startsWith(p));
-    if (status.code || status.stdout.split(/\r?\n/).some((l) => l.trim() && !mine(l))) { failTail(status); return 'this checkout has uncommitted changes'; }
-    if (gameRunning()) { gameWaits = true; return 'Wow.exe is running (the game loads this checkout)'; }
+    const dirty = status.stdout.split(/\r?\n/).filter((l) => l.trim() && !mine(l)).map((l) => l.slice(3));
+    if (status.code) { failTail(status); return `${DIRTY} (git status exit=${status.code})`; }
+    if (dirty.length) return `${DIRTY} (${dirty.slice(0, 10).join(', ')}${dirty.length > 10 ? ', ...' : ''})`;
+    if (gameRunning()) { gameWaits = true; return GAME_WAIT; }
     return null;
   };
 
@@ -595,7 +620,7 @@ export async function runRefresh(deps = {}) {
     if (!published) return true;
     const upstream = `origin/${workBranch}`;
     const branch = await headBranch();
-    if (branch !== workBranch) { log('publish', `waits: ${offWork(branch)}`); return false; }
+    if (branch !== workBranch) { joinWhy = offWork(branch); log('publish', `waits: ${joinWhy}`); return false; }
     const head = await headCommit();
     if ((await git(['merge-base', '--is-ancestor', published, head])).code) {
       await updateLedger(ctx, { published: undefined });
@@ -619,7 +644,7 @@ export async function runRefresh(deps = {}) {
     }
     const same = await commitOf(`${target}^{tree}`) === await commitOf(`${head}^{tree}`);
     const wait = same ? null : await mergeWaits();
-    if (wait) { log('publish', `waits: ${workBranch} here joins ${upstream} at a later sync; ${wait}`); return false; }
+    if (wait) { log('publish', `waits: ${workBranch} here joins ${upstream} at a later sync; ${wait}`); joinWaits(published, wait); return false; }
     const r = await git(['reset', same ? '--soft' : '--keep', target]);
     if (r.code) { failTail(r); log('publish', `failed: reset to ${target.slice(0, 7)} exit=${r.code}; the next sync tries again`); fail('publish'); return false; }
     const joinedAt = await headCommit();
@@ -683,7 +708,10 @@ export async function runRefresh(deps = {}) {
       await updateLedger(ctx, { refused: undefined });
     }
     const head = await headBranch();
-    if (head.startsWith('refresh/')) {
+    if (head.startsWith('refresh/') && gameRunning()) {
+      log('recover', `waits: this checkout was left on ${head}; ${GAME_WAIT}, so a run with the game closed switches back to ${workBranch}`);
+      fail('recover');
+    } else if (head.startsWith('refresh/')) {
       const back = await git(['switch', workBranch]);
       log('recover', `this checkout was left on ${head}; switch ${workBranch} exit=${back.code}`);
       if (back.code) { failTail(back); fail('recover'); }
@@ -726,15 +754,18 @@ export async function runRefresh(deps = {}) {
     return { outcome: 'failed', tests: tested?.names };
   };
 
-  /** Moves workBranch's unpublished commits to refresh/<date>-push, workBranch back to its upstream, and closes their
-   *  pull requests: that branch, or null. Only when a merge could run now; else the commits wait (pendingPush). */
+  /** Moves workBranch's unpublished commits to refresh/<date>-push (or -push-N, a free one), workBranch back to its
+   *  upstream, and closes their pull requests: that branch, or null. Only when a merge could run now; else the commits
+   *  wait (pendingPush). */
   const holdPush = async () => {
     const wait = await mergeWaits();
     if (wait) { log('hold', `waits: ${wait}; the unpublished commits stay on ${workBranch}`); await updateLedger(ctx, { pendingPush: true }); return null; }
-    const branch = `refresh/${day()}-push`;
+    const taken = (await git(['branch', '--list', '--format=%(refname:short)', `refresh/${day()}-push*`])).stdout.split(/\r?\n/);
+    let branch = `refresh/${day()}-push`;
+    for (let n = 2; taken.includes(branch); n += 1) branch = `refresh/${day()}-push-${n}`;
     const upstream = `origin/${workBranch}`;
-    await updateLedger(ctx, { pendingPush: undefined });
-    const branched = await git(['branch', '-f', branch, workBranch]);
+    await updateLedger(ctx, { pendingPush: undefined, heldPublish: undefined });
+    const branched = await git(['branch', branch, workBranch]);
     if (branched.code) { failTail(branched); log('hold', `failed: branch ${branch} exit=${branched.code}; the unpushed commits stay on ${workBranch}`); fail('hold'); return null; }
     const moved = await git(['reset', '--keep', upstream]);
     if (moved.code) { failTail(moved); log('hold', `failed: ${workBranch} not moved back to ${upstream} (exit=${moved.code}); its unpushed commits are also on ${branch}`); fail('hold'); return null; }
@@ -793,7 +824,7 @@ export async function runRefresh(deps = {}) {
         return;
       }
     }
-    const last = readLedger(ctx.ledgerPath).pendingPush && !pushes;
+    const last = readLedger(ctx.ledgerPath).heldPublish && !pushes;
     pushes += 1;
     let r = await publishTip();
     log('push', `${workBranch} ${r.outcome}`);
@@ -812,11 +843,11 @@ export async function runRefresh(deps = {}) {
         }
       }
     }
-    if (r.outcome !== 'held') { await updateLedger(ctx, { pendingPush: undefined }); return; }
+    if (r.outcome !== 'held') { await updateLedger(ctx, { pendingPush: undefined, heldPublish: undefined }); return; }
     fail('push');
     if (r.url) notes.push(`The tested commits are not on ${workBranch} yet: ${r.why} (${r.url}).`);
     if (last) await holdPush();
-    else { log('push', 'failed: the commits stay local; the next run publishes once more, then holds them'); await updateLedger(ctx, { pendingPush: true }); }
+    else { log('push', 'failed: the commits stay local; the next run publishes once more, then holds them'); await updateLedger(ctx, { pendingPush: true, heldPublish: true }); }
   };
 
   /** Merges, pushes and cleans up one refresh; returns merge's result. */
@@ -1125,10 +1156,21 @@ export async function runRefresh(deps = {}) {
     return { tests, fixed: true };
   };
 
-  const notify = () => alert({
-    run, repo, issueRepo, log, ok: code === 0, date: day(), notes,
-    steps: [...failedSteps], tests: [...failingTests], held: heldBranches, logTail: lines.slice(-ALERT_TAIL),
-  });
+  const startPublished = readLedger(ctx.ledgerPath).published;
+  const notify = async () => {
+    const still = readLedger(ctx.ledgerPath).published;
+    if (still && still === startPublished && (!joinWhy || joinWhy === GAME_WAIT)) {
+      fail('publish');
+      noteOnce(`${workBranch} in the main checkout has still not caught up with origin/${workBranch} since ${still.slice(0, 7)}, published by an earlier run: ${joinWhy ?? 'no sync reached it'}; nothing more is published until it has.`);
+    }
+    const listed = await git(['branch', '--list', '--format=%(refname:short)', 'refresh/*-push*', 'refresh/*-data*']);
+    const earlier = listed.code ? [] : listed.stdout.split(/\r?\n/).map((b) => b.trim()).filter((b) => b && !heldBranches.includes(b));
+    if (earlier.length) noteOnce(`Local branches an earlier run held are still in the main checkout: ${earlier.map((b) => `\`${b}\``).join(', ')}; delete each once looked at.`);
+    return alert({
+      run, repo, issueRepo, log, ok: code === 0, date: day(), notes,
+      steps: [...failedSteps], tests: [...failingTests], held: heldBranches, logTail: lines.slice(-ALERT_TAIL),
+    });
+  };
 
   /** vendor.mjs, route.mjs and plan.mjs after an installed addon changed; false while they still have to run. */
   const install = async () => {

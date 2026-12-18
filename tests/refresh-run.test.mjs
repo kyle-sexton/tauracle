@@ -132,8 +132,10 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
   return { dir, ctx, deps, calls, state, worktree };
 }
 
+/** The alert's look for local branches an earlier run held. */
+const HELD_LIST = 'git branch --list --format=%(refname:short) refresh/*-push* refresh/*-data*';
 /** The forever step and its commit check end every run; refresh-run-consensus.test.mjs covers them. */
-const FOREVER_TAIL = ['forever.mjs', 'git status --porcelain -- data/overrides data/spell-supersede.json'];
+const FOREVER_TAIL = ['forever.mjs', 'git status --porcelain -- data/overrides data/spell-supersede.json', HELD_LIST];
 /** What every run does first: put right what a cut-off run left, and look for new commits on origin. */
 const START = ['git symbolic-ref --short -q HEAD', 'git worktree prune', 'git worktree list --porcelain', /^git fetch origin /, /^git rev-list --count /];
 const steps = (calls) => {
@@ -313,7 +315,7 @@ test('a run that died while claude edited leaves no edit to the next run', async
 });
 
 for (const [name, opts, why, failed] of [
-  ['uncommitted changes in the main checkout', { out: { 'git status': ' M tools/plan.mjs\n' } }, /merge waits: this checkout has uncommitted changes$/, 0],
+  ['uncommitted changes in the main checkout', { out: { 'git status': ' M tools/plan.mjs\n' } }, /merge waits: this checkout has uncommitted changes \(tools\/plan\.mjs\)$/, 0],
   ['the main checkout on another branch', { out: { 'git symbolic-ref': 'feat/x\n' } }, /merge waits: this checkout is on feat\/x, not main$/, 1],
 ]) {
   test(`${name}: the tested branch waits, and the next run merges it without claude`, async (t) => {
@@ -523,7 +525,7 @@ test('a push refused on two runs moves the unpushed commits to refresh/<date>-pu
   assert.equal(second.code, 1);
   assert.deepEqual(steps(calls), [
     TIP, TIP, ...PUBLISH.slice(0, 5), PUSHED, 'git rev-parse HEAD', 'git fetch origin main',
-    'git rev-list --count main..origin/main', 'git symbolic-ref --short -q HEAD', 'git status --porcelain', 'git branch -f refresh/2026-12-04-push main',
+    'git rev-list --count main..origin/main', 'git symbolic-ref --short -q HEAD', 'git status --porcelain', 'git branch --list --format=%(refname:short) refresh/2026-12-04-push*', 'git branch refresh/2026-12-04-push main',
     'git reset --keep origin/main',
   ]);
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
@@ -537,6 +539,52 @@ test('a push refused on two runs moves the unpushed commits to refresh/<date>-pu
   const third = await runRefresh(deps);
   assert.ok(!steps(calls).some((s) => s.startsWith('git push')), 'the held push is not tried again');
   assert.equal(third.code, 0);
+});
+
+test('a second hold on one day takes a free branch name, never the first one\'s', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git branch --list --format=%(refname:short) refresh/2026-12-04-push*': 'refresh/2026-12-04-push\nrefresh/2026-12-04-push-2\n' }, fail: { 'git push': 1 } });
+  write(ctx.ledgerPath, { pendingPush: true, heldPublish: true });
+  await runRefresh(deps);
+  assert.ok(steps(calls).includes('git branch refresh/2026-12-04-push-3 main'), steps(calls).join('\n'));
+  assert.ok(!steps(calls).some((s) => s.startsWith('git branch -f')));
+});
+
+test('a publish that only waited for main here to join is no refused publish: the next refused one is tried once more first', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { out: CHANGED_OVERRIDES, fail: { 'git push': 1 } });
+  write(ctx.ledgerPath, { pendingPush: true });
+  assert.equal((await runRefresh(deps)).code, 1);
+  assert.ok(!steps(calls).some((s) => /^git (branch refresh|reset --keep)/.test(s)), steps(calls).join('\n'));
+  assert.deepEqual([readLedger(ctx.ledgerPath).pendingPush, readLedger(ctx.ledgerPath).heldPublish], [true, true]);
+});
+
+test('local branches an earlier run held are named on the issue while they exist', async (t) => {
+  const { deps, calls } = sandbox(t, { out: { [HELD_LIST]: 'refresh/2026-12-01-push\nrefresh/2026-12-02-data\n' } });
+  assert.equal((await runRefresh(deps)).code, 0);
+  assert.match(alertOf(calls), /Local branches an earlier run held are still in the main checkout: `refresh\/2026-12-01-push`, `refresh\/2026-12-02-data`; delete each once looked at\./);
+});
+
+test('a refused merge is not taken out under the running game: the run stops, and a later one takes it out', async (t) => {
+  const { ctx, deps, calls, state } = sandbox(t, { game: true, out: { 'git rev-parse -q --verify origin/main^{tree}': 'eee0000\n' }, fail: { 'git merge-base --is-ancestor abc1234 origin/main': 1 } });
+  write(ctx.ledgerPath, { refused: { at: 'abc1234', back: 'fff0000' } });
+  const first = await runRefresh(deps);
+  assert.equal(first.code, 1);
+  assert.ok(!steps(calls).some((s) => s.startsWith('git reset')), steps(calls).join('\n'));
+  assert.match(alertOf(calls), /has a merge the run refused \(abc1234\); Wow\.exe is running/);
+  assert.deepEqual(readLedger(ctx.ledgerPath).refused, { at: 'abc1234', back: 'fff0000' });
+  Object.assign(state, { game: false });
+  state.out['git rev-parse HEAD'] = () => (calls.some((c) => c.step === 'git reset --keep fff0000') ? 'fff0000\n' : 'abc1234\n');
+  calls.length = 0;
+  await runRefresh(deps);
+  assert.ok(calls.some((c) => c.step === 'git reset --keep fff0000'));
+  assert.equal(readLedger(ctx.ledgerPath).refused, undefined);
+});
+
+test('a checkout left on a refresh branch is not switched back under the running game', async (t) => {
+  const { deps, calls } = sandbox(t, { game: true, out: { 'git symbolic-ref': 'refresh/2026-12-03\n' } });
+  const { code, lines } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.ok(!steps(calls).some((s) => s.startsWith('git switch')));
+  assert.ok(lines.some((l) => / recover waits: this checkout was left on refresh\/2026-12-03; Wow\.exe is running/.test(l)));
 });
 
 test('a gh failure is logged and leaves the run\'s outcome alone', async (t) => {
@@ -1307,7 +1355,7 @@ test('a branch that waits a second night is named on the issue with what it wait
   await runRefresh(deps);
   assert.equal(ghCalls(calls).filter((c) => c.args[1] === 'create').length, 0, 'one night is no news');
   await runRefresh(deps);
-  assert.match(alertOf(calls), /`refresh\/2026-12-04`, tested by an earlier run, still waits: this checkout has uncommitted changes\./);
+  assert.match(alertOf(calls), /`refresh\/2026-12-04`, tested by an earlier run, still waits: this checkout has uncommitted changes \([^)]*\)\./);
 });
 
 test('changed outputs a cut-off run left uncommitted do not make the checkout wait', async (t) => {

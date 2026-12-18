@@ -55,7 +55,7 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
 }
 
 /** From the build on; refresh-run.test.mjs covers what a run does before it. */
-const steps = (calls) => calls.slice(calls.findIndex((c) => c.step === 'vendor.mjs')).map((c) => c.step).filter((s) => !s.startsWith('gh '));
+const steps = (calls) => calls.slice(calls.findIndex((c) => c.step === 'vendor.mjs')).map((c) => c.step).filter((s) => !s.startsWith('gh ') && !s.startsWith('git branch --list --format=%(refname:short) refresh/*-push*'));
 const STATUS = 'git status --porcelain -- data/overrides data/spell-supersede.json';
 const CONSENSUS = ['consensus.mjs', 'forever.mjs', STATUS];
 /** Publishing the tested commit through a pull request (refresh-run.test.mjs covers it), then main here becoming origin/main. */
