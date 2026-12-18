@@ -1,6 +1,5 @@
-/** The committed data a nightly run writes that stands on its own on main. */
-export const DATA_PATHS = ['data/research', 'data/overrides', 'data/spell-supersede.json'];
 export const DATA_LABEL = 'nightly-data';
+export const REVIEW_LABEL = 'needs-review';
 const WORKFLOW = 'test';
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -13,148 +12,87 @@ const ABSENT = '000000';
 
 const lastLine = (r) => `${r.stderr || r.stdout}`.trim().split(/\r?\n/).at(-1) ?? '';
 const lines = (r) => r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-const under = (paths) => (file) => paths.some((p) => file === p || file.startsWith(`${p}/`));
 
 /** The files `git diff --raw -z` lists, each with the `mode` it has on the newer side. */
 export function parseRaw(text) {
   const fields = text.split('\0');
   const out = [];
-  for (let i = 0; i + 1 < fields.length; i += 2) {
-    out.push({ file: fields[i + 1], mode: fields[i].split(' ')[1] });
-  }
+  for (let i = 0; i + 1 < fields.length; i += 2) out.push({ file: fields[i + 1], mode: fields[i].split(' ')[1] });
   return out;
 }
 
-/** Puts the data of `source`, the pushed commit this run tested, that origin/main lacks onto main: a branch from main
- *  holding only those files, a pull request, the online tests, then a squash merge, which `join(commit)` makes part of
- *  workBranch at once. Nothing is sent while main has a commit workBranch lacks, whoever made it: what differs is then
- *  always newer on `source`, and nothing a person did on main is undone. Left out are the files an unmerged commit changed
- *  together with code, and the route audit's known holds (`holdsDir`) while any code is unmerged, since they belong to
- *  that code.
- *  Returns { outcome: 'skipped' | 'current' | 'merged' | 'held', why?, url?, apart? }. `why` with 'merged' tells why the join
- *  failed; `apart` lists the commits main has and workBranch lacks. Nothing merges unless the tests ran on the very commit
- *  and passed. */
-export async function landData({ git, gitIn, gh, log, openLane, prepare, dropLane, dropRemote, sleep, join, workBranch, source, holdsDir, date, trailers }) {
-  const held = (why, url) => { log('main', `failed: ${why}${url ? `; ${url} stays open` : ''}`); return { outcome: 'held', why, url }; };
-  const isData = under([...DATA_PATHS, holdsDir]);
-  const isPartOf = async (a, b) => (await git(['merge-base', '--is-ancestor', a, b])).code === 0;
-  const fetched = await git(['fetch', 'origin', 'main']);
-  if (fetched.code) return held(`main is not fetched (exit=${fetched.code})`);
-  if (!(await isPartOf('origin/main', `origin/${workBranch}`))) {
-    const apart = lines(await git(['log', '--first-parent', '--format=%h %s', `origin/${workBranch}..origin/main`]));
-    return { ...held(`main has ${apart.length} commit(s) ${workBranch} lacks`), apart };
-  }
-  if (!source || !(await isPartOf(source, `origin/${workBranch}`))) {
-    log('main', `skipped: no tested commit is on origin/${workBranch}`);
-    return { outcome: 'skipped' };
-  }
-  const compared = await git(['diff', '--raw', '-z', '--no-abbrev', '--no-renames', 'origin/main', source]);
-  if (compared.code) return held(`the tested commit is not compared with main (exit=${compared.code})`);
-  if (!(await isPartOf('origin/main', source))) {
-    log('main', 'waits: the last tested commit does not hold all of main yet');
-    return { outcome: 'skipped' };
-  }
-  const changed = parseRaw(compared.stdout);
-  const codeWaits = changed.some((c) => !isData(c.file));
-  const withCode = codeWaits ? await changedWithCode({ git, source, isData }) : new Set();
-  const wanted = changed.filter((c) => under(codeWaits ? DATA_PATHS : [...DATA_PATHS, holdsDir])(c.file) && !withCode.has(c.file));
-  for (const file of withCode) log('main', `${file} waits for the code it changed with`);
-  const odd = wanted.filter((c) => !c.file.endsWith('.json') || ![PLAIN_FILE, ABSENT].includes(c.mode));
-  if (odd.length) return held(`${odd.map((c) => c.file).join(', ')} is no plain data file`);
-  const files = wanted.map((c) => c.file);
+/** The run's own open data pull requests into `base` ([{ number, branch }]): a refresh/ branch of this repository,
+ *  labelled DATA_LABEL and not REVIEW_LABEL; null when gh cannot list them. No other pull request is ever touched. */
+export async function openPulls({ gh, base }) {
+  const r = await gh(['pr', 'list', '--label', DATA_LABEL, '--state', 'open', '--base', base, '--json', 'number,isCrossRepository,headRefName,labels',
+    '--jq', `.[] | select(.isCrossRepository | not) | select(.headRefName | startswith("refresh/")) | select([.labels[].name] | index("${REVIEW_LABEL}") | not) | "\\(.number) \\(.headRefName)"`]);
+  if (r.code) return null;
+  return lines(r).map((l) => { const [number, branch] = l.split(' '); return { number, branch }; });
+}
 
-  const older = await gh(['pr', 'list', '--label', DATA_LABEL, '--state', 'open', '--base', 'main', '--json', 'number,isCrossRepository', '--jq', '.[] | select(.isCrossRepository | not) | .number']);
-  if (older.code) return held(`the open data pull requests are not listed (exit=${older.code})`);
-  const closeOlder = async (why) => { for (const number of lines(older)) await gh(['pr', 'close', number, '--delete-branch', '--comment', why]); };
-  if (!files.length) {
-    if (!withCode.size) await closeOlder('Main has this data by now.');
-    log('main', withCode.size ? 'gets nothing this run: what it lacks is named above' : 'has the newest data');
+/** Closes `pulls` with `comment` and deletes their branches. */
+export async function closePulls({ gh, pulls, comment }) {
+  for (const p of pulls) await gh(['pr', 'close', p.number, '--delete-branch', '--comment', comment]);
+}
+
+/** Publishes `sha`, the commit npm test passed on in this checkout, to `base` on origin without pushing `base` itself:
+ *  a new branch `branch` at it, a new pull request, the online tests on that very commit, then a squash merge; the
+ *  run's older open pull requests are closed. Only plain JSON data files under `dataPaths` (or their deletion) are ever
+ *  sent; anything else holds it all. Returns { outcome: 'current' | 'merged' | 'held', why?, url? }: 'current' when
+ *  origin's `base` holds all of it already; a held pull request stays open. Nothing merges unless the tests ran on the
+ *  very commit and passed. */
+export async function publish({ git, gh, log, sleep, base, sha, branch, date, dataPaths }) {
+  const held = (why, url) => { log('publish', `failed: ${why}${url ? `; ${url} stays open` : ''}`); return { outcome: 'held', why, url }; };
+  const upstream = `origin/${base}`;
+  const fetched = await git(['fetch', 'origin', base]);
+  if (fetched.code) return held(`${base} is not fetched (exit=${fetched.code}) ${lastLine(fetched)}`);
+  const ahead = await git(['rev-list', '--count', `${upstream}..${sha}`]);
+  const differs = ahead.code ? ahead : await git(['diff', '--name-only', '--no-renames', upstream, sha]);
+  if (differs.code) return held(`${sha.slice(0, 7)} is not compared with ${upstream} (exit=${differs.code})`);
+  if (Number(ahead.stdout) === 0 || !lines(differs).length) {
+    log('publish', `${upstream} has all of ${sha.slice(0, 7)} already`);
     return { outcome: 'current' };
   }
+  const raw = await git(['diff', '--raw', '-z', '--no-abbrev', '--no-renames', `${upstream}...${sha}`]);
+  if (raw.code) return held(`${sha.slice(0, 7)} is not compared with ${upstream} (exit=${raw.code})`);
+  const changed = parseRaw(raw.stdout);
+  const isData = (f) => dataPaths.some((p) => f === p || f.startsWith(`${p.replace(/\/$/, '')}/`));
+  const odd = changed.filter((c) => !isData(c.file) || (c.mode !== ABSENT && (c.mode !== PLAIN_FILE || !c.file.endsWith('.json'))));
+  if (odd.length) return held(`${odd.map((c) => c.file).join(', ')} is no plain data file, so nothing is published`);
+  const files = changed.map((c) => c.file);
 
-  const lane = await openLane();
-  if (lane.code) return held(`no worktree for ${lane.branch} (exit=${lane.code})`);
-  let sha;
-  try {
-    prepare(lane.worktree);
-    for (const args of [
-      ['restore', `--source=${source}`, '--staged', '--worktree', '--', ...files],
-      ['commit', '-m', `chore(data): nightly data ${date}`, '-m', trailers],
-      ['push', 'origin', lane.branch],
-    ]) {
-      const r = await gitIn(lane.worktree, args);
-      if (r.code) return held(`git ${args[0]} of the data branch exit=${r.code} ${lastLine(r)}`);
-    }
-    sha = (await gitIn(lane.worktree, ['rev-parse', 'HEAD'])).stdout.trim();
-  } finally {
-    await dropLane(lane);
-  }
-
+  const older = await openPulls({ gh, base });
+  if (!older) return held('the open pull requests of the run are not listed');
+  if (older.some((p) => p.branch === branch)) return held(`${branch} has an open pull request already`);
+  const pushed = await git(['push', 'origin', `${sha}:refs/heads/${branch}`]);
+  if (pushed.code) return held(`git push of ${branch} exit=${pushed.code} ${lastLine(pushed)}`);
   await gh(['label', 'create', DATA_LABEL, '--color', '0E8A16', '--description', 'Data a nightly refresh run puts on main by itself', '--force']);
-  const created = await gh(['pr', 'create', '--base', 'main', '--head', lane.branch, '--label', DATA_LABEL, '--title', `chore(data): nightly data ${date}`, '--body', bodyOf({ files, source, date })]);
+  const created = await gh(['pr', 'create', '--base', base, '--head', branch, '--label', DATA_LABEL, '--title', `chore(refresh): nightly refresh ${date}`, '--body', bodyOf({ files, sha, date })]);
   const url = lines(created).find((l) => l.startsWith('https://'));
   if (created.code || !url) {
-    await dropRemote(lane.branch);
-    return held(`no pull request for ${lane.branch} (exit=${created.code}) ${lastLine(created)}`);
+    const dropped = await git(['push', 'origin', '--delete', branch]);
+    return held(`no pull request for ${branch} (exit=${created.code}) ${lastLine(created)}; its branch on origin is deleted (exit=${dropped.code})`);
   }
-  log('main', `opened ${url} with ${files.length} data file(s)`);
-  await closeOlder(`${url} holds these changes too.`);
+  log('publish', `opened ${url} with ${files.length} changed file(s)`);
+  await closePulls({ gh, pulls: older, comment: `${url} holds these changes too.` });
 
-  const id = await testRun({ gh, sleep, branch: lane.branch, sha });
+  const id = await testRun({ gh, sleep, branch, sha });
   if (!id) return held('the online tests did not start', url);
   await gh(['run', 'watch', id, '--interval', WATCH_SECONDS, '--exit-status'], { timeout: CHECKS_MS });
   const result = await gh(['run', 'view', id, '--json', 'conclusion,headSha', '--jq', '.conclusion + " " + .headSha']);
   if (result.code || result.stdout.trim() !== `success ${sha}`) return held('the online tests did not pass', url);
   const merged = await gh(['pr', 'merge', url, '--squash', '--delete-branch', '--match-head-commit', sha]);
   if (merged.code) return held(`the merge was refused (exit=${merged.code}) ${lastLine(merged)}`, url);
-  log('main', `merged ${url}`);
-  const apart = await join(await mergeCommit({ gh, sleep, url }));
-  if (apart) log('main', `failed: main is not merged back into ${workBranch}: ${apart}`);
-  return { outcome: 'merged', url, why: apart ?? undefined };
+  log('publish', `merged ${url}`);
+  return { outcome: 'merged', url };
 }
 
-/** The commits of `source` that main holds under another id: a squash merge leaves main a commit with the very tree of the
- *  commit it merged, and with it all that commit's history. A commit made on top of that main commit only went back to its
- *  state, so it is none of them. */
-async function squashed({ git, source }) {
-  const pairs = async (...range) => lines(await git(['log', '--format=%H %T', ...range])).map((l) => l.split(' '));
-  const onMain = new Map();
-  for (const [commit, tree] of await pairs('--first-parent', 'origin/main')) onMain.set(tree, [...(onMain.get(tree) ?? []), commit]);
-  const found = [];
-  for (const [commit, tree] of await pairs(source, '--not', 'origin/main')) {
-    for (const squash of onMain.get(tree) ?? []) {
-      if ((await git(['merge-base', '--is-ancestor', squash, commit])).code === 1) { found.push(commit); break; }
-    }
-  }
-  return found;
-}
-
-/** The data files that commits main lacks changed together with code. What a merge itself changed, unlike every parent,
- *  counts as changed with the code that met there. */
-async function changedWithCode({ git, source, isData }) {
-  const range = [source, '--not', 'origin/main', ...await squashed({ git, source })];
-  const commits = lines(await git(['rev-list', '--no-merges', ...range]));
-  const found = new Set();
-  for (const merge of lines(await git(['rev-list', '--merges', ...range]))) {
-    const { stdout } = await git(['diff-tree', '-r', '-c', '-z', '--no-commit-id', '--name-only', merge]);
-    for (const f of stdout.split('\0').filter(isData)) found.add(f);
-  }
-  for (const commit of commits) {
-    const { stdout } = await git(['diff-tree', '-r', '-z', '--no-commit-id', '--name-only', '--no-renames', '--root', commit]);
-    const files = stdout.split('\0').filter(Boolean);
-    if (!files.every(isData)) for (const f of files.filter(isData)) found.add(f);
-  }
-  return found;
-}
-
-/** The commit a merged pull request left on main, or '' when GitHub does not name it after some tries. */
-async function mergeCommit({ gh, sleep, url }) {
-  for (let n = 0; n < RUN_LOOKUPS; n += 1) {
-    const r = await gh(['pr', 'view', url, '--json', 'mergeCommit', '--jq', '.mergeCommit.oid']);
-    if (!r.code && r.stdout.trim()) return r.stdout.trim();
-    await sleep(RUN_LOOKUP_MS);
-  }
-  return '';
+/** Opens a pull request of the repair already pushed to `branch`, for a person to review and merge: { url } or { why }. */
+export async function proposeRepair({ gh, base, branch, title, body }) {
+  await gh(['label', 'create', REVIEW_LABEL, '--color', 'FBCA04', '--description', 'A nightly repair of code, which a person reviews and merges', '--force']);
+  const created = await gh(['pr', 'create', '--base', base, '--head', branch, '--label', REVIEW_LABEL, '--title', title, '--body', body]);
+  const url = lines(created).find((l) => l.startsWith('https://'));
+  return created.code || !url ? { why: `no pull request for ${branch} (exit=${created.code}) ${lastLine(created)}` } : { url };
 }
 
 async function testRun({ gh, sleep, branch, sha }) {
@@ -166,16 +104,16 @@ async function testRun({ gh, sleep, branch, sha }) {
   return null;
 }
 
-const bodyOf = ({ files, source, date }) => [
+const bodyOf = ({ files, sha, date }) => [
   '## Summary',
   '',
-  `The data the nightly refresh of ${date} tested and pushed, from commit ${source}. It holds no code.`,
+  `The data the nightly refresh of ${date} committed and tested, at commit ${sha}. It holds no code. The files it changes:`,
   '',
   ...files.map((f) => `- \`${f}\``),
   '',
   '## Evidence',
   '',
-  'The full tests passed on that commit. The run merges this by itself once the online tests pass here; otherwise it stays open and the run reports it.',
+  'The full tests passed on that commit in the main checkout. The run merges this by itself once the online tests pass here; otherwise it stays open and the run reports it.',
   '',
   'Refs #31',
 ].join('\n');

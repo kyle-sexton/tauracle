@@ -10,7 +10,7 @@ import { DATA_ADDON } from './data.mjs';
 import { pickResearch } from './plan.mjs';
 import { FACTIONS } from './route.mjs';
 import { claudeArgs, claudeEnv, claudeText, fill, fillPrompt, protectedFiles, repairArgs, researchReport, reviewArgs, reviewVerdict, withoutPageText } from './refresh-claude.mjs';
-import { landData } from './refresh-main.mjs';
+import { closePulls, openPulls, proposeRepair, publish } from './refresh-main.mjs';
 import { runProcess } from './process.mjs';
 import { liveOptions, retryBusy, withLock, writeAtomic } from './web.mjs';
 import { blockedLine, takeSharedLock } from './forever/lib/runlock.mjs';
@@ -27,6 +27,8 @@ export const ALERT_TITLE = 'Fix the failing nightly refresh';
 const ALERT_TAIL = 25;
 /** The route audit's known lists; the nightly sets their held accepts to the new build's (route-audit.mjs --known-holds). */
 export const KNOWN_DIR = 'tests/fixtures/route-audit';
+/** What the run commits itself; a pull request changing only these merges without a person. */
+const DATA_PATHS = [RESEARCH_DIR, ...COMMITTED, KNOWN_DIR];
 export const HOLD_LABEL = 'threat-hold-review';
 export const HOLD_TITLE = 'Review the threat holds new data added';
 /** More new or more dropped held accepts than this in one run is taken for a threat model or data fault: a dropped hold
@@ -53,10 +55,10 @@ const BUSY_MS = 5000;
 /** What follows data.mjs in a build, as [log step, script, ...arguments]. */
 const BUILD_CHAIN = [['plan', 'plan.mjs'], ['route', 'route.mjs'], ['aggregate', 'route.mjs', '--aggregate']];
 
-/** The branch the run commits on, merges into and pushes: tauracle.config.json's optional `refreshBranch`, never main. */
-export function workBranchOf({ refreshBranch = 'feat/wow-forever-addon' } = {}) {
-  if (typeof refreshBranch !== 'string' || !/^\w[\w./-]*$/.test(refreshBranch) || /(^|\/)(main|master)$/.test(refreshBranch)) {
-    throw new Error(`refreshBranch in tauracle.config.json must name a branch other than main, not ${JSON.stringify(refreshBranch)}`);
+/** The branch the run commits on, merges into and publishes to: tauracle.config.json's optional `refreshBranch`, main by default. */
+export function workBranchOf({ refreshBranch = 'main' } = {}) {
+  if (typeof refreshBranch !== 'string' || !/^\w[\w./-]*$/.test(refreshBranch)) {
+    throw new Error(`refreshBranch in tauracle.config.json must name a branch, not ${JSON.stringify(refreshBranch)}`);
   }
   return refreshBranch;
 }
@@ -356,20 +358,32 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  A pass keeps the build and commits the changed outputs on workBranch and pushes (on another branch they wait
  *  uncommitted). A failure puts the last good build back and commits the outputs on a local refresh/<date>-data branch.
  *  A build whose tests fail goes to `repair` below: a second claude, shown no page text, fixes the repository on a branch
- *  of its own, and what the runner's npm test passes and a third claude judges sound is landed; else the held branches are
- *  named on the issue and the next run recomputes from scratch. A research merge gets no repair: its pages go back to
- *  pending, or the branch waits for the build's repair when the same tests fail without it.
+ *  of its own, and what the runner's npm test passes and a third claude judges sound goes to a needs-review pull request
+ *  for a person to merge, so this checkout only ever holds data commits; the held branches are named on the issue and the
+ *  next run recomputes from scratch. A research merge gets no repair: its pages go back to pending, or the branch waits
+ *  for the build's repair when the same tests fail without it.
  *  With the game running, whatever needs it closed waits until it is, as long as the run has time left.
  *  Record writes the installed versions only when vendor.mjs, route.mjs and plan.mjs ran clean.
- *  Only a commit npm test passed on in this checkout is pushed (the ledger's `tested`).
- *  Last, the pushed data main lacks goes there by a pull request of its own, merged once the online tests pass; no code
- *  does (refresh-main.mjs).
- *  A push refused because someone else pushed takes their commits in, tests and pushes again. Any other refused push
- *  leaves pendingPush; the next run pushes once more, and if that is refused too it moves the unpushed commits to a local
- *  refresh/<date>-push branch and workBranch back to its upstream.
+ *  workBranch is main unless tauracle.config.json's `refreshBranch` names another. A push here is a publish, never a push
+ *  of workBranch itself: only a commit npm test passed on in this checkout (the ledger's `tested`) whose changes are all
+ *  plain JSON data files under DATA_PATHS goes to a new refresh/<date>-<HHMM> branch and pull request into workBranch,
+ *  squash-merged once the online tests pass on that very commit (refresh-main.mjs); older open pull requests of the run
+ *  are closed. After a merge workBranch here joins origin's (the ledger's `published`, also found by sync when origin
+ *  holds a commit of this checkout's files under another id): at once when the files are the same, else by a reset
+ *  --keep when a merge could run, else at a later sync; commits made on it meanwhile are joined from it, and nothing is
+ *  published until then. A join that conflicts holds those commits aside as below. A join that waits on files a person
+ *  left in the checkout fails the run and names them; one still not done from an earlier run fails it too, also when only
+ *  the game kept it waiting.
+ *  A checkout on another branch than workBranch fails the run, which names `git switch` on the issue.
+ *  A publish held while origin's workBranch got new commits takes them in, tests and publishes again. Any other held
+ *  publish leaves pendingPush and its pull request open; the next run publishes once more, and if that is held too it
+ *  moves the unpublished commits to a free local refresh/<date>-push[-N] branch, workBranch back to its upstream (only
+ *  when a merge could run; else they wait), and closes their pull requests. Only a held publish (`heldPublish`) counts
+ *  as that first try, not a night that only waited to join. Local held branches still here are named on the issue.
+ *  A refused merge is never taken out, nor a refresh branch left, while the game runs; a later run does it.
  *  When git does not take a refused merge back, the run ends there and later ones do nothing until it is out (`refused`).
  *  Last, alert: a failed or held run opens (or comments on) the one open ALERT_LABEL issue with the failed steps, held
- *  branches, landed repairs, failing tests and log tail; the next clean run comments and closes it; a gh failure is only
+ *  branches, repairs waiting for review, failing tests and log tail; the next clean run comments and closes it; a gh failure is only
  *  logged. */
 export async function runRefresh(deps = {}) {
   const {
@@ -390,7 +404,6 @@ export async function runRefresh(deps = {}) {
     prepareRepair = copyBuildInputs,
     issueRepo = ALERT_REPO,
     sleep = pause,
-    landOnMain = landData,
     emit = () => {},
   } = deps;
   const now = ctx.now;
@@ -418,6 +431,7 @@ export async function runRefresh(deps = {}) {
   const notes = cutOff.length === 1 ? [`An earlier run, started ${cutOff[0]}, stopped before its end, so its remaining steps never ran.`]
     : cutOff.length ? [`Earlier runs, started ${cutOff.slice(0, -1).join(', ')} and ${cutOff.at(-1)}, stopped before their end, so their remaining steps never ran.`] : [];
   const fail = (step, tests = []) => { code = 1; failedSteps.add(step); for (const t of tests) failingTests.add(t); };
+  const noteOnce = (text) => { if (!notes.includes(text)) notes.push(text); };
   /** Why this checkout holds what no build, merge or push may use, or null. */
   let stuck = null;
   const halt = (why) => { stuck = why; log('stuck', `failed: ${why}`); fail('stuck'); notes.push(why); };
@@ -541,6 +555,13 @@ export async function runRefresh(deps = {}) {
    *  rewrote go first, since git keeps a changed file by refusing the reset. When HEAD is not there after all, the run
    *  stops, and `refused` in the ledger stops the next ones. */
   const backTo = async (commit) => {
+    if (gameRunning()) {
+      gameWaits = true;
+      const at = await headCommit();
+      await updateLedger(ctx, { refused: { at, back: commit } });
+      halt(`${workBranch} in the main checkout has a merge the run refused (${at.slice(0, 7)}); Wow.exe is running, so it stays until a run with the game closed takes it out.`);
+      return `reset --keep ${commit} waits for the game to close`;
+    }
     await git(['restore', '--source=HEAD', '--staged', '--worktree', '--', KNOWN_DIR]);
     await git(['update-index', '-q', '--refresh']);
     const back = await git(['reset', '--keep', commit]);
@@ -548,26 +569,109 @@ export async function runRefresh(deps = {}) {
     if (back.code || at !== commit) {
       failTail(back);
       await updateLedger(ctx, { refused: { at, back: commit } });
-      halt(`${workBranch} in the main checkout still has a merge the run refused (${at.slice(0, 7)}); nothing is built, merged or pushed until it is out: \`git reset --keep ${commit.slice(0, 7)}\` there, or push it yourself to accept it.`);
+      halt(`${workBranch} in the main checkout still has a merge the run refused (${at.slice(0, 7)}); nothing is built, merged or published until it is out: take it out with \`git reset --keep ${commit.slice(0, 7)}\` there, or merge it into ${workBranch} through a pull request to accept it.`);
     } else await updateLedger(ctx, { refused: undefined });
     return `reset --keep ${commit} exit=${back.code}`;
+  };
+  let offBranch = false;
+  /** Why the checkout on `head`, not workBranch, waits: a failed step and a note the first time, since nothing is
+   *  committed, merged or published until a person switches it back. */
+  const offWork = (head) => {
+    const on = head || 'a detached HEAD';
+    if (!offBranch) {
+      offBranch = true;
+      fail('branch');
+      notes.push(`The main checkout is on ${on}, not ${workBranch}: nothing is committed, merged or published until \`git switch ${workBranch}\` there.`);
+    }
+    return `this checkout is on ${on}, not ${workBranch}`;
+  };
+  const DIRTY = 'this checkout has uncommitted changes';
+  const GAME_WAIT = 'Wow.exe is running (the game loads this checkout)';
+  /** Why workBranch here last did not join origin's after a publish. */
+  let joinWhy = null;
+  /** A join that waits on something a person has to clear fails the run and says what to do; the game closing clears itself. */
+  const joinWaits = (published, why) => {
+    joinWhy = why;
+    if (why === GAME_WAIT) return;
+    fail('publish');
+    noteOnce(`${workBranch} in the main checkout has not caught up with origin/${workBranch} since ${published.slice(0, 7)} was published, so nothing more is published: ${why}${why.startsWith(DIRTY) ? '; commit, remove or ignore them there' : ''}.`);
   };
   /** Why this checkout can take no merge now, or null. Changed outputs this runner writes itself do not count. */
   const mergeWaits = async () => {
     const head = await headBranch();
-    if (head !== workBranch) return `this checkout is on ${head || 'a detached HEAD'}, not ${workBranch}`;
+    if (head !== workBranch) return offWork(head);
     const status = await git(['status', '--porcelain']);
     const mine = (l) => [...COMMITTED, KNOWN_DIR].some((p) => l.slice(3).replace(/^"/, '').startsWith(p));
-    if (status.code || status.stdout.split(/\r?\n/).some((l) => l.trim() && !mine(l))) { failTail(status); return 'this checkout has uncommitted changes'; }
-    if (gameRunning()) { gameWaits = true; return 'Wow.exe is running (the game loads this checkout)'; }
+    const dirty = status.stdout.split(/\r?\n/).filter((l) => l.trim() && !mine(l)).map((l) => l.slice(3));
+    if (status.code) { failTail(status); return `${DIRTY} (git status exit=${status.code})`; }
+    if (dirty.length) return `${DIRTY} (${dirty.slice(0, 10).join(', ')}${dirty.length > 10 ? ', ...' : ''})`;
+    if (gameRunning()) { gameWaits = true; return GAME_WAIT; }
     return null;
+  };
+
+  /** Joins workBranch here with origin's after the ledger's `published` (the last commit here whose changes origin
+   *  has, squash-merged under a new id) and whatever was committed on it since: the merge of origin's and HEAD from
+   *  `published`, committed on origin's. Its files the same as HEAD's: a soft reset, which touches none, also while the
+   *  game runs; else a reset --keep only when a merge could run now, after which the push tests again. A conflict holds
+   *  the commits made since aside (holdPush) when a merge could run, and waits otherwise. True when nothing waits to be
+   *  joined. */
+  const joinPublished = async () => {
+    const { published } = readLedger(ctx.ledgerPath);
+    if (!published) return true;
+    const upstream = `origin/${workBranch}`;
+    const branch = await headBranch();
+    if (branch !== workBranch) { joinWhy = offWork(branch); log('publish', `waits: ${joinWhy}`); return false; }
+    const head = await headCommit();
+    if ((await git(['merge-base', '--is-ancestor', published, head])).code) {
+      await updateLedger(ctx, { published: undefined });
+      log('publish', `${workBranch} here no longer holds ${published.slice(0, 7)}; the next sync merges ${upstream}`);
+      return true;
+    }
+    let target = await commitOf(upstream);
+    if (head !== published) {
+      const joined = await git(['merge-tree', '--write-tree', `--merge-base=${published}`, upstream, head]);
+      if (joined.code) {
+        failTail(joined);
+        log('publish', `failed: what was committed here since ${published.slice(0, 7)} conflicts with ${upstream}`);
+        fail('publish');
+        const held = await holdPush();
+        if (held) notes.push(`What the main checkout committed since ${published.slice(0, 7)} conflicts with ${upstream}, so it is held on the local branch ${held}; ${workBranch} there is ${upstream} again.`);
+        return held !== null;
+      }
+      const made = await git(['commit-tree', joined.stdout.split(/\r?\n/)[0].trim(), '-p', upstream, '-m', `chore(refresh): nightly work since ${published.slice(0, 7)}`, '-m', trailers()]);
+      if (made.code) { failTail(made); log('publish', `failed: commit-tree exit=${made.code}`); fail('publish'); return false; }
+      target = made.stdout.trim();
+    }
+    const same = await commitOf(`${target}^{tree}`) === await commitOf(`${head}^{tree}`);
+    const wait = same ? null : await mergeWaits();
+    if (wait) { log('publish', `waits: ${workBranch} here joins ${upstream} at a later sync; ${wait}`); joinWaits(published, wait); return false; }
+    const r = await git(['reset', same ? '--soft' : '--keep', target]);
+    if (r.code) { failTail(r); log('publish', `failed: reset to ${target.slice(0, 7)} exit=${r.code}; the next sync tries again`); fail('publish'); return false; }
+    const joinedAt = await headCommit();
+    await updateLedger(ctx, (l) => ({ published: undefined, tested: same && l.tested === head ? joinedAt : same ? l.tested : undefined }));
+    log('publish', `${workBranch} here joined ${upstream} (${same ? 'same files' : 'reset --keep'})`);
+    return true;
   };
 
   /** Takes origin's newer commits of workBranch into this checkout; true when there were some. */
   const sync = async () => {
     const fetched = await git(['fetch', 'origin', workBranch]);
     if (fetched.code) { failTail(fetched); log('sync', `failed: fetch exit=${fetched.code}; the run goes on with what is here`); return false; }
-    const behind = Number((await git(['rev-list', '--count', `${workBranch}..origin/${workBranch}`])).stdout);
+    if (!(await joinPublished())) return false;
+    const upstream = `origin/${workBranch}`;
+    const count = async () => Number((await git(['rev-list', '--count', `${workBranch}..${upstream}`])).stdout);
+    let behind = await count();
+    if (behind > 0) {
+      const theirs = new Set((await git(['log', '--first-parent', '--format=%T', `${workBranch}..${upstream}`])).stdout.split(/\r?\n/).filter(Boolean));
+      const mine = (await git(['log', '--format=%H %T', `${upstream}..${workBranch}`])).stdout.split(/\r?\n/).filter(Boolean).map((l) => l.split(' '));
+      const squashed = mine.find(([, tree]) => theirs.has(tree))?.[0];
+      if (squashed) {
+        await updateLedger(ctx, { published: squashed });
+        log('sync', `${upstream} holds ${squashed.slice(0, 7)} under another id, so it counts as published`);
+        if (!(await joinPublished())) return false;
+        behind = await count();
+      }
+    }
     if (!(behind > 0)) return false;
     const wait = await mergeWaits();
     if (wait) { log('sync', `waits: ${behind} new commit(s) on origin/${workBranch}; ${wait}`); return false; }
@@ -594,15 +698,20 @@ export async function runRefresh(deps = {}) {
       await updateLedger(ctx, { merging: undefined });
     }
     if (refused) {
+      await git(['fetch', 'origin', workBranch]);
       const isIn = async (branch) => !(await git(['merge-base', '--is-ancestor', refused.at, branch])).code;
-      if (await isIn(`origin/${workBranch}`)) log('recover', `the refused merge ${refused.at.slice(0, 7)} is on origin now, so it is accepted`);
+      const onOrigin = await isIn(`origin/${workBranch}`) || await commitOf(`origin/${workBranch}^{tree}`) === await commitOf(`${refused.at}^{tree}`);
+      if (onOrigin) log('recover', `the refused merge ${refused.at.slice(0, 7)} is on origin now, so it is accepted`);
       else if (await headBranch() === workBranch && await headCommit() === refused.at) log('recover', `a refused merge is still in; ${await backTo(refused.back)}`);
-      else if (await isIn(workBranch)) halt(`${workBranch} still has the refused merge ${refused.at.slice(0, 7)} under newer commits; take it out, or push it to accept it.`);
+      else if (await isIn(workBranch)) halt(`${workBranch} still has the refused merge ${refused.at.slice(0, 7)} under newer commits; take it out, or merge it into ${workBranch} through a pull request to accept it.`);
       if (stuck) return;
       await updateLedger(ctx, { refused: undefined });
     }
     const head = await headBranch();
-    if (head.startsWith('refresh/')) {
+    if (head.startsWith('refresh/') && gameRunning()) {
+      log('recover', `waits: this checkout was left on ${head}; ${GAME_WAIT}, so a run with the game closed switches back to ${workBranch}`);
+      fail('recover');
+    } else if (head.startsWith('refresh/')) {
       const back = await git(['switch', workBranch]);
       log('recover', `this checkout was left on ${head}; switch ${workBranch} exit=${back.code}`);
       if (back.code) { failTail(back); fail('recover'); }
@@ -645,17 +754,27 @@ export async function runRefresh(deps = {}) {
     return { outcome: 'failed', tests: tested?.names };
   };
 
-  /** Moves workBranch's unpushed commits to refresh/<date>-push and workBranch back to its upstream. */
+  /** Moves workBranch's unpublished commits to refresh/<date>-push (or -push-N, a free one), workBranch back to its
+   *  upstream, and closes their pull requests: that branch, or null. Only when a merge could run now; else the commits
+   *  wait (pendingPush). */
   const holdPush = async () => {
-    const branch = `refresh/${day()}-push`;
+    const wait = await mergeWaits();
+    if (wait) { log('hold', `waits: ${wait}; the unpublished commits stay on ${workBranch}`); await updateLedger(ctx, { pendingPush: true }); return null; }
+    const taken = (await git(['branch', '--list', '--format=%(refname:short)', `refresh/${day()}-push*`])).stdout.split(/\r?\n/);
+    let branch = `refresh/${day()}-push`;
+    for (let n = 2; taken.includes(branch); n += 1) branch = `refresh/${day()}-push-${n}`;
     const upstream = `origin/${workBranch}`;
-    await updateLedger(ctx, { pendingPush: undefined });
-    const branched = await git(['branch', '-f', branch, workBranch]);
-    if (branched.code) { failTail(branched); log('hold', `failed: branch ${branch} exit=${branched.code}; the unpushed commits stay on ${workBranch}`); fail('hold'); return; }
-    const moved = (await headBranch()) === workBranch ? await git(['reset', '--keep', upstream]) : await git(['branch', '-f', workBranch, upstream]);
-    if (moved.code) { failTail(moved); log('hold', `failed: ${workBranch} not moved back to ${upstream} (exit=${moved.code}); its unpushed commits are also on ${branch}`); fail('hold'); return; }
+    await updateLedger(ctx, { pendingPush: undefined, heldPublish: undefined });
+    const branched = await git(['branch', branch, workBranch]);
+    if (branched.code) { failTail(branched); log('hold', `failed: branch ${branch} exit=${branched.code}; the unpushed commits stay on ${workBranch}`); fail('hold'); return null; }
+    const moved = await git(['reset', '--keep', upstream]);
+    if (moved.code) { failTail(moved); log('hold', `failed: ${workBranch} not moved back to ${upstream} (exit=${moved.code}); its unpushed commits are also on ${branch}`); fail('hold'); return null; }
+    await updateLedger(ctx, { published: undefined });
     heldBranches.push(branch);
     log('hold', `${workBranch}'s unpushed commits are on ${branch}; ${workBranch} is back at ${upstream}`);
+    const open = await openPulls({ gh, base: workBranch });
+    if (open) await closePulls({ gh, pulls: open, comment: `The run held these commits on the local branch ${branch} of the main checkout; a later run publishes anew.` });
+    return branch;
   };
 
   const isTested = async () => {
@@ -669,10 +788,32 @@ export async function runRefresh(deps = {}) {
     return tested;
   };
 
+  const gh = (args, { timeout = HOUR } = {}) => run('gh', [...args, '--repo', issueRepo], { cwd: repo, timeout: within(timeout) });
+  /** Publishes workBranch's tested tip through a pull request (refresh-main.mjs), then makes workBranch here origin's. */
+  const publishTip = async () => {
+    const sha = await commitOf(workBranch);
+    const time = now().toISOString().slice(11, 16).replace(':', '');
+    const branch = `refresh/${day()}-${time}${pushes > 1 ? `-${pushes}` : ''}`;
+    const r = await publish({ git, gh, log, sleep, base: workBranch, sha, branch, date: day(), dataPaths: DATA_PATHS });
+    if (r.outcome === 'held') return r;
+    await updateLedger(ctx, { published: sha });
+    const fetched = await git(['fetch', 'origin', workBranch]);
+    if (fetched.code) { failTail(fetched); log('publish', `waits: fetch exit=${fetched.code}; the next sync joins ${workBranch} here with origin's`); return r; }
+    await joinPublished();
+    return r;
+  };
+
   let pushes = 0;
-  /** Pushes workBranch once npm test passed on its last commit. Refused with newer commits on origin, it takes them in,
-   *  tests and pushes again; else the push waits for one more try next run, which holds it when that is refused too. */
+  /** Publishes workBranch once npm test passed on its last commit. Held while origin has newer commits, it takes them
+   *  in, tests and publishes again; else the commits wait for one more try next run, which holds them when that fails
+   *  too. A held pull request stays open; the next one closes it. */
   const push = async () => {
+    const { published } = readLedger(ctx.ledgerPath);
+    if (published && !(await joinPublished())) {
+      log('push', `waits: ${workBranch} here has not joined origin/${workBranch} since ${published.slice(0, 7)} was published`);
+      await updateLedger(ctx, { pendingPush: true });
+      return;
+    }
     if (!(await isTested())) {
       const wait = await mergeWaits();
       const tested = wait ? null : await testHead();
@@ -683,17 +824,18 @@ export async function runRefresh(deps = {}) {
         return;
       }
     }
-    const last = readLedger(ctx.ledgerPath).pendingPush && !pushes;
+    const last = readLedger(ctx.ledgerPath).heldPublish && !pushes;
     pushes += 1;
-    let r = await git(['push', 'origin', workBranch]);
-    log('push', `${workBranch} exit=${r.code}`);
-    if (r.code) {
+    let r = await publishTip();
+    log('push', `${workBranch} ${r.outcome}`);
+    if (r.outcome === 'held') {
       const before = await headCommit();
       if (await sync()) {
         const tested = await testHead();
         if (tested.ok) {
-          r = await git(['push', 'origin', workBranch]);
-          log('push', `${workBranch} with origin's new commits exit=${r.code}`);
+          pushes += 1;
+          r = await publishTip();
+          log('push', `${workBranch} with origin's new commits ${r.outcome}`);
         } else {
           log('push', `failed: tests fail with origin's new commits; ${await backTo(before)}`);
           fail('push', tested.names);
@@ -701,11 +843,11 @@ export async function runRefresh(deps = {}) {
         }
       }
     }
-    if (!r.code) { await updateLedger(ctx, { pendingPush: undefined }); return; }
-    failTail(r);
+    if (r.outcome !== 'held') { await updateLedger(ctx, { pendingPush: undefined, heldPublish: undefined }); return; }
     fail('push');
+    if (r.url) notes.push(`The tested commits are not on ${workBranch} yet: ${r.why} (${r.url}).`);
     if (last) await holdPush();
-    else { log('push', 'failed: the commits stay local; the next run pushes once more, then holds them'); await updateLedger(ctx, { pendingPush: true }); }
+    else { log('push', 'failed: the commits stay local; the next run publishes once more, then holds them'); await updateLedger(ctx, { pendingPush: true, heldPublish: true }); }
   };
 
   /** Merges, pushes and cleans up one refresh; returns merge's result. */
@@ -815,7 +957,7 @@ export async function runRefresh(deps = {}) {
   const commitOutputs = async (paths) => {
     const head = await headBranch();
     if (head !== workBranch) {
-      log('consensus', `waits: this checkout is on ${head || 'a detached HEAD'}, not ${workBranch}; ${paths.join(' and ')} stays uncommitted`);
+      log('consensus', `waits: ${offWork(head)}; ${paths.join(' and ')} stays uncommitted`);
       return false;
     }
     const added = await git(['add', '--', ...paths]);
@@ -830,7 +972,7 @@ export async function runRefresh(deps = {}) {
     const head = await headBranch();
     if (head !== workBranch) {
       if (paths.includes(KNOWN_DIR)) await git(['restore', '--source=HEAD', '--staged', '--worktree', '--', KNOWN_DIR]);
-      log('hold', `skipped: this checkout is on ${head || 'a detached HEAD'}, not ${workBranch}; ${paths.filter((p) => p !== KNOWN_DIR).join(' and ') || 'nothing'} stays uncommitted`);
+      log('hold', `skipped: ${offWork(head)}; ${paths.filter((p) => p !== KNOWN_DIR).join(' and ') || 'nothing'} stays uncommitted`);
       return null;
     }
     const branch = `refresh/${day()}-data`;
@@ -865,10 +1007,10 @@ export async function runRefresh(deps = {}) {
   };
 
   /** The whole build with `outputs` in place, the known lists' held accepts set to the new build's, then one npm test:
-   *  { ok, outputs, added, committed }. A pass commits the outputs and keeps the build. `mustCommit`, for a repair just
-   *  merged, tests also without a new build and passes only when the commit went through; `mustRun` is npmTest's. Else the last good build is back, `step` names what failed and `broke` is
+   *  { ok, outputs, added, committed }. A pass commits the outputs and keeps the build. Else the last good build is
+   *  back, `step` names what failed and `broke` is
    *  what a repair needs; more than HOLD_CHANGE_MAX new or dropped holds have none, a person looks at those. */
-  const release = async (outputs, { mustRun = [], mustCommit = false } = {}) => {
+  const release = async (outputs) => {
     const build = await rebuild();
     if (build.state === 'failed') return { ok: false, outputs, added: [], step: 'data', broke: build.broke };
     const holds = build.state === 'built' ? await knownHolds() : { added: [], removed: [] };
@@ -887,13 +1029,12 @@ export async function runRefresh(deps = {}) {
       log('audit', `failed: ${jump[1].length} ${jump[0]} held accepts, more than ${HOLD_CHANGE_MAX}; the new build is not released`);
       return refuse('audit');
     }
-    const testable = build.state === 'built' || all.length > 0 || mustCommit;
+    const testable = build.state === 'built' || all.length > 0;
     if (testable) {
-      const tested = await npmTest('test', repo, mustRun);
+      const tested = await npmTest('test', repo);
       if (!tested.ok) return refuse('test', { what: 'npm test on the new data', ...tested });
     }
     const committed = !all.length || await commitOutputs(all);
-    if (!committed && mustCommit) return refuse('commit');
     if (testable && committed) await passed();
     if (build.state === 'built') { dropLastGood(); log('data', `released ${DATA_ADDON}, plan and routes`); }
     return { ok: true, outputs: all, added: holds.added, committed };
@@ -902,31 +1043,27 @@ export async function runRefresh(deps = {}) {
   let repairs = 0;
   const triedTests = new Set();
   /** Has a claude fix what keeps `from` (a branch or commit) from passing, in a worktree of its own with a copy of the
-   *  build and its data but no page text. { added } when the runner's own npm test passed there, a second claude judged the
-   *  change sound, and the fix is merged into workBranch here, built, tested and committed, not yet pushed. Null leaves
-   *  this checkout as it was and names the branch on the issue. `names` and `text` are the failing tests and their output. */
+   *  build and its data but no page text. When the runner's own npm test passes there and a second claude judges the
+   *  change sound, the fix, carried onto origin's workBranch, goes to a pull request labelled needs-review for a person
+   *  to merge; nothing of it lands here, which keeps the last good build. Else the branch is named on the issue. `names`
+   *  and `text` are the failing tests and their output. */
   const repair = async ({ from, what, names, text }) => {
-    const skip = (why) => { log('repair', `skipped: ${why}`); return null; };
+    const skip = (why) => { log('repair', `skipped: ${why}`); };
     if (repairs >= REPAIRS_MAX) return skip(`${REPAIRS_MAX} repairs ran already`);
     if (names.length && names.every((n) => triedTests.has(n))) return skip('a repair already failed on these tests');
     if (deadline - now().getTime() < REPAIR_MS + HOUR) return skip('too little of the run is left');
     const claude = await findClaudePath();
     if (!claude) return skip('no claude executable');
-    const wait = await mergeWaits();
-    if (wait) return skip(wait);
     repairs += 1;
     for (const n of names) triedTests.add(n);
     const { branch, worktree, code: failed } = await openLane('-repair', from);
     if (failed) return skip(`${branch} has no worktree (exit=${failed})`);
     const lane = (args) => gitIn(worktree, args);
     const base = await headCommit(worktree);
-    const here = async () => `${await headCommit()}\n${(await git(['status', '--porcelain'])).stdout}`;
-    const untouched = await here();
     const hold = async (why) => {
       log('repair', `failed: ${why}; ${branch} is held`);
       heldBranches.push(branch);
       await dropWorktree(worktree);
-      return null;
     };
     try {
       await prepareRepair(worktree, repo);
@@ -956,9 +1093,8 @@ export async function runRefresh(deps = {}) {
       log('repair', `failed: claude (exit=${worked.code}) changed nothing`);
       await dropWorktree(worktree);
       await git(['update-ref', '-d', `refs/heads/${branch}`, base]);
-      return null;
+      return undefined;
     }
-    if ((await here()) !== untouched) return hold('this checkout changed while claude worked');
     const refused = protectedFiles(changed);
     if (refused.length) return hold(`it changes ${refused.join(', ')}, which no repair may`);
     if (hasStore(worktree)) {
@@ -974,22 +1110,32 @@ export async function runRefresh(deps = {}) {
     const judged = await session('review', claude, reviewArgs(prompt, claudeExtra), { cwd: worktree, timeout: within(REVIEW_MS, HOUR) });
     const verdict = judged.code ? { sound: false, why: `the review ended with exit=${judged.code}` } : reviewVerdict(judged.text);
     if (!verdict.sound) return hold(`it is not judged sound: ${verdict.why}`);
-    const late = await mergeWaits();
-    if (late) return hold(late);
-    const before = await headCommit();
-    if (!(await mergeBranch(branch))) return hold(`it does not merge into ${workBranch}`);
-    await doubt(before);
-    log('repair', `${branch} into ${workBranch}`);
-    const released = await attempt('repair', async () => (hasStore(repo) || (await node('plan', 'plan.mjs')) ? release([], { mustRun: names, mustCommit: true }) : null));
-    if (!released?.ok) {
-      log('repair', await backTo(before));
-      return hold('the build or its tests fail with it in this checkout');
-    }
+    const upstream = `origin/${workBranch}`;
+    const fetched = await git(['fetch', 'origin', workBranch]);
+    if (fetched.code) { failTail(fetched); return hold(`${upstream} is not fetched (exit=${fetched.code})`); }
+    const onto = await git(['merge-tree', '--write-tree', `--merge-base=${base}`, upstream, await headCommit(worktree)]);
+    if (onto.code) { failTail(onto); return hold(`it does not apply to ${upstream}`); }
+    const message = (await lane(['log', '-1', '--format=%B'])).stdout.trim() || `fix: repair ${what}`;
+    const made = await git(['commit-tree', onto.stdout.split(/\r?\n/)[0].trim(), '-p', upstream, '-m', message]);
+    if (made.code) { failTail(made); return hold(`it is not committed onto ${upstream} (exit=${made.code})`); }
+    const pushed = await git(['push', 'origin', `${made.stdout.trim()}:refs/heads/${branch}`]);
+    if (pushed.code) { failTail(pushed); return hold(`git push of ${branch} exit=${pushed.code}`); }
     const changedTests = changed.filter((f) => f.startsWith('tests/'));
-    notes.push(`A repair of ${what} landed on ${workBranch}: ${changed.join(', ')}. A second claude judged it sound: ${verdict.why}${changedTests.length ? ` It changed tests; look at them: ${changedTests.join(', ')}.` : ''}`);
+    const body = [
+      '## Summary', '', `A repair of ${what}, which a headless claude wrote in the nightly refresh of ${day()}. It changes:`, '',
+      ...changed.map((f) => `- \`${f}\``), '', `The tests it fixes:`, '', tests, '',
+      '## Evidence', '', `The full tests passed with it in the runner's worktree, and a second claude, shown the diff, judged it sound: ${verdict.why}`,
+      ...(changedTests.length ? ['', `It changes tests; look at them: ${changedTests.join(', ')}.`] : []), '', 'Refs #31',
+    ].join('\n');
+    const pr = await proposeRepair({ gh, base: workBranch, branch, title: `fix(refresh): repair ${what}`, body });
+    if (!pr.url) {
+      const dropped = await git(['push', 'origin', '--delete', branch]);
+      return hold(`${pr.why}; its branch on origin is deleted (exit=${dropped.code})`);
+    }
+    log('repair', `${branch} waits for review in ${pr.url}`);
+    notes.push(`A repair waits for review: ${pr.url} (${changed.join(', ')}). A second claude judged it sound: ${verdict.why}${changedTests.length ? ` It changes tests; look at them: ${changedTests.join(', ')}.` : ''}`);
     await dropWorktree(worktree);
-    await dropBranch(branch);
-    return { added: released.added };
+    return undefined;
   };
 
   /** The build and its one npm test with `outputs` in place: a pass commits the outputs on workBranch, pushes and lists
@@ -998,25 +1144,33 @@ export async function runRefresh(deps = {}) {
   const settle = async (outputs) => {
     const r = await release(outputs);
     const tests = r.broke?.names ?? [];
-    let { added } = r;
-    if (r.ok) {
-      if (!r.outputs.length || !r.committed) return { tests, fixed: true };
-    } else {
+    if (!r.ok) {
       const held = r.outputs.length ? await holdOutputs(r.outputs) : null;
-      const fixed = r.broke && (held || !r.outputs.length) ? await repair({ from: held ?? workBranch, ...r.broke }) : null;
-      if (!fixed) { fail(r.step, tests); return { tests, fixed: false }; }
-      added = [...new Set([...added, ...fixed.added])];
-      if (held) { heldBranches.splice(heldBranches.indexOf(held), 1); await dropBranch(held); }
+      if (r.broke && (held || !r.outputs.length)) await repair({ from: held ?? workBranch, ...r.broke });
+      fail(r.step, tests);
+      return { tests, fixed: false };
     }
+    if (!r.outputs.length || !r.committed) return { tests, fixed: true };
     await push();
-    if (added.length) await reviewHolds({ run, repo, issueRepo, log, date: day(), keys: added });
+    if (r.added.length) await reviewHolds({ run, repo, issueRepo, log, date: day(), keys: r.added });
     return { tests, fixed: true };
   };
 
-  const notify = () => alert({
-    run, repo, issueRepo, log, ok: code === 0, date: day(), notes,
-    steps: [...failedSteps], tests: [...failingTests], held: heldBranches, logTail: lines.slice(-ALERT_TAIL),
-  });
+  const startPublished = readLedger(ctx.ledgerPath).published;
+  const notify = async () => {
+    const still = readLedger(ctx.ledgerPath).published;
+    if (still && still === startPublished && (!joinWhy || joinWhy === GAME_WAIT)) {
+      fail('publish');
+      noteOnce(`${workBranch} in the main checkout has still not caught up with origin/${workBranch} since ${still.slice(0, 7)}, published by an earlier run: ${joinWhy ?? 'no sync reached it'}; nothing more is published until it has.`);
+    }
+    const listed = await git(['branch', '--list', '--format=%(refname:short)', 'refresh/*-push*', 'refresh/*-data*']);
+    const earlier = listed.code ? [] : listed.stdout.split(/\r?\n/).map((b) => b.trim()).filter((b) => b && !heldBranches.includes(b));
+    if (earlier.length) noteOnce(`Local branches an earlier run held are still in the main checkout: ${earlier.map((b) => `\`${b}\``).join(', ')}; delete each once looked at.`);
+    return alert({
+      run, repo, issueRepo, log, ok: code === 0, date: day(), notes,
+      steps: [...failedSteps], tests: [...failingTests], held: heldBranches, logTail: lines.slice(-ALERT_TAIL),
+    });
+  };
 
   /** vendor.mjs, route.mjs and plan.mjs after an installed addon changed; false while they still have to run. */
   const install = async () => {
@@ -1152,58 +1306,12 @@ export async function runRefresh(deps = {}) {
     return landed.tests && { entry, tests: landed.tests };
   };
 
-  /** Makes `landed`, the commit main just got from this run's data, part of workBranch and pushes that, or tells why not. Only
-   *  while main is that very commit, on top of nothing workBranch lacks, and workBranch here is the commit the data came from: the merge then has the files of
-   *  that tested commit, and it is made without touching one, also while the game runs. */
-  const joinMain = async (landed) => {
-    const { tested } = readLedger(ctx.ledgerPath);
-    const fetched = await git(['fetch', 'origin', 'main']);
-    if (fetched.code || !landed || await commitOf('origin/main') !== landed) return 'main is not at the commit the data landed as';
-    if ((await git(['merge-base', '--is-ancestor', `${landed}^1`, tested])).code) return 'main got another commit while the data landed';
-    if (await headBranch() !== workBranch || await headCommit() !== tested) return `${workBranch} is not at the tested commit here`;
-    const made = await git(['commit-tree', `${tested}^{tree}`, '-p', tested, '-p', landed, '-m', `chore: merge main into ${workBranch}`]);
-    const taken = made.code ? made : await git(['merge', '--ff-only', made.stdout.trim()]);
-    if (taken.code) { failTail(taken); return `the merge failed (exit=${taken.code})`; }
-    await passed();
-    log('main', `is part of ${workBranch} again`);
-    await push();
-    return null;
-  };
-  /** Puts the tested and pushed data on main (refresh-main.mjs); what keeps it off fails the run and is named on the issue. */
-  const landMain = async () => {
-    const gh = (args, { timeout = HOUR } = {}) => run('gh', [...args, '--repo', issueRepo], { cwd: repo, timeout: within(timeout) });
-    const dropLane = async ({ branch, worktree }) => {
-      const removed = await git(['worktree', 'remove', '--force', worktree]);
-      const deleted = await git(['branch', '-D', branch]);
-      log('cleanup', `${branch} worktree remove exit=${removed.code}, branch exit=${deleted.code}`);
-    };
-    const dropRemote = async (branch) => {
-      const r = await run('gh', ['api', '--method', 'DELETE', `repos/${issueRepo}/git/refs/heads/${branch}`], { cwd: repo, timeout: within(HOUR) });
-      log('cleanup', `${branch} on origin exit=${r.code}`);
-    };
-    const time = now().toISOString().slice(11, 16).replace(':', '');
-    const landed = await landOnMain({
-      git, gitIn, gh, log, dropLane, dropRemote, sleep, join: joinMain, workBranch, source: readLedger(ctx.ledgerPath).tested, holdsDir: KNOWN_DIR, date: day(), trailers: trailers(),
-      openLane: () => openLane(`-main-${time}`, 'origin/main'),
-      prepare: (worktree) => prepareWorktree(worktree, repo),
-    });
-    if (!landed.why) return;
-    fail('main');
-    if (landed.outcome === 'merged') {
-      notes.push(`Tonight's data is on main (${landed.url}), but main is not merged back into ${workBranch}: ${landed.why}. No more data goes there until it is.`);
-      return;
-    }
-    notes.push(landed.apart ? `No nightly data goes to main until main is merged into ${workBranch}, where these commits of main are missing: ${landed.apart.map((c) => `\`${c}\``).join(', ')}. A merge may keep ${workBranch}'s version of a file that was taken back on main: put main's version there to keep it, and fix its source too, or a later run writes the same data again.`
-      : `Tonight's data is not on main: ${landed.why}${landed.url ? ` (${landed.url})` : ''}. The next run tries again with all that main lacks.`);
-  };
-
   const finish = async (installed) => {
     await part('mend', mendBuild);
     await part('record', async () => {
       await record(ctx, { installed });
       log('record', `installed=${installed}`);
     });
-    await part('main', landMain);
     await notify();
   };
 
@@ -1279,10 +1387,12 @@ export async function runRefresh(deps = {}) {
   if (gameWaits && await part('game', () => waitForGame(deadline - HOUR - REPAIR_MS))) {
     log('game', 'Wow.exe closed; what waited for it runs now');
     notes.length = cutOff.length ? 1 : 0;
+    offBranch = false;
     await part('sync', sync);
     if (!installed) installed = await part('build', install) === true;
     await part('merge', landWaiting);
     await part('settle', () => settle([]));
+    if (readLedger(ctx.ledgerPath).pendingPush) await part('push', push);
     await finish(installed);
   }
   log('done', `code=${code}`);

@@ -1,6 +1,6 @@
 {
   "wowRoot": "C:/Program Files (x86)/World of Warcraft/_forever_",
-  "refreshBranch": "feat/wow-forever-addon",
+  "refreshBranch": "main",
   "foreverdb": {
     "apiKey": "",
     "dailyLimit": 5000,

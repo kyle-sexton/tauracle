@@ -33,9 +33,9 @@ function sandbox(t, { store = true, game = false, compileFails = false, testFail
     waitForGame: async () => false,
     findClaudePath: async () => null,
     claudeExtra: [],
-    workBranch: 'feat/wow-forever-addon',
+    workBranch: 'main',
     fetchOptions: () => ({}),
-    landOnMain: async () => ({ outcome: 'skipped' }), prepareWorktree: () => {},
+    sleep: async () => {}, prepareWorktree: () => {},
     research: async () => [],
     run: async (file, args, opts = {}) => {
       const step = file === process.execPath ? basename(args[0]) : file === 'git' ? `git ${args.slice(2).join(' ')}` : file === 'npm' ? 'npm test' : file === 'gh' ? `gh ${args.join(' ')}` : 'other';
@@ -48,7 +48,7 @@ function sandbox(t, { store = true, game = false, compileFails = false, testFail
       if (step === 'npm test' && opts.cwd === dir && testFails) {
         return { code: 1, stdout: '', stderr: readFileSync(join(dir, 'addon', 'Tauracle_Data', 'Zones.lua'), 'utf8') };
       }
-      return { code: 0, stdout: step.startsWith('git symbolic-ref') ? 'feat/wow-forever-addon\n' : step.startsWith('gh issue list') ? '[]' : '', stderr: '' };
+      return { code: 0, stdout: step.startsWith('git symbolic-ref') ? 'main\n' : step.startsWith('gh issue list') ? '[]' : '', stderr: '' };
     },
   };
   return { dir, deps, calls };

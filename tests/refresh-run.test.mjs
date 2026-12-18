@@ -21,6 +21,9 @@ const write = (path, text) => {
 };
 
 const BRANCH = 'refresh/2026-12-04';
+const PULL = 'https://github.example/pull/9';
+/** `git diff --raw -z` of plain data files, `mode` being the newer side's. */
+const RAW = (files, mode = '100644') => files.map((f) => `:100644 ${mode} ${'0'.repeat(40)} ${'1'.repeat(40)} M\0${f}\0`).join('');
 const liveFeral = (ctx) => join(ctx.liveDir, 'druid-feral.json');
 const EDITED = { ...feral, asOf: '2026-12-04' };
 const BUILT_FILES = ['addon/Tauracle_Data/Zones.lua', 'addon/Tauracle/Generated/Plan.lua', 'addon/Tauracle_RouteHorde/Route.lua', 'addon/Tauracle_RouteHorde/Aggregate.lua'];
@@ -51,17 +54,22 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
     game, claude, claudeCode, claudeSays, changed,
     fail: { ...(failStep && { [failStep]: 2 }), ...fail },
     out: {
-      'git symbolic-ref': 'feat/wow-forever-addon\n',
+      'git symbolic-ref': 'main\n',
       'git status': '',
       'git rev-parse': 'abc1234\n',
       'gh issue list': '[]\n',
       'git branch --list': '',
       'git diff --name-only': `${SPEC.research}\n`,
+      'git diff --raw': RAW([SPEC.research]),
       'git@repair status': '',
       'git@repair rev-parse HEAD': 'def5678\n',
       'git@repair diff --name-only': '',
       'git@repair log': '',
       'review claude': 'verdict=sound it fixes the cause',
+      'gh pr list': '',
+      'gh pr create': `${PULL}\n`,
+      'gh run list': '7\n',
+      'gh run view': 'success abc1234\n',
       ...out,
     },
   };
@@ -84,10 +92,11 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
     gameRunning: () => state.game,
     findClaudePath: async () => state.claude,
     claudeExtra: [],
-    workBranch: 'feat/wow-forever-addon',
+    workBranch: 'main',
     fetchOptions: () => ({}),
     waitForGame: async () => { if (gameEnds) state.game = false; return gameEnds; },
-    landOnMain: async () => ({ outcome: 'skipped' }), prepareWorktree: (path, repo) => calls.push({ step: 'prepare', args: [path, repo] }),
+    sleep: async () => {},
+    prepareWorktree: (path, repo) => calls.push({ step: 'prepare', args: [path, repo] }),
     prepareRepair: (path, repo) => {
       calls.push({ step: 'prepare repair', args: [path, repo] });
       if (store) write(join(path, 'data', 'forever', 'store', 'zone.jsonl'), '');
@@ -123,8 +132,10 @@ function sandbox(t, { game = false, claude = 'C:/bin/claude.exe', claudeCode = 0
   return { dir, ctx, deps, calls, state, worktree };
 }
 
+/** The alert's look for local branches an earlier run held. */
+const HELD_LIST = 'git branch --list --format=%(refname:short) refresh/*-push* refresh/*-data*';
 /** The forever step and its commit check end every run; refresh-run-consensus.test.mjs covers them. */
-const FOREVER_TAIL = ['forever.mjs', 'git status --porcelain -- data/overrides data/spell-supersede.json'];
+const FOREVER_TAIL = ['forever.mjs', 'git status --porcelain -- data/overrides data/spell-supersede.json', HELD_LIST];
 /** What every run does first: put right what a cut-off run left, and look for new commits on origin. */
 const START = ['git symbolic-ref --short -q HEAD', 'git worktree prune', 'git worktree list --porcelain', /^git fetch origin /, /^git rev-list --count /];
 const steps = (calls) => {
@@ -134,16 +145,28 @@ const steps = (calls) => {
 };
 const MERGE_CHECKS = ['git symbolic-ref --short -q HEAD', 'git status --porcelain'];
 /** A push asks whether npm test passed on the work branch's last commit. */
-const TIP = 'git rev-parse -q --verify feat/wow-forever-addon';
+const TIP = 'git rev-parse -q --verify main';
+/** The tested tip goes to a branch of its own on origin and a pull request into main (whose gh calls steps() leaves
+ *  out); once it is squash-merged, main here joins origin/main (abc1234 in the stub) by a soft reset, the files being the same. */
+const PUSHED = 'git push origin abc1234:refs/heads/refresh/2026-12-04-0500';
+const ADOPTED = [
+  'git fetch origin main', 'git symbolic-ref --short -q HEAD', 'git rev-parse HEAD', 'git merge-base --is-ancestor abc1234 abc1234', 'git rev-parse -q --verify origin/main',
+  'git rev-parse -q --verify abc1234^{tree}', 'git rev-parse -q --verify abc1234^{tree}', 'git reset --soft abc1234', 'git rev-parse HEAD',
+];
+const LISTED = 'git diff --raw -z --no-abbrev --no-renames origin/main...abc1234';
+const PUBLISH = [
+  TIP, 'git fetch origin main', 'git rev-list --count origin/main..abc1234', 'git diff --name-only --no-renames origin/main abc1234',
+  LISTED, PUSHED, ...ADOPTED,
+];
 const LANDED = (worktree) => [
-  'git rev-parse HEAD', TIP, 'git push origin feat/wow-forever-addon',
+  'git rev-parse HEAD', TIP, ...PUBLISH,
   `git worktree remove ${worktree}`,
   `git branch -d ${BRANCH}`,
 ];
 /** The steps after claude up to the merge: test its edit in a worktree, commit it on that branch, check the checkout. */
 const TESTED = (worktree) => [
   'git branch --list --format=%(refname:short) refresh/2026-12-04*',
-  `git worktree add -b ${BRANCH} ${worktree} feat/wow-forever-addon`,
+  `git worktree add -b ${BRANCH} ${worktree} main`,
   'prepare', 'npm test worktree',
 ];
 const COMMITTED = (worktree) => [
@@ -151,7 +174,7 @@ const COMMITTED = (worktree) => [
   `git@worktree commit -m chore(research): refresh druid-feral.json 2026-12-04 -m Co-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: headless tauracle-refresh 2026-12-04 -- ${SPEC.research}`,
 ];
 const VERIFIED = (worktree) => [...COMMITTED(worktree), ...MERGE_CHECKS];
-const MERGE = [`git diff --name-only feat/wow-forever-addon...${BRANCH}`, 'git rev-parse HEAD', `git merge --ff-only ${BRANCH}`];
+const MERGE = [`git diff --name-only main...${BRANCH}`, 'git rev-parse HEAD', `git merge --ff-only ${BRANCH}`];
 const BUILD = ['vendor.mjs', 'route.mjs', 'plan.mjs'];
 
 test('with the game closed a due source runs vendor, route and plan, then research; no changed page means no claude', async (t) => {
@@ -193,8 +216,8 @@ test('a really changed page runs claude once with the filled prompt; the runner 
   assert.deepEqual(JSON.parse(readFileSync(join(worktree, SPEC.research), 'utf8')), EDITED, "claude's edit is what the worktree commits");
   assert.deepEqual(calls.find((c) => c.step === 'prepare').args, [worktree, dir]);
   assert.equal(calls.find((c) => c.step === 'npm test worktree').cwd, worktree);
-  assert.ok(lines.some((l) => / merge refresh\/2026-12-04 into feat\/wow-forever-addon \(fast-forward\)$/.test(l)));
-  assert.ok(lines.some((l) => / push feat\/wow-forever-addon exit=0$/.test(l)));
+  assert.ok(lines.some((l) => / merge refresh\/2026-12-04 into main \(fast-forward\)$/.test(l)));
+  assert.ok(lines.some((l) => / push main merged$/.test(l)));
   assert.ok(lines.some((l) => / cleanup branch -d refresh\/2026-12-04 exit=0$/.test(l)));
   const ledger = readLedger(ctx.ledgerPath);
   assert.equal(ledger.pendingMerge, undefined);
@@ -291,20 +314,20 @@ test('a run that died while claude edited leaves no edit to the next run', async
   assert.match(planOf(dir), /researchAsOf = "2026-11-17"/);
 });
 
-for (const [name, opts, why] of [
-  ['uncommitted changes in the main checkout', { out: { 'git status': ' M tools/plan.mjs\n' } }, /merge waits: this checkout has uncommitted changes$/],
-  ['the main checkout on another branch', { out: { 'git symbolic-ref': 'main\n' } }, /merge waits: this checkout is on main, not feat\/wow-forever-addon$/],
+for (const [name, opts, why, failed] of [
+  ['uncommitted changes in the main checkout', { out: { 'git status': ' M tools/plan.mjs\n' } }, /merge waits: this checkout has uncommitted changes \(tools\/plan\.mjs\)$/, 0],
+  ['the main checkout on another branch', { out: { 'git symbolic-ref': 'feat/x\n' } }, /merge waits: this checkout is on feat\/x, not main$/, 1],
 ]) {
   test(`${name}: the tested branch waits, and the next run merges it without claude`, async (t) => {
     const { ctx, deps, calls, state, worktree } = sandbox(t, { changed: [URL_A], ...opts });
     const first = await runRefresh(deps);
-    assert.equal(first.code, 0);
+    assert.equal(first.code, failed, 'a checkout on another branch fails the run, so the issue tells a person');
     assert.ok(first.lines.some((l) => why.test(l)));
     assert.ok(!steps(calls).some((s) => s.startsWith('git merge')));
     const ledger = readLedger(ctx.ledgerPath);
     assert.deepEqual(ledger.pendingMerge, { branch: BRANCH, worktree, pages: PENDING_A });
     assert.deepEqual(ledger.pendingResearch, []);
-    state.out = { ...state.out, 'git status': '', 'git symbolic-ref': 'feat/wow-forever-addon\n' };
+    state.out = { ...state.out, 'git status': '', 'git symbolic-ref': 'main\n' };
     calls.length = 0;
     const second = await runRefresh(deps);
     assert.equal(second.code, 0);
@@ -344,7 +367,7 @@ test('a conflict aborts the merge, keeps the branch and puts the pages back to p
   assert.deepEqual(steps(calls).slice(BUILD.length + 1 + VERIFIED(worktree).length), [
     ...MERGE, `git rev-parse -q --verify ${BRANCH}`, `git merge --no-edit ${BRANCH}`, 'git merge --abort', 'plan.mjs',
   ]);
-  assert.ok(lines.some((l) => / merge failed: refresh\/2026-12-04 conflicts with feat\/wow-forever-addon; merge --abort exit=0/.test(l)));
+  assert.ok(lines.some((l) => / merge failed: refresh\/2026-12-04 conflicts with main; merge --abort exit=0/.test(l)));
   const ledger = readLedger(ctx.ledgerPath);
   assert.equal(ledger.pendingMerge, undefined);
   assert.deepEqual(ledger.pendingResearch, PENDING_A);
@@ -367,14 +390,15 @@ test('a failed push keeps the local merge and cleans up; the next run pushes aga
   assert.equal(first.code, 1);
   assert.ok(steps(calls).includes(`git branch -d ${BRANCH}`), 'the merged branch is cleaned up');
   assert.ok(!steps(calls).includes('git reset --keep abc1234'));
-  assert.ok(first.lines.some((l) => / push failed: the commits stay local; the next run pushes once more, then holds them$/.test(l)));
+  assert.ok(first.lines.some((l) => / push failed: the commits stay local; the next run publishes once more, then holds them$/.test(l)));
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
-  assert.ok(LANDED(worktree).every((s) => steps(calls).includes(s)));
+  assert.ok([PUSHED, `git worktree remove ${worktree}`, `git branch -d ${BRANCH}`].every((s) => steps(calls).includes(s)));
+  assert.ok(!steps(calls).includes('git reset --soft origin/main'));
   state.fail = {};
   calls.length = 0;
   const second = await runRefresh(deps);
   assert.equal(second.code, 0);
-  assert.deepEqual(steps(calls), [TIP, TIP, 'git push origin feat/wow-forever-addon'], 'npm test passed on these commits already');
+  assert.deepEqual(steps(calls), [TIP, TIP, ...PUBLISH], 'npm test passed on these commits already');
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
 });
 
@@ -383,6 +407,7 @@ const CHANGED_OVERRIDES = { [OUTPUTS_STATUS]: ' M data/overrides/quests.json\n' 
 const COMMIT_OVERRIDES = 'git commit -m chore(consensus): quest overrides 2026-12-04 -- data/overrides';
 const ghCalls = (calls) => calls.filter((c) => c.file === 'gh');
 const ghArg = (call, flag) => call.args[call.args.indexOf(flag) + 1];
+const withoutRepo = (call) => (ghArg(call, '--repo') === 'kyle-sexton/tauracle' ? call.args.slice(0, -2) : call.args);
 
 test('tests failing on changed outputs commit them only on a held refresh/<date>-data branch and open one issue', async (t) => {
   const { dir, ctx, deps, calls, state } = sandbox(t, { claude: null, fail: { 'npm test main': 1 }, out: CHANGED_OVERRIDES });
@@ -392,11 +417,11 @@ test('tests failing on changed outputs commit them only on a held refresh/<date>
   assert.equal(code, 1);
   assert.deepEqual(steps(calls).slice(BUILD.length), [
     'npm test main', 'git symbolic-ref --short -q HEAD', 'git switch -C refresh/2026-12-04-data', 'git add -- data/overrides', COMMIT_OVERRIDES,
-    'git switch feat/wow-forever-addon',
+    'git switch main',
   ]);
   assert.deepEqual(calls.filter((c) => c.step.startsWith('git commit')).map((c) => c.head), ['refresh/2026-12-04-data'], 'no commit lands on the work branch');
-  assert.equal(state.out['git symbolic-ref'], 'feat/wow-forever-addon\n', 'the checkout ends on the work branch');
-  assert.ok(lines.some((l) => / hold data\/overrides committed on refresh\/2026-12-04-data; feat\/wow-forever-addon keeps its last tested outputs$/.test(l)));
+  assert.equal(state.out['git symbolic-ref'], 'main\n', 'the checkout ends on the work branch');
+  assert.ok(lines.some((l) => / hold data\/overrides committed on refresh\/2026-12-04-data; main keeps its last tested outputs$/.test(l)));
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined, 'nothing waits to be pushed');
   const gh = ghCalls(calls);
   assert.deepEqual(gh.map((c) => c.args.slice(0, 2).join(' ')), ['issue list', 'label create', 'issue create']);
@@ -430,12 +455,12 @@ test('a clean run with changed outputs tests, commits them on the work branch, p
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
   assert.deepEqual(steps(calls).slice(BUILD.length), [
-    'npm test main', 'git symbolic-ref --short -q HEAD', 'git add -- data/overrides', COMMIT_OVERRIDES, 'git rev-parse HEAD', TIP, 'git push origin feat/wow-forever-addon',
+    'npm test main', 'git symbolic-ref --short -q HEAD', 'git add -- data/overrides', COMMIT_OVERRIDES, 'git rev-parse HEAD', TIP, ...PUBLISH,
   ]);
-  assert.deepEqual(calls.filter((c) => c.step.startsWith('git commit')).map((c) => c.head), ['feat/wow-forever-addon']);
+  assert.deepEqual(calls.filter((c) => c.step.startsWith('git commit')).map((c) => c.head), ['main']);
   const gh = ghCalls(calls);
-  assert.deepEqual(gh.map((c) => c.args.slice(0, 3).join(' ')), ['issue list --label', 'issue close 41']);
-  assert.match(ghArg(gh[1], '--comment'), /2026-12-04 ran clean/);
+  assert.deepEqual(gh.map((c) => c.args.slice(0, 3).join(' ')).filter((a) => a.startsWith('issue')), ['issue list --label', 'issue close 41']);
+  assert.match(ghArg(gh.find((c) => c.args[1] === 'close'), '--comment'), /2026-12-04 ran clean/);
   assert.ok(lines.some((l) => / alert closed #41$/.test(l)));
 });
 
@@ -494,24 +519,72 @@ test('a push refused on two runs moves the unpushed commits to refresh/<date>-pu
   assert.equal(first.code, 1);
   assert.equal(calls.filter((c) => c.step.startsWith('git push')).length, 1);
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
-  Object.assign(state.out, { [OUTPUTS_STATUS]: '', 'gh issue list': '[{"number":41}]\n' });
+  Object.assign(state.out, { [OUTPUTS_STATUS]: '', 'gh issue list': '[{"number":41}]\n', 'gh pr list': '5 refresh/2026-12-03-0500\n' });
   calls.length = 0;
   const second = await runRefresh(deps);
   assert.equal(second.code, 1);
   assert.deepEqual(steps(calls), [
-    TIP, TIP, 'git push origin feat/wow-forever-addon', 'git rev-parse HEAD', 'git fetch origin feat/wow-forever-addon',
-    'git rev-list --count feat/wow-forever-addon..origin/feat/wow-forever-addon', 'git branch -f refresh/2026-12-04-push feat/wow-forever-addon', 'git symbolic-ref --short -q HEAD',
-    'git reset --keep origin/feat/wow-forever-addon',
+    TIP, TIP, ...PUBLISH.slice(0, 5), PUSHED, 'git rev-parse HEAD', 'git fetch origin main',
+    'git rev-list --count main..origin/main', 'git symbolic-ref --short -q HEAD', 'git status --porcelain', 'git branch --list --format=%(refname:short) refresh/2026-12-04-push*', 'git branch refresh/2026-12-04-push main',
+    'git reset --keep origin/main',
   ]);
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
-  assert.ok(second.lines.some((l) => / hold feat\/wow-forever-addon's unpushed commits are on refresh\/2026-12-04-push; feat\/wow-forever-addon is back at origin\/feat\/wow-forever-addon$/.test(l)));
-  const gh = ghCalls(calls);
+  assert.ok(second.lines.some((l) => / hold main's unpushed commits are on refresh\/2026-12-04-push; main is back at origin\/main$/.test(l)));
+  const gh = ghCalls(calls).filter((c) => c.args[0] === 'issue');
   assert.deepEqual(gh.map((c) => c.args.slice(0, 3).join(' ')), ['issue list --label', 'issue comment 41']);
   assert.match(ghArg(gh[1], '--body'), /\*\*Failed steps:\*\* push\n\n\*\*Held local branches\*\*.*\n- `refresh\/2026-12-04-push`/);
+  const closed = ghCalls(calls).filter((c) => c.args[1] === 'close').map(withoutRepo);
+  assert.deepEqual(closed, [['pr', 'close', '5', '--delete-branch', '--comment', 'The run held these commits on the local branch refresh/2026-12-04-push of the main checkout; a later run publishes anew.']], 'the held commits\' pull request is closed with its branch');
   calls.length = 0;
   const third = await runRefresh(deps);
   assert.ok(!steps(calls).some((s) => s.startsWith('git push')), 'the held push is not tried again');
   assert.equal(third.code, 0);
+});
+
+test('a second hold on one day takes a free branch name, never the first one\'s', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git branch --list --format=%(refname:short) refresh/2026-12-04-push*': 'refresh/2026-12-04-push\nrefresh/2026-12-04-push-2\n' }, fail: { 'git push': 1 } });
+  write(ctx.ledgerPath, { pendingPush: true, heldPublish: true });
+  await runRefresh(deps);
+  assert.ok(steps(calls).includes('git branch refresh/2026-12-04-push-3 main'), steps(calls).join('\n'));
+  assert.ok(!steps(calls).some((s) => s.startsWith('git branch -f')));
+});
+
+test('a publish that only waited for main here to join is no refused publish: the next refused one is tried once more first', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { out: CHANGED_OVERRIDES, fail: { 'git push': 1 } });
+  write(ctx.ledgerPath, { pendingPush: true });
+  assert.equal((await runRefresh(deps)).code, 1);
+  assert.ok(!steps(calls).some((s) => /^git (branch refresh|reset --keep)/.test(s)), steps(calls).join('\n'));
+  assert.deepEqual([readLedger(ctx.ledgerPath).pendingPush, readLedger(ctx.ledgerPath).heldPublish], [true, true]);
+});
+
+test('local branches an earlier run held are named on the issue while they exist', async (t) => {
+  const { deps, calls } = sandbox(t, { out: { [HELD_LIST]: 'refresh/2026-12-01-push\nrefresh/2026-12-02-data\n' } });
+  assert.equal((await runRefresh(deps)).code, 0);
+  assert.match(alertOf(calls), /Local branches an earlier run held are still in the main checkout: `refresh\/2026-12-01-push`, `refresh\/2026-12-02-data`; delete each once looked at\./);
+});
+
+test('a refused merge is not taken out under the running game: the run stops, and a later one takes it out', async (t) => {
+  const { ctx, deps, calls, state } = sandbox(t, { game: true, out: { 'git rev-parse -q --verify origin/main^{tree}': 'eee0000\n' }, fail: { 'git merge-base --is-ancestor abc1234 origin/main': 1 } });
+  write(ctx.ledgerPath, { refused: { at: 'abc1234', back: 'fff0000' } });
+  const first = await runRefresh(deps);
+  assert.equal(first.code, 1);
+  assert.ok(!steps(calls).some((s) => s.startsWith('git reset')), steps(calls).join('\n'));
+  assert.match(alertOf(calls), /has a merge the run refused \(abc1234\); Wow\.exe is running/);
+  assert.deepEqual(readLedger(ctx.ledgerPath).refused, { at: 'abc1234', back: 'fff0000' });
+  Object.assign(state, { game: false });
+  state.out['git rev-parse HEAD'] = () => (calls.some((c) => c.step === 'git reset --keep fff0000') ? 'fff0000\n' : 'abc1234\n');
+  calls.length = 0;
+  await runRefresh(deps);
+  assert.ok(calls.some((c) => c.step === 'git reset --keep fff0000'));
+  assert.equal(readLedger(ctx.ledgerPath).refused, undefined);
+});
+
+test('a checkout left on a refresh branch is not switched back under the running game', async (t) => {
+  const { deps, calls } = sandbox(t, { game: true, out: { 'git symbolic-ref': 'refresh/2026-12-03\n' } });
+  const { code, lines } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.ok(!steps(calls).some((s) => s.startsWith('git switch')));
+  assert.ok(lines.some((l) => / recover waits: this checkout was left on refresh\/2026-12-03; Wow\.exe is running/.test(l)));
 });
 
 test('a gh failure is logged and leaves the run\'s outcome alone', async (t) => {
@@ -697,16 +770,18 @@ test('the run commits, merges and pushes on the work branch it is given', async 
   const { deps, calls } = sandbox(t, { changed: [URL_A], out: { ...CHANGED_OVERRIDES, 'git symbolic-ref': 'feat/next\n' } });
   assert.equal((await runRefresh({ ...deps, workBranch: 'feat/next' })).code, 0);
   const ran = steps(calls);
-  for (const s of [/^git worktree add .* feat\/next$/, /^git merge --ff-only /, /^git commit .* -- data\/overrides$/, /^git push origin feat\/next$/]) assert.ok(ran.some((x) => s.test(x)), String(s));
-  assert.ok(!ran.some((s) => s.includes('feat/wow-forever-addon')));
+  for (const s of [/^git worktree add .* feat\/next$/, /^git merge --ff-only /, /^git commit .* -- data\/overrides$/, /^git push origin abc1234:refs\/heads\/refresh\/2026-12-04-0500$/, /^git rev-parse -q --verify origin\/feat\/next$/, /^git reset --soft abc1234$/]) assert.ok(ran.some((x) => s.test(x)), String(s));
+  assert.ok(!ran.some((s) => s.startsWith('git') && /\bmain\b/.test(s)));
+  const pr = calls.find((c) => c.step.startsWith('gh pr create'));
+  assert.equal(ghArg(pr, '--base'), 'feat/next');
 });
 
-test('refreshBranch names the work branch, the example config\'s value is the default, and main is refused', () => {
+test('the work branch is main unless refreshBranch names another, as the example config does not', () => {
   const example = JSON.parse(readFileSync(join(root, 'tauracle.config.example.json'), 'utf8'));
-  assert.equal(workBranchOf({}), 'feat/wow-forever-addon');
-  assert.equal(workBranchOf(example), workBranchOf({}));
+  assert.equal(workBranchOf({}), 'main');
+  assert.equal(workBranchOf(example), 'main');
   assert.equal(workBranchOf({ refreshBranch: 'feat/next' }), 'feat/next');
-  for (const bad of ['main', 'master', 'refs/heads/main', '', '--mirror', '+feat/x', 'a:main', 3]) {
+  for (const bad of ['', '--mirror', '+feat/x', 'a:main', 3]) {
     assert.throws(() => workBranchOf({ refreshBranch: bad }), /refreshBranch in tauracle\.config\.json/, String(bad));
   }
 });
@@ -714,7 +789,7 @@ test('refreshBranch names the work branch, the example config\'s value is the de
 test('a taken refresh branch name gets a suffix, and its worktree too', async (t) => {
   const { deps, calls, worktree } = sandbox(t, { changed: [URL_A], out: { 'git branch --list': `${BRANCH}\n${BRANCH}-data\n` } });
   assert.equal((await runRefresh(deps)).code, 0);
-  assert.ok(steps(calls).includes(`git worktree add -b ${BRANCH}-2 ${worktree}-2 feat/wow-forever-addon`));
+  assert.ok(steps(calls).includes(`git worktree add -b ${BRANCH}-2 ${worktree}-2 main`));
   assert.ok(steps(calls).includes(`git merge --ff-only ${BRANCH}-2`));
 });
 
@@ -860,19 +935,19 @@ test('the search for the bad files stops at its limit of npm test runs and lands
   assert.equal(readLedger(ctx.ledgerPath).pendingResearch.length, 24 - landed);
 });
 
-test('tests that fail without the research too start no second claude; the build is repaired without it, then it lands', async (t) => {
+test('tests that fail without the research too start no second claude; the build\'s repair goes to review, and the research waits for it', async (t) => {
   const broken = failedOutput('the headless dump matches');
   const { ctx, deps, calls } = manyPages(t, {
     store: true,
-    fail: { 'npm test worktree': 1, 'npm test main': () => (repaired(calls) ? 0 : 1) }, out: { 'npm test worktree': broken, 'npm test main': broken, ...FIX },
+    fail: { 'npm test worktree': 1, 'npm test main': 1 }, out: { 'npm test worktree': broken, 'npm test main': broken, ...FIX, ...ONTO },
   });
   await runRefresh(deps);
   assert.equal(ran(calls, 'claude').length, 1);
   assert.equal(ran(calls, 'repair claude').length, 1);
-  assert.ok(steps(calls).some((s) => /^git worktree add -b \S+-repair \S+ feat\/wow-forever-addon$/.test(s)), 'the repair starts from the work branch');
-  assert.ok(steps(calls).lastIndexOf(`git merge --ff-only ${BRANCH}`) > steps(calls).indexOf(FIXED));
+  assert.ok(steps(calls).some((s) => /^git worktree add -b \S+-repair \S+ main$/.test(s)), 'the repair starts from the work branch');
+  assert.ok(repaired(calls));
   const ledger = readLedger(ctx.ledgerPath);
-  assert.deepEqual([ledger.pendingResearch, ledger.pendingMerge], [[], undefined]);
+  assert.deepEqual([ledger.pendingResearch, ledger.pendingMerge?.branch], [[], BRANCH]);
 });
 
 test('claude stopped at its time limit: the files it reported land, the one in hand is put back and stays pending', async (t) => {
@@ -902,31 +977,43 @@ test('the research claude runs without this process\'s secrets', async (t) => {
   assert.ok(!Object.values(ran(calls, 'claude')[0].env).includes('canary'));
 });
 
-const FIXED = 'git merge --ff-only refresh/2026-12-04-repair';
+const FIXED = 'git push origin rrr0000:refs/heads/refresh/2026-12-04-repair';
 const repaired = (calls) => calls.some((c) => c.step === FIXED);
 /** The repair claude changed one tool. */
 const FIX = { 'git@repair diff --name-only': 'tools/route.mjs\n' };
+/** The repair carried onto origin/main as rrr0000. */
+const ONTO = { 'git merge-tree': 'ttt0000\n', 'git commit-tree': 'rrr0000\n' };
 const BROKEN_BUILD = `${failedOutput('the Horde route has no far step')}    at TestContext (file:///D:/r/tauracle/tests/route.test.mjs:12:5)\n  note: 'a guide said so'\n`;
-/** A sandbox whose new build fails npm test in the main checkout until a repair branch is merged. */
+/** A sandbox whose new build fails npm test in the main checkout. */
 const brokenBuild = (t, { out = {}, fail = {}, ...opts } = {}) => {
   const s = sandbox(t, {
-    store: true, fail: { 'npm test main': () => (repaired(s.calls) ? 0 : 1), ...fail }, out: { ...CHANGED_OVERRIDES, ...FIX, 'npm test main': () => (repaired(s.calls) ? '' : BROKEN_BUILD), ...out }, ...opts,
+    store: true, fail: { 'npm test main': 1, ...fail }, out: { ...CHANGED_OVERRIDES, ...FIX, ...ONTO, 'npm test main': BROKEN_BUILD, ...out }, ...opts,
   });
   return s;
 };
 
-test('a build that fails its tests is repaired on a branch of its own, tested by the runner, landed and released', async (t) => {
+test('a build that fails its tests gets a repair on a branch of its own, tested and judged sound, then proposed in a needs-review pull request; this checkout keeps the last good build', async (t) => {
   const { dir, deps, calls, worktree } = brokenBuild(t);
   const at = `${worktree}-repair`;
-  const { lines, code } = await runRefresh(deps);
-  assert.equal(code, 0);
-  const order = ['git switch -C refresh/2026-12-04-data', `git worktree add -b ${BRANCH}-repair ${at} refresh/2026-12-04-data`, 'prepare repair', 'repair claude', 'npm test repair', FIXED, 'git push origin feat/wow-forever-addon'];
-  const ranAt = order.map((s) => calls.findIndex((c) => c.step === s));
-  assert.deepEqual(ranAt, [...ranAt].sort((a, b) => a - b));
-  assert.ok(ranAt[0] >= 0);
-  assert.equal(ran(calls, 'npm test main').length, 2, 'the build is tested again here after the merge');
-  assert.ok(calls.findLastIndex((c) => c.step === 'npm test main') < ranAt.at(-1), 'nothing is pushed before that test');
-  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'new', f);
+  const { code } = await runRefresh(deps);
+  assert.equal(code, 1);
+  const order = [
+    'git switch -C refresh/2026-12-04-data', `git worktree add -b ${BRANCH}-repair ${at} refresh/2026-12-04-data`, 'prepare repair', 'repair claude', 'npm test repair', 'review claude',
+    'git fetch origin main', 'git merge-tree --write-tree --merge-base=def5678 origin/main def5678', 'git commit-tree ttt0000 -p origin/main -m fix: repair npm test on the new data', FIXED,
+  ];
+  let from = 0;
+  for (const s of order) {
+    const i = calls.findIndex((c, n) => n >= from && c.step === s);
+    assert.ok(i >= 0, `${s} after step ${from}`);
+    from = i + 1;
+  }
+  assert.equal(ran(calls, 'npm test main').length, 1, 'nothing of the repair is tested or built here');
+  assert.ok(!steps(calls).some((s) => /^git (merge --|reset|push origin abc)/.test(s)), steps(calls).join('\n'));
+  for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
+  const gh = ghCalls(calls).filter((c) => c.args[0] !== 'issue' && c.args[2] !== 'nightly-refresh').map(withoutRepo);
+  assert.deepEqual(gh.map((a) => a.slice(0, 3).join(' ')), ['label create needs-review', 'pr create --base']);
+  for (const [flag, value] of [['--base', 'main'], ['--head', 'refresh/2026-12-04-repair'], ['--label', 'needs-review'], ['--title', 'fix(refresh): repair npm test on the new data']]) assert.equal(ghArg({ args: gh[1] }, flag), value, flag);
+  assert.ok(!ghCalls(calls).some((c) => c.args[1] === 'merge'));
   const claude = calls.find((c) => c.step === 'repair claude');
   assert.equal(claude.cwd, at);
   const prompt = readFileSync(join(at, '.work', 'repair-prompt.md'), 'utf8');
@@ -934,10 +1021,10 @@ test('a build that fails its tests is repaired on a branch of its own, tested by
   assert.ok(!/\{\{\w+\}\}/.test(prompt), 'every placeholder is filled');
   assert.match(prompt, /- tests\/route\.test\.mjs:12\n/);
   assert.doesNotMatch(prompt, /a guide said so|expected 5/, 'a test\'s output can quote a page, so it stays out');
-  for (const s of [`git worktree remove ${at}`, `git branch -d ${BRANCH}-repair`, 'git branch -d refresh/2026-12-04-data']) assert.ok(steps(calls).includes(s), s);
-  assert.ok(steps(calls).includes('review claude'), 'a second claude looks at every repair');
-  assert.match(alertOf(calls), /\*\*Notes:\*\*\n- A repair of npm test on the new data landed on feat\/wow-forever-addon: tools\/route\.mjs\. A second claude judged it sound: it fixes the cause/);
-  assert.ok(lines.some((l) => / data released Tauracle_Data, plan and routes$/.test(l)));
+  assert.ok(steps(calls).includes(`git worktree remove ${at}`));
+  const body = alertOf(calls);
+  assert.match(body, /\*\*Notes:\*\*\n- A repair waits for review: https:\/\/github\.example\/pull\/9 \(tools\/route\.mjs\)\. A second claude judged it sound: it fixes the cause/);
+  assert.match(body, /\*\*Held local branches\*\*.*\n- `refresh\/2026-12-04-data`/);
 });
 
 for (const [name, opts, why] of [
@@ -945,7 +1032,9 @@ for (const [name, opts, why] of [
   ['its build fails', { fail: { 'route.mjs': (cwd) => (cwd.endsWith('-repair') ? 1 : 0) } }, /node tools\/route\.mjs fails on it/],
   ['it changes the runner', { out: { 'git@repair diff --name-only': 'tools/route.mjs\ntools/refresh-claude.mjs\n' } }, /it changes tools\/refresh-claude\.mjs, which no repair may/],
   ['its changes cannot be listed', { fail: { 'git@repair diff --name-only': 128 } }, /its changes cannot be listed \(exit=128\)/],
-  ['the tests fail with it in the main checkout', { fail: { 'npm test main': 1 } }, /the build or its tests fail with it in this checkout/],
+  ['it does not apply to origin/main', { fail: { 'git merge-tree': 1 } }, /it does not apply to origin\/main/],
+  ['its branch is not pushed', { fail: { [FIXED]: 1 } }, /git push of refresh\/2026-12-04-repair exit=1/],
+  ['GitHub opens no pull request', { fail: { 'gh pr create': 1 } }, /no pull request for refresh\/2026-12-04-repair \(exit=1\).*; its branch on origin is deleted \(exit=0\)/],
   ['it changes the addon scan', { out: { 'git@repair diff --name-only': 'tools/addon-scan.mjs\n' } }, /it changes tools\/addon-scan\.mjs, which no repair may/],
   ['the failing test only skips now', { out: { 'npm test repair': '﹣ the Horde route has no far step (0.1ms) # no route\n' } }, /npm test fails on it/],
   ['it loosens a check in a tool', { out: { 'git@repair diff --name-only': 'tools/route-audit.mjs\n', 'review claude': '{"type":"assistant","message":{"content":[{"type":"text","text":"verdict=refused the far step check is gone"}]}}\n' } }, /not judged sound: the far step check is gone/],
@@ -959,8 +1048,8 @@ for (const [name, opts, why] of [
     assert.equal(code, 1);
     assert.ok(lines.some((l) => / repair failed: /.test(l) && why.test(l)), lines.filter((l) => / repair /.test(l)).join('\n'));
     for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
-    assert.ok(!steps(calls).some((s) => s.startsWith('git push')));
-    if (repaired(calls)) assert.ok(steps(calls).lastIndexOf('git reset --keep abc1234') > steps(calls).indexOf(FIXED), 'the merge is taken back');
+    assert.ok(!steps(calls).some((s) => /^git (push origin abc|merge --|reset)/.test(s)), steps(calls).join('\n'));
+    assert.ok(!ghCalls(calls).some((c) => c.args[1] === 'merge'));
     assert.ok(steps(calls).includes(`git worktree remove ${worktree}-repair`) && !steps(calls).includes(`git branch -d ${BRANCH}-repair`));
     const body = alertOf(calls);
     assert.match(body, /\*\*Held local branches\*\*.*\n- `refresh\/2026-12-04-data`\n- `refresh\/2026-12-04-repair`/);
@@ -972,54 +1061,29 @@ test('a repair lands once a second claude, shown the diff and every changed file
   const { deps, calls, worktree } = brokenBuild(t, {
     out: { 'git@repair diff --name-only': 'tests/route.test.mjs\ntools/route.mjs\n', 'git@repair diff def5678': '-  assert.equal(x, 5);\n', 'review claude': 'verdict=sound the store has 6' },
   });
-  assert.equal((await runRefresh(deps)).code, 0);
+  assert.equal((await runRefresh(deps)).code, 1);
   const review = calls.find((c) => c.step === 'review claude');
   assert.deepEqual([review.cwd, review.args[review.args.indexOf('--tools') + 1]], [`${worktree}-repair`, 'Read,Glob,Grep']);
   assert.equal(readFileSync(join(`${worktree}-repair`, '.work', 'repair.diff'), 'utf8'), '-  assert.equal(x, 5);\n');
   assert.match(readFileSync(join(`${worktree}-repair`, '.work', 'review-prompt.md'), 'utf8'), /- tests\/route\.test\.mjs\n- tools\/route\.mjs\n/);
-  assert.match(alertOf(calls), /judged it sound: the store has 6 It changed tests; look at them: tests\/route\.test\.mjs\./);
+  assert.match(alertOf(calls), /judged it sound: the store has 6 It changes tests; look at them: tests\/route\.test\.mjs\./);
+  assert.ok(ghArg(ghCalls(calls).find((c) => c.args[1] === 'create' && c.args[0] === 'pr'), '--body').includes('It changes tests; look at them: tests/route.test.mjs.'));
 });
 
 test('what the repair claude left uncommitted is committed before its files are checked', async (t) => {
   const { deps, calls } = brokenBuild(t, { out: { 'git@repair status': ' M tools/route.mjs\n' } });
-  assert.equal((await runRefresh(deps)).code, 0);
+  await runRefresh(deps);
   const at = (s) => calls.findIndex((c) => c.step.startsWith(s));
   assert.ok(at('repair claude') < at('git@repair reset --soft def5678') && at('git@repair reset --soft') < at('git@repair add --all'));
   assert.ok(at('git@repair add --all') < at('git@repair commit') && at('git@repair commit') < at('git@repair diff --name-only'));
 });
 
-test('a main checkout that changed while the repair claude worked takes no repair', async (t) => {
-  const { deps, calls, state } = brokenBuild(t);
-  const { run } = deps;
-  deps.run = async (file, args, opts) => {
-    const r = await run(file, args, opts);
-    if (args[1]?.includes('/repair-prompt.md')) state.out['git rev-parse HEAD'] = 'fff9999\n';
-    return r;
-  };
-  const { lines, code } = await runRefresh(deps);
-  assert.equal(code, 1);
-  assert.ok(lines.some((l) => / repair failed: this checkout changed while claude worked; refresh\/2026-12-04-repair is held$/.test(l)));
-  assert.ok(!repaired(calls));
-});
-
-test('a game started while the repair claude worked takes no repair', async (t) => {
-  const { deps, calls, state } = brokenBuild(t);
-  const { run } = deps;
-  deps.run = async (file, args, opts) => {
-    const r = await run(file, args, opts);
-    if (args[1]?.includes('/review-prompt.md')) state.game = true;
-    return r;
-  };
-  const { lines } = await runRefresh(deps);
-  assert.ok(lines.some((l) => / repair failed: Wow\.exe is running .*; refresh\/2026-12-04-repair is held$/.test(l)));
-  assert.ok(!repaired(calls));
-});
-
 test('a failed build script gets a repair too, with the script named', async (t) => {
-  const { dir, deps, calls, worktree } = sandbox(t, { store: true, out: FIX, fail: { 'route.mjs': (cwd) => (cwd === dir && !repaired(calls) ? 1 : 0) } });
+  const { dir, deps, calls, worktree } = sandbox(t, { store: true, out: { ...FIX, ...ONTO }, fail: { 'route.mjs': (cwd) => (cwd === dir ? 1 : 0) } });
   await runRefresh(deps);
   assert.match(readFileSync(join(`${worktree}-repair`, '.work', 'repair-prompt.md'), 'utf8'), /because node tools\/route\.mjs fails/);
-  assert.equal(readFileSync(join(dir, 'addon/Tauracle_RouteHorde/Route.lua'), 'utf8'), 'new');
+  assert.ok(repaired(calls));
+  assert.equal(readFileSync(join(dir, 'addon/Tauracle_RouteHorde/Route.lua'), 'utf8'), 'old');
 });
 
 test('research whose merge fails tests that pass without it goes back to pending and starts no repair', async (t) => {
@@ -1065,7 +1129,7 @@ test('a run that was cut off leaves nothing in the way of the next one', async (
   };
   const { code, lines } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.equal(calls.find((c) => c.step.startsWith('git switch')).step, 'git switch feat/wow-forever-addon');
+  assert.equal(calls.find((c) => c.step.startsWith('git switch')).step, 'git switch main');
   assert.ok(lines.some((l) => / data a build was left before its test was done; the last good build is back$/.test(l)));
   assert.deepEqual(seen, ['status', 'add', 'commit'], 'its unfinished work is kept on its branch');
   assert.ok(!existsSync(gitLock), 'a git lock of last night would refuse every commit');
@@ -1077,20 +1141,193 @@ test('new commits on origin come in before the run starts', async (t) => {
   const { deps, calls } = sandbox(t, { out: { 'git rev-list': '2\n' } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.ok(steps(calls).indexOf('git merge --ff-only origin/feat/wow-forever-addon') < steps(calls).indexOf('vendor.mjs'));
-  assert.ok(lines.some((l) => / sync 2 new commit\(s\) of origin\/feat\/wow-forever-addon \(fast-forward\)$/.test(l)));
+  assert.ok(steps(calls).indexOf('git merge --ff-only origin/main') < steps(calls).indexOf('vendor.mjs'));
+  assert.ok(lines.some((l) => / sync 2 new commit\(s\) of origin\/main \(fast-forward\)$/.test(l)));
 });
 
-test('a push refused because a person pushed meanwhile takes their commits in, tests, and pushes again', async (t) => {
-  let pushes = 0;
-  const { ctx, deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git rev-list': () => (pushes ? '1\n' : '0\n') }, fail: { 'git push': () => { pushes += 1; return pushes === 1 ? 1 : 0; } } });
+test('a pull request held while main moved takes main in, tests, and publishes again', async (t) => {
+  let merges = 0;
+  const { ctx, deps, calls } = sandbox(t, {
+    out: { ...CHANGED_OVERRIDES, 'git rev-list --count main..origin/main': () => (merges ? '1\n' : '0\n') },
+    fail: { 'gh pr merge': () => { merges += 1; return merges === 1 ? 1 : 0; } },
+  });
   const { code } = await runRefresh(deps);
   assert.equal(code, 0);
   const ranSteps = steps(calls);
-  assert.deepEqual(ranSteps.slice(ranSteps.indexOf('git push origin feat/wow-forever-addon')).filter((s) => !/^git (symbolic-ref|status|rev)/.test(s)), [
-    'git push origin feat/wow-forever-addon', 'git fetch origin feat/wow-forever-addon', 'git merge --ff-only origin/feat/wow-forever-addon', 'plan.mjs', 'npm test main', 'git push origin feat/wow-forever-addon',
+  assert.deepEqual(ranSteps.slice(ranSteps.indexOf(PUSHED)).filter((s) => !/^git (symbolic-ref|status|rev|merge-base)/.test(s)), [
+    PUSHED, 'git fetch origin main', 'git log --first-parent --format=%T main..origin/main', 'git log --format=%H %T origin/main..main', 'git merge --ff-only origin/main', 'plan.mjs', 'npm test main',
+    'git fetch origin main', 'git diff --name-only --no-renames origin/main abc1234', LISTED, `${PUSHED}-2`, 'git fetch origin main', 'git reset --soft abc1234',
   ]);
+  assert.equal(ghCalls(calls).filter((c) => c.args[1] === 'merge').length, 2);
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
+});
+
+test('a publish opens a pull request of the tested commit into main, waits for the online tests on it, squash-merges it and closes older ones', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'gh pr list': '3 refresh/2026-12-03-0500\n' } });
+  assert.equal((await runRefresh(deps)).code, 0);
+  const gh = ghCalls(calls).filter((c) => c.args[0] !== 'issue').map(withoutRepo);
+  assert.deepEqual(gh.map((a) => a.slice(0, 2).join(' ')), ['pr list', 'label create', 'pr create', 'pr close', 'run list', 'run watch', 'run view', 'pr merge']);
+  const [list, label, create, close, runs] = gh;
+  assert.deepEqual([ghArg({ args: list }, '--label'), ghArg({ args: list }, '--base'), label[2], label.at(-1)], ['nightly-data', 'main', 'nightly-data', '--force']);
+  assert.match(ghArg({ args: list }, '--jq'), /startswith\("refresh\/"\).*index\("needs-review"\) \| not/);
+  for (const [flag, value] of [['--base', 'main'], ['--head', 'refresh/2026-12-04-0500'], ['--label', 'nightly-data'], ['--title', 'chore(refresh): nightly refresh 2026-12-04']]) assert.equal(ghArg({ args: create }, flag), value, flag);
+  const body = ghArg({ args: create }, '--body');
+  for (const part of ['- `data/research/druid-feral.json`', 'at commit abc1234', 'The full tests passed on that commit', 'Refs #31']) assert.ok(body.includes(part), part);
+  assert.deepEqual(close, ['pr', 'close', '3', '--delete-branch', '--comment', `${PULL} holds these changes too.`]);
+  assert.deepEqual([ghArg({ args: runs }, '--workflow'), ghArg({ args: runs }, '--branch'), ghArg({ args: runs }, '--commit')], ['test', 'refresh/2026-12-04-0500', 'abc1234']);
+  assert.deepEqual(gh.at(-1), ['pr', 'merge', PULL, '--squash', '--delete-branch', '--match-head-commit', 'abc1234']);
+  assert.ok(ghCalls(calls).every((c) => ghArg(c, '--repo') === 'kyle-sexton/tauracle'));
+  assert.ok(!steps(calls).some((s) => /^git push origin (main|HEAD)\b/.test(s)), 'main itself is never pushed');
+  const ledger = readLedger(ctx.ledgerPath);
+  assert.deepEqual([ledger.tested, ledger.published, ledger.pendingPush], ['abc1234', undefined, undefined]);
+});
+
+for (const [name, opts, why] of [
+  ['the online tests fail', { out: { 'gh run view': 'failure abc1234\n' } }, /the online tests did not pass/],
+  ['the online tests ran on another commit', { out: { 'gh run view': 'success fff9999\n' } }, /the online tests did not pass/],
+  ['GitHub refuses the merge', { fail: { 'gh pr merge': 1 } }, /the merge was refused \(exit=1\)/],
+]) {
+  test(`when ${name} nothing merges, the pull request stays open and is named on the issue, and the next run publishes again`, async (t) => {
+    const { ctx, deps, calls, state } = sandbox(t, { out: { ...CHANGED_OVERRIDES, ...opts.out }, fail: opts.fail });
+    const first = await runRefresh(deps);
+    assert.equal(first.code, 1);
+    assert.equal(ghCalls(calls).filter((c) => c.args[1] === 'merge').length, opts.fail ? 1 : 0);
+    assert.ok(!steps(calls).some((s) => s.startsWith('git reset')));
+    assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
+    const body = alertOf(calls);
+    assert.match(body, why);
+    assert.ok(body.includes(PULL));
+    Object.assign(state, { fail: {} });
+    Object.assign(state.out, { [OUTPUTS_STATUS]: '', 'gh run view': 'success abc1234\n', 'gh pr list': '8 refresh/2026-12-03-0500\n' });
+    calls.length = 0;
+    assert.equal((await runRefresh(deps)).code, 0);
+    assert.deepEqual(steps(calls), [TIP, TIP, ...PUBLISH], 'a new branch and pull request, so the online tests run anew');
+    assert.deepEqual(ghCalls(calls).filter((c) => c.args[0] === 'pr' && ['create', 'close'].includes(c.args[1])).map((c) => c.args.slice(1, 3)), [['create', '--base'], ['close', '8']]);
+    assert.deepEqual(withoutRepo(ghCalls(calls).find((c) => c.args[1] === 'merge')).slice(0, 3), ['pr', 'merge', PULL]);
+    assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
+  });
+}
+
+test('a pull request GitHub does not open has its branch deleted from origin and keeps the commits waiting', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'gh pr create': 'no pull request today\n' }, fail: { 'gh pr create': 1 } });
+  assert.equal((await runRefresh(deps)).code, 1);
+  assert.ok(steps(calls).includes('git push origin --delete refresh/2026-12-04-0500'));
+  assert.ok(!ghCalls(calls).some((c) => c.args[1] === 'merge' || c.args[0] === 'run'));
+  assert.match(alertOf(calls), /no pull request for refresh\/2026-12-04-0500 \(exit=1\)/);
+  assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
+});
+
+test('main moved while the pull request waited: with the game running the checkout waits, and the next sync joins origin/main', async (t) => {
+  const { ctx, deps, calls, state } = sandbox(t, { game: true, out: { ...CHANGED_OVERRIDES, 'git rev-parse -q --verify origin/main': 'fff9999\n', 'git rev-parse -q --verify fff9999^{tree}': 'eee0000\n' } });
+  const first = await runRefresh(deps);
+  assert.ok(ghCalls(calls).some((c) => c.args[1] === 'merge'));
+  assert.ok(!steps(calls).some((s) => s.startsWith('git reset')), 'no file changes under the running game');
+  assert.ok(first.lines.some((l) => / publish waits: main here joins origin\/main at a later sync; Wow\.exe is running/.test(l)));
+  assert.deepEqual([readLedger(ctx.ledgerPath).published, readLedger(ctx.ledgerPath).pendingPush], ['abc1234', undefined]);
+  Object.assign(state, { game: false });
+  state.out[OUTPUTS_STATUS] = '';
+  calls.length = 0;
+  await runRefresh(deps);
+  const ran = calls.map((c) => c.step);
+  assert.ok(ran.includes('git reset --keep fff9999'));
+  assert.ok(ran.indexOf('git reset --keep fff9999') < ran.indexOf('git rev-list --count main..origin/main'), 'before origin/main is merged');
+  assert.deepEqual([readLedger(ctx.ledgerPath).published, readLedger(ctx.ledgerPath).tested], [undefined, undefined], 'files changed, so the next push tests again');
+});
+
+test('a commit made while the pull request waited is joined onto origin/main from the published commit, with its files', async (t) => {
+  const { ctx, deps, calls, state } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git merge-tree': 'ttt0000\n', 'git commit-tree': 'ccc0000\n' } });
+  const { run } = deps;
+  deps.run = async (file, args, opts) => {
+    if (file === 'gh' && args[1] === 'merge') state.out['git rev-parse HEAD'] = 'fff9999\n';
+    return run(file, args, opts);
+  };
+  assert.equal((await runRefresh(deps)).code, 0);
+  const ran = steps(calls);
+  const at = ran.indexOf('git merge-tree --write-tree --merge-base=abc1234 origin/main fff9999');
+  assert.ok(at > 0, ran.join('\n'));
+  assert.match(ran[at + 1], /^git commit-tree ttt0000 -p origin\/main -m chore\(refresh\): nightly work since abc1234 -m Co-Authored-By: /);
+  assert.ok(ran.includes('git reset --soft ccc0000'), 'the same files: a soft reset');
+  assert.deepEqual([readLedger(ctx.ledgerPath).published, readLedger(ctx.ledgerPath).tested], [undefined, 'abc1234'], 'the commit made since was not tested, so the mark stays where it was');
+});
+
+test('a join that conflicts fails, changes nothing and publishes nothing until it is solved', async (t) => {
+  const { ctx, deps, calls, state } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git rev-parse -q --verify origin/main': 'fff9999\n', 'git rev-parse -q --verify fff9999^{tree}': 'eee0000\n' }, fail: { 'git merge-tree': 1 }, game: true });
+  await runRefresh(deps);
+  assert.equal(readLedger(ctx.ledgerPath).published, 'abc1234');
+  Object.assign(state.out, { 'git rev-parse HEAD': 'fff9999\n', 'git rev-parse -q --verify main': 'fff9999\n' });
+  write(ctx.ledgerPath, { ...readLedger(ctx.ledgerPath), tested: 'fff9999', pendingPush: true });
+  calls.length = 0;
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.ok(lines.some((l) => / publish failed: what was committed here since abc1234 conflicts with origin\/main$/.test(l)));
+  assert.ok(lines.some((l) => / hold waits: Wow\.exe is running/.test(l)));
+  assert.ok(lines.some((l) => / push waits: main here has not joined origin\/main since abc1234 was published$/.test(l)));
+  assert.ok(!calls.some((c) => /^git (reset|push|branch -f)/.test(c.step) || (c.file === 'gh' && c.args[0] === 'pr')));
+  assert.deepEqual([readLedger(ctx.ledgerPath).published, readLedger(ctx.ledgerPath).pendingPush], ['abc1234', true]);
+  Object.assign(state, { game: false });
+  calls.length = 0;
+  const closed = await runRefresh(deps);
+  assert.equal(closed.code, 1);
+  const ran = steps(calls);
+  assert.ok(ran.indexOf('git branch -f refresh/2026-12-04-push main') < ran.indexOf('git reset --keep origin/main'), ran.join('\n'));
+  assert.equal(readLedger(ctx.ledgerPath).published, undefined);
+  assert.match(alertOf(calls), /conflicts with origin\/main, so it is held on the local branch refresh\/2026-12-04-push; main there is origin\/main again\./);
+});
+
+for (const [name, raw, why] of [
+  ['a file outside the data paths', RAW(['data/overrides/quests.json', 'tools/x.mjs']), /tools\/x\.mjs is no plain data file/],
+  ['a data file that is no json file', RAW(['data/overrides/run.sh']), /data\/overrides\/run\.sh is no plain data file/],
+  ['an executable json file', RAW(['data/overrides/quests.json'], '100755'), /data\/overrides\/quests\.json is no plain data file/],
+  ['a json file made a link', RAW(['data/research/x.json'], '120000'), /data\/research\/x\.json is no plain data file/],
+]) {
+  test(`a publish with ${name} is held: nothing is pushed and no pull request opened`, async (t) => {
+    const { ctx, deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, [LISTED]: raw } });
+    assert.equal((await runRefresh(deps)).code, 1);
+    assert.ok(!steps(calls).some((x) => x.startsWith('git push')), steps(calls).join('\n'));
+    assert.ok(!ghCalls(calls).some((c) => c.args[0] === 'pr'));
+    assert.match(alertOf(calls), why);
+    assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
+  });
+}
+
+test('a publish that deletes a data file sends it', async (t) => {
+  const { deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, [LISTED]: RAW(['data/overrides/quests.json']) + RAW(['data/research/old.json'], '000000') } });
+  assert.equal((await runRefresh(deps)).code, 0);
+  assert.ok(ghArg(ghCalls(calls).find((c) => c.args[1] === 'create' && c.args[0] === 'pr'), '--body').includes('- `data/research/old.json`'));
+});
+
+test('a branch name an open pull request of the run has already holds the publish, so its branch is never closed under the new one', async (t) => {
+  const { deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'gh pr list': '8 refresh/2026-12-04-0500\n' } });
+  assert.equal((await runRefresh(deps)).code, 1);
+  assert.ok(!steps(calls).some((x) => x.startsWith('git push')));
+  assert.ok(!ghCalls(calls).some((c) => c.args[0] === 'pr' && c.args[1] !== 'list'));
+  assert.match(alertOf(calls), /refresh\/2026-12-04-0500 has an open pull request already/);
+});
+
+test('open pull requests gh cannot list hold the publish, so none is opened twice', async (t) => {
+  const { ctx, deps, calls } = sandbox(t, { out: CHANGED_OVERRIDES, fail: { 'gh pr list': 1 } });
+  assert.equal((await runRefresh(deps)).code, 1);
+  assert.ok(!steps(calls).some((x) => x.startsWith('git push')));
+  assert.ok(!ghCalls(calls).some((c) => c.args[0] === 'pr' && c.args[1] !== 'list'));
+  assert.match(alertOf(calls), /the open pull requests of the run are not listed/);
+  assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
+});
+
+test('a pull request body lists what its commits change, not what main got since', async (t) => {
+  const { deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git diff --name-only --no-renames origin/main abc1234': 'data/overrides/quests.json\ntools/theirs.mjs\n', [LISTED]: RAW(['data/overrides/quests.json']) } });
+  assert.equal((await runRefresh(deps)).code, 0);
+  const body = ghArg(ghCalls(calls).find((c) => c.args[1] === 'create' && c.args[0] === 'pr'), '--body');
+  assert.ok(body.includes('- `data/overrides/quests.json`'));
+  assert.ok(!body.includes('theirs'));
+});
+
+test('a checkout left on another branch fails the run and the issue says to switch back; nothing switches by itself', async (t) => {
+  const { deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git symbolic-ref': 'feat/x\n' } });
+  assert.equal((await runRefresh(deps)).code, 1);
+  assert.ok(!steps(calls).some((s) => /^git (switch|commit|push)/.test(s)));
+  const body = alertOf(calls);
+  assert.match(body, /\*\*Failed steps:\*\* .*branch/);
+  assert.match(body, /The main checkout is on feat\/x, not main: nothing is committed, merged or published until `git switch main` there\./);
 });
 
 test('no network for the fetch does not stop the run', async (t) => {
@@ -1118,7 +1355,7 @@ test('a branch that waits a second night is named on the issue with what it wait
   await runRefresh(deps);
   assert.equal(ghCalls(calls).filter((c) => c.args[1] === 'create').length, 0, 'one night is no news');
   await runRefresh(deps);
-  assert.match(alertOf(calls), /`refresh\/2026-12-04`, tested by an earlier run, still waits: this checkout has uncommitted changes\./);
+  assert.match(alertOf(calls), /`refresh\/2026-12-04`, tested by an earlier run, still waits: this checkout has uncommitted changes \([^)]*\)\./);
 });
 
 test('changed outputs a cut-off run left uncommitted do not make the checkout wait', async (t) => {
@@ -1152,7 +1389,7 @@ test('a branch git cannot compare with the work branch is never merged', async (
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 1);
   assert.ok(!steps(calls).some((s) => s.startsWith('git merge') || s.startsWith('git push')));
-  assert.ok(lines.some((l) => / merge failed: refresh\/2026-12-04 not compared with feat\/wow-forever-addon \(exit=128\); the branch stays$/.test(l)));
+  assert.ok(lines.some((l) => / merge failed: refresh\/2026-12-04 not compared with main \(exit=128\); the branch stays$/.test(l)));
   assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, PENDING_A);
 });
 
