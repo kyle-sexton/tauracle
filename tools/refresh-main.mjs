@@ -7,16 +7,27 @@ const RUN_LOOKUPS = 20;
 const RUN_LOOKUP_MS = 15 * SECOND;
 const CHECKS_MS = 40 * MINUTE;
 const WATCH_SECONDS = '90';
+const PLAIN_FILE = '100644';
+const ABSENT = '000000';
 
 const lastLine = (r) => `${r.stderr || r.stdout}`.trim().split(/\r?\n/).at(-1) ?? '';
 const lines = (r) => r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-/** The run's open pull requests into `base`: [{ number, head, branch, url }], or null when gh cannot list them. */
+/** The files `git diff --raw -z` lists, each with the `mode` it has on the newer side. */
+export function parseRaw(text) {
+  const fields = text.split('\0');
+  const out = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) out.push({ file: fields[i + 1], mode: fields[i].split(' ')[1] });
+  return out;
+}
+
+/** The run's own open data pull requests into `base` ([{ number, branch }]): a refresh/ branch of this repository,
+ *  labelled DATA_LABEL and not REVIEW_LABEL; null when gh cannot list them. No other pull request is ever touched. */
 export async function openPulls({ gh, base }) {
-  const r = await gh(['pr', 'list', '--label', DATA_LABEL, '--state', 'open', '--base', base, '--json', 'number,isCrossRepository,headRefOid,headRefName,url',
-    '--jq', '.[] | select(.isCrossRepository | not) | "\\(.number) \\(.headRefOid) \\(.headRefName) \\(.url)"']);
+  const r = await gh(['pr', 'list', '--label', DATA_LABEL, '--state', 'open', '--base', base, '--json', 'number,isCrossRepository,headRefName,labels',
+    '--jq', `.[] | select(.isCrossRepository | not) | select(.headRefName | startswith("refresh/")) | select([.labels[].name] | index("${REVIEW_LABEL}") | not) | "\\(.number) \\(.headRefName)"`]);
   if (r.code) return null;
-  return lines(r).map((l) => { const [number, head, branch, url] = l.split(' '); return { number, head, branch, url }; });
+  return lines(r).map((l) => { const [number, branch] = l.split(' '); return { number, branch }; });
 }
 
 /** Closes `pulls` with `comment` and deletes their branches. */
@@ -25,11 +36,11 @@ export async function closePulls({ gh, pulls, comment }) {
 }
 
 /** Publishes `sha`, the commit npm test passed on in this checkout, to `base` on origin without pushing `base` itself:
- *  a pull request of it (an open one of the run is reused when it holds `sha` or commits `sha` builds on; others are
- *  closed), the online tests on that very commit, then a squash merge. A commit that changes a file outside `dataPaths`
- *  is code: its pull request gets REVIEW_LABEL and waits for a person. Returns { outcome: 'current' | 'merged' |
- *  'review' | 'held', why?, url?, code? }: 'current' when origin's `base` holds all of it already; a held pull request
- *  stays open. Nothing merges unless the tests ran on the very commit and passed. */
+ *  a new branch `branch` at it, a new pull request, the online tests on that very commit, then a squash merge; the
+ *  run's older open pull requests are closed. Only plain JSON data files under `dataPaths` (or their deletion) are ever
+ *  sent; anything else holds it all. Returns { outcome: 'current' | 'merged' | 'held', why?, url? }: 'current' when
+ *  origin's `base` holds all of it already; a held pull request stays open. Nothing merges unless the tests ran on the
+ *  very commit and passed. */
 export async function publish({ git, gh, log, sleep, base, sha, branch, date, dataPaths }) {
   const held = (why, url) => { log('publish', `failed: ${why}${url ? `; ${url} stays open` : ''}`); return { outcome: 'held', why, url }; };
   const upstream = `origin/${base}`;
@@ -42,44 +53,28 @@ export async function publish({ git, gh, log, sleep, base, sha, branch, date, da
     log('publish', `${upstream} has all of ${sha.slice(0, 7)} already`);
     return { outcome: 'current' };
   }
-  const listed = await git(['diff', '--name-only', '--no-renames', `${upstream}...${sha}`]);
-  if (listed.code) return held(`${sha.slice(0, 7)} is not compared with ${upstream} (exit=${listed.code})`);
-  const files = lines(listed);
-  const code = files.filter((f) => !dataPaths.some((p) => f === p || f.startsWith(`${p.replace(/\/$/, '')}/`)));
+  const raw = await git(['diff', '--raw', '-z', '--no-abbrev', '--no-renames', `${upstream}...${sha}`]);
+  if (raw.code) return held(`${sha.slice(0, 7)} is not compared with ${upstream} (exit=${raw.code})`);
+  const changed = parseRaw(raw.stdout);
+  const isData = (f) => dataPaths.some((p) => f === p || f.startsWith(`${p.replace(/\/$/, '')}/`));
+  const odd = changed.filter((c) => !isData(c.file) || (c.mode !== ABSENT && (c.mode !== PLAIN_FILE || !c.file.endsWith('.json'))));
+  if (odd.length) return held(`${odd.map((c) => c.file).join(', ')} is no plain data file, so nothing is published`);
+  const files = changed.map((c) => c.file);
 
-  const open = await openPulls({ gh, base }) ?? [];
-  let mine = open.find((p) => p.head === sha);
-  for (const p of open) {
-    if (mine) break;
-    if (!(await git(['merge-base', '--is-ancestor', p.head, sha])).code) {
-      const moved = await git(['push', 'origin', `${sha}:refs/heads/${p.branch}`]);
-      if (moved.code) return held(`git push of ${p.branch} exit=${moved.code} ${lastLine(moved)}`, p.url);
-      mine = p;
-    }
+  const older = await openPulls({ gh, base });
+  if (!older) return held('the open pull requests of the run are not listed');
+  if (older.some((p) => p.branch === branch)) return held(`${branch} has an open pull request already`);
+  const pushed = await git(['push', 'origin', `${sha}:refs/heads/${branch}`]);
+  if (pushed.code) return held(`git push of ${branch} exit=${pushed.code} ${lastLine(pushed)}`);
+  await gh(['label', 'create', DATA_LABEL, '--color', '0E8A16', '--description', 'Data a nightly refresh run puts on main by itself', '--force']);
+  const created = await gh(['pr', 'create', '--base', base, '--head', branch, '--label', DATA_LABEL, '--title', `chore(refresh): nightly refresh ${date}`, '--body', bodyOf({ files, sha, date })]);
+  const url = lines(created).find((l) => l.startsWith('https://'));
+  if (created.code || !url) {
+    const dropped = await git(['push', 'origin', '--delete', branch]);
+    return held(`no pull request for ${branch} (exit=${created.code}) ${lastLine(created)}; its branch on origin is deleted (exit=${dropped.code})`);
   }
-  const labels = code.length ? [DATA_LABEL, REVIEW_LABEL] : [DATA_LABEL];
-  for (const label of labels) await gh(['label', 'create', label, '--color', label === DATA_LABEL ? '0E8A16' : 'FBCA04', '--description', label === DATA_LABEL ? 'Commits a nightly refresh run puts on main by itself' : 'A nightly pull request holding code, which a person merges', '--force']);
-  let url;
-  if (mine) {
-    ({ url, branch } = mine);
-    log('publish', `${url} holds ${sha.slice(0, 7)}; it is used again`);
-    if (code.length) await gh(['pr', 'edit', url, '--add-label', REVIEW_LABEL]);
-  } else {
-    const pushed = await git(['push', 'origin', `${sha}:refs/heads/${branch}`]);
-    if (pushed.code) return held(`git push of ${branch} exit=${pushed.code} ${lastLine(pushed)}`);
-    const created = await gh(['pr', 'create', '--base', base, '--head', branch, ...labels.flatMap((l) => ['--label', l]), '--title', `chore(refresh): nightly refresh ${date}`, '--body', bodyOf({ files, sha, date })]);
-    url = lines(created).find((l) => l.startsWith('https://'));
-    if (created.code || !url) {
-      const dropped = await git(['push', 'origin', '--delete', branch]);
-      return held(`no pull request for ${branch} (exit=${created.code}) ${lastLine(created)}; its branch on origin is deleted (exit=${dropped.code})`);
-    }
-    log('publish', `opened ${url} with ${files.length} changed file(s)`);
-  }
-  await closePulls({ gh, pulls: open.filter((p) => p !== mine), comment: `${url} holds these changes too.` });
-  if (code.length) {
-    log('publish', `waits: ${url} holds code (${code.join(', ')}); a person merges it after a review`);
-    return { outcome: 'review', why: `it changes code: ${code.join(', ')}`, url, code };
-  }
+  log('publish', `opened ${url} with ${files.length} changed file(s)`);
+  await closePulls({ gh, pulls: older, comment: `${url} holds these changes too.` });
 
   const id = await testRun({ gh, sleep, branch, sha });
   if (!id) return held('the online tests did not start', url);
@@ -90,6 +85,14 @@ export async function publish({ git, gh, log, sleep, base, sha, branch, date, da
   if (merged.code) return held(`the merge was refused (exit=${merged.code}) ${lastLine(merged)}`, url);
   log('publish', `merged ${url}`);
   return { outcome: 'merged', url };
+}
+
+/** Opens a pull request of the repair already pushed to `branch`, for a person to review and merge: { url } or { why }. */
+export async function proposeRepair({ gh, base, branch, title, body }) {
+  await gh(['label', 'create', REVIEW_LABEL, '--color', 'FBCA04', '--description', 'A nightly repair of code, which a person reviews and merges', '--force']);
+  const created = await gh(['pr', 'create', '--base', base, '--head', branch, '--label', REVIEW_LABEL, '--title', title, '--body', body]);
+  const url = lines(created).find((l) => l.startsWith('https://'));
+  return created.code || !url ? { why: `no pull request for ${branch} (exit=${created.code}) ${lastLine(created)}` } : { url };
 }
 
 async function testRun({ gh, sleep, branch, sha }) {
@@ -104,13 +107,13 @@ async function testRun({ gh, sleep, branch, sha }) {
 const bodyOf = ({ files, sha, date }) => [
   '## Summary',
   '',
-  `What the nightly refresh of ${date} committed and tested, at commit ${sha}. The files it changes:`,
+  `The data the nightly refresh of ${date} committed and tested, at commit ${sha}. It holds no code. The files it changes:`,
   '',
   ...files.map((f) => `- \`${f}\``),
   '',
   '## Evidence',
   '',
-  'The full tests passed on that commit in the main checkout. The run merges this by itself once the online tests pass here, unless it changes code; otherwise it stays open and the run reports it.',
+  'The full tests passed on that commit in the main checkout. The run merges this by itself once the online tests pass here; otherwise it stays open and the run reports it.',
   '',
   'Refs #31',
 ].join('\n');
