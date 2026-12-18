@@ -25,7 +25,10 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
   write(join(dir, SPEC.research), { ...JSON.parse(readFileSync(join(root, SPEC.research), 'utf8')), asOf: '2026-11-17' });
   if (quests) write(join(dir, 'data', 'quests', '1450.json'), { uiMapId: 1450, quests: [] });
   const calls = [];
-  const outs = { ...out, 'git rev-parse': 'abc1234\n', 'git symbolic-ref': out['git symbolic-ref'] ?? 'feat/wow-forever-addon\n', 'git status': out['git status'] ?? '', 'gh issue list': out['gh issue list'] ?? '[]' };
+  const outs = {
+    ...out, 'git rev-parse': 'abc1234\n', 'git symbolic-ref': out['git symbolic-ref'] ?? 'main\n', 'git status': out['git status'] ?? '', 'gh issue list': out['gh issue list'] ?? '[]',
+    'gh pr list': '', 'gh pr create': 'https://github.example/pull/9\n', 'gh run list': '7\n', 'gh run view': 'success abc1234\n',
+  };
   const pick = (map, step) => Object.entries(map).find(([k]) => step.startsWith(k))?.[1];
   const deps = {
     ctx: {
@@ -37,9 +40,9 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
     waitForGame: async () => false,
     findClaudePath: async () => 'C:/bin/claude.exe',
     claudeExtra: [],
-    workBranch: 'feat/wow-forever-addon',
+    workBranch: 'main',
     fetchOptions: () => ({}),
-    landOnMain: async () => ({ outcome: 'skipped' }), prepareWorktree: () => {},
+    sleep: async () => {}, prepareWorktree: () => {},
     research: async () => [],
     run: async (file, args, opts = {}) => {
       const step = file === process.execPath ? basename(args[0]) : file === 'git' ? `git ${args.slice(2).join(' ')}` : file === 'npm' ? 'npm test' : file === 'gh' ? `gh ${args.join(' ')}` : 'claude';
@@ -55,6 +58,12 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
 const steps = (calls) => calls.slice(calls.findIndex((c) => c.step === 'vendor.mjs')).map((c) => c.step).filter((s) => !s.startsWith('gh '));
 const STATUS = 'git status --porcelain -- data/overrides data/spell-supersede.json';
 const CONSENSUS = ['consensus.mjs', 'forever.mjs', STATUS];
+/** Publishing the tested commit through a pull request (refresh-run.test.mjs covers it), then main here becoming origin/main. */
+const PUBLISH = [
+  'git rev-parse -q --verify main', 'git rev-parse -q --verify main', 'git fetch origin main', 'git rev-list --count origin/main..abc1234', 'git diff --name-only --no-renames origin/main abc1234',
+  'git push origin abc1234:refs/heads/refresh/2026-12-04-0500', 'git fetch origin main', 'git symbolic-ref --short -q HEAD', 'git rev-parse HEAD',
+  'git rev-parse -q --verify origin/main^{tree}', 'git rev-parse -q --verify abc1234^{tree}', 'git reset --soft origin/main', 'git rev-parse HEAD',
+];
 
 test('consensus runs as plain node after the build, with no claude, and unchanged overrides commit nothing', async (t) => {
   const { dir, deps, calls } = sandbox(t);
@@ -68,7 +77,7 @@ test('consensus runs as plain node after the build, with no claude, and unchange
   assert.ok(lines.some((l) => / consensus overrides unchanged$/.test(l)));
 });
 
-test('changed overrides pass npm test, then the runner commits them on the work branch and pushes', async (t) => {
+test('changed overrides pass npm test, then the runner commits them on the work branch and publishes them', async (t) => {
   const { deps, calls } = sandbox(t, { out: { 'git status --porcelain -- data/overrides': ' M data/overrides/quests.json\n' } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
@@ -79,17 +88,16 @@ test('changed overrides pass npm test, then the runner commits them on the work 
     'git add -- data/overrides',
     'git commit -m chore(consensus): quest overrides 2026-12-04 -- data/overrides',
     'git rev-parse HEAD',
-    'git rev-parse -q --verify feat/wow-forever-addon',
-    'git push origin feat/wow-forever-addon',
+    ...PUBLISH,
   ]);
-  assert.ok(lines.some((l) => / consensus committed data\/overrides on feat\/wow-forever-addon$/.test(l)));
+  assert.ok(lines.some((l) => / consensus committed data\/overrides on main$/.test(l)));
 });
 
 test('on another branch the changed overrides wait, uncommitted, with the reason logged', async (t) => {
   const { deps, calls } = sandbox(t, { out: { 'git status --porcelain -- data/overrides': ' M data/overrides/quests.json\n', 'git symbolic-ref': 'p28b\n' } });
   const { lines } = await runRefresh(deps);
   assert.ok(!steps(calls).some((s) => s.startsWith('git commit')));
-  assert.ok(lines.some((l) => / consensus waits: this checkout is on p28b, not feat\/wow-forever-addon; data\/overrides stays uncommitted$/.test(l)));
+  assert.ok(lines.some((l) => / consensus waits: this checkout is on p28b, not main; data\/overrides stays uncommitted$/.test(l)));
 });
 
 test('a failed consensus run fails the refresh run and shows its output', async (t) => {
@@ -120,10 +128,9 @@ test('a changed spell supersede map is committed with the overrides, and nothing
     'git add -- data/overrides data/spell-supersede.json',
     'git commit -m chore(forever): overrides and spell-supersede.json 2026-12-04 -- data/overrides data/spell-supersede.json',
     'git rev-parse HEAD',
-    'git rev-parse -q --verify feat/wow-forever-addon',
-    'git push origin feat/wow-forever-addon',
+    ...PUBLISH,
   ]);
-  assert.ok(lines.some((l) => / consensus committed data\/overrides and data\/spell-supersede\.json on feat\/wow-forever-addon$/.test(l)));
+  assert.ok(lines.some((l) => / consensus committed data\/overrides and data\/spell-supersede\.json on main$/.test(l)));
 });
 
 test('a failed forever step fails the run but its committed outputs are still committed', async (t) => {
