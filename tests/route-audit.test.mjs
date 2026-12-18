@@ -7,6 +7,7 @@ import { uiMapFrames } from '../tools/forever/maps.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { readForeverFacts } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const UI_MAP = [
   'Name_lang,ID,ParentUiMapID,Flags,System,Type,BountySetID,BountyDisplayLocation,VisibilityPlayerConditionID,HelpTextPosition,BkgAtlasID,AlternateUiMapGroup,ContentTuningID,AdventureMapTextureKitID,MapArtZoneTextPosition',
@@ -134,7 +135,7 @@ function fixtureRoutes() {
   };
 }
 
-test('the audit runs the addon\'s own aim and travel plan and flags each way a step misdirects', { skip: noData }, async () => {
+test('the audit runs the addon\'s own aim and travel plan and flags each way a step misdirects', skipIf(noData), async () => {
   const { findings } = await auditFaction('Horde', { frames, ...fixtureRoutes() });
   const got = findings.map((r) => `${r.questId}:${r.kind}${r.onlyObjective ? `:o${r.onlyObjective}` : ''}${r.patrol ? ':patrol' : ''}${r.unplaced ? ':unplaced' : ''}`).sort();
   assert.deepEqual(got, [
@@ -159,7 +160,7 @@ test('the audit runs the addon\'s own aim and travel plan and flags each way a s
   assert.match(crossing.plan, /^Walk into The Barrens/);
 });
 
-test('a route step of a quest only the other faction\'s races take is flagged, whole-side masks with the Skyborne bit included', { skip: noData }, async () => {
+test('a route step of a quest only the other faction\'s races take is flagged, whole-side masks with the Skyborne bit included', skipIf(noData), async () => {
   const HORDE = 2 + 16 + 32 + 128 + 2 ** 33, ALLIANCE = 1 + 4 + 8 + 64 + 2 ** 32;
   const races = { 990021: HORDE, 990022: 2 ** 33, 990023: 32, 990024: ALLIANCE, 990025: 2 ** 32, 990026: HORDE + ALLIANCE, 990027: 0 };
   const steps = Object.keys(races).map((id) => `{ elements = { { kind = "accept", questId = ${id} } }, guards = {}, warnings = {}, point = { uiMapId = 1411, zx = 0.5, zy = 0.5, space = "map" } }`);
@@ -174,7 +175,7 @@ test('a route step of a quest only the other faction\'s races take is flagged, w
   assert.deepEqual(await flagged('Horde'), [990024, 990025]);
 });
 
-test('an Aggregate.lua the compiler would no longer write is stale', { skip: noData || (existsSync(join(addonRoot, 'Tauracle_RouteHorde', 'Aggregate.lua')) ? false : 'no Aggregate.lua') }, async () => {
+test('an Aggregate.lua the compiler would no longer write is stale', skipIf(noData || (existsSync(join(addonRoot, 'Tauracle_RouteHorde', 'Aggregate.lua')) ? false : 'no Aggregate.lua')), async () => {
   const real = (f) => readFileSync(f, 'utf8');
   assert.deepEqual((await staleness('Horde', { wowAddons: null, shipped: (f) => real(f).replace('questId=788', 'questId=789') })).map((r) => `${r.source}:${r.kind}`), ['aggregate:stale']);
 });
@@ -182,7 +183,7 @@ test('an Aggregate.lua the compiler would no longer write is stale', { skip: noD
 const GENERATED = ['Route.lua', 'Aggregate.lua'].flatMap((f) => ['Horde', 'Alliance'].map((faction) => join(addonRoot, `Tauracle_Route${faction}`, f)));
 const noRoutes = noData || (GENERATED.some((f) => !existsSync(f)) ? `missing ${GENERATED.filter((f) => !existsSync(f)).join(', ')} (node tools/route.mjs [--aggregate])` : false);
 
-test('RestedXP\'s own world and map pairs sit on the client frames once the compiler moves the Classic-frame map points (Mulgore, Redridge, Stormwind) onto them', { skip: noRoutes }, async () => {
+test('RestedXP\'s own world and map pairs sit on the client frames once the compiler moves the Classic-frame map points (Mulgore, Redridge, Stormwind) onto them', skipIf(noRoutes), async () => {
   const off = {};
   for (const faction of ['Horde', 'Alliance']) {
     const { route } = await readGlobals(`local ns = {}; assert(load(${JSON.stringify(readFileSync(join(addonRoot, `Tauracle_Route${faction}`, 'Route.lua'), 'utf8'))}))("x", ns); route = ns.GeneratedRoute`, ['route']);
@@ -215,7 +216,7 @@ test('merging held accepts adds the new ones, drops the gone ones, and leaves ev
 });
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`on real data, the ${faction} audit covers both RestedXP variants and the aggregate, and its misdirections, held accepts included, are the known list`, { skip: noRoutes }, async () => {
+  test(`on real data, the ${faction} audit covers both RestedXP variants and the aggregate, and its misdirections, held accepts included, are the known list`, skipIf(noRoutes), async () => {
     const { findings, stats } = await auditFaction(faction, { frames });
     assert.equal(stats.errors, 0);
     for (const k of ['route:standard', 'route:survival', 'aggregate:any']) assert.ok(stats.covered[k] > 100, `${k} steps audited: ${stats.covered[k]}`);

@@ -6,6 +6,7 @@ import { aggregateGuides } from '../tools/route-audit.mjs';
 import { storeFacts } from '../tools/route-bench.mjs';
 import { readForeverFacts, readQuestXp, unopened } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const QUEST_XP = join(addonRoot, 'Tauracle_QuestieDB', 'support', 'Forever', 'QuestXP');
@@ -20,7 +21,7 @@ const DUSKWOOD_MISSION_VII = 81736;
 const TIRISFAL_22_27_QUEST = 91858;
 const PROVING_YOUR_WORTH = 323;
 
-test('on real data, the Alliance aggregate leaves out Duskwood Mission VII, which no Forever source gives experience for, and keeps Proving Your Worth from the same guide', { skip: noData }, async () => {
+test('on real data, the Alliance aggregate leaves out Duskwood Mission VII, which no Forever source gives experience for, and keeps Proving Your Worth from the same guide', skipIf(noData), async () => {
   const { xp } = storeFacts(STORE);
   const questXp = await readQuestXp(QUEST_XP);
   assert.equal(xp[DUSKWOOD_MISSION_VII], undefined, 'the store names no experience for Duskwood Mission VII');
@@ -33,7 +34,7 @@ test('on real data, the Alliance aggregate leaves out Duskwood Mission VII, whic
   assert.ok(!questsOf(guides).has(DUSKWOOD_MISSION_VII), 'a quest that pays nothing costs the walk to it and back: left out');
 });
 
-test('on real data, the Horde aggregate leaves out 22-27 Tirisfal Glades, a zone the band\'s research does not name whose one quest pays less than the trip there, and keeps 10-17 Durotar', { skip: noData }, async () => {
+test('on real data, the Horde aggregate leaves out 22-27 Tirisfal Glades, a zone the band\'s research does not name whose one quest pays less than the trip there, and keeps 10-17 Durotar', skipIf(noData), async () => {
   const leveling = JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8'));
   const band = (from) => leveling.factions.Horde.find((b) => b.from === from);
   assert.ok(!band(22).zones.includes('Tirisfal Glades') && !band(10).zones.includes('Durotar'), 'both zones are outside their band\'s researched zones');
@@ -49,13 +50,13 @@ const UNOPENED_BEFORE = {
 };
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`on real data, every ${faction} aggregate accept waits only on turn-ins the aggregate routes, beyond the accepts it could not open before`, { skip: noData }, async () => {
+  test(`on real data, every ${faction} aggregate accept waits only on turn-ins the aggregate routes, beyond the accepts it could not open before`, skipIf(noData), async () => {
     const extra = unopened(await aggregateGuides(faction)).filter((o) => !UNOPENED_BEFORE[faction].includes(o.questId));
     assert.deepEqual(extra.map((o) => `${o.questId} needs ${o.needs.join('|')}`), []);
   });
 }
 
-test('on real data, a class quest teaches an ability when the store names it in a spell\'s questTaught or it rewards a class spell\'s tool; a weapon reward does not', { skip: noData }, async () => {
+test('on real data, a class quest teaches an ability when the store names it in a spell\'s questTaught or it rewards a class spell\'s tool; a weapon reward does not', skipIf(noData), async () => {
   const facts = await readForeverFacts(STORE);
   assert.equal(facts.quests.get(6002)?.ability, true, 'Body and Heart (6002): Wowhead\'s Forever page, "You will learn: Bear Form"');
   assert.equal(facts.quests.get(1518)?.ability, true, 'Call of Earth (1518): Wowhead\'s Forever page, "You will learn: Stoneskin Totem"');
@@ -67,14 +68,14 @@ test('on real data, a class quest teaches an ability when the store names it in 
     'Ulag the Cleaver (1819) and Path of Defense (1498) are one lesson: the store\'s Defensive Stance questTaught lists both, one per start');
 });
 
-test('on real data, the Horde aggregate keeps the Tauren\'s and the Skyborne\'s way to Cat Form (98362), where one of several quests opens it', { skip: noData }, async () => {
+test('on real data, the Horde aggregate keeps the Tauren\'s and the Skyborne\'s way to Cat Form (98362), where one of several quests opens it', skipIf(noData), async () => {
   const accepts = new Set((await aggregateGuides('Horde')).flatMap((g) => g.steps.filter((s) => s.elements[0].kind === 'accept').map((s) => s.elements[0].questId)));
   assert.ok(accepts.has(98362), 'To Thunder Bluff (98362) teaches Cat Form');
   assert.ok(accepts.has(98739), 'Blessings of the Great Cat Spirit (98739, Tauren only in QuestieDB) opens it for a Tauren');
   assert.ok(accepts.has(98738), 'Blessings of the Great Windborne Cat Spirit (98738, Skyborne only in QuestieDB) opens it for a Skyborne');
 });
 
-test('on real data, the Skyborne\'s own pet and Bear Form chains are sole; one that leaves its zone, is taught elsewhere or is open to more races is not', { skip: noData }, async () => {
+test('on real data, the Skyborne\'s own pet and Bear Form chains are sole; one that leaves its zone, is taught elsewhere or is open to more races is not', skipIf(noData), async () => {
   const bySide = { Alliance: (await aggregateGuides('Alliance')).flatMap((g) => g.steps), Horde: (await aggregateGuides('Horde')).flatMap((g) => g.steps) };
   const sole = (q, side = 'Alliance') => bySide[side].filter((s) => s.elements[0].questId === q).map((s) => s.sole === true);
   for (const [side, quests] of [['Horde', [94978, 94979, 94013, 94050, 94006, 94638]], ['Alliance', [94006, 94638]]]) {
@@ -84,7 +85,7 @@ test('on real data, the Skyborne\'s own pet and Bear Form chains are sole; one t
   for (const [q, why] of Object.entries(others)) assert.ok(sole(Number(q)).length > 0 && !sole(Number(q)).some(Boolean), `${q}: ${why}`);
 });
 
-test('on real data, a night elf hunter who tamed his beasts in Teldrassil is not sent to Elwynn Forest for the same lessons', { skip: noData }, async () => {
+test('on real data, a night elf hunter who tamed his beasts in Teldrassil is not sent to Elwynn Forest for the same lessons', skipIf(noData), async () => {
   const accepts = (await aggregateGuides('Alliance')).flatMap((g) => g.steps).filter((s) => s.elements[0].kind === 'accept');
   const closed = (q, done) => {
     const { taught } = accepts.find((s) => s.elements[0].questId === q).guards.find((g) => g.kind === 'lesson') ?? {};
@@ -96,7 +97,7 @@ test('on real data, a night elf hunter who tamed his beasts in Teldrassil is not
   }
 });
 
-test('on real data, the paladin tome chains open: each tome is read where the quest that hands it is turned in, after that turn-in, and the chain\'s ability quests are routed', { skip: noData }, async () => {
+test('on real data, the paladin tome chains open: each tome is read where the quest that hands it is turned in, after that turn-in, and the chain\'s ability quests are routed', skipIf(noData), async () => {
   const facts = await readForeverFacts(STORE);
   const guides = await aggregateGuides('Alliance');
   const steps = guides.flatMap((g) => g.steps);
@@ -119,7 +120,7 @@ test('on real data, the paladin tome chains open: each tome is read where the qu
   }
 });
 
-test('on real data, the paladin Tome of Valor kept in 20-26 Westfall pays for no other quest\'s trip there: Westfall\'s quests for every class stay out', { skip: noData }, async () => {
+test('on real data, the paladin Tome of Valor kept in 20-26 Westfall pays for no other quest\'s trip there: Westfall\'s quests for every class stay out', skipIf(noData), async () => {
   const leveling = JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8'));
   assert.ok(!leveling.factions.Alliance.find((b) => b.from === 20).zones.includes('Westfall'), 'Westfall is outside the 20-26 band\'s researched zones');
   const westfall = (await aggregateGuides('Alliance')).find((g) => g.name === '20-26 Westfall');
@@ -130,7 +131,7 @@ test('on real data, the paladin Tome of Valor kept in 20-26 Westfall pays for no
     'The Coastal Menace (104), Devils in Westfall (1076) and the like pay less than the trip on their own');
 });
 
-test('on real data, the aggregate keeps the riding, mount and ability class quests of every band that the worth rule would weigh, and weighs a weapon reward', { skip: noData }, async () => {
+test('on real data, the aggregate keeps the riding, mount and ability class quests of every band that the worth rule would weigh, and weighs a weapon reward', skipIf(noData), async () => {
   const accepts = async (faction) => new Set((await aggregateGuides(faction)).flatMap((g) => g.steps.filter((s) => s.elements[0].kind === 'accept').map((s) => s.elements[0].questId)));
   const horde = await accepts('Horde');
   const alliance = await accepts('Alliance');

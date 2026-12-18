@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { readForeverFacts } from '../tools/route.mjs';
 import { clientMaps } from './client-maps.mjs';
 import { formatStep, lastTracked, missing, recordedDone, TUROK, walk } from './route-walk/run.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const state = JSON.parse(readFileSync(TUROK, 'utf8'));
@@ -62,7 +63,7 @@ const skip = missing.length ? `runs on the locally built Tauracle_Data, Generate
 
 const HUNT = { opener: 6383, opens: [2, 23, 24, 247] };
 
-test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a done, abandoned, grey, dead or misdirected step', { skip }, async (t) => {
+test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a done, abandoned, grey, dead or misdirected step', skipIf(skip), async (t) => {
   const { steps, inferred } = await walk(state, { to: 40 });
   t.diagnostic(`done recorded ${recordedDone(state).length}, counted done before his RestedXP mark in guides of levels ${lastTracked(state)}-${state.journalFromLevel} ${inferred.length} (UNVERIFIED: his saves record no turn-ins between RestedXP's tracking and the Journal)`);
   t.diagnostic(`first 15: ${steps.slice(0, 15).map(formatStep).join('\n')}`);
@@ -146,7 +147,7 @@ test('route: Turok (Tauren druid, 28) walks from his saved state to 40 without a
   });
 });
 
-test('route: Turok\'s walk with no quest counted done by the route itself takes no done, abandoned, grey or waiting accept from his mark on', { skip }, async (t) => {
+test('route: Turok\'s walk with no quest counted done by the route itself takes no done, abandoned, grey or waiting accept from his mark on', skipIf(skip), async (t) => {
   const { steps, inferred } = await walk(state, { to: 40, doneBeforeMark: false });
   assert.deepEqual(inferred, [], 'only the quests his saves record count as done');
   const done = new Set(recordedDone(state));
@@ -179,7 +180,7 @@ end`;
 
 const ZORAMGAR = { uiMapId: 1440, x: 0.118, y: 0.346 };
 
-test('route: on Turok\'s save at 29 at Zoram\'gar Outpost, where no mobs live, grinding counts at QUESTS_FIRST of the even-mob rate: The Glowing Shard (6981) is on his way and King of the Foulweald (6621) is not', { skip }, async (t) => {
+test('route: on Turok\'s save at 29 at Zoram\'gar Outpost, where no mobs live, grinding counts at QUESTS_FIRST of the even-mob rate: The Glowing Shard (6981) is on his way and King of the Foulweald (6621) is not', skipIf(skip), async (t) => {
   const at29 = { ...JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-29-state.json'), 'utf8')), at: ZORAMGAR };
   const { after } = await walk(at29, { to: 30, limit: 0, after: WORTH_HERE });
   const { 6981: shard, 6621: king } = after.worth;

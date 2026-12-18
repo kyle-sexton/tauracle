@@ -8,6 +8,7 @@ import { luaLiteral } from '../tools/data/literal.mjs';
 import { compileSurvival } from '../tools/data/world.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
 import { at, redrawn } from './redrawn-maps.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
@@ -157,7 +158,7 @@ test('the data build puts old-map dangers, patrols and gather nodes on the new m
   assert.deepEqual(patrol.points.map((p) => [Math.round(p.x * 1000), Math.round(p.y * 1000)]), [[474, 249], [480, 249]]);
 });
 
-test('the data build reads the installed client\'s maps by itself', { skip: !existsSync(join(root, 'data', 'forever', 'out', 'db2', 'manifest.json')) }, async (t) => {
+test('the data build reads the installed client\'s maps by itself', skipIf(!existsSync(join(root, 'data', 'forever', 'out', 'db2', 'manifest.json'))), async (t) => {
   const inputs = oldMapInputs(t);
   await buildData(inputs);
   assert.match(readFileSync(join(inputs.outRoot, 'Tauracle_Data', 'Gather.lua'), 'utf8'), /^\[176584\]=\{\[1423\]=\{0\.716,0\.498\}\},$/m);
@@ -178,9 +179,9 @@ const PINS = [
 ];
 
 for (const pin of PINS) {
-  test(`pin on real data: Tauracle_Data serves ${pin.keys.join(' and ')} as the vendored copy did`, async (t) => {
-    const missing = [...pin.old.map((f) => join(VENDOR, f)), ...pin.data.map((f) => join(DATA, f))].filter((f) => !existsSync(f));
-    if (missing.length) return t.skip(`no real data: ${missing.join(', ')}`);
+  const missing = [...pin.old.map((f) => join(VENDOR, f)), ...pin.data.map((f) => join(DATA, f))].filter((f) => !existsSync(f));
+  const pinOpts = missing.length ? { skip: `no real data: ${missing.join(', ')}` } : {};
+  test(`pin on real data: Tauracle_Data serves ${pin.keys.join(' and ')} as the vendored copy did`, pinOpts, async () => {
     const answers = async (files) => {
       const lua = await createEngine();
       try {

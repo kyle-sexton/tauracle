@@ -92,7 +92,7 @@ export async function checkAddon(addonDir) {
   try {
     const results = [];
     for (const file of loadedFiles(addonDir).filter((f) => f.toLowerCase().endsWith('.lua'))) {
-      const src = readFileSync(file, 'utf8').replace(/^﻿/, '');
+      const src = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
       results.push(await checkSource(lua, src, relative(addonDir, file).replaceAll('\\', '/')));
     }
     return results;

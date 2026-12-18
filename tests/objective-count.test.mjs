@@ -88,9 +88,10 @@ test('the route test fixtures hold no objective count', () => {
   assert.deepEqual(objectivesWithCount(join(root, 'tests', 'fixtures', 'quests')), []);
 });
 
-test('data/quests holds no objective count', (t) => {
-  const dirs = FACTIONS.map((f) => questDataDir(join(root, 'data', 'quests'), f)).filter((d) => existsSync(d));
-  if (!dirs.length) return t.skip('data/quests is git-ignored and absent here (node tools/questie.mjs)');
-  t.diagnostic(`real data: ${dirs.join(', ')}`);
-  assert.deepEqual(dirs.flatMap(objectivesWithCount), []);
+const realQuestDirs = FACTIONS.map((f) => questDataDir(join(root, 'data', 'quests'), f)).filter((d) => existsSync(d));
+const realQuestOpts = realQuestDirs.length ? {} : { skip: 'data/quests is git-ignored and absent here (node tools/questie.mjs)' };
+
+test('data/quests holds no objective count', realQuestOpts, (t) => {
+  t.diagnostic(`real data: ${realQuestDirs.join(', ')}`);
+  assert.deepEqual(realQuestDirs.flatMap(objectivesWithCount), []);
 });

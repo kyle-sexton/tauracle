@@ -64,9 +64,15 @@ test('no spell has two roles in one class, nor a class role and a shared one', (
 test('the bar layout table spec reads every class file in data/research', () => {
   const dir = join(import.meta.dirname, '..', 'data', 'research');
   const spec = readFileSync(join(import.meta.dirname, 'lua', 'bar-layout.spec.lua'), 'utf8');
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
-    const j = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-    if (j.class && j.spec) assert.match(spec, new RegExp(`^-- json: data/research/${file} __class_\\w+$`, 'm'), file);
+  const classFiles = readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .filter((file) => {
+      const j = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+      return Boolean(j.class && j.spec);
+    });
+  assert.ok(classFiles.length > 0);
+  for (const file of classFiles) {
+    assert.match(spec, new RegExp(`^-- json: data/research/${file} __class_\\w+$`, 'm'), file);
   }
 });
 

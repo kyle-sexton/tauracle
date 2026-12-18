@@ -126,11 +126,14 @@ const CHECKS_30 = String.raw`
 local O = __addon_ns.QuestObjectives
 -- A tooltip line without the kind icon before it.
 local function said(pin) return (string.gsub(pin.lines[2][1], "^|T.-|t ", "")) end
+local function openTexts()
+  local texts = {}
+  for i, open in ipairs(O:Open()) do texts[i] = __addon_ns.QuestObjectives.Text(open.objective) end
+  return texts
+end
 describe("quest 30 through the port", function()
   it("lists the two pendant halves and the pendant, as the pins and the step say them", function()
-    local texts = {}
-    for i, open in ipairs(O:Open()) do texts[i] = __addon_ns.QuestObjectives.Text(open.objective) end
-    expect(texts).to_equal({ "Collect Half Pendant of Aquatic Endurance", "Collect Half Pendant of Aquatic Agility", "Collect Pendant of the Sea Lion" })
+    expect(openTexts()).to_equal({ "Collect Half Pendant of Aquatic Endurance", "Collect Half Pendant of Aquatic Agility", "Collect Pendant of the Sea Lion" })
   end)
   it("pins the Endurance half at the Silverpine lockbox, 29.6,29.4", function()
     local pins = O:PinsFor(1421)

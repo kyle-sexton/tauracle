@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
@@ -71,7 +72,7 @@ const toLua = (v) => {
   return v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
 };
 
-test('route: Turok (27) at Muglash, the overnight audit case', { skip: missing.length ? `missing ${missing.join(', ')}` : false }, async (t) => {
+test('route: Turok (27) at Muglash, the overnight audit case', skipIf(missing.length ? `missing ${missing.join(', ')}` : false), async (t) => {
   t.diagnostic(`real data: ${[routeFile, questDir, xpFile].join(', ')}`);
   const Q = {};
   for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {

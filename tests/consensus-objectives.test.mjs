@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { compareEndpoint, compareObjectives, decideQuest, pageObjectives, parseMapperData, parseQuestPage } from '../tools/consensus.mjs';
 import { questLevelOf } from '../tools/data/quests.mjs';
 import { rawBody } from '../tools/web.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const cacheDir = join(import.meta.dirname, '..', 'data', 'web-cache', '.raw', 'www.wowhead.com');
 const pagePath = (id) => join(cacheDir, `forever_quest=${id}.html`);
@@ -17,7 +18,7 @@ test('a g_mapperData (0,0) placeholder is no spawn', () => {
   assert.deepEqual(parseMapperData(html).map((p) => [p.uiMapId, Math.round(p.x * 1000), Math.round(p.y * 1000)]), [[1453, 505, 402]]);
 });
 
-test('a page lists every objective row: links, plain-text events and grouped kill credits', { skip: cached(4966, 94489, 4285) }, () => {
+test('a page lists every objective row: links, plain-text events and grouped kill credits', skipIf(cached(4966, 94489, 4285)), () => {
   assert.ok(page(4966).length > 0);
   const wounds = page(94489);
   assert.equal(wounds.length, 2);
@@ -93,13 +94,13 @@ test('an objective item vendors sell takes no Wowhead location or item source', 
   assert.deepEqual([r.overrides['location:item:20'], r.overrides['itemSource:20']], [undefined, undefined]);
 });
 
-test('of several finishers on the map, the one Forever adds ends the quest; a start stays the first', { skip: cached(5639, 1505) }, () => {
+test('of several finishers on the map, the one Forever adds ends the quest; a start stays the first', skipIf(cached(5639, 1505)), () => {
   const ends = (id) => parseQuestPage(rawBody(readFileSync(pagePath(id), 'utf8')), new Map());
   assert.equal(ends(5639).end.name, 'High Priest Rohan');
   assert.equal(ends(1505).start.name, 'Tarshaw Jaggedscar');
 });
 
-test('an end Forever adds outranks ForeverDB\'s Classic finisher, so the override survives a consensus run', { skip: cached(5639) }, () => {
+test('an end Forever adds outranks ForeverDB\'s Classic finisher, so the override survives a consensus run', skipIf(cached(5639)), () => {
   const wowhead = { ...parseQuestPage(rawBody(readFileSync(pagePath(5639), 'utf8')), new Map()), url: 'u', checkedAt: 'c', items: {}, spots: {}, spawnless: [] };
   const laurena = { kind: 'npc', id: 376, points: [{ uiMapId: 1453, x: 0.495, y: 0.446 }] };
   const foreverdb = { seen: true, start: { kind: 'npc', id: 11406, points: [] }, end: laurena, url: 'f', checkedAt: 'c' };

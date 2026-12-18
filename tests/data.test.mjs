@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildData, compileMobs, defaultStoreDir, readAbsentMobs, readGroupedMobs, readLoneMobs, summonNames } from '../tools/data.mjs';
 import { readGlobals } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const ZONES = [
   {"id":1,"type":"zone","fields":{"extra":{"uiMapId":1426},"level":56,"minLevel":1,"name":"Dun Morogh"},"sources":{"extra.uiMapId":"db2","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[]},
@@ -173,7 +174,8 @@ test('a mob stands at as many points as it has creatures: at its spawns, and whe
 });
 
 /** Where compileMobs stands a mob of `classification`, as "map:x,y"; `walk` is its patrol on map 1443. */
-function stands(classification, seen, spawned, walk, grouped, firstseenpatch = 11302) {
+function stands(classification, seen, spawned, options = {}) {
+  const { walk, grouped, firstseenpatch = 11302 } = options;
   const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 60, minLevel: 60, extra: { classification, firstseenpatch, react: [-1, -1] }, spawns: seen }),
     conflicts: [{ field: 'spawns', values: { questie: spawned } }] }], { patrols: new Map(walk ? [[7, [{ uiMapId: 1443, points: walk }]]] : []), grouped });
   const digit = (c) => DIGITS.indexOf(c);
@@ -191,7 +193,7 @@ test('a spawn neither its map\'s sightings nor the mob\'s walk bear out gives wa
     ['each spawn is judged alone', [...camp, ...camp.map((s) => at(s.x, 90))], [at(10, 50), at(60, 53)], ['1443:10,50', '1443:20,50']],
     ['a spawn on a map where it was never seen has nothing against it', camp, [at(47, 86, 1459)], ['1459:47,86']],
   ];
-  for (const [name, seen, spawned, kept, walk] of CASES) assert.deepEqual(stands(1, seen, spawned, walk), kept, name);
+  for (const [name, seen, spawned, kept, walk] of CASES) assert.deepEqual(stands(1, seen, spawned, { walk }), kept, name);
 });
 
 test('an ordinary mob stands at the spawns its sightings bear out, and at the sightings no spawn explains', () => {
@@ -211,7 +213,7 @@ test('an ordinary mob stands at the spawns its sightings bear out, and at the si
     ['a spawn listed only on another map', [at(43, 45), at(43, 47)], [at(43, 45, 1441)], ['1443:43,45', '1443:43,47']],
   ];
   for (const [name, seen, spawned, kept] of CASES) assert.deepEqual(stands(0, seen, spawned), kept, name);
-  assert.equal(stands(0, corners, [at(43.5, 45.5)], undefined, new Map([[7, true]])).length, 4, 'a mob listed as coming in groups keeps its sightings');
+  assert.equal(stands(0, corners, [at(43.5, 45.5)], { grouped: new Map([[7, true]]) }).length, 4, 'a mob listed as coming in groups keeps its sightings');
   assert.deepEqual([...readGroupedMobs()], [[6911, true], [12321, true], [11560, 6]]);
   const { rows } = compileMobs([7, 8].map((id) => npc(id, { name: 'Ghost', level: 39, minLevel: 39, extra: { classification: 0, react: [0, 0] }, spawns: corners })), { grouped: new Map([[7, 6]]) });
   assert.deepEqual(rows.map((r) => r.slice(7)), [[6], []], 'the size the game reads travels on the mob\'s row');
@@ -258,7 +260,7 @@ test('mobs compile only hostile or neutral, levelled, resolved NPCs with spawns,
 
 const storeNpcs = join(import.meta.dirname, '..', 'data', 'forever', 'store', 'npc.jsonl');
 
-test('a mob Wowhead lists at the "??" placeholder level takes the level QuestieDB gives it; one no source levels stays a placeholder', { skip: existsSync(storeNpcs) ? false : 'no vetted store' }, () => {
+test('a mob Wowhead lists at the "??" placeholder level takes the level QuestieDB gives it; one no source levels stays a placeholder', skipIf(existsSync(storeNpcs) ? false : 'no vetted store'), () => {
   const wanted = new Set([7846, 15204, 221204, 242605]);
   const records = readFileSync(storeNpcs, 'utf8').split('\n').filter((l) => wanted.has(Number(l.slice(6, l.indexOf(','))))).map((l) => JSON.parse(l));
   assert.equal(records.length, 4);
@@ -271,7 +273,7 @@ test('a mob Wowhead lists at the "??" placeholder level takes the level QuestieD
   assert.deepEqual(level[242605], [9999, 9999], 'The Creature: QuestieDB gives a level (1) but no minimum, so its range stays the placeholder');
 });
 
-test('a summoned ward of any rank ("Healing Ward IV") is no standing mob', { skip: existsSync(storeNpcs) ? false : 'no vetted store' }, () => {
+test('a summoned ward of any rank ("Healing Ward IV") is no standing mob', skipIf(existsSync(storeNpcs) ? false : 'no vetted store'), () => {
   const ward = readFileSync(storeNpcs, 'utf8').split('\n').filter((l) => l.startsWith('{"id":3844,')).map((l) => JSON.parse(l));
   assert.equal(ward[0]?.fields.name, 'Healing Ward IV');
   assert.ok(ward[0].fields.spawns.length > 0, 'Wowhead lists spawn points for the ward');
@@ -284,15 +286,15 @@ test('a summoned ward of any rank ("Healing Ward IV") is no standing mob', { ski
 test('a creature new in Forever stands where it was seen, for the quest database lists places players met it, not its spawns', () => {
   const at = (x, y) => ({ uiMapId: 1443, x, y });
   const walk = Array.from({ length: 9 }, (_, i) => at(10 + i / 2, 50));
-  assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], walk, undefined, undefined, 16001), ['1443:10,50', '1443:12,50']);
-  assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], [at(11, 50)], undefined, undefined, 16001), ['1443:11,50'], 'one place and every sighting near it is one creature');
-  assert.deepEqual(stands(0, [at(10, 50), at(20, 50)], [at(11, 50)], undefined, undefined, 16001), ['1443:10,50', '1443:20,50'], 'one place and a sighting far from it are the sightings');
+  assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], walk, { firstseenpatch: 16001 }), ['1443:10,50', '1443:12,50']);
+  assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], [at(11, 50)], { firstseenpatch: 16001 }), ['1443:11,50'], 'one place and every sighting near it is one creature');
+  assert.deepEqual(stands(0, [at(10, 50), at(20, 50)], [at(11, 50)], { firstseenpatch: 16001 }), ['1443:10,50', '1443:20,50'], 'one place and a sighting far from it are the sightings');
   assert.equal(stands(0, [at(10, 50), at(12, 50)], walk).length, 9, 'a creature of Classic stands at its spawns');
 });
 
 const npcStore = join(defaultStoreDir, 'npc.jsonl');
 
-test('the store\'s camps stand as full as they spawn, and its lone wanderers once', { skip: existsSync(npcStore) ? false : 'no vetted store' }, () => {
+test('the store\'s camps stand as full as they spawn, and its lone wanderers once', skipIf(existsSync(npcStore) ? false : 'no vetted store'), () => {
   const records = readFileSync(npcStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => [3376, 3377, 3378, 216931, 13602, 276246, 1095, 5622].includes(r.id));
   const { maps, rows } = compileMobs(records, { absent: readAbsentMobs(), alone: readLoneMobs() });
   const standing = (id, map = 1413) => Object.values(maps[map].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[map].ids.indexOf(id) + 1]).length;
@@ -304,7 +306,7 @@ test('the store\'s camps stand as full as they spawn, and its lone wanderers onc
 const ONE_CREATURE = { 3472: 1413, 248755: 1421, 253177: 1443, 254040: 2652, 255597: 1435, 258048: 2548, 258963: 2548, 259057: 2548, 260235: 2548, 262119: 1413, 266508: 1419 };
 const YARDS = { 1413: [10133, 6756], 1419: [3350, 2233], 1421: [4200, 2800], 1431: [2700, 1800], 1435: [2294, 1529], 1443: [4496, 2998], 2548: [4850, 3233], 2652: [2050, 1367] };
 
-test('one ordinary creature the store lists at many points stands once, so no camp counts it twice', { skip: existsSync(npcStore) ? false : 'no vetted store' }, () => {
+test('one ordinary creature the store lists at many points stands once, so no camp counts it twice', skipIf(existsSync(npcStore) ? false : 'no vetted store'), () => {
   const ids = [...Object.keys(ONE_CREATURE).map(Number), 211200];
   const records = readFileSync(npcStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => ids.includes(r.id));
   const sizeOf = (uiMapId) => YARDS[uiMapId] && { width: YARDS[uiMapId][0], height: YARDS[uiMapId][1] };

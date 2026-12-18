@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
 import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeDir = join(root, 'addon/Tauracle_RouteHorde');
@@ -173,7 +174,7 @@ if stop then
 end
 `;
 
-test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests instead of grinding', { skip: missing.length ? `missing ${missing.join(', ')}` : false }, async (t) => {
+test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests instead of grinding', skipIf(missing.length ? `missing ${missing.join(', ')}` : false), async (t) => {
   const Q = {};
   for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
     for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) Q[q.id] ??= q;

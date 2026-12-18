@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, missing } from './route-stops/harness.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const skip = missing.length ? `missing ${missing.join(', ')}` : false;
 const TN = '26-30 Ashenvale / Thousand Needles#';
 
-test('a step that uses an item on an object leads to the object before the mob', { skip }, async () => {
+test('a step that uses an item on an object leads to the object before the mob', skipIf(skip), async () => {
   const h = await harness();
   try {
     await h.lua.doString('__addon_ns.MapPins.SetLines = function() end __addon_ns.ClientApi.QuestObjectiveProgress = function() return "", 0, 1 end');

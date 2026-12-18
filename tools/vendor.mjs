@@ -112,14 +112,14 @@ export function pawnWeights({ base, weights, neverUsable }) {
 
 /** Pawn's Forever scales from the AddOns folder: [{ class, spec, weights }], weights as pawnWeights applies them. */
 export async function readPawnScales(addonsDir) {
-  const read = (file) => readFileSync(join(addonsDir, 'Pawn', file), 'utf8').replace(/^﻿/, '');
+  const read = (file) => readFileSync(join(addonsDir, 'Pawn', file), 'utf8').replace(/^\uFEFF/, '');
   const { __scales } = await readGlobals(`${PAWN_STUBS}\n${read('ScaleTemplates.lua')}\n${read('ClassicHawsJon.lua')}`, ['__scales']);
   return __scales.map((s) => ({ class: s.class, spec: s.spec, weights: pawnWeights(s) }));
 }
 
 /** RXPGuides' Forever stat weights (DB/forever/StatWeights.lua) as [{ class, kind, min, max, title, weights, spec? }], by key. */
 export async function readRXPStatWeights(src) {
-  const body = readFileSync(join(src, 'DB', 'forever', 'StatWeights.lua'), 'utf8').replace(/^﻿/, '')
+  const body = readFileSync(join(src, 'DB', 'forever', 'StatWeights.lua'), 'utf8').replace(/^\uFEFF/, '')
     .replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
   if (!/__rxp/.test(body)) throw new Error('RXPGuides StatWeights.lua no longer starts with `local _, addon = ...`; update tools/vendor.mjs');
   const { __weights } = await readGlobals(`__rxp = { game = "FOREVER" }\n${body}\n__weights = __rxp.statWeights`, ['__weights']);
@@ -136,7 +136,7 @@ export async function readRXPStatWeights(src) {
 export async function readRXPTrainerList(src) {
   const file = join(src, 'DB', 'forever', 'spells.lua');
   if (!existsSync(file)) return null;
-  const body = readFileSync(file, 'utf8').replace(/^﻿/, '').replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
+  const body = readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
   const stub = '__rxp = { game = "FOREVER", player = { season = 0 } }\nC_Spell = { RequestLoadSpellData = function() end }';
   const { __list } = await readGlobals(`${stub}\n${body}\n__list = __rxp.defaultSpellList`, ['__list']);
   return Object.fromEntries(Object.entries(__list ?? {}).filter(([key]) => key === key.toUpperCase()));
@@ -192,7 +192,7 @@ export function dangerPlaces(location, zones) {
  * x and y in 0-1, one row per place.
  */
 export async function readRXPDangers(addonsDir) {
-  const body = readFileSync(join(addonsDir, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua'), 'utf8').replace(/^﻿/, '');
+  const body = readFileSync(join(addonsDir, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua'), 'utf8').replace(/^\uFEFF/, '');
   const last = /^addon\.dangerousMobs = dangerousMobs\[_G\.UnitFactionGroup\("player"\)\]\s*$/m;
   if (!last.test(body)) throw new Error('RXPGuides dangerousMobs.lua no longer ends by picking the faction; update tools/vendor.mjs');
   const chunk = body.replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp').replace(last, '__mobs = dangerousMobs');
@@ -252,7 +252,7 @@ const entries = (t) => (Array.isArray(t) ? t.map((v, i) => [String(i + 1), v]) :
  */
 export async function rxpTravel(dir) {
   const chunk = (file) => {
-    const body = readFileSync(join(dir, file), 'utf8').replace(/^﻿/, '');
+    const body = readFileSync(join(dir, file), 'utf8').replace(/^\uFEFF/, '');
     if (!RXP_HEADER.test(body)) throw new Error(`RXPGuides ${file} no longer starts with \`local _, addon = ...\`; update tools/vendor.mjs`);
     return `do\n${body.replace(RXP_HEADER, 'local _, addon = nil, __rxp')}\nend`;
   };
@@ -296,7 +296,7 @@ const WT_STUB = [
   'function __wt.isEra() return false end function __wt.isTBC() return false end function __wt.isForever() return true end',
   'function __wt.forClass(token) __wt.ClassData[token] = __wt.ClassData[token] or {} return __wt.ClassData[token] end',
 ].join('\n');
-const wtBody = (path) => readFileSync(path, 'utf8').replace(/^﻿/, '').replace(/^local _, wt = \.\.\.$/m, 'local _, wt = nil, __wt');
+const wtBody = (path) => readFileSync(path, 'utf8').replace(/^\uFEFF/, '').replace(/^local _, wt = \.\.\.$/m, 'local _, wt = nil, __wt');
 const RANK_FILES = { 186: 'Mining.lua', 182: 'Herbalism.lua', 393: 'Skinning.lua', 129: 'FirstAid.lua' };
 
 async function whatsTrainingRanks(root) {
@@ -304,7 +304,7 @@ async function whatsTrainingRanks(root) {
   for (const [line, file] of Object.entries(RANK_FILES)) {
     const path = join(root, 'Crafting', 'Recipes', 'Camelot', file);
     if (!existsSync(path)) continue;
-    const src = readFileSync(path, 'utf8').replace(/^﻿/, '');
+    const src = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
     const { __recipes } = await readGlobals(`local ns = { L = setmetatable({}, { __index = function(_, k) return k end }) }\n${src.replace(/^local _, ns = \.\.\.$/m, '')}\n__recipes = ns.Recipes`, ['__recipes']);
     ranks[line] = (__recipes[line] ?? []).filter((r) => r.rank).map((r) => ({
       spell: r.spell, skill: r.skill, rank: r.rank, source: r.source?.[0] ?? 'trainer',
@@ -393,7 +393,7 @@ setmetatable(QuestieLoader:CreateModule("l10n"), { __call = function(_, text) re
 
 /** { blacklist, tags, autoDeny } from an installed Questie folder, evaluated as the Forever client. */
 export async function questiePolicy(questieDir) {
-  const read = (...parts) => readFileSync(join(questieDir, ...parts), 'utf8').replace(/^﻿/, '');
+  const read = (...parts) => readFileSync(join(questieDir, ...parts), 'utf8').replace(/^\uFEFF/, '');
   const chunk = [
     QUESTIE_STUB,
     phaseLua(questieDir),
@@ -439,7 +439,7 @@ export const GATHER_ICONS = 'Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\ic
 async function gatherLabels(src) {
   const file = join(src, 'scripts', 'locales', 'enUS.lua');
   if (!existsSync(file)) return {};
-  const body = readFileSync(file, 'utf8').replace(/^﻿/, '');
+  const body = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   const stub = '__L = {}\nLibStub = function() return { NewLocale = function() return __L end } end';
   const { __L } = await readGlobals(`${stub}\n${body}`, ['__L']);
   return __L ?? {};

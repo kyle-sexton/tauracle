@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, missing } from './route-stops/harness.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const skip = missing.length ? `missing ${missing.join(', ')}` : false;
 const TN = '26-30 Ashenvale / Thousand Needles#';
 const ARNAK = { id: 5147, complete: false, objectives: [{ have: 0, need: 1, done: false }] };
 const CHAIN = [4542, 1149, 4841, 5064, 4767, 4904, 4821, 4865, 5062, 5088, 4770, 4881, 4966];
 
-test('at level 30, when Wanted: Arnak Grimtotem is safe again, the route leads to Arnak and not to the turn-in', { skip }, async () => {
+test('at level 30, when Wanted: Arnak Grimtotem is safe again, the route leads to Arnak and not to the turn-in', skipIf(skip), async () => {
   const h = await harness();
   try {
     await h.lua.doString('__addon_ns.MapPins.SetLines = function() end __addon_ns.ClientApi.QuestObjectiveProgress = function() return "", 0, 1 end');

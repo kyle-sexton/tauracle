@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { globalAsJson } from '../tools/lua.mjs';
 import { harness, missing } from './route-stops/harness.mjs';
+import { skipIf } from './skip-if.mjs';
 
 /** Taxi names the data times that no flight path is learned at. */
 const NO_MASTER = {
@@ -23,7 +24,7 @@ __masters = out`;
 
 const skip = missing.length ? `needs the locally built data addons (missing ${missing.join(', ')})` : false;
 
-test('every Horde flight master is the taxi node it stands at, and every timed node has one', { skip }, async () => {
+test('every Horde flight master is the taxi node it stands at, and every timed node has one', skipIf(skip), async () => {
   const h = await harness();
   try {
     await h.lua.doString(READ);

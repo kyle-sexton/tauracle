@@ -1,4 +1,4 @@
-﻿# synthetic
+# synthetic
 ## Interface: 16001
 ## Title: |cff33ff99Alpha|r Helper
 ## Notes: Suggests the next quest.

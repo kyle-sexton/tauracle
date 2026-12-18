@@ -8,6 +8,7 @@ import { buildData } from '../tools/data.mjs';
 import { extractAll } from '../tools/forever/extract.mjs';
 import { readWhatsTraining } from '../tools/vendor.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const storeDir = join(repoRoot, 'data', 'forever', 'store');
 const CLASSES = { WARRIOR: [1, 2], PALADIN: [1, 2], HUNTER: [3, 2], ROGUE: [1, 2], PRIEST: [1, 5], SHAMAN: [11, 2], MAGE: [1, 5], WARLOCK: [1, 5], DRUID: [4, 6] };
@@ -57,7 +58,7 @@ async function both(t) {
 const byId = (list) => new Map((list ?? []).map((s) => [s.spellId, s]));
 const sorted = (list) => [...(list ?? [])].sort((a, b) => a - b);
 
-test('the Tauracle_Data TrainerSource gives WhatsTraining\'s answers but for the disagreements it reports, on the real store', { skip: missing() }, async (t) => {
+test('the Tauracle_Data TrainerSource gives WhatsTraining\'s answers but for the disagreements it reports, on the real store', skipIf(missing()), async (t) => {
   const { ask, report } = await both(t);
   const kinds = new Map();
   for (const d of report.disagreements) kinds.set(`${d.class}:${d.spellId}:${d.kind}`, d);

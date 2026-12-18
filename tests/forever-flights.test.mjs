@@ -93,21 +93,25 @@ test('both sides\' flight files become seconds by taxi node; unreadable files fa
   await assert.rejects(leatrix(addons, { out }), /no route/);
 });
 
+const MAP_TRAVEL_DATA_LUA = [
+  'local _, module = ...',
+  'function module.MapTravelData()',
+  'return {',
+  '  transports = { [1001] = { {10.5, 20, "boat", 1002, 35} } },',
+  '  exits = { [1001] = { {1, 2, 1002} } },',
+  '  instances = { [1002] = { {3, 4, 36, nil, "Deep Hole"}, {5, 6, 37} } },',
+  '}',
+  'end',
+  '',
+].join('\n');
+
 test('flown lengths, docks, zone exits and dungeon doors are read by node and by map', async (t) => {
   const addons = sandbox(t);
   const dir = join(addons, 'EllesmereUIForeverEssentials');
   mkdirSync(dir);
   const guard = 'if EUI_CLIENT_BLOCKED then return end\nif not (EllesmereUI and EllesmereUI.IS_FOREVER) then return end\n';
   writeFileSync(join(dir, 'EllesmereUIForeverEssentials_FlightTimerData.lua'), `${guard}EllesmereUI._FlightTimerRoutes = { [20019] = 7000, [190002] = 7100 }\n`);
-  writeFileSync(join(dir, 'EllesmereUIForeverEssentials_MapTravelData.lua'), `${guard}local _, module = ...
-function module.MapTravelData()
-return {
-  transports = { [1001] = { {10.5, 20, "boat", 1002, 35} } },
-  exits = { [1001] = { {1, 2, 1002} } },
-  instances = { [1002] = { {3, 4, 36, nil, "Deep Hole"}, {5, 6, 37} } },
-}
-end
-`);
+  writeFileSync(join(dir, 'EllesmereUIForeverEssentials_MapTravelData.lua'), `${guard}${MAP_TRAVEL_DATA_LUA}`);
   const { byType } = await ellesmere(addons);
   assert.deepEqual(byType.taxi, [{ id: 2, fields: { extra: { flownYards: { 19: 7000 } } } }, { id: 19, fields: { extra: { flownYards: { 2: 7100 } } } }]);
   assert.deepEqual(byType.travel.sort((a, b) => a.id - b.id), [

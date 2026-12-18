@@ -5,12 +5,9 @@ import { globalAsJson } from '../tools/lua.mjs';
 import { harness, missing, toLua } from './route-stops/harness.mjs';
 import { TUROK, recordedDone } from './route-walk/run.mjs';
 
-const skip = missing.length ? `missing ${missing.join(', ')}` : false;
+const skipOpts = { skip: missing.length ? `missing ${missing.join(', ')}` : false };
 
-test('a level-up and a first look check only a few pulls a frame, and the order once all are checked is the one a single frame gives', { skip }, async () => {
-  const h = await harness();
-  try {
-    await h.lua.doString(`__done = ${toLua(recordedDone(JSON.parse(readFileSync(TUROK, 'utf8'))))}
+const FRAME_BUDGET_LUA = String.raw`
 local ns, H = __addon_ns, __harness
 local api, route, holds, T = ns.ClientApi, ns.Facade.Route, ns.ThreatHolds, ns.Threat
 local CHECK_MS = 3
@@ -58,7 +55,12 @@ holds:Forget()
 __spread = { login = play(45, true), up = play(46, true) }
 route.current, route.lastId = nil, false
 holds:Forget()
-__whole = { login = play(45), up = play(46) }`);
+__whole = { login = play(45), up = play(46) }`;
+
+test('a level-up and a first look check only a few pulls a frame, and the order once all are checked is the one a single frame gives', skipOpts, async () => {
+  const h = await harness();
+  try {
+    await h.lua.doString(`__done = ${toLua(recordedDone(JSON.parse(readFileSync(TUROK, 'utf8'))))}\n${FRAME_BUDGET_LUA}`);
     const spread = await globalAsJson(h.lua, '__spread');
     const whole = await globalAsJson(h.lua, '__whole');
     for (const when of ['login', 'up']) {

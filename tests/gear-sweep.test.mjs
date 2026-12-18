@@ -1,6 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { clientItem, forClass, gearAdvisor, missing, readGearItems } from './gear-sweep/harness.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const skip = missing.length > 0 && `needs ${missing.join(', ')}`;
 const items = skip ? new Map() : await readGearItems();
@@ -30,7 +31,7 @@ async function judged(who, ids) {
   return [...await advisor.judge(ids)].filter(([, v]) => v);
 }
 
-test('a level 28 feral druid with a staff hears what each find is worth to him, and what the score leaves open', { skip }, async () => {
+test('a level 28 feral druid with a staff hears what each find is worth to him, and what the score leaves open', skipIf(skip), async () => {
   const ids = { gloves: 4509, harness: 10583, polearm: 13058, dirk: 279474, proc: 937, trinket: 1404 };
   const said = Object.fromEntries((await judged(LEVEL_28_TAUREN_AS_WORN, Object.values(ids))).map(([id, v]) => [id, v.line]));
   assert.match(said[ids.gloves], /^Tauracle: upgrade \+\d+\.\d% vs Heat Resistant Mitts/);
@@ -43,7 +44,7 @@ test('a level 28 feral druid with a staff hears what each find is worth to him, 
 
 for (const [key, who] of Object.entries(WHO)) {
   for (const level of [20, 45]) {
-    test(`a level ${level} ${key} is offered nothing made for another class, and told of every effect on what is compared`, { skip }, async () => {
+    test(`a level ${level} ${key} is offered nothing made for another class, and told of every effect on what is compared`, skipIf(skip), async () => {
       const all = await judged({ ...who, level }, upTo(level + 10));
       assert.deepEqual(all.filter(([id, v]) => isUpgrade(v) && !forClass(items.get(id), who.classId)).map(([id]) => name(id)), []);
       assert.deepEqual(all.filter(([id, v]) => isWeighed(v) && hasEffect(id) && !namesEffect(v)).map(([id]) => name(id)), []);
@@ -57,7 +58,7 @@ for (const [holding, who] of [
   ['warrior with a two-hand weapon', { ...WHO.warrior, spec: 1, level: 28, worn: { 16: KHOOS_POINT } }],
   ['warrior with a one-hand weapon and a shield', { ...WHO.warrior, spec: 1, level: 28, worn: { 16: DUSTWALLOW_DIRK, 17: HULKING_SHIELD } }],
 ]) {
-  test(`a ${holding} in hand hears of every effect on what is weighed, and no item with one counts as settled`, { skip }, async () => {
+  test(`a ${holding} in hand hears of every effect on what is weighed, and no item with one counts as settled`, skipIf(skip), async () => {
     const withEffect = (await judged(who, upTo(60))).filter(([id, v]) => isWeighed(v) && hasEffect(id));
     assert.ok(withEffect.some(([, { verdict: v }]) => v.wrongHand && v.score <= v.equippedScore));
     assert.deepEqual(withEffect.filter(([, v]) => !namesEffect(v)).map(([id]) => name(id)), []);
@@ -65,7 +66,7 @@ for (const [holding, who] of [
   });
 }
 
-test('a hunter gets mail only from level 40, and never a thrown weapon in the place of the bow Auto Shot needs', { skip }, async () => {
+test('a hunter gets mail only from level 40, and never a thrown weapon in the place of the bow Auto Shot needs', skipIf(skip), async () => {
   const type = (id) => { const { class: c, subclass } = items.get(id).fields; return c * 100 + subclass; };
   const offered = async (level) => (await judged({ ...WHO.hunter, level }, upTo(level + 10))).filter(([, v]) => isUpgrade(v)).map(([id]) => type(id));
   const [young, old] = [await offered(39), await offered(40)];
@@ -74,7 +75,7 @@ test('a hunter gets mail only from level 40, and never a thrown weapon in the pl
   for (const list of [young, old]) assert.ok(!list.includes(WEAPON * 100 + THROWN));
 });
 
-test('a mage hears how hard a wand hits, which no caster scale weighs', { skip }, async () => {
+test('a mage hears how hard a wand hits, which no caster scale weighs', skipIf(skip), async () => {
   const [[, { line }]] = await judged({ ...WHO.mage, level: 45, worn: { 18: 5215 } }, [18301]);
   assert.match(line, /wand damage is not counted: \d+\.\d a second, yours \d+\.\d/);
 });

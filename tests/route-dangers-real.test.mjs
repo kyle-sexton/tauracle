@@ -6,6 +6,7 @@ import { addonRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { auditFaction, defaultFrames, toLua } from '../tools/route-audit.mjs';
 import { defaultStoreDir, readAbsentMobs, readGroupedMobs } from '../tools/data.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const frames = defaultFrames();
 const storeNpcs = join(defaultStoreDir, 'npc.jsonl');
@@ -105,7 +106,7 @@ const linesOf = (faction) => (read[faction] ??= auditFaction(faction, { frames, 
 } }));
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`${faction}: under a third of the route's steps name a danger, and none a roaming, summoned or event mob`, { skip: missing(faction) }, async (t) => {
+  test(`${faction}: under a third of the route's steps name a danger, and none a roaming, summoned or event mob`, skipIf(missing(faction)), async (t) => {
     const { rows, standing } = await linesOf(faction);
     for (const source of ['aggregate', 'route']) {
       const steps = rows.filter((r) => r.source === source), named = steps.filter((r) => r.line);
@@ -120,7 +121,7 @@ for (const faction of ['Horde', 'Alliance']) {
     assert.deepEqual(Object.entries(standing).filter(([, n]) => n), [], 'Infernal, Mirror Image and the absent list stand nowhere');
   });
 
-  test(`${faction}: no elite far above the zone stands in a friendly starting town`, { skip: missing(faction) }, async (t) => {
+  test(`${faction}: no elite far above the zone stands in a friendly starting town`, skipIf(missing(faction)), async (t) => {
     const { rows, towns } = await linesOf(faction);
     t.diagnostic(`${towns.length} inns: ${towns.map((x) => x.name).join(', ')}`);
     assert.ok(towns.length >= 6, `${towns.length} inns`);
@@ -132,20 +133,20 @@ for (const faction of ['Horde', 'Alliance']) {
   });
 }
 
-test('Horde: a lone elite standing on a step is named until the player outlevels it', { skip: missing('Horde') }, async () => {
+test('Horde: a lone elite standing on a step is named until the player outlevels it', skipIf(missing('Horde')), async () => {
   const { rows } = await linesOf('Horde');
   const bulwark = rows.filter((r) => r.line?.startsWith('Fallen Hero (level 60 elite)'));
   assert.ok(bulwark.length > 0 && bulwark.every((r) => r.level <= 60));
 });
 
-test('Alliance: the step that sends the player to kill Hogger names him', { skip: missing('Alliance') }, async () => {
+test('Alliance: the step that sends the player to kill Hogger names him', skipIf(missing('Alliance')), async () => {
   const { rows } = await linesOf('Alliance');
   const hunt = rows.filter((r) => r.questId === 176 && r.kind === 'complete');
   assert.ok(hunt.length > 1);
   assert.deepEqual(hunt.filter((r) => r.name !== 'Hogger'), []);
 });
 
-test('Alliance: a mob that comes in groups keeps its warnings, though the quest database lists one spawn', { skip: missing('Alliance') }, async () => {
+test('Alliance: a mob that comes in groups keeps its warnings, though the quest database lists one spawn', skipIf(missing('Alliance')), async () => {
   const { rows, sethir } = await linesOf('Alliance');
   assert.ok(sethir.held && /with \d+ Minion of Sethir/.test(sethir.text), `quest 2242 at 11: ${sethir.text}`);
   const water = rows.filter((r) => r.questId === 6122 && r.kind === 'complete');
@@ -184,11 +185,11 @@ const lineAt = (c) => auditFaction('Horde', { frames, then: async (lua, load) =>
   return lua.global.get('__line');
 } });
 
-test('the elites that patrol 30 yards from the Slitherblade naga of Other Fish to Fry (6143) are named, before the naga', { skip: missing('Horde') }, async () => {
+test('the elites that patrol 30 yards from the Slitherblade naga of Other Fish to Fry (6143) are named, before the naga', skipIf(missing('Horde')), async () => {
   assert.match(String(await lineAt({ quest: 6143, level: 34, map: 1443, x: 0.326, y: 0.23 })), /^Deepstrider Searcher and Deepstrider Giant \(elite patrols, lvl 38-40\) at the step\. Slitherblade/);
   assert.match(String(await lineAt({ quest: 6143, level: 34, map: 1443, x: 0.354, y: 0.286 })), /^Deepstrider Searcher and Deepstrider Giant \(elite patrols, lvl 38-40\) at the step\. Slitherblade/);
 });
 
-test('the Abominable Greench is named near the snowfield he walks, though he counts in no pull', { skip: missing('Horde') }, async () => {
+test('the Abominable Greench is named near the snowfield he walks, though he counts in no pull', skipIf(missing('Horde')), async () => {
   assert.match(String(await lineAt({ quest: 1136, level: 34, map: 1416, x: 0.36, y: 0.7 })), /^The Abominable Greench \(elite patrol, lvl 36\)/);
 });

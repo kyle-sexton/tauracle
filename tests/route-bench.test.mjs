@@ -8,6 +8,7 @@ import { savePath } from '../tools/journal.mjs';
 import { globalAsJson, readGlobals } from '../tools/lua.mjs';
 import { aggregateGuides, auditFaction, defaultFrames } from '../tools/route-audit.mjs';
 import { allStarts, AS_PLAYED, bandRows, benchFaction, dropped, formatRules, MODEL, questChoice, RULES, spellLevels, storeFacts, summary } from '../tools/route-bench.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const frames = defaultFrames();
@@ -43,7 +44,7 @@ test('a race plays each class a quest for that race alone names, and a quest for
 });
 
 const questDir = join(repoRoot, 'data', 'quests');
-test('on real data, every start of --all holds the pairs only Forever has and its own start map; a pair without one fails', { skip: noData || (existsSync(questDir) ? false : 'no data/quests (node tools/questie.mjs)') }, async () => {
+test('on real data, every start of --all holds the pairs only Forever has and its own start map; a pair without one fails', skipIf(noData || (existsSync(questDir) ? false : 'no data/quests (node tools/questie.mjs)')), async () => {
   const has = (faction) => new Set(allStarts(faction).map((s) => s.join(' ')));
   for (const s of ['Scourge PALADIN', 'Orc MAGE', 'Troll WARLOCK', 'Skyborne SHAMAN', 'Skyborne DRUID', 'Skyborne HUNTER', 'Skyborne ROGUE', 'Tauren DRUID']) assert.ok(has('Horde').has(s), s);
   for (const s of ['Dwarf SHAMAN', 'Gnome PRIEST', 'Human HUNTER', 'Skyborne MAGE', 'Skyborne DRUID', 'NightElf DRUID']) assert.ok(has('Alliance').has(s), s);
@@ -63,7 +64,7 @@ test('every model parameter names its basis and how to check it; the ones only t
   }
 });
 
-test('on real data, a collect objective is worked on the mob that drops its item best, not the first the data lists', { skip: noData }, async () => {
+test('on real data, a collect objective is worked on the mob that drops its item best, not the first the data lists', skipIf(noData), async () => {
   let best = 0;
   for (const line of readFileSync(join(STORE, 'npc.jsonl'), 'utf8').split('\n')) {
     if (!line.includes('"itemId":5143')) continue;
@@ -107,7 +108,7 @@ const turok = (() => {
   }
 })();
 
-test('on real data, the model splits RestedXP\'s experience between quests and kills as Turok\'s leveling tracker recorded it at 24-28', { skip: noData || (turok ? false : 'no Turok save') }, async () => {
+test('on real data, the model splits RestedXP\'s experience between quests and kills as Turok\'s leveling tracker recorded it at 24-28', skipIf(noData || (turok ? false : 'no Turok save')), async () => {
   const { TauracleCharacter } = await readGlobals(readFileSync(turok, 'utf8'), ['TauracleCharacter']);
   const levels = Object.entries(TauracleCharacter.leveling.levels).filter(([l]) => Number(l) >= 24 && Number(l) <= 28).map(([, v]) => v);
   const seen = levels.reduce((n, v) => n + v.quest, 0) / levels.reduce((n, v) => n + v.quest + v.kill + v.other, 0);
@@ -117,7 +118,7 @@ test('on real data, the model splits RestedXP\'s experience between quests and k
   assert.ok(Math.abs(share - seen) <= 0.1, `model quest share ${share.toFixed(3)}, Turok's ${seen.toFixed(3)}`);
 });
 
-test('on real data, the yardstick walks Turok\'s start (Tauren Druid) to 30 on both routes and reports each band', { skip: noData }, async (t) => {
+test('on real data, the yardstick walks Turok\'s start (Tauren Druid) to 30 on both routes and reports each band', skipIf(noData), async (t) => {
   const runs = await benchFaction('Horde', { frames, starts: [['Tauren', 'DRUID']] });
   for (const r of runs) {
     assert.equal(r.level, 30, `${r.source} reaches 30`);
@@ -133,7 +134,7 @@ const druid = async (rules, { from = 28, to = 40, model, source = 'aggregate' } 
 const totals = (r) => bandRows(r, [[r.from, r.to - 1]])[0];
 const kinds = (r, kind) => r.trace.filter((t) => t.kind === kind).map((t) => t.questId);
 
-test('on real data, a walk that obeys the holds makes no pull over the hold limit; one that does not makes some', { skip: noData }, async () => {
+test('on real data, a walk that obeys the holds makes no pull over the hold limit; one that does not makes some', skipIf(noData), async () => {
   const free = await druid({}), obeyed = await druid({ holds: true });
   assert.ok(totals(free).overHold > 0, 'the walk without the rule pulls past the limit');
   assert.equal(totals(obeyed).overHold, 0, JSON.stringify(obeyed.risks));
@@ -145,20 +146,20 @@ test('on real data, a walk that obeys the holds makes no pull over the hold limi
   assert.ok(totals(obeyed).overSolo > 0 && back.length > 0, 'a held quest comes back at its level and is done');
 });
 
-test('on real data, a plain walk whose route runs out of steps grinds to the end and takes no later step', { skip: noData }, async () => {
+test('on real data, a plain walk whose route runs out of steps grinds to the end and takes no later step', skipIf(noData), async () => {
   const [r] = await benchFaction('Horde', { frames, starts: [['Orc', 'WARRIOR']], sources: ['route'], from: 30, to: 35 });
   assert.equal(r.ended, 30, 'the guide has no step left for an Orc at 30');
   assert.deepEqual(r.quests.filter((q) => q.level > r.ended).map((q) => `${q.questId} at ${q.level}`), []);
 });
 
-test('on real data, a full quest log takes no more quests and the walk goes on', { skip: noData }, async () => {
+test('on real data, a full quest log takes no more quests and the walk goes on', skipIf(noData), async () => {
   const free = await druid({}), capped = await druid({ logLimit: 5 });
   assert.ok(free.fullest > 5, `${free.fullest} quests at once without a limit`);
   assert.equal(capped.fullest, 5);
   assert.equal(capped.level, 40);
 });
 
-test('on real data, the chain rule takes a chapter of the Green Hills (339-342) only while 338 is in the log', { skip: noData }, async () => {
+test('on real data, the chain rule takes a chapter of the Green Hills (339-342) only while 338 is in the log', skipIf(noData), async () => {
   const chapters = [339, 340, 341, 342];
   const early = (r) => {
     const log = new Set(), out = [];
@@ -174,7 +175,7 @@ test('on real data, the chain rule takes a chapter of the Green Hills (339-342) 
   assert.deepEqual(early(await druid({ chains: true }, levels)), []);
 });
 
-test('on real data, the pace rule moves a druid at his form\'s speed and everyone at a mount\'s from the mount level', { skip: noData }, async () => {
+test('on real data, the pace rule moves a druid at his form\'s speed and everyone at a mount\'s from the mount level', skipIf(noData), async () => {
   const warrior = async (rules, model) => totals((await benchFaction('Horde', { frames, starts: [['Orc', 'WARRIOR']], sources: ['aggregate'], from: 40, to: 42, rules, model }))[0]).hours;
   const foot = await warrior({}), riding = await warrior({ pace: true });
   assert.ok(riding < foot, `${riding} h riding, ${foot} h on foot`);
@@ -183,7 +184,7 @@ test('on real data, the pace rule moves a druid at his form\'s speed and everyon
   assert.ok(totals(await druid({ pace: true }, form)).hours < totals(await druid({}, form)).hours, 'Travel Form at 30');
 });
 
-test('on real data, a death costs its seconds and changes no step of the walk', { skip: noData }, async () => {
+test('on real data, a death costs its seconds and changes no step of the walk', skipIf(noData), async () => {
   const free = await druid({}), paid = await druid({ deathSeconds: 3600 });
   assert.ok(totals(free).deaths > 0);
   assert.deepEqual(paid.trace.map((t) => [t.kind, t.questId, t.level]), free.trace.map((t) => [t.kind, t.questId, t.level]));
@@ -192,14 +193,14 @@ test('on real data, a death costs its seconds and changes no step of the walk', 
   assert.ok(Math.abs(totals(twice).deaths - 2 * totals(free).deaths) < 1e-6);
 });
 
-test('on real data, the ahead option sets how many levels above the character the route takes a quest', { skip: noData }, async () => {
+test('on real data, the ahead option sets how many levels above the character the route takes a quest', skipIf(noData), async () => {
   const level = new Map(readFileSync(join(STORE, 'quest.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => [r.id, r.fields.level]));
   const above = (r) => Math.max(...r.trace.filter((t) => t.kind === 'accept').map((t) => (level.get(t.questId) ?? 0) - t.level));
   assert.ok(above(await druid({})) > 0);
   assert.ok(above(await druid({ ahead: 0 })) <= 0);
 });
 
-test('the rules in use name their parameters, each with its label and check, and the store gives each form its level', { skip: noData }, () => {
+test('the rules in use name their parameters, each with its label and check, and the store gives each form its level', skipIf(noData), () => {
   assert.deepEqual(RULES.filter((k) => !(k in AS_PLAYED)), ['deathSeconds', 'ahead']);
   const text = formatRules({ ...AS_PLAYED, logLimit: 40 }, { mountLevel: 61 });
   assert.match(text, /^logLimit 40 \[measured\]: .*GetMaxNumQuestsCanAccept/m);
@@ -211,7 +212,7 @@ test('the rules in use name their parameters, each with its label and check, and
 const KIND_ORDER = { accept: 0, complete: 1, turnin: 2 };
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`on real data, every ${faction} aggregate quest is accepted before it is worked and turned in, by band and within a guide`, { skip: existsSync(join(addonRoot, `Tauracle_Route${faction}`, 'Aggregate.lua')) ? false : 'missing Aggregate.lua' }, async () => {
+  test(`on real data, every ${faction} aggregate quest is accepted before it is worked and turned in, by band and within a guide`, skipIf(existsSync(join(addonRoot, `Tauracle_Route${faction}`, 'Aggregate.lua')) ? false : 'missing Aggregate.lua'), async () => {
     const guides = await aggregateGuides(faction);
     const steps = new Map();
     guides.forEach((g, gi) => g.steps.forEach((s, si) => {
@@ -229,7 +230,7 @@ for (const faction of ['Horde', 'Alliance']) {
   });
 }
 
-test('on real data, a walk of the aggregate turns in every quest it accepts in the 1-9 band (Orc Warrior, Undead Priest)', { skip: noData }, async () => {
+test('on real data, a walk of the aggregate turns in every quest it accepts in the 1-9 band (Orc Warrior, Undead Priest)', skipIf(noData), async () => {
   const runs = [...await benchFaction('Horde', { frames, starts: [['Orc', 'WARRIOR'], ['Scourge', 'PRIEST']], sources: ['aggregate'] })];
   for (const r of runs) {
     const accepted = new Map(r.trace.filter((t) => t.kind === 'accept').map((t) => [t.questId, t.level]));
