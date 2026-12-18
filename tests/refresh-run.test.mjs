@@ -142,10 +142,16 @@ const MERGE_CHECKS = ['git symbolic-ref --short -q HEAD', 'git status --porcelai
 /** A push asks whether npm test passed on the work branch's last commit. */
 const TIP = 'git rev-parse -q --verify main';
 /** The tested tip goes to a branch of its own on origin and a pull request into main (whose gh calls steps() leaves
- *  out); once it is squash-merged, main here becomes origin/main by a soft reset, the files being the same. */
+ *  out); once it is squash-merged, main here joins origin/main (abc1234 in the stub) by a soft reset, the files being the same. */
 const PUSHED = 'git push origin abc1234:refs/heads/refresh/2026-12-04-0500';
-const ADOPTED = ['git fetch origin main', 'git symbolic-ref --short -q HEAD', 'git rev-parse HEAD', 'git rev-parse -q --verify origin/main^{tree}', 'git rev-parse -q --verify abc1234^{tree}', 'git reset --soft origin/main', 'git rev-parse HEAD'];
-const PUBLISH = [TIP, 'git fetch origin main', 'git rev-list --count origin/main..abc1234', 'git diff --name-only --no-renames origin/main abc1234', PUSHED, ...ADOPTED];
+const ADOPTED = [
+  'git fetch origin main', 'git symbolic-ref --short -q HEAD', 'git rev-parse HEAD', 'git merge-base --is-ancestor abc1234 abc1234', 'git rev-parse -q --verify origin/main',
+  'git rev-parse -q --verify abc1234^{tree}', 'git rev-parse -q --verify abc1234^{tree}', 'git reset --soft abc1234', 'git rev-parse HEAD',
+];
+const PUBLISH = [
+  TIP, 'git fetch origin main', 'git rev-list --count origin/main..abc1234', 'git diff --name-only --no-renames origin/main abc1234',
+  'git diff --name-only --no-renames origin/main...abc1234', PUSHED, ...ADOPTED,
+];
 const LANDED = (worktree) => [
   'git rev-parse HEAD', TIP, ...PUBLISH,
   `git worktree remove ${worktree}`,
@@ -302,14 +308,14 @@ test('a run that died while claude edited leaves no edit to the next run', async
   assert.match(planOf(dir), /researchAsOf = "2026-11-17"/);
 });
 
-for (const [name, opts, why] of [
-  ['uncommitted changes in the main checkout', { out: { 'git status': ' M tools/plan.mjs\n' } }, /merge waits: this checkout has uncommitted changes$/],
-  ['the main checkout on another branch', { out: { 'git symbolic-ref': 'feat/x\n' } }, /merge waits: this checkout is on feat\/x, not main$/],
+for (const [name, opts, why, failed] of [
+  ['uncommitted changes in the main checkout', { out: { 'git status': ' M tools/plan.mjs\n' } }, /merge waits: this checkout has uncommitted changes$/, 0],
+  ['the main checkout on another branch', { out: { 'git symbolic-ref': 'feat/x\n' } }, /merge waits: this checkout is on feat\/x, not main$/, 1],
 ]) {
   test(`${name}: the tested branch waits, and the next run merges it without claude`, async (t) => {
     const { ctx, deps, calls, state, worktree } = sandbox(t, { changed: [URL_A], ...opts });
     const first = await runRefresh(deps);
-    assert.equal(first.code, 0);
+    assert.equal(first.code, failed, 'a checkout on another branch fails the run, so the issue tells a person');
     assert.ok(first.lines.some((l) => why.test(l)));
     assert.ok(!steps(calls).some((s) => s.startsWith('git merge')));
     const ledger = readLedger(ctx.ledgerPath);
@@ -395,6 +401,7 @@ const CHANGED_OVERRIDES = { [OUTPUTS_STATUS]: ' M data/overrides/quests.json\n' 
 const COMMIT_OVERRIDES = 'git commit -m chore(consensus): quest overrides 2026-12-04 -- data/overrides';
 const ghCalls = (calls) => calls.filter((c) => c.file === 'gh');
 const ghArg = (call, flag) => call.args[call.args.indexOf(flag) + 1];
+const withoutRepo = (call) => (ghArg(call, '--repo') === 'kyle-sexton/tauracle' ? call.args.slice(0, -2) : call.args);
 
 test('tests failing on changed outputs commit them only on a held refresh/<date>-data branch and open one issue', async (t) => {
   const { dir, ctx, deps, calls, state } = sandbox(t, { claude: null, fail: { 'npm test main': 1 }, out: CHANGED_OVERRIDES });
@@ -506,20 +513,23 @@ test('a push refused on two runs moves the unpushed commits to refresh/<date>-pu
   assert.equal(first.code, 1);
   assert.equal(calls.filter((c) => c.step.startsWith('git push')).length, 1);
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
-  Object.assign(state.out, { [OUTPUTS_STATUS]: '', 'gh issue list': '[{"number":41}]\n' });
+  Object.assign(state.out, { [OUTPUTS_STATUS]: '', 'gh issue list': '[{"number":41}]\n', 'gh pr list': `5 fff0000 refresh/2026-12-03-0500 ${PULL}\n` });
+  state.fail['git merge-base --is-ancestor fff0000'] = 1;
   calls.length = 0;
   const second = await runRefresh(deps);
   assert.equal(second.code, 1);
   assert.deepEqual(steps(calls), [
-    TIP, TIP, ...PUBLISH.slice(0, 5), 'git rev-parse HEAD', 'git fetch origin main',
+    TIP, TIP, ...PUBLISH.slice(0, 5), 'git merge-base --is-ancestor fff0000 abc1234', PUSHED, 'git rev-parse HEAD', 'git fetch origin main',
     'git rev-list --count main..origin/main', 'git branch -f refresh/2026-12-04-push main', 'git symbolic-ref --short -q HEAD',
     'git reset --keep origin/main',
   ]);
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
   assert.ok(second.lines.some((l) => / hold main's unpushed commits are on refresh\/2026-12-04-push; main is back at origin\/main$/.test(l)));
-  const gh = ghCalls(calls);
+  const gh = ghCalls(calls).filter((c) => c.args[0] === 'issue');
   assert.deepEqual(gh.map((c) => c.args.slice(0, 3).join(' ')), ['issue list --label', 'issue comment 41']);
   assert.match(ghArg(gh[1], '--body'), /\*\*Failed steps:\*\* push\n\n\*\*Held local branches\*\*.*\n- `refresh\/2026-12-04-push`/);
+  const closed = ghCalls(calls).filter((c) => c.args[1] === 'close').map(withoutRepo);
+  assert.deepEqual(closed, [['pr', 'close', '5', '--delete-branch', '--comment', 'The run held these commits on the local branch refresh/2026-12-04-push of the main checkout; a later run publishes anew.']], 'the held commits\' pull request is closed with its branch');
   calls.length = 0;
   const third = await runRefresh(deps);
   assert.ok(!steps(calls).some((s) => s.startsWith('git push')), 'the held push is not tried again');
@@ -709,7 +719,7 @@ test('the run commits, merges and pushes on the work branch it is given', async 
   const { deps, calls } = sandbox(t, { changed: [URL_A], out: { ...CHANGED_OVERRIDES, 'git symbolic-ref': 'feat/next\n' } });
   assert.equal((await runRefresh({ ...deps, workBranch: 'feat/next' })).code, 0);
   const ran = steps(calls);
-  for (const s of [/^git worktree add .* feat\/next$/, /^git merge --ff-only /, /^git commit .* -- data\/overrides$/, /^git push origin abc1234:refs\/heads\/refresh\/2026-12-04-0500$/, /^git reset --soft origin\/feat\/next$/]) assert.ok(ran.some((x) => s.test(x)), String(s));
+  for (const s of [/^git worktree add .* feat\/next$/, /^git merge --ff-only /, /^git commit .* -- data\/overrides$/, /^git push origin abc1234:refs\/heads\/refresh\/2026-12-04-0500$/, /^git rev-parse -q --verify origin\/feat\/next$/, /^git reset --soft abc1234$/]) assert.ok(ran.some((x) => s.test(x)), String(s));
   assert.ok(!ran.some((s) => s.startsWith('git') && /\bmain\b/.test(s)));
   const pr = calls.find((c) => c.step.startsWith('gh pr create'));
   assert.equal(ghArg(pr, '--base'), 'feat/next');
@@ -1104,18 +1114,16 @@ test('a pull request held while main moved takes main in, tests, and publishes a
   const { code } = await runRefresh(deps);
   assert.equal(code, 0);
   const ranSteps = steps(calls);
-  assert.deepEqual(ranSteps.slice(ranSteps.indexOf(PUSHED)).filter((s) => !/^git (symbolic-ref|status|rev)/.test(s)), [
+  assert.deepEqual(ranSteps.slice(ranSteps.indexOf(PUSHED)).filter((s) => !/^git (symbolic-ref|status|rev|merge-base)/.test(s)), [
     PUSHED, 'git fetch origin main', 'git merge --ff-only origin/main', 'plan.mjs', 'npm test main',
-    'git fetch origin main', 'git diff --name-only --no-renames origin/main abc1234', `${PUSHED}-2`, 'git fetch origin main', 'git reset --soft origin/main',
+    'git fetch origin main', 'git diff --name-only --no-renames origin/main abc1234', 'git diff --name-only --no-renames origin/main...abc1234', `${PUSHED}-2`, 'git fetch origin main', 'git reset --soft abc1234',
   ]);
   assert.equal(ghCalls(calls).filter((c) => c.args[1] === 'merge').length, 2);
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
 });
 
-const withoutRepo = (call) => (ghArg(call, '--repo') === 'kyle-sexton/tauracle' ? call.args.slice(0, -2) : call.args);
-
 test('a publish opens a pull request of the tested commit into main, waits for the online tests on it, squash-merges it and closes older ones', async (t) => {
-  const { ctx, deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'gh pr list': '3\n' } });
+  const { ctx, deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'gh pr list': '3 fff0000 refresh/2026-12-03-0500 https://github.example/pull/3\n' }, fail: { 'git merge-base --is-ancestor fff0000': 1 } });
   assert.equal((await runRefresh(deps)).code, 0);
   const gh = ghCalls(calls).filter((c) => c.args[0] !== 'issue').map(withoutRepo);
   assert.deepEqual(gh.map((a) => a.slice(0, 2).join(' ')), ['pr list', 'label create', 'pr create', 'pr close', 'run list', 'run watch', 'run view', 'pr merge']);
@@ -1149,11 +1157,12 @@ for (const [name, opts, why] of [
     assert.match(body, why);
     assert.ok(body.includes(PULL));
     Object.assign(state, { fail: {} });
-    Object.assign(state.out, { [OUTPUTS_STATUS]: '', 'gh run view': 'success abc1234\n', 'gh pr list': '9\n' });
+    Object.assign(state.out, { [OUTPUTS_STATUS]: '', 'gh run view': 'success abc1234\n', 'gh pr list': `9 abc1234 refresh/2026-12-04-0500 ${PULL}\n` });
     calls.length = 0;
     assert.equal((await runRefresh(deps)).code, 0);
-    assert.deepEqual(steps(calls), [TIP, TIP, ...PUBLISH]);
-    assert.ok(ghCalls(calls).some((c) => c.args.slice(0, 3).join(' ') === 'pr close 9'), 'the held pull request is closed for the new one');
+    assert.deepEqual(steps(calls), [TIP, TIP, ...PUBLISH.filter((s) => s !== PUSHED)], 'the open pull request of the same commit is used again');
+    assert.ok(!ghCalls(calls).some((c) => ['create', 'close'].includes(c.args[1]) && c.args[0] === 'pr'));
+    assert.deepEqual(withoutRepo(ghCalls(calls).find((c) => c.args[1] === 'merge')).slice(0, 3), ['pr', 'merge', PULL]);
     assert.equal(readLedger(ctx.ledgerPath).pendingPush, undefined);
   });
 }
@@ -1167,33 +1176,91 @@ test('a pull request GitHub does not open has its branch deleted from origin and
   assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
 });
 
-test('main moved while the pull request waited: with the game running the checkout waits, and the next sync takes origin/main', async (t) => {
-  const { ctx, deps, calls, state } = sandbox(t, { game: true, out: { ...CHANGED_OVERRIDES, 'git rev-parse -q --verify origin/main^{tree}': 'fff9999\n' } });
+test('main moved while the pull request waited: with the game running the checkout waits, and the next sync joins origin/main', async (t) => {
+  const { ctx, deps, calls, state } = sandbox(t, { game: true, out: { ...CHANGED_OVERRIDES, 'git rev-parse -q --verify origin/main': 'fff9999\n', 'git rev-parse -q --verify fff9999^{tree}': 'eee0000\n' } });
   const first = await runRefresh(deps);
   assert.ok(ghCalls(calls).some((c) => c.args[1] === 'merge'));
   assert.ok(!steps(calls).some((s) => s.startsWith('git reset')), 'no file changes under the running game');
-  assert.ok(first.lines.some((l) => / publish waits: main here becomes origin\/main at a later sync; Wow\.exe is running/.test(l)));
+  assert.ok(first.lines.some((l) => / publish waits: main here joins origin\/main at a later sync; Wow\.exe is running/.test(l)));
   assert.deepEqual([readLedger(ctx.ledgerPath).published, readLedger(ctx.ledgerPath).pendingPush], ['abc1234', undefined]);
   Object.assign(state, { game: false });
   state.out[OUTPUTS_STATUS] = '';
   calls.length = 0;
   await runRefresh(deps);
   const ran = calls.map((c) => c.step);
-  assert.ok(ran.includes('git reset --keep origin/main'));
-  assert.ok(ran.indexOf('git reset --keep origin/main') < ran.indexOf('git rev-list --count main..origin/main'), 'before origin/main is merged');
-  assert.equal(readLedger(ctx.ledgerPath).published, undefined);
+  assert.ok(ran.includes('git reset --keep fff9999'));
+  assert.ok(ran.indexOf('git reset --keep fff9999') < ran.indexOf('git rev-list --count main..origin/main'), 'before origin/main is merged');
+  assert.deepEqual([readLedger(ctx.ledgerPath).published, readLedger(ctx.ledgerPath).tested], [undefined, undefined], 'files changed, so the next push tests again');
 });
 
-test('a checkout that moved on while its pull request waited keeps its commit, and the next sync merges origin/main', async (t) => {
-  const { ctx, deps, calls, state } = sandbox(t, { out: CHANGED_OVERRIDES });
+test('a commit made while the pull request waited is joined onto origin/main from the published commit, with its files', async (t) => {
+  const { ctx, deps, calls, state } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git merge-tree': 'ttt0000\n', 'git commit-tree': 'ccc0000\n' } });
   const { run } = deps;
   deps.run = async (file, args, opts) => {
     if (file === 'gh' && args[1] === 'merge') state.out['git rev-parse HEAD'] = 'fff9999\n';
     return run(file, args, opts);
   };
   assert.equal((await runRefresh(deps)).code, 0);
-  assert.ok(!steps(calls).some((s) => s.startsWith('git reset')));
-  assert.equal(readLedger(ctx.ledgerPath).published, undefined);
+  const ran = steps(calls);
+  const at = ran.indexOf('git merge-tree --write-tree --merge-base=abc1234 origin/main fff9999');
+  assert.ok(at > 0, ran.join('\n'));
+  assert.match(ran[at + 1], /^git commit-tree ttt0000 -p origin\/main -m chore\(refresh\): nightly work since abc1234 -m Co-Authored-By: /);
+  assert.ok(ran.includes('git reset --soft ccc0000'), 'the same files: a soft reset');
+  assert.deepEqual([readLedger(ctx.ledgerPath).published, readLedger(ctx.ledgerPath).tested], [undefined, 'abc1234'], 'the commit made since was not tested, so the mark stays where it was');
+});
+
+test('a join that conflicts fails, changes nothing and publishes nothing until it is solved', async (t) => {
+  const { ctx, deps, calls, state } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git rev-parse -q --verify origin/main': 'fff9999\n', 'git rev-parse -q --verify fff9999^{tree}': 'eee0000\n' }, fail: { 'git merge-tree': 1 }, game: true });
+  await runRefresh(deps);
+  assert.equal(readLedger(ctx.ledgerPath).published, 'abc1234');
+  Object.assign(state.out, { 'git rev-parse HEAD': 'fff9999\n', 'git rev-parse -q --verify main': 'fff9999\n' });
+  write(ctx.ledgerPath, { ...readLedger(ctx.ledgerPath), tested: 'fff9999', pendingPush: true });
+  calls.length = 0;
+  const { lines, code } = await runRefresh(deps);
+  assert.equal(code, 1);
+  assert.ok(lines.some((l) => / publish failed: what was committed here since abc1234 conflicts with origin\/main; nothing changes$/.test(l)));
+  assert.ok(lines.some((l) => / push waits: main here has not joined origin\/main since abc1234 was published$/.test(l)));
+  assert.ok(!calls.some((c) => /^git (reset|push)/.test(c.step) || (c.file === 'gh' && c.args[0] === 'pr')));
+  assert.deepEqual([readLedger(ctx.ledgerPath).published, readLedger(ctx.ledgerPath).pendingPush], ['abc1234', true]);
+});
+
+test('a publish that changes code opens its pull request for a review, merges nothing and keeps the commits pending', async (t) => {
+  const listed = 'git diff --name-only --no-renames origin/main...abc1234';
+  const { ctx, deps, calls, state } = sandbox(t, { out: { ...CHANGED_OVERRIDES, [listed]: 'data/overrides/quests.json\ntools/x.mjs\n' } });
+  assert.equal((await runRefresh(deps)).code, 1);
+  const gh = ghCalls(calls).filter((c) => c.args[0] !== 'issue' && c.args[2] !== 'nightly-refresh').map(withoutRepo);
+  assert.deepEqual(gh.map((a) => a.slice(0, 3).join(' ')), ['pr list --label', 'label create nightly-data', 'label create needs-review', 'pr create --base']);
+  assert.equal(gh[2].at(-1), '--force');
+  assert.deepEqual(gh[3].filter((x, i) => gh[3][i - 1] === '--label'), ['nightly-data', 'needs-review']);
+  assert.match(alertOf(calls), new RegExp(`- ${PULL.replaceAll('/', '\\/').replaceAll('.', '\\.')} holds code \\(tools\\/x\\.mjs\\); it merges after a review\\.`));
+  assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
+  state.out['gh pr list'] = `9 abc1234 refresh/2026-12-04-0500 ${PULL}\n`;
+  Object.assign(state.out, { [OUTPUTS_STATUS]: '' });
+  calls.length = 0;
+  for (const night of [2, 3]) {
+    assert.equal((await runRefresh(deps)).code, 1, `night ${night}`);
+    assert.ok(!ghCalls(calls).some((c) => c.args[0] === 'pr' && ['create', 'close', 'merge'].includes(c.args[1])), 'the open pull request is used again, never closed or merged');
+    assert.ok(!steps(calls).some((s) => s.startsWith('git branch -f refresh/')), 'commits waiting for a review are not held aside');
+    assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
+    calls.length = 0;
+  }
+});
+
+test('a pull request body lists what its commits change, not what main got since', async (t) => {
+  const { deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git diff --name-only --no-renames origin/main abc1234': 'data/overrides/quests.json\ntools/theirs.mjs\n', 'git diff --name-only --no-renames origin/main...abc1234': 'data/overrides/quests.json\n' } });
+  assert.equal((await runRefresh(deps)).code, 0);
+  const body = ghArg(ghCalls(calls).find((c) => c.args[1] === 'create' && c.args[0] === 'pr'), '--body');
+  assert.ok(body.includes('- `data/overrides/quests.json`'));
+  assert.ok(!body.includes('theirs'));
+});
+
+test('a checkout left on another branch fails the run and the issue says to switch back; nothing switches by itself', async (t) => {
+  const { deps, calls } = sandbox(t, { out: { ...CHANGED_OVERRIDES, 'git symbolic-ref': 'feat/x\n' } });
+  assert.equal((await runRefresh(deps)).code, 1);
+  assert.ok(!steps(calls).some((s) => /^git (switch|commit|push)/.test(s)));
+  const body = alertOf(calls);
+  assert.match(body, /\*\*Failed steps:\*\* .*branch/);
+  assert.match(body, /The main checkout is on feat\/x, not main: nothing is committed, merged or published until `git switch main` there\./);
 });
 
 test('no network for the fetch does not stop the run', async (t) => {

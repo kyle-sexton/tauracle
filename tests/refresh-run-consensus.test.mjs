@@ -27,7 +27,7 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
   const calls = [];
   const outs = {
     ...out, 'git rev-parse': 'abc1234\n', 'git symbolic-ref': out['git symbolic-ref'] ?? 'main\n', 'git status': out['git status'] ?? '', 'gh issue list': out['gh issue list'] ?? '[]',
-    'gh pr list': '', 'gh pr create': 'https://github.example/pull/9\n', 'gh run list': '7\n', 'gh run view': 'success abc1234\n',
+    'git diff --name-only': 'data/overrides/quests.json\n', 'gh pr list': '', 'gh pr create': 'https://github.example/pull/9\n', 'gh run list': '7\n', 'gh run view': 'success abc1234\n',
   };
   const pick = (map, step) => Object.entries(map).find(([k]) => step.startsWith(k))?.[1];
   const deps = {
@@ -61,8 +61,9 @@ const CONSENSUS = ['consensus.mjs', 'forever.mjs', STATUS];
 /** Publishing the tested commit through a pull request (refresh-run.test.mjs covers it), then main here becoming origin/main. */
 const PUBLISH = [
   'git rev-parse -q --verify main', 'git rev-parse -q --verify main', 'git fetch origin main', 'git rev-list --count origin/main..abc1234', 'git diff --name-only --no-renames origin/main abc1234',
-  'git push origin abc1234:refs/heads/refresh/2026-12-04-0500', 'git fetch origin main', 'git symbolic-ref --short -q HEAD', 'git rev-parse HEAD',
-  'git rev-parse -q --verify origin/main^{tree}', 'git rev-parse -q --verify abc1234^{tree}', 'git reset --soft origin/main', 'git rev-parse HEAD',
+  'git diff --name-only --no-renames origin/main...abc1234', 'git push origin abc1234:refs/heads/refresh/2026-12-04-0500', 'git fetch origin main', 'git symbolic-ref --short -q HEAD',
+  'git rev-parse HEAD', 'git merge-base --is-ancestor abc1234 abc1234', 'git rev-parse -q --verify origin/main', 'git rev-parse -q --verify abc1234^{tree}',
+  'git rev-parse -q --verify abc1234^{tree}', 'git reset --soft abc1234', 'git rev-parse HEAD',
 ];
 
 test('consensus runs as plain node after the build, with no claude, and unchanged overrides commit nothing', async (t) => {

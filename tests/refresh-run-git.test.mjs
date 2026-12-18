@@ -68,34 +68,53 @@ async function checkout(t, does) {
     addonsDir: `${repo}/AddOns`, ledgerPath: `${repo}/data/refresh.json`, specsPath: `${repo}/data/specs.json`, repo,
     liveDir: `${repo}/data/live/research`, cacheRoot: `${repo}/data/web-cache`, now: () => at,
   };
-  const URL = 'https://github.example/pull/1';
   const pull = {};
-  /** GitHub's side of the run's pull request on the bare origin; does.checks(sha) is the conclusion of its tests, 'success' when not set. */
+  /** The run's pull requests on GitHub, by number from 1. */
+  const pulls = [];
+  const byUrl = (url) => pulls.find((p) => p.url === url);
+  /** GitHub's side of the run's pull requests on the bare origin; does.checks(sha) is the conclusion of their tests, 'success' when not set. */
   const github = async (args) => {
     const [what, verb] = args;
     const after = (flag) => args[args.indexOf(flag) + 1];
     const ok = (stdout = '') => ({ ...OK, stdout });
-    if (what === 'pr' && verb === 'list') await does.onPullList?.();
-    if (what === 'pr' && verb === 'list') return ok((does.openPulls ?? []).join('\n'));
+    const headOf = (p) => gitIn(origin, 'rev-parse', `refs/heads/${p.branch}`);
+    if (what === 'pr' && verb === 'list') {
+      const open = [];
+      for (const p of pulls.filter((q) => q.open)) open.push(`${p.number} ${await headOf(p)} ${p.branch} ${p.url}`);
+      return ok(open.join('\n'));
+    }
     if (what === 'pr' && verb === 'create' && does.createFails) return { ...OK, code: 1, stderr: 'no pull request today' };
     if (what === 'pr' && verb === 'create') {
-      Object.assign(pull, { branch: after('--head'), body: after('--body') });
-      return ok(`${URL}\n`);
+      const number = pulls.length + 1;
+      const labels = args.filter((x, i) => args[i - 1] === '--label');
+      Object.assign(pull, { number, branch: after('--head'), body: after('--body'), url: `https://github.example/pull/${number}`, labels, open: true });
+      pulls.push({ ...pull });
+      return ok(`${pull.url}\n`);
+    }
+    if (what === 'pr' && verb === 'edit') { byUrl(args[2]).labels.push(after('--add-label')); return ok(); }
+    if (what === 'pr' && verb === 'close') {
+      const p = pulls[Number(args[2]) - 1];
+      p.open = false;
+      if (args.includes('--delete-branch')) await gitIn(origin, 'update-ref', '-d', `refs/heads/${p.branch}`);
+      return ok();
     }
     if (what === 'run') {
-      const sha = await gitIn(origin, 'rev-parse', pull.branch);
+      const p = verb === 'list' ? pulls.find((q) => q.open && q.branch === after('--branch')) : pulls[Number(args[2]) - 1];
+      const sha = p && await headOf(p);
       const conclusion = does.checks ? does.checks(sha) : 'success';
-      if (verb === 'list') return ok(conclusion && after('--commit') === sha ? '7' : '');
+      if (verb === 'list') return ok(p && conclusion && after('--commit') === sha ? String(p.number) : '');
       if (verb === 'watch') await does.onWatch?.();
       if (verb === 'watch') return conclusion === 'success' ? ok() : { ...OK, code: 1 };
       return ok(`${conclusion} ${does.testedSha ?? sha}`);
     }
     if (what === 'pr' && verb === 'merge') {
-      const sha = await gitIn(origin, 'rev-parse', pull.branch);
+      const p = byUrl(args[2]);
+      const sha = await headOf(p);
       if (does.mergeRefused || after('--match-head-commit') !== sha) return { ...OK, code: 1, stderr: 'merge refused' };
       const squashed = await gitIn(origin, 'commit-tree', await gitIn(origin, 'merge-tree', '--write-tree', 'main', sha), '-p', 'main', '-m', 'squash');
       await gitIn(origin, 'update-ref', 'refs/heads/main', squashed);
-      await gitIn(origin, 'update-ref', '-d', `refs/heads/${pull.branch}`);
+      await gitIn(origin, 'update-ref', '-d', `refs/heads/${p.branch}`);
+      p.open = false;
       await does.onMerged?.();
       return ok();
     }
@@ -143,12 +162,20 @@ async function checkout(t, does) {
   return {
     base, repo, origin, git, gitIn, calls, ctx, night, settings,
     head: () => git('rev-parse', 'HEAD'),
-    pull, onOrigin: (f) => gitIn(origin, 'show', `${W}:${f}`), onMain: (f) => gitIn(origin, 'show', `main:${f}`),
+    pull, pulls, onOrigin: (f) => gitIn(origin, 'show', `${W}:${f}`), onMain: (f) => gitIn(origin, 'show', `main:${f}`),
     build: () => BUILT.map((f) => (existsSync(`${repo}/${f}`) ? readFileSync(`${repo}/${f}`, 'utf8') : 'gone')),
   };
 }
 
 const OLD = ['old', 'old', 'old'];
+
+/** A person merging `commit` into origin's main through a pull request: a squash, whose commit has `commit`'s tree. */
+async function mergedByPull(c, commit) {
+  await c.git('push', '-q', 'origin', `${commit}:refs/heads/accept`);
+  const squash = await c.gitIn(c.origin, 'commit-tree', `${commit}^{tree}`, '-p', 'main', '-m', 'squash of a pull request');
+  await c.gitIn(c.origin, 'update-ref', 'refs/heads/main', squash);
+  await c.gitIn(c.origin, 'update-ref', '-d', 'refs/heads/accept');
+}
 const read = (path) => readFileSync(path, 'utf8');
 
 test('a repair refused in the main checkout leaves it, also when the check rewrote a list the repair changed too', async (t) => {
@@ -197,19 +224,21 @@ test('a refused merge git does not take back stops this run and the next ones, a
   assert.ok(third.said(/ data released /));
 });
 
-test('a refused merge under newer commits keeps the run stopped until a person pushes or removes it', async (t) => {
+test('a refused merge under newer commits keeps the run stopped until a person merges it through a pull request or removes it', async (t) => {
   const c = await checkout(t, {});
   const good = await c.head();
   write(`${c.repo}/tools/route.mjs`, '// refused\n');
   await c.git('commit', '-qam', 'refused');
-  write(c.ctx.ledgerPath, { refused: { at: await c.head(), back: good } });
+  const refused = await c.head();
+  write(c.ctx.ledgerPath, { refused: { at: refused, back: good } });
   write(`${c.repo}/tools/mine.mjs`, '//\n');
   await c.git('add', '-A');
   await c.git('commit', '-qm', 'a commit of the owner');
   const mine = await c.head();
   assert.equal((await c.night('2026-12-04')).code, 1);
   assert.equal(await c.head(), mine, 'the commit of the owner stays');
-  await c.git('push', '-q', 'origin', W);
+  assert.match((await c.night('2026-12-04', '06:00')).issue, /take it out, or merge it into main through a pull request/);
+  await mergedByPull(c, refused);
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 0, second.log);
 });
@@ -240,7 +269,7 @@ test('a run cut off while it tests a repair in the main checkout leaves a note, 
   const c = await checkout(t, does);
   const before = await c.head();
   const first = await c.night('2026-12-04');
-  assert.equal(first.code, 0, first.log);
+  assert.match(first.issue, /\*\*Failed steps:\*\* push\n[\s\S]*holds code \(tools\/route\.mjs\); it merges after a review/, first.log);
   assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined, 'a repair that passed is no longer in doubt');
   const { refused } = JSON.parse(noted);
   assert.equal(refused.back, before);
@@ -269,14 +298,14 @@ test('a run cut off while it tests merged research leaves the same note', async 
   assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined);
 });
 
-test('a refused merge a person pushed is accepted, also with an edit in the checkout that blocked its way out', async (t) => {
+test('a refused merge a person merged through a pull request is accepted, also with an edit in the checkout that blocked its way out', async (t) => {
   const c = await checkout(t, {});
   const good = await c.head();
   write(`${c.repo}/tools/route.mjs`, '// accepted\n');
   await c.git('commit', '-qam', 'refused');
   const at = await c.head();
   write(c.ctx.ledgerPath, { refused: { at, back: good } });
-  await c.git('push', '-q', 'origin', W);
+  await mergedByPull(c, at);
   write(`${c.repo}/tools/route.mjs`, '// an edit of the owner\n');
   const { issue } = await c.night('2026-12-04');
   assert.doesNotMatch(issue, /still has a merge the run refused/);
@@ -383,7 +412,8 @@ test('the repair sees the facts of the research and none of its page text, and i
   assert.equal(seen.length, 3);
   assert.doesNotMatch(seen.join('\n'), /PAGE TEXT/);
   for (const text of seen.slice(0, 2)) assert.deepEqual(JSON.parse(text).talents, FACTS.talents);
-  assert.equal(await c.onOrigin('tools/route.mjs'), '// v1', log);
+  const [pr] = c.pulls;
+  assert.deepEqual([pr?.labels, await c.gitIn(c.origin, 'show', `${pr?.branch}:tools/route.mjs`)], [['nightly-data', 'needs-review'], '// v1'], log);
   assert.match(await c.onOrigin(RESEARCH), /PAGE TEXT/);
   assert.deepEqual((await c.git('worktree', 'list')).split('\n').length, 1, 'its worktree is gone');
 });
@@ -424,7 +454,7 @@ test('a merge a cut-off run left unfinished is taken back, one of the owner stay
 test("origin's new commits merged with unpushed ones are pushed only after npm test passed on the merge", async (t) => {
   const does = { npm: () => OK };
   const c = await checkout(t, does);
-  write(`${c.repo}/tools/mine.mjs`, '//\n');
+  write(`${c.repo}/data/overrides/mine.json`, '{}\n');
   await c.git('add', '-A');
   await c.git('commit', '-qm', 'not pushed yet');
   write(c.ctx.ledgerPath, { pendingPush: true, tested: await c.head() });
@@ -454,7 +484,7 @@ test('the holds a repaired build adds are listed for review', async (t) => {
   does.audit = (main) => { if (!main || !fixed()) return undefined; write(`${c.repo}/${KNOWN}`, 'N1\n'); return { ...OK, stdout: 'held-added Horde route|accept-held|826\n' }; };
   const { issue, log } = await c.night('2026-12-04');
   assert.match(issue, /threat-hold-review.*\n[\s\S]*- Horde: `route\|accept-held\|826`/, log);
-  assert.equal(await c.onOrigin(KNOWN), 'N1');
+  assert.equal(await c.gitIn(c.origin, 'show', `${c.pulls[0].branch}:${KNOWN}`), 'N1');
 });
 
 const QUESTS = 'data/overrides/quests.json';
@@ -505,12 +535,12 @@ for (const [name, conclusion, why] of [['fail', 'failure', /did not pass/], ['ne
     assert.match(first.issue, /https:\/\/github\.example\/pull\/1/);
     assert.ok(!c.calls.some((s) => s.startsWith('gh pr merge')), c.calls.join('\n'));
     assert.equal(readLedger(c.ctx.ledgerPath).pendingPush, true);
-    Object.assign(does, { checks: undefined, openPulls: ['1'] });
+    Object.assign(does, { checks: undefined });
     const second = await c.night('2026-12-05');
     assert.equal(second.code, 0, second.log);
     assert.equal(await c.onMain(QUESTS), '{"1":{}}');
     assert.equal(await c.head(), await mainHead(c));
-    assert.ok(c.calls.some((s) => /^gh pr close 1 --delete-branch /.test(s)), c.calls.join('\n'));
+    assert.deepEqual(c.pulls.map((p) => [p.number, p.open]), [[1, false]], 'the open pull request of the same commit is merged, no second one opened');
   });
 }
 
@@ -536,19 +566,23 @@ test('a commit made here while the pull request waited is kept, and goes to main
   const does = {};
   const c = await checkout(t, does);
   edited(c, '{"1":{}}\n');
+  const MINE = 'data/overrides/mine.json';
   let mine;
   does.onWatch = async () => {
     does.onWatch = undefined;
-    write(`${c.repo}/tools/route.mjs`, '// mine\n');
-    await c.git('commit', '-qam', 'mine');
+    write(`${c.repo}/${MINE}`, '{"mine":1}\n');
+    await c.git('add', '-A');
+    await c.git('commit', '-qm', 'mine');
     mine = await c.head();
   };
   const first = await c.night('2026-12-04');
-  assert.deepEqual([first.code, await c.head(), await c.onMain(QUESTS), await c.onMain('tools/route.mjs')], [0, mine, '{"1":{}}', '// v0'], first.log);
+  assert.equal(first.code, 0, first.log);
+  assert.deepEqual([await c.onMain(QUESTS), await c.onMain(MINE).catch(() => 'absent')], ['{"1":{}}', 'absent']);
+  assert.deepEqual([await c.git('rev-parse', 'HEAD^{tree}'), await c.git('rev-parse', 'HEAD^')], [await c.git('rev-parse', `${mine}^{tree}`), await mainHead(c)], 'main here holds the commit, joined on origin\'s main');
   edited(c, '{"2":{}}\n');
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 0, second.log);
-  assert.deepEqual([await c.onMain(QUESTS), await c.onMain('tools/route.mjs'), await c.head()], ['{"2":{}}', '// mine', await mainHead(c)]);
+  assert.deepEqual([await c.onMain(QUESTS), await c.onMain(MINE), await c.head()], ['{"2":{}}', '{"mine":1}', await mainHead(c)]);
 });
 
 test('a test result for another commit or a refused merge keeps the commits off main', async (t) => {
@@ -577,7 +611,7 @@ test('a second run on one day publishes what the first could not', async (t) => 
   const c = await checkout(t, does);
   edited(c, '{"1":{}}\n');
   assert.equal((await c.night('2026-12-04')).code, 1);
-  Object.assign(does, { checks: undefined, openPulls: ['1'] });
+  Object.assign(does, { checks: undefined });
   const again = await c.night('2026-12-04', '09:30');
   assert.equal(again.code, 0, again.log);
   assert.equal(await c.onMain(QUESTS), '{"1":{}}');
@@ -589,4 +623,79 @@ test('data that fails the tests here reaches no branch on origin', async (t) => 
   edited(c, '{"1":{}}\n');
   await c.night('2026-12-04');
   assert.deepEqual([await c.onMain(QUESTS), await mainHead(c), await onlyBranches(c)], ['{}', before, ['main']]);
+});
+
+test('commits made on a published one while main here could not join origin join it later without a conflict, and are published', async (t) => {
+  const does = {};
+  const c = await checkout(t, does);
+  const game = { game: () => true };
+  edited(c, '{"1":{}}\n');
+  does.onWatch = async () => { does.onWatch = undefined; await person(c, { 'tools/other.mjs': '// theirs\n' }); };
+  assert.equal((await c.night('2026-12-04', '05:00', game)).code, 0);
+  edited(c, '{"2":{}}\n');
+  const second = await c.night('2026-12-05', '05:00', game);
+  assert.equal(second.code, 0, second.log);
+  assert.ok(second.said(/ push waits: main here has not joined origin\/main /), second.log);
+  assert.equal(await c.onMain(QUESTS), '{"1":{}}', 'nothing is published while main here has not joined');
+  assert.equal(c.pulls.length, 1);
+  const third = await c.night('2026-12-06');
+  assert.equal(third.code, 0, third.log);
+  assert.deepEqual([await c.onMain(QUESTS), await c.onMain('tools/other.mjs')], ['{"2":{}}', '// theirs']);
+  assert.deepEqual([await c.head(), read(`${c.repo}/${QUESTS}`), read(`${c.repo}/tools/other.mjs`)], [await mainHead(c), '{"2":{}}\n', '// theirs\n']);
+  assert.deepEqual([await c.git('branch', '--list', 'refresh/*'), readLedger(c.ctx.ledgerPath).published, readLedger(c.ctx.ledgerPath).pendingPush], ['', undefined, undefined]);
+});
+
+test('a pull request whose commits change code is opened for a review and not merged; a later run reuses it', async (t) => {
+  const c = await checkout(t, {});
+  write(`${c.repo}/tools/x.mjs`, '// a repair\n');
+  await c.git('add', '-A');
+  await c.git('commit', '-qm', 'fix: a repair');
+  edited(c, '{"1":{}}\n');
+  const before = await mainHead(c);
+  const first = await c.night('2026-12-04');
+  assert.equal(first.code, 1);
+  assert.equal(await mainHead(c), before);
+  assert.deepEqual(c.pulls.map((p) => [p.open, p.labels]), [[true, ['nightly-data', 'needs-review']]]);
+  assert.match(first.issue, /https:\/\/github\.example\/pull\/1 holds code \(tools\/x\.mjs\); it merges after a review/);
+  assert.ok(!c.calls.some((s) => s.startsWith('gh pr merge') || s.startsWith('gh run')), c.calls.join('\n'));
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 1);
+  assert.deepEqual(c.pulls.map((p) => p.open), [true], 'no second pull request, and the first stays open');
+  assert.ok(!c.calls.some((s) => s.startsWith('gh pr create') || s.startsWith('gh pr close')), c.calls.join('\n'));
+  assert.equal(await c.git('branch', '--list', 'refresh/*'), '', 'commits waiting for a review are not shelved');
+  assert.equal(readLedger(c.ctx.ledgerPath).pendingPush, true);
+});
+
+test('a pull request lists the files its commits change, not what main got since', async (t) => {
+  const c = await checkout(t, {});
+  await person(c, { 'tools/other.mjs': '// theirs\n' });
+  edited(c, '{"1":{}}\n');
+  const { code, log } = await c.night('2026-12-04', '05:00', { game: () => true });
+  assert.equal(code, 0, log);
+  assert.match(c.pull.body, /- `data\/overrides\/quests\.json`/);
+  assert.doesNotMatch(c.pull.body, /other\.mjs/);
+  assert.deepEqual([await c.onMain(QUESTS), await c.onMain('tools/other.mjs')], ['{"1":{}}', '// theirs']);
+});
+
+test('commits held after two refused nights close their open pull request and its branch', async (t) => {
+  const does = { checks: () => 'failure' };
+  const c = await checkout(t, does);
+  edited(c, '{"1":{}}\n');
+  assert.equal((await c.night('2026-12-04')).code, 1);
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 1);
+  assert.ok(c.calls.some((s) => /^gh pr close 1 --delete-branch --comment .*refresh\/2026-12-05-push/.test(s)), c.calls.join('\n'));
+  assert.deepEqual([c.pulls.map((p) => p.open), await onlyBranches(c), await c.git('branch', '--list', 'refresh/*')], [[false], ['main'], 'refresh/2026-12-05-push']);
+});
+
+test('a checkout left on another branch fails the run and the issue says to switch back; the run switches nothing', async (t) => {
+  const c = await checkout(t, {});
+  await c.git('switch', '-q', '-c', 'feat/x');
+  edited(c, '{"1":{}}\n');
+  const { code, issue } = await c.night('2026-12-04');
+  assert.equal(code, 1);
+  assert.match(issue, /\*\*Failed steps:\*\* .*branch/);
+  assert.match(issue, /on feat\/x, not main: .*`git switch main`/);
+  assert.equal(await c.git('symbolic-ref', '--short', 'HEAD'), 'feat/x');
+  assert.equal(c.pulls.length, 0);
 });
