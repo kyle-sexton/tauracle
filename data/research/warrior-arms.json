@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-16",
+  "asOf": "2026-12-18",
   "class": "WARRIOR",
   "spec": "Arms",
   "sources": [
@@ -14,7 +14,7 @@
       "id": "S1",
       "title": "Mobalytics - WoW Forever Warrior Leveling Guide (Level 1-60) (by Ahlaundoh); scrape shows the Arms tab only",
       "url": "https://mobalytics.gg/wow-forever/classes/warrior-leveling-guide",
-      "published": "2026-12-04 (updated)",
+      "published": "2026-12-17 (updated)",
       "forever": true
     },
     {
@@ -56,7 +56,7 @@
       "id": "S13",
       "title": "Zockify - WoW Forever Warrior",
       "url": "https://www.zockify.com/forever/warrior/",
-      "published": "2026-12-13 (updated)",
+      "published": "2026-12-17 (updated)",
       "forever": true
     }
   ],
@@ -530,7 +530,7 @@
   ],
   "notes": [
     {
-      "text": "Recommended leveling spec: Protection. S1 suggests Protection if you have no preference, with a possible respec to Fury around level 40 (not before 36). S7 calls Protection the fastest Warrior leveling spec and its recommendation. S8 gives an Arms build for group leveling and a Protection build for solo grinding. S13 says level as Protection to tank early dungeons, or as Fury from level 30 if you will not tank.",
+      "text": "Recommended leveling spec: Protection. S1 suggests Protection if you have no preference, with a possible respec to Fury around level 40 (not before 36). S7 calls Protection the fastest Warrior leveling spec and its recommendation. S8 gives an Arms build for group leveling and a Protection build for solo grinding. S13 says start as Protection for solo questing and early dungeon tanking, with Fury an option from level 40 if you have two good one-handed weapons.",
       "source": "S1,S7,S8,S13"
     },
     {

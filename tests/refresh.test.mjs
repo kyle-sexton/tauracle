@@ -222,7 +222,7 @@ test('a null daily cap leaves every firecrawl page in the rotation', (t) => {
   assert.equal(targets.deferred, 0);
 });
 
-test('research refresh fetches through web.mjs with --max-age 1 and the daily budget, and reports which pages changed', async (t) => {
+test('research refresh fetches through web.mjs no older than half a day, so every nightly run reads them, with the daily budget, and reports which pages changed', async (t) => {
   const { ctx } = researchSandbox(t, { day: '2026-11-19', creditsToday: 7, dailyCap: 8 });
   const calls = [];
   const fetchPage = async (url, opts) => {
@@ -234,8 +234,8 @@ test('research refresh fetches through web.mjs with --max-age 1 and the daily bu
   };
   const results = await refreshResearch(ctx, { fetchPage });
   assert.deepEqual(calls, [
-    { url: 'https://www.method.gg/a', maxAgeDays: 1, budget: 'daily' },
-    { url: 'https://www.icy-veins.com/oldest', maxAgeDays: 1, budget: 'daily' },
+    { url: 'https://www.method.gg/a', maxAgeDays: 0.5, budget: 'daily' },
+    { url: 'https://www.icy-veins.com/oldest', maxAgeDays: 0.5, budget: 'daily' },
   ]);
   assert.deepEqual(results.map((r) => [r.url, r.via, r.changed]), [
     ['https://www.method.gg/a', 'plain', false],

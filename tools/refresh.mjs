@@ -163,7 +163,7 @@ export function researchTargets(ctx) {
 /** The fetchPage error codes that say no further credit will be given today. */
 const NO_CREDIT = new Set(['FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHECK']);
 
-/** Fetches the targets (web.mjs, --max-age 1, daily budget) and reports per page { url, files, via, changed, error };
+/** Fetches the targets (web.mjs, at most half a day old so every nightly run reads them, daily budget) and reports per page { url, files, via, changed, error };
  *  changed means the page's guide text (guide-text.mjs textHash) differs, not its markup, ads or timestamps.
  *  A page that fails leaves the others to be read; only a refused credit stops the rotation. A dry run lists the targets without fetching. */
 export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions = {}, dryRun = false } = {}) {
@@ -173,7 +173,7 @@ export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions 
     for (const t of list) {
       if (dryRun) { results.push({ url: t.url, files: t.files, via: `planned-${kind}`, changed: null }); continue; }
       try {
-        const page = await fetchPage(t.url, { ...fetchOptions, maxAgeDays: 1, budget: 'daily' });
+        const page = await fetchPage(t.url, { ...fetchOptions, maxAgeDays: 0.5, budget: 'daily' });
         results.push({ url: t.url, files: t.files, via: page.via, changed: cacheEntry(ctx, t.url)?.textHash !== t.cache?.textHash });
       } catch (error) {
         results.push({ url: t.url, files: t.files, via: 'error', changed: null, error: error.message });
