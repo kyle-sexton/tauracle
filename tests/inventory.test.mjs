@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildInventory } from '../tools/inventory.mjs';
 
@@ -66,4 +68,17 @@ test('a toc header limited to other game types gives way to the one Forever (cam
 
 test('metadata comes from a 16001 toc before the folder-named one', () => {
   assert.equal(entry('GammaLib').version, '2.0-forever');
+});
+
+test('a toc with a leading UTF-8 BOM still reads its first header line', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-inv-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const addons = join(dir, 'AddOns');
+  const wtf = join(dir, 'WTF');
+  mkdirSync(join(addons, 'BomAddon'), { recursive: true });
+  mkdirSync(wtf, { recursive: true });
+  writeFileSync(join(addons, 'BomAddon', 'BomAddon.toc'), '\uFEFF## Interface: 16001\n## Title: Bom Addon\n');
+  const [addon] = buildInventory(addons, wtf);
+  assert.deepEqual(addon.tocs, [{ file: 'BomAddon.toc', interfaces: [16001], has16001: true }]);
+  assert.equal(addon.title, 'Bom Addon');
 });

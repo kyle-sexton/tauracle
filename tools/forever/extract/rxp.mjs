@@ -184,7 +184,7 @@ export async function extract(addonsDir) {
   const byType = {};
   const flights = join(dir, 'flightData.lua');
   if (existsSync(flights)) {
-    const body = readFileSync(flights, 'utf8').replace(/^﻿/, '');
+    const body = readFileSync(flights, 'utf8').replace(/^\uFEFF/, '');
     if (!HEADER.test(body)) throw new Error('RXPGuides flightData.lua no longer starts with `local _, addon = ...`; update tools/forever/extract/rxp.mjs');
     const { __fp } = await readGlobals(`__rxp = { game = "FOREVER" }\ndo\n${body.replace(HEADER, 'local _, addon = nil, __rxp')}\nend\n__fp = __rxp.FPDB`, ['__fp']);
     byType.taxi = taxiRecords(__fp);

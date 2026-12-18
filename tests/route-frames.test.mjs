@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultFrames } from '../tools/route-audit.mjs';
 import { checkTypedFrames, compileGuideText, zoneIds } from '../tools/route.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const FOREVER = {
   1412: [2479.167, 266.666, 6154.167, 4102.083],
@@ -46,7 +47,7 @@ test('a map point RestedXP writes in the Classic frame on Mulgore, Redridge or S
 });
 
 const frames = defaultFrames();
-test('the map boxes typed for the guides are the client\'s, and a box the client moved stops the compile', { skip: !frames && 'no client map tables (node tools/forever/db2.mjs)' }, () => {
+test('the map boxes typed for the guides are the client\'s, and a box the client moved stops the compile', skipIf(!frames && 'no client map tables (node tools/forever/db2.mjs)'), () => {
   checkTypedFrames(frames);
   for (const moved of [1412, 1433, 1453, 1439, 1448]) {
     const patched = { toWorld: (id, x, y) => { const w = frames.toWorld(id, x, y); return id === moved ? { ...w, x: w.x + 5 } : w; } };
@@ -56,7 +57,7 @@ test('the map boxes typed for the guides are the client\'s, and a box the client
 });
 
 const rxp = 'C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/RXPGuides';
-test('every installed Classic-frame comment on Mulgore, Redridge and Stormwind compiles onto its world point', { skip: !existsSync(rxp) && 'RXPGuides not installed' }, () => {
+test('every installed Classic-frame comment on Mulgore, Redridge and Stormwind compiles onto its world point', skipIf(!existsSync(rxp) && 'RXPGuides not installed'), () => {
   const files = [];
   const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.lua')) files.push(p); } };
   walk(rxp);
@@ -90,7 +91,7 @@ test("a guide's point on a neighbor map whose rectangle overlaps the guide's own
   assert.deepEqual(own.map((s) => [s.point.uiMapId, s.point.zx, s.point.zy]), [[1448, 0.344, 0.536], [1448, 0.191, 0.2063]]);
 });
 
-test('no installed Darkshore guide compiles a point onto Felwood', { skip: !existsSync(rxp) && 'RXPGuides not installed' }, () => {
+test('no installed Darkshore guide compiles a point onto Felwood', skipIf(!existsSync(rxp) && 'RXPGuides not installed'), () => {
   const files = [join(rxp, 'Guides/SurvivalGuide/A-Classic-Alliance-11-20.lua'), join(rxp, 'Guides/SurvivalGuide/A-Classic-Alliance-11-16_NightElf.lua'),
     join(rxp, 'Guides/forever/Alliance-11-20.lua'), join(rxp, 'Guides/forever/Alliance-Mage-12-21.lua')];
   let felwood = 0, guides = 0;

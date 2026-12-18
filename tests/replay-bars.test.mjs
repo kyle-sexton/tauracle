@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { loadConfig, repoRoot } from '../tools/config.mjs';
 import { savePath } from '../tools/journal.mjs';
 import { formatReplay, readCharacter, replayBars } from '../tools/replay-bars.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const CHARACTER = 'Turok';
 
@@ -36,7 +37,7 @@ if (!skip) {
   }
 }
 
-test(`bar replay: ${CHARACTER}'s real bars and macros`, { skip }, async (t) => {
+test(`bar replay: ${CHARACTER}'s real bars and macros`, skipIf(skip), async (t) => {
   t.diagnostic(`real data: ${inputs.join(', ')}`);
   const out = await replayBars(character);
   t.diagnostic(formatReplay(CHARACTER, out));

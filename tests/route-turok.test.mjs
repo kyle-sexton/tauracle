@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
@@ -93,7 +94,7 @@ if position then
 end
 `;
 
-test('route: Turok (26, Horde) realigns to his log and walks on without grey, abandoned or far stops', { skip: missing.length ? `missing ${missing.join(', ')}` : false }, async (t) => {
+test('route: Turok (26, Horde) realigns to his log and walks on without grey, abandoned or far stops', skipIf(missing.length ? `missing ${missing.join(', ')}` : false), async (t) => {
   t.diagnostic(`real data: ${[routeFile, questDir].join(', ')}`);
   const log = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-questlog.json'), 'utf8')).quests;
   const lua = await createEngine();

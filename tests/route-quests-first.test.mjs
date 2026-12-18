@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { globalAsJson } from '../tools/lua.mjs';
 import { XP_TO_LEVEL } from '../tools/route-bench.mjs';
 import { harness, missing } from './route-stops/harness.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const ALLIANCE = join(root, 'addon/Tauracle_RouteAlliance/Aggregate.lua');
@@ -39,7 +40,7 @@ const quantile = (sorted, p) => {
   return sorted[lo] + (sorted[Math.ceil(i)] - sorted[lo]) * (i - lo);
 };
 
-test('route: QUESTS_FIRST is the median, to 0.05, of the best grind camp\'s rate over the even-mob rate in the zones the route uses at 10 to 55, both factions', { skip }, async (t) => {
+test('route: QUESTS_FIRST is the median, to 0.05, of the best grind camp\'s rate over the even-mob rate in the zones the route uses at 10 to 55, both factions', skipIf(skip), async (t) => {
   const h = await harness();
   try {
     h.lua.global.set('__src', readFileSync(ALLIANCE, 'utf8'));

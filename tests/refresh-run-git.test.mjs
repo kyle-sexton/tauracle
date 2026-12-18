@@ -6,6 +6,7 @@ import { runRefresh } from '../tools/refresh-run.mjs';
 import { runProcess } from '../tools/process.mjs';
 import { readLedger } from '../tools/refresh.mjs';
 import { tempDir } from './temp-dir.mjs';
+import { skipIf } from './skip-if.mjs';
 
 /** A git hook that runs npm test names its own repository in these, and every git here would work on that one. */
 for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete process.env[key];
@@ -323,7 +324,7 @@ test('a program reading a file of the new build does not keep it from its place'
   assert.deepEqual(c.build(), ['new', 'new', 'old']);
 });
 
-test('a build that cannot be put in place leaves the last good one, and no repair starts', { skip: process.platform !== 'win32' && 'only Windows locks a file' }, async (t) => {
+test('a build that cannot be put in place leaves the last good one, and no repair starts', skipIf(process.platform !== 'win32' && 'only Windows locks a file'), async (t) => {
   const UV_FS_O_EXLOCK = 0x10000000;
   let held;
   const c = await checkout(t, { compiled: (stage) => { held = openSync(join(stage, 'Zones.lua'), constants.O_RDWR | UV_FS_O_EXLOCK); } });

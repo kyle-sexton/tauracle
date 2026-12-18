@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { addonRoot } from '../tools/config.mjs';
 import { aggregateGuides } from '../tools/route-audit.mjs';
 import { readArrowQuestData } from '../tools/route.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const built = join(addonRoot, 'Tauracle_RouteHorde', 'Aggregate.lua');
 const skip = existsSync(built) ? false : `missing ${built} (node tools/route.mjs --aggregate)`;
@@ -30,23 +31,23 @@ const ACCEPT = { 97328: 'Accept at Thoroughly Scavenged Supplies', 1268: 'Accept
 
 const texts = (guides, questId, kind) => [...new Set(guides.flatMap((g) => g.steps.filter((s) => s.elements.some((e) => e.questId === questId && e.kind === kind)).map((s) => s.text)))];
 
-test('on real data, a step asks for what the quest wants done, in the quest\'s own words where no verb fits', { skip }, async () => {
+test('on real data, a step asks for what the quest wants done, in the quest\'s own words where no verb fits', skipIf(skip), async () => {
   const guides = await aggregateGuides('Horde');
   assert.deepEqual(Object.fromEntries(Object.keys(COMPLETE).map((id) => [id, texts(guides, Number(id), 'complete').join(' | ')])), COMPLETE);
 });
 
-test('on real data, the one objective of a quest takes the one amount the log asks, however it words it', { skip }, async () => {
+test('on real data, the one objective of a quest takes the one amount the log asks, however it words it', skipIf(skip), async () => {
   const quests = new Map((await readArrowQuestData(join(addonRoot, 'Tauracle_Data'), 'Horde')).flatMap((m) => m.quests ?? []).map((q) => [q.id, q]));
   assert.deepEqual([94481, 95955, 5581, 95951].map((id) => quests.get(id).objectives.map((o) => [o.name, o.required])),
     [[["Rog'mar Trainee", 8]], [['Freshwater Crocolisk', 10]], [['Demon Portal Guardian', 6]], [["Makeshift Stickin' Spear", 20]]]);
 });
 
-test('on real data, an accept at an object names the object', { skip }, async () => {
+test('on real data, an accept at an object names the object', skipIf(skip), async () => {
   const guides = await aggregateGuides('Horde');
   assert.deepEqual(Object.fromEntries(Object.keys(ACCEPT).map((id) => [id, texts(guides, Number(id), 'accept').join(' | ')])), ACCEPT);
 });
 
-test('on real data, a credit the client names as an order is not something to kill', { skip }, async () => {
+test('on real data, a credit the client names as an order is not something to kill', skipIf(skip), async () => {
   const told = [];
   for (const faction of ['Horde', 'Alliance']) {
     for (const g of await aggregateGuides(faction)) for (const s of g.steps) if (/^Kill (Credit|Discover|Find|Light|Relieve|Rescue|Speak)\b/.test(s.text ?? '')) told.push(s.text);
@@ -54,7 +55,7 @@ test('on real data, a credit the client names as an order is not something to ki
   assert.deepEqual(told, []);
 });
 
-test('on real data, a quest whose start item is its objective keeps the step that asks for it', { skip }, async () => {
+test('on real data, a quest whose start item is its objective keeps the step that asks for it', skipIf(skip), async () => {
   const guides = await aggregateGuides('Horde');
   assert.deepEqual(Object.fromEntries([95384, 95385, 93644, 93568].map((id) => [id, texts(guides, id, 'complete').length])), { 95384: 1, 95385: 1, 93644: 1, 93568: 1 });
 });

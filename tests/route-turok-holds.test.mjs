@@ -7,6 +7,7 @@ import { globalAsJson, readGlobals } from '../tools/lua.mjs';
 import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
 import { savePath } from '../tools/journal.mjs';
 import { harness, missing as harnessMissing } from './route-stops/harness.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const rxpSave = (() => {
   try {
@@ -58,7 +59,7 @@ const DONE = {
   893: 'Weapons of Choice: Razormane spawn points Wowhead lists under two mobs at once, and a summoned Healing Ward IV as a standing add',
 };
 
-test('threat holds: quests Turok turned in are not held at his turn-in level by mobs that are not standing there (his RestedXP tracking)', { skip }, async () => {
+test('threat holds: quests Turok turned in are not held at his turn-in level by mobs that are not standing there (his RestedXP tracking)', skipIf(skip), async () => {
   const at = await turnedInAt();
   const accepts = Object.keys(DONE).map(Number).map((q) => [q, at.get(q)]);
   for (const [q, level] of accepts) assert.ok(level, `Turok's save records turning in ${q} (${DONE[q]})`);
@@ -66,7 +67,7 @@ test('threat holds: quests Turok turned in are not held at his turn-in level by 
   for (const [q, level] of accepts) assert.equal(holds.get(q), undefined, `${DONE[q]}; Turok turned it in at ${level}, held: ${holds.get(q)}`);
 });
 
-test('threat holds: a quest whose own droppers are neutral beasts is judged on them, not on a hostile dropper of the same item elsewhere', { skip }, async () => {
+test('threat holds: a quest whose own droppers are neutral beasts is judged on them, not on a hostile dropper of the same item elsewhere', skipIf(skip), async () => {
   const store = readFileSync(join(repoRoot, 'data', 'forever', 'store', 'npc.jsonl'), 'utf8').split('\n');
   const ursera = JSON.parse(store.find((l) => l.startsWith('{"id":250928,')));
   assert.deepEqual([ursera.fields.name, ursera.fields.extra.react, ursera.fields.level, ursera.fields.spawns[0].uiMapId], ['Highlands Ursera', [0, 0], 8, 2521],
@@ -75,12 +76,12 @@ test('threat holds: a quest whose own droppers are neutral beasts is judged on t
   assert.equal(holds.get(92553), undefined, `Restocking the Larders (quest level 6) at the 1-9 guide's top: ${holds.get(92553)}`);
 });
 
-test('threat holds: a kill-credit NPC friendly to the player is no fight, whatever its level', { skip }, async () => {
+test('threat holds: a kill-credit NPC friendly to the player is no fight, whatever its level', skipIf(skip), async () => {
   const holds = await held('Horde', [[92514, 9], [92595, 9], [99141, 12], [6146, 60]]);
   assert.deepEqual([...holds.keys()], [], `Illaya Amberwind, Deathguard Kristof and Nathanos Blightcaller are friendly to the Horde in the store (react): ${[...holds.values()].join(' | ')}`);
 });
 
-test("threat holds: the addon, which sees no objectives for a quest not yet in the log, holds what the audit holds at Turok's turn-in levels", { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+test("threat holds: the addon, which sees no objectives for a quest not yet in the log, holds what the audit holds at Turok's turn-in levels", skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)), async () => {
   const at = await turnedInAt();
   const quests = [...at.keys()];
   const accepts = quests.map((q) => [q, at.get(q)]);
@@ -99,7 +100,7 @@ test("threat holds: the addon, which sees no objectives for a quest not yet in t
   }
 });
 
-test('threat holds: the audit counts the other targets of a kill-many objective as the addon does (store: 12 Thistlefur Avengers for 216, 10 Young Panthers for 190)', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+test('threat holds: the audit counts the other targets of a kill-many objective as the addon does (store: 12 Thistlefur Avengers for 216, 10 Young Panthers for 190)', skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)), async () => {
   const accepts = [[216, 22], [190, 29]];
   const audit = await heldRows('Horde', accepts);
   const h = await clientHarness();
@@ -114,14 +115,14 @@ test('threat holds: the audit counts the other targets of a kill-many objective 
   }
 });
 
-test('threat holds: a summoned demon, a ritual Doomguard or a Scourge invader is no standing add, while a real pull still holds', { skip }, async () => {
+test('threat holds: a summoned demon, a ritual Doomguard or a Scourge invader is no standing add, while a real pull still holds', skipIf(skip), async () => {
   const holds = await held('Horde', [[1513, 22], [8424, 54], [1131, 21]]);
   assert.match(holds.get(1131) ?? '', /^Steelsnap is level 30 .*Pesterhide Snarler/, `Steelsnap at 21 with his Pesterhide Snarlers, where Turok died at 28, is held: ${holds.get(1131)}`);
   assert.equal(holds.get(1513), undefined, `The Binding: its Summoned Succubus answers the summoning circle, with no Pallid Horror or Flameshocker in Undercity outside the invasion: ${holds.get(1513)}`);
   assert.ok(!/Doomguard/.test(holds.get(8424) ?? ''), `War on the Shadowsworn: no ritual Doomguard in the pull: ${holds.get(8424)}`);
 });
 
-test("threat holds: Bear Form loosens Turok's holds a little: a two-mob pull at 33 frees, Ongeku's five and Steelsnap, who killed him at 28, stay held", { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+test("threat holds: Bear Form loosens Turok's holds a little: a two-mob pull at 33 frees, Ongeku's five and Steelsnap, who killed him at 28, stay held", skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)), async () => {
   const at = await turnedInAt();
   const h = await clientHarness();
   const knows = (spells) => h.lua.doString(`local s = {${spells.map((id) => `[${id}]=true`).join(',')}}
@@ -156,7 +157,7 @@ __addon_ns.ClientApi.KnownSpell = function(id) return s[id] == true end`);
   }
 });
 
-test('threat holds: a drop quest is judged where its drop is farmed, and a group of neutral ghosts counts whole', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+test('threat holds: a drop quest is judged where its drop is farmed, and a group of neutral ghosts counts whole', skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)), async () => {
   const h = await clientHarness();
   try {
     await h.lua.doString('__addon_ns.ClientApi.KnownSpell = function(id) return id == 5487 end');
@@ -178,7 +179,7 @@ test('threat holds: a drop quest is judged where its drop is farmed, and a group
   }
 });
 
-test('threat holds: a turn-in Turok may have had help with frees no quest from its pull', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+test('threat holds: a turn-in Turok may have had help with frees no quest from its pull', skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)), async () => {
   const at = await turnedInAt();
   const h = await clientHarness();
   try {
@@ -194,7 +195,7 @@ test('threat holds: a turn-in Turok may have had help with frees no quest from i
   }
 });
 
-test('threat holds: a quest is judged where its arrow sends him, not only on its typical spawn', { skip: skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false) }, async () => {
+test('threat holds: a quest is judged where its arrow sends him, not only on its typical spawn', skipIf(skip || (harnessMissing.length ? `missing ${harnessMissing.join(', ')}` : false)), async () => {
   const h = await clientHarness();
   try {
     await h.lua.doString('__addon_ns.ClientApi.KnownSpell = function(id) return id == 5487 end');

@@ -181,18 +181,18 @@ for (const field of ['start', 'end', 'location:item:9308']) {
 for (const type of ['npc', 'object']) {
   const pct = (p) => ({ uiMapId: p.uiMapId, x: p.x * 100, y: p.y * 100 });
   test(`store ${type} spawns: a continent spawn gives way to another source's zone spawn`, () => {
-    const { record } = mergeEntity(type, 5767, { 'wowhead-page': { spawns: [pct(KALIMDOR)] }, foreverdb: { spawns: [pct(BARRENS)], seenInForever: true } }, undefined, MAPS);
+    const { record } = mergeEntity(type, 5767, { 'wowhead-page': { spawns: [pct(KALIMDOR)] }, foreverdb: { spawns: [pct(BARRENS)], seenInForever: true } }, { uiMaps: MAPS });
     assert.deepEqual(record.fields.spawns, [pct(BARRENS)]);
     assert.equal(record.sources.spawns, 'wowhead-page');
     assert.equal(record.lowConfidence, undefined);
   });
   test(`store ${type} spawns: continent spawns alone are kept and marked low-confidence`, () => {
-    const { record } = mergeEntity(type, 5767, { foreverdb: { spawns: [pct(KALIMDOR)], seenInForever: true } }, undefined, MAPS);
+    const { record } = mergeEntity(type, 5767, { foreverdb: { spawns: [pct(KALIMDOR)], seenInForever: true } }, { uiMaps: MAPS });
     assert.deepEqual(record.fields.spawns, [pct(KALIMDOR)]);
     assert.deepEqual(record.lowConfidence, { spawns: WIDE_ONLY });
   });
   test(`store ${type} spawns: zone and continent spawns of one source keep the zone ones`, () => {
-    const { record } = mergeEntity(type, 1, { 'wowhead-page': { spawns: [pct(EK), pct(DUSKWOOD)] } }, undefined, MAPS);
+    const { record } = mergeEntity(type, 1, { 'wowhead-page': { spawns: [pct(EK), pct(DUSKWOOD)] } }, { uiMaps: MAPS });
     assert.deepEqual(record.fields.spawns, [pct(DUSKWOOD)]);
     assert.equal(record.lowConfidence, undefined);
   });

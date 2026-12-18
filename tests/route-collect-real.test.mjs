@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const at = (...p) => join(root, ...p);
@@ -128,7 +129,7 @@ const near = (a, b) => a.uiMapId === b.uiMapId && Math.abs(a.x - b.x) < 0.001 &&
 const sourceOf = (r, p) => r.sources.filter((s) => s.points.some((q) => near(p, q))).map((s) => s.name);
 const DWARF = { faction: 'Alliance', race: 'Dwarf', class: 'WARRIOR', level: 12 };
 
-test('a .collect of Bear Meat aims at the bears and lists only them, though the player stands among the spiders', { skip: skip('Alliance') }, async () => {
+test('a .collect of Bear Meat aims at the bears and lists only them, though the player stands among the spiders', skipIf(skip('Alliance')), async () => {
   const spider = { uiMapId: 1432, x: 0.462, y: 0.73 };
   const r = await serve({ ...DWARF, quest: 418, done: [1], items: { 3172: 3, 3174: 3 }, step: '12-14 Loch Modan (Dwarf/Gnome)#47', stand: spider });
   assert.deepEqual(sourceOf(r, spider), ['Spider Ichor']);
@@ -138,7 +139,7 @@ test('a .collect of Bear Meat aims at the bears and lists only them, though the 
   assert.deepEqual(r.kills.filter((k) => /Spider|Tarantula|Recluse/.test(k)), []);
 });
 
-test('a vendor .collect tied to a quest lists none of the quest\'s mobs: 1-6 Durotar#93 names no Kul Tiras mob', { skip: skip('Horde') }, async () => {
+test('a vendor .collect tied to a quest lists none of the quest\'s mobs: 1-6 Durotar#93 names no Kul Tiras mob', skipIf(skip('Horde')), async () => {
   const r = await serve({ faction: 'Horde', race: 'Orc', class: 'WARRIOR', level: 4, quest: 784, step: '1-6 Durotar#93', stand: { uiMapId: 1411, x: 0.5, y: 0.5 } });
   assert.deepEqual(r.elements.filter((e) => e.kind === 'complete').map((e) => [e.questId, e.item]), [[784, 2901]]);
   assert.ok(r.sources.some((s) => /Kul Tiras/.test(s.name)), JSON.stringify(r.sources.map((s) => s.name)));

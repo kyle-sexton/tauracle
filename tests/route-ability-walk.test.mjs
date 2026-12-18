@@ -6,6 +6,7 @@ import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { defaultFrames } from '../tools/route-audit.mjs';
 import { allStarts, benchFaction } from '../tools/route-bench.mjs';
 import { readArrowQuestData, readForeverFacts } from '../tools/route.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const DATA = join(addonRoot, 'Tauracle_Data');
@@ -31,7 +32,7 @@ const UNREACHABLE = {
 const ALLOWED_MISSES = [];
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`on real data, every ${faction} start's aggregate walk turns in, where the quest ends, a class quest for each ability its class quests teach, 1-30 and 30-60`, { skip: noData }, async () => {
+  test(`on real data, every ${faction} start's aggregate walk turns in, where the quest ends, a class quest for each ability its class quests teach, 1-30 and 30-60`, skipIf(noData), async () => {
     const facts = await readForeverFacts(STORE);
     const quests = new Map();
     for (const row of await readArrowQuestData(DATA, faction)) for (const q of row.quests ?? []) if (!quests.has(q.id)) quests.set(q.id, q);

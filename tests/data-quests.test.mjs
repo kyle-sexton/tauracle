@@ -13,6 +13,7 @@ import { overrideObjectIds } from '../tools/data.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { loadAdapter, run, stubEngine } from '../tools/questie.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const questie = (faction) => ({
   quest: {
@@ -301,7 +302,7 @@ test('a build without QuestieDB keeps the last Quests.lua in the TOC, and one wi
 
 const storeQuests = join(repoRoot, 'data', 'forever', 'store', 'quest.jsonl');
 
-test("each objective carries the amount the store records for it: the game's own count, else Wowhead's tooltip, where no number means one", { skip: existsSync(storeQuests) ? false : 'no vetted store' }, () => {
+test("each objective carries the amount the store records for it: the game's own count, else Wowhead's tooltip, where no number means one", skipIf(existsSync(storeQuests) ? false : 'no vetted store'), () => {
   const lines = readFileSync(storeQuests, 'utf8').split('\n');
   const real = (id) => JSON.parse(lines.find((l) => l.startsWith(`{"id":${id},`)));
   const herak = real(99080), rib = real(1131);

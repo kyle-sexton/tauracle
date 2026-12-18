@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const addon = join(import.meta.dirname, '..', 'addon', 'Tauracle');
 const libs = ['LibStub/LibStub.lua', 'CallbackHandler-1.0/CallbackHandler-1.0.lua', 'AceDB-3.0/AceDB-3.0.lua'].map((f) => join(addon, 'Vendor', 'Libs', f));
@@ -60,7 +61,7 @@ async function asCharacter(name, saved, body) {
   }
 }
 
-test('two characters on one saved table share the account values and keep separate overrides across logouts', { skip }, async () => {
+test('two characters on one saved table share the account values and keep separate overrides across logouts', skipIf(skip), async () => {
   const turok = await asCharacter('Turok', null,
     '__store:Write("questPins", false, "account") __store:Write("sellJunk", true, "account")');
   assert.deepEqual(turok.seen, { questPins: false, sellJunk: true }, 'Turok reads the account values he wrote');
@@ -80,7 +81,7 @@ test('two characters on one saved table share the account values and keep separa
   assert.deepEqual(aliceAgain.saved.char, { 'Turok - PvE': { questPins: true }, 'Alicechar - PvE': { sellJunk: false } });
 });
 
-test('a cleared override is gone from the saved table after logout', { skip }, async () => {
+test('a cleared override is gone from the saved table after logout', skipIf(skip), async () => {
   const set = await asCharacter('Turok', null, '__store:Write("sellJunk", true, "character")');
   const cleared = await asCharacter('Turok', set.saved, '__store:Write("sellJunk", nil, "character")');
   assert.deepEqual(cleared.seen, { questPins: 'default', sellJunk: 'default' });

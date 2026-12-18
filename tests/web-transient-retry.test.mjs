@@ -66,22 +66,27 @@ const PLAIN = [
 for (const row of PLAIN) {
   for (const failing of [1, 2, 3]) {
     const reads = row.transient ? failing < 3 : false;
-    test(`plain-only ${row.name}, failing ${failing} time(s): ${reads ? `read on attempt ${failing + 1}` : 'the fetch fails'}`, async (t) => {
-      const s = sandbox(t, { plain: times(failing, row.reply) });
-      const run = fetchPage(TIP, { ...s.opts, plainOnly: true });
-      if (reads) {
+    const outcome = reads ? `read on attempt ${failing + 1}` : 'the fetch fails';
+    if (reads) {
+      test(`plain-only ${row.name}, failing ${failing} time(s): ${outcome}`, async (t) => {
+        const s = sandbox(t, { plain: times(failing, row.reply) });
+        const run = fetchPage(TIP, { ...s.opts, plainOnly: true });
         assert.equal((await run).via, 'plain');
         assert.equal(s.calls.plain, failing + 1, 'one request per attempt');
         assert.deepEqual(s.sleeps, BACKOFF.slice(0, failing), 'waits 1 s then 4 s between attempts');
         assert.equal(cacheRecord(TIP, s.opts).failure, undefined);
-        return;
-      }
-      await assert.rejects(run, (e) => e.code === row.code);
-      const attempts = row.transient ? 3 : 1;
-      assert.equal(s.calls.plain, attempts, row.transient ? 'two retries within the run' : 'a permanent failure is not retried within the run');
-      assert.deepEqual(s.sleeps, row.transient ? BACKOFF : []);
-      assert.equal(cacheRecord(TIP, s.opts).failure.code, row.code);
-    });
+      });
+    } else {
+      test(`plain-only ${row.name}, failing ${failing} time(s): ${outcome}`, async (t) => {
+        const s = sandbox(t, { plain: times(failing, row.reply) });
+        const run = fetchPage(TIP, { ...s.opts, plainOnly: true });
+        await assert.rejects(run, (e) => e.code === row.code);
+        const attempts = row.transient ? 3 : 1;
+        assert.equal(s.calls.plain, attempts, row.transient ? 'two retries within the run' : 'a permanent failure is not retried within the run');
+        assert.deepEqual(s.sleeps, row.transient ? BACKOFF : []);
+        assert.equal(cacheRecord(TIP, s.opts).failure.code, row.code);
+      });
+    }
   }
 
   test(`plain-only ${row.name} on the next run: ${row.transient ? 'asked again at once' : 'waits out the 7-day window'}`, async (t) => {
@@ -153,16 +158,25 @@ for (const row of FIRECRAWL) {
     const reads = row.transient && failing < 3;
     const attempts = row.transient ? Math.min(failing + 1, 3) : 1;
     const credits = row.reached ? attempts : 1;
-    test(`firecrawl ${row.name}, failing ${failing} time(s): ${reads ? `read on attempt ${failing + 1}` : 'the fetch fails'}, ${credits} credit(s)`, async (t) => {
-      const s = sandbox(t, { plain: times(3, { status: 403, text: '' }), firecrawl: times(failing, row.error) });
-      const run = fetchPage(PAGE, s.opts);
-      if (reads) assert.equal((await run).via, 'firecrawl');
-      else await assert.rejects(run, (e) => e.code === 'FIRECRAWL');
-      assert.equal(s.calls.firecrawl, attempts);
-      assert.deepEqual(s.sleeps, BACKOFF.slice(0, attempts - 1));
-      assert.equal(s.ledger().creditsToday, credits, row.reached ? 'each scrape that reached firecrawl holds a credit' : 'a retry that never reached firecrawl spends no credit');
-      if (!reads) assert.equal(cacheRecord(PAGE, s.opts).failure.code, 'FIRECRAWL');
-    });
+    const outcome = reads ? `read on attempt ${failing + 1}` : 'the fetch fails';
+    if (reads) {
+      test(`firecrawl ${row.name}, failing ${failing} time(s): ${outcome}, ${credits} credit(s)`, async (t) => {
+        const s = sandbox(t, { plain: times(3, { status: 403, text: '' }), firecrawl: times(failing, row.error) });
+        assert.equal((await fetchPage(PAGE, s.opts)).via, 'firecrawl');
+        assert.equal(s.calls.firecrawl, attempts);
+        assert.deepEqual(s.sleeps, BACKOFF.slice(0, attempts - 1));
+        assert.equal(s.ledger().creditsToday, credits, row.reached ? 'each scrape that reached firecrawl holds a credit' : 'a retry that never reached firecrawl spends no credit');
+      });
+    } else {
+      test(`firecrawl ${row.name}, failing ${failing} time(s): ${outcome}, ${credits} credit(s)`, async (t) => {
+        const s = sandbox(t, { plain: times(3, { status: 403, text: '' }), firecrawl: times(failing, row.error) });
+        await assert.rejects(fetchPage(PAGE, s.opts), (e) => e.code === 'FIRECRAWL');
+        assert.equal(s.calls.firecrawl, attempts);
+        assert.deepEqual(s.sleeps, BACKOFF.slice(0, attempts - 1));
+        assert.equal(s.ledger().creditsToday, credits, row.reached ? 'each scrape that reached firecrawl holds a credit' : 'a retry that never reached firecrawl spends no credit');
+        assert.equal(cacheRecord(PAGE, s.opts).failure.code, 'FIRECRAWL');
+      });
+    }
   }
 
   test(`firecrawl ${row.name} on the next run: ${row.transient ? 'scraped again at once' : 'waits out the 7-day window'}`, async (t) => {

@@ -74,7 +74,8 @@ const readHolder = (path) => {
  * Takes the run lock -> { ok: true, inherited, release() } or { ok: false, holder: { pid, since, cmd? } }. deps:
  * path, pid, now, alive(pid, holder), scan() -> runner processes, env (TAURACLE_RUN_LOCK is set on success), argv, log.
  */
-export function takeSharedLock({ path = LOCK_PATH, pid = process.pid, now = () => new Date(), alive = holderAlive, scan = () => scanRunners({ pid }), env = process.env, argv = process.argv.slice(1), log = () => {} } = {}) {
+export function takeSharedLock(options = {}) {
+  const { path = LOCK_PATH, pid = process.pid, now = () => new Date(), alive = holderAlive, scan = () => scanRunners({ pid }), env = process.env, argv = process.argv.slice(1), log = () => {} } = options;
   const inheritedFrom = Number(env[LOCK_ENV]);
   if (inheritedFrom) {
     const holder = existsSync(path) ? readHolder(path) : null;

@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, repoRoot } from '../tools/config.mjs';
 import { compileGuideText, EXTRA_GUIDES, IGNORED, uncomment, zoneIds } from '../tools/route.mjs';
+import { skipIf } from './skip-if.mjs';
 
 let rxp;
 try { rxp = join(loadConfig().wowRoot, 'Interface', 'AddOns', 'RXPGuides'); } catch { rxp = undefined; }
@@ -46,7 +47,7 @@ function rawConditions(chunk) {
   return out;
 }
 
-test('every RestedXP step condition compiles with its filter and quest ids', { skip: installed ? false : 'no installed RXPGuides' }, () => {
+test('every RestedXP step condition compiles with its filter and quest ids', skipIf(installed ? false : 'no installed RXPGuides'), () => {
   const problems = [];
   let checked = 0;
   const zones = zoneIds(readFileSync(join(rxp, '..', 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));

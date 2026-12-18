@@ -9,6 +9,7 @@ import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { loadAdapter, run, stubEngine } from '../tools/questie.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const DATA = join(addonRoot, 'Tauracle_Data');
@@ -32,7 +33,7 @@ const completes = (guides, questId) => guides.flatMap((g) => g.steps.filter((s) 
 const pointOf = (s) => ({ uiMapId: s.point.uiMapId, x: s.point.zx, y: s.point.zy });
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`on real data, every unguarded ${faction} aggregate step has a place to walk to`, { skip: noAggregate }, async () => {
+  test(`on real data, every unguarded ${faction} aggregate step has a place to walk to`, skipIf(noAggregate), async () => {
     const guides = await aggregateGuides(faction);
     const solo = (s) => !(s.guards ?? []).some((x) => x.kind === 'group');
     const blind = guides.flatMap((g) => g.steps.filter((s) => solo(s) && !s.point).map((s) => `${g.name}: ${s.elements[0].kind} ${s.elements[0].questId} ${s.text}`));
@@ -40,34 +41,34 @@ for (const faction of ['Horde', 'Alliance']) {
   });
 }
 
-test('on real data, an aggregate item a vendor sells is bought where a seller the store witnessed stands', { skip: noAggregate }, async () => {
+test('on real data, an aggregate item a vendor sells is bought where a seller the store witnessed stands', skipIf(noAggregate), async () => {
   const [step] = completes(await aggregateGuides('Horde'), 375).filter((s) => s.text === 'Buy Coarse Thread');
   assert.ok(step?.point, 'The Chill of Death (375) has a step that buys its Coarse Thread');
   assert.ok(spawnNear(await sellers(COARSE_THREAD), pointOf(step)), `${JSON.stringify(step.point)} is where an NPC whose store stock lists Coarse Thread stands`);
 });
 
-test('on real data, an aggregate item held in a container is collected where the container\'s dropper stands', { skip: noAggregate }, async () => {
+test('on real data, an aggregate item held in a container is collected where the container\'s dropper stands', skipIf(noAggregate), async () => {
   const [step] = completes(await aggregateGuides('Horde'), 1858);
   assert.equal(step?.text, 'Collect Tazan\'s Logbook');
   assert.ok(spawnNear(await droppers(TAZANS_SATCHEL), pointOf(step)), `${JSON.stringify(step.point)} is where an NPC whose store loot lists Tazan's Satchel stands`);
 });
 
-test('on real data, a quest whose objective is only inside a dungeon is on the aggregate route only behind the group guard', { skip: noAggregate }, async () => {
+test('on real data, a quest whose objective is only inside a dungeon is on the aggregate route only behind the group guard', skipIf(noAggregate), async () => {
   for (const faction of ['Horde', 'Alliance']) {
     const steps = (await aggregateGuides(faction)).flatMap((g) => g.steps.filter((s) => s.elements[0].questId === 6921));
-    if (faction === 'Horde') assert.ok(steps.length > 0, 'Horde: Amongst the Ruins (6921) is routed for a group');
+    assert.ok(faction !== 'Horde' || steps.length > 0, 'Horde: Amongst the Ruins (6921) is routed for a group');
     assert.ok(steps.every((s) => (s.guards ?? []).some((x) => x.kind === 'group')), `${faction}: Amongst the Ruins (6921), its Fathom Stone in Blackfathom Deeps (store zone 719, Dungeon)`);
   }
 });
 
-test('on real data, no step shows a developers\' mark (The Turncoat 92643, Destruction in Deadmines 92753)', { skip: noAggregate }, async () => {
+test('on real data, no step shows a developers\' mark (The Turncoat 92643, Destruction in Deadmines 92753)', skipIf(noAggregate), async () => {
   for (const faction of ['Horde', 'Alliance']) {
     const texts = (await aggregateGuides(faction)).flatMap((g) => g.steps.map((s) => s.text ?? ''));
     assert.deepEqual(texts.filter((t) => /\bDNT\b|kill credit/i.test(t)), [], faction);
   }
 });
 
-test('on real data, a dungeon quest whose quest-data target is another creature than the one it asks for is a group quest that never points at the wrong creature', { skip: noAggregate || MISSING_MAPS[0] || false }, async () => {
+test('on real data, a dungeon quest whose quest-data target is another creature than the one it asks for is a group quest that never points at the wrong creature', skipIf(noAggregate || MISSING_MAPS[0] || false), async () => {
   const steps = (await aggregateGuides('Horde')).flatMap((g) => g.steps.filter((s) => s.elements[0].questId === 96986));
   assert.ok(steps.length > 0, 'Horde: The Grave Knight (96986) is routed for a group');
   assert.ok(steps.every((s) => (s.guards ?? []).some((x) => x.kind === 'group')));
@@ -101,7 +102,7 @@ async function askData(faction) {
   }
 }
 
-test('on real data, the quest port places a sold item at the player\'s own faction\'s sellers and a contained item at its container\'s dropper', { skip: noData }, async () => {
+test('on real data, the quest port places a sold item at the player\'s own faction\'s sellers and a contained item at its container\'s dropper', skipIf(noData), async () => {
   const thread = await sellers(COARSE_THREAD);
   const side = (letter) => thread.filter((n) => n.fields?.extra?.friendlyTo === letter);
   for (const faction of ['Horde', 'Alliance']) {
@@ -153,7 +154,7 @@ const LOST_ONES_QUEST = 93429;
 const LOST_ONE_HUNTER_KILLS = [759, 760, 761, 762, 763, 1106];
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`on real data, the ${faction} aggregate kill step stands on a spawn the game's quest port gives it, where the store places the kill`, { skip: noAggregate || noData }, async () => {
+  test(`on real data, the ${faction} aggregate kill step stands on a spawn the game's quest port gives it, where the store places the kill`, skipIf(noAggregate || noData), async () => {
     const step = stepOf(await aggregateGuides(faction), LOST_ONES_QUEST, 'Slay 10 Lost Ones in the Fallow Sanctuary.');
     assert.ok(step?.point, `${LOST_ONES_QUEST} has its Lost One Hunter kill step`);
     const [points] = await portPoints(faction, LOST_ONES_QUEST);
@@ -162,7 +163,7 @@ for (const faction of ['Horde', 'Alliance']) {
   });
 }
 
-test('on real data, an aggregate item held in an object or sold by a vendor the store places stays on the route, placed there', { skip: noAggregate }, async () => {
+test('on real data, an aggregate item held in an object or sold by a vendor the store places stays on the route, placed there', skipIf(noAggregate), async () => {
   const cases = [
     ['Horde', 8309, 'Collect Hive\'Regal Rubbing', 'object', [180453]],
     ['Alliance', 8309, 'Collect Hive\'Regal Rubbing', 'object', [180453]],
@@ -182,14 +183,14 @@ test('on real data, an aggregate item held in an object or sold by a vendor the 
   }
 });
 
-test('on real data, the Horde aggregate leaves out Coolant Heads Prevail (713) and Gyro... What? (714): Frost Oil is placed only on Cenarion Hold Infantry, friendly to both factions', { skip: noAggregate }, async () => {
+test('on real data, the Horde aggregate leaves out Coolant Heads Prevail (713) and Gyro... What? (714): Frost Oil is placed only on Cenarion Hold Infantry, friendly to both factions', skipIf(noAggregate), async () => {
   const guides = await aggregateGuides('Horde');
   const named = (q) => guides.flatMap((g) => g.steps.filter((s) => s.elements.some((e) => e.questId === q)).map((s) => `${g.name} ${s.text}`));
   assert.deepEqual([...named(713), ...named(714)], [], 'a quest whose item no player can loot has no step; 714 waits on 713');
   assert.ok(named(7625).length > 0, 'the Horde aggregate names other vendor-item quests (7625)');
 });
 
-test('on real data, a quest whose aggregated objective list no source places keeps QuestieDB\'s placed targets on the aggregate route before the worth rule weighs it', { skip: noAggregate }, async () => {
+test('on real data, a quest whose aggregated objective list no source places keeps QuestieDB\'s placed targets on the aggregate route before the worth rule weighs it', skipIf(noAggregate), async () => {
   const guides = buildAggregate(await aggregateInputs()).factions;
   const cases = [
     ['Horde', 96018, 'Use Shen\'dralar Pylon', 'object', [577959, 577960]],
@@ -212,7 +213,7 @@ const OTHER_SIDE_CAPITALS = { Horde: [1453, 1455, 1457], Alliance: [1454, 1456, 
 const CALL_OF_FIRE = 1525;
 const LOCH_MODAN = 1432;
 
-test('on real data, no aggregate step of a quest only its own faction\'s races take points into the other faction\'s capitals or starting zones, and Call of Fire (1525) collects Fire Tar outside Loch Modan', { skip: noAggregate }, async () => {
+test('on real data, no aggregate step of a quest only its own faction\'s races take points into the other faction\'s capitals or starting zones, and Call of Fire (1525) collects Fire Tar outside Loch Modan', skipIf(noAggregate), async () => {
   const leveling = JSON.parse(readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8'));
   const guides = { Horde: await aggregateGuides('Horde'), Alliance: await aggregateGuides('Alliance') };
   const mapOf = new Map([...guides.Horde, ...guides.Alliance].map((g) => [g.zone, g.uiMapId]));
@@ -234,7 +235,7 @@ test('on real data, no aggregate step of a quest only its own faction\'s races t
   }
 });
 
-test('on real data, each faction\'s Body and Heart sends its druid to the Lunaclaw Spirit on his own side of Kalimdor', { skip: noAggregate }, async () => {
+test('on real data, each faction\'s Body and Heart sends its druid to the Lunaclaw Spirit on his own side of Kalimdor', skipIf(noAggregate), async () => {
   const zones = async (faction, questId) => [...new Set(completes(await aggregateGuides(faction), questId).map((s) => s.point.uiMapId))];
   assert.deepEqual(await zones('Alliance', 6001), [1439], 'the Night Elf\'s Body and Heart (6001): Darkshore, where QuestieDB loaded for the Alliance places the spirit (data/quests/Alliance)');
   assert.deepEqual(await zones('Horde', 6002), [1413], 'the Tauren\'s Body and Heart (6002): The Barrens, where QuestieDB loaded for the Horde places it (data/quests/Horde)');

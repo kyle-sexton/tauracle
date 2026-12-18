@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
 import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeDir = join(root, 'addon/Tauracle_RouteHorde');
@@ -212,7 +213,7 @@ do
 end
 `;
 
-test('route: Turok (28) replay of 2026-12-06 — Realign never moves the mark back, side stops only when worth it', { skip: missing.length ? `missing ${missing.join(', ')}` : false }, async (t) => {
+test('route: Turok (28) replay of 2026-12-06 — Realign never moves the mark back, side stops only when worth it', skipIf(missing.length ? `missing ${missing.join(', ')}` : false), async (t) => {
   const Q = {};
   for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
     for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) Q[q.id] ??= q;
