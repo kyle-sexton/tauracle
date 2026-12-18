@@ -41,10 +41,15 @@ const ARGS = [
   ['', null],
 ];
 
-for (const [value, id] of ARGS) {
-  test(`--quest ${JSON.stringify(value)} ${id ? `is quest ${id}` : 'is refused, naming the value'}`, () => {
-    if (id) assert.equal(questIdArg(value), id);
-    else assert.throws(() => questIdArg(value), (e) => e instanceof Error && e.message.includes('--quest') && e.message.includes(JSON.stringify(value)));
+for (const [value, id] of ARGS.filter(([, id]) => id !== null)) {
+  test(`--quest ${JSON.stringify(value)} is quest ${id}`, () => {
+    assert.equal(questIdArg(value), id);
+  });
+}
+
+for (const [value] of ARGS.filter(([, id]) => id === null)) {
+  test(`--quest ${JSON.stringify(value)} is refused, naming the value`, () => {
+    assert.throws(() => questIdArg(value), (e) => e instanceof Error && e.message.includes('--quest') && e.message.includes(JSON.stringify(value)));
   });
 }
 

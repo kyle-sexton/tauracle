@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, missing } from './route-aim/harness.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const skipHorde = missing('Horde').length > 0 && `real data missing: ${missing('Horde').join(', ')}`;
 const skipAlliance = missing('Alliance').length > 0 && `real data missing: ${missing('Alliance').join(', ')}`;
@@ -13,7 +14,7 @@ after(() => { horde?.close(); alliance?.close(); });
 
 const PAOKA = { uiMapId: 1441, x: 0.178, y: 0.406 };
 
-test("an escort giver's arrow goes to where he stands at the guide point, not to a sighting on his escort path", { skip: skipHorde }, async () => {
+test("an escort giver's arrow goes to where he stands at the guide point, not to a sighting on his escort path", skipIf(skipHorde), async () => {
   for (const from of [{ uiMapId: 1441, x: 0.139, y: 0.317 }, { uiMapId: 1441, x: 0.132, y: 0.397 }]) {
     const r = await horde.probe('26-30 Ashenvale / Thousand Needles#127', { level: 29, from, near: PAOKA });
     assert.equal(r.aim?.name, "Pao'ka Swiftmountain");
@@ -26,7 +27,7 @@ const ESCORTS = `table.insert(__ns.GeneratedAggregate.factions.Horde, { name = "
   { elements = { { kind = "accept", questId = 7481, text = "Elven Legends" } }, guards = {}, warnings = {}, point = { space = "map", uiMapId = 1444, zx = 0.75, zy = 0.438 }, text = "Accept" },
 } })`;
 
-test('the arrow waits where a caravan stops, and follows a giver on a short walk', { skip: skipHorde }, async () => {
+test('the arrow waits where a caravan stops, and follows a giver on a short walk', skipIf(skipHorde), async () => {
   await horde.run(ESCORTS);
   const cork = await horde.probe('Escorts#1', { level: 36, from: { uiMapId: 1443, x: 0.581, y: 0.636 } });
   assert.deepEqual([cork.plan?.aim, cork.aim?.point.x, cork.aim?.point.y], ['Cork Gizelton gives the quest at the arrow: if nobody is there, wait', 0.665, 0.375]);
@@ -40,7 +41,7 @@ const EYES_ON_THE_SKY = `table.insert(__ns.GeneratedAggregate.factions.Horde, { 
   { elements = { { kind = "turnin", questId = 79364, text = "Eyes on the Sky" } }, filter = "Shaman", guards = {}, warnings = {}, point = { space = "map", uiMapId = 1441, zx = 0.536, zy = 0.428 }, text = "Turn in" },
 } })`;
 
-test('one patrolling giver does not take the arrow from the giver standing at the step', { skip: skipHorde }, async () => {
+test('one patrolling giver does not take the arrow from the giver standing at the step', skipIf(skipHorde), async () => {
   await horde.run(EYES_ON_THE_SKY);
   for (const id of ['Eyes on the Sky#1', 'Eyes on the Sky#2']) {
     const r = await horde.probe(id, { class: 'SHAMAN', level: 33, atGuide: true });
@@ -50,7 +51,7 @@ test('one patrolling giver does not take the arrow from the giver standing at th
   }
 });
 
-test('inside the only nearby spot the arrow leads on only within the zone; across a zone it stays', { skip: skipHorde }, async () => {
+test('inside the only nearby spot the arrow leads on only within the zone; across a zone it stays', skipIf(skipHorde), async () => {
   const binding = await horde.probe('6-12 Tirisfal Glades#188', { class: 'WARLOCK', race: 'Scourge', level: 10, atGuide: true });
   assert.equal(binding.aim?.point.uiMapId, 1458, JSON.stringify(binding.aim));
   const prowlers = await horde.probe('12-17 The Barrens#192', { level: 14, from: { uiMapId: 1413, x: 0.554, y: 0.158 }, near: { uiMapId: 1413, x: 0.594, y: 0.345 } });
@@ -58,7 +59,7 @@ test('inside the only nearby spot the arrow leads on only within the zone; acros
   assert.equal(prowlers.plan?.kind, 'step', prowlers.plan?.text);
 });
 
-test('a spawn tagged to a city map over the zone does not turn a step in the zone into a walk into the city', { skip: skipHorde }, async () => {
+test('a spawn tagged to a city map over the zone does not turn a step in the zone into a walk into the city', skipIf(skipHorde), async () => {
   for (const [id, uiMapId, opts] of [['6-12 Tirisfal Glades#179', 1420, { race: 'Scourge', level: 9 }], ['6-12 Mulgore#221', 1412, { level: 9 }]]) {
     const r = await horde.probe(id, opts);
     assert.equal(r.plan?.kind, 'step', `${id}: ${r.plan?.text}`);
@@ -68,7 +69,7 @@ test('a spawn tagged to a city map over the zone does not turn a step in the zon
   assert.deepEqual([gate.plan?.kind, gate.plan?.text], ['crossing', 'Walk into Orgrimmar']);
 });
 
-test('a mob with spawns tagged to the city over its zone plans no walk into the city from anywhere near the step', { skip: skipHorde }, async () => {
+test('a mob with spawns tagged to the city over its zone plans no walk into the city from anywhere near the step', skipIf(skipHorde), async () => {
   const r = await horde.run(`
 local id, api = "6-12 Mulgore#217", __ns.ClientApi
 local g = H.point(H.step(id))
@@ -84,13 +85,13 @@ end end`);
   assert.deepEqual(r.crossings ?? [], []);
 });
 
-test('a collect bought from the step target aims at the guide point, not at where the item drops', { skip: skipHorde }, async () => {
+test('a collect bought from the step target aims at the guide point, not at where the item drops', skipIf(skipHorde), async () => {
   const r = await horde.probe('6-12 Mulgore#210', { level: 9 });
   assert.equal(r.aim, undefined, JSON.stringify(r.aim));
   assert.ok(r.arrowYards < 1, `${JSON.stringify(r.plan?.arrow)}`);
 });
 
-test("an item override that misses the guide's zone does not send the arrow to another zone", { skip: skipHorde }, async () => {
+test("an item override that misses the guide's zone does not send the arrow to another zone", skipIf(skipHorde), async () => {
   const fireTar = await horde.probe('12-17 The Barrens#33', { class: 'SHAMAN', race: 'Orc', level: 12, atGuide: true });
   assert.equal(fireTar.aim?.point.uiMapId, 1413, JSON.stringify(fireTar.aim));
   assert.ok(fireTar.aimYards <= 60, `${fireTar.aimYards}`);
@@ -99,14 +100,14 @@ test("an item override that misses the guide's zone does not send the arrow to a
   assert.equal(horn.plan?.kind, 'step');
 });
 
-test("an item whose droppers near the guide point are none keeps the arrow on the guide's own waypoints", { skip: skipAlliance }, async () => {
+test("an item whose droppers near the guide point are none keeps the arrow on the guide's own waypoints", skipIf(skipAlliance), async () => {
   const r = await alliance.probe('11-12 Elwynn (Dwarf/Gnome)#78', { race: 'Dwarf', class: 'PALADIN', level: 11, atGuide: true });
   assert.equal(r.plan?.kind, 'step', r.plan?.text);
   assert.equal(r.plan.arrow?.uiMapId, 1429, JSON.stringify(r.plan.arrow));
   assert.ok(r.arrowYards <= 120, `${JSON.stringify(r.aim)} ${r.arrowYards}`);
 });
 
-test("an item a vendor sells keeps the arrow on the vendor where the guide buys it, not on to the next seller", { skip: skipAlliance }, async () => {
+test("an item a vendor sells keeps the arrow on the vendor where the guide buys it, not on to the next seller", skipIf(skipAlliance), async () => {
   const helbrek = { uiMapId: 1437, x: 0.106, y: 0.608 };
   const r = await alliance.probe('23-24 Wetlands#37', { race: 'Human', class: 'WARRIOR', level: 23 });
   assert.equal(r.plan?.arrow?.uiMapId, 1437, JSON.stringify(r.plan));
@@ -114,7 +115,7 @@ test("an item a vendor sells keeps the arrow on the vendor where the guide buys 
   assert.ok(r.arrowYards <= 40, `${r.arrowYards}`);
 });
 
-test('a giver listed in two coordinate frames gets the same arrow from either side of town', { skip: skipAlliance }, async () => {
+test('a giver listed in two coordinate frames gets the same arrow from either side of town', skipIf(skipAlliance), async () => {
   const conacher = { uiMapId: 1433, x: 0.245, y: 0.443 };
   for (const from of [{ uiMapId: 1433, x: 0.40, y: 0.40 }, { uiMapId: 1433, x: 0.15, y: 0.50 }]) {
     const r = await alliance.probe('24-27 Redridge/Duskwood#28', { race: 'Human', class: 'WARRIOR', level: 24, from, near: conacher });
@@ -123,7 +124,7 @@ test('a giver listed in two coordinate frames gets the same arrow from either si
   }
 });
 
-test('Alliance: the Voidwalker spot in Stormwind keeps the arrow; a Stormwind auctioneer collect aims at the guide point', { skip: skipAlliance }, async () => {
+test('Alliance: the Voidwalker spot in Stormwind keeps the arrow; a Stormwind auctioneer collect aims at the guide point', skipIf(skipAlliance), async () => {
   const binding = await alliance.probe('6-11 Elwynn Forest#172', { race: 'Human', class: 'WARLOCK', level: 10, variant: 'survival', from: { uiMapId: 1453, x: 0.391, y: 0.843 } });
   assert.equal(binding.aim?.point.uiMapId, 1453, JSON.stringify(binding.aim));
   const jaxon = await alliance.probe('11-13 Loch Modan#54', { race: 'Human', class: 'WARRIOR', level: 12, variant: 'survival' });
@@ -140,7 +141,7 @@ const TUROK_FLIGHTS = {
 };
 const TUROK_KNOWN = Object.fromEntries([...Object.keys(TUROK_FLIGHTS), 'Splintertree'].map((k) => [k, true]));
 
-test("from Ashenvale a druid's key training stop flies to a Thunder Bluff trainer, not to one a long walk from the landing", { skip: skipHorde }, async () => {
+test("from Ashenvale a druid's key training stop flies to a Thunder Bluff trainer, not to one a long walk from the landing", skipIf(skipHorde), async () => {
   for (const n of [40, 45, 53, 66]) {
     const id = `26-30 Ashenvale / Thousand Needles#${n}`;
     const r = await horde.train(id, { known: TUROK_KNOWN, at: TUROK_FLIGHTS });
@@ -149,7 +150,7 @@ test("from Ashenvale a druid's key training stop flies to a Thunder Bluff traine
   }
 });
 
-test('a Darkshore step RestedXP wrote on the Felwood map plans no walk out through Ashenvale from Auberdine', { skip: skipAlliance }, async () => {
+test('a Darkshore step RestedXP wrote on the Felwood map plans no walk out through Ashenvale from Auberdine', skipIf(skipAlliance), async () => {
   const auberdine = { uiMapId: 1439, x: 0.37, y: 0.44 };
   for (const [id, variant] of [['15-18 Darkshore#14', 'survival'], ['11-13 Darkshore (Night Elf)#22', 'survival'], ['20-21 Darkshore/Ashenvale#40', 'survival']]) {
     const r = await alliance.probe(id, { race: 'NightElf', class: 'WARRIOR', level: 15, variant, from: auberdine });
@@ -158,7 +159,7 @@ test('a Darkshore step RestedXP wrote on the Felwood map plans no walk out throu
   }
 });
 
-test('a druid in Moonglade is sent to the free flight out, named by where it lands', { skip: skipAlliance }, async () => {
+test('a druid in Moonglade is sent to the free flight out, named by where it lands', skipIf(skipAlliance), async () => {
   const text = await alliance.run(`
 H.class, H.race, H.level = "DRUID", "NightElf", 20
 __ns.ClientApi.PlayerClass = function() return "DRUID" end

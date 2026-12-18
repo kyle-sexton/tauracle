@@ -121,7 +121,7 @@ test('baseline: the decision says whether the winner changes the baseline source
 
 test('mergeEntity stores no winner for an unsettled field and keeps every source\'s value under unresolved', () => {
   const authority = validateAuthority({ version: 1, types: { '*': { '*': { order: ['db2', ['wowhead-page', 'wowhead-tooltip']] } } } });
-  const { record, unresolvedFields } = mergeEntity('npc', 1, { 'wowhead-page': { level: 10, name: 'A' }, 'wowhead-tooltip': { level: 12, name: 'A' } }, authority);
+  const { record, unresolvedFields } = mergeEntity('npc', 1, { 'wowhead-page': { level: 10, name: 'A' }, 'wowhead-tooltip': { level: 12, name: 'A' } }, { authority });
   assert.deepEqual(unresolvedFields, ['level']);
   assert.deepEqual(record.unresolved, { level: { 'wowhead-page': 10, 'wowhead-tooltip': 12 } });
   assert.deepEqual(record.fields, { name: 'A' });
@@ -130,11 +130,11 @@ test('mergeEntity stores no winner for an unsettled field and keeps every source
 
 test('mergeEntity ranks a ForeverDB record seen in Forever above Wowhead and an unseen one with QuestieDB', () => {
   const authority = validateAuthority({ version: 1, types: { '*': { '*': { order: ['foreverdb', 'wowhead-page', ['questie', 'foreverdb-unseen']] } } } });
-  const seen = mergeEntity('npc', 1, { foreverdb: { name: 'Seen', seenInForever: true }, 'wowhead-page': { name: 'Page' } }, authority).record;
+  const seen = mergeEntity('npc', 1, { foreverdb: { name: 'Seen', seenInForever: true }, 'wowhead-page': { name: 'Page' } }, { authority }).record;
   assert.deepEqual([seen.fields.name, seen.sources.name], ['Seen', 'foreverdb']);
-  const unseen = mergeEntity('npc', 2, { foreverdb: { name: 'Old', seenInForever: false }, 'wowhead-page': { name: 'Page' } }, authority).record;
+  const unseen = mergeEntity('npc', 2, { foreverdb: { name: 'Old', seenInForever: false }, 'wowhead-page': { name: 'Page' } }, { authority }).record;
   assert.deepEqual([unseen.fields.name, unseen.sources.name], ['Page', 'wowhead-page']);
-  const classic = mergeEntity('npc', 3, { foreverdb: { name: 'Old' }, questie: { name: 'Older' } }, authority).record;
+  const classic = mergeEntity('npc', 3, { foreverdb: { name: 'Old' }, questie: { name: 'Older' } }, { authority }).record;
   assert.equal(classic.fields.name, undefined);
   assert.deepEqual(classic.unresolved, { name: { questie: 'Older', 'foreverdb-unseen': 'Old' } });
 });

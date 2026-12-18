@@ -9,7 +9,7 @@ const NOTICE = /^(synthetic|licence: \S+ \S.*)$/;
 
 /** The notice a fixture opens with, or null: the first line's comment, or a JSON file's first key `licence`. */
 function fixtureNotice(path, text) {
-  const body = text.replace(/^﻿/, '');
+  const body = text.replace(/^\uFEFF/, '');
   const ext = extname(path).toLowerCase();
   if (ext === '.json') {
     const [key, value] = Object.entries(JSON.parse(body))[0] ?? [];
@@ -24,7 +24,7 @@ function fixtureNotice(path, text) {
 
 test('the notice is read from each format\'s comment and from a JSON file\'s first key', () => {
   assert.equal(fixtureNotice('a.lua', '-- synthetic\nx = 1'), 'synthetic');
-  assert.equal(fixtureNotice('a.toc', '﻿# licence: MIT GatherLite\n## Interface: 16001'), 'licence: MIT GatherLite');
+  assert.equal(fixtureNotice('a.toc', '\uFEFF# licence: MIT GatherLite\n## Interface: 16001'), 'licence: MIT GatherLite');
   assert.equal(fixtureNotice('a.xml', '<!-- synthetic -->\n<Ui/>'), 'synthetic');
   assert.equal(fixtureNotice('a.json', '{ "licence": "GPL-3.0 QuestieDB", "x": 1 }'), 'licence: GPL-3.0 QuestieDB');
   assert.equal(fixtureNotice('a.json', '{ "x": 1, "licence": "synthetic" }'), null);

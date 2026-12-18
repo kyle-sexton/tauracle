@@ -6,6 +6,7 @@ import { auditFaction, defaultFrames, questieIndex, settle } from '../tools/rout
 import { compileInstalled, readQuestData, routeQuestIds } from '../tools/route.mjs';
 import { onMaps, questItemObjects, readEntrances } from '../tools/data/quests.mjs';
 import { addonRoot, loadConfig, repoRoot } from '../tools/config.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const frames = defaultFrames();
 const wowAddons = (() => {
@@ -48,13 +49,13 @@ const questieNpc = (id) => {
 const storeMaps = (kind, id) => [...new Set((storeRecord(kind, id)?.fields.spawns ?? []).map((s) => s.uiMapId))];
 const questieMaps = (id) => [...new Set((questieNpc(id)?.points ?? []).map((p) => p.uiMapId))];
 
-test('the route\'s quest ids are the same without the client map frames, which the consensus leaves out', { skip: noCompile }, () => {
+test('the route\'s quest ids are the same without the client map frames, which the consensus leaves out', skipIf(noCompile), () => {
   const ids = routeQuestIds(guides());
   assert.ok(ids.length > 1000);
   assert.deepEqual(routeQuestIds(compileInstalled(wowAddons, readQuestData(questDir), { frames: null }).guides), ids);
 });
 
-test('a guide point written on a neighbor map compiles onto the map QuestieDB and the store put its NPC on', { skip: noCompile }, () => {
+test('a guide point written on a neighbor map compiles onto the map QuestieDB and the store put its NPC on', skipIf(noCompile), () => {
   const cases = [
     ['15-18 Darkshore', 'survival', 3661, 'Balthule Shadowstrike, written on Winterspring'],
     ['15-18 Darkshore', 'survival', 6667, 'Gelkak Gyromast, written on Winterspring'],
@@ -70,14 +71,14 @@ test('a guide point written on a neighbor map compiles onto the map QuestieDB an
   }
 });
 
-test('a guide point the store puts on its own map keeps it, though QuestieDB names the neighbor', { skip: noCompile }, () => {
+test('a guide point the store puts on its own map keeps it, though QuestieDB names the neighbor', skipIf(noCompile), () => {
   const sapphires = stepOf('20-23 Stonetalon / The Barrens', 'standard', 192);
   const onAshenvale = (sapphires.points ?? []).filter((p) => p.uiMapId === 1440).length;
   assert.equal((sapphires.points ?? []).filter((p) => p.uiMapId === 1439).length, 0, 'no Blackfathom tunnel waypoint moves onto Darkshore');
   assert.ok(onAshenvale > 0, `waypoints on Ashenvale ${onAshenvale}`);
 });
 
-test("a step's target list gains the quest giver QuestieDB names when the guide's targets name none of them", { skip: noCompile }, () => {
+test("a step's target list gains the quest giver QuestieDB names when the guide's targets name none of them", skipIf(noCompile), () => {
   const targets = (s) => s.elements.filter((e) => e.kind === 'target').map((e) => e.name);
   const hunter = targets(stepOf('28-30 Thousand Needles JJ', 'standard', 7));
   for (const id of [10539, 10377]) assert.ok(hunter.includes(questieNpc(id).name), `${questieNpc(id).name} in ${hunter}`);
@@ -100,7 +101,7 @@ const UNMAPPED = (() => {
   return existsSync(csv) ? readFileSync(csv, 'utf8') : null;
 })();
 
-test('the Deeprun Tram entrances stand where RestedXP enters the tram, the client having no map of it', { skip: !frames || !UNMAPPED ? 'missing the db2 tables' : false }, () => {
+test('the Deeprun Tram entrances stand where RestedXP enters the tram, the client having no map of it', skipIf(!frames || !UNMAPPED ? 'missing the db2 tables' : false), () => {
   const mapIds = UNMAPPED.split('\n').slice(5).map((l) => l.split(',')[13]).filter(Boolean);
   assert.ok(!mapIds.includes('369'), 'no UiMapAssignment row places map 369 (the Deeprun Tram)');
   const [sw, iron] = readEntrances().get(2257);
@@ -130,12 +131,12 @@ async function auditSteps(faction, guideName, from, to, variant) {
   return auditFaction(faction, { routes: `{ { source = "route", guides = { ${luaOf({ ...guide, steps })} } } }`, frames, threat: false });
 }
 
-test('the Deeprun Rat Roundup steps lead to the tram from Ironforge on the real Tauracle_Data', { skip: noData }, async () => {
+test('the Deeprun Rat Roundup steps lead to the tram from Ironforge on the real Tauracle_Data', skipIf(noData), async () => {
   const { findings } = await auditSteps('Alliance', '5-11 Dun Morogh', 245, 248);
   assert.deepEqual(findings.map((f) => `${f.kind} #${f.step} ${f.element} ${f.questId}`), []);
 });
 
-test('an accept the guide gives the other faction is no misdirection of this one', { skip: noData }, async () => {
+test('an accept the guide gives the other faction is no misdirection of this one', skipIf(noData), async () => {
   const { findings } = await auditSteps('Alliance', '9-13 Zephras Isle', 29, 29);
   assert.deepEqual(findings.filter((f) => f.kind === 'quest-other-faction').map((f) => f.questId), []);
 });
@@ -143,7 +144,7 @@ test('an accept the guide gives the other faction is no misdirection of this one
 const kinds = (findings) => findings.map((f) => `${f.kind} #${f.step} ${f.element} ${f.questId}`);
 
 const ROHAN_PAGE = join(repoRoot, 'data', 'web-cache', '.raw', 'www.wowhead.com', 'forever_quest=5639.html');
-test('Desperate Prayer ends at High Priest Rohan, as Wowhead logs the Forever change, and the step names no far giver', { skip: noData || noCompile || (!existsSync(ROHAN_PAGE) && `missing ${ROHAN_PAGE}`) }, async () => {
+test('Desperate Prayer ends at High Priest Rohan, as Wowhead logs the Forever change, and the step names no far giver', skipIf(noData || noCompile || (!existsSync(ROHAN_PAGE) && `missing ${ROHAN_PAGE}`)), async () => {
   assert.ok(storeRecord('quest', 5639).fields.extra.envChangeLines.includes('Quest givers: adds Ends at High Priest Rohan'));
   const page = readFileSync(ROHAN_PAGE, 'utf8');
   const ends = [...page.matchAll(/"point":"end","name":"([^"]+)"[^}]*"id":(\d+)/g)].map((m) => [m[1], Number(m[2])]);
@@ -156,14 +157,14 @@ test('Desperate Prayer ends at High Priest Rohan, as Wowhead logs the Forever ch
   assert.deepEqual(kinds(findings), []);
 });
 
-test("Next Step's seed spot gives way where the objective's data places outvote it", { skip: noData }, async () => {
+test("Next Step's seed spot gives way where the objective's data places outvote it", skipIf(noData), async () => {
   const { findings } = await auditSteps('Alliance', '13-15 Westfall', 4, 35, 'standard');
   assert.deepEqual(kinds(findings).filter((k) => k.startsWith('seed-spot-off')), []);
   const sentinels = await auditSteps('Alliance', '6-11 Teldrassil', 249, 258);
   assert.deepEqual(kinds(sentinels.findings).filter((k) => k.startsWith('seed-spot-off')), []);
 });
 
-test('an objective arrow from the guide point finds the spawn beside it among many', { skip: noData }, async () => {
+test('an objective arrow from the guide point finds the spawn beside it among many', skipIf(noData), async () => {
   const raptors = await auditSteps('Horde', '15-19 The Barrens', 227, 227, 'survival');
   assert.deepEqual(kinds(raptors.findings), []);
   const bears = await auditSteps('Alliance', '14-16 Darkshore', 27, 27);
@@ -172,21 +173,21 @@ test('an objective arrow from the guide point finds the spawn beside it among ma
   assert.deepEqual(kinds(cones.findings), []);
 });
 
-test('a giver the step names in any of its targets is the one the arrow leads to', { skip: noData || noCompile }, async () => {
+test('a giver the step names in any of its targets is the one the arrow leads to', skipIf(noData || noCompile), async () => {
   const s = stepOf('6-11 Elwynn Forest', 'survival', 107);
   assert.deepEqual(s.elements.filter((e) => e.kind === 'target').map((e) => e.name), ['Ilsa Corbin', 'Lyria Du Lac']);
   const { findings } = await auditSteps('Alliance', '6-11 Elwynn Forest', 107, 107, 'survival');
   assert.deepEqual(kinds(findings), []);
 });
 
-test("a patrolling NPC whose walk passes the guide's waypoints is no giver misdirection", { skip: noData }, async () => {
+test("a patrolling NPC whose walk passes the guide's waypoints is no giver misdirection", skipIf(noData), async () => {
   for (const [faction, guide, n, variant] of [['Horde', '12-17 The Barrens', 102, 'standard'], ['Alliance', '14-16 Darkshore', 123], ['Alliance', '11-13 Loch Modan (Dwarf/Gnome)', 6, 'survival']]) {
     const { findings } = await auditSteps(faction, guide, n, n, variant);
     assert.deepEqual(kinds(findings), [], `${guide} #${n}`);
   }
 });
 
-test("QuestieDB's own walk and objective settle a spot against the guide", { skip: noData }, async () => {
+test("QuestieDB's own walk and objective settle a spot against the guide", skipIf(noData), async () => {
   const questie = questieIndex(join(repoRoot, 'data', 'quests', 'Alliance'));
   const vagash = await auditSteps('Alliance', '14-16 Loch Modan', 35, 35);
   assert.deepEqual(settle(vagash.findings, questie, frames).map((f) => `${f.kind} ${f.wrong}`), ['giver-off guide'], 'the guide points where to kite Vagash, not where he walks');
@@ -194,7 +195,7 @@ test("QuestieDB's own walk and objective settle a spot against the guide", { ski
   assert.deepEqual(settle(sleeper.findings, questie, frames).map((f) => `${f.kind} ${f.wrong}`), ['objective-off guide'], 'Forever ends the escort at his bag in Darkshore');
 });
 
-test('a turn-in at an object leads to it, and a step no source places has no arrow to miss', { skip: noData }, async () => {
+test('a turn-in at an object leads to it, and a step no source places has no arrow to miss', skipIf(noData), async () => {
   const glaive = await auditSteps('Alliance', '12-18 Darkshore Mage AoE', 112, 114);
   assert.deepEqual(kinds(glaive.findings), []);
   const spells = await auditSteps('Alliance', '1-6 Shadowglen', 67, 67);
@@ -205,14 +206,14 @@ test('a turn-in at an object leads to it, and a step no source places has no arr
   assert.deepEqual(settle(fish.findings, horde, frames).map((f) => `${f.kind} ${f.wrong}`), ['no-arrow nowhere']);
 });
 
-test('a waypoint the store puts in Westfall alone, with QuestieDB beside it, compiles onto Westfall', { skip: noCompile || noData }, async () => {
+test('a waypoint the store puts in Westfall alone, with QuestieDB beside it, compiles onto Westfall', skipIf(noCompile || noData), async () => {
   const { findings } = await auditSteps('Alliance', '13-15 Westfall', 7, 8, 'standard');
   assert.deepEqual(kinds(findings), [], 'no zone crossing between the waypoint and Furlbrow 56 yards on');
   assert.equal(stepOf('13-15 Westfall', 'standard', 7).point.uiMapId, 1436);
   assert.equal(stepOf('10-12 Tirisfal (Orc/Troll)', 'standard', 70).point.uiMapId, 1420, 'a store split between Tirisfal and Undercity moves nothing');
 });
 
-test("a quest item drops only from the objects Wowhead's Forever page lists, so the Blood Shard arrow stays with the Barrens Bristlebacks", { skip: noData || noCompile }, async () => {
+test("a quest item drops only from the objects Wowhead's Forever page lists, so the Blood Shard arrow stays with the Barrens Bristlebacks", skipIf(noData || noCompile), async () => {
   const shard = storeRecord('item', 5075);
   const listed = shard.fields.sources.filter((s) => s.kind === 'object').map((s) => s.id);
   assert.deepEqual(listed, [3763, 3764], 'the Forever page names the Barrens Copper and Tin Veins only');

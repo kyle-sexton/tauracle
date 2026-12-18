@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { addonRoot } from '../tools/config.mjs';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
 import { aggregateGuides, auditFaction, defaultFrames } from '../tools/route-audit.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const aggregate = (faction) => join(addonRoot, `Tauracle_Route${faction}`, 'Aggregate.lua');
 const NEED = [aggregate('Horde'), join(addonRoot, 'Tauracle_Data', 'Quests.lua'), join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua')];
@@ -22,7 +23,7 @@ const stepsOf = (guides, questId) => guides.flatMap((g) => g.steps.map((s, i) =>
   .filter((s) => s.elements.some((e) => e.questId === questId));
 const isGroup = (step) => (step.guards ?? []).some((g) => g.kind === 'group');
 
-test('on real data, the Horde aggregate routes the rogue Poisons chain (2478 elite, then 2479, 2480) for rogues only, untagged, its elite step left to the threat check', { skip: noData }, async () => {
+test('on real data, the Horde aggregate routes the rogue Poisons chain (2478 elite, then 2479, 2480) for rogues only, untagged, its elite step left to the threat check', skipIf(noData), async () => {
   const guides = await aggregateGuides('Horde');
   for (const q of POISONS_CHAIN) {
     const steps = stepsOf(guides, q);
@@ -81,7 +82,7 @@ out.laterQuest = later and later.questId or false
 __shown = out
 `;
 
-test('on real data, the warlock Dreadsteed chain (7623-7631) is on the Horde aggregate tagged group: Port hides it with Group quests on the route off and shows it on, and names it on the Later: line while off', { skip: noData }, async () => {
+test('on real data, the warlock Dreadsteed chain (7623-7631) is on the Horde aggregate tagged group: Port hides it with Group quests on the route off and shows it on, and names it on the Later: line while off', skipIf(noData), async () => {
   const guides = await aggregateGuides('Horde');
   for (const q of DREADSTEED_CHAIN) {
     const steps = stepsOf(guides, q);

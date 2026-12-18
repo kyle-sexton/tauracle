@@ -22,7 +22,7 @@ test('each row keeps its raw text without the line ending, quoted newlines inclu
 
 test('a byte order mark, CRLF endings and a missing final newline do not change the values', () => {
   const lf = parseCsv('ID,Name_lang\n7,Fireball\n9,"Frost, Bolt"\n');
-  const crlf = parseCsv('﻿ID,Name_lang\r\n7,Fireball\r\n9,"Frost, Bolt"');
+  const crlf = parseCsv('\uFEFFID,Name_lang\r\n7,Fireball\r\n9,"Frost, Bolt"');
   assert.deepEqual(crlf.header, ['ID', 'Name_lang']);
   assert.deepEqual(crlf.rows.map((r) => r.values), lf.rows.map((r) => r.values));
   assert.equal(crlf.rows.length, 2);

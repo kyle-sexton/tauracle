@@ -17,7 +17,7 @@ const typed = (code, message) => Object.assign(new Error(message), { code });
 
 /** The rows of a `.build.info` file, each keyed by column name with the `!TYPE:size` suffix removed. */
 export function parseBuildInfo(text) {
-  const [head, ...lines] = text.replace(/^﻿/, '').split(/\r?\n/).filter(Boolean);
+  const [head, ...lines] = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
   const names = head.split('|').map((h) => h.replace(/!.*$/, ''));
   return lines.map((line) => Object.fromEntries(line.split('|').map((v, i) => [names[i], v])));
 }

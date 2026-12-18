@@ -9,6 +9,7 @@ import { mergeEntity } from '../tools/forever/normalize.mjs';
 import { liveOptions } from '../tools/web.mjs';
 import { repoRoot } from '../tools/config.mjs';
 import { at, pts, redrawn } from './redrawn-maps.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const maps = redrawn();
 const off = (p, places) => Math.min(...places.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
@@ -18,7 +19,7 @@ test('the zones Forever redrew are those whose box differs from the Classic Era 
   assert.deepEqual(redrawnMaps(null), new Map());
 });
 
-test('the installed client redraws exactly the four zones', { skip: !existsSync(join(repoRoot, 'data', 'forever', 'out', 'db2', 'manifest.json')) }, () => {
+test('the installed client redraws exactly the four zones', skipIf(!existsSync(join(repoRoot, 'data', 'forever', 'out', 'db2', 'manifest.json'))), () => {
   const frames = loadUiMapFrames({ db2Dir: join(repoRoot, 'data', 'forever', 'out', 'db2'), rawCacheRoot: liveOptions().rawCacheRoot });
   assert.deepEqual([...redrawnMaps(frames).keys()], [1412, 1423, 1433, 1453]);
 });
@@ -45,7 +46,7 @@ test('a page cluster far from the places other sources give gives way to them (N
   const page = pts('33.6,73.3 12.1,46.2 49.9,43.2', 1433);
   const spawns = (known, uiMapId = 1433) => {
     const on = (list) => list.map((p) => ({ ...p, uiMapId }));
-    return mergeEntity('npc', 547, { 'wowhead-page': { spawns: on(page) }, questie: { spawns: on(known) } }, undefined, null, maps).record.fields.spawns;
+    return mergeEntity('npc', 547, { 'wowhead-page': { spawns: on(page) }, questie: { spawns: on(known) } }, { redrawn: maps }).record.fields.spawns;
   };
   assert.deepEqual(spawns(clean), [page[0], page[1], clean[3]]);
   assert.equal(spawns(clean, 1411).length, 3, 'a map nothing redrew');
@@ -54,9 +55,9 @@ test('a page cluster far from the places other sources give gives way to them (N
 
 test('the store holds the NPC on the new map when its page holds only the old one (NPC 16116)', () => {
   const npc = { 'wowhead-page': { spawns: [at(81.4, 58.2), at(81.6, 58.2)] }, foreverdb: { seenInForever: true, spawns: [at(71.7, 48.7)] }, questie: { spawns: [at(71.7, 48.69)] } };
-  const { record } = mergeEntity('npc', 16116, npc, undefined, null, maps);
+  const { record } = mergeEntity('npc', 16116, npc, { redrawn: maps });
   assert.deepEqual(record.fields.spawns, [at(71.7, 48.69)]);
-  assert.deepEqual(mergeEntity('npc', 16116, { ...npc, 'wowhead-page': { spawns: [...npc['wowhead-page'].spawns, { x: 1, y: 1 }] } }, undefined, null, maps).record.fields.spawns[0], at(71.7, 48.69), 'a page point on no map changes nothing');
+  assert.deepEqual(mergeEntity('npc', 16116, { ...npc, 'wowhead-page': { spawns: [...npc['wowhead-page'].spawns, { x: 1, y: 1 }] } }, { redrawn: maps }).record.fields.spawns[0], at(71.7, 48.69), 'a page point on no map changes nothing');
 });
 
 const TERRORDALE = pts('10.91,22.64 12.16,22.59 11.29,20.05 15.48,20.92 12.07,24.22 11.53,19.9 11.36,20.78 13.13,24.81 11.82,21.3 12,23.15 14.59,25.65 15.31,24.33 8.81,20.87 11.54,21.2 11.42,19.81 10.47,19.29 11.18,20.01 15.11,20.73 11.84,22.72 14.84,22.93 10.23,15.9 11.23,21.1 14.86,21.35 10.46,19.7 8.11,20.86 8.68,19.81 8.54,21.59 9.43,20.48 9.35,21.98 9.14,22.59 10.37,19.8 13.02,20.87 11.11,17.41 11.74,18.14 13.81,21.78');
@@ -110,9 +111,9 @@ test('a mob only a page places is read on the map most of its points meet other 
 });
 
 test('a page-only place stands; the gathering addon\'s old-frame nodes give way to the clean one', () => {
-  assert.deepEqual(mergeEntity('npc', 1, { 'wowhead-page': { spawns: [at(81.4, 58.2)] } }, undefined, null, maps).record.fields.spawns, [at(81.4, 58.2)]);
+  assert.deepEqual(mergeEntity('npc', 1, { 'wowhead-page': { spawns: [at(81.4, 58.2)] } }, { redrawn: maps }).record.fields.spawns, [at(81.4, 58.2)]);
   const node = { gatherlite: { spawns: [at(81.4, 59.4), at(10, 10)] }, questie: { spawns: [at(71.6, 49.8)] } };
-  assert.deepEqual(mergeEntity('object', 2, node, undefined, null, maps).record.fields.spawns, [at(71.6, 49.8)]);
+  assert.deepEqual(mergeEntity('object', 2, node, { redrawn: maps }).record.fields.spawns, [at(71.6, 49.8)]);
 });
 
 test('a danger list\'s mobs on an old map are put on the new one by their spawns, one already on it stays (Borelgore, Arra\'chea)', () => {

@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
@@ -58,7 +59,7 @@ const toLua = (v) => {
   return typeof v === 'string' ? JSON.stringify(v) : String(v);
 };
 
-test('route Next list: the route\'s own steps in route order, for every Horde race and class', { skip: existsSync(routeFile) ? false : `missing ${routeFile}` }, async (t) => {
+test('route Next list: the route\'s own steps in route order, for every Horde race and class', skipIf(existsSync(routeFile) ? false : `missing ${routeFile}`), async (t) => {
   t.diagnostic(`real data: ${routeFile}`);
   const lua = await createEngine();
   let out;

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { HOME_MAPS, homeSpawn, raceSide } from '../tools/data/quests.mjs';
 import { readArrowQuestData } from '../tools/route.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
 const DATA = join(addonRoot, 'Tauracle_Data');
@@ -31,7 +32,7 @@ const THERE_BY_DESIGN = new Map([
 ]);
 const HORDE_RACES = 2 + 16 + 32 + 128 + 2 ** 33;
 
-test('on real data, Speaking with Nezzliok (585) and Speaking with Gan\'zulah (586) start and end at the Bubbling Cauldron of Grom\'gol, in Stranglethorn Vale', { skip }, async () => {
+test('on real data, Speaking with Nezzliok (585) and Speaking with Gan\'zulah (586) start and end at the Bubbling Cauldron of Grom\'gol, in Stranglethorn Vale', skipIf(skip), async () => {
   const quests = await questsOf('Horde');
   for (const id of [585, 586]) {
     const q = quests.get(id);
@@ -41,13 +42,13 @@ test('on real data, Speaking with Nezzliok (585) and Speaking with Gan\'zulah (5
   }
 });
 
-test("on real data, ... and that note you found (79007) starts at the Burned-Out Remains in The Barrens, where ForeverDB and QuestieDB put them, though its end stands in Westfall", { skip }, async () => {
+test("on real data, ... and that note you found (79007) starts at the Burned-Out Remains in The Barrens, where ForeverDB and QuestieDB put them, though its end stands in Westfall", skipIf(skip), async () => {
   const q = (await questsOf('Horde')).get(79007);
   assert.deepEqual(maps(q?.starts), [1413]);
   assert.deepEqual(maps(q?.ends), [1436]);
 });
 
-test('on real data, the Horde quests QuestieDB gives Alliance races but the store and their Horde starters put on the Horde side take Horde races', { skip }, async () => {
+test('on real data, the Horde quests QuestieDB gives Alliance races but the store and their Horde starters put on the Horde side take Horde races', skipIf(skip), async () => {
   const quests = await questsOf('Horde');
   for (const [id, why] of [[99199, 'A Donation of Runecloth, Oura Stormspinner in Mulgore'], [99200, 'Additional Runecloth, Oura Stormspinner'], [92846, "Outcast Necromancers, Orgrul in Shen'dralas"]]) {
     assert.equal(quests.get(id)?.races, HORDE_RACES, `${id} ${why}`);
@@ -55,7 +56,7 @@ test('on real data, the Horde quests QuestieDB gives Alliance races but the stor
 });
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`on real data, no ${faction} quest for ${faction} races starts or ends in the other side's starting zones or capitals, each one there by design named`, { skip }, async () => {
+  test(`on real data, no ${faction} quest for ${faction} races starts or ends in the other side's starting zones or capitals, each one there by design named`, skipIf(skip), async () => {
     const letter = faction === 'Horde' ? 'H' : 'A';
     const enemy = HOME_MAPS[letter === 'H' ? 'A' : 'H'];
     const quests = [...(await questsOf(faction)).values()].filter((q) => raceSide(q.races) === letter);
@@ -68,7 +69,7 @@ for (const faction of ['Horde', 'Alliance']) {
   });
 }
 
-test('on real data, an escort starts where the NPC stands and not along the walk players saw him on', { skip }, async () => {
+test('on real data, an escort starts where the NPC stands and not along the walk players saw him on', skipIf(skip), async () => {
   const quests = await questsOf('Horde');
   for (const [id, uiMapId, x, y, name] of [[1393, 1435, 65.4, 18.2, 'Galen Goodward'], [6132, 1443, 33.9, 53.5, 'Melizza Brimbuzzle'],
     [5821, 1443, 66.5, 37.5, 'Cork Gizelton'], [5943, 1443, 45.4, 75.3, 'Rigger Gizelton'], [898, 1413, 62, 55, 'Gilthares Firebough']]) {

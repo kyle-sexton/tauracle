@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { CLASS_IDS } from '../tools/forever/extract/whatstraining.mjs';
 import { buildPlan, compileBestArmor, expandItems, itemPlacesOnFriendly, itemSourceForOthers, renderPlanLua, withoutRareSpawns } from '../tools/plan.mjs';
 import { readGlobals } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const research = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'druid-feral.json'), 'utf8'));
 const shared = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'shared-macros.json'), 'utf8'));
@@ -188,7 +189,7 @@ test('best-armor.json names every class in specs.json, each citing known sources
 });
 
 const spellStore = join(import.meta.dirname, '..', 'data', 'forever', 'store', 'spell.jsonl');
-test('best-armor.json rests on Forever sources and agrees with the store on who wears each armor and when a trainer teaches it', { skip: !existsSync(spellStore) && 'no Forever store' }, () => {
+test('best-armor.json rests on Forever sources and agrees with the store on who wears each armor and when a trainer teaches it', skipIf(!existsSync(spellStore) && 'no Forever store'), () => {
   const data = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'research', 'best-armor.json'), 'utf8'));
   assert.deepEqual(data.sources.filter((s) => !s.url || /classic/i.test(s.title)), []);
   const spells = new Map(readFileSync(spellStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => [r.id, r.fields]));

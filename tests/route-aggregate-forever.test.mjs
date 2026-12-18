@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { buildAggregate, foreverWithReputation, readForeverFacts } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { aggregateFile, missingWalk, storeDir, walkAggregate } from './route-aggregate-walk.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const zones = new Map([['The Barrens', 1413], ['Desolace', 1443], ['Hillsbrad Foothills', 1424], ['Orgrimmar', 1454], ['Undercity', 1458],
   ['Stormwind City', 1453]]);
@@ -197,7 +198,7 @@ const realMissing = (faction) => missingWalk(faction).concat([join(storeDir, 'qu
 const skipReal = (faction) => (realMissing(faction).length ? `missing ${realMissing(faction).join(', ')}` : false);
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`real ${faction} aggregate: no accept of a world-event, unwitnessed, later-phase, battleground or other-faction quest`, { skip: skipReal(faction) }, async () => {
+  test(`real ${faction} aggregate: no accept of a world-event, unwitnessed, later-phase, battleground or other-faction quest`, skipIf(skipReal(faction)), async () => {
     const forever = await foreverWithReputation(storeDir);
     const letter = faction === 'Horde' ? 'H' : 'A';
     const bad = accepts(await loadAggregate(faction)).filter(({ q }) => {
@@ -210,7 +211,7 @@ for (const faction of ['Horde', 'Alliance']) {
   });
 }
 
-test('real Horde aggregate: capital quests are routed and Long-Term Solutions waits for Magram reputation', { skip: skipReal('Horde') }, async () => {
+test('real Horde aggregate: capital quests are routed and Long-Term Solutions waits for Magram reputation', skipIf(skipReal('Horde')), async () => {
   const guides = await loadAggregate('Horde');
   const steps = guides.flatMap((g) => g.steps);
   const has = (kind, q) => steps.some((s) => s.elements[0].kind === kind && s.elements[0].questId === q);
@@ -227,7 +228,7 @@ test('real Horde aggregate: capital quests are routed and Long-Term Solutions wa
 
 const WALKS = [['Horde', 'Tauren', 'DRUID', 1446, 30], ['Alliance', 'Human', 'WARRIOR', 1453, 33]];
 for (const [faction, race, cls, startMap, start] of WALKS) {
-  test(`real ${faction} aggregate walk ${start}-60: a step at every level, quests enough to level without grinding, few continent crossings`, { skip: skipReal(faction) }, async (t) => {
+  test(`real ${faction} aggregate walk ${start}-60: a step at every level, quests enough to level without grinding, few continent crossings`, skipIf(skipReal(faction)), async (t) => {
     const w = await walkAggregate({ faction, race, cls, k: 2, start, startMap });
     t.diagnostic(`k=2: ${w.steps} steps, ${w.quests} quests, ${w.crossings} crossings, ${(100 * w.dry / w.total).toFixed(1)}% of the XP ground at levels ${w.dryLevels.join(',') || 'none'}`);
     assert.equal(w.empty, 0, 'the route always shows a step');

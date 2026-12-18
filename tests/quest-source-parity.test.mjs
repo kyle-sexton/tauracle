@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, loadConfig } from '../tools/config.mjs';
 import { questParity } from '../tools/data/quests-parity.mjs';
+import { skipIf } from './skip-if.mjs';
 
 function installedQuestieDB() {
   try {
@@ -24,7 +25,7 @@ const zones = join(addonRoot, 'Tauracle_Data', 'Zones.lua');
 const skip = !addonsDir ? 'no installed QuestieDB (tauracle.config.json wowRoot)' : !existsSync(zones) ? 'no addon/Tauracle_Data/Zones.lua' : false;
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`every method answers as QuestieDB did for a sample of ${faction} quests and the NPCs and items they name`, { skip, timeout: 300_000 }, async () => {
+  test(`every method answers as QuestieDB did for a sample of ${faction} quests and the NPCs and items they name`, skipIf(skip, 300_000), async () => {
     const { compared, differences, maps } = await questParity({ addonsDir, faction, every: 7, zones });
     assert.ok(compared > 5000, `compared ${compared}`);
     assert.deepEqual(differences.slice(0, 10), []);

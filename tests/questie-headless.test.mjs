@@ -14,6 +14,7 @@ import { CAUSES, compareQuestDirs, difference, headlessDump, loadQuestieDB, ques
 import { REFERENCE_DIR, writeQuestData } from '../tools/snapshot.mjs';
 import { questRecords } from '../tools/forever/extract/questie.mjs';
 import { tempDir } from './temp-dir.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 
@@ -100,7 +101,7 @@ const paritySkip = loadMissing.length ? `missing ${loadMissing.join(', ')}`
       : pinnedVersion !== questieVersion(addonsDir) ? `the in-game dump ran QuestieDB ${pinnedVersion}, the install is ${questieVersion(addonsDir)}: ${redump}`
         : false;
 
-test('the headless load and dump of the live adapter runs with no error and no global the stubs lack', { skip: loadMissing.length ? `missing ${loadMissing.join(', ')}` : false }, async (t) => {
+test('the headless load and dump of the live adapter runs with no error and no global the stubs lack', skipIf(loadMissing.length ? `missing ${loadMissing.join(', ')}` : false), async (t) => {
   t.diagnostic(`real data: ${[addonsDir, plan, dataAddon].join(', ')}`);
   const { dump, missing, errors } = await headlessDump({ addonsDir, dataAddon, plan, faction: 'Horde' });
   assert.deepEqual(errors, []);
@@ -108,7 +109,7 @@ test('the headless load and dump of the live adapter runs with no error and no g
   assert.ok(Object.keys(dump.quests ?? {}).length > 0);
 });
 
-test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 starts at the Horde or the Alliance NPC', { skip: installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)' }, async (t) => {
+test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 starts at the Horde or the Alliance NPC', skipIf(installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)'), async (t) => {
   t.diagnostic(`real data: ${addonsDir}`);
   const startedBy = async (faction) => {
     const { lua } = await loadQuestieDB(addonsDir, { faction });
@@ -123,7 +124,7 @@ test('QuestieDB\'s faction corrections follow UnitFactionGroup: quest 78124 star
   assert.notDeepEqual(await startedBy('Alliance'), [[211022], [409496]]);
 });
 
-test('the headless dump matches the in-game dump per map, row and field, each difference with a known cause', { skip: paritySkip }, async (t) => {
+test('the headless dump matches the in-game dump per map, row and field, each difference with a known cause', skipIf(paritySkip), async (t) => {
   t.diagnostic(`real data: ${[addonsDir, REFERENCE_DIR, plan, dataAddon, pinnedAdapter].join(', ')}`);
   const { dump, missing, errors } = await headlessDump({ addonsDir, dataAddon, plan, faction: 'Horde', tauracleDir: pinnedAdapter });
   assert.deepEqual(errors, []);
@@ -138,7 +139,7 @@ test('the headless dump matches the in-game dump per map, row and field, each di
   assert.deepEqual(r.unexplained.slice(0, 20), [], `${r.unexplained.length} differences with no known cause`);
 });
 
-test('the questie extractor gives every QuestieDB quest a quest record, as the in-game dump shows quest 784', { skip: installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)' }, async (t) => {
+test('the questie extractor gives every QuestieDB quest a quest record, as the in-game dump shows quest 784', skipIf(installed ? false : 'no QuestieDB install (wowRoot in tauracle.config.json)'), async (t) => {
   t.diagnostic(`real data: ${addonsDir}`);
   const records = await questRecords(addonsDir);
   assert.ok(records.length > 5648, `${records.length} quests, more than the 5648 the dump places on a map`);

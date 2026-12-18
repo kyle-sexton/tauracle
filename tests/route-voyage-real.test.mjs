@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { globalAsJson } from '../tools/lua.mjs';
 import { harness, missing, toLua } from './route-stops/harness.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const GUIDE = String.raw`
 local ns, H = __addon_ns, __harness
@@ -49,7 +50,7 @@ const LEGS = [
 
 const skip = missing.length ? `needs the locally built data addons (missing ${missing.join(', ')})` : false;
 
-test('a far step is reached by the quickest mix of walks, flights, boats and zeppelins', { skip }, async (t) => {
+test('a far step is reached by the quickest mix of walks, flights, boats and zeppelins', skipIf(skip), async (t) => {
   const h = await harness();
   try {
     await h.lua.doString(GUIDE);

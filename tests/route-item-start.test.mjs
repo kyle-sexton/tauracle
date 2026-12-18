@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, missing } from './route-stops/harness.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const skip = missing.length ? `missing ${missing.join(', ')}` : false;
 const TN = '26-30 Ashenvale / Thousand Needles#';
 
-test('a quest a looted item starts names the mob and the item, then the item once it is in the bags', { skip }, async () => {
+test('a quest a looted item starts names the mob and the item, then the item once it is in the bags', skipIf(skip), async () => {
   const h = await harness();
   try {
     await h.lua.doString('__addon_ns.MapPins.SetLines = function() end');

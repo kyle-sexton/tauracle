@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEngine, globalAsJson } from '../tools/lua.mjs';
 import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
+import { skipIf } from './skip-if.mjs';
 
 const root = join(import.meta.dirname, '..');
 const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
@@ -112,7 +113,7 @@ for i, s in ipairs(steps) do
 end
 `;
 
-test('threat: Turok (28) is held off Steelsnap and its pull, told why, and released at the level the score allows', { skip: missing.length ? `missing ${missing.join(', ')}` : false }, async (t) => {
+test('threat: Turok (28) is held off Steelsnap and its pull, told why, and released at the level the score allows', skipIf(missing.length ? `missing ${missing.join(', ')}` : false), async (t) => {
   const Q = {};
   for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
     for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) Q[q.id] ??= q;

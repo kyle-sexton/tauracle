@@ -110,7 +110,8 @@ function inForeverFrame(flat, redrawn) {
  * says why. `redrawn` (./frames.mjs redrawnMaps) puts spawns on a zone's old map on the new one. Flight times are
  * merged flight by flight (./flights.mjs); record.singleSource names the flights one source alone times.
  */
-export function mergeEntity(type, id, bySource, authority = AUTHORITY, uiMaps = null, redrawn = null) {
+export function mergeEntity(type, id, bySource, options = {}) {
+  const { authority = AUTHORITY, uiMaps = null, redrawn = null } = options;
   const flat = inForeverFrame(Object.fromEntries(Object.entries(bySeen(bySource)).map(([s, f]) => [s, flatFields(f)])), redrawn);
   const names = [...new Set(Object.values(flat).flatMap((f) => Object.keys(f)))].sort();
   const fields = {};
@@ -383,7 +384,7 @@ async function normalizeType({ type, sources, outDir, storeDir, observed, questi
   const out = createWriteStream(tmp, { encoding: 'utf8' });
   try {
     for await (const { id, bySource } of mergeStreams(streams)) {
-      const { record, conflictFields, formatOnlyFields, unresolvedFields, lowConfidenceFields } = mergeEntity(type, id, bySource, authority, uiMaps, redrawn);
+      const { record, conflictFields, formatOnlyFields, unresolvedFields, lowConfidenceFields } = mergeEntity(type, id, bySource, { authority, uiMaps, redrawn });
       for (const f of lowConfidenceFields) stats.lowConfidence[f] = (stats.lowConfidence[f] ?? 0) + 1;
       if (!out.write(`${storeLine(record)}\n`)) await once(out, 'drain');
       const from = Object.keys(bySource);
