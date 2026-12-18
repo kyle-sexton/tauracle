@@ -21,7 +21,7 @@ Full flags and options live in [docs/commands.md](docs/commands.md).
 - `node tools/route.mjs [--aggregate]`: compile `addon/Tauracle_Route<Faction>/Route.lua` (or `Aggregate.lua` after `tools/data.mjs` and `tools/plan.mjs`).
 - `node tools/route-bench.mjs [--as-played ...]`: route yardstick (issue #25). Keep a route rule change only if both factions' 1-30 hours fall and 30-60 hours, orphaned accepts, and late accepts do not rise (expected deaths do not decide: owner, 2026-12-13), excluding class quests that teach an ability and mount quests (owner, 2026-12-11: never leave out a class quest that teaches an ability, at any level).
 - `node tools/calibrate.mjs`, `tools/character-state.mjs`, `tests/route-walk/run.mjs`, `tools/journal.mjs`, `tools/ask.mjs`, `tools/deaths.mjs`, `tools/replay-bars.mjs`, `tools/snapshot.mjs`: character diagnostics, calibration, bar replay, and fixture dumps.
-- `node tools/refresh-run.mjs` / `tools/refresh-main.mjs`: nightly scheduled refresh and repair on `main` in the game checkout, published by a squash-merged PR (never a direct push).
+- `node tools/refresh-run.mjs` / `tools/refresh-main.mjs`: nightly scheduled refresh and repair on `main` in the game checkout, published by a PR squash-merged once its online tests pass (never a direct push; a PR with code waits for review).
 
 Driving the addon in the running game (computer use, read-back, write gates): `.claude/skills/control-tauracle/` (read by `/app-control:drive`).
 
