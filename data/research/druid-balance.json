@@ -1,12 +1,12 @@
 {
-  "asOf": "2026-12-16",
+  "asOf": "2026-12-19",
   "class": "DRUID",
   "spec": "Balance",
   "sources": [
     {"id": "S1", "title": "Method - WoW Forever Druid Leveling Guide & Talents (by Birra), Balance Build embed; tree, row and max ranks from Method's talent data file ForeverTalentsData-1.60.1-2nov.json", "url": "https://www.method.gg/wow-forever/wow-forever-druid-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S2", "title": "Kami Labs - Balance Druid Levelling Build (Level 10-60), order credited to the Method.gg levelling guide and adapted by Kami Labs to the November 25 hotfixes", "url": "https://kami-labs.fr/en/wow-forever/build-druide-equilibre-leveling-wow-forever/", "published": "2026-11-12 (text adapted to the 2026-11-25 hotfixes)", "forever": true},
     {"id": "S3", "title": "Icy Veins - WoW Forever Balance Druid Leveling Guide (by Voulk)", "url": "https://www.icy-veins.com/wow-forever/balance-druid-leveling", "published": "2026-11-26 (updated)", "forever": true},
-    {"id": "S4", "title": "Mobalytics - WoW Forever Balance Druid Leveling Guide 1-60 (by Stoyven); only the level 1-20 tab was readable", "url": "https://mobalytics.gg/wow-forever/classes/balance-druid-leveling-guide-1-60-stoyven", "published": "2026-12-04 (updated)", "forever": true},
+    {"id": "S4", "title": "Mobalytics - WoW Forever Balance Druid Leveling Guide 1-60 (by Stoyven); only the level 1-20 tab was readable", "url": "https://mobalytics.gg/wow-forever/classes/balance-druid-leveling-guide-1-60-stoyven", "published": "2026-12-17 (updated)", "forever": true},
     {"id": "S5", "title": "Warcraft Tavern - Druid Guide: Talent Builds, Races, Forms & Changes (as read for druid-feral.json)", "url": "https://www.warcrafttavern.com/forever/guides/druid/", "published": "not shown (page sidebar dated 2026-11-17)", "forever": true},
     {"id": "S6", "title": "Blizzard forums - WoW Forever Beta Development Notes, updated November 2 (as read for druid-feral.json)", "url": "https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes/2360696/9", "published": "2026-11-02", "forever": true},
     {"id": "S7", "title": "Icy Veins - WoW Forever Restoration Druid Leveling Guide (by Voulk)", "url": "https://www.icy-veins.com/wow-forever/restoration-druid-leveling", "published": "2026-11-04 (updated)", "forever": true},

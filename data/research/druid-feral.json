@@ -1,11 +1,11 @@
 {
-  "asOf": "2026-12-16",
+  "asOf": "2026-12-19",
   "class": "DRUID",
   "spec": "Feral (Damage)",
   "sources": [
     {"id": "S1", "title": "Mobalytics - Druid Leveling Guide (Level 1-60), WoW Forever (by yumytv)", "url": "https://mobalytics.gg/wow-forever/classes/druid-leveling-guide", "published": "2026-12-04 (updated)", "forever": true},
     {"id": "S2", "title": "Mobalytics - Druid Talent Tree Calculator, WoW Forever", "url": "https://mobalytics.gg/wow-forever/druid-talent-calculator", "published": "not shown", "forever": true},
-    {"id": "S3", "title": "Icy Veins - WoW Forever Feral Druid Leveling Guide (by Meyra)", "url": "https://www.icy-veins.com/wow-forever/feral-druid-leveling", "published": "2026-11-15 (updated)", "forever": true},
+    {"id": "S3", "title": "Icy Veins - WoW Forever Feral Druid Leveling Guide (by Meyra)", "url": "https://www.icy-veins.com/wow-forever/feral-druid-leveling", "published": "2026-12-16 (updated)", "forever": true},
     {"id": "S4", "title": "Icy Veins - Forever Feral Druid Stat Priority", "url": "https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-stat-priority", "published": "2026-11-04 (updated)", "forever": true},
     {"id": "S5", "title": "Kami Labs - Feral Combat Druid Levelling Build (Level 10-60)", "url": "https://kami-labs.fr/en/wow-forever/build-druide-farouche-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
     {"id": "S6", "title": "Method - WoW Forever Druid Leveling Guide & Talents (by Birra)", "url": "https://www.method.gg/wow-forever/wow-forever-druid-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},

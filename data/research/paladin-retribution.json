@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-16",
+  "asOf": "2026-12-19",
   "class": "PALADIN",
   "spec": "Retribution",
   "sources": [
@@ -100,7 +100,7 @@
   "notes": [
     {"text": "Rotation: Seal of Righteousness until Seal of Command (22), Judgement and Holy Strike on cooldown (separate 10-sec cooldowns; Judgement is off the GCD and no longer consumes the Seal), auto-attack between. Blessing of Might and Retribution Aura (from 16). From 40, twist Seal of Command into Seal of Righteousness for Unsealed Wrath. Judge Seal of Command on a target stunned by Hammer of Justice or Repentance for about double damage.", "source": "S1,S4,S6,S5"},
     {"text": "Key unlocks: 4 Blessing of Might, Judgement; 6 Holy Strike, Divine Protection; 8 Hammer of Justice; 10 Lay on Hands, Blessing of Protection, Seal of Fury; 12 Redemption (class quest); 16 Retribution Aura; 20 Consecration, Blessing of Kings, Exorcism, Flash of Light, Polearms; 30 Seal of Light; 32 Divine Shield (S5) or 34 (S2, S6); 38 Seal of Wisdom; 40 Summon Warhorse (free mount) and Dual Specialization; 42 Cleanse; 44 Hammer of Wrath.", "source": "S5,S2,S6"},
-    {"text": "Class quest weapons from level 20: Verigan's Fist (Alliance, The Test of Righteousness) and Wolfsbane (Horde, Old Fire Eye); S2 says they last to about level 30. Pursuit of Justice speeds the cross-continent chain.", "source": "S2,S5"},
+    {"text": "Class quest weapons from level 20: Verigan's Fist (Alliance, The Test of Righteousness) and Wolfsbane (Horde, Old Fire Eye); S2 says the quests cross both continents and likely span several levels. Pursuit of Justice speeds the cross-continent chain.", "source": "S2,S5"},
     {"text": "Professions: Mining with Blacksmithing (sharpening stones and weightstones, spell power mail and plate) or Engineering; Cooking for Well Fed XP food; First Aid. Legacy: Thrill of Adventure first for faster leveling.", "source": "S1,S5,S6"},
     {"text": "Dual Specialization costs 50 gold at level 40; since the paladin mount is free, a tank or healer second spec is affordable. S1's author: Retribution can tank early dungeons; take a full tank build at 40 if tanking a lot.", "source": "S4,S1"}
   ],

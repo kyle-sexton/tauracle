@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-10",
+  "asOf": "2026-12-19",
   "class": "DRUID",
   "spec": "Restoration",
   "sources": [
@@ -102,7 +102,7 @@
     {"text": "S3's healing priority at max level: Wild Growth on 3+ targets, Tranquility, Regrowth (keep on the tank), Swiftmend, Rejuvenation, Healing Touch last.", "source": "S3"},
     {"text": "Milestones: 10 Bear Form; 20 Cat Form and Omen of Clarity; 25 Legacy Systems; 30 Travel Form; 40 Wild Growth possible and Innervate.", "source": "S2"},
     {"text": "Leveling tips: carry lots of water; rest at campfires hourly; log out in rested areas; do every dungeon once for its quests; get the Cozy Sleeping Bag quest at 14 for a stacking XP buff; split multi-mob pulls with Entangling Roots.", "source": "S2"},
-    {"text": "Professions: Skinning with Leatherworking (Camp Tent rested XP), or Herbalism with Alchemy for mana potions; First Aid as secondary.", "source": "S2,S1"},
+    {"text": "Professions: Skinning with Leatherworking (Camp Tent rested XP), or Herbalism with Alchemy for mana potions; First Aid as secondary. S1 picks Tailoring with Herbalism first (with leather, Tailoring covers all 9 crafted pieces of its selection) and Leatherworking with Skinning second.", "source": "S2,S1"},
     {"text": "Early items: Idol of Shifting Tides (Aquatic Form chain, 16+); Seal of Sylvanas (Horde, 'Arugal Must Die', Shadowfang Keep); Seal of Wrynn (Alliance, 'An Audience with the King', needs The Stockade); Ephemeral Choker (Hall of Thanes).", "source": "S2"}
   ],
   "disagreements": [
