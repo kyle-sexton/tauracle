@@ -86,6 +86,12 @@ describe("Fast route: the walk leaves grey quests and abandoned accepts", functi
     expect({ Port.Element(complete(7), context(), st) }).to_equal({ nil, "grey" })
     expect(Port.Element(accept(2), context(), st)).to_equal("open")
   end)
+
+  it("hands in a grey quest in the log that has no objectives, finished though the game does not call it complete", function()
+    local st = stateOf({ [9] = true })
+    st.Objectives = function() return 0 end
+    expect(Port.Element(turnin(9), context(), st)).to_equal("open")
+  end)
 end)
 
 describe("Fast route: Realign", function()
