@@ -5,9 +5,7 @@ import { harness, missing } from './route-stops/harness.mjs';
 import { skipIf } from './skip-if.mjs';
 
 /** Taxi names the data times that no flight path is learned at. */
-const NO_MASTER = {
-  'Tainted Foothills, Mount Hyjal': 'no source places an NPC there',
-};
+const NO_MASTER = {};
 
 const READ = String.raw`
 local ns = __addon_ns
