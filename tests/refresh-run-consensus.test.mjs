@@ -58,6 +58,7 @@ function sandbox(t, { quests = true, out = {}, fail = {}, game = false } = {}) {
 const steps = (calls) => calls.slice(calls.findIndex((c) => c.step === 'vendor.mjs')).map((c) => c.step).filter((s) => !s.startsWith('gh ') && !s.startsWith('git branch --list --format=%(refname:short) refresh/*-push*'));
 const STATUS = 'git status --porcelain -- data/overrides data/spell-supersede.json';
 const CONSENSUS = ['consensus.mjs', 'forever.mjs', STATUS];
+const BUILD = ['vendor.mjs', 'route.mjs', 'plan.mjs', 'route.mjs'];
 /** Publishing the tested commit through a pull request (refresh-run.test.mjs covers it), then main here becoming origin/main. */
 const PUBLISH = [
   'git rev-parse -q --verify main', 'git rev-parse -q --verify main', 'git fetch origin main', 'git rev-list --count origin/main..abc1234', 'git diff --name-only --no-renames origin/main abc1234',
@@ -70,7 +71,7 @@ test('consensus runs as plain node after the build, with no claude, and unchange
   const { dir, deps, calls } = sandbox(t);
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.deepEqual(steps(calls), ['vendor.mjs', 'route.mjs', 'plan.mjs', ...CONSENSUS]);
+  assert.deepEqual(steps(calls), [...BUILD, ...CONSENSUS]);
   assert.deepEqual(calls.find((c) => c.step === 'consensus.mjs').args, [join(dir, 'tools', 'consensus.mjs')]);
   assert.deepEqual(calls.find((c) => c.step === 'forever.mjs').args, [join(dir, 'tools', 'forever.mjs'), '--daily', '--no-consensus']);
   assert.ok(!steps(calls).includes('claude'));
@@ -82,7 +83,7 @@ test('changed overrides pass npm test, then the runner commits them on the work 
   const { deps, calls } = sandbox(t, { out: { 'git status --porcelain -- data/overrides': ' M data/overrides/quests.json\n' } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.deepEqual(steps(calls).slice(3), [
+  assert.deepEqual(steps(calls).slice(BUILD.length), [
     ...CONSENSUS,
     'npm test',
     'git symbolic-ref --short -q HEAD',
@@ -122,7 +123,7 @@ test('a changed spell supersede map is committed with the overrides, and nothing
   const { deps, calls } = sandbox(t, { out: { [STATUS]: ' M data/overrides/quests.json\n M data/spell-supersede.json\n' } });
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.deepEqual(steps(calls).slice(3), [
+  assert.deepEqual(steps(calls).slice(BUILD.length), [
     ...CONSENSUS,
     'npm test',
     'git symbolic-ref --short -q HEAD',
