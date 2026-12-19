@@ -186,7 +186,7 @@ function Port.Element(element, ctx, state)
   if kind == "complete" and element.objFlags == 0 then return "done" end
   if kind == "complete" and element.objMax and state.Fulfilled and (state:Fulfilled(q, element.objective) or 0) >= element.objMax then return "done" end
   if kind == "complete" and element.item and state.Items and (state:Items(element.item) or 0) >= (element.count or 1) then return "done" end
-  if state.Grey and not state:Complete(q) and state:Grey(q) then return nil, "grey" end
+  if state.Grey and not ready(q, state) and state:Grey(q) then return nil, "grey" end
   if state.Held and not ready(q, state) and state:Held(q) then return nil, "threat" end
   if kind == "turnin" and not ready(q, state) then return "unfinished" end
   return "open"

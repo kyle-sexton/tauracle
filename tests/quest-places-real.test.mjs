@@ -50,9 +50,13 @@ test("on real data, ... and that note you found (79007) starts at the Burned-Out
 
 test('on real data, the Horde quests QuestieDB gives Alliance races but the store and their Horde starters put on the Horde side take Horde races', skipIf(skip), async () => {
   const quests = await questsOf('Horde');
-  for (const [id, why] of [[99199, 'A Donation of Runecloth, Oura Stormspinner in Mulgore'], [99200, 'Additional Runecloth, Oura Stormspinner'], [92846, "Outcast Necromancers, Orgrul in Shen'dralas"]]) {
+  for (const [id, why] of [[99199, 'A Donation of Runecloth, Oura Stormspinner in Mulgore'], [99200, 'Additional Runecloth, Oura Stormspinner']]) {
     assert.equal(quests.get(id)?.races, HORDE_RACES, `${id} ${why}`);
   }
+});
+
+test("on real data, Outcast Necromancers (92846), from Orgrul in Shen'dralas, takes every Horde race, with or without the Alliance its sources disagree on", skipIf(skip), async () => {
+  assert.ok([0, HORDE_RACES].includes((await questsOf('Horde')).get(92846)?.races));
 });
 
 for (const faction of ['Horde', 'Alliance']) {

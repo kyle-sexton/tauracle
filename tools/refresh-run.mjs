@@ -345,7 +345,7 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  (git-ignored, the last 30 runs). While data/refresh.pause exists (a phase is editing vendor.mjs or route.mjs) a run logs
  *  that and does nothing. The parts, in order:
  *  Recover what a run that was cut off left behind, take origin's new commits, and check what is due (refresh.mjs checkDue).
- *  Sources or route due: vendor.mjs, route.mjs, plan.mjs. Research due: refreshResearch re-reads the due pages.
+ *  Sources or route due: vendor.mjs, route.mjs, plan.mjs, route.mjs --aggregate. Research due: refreshResearch re-reads the due pages.
  *  Research, when a page's guide text really changed or an earlier change is pending: headless `claude -p` with
  *  tools/refresh-research-prompt.md edits data/live/research and nothing else. The runner tests those edits in a worktree
  *  on a refresh/<date> branch; when npm test fails it starts claude again with the failing tests, at most twice, then
@@ -365,7 +365,7 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  and the next run recomputes from scratch. A research merge gets no repair: its pages go back to pending, or the branch
  *  waits for the build's repair when the same tests fail without it.
  *  With the game running, whatever needs it closed waits until it is, as long as the run has time left.
- *  Record writes the installed versions only when vendor.mjs, route.mjs and plan.mjs ran clean.
+ *  Record writes the installed versions only when vendor.mjs, route.mjs, plan.mjs and route.mjs --aggregate ran clean.
  *  workBranch is main unless tauracle.config.json's `refreshBranch` names another. A push here is a publish, never a push
  *  of workBranch itself: only a commit npm test passed on in this checkout (the ledger's `tested`) whose changes are all
  *  plain JSON data files under DATA_PATHS goes to a new refresh/<date>-<HHMM> branch and pull request into workBranch,
@@ -1210,10 +1210,12 @@ export async function runRefresh(deps = {}) {
     });
   };
 
-  /** vendor.mjs, route.mjs and plan.mjs after an installed addon changed; false while they still have to run. */
+  /** vendor.mjs, route.mjs, plan.mjs and route.mjs --aggregate after an installed addon changed, since the aggregate is
+   *  built from the vendored QuestieDB's zones and quest XP; false while they still have to run. */
   const install = async () => {
-    if (gameRunning()) { waitsForGame('build', 'vendor.mjs, route.mjs and plan.mjs wait for'); return false; }
-    const done = (await node('vendor', 'vendor.mjs')) && (await node('route', 'route.mjs')) && (await node('plan', 'plan.mjs'));
+    if (gameRunning()) { waitsForGame('build', 'vendor.mjs, route.mjs, plan.mjs and route.mjs --aggregate wait for'); return false; }
+    const done = (await node('vendor', 'vendor.mjs')) && (await node('route', 'route.mjs')) && (await node('plan', 'plan.mjs'))
+      && (await node('aggregate', 'route.mjs', '--aggregate'));
     if (!done) { log('build', 'failed: the installed versions are not recorded, so the next run tries again'); fail('build'); }
     return done;
   };

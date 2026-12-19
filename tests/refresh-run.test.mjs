@@ -175,13 +175,14 @@ const COMMITTED = (worktree) => [
 ];
 const VERIFIED = (worktree) => [...COMMITTED(worktree), ...MERGE_CHECKS];
 const MERGE = [`git diff --name-only main...${BRANCH}`, 'git rev-parse HEAD', `git merge --ff-only ${BRANCH}`];
-const BUILD = ['vendor.mjs', 'route.mjs', 'plan.mjs'];
+const BUILD = ['vendor.mjs', 'route.mjs', 'plan.mjs', 'route.mjs'];
 
-test('with the game closed a due source runs vendor, route and plan, then research; no changed page means no claude', async (t) => {
+test('with the game closed a due source runs vendor, route, plan and the aggregate, then research; no changed page means no claude', async (t) => {
   const { ctx, deps, calls } = sandbox(t);
   const { lines, code } = await runRefresh(deps);
   assert.equal(code, 0);
-  assert.deepEqual(steps(calls), ['vendor.mjs', 'route.mjs', 'plan.mjs']);
+  assert.deepEqual(steps(calls), BUILD);
+  assert.ok(calls.filter((c) => c.step === 'route.mjs').at(-1).args.includes('--aggregate'), 'the aggregate reads the vendored QuestieDB, so it is rebuilt after vendor.mjs');
   assert.ok(lines.some((l) => / check due=sources,route,research stale=never$/.test(l)));
   assert.ok(lines.some((l) => / research pages=2 changed=0 errors=0$/.test(l)));
   assert.ok(lines.some((l) => / claude not needed: no guide text changed$/.test(l)));
