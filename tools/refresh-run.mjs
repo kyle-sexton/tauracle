@@ -358,10 +358,12 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  A pass keeps the build and commits the changed outputs on workBranch and pushes (on another branch they wait
  *  uncommitted). A failure puts the last good build back and commits the outputs on a local refresh/<date>-data branch.
  *  A build whose tests fail goes to `repair` below: a second claude, shown no page text, fixes the repository on a branch
- *  of its own, and what the runner's npm test passes and a third claude judges sound goes to a needs-review pull request
- *  for a person to merge, so this checkout only ever holds data commits; the held branches are named on the issue and the
- *  next run recomputes from scratch. A research merge gets no repair: its pages go back to pending, or the branch waits
- *  for the build's repair when the same tests fail without it.
+ *  of its own, and what the runner's npm test passes and a third claude judges sound goes to a nightly-repair pull request
+ *  on origin, squash-merged once the online tests pass on it; else it is labelled needs-review and stays open for a
+ *  person. This checkout gets a merged repair only from origin, by a sync: at once when a merge could run, after which
+ *  the held outputs are put back and settled once more, else at a later sync. The held branches are named on the issue
+ *  and the next run recomputes from scratch. A research merge gets no repair: its pages go back to pending, or the branch
+ *  waits for the build's repair when the same tests fail without it.
  *  With the game running, whatever needs it closed waits until it is, as long as the run has time left.
  *  Record writes the installed versions only when vendor.mjs, route.mjs and plan.mjs ran clean.
  *  workBranch is main unless tauracle.config.json's `refreshBranch` names another. A push here is a publish, never a push
@@ -383,7 +385,7 @@ export async function reviewHolds({ run, repo, issueRepo = ALERT_REPO, log, date
  *  A refused merge is never taken out, nor a refresh branch left, while the game runs; a later run does it.
  *  When git does not take a refused merge back, the run ends there and later ones do nothing until it is out (`refused`).
  *  Last, alert: a failed or held run opens (or comments on) the one open ALERT_LABEL issue with the failed steps, held
- *  branches, repairs waiting for review, failing tests and log tail; the next clean run comments and closes it; a gh failure is only
+ *  branches, repairs merged or waiting for review, failing tests and log tail; the next clean run comments and closes it; a gh failure is only
  *  logged. */
 export async function runRefresh(deps = {}) {
   const {
@@ -1044,9 +1046,10 @@ export async function runRefresh(deps = {}) {
   const triedTests = new Set();
   /** Has a claude fix what keeps `from` (a branch or commit) from passing, in a worktree of its own with a copy of the
    *  build and its data but no page text. When the runner's own npm test passes there and a second claude judges the
-   *  change sound, the fix, carried onto origin's workBranch, goes to a pull request labelled needs-review for a person
-   *  to merge; nothing of it lands here, which keeps the last good build. Else the branch is named on the issue. `names`
-   *  and `text` are the failing tests and their output. */
+   *  change sound, the fix, carried onto origin's workBranch, goes to a pull request (refresh-main.mjs proposeRepair)
+   *  squash-merged once the online tests pass: 'merged'. One that does not merge stays open for a person and fails the
+   *  run. Nothing of it lands here but through origin, which keeps the last good build. Else the branch is named on the
+   *  issue. `names` and `text` are the failing tests and their output. */
   const repair = async ({ from, what, names, text }) => {
     const skip = (why) => { log('repair', `skipped: ${why}`); };
     if (repairs >= REPAIRS_MAX) return skip(`${REPAIRS_MAX} repairs ran already`);
@@ -1127,15 +1130,46 @@ export async function runRefresh(deps = {}) {
       '## Evidence', '', `The full tests passed with it in the runner's worktree, and a second claude, shown the diff, judged it sound: ${verdict.why}`,
       ...(changedTests.length ? ['', `It changes tests; look at them: ${changedTests.join(', ')}.`] : []), '', 'Refs #31',
     ].join('\n');
-    const pr = await proposeRepair({ gh, base: workBranch, branch, title: `fix(refresh): repair ${what}`, body });
+    const pr = await proposeRepair({ gh, sleep, base: workBranch, branch, sha: made.stdout.trim(), title: `fix(refresh): repair ${what}`, body });
     if (!pr.url) {
       const dropped = await git(['push', 'origin', '--delete', branch]);
       return hold(`${pr.why}; its branch on origin is deleted (exit=${dropped.code})`);
     }
-    log('repair', `${branch} waits for review in ${pr.url}`);
-    notes.push(`A repair waits for review: ${pr.url} (${changed.join(', ')}). A second claude judged it sound: ${verdict.why}${changedTests.length ? ` It changes tests; look at them: ${changedTests.join(', ')}.` : ''}`);
+    const judgedSound = `A second claude judged it sound: ${verdict.why}${changedTests.length ? ` It changes tests; look at them: ${changedTests.join(', ')}.` : ''}`;
+    const tip = await headCommit(worktree);
     await dropWorktree(worktree);
-    return undefined;
+    if (!pr.merged) {
+      log('repair', `failed: ${pr.why}; ${branch} waits for review in ${pr.url}`);
+      fail('repair');
+      notes.push(`A repair waits for review: ${pr.url} (${pr.why}). It changes ${changed.join(', ')}. ${judgedSound}`);
+      return undefined;
+    }
+    log('repair', `${branch} merged in ${pr.url}`);
+    notes.push(`A repair merged: ${pr.url} (${changed.join(', ')}). ${judgedSound}`);
+    await git(['update-ref', '-d', `refs/heads/${branch}`, tip]);
+    return 'merged';
+  };
+
+  let rebuiltAfterRepair = false;
+  /** After a merged repair: with a merge possible now, takes it in from origin, puts the night's held outputs back and
+   *  settles once more, so the night's data can still be published; settle's result, or null when that is left to a
+   *  later sync. */
+  const settleRepaired = async (held, outputs) => {
+    if (rebuiltAfterRepair) return null;
+    rebuiltAfterRepair = true;
+    const wait = await mergeWaits();
+    if (wait) { log('repair', `waits: ${workBranch} here takes the repair in at a later sync; ${wait}`); return null; }
+    if (!(await sync())) { log('repair', `waits: ${workBranch} here takes the repair in at a later sync`); return null; }
+    if (held) {
+      const heldAt = await commitOf(held);
+      const back = await git(['restore', `--source=${held}`, '--worktree', '--', ...outputs]);
+      if (back.code) { failTail(back); log('repair', `failed: ${held}'s outputs are not put back (exit=${back.code}); they wait there`); return null; }
+      if (heldBranches.includes(held)) heldBranches.splice(heldBranches.indexOf(held), 1);
+      const again = await settle(outputs);
+      if (again.fixed && !heldBranches.includes(held)) await git(['update-ref', '-d', `refs/heads/${held}`, heldAt]);
+      return again;
+    }
+    return settle([]);
   };
 
   /** The build and its one npm test with `outputs` in place: a pass commits the outputs on workBranch, pushes and lists
@@ -1146,7 +1180,8 @@ export async function runRefresh(deps = {}) {
     const tests = r.broke?.names ?? [];
     if (!r.ok) {
       const held = r.outputs.length ? await holdOutputs(r.outputs) : null;
-      if (r.broke && (held || !r.outputs.length)) await repair({ from: held ?? workBranch, ...r.broke });
+      const repaired = r.broke && (held || !r.outputs.length) ? await repair({ from: held ?? workBranch, ...r.broke }) : undefined;
+      if (repaired === 'merged' && (await settleRepaired(held, r.outputs))?.fixed) return { tests, fixed: true };
       fail(r.step, tests);
       return { tests, fixed: false };
     }

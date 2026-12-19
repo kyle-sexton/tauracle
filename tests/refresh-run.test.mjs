@@ -992,10 +992,10 @@ const brokenBuild = (t, { out = {}, fail = {}, ...opts } = {}) => {
   return s;
 };
 
-test('a build that fails its tests gets a repair on a branch of its own, tested and judged sound, then proposed in a needs-review pull request; this checkout keeps the last good build', async (t) => {
-  const { dir, deps, calls, worktree } = brokenBuild(t);
+test('a build that fails its tests gets a repair on a branch of its own, tested and judged sound, then squash-merged by a pull request once its online tests pass; this checkout keeps the last good build', async (t) => {
+  const { dir, deps, calls, worktree } = brokenBuild(t, { out: { 'gh run view': 'success rrr0000\n' } });
   const at = `${worktree}-repair`;
-  const { code } = await runRefresh(deps);
+  const { code, lines } = await runRefresh(deps);
   assert.equal(code, 1);
   const order = [
     'git switch -C refresh/2026-12-04-data', `git worktree add -b ${BRANCH}-repair ${at} refresh/2026-12-04-data`, 'prepare repair', 'repair claude', 'npm test repair', 'review claude',
@@ -1011,9 +1011,13 @@ test('a build that fails its tests gets a repair on a branch of its own, tested 
   assert.ok(!steps(calls).some((s) => /^git (merge --|reset|push origin abc)/.test(s)), steps(calls).join('\n'));
   for (const f of BUILT_FILES) assert.equal(readFileSync(join(dir, f), 'utf8'), 'old', f);
   const gh = ghCalls(calls).filter((c) => c.args[0] !== 'issue' && c.args[2] !== 'nightly-refresh').map(withoutRepo);
-  assert.deepEqual(gh.map((a) => a.slice(0, 3).join(' ')), ['label create needs-review', 'pr create --base']);
-  for (const [flag, value] of [['--base', 'main'], ['--head', 'refresh/2026-12-04-repair'], ['--label', 'needs-review'], ['--title', 'fix(refresh): repair npm test on the new data']]) assert.equal(ghArg({ args: gh[1] }, flag), value, flag);
-  assert.ok(!ghCalls(calls).some((c) => c.args[1] === 'merge'));
+  assert.deepEqual(gh.map((a) => a.slice(0, 3).join(' ')), ['label create nightly-repair', 'pr create --base', 'run list --workflow', 'run watch 7', 'run view 7', `pr merge ${PULL}`]);
+  for (const [flag, value] of [['--base', 'main'], ['--head', 'refresh/2026-12-04-repair'], ['--label', 'nightly-repair'], ['--title', 'fix(refresh): repair npm test on the new data']]) assert.equal(ghArg({ args: gh[1] }, flag), value, flag);
+  assert.deepEqual([ghArg({ args: gh[2] }, '--workflow'), ghArg({ args: gh[2] }, '--branch'), ghArg({ args: gh[2] }, '--commit'), ghArg({ args: gh[2] }, '--event')], ['test', 'refresh/2026-12-04-repair', 'rrr0000', 'pull_request']);
+  assert.deepEqual(gh.at(-1), ['pr', 'merge', PULL, '--squash', '--delete-branch', '--match-head-commit', 'rrr0000']);
+  assert.ok(!ghCalls(calls).some((c) => c.args[1] === 'edit' || c.args[1] === 'close'));
+  assert.ok(lines.some((l) => / repair refresh\/2026-12-04-repair merged in https:\/\/github\.example\/pull\/9$/.test(l)), lines.join('\n'));
+  assert.ok(steps(calls).includes('git update-ref -d refs/heads/refresh/2026-12-04-repair def5678'), 'its local branch is gone');
   const claude = calls.find((c) => c.step === 'repair claude');
   assert.equal(claude.cwd, at);
   const prompt = readFileSync(join(at, '.work', 'repair-prompt.md'), 'utf8');
@@ -1023,9 +1027,29 @@ test('a build that fails its tests gets a repair on a branch of its own, tested 
   assert.doesNotMatch(prompt, /a guide said so|expected 5/, 'a test\'s output can quote a page, so it stays out');
   assert.ok(steps(calls).includes(`git worktree remove ${at}`));
   const body = alertOf(calls);
-  assert.match(body, /\*\*Notes:\*\*\n- A repair waits for review: https:\/\/github\.example\/pull\/9 \(tools\/route\.mjs\)\. A second claude judged it sound: it fixes the cause/);
+  assert.match(body, /\*\*Notes:\*\*\n- A repair merged: https:\/\/github\.example\/pull\/9 \(tools\/route\.mjs\)\. A second claude judged it sound: it fixes the cause/);
   assert.match(body, /\*\*Held local branches\*\*.*\n- `refresh\/2026-12-04-data`/);
+  assert.doesNotMatch(body, /\*\*Failed steps:\*\* .*repair/);
 });
+
+for (const [name, opts, why] of [
+  ['its online tests fail', { out: { 'gh run view': 'failure rrr0000\n' } }, 'the online tests did not pass'],
+  ['its online tests ran on another commit', { out: { 'gh run view': 'success abc1234\n' } }, 'the online tests did not pass'],
+  ['its online tests never start', { out: { 'gh run list': '' } }, 'the online tests did not start'],
+  ['GitHub refuses its merge', { out: { 'gh run view': 'success rrr0000\n' }, fail: { 'gh pr merge': 1 } }, 'the merge was refused (exit=1)'],
+]) {
+  test(`a sound repair waits for review when ${name}: its pull request gets needs-review and stays open, and the run fails`, async (t) => {
+    const { deps, calls } = brokenBuild(t, opts);
+    const { code, lines } = await runRefresh(deps);
+    assert.equal(code, 1);
+    assert.deepEqual(withoutRepo(ghCalls(calls).find((c) => c.args[0] === 'pr' && c.args[1] === 'edit')), ['pr', 'edit', PULL, '--add-label', 'needs-review']);
+    assert.ok(!ghCalls(calls).some((c) => c.args[0] === 'pr' && c.args[1] === 'close'));
+    assert.ok(lines.some((l) => / repair failed: .*refresh\/2026-12-04-repair waits for review in https:\/\/github\.example\/pull\/9$/.test(l)), lines.join('\n'));
+    const body = alertOf(calls);
+    assert.ok(body.includes(`- A repair waits for review: ${PULL} (${why}`), body);
+    assert.match(body, /\*\*Failed steps:\*\* .*repair/);
+  });
+}
 
 for (const [name, opts, why] of [
   ['npm test still fails on it', { fail: { 'npm test repair': 1 } }, /npm test fails on it/],
@@ -1169,7 +1193,7 @@ test('a publish opens a pull request of the tested commit into main, waits for t
   assert.deepEqual(gh.map((a) => a.slice(0, 2).join(' ')), ['pr list', 'label create', 'pr create', 'pr close', 'run list', 'run watch', 'run view', 'pr merge']);
   const [list, label, create, close, runs] = gh;
   assert.deepEqual([ghArg({ args: list }, '--label'), ghArg({ args: list }, '--base'), label[2], label.at(-1)], ['nightly-data', 'main', 'nightly-data', '--force']);
-  assert.match(ghArg({ args: list }, '--jq'), /startswith\("refresh\/"\).*index\("needs-review"\) \| not/);
+  assert.match(ghArg({ args: list }, '--jq'), /startswith\("refresh\/"\).*index\("needs-review"\) or index\("nightly-repair"\)\) \| not/);
   for (const [flag, value] of [['--base', 'main'], ['--head', 'refresh/2026-12-04-0500'], ['--label', 'nightly-data'], ['--title', 'chore(refresh): nightly refresh 2026-12-04']]) assert.equal(ghArg({ args: create }, flag), value, flag);
   const body = ghArg({ args: create }, '--body');
   for (const part of ['- `data/research/druid-feral.json`', 'at commit abc1234', 'The full tests passed on that commit', 'Refs #31']) assert.ok(body.includes(part), part);
