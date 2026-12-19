@@ -238,6 +238,58 @@ test('a repair merged with the game closed comes here in the same run, and the n
   assert.match(issue, /A repair merged: https:\/\/github\.example\/pull\/1 \(tools\/route\.mjs\)/);
 });
 
+const HELD = 'refresh/2026-12-04-data';
+
+test('outputs held for a merged repair stay on their branch when the rebuilt night cannot commit them', async (t) => {
+  let fixed = false;
+  const c = await checkout(t, {
+    npm: (main) => (main && !fixed ? failing('T one') : OK),
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+    onMerged: async () => { fixed = true; write(`${c.base}/hooks/pre-commit`, '#!/bin/sh\necho "hook: refused"\nexit 1\n'); },
+  });
+  edited(c, '{"1":{}}\n');
+  const { issue, log } = await c.night('2026-12-04');
+  assert.equal(await c.onMain(QUESTS), '{}', log);
+  assert.equal(await c.git('show', `${HELD}:${QUESTS}`), '{"1":{}}', log);
+  assert.match(issue, /\*\*Held local branches\*\*.*\n(- `\S+`\n)*- `refresh\/2026-12-04-data`/);
+});
+
+test('a second failure after a merged repair holds its outputs on a new branch and keeps the first', async (t) => {
+  let first;
+  const c = await checkout(t, {
+    npm: (main) => (main ? failing('T one') : OK),
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+    onMerged: async () => { first = await c.git('rev-parse', HELD); },
+  });
+  edited(c, '{"1":{}}\n');
+  const { issue, log } = await c.night('2026-12-04');
+  const branches = (await c.git('branch', '--list', '--format=%(refname:short)', 'refresh/*-data*')).split('\n').sort();
+  assert.deepEqual(branches, [HELD, `${HELD}-2`], log);
+  assert.equal(await c.git('rev-parse', HELD), first, 'the first held commit is not overwritten');
+  assert.equal(await c.git('show', `${HELD}-2:${QUESTS}`), '{"1":{}}');
+  assert.match(issue, /- `refresh\/2026-12-04-data`\n- `refresh\/2026-12-04-data-2`/, log);
+});
+
+test('outputs held when the game starts as the repair merges stay held and listed; the next night syncs, builds and publishes the data', async (t) => {
+  let [fixed, playing] = [false, false];
+  const c = await checkout(t, {
+    npm: (main) => (main && !fixed ? failing('T one') : OK),
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+    onMerged: async () => { fixed = true; playing = true; },
+  });
+  const before = await c.head();
+  edited(c, '{"1":{}}\n');
+  const first = await c.night('2026-12-04', '05:00', { game: () => playing });
+  assert.deepEqual([await c.head(), read(`${c.repo}/tools/route.mjs`), c.build(), await c.onMain(QUESTS)], [before, '// v0\n', OLD, '{}'], first.log);
+  assert.equal(await c.git('show', `${HELD}:${QUESTS}`), '{"1":{}}');
+  assert.match(first.issue, /\*\*Held local branches\*\*.*\n(- `\S+`\n)*- `refresh\/2026-12-04-data`/);
+  playing = false;
+  edited(c, '{"1":{}}\n');
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 0, second.log);
+  assert.deepEqual([await c.onMain(QUESTS), await c.head(), read(`${c.repo}/tools/route.mjs`)], ['{"1":{}}', await mainHead(c), '// v1\n']);
+});
+
 for (const [name, given, why] of [
   ['its online tests fail', { checks: () => 'failure' }, 'the online tests did not pass'],
   ['its online tests never start', { checks: () => null }, 'the online tests did not start'],

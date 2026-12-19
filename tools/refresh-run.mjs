@@ -969,7 +969,8 @@ export async function runRefresh(deps = {}) {
     return true;
   };
 
-  /** Commits failing outputs on refresh/<date>-data instead of workBranch, which gets its own back: that branch, or null. */
+  /** Commits failing outputs on refresh/<date>-data (-data-N when this run held that one already) instead of workBranch,
+   *  which gets its own back: that branch, or null. */
   const holdOutputs = async (paths) => {
     const head = await headBranch();
     if (head !== workBranch) {
@@ -977,7 +978,8 @@ export async function runRefresh(deps = {}) {
       log('hold', `skipped: ${offWork(head)}; ${paths.filter((p) => p !== KNOWN_DIR).join(' and ') || 'nothing'} stays uncommitted`);
       return null;
     }
-    const branch = `refresh/${day()}-data`;
+    let branch = `refresh/${day()}-data`;
+    for (let n = 2; heldBranches.includes(branch); n += 1) branch = `refresh/${day()}-data-${n}`;
     let committed = await git(['switch', '-C', branch]);
     if (!committed.code) {
       const added = await git(['add', '--', ...paths]);
@@ -1130,7 +1132,7 @@ export async function runRefresh(deps = {}) {
       '## Evidence', '', `The full tests passed with it in the runner's worktree, and a second claude, shown the diff, judged it sound: ${verdict.why}`,
       ...(changedTests.length ? ['', `It changes tests; look at them: ${changedTests.join(', ')}.`] : []), '', 'Refs #31',
     ].join('\n');
-    const pr = await proposeRepair({ gh, sleep, base: workBranch, branch, sha: made.stdout.trim(), title: `fix(refresh): repair ${what}`, body });
+    const pr = await proposeRepair({ gh, log, sleep, base: workBranch, branch, sha: made.stdout.trim(), title: `fix(refresh): repair ${what}`, body });
     if (!pr.url) {
       const dropped = await git(['push', 'origin', '--delete', branch]);
       return hold(`${pr.why}; its branch on origin is deleted (exit=${dropped.code})`);
@@ -1141,7 +1143,8 @@ export async function runRefresh(deps = {}) {
     if (!pr.merged) {
       log('repair', `failed: ${pr.why}; ${branch} waits for review in ${pr.url}`);
       fail('repair');
-      notes.push(`A repair waits for review: ${pr.url} (${pr.why}). It changes ${changed.join(', ')}. ${judgedSound}`);
+      const unlabelled = pr.labelled ? '' : ` The needs-review label is not on it (gh pr edit exit=${pr.labelCode}); add it there.`;
+      notes.push(`A repair waits for review: ${pr.url} (${pr.why}). It changes ${changed.join(', ')}. ${judgedSound}${unlabelled}`);
       return undefined;
     }
     log('repair', `${branch} merged in ${pr.url}`);
@@ -1164,9 +1167,9 @@ export async function runRefresh(deps = {}) {
       const heldAt = await commitOf(held);
       const back = await git(['restore', `--source=${held}`, '--worktree', '--', ...outputs]);
       if (back.code) { failTail(back); log('repair', `failed: ${held}'s outputs are not put back (exit=${back.code}); they wait there`); return null; }
-      if (heldBranches.includes(held)) heldBranches.splice(heldBranches.indexOf(held), 1);
       const again = await settle(outputs);
-      if (again.fixed && !heldBranches.includes(held)) await git(['update-ref', '-d', `refs/heads/${held}`, heldAt]);
+      const landed = again.fixed && !(await git(['diff', '--quiet', heldAt, 'HEAD', '--', ...outputs])).code;
+      if (landed && !(await git(['update-ref', '-d', `refs/heads/${held}`, heldAt])).code) heldBranches.splice(heldBranches.indexOf(held), 1);
       return again;
     }
     return settle([]);

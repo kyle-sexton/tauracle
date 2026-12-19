@@ -1051,6 +1051,14 @@ for (const [name, opts, why] of [
   });
 }
 
+test('a repair whose needs-review label is not added says so in the log and on the issue', async (t) => {
+  const { deps, calls } = brokenBuild(t, { out: { 'gh run view': 'failure rrr0000\n' }, fail: { 'gh pr edit': 1 } });
+  const { lines } = await runRefresh(deps);
+  assert.ok(lines.some((l) => / repair label create needs-review exit=0$/.test(l)), lines.join('\n'));
+  assert.ok(lines.some((l) => / repair pr edit --add-label needs-review exit=1$/.test(l)), lines.join('\n'));
+  assert.match(alertOf(calls), /A repair waits for review: https:\/\/github\.example\/pull\/9 \(the online tests did not pass\)\..* The needs-review label is not on it \(gh pr edit exit=1\); add it there\./);
+});
+
 for (const [name, opts, why] of [
   ['npm test still fails on it', { fail: { 'npm test repair': 1 } }, /npm test fails on it/],
   ['its build fails', { fail: { 'route.mjs': (cwd) => (cwd.endsWith('-repair') ? 1 : 0) } }, /node tools\/route\.mjs fails on it/],

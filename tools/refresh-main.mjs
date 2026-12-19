@@ -85,18 +85,21 @@ export async function publish({ git, gh, log, sleep, base, sha, branch, date, da
 }
 
 /** Opens a pull request of the repair already pushed to `branch` at `sha`, labelled REPAIR_LABEL, and squash-merges it
- *  once the online tests pass on that very commit. { url, merged: true }; { url, merged: false, why } when it stays open
- *  for a person, labelled REVIEW_LABEL too; { why } when no pull request opened. */
-export async function proposeRepair({ gh, sleep, base, branch, sha, title, body }) {
+ *  once the online tests pass on that very commit. { url, merged: true }; { url, merged: false, why, labelled, labelCode }
+ *  when it stays open for a person, labelled REVIEW_LABEL too unless gh refused (labelCode its exit); { why } when no pull
+ *  request opened. */
+export async function proposeRepair({ gh, log, sleep, base, branch, sha, title, body }) {
   await gh(['label', 'create', REPAIR_LABEL, '--color', '5319E7', '--description', 'A nightly repair of code the run merges itself once it is judged sound and the online tests pass', '--force']);
   const created = await gh(['pr', 'create', '--base', base, '--head', branch, '--label', REPAIR_LABEL, '--title', title, '--body', body]);
   const url = lines(created).find((l) => l.startsWith('https://'));
   if (created.code || !url) return { why: `no pull request for ${branch} (exit=${created.code}) ${lastLine(created)}` };
   const why = await mergeOnPass({ gh, sleep, url, branch, sha });
   if (!why) return { url, merged: true };
-  await gh(['label', 'create', REVIEW_LABEL, '--color', 'FBCA04', '--description', 'A nightly repair the run could not merge, which a person reviews and merges', '--force']);
-  await gh(['pr', 'edit', url, '--add-label', REVIEW_LABEL]);
-  return { url, merged: false, why };
+  const made = await gh(['label', 'create', REVIEW_LABEL, '--color', 'FBCA04', '--description', 'A nightly repair the run could not merge, which a person reviews and merges', '--force']);
+  log('repair', `label create ${REVIEW_LABEL} exit=${made.code}`);
+  const labelled = await gh(['pr', 'edit', url, '--add-label', REVIEW_LABEL]);
+  log('repair', `pr edit --add-label ${REVIEW_LABEL} exit=${labelled.code}`);
+  return { url, merged: false, why, labelled: !labelled.code, labelCode: labelled.code };
 }
 
 /** Waits for the online tests of pull request `url` on `sha`, the head of `branch`, then squash-merges it at that very
