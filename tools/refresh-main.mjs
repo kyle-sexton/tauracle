@@ -1,4 +1,5 @@
 export const DATA_LABEL = 'nightly-data';
+export const REPAIR_LABEL = 'nightly-repair';
 export const REVIEW_LABEL = 'needs-review';
 const WORKFLOW = 'test';
 const SECOND = 1000;
@@ -22,10 +23,11 @@ export function parseRaw(text) {
 }
 
 /** The run's own open data pull requests into `base` ([{ number, branch }]): a refresh/ branch of this repository,
- *  labelled DATA_LABEL and not REVIEW_LABEL; null when gh cannot list them. No other pull request is ever touched. */
+ *  labelled DATA_LABEL and neither REVIEW_LABEL nor REPAIR_LABEL; null when gh cannot list them. No other pull request
+ *  is ever touched. */
 export async function openPulls({ gh, base }) {
   const r = await gh(['pr', 'list', '--label', DATA_LABEL, '--state', 'open', '--base', base, '--json', 'number,isCrossRepository,headRefName,labels',
-    '--jq', `.[] | select(.isCrossRepository | not) | select(.headRefName | startswith("refresh/")) | select([.labels[].name] | index("${REVIEW_LABEL}") | not) | "\\(.number) \\(.headRefName)"`]);
+    '--jq', `.[] | select(.isCrossRepository | not) | select(.headRefName | startswith("refresh/")) | select([.labels[].name] | (index("${REVIEW_LABEL}") or index("${REPAIR_LABEL}")) | not) | "\\(.number) \\(.headRefName)"`]);
   if (r.code) return null;
   return lines(r).map((l) => { const [number, branch] = l.split(' '); return { number, branch }; });
 }
@@ -76,23 +78,40 @@ export async function publish({ git, gh, log, sleep, base, sha, branch, date, da
   log('publish', `opened ${url} with ${files.length} changed file(s)`);
   await closePulls({ gh, pulls: older, comment: `${url} holds these changes too.` });
 
-  const id = await testRun({ gh, sleep, branch, sha });
-  if (!id) return held('the online tests did not start', url);
-  await gh(['run', 'watch', id, '--interval', WATCH_SECONDS, '--exit-status'], { timeout: CHECKS_MS });
-  const result = await gh(['run', 'view', id, '--json', 'conclusion,headSha', '--jq', '.conclusion + " " + .headSha']);
-  if (result.code || result.stdout.trim() !== `success ${sha}`) return held('the online tests did not pass', url);
-  const merged = await gh(['pr', 'merge', url, '--squash', '--delete-branch', '--match-head-commit', sha]);
-  if (merged.code) return held(`the merge was refused (exit=${merged.code}) ${lastLine(merged)}`, url);
+  const why = await mergeOnPass({ gh, sleep, url, branch, sha });
+  if (why) return held(why, url);
   log('publish', `merged ${url}`);
   return { outcome: 'merged', url };
 }
 
-/** Opens a pull request of the repair already pushed to `branch`, for a person to review and merge: { url } or { why }. */
-export async function proposeRepair({ gh, base, branch, title, body }) {
-  await gh(['label', 'create', REVIEW_LABEL, '--color', 'FBCA04', '--description', 'A nightly repair of code, which a person reviews and merges', '--force']);
-  const created = await gh(['pr', 'create', '--base', base, '--head', branch, '--label', REVIEW_LABEL, '--title', title, '--body', body]);
+/** Opens a pull request of the repair already pushed to `branch` at `sha`, labelled REPAIR_LABEL, and squash-merges it
+ *  once the online tests pass on that very commit. { url, merged: true }; { url, merged: false, why, labelled, labelCode }
+ *  when it stays open for a person, labelled REVIEW_LABEL too unless gh refused (labelCode its exit); { why } when no pull
+ *  request opened. */
+export async function proposeRepair({ gh, log, sleep, base, branch, sha, title, body }) {
+  await gh(['label', 'create', REPAIR_LABEL, '--color', '5319E7', '--description', 'A nightly repair of code the run merges itself once it is judged sound and the online tests pass', '--force']);
+  const created = await gh(['pr', 'create', '--base', base, '--head', branch, '--label', REPAIR_LABEL, '--title', title, '--body', body]);
   const url = lines(created).find((l) => l.startsWith('https://'));
-  return created.code || !url ? { why: `no pull request for ${branch} (exit=${created.code}) ${lastLine(created)}` } : { url };
+  if (created.code || !url) return { why: `no pull request for ${branch} (exit=${created.code}) ${lastLine(created)}` };
+  const why = await mergeOnPass({ gh, sleep, url, branch, sha });
+  if (!why) return { url, merged: true };
+  const made = await gh(['label', 'create', REVIEW_LABEL, '--color', 'FBCA04', '--description', 'A nightly repair the run could not merge, which a person reviews and merges', '--force']);
+  log('repair', `label create ${REVIEW_LABEL} exit=${made.code}`);
+  const labelled = await gh(['pr', 'edit', url, '--add-label', REVIEW_LABEL]);
+  log('repair', `pr edit --add-label ${REVIEW_LABEL} exit=${labelled.code}`);
+  return { url, merged: false, why, labelled: !labelled.code, labelCode: labelled.code };
+}
+
+/** Waits for the online tests of pull request `url` on `sha`, the head of `branch`, then squash-merges it at that very
+ *  commit: null, or why it did not merge. */
+async function mergeOnPass({ gh, sleep, url, branch, sha }) {
+  const id = await testRun({ gh, sleep, branch, sha });
+  if (!id) return 'the online tests did not start';
+  await gh(['run', 'watch', id, '--interval', WATCH_SECONDS, '--exit-status'], { timeout: CHECKS_MS });
+  const result = await gh(['run', 'view', id, '--json', 'conclusion,headSha', '--jq', '.conclusion + " " + .headSha']);
+  if (result.code || result.stdout.trim() !== `success ${sha}`) return 'the online tests did not pass';
+  const merged = await gh(['pr', 'merge', url, '--squash', '--delete-branch', '--match-head-commit', sha]);
+  return merged.code ? `the merge was refused (exit=${merged.code}) ${lastLine(merged)}` : null;
 }
 
 async function testRun({ gh, sleep, branch, sha }) {

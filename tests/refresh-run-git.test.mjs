@@ -80,7 +80,7 @@ async function checkout(t, does) {
     const headOf = (p) => gitIn(origin, 'rev-parse', `refs/heads/${p.branch}`);
     if (what === 'pr' && verb === 'list') {
       if (does.listFails) return { ...OK, code: 1, stderr: 'no list today' };
-      const own = (q) => q.open && q.branch.startsWith('refresh/') && q.labels.includes('nightly-data') && !q.labels.includes('needs-review');
+      const own = (q) => q.open && q.branch.startsWith('refresh/') && q.labels.includes('nightly-data') && !q.labels.some((l) => ['needs-review', 'nightly-repair'].includes(l));
       return ok(pulls.filter(own).map((q) => `${q.number} ${q.branch}`).join('\n'));
     }
     if (what === 'pr' && verb === 'create' && does.createFails) return { ...OK, code: 1, stderr: 'no pull request today' };
@@ -194,27 +194,125 @@ async function person(c, files) {
   await c.gitIn(dir, 'push', '-q');
 }
 
-test('a sound repair goes to a needs-review pull request on origin\'s main, and main here keeps the last good build', async (t) => {
+test('a sound repair is squash-merged into origin\'s main once its online tests pass; with the game started meanwhile, main here takes it at the next sync', async (t) => {
+  let [fixed, playing] = [false, false];
   const does = {
-    npm: (main) => (main ? failing('T one') : OK),
+    npm: (main) => (main && !fixed ? failing('T one') : OK),
     repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+    onMerged: async () => { fixed = true; playing = true; },
   };
   const c = await checkout(t, does);
   await person(c, { 'tools/other.mjs': '// theirs\n' });
-  const before = await mainHead(c);
-  const { code, issue, log } = await c.night('2026-12-04');
+  const { code, issue, log } = await c.night('2026-12-04', '05:00', { game: () => playing });
   assert.equal(code, 1, log);
-  assert.deepEqual([await c.head(), await c.git('status', '--porcelain'), read(`${c.repo}/tools/route.mjs`), c.build()], [before, '', '// v0\n', OLD]);
   const [pr] = c.pulls;
-  assert.deepEqual([c.pulls.length, pr.open, pr.labels, pr.branch], [1, true, ['needs-review'], 'refresh/2026-12-04-repair'], log);
-  const tip = `${pr.branch}`;
-  assert.deepEqual([await c.gitIn(c.origin, 'show', `${tip}:tools/route.mjs`), await c.gitIn(c.origin, 'rev-parse', `${tip}^`)], ['// v1', await mainHead(c)], 'the repair alone, on origin\'s main');
-  assert.equal(await c.gitIn(c.origin, 'show', `${tip}:tools/other.mjs`), '// theirs');
-  assert.match(issue, /A repair waits for review: https:\/\/github\.example\/pull\/1 \(tools\/route\.mjs\)/);
-  assert.ok(!c.calls.some((x) => x.startsWith('gh pr merge')), c.calls.join('\n'));
-  assert.equal(await c.onMain('tools/route.mjs'), '// v0');
+  assert.deepEqual([c.pulls.length, pr.open, pr.labels, pr.branch], [1, false, ['nightly-repair'], 'refresh/2026-12-04-repair'], log);
+  assert.deepEqual([await c.onMain('tools/route.mjs'), await c.onMain('tools/other.mjs')], ['// v1', '// theirs']);
+  assert.ok(c.calls.some((x) => /^gh pr merge https:\/\/github\.example\/pull\/1 --squash --delete-branch --match-head-commit [0-9a-f]{40}/.test(x)), c.calls.join('\n'));
+  assert.deepEqual([await c.head(), await c.git('status', '--porcelain'), read(`${c.repo}/tools/route.mjs`), c.build()], [await c.gitIn(c.origin, 'rev-parse', 'main^'), '', '// v0\n', OLD], 'nothing of it lands here under the running game');
+  assert.match(issue, /A repair merged: https:\/\/github\.example\/pull\/1 \(tools\/route\.mjs\)\. A second claude judged it sound: fine/);
+  assert.deepEqual([await onlyBranches(c), await c.git('branch', '--list', 'refresh/*-repair*')], [['main'], '']);
   assert.deepEqual((await c.git('worktree', 'list')).split('\n').length, 1, 'its worktree is gone');
+  playing = false;
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 0, second.log);
+  assert.deepEqual([await c.head(), read(`${c.repo}/tools/route.mjs`)], [await mainHead(c), '// v1\n']);
 });
+
+test('a repair merged with the game closed comes here in the same run, and the night\'s data, built and tested again, still reaches main', async (t) => {
+  let fixed = false;
+  const does = {
+    npm: (main) => (main && !fixed ? failing('T one') : OK),
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+    onMerged: async () => { fixed = true; },
+  };
+  const c = await checkout(t, does);
+  edited(c, '{"1":{}}\n');
+  const { code, issue, log } = await c.night('2026-12-04');
+  assert.equal(code, 0, log);
+  assert.deepEqual([await c.onMain('tools/route.mjs'), await c.onMain(QUESTS)], ['// v1', '{"1":{}}']);
+  assert.deepEqual(c.pulls.map((p) => [p.labels, p.open]), [[['nightly-repair'], false], [['nightly-data'], false]]);
+  assert.deepEqual([await c.head(), await c.git('status', '--porcelain'), read(`${c.repo}/tools/route.mjs`)], [await mainHead(c), '', '// v1\n']);
+  assert.deepEqual(c.build(), ['new', 'new', 'old']);
+  assert.equal(await c.git('branch', '--list', 'refresh/*'), '', 'no held branch is left');
+  assert.match(issue, /A repair merged: https:\/\/github\.example\/pull\/1 \(tools\/route\.mjs\)/);
+});
+
+const HELD = 'refresh/2026-12-04-data';
+
+test('outputs held for a merged repair stay on their branch when the rebuilt night cannot commit them', async (t) => {
+  let fixed = false;
+  const c = await checkout(t, {
+    npm: (main) => (main && !fixed ? failing('T one') : OK),
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+    onMerged: async () => { fixed = true; write(`${c.base}/hooks/pre-commit`, '#!/bin/sh\necho "hook: refused"\nexit 1\n'); },
+  });
+  edited(c, '{"1":{}}\n');
+  const { issue, log } = await c.night('2026-12-04');
+  assert.equal(await c.onMain(QUESTS), '{}', log);
+  assert.equal(await c.git('show', `${HELD}:${QUESTS}`), '{"1":{}}', log);
+  assert.match(issue, /\*\*Held local branches\*\*.*\n(- `\S+`\n)*- `refresh\/2026-12-04-data`/);
+});
+
+test('a second failure after a merged repair holds its outputs on a new branch and keeps the first', async (t) => {
+  let first;
+  const c = await checkout(t, {
+    npm: (main) => (main ? failing('T one') : OK),
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+    onMerged: async () => { first = await c.git('rev-parse', HELD); },
+  });
+  edited(c, '{"1":{}}\n');
+  const { issue, log } = await c.night('2026-12-04');
+  const branches = (await c.git('branch', '--list', '--format=%(refname:short)', 'refresh/*-data*')).split('\n').sort();
+  assert.deepEqual(branches, [HELD, `${HELD}-2`], log);
+  assert.equal(await c.git('rev-parse', HELD), first, 'the first held commit is not overwritten');
+  assert.equal(await c.git('show', `${HELD}-2:${QUESTS}`), '{"1":{}}');
+  assert.match(issue, /- `refresh\/2026-12-04-data`\n- `refresh\/2026-12-04-data-2`/, log);
+});
+
+test('outputs held when the game starts as the repair merges stay held and listed; the next night syncs, builds and publishes the data', async (t) => {
+  let [fixed, playing] = [false, false];
+  const c = await checkout(t, {
+    npm: (main) => (main && !fixed ? failing('T one') : OK),
+    repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+    onMerged: async () => { fixed = true; playing = true; },
+  });
+  const before = await c.head();
+  edited(c, '{"1":{}}\n');
+  const first = await c.night('2026-12-04', '05:00', { game: () => playing });
+  assert.deepEqual([await c.head(), read(`${c.repo}/tools/route.mjs`), c.build(), await c.onMain(QUESTS)], [before, '// v0\n', OLD, '{}'], first.log);
+  assert.equal(await c.git('show', `${HELD}:${QUESTS}`), '{"1":{}}');
+  assert.match(first.issue, /\*\*Held local branches\*\*.*\n(- `\S+`\n)*- `refresh\/2026-12-04-data`/);
+  playing = false;
+  edited(c, '{"1":{}}\n');
+  const second = await c.night('2026-12-05');
+  assert.equal(second.code, 0, second.log);
+  assert.deepEqual([await c.onMain(QUESTS), await c.head(), read(`${c.repo}/tools/route.mjs`)], ['{"1":{}}', await mainHead(c), '// v1\n']);
+});
+
+for (const [name, given, why] of [
+  ['its online tests fail', { checks: () => 'failure' }, 'the online tests did not pass'],
+  ['its online tests never start', { checks: () => null }, 'the online tests did not start'],
+  ['GitHub refuses its merge', { mergeRefused: true }, 'the merge was refused'],
+]) {
+  test(`a sound repair waits for review when ${name}: labelled needs-review, left open and named on the issue`, async (t) => {
+    const does = {
+      npm: (main) => (main ? failing('T one') : OK),
+      repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
+      ...given,
+    };
+    const c = await checkout(t, does);
+    const before = await c.head();
+    const { code, issue, log } = await c.night('2026-12-04');
+    assert.equal(code, 1, log);
+    const [pr] = c.pulls;
+    assert.deepEqual([c.pulls.length, pr.open, pr.labels], [1, true, ['nightly-repair', 'needs-review']], log);
+    assert.equal(await c.gitIn(c.origin, 'show', `${pr.branch}:tools/route.mjs`), '// v1');
+    assert.deepEqual([await c.onMain('tools/route.mjs'), await c.head(), c.build()], ['// v0', before, OLD]);
+    assert.ok(issue.includes(`A repair waits for review: https://github.example/pull/1 (${why}`), issue);
+    assert.match(issue, /\*\*Failed steps:\*\* .*repair/);
+  });
+}
 
 test('a refused merge under newer commits keeps the run stopped until a person merges it through a pull request or removes it', async (t) => {
   const c = await checkout(t, {});
@@ -333,7 +431,7 @@ test('the repair sees the facts of the research and none of its page text, and i
   assert.doesNotMatch(seen.join('\n'), /PAGE TEXT/);
   for (const text of seen.slice(0, 2)) assert.deepEqual(JSON.parse(text).talents, FACTS.talents);
   const [pr] = c.pulls;
-  assert.deepEqual([pr?.labels, await c.gitIn(c.origin, 'show', `${pr?.branch}:tools/route.mjs`)], [['needs-review'], '// v1'], log);
+  assert.deepEqual([pr?.labels, await c.onMain('tools/route.mjs')], [['nightly-repair'], '// v1'], log);
   assert.match(await c.onOrigin(RESEARCH), /PAGE TEXT/);
   assert.deepEqual((await c.git('worktree', 'list')).split('\n').length, 1, 'its worktree is gone');
 });
@@ -573,16 +671,18 @@ test('open pull requests gh cannot list keep the data off main, so none is opene
   assert.equal(await c.onMain(QUESTS), '{"1":{}}');
 });
 
-test('only the run\'s own data pull requests are closed, never a repair waiting for review or a person\'s', async (t) => {
+test('only the run\'s own data pull requests are closed, never a repair, one waiting for review, or a person\'s', async (t) => {
   const does = { checks: () => 'failure' };
   const c = await checkout(t, does);
-  for (const [branch, labels] of [['refresh/2026-12-01-repair', ['needs-review']], ['feat/mine', ['nightly-data']], ['refresh/2026-12-02-0500', ['nightly-data']]]) {
+  for (const [branch, labels] of [
+    ['refresh/2026-12-01-repair', ['nightly-repair', 'needs-review']], ['refresh/2026-12-02-repair', ['nightly-repair']], ['feat/mine', ['nightly-data']], ['refresh/2026-12-02-0500', ['nightly-data']],
+  ]) {
     await c.gitIn(c.origin, 'branch', branch, 'main');
     c.pulls.push({ number: c.pulls.length + 1, branch, labels, open: true, url: `https://github.example/pull/${c.pulls.length + 1}` });
   }
   edited(c, '{"1":{}}\n');
   await c.night('2026-12-04');
-  assert.deepEqual(c.pulls.map((p) => p.open), [true, true, false, true]);
+  assert.deepEqual(c.pulls.map((p) => p.open), [true, true, true, false, true]);
 });
 
 test('a pull request lists the files its commits change, not what main got since', async (t) => {
