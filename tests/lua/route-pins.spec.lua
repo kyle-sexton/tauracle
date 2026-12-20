@@ -113,8 +113,6 @@ describe("The route layer", function()
     expect(drawn.route).to_equal({})
   end)
 
-  -- The class quest left for later (RoutePort.Priority on the classQuests choice On the way): a dim pin at its giver on
-  -- the world map, beside the step's; gone once none waits or with the switch off.
   it("marks the class quest left for later, and clears it with none left or the switch off", function()
     local later = { questId = 1688, questName = "Surena Caledon", zone = "Stormwind City", point = { uiMapId = 1453, x = 0.3, y = 0.7 },
       more = 0, text = "Later: class quest Surena Caledon (Stormwind City)" }

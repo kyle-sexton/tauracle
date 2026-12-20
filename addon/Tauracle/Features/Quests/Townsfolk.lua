@@ -11,8 +11,6 @@ local _, ns = ...
 local api = ns.ClientApi
 
 local TRACKING = "Interface\\Minimap\\Tracking\\"
--- In display order. flag: the NPC flag (LibQuestieDB.Enum.npcFlags); object: the object name; legacy: one the old
--- "townsfolkPins" switch covered.
 local KINDS = {
   { id = "mailbox", setting = "mapMailbox", label = "Mailbox", icon = TRACKING .. "Mailbox", object = "Mailbox" },
   { id = "innkeeper", setting = "mapInnkeeper", label = "Innkeeper", icon = TRACKING .. "Innkeeper", flag = "INNKEEPER", legacy = true },
@@ -28,7 +26,6 @@ local KINDS = {
   { id = "spiritHealer", setting = "mapSpiritHealer", label = "Spirit healer", icon = "Interface\\Icons\\Spell_Holy_Resurrection", flag = "SPIRIT_HEALER" },
   { id = "battlemaster", setting = "mapBattlemaster", label = "Battlemaster", icon = TRACKING .. "BattleMaster", flag = "BATTLEMASTER" },
 }
--- The trainers' sub-names by profession skill line (Spells.lua SkillRank), and the ones anyone may learn.
 local PROFESSIONS = {
   [171] = { "Alchem" }, [164] = { "Blacksmith" }, [333] = { "Enchant" }, [202] = { "Engineer" }, [182] = { "Herbalis" },
   [165] = { "Leatherwork" }, [186] = { "Mining", "Miner" }, [393] = { "Skinn" }, [197] = { "Tailor" },
@@ -67,7 +64,6 @@ function Townsfolk.SupplyVendors(list, level)
   return out
 end
 
--- The NPCs by flag and the mailboxes, read once: the NPC and object tables are long.
 local byFlag, objects
 local function people()
   if byFlag then return byFlag end
@@ -84,7 +80,6 @@ local function things()
   return objects
 end
 
--- Whether an NPC of a flag kind is one this character's pins of that kind show.
 local function fits(kind, npc)
   if kind.id == "goods" then return has(npc.subName, GOODS) end
   if kind.id == "stableMaster" then return api.PlayerClass() == "HUNTER" end
@@ -176,7 +171,6 @@ end
 local refresh = api.Protect("townsfolk pins", function() Townsfolk:Refresh() end)
 for _, event in ipairs({ "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" }) do ns.Events:On(event, refresh) end
 ns.Events:On("PLAYER_LOGIN", api.Protect("townsfolk migrate", Townsfolk.Migrate))
--- The first read walks every NPC; it waits until the login burst has passed.
 ns.Events:On("PLAYER_ENTERING_WORLD", function() api.After(5, refresh) end)
 for _, kind in ipairs(KINDS) do ns.Features:OnChange(kind.setting, refresh) end
 ns.Features:OnChange("mapServicesWorld", refresh)

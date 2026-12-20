@@ -44,11 +44,6 @@ local function bindHere(offered)
   end
 end
 
--- The flight the route wants now: the first `.fly` of the current part (the guide's step and the hint steps RestedXP
--- keeps active with it) not taken yet, as the taxi name (or part of it) to fly to, the element (the key it is done once
--- under) and the step. Only the guide's own `.fly` (RestedXP's): never for a stop Tauracle put ahead of the guide
--- (a training stop, class quest, turn-in or flight path) nor for a planned travel leg. Also returns why there is none:
--- "inserted" or "no-fly".
 local function wanted()
   local route = ns.Facade.Route
   local window, ctx, _, current
@@ -125,9 +120,6 @@ end
 
 ns.Events:On("GOSSIP_CLOSED", function() cycle = {} end)
 
--- Flights:Read (Features/Travel/Flights.lua, loaded first) has read this map's paths before this runs. Each opening
--- of the flight map with the switch on journals `route-fly`: the node flown to and the step's `.fly` that asked for it,
--- or why no flight was taken ("inserted", "no-fly", "no-node"); a flight taken is named on the step frame until landing.
 ns.Events:On("TAXIMAP_OPENED", function()
   if not Automation:On("fly") then return end
   local location, element, step, why = wanted()

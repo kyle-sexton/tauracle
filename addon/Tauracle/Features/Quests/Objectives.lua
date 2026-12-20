@@ -63,7 +63,6 @@ local function names(list)
   return table.concat(out, ", ") .. (#list > 2 and (" + " .. (#list - 2) .. " more") or "")
 end
 
--- Whether a source's name is the objective's own (an item looted from an object of the same name): naming it says nothing.
 local function repeats(name, o)
   local said = name and string.lower(name)
   return said ~= nil and (said == (o.name and string.lower(o.name)) or said == (o.text and string.lower(o.text)))
@@ -122,8 +121,6 @@ local function tipLines(q, o)
   return lines
 end
 
--- A quest log line or an objective's name as words to compare: lower case, without the progress ("Raptor slain: 2/6"
--- -> "raptor").
 local function words(text)
   text = string.lower(text or "")
   text = string.gsub(text, "%s*:%s*%d+%s*/%s*%d+%s*$", "")
@@ -156,8 +153,6 @@ function Objectives.GameIndexes(objectives, lines)
   return out
 end
 
--- The quest log lines of a quest; none where the client cannot read them, which leaves the data's order and is
--- journaled once a session.
 local unread = false
 local function logLines(questId)
   local ok, lines = pcall(api.QuestObjectives, questId)
@@ -416,7 +411,6 @@ ns.Features:OnChange("questObjectivesAll", refresh)
 ns.Events:On("PLAYER_LOGIN", function()
   local route = ns.Facade.Route
   if route and route.OnStep then route:OnStep(refresh) end
-  -- HereBeDragons places the pins as the map opens; count them a moment later.
   if api.WatchWorldMap then
     local check = api.Protect("objective pins shown", function(uiMapId) Objectives:CheckShown(uiMapId) end)
     api.WatchWorldMap(function(uiMapId) api.After(0.5, function() check(uiMapId) end) end)

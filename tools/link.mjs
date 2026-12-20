@@ -1,4 +1,12 @@
-import { existsSync, lstatSync, readdirSync, readlinkSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readlinkSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { addonRoot as defaultAddonRoot, loadConfig } from './config.mjs';
 
@@ -6,7 +14,9 @@ function linksTo(dest, source) {
   if (!isLink(dest)) return false;
   const actual = resolve(dirname(dest), readlinkSync(dest));
   const expected = resolve(source);
-  return process.platform === 'win32' ? actual.toLowerCase() === expected.toLowerCase() : actual === expected;
+  return process.platform === 'win32'
+    ? actual.toLowerCase() === expected.toLowerCase()
+    : actual === expected;
 }
 
 /** Folders the tools read at build time that the game must not load (#31 D74). */
@@ -44,9 +54,12 @@ export function createLinks(addonRoot, wowRoot) {
   const rows = checkLinks(addonRoot, wowRoot);
   const foreign = rows.filter((r) => r.status === 'foreign');
   if (foreign.length) {
-    throw new Error(`${foreign.map((r) => r.dest).join(', ')} is not a link to this repository; move it aside first`);
+    throw new Error(
+      `${foreign.map((r) => r.dest).join(', ')} is not a link to this repository; move it aside first`,
+    );
   }
-  for (const r of rows.filter((r) => r.status === 'missing')) symlinkSync(join(addonRoot, r.name), r.dest, 'junction');
+  for (const r of rows.filter((r) => r.status === 'missing'))
+    symlinkSync(join(addonRoot, r.name), r.dest, 'junction');
   for (const name of BUILD_INPUTS) {
     const dest = join(wowRoot, 'Interface', 'AddOns', name);
     if (linksTo(dest, join(addonRoot, name))) unlinkSync(dest);
@@ -56,7 +69,9 @@ export function createLinks(addonRoot, wowRoot) {
 
 if (import.meta.main) {
   const { wowRoot } = loadConfig();
-  const rows = process.argv.includes('--check') ? checkLinks(defaultAddonRoot, wowRoot) : createLinks(defaultAddonRoot, wowRoot);
+  const rows = process.argv.includes('--check')
+    ? checkLinks(defaultAddonRoot, wowRoot)
+    : createLinks(defaultAddonRoot, wowRoot);
   for (const r of rows) console.log(`${r.name} ${r.status} ${r.dest}`);
   process.exitCode = rows.every((r) => r.status === 'ok') ? 0 : 1;
 }

@@ -226,8 +226,6 @@ local function progressed(q)
   return p and (p.done or 0) > 0 and string.format("%d/%d done", p.done, p.of or 0) or nil
 end
 
--- Why a quest the triage would abandon is worth finishing on the way: its open objectives (`near`) or its turn-in
--- (`endNear`) within the route's turn-in detour of the next steps; nil when neither is.
 local function onTheWay(q)
   local what = (q.near and q.endNear and "its objectives and turn-in are") or (q.near and "its objectives are")
     or (q.endNear and "its turn-in is")

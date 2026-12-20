@@ -16,7 +16,6 @@ local function has(lines, needle)
   return false
 end
 
--- Each credit the licences and the owner's credits decision ask for: who, and the licence or the visible link.
 local CREDITS = {
   { "Tauracle", "GPL-3.0" },
   { "QuestieDB", "Questie team" }, { "QuestieDB", "GPL-3.0" },

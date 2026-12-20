@@ -36,14 +36,12 @@ local function sated()
   return s, path
 end
 
--- The plan's buffs as TAUR_Buff's {buff} resolves them: { line, why, id } (Service.lua NextBuff).
 local function nextBuff()
   local line, why, id = CS.NextBuff(ns.Plan:Get().buffs, { known = api.KnowsSpell, spellName = api.SpellName,
     units = api.BuffUnits, hasAura = api.UnitHasAura })
   return { line = line, why = why, id = id }
 end
 
--- The health (food) and mana (drink) missing, each nil while the game hides it (Forever does, out of combat too).
 local function missing()
   local health, maxHealth, healthHidden = api.PlayerHealth()
   local mana, maxMana, manaHidden = api.PlayerMana()
@@ -51,7 +49,6 @@ local function missing()
     drink = not manaHidden and mana and maxMana and maxMana > 0 and math.max(0, maxMana - mana) or nil }
 end
 
--- The vendored food and drink lists (Questie's townsfolk lists), the last resort for telling food from drink.
 local function supplies() return ns.QuestiePolicy and ns.QuestiePolicy.supplies end
 
 local function env()
@@ -61,8 +58,6 @@ local function env()
     sated = sated(), buff = nextBuff(), missing = missing(), supplies = supplies() }
 end
 
--- What TAUR_EatDrink would eat and drink now, whatever health and mana are: { food, drink } of { name, restore }
--- (Service.lua Choose over the plan's ids and the vendored lists), and the missing amounts it chose by.
 local function picks()
   local body, out, need = "", {}, missing()
   for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == "TAUR_EatDrink" then body = m.body or "" end end
@@ -113,7 +108,6 @@ function CS:Read()
     diff = self.Diff(wanted, current, macros.free + #obsolete, state().icons) }
 end
 
--- The slots the bar layout gives the plan's macros (name -> { slot }), none without its roles.
 local function allowed()
   local layout, roles = ns.Facade.BarLayout, ns.GeneratedPlan and ns.GeneratedPlan.barRoles
   if not (layout and roles) then return {} end
@@ -122,13 +116,10 @@ local function allowed()
   return layout.MacroSlots(roles, api.PlayerClass(), plan, api.KnowsSpell, CS.DroppedForms(plan, forms))
 end
 
--- A slot's label, with this character's class pages from the plan's bar roles ("Battle Stance bar 1").
 local function slotLabel(slot)
   return CS.SlotLabel(slot, CS.ClassPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()))
 end
 
--- The bars as Layout reads them: each slot's action, each macro's slots, the pages each macro takes and the
--- slots the bar layout gives each macro.
 local function bars()
   local actions, slots = {}, {}
   for slot = 1, 120 do
@@ -159,8 +150,6 @@ end
 
 local function keyOf(m) return CS.KeyOf(m, ns.Settings) end
 
--- The key Tauracle last bound each macro to (name -> key). A character set up before it was kept counts each macro
--- that is on its key now as bound there by Tauracle.
 local function boundKeys(read)
   local s = state()
   if s.bound == nil then
@@ -175,9 +164,6 @@ local function boundKeys(read)
   return s.bound
 end
 
--- The offer: the macros to create (and, the whole setup the first time or asked again, every wanted one), the
--- unused ones to delete, their slots and keys (with `keys`, a key setting changed: every macro's key).
--- editsPending: the edits wait for this confirm (a character that never confirmed); after it, sync makes them.
 local function offerFor(read, whole, editsPending, keys)
   local names, list = {}, {}
   local function add(name)
@@ -192,7 +178,6 @@ local function offerFor(read, whole, editsPending, keys)
   local isNew, isEdit = {}, {}
   for _, m in ipairs(read.diff.create) do isNew[m.name] = true end
   for _, m in ipairs(read.diff.edit) do isEdit[m.name] = true end
-  -- Only a new macro, an unused one or the whole setup moves anything on the bars: else no slot is read.
   if not whole and not keys and #read.diff.create == 0 and #read.obsolete == 0 then
     return { names = names, list = list, isNew = isNew, isEdit = isEdit, obsolete = read.obsolete, whole = whole, empty = true }
   end
@@ -206,7 +191,6 @@ local function offerFor(read, whole, editsPending, keys)
     { keyOf = keyOf, bound = boundKeys(read), keysOf = api.BindingKeys })
   local key = table.concat({ join(list), join(bindings, function(b) return b.key .. "=" .. b.command end),
     join(read.obsolete), join(layout.places, function(p) return p.name .. "@" .. p.slot end) }, "|")
-  -- Nothing to write: no new macro, no edit waiting, nothing to delete, no slot to fill or empty, no key to bind.
   local empty = #read.diff.create == 0 and not (editsPending and #read.diff.edit > 0) and #read.obsolete == 0
     and #layout.places == 0 and #layout.clears == 0 and #bindings == 0
   return { names = names, list = list, isNew = isNew, isEdit = isEdit, layout = layout, bindings = bindings,
@@ -298,7 +282,6 @@ local function snapshot()
   return bars
 end
 
--- Whether the offer's preview showed this slot losing `was` (a drop or a clear): nothing else is cleared.
 local function shown(offer, slot, was)
   local layout = offer.layout or {}
   for _, p in ipairs(layout.places or {}) do if p.drop and p.slot == slot and p.was == was then return true end end
@@ -365,7 +348,6 @@ function CS:Apply(offer)
   s.confirmed, s.declined = true, nil
   s.barsBefore, s.barsAfter = before, snapshot()
   s.bindsBefore, s.bindsAfter = bindsBefore, bindsAfter
-  -- A new setup: Undo puts back only the loot settings its own loot confirm turns on (finish).
   s.lootBefore, s.lootAfter = nil, nil
   return { subject = "setup", data = {
     created = join(created), edits = edits, placed = table.concat(placed, ","), moved = table.concat(moved, ","),
@@ -400,7 +382,6 @@ local function finish(entry)
     if not yes then return journal() end
     ns.CombatQueue:Run(function()
       for _, c in ipairs(CS.LootChanges(api.GetCVar)) do
-        -- Kept for Undo (saved with the character, so a /reload keeps it): each CVar that took the new value.
         if api.SetCVar(c.name, c.value) and c.was ~= nil and api.GetCVar(c.name) == c.value then
           s.lootBefore, s.lootAfter = s.lootBefore or {}, s.lootAfter or {}
           s.lootBefore[c.name], s.lootAfter[c.name] = c.was, c.value
@@ -483,7 +464,6 @@ function CS:SyncVitals()
   if edits > 0 then ns.Journal:Append("combat-setup", "vitals", { edits = edits, edited = edited, health = path.health, mana = path.mana }) end
 end
 
--- The vendor data (QuestieDB through the QuestSource port): a method's value, or nil while it is not loaded.
 local function ask(method, ...)
   local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
   return answer and answer.value, answer and answer.provenance

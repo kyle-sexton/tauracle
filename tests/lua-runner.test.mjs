@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readGlobals } from '../tools/lua.mjs';
 
 test('readGlobals returns the named globals a Lua chunk defines', async () => {
-  const globals = await readGlobals('TauracleJournal = { version = 1, entries = { { kind = "load" } } }', ['TauracleJournal']);
+  const globals = await readGlobals(
+    'TauracleJournal = { version = 1, entries = { { kind = "load" } } }',
+    ['TauracleJournal'],
+  );
   assert.deepEqual(globals, { TauracleJournal: { version: 1, entries: [{ kind: 'load' }] } });
 });
 

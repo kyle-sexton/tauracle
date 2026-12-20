@@ -154,7 +154,6 @@ describe("Fast route service: abandoned quests", function()
 
   it("never counts a quest turned in, or still in the log, as abandoned", function()
     reset(1)
-    -- Quests off the route, so the turn-in kept for the session changes no other case.
     ns.Events:Dispatch("QUEST_TURNED_IN", 9001)
     ns.Events:Dispatch("QUEST_REMOVED", 9001)
     game.log[9002] = true

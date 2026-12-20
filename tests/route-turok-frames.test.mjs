@@ -57,21 +57,31 @@ route.current, route.lastId = nil, false
 holds:Forget()
 __whole = { login = play(45), up = play(46) }`;
 
-test('a level-up and a first look check only a few pulls a frame, and the order once all are checked is the one a single frame gives', skipOpts, async () => {
-  const h = await harness();
-  try {
-    await h.lua.doString(`__done = ${toLua(recordedDone(JSON.parse(readFileSync(TUROK, 'utf8'))))}\n${FRAME_BUDGET_LUA}`);
-    const spread = await globalAsJson(h.lua, '__spread');
-    const whole = await globalAsJson(h.lua, '__whole');
-    for (const when of ['login', 'up']) {
-      const s = spread[when];
-      assert.ok(s.frames > 10, `${when}: the checks take ${s.frames} frames`);
-      assert.ok(s.most <= 5, `${when}: at most 5 checks in one frame (${s.most})`);
-      assert.equal(s.shown, whole[when].shown, `${when}: the step shown in the end`);
-      assert.equal(s.order, whole[when].order, `${when}: the whole order in the end`);
+test(
+  'a level-up and a first look check only a few pulls a frame, and the order once all are checked is the one a single frame gives',
+  skipOpts,
+  async () => {
+    const h = await harness();
+    try {
+      await h.lua.doString(
+        `__done = ${toLua(recordedDone(JSON.parse(readFileSync(TUROK, 'utf8'))))}\n${FRAME_BUDGET_LUA}`,
+      );
+      const spread = await globalAsJson(h.lua, '__spread');
+      const whole = await globalAsJson(h.lua, '__whole');
+      for (const when of ['login', 'up']) {
+        const s = spread[when];
+        assert.ok(s.frames > 10, `${when}: the checks take ${s.frames} frames`);
+        assert.ok(s.most <= 5, `${when}: at most 5 checks in one frame (${s.most})`);
+        assert.equal(s.shown, whole[when].shown, `${when}: the step shown in the end`);
+        assert.equal(s.order, whole[when].order, `${when}: the whole order in the end`);
+      }
+      assert.deepEqual(
+        [...new Set(Object.values(spread.up.steps))],
+        [whole.login.shown],
+        'the step he is on stays up while the new level is checked',
+      );
+    } finally {
+      h.close();
     }
-    assert.deepEqual([...new Set(Object.values(spread.up.steps))], [whole.login.shown], 'the step he is on stays up while the new level is checked');
-  } finally {
-    h.close();
-  }
-});
+  },
+);

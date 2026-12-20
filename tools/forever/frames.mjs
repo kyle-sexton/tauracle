@@ -33,7 +33,8 @@ export function redrawnMaps(frames, places = []) {
     const to = frames?.toMap(id, { x: east, y: south, inst });
     if (!from || !to) continue;
     const shift = [to.x - from.x, from.x * 100, to.y - from.y, from.y * 100];
-    if ([from.x, from.y, to.x - 1, to.y - 1].some((d) => Math.abs(d) * 100 > SAME)) out.set(id, [...shift, []]);
+    if ([from.x, from.y, to.x - 1, to.y - 1].some((d) => Math.abs(d) * 100 > SAME))
+      out.set(id, [...shift, []]);
   }
   for (const p of places) out.get(p.uiMapId)?.[4].push(p.x, p.y);
   return out;
@@ -42,30 +43,47 @@ export function redrawnMaps(frames, places = []) {
 /** redrawnMaps of the client tables tools/forever/db2.mjs last fetched and the sources' places under `root`. */
 const DATA = join(repoRoot, 'data', 'forever');
 
-export const installedFrames = (root = DATA, { rawCacheRoot } = liveOptions()) => loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
+export const installedFrames = (root = DATA, { rawCacheRoot } = liveOptions()) =>
+  loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
 
 export function installedRedrawn(root = DATA, options = undefined) {
   const frames = installedFrames(root, options);
-  return redrawnMaps(frames, frames ? placedBySources(join(root, 'out')).flatMap((r) => r.points) : []);
+  return redrawnMaps(
+    frames,
+    frames ? placedBySources(join(root, 'out')).flatMap((r) => r.points) : [],
+  );
 }
 
 /** The yards across a zone map ({ width, height }) by those client tables, or null. */
-export function installedSizes(root = join(repoRoot, 'data', 'forever'), { rawCacheRoot } = liveOptions()) {
+export function installedSizes(
+  root = join(repoRoot, 'data', 'forever'),
+  { rawCacheRoot } = liveOptions(),
+) {
   const frames = loadUiMapFrames({ db2Dir: join(root, 'out', 'db2'), rawCacheRoot });
   return (uiMapId) => frames?.size(uiMapId) ?? null;
 }
 
 const round2 = (v) => Math.round(v * 100) / 100;
-const toForever = ([sx, ox, sy, oy], p) => ({ uiMapId: p.uiMapId, x: round2(p.x * sx + ox), y: round2(p.y * sy + oy) });
+const toForever = ([sx, ox, sy, oy], p) => ({
+  uiMapId: p.uiMapId,
+  x: round2(p.x * sx + ox),
+  y: round2(p.y * sy + oy),
+});
 
-const distance = (p, points) => Math.min(Infinity, ...points.filter((q) => q.uiMapId === p.uiMapId).map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
+const distance = (p, points) =>
+  Math.min(
+    Infinity,
+    ...points.filter((q) => q.uiMapId === p.uiMapId).map((q) => Math.hypot(q.x - p.x, q.y - p.y)),
+  );
 
 /** The one of `clean` nearest any of `points`. */
-const nearest = (points, clean) => clean.reduce((a, b) => (distance(b, points) < distance(a, points) ? b : a));
+const nearest = (points, clean) =>
+  clean.reduce((a, b) => (distance(b, points) < distance(a, points) ? b : a));
 
 /** Whether a clean place of anything on the map lies at `p`, as near as a page's one decimal tells. */
 const meets = ([, , , , spots = []], p) => {
-  for (let i = 0; i < spots.length; i += 2) if (Math.hypot(spots[i] - p.x, spots[i + 1] - p.y) <= ROUNDED) return true;
+  for (let i = 0; i < spots.length; i += 2)
+    if (Math.hypot(spots[i] - p.x, spots[i + 1] - p.y) <= ROUNDED) return true;
   return false;
 };
 
@@ -81,12 +99,18 @@ function frameOf(p, shifted, map, clean) {
   if (clean.length && Math.min(here, there) > STRAY_RADIUS) return null;
   const met = meets(map, p);
   const spot = met === meets(map, shifted) ? null : met ? 'new' : 'old';
-  const nearer = here <= STRAY_RADIUS && here * 2 < there ? 'new' : there <= STRAY_RADIUS && there * 2 < here ? 'old' : null;
-  return spot && nearer && spot !== nearer ? null : spot ?? nearer;
+  const nearer =
+    here <= STRAY_RADIUS && here * 2 < there
+      ? 'new'
+      : there <= STRAY_RADIUS && there * 2 < here
+        ? 'old'
+        : null;
+  return spot && nearer && spot !== nearer ? null : (spot ?? nearer);
 }
 
 /** The one map all a thing's points were taken on: the one at least MOSTLY times as many settled points are on. */
-const mostly = (old, fresh) => (old >= MOSTLY * Math.max(1, fresh) ? 'old' : fresh >= MOSTLY * Math.max(1, old) ? 'new' : null);
+const mostly = (old, fresh) =>
+  old >= MOSTLY * Math.max(1, fresh) ? 'old' : fresh >= MOSTLY * Math.max(1, old) ? 'new' : null;
 
 /**
  * One source's `points` (map percent) with those still on a zone's Classic Era map put on the new one. `others` are the
@@ -105,10 +129,25 @@ export function withoutEraCopies(points, others, maps) {
     });
     const count = (frame) => read.filter((r) => r.frame === frame).length;
     const whole = mostly(count('old'), count('new'));
-    const stands = ({ p, frame }) => frame === 'new' || (!frame && whole === 'new' && distance(p, clean) <= STRAY_RADIUS);
-    if (clean.length) return [...new Set(read.map((r) => (stands(r) ? r.p : nearest(r.frame ? [r.shifted] : [r.p, r.shifted], clean))))];
-    const copied = ({ p, shifted }) => own.length <= FEW_SPAWNS && distance(shifted, own.filter((q) => q !== p)) <= FRAME_RADIUS;
-    return read.filter((r) => !copied(r)).map((r) => ((whole ?? r.frame) === 'old' ? r.shifted : r.p));
+    const stands = ({ p, frame }) =>
+      frame === 'new' || (!frame && whole === 'new' && distance(p, clean) <= STRAY_RADIUS);
+    if (clean.length)
+      return [
+        ...new Set(
+          read.map((r) =>
+            stands(r) ? r.p : nearest(r.frame ? [r.shifted] : [r.p, r.shifted], clean),
+          ),
+        ),
+      ];
+    const copied = ({ p, shifted }) =>
+      own.length <= FEW_SPAWNS &&
+      distance(
+        shifted,
+        own.filter((q) => q !== p),
+      ) <= FRAME_RADIUS;
+    return read
+      .filter((r) => !copied(r))
+      .map((r) => ((whole ?? r.frame) === 'old' ? r.shifted : r.p));
   });
 }
 
@@ -125,14 +164,22 @@ export function dangersToForever(dangers, spawnsOf, maps) {
   const onMap = (uiMapId, rows) => {
     const map = maps.get(uiMapId);
     if (!map) return rows;
-    const shift = ([x, y]) => { const p = toForever(map, { x: x * 100, y: y * 100 }); return [p.x, p.y].map(share); };
+    const shift = ([x, y]) => {
+      const p = toForever(map, { x: x * 100, y: y * 100 });
+      return [p.x, p.y].map(share);
+    };
     const old = new Set();
     for (const [name, own] of Map.groupBy(rows, (r) => r.name)) {
       const spawns = (spawnsOf(name) ?? []).filter((s) => s.uiMapId === uiMapId);
       if (!spawns.length) continue;
-      const away = (at) => own.map((r) => { const [x, y] = at([r.x, r.y]); return distance({ uiMapId, x: x * 100, y: y * 100 }, spawns); });
+      const away = (at) =>
+        own.map((r) => {
+          const [x, y] = at([r.x, r.y]);
+          return distance({ uiMapId, x: x * 100, y: y * 100 }, spawns);
+        });
       const shifted = away(shift);
-      if (Math.min(...shifted) <= SHIFTED_RADIUS && mean(shifted) < mean(away((p) => p))) old.add(name);
+      if (Math.min(...shifted) <= SHIFTED_RADIUS && mean(shifted) < mean(away((p) => p)))
+        old.add(name);
     }
     return rows.map((r) => {
       if (!old.has(r.name)) return r;
@@ -140,5 +187,10 @@ export function dangersToForever(dangers, spawnsOf, maps) {
       return { ...r, x, y, ...(r.path && { path: r.path.map(shift) }) };
     });
   };
-  return Object.fromEntries(Object.entries(dangers).map(([faction, byMap]) => [faction, Object.fromEntries(Object.entries(byMap).map(([id, rows]) => [id, onMap(Number(id), rows)]))]));
+  return Object.fromEntries(
+    Object.entries(dangers).map(([faction, byMap]) => [
+      faction,
+      Object.fromEntries(Object.entries(byMap).map(([id, rows]) => [id, onMap(Number(id), rows)])),
+    ]),
+  );
 }

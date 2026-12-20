@@ -14,7 +14,6 @@ local ns = __addon_ns
 local api = ns.ClientApi
 local F = ns.Flights
 
--- Each map's world origin and size in yards (x right, y down), all on continent 1.
 local maps = {
   [1441] = { "Thousand Needles", 0, 0, 4400, 2933.33 },
   [1444] = { "Feralas", -10000, 5000, 6950, 4633.33 },
@@ -56,12 +55,10 @@ api.MapToWorld = toWorld
 api.MapName = function(id) return maps[id] and maps[id][1] end
 F.ready = true
 
--- The player `d` yards east of flight master `who` (on continent `inst`, 1 unless given).
 local function beside(who, d, inst)
   return { x = spots[who].x + d, y = spots[who].y, inst = inst or 1 }
 end
 
--- line: the step frame's line, nil when none shows; why: Flights:Nearby's reason.
 local CASES = {
   { name = "Horde, Freewind Post unknown, 35 yd, no step getting it", faction = "Horde", class = "DRUID", at = { "Nyse", 35 },
     line = "Get the flight path: Nyse, Freewind Post (35 yd)", why = "near" },

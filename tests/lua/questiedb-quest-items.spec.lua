@@ -6,9 +6,6 @@
 
 local ns = __addon_ns
 
--- QuestieDB's field shapes (src/meta/questMeta.lua, src/meta/normalize.lua): sourceItemId a number,
--- requiredSourceItems a list, objectives[3] item objectives { itemId, text }, objectives[6] spell objectives
--- { spellId, text, itemId }; item startQuest a quest id.
 local quests = {
   [4763] = { name = "The Blackwood Corrupted", sourceItemId = 12346, requiredSourceItems = { 12346, 12347 },
     objectives = { nil, nil, { { 12347, "Filled Cleansing Bowl" } }, nil, nil, { { 16378, "Cleanse", 12348 } } } },

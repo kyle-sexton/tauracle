@@ -14,7 +14,6 @@ local PROVENANCE = {
   unverified = { sourceId = "RestedXP", trust = "unverified", field = "Dangers" },
 }
 
--- A pin of `layer` as its slice hands it over: with its own lines, or a title and level only.
 local function pin(layer, provenance, own)
   local p = { key = layer .. ":1", point = { uiMapId = 1413, x = 0.5, y = 0.5 }, label = own and "" or "12", title = "Raptor Hunt",
     provenance = provenance, unverified = provenance.trust == "unverified" or nil }

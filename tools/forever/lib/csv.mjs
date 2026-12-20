@@ -29,7 +29,11 @@ export function parseCsv(input) {
     const c = text[i];
     if (quoted) {
       if (c === '"') {
-        if (text[i + 1] === '"') { field += '"'; i += 2; continue; }
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 2;
+          continue;
+        }
         quoted = false;
       } else {
         if (c === '\n') line += 1;
@@ -55,7 +59,10 @@ export function parseCsv(input) {
       i += 1;
     }
   }
-  if (quoted) throw typed('CSV_UNTERMINATED', `quoted field opened on line ${quoteLine} never closes`, { line: quoteLine });
+  if (quoted)
+    throw typed('CSV_UNTERMINATED', `quoted field opened on line ${quoteLine} never closes`, {
+      line: quoteLine,
+    });
   if (start < text.length) endRecord(text.length);
   if (!records.length) return { header: [], rows: [], errors: [] };
   const [head, ...body] = records;
@@ -68,7 +75,9 @@ export function parseCsv(input) {
       continue;
     }
     const values = {};
-    header.forEach((name, k) => { values[name] = r.fields[k]; });
+    header.forEach((name, k) => {
+      values[name] = r.fields[k];
+    });
     rows.push({ values, raw: r.raw });
   }
   return { header, rows, errors };

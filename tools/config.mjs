@@ -12,7 +12,10 @@ export function loadConfig() {
     throw new Error(`missing ${configPath}: copy tauracle.config.example.json and set wowRoot`);
   }
   const config = JSON.parse(readFileSync(configPath, 'utf8'));
-  if (typeof config.wowRoot !== 'string' || !existsSync(join(config.wowRoot, 'Interface', 'AddOns'))) {
+  if (
+    typeof config.wowRoot !== 'string' ||
+    !existsSync(join(config.wowRoot, 'Interface', 'AddOns'))
+  ) {
     throw new Error(`wowRoot in ${configPath} must be the game folder that holds Interface/AddOns`);
   }
   return config;
@@ -33,16 +36,23 @@ export function tocInterface(path = join(addonRoot, 'Tauracle', 'Tauracle.toc'))
  */
 export function checkKnobs(name, section, defaults, extra = {}) {
   if (section == null) return {};
-  if (typeof section !== 'object' || Array.isArray(section)) throw new Error(`${name} in tauracle.config.json must be an object`);
+  if (typeof section !== 'object' || Array.isArray(section))
+    throw new Error(`${name} in tauracle.config.json must be an object`);
   const known = [...Object.keys(defaults), ...Object.keys(extra)];
   for (const [key, value] of Object.entries(section)) {
     const at = `${name}.${key} in tauracle.config.json`;
     if (Object.hasOwn(extra, key)) {
-      if (value != null && typeof value !== extra[key]) throw new Error(`${at} must be a ${extra[key]}, not ${JSON.stringify(value)}`);
+      if (value != null && typeof value !== extra[key])
+        throw new Error(`${at} must be a ${extra[key]}, not ${JSON.stringify(value)}`);
     } else if (!Object.hasOwn(defaults, key)) {
       throw new Error(`${at} is not a setting (${known.join(', ')})`);
-    } else if (typeof value !== typeof defaults[key] || (typeof value === 'number' && !(Number.isFinite(value) && value >= 0))) {
-      throw new Error(`${at} must be a ${typeof defaults[key] === 'number' ? 'number 0 or more' : typeof defaults[key]}, not ${JSON.stringify(value)}`);
+    } else if (
+      typeof value !== typeof defaults[key] ||
+      (typeof value === 'number' && !(Number.isFinite(value) && value >= 0))
+    ) {
+      throw new Error(
+        `${at} must be a ${typeof defaults[key] === 'number' ? 'number 0 or more' : typeof defaults[key]}, not ${JSON.stringify(value)}`,
+      );
     }
   }
   return section;
@@ -51,11 +61,14 @@ export function checkKnobs(name, section, defaults, extra = {}) {
 /** True while Wow.exe runs; game files written then are overwritten on logout. */
 export function isGameRunning() {
   if (process.platform !== 'win32') return false;
-  const out = execFileSync('tasklist', ['/FI', 'IMAGENAME eq Wow.exe', '/NH'], { encoding: 'utf8' });
+  const out = execFileSync('tasklist', ['/FI', 'IMAGENAME eq Wow.exe', '/NH'], {
+    encoding: 'utf8',
+  });
   return /^Wow\.exe\s/im.test(out);
 }
 
 /** Throws when the game is running, for tools that write game settings files. */
 export function refuseWhileGameRuns(action) {
-  if (isGameRunning()) throw new Error(`close the game before you ${action}: it rewrites these files on logout`);
+  if (isGameRunning())
+    throw new Error(`close the game before you ${action}: it rewrites these files on logout`);
 }

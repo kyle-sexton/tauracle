@@ -37,7 +37,6 @@ function Dialog.New(name, title, width)
   frame:SetPoint("CENTER")
   frame:SetFrameStrata("DIALOG")
   frame:SetToplevel(true)
-  -- A solid ground, as the window's (the dialog texture let the window's text and buttons show through).
   frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
   frame:SetBackdropColor(0.05, 0.05, 0.05, 1)
   frame:SetMovable(true)
@@ -68,7 +67,6 @@ end
 
 local function textHeight(fontString) return math.max(fontString:GetStringHeight() or 0, 14) end
 
--- Stacks the shown rows and sizes the frame to them.
 local function layout(self)
   local rows = {}
   for i, row in ipairs(self.rows) do

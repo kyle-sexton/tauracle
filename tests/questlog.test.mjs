@@ -19,7 +19,10 @@ test('formatQuestLog prints one quest per line, lowest level first, with progres
 test('readQuestLog gives the saved time and every quest with its objectives as lists', async () => {
   const log = await readQuestLog(wtfDir, 'Hruna');
   assert.equal(log.at, 1764720000);
-  assert.deepEqual(log.quests.map((q) => q.id), [750, 747, 761, 752]);
+  assert.deepEqual(
+    log.quests.map((q) => q.id),
+    [750, 747, 761, 752],
+  );
   assert.deepEqual(log.quests[0].objectives, [
     { text: 'Prairie Wolf Paw', done: false, have: 2, need: 6 },
     { text: 'Plainstrider Talon', done: true, have: 4, need: 4 },
@@ -28,16 +31,28 @@ test('readQuestLog gives the saved time and every quest with its objectives as l
 });
 
 test('readQuestLog says to /reload when the character has saved no quest log, and names a missing save', async () => {
-  await assert.rejects(readQuestLog(join(import.meta.dirname, 'fixtures', 'observed'), 'Brannoc'), /\/reload/);
+  await assert.rejects(
+    readQuestLog(join(import.meta.dirname, 'fixtures', 'observed'), 'Brannoc'),
+    /\/reload/,
+  );
   await assert.rejects(readQuestLog(wtfDir, 'Nobody'), /no Tauracle save file/);
 });
 
 test('--json prints the log sorted by level for machines', () => {
   const script = join(import.meta.dirname, '..', 'tools', 'questlog.mjs');
-  const out = execFileSync(process.execPath, [script, '--character', 'Hruna', '--json', '--wtf', wtfDir], { encoding: 'utf8' });
+  const out = execFileSync(
+    process.execPath,
+    [script, '--character', 'Hruna', '--json', '--wtf', wtfDir],
+    { encoding: 'utf8' },
+  );
   const parsed = JSON.parse(out);
   assert.equal(parsed.at, 1764720000);
-  assert.deepEqual(parsed.quests.map((q) => q.id), [747, 752, 750, 761]);
-  const text = execFileSync(process.execPath, [script, '--character', 'Hruna', '--wtf', wtfDir], { encoding: 'utf8' });
+  assert.deepEqual(
+    parsed.quests.map((q) => q.id),
+    [747, 752, 750, 761],
+  );
+  const text = execFileSync(process.execPath, [script, '--character', 'Hruna', '--wtf', wtfDir], {
+    encoding: 'utf8',
+  });
   assert.equal(text.split('\n')[0], '747 The Hunt Begins [2] complete');
 });

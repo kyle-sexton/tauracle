@@ -55,9 +55,6 @@ function Models.Now(input)
   return sections
 end
 
--- One spell row as the view draws it: "! " before a quest-taught spell, the rank or form in brackets, the cost and
--- level on the right, the notes after the name and in the tooltip under the game's own. A trainer spell available now
--- leads a click to the trainer (`trainer`); one in a later group says on a click why not yet (`wait`).
 local function spellRow(r, group, level)
   local tooltip = {}
   if r.where then tooltip[1] = "Starts in " .. r.where end
@@ -74,7 +71,6 @@ local function spellRow(r, group, level)
     note = #(r.notes or {}) > 0 and table.concat(r.notes, ", ") or nil, tooltip = tooltip }
 end
 
--- The spell list (Training:List): a search box, then each group's rows, the total under Available Now.
 local function spellSections(sections, list)
   local search = add(sections, "What can I train?", {}, { search = { value = list.filter or "" } })
   if #list.groups == 0 then

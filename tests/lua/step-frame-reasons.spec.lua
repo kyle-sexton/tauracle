@@ -18,8 +18,6 @@ local ns = __addon_ns
 local RouteLine = ns.RouteLine
 local DIM = "|cff9d9d9d"
 
--- Stonetalon, step 11: Cycle of Rebirth (1) is in the log with Gaea Seed 0/10; Gerenzo Wrenchwhistle (2) waits on Further
--- Instructions (3); quest 5 is closed by quest 4, taken instead; quest 6 waits on quest 3 too.
 local names = { [1] = "Cycle of Rebirth", [2] = "Gerenzo Wrenchwhistle", [3] = "Further Instructions", [4] = "Jin'Zil's Forest Magic",
   [5] = "Ziz Fizziks", [6] = "Elemental War" }
 local function look(waits, inLog)
@@ -55,9 +53,6 @@ local function step(elements, extra)
   return s
 end
 
--- { name, step, waits, inLog, waiting (accepts passed on the way), note, the frame's reason line (nil: none), every
--- reason the hover lists }. A closed accept is never what to do now while the step has something open, so its reason
--- stays off the frame; a stop's own reason and the route's note are about now and stay on it.
 local CASES = {
   { "no reason", step({ SEEDS }), {}, {}, nil, nil, nil, {} },
   { "an accept that needs another quest first", step({ SEEDS, GERENZO }), { [2] = { needs = 3 } }, {}, nil, nil, nil, { NEEDS } },
@@ -74,7 +69,6 @@ local CASES = {
   { "a step with nothing open but a closed accept", step({ GERENZO }), { [2] = { needs = 3 } }, {}, nil, nil, NEEDS, { NEEDS } },
 }
 
--- The dimmed lines of a text: the reasons the step frame and the hover panel show.
 local function dimmed(text)
   local out = {}
   for line in string.gmatch(text, "[^\n]+") do
@@ -95,8 +89,6 @@ describe("The step frame's reasons", function()
   end
 end)
 
--- The class quest the route leaves for later (RoutePort.Later, the classQuests choice On the way): one dim line under
--- the step's own reason, on the frame and last in the hover; none without one.
 describe("The step frame's class quest for later", function()
   local LATER = "Later: class quest The Great Cat Spirit (Darnassus) (+1)"
   for _, c in ipairs(CASES) do

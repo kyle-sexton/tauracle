@@ -11,15 +11,29 @@ const routeDir = join(root, 'addon/Tauracle_RouteHorde');
 const questDir = join(root, 'data/quests/Horde');
 const dataDir = join(root, 'addon/Tauracle_Data');
 const xpFile = join(root, 'addon/Tauracle_QuestieDB/support/Forever/QuestXP/xpDB-classic.lua');
-const missing = [join(routeDir, 'Route.lua'), join(routeDir, 'Aggregate.lua'), questDir, join(dataDir, 'Mobs.lua'), xpFile]
-  .filter((f) => !existsSync(f)).concat(MISSING_MAPS);
+const missing = [
+  join(routeDir, 'Route.lua'),
+  join(routeDir, 'Aggregate.lua'),
+  questDir,
+  join(dataDir, 'Mobs.lua'),
+  xpFile,
+]
+  .filter((f) => !existsSync(f))
+  .concat(MISSING_MAPS);
 
 const HELD = [1131, 1150, 5151];
 
 const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`).join(',')}}`;
-  return v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
+  if (v && typeof v === 'object')
+    return `{${Object.entries(v)
+      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
+      .join(',')}}`;
+  return v === null || v === undefined
+    ? 'nil'
+    : typeof v === 'string'
+      ? JSON.stringify(v)
+      : String(v);
 };
 
 const TUROK = `
@@ -174,78 +188,157 @@ if stop then
 end
 `;
 
-test('grind fill: Turok (28) at RestedXP\'s grind step is offered named quests instead of grinding', skipIf(missing.length ? `missing ${missing.join(', ')}` : false), async (t) => {
-  const Q = {};
-  for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
-    for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) Q[q.id] ??= q;
-  }
-  const XP = {};
-  for (const m of readFileSync(xpFile, 'utf8').matchAll(/\[(\d+)\] = \{(\d+), (\d+)\}/g)) XP[m[1]] = [Number(m[2]), Number(m[3])];
-  const save = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-28-grind.json'), 'utf8'));
-  const { maps, names } = clientMaps();
-  const lua = await createEngine();
-  let out;
-  try {
-    for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'Quests.lua']) await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
-    await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end }, Plan = { Goal = function() return "fast" end } }');
-    for (const f of ['Core/Boot.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Frames.lua', 'Sources/TauracleData/Adapter.lua',
-      'Sources/Quests/Port.lua', 'Sources/TauracleData/Quests.lua',
-      'Features/Survival/Threat.lua', 'Features/Survival/Holds.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Fill.lua',
-      'Features/Quests/Rules.lua', 'Display/RouteLine.lua']) {
-      lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-      await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+test(
+  "grind fill: Turok (28) at RestedXP's grind step is offered named quests instead of grinding",
+  skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
+  async (t) => {
+    const Q = {};
+    for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
+      for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? [])
+        Q[q.id] ??= q;
     }
-    await lua.doString(TUROK);
-    for (const [file, name, global] of [['Route.lua', '__route', 'GeneratedRoute'], ['Aggregate.lua', '__aggregate', 'GeneratedAggregate']]) {
-      lua.global.set('__src', readFileSync(join(routeDir, file), 'utf8'));
-      await lua.doString(`local s = {}; assert(load(__src, "@${file}"))("R", s); ${name} = s.${global}; __src = nil`);
+    const XP = {};
+    for (const m of readFileSync(xpFile, 'utf8').matchAll(/\[(\d+)\] = \{(\d+), (\d+)\}/g))
+      XP[m[1]] = [Number(m[2]), Number(m[3])];
+    const save = JSON.parse(
+      readFileSync(join(root, 'tests/fixtures/route/turok-28-grind.json'), 'utf8'),
+    );
+    const { maps, names } = clientMaps();
+    const lua = await createEngine();
+    let out;
+    try {
+      for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'Quests.lua'])
+        await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
+      await lua.doString(
+        '__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end }, Plan = { Goal = function() return "fast" end } }',
+      );
+      for (const f of [
+        'Core/Boot.lua',
+        'Core/ClientApi/Base.lua',
+        'Core/ClientApi/Frames.lua',
+        'Sources/TauracleData/Adapter.lua',
+        'Sources/Quests/Port.lua',
+        'Sources/TauracleData/Quests.lua',
+        'Features/Survival/Threat.lua',
+        'Features/Survival/Holds.lua',
+        'Features/Route/Filter.lua',
+        'Features/Route/Port.lua',
+        'Features/Route/Fill.lua',
+        'Features/Quests/Rules.lua',
+        'Display/RouteLine.lua',
+      ]) {
+        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
+        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+      }
+      await lua.doString(TUROK);
+      for (const [file, name, global] of [
+        ['Route.lua', '__route', 'GeneratedRoute'],
+        ['Aggregate.lua', '__aggregate', 'GeneratedAggregate'],
+      ]) {
+        lua.global.set('__src', readFileSync(join(routeDir, file), 'utf8'));
+        await lua.doString(
+          `local s = {}; assert(load(__src, "@${file}"))("R", s); ${name} = s.${global}; __src = nil`,
+        );
+      }
+      await lua.doString(`__quests = ${toLua(Q)}`);
+      await lua.doString(`__xp = ${toLua(XP)}`);
+      await lua.doString(`__maps = ${toLua(maps)}`);
+      await lua.doString(`__names = ${toLua(names)}`);
+      await lua.doString(`__save = ${toLua(save)}`);
+      await lua.doString(REPLAY);
+      out = await globalAsJson(lua, '__out');
+    } finally {
+      lua.global.close();
     }
-    await lua.doString(`__quests = ${toLua(Q)}`);
-    await lua.doString(`__xp = ${toLua(XP)}`);
-    await lua.doString(`__maps = ${toLua(maps)}`);
-    await lua.doString(`__names = ${toLua(names)}`);
-    await lua.doString(`__save = ${toLua(save)}`);
-    await lua.doString(REPLAY);
-    out = await globalAsJson(lua, '__out');
-  } finally {
-    lua.global.close();
-  }
-  const plain = (s) => (s ?? '').replace(/\|c[0-9a-f]{8}|\|r/g, '');
-  t.diagnostic(`state (UNVERIFIED done set: quests the chain names before the mark and not in the log; travel on foot at 7 yd/s, no flights): ${out.current} "${out.text}", level 28, ${save.xp}/${save.max} xp`);
-  t.diagnostic(`grind: ${out.grind ? `${out.grind.need}, ${out.grind.toGo} to go` : 'none'}`);
-  t.diagnostic(`grinding estimate: ${out.rate ?? 'none'} xp/min from ${out.counted ?? 0} of ${out.spawns} spawns within ${300} yd (Classic mob formula, UNVERIFIED on Forever)`);
-  t.diagnostic(`weighed ${out.weighed} quests; ${out.better.length} beat grinding`);
-  for (const a of out.tear) {
-    t.diagnostic(`The Tear of the Moons (857) strongbox pull at ${a.level}: ${a.mobs.join(', ')}, score ${a.score.toFixed(2)} of ${a.max.toFixed(1)}; ${a.perMinute ? `${Math.floor(a.perMinute)} xp/min, ${a.warning}` : 'left out'}`);
-  }
-  for (const [i, c] of out.top.entries()) {
-    t.diagnostic(`  ${i + 1}. ${c.name} [${c.id} ${c.kind}] ${c.xp} xp in ${c.minutes.toFixed(1)} min = ${c.perMinute} xp/min (${c.zone ?? '?'})`);
-  }
-  for (const line of plain(out.compact).split('\n')) t.diagnostic(`frame: ${line}`);
-  for (const line of plain(out.detail).split('\n')) t.diagnostic(`hover: ${line}`);
+    const plain = (s) => (s ?? '').replace(/\|c[0-9a-f]{8}|\|r/g, '');
+    t.diagnostic(
+      `state (UNVERIFIED done set: quests the chain names before the mark and not in the log; travel on foot at 7 yd/s, no flights): ${out.current} "${out.text}", level 28, ${save.xp}/${save.max} xp`,
+    );
+    t.diagnostic(`grind: ${out.grind ? `${out.grind.need}, ${out.grind.toGo} to go` : 'none'}`);
+    t.diagnostic(
+      `grinding estimate: ${out.rate ?? 'none'} xp/min from ${out.counted ?? 0} of ${out.spawns} spawns within ${300} yd (Classic mob formula, UNVERIFIED on Forever)`,
+    );
+    t.diagnostic(`weighed ${out.weighed} quests; ${out.better.length} beat grinding`);
+    for (const a of out.tear) {
+      t.diagnostic(
+        `The Tear of the Moons (857) strongbox pull at ${a.level}: ${a.mobs.join(', ')}, score ${a.score.toFixed(2)} of ${a.max.toFixed(1)}; ${a.perMinute ? `${Math.floor(a.perMinute)} xp/min, ${a.warning}` : 'left out'}`,
+      );
+    }
+    for (const [i, c] of out.top.entries()) {
+      t.diagnostic(
+        `  ${i + 1}. ${c.name} [${c.id} ${c.kind}] ${c.xp} xp in ${c.minutes.toFixed(1)} min = ${c.perMinute} xp/min (${c.zone ?? '?'})`,
+      );
+    }
+    for (const line of plain(out.compact).split('\n')) t.diagnostic(`frame: ${line}`);
+    for (const line of plain(out.detail).split('\n')) t.diagnostic(`hover: ${line}`);
 
-  const amounts = out.amounts.filter((a) => a.amount !== a.need);
-  assert.ok(out.amounts.length >= 20, `the store names amounts for most of Turok's ${out.amounts.length} logged objectives`);
-  assert.deepEqual(amounts, [], "an accept is priced on the amount the game asks (Turok's quest log), not a guess");
-  const [now] = out.tear;
-  assert.ok(now.mobs.includes('General Twinbraid 30') && now.mobs.some((m) => m.startsWith("Bael'dun")),
-    `the Tear of the Moons strongbox stands among the Bael'dun and General Twinbraid (30): ${now.mobs.join(', ')}`);
-  assert.ok(Math.abs(now.max - 5.4) < 1e-9, 'the limit is his own: the fast goal in Bear Form');
-  assert.ok(now.score > now.max && !out.ids.includes(857), 'that pull is more than he takes, so The Tear of the Moons (857) is not weighed at 28');
-  assert.deepEqual(out.tear.filter((a) => a.perMinute).map((a) => a.level), [29, 30], 'on the client\'s map of The Barrens the keep\'s four-mob pull falls within his limit from 29');
-  assert.equal(out.current, save.mark, 'the walk stands at the saved mark, RestedXP\'s grind step');
-  assert.equal(out.text, 'Grind to 25000+/33900xp', 'RestedXP authors the step as a grind');
-  assert.deepEqual(out.grind && { need: out.grind.need, toGo: out.grind.toGo }, { need: 'needs 25000 xp into 28', toGo: 25000 - save.xp });
-  assert.ok(out.stop, 'the step frame offers a quest instead of grinding');
-  assert.equal(out.stop.label, 'Instead of grinding');
-  assert.ok(out.better.length >= 1 && out.rate > 0 && out.better.every((c) => c.perMinute > out.rate), 'every offered quest beats grinding');
-  assert.equal(out.stop.quest, out.better[0].id, 'the stop is the best quest');
-  for (const q of HELD) assert.ok(!out.better.some((c) => c.id === q), `quest ${q}, held in Turok's journal (threat-hold), is never offered`);
-  const lines = plain(out.compact).split('\n');
-  assert.ok(lines[0].startsWith(`Instead of grinding: ${out.better[0].name} · ${out.better[0].xp} xp`), lines[0]);
-  assert.ok(lines.some((l) => l.startsWith(`needs 25000 xp into 28 (${25000 - save.xp} to go); quests cover`)), 'the grind target is the reason');
-  assert.ok(lines.includes('Later: Hypercapacitor Gizmo at level 33 (a 6-mob pull now)'), 'the held quest stays on the Later: line');
-  for (const [i, c] of out.better.slice(0, 5).entries()) {
-    assert.ok(plain(out.detail).includes(`${i + 1}. ${c.name}: ${c.xp} xp, ${c.perMinute} xp/min`), `the hover lists ${c.name}`);
-  }
-});
+    const amounts = out.amounts.filter((a) => a.amount !== a.need);
+    assert.ok(
+      out.amounts.length >= 20,
+      `the store names amounts for most of Turok's ${out.amounts.length} logged objectives`,
+    );
+    assert.deepEqual(
+      amounts,
+      [],
+      "an accept is priced on the amount the game asks (Turok's quest log), not a guess",
+    );
+    const [now] = out.tear;
+    assert.ok(
+      now.mobs.includes('General Twinbraid 30') && now.mobs.some((m) => m.startsWith("Bael'dun")),
+      `the Tear of the Moons strongbox stands among the Bael'dun and General Twinbraid (30): ${now.mobs.join(', ')}`,
+    );
+    assert.ok(Math.abs(now.max - 5.4) < 1e-9, 'the limit is his own: the fast goal in Bear Form');
+    assert.ok(
+      now.score > now.max && !out.ids.includes(857),
+      'that pull is more than he takes, so The Tear of the Moons (857) is not weighed at 28',
+    );
+    assert.deepEqual(
+      out.tear.filter((a) => a.perMinute).map((a) => a.level),
+      [29, 30],
+      "on the client's map of The Barrens the keep's four-mob pull falls within his limit from 29",
+    );
+    assert.equal(
+      out.current,
+      save.mark,
+      "the walk stands at the saved mark, RestedXP's grind step",
+    );
+    assert.equal(out.text, 'Grind to 25000+/33900xp', 'RestedXP authors the step as a grind');
+    assert.deepEqual(out.grind && { need: out.grind.need, toGo: out.grind.toGo }, {
+      need: 'needs 25000 xp into 28',
+      toGo: 25000 - save.xp,
+    });
+    assert.ok(out.stop, 'the step frame offers a quest instead of grinding');
+    assert.equal(out.stop.label, 'Instead of grinding');
+    assert.ok(
+      out.better.length >= 1 && out.rate > 0 && out.better.every((c) => c.perMinute > out.rate),
+      'every offered quest beats grinding',
+    );
+    assert.equal(out.stop.quest, out.better[0].id, 'the stop is the best quest');
+    for (const q of HELD)
+      assert.ok(
+        !out.better.some((c) => c.id === q),
+        `quest ${q}, held in Turok's journal (threat-hold), is never offered`,
+      );
+    const lines = plain(out.compact).split('\n');
+    assert.ok(
+      lines[0].startsWith(`Instead of grinding: ${out.better[0].name} · ${out.better[0].xp} xp`),
+      lines[0],
+    );
+    assert.ok(
+      lines.some((l) =>
+        l.startsWith(`needs 25000 xp into 28 (${25000 - save.xp} to go); quests cover`),
+      ),
+      'the grind target is the reason',
+    );
+    assert.ok(
+      lines.includes('Later: Hypercapacitor Gizmo at level 33 (a 6-mob pull now)'),
+      'the held quest stays on the Later: line',
+    );
+    for (const [i, c] of out.better.slice(0, 5).entries()) {
+      assert.ok(
+        plain(out.detail).includes(`${i + 1}. ${c.name}: ${c.xp} xp, ${c.perMinute} xp/min`),
+        `the hover lists ${c.name}`,
+      );
+    }
+  },
+);

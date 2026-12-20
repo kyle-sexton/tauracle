@@ -24,8 +24,6 @@ local function applies(filter, ctx) return ns.RouteFilter.Applies(filter, ctx) e
 local function firstLevel(name) return tonumber(string.match(name or "", "^(%d+)")) end
 local function topLevel(name) return tonumber(string.match(name or "", "^%d+%-(%d+)")) end
 
--- `next` is "A;B << Hunter;Group\C": the first guide this route has whose filter applies, else the last one it has
--- (RestedXP uses the last one listed when none applies).
 local function nextGuide(guide, ctx, byName)
   local last
   for entry in string.gmatch(guide.next or "", "[^;]+") do
@@ -127,8 +125,6 @@ function Port.Chain(guides, ctx)
   return steps
 end
 
--- At `level` (with `xp` into it when xp >= 1, or that fraction of the way into it when 0 < xp < 1), or -xp short of
--- `level` when xp < 0.
 local function reached(state, level, xp)
   local now = state:Level()
   if xp == nil then return now >= level end
@@ -370,8 +366,6 @@ local function carried(step, state)
   return false
 end
 
--- Basis: a round trip is two REALIGN_FAR legs, about 11.3k xp of grinding at 35 (Fill.MobXp over Fill.KillSeconds,
--- https://github.com/kyle-sexton/tauracle/blob/feat/wow-forever-addon/addon/Tauracle/Features/Route/Fill.lua), 5 quests of 30-40.
 Port.AWAY_QUESTS = 5
 
 local function takesQuest(step)
@@ -446,8 +440,6 @@ function Port.Crossing(steps, ctx, state, level)
   return value
 end
 
--- Aggregate routes run to thousands of steps and keep no mark: their quests are done in any order (some through
--- RestedXP), so one pass stops at the n-th open step, from the bands the player has not outlevelled.
 local function upcomingAggregate(steps, ctx, state, n, level)
   local out, crossing = {}, nil
   for i, step in ipairs(steps) do
@@ -462,7 +454,6 @@ local function upcomingAggregate(steps, ctx, state, n, level)
   return out
 end
 
--- What a counted element stands for, whichever step names it: kind and quest (and objective), level and xp, or flight path.
 local function elementKey(e)
   if e.kind == "xp" then return "xp:" .. e.level .. ":" .. tostring(e.xp) end
   if e.kind == "fp" then return "fp:" .. tostring(e.location) end
@@ -518,8 +509,6 @@ function Port.MarkAt(steps, mark, position, skipped)
   return position
 end
 
--- How many counted elements of a step are open, or nil when the step is not one to do: it does not apply, the player
--- set it aside, or it completes with another (or is optional with a condition the route cannot check).
 local function openCount(step, ctx, state)
   if aside(step) or Port.Skipped(step, ctx) or not Port.Applies(step, ctx, state) then return nil end
   local count = 0
@@ -606,7 +595,6 @@ local function onlyGrind(step, ctx, state)
   return true
 end
 
--- Port.Left's choice when a step has more than one reason: the lower wins.
 local LEFT_RANK = { grey = 1, red = 2, abandoned = 3, threat = 4 }
 
 --- Why a step that applies has no open element though a quest element on it is not done: "grey", "red" or
@@ -621,13 +609,8 @@ function Port.Left(step, ctx, state)
   return found
 end
 
--- D49: the walk passes a guide's remaining steps once more than this share of their quest work, weighed by the
--- experience each quest pays now (state:Worth; 1 each when the state cannot tell), is grey. Basis: owner decision D49
--- (">50% by expected XP"), the same half as REALIGN_GREY_SHARE.
 Port.SECTION_GREY_SHARE = 0.5
 
--- The quest work a step holds for the section rule: accepts of quests neither taken nor done (nor abandoned), and
--- objectives and turn-ins of quests in the log; each quest once per section (`seen`). Calls fn(questId, logged).
 local function sectionWork(step, ctx, state, seen, fn)
   for _, e in ipairs(step.elements) do
     local q = e.questId
@@ -664,9 +647,6 @@ function Port.SectionGrey(steps, i, ctx, state)
   return total > 0 and grey > total * Port.SECTION_GREY_SHARE
 end
 
--- The level gates RestedXP authors on a step (.maxlevel, .xp N skip, .xp <N skip) and its grind steps (.xp N): with
--- "Skip overleveled steps" (RXPGuides enableXpStepSkipping, on by default; LevelCheck and the maxlevel element) those
--- gates decide such a step, so the grey-section rule leaves it to them.
 local LEVEL_GUARDS = { maxlevel = true, minlevel = true, belowlevel = true }
 
 --- Whether a step in a section the walk passes (Port.SectionGrey) stays: RestedXP gates it by level (it stands or goes
@@ -811,27 +791,14 @@ function Port.Behind(steps, ctx, state, position)
   return out
 end
 
--- Realign's danger and grey bounds: a step is never landed on when one of its open quests is more than RED levels
--- above the player (Basis: owner's brief, "not more than 3 above"; the game colours 3-4 above orange, 5+ red). The walk
--- passes such accepts too (Port.Element, D51).
 Port.REALIGN_RED = 3
 
--- Realign goes to a quest already in the log only when it pays full experience: quest level >= player level -
--- REALIGN_FULL. Basis: the quest experience penalty (Features/Quests/Rules.lua Rules.Xp) cuts the experience of a quest
--- more than 5 levels below the player, down to Forever's floor of half (Rules.XP_FLOOR) from 7 below.
 Port.REALIGN_FULL = 5
 
--- A guide's steps from a Realign candidate on are mostly grey when more than this share of their quest work (accepts of
--- quests not taken, objectives and turn-ins of quests in the log, of known level) is grey. Basis: owner's brief ("never
--- land on a step whose whole guide section ahead is mostly grey"); half is where most of the section pays grey xp.
 Port.REALIGN_GREY_SHARE = 0.5
 
--- D48's travel weighing: seconds of work at a step (talking, handing in) added to its travel, and the travel counted for
--- a step whose place cannot be measured (another continent, no point). Basis: judgment (a minute at a quest giver; a
--- quarter hour is about a zone and a flight away).
 Port.REALIGN_WORK, Port.REALIGN_FAR = 60, 900
 
--- Whether the steps of steps[i]'s guide from i on are mostly grey (REALIGN_GREY_SHARE) for quests below `greyBelow`.
 local function mostlyGrey(steps, i, ctx, state, look, greyBelow)
   local guide, grey, total = steps[i].guide, 0, 0
   for j = i, #steps do
@@ -966,7 +933,6 @@ function Port.RedBack(passed, state)
   return out
 end
 
--- Whether a step has an element that counts for progress (Port.Element answers for it).
 local function counted(step, ctx, state)
   for _, element in ipairs(step.elements) do
     if Port.Element(element, ctx, state) ~= nil then return true end
@@ -1121,21 +1087,10 @@ function Port.MapPoint(point, convert)
   return nil
 end
 
--- Training stops and class quests put ahead of the guide's step. Yards a stop may add to the walk to the next route
--- step (Guide.Detour): a key spell's trainer within KEY_DETOUR, a minor spell's within MINOR_DETOUR (about the same
--- town), a class quest within KEY_DETOUR. Basis: judgment (a zone is about 1000-3000 yards across).
 local KEY_DETOUR, MINOR_DETOUR = 800, 200
--- A key class quest's limit on the way: about twice KEY_DETOUR, the quest itself being what the plan waits on.
--- Basis: judgment, to tune in play.
 local KEY_QUEST_DETOUR = 2 * KEY_DETOUR
--- A stop the route shows now keeps its place up to STAY times its limit, so a walk along the limit never swaps it with
--- the guide's step and back. Basis: judgment (wide enough for a walk around one mob camp).
 local STAY = 1.5
--- Yards a finished quest's finisher may add to the walk and still be turned in on the way (the quest log triage and the
--- route's turn-in stop). Basis: judgment (between a minor and a key spell's trainer: a short walk off the road).
 Port.TURNIN_DETOUR = 400
--- Yards an open objective of a quest in the log may add to the walk to the next step and still be offered on the way
--- (D46, finding 6). Basis: the turn-in stop's TURNIN_DETOUR, so finishing and handing in share one reach.
 Port.WORK_DETOUR = Port.TURNIN_DETOUR
 
 function Port.OffMap(point, w, input)
@@ -1174,8 +1129,6 @@ local function inserted(id, label, text, reason, point, elements)
 end
 Port.Inserted = inserted
 
--- How a place's town (a trainer's, or a class quest's map) is quickly reached: "hearth" (the hearthstone ready and
--- bound in a place on its map), "fly" (a known flight path to the town), or nil.
 local function trip(t, hearth)
   local place = hearth and hearth.ready and hearth.place
   if place and (place == t.town or (t.places or {})[place]) then return "hearth" end
@@ -1183,8 +1136,6 @@ local function trip(t, hearth)
   return nil
 end
 
--- The trainer to go to: one on the player's own map (`here`) first, then the shortest detour, then the id; and its
--- detour.
 local function nearestTrainer(trainers, player, step, detour)
   local nearest, yards
   for _, t in ipairs(trainers or {}) do
@@ -1196,12 +1147,6 @@ local function nearestTrainer(trainers, player, step, detour)
   return nearest, yards
 end
 
--- Where a stop speeds leveling, the one reach rule of training stops and class quests. Over `places` (trainers, or a
--- class quest's own point: { id, world, here?, town?, places?, flight? }): the nearest (nearestTrainer) when on the
--- player's map or within `limit` yards of the walk (STAY times that while the route shows its stop, `shown` being the
--- shown stop's id and `kind` its id prefix); else, for a key stop only, the one a quick trip reaches (the hearth over
--- a flight, then the shortest detour, then the id). Returns the place, its detour and the trip ("hearth" | "fly" | nil
--- when near); nil when no place speeds leveling. Also returns the nearest and its detour.
 local function reach(places, input, detour, limit, key, kind, shown)
   local nearest, yards = nearestTrainer(places, input.player, input.step, detour)
   local kept = nearest and shown ~= nil and shown == kind .. nearest.id
@@ -1222,8 +1167,6 @@ local function reach(places, input, detour, limit, key, kind, shown)
   return quick, d, how, nearest, yards
 end
 
--- The travel leg of a stop at `t` reached by trip `how` ("hearth" | "fly"); the flight automation flies to `fly.to`
--- (the taxi name of the flight master serving `t`) from any flight master.
 local function travel(s, t, how, hearth)
   s.fly, s.trip = { to = t.flight, town = t.town }, how
   if how == "hearth" then s.travel = "Use your hearthstone: it is bound in " .. hearth.place end
@@ -1231,8 +1174,6 @@ local function travel(s, t, how, hearth)
   return s
 end
 
--- The stop at trainer `t`, its id `kind` .. the trainer's id. `how` ("hearth" | "fly") is the quick trip to its town,
--- named as the travel leg.
 local function trainStop(kind, t, reason, text, how, hearth)
   return travel(inserted(kind .. t.id, "Train", text or ("Train at " .. t.name), reason, t.point), t, how, hearth)
 end
@@ -1304,8 +1245,6 @@ function Port.Priority(input)
   end
   local training = input.training
   if input.stops and training then
-    -- The reason states Training:CostLabel's cost of exactly the spells it lists, key spells first:
-    -- "6 skills, 2g 43s at Thunder Bluff: Rip (key for your plan), also Rejuvenation, Moonfire".
     local function stop(t, d, tier, reason, how)
       offer(tier, d, "train:" .. t.id, function()
         local text = how and string.format("Train %s: %s to %s", table.concat(training.keyNames, ", "), how, t.town)
@@ -1338,7 +1277,6 @@ function Port.Priority(input)
     for _, q in ipairs(input.quests or {}) do
       local named = false
       for _, id in ipairs(q.chain or { q.questId }) do named = named or (input.named or {})[id] == true end
-      -- The quest's own point, with no `here`: a zone map spans thousands of yards, so only the detour or a trip counts.
       local at = { id = q.questId, world = q.world, town = q.town, places = q.places, flight = q.flight, landing = q.landing }
       local t, yards, how, away, _
       if mode == "now" then
@@ -1355,7 +1293,6 @@ function Port.Priority(input)
           return how and travel(s, at, how, input.hearth) or s
         end)
       elseif not named then
-        -- The one named for later: a key quest first, then the nearest, then the id.
         waiting = waiting + 1
         local key = q.key == true
         if not later or (key and not later.key) or (key == later.key and (away < later.yards or (away == later.yards and q.questId < later.questId))) then
@@ -1397,20 +1334,15 @@ function Port.Priority(input)
     local yards = detour(input.player, t.world, input.step)
     if not (input.named or {})[t.questId] and yards <= Port.TURNIN_DETOUR and Port.OffMap(t.point, t.world, input) ~= "far" then
       offer(3, yards, "turnin:" .. t.questId, function()
-        -- On the way from here only when the finisher is near the player; else it lies by the walk to the next step.
         local near = input.player and t.world and input.player.inst == t.world.inst
           and math.sqrt((input.player.x - t.world.x) ^ 2 + (input.player.y - t.world.y) ^ 2) <= KEY_DETOUR
-        -- A finisher the quest's name already names ("Ziz Fizziks") is not named twice.
         local by = t.by and not string.find(t.questName, t.by, 1, true) and (" to " .. t.by) or ""
-        -- The zone is named whether or not the data knows the finisher (an object, say, takes some quests).
         local what = (t.by or t.zone) and ("Turn in " .. t.questName .. by .. (t.zone and (" in " .. t.zone) or "")) or ("Turn in: " .. t.questName)
         return inserted("tauracle:turnin:" .. t.questId, "Turn in", nil, what .. (near and " (on the way)" or " (near your next step)"), t.point,
           { { kind = "turnin", questId = t.questId } })
       end)
     end
   end
-  -- D46: open objectives of quests in the log (grey ones too) whose nearest place is a short detour, whether or not the
-  -- guide names them later; finding 6: a quest the route never names, its talk objective included.
   for _, w in ipairs(input.work or {}) do
     local yards = detour(input.player, w.world, input.step)
     local off = Port.OffMap(w.point, w.world, input)
@@ -1495,13 +1427,10 @@ function Port.Elsewhere(guides, ctx, questId)
   return out
 end
 
--- An absent quest giver (D47): the player within ABSENT_YARDS of the giver's place for ABSENT_SECONDS with no sighting.
--- Basis: owner decision D47 ("not seen within 40 yd of the step point for 15 s").
 Port.ABSENT_YARDS, Port.ABSENT_SECONDS = 40, 15
 
 local function bit(value, mask) return value ~= nil and math.floor(value / mask) % 2 == 1 end
 
--- Words in a guide step's text that say its NPC may be gone: { pattern, why }, matched lower-case in this order.
 local ABSENT_WORDS = { { "escort", "escort" }, { "another player", "event" }, { "event", "event" }, { "respawn", "respawn" },
   { "patrol", "patrol" } }
 

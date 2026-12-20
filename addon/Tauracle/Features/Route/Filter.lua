@@ -15,7 +15,6 @@ local function names(word, ctx)
   return word == ctx.race or word == ctx.faction or word == ctx.locale
 end
 
--- Tokens are words and the marks ( ) / !. A "!" not followed by a word or "(" and a ")" closing nothing are dropped.
 local function tokenize(text)
   local tokens, i, n, depth = {}, 1, string.len(text), 0
   while i <= n do
@@ -41,7 +40,6 @@ end
 
 local anyOf
 
--- One alternative: reads terms up to "/", ")" or the end. An alternative with no terms never holds.
 local function allOf(tokens, pos, ctx)
   local holds, terms = true, 0
   while true do
@@ -61,7 +59,6 @@ local function allOf(tokens, pos, ctx)
   end
 end
 
--- Alternatives separated by "/", up to ")" or the end.
 function anyOf(tokens, pos, ctx)
   local any = false
   while true do

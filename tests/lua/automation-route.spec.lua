@@ -199,12 +199,9 @@ describe("Flight automation on a training stop put ahead of the guide", function
   local nodes = { { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { index = 2, name = "Crossroads, The Barrens", kind = "REACHABLE" },
     { index = 3, name = "Thunder Bluff, Mulgore", kind = "REACHABLE" } }
 
-  -- Owner, 2026-12-03 ("this auto flight path shit is annoying"): a stop Tauracle put ahead of the guide is never flown
-  -- to, with or without its own flight master, nor is the guide's flight behind it or a planned travel leg.
   it("takes no flight for the stop or the guide's flight behind it, opens no flight map for it, and journals why", function()
     reset()
     notes = {}
-    -- The guide's step wants Crossroads; the stop in front of it wants Thunder Bluff.
     table.insert(current().elements, { kind = "fly", location = "Crossroads" })
     stop({ to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" })
     game.options = { { id = 9, order = 0, name = "Show me where I can fly.", kind = "taxi" } }

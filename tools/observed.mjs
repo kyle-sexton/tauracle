@@ -13,7 +13,6 @@ import { readGlobals } from './lua.mjs';
 export function accountSaveFor(wtfDir, character) {
   const characterSave = savePath(wtfDir, character);
   if (!characterSave) return null;
-  // <account>/<realm>/<Character-Realm>/SavedVariables/Tauracle.lua
   const account = dirname(dirname(dirname(dirname(characterSave))));
   const file = join(account, 'SavedVariables', 'Tauracle.lua');
   return existsSync(file) ? file : null;
@@ -26,7 +25,11 @@ function normalize(record) {
   const poi = record.poi;
   return {
     questId: record.questId,
-    objectives: list(record.objectives).map((o) => ({ type: o.type ?? null, text: o.text ?? '', numRequired: o.numRequired ?? 0 })),
+    objectives: list(record.objectives).map((o) => ({
+      type: o.type ?? null,
+      text: o.text ?? '',
+      numRequired: o.numRequired ?? 0,
+    })),
     poi: poi ? { uiMapId: poi.uiMapId, x: poi.x, y: poi.y } : null,
     seenAt: record.seenAt ?? 0,
   };
@@ -34,7 +37,9 @@ function normalize(record) {
 
 /** The records in one account save, normalized. */
 export async function readObserved(file) {
-  const { TauracleAccountSettings } = await readGlobals(readFileSync(file, 'utf8'), ['TauracleAccountSettings']);
+  const { TauracleAccountSettings } = await readGlobals(readFileSync(file, 'utf8'), [
+    'TauracleAccountSettings',
+  ]);
   return list(TauracleAccountSettings?.global?._observedQuests)
     .filter((r) => r && Number.isInteger(r.questId))
     .map(normalize);
@@ -55,7 +60,10 @@ export function mergeObserved(existing, records) {
 /** Reads the character's account save and writes `outFile`; returns { quests in the file, read from the save }. */
 export async function writeObserved({ wtfDir, character, outFile }) {
   const file = accountSaveFor(wtfDir, character);
-  if (!file) throw new Error(`no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`);
+  if (!file)
+    throw new Error(
+      `no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`,
+    );
   const records = await readObserved(file);
   const existing = existsSync(outFile) ? JSON.parse(readFileSync(outFile, 'utf8')) : {};
   const merged = mergeObserved(existing, records);
@@ -69,6 +77,10 @@ if (import.meta.main) {
   const { values } = parseArgs({ options: { character: { type: 'string' } } });
   if (!values.character) throw new Error('--character is required');
   const outFile = join(repoRoot, 'data', 'observed', 'quests.json');
-  const { quests, read } = await writeObserved({ wtfDir: join(loadConfig().wowRoot, 'WTF'), character: values.character, outFile });
+  const { quests, read } = await writeObserved({
+    wtfDir: join(loadConfig().wowRoot, 'WTF'),
+    character: values.character,
+    outFile,
+  });
   console.log(`read=${read} quests=${quests} file=${outFile}`);
 }

@@ -29,7 +29,6 @@
 -- loads: addon/Tauracle/Features/Automation/Route.lua
 -- loads: addon/Tauracle/Features/Automation/Helpers.lua
 
-
 -- The flight automation flies only where the guide's own `.fly` names (RestedXP's), never for a stop Tauracle put
 -- ahead of the guide nor for a planned travel leg (owner, 2026-12-03: "this auto flight path shit is annoying").
 -- Each case: a step kind, with or without a `.fly` on the guide's current part, and the node reachable or not.
@@ -41,9 +40,7 @@ local function s(t)
   t.elements, t.guards, t.warnings = t.elements or {}, t.guards or {}, t.warnings or {}
   return t
 end
--- Quest 100 done; step 2 is a hint step (completewith next) before step 3, the current one, accepting 101.
 local hint
--- The hint step's elements anew (the route table stays the one the RestedXP source read at load).
 local function route()
   if hint then
     hint.elements = { { kind = "target", name = "Bragok" } }
@@ -109,7 +106,6 @@ local NODES = {
   unreachable = { { index = 1, name = "Camp Taurajo, The Barrens", kind = "CURRENT" }, { index = 3, name = "Thunder Bluff, Mulgore", kind = "DISTANT" } },
 }
 
--- The step kinds: the guide's own step, or a stop put ahead of it carrying its own flight (`fly.to`) or none.
 local KINDS = {
   guide = nil,
   fp = { id = "tauracle:fp:11899", variant = "inserted", label = "Flight path", elements = { { kind = "fp", location = "Brackenwall Village" } },
@@ -119,7 +115,6 @@ local KINDS = {
 }
 
 local CASES = {
-  -- { step kind, `.fly` on the guide's hint step, nodes, flights taken, route-fly journal, notes }
   { "guide", true, "reachable", { "fly:3" }, { "Thunder Bluff, Mulgore:guide" },
     { "Flying to Thunder Bluff, Mulgore: the guide's step says to fly there (hold Ctrl at the flight master to skip)" } },
   { "guide", true, "unreachable", {}, { "none:no-node" }, { "No flight taken: no path you know from this flight master goes to Thunder Bluff" } },
@@ -147,7 +142,6 @@ describe("Flight automation: only the guide's own .fly", function()
         end
         return current
       end
-      -- A planned travel leg is never flown either.
       Route.plan = { kind = "flight", to = "Thunder Bluff, Mulgore" }
       did, notes, game = {}, {}, { nodes = NODES[case[3]] }
       TauracleJournal = nil

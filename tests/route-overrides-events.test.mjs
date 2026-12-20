@@ -7,7 +7,6 @@ import { withOverrides } from '../tools/route.mjs';
 
 const CAMP = [{ uiMapId: 1411, x: 0.7, y: 0.7 }];
 const EVENT = { kind: 'event', text: 'Find the camp', points: CAMP };
-// The consensus kind of each objective an override names by id, and the data/quests row it matches.
 const WINNERS = [
   ['npc', { kind: 'creature', id: 301, name: 'Wisp', points: [] }],
   ['npc', { kind: 'killcredit', id: 302, name: 'Wisp Credit', points: [] }],
@@ -19,23 +18,49 @@ const WINNERS = [
 
 for (const [kind, row] of WINNERS) {
   test(`objectives: ${kind}:${row.id} then QuestieDB's event keeps the event's text and spawns, in the override's order`, () => {
-    const q = withOverrides({ id: 9, objectives: [row, EVENT] }, { objectives: [{ kind: 'event', name: 'Find the camp' }, { kind, id: row.id, name: 'X' }] });
-    assert.deepEqual(q.objectives.map((o) => `${o.kind}:${o.id ?? o.text}`), ['event:Find the camp', `${row.kind}:${row.id}`]);
+    const q = withOverrides(
+      { id: 9, objectives: [row, EVENT] },
+      {
+        objectives: [
+          { kind: 'event', name: 'Find the camp' },
+          { kind, id: row.id, name: 'X' },
+        ],
+      },
+    );
+    assert.deepEqual(
+      q.objectives.map((o) => `${o.kind}:${o.id ?? o.text}`),
+      ['event:Find the camp', `${row.kind}:${row.id}`],
+    );
     assert.deepEqual(q.objectives[0].points, CAMP);
   });
 }
 
-test('objectives: an event QuestieDB lacks is new, its text the override\'s, with no spawns', () => {
-  const q = withOverrides({ id: 9, objectives: [{ ...EVENT, points: [] }] }, { objectives: [{ kind: 'event', name: 'Escort the scout' }] });
-  assert.deepEqual(q.objectives.map((o) => [o.kind, o.id ?? null, o.text, o.points]), [['event', null, 'Escort the scout', []]]);
+test("objectives: an event QuestieDB lacks is new, its text the override's, with no spawns", () => {
+  const q = withOverrides(
+    { id: 9, objectives: [{ ...EVENT, points: [] }] },
+    { objectives: [{ kind: 'event', name: 'Escort the scout' }] },
+  );
+  assert.deepEqual(
+    q.objectives.map((o) => [o.kind, o.id ?? null, o.text, o.points]),
+    [['event', null, 'Escort the scout', []]],
+  );
 });
 
 test("objectives: a list that leaves an objective with no spawns keeps QuestieDB's, every one of which has spawns", () => {
-  const q = withOverrides({ id: 9, objectives: [EVENT] }, { objectives: [{ kind: 'event', name: 'Escort the scout' }] });
+  const q = withOverrides(
+    { id: 9, objectives: [EVENT] },
+    { objectives: [{ kind: 'event', name: 'Escort the scout' }] },
+  );
   assert.deepEqual(q.objectives, [EVENT]);
 });
 
 test('objectives: an override without the event drops it', () => {
-  const q = withOverrides({ id: 9, objectives: [WINNERS[2][1], EVENT] }, { objectives: [{ kind: 'item', id: 400, name: 'Claw' }] });
-  assert.deepEqual(q.objectives.map((o) => o.kind), ['item']);
+  const q = withOverrides(
+    { id: 9, objectives: [WINNERS[2][1], EVENT] },
+    { objectives: [{ kind: 'item', id: 400, name: 'Claw' }] },
+  );
+  assert.deepEqual(
+    q.objectives.map((o) => o.kind),
+    ['item'],
+  );
 });

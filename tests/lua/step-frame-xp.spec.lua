@@ -28,7 +28,6 @@ ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns
 local RouteLine = ns.RouteLine
 local DOT = " \194\183 "
 
--- Quests 10, 13 and 14 open, worth 500, 750 and 1200 at the player's level; 15 open with no XP known; 16 closed (600).
 local xp = { [10] = 500, [13] = 750, [14] = 1200, [16] = 600 }
 local look = {
   status = function(e) return e.questId == 16 and "done" or "open" end,
@@ -61,7 +60,6 @@ describe("The step frame's experience", function()
       { kind = "accept", questId = 15, text = "Accept E (90 xp)" },
       { kind = "accept", questId = 13, text = "Accept B" },
     } }, { text = "E, B" }, look)
-    -- No XP known for 15: the guide's own "(90 xp)" stands in for it.
     expect(m.xp).to_equal(840)
     expect(RouteLine.Headline(m)).to_equal("|cffffd1009|r" .. DOT .. "Accept E" .. DOT .. "840 xp +1 more action")
   end)

@@ -202,8 +202,6 @@ describe("The arrow when the player is dead", function()
   end)
 end)
 
--- Flight masters as QuestieDB places them (world yards) beside the taxi names RestedXP's data lists. The Barrens has
--- three for the Horde, which its zone name alone cannot tell apart.
 describe("Flight masters and the flight to a far step", function()
   local w = function(x, y, inst) return { x = x, y = y, inst = inst or 1 } end
   local names = { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens", "Thunder Bluff, Mulgore",
@@ -252,9 +250,7 @@ describe("Flight masters and the flight to a far step", function()
       expect(F:Serving(w(-9000, 0), "Nowhere")).to_be_nil()
       local m, yards = F:From(w(30, 40), "Thunder Bluff, Mulgore")
       expect({ m.name, yards }).to_equal({ "Omusa Thunderhorn", 50 })
-      -- Devrak may be any of The Barrens' three, and two are paths the character lacks: never offered.
       expect(F:From(w(0, 1900), "Thunder Bluff, Mulgore").name).to_equal("Omusa Thunderhorn")
-      -- Never the destination itself, and never across the sea.
       expect(F:From(w(-1500, 10), "Thunder Bluff, Mulgore").name).to_equal("Omusa Thunderhorn")
       expect(F:From(w(0, 0, 0), "Thunder Bluff, Mulgore")).to_be_nil()
       local landed = {}
@@ -271,7 +267,6 @@ describe("Flight masters and the flight to a far step", function()
   end)
 
   it("times a flight from a flight master the data cannot name at the taxis' measured speed, not at a guess", function()
-    -- Thunder Bluff and the Crossroads at their taxi nodes (world yards), 2732 yards apart; the flight takes 159 to 182 s.
     local crossroads = { names = { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" }, world = w(-2596.08, -441.8) }
     local bluff = { names = { "Thunder Bluff, Mulgore" }, world = w(29.71, -1197.21) }
     expect(math.floor(F.Seconds(crossroads, bluff) + 0.5)).to_equal(140)

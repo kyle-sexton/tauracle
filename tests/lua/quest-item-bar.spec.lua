@@ -28,8 +28,6 @@ ns.Journal:Init()
 local Helpers = ns.Facade.Helpers
 local clientSpecialItems, clientTrackerQuests = api.QuestLogSpecialItems, api.TrackerQuests
 
--- Route ids from the compiled Forever guides: Horde quest 881 with item 10327 and Alliance quest 4763 with item
--- 12346, each a `.use` on the step that completes the quest.
 local HORDE, ALLIANCE = { quest = 881, item = 10327 }, { quest = 4763, item = 12346 }
 local SHARD = { quest = 6981, item = 10441 }
 

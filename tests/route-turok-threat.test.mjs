@@ -10,14 +10,24 @@ const root = join(import.meta.dirname, '..');
 const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
 const questDir = join(root, 'data/quests/Horde');
 const dataDir = join(root, 'addon/Tauracle_Data');
-const missing = [routeFile, questDir, join(dataDir, 'Mobs.lua')].filter((f) => !existsSync(f)).concat(MISSING_MAPS);
+const missing = [routeFile, questDir, join(dataDir, 'Mobs.lua')]
+  .filter((f) => !existsSync(f))
+  .concat(MISSING_MAPS);
 
-const STEELSNAP = 1131, NEEDLES = 1441;
+const STEELSNAP = 1131,
+  NEEDLES = 1441;
 
 const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`).join(',')}}`;
-  return v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
+  if (v && typeof v === 'object')
+    return `{${Object.entries(v)
+      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
+      .join(',')}}`;
+  return v === null || v === undefined
+    ? 'nil'
+    : typeof v === 'string'
+      ? JSON.stringify(v)
+      : String(v);
 };
 
 const REPLAY = String.raw`
@@ -113,55 +123,124 @@ for i, s in ipairs(steps) do
 end
 `;
 
-test('threat: Turok (28) is held off Steelsnap and its pull, told why, and released at the level the score allows', skipIf(missing.length ? `missing ${missing.join(', ')}` : false), async (t) => {
-  const Q = {};
-  for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
-    for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) Q[q.id] ??= q;
-  }
-  const log = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-28-questlog.json'), 'utf8')).quests;
-  const sizes = clientMaps().maps;
-  const lua = await createEngine();
-  let out;
-  try {
-    for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua']) await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
-    assert.deepEqual(sizes[NEEDLES].slice(0, 2).map((v) => Math.round(v)), [4400, 2933], 'Thousand Needles is 4400 by 2933 yards');
-    await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }');
-    for (const f of ['Core/Boot.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Frames.lua', 'Sources/TauracleData/Adapter.lua',
-      'Features/Survival/Threat.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-      lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-      await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+test(
+  'threat: Turok (28) is held off Steelsnap and its pull, told why, and released at the level the score allows',
+  skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
+  async (t) => {
+    const Q = {};
+    for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
+      for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? [])
+        Q[q.id] ??= q;
     }
-    lua.global.set('__src', readFileSync(routeFile, 'utf8'));
-    await lua.doString('local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute; __src = nil');
-    const wanted = new Set([STEELSNAP, ...log.map((q) => q.id)]);
-    await lua.doString(`__quests = ${toLua(Object.fromEntries(Object.entries(Q).map(([k, q]) => [k, wanted.has(Number(k))
-      ? { name: q.name, level: q.level, objectives: q.objectives } : { name: q.name, level: q.level }])))}`);
-    await lua.doString(`__sizes = ${toLua(sizes)}`);
-    await lua.doString(`__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete, objectives: q.objectives.map((o) => ({ need: o.need })) })))}`);
-    await lua.doString(`__steelsnap = ${STEELSNAP}`);
-    await lua.doString(REPLAY);
-    out = await globalAsJson(lua, '__out');
-  } finally {
-    lua.global.close();
-  }
-  const show = (s) => `${s.id}: ${s.quests.map((q) => `${q.kind} ${q.id} ${q.name} (L${q.level})${q.threat ? ` [${q.threat}]` : ''}`).join('; ')}`;
-  t.diagnostic(`Steelsnap at 28: ${out.at28.text} (score ${out.at28.score.toFixed(2)}, spot ${(out.at28.spot.x * 100).toFixed(1)},${(out.at28.spot.y * 100).toFixed(1)})`);
-  for (const l of out.levels) t.diagnostic(`  level ${l.level}: score ${l.score.toFixed(2)}, ${l.adds + 1}-mob pull, ${l.held ? 'held' : 'solo'}`);
-  t.diagnostic(`at the death spot 15.04,19.23: ${out.death.text} (score ${out.death.score.toFixed(2)})`);
-  t.diagnostic(`released at ${out.release.level}: ${out.release.text ?? 'no warning'}`);
-  t.diagnostic(`route steps naming Steelsnap: ${out.steelsnapSteps.join(' | ')}`);
-  t.diagnostic(`walk from ${out.mark} without the hold: ${out.before.map(show).join(' | ')}`);
-  for (const s of out.walk) t.diagnostic(`walk with the hold: ${show(s)}`);
+    const log = JSON.parse(
+      readFileSync(join(root, 'tests/fixtures/route/turok-28-questlog.json'), 'utf8'),
+    ).quests;
+    const sizes = clientMaps().maps;
+    const lua = await createEngine();
+    let out;
+    try {
+      for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua'])
+        await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
+      assert.deepEqual(
+        sizes[NEEDLES].slice(0, 2).map((v) => Math.round(v)),
+        [4400, 2933],
+        'Thousand Needles is 4400 by 2933 yards',
+      );
+      await lua.doString(
+        '__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }',
+      );
+      for (const f of [
+        'Core/Boot.lua',
+        'Core/ClientApi/Base.lua',
+        'Core/ClientApi/Frames.lua',
+        'Sources/TauracleData/Adapter.lua',
+        'Features/Survival/Threat.lua',
+        'Features/Route/Filter.lua',
+        'Features/Route/Port.lua',
+      ]) {
+        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
+        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+      }
+      lua.global.set('__src', readFileSync(routeFile, 'utf8'));
+      await lua.doString(
+        'local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute; __src = nil',
+      );
+      const wanted = new Set([STEELSNAP, ...log.map((q) => q.id)]);
+      await lua.doString(
+        `__quests = ${toLua(
+          Object.fromEntries(
+            Object.entries(Q).map(([k, q]) => [
+              k,
+              wanted.has(Number(k))
+                ? { name: q.name, level: q.level, objectives: q.objectives }
+                : { name: q.name, level: q.level },
+            ]),
+          ),
+        )}`,
+      );
+      await lua.doString(`__sizes = ${toLua(sizes)}`);
+      await lua.doString(
+        `__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete, objectives: q.objectives.map((o) => ({ need: o.need })) })))}`,
+      );
+      await lua.doString(`__steelsnap = ${STEELSNAP}`);
+      await lua.doString(REPLAY);
+      out = await globalAsJson(lua, '__out');
+    } finally {
+      lua.global.close();
+    }
+    const show = (s) =>
+      `${s.id}: ${s.quests.map((q) => `${q.kind} ${q.id} ${q.name} (L${q.level})${q.threat ? ` [${q.threat}]` : ''}`).join('; ')}`;
+    t.diagnostic(
+      `Steelsnap at 28: ${out.at28.text} (score ${out.at28.score.toFixed(2)}, spot ${(out.at28.spot.x * 100).toFixed(1)},${(out.at28.spot.y * 100).toFixed(1)})`,
+    );
+    for (const l of out.levels)
+      t.diagnostic(
+        `  level ${l.level}: score ${l.score.toFixed(2)}, ${l.adds + 1}-mob pull, ${l.held ? 'held' : 'solo'}`,
+      );
+    t.diagnostic(
+      `at the death spot 15.04,19.23: ${out.death.text} (score ${out.death.score.toFixed(2)})`,
+    );
+    t.diagnostic(`released at ${out.release.level}: ${out.release.text ?? 'no warning'}`);
+    t.diagnostic(`route steps naming Steelsnap: ${out.steelsnapSteps.join(' | ')}`);
+    t.diagnostic(`walk from ${out.mark} without the hold: ${out.before.map(show).join(' | ')}`);
+    for (const s of out.walk) t.diagnostic(`walk with the hold: ${show(s)}`);
 
-  assert.equal(out.at28.held, true, 'at 28 the Steelsnap step is held');
-  assert.ok(out.at28.adds >= 2, `the pull at Steelsnap's typical spot holds 2+ adds (${out.at28.adds})`);
-  assert.match(out.at28.text, /^Steelsnap is level 30 \(\+2\) with .*Pesterhide Snarler \(29\).* close by: likely a \d+-mob pull\. Come back at \d+, pull the .+ first, or bring help\.$/);
-  assert.ok(out.at28.text.includes(`Come back at ${out.release.level},`), 'the warning names the release level');
-  assert.ok(out.death.back > 28, `the pull where Turok died is held too (until ${out.death.back})`);
-  assert.equal(out.release.held, false, `at ${out.release.level} the step is released`);
-  const before = out.levels.filter((l) => l.level < out.release.level);
-  assert.ok(before.every((l) => l.held), 'every level below the release holds');
-  assert.equal(out.before[0].id, out.mark, 'without the hold the walk waits at the Steelsnap turn-in (route-turok-28)');
-  assert.notEqual(out.walk[0].id, out.mark, 'with the hold the walk moves on past the Steelsnap turn-in');
-  assert.ok(!out.walk.some((s) => s.quests.some((q) => q.id === STEELSNAP)), 'no step of the walk sends Turok at Steelsnap');
-});
+    assert.equal(out.at28.held, true, 'at 28 the Steelsnap step is held');
+    assert.ok(
+      out.at28.adds >= 2,
+      `the pull at Steelsnap's typical spot holds 2+ adds (${out.at28.adds})`,
+    );
+    assert.match(
+      out.at28.text,
+      /^Steelsnap is level 30 \(\+2\) with .*Pesterhide Snarler \(29\).* close by: likely a \d+-mob pull\. Come back at \d+, pull the .+ first, or bring help\.$/,
+    );
+    assert.ok(
+      out.at28.text.includes(`Come back at ${out.release.level},`),
+      'the warning names the release level',
+    );
+    assert.ok(
+      out.death.back > 28,
+      `the pull where Turok died is held too (until ${out.death.back})`,
+    );
+    assert.equal(out.release.held, false, `at ${out.release.level} the step is released`);
+    const before = out.levels.filter((l) => l.level < out.release.level);
+    assert.ok(
+      before.every((l) => l.held),
+      'every level below the release holds',
+    );
+    assert.equal(
+      out.before[0].id,
+      out.mark,
+      'without the hold the walk waits at the Steelsnap turn-in (route-turok-28)',
+    );
+    assert.notEqual(
+      out.walk[0].id,
+      out.mark,
+      'with the hold the walk moves on past the Steelsnap turn-in',
+    );
+    assert.ok(
+      !out.walk.some((s) => s.quests.some((q) => q.id === STEELSNAP)),
+      'no step of the walk sends Turok at Steelsnap',
+    );
+  },
+);

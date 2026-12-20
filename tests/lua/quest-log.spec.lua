@@ -143,8 +143,6 @@ describe("Objective pins", function()
     expect(ns.QuestObjectives.Where(o, 1411, 0.5, 0.5).text).to_equal("on Dusty Crate")
   end)
 
-  -- The Essence of Aku'Mai: its Sapphire of Aku'Mai is looted from an object of the same name, so "on Sapphire of
-  -- Aku'Mai" tells nothing; a source of another name stays named.
   local repeated = {
     { why = "an object named as the item", o = { kind = "item", id = 410, name = "Sapphire of Aku'Mai", npcs = {},
       objects = { { id = 210, name = "Sapphire of Aku'Mai", points = { P(0.489, 0.853) } } } },

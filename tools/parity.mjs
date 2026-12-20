@@ -20,13 +20,17 @@ export function validateLedger(ledger) {
   ledger.rows.forEach((row, i) => {
     const at = `row ${i + 1} (${row.feature ?? '?'})`;
     if (typeof row.feature !== 'string' || !row.feature) errors.push(`${at}: feature is missing`);
-    if (!VALUES.includes(row.value)) errors.push(`${at}: value ${row.value} is not ${VALUES.join('|')}`);
-    if (!STATUSES.includes(row.status)) errors.push(`${at}: status ${row.status} is not ${STATUSES.join('|')}`);
-    if (typeof row.evidence !== 'string' || !row.evidence) errors.push(`${at}: evidence is missing`);
+    if (!VALUES.includes(row.value))
+      errors.push(`${at}: value ${row.value} is not ${VALUES.join('|')}`);
+    if (!STATUSES.includes(row.status))
+      errors.push(`${at}: status ${row.status} is not ${STATUSES.join('|')}`);
+    if (typeof row.evidence !== 'string' || !row.evidence)
+      errors.push(`${at}: evidence is missing`);
     if (row.phase !== null && !PHASES.includes(row.phase)) {
-      errors.push(`${at}: phase ${row.phase} is not null or one of ${PHASES.join(", ")}`);
+      errors.push(`${at}: phase ${row.phase} is not null or one of ${PHASES.join(', ')}`);
     }
-    if (row.phase !== null && !phased(row)) errors.push(`${at}: only a high or medium todo, ported or covered row names a phase`);
+    if (row.phase !== null && !phased(row))
+      errors.push(`${at}: only a high or medium todo, ported or covered row names a phase`);
   });
   return errors;
 }
@@ -44,7 +48,10 @@ export function readLedger(addon, dir = PARITY_DIR) {
 
 /** Every ledger in `dir`, sorted by addon name. */
 export function readLedgers(dir = PARITY_DIR) {
-  return readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => readLedger(f.slice(0, -5), dir));
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .map((f) => readLedger(f.slice(0, -5), dir));
 }
 
 /** { ok, gate, todo }: `todo` lists the high and medium rows still to port; ok unless a gating ledger has one. */
@@ -72,11 +79,15 @@ export function formatReport(ledgers) {
   const lines = [];
   const all = ledgers.map(summarize);
   for (const s of all) {
-    lines.push(`addon=${s.addon} gate=${s.gate} rows=${s.rows} high=${s.high} medium=${s.medium} low=${s.low} `
-      + `todo=${s.todo} low_todo=${s.todoAll - s.todo} ported=${s.ported} covered=${s.covered} waived=${s.waived} unphased=${s.unphased.length}`
-      + (s.gate ? '' : ' note=backlog'));
+    lines.push(
+      `addon=${s.addon} gate=${s.gate} rows=${s.rows} high=${s.high} medium=${s.medium} low=${s.low} ` +
+        `todo=${s.todo} low_todo=${s.todoAll - s.todo} ported=${s.ported} covered=${s.covered} waived=${s.waived} unphased=${s.unphased.length}` +
+        (s.gate ? '' : ' note=backlog'),
+    );
   }
-  for (const s of all) for (const r of s.unphased) lines.push(`unphased addon=${s.addon} value=${r.value} feature=${r.feature}`);
+  for (const s of all)
+    for (const r of s.unphased)
+      lines.push(`unphased addon=${s.addon} value=${r.value} feature=${r.feature}`);
   lines.push(`unphased=${all.reduce((n, s) => n + s.unphased.length, 0)}`);
   return lines.join('\n');
 }
@@ -97,15 +108,27 @@ export function compareSummary(saves, kind) {
   }
   const rows = [...latest.values()];
   const compared = rows.filter((r) => r.entry.data?.status === 'compared');
-  const disagreements = compared.filter((r) => r.entry.data.agree !== true)
+  const disagreements = compared
+    .filter((r) => r.entry.data.agree !== true)
     .map(({ character, entry, key }) => ({ character, entry, stats: stats.get(key) }));
-  return { items: compared.length, agree: compared.length - disagreements.length, disagree: disagreements.length,
-    skipped: rows.length - compared.length, disagreements };
+  return {
+    items: compared.length,
+    agree: compared.length - disagreements.length,
+    disagree: disagreements.length,
+    skipped: rows.length - compared.length,
+    disagreements,
+  };
 }
 
-const statList = (stats) => Object.entries(stats)
-  .map(([k, v]) => [k.replace(/^ITEM_MOD_/, '').replace(/_SHORT$/, ''), typeof v === 'number' ? Number(v.toFixed(2)) : v])
-  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}:${v}`).join(',');
+const statList = (stats) =>
+  Object.entries(stats)
+    .map(([k, v]) => [
+      k.replace(/^ITEM_MOD_/, '').replace(/_SHORT$/, ''),
+      typeof v === 'number' ? Number(v.toFixed(2)) : v,
+    ])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',');
 
 const statsField = (data) => {
   if (!data?.stats) return [];
@@ -117,26 +140,54 @@ const statsField = (data) => {
 
 export function formatCompare(addon, s) {
   const field = (d, k) => (d[k] === undefined ? [] : [`${k}=${d[k]}`]);
-  return [`addon=${addon} items=${s.items} agree=${s.agree} disagree=${s.disagree} skipped=${s.skipped}`,
-    ...s.disagreements.map(({ character, entry, stats }) => [`disagree character=${character} item=${entry.subject.replace(/^item:/, '')}`,
-      ...['scale', 'tauracle', 'pawn', 'tauracleScore', 'pawnValue', 'tauraclePercent', 'pawnPercent'].flatMap((k) => field(entry.data, k)),
-      ...statsField(stats)].join(' '))].join('\n');
+  return [
+    `addon=${addon} items=${s.items} agree=${s.agree} disagree=${s.disagree} skipped=${s.skipped}`,
+    ...s.disagreements.map(({ character, entry, stats }) =>
+      [
+        `disagree character=${character} item=${entry.subject.replace(/^item:/, '')}`,
+        ...[
+          'scale',
+          'tauracle',
+          'pawn',
+          'tauracleScore',
+          'pawnValue',
+          'tauraclePercent',
+          'pawnPercent',
+        ].flatMap((k) => field(entry.data, k)),
+        ...statsField(stats),
+      ].join(' '),
+    ),
+  ].join('\n');
 }
 
 async function runCompare(addon, wtfDir, character) {
   const kind = COMPARE_KINDS[addon];
-  if (!kind) throw new Error(`no compare journal for ${addon}; known: ${Object.keys(COMPARE_KINDS).join(', ')}`);
-  const files = savePaths(wtfDir).filter((s) => !character || s.character.toLowerCase() === character.toLowerCase());
-  if (!files.length) throw new Error(`no Tauracle save under ${wtfDir}${character ? ` for ${character}` : ''}: log in with Tauracle enabled, then /reload`);
+  if (!kind)
+    throw new Error(
+      `no compare journal for ${addon}; known: ${Object.keys(COMPARE_KINDS).join(', ')}`,
+    );
+  const files = savePaths(wtfDir).filter(
+    (s) => !character || s.character.toLowerCase() === character.toLowerCase(),
+  );
+  if (!files.length)
+    throw new Error(
+      `no Tauracle save under ${wtfDir}${character ? ` for ${character}` : ''}: log in with Tauracle enabled, then /reload`,
+    );
   const saves = [];
-  for (const s of files) saves.push({ character: s.character, entries: await readJournalFile(s.file) });
+  for (const s of files)
+    saves.push({ character: s.character, entries: await readJournalFile(s.file) });
   return formatCompare(addon, compareSummary(saves, kind));
 }
 
 export function formatCheck(addon, result) {
   const head = `addon=${addon} check=${result.ok ? 'pass' : 'fail'} todo=${result.todo.length}${result.gate ? '' : ' gate=false (backlog, never blocks)'}`;
   if (result.ok) return head;
-  return [head, ...result.todo.map((r) => `todo value=${r.value} phase=${r.phase ?? 'none'} feature=${r.feature}`)].join('\n');
+  return [
+    head,
+    ...result.todo.map(
+      (r) => `todo value=${r.value} phase=${r.phase ?? 'none'} feature=${r.feature}`,
+    ),
+  ].join('\n');
 }
 
 if (import.meta.main) {

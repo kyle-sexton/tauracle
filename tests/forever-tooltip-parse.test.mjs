@@ -5,12 +5,22 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ParseError } from '../tools/consensus.mjs';
-import { PARSERS, TYPES, parseTooltipJson, toRecord, tooltipUrl } from '../tools/forever/lib/tooltip.mjs';
+import {
+  PARSERS,
+  TYPES,
+  parseTooltipJson,
+  toRecord,
+  tooltipUrl,
+} from '../tools/forever/lib/tooltip.mjs';
 
 const dir = join(import.meta.dirname, 'fixtures', 'forever', 'wowhead-tooltip');
 const body = (name) => readFileSync(join(dir, `${name}.txt`), 'utf8').replace(/^--[^\n]*\n/, '');
 /** Area id -> uiMapId as QuestieDB's areaIdToUiMapId.lua lists them (Durotar, Silverpine Forest, Molten Core). */
-const AREAS = new Map([[14, 1411], [130, 1421], [2717, 232]]);
+const AREAS = new Map([
+  [14, 1411],
+  [130, 1421],
+  [2717, 232],
+]);
 const parse = (type, name, areas = AREAS) => parseTooltipJson(type, body(name), { areas });
 
 test('one parser per tooltip type and the nether url for each', () => {
@@ -28,7 +38,12 @@ test('a weapon: quality, item level, required level, slot, class:subclass, stat 
   assert.equal(f.slot, 'One-Hand');
   assert.equal(f.class, 2);
   assert.equal(f.subclass, 7);
-  assert.deepEqual(f.stats, { Agility: 5, Stamina: 8, 'Fire Resistance': 8, 'Nature Resistance': 9 });
+  assert.deepEqual(f.stats, {
+    Agility: 5,
+    Stamina: 8,
+    'Fire Resistance': 8,
+    'Nature Resistance': 9,
+  });
   assert.deepEqual(f.extra.damage, { min: 44, max: 115 });
   assert.equal(f.extra.speed, 1.9);
   assert.equal(f.extra.dps, 41.84);
@@ -67,7 +82,7 @@ test('a bag has slots and no stats; a random-enchantment item says so', () => {
   assert.equal(neck.extra.sellPrice, 4164);
 });
 
-test('an NPC: level range, type and rank, zone, and every coordinate as a spawn on the zone\'s uiMap', () => {
+test("an NPC: level range, type and rank, zone, and every coordinate as a spawn on the zone's uiMap", () => {
   const f = parse('npc', 'npc-3100');
   assert.equal(f.name, 'Elder Mottled Boar');
   assert.equal(f.minLevel, 8);
@@ -109,26 +124,45 @@ test('an object: its lines and spawns', () => {
   assert.equal(f.name, 'Strange Lockbox');
   assert.deepEqual(f.extra.lines, ['Container']);
   assert.deepEqual(f.zoneIds, [130]);
-  assert.deepEqual(f.spawns, [{ uiMapId: 1421, x: 29.6, y: 29.4 }, { uiMapId: 1421, x: 29.6, y: 29.5 }]);
+  assert.deepEqual(f.spawns, [
+    { uiMapId: 1421, x: 29.6, y: 29.4 },
+    { uiMapId: 1421, x: 29.6, y: 29.5 },
+  ]);
 });
 
 test('a quest: its objective text and each requirement with its count', () => {
   assert.deepEqual(parse('quest', 'quest-33'), {
     name: 'Wolves Across the Border',
     objectives: [
-      { kind: 'text', text: 'Bring 8 pieces of Tough Wolf Meat to Eagan Peltskinner outside Northshire Abbey.' },
+      {
+        kind: 'text',
+        text: 'Bring 8 pieces of Tough Wolf Meat to Eagan Peltskinner outside Northshire Abbey.',
+      },
       { kind: 'requirement', text: 'Tough Wolf Meat', count: 8 },
     ],
   });
-  assert.deepEqual(parse('quest', 'quest-5').objectives, [{ kind: 'text', text: 'Speak with Chef Grual.' }]);
+  assert.deepEqual(parse('quest', 'quest-5').objectives, [
+    { kind: 'text', text: 'Speak with Chef Grual.' },
+  ]);
 });
 
 test('a spell: required level, tooltip lines and description', () => {
   const f = parse('spell', 'spell-133');
   assert.equal(f.name, 'Fireball');
   assert.equal(f.minLevel, 1);
-  assert.deepEqual(f.extra.lines, ['Fireball', 'Level 60', '30 Mana', '35 yd range', '1.5 sec cast', 'Requires Mage', 'Requires level 1']);
-  assert.equal(f.extra.description, 'Hurls a fiery ball that causes 15 to 23 Fire damage and an additional 2 Fire damage over 4 sec.');
+  assert.deepEqual(f.extra.lines, [
+    'Fireball',
+    'Level 60',
+    '30 Mana',
+    '35 yd range',
+    '1.5 sec cast',
+    'Requires Mage',
+    'Requires level 1',
+  ]);
+  assert.equal(
+    f.extra.description,
+    'Hurls a fiery ball that causes 15 to 23 Fire damage and an additional 2 Fire damage over 4 sec.',
+  );
 });
 
 test('a zone: level range, territory and faction', () => {

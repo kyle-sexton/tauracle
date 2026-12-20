@@ -32,7 +32,6 @@ api.QuestObjectiveDone = function(_, i) return log[i] ~= nil and log[i].finished
 local quest
 ns.Facade.Quests = { InLog = function() return { { value = quest, provenance = { sourceId = "QuestieDB" } } } end }
 
--- What is open: "<what it asks> @<the game's index>".
 local function open()
   local out = {}
   for i, o in ipairs(ns.QuestObjectives:Open()) do out[i] = ns.QuestObjectives.Text(o.objective) .. " @" .. o.index end
@@ -41,7 +40,6 @@ end
 
 local CLAW = { kind = "item", id = 400, name = "Claw" }
 
--- Each objective kind as the QuestieDB port gives it, and the line the game's quest log shows for it.
 local KINDS = {
   { kind = "creature", o = { kind = "creature", id = 300, name = "Raptor" }, type = "monster", text = "Raptor slain: 0/6", says = "Kill Raptor" },
   { kind = "killcredit", o = { kind = "killcredit", id = 302, name = "Wisp", text = "Wisp Spirit Freed" }, type = "monster", text = "Wisp Spirit Freed: 0/3", says = "Wisp Spirit Freed" },

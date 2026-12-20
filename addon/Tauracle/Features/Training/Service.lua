@@ -23,8 +23,6 @@ local function inBook(id, levels) return api.KnownSpell(id) or api.SpellInBook(i
 
 local function spellName(id) return api.SpellName(id) or tostring(id) end
 
--- { [spellId] = { { group, at } } } over the class's rank groups, where a later spell of a group replaces the earlier
--- ones: a higher rank, or a better spell (the supersede pairs tools/vendor.mjs folds in). A spell may be in several.
 local function rankIndex(classFile)
   local index = {}
   for _, group in ipairs(ask("RankGroups", classFile) or {}) do
@@ -36,8 +34,6 @@ local function rankIndex(classFile)
   return index
 end
 
--- The known spell that replaces `id` through its groups, followed from group to group (Cure Poison -> Abolish Poison,
--- or a rank of a spell that replaces it), or nil.
 local function replacedBy(id, index, seen)
   seen = seen or { [id] = true }
   for _, entry in ipairs(index[id] or {}) do
@@ -54,7 +50,6 @@ local function replacedBy(id, index, seen)
   return nil
 end
 
--- Known, or replaced by a later spell of one of its groups that is (WhatsTraining Utils.lua isPreviouslyLearnedAbility).
 local function known(id, index, levels) return inBook(id, levels) or replacedBy(id, index) ~= nil end
 
 local function allKnown(ids, index)
@@ -410,7 +405,6 @@ local function costText(self, spells)
   return text
 end
 
--- The Training tab's total: CostLabel's text and the player's gold, "2 skills, 6s · your gold 3g".
 local function labeledCost(self, spells)
   return self:CostLabel(spells, true) .. " \194\183 your gold " .. money(api.Money())
 end
@@ -502,7 +496,6 @@ local function collect(self, level)
   return d
 end
 
--- The spell list's chat form (/taur train): the trainer spells due, coming in two levels and taught by quests.
 local function spellSections(self, d, sections)
   local lines = {}
   for _, s in ipairs(d.due) do
@@ -567,7 +560,6 @@ function Training:Report()
   return out
 end
 
--- The Training tab's spell list, as WhatsTraining's "What can I train?" window groups it.
 local GROUPS = { { id = "now", title = "Available Now" }, { id = "soon", title = "Coming Soon" }, { id = "later", title = "Not Yet Available" } }
 local AHEAD, ALL_LEVELS = 2, 60
 
@@ -577,7 +569,6 @@ local function byLevelName(a, b)
   return a.spellId < b.spellId
 end
 
--- Why a trainer row waits beyond its level: "needs <spell>" for each required spell not known, or the talent.
 local function waitNotes(s, index)
   if s.status == "talent" then return { "needs the talent " .. spellName(s.requiredTalentId) } end
   local out = {}
@@ -596,7 +587,6 @@ local function entry(id, level, cost, key, curated)
   return e
 end
 
--- The quest-taught class spells of every level: not known, not ignored, quest not done (QuestTaught's rule, all levels).
 local function questEntries(self, class, index, key)
   local out = {}
   for _, q in ipairs(ask("QuestSpells", class, api.PlayerRaceId()) or {}) do

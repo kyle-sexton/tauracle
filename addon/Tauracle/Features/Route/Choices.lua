@@ -48,7 +48,6 @@ function Choices:Unskip()
   for _ in pairs(keys) do count = count + 1 end
   mine().skipped = {}
   ns.Journal:Append("route-unskip", "all", { count = count })
-  -- A step taken back that the route's mark has passed comes back: the mark returns to it.
   local route = ns.Facade.Route
   if count > 0 and route and route.Unskipped then route:Unskipped(keys) end
   return count

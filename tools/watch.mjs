@@ -24,7 +24,8 @@ const hash = (path) => {
   }
 };
 try {
-  for (const file of readdirSync(account, { recursive: true })) if (isSaved(file)) saves.set(file, hash(join(account, file)));
+  for (const file of readdirSync(account, { recursive: true }))
+    if (isSaved(file)) saves.set(file, hash(join(account, file)));
 } catch {}
 watch(account, { recursive: true }, (_, file) => {
   if (!file || !isSaved(file)) return;
@@ -46,6 +47,7 @@ watch(join(game, 'Screenshots'), (_, file) => {
 const chatPath = join(game, 'Logs', 'WoWChatLog.txt');
 const chat = tail(chatPath);
 watchFile(chatPath, { interval: 1000 }, () => {
-  for (const line of chat.read()) if (wanted(line)) console.log(`${new Date().toISOString()} chat ${line}`);
+  for (const line of chat.read())
+    if (wanted(line)) console.log(`${new Date().toISOString()} chat ${line}`);
 });
 console.log(`watching ${game}`);

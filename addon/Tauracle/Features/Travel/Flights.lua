@@ -42,8 +42,6 @@ function Flights.Clock(seconds)
   return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
--- This character's flight paths: TauracleCharacter.flights = { seen = read the flight master's map at least once,
--- known = { [taxi name] = true }, flying? = the flight under way (Flights:Start), kept through a /reload }.
 local function record()
   local c = ns.Plan:Character()
   c.flights = type(c.flights) == "table" and c.flights or {}
@@ -106,8 +104,6 @@ function Flights:Read(nodes, at)
   return added
 end
 
--- Yards: a flight master within SERVE_REACH of a place serves it (about a town across); one within LEARNED_REACH of the
--- spot where the player opened a flight master's map is that flight master. Basis: judgment.
 Flights.SERVE_REACH, Flights.LEARNED_REACH = 500, 60
 
 local function yards(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
@@ -139,11 +135,7 @@ end
 
 local LETTER = { Horde = "H", Alliance = "A" }
 
--- Flight masters off the taxi network, by NPC id: each flies characters of one faction and class from its spot to one
--- taxi node (`to`) through its gossip, with no flight path to learn; `seconds` is the flight's time where known.
 -- QuestieDB flags them as flight masters friendly to both factions, so without this they pass for the zone's taxi node.
--- Basis: RXPGuides' Forever guides, Horde-12-22_Barrens.lua (`step << Druid`, .target Bunthen Plainswind, .fly Thunder
--- Bluff) and Alliance-11-20.lua (`step << Druid`, .target Silva Fil'naveth, .fly Teldrassil, .timer 153).
 Flights.FIXED = {
   [11798] = { faction = "Horde", class = "DRUID", to = "Thunder Bluff, Mulgore" },
   [11800] = { faction = "Alliance", class = "DRUID", to = "Rut'theran Village, Teldrassil", seconds = 153 },
@@ -159,8 +151,6 @@ function Flights.Serves(id, faction, class)
   return true
 end
 
--- The faction's FIXED flight masters (one per spawn), and the view of Flights:Masters for one class: `masters` with the
--- FIXED ones serving it, and the rest `barred` (each with `why`, "faction" or "class").
 local fixed, view, viewClass, barred = {}, nil, nil, {}
 
 --- The faction's flight masters (QuestieDB NPCs with the flight master flag, one per spawn on a known world point),
@@ -169,7 +159,6 @@ local fixed, view, viewClass, barred = {}, nil, nil, {}
 function Flights:Masters()
   local faction = api.PlayerFaction()
   if not (masters and mastersFaction == faction) then
-    -- The first read walks every NPC; it waits until the route has a step to plan for, or the login burst has passed.
     if not (Flights.ready or ns.GeneratedRoute) then return {} end
     local function ask(method, ...)
       local answer = ns.Sources and ns.Sources:Ask("QuestSource", method, ...)
@@ -238,12 +227,8 @@ function Flights:Unlearned(ahead)
   return out
 end
 
--- Yards: an unlearned flight master this near the player is named on the step frame, on the route or off it. Basis:
--- Freewind Post's quest givers (RestedXP's 26-30 Thousand Needles steps 93-97) stand within about 90 yards of Nyse, its
--- flight master; 150 takes in such a town and stays well inside SERVE_REACH's town-across.
 Flights.NEAR_REACH = 150
 
--- Whether one of `locations` (`.fp` locations) names one of the taxi names `names` (Flights.Matches).
 local function named(locations, names)
   for _, location in ipairs(locations or {}) do
     for _, name in ipairs(names) do
@@ -253,7 +238,6 @@ local function named(locations, names)
   return false
 end
 
--- The `.fp` locations among a step's elements.
 local function fpLocations(elements)
   local out = {}
   for _, e in ipairs(elements or {}) do
@@ -301,8 +285,6 @@ function Flights.NearLine(near)
   return string.format("Get the flight path: %s, %s (%d yd)", near.name or "?", near.town or "?", math.floor(near.yards + 0.5))
 end
 
--- Whether every taxi name a flight master may be is a path the character has, by its exact name: Flights:Knows matches a
--- route step's location loosely, so a known Crossroads would vouch for Camp Taurajo in the same zone.
 local function known(m)
   local r = record()
   for _, name in ipairs(m.names) do
@@ -356,8 +338,6 @@ function Flights:Master(to)
   return nil
 end
 
--- Straight-line yards a taxi covers in a second, for a flight with no time in the data. Basis: the median over RestedXP's
--- 803 Forever flight times between TaxiNodes positions (quartiles 16.6 and 22.6).
 Flights.FLY_SPEED = 19.5
 
 --- Seconds of a flight from flight master `from` (Flights:Masters' entry) to `to` (one, with a world point): a FIXED
@@ -472,7 +452,6 @@ ns.Events:On("PLAYER_ENTERING_WORLD", function()
   end)
 end)
 
--- The `.fp` locations of the steps the route acts on now.
 local function routeFlightPaths()
   local route, out = ns.Facade.Route, {}
   if not route then return out end
@@ -482,7 +461,6 @@ local function routeFlightPaths()
       if e.kind == "fp" and e.location and ns.RouteFilter.Applies(e.filter, ctx) then out[#out + 1] = e.location end
     end
   end
-  -- The route's own "Get the flight path" step.
   local current = route.current
   for _, e in ipairs(current and current.inserted and current.value.elements or {}) do
     if e.kind == "fp" and e.location then out[#out + 1] = e.location end
@@ -518,7 +496,6 @@ ns.Events:On("PLAYER_CONTROL_LOST", function()
   end)
 end)
 
--- Loaded on the taxi (a /reload in the air): the flight kept before it, and its timer with the time left.
 ns.Events:On("PLAYER_ENTERING_WORLD", function()
   local r = record()
   local kept = r.flying

@@ -20,7 +20,6 @@ local DIM = "|cff9d9d9d"
 
 local REASON = "A New Plague needs its earlier part first"
 local OTHER = "Betrayal from Within needs Blood Shards of Agamaggan first"
--- Route:View's longer form of a reason whose prerequisite waits on a quest in the log; the step frame's is its start.
 local DEEPER = OTHER .. ", which opens after you turn in Blood Shards"
 local GUIDE = "Loot Gaea Seeds as you pass through the lake and around the lake."
 local LIVE = "Gerenzo Wrenchwhistle needs Further Instructions first"
@@ -30,8 +29,6 @@ local NOTE = "You need 2s more"
 local function model(full, why, where) return { full = full, where = where, careful = {}, sources = {}, why = why } end
 local function dim(text) return "\n" .. DIM .. text .. "|r" end
 
--- The hover panel's first line is Route:View's text, which joins the step's words, a stop's reason, the reasons its
--- accepts are closed ("; " between them) and the route's note with " - ". Every reason shows once, wherever it is.
 local CASES = {
   { "no reason", model(GUIDE, {}), GUIDE },
   { "a reason of its own", model("Kill boars", { OTHER }), "Kill boars" .. dim(OTHER) },

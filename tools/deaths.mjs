@@ -24,15 +24,24 @@ function levelText(a, playerLevel) {
 function timelineLine(e) {
   const t = `${e.t.toFixed(1).padStart(6)} s`;
   switch (e.k) {
-    case 'hit': return `${t}  ${e.who ?? '?'} hit you${e.what && e.what !== 'melee' ? ` with ${e.what}` : ''} for ${e.amount ?? '?'}${e.over ? ` (overkill ${e.over})` : ''}`;
-    case 'heal': return `${t}  healed ${e.amount ?? '?'} by ${e.what ?? '?'}${e.who ? ` (${e.who})` : ''}`;
-    case 'cast': return `${t}  you cast ${e.what}${e.who ? ` on ${e.who}` : ''}`;
-    case 'failed': return `${t}  your ${e.what} failed${e.over ? `: ${e.over}` : ''}`;
-    case 'interrupted': return `${t}  ${e.who ?? '?'} interrupted your ${e.what ?? 'cast'}`;
-    case 'debuff': return `${t}  ${e.what} on you${e.who ? ` from ${e.who}` : ''}`;
-    case 'faded': return `${t}  ${e.what} faded`;
-    case 'died': return `${t}  you died`;
-    default: return `${t}  ${e.k} ${e.who ?? ''} ${e.what ?? ''}`.trimEnd();
+    case 'hit':
+      return `${t}  ${e.who ?? '?'} hit you${e.what && e.what !== 'melee' ? ` with ${e.what}` : ''} for ${e.amount ?? '?'}${e.over ? ` (overkill ${e.over})` : ''}`;
+    case 'heal':
+      return `${t}  healed ${e.amount ?? '?'} by ${e.what ?? '?'}${e.who ? ` (${e.who})` : ''}`;
+    case 'cast':
+      return `${t}  you cast ${e.what}${e.who ? ` on ${e.who}` : ''}`;
+    case 'failed':
+      return `${t}  your ${e.what} failed${e.over ? `: ${e.over}` : ''}`;
+    case 'interrupted':
+      return `${t}  ${e.who ?? '?'} interrupted your ${e.what ?? 'cast'}`;
+    case 'debuff':
+      return `${t}  ${e.what} on you${e.who ? ` from ${e.who}` : ''}`;
+    case 'faded':
+      return `${t}  ${e.what} faded`;
+    case 'died':
+      return `${t}  you died`;
+    default:
+      return `${t}  ${e.k} ${e.who ?? ''} ${e.what ?? ''}`.trimEnd();
   }
 }
 
@@ -44,31 +53,51 @@ export function formatDeath(entry, clock) {
   if (!r) return [head, '  No retrospective: this death was saved before the death recorder.'];
   const where = [r.zone, r.subzone].filter(Boolean).join(', ') || '?';
   const who = [r.class, r.spec, r.form && `in ${r.form}`].filter(Boolean).join(' ');
-  const group = r.group?.kind && r.group.kind !== 'solo' ? `${r.group.kind} of ${r.group.size}` : 'solo';
-  const out = [`${head}, ${where}`, `  ${who || '?'}, ${group}, health ${r.healthMax ?? '?'}, mana ${r.manaMax ?? '?'}`];
+  const group =
+    r.group?.kind && r.group.kind !== 'solo' ? `${r.group.kind} of ${r.group.size}` : 'solo';
+  const out = [
+    `${head}, ${where}`,
+    `  ${who || '?'}, ${group}, health ${r.healthMax ?? '?'}, mana ${r.manaMax ?? '?'}`,
+  ];
   out.push(`  Verdict: ${r.verdict ?? '?'}`);
   out.push(`  Causes: ${list(r.causes).join(', ') || 'none found'}`);
   const k = r.killer;
   if (k) {
-    const by = k.env ? KILLER_ENV[k.env] ?? k.env.toLowerCase() : `${k.name ?? '?'}${k.spell && k.spell !== 'melee' ? ` ${k.spell}` : ''}`;
-    out.push(`  Killing blow: ${by} ${k.amount ?? '?'}${k.overkill ? ` (overkill ${k.overkill})` : ''}`);
+    const by = k.env
+      ? (KILLER_ENV[k.env] ?? k.env.toLowerCase())
+      : `${k.name ?? '?'}${k.spell && k.spell !== 'melee' ? ` ${k.spell}` : ''}`;
+    out.push(
+      `  Killing blow: ${by} ${k.amount ?? '?'}${k.overkill ? ` (overkill ${k.overkill})` : ''}`,
+    );
   }
-  if (r.seconds != null) out.push(`  Fight: ${r.seconds} s from the first hit; took ${r.taken ?? 0} in ${r.hits ?? 0} hits; healed ${r.healed ?? 0}`);
+  if (r.seconds != null)
+    out.push(
+      `  Fight: ${r.seconds} s from the first hit; took ${r.taken ?? 0} in ${r.hits ?? 0} hits; healed ${r.healed ?? 0}`,
+    );
   const attackers = list(r.attackers);
   if (attackers.length) {
     out.push('  Attackers:');
     for (const a of attackers) {
       const rank = a.rank && a.rank !== 'normal' ? ` ${a.rank}` : '';
       const from = a.from === 'db' ? ', level from QuestieDB' : '';
-      out.push(`    ${a.name} ${levelText(a, r.level)}${rank}: ${a.damage} in ${a.hits} hit${a.hits === 1 ? '' : 's'}, biggest ${a.biggest}${a.spell && a.spell !== 'melee' ? ` (${a.spell})` : ''}, joined at ${a.first} s${from}`);
+      out.push(
+        `    ${a.name} ${levelText(a, r.level)}${rank}: ${a.damage} in ${a.hits} hit${a.hits === 1 ? '' : 's'}, biggest ${a.biggest}${a.spell && a.spell !== 'melee' ? ` (${a.spell})` : ''}, joined at ${a.first} s${from}`,
+      );
     }
   }
   const p = r.pressed ?? {};
-  const casts = list(r.casts).map((c) => `${c.name} x${c.n}${c.failed ? ` (${c.failed} failed)` : ''}`);
-  out.push(`  Pressed: Panic ${p.panic ?? 0}, Heal ${p.heal ?? 0}; casts: ${casts.join(', ') || 'none'}`);
+  const casts = list(r.casts).map(
+    (c) => `${c.name} x${c.n}${c.failed ? ` (${c.failed} failed)` : ''}`,
+  );
+  out.push(
+    `  Pressed: Panic ${p.panic ?? 0}, Heal ${p.heal ?? 0}; casts: ${casts.join(', ') || 'none'}`,
+  );
   const debuffs = list(r.debuffs).map((x) => (x.from ? `${x.name} (${x.from})` : x.name));
   if (debuffs.length) out.push(`  Debuffs: ${debuffs.join(', ')}`);
-  const members = list(r.group?.members).map((m) => `${m.class ?? '?'} ${m.level ?? '?'}${m.dead ? ' dead' : m.health != null ? ` ${m.health}%` : ''}`);
+  const members = list(r.group?.members).map(
+    (m) =>
+      `${m.class ?? '?'} ${m.level ?? '?'}${m.dead ? ' dead' : m.health != null ? ` ${m.health}%` : ''}`,
+  );
   if (members.length) out.push(`  Group: ${members.join(', ')}`);
   if (r.healerYards != null) out.push(`  Spirit healer: ${r.healerYards} yards`);
   const timeline = list(r.timeline);
@@ -82,7 +111,10 @@ export function formatDeath(entry, clock) {
 }
 
 function counted(map) {
-  return [...map].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, n]) => `${k} ${n}`).join(', ');
+  return [...map]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([k, n]) => `${k} ${n}`)
+    .join(', ');
 }
 
 /** Across deaths: how many, where (zone) and by which cause pattern; deaths without a record count as unrecorded. */
@@ -101,16 +133,22 @@ export function aggregate(entries) {
     zones.set(zone, (zones.get(zone) ?? 0) + 1);
     for (const c of list(r.causes)) causes.set(c, (causes.get(c) ?? 0) + 1);
   }
-  const out = [`${deaths.length} death${deaths.length === 1 ? '' : 's'}${unrecorded ? `, ${unrecorded} saved before the death recorder` : ''}`];
+  const out = [
+    `${deaths.length} death${deaths.length === 1 ? '' : 's'}${unrecorded ? `, ${unrecorded} saved before the death recorder` : ''}`,
+  ];
   if (zones.size) out.push(`  By zone: ${counted(zones)}`);
   if (causes.size) out.push(`  By cause: ${counted(causes)}`);
   return out;
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { character: { type: 'string' }, last: { type: 'boolean' }, all: { type: 'boolean' } } });
+  const { values } = parseArgs({
+    options: { character: { type: 'string' }, last: { type: 'boolean' }, all: { type: 'boolean' } },
+  });
   if (!values.character) throw new Error('--character is required');
-  const entries = await readJournal(join(loadConfig().wowRoot, 'WTF'), values.character, { kind: 'death' });
+  const entries = await readJournal(join(loadConfig().wowRoot, 'WTF'), values.character, {
+    kind: 'death',
+  });
   const clock = (t) => new Date(t * 1000).toLocaleString();
   const shown = values.last ? entries.slice(-1) : entries;
   for (const e of shown) {

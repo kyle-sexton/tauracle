@@ -3,7 +3,16 @@
 //        node tools/snapshot.mjs --all [--out <folder>]   (game closed: /taur dump quests all into REFERENCE_DIR,
 //          then acknowledges it so the addon clears it)
 //        node tools/snapshot.mjs --strip-counts   (drops the objective `count` older dumps carry from data/quests)
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, loadConfig, refuseWhileGameRuns, repoRoot } from './config.mjs';
@@ -63,7 +72,9 @@ export function stripObjectiveCounts(map) {
 /** Rewrites each <uiMapId>.json in `dir` that holds an objective count, without it: { files, changed, stripped }. */
 export function stripQuestDataCounts(dir) {
   if (!existsSync(dir)) return { files: 0, changed: [], stripped: 0 };
-  const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
   const changed = [];
   let stripped = 0;
   for (const name of files) {
@@ -82,9 +93,16 @@ export function questRows(dump) {
   return Object.entries(dump.maps ?? {}).map(([uiMapId, entry]) => {
     const id = Number(uiMapId);
     const quests = (entry.quests ?? []).map((q) => dump.quests[q]).filter(Boolean);
-    const npcs = (entry.npcs ?? []).map((n) => dump.npcs[n]).filter(Boolean)
+    const npcs = (entry.npcs ?? [])
+      .map((n) => dump.npcs[n])
+      .filter(Boolean)
       .map((n) => ({ ...n, points: (n.points ?? []).filter((p) => p.uiMapId === id) }));
-    const objects = entry.objects && { objects: entry.objects.map((o) => dump.objects?.[o]).filter(Boolean).map((o) => ({ ...o, points: o.points.filter((p) => p.uiMapId === id) })) };
+    const objects = entry.objects && {
+      objects: entry.objects
+        .map((o) => dump.objects?.[o])
+        .filter(Boolean)
+        .map((o) => ({ ...o, points: o.points.filter((p) => p.uiMapId === id) })),
+    };
     return stripObjectiveCounts({ uiMapId: id, quests, npcs, ...objects }).map;
   });
 }
@@ -95,7 +113,10 @@ export function questRows(dump) {
  * Returns the file names of the dump. Refuses a dump that has not finished.
  */
 export function writeQuestData(dump, outDir, { prune = false } = {}) {
-  if (dump?.state !== 'done') throw new Error(`the quest dump is not finished (state=${dump?.state}): wait for "Tauracle: dump done", then /reload`);
+  if (dump?.state !== 'done')
+    throw new Error(
+      `the quest dump is not finished (state=${dump?.state}): wait for "Tauracle: dump done", then /reload`,
+    );
   mkdirSync(outDir, { recursive: true });
   const written = [];
   for (const map of questRows(dump)) {
@@ -108,7 +129,11 @@ export function writeQuestData(dump, outDir, { prune = false } = {}) {
     }
     written.push(name);
   }
-  if (prune) for (const name of readdirSync(outDir).filter((f) => /^\d+\.json$/.test(f) && !written.includes(f))) rmSync(join(outDir, name));
+  if (prune)
+    for (const name of readdirSync(outDir).filter(
+      (f) => /^\d+\.json$/.test(f) && !written.includes(f),
+    ))
+      rmSync(join(outDir, name));
   return written.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
 }
 
@@ -130,7 +155,8 @@ export function copyDumpInputs(dir, root = addonRoot, questieVersion = null) {
     const from = join(root, 'Tauracle_Data', file);
     if (existsSync(from)) copied.push(copyInto(from, join(dir, 'Tauracle_Data', file)));
   }
-  for (const file of [...TAURACLE_FILES, ...SOURCE_FILES]) copied.push(copyInto(join(root, 'Tauracle', file), join(dir, 'Tauracle', file)));
+  for (const file of [...TAURACLE_FILES, ...SOURCE_FILES])
+    copied.push(copyInto(join(root, 'Tauracle', file), join(dir, 'Tauracle', file)));
   if (questieVersion) {
     writeFileSync(join(dir, 'questiedb.txt'), `${questieVersion}\n`);
     copied.push(join(dir, 'questiedb.txt'));
@@ -147,14 +173,24 @@ function copyInto(from, to) {
 /** Replaces the dump in the save file, and nothing else there, with an acknowledgement; the addon clears it at the next login. */
 export function acknowledgeDump(file) {
   const save = readFileSync(file, 'utf8');
-  const dump = /^TauracleDump = \{[^]*?^\}(?=\r?$)/m;
+  const dump = /^TauracleDump = \{[\s\S]*?^\}(?=\r?$)/m;
   if (!dump.test(save)) throw new Error(`no TauracleDump table in ${file}`);
-  writeFileSync(`${file}.tmp`, save.replace(dump, 'TauracleDump = {\n\t["schema"] = 1,\n\t["ack"] = true,\n}'));
+  writeFileSync(
+    `${file}.tmp`,
+    save.replace(dump, 'TauracleDump = {\n\t["schema"] = 1,\n\t["ack"] = true,\n}'),
+  );
   renameSync(`${file}.tmp`, file);
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { character: { type: 'string' }, all: { type: 'boolean' }, out: { type: 'string' }, 'strip-counts': { type: 'boolean' } } });
+  const { values } = parseArgs({
+    options: {
+      character: { type: 'string' },
+      all: { type: 'boolean' },
+      out: { type: 'string' },
+      'strip-counts': { type: 'boolean' },
+    },
+  });
   if (values['strip-counts']) {
     const r = stripQuestDataCounts(join(repoRoot, 'data', 'quests'));
     console.log(`files=${r.files} changed=${r.changed.length} stripped=${r.stripped}`);
@@ -164,17 +200,27 @@ if (import.meta.main) {
   const wtf = join(wowRoot, 'WTF');
   if (values.all) {
     const file = accountSavePath(wtf);
-    if (!file) throw new Error(`no account-wide Tauracle save under ${wtf}: run /taur dump quests all in game, then /reload`);
+    if (!file)
+      throw new Error(
+        `no account-wide Tauracle save under ${wtf}: run /taur dump quests all in game, then /reload`,
+      );
     refuseWhileGameRuns('write the quest data and acknowledge the dump');
     const dump = await readDump(file);
     const out = values.out ?? REFERENCE_DIR;
     const written = writeQuestData(dump, out, { prune: true });
-    const copied = copyDumpInputs(out, addonRoot, questieVersion(join(wowRoot, 'Interface', 'AddOns')));
+    const copied = copyDumpInputs(
+      out,
+      addonRoot,
+      questieVersion(join(wowRoot, 'Interface', 'AddOns')),
+    );
     acknowledgeDump(file);
-    console.log(`maps=${written.length} quests=${Object.keys(dump.quests ?? {}).length} npcs=${Object.keys(dump.npcs ?? {}).length} inputs=${copied.length} out=${out} acknowledged=${file}`);
+    console.log(
+      `maps=${written.length} quests=${Object.keys(dump.quests ?? {}).length} npcs=${Object.keys(dump.npcs ?? {}).length} inputs=${copied.length} out=${out} acknowledged=${file}`,
+    );
   } else {
     if (!values.character) throw new Error('--character or --all is required');
     const entries = await readJournal(wtf, values.character, { kind: 'dump-quests' });
-    for (const name of writeSnapshots(entries, join(repoRoot, 'tests', 'fixtures', 'questiedb'))) console.log(name);
+    for (const name of writeSnapshots(entries, join(repoRoot, 'tests', 'fixtures', 'questiedb')))
+      console.log(name);
   }
 }

@@ -21,7 +21,6 @@ local function context(extra)
   return c
 end
 
--- inLog, complete, abandoned: { [questId] = true }. Grey follows LEVELS with the game's rule; unknown levels never grey.
 local function stateOf(inLog, complete, abandoned, done)
   inLog, complete, abandoned, done = inLog or {}, complete or {}, abandoned or {}, done or {}
   return {
@@ -49,7 +48,6 @@ end
 
 describe("Fast route: the walk leaves grey quests and abandoned accepts", function()
   local CASES = {
-    -- { name, steps, state args { inLog, complete, abandoned }, the next steps, the first's skipped "id=why" }
     { "a grey accept is passed, a green one shown",
       { step("g18", { accept(1) }), step("g19", { accept(2) }) }, {}, { "g19" }, { "g18=grey" } },
     { "an accept the player abandoned is passed",
@@ -96,7 +94,6 @@ end)
 
 describe("Fast route: Realign", function()
   local CASES = {
-    -- { name, steps, state args { inLog, complete, abandoned }, the step landed on (nil: none), why }
     { "a full-experience quest in the log wins over an earlier new quest",
       { step("new", { accept(3) }), step("carry", { complete(4) }) }, { { [4] = true } }, "carry", "log" },
     { "a quest in the log below full experience (20, 6 under) does not; the earlier new quest is landed on",
@@ -127,7 +124,6 @@ describe("Fast route: Realign", function()
 end)
 
 describe("Fast route: a flight path stop only on the way", function()
-  -- A flight master 20 yards off the walk, on map `map`.
   local function fm(map)
     return { id = 11899, name = "Shardi", town = "Brackenwall Village", location = "Brackenwall Village, Dustwallow Marsh",
       point = { uiMapId = map, x = 0.356, y = 0.319 }, world = { x = 500, y = 20, inst = 1 } }
@@ -141,7 +137,6 @@ describe("Fast route: a flight path stop only on the way", function()
     return i
   end
   local CASES = {
-    -- { name, the flight master's map, input extra, the stop offered (nil: none), why it is left }
     { "on the player's or the next step's map: offered", 1441, nil, "tauracle:fp:11899", nil },
     { "on neither map: left", 1445, nil, nil, "map" },
     { "a zone the route reaches 9 levels on: left", 1445, { maps = { [1445] = true } }, nil, "level" },

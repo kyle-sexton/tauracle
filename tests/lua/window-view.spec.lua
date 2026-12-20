@@ -306,7 +306,6 @@ describe("Window buttons", function()
     V.Draw(canvas, { { title = "This step", actions = { { label = "Leave out Stonetalon Mountains", command = "route" },
       { label = "Skip this step", command = "skip" } } } })
     local leave, skip = canvas.pools.button[1], canvas.pools.button[2]
-    -- 30 characters at 6 each: 180 of text and 24 of edge.
     expect(leave.width).to_equal(204)
     expect(skip.width).to_equal(174)
     expect(skip.points[#skip.points][4]).to_equal(210)

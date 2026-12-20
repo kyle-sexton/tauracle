@@ -60,7 +60,8 @@ end
 
 /** Distinct string, number and name tokens in a Lua source, near what 5.1 would hold as constants. */
 export function literalCount(src) {
-  const TOKEN = /--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|\[(=*)\[[\s\S]*?\]\2\]|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[A-Za-z_]\w*/g;
+  const TOKEN =
+    /--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|\[(=*)\[[\s\S]*?\]\2\]|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[A-Za-z_]\w*/g;
   const tokens = [...src.matchAll(TOKEN)].map((m) => m[0]).filter((t) => !t.startsWith('--'));
   return new Set(tokens).size;
 }
@@ -75,14 +76,26 @@ export async function checkSource(lua, src, name) {
   const over = [];
   for (const f of out.rows) {
     for (const key of ['upvalues', 'locals', 'registers']) {
-      if (f[key] > LIMITS[key]) over.push(`function at line ${f.line}: ${key} ${f[key]} > ${LIMITS[key]}`);
+      if (f[key] > LIMITS[key])
+        over.push(`function at line ${f.line}: ${key} ${f[key]} > ${LIMITS[key]}`);
     }
     if (Math.max(f.constants, literals) > LIMITS.constants) {
-      over.push(`function at line ${f.line}: constants ${f.constants} (file literals ${literals}) > ${LIMITS.constants}`);
+      over.push(
+        `function at line ${f.line}: constants ${f.constants} (file literals ${literals}) > ${LIMITS.constants}`,
+      );
     }
   }
   const peak = (key) => Math.max(0, ...out.rows.map((f) => f[key]));
-  return { name, functions: out.rows.length, upvalues: peak('upvalues'), locals: peak('locals'), registers: peak('registers'), constants: peak('constants'), literals, over };
+  return {
+    name,
+    functions: out.rows.length,
+    upvalues: peak('upvalues'),
+    locals: peak('locals'),
+    registers: peak('registers'),
+    constants: peak('constants'),
+    literals,
+    over,
+  };
 }
 
 /** Checks every Lua file an addon folder's TOC loads. */
@@ -113,8 +126,13 @@ if (import.meta.main) {
   if (!dir) throw new Error('usage: node tools/lua51-limits.mjs <addon folder>');
   let bad = 0;
   for (const r of await checkAddon(dir)) {
-    console.log(`${r.name} fns=${r.functions} upvalues=${r.upvalues} locals=${r.locals} registers=${r.registers} constants=${r.constants} literals=${r.literals}`);
-    for (const o of r.over) { console.log(`  OVER ${o}`); bad += 1; }
+    console.log(
+      `${r.name} fns=${r.functions} upvalues=${r.upvalues} locals=${r.locals} registers=${r.registers} constants=${r.constants} literals=${r.literals}`,
+    );
+    for (const o of r.over) {
+      console.log(`  OVER ${o}`);
+      bad += 1;
+    }
   }
   process.exitCode = bad ? 1 : 0;
 }

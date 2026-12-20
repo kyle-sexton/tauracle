@@ -8,11 +8,51 @@ export const SOURCE = 'wowhead-tooltip';
 export const TYPES = ['item', 'npc', 'object', 'quest', 'spell', 'zone'];
 export const tooltipUrl = (type, id) => `https://nether.wowhead.com/forever/tooltip/${type}/${id}`;
 
-const decode = (s) => s.replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const ENTITIES = {
+  '&nbsp;': ' ',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&#039;': "'",
+  '&lt;': '<',
+  '&gt;': '>',
+  '&amp;': '&',
+};
+const decode = (s) => s.replace(/&(?:nbsp|quot|#0?39|lt|gt|amp);/g, (m) => ENTITIES[m]);
+
+function stripComments(html) {
+  let out = html;
+  let start = out.indexOf('<!--');
+  while (start !== -1) {
+    const close = out.indexOf('-->', start + 4);
+    const bangClose = out.indexOf('--!>', start + 4);
+    const hasBang = bangClose !== -1 && (close === -1 || bangClose < close);
+    const end = hasBang ? bangClose : close;
+    if (end === -1) {
+      out = out.slice(0, start);
+      break;
+    }
+    out = `${out.slice(0, start)}${out.slice(end + (hasBang ? 4 : 3))}`;
+    start = out.indexOf('<!--');
+  }
+  return out;
+}
+
+function stripTags(html) {
+  let text = stripComments(html).replace(/<br\s*\/?>|<\/?(?:td|th|tr|table|div)\b[^>]*>/gi, '\n');
+  let prev;
+  do {
+    prev = text;
+    text = text.replace(/<[^>]+>/g, '');
+  } while (text !== prev);
+  return text;
+}
 
 /** The tooltip's visible text, one line per row, cell, block or <br>. */
-const lines = (html) => decode(html.replace(/<!--.*?-->/g, '').replace(/<br\s*\/?>|<\/?(?:td|th|tr|table|div)\b[^>]*>/gi, '\n').replace(/<[^>]+>/g, ''))
-  .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+const lines = (html) =>
+  decode(stripTags(html))
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
 
 const num = (re, html) => {
   const m = re.exec(html);
@@ -21,8 +61,14 @@ const num = (re, html) => {
 
 /** The object without its undefined values, empty objects and empty arrays; undefined when nothing is left. */
 function compact(obj) {
-  const out = Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)
-    && !(v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)));
+  const out = Object.fromEntries(
+    Object.entries(obj).filter(
+      ([, v]) =>
+        v !== undefined &&
+        !(Array.isArray(v) && !v.length) &&
+        !(v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length),
+    ),
+  );
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -31,11 +77,16 @@ const round2 = (n) => Number(n.toFixed(2));
 /** { zoneIds, spawns } or { zoneIds, coords } from a tooltip's `map: { zone, coords: { <floor>: [[x, y], ...] } }`. */
 export function mapFields(map, areas) {
   if (!map || !Number.isFinite(map.zone)) return {};
-  const points = Object.values(map.coords ?? {}).flat().filter((p) => Array.isArray(p) && p.length >= 2);
+  const points = Object.values(map.coords ?? {})
+    .flat()
+    .filter((p) => Array.isArray(p) && p.length >= 2);
   const uiMapId = areas?.get(map.zone);
   if (!points.length) return { zoneIds: [map.zone] };
   if (!uiMapId) return { zoneIds: [map.zone], coords: { zone: map.zone, points } };
-  return { zoneIds: [map.zone], spawns: points.map(([x, y]) => ({ uiMapId, x: round2(x), y: round2(y) })) };
+  return {
+    zoneIds: [map.zone],
+    spawns: points.map(([x, y]) => ({ uiMapId, x: round2(x), y: round2(y) })),
+  };
 }
 
 function item(data) {
@@ -43,7 +94,8 @@ function item(data) {
   const flags = lines((/<!--bo-->(.*?)<!--ue-->/s.exec(html) ?? [])[1] ?? '');
   const sc = /<!--scstart(\d+):(-?\d+)-->/.exec(html);
   const stats = {};
-  for (const m of html.matchAll(/<!--stat\d+-->([+-]?\d+) ([^<]+)/g)) stats[m[2].trim()] = Number(m[1]);
+  for (const m of html.matchAll(/<!--stat\d+-->([+-]?\d+) ([^<]+)/g))
+    stats[m[2].trim()] = Number(m[1]);
   const armor = num(/<!--amr-->(\d+) Armor/, html);
   if (armor !== undefined) stats.Armor = armor;
   const resists = (/<!--rs-->(.*?)<!--e-->/s.exec(html) ?? [])[1] ?? '';
@@ -87,7 +139,8 @@ function item(data) {
 function npc(data, { areas }) {
   const text = lines(data.tooltip);
   const at = text.findIndex((l) => /^Level /.test(l));
-  const lvl = at >= 0 ? /^Level (\?\?|\d+)(?: - (\d+))?(?: (.+?))?(?: \(([^)]+)\))?$/.exec(text[at]) : null;
+  const lvl =
+    at >= 0 ? /^Level (\?\?|\d+)(?: - (\d+))?(?: (.+?))?(?: \(([^)]+)\))?$/.exec(text[at]) : null;
   const known = lvl && lvl[1] !== '??';
   const { coords, ...where } = mapFields(data.map, areas);
   return {
@@ -108,7 +161,11 @@ function npc(data, { areas }) {
 
 function object(data, { areas }) {
   const { coords, ...where } = mapFields(data.map, areas);
-  return { name: data.name, ...where, extra: compact({ lines: lines(data.tooltip).slice(1), coords }) };
+  return {
+    name: data.name,
+    ...where,
+    extra: compact({ lines: lines(data.tooltip).slice(1), coords }),
+  };
 }
 
 function quest(_data, _ctx, json) {
@@ -117,7 +174,9 @@ function quest(_data, _ctx, json) {
     name: q.name,
     objectives: [
       ...(q.text ? [{ kind: 'text', text: q.text }] : []),
-      ...q.requirements.map((r) => compact({ kind: 'requirement', text: r.name, count: r.count ?? undefined })),
+      ...q.requirements.map((r) =>
+        compact({ kind: 'requirement', text: r.name, count: r.count ?? undefined }),
+      ),
     ],
   };
 }
@@ -130,7 +189,11 @@ function spell(data) {
     name: data.name,
     rank: rank ? Number(rank[1]) : undefined,
     minLevel: num(/Requires level (\d+)/i, data.tooltip),
-    extra: compact({ icon: data.icon || undefined, lines: text, description: desc ? lines(desc[1]).join(' ') : undefined }),
+    extra: compact({
+      icon: data.icon || undefined,
+      lines: text,
+      description: desc ? lines(desc[1]).join(' ') : undefined,
+    }),
   };
 }
 
@@ -145,7 +208,10 @@ function zone(data) {
     minLevel: lvl?.[2] ? Number(lvl[1]) : undefined,
     level: lvl ? Number(lvl[2] ?? lvl[1]) : undefined,
     faction: FACTIONS[territory],
-    extra: compact({ zoneType: text.map((l) => /^Type: (.+)$/.exec(l)).find(Boolean)?.[1], territory }),
+    extra: compact({
+      zoneType: text.map((l) => /^Type: (.+)$/.exec(l)).find(Boolean)?.[1],
+      territory,
+    }),
   };
 }
 
@@ -161,18 +227,37 @@ export function parseTooltipJson(type, json, ctx = {}) {
   } catch {
     throw new ParseError(`${type} tooltip is not JSON`);
   }
-  if (typeof data?.name !== 'string' || typeof data.tooltip !== 'string') throw new ParseError(`${type} tooltip has no name and tooltip${data?.error ? ` (${data.error})` : ''}`);
+  if (typeof data?.name !== 'string' || typeof data.tooltip !== 'string')
+    throw new ParseError(
+      `${type} tooltip has no name and tooltip${data?.error ? ` (${data.error})` : ''}`,
+    );
   return compact(parser(data, ctx, json));
 }
 
-export const toRecord = (type, id, json, hash, ctx) => ({ id, type, source: SOURCE, fields: parseTooltipJson(type, json, ctx), hash });
+export const toRecord = (type, id, json, hash, ctx) => ({
+  id,
+  type,
+  source: SOURCE,
+  fields: parseTooltipJson(type, json, ctx),
+  hash,
+});
 
 /**
  * Wraps a tools/web.mjs `plain` request function: a 429 or 503 pauses every request through the wrapper for the
  * response's Retry-After (seconds or an HTTP date, when the function returns `retryAfter`) or else baseMs * 2^attempt,
  * then retries, up to `retries` times; the last response is returned as is.
  */
-export function withBackoff(plain, { retries = 5, baseMs = 1000, maxMs = 300000, clock = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), onBackoff = () => {} } = {}) {
+export function withBackoff(
+  plain,
+  {
+    retries = 5,
+    baseMs = 1000,
+    maxMs = 300000,
+    clock = Date.now,
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+    onBackoff = () => {},
+  } = {},
+) {
   let pausedUntil = 0;
   return async (url, init) => {
     for (let attempt = 0; ; attempt += 1) {
@@ -180,10 +265,24 @@ export function withBackoff(plain, { retries = 5, baseMs = 1000, maxMs = 300000,
       if (wait > 0) await sleep(wait);
       const res = await plain(url, init);
       if ((res.status !== 429 && res.status !== 503) || attempt >= retries) return res;
-      const header = res.retryAfter == null ? NaN : Number.isFinite(Number(res.retryAfter)) ? Number(res.retryAfter) * 1000 : Date.parse(res.retryAfter) - clock();
-      const ms = Math.min(maxMs, Math.max(0, Number.isFinite(header) ? header : baseMs * 2 ** attempt));
+      const header =
+        res.retryAfter == null
+          ? NaN
+          : Number.isFinite(Number(res.retryAfter))
+            ? Number(res.retryAfter) * 1000
+            : Date.parse(res.retryAfter) - clock();
+      const ms = Math.min(
+        maxMs,
+        Math.max(0, Number.isFinite(header) ? header : baseMs * 2 ** attempt),
+      );
       pausedUntil = Math.max(pausedUntil, clock() + ms);
-      onBackoff({ url, status: res.status, attempt: attempt + 1, ms, retryAfter: res.retryAfter ?? null });
+      onBackoff({
+        url,
+        status: res.status,
+        attempt: attempt + 1,
+        ms,
+        retryAfter: res.retryAfter ?? null,
+      });
     }
   };
 }

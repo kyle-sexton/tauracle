@@ -107,7 +107,6 @@ describe("Towns and services on the map", function()
       has["Profession trainer:Miner"], has["Banker:Banker"], has["Auctioneer:Auctioneer"], has["Battlemaster:Battlemaster"],
       has["Stable master:Stable Master"], has["Profession trainer:Pets"] })
       .to_equal({ true, true, true, nil, true, true, true, nil, nil })
-    -- A hunter gets the stable master and the hunter trainer.
     class, className = "HUNTER", "Hunter"
     ns.Townsfolk:Refresh()
     has = {}
@@ -136,7 +135,6 @@ describe("Towns and services on the map", function()
     ns.Townsfolk.Migrate()
     expect({ ns.Settings:Get("mapFlightMaster"), ns.Settings:Get("mapInnkeeper"), ns.Settings:Get("mapFood"), ns.Settings:Get("mapMailbox") })
       .to_equal({ false, false, false, true })
-    -- Once: a kind switched back on stays on.
     ns.Settings:Set("mapInnkeeper", true)
     ns.Townsfolk.Migrate()
     expect(ns.Settings:Get("mapInnkeeper")).to_equal(true)

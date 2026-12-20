@@ -83,15 +83,24 @@ export function callArgument(html, call) {
   return at < 0 ? null : jsonAt(html, at + call.length + 1);
 }
 
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const key = (name) => `(?:"${name}"|\\b${name})\\s*:\\s*`;
 
 /** Every listview of a page -> { <id>: { rows, note, truncated, totalCount } }; views whose data is not a literal or a `var` are skipped. */
 export function listviews(html) {
   const views = {};
-  const script = /<script type="application\/json" id="data\.page\.listPage\.listviews">/.exec(html);
+  const script = /<script type="application\/json" id="data\.page\.listPage\.listviews">/.exec(
+    html,
+  );
   if (script) {
     for (const v of jsonAt(html, script.index + script[0].length)) {
-      if (Array.isArray(v.data)) views[v.id] = { rows: v.data, note: v.note ?? null, truncated: Boolean(v._truncated), totalCount: v.totalCount ?? null };
+      if (Array.isArray(v.data))
+        views[v.id] = {
+          rows: v.data,
+          note: v.note ?? null,
+          truncated: Boolean(v._truncated),
+          totalCount: v.totalCount ?? null,
+        };
     }
   }
   for (const m of html.matchAll(/new Listview\(\{/g)) {
@@ -107,14 +116,20 @@ export function listviews(html) {
     if (call[at] === '[') rows = looseJsonAt(call, at);
     else {
       const name = /^[A-Za-z_$][\w$]*/.exec(call.slice(at))?.[0];
-      const decl = name && new RegExp(`\\bvar ${name.replace(/\$/g, '\\$')}\\s*=\\s*\\[`).exec(html);
-      if (decl && /^[A-Za-z_$][\w$]*\s*[,}]/.test(call.slice(at))) rows = looseJsonAt(html, decl.index + decl[0].length - 1);
+      const decl = name && new RegExp(`\\bvar ${escapeRegex(name)}\\s*=\\s*\\[`).exec(html);
+      if (decl && /^[A-Za-z_$][\w$]*\s*[,}]/.test(call.slice(at)))
+        rows = looseJsonAt(html, decl.index + decl[0].length - 1);
     }
     if (!rows) continue;
     const note = new RegExp(`${key('note')}"([^"]*)"`).exec(head)?.[1] ?? null;
     const sprintf = new RegExp(`${key('note')}WH\\.sprintf\\([^,]+,\\s*(\\d+)`).exec(head);
     const totalCount = new RegExp(`${key('totalCount')}(\\d+)`).exec(head)?.[1] ?? sprintf?.[1];
-    views[id[1]] = { rows, note, truncated: new RegExp(`${key('_truncated')}(?:1|true)`).test(head), totalCount: totalCount ? Number(totalCount) : null };
+    views[id[1]] = {
+      rows,
+      note,
+      truncated: new RegExp(`${key('_truncated')}(?:1|true)`).test(head),
+      totalCount: totalCount ? Number(totalCount) : null,
+    };
   }
   return views;
 }
@@ -136,15 +151,22 @@ function viewTotal(view) {
 export function parseListPage(html, viewId) {
   const filter = callArgument(html, 'Filter.init');
   const view = listviews(html)[viewId];
-  const activeFilters = Array.isArray(filter?.activeFilters) ? filter.activeFilters.map(({ id, select, value }) => ({ id, select, value })) : [];
+  const activeFilters = Array.isArray(filter?.activeFilters)
+    ? filter.activeFilters.map(({ id, select, value }) => ({ id, select, value }))
+    : [];
   if (!view) {
-    if (filter?.page) return { page: filter.page, activeFilters, rows: [], total: 0, truncated: false };
+    if (filter?.page)
+      return { page: filter.page, activeFilters, rows: [], total: 0, truncated: false };
     throw new ParseError(`no ${viewId} listview on the page`);
   }
-  return { page: filter?.page ?? null, activeFilters, rows: view.rows, total: viewTotal(view), truncated: view.truncated };
+  return {
+    page: filter?.page ?? null,
+    activeFilters,
+    rows: view.rows,
+    total: viewTotal(view),
+    truncated: view.truncated,
+  };
 }
-
-// ---- List rows -> contract records.
 
 const SIDES = { 1: 'A', 2: 'H', 3: 'AH' };
 const positive = (list) => {
@@ -157,12 +179,33 @@ const nonZero = (n) => (Number.isFinite(n) && n !== 0 ? n : undefined);
 const FIELDS = {
   npc: { level: 'maxlevel', minLevel: 'minlevel', zoneIds: ['location', positive] },
   object: { zoneIds: ['location', positive] },
-  item: { itemLevel: 'level', minLevel: 'reqlevel', quality: 'quality', slot: 'slot', class: 'classs', subclass: 'subclass', classes: ['reqclass', nonZero], races: ['reqrace', nonZero], faction: ['side', (s) => SIDES[s]] },
-  quest: { level: 'level', minLevel: 'reqlevel', faction: ['side', (s) => SIDES[s]], classes: ['reqclass', nonZero], races: ['reqrace', nonZero] },
+  item: {
+    itemLevel: 'level',
+    minLevel: 'reqlevel',
+    quality: 'quality',
+    slot: 'slot',
+    class: 'classs',
+    subclass: 'subclass',
+    classes: ['reqclass', nonZero],
+    races: ['reqrace', nonZero],
+    faction: ['side', (s) => SIDES[s]],
+  },
+  quest: {
+    level: 'level',
+    minLevel: 'reqlevel',
+    faction: ['side', (s) => SIDES[s]],
+    classes: ['reqclass', nonZero],
+    races: ['reqrace', nonZero],
+  },
   spell: { level: 'level', rank: 'rank', school: 'schools', classMask: ['reqclass', nonZero] },
   zone: { level: 'maxlevel', minLevel: 'minlevel' },
   faction: { faction: ['side', (s) => SIDES[s]] },
-  itemset: { level: 'maxlevel', minLevel: 'minlevel', quality: 'quality', classes: ['reqclass', nonZero] },
+  itemset: {
+    level: 'maxlevel',
+    minLevel: 'minlevel',
+    quality: 'quality',
+    classes: ['reqclass', nonZero],
+  },
 };
 const NOT_EXTRA = new Set(['id', 'name', 'popularity', 'envChange']);
 
@@ -187,15 +230,23 @@ export function listRecord(type, row) {
   return { id: row.id, type, source: 'wowhead-list', fields, hash: sha256(JSON.stringify(data)) };
 }
 
-// ---- Entity pages (npc=, object=, item=) -> loot, vendor stock, trainer spells, sources, spawns.
-
 /** The page's listviews as { <id>: rows }: tools/consensus.mjs parseListviews, or listviews() where its strict JSON fails (unquoted keys). */
 function entityViews(html) {
   try {
-    return { rows: parseListviews(html), capped: Object.entries(listviews(html)).filter(([, v]) => v.truncated).map(([id]) => id) };
+    return {
+      rows: parseListviews(html),
+      capped: Object.entries(listviews(html))
+        .filter(([, v]) => v.truncated)
+        .map(([id]) => id),
+    };
   } catch {
     const views = listviews(html);
-    return { rows: Object.fromEntries(Object.entries(views).map(([id, v]) => [id, v.rows])), capped: Object.entries(views).filter(([, v]) => v.truncated).map(([id]) => id) };
+    return {
+      rows: Object.fromEntries(Object.entries(views).map(([id, v]) => [id, v.rows])),
+      capped: Object.entries(views)
+        .filter(([, v]) => v.truncated)
+        .map(([id]) => id),
+    };
   }
 }
 
@@ -203,7 +254,8 @@ const round2 = (n) => Number(n.toFixed(2));
 const round4 = (n) => Number(n.toFixed(4));
 const outOf = (r) => r.outof ?? r.modes?.['0']?.outof;
 /** A loot row's chance in percent (4 decimals, so a 3-in-73,321 drop stays above 0), absent when the row has no count. */
-const chance = (r) => (r.count > 0 && outOf(r) > 0 ? round4((r.count / outOf(r)) * 100) : undefined);
+const chance = (r) =>
+  r.count > 0 && outOf(r) > 0 ? round4((r.count / outOf(r)) * 100) : undefined;
 const withChance = (base, r) => {
   const c = chance(r);
   return c === undefined ? base : { ...base, chance: c };
@@ -213,18 +265,42 @@ const lootOf = (rows) => rows.map((r) => withChance({ itemId: r.id }, r));
 /** g_mapperData -> [{ uiMapId, x, y }] in 0-100 percent (2 decimals), or undefined when the page has none. */
 function spawnsOf(html) {
   if (!/g_mapperData\s*=/.test(html)) return undefined;
-  return parseMapperData(html).map((p) => ({ uiMapId: p.uiMapId, x: round2(p.x * 100), y: round2(p.y * 100) }));
+  return parseMapperData(html).map((p) => ({
+    uiMapId: p.uiMapId,
+    x: round2(p.x * 100),
+    y: round2(p.y * 100),
+  }));
 }
 
-const ITEM_SOURCES = { 'dropped-by': 'drop', 'sold-by': 'vendor', 'reward-from-q': 'quest', 'contained-in-object': 'object', 'mined-from-object': 'object', 'gathered-from-object': 'object', 'created-by-spell': 'craft' };
-const ITEM_OTHER_SOURCES = ['contained-in-item', 'pick-pocketed-from', 'skinned-from', 'disenchanted-from', 'fished-in', 'salvaged-from', 'milled-from', 'prospected-from'];
+const ITEM_SOURCES = {
+  'dropped-by': 'drop',
+  'sold-by': 'vendor',
+  'reward-from-q': 'quest',
+  'contained-in-object': 'object',
+  'mined-from-object': 'object',
+  'gathered-from-object': 'object',
+  'created-by-spell': 'craft',
+};
+const ITEM_OTHER_SOURCES = [
+  'contained-in-item',
+  'pick-pocketed-from',
+  'skinned-from',
+  'disenchanted-from',
+  'fished-in',
+  'salvaged-from',
+  'milled-from',
+  'prospected-from',
+];
 const NPC_EXTRA_LOOT = ['pickpocketing', 'skinning', 'mining', 'herbalism', 'engineering'];
 const OBJECT_EXTRA_LOOT = ['mining', 'herbalism', 'fishing'];
 const TEACHES = ['teaches-ability', 'teaches-recipe'];
 
 /** The entity a Wowhead page is about, from its canonical link: { type, id }, or null when the page has none. */
 export function pageIdentity(html) {
-  const m = /<link rel="canonical" href="https:\/\/www\.wowhead\.com\/(?:[a-z]+\/)?([a-z-]+)=(\d+)/.exec(html);
+  const m =
+    /<link rel="canonical" href="https:\/\/www\.wowhead\.com\/(?:[a-z]+\/)?([a-z-]+)=(\d+)/.exec(
+      html,
+    );
   return m ? { type: m[1], id: Number(m[2]) } : null;
 }
 
@@ -240,21 +316,33 @@ export function parseEntityPage(type, html) {
       // A sells row's `avail` (item pages say `stock`) is the vendor's stock; -1 is unlimited.
       extra.stock = views.sells.map((r) => {
         const stock = r.avail ?? r.stock;
-        return { itemId: r.id, ...(stock !== undefined && { stock }), ...(r.cost !== undefined && { cost: r.cost }) };
+        return {
+          itemId: r.id,
+          ...(stock !== undefined && { stock }),
+          ...(r.cost !== undefined && { cost: r.cost }),
+        };
       });
     }
     for (const id of NPC_EXTRA_LOOT) if (views[id]) extra[id] = lootOf(views[id]);
-    const teaches = TEACHES.flatMap((view) => (views[view] ?? []).map((r) => ({
-      spellId: r.id, ...(r.trainingcost != null && { cost: r.trainingcost }), ...(r.learnedat > 0 && { skillAt: r.learnedat }),
-    })));
+    const teaches = TEACHES.flatMap((view) =>
+      (views[view] ?? []).map((r) => ({
+        spellId: r.id,
+        ...(r.trainingcost != null && { cost: r.trainingcost }),
+        ...(r.learnedat > 0 && { skillAt: r.learnedat }),
+      })),
+    );
     if (teaches.length) fields.teaches = teaches;
   } else if (type === 'object') {
     if (views.contains) fields.contains = lootOf(views.contains);
     for (const id of OBJECT_EXTRA_LOOT) if (views[id]) extra[id] = lootOf(views[id]);
   } else if (type === 'item') {
-    const sources = Object.entries(ITEM_SOURCES).flatMap(([view, kind]) => (views[view] ?? []).map((r) => withChance({ kind, id: r.id }, r)));
+    const sources = Object.entries(ITEM_SOURCES).flatMap(([view, kind]) =>
+      (views[view] ?? []).map((r) => withChance({ kind, id: r.id }, r)),
+    );
     if (sources.length) fields.sources = sources;
-    const other = ITEM_OTHER_SOURCES.flatMap((view) => (views[view] ?? []).map((r) => withChance({ view, id: r.id }, r)));
+    const other = ITEM_OTHER_SOURCES.flatMap((view) =>
+      (views[view] ?? []).map((r) => withChance({ view, id: r.id }, r)),
+    );
     if (other.length) extra.otherSources = other;
   } else throw new ParseError(`no page parser for type ${type}`);
   if (type !== 'item') {
@@ -266,8 +354,6 @@ export function parseEntityPage(type, html) {
   if (Object.keys(extra).length) fields.extra = extra;
   return fields;
 }
-
-// ---- Store: atomic writes and sorted JSON lines.
 
 /** Writes through a temporary file renamed into place (retrying a rename a peer briefly blocks on Windows). */
 export function writeAtomic(path, text) {
@@ -288,22 +374,27 @@ export function writeAtomic(path, text) {
   }
 }
 
-export const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback);
+export const readJson = (path, fallback) =>
+  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
 
 /** A .jsonl file -> Map id -> record (empty when the file is absent). */
 export function readJsonl(path) {
   const map = new Map();
   if (!existsSync(path)) return map;
-  for (const line of readFileSync(path, 'utf8').split('\n')) if (line.trim()) {
-    const r = JSON.parse(line);
-    map.set(r.id, r);
-  }
+  for (const line of readFileSync(path, 'utf8').split('\n'))
+    if (line.trim()) {
+      const r = JSON.parse(line);
+      map.set(r.id, r);
+    }
   return map;
 }
 
 /** Records sorted by id as JSON lines; returns { text, hash }. */
 export function jsonlText(records) {
-  const text = [...records].sort((a, b) => a.id - b.id).map((r) => `${JSON.stringify(r)}\n`).join('');
+  const text = [...records]
+    .sort((a, b) => a.id - b.id)
+    .map((r) => `${JSON.stringify(r)}\n`)
+    .join('');
   return { text, hash: sha256(text) };
 }
 

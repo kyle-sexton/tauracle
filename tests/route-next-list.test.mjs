@@ -19,7 +19,6 @@ const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
 const HILLSBRAD = '22-25 Hillsbrad / South Barrens';
 const SILVERPINE = '12-14 Silverpine Forest';
 
-// Each character at level 28, none of whose flight paths is known (KnowsFlight false: the step stays open).
 const CASES = [
   { race: 'Tauren', cls: 'DRUID', silverpine: false },
   { race: 'Troll', cls: 'HUNTER', silverpine: false },
@@ -29,9 +28,6 @@ const CASES = [
   { race: 'Undead', cls: 'PRIEST', silverpine: true },
 ];
 
-// From the guide's first step with Journey to Hillsbrad Foothills (493) taken: #9 is its accept, #10 and #11 wait on
-// quests not in the log, #13 is a travel hint (completewith); #12 gets The Sepulcher path, #14 accepts Time To Strike
-// (494), #15 gets the Tarren Mill path (RestedXP Horde 20-30.lua, read by hand).
 const WANT = [`${HILLSBRAD}#12`, `${HILLSBRAD}#14`, `${HILLSBRAD}#15`];
 
 const WALK = String.raw`
@@ -55,34 +51,52 @@ end
 
 const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `[${JSON.stringify(k)}]=${toLua(x)}`).join(',')}}`;
+  if (v && typeof v === 'object')
+    return `{${Object.entries(v)
+      .map(([k, x]) => `[${JSON.stringify(k)}]=${toLua(x)}`)
+      .join(',')}}`;
   return typeof v === 'string' ? JSON.stringify(v) : String(v);
 };
 
-test('route Next list: the route\'s own steps in route order, for every Horde race and class', skipIf(existsSync(routeFile) ? false : `missing ${routeFile}`), async (t) => {
-  t.diagnostic(`real data: ${routeFile}`);
-  const lua = await createEngine();
-  let out;
-  try {
-    await lua.doString('__addon_ns = { ClientApi = {} }');
-    for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-      lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-      await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+test(
+  "route Next list: the route's own steps in route order, for every Horde race and class",
+  skipIf(existsSync(routeFile) ? false : `missing ${routeFile}`),
+  async (t) => {
+    t.diagnostic(`real data: ${routeFile}`);
+    const lua = await createEngine();
+    let out;
+    try {
+      await lua.doString('__addon_ns = { ClientApi = {} }');
+      for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
+        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
+        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+      }
+      lua.global.set('__src', readFileSync(routeFile, 'utf8'));
+      await lua.doString(
+        'local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute; __src = nil',
+      );
+      await lua.doString(`__cases = ${toLua(CASES)}; __hillsbrad = ${JSON.stringify(HILLSBRAD)}`);
+      await lua.doString(WALK);
+      out = await globalAsJson(lua, '__out');
+    } finally {
+      lua.global.close();
     }
-    lua.global.set('__src', readFileSync(routeFile, 'utf8'));
-    await lua.doString('local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute; __src = nil');
-    await lua.doString(`__cases = ${toLua(CASES)}; __hillsbrad = ${JSON.stringify(HILLSBRAD)}`);
-    await lua.doString(WALK);
-    out = await globalAsJson(lua, '__out');
-  } finally {
-    lua.global.close();
-  }
-  for (const [i, c] of CASES.entries()) {
-    const r = out[i];
-    await t.test(`${c.race} ${c.cls}`, () => {
-      assert.deepEqual(r.walk, WANT, 'the Sepulcher path, then Time To Strike, then the Tarren Mill path');
-      for (let k = 1; k < r.positions.length; k++) assert.ok(r.positions[k] > r.positions[k - 1], `route order: ${r.positions}`);
-      assert.equal(r.guides.includes(SILVERPINE), c.silverpine, `${SILVERPINE} on the chain: ${r.guides}`);
-    });
-  }
-});
+    for (const [i, c] of CASES.entries()) {
+      const r = out[i];
+      await t.test(`${c.race} ${c.cls}`, () => {
+        assert.deepEqual(
+          r.walk,
+          WANT,
+          'the Sepulcher path, then Time To Strike, then the Tarren Mill path',
+        );
+        for (let k = 1; k < r.positions.length; k++)
+          assert.ok(r.positions[k] > r.positions[k - 1], `route order: ${r.positions}`);
+        assert.equal(
+          r.guides.includes(SILVERPINE),
+          c.silverpine,
+          `${SILVERPINE} on the chain: ${r.guides}`,
+        );
+      });
+    }
+  },
+);

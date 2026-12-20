@@ -31,8 +31,6 @@
 
 local ns = __addon_ns
 
--- Each QuestieDB objective kind: its slot in `objectives`, the entry for a given icon value (QuestieDB's own layout,
--- src/meta/normalize.lua padObjectives), and the text the player is shown when the entry has no text of its own.
 local KINDS = {
   { kind = "creature", slot = 1, entry = function(icon) return { 300, nil, icon } end, shown = "Kill Sunscale Raptor" },
   { kind = "object", slot = 2, entry = function(icon) return { 200, nil, icon } end, shown = "Use Water Pool" },
@@ -40,7 +38,6 @@ local KINDS = {
   { kind = "killcredit", slot = 5, entry = function(icon) return { { 300 }, 301, nil, icon } end, shown = "Kill Deviate Ravager" },
   { kind = "spell", slot = 6, entry = function(item) return { 133, "Cast the totem", item } end, shown = "Cast the totem" },
 }
--- nil stands for a slot QuestieDB leaves out.
 local ICONS = { 0, 3, 5, 17, nil }
 local ICON_CASES = 5
 

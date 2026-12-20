@@ -111,8 +111,6 @@ function DangerPins.Nearest(rows, uiMapId, level, places, yards)
   return best, bestYards, bestAt
 end
 
--- How many spawns of the step's kill mobs one spot holds to count as a pack. Basis: judgment (four or more spawns in
--- one objective dot pull several mobs at once), to tune in play.
 DangerPins.PACK_SPAWNS = 4
 
 --- The packs among `kills` (Route:Kills, { { name, points } }) on uiMapId: the spots their spawns group into, as the
@@ -164,7 +162,6 @@ function DangerPins.NearestPack(kills, places, yards)
   return best, bestYards
 end
 
--- Where the warning looks: the player and the step's aim (the route arrow's target, else the step's own point).
 local function places()
   local out = {}
   local uiMapId, x, y = api.PlayerMapPosition()
@@ -177,7 +174,6 @@ local function places()
   return out, aim
 end
 
--- The mobs the step on the step frame asks the player to kill (Route:Kills).
 local function kills()
   local route, line = ns.Facade.Route, ns.RouteLine
   local step = line and line.step
@@ -197,7 +193,6 @@ local function stepThreat()
   return worst
 end
 
--- Whether `key` was last heard SOUND_EVERY seconds ago or more (or never), marking it heard now when it was.
 local function due(self, key)
   self.heard = self.heard or {}
   local now = api.Now()
@@ -221,7 +216,6 @@ local function patrolNear(aim, level)
   return out, yards
 end
 
--- The nearest marked mob near `where`: the row, its yards and its map, or nil.
 local function nearestMarked(self, where)
   local faction, level = api.PlayerFaction(), self.level or api.PlayerLevel() or 1
   local maps, best, bestYards, bestMap, bestAt = {}, nil, nil, nil, nil
@@ -288,8 +282,7 @@ function DangerPins:Check()
   if pack and not best and not threat and ns.Alert and due(self, packKey) then ns.Alert:Show(DangerPins.PackWarning(pack)) end
 end
 
--- Seconds after leaving combat in which a death still counts as in that fight: the game can end combat before
--- PLAYER_DEAD arrives. Basis: judgment.
+--- Seconds after leaving combat in which a death still counts as in that fight: the game can end combat before PLAYER_DEAD arrives.
 DangerPins.COMBAT_GRACE = 2
 
 --- One `death` entry: where (uiMapId, x, y), the level, the route step on the step frame (its id, its guide index and

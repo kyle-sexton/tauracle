@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { questiePolicy, vendorAll, vendorFiles, vendorLibs } from '../tools/vendor.mjs';
+import { questiePolicy, vendorFiles, vendorLibs } from '../tools/vendor.mjs';
 import { laterPhaseQuests } from '../tools/questie-phases.mjs';
 
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
@@ -12,12 +12,6 @@ function run(t) {
   const out = mkdtempSync(join(tmpdir(), 'tauracle-vendor-'));
   t.after(() => rmSync(out, { recursive: true, force: true }));
   return { out, report: vendorFiles(addonsDir, out) };
-}
-
-async function runAsync(t) {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-vendor-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
-  return { out, report: await vendorAll(addonsDir, out) };
 }
 
 test('QuestieDB is copied as Tauracle_QuestieDB with a manifest the game will load', (t) => {
@@ -40,7 +34,7 @@ test('the QuestieDB copy publishes its own global and leaves LibQuestieDB and Qu
   assert.doesNotMatch(api, /^\s*_G\[entityType\.name/m);
 });
 
-test('the map-pin libraries are LibStub libraries renamed so they never share another addon\'s instance', (t) => {
+test("the map-pin libraries are LibStub libraries renamed so they never share another addon's instance", (t) => {
   const { out } = run(t);
   const dir = join(out, 'Tauracle', 'Vendor', 'Libs', 'HereBeDragons');
   const core = readFileSync(join(dir, 'HereBeDragons-2.0.lua'), 'utf8');
@@ -51,17 +45,28 @@ test('the map-pin libraries are LibStub libraries renamed so they never share an
   assert.doesNotMatch(core + pins, /"HereBeDragons-/);
 });
 
-test('a map library that is not a LibStub library (Questie\'s QuestieLoader module) is refused', (t) => {
+test("a map library that is not a LibStub library (Questie's QuestieLoader module) is refused", (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-libs-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(addonsDir, dir, { recursive: true });
-  writeFileSync(join(dir, 'RXPGuides', 'libs', 'HereBeDragons', 'HereBeDragons-2.0.lua'), 'local HereBeDragons = QuestieLoader:CreateModule("HBD")\n');
-  assert.throws(() => vendorLibs(dir, join(dir, 'out')), /HereBeDragons-2\.0\.lua is not a LibStub library/);
+  writeFileSync(
+    join(dir, 'RXPGuides', 'libs', 'HereBeDragons', 'HereBeDragons-2.0.lua'),
+    'local HereBeDragons = QuestieLoader:CreateModule("HBD")\n',
+  );
+  assert.throws(
+    () => vendorLibs(dir, join(dir, 'out')),
+    /HereBeDragons-2\.0\.lua is not a LibStub library/,
+  );
 });
 
 test('the map-pin libraries are copied into Tauracle/Vendor/Libs', (t) => {
   const { out } = run(t);
-  for (const file of ['LibStub/LibStub.lua', 'CallbackHandler-1.0/CallbackHandler-1.0.lua', 'HereBeDragons/HereBeDragons-2.0.lua', 'HereBeDragons/HereBeDragons-Pins-2.0.lua']) {
+  for (const file of [
+    'LibStub/LibStub.lua',
+    'CallbackHandler-1.0/CallbackHandler-1.0.lua',
+    'HereBeDragons/HereBeDragons-2.0.lua',
+    'HereBeDragons/HereBeDragons-Pins-2.0.lua',
+  ]) {
     assert.ok(existsSync(join(out, 'Tauracle', 'Vendor', 'Libs', file)), file);
   }
 });
@@ -69,19 +74,33 @@ test('the map-pin libraries are copied into Tauracle/Vendor/Libs', (t) => {
 test('AceDB, AceGUI and the mainline AceConfig are copied into Tauracle/Vendor/Libs, without the edit-box widgets', (t) => {
   const { out } = run(t);
   const libs = join(out, 'Tauracle', 'Vendor', 'Libs');
-  for (const file of ['AceDB-3.0/AceDB-3.0.lua', 'AceGUI-3.0/AceGUI-3.0.lua', 'AceGUI-3.0/widgets/AceGUIContainer-BlizOptionsGroup.lua',
-    'AceGUI-3.0/widgets/AceGUIWidget-CheckBox.lua', 'AceConfig-3.0/AceConfig-3.0.lua', 'AceConfig-3.0/AceConfigDialog-3.0/AceConfigDialog-3.0.lua']) {
+  for (const file of [
+    'AceDB-3.0/AceDB-3.0.lua',
+    'AceGUI-3.0/AceGUI-3.0.lua',
+    'AceGUI-3.0/widgets/AceGUIContainer-BlizOptionsGroup.lua',
+    'AceGUI-3.0/widgets/AceGUIWidget-CheckBox.lua',
+    'AceConfig-3.0/AceConfig-3.0.lua',
+    'AceConfig-3.0/AceConfigDialog-3.0/AceConfigDialog-3.0.lua',
+  ]) {
     assert.ok(existsSync(join(libs, file)), file);
   }
-  assert.match(readFileSync(join(libs, 'AceConfig-3.0', 'AceConfigDialog-3.0', 'AceConfigDialog-3.0.lua'), 'utf8'), /fixture mainline AceConfigDialog/);
+  assert.match(
+    readFileSync(
+      join(libs, 'AceConfig-3.0', 'AceConfigDialog-3.0', 'AceConfigDialog-3.0.lua'),
+      'utf8',
+    ),
+    /fixture mainline AceConfigDialog/,
+  );
   assert.ok(!existsSync(join(libs, 'AceGUI-3.0', 'widgets', 'AceGUIWidget-EditBox.lua')));
   assert.ok(!existsSync(join(libs, 'mainline')));
 });
 
-test('Ace3\'s licence travels with the Ace copies, and a missing one is refused', (t) => {
+test("Ace3's licence travels with the Ace copies, and a missing one is refused", (t) => {
   const { out } = run(t);
-  assert.deepEqual(readFileSync(join(out, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt')),
-    readFileSync(join(addonsDir, 'GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt')));
+  assert.deepEqual(
+    readFileSync(join(out, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt')),
+    readFileSync(join(addonsDir, 'GatherLite', 'scripts', 'libraries', 'Ace3-LICENSE.txt')),
+  );
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-ace-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(addonsDir, dir, { recursive: true });
@@ -89,11 +108,16 @@ test('Ace3\'s licence travels with the Ace copies, and a missing one is refused'
   assert.throws(() => vendorLibs(dir, join(dir, 'out')), /Ace3-LICENSE\.txt is missing/);
 });
 
-
-
 test('a quest of a Forever content phase after the active one, or of an event that is off, is blacklisted', async () => {
   const { blacklist } = await questiePolicy(join(addonsDir, 'Questie'));
-  assert.deepEqual(blacklist, { 1374: true, 6804: true, 7462: true, 9085: true, 78124: 'map', 78132: true });
+  assert.deepEqual(blacklist, {
+    1374: true,
+    6804: true,
+    7462: true,
+    9085: true,
+    78124: 'map',
+    78132: true,
+  });
 });
 
 test('the quests of the content phases after the active one are read from Questie, none where it has no phase list', async () => {

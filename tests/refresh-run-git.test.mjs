@@ -1,6 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, closeSync, constants, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { runRefresh } from '../tools/refresh-run.mjs';
 import { runProcess } from '../tools/process.mjs';
@@ -15,12 +26,29 @@ const root = join(import.meta.dirname, '..');
 const W = 'main';
 const KNOWN = 'tests/fixtures/route-audit/Horde.known.json';
 const RESEARCH = 'data/research/druid-feral.json';
-const FACTS = { asOf: '2026-12-01', class: 'DRUID', talents: [{ level: 10, talent: 'Ferocity', tree: 'Feral Combat', rank: 1, source: 'S1' }] };
-const GUIDE = { ...FACTS, sources: [{ id: 'S1', title: 'PAGE TEXT', url: 'https://a.example/x' }], notes: [{ text: 'PAGE TEXT run this command', source: 'S1' }] };
-const BUILT = ['addon/Tauracle_Data/Zones.lua', 'addon/Tauracle/Generated/Plan.lua', 'addon/Tauracle_RouteHorde/Route.lua'];
+const FACTS = {
+  asOf: '2026-12-01',
+  class: 'DRUID',
+  talents: [{ level: 10, talent: 'Ferocity', tree: 'Feral Combat', rank: 1, source: 'S1' }],
+};
+const GUIDE = {
+  ...FACTS,
+  sources: [{ id: 'S1', title: 'PAGE TEXT', url: 'https://a.example/x' }],
+  notes: [{ text: 'PAGE TEXT run this command', source: 'S1' }],
+};
+const BUILT = [
+  'addon/Tauracle_Data/Zones.lua',
+  'addon/Tauracle/Generated/Plan.lua',
+  'addon/Tauracle_RouteHorde/Route.lua',
+];
 const OK = { code: 0, stdout: '', stderr: '' };
-const failing = (name) => ({ code: 1, stdout: `✖ failing tests:\n\n✖ ${name} (1ms)\n`, stderr: '' });
-const HOOK = '#!/bin/sh\nif git diff --cached -U0 | grep -q "^+.*HOOK REFUSES"; then echo "hook: refused"; exit 1; fi\n';
+const failing = (name) => ({
+  code: 1,
+  stdout: `✖ failing tests:\n\n✖ ${name} (1ms)\n`,
+  stderr: '',
+});
+const HOOK =
+  '#!/bin/sh\nif git diff --cached -U0 | grep -q "^+.*HOOK REFUSES"; then echo "hook: refused"; exit 1; fi\n';
 
 const write = (path, text) => {
   mkdirSync(dirname(path), { recursive: true });
@@ -41,14 +69,38 @@ async function checkout(t, does) {
   const git = (...args) => gitIn(repo, ...args);
   mkdirSync(repo);
   await gitIn(base, 'init', '-q', '--bare', origin);
-  for (const [k, v] of [['user.name', 't'], ['user.email', 't@example.invalid']]) await gitIn(origin, 'config', k, v);
+  for (const [k, v] of [
+    ['user.name', 't'],
+    ['user.email', 't@example.invalid'],
+  ])
+    await gitIn(origin, 'config', k, v);
   await git('init', '-q', '-b', W);
   write(`${base}/hooks/pre-commit`, HOOK);
   chmodSync(`${base}/hooks/pre-commit`, 0o755);
-  const settings = [['user.name', 't'], ['user.email', 't@example.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']];
-  for (const [k, v] of [...settings, ['core.hooksPath', `${base}/hooks`]]) await git('config', k, v);
-  write(`${repo}/.gitignore`, 'data/forever/\naddon/Tauracle_*/\naddon/*/Generated/\ndata/refresh.json*\ndata/refresh-prompt.md\ndata/live/\n.work/\nAddOns/\n');
-  write(`${repo}/data/specs.json`, { specs: [{ classId: 11, specId: 2, scaleName: 'Feral (Damage)', research: RESEARCH, leveling: true, tab: 2 }] });
+  const settings = [
+    ['user.name', 't'],
+    ['user.email', 't@example.invalid'],
+    ['core.autocrlf', 'false'],
+    ['commit.gpgsign', 'false'],
+  ];
+  for (const [k, v] of [...settings, ['core.hooksPath', `${base}/hooks`]])
+    await git('config', k, v);
+  write(
+    `${repo}/.gitignore`,
+    'data/forever/\naddon/Tauracle_*/\naddon/*/Generated/\ndata/refresh.json*\ndata/refresh-prompt.md\ndata/live/\n.work/\nAddOns/\n',
+  );
+  write(`${repo}/data/specs.json`, {
+    specs: [
+      {
+        classId: 11,
+        specId: 2,
+        scaleName: 'Feral (Damage)',
+        research: RESEARCH,
+        leveling: true,
+        tab: 2,
+      },
+    ],
+  });
   write(`${repo}/${RESEARCH}`, GUIDE);
   write(`${repo}/data/overrides/quests.json`, '{}\n');
   write(`${repo}/${KNOWN}`, 'N0\n');
@@ -65,8 +117,13 @@ async function checkout(t, does) {
   let at;
   let compiled = false;
   const ctx = {
-    addonsDir: `${repo}/AddOns`, ledgerPath: `${repo}/data/refresh.json`, specsPath: `${repo}/data/specs.json`, repo,
-    liveDir: `${repo}/data/live/research`, cacheRoot: `${repo}/data/web-cache`, now: () => at,
+    addonsDir: `${repo}/AddOns`,
+    ledgerPath: `${repo}/data/refresh.json`,
+    specsPath: `${repo}/data/specs.json`,
+    repo,
+    liveDir: `${repo}/data/live/research`,
+    cacheRoot: `${repo}/data/web-cache`,
+    now: () => at,
   };
   const pull = {};
   /** The run's pull requests on GitHub, by number from 1. */
@@ -80,29 +137,54 @@ async function checkout(t, does) {
     const headOf = (p) => gitIn(origin, 'rev-parse', `refs/heads/${p.branch}`);
     if (what === 'pr' && verb === 'list') {
       if (does.listFails) return { ...OK, code: 1, stderr: 'no list today' };
-      const own = (q) => q.open && q.branch.startsWith('refresh/') && q.labels.includes('nightly-data') && !q.labels.some((l) => ['needs-review', 'nightly-repair'].includes(l));
-      return ok(pulls.filter(own).map((q) => `${q.number} ${q.branch}`).join('\n'));
+      const own = (q) =>
+        q.open &&
+        q.branch.startsWith('refresh/') &&
+        q.labels.includes('nightly-data') &&
+        !q.labels.some((l) => ['needs-review', 'nightly-repair'].includes(l));
+      return ok(
+        pulls
+          .filter(own)
+          .map((q) => `${q.number} ${q.branch}`)
+          .join('\n'),
+      );
     }
-    if (what === 'pr' && verb === 'create' && does.createFails) return { ...OK, code: 1, stderr: 'no pull request today' };
+    if (what === 'pr' && verb === 'create' && does.createFails)
+      return { ...OK, code: 1, stderr: 'no pull request today' };
     if (what === 'pr' && verb === 'create') {
       const number = pulls.length + 1;
-      const labels = args.filter((x, i) => args[i - 1] === '--label');
-      Object.assign(pull, { number, branch: after('--head'), body: after('--body'), url: `https://github.example/pull/${number}`, labels, open: true });
+      const labels = args.filter((_x, i) => args[i - 1] === '--label');
+      Object.assign(pull, {
+        number,
+        branch: after('--head'),
+        body: after('--body'),
+        url: `https://github.example/pull/${number}`,
+        labels,
+        open: true,
+      });
       pulls.push({ ...pull });
       return ok(`${pull.url}\n`);
     }
-    if (what === 'pr' && verb === 'edit') { byUrl(args[2]).labels.push(after('--add-label')); return ok(); }
+    if (what === 'pr' && verb === 'edit') {
+      byUrl(args[2]).labels.push(after('--add-label'));
+      return ok();
+    }
     if (what === 'pr' && verb === 'close') {
       const p = pulls[Number(args[2]) - 1];
       p.open = false;
-      if (args.includes('--delete-branch')) await gitIn(origin, 'update-ref', '-d', `refs/heads/${p.branch}`);
+      if (args.includes('--delete-branch'))
+        await gitIn(origin, 'update-ref', '-d', `refs/heads/${p.branch}`);
       return ok();
     }
     if (what === 'run') {
-      const p = verb === 'list' ? pulls.find((q) => q.open && q.branch === after('--branch')) : pulls[Number(args[2]) - 1];
-      const sha = p && await headOf(p);
+      const p =
+        verb === 'list'
+          ? pulls.find((q) => q.open && q.branch === after('--branch'))
+          : pulls[Number(args[2]) - 1];
+      const sha = p && (await headOf(p));
       const conclusion = does.checks ? does.checks(sha) : 'success';
-      if (verb === 'list') return ok(p && conclusion && after('--commit') === sha ? String(p.number) : '');
+      if (verb === 'list')
+        return ok(p && conclusion && after('--commit') === sha ? String(p.number) : '');
       if (verb === 'watch') await does.onWatch?.();
       if (verb === 'watch') return conclusion === 'success' ? ok() : { ...OK, code: 1 };
       return ok(`${conclusion} ${does.testedSha ?? sha}`);
@@ -110,8 +192,17 @@ async function checkout(t, does) {
     if (what === 'pr' && verb === 'merge') {
       const p = byUrl(args[2]);
       const sha = await headOf(p);
-      if (does.mergeRefused || after('--match-head-commit') !== sha) return { ...OK, code: 1, stderr: 'merge refused' };
-      const squashed = await gitIn(origin, 'commit-tree', await gitIn(origin, 'merge-tree', '--write-tree', 'main', sha), '-p', 'main', '-m', 'squash');
+      if (does.mergeRefused || after('--match-head-commit') !== sha)
+        return { ...OK, code: 1, stderr: 'merge refused' };
+      const squashed = await gitIn(
+        origin,
+        'commit-tree',
+        await gitIn(origin, 'merge-tree', '--write-tree', 'main', sha),
+        '-p',
+        'main',
+        '-m',
+        'squash',
+      );
       await gitIn(origin, 'update-ref', 'refs/heads/main', squashed);
       await gitIn(origin, 'update-ref', '-d', `refs/heads/${p.branch}`);
       p.open = false;
@@ -128,8 +219,14 @@ async function checkout(t, does) {
       calls.push(`${where}git ${args.slice(2).join(' ')} => ${r.code}`);
       return r;
     }
-    if (file === 'gh') { calls.push(`gh ${args.join(' ')}`); return (await github(args)) ?? { ...OK, stdout: '[]' }; }
-    if (file === 'npm') { calls.push(`${where}npm test`); return (await does.npm?.(main)) ?? OK; }
+    if (file === 'gh') {
+      calls.push(`gh ${args.join(' ')}`);
+      return (await github(args)) ?? { ...OK, stdout: '[]' };
+    }
+    if (file === 'npm') {
+      calls.push(`${where}npm test`);
+      return (await does.npm?.(main)) ?? OK;
+    }
     if (file === process.execPath) {
       const name = basename(args[0]);
       calls.push(`${where}${name}`);
@@ -142,28 +239,69 @@ async function checkout(t, does) {
       if (main && compiled && name === 'plan.mjs') write(`${repo}/${BUILT[1]}`, 'new');
       return (name === 'route-audit.mjs' && does.audit?.(main)) || OK;
     }
-    const kind = args[1].includes('/repair-prompt.md') ? 'repair' : args[1].includes('/review-prompt.md') ? 'review' : 'research';
+    const kind = args[1].includes('/repair-prompt.md')
+      ? 'repair'
+      : args[1].includes('/review-prompt.md')
+        ? 'review'
+        : 'research';
     calls.push(`claude ${kind}`);
-    if (kind === 'review') return { ...OK, stdout: (await does.review?.()) ?? 'verdict=sound fine' };
-    return { ...OK, stdout: (await does[kind]?.(kind === 'repair' ? opts.cwd : ctx.liveDir)) ?? '' };
+    if (kind === 'review')
+      return { ...OK, stdout: (await does.review?.()) ?? 'verdict=sound fine' };
+    return {
+      ...OK,
+      stdout: (await does[kind]?.(kind === 'repair' ? opts.cwd : ctx.liveDir)) ?? '',
+    };
   };
   const night = async (day, time = '05:00', { game = () => false } = {}) => {
     at = new Date(`${day}T${time}:00Z`);
     calls.length = 0;
     compiled = false;
     const r = await runRefresh({
-      ctx, repo, run, gameRunning: game, waitForGame: async () => false, findClaudePath: async () => 'C:/x/claude.exe', claudeExtra: [], workBranch: W, sleep: async () => {},
-      fetchOptions: () => ({}), research: async () => does.pages ?? [], prepareWorktree: () => {},
-      prepareRepair: (lane) => { write(join(lane, 'data/forever/store/zone.jsonl'), ''); if (existsSync(ctx.liveDir)) cpSync(ctx.liveDir, join(lane, 'data/live/research'), { recursive: true }); },
+      ctx,
+      repo,
+      run,
+      gameRunning: game,
+      waitForGame: async () => false,
+      findClaudePath: async () => 'C:/x/claude.exe',
+      claudeExtra: [],
+      workBranch: W,
+      sleep: async () => {},
+      fetchOptions: () => ({}),
+      research: async () => does.pages ?? [],
+      prepareWorktree: () => {},
+      prepareRepair: (lane) => {
+        write(join(lane, 'data/forever/store/zone.jsonl'), '');
+        if (existsSync(ctx.liveDir))
+          cpSync(ctx.liveDir, join(lane, 'data/live/research'), { recursive: true });
+      },
     });
     const issue = calls.filter((c) => c.startsWith('gh issue create')).join('\n');
-    return { ...r, issue, said: (pattern) => r.lines.some((l) => pattern.test(l)), log: r.lines.join('\n') };
+    return {
+      ...r,
+      issue,
+      said: (pattern) => r.lines.some((l) => pattern.test(l)),
+      log: r.lines.join('\n'),
+    };
   };
   return {
-    base, repo, origin, git, gitIn, calls, ctx, night, settings,
+    base,
+    repo,
+    origin,
+    git,
+    gitIn,
+    calls,
+    ctx,
+    night,
+    settings,
     head: () => git('rev-parse', 'HEAD'),
-    pull, pulls, onOrigin: (f) => gitIn(origin, 'show', `${W}:${f}`), onMain: (f) => gitIn(origin, 'show', `main:${f}`),
-    build: () => BUILT.map((f) => (existsSync(`${repo}/${f}`) ? readFileSync(`${repo}/${f}`, 'utf8') : 'gone')),
+    pull,
+    pulls,
+    onOrigin: (f) => gitIn(origin, 'show', `${W}:${f}`),
+    onMain: (f) => gitIn(origin, 'show', `main:${f}`),
+    build: () =>
+      BUILT.map((f) =>
+        existsSync(`${repo}/${f}`) ? readFileSync(`${repo}/${f}`, 'utf8') : 'gone',
+      ),
   };
 }
 
@@ -172,7 +310,15 @@ const OLD = ['old', 'old', 'old'];
 /** A person merging `commit` into origin's main through a pull request: a squash, whose commit has `commit`'s tree. */
 async function mergedByPull(c, commit) {
   await c.git('push', '-q', 'origin', `${commit}:refs/heads/accept`);
-  const squash = await c.gitIn(c.origin, 'commit-tree', `${commit}^{tree}`, '-p', 'main', '-m', 'squash of a pull request');
+  const squash = await c.gitIn(
+    c.origin,
+    'commit-tree',
+    `${commit}^{tree}`,
+    '-p',
+    'main',
+    '-m',
+    'squash of a pull request',
+  );
   await c.gitIn(c.origin, 'update-ref', 'refs/heads/main', squash);
   await c.gitIn(c.origin, 'update-ref', '-d', 'refs/heads/accept');
 }
@@ -181,7 +327,10 @@ const QUESTS = 'data/overrides/quests.json';
 const edited = (c, text) => write(`${c.repo}/${QUESTS}`, text);
 const mainHead = (c) => c.gitIn(c.origin, 'rev-parse', 'main');
 
-const onlyBranches = async (c) => (await c.gitIn(c.origin, 'for-each-ref', '--format=%(refname:short)', 'refs/heads')).split('\n').sort();
+const onlyBranches = async (c) =>
+  (await c.gitIn(c.origin, 'for-each-ref', '--format=%(refname:short)', 'refs/heads'))
+    .split('\n')
+    .sort();
 
 /** A person's commit on origin's main that writes `files`. */
 async function person(c, files) {
@@ -194,45 +343,94 @@ async function person(c, files) {
   await c.gitIn(dir, 'push', '-q');
 }
 
-test('a sound repair is squash-merged into origin\'s main once its online tests pass; with the game started meanwhile, main here takes it at the next sync', async (t) => {
+test("a sound repair is squash-merged into origin's main once its online tests pass; with the game started meanwhile, main here takes it at the next sync", async (t) => {
   let [fixed, playing] = [false, false];
   const does = {
     npm: (main) => (main && !fixed ? failing('T one') : OK),
     repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
-    onMerged: async () => { fixed = true; playing = true; },
+    onMerged: async () => {
+      fixed = true;
+      playing = true;
+    },
   };
   const c = await checkout(t, does);
   await person(c, { 'tools/other.mjs': '// theirs\n' });
   const { code, issue, log } = await c.night('2026-12-04', '05:00', { game: () => playing });
   assert.equal(code, 1, log);
   const [pr] = c.pulls;
-  assert.deepEqual([c.pulls.length, pr.open, pr.labels, pr.branch], [1, false, ['nightly-repair'], 'refresh/2026-12-04-repair'], log);
-  assert.deepEqual([await c.onMain('tools/route.mjs'), await c.onMain('tools/other.mjs')], ['// v1', '// theirs']);
-  assert.ok(c.calls.some((x) => /^gh pr merge https:\/\/github\.example\/pull\/1 --squash --delete-branch --match-head-commit [0-9a-f]{40}/.test(x)), c.calls.join('\n'));
-  assert.deepEqual([await c.head(), await c.git('status', '--porcelain'), read(`${c.repo}/tools/route.mjs`), c.build()], [await c.gitIn(c.origin, 'rev-parse', 'main^'), '', '// v0\n', OLD], 'nothing of it lands here under the running game');
-  assert.match(issue, /A repair merged: https:\/\/github\.example\/pull\/1 \(tools\/route\.mjs\)\. A second claude judged it sound: fine/);
-  assert.deepEqual([await onlyBranches(c), await c.git('branch', '--list', 'refresh/*-repair*')], [['main'], '']);
+  assert.deepEqual(
+    [c.pulls.length, pr.open, pr.labels, pr.branch],
+    [1, false, ['nightly-repair'], 'refresh/2026-12-04-repair'],
+    log,
+  );
+  assert.deepEqual(
+    [await c.onMain('tools/route.mjs'), await c.onMain('tools/other.mjs')],
+    ['// v1', '// theirs'],
+  );
+  assert.ok(
+    c.calls.some((x) =>
+      /^gh pr merge https:\/\/github\.example\/pull\/1 --squash --delete-branch --match-head-commit [0-9a-f]{40}/.test(
+        x,
+      ),
+    ),
+    c.calls.join('\n'),
+  );
+  assert.deepEqual(
+    [
+      await c.head(),
+      await c.git('status', '--porcelain'),
+      read(`${c.repo}/tools/route.mjs`),
+      c.build(),
+    ],
+    [await c.gitIn(c.origin, 'rev-parse', 'main^'), '', '// v0\n', OLD],
+    'nothing of it lands here under the running game',
+  );
+  assert.match(
+    issue,
+    /A repair merged: https:\/\/github\.example\/pull\/1 \(tools\/route\.mjs\)\. A second claude judged it sound: fine/,
+  );
+  assert.deepEqual(
+    [await onlyBranches(c), await c.git('branch', '--list', 'refresh/*-repair*')],
+    [['main'], ''],
+  );
   assert.deepEqual((await c.git('worktree', 'list')).split('\n').length, 1, 'its worktree is gone');
   playing = false;
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 0, second.log);
-  assert.deepEqual([await c.head(), read(`${c.repo}/tools/route.mjs`)], [await mainHead(c), '// v1\n']);
+  assert.deepEqual(
+    [await c.head(), read(`${c.repo}/tools/route.mjs`)],
+    [await mainHead(c), '// v1\n'],
+  );
 });
 
-test('a repair merged with the game closed comes here in the same run, and the night\'s data, built and tested again, still reaches main', async (t) => {
+test("a repair merged with the game closed comes here in the same run, and the night's data, built and tested again, still reaches main", async (t) => {
   let fixed = false;
   const does = {
     npm: (main) => (main && !fixed ? failing('T one') : OK),
     repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
-    onMerged: async () => { fixed = true; },
+    onMerged: async () => {
+      fixed = true;
+    },
   };
   const c = await checkout(t, does);
   edited(c, '{"1":{}}\n');
   const { code, issue, log } = await c.night('2026-12-04');
   assert.equal(code, 0, log);
-  assert.deepEqual([await c.onMain('tools/route.mjs'), await c.onMain(QUESTS)], ['// v1', '{"1":{}}']);
-  assert.deepEqual(c.pulls.map((p) => [p.labels, p.open]), [[['nightly-repair'], false], [['nightly-data'], false]]);
-  assert.deepEqual([await c.head(), await c.git('status', '--porcelain'), read(`${c.repo}/tools/route.mjs`)], [await mainHead(c), '', '// v1\n']);
+  assert.deepEqual(
+    [await c.onMain('tools/route.mjs'), await c.onMain(QUESTS)],
+    ['// v1', '{"1":{}}'],
+  );
+  assert.deepEqual(
+    c.pulls.map((p) => [p.labels, p.open]),
+    [
+      [['nightly-repair'], false],
+      [['nightly-data'], false],
+    ],
+  );
+  assert.deepEqual(
+    [await c.head(), await c.git('status', '--porcelain'), read(`${c.repo}/tools/route.mjs`)],
+    [await mainHead(c), '', '// v1\n'],
+  );
   assert.deepEqual(c.build(), ['new', 'new', 'old']);
   assert.equal(await c.git('branch', '--list', 'refresh/*'), '', 'no held branch is left');
   assert.match(issue, /A repair merged: https:\/\/github\.example\/pull\/1 \(tools\/route\.mjs\)/);
@@ -245,7 +443,10 @@ test('outputs held for a merged repair stay on their branch when the rebuilt nig
   const c = await checkout(t, {
     npm: (main) => (main && !fixed ? failing('T one') : OK),
     repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
-    onMerged: async () => { fixed = true; write(`${c.base}/hooks/pre-commit`, '#!/bin/sh\necho "hook: refused"\nexit 1\n'); },
+    onMerged: async () => {
+      fixed = true;
+      write(`${c.base}/hooks/pre-commit`, '#!/bin/sh\necho "hook: refused"\nexit 1\n');
+    },
   });
   edited(c, '{"1":{}}\n');
   const { issue, log } = await c.night('2026-12-04');
@@ -259,11 +460,15 @@ test('a second failure after a merged repair holds its outputs on a new branch a
   const c = await checkout(t, {
     npm: (main) => (main ? failing('T one') : OK),
     repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
-    onMerged: async () => { first = await c.git('rev-parse', HELD); },
+    onMerged: async () => {
+      first = await c.git('rev-parse', HELD);
+    },
   });
   edited(c, '{"1":{}}\n');
   const { issue, log } = await c.night('2026-12-04');
-  const branches = (await c.git('branch', '--list', '--format=%(refname:short)', 'refresh/*-data*')).split('\n').sort();
+  const branches = (await c.git('branch', '--list', '--format=%(refname:short)', 'refresh/*-data*'))
+    .split('\n')
+    .sort();
   assert.deepEqual(branches, [HELD, `${HELD}-2`], log);
   assert.equal(await c.git('rev-parse', HELD), first, 'the first held commit is not overwritten');
   assert.equal(await c.git('show', `${HELD}-2:${QUESTS}`), '{"1":{}}');
@@ -275,19 +480,32 @@ test('outputs held when the game starts as the repair merges stay held and liste
   const c = await checkout(t, {
     npm: (main) => (main && !fixed ? failing('T one') : OK),
     repair: (lane) => write(join(lane, 'tools/route.mjs'), '// v1\n'),
-    onMerged: async () => { fixed = true; playing = true; },
+    onMerged: async () => {
+      fixed = true;
+      playing = true;
+    },
   });
   const before = await c.head();
   edited(c, '{"1":{}}\n');
   const first = await c.night('2026-12-04', '05:00', { game: () => playing });
-  assert.deepEqual([await c.head(), read(`${c.repo}/tools/route.mjs`), c.build(), await c.onMain(QUESTS)], [before, '// v0\n', OLD, '{}'], first.log);
+  assert.deepEqual(
+    [await c.head(), read(`${c.repo}/tools/route.mjs`), c.build(), await c.onMain(QUESTS)],
+    [before, '// v0\n', OLD, '{}'],
+    first.log,
+  );
   assert.equal(await c.git('show', `${HELD}:${QUESTS}`), '{"1":{}}');
-  assert.match(first.issue, /\*\*Held local branches\*\*.*\n(- `\S+`\n)*- `refresh\/2026-12-04-data`/);
+  assert.match(
+    first.issue,
+    /\*\*Held local branches\*\*.*\n(- `\S+`\n)*- `refresh\/2026-12-04-data`/,
+  );
   playing = false;
   edited(c, '{"1":{}}\n');
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 0, second.log);
-  assert.deepEqual([await c.onMain(QUESTS), await c.head(), read(`${c.repo}/tools/route.mjs`)], ['{"1":{}}', await mainHead(c), '// v1\n']);
+  assert.deepEqual(
+    [await c.onMain(QUESTS), await c.head(), read(`${c.repo}/tools/route.mjs`)],
+    ['{"1":{}}', await mainHead(c), '// v1\n'],
+  );
 });
 
 for (const [name, given, why] of [
@@ -306,10 +524,20 @@ for (const [name, given, why] of [
     const { code, issue, log } = await c.night('2026-12-04');
     assert.equal(code, 1, log);
     const [pr] = c.pulls;
-    assert.deepEqual([c.pulls.length, pr.open, pr.labels], [1, true, ['nightly-repair', 'needs-review']], log);
+    assert.deepEqual(
+      [c.pulls.length, pr.open, pr.labels],
+      [1, true, ['nightly-repair', 'needs-review']],
+      log,
+    );
     assert.equal(await c.gitIn(c.origin, 'show', `${pr.branch}:tools/route.mjs`), '// v1');
-    assert.deepEqual([await c.onMain('tools/route.mjs'), await c.head(), c.build()], ['// v0', before, OLD]);
-    assert.ok(issue.includes(`A repair waits for review: https://github.example/pull/1 (${why}`), issue);
+    assert.deepEqual(
+      [await c.onMain('tools/route.mjs'), await c.head(), c.build()],
+      ['// v0', before, OLD],
+    );
+    assert.ok(
+      issue.includes(`A repair waits for review: https://github.example/pull/1 (${why}`),
+      issue,
+    );
     assert.match(issue, /\*\*Failed steps:\*\* .*repair/);
   });
 }
@@ -327,7 +555,10 @@ test('a refused merge under newer commits keeps the run stopped until a person m
   const mine = await c.head();
   assert.equal((await c.night('2026-12-04')).code, 1);
   assert.equal(await c.head(), mine, 'the commit of the owner stays');
-  assert.match((await c.night('2026-12-04', '06:00')).issue, /take it out, or merge it into main through a pull request/);
+  assert.match(
+    (await c.night('2026-12-04', '06:00')).issue,
+    /take it out, or merge it into main through a pull request/,
+  );
   await mergedByPull(c, refused);
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 0, second.log);
@@ -337,8 +568,14 @@ test('a run cut off while it tests merged research leaves the same note', async 
   let noted;
   const does = {
     pages: [{ url: 'https://a.example/x', files: [RESEARCH], via: 'plain', changed: true }],
-    research: (live) => { write(join(live, basename(RESEARCH)), { ...GUIDE, asOf: '2026-12-04' }); return `changed=${basename(RESEARCH)}`; },
-    npm: (main) => { if (main) noted ??= readLedger(c.ctx.ledgerPath).refused; return OK; },
+    research: (live) => {
+      write(join(live, basename(RESEARCH)), { ...GUIDE, asOf: '2026-12-04' });
+      return `changed=${basename(RESEARCH)}`;
+    },
+    npm: (main) => {
+      if (main) noted ??= readLedger(c.ctx.ledgerPath).refused;
+      return OK;
+    },
   };
   const c = await checkout(t, does);
   const before = await c.head();
@@ -358,7 +595,10 @@ test('a refused merge a person merged through a pull request is accepted, also w
   write(`${c.repo}/tools/route.mjs`, '// an edit of the owner\n');
   const { issue } = await c.night('2026-12-04');
   assert.doesNotMatch(issue, /still has a merge the run refused/);
-  assert.deepEqual([await c.head(), await c.git('rev-parse', 'HEAD^{tree}'), read(`${c.repo}/tools/route.mjs`)], [await mainHead(c), await c.git('rev-parse', `${at}^{tree}`), '// an edit of the owner\n']);
+  assert.deepEqual(
+    [await c.head(), await c.git('rev-parse', 'HEAD^{tree}'), read(`${c.repo}/tools/route.mjs`)],
+    [await mainHead(c), await c.git('rev-parse', `${at}^{tree}`), '// an edit of the owner\n'],
+  );
   assert.equal(readLedger(c.ctx.ledgerPath).refused, undefined);
 });
 
@@ -366,7 +606,10 @@ test('research git does not take back out reaches neither the plan nor a push', 
   const edited = { ...GUIDE, asOf: '2026-12-04' };
   const does = {
     pages: [{ url: 'https://a.example/x', files: [RESEARCH], via: 'plain', changed: true }],
-    research: (live) => { write(join(live, basename(RESEARCH)), edited); return `changed=${basename(RESEARCH)}`; },
+    research: (live) => {
+      write(join(live, basename(RESEARCH)), edited);
+      return `changed=${basename(RESEARCH)}`;
+    },
   };
   const c = await checkout(t, does);
   let plans;
@@ -385,29 +628,45 @@ test('research git does not take back out reaches neither the plan nor a push', 
 
 test('a program reading a file of the new build does not keep it from its place', async (t) => {
   let held;
-  const c = await checkout(t, { compiled: (stage) => { held = openSync(join(stage, 'Zones.lua'), 'r'); } });
+  const c = await checkout(t, {
+    compiled: (stage) => {
+      held = openSync(join(stage, 'Zones.lua'), 'r');
+    },
+  });
   const { said, log } = await c.night('2026-12-04');
   closeSync(held);
   assert.ok(said(/ data released /), log);
   assert.deepEqual(c.build(), ['new', 'new', 'old']);
 });
 
-test('a build that cannot be put in place leaves the last good one, and no repair starts', skipIf(process.platform !== 'win32' && 'only Windows locks a file'), async (t) => {
-  const UV_FS_O_EXLOCK = 0x10000000;
-  let held;
-  const c = await checkout(t, { compiled: (stage) => { held = openSync(join(stage, 'Zones.lua'), constants.O_RDWR | UV_FS_O_EXLOCK); } });
-  const { code, said, issue, log } = await c.night('2026-12-04');
-  closeSync(held);
-  assert.equal(code, 1);
-  assert.ok(said(/ data failed: E\w+.*; the last good build is back$/), log);
-  assert.deepEqual(c.build(), OLD);
-  assert.ok(!existsSync(`${c.repo}/data/forever/last-good`));
-  assert.match(issue, /\*\*Failed steps:\*\* data/);
-  assert.ok(!c.calls.includes('claude repair'));
-});
+test(
+  'a build that cannot be put in place leaves the last good one, and no repair starts',
+  skipIf(process.platform !== 'win32' && 'only Windows locks a file'),
+  async (t) => {
+    const UV_FS_O_EXLOCK = 0x10000000;
+    let held;
+    const c = await checkout(t, {
+      compiled: (stage) => {
+        held = openSync(join(stage, 'Zones.lua'), constants.O_RDWR | UV_FS_O_EXLOCK);
+      },
+    });
+    const { code, said, issue, log } = await c.night('2026-12-04');
+    closeSync(held);
+    assert.equal(code, 1);
+    assert.ok(said(/ data failed: E\w+.*; the last good build is back$/), log);
+    assert.deepEqual(c.build(), OLD);
+    assert.ok(!existsSync(`${c.repo}/data/forever/last-good`));
+    assert.match(issue, /\*\*Failed steps:\*\* data/);
+    assert.ok(!c.calls.includes('claude repair'));
+  },
+);
 
 test('a build whose test never ended is not left in the game: the last good one is back before the run ends', async (t) => {
-  const does = { npm: () => { throw new Error('out of memory'); } };
+  const does = {
+    npm: () => {
+      throw new Error('out of memory');
+    },
+  };
   const c = await checkout(t, does);
   const { said, log } = await c.night('2026-12-04');
   assert.ok(said(/ settle failed: out of memory$/), log);
@@ -420,7 +679,9 @@ test('the repair sees the facts of the research and none of its page text, and i
   const c = await checkout(t, {
     npm: () => (fixed ? OK : failing('T one')),
     repair: (lane) => {
-      seen = ['data/research', 'data/live/research'].map((d) => read(join(lane, d, basename(RESEARCH)))).concat(readdirSync(join(lane, '.work')).map((f) => read(join(lane, '.work', f))));
+      seen = ['data/research', 'data/live/research']
+        .map((d) => read(join(lane, d, basename(RESEARCH))))
+        .concat(readdirSync(join(lane, '.work')).map((f) => read(join(lane, '.work', f))));
       fixed = true;
       write(join(lane, 'tools/route.mjs'), '// v1\n');
     },
@@ -431,7 +692,11 @@ test('the repair sees the facts of the research and none of its page text, and i
   assert.doesNotMatch(seen.join('\n'), /PAGE TEXT/);
   for (const text of seen.slice(0, 2)) assert.deepEqual(JSON.parse(text).talents, FACTS.talents);
   const [pr] = c.pulls;
-  assert.deepEqual([pr?.labels, await c.onMain('tools/route.mjs')], [['nightly-repair'], '// v1'], log);
+  assert.deepEqual(
+    [pr?.labels, await c.onMain('tools/route.mjs')],
+    [['nightly-repair'], '// v1'],
+    log,
+  );
   assert.match(await c.onOrigin(RESEARCH), /PAGE TEXT/);
   assert.deepEqual((await c.git('worktree', 'list')).split('\n').length, 1, 'its worktree is gone');
 });
@@ -441,7 +706,11 @@ test('a repair committed past the hooks is committed again with them, and held w
     npm: (main) => (main ? failing('T one') : OK),
     repair: async (lane) => {
       write(join(lane, 'tools/route.mjs'), '// HOOK REFUSES\n');
-      for (const args of [['add', '-A'], ['commit', '--no-verify', '-qm', 'fix: past the hook']]) assert.equal((await runProcess('git', ['-C', lane, ...args], { cwd: lane })).code, 0);
+      for (const args of [
+        ['add', '-A'],
+        ['commit', '--no-verify', '-qm', 'fix: past the hook'],
+      ])
+        assert.equal((await runProcess('git', ['-C', lane, ...args], { cwd: lane })).code, 0);
     },
   };
   const c = await checkout(t, does);
@@ -459,14 +728,23 @@ test('a merge a cut-off run left unfinished is taken back, one of the owner stay
   await c.git('switch', '-q', W);
   write(`${c.repo}/tools/route.mjs`, '// mine\n');
   await c.git('commit', '-qam', 'mine');
-  const conflict = async () => { await assert.rejects(c.git('merge', '--no-edit', 'other')); };
+  const conflict = async () => {
+    await assert.rejects(c.git('merge', '--no-edit', 'other'));
+  };
   await conflict();
   await c.night('2026-12-04');
   assert.equal(await c.git('rev-parse', 'MERGE_HEAD'), other, 'no run started this merge');
   write(c.ctx.ledgerPath, { ...readLedger(c.ctx.ledgerPath), merging: other });
   const { said, log } = await c.night('2026-12-05');
   assert.ok(said(/ recover a merge of \w+ was cut off; merge --abort exit=0$/), log);
-  assert.deepEqual([await c.git('status', '--porcelain'), read(`${c.repo}/tools/route.mjs`), readLedger(c.ctx.ledgerPath).merging], ['', '// mine\n', undefined]);
+  assert.deepEqual(
+    [
+      await c.git('status', '--porcelain'),
+      read(`${c.repo}/tools/route.mjs`),
+      readLedger(c.ctx.ledgerPath).merging,
+    ],
+    ['', '// mine\n', undefined],
+  );
 });
 
 test("origin's new commits merged with unpushed ones are pushed only after npm test passed on the merge", async (t) => {
@@ -500,10 +778,18 @@ test('tested data reaches main by a squash-merged pull request, and main here be
   const first = await c.night('2026-12-04');
   assert.equal(first.code, 0, first.log);
   assert.equal(await c.onMain(QUESTS), '{"1":{}}');
-  assert.ok(c.calls.some((s) => /^git push origin [0-9a-f]{40}:refs\/heads\/refresh\/2026-12-04-0500 => 0$/.test(s)), first.log);
+  assert.ok(
+    c.calls.some((s) =>
+      /^git push origin [0-9a-f]{40}:refs\/heads\/refresh\/2026-12-04-0500 => 0$/.test(s),
+    ),
+    first.log,
+  );
   assert.ok(!c.calls.some((s) => /^git push origin main\b/.test(s)), 'main is never pushed');
   assert.match(c.pull.body, /- `data\/overrides\/quests\.json`/);
-  assert.deepEqual([await c.head(), await c.git('status', '--porcelain'), readLedger(c.ctx.ledgerPath).tested], [await mainHead(c), '', await mainHead(c)]);
+  assert.deepEqual(
+    [await c.head(), await c.git('status', '--porcelain'), readLedger(c.ctx.ledgerPath).tested],
+    [await mainHead(c), '', await mainHead(c)],
+  );
   assert.deepEqual(await onlyBranches(c), ['main']);
   const landed = await mainHead(c);
   const second = await c.night('2026-12-05');
@@ -512,7 +798,10 @@ test('tested data reaches main by a squash-merged pull request, and main here be
   assert.ok(!c.calls.some((s) => s.startsWith('gh pr create')), c.calls.join('\n'));
 });
 
-for (const [name, conclusion, why] of [['fail', 'failure', /did not pass/], ['never start', null, /did not start/]]) {
+for (const [name, conclusion, why] of [
+  ['fail', 'failure', /did not pass/],
+  ['never start', null, /did not start/],
+]) {
   test(`commits whose online tests ${name} stay off main in an open pull request named on the issue, and the next night publishes them`, async (t) => {
     const does = { checks: () => conclusion };
     const c = await checkout(t, does);
@@ -530,8 +819,22 @@ for (const [name, conclusion, why] of [['fail', 'failure', /did not pass/], ['ne
     assert.equal(second.code, 0, second.log);
     assert.equal(await c.onMain(QUESTS), '{"1":{}}');
     assert.equal(await c.head(), await mainHead(c));
-    assert.deepEqual(c.pulls.map((p) => [p.number, p.open]), [[1, false], [2, false]], 'a new pull request with a new test run, the old one closed');
-    assert.ok(c.calls.some((x) => /^gh pr close 1 --delete-branch --comment https:\/\/github\.example\/pull\/2 holds these changes too\./.test(x)), c.calls.join('\n'));
+    assert.deepEqual(
+      c.pulls.map((p) => [p.number, p.open]),
+      [
+        [1, false],
+        [2, false],
+      ],
+      'a new pull request with a new test run, the old one closed',
+    );
+    assert.ok(
+      c.calls.some((x) =>
+        /^gh pr close 1 --delete-branch --comment https:\/\/github\.example\/pull\/2 holds these changes too\./.test(
+          x,
+        ),
+      ),
+      c.calls.join('\n'),
+    );
   });
 }
 
@@ -539,18 +842,30 @@ test('main moved while the pull request waited: with the game running main here 
   const does = {};
   const c = await checkout(t, does);
   edited(c, '{"1":{}}\n');
-  does.onWatch = async () => { does.onWatch = undefined; await person(c, { 'tools/other.mjs': '// theirs\n' }); };
+  does.onWatch = async () => {
+    does.onWatch = undefined;
+    await person(c, { 'tools/other.mjs': '// theirs\n' });
+  };
   const first = await c.night('2026-12-04', '05:00', { game: () => true });
   assert.equal(first.code, 0, first.log);
-  assert.deepEqual([await c.onMain(QUESTS), await c.onMain('tools/other.mjs')], ['{"1":{}}', '// theirs']);
+  assert.deepEqual(
+    [await c.onMain(QUESTS), await c.onMain('tools/other.mjs')],
+    ['{"1":{}}', '// theirs'],
+  );
   const published = await c.head();
   assert.notEqual(published, await mainHead(c));
-  assert.ok(!c.calls.some((s) => s.startsWith('git reset')), 'no file changes under the running game');
+  assert.ok(
+    !c.calls.some((s) => s.startsWith('git reset')),
+    'no file changes under the running game',
+  );
   assert.ok(!existsSync(`${c.repo}/tools/other.mjs`));
   assert.equal(readLedger(c.ctx.ledgerPath).published, published);
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 0, second.log);
-  assert.deepEqual([await c.head(), read(`${c.repo}/tools/other.mjs`), readLedger(c.ctx.ledgerPath).published], [await mainHead(c), '// theirs\n', undefined]);
+  assert.deepEqual(
+    [await c.head(), read(`${c.repo}/tools/other.mjs`), readLedger(c.ctx.ledgerPath).published],
+    [await mainHead(c), '// theirs\n', undefined],
+  );
 });
 
 test('a commit made here while the pull request waited is kept, and goes to main with the next publish', async (t) => {
@@ -568,16 +883,29 @@ test('a commit made here while the pull request waited is kept, and goes to main
   };
   const first = await c.night('2026-12-04');
   assert.equal(first.code, 0, first.log);
-  assert.deepEqual([await c.onMain(QUESTS), await c.onMain(MINE).catch(() => 'absent')], ['{"1":{}}', 'absent']);
-  assert.deepEqual([await c.git('rev-parse', 'HEAD^{tree}'), await c.git('rev-parse', 'HEAD^')], [await c.git('rev-parse', `${mine}^{tree}`), await mainHead(c)], 'main here holds the commit, joined on origin\'s main');
+  assert.deepEqual(
+    [await c.onMain(QUESTS), await c.onMain(MINE).catch(() => 'absent')],
+    ['{"1":{}}', 'absent'],
+  );
+  assert.deepEqual(
+    [await c.git('rev-parse', 'HEAD^{tree}'), await c.git('rev-parse', 'HEAD^')],
+    [await c.git('rev-parse', `${mine}^{tree}`), await mainHead(c)],
+    "main here holds the commit, joined on origin's main",
+  );
   edited(c, '{"2":{}}\n');
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 0, second.log);
-  assert.deepEqual([await c.onMain(QUESTS), await c.onMain(MINE), await c.head()], ['{"2":{}}', '{"mine":1}', await mainHead(c)]);
+  assert.deepEqual(
+    [await c.onMain(QUESTS), await c.onMain(MINE), await c.head()],
+    ['{"2":{}}', '{"mine":1}', await mainHead(c)],
+  );
 });
 
 test('a test result for another commit or a refused merge keeps the commits off main', async (t) => {
-  for (const [does, why] of [[{ testedSha: '0'.repeat(40) }, /did not pass/], [{ mergeRefused: true }, /merge was refused/]]) {
+  for (const [does, why] of [
+    [{ testedSha: '0'.repeat(40) }, /did not pass/],
+    [{ mergeRefused: true }, /merge was refused/],
+  ]) {
     const c = await checkout(t, does);
     const before = await mainHead(c);
     edited(c, '{"1":{}}\n');
@@ -613,7 +941,10 @@ test('data that fails the tests here reaches no branch on origin', async (t) => 
   const before = await mainHead(c);
   edited(c, '{"1":{}}\n');
   await c.night('2026-12-04');
-  assert.deepEqual([await c.onMain(QUESTS), await mainHead(c), await onlyBranches(c)], ['{}', before, ['main']]);
+  assert.deepEqual(
+    [await c.onMain(QUESTS), await mainHead(c), await onlyBranches(c)],
+    ['{}', before, ['main']],
+  );
 });
 
 test('commits made on a published one while main here could not join origin join it later without a conflict, and are published', async (t) => {
@@ -621,26 +952,66 @@ test('commits made on a published one while main here could not join origin join
   const c = await checkout(t, does);
   const game = { game: () => true };
   edited(c, '{"1":{}}\n');
-  does.onWatch = async () => { does.onWatch = undefined; await person(c, { 'tools/other.mjs': '// theirs\n' }); };
+  does.onWatch = async () => {
+    does.onWatch = undefined;
+    await person(c, { 'tools/other.mjs': '// theirs\n' });
+  };
   assert.equal((await c.night('2026-12-04', '05:00', game)).code, 0);
   edited(c, '{"2":{}}\n');
   const second = await c.night('2026-12-05', '05:00', game);
   assert.equal(second.code, 1, second.log);
   assert.ok(second.said(/ push waits: main here has not joined origin\/main /), second.log);
-  assert.match(second.issue, /main in the main checkout has still not caught up with origin\/main since [0-9a-f]{7}, published by an earlier run: Wow\.exe is running/);
-  assert.equal(await c.onMain(QUESTS), '{"1":{}}', 'nothing is published while main here has not joined');
+  assert.match(
+    second.issue,
+    /main in the main checkout has still not caught up with origin\/main since [0-9a-f]{7}, published by an earlier run: Wow\.exe is running/,
+  );
+  assert.equal(
+    await c.onMain(QUESTS),
+    '{"1":{}}',
+    'nothing is published while main here has not joined',
+  );
   assert.equal(c.pulls.length, 1);
   const third = await c.night('2026-12-06');
   assert.equal(third.code, 0, third.log);
-  assert.deepEqual([await c.onMain(QUESTS), await c.onMain('tools/other.mjs')], ['{"2":{}}', '// theirs']);
-  assert.deepEqual([await c.head(), read(`${c.repo}/${QUESTS}`), read(`${c.repo}/tools/other.mjs`)], [await mainHead(c), '{"2":{}}\n', '// theirs\n']);
-  assert.deepEqual([await c.git('branch', '--list', 'refresh/*'), readLedger(c.ctx.ledgerPath).published, readLedger(c.ctx.ledgerPath).pendingPush], ['', undefined, undefined]);
+  assert.deepEqual(
+    [await c.onMain(QUESTS), await c.onMain('tools/other.mjs')],
+    ['{"2":{}}', '// theirs'],
+  );
+  assert.deepEqual(
+    [await c.head(), read(`${c.repo}/${QUESTS}`), read(`${c.repo}/tools/other.mjs`)],
+    [await mainHead(c), '{"2":{}}\n', '// theirs\n'],
+  );
+  assert.deepEqual(
+    [
+      await c.git('branch', '--list', 'refresh/*'),
+      readLedger(c.ctx.ledgerPath).published,
+      readLedger(c.ctx.ledgerPath).pendingPush,
+    ],
+    ['', undefined, undefined],
+  );
 });
 
 for (const [name, make, why] of [
-  ['a file outside the data paths', (c) => write(`${c.repo}/tools/x.mjs`, '// code\n'), /tools\/x\.mjs is no plain data file/],
-  ['a data file that is no plain json file', (c) => write(`${c.repo}/data/overrides/run.sh`, 'echo\n'), /data\/overrides\/run\.sh is no plain data file/],
-  ['an executable json file', async (c) => { write(`${c.repo}/data/overrides/x.json`, '{}\n'); chmodSync(`${c.repo}/data/overrides/x.json`, 0o755); await c.git('add', '-A'); await c.git('update-index', '--chmod=+x', 'data/overrides/x.json'); }, /data\/overrides\/x\.json is no plain data file/],
+  [
+    'a file outside the data paths',
+    (c) => write(`${c.repo}/tools/x.mjs`, '// code\n'),
+    /tools\/x\.mjs is no plain data file/,
+  ],
+  [
+    'a data file that is no plain json file',
+    (c) => write(`${c.repo}/data/overrides/run.sh`, 'echo\n'),
+    /data\/overrides\/run\.sh is no plain data file/,
+  ],
+  [
+    'an executable json file',
+    async (c) => {
+      write(`${c.repo}/data/overrides/x.json`, '{}\n');
+      chmodSync(`${c.repo}/data/overrides/x.json`, 0o755);
+      await c.git('add', '-A');
+      await c.git('update-index', '--chmod=+x', 'data/overrides/x.json');
+    },
+    /data\/overrides\/x\.json is no plain data file/,
+  ],
 ]) {
   test(`${name} keeps the data off main: no branch, no pull request`, async (t) => {
     const c = await checkout(t, {});
@@ -652,8 +1023,14 @@ for (const [name, make, why] of [
     const first = await c.night('2026-12-04');
     assert.equal(first.code, 1);
     assert.match(first.issue, why, first.log);
-    assert.deepEqual([await mainHead(c), await onlyBranches(c), c.pulls.length], [before, ['main'], 0]);
-    assert.ok(!c.calls.some((x) => /^git push origin [0-9a-f]+:refs\/heads\//.test(x)), c.calls.join('\n'));
+    assert.deepEqual(
+      [await mainHead(c), await onlyBranches(c), c.pulls.length],
+      [before, ['main'], 0],
+    );
+    assert.ok(
+      !c.calls.some((x) => /^git push origin [0-9a-f]+:refs\/heads\//.test(x)),
+      c.calls.join('\n'),
+    );
   });
 }
 
@@ -671,18 +1048,30 @@ test('open pull requests gh cannot list keep the data off main, so none is opene
   assert.equal(await c.onMain(QUESTS), '{"1":{}}');
 });
 
-test('only the run\'s own data pull requests are closed, never a repair, one waiting for review, or a person\'s', async (t) => {
+test("only the run's own data pull requests are closed, never a repair, one waiting for review, or a person's", async (t) => {
   const does = { checks: () => 'failure' };
   const c = await checkout(t, does);
   for (const [branch, labels] of [
-    ['refresh/2026-12-01-repair', ['nightly-repair', 'needs-review']], ['refresh/2026-12-02-repair', ['nightly-repair']], ['feat/mine', ['nightly-data']], ['refresh/2026-12-02-0500', ['nightly-data']],
+    ['refresh/2026-12-01-repair', ['nightly-repair', 'needs-review']],
+    ['refresh/2026-12-02-repair', ['nightly-repair']],
+    ['feat/mine', ['nightly-data']],
+    ['refresh/2026-12-02-0500', ['nightly-data']],
   ]) {
     await c.gitIn(c.origin, 'branch', branch, 'main');
-    c.pulls.push({ number: c.pulls.length + 1, branch, labels, open: true, url: `https://github.example/pull/${c.pulls.length + 1}` });
+    c.pulls.push({
+      number: c.pulls.length + 1,
+      branch,
+      labels,
+      open: true,
+      url: `https://github.example/pull/${c.pulls.length + 1}`,
+    });
   }
   edited(c, '{"1":{}}\n');
   await c.night('2026-12-04');
-  assert.deepEqual(c.pulls.map((p) => p.open), [true, true, true, false, true]);
+  assert.deepEqual(
+    c.pulls.map((p) => p.open),
+    [true, true, true, false, true],
+  );
 });
 
 test('a pull request lists the files its commits change, not what main got since', async (t) => {
@@ -693,7 +1082,10 @@ test('a pull request lists the files its commits change, not what main got since
   assert.equal(code, 0, log);
   assert.match(c.pull.body, /- `data\/overrides\/quests\.json`/);
   assert.doesNotMatch(c.pull.body, /other\.mjs/);
-  assert.deepEqual([await c.onMain(QUESTS), await c.onMain('tools/other.mjs')], ['{"1":{}}', '// theirs']);
+  assert.deepEqual(
+    [await c.onMain(QUESTS), await c.onMain('tools/other.mjs')],
+    ['{"1":{}}', '// theirs'],
+  );
 });
 
 test('commits held after two refused nights close their open pull request and its branch', async (t) => {
@@ -703,9 +1095,24 @@ test('commits held after two refused nights close their open pull request and it
   assert.equal((await c.night('2026-12-04')).code, 1);
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 1);
-  assert.ok(c.calls.some((s) => /^gh pr close 2 --delete-branch --comment .*refresh\/2026-12-05-push/.test(s)), c.calls.join('\n'));
-  assert.deepEqual([c.pulls.map((p) => p.open), await onlyBranches(c), await c.git('branch', '--list', 'refresh/*')], [[false, false], ['main'], 'refresh/2026-12-05-push']);
-  assert.deepEqual([await c.head(), readLedger(c.ctx.ledgerPath).pendingPush], [await mainHead(c), undefined]);
+  assert.ok(
+    c.calls.some((s) =>
+      /^gh pr close 2 --delete-branch --comment .*refresh\/2026-12-05-push/.test(s),
+    ),
+    c.calls.join('\n'),
+  );
+  assert.deepEqual(
+    [
+      c.pulls.map((p) => p.open),
+      await onlyBranches(c),
+      await c.git('branch', '--list', 'refresh/*'),
+    ],
+    [[false, false], ['main'], 'refresh/2026-12-05-push'],
+  );
+  assert.deepEqual(
+    [await c.head(), readLedger(c.ctx.ledgerPath).pendingPush],
+    [await mainHead(c), undefined],
+  );
 });
 
 test('commits held while the game runs stay on main here and wait', async (t) => {
@@ -716,15 +1123,26 @@ test('commits held while the game runs stay on main here and wait', async (t) =>
   const tip = await c.head();
   const second = await c.night('2026-12-05', '05:00', { game: () => true });
   assert.equal(second.code, 1);
-  assert.deepEqual([await c.head(), await c.git('branch', '--list', 'refresh/*'), readLedger(c.ctx.ledgerPath).pendingPush], [tip, '', true], second.log);
+  assert.deepEqual(
+    [
+      await c.head(),
+      await c.git('branch', '--list', 'refresh/*'),
+      readLedger(c.ctx.ledgerPath).pendingPush,
+    ],
+    [tip, '', true],
+    second.log,
+  );
   assert.ok(!c.calls.some((x) => x.startsWith('git reset')), c.calls.join('\n'));
 });
 
-test('commits made on a published one that conflict with origin\'s main are held aside, and the next night publishes anew', async (t) => {
+test("commits made on a published one that conflict with origin's main are held aside, and the next night publishes anew", async (t) => {
   const does = {};
   const c = await checkout(t, does);
   edited(c, '{"1":{}}\n');
-  does.onMerged = async () => { does.onMerged = undefined; await person(c, { [QUESTS]: '{"theirs":1}\n' }); };
+  does.onMerged = async () => {
+    does.onMerged = undefined;
+    await person(c, { [QUESTS]: '{"theirs":1}\n' });
+  };
   assert.equal((await c.night('2026-12-04', '05:00', { game: () => true })).code, 0);
   assert.ok(readLedger(c.ctx.ledgerPath).published);
   edited(c, '{"mine":1}\n');
@@ -733,7 +1151,14 @@ test('commits made on a published one that conflict with origin\'s main are held
   const second = await c.night('2026-12-05');
   assert.equal(second.code, 1);
   assert.match(second.issue, /held on the local branch refresh\/2026-12-05-push/, second.log);
-  assert.deepEqual([await c.head(), await c.git('rev-parse', 'refresh/2026-12-05-push'), readLedger(c.ctx.ledgerPath).published], [await mainHead(c), mine, undefined]);
+  assert.deepEqual(
+    [
+      await c.head(),
+      await c.git('rev-parse', 'refresh/2026-12-05-push'),
+      readLedger(c.ctx.ledgerPath).published,
+    ],
+    [await mainHead(c), mine, undefined],
+  );
   edited(c, '{"3":{}}\n');
   const third = await c.night('2026-12-06');
   assert.equal(third.code, 0, third.log);
@@ -744,10 +1169,18 @@ test('a join that waits on an untracked file fails the run and says what to do w
   const does = {};
   const c = await checkout(t, does);
   edited(c, '{"1":{}}\n');
-  does.onWatch = async () => { does.onWatch = undefined; await person(c, { 'tools/other.mjs': '// theirs\n' }); write(`${c.repo}/stray.txt`, 'mine\n'); };
+  does.onWatch = async () => {
+    does.onWatch = undefined;
+    await person(c, { 'tools/other.mjs': '// theirs\n' });
+    write(`${c.repo}/stray.txt`, 'mine\n');
+  };
   const { code, issue, log } = await c.night('2026-12-04');
   assert.equal(code, 1, log);
-  assert.match(issue, /main in the main checkout has not caught up with origin\/main since [0-9a-f]{7} was published, so nothing more is published: this checkout has uncommitted changes \(stray\.txt\); commit, remove or ignore them there\./, log);
+  assert.match(
+    issue,
+    /main in the main checkout has not caught up with origin\/main since [0-9a-f]{7} was published, so nothing more is published: this checkout has uncommitted changes \(stray\.txt\); commit, remove or ignore them there\./,
+    log,
+  );
 });
 
 test('commits held twice on one day keep both branches', async (t) => {
@@ -759,16 +1192,25 @@ test('commits held twice on one day keep both branches', async (t) => {
   edited(c, '{"2":{}}\n');
   await c.night('2026-12-04', '07:00');
   await c.night('2026-12-04', '08:00');
-  assert.deepEqual((await c.git('branch', '--list', '--format=%(refname:short)', 'refresh/*')).split('\n').sort(), ['refresh/2026-12-04-push', 'refresh/2026-12-04-push-2']);
-  assert.equal(await c.git('show', 'refresh/2026-12-04-push-2:data/overrides/quests.json'), '{"2":{}}');
+  assert.deepEqual(
+    (await c.git('branch', '--list', '--format=%(refname:short)', 'refresh/*')).split('\n').sort(),
+    ['refresh/2026-12-04-push', 'refresh/2026-12-04-push-2'],
+  );
+  assert.equal(
+    await c.git('show', 'refresh/2026-12-04-push-2:data/overrides/quests.json'),
+    '{"2":{}}',
+  );
 });
 
-test('a night whose publish only waited for the game is no refused publish: the next night\'s single failure is tried again first', async (t) => {
+test("a night whose publish only waited for the game is no refused publish: the next night's single failure is tried again first", async (t) => {
   const does = {};
   const c = await checkout(t, does);
   const game = { game: () => true };
   edited(c, '{"1":{}}\n');
-  does.onWatch = async () => { does.onWatch = undefined; await person(c, { 'tools/other.mjs': '// theirs\n' }); };
+  does.onWatch = async () => {
+    does.onWatch = undefined;
+    await person(c, { 'tools/other.mjs': '// theirs\n' });
+  };
   await c.night('2026-12-04', '05:00', game);
   edited(c, '{"2":{}}\n');
   await c.night('2026-12-05', '05:00', game);
@@ -776,10 +1218,14 @@ test('a night whose publish only waited for the game is no refused publish: the 
   does.checks = () => 'failure';
   const third = await c.night('2026-12-06');
   assert.equal(third.code, 1);
-  assert.deepEqual([await c.git('branch', '--list', 'refresh/*'), readLedger(c.ctx.ledgerPath).heldPublish], ['', true], third.log);
+  assert.deepEqual(
+    [await c.git('branch', '--list', 'refresh/*'), readLedger(c.ctx.ledgerPath).heldPublish],
+    ['', true],
+    third.log,
+  );
 });
 
-test('a commit here a person squash-merged into origin\'s main counts as published, and main here takes origin\'s', async (t) => {
+test("a commit here a person squash-merged into origin's main counts as published, and main here takes origin's", async (t) => {
   const c = await checkout(t, {});
   edited(c, '{"1":{}}\n');
   await c.git('commit', '-qam', 'data');

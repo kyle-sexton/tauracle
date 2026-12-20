@@ -18,7 +18,6 @@ local npcs = {
   { id = 4407, name = "Teloren", friendly = "A", points = { { uiMapId = 1442, x = 0.364, y = 0.072 } } },
   { id = 3615, name = "Devrak", friendly = "H", points = { { uiMapId = 1413, x = 0.515, y = 0.303 } } },
 }
--- The taxi names are the faction's own (TravelSource FlightTimes by faction).
 local times = { Horde = { ["Sun Rock Retreat, Stonetalon Mountains"] = {}, ["Crossroads, The Barrens"] = {} },
   Alliance = { ["Stonetalon Peak, Stonetalon Mountains"] = {} } }
 ns.Sources = { Ask = function(_, port, method, faction)
@@ -86,13 +85,11 @@ describe("A flight through a /reload", function()
     F:Start({ to = "Ratchet, The Barrens", from = "Sun Rock Retreat, Stonetalon Mountains", seconds = 181 })
     expect(TauracleCharacter.flights.flying).to_equal({ to = "Ratchet, The Barrens", from = "Sun Rock Retreat, Stonetalon Mountains",
       seconds = 181, started = 1000 })
-    -- The /reload: nothing in memory, the saved flight still there, the player still on the taxi 60 seconds on.
     F.flying, shown, now = nil, nil, 1060
     api.OnTaxi = function() return true end
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", false, true)
     expect(F.flying.started).to_equal(1000)
     expect(shown.to).to_equal("Ratchet, The Barrens")
-    -- Landed: the flight is over and forgotten.
     api.OnTaxi = function() return false end
     ns.Events:Dispatch("PLAYER_CONTROL_GAINED")
     expect({ F.flying, shown, TauracleCharacter.flights.flying }).to_equal({ nil, nil, nil })

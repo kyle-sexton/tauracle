@@ -26,7 +26,6 @@ local NAMES = { "C_QuestLog.GetQuestsOnMap", "C_QuestLog.GetNextWaypoint", "C_Qu
 
 local function fn() end
 
--- Each case sets the client's globals, runs /taur dump api, and wants each name's type() in NAMES order.
 local cases = {
   { name = "a client with every probed function",
     game = function()

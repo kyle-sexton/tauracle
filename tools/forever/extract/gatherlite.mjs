@@ -14,14 +14,21 @@ export function objectRecords(objects, nodes) {
   const byId = new Map();
   for (const [id, o] of Object.entries(objects ?? {})) {
     if (!/^\d+$/.test(id)) continue;
-    byId.set(Number(id), { id: Number(id), fields: { name: o.label ?? o.name, extra: { gather: { kind: o.kind, minSkill: o.minSkill, levels: o.levels } } } });
+    byId.set(Number(id), {
+      id: Number(id),
+      fields: {
+        name: o.label ?? o.name,
+        extra: { gather: { kind: o.kind, minSkill: o.minSkill, levels: o.levels } },
+      },
+    });
   }
   for (const [id, maps] of Object.entries(nodes ?? {})) {
     if (!/^\d+$/.test(id)) continue;
     const spawns = [];
     for (const [uiMapId, flat] of Object.entries(maps ?? {})) {
       const xy = luaList(flat);
-      for (let i = 0; i + 1 < xy.length; i += 2) spawns.push(spotOf(Number(uiMapId), xy[i], xy[i + 1]));
+      for (let i = 0; i + 1 < xy.length; i += 2)
+        spawns.push(spotOf(Number(uiMapId), xy[i], xy[i + 1]));
     }
     if (!spawns.length) continue;
     const r = byId.get(Number(id)) ?? { id: Number(id), fields: {} };
@@ -36,7 +43,11 @@ export async function extract(addonsDir) {
   const root = join(addonsDir, 'GatherLite');
   if (!existsSync(join(root, 'scripts', 'nodes.lua'))) return { build: null, byType: {} };
   const toc = join(root, 'GatherLite.toc');
-  const build = existsSync(toc) ? /^## Version:\s*(\S+)/m.exec(readFileSync(toc, 'utf8'))?.[1] ?? null : null;
-  const nodes = existsSync(join(root, 'plugins', 'database', 'data', 'forever.lua')) ? await readGatherNodes(root) : {};
+  const build = existsSync(toc)
+    ? (/^## Version:\s*(\S+)/m.exec(readFileSync(toc, 'utf8'))?.[1] ?? null)
+    : null;
+  const nodes = existsSync(join(root, 'plugins', 'database', 'data', 'forever.lua'))
+    ? await readGatherNodes(root)
+    : {};
   return { build, byType: { object: objectRecords(await readGatherObjects(root), nodes) } };
 }

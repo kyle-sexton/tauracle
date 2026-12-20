@@ -14,7 +14,6 @@ local Arrow = { interval = 0.1, elapsed = 0, SIZE = 28, ARRIVED = 10, FOLLOW = 1
 local TEXTURE = "Interface\\AddOns\\Tauracle\\Vendor\\Textures\\arrow"
 local CHECK = "Interface\\Buttons\\UI-CheckBox-Check"
 
--- A travel leg's name on the arrow, by its kind (the guide plan's); a crossing or cave names its zone or cave.
 local LEGS = { crossing = "Next zone", dock = "Dock", flight = "Flight master", cave = "Cave entrance", corpse = "Corpse",
   healer = "Spirit healer" }
 
@@ -42,7 +41,6 @@ function Arrow:Draw()
     rotation, yards = api.WorldVector(t.uiMapId, t.x, t.y)
   end
   if self.covered and self.coverFrame and not self.coverFrame:IsShown() then self.covered = false end
-  -- On a taxi the flight timer (Display/FlightTimer.lua) has the screen: the arrow's label drew over it.
   local flying = api.OnTaxi and api.OnTaxi()
   if not rotation or self.covered or self.held or flying then
     self.frame:SetAlpha(0)

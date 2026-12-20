@@ -50,7 +50,6 @@ ns.GeneratedPlan = { defaults = { [11] = 2, [3] = 2, [1] = 2, [7] = 1, [8] = 3, 
   [3] = { [2] = plan(3, 2, "Marksmanship") }, [1] = { [2] = plan(1, 2, "Fury") }, [7] = { [1] = plan(7, 1, "Enhancement", { 0, 2, 3, 6 }) },
   [8] = { [3] = plan(8, 3, "Frost", { 0, 1 }) }, [4] = { [2] = plan(4, 2, "Combat", { 0, 1, 2 }) },
 } }
--- The best-armor table as tools/plan.mjs compiles it: class -> armor subclass id -> level.
 ns.GeneratedPlan.bestArmor = {}
 for class, c in pairs(__bestArmor.classes) do
   ns.GeneratedPlan.bestArmor[class] = {}

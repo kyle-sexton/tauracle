@@ -16,8 +16,13 @@ for _, step in ipairs(__addon_ns.RoutePort.Chain(__route.guides, ctx)) do __out[
 `;
 
 async function chainIds(questIds) {
-  const guide = compileRoutes(rxp, { questIds: new Set(questIds) }).guides.find((g) => g.name === GUIDE);
-  const route = renderRouteLua({ guides: [{ ...guide, defaultfor: 'Tauren', next: undefined }], report: { version: 'v', hash: 'h' } });
+  const guide = compileRoutes(rxp, { questIds: new Set(questIds) }).guides.find(
+    (g) => g.name === GUIDE,
+  );
+  const route = renderRouteLua({
+    guides: [{ ...guide, defaultfor: 'Tauren', next: undefined }],
+    report: { version: 'v', hash: 'h' },
+  });
   const lua = await createEngine();
   try {
     await lua.doString('__addon_ns = {}');
@@ -26,7 +31,9 @@ async function chainIds(questIds) {
       await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
     }
     lua.global.set('__src', route);
-    await lua.doString('local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute');
+    await lua.doString(
+      'local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute',
+    );
     await lua.doString(CHAIN);
     return await globalAsJson(lua, '__out');
   } finally {
@@ -36,12 +43,28 @@ async function chainIds(questIds) {
 
 const id = (n) => ({ id: `${GUIDE}#${n}`, index: n });
 const CASES = [
-  { shape: 'the quest data has 747: the unknown-quest step #2 and the Silvermoon City step #3 drop, the salute stays #4',
-    questIds: [747], want: [id(1), id(4)] },
-  { shape: 'the quest data gains 6002: #2 comes back and the salute is still #4', questIds: [747, 6002], want: [id(1), id(2), id(4)] },
-  { shape: 'the quest data lacks every quest of #1 and #2: the salute is still #4', questIds: [], want: [id(4)] },
-  { shape: 'every quest known: only the zone drop is left, and the steps before it keep their place', questIds: [747, 6001, 6002],
-    want: [id(1), id(2), id(4)] },
+  {
+    shape:
+      'the quest data has 747: the unknown-quest step #2 and the Silvermoon City step #3 drop, the salute stays #4',
+    questIds: [747],
+    want: [id(1), id(4)],
+  },
+  {
+    shape: 'the quest data gains 6002: #2 comes back and the salute is still #4',
+    questIds: [747, 6002],
+    want: [id(1), id(2), id(4)],
+  },
+  {
+    shape: 'the quest data lacks every quest of #1 and #2: the salute is still #4',
+    questIds: [],
+    want: [id(4)],
+  },
+  {
+    shape:
+      'every quest known: only the zone drop is left, and the steps before it keep their place',
+    questIds: [747, 6001, 6002],
+    want: [id(1), id(2), id(4)],
+  },
 ];
 
 for (const c of CASES) {

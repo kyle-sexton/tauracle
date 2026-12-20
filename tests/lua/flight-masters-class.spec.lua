@@ -17,7 +17,6 @@ local api = ns.ClientApi
 local F = ns.Flights
 
 local KALIMDOR = 1
--- Zone map rects (left, right, top, bottom in world yards) as the classic WorldMapArea table gives them.
 local maps = {
   [1450] = { "Moonglade", -1381.25, -3689.583, 8491.666, 6952.083 },
   [1440] = { "Ashenvale", 1700, -4066.667, 4672.917, 829.167 },
@@ -35,7 +34,6 @@ local function at(uiMapId, x, y)
   return { x = wx, y = wy, inst = inst }
 end
 
--- QuestieDB (Tauracle_QuestieDB 1.1.10, Forever): id, name, friendlyToFaction, spawn.
 local function row(id, name, friendly, uiMapId, x, y)
   return { id = id, name = name, friendly = friendly, points = { { uiMapId = uiMapId, x = x / 100, y = y / 100 } } }
 end
@@ -56,7 +54,6 @@ local function use(...)
   npcs = {}
   for _, list in ipairs({ ... }) do for _, n in ipairs(list) do npcs[#npcs + 1] = n end end
 end
--- The faction's taxi names (RestedXP's flight times by faction; Vendor/RestedXP/Travel.lua).
 local times = {
   Horde = { ["Nighthaven, Moonglade"] = { ["Thunder Bluff, Mulgore"] = 543 }, ["Splintertree Post, Ashenvale"] = {},
     ["Thunder Bluff, Mulgore"] = {} },
@@ -74,7 +71,6 @@ F.ready = true
 local faction, class = "Horde", "WARRIOR"
 api.PlayerFaction = function() return faction end
 api.PlayerClass = function() return class end
--- Masters are read once per faction; a turn through no faction reads them afresh.
 local function reread()
   faction = "none"
   F:Masters()
@@ -102,9 +98,6 @@ local function setup(c)
   faction, class = c.faction, c.class
 end
 
--- Each row: the player in Nighthaven flying home (Thunder Bluff for the Horde, Rut'theran Village for the Alliance).
--- inzone: knows Nighthaven's path; away: knows the Ashenvale path; home = false: has not learned the home path;
--- absent: Moonglade's flight masters missing from the data. from: the flight master the flight starts at.
 local CASES = {
   { faction = "Horde", class = "DRUID", inzone = false, away = true, from = "Bunthen Plainswind" },
   { faction = "Horde", class = "DRUID", inzone = true, away = true, from = "Bunthen Plainswind" },
@@ -146,7 +139,6 @@ describe("The flight master a flight home from Nighthaven starts at", function()
   end)
 
   it("is never a druid's flight master for another destination", function()
-    -- Nighthaven unknown: the nearest flight master with a known path is Thunder Bluff's.
     setup({ faction = "Horde", class = "DRUID", inzone = false, away = true })
     local unknown = F:From(NIGHTHAVEN, "Splintertree Post, Ashenvale").name
     setup({ faction = "Horde", class = "DRUID", inzone = true, away = true })

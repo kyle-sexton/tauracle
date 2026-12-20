@@ -65,10 +65,8 @@ describe("The route arrow's target", function()
   end)
 
   it("moves on to the next crossing, then the step, once the player stands at a crossing, before the zone changes", function()
-    -- At Zone One's crossing into Zone Two (100, 0), still in Zone One: the next leg is the crossing into Zone Three.
     local p = plan({ zone = 1, player = w(95, 0, 1) })
     expect({ p.kind, p.text, p.into, p.arrow }).to_equal({ "crossing", "Walk into Zone Three", "Zone Three", { instance = 1, x = 200, y = 0 } })
-    -- At the last crossing (a step just past the border, as Kaya's turn-in by the Barrens-Stonetalon crossing): the step.
     p = plan({ zone = 2, player = w(205, 0, 1) })
     expect({ p.kind, p.arrow }).to_equal({ "step", { uiMapId = 3, x = 0.5, y = 0.5 } })
   end)
@@ -106,7 +104,6 @@ end)
 describe("The yards walked between two places", function()
   it("go through each zone crossing on the way, else straight", function()
     expect(Guide.WalkYards(crossings, w(0, 0, 1), 1, w(300, 0, 1), 3)).to_equal(300)
-    -- Zone One to Zone Two through the crossing at (100, 0): 100 there, then the hypotenuse of 100 by 100.
     expect(Guide.WalkYards(crossings, w(0, 0, 1), 1, w(0, 100, 1), 2)).to_equal(100 + math.sqrt(20000))
     expect(Guide.WalkYards(crossings, w(0, 0, 1), 2, w(0, 100, 1), 2)).to_equal(100)
     expect(Guide.WalkYards(crossings, w(0, 0, 1), 9, w(0, 100, 1), 2)).to_equal(100)
@@ -360,10 +357,7 @@ describe("The route line and arrow", function()
     local took = route:Refresh()
     api.OnTaxi = function() return true end
     route:Refresh()
-    -- A /reload: the route starts over with nothing in memory, still on the taxi, the player's place in the air nearer
-    -- another step.
     route.current, route.lastId = nil, nil
-    -- A new table each time, as Route:Current builds one.
     route.Current = function()
       return { value = { id = "tauracle:turnin:1483", elements = {}, warnings = {}, text = "Turn in: Ziz Fizziks" }, steps = took.steps,
         position = took.position, provenance = took.provenance }
@@ -394,7 +388,6 @@ describe("The route line and arrow", function()
     Guide.Plan = function() return { kind = "crossing", arrow = { instance = 1, x = 5, y = 6 }, text = "Walk into Mulgore", key = "c" } end
     local at = { -1500, 300 }
     api.PlayerWorldPosition = function() return at[1], at[2], 1 end
-    -- Sheal Runetotem in Thunder Bluff, 1500 yards west of Camp Taurajo's flight master.
     api.MapToWorld = function(uiMapId) if uiMapId == 1456 then return -1500, 0, 1 end end
     local taurajo = { id = 10378, name = "Omusa Thunderhorn", names = { "Camp Taurajo, The Barrens" }, world = { x = 0, y = 10, inst = 1 } }
     local tal = { id = 2995, name = "Tal", names = { "Thunder Bluff, Mulgore" }, world = { x = -1500, y = 50, inst = 1 } }
@@ -409,18 +402,14 @@ describe("The route line and arrow", function()
     local p = ns.Facade.Route:Guide(stop)
     expect({ p.kind, p.text, p.to, p.arrow }).to_equal({ "flight", "Fly to Thunder Bluff from Omusa Thunderhorn, Camp Taurajo",
       "Thunder Bluff, Mulgore", { instance = 1, x = 0, y = 10 } })
-    -- A guide step 1500 yards off, with no stop behind it: the known flight master nearest it.
     local step = { id = "g#9", elements = {}, point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
     expect(ns.Facade.Route:Guide(step).text).to_equal("Fly to Thunder Bluff from Omusa Thunderhorn, Camp Taurajo")
-    -- Landed in Thunder Bluff: the walk to the trainer, which says where the stop is.
     at = { -1400, 0 }
     expect(ns.Facade.Route:Guide(stop).text).to_equal("Walk into Mulgore (the stop is at Mulgore 77.1, 27.0)")
-    -- A stop reached by hearth keeps the hearth, though a flight would serve it too.
     at = { 5, 0 }
     local hearth = { id = "tauracle:train:3033", variant = "inserted", elements = {}, trip = "hearth", travel = "Use your hearthstone: it is bound in Thunder Bluff",
       fly = { to = "Thunder Bluff, Mulgore", town = "Thunder Bluff" }, point = { uiMapId = 1456, zx = 0.771, zy = 0.27 } }
     expect(ns.Facade.Route:Guide(hearth).text).to_equal("Use your hearthstone: it is bound in Thunder Bluff")
-    -- Walking beats the flight master's detour.
     at = { 500, 0 }
     ns.Flights.Seconds = function() return 1000 end
     expect(ns.Facade.Route:Guide(step).text).to_equal("Walk into Mulgore")
@@ -492,7 +481,6 @@ describe("The route arrow on QuestieDB's places", function()
         mobs = { { name = "Bloodfury Roguefeather", points = { at(0.34, 0.30), at(0.35, 0.30) } }, { name = "Bloodfury Wind Witch", points = { at(0.36, 0.30) } } } },
       { kind = "item", name = "Harpy Totem", npcs = {}, objects = { { id = 1, name = "Totem", points = { at(0.37, 0.30) } } }, points = { at(0.37, 0.30) } },
     } },
-    -- Khazgorm's Journal three ways: on a crate, dropped by the patrolling prospector, and a random drop.
     [845] = { id = 845, name = "On a Crate", starters = {}, finishers = {}, objectives = {
       { kind = "item", id = 5006, name = "Khazgorm's Journal", npcs = {}, objects = { crate }, points = crate.points } } },
     [846] = { id = 846, name = "From the Prospector", starters = {}, finishers = {}, objectives = {

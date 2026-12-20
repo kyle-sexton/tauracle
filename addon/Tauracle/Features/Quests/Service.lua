@@ -193,7 +193,6 @@ local function followersOf(id, who, used)
   return out
 end
 
--- The quests the player chose to keep, never offered for abandoning: TauracleCharacter.questsKept = { [questId] = true }.
 local function kept()
   local c = ns.Plan:Character()
   c.questsKept = type(c.questsKept) == "table" and c.questsKept or {}

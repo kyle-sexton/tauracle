@@ -75,7 +75,6 @@ ns.RouteLine.Show = function() end
 ns.Arrow.SetTarget = function() end
 reset()
 
--- Quest levels for Realign: at level 7 with a green range of 5, quests below level 2 are grey.
 local LEVELS = { [747] = 1, [752] = 1, [753] = 3, [755] = 4, [3094] = 2, [750] = 3 }
 local OBJECTIVES = { [755] = { { kind = "item", name = "Claw" } } }
 local registry = ns.SourceRegistry.New()
@@ -115,7 +114,6 @@ describe("Route mark", function()
     Route:Refresh()
     game.log[747] = nil
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#3")
-    -- Without a saved mark the same game starts at Grull Hawkwind's accept.
     TauracleCharacter.route = nil
     expect(Route:Current().value.id).to_equal("1-6 Mulgore#2")
   end)
@@ -150,7 +148,6 @@ end)
 describe("Route realign", function()
   it("previews a forward move, applies it, and undoes it back to the saved mark", function()
     reset()
-    -- 753 (level 3) in the log: #8 completes it, ahead of the mark at #2, whose accept of 747 is still open.
     game.log[753] = true
     TauracleCharacter.route = { mark = { standard = { id = "1-6 Mulgore#2" } } }
     local plan = Route:Realignment()
@@ -193,7 +190,6 @@ describe("Route realign", function()
   it("passes a done quest and lands on the step of a full-experience quest in the log: no pickup travel", function()
     reset(7)
     game.done[752], game.log[753] = true, true
-    -- #7: 752 done, 753 taken; #8 completes 753 (level 3, full experience from 7 - 5 = 2), in the log.
     expect(Route:Realignment().id).to_equal("1-6 Mulgore#8")
   end)
 end)

@@ -22,13 +22,27 @@ function installedQuestieDB() {
 
 const addonsDir = installedQuestieDB();
 const zones = join(addonRoot, 'Tauracle_Data', 'Zones.lua');
-const skip = !addonsDir ? 'no installed QuestieDB (tauracle.config.json wowRoot)' : !existsSync(zones) ? 'no addon/Tauracle_Data/Zones.lua' : false;
+const skip = !addonsDir
+  ? 'no installed QuestieDB (tauracle.config.json wowRoot)'
+  : !existsSync(zones)
+    ? 'no addon/Tauracle_Data/Zones.lua'
+    : false;
 
 for (const faction of ['Horde', 'Alliance']) {
-  test(`every method answers as QuestieDB did for a sample of ${faction} quests and the NPCs and items they name`, skipIf(skip, 300_000), async () => {
-    const { compared, differences, maps } = await questParity({ addonsDir, faction, every: 7, zones });
-    assert.ok(compared > 5000, `compared ${compared}`);
-    assert.deepEqual(differences.slice(0, 10), []);
-    for (const [uiMapId, { a, b }] of Object.entries(maps)) assert.equal(b, a, `quests on map ${uiMapId}`);
-  });
+  test(
+    `every method answers as QuestieDB did for a sample of ${faction} quests and the NPCs and items they name`,
+    skipIf(skip, 300_000),
+    async () => {
+      const { compared, differences, maps } = await questParity({
+        addonsDir,
+        faction,
+        every: 7,
+        zones,
+      });
+      assert.ok(compared > 5000, `compared ${compared}`);
+      assert.deepEqual(differences.slice(0, 10), []);
+      for (const [uiMapId, { a, b }] of Object.entries(maps))
+        assert.equal(b, a, `quests on map ${uiMapId}`);
+    },
+  );
 }

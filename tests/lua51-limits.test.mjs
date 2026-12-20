@@ -8,7 +8,10 @@ const addonRoot = join(import.meta.dirname, '..', 'addon');
 
 const withUpvalues = (count) => {
   const names = Array.from({ length: count }, (_, i) => `v${i}`);
-  return names.map((n) => `local ${n} = ${names.indexOf(n)}`).join('\n') + `\nreturn function() return ${names.join(' + ')} end\n`;
+  return (
+    names.map((n) => `local ${n} = ${names.indexOf(n)}`).join('\n') +
+    `\nreturn function() return ${names.join(' + ')} end\n`
+  );
 };
 
 test('a function over the 5.1 upvalue limit is reported, one at the limit is not', async (t) => {
@@ -39,8 +42,11 @@ test('literalCount counts distinct literals and names, and a -- inside a string 
 });
 
 test('every file each addon folder loads is within the Lua 5.1 compile limits', async () => {
-  const dirs = readdirSync(addonRoot).map((d) => join(addonRoot, d)).filter((d) => statSync(d).isDirectory());
+  const dirs = readdirSync(addonRoot)
+    .map((d) => join(addonRoot, d))
+    .filter((d) => statSync(d).isDirectory());
   const over = [];
-  for (const dir of dirs) for (const r of await checkAddon(dir)) for (const o of r.over) over.push(`${r.name}: ${o}`);
+  for (const dir of dirs)
+    for (const r of await checkAddon(dir)) for (const o of r.over) over.push(`${r.name}: ${o}`);
   assert.deepEqual(over, []);
 });

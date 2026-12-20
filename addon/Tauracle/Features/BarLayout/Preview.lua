@@ -52,8 +52,6 @@ local function placedBy(s)
   return s.placed
 end
 
--- The spec the layout is for: the talent tab with the most points (the bySpec roles key on it), and its label, with
--- the spec group when the character has two.
 local function specOf()
   local active, count = api.SpecGroups()
   local lead
@@ -65,7 +63,6 @@ local function specOf()
   return lead and lead.name, label
 end
 
--- The plan macros bound to their key now (the player's key setting, else the plan's): name -> the key's label.
 local function bound(plan)
   local out, cs = {}, ns.Facade.CombatSetup
   for _, m in ipairs(plan) do
@@ -120,7 +117,6 @@ local function report(lines)
   if window then window:Report("tools", "Bar layout", lines) end
 end
 
--- The dialog that shows the preview text, with Close and "Apply this layout" (Layout:Apply).
 local view
 local function show(text)
   if not view then
@@ -148,7 +144,6 @@ local function show(text)
 end
 Layout.ShowText = show
 
--- The changes the preview last showed (ChangeKey): the only ones Apply writes.
 local shownKey
 
 --- Shows the proposed layout and journals it; the spellbook it read becomes the one "new" is counted from.
@@ -167,7 +162,6 @@ function Layout:Preview()
   s.seen, s.noticed = seenOf(input.known), nil
 end
 
--- Why Apply and Undo write nothing now, or nil.
 local function refused()
   if not ns.Features:IsOn("barLayoutApply") then return "Bar layout apply is off: turn it on in Settings, Combat." end
   if api.InCombat() then return "In combat: apply or undo the bar layout after the fight. Nothing changed." end
@@ -176,7 +170,6 @@ end
 
 local function copy(a) return a and { kind = a.kind, id = a.id, name = a.name } or nil end
 
--- A spell's id for a place: the spellbook's highest rank, else the id of a button holding it.
 local function idOf(input)
   return function(name)
     for _, k in ipairs(input.known) do if k.name == name and k.id then return k.id end end
@@ -187,7 +180,6 @@ local function idOf(input)
   end
 end
 
--- Runs the writes in order through ClientApi, stopping at the first that does not take or throws: how many took.
 local function write(ops)
   local took = 0
   api.Protect("BarLayout write", function()
@@ -209,7 +201,6 @@ end
 
 local function named(slot, a) return slot .. "=" .. (a and tostring(a.name) or "empty") end
 
--- Each listed slot read again: those now holding what they should, by how it got there, and those that do not.
 local function outcome(changes, ops)
   local by = {}
   for _, op in ipairs(ops) do
@@ -230,9 +221,6 @@ local function outcome(changes, ops)
   return { placed = placed, moved = moved, failed = failed, after = after }
 end
 
--- The undo record an apply keeps, before its first write: each slot of the last apply's record nobody changed since
--- keeps the action it held before that apply; one changed since and not listed now stays as it was (`stale`), so Undo
--- still names it; each listed slot not kept holds what it holds now. Undo then goes back past every apply.
 local function undoRecord(old, changes)
   local record, at = { slots = {}, before = {}, after = {}, stale = {} }, {}
   local listed = {}

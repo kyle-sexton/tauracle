@@ -19,7 +19,6 @@ end
 
 local function suffix(tag) return string.match(ns.QuestRules.LevelTag(0, tag), "^%[0(.-)%]") or "" end
 
--- A quest only the aggregated quest data has carries no name.
 local function nameOf(q) return q.name or ("quest " .. q.id) end
 
 local function questName(id)

@@ -48,7 +48,14 @@ export const TYPES = {
   itemset: { path: 'item-sets', view: 'item-sets', idCriterion: 2 },
 };
 /** Errors that end the whole run: a spent budget or credit limit, not a fault of one slice. */
-const STOPS = new Set(['BUDGET', 'FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHECK', 'CACHE_MISS']);
+const STOPS = new Set([
+  'BUDGET',
+  'FLOOR',
+  'DAILY_CAP',
+  'RESEARCH_BUDGET',
+  'CREDIT_CHECK',
+  'CACHE_MISS',
+]);
 
 const typed = (code, message) => Object.assign(new Error(message), { code });
 
@@ -57,7 +64,10 @@ const ROOT = Object.freeze({ lo: 0, hi: null });
 
 /** The active filters a slice's page must show: [] for the root, else id >= lo (unless lo is 0) and id < hi (unless open). */
 export function sliceFilters(criterion, r) {
-  return [...(r.lo > 0 ? [{ id: criterion, select: 2, value: r.lo }] : []), ...(r.hi === null ? [] : [{ id: criterion, select: 5, value: r.hi }])];
+  return [
+    ...(r.lo > 0 ? [{ id: criterion, select: 2, value: r.lo }] : []),
+    ...(r.hi === null ? [] : [{ id: criterion, select: 5, value: r.hi }]),
+  ];
 }
 
 /** The list page url of a slice. */
@@ -73,7 +83,10 @@ export function sliceUrl(type, r) {
  * slice's total. The children tile [lo, hi) exactly; the last stays open when the slice is.
  */
 export function splitRange(r, rows, total) {
-  const ids = rows.map((row) => row.id).filter((id) => id >= r.lo && (r.hi === null || id < r.hi)).sort((a, b) => a - b);
+  const ids = rows
+    .map((row) => row.id)
+    .filter((id) => id >= r.lo && (r.hi === null || id < r.hi))
+    .sort((a, b) => a - b);
   const k = Math.max(2, Math.ceil(total / TARGET));
   const cuts = [];
   for (let i = 1; i < k; i += 1) {
@@ -81,14 +94,20 @@ export function splitRange(r, rows, total) {
     if (cut > (cuts.at(-1) ?? r.lo) && (r.hi === null || cut < r.hi)) cuts.push(cut);
   }
   if (!cuts.length) {
-    if (r.hi === null || r.hi - r.lo < 2) throw typed('UNSPLITTABLE', `slice ${r.lo}-${r.hi ?? ''} lists ${total} rows and cannot be split`);
+    if (r.hi === null || r.hi - r.lo < 2)
+      throw typed(
+        'UNSPLITTABLE',
+        `slice ${r.lo}-${r.hi ?? ''} lists ${total} rows and cannot be split`,
+      );
     cuts.push(Math.floor((r.lo + r.hi) / 2));
   }
   const bounds = [r.lo, ...cuts, r.hi];
   return bounds.slice(0, -1).map((lo, i) => ({ lo, hi: bounds[i + 1] }));
 }
 
-const sameFilters = (a, b) => a.length === b.length && a.every((f, i) => f.id === b[i].id && f.select === b[i].select && f.value === b[i].value);
+const sameFilters = (a, b) =>
+  a.length === b.length &&
+  a.every((f, i) => f.id === b[i].id && f.select === b[i].select && f.value === b[i].value);
 
 /** Fetches and checks one slice -> { lo, hi, total, truncated, rows, via }. */
 async function readSlice(type, r, fetchList) {
@@ -96,9 +115,11 @@ async function readSlice(type, r, fetchList) {
   const url = sliceUrl(type, r);
   const { html, via } = await fetchList(url);
   const page = parseListPage(html, view);
-  if (!sameFilters(page.activeFilters, sliceFilters(idCriterion, r))) throw typed('FILTER_MISMATCH', `${url} shows filters ${JSON.stringify(page.activeFilters)}`);
+  if (!sameFilters(page.activeFilters, sliceFilters(idCriterion, r)))
+    throw typed('FILTER_MISMATCH', `${url} shows filters ${JSON.stringify(page.activeFilters)}`);
   const outside = page.rows.find((row) => row.id < r.lo || (r.hi !== null && row.id >= r.hi));
-  if (outside) throw typed('FILTER_MISMATCH', `${url} lists id ${outside.id} outside ${r.lo}-${r.hi ?? ''}`);
+  if (outside)
+    throw typed('FILTER_MISMATCH', `${url} lists id ${outside.id} outside ${r.lo}-${r.hi ?? ''}`);
   return { ...r, total: page.total, truncated: page.truncated, rows: page.rows, via, url };
 }
 
@@ -108,13 +129,18 @@ const capped = (s) => s.truncated || s.total >= CAP;
  * Reads one type's slice tree. stored: the [lo, hi] leaves of the last complete run (reused when they tile the id
  * space). ids: { lo, hi } to read one id range only. -> { expected, leaves: [{lo, hi, total, listed}], rows: Map id -> row, gap, failed, via }.
  */
-export async function collectType(type, { fetchList, stored = null, ids = null, log = console.log }) {
+export async function collectType(
+  type,
+  { fetchList, stored = null, ids = null, log = console.log },
+) {
   const { idCriterion } = TYPES[type];
   const via = {};
   const rows = new Map();
   const failed = [];
   const leaves = [];
-  const count = (s) => { via[s.via] = (via[s.via] ?? 0) + 1; };
+  const count = (s) => {
+    via[s.via] = (via[s.via] ?? 0) + 1;
+  };
   const top = ids ?? ROOT;
   const root = await readSlice(type, top, fetchList);
   count(root);
@@ -124,13 +150,23 @@ export async function collectType(type, { fetchList, stored = null, ids = null, 
   else if (idCriterion === null) {
     failed.push({ id: null, slice: root.url, code: 'NO_ID_FILTER' });
     queue = [];
-  } else if (!ids && stored?.length && stored[0][0] === 0 && stored.at(-1)[1] === null && stored.every(([lo], i) => i === 0 || lo === stored[i - 1][1])) {
+  } else if (
+    !ids &&
+    stored?.length &&
+    stored[0][0] === 0 &&
+    stored.at(-1)[1] === null &&
+    stored.every(([lo], i) => i === 0 || lo === stored[i - 1][1])
+  ) {
     queue = stored.map(([lo, hi]) => ({ lo, hi }));
   } else queue = splitRange(top, root.rows, root.total);
   const take = (s) => {
     leaves.push({ lo: s.lo, hi: s.hi, total: s.total, listed: s.rows.length });
     for (const row of s.rows) if (!rows.has(row.id)) rows.set(row.id, row);
-    log(`progress ${type} done=${rows.size}/${expected} via=${Object.entries(via).map(([k, v]) => `${k}:${v}`).join(',')} failed=${failed.length} slice=${s.lo}-${s.hi ?? ''} total=${s.total}`);
+    log(
+      `progress ${type} done=${rows.size}/${expected} via=${Object.entries(via)
+        .map(([k, v]) => `${k}:${v}`)
+        .join(',')} failed=${failed.length} slice=${s.lo}-${s.hi ?? ''} total=${s.total}`,
+    );
   };
   if (!capped(root) || idCriterion === null) take(root);
   while (queue.length) {
@@ -139,9 +175,12 @@ export async function collectType(type, { fetchList, stored = null, ids = null, 
     try {
       s = await readSlice(type, r, fetchList);
     } catch (error) {
-      if (STOPS.has(error.code) || error.code === 'FILTER_MISMATCH') throw Object.assign(error, { partial: { expected, leaves, rows, failed, via } });
+      if (STOPS.has(error.code) || error.code === 'FILTER_MISMATCH')
+        throw Object.assign(error, { partial: { expected, leaves, rows, failed, via } });
       failed.push({ id: null, slice: sliceUrl(type, r), code: error.code ?? 'PARSE' });
-      log(`slice-failed ${type} slice=${r.lo}-${r.hi ?? ''} code=${error.code ?? 'PARSE'} reason="${error.message}"`);
+      log(
+        `slice-failed ${type} slice=${r.lo}-${r.hi ?? ''} code=${error.code ?? 'PARSE'} reason="${error.message}"`,
+      );
       continue;
     }
     count(s);
@@ -149,7 +188,16 @@ export async function collectType(type, { fetchList, stored = null, ids = null, 
     else take(s);
   }
   const sum = leaves.reduce((n, l) => n + l.total, 0);
-  return { expected, leaves, rows, failed, via, sumOfSlices: sum, gap: Math.max(0, expected - rows.size), surplus: Math.max(0, rows.size - expected) };
+  return {
+    expected,
+    leaves,
+    rows,
+    failed,
+    via,
+    sumOfSlices: sum,
+    gap: Math.max(0, expected - rows.size),
+    surplus: Math.max(0, rows.size - expected),
+  };
 }
 
 /**
@@ -159,7 +207,9 @@ export async function collectType(type, { fetchList, stored = null, ids = null, 
 export function listFetcher(opts, { max = Infinity, dryRun = false } = {}) {
   const spent = { network: 0, firecrawl: 0 };
   const fetchList = async (url) => {
-    const page = await fetchPage(url, { ...opts, raw: true, cacheOnly: true }).catch((e) => (e.code === 'CACHE_MISS' ? null : Promise.reject(e)));
+    const page = await fetchPage(url, { ...opts, raw: true, cacheOnly: true }).catch((e) =>
+      e.code === 'CACHE_MISS' ? null : Promise.reject(e),
+    );
     if (page) return { html: rawBody(page.text), via: page.via };
     if (dryRun) throw typed('CACHE_MISS', `${url} is not cached (dry run)`);
     if (spent.network >= max) throw typed('BUDGET', `--max ${max} network fetches spent`);
@@ -175,7 +225,15 @@ export function listFetcher(opts, { max = Infinity, dryRun = false } = {}) {
  * Collects each type into <outDir>/out/wowhead-list/<type>.jsonl and manifest.json, keeping each type's slices in
  * <outDir>/state/wowhead-list.json. -> { stopped: null | <code>, types: { <type>: collectType result } }.
  */
-export async function runLists({ types, fetchList, outDir, now = () => new Date(), ids = null, dryRun = false, log = console.log }) {
+export async function runLists({
+  types,
+  fetchList,
+  outDir,
+  now = () => new Date(),
+  ids = null,
+  dryRun = false,
+  log = console.log,
+}) {
   const outPath = join(outDir, 'out', SOURCE);
   const statePath = join(outDir, 'state', `${SOURCE}.json`);
   const manifestPath = join(outPath, 'manifest.json');
@@ -189,27 +247,45 @@ export async function runLists({ types, fetchList, outDir, now = () => new Date(
       result = await collectType(type, { fetchList, stored: state.types[type]?.leaves, ids, log });
     } catch (error) {
       if (!error.partial && !STOPS.has(error.code) && error.code !== 'FILTER_MISMATCH') {
-        log(`failed ${type} code=${error.code ?? 'PARSE'} reason="${error.message}" (the unfiltered list page could not be read)`);
+        log(
+          `failed ${type} code=${error.code ?? 'PARSE'} reason="${error.message}" (the unfiltered list page could not be read)`,
+        );
         continue;
       }
       stopped = error.code;
-      log(`stopped ${type} code=${error.code} reason="${error.message}" done=${error.partial?.rows.size ?? 0}/${error.partial?.expected ?? '?'}`);
+      log(
+        `stopped ${type} code=${error.code} reason="${error.message}" done=${error.partial?.rows.size ?? 0}/${error.partial?.expected ?? '?'}`,
+      );
       break;
     }
     results[type] = result;
     const records = [...result.rows.values()].map((row) => listRecord(type, row));
     const { text, hash } = jsonlText(records);
-    log(`done ${type} expected=${result.expected} collected=${result.rows.size} slices=${result.leaves.length} sumOfSlices=${result.sumOfSlices} gap=${result.gap} surplus=${result.surplus} failed=${result.failed.length} credits=${fetchList.spent?.firecrawl ?? 0}`);
+    log(
+      `done ${type} expected=${result.expected} collected=${result.rows.size} slices=${result.leaves.length} sumOfSlices=${result.sumOfSlices} gap=${result.gap} surplus=${result.surplus} failed=${result.failed.length} credits=${fetchList.spent?.firecrawl ?? 0}`,
+    );
     if (dryRun) continue;
     writeAtomic(join(outPath, `${type}.jsonl`), text);
     manifest.types[type] = {
-      expected: result.expected, collected: result.rows.size, missing: [], missingCount: result.gap, failed: result.failed, hash,
-      slices: result.leaves.length, sumOfSlices: result.sumOfSlices, surplus: result.surplus, ...(ids && { ids: `${ids.lo}-${ids.hi - 1}` }),
+      expected: result.expected,
+      collected: result.rows.size,
+      missing: [],
+      missingCount: result.gap,
+      failed: result.failed,
+      hash,
+      slices: result.leaves.length,
+      sumOfSlices: result.sumOfSlices,
+      surplus: result.surplus,
+      ...(ids && { ids: `${ids.lo}-${ids.hi - 1}` }),
     };
     manifest.ranAt = now().toISOString();
     writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
     if (!ids && !result.failed.length) {
-      state.types[type] = { leaves: result.leaves.map((l) => [l.lo, l.hi]), expected: result.expected, at: now().toISOString() };
+      state.types[type] = {
+        leaves: result.leaves.map((l) => [l.lo, l.hi]),
+        expected: result.expected,
+        at: now().toISOString(),
+      };
       writeAtomic(statePath, `${JSON.stringify(state, null, 2)}\n`);
     }
   }
@@ -220,22 +296,44 @@ if (import.meta.main) {
   await withRunLock(async () => {
     const { values } = parseArgs({
       options: {
-        type: { type: 'string' }, ids: { type: 'string' }, 'dry-run': { type: 'boolean', default: false }, max: { type: 'string' },
-        'max-age': { type: 'string', default: '7' }, config: { type: 'string' }, out: { type: 'string' },
+        type: { type: 'string' },
+        ids: { type: 'string' },
+        'dry-run': { type: 'boolean', default: false },
+        max: { type: 'string' },
+        'max-age': { type: 'string', default: '7' },
+        config: { type: 'string' },
+        out: { type: 'string' },
       },
     });
     const configPath = values.config ?? join(repoRoot, 'tauracle.config.json');
     const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
     const outDir = values.out ?? join(repoRoot, 'data', 'forever');
     const types = values.type ? [values.type] : Object.keys(TYPES);
-    for (const t of types) if (!TYPES[t]) throw new Error(`--type must be one of ${Object.keys(TYPES).join(', ')}`);
+    for (const t of types)
+      if (!TYPES[t]) throw new Error(`--type must be one of ${Object.keys(TYPES).join(', ')}`);
     const range = values.ids && /^(\d+)-(\d+)$/.exec(values.ids);
     if (values.ids && !range) throw new Error('--ids must be a-b');
     const ids = range ? { lo: Number(range[1]), hi: Number(range[2]) + 1 } : null;
-    const opts = { ...liveOptions(config), rawCacheRoot: join(outDir, 'raw', SOURCE), budget: 'daily', maxAgeDays: Number(values['max-age']) };
-    const fetchList = listFetcher(opts, { max: values.max === undefined ? Infinity : Number(values.max), dryRun: values['dry-run'] });
-    const { stopped } = await runLists({ types, fetchList, outDir, ids, dryRun: values['dry-run'] });
-    console.log(`done ${SOURCE} types=${types.length} stopped=${stopped ?? 'no'} network=${fetchList.spent.network} credits=${fetchList.spent.firecrawl}`);
+    const opts = {
+      ...liveOptions(config),
+      rawCacheRoot: join(outDir, 'raw', SOURCE),
+      budget: 'daily',
+      maxAgeDays: Number(values['max-age']),
+    };
+    const fetchList = listFetcher(opts, {
+      max: values.max === undefined ? Infinity : Number(values.max),
+      dryRun: values['dry-run'],
+    });
+    const { stopped } = await runLists({
+      types,
+      fetchList,
+      outDir,
+      ids,
+      dryRun: values['dry-run'],
+    });
+    console.log(
+      `done ${SOURCE} types=${types.length} stopped=${stopped ?? 'no'} network=${fetchList.spent.network} credits=${fetchList.spent.firecrawl}`,
+    );
     if (stopped) process.exitCode = 1;
   });
 }

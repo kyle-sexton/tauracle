@@ -33,7 +33,6 @@ local NAMES = { [72] = "Shield Bash", [2458] = "Berserker Stance", [6552] = "Pum
 local ITEMS = { [9421] = "Major Healthstone", [929] = "Healing Potion", [279981] = "Basic Campfire Kit",
   [279961] = "Journeyman Campfire Kit", [6256] = "Fishing Pole" }
 
--- A character at `level` knowing `spells` (ids) with `bags` (item ids; a potion's tooltip text from TEXT).
 local TEXT = { [929] = "Restores 350 to 450 health." }
 local function env(level, spells, bags)
   local known, held, items = {}, {}, {}

@@ -104,7 +104,6 @@ local function run(action, input)
   ns.Facade.Window:Run(action, input)
 end
 
--- WhatsTraining's colours: green for Available Now, blue for Coming Soon, red for Not Yet Available.
 local TONES = { now = { 0.25, 1, 0.25 }, soon = { 0.4, 0.7, 1 }, later = { 1, 0.35, 0.35 } }
 local NO_ICON = 134400
 
@@ -132,10 +131,6 @@ local function spellButton(self)
   end)
 end
 
--- One spell of the Training tab's list: icon, name in its section's colour with the notes in gray, cost and level on
--- the right; hover shows the game's tooltip, a click points the route at the nearest trainer for a trainer spell
--- (Route:Train) or opens the map where a quest-taught spell's quest starts, Shift-click links the spell in chat and
--- right-click puts it, every rank, on the ignore list.
 local function placeSpell(self, row, y)
   local e, b = row.spell, spellButton(self)
   b:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -y)
@@ -161,8 +156,6 @@ local function placeSpell(self, row, y)
   end)
 end
 
--- The spell list's search box: each key the player types filters the list (the canvas's onFilter, else
--- Window:SetTrainingFilter).
 local function placeSearch(self, row, y)
   local label = fontString(self, "label", "GameFontNormal")
   label:SetText("Search")
@@ -259,7 +252,6 @@ local function placeToggle(self, row, y)
   b:SetScript("OnClick", function() run(row.toggle) end)
 end
 
--- Places one row at `y` below the content's top.
 local function place(self, row, y)
   local content = self.content
   if row.kind == "spell" then return placeSpell(self, row, y) end
@@ -414,7 +406,6 @@ local function measure(self)
   end
 end
 
--- A label's width in the button font, measured on a hidden probe.
 local function labelWidth(self)
   local probe = self.labelProbe
   if not probe then
@@ -431,7 +422,6 @@ end
 
 local function rowsOf(self, sections) return WindowView.Rows(sections, labelWidth(self), self.width or INNER) end
 
--- Places the rows of `sections` down `canvas.content` and returns their height.
 local function drawRows(canvas, rows)
   local y, height = 0, measure(canvas)
   for _, row in ipairs(rows) do
@@ -500,7 +490,6 @@ end
 function WindowView:Show(tab, sections)
   self:Build()
   for id, b in pairs(self.tabs) do b:SetEnabled(id ~= tab) end
-  -- The search box keeps the keyboard through the redraw its typing asks for.
   local search = self.pools.search and self.pools.search[1]
   local searching = search and search:HasFocus()
   hideAll(self)

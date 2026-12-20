@@ -20,13 +20,17 @@ function harness({ day, code, cache = new Set() }) {
   return {
     net,
     deps: {
-      questIds: [33], questie: new Map(questieRows.map((q) => [q.id, q])), questieVersion: '1.1.10', areas: areaMap(fixture('questie-zones.lua')),
+      questIds: [33],
+      questie: new Map(questieRows.map((q) => [q.id, q])),
+      questieVersion: '1.1.10',
+      areas: areaMap(fixture('questie-zones.lua')),
       now: () => at(day),
       cached: (url) => cache.has(url),
       read: async (url) => {
         if (cache.has(url)) return { via: 'cache', text: `url: ${url}\n\n${fixture(PAGES[url])}` };
         net.push(url);
-        if (url === QUEST) throw Object.assign(new Error(`${url}: HTTP ${code.slice(5)}`), { code });
+        if (url === QUEST)
+          throw Object.assign(new Error(`${url}: HTTP ${code.slice(5)}`), { code });
         cache.add(url);
         return { via: 'plain', text: `url: ${url}\n\n${fixture(PAGES[url])}` };
       },
@@ -34,15 +38,29 @@ function harness({ day, code, cache = new Set() }) {
   };
 }
 
-for (const [code, nextDay, retried] of [['HTTP_503', 1, true], ['HTTP_429', 1, true], ['HTTP_404', 1, false], ['HTTP_404', RETRY_DAYS, true]]) {
+for (const [code, nextDay, retried] of [
+  ['HTTP_503', 1, true],
+  ['HTTP_429', 1, true],
+  ['HTTP_404', 1, false],
+  ['HTTP_404', RETRY_DAYS, true],
+]) {
   test(`a quest page that failed with ${code} is ${retried ? '' : 'not '}tried again ${nextDay} day(s) later`, async () => {
     const first = harness({ day: 0, code });
     const a = await runConsensus(first.deps);
-    assert.equal(a.state[33].failed['quest=33'].code, code, 'the record keeps the failure code its class comes from');
-    const next = harness({ day: nextDay, code, cache: new Set(['https://nether.wowhead.com/forever/tooltip/quest/33']) });
+    assert.equal(
+      a.state[33].failed['quest=33'].code,
+      code,
+      'the record keeps the failure code its class comes from',
+    );
+    const next = harness({
+      day: nextDay,
+      code,
+      cache: new Set(['https://nether.wowhead.com/forever/tooltip/quest/33']),
+    });
     const b = await runConsensus({ ...next.deps, state: a.state });
     assert.deepEqual(next.net, retried ? [QUEST] : []);
-    if (!retried) assert.ok(b.lines.some((l) => l.includes(`page=${QUEST} reason="failed ${at(0)}`)));
+    if (!retried)
+      assert.ok(b.lines.some((l) => l.includes(`page=${QUEST} reason="failed ${at(0)}`)));
   });
 }
 
@@ -54,7 +72,10 @@ test('the tooltip max age and the fresh set: a gated day asks only for tooltips 
     cached: () => true,
     read: async (url, { maxAgeDays }) => {
       if (url === TIP) reads.push(maxAgeDays);
-      return { via: 'cache', text: `url: ${url}\n\n${url === TIP ? fixture('wowhead-tooltip-33.txt') : fixture('wowhead-quest-33.html')}` };
+      return {
+        via: 'cache',
+        text: `url: ${url}\n\n${url === TIP ? fixture('wowhead-tooltip-33.txt') : fixture('wowhead-quest-33.html')}`,
+      };
     },
     ...extra,
   });

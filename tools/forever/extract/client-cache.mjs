@@ -8,9 +8,13 @@ const HEADER = 24;
 /** The records of a client cache file (.wdb): its build and [{ id, data }]. A file of another kind than `signature` throws BAD_WDB. */
 export function wdbRecords(bytes, signature) {
   const found = bytes.length >= HEADER ? bytes.toString('latin1', 0, 4) : '';
-  if (found !== signature) throw Object.assign(new Error(`client cache starts with ${JSON.stringify(found)}, expected ${signature}`), { code: 'BAD_WDB' });
+  if (found !== signature)
+    throw Object.assign(
+      new Error(`client cache starts with ${JSON.stringify(found)}, expected ${signature}`),
+      { code: 'BAD_WDB' },
+    );
   const records = [];
-  for (let at = HEADER; at + 8 <= bytes.length;) {
+  for (let at = HEADER; at + 8 <= bytes.length; ) {
     const id = bytes.readUInt32LE(at);
     const size = bytes.readUInt32LE(at + 4);
     if (!id || at + 8 + size > bytes.length) break;
@@ -36,11 +40,22 @@ export function textAt(data, at) {
 }
 
 /** What the server told this client of a quest: its level and the level it needs. */
-export const questFields = (data) => ({ level: data.readInt32LE(8), minLevel: data.readInt32LE(16) });
+export const questFields = (data) => ({
+  level: data.readInt32LE(8),
+  minLevel: data.readInt32LE(16),
+});
 const KINDS = Object.freeze({
   quest: { file: 'questcache.wdb', signature: 'TSQW', fields: questFields },
-  npc: { file: 'creaturecache.wdb', signature: 'BOMW', fields: (data) => ({ name: textAt(data, 14) }) },
-  object: { file: 'gameobjectcache.wdb', signature: 'BOGW', fields: (data) => ({ name: textAt(data, 8) }) },
+  npc: {
+    file: 'creaturecache.wdb',
+    signature: 'BOMW',
+    fields: (data) => ({ name: textAt(data, 14) }),
+  },
+  object: {
+    file: 'gameobjectcache.wdb',
+    signature: 'BOGW',
+    fields: (data) => ({ name: textAt(data, 8) }),
+  },
 });
 
 /** { build, byType } of the server's answers the game client keeps on disk (enUS); a missing file adds nothing. */
@@ -52,7 +67,9 @@ export async function extract(addonsDir) {
     if (!existsSync(join(dir, file))) continue;
     const cache = wdbRecords(readFileSync(join(dir, file)), signature);
     build = String(Math.max(Number(build ?? 0), cache.build));
-    byType[type] = cache.records.map(({ id, data }) => ({ id, fields: fields(data) })).sort((a, b) => a.id - b.id);
+    byType[type] = cache.records
+      .map(({ id, data }) => ({ id, fields: fields(data) }))
+      .sort((a, b) => a.id - b.id);
   }
   return { build, byType };
 }

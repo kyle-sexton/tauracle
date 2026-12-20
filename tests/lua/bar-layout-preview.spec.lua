@@ -84,7 +84,6 @@ describe("Bar layout preview in the game", function()
     expect(string.find(shown, "spec 2 of 2, Feral Combat (11 points)", 1, true) ~= nil).to_equal(true)
     expect(string.find(shown, "Healing Touch (Rank 1) -> Healing Touch (Rank 3) (highest rank)", 1, true) ~= nil).to_equal(true)
     expect(string.find(shown, "Healing Touch: also on Side mouse button 4 inside TAUR_Heal.", 1, true) ~= nil).to_equal(true)
-    -- TAUR_Panic casts no spell (War Stomp is cast by hand): only potions.
     expect(string.find(shown, "inside TAUR_Panic", 1, true)).to_equal(nil)
     local e = last("bar-layout-preview")
     expect(e.data.spec).to_equal("spec 2 of 2, Feral Combat (11 points)")
@@ -195,7 +194,6 @@ describe("Bar layout apply and undo in the game", function()
   ns.Facade.Window.Report = function(_, _, _, lines) reported = lines end
   api.ModifierHeld = function() return held end
   api.InCombat = function() return fighting end
-  -- The game's rules for each write: never in combat, never onto a slot holding something.
   api.MoveAction = function(from, to)
     if fighting or slots[to] or not slots[from] then return false end
     slots[to], slots[from] = slots[from], nil
@@ -241,7 +239,6 @@ describe("Bar layout apply and undo in the game", function()
 
   it("writes nothing when the bars changed since the preview, and shows them as they are", function()
     Layout:Preview()
-    -- Cat Form key 3, which the preview gives Rake.
     slots[75] = { kind = "spell", id = 774, name = "Rejuvenation" }
     local before = bars()
     shown = nil
@@ -303,7 +300,6 @@ describe("Bar layout apply and undo in the game", function()
     expect(reported[#reported]).to_equal("Left as you changed them since: Cat Form bar 6")
   end)
 
-  -- Moonfire learned between two applies: the second apply places it, the first apply's changes stay undoable.
   local function learnMoonfire()
     book[#book + 1] = { name = "Moonfire", id = 8921 }
     NAMES[8921] = "Moonfire"
@@ -328,7 +324,6 @@ describe("Bar layout apply and undo in the game", function()
   end)
 
   it("Undo after a second apply leaves a slot of the first you changed between them, and names it", function()
-    -- The Hearthstone on Cat Form key 3, which the first apply moves for Rake.
     slots[75] = { kind = "item", id = 6948, name = "Hearthstone" }
     local first = bars()
     Layout:Preview()

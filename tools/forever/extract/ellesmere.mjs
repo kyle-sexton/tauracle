@@ -13,7 +13,9 @@ export function lengthRecords(routes) {
   const byId = new Map();
   for (const [key, yards] of Object.entries(routes)) {
     const from = Math.floor(Number(key) / LEGS);
-    const r = byId.get(from) ?? byId.set(from, { id: from, fields: { extra: { flownYards: {} } } }).get(from);
+    const r =
+      byId.get(from) ??
+      byId.set(from, { id: from, fields: { extra: { flownYards: {} } } }).get(from);
     r.fields.extra.flownYards[Number(key) % LEGS] = yards;
   }
   return [...byId.values()];
@@ -46,7 +48,8 @@ const NAMED = `local function named(byMap, keys)
   end
   return out
 end`;
-const byNumber = (table) => Object.fromEntries(Object.entries(table).map(([id, v]) => [id.slice(1), v]));
+const byNumber = (table) =>
+  Object.fromEntries(Object.entries(table).map(([id, v]) => [id.slice(1), v]));
 
 /** { build, byType } for the source addon's flown lengths, docks, zone exits and dungeon doors; a missing addon adds nothing. */
 export async function extract(addonsDir) {
@@ -54,23 +57,32 @@ export async function extract(addonsDir) {
   const files = ['FlightTimerData', 'MapTravelData'].map((n) => join(root, `${FOLDER}_${n}.lua`));
   if (!files.every((f) => existsSync(f))) return { build: null, byType: {} };
   const [lengths, travel] = files.map((f) => readFileSync(f, 'utf8'));
-  const { __lengths, __transports, __exits, __entrances } = await readGlobals([
-    'EllesmereUI, __module = { IS_FOREVER = true }, {}',
-    `do local function chunk(...)\n${lengths}\nend chunk("", __module) end`,
-    `do local function chunk(...)\n${travel}\nend chunk("", __module) end`,
-    NAMED,
-    'local d = __module.MapTravelData()',
-    '__lengths = {} for key, yards in pairs(EllesmereUI._FlightTimerRoutes) do __lengths["r" .. key] = yards end',
-    '__transports = named(d.transports, { "x", "y", "kind", "to", "toArea" })',
-    '__exits = named(d.exits, { "x", "y", "to" })',
-    '__entrances = named(d.instances, { "x", "y", "instance", [5] = "name" })',
-  ].join('\n'), ['__lengths', '__transports', '__exits', '__entrances']);
+  const { __lengths, __transports, __exits, __entrances } = await readGlobals(
+    [
+      'EllesmereUI, __module = { IS_FOREVER = true }, {}',
+      `do local function chunk(...)\n${lengths}\nend chunk("", __module) end`,
+      `do local function chunk(...)\n${travel}\nend chunk("", __module) end`,
+      NAMED,
+      'local d = __module.MapTravelData()',
+      '__lengths = {} for key, yards in pairs(EllesmereUI._FlightTimerRoutes) do __lengths["r" .. key] = yards end',
+      '__transports = named(d.transports, { "x", "y", "kind", "to", "toArea" })',
+      '__exits = named(d.exits, { "x", "y", "to" })',
+      '__entrances = named(d.instances, { "x", "y", "instance", [5] = "name" })',
+    ].join('\n'),
+    ['__lengths', '__transports', '__exits', '__entrances'],
+  );
   const toc = join(root, `${FOLDER}_Camelot.toc`);
   return {
-    build: existsSync(toc) ? tocMetadata(readFileSync(toc, 'utf8')).get('Version')?.trim() ?? null : null,
+    build: existsSync(toc)
+      ? (tocMetadata(readFileSync(toc, 'utf8')).get('Version')?.trim() ?? null)
+      : null,
     byType: {
       taxi: lengthRecords(byNumber(__lengths)),
-      travel: travelRecords({ transports: byNumber(__transports), exits: byNumber(__exits), entrances: byNumber(__entrances) }),
+      travel: travelRecords({
+        transports: byNumber(__transports),
+        exits: byNumber(__exits),
+        entrances: byNumber(__entrances),
+      }),
     },
   };
 }

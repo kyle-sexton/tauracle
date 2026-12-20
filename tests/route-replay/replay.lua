@@ -7,7 +7,6 @@ local api = ns.ClientApi
 local Port, Guide, Filter = ns.RoutePort, ns.RouteGuide, ns.RouteFilter
 local route = ns.Facade.Route
 
--- Frames that remember their text and whether they show (as tests/lua/route-guide.spec.lua's).
 local function fake(kind)
   local object = { kind = kind, shown = false }
   object.SetText = function(self, text) self.text = text end
@@ -33,7 +32,6 @@ ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight
 TauracleCharacter = { mode = "fast" }
 TauracleJournal = nil
 ns.Journal:Init()
--- The journal would keep every step of every walk.
 ns.Journal.Append = function() end
 
 local checks, stats = {}, { runs = {}, plans = {}, unfit = {}, walked = 0, rendered = 0, reached = 0, contexts = 0, ms = {} }
@@ -45,12 +43,8 @@ local function fail(name, example)
   if #c.examples < MAX_EXAMPLES then c.examples[#c.examples + 1] = example end
 end
 local function pass(name) checks[name] = checks[name] or { count = 0, examples = {} } end
--- How often a check that waits on something (a crossing, a stop, a ghost) got to run: stats.runs.
 local function ran(name) stats.runs[name] = (stats.runs[name] or 0) + 1 end
 
--- ---- The world: each map's yards from the guide's own world points (`.goto map/instance x,y --c:zone,zx,zy`), as
--- HereBeDragons places them: world x = left - zx * width, world y = top - zy * height. A map with fewer than two such
--- points gets a world of its own (instance 100000 + uiMapId), so nothing on it joins a real continent.
 local fit = {}
 do
   local sums = {}
@@ -110,7 +104,6 @@ api.WorldToMap = function(instance, x, y, uiMapId)
   return mx, my
 end
 
--- ---- The player.
 local player = { x = 0, y = 0, inst = -1, map = nil }
 local function yardsTo(inst, x, y)
   if inst ~= player.inst then return nil end
@@ -147,7 +140,6 @@ api.WorldVectorAt = function(inst, x, y)
   return 0, yards
 end
 
--- ---- The quest log: what the walk has done. The api answers from it, so the route's own state (Service.lua) reads it.
 local log = { done = {}, inLog = {}, complete = {}, level = 1 }
 api.IsQuestCompleted = function(q) return log.done[q] == true end
 api.IsQuestInLog = function(q) return log.inLog[q] == true end
@@ -159,7 +151,6 @@ api.QuestObjectives = function(q)
   for i = 1, math.max(1, #(info and info.objectives or {})) do out[i] = { fulfilled = 0, required = 1, finished = log.complete[q] == true } end
   return out
 end
--- The game's objective text is not in the data: the count alone.
 api.QuestObjectiveProgress = function(q) return nil, log.complete[q] and 1 or 0, 1 end
 api.QuestLogIds = function()
   local out = {}
@@ -178,7 +169,6 @@ api.PlayerGhost = function() return false end
 api.CorpsePoint = function() return nil end
 api.OnTaxi = function() return false end
 api.MacroSlot = function() return nil end
--- The route's own state as Port reads it, over the same log.
 local st = {
   Done = function(_, q) return log.done[q] == true end,
   InLog = function(_, q) return log.inLog[q] == true end,
@@ -187,7 +177,6 @@ local st = {
   Level = function() return log.level end,
   Xp = function() return 0, 1000 end,
   KnowsFlight = function(_, location) return ns.Flights:Knows(location) end,
-  -- As Service.lua's: every group quest and one single quest turned in, no exclusive quest taken.
   Waits = function(self, q)
     local p = __quests and __quests[q]
     if not p then return nil end
@@ -213,14 +202,10 @@ ns.Facade.Quests = {
   Xp = function() return 0 end,
 }
 
--- ---- Sources: the chain the walk is on, QuestieDB (derived, when given), Next Step's travel data, RestedXP's
--- flight times.
 local slice = {}
--- Under RestedXP's id: the plan's default source order for StepsFor names it (Kernel/Plan.lua).
 local REPLAY = { id = "RestedXP", trust = "verified", probe = function() return true, "ok" end,
   provides = { RouteSource = { StepsFor = function() return #slice > 0 and slice or nil end } } }
 local LETTER = { Horde = "H", Alliance = "A" }
--- Flight masters: the NPC each `.fp` step targets, where the step stands.
 local flightMasters = {}
 do
   local seen = {}
@@ -259,20 +244,16 @@ registry:Load()
 ns.Sources = registry
 ns.Flights.ready = true
 
--- The player's choices: steps set aside after a stall.
 local skipped = {}
 ns.RouteChoices = { Skipped = function() return skipped end, Excluded = function() return nil end, Note = function() return nil end,
   Forget = function() end }
 
--- ---- Text checks.
 local function plain(text) return (string.gsub(string.gsub(text or "", "|c%x%x%x%x%x%x%x%x", ""), "|r", "")) end
 local function lines(text)
   local out = {}
   for l in string.gmatch(plain(text), "[^\n]+") do out[#out + 1] = l end
   return out
 end
--- A name the line says twice where two parts are joined ("Turn in Ziz Fizziks to Ziz Fizziks", "Kaya · Kaya"): a part
--- of two or more words that is, or ends, the part before it.
 local JOINERS = { " \194\183 ", " %- ", ", ", "; ", " to ", " in ", " at ", " from ", ": " }
 local function repeated(line)
   local parts, rest = {}, string.lower(line)
@@ -303,8 +284,6 @@ local function checkText(where, id, text)
   end
 end
 
--- A headline says what to do: never empty, and never the "Next route step" stand-in, unless the step's only words are a
--- quest the derived QuestieDB data lacks (in the game QuestieDB names it); those are counted in stats.unnamed.
 local function checkHeadline(id, step, head)
   local stand = string.find(head, "Next route step", 1, true)
   if head ~= "" and not stand then return end
@@ -333,7 +312,6 @@ local function describe(step, ctx)
   return ns.RouteLine.Describe(step, view, look), view
 end
 
--- ---- Arrow checks: the plan Route:Guide made for a step, from where the player stands.
 local LEGS = { crossing = true, dock = true, flight = true, cave = true, corpse = true, healer = true }
 local function worldOf(arrow)
   if arrow.instance then return { x = arrow.x, y = arrow.y, inst = arrow.instance } end
@@ -358,7 +336,6 @@ local function checkArrow(id, step, plan)
     if string.find(text, "here", 1, true) then fail("arrow: 'here' on a travel leg", id .. ": " .. text) end
     if plan.kind == "crossing" and not plan.into then fail("arrow: a crossing that names no zone", id) end
   end
-  -- Standing on the arrow's target: only the step itself is "here" with the check mark.
   local back = { x = player.x, y = player.y, inst = player.inst, map = player.map }
   local w = worldOf(plan.arrow)
   if w then
@@ -372,7 +349,6 @@ local function checkArrow(id, step, plan)
       if not ns.Arrow.frame.arrived then fail("arrow: no check mark at the step", id) end
       if not string.find(at, "here", 1, true) then fail("arrow: not 'here' at the step", id .. ": " .. at) end
     end
-    -- At a crossing (within Guide.CROSSED yards, before the zone changes) the arrow moves on to the next leg.
     if plan.kind == "crossing" then
       ran("crossing")
       standAtWorld({ x = w.x + 5, y = w.y, inst = w.inst })
@@ -383,7 +359,6 @@ local function checkArrow(id, step, plan)
   player.x, player.y, player.inst, player.map = back.x, back.y, back.inst, back.map
 end
 
--- ---- The walk: a character's chained guides, each step done in turn.
 local RACES = { Alliance = { "Human", "Dwarf", "Gnome", "NightElf", "Skyborne" }, Horde = { "Orc", "Troll", "Tauren", "Scourge", "Skyborne" } }
 local CLASSES = { "WARRIOR", "HUNTER", "ROGUE", "PRIEST", "MAGE", "WARLOCK", "DRUID", "SHAMAN", "PALADIN" }
 local contexts = {}
@@ -411,10 +386,6 @@ local function chainOf(ctx)
   return Port.Chain(__route.guides, c)
 end
 
--- Port.Upcoming over the whole chain, once per game state: a refresh asks it several times (the step, its hints, the
--- line's preview) with nothing changed between. The key holds everything it reads: the state, the character, the
--- level, and the log, flight paths and skips, which only grow within a walk except the log's open quests (listed).
--- The walk only: the render phase rewrites the log freely.
 local upcoming, memo, memoKey, walkNo = Port.Upcoming, {}, nil, 0
 local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 local function sorted(t) local out = {} for q in pairs(t) do out[#out + 1] = q end table.sort(out) return table.concat(out, ",") end
@@ -434,13 +405,11 @@ end
 local function memoized(steps, ctx, state, n)
   local key = tostring(state) .. "|" .. stateKey(ctx)
   if key ~= memoKey then memo, memoKey = setmetatable({}, { __mode = "k" }), key end
-  -- Upcoming(n) is the first n of Upcoming with no limit (the first's `passed` is the same either way).
   local all = memo[steps] or upcoming(steps, ctx, state, math.huge)
   memo[steps] = all
   return copy(all, n)
 end
 
--- Marks the open quest, xp and flight path elements of a step done; returns how many.
 local function finish(step, ctx)
   local n = 0
   for _, e in ipairs(step.elements) do
@@ -453,7 +422,6 @@ local function finish(step, ctx)
       elseif e.kind == "turnin" then log.done[e.questId], log.inLog[e.questId], log.complete[e.questId] = true, nil, nil
       elseif e.kind == "xp" then log.level = math.max(log.level, e.level + (((e.xp or 0) > 0) and 1 or 0))
       elseif e.kind == "fp" then
-        -- Talking to the flight master opens his map: every name he may be is read (Flights:Read).
         local known = ns.Plan:Character().flights.known
         known[e.location] = true
         for _, m in ipairs(ns.Flights:Masters()) do
@@ -485,15 +453,12 @@ local function walk(ctx)
   log.done, log.inLog, log.complete, log.level = {}, {}, {}, 1
   for k in pairs(skipped) do skipped[k] = nil end
   TauracleCharacter.flights = { seen = true, known = {} }
-  -- Each walk is a new character: no saved route mark (D43).
   TauracleCharacter.route = nil
   local chain = chainOf(ctx)
   if #chain == 0 then return end
   stats.contexts = stats.contexts + 1
   local first = chain[1].point and Port.MapPoint(chain[1].point, api.MapPosFromWorld)
   if first then standAt(first.uiMapId, first.x, first.y) end
-  -- The whole chain, as the game hands the route (RouteSource StepsFor): one table per walk, never refilled, since the
-  -- route keeps what it learns of a step list by the table (the quests it names further on, its labels).
   slice = {}
   for i, step in ipairs(chain) do slice[i] = step end
   local from, lastId, guard, repeats = 1, nil, 0, 0
@@ -504,7 +469,6 @@ local function walk(ctx)
     local ok = protect("Refresh", chain[from].id, route.Refresh, route)
     local current = ok and route.current
     if not current then
-      -- The route says it has ended: no step it skips past may still hold something open to do.
       local ctx3, mark, left = route:Context(), 0, nil
       for i, s in ipairs(chain) do
         if Port.Applies(s, ctx3, st) then
@@ -551,7 +515,6 @@ local function walk(ctx)
       end
       stats.inserted = (stats.inserted or 0) + 1
     end
-    -- Dead on every tenth step, 300 yd from the corpse: the arrow leads back to it, never "here".
     if stats.walked % 10 == 0 then
       ran("ghost")
       local mx, my = select(2, api.PlayerMapPosition())
@@ -560,7 +523,6 @@ local function walk(ctx)
       standAtWorld({ x = player.x + 300, y = player.y, inst = player.inst })
       route.lastId = false
       if protect("Refresh (ghost)", id, route.Refresh, route) and corpse then
-        -- A step that asks to die and come back (deathskip) points at the spirit healer instead.
         if not (route.plan and (route.plan.kind == "corpse" or route.plan.kind == "healer")) then fail("arrow: a ghost's arrow is not on the corpse", id) end
         checkArrow(id, step, route.plan)
       end
@@ -570,7 +532,6 @@ local function walk(ctx)
     local ctx2 = route:Context()
     local did = finish(step, ctx2)
     if current.inserted and string.sub(id, 1, 12) == "tauracle:fp:" then
-      -- At the flight master the stop sent the player to: his map opens and is read (Flights:Read).
       local known = ns.Plan:Character().flights.known
       for _, m in ipairs(ns.Flights:Masters()) do
         if "tauracle:fp:" .. m.id == id then for _, n in ipairs(m.names) do known[n] = true end end
@@ -579,7 +540,6 @@ local function walk(ctx)
     end
     repeats = (id == lastId) and repeats + 1 or 0
     if did == 0 or repeats > 3 then
-      -- The route shows this step, yet nothing on it is open to do: it would hold the route for good.
       local open = {}
       for _, e in ipairs(step.elements) do open[#open + 1] = e.kind .. "=" .. tostring(Port.Element(e, ctx2, st)) end
       fail("progress: a step the player cannot finish holds the route", id .. " [" .. table.concat(open, ",") .. "]")
@@ -602,7 +562,6 @@ local function walk(ctx)
   stats.flights = string.format("masters=%d settled=%d known=%d landings=%d", #masters, settled, known, #ns.Flights:Landings(player.inst))
 end
 
--- ---- Every step on its own: the frame text with its quest elements open, and the arrow from the step before it.
 local function render(ctx, guide)
   current_ctx = ctx
   current_class = ctx.class
@@ -624,7 +583,6 @@ local function render(ctx, guide)
     if ok then
       local compact = ns.RouteLine.Compact(model)
       local head = lines(compact)[1] or ""
-      -- Only a step with something open to do is ever the step shown.
       local open = false
       for _, e in ipairs(step.elements) do open = open or Port.Element(e, c, st) == "open" end
       if open then
@@ -646,7 +604,6 @@ local function render(ctx, guide)
   end
 end
 
--- ---- Turn-in stops for every quest the route turns in: the text names the quest, then its finisher and zone once.
 local function turnins()
   for _, guide in ipairs(__route.guides) do
     for _, step in ipairs(guide.steps) do
@@ -670,11 +627,9 @@ local function turnins()
   end
 end
 
--- ---- Filters: every word one Filter.lua can match, or one RestedXP uses to switch a line off.
 local KNOWN = { Alliance = true, Horde = true, Human = true, Dwarf = true, Gnome = true, NightElf = true, Skyborne = true, Orc = true,
   Troll = true, Tauren = true, Undead = true, Scourge = true }
 for _, c in ipairs(CLASSES) do KNOWN[string.sub(c, 1, 1) .. string.lower(string.sub(c, 2))] = true end
--- Words that never match on Forever: RestedXP's off switches and other games' races and seasons.
 local OFF = { skip = true, none = true, None = true, tbc = true, wotlk = true, sod = true, era = true, Sod = true, BloodElf = true,
   Draenei = true, Blood = true, Elf = true }
 local function checkFilter(where, filter)

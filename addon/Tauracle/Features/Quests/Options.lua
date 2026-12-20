@@ -38,7 +38,6 @@ ns.Settings:Define({ key = "breadcrumbWarning", group = "Questing", label = "Los
   description = "Notes once in the Now tab when you take a quest whose breadcrumb you have not done, so its experience is lost (in chat too with Chat notices on).",
   default = true, recommended = ALL })
 
--- Towns and services (Townsfolk.lua): one switch per kind, then where they show.
 local MAP = "Map: towns and services"
 local NONE = { fast = false, safe = false, complete = false }
 for _, s in ipairs({

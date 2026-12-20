@@ -28,7 +28,6 @@ TauracleJournal = nil
 TauracleCharacter = nil
 ns.Journal:Init()
 
--- The game's quest log as C_QuestLog.GetInfo and GetQuestObjectives return it on a client that has them.
 local rows, objectives, complete, failed = {}, {}, {}, {}
 C_QuestLog = {
   GetNumQuestLogEntries = function() return #rows end,

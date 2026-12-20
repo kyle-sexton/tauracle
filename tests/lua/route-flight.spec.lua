@@ -58,7 +58,6 @@ local function at(uiMapId, x, y)
   return { x = wx, y = wy, inst = inst }
 end
 
--- Data.lua's crossings: { a = 17, b = 215, x = 69, y = 60, zone = 215 } and the rest, by uiMapId.
 local crossings = {
   { a = 1413, b = 1412, point = { uiMapId = 1412, x = 0.69, y = 0.60 } },
   { a = 1412, b = 1456, point = { uiMapId = 1412, x = 0.355, y = 0.305 } },
@@ -83,7 +82,6 @@ local function master(id, name, names, uiMapId, x, y)
     world = at(uiMapId, x, y) }
 end
 local masters = {
-  -- Devrak may be any of The Barrens' three until the player opens his map.
   master(3615, "Devrak", { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" }, 1413, 51.5, 30.3),
   master(10378, "Omusa Thunderhorn", { "Camp Taurajo, The Barrens" }, 1413, 44.4, 59.2),
   master(2995, "Tal", { "Thunder Bluff, Mulgore" }, 1456, 47.0, 49.6),
@@ -118,7 +116,6 @@ describe("A far step, flown or walked by the zones between", function()
     player, mapId = at(1413, 51.6, 30.4), 1413
     local p = guide(1442, 59.0, 62.6)
     expect({ p.kind, p.text }).to_equal({ "crossing", "Walk into Stonetalon Mountains (the stop is at Stonetalon Mountains 59.0, 62.6)" })
-    -- Once Devrak's map has been read his time is the data's (the journal's flight took 181 of an expected 182 seconds).
     masters[1].names = { "Crossroads, The Barrens" }
     times["Crossroads, The Barrens"] = { ["Thunder Bluff, Mulgore"] = 182 }
     expect(guide(1442, 59.0, 62.6).kind).to_equal("crossing")
@@ -128,12 +125,10 @@ describe("A far step, flown or walked by the zones between", function()
     TauracleCharacter = { flights = { seen = true, known = { ["Crossroads, The Barrens"] = true, ["Thunder Bluff, Mulgore"] = true } } }
     masters[1].names = { "Camp Taurajo, The Barrens", "Crossroads, The Barrens", "Ratchet, The Barrens" }
     api.OnTaxi = function() return true end
-    -- Over The Barrens on the way from the Crossroads to Thunder Bluff.
     player, mapId = at(1413, 45.0, 45.0), 1413
     F.flying = { to = "Thunder Bluff, Mulgore", from = "Crossroads, The Barrens", seconds = 182 }
     local p = guide(1442, 59.0, 62.6)
     local landing = { p.kind, p.text }
-    -- With no flight timer running the landing is unknown: the step's own place, with no travel leg.
     F.flying = nil
     p = guide(1442, 59.0, 62.6)
     local unknown = { p.kind, p.text }
