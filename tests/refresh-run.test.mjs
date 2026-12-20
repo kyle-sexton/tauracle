@@ -46,6 +46,16 @@ const SPEC = {
   primaryForTab: true,
 };
 const URL_A = 'https://www.icy-veins.com/wow-forever/feral-druid-leveling';
+const hasExactUrl = (text, target) => {
+  const expected = new URL(target).href;
+  return [...text.matchAll(/https?:\/\/[^\s)>\]"']+/g)].some(([raw]) => {
+    try {
+      return new URL(raw).href === expected;
+    } catch {
+      return false;
+    }
+  });
+};
 
 const write = (path, text) => {
   mkdirSync(dirname(path), { recursive: true });
@@ -251,7 +261,7 @@ function sandbox(
         url: URL_A,
         files: [SPEC.research],
         via: 'firecrawl',
-        changed: state.changed.includes(URL_A),
+        changed: state.changed.some((u) => u === URL_A),
       },
       { url: 'https://www.method.gg/x', files: [SPEC.research], via: 'plain', changed: false },
     ],
@@ -409,7 +419,7 @@ test('a really changed page runs claude once with the filled prompt; the runner 
   assert.equal(claude.args[0], '-p');
   const prompt = readFileSync(join(dir, 'data', 'refresh-prompt.md'), 'utf8');
   assert.ok(claude.args[1].includes(join(dir, 'data', 'refresh-prompt.md').replaceAll('\\', '/')));
-  assert.ok(prompt.includes(URL_A));
+  assert.ok(hasExactUrl(prompt, URL_A));
   assert.ok(prompt.includes('research: druid-feral.json'));
   assert.ok(!prompt.includes('method.gg'), 'an unchanged page is not in the prompt');
   assert.ok(!/\{\{\w+\}\}/.test(prompt), 'every placeholder is filled');
@@ -2317,7 +2327,7 @@ for (const [name, opts, why] of [
     assert.equal(readLedger(ctx.ledgerPath).pendingPush, true);
     const body = alertOf(calls);
     assert.match(body, why);
-    assert.ok(body.includes(PULL));
+    assert.ok(hasExactUrl(body, PULL));
     Object.assign(state, { fail: {} });
     Object.assign(state.out, {
       [OUTPUTS_STATUS]: '',

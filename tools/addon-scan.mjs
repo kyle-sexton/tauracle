@@ -82,6 +82,24 @@ const LUA52 = [
   { name: 'attribute', re: /<\s*(const|close)\s*>/g },
 ].map((p) => ({ ...p, match: p.name }));
 
+function stripXmlComments(xml) {
+  let out = xml;
+  let start = out.indexOf('<!--');
+  while (start !== -1) {
+    const close = out.indexOf('-->', start + 4);
+    const bangClose = out.indexOf('--!>', start + 4);
+    const hasBang = bangClose !== -1 && (close === -1 || bangClose < close);
+    const end = hasBang ? bangClose : close;
+    if (end === -1) {
+      out = out.slice(0, start);
+      break;
+    }
+    out = `${out.slice(0, start)}${out.slice(end + (hasBang ? 4 : 3))}`;
+    start = out.indexOf('<!--');
+  }
+  return out;
+}
+
 /** Every file a TOC in `addonDir` loads, following XML Script/Include tags; missing files are skipped. */
 export function loadedFiles(addonDir) {
   const seen = new Set();
@@ -92,7 +110,7 @@ export function loadedFiles(addonDir) {
     seen.add(full);
     out.push(full);
     if (full.toLowerCase().endsWith('.xml')) {
-      const xml = readFileSync(full, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+      const xml = stripXmlComments(readFileSync(full, 'utf8'));
       for (const m of xml.matchAll(/<(?:Script|Include)\s+file\s*=\s*"([^"]+)"/gi)) {
         add(join(dirname(full), m[1].replaceAll('\\', '/')));
       }

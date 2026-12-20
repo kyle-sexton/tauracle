@@ -222,9 +222,11 @@ export async function readRXPTrainerList(src) {
   );
 }
 
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** The text of the table literal assigned to `name` in Lua source (`name = { ... }`), braces balanced, or null. */
 export function tableLiteral(src, name) {
-  const start = new RegExp(`${name.replace(/\./g, '\\.')}\\s*=\\s*\\{`).exec(src);
+  const start = new RegExp(`${escapeRegex(name)}\\s*=\\s*\\{`).exec(src);
   if (!start) return null;
   let depth = 0,
     quote = null;

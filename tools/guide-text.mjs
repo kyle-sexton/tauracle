@@ -70,13 +70,43 @@ function decode(text) {
   });
 }
 
+function stripHtmlComments(html) {
+  let out = html;
+  let start = out.indexOf('<!--');
+  while (start !== -1) {
+    const close = out.indexOf('-->', start + 4);
+    const bangClose = out.indexOf('--!>', start + 4);
+    const hasBang = bangClose !== -1 && (close === -1 || bangClose < close);
+    const end = hasBang ? bangClose : close;
+    if (end === -1) {
+      out = out.slice(0, start);
+      break;
+    }
+    out = `${out.slice(0, start)}${out.slice(end + (hasBang ? 4 : 3))}`;
+    start = out.indexOf('<!--');
+  }
+  return out;
+}
+
 function htmlText(html) {
-  let text = html.replace(/<!--[\s\S]*?-->/g, '');
+  let text = stripHtmlComments(html);
   const main = /<(main|article)\b[^>]*>([\s\S]*)<\/\1>/i.exec(text);
   if (main) text = main[2];
-  for (const tag of CHROME)
-    text = text.replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?</${tag}>`, 'gi'), '\n');
-  return decode(text.replace(BLOCK, '\n').replace(/<[^>]+>/g, ' '));
+  for (const tag of CHROME) {
+    const re = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?</${tag}>`, 'gi');
+    let prev;
+    do {
+      prev = text;
+      text = text.replace(re, '\n');
+    } while (text !== prev);
+  }
+  text = text.replace(BLOCK, '\n');
+  let prev;
+  do {
+    prev = text;
+    text = text.replace(/<[^>]+>/g, ' ');
+  } while (text !== prev);
+  return decode(text);
 }
 
 function markdownText(md) {
