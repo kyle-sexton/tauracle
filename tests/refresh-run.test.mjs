@@ -85,9 +85,8 @@ const BUILT_FILES = [
  *  data.mjs, plan.mjs and route.mjs write "new" over the "old" files. `onClaude` is what claude does, by
  *  default a new asOf in the live research; `realPlan` runs the real writePlan for plan.mjs; `gameEnds` closes the game
  *  when the run waits for it. */
-function sandbox(
-  t,
-  {
+function sandbox(t, options = {}) {
+  const {
     game = false,
     claude = 'C:/bin/claude.exe',
     claudeCode = 0,
@@ -101,8 +100,7 @@ function sandbox(
     realPlan = false,
     gameEnds = false,
     specs = [SPEC],
-  } = {},
-) {
+  } = options;
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-run-'));
   const worktree = join(dirname(dir), `${basename(dir)}-refresh-2026-12-04`).replaceAll('\\', '/');
   const checkouts = {
