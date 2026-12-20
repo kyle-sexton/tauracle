@@ -152,17 +152,18 @@ function delta(before, after) {
  * could not read. counts: the meter's counts. Returns { code, steps: { <name>: { ran, reason?, code, requests, credits,
  * skipped, ms } } }; code is 1 when a step failed.
  */
-export async function runDaily({
-  steps,
-  table = STEP_TABLE,
-  statePath,
-  counts = { requests: {}, credits: 0 },
-  now = () => new Date(),
-  clock = Date.now,
-  log = console.log,
-  full = false,
-  noConsensus = false,
-}) {
+export async function runDaily(options) {
+  const {
+    steps,
+    table = STEP_TABLE,
+    statePath,
+    counts = { requests: {}, credits: 0 },
+    now = () => new Date(),
+    clock = Date.now,
+    log = console.log,
+    full = false,
+    noConsensus = false,
+  } = options;
   const state = readJson(statePath, { steps: {} });
   const ctx = { build: null, buildChanged: false, full, noConsensus, shared: {}, unread: {}, now };
   const results = {};
