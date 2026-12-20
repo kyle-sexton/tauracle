@@ -20,24 +20,46 @@ for _, m in ipairs(F:Unlearned()) do out.unlearned[#out.unlearned + 1] = { id = 
 out.booty = F:Knows("Booty Bay, Stranglethorn")
 __masters = out`;
 
-const skip = missing.length ? `needs the locally built data addons (missing ${missing.join(', ')})` : false;
+const skip = missing.length
+  ? `needs the locally built data addons (missing ${missing.join(', ')})`
+  : false;
 
-test('every Horde flight master is the taxi node it stands at, and every timed node has one', skipIf(skip), async () => {
-  const h = await harness();
-  try {
-    await h.lua.doString(READ);
-    const { masters, named, unlearned, booty } = await globalAsJson(h.lua, '__masters');
-    assert.deepEqual(masters.filter((m) => !m.to && m.names.length !== 1).map((m) => `${m.id} ${m.name}: ${m.names}`), []);
-    const at = Object.fromEntries(masters.map((m) => [m.id, m.names[0]]));
-    assert.deepEqual([1387, 2858, 3615, 255993].map((id) => at[id]),
-      ["Grom'gol, Stranglethorn", 'Booty Bay, Stranglethorn', 'Crossroads, The Barrens', "Rog'mar, Riverglades"]);
-    const served = new Set(masters.map((m) => m.names[0]));
-    assert.deepEqual(named.filter((n) => !served.has(n)).sort(), Object.keys(NO_MASTER).sort());
-    const offered = Object.fromEntries(unlearned.map((m) => [m.id, [m.town, m.location]]));
-    assert.deepEqual(offered[2858], ['Booty Bay', 'Booty Bay, Stranglethorn'], 'knowing Grom\'gol does not stand for Booty Bay');
-    assert.equal(booty, false, 'nor does its zone settle the step that names Booty Bay');
-    assert.equal(offered[1387], undefined, 'Grom\'gol is known');
-  } finally {
-    h.close();
-  }
-});
+test(
+  'every Horde flight master is the taxi node it stands at, and every timed node has one',
+  skipIf(skip),
+  async () => {
+    const h = await harness();
+    try {
+      await h.lua.doString(READ);
+      const { masters, named, unlearned, booty } = await globalAsJson(h.lua, '__masters');
+      assert.deepEqual(
+        masters
+          .filter((m) => !m.to && m.names.length !== 1)
+          .map((m) => `${m.id} ${m.name}: ${m.names}`),
+        [],
+      );
+      const at = Object.fromEntries(masters.map((m) => [m.id, m.names[0]]));
+      assert.deepEqual(
+        [1387, 2858, 3615, 255993].map((id) => at[id]),
+        [
+          "Grom'gol, Stranglethorn",
+          'Booty Bay, Stranglethorn',
+          'Crossroads, The Barrens',
+          "Rog'mar, Riverglades",
+        ],
+      );
+      const served = new Set(masters.map((m) => m.names[0]));
+      assert.deepEqual(named.filter((n) => !served.has(n)).sort(), Object.keys(NO_MASTER).sort());
+      const offered = Object.fromEntries(unlearned.map((m) => [m.id, [m.town, m.location]]));
+      assert.deepEqual(
+        offered[2858],
+        ['Booty Bay', 'Booty Bay, Stranglethorn'],
+        "knowing Grom'gol does not stand for Booty Bay",
+      );
+      assert.equal(booty, false, 'nor does its zone settle the step that names Booty Bay');
+      assert.equal(offered[1387], undefined, "Grom'gol is known");
+    } finally {
+      h.close();
+    }
+  },
+);

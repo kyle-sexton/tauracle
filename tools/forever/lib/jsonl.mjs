@@ -27,7 +27,10 @@ export async function* readJsonl(input, { hash, onBad } = {}) {
           onBad(n);
           continue;
         }
-        throw typed('BAD_JSONL', `${typeof input === 'string' ? input : 'stream'}:${n}: ${error.message}`);
+        throw typed(
+          'BAD_JSONL',
+          `${typeof input === 'string' ? input : 'stream'}:${n}: ${error.message}`,
+        );
       }
       yield record;
     }
@@ -38,7 +41,8 @@ export async function* readJsonl(input, { hash, onBad } = {}) {
 }
 
 /** Which lines of a file were left out, as text. */
-export const badLines = (file, lines) => `${file} line${lines.length > 1 ? 's' : ''} ${lines.slice(0, 3).join(', ')}${lines.length > 3 ? ` and ${lines.length - 3} more` : ''}`;
+export const badLines = (file, lines) =>
+  `${file} line${lines.length > 1 ? 's' : ''} ${lines.slice(0, 3).join(', ')}${lines.length > 3 ? ` and ${lines.length - 3} more` : ''}`;
 
 /**
  * The records of a whole JSONL file whose line `wanted` takes; none without the file. A damaged line is left out and
@@ -46,15 +50,17 @@ export const badLines = (file, lines) => `${file} line${lines.length > 1 ? 's' :
  */
 export function recordsIn(path, { wanted = Boolean, log = console.error } = {}) {
   const bad = [];
-  const records = (existsSync(path) ? readFileSync(path, 'utf8').split('\n') : []).flatMap((line, i) => {
-    if (!line || !wanted(line)) return [];
-    try {
-      return [JSON.parse(line)];
-    } catch {
-      bad.push(i + 1);
-      return [];
-    }
-  });
+  const records = (existsSync(path) ? readFileSync(path, 'utf8').split('\n') : []).flatMap(
+    (line, i) => {
+      if (!line || !wanted(line)) return [];
+      try {
+        return [JSON.parse(line)];
+      } catch {
+        bad.push(i + 1);
+        return [];
+      }
+    },
+  );
   if (bad.length) log(`could not be read: ${badLines(path, bad)}`);
   return records;
 }
@@ -62,7 +68,11 @@ export function recordsIn(path, { wanted = Boolean, log = console.error } = {}) 
 /** sha256 of a file's lines, each plus '\n' (line endings and a missing final newline do not change it). */
 export async function hashJsonl(path) {
   const hash = createHash('sha256');
-  for await (const line of createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity })) hash.update(`${line}\n`);
+  for await (const line of createInterface({
+    input: createReadStream(path, { encoding: 'utf8' }),
+    crlfDelay: Infinity,
+  }))
+    hash.update(`${line}\n`);
   return hash.digest('hex');
 }
 
@@ -76,7 +86,12 @@ export async function hashFile(path) {
 /** The value with every object's keys sorted (arrays keep their order). */
 export function sortKeys(value) {
   if (Array.isArray(value)) return value.map(sortKeys);
-  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((k) => [k, sortKeys(value[k])]));
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((k) => [k, sortKeys(value[k])]),
+    );
   return value;
 }
 

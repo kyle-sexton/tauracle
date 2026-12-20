@@ -63,7 +63,6 @@ describe("The step frame's short texts", function()
 end)
 
 describe("The step frame's reasons an accept is closed", function()
-  -- Quests 21 and 22 share a name and wait on quest 20; quest 31 waits on quest 30, the chain's earlier part of its name.
   local names = { [20] = "Washed Ashore", [21] = "Beached Sea Creature", [22] = "Beached Sea Creature", [30] = "Call of Water",
     [31] = "Call of Water" }
   local waits = { [21] = { needs = 20 }, [22] = { needs = 20 }, [31] = { needs = 30 } }

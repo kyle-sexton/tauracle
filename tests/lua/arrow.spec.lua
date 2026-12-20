@@ -174,8 +174,6 @@ describe("Route arrow", function()
     Arrow.follow = nil
   end)
 
-  -- Only the step itself is ever "here": a travel leg (a crossing, a dock, a flight master, a cave's entrance) or a
-  -- ghost's corpse or spirit healer keeps pointing and names the leg, so arriving there never reads as at the step.
   it("shows the check mark and here only for the step within 10 yards, never for a travel leg or a ghost's target", function()
     local legs = {
       { kind = "step", far = "Turn in \194\183 300 yd", near = "Turn in \194\183 40 yd", at = "Turn in \194\183 here" },

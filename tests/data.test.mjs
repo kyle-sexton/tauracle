@@ -1,22 +1,109 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildData, compileMobs, defaultStoreDir, readAbsentMobs, readGroupedMobs, readLoneMobs, summonNames } from '../tools/data.mjs';
+import {
+  buildData,
+  compileMobs,
+  defaultStoreDir,
+  readAbsentMobs,
+  readGroupedMobs,
+  readLoneMobs,
+  summonNames,
+} from '../tools/data.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const ZONES = [
-  {"id":1,"type":"zone","fields":{"extra":{"uiMapId":1426},"level":56,"minLevel":1,"name":"Dun Morogh"},"sources":{"extra.uiMapId":"db2","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[]},
-  {"id":2,"type":"zone","fields":{"extra":{"parentAreaId":40},"name":"Longshore"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
-  {"id":5,"type":"zone","fields":{"extra":{"parentAreaId":2},"name":"Tom's \"Cove\""},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
-  {"id":7,"type":"zone","fields":{"extra":{"uiMapId":1434}},"sources":{"extra.uiMapId":"db2"},"conflicts":[],"unresolved":{"name":{"db2":"Blackwater Cove","foreverdb":"Wild Shore"}}},
-  {"id":8,"type":"zone","fields":{"extra":{"parentAreaId":40,"uiMapId":9999},"name":"Moonbrook"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[],"unresolved":{"extra.uiMapId":{"db2":9999,"questie":1436}}},
-  {"id":9,"type":"zone","fields":{"extra":{"parentAreaId":10},"name":"Loop A"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
-  {"id":10,"type":"zone","fields":{"extra":{"parentAreaId":9},"name":"Loop B"},"sources":{"extra.parentAreaId":"db2","name":"db2"},"conflicts":[]},
-  {"id":40,"type":"zone","fields":{"extra":{"uiMapId":1436},"level":20,"minLevel":10,"name":"Westfall"},"sources":{"extra.uiMapId":"db2","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[]},
-  {"id":209,"type":"zone","fields":{"extra":{"zoneType":"Dungeon"},"level":30,"minLevel":22,"name":"Shadowfang Keep"},"sources":{"extra.zoneType":"wowhead-tooltip","level":"wowhead-tooltip","minLevel":"wowhead-tooltip","name":"db2"},"conflicts":[{"field":"level","values":{"wowhead-tooltip":30,"foreverdb":28}}]},
+  {
+    id: 1,
+    type: 'zone',
+    fields: { extra: { uiMapId: 1426 }, level: 56, minLevel: 1, name: 'Dun Morogh' },
+    sources: {
+      'extra.uiMapId': 'db2',
+      level: 'wowhead-tooltip',
+      minLevel: 'wowhead-tooltip',
+      name: 'db2',
+    },
+    conflicts: [],
+  },
+  {
+    id: 2,
+    type: 'zone',
+    fields: { extra: { parentAreaId: 40 }, name: 'Longshore' },
+    sources: { 'extra.parentAreaId': 'db2', name: 'db2' },
+    conflicts: [],
+  },
+  {
+    id: 5,
+    type: 'zone',
+    fields: { extra: { parentAreaId: 2 }, name: 'Tom\'s "Cove"' },
+    sources: { 'extra.parentAreaId': 'db2', name: 'db2' },
+    conflicts: [],
+  },
+  {
+    id: 7,
+    type: 'zone',
+    fields: { extra: { uiMapId: 1434 } },
+    sources: { 'extra.uiMapId': 'db2' },
+    conflicts: [],
+    unresolved: { name: { db2: 'Blackwater Cove', foreverdb: 'Wild Shore' } },
+  },
+  {
+    id: 8,
+    type: 'zone',
+    fields: { extra: { parentAreaId: 40, uiMapId: 9999 }, name: 'Moonbrook' },
+    sources: { 'extra.parentAreaId': 'db2', name: 'db2' },
+    conflicts: [],
+    unresolved: { 'extra.uiMapId': { db2: 9999, questie: 1436 } },
+  },
+  {
+    id: 9,
+    type: 'zone',
+    fields: { extra: { parentAreaId: 10 }, name: 'Loop A' },
+    sources: { 'extra.parentAreaId': 'db2', name: 'db2' },
+    conflicts: [],
+  },
+  {
+    id: 10,
+    type: 'zone',
+    fields: { extra: { parentAreaId: 9 }, name: 'Loop B' },
+    sources: { 'extra.parentAreaId': 'db2', name: 'db2' },
+    conflicts: [],
+  },
+  {
+    id: 40,
+    type: 'zone',
+    fields: { extra: { uiMapId: 1436 }, level: 20, minLevel: 10, name: 'Westfall' },
+    sources: {
+      'extra.uiMapId': 'db2',
+      level: 'wowhead-tooltip',
+      minLevel: 'wowhead-tooltip',
+      name: 'db2',
+    },
+    conflicts: [],
+  },
+  {
+    id: 209,
+    type: 'zone',
+    fields: { extra: { zoneType: 'Dungeon' }, level: 30, minLevel: 22, name: 'Shadowfang Keep' },
+    sources: {
+      'extra.zoneType': 'wowhead-tooltip',
+      level: 'wowhead-tooltip',
+      minLevel: 'wowhead-tooltip',
+      name: 'db2',
+    },
+    conflicts: [{ field: 'level', values: { 'wowhead-tooltip': 30, foreverdb: 28 } }],
+  },
 ];
 
 async function build(t) {
@@ -53,34 +140,43 @@ test('zones compile to one packed row per area, the map inherited through parent
 
 test('the data addon loads before Tauracle on its own, not on demand', async (t) => {
   const { dir } = await build(t);
-  assert.equal(readFileSync(join(dir, 'Tauracle_Data.toc'), 'utf8'), [
-    '## Interface: 16001',
-    '## Title: Tauracle data',
-    '## Notes: The curated game data Tauracle reads. Generated by tools/data.mjs.',
-    '',
-    'Begin.lua',
-    'Zones.lua',
-    'End.lua',
-    '',
-  ].join('\n'));
+  assert.equal(
+    readFileSync(join(dir, 'Tauracle_Data.toc'), 'utf8'),
+    [
+      '## Interface: 16001',
+      '## Title: Tauracle data',
+      '## Notes: The curated game data Tauracle reads. Generated by tools/data.mjs.',
+      '',
+      'Begin.lua',
+      'Zones.lua',
+      'End.lua',
+      '',
+    ].join('\n'),
+  );
 });
 
 test('the compiled files run as Lua and fill TauracleData.zones keyed by area id', async (t) => {
   const { dir } = await build(t);
-  const body = ['Begin.lua', 'Zones.lua', 'End.lua'].map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  const body = ['Begin.lua', 'Zones.lua', 'End.lua']
+    .map((f) => readFileSync(join(dir, f), 'utf8'))
+    .join('\n');
   const { TauracleData } = await readGlobals(body, ['TauracleData']);
   assert.deepEqual(TauracleData.zones[2], [1436, 40, 0, 0, 'Longshore']);
   assert.deepEqual(TauracleData.zones[7], [1434, 0, 0, 0]);
   assert.equal(TauracleData.loadMs, undefined);
 });
 
-test('a rebuild writes the same bytes, and the report gives each domain\'s size and skipped fields', async (t) => {
+test("a rebuild writes the same bytes, and the report gives each domain's size and skipped fields", async (t) => {
   const { out, store, dir, report } = await build(t);
   const first = readFileSync(join(dir, 'Zones.lua'));
   const again = await buildData({ storeDir: store, outRoot: out });
   assert.deepEqual(readFileSync(join(dir, 'Zones.lua')), first);
   assert.deepEqual(again, report);
-  assert.deepEqual(report.domains.zones, { rows: 9, skipped: 2, bytes: statSync(join(dir, 'Zones.lua')).size });
+  assert.deepEqual(report.domains.zones, {
+    rows: 9,
+    skipped: 2,
+    bytes: statSync(join(dir, 'Zones.lua')).size,
+  });
 });
 
 test('a store without zone.jsonl is refused', async (t) => {
@@ -89,19 +185,76 @@ test('a store without zone.jsonl is refused', async (t) => {
   await assert.rejects(buildData({ storeDir: empty, outRoot: empty }), /zone\.jsonl/);
 });
 
-const npc = (id, f, unresolved) => ({ id, type: 'npc', fields: f, sources: {}, conflicts: [], ...(unresolved ? { unresolved } : {}) });
+const npc = (id, f, unresolved) => ({
+  id,
+  type: 'npc',
+  fields: f,
+  sources: {},
+  conflicts: [],
+  ...(unresolved ? { unresolved } : {}),
+});
 const NPCS = [
-  npc(4548, { name: 'Steelsnap', level: 30, minLevel: 30, extra: { classification: 0, creatureType: 'Beast', lines: ['Hyena'], react: [-1, -1] },
-    spawns: [{ uiMapId: 1441, x: 14.6, y: 20 }, { uiMapId: 1441, x: 14.6, y: 20 }, { uiMapId: 1441, x: 17, y: 29.8 }] }),
-  npc(4249, { name: 'Pesterhide "Snarler"', level: 29, minLevel: 28, extra: { classification: 2, creatureType: 'Beast', lines: ['Hyena'], react: [-1, null] },
-    spawns: [{ uiMapId: 1441, x: 14.5, y: 19.9 }, { uiMapId: 1441, x: 100, y: 0 }] }),
-  npc(3000, { name: 'Galak Mauler', level: 28, extra: { classification: 1, creatureType: 'Humanoid', react: [1, -1] }, spawns: [{ uiMapId: 1441, x: 14.9, y: 20.1 }] }),
-  npc(3001, { name: 'Friendly Guard', level: 55, extra: { classification: 0, creatureType: 'Humanoid', react: [1, 1] }, spawns: [{ uiMapId: 1441, x: 14, y: 20 }] }),
-  npc(3002, { name: 'Neutral Boar', level: 10, extra: { classification: 0, creatureType: 'Beast', react: [0, 0] }, spawns: [{ uiMapId: 1441, x: 14, y: 20 }] }),
-  npc(3005, { name: 'Town Tailor', level: 43, extra: { classification: 0, creatureType: 'Humanoid', react: [1, 0] }, spawns: [{ uiMapId: 1441, x: 50, y: 50 }] }),
-  npc(3003, { name: 'No Spawns', level: 10, extra: { classification: 0, react: [-1, -1] }, spawns: [] }),
-  npc(3004, { name: 'Unresolved Level', level: 10, extra: { classification: 0, react: [-1, -1] }, spawns: [{ uiMapId: 1441, x: 1, y: 1 }] },
-    { level: { wowhead: 10, foreverdb: 12 } }),
+  npc(4548, {
+    name: 'Steelsnap',
+    level: 30,
+    minLevel: 30,
+    extra: { classification: 0, creatureType: 'Beast', lines: ['Hyena'], react: [-1, -1] },
+    spawns: [
+      { uiMapId: 1441, x: 14.6, y: 20 },
+      { uiMapId: 1441, x: 14.6, y: 20 },
+      { uiMapId: 1441, x: 17, y: 29.8 },
+    ],
+  }),
+  npc(4249, {
+    name: 'Pesterhide "Snarler"',
+    level: 29,
+    minLevel: 28,
+    extra: { classification: 2, creatureType: 'Beast', lines: ['Hyena'], react: [-1, null] },
+    spawns: [
+      { uiMapId: 1441, x: 14.5, y: 19.9 },
+      { uiMapId: 1441, x: 100, y: 0 },
+    ],
+  }),
+  npc(3000, {
+    name: 'Galak Mauler',
+    level: 28,
+    extra: { classification: 1, creatureType: 'Humanoid', react: [1, -1] },
+    spawns: [{ uiMapId: 1441, x: 14.9, y: 20.1 }],
+  }),
+  npc(3001, {
+    name: 'Friendly Guard',
+    level: 55,
+    extra: { classification: 0, creatureType: 'Humanoid', react: [1, 1] },
+    spawns: [{ uiMapId: 1441, x: 14, y: 20 }],
+  }),
+  npc(3002, {
+    name: 'Neutral Boar',
+    level: 10,
+    extra: { classification: 0, creatureType: 'Beast', react: [0, 0] },
+    spawns: [{ uiMapId: 1441, x: 14, y: 20 }],
+  }),
+  npc(3005, {
+    name: 'Town Tailor',
+    level: 43,
+    extra: { classification: 0, creatureType: 'Humanoid', react: [1, 0] },
+    spawns: [{ uiMapId: 1441, x: 50, y: 50 }],
+  }),
+  npc(3003, {
+    name: 'No Spawns',
+    level: 10,
+    extra: { classification: 0, react: [-1, -1] },
+    spawns: [],
+  }),
+  npc(
+    3004,
+    {
+      name: 'Unresolved Level',
+      level: 10,
+      extra: { classification: 0, react: [-1, -1] },
+      spawns: [{ uiMapId: 1441, x: 1, y: 1 }],
+    },
+    { level: { wowhead: 10, foreverdb: 12 } },
+  ),
 ];
 
 async function buildMobs(t) {
@@ -113,49 +266,144 @@ async function buildMobs(t) {
   writeFileSync(join(store, 'npc.jsonl'), NPCS.map((r) => JSON.stringify(r)).join('\n'));
   const report = await buildData({ storeDir: store, outRoot: out });
   const dir = join(out, 'Tauracle_Data');
-  const body = ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'End.lua'].map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  const body = ['Begin.lua', 'Zones.lua', 'Mobs.lua', 'End.lua']
+    .map((f) => readFileSync(join(dir, f), 'utf8'))
+    .join('\n');
   return { report, body, dir };
 }
 
-const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i)).filter((c) => c !== '\\').slice(0, 90).join('');
+const DIGITS = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i))
+  .filter((c) => c !== '\\')
+  .slice(0, 90)
+  .join('');
 const at = (digit) => DIGITS[digit];
 
 test('an NPC a spell summons for a fight, one named Summoned, or one listed as absent, is no standing mob; mounts and companions stay', () => {
-  const spell = (id, name, description) => ({ id, type: 'spell', fields: { name, extra: { description } } });
+  const spell = (id, name, description) => ({
+    id,
+    type: 'spell',
+    fields: { name, extra: { description } },
+  });
   const summons = summonNames([
-    spell(4971, 'Healing Ward', 'Summons a ward that lasts $d. and periodically heals allies in an area around it.'),
+    spell(
+      4971,
+      'Healing Ward',
+      'Summons a ward that lasts $d. and periodically heals allies in an area around it.',
+    ),
     spell(1, 'Panther', 'Summons and dismisses a rideable Sabre Cat.'),
-    spell(2, 'Razormane Wolf', 'Summons $s1 $lRazormane Wolf:Razormane Wolves; to accompany the caster until dismissed.'),
+    spell(
+      2,
+      'Razormane Wolf',
+      'Summons $s1 $lRazormane Wolf:Razormane Wolves; to accompany the caster until dismissed.',
+    ),
     spell(3, 'Rejuvenation', 'Heals the target over $d.'),
   ]);
   assert.deepEqual([...summons], ['Healing Ward']);
-  const hostile = (id, name) => npc(id, { name, level: 30, minLevel: 15, extra: { classification: 0, react: [-1, -1] },
-    spawns: [{ uiMapId: 1441, x: 10, y: 10 }] });
-  const records = [hostile(3560, 'Healing Ward'), hostile(736, 'Panther'), hostile(15751, 'Anubisath Warbringer'), hostile(5677, 'Summoned Succubus'), hostile(4548, 'Steelsnap')];
+  const hostile = (id, name) =>
+    npc(id, {
+      name,
+      level: 30,
+      minLevel: 15,
+      extra: { classification: 0, react: [-1, -1] },
+      spawns: [{ uiMapId: 1441, x: 10, y: 10 }],
+    });
+  const records = [
+    hostile(3560, 'Healing Ward'),
+    hostile(736, 'Panther'),
+    hostile(15751, 'Anubisath Warbringer'),
+    hostile(5677, 'Summoned Succubus'),
+    hostile(4548, 'Steelsnap'),
+  ];
   const { rows, notStanding } = compileMobs(records, { summons, absent: new Set([15751]) });
-  assert.deepEqual(rows.map((r) => r[0]), [736, 4548]);
-  assert.deepEqual(notStanding, [[3560, 'summon-spell'], [5677, 'summoned-name'], [15751, 'absent']], 'every NPC left out by a rule is reported with its rule');
-  assert.ok(readAbsentMobs().has(15816), 'data/overrides/mobs.json lists the Shimmering Flats invasion elites');
-  assert.ok([15466, 219199].every((id) => readAbsentMobs().has(id)), 'and the Minions of Omen the festival fight calls');
-  assert.ok([210537, 211952, 211953, 211954, 211955, 212252, 223340].every((id) => readAbsentMobs().has(id)), 'and the rune creatures of another season');
+  assert.deepEqual(
+    rows.map((r) => r[0]),
+    [736, 4548],
+  );
+  assert.deepEqual(
+    notStanding,
+    [
+      [3560, 'summon-spell'],
+      [5677, 'summoned-name'],
+      [15751, 'absent'],
+    ],
+    'every NPC left out by a rule is reported with its rule',
+  );
+  assert.ok(
+    readAbsentMobs().has(15816),
+    'data/overrides/mobs.json lists the Shimmering Flats invasion elites',
+  );
+  assert.ok(
+    [15466, 219199].every((id) => readAbsentMobs().has(id)),
+    'and the Minions of Omen the festival fight calls',
+  );
+  assert.ok(
+    [210537, 211952, 211953, 211954, 211955, 212252, 223340].every((id) =>
+      readAbsentMobs().has(id),
+    ),
+    'and the rune creatures of another season',
+  );
 });
 
 test('a patrolling or roaming NPC is placed at its spawns, not at every sighting along its walk', () => {
   const sightings = [10, 20, 30, 40, 50].map((x) => ({ uiMapId: 1443, x, y: 50 }));
-  const walker = (id) => ({ ...npc(id, { name: `Walker ${id}`, level: 62, minLevel: 62, extra: { classification: 1, react: [-1, 1] }, spawns: sightings }),
-    conflicts: [{ field: 'spawns', values: { 'wowhead-page': sightings, questie: [{ uiMapId: 1443, x: 30, y: 50 }] } }] });
-  const patrols = new Map([[10182, [{ uiMapId: 1443, points: [[30, 50], [60, 50]] }]]]);
+  const walker = (id) => ({
+    ...npc(id, {
+      name: `Walker ${id}`,
+      level: 62,
+      minLevel: 62,
+      extra: { classification: 1, react: [-1, 1] },
+      spawns: sightings,
+    }),
+    conflicts: [
+      {
+        field: 'spawns',
+        values: { 'wowhead-page': sightings, questie: [{ uiMapId: 1443, x: 30, y: 50 }] },
+      },
+    ],
+  });
+  const patrols = new Map([
+    [
+      10182,
+      [
+        {
+          uiMapId: 1443,
+          points: [
+            [30, 50],
+            [60, 50],
+          ],
+        },
+      ],
+    ],
+  ]);
   const { maps, patrolPoints } = compileMobs([walker(10182), walker(10204)], { patrols });
-  const packed = (id) => Object.values(maps[1443].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[1443].ids.indexOf(id) + 1]).length;
-  assert.deepEqual([packed(10182), packed(10204)], [1, 1], 'Rexxar at his one spawn and on his path; Misha, one creature with no path, at hers');
+  const packed = (id) =>
+    Object.values(maps[1443].cells)
+      .join('')
+      .match(/..../g)
+      .filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[1443].ids.indexOf(id) + 1]).length;
+  assert.deepEqual(
+    [packed(10182), packed(10204)],
+    [1, 1],
+    'Rexxar at his one spawn and on his path; Misha, one creature with no path, at hers',
+  );
   assert.deepEqual(patrolPoints, [10182, 10204]);
 });
 
 /** How many points compileMobs gives a mob of `classification` sighted at `seen` points that the quest database spawns at `spawned`. */
 function pointsKept(classification, seen, spawned) {
   const points = (n) => Array.from({ length: n }, (_, i) => ({ uiMapId: 1443, x: i + 1, y: 50 }));
-  const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 30, minLevel: 30, extra: { classification, firstseenpatch: 11302, react: [-1, -1] }, spawns: points(seen) }),
-    conflicts: [{ field: 'spawns', values: { questie: points(spawned) } }] }]);
+  const { maps } = compileMobs([
+    {
+      ...npc(7, {
+        name: 'Mob',
+        level: 30,
+        minLevel: 30,
+        extra: { classification, firstseenpatch: 11302, react: [-1, -1] },
+        spawns: points(seen),
+      }),
+      conflicts: [{ field: 'spawns', values: { questie: points(spawned) } }],
+    },
+  ]);
   return Object.values(maps[1443].cells).join('').length / 4;
 }
 
@@ -164,36 +412,84 @@ test('a mob stands at as many points as it has creatures: at its spawns, and whe
     ['a rare spawned once, seen at 60 points', [4, 60, 1], 1],
     ['an elite spawned once, seen at 3 points', [1, 3, 1], 1],
     ['elites on 2 spawns, seen at 40 points along their walk', [1, 40, 2], 2],
-    ['an elite camp of 10 seen at 30 points, 20 of them 44 yards and more past the last spawn', [1, 30, 10], 30],
+    [
+      'an elite camp of 10 seen at 30 points, 20 of them 44 yards and more past the last spawn',
+      [1, 30, 10],
+      30,
+    ],
     ['a normal mob spawned once, seen at 60 points', [0, 60, 1], 1],
     ['a normal camp of 4 seen at 40 points', [0, 40, 4], 40],
     ['an elite camp of 5 seen at 2 points', [1, 2, 5], 5],
     ['a camp with 3 of its 8 spawns far from every sighting', [0, 2, 8], 5],
   ];
-  for (const [name, [classification, seen, spawned], kept] of CASES) assert.equal(pointsKept(classification, seen, spawned), kept, name);
+  for (const [name, [classification, seen, spawned], kept] of CASES)
+    assert.equal(pointsKept(classification, seen, spawned), kept, name);
 });
 
 /** Where compileMobs stands a mob of `classification`, as "map:x,y"; `walk` is its patrol on map 1443. */
 function stands(classification, seen, spawned, options = {}) {
   const { walk, grouped, firstseenpatch = 11302 } = options;
-  const { maps } = compileMobs([{ ...npc(7, { name: 'Mob', level: 60, minLevel: 60, extra: { classification, firstseenpatch, react: [-1, -1] }, spawns: seen }),
-    conflicts: [{ field: 'spawns', values: { questie: spawned } }] }], { patrols: new Map(walk ? [[7, [{ uiMapId: 1443, points: walk }]]] : []), grouped });
+  const { maps } = compileMobs(
+    [
+      {
+        ...npc(7, {
+          name: 'Mob',
+          level: 60,
+          minLevel: 60,
+          extra: { classification, firstseenpatch, react: [-1, -1] },
+          spawns: seen,
+        }),
+        conflicts: [{ field: 'spawns', values: { questie: spawned } }],
+      },
+    ],
+    { patrols: new Map(walk ? [[7, [{ uiMapId: 1443, points: walk }]]] : []), grouped },
+  );
   const digit = (c) => DIGITS.indexOf(c);
-  return Object.entries(maps).flatMap(([map, m]) => Object.entries(m.cells).flatMap(([key, packed]) => packed.match(/..../g)
-    .map((c) => `${map}:${Math.floor(key / 21) * 5 + digit(c[2]) / 10},${(key % 21) * 5 + digit(c[3]) / 10}`))).sort();
+  return Object.entries(maps)
+    .flatMap(([map, m]) =>
+      Object.entries(m.cells).flatMap(([key, packed]) =>
+        packed
+          .match(/..../g)
+          .map(
+            (c) =>
+              `${map}:${Math.floor(key / 21) * 5 + digit(c[2]) / 10},${(key % 21) * 5 + digit(c[3]) / 10}`,
+          ),
+      ),
+    )
+    .sort();
 }
 
-test('a spawn neither its map\'s sightings nor the mob\'s walk bear out gives way to the nearest of them', () => {
+test("a spawn neither its map's sightings nor the mob's walk bear out gives way to the nearest of them", () => {
   const at = (x, y, uiMapId = 1443) => ({ uiMapId, x, y });
   const camp = [at(10, 50), at(12, 50), at(14, 50), at(16, 50), at(18, 50), at(20, 50)];
   const CASES = [
     ['a spawn beside a sighting stays', camp, [at(19, 51)], ['1443:19,51']],
     ['a spawn in a town nobody saw it in moves to the camp', camp, [at(60, 53)], ['1443:20,50']],
-    ['a spawn on its known walk stays', camp, [at(60, 53)], ['1443:60,53'], [[59, 52], [80, 60]]],
-    ['each spawn is judged alone', [...camp, ...camp.map((s) => at(s.x, 90))], [at(10, 50), at(60, 53)], ['1443:10,50', '1443:20,50']],
-    ['a spawn on a map where it was never seen has nothing against it', camp, [at(47, 86, 1459)], ['1459:47,86']],
+    [
+      'a spawn on its known walk stays',
+      camp,
+      [at(60, 53)],
+      ['1443:60,53'],
+      [
+        [59, 52],
+        [80, 60],
+      ],
+    ],
+    [
+      'each spawn is judged alone',
+      [...camp, ...camp.map((s) => at(s.x, 90))],
+      [at(10, 50), at(60, 53)],
+      ['1443:10,50', '1443:20,50'],
+    ],
+    [
+      'a spawn on a map where it was never seen has nothing against it',
+      camp,
+      [at(47, 86, 1459)],
+      ['1459:47,86'],
+    ],
   ];
-  for (const [name, seen, spawned, kept, walk] of CASES) assert.deepEqual(stands(1, seen, spawned, { walk }), kept, name);
+  for (const [name, seen, spawned, kept, walk] of CASES)
+    assert.deepEqual(stands(1, seen, spawned, { walk }), kept, name);
 });
 
 test('an ordinary mob stands at the spawns its sightings bear out, and at the sightings no spawn explains', () => {
@@ -202,118 +498,415 @@ test('an ordinary mob stands at the spawns its sightings bear out, and at the si
   const CASES = [
     ['four sightings round one spawn', corners, [at(43.5, 45.5)], ['1443:43.5,45.5']],
     ['a short walk round one spawn', [at(43, 45), at(45.9, 45)], [at(43, 45)], ['1443:43,45']],
-    ['one spawn, one creature, however far it was seen', [...corners, at(47, 45.5)], [at(43.5, 45.5)], ['1443:43.5,45.5']],
-    ['one spawn nobody saw it within 150 yards of: at the nearest sighting', [at(50, 45), at(52, 45)], [at(43, 45)], ['1443:50,45']],
-    ['a sighting 59 yards from the nearest of two spawns is another creature', [at(43, 45), at(43, 47)], [at(43, 45), at(43, 43)], ['1443:43,43', '1443:43,45', '1443:43,47']],
-    ['two sightings 18 yards apart that no spawn explains are one creature', [at(43, 45), at(43, 50), at(43.4, 50)], [at(43, 45), at(43, 46)], ['1443:43,45', '1443:43,46', '1443:43,50']],
-    ['two spawns there', [at(43, 45), at(43, 46), at(43, 47)], [at(43, 45), at(43, 47)], ['1443:43,45', '1443:43,47']],
-    ['a keep seen at two of its four spawns', [at(10, 50), at(12, 50)], [at(10, 50), at(11, 50), at(12, 50), at(13, 50)], ['1443:10,50', '1443:11,50', '1443:12,50', '1443:13,50']],
+    [
+      'one spawn, one creature, however far it was seen',
+      [...corners, at(47, 45.5)],
+      [at(43.5, 45.5)],
+      ['1443:43.5,45.5'],
+    ],
+    [
+      'one spawn nobody saw it within 150 yards of: at the nearest sighting',
+      [at(50, 45), at(52, 45)],
+      [at(43, 45)],
+      ['1443:50,45'],
+    ],
+    [
+      'a sighting 59 yards from the nearest of two spawns is another creature',
+      [at(43, 45), at(43, 47)],
+      [at(43, 45), at(43, 43)],
+      ['1443:43,43', '1443:43,45', '1443:43,47'],
+    ],
+    [
+      'two sightings 18 yards apart that no spawn explains are one creature',
+      [at(43, 45), at(43, 50), at(43.4, 50)],
+      [at(43, 45), at(43, 46)],
+      ['1443:43,45', '1443:43,46', '1443:43,50'],
+    ],
+    [
+      'two spawns there',
+      [at(43, 45), at(43, 46), at(43, 47)],
+      [at(43, 45), at(43, 47)],
+      ['1443:43,45', '1443:43,47'],
+    ],
+    [
+      'a keep seen at two of its four spawns',
+      [at(10, 50), at(12, 50)],
+      [at(10, 50), at(11, 50), at(12, 50), at(13, 50)],
+      ['1443:10,50', '1443:11,50', '1443:12,50', '1443:13,50'],
+    ],
     ['a spawn nobody saw it near', [at(43, 45)], [at(43, 45), at(60, 45)], ['1443:43,45']],
-    ['each map by its own spawns', [...corners, at(10, 10, 1441), at(11, 10, 1441)], [at(43.5, 45.5), at(10, 10, 1441), at(11, 10, 1441)], ['1441:10,10', '1441:11,10', '1443:43.5,45.5']],
-    ['a spawn listed only on another map', [at(43, 45), at(43, 47)], [at(43, 45, 1441)], ['1443:43,45', '1443:43,47']],
+    [
+      'each map by its own spawns',
+      [...corners, at(10, 10, 1441), at(11, 10, 1441)],
+      [at(43.5, 45.5), at(10, 10, 1441), at(11, 10, 1441)],
+      ['1441:10,10', '1441:11,10', '1443:43.5,45.5'],
+    ],
+    [
+      'a spawn listed only on another map',
+      [at(43, 45), at(43, 47)],
+      [at(43, 45, 1441)],
+      ['1443:43,45', '1443:43,47'],
+    ],
   ];
-  for (const [name, seen, spawned, kept] of CASES) assert.deepEqual(stands(0, seen, spawned), kept, name);
-  assert.equal(stands(0, corners, [at(43.5, 45.5)], { grouped: new Map([[7, true]]) }).length, 4, 'a mob listed as coming in groups keeps its sightings');
-  assert.deepEqual([...readGroupedMobs()], [[6911, true], [12321, true], [11560, 6]]);
-  const { rows } = compileMobs([7, 8].map((id) => npc(id, { name: 'Ghost', level: 39, minLevel: 39, extra: { classification: 0, react: [0, 0] }, spawns: corners })), { grouped: new Map([[7, 6]]) });
-  assert.deepEqual(rows.map((r) => r.slice(7)), [[6], []], 'the size the game reads travels on the mob\'s row');
+  for (const [name, seen, spawned, kept] of CASES)
+    assert.deepEqual(stands(0, seen, spawned), kept, name);
+  assert.equal(
+    stands(0, corners, [at(43.5, 45.5)], { grouped: new Map([[7, true]]) }).length,
+    4,
+    'a mob listed as coming in groups keeps its sightings',
+  );
+  assert.deepEqual(
+    [...readGroupedMobs()],
+    [
+      [6911, true],
+      [12321, true],
+      [11560, 6],
+    ],
+  );
+  const { rows } = compileMobs(
+    [7, 8].map((id) =>
+      npc(id, {
+        name: 'Ghost',
+        level: 39,
+        minLevel: 39,
+        extra: { classification: 0, react: [0, 0] },
+        spawns: corners,
+      }),
+    ),
+    { grouped: new Map([[7, 6]]) },
+  );
+  assert.deepEqual(
+    rows.map((r) => r.slice(7)),
+    [[6], []],
+    "the size the game reads travels on the mob's row",
+  );
 });
 
 test('a mob seen at several points that no source spawns, nobody has looted and no quest asks for is no standing mob', () => {
   const seen = [10, 20].map((x) => ({ uiMapId: 1443, x, y: 50 }));
-  const mob = (id, fields = {}, rest = {}) => ({ ...npc(id, { name: `Mob ${id}`, level: 60, minLevel: 60, extra: { classification: 1, react: [-1, -1] }, spawns: seen, ...fields }), ...rest });
-  const records = [mob(89), mob(1, { loot: [{ itemId: 1 }] }), mob(2, {}, { conflicts: [{ field: 'spawns', values: { questie: seen } }] }),
-    mob(3), mob(4, { spawns: [seen[0]] }), mob(5, {}, { sources: { spawns: 'questie' } }), mob(6)];
-  const patrols = new Map([[6, [{ uiMapId: 1443, points: [[30, 50], [60, 50]] }]]]);
+  const mob = (id, fields = {}, rest = {}) => ({
+    ...npc(id, {
+      name: `Mob ${id}`,
+      level: 60,
+      minLevel: 60,
+      extra: { classification: 1, react: [-1, -1] },
+      spawns: seen,
+      ...fields,
+    }),
+    ...rest,
+  });
+  const records = [
+    mob(89),
+    mob(1, { loot: [{ itemId: 1 }] }),
+    mob(2, {}, { conflicts: [{ field: 'spawns', values: { questie: seen } }] }),
+    mob(3),
+    mob(4, { spawns: [seen[0]] }),
+    mob(5, {}, { sources: { spawns: 'questie' } }),
+    mob(6),
+  ];
+  const patrols = new Map([
+    [
+      6,
+      [
+        {
+          uiMapId: 1443,
+          points: [
+            [30, 50],
+            [60, 50],
+          ],
+        },
+      ],
+    ],
+  ]);
   const { rows, notStanding } = compileMobs(records, { quested: new Set([3]), patrols });
   assert.deepEqual(notStanding, [[89, 'unwitnessed']]);
-  assert.deepEqual(rows.map((r) => r[0]), [1, 2, 3, 4, 5, 6], 'looted, spawned, asked for, one creature on one spot, or with a known walk');
-  assert.deepEqual(compileMobs(records, { patrols }).notStanding, [], 'without quest data the rule has no evidence and is off');
+  assert.deepEqual(
+    rows.map((r) => r[0]),
+    [1, 2, 3, 4, 5, 6],
+    'looted, spawned, asked for, one creature on one spot, or with a known walk',
+  );
+  assert.deepEqual(
+    compileMobs(records, { patrols }).notStanding,
+    [],
+    'without quest data the rule has no evidence and is off',
+  );
 });
 
 test('a quest NPC the quest data marks friendly to a side is not hostile to it', () => {
-  const giver = (id, extra) => npc(id, { name: `Giver ${id}`, level: 60, minLevel: 60, extra: { classification: 1, react: [-1, -1], ...extra }, spawns: [{ uiMapId: 1443, x: 10, y: 10 }] });
-  const { rows } = compileMobs([giver(15192, { friendlyTo: 'AH', questEnds: [1] }), giver(1, { friendlyTo: 'H', questStarts: [1] }), giver(2, { friendlyTo: 'H' })]);
-  assert.deepEqual(rows.map((r) => [r[0], r[4]]), [[1, 1 * 4 + 3], [2, 1 * 4 + 1]]);
+  const giver = (id, extra) =>
+    npc(id, {
+      name: `Giver ${id}`,
+      level: 60,
+      minLevel: 60,
+      extra: { classification: 1, react: [-1, -1], ...extra },
+      spawns: [{ uiMapId: 1443, x: 10, y: 10 }],
+    });
+  const { rows } = compileMobs([
+    giver(15192, { friendlyTo: 'AH', questEnds: [1] }),
+    giver(1, { friendlyTo: 'H', questStarts: [1] }),
+    giver(2, { friendlyTo: 'H' }),
+  ]);
+  assert.deepEqual(
+    rows.map((r) => [r[0], r[4]]),
+    [
+      [1, 1 * 4 + 3],
+      [2, 1 * 4 + 1],
+    ],
+  );
 });
 
 test('mobs compile only hostile or neutral, levelled, resolved NPCs with spawns, each spawn packed once in its 5% cell', async (t) => {
   const { report, body } = await buildMobs(t);
   const { TauracleData } = await readGlobals(body, ['TauracleData']);
   const m = TauracleData.mobs;
-  assert.deepEqual(Object.keys(m.npcs).map(Number).sort((a, b) => a - b), [3000, 3002, 4249, 4548], 'friendly, spawnless and unresolved NPCs, and a townsman neutral to one faction and friendly to the other, are left out');
-  assert.deepEqual(m.npcs[4548], [30, 30, 0, 1 * 4 + 1, m.families.indexOf('Hyena') + 1, 'Steelsnap']);
-  assert.deepEqual(m.npcs[4249], [28, 29, 2, 1 * 4 + 0, m.families.indexOf('Hyena') + 1, 'Pesterhide "Snarler"']);
-  assert.deepEqual(m.npcs[3000], [28, 28, 1, 3 * 4 + 1, m.families.indexOf('Humanoid') + 1, 'Galak Mauler']);
-  assert.deepEqual(m.npcs[3002], [10, 10, 0, 2 * 4 + 2, m.families.indexOf('Beast') + 1, 'Neutral Boar'], 'a neutral beast a quest sends the player to kill');
+  assert.deepEqual(
+    Object.keys(m.npcs)
+      .map(Number)
+      .sort((a, b) => a - b),
+    [3000, 3002, 4249, 4548],
+    'friendly, spawnless and unresolved NPCs, and a townsman neutral to one faction and friendly to the other, are left out',
+  );
+  assert.deepEqual(m.npcs[4548], [
+    30,
+    30,
+    0,
+    1 * 4 + 1,
+    m.families.indexOf('Hyena') + 1,
+    'Steelsnap',
+  ]);
+  assert.deepEqual(m.npcs[4249], [
+    28,
+    29,
+    2,
+    1 * 4 + 0,
+    m.families.indexOf('Hyena') + 1,
+    'Pesterhide "Snarler"',
+  ]);
+  assert.deepEqual(m.npcs[3000], [
+    28,
+    28,
+    1,
+    3 * 4 + 1,
+    m.families.indexOf('Humanoid') + 1,
+    'Galak Mauler',
+  ]);
+  assert.deepEqual(
+    m.npcs[3002],
+    [10, 10, 0, 2 * 4 + 2, m.families.indexOf('Beast') + 1, 'Neutral Boar'],
+    'a neutral beast a quest sends the player to kill',
+  );
   const map = m.maps[1441];
   assert.deepEqual(map.ids, [3000, 3002, 4249, 4548], 'per-map npc list sorted by id');
   const cellOf = (x, y) => Math.floor(x / 5) * 21 + Math.floor(y / 5);
   const cell = cellOf(14.9, 20.1);
-  assert.equal(map.cells[cell], at(0) + at(1) + at(49) + at(1) + at(0) + at(2) + at(40) + at(0) + at(0) + at(4) + at(46) + at(0), 'Galak, the Boar, then Steelsnap, the duplicate spawn once');
-  assert.equal(map.cells[2 * 21 + 3], at(0) + at(3) + at(45) + at(49), 'the Snarler at y 19.9 sits in the cell above');
+  assert.equal(
+    map.cells[cell],
+    at(0) +
+      at(1) +
+      at(49) +
+      at(1) +
+      at(0) +
+      at(2) +
+      at(40) +
+      at(0) +
+      at(0) +
+      at(4) +
+      at(46) +
+      at(0),
+    'Galak, the Boar, then Steelsnap, the duplicate spawn once',
+  );
+  assert.equal(
+    map.cells[2 * 21 + 3],
+    at(0) + at(3) + at(45) + at(49),
+    'the Snarler at y 19.9 sits in the cell above',
+  );
   assert.equal(map.cells[3 * 21 + 5], at(0) + at(4) + at(20) + at(48), 'Steelsnap at 17, 29.8');
-  assert.equal(map.cells[20 * 21 + 0], at(0) + at(3) + at(0) + at(0), 'the map edge 100% stays in range');
+  assert.equal(
+    map.cells[20 * 21 + 0],
+    at(0) + at(3) + at(0) + at(0),
+    'the map edge 100% stays in range',
+  );
   assert.deepEqual(report.domains.mobs.rows, 4);
   assert.equal(report.domains.mobs.skipped, 1, 'the one NPC with an unresolved field');
 });
 
 const storeNpcs = join(import.meta.dirname, '..', 'data', 'forever', 'store', 'npc.jsonl');
 
-test('a mob Wowhead lists at the "??" placeholder level takes the level QuestieDB gives it; one no source levels stays a placeholder', skipIf(existsSync(storeNpcs) ? false : 'no vetted store'), () => {
-  const wanted = new Set([7846, 15204, 221204, 242605]);
-  const records = readFileSync(storeNpcs, 'utf8').split('\n').filter((l) => wanted.has(Number(l.slice(6, l.indexOf(','))))).map((l) => JSON.parse(l));
-  assert.equal(records.length, 4);
-  for (const r of records) assert.equal(r.fields.level, 9999, `the store keeps Wowhead's placeholder for ${r.fields.name}`);
-  const { rows } = compileMobs(records);
-  const level = Object.fromEntries(rows.map((r) => [r[0], [r[1], r[2]]]));
-  assert.deepEqual(level[7846], [60, 60], 'Teremus the Devourer: QuestieDB 60');
-  assert.deepEqual(level[15204], [63, 63], 'High Marshal Whirlaxis: QuestieDB 63');
-  assert.deepEqual(level[221204], [9999, 9999], 'Ylanthrius: no source gives a level');
-  assert.deepEqual(level[242605], [9999, 9999], 'The Creature: QuestieDB gives a level (1) but no minimum, so its range stays the placeholder');
-});
+test(
+  'a mob Wowhead lists at the "??" placeholder level takes the level QuestieDB gives it; one no source levels stays a placeholder',
+  skipIf(existsSync(storeNpcs) ? false : 'no vetted store'),
+  () => {
+    const wanted = new Set([7846, 15204, 221204, 242605]);
+    const records = readFileSync(storeNpcs, 'utf8')
+      .split('\n')
+      .filter((l) => wanted.has(Number(l.slice(6, l.indexOf(',')))))
+      .map((l) => JSON.parse(l));
+    assert.equal(records.length, 4);
+    for (const r of records)
+      assert.equal(
+        r.fields.level,
+        9999,
+        `the store keeps Wowhead's placeholder for ${r.fields.name}`,
+      );
+    const { rows } = compileMobs(records);
+    const level = Object.fromEntries(rows.map((r) => [r[0], [r[1], r[2]]]));
+    assert.deepEqual(level[7846], [60, 60], 'Teremus the Devourer: QuestieDB 60');
+    assert.deepEqual(level[15204], [63, 63], 'High Marshal Whirlaxis: QuestieDB 63');
+    assert.deepEqual(level[221204], [9999, 9999], 'Ylanthrius: no source gives a level');
+    assert.deepEqual(
+      level[242605],
+      [9999, 9999],
+      'The Creature: QuestieDB gives a level (1) but no minimum, so its range stays the placeholder',
+    );
+  },
+);
 
-test('a summoned ward of any rank ("Healing Ward IV") is no standing mob', skipIf(existsSync(storeNpcs) ? false : 'no vetted store'), () => {
-  const ward = readFileSync(storeNpcs, 'utf8').split('\n').filter((l) => l.startsWith('{"id":3844,')).map((l) => JSON.parse(l));
-  assert.equal(ward[0]?.fields.name, 'Healing Ward IV');
-  assert.ok(ward[0].fields.spawns.length > 0, 'Wowhead lists spawn points for the ward');
-  const spells = join(storeNpcs, '..', 'spell.jsonl');
-  const summons = summonNames(readFileSync(spells, 'utf8').split('\n').filter((l) => l.startsWith('{"id":6274,')).map((l) => JSON.parse(l)));
-  assert.ok(summons.has('Healing Ward'), 'the store\'s spell 6274 summons a Healing Ward');
-  assert.deepEqual(compileMobs(ward, { summons }).rows, []);
-});
+test(
+  'a summoned ward of any rank ("Healing Ward IV") is no standing mob',
+  skipIf(existsSync(storeNpcs) ? false : 'no vetted store'),
+  () => {
+    const ward = readFileSync(storeNpcs, 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('{"id":3844,'))
+      .map((l) => JSON.parse(l));
+    assert.equal(ward[0]?.fields.name, 'Healing Ward IV');
+    assert.ok(ward[0].fields.spawns.length > 0, 'Wowhead lists spawn points for the ward');
+    const spells = join(storeNpcs, '..', 'spell.jsonl');
+    const summons = summonNames(
+      readFileSync(spells, 'utf8')
+        .split('\n')
+        .filter((l) => l.startsWith('{"id":6274,'))
+        .map((l) => JSON.parse(l)),
+    );
+    assert.ok(summons.has('Healing Ward'), "the store's spell 6274 summons a Healing Ward");
+    assert.deepEqual(compileMobs(ward, { summons }).rows, []);
+  },
+);
 
 test('a creature new in Forever stands where it was seen, for the quest database lists places players met it, not its spawns', () => {
   const at = (x, y) => ({ uiMapId: 1443, x, y });
   const walk = Array.from({ length: 9 }, (_, i) => at(10 + i / 2, 50));
-  assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], walk, { firstseenpatch: 16001 }), ['1443:10,50', '1443:12,50']);
-  assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], [at(11, 50)], { firstseenpatch: 16001 }), ['1443:11,50'], 'one place and every sighting near it is one creature');
-  assert.deepEqual(stands(0, [at(10, 50), at(20, 50)], [at(11, 50)], { firstseenpatch: 16001 }), ['1443:10,50', '1443:20,50'], 'one place and a sighting far from it are the sightings');
-  assert.equal(stands(0, [at(10, 50), at(12, 50)], walk).length, 9, 'a creature of Classic stands at its spawns');
+  assert.deepEqual(stands(0, [at(10, 50), at(12, 50)], walk, { firstseenpatch: 16001 }), [
+    '1443:10,50',
+    '1443:12,50',
+  ]);
+  assert.deepEqual(
+    stands(0, [at(10, 50), at(12, 50)], [at(11, 50)], { firstseenpatch: 16001 }),
+    ['1443:11,50'],
+    'one place and every sighting near it is one creature',
+  );
+  assert.deepEqual(
+    stands(0, [at(10, 50), at(20, 50)], [at(11, 50)], { firstseenpatch: 16001 }),
+    ['1443:10,50', '1443:20,50'],
+    'one place and a sighting far from it are the sightings',
+  );
+  assert.equal(
+    stands(0, [at(10, 50), at(12, 50)], walk).length,
+    9,
+    'a creature of Classic stands at its spawns',
+  );
 });
 
 const npcStore = join(defaultStoreDir, 'npc.jsonl');
 
-test('the store\'s camps stand as full as they spawn, and its lone wanderers once', skipIf(existsSync(npcStore) ? false : 'no vetted store'), () => {
-  const records = readFileSync(npcStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => [3376, 3377, 3378, 216931, 13602, 276246, 1095, 5622].includes(r.id));
-  const { maps, rows } = compileMobs(records, { absent: readAbsentMobs(), alone: readLoneMobs() });
-  const standing = (id, map = 1413) => Object.values(maps[map].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[map].ids.indexOf(id) + 1]).length;
-  assert.deepEqual([3376, 3377, 3378].map((id) => standing(id)), [16, 17, 10], "Bael'dun Keep's soldiers (two of 17 share a tenth of a percent), riflemen and officers");
-  assert.deepEqual([standing(1095, 1434), standing(5622, 1435), standing(276246, 1431)], [1, 1, 1], 'a Venture Co. Workboss and Ongeku at their one spawn, the Mistmantle Prowler once');
-  assert.deepEqual(rows.map((r) => r[0]), [1095, 3376, 3377, 3378, 5622, 276246], 'the Greench, one creature that walks the snowfield during an event, stands nowhere');
-});
+test(
+  "the store's camps stand as full as they spawn, and its lone wanderers once",
+  skipIf(existsSync(npcStore) ? false : 'no vetted store'),
+  () => {
+    const records = readFileSync(npcStore, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+      .filter((r) => [3376, 3377, 3378, 216931, 13602, 276246, 1095, 5622].includes(r.id));
+    const { maps, rows } = compileMobs(records, {
+      absent: readAbsentMobs(),
+      alone: readLoneMobs(),
+    });
+    const standing = (id, map = 1413) =>
+      Object.values(maps[map].cells)
+        .join('')
+        .match(/..../g)
+        .filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[map].ids.indexOf(id) + 1]).length;
+    assert.deepEqual(
+      [3376, 3377, 3378].map((id) => standing(id)),
+      [16, 17, 10],
+      "Bael'dun Keep's soldiers (two of 17 share a tenth of a percent), riflemen and officers",
+    );
+    assert.deepEqual(
+      [standing(1095, 1434), standing(5622, 1435), standing(276246, 1431)],
+      [1, 1, 1],
+      'a Venture Co. Workboss and Ongeku at their one spawn, the Mistmantle Prowler once',
+    );
+    assert.deepEqual(
+      rows.map((r) => r[0]),
+      [1095, 3376, 3377, 3378, 5622, 276246],
+      'the Greench, one creature that walks the snowfield during an event, stands nowhere',
+    );
+  },
+);
 
-const ONE_CREATURE = { 3472: 1413, 248755: 1421, 253177: 1443, 254040: 2652, 255597: 1435, 258048: 2548, 258963: 2548, 259057: 2548, 260235: 2548, 262119: 1413, 266508: 1419 };
-const YARDS = { 1413: [10133, 6756], 1419: [3350, 2233], 1421: [4200, 2800], 1431: [2700, 1800], 1435: [2294, 1529], 1443: [4496, 2998], 2548: [4850, 3233], 2652: [2050, 1367] };
+const ONE_CREATURE = {
+  3472: 1413,
+  248755: 1421,
+  253177: 1443,
+  254040: 2652,
+  255597: 1435,
+  258048: 2548,
+  258963: 2548,
+  259057: 2548,
+  260235: 2548,
+  262119: 1413,
+  266508: 1419,
+};
+const YARDS = {
+  1413: [10133, 6756],
+  1419: [3350, 2233],
+  1421: [4200, 2800],
+  1431: [2700, 1800],
+  1435: [2294, 1529],
+  1443: [4496, 2998],
+  2548: [4850, 3233],
+  2652: [2050, 1367],
+};
 
-test('one ordinary creature the store lists at many points stands once, so no camp counts it twice', skipIf(existsSync(npcStore) ? false : 'no vetted store'), () => {
-  const ids = [...Object.keys(ONE_CREATURE).map(Number), 211200];
-  const records = readFileSync(npcStore, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => ids.includes(r.id));
-  const sizeOf = (uiMapId) => YARDS[uiMapId] && { width: YARDS[uiMapId][0], height: YARDS[uiMapId][1] };
-  const { maps, rows } = compileMobs(records, { absent: readAbsentMobs(), alone: readLoneMobs(), sizeOf });
-  const standing = (id, map) => Object.values(maps[map].cells).join('').match(/..../g).filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[map].ids.indexOf(id) + 1]).length;
-  assert.deepEqual(records.filter((r) => r.fields.spawns.length < 5).map((r) => r.id), [], 'each is listed at 5 or more points');
-  assert.deepEqual(Object.fromEntries(Object.entries(ONE_CREATURE).map(([id, map]) => [id, standing(Number(id), map)])),
-    Object.fromEntries(Object.keys(ONE_CREATURE).map((id) => [id, 1])), 'Washte Pawne, Trapclaw, Corporal Adamore and the escorted and quest-giving NPCs');
-  assert.equal(rows.some((r) => r[0] === 211200), false, 'Agon, whom only a player under Eyes of the Owl sees, stands nowhere');
-});
+test(
+  'one ordinary creature the store lists at many points stands once, so no camp counts it twice',
+  skipIf(existsSync(npcStore) ? false : 'no vetted store'),
+  () => {
+    const ids = [...Object.keys(ONE_CREATURE).map(Number), 211200];
+    const records = readFileSync(npcStore, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+      .filter((r) => ids.includes(r.id));
+    const sizeOf = (uiMapId) =>
+      YARDS[uiMapId] && { width: YARDS[uiMapId][0], height: YARDS[uiMapId][1] };
+    const { maps, rows } = compileMobs(records, {
+      absent: readAbsentMobs(),
+      alone: readLoneMobs(),
+      sizeOf,
+    });
+    const standing = (id, map) =>
+      Object.values(maps[map].cells)
+        .join('')
+        .match(/..../g)
+        .filter((c) => c.slice(0, 2) === DIGITS[0] + DIGITS[maps[map].ids.indexOf(id) + 1]).length;
+    assert.deepEqual(
+      records.filter((r) => r.fields.spawns.length < 5).map((r) => r.id),
+      [],
+      'each is listed at 5 or more points',
+    );
+    assert.deepEqual(
+      Object.fromEntries(
+        Object.entries(ONE_CREATURE).map(([id, map]) => [id, standing(Number(id), map)]),
+      ),
+      Object.fromEntries(Object.keys(ONE_CREATURE).map((id) => [id, 1])),
+      'Washte Pawne, Trapclaw, Corporal Adamore and the escorted and quest-giving NPCs',
+    );
+    assert.equal(
+      rows.some((r) => r[0] === 211200),
+      false,
+      'Agon, whom only a player under Eyes of the Owl sees, stands nowhere',
+    );
+  },
+);

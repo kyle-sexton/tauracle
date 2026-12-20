@@ -37,7 +37,6 @@ end
 function FlightTimer:Start(flight)
   self.flight = flight
   self.frame = self.frame or build()
-  -- Under the step frame, in the arrow's place (Display/Arrow.lua hides the arrow on a taxi), unless the player moved it.
   local line = ns.RouteLine and ns.RouteLine.frame
   if line and line:IsShown() and not self.frame:IsUserPlaced() then
     self.frame:ClearAllPoints()

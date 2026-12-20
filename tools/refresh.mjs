@@ -16,7 +16,16 @@ import { textHash } from './guide-text.mjs';
 import { pickResearch } from './plan.mjs';
 import { guideHash } from './route.mjs';
 import { installedVersions } from './vendor.mjs';
-import { LIMITS, fetchPage as webFetch, liveOptions, retryBusy, slug, webLimits, withLock, writeAtomic } from './web.mjs';
+import {
+  LIMITS,
+  fetchPage as webFetch,
+  liveOptions,
+  retryBusy,
+  slug,
+  webLimits,
+  withLock,
+  writeAtomic,
+} from './web.mjs';
 
 const DAY = 86400000;
 
@@ -44,7 +53,12 @@ function specStates(ctx, ledger) {
     const picked = pickResearch(s, ctx);
     const was = recorded.get(specKey(s));
     const old = ctx.now() - Date.parse(picked.research.asOf) > DAY;
-    return { spec: s, picked, lastAttempt: was?.lastAttempt ?? null, due: old && was?.lastAttempt !== today(ctx.now) };
+    return {
+      spec: s,
+      picked,
+      lastAttempt: was?.lastAttempt ?? null,
+      due: old && was?.lastAttempt !== today(ctx.now),
+    };
   });
 }
 
@@ -54,15 +68,28 @@ export function checkDue(ctx) {
   const lines = [];
   const recorded = new Map((ledger.sources ?? []).map((s) => [s.id, s.version]));
   for (const s of installedVersions(ctx.addonsDir)) {
-    if (recorded.get(s.id) !== s.version) lines.push(`source=${s.id} recorded=${recorded.get(s.id) ?? 'none'} installed=${s.version}`);
+    if (recorded.get(s.id) !== s.version)
+      lines.push(`source=${s.id} recorded=${recorded.get(s.id) ?? 'none'} installed=${s.version}`);
   }
   const rxp = guideHash(join(ctx.addonsDir, 'RXPGuides'));
   const routeDue = ledger.rxp?.version !== rxp.version || ledger.rxp?.hash !== rxp.hash;
-  if (routeDue) lines.push(`route recorded=${ledger.rxp?.version ?? 'none'}/${ledger.rxp?.hash ?? 'none'} installed=${rxp.version}/${rxp.hash}`);
+  if (routeDue)
+    lines.push(
+      `route recorded=${ledger.rxp?.version ?? 'none'}/${ledger.rxp?.hash ?? 'none'} installed=${rxp.version}/${rxp.hash}`,
+    );
   const research = specStates(ctx, ledger).filter((s) => s.due);
-  for (const s of research) lines.push(`research=${basename(s.spec.research)} asOf=${s.picked.research.asOf} from=${s.picked.from}`);
-  const due = [lines.some((l) => l.startsWith('source=')) && 'sources', routeDue && 'route', research.length > 0 && 'research'].filter(Boolean);
-  const stale = ledger.lastRun ? Math.floor((ctx.now() - Date.parse(ledger.lastRun)) / 3600000) : null;
+  for (const s of research)
+    lines.push(
+      `research=${basename(s.spec.research)} asOf=${s.picked.research.asOf} from=${s.picked.from}`,
+    );
+  const due = [
+    lines.some((l) => l.startsWith('source=')) && 'sources',
+    routeDue && 'route',
+    research.length > 0 && 'research',
+  ].filter(Boolean);
+  const stale = ledger.lastRun
+    ? Math.floor((ctx.now() - Date.parse(ledger.lastRun)) / 3600000)
+    : null;
   return { due, stale, lines };
 }
 
@@ -78,13 +105,21 @@ export async function record(ctx, { installed = true } = {}) {
   return withLock(ctx.ledgerPath, async () => {
     const ledger = readLedger(ctx.ledgerPath);
     const states = specStates(ctx, ledger).map((s) => ({
-      classId: s.spec.classId, specId: s.spec.specId, asOf: s.picked.research.asOf, lastAttempt: s.due ? today(ctx.now) : s.lastAttempt,
+      classId: s.spec.classId,
+      specId: s.spec.specId,
+      asOf: s.picked.research.asOf,
+      lastAttempt: s.due ? today(ctx.now) : s.lastAttempt,
     }));
     const was = new Map((ledger.sources ?? []).map((s) => [s.id, s.version]));
-    const seen = installed ? {
-      sources: installedVersions(ctx.addonsDir).map((s) => ({ ...s, changed: was.get(s.id) !== s.version })),
-      rxp: guideHash(join(ctx.addonsDir, 'RXPGuides')),
-    } : {};
+    const seen = installed
+      ? {
+          sources: installedVersions(ctx.addonsDir).map((s) => ({
+            ...s,
+            changed: was.get(s.id) !== s.version,
+          })),
+          rxp: guideHash(join(ctx.addonsDir, 'RXPGuides')),
+        }
+      : {};
     const next = { ...ledger, lastRun: ctx.now().toISOString(), ...seen, specs: states };
     writeAtomic(ctx.ledgerPath, `${JSON.stringify(next, null, 2)}\n`);
     return next;
@@ -120,14 +155,25 @@ function cacheEntry(ctx, url) {
   const body = split < 0 ? '' : text.slice(split + 2);
   const field = (name) => new RegExp(`^${name}: (.+)$`, 'm').exec(head)?.[1];
   const recorded = field('textHash');
-  return { via: field('via'), fetchedAt: field('fetchedAt') ?? '', body, get textHash() { return recorded ?? textHash(body); } };
+  return {
+    via: field('via'),
+    fetchedAt: field('fetchedAt') ?? '',
+    body,
+    get textHash() {
+      return recorded ?? textHash(body);
+    },
+  };
 }
 
 /** True when the host has cached pages and every one came through firecrawl. */
 function firecrawlHost(ctx, host, memo) {
   if (!memo.has(host)) {
     const dir = join(ctx.cacheRoot, host);
-    const vias = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => /^via: (.+)$/m.exec(readFileSync(join(dir, f), 'utf8'))?.[1]) : [];
+    const vias = existsSync(dir)
+      ? readdirSync(dir)
+          .filter((f) => f.endsWith('.md'))
+          .map((f) => /^via: (.+)$/m.exec(readFileSync(join(dir, f), 'utf8'))?.[1])
+      : [];
     memo.set(host, vias.length > 0 && vias.every((v) => v === 'firecrawl'));
   }
   return memo.get(host);
@@ -141,7 +187,10 @@ export function researchTargets(ctx) {
   const ledger = readLedger(ctx.ledgerPath);
   const byUrl = new Map();
   for (const s of specStates(ctx, ledger).filter((x) => x.due)) {
-    const file = s.picked.from === 'live' ? `data/live/research/${basename(s.spec.research)}` : s.spec.research;
+    const file =
+      s.picked.from === 'live'
+        ? `data/live/research/${basename(s.spec.research)}`
+        : s.spec.research;
     for (const src of s.picked.research.sources) {
       if (!/^https:\/\//.test(src.url)) continue;
       const t = byUrl.get(src.url) ?? { url: src.url, files: [], cache: cacheEntry(ctx, src.url) };
@@ -150,14 +199,24 @@ export function researchTargets(ctx) {
     }
   }
   const memo = new Map();
-  const viaFirecrawl = (t) => (t.cache ? t.cache.via === 'firecrawl' : firecrawlHost(ctx, slug(t.url).host, memo));
+  const viaFirecrawl = (t) =>
+    t.cache ? t.cache.via === 'firecrawl' : firecrawlHost(ctx, slug(t.url).host, memo);
   const all = [...byUrl.values()];
   const plain = all.filter((t) => !viaFirecrawl(t));
-  const firecrawl = all.filter(viaFirecrawl).sort((a, b) => (a.cache?.fetchedAt ?? '').localeCompare(b.cache?.fetchedAt ?? ''));
+  const firecrawl = all
+    .filter(viaFirecrawl)
+    .sort((a, b) => (a.cache?.fetchedAt ?? '').localeCompare(b.cache?.fetchedAt ?? ''));
   const web = ledger.web ?? {};
   const cap = (ctx.limits ?? LIMITS).dailyCap;
-  const left = cap == null ? Infinity : Math.max(0, cap - (web.day === today(ctx.now) ? web.creditsToday ?? 0 : 0));
-  return { plain, rotation: firecrawl.slice(0, left), deferred: Math.max(0, firecrawl.length - left) };
+  const left =
+    cap == null
+      ? Infinity
+      : Math.max(0, cap - (web.day === today(ctx.now) ? (web.creditsToday ?? 0) : 0));
+  return {
+    plain,
+    rotation: firecrawl.slice(0, left),
+    deferred: Math.max(0, firecrawl.length - left),
+  };
 }
 
 /** The fetchPage error codes that say no further credit will be given today. */
@@ -166,17 +225,37 @@ const NO_CREDIT = new Set(['FLOOR', 'DAILY_CAP', 'RESEARCH_BUDGET', 'CREDIT_CHEC
 /** Fetches the targets (web.mjs, at most half a day old so every nightly run reads them, daily budget) and reports per page { url, files, via, changed, error };
  *  changed means the page's guide text (guide-text.mjs textHash) differs, not its markup, ads or timestamps.
  *  A page that fails leaves the others to be read; only a refused credit stops the rotation. A dry run lists the targets without fetching. */
-export async function refreshResearch(ctx, { fetchPage = webFetch, fetchOptions = {}, dryRun = false } = {}) {
+export async function refreshResearch(
+  ctx,
+  { fetchPage = webFetch, fetchOptions = {}, dryRun = false } = {},
+) {
   const { plain, rotation } = researchTargets(ctx);
   const results = [];
-  for (const [kind, list] of [['plain', plain], ['firecrawl', rotation]]) {
+  for (const [kind, list] of [
+    ['plain', plain],
+    ['firecrawl', rotation],
+  ]) {
     for (const t of list) {
-      if (dryRun) { results.push({ url: t.url, files: t.files, via: `planned-${kind}`, changed: null }); continue; }
+      if (dryRun) {
+        results.push({ url: t.url, files: t.files, via: `planned-${kind}`, changed: null });
+        continue;
+      }
       try {
         const page = await fetchPage(t.url, { ...fetchOptions, maxAgeDays: 0.5, budget: 'daily' });
-        results.push({ url: t.url, files: t.files, via: page.via, changed: cacheEntry(ctx, t.url)?.textHash !== t.cache?.textHash });
+        results.push({
+          url: t.url,
+          files: t.files,
+          via: page.via,
+          changed: cacheEntry(ctx, t.url)?.textHash !== t.cache?.textHash,
+        });
       } catch (error) {
-        results.push({ url: t.url, files: t.files, via: 'error', changed: null, error: error.message });
+        results.push({
+          url: t.url,
+          files: t.files,
+          via: 'error',
+          changed: null,
+          error: error.message,
+        });
         if (NO_CREDIT.has(error.code)) break;
       }
     }
@@ -194,7 +273,9 @@ export function localConfig() {
 export function liveContext(flags = {}) {
   return {
     limits: webLimits(localConfig()),
-    get addonsDir() { return flags.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns'); },
+    get addonsDir() {
+      return flags.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns');
+    },
     ledgerPath: flags.ledger ?? join(repoRoot, 'data', 'refresh.json'),
     specsPath: flags.specs ?? join(repoRoot, 'data', 'specs.json'),
     repo: repoRoot,
@@ -207,8 +288,14 @@ export function liveContext(flags = {}) {
 if (import.meta.main) {
   const { values: v } = parseArgs({
     options: {
-      check: { type: 'boolean' }, record: { type: 'boolean' }, research: { type: 'boolean' }, promote: { type: 'boolean' },
-      'dry-run': { type: 'boolean' }, addons: { type: 'string' }, ledger: { type: 'string' }, specs: { type: 'string' },
+      check: { type: 'boolean' },
+      record: { type: 'boolean' },
+      research: { type: 'boolean' },
+      promote: { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+      addons: { type: 'string' },
+      ledger: { type: 'string' },
+      specs: { type: 'string' },
     },
   });
   if (v.promote) {
@@ -217,20 +304,34 @@ if (import.meta.main) {
     console.log(`promoted ${copied.length}; review and commit them in an attended session`);
   } else if (v.record) {
     const r = await record(liveContext(v));
-    console.log(`lastRun=${r.lastRun} sources=${r.sources.map((s) => `${s.id}:${s.version}`).join(',')} rxp=${r.rxp.version}/${r.rxp.hash} specs=${r.specs.length}`);
+    console.log(
+      `lastRun=${r.lastRun} sources=${r.sources.map((s) => `${s.id}:${s.version}`).join(',')} rxp=${r.rxp.version}/${r.rxp.hash} specs=${r.specs.length}`,
+    );
   } else if (v.research) {
     const ctx = liveContext(v);
     const { deferred } = researchTargets(ctx);
-    const results = await refreshResearch(ctx, { fetchOptions: liveOptions(localConfig()), dryRun: v['dry-run'] === true });
+    const results = await refreshResearch(ctx, {
+      fetchOptions: liveOptions(localConfig()),
+      dryRun: v['dry-run'] === true,
+    });
     for (const r of results) {
-      const page = r.via.startsWith('planned') || r.via === 'error' ? '' : ` cache=${join(ctx.cacheRoot, slug(r.url).host, slug(r.url).name)}`;
-      console.log(`url=${r.url} via=${r.via} changed=${r.changed ?? '-'} files=${r.files.join(',')}${page}${r.error ? ` error=${r.error}` : ''}`);
+      const page =
+        r.via.startsWith('planned') || r.via === 'error'
+          ? ''
+          : ` cache=${join(ctx.cacheRoot, slug(r.url).host, slug(r.url).name)}`;
+      console.log(
+        `url=${r.url} via=${r.via} changed=${r.changed ?? '-'} files=${r.files.join(',')}${page}${r.error ? ` error=${r.error}` : ''}`,
+      );
     }
-    console.log(`pages=${results.length} changed=${results.filter((r) => r.changed).length} deferred=${deferred}`);
+    console.log(
+      `pages=${results.length} changed=${results.filter((r) => r.changed).length} deferred=${deferred}`,
+    );
   } else if (v.check) {
     for (const line of formatCheck(checkDue(liveContext(v)))) console.log(line);
   } else {
-    console.error('usage: node tools/refresh.mjs --check | --record | --research [--dry-run] | --promote');
+    console.error(
+      'usage: node tools/refresh.mjs --check | --record | --research [--dry-run] | --promote',
+    );
     process.exitCode = 1;
   }
 }

@@ -135,9 +135,6 @@ describe("Quest display filters", function()
 end)
 
 describe("Quest XP", function()
-  -- Turok's turn-ins, "Experience gained" in his chat log (12/3 to 12/4, 2026), at level 26 before the 22:57:50 level-up
-  -- and 27 after; base XP and quest level from QuestieDB's Forever QuestXP rows.
-  -- { chat log time, quest, quest level, player level, base, experience gained }
   local measured = {
     { "12/3 18:24:11", "6441 Satyr Horns", 26, 26, 2100, 2100 },
     { "12/3 21:08:13", "30 Trial of the Sea Lion", 16, 26, 880, 440 },
@@ -157,13 +154,10 @@ describe("Quest XP", function()
     end)
   end
 
-  -- Dungeon quests paid about 2.38x their row (Amongst the Ruins 6921, q27 at 27, 12/4 01:03:23: 6550; Baron Aquanis
-  -- 6922, q30 at 27, 12/4 01:03:38: 7250). Two samples from one run: not modelled (D44), so the row is what shows.
   it("gives a dungeon quest its row's XP until more turn-ins confirm a dungeon multiplier", function()
     expect({ Rules.Xp(2750, 27, 27), Rules.Xp(3050, 30, 27) }).to_equal({ 2750, 3050 })
   end)
 
-  -- Installed Questie QuestieXP.lua:67-77: "On Forever the fractions are 100% 80% 60% 50%".
   it("steps down to 80% and 60% and never below 50% as the quest falls behind the player", function()
     expect({ Rules.Xp(1000, 20, 25), Rules.Xp(1000, 20, 26), Rules.Xp(1000, 20, 27), Rules.Xp(1000, 20, 28), Rules.Xp(1000, 5, 40) })
       .to_equal({ 1000, 800, 600, 500, 500 })
@@ -171,7 +165,6 @@ describe("Quest XP", function()
 
   it("gives nothing at the level cap or without a base", function()
     expect({ Rules.Xp(875, 12, 60), Rules.Xp(nil, 12, 10), Rules.Xp(875, 12, 59, 59) }).to_equal({ 0, 0, 0 })
-    -- 1430 base above 1000 rounds to 50: 1450.
     expect(Rules.Xp(1430, 30, 30)).to_equal(1450)
   end)
 end)
@@ -257,8 +250,6 @@ describe("Quest log triage", function()
       .to_equal({ "abandon", "low xp (400), off the route, too little for the time" })
   end)
 
-  -- Owner rule: any quest the triage would abandon (grey, low xp, off the route) whose open objectives or turn-in lie
-  -- on the way of the next route steps is kept, with that reason; partial progress shows in the reason.
   local splintertree = { level = 28, greenRange = 8, needed = 30000 }
   local ON_THE_WAY = {
     { "grey, objectives on the route (Naga at the Zoram Strand, Ashenvale, Horde)",

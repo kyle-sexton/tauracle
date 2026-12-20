@@ -57,8 +57,6 @@ api.InCombat = function() return game.inCombat end
 api.PlayerLevel = function() return game.level end
 api.PlayerClassId = function() return 11 end
 api.PlayerClass = function() return "DRUID" end
--- The bar roles the plan carries, for the druid's page labels ("Cat Form bar 1"); no BarLayout is loaded, so no
--- macro slots come from them.
 ns.GeneratedPlan = { barRoles = __roles }
 api.KnowsSpell = function(id) return game.known[id] == true end
 api.SpellName = function(id) return NAMES[id] end
@@ -121,11 +119,8 @@ api.PlaceMacro = function(name, slot)
   return true
 end
 api.BagConsumables = function() return game.bags or {} end
--- An item's icon file id; 134400 (the question mark) while the item is not loaded, as the game gives it.
 api.ItemIcon = function(id) return (game.itemIcons or {})[id] or 134400 end
--- A spell's icon file id, nil while a test gives none.
 api.SpellIcon = function(id) return (game.spellIcons or {})[id] end
--- Health and mana out of 100; half of each unless a test sets them.
 api.PlayerHealth = function() return game.health or 50, 100, false end
 api.PlayerMana = function() return game.mana or 50, game.maxMana or 100, false end
 api.BindingAction = function(key) return game.bindings[key] or "" end
@@ -265,9 +260,6 @@ describe("Combat setup templates", function()
     expect(diff.full[1]).to_equal("TAUR_B")
   end)
 
-  -- Each class's label for button `page` of pages 1 to 10 (slot (page - 1) * 12 + page), its pages read from
-  -- data/research/bar-roles.json: pages 1 and 3 to 6 are every class's, 7 to 10 the class's own form, stance or
-  -- stealth pages, and a page the class does not list (no shadowform page for the priest) a neutral one.
   local SHARED = { "Main bar 1", "Bar page 2 button 2", "Bar 4 button 3", "Bar 5 button 4", "Bar 3 button 5", "Bar 2 button 6" }
   local NONE = { "Bar page 7 button 7", "Bar page 8 button 8", "Bar page 9 button 9", "Bar page 10 button 10" }
   local LABELS = {
@@ -388,7 +380,6 @@ describe("Combat setup templates", function()
     expect(out.changed).to_equal({ "BUTTON4" })
   end)
 
-  -- Each loot CVar x whether the setup changed it x whether the player changed it since.
   local WAS, SET, PLAYER = { autoLootDefault = "0", SoftTargetInteract = "1" }, { autoLootDefault = "1", SoftTargetInteract = "3" },
     { autoLootDefault = "0", SoftTargetInteract = "2" }
   for _, name in ipairs({ "autoLootDefault", "SoftTargetInteract" }) do
@@ -434,10 +425,8 @@ describe("Combat setup templates", function()
     local eat = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}"
     expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Tough Hunk of Bread\n/use [nocombat] Ice Cold Milk")
     env.missing = { food = 200, drink = 100 }
-    -- Two foods restore as much: the lower-level one.
     expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Freshly Baked Bread\n/use [nocombat] Refreshing Spring Water")
     env.missing = { food = 5000, drink = 5000 }
-    -- Nothing covers it: the strongest the character can use (Cured Ham Steak needs level 35).
     env.chosen = {}
     expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Freshly Baked Bread\n/use [nocombat] Ice Cold Milk")
     expect(env.chosen.drink.restore).to_equal(835.2)
@@ -453,10 +442,8 @@ describe("Combat setup templates", function()
       supplies = { food = { 4540, 787 }, drink = { 159, 1205 } } }
     local eat = "/use [nocombat] {?food:4540}\n/use [nocombat] {?drink:159}"
     expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Slitherskin Mackerel\n/use [nocombat] Melon Juice")
-    -- The client gave no use spell: the vendored list still names the mackerel.
     items[1].spell = nil
     expect(CS.Resolve(eat, env)).to_equal("/use [nocombat] Slitherskin Mackerel\n/use [nocombat] Melon Juice")
-    -- A potion or bandage is never food or drink.
     table.remove(items, 1)
     table.remove(items, 1)
     local body, why = CS.Resolve(eat, env)
@@ -482,12 +469,10 @@ describe("Combat setup templates", function()
     local icon, body = shown(true, true)
     expect(icon).to_equal("Spell_Holy_Renew")
     expect(body).to_equal(CS.NOTHING_TO_EAT)
-    -- The food's icon has not loaded: the macro's own bread, not the question mark.
     icons[4540] = nil
     expect(shown(false, false)).to_equal("INV_Misc_Food_11")
     env.itemIcon = nil
     expect(shown(true, false)).to_equal("INV_Misc_Food_11")
-    -- A macro with no food or drink keeps its own icon.
     expect(CS.Wanted({ { name = "TAUR_X", learnedAt = 1, icon = "INV_Potion_54", body = "/cast {1082}" } },
       { level = 22, known = function() return true end, spellName = api.SpellName })[1].icon).to_equal("INV_Potion_54")
   end)
@@ -519,7 +504,6 @@ describe("Combat setup templates", function()
     local body, icon = panic(bags, { [77001] = 2001, [2455] = 2002 })
     expect(body).to_equal("/use [mod:shift] Minor Mana Potion\n/use [nomod:shift] Forever Healing Draught")
     expect(icon).to_equal(2001)
-    -- Tooltips not read yet: the listed order, strongest first.
     body = panic({ { id = 118, name = "Minor Healing Potion", minLevel = 1 }, { id = 858, name = "Lesser Healing Potion", minLevel = 3 } })
     expect(body).to_equal("/use [nomod:shift] Lesser Healing Potion")
   end)
@@ -552,7 +536,6 @@ describe("Combat setup templates", function()
     expect(CS.BuyLine(listed, env)).to_equal("No healing potion in your bags: buy Healing Potion from Near By (50.0, 50.0).")
     env.here = { uiMapId = 3, x = 0.5, y = 0.5 }
     expect(CS.BuyLine(listed, env)).to_equal("No healing potion in your bags: buy Healing Potion; no vendor on this map sells it.")
-    -- Its only vendor is Alliance.
     env.level = 5
     expect(CS.BuyLine(listed, env)).to_equal("No healing potion in your bags: buy Lesser Healing Potion; no vendor in the data sells it (alchemists make it).")
     env.level = 2
@@ -809,7 +792,6 @@ describe("Each macro's mouse button", function()
     for i, c in ipairs(o.choices()) do values[i] = c.value end
     expect(values).to_equal({ "none", "BUTTON3", "BUTTON4", "BUTTON5" })
     expect(ns.Settings:Option("macroKeyTAUR_Builder").default).to_equal("none")
-    -- The menu lists a macro's key only for a plan that has the macro.
     ns.CombatSetupKeys({ { name = "TAUR_Other", key = "BUTTON4" } })
     expect(o.shown()).to_equal(true)
     expect(ns.Settings:Option("macroKeyTAUR_Other").shown()).to_equal(false)
@@ -899,8 +881,6 @@ describe("The bar layout's slots for each macro", function()
   end)
 end)
 
--- The pages a macro's page list takes: the main bar always, a form or stance page while the character knows one of its
--- spells (bar-roles.json: druid caster 1, Cat Form 7, Prowl 8, Bear Form 9 with Bear or Dire Bear Form; rogue Stealth 7).
 describe("The pages a macro's page list takes", function()
   local ALL = { "caster", "cat", "prowl", "bear" }
   for _, case in ipairs({
@@ -1422,7 +1402,6 @@ describe("The bars stay yours", function()
     local data = last("combat-setup").data
     expect(data.bindings).to_equal("BUTTON3=,BUTTON5=MOVEFORWARD")
     expect(reports[#reports][2]).to_equal("Key bindings put back: Middle mouse button, Side mouse button 5")
-    -- Set up again, then bind a key yourself: Undo leaves it and says so.
     CS:Offer("again")
     click("TauracleCombatSetup", "Set up")
     lootDialog():Hide()
@@ -1466,7 +1445,6 @@ describe("The bars stay yours", function()
     lootDialog():Hide()
   end)
 
-  -- Set up again (the bars too when they differ), answering the loot confirm when it shows.
   local function setUp(loot)
     setupDialog():Hide()
     lootDialog():Hide()
@@ -1474,7 +1452,6 @@ describe("The bars stay yours", function()
     if setupDialog().shown then click("TauracleCombatSetup", "Set up") end
     if lootDialog().shown then click("TauracleLootSettings", loot) end
   end
-  -- A /reload: the saved character table comes back as a copy, nothing else of this session.
   local function reload()
     local function copy(t)
       if type(t) ~= "table" then return t end
@@ -1485,7 +1462,6 @@ describe("The bars stay yours", function()
     TauracleCharacter = copy(TauracleCharacter)
   end
 
-  -- Which CVar the player changes after the setup (to SoftTargetInteract 2, autoLootDefault 0), x a reload between.
   for _, since in ipairs({ "none", "autoLootDefault", "SoftTargetInteract" }) do
     for _, reloaded in ipairs({ false, true }) do
       it(string.format("Undo puts back the loot settings the setup turned on (player changed %s since, reload %s)", since, tostring(reloaded)), function()
@@ -1511,7 +1487,6 @@ describe("The bars stay yours", function()
           expect(lines[#lines]).to_equal("Loot settings left as you changed them since: "
             .. (since == "autoLootDefault" and "Auto loot" or "Interact key"))
         end
-        -- Undone once: a second Undo has nothing left.
         CS:Undo()
         expect(reports[#reports][1]).to_equal("No setup to undo.")
       end)

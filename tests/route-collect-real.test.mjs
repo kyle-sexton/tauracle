@@ -8,19 +8,45 @@ import { skipIf } from './skip-if.mjs';
 const root = join(import.meta.dirname, '..');
 const at = (...p) => join(root, ...p);
 const routeFile = (faction) => at(`addon/Tauracle_Route${faction}/Route.lua`);
-const DATA = ['Begin.lua', 'Zones.lua', 'Quests.lua', 'End.lua'].map((f) => `addon/Tauracle_Data/${f}`);
+const DATA = ['Begin.lua', 'Zones.lua', 'Quests.lua', 'End.lua'].map(
+  (f) => `addon/Tauracle_Data/${f}`,
+);
 const FILES = [
-  'Core/Boot.lua', 'Core/Facade.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Map.lua', 'Core/ClientApi/Quests.lua',
-  'Core/ClientApi/Frames.lua', 'Core/Events.lua', 'Core/CombatQueue.lua', 'Kernel/Provenance.lua', 'Kernel/Journal.lua',
-  'Kernel/Plan.lua', 'Kernel/Settings.lua', 'Kernel/Features.lua', 'Adapters/Settings/Memory.lua', 'Features/Quests/Options.lua',
-  'Features/Route/Options.lua', 'Kernel/SourceRegistry.lua', 'Display/MapPins.lua', 'Display/RouteLine.lua', 'Display/Arrow.lua',
-  'Sources/Quests/Port.lua', 'Sources/TauracleData/Adapter.lua', 'Sources/TauracleData/Quests.lua',
-  'Features/Quests/Spots.lua', 'Features/Quests/Rules.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua',
-  'Features/Route/Guide.lua', 'Features/Route/Service.lua',
+  'Core/Boot.lua',
+  'Core/Facade.lua',
+  'Core/ClientApi/Base.lua',
+  'Core/ClientApi/Map.lua',
+  'Core/ClientApi/Quests.lua',
+  'Core/ClientApi/Frames.lua',
+  'Core/Events.lua',
+  'Core/CombatQueue.lua',
+  'Kernel/Provenance.lua',
+  'Kernel/Journal.lua',
+  'Kernel/Plan.lua',
+  'Kernel/Settings.lua',
+  'Kernel/Features.lua',
+  'Adapters/Settings/Memory.lua',
+  'Features/Quests/Options.lua',
+  'Features/Route/Options.lua',
+  'Kernel/SourceRegistry.lua',
+  'Display/MapPins.lua',
+  'Display/RouteLine.lua',
+  'Display/Arrow.lua',
+  'Sources/Quests/Port.lua',
+  'Sources/TauracleData/Adapter.lua',
+  'Sources/TauracleData/Quests.lua',
+  'Features/Quests/Spots.lua',
+  'Features/Quests/Rules.lua',
+  'Features/Route/Filter.lua',
+  'Features/Route/Port.lua',
+  'Features/Route/Guide.lua',
+  'Features/Route/Service.lua',
 ].map((f) => `addon/Tauracle/${f}`);
 const skip = (faction) => {
   const missing = [routeFile(faction), ...DATA.map((f) => at(f))].filter((f) => !existsSync(f));
-  return missing.length ? `missing ${missing.join(', ')} (node tools/route.mjs, node tools/data.mjs)` : false;
+  return missing.length
+    ? `missing ${missing.join(', ')} (node tools/route.mjs, node tools/data.mjs)`
+    : false;
 };
 
 const SETUP = String.raw`
@@ -107,10 +133,14 @@ async function serve(c) {
     await lua.doString('__addon_ns = {}');
     for (const file of [...DATA, ...FILES]) {
       lua.global.set('__src', readFileSync(at(file), 'utf8'));
-      await lua.doString(`assert(load(__src, ${JSON.stringify('@' + file)}))("Tauracle", __addon_ns)`);
+      await lua.doString(
+        `assert(load(__src, ${JSON.stringify(`@${file}`)}))("Tauracle", __addon_ns)`,
+      );
     }
     lua.global.set('__src', readFileSync(routeFile(c.faction), 'utf8'));
-    await lua.doString('local s = {}; assert(load(__src, "@Route.lua"))("Tauracle_Route", s); __route = s.GeneratedRoute; __src = nil');
+    await lua.doString(
+      'local s = {}; assert(load(__src, "@Route.lua"))("Tauracle_Route", s); __route = s.GeneratedRoute; __src = nil',
+    );
     await lua.doString(`__case = ${toLua(c)}`);
     await lua.doString(SETUP);
     return await globalAsJson(lua, '__result');
@@ -121,27 +151,68 @@ async function serve(c) {
 
 const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `[${JSON.stringify(k)}]=${toLua(x)}`).join(',')}}`;
-  return v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
+  if (v && typeof v === 'object')
+    return `{${Object.entries(v)
+      .map(([k, x]) => `[${JSON.stringify(k)}]=${toLua(x)}`)
+      .join(',')}}`;
+  return v === null || v === undefined
+    ? 'nil'
+    : typeof v === 'string'
+      ? JSON.stringify(v)
+      : String(v);
 };
 
-const near = (a, b) => a.uiMapId === b.uiMapId && Math.abs(a.x - b.x) < 0.001 && Math.abs(a.y - b.y) < 0.001;
-const sourceOf = (r, p) => r.sources.filter((s) => s.points.some((q) => near(p, q))).map((s) => s.name);
+const near = (a, b) =>
+  a.uiMapId === b.uiMapId && Math.abs(a.x - b.x) < 0.001 && Math.abs(a.y - b.y) < 0.001;
+const sourceOf = (r, p) =>
+  r.sources.filter((s) => s.points.some((q) => near(p, q))).map((s) => s.name);
 const DWARF = { faction: 'Alliance', race: 'Dwarf', class: 'WARRIOR', level: 12 };
 
-test('a .collect of Bear Meat aims at the bears and lists only them, though the player stands among the spiders', skipIf(skip('Alliance')), async () => {
-  const spider = { uiMapId: 1432, x: 0.462, y: 0.73 };
-  const r = await serve({ ...DWARF, quest: 418, done: [1], items: { 3172: 3, 3174: 3 }, step: '12-14 Loch Modan (Dwarf/Gnome)#47', stand: spider });
-  assert.deepEqual(sourceOf(r, spider), ['Spider Ichor']);
-  assert.ok(r.aim, 'no aim');
-  assert.deepEqual(sourceOf(r, r.aim), ['Bear Meat'], JSON.stringify(r.aim));
-  assert.ok(r.kills.includes('Elder Black Bear'), JSON.stringify(r.kills));
-  assert.deepEqual(r.kills.filter((k) => /Spider|Tarantula|Recluse/.test(k)), []);
-});
+test(
+  'a .collect of Bear Meat aims at the bears and lists only them, though the player stands among the spiders',
+  skipIf(skip('Alliance')),
+  async () => {
+    const spider = { uiMapId: 1432, x: 0.462, y: 0.73 };
+    const r = await serve({
+      ...DWARF,
+      quest: 418,
+      done: [1],
+      items: { 3172: 3, 3174: 3 },
+      step: '12-14 Loch Modan (Dwarf/Gnome)#47',
+      stand: spider,
+    });
+    assert.deepEqual(sourceOf(r, spider), ['Spider Ichor']);
+    assert.ok(r.aim, 'no aim');
+    assert.deepEqual(sourceOf(r, r.aim), ['Bear Meat'], JSON.stringify(r.aim));
+    assert.ok(r.kills.includes('Elder Black Bear'), JSON.stringify(r.kills));
+    assert.deepEqual(
+      r.kills.filter((k) => /Spider|Tarantula|Recluse/.test(k)),
+      [],
+    );
+  },
+);
 
-test('a vendor .collect tied to a quest lists none of the quest\'s mobs: 1-6 Durotar#93 names no Kul Tiras mob', skipIf(skip('Horde')), async () => {
-  const r = await serve({ faction: 'Horde', race: 'Orc', class: 'WARRIOR', level: 4, quest: 784, step: '1-6 Durotar#93', stand: { uiMapId: 1411, x: 0.5, y: 0.5 } });
-  assert.deepEqual(r.elements.filter((e) => e.kind === 'complete').map((e) => [e.questId, e.item]), [[784, 2901]]);
-  assert.ok(r.sources.some((s) => /Kul Tiras/.test(s.name)), JSON.stringify(r.sources.map((s) => s.name)));
-  assert.deepEqual(r.kills, []);
-});
+test(
+  "a vendor .collect tied to a quest lists none of the quest's mobs: 1-6 Durotar#93 names no Kul Tiras mob",
+  skipIf(skip('Horde')),
+  async () => {
+    const r = await serve({
+      faction: 'Horde',
+      race: 'Orc',
+      class: 'WARRIOR',
+      level: 4,
+      quest: 784,
+      step: '1-6 Durotar#93',
+      stand: { uiMapId: 1411, x: 0.5, y: 0.5 },
+    });
+    assert.deepEqual(
+      r.elements.filter((e) => e.kind === 'complete').map((e) => [e.questId, e.item]),
+      [[784, 2901]],
+    );
+    assert.ok(
+      r.sources.some((s) => /Kul Tiras/.test(s.name)),
+      JSON.stringify(r.sources.map((s) => s.name)),
+    );
+    assert.deepEqual(r.kills, []);
+  },
+);

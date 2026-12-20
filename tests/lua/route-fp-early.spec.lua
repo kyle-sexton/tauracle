@@ -16,7 +16,6 @@ local function stateWith(done)
   }
 end
 
--- `before` open quest steps (accepts 501..), then the guide's `.fp Freewind Post`, then one more quest step.
 local function route(before)
   local steps = {}
   for i = 1, before do

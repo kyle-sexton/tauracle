@@ -10,11 +10,16 @@ const inventory = buildInventory(join(fixtures, 'AddOns'), join(fixtures, 'WTF')
 const entry = (name) => inventory.find((e) => e.name === name);
 
 test('one entry per addon folder', () => {
-  assert.deepEqual(inventory.map((e) => e.name), ['AlphaHelper', 'BetaMap', 'GammaLib']);
+  assert.deepEqual(
+    inventory.map((e) => e.name),
+    ['AlphaHelper', 'BetaMap', 'GammaLib'],
+  );
 });
 
 test('each toc reports its Interface values and whether 16001 is among them', () => {
-  assert.deepEqual(entry('AlphaHelper').tocs, [{ file: 'AlphaHelper.toc', interfaces: [16001], has16001: true }]);
+  assert.deepEqual(entry('AlphaHelper').tocs, [
+    { file: 'AlphaHelper.toc', interfaces: [16001], has16001: true },
+  ]);
   assert.deepEqual(entry('BetaMap').tocs, [
     { file: 'BetaMap.toc', interfaces: [11507], has16001: false },
     { file: 'BetaMap_Mainline.toc', interfaces: [110200], has16001: false },
@@ -29,18 +34,33 @@ test('each toc reports its Interface values and whether 16001 is among them', ()
 
 test('license names the file and the first license it names, or none found', () => {
   assert.deepEqual(entry('AlphaHelper').license, { file: 'LICENSE.txt', name: 'MIT License' });
-  assert.deepEqual(entry('GammaLib').license, { file: 'LICENSE.md', name: 'GNU General Public License v3' });
+  assert.deepEqual(entry('GammaLib').license, {
+    file: 'LICENSE.md',
+    name: 'GNU General Public License v3',
+  });
   assert.equal(entry('BetaMap').license, 'none found');
 });
 
 test('per-character state comes from each AddOns.txt, matched without case, unlisted kept apart', () => {
-  assert.deepEqual(entry('AlphaHelper').characters, { 'TestRealm/Alicechar': 'enabled', 'TestRealm/Bobchar': 'disabled' });
-  assert.deepEqual(entry('BetaMap').characters, { 'TestRealm/Alicechar': 'disabled', 'TestRealm/Bobchar': 'not listed' });
-  assert.deepEqual(entry('GammaLib').characters, { 'TestRealm/Alicechar': 'not listed', 'TestRealm/Bobchar': 'not listed' });
+  assert.deepEqual(entry('AlphaHelper').characters, {
+    'TestRealm/Alicechar': 'enabled',
+    'TestRealm/Bobchar': 'disabled',
+  });
+  assert.deepEqual(entry('BetaMap').characters, {
+    'TestRealm/Alicechar': 'disabled',
+    'TestRealm/Bobchar': 'not listed',
+  });
+  assert.deepEqual(entry('GammaLib').characters, {
+    'TestRealm/Alicechar': 'not listed',
+    'TestRealm/Bobchar': 'not listed',
+  });
 });
 
 test('acting calls in loaded code are listed per addon; comments and strings are not calls', () => {
-  assert.deepEqual(entry('AlphaHelper').actingCalls, { found: true, hits: [{ file: 'Core.lua', line: 3, match: 'AcceptQuest' }] });
+  assert.deepEqual(entry('AlphaHelper').actingCalls, {
+    found: true,
+    hits: [{ file: 'Core.lua', line: 3, match: 'AcceptQuest' }],
+  });
   assert.deepEqual(entry('BetaMap').actingCalls, { found: false, hits: [] });
 });
 
@@ -77,7 +97,10 @@ test('a toc with a leading UTF-8 BOM still reads its first header line', (t) => 
   const wtf = join(dir, 'WTF');
   mkdirSync(join(addons, 'BomAddon'), { recursive: true });
   mkdirSync(wtf, { recursive: true });
-  writeFileSync(join(addons, 'BomAddon', 'BomAddon.toc'), '\uFEFF## Interface: 16001\n## Title: Bom Addon\n');
+  writeFileSync(
+    join(addons, 'BomAddon', 'BomAddon.toc'),
+    '\uFEFF## Interface: 16001\n## Title: Bom Addon\n',
+  );
   const [addon] = buildInventory(addons, wtf);
   assert.deepEqual(addon.tocs, [{ file: 'BomAddon.toc', interfaces: [16001], has16001: true }]);
   assert.equal(addon.title, 'Bom Addon');

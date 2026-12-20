@@ -21,9 +21,6 @@ api.InCombat = function() return false end
 TauracleJournal = nil
 ns.Journal:Init()
 
--- The game's quest log as C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestsOnMap return it: objective rows
--- { text, type, finished, numFulfilled, numRequired } with the progress written into the text ("Name: 3/8"), and
--- map rows { questID, x, y }. Quests from both factions and several classes.
 local log, objectives, onMap, mapId = {}, {}, {}, 1429
 C_QuestLog = {
   GetQuestObjectives = function(questId) return objectives[questId] end,
@@ -81,8 +78,6 @@ describe("ClientApi.QuestPoi", function()
 end)
 
 describe("The game's record of each quest in the log", function()
-  -- Each step changes the log, then scans; `want` is the stored record for `quest`, `journal` the quest-observed
-  -- entries the scan added.
   local steps = {
     { name = "stores a quest the first time it is in the log, progress cut from the text, with its map point",
       run = function()

@@ -8,9 +8,6 @@
 
 local ns = __addon_ns
 
--- A stand-in for LibQuestieDB (Questie's conventions: objectives = { creatures, objects, items, reputation,
--- killCredits, spells }, triggerEnd = { text, spawns }, spawns in 0-100 per area). Quest 9 has one objective of every
--- kind QuestieDB stores by id, then its event (go to the camp at 70, 70).
 local quests = {
   [9] = { name = "Old Claws", questLevel = 10, startedBy = { { 100 } }, finishedBy = { { 101 } },
     objectives = { { { 301 } }, { { 200 } }, { { 400 } }, { 69, 3000 }, { { { 301 }, 302 } }, { { 8000, "Cast it" } } },
@@ -51,8 +48,6 @@ local function kinds(q)
   return out
 end
 
--- The consensus kind of each objective an override names by id, the id QuestieDB knows it by, and the kind the port
--- gives it.
 local WINNERS = {
   { kind = "npc", id = 301, port = "creature" },
   { kind = "object", id = 200, port = "object" },
@@ -82,7 +77,6 @@ describe("QuestieDB port: an objectives override keeps QuestieDB's event objecti
   end)
 end)
 
--- Quests 77-79 exist only in the aggregated quest data; built into the index once, with quest 9 from QuestieDB.
 local ONLY = {
   [77] = { start = { kind = "npc", id = 310, name = "New Giver", points = { SILVERPINE } } },
   [78] = { start = { kind = "npc", id = 310, name = "New Giver", points = {} },

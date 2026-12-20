@@ -228,7 +228,6 @@ describe("MapPins dots and merged tooltips", function()
     local reused = r.used.quests[1]
     api.Library, api.CreateFrame, api.Global = library, createFrame, global
     expect(sizes).to_equal({ { 10, 10 }, { 8, 8 } })
-    -- The colour is the texture itself, never a tint of a game file whose colour channels may be dark.
     expect(look).to_equal({ { 0.2, 0.5, 1 }, true, false, true })
     expect(mask ~= nil and mask.calls.SetTexture).to_equal({ "Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE" })
     expect(reused == world or reused == minimap).to_equal(true)

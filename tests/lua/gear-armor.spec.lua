@@ -33,7 +33,6 @@ api.Now = function() return 1 end
 api.PlayerName = function() return "Turok" end
 api.InCombat = function() return false end
 
--- The compiled table tools/plan.mjs writes: class -> armor subclass id -> the level it becomes best.
 local SUBCLASS = { Cloth = 1, Leather = 2, Mail = 3, Plate = 4 }
 local best = {}
 for class, c in pairs(__bestArmor.classes) do
@@ -58,7 +57,6 @@ api.PlayerClassId = function() return classId end
 api.PlayerClass = function() return CLASS[classId] end
 api.PlayerLevel = function() return level end
 
--- Item id = armor subclass id: a chest of that type.
 local NAMES = { "Cloth", "Leather", "Mail", "Plate" }
 local function link(id) return "item:" .. id .. ":::::" end
 local function sub(l) return tonumber(l:match("item:(%d+)")) end
@@ -82,7 +80,6 @@ registry:Load()
 ns.Sources = registry
 local G = Tauracle.Gear
 
--- class -> the armor types that are its best at levels 1 and 39, and at 40 and 60.
 local CASES = {
   WARRIOR = { before = { "Cloth", "Leather", "Mail" }, after = { "Cloth", "Leather", "Mail", "Plate" } },
   PALADIN = { before = { "Cloth", "Leather", "Mail" }, after = { "Cloth", "Leather", "Mail", "Plate" } },

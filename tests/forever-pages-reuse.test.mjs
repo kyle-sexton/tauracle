@@ -8,20 +8,43 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runPages } from '../tools/forever/pages.mjs';
 
-const html = readFileSync(join(import.meta.dirname, 'fixtures', 'forever', 'wowhead-page', 'npc-157.html'), 'utf8').replace(/^--[^\n]*\n/, '');
-const row = (id) => ({ id, type: 'npc', source: 'wowhead-list', fields: { name: `npc ${id}`, envChange: 'updated' }, hash: `h${id}` });
+const html = readFileSync(
+  join(import.meta.dirname, 'fixtures', 'forever', 'wowhead-page', 'npc-157.html'),
+  'utf8',
+).replace(/^--[^\n]*\n/, '');
+const row = (id) => ({
+  id,
+  type: 'npc',
+  source: 'wowhead-list',
+  fields: { name: `npc ${id}`, envChange: 'updated' },
+  hash: `h${id}`,
+});
 
 function setup(t) {
   const out = mkdtempSync(join(tmpdir(), 'forever-pages-reuse-'));
   t.after(() => rmSync(out, { recursive: true, force: true }));
   mkdirSync(join(out, 'out', 'wowhead-list'), { recursive: true });
-  writeFileSync(join(out, 'out', 'wowhead-list', 'npc.jsonl'), [row(157), row(999)].map((r) => `${JSON.stringify(r)}\n`).join(''));
+  writeFileSync(
+    join(out, 'out', 'wowhead-list', 'npc.jsonl'),
+    [row(157), row(999)].map((r) => `${JSON.stringify(r)}\n`).join(''),
+  );
   const reads = [];
-  const fetchEntity = Object.assign(async (url, { fresh = false } = {}) => {
-    reads.push({ url, fresh });
-    return { html, via: reads.length > 2 ? 'cache' : 'firecrawl', hash: `p-${url}` };
-  }, { spent: { network: 0, firecrawl: 0 } });
-  const run = (extra = {}) => runPages({ types: ['npc'], fetchEntity, outDir: out, log: () => {}, now: () => new Date('2026-12-04T04:00:00Z'), ...extra });
+  const fetchEntity = Object.assign(
+    async (url, { fresh = false } = {}) => {
+      reads.push({ url, fresh });
+      return { html, via: reads.length > 2 ? 'cache' : 'firecrawl', hash: `p-${url}` };
+    },
+    { spent: { network: 0, firecrawl: 0 } },
+  );
+  const run = (extra = {}) =>
+    runPages({
+      types: ['npc'],
+      fetchEntity,
+      outDir: out,
+      log: () => {},
+      now: () => new Date('2026-12-04T04:00:00Z'),
+      ...extra,
+    });
   return { out, reads, run };
 }
 
@@ -35,11 +58,18 @@ test('an unchanged day opens no cached page; a new parser re-parses each from th
   assert.equal(readFileSync(join(s.out, 'out', 'wowhead-page', 'npc.jsonl'), 'utf8'), before);
   assert.deepEqual(second.types.npc.via, { reused: 2 });
   await s.run({ parser: 'v2' });
-  assert.deepEqual(s.reads.slice(2).map((r) => r.fresh), [false, false], 'parsed again from the cache, never a fresh read');
+  assert.deepEqual(
+    s.reads.slice(2).map((r) => r.fresh),
+    [false, false],
+    'parsed again from the cache, never a fresh read',
+  );
 });
 
 test('list rows handed in replace the list file', async (t) => {
   const s = setup(t);
   await s.run({ parser: 'v1', inputs: { lists: { npc: new Map([[157, row(157)]]) } } });
-  assert.deepEqual(s.reads.map((r) => r.url), ['https://www.wowhead.com/forever/npc=157']);
+  assert.deepEqual(
+    s.reads.map((r) => r.url),
+    ['https://www.wowhead.com/forever/npc=157'],
+  );
 });

@@ -14,7 +14,6 @@ local function context(level, extra)
   return c
 end
 
--- done, inLog, complete: { [questId] = true }; known: { [location] = true }.
 local function stateOf(level, done, inLog, complete, known)
   done, inLog, complete, known = done or {}, inLog or {}, complete or {}, known or {}
   return {
@@ -48,7 +47,6 @@ describe("Route order: guides chain by their own #maxlevel, never by the range i
     }
   end
   local CASES = {
-    -- { name, maxlevel of the second guide, player level, the chain's step ids, the step to do now }
     { "no #maxlevel, level below the ranges", nil, 15, { "10-20 First#1", "20-23 Second#1", "23-30 Third#1" }, "10-20 First#1" },
     { "no #maxlevel, level above every range but the last", nil, 26, { "10-20 First#1", "20-23 Second#1", "23-30 Third#1" }, "10-20 First#1" },
     { "#maxlevel 22, level at it", 22, 22, { "10-20 First#1", "20-23 Second#1", "23-30 Third#1" }, "10-20 First#1" },
@@ -69,7 +67,6 @@ end)
 describe("Route order: the walk from the mark", function()
   local level = 25
   local CASES = {
-    -- { name, steps, ctx extra, state args { done, inLog, complete, known }, the next steps (up to 3) }
     { "an open first step holds the route although a later step is done",
       { step("a", { accept(1) }), step("b", { accept(2) }), step("c", { accept(3) }) }, nil, { {}, { [2] = true } }, { "a", "c" } },
     { "a later step done early is passed when reached, never jumped to",
@@ -139,11 +136,9 @@ describe("Route order: a quest in the log is never left behind the mark", functi
 end)
 
 describe("Route order: Realign puts the character where RestedXP would", function()
-  -- Level 26, green range 7: grey below 19 (QuestieLib: grey when level - questLevel > range), too high above 29.
   local LEVELS = { [1] = 18, [2] = 19, [3] = 30, [4] = 29, [5] = 24, [6] = 24, [7] = 24, [8] = 15, [9] = 24 }
   local look = { greenRange = 7, level = function(q) return LEVELS[q] end }
   local CASES = {
-    -- { name, steps, state args { done, inLog }, the step Realign lands on (nil: none) }
     { "grey boundary: a level-18 quest is grey, a level-19 one is not",
       { step("q18", { accept(1) }), step("q19", { accept(2) }) }, { {} }, "q19" },
     { "red boundary: a level-30 quest is too high, a level-29 one is not",
@@ -180,7 +175,6 @@ describe("Route order: Realign puts the character where RestedXP would", functio
       { name = "10-20 Low", variant = "standard", defaultfor = "Tauren", next = "20-30 High", steps = { { elements = { accept(8) }, guards = {} } } },
       { name = "20-30 High", variant = "standard", steps = { { elements = { accept(9) }, guards = {} } } },
     }
-    -- Quest 8 is level 15: fitting at 16 (grey below 9), grey at 26 (grey below 19).
     local at16 = Port.Chain(guides, context(16))
     expect(select(2, Port.Realign(at16, context(16), stateOf(16), { greenRange = 7, level = function(q) return LEVELS[q] end })).id).to_equal("10-20 Low#1")
     local at26 = Port.Chain(guides, context(26))

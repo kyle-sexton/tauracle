@@ -47,7 +47,6 @@ local function fake(kind)
   return setmetatable(object, { __index = function() return function() end end })
 end
 
--- Each map's rectangle in world yards: instance, left, top, width, height. The cities sit inside their zones.
 local maps = {
   [1411] = { "Durotar", 1, 20000, 0, 10000, 10000 }, [1454] = { "Orgrimmar", 1, 24000, 1000, 1000, 1000 },
   [1412] = { "Mulgore", 1, 0, 0, 10000, 10000 }, [1456] = { "Thunder Bluff", 1, 3000, 2000, 1000, 1000 },
@@ -119,12 +118,10 @@ local Route = ns.Facade.Route
 api.WatchWorldMap = function() end
 ns.Events:Dispatch("PLAYER_LOGIN")
 
--- class, spell, the hearth's bind, then the stop's headline, map and place (Route:View's `where`).
 local cases = {
   { "WARRIOR", "Charge", "Orgrimmar", "Train Charge: hearth to Orgrimmar", 1454, "50.0, 50.0" },
   { "DRUID", "Rip", "Thunder Bluff", "Train Rip: hearth to Thunder Bluff", 1456, "34.0, 21.0" },
   { "MAGE", "Frostbolt", "Undercity", "Train Frostbolt: hearth to Undercity", 1458, "20.0, 30.0" },
-  -- A trainer outside any city stays on his zone, which the step's text does not name, so the place does.
   { "SHAMAN", "Earth Shock", "Orgrimmar", "Train at Swart", 1411, "Durotar 52.0, 44.0" },
   { "HUNTER", "Arcane Shot", "Orgrimmar", "Train at Hana Lighthoof", 1412, "Mulgore 5.0, 20.0" },
 }

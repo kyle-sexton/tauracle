@@ -6,10 +6,24 @@ import { luaList } from './lib.mjs';
 
 export const SOURCE = 'whatstraining';
 
-export const CLASS_IDS = Object.freeze({ WARRIOR: 1, PALADIN: 2, HUNTER: 3, ROGUE: 4, PRIEST: 5, SHAMAN: 7, MAGE: 8, WARLOCK: 9, DRUID: 11 });
+export const CLASS_IDS = Object.freeze({
+  WARRIOR: 1,
+  PALADIN: 2,
+  HUNTER: 3,
+  ROGUE: 4,
+  PRIEST: 5,
+  SHAMAN: 7,
+  MAGE: 8,
+  WARLOCK: 9,
+  DRUID: 11,
+});
 
 const ids = (list) => luaList(list).filter(Number.isInteger);
-const tokens = (set) => Object.entries(set ?? {}).filter(([, on]) => on).map(([token]) => token).sort();
+const tokens = (set) =>
+  Object.entries(set ?? {})
+    .filter(([, on]) => on)
+    .map(([token]) => token)
+    .sort();
 
 /**
  * WhatsTraining's tables (vendor.mjs readWhatsTraining) as spell records: level (the lowest listed), extra.trainerClasses,
@@ -19,8 +33,13 @@ const tokens = (set) => Object.entries(set ?? {}).filter(([, on]) => on).map(([t
  */
 export function spellRecords(byClass, data = {}) {
   const byId = new Map();
-  const at = (id) => { if (!byId.has(id)) byId.set(id, { id, fields: { extra: {} } }); return byId.get(id).fields; };
-  const lowest = (f, level) => { if (Number.isFinite(level) && !(f.level <= level)) f.level = level; };
+  const at = (id) => {
+    if (!byId.has(id)) byId.set(id, { id, fields: { extra: {} } });
+    return byId.get(id).fields;
+  };
+  const lowest = (f, level) => {
+    if (Number.isFinite(level) && !(f.level <= level)) f.level = level;
+  };
   for (const [token, levels] of Object.entries(byClass ?? {})) {
     for (const [level, list] of Object.entries(levels ?? {})) {
       for (const s of luaList(list)) {
@@ -29,7 +48,8 @@ export function spellRecords(byClass, data = {}) {
         lowest(f, Number(level));
         f.extra.trainerClasses = [...new Set([...(f.extra.trainerClasses ?? []), token])].sort();
         const races = s.races ? ids(s.races) : Number.isInteger(s.race) ? [s.race] : [];
-        (f.extra.trainer ??= {})[token] = {
+        f.extra.trainer ??= {};
+        f.extra.trainer[token] = {
           level: Number(level),
           ...(Number.isFinite(s.cost) ? { cost: s.cost } : {}),
           ...(ids(s.requiredIds).length ? { requiredIds: ids(s.requiredIds) } : {}),
@@ -45,21 +65,47 @@ export function spellRecords(byClass, data = {}) {
       if (!Number.isInteger(r?.spell)) continue;
       const f = at(r.spell);
       lowest(f, r.level);
-      f.extra.profession = { skillLine: Number(line), skill: r.skill, rank: r.rank, source: r.source, cost: r.cost, level: r.level, item: r.item, quests: r.quests };
+      f.extra.profession = {
+        skillLine: Number(line),
+        skill: r.skill,
+        rank: r.rank,
+        source: r.source,
+        cost: r.cost,
+        level: r.level,
+        item: r.item,
+        quests: r.quests,
+      };
     }
   }
-  for (const [id, on] of Object.entries(data.petAbilities ?? {})) if (on && /^\d+$/.test(id)) at(Number(id)).extra.petAbility = true;
+  for (const [id, on] of Object.entries(data.petAbilities ?? {}))
+    if (on && /^\d+$/.test(id)) at(Number(id)).extra.petAbility = true;
   for (const [token, spells] of Object.entries(data.questSpells ?? {})) {
     for (const [id, entries] of Object.entries(spells ?? {})) {
       if (!/^\d+$/.test(id)) continue;
-      const list = luaList(entries).map((e) => ({ races: ids(e.races), level: e.level, areas: e.areas ? ids(e.areas) : ids([e.area]), quests: ids(e.quests) }));
-      if (list.length) (at(Number(id)).extra.questTaught ??= {})[token] = list;
+      const list = luaList(entries).map((e) => ({
+        races: ids(e.races),
+        level: e.level,
+        areas: e.areas ? ids(e.areas) : ids([e.area]),
+        quests: ids(e.quests),
+      }));
+      if (list.length) {
+        const target = at(Number(id)).extra;
+        target.questTaught ??= {};
+        target.questTaught[token] = list;
+      }
     }
   }
   for (const [id, w] of Object.entries(data.weapons ?? {})) {
     if (!/^\d+$/.test(id)) continue;
-    const trainers = Object.fromEntries(Object.entries(w.trainers ?? {}).map(([side, list]) => [side, luaList(list)]));
-    at(Number(id)).extra.weaponSkill = { classes: tokens(w.classes), level: w.level, cost: w.cost, trainers };
+    const trainers = Object.fromEntries(
+      Object.entries(w.trainers ?? {}).map(([side, list]) => [side, luaList(list)]),
+    );
+    at(Number(id)).extra.weaponSkill = {
+      classes: tokens(w.classes),
+      level: w.level,
+      cost: w.cost,
+      trainers,
+    };
   }
   return [...byId.values()];
 }
@@ -75,18 +121,30 @@ export function classRecords(data = {}) {
   const factions = data.factions?.factions ?? {};
   for (const [token, classId] of Object.entries(CLASS_IDS)) {
     const extra = {};
-    const groups = luaList(data.overridden?.[token]).map(ids).filter((g) => g.length);
+    const groups = luaList(data.overridden?.[token])
+      .map(ids)
+      .filter((g) => g.length);
     if (groups.length) extra.rankGroups = groups;
     if (roles[token]) {
-      extra.trainerFactions = Object.fromEntries(Object.entries(roles[token]).map(([side, list]) =>
-        [side, ids(list).map((id) => ({ id, city: factions[id]?.city === true }))]));
+      extra.trainerFactions = Object.fromEntries(
+        Object.entries(roles[token]).map(([side, list]) => [
+          side,
+          ids(list).map((id) => ({ id, city: factions[id]?.city === true })),
+        ]),
+      );
     }
     if (token === 'WARLOCK' && data.tomes?.byLevel) {
       const tomes = [];
       for (const [level, list] of Object.entries(data.tomes.byLevel)) {
         for (const t of luaList(list)) {
           const taught = data.tomes.taught?.[t.itemId];
-          tomes.push({ itemId: t.itemId, level: Number(level), cost: t.cost, family: t.family, ...(Number.isInteger(taught) ? { taughtSpell: taught } : {}) });
+          tomes.push({
+            itemId: t.itemId,
+            level: Number(level),
+            cost: t.cost,
+            family: t.family,
+            ...(Number.isInteger(taught) ? { taughtSpell: taught } : {}),
+          });
         }
       }
       extra.tomes = tomes.sort((a, b) => a.level - b.level || a.itemId - b.itemId);
@@ -101,7 +159,12 @@ export async function extract(addonsDir) {
   const root = join(addonsDir, 'WhatsTraining');
   if (!existsSync(join(root, 'Classes', 'Camelot'))) return { build: null, byType: {} };
   const toc = join(root, 'WhatsTraining.toc');
-  const build = existsSync(toc) ? /^## Version:\s*(\S+)/m.exec(readFileSync(toc, 'utf8'))?.[1] ?? null : null;
-  const { byClass, data } = await readWhatsTraining(addonsDir, join(repoRoot, 'data', 'spell-supersede.json'));
+  const build = existsSync(toc)
+    ? (/^## Version:\s*(\S+)/m.exec(readFileSync(toc, 'utf8'))?.[1] ?? null)
+    : null;
+  const { byClass, data } = await readWhatsTraining(
+    addonsDir,
+    join(repoRoot, 'data', 'spell-supersede.json'),
+  );
   return { build, byType: { spell: spellRecords(byClass, data), class: classRecords(data) } };
 }

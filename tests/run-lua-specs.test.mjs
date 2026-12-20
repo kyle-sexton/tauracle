@@ -10,10 +10,12 @@ import { runSpec } from '../tools/lua-spec.mjs';
 const root = join(import.meta.dirname, '..');
 const specDir = join(import.meta.dirname, 'lua');
 const luaString = (s) => `[==[${s}]==]`;
-// A JSON value as a Lua constructor: arrays become sequences, objects string-keyed tables, null nil.
 const toLua = (v) => {
   if (Array.isArray(v)) return `{ ${v.map(toLua).join(', ')} }`;
-  if (v && typeof v === 'object') return `{ ${Object.entries(v).map(([k, x]) => `[${JSON.stringify(k)}] = ${toLua(x)}`).join(', ')} }`;
+  if (v && typeof v === 'object')
+    return `{ ${Object.entries(v)
+      .map(([k, x]) => `[${JSON.stringify(k)}] = ${toLua(x)}`)
+      .join(', ')} }`;
   return v === null ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
 };
 
@@ -23,22 +25,26 @@ function setupFor(specSource) {
   for (const file of files) {
     const [addonName] = file.split('/').slice(1, 2);
     const chunk = readFileSync(join(root, file), 'utf8');
-    lines.push(`assert(load(${luaString(chunk)}, ${luaString('@' + file)}))(${luaString(addonName)}, __addon_ns)`);
+    lines.push(
+      `assert(load(${luaString(chunk)}, ${luaString(`@${file}`)}))(${luaString(addonName)}, __addon_ns)`,
+    );
   }
-  // `-- json: <path> <global>` sets the global to the JSON file's content (data the addon gets through a generated file).
   for (const [, file, name] of specSource.matchAll(/^-- json: (\S+) (\w+)$/gm)) {
     lines.push(`${name} = ${toLua(JSON.parse(readFileSync(join(root, file), 'utf8')))}`);
   }
-  // `-- defer: <path>` compiles a file without running it: the spec calls __deferred[path](addonName, ns).
   lines.push('__deferred = {}');
   for (const [, file] of specSource.matchAll(/^-- defer: (\S+)$/gm)) {
     const chunk = readFileSync(join(root, file), 'utf8');
-    lines.push(`__deferred[ ${luaString(file)} ] =assert(load(${luaString(chunk)}, ${luaString('@' + file)}))`);
+    lines.push(
+      `__deferred[ ${luaString(file)} ] =assert(load(${luaString(chunk)}, ${luaString(`@${file}`)}))`,
+    );
   }
   return lines.join('\n');
 }
 
-for (const file of readdirSync(specDir).filter((f) => f.endsWith('.spec.lua')).sort()) {
+for (const file of readdirSync(specDir)
+  .filter((f) => f.endsWith('.spec.lua'))
+  .sort()) {
   test(file, async (t) => {
     const source = readFileSync(join(specDir, file), 'utf8');
     const results = await runSpec(source, setupFor(source));

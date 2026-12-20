@@ -99,12 +99,9 @@ describe("Dialog rows", function()
     c.Set(false, "Label", "One line")
     d:Show()
     local first = d.frame.height
-    -- The game measured one line before the text was drawn; drawn, it wraps to three.
     c.description.text = "Wrapped|nover|nthree"
     d.frame.scripts.OnUpdate(d.frame)
-    -- 14 (the one line, at least 14) grows to 36.
     expect(d.frame.height - first).to_equal(22)
-    -- Once: the next frame lays nothing out again.
     expect(d.frame.scripts.OnUpdate).to_be_nil()
   end)
 

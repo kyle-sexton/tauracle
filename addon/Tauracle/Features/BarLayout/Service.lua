@@ -24,7 +24,6 @@ local IS_MAIN = {}
 for _, r in ipairs(Layout.MAIN) do IS_MAIN[r] = true end
 local ATTACK = 6603
 local CAST_KEYS = { 6, 7, 8, 9, 10 }
--- The side bars by the label the player sees (CombatSetup.PAGE_NAMES) in the order the preview lists them.
 Layout.SIDE = { { first = 61, name = "Bar 2 (bottom left)" }, { first = 49, name = "Bar 3 (bottom right)" },
   { first = 25, name = "Bar 4 (right)" }, { first = 37, name = "Bar 5 (right 2)" } }
 local BUTTONS_PER_BAR = 12
@@ -39,7 +38,6 @@ local function classOf(roles, class)
     defaultPages = { "none" }, roles = {} }
 end
 
--- The pages an entry belongs on for a spec tab: its specPages for that tab, else its pages, else the default.
 local function pagesOf(e, spec, default)
   if type(e) ~= "table" then return default end
   return (e.specPages and spec and e.specPages[spec]) or e.pages or default
@@ -67,7 +65,6 @@ function Layout.Index(roles, class, spec, mode)
   return index
 end
 
--- The role entry of a spell name, a prefix entry made one on first use.
 local function lookup(index, name)
   if not name then return nil end
   local item = index.byName[name]
@@ -126,7 +123,6 @@ function Layout.Casts(macros, env)
   return out, order, named
 end
 
--- An action's identity: a spell or macro by name, an item or mount by id (by name without one).
 local function identity(a)
   if not a then return nil end
   if (a.kind == "item" or a.kind == "summonmount") and a.id then return a.kind .. ":" .. tostring(a.id) end
@@ -141,7 +137,6 @@ local function eligible(item, page)
   return false
 end
 
--- The pages laid out: page 1 when the class has one, and each form or stance page whose form is known.
 local function laidOut(cls, knownId)
   local pages = {}
   for _, p in ipairs(cls.pages or {}) do
@@ -152,8 +147,6 @@ local function laidOut(cls, knownId)
   return pages
 end
 
--- The pages a plan macro with a key takes: the laid-out pages its page list names; without one (TAUR_Buff,
--- TAUR_EatDrink) every page laid out.
 local function macroPages(pages, m, knownId, dropped)
   if not m.pages then return pages end
   local wanted, targets = {}, {}
@@ -228,7 +221,6 @@ local function spellAction(s, item, role)
   return { kind = "spell", name = item.name, id = s.knownId[item.name], role = role or item.role }
 end
 
--- The role entry of a spell action whose role holds a key, else nil.
 local function keyRole(s, a)
   if not (a and a.kind == "spell") then return nil end
   local item = lookup(s.index, a.name)
@@ -240,7 +232,6 @@ local function want(s, slot, action)
   s.wantOrder[#s.wantOrder + 1] = slot
 end
 
--- The plan macros with a key of 1 to 5 that exist in the game and take this page (name -> key).
 local function keyMacros(s, page)
   local out = {}
   for _, m in ipairs(s.input.plan or {}) do
@@ -254,10 +245,6 @@ local function keyMacros(s, page)
   return out
 end
 
--- The role spells the TAUR macros of a form or stance page cast that belong on that page, each once, in key order of
--- the macros and the order their bodies cast them (input.castOrder); after each macro's, the other spells of its
--- choices (input.castNames: Rip once Ferocious Bite is learned) that have a button on the page, so none keeps a key
--- of 1 to 5 there.
 local function castHere(s, page, macros)
   local list, seen = {}, {}
   if not page.spells then return list end
@@ -290,8 +277,6 @@ local function holds(s, slot, a)
   return c ~= nil and identity(c) == identity(a)
 end
 
--- The known spells of a key's role for this page, in rank order, but those in `skip`; a shared one (Attack) only when
--- the page has none of its own.
 local function candidates(s, page, role, skip)
   local own, shared = {}, {}
   for _, item in ipairs(s.index.order) do
@@ -302,7 +287,6 @@ local function candidates(s, page, role, skip)
   return #own > 0 and own or shared
 end
 
--- Whether a spell has a button the page shows: on one of its 12 slots or on a side bar, which every form shows.
 local function shownOn(s, base, name)
   for slot = 1, 120 do
     local a = s.input.actions[slot]
@@ -313,8 +297,6 @@ local function shownOn(s, base, name)
   return false
 end
 
--- The known role spells of the key a plan macro holds that no macro of the page casts and no button of the page shows:
--- left off the bars, so the preview names each and the spell the macro casts in its place.
 local function unplacedBehind(s, at, role, macro)
   local base, k = at.base, Layout.KEYS[role]
   local instead = {}
@@ -331,8 +313,6 @@ local function unplacedBehind(s, at, role, macro)
   end
 end
 
--- What each page wants: its plan macros and role spells on keys 1 to 5, the spells its macros cast on keys 6 to 10
--- (one already on one of those keys keeps it, the rest the first empty key, else the first key).
 local function wants(s)
   for _, page in ipairs(s.pages) do
     local base = (page.page - 1) * BUTTONS_PER_BAR
@@ -394,8 +374,6 @@ local function wants(s)
   end
 end
 
--- The nearest empty slot of the bar holding `slot` that no role spell wants, keys 1 to 5 of a laid-out page aside,
--- nor a slot a moving role spell left before it found its new one; nil when there is none.
 local function nearestEmpty(s, slot, pending)
   local base, key = math.floor((slot - 1) / BUTTONS_PER_BAR) * BUTTONS_PER_BAR, (slot - 1) % BUTTONS_PER_BAR + 1
   local best, bestDist
@@ -418,10 +396,6 @@ local function onBar(s, base, name)
   return false
 end
 
--- One try at the wants of the bar from base + 1 to base + BUTTONS_PER_BAR (`slots`, in want order), the role spells in `stay` keeping
--- their slots: a role spell wanted elsewhere on the bar leaves its slot, then each want takes its slot, what holds it
--- moving to the nearest empty slot of the bar; a role spell none of whose wants found room goes back. Returns the
--- "not placed" lines, and a role spell that left its slot when its slot is taken and the bar shows it nowhere.
 local function tryBar(s, base, slots, stay)
   local wantedAt, notPlaced = {}, {}
   for _, slot in ipairs(slots) do
@@ -442,7 +416,6 @@ local function tryBar(s, base, slots, stay)
     for slot, a in pairs(vacated) do if not placed[identity(a)] then list[slot] = true end end
     return list
   end
-  -- First the wants whose slot is empty or holds them, so the slots their spells leave are free for what moves.
   local later = {}
   for _, slot in ipairs(slots) do
     local w, occ = s.want[slot], s.out[slot]
@@ -488,9 +461,6 @@ local function tryBar(s, base, slots, stay)
   return notPlaced
 end
 
--- The proposal from the wants, bar by bar (tryBar). No action leaves the bar it is on, since a page shows its buttons
--- in its form only: a role spell that would lose its slot with no other on its bar keeps it instead, and its wants on
--- that bar are dropped, the try that found it named in the preview.
 local function placeAll(s)
   local byBar = {}
   for _, slot in ipairs(s.wantOrder) do
@@ -667,7 +637,6 @@ local function fillItems(s)
   end
 end
 
--- The spells a macro bound to a key (input.bound: name -> key label) casts, for the preview.
 local function coverage(s)
   local bound = {}
   for name in pairs(s.input.bound or {}) do bound[#bound + 1] = name end
@@ -685,7 +654,6 @@ local function same(a, b)
   return a.kind ~= "spell" or a.id == nil or b.id == nil or a.id == b.id
 end
 
--- Where each action is once the proposal is made (name -> { slot }), the pages not laid out included.
 local function buttons(s)
   local at = {}
   for slot = 1, 120 do
@@ -698,7 +666,6 @@ local function buttons(s)
   return at
 end
 
--- Each existing TAUR macro with the spells it casts and where each one's own button is (none: an empty list).
 local function castList(s, at)
   local names = {}
   for name in pairs(s.input.casts or {}) do
@@ -718,7 +685,6 @@ local function castList(s, at)
   return list
 end
 
--- The changes and the new spells against input.seen.
 local function report(s)
   local slots = {}
   for slot = 1, 120 do if s.laid[slot] then slots[#slots + 1] = slot end end
@@ -809,7 +775,6 @@ function Layout.LeaveFormLine(plan, macros, bound)
   return "Leave a form: " .. table.concat(ways, ", or ") .. ". Clicking the lit form button is not checked in game yet."
 end
 
--- The bars in preview order: each laid-out page, then the side bars.
 local function bars(result)
   local list = {}
   for _, p in ipairs(result.pages) do list[#list + 1] = { first = (p.page - 1) * BUTTONS_PER_BAR + 1, name = p.label } end
@@ -891,7 +856,6 @@ function Layout.PreviewText(result, specLabel, rankOf)
   return table.concat(lines, "\n")
 end
 
--- Two slot actions are the same action: the same identity, and the same id when both have one.
 local function exact(a, b)
   if a == nil or b == nil then return a == b end
   return identity(a) == identity(b) and (a.id == nil or b.id == nil or a.id == b.id)
@@ -936,7 +900,6 @@ function Layout.Steps(changes, idOf)
     end
     return any
   end
-  -- With no empty slot left to fill: clears one listed slot, a spell's first; a mount only from a slot to end empty.
   local function clearOne()
     for _, kinds in ipairs({ { spell = true }, { macro = true, item = true }, { summonmount = true } }) do
       for _, slot in ipairs(order) do

@@ -5,7 +5,15 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LOCK_ENV, RUNNER, blockedLine, holderAlive, scanRunners, takeSharedLock, withRunLock } from '../tools/forever/lib/runlock.mjs';
+import {
+  LOCK_ENV,
+  RUNNER,
+  blockedLine,
+  holderAlive,
+  scanRunners,
+  takeSharedLock,
+  withRunLock,
+} from '../tools/forever/lib/runlock.mjs';
 
 function sandbox(t) {
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-runlock-'));
@@ -25,7 +33,10 @@ test('the first runner takes the lock with its pid and start time; a second, whi
   assert.equal(env[LOCK_ENV], '111', 'children started by the holder inherit the lock');
   const b = takeSharedLock({ path, pid: 222, scan: none, env: {}, alive: () => true });
   assert.deepEqual([b.ok, b.holder.pid, b.holder.since], [false, 111, '2026-12-04T03:00:00.000Z']);
-  assert.equal(blockedLine(b.holder), 'skipped: another run holds the lock (pid 111, since 2026-12-04T03:00:00.000Z)');
+  assert.equal(
+    blockedLine(b.holder),
+    'skipped: another run holds the lock (pid 111, since 2026-12-04T03:00:00.000Z)',
+  );
   a.release();
   assert.equal(existsSync(path), false);
   assert.equal(env[LOCK_ENV], undefined);
@@ -42,25 +53,58 @@ test('a lock whose pid is gone is stale and taken over', (t) => {
 test('a lock whose pid now belongs to another program or to a later node process is stale', () => {
   const holder = { pid: process.pid, startedAt: '2026-12-04T03:00:00.000Z' };
   const running = (since) => () => [{ pid: process.pid, since, cmd: 'node x.mjs' }];
-  assert.equal(holderAlive(process.pid, holder, running('2026-12-04T02:59:59.000Z')), true, 'the process that wrote it');
-  assert.equal(holderAlive(process.pid, holder, running('2026-12-05T09:00:00.000Z')), false, 'a node process started a day later');
-  assert.equal(holderAlive(process.pid, holder, () => []), false, 'the number is no node process');
-  assert.equal(holderAlive(process.pid, holder, () => { throw new Error('no powershell'); }), true, 'a list that fails never takes a lock over');
+  assert.equal(
+    holderAlive(process.pid, holder, running('2026-12-04T02:59:59.000Z')),
+    true,
+    'the process that wrote it',
+  );
+  assert.equal(
+    holderAlive(process.pid, holder, running('2026-12-05T09:00:00.000Z')),
+    false,
+    'a node process started a day later',
+  );
+  assert.equal(
+    holderAlive(process.pid, holder, () => []),
+    false,
+    'the number is no node process',
+  );
+  assert.equal(
+    holderAlive(process.pid, holder, () => {
+      throw new Error('no powershell');
+    }),
+    true,
+    'a list that fails never takes a lock over',
+  );
 });
 
 test('a child runner whose parent holds the lock inherits it and leaves the file in place', (t) => {
   const { path } = sandbox(t);
   const env = {};
   takeSharedLock({ path, pid: process.pid, scan: none, env });
-  const child = takeSharedLock({ path, pid: 444, scan: () => { throw new Error('a child never scans'); }, env: { ...env } });
+  const child = takeSharedLock({
+    path,
+    pid: 444,
+    scan: () => {
+      throw new Error('a child never scans');
+    },
+    env: { ...env },
+  });
   assert.deepEqual([child.ok, child.inherited], [true, true]);
   child.release();
-  assert.equal(JSON.parse(readFileSync(path, 'utf8')).pid, process.pid, 'the child release leaves the parent lock');
+  assert.equal(
+    JSON.parse(readFileSync(path, 'utf8')).pid,
+    process.pid,
+    'the child release leaves the parent lock',
+  );
 });
 
 test('a running scrape process that never took the lock holds it too', (t) => {
   const { path } = sandbox(t);
-  const scrape = { pid: 9000, since: '2026-12-03T22:00:00.000Z', cmd: 'node D:\\repos\\tauracle\\tools\\forever\\tooltips.mjs' };
+  const scrape = {
+    pid: 9000,
+    since: '2026-12-03T22:00:00.000Z',
+    cmd: 'node workspace\\tauracle\\tools\\forever\\tooltips.mjs',
+  };
   const r = takeSharedLock({ path, pid: 111, scan: () => [scrape], env: {} });
   assert.deepEqual([r.ok, r.holder.pid, r.holder.since], [false, 9000, '2026-12-03T22:00:00.000Z']);
   assert.equal(existsSync(path), false, 'nothing is written while refused');
@@ -75,7 +119,10 @@ test('the scan matches node runs of tools/forever/, tools/forever.mjs and tools/
     { pid: 5, cmd: 'node --test tests/forever-lists.test.mjs' },
     { pid: 6, cmd: 'node tools/forever/tooltips.mjs' },
   ];
-  assert.deepEqual(scanRunners({ pid: 6, list }).map((p) => p.pid), [1, 2, 3]);
+  assert.deepEqual(
+    scanRunners({ pid: 6, list }).map((p) => p.pid),
+    [1, 2, 3],
+  );
   assert.equal(RUNNER.test('node tools/consensus-all.mjs'), false);
 });
 
@@ -84,10 +131,25 @@ test('withRunLock logs the skip line and resolves 0 without running the body whi
   takeSharedLock({ path, pid: 111, now: NOW, scan: none, env: {} });
   const lines = [];
   let ran = false;
-  const code = await withRunLock(async () => { ran = true; return 1; }, { path, pid: 222, scan: none, env: {}, alive: () => true, log: (l) => lines.push(l) });
-  assert.deepEqual([code, ran, lines], [0, false, ['skipped: another run holds the lock (pid 111, since 2026-12-04T03:00:00.000Z)']]);
+  const code = await withRunLock(
+    async () => {
+      ran = true;
+      return 1;
+    },
+    { path, pid: 222, scan: none, env: {}, alive: () => true, log: (l) => lines.push(l) },
+  );
+  assert.deepEqual(
+    [code, ran, lines],
+    [0, false, ['skipped: another run holds the lock (pid 111, since 2026-12-04T03:00:00.000Z)']],
+  );
   rmSync(path);
-  const ok = await withRunLock(async () => 5, { path, pid: 222, scan: none, env: {}, log: () => {} });
+  const ok = await withRunLock(async () => 5, {
+    path,
+    pid: 222,
+    scan: none,
+    env: {},
+    log: () => {},
+  });
   assert.equal(ok, 5);
   assert.equal(existsSync(path), false, 'released after the body');
 });

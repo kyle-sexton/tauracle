@@ -141,7 +141,6 @@ function Guide.Walk(path, zoneName)
   return "Walk into " .. (names[1] or "the next zone") .. string.format(" (%d more zone%s after it)", rest, rest == 1 and "" or "s")
 end
 
--- Yards from a zone crossing within which the player has crossed it. Basis: the arrow's ARRIVED (Display/Arrow.lua).
 Guide.CROSSED = 10
 
 local function worldArrow(w) return { instance = w.inst, x = w.x, y = w.y } end

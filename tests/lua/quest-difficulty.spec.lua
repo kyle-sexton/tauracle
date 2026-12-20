@@ -44,10 +44,8 @@ end)
 
 describe("Rules.IsGrey", function()
   it("follows the game's difficulty over the level rule", function()
-    -- 6442 Naga at the Zoram Strand is level 21: not grey at 25 by level, but the game says trivial.
     cached[6442], difficulty[6442] = true, 40
     expect(Rules.IsGrey(6442, 21, 25, 5)).to_equal(true)
-    -- 6563 at level 16 under a level 27 player is grey by level, but the game says fair.
     cached[6563], difficulty[6563] = true, 42
     expect(Rules.IsGrey(6563, 16, 27, 5)).to_equal(false)
   end)

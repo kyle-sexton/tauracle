@@ -602,12 +602,10 @@ describe("Training tab spell list", function()
     expect(titles).to_equal({ "Available Now", "Coming Soon", "Not Yet Available" })
     expect(listIds(group(list, "now"))).to_equal({ 5232, 99 })
     expect(listIds(group(list, "soon"))).to_equal({ 5229 })
-    -- By level: the level 10 rank that needs Cat Form, the level 20 spell, the level 24 talent rank.
     expect(listIds(group(list, "later"))).to_equal({ 6807, 1062, 3029 })
     local swipe = group(list, "now").rows[1]
     expect({ swipe.name, swipe.subtext, swipe.icon, swipe.level, swipe.cost, swipe.price }).to_equal({ "spell5232", "Rank 2", 105232, 10, 300, "3s" })
     expect(list.total).to_equal("2 skills, 6s \194\183 your gold 10g")
-    -- The tab's other sections leave the spells to the list: none here, where /taur train has two.
     expect(#T:Extras()).to_equal(0)
     expect(#T:Sections()).to_equal(2)
     ns.TrainerSpells.DRUID[20] = nil
@@ -616,7 +614,6 @@ describe("Training tab spell list", function()
   it("labels the total's parts, the discounted price only where a trainer's faction gives one", function()
     reset()
     money, standing[81] = 500, 6
-    -- Two 3s spells at 10% off: floor((300 * 90 + 50) / 100) = 270c each.
     expect(T:List().total).to_equal("2 skills, 5s 40c at faction81 (6s without the reputation discount) \194\183 your gold 5s")
   end)
 
@@ -667,8 +664,6 @@ describe("Training tab spell list", function()
 end)
 
 describe("One training cost on every surface", function()
-  -- Each class's trainer faction at Honored (10% off): floor((cost * 90 + 50) / 100) per spell. A city faction names
-  -- the place the discount holds; another names the reputation.
   local factions = { factions = { [81] = { city = true }, [68] = { city = true }, [530] = { city = false } },
     roles = { DRUID = { Horde = { 81 } }, PRIEST = { Horde = { 68 } }, HUNTER = { Horde = { 530 } } } }
   local data = { factions = factions, petAbilities = { [4187] = true } }

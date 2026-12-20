@@ -49,8 +49,6 @@ end
 local ns = __addon_ns
 local Layout = ns.Facade.BarLayout
 
--- The owner's bars, as the `bars` journal entry of 2026-11-21 has them (slot=kind:name). Every side-bar slot of
--- Turok's preview lines of 2026-11-22 holds what those lines show before the arrow.
 local OWNER = "1=macro:TAUR_Attack,2=macro:TAUR_Finisher,3=spell:Moonfire,4=spell:Starfire,5=spell:Faerie Fire,6=spell:Entangling Roots,7=spell:Nature's Grasp,8=spell:Healing Touch,9=spell:Rejuvenation,10=spell:Regrowth,11=macro:TAUR_Buff,12=macro:TAUR_EatDrink,25=spell:First Aid,26=spell:Cooking,27=spell:Fishing,28=spell:Bait and Tackle,37=item:First Aid Kit,45=spell:Find Herbs,46=spell:Cultivation,47=spell:Gardening,48=spell:Alchemy,50=macro:TAUR_Target,51=macro:TAUR_Panic,61=spell:Thorns,62=spell:Mark of the Wild,66=spell:Wrath,67=spell:Hibernate,68=spell:Soothe Animal,70=spell:Revive,71=spell:Rebirth,72=spell:Teleport: Moonglade,73=macro:TAUR_Attack,74=macro:TAUR_Finisher,75=spell:Shred,76=spell:Rip,77=spell:Prowl,85=macro:TAUR_Attack,86=macro:TAUR_Finisher,97=spell:Attack,98=spell:Maul,99=spell:Swipe,100=spell:Bash,101=spell:Demoralizing Roar,102=spell:Enrage,103=spell:Growl,109=spell:Attack"
 
 local function parse(line)
@@ -68,9 +66,6 @@ local NAMES = { [768] = "Cat Form", [5221] = "Shred", [1082] = "Claw", [1328618]
   [2782] = "Remove Curse", [9634] = "Dire Bear Form", [779] = "Swipe", [1328617] = "Lacerate", [6807] = "Maul",
   [6785] = "Ravage", [407995] = "Primal Bite", [99] = "Demoralizing Roar", [5211] = "Bash" }
 
--- A Tauren druid. Known: every spell on a bar, what the existing TAUR_Attack requires (Cat Form, Claw), Bear Form
--- (the bear page holds Maul) and War Stomp; TAUR_Panic is on side mouse button 5. The Hearthstone is in the bags.
--- learn: { [id] = true | false }, spells learned since (true) or not yet (false).
 local function druid(actions, learn)
   local known, knownIds = {}, { [768] = true, [1082] = true, [5215] = true, [5487] = true, [5221] = true, [1079] = true,
     [6603] = true, [8936] = true, [774] = true, [5185] = true }
@@ -101,7 +96,6 @@ local function at(result, slot)
   return a and a.name
 end
 
--- The proposal applied: the bars as the next run would read them.
 local function applied(input, result)
   local actions = {}
   for slot = 1, 120 do actions[slot] = input.actions[slot] end
@@ -123,7 +117,6 @@ local function changed(result, slot)
   return has(result.changes, function(c) return c.slot == slot end)
 end
 
--- Every change the proposal makes has its row in the preview: nothing moves or clears unshown.
 local function shown(result, text)
   for _, c in ipairs(result.changes) do
     if not contains(text, "  " .. Layout.Label(result.state, c.slot) .. ": ") then return "slot " .. c.slot .. " not shown" end
@@ -223,7 +216,6 @@ describe("bar layout: the owner's druid bars", function()
     expect(contains(text, "TAUR_Finisher casts: Attack (Bear Form bar 11, ")).to_equal(true)
     expect(contains(text, "Rip (Cat Form bar 8, Prowl bar 8)")).to_equal(true)
     expect(contains(text, "Healing Touch: also on Side mouse button 4 inside TAUR_Heal.")).to_equal(true)
-    -- TAUR_Panic casts no spell (War Stomp is cast by hand): only potions.
     expect(contains(text, "inside TAUR_Panic")).to_equal(false)
   end)
 
@@ -344,8 +336,6 @@ describe("bar layout: a role spell needing a slot moves only what holds it", fun
   end)
 end)
 
--- A one-page class for the placement mechanics, independent of the Forever rows: each spec's main nuke on key 1 and
--- the other nuke on key 3 by a spec override.
 local MAGE_FIXTURE = { shared = __roles.shared, classes = { MAGE = { pages = { { key = "none", page = 1, label = "Main bar" } },
   defaultPages = { "none" }, roles = {
     attack = { spells = { { name = "Frostbolt", spec = { Fire = "opener" } }, { name = "Fireball", spec = { Frost = "opener" } } } },
@@ -675,9 +665,6 @@ describe("bar layout: the slots its macros take, for combat setup", function()
   end)
 end)
 
--- The bars after the apply's writes (Layout.Steps), with the game's rules: a move needs an empty target and something
--- to move, a clear never takes what cannot be placed again, a place needs an empty slot and a spell's id. Returns the
--- bars, the slots written and the broken rules.
 local CAN_PLACE = { spell = true, macro = true, item = true }
 local function run(actions, ops)
   local bars, touched, broken = {}, {}, {}
@@ -698,11 +685,8 @@ local function run(actions, ops)
   return bars, touched, broken
 end
 
--- A spell's id for a place: the fixtures name spells only.
 local function idOf(name) return "id:" .. name end
 
--- What applying the proposal leaves: "ok", or the first slot that differs from the preview, a slot written that the
--- preview does not list, a listed slot not written, a broken rule or a slot the writes cannot reach.
 local function check(input, result)
   local ops, stuck = Layout.Steps(result.changes, idOf)
   if #stuck > 0 then return "stuck " .. stuck[1] end
@@ -722,7 +706,6 @@ local function check(input, result)
   return "ok", bars, ops
 end
 
--- The undo record an apply keeps: each listed slot before and after.
 local function record(result, before, after)
   local r = { slots = {}, before = {}, after = {} }
   for i, c in ipairs(result.changes) do
@@ -810,8 +793,6 @@ describe("bar layout apply: the writes are the preview's list, nothing else", fu
 end)
 
 describe("bar layout apply: a druid's Cat Form page, as the live preview listed it", function()
-  -- Turok's bars as the `bars` login entry in his save has them (read 2026-11-21): the Cat Form page holds TAUR_Attack,
-  -- TAUR_Finisher and Prowl only. Shred, Rake and Ferocious Bite learned.
   local bars = parse(OWNER)
   bars[75], bars[76] = nil, nil
   local input = druid(bars, { [1328618] = true, [1822] = true, [5221] = true })
@@ -873,16 +854,11 @@ describe("bar layout undo", function()
   end)
 end)
 
--- Every class's form and stance pages, for every spec in data/research: a spell a TAUR macro on that page names (each
--- spell of a choice, not only the one it casts now) that holds a key of 1 to 5 there leaves it for a key of 6 to 10 of
--- that page; the apply writes exactly the preview's list and Undo puts the bars back.
--- Each class file, by its `-- json:` global above (tests/bar-roles.test.mjs checks every data/research file is listed).
 local SPEC_KEYS, SPECS = {}, {}
 for key in pairs(_G) do if string.sub(key, 1, 8) == "__class_" then SPEC_KEYS[#SPEC_KEYS + 1] = key end end
 table.sort(SPEC_KEYS)
 for i, key in ipairs(SPEC_KEYS) do SPECS[i] = _G[key] end
 
--- The name of each spell id a macro body names: the class files' and shared macros', then the fixture macros' below.
 local SPELL = { [768] = "Cat Form", [5221] = "Shred", [1082] = "Claw", [1328618] = "Ferocious Bite", [1079] = "Rip",
   [75] = "Auto Shot", [1130] = "Hunter's Mark", [982] = "Revive Pet", [136] = "Mend Pet", [5384] = "Feign Death",
   [8936] = "Regrowth", [774] = "Rejuvenation", [5185] = "Healing Touch", [17] = "Power Word: Shield",
@@ -895,8 +871,6 @@ local SPELL = { [768] = "Cat Form", [5221] = "Shred", [1082] = "Claw", [1328618]
   [2458] = "Berserker Stance", [6552] = "Pummel", [18499] = "Berserker Rage", [3045] = "Rapid Fire", [20572] = "Blood Fury",
   [1259799] = "Racial 1259799", [20554] = "Berserking", [1286304] = "Berserking" }
 
--- Keyed macros beyond the druid's (no other class file has one yet), each with a choice: a warrior's on keys 1 and 3
--- of every stance page, a rogue's on key 3 of the main and Stealth bars.
 local EXTRA = {
   WARRIOR = { { name = "TAUR_Strike", bar = 1, body = "#showtooltip\n/startattack\n/cast {12294|78}" },
     { name = "TAUR_Open", bar = 3, body = "#showtooltip\n/cast [stance:1] {100}; {772}" } },
@@ -905,7 +879,6 @@ local EXTRA = {
 
 local KEY_ROLE = { attack = true, finisher = true, opener = true, area = true, control = true }
 
--- Each spell id a macro body names, of a choice every one.
 local function namedIds(body)
   local ids = {}
   for inner in string.gmatch(body or "", "{%??([%w:|]+)}") do
@@ -919,7 +892,6 @@ local function namedIds(body)
   return ids
 end
 
--- A spell's role and the page keys it belongs on, from bar-roles.json as it reads.
 local function roleOf(class, spec, name)
   local cls = __roles.classes[class]
   local function find(groups, default)
@@ -942,7 +914,6 @@ local function onPage(pages, key)
   return false
 end
 
--- The plan as tools/plan.mjs builds it: the spec's macros, the shared ones, the class's; then the fixture macros.
 local function planOf(spec)
   local plan = {}
   for _, list in ipairs({ spec.macros or {}, __shared.macros, (__shared.classes[spec.class] or {}).macros or {},
@@ -963,9 +934,6 @@ local function inMode(spec, mode)
 end
 local function modeLabel(mode) return mode and (mode .. " profile") or "no profile" end
 
--- The input for a spec: every form and stance known, every spell its macros name known (the first of a choice too),
--- and with `full` every role spell of the class; the plan macros on the slots combat setup keeps them on, and `seed`
--- (slot -> spell name) on top.
 local function tableInput(spec, full, seed)
   local class, plan = spec.class, planOf(spec)
   local knownIds, names = {}, {}
@@ -998,7 +966,6 @@ local function tableInput(spec, full, seed)
     knownId = env.known, macros = macros, plan = plan, casts = casts, castOrder = order, castNames = castNames, bound = {} }
 end
 
--- The spells the macros on a page name that belong on keys 1 to 5 of it (name -> true), by the data alone.
 local function namedOn(input, page)
   local base, out = (page.page - 1) * 12, {}
   for _, m in ipairs(input.plan) do
@@ -1025,7 +992,6 @@ local function formPages(class)
   return list
 end
 
--- What a proposal breaks: "ok", or the first rule it breaks.
 local function tableVerdict(input, result)
   for _, page in ipairs(formPages(input.class)) do
     local base = (page.page - 1) * 12
@@ -1103,16 +1069,12 @@ describe("bar layout table: no spell a page's TAUR macro names stays on keys 1 t
   end)
 end)
 
--- A known role spell whose key on a page holds a plan macro that does not cast it, and that no button of the page shows
--- (its own 12 slots or a side bar, which every form shows), is never dropped unsaid: the preview's "Not placed:" line
--- names it and the spell the macro casts in its place.
 local NOT_PLACED_NAMES = { [5215] = "Prowl", [5487] = "Bear Form", [6807] = "Maul", [779] = "Swipe", [5176] = "Wrath",
   [1784] = "Stealth", [703] = "Garrote", [2098] = "Eviscerate", [1943] = "Rupture", [2457] = "Battle Stance",
   [71] = "Defensive Stance", [7384] = "Overpower", [6572] = "Revenge" }
 for id, name in pairs(SPELL) do NOT_PLACED_NAMES[id] = NOT_PLACED_NAMES[id] or name end
 local ROGUE_FINISHER = { name = "TAUR_Finisher", bar = 2, body = "#showtooltip\n/cast {2098}" }
 
--- class, spec, the plan, the spells known by name (forms and stances included), the bars (slot=kind:name).
 local function notPlacedInput(class, spec, plan, knownNames, bars)
   local byName, knownIds = {}, {}
   for _, n in ipairs(knownNames) do byName[n] = true end
@@ -1131,7 +1093,6 @@ local STRIKE_BARS = "73=macro:TAUR_Strike,75=macro:TAUR_Open,85=macro:TAUR_Strik
 local WARRIOR_KNOWN = { "Battle Stance", "Defensive Stance", "Mortal Strike", "Heroic Strike", "Overpower", "Revenge" }
 local STRIKE = "holds TAUR_Strike, which casts Mortal Strike"
 
--- { case, input, every "spell: why" the proposal lists, sorted }.
 local NOT_PLACED_CASES = {
   { "druid Cat Form: Rip on no bar is no loss, TAUR_Finisher casting it in a group and Ferocious Bite solo",
     notPlacedInput("DRUID", "Feral Combat", __feral.macros, { "Cat Form", "Claw", "Ferocious Bite", "Rip" }, CAT_BARS),
@@ -1175,8 +1136,6 @@ local function listed(result)
   return out
 end
 
--- Every page laid out: a known role spell of a key a plan macro holds, for that page, is cast by one of the page's key
--- macros, has a button the page shows, or is named for that page. "ok", or the first spell dropped unsaid.
 local function unsaid(input, result)
   for _, page in ipairs(result.pages) do
     local base, castByKeys, held = (page.page - 1) * 12, {}, {}
@@ -1231,9 +1190,6 @@ describe("bar layout: a role spell behind a plan macro's key is named, never dro
   end
 end)
 
--- The owner's bars at the live preview of 2026-12-04 (Turok, Tauren Feral druid, level 28, Feral Combat 19 points),
--- as the `bars login` journal entry has them: the layout applied once before, the main, Cat Form and Bear Form pages
--- rearranged since.
 local LIVE = "1=spell:Wrath,2=spell:Moonfire,3=spell:Starfire,4=spell:Faerie Fire,5=spell:Entangling Roots,6=spell:Nature's Grasp,8=spell:Rejuvenation,9=spell:Regrowth,10=spell:Healing Touch,12=spell:War Stomp,49=macro:TAUR_Target,50=macro:TAUR_Panic,51=macro:TAUR_Buff,52=macro:TAUR_EatDrink,61=spell:Thorns,62=spell:Mark of the Wild,73=spell:Claw,74=spell:Shred,75=spell:Rake,76=spell:Rip,77=spell:Ferocious Bite,78=spell:Faerie Fire,79=spell:Dash,84=spell:Prowl,85=macro:TAUR_Attack,86=macro:TAUR_Finisher,90=spell:Shred,91=spell:Claw,92=spell:Ferocious Bite,97=spell:Attack,98=spell:Maul,99=spell:Bash,100=spell:Swipe,101=spell:Enrage,102=spell:Growl,103=spell:Demoralizing Roar,109=spell:Attack"
 
 describe("bar layout: the owner's live preview at level 28", function()
@@ -1243,7 +1199,6 @@ describe("bar layout: the owner's live preview at level 28", function()
   local result = Layout.Propose(input)
   local text = Layout.PreviewText(result, "Feral Combat (19 points)")
 
-  -- Forever casts Faerie Fire in Cat Form at no cost (Blizzard's beta notes, bar-roles.json S7): the area key 4.
   it("gives Faerie Fire the Cat Form area key 4 and the macros' spells keys 6 to 10, each move said", function()
     expect(contains(text, "Cat Form bar 4: Rip -> Faerie Fire (Rip moves to Cat Form bar 10)")).to_equal(true)
     expect(contains(text, "Cat Form bar 6: Faerie Fire -> Ferocious Bite (Faerie Fire moves to Cat Form bar 4)")).to_equal(true)
@@ -1266,8 +1221,6 @@ describe("bar layout: the owner's live preview at level 28", function()
   end)
 end)
 
--- The Forever feral rows of bar-roles.json: Ravage opens from Prowl over Pounce (Icy Veins and Method, S11 there), the
--- one Feral Charge talent charges in Cat Form too (S10), and Faerie Fire keeps the Bear Form area key 4 for Swipe.
 describe("bar layout: the Forever feral openers and area keys", function()
   local function propose(line, names)
     local input = druid(parse(line))
@@ -1292,9 +1245,6 @@ describe("bar layout: the Forever feral openers and area keys", function()
   end)
 end)
 
--- Every spec of every class, on seeded scrambles of its laid-out pages and side bars (role spells, other spells of
--- the class, a racial, an item, a player macro and the plan macros, some twice and on several bars): what the owner's
--- rules R16 and R20 promise of any proposal.
 local function isRole(class, spec, name)
   if KEY_ROLE[(roleOf(class, spec, name))] then return true end
   for role in pairs(KEY_ROLE) do
@@ -1316,7 +1266,6 @@ local function scrambled(spec, seed)
   local input = tableInput(spec, true)
   local cls = __roles.classes[spec.class]
   local pool = { { kind = "item", id = 6948, name = "Hearthstone" }, { kind = "macro", name = "My Macro" } }
-  -- Every race's active racials (bar-roles.json shared), so each class meets each race's buttons.
   for _, e in ipairs(__roles.shared.roles.shared.spells) do pool[#pool + 1] = { kind = "spell", name = type(e) == "string" and e or e.name } end
   local names = {}
   for _, g in pairs(cls.roles) do
@@ -1352,7 +1301,6 @@ local function scrambled(spec, seed)
   return input
 end
 
--- "ok", or the first promise a proposal breaks.
 local function promises(input, result)
   local text = Layout.PreviewText(result, input.spec)
   local barOf = function(slot) return math.floor((slot - 1) / 12) end
@@ -1451,8 +1399,6 @@ describe("bar layout table: no action leaves its bar, a non-role action moves on
   end)
 end)
 
--- A spell on a page for one spec only: specPages (spec tab -> page keys) replaces its pages for that spec, and every
--- other spec keeps its pages. The owner's example: Protection's Charge on the Defensive Stance page (with Vanguard).
 describe("bar layout: a spell's pages for one spec", function()
   local roles = { classes = { WARRIOR = {
     pages = { { key = "battle", page = 7, spells = { 2457 }, label = "Battle Stance bar" },
@@ -1476,7 +1422,6 @@ describe("bar layout: a spell's pages for one spec", function()
   end)
 end)
 
--- The layout places a role spell only when the character knows it: an unknown higher-priority spell never takes a key.
 describe("bar layout: only known spells are placed", function()
   local roles = { classes = { MAGE = { pages = { { key = "none", page = 1, label = "Main bar" } }, defaultPages = { "none" },
     roles = { attack = { spells = { "Frostbolt", "Fireball" } }, control = { spells = { "Frost Nova" } } } } } }
@@ -1496,8 +1441,6 @@ describe("bar layout: only known spells are placed", function()
   end)
 end)
 
--- Every class and spec in data/research: an entry with specPages sits on the key of its role on exactly the pages it
--- names for that spec (its pages for any other spec), with only it and the forms known.
 describe("bar layout table: a spell's pages follow its spec", function()
   local checked = 0
   for _, spec in ipairs(SPECS) do
@@ -1527,7 +1470,6 @@ describe("bar layout table: a spell's pages follow its spec", function()
   it("finds the specPages entries it checks", function() expect(checked > 0).to_equal(true) end)
 end)
 
--- Every class and spec: with half of its role spells known, every spell the proposal places is one the character knows.
 describe("bar layout table: only known spells are placed", function()
   for _, spec in ipairs(SPECS) do
     it(string.format("%s %s", spec.class, spec.spec), function()
@@ -1550,9 +1492,6 @@ describe("bar layout table: only known spells are placed", function()
   end
 end)
 
--- The keys 1 to 5 each mage, priest and warlock spec gets once its spells are known, as the Forever research lists
--- them (.work/research/forever-bar-roles-mage-priest-warlock, "Expected keys"): each spec knows its class's spells
--- but the other trees' talents named here. "-" is an empty key.
 local EXPECTED_KEYS = {
   { "MAGE", "Frost", { "Pyroblast", "Arcane Wrath", "Blast Wave" }, "Frostbolt,Ice Lance,Frostfire Bolt,Cone of Cold,Frost Nova" },
   { "MAGE", "Fire", { "Ice Lance", "Arcane Wrath" }, "Scorch,Fire Blast,Pyroblast,Blast Wave,Frost Nova" },

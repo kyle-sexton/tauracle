@@ -75,7 +75,6 @@ TauracleCharacter = { mode = "fast" }
 TauracleJournal = nil
 ns.Journal:Init()
 
--- QuestieDB's trainers: two Warrior Trainers (Frang in Durotar, Grezz in Orgrimmar), a Mage Trainer and an Alliance one.
 local npcs = {
   { id = 3153, name = "Frang", subName = "Warrior Trainer", friendly = "H", points = { { uiMapId = 1411, x = 0.42, y = 0.69 } } },
   { id = 3354, name = "Sorek", subName = "Warrior Trainer", friendly = "H", points = { { uiMapId = 1454, x = 0.80, y = 0.32 } } },
@@ -128,7 +127,6 @@ describe("A trainer spell clicked in the Training tab", function()
       for k, v in pairs(t) do out[copy(k)] = copy(v) end
       return out
     end
-    -- A /reload starts the addon's tables afresh and reads the saved variables back.
     TauracleCharacter, Route.chosen = copy(TauracleCharacter), nil
     expect(Route:Current().value.id).to_equal("tauracle:chosen-train:3153")
   end)

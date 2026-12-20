@@ -1,5 +1,18 @@
 [files]
 extend-exclude = ["data/overrides/*.json"]
 
+[default]
+extend-ignore-re = [
+  "\\(\\?:st\\|nd\\|rd\\|th\\)",
+  "CC BY-NC-ND",
+  "\\[Vv\\]alue",
+  "\\|\\[TAK\\]\\.-\\|\\[tak\\]",
+  "SkillLineAbility\\.SupercedesSpell",
+  "'Dependancies'",
+  "<!--ue-->",
+]
+
 [default.extend-words]
+classs = "classs"
+hander = "hander"
 som = "som"

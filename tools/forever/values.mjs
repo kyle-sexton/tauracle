@@ -17,22 +17,53 @@
 // "Main Hand" against db2's inventory type 21) are different encodings and are not compared at all.
 
 /** Fields whose text is case-insensitive prose or a display name. */
-export const TEXT_FIELDS = new Set(['name', 'title', 'text', 'description', 'lines', 'effects', 'uiMapName']);
+export const TEXT_FIELDS = new Set([
+  'name',
+  'title',
+  'text',
+  'description',
+  'lines',
+  'effects',
+  'uiMapName',
+]);
 /** Text fields that are names: a leading article is formatting ("The Barrens" and "Barrens"). */
 export const NAME_FIELDS = new Set(['name', 'title', 'text', 'uiMapName']);
 /** Fields holding an amount of money, in copper as a number or as a "1g 2s 3c" string. */
 export const MONEY_FIELDS = new Set(['sellPrice', 'buyPrice', 'price', 'cost']);
 /** Array fields that are sets: the order a source lists them in carries no meaning. */
 export const SET_FIELDS = new Set([
-  'zoneIds', 'spawns', 'sells', 'loot', 'contains', 'sources', 'objectives', 'starts', 'ends', 'flags', 'spells', 'stock',
-  'otherSources', 'pickpocketing', 'skinning', 'mining', 'herbalism', 'engineering', 'fishing', 'cappedViews', 'envChangeLabels',
+  'zoneIds',
+  'spawns',
+  'sells',
+  'loot',
+  'contains',
+  'sources',
+  'objectives',
+  'starts',
+  'ends',
+  'flags',
+  'spells',
+  'stock',
+  'otherSources',
+  'pickpocketing',
+  'skinning',
+  'mining',
+  'herbalism',
+  'engineering',
+  'fishing',
+  'cappedViews',
+  'envChangeLabels',
 ]);
 
 const kindOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
 const leaf = (field) => field.slice(field.lastIndexOf('.') + 1);
 
 /** Lower case, every run of characters other than a-z and 0-9 one space, trimmed: the name key consensus matches on. */
-export const textKey = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export const textKey = (s) =>
+  String(s ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 const ARTICLE = /^(?:the|a|an) (?=\S)/;
 
 const NUMBER = /^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
@@ -42,11 +73,17 @@ const MONEY = /^(?:(\d+)\s*g(?:old)?)?\s*(?:(\d+)\s*s(?:ilver)?)?\s*(?:(\d+)\s*c
 export function copper(s) {
   const t = String(s).trim();
   const m = MONEY.exec(t);
-  if (!t || !m || (m[1] === undefined && m[2] === undefined && m[3] === undefined)) return undefined;
+  if (!t || !m || (m[1] === undefined && m[2] === undefined && m[3] === undefined))
+    return undefined;
   return Number(m[1] ?? 0) * 10000 + Number(m[2] ?? 0) * 100 + Number(m[3] ?? 0);
 }
 
-const isPoint = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v.x === 'number' && typeof v.y === 'number';
+const isPoint = (v) =>
+  v &&
+  typeof v === 'object' &&
+  !Array.isArray(v) &&
+  typeof v.x === 'number' &&
+  typeof v.y === 'number';
 const decimals = (n) => {
   const s = String(n);
   const e = /e-(\d+)$/.exec(s);
@@ -59,14 +96,25 @@ const decimals = (n) => {
 function precisionOf(value) {
   if (isPoint(value)) return Math.max(decimals(value.x), decimals(value.y));
   if (value && typeof value === 'object') {
-    const all = Object.values(value).map(precisionOf).filter((p) => p !== undefined);
+    const all = Object.values(value)
+      .map(precisionOf)
+      .filter((p) => p !== undefined);
     return all.length ? Math.max(...all) : undefined;
   }
   return undefined;
 }
 
 /** A canonical string for any normal form: object keys sorted. */
-const key = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+const key = (v) =>
+  JSON.stringify(v, (_k, x) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(
+          Object.keys(x)
+            .sort()
+            .map((k) => [k, x[k]]),
+        )
+      : x,
+  );
 
 /** The normal form of one value of `field`; `places` is the decimals points are rounded to (undefined: as given). */
 export function normalForm(field, value, places) {
@@ -86,11 +134,21 @@ export function normalForm(field, value, places) {
   }
   if (Array.isArray(value)) {
     const items = value.map((v) => normalForm(name, v, places));
-    return SET_FIELDS.has(name) ? items.map((v) => [key(v), v]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, v]) => v) : items;
+    return SET_FIELDS.has(name)
+      ? items
+          .map((v) => [key(v), v])
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([, v]) => v)
+      : items;
   }
   if (value && typeof value === 'object') {
     const point = isPoint(value) && places !== undefined;
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, point && (k === 'x' || k === 'y') ? Number(v.toFixed(places)) : normalForm(k, v, places)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [
+        k,
+        point && (k === 'x' || k === 'y') ? Number(v.toFixed(places)) : normalForm(k, v, places),
+      ]),
+    );
   }
   return value;
 }

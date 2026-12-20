@@ -112,7 +112,6 @@ local function guide(c)
     point = { uiMapId = s[1], zx = s[2] / 100, zy = s[3] / 100 } })
 end
 
--- text: the travel leg the step frame shows ("First: ..."), nil when the leg is walked.
 local CASES = {
   { faction = "Horde", class = "DRUID", inzone = false, away = true, text = "Fly to Thunder Bluff from Bunthen Plainswind, Moonglade",
     masters = "Bunthen Plainswind=chosen; Tal=slower; Vhulgra=slower; Faustron=unlearned; Silva Fil'naveth=faction" },

@@ -47,7 +47,6 @@ function Spellbook.Path(found)
   return found.paged and "tab" or "button"
 end
 
--- The General line's spells worth a button: the racials and professions of the plan's bar roles.
 local function generalNames()
   local roles = ns.GeneratedPlan and ns.GeneratedPlan.barRoles
   local shared = roles and roles.shared and roles.shared.roles or {}

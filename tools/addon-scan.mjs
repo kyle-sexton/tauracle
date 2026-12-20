@@ -8,33 +8,67 @@ export const AUTOMATION = actingList.automation;
 /** The folder whose files alone may call game APIs, as a path relative to the AddOns root. */
 export const CLIENT_API_DIR = 'Tauracle/Core/ClientApi/';
 
-const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const named = (api) => [
-  { name: api, match: api, re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escape(api)}(?!\\w)`, 'g') },
-  { name: api, match: `_G.${api}`, re: new RegExp(`(?<![\\w.:])_G\\s*\\.\\s*${escape(api)}(?!\\w)`, 'g') },
+  { name: api, match: api, re: new RegExp(`(?<![.:]\\s*)(?<!\\w)${escapeRegex(api)}(?!\\w)`, 'g') },
+  {
+    name: api,
+    match: `_G.${api}`,
+    re: new RegExp(`(?<![\\w.:])_G\\s*\\.\\s*${escapeRegex(api)}(?!\\w)`, 'g'),
+  },
 ];
 const ACTING = ACTING_APIS.flatMap(named);
 const QUOTED = new Set(ACTING_APIS.flatMap((api) => [api, api.split('.').at(-1)]));
-const MEMBER = new RegExp(`[.:]\\s*(${[...new Set(ACTING_APIS.map((api) => api.split('.').at(-1)))].map(escape).join('|')})(?!\\w)`, 'g');
+const MEMBER = new RegExp(
+  `[.:]\\s*(${[...new Set(ACTING_APIS.map((api) => api.split('.').at(-1)))].map(escapeRegex).join('|')})(?!\\w)`,
+  'g',
+);
 
 /**
  * Acting names read from any table but the ones ACTING covers, so a local alias of a game table cannot hide a call.
  * A name the file binds to ns.ClientApi is our own wrapper table.
  */
 function memberHits(code) {
-  const wrappers = new Set(['ns.ClientApi', ...[...code.matchAll(/(?<![\w.])(\w+)\s*=\s*ns\.ClientApi(?!\w|[ \t]*[.:([])/g)].map((m) => m[1])]);
-  return code.split('\n').flatMap((text, idx) => [...text.matchAll(MEMBER)].flatMap((m) => {
-    const table = (/(?:\w+\s*\.\s*)*\w+\s*$/.exec(text.slice(0, m.index))?.[0] ?? '').replace(/\s/g, '');
-    const full = `${table}.${m[1]}`;
-    if (wrappers.has(table) || (m[0][0] === '.' && ACTING_APIS.includes(full.replace(/^_G\./, '')))) return [];
-    return [{ line: idx + 1, match: full, name: m[1], shape: 'member' }];
-  }));
+  const wrappers = new Set([
+    'ns.ClientApi',
+    ...[...code.matchAll(/(?<![\w.])(\w+)\s*=\s*ns\.ClientApi(?!\w|[ \t]*[.:([])/g)].map(
+      (m) => m[1],
+    ),
+  ]);
+  return code.split('\n').flatMap((text, idx) =>
+    [...text.matchAll(MEMBER)].flatMap((m) => {
+      const table = (/(?:\w+\s*\.\s*)*\w+\s*$/.exec(text.slice(0, m.index))?.[0] ?? '').replace(
+        /\s/g,
+        '',
+      );
+      const full = `${table}.${m[1]}`;
+      if (
+        wrappers.has(table) ||
+        (m[0][0] === '.' && ACTING_APIS.includes(full.replace(/^_G\./, '')))
+      )
+        return [];
+      return [{ line: idx + 1, match: full, name: m[1], shape: 'member' }];
+    }),
+  );
 }
 
 export const SETUP_APIS = [
-  'CreateMacro', 'EditMacro', 'DeleteMacro', 'PickupMacro', 'PickupAction', 'PlaceAction', 'ClearCursor',
-  'SetBinding', 'SetBindingClick', 'SetBindingMacro', 'SetBindingSpell', 'SaveBindings', 'SetCVar', 'C_CVar.SetCVar',
-  'GetComboPoints', 'C_SpellBook.IsSpellKnown',
+  'CreateMacro',
+  'EditMacro',
+  'DeleteMacro',
+  'PickupMacro',
+  'PickupAction',
+  'PlaceAction',
+  'ClearCursor',
+  'SetBinding',
+  'SetBindingClick',
+  'SetBindingMacro',
+  'SetBindingSpell',
+  'SaveBindings',
+  'SetCVar',
+  'C_CVar.SetCVar',
+  'GetComboPoints',
+  'C_SpellBook.IsSpellKnown',
 ];
 const SETUP = SETUP_APIS.flatMap(named);
 
@@ -64,7 +98,9 @@ export function loadedFiles(addonDir) {
       }
     }
   };
-  for (const toc of readdirSync(addonDir).filter((f) => f.toLowerCase().endsWith('.toc')).sort()) {
+  for (const toc of readdirSync(addonDir)
+    .filter((f) => f.toLowerCase().endsWith('.toc'))
+    .sort()) {
     for (const raw of readFileSync(join(addonDir, toc), 'utf8').split(/\r?\n/)) {
       const line = raw.trim();
       if (!line || line.startsWith('#')) continue;
@@ -130,7 +166,10 @@ export const stripLua = (src) => tokenizeLua(src).code;
 function addonDirs(root) {
   return readdirSync(root)
     .map((d) => join(root, d))
-    .filter((d) => statSync(d).isDirectory() && readdirSync(d).some((f) => f.toLowerCase().endsWith('.toc')));
+    .filter(
+      (d) =>
+        statSync(d).isDirectory() && readdirSync(d).some((f) => f.toLowerCase().endsWith('.toc')),
+    );
 }
 
 function scan(root, patterns, quoted) {
@@ -142,24 +181,41 @@ function scan(root, patterns, quoted) {
       code.split('\n').forEach((text, idx) => {
         for (const { name, match, re } of patterns) {
           re.lastIndex = 0;
-          if (re.test(text)) hits.push({ file: rel, line: idx + 1, match, name, shape: match === name ? 'call' : '_G' });
+          if (re.test(text))
+            hits.push({
+              file: rel,
+              line: idx + 1,
+              match,
+              name,
+              shape: match === name ? 'call' : '_G',
+            });
         }
       });
       if (!quoted) continue;
       for (const hit of memberHits(code)) hits.push({ file: rel, ...hit });
       for (const s of strings) {
-        if (quoted.has(s.text)) hits.push({ file: rel, line: s.line, match: `"${s.text}"`, name: s.text, shape: 'quoted' });
+        if (quoted.has(s.text))
+          hits.push({
+            file: rel,
+            line: s.line,
+            match: `"${s.text}"`,
+            name: s.text,
+            shape: 'quoted',
+          });
       }
     }
   }
-  return hits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.match.localeCompare(b.match));
+  return hits.sort(
+    (a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.match.localeCompare(b.match),
+  );
 }
 
 /** Calls or references to any game function that acts for the player, bare, through _G or another table, or by quoted name. */
 export const scanActingCalls = (root) => scan(root, ACTING, QUOTED);
 
 /** The hits AC10 forbids: every acting hit except an allowed automation called bare from its own ClientApi file. */
-export const forbiddenActingCalls = (hits) => hits.filter((h) => !(h.shape === 'call' && AUTOMATION[h.name] === h.file));
+export const forbiddenActingCalls = (hits) =>
+  hits.filter((h) => !(h.shape === 'call' && AUTOMATION[h.name] === h.file));
 
 /** Syntax and libraries that exist only in Lua 5.2 or later; the game runs Lua 5.1. */
 export const scanLua52Features = (root) => scan(root, LUA52);

@@ -114,7 +114,6 @@ describe("Training stops a hearth or flight away", function()
   local both = training({ key = bite.key, keyNames = bite.keyNames, waited = 0, minor = { { spellId = 782 } }, minorNames = { "Thorns" } })
 
   it("takes the trainer on the player's own map over a nearer one on another map, however far, with no trip", function()
-    -- In Thunder Bluff: Sheal Runetotem on its map (1456), Hana Lighthoof's spawn on Mulgore's (1412) nearer the player.
     local sheal = far(3034, "Thunder Bluff", { here = true, flight = "Thunder Bluff, Mulgore" })
     local hana = trainer(262560, 10)
     hana.town = "Mulgore"
@@ -206,11 +205,6 @@ describe("Training stops a hearth or flight away", function()
 end)
 
 describe("Class quests", function()
-  -- The classQuests choice (Training/Options.lua). On the way, a class quest is offered by the training stops' reach
-  -- rule: within KEY_DETOUR (800 yards) of the walk, a key one within twice that or a hearth or flight away; one not
-  -- offered is left for later. Right away offers each one the guide does not name, however far; Off none. Fixtures
-  -- span classes and both factions; the quest ids follow WhatsTraining questSpells and RestedXP's guides where they
-  -- name one.
   local function quest(o)
     local q = { waited = 0, kind = "accept", point = { uiMapId = 1450, x = 0.3652, y = 0.401 }, world = { x = 500, y = 0, inst = 1 } }
     for k, v in pairs(o) do q[k] = v end
@@ -218,7 +212,6 @@ describe("Class quests", function()
     return q
   end
   local fixtures = {
-    -- The live case (2026-12-03): a level-26 Tauren druid in Ashenvale, the pendant at the Shrine of Remulos in Moonglade.
     { faction = "Horde", q = quest({ spellId = 1066, name = "Aquatic Form", key = true, waited = 10, questId = 30,
       questName = "Trial of the Sea Lion", town = "Moonglade", places = { Moonglade = true, Nighthaven = true }, chain = { 31, 30 } }) },
     { faction = "Alliance", q = quest({ spellId = 768, name = "Cat Form", key = true, questId = 98397, questName = "The Great Cat Spirit",
@@ -230,8 +223,6 @@ describe("Class quests", function()
     { faction = "Horde", q = quest({ spellId = 8946, name = "Cure Poison", key = false, questId = 6130, questName = "Power over Poison",
       point = { uiMapId = 1456, x = 0.7, y = 0.3 }, town = "Thunder Bluff", places = { ["Thunder Bluff"] = true } }) },
   }
-  -- The quest `off` yards north of the walk's midpoint (detour = 2 * sqrt(500^2 + off^2) - 1000): 100 -> 20,
-  -- 600 -> 562, 800 -> 887, 1100 -> 1416, 1300 -> 1785, 2000 -> 3123, 30000 -> far; nil: no point known.
   local function at(q, off, o)
     local c = {}
     for k, v in pairs(q) do c[k] = v end
@@ -239,9 +230,6 @@ describe("Class quests", function()
     for k, v in pairs(o or {}) do c[k] = v end
     return c
   end
-  -- { what, key (nil: key or not), off, quest fields, input fields, offered, trip, later }, one table per choice of the
-  -- classQuests setting (Training/Options.lua); `later`: the quest is left for later (the step frame's dim line and its
-  -- map pin). "@town" is the quest's town, "@chain" its chain's first quest.
   local cases = {
     way = {
       { "a key quest far off with no quick travel", true, 30000, nil, { hearth = { ready = true, place = "Orgrimmar" } }, false, nil, true },
@@ -315,8 +303,6 @@ describe("Class quests", function()
     end
   end
 
-  -- The dim line names one quest: a key one over the others, then the nearest, then the lowest id; "(+n)" counts the
-  -- rest left for later. A quest the route offers, or the guide names further on, is not counted.
   local later = {
     { "names the key quest over a nearer non-key one, and counts the rest",
       { { 1, 30000 }, { 4, 800 }, { 5, 30000 } }, {}, 30, "Trial of the Sea Lion (Moonglade) (+2)" },
@@ -364,10 +350,6 @@ describe("Class quests", function()
     expect(Port.Priority(input({ quests = { at(cat, 30000) }, training = waited, trainers = { trainer(1, 100) } })).id).to_equal("tauracle:train:1")
   end)
 
-  -- Live, 2026-12-03: the Sea Lion stop and the guide's step #28 took turns. With distance now deciding, a walk back
-  -- and forth across the limit must not swap them: the route feeds back the stop it shows (`shown`), which keeps its
-  -- place up to STAY (1.5) times its limit; a stop not shown is judged on the plain limit, so the same input always
-  -- gives the same answer. A key quest's limit is twice a non-key one's, so its camp lies farther out.
   it("keeps a shown class quest while the player walks back and forth across the limit", function()
     local walk = { { x = 0, y = 0, inst = 1 }, { x = 0, y = -60, inst = 1 }, { x = 0, y = 0, inst = 1 }, { x = 0, y = -60, inst = 1 } }
     local camps = { [true] = { x = 500, y = 1180, inst = 1 }, [false] = { x = 500, y = 736, inst = 1 } }
@@ -398,9 +380,6 @@ describe("Class quests", function()
   end)
 end)
 
--- A flight path the character lacks, put ahead of the guide's step when its flight master is a short detour (owner,
--- 2026-11-22: "hey grab the flight path nearby, cause I totally would have missed this"). Faction, class and race play
--- no part here: Flights:Unlearned hands over only the masters the character's faction can use.
 describe("Flight paths on the way", function()
   local function fm(id, name, town, off)
     return { id = id, name = name, town = town, location = town .. ", Somewhere", point = { uiMapId = 1442, x = 0.45, y = 0.6 },
@@ -423,8 +402,6 @@ describe("Flight paths on the way", function()
     expect(s.reason).to_equal("Get the Astranaar flight path (Daelyshia)")
   end)
 
-  -- A town named with "The" (the taxi node "The Sepulcher, Silverpine Forest") says the article once; a town whose
-  -- name only starts with the letters keeps them.
   local towns = {
     { town = "The Sepulcher", master = "Karos Razok", want = "Get the Sepulcher flight path (Karos Razok)" },
     { town = "The Crossroads", master = "Devrak", want = "Get the Crossroads flight path (Devrak)" },

@@ -26,7 +26,18 @@ import * as spoken from './extract/spoken.mjs';
 import * as whatstraining from './extract/whatstraining.mjs';
 
 export const EXTRACTORS = Object.freeze({
-  'client-cache': clientCache, saves, questie, rxp, whatstraining, gatherlite, pawn, nextstep, spoken, 'dungeon-journal': dungeonJournal, leatrix, ellesmere,
+  'client-cache': clientCache,
+  saves,
+  questie,
+  rxp,
+  whatstraining,
+  gatherlite,
+  pawn,
+  nextstep,
+  spoken,
+  'dungeon-journal': dungeonJournal,
+  leatrix,
+  ellesmere,
 });
 
 /**
@@ -34,12 +45,21 @@ export const EXTRACTORS = Object.freeze({
  * running. Resolves { result: { <source>: counts | null }, null for a source with nothing installed, failed: { <source>:
  * reason } }.
  */
-export async function extractAll({ addonsDir, out = join(repoRoot, 'data', 'forever'), sources = Object.keys(EXTRACTORS), log = console.log } = {}) {
+export async function extractAll({
+  addonsDir,
+  out = join(repoRoot, 'data', 'forever'),
+  sources = Object.keys(EXTRACTORS),
+  log = console.log,
+} = {}) {
   const result = {};
   const failed = {};
   for (const name of sources) {
     const extractor = EXTRACTORS[name];
-    if (!extractor) throw Object.assign(new Error(`unknown source ${name} (known: ${Object.keys(EXTRACTORS).join(', ')})`), { code: 'BAD_SOURCE' });
+    if (!extractor)
+      throw Object.assign(
+        new Error(`unknown source ${name} (known: ${Object.keys(EXTRACTORS).join(', ')})`),
+        { code: 'BAD_SOURCE' },
+      );
     try {
       const { build, byType } = await extractor.extract(addonsDir, { out });
       if (!Object.values(byType).some((records) => records.length)) {
@@ -49,7 +69,11 @@ export async function extractAll({ addonsDir, out = join(repoRoot, 'data', 'fore
       }
       const counts = writeSource(out, extractor.SOURCE, byType, { build });
       result[name] = counts;
-      log(`done source=${extractor.SOURCE} build=${build ?? '-'} ${Object.entries(counts).map(([t, n]) => `${t}=${n}`).join(' ')}`);
+      log(
+        `done source=${extractor.SOURCE} build=${build ?? '-'} ${Object.entries(counts)
+          .map(([t, n]) => `${t}=${n}`)
+          .join(' ')}`,
+      );
     } catch (error) {
       failed[extractor.SOURCE] = error.message;
       console.error(`failed source=${extractor.SOURCE} code=${error.code ?? 'ERROR'}`, error);
@@ -59,15 +83,29 @@ export async function extractAll({ addonsDir, out = join(repoRoot, 'data', 'fore
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { source: { type: 'string' }, out: { type: 'string' }, addons: { type: 'string' }, config: { type: 'string' } } });
+  const { values } = parseArgs({
+    options: {
+      source: { type: 'string' },
+      out: { type: 'string' },
+      addons: { type: 'string' },
+      config: { type: 'string' },
+    },
+  });
   const configPath = resolve(values.config ?? join(repoRoot, 'tauracle.config.json'));
   const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
-  const addonsDir = values.addons ?? (config.wowRoot ? join(config.wowRoot, 'Interface', 'AddOns') : null);
+  const addonsDir =
+    values.addons ?? (config.wowRoot ? join(config.wowRoot, 'Interface', 'AddOns') : null);
   if (!addonsDir || !existsSync(addonsDir)) {
-    console.error(`failed code=NO_ADDONS no AddOns folder: pass --addons or set wowRoot in ${configPath}`);
+    console.error(
+      `failed code=NO_ADDONS no AddOns folder: pass --addons or set wowRoot in ${configPath}`,
+    );
     process.exitCode = 1;
   } else {
-    const { failed } = await extractAll({ addonsDir, out: values.out ? resolve(values.out) : undefined, sources: values.source?.split(',') });
+    const { failed } = await extractAll({
+      addonsDir,
+      out: values.out ? resolve(values.out) : undefined,
+      sources: values.source?.split(','),
+    });
     if (Object.keys(failed).length) process.exitCode = 1;
   }
 }

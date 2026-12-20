@@ -16,24 +16,41 @@ function fixtureNotice(path, text) {
     return key === 'licence' ? (value === 'synthetic' ? value : `licence: ${value}`) : null;
   }
   const first = body.split(/\r?\n/, 1)[0];
-  const comment = ext === '.toc' ? /^#\s+(.*?)\s*$/.exec(first)
-    : ext === '.xml' || ext === '.md' ? /^<!--\s+(.*?)\s+-->$/.exec(first)
-      : /^--\s+(.*?)\s*$/.exec(first);
+  const comment =
+    ext === '.toc'
+      ? /^#\s+(.*?)\s*$/.exec(first)
+      : ext === '.xml' || ext === '.md'
+        ? /^<!--\s+(.*?)\s+-->$/.exec(first)
+        : /^--\s+(.*?)\s*$/.exec(first);
   return comment ? comment[1] : null;
 }
 
-test('the notice is read from each format\'s comment and from a JSON file\'s first key', () => {
+test("the notice is read from each format's comment and from a JSON file's first key", () => {
   assert.equal(fixtureNotice('a.lua', '-- synthetic\nx = 1'), 'synthetic');
-  assert.equal(fixtureNotice('a.toc', '\uFEFF# licence: MIT GatherLite\n## Interface: 16001'), 'licence: MIT GatherLite');
+  assert.equal(
+    fixtureNotice('a.toc', '\uFEFF# licence: MIT GatherLite\n## Interface: 16001'),
+    'licence: MIT GatherLite',
+  );
   assert.equal(fixtureNotice('a.xml', '<!-- synthetic -->\n<Ui/>'), 'synthetic');
-  assert.equal(fixtureNotice('a.json', '{ "licence": "GPL-3.0 QuestieDB", "x": 1 }'), 'licence: GPL-3.0 QuestieDB');
+  assert.equal(
+    fixtureNotice('a.json', '{ "licence": "GPL-3.0 QuestieDB", "x": 1 }'),
+    'licence: GPL-3.0 QuestieDB',
+  );
   assert.equal(fixtureNotice('a.json', '{ "x": 1, "licence": "synthetic" }'), null);
   assert.equal(fixtureNotice('a.lua', 'RXPGuides.RegisterGuide([['), null);
 });
 
 test('every fixture git tracks or would track opens with `synthetic` or `licence: <id> <source>`', () => {
-  const files = execFileSync('git', ['-C', root, 'ls-files', '--cached', '--others', '--exclude-standard', 'tests/fixtures'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const files = execFileSync(
+    'git',
+    ['-C', root, 'ls-files', '--cached', '--others', '--exclude-standard', 'tests/fixtures'],
+    { encoding: 'utf8' },
+  )
+    .split('\n')
+    .filter(Boolean);
   assert.ok(files.length > 40, `found ${files.length} fixtures`);
-  const missing = files.filter((f) => !NOTICE.test(fixtureNotice(f, readFileSync(join(root, f), 'utf8')) ?? ''));
+  const missing = files.filter(
+    (f) => !NOTICE.test(fixtureNotice(f, readFileSync(join(root, f), 'utf8')) ?? ''),
+  );
   assert.deepEqual(missing, []);
 });

@@ -53,7 +53,6 @@ end
 api.Global = function() return fake() end
 ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
 
--- Thousand Needles as one map 4400 by 2933 yards on continent 1.
 local W, H = 4400, 2933.33
 local function toWorld(uiMapId, x, y)
   if uiMapId ~= 1441 then return nil end
@@ -122,7 +121,6 @@ local NYSE = { x = W * 0.4514, y = H * 0.4911, inst = 1 }
 local LINE = "Get the flight path: Nyse, Freewind Post (35 yd)"
 local route = ns.Facade.Route
 
--- Turok's known paths as his saved variables held them on 2026-12-03, Freewind Post not among them.
 local function turok()
   TauracleCharacter = { mode = "fast", flights = { seen = true, known = {
     ["Ratchet, The Barrens"] = true, ["Orgrimmar, Durotar"] = true, ["Crossroads, The Barrens"] = true,
@@ -135,7 +133,6 @@ local function turok()
   ns.RouteLine.nearby = nil
 end
 
--- The step frame's compact text, as its font string holds it.
 local function frameText() return frames.TauracleRouteLine.text.text end
 
 local function lines()
@@ -163,7 +160,6 @@ describe("Freewind Post's flight path near Turok", function()
       local current = route:Refresh()
       expect(current.value.id).to_equal("26-30 Ashenvale / Thousand Needles#96")
       expect(has(LINE)).to_equal(true)
-      -- The arrow keeps to the step until the player asks for the flight master, and goes back when asked again.
       expect(ns.Arrow.target.leg).to_be_nil()
       expect(route:AimNearby()).to_equal(true)
       local t = ns.Arrow.target
@@ -208,7 +204,6 @@ describe("Freewind Post's flight path near Turok", function()
     route:Follow()
     expect(has(LINE)).to_equal(true)
     expect(ns.Arrow.target.leg.name).to_equal("Flight path: Nyse")
-    -- One journal entry per change of which flight master shows and why, not per step walked.
     expect(nearbyEntries()).to_equal({ "Nyse far 400", "Nyse near 120" })
   end)
 

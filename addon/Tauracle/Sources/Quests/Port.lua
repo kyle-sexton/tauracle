@@ -106,12 +106,6 @@ local function first(lib, kind, id)
   return hints ~= nil and hints[id] == true
 end
 
--- QuestieDB objectives = { creatures, objects, items, reputation, killCredits, spells } (src/meta/normalize.lua):
--- creatures, objects and items { id, text?, icon }; reputation { factionId, value }; killCredits { npcIds, creditId,
--- text?, icon }; spells { spellId, text?, itemId }; then the event objective (triggerEnd { text, spawns }). The icon is
--- a map-icon enum, not an amount: QuestieDB stores no required amount. Items are found
--- where their drop NPCs and objects spawn, the objects also listed (`objects` = { { id, name, points } }, QuestieDB item objectDrops) when any hold the item. The order is
--- the game's: Questie's QuestieDB.GetQuest builds the same list, and a kind ObjectiveFirst names goes to the front.
 local function objectives(lib, id)
   local raw, out = lib.Quest.Get(id, "objectives") or {}, {}
   local counts = (lib.ObjectiveCounts and lib.ObjectiveCounts(id)) or {}
@@ -134,7 +128,6 @@ local function objectives(lib, id)
     local droppers, objectDrops, vendors = itemSources(lib, o[1])
     local points, elite = npcPoints(lib, droppers)
     if #vendors > 0 then points = npcPoints(lib, vendors) end
-    -- Each mob that drops the item, with its own spawns: the mobs a loot objective asks the player to kill.
     local mobs = {}
     for _, npcId in ipairs(droppers) do
       mobs[#mobs + 1] = { name = lib.Npc.Get(npcId, "name"), points = (npcPoints(lib, { npcId })) }
@@ -178,8 +171,6 @@ local function extraObjectives(lib, id)
   return out
 end
 
--- The aggregated quest data (ns.GeneratedQuests, Generated/Plan.lua from tools/plan.mjs): per quest the winning value
--- of each field kind, laid over QuestieDB's. It names objectives as tools/consensus.mjs does: `npc` for a kill.
 local KIND = { npc = "creature" }
 local CONSENSUS_KIND = { creature = "npc", killcredit = "npc" }
 
@@ -191,8 +182,6 @@ local function copyPoints(list)
   return out
 end
 
--- A start or end: its own spots, else where QuestieDB spawns its NPC or object (none for one QuestieDB lacks), or where
--- QuestieDB has its item come from; the NPC ids that stand there; and for an item, { id, name, from = { { kind, id, name } } }.
 local function endpoint(lib, e)
   local points = copyPoints(e.points)
   if e.kind == "item" then
@@ -213,9 +202,6 @@ local function foreign(lib, e, own)
   return mine ~= nil and friendly ~= mine
 end
 
--- Field kind -> how its value replaces QuestieDB's, in ORDER: the objective list first, so the item sources and spots
--- that follow land on the objectives the quest now has. An objective no source places keeps no spots: no pin. One with
--- no id (an event) is QuestieDB's when the override names it by QuestieDB's own text (tools/consensus.mjs copies it).
 local APPLY = {
   objectives = function(q, list, lib)
     local known, byText = {}, {}
@@ -332,7 +318,6 @@ local function toQuest(lib, id)
   }, { "start" })
 end
 
--- QuestieDB's quest ids, then those only the aggregated quest data has, in id order.
 local function allQuestIds(lib)
   local ids, seen = {}, {}
   for _, id in ipairs(lib.Quest.GetAllIds()) do ids[#ids + 1], seen[id] = id, true end
@@ -503,7 +488,6 @@ function QuestSource:ObjectsNamed(names)
   for _, id in ipairs(lib.Object.GetAllIds()) do
     local name = lib.Object.Get(id, "name")
     if name and out[name] then
-      -- Every spawn: one mailbox object stands in many towns.
       local points = {}
       addPoints(lib, points, lib.Object.Get(id, "spawns"))
       table.insert(out[name], { id = id, name = name, points = points })

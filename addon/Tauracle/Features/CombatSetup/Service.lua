@@ -10,10 +10,6 @@ for _, range in ipairs({ { 61, 72 }, { 49, 60 }, { 25, 36 }, { 37, 48 }, { 1, 12
   end
 end
 
--- The action pages every class shares, as the player sees them (installed EllesmereUIActionBars.lua's bar list: page
--- 6 is Action Bar 2, 5 Bar 3, 3 Bar 4, 4 Bar 5). Pages 7 to 10 are the main bar's form, stance and stealth pages
--- (EUI_ActionBars_Paging.lua: page 6 plus the bonus bar offset), which differ by class: their labels come from the
--- class's pages in the plan's bar roles (data/research/bar-roles.json).
 CombatSetup.PAGE_NAMES = { [1] = "Main bar", [3] = "Bar 4", [4] = "Bar 5", [5] = "Bar 3", [6] = "Bar 2" }
 --- A class's pages ({ key, page, spells, label }) from the plan's bar roles; none for a class they do not list.
 function CombatSetup.ClassPages(roles, class)
@@ -61,7 +57,6 @@ function CombatSetup.KeyOf(m, settings)
   return key ~= "none" and key or nil
 end
 
--- Macros another slice writes (Features/Automation/Helpers.lua): placed on a free main-bar slot, never deleted.
 CombatSetup.KEPT = { TAUR_Target = true }
 
 CombatSetup.LOOT = { { name = "autoLootDefault", value = "1" }, { name = "SoftTargetInteract", value = "3" } }
@@ -83,9 +78,6 @@ end
 
 local RESTORES = { food = "health", drink = "mana" }
 
--- Whether a bag item ({ id, spell, text }) is food (kind "food") or drink: its use spell ("Food", "Drink";
--- "Refreshment" is both), else its tooltip (eaten or drunk), else the ids (`ids`, a set: the plan's and the vendored
--- lists').
 local function fits(kind, item, ids, said)
   local spell = item.spell or ""
   if spell == "Refreshment" or spell == "Food & Drink" then return true end
@@ -210,7 +202,6 @@ function CombatSetup.BuyLine(listed, env)
   return head .. (usable.name or "one") .. "; no vendor in the data sells it (alchemists make it)."
 end
 
--- The ids of `listed` ("a|b") and of the vendored list for `kind`, as a set.
 local function idSet(listed, extra)
   local ids = {}
   for id in string.gmatch(listed or "", "%d+") do ids[tonumber(id)] = true end
@@ -229,9 +220,7 @@ function CombatSetup.Tokens(template)
 end
 
 CombatSetup.NOTHING_TO_EAT = "# Tauracle: nothing to eat or drink now"
--- What the potion macro holds while the bags hold no potion.
 CombatSetup.NO_POTION = "# Tauracle: no potion in the bags"
--- The whole body of the buff macro ({buff}) while nobody near lacks a buff, or while the game hides who has which.
 CombatSetup.NOTHING_TO_BUFF = "# Tauracle: every buff is up"
 CombatSetup.BUFFS_HIDDEN = "# Tauracle: the game hides the buffs now"
 
@@ -273,13 +262,6 @@ function CombatSetup.NextBuff(buffs, env)
   return nil, hidden and "hidden" or "buffed"
 end
 
--- One token's text: {form:id} the form's stance-bar index; {item:a|b} the name of the first item the bags hold;
--- {food:a|b} and {drink:a|b} the food or drink the bags hold that fits (Choose; the ids and env.supplies tell food from
--- drink as a last resort; env.chosen, when given, records the pick),
--- or nil and "sated" while env.sated says health (food) or mana (drink) is high; {hpotion:a|b} and {mpotion:a|b} the
--- strongest healing or mana potion the bags hold (Strongest), or nil and "nopotion";
--- {a|b} the name of the first spell known; {id} the spell's name (Wanted checks it is known; {?id} checks it here). nil
--- when none applies.
 local function token(inner, env, optional)
   if inner == "buff" then
     if not env.buff then return nil, "none" end
@@ -344,7 +326,6 @@ end
 --- "nothing" when no line but #showtooltip is left, except NOTHING_TO_EAT when a food or drink line dropped because
 --- health or mana is high (env.sated), and NO_POTION when a potion line dropped for want of one, so the macro stays
 --- and does nothing. env: spellName(id), formIndex(id), known(id), itemCount(id)?, itemName(id)?, sated?.
--- A {buff} outcome that replaces the whole body (its other lines, a /cancelform, must not run either).
 local WHOLE = { buffed = CombatSetup.NOTHING_TO_BUFF, hidden = CombatSetup.BUFFS_HIDDEN }
 
 function CombatSetup.Resolve(template, env)
@@ -442,15 +423,10 @@ function CombatSetup.DroppedForms(macros, env)
   return out
 end
 
--- The icon file id the game gives an item it has not loaded: the question mark.
 local QUESTION_MARK = 134400
 
--- The bodies that do nothing, which show a macro's doneIcon.
 local DONE = { [CombatSetup.NOTHING_TO_BUFF] = true, [CombatSetup.NOTHING_TO_EAT] = true, [CombatSetup.NO_POTION] = true }
 
--- A macro's icon: its doneIcon while it has nothing to do, else the icon of the food it eats or, eating none, of the
--- drink it drinks, the healing potion, else the mana potion (env.itemIcon), or of the buff it casts (env.spellIcon),
--- else its own icon, never the question mark.
 local function iconOf(m, body, chosen, env)
   if DONE[body] and m.doneIcon then return m.doneIcon end
   local pick = chosen.food or chosen.drink or chosen.hpotion or chosen.mpotion
@@ -539,7 +515,6 @@ function CombatSetup.Covered(macros, nameOf)
   return covered, by
 end
 
--- The side bars (Bar 2 to Bar 5) show whatever the main bar pages to.
 local function always(slot) return slot >= 25 and slot <= 72 end
 local function pageOf(slot) return math.floor((slot - 1) / 12) + 1 end
 
@@ -560,7 +535,6 @@ function CombatSetup.Layout(macros, env)
       if not taken[slot] and env.actionAt(slot) == nil then return slot end
     end
   end
-  -- The slots macros take by button, and where each action sits now (kind:name -> slots).
   local function buttons(m)
     local list = {}
     for _, page in ipairs(m.pages and env.pagesOf and env.pagesOf(m) or { 1 }) do list[#list + 1] = (page - 1) * 12 + m.bar end
@@ -581,7 +555,6 @@ function CombatSetup.Layout(macros, env)
     end
   end
   local movedTo = {}
-  -- A copy of `a` the player still sees once `slot` changes: on a side bar or on slot's page, kept by the layout.
   local function copyOf(a, slot)
     for _, s in ipairs(at[a.kind .. ":" .. tostring(a.name)] or {}) do
       if s ~= slot and not fixed[s] and not taken[s] and (always(s) or pageOf(s) == pageOf(slot)) then return s end

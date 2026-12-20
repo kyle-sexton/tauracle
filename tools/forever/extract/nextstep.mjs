@@ -6,8 +6,11 @@ import { readNextStep } from '../../nextstep.mjs';
 export const SOURCE = 'nextstep';
 
 /** The QuestRoute folder: installed under the AddOns folder, else the download under .work/tauracle/nextstep/. */
-export const nextStepDir = (addonsDir, repo = repoRoot) => [join(addonsDir, 'QuestRoute'), join(repo, '.work', 'tauracle', 'nextstep', 'download', 'extracted', 'QuestRoute')]
-  .find((d) => existsSync(join(d, 'Learned.lua'))) ?? null;
+export const nextStepDir = (addonsDir, repo = repoRoot) =>
+  [
+    join(addonsDir, 'QuestRoute'),
+    join(repo, '.work', 'tauracle', 'nextstep', 'download', 'extracted', 'QuestRoute'),
+  ].find((d) => existsSync(join(d, 'Learned.lua'))) ?? null;
 
 /**
  * Next Step's learned objective spots ({ "<questId>:o<n>": { x, y, inst, zone?, sub? } } in world yards) and objective
@@ -25,13 +28,28 @@ export function questRecords(spots, notes = {}) {
   };
   for (const [key, s] of Object.entries(spots ?? {})) {
     const at = extraOf(key);
-    if (at) (at.extra.learnedSpots ??= []).push({ objective: at.objective, x: s.x, y: s.y, inst: s.inst, zone: s.zone, sub: s.sub });
+    if (at) {
+      at.extra.learnedSpots ??= [];
+      at.extra.learnedSpots.push({
+        objective: at.objective,
+        x: s.x,
+        y: s.y,
+        inst: s.inst,
+        zone: s.zone,
+        sub: s.sub,
+      });
+    }
   }
   for (const [key, text] of Object.entries(notes ?? {})) {
     const at = extraOf(key);
-    if (at && typeof text === 'string') (at.extra.notes ??= []).push({ objective: at.objective, text });
+    if (at && typeof text === 'string') {
+      at.extra.notes ??= [];
+      at.extra.notes.push({ objective: at.objective, text });
+    }
   }
-  for (const r of byId.values()) for (const list of Object.values(r.fields.extra)) list.sort((a, b) => a.objective - b.objective);
+  for (const r of byId.values())
+    for (const list of Object.values(r.fields.extra))
+      list.sort((a, b) => a.objective - b.objective);
   return [...byId.values()];
 }
 
@@ -45,7 +63,10 @@ export function areaIdsByName(areaToUiMap, dungeons = '') {
     const list = byName.get(name) ?? byName.set(name, []).get(name);
     if (!list.includes(Number(id))) list.push(Number(id));
   };
-  for (const m of areaToUiMap.matchAll(/^\s*\[(\d+)\]\s*=\s*\d+,\s*--\s*(.+?)(?:\s*->[^\r\n]*)?\s*$/gm)) add(m[1], m[2]);
+  for (const m of areaToUiMap.matchAll(
+    /^\s*\[(\d+)\]\s*=\s*\d+,\s*--\s*(.+?)(?:\s*->[^\r\n]*)?\s*$/gm,
+  ))
+    add(m[1], m[2]);
   for (const m of dungeons.matchAll(/^\s*\[(\d+)\]\s*=\s*\{"([^"]+)"/gm)) add(m[1], m[2]);
   return byName;
 }
@@ -59,20 +80,40 @@ export function areaIdsByName(areaToUiMap, dungeons = '') {
  */
 export function zoneRecords({ entrances = {}, ports = [], crossings = [] }, areaIds) {
   const byId = new Map();
-  const extra = (id) => (byId.get(id) ?? byId.set(id, { id, fields: { extra: {} } }).get(id)).fields.extra;
+  const extra = (id) =>
+    (byId.get(id) ?? byId.set(id, { id, fields: { extra: {} } }).get(id)).fields.extra;
   const unresolved = [];
   for (const [name, points] of Object.entries(entrances)) {
     const ids = areaIds.get(name);
-    if (!ids?.length) { unresolved.push(name); continue; }
-    for (const id of ids) (extra(id).entrances ??= []).push(...points.map((p) => ({ x: p.x, y: p.y, inst: p.inst })));
+    if (!ids?.length) {
+      unresolved.push(name);
+      continue;
+    }
+    for (const id of ids) {
+      const target = extra(id);
+      target.entrances ??= [];
+      target.entrances.push(...points.map((p) => ({ x: p.x, y: p.y, inst: p.inst })));
+    }
   }
   for (const p of ports) {
     if (!Number.isInteger(p.zone)) continue;
-    (extra(p.zone).docks ??= []).push({ name: p.name, kind: p.kind, faction: p.faction, to: p.to, npcs: p.npc ?? undefined, x: p.x, y: p.y });
+    const dockZone = extra(p.zone);
+    dockZone.docks ??= [];
+    dockZone.docks.push({
+      name: p.name,
+      kind: p.kind,
+      faction: p.faction,
+      to: p.to,
+      npcs: p.npc ?? undefined,
+      x: p.x,
+      y: p.y,
+    });
   }
   for (const c of crossings) {
     if (!Number.isInteger(c.zone)) continue;
-    (extra(c.zone).crossings ??= []).push({ from: c.a, to: c.b, x: c.x, y: c.y });
+    const crossZone = extra(c.zone);
+    crossZone.crossings ??= [];
+    crossZone.crossings.push({ from: c.a, to: c.b, x: c.x, y: c.y });
   }
   return { records: [...byId.values()], unresolved: unresolved.sort() };
 }
@@ -83,7 +124,14 @@ export async function extract(addonsDir, { repo = repoRoot } = {}) {
   if (!dir) return { build: null, byType: {} };
   const seed = await readNextStep(dir);
   const zones = join(addonsDir, 'QuestieDB', 'support', 'Forever', 'Zones');
-  const read = (file) => (existsSync(join(zones, file)) ? readFileSync(join(zones, file), 'utf8') : '');
+  const read = (file) =>
+    existsSync(join(zones, file)) ? readFileSync(join(zones, file), 'utf8') : '';
   const areaIds = areaIdsByName(read('areaIdToUiMapId.lua'), read('dungeons.lua'));
-  return { build: seed.version, byType: { quest: questRecords(seed.spots, seed.notes), zone: zoneRecords(seed, areaIds).records } };
+  return {
+    build: seed.version,
+    byType: {
+      quest: questRecords(seed.spots, seed.notes),
+      zone: zoneRecords(seed, areaIds).records,
+    },
+  };
 }

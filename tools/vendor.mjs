@@ -1,4 +1,13 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, loadConfig } from './config.mjs';
 import { readGlobals } from './lua.mjs';
@@ -13,8 +22,12 @@ const LIBS = [
   'CallbackHandler-1.0/CallbackHandler-1.0.lua',
   'AceDB-3.0/AceDB-3.0.lua',
   'AceGUI-3.0/AceGUI-3.0.lua',
-  ...['BlizOptionsGroup', 'InlineGroup', 'ScrollFrame', 'SimpleGroup', 'TreeGroup'].map((w) => `AceGUI-3.0/widgets/AceGUIContainer-${w}.lua`),
-  ...['Button', 'CheckBox', 'Heading', 'Label'].map((w) => `AceGUI-3.0/widgets/AceGUIWidget-${w}.lua`),
+  ...['BlizOptionsGroup', 'InlineGroup', 'ScrollFrame', 'SimpleGroup', 'TreeGroup'].map(
+    (w) => `AceGUI-3.0/widgets/AceGUIContainer-${w}.lua`,
+  ),
+  ...['Button', 'CheckBox', 'Heading', 'Label'].map(
+    (w) => `AceGUI-3.0/widgets/AceGUIWidget-${w}.lua`,
+  ),
   'mainline/AceConfig-3.0/AceConfigRegistry-3.0/AceConfigRegistry-3.0.lua',
   'mainline/AceConfig-3.0/AceConfigCmd-3.0/AceConfigCmd-3.0.lua',
   'mainline/AceConfig-3.0/AceConfigDialog-3.0/AceConfigDialog-3.0.lua',
@@ -32,15 +45,27 @@ function vendorQuestieDB(addonsDir, outRoot) {
   rmSync(join(dest, 'QuestieDB_Camelot.toc'), { force: true });
   const toc = join(dest, 'Tauracle_QuestieDB.toc');
   renameSync(join(dest, 'QuestieDB_Forever.toc'), toc);
-  const text = readFileSync(toc, 'utf8').replaceAll('Interface\\AddOns\\QuestieDB\\', 'Interface\\AddOns\\Tauracle_QuestieDB\\');
+  const text = readFileSync(toc, 'utf8').replaceAll(
+    'Interface\\AddOns\\QuestieDB\\',
+    'Interface\\AddOns\\Tauracle_QuestieDB\\',
+  );
   writeFileSync(toc, text);
   const apiFile = join(dest, 'src', 'api.lua');
   const api = readFileSync(apiFile, 'utf8')
-    .replace(/^(\s*)_G\[entityType\.name \.\. "DB"\] = entity$/m, '$1-- Tauracle copy: entity globals stay with the original QuestieDB')
+    .replace(
+      /^(\s*)_G\[entityType\.name \.\. "DB"\] = entity$/m,
+      '$1-- Tauracle copy: entity globals stay with the original QuestieDB',
+    )
     .replace(/^_G\.GetLibQuestieDB = .*\n/m, '')
     .replace(/^(\s*)_G\.LibQuestieDB = .+$/gm, '$1local _ = LibQuestieDB')
-    .replace(/^return LibQuestieDB\s*$/m, '_G.TauracleQuestieDB = LibQuestieDB\n\nreturn LibQuestieDB\n');
-  if (!/^_G\.TauracleQuestieDB = LibQuestieDB$/m.test(api)) throw new Error('QuestieDB src/api.lua no longer returns LibQuestieDB; update tools/vendor.mjs');
+    .replace(
+      /^return LibQuestieDB\s*$/m,
+      '_G.TauracleQuestieDB = LibQuestieDB\n\nreturn LibQuestieDB\n',
+    );
+  if (!/^_G\.TauracleQuestieDB = LibQuestieDB$/m.test(api))
+    throw new Error(
+      'QuestieDB src/api.lua no longer returns LibQuestieDB; update tools/vendor.mjs',
+    );
   writeFileSync(apiFile, api);
   const contract = /^## X-Contract-Version: (\d+)/m.exec(text);
   return { source: 'QuestieDB', version: contract ? `contract-${contract[1]}` : 'unknown' };
@@ -49,13 +74,18 @@ function vendorQuestieDB(addonsDir, outRoot) {
 export function vendorLibs(addonsDir, outRoot) {
   for (const file of LIBS) {
     const text = readFileSync(join(addonsDir, 'RXPGuides', 'libs', file), 'utf8');
-    if (file.startsWith('HereBeDragons/') && !/LibStub:NewLibrary\(/.test(text)) throw new Error(`${file} is not a LibStub library; update tools/vendor.mjs`);
+    if (file.startsWith('HereBeDragons/') && !/LibStub:NewLibrary\(/.test(text))
+      throw new Error(`${file} is not a LibStub library; update tools/vendor.mjs`);
     const dest = join(outRoot, 'Tauracle', 'Vendor', 'Libs', file.replace(/^mainline\//, ''));
     mkdirSync(join(dest, '..'), { recursive: true });
-    writeFileSync(dest, text.replace(/"HereBeDragons-(2\.0|Pins-2\.0)"/g, '"HereBeDragonsTauracle-$1"'));
+    writeFileSync(
+      dest,
+      text.replace(/"HereBeDragons-(2\.0|Pins-2\.0)"/g, '"HereBeDragonsTauracle-$1"'),
+    );
   }
   const aceLicence = join(addonsDir, ACE_LICENCE);
-  if (!existsSync(aceLicence)) throw new Error(`${ACE_LICENCE} is missing; Ace3's notice must travel with its copy`);
+  if (!existsSync(aceLicence))
+    throw new Error(`${ACE_LICENCE} is missing; Ace3's notice must travel with its copy`);
   cpSync(aceLicence, join(outRoot, 'Tauracle', 'Vendor', 'Libs', 'Ace3-LICENSE.txt'));
   const arrow = join(addonsDir, 'RXPGuides', 'Textures', 'rxp_navigation_arrow-1.blp');
   if (existsSync(arrow)) {
@@ -88,11 +118,31 @@ end
 function PawnAddPluginScaleProvider(_, _, addScales) addScales() end
 `;
 
-const PAWN_DROPPED = ['Mana', 'Health', 'BaseArmor', 'BonusArmor', 'Multistrike', 'ResilienceRating', 'SpellPower',
-  'Corruption', 'DominationSocket', 'PrismaticSocket', 'RedSocket', 'YellowSocket', 'BlueSocket', 'MetaSocket',
-  'CogwheelSocket', 'ShaTouchedSocket', 'ColorlessSocket'];
+const PAWN_DROPPED = [
+  'Mana',
+  'Health',
+  'BaseArmor',
+  'BonusArmor',
+  'Multistrike',
+  'ResilienceRating',
+  'SpellPower',
+  'Corruption',
+  'DominationSocket',
+  'PrismaticSocket',
+  'RedSocket',
+  'YellowSocket',
+  'BlueSocket',
+  'MetaSocket',
+  'CogwheelSocket',
+  'ShaTouchedSocket',
+  'ColorlessSocket',
+];
 const PAWN_UNIGNORABLE = ['Strength', 'Agility', 'Stamina', 'Intellect'];
-const PAWN_FOLDS = [['HitRating', 'SpellHitRating'], ['CritRating', 'SpellCritRating'], ['HasteRating', 'SpellHasteRating']];
+const PAWN_FOLDS = [
+  ['HitRating', 'SpellHitRating'],
+  ['CritRating', 'SpellCritRating'],
+  ['HasteRating', 'SpellHasteRating'],
+];
 
 /** One scale's weights as Pawn applies them on Forever, from the starter values, the provider and the never-usable list. */
 export function pawnWeights({ base, weights, neverUsable }) {
@@ -113,40 +163,71 @@ export function pawnWeights({ base, weights, neverUsable }) {
 /** Pawn's Forever scales from the AddOns folder: [{ class, spec, weights }], weights as pawnWeights applies them. */
 export async function readPawnScales(addonsDir) {
   const read = (file) => readFileSync(join(addonsDir, 'Pawn', file), 'utf8').replace(/^\uFEFF/, '');
-  const { __scales } = await readGlobals(`${PAWN_STUBS}\n${read('ScaleTemplates.lua')}\n${read('ClassicHawsJon.lua')}`, ['__scales']);
+  const { __scales } = await readGlobals(
+    `${PAWN_STUBS}\n${read('ScaleTemplates.lua')}\n${read('ClassicHawsJon.lua')}`,
+    ['__scales'],
+  );
   return __scales.map((s) => ({ class: s.class, spec: s.spec, weights: pawnWeights(s) }));
 }
 
 /** RXPGuides' Forever stat weights (DB/forever/StatWeights.lua) as [{ class, kind, min, max, title, weights, spec? }], by key. */
 export async function readRXPStatWeights(src) {
-  const body = readFileSync(join(src, 'DB', 'forever', 'StatWeights.lua'), 'utf8').replace(/^\uFEFF/, '')
+  const body = readFileSync(join(src, 'DB', 'forever', 'StatWeights.lua'), 'utf8')
+    .replace(/^\uFEFF/, '')
     .replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
-  if (!/__rxp/.test(body)) throw new Error('RXPGuides StatWeights.lua no longer starts with `local _, addon = ...`; update tools/vendor.mjs');
-  const { __weights } = await readGlobals(`__rxp = { game = "FOREVER" }\n${body}\n__weights = __rxp.statWeights`, ['__weights']);
-  return Object.keys(__weights).sort().map((key) => {
-    const raw = __weights[key];
-    const weights = Object.fromEntries(Object.entries(raw).filter(([k, v]) => /^(ITEM_MOD_|STAT_|RESISTANCE)/.test(k) && typeof v === 'number' && v !== 0));
-    const set = { class: raw.Class.trim().toUpperCase(), kind: raw.Kind.trim(), min: raw.MIN_LEVEL, max: raw.MAX_LEVEL, title: raw.Title.trim(), weights };
-    if (raw.Spec) set.spec = raw.Spec.trim();
-    return set;
-  });
+  if (!/__rxp/.test(body))
+    throw new Error(
+      'RXPGuides StatWeights.lua no longer starts with `local _, addon = ...`; update tools/vendor.mjs',
+    );
+  const { __weights } = await readGlobals(
+    `__rxp = { game = "FOREVER" }\n${body}\n__weights = __rxp.statWeights`,
+    ['__weights'],
+  );
+  return Object.keys(__weights)
+    .sort()
+    .map((key) => {
+      const raw = __weights[key];
+      const weights = Object.fromEntries(
+        Object.entries(raw).filter(
+          ([k, v]) => /^(ITEM_MOD_|STAT_|RESISTANCE)/.test(k) && typeof v === 'number' && v !== 0,
+        ),
+      );
+      const set = {
+        class: raw.Class.trim().toUpperCase(),
+        kind: raw.Kind.trim(),
+        min: raw.MIN_LEVEL,
+        max: raw.MAX_LEVEL,
+        title: raw.Title.trim(),
+        weights,
+      };
+      if (raw.Spec) set.spec = raw.Spec.trim();
+      return set;
+    });
 }
 
 /** RXPGuides' Forever trainer list (DB/forever/spells.lua) as { <CLASS>: { <level>: [spellId] } }, or null when absent. */
 export async function readRXPTrainerList(src) {
   const file = join(src, 'DB', 'forever', 'spells.lua');
   if (!existsSync(file)) return null;
-  const body = readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
-  const stub = '__rxp = { game = "FOREVER", player = { season = 0 } }\nC_Spell = { RequestLoadSpellData = function() end }';
-  const { __list } = await readGlobals(`${stub}\n${body}\n__list = __rxp.defaultSpellList`, ['__list']);
-  return Object.fromEntries(Object.entries(__list ?? {}).filter(([key]) => key === key.toUpperCase()));
+  const body = readFileSync(file, 'utf8')
+    .replace(/^\uFEFF/, '')
+    .replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp');
+  const stub =
+    '__rxp = { game = "FOREVER", player = { season = 0 } }\nC_Spell = { RequestLoadSpellData = function() end }';
+  const { __list } = await readGlobals(`${stub}\n${body}\n__list = __rxp.defaultSpellList`, [
+    '__list',
+  ]);
+  return Object.fromEntries(
+    Object.entries(__list ?? {}).filter(([key]) => key === key.toUpperCase()),
+  );
 }
 
 /** The text of the table literal assigned to `name` in Lua source (`name = { ... }`), braces balanced, or null. */
 export function tableLiteral(src, name) {
   const start = new RegExp(`${name.replace(/\./g, '\\.')}\\s*=\\s*\\{`).exec(src);
   if (!start) return null;
-  let depth = 0, quote = null;
+  let depth = 0,
+    quote = null;
   for (let i = start.index + start[0].length - 1; i < src.length; i++) {
     const c = src[i];
     if (quote) {
@@ -163,7 +244,8 @@ const RACE_TOKENS = { 'Night Elf': 'NightElf' };
 
 /** One place per row from a dangerous-mob Location: each `.pin` point, and a `.line` patrol at its first point with its whole `path` ([x, y] in 0-1). */
 export function dangerPlaces(location, zones) {
-  const places = [], seen = new Set();
+  const places = [],
+    seen = new Set();
   let unresolved = 0;
   for (const part of location.split(/[;\r\n]+/)) {
     const m = /^\s*\.(pin|line)\s+([^,]+),(.*)$/.exec(part);
@@ -171,7 +253,10 @@ export function dangerPlaces(location, zones) {
     const uiMapId = zones.get(m[2].trim());
     const numbers = m[3].split(',').map((s) => Number.parseFloat(s));
     const [x, y] = numbers;
-    if (uiMapId === undefined) { unresolved++; continue; }
+    if (uiMapId === undefined) {
+      unresolved++;
+      continue;
+    }
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     const key = `${uiMapId}:${x}:${y}`;
     if (seen.has(key)) continue;
@@ -179,9 +264,15 @@ export function dangerPlaces(location, zones) {
     const fraction = (v) => Math.round(v * 100) / 10000;
     const path = [];
     for (let i = 0; i + 1 < numbers.length; i += 2) {
-      if (Number.isFinite(numbers[i]) && Number.isFinite(numbers[i + 1])) path.push([fraction(numbers[i]), fraction(numbers[i + 1])]);
+      if (Number.isFinite(numbers[i]) && Number.isFinite(numbers[i + 1]))
+        path.push([fraction(numbers[i]), fraction(numbers[i + 1])]);
     }
-    places.push({ uiMapId, x: fraction(x), y: fraction(y), ...(m[1] === 'line' ? { patrol: true, ...(path.length > 1 ? { path } : {}) } : {}) });
+    places.push({
+      uiMapId,
+      x: fraction(x),
+      y: fraction(y),
+      ...(m[1] === 'line' ? { patrol: true, ...(path.length > 1 ? { path } : {}) } : {}),
+    });
   }
   return { places, unresolved };
 }
@@ -192,16 +283,32 @@ export function dangerPlaces(location, zones) {
  * x and y in 0-1, one row per place.
  */
 export async function readRXPDangers(addonsDir) {
-  const body = readFileSync(join(addonsDir, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua'), 'utf8').replace(/^\uFEFF/, '');
+  const body = readFileSync(
+    join(addonsDir, 'RXPGuides', 'DB', 'forever', 'dangerousMobs.lua'),
+    'utf8',
+  ).replace(/^\uFEFF/, '');
   const last = /^addon\.dangerousMobs = dangerousMobs\[_G\.UnitFactionGroup\("player"\)\]\s*$/m;
-  if (!last.test(body)) throw new Error('RXPGuides dangerousMobs.lua no longer ends by picking the faction; update tools/vendor.mjs');
-  const chunk = body.replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp').replace(last, '__mobs = dangerousMobs');
+  if (!last.test(body))
+    throw new Error(
+      'RXPGuides dangerousMobs.lua no longer ends by picking the faction; update tools/vendor.mjs',
+    );
+  const chunk = body
+    .replace(/^local _, addon = \.\.\.$/m, 'local _, addon = nil, __rxp')
+    .replace(last, '__mobs = dangerousMobs');
   const { __mobs } = await readGlobals(`__rxp = { game = "FOREVER" }\n${chunk}`, ['__mobs']);
-  const zones = zoneIds(readFileSync(join(addonsDir, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'), 'utf8'));
+  const zones = zoneIds(
+    readFileSync(
+      join(addonsDir, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'),
+      'utf8',
+    ),
+  );
   const dangers = {};
-  let count = 0, unresolved = 0;
+  let count = 0,
+    unresolved = 0;
   for (const [faction, byZone] of Object.entries(__mobs ?? {})) {
-    const mobs = Object.values(byZone).flatMap((zone) => Object.entries(zone)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const mobs = Object.values(byZone)
+      .flatMap((zone) => Object.entries(zone))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     for (const [name, list] of mobs) {
       for (const mob of list) {
         const found = dangerPlaces(mob.Location ?? '', zones);
@@ -210,8 +317,15 @@ export async function readRXPDangers(addonsDir) {
           const row = { name, min: mob.MinLevel, max: mob.MaxLevel, class: mob.Classification };
           if (mob.Movement) row.move = mob.Movement;
           if (mob.Notes) row.notes = mob.Notes;
-          Object.assign(row, { x: p.x, y: p.y }, p.patrol ? { patrol: true } : {}, p.path ? { path: p.path } : {});
-          (((dangers[faction] ??= {})[p.uiMapId]) ??= []).push(row);
+          Object.assign(
+            row,
+            { x: p.x, y: p.y },
+            p.patrol ? { patrol: true } : {},
+            p.path ? { path: p.path } : {},
+          );
+          dangers[faction] ??= {};
+          dangers[faction][p.uiMapId] ??= [];
+          dangers[faction][p.uiMapId].push(row);
           count++;
         }
       }
@@ -229,7 +343,10 @@ export async function readRXPEmergency(addonsDir) {
     if (!text) throw new Error(`RXPGuides db.lua has no ${name} table; update tools/vendor.mjs`);
     return text;
   });
-  const { __items, __spells } = await readGlobals(`__items = ${literals[0]}\n__spells = ${literals[1]}`, ['__items', '__spells']);
+  const { __items, __spells } = await readGlobals(
+    `__items = ${literals[0]}\n__spells = ${literals[1]}`,
+    ['__items', '__spells'],
+  );
   const spells = {};
   for (const [key, list] of Object.entries(__spells)) {
     if (list && Object.keys(list).length) spells[RACE_TOKENS[key] ?? key] = list;
@@ -240,7 +357,8 @@ export async function readRXPEmergency(addonsDir) {
 const RXP_HEADER = /^local\s+\w+\s*,\s*addon\s*=\s*\.\.\.\s*$/m;
 
 /** Each name-keyed table of a numeric-or-string-keyed Lua table read through wasmoon (an array or an object). */
-const entries = (t) => (Array.isArray(t) ? t.map((v, i) => [String(i + 1), v]) : Object.entries(t ?? {}));
+const entries = (t) =>
+  Array.isArray(t) ? t.map((v, i) => [String(i + 1), v]) : Object.entries(t ?? {});
 
 /**
  * RestedXP's Forever travel data as ns.RXPTravel: `flights[faction][from][to]` = seconds between two flight masters by
@@ -253,20 +371,40 @@ const entries = (t) => (Array.isArray(t) ? t.map((v, i) => [String(i + 1), v]) :
 export async function rxpTravel(dir) {
   const chunk = (file) => {
     const body = readFileSync(join(dir, file), 'utf8').replace(/^\uFEFF/, '');
-    if (!RXP_HEADER.test(body)) throw new Error(`RXPGuides ${file} no longer starts with \`local _, addon = ...\`; update tools/vendor.mjs`);
+    if (!RXP_HEADER.test(body))
+      throw new Error(
+        `RXPGuides ${file} no longer starts with \`local _, addon = ...\`; update tools/vendor.mjs`,
+      );
     return `do\n${body.replace(RXP_HEADER, 'local _, addon = nil, __rxp')}\nend`;
   };
-  const zonesLiteral = existsSync(join(dir, 'db.lua')) ? tableLiteral(readFileSync(join(dir, 'db.lua'), 'utf8'), 'addon.FPbyZone') : null;
-  const { __fp, __healers, __zones } = await readGlobals([
-    '__rxp = { game = "FOREVER" }', chunk('flightData.lua'), chunk('SpiritHealerDB.lua'),
-    '__fp = __rxp.FPDB', '__healers = __rxp.SpiritHealerWorld', `__zones = ${zonesLiteral ?? '{}'}`,
-  ].join('\n'), ['__fp', '__healers', '__zones']);
-  const flights = {}, zones = {}, healers = {}, masters = {};
+  const zonesLiteral = existsSync(join(dir, 'db.lua'))
+    ? tableLiteral(readFileSync(join(dir, 'db.lua'), 'utf8'), 'addon.FPbyZone')
+    : null;
+  const { __fp, __healers, __zones } = await readGlobals(
+    [
+      '__rxp = { game = "FOREVER" }',
+      chunk('flightData.lua'),
+      chunk('SpiritHealerDB.lua'),
+      '__fp = __rxp.FPDB',
+      '__healers = __rxp.SpiritHealerWorld',
+      `__zones = ${zonesLiteral ?? '{}'}`,
+    ].join('\n'),
+    ['__fp', '__healers', '__zones'],
+  );
+  const flights = {},
+    zones = {},
+    healers = {},
+    masters = {};
   let timed = 0;
   for (const [faction, nodes] of entries(__fp)) {
-    const names = Object.fromEntries(entries(nodes).filter(([, n]) => n?.name).map(([id, n]) => [id, n.name]));
+    const names = Object.fromEntries(
+      entries(nodes)
+        .filter(([, n]) => n?.name)
+        .map(([id, n]) => [id, n.name]),
+    );
     masters[faction] = names;
-    const times = (flights[faction] = Object.fromEntries(Object.values(names).map((name) => [name, {}])));
+    const times = Object.fromEntries(Object.values(names).map((name) => [name, {}]));
+    flights[faction] = times;
     for (const [id, node] of entries(nodes)) {
       for (const [to, seconds] of entries(node)) {
         if (to === 'name' || typeof seconds !== 'number' || !names[to] || !names[id]) continue;
@@ -274,7 +412,12 @@ export async function rxpTravel(dir) {
         timed++;
       }
     }
-    for (const [uiMapId, id] of entries(__zones?.[faction])) if (names[id]) (zones[faction] ??= {})[uiMapId] = names[id];
+    for (const [uiMapId, id] of entries(__zones?.[faction])) {
+      if (names[id]) {
+        zones[faction] ??= {};
+        zones[faction][uiMapId] = names[id];
+      }
+    }
   }
   for (const [instance, list] of Object.entries(__healers ?? {})) {
     healers[instance] = entries(list).map(([, h]) => ({ x: h.wy, y: h.wx, name: h.name }));
@@ -296,8 +439,16 @@ const WT_STUB = [
   'function __wt.isEra() return false end function __wt.isTBC() return false end function __wt.isForever() return true end',
   'function __wt.forClass(token) __wt.ClassData[token] = __wt.ClassData[token] or {} return __wt.ClassData[token] end',
 ].join('\n');
-const wtBody = (path) => readFileSync(path, 'utf8').replace(/^\uFEFF/, '').replace(/^local _, wt = \.\.\.$/m, 'local _, wt = nil, __wt');
-const RANK_FILES = { 186: 'Mining.lua', 182: 'Herbalism.lua', 393: 'Skinning.lua', 129: 'FirstAid.lua' };
+const wtBody = (path) =>
+  readFileSync(path, 'utf8')
+    .replace(/^\uFEFF/, '')
+    .replace(/^local _, wt = \.\.\.$/m, 'local _, wt = nil, __wt');
+const RANK_FILES = {
+  186: 'Mining.lua',
+  182: 'Herbalism.lua',
+  393: 'Skinning.lua',
+  129: 'FirstAid.lua',
+};
 
 async function whatsTrainingRanks(root) {
   const ranks = {};
@@ -305,20 +456,32 @@ async function whatsTrainingRanks(root) {
     const path = join(root, 'Crafting', 'Recipes', 'Camelot', file);
     if (!existsSync(path)) continue;
     const src = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
-    const { __recipes } = await readGlobals(`local ns = { L = setmetatable({}, { __index = function(_, k) return k end }) }\n${src.replace(/^local _, ns = \.\.\.$/m, '')}\n__recipes = ns.Recipes`, ['__recipes']);
-    ranks[line] = (__recipes[line] ?? []).filter((r) => r.rank).map((r) => ({
-      spell: r.spell, skill: r.skill, rank: r.rank, source: r.source?.[0] ?? 'trainer',
-      ...(r.cost === undefined ? {} : { cost: r.cost }), ...(r.level ? { level: r.level } : {}),
-      ...(r.teach === undefined ? {} : { item: r.teach }),
-      ...(r.quests ? { quests: r.quests.map((q) => (q.faction ? { id: q.id, faction: q.faction } : { id: q.id })) } : {}),
-    }));
+    const { __recipes } = await readGlobals(
+      `local ns = { L = setmetatable({}, { __index = function(_, k) return k end }) }\n${src.replace(/^local _, ns = \.\.\.$/m, '')}\n__recipes = ns.Recipes`,
+      ['__recipes'],
+    );
+    ranks[line] = (__recipes[line] ?? [])
+      .filter((r) => r.rank)
+      .map((r) => ({
+        spell: r.spell,
+        skill: r.skill,
+        rank: r.rank,
+        source: r.source?.[0] ?? 'trainer',
+        ...(r.cost === undefined ? {} : { cost: r.cost }),
+        ...(r.level ? { level: r.level } : {}),
+        ...(r.teach === undefined ? {} : { item: r.teach }),
+        ...(r.quests
+          ? {
+              quests: r.quests.map((q) =>
+                q.faction ? { id: q.id, faction: q.faction } : { id: q.id },
+              ),
+            }
+          : {}),
+      }));
   }
   return ranks;
 }
 
-// data/spell-supersede.json (tools/spell-supersede.mjs, from the client's DB2 tables): each row { spellId, supersededBy }
-// becomes a rank group [spellId, supersededBy] of every class that trains or is taught either spell, so a spell the
-// player has a better one for counts as known, as a lower rank does.
 function foldSupersede(path, byClass, data) {
   if (!existsSync(path)) return;
   const { rows = [] } = JSON.parse(readFileSync(path, 'utf8'));
@@ -328,7 +491,8 @@ function foldSupersede(path, byClass, data) {
     for (const spells of Object.values(byClass[token] ?? {})) for (const s of spells) ids.add(s.id);
     for (const r of rows) {
       if (!ids.has(r.spellId) && !ids.has(r.supersededBy)) continue;
-      (data.overridden[token] ??= []).push([r.spellId, r.supersededBy]);
+      data.overridden[token] ??= [];
+      data.overridden[token].push([r.spellId, r.supersededBy]);
     }
   }
 }
@@ -338,15 +502,33 @@ export async function readWhatsTraining(addonsDir, supersedePath) {
   const root = join(addonsDir, 'WhatsTraining');
   const dir = join(root, 'Classes', 'Camelot');
   const byClass = {};
-  const data = { overridden: {}, petAbilities: {}, questSpells: {}, factions: {}, tomes: {}, weapons: {}, ranks: {} };
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.lua') && f !== 'WeaponSkills.lua').sort()) {
-    const out = '__out = { classes = __wt.ClassData, quests = __wt.QuestSpells, factions = __wt.TrainerFactions, summons = __wt.WarlockPetSummonIds }';
-    const { __out } = await readGlobals(`${WT_STUB}\n${wtBody(join(dir, file))}\n${out}`, ['__out']);
+  const data = {
+    overridden: {},
+    petAbilities: {},
+    questSpells: {},
+    factions: {},
+    tomes: {},
+    weapons: {},
+    ranks: {},
+  };
+  for (const file of readdirSync(dir)
+    .filter((f) => f.endsWith('.lua') && f !== 'WeaponSkills.lua')
+    .sort()) {
+    const out =
+      '__out = { classes = __wt.ClassData, quests = __wt.QuestSpells, factions = __wt.TrainerFactions, summons = __wt.WarlockPetSummonIds }';
+    const { __out } = await readGlobals(`${WT_STUB}\n${wtBody(join(dir, file))}\n${out}`, [
+      '__out',
+    ]);
     for (const [token, d] of Object.entries(__out.classes ?? {})) {
       if (d.spellsByLevel) byClass[token] = d.spellsByLevel;
       if (d.overriddenGroups) data.overridden[token] = d.overriddenGroups;
       if (d.petAbilityIds) Object.assign(data.petAbilities, d.petAbilityIds);
-      if (d.tomesByLevel) data.tomes = { byLevel: d.tomesByLevel, taught: d.tomeTaughtSpells ?? {}, summons: __out.summons ?? {} };
+      if (d.tomesByLevel)
+        data.tomes = {
+          byLevel: d.tomesByLevel,
+          taught: d.tomeTaughtSpells ?? {},
+          summons: __out.summons ?? {},
+        };
     }
     if (__out.quests) data.questSpells = __out.quests;
     if (__out.factions) data.factions = __out.factions;
@@ -354,14 +536,34 @@ export async function readWhatsTraining(addonsDir, supersedePath) {
   const shared = join(root, 'Classes', 'WeaponSkills.lua');
   if (existsSync(shared)) {
     const camelot = join(dir, 'WeaponSkills.lua');
-    const chunk = [WT_STUB, wtBody(shared), existsSync(camelot) ? wtBody(camelot) : '', '__skills = __wt.WeaponSkills', '__zones = __wt.zoneUiMapIds'].join('\n');
+    const chunk = [
+      WT_STUB,
+      wtBody(shared),
+      existsSync(camelot) ? wtBody(camelot) : '',
+      '__skills = __wt.WeaponSkills',
+      '__zones = __wt.zoneUiMapIds',
+    ].join('\n');
     const { __skills, __zones } = await readGlobals(chunk, ['__skills', '__zones']);
     for (const [id, s] of Object.entries(__skills)) {
       const trainers = {};
       for (const [side, list] of Object.entries(s.trainers ?? {})) {
-        trainers[side] = list.filter((t) => !t.groupedOnly).map((t) => ({ npc: t.npc, name: t.name, area: t.zone, uiMapId: __zones[t.zone], x: t.x, y: t.y }));
+        trainers[side] = list
+          .filter((t) => !t.groupedOnly)
+          .map((t) => ({
+            npc: t.npc,
+            name: t.name,
+            area: t.zone,
+            uiMapId: __zones[t.zone],
+            x: t.x,
+            y: t.y,
+          }));
       }
-      data.weapons[id] = { classes: s.classes, ...(s.level ? { level: s.level } : {}), ...(s.cost ? { cost: s.cost } : {}), trainers };
+      data.weapons[id] = {
+        classes: s.classes,
+        ...(s.level ? { level: s.level } : {}),
+        ...(s.cost ? { cost: s.cost } : {}),
+        trainers,
+      };
     }
   }
   data.ranks = await whatsTrainingRanks(root);
@@ -393,7 +595,8 @@ setmetatable(QuestieLoader:CreateModule("l10n"), { __call = function(_, text) re
 
 /** { blacklist, tags, autoDeny } from an installed Questie folder, evaluated as the Forever client. */
 export async function questiePolicy(questieDir) {
-  const read = (...parts) => readFileSync(join(questieDir, ...parts), 'utf8').replace(/^\uFEFF/, '');
+  const read = (...parts) =>
+    readFileSync(join(questieDir, ...parts), 'utf8').replace(/^\uFEFF/, '');
   const chunk = [
     QUESTIE_STUB,
     phaseLua(questieDir),
@@ -411,8 +614,12 @@ export async function questiePolicy(questieDir) {
   ].join('\n');
   const { __hide, __tags, __deny } = await readGlobals(chunk, ['__hide', '__tags', '__deny']);
   const ids = (o) => Object.fromEntries(Object.keys(o ?? {}).map((id) => [id, true]));
-  return { blacklist: __hide, tags: __tags, autoDeny: { npcs: ids(__deny.npcs), accept: ids(__deny.accept), turnIn: ids(__deny.turnIn) },
-    supplies: townsfolkSupplies(questieDir) };
+  return {
+    blacklist: __hide,
+    tags: __tags,
+    autoDeny: { npcs: ids(__deny.npcs), accept: ids(__deny.accept), turnIn: ids(__deny.turnIn) },
+    supplies: townsfolkSupplies(questieDir),
+  };
 }
 
 function townsfolkSupplies(questieDir) {
@@ -422,16 +629,14 @@ function townsfolkSupplies(questieDir) {
   const list = (name) => {
     const m = new RegExp(`local ${name} = \\{(?:[^\\n]*--[^\\n]*\\n)?([\\d,\\s]+)\\}`).exec(text);
     if (!m) throw new Error(`Questie Townsfolk.lua has no ${name} list; update tools/vendor.mjs`);
-    return m[1].split(',').map((s) => Number(s.trim())).filter(Boolean);
+    return m[1]
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter(Boolean);
   };
   return { food: list('food'), drink: list('drink') };
 }
 
-// GatherLite: its object list (nodes.lua, code that fills a table) is run in wasmoon and read as
-// { <objectId>: { kind, name, label, aliases?, minSkill?, levels?, icon } } (label and aliases are the English names
-// from scripts/locales/enUS.lua, which name matching for learned nodes reads; levels are the skills at which the
-// orange, yellow, green and grey skill-up colours start), its Forever node positions as { <objectId>: { <uiMapId>:
-// { x, y, ... } } }; tools/data.mjs compiles both into Tauracle_Data. Its icons and MIT LICENSE are copied here.
 // Nothing under plugins/routes/navigation/ (GPL-3.0, which would make Tauracle GPL) is ever read.
 const GATHER_KINDS = new Set(['ore', 'herb', 'container', 'fishing']);
 export const GATHER_ICONS = 'Interface\\AddOns\\Tauracle\\Vendor\\GatherLite\\icons\\';
@@ -440,15 +645,18 @@ async function gatherLabels(src) {
   const file = join(src, 'scripts', 'locales', 'enUS.lua');
   if (!existsSync(file)) return {};
   const body = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
-  const stub = '__L = {}\nLibStub = function() return { NewLocale = function() return __L end } end';
+  const stub =
+    '__L = {}\nLibStub = function() return { NewLocale = function() return __L end } end';
   const { __L } = await readGlobals(`${stub}\n${body}`, ['__L']);
   return __L ?? {};
 }
 
 /** GatherLite's gatherable objects (scripts/nodes.lua) as { <objectId>: { kind, name, label, aliases?, minSkill?, levels?, icon } }. */
 export async function readGatherObjects(src) {
-  const nodesLua = readFileSync(join(src, 'scripts', 'nodes.lua'), 'utf8')
-    .replace(/^local name, _GatherLite = \.\.\.;?$/m, '_GatherLite = { name = "GatherLite" }');
+  const nodesLua = readFileSync(join(src, 'scripts', 'nodes.lua'), 'utf8').replace(
+    /^local name, _GatherLite = \.\.\.;?$/m,
+    '_GatherLite = { name = "GatherLite" }',
+  );
   const { __db } = await readGlobals(`${nodesLua}\n__db = _GatherLite.nodeDB`, ['__db']);
   const labels = await gatherLabels(src);
   const objects = {};
@@ -457,7 +665,11 @@ export async function readGatherObjects(src) {
     const icon = GATHER_ICONS + node.icon.replace(/^Interface\\AddOns\\GatherLite\\icons\\/, '');
     const levels = Array.isArray(node.levels) ? node.levels : [];
     const aliases = (node.aliases ?? []).map((a) => labels[`node.${a}`]).filter(Boolean);
-    const object = { kind: node.type, name: node.name, label: labels[`node.${node.name}`] ?? node.name };
+    const object = {
+      kind: node.type,
+      name: node.name,
+      label: labels[`node.${node.name}`] ?? node.name,
+    };
     if (aliases.length) object.aliases = aliases;
     if (levels.length) object.minSkill = levels[0];
     if (levels.length === 4) object.levels = levels;
@@ -469,8 +681,14 @@ export async function readGatherObjects(src) {
 
 /** GatherLite's Forever node positions (plugins/database/data/forever.lua) as { <objectId>: { <uiMapId>: [x1, y1, x2, y2, ...] } } in 0-1 map units. */
 export async function readGatherNodes(src) {
-  const chunk = readFileSync(join(src, 'plugins', 'database', 'data', 'forever.lua'), 'utf8').replace(/^local _, addon = \.\.\.$/m, 'local addon = {}');
-  if (!/^local addon = \{\}$/m.test(chunk)) throw new Error('GatherLite forever.lua no longer starts with `local _, addon = ...`; update tools/vendor.mjs');
+  const chunk = readFileSync(
+    join(src, 'plugins', 'database', 'data', 'forever.lua'),
+    'utf8',
+  ).replace(/^local _, addon = \.\.\.$/m, 'local addon = {}');
+  if (!/^local addon = \{\}$/m.test(chunk))
+    throw new Error(
+      'GatherLite forever.lua no longer starts with `local _, addon = ...`; update tools/vendor.mjs',
+    );
   const { __nodes } = await readGlobals(`${chunk}\n__nodes = addon.predefined`, ['__nodes']);
   return __nodes ?? {};
 }
@@ -485,22 +703,35 @@ async function vendorGatherLite(addonsDir, outRoot) {
   return { source: 'GatherLite-Icons', version: 'copied' };
 }
 
-const MOVED_TO_DATA = [['Pawn'], ['RestedXP', 'StatWeights.lua'], ['RestedXP', 'Survival.lua'], ['RestedXP', 'Travel.lua'], ['RestedXP', 'Spells.lua'], ['Questie']];
+const MOVED_TO_DATA = [
+  ['Pawn'],
+  ['RestedXP', 'StatWeights.lua'],
+  ['RestedXP', 'Survival.lua'],
+  ['RestedXP', 'Travel.lua'],
+  ['RestedXP', 'Spells.lua'],
+  ['Questie'],
+];
 
 function removeMovedToData(outRoot) {
-  for (const parts of MOVED_TO_DATA) rmSync(join(outRoot, 'Tauracle', 'Vendor', ...parts), { recursive: true, force: true });
+  for (const parts of MOVED_TO_DATA)
+    rmSync(join(outRoot, 'Tauracle', 'Vendor', ...parts), { recursive: true, force: true });
 }
 
 const SOURCE_TOCS = [
-  ['QuestieDB', 'QuestieDB_Forever.toc'], ['RXPGuides', 'RXPGuides.toc'], ['Pawn', 'Pawn.toc'],
-  ['WhatsTraining', 'WhatsTraining.toc'], ['GatherLite', 'GatherLite.toc'],
+  ['QuestieDB', 'QuestieDB_Forever.toc'],
+  ['RXPGuides', 'RXPGuides.toc'],
+  ['Pawn', 'Pawn.toc'],
+  ['WhatsTraining', 'WhatsTraining.toc'],
+  ['GatherLite', 'GatherLite.toc'],
 ];
 
 /** [{ id, version }]: each source addon's installed TOC version ('missing' when it is not installed). */
 export function installedVersions(addonsDir) {
   return SOURCE_TOCS.map(([id, toc]) => {
     const path = join(addonsDir, id, toc);
-    const version = existsSync(path) ? /^## Version:\s*(\S+)/m.exec(readFileSync(path, 'utf8'))?.[1] ?? 'unknown' : 'missing';
+    const version = existsSync(path)
+      ? (/^## Version:\s*(\S+)/m.exec(readFileSync(path, 'utf8'))?.[1] ?? 'unknown')
+      : 'missing';
     return { id, version };
   });
 }
@@ -520,6 +751,7 @@ export async function vendorAll(addonsDir, outRoot) {
 
 if (import.meta.main) {
   const addonsDir = join(loadConfig().wowRoot, 'Interface', 'AddOns');
-  if (!existsSync(join(addonsDir, 'QuestieDB'))) throw new Error(`QuestieDB is not installed in ${addonsDir}`);
+  if (!existsSync(join(addonsDir, 'QuestieDB')))
+    throw new Error(`QuestieDB is not installed in ${addonsDir}`);
   for (const r of await vendorAll(addonsDir, addonRoot)) console.log(`${r.source} ${r.version}`);
 }

@@ -28,13 +28,21 @@
           "kind": "logs",
           "where": "node .claude/skills/control-tauracle/cli/tauracle.mjs journal",
           "read": "attended",
-          "data": { "category": "the owner's own game character activity (SavedVariables, local files)", "readers": "the owner and the agents of his sessions", "review": "owner approved" }
+          "data": {
+            "category": "the owner's own game character activity (SavedVariables, local files)",
+            "readers": "the owner and the agents of his sessions",
+            "review": "owner approved"
+          }
         },
         "errors": {
           "kind": "errors",
           "where": "node .claude/skills/control-tauracle/cli/tauracle.mjs journal --kind error",
           "read": "attended",
-          "data": { "category": "the owner's own game character activity (SavedVariables, local files)", "readers": "the owner and the agents of his sessions", "review": "owner approved" }
+          "data": {
+            "category": "the owner's own game character activity (SavedVariables, local files)",
+            "readers": "the owner and the agents of his sessions",
+            "review": "owner approved"
+          }
         },
         "chatlog": {
           "kind": "logs",
@@ -56,7 +64,15 @@
   "budgets": {},
   "credentials": {},
   "safety": {
-    "recipients": { "say": [], "whisper": [], "party": [], "guild": [], "mail": [], "invite": [], "trade": [] },
+    "recipients": {
+      "say": [],
+      "whisper": [],
+      "party": [],
+      "guild": [],
+      "mail": [],
+      "invite": [],
+      "trade": []
+    },
     "signInAttempts": {},
     "spendGold": true,
     "trade": false,

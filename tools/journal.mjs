@@ -22,7 +22,10 @@ export function savePaths(wtfDir) {
 
 /** Path of the character's Tauracle.lua save, or null. */
 export function savePath(wtfDir, character) {
-  return savePaths(wtfDir).find((s) => s.character.toLowerCase() === character.toLowerCase())?.file ?? null;
+  return (
+    savePaths(wtfDir).find((s) => s.character.toLowerCase() === character.toLowerCase())?.file ??
+    null
+  );
 }
 
 /** The Journal entries in one save file, oldest first. */
@@ -33,7 +36,9 @@ export async function readJournalFile(file) {
 
 function safeDirs(dir) {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
   } catch {
     return [];
   }
@@ -42,7 +47,10 @@ function safeDirs(dir) {
 /** The character's Journal entries, oldest first, optionally only those of one kind. */
 export async function readJournal(wtfDir, character, { kind } = {}) {
   const file = savePath(wtfDir, character);
-  if (!file) throw new Error(`no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`);
+  if (!file)
+    throw new Error(
+      `no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`,
+    );
   const entries = await readJournalFile(file);
   return kind ? entries.filter((e) => e.kind === kind) : entries;
 }
@@ -50,8 +58,13 @@ export async function readJournal(wtfDir, character, { kind } = {}) {
 /** The last boot trace saved for the character (TauracleCharacter.boot) and the boot count. */
 export async function readBoot(wtfDir, character) {
   const file = savePath(wtfDir, character);
-  if (!file) throw new Error(`no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`);
-  const { TauracleCharacter } = await readGlobals(readFileSync(file, 'utf8'), ['TauracleCharacter']);
+  if (!file)
+    throw new Error(
+      `no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`,
+    );
+  const { TauracleCharacter } = await readGlobals(readFileSync(file, 'utf8'), [
+    'TauracleCharacter',
+  ]);
   return { boots: TauracleCharacter?.boots ?? 0, steps: TauracleCharacter?.boot ?? [] };
 }
 
@@ -76,7 +89,14 @@ export function formatEntry(entry) {
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { character: { type: 'string' }, kind: { type: 'string' }, last: { type: 'boolean' }, boot: { type: 'boolean' } } });
+  const { values } = parseArgs({
+    options: {
+      character: { type: 'string' },
+      kind: { type: 'string' },
+      last: { type: 'boolean' },
+      boot: { type: 'boolean' },
+    },
+  });
   if (!values.character) throw new Error('--character is required');
   if (values.boot) {
     const boot = await readBoot(join(loadConfig().wowRoot, 'WTF'), values.character);

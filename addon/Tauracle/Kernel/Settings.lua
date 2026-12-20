@@ -58,13 +58,11 @@ local function notify(self, key)
   for _, fn in ipairs(self.listeners[key] or {}) do fn() end
 end
 
--- A saved value as the option reads it now: an old one its `was` maps (Define), else itself.
 local function upgraded(o, value)
   if o.was and value ~= nil and o.was[value] ~= nil then return o.was[value] end
   return value
 end
 
--- What this character sees, through anything with the store's Read.
 local function resolve(o, reader)
   local value = reader:Read(o.key, "character")
   if value == nil then value = reader:Read(o.key, "account") end

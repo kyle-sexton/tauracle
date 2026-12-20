@@ -29,7 +29,16 @@ const BASE = 'https://api.foreverdb.net/api/v1';
 const LEGACY_HOST = 'foreverdb.net';
 const DAY_MS = 86400000;
 const USER_AGENT = 'tauracle-forever-collector/1.0';
-export const DEFAULTS = { pageSize: 100, perMinute: 30, dailyLimit: 5000, metaMaxAgeDays: 1, changesMaxAgeDays: 1, retryAfterSeconds: 60, serverRetrySeconds: 5, maxRetries: 5 };
+export const DEFAULTS = {
+  pageSize: 100,
+  perMinute: 30,
+  dailyLimit: 5000,
+  metaMaxAgeDays: 1,
+  changesMaxAgeDays: 1,
+  retryAfterSeconds: 60,
+  serverRetrySeconds: 5,
+  maxRetries: 5,
+};
 /** Server and network failures a later try can pass: retried after serverRetrySeconds, doubling each time. */
 const TRANSIENT = /^(HTTP_50[0234]|NETWORK)$/;
 
@@ -40,7 +49,10 @@ const num = (v) => {
   if (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v);
   return undefined;
 };
-const intId = (v) => { const n = num(v); return Number.isInteger(n) ? n : undefined; };
+const intId = (v) => {
+  const n = num(v);
+  return Number.isInteger(n) ? n : undefined;
+};
 const pick = (row, ...keys) => {
   for (const k of keys) if (row?.[k] !== undefined && row[k] !== null) return row[k];
   return undefined;
@@ -52,7 +64,8 @@ const round2 = (v) => Math.round(v * 100) / 100;
 function seenInForever(row) {
   const flag = pick(row, 'seenInForever', 'seen', 'knownInForever', 'inForever');
   if (typeof flag === 'boolean') return flag;
-  const label = typeof row?.source === 'string' ? row.source : pick(row?.source, 'label', 'type', 'kind');
+  const label =
+    typeof row?.source === 'string' ? row.source : pick(row?.source, 'label', 'type', 'kind');
   if (typeof label !== 'string') return undefined;
   if (/classic|cmangos/i.test(label)) return false;
   if (/forever|seen/i.test(label)) return true;
@@ -71,7 +84,9 @@ function spawn(loc) {
   const uiMapId = intId(pick(loc, 'uiMapId', 'mapId'));
   const x = num(loc?.x);
   const y = num(loc?.y);
-  return uiMapId === undefined || x === undefined || y === undefined ? undefined : { uiMapId, x: round2(x), y: round2(y) };
+  return uiMapId === undefined || x === undefined || y === undefined
+    ? undefined
+    : { uiMapId, x: round2(x), y: round2(y) };
 }
 
 const spawns = (locs) => {
@@ -84,7 +99,8 @@ function lootLines(lines) {
   for (const line of list(lines)) {
     const itemId = intId(typeof line === 'object' ? pick(line, 'itemId', 'id') : line);
     if (itemId === undefined) continue;
-    const raw = typeof line === 'object' ? pick(line, 'chance', 'dropChance', 'dropRate') : undefined;
+    const raw =
+      typeof line === 'object' ? pick(line, 'chance', 'dropChance', 'dropRate') : undefined;
     const chance = num(typeof raw === 'object' ? pick(raw, 'percent', 'value', 'chance') : raw);
     out.push(chance === undefined ? { itemId } : { itemId, chance });
   }
@@ -104,29 +120,71 @@ function record(type, id, fields, { row = {}, used = [], hashOf = row } = {}) {
 function mapItem(row) {
   const id = intId(row?.id);
   if (id === undefined) return [];
-  return [record('item', id, {
-    name: row.name,
-    quality: num(row.quality),
-    itemLevel: num(pick(row, 'itemLevel', 'ilvl')),
-    minLevel: num(pick(row, 'requiredLevel', 'minLevel', 'reqLevel')),
-    slot: num(pick(row, 'slot', 'inventoryType')),
-    class: num(pick(row, 'class', 'classId', 'itemClass')),
-    subclass: num(pick(row, 'subclass', 'subClass', 'subclassId')),
-    stats: row.stats && typeof row.stats === 'object' && !Array.isArray(row.stats) ? row.stats : undefined,
-    seenInForever: seenInForever(row),
-  }, { row, used: ['id', 'name', 'quality', 'itemLevel', 'ilvl', 'requiredLevel', 'minLevel', 'reqLevel', 'slot', 'inventoryType', 'class', 'classId', 'itemClass', 'subclass', 'subClass', 'subclassId', 'stats', 'seenInForever'] })];
+  return [
+    record(
+      'item',
+      id,
+      {
+        name: row.name,
+        quality: num(row.quality),
+        itemLevel: num(pick(row, 'itemLevel', 'ilvl')),
+        minLevel: num(pick(row, 'requiredLevel', 'minLevel', 'reqLevel')),
+        slot: num(pick(row, 'slot', 'inventoryType')),
+        class: num(pick(row, 'class', 'classId', 'itemClass')),
+        subclass: num(pick(row, 'subclass', 'subClass', 'subclassId')),
+        stats:
+          row.stats && typeof row.stats === 'object' && !Array.isArray(row.stats)
+            ? row.stats
+            : undefined,
+        seenInForever: seenInForever(row),
+      },
+      {
+        row,
+        used: [
+          'id',
+          'name',
+          'quality',
+          'itemLevel',
+          'ilvl',
+          'requiredLevel',
+          'minLevel',
+          'reqLevel',
+          'slot',
+          'inventoryType',
+          'class',
+          'classId',
+          'itemClass',
+          'subclass',
+          'subClass',
+          'subclassId',
+          'stats',
+          'seenInForever',
+        ],
+      },
+    ),
+  ];
 }
 
 function mapSpell(row) {
   const id = intId(row?.id);
   if (id === undefined) return [];
-  return [record('spell', id, {
-    name: row.name,
-    rank: row.rank,
-    school: row.school,
-    level: num(pick(row, 'level', 'requiredLevel', 'spellLevel')),
-    classMask: num(row.classMask),
-  }, { row, used: ['id', 'name', 'rank', 'school', 'level', 'requiredLevel', 'spellLevel', 'classMask'] })];
+  return [
+    record(
+      'spell',
+      id,
+      {
+        name: row.name,
+        rank: row.rank,
+        school: row.school,
+        level: num(pick(row, 'level', 'requiredLevel', 'spellLevel')),
+        classMask: num(row.classMask),
+      },
+      {
+        row,
+        used: ['id', 'name', 'rank', 'school', 'level', 'requiredLevel', 'spellLevel', 'classMask'],
+      },
+    ),
+  ];
 }
 
 /** The quest, plus an npc or object record for each start or end that names one (with its spot when known). */
@@ -138,51 +196,113 @@ function mapQuest(row) {
     for (const e of list(v)) {
       const kind = pick(e, 'type', 'kind');
       const eid = intId(e?.id);
-      if (['npc', 'object', 'item'].includes(kind) && eid !== undefined) out.push({ kind, id: eid });
+      if (['npc', 'object', 'item'].includes(kind) && eid !== undefined)
+        out.push({ kind, id: eid });
     }
     return out.length ? out : undefined;
   };
-  const records = [record('quest', id, {
-    name: row.name,
-    level: num(row.level),
-    minLevel: num(pick(row, 'minLevel', 'requiredLevel', 'reqLevel')),
-    faction: faction(pick(row, 'side', 'faction')),
-    seenInForever: seenInForever(row),
-    starts: ends(row.starts),
-    ends: ends(row.ends),
-  }, { row, used: ['id', 'name', 'level', 'minLevel', 'requiredLevel', 'reqLevel', 'side', 'faction', 'seenInForever', 'starts', 'ends'] })];
+  const records = [
+    record(
+      'quest',
+      id,
+      {
+        name: row.name,
+        level: num(row.level),
+        minLevel: num(pick(row, 'minLevel', 'requiredLevel', 'reqLevel')),
+        faction: faction(pick(row, 'side', 'faction')),
+        seenInForever: seenInForever(row),
+        starts: ends(row.starts),
+        ends: ends(row.ends),
+      },
+      {
+        row,
+        used: [
+          'id',
+          'name',
+          'level',
+          'minLevel',
+          'requiredLevel',
+          'reqLevel',
+          'side',
+          'faction',
+          'seenInForever',
+          'starts',
+          'ends',
+        ],
+      },
+    ),
+  ];
   for (const e of [...list(row.starts), ...list(row.ends)]) {
     const kind = pick(e, 'type', 'kind');
     const eid = intId(e?.id);
     if ((kind !== 'npc' && kind !== 'object') || eid === undefined) continue;
-    records.push(record(kind, eid, { name: e.name ?? undefined, spawns: spawns(e.location), seenInForever: seenInForever(e) }, { hashOf: e }));
+    records.push(
+      record(
+        kind,
+        eid,
+        { name: e.name ?? undefined, spawns: spawns(e.location), seenInForever: seenInForever(e) },
+        { hashOf: e },
+      ),
+    );
   }
   return records;
 }
 
 function mapZone(row) {
   const id = intId(row?.id);
-  return id === undefined ? [] : [record('zone', id, { name: row.name }, { row, used: ['id', 'name'] })];
+  return id === undefined
+    ? []
+    : [record('zone', id, { name: row.name }, { row, used: ['id', 'name'] })];
 }
 
 function mapVendor(row) {
   const id = intId(row?.id);
   if (id === undefined) return [];
   const stock = list(pick(row, 'items', 'stock', 'sells', 'inventory'));
-  const sells = [...new Set(stock.map((s) => intId(typeof s === 'object' ? pick(s, 'itemId', 'id') : s)).filter((v) => v !== undefined))];
-  return [record('npc', id, {
-    name: row.name,
-    flags: ['vendor'],
-    sells: sells.length ? sells : undefined,
-    spawns: spawns(pick(row, 'location', 'locations') ?? row),
-    faction: faction(pick(row, 'side', 'faction')),
-    seenInForever: seenInForever(row),
-  }, { row, used: ['id', 'name', 'location', 'locations', 'mapId', 'uiMapId', 'x', 'y', 'side', 'faction', 'seenInForever'] })];
+  const sells = [
+    ...new Set(
+      stock
+        .map((s) => intId(typeof s === 'object' ? pick(s, 'itemId', 'id') : s))
+        .filter((v) => v !== undefined),
+    ),
+  ];
+  return [
+    record(
+      'npc',
+      id,
+      {
+        name: row.name,
+        flags: ['vendor'],
+        sells: sells.length ? sells : undefined,
+        spawns: spawns(pick(row, 'location', 'locations') ?? row),
+        faction: faction(pick(row, 'side', 'faction')),
+        seenInForever: seenInForever(row),
+      },
+      {
+        row,
+        used: [
+          'id',
+          'name',
+          'location',
+          'locations',
+          'mapId',
+          'uiMapId',
+          'x',
+          'y',
+          'side',
+          'faction',
+          'seenInForever',
+        ],
+      },
+    ),
+  ];
 }
 
 function mapItemset(row) {
   const id = intId(row?.id);
-  return id === undefined ? [] : [record('itemset', id, { name: row.name }, { row, used: ['id', 'name'] })];
+  return id === undefined
+    ? []
+    : [record('itemset', id, { name: row.name }, { row, used: ['id', 'name'] })];
 }
 
 /** Each boss as an encounter (and its npc when the answer names one), the trash loot as the dungeon's loot record. */
@@ -193,33 +313,71 @@ function mapDungeon(dungeon) {
     const loot = lootLines(boss.loot);
     const encounterId = intId(pick(boss, 'encounterId', 'id'));
     if (encounterId !== undefined) {
-      records.push(record('encounter', encounterId, { name: boss.name, loot }, { row: { ...boss, dungeonId }, used: ['id', 'encounterId', 'name', 'loot'] }));
+      records.push(
+        record(
+          'encounter',
+          encounterId,
+          { name: boss.name, loot },
+          { row: { ...boss, dungeonId }, used: ['id', 'encounterId', 'name', 'loot'] },
+        ),
+      );
     }
     const npcId = intId(boss.npcId);
-    if (npcId !== undefined) records.push(record('npc', npcId, { name: boss.name, loot }, { hashOf: boss }));
+    if (npcId !== undefined)
+      records.push(record('npc', npcId, { name: boss.name, loot }, { hashOf: boss }));
   }
   if (dungeonId !== undefined) {
     const { bosses: _bosses, trashLoot, ...rest } = dungeon;
-    records.push(record('loot', dungeonId, {
-      name: dungeon.name,
-      minLevel: num(dungeon.minLevel),
-      level: num(dungeon.maxLevel),
-      loot: lootLines(trashLoot),
-    }, { row: rest, used: ['id', 'name', 'minLevel', 'maxLevel'] }));
+    records.push(
+      record(
+        'loot',
+        dungeonId,
+        {
+          name: dungeon.name,
+          minLevel: num(dungeon.minLevel),
+          level: num(dungeon.maxLevel),
+          loot: lootLines(trashLoot),
+        },
+        { row: rest, used: ['id', 'name', 'minLevel', 'maxLevel'] },
+      ),
+    );
   }
   return records;
 }
 
 const mapRecipe = (profession) => (row) => {
   const id = intId(pick(row, 'spellId', 'id'));
-  return id === undefined ? [] : [record('recipe', id, { name: row.name }, { row: { ...row, profession }, used: ['spellId', 'id', 'name'] })];
+  return id === undefined
+    ? []
+    : [
+        record(
+          'recipe',
+          id,
+          { name: row.name },
+          { row: { ...row, profession }, used: ['spellId', 'id', 'name'] },
+        ),
+      ];
 };
 
 const mapClass = (className) => (data) => {
-  const talents = [...list(data?.talents), ...list(data?.trees).flatMap((tree) => list(tree?.talents).map((t) => ({ tree: tree.name, ...t })))];
+  const talents = [
+    ...list(data?.talents),
+    ...list(data?.trees).flatMap((tree) =>
+      list(tree?.talents).map((t) => ({ tree: tree.name, ...t })),
+    ),
+  ];
   return talents.flatMap((t) => {
     const id = intId(pick(t, 'id', 'talentId'));
-    return id === undefined ? [] : [record('talent', id, { name: t.name }, { row: { ...t, class: className }, used: ['id', 'talentId', 'name'] })];
+    return id === undefined
+      ? []
+      : [
+          record(
+            'talent',
+            id,
+            { name: t.name },
+            { row: { ...t, class: className }, used: ['id', 'talentId', 'name'] },
+          ),
+        ];
   });
 };
 
@@ -246,36 +404,115 @@ const single = (name) => ({ name, path: `/${name}`, paging: 'one', types: [], do
  */
 export const ENDPOINTS = [
   { name: 'items', path: '/items', paging: 'list', types: ['item'], expects: 'item', map: mapItem },
-  { name: 'spells', path: '/spells', paging: 'list', types: ['spell'], expects: 'spell', map: mapSpell },
-  { name: 'quests', path: '/quests', paging: 'list', types: ['quest', 'npc', 'object'], expects: 'quest', map: mapQuest },
+  {
+    name: 'spells',
+    path: '/spells',
+    paging: 'list',
+    types: ['spell'],
+    expects: 'spell',
+    map: mapSpell,
+  },
+  {
+    name: 'quests',
+    path: '/quests',
+    paging: 'list',
+    types: ['quest', 'npc', 'object'],
+    expects: 'quest',
+    map: mapQuest,
+  },
   { name: 'zones', path: '/zones', paging: 'list', types: ['zone'], expects: 'zone', map: mapZone },
-  { name: 'vendors', path: '/vendors', query: { full: 'true' }, paging: 'list', types: ['npc'], map: mapVendor },
-  { name: 'itemsets', path: '/itemsets', paging: 'list', types: ['itemset'], expects: 'itemset', map: mapItemset },
   {
-    name: 'dungeons', path: '/dungeons', paging: 'list', types: ['encounter', 'loot', 'npc'],
-    child: { key: (row) => intId(row?.id), path: (k) => `/dungeons/${k}`, query: { loot: 'full' }, paging: 'one', map: () => mapDungeon },
+    name: 'vendors',
+    path: '/vendors',
+    query: { full: 'true' },
+    paging: 'list',
+    types: ['npc'],
+    map: mapVendor,
   },
   {
-    name: 'professions', path: '/professions', paging: 'one', types: ['recipe'],
-    child: { key: slugOf, path: (k) => `/professions/${encodeURIComponent(k)}`, paging: 'list', rows: (data) => data?.recipes, map: mapRecipe },
+    name: 'itemsets',
+    path: '/itemsets',
+    paging: 'list',
+    types: ['itemset'],
+    expects: 'itemset',
+    map: mapItemset,
   },
   {
-    name: 'classes', path: '/classes', paging: 'one', types: ['talent'],
-    child: { key: slugOf, path: (k) => `/classes/${encodeURIComponent(k)}`, paging: 'one', map: mapClass },
+    name: 'dungeons',
+    path: '/dungeons',
+    paging: 'list',
+    types: ['encounter', 'loot', 'npc'],
+    child: {
+      key: (row) => intId(row?.id),
+      path: (k) => `/dungeons/${k}`,
+      query: { loot: 'full' },
+      paging: 'one',
+      map: () => mapDungeon,
+    },
   },
-  { name: 'gathering', paths: ['herbalism', 'mining', 'fishing'].map((s) => `/gathering/${s}`), paging: 'one', types: [], doc: 'gathering' },
   {
-    name: 'gathering-skinning', path: '/gathering/skinning', paging: 'one', types: [], doc: 'gathering', rows: (data) => data?.zones,
-    child: { key: (zone) => intId(pick(zone, 'mapId', 'uiMapId', 'id')), path: () => '/gathering/skinning', queries: (zone) => [{ zone }], paging: 'one', doc: 'gathering' },
+    name: 'professions',
+    path: '/professions',
+    paging: 'one',
+    types: ['recipe'],
+    child: {
+      key: slugOf,
+      path: (k) => `/professions/${encodeURIComponent(k)}`,
+      paging: 'list',
+      rows: (data) => data?.recipes,
+      map: mapRecipe,
+    },
+  },
+  {
+    name: 'classes',
+    path: '/classes',
+    paging: 'one',
+    types: ['talent'],
+    child: {
+      key: slugOf,
+      path: (k) => `/classes/${encodeURIComponent(k)}`,
+      paging: 'one',
+      map: mapClass,
+    },
+  },
+  {
+    name: 'gathering',
+    paths: ['herbalism', 'mining', 'fishing'].map((s) => `/gathering/${s}`),
+    paging: 'one',
+    types: [],
+    doc: 'gathering',
+  },
+  {
+    name: 'gathering-skinning',
+    path: '/gathering/skinning',
+    paging: 'one',
+    types: [],
+    doc: 'gathering',
+    rows: (data) => data?.zones,
+    child: {
+      key: (zone) => intId(pick(zone, 'mapId', 'uiMapId', 'id')),
+      path: () => '/gathering/skinning',
+      queries: (zone) => [{ zone }],
+      paging: 'one',
+      doc: 'gathering',
+    },
   },
   ...['poisons', 'disenchant', 'merchants-favor', 'battlegrounds', 'endgame'].map(single),
   { name: 'builds', path: '/builds', paging: 'list', types: [], doc: 'builds' },
   { name: 'buffs-nerfs', path: '/buffs-nerfs', paging: 'list', types: [], doc: 'buffs-nerfs' },
   {
-    name: 'bis', path: '/bis', paging: 'one', types: [], doc: 'bis',
+    name: 'bis',
+    path: '/bis',
+    paging: 'one',
+    types: [],
+    doc: 'bis',
     child: {
-      key: (row) => (typeof row?.id === 'string' || typeof row?.id === 'number' ? String(row.id) : undefined),
-      path: (k) => `/bis/${encodeURIComponent(k)}`, queries: () => BIS_QUERIES, paging: 'one', doc: 'bis',
+      key: (row) =>
+        typeof row?.id === 'string' || typeof row?.id === 'number' ? String(row.id) : undefined,
+      path: (k) => `/bis/${encodeURIComponent(k)}`,
+      queries: () => BIS_QUERIES,
+      paging: 'one',
+      doc: 'bis',
     },
   },
 ];
@@ -285,7 +522,11 @@ const VENDOR_BATCH = 100;
 const REFRESH = {
   item: { path: (id) => `/items/${id}`, map: mapItem, type: 'item' },
   quest: { path: (id) => `/quests/${id}`, map: mapQuest, type: 'quest' },
-  vendor: { batch: (ids) => urlOf('/vendors', { ids: ids.join(',') }), map: mapVendor, type: 'npc' },
+  vendor: {
+    batch: (ids) => urlOf('/vendors', { ids: ids.join(',') }),
+    map: mapVendor,
+    type: 'npc',
+  },
 };
 
 const urlOf = (path, query = {}) => {
@@ -295,14 +536,21 @@ const urlOf = (path, query = {}) => {
 
 /** A doc entry's request: the path and its query keys sorted, without limit and offset. */
 const requestOf = (path, query = {}) => {
-  const q = Object.entries(query).filter(([k]) => k !== 'limit' && k !== 'offset').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('&');
+  const q = Object.entries(query)
+    .filter(([k]) => k !== 'limit' && k !== 'offset')
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join('&');
   return q ? `${path}?${q}` : path;
 };
 
 /** Moves a cache an older collector wrote under foreverdb.net to the current host, unless the current one exists. */
 function moveLegacyCache(cacheRoot, log) {
   const host = new URL(BASE).host;
-  const moves = [[join(cacheRoot, LEGACY_HOST), join(cacheRoot, host)], [join(cacheRoot, '.index', LEGACY_HOST), join(cacheRoot, '.index', host)]];
+  const moves = [
+    [join(cacheRoot, LEGACY_HOST), join(cacheRoot, host)],
+    [join(cacheRoot, '.index', LEGACY_HOST), join(cacheRoot, '.index', host)],
+  ];
   if (!existsSync(moves[0][0]) || existsSync(moves[0][1])) return;
   for (const [from, to] of moves) if (existsSync(from) && !existsSync(to)) renameSync(from, to);
   log(`moved source=${SOURCE} cache=${LEGACY_HOST} to=${host}`);
@@ -320,7 +568,8 @@ function writeAtomic(path, text) {
   renameSync(tmp, path);
 }
 
-const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback);
+const readJson = (path, fallback) =>
+  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
 
 class Stop extends Error {
   constructor(reason) {
@@ -364,9 +613,19 @@ function parseIds(spec) {
  * Resolves { skipped } without a key, else { build, requests, stopped?, changes, types }.
  */
 export async function collect(opts) {
-  const configured = checkKnobs('foreverdb', opts.config?.foreverdb, DEFAULTS, { apiKey: 'string' });
-  const settings = { ...DEFAULTS, ...configured, ...(opts.pageSize ? { pageSize: opts.pageSize } : {}) };
-  const { now = () => new Date(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log } = opts;
+  const configured = checkKnobs('foreverdb', opts.config?.foreverdb, DEFAULTS, {
+    apiKey: 'string',
+  });
+  const settings = {
+    ...DEFAULTS,
+    ...configured,
+    ...(opts.pageSize ? { pageSize: opts.pageSize } : {}),
+  };
+  const {
+    now = () => new Date(),
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+    log = console.log,
+  } = opts;
   const root = opts.root ?? join(repoRoot, 'data', 'forever');
   const outDir = join(root, 'out', SOURCE);
   const statePath = join(root, 'state', `${SOURCE}.json`);
@@ -375,7 +634,11 @@ export async function collect(opts) {
 
   if (!key) {
     log(`skipped source=${SOURCE} reason=no-api-key`);
-    if (!opts.dryRun) writeAtomic(manifestPath, `${JSON.stringify({ source: SOURCE, build: null, ranAt: now().toISOString(), skipped: { reason: 'no-api-key' }, types: {} }, null, 2)}\n`);
+    if (!opts.dryRun)
+      writeAtomic(
+        manifestPath,
+        `${JSON.stringify({ source: SOURCE, build: null, ranAt: now().toISOString(), skipped: { reason: 'no-api-key' }, types: {} }, null, 2)}\n`,
+      );
     return { skipped: 'no-api-key' };
   }
   const endpoints = ENDPOINTS.filter((e) => !opts.type || e.types.includes(opts.type));
@@ -387,10 +650,16 @@ export async function collect(opts) {
 
   if (opts.dryRun) {
     for (const e of endpoints) {
-      const child = e.child ? ` child=yes queriesPerChild=${e.child.queries ? e.child.queries(undefined).length : 1}` : '';
-      log(`plan endpoint=${e.name} paths=${(e.paths ?? [e.path]).join(',')} paging=${e.paging}${child}`);
+      const child = e.child
+        ? ` child=yes queriesPerChild=${e.child.queries ? e.child.queries(undefined).length : 1}`
+        : '';
+      log(
+        `plan endpoint=${e.name} paths=${(e.paths ?? [e.path]).join(',')} paging=${e.paging}${child}`,
+      );
     }
-    log(`plan source=${SOURCE} pull=${state.pass?.complete ? 'complete' : state.pass ? 'resuming' : 'new'} requestsToday=${usage.requests}/${settings.dailyLimit}`);
+    log(
+      `plan source=${SOURCE} pull=${state.pass?.complete ? 'complete' : state.pass ? 'resuming' : 'new'} requestsToday=${usage.requests}/${settings.dailyLimit}`,
+    );
     return { dryRun: true };
   }
 
@@ -398,7 +667,10 @@ export async function collect(opts) {
   moveLegacyCache(join(root, 'raw', SOURCE), log);
   const run = { requests: 0, retryAfter: undefined };
   const failed = [];
-  const limiter = createLimiter({ concurrency: 1, minIntervalMs: Math.ceil(60000 / settings.perMinute) }, { clock: () => now().getTime(), sleep });
+  const limiter = createLimiter(
+    { concurrency: 1, minIntervalMs: Math.ceil(60000 / settings.perMinute) },
+    { clock: () => now().getTime(), sleep },
+  );
   const auth = { 'X-API-Key': key, Accept: 'application/json', 'User-Agent': USER_AGENT };
   const web = {
     cacheRoot: join(root, 'raw', SOURCE),
@@ -455,7 +727,8 @@ export async function collect(opts) {
           saveState();
           throw new Stop('quota-exhausted');
         }
-        if (error.code === 'HTTP_401' || error.code === 'HTTP_403') throw new Stop(error.code.toLowerCase().replace('_', '-'));
+        if (error.code === 'HTTP_401' || error.code === 'HTTP_403')
+          throw new Stop(error.code.toLowerCase().replace('_', '-'));
         if (!error.code) throw error;
         failed.push({ id: url.slice(BASE.length), code: error.code, types: currentTypes });
         log(`failed source=${SOURCE} path=${url.slice(BASE.length)} code=${error.code}`);
@@ -493,7 +766,8 @@ export async function collect(opts) {
     } else entry.data = data;
     const attribution = body?.meta?.attribution;
     if (attribution !== undefined) entry.attribution = attribution;
-    const sources = pick(data && !Array.isArray(data) ? data : undefined, 'sources') ?? body?.meta?.sources;
+    const sources =
+      pick(data && !Array.isArray(data) ? data : undefined, 'sources') ?? body?.meta?.sources;
     if (sources !== undefined) entry.sources = sources;
     entries.set(request, entry);
   };
@@ -509,9 +783,17 @@ export async function collect(opts) {
     let done = 0;
     let total;
     let reported = 0;
-    const progress = () => log(`progress ${label} done=${done}/${total ?? done} via=${Object.entries(via).map(([k, v]) => `${k}:${v}`).join(',') || 'none'} failed=${failed.length}`);
+    const progress = () =>
+      log(
+        `progress ${label} done=${done}/${total ?? done} via=${
+          Object.entries(via)
+            .map(([k, v]) => `${k}:${v}`)
+            .join(',') || 'none'
+        } failed=${failed.length}`,
+      );
     for (let offset = 0; ; offset += settings.pageSize) {
-      const query = spec.paging === 'list' ? { ...baseQuery, limit: settings.pageSize, offset } : baseQuery;
+      const query =
+        spec.paging === 'list' ? { ...baseQuery, limit: settings.pageSize, offset } : baseQuery;
       const answer = await get(urlOf(path, query), maxAgeDays);
       if (!answer) return { total, ok: false };
       via[answer.via] = (via[answer.via] ?? 0) + 1;
@@ -521,9 +803,17 @@ export async function collect(opts) {
       done += page.length;
       if (spec.doc) keep(spec.doc, path, baseQuery, spec, answer.body);
       await onRows(page);
-      if (done - reported >= 500) { reported = done; progress(); }
+      if (done - reported >= 500) {
+        reported = done;
+        progress();
+      }
       if (spec.paging !== 'list' || !page.length) break;
-      if (pageTotal !== undefined ? offset + page.length >= pageTotal : answer.body?.meta?.next === null || page.length < settings.pageSize) break;
+      if (
+        pageTotal !== undefined
+          ? offset + page.length >= pageTotal
+          : answer.body?.meta?.next === null || page.length < settings.pageSize
+      )
+        break;
     }
     if (done !== reported || done === 0) progress();
     return { total: total ?? done, ok: true };
@@ -531,13 +821,17 @@ export async function collect(opts) {
 
   try {
     const meta = await get(urlOf('/meta'), settings.metaMaxAgeDays);
-    build = meta ? String(pick(meta.body?.meta, 'build') ?? pick(meta.body?.data, 'build') ?? '') || null : null;
+    build = meta
+      ? String(pick(meta.body?.meta, 'build') ?? pick(meta.body?.data, 'build') ?? '') || null
+      : null;
     const buildChanged = build !== null && state.pass && state.pass.build !== build;
     if (!state.pass || buildChanged || (opts.full && state.pass.complete)) {
       state.pass = { build, startedAt: now().toISOString(), complete: false };
       state.changes = { baselined: false, seen: {} };
       state.refreshed = {};
-      log(`pull source=${SOURCE} build=${build ?? 'unknown'} reason=${buildChanged ? 'new-build' : opts.full ? 'full' : 'first'}`);
+      log(
+        `pull source=${SOURCE} build=${build ?? 'unknown'} reason=${buildChanged ? 'new-build' : opts.full ? 'full' : 'first'}`,
+      );
     }
     build ??= state.pass.build;
     saveState();
@@ -559,7 +853,16 @@ export async function collect(opts) {
           if (ids && typeof k === 'number' && (k < ids.from || k > ids.to)) continue;
           const map = e.child.map?.(k);
           for (const query of e.child.queries ? e.child.queries(k) : [e.child.query]) {
-            const child = await walk(label, e.child.path(k), e.child, passAge(), async (rows) => { if (map) add(rows.flatMap((row) => map(row))); }, query);
+            const child = await walk(
+              label,
+              e.child.path(k),
+              e.child,
+              passAge(),
+              async (rows) => {
+                if (map) add(rows.flatMap((row) => map(row)));
+              },
+              query,
+            );
             if (!child.ok) clean = false;
           }
         }
@@ -573,13 +876,26 @@ export async function collect(opts) {
     if (state.pass.complete) {
       currentTypes = [];
       const fresh = [];
-      await walk('changes', '/changes-seen', { paging: 'list' }, settings.changesMaxAgeDays, async (rows) => {
-        for (const entry of rows) {
-          const fp = sha256(JSON.stringify(entry));
-          if (!state.changes.seen[fp] && !fresh.some((f) => f.fp === fp)) fresh.push({ fp, entry });
-        }
-        if (rows.length && rows.every((entry) => state.changes.seen[sha256(JSON.stringify(entry))])) throw new KnownPage();
-      }).catch((error) => { if (!(error instanceof KnownPage)) throw error; });
+      await walk(
+        'changes',
+        '/changes-seen',
+        { paging: 'list' },
+        settings.changesMaxAgeDays,
+        async (rows) => {
+          for (const entry of rows) {
+            const fp = sha256(JSON.stringify(entry));
+            if (!state.changes.seen[fp] && !fresh.some((f) => f.fp === fp))
+              fresh.push({ fp, entry });
+          }
+          if (
+            rows.length &&
+            rows.every((entry) => state.changes.seen[sha256(JSON.stringify(entry))])
+          )
+            throw new KnownPage();
+        },
+      ).catch((error) => {
+        if (!(error instanceof KnownPage)) throw error;
+      });
       if (!state.changes.baselined) {
         for (const { fp } of fresh) state.changes.seen[fp] = true;
         state.changes.baselined = true;
@@ -621,7 +937,10 @@ export async function collect(opts) {
           const batchIds = [...new Set(group.map((p) => p.id))].sort((a, b) => a - b);
           for (let i = 0; i < batchIds.length; i += VENDOR_BATCH) {
             const slice = new Set(batchIds.slice(i, i + VENDOR_BATCH));
-            await refresh(group[0].target.batch([...slice]), group.filter((p) => slice.has(p.id)));
+            await refresh(
+              group[0].target.batch([...slice]),
+              group.filter((p) => slice.has(p.id)),
+            );
           }
         }
       }
@@ -631,10 +950,21 @@ export async function collect(opts) {
     stopped = error.reason;
   }
 
-  const refreshedUrls = new Map(Object.entries(state.refreshed ?? {}).map(([refreshKey, url]) => [url, refreshKey.split(':')[0]]));
+  const refreshedUrls = new Map(
+    Object.entries(state.refreshed ?? {}).map(([refreshKey, url]) => [
+      url,
+      refreshKey.split(':')[0],
+    ]),
+  );
   for (const [url, kind] of refreshedUrls) {
-    const cached = await fetchPage(url, { ...web, maxAgeDays: Infinity, cacheOnly: true }).catch(() => null);
-    if (cached) add(rowsOf(JSON.parse(rawBody(cached.text)).data).flatMap((row) => REFRESH[kind].map(row)), true);
+    const cached = await fetchPage(url, { ...web, maxAgeDays: Infinity, cacheOnly: true }).catch(
+      () => null,
+    );
+    if (cached)
+      add(
+        rowsOf(JSON.parse(rawBody(cached.text)).data).flatMap((row) => REFRESH[kind].map(row)),
+        true,
+      );
   }
 
   const manifest = readJson(manifestPath, {});
@@ -649,23 +979,39 @@ export async function collect(opts) {
       collected: lines.length,
       missing: [],
       missingCount: exp === null ? 0 : Math.max(0, exp - lines.length),
-      failed: failed.filter((f) => f.types.includes(type)).slice(0, 1000).map(({ id, code }) => ({ id, code })),
+      failed: failed
+        .filter((f) => f.types.includes(type))
+        .slice(0, 1000)
+        .map(({ id, code }) => ({ id, code })),
       hash: sha256(text),
     };
   }
   const docStats = manifest.skipped ? {} : { ...manifest.docs };
   for (const [doc, entries] of [...docs].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const sorted = [...entries.values()].sort((a, b) => (a.request < b.request ? -1 : a.request > b.request ? 1 : 0));
+    const sorted = [...entries.values()].sort((a, b) =>
+      a.request < b.request ? -1 : a.request > b.request ? 1 : 0,
+    );
     const text = `${JSON.stringify({ source: SOURCE, build, entries: sorted })}\n`;
     writeAtomic(join(outDir, `${doc}.json`), text);
     docStats[doc] = { entries: sorted.length, hash: sha256(text) };
   }
-  writeAtomic(manifestPath, `${JSON.stringify({ source: SOURCE, build, ranAt: now().toISOString(), complete: Boolean(state.pass?.complete) && !stopped, stopped: stopped ?? null, requestsToday: usage.requests, dailyLimit: settings.dailyLimit, types, docs: docStats }, null, 2)}\n`);
+  writeAtomic(
+    manifestPath,
+    `${JSON.stringify({ source: SOURCE, build, ranAt: now().toISOString(), complete: Boolean(state.pass?.complete) && !stopped, stopped: stopped ?? null, requestsToday: usage.requests, dailyLimit: settings.dailyLimit, types, docs: docStats }, null, 2)}\n`,
+  );
   saveState();
 
-  if (stopped) log(`stopped source=${SOURCE} reason=${stopped} requestsToday=${usage.requests}/${settings.dailyLimit}`);
-  const counts = [...records].sort(([a], [b]) => a.localeCompare(b)).map(([t, m]) => `${t}:${m.size}`).join(',');
-  log(`done source=${SOURCE} build=${build ?? 'unknown'} requests=${run.requests} requestsToday=${usage.requests}/${settings.dailyLimit} types=${counts || 'none'} changes=new:${changes.new},refreshed:${changes.refreshed},unrefreshable:${changes.unrefreshable} failed=${failed.length} stopped=${stopped ?? 'none'}`);
+  if (stopped)
+    log(
+      `stopped source=${SOURCE} reason=${stopped} requestsToday=${usage.requests}/${settings.dailyLimit}`,
+    );
+  const counts = [...records]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([t, m]) => `${t}:${m.size}`)
+    .join(',');
+  log(
+    `done source=${SOURCE} build=${build ?? 'unknown'} requests=${run.requests} requestsToday=${usage.requests}/${settings.dailyLimit} types=${counts || 'none'} changes=new:${changes.new},refreshed:${changes.refreshed},unrefreshable:${changes.unrefreshable} failed=${failed.length} stopped=${stopped ?? 'none'}`,
+  );
   return { build, requests: run.requests, stopped, changes, types };
 }
 
@@ -682,16 +1028,37 @@ export function questAnswers(outDir = join(repoRoot, 'data', 'forever', 'out', S
   if (!existsSync(questPath)) return null;
   const lines = (type) => {
     const path = join(outDir, `${type}.jsonl`);
-    return existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+    return existsSync(path)
+      ? readFileSync(path, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((l) => JSON.parse(l))
+      : [];
   };
-  const spots = new Map(['npc', 'object'].flatMap((type) => lines(type).map((r) => [`${type}:${r.id}`, r.fields.spawns?.[0] ?? null])));
+  const spots = new Map(
+    ['npc', 'object'].flatMap((type) =>
+      lines(type).map((r) => [`${type}:${r.id}`, r.fields.spawns?.[0] ?? null]),
+    ),
+  );
   const quests = new Map(lines('quest').map((r) => [r.id, r.fields]));
   const items = new Map(lines('item').map((r) => [r.id, r.fields.name]));
-  const end = (e) => ({ type: e.kind, id: e.id, ...(e.kind === 'item' && items.has(e.id) && { name: items.get(e.id) }), location: spots.get(`${e.kind}:${e.id}`) ?? null });
+  const end = (e) => ({
+    type: e.kind,
+    id: e.id,
+    ...(e.kind === 'item' && items.has(e.id) && { name: items.get(e.id) }),
+    location: spots.get(`${e.kind}:${e.id}`) ?? null,
+  });
   return (questId) => {
     const q = quests.get(Number(questId));
     if (!q) return null;
-    return JSON.stringify({ data: { id: Number(questId), knownInForever: q.seenInForever, starts: list(q.starts).map(end), ends: list(q.ends).map(end) } });
+    return JSON.stringify({
+      data: {
+        id: Number(questId),
+        knownInForever: q.seenInForever,
+        starts: list(q.starts).map(end),
+        ends: list(q.ends).map(end),
+      },
+    });
   };
 }
 
@@ -703,7 +1070,10 @@ function liveTransport(config) {
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+  const flag = (name) => {
+    const i = args.indexOf(name);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
   const configPath = resolve(flag('--config') ?? join(repoRoot, 'tauracle.config.json'));
   const config = readJson(configPath, {});
   const max = flag('--max');
@@ -720,7 +1090,9 @@ if (import.meta.main) {
       max: max === undefined ? undefined : Number(max),
     });
   } catch (error) {
-    console.error(`failed source=${SOURCE} code=${error.code ?? 'UNKNOWN'} reason="${error.message}"`);
+    console.error(
+      `failed source=${SOURCE} code=${error.code ?? 'UNKNOWN'} reason="${error.message}"`,
+    );
     process.exitCode = 1;
   }
 }

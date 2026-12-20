@@ -41,7 +41,6 @@ ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns
 local api = ns.ClientApi
 
 local game = {}
--- A fresh character: no saved route mark either (D43 keeps the mark with the character).
 local function reset(level)
   game = { done = {}, log = {}, objectives = {}, level = level or 1, xp = 0, accepted = {} }
   if TauracleCharacter then TauracleCharacter.route = nil end
@@ -425,8 +424,6 @@ describe("Route orphans and quest experience", function()
 end)
 
 describe("Route training stops and class quests", function()
-  -- Training:Priorities as Turok's: Cat Form (quest-taught on Forever, quest 98362 for Tauren) waiting three levels, and
-  -- a key trainer spell he cannot pay for.
   local function stub(quest)
     ns.Facade.Training = { Priorities = function()
       return { key = { { spellId = 1328618, level = 24 } }, minor = {}, keyNames = { "Ferocious Bite" }, minorNames = {}, waited = 0,
@@ -436,9 +433,6 @@ describe("Route training stops and class quests", function()
     ns.Events:Dispatch("SPELLS_CHANGED")
   end
 
-  -- The quests' givers in Moonglade (Cat Form's 98362, Aquatic Form's 31), `yards` off the walk (the detour itself is
-  -- measured in route-priority.spec.lua; nil: no detour known, as with no route guide). The route reads a quest's data
-  -- once a session, so every test that offers one stubs the sources the same way.
   local function withGiver(yards, fn)
     local real, toWorld, at, name, bind, ready, shown = ns.Sources, api.MapToWorld, api.PlayerWorldPosition, api.MapName, api.BindLocation, api.HearthReady, Route.current
     local map, sub, zone, guide = api.PlayerMapId, api.SubZoneText, api.MapZone, ns.RouteGuide
@@ -463,7 +457,6 @@ describe("Route training stops and class quests", function()
     ns.Features:Set("trainingStops", true)
     if not ok then error(err, 0) end
   end
-  -- The live case (2026-12-03): Aquatic Form's quest, its giver a continent's walk away in Moonglade.
   local aquatic = { spellId = 1066, name = "Aquatic Form", key = true, waited = 10, quests = { 31 } }
 
   it("puts a far key class quest first only when the hearth reaches it, with training stops off too", function()
@@ -522,8 +515,6 @@ describe("Route training stops and class quests", function()
     ns.Facade.Training = nil
   end)
 
-  -- The classQuests choice with both quests' givers far off and no quick trip: Cat Form's (98362) and Aquatic Form's
-  -- (31), both key. { saved value, the step, the Later line }; true and false are values saved while it was a switch.
   local cat = { spellId = 768, name = "Cat Form", key = true, waited = 3, quests = { 98362 } }
   local choices = {
     { "now", "tauracle:classquest:31", nil },

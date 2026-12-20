@@ -17,7 +17,6 @@ local function context(level, extra)
   return c
 end
 
--- o = { done, inLog, complete, grey, worth = { [questId] = xp }, level }
 local function stateOf(o)
   local done, inLog, complete, grey = o.done or {}, o.inLog or {}, o.complete or {}, o.grey
   local st = {
@@ -47,7 +46,6 @@ end
 describe("D47: which quest givers may be away from their place", function()
   local plain = step("s", "g", {}, { text = "Talk to Muglash." })
   local cases = {
-    -- { name, step, element, quest info, npc, expected }
     { "an escort quest by its QuestieDB flags (6641: party accept and event)", plain, accept(6641), { flags = 2, special = 2 }, nil, "escort" },
     { "a sharable quest from a standing NPC (6562: flags 8)", plain, accept(6562), { flags = 8, special = 0 }, { rank = 0 }, nil },
     { "party accept alone is no escort", plain, accept(1), { flags = 2, special = 0 }, nil, nil },
@@ -67,7 +65,6 @@ end)
 
 describe("D47: a giver is absent after 15 s within 40 yd with no sighting", function()
   local cases = {
-    -- { name, watch, now, expected }
     { "not near yet", {}, 100, nil },
     { "near 14 s, unseen", { since = 100 }, 114, nil },
     { "near 15 s, unseen", { since = 100 }, 115, "unseen" },
@@ -87,7 +84,6 @@ describe("D47: a giver is absent after 15 s within 40 yd with no sighting", func
 end)
 
 describe("D47: the Meanwhile stop while the giver is absent", function()
-  -- Turok at 17-22 #268 (accept 6641 from Muglash), the walk's next step after it.
   local muglash = step("17-22#268", "17-22", { accept(6641) }, { index = 268, point = { uiMapId = 1440, zx = 0.12, zy = 0.34 } })
   local after = step("17-22#272", "17-22", { complete(6442) }, { index = 272, text = "Kill Naga", point = { uiMapId = 1440, zx = 0.1, zy = 0.3 } })
   local steps = { muglash, after }
@@ -110,7 +106,6 @@ end)
 
 describe("Finding 7: the quests the route will act on (Port.Ahead, the Quests tab's 'on the route')", function()
   local cases = {
-    -- { name, elements ahead, state, quest, expected }
     { "a quest in the log whose only step ahead is its accept", { accept(1) }, { inLog = { [1] = true } }, 1, nil },
     { "a quest in the log with an open objective ahead", { complete(1) }, { inLog = { [1] = true } }, 1, true },
     { "a quest in the log with its turn-in ahead", { turnin(1) }, { inLog = { [1] = true } }, 1, true },
@@ -146,7 +141,6 @@ describe("D46 and finding 6: open objectives on the way", function()
     for k, v in pairs(extra or {}) do input[k] = v end
     return Port.Priority(input)
   end
-  -- A point `off` yards north of the walk's midpoint adds twice the leg less the straight part (Guide.Detour).
   local function off(yards) return { x = 500, y = math.sqrt(((1000 + yards) / 2) ^ 2 - 500 ^ 2), inst = 1 } end
 
   it("offers an objective on the walk, named later by the guide or not", function()
@@ -176,8 +170,6 @@ describe("D46 and finding 6: open objectives on the way", function()
 end)
 
 describe("D48: Realign weighs experience over travel", function()
-  -- Five steps: a 440 xp turn-in far back (Trouble in the Deeps' case), a 1750 xp objective back, the saved mark, and two
-  -- log steps after it. Quest levels keep each fit (level 27, green range 5).
   local steps = {
     step("g#1", "a", { turnin(6562) }), step("g#2", "a", { complete(6563) }),
     step("h#1", "b", { complete(1150) }), step("h#2", "b", { complete(216) }), step("h#3", "b", { turnin(5064) }),
@@ -208,7 +200,6 @@ describe("D48: Realign weighs experience over travel", function()
   end)
 
   it("picks the best experience per second among the steps after the mark", function()
-    -- h#2: 2000 / (100 + 60) = 12.5; h#3: 2400 / (300 + 60) = 6.7; h#1: 1800 / (600 + 60) = 2.7.
     local at = Port.Realign(steps, context(27), st, look({ ["g#1"] = 9000, ["g#2"] = 9000, ["h#1"] = 600, ["h#2"] = 100, ["h#3"] = 300 }, 3))
     expect(at).to_equal(4)
   end)
@@ -227,7 +218,6 @@ describe("D49: the walk passes a guide section whose remaining quest work is mos
     }
   end
   local cases = {
-    -- { name, grey, worth, in log, expected walk }
     { "grey worth 1500 of 2500 (60%): passed but for the log quest's step", { [1] = true, [2] = true }, { [1] = 700, [2] = 800, [3] = 1000, [4] = 900 },
       { [9] = true }, { "a#3", "b#1" } },
     { "grey worth 1000 of 2500 (40%): walked", { [1] = true }, { [1] = 1000, [2] = 500, [3] = 1000, [4] = 900 }, { [9] = true }, { "a#2", "a#3", "a#4", "b#1" } },
@@ -236,7 +226,6 @@ describe("D49: the walk passes a guide section whose remaining quest work is mos
   }
   for _, c in ipairs(cases) do
     it(c[1], function()
-      -- Grey accepts are never open themselves (Port.Element), so a walked section still passes them.
       local st = stateOf({ grey = c[2], worth = c[3], inLog = c[4] })
       if not c[4][9] then
         st.InLog = function() return false end
@@ -254,7 +243,6 @@ describe("D49: the walk passes a guide section whose remaining quest work is mos
     }
     local st = stateOf({ grey = { [1] = true, [2] = true }, worth = { [1] = 900, [2] = 900, [3] = 500, [5] = 500, [6] = 500 }, inLog = {} })
     st.InLog = function() return false end
-    -- 1800 of 2800 grey (a#4 does not apply): passed; a#3 stands by its .maxlevel 28 at 27, a#4's .maxlevel 26 is past, a#5 grinds to 28.
     expect(ids(Port.Upcoming(steps, context(27), st, 6))).to_equal({ "a#3", "a#5" })
   end)
 

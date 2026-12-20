@@ -11,8 +11,14 @@ async function stateFrom(character) {
   try {
     const saves = join(wtf, 'Account', 'ACCOUNT', 'Realm', 'Testchar', 'SavedVariables');
     mkdirSync(saves, { recursive: true });
-    writeFileSync(join(saves, 'Tauracle.lua'), `TauracleCharacter = ${character}\nTauracleJournal = { entries = { { kind = "quest-xp", subject = "861" } } }\n`);
-    writeFileSync(join(saves, 'RXPGuides.lua'), 'RXPCTrackingData = { profiles = { Default = { levels = { [12] = { quests = { Barrens = { [870] = {} } } } } } } }\n');
+    writeFileSync(
+      join(saves, 'Tauracle.lua'),
+      `TauracleCharacter = ${character}\nTauracleJournal = { entries = { { kind = "quest-xp", subject = "861" } } }\n`,
+    );
+    writeFileSync(
+      join(saves, 'RXPGuides.lua'),
+      'RXPCTrackingData = { profiles = { Default = { levels = { [12] = { quests = { Barrens = { [870] = {} } } } } } } }\n',
+    );
     return await readCharacterState(wtf, 'Testchar');
   } finally {
     rmSync(wtf, { recursive: true, force: true });

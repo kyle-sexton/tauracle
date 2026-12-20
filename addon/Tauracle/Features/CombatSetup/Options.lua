@@ -12,8 +12,6 @@ ns.Settings:Define({ key = "lootSettings", group = "Automation", label = "Offer 
   description = "Offers to turn on auto loot and the interact key on mouse and keyboard, after you confirm.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
--- The mouse button each TAUR_ macro is bound to, per character (the side buttons, the middle one, or none); the
--- default is the plan's key (TAUR_Heal side button 4, TAUR_Panic side button 5), else none.
 local KEYS = { { value = "none", label = "None" }, { value = "BUTTON3", label = "Middle mouse button" },
   { value = "BUTTON4", label = "Side mouse button 4" }, { value = "BUTTON5", label = "Side mouse button 5" } }
 
@@ -37,7 +35,6 @@ function ns.CombatSetupKeys(macros)
         for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == name then return true end end
         return false
       end })
-    -- A new choice offers to move the binding (Setup.lua Offer "keys"), after the player confirms.
     ns.Settings:OnChange("macroKey" .. name, function()
       local cs = ns.Facade.CombatSetup
       if cs and cs.Offer then cs:Offer("keys") end
@@ -45,7 +42,6 @@ function ns.CombatSetupKeys(macros)
   end
 end
 
--- Every plan's macros, so each class's (and each spec's) has its setting.
 local all = {}
 for _, byClass in pairs(ns.GeneratedPlan and ns.GeneratedPlan.plans or {}) do
   for _, plan in pairs(byClass) do

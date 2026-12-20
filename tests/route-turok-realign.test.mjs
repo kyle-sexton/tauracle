@@ -11,16 +11,27 @@ const routeDir = join(root, 'addon/Tauracle_RouteHorde');
 const questDir = join(root, 'data/quests/Horde');
 const dataDir = join(root, 'addon/Tauracle_Data');
 const xpFile = join(root, 'addon/Tauracle_QuestieDB/support/Forever/QuestXP/xpDB-classic.lua');
-const missing = [join(routeDir, 'Route.lua'), questDir, join(dataDir, 'Mobs.lua'), xpFile].filter((f) => !existsSync(f)).concat(MISSING_MAPS);
+const missing = [join(routeDir, 'Route.lua'), questDir, join(dataDir, 'Mobs.lua'), xpFile]
+  .filter((f) => !existsSync(f))
+  .concat(MISSING_MAPS);
 
 const G = '26-30 Ashenvale / Thousand Needles';
-const STEELSNAP = 1131, TEST_OF_ENDURANCE = 1150, HYPERCAPACITOR_GIZMO = 5151;
+const STEELSNAP = 1131,
+  TEST_OF_ENDURANCE = 1150,
+  HYPERCAPACITOR_GIZMO = 5151;
 const HELD_BY_THREAT_IN_JOURNAL = [STEELSNAP, TEST_OF_ENDURANCE, HYPERCAPACITOR_GIZMO];
 
 const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`).join(',')}}`;
-  return v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
+  if (v && typeof v === 'object')
+    return `{${Object.entries(v)
+      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
+      .join(',')}}`;
+  return v === null || v === undefined
+    ? 'nil'
+    : typeof v === 'string'
+      ? JSON.stringify(v)
+      : String(v);
 };
 
 const REPLAY = String.raw`
@@ -136,10 +147,10 @@ end
 __out = { presses = {} }
 local presses = {
   { line = 131, mark = __save.mark, pos = { uiMapId = 1441, x = 0.164, y = 0.227 }, gone = {} },
-  { line = 141, mark = "${G}#181", pos = { uiMapId = 1441, x = 0.462, y = 0.507 }, gone = { [5064] = true, [4767] = true, [4904] = true } },
+  { line = 141, mark = "__GUIDE__#181", pos = { uiMapId = 1441, x = 0.462, y = 0.507 }, gone = { [5064] = true, [4767] = true, [4904] = true } },
   -- After the Ashenvale turn-ins Turok abandoned the three greys the old triage offered (Unending Torment, Serena
   -- Bloodfeather, WANTED: Bruuz); the frame then showed 22-25 Hillsbrad / South Barrens #17 (owner screenshot).
-  { line = "after abandoning", log = __ashenvale.quests, mark = "${G}#45", pos = __ashenvale.position,
+  { line = "after abandoning", log = __ashenvale.quests, mark = "__GUIDE__#45", pos = __ashenvale.position,
     gone = { [97291] = true, [876] = true, [92706] = true }, skipped = "22-25 Hillsbrad / South Barrens" },
 }
 for _, press in ipairs(presses) do
@@ -167,8 +178,8 @@ end
 -- over the walk rebuilt from Turok's later log (which differs from the game's then: it starts at #50).
 do
   -- His log just after (the Ashenvale fixture: 216 and 6462 finished, 6482 not yet taken).
-  local ctx, st = situation(__ashenvale.quests, "${G}#45", {})
-  local giver = steps[P.Find(steps, "${G}#45")]
+  local ctx, st = situation(__ashenvale.quests, "__GUIDE__#45", {})
+  local giver = steps[P.Find(steps, "__GUIDE__#45")]
   local here = world({ uiMapId = giver.point.uiMapId, x = giver.point.zx or giver.point.x, y = giver.point.zy or giver.point.y })
   local up = P.Upcoming(steps, ctx, st, 6)
   table.remove(up, 1)
@@ -176,7 +187,7 @@ do
   local mlook = { here = giver.point.uiMapId, zone = function(s) return s.point and s.point.uiMapId end,
     seconds = function(s) return walk(here, world(pointOf(s))) end }
   local pick = P.MeanwhileStep(up, mlook)
-  local s62 = steps[P.Find(steps, "${G}#62")]
+  local s62 = steps[P.Find(steps, "__GUIDE__#62")]
   local journal = P.MeanwhileStep({ { step = s62 } }, mlook)
   local yards = {}
   for i, u in ipairs(up) do
@@ -213,70 +224,130 @@ do
 end
 `;
 
-test('route: Turok (28) replay of 2026-12-06 — Realign never moves the mark back, side stops only when worth it', skipIf(missing.length ? `missing ${missing.join(', ')}` : false), async (t) => {
-  const Q = {};
-  for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
-    for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) Q[q.id] ??= q;
-  }
-  const XP = {};
-  for (const m of readFileSync(xpFile, 'utf8').matchAll(/\[(\d+)\] = \{(\d+), (\d+)\}/g)) XP[m[1]] = [Number(m[2]), Number(m[3])];
-  const save = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-28-grind.json'), 'utf8'));
-  const ashenvale = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-28-ashenvale.json'), 'utf8'));
-  const { maps, names } = clientMaps();
-  const lua = await createEngine();
-  let out;
-  try {
-    for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua']) await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
-    await lua.doString('__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }');
-    for (const f of ['Core/Boot.lua', 'Core/ClientApi/Base.lua', 'Core/ClientApi/Frames.lua', 'Sources/TauracleData/Adapter.lua',
-      'Features/Survival/Threat.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua', 'Features/Route/Guide.lua', 'Features/Route/Fill.lua',
-      'Features/Quests/Rules.lua']) {
-      lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-      await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+test(
+  'route: Turok (28) replay of 2026-12-06 — Realign never moves the mark back, side stops only when worth it',
+  skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
+  async (t) => {
+    const Q = {};
+    for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
+      for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? [])
+        Q[q.id] ??= q;
     }
-    lua.global.set('__src', readFileSync(join(routeDir, 'Route.lua'), 'utf8'));
-    await lua.doString('local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute; __src = nil');
-    await lua.doString(`__quests = ${toLua(Q)}`);
-    await lua.doString(`__xp = ${toLua(XP)}`);
-    await lua.doString(`__maps = ${toLua(maps)}`);
-    await lua.doString(`__names = ${toLua(names)}`);
-    await lua.doString(`__save = ${toLua(save)}`);
-    await lua.doString(`__ashenvale = ${toLua(ashenvale)}`);
-    await lua.doString(`__held = ${toLua(Object.fromEntries(HELD_BY_THREAT_IN_JOURNAL.map((q) => [q, true])))}`);
-    await lua.doString(`__into, __max = ${save.xp}, ${save.max}`);
-    await lua.doString(REPLAY.replaceAll('${G}', G));
-    out = await globalAsJson(lua, '__out');
-  } finally {
-    lua.global.close();
-  }
+    const XP = {};
+    for (const m of readFileSync(xpFile, 'utf8').matchAll(/\[(\d+)\] = \{(\d+), (\d+)\}/g))
+      XP[m[1]] = [Number(m[2]), Number(m[3])];
+    const save = JSON.parse(
+      readFileSync(join(root, 'tests/fixtures/route/turok-28-grind.json'), 'utf8'),
+    );
+    const ashenvale = JSON.parse(
+      readFileSync(join(root, 'tests/fixtures/route/turok-28-ashenvale.json'), 'utf8'),
+    );
+    const { maps, names } = clientMaps();
+    const lua = await createEngine();
+    let out;
+    try {
+      for (const f of ['Begin.lua', 'Zones.lua', 'Mobs.lua'])
+        await lua.doString(readFileSync(join(dataDir, f), 'utf8'));
+      await lua.doString(
+        '__addon_ns = { ClientApi = { QuestGreenRange = function() return 7 end }, Events = { On = function() end }, Features = { OnChange = function() end } }',
+      );
+      for (const f of [
+        'Core/Boot.lua',
+        'Core/ClientApi/Base.lua',
+        'Core/ClientApi/Frames.lua',
+        'Sources/TauracleData/Adapter.lua',
+        'Features/Survival/Threat.lua',
+        'Features/Route/Filter.lua',
+        'Features/Route/Port.lua',
+        'Features/Route/Guide.lua',
+        'Features/Route/Fill.lua',
+        'Features/Quests/Rules.lua',
+      ]) {
+        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
+        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+      }
+      lua.global.set('__src', readFileSync(join(routeDir, 'Route.lua'), 'utf8'));
+      await lua.doString(
+        'local s = {}; assert(load(__src, "@Route.lua"))("R", s); __route = s.GeneratedRoute; __src = nil',
+      );
+      await lua.doString(`__quests = ${toLua(Q)}`);
+      await lua.doString(`__xp = ${toLua(XP)}`);
+      await lua.doString(`__maps = ${toLua(maps)}`);
+      await lua.doString(`__names = ${toLua(names)}`);
+      await lua.doString(`__save = ${toLua(save)}`);
+      await lua.doString(`__ashenvale = ${toLua(ashenvale)}`);
+      await lua.doString(
+        `__held = ${toLua(Object.fromEntries(HELD_BY_THREAT_IN_JOURNAL.map((q) => [q, true])))}`,
+      );
+      await lua.doString(`__into, __max = ${save.xp}, ${save.max}`);
+      await lua.doString(REPLAY.replaceAll('__GUIDE__', G));
+      out = await globalAsJson(lua, '__out');
+    } finally {
+      lua.global.close();
+    }
 
-  t.diagnostic('before (journal): #134 -realign-> #179, turn-ins 5064 4767, #179 Thalia absent -> meanwhile #181, #179 -> #181 passed,'
-    + ' #181 -realign-> #44 (Ashenvale), work:216, #44 -> #45, Ruul absent -> meanwhile #62 Mastok Wrilehiss (2096 yd)');
-  for (const p of out.presses) {
-    t.diagnostic(`journal line ${p.line}: mark ${p.fromId}; old Realign -> ${p.oldId ?? 'none'}; new -> ${p.newId ?? `stays at ${p.fromId}`} (${p.why ?? '-'}); old rule's best new accept: ${p.oldNewId ?? 'none'}`);
-    for (const s of p.aside ?? []) t.diagnostic(`  side stop: ${s.name} [${s.quest}] from ${s.step}, ${s.xpPerMinute} xp/min`);
-    t.diagnostic(`  then: ${(p.walk ?? []).join(' | ')}`);
-  }
-  t.diagnostic(`Ruul Snowhoof absent at #45: journal meanwhile #62 at ${out.meanwhile.journalYards} yd (new rule: ${out.meanwhile.journalNew ?? 'not shown'}); rebuilt walk's next ${out.meanwhile.walk}; new ${out.meanwhile.new ?? 'none (the giver step stays)'}; from the giver: ${out.meanwhile.yards.join(', ')}`);
-  t.diagnostic(`Zoram'gar: grinding about ${out.ashenvale.bar} xp/min (Classic mob formula, UNVERIFIED on Forever)`);
-  for (const q of out.ashenvale.quests) {
-    t.diagnostic(`  [${q.level}] ${q.name} (${q.id})${q.grey ? ' grey' : ''}: ${q.perMinute} xp/min${q.zone ? ` (${q.zone})` : ''} -> ${q.worth ? 'worth it' : 'not worth it'}; triage ${q.bucket}: ${q.reason}`);
-  }
+    t.diagnostic(
+      'before (journal): #134 -realign-> #179, turn-ins 5064 4767, #179 Thalia absent -> meanwhile #181, #179 -> #181 passed,' +
+        ' #181 -realign-> #44 (Ashenvale), work:216, #44 -> #45, Ruul absent -> meanwhile #62 Mastok Wrilehiss (2096 yd)',
+    );
+    for (const p of out.presses) {
+      t.diagnostic(
+        `journal line ${p.line}: mark ${p.fromId}; old Realign -> ${p.oldId ?? 'none'}; new -> ${p.newId ?? `stays at ${p.fromId}`} (${p.why ?? '-'}); old rule's best new accept: ${p.oldNewId ?? 'none'}`,
+      );
+      for (const s of p.aside ?? [])
+        t.diagnostic(`  side stop: ${s.name} [${s.quest}] from ${s.step}, ${s.xpPerMinute} xp/min`);
+      t.diagnostic(`  then: ${(p.walk ?? []).join(' | ')}`);
+    }
+    t.diagnostic(
+      `Ruul Snowhoof absent at #45: journal meanwhile #62 at ${out.meanwhile.journalYards} yd (new rule: ${out.meanwhile.journalNew ?? 'not shown'}); rebuilt walk's next ${out.meanwhile.walk}; new ${out.meanwhile.new ?? 'none (the giver step stays)'}; from the giver: ${out.meanwhile.yards.join(', ')}`,
+    );
+    t.diagnostic(
+      `Zoram'gar: grinding about ${out.ashenvale.bar} xp/min (Classic mob formula, UNVERIFIED on Forever)`,
+    );
+    for (const q of out.ashenvale.quests) {
+      t.diagnostic(
+        `  [${q.level}] ${q.name} (${q.id})${q.grey ? ' grey' : ''}: ${q.perMinute} xp/min${q.zone ? ` (${q.zone})` : ''} -> ${q.worth ? 'worth it' : 'not worth it'}; triage ${q.bucket}: ${q.reason}`,
+      );
+    }
 
-  const [first, second] = out.presses;
-  assert.equal(first.oldId, `${G}#179`, 'the old rule reproduces the first press (journal line 131)');
-  assert.equal(second.oldId, `${G}#44`, 'the old rule reproduces the jump back to #44 (journal line 141)');
-  for (const p of out.presses) {
-    assert.ok(p.new == null || p.new >= p.from, `line ${p.line}: Realign lands at or after the mark, not ${p.newId}`);
-  }
-  assert.notEqual(second.newId, `${G}#44`, 'the #181 -> #44 jump does not happen');
-  assert.ok(second.aside.every((s) => s.quest !== 6462), 'Troll Charm (#44, Ashenvale) is not worth a side stop from Thousand Needles');
-  assert.ok(Math.abs(out.meanwhile.journalYards - 2096) < 20, `Mastok Wrilehiss (#62) is about 2096 yd from Ruul, as the frame said (${out.meanwhile.journalYards})`);
-  assert.equal(out.meanwhile.journalNew, undefined, 'the new rule never shows #62 meanwhile');
-  assert.ok(out.meanwhile.new === undefined || out.meanwhile.newSeconds <= 90, `the new meanwhile stop is within 90 s of Ruul (${out.meanwhile.new})`);
-  const byId = Object.fromEntries(out.ashenvale.quests.map((q) => [q.id, q]));
-  for (const [id, name] of [[868, 'Egg Hunt'], [1062, 'Goblin Invaders']]) {
-    assert.equal(byId[id]?.worth, false, `${name} is not worth a side stop from Zoram'gar`);
-    assert.equal(byId[id]?.bucket, 'abandon', `${name} is not worth finishing`);
-  }
-});
+    const [first, second] = out.presses;
+    assert.equal(
+      first.oldId,
+      `${G}#179`,
+      'the old rule reproduces the first press (journal line 131)',
+    );
+    assert.equal(
+      second.oldId,
+      `${G}#44`,
+      'the old rule reproduces the jump back to #44 (journal line 141)',
+    );
+    for (const p of out.presses) {
+      assert.ok(
+        p.new == null || p.new >= p.from,
+        `line ${p.line}: Realign lands at or after the mark, not ${p.newId}`,
+      );
+    }
+    assert.notEqual(second.newId, `${G}#44`, 'the #181 -> #44 jump does not happen');
+    assert.ok(
+      second.aside.every((s) => s.quest !== 6462),
+      'Troll Charm (#44, Ashenvale) is not worth a side stop from Thousand Needles',
+    );
+    assert.ok(
+      Math.abs(out.meanwhile.journalYards - 2096) < 20,
+      `Mastok Wrilehiss (#62) is about 2096 yd from Ruul, as the frame said (${out.meanwhile.journalYards})`,
+    );
+    assert.equal(out.meanwhile.journalNew, undefined, 'the new rule never shows #62 meanwhile');
+    assert.ok(
+      out.meanwhile.new === undefined || out.meanwhile.newSeconds <= 90,
+      `the new meanwhile stop is within 90 s of Ruul (${out.meanwhile.new})`,
+    );
+    const byId = Object.fromEntries(out.ashenvale.quests.map((q) => [q.id, q]));
+    for (const [id, name] of [
+      [868, 'Egg Hunt'],
+      [1062, 'Goblin Invaders'],
+    ]) {
+      assert.equal(byId[id]?.worth, false, `${name} is not worth a side stop from Zoram'gar`);
+      assert.equal(byId[id]?.bucket, 'abandon', `${name} is not worth finishing`);
+    }
+  },
+);

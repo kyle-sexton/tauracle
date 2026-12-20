@@ -40,20 +40,32 @@ const quantile = (sorted, p) => {
   return sorted[lo] + (sorted[Math.ceil(i)] - sorted[lo]) * (i - lo);
 };
 
-test('route: QUESTS_FIRST is the median, to 0.05, of the best grind camp\'s rate over the even-mob rate in the zones the route uses at 10 to 55, both factions', skipIf(skip), async (t) => {
-  const h = await harness();
-  try {
-    h.lua.global.set('__src', readFileSync(ALLIANCE, 'utf8'));
-    await h.lua.doString('local s = {}; assert(load(__src, "@Aggregate"))("Tauracle_RouteAlliance", s); __alliance = s.GeneratedAggregate; __src = nil');
-    await h.lua.doString(`__need = {${XP_TO_LEVEL.join(',')}}`);
-    await h.lua.doString(MEASURE);
-    const ratios = Object.values(await globalAsJson(h.lua, '__ratios')).sort((a, b) => a - b);
-    const [min, q1, median, q3, max] = [0, 0.25, 0.5, 0.75, 1].map((p) => quantile(ratios, p));
-    t.diagnostic(`zone-levels with a camp ${ratios.length}: min ${min.toFixed(3)} q1 ${q1.toFixed(3)} median ${median.toFixed(3)} q3 ${q3.toFixed(3)} max ${max.toFixed(3)}`);
-    assert.ok(ratios.length > 500, `zone-levels with a camp (${ratios.length})`);
-    const set = Number(readFileSync(join(root, 'addon/Tauracle/Features/Route/Service.lua'), 'utf8').match(/^local QUESTS_FIRST = ([\d.]+)$/m)[1]);
-    assert.equal(set, Number((Math.round(median / STEP) * STEP).toFixed(2)));
-  } finally {
-    h.close();
-  }
-});
+test(
+  "route: QUESTS_FIRST is the median, to 0.05, of the best grind camp's rate over the even-mob rate in the zones the route uses at 10 to 55, both factions",
+  skipIf(skip),
+  async (t) => {
+    const h = await harness();
+    try {
+      h.lua.global.set('__src', readFileSync(ALLIANCE, 'utf8'));
+      await h.lua.doString(
+        'local s = {}; assert(load(__src, "@Aggregate"))("Tauracle_RouteAlliance", s); __alliance = s.GeneratedAggregate; __src = nil',
+      );
+      await h.lua.doString(`__need = {${XP_TO_LEVEL.join(',')}}`);
+      await h.lua.doString(MEASURE);
+      const ratios = Object.values(await globalAsJson(h.lua, '__ratios')).sort((a, b) => a - b);
+      const [min, q1, median, q3, max] = [0, 0.25, 0.5, 0.75, 1].map((p) => quantile(ratios, p));
+      t.diagnostic(
+        `zone-levels with a camp ${ratios.length}: min ${min.toFixed(3)} q1 ${q1.toFixed(3)} median ${median.toFixed(3)} q3 ${q3.toFixed(3)} max ${max.toFixed(3)}`,
+      );
+      assert.ok(ratios.length > 500, `zone-levels with a camp (${ratios.length})`);
+      const set = Number(
+        readFileSync(join(root, 'addon/Tauracle/Features/Route/Service.lua'), 'utf8').match(
+          /^local QUESTS_FIRST = ([\d.]+)$/m,
+        )[1],
+      );
+      assert.equal(set, Number((Math.round(median / STEP) * STEP).toFixed(2)));
+    } finally {
+      h.close();
+    }
+  },
+);

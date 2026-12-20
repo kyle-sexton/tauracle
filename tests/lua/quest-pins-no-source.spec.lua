@@ -48,7 +48,6 @@ registry:Register({ id = "QuestieDB", trust = "verified", probe = function() ret
 registry:Load()
 ns.Sources = registry
 
--- Every tooltip line of a pin, as the map draws it.
 local function said(pin)
   local out = {}
   for i, line in ipairs(ns.MapPins.TooltipLines({ pin })) do out[i] = line[1] end

@@ -11,7 +11,15 @@
 //
 // A blocked runner logs `skipped: another run holds the lock (pid N, since T)` and exits 0 (blockedLine).
 import { execFileSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { repoRoot } from '../../config.mjs';
 
@@ -32,15 +40,28 @@ export function pidAlive(pid) {
 /** Every node process: [{ pid, since (ISO or null), cmd }]. */
 export function listNodeProcesses() {
   if (process.platform === 'win32') {
-    const ps = "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object { '{0}|{1}|{2}' -f $_.ProcessId, $(if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { '' }), $_.CommandLine }";
-    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', timeout: 60000, windowsHide: true });
-    return out.split(/\r?\n/).filter(Boolean).map((line) => {
-      const [pid, since, ...cmd] = line.split('|');
-      return { pid: Number(pid), since: since || null, cmd: cmd.join('|') };
+    const ps =
+      "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object { '{0}|{1}|{2}' -f $_.ProcessId, $(if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { '' }), $_.CommandLine }";
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+      encoding: 'utf8',
+      timeout: 60000,
+      windowsHide: true,
     });
+    return out
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => {
+        const [pid, since, ...cmd] = line.split('|');
+        return { pid: Number(pid), since: since || null, cmd: cmd.join('|') };
+      });
   }
   const out = execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', timeout: 60000 });
-  return out.split('\n').map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter(Boolean).filter((m) => /\bnode\b/.test(m[2])).map((m) => ({ pid: Number(m[1]), since: null, cmd: m[2] }));
+  return out
+    .split('\n')
+    .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l))
+    .filter(Boolean)
+    .filter((m) => /\bnode\b/.test(m[2]))
+    .map((m) => ({ pid: Number(m[1]), since: null, cmd: m[2] }));
 }
 
 /** True while the process that wrote the lock lives: its pid runs, as a node process no younger than the lock. Windows
@@ -54,11 +75,16 @@ export function holderAlive(pid, holder, list = listNodeProcesses) {
     return true;
   }
   if (!found) return false;
-  return !(found.since && holder?.startedAt && Date.parse(found.since) > Date.parse(holder.startedAt) + 5000);
+  return !(
+    found.since &&
+    holder?.startedAt &&
+    Date.parse(found.since) > Date.parse(holder.startedAt) + 5000
+  );
 }
 
 /** The running runner processes other than `pid`, from list(). */
-export const scanRunners = ({ pid = process.pid, list = listNodeProcesses } = {}) => list().filter((p) => p.pid !== pid && RUNNER.test(p.cmd ?? ''));
+export const scanRunners = ({ pid = process.pid, list = listNodeProcesses } = {}) =>
+  list().filter((p) => p.pid !== pid && RUNNER.test(p.cmd ?? ''));
 
 const readHolder = (path) => {
   try {
@@ -75,17 +101,31 @@ const readHolder = (path) => {
  * path, pid, now, alive(pid, holder), scan() -> runner processes, env (TAURACLE_RUN_LOCK is set on success), argv, log.
  */
 export function takeSharedLock(options = {}) {
-  const { path = LOCK_PATH, pid = process.pid, now = () => new Date(), alive = holderAlive, scan = () => scanRunners({ pid }), env = process.env, argv = process.argv.slice(1), log = () => {} } = options;
+  const {
+    path = LOCK_PATH,
+    pid = process.pid,
+    now = () => new Date(),
+    alive = holderAlive,
+    scan = () => scanRunners({ pid }),
+    env = process.env,
+    argv = process.argv.slice(1),
+    log = () => {},
+  } = options;
   const inheritedFrom = Number(env[LOCK_ENV]);
   if (inheritedFrom) {
     const holder = existsSync(path) ? readHolder(path) : null;
-    if (holder?.pid === inheritedFrom && pidAlive(inheritedFrom)) return { ok: true, inherited: true, holder, release: () => {} };
+    if (holder?.pid === inheritedFrom && pidAlive(inheritedFrom))
+      return { ok: true, inherited: true, holder, release: () => {} };
   }
   mkdirSync(dirname(path), { recursive: true });
   for (let i = 0; i < 2; i += 1) {
     if (existsSync(path)) {
       const holder = readHolder(path);
-      if (holder?.pid && holder.pid !== pid && alive(holder.pid, holder)) return { ok: false, holder: { pid: holder.pid, since: holder.startedAt ?? null, cmd: holder.argv?.join(' ') } };
+      if (holder?.pid && holder.pid !== pid && alive(holder.pid, holder))
+        return {
+          ok: false,
+          holder: { pid: holder.pid, since: holder.startedAt ?? null, cmd: holder.argv?.join(' ') },
+        };
       rmSync(path, { force: true });
     }
     let runners;
@@ -95,7 +135,11 @@ export function takeSharedLock(options = {}) {
       log(`lock scan failed reason="${error.message}"; taking the lock without it`);
       runners = [];
     }
-    if (runners.length) return { ok: false, holder: { pid: runners[0].pid, since: runners[0].since, cmd: runners[0].cmd } };
+    if (runners.length)
+      return {
+        ok: false,
+        holder: { pid: runners[0].pid, since: runners[0].since, cmd: runners[0].cmd },
+      };
     try {
       const fd = openSync(path, 'wx');
       writeFileSync(fd, `${JSON.stringify({ pid, startedAt: now().toISOString(), argv })}\n`);
@@ -119,7 +163,8 @@ export function takeSharedLock(options = {}) {
 }
 
 /** The line a blocked runner logs. */
-export const blockedLine = (holder) => `skipped: another run holds the lock (pid ${holder.pid ?? 'unknown'}, since ${holder.since ?? 'unknown'})`;
+export const blockedLine = (holder) =>
+  `skipped: another run holds the lock (pid ${holder.pid ?? 'unknown'}, since ${holder.since ?? 'unknown'})`;
 
 /**
  * Runs body() under the lock, or logs blockedLine and resolves 0 without running it. Resolves body's result.

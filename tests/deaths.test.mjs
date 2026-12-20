@@ -4,12 +4,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { aggregate, deathEntries, formatDeath } from '../tools/deaths.mjs';
 
-const { entries } = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'deaths', 'journal.json'), 'utf8'));
+const { entries } = JSON.parse(
+  readFileSync(join(import.meta.dirname, 'fixtures', 'deaths', 'journal.json'), 'utf8'),
+);
 const clock = (t) => `T${t}`;
 const [legacy, fall, pull, group] = deathEntries(entries);
 
 test('deathEntries keeps only death entries, oldest first', () => {
-  assert.deepEqual(deathEntries(entries).map((e) => e.time), [100, 300, 400, 500]);
+  assert.deepEqual(
+    deathEntries(entries).map((e) => e.time),
+    [100, 300, 400, 500],
+  );
 });
 
 test('a 3-mob over-level pull reads as who hit for how much, what was pressed and the last 20 seconds', () => {
@@ -41,20 +46,27 @@ test('a fall names the falling damage as the killing blow, with no attackers', (
   const lines = formatDeath(fall, clock);
   assert.equal(lines[2], '  Verdict: Fell: 312 falling damage');
   assert.equal(lines[4], '  Killing blow: falling 312 (overkill 140)');
-  assert.equal(lines.some((l) => l.startsWith('  Attackers')), false);
+  assert.equal(
+    lines.some((l) => l.startsWith('  Attackers')),
+    false,
+  );
 });
 
 test('a group death lists the party members with their level and state', () => {
   const lines = formatDeath(group, clock);
   assert.equal(lines[1], '  WARRIOR, party of 3, health ?, mana ?');
-  assert.ok(lines.includes('    Ogre Brute 22 (+2) elite: 1070 in 3 hits, biggest 420, joined at 0 s'));
+  assert.ok(
+    lines.includes('    Ogre Brute 22 (+2) elite: 1070 in 3 hits, biggest 420, joined at 0 s'),
+  );
   assert.ok(lines.includes('  Group: PRIEST 21 40%, MAGE 19 dead'));
   assert.ok(lines.includes('  Pressed: Panic 1, Heal 0; casts: Healing Potion x1'));
 });
 
 test('a death saved before the recorder says it has no retrospective', () => {
-  assert.deepEqual(formatDeath(legacy, clock), ['Death at T100, level 9, route step none',
-    '  No retrospective: this death was saved before the death recorder.']);
+  assert.deepEqual(formatDeath(legacy, clock), [
+    'Death at T100, level 9, route step none',
+    '  No retrospective: this death was saved before the death recorder.',
+  ]);
 });
 
 test('the aggregate counts deaths by zone and by cause pattern across deaths', () => {

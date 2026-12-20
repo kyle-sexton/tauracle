@@ -18,21 +18,38 @@ const routeFile = join(root, 'addon/Tauracle_RouteHorde/Route.lua');
 const questDir = join(root, 'data/quests/Horde');
 const missing = [routeFile, questDir].filter((f) => !existsSync(f));
 
-const BARRENS = 1413, NEEDLES = 1441, STONETALON = 1442, DUSTWALLOW = 1445;
+const BARRENS = 1413,
+  NEEDLES = 1441,
+  STONETALON = 1442,
+  DUSTWALLOW = 1445;
 const ABANDONED = [97003, 97005, 880, 6461, 1093, 6393];
-const GREY_BELOW = 19, FULL_FROM = 21;
+const GREY_BELOW = 19,
+  FULL_FROM = 21;
 
 const toLua = (v) => {
   if (Array.isArray(v)) return `{${v.map(toLua).join(',')}}`;
-  if (v && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`).join(',')}}`;
-  return v === null || v === undefined ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
+  if (v && typeof v === 'object')
+    return `{${Object.entries(v)
+      .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${toLua(x)}`)
+      .join(',')}}`;
+  return v === null || v === undefined
+    ? 'nil'
+    : typeof v === 'string'
+      ? JSON.stringify(v)
+      : String(v);
 };
 
 function quests() {
   const out = {};
   for (const f of readdirSync(questDir).filter((x) => x.endsWith('.json'))) {
     for (const q of JSON.parse(readFileSync(join(questDir, f), 'utf8')).quests ?? []) {
-      out[q.id] ??= { level: q.level, name: q.name, single: q.preQuestSingle ?? [], group: q.preQuestGroup ?? [], exclusive: q.exclusiveTo ?? [] };
+      out[q.id] ??= {
+        level: q.level,
+        name: q.name,
+        single: q.preQuestSingle ?? [],
+        group: q.preQuestGroup ?? [],
+        exclusive: q.exclusiveTo ?? [],
+      };
     }
   }
   return out;
@@ -94,69 +111,123 @@ if position then
 end
 `;
 
-test('route: Turok (26, Horde) realigns to his log and walks on without grey, abandoned or far stops', skipIf(missing.length ? `missing ${missing.join(', ')}` : false), async (t) => {
-  t.diagnostic(`real data: ${[routeFile, questDir].join(', ')}`);
-  const log = JSON.parse(readFileSync(join(root, 'tests/fixtures/route/turok-questlog.json'), 'utf8')).quests;
-  const lua = await createEngine();
-  let result;
-  try {
-    await lua.doString('__addon_ns = {}');
-    for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
-      lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-      await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+test(
+  'route: Turok (26, Horde) realigns to his log and walks on without grey, abandoned or far stops',
+  skipIf(missing.length ? `missing ${missing.join(', ')}` : false),
+  async (t) => {
+    t.diagnostic(`real data: ${[routeFile, questDir].join(', ')}`);
+    const log = JSON.parse(
+      readFileSync(join(root, 'tests/fixtures/route/turok-questlog.json'), 'utf8'),
+    ).quests;
+    const lua = await createEngine();
+    let result;
+    try {
+      await lua.doString('__addon_ns = {}');
+      for (const f of ['Core/Boot.lua', 'Features/Route/Filter.lua', 'Features/Route/Port.lua']) {
+        lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
+        await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
+      }
+      lua.global.set('__src', readFileSync(routeFile, 'utf8'));
+      await lua.doString(
+        'local s = {}; assert(load(__src, "@Route.lua"))("Tauracle_RouteHorde", s); __route = s.GeneratedRoute; __src = nil',
+      );
+      await lua.doString(`__quests = ${toLua(quests())}`);
+      await lua.doString(`__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete })))}`);
+      await lua.doString(
+        `__greyBelow, __needles, __dustwallow, __abandoned = ${GREY_BELOW}, ${NEEDLES}, ${DUSTWALLOW}, ${toLua(ABANDONED)}`,
+      );
+      await lua.doString(WALK);
+      result = await globalAsJson(lua, '__result');
+    } finally {
+      lua.global.close();
     }
-    lua.global.set('__src', readFileSync(routeFile, 'utf8'));
-    await lua.doString('local s = {}; assert(load(__src, "@Route.lua"))("Tauracle_RouteHorde", s); __route = s.GeneratedRoute; __src = nil');
-    await lua.doString(`__quests = ${toLua(quests())}`);
-    await lua.doString(`__log = ${toLua(log.map((q) => ({ id: q.id, complete: q.complete })))}`);
-    await lua.doString(`__greyBelow, __needles, __dustwallow, __abandoned = ${GREY_BELOW}, ${NEEDLES}, ${DUSTWALLOW}, ${toLua(ABANDONED)}`);
-    await lua.doString(WALK);
-    result = await globalAsJson(lua, '__result');
-  } finally {
-    lua.global.close();
-  }
-  const inLog = new Set(log.map((q) => q.id));
-  const steps = result.steps ?? [];
-  t.diagnostic(`landed (${result.why}): ${steps.map((s) => `${s.id} @${s.map} ${s.open.map((e) => `${e.kind}:${e.questId}[${e.level}]`).join(',')}`).join(' | ')}`);
-  t.diagnostic(`Brackenwall flight path: ${result.brackenwall}; Dustwallow's first guide level: ${result.dustwallowLevel}`);
+    const inLog = new Set(log.map((q) => q.id));
+    const steps = result.steps ?? [];
+    t.diagnostic(
+      `landed (${result.why}): ${steps.map((s) => `${s.id} @${s.map} ${s.open.map((e) => `${e.kind}:${e.questId}[${e.level}]`).join(',')}`).join(' | ')}`,
+    );
+    t.diagnostic(
+      `Brackenwall flight path: ${result.brackenwall}; Dustwallow's first guide level: ${result.dustwallowLevel}`,
+    );
 
-  assert.equal(result.why, 'log', 'Realign lands on a step for a quest in the log');
-  const [landing, ...next] = steps;
-  assert.ok([BARRENS, NEEDLES].includes(landing.map), `landing ${landing.id} is in the Barrens or Thousand Needles (map ${landing.map})`);
-  assert.ok(landing.open.some((e) => inLog.has(e.questId) && e.kind !== 'accept' && e.level >= FULL_FROM),
-    `landing ${landing.id} works a full-experience quest in the log`);
-  assert.equal(next.length, 8, 'eight steps follow the landing');
-  for (const s of steps) {
-    for (const e of s.open) {
-      if (e.kind === 'accept') {
-        assert.ok(!inLog.has(e.questId), `${s.id}: accept of ${e.questId} already in the log`);
-        assert.ok(e.level == null || e.level >= GREY_BELOW, `${s.id}: grey accept ${e.questId} (level ${e.level})`);
-        assert.ok(!ABANDONED.includes(e.questId), `${s.id}: accept of abandoned quest ${e.questId}`);
-      } else {
-        assert.ok(inLog.has(e.questId), `${s.id}: ${e.kind} of ${e.questId} not in the log`);
-        assert.ok(e.level >= GREY_BELOW || log.find((q) => q.id === e.questId).complete, `${s.id}: grey unfinished ${e.questId}`);
+    assert.equal(result.why, 'log', 'Realign lands on a step for a quest in the log');
+    const [landing, ...next] = steps;
+    assert.ok(
+      [BARRENS, NEEDLES].includes(landing.map),
+      `landing ${landing.id} is in the Barrens or Thousand Needles (map ${landing.map})`,
+    );
+    assert.ok(
+      landing.open.some((e) => inLog.has(e.questId) && e.kind !== 'accept' && e.level >= FULL_FROM),
+      `landing ${landing.id} works a full-experience quest in the log`,
+    );
+    assert.equal(next.length, 8, 'eight steps follow the landing');
+    for (const s of steps) {
+      for (const e of s.open) {
+        if (e.kind === 'accept') {
+          assert.ok(!inLog.has(e.questId), `${s.id}: accept of ${e.questId} already in the log`);
+          assert.ok(
+            e.level == null || e.level >= GREY_BELOW,
+            `${s.id}: grey accept ${e.questId} (level ${e.level})`,
+          );
+          assert.ok(
+            !ABANDONED.includes(e.questId),
+            `${s.id}: accept of abandoned quest ${e.questId}`,
+          );
+        } else {
+          assert.ok(inLog.has(e.questId), `${s.id}: ${e.kind} of ${e.questId} not in the log`);
+          assert.ok(
+            e.level >= GREY_BELOW || log.find((q) => q.id === e.questId).complete,
+            `${s.id}: grey unfinished ${e.questId}`,
+          );
+        }
       }
     }
-  }
-  assert.notEqual(result.brackenwall, 'none', 'the Brackenwall Village flight master is no stop on the way');
+    assert.notEqual(
+      result.brackenwall,
+      'none',
+      'the Brackenwall Village flight master is no stop on the way',
+    );
 
-  for (const s of result.ahead ?? []) {
-    for (const e of s.open) {
-      assert.ok(!(e.kind === 'accept' && ABANDONED.includes(e.questId)), `${s.id}: accept of abandoned quest ${e.questId} further on`);
-    }
-  }
-
-  await t.test('a Stonetalon pickup shown is RestedXP\'s own next step, not grey and not abandoned (RestedXP\'s 17-22 order goes there)', () => {
-    for (const [i, s] of steps.entries()) {
-      if (i === 0 || s.map !== STONETALON || !s.open.some((e) => e.kind === 'accept')) continue;
-      const before = steps[i - 1];
-      assert.equal(s.guide, before.guide, `${s.id} follows ${before.id} in the same RestedXP guide`);
-      assert.ok(s.position > before.position, `${s.id} comes after ${before.id} in RestedXP's order`);
-      for (const e of s.open.filter((x) => x.kind === 'accept')) {
-        assert.ok(e.level != null && e.level >= GREY_BELOW, `${s.id}: accept of ${e.questId} is not grey (level ${e.level})`);
-        assert.ok(!ABANDONED.includes(e.questId), `${s.id}: accept of ${e.questId} is not abandoned`);
-        assert.ok(!inLog.has(e.questId), `${s.id}: accept of ${e.questId} is not already in the log`);
+    for (const s of result.ahead ?? []) {
+      for (const e of s.open) {
+        assert.ok(
+          !(e.kind === 'accept' && ABANDONED.includes(e.questId)),
+          `${s.id}: accept of abandoned quest ${e.questId} further on`,
+        );
       }
     }
-  });
-});
+
+    await t.test(
+      "a Stonetalon pickup shown is RestedXP's own next step, not grey and not abandoned (RestedXP's 17-22 order goes there)",
+      () => {
+        for (const [i, s] of steps.entries()) {
+          if (i === 0 || s.map !== STONETALON || !s.open.some((e) => e.kind === 'accept')) continue;
+          const before = steps[i - 1];
+          assert.equal(
+            s.guide,
+            before.guide,
+            `${s.id} follows ${before.id} in the same RestedXP guide`,
+          );
+          assert.ok(
+            s.position > before.position,
+            `${s.id} comes after ${before.id} in RestedXP's order`,
+          );
+          for (const e of s.open.filter((x) => x.kind === 'accept')) {
+            assert.ok(
+              e.level != null && e.level >= GREY_BELOW,
+              `${s.id}: accept of ${e.questId} is not grey (level ${e.level})`,
+            );
+            assert.ok(
+              !ABANDONED.includes(e.questId),
+              `${s.id}: accept of ${e.questId} is not abandoned`,
+            );
+            assert.ok(
+              !inLog.has(e.questId),
+              `${s.id}: accept of ${e.questId} is not already in the log`,
+            );
+          }
+        }
+      },
+    );
+  },
+);

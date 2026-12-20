@@ -17,7 +17,6 @@ local View = { badges = setmetatable({}, { __mode = "k" }) }
 local function training() return ns.Facade.Training end
 local function on() return ns.Features:IsOn("spellbookTraining") end
 
--- The glow over each spell entry the bars lack; a pooled entry re-used for another spell loses it.
 function View:Mark()
   if not self.book then return end
   local missing = on() and ns.TrainingSpellbook.NameSet(ns.TrainingSpellbook.Read()) or {}
@@ -36,7 +35,6 @@ function View:Mark()
   end
 end
 
--- The page: drawn only while its tab is chosen and the spellbook shown.
 function View:Draw()
   if not (self.root and self.active) then return end
   local width = math.max(300, (self.root:GetWidth() or 0) - 2 * INSET - SCROLLBAR)
@@ -54,8 +52,6 @@ function View:Draw()
   ns.WindowView.Draw(self.canvas, ns.WindowModels.SpellbookPage(list, ns.TrainingSpellbook.Read()))
 end
 
--- Shows the page or the native one: the page leaves when the player picks a category tab, searches the book, or
--- the book closes.
 function View:Sync()
   if not self.root then return end
   local shown = self.book:IsVisible() and on()
@@ -100,8 +96,6 @@ function View:BuildTab()
   end)
   launcher:SetScript("OnEnter", function(f) tooltip(f, "What can I train?", "Tauracle's Training list, here in the spellbook.") end)
   launcher:SetScript("OnLeave", function() api.HideTooltip() end)
-  -- Checked a few times a second while the book shows: a category tab chosen or the search box used hands the book
-  -- back, and WhatsTraining's own tab, placed a frame after the book opens, moves this one beside it.
   local since = 0
   launcher:SetScript("OnUpdate", function(_, elapsed)
     since = since + elapsed
@@ -111,7 +105,6 @@ function View:BuildTab()
   end)
   self.launcher = launcher
 
-  -- An opaque cover over the pages that takes the mouse, so the spell buttons under it get no clicks.
   local root = api.CreateFrame("Frame", "TauracleSpellbookPage", book)
   root:SetPoint("TOPLEFT", book, "TOPLEFT", 0, -HEADER)
   root:SetPoint("BOTTOMRIGHT", book, "BOTTOMRIGHT", 0, 0)
@@ -147,7 +140,6 @@ function View:BuildButton()
   self.button = b
 end
 
--- Builds the path the book allows the first time it applies; switching the setting shows or hides it.
 function View:Attach()
   local book, paged = api.SpellBook()
   self.book = book
@@ -167,7 +159,6 @@ function View:Attach()
   self:Mark()
 end
 
--- Bars and spells change in bursts (a drag, a new rank): one redraw per burst.
 local queued = false
 local function changed()
   if queued then return end

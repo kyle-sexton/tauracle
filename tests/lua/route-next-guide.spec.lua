@@ -19,8 +19,6 @@ local RouteLine = ns.RouteLine
 
 local CURRENT = "17-22 Stonetalon/Barrens/Ashenvale"
 
--- Expected text is the owner's decision (D52): the plain index within the current guide, else
--- "<guide name cut to 20 characters> #<index>"; an inserted stop shows its label and no number.
 local CASES = {
   { "the same guide keeps the plain number", { guide = CURRENT, index = 268 }, "268 · Get it" },
   { "another guide is named with its index", { guide = "22-25 Hillsbrad", index = 10 }, "22-25 Hillsbrad #10 · Get it" },

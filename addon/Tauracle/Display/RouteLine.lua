@@ -95,7 +95,6 @@ function RouteLine.Describe(step, view, look, waiting, note)
         dangers[#dangers + 1] = string.format("Take %s now, do it %s", look.name(e.questId) or "it",
           type(back) == "number" and ("at level " .. back .. ": too dangerous before") or "only with help")
       end
-      -- The step's experience is every open quest's, each quest once.
       local key = e.questId or e
       if not xpQuests[key] then
         xpQuests[key] = true
@@ -124,14 +123,12 @@ function RouteLine.Describe(step, view, look, waiting, note)
       end
     end
   end
-  -- A stop with no text of its own is its reason; the view's text adds the notes, which follow as reasons.
   model.action = model.action or (objectiveQuest and look.name(objectiveQuest)) or firstSentence(step.text) or step.reason or view.text
   model.xp, model.zone = step.xp or model.xp, step.zone
   if #model.progress == 1 then model.sourceBrief = briefs[1] or nil end
   for _, p in ipairs(model.progress) do
     model.brief[#model.brief + 1] = #model.progress > 1 and (string.match(p, "(%S+ %d+/%d+)$") or p) or p
   end
-  -- A stop whose reason is all it says has the reason as its line already.
   if step.reason and step.reason ~= model.action then model.why[1] = step.reason end
   for _, line in ipairs(dangers) do model.why[#model.why + 1] = line end
   model.why[#model.why + 1] = view.how
@@ -140,14 +137,11 @@ function RouteLine.Describe(step, view, look, waiting, note)
   local seen = {}
   for _, list in ipairs({ blocked, waiting or {} }) do
     for _, e in ipairs(list) do
-      -- Each reason once: quests of one name wait on the same quest.
       local reason = e.questId and not seen[e.questId] and why(e.questId, look)
       if e.questId then seen[e.questId] = true end
       if reason and not seen[reason] and reason ~= step.reason then model.why[#model.why + 1], seen[reason] = reason, true end
     end
   end
-  -- A closed accept is never what to do now while the step has something open (a step is shown only then), so its
-  -- reason waits in the hover; the frame's line is the stop's reason or the route's note.
   if not open then model.reason = model.reason or model.why[1] end
   if note then
     model.why[#model.why + 1] = note
@@ -242,7 +236,6 @@ function RouteLine.Detail(model, upcoming)
   if model.travel then lines[#lines + 1] = GOLD .. "First:|r " .. model.travel end
   if model.aim then lines[#lines + 1] = GOLD .. "Arrow:|r " .. string.gsub(model.aim, "^Arrow: ", "") end
   for _, s in ipairs(model.sources or {}) do lines[#lines + 1] = GOLD .. "Where:|r " .. s end
-  -- The first line (Route:View's text) already holds the step's reasons and note it joins in; only the rest follow.
   for _, w in ipairs(model.why) do
     if not string.find(model.full, w, 1, true) then lines[#lines + 1] = DIM .. w .. "|r" end
   end
@@ -397,7 +390,6 @@ local function buildDetail(frame)
   d.skip:SetText("Skip step")
   d.skip:SetScript("OnClick", api.Protect("RouteLine.Skip", function() RouteLine:Skip() end))
   d.skip:SetScript("OnLeave", leave)
-  -- Points the arrow at the flight master the nearby line names (Route:AimNearby), and back at the step.
   d.flight = api.CreateFrame("Button", nil, d, "UIPanelButtonTemplate")
   d.flight:SetSize(110, 20)
   d.flight:SetPoint("LEFT", d.skip, "RIGHT", 6, 0)

@@ -23,7 +23,6 @@ local ICON = "Interface\\GossipFrame\\AvailableQuestIcon"
 -- (interface 16001) cuts its round icons.
 local RIM = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMaskSmall"
 local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
--- Pixels: an icon pin, a dot on the world map, a dot on the minimap; the glow around a pin is GLOW times its size.
 local ICON_SIZE, DOT_WORLD, DOT_MINIMAP, GLOW = 16, 10, 8, 44 / 16
 local DIM = 0.6
 local ZONE_ONLY, CONTINENT = 0, 2
@@ -36,8 +35,6 @@ local rank = {}
 for i, layer in ipairs(LAYER_ORDER) do rank[layer] = i end
 local function layerRank(layer) return rank[(string.gsub(layer, ":.*$", ""))] or #LAYER_ORDER + 1 end
 
--- The tooltip lines of one pin: its own lines, else its title and level. No source line: the map shows the
--- aggregated data's winning values only (D41); an untrusted source's pin carries the unverified badge instead.
 local function pinLines(pin)
   local lines = {}
   if type(pin.lines) == "function" then pin.lines = pin.lines() end
@@ -50,11 +47,6 @@ local function pinLines(pin)
   return lines
 end
 
--- The tooltip of a drawn pin and the pins merged into it (MapPins.Group), each pin's lines apart from the next by a
--- blank line. Pins that `collapse` and share their first line (an objective's quest) show it once, with each other line
--- once and how many pins repeat it: "Collect Razormane Backstabber (3 spots)";
--- a line marked `once` (where an objective's item comes from) shows once with no count. Other pins whose lines are
--- all the same (one herb from one source, twice) show once, the first line with how many: "Silverleaf (2)".
 local function signature(lines)
   local parts = {}
   for i, line in ipairs(lines) do
@@ -107,7 +99,6 @@ end
 
 local hbdRenderer = { frames = {}, used = {}, minimap = {} }
 
--- Cuts `texture` to a disc.
 local function round(frame, texture)
   local mask = frame:CreateMaskTexture()
   mask:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")

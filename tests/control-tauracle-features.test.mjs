@@ -10,17 +10,24 @@ const skillDir = join(root, '.claude', 'skills', 'control-tauracle');
 function featureMap() {
   const text = readFileSync(join(skillDir, 'SKILL.md'), 'utf8');
   const section = text.split(/^## Features$/m)[1].split(/^## /m)[0];
-  return section.split('\n').filter((l) => l.startsWith('- ')).map((line) => {
-    const [name, readme, , sources] = line.slice(2).split(' | ');
-    return { name, readme, sources: sources.replace(/^sources: /, '').split(', ') };
-  });
+  return section
+    .split('\n')
+    .filter((l) => l.startsWith('- '))
+    .map((line) => {
+      const [name, readme, , sources] = line.slice(2).split(' | ');
+      return { name, readme, sources: sources.replace(/^sources: /, '').split(', ') };
+    });
 }
 
-test('every addon/Tauracle/Features folder has an entry in the control skill\'s feature map', () => {
+test("every addon/Tauracle/Features folder has an entry in the control skill's feature map", () => {
   const sources = featureMap().flatMap((f) => f.sources);
-  const folders = readdirSync(join(root, 'addon', 'Tauracle', 'Features'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  const folders = readdirSync(join(root, 'addon', 'Tauracle', 'Features'), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name);
   assert.ok(folders.length > 0);
-  const unmapped = folders.filter((folder) => !sources.some((s) => s.startsWith(`addon/Tauracle/Features/${folder}/`)));
+  const unmapped = folders.filter(
+    (folder) => !sources.some((s) => s.startsWith(`addon/Tauracle/Features/${folder}/`)),
+  );
   assert.deepEqual(unmapped, []);
 });
 

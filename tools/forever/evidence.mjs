@@ -11,8 +11,19 @@ const placedLine = (line) => line.includes('"uiMapId"');
 const ENDS = { start: 'startAt', end: 'endAt' };
 
 /** [{ source, kind, id, points }]: where the sources on the new maps place each NPC and object under `outDir`, in map percent. */
-export const placedBySources = (outDir, log) => PLACED.flatMap((source) => ['npc', 'object'].flatMap((kind) => recordsIn(join(outDir, source, `${kind}.jsonl`), { wanted: placedLine, log })
-  .map(({ id, fields }) => ({ source, kind, id, points: [...(fields.spawns ?? []), ...(fields.extra?.seen?.at ?? [])] }))));
+export const placedBySources = (outDir, log) =>
+  PLACED.flatMap((source) =>
+    ['npc', 'object'].flatMap((kind) =>
+      recordsIn(join(outDir, source, `${kind}.jsonl`), { wanted: placedLine, log }).map(
+        ({ id, fields }) => ({
+          source,
+          kind,
+          id,
+          points: [...(fields.spawns ?? []), ...(fields.extra?.seen?.at ?? [])],
+        }),
+      ),
+    ),
+  );
 
 /**
  * Where the collected sources under `outDir` (<source>/<type>.jsonl) place things, in map percent:
@@ -25,13 +36,16 @@ export function loadEvidence(outDir = join(foreverRoot, 'out'), log = console.er
   const places = new Map();
   const seen = new Map();
   const guide = new Map();
-  const rows = (source, type) => recordsIn(join(outDir, source, `${type}.jsonl`), { wanted: placedLine, log });
+  const rows = (source, type) =>
+    recordsIn(join(outDir, source, `${type}.jsonl`), { wanted: placedLine, log });
   const add = (map, key, points) => (map.get(key) ?? map.set(key, []).get(key)).push(...points);
   for (const { source, kind, id, points } of placedBySources(outDir, log)) {
     add(places, keyOf(kind, id), points);
     if (SEEN.has(source)) add(seen, keyOf(kind, id), points);
   }
-  for (const { id, fields } of rows('rxp', 'quest')) for (const [end, field] of Object.entries(ENDS)) if (fields.extra?.[field]) guide.set(keyOf(end, id), fields.extra[field]);
+  for (const { id, fields } of rows('rxp', 'quest'))
+    for (const [end, field] of Object.entries(ENDS))
+      if (fields.extra?.[field]) guide.set(keyOf(end, id), fields.extra[field]);
   const pages = join(outDir, 'wowhead-page', 'item.jsonl');
   const pageOf = (id) => {
     try {
@@ -41,10 +55,21 @@ export function loadEvidence(outDir = join(foreverRoot, 'out'), log = console.er
       return {};
     }
   };
-  const lineOf = new Map(existsSync(pages) ? readFileSync(pages, 'utf8').split('\n').map((l) => [Number(/^\{"id":(\d+)/.exec(l)?.[1]), l]) : []);
+  const lineOf = new Map(
+    existsSync(pages)
+      ? readFileSync(pages, 'utf8')
+          .split('\n')
+          .map((l) => [Number(/^\{"id":(\d+)/.exec(l)?.[1]), l])
+      : [],
+  );
   const sourcesOf = (id) => {
     const fields = pageOf(id);
-    return [...(fields.sources ?? []), ...(fields.extra?.otherSources ?? []).filter((s) => s.view === 'contained-in-item').map((s) => ({ kind: 'item', id: s.id, chance: s.chance }))];
+    return [
+      ...(fields.sources ?? []),
+      ...(fields.extra?.otherSources ?? [])
+        .filter((s) => s.view === 'contained-in-item')
+        .map((s) => ({ kind: 'item', id: s.id, chance: s.chance })),
+    ];
   };
   return {
     sourcesOf,

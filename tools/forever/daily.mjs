@@ -36,26 +36,71 @@ import { formatStale, staleOf } from './stale.mjs';
 import { loadAreas, runTooltips } from './tooltips.mjs';
 import { TYPES as TOOLTIP_TYPES } from './lib/tooltip.mjs';
 
-export const STEP_TABLE = Object.freeze([
-  { name: 'build', cmd: 'node tools/forever/build.mjs', gate: 'daily', costClass: 'free' },
-  { name: 'db2', cmd: 'node tools/forever/db2.mjs', gate: 'build', costClass: 'free' },
-  { name: 'spell-supersede', cmd: 'node tools/spell-supersede.mjs', gate: 'build', costClass: 'free' },
-  { name: 'lists', cmd: 'node tools/forever/lists.mjs --max-age 0.5', gate: 'daily', costClass: 'credits' },
-  { name: 'tooltips', cmd: 'node tools/forever/tooltips.mjs', gate: 'daily', costClass: 'free' },
-  { name: 'pages', cmd: 'node tools/forever/pages.mjs', gate: 'daily', costClass: 'credits' },
-  { name: 'foreverdb', cmd: 'node tools/forever/foreverdb.mjs', gate: 'daily', costClass: 'quota' },
-  { name: 'eglink', cmd: 'node tools/forever/eglink.mjs', gate: 'daily', costClass: 'free' },
-  { name: 'extract', cmd: 'node tools/forever/extract.mjs', gate: 'daily', costClass: 'local' },
-  { name: 'questie', cmd: 'node tools/questie.mjs', gate: 'daily', costClass: 'local' },
-  { name: 'consensus-all', cmd: 'node tools/consensus.mjs --all', gate: 'weekly', costClass: 'credits' },
-  { name: 'consensus', cmd: 'node tools/consensus.mjs', gate: 'daily', costClass: 'credits', coveredBy: 'consensus-all' },
-  { name: 'normalize', cmd: 'node tools/forever/normalize.mjs', gate: 'daily', costClass: 'local' },
-  { name: 'sources', cmd: 'node tools/forever/sources.mjs --releases', gate: 'daily', costClass: 'free' },
-  { name: 'report', cmd: 'node tools/forever.mjs --report', gate: 'daily', costClass: 'local' },
-].map(Object.freeze));
+export const STEP_TABLE = Object.freeze(
+  [
+    { name: 'build', cmd: 'node tools/forever/build.mjs', gate: 'daily', costClass: 'free' },
+    { name: 'db2', cmd: 'node tools/forever/db2.mjs', gate: 'build', costClass: 'free' },
+    {
+      name: 'spell-supersede',
+      cmd: 'node tools/spell-supersede.mjs',
+      gate: 'build',
+      costClass: 'free',
+    },
+    {
+      name: 'lists',
+      cmd: 'node tools/forever/lists.mjs --max-age 0.5',
+      gate: 'daily',
+      costClass: 'credits',
+    },
+    { name: 'tooltips', cmd: 'node tools/forever/tooltips.mjs', gate: 'daily', costClass: 'free' },
+    { name: 'pages', cmd: 'node tools/forever/pages.mjs', gate: 'daily', costClass: 'credits' },
+    {
+      name: 'foreverdb',
+      cmd: 'node tools/forever/foreverdb.mjs',
+      gate: 'daily',
+      costClass: 'quota',
+    },
+    { name: 'eglink', cmd: 'node tools/forever/eglink.mjs', gate: 'daily', costClass: 'free' },
+    { name: 'extract', cmd: 'node tools/forever/extract.mjs', gate: 'daily', costClass: 'local' },
+    { name: 'questie', cmd: 'node tools/questie.mjs', gate: 'daily', costClass: 'local' },
+    {
+      name: 'consensus-all',
+      cmd: 'node tools/consensus.mjs --all',
+      gate: 'weekly',
+      costClass: 'credits',
+    },
+    {
+      name: 'consensus',
+      cmd: 'node tools/consensus.mjs',
+      gate: 'daily',
+      costClass: 'credits',
+      coveredBy: 'consensus-all',
+    },
+    {
+      name: 'normalize',
+      cmd: 'node tools/forever/normalize.mjs',
+      gate: 'daily',
+      costClass: 'local',
+    },
+    {
+      name: 'sources',
+      cmd: 'node tools/forever/sources.mjs --releases',
+      gate: 'daily',
+      costClass: 'free',
+    },
+    { name: 'report', cmd: 'node tools/forever.mjs --report', gate: 'daily', costClass: 'local' },
+  ].map(Object.freeze),
+);
 
 /** The source tags a step that fails leaves unread. */
-const STEP_SOURCES = Object.freeze({ db2: ['db2'], lists: ['wowhead-list'], tooltips: ['wowhead-tooltip'], pages: ['wowhead-page'], foreverdb: ['foreverdb'], eglink: ['eglink'] });
+const STEP_SOURCES = Object.freeze({
+  db2: ['db2'],
+  lists: ['wowhead-list'],
+  tooltips: ['wowhead-tooltip'],
+  pages: ['wowhead-page'],
+  foreverdb: ['foreverdb'],
+  eglink: ['eglink'],
+});
 
 const DAY_MS = 86400000;
 /** A week less an hour, so a weekly step whose daily start time drifts later still runs on the seventh day. */
@@ -65,7 +110,8 @@ export const LIST_MAX_AGE_DAYS = 0.5;
 /** Quest tooltips consensus keeps on a gated day (the tooltip step re-reads the changed ones). */
 export const CONSENSUS_TOOLTIP_DAYS = 7;
 
-const readJson = (path, fallback) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback);
+const readJson = (path, fallback) =>
+  existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
 function writeJson(path, value) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.tmp`, `${JSON.stringify(value, null, 2)}\n`);
@@ -83,17 +129,20 @@ export function meter(web) {
     counts.requests[host] = (counts.requests[host] ?? 0) + 1;
     return web.plain(url, init);
   };
-  const firecrawl = web.firecrawl && (async (url, format) => {
-    counts.credits += 1;
-    return web.firecrawl(url, format);
-  });
+  const firecrawl =
+    web.firecrawl &&
+    (async (url, format) => {
+      counts.credits += 1;
+      return web.firecrawl(url, format);
+    });
   return { web: { ...web, plain, ...(firecrawl && { firecrawl }) }, counts };
 }
 
 const snapshot = (counts) => ({ requests: { ...counts.requests }, credits: counts.credits });
 function delta(before, after) {
   const requests = {};
-  for (const [host, n] of Object.entries(after.requests)) if (n - (before.requests[host] ?? 0)) requests[host] = n - (before.requests[host] ?? 0);
+  for (const [host, n] of Object.entries(after.requests))
+    if (n - (before.requests[host] ?? 0)) requests[host] = n - (before.requests[host] ?? 0);
   return { requests, credits: after.credits - before.credits };
 }
 
@@ -103,7 +152,17 @@ function delta(before, after) {
  * could not read. counts: the meter's counts. Returns { code, steps: { <name>: { ran, reason?, code, requests, credits,
  * skipped, ms } } }; code is 1 when a step failed.
  */
-export async function runDaily({ steps, table = STEP_TABLE, statePath, counts = { requests: {}, credits: 0 }, now = () => new Date(), clock = Date.now, log = console.log, full = false, noConsensus = false }) {
+export async function runDaily({
+  steps,
+  table = STEP_TABLE,
+  statePath,
+  counts = { requests: {}, credits: 0 },
+  now = () => new Date(),
+  clock = Date.now,
+  log = console.log,
+  full = false,
+  noConsensus = false,
+}) {
   const state = readJson(statePath, { steps: {} });
   const ctx = { build: null, buildChanged: false, full, noConsensus, shared: {}, unread: {}, now };
   const results = {};
@@ -112,13 +171,29 @@ export async function runDaily({ steps, table = STEP_TABLE, statePath, counts = 
     let reason = null;
     if (!steps[step.name]) reason = 'no implementation';
     else if (noConsensus && step.name === 'consensus') reason = 'run by the caller';
-    else if (step.coveredBy && results[step.coveredBy]?.ran && results[step.coveredBy].code === 0) reason = `covered by ${step.coveredBy}`;
+    else if (step.coveredBy && results[step.coveredBy]?.ran && results[step.coveredBy].code === 0)
+      reason = `covered by ${step.coveredBy}`;
     else if (step.gate === 'build' && !full) {
       if (!ctx.build) reason = 'build unknown';
-      else if (!ctx.buildChanged && last?.code === 0 && last.build === ctx.build) reason = `build ${ctx.build} unchanged`;
-    } else if (step.gate === 'weekly' && !full && last?.code === 0 && now().getTime() - Date.parse(last.at) < WEEK_MS) reason = `weekly, last ${last.at}`;
+      else if (!ctx.buildChanged && last?.code === 0 && last.build === ctx.build)
+        reason = `build ${ctx.build} unchanged`;
+    } else if (
+      step.gate === 'weekly' &&
+      !full &&
+      last?.code === 0 &&
+      now().getTime() - Date.parse(last.at) < WEEK_MS
+    )
+      reason = `weekly, last ${last.at}`;
     if (reason) {
-      results[step.name] = { ran: false, reason, code: 0, requests: {}, credits: 0, skipped: 0, ms: 0 };
+      results[step.name] = {
+        ran: false,
+        reason,
+        code: 0,
+        requests: {},
+        credits: 0,
+        skipped: 0,
+        ms: 0,
+      };
       log(`step ${step.name} gate=${step.gate} cost=${step.costClass} skipped reason="${reason}"`);
       continue;
     }
@@ -131,31 +206,71 @@ export async function runDaily({ steps, table = STEP_TABLE, statePath, counts = 
       out = { code: 1, note: `error code=${error.code ?? 'ERROR'} message="${error.message}"` };
       log(`step ${step.name} stack ${JSON.stringify(error.stack ?? String(error))}`);
     }
-    if (out.code) for (const source of STEP_SOURCES[step.name] ?? []) ctx.unread[source] = out.note || `step ${step.name} failed`;
+    if (out.code)
+      for (const source of STEP_SOURCES[step.name] ?? [])
+        ctx.unread[source] = out.note || `step ${step.name} failed`;
     Object.assign(ctx.unread, out.unread);
     const d = delta(before, snapshot(counts));
-    for (const [host, n] of Object.entries(out.requests ?? {})) d.requests[host] = (d.requests[host] ?? 0) + n;
-    const r = { ran: true, code: out.code ?? 0, requests: d.requests, credits: d.credits + (out.credits ?? 0), skipped: out.skipped ?? 0, ms: clock() - started };
+    for (const [host, n] of Object.entries(out.requests ?? {}))
+      d.requests[host] = (d.requests[host] ?? 0) + n;
+    const r = {
+      ran: true,
+      code: out.code ?? 0,
+      requests: d.requests,
+      credits: d.credits + (out.credits ?? 0),
+      skipped: out.skipped ?? 0,
+      ms: clock() - started,
+    };
     results[step.name] = r;
     const total = Object.values(r.requests).reduce((a, b) => a + b, 0);
-    const hosts = Object.entries(r.requests).map(([h, n]) => `${h}:${n}`).join(',');
-    log(`step ${step.name} gate=${step.gate} cost=${step.costClass} exit=${r.code} requests=${total}${hosts ? ` (${hosts})` : ''} credits=${r.credits} skipped=${r.skipped} ms=${r.ms}${out.note ? ` ${out.note}` : ''}`);
-    state.steps[step.name] = { at: now().toISOString(), build: ctx.build, code: r.code, ms: r.ms, requests: total, credits: r.credits };
+    const hosts = Object.entries(r.requests)
+      .map(([h, n]) => `${h}:${n}`)
+      .join(',');
+    log(
+      `step ${step.name} gate=${step.gate} cost=${step.costClass} exit=${r.code} requests=${total}${hosts ? ` (${hosts})` : ''} credits=${r.credits} skipped=${r.skipped} ms=${r.ms}${out.note ? ` ${out.note}` : ''}`,
+    );
+    state.steps[step.name] = {
+      at: now().toISOString(),
+      build: ctx.build,
+      code: r.code,
+      ms: r.ms,
+      requests: total,
+      credits: r.credits,
+    };
     writeJson(statePath, state);
   }
-  const failed = Object.entries(results).filter(([, r]) => r.code !== 0).map(([n]) => n);
-  const total = Object.values(results).reduce((a, r) => a + Object.values(r.requests).reduce((x, y) => x + y, 0), 0);
-  log(`daily done requests=${total} credits=${Object.values(results).reduce((a, r) => a + r.credits, 0)} failed=${failed.join(',') || 'none'}`);
+  const failed = Object.entries(results)
+    .filter(([, r]) => r.code !== 0)
+    .map(([n]) => n);
+  const total = Object.values(results).reduce(
+    (a, r) => a + Object.values(r.requests).reduce((x, y) => x + y, 0),
+    0,
+  );
+  log(
+    `daily done requests=${total} credits=${Object.values(results).reduce((a, r) => a + r.credits, 0)} failed=${failed.join(',') || 'none'}`,
+  );
   return { code: failed.length ? 1 : 0, steps: results };
 }
 
 /** Runs a repo tool as its own process (inheriting the run lock): { code, stdout, stderr }. */
 export function spawnTool(args, { repo = repoRoot, timeout = 6 * 3600000 } = {}) {
-  const env = { ...process.env, PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ''}` };
+  const env = {
+    ...process.env,
+    PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ''}`,
+  };
   return new Promise((resolve) => {
-    execFile(process.execPath, [join(repo, args[0]), ...args.slice(1)], { cwd: repo, env, timeout, maxBuffer: 1 << 28, windowsHide: true }, (error, stdout, stderr) => {
-      resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') });
-    });
+    execFile(
+      process.execPath,
+      [join(repo, args[0]), ...args.slice(1)],
+      { cwd: repo, env, timeout, maxBuffer: 1 << 28, windowsHide: true },
+      (error, stdout, stderr) => {
+        resolve({
+          code: error ? (typeof error.code === 'number' ? error.code : 1) : 0,
+          stdout: String(stdout ?? ''),
+          stderr: String(stderr ?? ''),
+        });
+      },
+    );
   });
 }
 
@@ -170,11 +285,25 @@ export const consensusSpend = (stdout) => {
  * overridesDir, observedPath, questsDir: consensus and normalize inputs; types: { lists, tooltips, pages } to narrow;
  * spawn: spawnTool; log.
  */
-export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRoot, overridesDir = join(repoRoot, 'data', 'overrides'), observedPath = join(repoRoot, 'data', 'observed', 'quests.json'), questsDir = join(repoRoot, 'data', 'quests'), types = {}, spawn = spawnTool, log = console.log }) {
+export function dailySteps({
+  config = {},
+  web,
+  root = foreverRoot,
+  repo = repoRoot,
+  overridesDir = join(repoRoot, 'data', 'overrides'),
+  observedPath = join(repoRoot, 'data', 'observed', 'quests.json'),
+  questsDir = join(repoRoot, 'data', 'quests'),
+  types = {},
+  spawn = spawnTool,
+  log = console.log,
+}) {
   const product = config.foreverProduct ?? PRODUCT;
   const out = join(root, 'out');
   const addonsDir = config.wowRoot ? join(config.wowRoot, 'Interface', 'AddOns') : null;
-  const tail = (r) => { for (const l of `${r.stdout}\n${r.stderr}`.trim().split(/\r?\n/).filter(Boolean).slice(-5)) log(`  ${l}`); };
+  const tail = (r) => {
+    for (const l of `${r.stdout}\n${r.stderr}`.trim().split(/\r?\n/).filter(Boolean).slice(-5))
+      log(`  ${l}`);
+  };
   const consensus = async (ctx, extra) => {
     if (!existsSync(questsDir)) return { code: 0, note: 'skipped: no data/quests' };
     const args = ['tools/consensus.mjs', ...extra];
@@ -187,23 +316,39 @@ export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRo
     const r = await spawn(args, { repo });
     tail(r);
     const spend = consensusSpend(r.stdout);
-    return { code: r.code, credits: spend.credits, note: `pages=${spend.pages}${gated ? ` tooltips=gated fresh=${ctx.shared.tooltipTouched?.quest?.length ?? 0}` : ''}` };
+    return {
+      code: r.code,
+      credits: spend.credits,
+      note: `pages=${spend.pages}${gated ? ` tooltips=gated fresh=${ctx.shared.tooltipTouched?.quest?.length ?? 0}` : ''}`,
+    };
   };
   return {
     build: async (ctx) => {
       const statePath = join(root, 'state', 'build.json');
       try {
-        const { current, changed } = await buildStatus({ wowRoot: config.wowRoot, product, web, statePath });
+        const { current, changed } = await buildStatus({
+          wowRoot: config.wowRoot,
+          product,
+          web,
+          statePath,
+        });
         ctx.build = `${current.version}:${current.buildKey}`;
         ctx.buildChanged = changed;
-        const client = interfaceOf(current.version), toc = tocInterface();
-        const differs = client === toc ? '' : ` client interface=${client} differs from "## Interface: ${toc}" in addon/Tauracle/Tauracle.toc`;
+        const client = interfaceOf(current.version),
+          toc = tocInterface();
+        const differs =
+          client === toc
+            ? ''
+            : ` client interface=${client} differs from "## Interface: ${toc}" in addon/Tauracle/Tauracle.toc`;
         return { code: 0, note: `build=${ctx.build} changed=${changed}${differs}` };
       } catch (error) {
         // An unreadable build keeps the last one seen, so the tooltip gate does not turn a failed check into a full re-check.
         const saved = readJson(statePath, null);
         ctx.build = saved ? `${saved.version}:${saved.buildKey}` : null;
-        return { code: 1, note: `error code=${error.code ?? 'ERROR'} message="${error.message}" using=${ctx.build ?? 'none'}` };
+        return {
+          code: 1,
+          note: `error code=${error.code ?? 'ERROR'} message="${error.message}" using=${ctx.build ?? 'none'}`,
+        };
       }
     },
     db2: async () => {
@@ -216,9 +361,25 @@ export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRo
       return { code: r.code };
     },
     lists: async (ctx) => {
-      const fetchList = listFetcher({ ...web, rawCacheRoot: join(root, 'raw', 'wowhead-list'), budget: 'daily', maxAgeDays: LIST_MAX_AGE_DAYS });
-      const r = await runLists({ types: types.lists ?? Object.keys(LIST_TYPES), fetchList, outDir: root, now: web.now, log });
-      ctx.shared.lists = Object.fromEntries(Object.entries(r.types).map(([type, res]) => [type, new Map([...res.rows.values()].map((row) => [row.id, listRecord(type, row)]))]));
+      const fetchList = listFetcher({
+        ...web,
+        rawCacheRoot: join(root, 'raw', 'wowhead-list'),
+        budget: 'daily',
+        maxAgeDays: LIST_MAX_AGE_DAYS,
+      });
+      const r = await runLists({
+        types: types.lists ?? Object.keys(LIST_TYPES),
+        fetchList,
+        outDir: root,
+        now: web.now,
+        log,
+      });
+      ctx.shared.lists = Object.fromEntries(
+        Object.entries(r.types).map(([type, res]) => [
+          type,
+          new Map([...res.rows.values()].map((row) => [row.id, listRecord(type, row)])),
+        ]),
+      );
       return { code: r.stopped ? 1 : 0, note: r.stopped ? `stopped=${r.stopped}` : '' };
     },
     tooltips: async (ctx) => {
@@ -226,42 +387,90 @@ export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRo
       const inputs = {};
       for (const type of chosen) {
         const list = ctx.shared.lists?.[type];
-        if (list?.size) inputs[type] = { ids: [...list.keys()].sort((a, b) => a - b), from: 'wowhead-list', listHashes: new Map([...list].map(([id, r]) => [id, r.hash])) };
+        if (list?.size)
+          inputs[type] = {
+            ids: [...list.keys()].sort((a, b) => a - b),
+            from: 'wowhead-list',
+            listHashes: new Map([...list].map(([id, r]) => [id, r.hash])),
+          };
       }
       const manifest = await runTooltips({
-        types: chosen, inputs, web: { ...web, cacheRoot: join(root, 'raw', 'wowhead-tooltip'), rawCacheRoot: join(root, 'raw', 'wowhead-tooltip', '.raw') },
-        outRoot: out, statePath: join(root, 'state', 'wowhead-tooltip.json'), areas: loadAreas({}, config, log), build: ctx.build, full: ctx.full,
-        clock: () => web.now().getTime(), log,
+        types: chosen,
+        inputs,
+        web: {
+          ...web,
+          cacheRoot: join(root, 'raw', 'wowhead-tooltip'),
+          rawCacheRoot: join(root, 'raw', 'wowhead-tooltip', '.raw'),
+        },
+        outRoot: out,
+        statePath: join(root, 'state', 'wowhead-tooltip.json'),
+        areas: loadAreas({}, config, log),
+        build: ctx.build,
+        full: ctx.full,
+        clock: () => web.now().getTime(),
+        log,
       });
       const counts = Object.entries(manifest.counts);
       ctx.shared.tooltipHashes = Object.fromEntries(counts.map(([type, c]) => [type, c.hashes]));
       ctx.shared.tooltipTouched = Object.fromEntries(counts.map(([type, c]) => [type, c.touched]));
       ctx.shared.tooltipModes = Object.fromEntries(counts.map(([type, c]) => [type, c.mode]));
       const sum = (k) => counts.reduce((a, [, c]) => a + c[k], 0);
-      return { code: 0, skipped: sum('skippedUnchanged'), note: `checked=${sum('checked')} new=${sum('new')} modes=${counts.map(([t, c]) => `${t}:${c.mode}`).join(',')}` };
+      return {
+        code: 0,
+        skipped: sum('skippedUnchanged'),
+        note: `checked=${sum('checked')} new=${sum('new')} modes=${counts.map(([t, c]) => `${t}:${c.mode}`).join(',')}`,
+      };
     },
     pages: async (ctx) => {
-      const fetchEntity = pageFetcher({ ...web, rawCacheRoot: join(root, 'raw', 'wowhead-page'), budget: 'daily' }, { sharedRawRoot: web.rawCacheRoot });
-      const r = await runPages({ types: types.pages ?? PAGE_TYPES, fetchEntity, outDir: root, inputs: { lists: ctx.shared.lists, tooltips: ctx.shared.tooltipHashes }, now: web.now, log });
+      const fetchEntity = pageFetcher(
+        { ...web, rawCacheRoot: join(root, 'raw', 'wowhead-page'), budget: 'daily' },
+        { sharedRawRoot: web.rawCacheRoot },
+      );
+      const r = await runPages({
+        types: types.pages ?? PAGE_TYPES,
+        fetchEntity,
+        outDir: root,
+        inputs: { lists: ctx.shared.lists, tooltips: ctx.shared.tooltipHashes },
+        now: web.now,
+        log,
+      });
       const reused = Object.values(r.types).reduce((a, t) => a + (t.via.reused ?? 0), 0);
-      return { code: r.stopped ? 1 : 0, skipped: reused, note: r.stopped ? `stopped=${r.stopped}` : '' };
+      return {
+        code: r.stopped ? 1 : 0,
+        skipped: reused,
+        note: r.stopped ? `stopped=${r.stopped}` : '',
+      };
     },
     foreverdb: async () => {
-      const r = await collectForeverDb({ config, transport: (url, init) => web.plain(url, init), root, now: web.now, log });
-      return { code: 0, note: r.skipped ? `skipped=${r.skipped}` : `changes=${JSON.stringify(r.changes ?? {})}` };
+      const r = await collectForeverDb({
+        config,
+        transport: (url, init) => web.plain(url, init),
+        root,
+        now: web.now,
+        log,
+      });
+      return {
+        code: 0,
+        note: r.skipped ? `skipped=${r.skipped}` : `changes=${JSON.stringify(r.changes ?? {})}`,
+      };
     },
     eglink: async () => {
       const r = await collectEglink({ plain: web.plain, root, now: web.now, log });
       const failed = r.failed.map((f) => `${f.file} ${f.code}`).join(', ');
-      return { code: failed ? 1 : 0, note: `build=${r.build} changed=${r.changed.length}${failed ? ` failed=${failed}` : ''}` };
+      return {
+        code: failed ? 1 : 0,
+        note: `build=${r.build} changed=${r.changed.length}${failed ? ` failed=${failed}` : ''}`,
+      };
     },
     extract: async () => {
-      if (!addonsDir || !existsSync(addonsDir)) return { code: 0, note: 'skipped: no AddOns folder' };
+      if (!addonsDir || !existsSync(addonsDir))
+        return { code: 0, note: 'skipped: no AddOns folder' };
       const { failed } = await extractAll({ addonsDir, out: root, log });
       return { code: Object.keys(failed).length ? 1 : 0, unread: failed };
     },
     questie: async () => {
-      if (!config.wowRoot || !existsSync(join(config.wowRoot, 'Interface', 'AddOns', 'QuestieDB'))) return { code: 0, note: 'skipped: QuestieDB not installed' };
+      if (!config.wowRoot || !existsSync(join(config.wowRoot, 'Interface', 'AddOns', 'QuestieDB')))
+        return { code: 0, note: 'skipped: QuestieDB not installed' };
       const r = await spawn(['tools/questie.mjs', '--out', questsDir], { repo });
       tail(r);
       return { code: r.code };
@@ -274,13 +483,19 @@ export function dailySteps({ config = {}, web, root = foreverRoot, repo = repoRo
       return { code: 0, skipped: all.filter((t) => t.skipped).length, note: `types=${all.length}` };
     },
     sources: async (ctx) => {
-      const measured = await runAccuracy({ root, now: web.now }).then(() => null, (error) => error);
+      const measured = await runAccuracy({ root, now: web.now }).then(
+        () => null,
+        (error) => error,
+      );
       await runSources({ root, addonsDir, plain: web.plain, failed: ctx.unread, now: web.now });
       return measured ? { code: 1, note: `error accuracy="${measured.message}"` } : { code: 0 };
     },
     report: async (ctx) => {
       for (const line of sourceReport(root)) log(line);
-      for (const line of formatStale(staleOf({ root, overridesDir, lists: ctx.shared.lists, limits: web.limits }))) log(line);
+      for (const line of formatStale(
+        staleOf({ root, overridesDir, lists: ctx.shared.lists, limits: web.limits }),
+      ))
+        log(line);
       return { code: 0 };
     },
   };

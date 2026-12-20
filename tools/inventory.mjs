@@ -1,18 +1,34 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { loadedFiles, scanActingCalls } from './addon-scan.mjs';
 import { loadConfig, repoRoot, tocInterface } from './config.mjs';
 
 const FOREVER_INTERFACE = tocInterface();
 
-const subdirs = (dir) => readdirSync(dir).filter((d) => statSync(join(dir, d)).isDirectory()).sort();
+const subdirs = (dir) =>
+  readdirSync(dir)
+    .filter((d) => statSync(join(dir, d)).isDirectory())
+    .sort();
 
 const FOREVER_GAME_TYPE = 'camelot';
 
 /** False when a line's `[AllowLoadGameType ...]` / `[ExcludeLoadGameType ...]` conditions rule Forever out. */
 function loadsOnForever(conditions) {
-  for (const [, kind, types] of conditions.matchAll(/\[(AllowLoadGameType|ExcludeLoadGameType)\s+([^\]]*)\]/gi)) {
-    const listed = types.split(',').map((t) => t.trim().toLowerCase()).includes(FOREVER_GAME_TYPE);
+  for (const [, kind, types] of conditions.matchAll(
+    /\[(AllowLoadGameType|ExcludeLoadGameType)\s+([^\]]*)\]/gi,
+  )) {
+    const listed = types
+      .split(',')
+      .map((t) => t.trim().toLowerCase())
+      .includes(FOREVER_GAME_TYPE);
     if (kind.toLowerCase() === 'allowloadgametype' ? !listed : listed) return false;
   }
   return true;
@@ -36,18 +52,31 @@ function readTocs(dir) {
     .sort()
     .map((file) => {
       const headers = tocHeaders(join(dir, file));
-      const interfaces = (headers.Interface ?? '').split(',').map((v) => Number(v.trim())).filter(Number.isFinite).filter((v) => v > 0);
+      const interfaces = (headers.Interface ?? '')
+        .split(',')
+        .map((v) => Number(v.trim()))
+        .filter(Number.isFinite)
+        .filter((v) => v > 0);
       return { file, headers, interfaces, has16001: interfaces.includes(FOREVER_INTERFACE) };
     });
 }
 
 const LICENSES = [
   { re: /MIT License/i, name: () => 'MIT License' },
-  { re: /GNU LESSER GENERAL PUBLIC LICENSE\s+Version (\d)/i, name: (m) => `GNU Lesser General Public License v${m[1]}` },
-  { re: /GNU (?:AFFERO )?GENERAL PUBLIC LICENSE\s+Version (\d)/i, name: (m) => `GNU General Public License v${m[1]}` },
+  {
+    re: /GNU LESSER GENERAL PUBLIC LICENSE\s+Version (\d)/i,
+    name: (m) => `GNU Lesser General Public License v${m[1]}`,
+  },
+  {
+    re: /GNU (?:AFFERO )?GENERAL PUBLIC LICENSE\s+Version (\d)/i,
+    name: (m) => `GNU General Public License v${m[1]}`,
+  },
   { re: /GNU General Public License/i, name: () => 'GNU General Public License' },
   { re: /Apache License,?\s+Version ([\d.]+)/i, name: (m) => `Apache License ${m[1]}` },
-  { re: /Mozilla Public License,?\s+(?:Version|v\.?)\s*([\d.]+)/i, name: (m) => `Mozilla Public License ${m[1]}` },
+  {
+    re: /Mozilla Public License,?\s+(?:Version|v\.?)\s*([\d.]+)/i,
+    name: (m) => `Mozilla Public License ${m[1]}`,
+  },
   { re: /Creative Commons (Attribution[\w\- ]*?\d\.\d)/i, name: (m) => `Creative Commons ${m[1]}` },
   { re: /BSD (?:\d-Clause )?License/i, name: (m) => m[0] },
   { re: /This is free and unencumbered software/i, name: () => 'The Unlicense' },
@@ -57,7 +86,9 @@ const LICENSES = [
 
 /** The first license file in the addon root and the license name that appears earliest in it. */
 function detectLicense(dir) {
-  const file = readdirSync(dir).sort().find((f) => /^(licen[cs]e|copying)(\.\w+)?$/i.test(f));
+  const file = readdirSync(dir)
+    .sort()
+    .find((f) => /^(licen[cs]e|copying)(\.\w+)?$/i.test(f));
   if (!file) return 'none found';
   const text = readFileSync(join(dir, file), 'utf8');
   let best = null;
@@ -91,7 +122,13 @@ function readCharacters(wtfDir) {
 }
 
 const stripColor = (s) => s.replace(/\|c[0-9a-fA-F]{8}|\|r/g, '');
-const list = (s) => (s ? s.split(',').map((v) => v.trim()).filter(Boolean) : []);
+const list = (s) =>
+  s
+    ? s
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean)
+    : [];
 
 /** Folder names under the addon's Libs, libs or libraries folder. */
 function embeddedLibraries(dir) {
@@ -123,10 +160,12 @@ function newestFileDate(dir) {
 function describe(addonsDir, name, characters, actingHits) {
   const dir = join(addonsDir, name);
   const tocs = readTocs(dir);
-  const rank = (t) => (t.has16001 ? 2 : 0) + (t.file.toLowerCase() === `${name.toLowerCase()}.toc` ? 1 : 0);
+  const rank = (t) =>
+    (t.has16001 ? 2 : 0) + (t.file.toLowerCase() === `${name.toLowerCase()}.toc` ? 1 : 0);
   const ordered = [...tocs].sort((a, b) => rank(b) - rank(a));
   const header = (...keys) => {
-    for (const toc of ordered) for (const key of keys) if (toc.headers[key]) return toc.headers[key];
+    for (const toc of ordered)
+      for (const key of keys) if (toc.headers[key]) return toc.headers[key];
     return null;
   };
   const text = (key) => {
@@ -154,7 +193,10 @@ function describe(addonsDir, name, characters, actingHits) {
     license: detectLicense(dir),
     actingCalls: { found: hits.length > 0, hits },
     characters: Object.fromEntries(
-      Object.entries(characters).map(([who, states]) => [who, states.get(name.toLowerCase()) ?? 'not listed']),
+      Object.entries(characters).map(([who, states]) => [
+        who,
+        states.get(name.toLowerCase()) ?? 'not listed',
+      ]),
     ),
   };
 }
@@ -179,7 +221,8 @@ if (import.meta.main) {
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, 'inventory.json'), `${JSON.stringify(inventory, null, 2)}\n`);
   const folders = readdirSync(addonsDir, { withFileTypes: true }).filter(
-    (d) => d.isDirectory() || (d.isSymbolicLink() && statSync(join(addonsDir, d.name)).isDirectory()),
+    (d) =>
+      d.isDirectory() || (d.isSymbolicLink() && statSync(join(addonsDir, d.name)).isDirectory()),
   ).length;
   const entries = new Set(inventory.map((e) => e.name)).size;
   console.log(`folders=${folders} entries=${entries}`);

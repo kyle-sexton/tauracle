@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tail, wanted } from '../tools/chatlog.mjs';
@@ -19,8 +26,13 @@ test('the tail starts at the end of the log and returns only lines written after
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const chat = tail(path);
   assert.deepEqual(chat.read(), []);
-  appendFileSync(path, '11/19 20:32:00.000  Tauracle: next talent point: Ferocity 2 (Feral Combat)\n');
-  assert.deepEqual(chat.read(), ['11/19 20:32:00.000  Tauracle: next talent point: Ferocity 2 (Feral Combat)']);
+  appendFileSync(
+    path,
+    '11/19 20:32:00.000  Tauracle: next talent point: Ferocity 2 (Feral Combat)\n',
+  );
+  assert.deepEqual(chat.read(), [
+    '11/19 20:32:00.000  Tauracle: next talent point: Ferocity 2 (Feral Combat)',
+  ]);
   assert.deepEqual(chat.read(), []);
 });
 
@@ -44,7 +56,9 @@ test('a log that shrank is read again from its start, and a missing log reads as
 });
 
 test('only the lines naming Tauracle or reporting an error are wanted', () => {
-  const lines = readFileSync(fixture, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('--'));
+  const lines = readFileSync(fixture, 'utf8')
+    .split(/\r?\n/)
+    .filter((l) => l && !l.startsWith('--'));
   assert.deepEqual(lines.filter(wanted), [
     '11/19 20:31:05.201  Tauracle: chat log probe 20:31:05',
     '11/19 20:31:09.003  Interface\\AddOns\\Tauracle\\Display\\Window.lua:120: attempt to index a nil value',

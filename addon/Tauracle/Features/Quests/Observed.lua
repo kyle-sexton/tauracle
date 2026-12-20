@@ -11,7 +11,6 @@ local Observed = { CAP = 2000 }
 
 function Observed:Store() return ns.QuestSpots.Stored("observedQuests") end
 
--- The objective text without the progress the quest log writes into it ("Tough Wolf Meat: 3/8", "3/8 Wolf slain").
 local function bare(text)
   if type(text) ~= "string" then return "" end
   text = string.gsub(text, "%d+%s*/%s*%d+", "")
@@ -37,8 +36,7 @@ local function same(a, b)
   return true
 end
 
--- Whether the game has given a quest's whole objective list. At login it gives each objective before its name or type
--- is loaded; recording that would rewrite every record twice per login (audit finding 11).
+--- At login the game gives each objective before its name or type is loaded; recording incomplete rows rewrites records twice.
 local function settled(questId, objectives)
   if not api.QuestDataLoaded(questId) then return false end
   for _, o in ipairs(objectives) do
@@ -64,10 +62,6 @@ end
 
 ns.Events:On("QUEST_LOG_UPDATE", api.Protect("quest record", function() Observed:Scan() end))
 
--- The quest log as it is now, so tools outside the game (tools/questlog.mjs) see what is left to do: replaced in
--- TauracleCharacter.questLog at most once a second, the game writing it at /reload or logout. A change in which
--- quests are in the log is journalled as `quest-log` (added and removed ids, comma-separated).
--- questLog = { at, quests = { { id, title, level, complete, failed, objectives = { { text, done, have, need } } } } }
 local QuestLog = { WAIT = 1, FINISHED_WAIT = 5 }
 
 function QuestLog.Snapshot()
@@ -148,10 +142,6 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN" }) do
   ns.Events:On(event, function() QuestLog:RequestFinished() end)
 end
 
--- What each turn-in paid beside what Tauracle predicted (D44), journalled as `quest-xp` { id, level? (the quest's,
--- from its QuestXP row), playerLevel, predicted? (Rules.Xp), actual (QUEST_TURNED_IN's reward) }: the record that confirms
--- or refutes the dungeon multiplier and any other gap.
--- A turn-in that paid nothing (at the level cap, or a quest with no experience) is not recorded.
 local function questXp(questId, xpReward)
   questId = tonumber(questId)
   local actual = tonumber(xpReward)

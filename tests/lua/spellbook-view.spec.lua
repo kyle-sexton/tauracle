@@ -22,7 +22,6 @@ ns.Settings:Use(ns.SettingsAdapters.Memory.New(), ns.Settings.CombatDeferred, ns
 local api = ns.ClientApi
 local View = ns.SpellbookTraining
 
--- A frame stand-in: shown state, size, scripts, textures made on it; any other method does nothing.
 local function fake()
   local f = { shown = true, scripts = {}, textures = {}, width = 600 }
   function f:Show() self.shown = true end

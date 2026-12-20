@@ -32,13 +32,11 @@ api.PlayerLevel = function() return level end
 api.PlayerMapId = function() return MAP end
 api.PlayerFaction = function() return faction end
 api.AlertSound = function() end
--- 1000 yards across the map in these tests: the cluster radius (0.05) is 50 yards.
 api.YardsBetween = function(a, b)
   if a.uiMapId ~= b.uiMapId then return nil end
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * 1000
 end
 
--- An elite of each faction's own data stands by the pack at 70, 70 only.
 ns.RXPEmergency = { items = {}, spells = {} }
 ns.RXPDangers = {
   Alliance = { [MAP] = { { name = "Ironfist Brute", min = 27, max = 27, class = "Elite", x = 0.72, y = 0.70 } } },
@@ -53,7 +51,6 @@ registry:Register(ns.SourceAdapters.RestedXPSurvival)
 registry:Load()
 ns.Sources = registry
 
--- `count` spawns of one mob in a ring 10 yards around (x, y).
 local function spawns(count, x, y)
   local out = {}
   for i = 1, count do
@@ -70,8 +67,6 @@ local function kill(name, ...)
 end
 
 local harpy = "Bloodfury Harpy"
--- The cases: the mobs the step asks to kill (Route:Kills), where the player and the step's aim are, and the step
--- frame's danger line (false: none).
 local CASES = {
   { name = "no kill objective", kills = {}, player = at(0.30, 0.30), shown = false },
   { name = "a spot below the threshold", kills = { kill(harpy, spawns(3, 0.30, 0.30)) }, player = at(0.30, 0.30), shown = false },
@@ -92,7 +87,6 @@ local CASES = {
     { uiMapId = 1, x = 0.3, y = 0.3 }, { uiMapId = 1, x = 0.3, y = 0.3 } } } }, player = at(0.30, 0.30), shown = false },
 }
 
--- Characters of both factions and several classes: the warning reads neither class nor race.
 local CHARACTERS = {
   { faction = "Alliance", class = "WARRIOR", race = "Human", level = 25 },
   { faction = "Alliance", class = "MAGE", race = "Gnome", level = 24 },
@@ -165,8 +159,6 @@ end)
 
 describe("The death entry", function()
   local harpies = { id = "harpies-25", index = 14 }
-  -- Each case: the danger case shown before the death, the route step, the fight (seconds from its start to the
-  -- death, and from its end, nil while it lasts), and the entry's fields.
   local DEATHS = {
     { name = "in a fight by a pack on a route step", danger = CASES[4], current = { value = harpies, position = 31 }, fight = { 12 },
       want = { subject = "harpies-25", step = "harpies-25", index = 14, position = 31, danger = "Bloodfury Harpy pack (6 spawns) near", combatSeconds = 12 } },

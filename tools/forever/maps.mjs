@@ -20,8 +20,15 @@ export function uiMapTypes(csv) {
     const type = Number(values.Type);
     if (Number.isInteger(id) && values.Type !== '' && Number.isInteger(type)) types.set(id, type);
   }
-  const fingerprint = [...types].sort(([a], [b]) => a - b).map(([id, type]) => `${id}:${type}`).join(',');
-  return Object.freeze({ type: (id) => types.get(id), wide: (id) => WIDE_TYPES.has(types.get(id)), fingerprint });
+  const fingerprint = [...types]
+    .sort(([a], [b]) => a - b)
+    .map(([id, type]) => `${id}:${type}`)
+    .join(',');
+  return Object.freeze({
+    type: (id) => types.get(id),
+    wide: (id) => WIDE_TYPES.has(types.get(id)),
+    fingerprint,
+  });
 }
 
 /**
@@ -47,7 +54,13 @@ export function uiMapFrames(uiMapCsv, assignmentCsv) {
   const maps = new Map();
   for (const { values: v } of parseCsv(uiMapCsv).rows) {
     const id = Number(v.ID);
-    if (Number.isInteger(id)) maps.set(id, { id, name: v.Name_lang, parent: Number(v.ParentUiMapID), type: Number(v.Type) });
+    if (Number.isInteger(id))
+      maps.set(id, {
+        id,
+        name: v.Name_lang,
+        parent: Number(v.ParentUiMapID),
+        type: Number(v.Type),
+      });
   }
   for (const { values: v } of parseCsv(assignmentCsv).rows) {
     const m = maps.get(Number(v.UiMapID));
@@ -56,7 +69,18 @@ export function uiMapFrames(uiMapCsv, assignmentCsv) {
     const span = (ui[2] - ui[0]) * (ui[3] - ui[1]);
     if (m.frame && m.frame.span >= span) continue;
     const r = [0, 1, 3, 4].map((i) => Number(v[`Region_${i}`]));
-    m.frame = { span, inst: Number(v.MapID), u0: ui[0], v0: ui[1], u1: ui[2], v1: ui[3], minX: r[0], minY: r[1], maxX: r[2], maxY: r[3] };
+    m.frame = {
+      span,
+      inst: Number(v.MapID),
+      u0: ui[0],
+      v0: ui[1],
+      u1: ui[2],
+      v1: ui[3],
+      minX: r[0],
+      minY: r[1],
+      maxX: r[2],
+      maxY: r[3],
+    };
   }
   const frame = (id) => maps.get(id)?.frame ?? null;
   const up = (id, type) => {
@@ -72,18 +96,26 @@ export function uiMapFrames(uiMapCsv, assignmentCsv) {
     toWorld(id, mx, my) {
       const f = frame(id);
       if (!f) return null;
-      const fx = (mx - f.u0) / (f.u1 - f.u0), fy = (my - f.v0) / (f.v1 - f.v0);
-      return { x: f.maxY - fx * (f.maxY - f.minY), y: f.maxX - fy * (f.maxX - f.minX), inst: f.inst };
+      const fx = (mx - f.u0) / (f.u1 - f.u0),
+        fy = (my - f.v0) / (f.v1 - f.v0);
+      return {
+        x: f.maxY - fx * (f.maxY - f.minY),
+        y: f.maxX - fy * (f.maxX - f.minX),
+        inst: f.inst,
+      };
     },
     toMap(id, w) {
       const f = frame(id);
       if (!f || (w.inst !== undefined && w.inst !== f.inst)) return null;
-      const fx = (f.maxY - w.x) / (f.maxY - f.minY), fy = (f.maxX - w.y) / (f.maxX - f.minX);
+      const fx = (f.maxY - w.x) / (f.maxY - f.minY),
+        fy = (f.maxX - w.y) / (f.maxX - f.minX);
       return { x: f.u0 + fx * (f.u1 - f.u0), y: f.v0 + fy * (f.v1 - f.v0) };
     },
     size(id) {
       const f = frame(id);
-      return f ? { width: (f.maxY - f.minY) / (f.u1 - f.u0), height: (f.maxX - f.minX) / (f.v1 - f.v0) } : null;
+      return f
+        ? { width: (f.maxY - f.minY) / (f.u1 - f.u0), height: (f.maxX - f.minX) / (f.v1 - f.v0) }
+        : null;
     },
     zone: (id) => up(id, 3),
     continent: (id) => up(id, 2),
@@ -112,7 +144,8 @@ export function zonePositions(candidates, maps, { pointsOf, withPoints, identity
     const id = identity(value);
     if (id === null) continue;
     const list = zoneBy.get(id) ?? new Map();
-    for (const p of (pointsOf(value) ?? []).filter(isZone)) if (!list.has(pointKey(p))) list.set(pointKey(p), p);
+    for (const p of (pointsOf(value) ?? []).filter(isZone))
+      if (!list.has(pointKey(p))) list.set(pointKey(p), p);
     zoneBy.set(id, list);
   }
   const out = {};

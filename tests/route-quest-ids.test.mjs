@@ -7,16 +7,47 @@ import assert from 'node:assert/strict';
 import { compileGuideText, routeQuestIds } from '../tools/route.mjs';
 import { questIdArg } from '../tools/consensus.mjs';
 
-const guide = (lines) => compileGuideText(['#name 1-6 Test', 'step', ...lines.map((l) => `    ${l}`)].join('\n')).guide;
+const guide = (lines) =>
+  compileGuideText(['#name 1-6 Test', 'step', ...lines.map((l) => `    ${l}`)].join('\n')).guide;
 
 const SHAPES = [
-  { shape: 'positive id on accept, turnin and complete', lines: ['.accept 416', '.turnin 1339,2', '.complete 12,1'], ids: [12, 416, 1339], tally: {} },
-  { shape: 'negative turnin id is the same quest', lines: ['.turnin -414 >>Turn in Stout to Kadrell'], ids: [414], tally: { negative: 1 } },
-  { shape: 'negative turnin id with a reward', lines: ['.turnin -92709,1'], ids: [92709], tally: { negative: 1 } },
+  {
+    shape: 'positive id on accept, turnin and complete',
+    lines: ['.accept 416', '.turnin 1339,2', '.complete 12,1'],
+    ids: [12, 416, 1339],
+    tally: {},
+  },
+  {
+    shape: 'negative turnin id is the same quest',
+    lines: ['.turnin -414 >>Turn in Stout to Kadrell'],
+    ids: [414],
+    tally: { negative: 1 },
+  },
+  {
+    shape: 'negative turnin id with a reward',
+    lines: ['.turnin -92709,1'],
+    ids: [92709],
+    tally: { negative: 1 },
+  },
   { shape: 'negative accept id', lines: ['.accept -2218'], ids: [2218], tally: { negative: 1 } },
-  { shape: 'negative and positive forms of one quest count once', lines: ['.accept 98021', '.turnin -98021'], ids: [98021], tally: { negative: 1 } },
-  { shape: 'a non-numeric id is no quest', lines: ['.turnin abc', '.accept 416'], ids: [416], tally: { invalid: 1 } },
-  { shape: 'an empty id is no quest', lines: ['.accept', '.accept 0'], ids: [], tally: { invalid: 2 } },
+  {
+    shape: 'negative and positive forms of one quest count once',
+    lines: ['.accept 98021', '.turnin -98021'],
+    ids: [98021],
+    tally: { negative: 1 },
+  },
+  {
+    shape: 'a non-numeric id is no quest',
+    lines: ['.turnin abc', '.accept 416'],
+    ids: [416],
+    tally: { invalid: 1 },
+  },
+  {
+    shape: 'an empty id is no quest',
+    lines: ['.accept', '.accept 0'],
+    ids: [],
+    tally: { invalid: 2 },
+  },
 ];
 
 for (const c of SHAPES) {
@@ -28,7 +59,10 @@ for (const c of SHAPES) {
 }
 
 test('routeQuestIds sorts ascending across guides and needs no tally', () => {
-  assert.deepEqual(routeQuestIds([guide(['.accept 900']), guide(['.turnin -5', '.accept 30'])]), [5, 30, 900]);
+  assert.deepEqual(
+    routeQuestIds([guide(['.accept 900']), guide(['.turnin -5', '.accept 30'])]),
+    [5, 30, 900],
+  );
 });
 
 const ARGS = [
@@ -49,15 +83,32 @@ for (const [value, id] of ARGS.filter(([, id]) => id !== null)) {
 
 for (const [value] of ARGS.filter(([, id]) => id === null)) {
   test(`--quest ${JSON.stringify(value)} is refused, naming the value`, () => {
-    assert.throws(() => questIdArg(value), (e) => e instanceof Error && e.message.includes('--quest') && e.message.includes(JSON.stringify(value)));
+    assert.throws(
+      () => questIdArg(value),
+      (e) =>
+        e instanceof Error &&
+        e.message.includes('--quest') &&
+        e.message.includes(JSON.stringify(value)),
+    );
   });
 }
 
 const TURNINS = [
-  { shape: 'a positive turn-in keeps its reward', line: '.turnin 1339,2', element: { kind: 'turnin', questId: 1339, reward: 2 } },
-  { shape: 'a negative turn-in is the quest, skipped when missing', line: '.turnin -414', element: { kind: 'turnin', questId: 414, skipIfMissing: true } },
-  { shape: 'a negative turn-in with a reward is skipped when incomplete too, its reward dropped', line: '.turnin -92709,1',
-    element: { kind: 'turnin', questId: 92709, skipIfMissing: true, skipIfIncomplete: true } },
+  {
+    shape: 'a positive turn-in keeps its reward',
+    line: '.turnin 1339,2',
+    element: { kind: 'turnin', questId: 1339, reward: 2 },
+  },
+  {
+    shape: 'a negative turn-in is the quest, skipped when missing',
+    line: '.turnin -414',
+    element: { kind: 'turnin', questId: 414, skipIfMissing: true },
+  },
+  {
+    shape: 'a negative turn-in with a reward is skipped when incomplete too, its reward dropped',
+    line: '.turnin -92709,1',
+    element: { kind: 'turnin', questId: 92709, skipIfMissing: true, skipIfIncomplete: true },
+  },
 ];
 
 for (const c of TURNINS) {

@@ -34,28 +34,19 @@ local PHASE18 = { questObjectives = true, questXp = true, questTrivial = false, 
 local PHASE21 = { routeFlight = true, routeHearth = true, routeGossip = true, questItemButton = true, targetMacro = true,
   questItemBarTracked = false }
 local PHASE26 = { questObjectivesAll = true }
--- Towns and services on the map (Features/Quests/Townsfolk.lua), one switch per kind and where they show; the old
--- townsfolkPins switch is gone, its value moved onto the kinds it covered.
 local MAP = { mapMailbox = true, mapInnkeeper = true, mapFlightMaster = true, mapRepair = true, mapFood = true, mapGoods = false,
   mapClassTrainer = true, mapProfessionTrainer = false, mapBanker = false, mapAuctioneer = false, mapStableMaster = false,
   mapSpiritHealer = true, mapBattlemaster = false, mapServicesWorld = true, mapServicesMinimap = true }
--- Phase 27's switch for sharing learned spots with the group and guild, on by default (PLAN Phase 27).
 local PHASE27 = { shareSpots = true }
 local TRIAGE = { questAbandon = true }
 local DISPLAY26 = { chatNotices = false, chatLog = true }
 local PHASE22 = { survivalLowHealth = true, survivalEarlyWarning = false, survivalDrowning = true, dangerPins = true,
   dangerWarning = true, dangerWarningSound = false, dangerPackWarning = true, threatHold = true }
--- Phase 25's guide and travel helpers, in the Route group, each on by default (PLAN Phase 25, T16: every display a switch).
 local PHASE25 = { deathArrow = true, routePins = true, flightTimers = true, levelingTracker = true }
--- The step frame's lock and combat hiding, in the Route group, off by default; its stops on the way and grind fill, on.
 local STEP_FRAME = { stepFrameLocked = false, stepFrameCombatHide = false, routeTurnIns = true, routeFlightPaths = true,
   routeGrindFill = true, routeGroupQuests = false }
--- The automatic gear check, in the Gear group, on by default.
 local GEAR = { gearAutoCheck = true }
--- The route's training stops, in the Training and Talents group, on by default.
 local ROUTE_TRAINING = { trainingStops = true, spellbookTraining = true }
--- Spending talent points and class quests, three-way choices in the Training and Talents group: One click and On the
--- way by default.
 local CHOICES = { talentSpend = "click", classQuests = "way" }
 local function switches()
   local out = {}
@@ -203,8 +194,6 @@ describe("Features through the Memory adapter", function()
   end)
 end)
 
--- Class quests was a switch ("Class quests first") until it became a three-way choice: a value saved then reads as
--- the choice it meant, in either layer, until the player picks one.
 describe("The class quests choice", function()
   it("offers Right away, On the way and Off, On the way by default", function()
     expect(S:Option("classQuests").choices()).to_equal({ { value = "now", label = "Right away" }, { value = "way", label = "On the way" },
@@ -212,7 +201,6 @@ describe("The class quests choice", function()
     expect(S:Get("classQuests")).to_equal("way")
   end)
 
-  -- { saved for the account, saved for the character, what the character sees, what the account's menu shows }
   local cases = {
     { true, nil, "way", "way" },
     { false, nil, "off", "off" },

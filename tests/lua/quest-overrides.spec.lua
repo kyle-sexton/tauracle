@@ -8,8 +8,6 @@
 
 local ns = __addon_ns
 
--- A stand-in for LibQuestieDB (Questie's conventions: startedBy = { npcIds, objectIds }, spawns in 0-100 per area).
--- Quest 9: collect item 400 (dropped by NPC 300) and kill NPC 301; started by NPC 100, ended by NPC 101.
 local quests = {
   [9] = { name = "Old Claws", questLevel = 10, startedBy = { { 100 } }, finishedBy = { { 101 } },
     objectives = { { { 301 } }, nil, { { 400 } } } },
@@ -54,7 +52,6 @@ end
 local SILVERPINE = { uiMapId = 1421, x = 0.296, y = 0.294 }
 local NEW_ITEM = { kind = "item", id = 500, name = "Shiny Thing", count = 1 }
 
--- Each field kind, each with the override present, absent, and naming what QuestieDB lacks.
 local CASES = {
   { kind = "objectives", case = "present: the list is the override's, in its order, a known objective keeping QuestieDB's spawns",
     quest = 9, overrides = { [9] = { objectives = { { kind = "item", id = 400, name = "Sharp Claw", count = 3 }, NEW_ITEM }, location = { ["item:500"] = { SILVERPINE } } } },

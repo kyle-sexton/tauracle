@@ -23,7 +23,6 @@ end
 local function step(id, elements) return { id = id, elements = elements, guards = {}, warnings = {} } end
 local function el(kind, q) return { kind = kind, questId = q } end
 
--- quest id = 27 + how far above the player it is (+2 -> 29, +3 -> 30, +4 -> 31, +10 -> 37).
 local ABOVE = { [2] = "open", [3] = "open", [4] = "red", [10] = "red" }
 
 describe("Route red accepts (D51)", function()
@@ -178,7 +177,6 @@ describe("Route red accepts (D51)", function()
     end)
   end)
 
-  -- Priority's detour is given here as yards from the player to the quest's place (world.d).
   local function detour(_, w) return w and w.d or math.huge end
   local function input(red, extra)
     local t = { detour = detour, player = {}, step = {}, red = red, quests = {} }

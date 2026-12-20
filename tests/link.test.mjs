@@ -20,9 +20,15 @@ function sandbox() {
 test('createLinks links every addon folder but the build inputs into the game AddOns folder, and checkLinks passes', (t) => {
   const { base, addonRoot, wowRoot } = sandbox();
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  assert.deepEqual(checkLinks(addonRoot, wowRoot).map((r) => `${r.name}:${r.status}`), ['Tauracle:missing']);
+  assert.deepEqual(
+    checkLinks(addonRoot, wowRoot).map((r) => `${r.name}:${r.status}`),
+    ['Tauracle:missing'],
+  );
   createLinks(addonRoot, wowRoot);
-  assert.deepEqual(checkLinks(addonRoot, wowRoot).map((r) => `${r.name}:${r.status}`), ['Tauracle:ok']);
+  assert.deepEqual(
+    checkLinks(addonRoot, wowRoot).map((r) => `${r.name}:${r.status}`),
+    ['Tauracle:ok'],
+  );
   assert.ok(existsSync(join(wowRoot, 'Interface', 'AddOns', 'Tauracle', 'Tauracle.toc')));
   assert.ok(!existsSync(join(wowRoot, 'Interface', 'AddOns', 'Tauracle_QuestieDB')));
 });
@@ -35,8 +41,10 @@ test('createLinks links the per-faction route data addons tools/route.mjs writes
     writeFileSync(join(addonRoot, name, `${name}.toc`), '## LoadOnDemand: 1\n');
   }
   createLinks(addonRoot, wowRoot);
-  assert.deepEqual(checkLinks(addonRoot, wowRoot).map((r) => `${r.name}:${r.status}`),
-    ['Tauracle:ok', 'Tauracle_RouteAlliance:ok', 'Tauracle_RouteHorde:ok']);
+  assert.deepEqual(
+    checkLinks(addonRoot, wowRoot).map((r) => `${r.name}:${r.status}`),
+    ['Tauracle:ok', 'Tauracle_RouteAlliance:ok', 'Tauracle_RouteHorde:ok'],
+  );
 });
 
 test('createLinks refuses to replace a real folder already in the game AddOns folder', (t) => {
@@ -69,7 +77,11 @@ test('createLinks leaves a real Tauracle_QuestieDB folder in the game AddOns fol
 test('createLinks leaves a build input link owned by a different checkout alone', (t) => {
   const { base, addonRoot, wowRoot } = sandbox();
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const foreign = join(base, process.platform === 'win32' ? 'other' : 'ADDON', 'Tauracle_QuestieDB');
+  const foreign = join(
+    base,
+    process.platform === 'win32' ? 'other' : 'ADDON',
+    'Tauracle_QuestieDB',
+  );
   mkdirSync(foreign, { recursive: true });
   const dest = join(wowRoot, 'Interface', 'AddOns', 'Tauracle_QuestieDB');
   symlinkSync(foreign, dest, 'junction');

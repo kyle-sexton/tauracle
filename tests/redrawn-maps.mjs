@@ -5,7 +5,8 @@ import { uiMapFrames } from '../tools/forever/maps.mjs';
 import { slug } from '../tools/web.mjs';
 
 /** The Forever client's rows of the four zones it redrew and of two it did not. */
-export const UI = 'ID,Name_lang,ParentUiMapID,Type\n1411,Durotar,1414,3\n1412,Mulgore,1414,3\n1423,Eastern Plaguelands,1415,3\n1433,Redridge Mountains,1415,3\n1453,Stormwind City,1415,3\n2548,Riverglades,1415,3\n';
+export const UI =
+  'ID,Name_lang,ParentUiMapID,Type\n1411,Durotar,1414,3\n1412,Mulgore,1414,3\n1423,Eastern Plaguelands,1415,3\n1433,Redridge Mountains,1415,3\n1453,Stormwind City,1415,3\n2548,Riverglades,1415,3\n';
 export const ASSIGNMENT = `UiMin_0,UiMin_1,UiMax_0,UiMax_1,Region_0,Region_1,Region_2,Region_3,Region_4,Region_5,ID,UiMapID,MapID
 0,0,1,1,-1716.667,-7250,0,1808.333,-1962.5,0,1,1411,1
 0,0,1,1,-3835.416,-3675,0,266.666,2479.167,0,2,1412,1
@@ -18,7 +19,8 @@ export const ASSIGNMENT = `UiMin_0,UiMin_1,UiMax_0,UiMax_1,Region_0,Region_1,Reg
 export const redrawn = (places) => redrawnMaps(uiMapFrames(UI, ASSIGNMENT), places);
 export const at = (x, y, uiMapId = 1423) => ({ uiMapId, x, y });
 /** 'x,y x,y' as map points. */
-export const pts = (text, uiMapId = 1423) => text.split(' ').map((p) => at(...p.split(',').map(Number), uiMapId));
+export const pts = (text, uiMapId = 1423) =>
+  text.split(' ').map((p) => at(...p.split(',').map(Number), uiMapId));
 
 export function put(path, body) {
   mkdirSync(join(path, '..'), { recursive: true });
@@ -36,5 +38,10 @@ export function putMapTables(root, rawCacheRoot) {
   const url = (table) => `https://tables.test/${table}`;
   putPage(rawCacheRoot, url('UiMap'), UI);
   putPage(rawCacheRoot, url('UiMapAssignment'), ASSIGNMENT);
-  put(join(root, 'out', 'db2', 'manifest.json'), JSON.stringify({ tables: { UiMap: { url: url('UiMap') }, UiMapAssignment: { url: url('UiMapAssignment') } } }));
+  put(
+    join(root, 'out', 'db2', 'manifest.json'),
+    JSON.stringify({
+      tables: { UiMap: { url: url('UiMap') }, UiMapAssignment: { url: url('UiMapAssignment') } },
+    }),
+  );
 }

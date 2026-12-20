@@ -13,11 +13,19 @@ const list = (value) => (Array.isArray(value) ? value : Object.values(value ?? {
 /** The saved quest log: { at, quests: [{ id, title, level, complete, failed, objectives: [{ text, done, have, need }] }] }. */
 export async function readQuestLog(wtfDir, character) {
   const file = savePath(wtfDir, character);
-  if (!file) throw new Error(`no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`);
-  const { TauracleCharacter } = await readGlobals(readFileSync(file, 'utf8'), ['TauracleCharacter']);
+  if (!file)
+    throw new Error(
+      `no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`,
+    );
+  const { TauracleCharacter } = await readGlobals(readFileSync(file, 'utf8'), [
+    'TauracleCharacter',
+  ]);
   const log = TauracleCharacter?.questLog;
   if (!log) throw new Error(`no quest log saved for ${character} yet: /reload in game first`);
-  return { at: log.at ?? null, quests: list(log.quests).map((q) => ({ ...q, objectives: list(q.objectives) })) };
+  return {
+    at: log.at ?? null,
+    quests: list(log.quests).map((q) => ({ ...q, objectives: list(q.objectives) })),
+  };
 }
 
 /** The quests by level, then id. */
@@ -38,9 +46,12 @@ export function formatQuestLog(log) {
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { character: { type: 'string' }, json: { type: 'boolean' }, wtf: { type: 'string' } } });
+  const { values } = parseArgs({
+    options: { character: { type: 'string' }, json: { type: 'boolean' }, wtf: { type: 'string' } },
+  });
   if (!values.character) throw new Error('--character is required');
   const log = await readQuestLog(values.wtf ?? join(loadConfig().wowRoot, 'WTF'), values.character);
-  if (values.json) console.log(JSON.stringify({ at: log.at, quests: sortByLevel(log.quests) }, null, 2));
+  if (values.json)
+    console.log(JSON.stringify({ at: log.at, quests: sortByLevel(log.quests) }, null, 2));
   else for (const line of formatQuestLog(log)) console.log(line);
 }

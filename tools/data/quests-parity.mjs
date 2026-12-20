@@ -49,7 +49,12 @@ end
 `;
 
 const snap = (v) => Math.round(v * 1000 + 1e-6) / 1000;
-const isPoint = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v.uiMapId === 'number' && typeof v.x === 'number';
+const isPoint = (v) =>
+  v &&
+  typeof v === 'object' &&
+  !Array.isArray(v) &&
+  typeof v.uiMapId === 'number' &&
+  typeof v.x === 'number';
 const isPath = (v) => v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.points);
 const sorted = (list) => [...list].sort((p, q) => (JSON.stringify(p) < JSON.stringify(q) ? -1 : 1));
 
@@ -61,11 +66,15 @@ const sorted = (list) => [...list].sort((p, q) => (JSON.stringify(p) < JSON.stri
 export function canonical(v, inPoints = false) {
   if (typeof v === 'number') return inPoints ? snap(v) : v;
   if (Array.isArray(v)) {
-    if (v.length && v.every(isPoint)) return sorted(v.map((p) => ({ ...p, x: snap(p.x), y: snap(p.y) })));
+    if (v.length && v.every(isPoint))
+      return sorted(v.map((p) => ({ ...p, x: snap(p.x), y: snap(p.y) })));
     if (v.length && v.every(isPath)) return sorted(v.map((p) => canonical(p)));
     return v.map((x) => canonical(x, inPoints));
   }
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, canonical(x, inPoints || k === 'points')]));
+  if (v && typeof v === 'object')
+    return Object.fromEntries(
+      Object.entries(v).map(([k, x]) => [k, canonical(x, inPoints || k === 'points')]),
+    );
   return v;
 }
 
@@ -89,28 +98,53 @@ export function firstDifference(a, b, path = '') {
  * { compared, differences: [{ kind, id, method, path }], maps }. `zones` is a compiled Zones.lua; `quests` a compiled
  * Quests.lua to answer from instead of one compiled from this load without the store.
  */
-export async function questParity({ addonsDir, faction = 'Horde', every = 10, zones = join(addonRoot, 'Tauracle_Data', 'Zones.lua'), quests = null }) {
+export async function questParity({
+  addonsDir,
+  faction = 'Horde',
+  every = 10,
+  zones = join(addonRoot, 'Tauracle_Data', 'Zones.lua'),
+  quests = null,
+}) {
   const { loadQuestieDB, loadAdapter, run } = await import('../questie.mjs');
   const { gatherQuestie } = await import('./quests.mjs');
   const zoneRows = [];
-  for (const m of readFileSync(zones, 'utf8').matchAll(/^\[(\d+)\]=\{(\d+),/gm)) zoneRows.push([Number(m[1]), Number(m[2])]);
+  for (const m of readFileSync(zones, 'utf8').matchAll(/^\[(\d+)\]=\{(\d+),/gm))
+    zoneRows.push([Number(m[1]), Number(m[2])]);
   const dir = mkdtempSync(join(tmpdir(), 'tauracle-parity-'));
   const { lua } = await loadQuestieDB(addonsDir, { faction });
   try {
-    const compiled = quests ? null : compileQuests({ factions: { [faction]: await gatherQuestie(lua) }, areaToMap: new Map(zoneRows.filter((r) => r[1])), places: false, cleanNames: false });
+    const compiled = quests
+      ? null
+      : compileQuests({
+          factions: { [faction]: await gatherQuestie(lua) },
+          areaToMap: new Map(zoneRows.filter((r) => r[1])),
+          places: false,
+          cleanNames: false,
+        });
     writeFileSync(join(dir, 'Begin.lua'), 'TauracleData = {}\n');
     writeFileSync(join(dir, 'Zones.lua'), readFileSync(zones, 'utf8'));
     writeFileSync(join(dir, 'End.lua'), '\n');
-    writeFileSync(join(dir, 'Quests.lua'), quests ? readFileSync(quests, 'utf8') : renderQuestsLua(compiled.rows, compiled));
+    writeFileSync(
+      join(dir, 'Quests.lua'),
+      quests ? readFileSync(quests, 'utf8') : renderQuestsLua(compiled.rows, compiled),
+    );
     await loadAdapter(lua, { dataAddon: dir });
     await run(lua, join(dir, 'Quests.lua'), 'Tauracle_Data/Quests.lua', '"Tauracle_Data"', '{}');
-    await run(lua, join(addonRoot, 'Tauracle', 'Sources', 'TauracleData', 'Quests.lua'), 'Tauracle/Sources/TauracleData/Quests.lua', '"Tauracle"', '__tauracle');
+    await run(
+      lua,
+      join(addonRoot, 'Tauracle', 'Sources', 'TauracleData', 'Quests.lua'),
+      'Tauracle/Sources/TauracleData/Quests.lua',
+      '"Tauracle"',
+      '__tauracle',
+    );
     lua.global.set('__every', every);
     await lua.doString(DRIVER);
     const out = await globalAsJson(lua, '__out');
     const { a: theirs, b: ours } = out.flags.NpcsWithFlags;
     const flagged = new Set(theirs.FLIGHT_MASTER.map((n) => n.id));
-    ours.FLIGHT_MASTER = ours.FLIGHT_MASTER.filter((n) => flagged.has(n.id) || !FLIGHT_MASTER_TITLE.test(n.subName ?? ''));
+    ours.FLIGHT_MASTER = ours.FLIGHT_MASTER.filter(
+      (n) => flagged.has(n.id) || !FLIGHT_MASTER_TITLE.test(n.subName ?? ''),
+    );
     const differences = [];
     let compared = 0;
     for (const kind of ['quests', 'npcs', 'items', 'drops', 'flags']) {
@@ -131,15 +165,30 @@ export async function questParity({ addonsDir, faction = 'Horde', every = 10, zo
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { faction: { type: 'string' }, every: { type: 'string' }, addons: { type: 'string' }, quests: { type: 'string' } } });
+  const { values } = parseArgs({
+    options: {
+      faction: { type: 'string' },
+      every: { type: 'string' },
+      addons: { type: 'string' },
+      quests: { type: 'string' },
+    },
+  });
   const addonsDir = values.addons ?? join(loadConfig().wowRoot, 'Interface', 'AddOns');
   if (!existsSync(join(addonsDir, 'QuestieDB'))) throw new Error(`no QuestieDB in ${addonsDir}`);
-  const r = await questParity({ addonsDir, faction: values.faction ?? 'Horde', every: Number(values.every ?? 10), quests: values.quests ?? null });
-  console.log(`compared=${r.compared} differences=${r.differences.length} maps=${JSON.stringify(r.maps)}`);
+  const r = await questParity({
+    addonsDir,
+    faction: values.faction ?? 'Horde',
+    every: Number(values.every ?? 10),
+    quests: values.quests ?? null,
+  });
+  console.log(
+    `compared=${r.compared} differences=${r.differences.length} maps=${JSON.stringify(r.maps)}`,
+  );
   const byPath = new Map();
   for (const d of r.differences) {
     const key = `${d.method} ${d.path.replace(/\.\d+/g, '.n')}`;
     byPath.set(key, [...(byPath.get(key) ?? []), d.id]);
   }
-  for (const [key, ids] of [...byPath].sort((x, y) => y[1].length - x[1].length)) console.log(`${ids.length} ${key} e.g. ${ids.slice(0, 5).join(',')}`);
+  for (const [key, ids] of [...byPath].sort((x, y) => y[1].length - x[1].length))
+    console.log(`${ids.length} ${key} e.g. ${ids.slice(0, 5).join(',')}`);
 }

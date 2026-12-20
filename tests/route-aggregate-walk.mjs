@@ -7,10 +7,15 @@ import { XP_TO_LEVEL } from '../tools/route-bench.mjs';
 
 export const root = join(import.meta.dirname, '..');
 export const storeDir = join(root, 'data/forever/store');
-export const aggregateFile = (faction) => join(root, `addon/Tauracle_Route${faction}/Aggregate.lua`);
+export const aggregateFile = (faction) =>
+  join(root, `addon/Tauracle_Route${faction}/Aggregate.lua`);
 const questDir = (faction) => join(root, 'data/quests', faction);
 
-export const walkInputs = (faction) => [aggregateFile(faction), questDir(faction), join(storeDir, 'zone.jsonl')];
+export const walkInputs = (faction) => [
+  aggregateFile(faction),
+  questDir(faction),
+  join(storeDir, 'zone.jsonl'),
+];
 
 const WALK = String.raw`
 local faction, race, class, k, start, stop = __args[1], __args[2], __args[3], __args[4], __args[5], __args[6]
@@ -117,12 +122,21 @@ __walk = out
  * quest paying its QuestXP formula on turn-in and `k - 1` times its base XP in kills. Returns what share of the XP
  * came from the route's grind steps (`dry`), how often it showed nothing (`empty`) and how often it crossed continents.
  */
-export async function walkAggregate({ faction, race, cls, k = 2, start = 30, stop = 60, startMap, files = {} }) {
+export async function walkAggregate({
+  faction,
+  race,
+  cls,
+  k = 2,
+  start = 30,
+  stop = 60,
+  startMap,
+  files = {},
+}) {
   const read = (rel) => files[rel] ?? readFileSync(join(root, rel), 'utf8');
   const levels = {};
   const objectives = {};
   for (const f of readdirSync(questDir(faction)).filter((x) => x.endsWith('.json'))) {
-    for (const q of JSON.parse(readFileSync(join(questDir(faction), f), "utf8")).quests ?? []) {
+    for (const q of JSON.parse(readFileSync(join(questDir(faction), f), 'utf8')).quests ?? []) {
       if (q.level > 0) levels[q.id] ??= q.level;
       objectives[q.id] ??= (q.objectives ?? []).length;
     }
@@ -131,13 +145,27 @@ export async function walkAggregate({ faction, race, cls, k = 2, start = 30, sto
   const lua = await createEngine();
   try {
     lua.global.set('__xp', XP_TO_LEVEL);
-    await lua.doString(`OBJ = {${Object.entries(objectives).map(([id, n]) => `[${id}]=${n}`).join(",")}}`);
-    await lua.doString(`QL = {${Object.entries(levels).map(([id, l]) => `[${id}]=${l}`).join(',')}}`);
-    await lua.doString(`__continent = {${[...continents].map(([id, c]) => `[${id}]=${c}`).join(',')}}`);
+    await lua.doString(
+      `OBJ = {${Object.entries(objectives)
+        .map(([id, n]) => `[${id}]=${n}`)
+        .join(',')}}`,
+    );
+    await lua.doString(
+      `QL = {${Object.entries(levels)
+        .map(([id, l]) => `[${id}]=${l}`)
+        .join(',')}}`,
+    );
+    await lua.doString(
+      `__continent = {${[...continents].map(([id, c]) => `[${id}]=${c}`).join(',')}}`,
+    );
     await lua.doString(`__startMap = ${startMap}`);
     const frames = defaultFrames();
-    const rows = (frames?.ids() ?? []).map((id) => [id, frames.map(id).frame]).filter(([, f]) => f?.inst !== undefined);
-    await lua.doString(`__frame = {${rows.map(([id, f]) => `[${id}]={${f.minX},${f.maxX},${f.minY},${f.maxY},${f.inst}}`).join(',')}}`);
+    const rows = (frames?.ids() ?? [])
+      .map((id) => [id, frames.map(id).frame])
+      .filter(([, f]) => f?.inst !== undefined);
+    await lua.doString(
+      `__frame = {${rows.map(([id, f]) => `[${id}]={${f.minX},${f.maxX},${f.minY},${f.maxY},${f.inst}}`).join(',')}}`,
+    );
     await lua.doString(`NS = { Boot = { Step = function() end }, ClientApi = {
       QuestLogIds = function() return {} end, MapContinent = function(id) return __continent[id] end, MapZone = function(id) return id end,
       MapToWorld = function(id, x, y)
@@ -145,12 +173,20 @@ export async function walkAggregate({ faction, race, cls, k = 2, start = 30, sto
         if not (f and x and y) then return nil end
         return f[4] - x * (f[4] - f[3]), f[2] - y * (f[2] - f[1]), f[5]
       end } }`);
-    for (const rel of ['addon/Tauracle/Features/Route/Filter.lua', 'addon/Tauracle/Features/Route/Port.lua', 'addon/Tauracle/Features/Quests/Rules.lua', 'addon/Tauracle/Features/Route/Fill.lua', 'addon/Tauracle/Sources/Aggregate/Adapter.lua']) {
+    for (const rel of [
+      'addon/Tauracle/Features/Route/Filter.lua',
+      'addon/Tauracle/Features/Route/Port.lua',
+      'addon/Tauracle/Features/Quests/Rules.lua',
+      'addon/Tauracle/Features/Route/Fill.lua',
+      'addon/Tauracle/Sources/Aggregate/Adapter.lua',
+    ]) {
       lua.global.set('__src', read(rel));
       await lua.doString(`assert(load(__src, "@${rel}"))("Tauracle", NS)`);
     }
     lua.global.set('__src', files.aggregate ?? readFileSync(aggregateFile(faction), 'utf8'));
-    await lua.doString('local s = {}; assert(load(__src, "@Aggregate.lua"))("R", s); NS.GeneratedAggregate = s.GeneratedAggregate; __src = nil');
+    await lua.doString(
+      'local s = {}; assert(load(__src, "@Aggregate.lua"))("R", s); NS.GeneratedAggregate = s.GeneratedAggregate; __src = nil',
+    );
     lua.global.set('__args', [faction, race, cls, k, start, stop]);
     await lua.doString(WALK);
     return await globalAsJson(lua, '__walk');

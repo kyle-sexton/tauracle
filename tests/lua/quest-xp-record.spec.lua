@@ -27,7 +27,6 @@ api.QuestLogEntries = function() return {} end
 TauracleJournal = nil
 ns.Journal:Init()
 
--- QuestieDB's Forever QuestXP rows: { quest level, base XP }.
 local rows = { [6921] = { level = 27, xp = 2750 }, [30] = { level = 16, xp = 880 } }
 ns.Sources = { Ask = function(_, port, method, id)
   if port == "QuestSource" and method == "Xp" and rows[id] then return { value = rows[id] } end
@@ -43,10 +42,8 @@ end
 
 describe("quest-xp: what a turn-in paid", function()
   it("journals the quest, its level, the player's level, Tauracle's figure and the reward the game reports", function()
-    -- Amongst the Ruins, 12/4 01:03:23: "Experience gained: 6550" at level 27.
     ns.Events:Dispatch("QUEST_TURNED_IN", 6921, 6550, 0)
     level = 26
-    -- Trial of the Sea Lion, 12/3 21:08:13: 440 at level 26.
     ns.Events:Dispatch("QUEST_TURNED_IN", 30, 440, 0)
     expect(entries("quest-xp")).to_equal({
       { subject = "6921", data = { id = 6921, level = 27, playerLevel = 27, predicted = 2750, actual = 6550 } },
@@ -55,7 +52,6 @@ describe("quest-xp: what a turn-in paid", function()
   end)
 
   it("still journals a quest no source has a row for, without a level or a prediction", function()
-    -- The Befouled Element 1918 paid 550 and has no QuestXP row.
     ns.Events:Dispatch("QUEST_TURNED_IN", 1918, 550, 0)
     local list = entries("quest-xp")
     expect(list[#list]).to_equal({ subject = "1918", data = { id = 1918, playerLevel = 26, actual = 550 } })
@@ -82,7 +78,6 @@ describe("quest-observed after login", function()
     objectives[6442] = { row("Wrathtail Head: 9/20", "item") }
     ns.Events:Dispatch("QUEST_LOG_UPDATE")
     expect(#entries("quest-observed")).to_equal(1)
-    -- Login: the quest's data is not cached yet, then the item's name is missing, then its type.
     loaded[6442] = false
     objectives[6442] = { row(": 9/20", "item") }
     ns.Events:Dispatch("QUEST_LOG_UPDATE")

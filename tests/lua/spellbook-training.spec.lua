@@ -15,7 +15,6 @@ local function names(list)
   return out
 end
 
--- Slot -> action, as ClientApi.ActionAt gives it.
 local function bars(slots)
   return function(slot) return slots[slot] end
 end
