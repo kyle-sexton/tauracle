@@ -8,23 +8,48 @@ export const SOURCE = 'wowhead-tooltip';
 export const TYPES = ['item', 'npc', 'object', 'quest', 'spell', 'zone'];
 export const tooltipUrl = (type, id) => `https://nether.wowhead.com/forever/tooltip/${type}/${id}`;
 
-const decode = (s) =>
-  s
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
+const ENTITIES = {
+  '&nbsp;': ' ',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&#039;': "'",
+  '&lt;': '<',
+  '&gt;': '>',
+  '&amp;': '&',
+};
+const decode = (s) => s.replace(/&(?:nbsp|quot|#0?39|lt|gt|amp);/g, (m) => ENTITIES[m]);
+
+function stripComments(html) {
+  let out = html;
+  let start = out.indexOf('<!--');
+  while (start !== -1) {
+    const close = out.indexOf('-->', start + 4);
+    const bangClose = out.indexOf('--!>', start + 4);
+    const hasBang = bangClose !== -1 && (close === -1 || bangClose < close);
+    const end = hasBang ? bangClose : close;
+    if (end === -1) {
+      out = out.slice(0, start);
+      break;
+    }
+    out = `${out.slice(0, start)}${out.slice(end + (hasBang ? 4 : 3))}`;
+    start = out.indexOf('<!--');
+  }
+  return out;
+}
+
+function stripTags(html) {
+  let text = stripComments(html).replace(/<br\s*\/?>|<\/?(?:td|th|tr|table|div)\b[^>]*>/gi, '\n');
+  let prev;
+  do {
+    prev = text;
+    text = text.replace(/<[^>]+>/g, '');
+  } while (text !== prev);
+  return text;
+}
 
 /** The tooltip's visible text, one line per row, cell, block or <br>. */
 const lines = (html) =>
-  decode(
-    html
-      .replace(/<!--.*?-->/g, '')
-      .replace(/<br\s*\/?>|<\/?(?:td|th|tr|table|div)\b[^>]*>/gi, '\n')
-      .replace(/<[^>]+>/g, ''),
-  )
+  decode(stripTags(html))
     .split('\n')
     .map((l) => l.replace(/\s+/g, ' ').trim())
     .filter(Boolean);

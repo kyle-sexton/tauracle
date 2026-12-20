@@ -21,7 +21,34 @@ function characterDirs(wtfRoot) {
   return out;
 }
 
-const state = (text, name) => new RegExp(`^${name}: (enabled|disabled)\\r?$`, 'm').exec(text)?.[1];
+function state(text, name) {
+  const enabled = `${name}: enabled`;
+  const disabled = `${name}: disabled`;
+  for (const raw of text.split('\n')) {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    if (line === enabled) return 'enabled';
+    if (line === disabled) return 'disabled';
+  }
+  return undefined;
+}
+
+function disableEnabledLine(text, name) {
+  const target = `${name}: enabled`;
+  let done = false;
+  return text
+    .split('\n')
+    .map((raw) => {
+      if (done) return raw;
+      const cr = raw.endsWith('\r') ? '\r' : '';
+      const line = cr ? raw.slice(0, -1) : raw;
+      if (line === target) {
+        done = true;
+        return `${name}: disabled${cr}`;
+      }
+      return raw;
+    })
+    .join('\n');
+}
 const label = (dir) => dir.split(/[\\/]/).pop();
 
 /** [{ character, enabled }]: the replaced addons each character still loads (no line counts as enabled). */
@@ -44,8 +71,7 @@ export function disableSources(wtfRoot, replaced, stamp) {
     let text = readFileSync(file, 'utf8');
     const eol = text.includes('\r\n') ? '\r\n' : '\n';
     for (const name of replaced) {
-      if (state(text, name))
-        text = text.replace(new RegExp(`^${name}: enabled(\\r?)$`, 'm'), `${name}: disabled$1`);
+      if (state(text, name)) text = disableEnabledLine(text, name);
       else text = `${text}${text.endsWith('\n') ? '' : eol}${name}: disabled${eol}`;
     }
     writeFileSync(file, text);

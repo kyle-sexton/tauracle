@@ -3,6 +3,13 @@ import { pathToFileURL } from 'node:url';
 
 const AUTO_UPDATE_TYPES = new Set(['version-update:semver-patch', 'version-update:semver-minor']);
 
+const ECOSYSTEM_ALIASES = {
+  'github-actions': 'github-actions',
+  github_actions: 'github-actions',
+  npm: 'npm',
+  npm_and_yarn: 'npm',
+};
+
 export const TRUSTED_PATTERNS = {
   'github-actions': [
     'actions/*',
@@ -26,7 +33,8 @@ const matchesPattern = (name, pattern) => {
 
 /** Evaluates Dependabot metadata inputs and returns { eligible, reason }. */
 export function evaluateDependabotUpdate({ packageEcosystem, updateType, dependencyNames }) {
-  const patterns = TRUSTED_PATTERNS[packageEcosystem];
+  const ecosystem = ECOSYSTEM_ALIASES[packageEcosystem];
+  const patterns = ecosystem ? TRUSTED_PATTERNS[ecosystem] : undefined;
   if (!patterns) {
     return {
       eligible: false,
@@ -52,7 +60,7 @@ export function evaluateDependabotUpdate({ packageEcosystem, updateType, depende
   }
   return {
     eligible: true,
-    reason: `trusted ${packageEcosystem} ${updateType}: ${names.join(', ')}`,
+    reason: `trusted ${ecosystem} ${updateType}: ${names.join(', ')}`,
   };
 }
 

@@ -105,16 +105,27 @@ export class NotFoundError extends Error {}
 
 const round = (n) => Number(n.toFixed(4));
 const pct = ([x, y], uiMapId) => ({ uiMapId, x: round(x / 100), y: round(y / 100) });
-const decode = (s) =>
-  s
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+const ENTITIES = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&#039;': "'",
+  '&lt;': '<',
+  '&gt;': '>',
+};
+const decode = (s) => s.replace(/&(?:nbsp|amp|quot|#0?39|lt|gt);/g, (m) => ENTITIES[m]);
+const stripTags = (html) => {
+  let text = html.replace(/<br\s*\/?>/gi, '\n');
+  let prev;
+  do {
+    prev = text;
+    text = text.replace(/<[^>]+>/g, '');
+  } while (text !== prev);
+  return text;
+};
 const plain = (html) =>
-  decode(html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))
+  decode(stripTags(html))
     .replace(/[ \t]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .trim();

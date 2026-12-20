@@ -83,6 +83,7 @@ export function callArgument(html, call) {
   return at < 0 ? null : jsonAt(html, at + call.length + 1);
 }
 
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const key = (name) => `(?:"${name}"|\\b${name})\\s*:\\s*`;
 
 /** Every listview of a page -> { <id>: { rows, note, truncated, totalCount } }; views whose data is not a literal or a `var` are skipped. */
@@ -115,8 +116,7 @@ export function listviews(html) {
     if (call[at] === '[') rows = looseJsonAt(call, at);
     else {
       const name = /^[A-Za-z_$][\w$]*/.exec(call.slice(at))?.[0];
-      const decl =
-        name && new RegExp(`\\bvar ${name.replace(/\$/g, '\\$')}\\s*=\\s*\\[`).exec(html);
+      const decl = name && new RegExp(`\\bvar ${escapeRegex(name)}\\s*=\\s*\\[`).exec(html);
       if (decl && /^[A-Za-z_$][\w$]*\s*[,}]/.test(call.slice(at)))
         rows = looseJsonAt(html, decl.index + decl[0].length - 1);
     }
