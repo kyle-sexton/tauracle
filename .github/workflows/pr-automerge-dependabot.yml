@@ -1,7 +1,7 @@
 name: automerge-dependabot
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] GitHub requires pull_request_target for Dependabot write token; only trusted base branch is checked out.
+  pull_request:
 
 permissions:
   contents: read
@@ -23,6 +23,7 @@ jobs:
       - name: Check out base branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.base_ref }}
           persist-credentials: false
 
       - name: Set up Node
