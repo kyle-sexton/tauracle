@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-19",
+  "asOf": "2026-12-21",
   "class": "WARLOCK",
   "spec": "Demonology",
   "sources": [
@@ -73,8 +73,8 @@
   "statPriority": [
     {"stat": "Spell Power", "note": "Ranked first. S6 recommends general Spell Power over single-school damage because Demonology uses Fire (Searing Pain) and Shadow spells. Pets inherit stats from the warlock.", "source": "S4,S6,S1"},
     {"stat": "Wand DPS (until level 30)", "note": "S4 ranks it second until Drain Life takes over at 30.", "source": "S4"},
-    {"stat": "Hit", "note": "This build takes Suppression 4/5 at levels 10-13, which covers same-level mobs. S6 takes Suppression only at 41-44 (4% hit at 44) and calls hit useful but uncommon on early gear.", "source": "S2,S6"},
-    {"stat": "Critical Strike", "note": "S6: Pandemic (levels 52-54) raises the crit damage bonus of Corruption, Bane of Agony and drains, and Malevolence (56-60) adds up to 5% Shadow crit chance; keep putting Spell Power first.", "source": "S6"},
+    {"stat": "Hit", "note": "This build takes Suppression 4/5 at levels 10-13, which covers same-level mobs. S6 calls hit useful but uncommon on early gear.", "source": "S2,S6"},
+    {"stat": "Critical Strike", "note": "S6: Pandemic (52-54) raises the crit damage bonus of Corruption, Bane of Agony and drains, and Malevolence (56-60) adds up to 5% Shadow crit chance; keep prioritizing Spell Power while leveling.", "source": "S6"},
     {"stat": "Intellect / Stamina", "note": "Mana and health; health pays for Life Tap and Health Funnel, and demons scale off your stats.", "source": "S6,S4"},
     {"stat": "Spirit", "note": "Life Tap scales with Spirit; Demonic Energies passes Life Tap mana to the demon. Take it after offensive stats.", "source": "S6,S4"}
   ],
@@ -86,7 +86,7 @@
   "armor": ["Cloth"],
   "armorNote": {"text": "Cloth only. S2 calls the Warlock 'VERY tanky for a cloth-wearer'; Tailoring crafts most of the best leveling gear.", "source": "S2,S1,S4"},
   "weapons": [
-    {"type": "Wands", "note": "Known by default. Main early damage at no mana cost: Lesser Magic Wand (5) and Greater Magic Wand (13) from Enchanting, Gravestone Scepter (Blackfathom Villainy quest), later Wand of Mana Concentration, Necrotic Wand, White Obsidian Wand, Peacekeeper Wand, Wand of Biting Cold.", "source": "S4,S2,S1"},
+    {"type": "Wands", "note": "Known by default. Main early damage at no mana cost: Lesser Magic Wand (5) and Greater Magic Wand (13) from Enchanting, Gravestone Scepter (Blackfathom Villainy quest), later Wand of Mana Concentration, Dancing Flame (Horde quest reward, 26), Necrotic Wand, White Obsidian Wand, Peacekeeper Wand, Wand of Biting Cold.", "source": "S4,S2,S1"},
     {"type": "Staves", "note": "S2 recommends a staff (a one-hander needs an off-hand). Trainers: Ilyenia Moonfire (Darnassus) or Woo Ping (Stormwind); Hanashi or Sayoc (Orgrimmar) or Ansekhwa (Thunder Bluff). Staff of Soran'ruk comes from the level 20 Warlock quest.", "source": "S4,S2"},
     {"type": "Daggers", "note": "Known by default. Use a one-hander plus off-hand only when it gives more Spell Power.", "source": "S4,S2"},
     {"type": "One-Handed Swords", "note": "Trainable from Woo Ping (Stormwind) or Archibald (Undercity); train it only when you find a weapon you want.", "source": "S4"}
@@ -97,7 +97,7 @@
     {"text": "Soul Link sends 30% of the damage you take to your demon and both deal 3% more damage; reapply it after replacing the demon. Fel Domination with Master Summoner gets a new demon out almost instantly if yours dies.", "source": "S5,S4,S6"},
     {"text": "Demonic Sacrifice buffs (2 hours): Imp +15% Shadow damage, Voidwalker 2% mana every 4 s, Succubus/Incubus +15% Fire damage, Felhunter 3% health every 4 s. Demonic Pact stops a different summon from cancelling it; resummoning the sacrificed demon still cancels it.", "source": "S5,S6"},
     {"text": "Mobalytics says Demonology has the best survivability in the game, with Soul Link, Demonic Sacrifice, Demonic Knowledge and Master Demonologist as its key talents.", "source": "S1"},
-    {"text": "Demons: Imp at 1, Voidwalker class quest at 10, Succubus/Incubus at 20, Felhunter at 30, Felsteed at 40. Imp performs much better as Demonology (Demonic Energies, Improved Imp, Unholy Power) but dies easily when tanking.", "source": "S4,S1"},
+    {"text": "Demons: Imp at 1, Voidwalker class quest at 10, Succubus/Incubus at 20, Felhunter at 30, Felsteed at 40. Imp performs much better as Demonology (Demonic Energies, Improved Imp, Unholy Power) but dies easily when tanking. S4, S1 and S6 level with the Succubus/Incubus from 20; S6 switches to the Voidwalker for tough elites and group quests.", "source": "S4,S1,S6"},
     {"text": "Curses were split into Banes (damage) and Curses (utility); one of each fits on a target. Ritual of Summoning is the only way to summon players in Forever.", "source": "S4,S2"}
   ],
   "disagreements": [
@@ -105,15 +105,13 @@
       "S2 (written build): Suppression 4 first, Demonology to 31 by level 44 (Demonic Pact at 44), then 20 Affliction points.",
       "S2 (talent embed, decoded with S3): same final 31/20 split but Demonic Energies before Fel Vitality, Demonic Embrace 2 at 26-27, Fel Domination at 28, Decimation 2 at 32-33 and no Demonic Aegis, and Demonic Pact at 43 before Master Demonologist 5. Fel Domination at 28 (14 Demonology points, row needs 15) and Demonic Pact at 43 (29 points, needs 30) cannot be placed at those levels, so the embed order was not used.",
       "S4: level with the Affliction build to 26, respec at 27 into Unholy Power 5, Demonic Energies 2, Fel Vitality 3, Master Summoner 2, Improved Sayaad 3, Demonic Brand 3; then Demonic Sacrifice, Soul Link, Demonic Knowledge 3, Demonic Embrace 1, Fel Domination, Master Demonologist 5, Demonic Pact at 40; then 20 Affliction (Improved Corruption 5, Improved Life Tap 2, Suppression 5, Improved Drains 3, Pandemic 3, Malevolence 2). S4 also allows a no-respec path with Demonic Brand at 25-27.",
-      "S6: no respec, Demonology first: Unholy Power 5 (10-14), Demonic Energies 2 (15-16), Demonic Brand 3 (25-27), Fel Domination at 28, Demonic Sacrifice at 29 (not used until Demonic Pact), Soul Link at 30, Demonic Pact at 40, then Suppression 4 (41-44), Improved Life Tap 2 (45-46), Improved Corruption 5 (47-51), Pandemic 3 (52-54), Improved Bane of Agony 1 at 55 and Malevolence 5 (56-60); 31 Demonology / 20 Affliction."]},
-    {"topic": "Demonic Sacrifice target", "sides": ["S2: sacrifice the Imp (Shadow damage) when the Voidwalker tanks, otherwise the Succubus.", "S4: at 40 sacrifice the Imp for Burning Shadow, then summon the Sayaad.", "S6: from Demonic Pact at 40, sacrifice the Felhunter solo (3% health every 4 s) or the Imp in dungeons, then summon the Succubus or Incubus."]},
-    {"topic": "Which demon to level with", "sides": ["S4 and S1: the Sayaad (Succubus/Incubus) from level 20.", "S6: the Succubus or Incubus for most quests from 20, but switch to the Voidwalker for difficult elites or group quests; S6 no longer takes Improved Voidwalker."]}
-  ],
+      "S6: no respec, Demonology first: Unholy Power 5 (10-14), Demonic Energies 2 (15-16), Demonic Brand 3 (25-27), Demonic Sacrifice at 29, Soul Link at 30, Demonic Pact at 40, then Suppression 4 (41-44), Improved Life Tap 2 (45-46), Improved Corruption 5 (47-51), Pandemic 3 (52-54), Improved Bane of Agony 1 at 55 and Malevolence 5 (56-60); 31 Demonology / 20 Affliction."]},
+    {"topic": "Demonic Sacrifice target", "sides": ["S2: sacrifice the Imp (Shadow damage) when the Voidwalker tanks, otherwise the Succubus.", "S4: at 40 sacrifice the Imp for Burning Shadow, then summon the Sayaad.", "S6: solo, sacrifice the Felhunter for 3% health every 4 s; Imp in dungeons."]}  ],
   "gaps": [
     {"text": "S1's Demonology tabs ('Demonology 1-60' and 'Demonology Respec LV 26') were not in the captured page text; only its Affliction build rendered.", "source": null},
     {"text": "S2's prose does not state the Demonic Aegis point count; it is derived from the 'from level 29' Demonic Brand timing (see talentNotes).", "source": null},
     {"text": "S4's talent calculator links encode only the final build, not the order; S4's respec build cannot be expressed as a single 10-60 order and is recorded as a disagreement.", "source": null},
-    {"text": "S6's level slider shows only the level-10 state in the captured text; its prose does not say where the 17 Demonology points at levels 17-24 and 31-39 go (Fel Domination at 28 needs Master Summoner 2, so those 2 points fall in 17-24).", "source": null},
+    {"text": "S6's level slider shows only the level-10 state in the captured text; its Demonology points at levels 17-24, 28 and 31-39 are not named in prose (it names Unholy Power 10-14, Demonic Energies 15-16, Demonic Brand 25-27, Demonic Sacrifice 29, Soul Link 30, Demonic Pact 40 and every Affliction point from 41 to 60).", "source": null},
     {"text": "No Forever source gives numeric stat weights for Warlock.", "source": null}
   ]
 }

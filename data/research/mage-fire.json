@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-14",
+  "asOf": "2026-12-21",
   "class": "MAGE",
   "spec": "Fire",
   "sources": [
@@ -7,7 +7,7 @@
       "id": "S1",
       "title": "Mobalytics - WoW Forever Mage Leveling Guide (Level 1-60) (by Asuna_qt); the page scrape holds only its Arcane Leveling 1-60 path and the full talent grid with max ranks",
       "url": "https://mobalytics.gg/wow-forever/classes/mage-leveling-guide",
-      "published": "2026-12-04 (updated)",
+      "published": "2026-12-17 (updated)",
       "forever": true
     },
     {

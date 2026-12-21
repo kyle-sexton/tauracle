@@ -1,9 +1,9 @@
 {
-  "asOf": "2026-12-19",
+  "asOf": "2026-12-21",
   "class": "DRUID",
   "spec": "Feral (Damage)",
   "sources": [
-    {"id": "S1", "title": "Mobalytics - Druid Leveling Guide (Level 1-60), WoW Forever (by yumytv)", "url": "https://mobalytics.gg/wow-forever/classes/druid-leveling-guide", "published": "2026-12-04 (updated)", "forever": true},
+    {"id": "S1", "title": "Mobalytics - Druid Leveling Guide (Level 1-60), WoW Forever (by yumytv)", "url": "https://mobalytics.gg/wow-forever/classes/druid-leveling-guide", "published": "2026-12-17 (updated)", "forever": true},
     {"id": "S2", "title": "Mobalytics - Druid Talent Tree Calculator, WoW Forever", "url": "https://mobalytics.gg/wow-forever/druid-talent-calculator", "published": "not shown", "forever": true},
     {"id": "S3", "title": "Icy Veins - WoW Forever Feral Druid Leveling Guide (by Meyra)", "url": "https://www.icy-veins.com/wow-forever/feral-druid-leveling", "published": "2026-12-16 (updated)", "forever": true},
     {"id": "S4", "title": "Icy Veins - Forever Feral Druid Stat Priority", "url": "https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-stat-priority", "published": "2026-11-04 (updated)", "forever": true},
