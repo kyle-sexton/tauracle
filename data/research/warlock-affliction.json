@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-19",
+  "asOf": "2026-12-21",
   "class": "WARLOCK",
   "spec": "Affliction",
   "sources": [
@@ -88,7 +88,7 @@
   "armor": ["Cloth"],
   "armorNote": {"text": "Cloth only. S2 calls the Warlock 'VERY tanky for a cloth-wearer'; Tailoring crafts most of the best leveling gear, including soulbound Shadow damage cloth pieces only the tailor can wear.", "source": "S2,S1,S4"},
   "weapons": [
-    {"type": "Wands", "note": "Known by default. The most important early weapon: no mana cost while DoTs and the demon keep working. Lesser Magic Wand at 5 and Greater Magic Wand at 13 (Enchanting), Gravestone Scepter (Blackfathom Villainy quest, about 18-22); later upgrades include Wand of Mana Concentration (27), Necrotic Wand (30), White Obsidian Wand (39), Peacekeeper Wand (43), Wand of Biting Cold (51).", "source": "S4,S2,S1"},
+    {"type": "Wands", "note": "Known by default. The most important early weapon: no mana cost while DoTs and the demon keep working. Lesser Magic Wand at 5 and Greater Magic Wand at 13 (Enchanting), Gravestone Scepter (Blackfathom Villainy quest, about 18-22); later upgrades include Wand of Mana Concentration (27), Dancing Flame (Horde quest reward, 26), Necrotic Wand (30), White Obsidian Wand (39), Peacekeeper Wand (43), Wand of Biting Cold (51).", "source": "S4,S2,S1"},
     {"type": "Staves", "note": "S2 recommends a staff over a one-hander, since a one-hander needs an off-hand. Trainers: Ilyenia Moonfire (Darnassus) or Woo Ping (Stormwind); Hanashi or Sayoc (Orgrimmar) or Ansekhwa (Thunder Bluff). Leveling staves named: Staff of Soran'ruk (level 20 Warlock quest), Staff of the Shade (rare Razorfen Kraul drop, strong for Affliction from 22), Rod of the Sleepwalker, Hydrocane, Illusionary Rod, Greatstaff of the Necrokhans, Zum'rah's Vexing Cane, Soul Harvester (level 50 Warlock quest).", "source": "S4,S2"},
     {"type": "Daggers", "note": "Known by default. Take a one-hander plus off-hand only when it gives more Spell Power than your staff.", "source": "S4,S2"},
     {"type": "One-Handed Swords", "note": "Trainable from Woo Ping (Stormwind) or Archibald (Undercity). Train it only when you find a weapon you want; Humans no longer need swords for Ruthless (1% crit with any weapon).", "source": "S4"}

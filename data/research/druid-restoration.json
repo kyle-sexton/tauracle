@@ -1,11 +1,11 @@
 {
-  "asOf": "2026-12-19",
+  "asOf": "2026-12-21",
   "class": "DRUID",
   "spec": "Restoration",
   "sources": [
     {"id": "S1", "title": "Kami Labs - Restoration Druid Levelling Build (Level 10-60), order credited to the Icy Veins levelling guide", "url": "https://kami-labs.fr/en/wow-forever/build-druide-restauration-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
     {"id": "S2", "title": "Icy Veins - WoW Forever Restoration Druid Leveling Guide (by Voulk)", "url": "https://www.icy-veins.com/wow-forever/restoration-druid-leveling", "published": "2026-11-04 (updated)", "forever": true},
-    {"id": "S3", "title": "Mobalytics - WoW Forever Restoration Druid Guide (by Ruse_Cruize), Leveling Path", "url": "https://mobalytics.gg/wow-forever/classes/restoration-druid-guide", "published": "2026-12-04 (updated)", "forever": true},
+    {"id": "S3", "title": "Mobalytics - WoW Forever Restoration Druid Guide (by Ruse_Cruize), Leveling Path", "url": "https://mobalytics.gg/wow-forever/classes/restoration-druid-guide", "published": "2026-12-17 (updated)", "forever": true},
     {"id": "S4", "title": "Method - WoW Forever Druid Leveling Guide & Talents (by Birra); its talent data file ForeverTalentsData-1.60.1-2nov.json supplied trees, rows and max ranks", "url": "https://www.method.gg/wow-forever/wow-forever-druid-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S5", "title": "Warcraft Tavern - Druid Guide: Talent Builds, Races, Forms & Changes (as read for druid-feral.json)", "url": "https://www.warcrafttavern.com/forever/guides/druid/", "published": "not shown (page sidebar dated 2026-11-17)", "forever": true},
     {"id": "S6", "title": "Blizzard forums - WoW Forever Beta Development Notes, updated November 2 (as read for druid-feral.json)", "url": "https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes/2360696/9", "published": "2026-11-02", "forever": true},
@@ -102,7 +102,7 @@
     {"text": "S3's healing priority at max level: Wild Growth on 3+ targets, Tranquility, Regrowth (keep on the tank), Swiftmend, Rejuvenation, Healing Touch last.", "source": "S3"},
     {"text": "Milestones: 10 Bear Form; 20 Cat Form and Omen of Clarity; 25 Legacy Systems; 30 Travel Form; 40 Wild Growth possible and Innervate.", "source": "S2"},
     {"text": "Leveling tips: carry lots of water; rest at campfires hourly; log out in rested areas; do every dungeon once for its quests; get the Cozy Sleeping Bag quest at 14 for a stacking XP buff; split multi-mob pulls with Entangling Roots.", "source": "S2"},
-    {"text": "Professions: Skinning with Leatherworking (Camp Tent rested XP), or Herbalism with Alchemy for mana potions; First Aid as secondary. S1 picks Tailoring with Herbalism first (with leather, Tailoring covers all 9 crafted pieces of its selection) and Leatherworking with Skinning second.", "source": "S2,S1"},
+    {"text": "Professions: Skinning with Leatherworking (Camp Tent rested XP), or Herbalism with Alchemy for mana potions; First Aid as secondary.", "source": "S2,S1"},
     {"text": "Early items: Idol of Shifting Tides (Aquatic Form chain, 16+); Seal of Sylvanas (Horde, 'Arugal Must Die', Shadowfang Keep); Seal of Wrynn (Alliance, 'An Audience with the King', needs The Stockade); Ephemeral Choker (Hall of Thanes).", "source": "S2"}
   ],
   "disagreements": [

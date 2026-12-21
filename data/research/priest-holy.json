@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-16",
+  "asOf": "2026-12-21",
   "class": "PRIEST",
   "spec": "Holy",
   "sources": [
@@ -21,7 +21,7 @@
       "id": "S3",
       "title": "Mobalytics - WoW Forever Priest Leveling Guide (Level 1-60), Shadow (by Twicks); its calculator also shows all three trees with max ranks",
       "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide",
-      "published": "2026-12-04 (updated; first published 2026-10-21)",
+      "published": "2026-12-17 (updated; first published 2026-10-21)",
       "forever": true
     },
     {
@@ -42,7 +42,7 @@
       "id": "S6",
       "title": "Mobalytics - WoW Forever Priest Leveling Guide by Yumytv (Discipline 1-39, Shadow 40+)",
       "url": "https://mobalytics.gg/wow-forever/classes/priest-leveling-guide-yumytv",
-      "published": "2026-12-04 (updated)",
+      "published": "2026-12-17 (updated)",
       "forever": true
     }
   ],

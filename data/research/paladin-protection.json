@@ -1,11 +1,11 @@
 {
-  "asOf": "2026-12-16",
+  "asOf": "2026-12-21",
   "class": "PALADIN",
   "spec": "Protection",
   "sources": [
     {"id": "S1", "title": "Icy Veins - WoW Forever Protection Paladin Leveling Guide", "url": "https://www.icy-veins.com/wow-forever/protection-paladin-leveling", "published": "2026-11-16 (updated)", "forever": true},
     {"id": "S2", "title": "Kami Labs - Protection Paladin Levelling Build (Level 10-60); talents and order taken from the Icy Veins leveling guide", "url": "https://kami-labs.fr/en/wow-forever/build-paladin-protection-leveling-wow-forever/", "published": "2026-11-12", "forever": true},
-    {"id": "S3", "title": "Mobalytics - WoW Forever Paladin Leveling Guide (talent calculator with all three trees and max ranks)", "url": "https://mobalytics.gg/wow-forever/classes/paladin-leveling-guide", "published": "2026-12-04 (updated)", "forever": true},
+    {"id": "S3", "title": "Mobalytics - WoW Forever Paladin Leveling Guide (talent calculator with all three trees and max ranks)", "url": "https://mobalytics.gg/wow-forever/classes/paladin-leveling-guide", "published": "2026-12-17 (updated)", "forever": true},
     {"id": "S4", "title": "Method - WoW Forever Paladin Leveling Guide & Talents", "url": "https://www.method.gg/wow-forever/wow-forever-paladin-leveling-guide-and-talents", "published": "2026-11-14 (updated)", "forever": true},
     {"id": "S5", "title": "Warcraft Tavern - Paladin Leveling Guide (builds written for the level-30 beta cap)", "url": "https://www.warcrafttavern.com/forever/guides/paladin-leveling/", "published": "not shown", "forever": true},
     {"id": "S6", "title": "Zockify - WoW Forever Paladin Leveling Guide", "url": "https://www.zockify.com/forever/paladin/leveling/", "published": "2026-11-24 (updated)", "forever": true},
