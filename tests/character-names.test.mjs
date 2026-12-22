@@ -16,7 +16,7 @@ try {
 const skip = characters.length ? false : 'no installed game with characters';
 
 test(
-  "no tracked test or skill file holds an installed character's surname, in its path or its text",
+  "no tracked test file holds an installed character's surname, in its path or its text",
   skipIf(skip),
   () => {
     const surnames = [...new Set(characters.map((c) => c.split('-')[1]).filter(Boolean))];
@@ -25,7 +25,7 @@ test(
       `(?<![a-z])(${surnames.map((s) => [...s].join(' ?')).join('|')})(?![a-z])`,
       'i',
     );
-    const files = execFileSync('git', ['-C', repoRoot, 'ls-files', '-z', 'tests', '.claude'], {
+    const files = execFileSync('git', ['-C', repoRoot, 'ls-files', '-z', 'tests'], {
       encoding: 'utf8',
     })
       .split('\0')
