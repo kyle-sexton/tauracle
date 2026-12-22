@@ -24,6 +24,26 @@ test('preserves Lua spec directives, LuaDoc, opening headers, URL invariants, an
   );
 });
 
+test('allows selene directives, and still flags prose that opens with the name of the tool', () => {
+  const lua = [
+    'local x = 1',
+    '--# selene: allow(unused_variable)',
+    '-- selene: allow(shadowing) required by the callback signature',
+    '-- selene complains about the next line',
+    '-- selene: this rule is too strict',
+  ].join('\n');
+  const findings = lintSource('addon/Tauracle/sample.lua', lua, {
+    addedLines: new Set([2, 3, 4, 5]),
+  });
+  assert.deepEqual(
+    findings.map((f) => [f.line, f.rule]),
+    [
+      [4, 'added-inline-comment'],
+      [5, 'added-inline-comment'],
+    ],
+  );
+});
+
 test('flags section dividers, provenance residue, and newly added inline narration', () => {
   const js = [
     '// Opening header.',

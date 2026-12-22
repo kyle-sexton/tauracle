@@ -8,7 +8,7 @@ local OPT, KNOWN = __options or {}, __known or {}
 local Pace, Threat = ns.RoutePace, ns.Threat
 local WALK, FLY_FROM = ns.Facade.Route.WALK_SPEED, ns.Facade.Route.FLY_FROM
 Flights.ready = true
-bit = bit or { band = function(a, b) return math.tointeger(a) & math.tointeger(b) end }
+bit = bit or { band = E.band }
 
 local function yards(a, b) return E.yards(a, b) end
 
@@ -340,34 +340,19 @@ local function run(spec)
   end
 
   local lastKey, repeats = nil, 0
-  while S.level < spec.to and out.iterations < 30000 do
-    out.iterations = out.iterations + 1
-    ctx.level, ctx.uiMapId = S.level, zone or spec.startMap
-    if here then ctx.x, ctx.y = api.WorldToMap(here.inst, here.x, here.y, zone) end
-    if OPT.holds then E.log.level = S.level end
-    local list = steps or source:StepsFor(ctx)
-    local step = Port.Current(list, ctx, state)
-    if not step then
-      out.ended = out.ended or S.level
-      if not own and not OPT.logLimit then
-        grindTo({ level = spec.to })
-        break
-      end
-      grindTo({ level = S.level + 1 })
-      goto continue
-    end
+  local function playStep(step)
     local e
     for _, x in ipairs(step.elements) do
       local st = Port.Element(x, ctx, state)
       if st == "open" or (st == "unfinished" and not x.skipIfIncomplete) then e = x break end
     end
-    if not e then break end
+    if not e then return false end
     local key = tostring(step.id) .. ":" .. e.kind .. ":" .. tostring(e.questId) .. ":" .. tostring(e.objective)
     repeats = key == lastKey and repeats + 1 or 0
     lastKey = key
     if repeats > 3 then
       out.stuck = key
-      break
+      return false
     end
     local q, info = e.questId, e.questId and E.info(e.questId)
     local places = stepPlaces(step)
@@ -406,7 +391,25 @@ local function run(spec)
     out.trace[#out.trace + 1] = { step = step.id, kind = e.kind, questId = q, level = S.level, zone = zone,
       travel = math.floor(spent.travel), work = math.floor(spent.work + spent.grindSeconds) }
     spent.travel, spent.work, spent.grindSeconds = 0, 0, 0
-    ::continue::
+    return true
+  end
+  while S.level < spec.to and out.iterations < 30000 do
+    out.iterations = out.iterations + 1
+    ctx.level, ctx.uiMapId = S.level, zone or spec.startMap
+    if here then ctx.x, ctx.y = api.WorldToMap(here.inst, here.x, here.y, zone) end
+    if OPT.holds then E.log.level = S.level end
+    local list = steps or source:StepsFor(ctx)
+    local step = Port.Current(list, ctx, state)
+    if step then
+      if not playStep(step) then break end
+    else
+      out.ended = out.ended or S.level
+      if not own and not OPT.logLimit then
+        grindTo({ level = spec.to })
+        break
+      end
+      grindTo({ level = S.level + 1 })
+    end
   end
   out.level, out.into = S.level, S.into
   out.orphans = {}
