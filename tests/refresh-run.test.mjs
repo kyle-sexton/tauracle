@@ -203,6 +203,7 @@ function sandbox(t, options = {}) {
         args,
         cwd: opts.cwd,
         env: opts.env,
+        timeout: opts.timeout,
         head: state.out['git symbolic-ref'].trim(),
       });
       const added = step.match(/^git worktree add -b \S+ (\S+) /);
@@ -421,6 +422,7 @@ test('a really changed page runs claude once with the filled prompt; the runner 
   assert.ok(prompt.includes('research: druid-feral.json'));
   assert.ok(!prompt.includes('method.gg'), 'an unchanged page is not in the prompt');
   assert.ok(!/\{\{\w+\}\}/.test(prompt), 'every placeholder is filled');
+  assert.ok(prompt.includes(stoppedAfter(claude)), 'the prompt states the limit the runner sets');
   assert.deepEqual(readLedger(ctx.ledgerPath).pendingResearch, []);
 });
 
@@ -1567,6 +1569,7 @@ function manyPages(t, opts) {
   write(s.ctx.ledgerPath, { pendingResearch: PAGES });
   return s;
 }
+const stoppedAfter = ({ timeout }) => `You are stopped ${timeout / 60000} minutes after your start`;
 const ran = (calls, step) => calls.filter((c) => c.step === step);
 const committedFiles = (calls) =>
   calls
@@ -1601,6 +1604,8 @@ test('claude gets the failing tests of its edits and repairs them, and the files
   const { code } = await runRefresh(deps);
   assert.equal(code, 0, 'a failure claude repaired is no failure of the run');
   assert.equal(prompts.length, 2);
+  for (const [i, claude] of ran(calls, 'claude').entries())
+    assert.ok(prompts[i].includes(stoppedAfter(claude)), 'each start is told its own limit');
   assert.doesNotMatch(prompts[0], /has a talent order/);
   assert.match(
     prompts[1],
@@ -1843,6 +1848,7 @@ test('a build that fails its tests gets a repair on a branch of its own, tested 
   const prompt = readFileSync(join(at, '.work', 'repair-prompt.md'), 'utf8');
   assert.match(prompt, /- the Horde route has no far step/);
   assert.ok(!/\{\{\w+\}\}/.test(prompt), 'every placeholder is filled');
+  assert.ok(prompt.includes(stoppedAfter(claude)), 'the prompt states the limit the runner sets');
   assert.match(prompt, /- tests\/route\.test\.mjs:12\n/);
   assert.doesNotMatch(
     prompt,
@@ -2038,10 +2044,9 @@ test('a repair lands once a second claude, shown the diff and every changed file
     readFileSync(join(`${worktree}-repair`, '.work', 'repair.diff'), 'utf8'),
     '-  assert.equal(x, 5);\n',
   );
-  assert.match(
-    readFileSync(join(`${worktree}-repair`, '.work', 'review-prompt.md'), 'utf8'),
-    /- tests\/route\.test\.mjs\n- tools\/route\.mjs\n/,
-  );
+  const prompt = readFileSync(join(`${worktree}-repair`, '.work', 'review-prompt.md'), 'utf8');
+  assert.match(prompt, /- tests\/route\.test\.mjs\n- tools\/route\.mjs\n/);
+  assert.ok(prompt.includes(stoppedAfter(review)), 'the prompt states the limit the runner sets');
   assert.match(
     alertOf(calls),
     /judged it sound: the store has 6 It changes tests; look at them: tests\/route\.test\.mjs\./,

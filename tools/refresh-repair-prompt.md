@@ -3,6 +3,10 @@
 `tools/refresh-run.mjs` started you because {{what}} fails. Nobody is watching: fix the cause, commit, then stop. Do
 not ask questions; when you cannot fix it, write why in your final message and stop.
 
+You are stopped {{minutes}} minutes after your start; `node -p "new Date()"` shows the time. A full `npm test` takes
+about 12 of them, so test with single files until the fix holds. Leave the `timeout` of the Bash call that runs
+`npm test` unset: the default is long enough, and 10 minutes is not.
+
 You work in a worktree of your own, on its own branch, with a copy of tonight's data (`data/forever`, `data/quests`,
 `data/live`) and of the last good build (`addon/Tauracle_*`). `AGENTS.md` says how the repository works; follow it.
 

@@ -163,8 +163,8 @@ export const reviewArgs = (promptPath, extra = []) =>
 
 const SECRET = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_KEY/i;
 const CLAUDE_LOGIN = /^(ANTHROPIC|CLAUDE)_/;
-/** npm test takes minutes on the built checkout; a command at its time limit is stopped, never left running behind. */
-const SHELL_LIMIT_MS = String(15 * 60000);
+/** npm test takes about 12 minutes on the built checkout; a command at its time limit is stopped, never left running behind. */
+const SHELL_LIMIT_MS = String(25 * 60000);
 
 /** The environment of a claude session: this process's without its secrets (claude keeps its own login, its commands do
  *  not get it), with git and gh unable to log in to GitHub: no credential helper, and a token that is none. */
@@ -238,7 +238,7 @@ export const fill = (template, given) =>
 /** The research prompt with this run's values filled in; `failures` is what the runner found wrong in earlier edits. */
 export function fillPrompt(
   template,
-  { repo, date, pages, cacheRoot, failures = 'none: this is the first start.' },
+  { repo, date, minutes, pages, cacheRoot, failures = 'none: this is the first start.' },
 ) {
   const list = pages
     .map((p) => {
@@ -246,5 +246,5 @@ export function fillPrompt(
       return `- ${p.url}\n  cached: ${slashes(join(cacheRoot, host, name))}\n  research: ${p.files.map((f) => basename(f)).join(', ')}`;
     })
     .join('\n');
-  return fill(template, { repo: slashes(repo), date, pages: list, failures });
+  return fill(template, { repo: slashes(repo), date, minutes, pages: list, failures });
 }
