@@ -19,7 +19,8 @@
 // makes no request and keeps its last record (or, without one, its cached body); an id the list now shows changed,
 // and an id never read (new, or failed before), is fetched. The done line counts skipped-unchanged, checked (known ids
 // re-checked) and new. Takes the shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
-import { existsSync, readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from '../config.mjs';
@@ -28,7 +29,7 @@ import { fetchPage, hostLimits, liveOptions, rawBody } from '../web.mjs';
 import { clientBuild } from './build.mjs';
 import { withRunLock } from './lib/runlock.mjs';
 import { SOURCE, TYPES, toRecord, tooltipUrl, withBackoff } from './lib/tooltip.mjs';
-import { jsonlText, missingOf, readJson, readJsonl, writeAtomic } from './lib/wowhead.mjs';
+import { jsonlText, missingOf, readJson, readJsonl } from './lib/wowhead.mjs';
 
 export const STATE_EVERY = 50;
 /** Least ms between two mid-run state writes. */
@@ -39,6 +40,18 @@ export const PROGRESS_EVERY = 500;
 const HOST = 'nether.wowhead.com';
 const VIA = ['reused', 'cache', 'not-modified', 'plain'];
 const DAY_MS = 86400000;
+
+function writeAtomic(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  writeFileSync(tmp, text);
+  try {
+    renameSync(tmp, path);
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    throw error;
+  }
+}
 
 /** The tools/web.mjs cache folders of this source under data/forever. */
 export const tooltipCache = (forever) => ({

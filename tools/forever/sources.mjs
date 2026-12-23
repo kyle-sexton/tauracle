@@ -1,8 +1,16 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from '../config.mjs';
-import { liveOptions, writeAtomic } from '../web.mjs';
+import { liveOptions } from '../web.mjs';
 import { formatAgainst, totals } from './accuracy.mjs';
 import { tocMetadata } from './extract/lib.mjs';
 import { badLines } from './lib/jsonl.mjs';
@@ -58,6 +66,11 @@ export const NO_FACTS = Object.freeze([
 
 const readJson = (path, fallback) =>
   existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
+function writeAtomic(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(`${path}.tmp`, text);
+  renameSync(`${path}.tmp`, path);
+}
 
 /** { <folder>: { version, curse } } of every addon under `addonsDir` by its TOC (the Forever one first). */
 export function installedAddons(addonsDir) {
