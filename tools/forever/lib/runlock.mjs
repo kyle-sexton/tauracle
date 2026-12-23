@@ -11,15 +11,7 @@
 //
 // A blocked runner logs `skipped: another run holds the lock (pid N, since T)` and exits 0 (blockedLine).
 import { execFileSync } from 'node:child_process';
-import {
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { repoRoot } from '../../config.mjs';
 
@@ -113,7 +105,7 @@ export function takeSharedLock(options = {}) {
   } = options;
   const inheritedFrom = Number(env[LOCK_ENV]);
   if (inheritedFrom) {
-    const holder = existsSync(path) ? readHolder(path) : null;
+    const holder = readHolder(path);
     if (holder?.pid === inheritedFrom && pidAlive(inheritedFrom))
       return { ok: true, inherited: true, holder, release: () => {} };
   }
@@ -141,9 +133,8 @@ export function takeSharedLock(options = {}) {
         holder: { pid: runners[0].pid, since: runners[0].since, cmd: runners[0].cmd },
       };
     try {
-      const fd = openSync(path, 'wx');
-      writeFileSync(fd, `${JSON.stringify({ pid, startedAt: now().toISOString(), argv })}\n`);
-      closeSync(fd);
+      const text = `${JSON.stringify({ pid, startedAt: now().toISOString(), argv })}\n`;
+      writeFileSync(path, text, { flag: 'wx' });
     } catch (error) {
       if (error.code === 'EEXIST') continue;
       throw error;

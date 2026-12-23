@@ -64,6 +64,8 @@ export const LIMITS = {
 };
 const DAY_MS = 86400000;
 
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
 /** The limits every caller uses: tauracle.config.json `webLimits` over LIMITS, `hosts` merged per host. */
 export const webLimits = (config = {}) => ({
   ...LIMITS,
@@ -210,7 +212,7 @@ async function withFileLock(ledgerPath, body) {
       if (error.code !== 'EEXIST') throw error;
       if (Date.now() - statSync(lock).mtimeMs > 60000) rmSync(lock, { force: true });
       if (tries > 200) throw new Error(`could not take ${lock}`);
-      await new Promise((r) => setTimeout(r, 25));
+      await pause(25);
     }
   }
   try {
@@ -281,7 +283,7 @@ async function reserveCredit({ ledgerPath, now, remainingCredits, budget, limits
  */
 export function createLimiter(
   { concurrency = 1, minIntervalMs = 0 } = {},
-  { clock = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {},
+  { clock = Date.now, sleep = pause } = {},
 ) {
   let active = 0;
   let nextStart = -Infinity;
@@ -396,7 +398,7 @@ export async function fetchPage(url, opts) {
       failure: { at: now().toISOString(), ...f },
     }));
   const retries = opts.retries ?? RETRY.delaysMs.length;
-  const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const sleep = opts.sleep ?? pause;
   const log = opts.log ?? (() => {});
   /** Waits before retry number attempt + 1 and resolves true, or resolves false when no retry is left or allowed. */
   const backoff = async (attempt, code, retryAfter) => {
@@ -480,16 +482,14 @@ export async function fetchPage(url, opts) {
     }
   }
   const fetchedAt = now().toISOString();
-  const guideHash = raw
-    ? createHash('sha256').update(body).digest('hex').slice(0, 16)
-    : textHash(body);
-  const text = `url: ${url}\nfetchedAt: ${fetchedAt}\nvia: ${via}\ntextHash: ${guideHash}\n\n${body}`;
   const hash = sha256(body);
+  const guideHash = raw ? hash.slice(0, 16) : textHash(body);
+  const text = `url: ${url}\nfetchedAt: ${fetchedAt}\nvia: ${via}\ntextHash: ${guideHash}\n\n${body}`;
   let previousHash;
   await updateRecord(recordPath, (prev) => {
     previousHash = prev?.hash;
     writeAtomic(path, text);
-    const next = {
+    return {
       url,
       path: rel,
       via,
@@ -498,7 +498,6 @@ export async function fetchPage(url, opts) {
       lastModified: plain.ok ? (plain.lastModified ?? null) : null,
       fetchedAt,
     };
-    return next;
   });
   return { via, path, text, hash, changed: previousHash !== hash };
 }
