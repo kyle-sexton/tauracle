@@ -44,7 +44,7 @@ local function pinLines(pin)
   return lines
 end
 
-local function signature(lines)
+local function lineSignature(lines)
   local parts = {}
   for i, line in ipairs(lines) do
     parts[i] = table.concat({ tostring(line[1]), tostring(line[2]), tostring(line[3]), tostring(line[4]) }, "")
@@ -58,7 +58,7 @@ local function tooltipLines(group)
     local lines = pinLines(pin)
     local head = pin.collapse and lines[1] and lines[1][1]
     local block = head and byHead[head]
-    local same = not head and signature(lines)
+    local same = not head and lineSignature(lines)
     if same and bySame[same] then
       bySame[same].repeats = bySame[same].repeats + 1
       lines = {}
@@ -305,6 +305,19 @@ end
 
 local function cell(v) return math.floor(v / MERGE_RADIUS) end
 
+local function frontNear(grid, p, reach)
+  local cx, cy = cell(p.x), cell(p.y)
+  for dx = -1, 1 do
+    for dy = -1, 1 do
+      for _, other in ipairs(grid[p.uiMapId .. ":" .. (cx + dx) .. ":" .. (cy + dy)] or {}) do
+        local ox, oy = other.point.x - p.x, other.point.y - p.y
+        if ox * ox + oy * oy <= reach then return other end
+      end
+    end
+  end
+  return nil
+end
+
 local function merge(layers)
   local switch = ns.Settings and ns.Settings:Option("mapPinMerge") and ns.Features
   local radius = (switch and not switch:IsOn("mapPinMerge")) and 0 or MERGE_RADIUS
@@ -315,28 +328,18 @@ local function merge(layers)
     if ra ~= rb then return ra < rb end
     return a < b
   end)
-  local grid, fronts = {}, {}
+  local grid, fronts, reach = {}, {}, radius * radius
   for _, layer in ipairs(names) do
     for _, pin in ipairs(layers[layer]) do
       pin.members, pin.groupMinimap = nil, nil
       local p = pin.point
-      local cx, cy = cell(p.x), cell(p.y)
-      local front
-      for dx = -1, 1 do
-        for dy = -1, 1 do
-          local bucket = grid[p.uiMapId .. ":" .. (cx + dx) .. ":" .. (cy + dy)]
-          for _, other in ipairs(bucket or {}) do
-            local ox, oy = other.point.x - p.x, other.point.y - p.y
-            if not front and ox * ox + oy * oy <= radius * radius then front = other end
-          end
-        end
-      end
+      local front = frontNear(grid, p, reach)
       if front then
         front.members = front.members or {}
         front.members[#front.members + 1] = pin
         if pin.minimap then front.groupMinimap = true end
       else
-        local key = p.uiMapId .. ":" .. cx .. ":" .. cy
+        local key = p.uiMapId .. ":" .. cell(p.x) .. ":" .. cell(p.y)
         grid[key] = grid[key] or {}
         table.insert(grid[key], pin)
         fronts[layer] = fronts[layer] or {}
@@ -347,7 +350,7 @@ local function merge(layers)
   return fronts
 end
 
-local function signature(pins)
+local function layerSignature(pins)
   local keys = {}
   for i, pin in ipairs(pins or {}) do
     local members = {}
@@ -365,8 +368,9 @@ local function redraw(self, changed)
   for layer in pairs(layers) do
     local pins = fronts[layer] or {}
     for _, pin in ipairs(pins) do pin.highlighted = groupMatches(pin, self.highlighted) end
-    if layer == changed or signature(pins) ~= self.signatures[layer] then
-      self.signatures[layer] = signature(pins)
+    local signature = layerSignature(pins)
+    if layer == changed or signature ~= self.signatures[layer] then
+      self.signatures[layer] = signature
       self.renderer:Clear(layer)
       self.shown[layer] = {}
       for _, pin in ipairs(pins) do self.renderer:Draw(layer, pin) end

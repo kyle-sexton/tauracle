@@ -6,6 +6,12 @@ local APP = "Tauracle"
 
 local AceConfigView = {}
 
+local function choiceTables(choices)
+  local values, sorting = {}, {}
+  for i, choice in ipairs(choices) do values[choice.value], sorting[i] = choice.label, choice.value end
+  return values, sorting
+end
+
 local function build(service, redraw)
   local model = service:Model()
   local function execute(action, order)
@@ -14,8 +20,8 @@ local function build(service, redraw)
       redraw()
     end }
   end
-  local target, values, sorting = model.target, {}, {}
-  for i, choice in ipairs(target.choices) do values[choice.value], sorting[i] = choice.label, choice.value end
+  local target = model.target
+  local values, sorting = choiceTables(target.choices)
   local args = { target = { type = "select", style = "radio", name = target.label, order = 0, values = values, sorting = sorting,
     get = function() return target.value end,
     set = function(_, value)
@@ -28,33 +34,27 @@ local function build(service, redraw)
     local groupArgs = { reset = execute(group.reset, 1000) }
     for j, o in ipairs(group.options) do
       local name = o.note and (o.label .. " " .. o.note) or o.label
+      local item = { type = "toggle", name = name, desc = o.description, descStyle = "hidden", width = "full", order = j * 4,
+        get = function() return o.value end,
+        set = function(_, value)
+          service:Set(o.key, value)
+          redraw()
+        end }
       if o.kind == "set" then
-        groupArgs[o.key] = { type = "multiselect", name = name, desc = o.description, descStyle = "hidden", width = "full",
-          order = j * 4, values = o.choices or {}, get = function(_, key) return o.value[key] == true end,
-          set = function(_, key, on)
-            local copy = {}
-            for k, v in pairs(o.value) do copy[k] = v end
-            copy[key] = on and true or nil
-            service:Set(o.key, copy)
-            redraw()
-          end }
+        item.type, item.values = "multiselect", o.choices or {}
+        item.get = function(_, key) return o.value[key] == true end
+        item.set = function(_, key, on)
+          local copy = {}
+          for k, v in pairs(o.value) do copy[k] = v end
+          copy[key] = on and true or nil
+          service:Set(o.key, copy)
+          redraw()
+        end
       elseif o.kind == "choice" then
-        local values, sorting = {}, {}
-        for k, c in ipairs(o.choices or {}) do values[c.value], sorting[k] = c.label, c.value end
-        groupArgs[o.key] = { type = "select", style = "radio", name = name, desc = o.description, descStyle = "hidden", width = "full",
-          order = j * 4, values = values, sorting = sorting, get = function() return o.value end,
-          set = function(_, value)
-            service:Set(o.key, value)
-            redraw()
-          end }
-      else
-        groupArgs[o.key] = { type = "toggle", name = name, desc = o.description, descStyle = "hidden", width = "full", order = j * 4,
-          get = function() return o.value end,
-          set = function(_, value)
-            service:Set(o.key, value)
-            redraw()
-          end }
+        item.type, item.style = "select", "radio"
+        item.values, item.sorting = choiceTables(o.choices or {})
       end
+      groupArgs[o.key] = item
       groupArgs[o.key .. "Description"] = { type = "description", name = o.description, width = "full", order = j * 4 + 1 }
       if o.status then groupArgs[o.key .. "Status"] = { type = "description", name = o.status, order = j * 4 + 2 } end
       if o.useAccount then groupArgs[o.key .. "UseAccount"] = execute(o.useAccount, j * 4 + 3) end

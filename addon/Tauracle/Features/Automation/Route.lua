@@ -12,11 +12,8 @@ local Automation = ns.Facade.Automation
 local performed = {}
 local cycle = {}
 
-local function elements(kind)
+local function matching(window, ctx, kind)
   local out, steps = {}, {}
-  if not ns.Facade.Route then return out, steps end
-  local window, ctx = ns.Facade.Route:Window()
-  if not window then return out, steps end
   for _, item in ipairs(window) do
     if item.part == 1 then
       for _, element in ipairs(item.step.elements) do
@@ -25,6 +22,13 @@ local function elements(kind)
     end
   end
   return out, steps
+end
+
+local function elements(kind)
+  if not ns.Facade.Route then return {}, {} end
+  local window, ctx = ns.Facade.Route:Window()
+  if not window then return {}, {} end
+  return matching(window, ctx, kind)
 end
 
 local function atNamedInn(element, step, offered)
@@ -50,14 +54,9 @@ local function wanted()
   if route then window, ctx, _, current = route:Window() end
   if not window then return nil, nil, nil, "no-route" end
   if current.inserted then return nil, nil, current.value, "inserted" end
-  for _, item in ipairs(window) do
-    if item.part == 1 then
-      for _, element in ipairs(item.step.elements) do
-        if element.kind == "fly" and not performed[element] and ns.RouteFilter.Applies(element.filter, ctx) then
-          return element.location, element, item.step
-        end
-      end
-    end
+  local found, steps = matching(window, ctx, "fly")
+  for i, element in ipairs(found) do
+    if not performed[element] then return element.location, element, steps[i] end
   end
   return nil, nil, current.value, "no-fly"
 end
