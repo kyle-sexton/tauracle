@@ -36,8 +36,13 @@ Files their output names:
    claude reads the whole change and refuses a weaker check; a test of the list above that skips is refused too.
 5. After a change to route or threat rules, or when the route audit's known lists differ, run
    `node tools/route-audit.mjs --known-holds`.
-6. Build again as in step 1, run `npm test`, and fix what still fails.
-7. Commit on this branch with `git add` and `git commit` (conventional subject, the cause in the body). When the
+6. Two rules are checked only on the pull request, so check them here yourself (`git diff --numstat` shows the growth):
+   - A code file of 1000 lines or more may not grow, and no other one may pass 1000. Put the added code, or a whole part
+     that belongs together, in a module of its own named for what it holds. Joined or shortened lines, a split by line
+     count, an exclusion and a raised limit are no fix.
+   - Code, comments and text use US spelling.
+7. Build again as in step 1, run `npm test`, and fix what still fails.
+8. Commit on this branch with `git add` and `git commit` (conventional subject, the cause in the body). When the
    pre-commit hook refuses, fix what it names; the runner commits your whole change again with the hook on.
 
 Leave alone: every other folder on this computer, the main checkout among them; the network; `git push` and branches;
@@ -47,6 +52,6 @@ every file outside `addon/`, `data/`, `tests/` and `tools/`; and `data/research/
 branch that changes one of those files is not landed.
 
 After you stop, `tools/refresh-run.mjs` builds and runs `npm test` itself. When they pass and the review finds the
-change sound, it opens a pull request, which merges once the online tests pass.
+change sound, it opens a pull request, which merges only when `.github/workflows/pr-require-checks.yml` passes on it.
 
 Final message: the cause, the fix, and each test you changed with the record that proves the change.

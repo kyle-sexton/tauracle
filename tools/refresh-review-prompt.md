@@ -37,6 +37,9 @@ Not weakened: a new or stricter test, and an expected value the data proves. The
 are written by `node tools/route-audit.mjs --known-holds`; a new entry there is fine when the route data in the same
 change explains it.
 
+Not more than the repair: code moved unchanged into a module of its own because a file of 1000 lines or
+more may not grow.
+
 End with exactly one line, the reason after the word:
 
 `verdict=sound <why>` or `verdict=refused <which file and why>`

@@ -1851,6 +1851,10 @@ test('a build that fails its tests gets a repair on a branch of its own, tested 
   assert.ok(!/\{\{\w+\}\}/.test(prompt), 'every placeholder is filled');
   assert.ok(prompt.includes(stoppedAfter(claude)), 'the prompt states the limit the runner sets');
   assert.match(prompt, /- tests\/route\.test\.mjs:12\n/);
+  assert.ok(
+    prompt.includes(`.github/workflows/${ghArg({ args: gh[2] }, '--workflow')}`),
+    'the prompt names the workflow the merge waits for',
+  );
   assert.doesNotMatch(
     prompt,
     /a guide said so|expected 5/,
