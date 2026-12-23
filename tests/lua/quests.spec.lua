@@ -156,6 +156,16 @@ describe("Quest log triage", function()
 
   local function sorted(t, id) return table.concat({ bucketOf(t, id) }, ": ") end
 
+  local function entries(kind)
+    local out = {}
+    for _, e in ipairs(TauracleJournal.entries) do if e.kind == kind then out[#out + 1] = e end end
+    return out
+  end
+
+  local function truncateLog(n)
+    for i = #log, n + 1, -1 do log[i] = nil end
+  end
+
   it("sorts each quest in the log into Turn in, Keep or Abandon, with a reason", function()
     setup()
     local t = Tauracle.Quests:Triage()
@@ -175,6 +185,7 @@ describe("Quest log triage", function()
   it("keeps a gray quest whose reward is an upgrade or not loaded yet", function()
     setup()
     ns.Facade.Gear = { EvaluateItem = function(_, link) return { isUpgrade = link == "[Cloak]" } end }
+    local n = #log
     entry(600, { name = "Gray With A Cloak", level = 9 })
     entry(601, { name = "Gray Not Loaded", level = 9 })
     rewards[600] = { links = { "[Cloak]" }, missing = 0, money = 0 }
@@ -184,13 +195,14 @@ describe("Quest log triage", function()
     expect(sorted(t, 601)).to_equal("keep: reward not known yet")
     expect(t.waiting).to_equal(true)
     ns.Facade.Gear = nil
-    log[#log], log[#log - 1] = nil, nil
+    truncateLog(n)
   end)
 
   it("judges a reward against the gear worn now, so one that became or stopped being an upgrade moves its quest", function()
     setup()
     local upgrade = false
     ns.Facade.Gear = { EvaluateItem = function() return { isUpgrade = upgrade } end }
+    local n = #log
     entry(602, { name = "Gray With Mail", level = 9 })
     rewards[602] = { links = { "[Mail]" }, missing = 0, money = 0 }
     local seen = {}
@@ -199,7 +211,7 @@ describe("Quest log triage", function()
       seen[i] = sorted(Tauracle.Quests:Triage(), 602)
     end
     ns.Facade.Gear = nil
-    log[#log] = nil
+    truncateLog(n)
     expect(seen).to_equal({ "abandon: grey, off the route", "keep: reward [Mail] is an upgrade", "abandon: grey, off the route" })
   end)
 
@@ -207,13 +219,14 @@ describe("Quest log triage", function()
     setup()
     local verdicts = { ["[Later]"] = { isUpgrade = false, fromLevel = 35 }, ["[Now]"] = { isUpgrade = true } }
     ns.Facade.Gear = { EvaluateItem = function(_, link) return verdicts[link] end }
+    local n = #log
     entry(603, { name = "Gray With A Later Chest", level = 9 })
     entry(604, { name = "Gray With Both", level = 9 })
     rewards[603] = { links = { "[Later]" }, missing = 0, money = 0 }
     rewards[604] = { links = { "[Later]", "[Now]" }, missing = 0, money = 0 }
     local t = Tauracle.Quests:Triage()
     ns.Facade.Gear = nil
-    log[#log], log[#log - 1] = nil, nil
+    truncateLog(n)
     expect(sorted(t, 603)).to_equal("keep: reward [Later] is an upgrade from level 35")
     expect(sorted(t, 604)).to_equal("keep: reward [Now] is an upgrade")
   end)
@@ -223,12 +236,12 @@ describe("Quest log triage", function()
     local verdicts = { ["[Charm]"] = { isUpgrade = false, usable = true, trinket = true }, ["[Dirk]"] = { isUpgrade = false, usable = true, unsettled = true },
       ["[Libram]"] = { isUpgrade = false, usable = false, trinket = true }, ["[Rag]"] = { isUpgrade = false, usable = true } }
     ns.Facade.Gear = { EvaluateItem = function(_, link) return verdicts[link] end }
-    local seen = {}
+    local n, seen = #log, {}
     for i, link in ipairs({ "[Charm]", "[Dirk]", "[Libram]", "[Rag]" }) do
       entry(610 + i, { name = "Gray", level = 9 })
       rewards[610 + i] = { links = { link }, missing = 0, money = 0 }
       seen[i] = sorted(Tauracle.Quests:Triage(), 610 + i)
-      log[#log] = nil
+      truncateLog(n)
     end
     ns.Facade.Gear = nil
     expect(seen).to_equal({ "keep: reward [Charm] may be better than its score says", "keep: reward [Dirk] may be better than its score says",
@@ -261,7 +274,7 @@ describe("Quest log triage", function()
     api.QuestObjectives = function(id) return id == 7102 and { { fulfilled = 1, required = 1, finished = true } } or {} end
     local after = judge()[1]
     ns.Zones = zones
-    for i = #log, n + 1, -1 do log[i] = nil end
+    truncateLog(n)
     expect(got).to_equal({
       "keep: done with Allegiance to the Old Gods: same dungeon and turn-in",
       "keep: worth 2650 xp",
@@ -304,7 +317,7 @@ describe("Quest log triage", function()
       "keep: an item started it: abandoning loses it",
       "abandon: grey, off the route, 5/13 done",
     })
-    for i = #log, n + 1, -1 do log[i] = nil end
+    truncateLog(n)
   end)
 
   it("reads an objective's progress from the log line that names it, not the line in its place", function()
@@ -317,7 +330,7 @@ describe("Quest log triage", function()
     entry(7201, { name = "Two Ores", level = 9, objectives = { { name = "Near Ore", points = { point(0.5, 0.1) } },
       { name = "Far Ore", points = { point(5, 5) } } } })
     local got = sorted(Tauracle.Quests:Triage(), 7201)
-    for i = #log, n + 1, -1 do log[i] = nil end
+    truncateLog(n)
     expect(got).to_equal("keep: 5/13 done, its objectives are on your way")
   end)
 
@@ -329,18 +342,13 @@ describe("Quest log triage", function()
 
   it("journals one quest-triage entry when the sort changes, none when it stays the same", function()
     setup()
-    local function count()
-      local n = 0
-      for _, e in ipairs(TauracleJournal.entries) do if e.kind == "quest-triage" then n = n + 1 end end
-      return n
-    end
     Tauracle.Quests:Triage()
-    local before = count()
+    local before = #entries("quest-triage")
     Tauracle.Quests:Triage()
-    expect(count()).to_equal(before)
+    expect(#entries("quest-triage")).to_equal(before)
     complete[871] = true
     Tauracle.Quests:Triage()
-    expect(count()).to_equal(before + 1)
+    expect(#entries("quest-triage")).to_equal(before + 1)
     local last = TauracleJournal.entries[#TauracleJournal.entries]
     expect({ last.data.turnin, last.data.elsewhere, last.data.abandon }).to_equal({ 2, 3, 2 })
     complete[871] = nil
@@ -368,13 +376,8 @@ describe("Quest log triage", function()
   local saved = {}
   for i, id in ipairs(log) do saved[i] = id end
   local function restore()
-    for i = #log, 1, -1 do log[i] = nil end
+    truncateLog(0)
     for i, id in ipairs(saved) do log[i] = id end
-  end
-  local function entries(kind)
-    local out = {}
-    for _, e in ipairs(TauracleJournal.entries) do if e.kind == kind then out[#out + 1] = e end end
-    return out
   end
 
   it("offers one button for the quests not worth finishing and, on one confirm listing them, abandons exactly those", function()
@@ -460,11 +463,16 @@ describe("Quest log triage", function()
     end
   end
 
+  local function rowsById()
+    local rows = {}
+    for _, r in ipairs(Tauracle.Quests:Triage().rows) do rows[r.id] = r end
+    return rows
+  end
+
   it("gives each quest row its zone, distance from the player, route order and difficulty color", function()
     setup()
     ns.Facade.Route.Uses = function() return used, nil, { [501] = 7 } end
-    local rows = {}
-    for _, r in ipairs(Tauracle.Quests:Triage().rows) do rows[r.id] = r end
+    local rows = rowsById()
     local function view(r) return { r.zone, r.yards, r.rank, r.difficulty, r.complete } end
     expect({ view(rows[865]), view(rows[99048]), view(rows[460]), view(rows[99049]), view(rows[501]) }).to_equal({
       { "The Barrens", 510, nil, "easy", true },
@@ -480,8 +488,7 @@ describe("Quest log triage", function()
     setup()
     TauracleData = { zones = { [14] = { 1440 } } }
     MAPS[1440] = "Ashenvale"
-    local rows = {}
-    for _, r in ipairs(Tauracle.Quests:Triage().rows) do rows[r.id] = r end
+    local rows = rowsById()
     expect({ rows[865].zone, rows[6128].zone }).to_equal({ "The Barrens", nil })
     TauracleData = nil
   end)

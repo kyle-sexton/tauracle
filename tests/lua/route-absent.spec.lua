@@ -32,6 +32,7 @@
 -- loads: addon/Tauracle/Features/Route/Guide.lua
 -- loads: addon/Tauracle/Features/Route/Service.lua
 -- loads: addon/Tauracle/Features/Route/Choices.lua
+-- loads: tests/lua/support/RouteClient.lua
 
 -- D47 in the route service: the giver of 1-6 Mulgore #2 (accept 747, Grull Hawkwind at Mulgore 44.92, 77.12) made an
 -- escort quest by its flags, the player standing 30 yd from his place. The sighting timer, the Meanwhile stop (the walk's
@@ -56,25 +57,18 @@ local function reset()
   ns.Facade.Route.watch, ns.Facade.Route.sightings, ns.Facade.Route.friendlyPlates = nil, {}, nil
 end
 api.Now = function() return now end
-api.InCombat = function() return false end
-api.After = function(_, fn) fn() end
 api.PlayerClass = function() return "DRUID" end
 api.PlayerRaceFile = function() return "Tauren" end
 api.PlayerFaction = function() return "Horde" end
-api.PlayerGender = function() return "MALE" end
-api.Locale = function() return "enUS" end
 api.PlayerLevel = function() return 1 end
 api.PlayerXP = function() return 0, 1000 end
 api.IsQuestCompleted = function() return false end
 api.IsQuestInLog = function() return false end
-api.IsQuestComplete = function() return false end
 api.QuestObjectiveDone = function() return false end
-api.MapPosFromWorld = function() return nil end
 api.MapToWorld = function(_, x, y) return x * 1000, y * 1000, 1 end
 api.PlayerWorldPosition = function() return 449.2, 801.2, 1 end
 api.OnTaxi = function() return false end
 api.HearthReady = function() return false end
-api.MapName = function() return nil end
 api.PlayerMapPosition = function() return 1412, 0.5, 0.5 end
 api.QuestGreenRange = function() return 5 end
 api.PlayerMapId = function() return 1412 end
@@ -84,9 +78,6 @@ api.UnitInSight = function() return inSight end
 api.NameplateNpcIds = function() return plates end
 api.GetCVar = function() return cvar end
 ns.Notices.Say = function(_, text) said[#said + 1] = text end
-ns.MapPins.renderer = { Clear = function() end, Draw = function() end, Highlight = function() end }
-ns.RouteLine.Show = function() end
-ns.Arrow.SetTarget = function() end
 reset()
 
 local GRULL = 2981
@@ -114,6 +105,20 @@ local function absentLines()
     if e.kind == "route-absent" then out[#out + 1] = { e.subject, e.data.verdict, e.data.why, e.data.seen } end
   end
   return out
+end
+
+local function withLoggedQuest(questFor, logIds, body)
+  ns.Features:Set("routeTurnIns", true)
+  ns.Facade.Quests = { Finished = function() return {} end, Xp = function() return 0 end }
+  api.QuestLogIds = logIds
+  api.QuestObjectives = function() return { { finished = false } } end
+  local source = registry.byId.Quests.provides.QuestSource
+  local quest = source.Quest
+  source.Quest = function(self, id) return questFor(id) or quest(self, id) end
+  local ok, err = pcall(body)
+  source.Quest = quest
+  ns.Facade.Quests, api.QuestLogIds = nil, nil
+  if not ok then error(err, 0) end
 end
 
 describe("D47: an absent escort giver", function()
@@ -193,51 +198,39 @@ describe("D47: an absent escort giver", function()
 
   it("offers an open objective of a quest the route never names when it lies on the way, and journals why", function()
     reset()
-    ns.Features:Set("routeTurnIns", true)
-    ns.Facade.Quests = { Finished = function() return {} end, Xp = function() return 0 end }
-    api.QuestLogIds = function() return { 9001 } end
-    api.QuestObjectives = function() return { { finished = false } } end
-    local quest = registry.byId.Quests.provides.QuestSource.Quest
-    registry.byId.Quests.provides.QuestSource.Quest = function(self, id)
-      if id == 9001 then
-        return { id = 9001, name = "The Glowing Shard", level = 23, objectives = { { name = "Sputtervalve", points = { { uiMapId = 1412, x = 0.4492, y = 0.8012 } } } } }
-      end
-      return quest(self, id)
+    local function glowingShard(id)
+      if id ~= 9001 then return nil end
+      return { id = 9001, name = "The Glowing Shard", level = 23, objectives = { { name = "Sputtervalve", points = { { uiMapId = 1412, x = 0.4492, y = 0.8012 } } } } }
     end
-    local current = Route:Current()
-    expect(current.value.id).to_equal("tauracle:work:9001")
-    expect(current.value.reason).to_equal("Finish The Glowing Shard: Sputtervalve (not on the route; on your way)")
-    local offers = {}
-    for _, e in ipairs(TauracleJournal.entries) do if e.kind == "route-offer" then offers[#offers + 1] = e.data.why end end
-    expect(offers).to_equal({ "off-route" })
-    registry.byId.Quests.provides.QuestSource.Quest = quest
-    ns.Facade.Quests, api.QuestLogIds = nil, nil
+    withLoggedQuest(glowingShard, function() return { 9001 } end, function()
+      local current = Route:Current()
+      expect(current.value.id).to_equal("tauracle:work:9001")
+      expect(current.value.reason).to_equal("Finish The Glowing Shard: Sputtervalve (not on the route; on your way)")
+      local offers = {}
+      for _, e in ipairs(TauracleJournal.entries) do if e.kind == "route-offer" then offers[#offers + 1] = e.data.why end end
+      expect(offers).to_equal({ "off-route" })
+    end)
   end)
 
   it("names a target on a border by the player's own map, and a place that is only on the next map by that map", function()
     reset()
-    ns.Features:Set("routeTurnIns", true)
-    ns.Facade.Quests = { Finished = function() return {} end, Xp = function() return 0 end }
     local wanted, points = 9001, nil
-    api.QuestLogIds = function() return { wanted } end
-    api.QuestObjectives = function() return { { finished = false } } end
-    local quest = registry.byId.Quests.provides.QuestSource.Quest
-    registry.byId.Quests.provides.QuestSource.Quest = function(self, id)
-      if id == wanted then return { id = id, name = "Wanted", level = 23, objectives = { { name = "Arnak", points = points } } } end
-      return quest(self, id)
+    local function wantedQuest(id)
+      if id ~= wanted then return nil end
+      return { id = id, name = "Wanted", level = 23, objectives = { { name = "Arnak", points = points } } }
     end
-    local function shownMap(places)
-      wanted, points = wanted + 1, places
-      local step = Route:Current().value
-      expect(step.id).to_equal("tauracle:work:" .. wanted)
-      return step.point.uiMapId
-    end
-    local beyond = { uiMapId = 1413, x = 0.4492, y = 0.8012 }
-    expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4532, y = 0.8052 } })).to_equal(1412)
-    expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4892, y = 0.8012 } })).to_equal(1413)
-    expect(shownMap({ beyond })).to_equal(1413)
-    registry.byId.Quests.provides.QuestSource.Quest = quest
-    ns.Facade.Quests, api.QuestLogIds = nil, nil
+    withLoggedQuest(wantedQuest, function() return { wanted } end, function()
+      local function shownMap(places)
+        wanted, points = wanted + 1, places
+        local step = Route:Current().value
+        expect(step.id).to_equal("tauracle:work:" .. wanted)
+        return step.point.uiMapId
+      end
+      local beyond = { uiMapId = 1413, x = 0.4492, y = 0.8012 }
+      expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4532, y = 0.8052 } })).to_equal(1412)
+      expect(shownMap({ beyond, { uiMapId = 1412, x = 0.4892, y = 0.8012 } })).to_equal(1413)
+      expect(shownMap({ beyond })).to_equal(1413)
+    end)
   end)
 
   it("says once what friendly nameplates are for, and nothing while they are on", function()

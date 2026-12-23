@@ -3,6 +3,7 @@
 -- loads: addon/Tauracle/Core/ClientApi/Frames.lua
 -- loads: addon/Tauracle/Sources/Quests/Port.lua
 -- loads: addon/Tauracle/Sources/QuestieDB/Adapter.lua
+-- loads: tests/lua/support/QuestieDBEntity.lua
 
 local ns = __addon_ns
 
@@ -13,7 +14,7 @@ local quests = {
   [881] = { name = "Echeyakee" },
 }
 local items = { [10441] = { startQuest = 6981 }, [10327] = {} }
-local function entity(rows) return { Get = function(id, key) return rows[id] and rows[id][key] end } end
+local entity = ns.QuestieDBEntity
 TauracleQuestieDB = { Quest = entity(quests), Item = entity(items) }
 ns.ClientApi.Global = function(name) return _G[name] end
 local source = ns.SourceAdapters.QuestieDB.provides.QuestSource
