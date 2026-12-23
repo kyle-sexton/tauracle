@@ -15,6 +15,7 @@ extend-ignore-re = [
   "\\w=grey\\b",
   "\\{ grey = (counts\\.grey|\\d+), ",
   "\\bgrey(, \\d+ xp)?, off the route",
+  "\\bnot grey \\(level ",
 ]
 
 [default.extend-identifiers]

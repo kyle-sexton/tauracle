@@ -520,6 +520,17 @@ describe("Quest log triage", function()
     restore()
   end)
 
+  it("journals the unchanged keep reason of a quest abandoned from its X while its xp is unknown", function()
+    arm()
+    TauracleCharacter = {}
+    base[871] = nil
+    rowOf(Tauracle.Quests:LogView(Tauracle.Quests:Triage()), 871).abandon.run()
+    base[871] = 1500
+    local list = entries("quest-abandon")
+    expect({ list[#list].subject, list[#list].data.result, list[#list].data.reason }).to_equal({ "quest:871", "abandoned", "not grey (level 22)" })
+    restore()
+  end)
+
   it("words the one-quest confirm by what abandoning loses", function()
     local cases = {
       { { name = "Raptor Horns", level = 18, complete = true }, "Abandon [18] Raptor Horns?\n\nIt is finished: you lose the turn-in and its reward. You can take it again." },

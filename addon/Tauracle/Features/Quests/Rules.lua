@@ -269,7 +269,7 @@ function Rules.Triage(q, who)
   local isGray = gray(q.level, who, q.id)
   local low = isGray or (q.xp > 0 and (who.needed or 0) > 0 and q.xp < Rules.LOW_SHARE * who.needed)
   if not low then
-    local worth = q.xp > 0 and ("worth " .. q.xp .. " xp") or ("not gray (level " .. q.level .. ")")
+    local worth = q.xp > 0 and ("worth " .. q.xp .. " xp") or ("not grey (level " .. q.level .. ")")
     return "keep", q.worth == false and (worth .. ", not on your way now") or worth
   end
   if who.keepAll then return "keep", "you play to complete everything" end
