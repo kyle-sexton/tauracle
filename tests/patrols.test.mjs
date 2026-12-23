@@ -1,13 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { buildData, patrolsFrom, simplify } from '../tools/data.mjs';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { patrolsFrom, simplify } from '../tools/data.mjs';
+import { globalAsJson } from '../tools/lua.mjs';
 import { dangerPlaces } from '../tools/vendor.mjs';
-
-const root = join(import.meta.dirname, '..');
+import { mobSource } from './mob-source.mjs';
 
 const RXP_STEELSNAP_LOCATION =
   '.line Thousand Needles,13.05,26.42,13.40,27.20,13.87,28.83,14.15,29.65,14.46,30.46,15.12,31.63,15.57,31.70,16.19,30.80,16.86,30.01,17.20,29.62,17.62,28.03,17.98,27.32,18.49,26.72,18.64,26.10,18.68,24.65,18.52,23.98,18.10,23.59,17.90,23.13,17.62,22.94,17.55,22.55,17.20,22.27,17.88,20.75,17.98,20.25,17.65,19.42,17.24,18.91,16.65,18.59,16.23,18.51,15.70,18.67,14.72,19.73,14.54,20.11,13.28,20.01,12.95,19.89,12.44,20.44,11.92,20.87,11.17,22.50,11.17,23.26,11.30,23.78,11.48,24.04,11.59,24.56,11.92,25.08,13.05,26.42;.mob Steelsnap';
@@ -241,31 +237,6 @@ test("patrols: QuestieDB waypoints per area's map, a danger list line only where
   );
 });
 
-async function build(t, patrols) {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-patrols-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
-  const store = join(out, 'store');
-  mkdirSync(store);
-  writeFileSync(join(store, 'zone.jsonl'), '');
-  writeFileSync(join(store, 'npc.jsonl'), RECORDS.map((r) => JSON.stringify(r)).join('\n'));
-  await buildData({ storeDir: store, outRoot: out, patrols });
-  const lua = await createEngine();
-  t.after(() => lua.global.close());
-  for (const f of ['Begin.lua', 'Mobs.lua'])
-    await lua.doString(readFileSync(join(out, 'Tauracle_Data', f), 'utf8'));
-  await lua.doString('__addon_ns = {}');
-  for (const f of [
-    'Core/Boot.lua',
-    'Core/ClientApi/Base.lua',
-    'Core/ClientApi/Frames.lua',
-    'Sources/TauracleData/Adapter.lua',
-  ]) {
-    lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-    await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-  }
-  return lua;
-}
-
 const tenths = (list) =>
   (list ?? []).map((p) => ({
     npcId: p.npcId,
@@ -273,9 +244,8 @@ const tenths = (list) =>
   }));
 
 test('MobSource reads back each compiled patrol of a map at tenth-of-a-percent precision', async (t) => {
-  const lua = await build(
-    t,
-    new Map([
+  const lua = await mobSource(t, RECORDS, {
+    patrols: new Map([
       [
         4548,
         [
@@ -322,7 +292,7 @@ test('MobSource reads back each compiled patrol of a map at tenth-of-a-percent p
         ],
       ],
     ]),
-  );
+  });
   await lua.doString('__p, __none = __addon_ns.Mobs:Patrols(1441), __addon_ns.Mobs:Patrols(1413)');
   assert.deepEqual(
     tenths(await globalAsJson(lua, '__p')),

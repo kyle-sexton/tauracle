@@ -1,18 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, repoRoot } from '../tools/config.mjs';
 import { savePath } from '../tools/journal.mjs';
 import { formatReplay, readCharacter, replayBars } from '../tools/replay-bars.mjs';
 import { skipIf } from './skip-if.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const CHARACTER = 'Turok';
 
 test('a journal with no trainer visit takes the level the leveling tracker saved, so a noticed spell gets the rank of that level', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-replay-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir(t, 'tauracle-replay-');
   const folder = join(dir, 'WTF', 'Account', '1', 'Realm', 'Testchar-Realm');
   mkdirSync(join(folder, 'SavedVariables'), { recursive: true });
   writeFileSync(join(folder, 'macros-cache.txt'), '');

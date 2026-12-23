@@ -1,12 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { buildData } from '../tools/data.mjs';
-import { createEngine, globalAsJson } from '../tools/lua.mjs';
+import { globalAsJson } from '../tools/lua.mjs';
+import { mobSource } from './mob-source.mjs';
 
-const root = join(import.meta.dirname, '..');
 const npc = (id, name, level, extra, spawns) => ({
   id,
   type: 'npc',
@@ -37,31 +33,6 @@ const NPCS = [
   ]),
 ];
 
-async function load(t) {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-mobsrc-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
-  const store = join(out, 'store');
-  mkdirSync(store);
-  writeFileSync(join(store, 'zone.jsonl'), '');
-  writeFileSync(join(store, 'npc.jsonl'), NPCS.map((r) => JSON.stringify(r)).join('\n'));
-  await buildData({ storeDir: store, outRoot: out });
-  const lua = await createEngine();
-  t.after(() => lua.global.close());
-  for (const f of ['Begin.lua', 'Mobs.lua'])
-    await lua.doString(readFileSync(join(out, 'Tauracle_Data', f), 'utf8'));
-  await lua.doString('__addon_ns = {}');
-  for (const f of [
-    'Core/Boot.lua',
-    'Core/ClientApi/Base.lua',
-    'Core/ClientApi/Frames.lua',
-    'Sources/TauracleData/Adapter.lua',
-  ]) {
-    lua.global.set('__src', readFileSync(join(root, 'addon/Tauracle', f), 'utf8'));
-    await lua.doString(`assert(load(__src, "@${f}"))("Tauracle", __addon_ns)`);
-  }
-  return lua;
-}
-
 const round = (spawns) =>
   spawns.map((s) => ({
     npcId: s.npcId,
@@ -70,7 +41,7 @@ const round = (spawns) =>
   }));
 
 test('MobSource reads back each compiled spawn inside the box asked, and nothing outside it', async (t) => {
-  const lua = await load(t);
+  const lua = await mobSource(t, NPCS);
   await lua.doString('__near = __addon_ns.Mobs:Near(1441, 0.146, 0.20, 0.004, 0.004)');
   assert.deepEqual(
     round(await globalAsJson(lua, '__near')),
@@ -88,7 +59,7 @@ test('MobSource reads back each compiled spawn inside the box asked, and nothing
 });
 
 test('MobSource lists every compiled spawn of one mob across its maps, and nil for a mob it does not hold', async (t) => {
-  const lua = await load(t);
+  const lua = await mobSource(t, NPCS);
   await lua.doString('__s, __none = __addon_ns.Mobs:Spawns(4249), __addon_ns.Mobs:Spawns(1)');
   const spawns = (await globalAsJson(lua, '__s')).map((p) => ({
     uiMapId: p.uiMapId,
@@ -103,7 +74,7 @@ test('MobSource lists every compiled spawn of one mob across its maps, and nil f
 });
 
 test('MobSource gives the same spawns when asked again, and reads the new data once it is replaced', async (t) => {
-  const lua = await load(t);
+  const lua = await mobSource(t, NPCS);
   await lua.doString(`
     local mobs = __addon_ns.Mobs
     __first, __again = #mobs:Spawns(4249), #mobs:Spawns(4249)
@@ -119,7 +90,7 @@ test('MobSource gives the same spawns when asked again, and reads the new data o
 });
 
 test("MobSource unpacks a mob row: levels, rank, family and each faction's reaction", async (t) => {
-  const lua = await load(t);
+  const lua = await mobSource(t, NPCS);
   await lua.doString(
     '__a, __b, __c = __addon_ns.Mobs:Mob(4249), __addon_ns.Mobs:Mob(3000), __addon_ns.Mobs:Mob(1)',
   );
