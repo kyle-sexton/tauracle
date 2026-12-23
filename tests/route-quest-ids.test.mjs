@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compileGuideText, routeQuestIds } from '../tools/route.mjs';
-import { maxPagesArg, questIdArg } from '../tools/consensus.mjs';
+import { maxPagesArg, questIdArg } from '../tools/consensus-args.mjs';
 
 const guide = (lines) =>
   compileGuideText(['#name 1-6 Test', 'step', ...lines.map((l) => `    ${l}`)].join('\n')).guide;
