@@ -19,13 +19,12 @@
 // makes no request and keeps its last record (or, without one, its cached body); an id the list now shows changed,
 // and an id never read (new, or failed before), is fetched. The done line counts skipped-unchanged, checked (known ids
 // re-checked) and new. Takes the shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
-import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { addonRoot, repoRoot } from '../config.mjs';
 import { ParseError, areaMap } from '../consensus.mjs';
-import { fetchPage, hostLimits, liveOptions, rawBody } from '../web.mjs';
+import { fetchPage, hostLimits, liveOptions, rawBody, writeAtomic } from '../web.mjs';
 import { clientBuild } from './build.mjs';
 import { withRunLock } from './lib/runlock.mjs';
 import { SOURCE, TYPES, toRecord, tooltipUrl, withBackoff } from './lib/tooltip.mjs';
@@ -40,18 +39,6 @@ export const PROGRESS_EVERY = 500;
 const HOST = 'nether.wowhead.com';
 const VIA = ['reused', 'cache', 'not-modified', 'plain'];
 const DAY_MS = 86400000;
-
-function writeAtomic(path, text) {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  writeFileSync(tmp, text);
-  try {
-    renameSync(tmp, path);
-  } catch (error) {
-    rmSync(tmp, { force: true });
-    throw error;
-  }
-}
 
 /** The tools/web.mjs cache folders of this source under data/forever. */
 export const tooltipCache = (forever) => ({
@@ -192,21 +179,26 @@ export async function runTooltips({
     const started = clock();
     const before = requests;
     const prev = state.types[type];
+    const last = !idsArg ? prev : prev?.range?.ids === idsArg ? prev.range : null;
     const resumeMark =
-      prev && !prev.complete && prev.watermark != null ? prev.watermark : -Infinity;
+      last && !last.complete && last.watermark != null ? last.watermark : -Infinity;
     const mode = checkMode({ prev, build, full, now: now() });
-    const st = {
-      startedAt: resumeMark > -Infinity ? prev.startedAt : now().toISOString(),
+    const pass = {
+      startedAt: resumeMark > -Infinity ? last.startedAt : now().toISOString(),
       watermark: resumeMark > -Infinity ? resumeMark : null,
       complete: false,
+    };
+    const st = {
+      ...prev,
       hashes: prev?.hashes ?? {},
       lists: prev?.lists ?? {},
-      ...(prev?.fullAt && { fullAt: prev.fullAt, build: prev.build ?? null }),
+      range: idsArg ? { ids: idsArg, ...pass } : undefined,
     };
+    const progress = idsArg ? st.range : Object.assign(st, pass);
     state.types[type] = st;
     const listHashes = input.listHashes ?? new Map();
     const listKey = (id) => listHashes.get(id)?.slice(0, 16) ?? null;
-    const prior = mode === 'gated' ? readJsonl(join(outDir, `${type}.jsonl`)) : new Map();
+    const prior = mode === 'gated' || idsArg ? readJsonl(join(outDir, `${type}.jsonl`)) : new Map();
     const tally = { skippedUnchanged: 0, checked: 0, new: 0 };
     const touched = [];
     const recheckAll = mode === 'full' && Boolean(build);
@@ -215,7 +207,8 @@ export async function runTooltips({
           .filter((id) => id <= resumeMark)
           .concat(input.ids.filter((id) => id > resumeMark).slice(0, max))
       : input.ids;
-    const records = new Map();
+    const asked = new Set(list);
+    const records = new Map(idsArg ? [...prior].filter(([id]) => !asked.has(id)) : []);
     const failed = new Map();
     const via = {};
     let changed = 0;
@@ -272,7 +265,7 @@ export async function runTooltips({
         await one(id);
         finished.add(id);
         while (mark < list.length && finished.has(list[mark])) mark += 1;
-        if (mark) st.watermark = list[mark - 1];
+        if (mark) progress.watermark = list[mark - 1];
         handled += 1;
         if (handled % STATE_EVERY === 0 && clock() - savedAt >= STATE_MIN_MS) saveState();
         if (handled % PROGRESS_EVERY === 0)
@@ -282,23 +275,26 @@ export async function runTooltips({
       }
     };
     await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
-    st.complete = list.length === input.ids.length;
-    if (st.complete && mode === 'full') Object.assign(st, { fullAt: now().toISOString(), build });
+    progress.complete = list.length === input.ids.length;
+    if (progress.complete && !idsArg && mode === 'full')
+      Object.assign(st, { fullAt: now().toISOString(), build });
     saveState();
 
     const { text, hash } = jsonlText(records.values());
     writeAtomic(join(outDir, `${type}.jsonl`), text);
+    const recorded = idsArg ? manifest.types[type] : undefined;
+    for (const { id, code } of recorded?.failed ?? []) if (!asked.has(id)) failed.set(id, code);
     const failedIds = [...failed.keys()].sort((a, b) => a - b);
     manifest.types[type] = {
-      expected: input.ids.length,
+      expected: recorded?.expected ?? input.ids.length,
       collected: records.size,
       ...missingOf(failedIds),
       failed: failedIds.map((id) => ({ id, code: failed.get(id) })),
       hash,
-      from: input.from,
-      complete: st.complete,
+      from: recorded?.from ?? input.from,
+      complete: idsArg ? (recorded?.complete ?? false) : st.complete,
     };
-    if (!st.complete)
+    if (!progress.complete)
       log(`stopped type=${type} reason="--max ${max}" pending=${input.ids.length - list.length}`);
     counts[type] = {
       requests: requests - before,

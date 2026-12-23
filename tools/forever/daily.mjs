@@ -33,7 +33,7 @@ import { normalize } from './normalize.mjs';
 import { PAGE_TYPES, pageFetcher, runPages } from './pages.mjs';
 import { runSources, sourceReport } from './sources.mjs';
 import { formatStale, staleOf } from './stale.mjs';
-import { loadAreas, runTooltips } from './tooltips.mjs';
+import { loadAreas, runTooltips, tooltipCache } from './tooltips.mjs';
 import { TYPES as TOOLTIP_TYPES } from './lib/tooltip.mjs';
 
 export const STEP_TABLE = Object.freeze(
@@ -390,11 +390,7 @@ export function dailySteps({
       const manifest = await runTooltips({
         types: chosen,
         inputs,
-        web: {
-          ...web,
-          cacheRoot: join(root, 'raw', 'wowhead-tooltip'),
-          rawCacheRoot: join(root, 'raw', 'wowhead-tooltip', '.raw'),
-        },
+        web: { ...web, ...tooltipCache(root) },
         outRoot: out,
         statePath: join(root, 'state', 'wowhead-tooltip.json'),
         areas: loadAreas({}, config, log),

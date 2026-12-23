@@ -5,11 +5,12 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addonRoot, loadConfig } from '../tools/config.mjs';
 import { questParity } from '../tools/data/quests-parity.mjs';
 import { skipIf } from './skip-if.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 function installedQuestieDB() {
   try {
@@ -46,3 +47,18 @@ for (const faction of ['Horde', 'Alliance']) {
     },
   );
 }
+
+test('a QuestieDB that does not load leaves no temporary folder behind', async (t) => {
+  const root = tempDir(t, 'parity-load-');
+  const temp = join(root, 'temp');
+  mkdirSync(temp);
+  writeFileSync(join(root, 'Zones.lua'), '');
+  const before = { ...process.env };
+  t.after(() => Object.assign(process.env, { TMPDIR: '', TEMP: '', ...before }));
+  Object.assign(process.env, { TMPDIR: temp, TEMP: temp });
+  await assert.rejects(
+    questParity({ addonsDir: join(root, 'AddOns'), zones: join(root, 'Zones.lua') }),
+    { code: 'ENOENT' },
+  );
+  assert.deepEqual(readdirSync(temp), []);
+});

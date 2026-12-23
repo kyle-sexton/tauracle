@@ -272,3 +272,43 @@ test('ids come from the Wowhead list, else the DB2 rows, else --ids; --ids narro
   assert.equal(inputIds({ type: 'zone', outRoot: root }), null);
   assert.equal(existsSync(join(root, 'wowhead-tooltip')), false);
 });
+
+test('--ids refreshes that range only: the other records, the last full re-check and the resume point stay', async (t) => {
+  const ids = [1, 2, 3, 4, 5];
+  const s = sandbox(t, {
+    pages: Object.fromEntries(ids.map((id) => [`${NETHER}/npc/${id}`, npcBody(id)])),
+  });
+  mkdirSync(join(s.dir, 'out', 'wowhead-list'), { recursive: true });
+  writeFileSync(
+    join(s.dir, 'out', 'wowhead-list', 'npc.jsonl'),
+    ids.map((id) => `${JSON.stringify({ id, type: 'npc', hash: `h${id}` })}\n`).join(''),
+  );
+  const typeState = () =>
+    JSON.parse(readFileSync(join(s.dir, 'state', 'wowhead-tooltip.json'), 'utf8')).types.npc;
+  const typeManifest = () => JSON.parse(readFileSync(s.out('manifest.json'), 'utf8')).types.npc;
+  const opts = { types: ['npc'], build: 'B1' };
+  await s.run(opts);
+  const [records, state] = [readFileSync(s.out('npc.jsonl'), 'utf8'), typeState()];
+
+  s.advanceDays(8);
+  await s.run({ ...opts, idsArg: '2-3' });
+  assert.equal(s.calls.length, 7);
+  assert.equal(readFileSync(s.out('npc.jsonl'), 'utf8'), records);
+  assert.equal(typeState().fullAt, state.fullAt);
+  assert.deepEqual([typeManifest().expected, typeManifest().collected], [5, 5]);
+
+  await s.run({ ...opts, max: 2 });
+  await s.run({ ...opts, idsArg: '4-5', max: 1 });
+  await s.run({ ...opts, idsArg: '4-5', max: 1 });
+  assert.deepEqual(
+    s.calls.slice(9).map((c) => c.url),
+    [`${NETHER}/npc/4`, `${NETHER}/npc/5`],
+  );
+  assert.equal(typeState().watermark, 2);
+  await s.run(opts);
+  assert.deepEqual(
+    s.calls.slice(11).map((c) => c.url),
+    [`${NETHER}/npc/3`, `${NETHER}/npc/4`, `${NETHER}/npc/5`],
+  );
+  assert.equal(readFileSync(s.out('npc.jsonl'), 'utf8'), records);
+});

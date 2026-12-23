@@ -65,6 +65,20 @@ test('an unchanged day opens no cached page; a new parser re-parses each from th
   );
 });
 
+test('a parser change over part of the pages leaves the rest to be parsed on the next run', async (t) => {
+  const s = setup(t);
+  await s.run({ parser: 'v1' });
+  await s.run({ parser: 'v2', ids: { lo: 157, hi: 158 } });
+  assert.equal(s.reads.length, 3);
+  await s.run({ parser: 'v2' });
+  assert.deepEqual(
+    s.reads.slice(3).map((r) => r.url),
+    ['https://www.wowhead.com/forever/npc=999'],
+  );
+  await s.run({ parser: 'v2' });
+  assert.equal(s.reads.length, 4);
+});
+
 test('list rows handed in replace the list file', async (t) => {
   const s = setup(t);
   await s.run({ parser: 'v1', inputs: { lists: { npc: new Map([[157, row(157)]]) } } });
