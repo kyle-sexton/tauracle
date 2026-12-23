@@ -13,7 +13,7 @@ ns.Settings:Define({ key = "spellbookTraining", group = "Training and Talents", 
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
 ns.Settings:Define({ key = "trainingStops", group = "Training and Talents", label = "Training stops",
-  description = "The route sends you to your class trainer when a spell your plan needs (a form, or one your macros cast) is due: at once when it has waited more than a level, else when a trainer is a short detour away. Other spells wait for a trainer on your way. Only when you have the money; otherwise the step line says how much you need.",
+  description = "The route sends you to your class trainer when a spell your plan needs (a form, or one your macros cast) is due: at once when it has waited more than a level, else when a trainer is a short detour away. Other spells wait for a trainer on your way. Only when you have the money; otherwise the step frame says how much you need.",
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
 ns.Settings:Define({ key = "classQuests", kind = "choice", group = "Training and Talents", label = "Class quests",

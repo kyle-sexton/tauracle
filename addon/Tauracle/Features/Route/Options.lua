@@ -1,7 +1,7 @@
 local _, ns = ...
 
-ns.Settings:Define({ key = "routeLine", group = "Route", label = "Route line",
-  description = "Shows the next step of the leveling route in a line on screen.",
+ns.Settings:Define({ key = "routeLine", group = "Route", label = "Step frame",
+  description = "Shows the route's current step, its progress and any warning in a box you can drag; hover it for the next steps. The route goes on from the last guide step it showed, also after you log out.",
   default = true, recommended = { fast = true, safe = true, complete = false } })
 
 ns.Settings:Define({ key = "routeArrow", group = "Route", label = "Route arrow",
@@ -9,11 +9,11 @@ ns.Settings:Define({ key = "routeArrow", group = "Route", label = "Route arrow",
   default = true, recommended = { fast = true, safe = true, complete = false } })
 
 ns.Settings:Define({ key = "stepFrameLocked", group = "Route", label = "Lock the step frame",
-  description = "Keeps the route line where it is: dragging it no longer moves it.",
+  description = "Keeps the step frame where it is: dragging it no longer moves it.",
   default = false, recommended = { fast = false, safe = false, complete = false } })
 
 ns.Settings:Define({ key = "stepFrameCombatHide", group = "Route", label = "Hide the step frame in combat",
-  description = "Hides the route line and its arrow while you are in combat.",
+  description = "Hides the step frame and its arrow while you are in combat.",
   default = false, recommended = { fast = false, safe = false, complete = false } })
 
 ns.Settings:Define({ key = "deathArrow", group = "Route", label = "Corpse arrow",
@@ -33,7 +33,7 @@ ns.Settings:Define({ key = "levelingTracker", group = "Route", label = "Leveling
   default = true, recommended = { fast = true, safe = true, complete = true } })
 
 ns.Settings:Define({ key = "routeTurnIns", group = "Route", label = "Quest stops on the way",
-  description = "Puts a step ahead of the route when a short detour lets you hand in a finished quest (unless the route turns it in later) or finish an objective of a quest in your log that is worth the time.",
+  description = "Adds a stop, a step ahead of the route's next one, when a short detour lets you hand in a finished quest (unless the route turns it in later) or finish an objective of a quest in your log that is worth the time.",
   default = true, recommended = { fast = true, safe = true, complete = false } })
 
 ns.Settings:Define({ key = "routeGroupQuests", group = "Route", label = "Group quests on the route",

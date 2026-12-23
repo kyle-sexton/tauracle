@@ -295,7 +295,7 @@ end
 
 -- What Tauracle is and whose work it builds on, as the licenses ask (GPL notices, ForeverDB's visible link). Text only.
 Models.ABOUT = {
-  "Tauracle advises your leveling (the route, quests, gear, training and talents) and never acts for you. "
+  "Tauracle advises your leveling (the route, quests, gear, training and talents) and acts for you only through the automations in its settings, each with its own switch. "
     .. "This page is the last section of the Tools tab in the Tauracle window, opened from its minimap button or /taur.",
   "Tauracle is free software under the GNU General Public License v3.0 (GPL-3.0), with no warranty: https://www.gnu.org/licenses/gpl-3.0.html",
   "Quest data: QuestieDB by the Questie team (GPL-3.0).",

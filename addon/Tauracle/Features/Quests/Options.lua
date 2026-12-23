@@ -11,7 +11,7 @@ ns.Settings:Define({ key = "questObjectives", group = "Questing", label = "Objec
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "questXp", group = "Questing", label = "Quest experience on pins",
-  description = "Shows on quest pins and the route line the experience a quest gives at your level.",
+  description = "Shows on quest pins and the step frame the experience a quest gives at your level.",
   default = true, recommended = ALL })
 
 ns.Settings:Define({ key = "questTrivial", group = "Questing", label = "Gray quests",
