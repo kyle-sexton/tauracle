@@ -67,15 +67,21 @@ ns.Sources = { Ask = function(_, port, method, arg)
   return nil
 end }
 
-local function play(f)
+local function start(f)
   fixture = f
   Recorder:Reset()
   ns.Events:Dispatch("PLAYER_LOGIN")
+end
+local function log(e)
+  event = e
+  ns.Events:Dispatch("COMBAT_LOG_EVENT_UNFILTERED")
+end
+local function play(f)
+  start(f)
   local errors = api.ErrorCount()
   for _, e in ipairs(f.events) do
     if e[1] == "CLEU" then
-      event = e
-      ns.Events:Dispatch("COMBAT_LOG_EVENT_UNFILTERED")
+      log(e)
     else
       ns.Events:Dispatch(e[1])
     end
@@ -133,25 +139,18 @@ describe("The death recorder", function()
   end)
 
   it("starts a new fight after leaving combat, so an old fight's mobs are not blamed", function()
-    fixture = OVER_LEVEL_PULL
-    Recorder:Reset()
-    ns.Events:Dispatch("PLAYER_LOGIN")
-    event = OVER_LEVEL_PULL.events[2]
-    ns.Events:Dispatch("COMBAT_LOG_EVENT_UNFILTERED")
+    start(OVER_LEVEL_PULL)
+    log(OVER_LEVEL_PULL.events[2])
     ns.Events:Dispatch("PLAYER_REGEN_ENABLED")
-    event = { "CLEU", 995, "ENVIRONMENTAL_DAMAGE", false, "", "", 0, 0, "Player-1-0000AAAA", "Turok", 1297, 0, "LAVA", 500, 20, 4 }
-    ns.Events:Dispatch("COMBAT_LOG_EVENT_UNFILTERED")
+    log({ "CLEU", 995, "ENVIRONMENTAL_DAMAGE", false, "", "", 0, 0, "Player-1-0000AAAA", "Turok", 1297, 0, "LAVA", 500, 20, 4 })
     local r = Recorder:Close()
     expect({ #r.attackers, r.taken, r.verdict, r.causes[1] }).to_equal({ 0, 500, "Killed by lava", "environment" })
   end)
 
   it("keeps one fight when combat starts again before the next hit, and starts a new one once combat ended", function()
-    fixture = OVER_LEVEL_PULL
-    Recorder:Reset()
-    ns.Events:Dispatch("PLAYER_LOGIN")
+    start(OVER_LEVEL_PULL)
     local function lava(t)
-      event = { "CLEU", t, "ENVIRONMENTAL_DAMAGE", false, "", "", 0, 0, "Player-1-0000AAAA", "Turok", 1297, 0, "LAVA", 100, 0, 4 }
-      ns.Events:Dispatch("COMBAT_LOG_EVENT_UNFILTERED")
+      log({ "CLEU", t, "ENVIRONMENTAL_DAMAGE", false, "", "", 0, 0, "Player-1-0000AAAA", "Turok", 1297, 0, "LAVA", 100, 0, 4 })
     end
     ns.Events:Dispatch("PLAYER_REGEN_DISABLED")
     lava(1000)
@@ -166,13 +165,10 @@ describe("The death recorder", function()
   end)
 
   it("lists attackers by damage when the ones who hit first did the least", function()
-    fixture = OVER_LEVEL_PULL
-    Recorder:Reset()
-    ns.Events:Dispatch("PLAYER_LOGIN")
+    start(OVER_LEVEL_PULL)
     for i = 1, 6 do
-      event = { "CLEU", 1000 + i, "SWING_DAMAGE", false, "Creature-0-1-1-1-910" .. i .. "-0000000001", "Mob " .. i, 2632, 0,
-        "Player-1-0000AAAA", "Turok", 1297, 0, i * 10, -1, 1 }
-      ns.Events:Dispatch("COMBAT_LOG_EVENT_UNFILTERED")
+      log({ "CLEU", 1000 + i, "SWING_DAMAGE", false, "Creature-0-1-1-1-910" .. i .. "-0000000001", "Mob " .. i, 2632, 0,
+        "Player-1-0000AAAA", "Turok", 1297, 0, i * 10, -1, 1 })
     end
     local damage = {}
     for i, a in ipairs(Recorder:Close().attackers) do damage[i] = a.damage end
@@ -180,25 +176,19 @@ describe("The death recorder", function()
   end)
 
   it("ignores events between other units", function()
-    fixture = OVER_LEVEL_PULL
-    Recorder:Reset()
-    ns.Events:Dispatch("PLAYER_LOGIN")
-    event = { "CLEU", 1000, "SWING_DAMAGE", false, "Creature-0-1-1-1-9001-0000000001", "Steelsnap", 2632, 0, "Player-1-0000DDDD", "Other", 1297, 0, 99, -1, 1 }
-    ns.Events:Dispatch("COMBAT_LOG_EVENT_UNFILTERED")
+    start(OVER_LEVEL_PULL)
+    log({ "CLEU", 1000, "SWING_DAMAGE", false, "Creature-0-1-1-1-9001-0000000001", "Steelsnap", 2632, 0, "Player-1-0000DDDD", "Other", 1297, 0, 99, -1, 1 })
     expect({ Recorder.count, Recorder.fight }).to_equal({ 0, nil })
   end)
 end)
 
 describe("The recorder's memory", function()
   it("stays within SLOTS timeline events, MAX_ATTACKERS attackers and a flat heap over 20000 events", function()
-    fixture = OVER_LEVEL_PULL
-    Recorder:Reset()
-    ns.Events:Dispatch("PLAYER_LOGIN")
+    start(OVER_LEVEL_PULL)
     local function hits(from, n)
       for i = from, from + n - 1 do
-        event = { "CLEU", i * 0.01, "SPELL_DAMAGE", false, "Creature-0-1-1-1-9100-" .. (i % 40), "Mob " .. (i % 40), 2632, 0,
-          "Player-1-0000AAAA", "Turok", 1297, 0, 1, "Strike " .. (i % 7), 1, 10, -1, 1 }
-        ns.Events:Dispatch("COMBAT_LOG_EVENT_UNFILTERED")
+        log({ "CLEU", i * 0.01, "SPELL_DAMAGE", false, "Creature-0-1-1-1-9100-" .. (i % 40), "Mob " .. (i % 40), 2632, 0,
+          "Player-1-0000AAAA", "Turok", 1297, 0, 1, "Strike " .. (i % 7), 1, 10, -1, 1 })
       end
     end
     hits(1, 1000)

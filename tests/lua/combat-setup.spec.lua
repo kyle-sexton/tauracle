@@ -121,7 +121,10 @@ end
 api.BagConsumables = function() return game.bags or {} end
 api.ItemIcon = function(id) return (game.itemIcons or {})[id] or 134400 end
 api.SpellIcon = function(id) return (game.spellIcons or {})[id] end
-api.PlayerHealth = function() return game.health or 50, 100, false end
+api.PlayerHealth = function()
+  if game.healthHidden then return nil, nil, true end
+  return game.health or 50, 100, false
+end
 api.PlayerMana = function() return game.mana or 50, game.maxMana or 100, false end
 api.BindingAction = function(key) return game.bindings[key] or "" end
 api.BindingKeys = function(command)
@@ -182,7 +185,15 @@ local MACROS = {
   { name = "TAUR_Bite", role = "finisher", learnedAt = 24, bar = 3, body = "#showtooltip\n/startattack\n/cast {1328618}" },
   { name = "TAUR_CatDash", role = "utility", learnedAt = 26, icon = "Ability_Druid_Dash", body = "/cast [noform:{form:768}] !{768}\n/cast [form:{form:768}] {1850}" },
 }
-ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+local function usePlan(macros, buffs)
+  ns.Plan:Use({ sourcePriority = {}, macros = macros or MACROS, buffs = buffs, comboPoints = { finisherAt = 5 } })
+end
+local function withMacro(extra) return { MACROS[1], MACROS[2], MACROS[3], MACROS[4], extra } end
+local PANIC = { name = "TAUR_Panic", role = "utility", learnedAt = 1, bar = false, key = "BUTTON5", icon = "INV_Potion_54",
+  doneIcon = "INV_Misc_Coin_02", body = "/use [mod:shift] {?mpotion:3385|2455}\n/use [nomod:shift] {?hpotion:929|858|118}" }
+local HEAL = { id = 118, name = "Minor Healing Potion", minLevel = 1, text = "Use: Restores 70 to 90 health." }
+local MANA = { id = 2455, name = "Minor Mana Potion", minLevel = 1, text = "Use: Restores 140 to 180 mana." }
+usePlan()
 TauracleJournal, TauracleCharacter = nil, { wizardDone = true, spec = 2 }
 ns.Journal:Init()
 local CS = Tauracle.CombatSetup
@@ -192,6 +203,11 @@ local function last(kind)
     if e.kind == kind then return e end
   end
 end
+local function countOf(kind)
+  local n = 0
+  for _, e in ipairs(TauracleJournal.entries) do if e.kind == kind then n = n + 1 end end
+  return n
+end
 local function setupDialog() return frames.TauracleCombatSetup end
 local function lootDialog() return frames.TauracleLootSettings end
 local function click(dialogName, which)
@@ -200,6 +216,16 @@ local function click(dialogName, which)
   end
   error("no button " .. which .. " on " .. dialogName)
 end
+local function confirmSetup()
+  click("TauracleCombatSetup", "Set up")
+  lootDialog():Hide()
+end
+local function hideDialogs()
+  setupDialog():Hide()
+  lootDialog():Hide()
+end
+local function text() return ns.CombatSetupConfirm.body.text end
+local function has(body, line) return string.find(body, line, 1, true) ~= nil end
 
 describe("Combat setup templates", function()
   it("resolves {spellId} to the client's spell name and {form:spellId} to the form's stance-bar index", function()
@@ -421,8 +447,6 @@ describe("Combat setup templates", function()
     expect(CS.PotionRestores(nil)).to_equal({})
   end)
 
-  local PANIC = { name = "TAUR_Panic", learnedAt = 1, bar = false, key = "BUTTON5", icon = "INV_Potion_54", doneIcon = "INV_Misc_Coin_02",
-    body = "/use [mod:shift] {?mpotion:3385|2455}\n/use [nomod:shift] {?hpotion:929|858|118}" }
   local function panic(bags, icons)
     local wanted = CS.Wanted({ PANIC }, { level = 22, known = function() return true end, consumables = function() return bags end,
       itemIcon = function(id) return (icons or {})[id] or 134400 end })
@@ -445,15 +469,13 @@ describe("Combat setup templates", function()
   end)
 
   it("shows the healing potion it uses, else the mana potion, else the coin with a do-nothing line; never the question mark", function()
-    local heal = { id = 118, name = "Minor Healing Potion", minLevel = 1, text = "Use: Restores 70 to 90 health." }
-    local mana = { id = 2455, name = "Minor Mana Potion", minLevel = 1, text = "Use: Restores 140 to 180 mana." }
-    local _, icon = panic({ heal, mana }, { [118] = 3001, [2455] = 3002 })
+    local _, icon = panic({ HEAL, MANA }, { [118] = 3001, [2455] = 3002 })
     expect(icon).to_equal(3001)
     local body
-    body, icon = panic({ mana }, { [2455] = 3002 })
+    body, icon = panic({ MANA }, { [2455] = 3002 })
     expect(body).to_equal("/use [mod:shift] Minor Mana Potion")
     expect(icon).to_equal(3002)
-    _, icon = panic({ mana }, {})
+    _, icon = panic({ MANA }, {})
     expect(icon).to_equal("INV_Potion_54")
     body, icon = panic({}, {})
     expect(body).to_equal(CS.NO_POTION)
@@ -516,13 +538,12 @@ describe("First setup on Turok", function()
     CS:Offer("login")
     expect(setupDialog().shown).to_equal(true)
     expect(game.writes).to_equal(0)
-    local text = ns.CombatSetupConfirm.body.text
-    expect(text:find("Main bar 1: Claw -> TAUR_Builder (Claw moves to Bar 2 button 2)", 1, true) ~= nil).to_equal(true)
-    expect(text:find("Cat Form bar 1: empty -> TAUR_Builder", 1, true) ~= nil).to_equal(true)
-    expect(text:find("Main bar 2: Rake -> TAUR_Finisher (Rake moves to Bar 2 button 3)", 1, true) ~= nil).to_equal(true)
-    expect(text:find("Side mouse button 5: TAUR_Finisher (was TOGGLEAUTORUN)", 1, true) ~= nil).to_equal(true)
-    expect(text:find("Middle mouse button: Interact", 1, true) ~= nil).to_equal(true)
-    expect(text:find("account-wide: the mouse buttons change on every character", 1, true) ~= nil).to_equal(true)
+    expect(has(text(), "Main bar 1: Claw -> TAUR_Builder (Claw moves to Bar 2 button 2)")).to_equal(true)
+    expect(has(text(), "Cat Form bar 1: empty -> TAUR_Builder")).to_equal(true)
+    expect(has(text(), "Main bar 2: Rake -> TAUR_Finisher (Rake moves to Bar 2 button 3)")).to_equal(true)
+    expect(has(text(), "Side mouse button 5: TAUR_Finisher (was TOGGLEAUTORUN)")).to_equal(true)
+    expect(has(text(), "Middle mouse button: Interact")).to_equal(true)
+    expect(has(text(), "account-wide: the mouse buttons change on every character")).to_equal(true)
   end)
 
   it("declining changes nothing and does not ask again at the next login", function()
@@ -589,8 +610,7 @@ end)
 
 describe("Later logins", function()
   it("an unchanged body makes no edit and journals edits=0", function()
-    lootDialog():Hide()
-    setupDialog():Hide()
+    hideDialogs()
     local writes = game.writes
     CS:Offer("login")
     expect(game.writes).to_equal(writes)
@@ -637,18 +657,15 @@ describe("Set up combat again", function()
   ns.Facade:Register("Window", { Report = function(_, tab, title, lines) reports[#reports + 1] = { tab = tab, title = title, lines = lines } end })
 
   it("offers a binding that differs even when every macro exists and is placed", function()
-    click("TauracleCombatSetup", "Set up")
-    lootDialog():Hide()
+    confirmSetup()
     expect(game.slots[64]).to_equal("TAUR_CatDash")
     expect(game.icons.TAUR_CatDash).to_equal("Ability_Druid_Dash")
     game.bindings.BUTTON5 = "MOVEFORWARD"
     CS:Offer("again")
     expect(setupDialog().shown).to_equal(true)
-    local text = ns.CombatSetupConfirm.body.text
-    expect(text:find("TAUR_Builder", 1, true) ~= nil).to_equal(true)
-    expect(text:find("Side mouse button 5: TAUR_Finisher (was MOVEFORWARD)", 1, true) ~= nil).to_equal(true)
-    click("TauracleCombatSetup", "Set up")
-    lootDialog():Hide()
+    expect(has(text(), "TAUR_Builder")).to_equal(true)
+    expect(has(text(), "Side mouse button 5: TAUR_Finisher (was MOVEFORWARD)")).to_equal(true)
+    confirmSetup()
     expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
   end)
 
@@ -664,21 +681,18 @@ describe("Set up combat again", function()
   it("says why when the setup is off, instead of doing nothing", function()
     ns.Features:Set("combatSetup", false)
     CS:Offer("again")
-    expect(reports[#reports].lines[1]:find("off", 1, true) ~= nil).to_equal(true)
+    expect(has(reports[#reports].lines[1], "off")).to_equal(true)
     ns.Features:Set("combatSetup", true)
-    setupDialog():Hide()
-    lootDialog():Hide()
+    hideDialogs()
   end)
 
   it("deletes the Tauracle macros the plan no longer names, keeps TAUR_Target and puts it on a free main-bar slot", function()
     setupDialog():Hide()
     game.macros.TAUR_Old, game.macros.TAUR_Target, game.slots[5] = "/cast Old", "/targetexact Kobold", "TAUR_Old"
     CS:Offer("again")
-    local text = ns.CombatSetupConfirm.body.text
-    expect(text:find("Delete unused macros: TAUR_Old", 1, true) ~= nil).to_equal(true)
-    expect(text:find("Main bar 4: empty -> TAUR_Target", 1, true) ~= nil).to_equal(true)
-    click("TauracleCombatSetup", "Set up")
-    lootDialog():Hide()
+    expect(has(text(), "Delete unused macros: TAUR_Old")).to_equal(true)
+    expect(has(text(), "Main bar 4: empty -> TAUR_Target")).to_equal(true)
+    confirmSetup()
     expect(game.macros.TAUR_Old).to_be_nil()
     expect(game.slots[5]).to_be_nil()
     expect(game.macros.TAUR_Target).to_equal("/targetexact Kobold")
@@ -689,11 +703,9 @@ describe("Set up combat again", function()
   it("moves a bar macro off a slot it no longer belongs on", function()
     game.slots[1], game.slots[40] = nil, "TAUR_Builder"
     CS:Offer("again")
-    local text = ns.CombatSetupConfirm.body.text
-    expect(text:find("Main bar 1: empty -> TAUR_Builder", 1, true) ~= nil).to_equal(true)
-    expect(text:find("Bar 5 button 4: TAUR_Builder -> empty", 1, true) ~= nil).to_equal(true)
-    click("TauracleCombatSetup", "Set up")
-    lootDialog():Hide()
+    expect(has(text(), "Main bar 1: empty -> TAUR_Builder")).to_equal(true)
+    expect(has(text(), "Bar 5 button 4: TAUR_Builder -> empty")).to_equal(true)
+    confirmSetup()
     expect(game.slots[1]).to_equal("TAUR_Builder")
     expect(game.slots[40]).to_be_nil()
   end)
@@ -712,12 +724,6 @@ describe("Set up combat again", function()
 end)
 
 describe("Each macro's mouse button", function()
-  local function text() return ns.CombatSetupConfirm.body.text end
-  local function setUp()
-    click("TauracleCombatSetup", "Set up")
-    lootDialog():Hide()
-  end
-
   it("is a per-character setting, the plan's key by default, offering the side and middle mouse buttons or none", function()
     ns.CombatSetupKeys(MACROS)
     local o = ns.Settings:Option("macroKeyTAUR_Finisher")
@@ -745,9 +751,9 @@ describe("Each macro's mouse button", function()
     setupDialog():Hide()
     ns.Settings:Set("macroKeyTAUR_Finisher", "BUTTON4")
     expect(setupDialog().shown).to_equal(true)
-    expect(text():find("Side mouse button 4: TAUR_Finisher (was MOVEFORWARD)", 1, true) ~= nil).to_equal(true)
-    expect(text():find("Side mouse button 5: nothing (was TAUR_Finisher)", 1, true) ~= nil).to_equal(true)
-    setUp()
+    expect(has(text(), "Side mouse button 4: TAUR_Finisher (was MOVEFORWARD)")).to_equal(true)
+    expect(has(text(), "Side mouse button 5: nothing (was TAUR_Finisher)")).to_equal(true)
+    confirmSetup()
     expect(game.bindings.BUTTON4).to_equal("MACRO TAUR_Finisher")
     expect(game.bindings.BUTTON5).to_be_nil()
     expect(TauracleCharacter.combatSetup.bound.TAUR_Finisher).to_equal("BUTTON4")
@@ -757,7 +763,7 @@ describe("Each macro's mouse button", function()
     game.bindings.BUTTON4, game.bindings["CTRL-F"] = "MOVEFORWARD", "MACRO TAUR_Finisher"
     setupDialog():Hide()
     CS:Offer("again")
-    expect(setupDialog().shown and text():find("TAUR_Finisher (was", 1, true) ~= nil).to_equal(false)
+    expect(setupDialog().shown and has(text(), "TAUR_Finisher (was")).to_equal(false)
     setupDialog():Hide()
     expect(game.bindings.BUTTON4).to_equal("MOVEFORWARD")
     expect(game.bindings["CTRL-F"]).to_equal("MACRO TAUR_Finisher")
@@ -765,25 +771,25 @@ describe("Each macro's mouse button", function()
 
   it("a macro on the middle button takes it from Interact, which is then not offered back; none gives it back", function()
     ns.Settings:Set("macroKeyTAUR_Builder", "BUTTON3")
-    expect(text():find("Middle mouse button: TAUR_Builder (was INTERACTTARGET)", 1, true) ~= nil).to_equal(true)
-    setUp()
+    expect(has(text(), "Middle mouse button: TAUR_Builder (was INTERACTTARGET)")).to_equal(true)
+    confirmSetup()
     expect(game.bindings.BUTTON3).to_equal("MACRO TAUR_Builder")
     CS:Offer("again")
-    expect(setupDialog().shown and text():find("Interact", 1, true) ~= nil).to_equal(false)
+    expect(setupDialog().shown and has(text(), "Interact")).to_equal(false)
     setupDialog():Hide()
     ns.Settings:Set("macroKeyTAUR_Builder", "none")
-    expect(text():find("Middle mouse button: nothing (was TAUR_Builder)", 1, true) ~= nil).to_equal(true)
-    setUp()
+    expect(has(text(), "Middle mouse button: nothing (was TAUR_Builder)")).to_equal(true)
+    confirmSetup()
     expect(game.bindings.BUTTON3).to_be_nil()
     expect(TauracleCharacter.combatSetup.bound.TAUR_Builder).to_be_nil()
     CS:Offer("again")
-    expect(text():find("Middle mouse button: Interact", 1, true) ~= nil).to_equal(true)
-    setUp()
+    expect(has(text(), "Middle mouse button: Interact")).to_equal(true)
+    confirmSetup()
     expect(game.bindings.BUTTON3).to_equal("INTERACTTARGET")
     game.bindings["CTRL-F"] = nil
     ns.Settings:Set("macroKeyTAUR_Finisher", "BUTTON5")
-    expect(text():find("Side mouse button 5: TAUR_Finisher", 1, true) ~= nil).to_equal(true)
-    setUp()
+    expect(has(text(), "Side mouse button 5: TAUR_Finisher")).to_equal(true)
+    confirmSetup()
     expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
     expect(TauracleCharacter.combatSetup.bound.TAUR_Finisher).to_equal("BUTTON5")
   end)
@@ -798,8 +804,6 @@ describe("The bar layout's slots for each macro", function()
     end })
     local generated = ns.GeneratedPlan
     ns.GeneratedPlan = { barRoles = { classes = {} } }
-    local playerClass = api.PlayerClass
-    api.PlayerClass = function() return "DRUID" end
     setupDialog():Hide()
     game.slots[97] = "TAUR_Builder"
     CS:Offer("again")
@@ -808,11 +812,10 @@ describe("The bar layout's slots for each macro", function()
     expect(asked.count).to_equal(#MACROS)
     if setupDialog().shown then
       expect(ns.CombatSetupConfirm.body.text:find("TAUR_Builder -> empty", 1, true)).to_equal(nil)
-      click("TauracleCombatSetup", "Set up")
-      lootDialog():Hide()
+      confirmSetup()
     end
     expect(game.slots[97]).to_equal("TAUR_Builder")
-    game.slots[97], ns.GeneratedPlan, api.PlayerClass = nil, generated, playerClass
+    game.slots[97], ns.GeneratedPlan = nil, generated
     rawset(ns.Facade, "BarLayout", nil)
   end)
 end)
@@ -884,7 +887,7 @@ describe("TAUR_EatDrink follows health and mana", function()
   it("renames TAUR_Eat in place, keeping its bar slot, and eats and drinks when both are down", function()
     api.After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds, fn = fn } end
     api.Now = function() return clock end
-    ns.Plan:Use({ sourcePriority = {}, macros = { MACROS[1], MACROS[2], MACROS[3], MACROS[4], EAT }, comboPoints = { finisherAt = 5 } })
+    usePlan(withMacro(EAT))
     game.bags = { { id = 4540, name = "Tough Hunk of Bread", minLevel = 1, spell = "Food" },
       { id = 159, name = "Refreshing Spring Water", minLevel = 1, spell = "Drink" } }
     game.itemIcons = { [4540] = 1001, [159] = 1002 }
@@ -938,8 +941,7 @@ describe("TAUR_EatDrink follows health and mana", function()
   end)
 
   it("while the game hides health (Forever, out of combat too), eats while health still changes and stops once it holds still", function()
-    local health = api.PlayerHealth
-    api.PlayerHealth = function() return nil, nil, true end
+    game.healthHidden = true
     game.mana = 100
     ns.Events:Dispatch("UNIT_HEALTH", "player")
     tick(1)
@@ -951,12 +953,12 @@ describe("TAUR_EatDrink follows health and mana", function()
     expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
     tick(10)
     expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
-    api.PlayerHealth = health
+    game.healthHidden = nil
   end)
 
   it("ends in the sync that finds health still even when its timer runs early (time() counts whole seconds)", function()
-    local health, now, early = api.PlayerHealth, api.Now, api.After
-    api.PlayerHealth = function() return nil, nil, true end
+    local now, early = api.Now, api.After
+    game.healthHidden = true
     api.Now = function() return math.floor(clock) end
     api.After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds - 0.5, fn = fn } end
     ns.Events:Dispatch("UNIT_HEALTH", "player")
@@ -964,12 +966,12 @@ describe("TAUR_EatDrink follows health and mana", function()
     expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
     tick(20)
     expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
-    api.PlayerHealth, api.Now, api.After = health, now, early
+    game.healthHidden, api.Now, api.After = nil, now, early
   end)
 
   it("tries again at the next sync when the edit to stop eating did not take", function()
-    local health, edit = api.PlayerHealth, api.EditMacro
-    api.PlayerHealth = function() return nil, nil, true end
+    local edit = api.EditMacro
+    game.healthHidden = true
     ns.Events:Dispatch("UNIT_HEALTH", "player")
     tick(1)
     expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
@@ -980,12 +982,11 @@ describe("TAUR_EatDrink follows health and mana", function()
     ns.Events:Dispatch("UNIT_AURA", "player")
     tick(1)
     expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
-    api.PlayerHealth = health
+    game.healthHidden = nil
   end)
 
   it("journals a vitals probe at most once a minute while the body eats or drinks, with the last minute's events", function()
-    local health = api.PlayerHealth
-    api.PlayerHealth = function() return nil, nil, true end
+    game.healthHidden = true
     local function probes()
       local list = {}
       for _, e in ipairs(TauracleJournal.entries) do if e.kind == "vitals-probe" then list[#list + 1] = e end end
@@ -1014,12 +1015,11 @@ describe("TAUR_EatDrink follows health and mana", function()
     end
     expect(#probes()).to_equal(count)
     tick(70)
-    api.PlayerHealth = health
+    game.healthHidden = nil
   end)
 
   it("while health is hidden, eats from the first health change and stops 8 s after the last of a regeneration's events", function()
-    local health = api.PlayerHealth
-    api.PlayerHealth = function() return nil, nil, true end
+    game.healthHidden = true
     tick(10)
     ns.Events:Dispatch("UNIT_AURA", "player")
     tick(1)
@@ -1037,7 +1037,7 @@ describe("TAUR_EatDrink follows health and mana", function()
     expect(game.macros.TAUR_EatDrink).to_equal(FOOD)
     tick(2)
     expect(game.macros.TAUR_EatDrink).to_equal(NOTHING)
-    api.PlayerHealth = health
+    game.healthHidden = nil
   end)
 
   it("rewrites nothing in combat, nor for energy, and catches up when combat ends", function()
@@ -1058,7 +1058,7 @@ describe("TAUR_EatDrink follows health and mana", function()
     api.After, api.Now = after, now
     game.health, game.mana, game.maxMana, game.bags, game.slots[12], game.itemIcons = nil, nil, nil, nil, nil, nil
     game.macros.TAUR_EatDrink, game.free = nil, game.free + 1
-    ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+    usePlan()
   end)
 end)
 
@@ -1083,7 +1083,7 @@ describe("TAUR_Buff casts the next missing buff", function()
     api.SpellName = function(id) return spellNames[id] or spellName(id) end
     api.After = function(_, fn) fn() end
     game.known[1126], game.known[5232], game.known[467] = true, true, true
-    ns.Plan:Use({ sourcePriority = {}, macros = { MACROS[1], MACROS[2], MACROS[3], MACROS[4], BUFF }, buffs = BUFFS, comboPoints = { finisherAt = 5 } })
+    usePlan(withMacro(BUFF), BUFFS)
     game.macros.TAUR_Buff, game.free = "/cast Old", game.free - 1
     local errors = api.ErrorCount()
     aura("player")
@@ -1133,15 +1133,11 @@ describe("TAUR_Buff casts the next missing buff", function()
     expect(game.macros.TAUR_Buff).to_equal("/cancelform [form]\n/cast [@party1] Thorns")
     api.SpellName, api.After = spellName, after
     game.macros.TAUR_Buff, game.free = nil, game.free + 1
-    ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+    usePlan()
   end)
 end)
 
 describe("TAUR_Panic follows the bags", function()
-  local PANIC = { name = "TAUR_Panic", role = "utility", learnedAt = 1, bar = false, key = "BUTTON5", icon = "INV_Potion_54",
-    doneIcon = "INV_Misc_Coin_02", body = "/use [mod:shift] {?mpotion:3385|2455}\n/use [nomod:shift] {?hpotion:929|858|118}" }
-  local HEAL = { id = 118, name = "Minor Healing Potion", minLevel = 1, text = "Use: Restores 70 to 90 health." }
-  local MANA = { id = 2455, name = "Minor Mana Potion", minLevel = 1, text = "Use: Restores 140 to 180 mana." }
   local after, sections = api.After, nil
   local function bags(list)
     game.bags = list
@@ -1150,7 +1146,7 @@ describe("TAUR_Panic follows the bags", function()
 
   it("is created with a do-nothing line and the coin while the bags hold no potion", function()
     api.After = function(_, fn) fn() end
-    ns.Plan:Use({ sourcePriority = {}, macros = { MACROS[1], MACROS[2], MACROS[3], MACROS[4], PANIC }, comboPoints = { finisherAt = 5 } })
+    usePlan(withMacro(PANIC))
     bags({})
     expect(setupDialog().shown).to_equal(true)
     click("TauracleCombatSetup", "Set up")
@@ -1186,7 +1182,7 @@ describe("TAUR_Panic follows the bags", function()
     expect(shown[1].lines[1]).to_equal("No healing potion in your bags: buy one; QuestieDB is not loaded, so no vendor is named.")
     api.After = after
     game.macros.TAUR_Panic, game.free, game.bags, game.itemIcons = nil, game.free + 1, nil, nil
-    ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+    usePlan()
     expect(#sections()).to_equal(0)
   end)
 end)
@@ -1201,8 +1197,7 @@ describe("Login sync", function()
   end
 
   it("names the macros it edits, and compares bodies as the game returns them (a trailing newline, CRLF)", function()
-    setupDialog():Hide()
-    lootDialog():Hide()
+    hideDialogs()
     game.macros.TAUR_Builder = game.macros.TAUR_Builder .. "\n"
     game.macros.TAUR_Bite = string.gsub(game.macros.TAUR_Bite, "\n", "\r\n")
     game.macros.TAUR_Finisher = "/cast Old"
@@ -1214,19 +1209,19 @@ describe("Login sync", function()
 
   it("skips a macro whose spell name has not loaded yet instead of writing it without that line", function()
     local spellName = api.SpellName
-    local PANIC = { name = "TAUR_Finisher", role = "finisher", learnedAt = 20, bar = 2, key = "BUTTON5",
+    local FINISHER = { name = "TAUR_Finisher", role = "finisher", learnedAt = 20, bar = 2, key = "BUTTON5",
       body = "#showtooltip\n/startattack\n/cast {1079}\n/cast [combat] {?20549}" }
     game.known[20549] = true
-    ns.Plan:Use({ sourcePriority = {}, macros = { MACROS[1], PANIC, MACROS[3], MACROS[4] }, comboPoints = { finisherAt = 5 } })
+    usePlan({ MACROS[1], FINISHER, MACROS[3], MACROS[4] })
     local writes = game.writes
     CS:Offer("login")
     expect(game.writes).to_equal(writes)
-    expect(last("combat-setup").data.skipped:find("TAUR_Finisher:not loaded 20549", 1, true) ~= nil).to_equal(true)
+    expect(has(last("combat-setup").data.skipped, "TAUR_Finisher:not loaded 20549")).to_equal(true)
     api.SpellName = function(id) return id == 20549 and "War Stomp" or spellName(id) end
     CS:Offer("login")
     expect(game.macros.TAUR_Finisher).to_equal("#showtooltip\n/startattack\n/cast Rip\n/cast [combat] War Stomp")
     api.SpellName, game.known[20549] = spellName, nil
-    ns.Plan:Use({ sourcePriority = {}, macros = MACROS, comboPoints = { finisherAt = 5 } })
+    usePlan()
     CS:Offer("login")
   end)
 
@@ -1242,12 +1237,7 @@ describe("Login sync", function()
 
   it("at login waits for the macros and spells to load (UPDATE_MACROS, SPELLS_CHANGED) before it syncs", function()
     api.After = function(s, fn) timers[#timers + 1] = { s = s, fn = fn } end
-    local function syncs()
-      local n = 0
-      for _, e in ipairs(TauracleJournal.entries) do if e.kind == "combat-setup" then n = n + 1 end end
-      return n
-    end
-    local count, all = syncs(), #TauracleJournal.entries
+    local count, all = countOf("combat-setup"), #TauracleJournal.entries
     ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
     ns.Events:Dispatch("UPDATE_MACROS")
     run(5)
@@ -1255,9 +1245,9 @@ describe("Login sync", function()
     ns.Events:Dispatch("SPELLS_CHANGED")
     run(5)
     expect(last("combat-setup").subject).to_equal("sync")
-    expect(syncs()).to_equal(count + 1)
+    expect(countOf("combat-setup")).to_equal(count + 1)
     run(60)
-    expect(syncs()).to_equal(count + 1)
+    expect(countOf("combat-setup")).to_equal(count + 1)
     api.After = after
   end)
 end)
@@ -1271,20 +1261,16 @@ describe("The bars stay yours", function()
     game.slots[slot] = action.name
     return true
   end
-  local function has(text, line) return string.find(text, line, 1, true) ~= nil end
 
   local movedTo
   it("keeps a button for a spell a placed macro casts, on the main bar and the form page it sits on", function()
-    setupDialog():Hide()
-    lootDialog():Hide()
+    hideDialogs()
     game.slots[7], game.slots[76], game.slots[80], game.slots[73] = "Rip", "Rip", "Claw", "Wrath"
     CS:Offer("again")
-    local text = ns.CombatSetupConfirm.body.text
-    expect(has(text, "Rip -> empty")).to_equal(false)
-    expect(has(text, "Claw -> empty")).to_equal(false)
-    expect(has(text, "Cat Form bar 1: Wrath -> TAUR_Builder (Wrath moves to")).to_equal(true)
-    click("TauracleCombatSetup", "Set up")
-    lootDialog():Hide()
+    expect(has(text(), "Rip -> empty")).to_equal(false)
+    expect(has(text(), "Claw -> empty")).to_equal(false)
+    expect(has(text(), "Cat Form bar 1: Wrath -> TAUR_Builder (Wrath moves to")).to_equal(true)
+    confirmSetup()
     expect(game.slots[7]).to_equal("Rip")
     expect(game.slots[80]).to_equal("Claw")
     expect(game.slots[76]).to_equal("Rip")
@@ -1326,8 +1312,7 @@ describe("The bars stay yours", function()
     setupDialog():Hide()
     game.bindings.BUTTON3, game.bindings.BUTTON5 = nil, "MOVEFORWARD"
     CS:Offer("again")
-    click("TauracleCombatSetup", "Set up")
-    lootDialog():Hide()
+    confirmSetup()
     expect(game.bindings.BUTTON3).to_equal("INTERACTTARGET")
     expect(game.bindings.BUTTON5).to_equal("MACRO TAUR_Finisher")
     local saved = game.saved
@@ -1339,8 +1324,7 @@ describe("The bars stay yours", function()
     expect(data.bindings).to_equal("BUTTON3=,BUTTON5=MOVEFORWARD")
     expect(reports[#reports][2]).to_equal("Key bindings put back: Middle mouse button, Side mouse button 5")
     CS:Offer("again")
-    click("TauracleCombatSetup", "Set up")
-    lootDialog():Hide()
+    confirmSetup()
     game.bindings.BUTTON5 = "TOGGLEAUTORUN"
     CS:Undo()
     expect(game.bindings.BUTTON5).to_equal("TOGGLEAUTORUN")
@@ -1351,39 +1335,31 @@ describe("The bars stay yours", function()
   end)
 
   it("journals every bar slot at login, only when the bars changed", function()
-    local function entries(kind)
-      local n = 0
-      for _, e in ipairs(TauracleJournal.entries) do if e.kind == kind then n = n + 1 end end
-      return n
-    end
     local function login()
       ns.Events:Dispatch("PLAYER_ENTERING_WORLD", true, false)
       ns.Events:Dispatch("UPDATE_MACROS")
       ns.Events:Dispatch("SPELLS_CHANGED")
     end
     login()
-    setupDialog():Hide()
-    lootDialog():Hide()
+    hideDialogs()
     local e = last("bars")
     expect(e.subject).to_equal("login")
     expect(has(e.data.slots, "1=macro:TAUR_Builder")).to_equal(true)
     expect(has(e.data.slots, "7=spell:Rip")).to_equal(true)
     expect(last("vitals-probe").subject).to_equal("login")
-    local count = entries("bars")
+    local count = countOf("bars")
     login()
-    expect(entries("bars")).to_equal(count)
+    expect(countOf("bars")).to_equal(count)
     game.slots[11] = "Wrath"
     login()
-    expect(entries("bars")).to_equal(count + 1)
+    expect(countOf("bars")).to_equal(count + 1)
     expect(has(last("bars").data.slots, "11=spell:Wrath")).to_equal(true)
     game.slots[11] = nil
-    setupDialog():Hide()
-    lootDialog():Hide()
+    hideDialogs()
   end)
 
-  local function setUp(loot)
-    setupDialog():Hide()
-    lootDialog():Hide()
+  local function offerAndAnswerLoot(loot)
+    hideDialogs()
     CS:Offer("again")
     if setupDialog().shown then click("TauracleCombatSetup", "Set up") end
     if lootDialog().shown then click("TauracleLootSettings", loot) end
@@ -1402,7 +1378,7 @@ describe("The bars stay yours", function()
     for _, reloaded in ipairs({ false, true }) do
       it(string.format("Undo puts back the loot settings the setup turned on (player changed %s since, reload %s)", since, tostring(reloaded)), function()
         game.cvars.autoLootDefault, game.cvars.SoftTargetInteract = "0", "1"
-        setUp("Turn on")
+        offerAndAnswerLoot("Turn on")
         expect(game.cvars.autoLootDefault).to_equal("1")
         expect(game.cvars.SoftTargetInteract).to_equal("3")
         if reloaded then reload() end
@@ -1418,7 +1394,7 @@ describe("The bars stay yours", function()
         local put = { none = "Loot settings put back: Auto loot (autoLootDefault 0), Interact key (SoftTargetInteract 1)",
           autoLootDefault = "Loot settings put back: Interact key (SoftTargetInteract 1)",
           SoftTargetInteract = "Loot settings put back: Auto loot (autoLootDefault 0)" }
-        expect(table.concat(lines, "\n"):find(put[since], 1, true) ~= nil).to_equal(true)
+        expect(has(table.concat(lines, "\n"), put[since])).to_equal(true)
         if since ~= "none" then
           expect(lines[#lines]).to_equal("Loot settings left as you changed them since: "
             .. (since == "autoLootDefault" and "Auto loot" or "Interact key"))
@@ -1431,7 +1407,7 @@ describe("The bars stay yours", function()
 
   it("Undo puts back only the loot setting the setup changed", function()
     game.cvars.autoLootDefault, game.cvars.SoftTargetInteract = "1", "1"
-    setUp("Turn on")
+    offerAndAnswerLoot("Turn on")
     expect(game.cvars.SoftTargetInteract).to_equal("3")
     CS:Undo()
     expect(game.cvars.autoLootDefault).to_equal("1")
@@ -1441,9 +1417,9 @@ describe("The bars stay yours", function()
 
   it("a setup that changed no loot setting leaves them on Undo, even after an earlier setup that did", function()
     game.cvars.autoLootDefault, game.cvars.SoftTargetInteract = "0", "1"
-    setUp("Turn on")
+    offerAndAnswerLoot("Turn on")
     game.slots[1] = nil
-    setUp("Turn on")
+    offerAndAnswerLoot("Turn on")
     expect(lootDialog().shown).to_equal(false)
     CS:Undo()
     expect(game.cvars.autoLootDefault).to_equal("1")
@@ -1454,7 +1430,7 @@ describe("The bars stay yours", function()
 
   it("declining the loot settings leaves nothing for Undo to put back", function()
     game.cvars.autoLootDefault, game.cvars.SoftTargetInteract = "0", "1"
-    setUp("Not now")
+    offerAndAnswerLoot("Not now")
     expect(game.cvars.autoLootDefault).to_equal("0")
     game.cvars.autoLootDefault = "1"
     CS:Undo()
@@ -1524,7 +1500,7 @@ describe("Food and potions resolved together", function()
   it("names all four in one read of the plan's macros", function()
     reset()
     game.bags = BAGS
-    ns.Plan:Use({ sourcePriority = {}, macros = { EATS, POTION }, comboPoints = { finisherAt = 5 } })
+    usePlan({ EATS, POTION })
     local wanted = CS:Read().wanted
     expect({ wanted[1].body, wanted[2].body }).to_equal({ "/use Bread\n/use Water",
       "/use [mod:shift] Mana Potion\n/use [nomod:shift] Healing Potion" })
@@ -1535,7 +1511,7 @@ describe("Food and potions resolved together", function()
     game.bags = {}
     expect(CS:PotionSections()).to_equal({ { title = "Potions", lines = {
       "No healing potion in your bags: buy one; QuestieDB is not loaded, so no vendor is named." } } })
-    ns.Plan:Use({ sourcePriority = {}, macros = { EATS }, comboPoints = { finisherAt = 5 } })
+    usePlan({ EATS })
     expect(CS:PotionSections()).to_equal({})
   end)
 end)

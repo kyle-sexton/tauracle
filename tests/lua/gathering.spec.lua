@@ -77,14 +77,23 @@ registry:Register(ns.SourceAdapters.Gathered)
 registry:Load()
 ns.Sources = registry
 
+local function kinds()
+  local out = {}
+  for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do out[n.kind] = (out[n.kind] or 0) + 1 end
+  return out
+end
+local function count(name)
+  local n = 0
+  for _, node in ipairs(Tauracle.Gathering:NodesOn(1413)) do if node.name == name then n = n + 1 end end
+  return n
+end
+
 describe("Gathering", function()
   it("lists the nodes on a map with their kind and point", function()
-    local nodes = Tauracle.Gathering:NodesOn(1413)
-    local kinds = {}
-    for _, n in ipairs(nodes) do kinds[n.kind] = (kinds[n.kind] or 0) + 1 end
-    expect(kinds.ore).to_equal(3)
-    expect(kinds.container).to_equal(1)
-    expect(kinds.herb).to_be_nil()
+    local found = kinds()
+    expect(found.ore).to_equal(3)
+    expect(found.container).to_equal(1)
+    expect(found.herb).to_be_nil()
   end)
 
   it("draws two objects at one spot as one pin, with the node's icon", function()
@@ -105,9 +114,7 @@ describe("Gathering", function()
   it("hides nodes above the character's skill and shows them once it is reached", function()
     for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do expect(n.name == "tin_vein").to_equal(false) end
     professions.mining = 65
-    local tin = 0
-    for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do if n.name == "tin_vein" then tin = tin + 1 end end
-    expect(tin).to_equal(1)
+    expect(count("tin_vein")).to_equal(1)
     professions.mining = 60
   end)
 
@@ -117,12 +124,6 @@ describe("Gathering", function()
     expect(last.data.uiMapId).to_equal(1413)
   end)
 end)
-
-local function kinds()
-  local out = {}
-  for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do out[n.kind] = (out[n.kind] or 0) + 1 end
-  return out
-end
 
 describe("Gathering switches", function()
   it("hides one kind with its switch and shows fishing pools only with Fishing trained", function()
@@ -223,6 +224,11 @@ end)
 
 describe("Gathering learned nodes", function()
   local Learn = ns.GatherLearn
+  local function cast(id, unit, outcome, spell)
+    unit, spell = unit or "player", spell or 2575
+    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", unit, "Copper Vein", id, spell)
+    ns.Events:Dispatch("UNIT_SPELLCAST_" .. (outcome or "SUCCEEDED"), unit, id, spell)
+  end
   api.InInstance = function() return false end
   api.PlayerMapPosition = function() return 1413, 0.4, 0.4 end
 
@@ -232,8 +238,7 @@ describe("Gathering learned nodes", function()
 
   it("saves a gathered node no source knows, after the cast succeeds, and serves it beside the shipped ones", function()
     TauracleCharacter = {}
-    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-1", 2575)
-    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 2575)
+    cast("cast-1")
     expect(TauracleCharacter.gathered).to_equal({ { objectId = 1731, uiMapId = 1413, x = 0.4, y = 0.4, date = 1 } })
     local learned = 0
     for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do if n.learned then learned = learned + 1 end end
@@ -242,20 +247,15 @@ describe("Gathering learned nodes", function()
 
   it("does not save a node near a known one, after a failed cast, for another unit, or in an instance", function()
     api.PlayerMapPosition = function() return 1413, 0.5003, 0.2503 end
-    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-2", 2575)
-    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 2575)
+    cast("cast-2")
     api.PlayerMapPosition = function() return 1413, 0.6, 0.6 end
-    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-3", 2575)
-    ns.Events:Dispatch("UNIT_SPELLCAST_FAILED", "player", "cast-3", 2575)
-    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "party1", "Copper Vein", "cast-4", 2575)
-    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "party1", "cast-4", 2575)
+    cast("cast-3", "player", "FAILED")
+    cast("cast-4", "party1", "SUCCEEDED")
     api.InInstance = function() return true end
-    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-5", 2575)
-    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-5", 2575)
+    cast("cast-5")
     api.InInstance = function() return false end
     expect(#TauracleCharacter.gathered).to_equal(1)
-    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-6", 2575)
-    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-6", 2575)
+    cast("cast-6")
     expect(#TauracleCharacter.gathered).to_equal(2)
   end)
 
@@ -263,8 +263,7 @@ describe("Gathering learned nodes", function()
     api.SpellName = function(id) return (id == 2575 or id == 2576) and "Mining" or (id == 133 and "Fireball") or nil end
     expect({ Learn.KindOf(2576), Learn.KindOf(133), Learn.KindOf(2366) }).to_equal({ "ore", nil, "herb" })
     api.PlayerMapPosition = function() return 1413, 0.8, 0.1 end
-    ns.Events:Dispatch("UNIT_SPELLCAST_SENT", "player", "Copper Vein", "cast-7", 2576)
-    ns.Events:Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-7", 2576)
+    cast("cast-7", "player", "SUCCEEDED", 2576)
     expect(#TauracleCharacter.gathered).to_equal(3)
   end)
 end)
@@ -346,12 +345,9 @@ describe("Gathering pins near the route", function()
   it("hides a node that gives no skill-up, unless Hide nodes that give no skill-up is off", function()
     ns.Features:Set("gatheringNearRoute", false)
     professions.mining = 100
-    local copper = 0
-    for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do if n.name == "copper_vein" then copper = copper + 1 end end
-    expect(copper).to_equal(0)
+    expect(count("copper_vein")).to_equal(0)
     ns.Features:Set("gatheringHideGrey", false)
-    for _, n in ipairs(Tauracle.Gathering:NodesOn(1413)) do if n.name == "copper_vein" then copper = copper + 1 end end
-    expect(copper > 0).to_equal(true)
+    expect(count("copper_vein") > 0).to_equal(true)
     ns.Features:Set("gatheringHideGrey", true)
     ns.Features:Set("gatheringNearRoute", true)
     professions.mining, professions.fishing = 60, nil
