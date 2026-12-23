@@ -1,12 +1,12 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig } from './config.mjs';
-import { savePath } from './journal.mjs';
-import { readGlobals } from './lua.mjs';
+import { readTracking, requireSavePath } from './journal.mjs';
+import { luaValues, readGlobals } from './lua.mjs';
 
-const list = (value) => (Array.isArray(value) ? value : Object.values(value ?? {}));
 const ids = (set) => [...set].sort((a, b) => a - b);
+const keyIds = (table) => ids(Object.keys(table ?? {}).map(Number));
 
 /** Quest ids RestedXP's tracking records as turned in, by the level the character was at: { [level]: [ids] }. */
 export function rxpTurnIns(tracking) {
@@ -45,7 +45,7 @@ export function journalTurnIns(entries) {
  */
 export function knownSpells(character, entries) {
   const out = new Set();
-  for (const slot of list(character?.combatSetup?.barsAfter))
+  for (const slot of luaValues(character?.combatSetup?.barsAfter))
     if (slot?.kind === 'spell' && slot.id) out.add(Number(slot.id));
   for (const e of entries) {
     if (e.kind === 'macro-branch')
@@ -79,20 +79,13 @@ export function lastPosition(entries) {
 
 /** The character's route state from his Tauracle.lua and, beside it, RXPGuides.lua. */
 export async function readCharacterState(wtfDir, character) {
-  const file = savePath(wtfDir, character);
-  if (!file)
-    throw new Error(
-      `no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`,
-    );
+  const file = requireSavePath(wtfDir, character);
   const { TauracleCharacter: c, TauracleJournal: j } = await readGlobals(
     readFileSync(file, 'utf8'),
     ['TauracleCharacter', 'TauracleJournal'],
   );
-  const entries = list(j?.entries);
-  const rxpFile = join(dirname(file), 'RXPGuides.lua');
-  const tracking = existsSync(rxpFile)
-    ? (await readGlobals(readFileSync(rxpFile, 'utf8'), ['RXPCTrackingData'])).RXPCTrackingData
-    : null;
+  const entries = luaValues(j?.entries);
+  const tracking = await readTracking(file);
   const snap = c?.leveling?.snap ?? {};
   const route = c?.route ?? {};
   const levelUps = entries.filter((e) => e.kind === 'level-up');
@@ -102,13 +95,13 @@ export async function readCharacterState(wtfDir, character) {
     xp: snap.xp ?? 0,
     max: snap.max ?? null,
     mode: c?.mode ?? null,
-    log: list(c?.questLog?.quests)
+    log: luaValues(c?.questLog?.quests)
       .map((q) => ({
         id: q.id,
         title: q.title,
         level: q.level,
         complete: q.complete === true,
-        objectives: list(q.objectives).map((o) => ({
+        objectives: luaValues(q.objectives).map((o) => ({
           have: o.have ?? 0,
           need: o.need ?? 1,
           done: o.done === true,
@@ -118,15 +111,11 @@ export async function readCharacterState(wtfDir, character) {
     turnedIn: {
       rxp: rxpTurnIns(tracking),
       journal: journalTurnIns(entries),
-      client: c?.questsDone ? list(c.questsDone.ids) : null,
+      client: c?.questsDone ? luaValues(c.questsDone.ids) : null,
     },
     journalFromLevel: levelUps[0]?.data?.level ?? null,
-    abandoned: Object.keys(route.abandoned ?? {})
-      .map(Number)
-      .sort((a, b) => a - b),
-    red: Object.keys(route.red ?? {})
-      .map(Number)
-      .sort((a, b) => a - b),
+    abandoned: keyIds(route.abandoned),
+    red: keyIds(route.red),
     skipped: route.skipped ?? {},
     mark: route.mark?.standard ?? null,
     flights: { seen: true, known: c?.flights?.known ?? {}, at: c?.flights?.at ?? {} },
@@ -145,9 +134,8 @@ if (import.meta.main) {
     values.wtf ?? join(loadConfig().wowRoot, 'WTF'),
     values.character,
   );
-  const text = JSON.stringify(state, null, 1);
   if (values.out) {
     const notice = `game-observation TauracleCharacter, TauracleJournal and RXPCTrackingData of ${values.character} in his SavedVariables, read by tools/character-state.mjs`;
     writeFileSync(values.out, `${JSON.stringify({ licence: notice, ...state }, null, 1)}\n`);
-  } else console.log(text);
+  } else console.log(JSON.stringify(state, null, 1));
 }

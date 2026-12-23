@@ -24,7 +24,7 @@ import {
 import { overrideObjectIds } from '../tools/data.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
-import { loadAdapter, run, stubEngine } from '../tools/questie.mjs';
+import { loadAdapter, run, stubEngine, tauracleDataRows } from '../tools/questie.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const questie = (faction) => ({
@@ -167,6 +167,32 @@ async function ask(t, faction, body, script = ASK) {
     lua.global.close();
   }
 }
+
+test('tauracleDataRows reads the quest rows of a data addon for the faction asked, with their givers and objects', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tauracle-data-rows-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const plan = join(dir, 'Plan.lua');
+  writeFileSync(plan, '\n');
+  writeFileSync(join(dir, 'Begin.lua'), 'TauracleData = {}\n');
+  writeFileSync(
+    join(dir, 'Zones.lua'),
+    'TauracleData.zones = { [12] = { 1411, 0, 0, 0, "Zone" } }\n',
+  );
+  writeFileSync(join(dir, 'End.lua'), '\n');
+  const c = compiled();
+  writeFileSync(join(dir, 'Quests.lua'), renderQuestsLua(c.rows, c));
+  const summary = async (faction) =>
+    (await tauracleDataRows({ dataAddon: dir, faction, plan })).map((m) => ({
+      map: m.uiMapId,
+      quests: (m.quests ?? []).map((q) => q.id),
+      npcs: (m.npcs ?? []).map((n) => n.id),
+      objects: (m.objects ?? []).map((o) => o.id),
+    }));
+  const boar = { map: 1412, quests: [], npcs: [200], objects: [] };
+  const zone = { map: 1411, npcs: [100, 101, 201], objects: [500] };
+  assert.deepEqual(await summary('Horde'), [{ ...zone, quests: [10, 11] }, boar]);
+  assert.deepEqual(await summary('Alliance'), [{ ...zone, quests: [10] }, boar]);
+});
 
 test('points pack as four base-90 digits in tenths of a percent plus 10, halves rounding up and -1 kept', () => {
   assert.equal(packPoints([[45.67, -1]]), '(4##');

@@ -31,6 +31,28 @@ test('the finished quests the game listed replace the ones other records show', 
   assert.deepEqual(recordedDone(state), [747, 861, 5151]);
 });
 
+test('abandoned and red quests come as numbers in ascending order, and are empty when the save has none', async () => {
+  const state = await stateFrom(
+    '{ route = { abandoned = { [900] = true, [87] = true, [1000] = true }, red = { [12] = 1, [5] = 1 } } }',
+  );
+  assert.deepEqual(
+    [state.abandoned, state.red],
+    [
+      [87, 900, 1000],
+      [5, 12],
+    ],
+  );
+  const none = await stateFrom('{}');
+  assert.deepEqual([none.abandoned, none.red], [[], []]);
+});
+
+test('a character with no save file is named with the folder looked in and what to do', async () => {
+  await assert.rejects(readCharacterState('no-such-wtf', 'Nobody'), {
+    message:
+      'no Tauracle save file for Nobody under no-such-wtf: log in with Tauracle enabled, then /reload',
+  });
+});
+
 test('a save from before the game list falls back to the tracking and the Journal', async () => {
   const state = await stateFrom('{}');
   assert.equal(state.turnedIn.client, null);

@@ -48,6 +48,9 @@ export async function globalAsJson(lua, name) {
   return JSON.parse(lua.global.get('__tauracle_out'));
 }
 
+/** The values of a Lua table that globalAsJson gave as an array or, when its keys have gaps, as an object. */
+export const luaValues = (value) => (Array.isArray(value) ? value : Object.values(value ?? {}));
+
 /** Runs a Lua chunk and returns the named globals it defines, as plain data. */
 export async function readGlobals(source, names) {
   const lua = await createEngine();

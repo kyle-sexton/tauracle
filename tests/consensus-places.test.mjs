@@ -400,6 +400,21 @@ test('an item the player makes is placed where its parts come from (quests 97485
   ]);
 });
 
+test('a place two parts of a made item share is named once', () => {
+  const shared = partsOf(
+    { 1: made, 2: [{ kind: 'vendor', id: 5 }], 3: [{ kind: 'vendor', id: 6 }] },
+    {
+      'npc:5': [spotAt(1440, 10, 20), spotAt(1440, 30, 40)],
+      'npc:6': [spotAt(1440, 10, 20), spotAt(1441, 10, 20)],
+    },
+  );
+  assert.deepEqual(madeAt(1, { sourceItems: [2, 3], given: null }, shared), [
+    at(1440, 0.1, 0.2),
+    at(1440, 0.3, 0.4),
+    at(1441, 0.1, 0.2),
+  ]);
+});
+
 test('an item with a part no place gives one time in twenty is placed nowhere (quest 6504)', () => {
   const pages = partsOf(
     { 16642: made, 16645: [{ kind: 'drop', id: 3711, chance: 0.32 }] },

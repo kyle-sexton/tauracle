@@ -416,23 +416,8 @@ export function parseForeverDb(json) {
   return { seen, start: fdbEnd(r.starts ?? r.start), end: fdbEnd(r.ends ?? r.end) };
 }
 
-const QUESTIE_KINDS = {
-  creature: 'npc',
-  killcredit: 'npc',
-  item: 'item',
-  object: 'object',
-  event: 'event',
-  reputation: 'reputation',
-  spell: 'spell',
-};
-const GAME_KINDS = {
-  monster: 'npc',
-  item: 'item',
-  object: 'object',
-  event: 'event',
-  reputation: 'reputation',
-  spell: 'spell',
-};
+const QUESTIE_KINDS = { creature: 'npc', killcredit: 'npc' };
+const GAME_KINDS = { monster: 'npc' };
 const norm = textKey;
 const sameName = (a, b) => sameValue('name', a ?? '', b ?? '');
 const byKindId = (a, b) =>
@@ -804,6 +789,8 @@ function show(kind, v) {
   return `${v.kind ?? '?'}:${v.id ?? '?'}@${show('location', v.points)}`;
 }
 
+const tooltipRows = (tooltip, name) => tooltip?.filter((r) => sameName(r.name, name)).length ?? 0;
+
 /**
  * An objectives override from a source that names objectives by id (a web page) keeps QuestieDB's id-less ones (an
  * event: explore, escort), which no such page lists, after its own, as QuestieDB lists them last. The game's list is
@@ -811,7 +798,7 @@ function show(kind, v) {
  */
 function withIdless(override, questie = [], tooltip = null) {
   if (override.source === 'game') return override;
-  const rows = (name) => Math.max(1, tooltip?.filter((r) => sameName(r.name, name)).length ?? 0);
+  const rows = (name) => Math.max(1, tooltipRows(tooltip, name));
   const has = (o) => override.value.filter((w) => sameName(w.name, o.name)).length >= rows(o.name);
   const kept = questie.filter((o) => o.id == null && !has(o));
   return kept.length ? { ...override, value: [...override.value, ...kept] } : override;
@@ -842,6 +829,8 @@ export function pageObjectives(
 ) {
   const used = new Set();
   const free = (test) => questie.findIndex((x, i) => !used.has(i) && test(x));
+  const freeAll = (test = () => true) =>
+    questie.map((_, i) => i).filter((i) => !used.has(i) && test(questie[i]));
   const copy = (x, o) => ({
     kind: x.kind,
     id: x.id,
@@ -865,7 +854,6 @@ export function pageObjectives(
     const i = o.id == null ? -1 : free((x) => x.id === o.id && x.kind === o.kind);
     if (i >= 0) used.add(i);
   }
-  const listedRows = (name) => tooltip?.filter((r) => sameName(r.name, name)).length ?? 0;
   out.forEach((o, k) => {
     if (o.group) {
       const i = free(
@@ -882,15 +870,7 @@ export function pageObjectives(
       const credited = givers.some(
         (g) => objectiveKey(g) === objectiveKey(o) && g.name && !sharesWord(g.name, o.name),
       )
-        ? questie
-            .map((_, i) => i)
-            .filter(
-              (i) =>
-                !used.has(i) &&
-                questie[i].id != null &&
-                TARGET_KINDS.has(questie[i].kind) &&
-                sharesWord(questie[i].name, o.name),
-            )
+        ? freeAll((x) => x.id != null && TARGET_KINDS.has(x.kind) && sharesWord(x.name, o.name))
         : [];
       if (credited.length === 1) {
         used.add(credited[0]);
@@ -898,7 +878,7 @@ export function pageObjectives(
         return;
       }
       const i = free((x) => x.id == null && sameName(x.name, o.name));
-      if (i < 0 || listedRows(o.name) > 1) return;
+      if (i < 0 || tooltipRows(tooltip, o.name) > 1) return;
       used.add(i);
       if (spawnless.includes(objectiveKey(o))) out[k] = copy(questie[i], o);
     }
@@ -914,12 +894,10 @@ export function pageObjectives(
     if (i >= 0) pair(k, i);
   }
   for (const k of open()) {
-    const hits = questie
-      .map((_, i) => i)
-      .filter((i) => !used.has(i) && sharesWord(questie[i].name, out[k].name));
+    const hits = freeAll((x) => sharesWord(x.name, out[k].name));
     if (hits.length === 1) pair(k, hits[0]);
   }
-  const left = questie.map((_, i) => i).filter((i) => !used.has(i));
+  const left = freeAll();
   open()
     .slice(0, left.length)
     .forEach((k, j) => {
@@ -1029,14 +1007,7 @@ export function madeAt(itemId, q, evidence) {
         .flatMap((s) => evidence.placesOf(PLACED_BY[s.kind], s.id)),
     );
   if (!parts.length || parts.some((places) => !places.length)) return null;
-  return [
-    ...new Map(
-      parts
-        .flat()
-        .map(unit)
-        .map((p) => [`${p.uiMapId}:${p.x}:${p.y}`, p]),
-    ).values(),
-  ];
+  return spotsOnce(parts.flat().map(unit));
 }
 
 /** A page's `points` with those on a zone's Classic Era map put on the new one (tools/forever/frames.mjs), by the places (map percent) other sources give. */
@@ -1164,22 +1135,16 @@ export function decideQuest({
   const ownPlaced =
     Boolean(questie?.objectives?.length) && questie.objectives.every((o) => o.points?.length);
   const keyed = new Map();
-  for (const o of [
-    ...(wowhead?.objectives ?? []),
-    ...(q?.objectives ?? []),
-    ...(g?.objectives ?? []),
-  ])
+  for (const o of [...named, ...(g?.objectives ?? [])])
     if (o.id != null) keyed.set(objectiveKey(o), o);
   for (const [key, o] of [...keyed].sort(([a], [b]) => a.localeCompare(b))) {
     const spot = wowhead?.spots?.[key];
-    const sold = o.kind === 'item' && q?.vendorItems.includes(o.id);
-    const sourced =
-      o.kind === 'item' &&
-      (wowhead?.items?.[o.id]?.sources?.length > 0 || q?.itemSources[o.id]?.length > 0);
+    const isItem = o.kind === 'item';
+    const item = wowhead?.items?.[o.id];
+    const sold = isItem && q?.vendorItems.includes(o.id);
+    const sourced = isItem && (item?.sources?.length > 0 || q?.itemSources[o.id]?.length > 0);
     const made =
-      o.kind === 'item' && q && wowhead && !ownPlaced && !sold && !sourced
-        ? madeAt(o.id, q, evidence)
-        : null;
+      isItem && q && wowhead && !ownPlaced && !sold && !sourced ? madeAt(o.id, q, evidence) : null;
     fields[`location:${key}`] = {
       game: g?.poi && keyed.size === 1 ? { value: g.poi, ...gm } : undefined,
       wowhead:
@@ -1187,11 +1152,7 @@ export function decideQuest({
           ? {
               value: placed(
                 spot.points,
-                [
-                  o,
-                  ...(wowhead.items?.[o.id]?.sources ?? []),
-                  ...(o.kind === 'item' ? holders(o.id) : []),
-                ],
+                [o, ...(item?.sources ?? []), ...(isItem ? holders(o.id) : [])],
                 q?.locations[key],
               ),
               url: spot.url,
@@ -1206,8 +1167,7 @@ export function decideQuest({
           ? { value: players.spots[key], file: PLAYERS_FILE, checkedAt: players.checkedAt }
           : undefined,
     };
-    if (o.kind === 'item') {
-      const item = wowhead?.items?.[o.id];
+    if (isItem) {
       fields[`itemSource:${o.id}`] = {
         wowhead:
           item?.sources?.length && !sold
@@ -1365,11 +1325,7 @@ export async function runConsensus(deps) {
       recorded.questieVersion === quest.inputs.questieVersion;
     const waits =
       sameInputs &&
-      failureClass({
-        code: recorded.code,
-        reason: recorded.reason,
-        transient: recorded.transient,
-      }) === 'permanent' &&
+      failureClass(recorded) === 'permanent' &&
       Date.parse(now()) - Date.parse(recorded.at) < RETRY_DAYS * DAY;
     if (failedNow.has(url) || waits) {
       quest.failed[pageId(url)] = recorded;
@@ -1473,11 +1429,11 @@ export async function runConsensus(deps) {
       const force = isNew || Boolean(redone);
       const why = isNew
         ? 'new'
-        : changed
-          ? prior?.tooltipHash !== tip.hash
-            ? 'tooltip-changed'
-            : 'questie-changed'
-          : 'cached';
+        : redone
+          ? 'tooltip-changed'
+          : changed
+            ? 'questie-changed'
+            : 'cached';
       const quest = {
         questId,
         prior,
@@ -1552,18 +1508,20 @@ export async function runConsensus(deps) {
           lines.push(`quest=${questId} skipped source=foreverdb reason="${error.message}"`);
         }
       }
-      const unreadWithoutItemPages = quest.unread;
+      /** Takes the item pages' `unread`: one left unread does not keep the quest's old override. */
+      const aside = { ...quest };
       const forceItemPages = got ? force : false;
       const items = {};
-      for (const [which, e] of [wowhead?.start, wowhead?.end, fdb?.start, fdb?.end].map((x, i) => [
-        i % 2 ? 'end' : 'start',
-        x,
-      ])) {
+      for (const [which, e] of [
+        ['start', wowhead?.start],
+        ['end', wowhead?.end],
+        ['start', fdb?.start],
+        ['end', fdb?.end],
+      ]) {
         if (e?.kind !== 'item' || e.points.length || e.id in items) continue;
-        const spots = await itemSpots(quest, e.id, `${which}=item:${e.id}`, forceItemPages);
+        const spots = await itemSpots(aside, e.id, `${which}=item:${e.id}`, forceItemPages);
         if (spots) items[e.id] = spots;
       }
-      quest.unread = unreadWithoutItemPages;
       const { failed: _, ...kept } = prior ?? {};
       const entry = got && tip ? { tooltipHash: tip.hash, questieVersion } : kept;
       if (Object.keys(quest.failed).length) entry.failed = quest.failed;
@@ -1739,12 +1697,14 @@ async function consensusMain(cli) {
     return existsSync(join(raw ? live.rawCacheRoot : live.cacheRoot, host, name));
   };
   const read = async (url, { raw, maxAgeDays }) => {
-    if (cacheOnly) {
-      if (!cached(url, raw))
-        throw new Error('not cached (--cache-only or --dry-run reads no network)');
-      return fetchPage(url, { ...live, raw, maxAgeDays: Infinity, budget });
-    }
-    return fetchPage(url, { ...live, raw, maxAgeDays, budget });
+    if (cacheOnly && !cached(url, raw))
+      throw new Error('not cached (--cache-only or --dry-run reads no network)');
+    return fetchPage(url, {
+      ...live,
+      raw,
+      maxAgeDays: cacheOnly ? Infinity : maxAgeDays,
+      budget,
+    });
   };
   const uiMaps = loadUiMapTypes({
     db2Dir: join(foreverRoot, 'out', 'db2'),
@@ -1792,7 +1752,7 @@ async function consensusMain(cli) {
   for (const l of result.lines) console.log(l);
   if (dryRun) console.log('dry-run: wrote nothing');
   else {
-    write(result);
+    if (!questIds.length) write(result);
     console.log(`wrote ${overridesPath}`);
   }
   process.exitCode = result.code;

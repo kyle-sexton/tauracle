@@ -714,6 +714,19 @@ test('a quest an item starts keeps kind item and no spots when the item page can
   });
 });
 
+test('an unread item page does not keep the old override of the quest the item starts', async () => {
+  const { deps } = itemStart(1307, 'Gold Pickup Schedule');
+  const existing = {
+    123: { end: { value: null, source: 'wowhead', url: 'u', checkedAt: 't', others: {} } },
+  };
+  const r = await runConsensus({ ...deps, existing, merge: true });
+  assert.ok(
+    r.lines.some((l) => l.startsWith(`quest=123 skipped source=wowhead page=${WH}/item=1307 `)),
+  );
+  assert.deepEqual(Object.keys(r.overrides[123]), ['start']);
+  assert.ok(r.state[123].failed, 'the failure is still recorded on the quest');
+});
+
 test("a --quest run keeps the other quests' overrides; a full run replaces them", async () => {
   const existing = {
     7: { objectives: { value: [], source: 'wowhead', url: 'u', checkedAt: 't', others: {} } },

@@ -5,18 +5,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig } from './config.mjs';
-import { savePath } from './journal.mjs';
-import { readGlobals } from './lua.mjs';
-
-const list = (value) => (Array.isArray(value) ? value : Object.values(value ?? {}));
+import { requireSavePath } from './journal.mjs';
+import { luaValues, readGlobals } from './lua.mjs';
 
 /** The saved quest log: { at, quests: [{ id, title, level, complete, failed, objectives: [{ text, done, have, need }] }] }. */
 export async function readQuestLog(wtfDir, character) {
-  const file = savePath(wtfDir, character);
-  if (!file)
-    throw new Error(
-      `no Tauracle save file for ${character} under ${wtfDir}: log in with Tauracle enabled, then /reload`,
-    );
+  const file = requireSavePath(wtfDir, character);
   const { TauracleCharacter } = await readGlobals(readFileSync(file, 'utf8'), [
     'TauracleCharacter',
   ]);
@@ -24,7 +18,7 @@ export async function readQuestLog(wtfDir, character) {
   if (!log) throw new Error(`no quest log saved for ${character} yet: /reload in game first`);
   return {
     at: log.at ?? null,
-    quests: list(log.quests).map((q) => ({ ...q, objectives: list(q.objectives) })),
+    quests: luaValues(log.quests).map((q) => ({ ...q, objectives: luaValues(q.objectives) })),
   };
 }
 
