@@ -28,7 +28,7 @@ import {
   spellRecords as wtSpells,
 } from '../tools/forever/extract/whatstraining.mjs';
 import { objectRecords } from '../tools/forever/extract/gatherlite.mjs';
-import { scaleRecords } from '../tools/forever/extract/pawn.mjs';
+import { extract as extractPawn, scaleRecords } from '../tools/forever/extract/pawn.mjs';
 import {
   areaIdsByName,
   questRecords,
@@ -301,6 +301,25 @@ test('Pawn scales become scale records keyed by class and spec with the class bi
       fields: { classes: 1024, extra: { classId: 11, spec: 2, weights: { Agility: 1 } } },
     },
   ]);
+});
+
+test("an extractor's build is the first word of its addon's TOC version, null without a TOC", async (t) => {
+  const addonsDir = sandbox(t);
+  const put = (file, body) => writeFileSync(join(addonsDir, 'Pawn', file), body);
+  mkdirSync(join(addonsDir, 'Pawn'));
+  put(
+    'ScaleTemplates.lua',
+    'PawnNeverUsableStats = {}\nfunction PawnFindScaleTemplate() return {} end\nfunction PawnGetStatValuesForTemplate() return {} end',
+  );
+  put('ClassicHawsJon.lua', 'PawnAddPluginScaleFromTemplate("x", 11, 2, { Agility = 1 })');
+  const bare = await extractPawn(addonsDir);
+  assert.equal(bare.build, null);
+  assert.deepEqual(
+    bare.byType.scale.map((r) => r.id),
+    [1102],
+  );
+  put('Pawn.toc', '## Title: Pawn\r\n## Version: 2.13.5 beta\r\n');
+  assert.equal((await extractPawn(addonsDir)).build, '2.13.5');
 });
 
 test('Next Step learned spots become quest records listing each objective spot', () => {

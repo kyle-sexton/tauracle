@@ -24,11 +24,12 @@
 // spending a credit twice. --dry-run reads the cache only and writes nothing.
 // tools/forever.mjs --daily reads every list page once a day (--max-age 0.5) to see what is new or changed. Takes the
 // shared run lock (lib/runlock.mjs); a blocked run logs that and exits 0.
-import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { repoRoot } from '../config.mjs';
 import { fetchPage, liveOptions, rawBody } from '../web.mjs';
+import { foreverRoot } from './build.mjs';
+import { typed } from './lib/jsonl.mjs';
 import { jsonlText, listRecord, parseListPage, readJson, writeAtomic } from './lib/wowhead.mjs';
 import { withRunLock } from './lib/runlock.mjs';
 
@@ -38,14 +39,14 @@ export const CAP = 1000;
 export const TARGET = 750;
 const BASE = 'https://www.wowhead.com/forever';
 export const TYPES = {
-  item: { path: 'items', view: 'items', idCriterion: 151 },
-  npc: { path: 'npcs', view: 'npcs', idCriterion: 37 },
-  object: { path: 'objects', view: 'objects', idCriterion: 15 },
-  quest: { path: 'quests', view: 'quests', idCriterion: 30 },
-  spell: { path: 'spells', view: 'spells', idCriterion: 14 },
-  zone: { path: 'zones', view: 'zones', idCriterion: null },
-  faction: { path: 'factions', view: 'factions', idCriterion: null },
-  itemset: { path: 'item-sets', view: 'item-sets', idCriterion: 2 },
+  item: { path: 'items', idCriterion: 151 },
+  npc: { path: 'npcs', idCriterion: 37 },
+  object: { path: 'objects', idCriterion: 15 },
+  quest: { path: 'quests', idCriterion: 30 },
+  spell: { path: 'spells', idCriterion: 14 },
+  zone: { path: 'zones', idCriterion: null },
+  faction: { path: 'factions', idCriterion: null },
+  itemset: { path: 'item-sets', idCriterion: 2 },
 };
 /** Errors that end the whole run: a spent budget or credit limit, not a fault of one slice. */
 const STOPS = new Set([
@@ -57,7 +58,8 @@ const STOPS = new Set([
   'CACHE_MISS',
 ]);
 
-const typed = (code, message) => Object.assign(new Error(message), { code });
+/** Whether an error ends the whole run rather than one slice. */
+const endsRun = (error) => STOPS.has(error.code) || error.code === 'FILTER_MISMATCH';
 
 /** The id range of the unfiltered list. */
 const ROOT = Object.freeze({ lo: 0, hi: null });
@@ -111,10 +113,10 @@ const sameFilters = (a, b) =>
 
 /** Fetches and checks one slice -> { lo, hi, total, truncated, rows, via }. */
 async function readSlice(type, r, fetchList) {
-  const { view, idCriterion } = TYPES[type];
+  const { path, idCriterion } = TYPES[type];
   const url = sliceUrl(type, r);
   const { html, via } = await fetchList(url);
-  const page = parseListPage(html, view);
+  const page = parseListPage(html, path);
   if (!sameFilters(page.activeFilters, sliceFilters(idCriterion, r)))
     throw typed('FILTER_MISMATCH', `${url} shows filters ${JSON.stringify(page.activeFilters)}`);
   const outside = page.rows.find((row) => row.id < r.lo || (r.hi !== null && row.id >= r.hi));
@@ -145,20 +147,19 @@ export async function collectType(
   const root = await readSlice(type, top, fetchList);
   count(root);
   const expected = root.total;
-  let queue;
-  if (!capped(root)) queue = [];
-  else if (idCriterion === null) {
-    failed.push({ id: null, slice: root.url, code: 'NO_ID_FILTER' });
-    queue = [];
-  } else if (
-    !ids &&
-    stored?.length &&
-    stored[0][0] === 0 &&
-    stored.at(-1)[1] === null &&
-    stored.every(([lo], i) => i === 0 || lo === stored[i - 1][1])
-  ) {
-    queue = stored.map(([lo, hi]) => ({ lo, hi }));
-  } else queue = splitRange(top, root.rows, root.total);
+  let queue = [];
+  if (capped(root)) {
+    if (idCriterion === null) failed.push({ id: null, slice: root.url, code: 'NO_ID_FILTER' });
+    else if (
+      !ids &&
+      stored?.length &&
+      stored[0][0] === 0 &&
+      stored.at(-1)[1] === null &&
+      stored.every(([lo], i) => i === 0 || lo === stored[i - 1][1])
+    )
+      queue = stored.map(([lo, hi]) => ({ lo, hi }));
+    else queue = splitRange(top, root.rows, root.total);
+  }
   const take = (s) => {
     leaves.push({ lo: s.lo, hi: s.hi, total: s.total, listed: s.rows.length });
     for (const row of s.rows) if (!rows.has(row.id)) rows.set(row.id, row);
@@ -168,14 +169,14 @@ export async function collectType(
         .join(',')} failed=${failed.length} slice=${s.lo}-${s.hi ?? ''} total=${s.total}`,
     );
   };
-  if (!capped(root) || idCriterion === null) take(root);
+  if (!queue.length) take(root);
   while (queue.length) {
     const r = queue.shift();
     let s;
     try {
       s = await readSlice(type, r, fetchList);
     } catch (error) {
-      if (STOPS.has(error.code) || error.code === 'FILTER_MISMATCH')
+      if (endsRun(error))
         throw Object.assign(error, { partial: { expected, leaves, rows, failed, via } });
       failed.push({ id: null, slice: sliceUrl(type, r), code: error.code ?? 'PARSE' });
       log(
@@ -223,7 +224,7 @@ export function listFetcher(opts, { max = Infinity, dryRun = false } = {}) {
 
 /**
  * Collects each type into <outDir>/out/wowhead-list/<type>.jsonl and manifest.json, keeping each type's slices in
- * <outDir>/state/wowhead-list.json. -> { stopped: null | <code>, types: { <type>: collectType result } }.
+ * <outDir>/state/wowhead-list.json. -> { stopped: null | <code>, types: { <type>: collectType result, plus its `records` } }.
  */
 export async function runLists({
   types,
@@ -246,7 +247,7 @@ export async function runLists({
     try {
       result = await collectType(type, { fetchList, stored: state.types[type]?.leaves, ids, log });
     } catch (error) {
-      if (!error.partial && !STOPS.has(error.code) && error.code !== 'FILTER_MISMATCH') {
+      if (!endsRun(error)) {
         log(
           `failed ${type} code=${error.code ?? 'PARSE'} reason="${error.message}" (the unfiltered list page could not be read)`,
         );
@@ -258,8 +259,8 @@ export async function runLists({
       );
       break;
     }
-    results[type] = result;
     const records = [...result.rows.values()].map((row) => listRecord(type, row));
+    results[type] = { ...result, records };
     const { text, hash } = jsonlText(records);
     log(
       `done ${type} expected=${result.expected} collected=${result.rows.size} slices=${result.leaves.length} sumOfSlices=${result.sumOfSlices} gap=${result.gap} surplus=${result.surplus} failed=${result.failed.length} credits=${fetchList.spent?.firecrawl ?? 0}`,
@@ -306,8 +307,8 @@ if (import.meta.main) {
       },
     });
     const configPath = values.config ?? join(repoRoot, 'tauracle.config.json');
-    const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
-    const outDir = values.out ?? join(repoRoot, 'data', 'forever');
+    const config = readJson(configPath, {});
+    const outDir = values.out ?? foreverRoot;
     const types = values.type ? [values.type] : Object.keys(TYPES);
     for (const t of types)
       if (!TYPES[t]) throw new Error(`--type must be one of ${Object.keys(TYPES).join(', ')}`);

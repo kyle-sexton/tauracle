@@ -36,14 +36,15 @@ export function loadEvidence(outDir = join(foreverRoot, 'out'), log = console.er
   const places = new Map();
   const seen = new Map();
   const guide = new Map();
-  const rows = (source, type) =>
-    recordsIn(join(outDir, source, `${type}.jsonl`), { wanted: placedLine, log });
   const add = (map, key, points) => (map.get(key) ?? map.set(key, []).get(key)).push(...points);
   for (const { source, kind, id, points } of placedBySources(outDir, log)) {
     add(places, keyOf(kind, id), points);
     if (SEEN.has(source)) add(seen, keyOf(kind, id), points);
   }
-  for (const { id, fields } of rows('rxp', 'quest'))
+  for (const { id, fields } of recordsIn(join(outDir, 'rxp', 'quest.jsonl'), {
+    wanted: placedLine,
+    log,
+  }))
     for (const [end, field] of Object.entries(ENDS))
       if (fields.extra?.[field]) guide.set(keyOf(end, id), fields.extra[field]);
   const pages = join(outDir, 'wowhead-page', 'item.jsonl');

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../../config.mjs';
 import { readNextStep } from '../../nextstep.mjs';
+import { extraRecords } from './lib.mjs';
 
 export const SOURCE = 'nextstep';
 
@@ -18,13 +19,11 @@ export const nextStepDir = (addonsDir, repo = repoRoot) =>
  * and extra.notes [{ objective, text }], by objective.
  */
 export function questRecords(spots, notes = {}) {
-  const byId = new Map();
+  const { at: fieldsOf, records } = extraRecords();
   const extraOf = (key) => {
     const m = /^(\d+):o(\d+)$/.exec(key);
     if (!m) return null;
-    const id = Number(m[1]);
-    if (!byId.has(id)) byId.set(id, { id, fields: { extra: {} } });
-    return { extra: byId.get(id).fields.extra, objective: Number(m[2]) };
+    return { extra: fieldsOf(Number(m[1])).extra, objective: Number(m[2]) };
   };
   for (const [key, s] of Object.entries(spots ?? {})) {
     const at = extraOf(key);
@@ -47,10 +46,11 @@ export function questRecords(spots, notes = {}) {
       at.extra.notes.push({ objective: at.objective, text });
     }
   }
-  for (const r of byId.values())
+  const out = records();
+  for (const r of out)
     for (const list of Object.values(r.fields.extra))
       list.sort((a, b) => a.objective - b.objective);
-  return [...byId.values()];
+  return out;
 }
 
 /**
@@ -79,9 +79,7 @@ export function areaIdsByName(areaToUiMap, dungeons = '') {
  * (the entrance names no area has).
  */
 export function zoneRecords({ entrances = {}, ports = [], crossings = [] }, areaIds) {
-  const byId = new Map();
-  const extra = (id) =>
-    (byId.get(id) ?? byId.set(id, { id, fields: { extra: {} } }).get(id)).fields.extra;
+  const { at, records } = extraRecords();
   const unresolved = [];
   for (const [name, points] of Object.entries(entrances)) {
     const ids = areaIds.get(name);
@@ -90,14 +88,14 @@ export function zoneRecords({ entrances = {}, ports = [], crossings = [] }, area
       continue;
     }
     for (const id of ids) {
-      const target = extra(id);
+      const target = at(id).extra;
       target.entrances ??= [];
       target.entrances.push(...points.map((p) => ({ x: p.x, y: p.y, inst: p.inst })));
     }
   }
   for (const p of ports) {
     if (!Number.isInteger(p.zone)) continue;
-    const dockZone = extra(p.zone);
+    const dockZone = at(p.zone).extra;
     dockZone.docks ??= [];
     dockZone.docks.push({
       name: p.name,
@@ -111,11 +109,11 @@ export function zoneRecords({ entrances = {}, ports = [], crossings = [] }, area
   }
   for (const c of crossings) {
     if (!Number.isInteger(c.zone)) continue;
-    const crossZone = extra(c.zone);
+    const crossZone = at(c.zone).extra;
     crossZone.crossings ??= [];
     crossZone.crossings.push({ from: c.a, to: c.b, x: c.x, y: c.y });
   }
-  return { records: [...byId.values()], unresolved: unresolved.sort() };
+  return { records: records(), unresolved: unresolved.sort() };
 }
 
 /** { build, byType } for Next Step (QuestRoute); no folder adds nothing. Cave names resolve through the installed QuestieDB's zone table. */

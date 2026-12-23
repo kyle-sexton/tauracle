@@ -1,9 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync, inflateSync } from 'node:zlib';
-import { canonical, sha256 } from '../lib/jsonl.mjs';
-
-const typed = (code, message) => Object.assign(new Error(message), { code });
+import { writeAtomic } from '../../web.mjs';
+import { canonical, sha256, typed } from '../lib/jsonl.mjs';
 
 /** A JSON-safe copy of `value`: undefined members dropped, as a store record holds no undefined. */
 export const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -14,6 +13,15 @@ export const spotOf = (uiMapId, x, y) => ({
   x: Math.round(x * 10000) / 100,
   y: Math.round(y * 10000) / 100,
 });
+
+/** Records made on first use: at(id) is a record's fields, { extra: {} } when new; records() lists them in the order made. */
+export function extraRecords() {
+  const byId = new Map();
+  return {
+    at: (id) => (byId.get(id) ?? byId.set(id, { id, fields: { extra: {} } }).get(id)).fields,
+    records: () => [...byId.values()],
+  };
+}
 
 /**
  * One source's records as contract lines (tools/forever/normalize.mjs reads them): { id, type, source, fields, hash }
@@ -38,11 +46,6 @@ export function contractLines(source, type, records) {
     .join('');
 }
 
-function writeAtomic(path, text) {
-  writeFileSync(`${path}.tmp`, text);
-  renameSync(`${path}.tmp`, path);
-}
-
 /**
  * Writes <root>/out/<source>/<type>.jsonl for each type of `byType` ({ <type>: records }) and the source's
  * manifest.json ({ source, build, ranAt, types: { <type>: { expected, collected, missing, missingCount, failed, hash } } }).
@@ -55,7 +58,6 @@ export function writeSource(
   { build = null, ranAt = new Date().toISOString() } = {},
 ) {
   const dir = join(root, 'out', source);
-  mkdirSync(dir, { recursive: true });
   const manifest = { source, build, ranAt, types: {} };
   const counts = {};
   for (const type of Object.keys(byType).sort()) {
@@ -202,6 +204,10 @@ export function tocMetadata(toc) {
   for (const m of toc.matchAll(/^## ([^:\r\n]+):[ \t]*([^\r\n]*)$/gm)) map.set(m[1], m[2]);
   return map;
 }
+
+/** The first word of a TOC file's `## Version:` line, or null without the file or the line. */
+export const tocVersion = (path) =>
+  existsSync(path) ? (/^## Version:\s*(\S+)/m.exec(readFileSync(path, 'utf8'))?.[1] ?? null) : null;
 
 /** A TOC metadata value, its `~N~` chunk header resolved to the joined `<key>-1`..`<key>-N` parts, or undefined. */
 export function storedValue(meta, key) {

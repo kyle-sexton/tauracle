@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../../config.mjs';
 import { readWhatsTraining } from '../../vendor.mjs';
-import { luaList } from './lib.mjs';
+import { extraRecords, luaList, tocVersion } from './lib.mjs';
 
 export const SOURCE = 'whatstraining';
 
@@ -32,11 +32,7 @@ const tokens = (set) =>
  * quests }] }) and extra.weaponSkill ({ classes, level?, cost?, trainers: { <faction>: [{ npc, name, area, uiMapId, x, y }] } }).
  */
 export function spellRecords(byClass, data = {}) {
-  const byId = new Map();
-  const at = (id) => {
-    if (!byId.has(id)) byId.set(id, { id, fields: { extra: {} } });
-    return byId.get(id).fields;
-  };
+  const { at, records } = extraRecords();
   const lowest = (f, level) => {
     if (Number.isFinite(level) && !(f.level <= level)) f.level = level;
   };
@@ -107,7 +103,7 @@ export function spellRecords(byClass, data = {}) {
       trainers,
     };
   }
-  return [...byId.values()];
+  return records();
 }
 
 /**
@@ -158,10 +154,7 @@ export function classRecords(data = {}) {
 export async function extract(addonsDir) {
   const root = join(addonsDir, 'WhatsTraining');
   if (!existsSync(join(root, 'Classes', 'Camelot'))) return { build: null, byType: {} };
-  const toc = join(root, 'WhatsTraining.toc');
-  const build = existsSync(toc)
-    ? (/^## Version:\s*(\S+)/m.exec(readFileSync(toc, 'utf8'))?.[1] ?? null)
-    : null;
+  const build = tocVersion(join(root, 'WhatsTraining.toc'));
   const { byClass, data } = await readWhatsTraining(
     addonsDir,
     join(repoRoot, 'data', 'spell-supersede.json'),

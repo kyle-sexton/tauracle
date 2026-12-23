@@ -4,16 +4,15 @@
 //   node tools/forever/build.mjs [--config <path>] [--product <name>]
 // prints `build product=.. version=.. key=.. wago=latest|older|missing changed=true|false previous=..` and saves the
 // build to data/forever/state/build.json.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { repoRoot } from '../config.mjs';
-import { fetchPage, liveOptions, rawBody } from '../web.mjs';
+import { fetchPage, liveOptions, rawBody, writeAtomic } from '../web.mjs';
+import { readJson, typed } from './lib/jsonl.mjs';
 
 export const PRODUCT = 'wowf';
 export const BUILDS_URL = 'https://wago.tools/api/builds';
 export const foreverRoot = join(repoRoot, 'data', 'forever');
-
-const typed = (code, message) => Object.assign(new Error(message), { code });
 
 /** The rows of a `.build.info` file, each keyed by column name with the `!TYPE:size` suffix removed. */
 export function parseBuildInfo(text) {
@@ -108,14 +107,8 @@ export const buildChanged = (current, saved) =>
   saved.version !== current.version ||
   saved.buildKey !== current.buildKey;
 
-const readJson = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null);
-
-export function writeJsonAtomic(path, value) {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`);
-  renameSync(tmp, path);
-}
+export const writeJsonAtomic = (path, value) =>
+  writeAtomic(path, `${JSON.stringify(value, null, 2)}\n`);
 
 /** { current, previous, changed } against statePath, then saves current there. */
 export async function buildStatus({
@@ -123,7 +116,7 @@ export async function buildStatus({
   ...opts
 }) {
   const current = await currentBuild(opts);
-  const previous = readJson(statePath);
+  const previous = readJson(statePath, null);
   const changed = buildChanged(current, previous);
   writeJsonAtomic(statePath, {
     product: current.product,

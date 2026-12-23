@@ -9,7 +9,8 @@ import {
   readRXPTrainerList,
   tableLiteral,
 } from '../../vendor.mjs';
-import { luaList, spotOf } from './lib.mjs';
+import { extraRecords, luaList, spotOf, tocVersion } from './lib.mjs';
+import { CLASS_IDS } from './whatstraining.mjs';
 
 export const SOURCE = 'rxp';
 
@@ -31,9 +32,7 @@ export function taxiRecords(fpdb) {
       };
       if (typeof node.name === 'string' && !r.fields.name) r.fields.name = node.name;
       const times = Object.fromEntries(
-        Object.entries(node)
-          .filter(([to, s]) => /^\d+$/.test(to) && typeof s === 'number')
-          .map(([to, s]) => [to, s]),
+        Object.entries(node).filter(([to, s]) => /^\d+$/.test(to) && typeof s === 'number'),
       );
       if (Object.keys(times).length) r.fields.extra.flightSeconds[side] = times;
       byId.set(r.id, r);
@@ -47,11 +46,7 @@ export function taxiRecords(fpdb) {
  * { <spellId>: label } }) as spell records: level (the lowest listed), extra.trainerClasses, extra.emergency.
  */
 export function spellRecords(trainerList, emergencySpells) {
-  const byId = new Map();
-  const at = (id) => {
-    if (!byId.has(id)) byId.set(id, { id, fields: { extra: {} } });
-    return byId.get(id).fields;
-  };
+  const { at, records } = extraRecords();
   for (const [token, levels] of Object.entries(trainerList ?? {})) {
     for (const [level, list] of Object.entries(levels ?? {})) {
       for (const id of luaList(list)) {
@@ -71,7 +66,7 @@ export function spellRecords(trainerList, emergencySpells) {
       };
     }
   }
-  return [...byId.values()];
+  return records();
 }
 
 /** RXPGuides' emergency items ({ <itemId>: label }) as item records with extra.emergency. */
@@ -79,19 +74,6 @@ export const itemRecords = (emergencyItems) =>
   Object.entries(emergencyItems ?? {})
     .filter(([id]) => /^\d+$/.test(id))
     .map(([id, label]) => ({ id: Number(id), fields: { extra: { emergency: label } } }));
-
-/** ChrClasses ids by class token (Pawn's ClassicHawsJon.lua numbers its scales by the same ids). */
-const CLASS_IDS = Object.freeze({
-  WARRIOR: 1,
-  PALADIN: 2,
-  HUNTER: 3,
-  ROGUE: 4,
-  PRIEST: 5,
-  SHAMAN: 7,
-  MAGE: 8,
-  WARLOCK: 9,
-  DRUID: 11,
-});
 
 /**
  * RXPGuides' stat weight sets (vendor.mjs readRXPStatWeights) as scale records, one per class, spec and level band:
@@ -211,7 +193,7 @@ const placeOf = (p) => (p?.uiMapId && p.zx !== undefined ? spotOf(p.uiMapId, p.z
  * they speak only for an end no standard guide has. A guide id of 0 is dropped.
  */
 export function guideQuestRecords(guides, idsByName = new Map()) {
-  const byId = new Map();
+  const { at: fieldsOf, records } = extraRecords();
   const standard = new Set();
   const isOld = (g) => g.variant === 'survival';
   for (const { old, step } of [...guides]
@@ -228,7 +210,7 @@ export function guideQuestRecords(guides, idsByName = new Map()) {
     const ids = targets.length ? (idsByName.get(targets[0]) ?? []) : [];
     for (const { kind, questId } of ends) {
       const [who, at, names] = ENDS[kind];
-      const f = byId.get(questId) ?? byId.set(questId, { extra: {} }).get(questId);
+      const f = fieldsOf(questId);
       if (place) {
         f.extra[at] ??= [];
         const places = f.extra[at];
@@ -249,20 +231,16 @@ export function guideQuestRecords(guides, idsByName = new Map()) {
       }
     }
   }
-  return [...byId].map(([id, fields]) => ({ id, fields }));
+  return records();
 }
 
 /** Every name a guide step targets. */
 const targetNames = (guides) =>
-  [
-    ...new Set(
-      guides
-        .flatMap((g) => g.steps)
-        .flatMap((s) => s.elements)
-        .filter((e) => e.kind === 'target')
-        .map((e) => e.name),
-    ),
-  ].sort();
+  guides
+    .flatMap((g) => g.steps)
+    .flatMap((s) => s.elements)
+    .filter((e) => e.kind === 'target')
+    .map((e) => e.name);
 
 const HEADER = /^local\s+\w+\s*,\s*addon\s*=\s*\.\.\.\s*$/m;
 
@@ -271,10 +249,7 @@ export async function extract(addonsDir) {
   const root = join(addonsDir, 'RXPGuides');
   const dir = join(root, 'DB', 'forever');
   if (!existsSync(dir)) return { build: null, byType: {} };
-  const toc = join(root, 'RXPGuides.toc');
-  const build = existsSync(toc)
-    ? (/^## Version:\s*(\S+)/m.exec(readFileSync(toc, 'utf8'))?.[1] ?? null)
-    : null;
+  const build = tocVersion(join(root, 'RXPGuides.toc'));
   const byType = {};
   const flights = join(dir, 'flightData.lua');
   if (existsSync(flights)) {
@@ -305,15 +280,11 @@ export async function extract(addonsDir) {
     const dangers = existsSync(join(dir, 'dangerousMobs.lua'))
       ? (await readRXPDangers(addonsDir)).dangers
       : {};
-    const mobs = [
-      ...new Set(
-        Object.values(dangers).flatMap((byMap) =>
-          Object.values(byMap)
-            .flat()
-            .map((r) => mobName(r.name)),
-        ),
-      ),
-    ].sort();
+    const mobs = Object.values(dangers).flatMap((byMap) =>
+      Object.values(byMap)
+        .flat()
+        .map((r) => mobName(r.name)),
+    );
     const zones = zoneIds(
       readFileSync(
         join(addonsDir, 'QuestieDB', 'support', 'Forever', 'Zones', 'areaIdToUiMapId.lua'),
