@@ -102,6 +102,22 @@ test('MobSource lists every compiled spawn of one mob across its maps, and nil f
   assert.equal(await globalAsJson(lua, '__none'), null);
 });
 
+test('MobSource gives the same spawns when asked again, and reads the new data once it is replaced', async (t) => {
+  const lua = await load(t);
+  await lua.doString(`
+    local mobs = __addon_ns.Mobs
+    __first, __again = #mobs:Spawns(4249), #mobs:Spawns(4249)
+    local data, copy = TauracleData.mobs, {}
+    for k, v in pairs(data) do copy[k] = v end
+    copy.maps = {}
+    TauracleData.mobs = copy
+    __replaced = #mobs:Spawns(4249)`);
+  assert.deepEqual(
+    [lua.global.get('__first'), lua.global.get('__again'), lua.global.get('__replaced')],
+    [2, 2, 0],
+  );
+});
+
 test("MobSource unpacks a mob row: levels, rank, family and each faction's reaction", async (t) => {
   const lua = await load(t);
   await lua.doString(

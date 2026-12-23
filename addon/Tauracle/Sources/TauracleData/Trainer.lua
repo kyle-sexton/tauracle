@@ -9,11 +9,12 @@ end
 
 local SIDES = { Alliance = 1, Horde = 2 }
 
-local function forRace(races, race)
-  if races == nil then return true end
-  for _, r in ipairs(races) do if r == race then return true end end
+local function contains(list, value)
+  for _, v in ipairs(list) do if v == value then return true end end
   return false
 end
+
+local function forRace(races, race) return races == nil or contains(races, race) end
 
 local TrainerSource = {}
 
@@ -74,11 +75,8 @@ function TrainerSource:WeaponSkills(classFile, faction)
   if not t then return nil end
   local out = {}
   for spellId, w in pairs(t.weapons) do
-    for _, token in ipairs(w.classes or {}) do
-      if token == classFile then
-        out[#out + 1] = { spellId = spellId, level = w.level, cost = w.cost or 1000, masters = (w.masters or {})[faction] or {} }
-        break
-      end
+    if contains(w.classes or {}, classFile) then
+      out[#out + 1] = { spellId = spellId, level = w.level, cost = w.cost or 1000, masters = (w.masters or {})[faction] or {} }
     end
   end
   return out

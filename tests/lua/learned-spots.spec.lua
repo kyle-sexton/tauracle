@@ -109,6 +109,23 @@ describe("Next Step's shipped spots", function()
   end)
 end)
 
+describe("Next Step's shipped travel", function()
+  it("places the ports and crossings whose areas have a map, and drops the rest", function()
+    local seed, zones = ns.NextStepSeed, TauracleData.zones
+    local ports, crossings = seed.ports, seed.crossings
+    TauracleData.zones = { [17] = { 1413 }, [14] = { 1411 }, [209] = { 0 } }
+    seed.ports = { { name = "Dock", kind = "boat", zone = 17, x = 50, y = 40 }, { name = "Lost", kind = "boat", zone = 209, x = 1, y = 1 } }
+    seed.crossings = { { a = 17, b = 14, zone = 17, x = 60, y = 20 }, { a = 17, b = 209, zone = 17, x = 1, y = 1 }, { a = 17, b = 14, zone = 99, x = 1, y = 1 } }
+    local source = ns.SourceAdapters.NextStep.provides.SpotSource
+    local placed = { source:Ports("Horde"), source:Crossings() }
+    seed.ports, seed.crossings, TauracleData.zones = ports, crossings, zones
+    expect(placed).to_equal({
+      { { name = "Dock", kind = "boat", to = {}, point = { uiMapId = 1413, x = 0.5, y = 0.4 } } },
+      { { a = 1413, b = 1411, point = { uiMapId = 1413, x = 0.6, y = 0.2 } } },
+    })
+  end)
+end)
+
 describe("Objective pins with a learned spot", function()
   it("show one pin at Next Step's spot instead of the spawn area, and the spawns where no spot is known", function()
     expect(pinsOn(1413)).to_equal({ "objective:50:1:spot", "objective:50:2:1413:0.400:0.400" })

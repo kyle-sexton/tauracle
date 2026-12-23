@@ -148,6 +148,23 @@ describe("QuestieDB adapter", function()
     expect(qs:NpcIds()).to_equal({ 100, 101, 300, 301, 302, 303, 310, 311 })
   end)
 
+  it("gives a vendor-sold collect objective the spawns of the vendors the player can use, and the placeless objectives whole", function()
+    local saved = ns.ClientApi.PlayerFaction
+    ns.ClientApi.PlayerFaction = function() return "Horde" end
+    quests[20] = { name = "Shopping", objectives = { nil, nil, { { 402, "Buy it" } }, { 76, 3000 }, nil, { { 133, "Cast it" } } } }
+    items[402] = { name = "Flour", vendors = { 320, 321 } }
+    npcs[320] = { name = "Baker", friendlyToFaction = "H", spawns = { [141] = { { 30, 30 } } } }
+    npcs[321] = { name = "Other Baker", friendlyToFaction = "A", spawns = { [141] = { { 70, 70 } } } }
+    local o = adapter.provides.QuestSource:Quest(20).objectives
+    quests[20], items[402], npcs[320], npcs[321], ns.ClientApi.PlayerFaction = nil, nil, nil, nil, saved
+    expect(o).to_equal({
+      { kind = "item", id = 402, name = "Flour", text = "Buy it", elite = false, npcs = {}, vendors = { 320 },
+        points = { { uiMapId = 1438, x = 0.3, y = 0.3 } } },
+      { kind = "reputation", id = 76, elite = false, points = {} },
+      { kind = "spell", id = 133, text = "Cast it", elite = false, points = {} },
+    })
+  end)
+
   it("orders objectives as the game does: QuestieDB's ObjectiveFirst moves the item to the front; reputation, spell and event follow", function()
     local o = adapter.provides.QuestSource:Quest(5).objectives
     local kinds = {}

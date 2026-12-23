@@ -3,7 +3,10 @@ local _, ns = ...
 local api = ns.ClientApi
 
 local function seed() return ns.NextStepSeed end
-local function uiMap(areaId) return ns.Zones and areaId and ns.Zones:UiMap(areaId) end
+local function uiMap(areaId)
+  local uiMapId = ns.Zones and areaId and ns.Zones:UiMap(areaId)
+  return uiMapId ~= 0 and uiMapId or nil
+end
 
 local usable, skipped
 
@@ -15,7 +18,7 @@ end
 
 local function placeable(s)
   local uiMapId = uiMap(s.zone)
-  return uiMapId ~= nil and uiMapId ~= 0 and api.WorldToMap(s.inst, s.x, s.y, uiMapId) ~= nil
+  return uiMapId ~= nil and api.WorldToMap(s.inst, s.x, s.y, uiMapId) ~= nil
 end
 
 local function check()
@@ -33,7 +36,7 @@ end
 
 local function mapPoint(areaId, x, y)
   local uiMapId = uiMap(areaId)
-  if not uiMapId or uiMapId == 0 then return nil end
+  if not uiMapId then return nil end
   return { uiMapId = uiMapId, x = x / 100, y = y / 100 }
 end
 
@@ -75,7 +78,7 @@ function SpotSource:Crossings()
   local out = {}
   for _, c in ipairs(seed() and seed().crossings or {}) do
     local a, b, point = uiMap(c.a), uiMap(c.b), mapPoint(c.zone, c.x, c.y)
-    if a and b and a ~= 0 and b ~= 0 and point then out[#out + 1] = { a = a, b = b, point = point } end
+    if a and b and point then out[#out + 1] = { a = a, b = b, point = point } end
   end
   return out
 end

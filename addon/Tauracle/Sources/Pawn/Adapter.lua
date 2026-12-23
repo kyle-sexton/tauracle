@@ -77,12 +77,18 @@ local function weights(spec)
   return scale and ns.PawnScales and ns.PawnScales[scale.class] and ns.PawnScales[scale.class][spec or scale.spec]
 end
 
-local function total(item, w)
+local function usable(stats, w)
+  for stat in pairs(stats) do
+    if w[stat] and w[stat] <= IGNORE then return false end
+  end
+  return true
+end
+
+local function total(stats, w)
   local sum = 0
-  for stat, amount in pairs(pawnStats(item)) do
+  for stat, amount in pairs(stats) do
     local weight = w[stat]
     if weight then
-      if weight <= IGNORE then return 0 end
       if SPEEDS[stat] and w.SpeedBaseline then amount = amount - w.SpeedBaseline end
       sum = sum + weight * amount
     end
@@ -94,25 +100,22 @@ local ItemValue = {}
 
 function ItemValue:Score(item)
   local w = weights()
-  return w and total(item, w) or nil
+  if not w then return nil end
+  local stats = pawnStats(item)
+  return usable(stats, w) and total(stats, w) or 0
 end
 
 function ItemValue:OffHandScore(item)
   local w = weights(OFF_HAND_SPEC)
   if not w then return nil end
-  for stat in pairs(pawnStats(item)) do
-    if w[stat] and w[stat] <= IGNORE then return nil end
-  end
-  return total(item, w)
+  local stats = pawnStats(item)
+  return usable(stats, w) and total(stats, w) or nil
 end
 
 function ItemValue:CanUse(item)
   local w = weights()
   if not w then return nil end
-  for stat in pairs(pawnStats(item)) do
-    if w[stat] and w[stat] <= IGNORE then return false end
-  end
-  return true
+  return usable(pawnStats(item), w)
 end
 
 function ItemValue:CountsRangedDamage()

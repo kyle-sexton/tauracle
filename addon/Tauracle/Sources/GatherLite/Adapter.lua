@@ -2,6 +2,11 @@ local _, ns = ...
 
 local NodeSource = {}
 
+function ns.NewGatherNode(objectId, object, point)
+  return { objectId = objectId, kind = object.kind, name = object.name, label = object.label, minSkill = object.minSkill,
+    levels = object.levels, icon = object.icon, point = point }
+end
+
 function NodeSource:NodesOn(uiMapId)
   local out = {}
   for objectId, maps in pairs(ns.GatherNodes or {}) do
@@ -9,9 +14,7 @@ function NodeSource:NodesOn(uiMapId)
     local coords = object and maps[uiMapId]
     if coords then
       for i = 1, #coords - 1, 2 do
-        out[#out + 1] = { objectId = objectId, kind = object.kind, name = object.name, label = object.label, minSkill = object.minSkill,
-          levels = object.levels, icon = object.icon,
-          point = { uiMapId = uiMapId, x = coords[i], y = coords[i + 1] } }
+        out[#out + 1] = ns.NewGatherNode(objectId, object, { uiMapId = uiMapId, x = coords[i], y = coords[i + 1] })
       end
     end
   end

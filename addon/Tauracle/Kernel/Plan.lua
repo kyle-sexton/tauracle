@@ -11,20 +11,25 @@ local function has(list, value)
   return false
 end
 
+local function copyOf(t)
+  local out = {}
+  for k, v in pairs(t) do out[k] = v end
+  return out
+end
+
 function Plan.ForMode(plan, mode)
   local varies = false
   for _, m in ipairs(plan.macros or {}) do if m.modes then varies = true end end
   for _, b in ipairs(plan.buffs or {}) do if b.modes then varies = true end end
   if not varies then return plan end
-  local out = {}
-  for k, v in pairs(plan) do out[k] = v end
+  local out = copyOf(plan)
   if plan.macros then
     out.macros = {}
     for _, m in ipairs(plan.macros) do
       local over = m.modes and mode and m.modes[mode]
       if over ~= "skip" then
-        local copy = {}
-        for k, v in pairs(m) do if k ~= "modes" then copy[k] = v end end
+        local copy = copyOf(m)
+        copy.modes = nil
         for k, v in pairs(type(over) == "table" and over or {}) do copy[k] = v end
         out.macros[#out.macros + 1] = copy
       end
@@ -121,16 +126,14 @@ end
 
 function Plan.ForGroup(plan, grouped)
   if grouped == nil or not plan.macros then return plan end
-  local out = {}
-  for k, v in pairs(plan) do out[k] = v end
+  local out = copyOf(plan)
   out.macros = {}
   for i, m in ipairs(plan.macros) do
     local body = Plan.Specialize(m.body, grouped)
     if body == m.body then
       out.macros[i] = m
     else
-      local copy = {}
-      for k, v in pairs(m) do copy[k] = v end
+      local copy = copyOf(m)
       copy.body = body
       out.macros[i] = copy
     end
@@ -160,15 +163,9 @@ function Plan:Grouped()
   return self.autoGrouped
 end
 
-function Plan:UseAuto(mode)
-  if mode == "solo" then
-    self.autoGrouped = false
-  elseif mode == "group" then
-    self.autoGrouped = true
-  else
-    self.autoGrouped = nil
-  end
-end
+function Plan:UseAuto(mode) self.autoGrouped = CHOSEN_GROUP[mode] end
+
+local function choice() return type(TauracleCharacter) == "table" and TauracleCharacter or {} end
 
 local function generatedPlan()
   local generated = ns.GeneratedPlan
@@ -176,7 +173,7 @@ local function generatedPlan()
   local classId = ns.ClientApi.PlayerClassId()
   local byClass = generated.plans and generated.plans[classId]
   if not byClass then return EMPTY end
-  local spec = type(TauracleCharacter) == "table" and TauracleCharacter.spec or generated.defaults[classId]
+  local spec = choice().spec or generated.defaults[classId]
   return byClass[spec] or EMPTY
 end
 
@@ -187,8 +184,6 @@ function Plan:Get()
   self.resolved = { plan = plan, mode = mode, grouped = grouped, value = Plan.ForGroup(Plan.ForMode(plan, mode), grouped) }
   return self.resolved.value
 end
-
-local function choice() return type(TauracleCharacter) == "table" and TauracleCharacter or {} end
 
 function Plan:Character()
   if type(TauracleCharacter) ~= "table" then TauracleCharacter = {} end
@@ -220,7 +215,7 @@ function Plan:Safe() return choice().safe == true end
 local DEFAULT_ORDER = { RouteSource = { StepsFor = { "RestedXP", "Aggregate" } } }
 
 function Plan:SourceOrder(portName, field)
-  local byPort = self:Get().sourcePriority[portName]
+  local byPort = (self.current or generatedPlan()).sourcePriority[portName]
   local defaults = DEFAULT_ORDER[portName]
   return (byPort and byPort[field]) or (defaults and defaults[field])
 end

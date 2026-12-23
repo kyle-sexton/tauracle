@@ -11,25 +11,27 @@ function Journal:Init()
   self.store = TauracleJournal
 end
 
+local function classOf(kept, entry) return kept[entry.kind] and entry.kind or "" end
+
 function Journal:Append(kind, subject, data)
   local entries = self.store.entries
   entries[#entries + 1] = { time = ns.ClientApi.Now(), kind = kind, subject = subject, data = data }
   if #entries <= self.cap then return end
   local kept, counts = self.kept, {}
   for _, e in ipairs(entries) do
-    local class = kept[e.kind] and e.kind or ""
+    local class = classOf(kept, e)
     counts[class] = (counts[class] or 0) + 1
   end
-  local excess, any = {}, false
+  local excess = {}
   for class, n in pairs(counts) do
     local over = n - (class == "" and self.cap or kept[class])
-    if over > 0 then excess[class], any = over, true end
+    if over > 0 then excess[class] = over end
   end
-  if not any then return end
+  if next(excess) == nil then return end
   local j = 0
   for i = 1, #entries do
     local e = entries[i]
-    local class = kept[e.kind] and e.kind or ""
+    local class = classOf(kept, e)
     if (excess[class] or 0) > 0 then
       excess[class] = excess[class] - 1
     else
@@ -56,12 +58,7 @@ function Journal:MarkLogged(key)
   if logged.keys[key] then return end
   logged.keys[key] = true
   logged.order[#logged.order + 1] = key
-  local excess = #logged.order - self.loggedCap
-  if excess > 0 then
-    for i = 1, excess do logged.keys[logged.order[i]] = nil end
-    for i = 1, #logged.order - excess do logged.order[i] = logged.order[i + excess] end
-    for i = #logged.order - excess + 1, #logged.order do logged.order[i] = nil end
-  end
+  while #logged.order > self.loggedCap do logged.keys[table.remove(logged.order, 1)] = nil end
 end
 
 function Journal:AppendChanged(kind, subject, data, signature)
