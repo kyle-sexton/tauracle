@@ -1,17 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { LIMITS, fetchPage, liveOptions, webLimits } from '../tools/web.mjs';
+import { forbidden, ledger, webOptions } from './web-sandbox.mjs';
 
 function sandbox(t, overrides = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-web-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const calls = { plain: 0, firecrawl: 0 };
-  const opts = {
-    cacheRoot: join(dir, 'cache'),
-    ledgerPath: join(dir, 'refresh.json'),
+  const opts = webOptions(t, 'tauracle-web-', {
     now: () => new Date('2026-11-18T12:00:00Z'),
     plain: async () => {
       calls.plain += 1;
@@ -21,12 +16,10 @@ function sandbox(t, overrides = {}) {
       calls.firecrawl += 1;
       return '# Page';
     },
-    remainingCredits: async () => 491,
-    budget: 'daily',
     limits: { dailyCap: 2, researchBudget: 3, floor: 150 },
     ...overrides,
-  };
-  return { dir, calls, opts };
+  });
+  return { calls, opts };
 }
 
 test('a plain fetch is cached with its url, date and route, and a fresh entry makes no request', async (t) => {
@@ -53,7 +46,7 @@ test('a 403 falls through to firecrawl and the credit is counted for the day', a
   const page = await fetchPage('https://www.wowhead.com/forever/quest=840', opts);
   assert.equal(page.via, 'firecrawl');
   assert.equal(calls.firecrawl, 1);
-  assert.equal(JSON.parse(readFileSync(opts.ledgerPath, 'utf8')).web.creditsToday, 1);
+  assert.equal(ledger(opts).creditsToday, 1);
 });
 
 test('a challenge page counts as refused', async (t) => {
@@ -75,7 +68,7 @@ test('an AWS WAF challenge, which Wowhead serves with a success status, counts a
 
 test('no firecrawl call at or below the credit floor', async (t) => {
   const { calls, opts } = sandbox(t, {
-    plain: async () => ({ status: 403, text: '' }),
+    ...forbidden,
     remainingCredits: async () => 150,
   });
   await assert.rejects(fetchPage('https://www.wowhead.com/forever/item=1', opts), /floor/);
@@ -83,7 +76,7 @@ test('no firecrawl call at or below the credit floor', async (t) => {
 });
 
 test('the daily cap is shared through the ledger, so separate runs cannot pass it together', async (t) => {
-  const { calls, opts } = sandbox(t, { plain: async () => ({ status: 403, text: '' }) });
+  const { calls, opts } = sandbox(t, forbidden);
   await Promise.all(
     [1, 2].map((n) => fetchPage(`https://www.wowhead.com/forever/item=${n}`, opts)),
   );
@@ -93,7 +86,7 @@ test('the daily cap is shared through the ledger, so separate runs cannot pass i
 
 test('the research budget is a total across days, separate from the daily cap', async (t) => {
   const { opts } = sandbox(t, {
-    plain: async () => ({ status: 403, text: '' }),
+    ...forbidden,
     budget: 'research',
   });
   for (const n of [1, 2, 3]) await fetchPage(`https://www.wowhead.com/forever/item=${n}`, opts);
@@ -105,7 +98,7 @@ test('the research budget is a total across days, separate from the daily cap', 
 
 test('a null daily cap means no daily cap, and the floor still holds', async (t) => {
   const { calls, opts } = sandbox(t, {
-    plain: async () => ({ status: 403, text: '' }),
+    ...forbidden,
     limits: { dailyCap: null, researchBudget: 3, floor: 150 },
   });
   for (const n of [1, 2, 3, 4, 5])

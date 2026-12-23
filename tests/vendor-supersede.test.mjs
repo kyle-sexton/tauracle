@@ -1,20 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readWhatsTraining } from '../tools/vendor.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const addonsDir = join(import.meta.dirname, 'fixtures', 'vendor', 'AddOns');
 
-function scratch(t) {
-  const out = mkdtempSync(join(tmpdir(), 'tauracle-vendor-supersede-'));
-  t.after(() => rmSync(out, { recursive: true, force: true }));
-  return out;
-}
-
 test('a supersede row joins the rank groups of each class that trains or is taught one of its spells', async (t) => {
-  const supersedePath = join(scratch(t), 'spell-supersede.json');
+  const supersedePath = join(tempDir(t, 'tauracle-vendor-supersede-'), 'spell-supersede.json');
   writeFileSync(
     supersedePath,
     JSON.stringify({
@@ -39,6 +33,9 @@ test('a supersede row joins the rank groups of each class that trains or is taug
 });
 
 test("without a supersede file the rank groups are WhatsTraining's alone", async (t) => {
-  const { data } = await readWhatsTraining(addonsDir, join(scratch(t), 'absent.json'));
+  const { data } = await readWhatsTraining(
+    addonsDir,
+    join(tempDir(t, 'tauracle-vendor-supersede-'), 'absent.json'),
+  );
   assert.deepEqual(data.overridden, { DRUID: [[1822, 1823]] });
 });

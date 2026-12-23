@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   arrivalQuests,
@@ -17,8 +16,10 @@ import {
   zoneIds,
 } from '../tools/route.mjs';
 import { readGlobals } from '../tools/lua.mjs';
+import { tempDir } from './temp-dir.mjs';
 
 const rxp = join(import.meta.dirname, 'fixtures', 'addons', 'RXPGuides');
+const guideNamed = (guides, name) => guides.find((g) => g.name === name);
 
 test('only the route files GuideList-forever.xml lists are parsed; dungeon and non-route files are skipped', () => {
   const { report } = compileRoutes(rxp);
@@ -32,7 +33,7 @@ test('only the route files GuideList-forever.xml lists are parsed; dungeon and n
 
 test('a guide keeps its name, next guide, faction, default races and variant', () => {
   const { guides } = compileRoutes(rxp);
-  const standard = guides.find((g) => g.name === '1-6 Mulgore');
+  const standard = guideNamed(guides, '1-6 Mulgore');
   assert.deepEqual(
     {
       next: standard.next,
@@ -42,11 +43,11 @@ test('a guide keeps its name, next guide, faction, default races and variant', (
     },
     { next: '6-12 Mulgore', faction: 'Horde', defaultfor: 'Tauren', variant: 'standard' },
   );
-  assert.equal(guides.find((g) => g.name === '1-13 Mulgore').variant, 'survival');
+  assert.equal(guideNamed(guides, '1-13 Mulgore').variant, 'survival');
 });
 
 test('each line becomes an element with its own filter, and a step keeps its guards and tags', () => {
-  const steps = compileRoutes(rxp).guides.find((g) => g.name === '1-6 Mulgore').steps;
+  const { steps } = guideNamed(compileRoutes(rxp).guides, '1-6 Mulgore');
   assert.equal(steps[0].filter, '!Tauren');
   assert.equal(steps[0].completewith, 'next');
   const talk = steps[1];
@@ -77,7 +78,8 @@ test('each line becomes an element with its own filter, and a step keeps its gua
 });
 
 test('.xp <N,1 and .xp >N,1 are level guards on the step; .xp N-M is a checkpoint M xp short of level N', () => {
-  const steps = compileRoutes(rxp).guides.find((g) => g.name === '1-6 Mulgore').steps;
+  const { guides, report } = compileRoutes(rxp);
+  const { steps } = guideNamed(guides, '1-6 Mulgore');
   const turnin = steps[steps.length - 1];
   assert.deepEqual(turnin.guards, [
     { kind: 'minlevel', level: 5 },
@@ -90,7 +92,7 @@ test('.xp <N,1 and .xp >N,1 are level guards on the step; .xp N-M is a checkpoin
       { kind: 'xp', level: 6, xp: -400, text: 'Stop 400 xp short of level 6' },
     ],
   );
-  assert.equal(compileRoutes(rxp).report.ignored.xp, undefined);
+  assert.equal(report.ignored.xp, undefined);
 });
 
 test('a `--` comment is dropped from every line as RXPGuides drops it: filters, tags and text keep only the code before it; text shows a name without its NPC id', () => {
@@ -138,7 +140,8 @@ test('a `--` comment is dropped from every line as RXPGuides drops it: filters, 
 });
 
 test('warnings keep their text without color codes; acting directives become text only', () => {
-  const steps = compileRoutes(rxp).guides.find((g) => g.name === '1-6 Mulgore').steps;
+  const { guides } = compileRoutes(rxp);
+  const { steps } = guideNamed(guides, '1-6 Mulgore');
   const kill = steps[3];
   assert.deepEqual(kill.warnings, ['Old striders bite harder']);
   assert.deepEqual(
@@ -146,7 +149,7 @@ test('warnings keep their text without color codes; acting directives become tex
     ['complete', 'text'],
   );
   assert.equal(kill.elements[1].text, 'Learn spell 5185');
-  const survival = compileRoutes(rxp).guides.find((g) => g.name === '1-13 Mulgore');
+  const survival = guideNamed(guides, '1-13 Mulgore');
   assert.deepEqual(survival.steps[1].warnings, ['Watch for Bristleback Quilboars in groups']);
 });
 
@@ -250,7 +253,7 @@ test('steps for other seasons are dropped, unknown directives are counted, and e
   assert.deepEqual(report.unknown, { frobnicate: 1 });
   assert.ok(report.ignored.mob >= 1);
   assert.equal(report.ignored.target, undefined, '.target is compiled, not ignored');
-  assert.deepEqual(guides.find((g) => g.name === '1-6 Mulgore').steps[1].elements.at(-1), {
+  assert.deepEqual(guideNamed(guides, '1-6 Mulgore').steps[1].elements.at(-1), {
     kind: 'target',
     name: 'Grull Hawkwind',
   });
@@ -415,7 +418,7 @@ test('a flight path step names a place that starts with "The" with one article, 
 test('the rendered Lua loads in Lua and keeps quest ids as numbers', async () => {
   const lua = renderRouteLua(compileRoutes(rxp));
   const { ns } = await readGlobals(`ns = {}\nassert(load([==[${lua}]==]))("Tauracle", ns)`, ['ns']);
-  const guide = ns.GeneratedRoute.guides.find((g) => g.name === '1-6 Mulgore');
+  const guide = guideNamed(ns.GeneratedRoute.guides, '1-6 Mulgore');
   assert.equal(guide.steps[1].elements[0].questId, 747);
   assert.equal(ns.GeneratedRoute.rxp.version, '4.11.35');
 });
@@ -501,26 +504,20 @@ test("a guide for both factions gives each side its own quest: the other side ta
 });
 
 test("each faction's data is a LoadOnDemand addon needing Tauracle, its TOC listing the data files it holds, then Export.lua", (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'taur-route-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, 'taur-route-');
   assert.deepEqual(writeFactionData(root, 'Horde', 'Route.lua', 'local _, ns = ...\n'), [
     'Route.lua',
     'Export.lua',
   ]);
   const dir = join(root, 'Tauracle_RouteHorde');
   const toc = () => readFileSync(join(dir, 'Tauracle_RouteHorde.toc'), 'utf8').split('\n');
+  const listed = () => toc().filter((l) => l && !l.startsWith('#'));
   assert.ok(toc().includes('## Interface: 16001'));
   assert.ok(toc().includes('## LoadOnDemand: 1'));
   assert.ok(toc().includes('## Dependencies: Tauracle'));
-  assert.deepEqual(
-    toc().filter((l) => l && !l.startsWith('#')),
-    ['Route.lua', 'Export.lua'],
-  );
+  assert.deepEqual(listed(), ['Route.lua', 'Export.lua']);
   writeFactionData(root, 'Horde', 'Aggregate.lua', 'local _, ns = ...\n');
-  assert.deepEqual(
-    toc().filter((l) => l && !l.startsWith('#')),
-    ['Route.lua', 'Aggregate.lua', 'Export.lua'],
-  );
+  assert.deepEqual(listed(), ['Route.lua', 'Aggregate.lua', 'Export.lua']);
   assert.deepEqual(readdirSync(root), ['Tauracle_RouteHorde']);
   assert.deepEqual(readdirSync(dir).sort(), [
     'Aggregate.lua',
@@ -532,8 +529,7 @@ test("each faction's data is a LoadOnDemand addon needing Tauracle, its TOC list
 });
 
 test("Export.lua hands the data the addon's own files set to Tauracle.RouteData:Receive", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'taur-route-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempDir(t, 'taur-route-');
   const route = renderRouteLua({
     guides: guidesFor(compileRoutes(rxp).guides, 'Horde'),
     report: { version: 'v', hash: 'h' },
@@ -617,13 +613,11 @@ test('guard arguments keep their number before a comment or label, and a coordin
 });
 
 test('the 20-30 guides compile only with the Forever dump, keeping the quests it has and dropping the steps left empty', () => {
-  assert.equal(
-    compileRoutes(rxp).guides.some((g) => g.name === '20-23 Stonetalon'),
-    false,
-  );
-  assert.equal(compileRoutes(rxp).report.extraSkipped, 1);
+  const without = compileRoutes(rxp);
+  assert.equal(guideNamed(without.guides, '20-23 Stonetalon'), undefined);
+  assert.equal(without.report.extraSkipped, 1);
   const { guides, report } = compileRoutes(rxp, { questIds: new Set([747]) });
-  const guide = guides.find((g) => g.name === '20-23 Stonetalon');
+  const guide = guideNamed(guides, '20-23 Stonetalon');
   assert.deepEqual(
     guide.steps.map((s) => s.elements.map((e) => `${e.kind}:${e.questId ?? e.text}`)),
     [['accept:747'], ['text:Salute the guard']],
@@ -640,7 +634,7 @@ test('the 20-30 guides compile only with the Forever dump, keeping the quests it
 
 test('a guide whose next guide is missing continues into the 20-30 guides; their own ends link only onward and never past the top', () => {
   const { guides } = compileRoutes(rxp, { questIds: new Set([747]) });
-  const next = (name) => guides.find((g) => g.name === name).next;
+  const next = (name) => guideNamed(guides, name).next;
   assert.equal(
     next('1-6 Mulgore'),
     '6-12 Mulgore;20-23 Stonetalon;23-30 Hillsbrad;24-27 Hillsbrad JJ',

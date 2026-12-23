@@ -19,24 +19,23 @@ const toLua = (v) => {
   return v === null ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : String(v);
 };
 
+const loadChunk = (file) =>
+  `assert(load(${luaString(readFileSync(join(root, file), 'utf8'))}, ${luaString(`@${file}`)}))`;
+
 function setupFor(specSource) {
   const files = [...specSource.matchAll(/^-- loads: (\S+)$/gm)].map((m) => m[1]);
   const lines = ['__addon_ns = {}'];
   for (const file of files) {
-    const [addonName] = file.split('/').slice(1, 2);
-    const chunk = readFileSync(join(root, file), 'utf8');
-    lines.push(
-      `assert(load(${luaString(chunk)}, ${luaString(`@${file}`)}))(${luaString(addonName)}, __addon_ns)`,
-    );
+    const addonName = file.split('/')[1];
+    lines.push(`${loadChunk(file)}(${luaString(addonName)}, __addon_ns)`);
   }
   for (const [, file, name] of specSource.matchAll(/^-- json: (\S+) (\w+)$/gm)) {
     lines.push(`${name} = ${toLua(JSON.parse(readFileSync(join(root, file), 'utf8')))}`);
   }
   lines.push('__deferred = {}');
   for (const [, file] of specSource.matchAll(/^-- defer: (\S+)$/gm)) {
-    const chunk = readFileSync(join(root, file), 'utf8');
     lines.push(
-      `__deferred[ ${luaString(file)} ] =assert(load(${luaString(chunk)}, ${luaString(`@${file}`)}))`,
+      `__deferred[ ${luaString(file)} ] =${loadChunk(file)}`,
       `__deferred[#__deferred + 1] = ${luaString(file)}`,
     );
   }

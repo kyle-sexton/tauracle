@@ -1,17 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as web from '../tools/web.mjs';
+import { tempDir } from './temp-dir.mjs';
+import { forbidden, ledger, webOptions } from './web-sandbox.mjs';
 
 const { LIMITS, cacheRecord, createLimiter, fetchPage, hostLimits, slug, webLimits } = web;
 const APPLE = '{"name":"Shiny Red Apple"}';
@@ -35,15 +28,10 @@ function clock() {
 }
 
 function sandbox(t, overrides = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'tauracle-webfl-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const time = clock();
   const calls = { plain: [], firecrawl: 0 };
   let reply = { status: 200, text: APPLE, etag: ETAG, lastModified: LAST_MODIFIED };
-  const opts = {
-    cacheRoot: join(dir, 'cache'),
-    rawCacheRoot: join(dir, 'raw'),
-    ledgerPath: join(dir, 'refresh.json'),
+  const opts = webOptions(t, 'tauracle-webfl-', {
     now: time.now,
     plain: async (url, init) => {
       calls.plain.push({ url, headers: { ...init?.headers } });
@@ -53,13 +41,10 @@ function sandbox(t, overrides = {}) {
       calls.firecrawl += 1;
       return '# Page';
     },
-    remainingCredits: async () => 491,
-    budget: 'daily',
     limits: { dailyCap: 2, researchBudget: 3, floor: 150 },
     ...overrides,
-  };
+  });
   return {
-    dir,
     calls,
     opts,
     time,
@@ -68,9 +53,6 @@ function sandbox(t, overrides = {}) {
     },
   };
 }
-
-const ledger = (opts) =>
-  existsSync(opts.ledgerPath) ? JSON.parse(readFileSync(opts.ledgerPath, 'utf8')).web : {};
 
 test('a refetch past maxAge sends the stored ETag and Last-Modified, and a 304 reuses the cached body without rewriting it', async (t) => {
   const { calls, opts, time, setReply } = sandbox(t);
@@ -190,7 +172,7 @@ test('a cached page from before the index is still served, with its hash', async
 test('a plain-only fetch that fails is recorded, and a retry inside the window fetches nothing', async (t) => {
   const { calls, opts, time, setReply } = sandbox(t);
   setReply({ status: 404, text: 'Not Found' });
-  await assert.rejects(fetchPage(TIP, { ...opts, plainOnly: true }), (e) => e.code === 'HTTP_404');
+  await assert.rejects(fetchPage(TIP, { ...opts, plainOnly: true }), { code: 'HTTP_404' });
   assert.deepEqual(cacheRecord(TIP, opts).failure, {
     at: '2026-12-03T12:00:00.000Z',
     code: 'HTTP_404',
@@ -213,19 +195,19 @@ test('a plain-only fetch that fails is recorded, and a retry inside the window f
 
 test('a permanent firecrawl failure is recorded, and the retry spends no credit', async (t) => {
   const { calls, opts } = sandbox(t, {
-    plain: async () => ({ status: 403, text: '' }),
+    ...forbidden,
     firecrawl: async () => {
       calls.firecrawl += 1;
       throw new Error('Error: HTTP 404: Not Found');
     },
   });
   const url = 'https://www.wowhead.com/forever/item=4536';
-  await assert.rejects(
-    fetchPage(url, opts),
-    (e) => e.code === 'FIRECRAWL' && e.message === 'Error: HTTP 404: Not Found',
-  );
+  await assert.rejects(fetchPage(url, opts), {
+    code: 'FIRECRAWL',
+    message: 'Error: HTTP 404: Not Found',
+  });
   assert.equal(ledger(opts).creditsToday, 1);
-  await assert.rejects(fetchPage(url, opts), (e) => e.code === 'RECENTLY_FAILED');
+  await assert.rejects(fetchPage(url, opts), { code: 'RECENTLY_FAILED' });
   assert.equal(calls.firecrawl, 1);
   assert.equal(ledger(opts).creditsToday, 1);
 });
@@ -241,20 +223,17 @@ for (const [name, reply, code] of [
 ]) {
   test(`a plain reply of ${name} is not found (Wowhead refuses with 403, PLAN.md D13): no firecrawl call, no credit, recorded as permanent`, async (t) => {
     const { calls, opts, time } = sandbox(t, { plain: async () => reply });
-    await assert.rejects(fetchPage(TIP, { ...opts, maxAgeDays: 1 }), (e) => e.code === code);
+    await assert.rejects(fetchPage(TIP, { ...opts, maxAgeDays: 1 }), { code });
     assert.equal(calls.firecrawl, 0);
     assert.equal(ledger(opts).creditsToday ?? 0, 0);
     assert.equal(cacheRecord(TIP, opts).failure.code, code);
     time.advanceDays(1);
-    await assert.rejects(
-      fetchPage(TIP, { ...opts, maxAgeDays: 1 }),
-      (e) => e.code === 'RECENTLY_FAILED',
-    );
+    await assert.rejects(fetchPage(TIP, { ...opts, maxAgeDays: 1 }), { code: 'RECENTLY_FAILED' });
   });
 }
 
 test('a plain 403 still falls through to firecrawl', async (t) => {
-  const { calls, opts } = sandbox(t, { plain: async () => ({ status: 403, text: '' }) });
+  const { calls, opts } = sandbox(t, forbidden);
   const page = await fetchPage('https://www.wowhead.com/forever/item=8', opts);
   assert.equal(page.via, 'firecrawl');
   assert.equal(calls.firecrawl, 1);
@@ -264,30 +243,23 @@ test('webLimits.failureRetryDays sets the window and force bypasses it', async (
   const { calls, opts, time, setReply } = sandbox(t);
   const limits = { ...opts.limits, failureRetryDays: 1 };
   setReply({ status: 404, text: '' });
-  await assert.rejects(
-    fetchPage(TIP, { ...opts, limits, plainOnly: true }),
-    (e) => e.code === 'HTTP_404',
-  );
-  await assert.rejects(
-    fetchPage(TIP, { ...opts, limits, plainOnly: true, force: true }),
-    (e) => e.code === 'HTTP_404',
-  );
+  await assert.rejects(fetchPage(TIP, { ...opts, limits, plainOnly: true }), { code: 'HTTP_404' });
+  await assert.rejects(fetchPage(TIP, { ...opts, limits, plainOnly: true, force: true }), {
+    code: 'HTTP_404',
+  });
   assert.equal(calls.plain.length, 2, 'force fetched inside the window');
   time.advanceDays(1.5);
-  await assert.rejects(
-    fetchPage(TIP, { ...opts, limits, plainOnly: true }),
-    (e) => e.code === 'HTTP_404',
-  );
+  await assert.rejects(fetchPage(TIP, { ...opts, limits, plainOnly: true }), { code: 'HTTP_404' });
   assert.equal(calls.plain.length, 3, 'a 1-day window is over after a day and a half');
 });
 
 test('a credit limit is not a page failure, so the page is tried again once credit is back', async (t) => {
   const { calls, opts, time } = sandbox(t, {
-    plain: async () => ({ status: 403, text: '' }),
+    ...forbidden,
     limits: { dailyCap: 0, researchBudget: 3, floor: 150 },
   });
   const url = 'https://www.wowhead.com/forever/item=7';
-  await assert.rejects(fetchPage(url, opts), (e) => e.code === 'DAILY_CAP');
+  await assert.rejects(fetchPage(url, opts), { code: 'DAILY_CAP' });
   assert.equal(cacheRecord(url, opts), null);
   time.advanceDays(1);
   await fetchPage(url, { ...opts, limits: { dailyCap: 1, researchBudget: 3, floor: 150 } });
@@ -295,30 +267,28 @@ test('a credit limit is not a page failure, so the page is tried again once cred
 });
 
 test('each refusal carries a code and keeps its message', async (t) => {
-  const forbidden = { plain: async () => ({ status: 403, text: '' }) };
   const floor = sandbox(t, { ...forbidden, remainingCredits: async () => 150 });
-  await assert.rejects(
-    fetchPage('https://www.wowhead.com/forever/item=1', floor.opts),
-    (e) =>
-      e.code === 'FLOOR' && e.message === 'firecrawl credits 150 are at or below the floor 150',
-  );
+  await assert.rejects(fetchPage('https://www.wowhead.com/forever/item=1', floor.opts), {
+    code: 'FLOOR',
+    message: 'firecrawl credits 150 are at or below the floor 150',
+  });
   const daily = sandbox(t, {
     ...forbidden,
     limits: { dailyCap: 0, researchBudget: 3, floor: 150 },
   });
-  await assert.rejects(
-    fetchPage('https://www.wowhead.com/forever/item=1', daily.opts),
-    (e) => e.code === 'DAILY_CAP' && e.message === 'daily cap of 0 credits is spent',
-  );
+  await assert.rejects(fetchPage('https://www.wowhead.com/forever/item=1', daily.opts), {
+    code: 'DAILY_CAP',
+    message: 'daily cap of 0 credits is spent',
+  });
   const research = sandbox(t, {
     ...forbidden,
     budget: 'research',
     limits: { dailyCap: 2, researchBudget: 0, floor: 150 },
   });
-  await assert.rejects(
-    fetchPage('https://www.wowhead.com/forever/item=1', research.opts),
-    (e) => e.code === 'RESEARCH_BUDGET' && e.message === 'research budget of 0 credits is spent',
-  );
+  await assert.rejects(fetchPage('https://www.wowhead.com/forever/item=1', research.opts), {
+    code: 'RESEARCH_BUDGET',
+    message: 'research budget of 0 credits is spent',
+  });
   for (const e of [floor, daily, research]) assert.equal(e.calls.firecrawl, 0);
 });
 
@@ -329,26 +299,22 @@ test('plain-only failures are typed WAF, HTTP_<status> and NETWORK; a cache-only
       text: '<script>window.awsWafCookieDomainList = [];</script>',
     }),
   });
-  await assert.rejects(fetchPage(TIP, { ...waf.opts, plainOnly: true }), (e) => e.code === 'WAF');
+  await assert.rejects(fetchPage(TIP, { ...waf.opts, plainOnly: true }), { code: 'WAF' });
   const http = sandbox(t, { plain: async () => ({ status: 429, text: '' }) });
-  await assert.rejects(
-    fetchPage(TIP, { ...http.opts, plainOnly: true }),
-    (e) => e.code === 'HTTP_429',
-  );
+  await assert.rejects(fetchPage(TIP, { ...http.opts, plainOnly: true }), { code: 'HTTP_429' });
   const net = sandbox(t, {
     plain: async () => {
       throw new Error('getaddrinfo ENOTFOUND');
     },
   });
-  await assert.rejects(
-    fetchPage(TIP, { ...net.opts, plainOnly: true }),
-    (e) => e.code === 'NETWORK' && /ENOTFOUND/.test(e.message),
-  );
+  await assert.rejects(fetchPage(TIP, { ...net.opts, plainOnly: true }), {
+    code: 'NETWORK',
+    message: /ENOTFOUND/,
+  });
   const miss = sandbox(t);
-  await assert.rejects(
-    fetchPage(TIP, { ...miss.opts, cacheOnly: true, maxAgeDays: Infinity }),
-    (e) => e.code === 'CACHE_MISS',
-  );
+  await assert.rejects(fetchPage(TIP, { ...miss.opts, cacheOnly: true, maxAgeDays: Infinity }), {
+    code: 'CACHE_MISS',
+  });
   assert.equal(miss.calls.plain.length, 0);
   await fetchPage(TIP, miss.opts);
   assert.equal(
@@ -359,15 +325,15 @@ test('plain-only failures are typed WAF, HTTP_<status> and NETWORK; a cache-only
 
 test('with no firecrawl function a fetch is plain only', async (t) => {
   const { opts } = sandbox(t, {
-    plain: async () => ({ status: 403, text: '' }),
+    ...forbidden,
     firecrawl: undefined,
   });
-  await assert.rejects(fetchPage(TIP, opts), (e) => e.code === 'HTTP_403');
+  await assert.rejects(fetchPage(TIP, opts), { code: 'HTTP_403' });
 });
 
 test('a null research budget is no cap, and the floor still holds', async (t) => {
   const { calls, opts } = sandbox(t, {
-    plain: async () => ({ status: 403, text: '' }),
+    ...forbidden,
     budget: 'research',
     limits: { dailyCap: 0, researchBudget: null, floor: 150 },
   });
@@ -380,7 +346,7 @@ test('a null research budget is no cap, and the floor still holds', async (t) =>
       ...opts,
       remainingCredits: async () => 150,
     }),
-    (e) => e.code === 'FLOOR',
+    { code: 'FLOOR' },
   );
 });
 
@@ -479,9 +445,7 @@ test('parallel fetches of one url leave one readable record', async (t) => {
 });
 
 test('withLock queues callers in one process instead of failing them on the lock file', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'with-lock-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const ledger = join(dir, 'refresh.json');
+  const ledgerPath = join(tempDir(t, 'with-lock-'), 'refresh.json');
   let inside = 0;
   let most = 0;
   const hold = async (i) => {
@@ -492,7 +456,7 @@ test('withLock queues callers in one process instead of failing them on the lock
     return i;
   };
   const done = await Promise.all(
-    Array.from({ length: 20 }, (_, i) => web.withLock(ledger, () => hold(i))),
+    Array.from({ length: 20 }, (_, i) => web.withLock(ledgerPath, () => hold(i))),
   );
   assert.deepEqual(
     done,
