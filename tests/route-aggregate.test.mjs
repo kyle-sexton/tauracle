@@ -33,10 +33,10 @@ const leveling = {
   },
 };
 
-const build = async () =>
+const build = async (bands = leveling) =>
   buildAggregate({
     maps: readQuestData(join(fixtures, 'quests')),
-    leveling,
+    leveling: bands,
     zones,
     xp: await readQuestXp(join(fixtures, 'questxp')),
   });
@@ -137,12 +137,7 @@ test('a band no quest fills widens the band before it, so the levels stay contig
       Alliance: leveling.factions.Alliance,
     },
   };
-  const { factions, report } = buildAggregate({
-    maps: readQuestData(join(fixtures, 'quests')),
-    leveling: contiguous,
-    zones,
-    xp: await readQuestXp(join(fixtures, 'questxp')),
-  });
+  const { factions, report } = await build(contiguous);
   assert.deepEqual(
     factions.Horde.map((g) => g.name),
     ['1-17 The Barrens', '18-23 Stonetalon Mountains'],
@@ -216,14 +211,12 @@ test('inside a zone each quest goes accept, objectives, turn-in, prerequisites f
 test('steps say what to do, with quest xp; accept steps carry level and prerequisite guards', async () => {
   const { factions } = await build();
   const guide = factions.Horde[0];
-  const accept101 = guide.steps.find(
-    (s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 101,
-  );
+  const stepOf = (kind, questId) =>
+    guide.steps.find((s) => s.elements[0].kind === kind && s.elements[0].questId === questId);
+  const accept101 = stepOf('accept', 101);
   assert.equal(accept101.text, 'Accept');
   assert.equal(accept101.elements[0].text, 'Raptor Hunt (875 xp)');
-  const kill101 = guide.steps.find(
-    (s) => s.elements[0].kind === 'complete' && s.elements[0].questId === 101,
-  );
+  const kill101 = stepOf('complete', 101);
   assert.equal(kill101.text, 'Kill Sunscale Raptor');
   assert.deepEqual(kill101.elements[0], {
     kind: 'complete',
@@ -231,23 +224,17 @@ test('steps say what to do, with quest xp; accept steps carry level and prerequi
     objective: 1,
     text: 'Raptor Hunt',
   });
-  const accept102 = guide.steps.find(
-    (s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 102,
-  );
+  const accept102 = stepOf('accept', 102);
   assert.deepEqual(accept102.guards, [
     { kind: 'minlevel', level: 10 },
     { kind: 'anyTurnedIn', questIds: [101] },
   ]);
-  const accept116 = guide.steps.find(
-    (s) => s.elements[0].kind === 'accept' && s.elements[0].questId === 116,
-  );
+  const accept116 = stepOf('accept', 116);
   assert.deepEqual(accept116.guards, [
     { kind: 'minlevel', level: 10 },
     { kind: 'noneTaken', questIds: [117] },
   ]);
-  const turnin110 = guide.steps.find(
-    (s) => s.elements[0].kind === 'turnin' && s.elements[0].questId === 110,
-  );
+  const turnin110 = stepOf('turnin', 110);
   assert.equal(turnin110.text, 'Turn in');
   assert.deepEqual(turnin110.point, { uiMapId: 1413, zx: 0.3, zy: 0.3, space: 'map' });
 });

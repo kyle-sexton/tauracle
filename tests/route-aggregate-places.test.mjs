@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { clientMaps, MISSING_MAPS } from './client-maps.mjs';
-import { aggregateGuides } from '../tools/route-audit.mjs';
+import { factionRaces } from '../tools/races.mjs';
 import { aggregateInputs, buildAggregate, readArrowQuestData } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
 import { readJsonl } from '../tools/forever/lib/jsonl.mjs';
 import { globalAsJson } from '../tools/lua.mjs';
 import { loadAdapter, run, stubEngine } from '../tools/questie.mjs';
+import { guidesOf } from './aggregate-guides.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
@@ -51,6 +52,7 @@ const completes = (guides, questId) =>
   guides.flatMap((g) =>
     g.steps.filter((s) => s.elements[0].kind === 'complete' && s.elements[0].questId === questId),
   );
+const grouped = (s) => (s.guards ?? []).some((g) => g.kind === 'group');
 const pointOf = (s) => ({ uiMapId: s.point.uiMapId, x: s.point.zx, y: s.point.zy });
 
 for (const faction of ['Horde', 'Alliance']) {
@@ -58,11 +60,10 @@ for (const faction of ['Horde', 'Alliance']) {
     `on real data, every unguarded ${faction} aggregate step has a place to walk to`,
     skipIf(noAggregate),
     async () => {
-      const guides = await aggregateGuides(faction);
-      const solo = (s) => !(s.guards ?? []).some((x) => x.kind === 'group');
+      const guides = await guidesOf(faction);
       const blind = guides.flatMap((g) =>
         g.steps
-          .filter((s) => solo(s) && !s.point)
+          .filter((s) => !grouped(s) && !s.point)
           .map((s) => `${g.name}: ${s.elements[0].kind} ${s.elements[0].questId} ${s.text}`),
       );
       assert.deepEqual(
@@ -78,7 +79,7 @@ test(
   'on real data, an aggregate item a vendor sells is bought where a seller the store witnessed stands',
   skipIf(noAggregate),
   async () => {
-    const [step] = completes(await aggregateGuides('Horde'), 375).filter(
+    const [step] = completes(await guidesOf('Horde'), 375).filter(
       (s) => s.text === 'Buy Coarse Thread',
     );
     assert.ok(step?.point, 'The Chill of Death (375) has a step that buys its Coarse Thread');
@@ -93,7 +94,7 @@ test(
   "on real data, an aggregate item held in a container is collected where the container's dropper stands",
   skipIf(noAggregate),
   async () => {
-    const [step] = completes(await aggregateGuides('Horde'), 1858);
+    const [step] = completes(await guidesOf('Horde'), 1858);
     assert.equal(step?.text, "Collect Tazan's Logbook");
     assert.ok(
       spawnNear(await droppers(TAZANS_SATCHEL), pointOf(step)),
@@ -107,7 +108,7 @@ test(
   skipIf(noAggregate),
   async () => {
     for (const faction of ['Horde', 'Alliance']) {
-      const steps = (await aggregateGuides(faction)).flatMap((g) =>
+      const steps = (await guidesOf(faction)).flatMap((g) =>
         g.steps.filter((s) => s.elements[0].questId === 6921),
       );
       assert.ok(
@@ -115,7 +116,7 @@ test(
         'Horde: Amongst the Ruins (6921) is routed for a group',
       );
       assert.ok(
-        steps.every((s) => (s.guards ?? []).some((x) => x.kind === 'group')),
+        steps.every(grouped),
         `${faction}: Amongst the Ruins (6921), its Fathom Stone in Blackfathom Deeps (store zone 719, Dungeon)`,
       );
     }
@@ -127,9 +128,7 @@ test(
   skipIf(noAggregate),
   async () => {
     for (const faction of ['Horde', 'Alliance']) {
-      const texts = (await aggregateGuides(faction)).flatMap((g) =>
-        g.steps.map((s) => s.text ?? ''),
-      );
+      const texts = (await guidesOf(faction)).flatMap((g) => g.steps.map((s) => s.text ?? ''));
       assert.deepEqual(
         texts.filter((t) => /\bDNT\b|kill credit/i.test(t)),
         [],
@@ -143,11 +142,11 @@ test(
   'on real data, a dungeon quest whose quest-data target is another creature than the one it asks for is a group quest that never points at the wrong creature',
   skipIf(noAggregate || MISSING_MAPS[0] || false),
   async () => {
-    const steps = (await aggregateGuides('Horde')).flatMap((g) =>
+    const steps = (await guidesOf('Horde')).flatMap((g) =>
       g.steps.filter((s) => s.elements[0].questId === 96986),
     );
     assert.ok(steps.length > 0, 'Horde: The Grave Knight (96986) is routed for a group');
-    assert.ok(steps.every((s) => (s.guards ?? []).some((x) => x.kind === 'group')));
+    assert.ok(steps.every(grouped));
     const kills = steps.filter((s) => s.elements[0].kind === 'complete');
     assert.ok(
       kills.every((s) => !/Modera/.test(s.text ?? '')),
@@ -178,7 +177,7 @@ local thread, logbook = objective(375, ${COARSE_THREAD}), objective(1858, 7295)
 __out = { thread = { points = thread.points, npcs = thread.npcs, mobs = thread.mobs }, logbook = { npcs = logbook.npcs, points = logbook.points } }
 `;
 
-async function askData(faction) {
+async function askPort(faction, chunk) {
   const lua = await stubEngine({ faction });
   try {
     await loadAdapter(lua, {
@@ -193,7 +192,7 @@ async function askData(faction) {
       '"Tauracle"',
       '__tauracle',
     );
-    await lua.doString(ASK);
+    await lua.doString(chunk);
     return await globalAsJson(lua, '__out');
   } finally {
     lua.global.close();
@@ -207,7 +206,7 @@ test(
     const thread = await sellers(COARSE_THREAD);
     const side = (letter) => thread.filter((n) => n.fields?.extra?.friendlyTo === letter);
     for (const faction of ['Horde', 'Alliance']) {
-      const out = await askData(faction);
+      const out = await askPort(faction, ASK);
       assert.ok(out.thread.points?.length > 0, `${faction}: Coarse Thread has a place`);
       assert.deepEqual(out.thread.npcs ?? [], [], `${faction}: a vendor is no mob to kill`);
       assert.equal(out.thread.mobs, undefined);
@@ -257,30 +256,10 @@ __out = {}
 for i, o in ipairs(s:Quest(__quest).objectives) do __out[i] = o.points end
 `;
 
-async function portPoints(faction, questId) {
-  const lua = await stubEngine({ faction });
-  try {
-    await loadAdapter(lua, {
-      dataAddon: DATA,
-      plan: join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
-    });
-    await run(lua, join(DATA, 'Quests.lua'), 'Tauracle_Data/Quests.lua', '"Tauracle_Data"', '{}');
-    await run(
-      lua,
-      join(addonRoot, 'Tauracle', 'Sources', 'TauracleData', 'Quests.lua'),
-      'Tauracle/Sources/TauracleData/Quests.lua',
-      '"Tauracle"',
-      '__tauracle',
-    );
-    await lua.doString(`__quest = ${questId}`);
-    await lua.doString(PORT_POINTS);
-    return Object.values(await globalAsJson(lua, '__out')).map((points) =>
-      Object.values(points ?? {}),
-    );
-  } finally {
-    lua.global.close();
-  }
-}
+const portPoints = async (faction, questId) =>
+  Object.values(await askPort(faction, `__quest = ${questId}${PORT_POINTS}`)).map((points) =>
+    Object.values(points ?? {}),
+  );
 
 const LOST_ONES_QUEST = 93429;
 const LOST_ONE_HUNTER_KILLS = [759, 760, 761, 762, 763, 1106];
@@ -291,7 +270,7 @@ for (const faction of ['Horde', 'Alliance']) {
     skipIf(noAggregate || noData),
     async () => {
       const step = stepOf(
-        await aggregateGuides(faction),
+        await guidesOf(faction),
         LOST_ONES_QUEST,
         'Slay 10 Lost Ones in the Fallow Sanctuary.',
       );
@@ -329,8 +308,8 @@ test(
       ['Alliance', 288, 'Buy Flagon of Dwarven Honeymead', 'npc', await itemVendors(2594)],
     ];
     const guides = {
-      Horde: await aggregateGuides('Horde'),
-      Alliance: await aggregateGuides('Alliance'),
+      Horde: await guidesOf('Horde'),
+      Alliance: await guidesOf('Alliance'),
     };
     for (const [faction, questId, text, type, ids] of cases) {
       const step = stepOf(guides[faction], questId, text);
@@ -347,7 +326,7 @@ test(
   'on real data, the Horde aggregate leaves out Coolant Heads Prevail (713) and Gyro... What? (714): Frost Oil is placed only on Cenarion Hold Infantry, friendly to both factions',
   skipIf(noAggregate),
   async () => {
-    const guides = await aggregateGuides('Horde');
+    const guides = await guidesOf('Horde');
     const named = (q) =>
       guides.flatMap((g) =>
         g.steps
@@ -405,8 +384,8 @@ test(
       readFileSync(join(repoRoot, 'data', 'research', 'leveling-zones.json'), 'utf8'),
     );
     const guides = {
-      Horde: await aggregateGuides('Horde'),
-      Alliance: await aggregateGuides('Alliance'),
+      Horde: await guidesOf('Horde'),
+      Alliance: await guidesOf('Alliance'),
     };
     const mapOf = new Map([...guides.Horde, ...guides.Alliance].map((g) => [g.zone, g.uiMapId]));
     const early = (faction) =>
@@ -415,11 +394,8 @@ test(
     for (const faction of ['Horde', 'Alliance'])
       for (const row of await readArrowQuestData(DATA, faction))
         for (const q of row.quests ?? []) races.set(q.id, q.races);
-    const SIDE = { Horde: 2 + 16 + 32 + 128 + 2 ** 33, Alliance: 1 + 4 + 8 + 64 + 2 ** 32 };
-    const ownOnly = (mask, faction) =>
-      typeof mask === 'number' &&
-      mask > 0 &&
-      (BigInt(mask) & BigInt(SIDE[faction === 'Horde' ? 'Alliance' : 'Horde'])) === 0n;
+    const ownOnly = (mask, other) =>
+      typeof mask === 'number' && mask > 0 && (BigInt(mask) & BigInt(factionRaces(other))) === 0n;
     for (const [faction, other] of [
       ['Horde', 'Alliance'],
       ['Alliance', 'Horde'],
@@ -431,15 +407,14 @@ test(
           .filter(Boolean)
           .concat(OTHER_SIDE_CAPITALS[faction]),
       );
-      const solo = (s) => !(s.guards ?? []).some((x) => x.kind === 'group');
       const wrong = guides[faction].flatMap((g) =>
         g.steps
           .filter(
             (s) =>
-              solo(s) &&
+              !grouped(s) &&
               s.point &&
               theirs.has(s.point.uiMapId) &&
-              ownOnly(races.get(s.elements[0].questId), faction),
+              ownOnly(races.get(s.elements[0].questId), other),
           )
           .map(
             (s) =>
@@ -465,7 +440,7 @@ test(
   skipIf(noAggregate),
   async () => {
     const zones = async (faction, questId) => [
-      ...new Set(completes(await aggregateGuides(faction), questId).map((s) => s.point.uiMapId)),
+      ...new Set(completes(await guidesOf(faction), questId).map((s) => s.point.uiMapId)),
     ];
     assert.deepEqual(
       await zones('Alliance', 6001),

@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { aggregateGuides } from '../tools/route-audit.mjs';
 import { storeFacts } from '../tools/route-bench.mjs';
 import { readForeverFacts, readQuestXp, unopened } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
+import { recordsIn } from '../tools/forever/lib/jsonl.mjs';
+import { guidesOf } from './aggregate-guides.mjs';
 import { skipIf } from './skip-if.mjs';
 
 const STORE = join(repoRoot, 'data', 'forever', 'store');
@@ -17,6 +18,11 @@ const noData =
   existsSync(QUEST_XP)
     ? false
     : 'missing Aggregate.lua, the store or QuestieDB QuestXP (node tools/route.mjs --aggregate)';
+
+let facts;
+const foreverFacts = () => (facts ??= readForeverFacts(STORE));
+let xpFacts;
+const questFacts = () => (xpFacts ??= storeFacts(STORE));
 
 const solo = (step) => !(step.guards ?? []).some((g) => g.kind === 'group');
 const questsOf = (guides) =>
@@ -30,7 +36,7 @@ test(
   'on real data, the Alliance aggregate leaves out Duskwood Mission VII, which no Forever source gives experience for, and keeps Proving Your Worth from the same guide',
   skipIf(noData),
   async () => {
-    const { xp } = storeFacts(STORE);
+    const { xp } = questFacts();
     const questXp = await readQuestXp(QUEST_XP);
     assert.equal(
       xp[DUSKWOOD_MISSION_VII],
@@ -43,7 +49,7 @@ test(
       'QuestieDB QuestXP names none either',
     );
     assert.equal(xp[PROVING_YOUR_WORTH], 2300, 'Proving Your Worth pays 2300 xp (store)');
-    const guides = await aggregateGuides('Alliance');
+    const guides = await guidesOf('Alliance');
     const duskwood = guides.find((g) => g.name === '27-29 Duskwood');
     assert.ok(duskwood, 'the Alliance aggregate has its 27-29 Duskwood guide');
     assert.ok(
@@ -69,10 +75,8 @@ test(
       !band(22).zones.includes('Tirisfal Glades') && !band(10).zones.includes('Durotar'),
       "both zones are outside their band's researched zones",
     );
-    assert.equal(storeFacts(STORE).xp[TIRISFAL_22_27_QUEST], 435, 'its quest pays 435 xp (store)');
-    const names = (await aggregateGuides('Horde'))
-      .filter((g) => g.steps.some(solo))
-      .map((g) => g.name);
+    assert.equal(questFacts().xp[TIRISFAL_22_27_QUEST], 435, 'its quest pays 435 xp (store)');
+    const names = (await guidesOf('Horde')).filter((g) => g.steps.some(solo)).map((g) => g.name);
     assert.ok(
       names.includes('10-17 Durotar'),
       "Durotar's 10-17 quests pay more than the trip: kept",
@@ -103,7 +107,7 @@ for (const faction of ['Horde', 'Alliance']) {
     `on real data, every ${faction} aggregate accept waits only on turn-ins the aggregate routes, beyond the accepts it could not open before`,
     skipIf(noData),
     async () => {
-      const extra = unopened(await aggregateGuides(faction)).filter(
+      const extra = unopened(await guidesOf(faction)).filter(
         (o) => !UNOPENED_BEFORE[faction].includes(o.questId),
       );
       assert.deepEqual(
@@ -118,7 +122,7 @@ test(
   "on real data, a class quest teaches an ability when the store names it in a spell's questTaught or it rewards a class spell's tool; a weapon reward does not",
   skipIf(noData),
   async () => {
-    const facts = await readForeverFacts(STORE);
+    const facts = await foreverFacts();
     assert.equal(
       facts.quests.get(6002)?.ability,
       true,
@@ -160,7 +164,7 @@ test(
   skipIf(noData),
   async () => {
     const accepts = new Set(
-      (await aggregateGuides('Horde')).flatMap((g) =>
+      (await guidesOf('Horde')).flatMap((g) =>
         g.steps.filter((s) => s.elements[0].kind === 'accept').map((s) => s.elements[0].questId),
       ),
     );
@@ -181,8 +185,8 @@ test(
   skipIf(noData),
   async () => {
     const bySide = {
-      Alliance: (await aggregateGuides('Alliance')).flatMap((g) => g.steps),
-      Horde: (await aggregateGuides('Horde')).flatMap((g) => g.steps),
+      Alliance: (await guidesOf('Alliance')).flatMap((g) => g.steps),
+      Horde: (await guidesOf('Horde')).flatMap((g) => g.steps),
     };
     const sole = (q, side = 'Alliance') =>
       bySide[side].filter((s) => s.elements[0].questId === q).map((s) => s.sole === true);
@@ -211,7 +215,7 @@ test(
   'on real data, a night elf hunter who tamed his beasts in Teldrassil is not sent to Elwynn Forest for the same lessons',
   skipIf(noData),
   async () => {
-    const accepts = (await aggregateGuides('Alliance'))
+    const accepts = (await guidesOf('Alliance'))
       .flatMap((g) => g.steps)
       .filter((s) => s.elements[0].kind === 'accept');
     const closed = (q, done) => {
@@ -234,16 +238,16 @@ test(
   "on real data, the paladin tome chains open: each tome is read where the quest that hands it is turned in, after that turn-in, and the chain's ability quests are routed",
   skipIf(noData),
   async () => {
-    const facts = await readForeverFacts(STORE);
-    const guides = await aggregateGuides('Alliance');
+    const facts = await foreverFacts();
+    const guides = await guidesOf('Alliance');
     const steps = guides.flatMap((g) => g.steps);
     const index = (kind, q) =>
       steps.findIndex((s) => s.elements[0].kind === kind && s.elements[0].questId === q);
-    const storeSpawns = (npcId) =>
-      readFileSync(join(STORE, 'npc.jsonl'), 'utf8')
-        .split('\n')
-        .filter((l) => l.startsWith(`{"id":${npcId},`))
-        .map((l) => JSON.parse(l).fields.spawns)[0];
+    const spawns = new Map(
+      recordsIn(join(STORE, 'npc.jsonl'), {
+        wanted: (line) => /^\{"id":(6171|6179),/.test(line),
+      }).map((r) => [r.id, r.fields.spawns]),
+    );
     for (const [ability, name] of [
       [1788, 'The Tome of Divinity (Human)'],
       [1785, 'The Tome of Divinity (Dwarf)'],
@@ -284,11 +288,13 @@ test(
         accept.text,
         new RegExp(`^Starts from ${item} \\(reward of The Tome of (Divinity|Valor)\\)$`),
       );
-      const near = storeSpawns(giver).some(
-        (p) =>
-          p.uiMapId === accept.point.uiMapId &&
-          Math.hypot(p.x / 100 - accept.point.zx, p.y / 100 - accept.point.zy) <= 0.01,
-      );
+      const near = spawns
+        .get(giver)
+        .some(
+          (p) =>
+            p.uiMapId === accept.point.uiMapId &&
+            Math.hypot(p.x / 100 - accept.point.zx, p.y / 100 - accept.point.zy) <= 0.01,
+        );
       assert.ok(
         near,
         `${tome} is accepted at ${giver}'s store spawn, not ${JSON.stringify(accept.point)}`,
@@ -308,7 +314,7 @@ test(
       !leveling.factions.Alliance.find((b) => b.from === 20).zones.includes('Westfall'),
       "Westfall is outside the 20-26 band's researched zones",
     );
-    const westfall = (await aggregateGuides('Alliance')).find((g) => g.name === '20-26 Westfall');
+    const westfall = (await guidesOf('Alliance')).find((g) => g.name === '20-26 Westfall');
     assert.ok(westfall, 'the Alliance aggregate keeps a 20-26 Westfall guide for its class quests');
     const accepts = westfall.steps.filter((s) => solo(s) && s.elements[0].kind === 'accept');
     assert.ok(
@@ -331,7 +337,7 @@ test(
   async () => {
     const accepts = async (faction) =>
       new Set(
-        (await aggregateGuides(faction)).flatMap((g) =>
+        (await guidesOf(faction)).flatMap((g) =>
           g.steps.filter((s) => s.elements[0].kind === 'accept').map((s) => s.elements[0].questId),
         ),
       );
@@ -361,7 +367,7 @@ test(
     ]) {
       assert.ok(alliance.has(q), `Alliance routes ${name} (${q})`);
     }
-    const facts = await readForeverFacts(STORE);
+    const facts = await foreverFacts();
     assert.equal(
       facts.quests.get(5648)?.ability,
       undefined,

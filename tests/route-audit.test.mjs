@@ -22,7 +22,7 @@ import { uiMapFrames } from '../tools/forever/maps.mjs';
 import { readGlobals } from '../tools/lua.mjs';
 import { readForeverFacts } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
-import { skipIf } from './skip-if.mjs';
+import { missingFiles, skipIf } from './skip-if.mjs';
 
 test('a table written as a Lua literal reads back the same, control characters and negative keys included', async () => {
   const value = { text: 'a"\\\n\r\t\u0001\u001f\u00e9', '-3': [1, true], 7: { 'x\u0002': 'y' } };
@@ -136,13 +136,11 @@ test('a spot disagreement goes to the side QuestieDB stands with, in world yards
 });
 
 const frames = defaultFrames();
-const need = ['Tauracle_Data/Quests.lua', 'Tauracle/Generated/Plan.lua']
-  .map((f) => join(addonRoot, f))
-  .filter((f) => !existsSync(f));
 const noData = frames
-  ? need.length
-    ? `missing ${need.join(', ')}`
-    : false
+  ? missingFiles([
+      join(addonRoot, 'Tauracle_Data', 'Quests.lua'),
+      join(addonRoot, 'Tauracle', 'Generated', 'Plan.lua'),
+    ])
   : 'missing the db2 UiMap tables (node tools/forever/db2.mjs)';
 
 const G = { uiMapId: 1411, zx: 0.5, zy: 0.5, space: 'map' };
@@ -321,20 +319,10 @@ function fixtureRoutes() {
       step([complete(990014, { objective: 1 })]),
     ],
   };
-  const lua = (v) =>
-    Array.isArray(v)
-      ? `{${v.map(lua).join(',')}}`
-      : v && typeof v === 'object'
-        ? `{${Object.entries(v)
-            .map(([k, x]) => `[${/^\d+$/.test(k) ? k : JSON.stringify(k)}]=${lua(x)}`)
-            .join(',')}}`
-        : v === undefined || v === null
-          ? 'nil'
-          : JSON.stringify(v);
   return {
-    routes: `{ { source = "route", guides = { ${lua(guide)} } } }`,
+    routes: `{ { source = "route", guides = { ${toLua(guide)} } } }`,
     fixture: `
-      local Q, N = ${lua(quests)}, ${lua(npcs)}
+      local Q, N = ${toLua(quests)}, ${toLua(npcs)}
       local qs = ns.SourceAdapters.TauracleData.provides.QuestSource
       local quest, npc = qs.Quest, qs.Npc
       qs.Quest = function(self, id) return Q[id] or quest(self, id) end

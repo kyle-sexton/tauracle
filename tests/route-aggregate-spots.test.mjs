@@ -1,26 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createReadStream, existsSync } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { aggregateGuides, aggregateInputs } from '../tools/route-audit.mjs';
+import { aggregateInputs } from '../tools/route-audit.mjs';
 import { buildAggregate, readQuestData } from '../tools/route.mjs';
 import { addonRoot, repoRoot } from '../tools/config.mjs';
-import { skipIf } from './skip-if.mjs';
+import { guidesOf } from './aggregate-guides.mjs';
+import { missingFiles, skipIf } from './skip-if.mjs';
 
 const STORE_NPC = join(repoRoot, 'data', 'forever', 'store', 'npc.jsonl');
 const STORE_QUEST = join(repoRoot, 'data', 'forever', 'store', 'quest.jsonl');
 const aggregate = (faction) => join(addonRoot, `Tauracle_Route${faction}`, 'Aggregate.lua');
-const missing = [
-  aggregate('Horde'),
-  aggregate('Alliance'),
-  STORE_NPC,
-  STORE_QUEST,
-  join(repoRoot, 'data', 'quests', 'Horde'),
-].filter((f) => !existsSync(f));
-const skip = missing.length
-  ? `missing ${missing.join(', ')} (node tools/route.mjs --aggregate)`
-  : false;
+const skip = missingFiles(
+  [
+    aggregate('Horde'),
+    aggregate('Alliance'),
+    STORE_NPC,
+    STORE_QUEST,
+    join(repoRoot, 'data', 'quests', 'Horde'),
+  ],
+  'node tools/route.mjs --aggregate',
+);
 
 async function storeSpawns(ids) {
   const wanted = new RegExp(`^\\{"id":(${ids.join('|')}),`);
@@ -62,7 +63,7 @@ test(
   skipIf(skip),
   async () => {
     const spawns = await storeSpawns([9176, 6208]);
-    const [gortesh] = stepsOf(await aggregateGuides('Alliance'), 3824, 'complete');
+    const [gortesh] = stepsOf(await guidesOf('Alliance'), 3824, 'complete');
     assert.ok(
       gap(gortesh.point, spawns.get(9176)) <= 0.002,
       `Gor'tesh the Brute Lord's head drops from Gor'tesh (Wowhead's item page, the override): ${JSON.stringify(gortesh.point)}`,
@@ -85,7 +86,7 @@ test(
     const path = morin.paths.flatMap((p) =>
       p.points.map(([x, y]) => ({ uiMapId: p.uiMapId, x, y })),
     );
-    const turnins = stepsOf(await aggregateGuides('Horde'), 751, 'turnin');
+    const turnins = stepsOf(await guidesOf('Horde'), 751, 'turnin');
     assert.ok(turnins.length > 0);
     for (const s of turnins)
       assert.ok(
@@ -131,7 +132,7 @@ test(
   skipIf(skip),
   async () => {
     for (const faction of ['Horde', 'Alliance']) {
-      const off = (await aggregateGuides(faction)).flatMap((g) =>
+      const off = (await guidesOf(faction)).flatMap((g) =>
         g.steps
           .filter((s) => s.point && (s.point.zx < 0 || s.point.zy < 0))
           .map((s) => `${g.name}:${s.text}`),
