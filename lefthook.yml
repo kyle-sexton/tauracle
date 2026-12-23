@@ -8,12 +8,7 @@ remotes:
     ref: main
     refetch_frequency: 24h
     configs:
-      - components/lefthook/comment-lint.yaml
-      - components/lefthook/guardrails.yaml
+      - components/lefthook/default.yaml
 
-pre-push:
-  jobs:
-    - name: npm-test
-      run: |
-        test -d node_modules || { echo "node_modules missing: run npm ci"; exit 1; }
-        npm test
+pre-commit:
+  parallel: true

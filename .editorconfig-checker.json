@@ -1,0 +1,4 @@
+{
+  "Disable": { "EndOfLine": true, "IndentSize": true },
+  "Exclude": ["^data/"]
+}
