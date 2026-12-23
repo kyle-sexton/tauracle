@@ -229,14 +229,9 @@ function Objectives.confirm(text, yes, onAnswer)
   ns.Dialog.Ask("TauracleSpotSeen", "Seen this spot?", text, yes, onAnswer)
 end
 
-local function here()
-  local x, y, inst = api.PlayerWorldPosition()
-  return x and { x = x, y = y, inst = inst } or nil
-end
-
 function Objectives:SeenSpot(questId, index)
   local key = ns.QuestSpots.Key(questId, index)
-  local seen = ns.QuestShare:Seen(key, here())
+  local seen = ns.QuestShare:Seen(key, ns.QuestSpots.Here())
   ns.Journal:Append("spot-seen", key, { verified = seen })
   if seen then self:Refresh() end
   return seen
@@ -255,7 +250,7 @@ function Objectives:SpotMenu(questId, index)
   local spot = ns.QuestShare and ns.QuestShare:Spot(ns.QuestSpots.Key(questId, index))
   if not spot then return {} end
   local items = {}
-  if not spot.verified and not api.InCombat() and ns.QuestShare.CanSee(spot, here()) then
+  if not spot.verified and not api.InCombat() and ns.QuestShare.CanSee(spot, ns.QuestSpots.Here()) then
     items[#items + 1] = { text = "Seen it", run = function()
       Objectives.confirm("Mark this shared spot as seen here? It shows as verified for you from now on.", "Seen it",
         function(yes) if yes then Objectives:SeenSpot(questId, index) end end)
@@ -417,14 +412,10 @@ ns.Events:On("PLAYER_LOGIN", function()
   end
 end)
 
+local queueRefresh = api.Coalesced(0.5, refresh)
 ns.Events:On("QUEST_LOG_UPDATE", function()
   Objectives.byNpc = nil
-  if Objectives.queued then return end
-  Objectives.queued = true
-  api.After(0.5, function()
-    Objectives.queued = false
-    refresh()
-  end)
+  queueRefresh()
 end)
 
 ns.QuestObjectives = Objectives

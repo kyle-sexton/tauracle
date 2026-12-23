@@ -137,12 +137,18 @@ local function eligible(item, page)
   return false
 end
 
+local function available(page, knownId, dropped)
+  if page.spells == nil then return true end
+  for _, id in ipairs(page.spells) do
+    if knownId(id) and not (dropped and dropped[id]) then return true end
+  end
+  return false
+end
+
 local function laidOut(cls, knownId)
   local pages = {}
   for _, p in ipairs(cls.pages or {}) do
-    local has = p.spells == nil
-    for _, id in ipairs(p.spells or {}) do if knownId(id) then has = true end end
-    if has then pages[#pages + 1] = p end
+    if available(p, knownId) then pages[#pages + 1] = p end
   end
   return pages
 end
@@ -152,11 +158,7 @@ local function macroPages(pages, m, knownId, dropped)
   local wanted, targets = {}, {}
   for _, key in ipairs(m.pages) do wanted[key] = true end
   for _, p in ipairs(pages) do
-    local branch = p.spells == nil or not dropped
-    for _, id in ipairs(dropped and p.spells or {}) do
-      if knownId(id) and not dropped[id] then branch = true end
-    end
-    if wanted[p.key] and branch then targets[#targets + 1] = p end
+    if wanted[p.key] and available(p, knownId, dropped) then targets[#targets + 1] = p end
   end
   return targets
 end
@@ -186,7 +188,9 @@ end
 
 local function newState(input)
   local index = Layout.Index(input.roles, input.class, input.spec, input.mode)
-  local s = { input = input, index = index, out = {}, want = {}, wantOrder = {}, notPlaced = {}, left = {}, moved = {},
+  local s = { input = input, index = index, casts = input.casts or {}, castOrder = input.castOrder or {},
+    castNames = input.castNames or {}, knowsId = input.knownId or function() return false end,
+    out = {}, want = {}, wantOrder = {}, notPlaced = {}, left = {}, moved = {},
     keyCover = {}, knownId = {}, known = {}, laid = {}, bagById = {}, covered = {}, added = {} }
   for _, k in ipairs(input.known or {}) do
     local name, id = nameOf(k), type(k) == "table" and k.id or nil
@@ -200,7 +204,7 @@ local function newState(input)
       lookup(index, a.name)
     end
   end
-  s.pages = laidOut(index.class, input.knownId or function() return false end)
+  s.pages = laidOut(index.class, s.knowsId)
   for _, p in ipairs(s.pages) do
     for i = 1, BUTTONS_PER_BAR do s.laid[(p.page - 1) * BUTTONS_PER_BAR + i] = p end
   end
@@ -237,7 +241,7 @@ local function keyMacros(s, page)
   for _, m in ipairs(s.input.plan or {}) do
     if type(m.bar) == "number" and m.bar <= 5 and s.input.macros[m.name] then
       local dropped = s.input.dropped and s.input.dropped[m.name]
-      for _, p in ipairs(macroPages(s.pages, m, s.input.knownId or function() return false end, dropped)) do
+      for _, p in ipairs(macroPages(s.pages, m, s.knowsId, dropped)) do
         if p == page then out[m.bar] = m.name end
       end
     end
@@ -261,11 +265,11 @@ local function castHere(s, page, macros)
     end
   end
   for k = 1, BUTTONS_PER_BAR do
-    local cast = names[k] and (s.input.casts or {})[names[k]] or {}
-    for _, name in ipairs(names[k] and (s.input.castOrder or {})[names[k]] or {}) do
+    local cast = names[k] and s.casts[names[k]] or {}
+    for _, name in ipairs(names[k] and s.castOrder[names[k]] or {}) do
       if cast[name] then add(name) end
     end
-    for _, name in ipairs(names[k] and (s.input.castNames or {})[names[k]] or {}) do
+    for _, name in ipairs(names[k] and s.castNames[names[k]] or {}) do
       if onPage[name] then add(name) end
     end
   end
@@ -287,9 +291,9 @@ local function candidates(s, page, role, skip)
   return #own > 0 and own or shared
 end
 
-local function shownOn(s, base, name)
+local function shownOn(actions, base, name)
   for slot = 1, 120 do
-    local a = s.input.actions[slot]
+    local a = actions[slot]
     if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + BUTTONS_PER_BAR) or isSideSlot(slot)) then
       return true
     end
@@ -300,14 +304,14 @@ end
 local function unplacedBehind(s, at, role, macro)
   local base, k = at.base, Layout.KEYS[role]
   local instead = {}
-  for _, name in ipairs((s.input.castOrder or {})[macro] or {}) do
+  for _, name in ipairs(s.castOrder[macro] or {}) do
     local item = lookup(s.index, name)
     if item and item.role == role then instead[#instead + 1] = name end
   end
   local why = "the " .. role .. " key, " .. Layout.Label(s, base + k) .. ", holds " .. macro
     .. (#instead > 0 and (", which casts " .. table.concat(instead, ", ")) or "")
   for _, item in ipairs(candidates(s, at.page, role, {})) do
-    if not at.skip[item] and not at.castByKeys[item.name] and not shownOn(s, base, item.name) then
+    if not at.skip[item] and not at.castByKeys[item.name] and not shownOn(s.input.actions, base, item.name) then
       s.notPlaced[#s.notPlaced + 1] = { name = item.name, why = why }
     end
   end
@@ -321,8 +325,8 @@ local function wants(s)
     local skip, avoid, castByKeys = {}, {}, {}
     for _, item in ipairs(cast) do skip[item], avoid[item] = true, true end
     for _, name in pairs(macros) do
-      for n in pairs((s.input.casts or {})[name] or {}) do castByKeys[n] = true end
-      for _, n in ipairs((s.input.castNames or {})[name] or {}) do
+      for n in pairs(s.casts[name] or {}) do castByKeys[n] = true end
+      for _, n in ipairs(s.castNames[name] or {}) do
         local item = lookup(s.index, n)
         if item then avoid[item] = true end
       end
@@ -500,13 +504,7 @@ local NEW_KEYS = { 6, 7, 8, 9, 10, 11, 12 }
 
 local function shownAfter(s, base, name)
   for _, n in ipairs(s.input.stance or {}) do if n == name then return true end end
-  for slot = 1, 120 do
-    local a = s.out[slot]
-    if a and a.kind == "spell" and a.name == name and ((slot > base and slot <= base + BUTTONS_PER_BAR) or isSideSlot(slot)) then
-      return true
-    end
-  end
-  return false
+  return shownOn(s.out, base, name)
 end
 
 local function placeNew(s)
@@ -642,7 +640,7 @@ local function coverage(s)
   for name in pairs(s.input.bound or {}) do bound[#bound + 1] = name end
   table.sort(bound)
   for _, name in ipairs(bound) do
-    for n in pairs((s.input.casts or {})[name] or {}) do
+    for n in pairs(s.casts[name] or {}) do
       if not s.keyCover[n] then s.keyCover[n] = { by = name, key = s.input.bound[name] } end
     end
   end
@@ -668,14 +666,14 @@ end
 
 local function castList(s, at)
   local names = {}
-  for name in pairs(s.input.casts or {}) do
+  for name in pairs(s.casts) do
     if s.input.macros[name] then names[#names + 1] = name end
   end
   table.sort(names)
   local list = {}
   for _, name in ipairs(names) do
     local spells = {}
-    for n in pairs(s.input.casts[name]) do
+    for n in pairs(s.casts[name]) do
       local item = lookup(s.index, n)
       if s.known[n] and not (item and item.role == "skip") then spells[#spells + 1] = { name = n, slots = at[n] or {} } end
     end

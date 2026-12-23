@@ -1578,3 +1578,28 @@ describe("ClientApi writes", function()
     C_Spell, C_Item = spell, item
   end)
 end)
+
+describe("Food and potions resolved together", function()
+  local EATS = { name = "TAUR_EatDrink", learnedAt = 1, bar = 12, body = "/use {?food:4540}\n/use {?drink:159}" }
+  local POTION = { name = "TAUR_Panic", learnedAt = 1, bar = false, body = "/use [mod:shift] {?mpotion:2455}\n/use [nomod:shift] {?hpotion:118}" }
+  local BAGS = { { id = 4540, name = "Bread", minLevel = 1, spell = "Food" }, { id = 159, name = "Water", minLevel = 1, spell = "Drink" },
+    { id = 118, name = "Healing Potion", minLevel = 1 }, { id = 2455, name = "Mana Potion", minLevel = 1 } }
+
+  it("names all four in one read of the plan's macros", function()
+    reset()
+    game.bags = BAGS
+    ns.Plan:Use({ sourcePriority = {}, macros = { EATS, POTION }, comboPoints = { finisherAt = 5 } })
+    local wanted = CS:Read().wanted
+    expect({ wanted[1].body, wanted[2].body }).to_equal({ "/use Bread\n/use Water",
+      "/use [mod:shift] Mana Potion\n/use [nomod:shift] Healing Potion" })
+  end)
+
+  it("tells which potion to buy only while the plan has TAUR_Panic and the bags hold no potion", function()
+    expect(CS:PotionSections()).to_equal({})
+    game.bags = {}
+    expect(CS:PotionSections()).to_equal({ { title = "Potions", lines = {
+      "No healing potion in your bags: buy one; QuestieDB is not loaded, so no vendor is named." } } })
+    ns.Plan:Use({ sourcePriority = {}, macros = { EATS }, comboPoints = { finisherAt = 5 } })
+    expect(CS:PotionSections()).to_equal({})
+  end)
+end)

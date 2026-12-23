@@ -4,8 +4,6 @@ local api = ns.ClientApi
 
 local Tracking = {}
 
-local SKILL_NAME = { mining = "Mining", herbalism = "Herbalism" }
-
 function Tracking.Notice(state, skills)
   if not state or state.active then return nil end
   local off = {}

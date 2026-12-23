@@ -56,9 +56,11 @@ local DEFAULT_FORMATS = { damage = "%s - %s Damage", singleDamage = "%s Damage",
   random = "<Random additional stats>", unique = "Unique", uniqueEquipped = "Unique-Equipped",
   classes = "Classes: %s", skill = "Requires %s (%d)", standing = "Requires %s - %s" }
 
+local function escape(text) return (text:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
+
 local function toPattern(format, captures)
   local marked = format:gsub("%%%d?%$?[sd]", "\1")
-  marked = marked:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+  marked = escape(marked)
   local i = 0
   return "^" .. marked:gsub("\1", function() i = i + 1 return captures[i] end) .. "$"
 end
@@ -80,7 +82,7 @@ local function patternsFor(formats)
     skill = toPattern(f.skill, { "(.+)", "(%d+)" }),
     standing = toPattern(f.standing, { "(.+)", "(.+)" }),
     random = f.random, unique = { [f.unique] = true, [f.uniqueEquipped] = true },
-    speed = "^" .. f.speed:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0") .. " ([%d%.,]+)$",
+    speed = "^" .. escape(f.speed) .. " ([%d%.,]+)$",
   }
 end
 

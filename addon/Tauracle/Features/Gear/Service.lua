@@ -204,11 +204,12 @@ local function evaluate(link)
   local noDualWield = info.equipLoc == "INVTYPE_WEAPONOFFHAND" and not api.CanDualWield()
   if noDualWield then verdict.train = "Dual Wield" end
   local off = spare and not leveling and api.CanDualWield() and spare or nil
-  local slots = wrongHandedness(info.equipLoc) and { MAIN_HAND, OFF_HAND }
+  local wrongHand = wrongHandedness(info.equipLoc)
+  local slots = wrongHand and { MAIN_HAND, OFF_HAND }
     or slotsFor(info.equipLoc, ask("CanDualWield") ~= false or (leveling and spare ~= nil))
   local held = worn(slots, score)
   if not held then verdict.pending = true return verdict end
-  if wrongHandedness(info.equipLoc) then
+  if wrongHand then
     verdict.wrongHand, verdict.equipLoc, verdict.equippedScore, verdict.versus = true, info.equipLoc, 0, api.ItemName(held[1].link)
     for _, h in ipairs(held) do
       verdict.equippedScore, verdict.wornEffect = verdict.equippedScore + h.value, verdict.wornEffect or h.item.marks.effect

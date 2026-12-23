@@ -108,19 +108,13 @@ function Tracker:Update()
   end
 end
 
-local function schedule()
-  if Tracker.scheduled then return end
-  Tracker.scheduled = true
-  api.After(0.5, function()
-    Tracker.scheduled = false
-    Tracker:Update()
-  end)
-end
+local schedule = api.Coalesced(0.5, function() Tracker:Update() end)
 
 ns.Events:On("PLAYER_ENTERING_WORLD", function()
   if not session then session = api.Now() end
-  if ns.Features:IsOn("levelingTracker") then ns.Journal:Append("rested", "pool", { xp = api.RestedXP() }) end
-  if ns.Features:IsOn("levelingTracker") and not Tracker:Data().snap then Tracker:Update() end
+  if not ns.Features:IsOn("levelingTracker") then return end
+  ns.Journal:Append("rested", "pool", { xp = api.RestedXP() })
+  if not Tracker:Data().snap then Tracker:Update() end
 end)
 ns.Events:On("PLAYER_XP_UPDATE", schedule)
 ns.Events:On("PLAYER_LEVEL_UP", schedule)

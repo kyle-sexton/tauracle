@@ -29,6 +29,12 @@ describe("Quest rules", function()
     expect(Rules.Doable(quest(), {}, who)).to_equal(true)
   end)
 
+  it("treats a quest without a rules record as one without rules", function()
+    expect(Rules.Why(quest(), nil, who)).to_equal({})
+    expect(Rules.Doable(quest(), nil, who)).to_equal(true)
+    expect(Rules.Shown(quest(), nil, who, {})).to_equal(true)
+  end)
+
   it("blacklist: a quest Questie lists as not in Forever is never doable; HIDE_ON_MAP is doable but never shown", function()
     expect(why(quest({ id = 700 }))).to_equal({ "blacklist" })
     expect(why(quest({ id = 701 }))).to_equal({})

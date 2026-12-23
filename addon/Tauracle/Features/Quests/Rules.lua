@@ -35,7 +35,7 @@ local CHECKS = {
   { "race", function(q, _, who) if not allowedBy(q.races, who.raceBit) then return "not for your race" end end },
   { "class", function(q, _, who) if not allowedBy(q.classes, who.classBit) then return "not for your class" end end },
   { "faction", function(_, r, who)
-    local starters = r and r.starterFactions or {}
+    local starters = r.starterFactions or {}
     if #starters == 0 then return nil end
     local other = OTHER[who.faction]
     for _, f in ipairs(starters) do
@@ -46,11 +46,11 @@ local CHECKS = {
   { "level", function(q, r, who)
     local required = (q.requiredLevel or 0) > 0 and q.requiredLevel or (q.level or 0)
     if required > who.level then return "needs level " .. required end
-    local max = r and r.maxLevel or 0
+    local max = r.maxLevel or 0
     if max > 0 and who.level > max then return "only up to level " .. max end
   end },
   { "profession", function(_, r, who)
-    local skill = r and r.skill
+    local skill = r.skill
     if not skill or not skill[1] then return nil end
     local rank = who.skill(skill[1])
     if not rank then return "needs the profession with skill line " .. skill[1] end
@@ -71,37 +71,38 @@ local CHECKS = {
     return "needs " .. (item.name or ("item " .. item.id)) .. ", the reward of quest " .. table.concat(item.rewardOf, " or ")
   end },
   { "parent", function(_, r, who)
-    local parent = r and r.parent
+    local parent = r.parent
     if parent and parent > 0 and not who.inLog(parent) then return "needs quest " .. parent .. " in your quest log" end
   end },
   { "chain", function(_, r, who)
-    local nextQuest = r and r.nextInChain
+    local nextQuest = r.nextInChain
     if nextQuest and nextQuest > 0 and (who.done(nextQuest) or who.inLog(nextQuest)) then return "you are past it: quest " .. nextQuest .. " is taken" end
   end },
   { "exclusive", function(_, r, who)
-    local taken = firstTaken(r and r.exclusiveTo, who)
+    local taken = firstTaken(r.exclusiveTo, who)
     if taken then return "you took quest " .. taken .. " instead" end
   end },
   { "spell", function(_, r, who)
-    local spell = r and r.spell
+    local spell = r.spell
     if not spell or spell == 0 or not who.knows then return nil end
     local known = who.knows(math.abs(spell))
     if spell > 0 and not known then return "needs spell " .. spell end
     if spell < 0 and known then return "not once you know spell " .. -spell end
   end },
   { "disabled", function(_, r, who)
-    local by = r and r.disabledBy
+    local by = r.disabledBy
     if by and by > 0 and who.inLog(by) then return "closed while quest " .. by .. " is in your log" end
-    local untilDone = r and r.untilDone
+    local untilDone = r.untilDone
     if untilDone and untilDone > 0 and who.done(untilDone) then return "gone once quest " .. untilDone .. " is done" end
   end },
   { "breadcrumb", function(_, r, who)
-    local target = r and r.breadcrumbFor
+    local target = r.breadcrumbFor
     if target and target > 0 and (who.done(target) or who.inLog(target)) then return "the quest it leads to (" .. target .. ") is taken" end
   end },
 }
 
 function Rules.Why(q, r, who)
+  r = r or {}
   local out = {}
   for _, check in ipairs(CHECKS) do
     local reason = check[2](q, r, who)
@@ -111,6 +112,7 @@ function Rules.Why(q, r, who)
 end
 
 function Rules.Doable(q, r, who)
+  r = r or {}
   for _, check in ipairs(CHECKS) do
     if check[2](q, r, who) then return false end
   end
@@ -125,25 +127,27 @@ local RAID, PERIODIC = 64, { 4096, 32768 }
 local GROUP_TAGS = {[1] = true, [62] = true, [81] = true, [88] = true, [89] = true }
 
 local function repeatable(r)
-  if r and r.special and api.HasBit(r.special, 1) then return true end
-  for _, f in ipairs(PERIODIC) do if r and r.flags and api.HasBit(r.flags, f) then return true end end
+  if r.special and api.HasBit(r.special, 1) then return true end
+  for _, f in ipairs(PERIODIC) do if r.flags and api.HasBit(r.flags, f) then return true end end
   return false
 end
 
 function Rules.Shown(q, r, who, filters, tag)
-  filters = filters or {}
+  r, filters = r or {}, filters or {}
   if who.blacklist and who.blacklist[q.id] == "map" then return false end
   local level = q.level or 0
   if not filters.trivial and level > 0 and level < who.level - (filters.greenRange or 5) then return false end
   if not filters.repeatable and repeatable(r) then return false end
-  if not filters.group and (GROUP_TAGS[tag or 0] or (r and r.flags and api.HasBit(r.flags, RAID))) then return false end
+  if not filters.group and (GROUP_TAGS[tag or 0] or (r.flags and api.HasBit(r.flags, RAID))) then return false end
   return true
 end
 
 local SUFFIX = { [1] = "+", [81] = "D", [62] = "R", [88] = "R", [89] = "R", [85] = "H", [83] = "++", [82] = "W" }
 
+function Rules.TagSuffix(tag) return SUFFIX[tag or 0] or "" end
+
 function Rules.LevelTag(level, tag)
-  return "[" .. tostring(level or "?") .. (SUFFIX[tag or 0] or "") .. "] "
+  return "[" .. tostring(level or "?") .. Rules.TagSuffix(tag) .. "] "
 end
 
 -- Forever's lowest quest XP share, in tenths: a quest far below the player still pays half (installed Questie

@@ -19,10 +19,10 @@ end
 
 function CombatSetup.MacroPages(roles, class, known, pages, dropped)
   if not pages then return { 1 } end
-  local c, wanted, out = roles and roles.classes and roles.classes[class], {}, {}
+  local wanted, out = {}, {}
   dropped = dropped or {}
   for _, key in ipairs(pages) do wanted[key] = true end
-  for _, p in ipairs(c and c.pages or {}) do
+  for _, p in ipairs(CombatSetup.ClassPages(roles, class)) do
     local has = wanted[p.key] and p.spells == nil
     for _, id in ipairs(wanted[p.key] and p.spells or {}) do
       if known(id) and not dropped[id] then has = true end
@@ -91,13 +91,6 @@ end
 --- health (mana) missing known, the one restoring the least that still covers it, else the one restoring the most; with
 --- it unknown (the game hides it), the lowest-level one, the least restoring among equals; ties go to the lower level.
 function CombatSetup.Choose(kind, ids, items, level, missing)
-  local list = {}
-  for _, item in ipairs(items or {}) do
-    local said = CombatSetup.Restores(item.text)
-    if (item.minLevel or 0) <= (level or 1) and fits(kind, item, ids, said) then
-      list[#list + 1] = { item = item, restore = said[RESTORES[kind]], level = item.minLevel or 0 }
-    end
-  end
   local best
   local function better(c)
     if not best then return true end
@@ -111,7 +104,13 @@ function CombatSetup.Choose(kind, ids, items, level, missing)
     if c.level ~= best.level then return c.level < best.level end
     return (c.restore or 0) < (best.restore or 0)
   end
-  for _, c in ipairs(list) do if better(c) then best = c end end
+  for _, item in ipairs(items or {}) do
+    local said = CombatSetup.Restores(item.text)
+    if (item.minLevel or 0) <= (level or 1) and fits(kind, item, ids, said) then
+      local c = { item = item, restore = said[RESTORES[kind]], level = item.minLevel or 0 }
+      if better(c) then best = c end
+    end
+  end
   if not best then return nil end
   return best.item, best.restore
 end
@@ -262,6 +261,11 @@ function CombatSetup.NextBuff(buffs, env)
   return nil, hidden and "hidden" or "buffed"
 end
 
+local function loadedName(name, id)
+  if name then return name end
+  return nil, "unloaded", id
+end
+
 local function token(inner, env, optional)
   if inner == "buff" then
     if not env.buff then return nil, "none" end
@@ -297,28 +301,21 @@ local function token(inner, env, optional)
     for id in string.gmatch(items, "%d+") do
       id = tonumber(id)
       if env.itemCount and (env.itemCount(id) or 0) > 0 then
-        local name = env.itemName and env.itemName(id)
-        if name then return name end
-        return nil, "unloaded", id
+        return loadedName(env.itemName and env.itemName(id), id)
       end
     end
     return nil
   end
   if string.find(inner, "|", 1, true) then
     for id in string.gmatch(inner, "%d+") do
-      if env.known(tonumber(id)) then
-        local name = env.spellName(tonumber(id))
-        if name then return name end
-        return nil, "unloaded", tonumber(id)
-      end
+      id = tonumber(id)
+      if env.known(id) then return loadedName(env.spellName(id), id) end
     end
     return nil
   end
   local id = tonumber(inner)
   if optional and not env.known(id) then return nil end
-  local name = env.spellName(id)
-  if name then return name end
-  return nil, "unloaded", id
+  return loadedName(env.spellName(id), id)
 end
 
 --- The body with each token resolved (`token` above); a token written {?...} that resolves to nothing drops its clause
@@ -517,6 +514,7 @@ end
 
 local function always(slot) return slot >= 25 and slot <= 72 end
 local function pageOf(slot) return math.floor((slot - 1) / 12) + 1 end
+local function actionKey(a) return a.kind .. ":" .. tostring(a.name) end
 
 --- Where the macros go. One with a `bar` button takes that button on each page env.pagesOf(m) gives (the main bar
 --- alone without it, or for a macro with no page list); bar = "free" takes the first empty main-bar slot while the macro is on no bar; bar = false
@@ -549,14 +547,14 @@ function CombatSetup.Layout(macros, env)
   for slot = 1, 120 do
     local a = env.actionAt(slot)
     if a then
-      local k = a.kind .. ":" .. tostring(a.name)
+      local k = actionKey(a)
       at[k] = at[k] or {}
       table.insert(at[k], slot)
     end
   end
   local movedTo = {}
   local function copyOf(a, slot)
-    for _, s in ipairs(at[a.kind .. ":" .. tostring(a.name)] or {}) do
+    for _, s in ipairs(at[actionKey(a)] or {}) do
       if s ~= slot and not fixed[s] and not taken[s] and (always(s) or pageOf(s) == pageOf(slot)) then return s end
     end
   end
@@ -581,7 +579,7 @@ function CombatSetup.Layout(macros, env)
         local ours = a ~= nil and a.kind == "macro" and string.sub(a.name or "", 1, 5) == "TAUR_"
         place.drop = ours or nil
         if a and not place.drop then
-          local k = a.kind .. ":" .. tostring(a.name)
+          local k = actionKey(a)
           place.kept = movedTo[k] or copyOf(a, slot)
           if place.kept then
             place.drop = true
@@ -597,9 +595,11 @@ function CombatSetup.Layout(macros, env)
         end
       end
     end
-    for _, slot in ipairs((env.allowed or {})[m.name] or {}) do isTarget[slot] = true end
-    for _, slot in ipairs(env.slotsOf(m.name)) do
-      if type(m.bar) == "number" and not isTarget[slot] then out.clears[#out.clears + 1] = { name = m.name, slot = slot } end
+    if type(m.bar) == "number" then
+      for _, slot in ipairs((env.allowed or {})[m.name] or {}) do isTarget[slot] = true end
+      for _, slot in ipairs(env.slotsOf(m.name)) do
+        if not isTarget[slot] then out.clears[#out.clears + 1] = { name = m.name, slot = slot } end
+      end
     end
   end
   return out

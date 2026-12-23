@@ -4,6 +4,7 @@ local api = ns.ClientApi
 local CS = ns.Facade.CombatSetup
 
 local PREFIX = "TAUR_"
+local EAT = "TAUR_EatDrink"
 
 local function state()
   local c = ns.Plan:Character()
@@ -51,17 +52,28 @@ end
 
 local function supplies() return ns.QuestiePolicy and ns.QuestiePolicy.supplies end
 
+local function barRoles() return ns.GeneratedPlan and ns.GeneratedPlan.barRoles end
+
+local function planBody(name)
+  local body
+  for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == name then body = m.body end end
+  return body
+end
+
 local function env()
+  local bags
+  local function consumables()
+    bags = bags or api.BagConsumables()
+    return bags
+  end
   return { level = api.PlayerLevel() or 1, known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex,
     itemCount = api.ItemCount, itemName = function(id) return api.ItemName("item:" .. id) end, itemIcon = api.ItemIcon,
-    spellIcon = api.SpellIcon, consumables = api.BagConsumables,
+    spellIcon = api.SpellIcon, consumables = consumables,
     sated = sated(), buff = nextBuff(), missing = missing(), supplies = supplies() }
 end
 
-local function picks()
-  local body, out, need = "", {}, missing()
-  for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == "TAUR_EatDrink" then body = m.body or "" end end
-  local items, list = api.BagConsumables(), supplies() or {}
+local function picks(items)
+  local body, out, need, list = planBody(EAT) or "", {}, missing(), supplies() or {}
   for _, kind in ipairs({ "food", "drink" }) do
     local item, restore = CS.Choose(kind, CS.IdSet(string.match(body, kind .. ":([%d|]+)"), list[kind]), items,
       api.PlayerLevel() or 1, need[kind])
@@ -70,10 +82,10 @@ local function picks()
   return out, need
 end
 
-local function join(list, fn)
+local function join(list, fn, sep)
   local parts = {}
   for i, item in ipairs(list) do parts[i] = fn and fn(item) or item end
-  return table.concat(parts, ",")
+  return table.concat(parts, sep or ",")
 end
 
 local function warnDropped(wanted)
@@ -109,7 +121,7 @@ function CS:Read()
 end
 
 local function allowed()
-  local layout, roles = ns.Facade.BarLayout, ns.GeneratedPlan and ns.GeneratedPlan.barRoles
+  local layout, roles = ns.Facade.BarLayout, barRoles()
   if not (layout and roles) then return {} end
   local plan = ns.Plan:Get().macros or {}
   local forms = { known = api.KnowsSpell, spellName = api.SpellName, formIndex = api.FormIndex }
@@ -117,7 +129,7 @@ local function allowed()
 end
 
 local function slotLabel(slot)
-  return CS.SlotLabel(slot, CS.ClassPages(ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()))
+  return CS.SlotLabel(slot, CS.ClassPages(barRoles(), api.PlayerClass()))
 end
 
 local function bars()
@@ -130,7 +142,7 @@ local function bars()
       table.insert(slots[a.name], slot)
     end
   end
-  local roles, class = ns.GeneratedPlan and ns.GeneratedPlan.barRoles, api.PlayerClass()
+  local roles, class = barRoles(), api.PlayerClass()
   return { actionAt = function(slot) return actions[slot] end, slotsOf = function(name) return slots[name] or {} end,
     pagesOf = function(m) return CS.MacroPages(roles, class, api.KnowsSpell, m.pages, m.dropped) end, allowed = allowed() }
 end
@@ -254,7 +266,6 @@ local function renameFormer()
   end
 end
 
-local EAT = "TAUR_EatDrink"
 local eatBody
 
 local function applyEdits(read)
@@ -451,7 +462,7 @@ function CS:SyncVitals()
   end
   local s, path = sated()
   local buff = nextBuff()
-  local pick = picks()
+  local pick = picks(api.BagConsumables())
   local key = table.concat({ tostring(s.food), tostring(s.drink), tostring(buff.line), tostring(buff.why),
     tostring(pick.food and pick.food.name), tostring(pick.drink and pick.drink.name) }, ",")
   if key == self.vitalsKey then
@@ -473,8 +484,7 @@ end
 --- nearest vendor on this map that sells it (Service.lua BuyLine); none while the bags hold a healing or mana potion.
 function CS:PotionSections()
   if not ns.Features:IsOn("combatSetup") then return {} end
-  local body
-  for _, m in ipairs(ns.Plan:Get().macros or {}) do if m.name == "TAUR_Panic" then body = m.body end end
+  local body = planBody("TAUR_Panic")
   if not body then return {} end
   local items, level = api.BagConsumables(), api.PlayerLevel() or 1
   for _, kind in ipairs({ "hpotion", "mpotion" }) do
@@ -548,17 +558,17 @@ function CS:Undo()
     if #plan.changed > 0 then
       lines[#lines + 1] = "Left as you changed them since: " .. join(plan.changed, slotLabel)
     end
-    if #putBack > 0 then lines[#lines + 1] = "Key bindings put back: " .. (string.gsub(join(putBack, CS.KeyLabel), ",", ", ")) end
+    if #putBack > 0 then lines[#lines + 1] = "Key bindings put back: " .. join(putBack, CS.KeyLabel, ", ") end
     if #unbound > 0 then lines[#lines + 1] = "Could not put back the key bindings: " .. table.concat(unbound, ", ") end
     if #keys.changed > 0 then
       lines[#lines + 1] = "Key bindings left as you changed them since: "
-        .. (string.gsub(join(keys.changed, CS.KeyLabel), ",", ", "))
+        .. join(keys.changed, CS.KeyLabel, ", ")
     end
     if #lootBack > 0 then lines[#lines + 1] = "Loot settings put back: " .. table.concat(lootBack, ", ") end
     if #cvarsFailed > 0 then lines[#lines + 1] = "Could not put back the loot settings: " .. table.concat(cvarsFailed, ", ") end
     if #loot.changed > 0 then
       lines[#lines + 1] = "Loot settings left as you changed them since: "
-        .. (string.gsub(join(loot.changed, function(name) return LOOT_NAMES[name] end), ",", ", "))
+        .. join(loot.changed, function(name) return LOOT_NAMES[name] end, ", ")
     end
     report(lines)
     ns.Journal:Append("combat-setup", "undo", { restored = table.concat(restored, ","), cleared = #plan.clears,
@@ -602,25 +612,10 @@ ns.Events:On("UPDATE_MACROS", function() loaded("macros") end)
 ns.Events:On("SPELLS_CHANGED", function() loaded("spells") end)
 ns.Events:On("LEARNED_SPELL_IN_SKILL_LINE", function() CS:Offer("learned") end)
 ns.Events:On("PLAYER_LEVEL_UP", function() CS:Offer("level") end)
-local bagsQueued = false
-ns.Events:On("BAG_UPDATE_DELAYED", function()
-  if bagsQueued then return end
-  bagsQueued = true
-  api.After(1, function()
-    bagsQueued = false
-    CS:Offer("bags")
-  end)
-end)
+ns.Events:On("BAG_UPDATE_DELAYED", api.Coalesced(1, function() CS:Offer("bags") end))
 ns.Features:OnChange("combatSetup", function() CS:Offer("switch") end)
-local vitalsQueued, quietQueued = false, false
-local function queueVitals()
-  if vitalsQueued then return end
-  vitalsQueued = true
-  api.After(1, function()
-    vitalsQueued = false
-    CS:SyncVitals()
-  end)
-end
+local quietQueued = false
+local queueVitals = api.Coalesced(1, function() CS:SyncVitals() end)
 local function quietAt()
   local at
   for _, kind in ipairs({ "health", "mana" }) do
@@ -665,9 +660,10 @@ function CS:ProbeVitals(login)
   local _, _, healthHidden = api.PlayerHealth()
   local _, _, manaHidden = api.PlayerMana()
   local s = sated()
-  local pick, need = picks()
+  local items = api.BagConsumables()
+  local pick, need = picks(items)
   local parts = {}
-  for _, item in ipairs(api.BagConsumables()) do
+  for _, item in ipairs(items) do
     local said = CS.Restores(item.text)
     parts[#parts + 1] = string.format("%s:%s:%s:%s/%s", item.id, tostring(item.subclass), tostring(item.spell),
       tostring(said.health), tostring(said.mana))
